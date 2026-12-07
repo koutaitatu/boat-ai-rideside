@@ -16,14 +16,26 @@ button.secondary{background:#e8eef8;color:#17417e}
 .actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
 pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#101828;color:#e6edf7;padding:12px;border-radius:10px;font-size:12px}
 .status{padding:10px;border-radius:8px;background:#fff5df;color:#815b00;font-size:13px}
+.race-tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:8px}
+button.race-tab{background:#e8eef8;color:#17417e;padding:13px 6px;border:1px solid #d3deee}
+button.race-tab.active{background:#175cd3;color:white;border-color:#175cd3}
+@media(min-width:560px){.race-tabs{grid-template-columns:repeat(6,minmax(0,1fr))}}
 @media(max-width:560px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 </style></head>
 <body><div class="wrap">
 <div class="card"><h1>🚤 BOAT AI — RIDE SIDE</h1><p class="muted">全国24場・全12R対応 / RIDE SIDE予想支援</p><div class="status">当日データは非公式APIから取得します。更新遅延・欠損があるため、必ず公式情報と照合してください。</div><p class="muted">データ提供：<a href="https://boatraceopenapi.github.io/" target="_blank" rel="noopener">Boatrace Open API（非公式）</a></p><p class="muted">当地勝率・ボート2連率も出走表から取得。選手個人のコース別成績は別途取得が必要です。</p></div>
-<div class="card"><h2>レース情報</h2><div class="grid">
-<div><label>競艇場コード（1〜24）</label><input id="venue" type="number" min="1" max="24" value="15"></div>
-<div><label>レース番号</label><input id="race" type="number" min="1" max="12" value="10"></div>
-<div><label>合成オッズ目標</label><input id="target" type="number" step="0.1" value="2.0"></div>
+<div class="card"><h2>レース情報</h2>
+<div class="grid">
+<div style="grid-column:span 2"><label for="venue">競艇場（コード・名称）</label>
+<select id="venue" onchange="updateVenueLabel()" style="width:100%;padding:12px;border:1px solid #ccd5e2;border-radius:8px;font-size:15px">
+<option value="1">01｜桐生</option><option value="2">02｜戸田</option><option value="3">03｜江戸川</option><option value="4">04｜平和島</option><option value="5">05｜多摩川</option><option value="6">06｜浜名湖</option><option value="7">07｜蒲郡</option><option value="8">08｜常滑</option><option value="9">09｜津</option><option value="10">10｜三国</option><option value="11">11｜びわこ</option><option value="12">12｜住之江</option><option value="13">13｜尼崎</option><option value="14">14｜鳴門</option><option value="15" selected>15｜丸亀</option><option value="16">16｜児島</option><option value="17">17｜宮島</option><option value="18">18｜徳山</option><option value="19">19｜下関</option><option value="20">20｜若松</option><option value="21">21｜芦屋</option><option value="22">22｜福岡</option><option value="23">23｜唐津</option><option value="24">24｜大村</option>
+</select><p class="muted" id="venueLabel">選択中：15｜丸亀</p></div>
+<div><label for="race">レース番号</label><input id="race" type="number" min="1" max="12" value="10" readonly></div>
+<div><label for="target">合成オッズ目標</label><input id="target" type="number" step="0.1" value="2.0"></div>
+</div>
+<label style="margin-top:14px">レースを選択（1R〜12R）</label>
+<div class="race-tabs" id="raceTabs" role="group" aria-label="レース番号">
+<button type="button" class="race-tab" data-race="1" onclick="selectRace(1)">1R</button><button type="button" class="race-tab" data-race="2" onclick="selectRace(2)">2R</button><button type="button" class="race-tab" data-race="3" onclick="selectRace(3)">3R</button><button type="button" class="race-tab" data-race="4" onclick="selectRace(4)">4R</button><button type="button" class="race-tab" data-race="5" onclick="selectRace(5)">5R</button><button type="button" class="race-tab" data-race="6" onclick="selectRace(6)">6R</button><button type="button" class="race-tab" data-race="7" onclick="selectRace(7)">7R</button><button type="button" class="race-tab" data-race="8" onclick="selectRace(8)">8R</button><button type="button" class="race-tab" data-race="9" onclick="selectRace(9)">9R</button><button type="button" class="race-tab active" data-race="10" onclick="selectRace(10)">10R</button><button type="button" class="race-tab" data-race="11" onclick="selectRace(11)">11R</button><button type="button" class="race-tab" data-race="12" onclick="selectRace(12)">12R</button>
 </div></div>
 <div class="card"><h2>頭候補の選び方</h2>
 <label for="headMode">選択モード</label>
@@ -69,6 +81,15 @@ let oddsFetchInProgress=false;
 for(let i=1;i<=6;i++){
   heads.insertAdjacentHTML('beforeend',`<label class="boat"><input type="checkbox" value="${i}" ${i===1?'checked':''}> ${i}号艇を頭候補</label>`);
   boats.insertAdjacentHTML('beforeend',`<div class="boat"><b>${i}号艇</b><label>選手名</label><input id="name${i}" value=""><label>全国勝率</label><input id="r${i}" type="number" step=".01" value="0"><label>当地勝率</label><input id="l${i}" type="number" step=".01" value="0"><label>モーター2連率</label><input id="m${i}" type="number" step=".01" value="0"><label>ボート2連率</label><input id="b${i}" type="number" step=".01" value="0"><label>選手コース勝率（手入力）</label><input id="c${i}" type="number" step=".01" value="0"><label>展示タイム</label><input id="e${i}" type="number" step=".001" placeholder="未入力可"><label>展示ST</label><input id="s${i}" type="number" step=".01" placeholder="未入力可"></div>`);
+}
+const venueNames={1:'桐生',2:'戸田',3:'江戸川',4:'平和島',5:'多摩川',6:'浜名湖',7:'蒲郡',8:'常滑',9:'津',10:'三国',11:'びわこ',12:'住之江',13:'尼崎',14:'鳴門',15:'丸亀',16:'児島',17:'宮島',18:'徳山',19:'下関',20:'若松',21:'芦屋',22:'福岡',23:'唐津',24:'大村'};
+function updateVenueLabel(){
+  const code=Number(document.getElementById('venue').value);
+  document.getElementById('venueLabel').textContent='選択中：'+String(code).padStart(2,'0')+'｜'+(venueNames[code]||'');
+}
+function selectRace(number){
+  document.getElementById('race').value=number;
+  document.querySelectorAll('.race-tab').forEach(btn=>btn.classList.toggle('active',Number(btn.dataset.race)===number));
 }
 function getHeads(){return [...heads.querySelectorAll('input:checked')].map(x=>Number(x.value))}
 function setHeadChecks(values){heads.querySelectorAll('input').forEach(x=>{x.checked=values.includes(Number(x.value))})}
