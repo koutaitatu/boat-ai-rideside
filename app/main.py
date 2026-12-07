@@ -79,6 +79,10 @@ def get_rideside(head: int):
 def history_storage_status():
     return provider.get_history_storage_status()
 
+@app.get("/api/history/results/storage")
+def race_result_storage_status():
+    return provider.get_race_result_storage_status()
+
 @app.get("/api/race/{venue}/{race_no}/statistics")
 async def race_statistics(venue: str, race_no: int):
     try:
