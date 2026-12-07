@@ -185,11 +185,20 @@ function selectedRaceDate(){return (document.getElementById('raceDate')?.value||
 function setRaceDate(offsetDays){document.getElementById('raceDate').value=localDateString(offsetDays);onRaceDateChange()}
 function onRaceDateChange(){const v=document.getElementById('raceDate').value;document.getElementById('dailyRaceTitle').textContent=v===localDateString()?'本日のレース一覧':v===localDateString(-1)?'前日のレース一覧':v+'のレース一覧';racePage=1;refreshRaceData()}
 async function refreshRaceData(){await refreshVenueStatuses();await loadVenueRaces()}
+async function fetchWithTimeout(url,options={},timeoutMs=20000){
+  const controller=new AbortController();
+  const timer=setTimeout(()=>controller.abort(),timeoutMs);
+  try{return await fetch(url,{...options,signal:controller.signal})}
+  catch(error){
+    if(error.name==='AbortError') throw new Error('通信が時間切れになりました。更新を押して再試行してください。');
+    throw error;
+  }finally{clearTimeout(timer)}
+}
 async function refreshVenueStatuses(){
   const tiles=[...document.querySelectorAll('.venue-tile')];
   tiles.forEach(tile=>{tile.classList.remove('active-day','finished');tile.querySelector('.venue-status').textContent='確認中…'});
   try{
-    const response=await fetch('/api/venues/today?date='+selectedRaceDate(),{cache:'no-store'});
+    const response=await fetchWithTimeout('/api/venues/today?date='+selectedRaceDate(),{cache:'no-store'},20000);
     const data=await response.json();
     if(!response.ok) throw new Error(data.detail||'開催情報を取得できません');
     tiles.forEach(tile=>{
@@ -248,7 +257,7 @@ async function loadVenueRaces(){
   const list=document.getElementById('dailyRaceList');
   status.textContent='レース情報を取得中…';list.innerHTML='';
   try{
-    const response=await fetch('/api/venue/'+encodeURIComponent(venue)+'/races/today?date='+selectedRaceDate(),{cache:'no-store'});
+    const response=await fetchWithTimeout('/api/venue/'+encodeURIComponent(venue)+'/races/today?date='+selectedRaceDate(),{cache:'no-store'},20000);
     const data=await response.json();
     if(!response.ok) throw new Error(data.detail||'取得に失敗しました');
     if(!data.races?.length){status.textContent='本日の出走表はまだ公開されていません。';return}
@@ -281,7 +290,7 @@ async function loadVenueRaces(){
     racePage=1;
     selectRace(Number(document.getElementById('race').value||1));
     updateRacePagination();
-  }catch(error){status.textContent='レース一覧を取得できませんでした：'+error.message}
+  }catch(error){status.textContent='レース一覧を取得できませんでした：'+(error.message||'通信エラー')+'。右上の「更新」から再試行できます。';list.innerHTML='<p class="muted">データを読み込めませんでした。通信状態を確認して「更新」を押してください。</p>'}
 }
 
 function showRaceResult(race){
