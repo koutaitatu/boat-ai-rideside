@@ -25,7 +25,17 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#101828;color:#e6edf7
 <div><label>レース番号</label><input id="race" type="number" min="1" max="12" value="10"></div>
 <div><label>合成オッズ目標</label><input id="target" type="number" step="0.1" value="2.0"></div>
 </div></div>
-<div class="card"><h2>頭候補</h2><div class="grid" id="heads"></div><p class="muted">選んだ頭ごとに右隣2艇を軸にRIDE SIDE 14点を生成します。</p></div>
+<div class="card"><h2>頭候補の選び方</h2>
+<label for="headMode">選択モード</label>
+<select id="headMode" onchange="changeHeadMode()" style="width:100%;padding:12px;border:1px solid #ccd5e2;border-radius:8px;font-size:15px">
+<option value="manual" selected>手動選択（自分で選ぶ）</option>
+<option value="auto">AI自動選定（上位2艇）</option>
+<option value="assist">AI選定＋手動調整（上位2艇から変更可）</option>
+</select>
+<p class="muted">AIは6艇の暫定スコアを比較して上位2艇を提案します。手動モードでは自由に選択できます。</p>
+<div class="grid" id="heads"></div>
+<p class="muted" id="headStatus">手動選択モードです。</p>
+</div>
 <div class="card"><h2>6艇データ</h2><div class="grid" id="boats"></div></div>
 <div class="card"><h2>オッズ入力（任意）</h2><p class="muted">買い目ごとに「買い目=オッズ」を1行ずつ入力。例：4-5-1=8.2</p><textarea id="odds" rows="5" style="width:100%;box-sizing:border-box;padding:10px;border:1px solid #ccd5e2;border-radius:8px;font:14px monospace" placeholder="4-5-1=8.2&#10;4-6-2=12.5"></textarea></div>
 <div class="actions"><button class="secondary" onclick="loadLive()">当日データを取得</button><button onclick="analyze()">RIDE SIDE予想を作成</button><button class="secondary" onclick="showAll()">頭ごとの14点を確認</button></div>
@@ -38,6 +48,28 @@ for(let i=1;i<=6;i++){
   boats.insertAdjacentHTML('beforeend',`<div class="boat"><b>${i}号艇</b><label>選手名</label><input id="name${i}" value=""><label>選手勝率</label><input id="r${i}" type="number" step=".01" value="0"><label>モーター2連率</label><input id="m${i}" type="number" step=".01" value="0"><label>コース勝率（手入力）</label><input id="c${i}" type="number" step=".01" value="0"><label>展示タイム</label><input id="e${i}" type="number" step=".001" placeholder="未入力可"><label>展示ST</label><input id="s${i}" type="number" step=".01" placeholder="未入力可"></div>`);
 }
 function getHeads(){return [...heads.querySelectorAll('input:checked')].map(x=>Number(x.value))}
+function setHeadChecks(values){heads.querySelectorAll('input').forEach(x=>{x.checked=values.includes(Number(x.value))})}
+async function chooseAiHeads(){
+  const status=document.getElementById('headStatus');
+  status.textContent='AIが6艇を分析中...';
+  try{
+    const response=await fetch('/api/rank',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(raceData())});
+    const data=await response.json();
+    if(!response.ok) throw new Error(data.detail||'AI選定に失敗しました');
+    setHeadChecks(data.recommended_heads);
+    const ranks=data.boat_ranking.map((x,i)=>(i+1)+'位 '+x.boat+'号艇（'+x.score_percent+'点）').join(' / ');
+    status.textContent='AI選定：'+data.recommended_heads.join('・')+'号艇。評価順位：'+ranks+'。'+data.note;
+    return data.recommended_heads;
+  }catch(e){status.textContent='AI選定エラー：'+e.message;throw e}
+}
+async function changeHeadMode(){
+  const mode=document.getElementById('headMode').value;
+  const checks=heads.querySelectorAll('input');
+  checks.forEach(x=>x.disabled=mode==='auto');
+  if(mode==='manual'){document.getElementById('headStatus').textContent='手動選択モードです。好きな艇を選んでください。';return}
+  try{await chooseAiHeads();if(mode==='assist')checks.forEach(x=>x.disabled=false)}
+  catch(e){checks.forEach(x=>x.disabled=false)}
+}
 function getOdds(){const out={};for(const line of document.getElementById('odds').value.split(/\n/)){const p=line.trim().split('=');if(p.length===2&&p[0].trim()&&Number(p[1])>1)out[p[0].trim()]=Number(p[1]);}return out}
 function raceData(){return {venue:document.getElementById('venue').value,race_no:Number(document.getElementById('race').value),boats:Array.from({length:6},(_,j)=>{let i=j+1;const num=id=>{const v=document.getElementById(id+i).value;return v===''?null:Number(v)};return {boat:i,racer:document.getElementById('name'+i).value,racer_win_rate:num('r')??0,motor_win_rate:num('m')??0,course_win_rate:num('c')??0,exhibition_time:num('e'),start_timing:num('s')}})}}
 async function loadLive(){
@@ -64,6 +96,11 @@ async function loadLive(){
     result.textContent='取得完了：'+raceData.boats.length+'艇。3連単オッズは手入力してください。\\n'+(data.warning||'')+'\\n必要に応じて頭候補を選び、「RIDE SIDE予想を作成」を押してください。';
   }catch(e){result.textContent='取得できませんでした：'+e.message}
 }
-async function analyze(){const body={race:raceData(),heads:getHeads(),odds:getOdds(),target_combined_odds:Number(document.getElementById('target').value||2)};try{const r=await fetch('/api/analyze',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});const data=await r.json();document.getElementById('result').textContent=JSON.stringify(data,null,2)}catch(e){document.getElementById('result').textContent='APIに接続できません。サーバー起動を確認してください。 '+e}}
+async function analyze(){
+const mode=document.getElementById('headMode').value;
+if(mode==='auto'){try{await chooseAiHeads()}catch(e){return}}
+const selected=getHeads();
+if(!selected.length){document.getElementById('result').textContent='頭候補を1艇以上選んでください。';return}
+const body={race:raceData(),heads:selected,odds:getOdds(),target_combined_odds:Number(document.getElementById('target').value||2)};try{const r=await fetch('/api/analyze',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});const data=await r.json();document.getElementById('result').textContent=JSON.stringify(data,null,2)}catch(e){document.getElementById('result').textContent='APIに接続できません。サーバー起動を確認してください。 '+e}}
 async function showAll(){let out=[];for(let h of getHeads()){const r=await fetch('/api/rideside/'+h);const d=await r.json();out.push(`頭${h} / 軸${d.axis.join(',')} / ${d.count}点\n${d.tickets.join('\n')}`)}document.getElementById('result').textContent=out.join('\n\n')}
 </script></body></html>
