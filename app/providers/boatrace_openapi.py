@@ -306,38 +306,24 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
 
     @staticmethod
     def _extract_actual_order(data):
-        """Extract finish order from the documented v1 result.racers mapping."""
+        """Extract finish order from v1 result racers, with trifecta payout fallback."""
         if not isinstance(data, dict):
             return None
-
-        # A stored row is normally the result object itself. Also accept a
-        # complete race object or an extra result wrapper for older records.
         result = data.get("result") if isinstance(data.get("result"), dict) else data
         racers = result.get("racers") if isinstance(result, dict) else None
-        if not isinstance(racers, dict):
-            racers = result.get("results") if isinstance(result, dict) else None
-
+        rows = []
         if isinstance(racers, dict):
-            rows = []
             for entry_key, racer in racers.items():
-                if not isinstance(racer, dict):
-                    continue
-                lane = racer.get("entry_number")
-                if lane in (None, ""):
-                    lane = entry_key
-                rows.append((lane, racer.get("place_number", racer.get("rank"))))
+                if isinstance(racer, dict):
+                    lane = racer.get("entry_number")
+                    if lane in (None, ""):
+                        lane = entry_key
+                    rows.append((lane, racer.get("place_number", racer.get("rank"))))
         elif isinstance(racers, list):
-            rows = [
-                (r.get("entry_number", r.get("boat", r.get("lane"))),
-                 r.get("place_number", r.get("rank")))
-                for r in racers if isinstance(r, dict)
-            ]
-        elif isinstance(data.get("finish_order"), list):
-            rows = []
-            for index, lane in enumerate(data["finish_order"], start=1):
-                rows.append((lane, index))
-        else:
-            return None
+            for racer in racers:
+                if isinstance(racer, dict):
+                    rows.append((racer.get("entry_number", racer.get("boat", racer.get("lane"))),
+                                 racer.get("place_number", racer.get("rank"))))
 
         def as_int(value):
             if value is None or isinstance(value, bool):
@@ -349,16 +335,30 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             except (TypeError, ValueError):
                 return None
 
-        parsed = []
-        seen_lanes = set()
+        parsed, seen_lanes = [], set()
         for lane, rank in rows:
             lane, rank = as_int(lane), as_int(rank)
             if lane in range(1, 7) and rank in range(1, 7) and lane not in seen_lanes:
                 parsed.append((rank, lane))
                 seen_lanes.add(lane)
-        if len(parsed) < 3:
-            return None
-        return [lane for rank, lane in sorted(parsed, key=lambda item: (item[0], item[1]))]
+        if len(parsed) >= 3:
+            return [lane for rank, lane in sorted(parsed, key=lambda item: (item[0], item[1]))]
+
+        # Fallback: the trifecta payout combination is ordered 1st-2nd-3rd.
+        payouts = result.get("payouts") if isinstance(result, dict) else None
+        trifecta = payouts.get("trifecta") if isinstance(payouts, dict) else None
+        if isinstance(trifecta, list):
+            for payout in trifecta:
+                if not isinstance(payout, dict):
+                    continue
+                combination = payout.get("combination")
+                if not isinstance(combination, str):
+                    continue
+                parts = combination.replace("－", "-").replace("−", "-").split("-")
+                order = [as_int(part) for part in parts]
+                if len(order) == 3 and all(lane in range(1, 7) for lane in order) and len(set(order)) == 3:
+                    return order
+        return None
 
     def _evaluate_saved_prediction(self, race_date, venue, race_no, result_data):
         actual = self._extract_actual_order(result_data)
