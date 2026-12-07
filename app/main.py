@@ -6,7 +6,7 @@ from pathlib import Path
 from .models import AnalyzeRequest, Race
 from .rideside import candidate_tickets, rideside_tickets, right_axis
 from .odds import combined_odds, priced_tickets
-from .scoring import rank_boats
+from .scoring import rank_boats, estimate_race_scenarios
 from .providers.boatrace_openapi import BoatRaceOpenAPIProvider
 from .providers.boatrace_odds import fetch_candidate_trifecta_odds
 from .providers.base import ProviderNotConfigured
@@ -28,8 +28,10 @@ def health():
 def rank(req: Race, count: int = Query(default=2, ge=1, le=6)):
     """Return a provisional ranking and the requested number of top head candidates."""
     ranking = rank_boats(req.boats)
+    scenarios = estimate_race_scenarios(req.boats, ranking)
     return {
         "boat_ranking": ranking,
+        "scenario_probabilities": scenarios,
         "recommended_heads": [row["boat"] for row in ranking[:count]],
         "selection_limit": count,
         "note": f"暫定スコアによる上位{count}艇です。的中確率ではありません。"
