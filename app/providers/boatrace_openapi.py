@@ -94,6 +94,19 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     )
                 """)
                 db.execute("CREATE INDEX IF NOT EXISTS idx_racer_history ON racer_history(racer_number, race_date)")
+                db.execute("""
+                    CREATE TABLE IF NOT EXISTS race_results (
+                        race_date TEXT NOT NULL,
+                        venue_code TEXT NOT NULL,
+                        race_no INTEGER NOT NULL,
+                        result_json TEXT NOT NULL,
+                        source TEXT NOT NULL,
+                        collected_at TEXT NOT NULL,
+                        PRIMARY KEY (race_date, venue_code, race_no)
+                    )
+                """)
+                db.execute("CREATE INDEX IF NOT EXISTS idx_race_results_date ON race_results(race_date, venue_code)")
+
             self._db_available = True
         except (OSError, sqlite3.Error):
             self._db_available = False
@@ -148,6 +161,42 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             "persistence": "temporary",
             "note": "無料環境向けの一時保存です。再起動・再デプロイで消える可能性があります。"
         }
+
+
+    def _save_race_result(self, race_date: str, venue_code: str, race_no: int, result_data):
+        """Store the source result payload verbatim; interpretation is kept separate."""
+        if not result_data or not self._db_available:
+            return False
+        try:
+            serialized = json.dumps(result_data, ensure_ascii=False, sort_keys=True, default=str)
+            collected_at = datetime.now(ZoneInfo("Asia/Tokyo")).isoformat()
+            with sqlite3.connect(self._db_path) as db:
+                db.execute("""
+                    INSERT INTO race_results
+                    (race_date, venue_code, race_no, result_json, source, collected_at)
+                    VALUES (?, ?, ?, ?, ?, ?)
+                    ON CONFLICT(race_date, venue_code, race_no) DO UPDATE SET
+                        result_json=excluded.result_json,
+                        collected_at=excluded.collected_at
+                """, (race_date, str(venue_code), int(race_no), serialized,
+                      "Boatrace Open API (非公式)", collected_at))
+            return True
+        except (sqlite3.Error, TypeError, ValueError):
+            return False
+
+    def get_race_result_storage_status(self):
+        status = self.get_history_storage_status()
+        status.update({"table": "race_results", "saved_races": 0})
+        if not self._db_available:
+            return status
+        try:
+            with sqlite3.connect(self._db_path) as db:
+                row = db.execute("SELECT COUNT(*) FROM race_results").fetchone()
+            status["saved_races"] = int(row[0])
+        except sqlite3.Error:
+            status["enabled"] = False
+            status["backend"] = "unavailable"
+        return status
 
     async def _load_payload(self, date: str):
         now = monotonic()
@@ -247,6 +296,8 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 entry["exhibition_time"] = preview_entry.get("exhibition_time")
                 entry["start_timing"] = preview_entry.get("start_timing")
             result_data = race_data.get("result")
+            if result_data:
+                self._save_race_result(today, str(stadium_no), int(race_key), result_data)
             result.append({
                 "race_no": int(race_key),
                 "title": race_data.get("title") or "",
