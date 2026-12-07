@@ -4,6 +4,7 @@ from typing import Optional
 class Boat(BaseModel):
     boat: int = Field(ge=1, le=6)
     racer: str = ""
+    racer_number: Optional[int] = Field(default=None, ge=1)
     racer_win_rate: float = Field(default=0, ge=0)
     motor_win_rate: float = Field(default=0, ge=0)
     course_win_rate: float = Field(default=0, ge=0)
