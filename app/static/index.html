@@ -20,16 +20,28 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#101828;color:#e6edf7
 button.race-tab{background:#e8eef8;color:#17417e;padding:13px 6px;border:1px solid #d3deee}
 button.race-tab.active{background:#175cd3;color:white;border-color:#175cd3}
 @media(min-width:560px){.race-tabs{grid-template-columns:repeat(6,minmax(0,1fr))}}
+.venue-open{width:100%;display:flex;justify-content:space-between;align-items:center;background:#fff;color:#172033;border:1px solid #ccd5e2;text-align:left;padding:13px;border-radius:9px}
+.venue-open span:last-child{color:#175cd3;font-size:13px}
+.modal-backdrop{display:none;position:fixed;inset:0;background:rgba(10,20,40,.55);z-index:9999;align-items:center;justify-content:center;padding:16px}
+.modal-backdrop.show{display:flex}
+.venue-modal{background:#f4f6fa;width:min(100%,560px);max-height:82vh;overflow:auto;border-radius:18px;padding:16px;box-shadow:0 16px 50px rgba(0,0,0,.25)}
+.modal-head{display:flex;align-items:center;justify-content:space-between}
+.modal-head h2{font-size:20px;margin:0}
+button.modal-close{background:#e3e8f1;color:#172033;padding:5px 12px;font-size:24px}
+.venue-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin-top:14px}
+button.venue-tile{background:#e4e8ef;color:#263247;border:2px solid transparent;min-height:82px;padding:10px 4px;display:flex;flex-direction:column;justify-content:center;gap:5px}
+button.venue-tile.selected{background:#eaf1ff;border-color:#175cd3;color:#17417e}
+.venue-code{font-size:12px;opacity:.8}.venue-name{font-size:16px}
+@media(min-width:560px){.venue-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
 @media(max-width:560px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 </style></head>
 <body><div class="wrap">
 <div class="card"><h1>🚤 BOAT AI — RIDE SIDE</h1><p class="muted">全国24場・全12R対応 / RIDE SIDE予想支援</p><div class="status">当日データは非公式APIから取得します。更新遅延・欠損があるため、必ず公式情報と照合してください。</div><p class="muted">データ提供：<a href="https://boatraceopenapi.github.io/" target="_blank" rel="noopener">Boatrace Open API（非公式）</a></p><p class="muted">当地勝率・ボート2連率も出走表から取得。選手個人のコース別成績は別途取得が必要です。</p></div>
 <div class="card"><h2>レース情報</h2>
 <div class="grid">
-<div style="grid-column:span 2"><label for="venue">競艇場（コード・名称）</label>
-<select id="venue" onchange="updateVenueLabel()" style="width:100%;padding:12px;border:1px solid #ccd5e2;border-radius:8px;font-size:15px">
-<option value="1">01｜桐生</option><option value="2">02｜戸田</option><option value="3">03｜江戸川</option><option value="4">04｜平和島</option><option value="5">05｜多摩川</option><option value="6">06｜浜名湖</option><option value="7">07｜蒲郡</option><option value="8">08｜常滑</option><option value="9">09｜津</option><option value="10">10｜三国</option><option value="11">11｜びわこ</option><option value="12">12｜住之江</option><option value="13">13｜尼崎</option><option value="14">14｜鳴門</option><option value="15" selected>15｜丸亀</option><option value="16">16｜児島</option><option value="17">17｜宮島</option><option value="18">18｜徳山</option><option value="19">19｜下関</option><option value="20">20｜若松</option><option value="21">21｜芦屋</option><option value="22">22｜福岡</option><option value="23">23｜唐津</option><option value="24">24｜大村</option>
-</select><p class="muted" id="venueLabel">選択中：15｜丸亀</p></div>
+<div style="grid-column:span 2"><label>競艇場（コード・名称）</label>
+<button type="button" class="venue-open" onclick="openVenuePicker()"><span id="venueDisplay">15｜丸亀</span><span>競艇場を選択 ▾</span></button>
+<input id="venue" type="hidden" value="15"><p class="muted" id="venueLabel">選択中：15｜丸亀</p></div>
 <div><label for="race">レース番号</label><input id="race" type="number" min="1" max="12" value="10" readonly></div>
 <div><label for="target">合成オッズ目標</label><input id="target" type="number" step="0.1" value="2.0"></div>
 </div>
@@ -37,6 +49,8 @@ button.race-tab.active{background:#175cd3;color:white;border-color:#175cd3}
 <div class="race-tabs" id="raceTabs" role="group" aria-label="レース番号">
 <button type="button" class="race-tab" data-race="1" onclick="selectRace(1)">1R</button><button type="button" class="race-tab" data-race="2" onclick="selectRace(2)">2R</button><button type="button" class="race-tab" data-race="3" onclick="selectRace(3)">3R</button><button type="button" class="race-tab" data-race="4" onclick="selectRace(4)">4R</button><button type="button" class="race-tab" data-race="5" onclick="selectRace(5)">5R</button><button type="button" class="race-tab" data-race="6" onclick="selectRace(6)">6R</button><button type="button" class="race-tab" data-race="7" onclick="selectRace(7)">7R</button><button type="button" class="race-tab" data-race="8" onclick="selectRace(8)">8R</button><button type="button" class="race-tab" data-race="9" onclick="selectRace(9)">9R</button><button type="button" class="race-tab active" data-race="10" onclick="selectRace(10)">10R</button><button type="button" class="race-tab" data-race="11" onclick="selectRace(11)">11R</button><button type="button" class="race-tab" data-race="12" onclick="selectRace(12)">12R</button>
 </div></div>
+<div id="venueModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="venueModalTitle" onclick="if(event.target===this)closeVenuePicker()">
+<div class="venue-modal"><div class="modal-head"><h2 id="venueModalTitle">競艇場を選択</h2><button type="button" class="modal-close" onclick="closeVenuePicker()" aria-label="閉じる">×</button></div><p class="muted">全国24場から選択してください</p><div id="venueGrid" class="venue-grid"></div></div></div>
 <div class="card"><h2>頭候補の選び方</h2>
 <label for="headMode">選択モード</label>
 <select id="headMode" onchange="changeHeadMode()" style="width:100%;padding:12px;border:1px solid #ccd5e2;border-radius:8px;font-size:15px">
@@ -85,8 +99,27 @@ for(let i=1;i<=6;i++){
 const venueNames={1:'桐生',2:'戸田',3:'江戸川',4:'平和島',5:'多摩川',6:'浜名湖',7:'蒲郡',8:'常滑',9:'津',10:'三国',11:'びわこ',12:'住之江',13:'尼崎',14:'鳴門',15:'丸亀',16:'児島',17:'宮島',18:'徳山',19:'下関',20:'若松',21:'芦屋',22:'福岡',23:'唐津',24:'大村'};
 function updateVenueLabel(){
   const code=Number(document.getElementById('venue').value);
-  document.getElementById('venueLabel').textContent='選択中：'+String(code).padStart(2,'0')+'｜'+(venueNames[code]||'');
+  const label=String(code).padStart(2,'0')+'｜'+(venueNames[code]||'');
+  document.getElementById('venueLabel').textContent='選択中：'+label;
+  document.getElementById('venueDisplay').textContent=label;
+  document.querySelectorAll('.venue-tile').forEach(btn=>btn.classList.toggle('selected',Number(btn.dataset.venue)===code));
 }
+function openVenuePicker(){
+  const grid=document.getElementById('venueGrid');
+  if(!grid.children.length){
+    Object.entries(venueNames).forEach(([code,name])=>{
+      const button=document.createElement('button');
+      button.type='button';button.className='venue-tile';button.dataset.venue=code;
+      button.innerHTML='<span class="venue-code">'+String(code).padStart(2,'0')+'</span><span class="venue-name">'+name+'</span>';
+      button.addEventListener('click',()=>{document.getElementById('venue').value=code;updateVenueLabel();closeVenuePicker()});
+      grid.appendChild(button);
+    });
+  }
+  updateVenueLabel();
+  document.getElementById('venueModal').classList.add('show');
+}
+function closeVenuePicker(){document.getElementById('venueModal').classList.remove('show')}
+document.addEventListener('keydown',event=>{if(event.key==='Escape')closeVenuePicker()});
 function selectRace(number){
   document.getElementById('race').value=number;
   document.querySelectorAll('.race-tab').forEach(btn=>btn.classList.toggle('active',Number(btn.dataset.race)===number));
