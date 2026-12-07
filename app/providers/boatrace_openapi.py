@@ -338,8 +338,17 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             with sqlite3.connect(self._db_path) as db:
                 pred = db.execute("SELECT COUNT(*) FROM race_predictions").fetchone()[0]
                 evaluated, hits = db.execute("SELECT COUNT(*), COALESCE(SUM(head_hit),0) FROM race_evaluations").fetchone()
+                venue_rows = db.execute("""
+                    SELECT venue_code, COUNT(*), COALESCE(SUM(head_hit),0)
+                    FROM race_evaluations GROUP BY venue_code ORDER BY venue_code
+                """).fetchall()
             status.update({"predictions_saved": int(pred), "evaluated_races": int(evaluated),
-                "head_hits": int(hits), "head_hit_rate": round(hits / evaluated * 100, 1) if evaluated else None})
+                "head_hits": int(hits), "head_hit_rate": round(hits / evaluated * 100, 1) if evaluated else None,
+                "venue_stats": [
+                    {"venue_code": str(v[0]), "evaluated_races": int(v[1]), "head_hits": int(v[2]),
+                     "head_hit_rate": round(v[2] / v[1] * 100, 1) if v[1] else None}
+                    for v in venue_rows
+                ]})
         except sqlite3.Error:
             status["enabled"] = False
         return status
