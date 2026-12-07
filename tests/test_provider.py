@@ -17,13 +17,6 @@ def sample_payload():
         str(i): {"exhibition_time": 6.80 + i / 100, "start_timing": 0.10 + i / 100}
         for i in range(1, 7)
     }
-    trifecta = {
-        str(a): {
-            str(b): {str(c): 10.5 for c in range(1, 7) if c not in (a, b)}
-            for b in range(1, 7) if b != a
-        }
-        for a in range(1, 7)
-    }
     return {
         "programs": {
             "stadiums": {
@@ -32,9 +25,11 @@ def sample_payload():
                         "10": {
                             "racers": racers,
                             "preview": {"racers": preview_racers},
-                            "odds": {"trifecta": trifecta},
-                            # Results are deliberately present but must not affect predictions.
-                            "result": {"racers": {"1": {"place_number": 1}}},
+                            # Result payouts are not live odds and must never be imported.
+                            "result": {
+                                "racers": {"1": {"place_number": 1}},
+                                "payouts": {"trifecta": [{"combination": "1-2-3", "amount": 1000}]},
+                            },
                         }
                     }
                 }
@@ -43,7 +38,7 @@ def sample_payload():
     }
 
 
-def test_parse_documented_v1_fields_and_all_trifecta_odds():
+def test_parse_documented_v1_fields_without_using_result_payouts():
     race, odds = parse_race_payload(sample_payload(), 15, 10)
     assert len(race.boats) == 6
     assert race.boats[0].racer == "選手1"
@@ -51,10 +46,8 @@ def test_parse_documented_v1_fields_and_all_trifecta_odds():
     assert race.boats[0].motor_win_rate == pytest.approx(36.0)
     assert race.boats[0].exhibition_time == pytest.approx(6.81)
     assert race.boats[0].start_timing == pytest.approx(0.11)
-    # Venue-local win rate is not lane-specific course win rate.
     assert race.boats[0].course_win_rate == 0
-    assert len(odds) == 120
-    assert odds["1-2-3"] == pytest.approx(10.5)
+    assert odds == {}
 
 
 def test_missing_preview_is_allowed_but_missing_boat_is_rejected():
@@ -64,6 +57,7 @@ def test_missing_preview_is_allowed_but_missing_boat_is_rejected():
     race, odds = parse_race_payload(payload, 15, 10)
     assert race.boats[0].exhibition_time is None
     assert race.boats[0].start_timing is None
+    assert odds == {}
 
     del race_data["racers"]["6"]
     from app.providers.base import ProviderNotConfigured
