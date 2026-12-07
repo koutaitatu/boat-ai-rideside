@@ -90,6 +90,7 @@ button.venue-tile.selected{background:#eaf1ff;border-color:#175cd3;color:#17417e
 <p class="muted">AIは6艇の暫定スコアを比較し、指定した数の上位艇を提案します。手動モードでは自由に選択できます。</p>
 <div class="grid" id="heads"></div>
 <p class="muted" id="headStatus">手動選択モードです。</p>
+<div id="scenarioStatus" class="card" style="margin-top:12px;background:#f7f9fc"><strong>展開確率（AI参考推定）</strong><p class="muted">AI自動選定を実行すると、1号艇の逃げと2〜6号艇のまくりシナリオを表示します。</p></div>
 </div>
 <div class="card"><h2>6艇データ</h2><div class="grid" id="boats"></div></div>
 <div class="card"><h2>3連単オッズの取得方法</h2>
@@ -281,6 +282,12 @@ async function chooseAiHeads(){
     setHeadChecks(data.recommended_heads);
     const ranks=data.boat_ranking.map((x,i)=>(i+1)+'位 '+x.boat+'号艇（'+x.score_percent+'点）').join(' / ');
     status.textContent='AI選定：'+data.recommended_heads.join('・')+'号艇。評価順位：'+ranks+'。'+data.note;
+    const scenario=data.scenario_probabilities;
+    const scenarioPanel=document.getElementById('scenarioStatus');
+    if(scenario && scenarioPanel){
+      const makuri=scenario.makuri.slice().sort((a,b)=>b.probability-a.probability);
+      scenarioPanel.innerHTML='<strong>展開確率（AI参考推定）</strong><p>1号艇の逃げ：<b>'+scenario.escape+'%</b></p>'+makuri.map(x=>'<p>'+x.boat+'号艇のまくり：<b>'+x.probability+'%</b></p>').join('')+'<p class="muted">'+scenario.note+'</p>';
+    }
     return data.recommended_heads;
   }catch(e){status.textContent='AI選定エラー：'+e.message;throw e}
 }
