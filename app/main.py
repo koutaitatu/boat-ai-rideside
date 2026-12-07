@@ -72,6 +72,15 @@ def get_rideside(head: int):
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc))
 
+
+@app.get("/api/racer/{racer_number}/statistics")
+async def racer_statistics(racer_number: int, venue: int = Query(ge=1, le=24), date: str | None = None):
+    race_date = date or __import__("datetime").datetime.now(__import__("zoneinfo").ZoneInfo("Asia/Tokyo")).strftime("%Y%m%d")
+    try:
+        return await provider.get_racer_statistics(racer_number, venue, race_date)
+    except ProviderNotConfigured as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+
 @app.get("/api/venue/{venue}/races/today")
 async def venue_races_today(venue: str):
     try:
