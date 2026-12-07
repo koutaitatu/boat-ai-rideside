@@ -1,5 +1,5 @@
 def _percentile(values, higher_is_better=True):
-    """Return comparable 0..1 percentile scores; missing values get neutral 0.5."""
+    """Return 0..1 percentile scores; ties share a score and missing values get 0.5."""
     present = [(i, v) for i, v in enumerate(values) if v is not None]
     if not present:
         return [0.5] * len(values)
@@ -9,9 +9,20 @@ def _percentile(values, higher_is_better=True):
     if n == 1:
         scores[ordered[0][0]] = 1.0
         return scores
-    for rank, (idx, _) in enumerate(ordered):
-        scores[idx] = 1.0 - rank / (n - 1)
+
+    # Assign the average rank to equal values so boat number/order cannot break ties.
+    start = 0
+    while start < n:
+        end = start + 1
+        while end < n and ordered[end][1] == ordered[start][1]:
+            end += 1
+        average_rank = (start + end - 1) / 2
+        score = 1.0 - average_rank / (n - 1)
+        for pos in range(start, end):
+            scores[ordered[pos][0]] = score
+        start = end
     return scores
+
 
 def rank_boats(boats):
     """Transparent provisional ranking; not a calibrated win-probability model."""
