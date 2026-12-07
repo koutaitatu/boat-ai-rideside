@@ -66,6 +66,72 @@ class _OddsCellParser(HTMLParser):
             self._parts = []
 
 
+PUBLISHED_ODDS_URL = "https://ayathyyy.github.io/boatrace-app/data/odds_today.json"
+
+
+async def _fetch_published_odds(
+    stadium_no: int,
+    race_no: int,
+    heads: list[int],
+    timeout: float,
+) -> dict | None:
+    """Use a public, periodically refreshed odds mirror before trying BOAT RACE directly."""
+    date = datetime.now(ZoneInfo("Asia/Tokyo")).strftime("%Y%m%d")
+    params = {"t": int(datetime.now(ZoneInfo("Asia/Tokyo")).timestamp())}
+    try:
+        async with httpx.AsyncClient(timeout=timeout, follow_redirects=True) as client:
+            response = await client.get(PUBLISHED_ODDS_URL, params=params)
+            response.raise_for_status()
+            payload = response.json()
+    except (httpx.HTTPError, ValueError):
+        return None
+
+    if not isinstance(payload, dict) or payload.get("date") != date:
+        return None
+    races = payload.get("races")
+    if not isinstance(races, dict):
+        return None
+    race_data = races.get(f"{stadium_no:02d}-{race_no}")
+    if not isinstance(race_data, dict):
+        return None
+    raw_odds = race_data.get("trifecta")
+    if not isinstance(raw_odds, dict):
+        return None
+
+    candidates = candidate_tickets(heads)
+    selected = {}
+    for ticket in candidates:
+        value = raw_odds.get(ticket)
+        try:
+            number = float(value)
+        except (TypeError, ValueError):
+            continue
+        if number >= 1.0 and number < float("inf"):
+            selected[ticket] = number
+
+    if not selected:
+        return None
+    fetched_at = payload.get("fetched_at")
+    observed_at = race_data.get("at")
+    warning = (
+        "非公式の公開ミラーから取得。更新間隔は約13〜15分ですが、"
+        "場・レースによって未取得や遅延があります。投票直前に公式画面で再確認してください。"
+    )
+    return {
+        "venue": str(stadium_no),
+        "race_no": race_no,
+        "date": date,
+        "fetched_at": fetched_at or datetime.now(ZoneInfo("Asia/Tokyo")).isoformat(timespec="seconds"),
+        "race_odds_at": observed_at,
+        "source": "Public BOAT RACE odds mirror (unofficial)",
+        "candidate_count": len(candidates),
+        "priced_ticket_count": len(selected),
+        "missing_odds_count": len(candidates) - len(selected),
+        "odds": selected,
+        "warning": warning,
+    }
+
+
 def parse_trifecta_odds_html(html: str) -> dict[str, float]:
     """Parse all 120 trifecta cells from the official BOAT RACE odds page."""
     parser = _OddsCellParser()
@@ -101,6 +167,12 @@ async def fetch_candidate_trifecta_odds(
         raise ProviderNotConfigured("競艇場コードは1〜24、レース番号は1〜12で指定してください。")
     if not heads or any(h not in range(1, 7) for h in heads) or len(set(heads)) != len(heads):
         raise ProviderNotConfigured("頭候補は重複しない1〜6号艇を指定してください。")
+
+    # Render's outbound IP is sometimes rejected by the official site (HTTP 403).
+    # Prefer the independently refreshed public odds feed; fall back to official HTML.
+    mirrored = await _fetch_published_odds(stadium_no, race_no, heads, timeout)
+    if mirrored is not None:
+        return mirrored
 
     date = datetime.now(ZoneInfo("Asia/Tokyo")).strftime("%Y%m%d")
     params = {"hd": date, "jcd": f"{stadium_no:02d}", "rno": race_no}
