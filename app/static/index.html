@@ -370,6 +370,7 @@ async function loadRaceStats(raceNo){
 }
 async function selectRaceAndLoad(number,mode){
   selectRace(number);
+  if(mode==='odds') switchMainTab('odds');
   const target=mode==='odds'?'odds':mode==='ai'?'result':'boats';
   document.getElementById(target).scrollIntoView({behavior:'smooth',block:mode==='odds'?'center':'start'});
   const result=document.getElementById('result');
