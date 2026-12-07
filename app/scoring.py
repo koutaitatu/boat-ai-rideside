@@ -55,3 +55,40 @@ def rank_boats(boats):
             "score_percent": round(score * 100, 1),
         })
     return sorted(scored, key=lambda x: (-x["score"], x["boat"]))
+
+
+def estimate_race_scenarios(boats, ranking):
+    """Return provisional scenario-share estimates, not calibrated win probabilities."""
+    by_boat = {b.boat: b for b in boats}
+    score_by_boat = {row["boat"]: row["score"] for row in ranking}
+    raw = {}
+    one = by_boat[1]
+    raw["escape"] = (
+        0.25
+        + min(max(one.course_win_rate, 0.0), 100.0) / 100.0 * 1.5
+        + min(max(one.racer_win_rate, 0.0), 100.0) / 100.0 * 0.35
+        + score_by_boat.get(1, 0.5) * 0.55
+        + (0.15 if one.start_timing is not None and one.start_timing <= 0.15 else 0.0)
+    )
+    for boat_no in range(2, 7):
+        b = by_boat[boat_no]
+        raw[f"makuri_{boat_no}"] = (
+            0.08
+            + min(max(b.course_win_rate, 0.0), 100.0) / 100.0 * 1.0
+            + min(max(b.motor_win_rate, 0.0), 100.0) / 100.0 * 0.35
+            + score_by_boat.get(boat_no, 0.5) * 0.55
+            + (0.12 if b.start_timing is not None and b.start_timing <= 0.15 else 0.0)
+        )
+    total = sum(raw.values()) or 1.0
+    shares = {key: round(value / total * 100, 1) for key, value in raw.items()}
+    # Correct rounding drift so displayed shares sum to exactly 100.0%.
+    drift = round(100.0 - sum(shares.values()), 1)
+    shares["escape"] = round(shares["escape"] + drift, 1)
+    return {
+        "escape": shares["escape"],
+        "makuri": [
+            {"boat": boat_no, "probability": shares[f"makuri_{boat_no}"]}
+            for boat_no in range(2, 7)
+        ],
+        "note": "入力されたコース勝率・選手/モーター成績・暫定スコア・STから算出した参考推定です。実測確率ではなく、場平均との比較データも未使用です。"
+    }
