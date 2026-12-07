@@ -306,28 +306,37 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
 
     @staticmethod
     def _extract_actual_order(data):
-        """Extract finish order from Boatrace Open API result payloads."""
-        rows = data if isinstance(data, list) else None
-        if isinstance(data, dict):
-            for key in ("racers", "results", "着順", "finish_order"):
-                value = data.get(key)
-                if isinstance(value, list):
-                    rows = value
-                    break
-                if isinstance(value, dict):
-                    rows = []
-                    for lane_key, item in value.items():
-                        if not isinstance(item, dict):
-                            continue
-                        normalized = dict(item)
-                        # In the v1 schema the object key is the entry number.
-                        # Prefer it when entry_number is absent or null.
-                        if normalized.get("entry_number") in (None, ""):
-                            normalized["entry_number"] = lane_key
-                        rows.append(normalized)
-                    if rows:
-                        break
-        if not rows:
+        """Extract finish order from the documented v1 result.racers mapping."""
+        if not isinstance(data, dict):
+            return None
+
+        # A stored row is normally the result object itself. Also accept a
+        # complete race object or an extra result wrapper for older records.
+        result = data.get("result") if isinstance(data.get("result"), dict) else data
+        racers = result.get("racers") if isinstance(result, dict) else None
+        if not isinstance(racers, dict):
+            racers = result.get("results") if isinstance(result, dict) else None
+
+        if isinstance(racers, dict):
+            rows = []
+            for entry_key, racer in racers.items():
+                if not isinstance(racer, dict):
+                    continue
+                lane = racer.get("entry_number")
+                if lane in (None, ""):
+                    lane = entry_key
+                rows.append((lane, racer.get("place_number", racer.get("rank"))))
+        elif isinstance(racers, list):
+            rows = [
+                (r.get("entry_number", r.get("boat", r.get("lane"))),
+                 r.get("place_number", r.get("rank")))
+                for r in racers if isinstance(r, dict)
+            ]
+        elif isinstance(data.get("finish_order"), list):
+            rows = []
+            for index, lane in enumerate(data["finish_order"], start=1):
+                rows.append((lane, index))
+        else:
             return None
 
         def as_int(value):
@@ -342,24 +351,13 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
 
         parsed = []
         seen_lanes = set()
-        for row in rows:
-            if not isinstance(row, dict):
-                continue
-            lane = next((row.get(k) for k in
-                         ("entry_number", "boat", "boat_no", "lane", "course", "艇番", "枠番")
-                         if row.get(k) not in (None, "")), None)
-            rank = next((row.get(k) for k in
-                         ("place_number", "rank", "place", "finish", "着順", "着")
-                         if row.get(k) not in (None, "")), None)
+        for lane, rank in rows:
             lane, rank = as_int(lane), as_int(rank)
-            # 1..6 are finish positions; 7+ represent non-finish statuses.
             if lane in range(1, 7) and rank in range(1, 7) and lane not in seen_lanes:
                 parsed.append((rank, lane))
                 seen_lanes.add(lane)
-
         if len(parsed) < 3:
             return None
-        # Dead heats can share a place_number, so do not reject duplicate ranks.
         return [lane for rank, lane in sorted(parsed, key=lambda item: (item[0], item[1]))]
 
     def _evaluate_saved_prediction(self, race_date, venue, race_no, result_data):
