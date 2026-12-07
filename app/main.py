@@ -2,6 +2,8 @@ from fastapi import FastAPI, HTTPException, Query
 from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from pathlib import Path
+import logging
+from time import perf_counter
 
 from .models import AnalyzeRequest, Race
 from .rideside import candidate_tickets, rideside_tickets, right_axis
@@ -10,6 +12,8 @@ from .scoring import rank_boats, estimate_race_scenarios
 from .providers.boatrace_openapi import BoatRaceOpenAPIProvider
 from .providers.boatrace_odds import fetch_candidate_trifecta_odds
 from .providers.base import ProviderNotConfigured
+
+logger = logging.getLogger("boat_ai.race_data")
 
 BASE = Path(__file__).resolve().parent
 app = FastAPI(title="BOAT AI — RIDE SIDE", version="1.0.0")
@@ -134,17 +138,41 @@ async def racer_statistics(venue: str, race_no: int):
 
 @app.get("/api/venue/{venue}/races/today")
 async def venue_races_today(venue: str, date: str | None = None):
+    started = perf_counter()
+    logger.info("RACE_LIST_START venue=%s date=%s", venue, date or "today")
     try:
-        return await provider.get_venue_races(venue, date)
+        result = await provider.get_venue_races(venue, date)
+        logger.info(
+            "RACE_LIST_OK venue=%s date=%s races=%s elapsed=%.2fs",
+            venue, result.get("date"), len(result.get("races") or []), perf_counter() - started
+        )
+        return result
     except ProviderNotConfigured as exc:
+        logger.warning("RACE_LIST_PROVIDER_ERROR venue=%s date=%s error=%s elapsed=%.2fs",
+                       venue, date or "today", str(exc), perf_counter() - started)
         raise HTTPException(status_code=502, detail=str(exc)) from exc
+    except Exception:
+        logger.exception("RACE_LIST_UNEXPECTED_ERROR venue=%s date=%s elapsed=%.2fs",
+                         venue, date or "today", perf_counter() - started)
+        raise
 
 @app.get("/api/venues/today")
 async def today_venues(date: str | None = None):
+    started = perf_counter()
+    logger.info("VENUES_START date=%s", date or "today")
     try:
-        return await provider.get_today_venues(date)
+        result = await provider.get_today_venues(date)
+        logger.info("VENUES_OK date=%s venues=%s elapsed=%.2fs",
+                    result.get("date"), len(result.get("venues") or {}), perf_counter() - started)
+        return result
     except ProviderNotConfigured as exc:
+        logger.warning("VENUES_PROVIDER_ERROR date=%s error=%s elapsed=%.2fs",
+                       date or "today", str(exc), perf_counter() - started)
         raise HTTPException(status_code=502, detail=str(exc)) from exc
+    except Exception:
+        logger.exception("VENUES_UNEXPECTED_ERROR date=%s elapsed=%.2fs",
+                         date or "today", perf_counter() - started)
+        raise
 
 @app.get("/api/live/{venue}/{race_no}")
 async def live(venue: str, race_no: int):
