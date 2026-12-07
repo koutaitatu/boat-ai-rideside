@@ -145,9 +145,9 @@ function clearOdds(){
   document.getElementById('odds').value='';
   document.getElementById('oddsStatus').textContent='オッズ欄をクリアしました。';
 }
-async function loadOdds(){
+async function loadOdds(skipHeadSelection=false){
   const headMode=document.getElementById('headMode').value;
-  if(headMode==='auto'){try{await chooseAiHeads()}catch(e){return false}}
+  if(!skipHeadSelection && headMode==='auto'){try{await chooseAiHeads()}catch(e){return false}}
   const selected=getHeads();
   if(!selected.length){document.getElementById('oddsStatus').textContent='先に頭候補を1艇以上選んでください。';return false}
   const status=document.getElementById('oddsStatus');
@@ -172,7 +172,7 @@ async function analyze(){
 const mode=document.getElementById('headMode').value;
 if(mode==='auto'){try{await chooseAiHeads()}catch(e){return}}
 if(document.getElementById('oddsMode').value==='auto'){
-  const ok=await loadOdds();
+  const ok=await loadOdds(true);
   if(!ok){document.getElementById('result').textContent='自動取得に失敗しました。オッズ取得方法を「手動入力」に切り替えると、手入力したオッズで予想できます。';return}
 }
 const selected=getHeads();
