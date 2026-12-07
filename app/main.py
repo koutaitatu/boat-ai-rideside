@@ -22,7 +22,7 @@ def home():
 
 @app.get("/api/health")
 def health():
-    return {"status": "ok", "live_data": "unofficial_feed", "odds": "official_page_fetch_with_manual_fallback"}
+    return {"status": "ok", "live_data": "unofficial_feed", "odds": "automatic_and_manual"}
 
 @app.post("/api/rank")
 def rank(req: Race, count: int = Query(default=2, ge=1, le=6)):
