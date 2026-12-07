@@ -156,6 +156,12 @@ def parse_race_payload(payload: dict, stadium_no: int, race_no: int):
             course_win_rate=0,
             exhibition_time=preview.get("exhibition_time"),
             start_timing=preview.get("start_timing"),
+            course_number=preview.get("course_number"),
+            weight=preview.get("weight"),
+            weight_adjustment=preview.get("weight_adjustment"),
+            tilt_adjustment=preview.get("tilt_adjustment"),
+            propeller=preview.get("propeller"),
+            parts=preview.get("parts") or [],
         ))
 
     race = Race(venue=str(stadium_no), race_no=race_no, boats=boats)
@@ -889,8 +895,40 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
 
     async def get_race_bundle(self, venue: str, race_no: int):
         race, trifecta_odds = await self._load(venue, race_no)
+        preview = {}
+        try:
+            race_payload = (
+                self._payload["programs"]["stadiums"][str(int(venue))]["races"][str(int(race_no))]
+            )
+            raw_preview = race_payload.get("preview") or {}
+            wind_direction = raw_preview.get("wind_direction_number")
+            weather_number = raw_preview.get("weather_number")
+            wind_labels = {
+                1:"北",2:"北北東",3:"北東",4:"東北東",5:"東",6:"東南東",
+                7:"南東",8:"南南東",9:"南",10:"南南西",11:"南西",
+                12:"西南西",13:"西",14:"西北西",15:"北西",16:"北北西",17:"無風"
+            }
+            weather_labels = {1:"晴",2:"曇り",3:"雨",4:"雪",5:"霧",6:"台風",99:"その他"}
+            preview = {
+                "available": bool(raw_preview),
+                "date": raw_preview.get("date"),
+                "wind_speed": raw_preview.get("wind_speed"),
+                "wind_direction_number": wind_direction,
+                "wind_direction": wind_labels.get(wind_direction, "—"),
+                "wave_height": raw_preview.get("wave_height"),
+                "weather_number": weather_number,
+                "weather": weather_labels.get(weather_number, "—"),
+                "air_temperature": raw_preview.get("air_temperature"),
+                "water_temperature": raw_preview.get("water_temperature"),
+                "racers": raw_preview.get("racers") or {},
+                "source": "Boatrace Open API (unofficial)",
+                "note": "直前情報は展示の進入・STです。本番の進入・STとは異なります。"
+            }
+        except (KeyError, TypeError, ValueError):
+            preview = {"available": False, "note": "直前情報はまだ公開されていません。"}
         return {
             "race": race.model_dump(),
+            "preview": preview,
             "trifecta_odds": trifecta_odds,
             "odds_available": bool(trifecta_odds),
             "source": "Boatrace Open API (unofficial)",
