@@ -248,6 +248,13 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             if not races:
                 continue
             result_count = sum(1 for race in races.values() if isinstance(race, dict) and race.get("result"))
+            # Collect all published results whenever the daily venue feed is refreshed.
+            for race_key, race_data in races.items():
+                if isinstance(race_data, dict) and race_data.get("result"):
+                    try:
+                        self._save_race_result(today, str(venue_no), int(race_key), race_data.get("result"))
+                    except (TypeError, ValueError):
+                        continue
             first_race = next((r for r in races.values() if isinstance(r, dict)), {})
             day_label = first_race.get("day_number_source") or first_race.get("day_number")
             title = first_race.get("title") or ""
