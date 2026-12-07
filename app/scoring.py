@@ -28,7 +28,9 @@ def rank_boats(boats):
     """Transparent provisional ranking; not a calibrated win-probability model."""
     rows = list(boats)
     racer = _percentile([b.racer_win_rate for b in rows])
+    local = _percentile([b.local_win_rate for b in rows])
     motor = _percentile([b.motor_win_rate for b in rows])
+    boat = _percentile([b.boat_win_rate for b in rows])
     course = _percentile([b.course_win_rate for b in rows])
     exhibition = _percentile([b.exhibition_time for b in rows], higher_is_better=False)
     start = _percentile(
@@ -38,11 +40,13 @@ def rank_boats(boats):
     scored = []
     for i, b in enumerate(rows):
         score = (
-            0.30 * racer[i]
-            + 0.20 * motor[i]
-            + 0.25 * course[i]
-            + 0.15 * exhibition[i]
-            + 0.10 * start[i]
+            0.22 * racer[i]
+            + 0.13 * local[i]
+            + 0.18 * motor[i]
+            + 0.07 * boat[i]
+            + 0.20 * course[i]
+            + 0.12 * exhibition[i]
+            + 0.08 * start[i]
         )
         scored.append({
             "boat": b.boat,
