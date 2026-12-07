@@ -3,7 +3,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pathlib import Path
 
-from .models import AnalyzeRequest
+from .models import AnalyzeRequest, Race
 from .rideside import candidate_tickets, rideside_tickets, right_axis
 from .odds import combined_odds, priced_tickets
 from .scoring import rank_boats
@@ -22,6 +22,17 @@ def home():
 @app.get("/api/health")
 def health():
     return {"status": "ok", "live_data": "unofficial_feed", "odds": "manual_entry_only"}
+
+@app.post("/api/rank")
+def rank(req: Race):
+    """Return the current provisional ranking for six supplied boats."""
+    ranking = rank_boats(req.boats)
+    return {
+        "boat_ranking": ranking,
+        "recommended_heads": [row["boat"] for row in ranking[:2]],
+        "selection_limit": 2,
+        "note": "暫定スコアによる上位2艇です。的中確率ではありません。"
+    }
 
 @app.post("/api/analyze")
 def analyze(req: AnalyzeRequest):
