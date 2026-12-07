@@ -127,6 +127,7 @@ async def _fetch_lamrongol_odds(
     race_no: int,
     heads: list[int],
     timeout: float,
+    diagnostics: list | None = None,
 ) -> dict | None:
     # The provider documents today.json as the current-day endpoint.
     # Date-specific files may not be published even while today's feed is available.
@@ -136,9 +137,14 @@ async def _fetch_lamrongol_odds(
             response = await client.get(url)
             response.raise_for_status()
             payload = response.json()
-    except (httpx.HTTPError, ValueError):
+    except (httpx.HTTPError, ValueError) as exc:
+        if diagnostics is not None:
+            diagnostics.append({"source": "BoatraceOdds v3", "status": "error", "detail": str(exc)[:240]})
         return None
-    return parse_lamrongol_odds_payload(payload, stadium_no, race_no, heads)
+    result = parse_lamrongol_odds_payload(payload, stadium_no, race_no, heads)
+    if diagnostics is not None:
+        diagnostics.append({"source": "BoatraceOdds v3", "status": "success" if result else "no_data", "detail": "対象レースの数値オッズあり" if result else "当日データ内に対象レースの数値オッズなし"})
+    return result
 
 
 PUBLISHED_ODDS_URL = "https://ayathyyy.github.io/boatrace-app/data/odds_today.json"
@@ -203,6 +209,7 @@ async def _fetch_published_odds(
     race_no: int,
     heads: list[int],
     timeout: float,
+    diagnostics: list | None = None,
 ) -> dict | None:
     """Use a public, periodically refreshed odds mirror before trying BOAT RACE directly."""
     params = {"t": int(datetime.now(ZoneInfo("Asia/Tokyo")).timestamp())}
@@ -211,9 +218,14 @@ async def _fetch_published_odds(
             response = await client.get(PUBLISHED_ODDS_URL, params=params)
             response.raise_for_status()
             payload = response.json()
-    except (httpx.HTTPError, ValueError):
+    except (httpx.HTTPError, ValueError) as exc:
+        if diagnostics is not None:
+            diagnostics.append({"source": "既存公開ミラー", "status": "error", "detail": str(exc)[:240]})
         return None
-    return parse_published_odds_payload(payload, stadium_no, race_no, heads)
+    result = parse_published_odds_payload(payload, stadium_no, race_no, heads)
+    if diagnostics is not None:
+        diagnostics.append({"source": "既存公開ミラー", "status": "success" if result else "no_data", "detail": "対象レースの数値オッズあり" if result else "当日データ内に対象レースの数値オッズなし"})
+    return result
 
 
 def parse_trifecta_odds_html(html: str) -> dict[str, float]:
@@ -253,11 +265,14 @@ async def fetch_candidate_trifecta_odds(
         raise ProviderNotConfigured("頭候補は重複しない1〜6号艇を指定してください。")
 
     # Try independent public snapshots before the official site, which may reject Render with HTTP 403.
-    alternate = await _fetch_lamrongol_odds(stadium_no, race_no, heads, timeout)
+    diagnostics = []
+    alternate = await _fetch_lamrongol_odds(stadium_no, race_no, heads, timeout, diagnostics)
     if alternate is not None:
+        alternate["diagnostics"] = diagnostics
         return alternate
-    mirrored = await _fetch_published_odds(stadium_no, race_no, heads, timeout)
+    mirrored = await _fetch_published_odds(stadium_no, race_no, heads, timeout, diagnostics)
     if mirrored is not None:
+        mirrored["diagnostics"] = diagnostics
         return mirrored
 
     date = datetime.now(ZoneInfo("Asia/Tokyo")).strftime("%Y%m%d")
@@ -267,18 +282,22 @@ async def fetch_candidate_trifecta_odds(
             response = await client.get(BASE_URL, params=params)
             response.raise_for_status()
     except httpx.HTTPError as exc:
-        raise ProviderNotConfigured(f"公式オッズページに接続できませんでした: {exc}") from exc
+        diagnostics.append({"source": "BOAT RACE公式", "status": "error", "detail": str(exc)[:240]})
+        detail = " | ".join(f'{d["source"]}: {d["status"]} - {d["detail"]}' for d in diagnostics)
+        raise ProviderNotConfigured(f"全取得元で取得できませんでした。{detail}") from exc
 
     # BOAT RACE pages are served as UTF-8; honor a declared response charset when present.
     html = response.content.decode(response.encoding or "utf-8", errors="replace")
     all_odds = parse_trifecta_odds_html(html)
     candidates = candidate_tickets(heads)
     selected = {ticket: all_odds[ticket] for ticket in candidates if ticket in all_odds}
+    diagnostics.append({"source": "BOAT RACE公式", "status": "success", "detail": "公式ページから取得"})
     return {
         "venue": str(stadium_no),
         "race_no": race_no,
         "date": date,
         "fetched_at": datetime.now(ZoneInfo("Asia/Tokyo")).isoformat(timespec="seconds"),
+        "diagnostics": diagnostics,
         "source": "BOAT RACE official trifecta odds page",
         "candidate_count": len(candidates),
         "priced_ticket_count": len(selected),
