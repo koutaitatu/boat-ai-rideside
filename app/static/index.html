@@ -28,7 +28,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#101828;color:#e6edf7
 <div class="card"><h2>頭候補</h2><div class="grid" id="heads"></div><p class="muted">選んだ頭ごとに右隣2艇を軸にRIDE SIDE 14点を生成します。</p></div>
 <div class="card"><h2>6艇データ</h2><div class="grid" id="boats"></div></div>
 <div class="card"><h2>オッズ入力（任意）</h2><p class="muted">買い目ごとに「買い目=オッズ」を1行ずつ入力。例：4-5-1=8.2</p><textarea id="odds" rows="5" style="width:100%;box-sizing:border-box;padding:10px;border:1px solid #ccd5e2;border-radius:8px;font:14px monospace" placeholder="4-5-1=8.2&#10;4-6-2=12.5"></textarea></div>
-<div class="actions"><button class="secondary" onclick="loadLive()">当日データ・3連単オッズを取得</button><button onclick="analyze()">RIDE SIDE予想を作成</button><button class="secondary" onclick="showAll()">頭ごとの14点を確認</button></div>
+<div class="actions"><button class="secondary" onclick="loadLive()">当日データを取得</button><button onclick="analyze()">RIDE SIDE予想を作成</button><button class="secondary" onclick="showAll()">頭ごとの14点を確認</button></div>
 <div class="card"><h2>結果</h2><pre id="result">ここに結果が表示されます。</pre></div>
 </div>
 <script>
@@ -59,9 +59,9 @@ async function loadLive(){
       document.getElementById('e'+i).value=b.exhibition_time??'';
       document.getElementById('s'+i).value=b.start_timing??'';
     }
-    const lines=Object.entries(data.trifecta_odds||{}).map(([ticket,odd])=>ticket+'='+odd);
-    document.getElementById('odds').value=lines.join('\\n');
-    result.textContent='取得完了：'+raceData.boats.length+'艇 / 3連単オッズ '+lines.length+'点'+(lines.length?'':'（未公開・取得不可）')+'\\n'+(data.warning||'')+'\\n必要に応じて頭候補を選び、「RIDE SIDE予想を作成」を押してください。';
+    const lines=[];
+    // This provider does not publish live odds; preserve manually entered odds.
+    result.textContent='取得完了：'+raceData.boats.length+'艇。3連単オッズは手入力してください。\\n'+(data.warning||'')+'\\n必要に応じて頭候補を選び、「RIDE SIDE予想を作成」を押してください。';
   }catch(e){result.textContent='取得できませんでした：'+e.message}
 }
 async function analyze(){const body={race:raceData(),heads:getHeads(),odds:getOdds(),target_combined_odds:Number(document.getElementById('target').value||2)};try{const r=await fetch('/api/analyze',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});const data=await r.json();document.getElementById('result').textContent=JSON.stringify(data,null,2)}catch(e){document.getElementById('result').textContent='APIに接続できません。サーバー起動を確認してください。 '+e}}
