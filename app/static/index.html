@@ -451,6 +451,9 @@ async function loadPredictionAudit(){
       '頭候補的中：'+data.head_hits+'件',
       '頭候補的中率：'+(data.head_hit_rate===null?'未算出':data.head_hit_rate+'%'),
       '',
+      '【競艇場別の頭候補成績】',
+      ...((data.venue_stats||[]).map(v=>'場'+v.venue_code+'：'+v.head_hits+'/'+v.evaluated_races+'件（'+v.head_hit_rate+'%）')),
+      '',
       '【レース別の状態】'
     ];
     for(const item of (data.items||[])){
