@@ -34,7 +34,9 @@ def parse_race_payload(payload: dict, stadium_no: int, race_no: int):
             racer=racer.get("name") or "",
             racer_number=racer.get("number"),
             racer_win_rate=racer.get("national_win_rate") or 0,
+            local_win_rate=racer.get("local_win_rate") or 0,
             motor_win_rate=racer.get("motor_top_2_percent") or 0,
+            boat_win_rate=racer.get("boat_top_2_percent") or 0,
             # local_win_rate is not lane-specific course performance.
             # Keep course_win_rate neutral until a matching metric is available.
             course_win_rate=0,
