@@ -338,48 +338,21 @@ async def fetch_candidate_trifecta_odds(
     if not heads or any(h not in range(1, 7) for h in heads) or len(set(heads)) != len(heads):
         raise ProviderNotConfigured("頭候補は重複しない1〜6号艇を指定してください。")
 
-    # Try independent public snapshots before the official site, which may reject Render with HTTP 403.
+    # Use the verified free public mirror. The source itself refreshes about every 30 minutes;
+    # app polling checks for updates but cannot make the upstream feed real-time.
     diagnostics = []
-    boatracecsv = await _fetch_boatracecsv_odds(stadium_no, race_no, heads, timeout, diagnostics)
-    if boatracecsv is not None:
-        boatracecsv["diagnostics"] = diagnostics
-        return boatracecsv
-    alternate = await _fetch_lamrongol_odds(stadium_no, race_no, heads, timeout, diagnostics)
-    if alternate is not None:
-        alternate["diagnostics"] = diagnostics
-        return alternate
     mirrored = await _fetch_published_odds(stadium_no, race_no, heads, timeout, diagnostics)
     if mirrored is not None:
         mirrored["diagnostics"] = diagnostics
         return mirrored
 
-    date = datetime.now(ZoneInfo("Asia/Tokyo")).strftime("%Y%m%d")
-    params = {"hd": date, "jcd": f"{stadium_no:02d}", "rno": race_no}
-    try:
-        async with httpx.AsyncClient(timeout=timeout, headers=HEADERS, follow_redirects=True) as client:
-            response = await client.get(BASE_URL, params=params)
-            response.raise_for_status()
-    except httpx.HTTPError as exc:
-        diagnostics.append({"source": "BOAT RACE公式", "status": "error", "detail": str(exc)[:240]})
-        detail = " | ".join(f'{d["source"]}: {d["status"]} - {d["detail"]}' for d in diagnostics)
-        raise ProviderNotConfigured(f"全取得元で取得できませんでした。{detail}") from exc
+    detail = " | ".join(
+        f'{item["source"]}: {item["status"]} - {item["detail"]}'
+        for item in diagnostics
+    )
+    raise ProviderNotConfigured(
+        "無料公開ミラーに対象レースのオッズがありません。"
+        "公開ミラーは約30分間隔の更新で、対象レースや時間帯によってデータが欠けます。"
+        f" 詳細: {detail or '対象データなし'}"
+    )
 
-    # BOAT RACE pages are served as UTF-8; honor a declared response charset when present.
-    html = response.content.decode(response.encoding or "utf-8", errors="replace")
-    all_odds = parse_trifecta_odds_html(html)
-    candidates = candidate_tickets(heads)
-    selected = {ticket: all_odds[ticket] for ticket in candidates if ticket in all_odds}
-    diagnostics.append({"source": "BOAT RACE公式", "status": "success", "detail": "公式ページから取得"})
-    return {
-        "venue": str(stadium_no),
-        "race_no": race_no,
-        "date": date,
-        "fetched_at": datetime.now(ZoneInfo("Asia/Tokyo")).isoformat(timespec="seconds"),
-        "diagnostics": diagnostics,
-        "source": "BOAT RACE official trifecta odds page",
-        "candidate_count": len(candidates),
-        "priced_ticket_count": len(selected),
-        "missing_odds_count": len(candidates) - len(selected),
-        "odds": selected,
-        "warning": "オッズは取得時点の表示値です。変動・欠損があるため投票直前に公式画面で再確認してください。",
-    }
