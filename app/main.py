@@ -72,6 +72,13 @@ def get_rideside(head: int):
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc))
 
+@app.get("/api/venue/{venue}/races/today")
+async def venue_races_today(venue: str):
+    try:
+        return await provider.get_venue_races(venue)
+    except ProviderNotConfigured as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+
 @app.get("/api/venues/today")
 async def today_venues():
     try:
