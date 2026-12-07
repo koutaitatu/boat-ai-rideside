@@ -254,9 +254,9 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     return normalized[key]
             return None
         date_raw = pick("date", "racedate", "開催日", "日付")
-        venue_raw = pick("stadium", "stadiumno", "pid", "場コード", "競艇場", "場")
-        lane_raw = pick("boat", "boatno", "lane", "course", "艇番", "枠番")
-        rank_raw = pick("rank", "result", "着順", "着")
+        venue_raw = pick("stadium", "stadiumno", "stadiumnumber", "pid", "場コード", "競艇場", "場")
+        lane_raw = pick("boat", "boatno", "boatnumber", "entrynumber", "entry", "lane", "course", "艇番", "枠番")
+        rank_raw = pick("rank", "result", "place", "placenumber", "着順", "着")
         if not all((date_raw, lane_raw, rank_raw)):
             return None
         try:
