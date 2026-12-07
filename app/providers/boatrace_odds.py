@@ -66,6 +66,80 @@ class _OddsCellParser(HTMLParser):
             self._parts = []
 
 
+ODDS_ARCHIVE_BASE_URL = "https://lamrongol.github.io/BoatraceOdds/v3"
+
+def parse_lamrongol_odds_payload(
+    payload: dict,
+    stadium_no: int,
+    race_no: int,
+    heads: list[int],
+) -> dict | None:
+    """Parse the public v3 odds feed; it is an unofficial, roughly 30-minute snapshot."""
+    today = datetime.now(ZoneInfo("Asia/Tokyo")).date().isoformat()
+    if not isinstance(payload, dict) or not isinstance(payload.get("odds"), list):
+        return None
+    race_data = next(
+        (
+            row for row in payload["odds"]
+            if isinstance(row, dict)
+            and row.get("date") == today
+            and row.get("stadium_number") == stadium_no
+            and row.get("number") == race_no
+        ),
+        None,
+    )
+    if not race_data:
+        return None
+    raw = race_data.get("trifecta_odds")
+    if not isinstance(raw, dict):
+        return None
+    candidates = candidate_tickets(heads)
+    selected = {}
+    for ticket in candidates:
+        try:
+            first, second, third = ticket.split("-")
+            value = raw[first][second][third]
+            number = float(value)
+        except (KeyError, TypeError, ValueError, AttributeError):
+            continue
+        if number >= 1.0 and number < float("inf"):
+            selected[ticket] = number
+    if not selected:
+        return None
+    now = datetime.now(ZoneInfo("Asia/Tokyo")).isoformat(timespec="seconds")
+    return {
+        "venue": str(stadium_no),
+        "race_no": race_no,
+        "date": today.replace("-", ""),
+        "fetched_at": now,
+        "race_odds_at": None,
+        "source": "BoatraceOdds v3 public mirror (unofficial)",
+        "candidate_count": len(candidates),
+        "priced_ticket_count": len(selected),
+        "missing_odds_count": len(candidates) - len(selected),
+        "odds": selected,
+        "warning": "非公式ミラーのスナップショットです。更新間隔は約30分で、リアルタイムではありません。投票直前に公式オッズを確認してください。",
+    }
+
+
+async def _fetch_lamrongol_odds(
+    stadium_no: int,
+    race_no: int,
+    heads: list[int],
+    timeout: float,
+) -> dict | None:
+    now = datetime.now(ZoneInfo("Asia/Tokyo"))
+    url = f"{ODDS_ARCHIVE_BASE_URL}/{now:%Y}/{now:%Y%m%d}.json"
+    try:
+        async with httpx.AsyncClient(timeout=timeout, follow_redirects=True) as client:
+            response = await client.get(url)
+            response.raise_for_status()
+            payload = response.json()
+    except (httpx.HTTPError, ValueError):
+        return None
+    return parse_lamrongol_odds_payload(payload, stadium_no, race_no, heads)
+
+
 PUBLISHED_ODDS_URL = "https://ayathyyy.github.io/boatrace-app/data/odds_today.json"
 
 
@@ -177,8 +251,10 @@ async def fetch_candidate_trifecta_odds(
     if not heads or any(h not in range(1, 7) for h in heads) or len(set(heads)) != len(heads):
         raise ProviderNotConfigured("頭候補は重複しない1〜6号艇を指定してください。")
 
-    # Render's outbound IP is sometimes rejected by the official site (HTTP 403).
-    # Prefer the independently refreshed public odds feed; fall back to official HTML.
+    # Try independent public snapshots before the official site, which may reject Render with HTTP 403.
+    alternate = await _fetch_lamrongol_odds(stadium_no, race_no, heads, timeout)
+    if alternate is not None:
+        return alternate
     mirrored = await _fetch_published_odds(stadium_no, race_no, heads, timeout)
     if mirrored is not None:
         return mirrored
