@@ -16,9 +16,12 @@ app = FastAPI(title="BOAT AI — RIDE SIDE", version="1.0.0")
 app.mount("/static", StaticFiles(directory=BASE / "static"), name="static")
 provider = BoatRaceOpenAPIProvider()
 
-@app.get("/")
+@app.get("/", response_class=HTMLResponse)
 def home():
-    return FileResponse(BASE / "static" / "index.html")
+    index_file = BASE / "static" / "index.html"
+    if not index_file.is_file():
+        return HTMLResponse("<h1>BOAT AI</h1><p>index.html が見つかりません。</p>", status_code=500)
+    return HTMLResponse(content=index_file.read_text(encoding="utf-8"))
 
 @app.get("/diagnostic", response_class=HTMLResponse)
 def diagnostic():
