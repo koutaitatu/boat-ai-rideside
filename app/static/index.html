@@ -114,7 +114,7 @@ async function loadLive(){
     }
     const lines=[];
     // This provider does not publish live odds; preserve manually entered odds.
-    result.textContent='取得完了：'+raceData.boats.length+'艇。3連単オッズは手入力してください。\\n'+(data.warning||'')+'\\n必要に応じて頭候補を選び、「RIDE SIDE予想を作成」を押してください。';
+    result.textContent='取得完了：'+raceData.boats.length+'艇。3連単オッズは手入力してください。\n'+(data.warning||'')+'\n必要に応じて頭候補を選び、「RIDE SIDE予想を作成」を押してください。';
   }catch(e){result.textContent='取得できませんでした：'+e.message}
 }
 async function loadOdds(){
@@ -131,9 +131,9 @@ async function loadOdds(){
     const data=await response.json();
     if(!response.ok) throw new Error(data.detail||'オッズ取得に失敗しました');
     const lines=Object.entries(data.odds||{}).map(([ticket,odd])=>ticket+'='+odd);
-    document.getElementById('odds').value=lines.join('\\n');
-    result.textContent='3連単オッズ取得完了\\n取得時刻：'+data.fetched_at+'\\n取得元：'+data.source+'\\n買い目候補：'+data.candidate_count+'点\\nオッズ取得：'+data.priced_ticket_count+'点\\n未取得：'+data.missing_odds_count+'点\\n\\n'+data.warning+'\\n\\n続けて「RIDE SIDE予想を作成」を押してください。';
-  }catch(e){result.textContent='オッズを取得できませんでした：'+e.message+'\\n公式画面で確認するか、手入力してください。'}
+    document.getElementById('odds').value=lines.join('\n');
+    result.textContent='3連単オッズ取得完了\n取得時刻：'+data.fetched_at+'\n取得元：'+data.source+'\n買い目候補：'+data.candidate_count+'点\nオッズ取得：'+data.priced_ticket_count+'点\n未取得：'+data.missing_odds_count+'点\n\n'+data.warning+'\n\n続けて「RIDE SIDE予想を作成」を押してください。';
+  }catch(e){result.textContent='オッズを取得できませんでした：'+e.message+'\n公式画面で確認するか、手入力してください。'}
 }
 async function analyze(){
 const mode=document.getElementById('headMode').value;
