@@ -7,13 +7,13 @@ from .models import AnalyzeRequest
 from .rideside import candidate_tickets, rideside_tickets, right_axis
 from .odds import combined_odds, priced_tickets
 from .scoring import rank_boats
-from .providers.unconfigured import UnconfiguredProvider
+from .providers.boatrace_openapi import BoatRaceOpenAPIProvider
 from .providers.base import ProviderNotConfigured
 
 BASE = Path(__file__).resolve().parent
 app = FastAPI(title="BOAT AI — RIDE SIDE", version="1.0.0")
 app.mount("/static", StaticFiles(directory=BASE / "static"), name="static")
-provider = UnconfiguredProvider()
+provider = BoatRaceOpenAPIProvider()
 
 @app.get("/")
 def home():
@@ -21,7 +21,7 @@ def home():
 
 @app.get("/api/health")
 def health():
-    return {"status": "ok", "live_data": "not_configured"}
+    return {"status": "ok", "live_data": "unofficial_feed", "odds": "not_available"}
 
 @app.post("/api/analyze")
 def analyze(req: AnalyzeRequest):
