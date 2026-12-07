@@ -243,17 +243,22 @@ function selectRace(number){
   const index=cards.findIndex(card=>Number(card.dataset.race)===number);
   if(index>=0){racePage=Math.floor(index/racesPerPage)+1;updateRacePagination()}
 }
+let raceLoadRequestId=0;
 async function loadVenueRaces(){
+  const requestId=++raceLoadRequestId;
   const venue=document.getElementById('venue').value;
+  const date=selectedRaceDate();
   const status=document.getElementById('dailyRaceStatus');
   const list=document.getElementById('dailyRaceList');
-  status.textContent='レース情報を取得中…';list.innerHTML='';
+  const venueName=venueNames[Number(venue)]||('場コード'+venue);
+  status.textContent=venueName+'のレース情報を取得中…';list.innerHTML='';
   try{
-    const response=await fetch('/api/venue/'+encodeURIComponent(venue)+'/races/today?date='+selectedRaceDate(),{cache:'no-store'});
+    const response=await fetch('/api/venue/'+encodeURIComponent(venue)+'/races/today?date='+date,{cache:'no-store'});
     const data=await response.json();
+    if(requestId!==raceLoadRequestId || venue!==document.getElementById('venue').value || date!==selectedRaceDate()) return;
     if(!response.ok) throw new Error(data.detail||'取得に失敗しました');
     if(!data.races?.length){status.textContent='本日の出走表はまだ公開されていません。';return}
-    status.textContent=data.date+' ／ '+data.races.length+'レース ／ '+data.source+'（非公式・前日は公開データが残っていない場合があります）';
+    status.textContent=venueName+'（場コード'+venue+'）／ '+data.date+' ／ '+data.races.length+'レース ／ '+data.source+'（非公式・前日は公開データが残っていない場合があります）';
     data.races.forEach(race=>{
       const card=document.createElement('section');card.className='daily-race';card.dataset.race=race.race_no;
       const head=document.createElement('div');head.className='daily-race-head';
@@ -282,7 +287,10 @@ async function loadVenueRaces(){
     racePage=1;
     selectRace(Number(document.getElementById('race').value||1));
     updateRacePagination();
-  }catch(error){status.textContent='レース一覧を取得できませんでした：'+error.message}
+  }catch(error){
+    if(requestId!==raceLoadRequestId) return;
+    status.textContent=venueName+'のレース一覧を取得できませんでした：'+error.message;
+  }
 }
 
 function showRaceResult(race){
