@@ -222,7 +222,8 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             place_raw = str(row.get(place_key) or "").strip()
             try: place = int(place_raw)
             except ValueError: place = None
-            if d and place is not None and 1 <= place <= 6:
+            valid_start = (place is not None and 1 <= place <= 6) or place_raw.upper() in {"S1", "S2", "F", "L1", "K1"}
+            if d and valid_start:
                 parsed.append({"date": d, "place": place, "venue": str(row.get(venue_key) or "").strip() if venue_key else "", "lane": str(row.get(lane_key) or "").strip() if lane_key else ""})
         if not parsed:
             raise ProviderNotConfigured("集計できる着順データがCSVにありません。")
@@ -239,7 +240,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         for lane in range(1,7):
             group=[r for r in recent6m if r["lane"]==str(lane)]
             lane_stats[str(lane)]=rates(group)
-        result = {"racer_number":int(racer_number),"as_of":max(r["date"] for r in parsed).strftime("%Y-%m-%d"),"recent10":rates(recent10),"recent6m":rates(recent6m),"local_6m":rates(local),"lane_6m":lane_stats,"recent10_results":[{"date":r["date"].strftime("%Y-%m-%d"),"place":r["place"],"venue":r["venue"],"lane":r["lane"]} for r in recent10],"source":"艇愛ボートレースDB","source_url":"https://boatrace-db.jp/","note":"CSVに含まれる着順データから集計。直近6か月は対象レース日から遡る183日。データ提供元の更新は原則1日1回。"}
+        result = {"racer_number":int(racer_number),"as_of":max(r["date"] for r in parsed).strftime("%Y-%m-%d"),"recent10":rates(recent10),"recent6m":rates(recent6m),"local_6m":rates(local),"lane_6m":lane_stats,"recent10_results":[{"date":r["date"].strftime("%Y-%m-%d"),"place":r["place"] if r["place"] is not None else "事故等","venue":r["venue"],"lane":r["lane"]} for r in recent10],"source":"艇愛ボートレースDB","source_url":"https://boatrace-db.jp/","note":"CSVに含まれる着順データから集計。直近6か月は対象レース日から遡る183日。データ提供元の更新は原則1日1回。"}
         self._racer_stats_cache[cache_key] = {"saved_at": datetime.now(ZoneInfo("Asia/Tokyo")), "data": result}
         return result
 
