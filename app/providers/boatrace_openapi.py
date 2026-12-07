@@ -1,3 +1,4 @@
+import asyncio
 import csv
 import io
 import os
@@ -67,6 +68,8 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         self._payload_date = None
         self._loaded_at = 0.0
         self._racer_stats_cache = {}
+        self._history_fetch_lock = asyncio.Lock()
+        self._history_last_fetch = 0.0
         self._db_path = os.getenv("BOAT_AI_DB_PATH", "/tmp/boat_ai.sqlite3")
         self._init_history_db()
 
@@ -267,10 +270,28 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             return cached["data"]
         url = f"https://boatrace-db.jp/api/racer/{int(racer_number):04d}/results/"
         try:
-            async with httpx.AsyncClient(timeout=self.timeout, follow_redirects=True) as client:
-                response = await client.get(url, headers={"User-Agent": "BOAT-AI-RIDE-SIDE/1.0"})
-                response.raise_for_status()
-                raw = response.content.decode("utf-8-sig")
+            # 艇愛DBへのアクセスを直列化し、無料公開元への連続アクセスを抑える
+            async with self._history_fetch_lock:
+                wait = 2.0 - (monotonic() - self._history_last_fetch)
+                if wait > 0:
+                    await asyncio.sleep(wait)
+                async with httpx.AsyncClient(timeout=self.timeout, follow_redirects=True) as client:
+                    response = None
+                    for attempt in range(3):
+                        response = await client.get(url, headers={"User-Agent": "BOAT-AI-RIDE-SIDE/1.0"})
+                        if response.status_code != 429:
+                            response.raise_for_status()
+                            break
+                        retry_after = response.headers.get("Retry-After", "")
+                        try:
+                            delay = min(30.0, max(2.0, float(retry_after)))
+                        except ValueError:
+                            delay = 5.0 * (attempt + 1)
+                        if attempt == 2:
+                            response.raise_for_status()
+                        await asyncio.sleep(delay)
+                    self._history_last_fetch = monotonic()
+                    raw = response.content.decode("utf-8-sig")
         except (httpx.HTTPError, UnicodeError) as exc:
             raise ProviderNotConfigured(f"選手の過去成績を取得できませんでした: {exc}") from exc
         try:
