@@ -49,6 +49,10 @@ button.venue-tile.selected{background:#eaf1ff;border-color:#175cd3;color:#17417e
 .race-actions button{background:#fff;color:#20242c;border:1px solid #3b3b3b;border-radius:24px;padding:10px 4px;font-size:13px}
 .race-actions button.primary-action{background:#175cd3;color:#fff;border-color:#175cd3}
 .daily-race.selected-race{border:2px solid #175cd3}
+.race-pagination{display:flex;align-items:center;justify-content:center;gap:7px;flex-wrap:wrap;margin:12px 0 4px}
+.race-pagination button{min-width:42px;padding:9px 12px}
+.race-pagination button:disabled{opacity:.35}
+.race-page-label{font-size:13px;color:#526078;font-weight:600;padding:0 5px}
 
 .stats-table{width:100%;border-collapse:collapse;font-size:13px;min-width:560px}
 .stats-table th,.stats-table td{border:1px solid #e1e5ec;padding:9px 6px;text-align:center}
@@ -70,7 +74,7 @@ button.venue-tile.selected{background:#eaf1ff;border-color:#175cd3;color:#17417e
 <div class="race-tabs" id="raceTabs" role="group" aria-label="レース番号">
 <button type="button" class="race-tab" data-race="1" onclick="selectRaceAndLoad(1,'boats')">1R</button><button type="button" class="race-tab" data-race="2" onclick="selectRaceAndLoad(2,'boats')">2R</button><button type="button" class="race-tab" data-race="3" onclick="selectRaceAndLoad(3,'boats')">3R</button><button type="button" class="race-tab" data-race="4" onclick="selectRaceAndLoad(4,'boats')">4R</button><button type="button" class="race-tab" data-race="5" onclick="selectRaceAndLoad(5,'boats')">5R</button><button type="button" class="race-tab" data-race="6" onclick="selectRaceAndLoad(6,'boats')">6R</button><button type="button" class="race-tab" data-race="7" onclick="selectRaceAndLoad(7,'boats')">7R</button><button type="button" class="race-tab" data-race="8" onclick="selectRaceAndLoad(8,'boats')">8R</button><button type="button" class="race-tab" data-race="9" onclick="selectRaceAndLoad(9,'boats')">9R</button><button type="button" class="race-tab active" data-race="10" onclick="selectRaceAndLoad(10,'boats')">10R</button><button type="button" class="race-tab" data-race="11" onclick="selectRaceAndLoad(11,'boats')">11R</button><button type="button" class="race-tab" data-race="12" onclick="selectRaceAndLoad(12,'boats')">12R</button>
 </div></div>
-<div class="card" id="dailyRaceCard"><div class="race-list-head"><h2>本日のレース一覧</h2><button type="button" class="secondary" onclick="loadVenueRaces()">更新</button></div><p class="muted" id="dailyRaceStatus">競艇場を選ぶと1R〜12Rの出走表を表示します。</p><div id="dailyRaceList"></div></div>
+<div class="card" id="dailyRaceCard"><div class="race-list-head"><h2>本日のレース一覧</h2><button type="button" class="secondary" onclick="loadVenueRaces()">更新</button></div><p class="muted" id="dailyRaceStatus">競艇場を選ぶと1R〜12Rの出走表を表示します。</p><div id="dailyRaceList"></div><div id="racePagination" class="race-pagination" aria-label="レース一覧ページ"></div></div>
 <div class="card" id="historicalStatsCard"><h2>実績データ・3連対率</h2><p class="muted" id="historicalStatsStatus">レース一覧の「連対率・展開」を押すと、6艇の過去成績を表示します。</p><div id="historicalStatsTable"></div><p class="muted">データ提供：<a href="https://boatrace-db.jp/" target="_blank" rel="noopener">艇愛ボートレースDB</a>（日次更新・非公式集計）</p></div>
 <div id="venueModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="venueModalTitle" onclick="if(event.target===this)closeVenuePicker()">
 <div class="venue-modal"><div class="modal-head"><h2 id="venueModalTitle">競艇場を選択</h2><button type="button" class="modal-close" onclick="closeVenuePicker()" aria-label="閉じる">×</button></div><p class="muted">全国24場から選択してください</p><div id="venueGrid" class="venue-grid"></div></div></div>
@@ -177,10 +181,31 @@ async function refreshVenueStatuses(){
 function closeVenuePicker(){document.getElementById('venueModal').classList.remove('show')}
 document.addEventListener('keydown',event=>{if(event.key==='Escape')closeVenuePicker()});
 
+let racePage=1;
+const racesPerPage=3;
+function updateRacePagination(){
+  const list=document.getElementById("dailyRaceList");
+  const nav=document.getElementById("racePagination");
+  if(!list||!nav)return;
+  const cards=[...list.children];
+  const pageCount=Math.ceil(cards.length/racesPerPage);
+  if(!pageCount){nav.innerHTML="";return}
+  racePage=Math.max(1,Math.min(racePage,pageCount));
+  cards.forEach((card,index)=>{card.hidden=index<((racePage-1)*racesPerPage)||index>=(racePage*racesPerPage)});
+  nav.innerHTML="";
+  const prev=document.createElement("button");prev.type="button";prev.className="secondary";prev.textContent="前へ";prev.disabled=racePage===1;prev.addEventListener("click",()=>goRacePage(racePage-1));nav.append(prev);
+  const label=document.createElement("span");label.className="race-page-label";label.textContent=((racePage-1)*racesPerPage+1)+"〜"+Math.min(racePage*racesPerPage,cards.length)+"R / "+cards.length+"R";nav.append(label);
+  const next=document.createElement("button");next.type="button";next.className="secondary";next.textContent="次へ";next.disabled=racePage===pageCount;next.addEventListener("click",()=>goRacePage(racePage+1));nav.append(next);
+  for(let page=1;page<=pageCount;page++){const b=document.createElement("button");b.type="button";b.textContent=String(page);b.className=page===racePage?"":"secondary";b.setAttribute("aria-label",page+"ページ");b.addEventListener("click",()=>goRacePage(page));nav.append(b)}
+}
+function goRacePage(page){racePage=page;updateRacePagination();document.getElementById("dailyRaceCard").scrollIntoView({behavior:"smooth",block:"start"})}
 function selectRace(number){
   document.getElementById('race').value=number;
   document.querySelectorAll('.race-tab').forEach(btn=>btn.classList.toggle('active',Number(btn.dataset.race)===number));
   document.querySelectorAll('.daily-race').forEach(card=>card.classList.toggle('selected-race',Number(card.dataset.race)===number));
+  const cards=[...document.getElementById("dailyRaceList").children];
+  const index=cards.findIndex(card=>Number(card.dataset.race)===number);
+  if(index>=0){racePage=Math.floor(index/racesPerPage)+1;updateRacePagination()}
 }
 async function loadVenueRaces(){
   const venue=document.getElementById('venue').value;
@@ -218,7 +243,9 @@ async function loadVenueRaces(){
       buttons.forEach(([label,action],index)=>{const b=document.createElement('button');b.type='button';b.textContent=label;if(index===4)b.classList.add('primary-action');b.addEventListener('click',action);actions.append(b)});
       card.append(actions);const statsPanel=document.createElement('div');statsPanel.className='racer-stats-panel';statsPanel.id='raceStats-'+race.race_no;statsPanel.hidden=true;card.append(statsPanel);list.append(card);
     });
+    racePage=1;
     selectRace(Number(document.getElementById('race').value||1));
+    updateRacePagination();
   }catch(error){status.textContent='レース一覧を取得できませんでした：'+error.message}
 }
 
