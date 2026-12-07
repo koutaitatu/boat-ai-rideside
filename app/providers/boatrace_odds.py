@@ -203,9 +203,10 @@ async def _fetch_lamrongol_odds(
     timeout: float,
     diagnostics: list | None = None,
 ) -> dict | None:
-    # The provider documents today.json as the current-day endpoint.
-    # Date-specific files may not be published even while today's feed is available.
-    url = f"{ODDS_ARCHIVE_BASE_URL}/today.json"
+    # The documented v3 endpoint is date-specific (JST): /v3/YYYY/YYYYMMDD.json.
+    # The today.json alias is not consistently published, so use the dated path.
+    today = datetime.now(ZoneInfo("Asia/Tokyo")).strftime("%Y%m%d")
+    url = f"{ODDS_ARCHIVE_BASE_URL}/{today[:4]}/{today}.json"
     try:
         async with httpx.AsyncClient(timeout=timeout, follow_redirects=True) as client:
             response = await client.get(url)
@@ -341,6 +342,10 @@ async def fetch_candidate_trifecta_odds(
     # Use the verified free public mirror. The source itself refreshes about every 30 minutes;
     # app polling checks for updates but cannot make the upstream feed real-time.
     diagnostics = []
+    alternate = await _fetch_lamrongol_odds(stadium_no, race_no, heads, timeout, diagnostics)
+    if alternate is not None:
+        alternate["diagnostics"] = diagnostics
+        return alternate
     mirrored = await _fetch_published_odds(stadium_no, race_no, heads, timeout, diagnostics)
     if mirrored is not None:
         mirrored["diagnostics"] = diagnostics
