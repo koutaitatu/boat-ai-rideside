@@ -88,7 +88,7 @@ button.venue-tile.selected{background:#eaf1ff;border-color:#175cd3;color:#17417e
 <div class="race-tabs" id="raceTabs" role="group" aria-label="レース番号">
 <button type="button" class="race-tab" data-race="1" onclick="selectRaceAndLoad(1,'boats')">1R</button><button type="button" class="race-tab" data-race="2" onclick="selectRaceAndLoad(2,'boats')">2R</button><button type="button" class="race-tab" data-race="3" onclick="selectRaceAndLoad(3,'boats')">3R</button><button type="button" class="race-tab" data-race="4" onclick="selectRaceAndLoad(4,'boats')">4R</button><button type="button" class="race-tab" data-race="5" onclick="selectRaceAndLoad(5,'boats')">5R</button><button type="button" class="race-tab" data-race="6" onclick="selectRaceAndLoad(6,'boats')">6R</button><button type="button" class="race-tab" data-race="7" onclick="selectRaceAndLoad(7,'boats')">7R</button><button type="button" class="race-tab" data-race="8" onclick="selectRaceAndLoad(8,'boats')">8R</button><button type="button" class="race-tab" data-race="9" onclick="selectRaceAndLoad(9,'boats')">9R</button><button type="button" class="race-tab active" data-race="10" onclick="selectRaceAndLoad(10,'boats')">10R</button><button type="button" class="race-tab" data-race="11" onclick="selectRaceAndLoad(11,'boats')">11R</button><button type="button" class="race-tab" data-race="12" onclick="selectRaceAndLoad(12,'boats')">12R</button>
 </div></div>
-<div class="card" id="dailyRaceCard" data-panel="race"><div class="race-list-head"><h2>本日のレース一覧</h2><button type="button" class="secondary" onclick="loadVenueRaces()">更新</button></div><p class="muted" id="dailyRaceStatus">競艇場を選ぶと1R〜12Rの出走表を表示します。</p><div id="dailyRaceList"></div><div id="racePagination" class="race-pagination" aria-label="レース一覧ページ"></div></div>
+<div class="card" id="dailyRaceCard" data-panel="race"><div class="race-list-head"><h2 id="dailyRaceTitle">本日のレース一覧</h2><button type="button" class="secondary" onclick="refreshRaceData()">更新</button></div><div class="grid" style="margin:10px 0"><div><label for="raceDate">表示日</label><input id="raceDate" type="date" onchange="onRaceDateChange()"></div><div style="display:flex;align-items:end;gap:6px"><button type="button" class="secondary" onclick="setRaceDate(0)">当日</button><button type="button" class="secondary" onclick="setRaceDate(-1)">前日</button></div></div><p class="muted" id="dailyRaceStatus">当日のレース情報を自動取得します。</p><div id="dailyRaceList"></div><div id="racePagination" class="race-pagination" aria-label="レース一覧ページ"></div></div>
 <div class="card" id="historicalStatsCard" data-panel="race"><h2>実績データ・3連対率</h2><p class="muted" id="historicalStatsStatus">レース一覧の「連対率・展開」を押すと、6艇の過去成績を表示します。</p><div id="historicalStatsTable"></div><p class="muted">データ提供：<a href="https://boatrace-db.jp/" target="_blank" rel="noopener">艇愛ボートレースDB</a>（日次更新・非公式集計）</p></div>
 <div id="venueModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="venueModalTitle" onclick="if(event.target===this)closeVenuePicker()">
 <div class="venue-modal"><div class="modal-head"><h2 id="venueModalTitle">競艇場を選択</h2><button type="button" class="modal-close" onclick="closeVenuePicker()" aria-label="閉じる">×</button></div><p class="muted">全国24場から選択してください</p><div id="venueGrid" class="venue-grid"></div></div></div>
@@ -169,11 +169,16 @@ function openVenuePicker(){
   document.getElementById('venueModal').classList.add('show');
   refreshVenueStatuses();
 }
+function localDateString(offsetDays=0){const d=new Date();d.setDate(d.getDate()+offsetDays);return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')}
+function selectedRaceDate(){return (document.getElementById('raceDate')?.value||localDateString()).replaceAll('-','')}
+function setRaceDate(offsetDays){document.getElementById('raceDate').value=localDateString(offsetDays);onRaceDateChange()}
+function onRaceDateChange(){const v=document.getElementById('raceDate').value;document.getElementById('dailyRaceTitle').textContent=v===localDateString()?'本日のレース一覧':v===localDateString(-1)?'前日のレース一覧':v+'のレース一覧';racePage=1;refreshRaceData()}
+async function refreshRaceData(){await refreshVenueStatuses();await loadVenueRaces()}
 async function refreshVenueStatuses(){
   const tiles=[...document.querySelectorAll('.venue-tile')];
   tiles.forEach(tile=>{tile.classList.remove('active-day','finished');tile.querySelector('.venue-status').textContent='確認中…'});
   try{
-    const response=await fetch('/api/venues/today',{cache:'no-store'});
+    const response=await fetch('/api/venues/today?date='+selectedRaceDate(),{cache:'no-store'});
     const data=await response.json();
     if(!response.ok) throw new Error(data.detail||'開催情報を取得できません');
     tiles.forEach(tile=>{
@@ -230,13 +235,13 @@ async function loadVenueRaces(){
   const venue=document.getElementById('venue').value;
   const status=document.getElementById('dailyRaceStatus');
   const list=document.getElementById('dailyRaceList');
-  status.textContent='本日のレース情報を取得中…';list.innerHTML='';
+  status.textContent='レース情報を取得中…';list.innerHTML='';
   try{
-    const response=await fetch('/api/venue/'+encodeURIComponent(venue)+'/races/today',{cache:'no-store'});
+    const response=await fetch('/api/venue/'+encodeURIComponent(venue)+'/races/today?date='+selectedRaceDate(),{cache:'no-store'});
     const data=await response.json();
     if(!response.ok) throw new Error(data.detail||'取得に失敗しました');
     if(!data.races?.length){status.textContent='本日の出走表はまだ公開されていません。';return}
-    status.textContent=data.date+' ／ '+data.races.length+'レース ／ '+data.source+'（非公式）';
+    status.textContent=data.date+' ／ '+data.races.length+'レース ／ '+data.source+'（非公式・前日は公開データが残っていない場合があります）';
     data.races.forEach(race=>{
       const card=document.createElement('section');card.className='daily-race';card.dataset.race=race.race_no;
       const head=document.createElement('div');head.className='daily-race-head';
@@ -529,5 +534,7 @@ async function loadPredictionAudit(){
     target.textContent=lines.join('\n');
   }catch(e){target.textContent='検証状況を取得できませんでした：'+e.message;}
 }
+document.getElementById('raceDate').value=localDateString();
 switchMainTab('race');
+refreshRaceData();
 </script></body></html>
