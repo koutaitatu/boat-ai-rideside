@@ -73,7 +73,7 @@ button.venue-tile.selected{background:#eaf1ff;border-color:#175cd3;color:#17417e
 .stats-table tbody th{text-align:left;white-space:nowrap}
 .stats-table small{display:block;color:#778196;font-size:11px}
 .racer-stats-panel{padding:12px;background:#f7f9fc;border-top:1px solid #e1e6ef;overflow-x:auto}.stats-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin:8px 0 12px}.stats-cell{background:#fff;border:1px solid #e2e7ef;border-radius:8px;padding:8px 5px;text-align:center}.stats-cell strong{display:block;font-size:18px}.stats-cell small{font-size:11px;color:#667085}.stats-table{width:100%;border-collapse:collapse;font-size:12px}.stats-table th,.stats-table td{padding:7px;border-bottom:1px solid #e2e7ef;text-align:center;white-space:nowrap}</style></head>
-<body><div class="wrap">
+<body><div id="bootDiagnostic" style="position:sticky;top:0;z-index:10000;padding:8px 12px;background:#fff3cd;color:#664d03;border:1px solid #ffecb5;border-radius:8px;font-size:13px">BOAT AIを起動しています…</div><div class="wrap">
 <div class="card"><h1>🚤 BOAT AI — RIDE SIDE</h1><p class="muted">全国24場・全12R対応 / RIDE SIDE予想支援</p><div class="status">当日データは非公式APIから取得します。更新遅延・欠損があるため、必ず公式情報と照合してください。</div><p class="muted">データ提供：<a href="https://boatraceopenapi.github.io/" target="_blank" rel="noopener">Boatrace Open API（非公式）</a></p><p class="muted">当地勝率・ボート2連率も出走表から取得。選手個人のコース別成績は別途取得が必要です。</p></div>
 <nav class="main-tabs" aria-label="画面切り替え"><button type="button" class="main-tab active" data-tab="race" onclick="switchMainTab('race')">レース</button><button type="button" class="main-tab" data-tab="ai" onclick="switchMainTab('ai')">AI予想</button><button type="button" class="main-tab" data-tab="odds" onclick="switchMainTab('odds')">オッズ</button><button type="button" class="main-tab" data-tab="audit" onclick="switchMainTab('audit')">検証</button></nav>
 <div class="card" data-panel="race"><h2>レース情報</h2>
@@ -137,6 +137,17 @@ button.venue-tile.selected{background:#eaf1ff;border-color:#175cd3;color:#17417e
   <pre id="predictionAuditStatus" style="white-space:pre-wrap;overflow-wrap:anywhere;margin-top:12px">「検証状況を更新」を押してください。</pre>
 </section>
 <script>
+(function(){
+  const showBootMessage=(message,isError=false)=>{
+    const el=document.getElementById('bootDiagnostic');
+    if(el){el.textContent=message;el.style.background=isError?'#fee2e2':'#dcfce7';el.style.color=isError?'#991b1b':'#166534';}
+  };
+  window.addEventListener('error',event=>showBootMessage('画面エラー：'+(event.message||'JavaScript error'),true));
+  window.addEventListener('unhandledrejection',event=>showBootMessage('読み込みエラー：'+String(event.reason?.message||event.reason||'unknown'),true));
+  window.addEventListener('load',()=>showBootMessage('画面の読み込み完了。レース情報を取得しています…'));
+  window.__boatAiBootMessage=showBootMessage;
+})();
+
 const boats=document.getElementById('boats'), heads=document.getElementById('heads');
 const racerNumbers={};
 let oddsRefreshTimer=null;
@@ -553,5 +564,6 @@ async function loadPredictionAudit(){
 }
 document.getElementById('raceDate').value=localDateString();
 switchMainTab('race');
-refreshRaceData();
+window.__boatAiBootMessage?.("画面準備完了。レース情報を取得しています…");
+refreshRaceData().catch(error=>window.__boatAiBootMessage?.("レース一覧の読み込みエラー："+(error.message||error),true));
 </script></body></html>
