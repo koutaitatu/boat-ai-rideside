@@ -58,37 +58,65 @@ def rank_boats(boats):
 
 
 def estimate_race_scenarios(boats, ranking):
-    """Return provisional scenario-share estimates, not calibrated win probabilities."""
+    """Heuristic scenario shares for display; not calibrated race probabilities."""
     by_boat = {b.boat: b for b in boats}
     score_by_boat = {row["boat"]: row["score"] for row in ranking}
-    raw = {}
+
+    def bounded(value):
+        return min(max(float(value or 0), 0.0), 100.0) / 100.0
+
+    raw = {"escape": 0.25}
     one = by_boat[1]
-    raw["escape"] = (
-        0.25
-        + min(max(one.course_win_rate, 0.0), 100.0) / 100.0 * 1.5
-        + min(max(one.racer_win_rate, 0.0), 100.0) / 100.0 * 0.35
-        + score_by_boat.get(1, 0.5) * 0.55
-        + (0.15 if one.start_timing is not None and one.start_timing <= 0.15 else 0.0)
-    )
+    raw["escape"] += bounded(one.course_win_rate) * 1.35
+    raw["escape"] += bounded(one.racer_win_rate) * 0.30
+    raw["escape"] += score_by_boat.get(1, 0.5) * 0.45
+    if one.start_timing is not None and one.start_timing <= 0.15:
+        raw["escape"] += 0.12
+
     for boat_no in range(2, 7):
         b = by_boat[boat_no]
-        raw[f"makuri_{boat_no}"] = (
-            0.08
-            + min(max(b.course_win_rate, 0.0), 100.0) / 100.0 * 1.0
-            + min(max(b.motor_win_rate, 0.0), 100.0) / 100.0 * 0.35
-            + score_by_boat.get(boat_no, 0.5) * 0.55
-            + (0.12 if b.start_timing is not None and b.start_timing <= 0.15 else 0.0)
+        score = score_by_boat.get(boat_no, 0.5)
+        course = bounded(b.course_win_rate)
+        motor = bounded(b.motor_win_rate)
+        racer = bounded(b.racer_win_rate)
+        st_advantage = 0.10 if b.start_timing is not None and b.start_timing <= 0.15 else 0.0
+
+        # 2コースの差しを強めに評価。3コースも展開次第で差し候補。
+        raw[f"sashi_{boat_no}"] = (
+            0.035 + (0.18 if boat_no == 2 else 0.07 if boat_no == 3 else 0.015)
+            + course * 0.48 + motor * 0.16 + racer * 0.10 + score * 0.28
+            + st_advantage * 0.55
         )
+        # まくりは3コース以降を中心に評価。
+        raw[f"makuri_{boat_no}"] = (
+            0.012 + (0.15 if boat_no == 3 else 0.08 if boat_no == 4 else 0.025)
+            + course * 0.42 + motor * 0.22 + racer * 0.08 + score * 0.30
+            + st_advantage
+        )
+        # まくり差しは3〜6コースを対象にした別シナリオ。
+        raw[f"makuri_sashi_{boat_no}"] = (
+            0.01 + (0.11 if boat_no in (4, 5) else 0.055)
+            + course * 0.35 + motor * 0.24 + racer * 0.10 + score * 0.28
+            + st_advantage * 0.65
+        )
+
     total = sum(raw.values()) or 1.0
     shares = {key: round(value / total * 100, 1) for key, value in raw.items()}
-    # Correct rounding drift so displayed shares sum to exactly 100.0%.
     drift = round(100.0 - sum(shares.values()), 1)
     shares["escape"] = round(shares["escape"] + drift, 1)
     return {
         "escape": shares["escape"],
-        "makuri": [
-            {"boat": boat_no, "probability": shares[f"makuri_{boat_no}"]}
-            for boat_no in range(2, 7)
+        "sashi": [
+            {"boat": n, "probability": shares[f"sashi_{n}"]}
+            for n in range(2, 7)
         ],
-        "note": "入力されたコース勝率・選手/モーター成績・暫定スコア・STから算出した参考推定です。実測確率ではなく、場平均との比較データも未使用です。"
+        "makuri": [
+            {"boat": n, "probability": shares[f"makuri_{n}"]}
+            for n in range(2, 7)
+        ],
+        "makuri_sashi": [
+            {"boat": n, "probability": shares[f"makuri_sashi_{n}"]}
+            for n in range(2, 7)
+        ],
+        "note": "入力されたコース勝率・選手/モーター成績・暫定スコア・STを使った仮説ベースの参考配分です。実測確率や校正済み予測ではありません。場平均・風・波・進入変化は未反映です。"
     }
