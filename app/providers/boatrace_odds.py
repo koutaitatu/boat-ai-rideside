@@ -339,13 +339,19 @@ async def fetch_candidate_trifecta_odds(
     if not heads or any(h not in range(1, 7) for h in heads) or len(set(heads)) != len(heads):
         raise ProviderNotConfigured("頭候補は重複しない1〜6号艇を指定してください。")
 
-    # Use the verified free public mirror. The source itself refreshes about every 30 minutes;
-    # app polling checks for updates but cannot make the upstream feed real-time.
+    # Try the closest-to-deadline free snapshot first, then broader public mirrors.
+    # Polling this endpoint cannot make the upstream snapshot more frequent.
     diagnostics = []
+    realtime = await _fetch_boatracecsv_odds(stadium_no, race_no, heads, timeout, diagnostics)
+    if realtime is not None:
+        realtime["diagnostics"] = diagnostics
+        return realtime
+
     alternate = await _fetch_lamrongol_odds(stadium_no, race_no, heads, timeout, diagnostics)
     if alternate is not None:
         alternate["diagnostics"] = diagnostics
         return alternate
+
     mirrored = await _fetch_published_odds(stadium_no, race_no, heads, timeout, diagnostics)
     if mirrored is not None:
         mirrored["diagnostics"] = diagnostics
@@ -356,8 +362,8 @@ async def fetch_candidate_trifecta_odds(
         for item in diagnostics
     )
     raise ProviderNotConfigured(
-        "無料公開ミラーに対象レースのオッズがありません。"
-        "公開ミラーは約30分間隔の更新で、対象レースや時間帯によってデータが欠けます。"
+        "無料公開データ元に対象レースのオッズがありません。"
+        "締切直前スナップショットや公開ミラーは更新間隔・対象レースに制限があります。"
         f" 詳細: {detail or '対象データなし'}"
     )
 
