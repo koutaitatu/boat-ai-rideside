@@ -171,14 +171,15 @@ function openVenuePicker(){
     Object.entries(venueNames).forEach(([code,name])=>{
       const button=document.createElement('button');
       button.type='button';button.className='venue-tile';button.dataset.venue=code;
-      button.innerHTML='<span class="venue-code">'+String(code).padStart(2,'0')+'</span><span class="venue-name">'+name+'</span><span class="venue-status">確認中…</span>';
+      button.innerHTML='<span class="venue-code">'+String(code).padStart(2,'0')+'</span><span class="venue-name">'+name+'</span><span class="venue-status">タップして選択</span>';
       button.addEventListener('click',()=>{document.getElementById('venue').value=code;updateVenueLabel();closeVenuePicker()});
       grid.appendChild(button);
     });
   }
   updateVenueLabel();
   document.getElementById('venueModal').classList.add('show');
-  refreshVenueStatuses();
+  // Do not block the venue picker on a slow external status feed.
+  // Venue selection is always available; race data loads after the user chooses a venue.
 }
 function localDateString(offsetDays=0){const d=new Date();d.setDate(d.getDate()+offsetDays);return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')}
 function selectedRaceDate(){return (document.getElementById('raceDate')?.value||localDateString()).replaceAll('-','')}
