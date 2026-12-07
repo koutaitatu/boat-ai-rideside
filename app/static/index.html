@@ -111,6 +111,13 @@ button.venue-tile.selected{background:#eaf1ff;border-color:#175cd3;color:#17417e
 <div class="actions"><button class="secondary" onclick="loadLive()">当日データを取得</button><button onclick="analyze()">RIDE SIDE予想を作成</button><button class="secondary" onclick="showAll()">頭ごとの14点を確認</button></div>
 <div class="card"><h2>結果</h2><pre id="result">ここに結果が表示されます。</pre></div>
 </div>
+
+<section class="card" style="margin:20px 0;padding:18px">
+  <h2>AI予想・結果 自動検証</h2>
+  <p class="muted">保存したAI予想と確定結果の照合状況を確認します。</p>
+  <button type="button" onclick="loadPredictionAudit()">検証状況を更新</button>
+  <pre id="predictionAuditStatus" style="white-space:pre-wrap;overflow-wrap:anywhere;margin-top:12px">「検証状況を更新」を押してください。</pre>
+</section>
 <script>
 const boats=document.getElementById('boats'), heads=document.getElementById('heads');
 const racerNumbers={};
@@ -428,5 +435,29 @@ async function importOddsFromClipboard(){
     status.textContent=lines.length+'件の実オッズを取り込みました。取得できなかった組み合わせは空欄のままです。';
     document.getElementById('oddsStatus').textContent='Safariから'+lines.length+'件を取り込みました。';
   }catch(e){status.textContent='取り込み失敗：'+e.message+'。オッズ欄に直接貼り付けてもOKです。';}
+}
+
+async function loadPredictionAudit(){
+  const target=document.getElementById('predictionAuditStatus');
+  target.textContent='検証データを取得中...';
+  try{
+    const response=await fetch('/api/history/audit');
+    const data=await response.json();
+    if(!response.ok) throw new Error(data.detail||'取得に失敗しました');
+    const lines=[
+      '保存したレース結果：'+data.saved_races+'件',
+      '保存したAI予想：'+data.predictions_saved+'件',
+      '照合済み：'+data.evaluated_races+'件',
+      '頭候補的中：'+data.head_hits+'件',
+      '頭候補的中率：'+(data.head_hit_rate===null?'未算出':data.head_hit_rate+'%'),
+      '',
+      '【レース別の状態】'
+    ];
+    for(const item of (data.items||[])){
+      const state={evaluated:'照合済み',result_unrecognized:'結果形式を解析できず',result_saved_waiting:'結果保存済み・照合待ち',waiting_result:'結果待ち'}[item.state]||item.state;
+      lines.push(item.race_date+' 場'+item.venue_code+' '+item.race_no+'R｜頭候補 '+item.predicted_heads.join(',')+'｜'+state+(item.actual_order?'｜実着順 '+item.actual_order.join('-'):'')+(item.head_hit===null?'':item.head_hit?'｜頭的中':'｜頭不的中'));
+    }
+    target.textContent=lines.join('\n');
+  }catch(e){target.textContent='検証状況を取得できませんでした：'+e.message;}
 }
 </script></body></html>
