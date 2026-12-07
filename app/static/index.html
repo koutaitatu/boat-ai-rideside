@@ -173,7 +173,7 @@ function localDateString(offsetDays=0){const d=new Date();d.setDate(d.getDate()+
 function selectedRaceDate(){return (document.getElementById('raceDate')?.value||localDateString()).replaceAll('-','')}
 function setRaceDate(offsetDays){document.getElementById('raceDate').value=localDateString(offsetDays);onRaceDateChange()}
 function onRaceDateChange(){const v=document.getElementById('raceDate').value;document.getElementById('dailyRaceTitle').textContent=v===localDateString()?'本日のレース一覧':v===localDateString(-1)?'前日のレース一覧':v+'のレース一覧';racePage=1;refreshRaceData()}
-async async async function refreshRaceData(){await refreshVenueStatuses();await loadVenueRaces()}
+async function refreshRaceData(){await refreshVenueStatuses();await loadVenueRaces()}
 async function refreshVenueStatuses(){
   const tiles=[...document.querySelectorAll('.venue-tile')];
   tiles.forEach(tile=>{tile.classList.remove('active-day','finished');tile.querySelector('.venue-status').textContent='確認中…'});
