@@ -611,9 +611,15 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         return parse_race_payload(payload, stadium_no, race_no)
 
 
-    async def get_today_venues(self):
-        """Return conservative venue availability from today's public race program."""
-        today = datetime.now(ZoneInfo("Asia/Tokyo")).strftime("%Y%m%d")
+    async def get_today_venues(self, race_date: str | None = None):
+        """Return venue availability for a selected date."""
+        today = race_date or datetime.now(ZoneInfo("Asia/Tokyo")).strftime("%Y%m%d")
+        if len(today) != 8 or not today.isdigit():
+            raise ProviderNotConfigured("日付はYYYYMMDD形式で指定してください。")
+        try:
+            datetime.strptime(today, "%Y%m%d")
+        except ValueError as exc:
+            raise ProviderNotConfigured("指定された日付が正しくありません。") from exc
         payload = await self._load_payload(today)
         stadiums = (payload.get("programs") or {}).get("stadiums") or {}
         venues = {}
@@ -642,15 +648,21 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         return {"date": today, "venues": venues, "source": "Boatrace Open API (非公式)", "warning": "開催状況は公開データの反映に遅れや欠損がある場合があります。"}
 
 
-    async def get_venue_races(self, venue: str):
-        """Return today's race list and six-entry lineups for one stadium."""
+    async def get_venue_races(self, venue: str, race_date: str | None = None):
+        """Return the selected date's race list and six-entry lineups."""
         try:
             stadium_no = int(venue)
         except (TypeError, ValueError):
             raise ProviderNotConfigured("競艇場コードが正しくありません。")
         if stadium_no not in range(1, 25):
             raise ProviderNotConfigured("競艇場コードは1〜24で指定してください。")
-        today = datetime.now(ZoneInfo("Asia/Tokyo")).strftime("%Y%m%d")
+        today = race_date or datetime.now(ZoneInfo("Asia/Tokyo")).strftime("%Y%m%d")
+        if len(today) != 8 or not today.isdigit():
+            raise ProviderNotConfigured("日付はYYYYMMDD形式で指定してください。")
+        try:
+            datetime.strptime(today, "%Y%m%d")
+        except ValueError as exc:
+            raise ProviderNotConfigured("指定された日付が正しくありません。") from exc
         payload = await self._load_payload(today)
         stadium = ((payload.get("programs") or {}).get("stadiums") or {}).get(str(stadium_no))
         if not isinstance(stadium, dict):
