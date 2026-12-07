@@ -353,15 +353,16 @@ async function selectRaceAndLoad(number,mode){
   const target=mode==='odds'?'odds':mode==='ai'?'result':'boats';
   document.getElementById(target).scrollIntoView({behavior:'smooth',block:mode==='odds'?'center':'start'});
   const result=document.getElementById('result');
-  if(mode==='ai') result.textContent='レース情報を読み込んでいます。取得後にAI分析を開始します…';
-  await loadLive();
-  if(mode==='odds'){await loadOdds();return}
   if(mode==='ai'){
     document.getElementById('headMode').value='auto';
+    result.textContent='レース情報を取得しています（最大8秒）。取得後すぐAI分析します…';
+    await loadLive(8000);
     await changeHeadMode();
-    document.getElementById('result').scrollIntoView({behavior:'smooth',block:'start'});
+    result.scrollIntoView({behavior:'smooth',block:'start'});
     return;
   }
+  await loadLive();
+  if(mode==='odds'){await loadOdds();return}
 }
 
 function getHeads(){return [...heads.querySelectorAll('input:checked')].map(x=>Number(x.value))}
@@ -428,13 +429,15 @@ function renderPreview(preview,boats){
   start.innerHTML='<div style="overflow-x:auto"><table class="preview-table"><thead><tr><th>枠</th><th>展示進入</th><th>展示タイム</th><th>ST</th><th>体重</th><th>チルト</th></tr></thead><tbody>'+rows+'</tbody></table></div>';
   note.textContent=(preview.note||"")+" 気象・直前情報は公開元の更新遅延や欠損があり得ます。出典："+(preview.source||"公開データ");
 }
-async function loadLive(){
+async function loadLive(timeoutMs=8000){
   const venue=document.getElementById('venue').value;
   const race=document.getElementById('race').value;
   const result=document.getElementById('result');
   result.textContent='当日データを取得中...';
+  const controller=new AbortController();
+  const timeoutId=setTimeout(()=>controller.abort(),timeoutMs);
   try{
-    const response=await fetch('/api/live/'+encodeURIComponent(venue)+'/'+encodeURIComponent(race));
+    const response=await fetch('/api/live/'+encodeURIComponent(venue)+'/'+encodeURIComponent(race),{signal:controller.signal});
     const data=await response.json();
     if(!response.ok) throw new Error(data.detail||'取得に失敗しました');
     const raceData=data.race;
@@ -453,7 +456,15 @@ async function loadLive(){
     renderPreview(data.preview||{},raceData.boats||[]);
     // The ranking already uses exhibition time and ST when present; weather and course details are shown for review.
     result.textContent='取得完了：'+raceData.boats.length+'艇。展示タイム・STは取得できた値をAIの暫定順位に反映します。3連単オッズは別途入力してください。\n'+(data.warning||'')+'\n必要に応じて頭候補を選び、「RIDE SIDE予想を作成」を押してください。';
-  }catch(e){result.textContent='取得できませんでした：'+e.message}
+  }catch(e){
+    result.textContent=e.name==='AbortError'
+      ? '当日データの取得が8秒でタイムアウトしました。入力済みデータでAI分析を続けます。'
+      : '取得できませんでした：'+e.message+'。入力済みデータでAI分析を続けます。';
+    return false;
+  }finally{
+    clearTimeout(timeoutId);
+  }
+  return true;
 }
 function syncOddsAutoRefresh(){
   if(oddsRefreshTimer){clearInterval(oddsRefreshTimer);oddsRefreshTimer=null}
