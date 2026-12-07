@@ -1,4 +1,6 @@
-from datetime import datetime
+import csv
+import io
+from datetime import datetime, timedelta
 from time import monotonic
 from zoneinfo import ZoneInfo
 
@@ -170,6 +172,66 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 "racers": entries,
             })
         return {"date": today, "venue": stadium_no, "races": result, "source": "Boatrace Open API (非公式)", "warning": "更新遅延・欠損の可能性があります。締切・結果は公式情報で確認してください。"}
+
+
+    async def get_racer_statistics(self, racer_number: int, venue: int, race_date: str):
+        """Aggregate verified historical starts from 艇愛DB's published racer-results CSV."""
+        if not 1 <= int(racer_number) <= 99999:
+            raise ProviderNotConfigured("選手登録番号が不正です。")
+        url = f"https://boatrace-db.jp/api/racer/{int(racer_number):04d}/results/"
+        try:
+            async with httpx.AsyncClient(timeout=self.timeout, follow_redirects=True) as client:
+                response = await client.get(url, headers={"User-Agent": "BOAT-AI-RIDE-SIDE/1.0"})
+                response.raise_for_status()
+                raw = response.content.decode("utf-8-sig")
+        except (httpx.HTTPError, UnicodeError) as exc:
+            raise ProviderNotConfigured(f"選手の過去成績を取得できませんでした: {exc}") from exc
+        try:
+            dialect = csv.Sniffer().sniff(raw[:4096], delimiters=",\t;")
+            rows = list(csv.DictReader(io.StringIO(raw), dialect=dialect))
+        except (csv.Error, StopIteration) as exc:
+            raise ProviderNotConfigured("過去成績CSVの形式を読み取れませんでした。") from exc
+        if not rows:
+            raise ProviderNotConfigured("この選手の過去成績データがありません。")
+        keys = list(rows[0].keys())
+        def find_key(candidates):
+            return next((k for k in keys if k and k.strip().upper() in candidates), None)
+        date_key = find_key({"OPDT", "RACEDATE", "RACE_DATE", "DATE", "開催日"})
+        place_key = find_key({"FIXPLC", "FINISH", "FINISHPLACE", "RANK", "着順"})
+        venue_key = find_key({"RCOURSECD", "STADIUM", "VENUE", "VENUE_CODE", "場コード"})
+        lane_key = find_key({"TEINO", "TEINO", "LANE", "BOAT", "艇番"})
+        if not date_key or not place_key:
+            raise ProviderNotConfigured("過去成績CSVの列名が想定と異なるため、安全に集計できません。")
+        def parse_date(value):
+            digits = "".join(ch for ch in str(value or "") if ch.isdigit())
+            if len(digits) >= 8:
+                try: return datetime.strptime(digits[:8], "%Y%m%d").date()
+                except ValueError: return None
+            return None
+        parsed = []
+        for row in rows:
+            d = parse_date(row.get(date_key))
+            place_raw = str(row.get(place_key) or "").strip()
+            try: place = int(place_raw)
+            except ValueError: place = None
+            if d and place is not None and 1 <= place <= 6:
+                parsed.append({"date": d, "place": place, "venue": str(row.get(venue_key) or "").strip() if venue_key else "", "lane": str(row.get(lane_key) or "").strip() if lane_key else ""})
+        if not parsed:
+            raise ProviderNotConfigured("集計できる着順データがCSVにありません。")
+        parsed.sort(key=lambda x: x["date"], reverse=True)
+        cutoff = datetime.strptime(race_date, "%Y%m%d").date() - timedelta(days=183)
+        recent10 = parsed[:10]
+        recent6m = [r for r in parsed if cutoff <= r["date"] < datetime.strptime(race_date, "%Y%m%d").date()]
+        local = [r for r in recent6m if r["venue"].zfill(2) == str(venue).zfill(2)]
+        def rates(group):
+            n=len(group)
+            if not n: return {"starts":0,"win_rate":None,"top2_rate":None,"top3_rate":None}
+            return {"starts":n,"win_rate":round(sum(r["place"]==1 for r in group)*100/n,1),"top2_rate":round(sum(r["place"]<=2 for r in group)*100/n,1),"top3_rate":round(sum(r["place"]<=3 for r in group)*100/n,1)}
+        lane_stats={}
+        for lane in range(1,7):
+            group=[r for r in recent6m if r["lane"]==str(lane)]
+            lane_stats[str(lane)]=rates(group)
+        return {"racer_number":int(racer_number),"as_of":max(r["date"] for r in parsed).strftime("%Y-%m-%d"),"recent10":rates(recent10),"recent6m":rates(recent6m),"local_6m":rates(local),"lane_6m":lane_stats,"recent10_results":[{"date":r["date"].strftime("%Y-%m-%d"),"place":r["place"],"venue":r["venue"],"lane":r["lane"]} for r in recent10],"source":"艇愛ボートレースDB","source_url":"https://boatrace-db.jp/","note":"CSVに含まれる着順データから集計。直近6か月は対象レース日から遡る183日。データ提供元の更新は原則1日1回。"}
 
     async def get_race(self, venue: str, race_no: int) -> Race:
         race, _ = await self._load(venue, race_no)
