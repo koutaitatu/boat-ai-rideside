@@ -88,7 +88,8 @@ async function onAiCountChange(){
 }
 document.getElementById('aiCountWrap').style.display='none';
 function getOdds(){const out={};for(const line of document.getElementById('odds').value.split(/\n/)){const p=line.trim().split('=');if(p.length===2&&p[0].trim()&&Number(p[1])>1)out[p[0].trim()]=Number(p[1]);}return out}
-function raceData(){return {venue:document.getElementById('venue').value,race_no:Number(document.getElementById('race').value),boats:Array.from({length:6},(_,j)=>{let i=j+1;const num=id=>{const v=document.getElementById(id+i).value;return v===''?null:Number(v)};return {boat:i,racer:document.getElementById('name'+i).value,racer_win_rate:num('r')??0,motor_win_rate:num('m')??0,course_win_rate:num('c')??0,exhibition_time:num('e'),start_timing:num('s')}})}}
+function raceData(){return {venue:document.getElementById('venue').value,race_no:Number(document.getElementById('race').value),boats:Array.from({length:6},(_,j)=>{let i=j+1;const num=id=>{const v=document.getElementById(id+i).value;return v===''?null:Number(v)};return {boat:i,racer:document.getElementById('name'+i).value,racer_number:racerNumbers[i]||null,racer_win_rate:num('r')??0,motor_win_rate:num('m')??0,course_win_rate:num('c')??0,exhibition_time:num('e'),start_timing:num('s')}})}}
+const racerNumbers={};
 async function loadLive(){
   const venue=document.getElementById('venue').value;
   const race=document.getElementById('race').value;
@@ -102,6 +103,7 @@ async function loadLive(){
     for(const b of raceData.boats){
       const i=b.boat;
       document.getElementById('name'+i).value=b.racer||'';
+      racerNumbers[i]=b.racer_number||null;
       document.getElementById('r'+i).value=b.racer_win_rate??0;
       document.getElementById('m'+i).value=b.motor_win_rate??0;
       document.getElementById('c'+i).value=b.course_win_rate??0;
