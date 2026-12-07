@@ -1,6 +1,9 @@
 import csv
 import io
+import os
+import sqlite3
 from datetime import datetime, timedelta
+from pathlib import Path
 from time import monotonic
 from zoneinfo import ZoneInfo
 
@@ -64,7 +67,82 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         self._payload_date = None
         self._loaded_at = 0.0
         self._racer_stats_cache = {}
-        self._racer_stats_cache = {}
+        self._db_path = os.getenv("BOAT_AI_DB_PATH", "/var/data/boat_ai.sqlite3")
+        self._init_history_db()
+
+
+    def _init_history_db(self):
+        """Initialize SQLite history storage. Persistent across deploys only with a mounted disk."""
+        self._db_available = False
+        try:
+            Path(self._db_path).parent.mkdir(parents=True, exist_ok=True)
+            with sqlite3.connect(self._db_path) as db:
+                db.execute("""
+                    CREATE TABLE IF NOT EXISTS racer_history (
+                        racer_number INTEGER NOT NULL,
+                        race_date TEXT NOT NULL,
+                        venue_code TEXT NOT NULL DEFAULT '',
+                        lane TEXT NOT NULL DEFAULT '',
+                        finish TEXT NOT NULL DEFAULT '',
+                        source TEXT NOT NULL,
+                        collected_at TEXT NOT NULL,
+                        PRIMARY KEY (racer_number, race_date, venue_code, lane, finish)
+                    )
+                """)
+                db.execute("CREATE INDEX IF NOT EXISTS idx_racer_history ON racer_history(racer_number, race_date)")
+            self._db_available = True
+        except (OSError, sqlite3.Error):
+            self._db_available = False
+
+    def _save_history_rows(self, racer_number: int, rows: list[dict]):
+        if not self._db_available:
+            return
+        collected_at = datetime.now(ZoneInfo("Asia/Tokyo")).isoformat()
+        try:
+            with sqlite3.connect(self._db_path) as db:
+                db.executemany("""
+                    INSERT OR IGNORE INTO racer_history
+                    (racer_number, race_date, venue_code, lane, finish, source, collected_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?)
+                """, [
+                    (int(racer_number), row["date"].strftime("%Y-%m-%d"),
+                     str(row.get("venue") or ""), str(row.get("lane") or ""),
+                     str(row.get("place") or ""), "艇愛ボートレースDB", collected_at)
+                    for row in rows
+                ])
+        except sqlite3.Error:
+            self._db_available = False
+
+    def _load_history_rows(self, racer_number: int):
+        if not self._db_available:
+            return []
+        try:
+            with sqlite3.connect(self._db_path) as db:
+                rows = db.execute("""
+                    SELECT race_date, venue_code, lane, finish
+                    FROM racer_history WHERE racer_number=? ORDER BY race_date DESC
+                """, (int(racer_number),)).fetchall()
+            saved = []
+            for race_date, venue, lane, finish in rows:
+                try:
+                    date_value = datetime.strptime(race_date, "%Y-%m-%d").date()
+                    finish_value = int(finish) if str(finish).isdigit() else str(finish)
+                    saved.append({"date": date_value, "place": finish_value, "venue": venue, "lane": lane})
+                except (TypeError, ValueError):
+                    continue
+            return saved
+        except sqlite3.Error:
+            self._db_available = False
+            return []
+
+    def get_history_storage_status(self):
+        return {
+            "enabled": self._db_available,
+            "backend": "SQLite" if self._db_available else "unavailable",
+            "path": self._db_path,
+            "persistent_volume_required": self._db_path.startswith("/var/data"),
+            "note": "Renderで再デプロイ後も保持するには /var/data に永続ディスクが必要です。"
+        }
 
     async def _load_payload(self, date: str):
         now = monotonic()
@@ -228,6 +306,13 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         if not parsed:
             raise ProviderNotConfigured("集計できる着順データがCSVにありません。")
         parsed.sort(key=lambda x: x["date"], reverse=True)
+        self._save_history_rows(int(racer_number), parsed)
+        stored = self._load_history_rows(int(racer_number))
+        merged = {
+            (row["date"], str(row.get("venue") or ""), str(row.get("lane") or ""), str(row.get("place") or "")): row
+            for row in [*stored, *parsed]
+        }
+        parsed = sorted(merged.values(), key=lambda x: x["date"], reverse=True)
         cutoff = datetime.strptime(race_date, "%Y%m%d").date() - timedelta(days=183)
         recent10 = parsed[:10]
         recent6m = [r for r in parsed if cutoff <= r["date"] < datetime.strptime(race_date, "%Y%m%d").date()]
