@@ -55,7 +55,9 @@ def get_rideside(head: int):
 @app.get("/api/live/{venue}/{race_no}")
 async def live(venue: str, race_no: int):
     try:
+        if hasattr(provider, "get_race_bundle"):
+            return await provider.get_race_bundle(venue, race_no)
         race = await provider.get_race(venue, race_no)
-        return race.model_dump()
+        return {"race": race.model_dump(), "trifecta_odds": {}}
     except ProviderNotConfigured as exc:
         raise HTTPException(status_code=501, detail=str(exc))
