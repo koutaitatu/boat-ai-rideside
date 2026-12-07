@@ -201,7 +201,7 @@ async function loadVenueRaces(){
       const actions=document.createElement('div');actions.className='race-actions';
       const buttons=[
         ['出走表',()=>selectRaceAndLoad(race.race_no,'boats')],
-        ['連対率・展開',()=>loadHistoricalStats(race.race_no)],
+        ['連対率・展開',()=>loadRaceStats(race.race_no)],
         ['オッズ',()=>selectRaceAndLoad(race.race_no,'odds')],
         ['直前情報',()=>selectRaceAndLoad(race.race_no,'preview')],
         ['AI予想',()=>selectRaceAndLoad(race.race_no,'ai')],
