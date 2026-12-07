@@ -1,12 +1,28 @@
-# BOAT AI RIDE SIDE
+# BOAT AI — RIDE SIDE
 
-Japanese boat-racing analysis starter app using the RIDE SIDE ticket structure.
+全国24場・各1〜12Rを対象にした、RIDE SIDE方式のボートレース予想支援アプリです。Safariなどのスマートフォンブラウザで使えるWebアプリとして構成しています。
 
-## Status
+## 現在の機能
 
-Initial prototype. Live race data and odds are not connected; enter verified race data manually. The scoring heuristic is provisional and not calibrated for betting decisions.
+- 当日データ取得：場コード1〜24、レース番号1〜12
+- 出走表：選手名、全国勝率、モーター2連対率
+- 直前情報：展示タイム、スタート展示ST（公開済みの場合）
+- 3連単オッズ：公開データに含まれる場合に自動入力
+- RIDE SIDE：頭候補ごとに右隣2艇を軸とする14点を生成
+- 合成オッズ：入力・取得できたオッズだけを使って計算
+- 頭候補ランキング：勝率・モーター・当地/コース入力・展示タイム・STの暫定スコア
+- APIヘルスチェックとGitHub Actions用テスト
 
-## Run locally
+## RIDE SIDEの買い目構造
+
+頭候補の右隣2艇を軸にします（6号艇の次は1号艇）。
+
+例：4号艇を頭にした場合、軸は5・6号艇。買い目は14点です。
+
+- 4-56-12356（8点）
+- 4-123-56（6点）
+
+## 起動方法
 
 ```bash
 python -m venv .venv
@@ -15,31 +31,58 @@ pip install -r requirements.txt
 uvicorn app.main:app --reload
 ```
 
-Open http://127.0.0.1:8000
-
-## RIDE SIDE
-
-For a selected first-place candidate, the axis is the two boats immediately to its right, wrapping from 6 to 1. The generator creates the 14-ticket structure.
+ブラウザで http://127.0.0.1:8000 を開きます。
 
 ## API
 
-- `GET /api/health`
-- `POST /api/analyze`
-- `GET /api/rideside/{head}`
-- `GET /api/live/{venue}/{race_no}` returns 501 until a verified data provider is configured.
+- `GET /` Web画面
+- `GET /api/health` 稼働状態
+- `GET /api/rideside/{head}` 頭ごとの14点
+- `GET /api/live/{venue_code}/{race_no}` 当日データと取得可能な3連単オッズ
+- `POST /api/analyze` ランキング、買い目、合成オッズを計算
 
-All performance fields and odds are manually entered. Combined odds are calculated only from supplied odds.
+場コードは1〜24、レース番号は1〜12です。場名ではなくコードを入力してください。
 
+## データソースと注意点
 
-## Current race data (experimental)
+当日データには [Boatrace Open API](https://boatraceopenapi.github.io/) を利用します。これは非公式APIで、BOAT RACE公式サイト・関連団体とは無関係です。約10分間隔で更新されますが、反映に10〜20分程度かかる場合があり、欠損や誤りも保証されません。必ず公式サイトの出走表・展示・オッズを照合してください。
 
-`GET /api/live/{venue_code}/{race_no}` can fetch the current day's entry sheet and preview fields from the unofficial Boatrace Open API. Use venue codes 1–24 (not Japanese venue names). The feed is not real-time; it may lag by around 10–20 minutes, can be incomplete, and is not guaranteed accurate. The feed also exposes 3連単 odds when available; the app imports them into its odds field. Missing or unpublished odds remain blank. Verify all data against the official BOAT RACE site before relying on it.
+データ提供：Boatrace Open API（非公式）
 
-Data source: Boatrace Open API (unofficial, not affiliated with BOAT RACE): https://boatraceopenapi.github.io/ . The endpoint is updated periodically and may contain missing or incorrect data. Historical files combine entry-sheet, preview, and result data; do not use result fields as prediction inputs (data leakage).
+当日JSONはプロセス内で3分間キャッシュします。API負荷を抑えるため、短時間に何度も更新しないでください。
 
+### 指標の扱い
 
-## Using the live-data button
+- 全国勝率は全国勝率として使用します。
+- モーター2連対率はモーター指標として使用します。
+- 当地勝率はコース別勝率とは異なるため、自動でコース勝率欄に代入しません。コース勝率は現在手入力です。
+- 展示タイムとスタート展示STは、直前情報に値がある場合だけ使用します。
+- 結果データは予想特徴量に使用しません（データリーク防止）。
+- 取得できないオッズは推測・補完しません。合成オッズは価格が入力された買い目だけで計算します。
 
-Enter the venue code (1–24) and race number (1–12), then tap 「当日データ・3連単オッズを取得」. The app fills the six boats, preview exhibition time / start timing, and available trifecta odds. Check the source data and refresh official odds before placing any ticket. The feed's current-day JSON is periodically updated and may be delayed or incomplete.
+## 予想スコアについて
 
-Venue codes follow the provider's published code table. The app intentionally does not substitute venue-local win rate for lane-specific course win rate; the latter remains neutral until a reliable matching field is available.
+現在の重みは、選手勝率30%、モーター20%、コース勝率25%、展示タイム15%、ST10%です。項目ごとの順位を0〜1に正規化した暫定ヒューリスティックであり、1着確率や回収率を校正したモデルではありません。展示・STが未取得の場合は中立値を使います。
+
+## テスト
+
+```bash
+pytest -q
+```
+
+GitHub Actionsはmainへのpushとpull requestでpytestを実行する設定です。実行結果がGitHub上で確認できるまでは、テスト合格済みとは扱いません。
+
+## デプロイ
+
+`render.yaml` を用意しています。RenderでGitHubリポジトリを接続してBlueprintを適用するとWebサービスを作成できます。公開URLが発行されるまでは、Safariから利用できる公開済みとは扱いません。
+
+## 今後の開発項目
+
+1. Renderへのデプロイと実機動作確認
+2. 24場の場コード・名称表示を追加
+3. 直前データと3連単オッズの実データ確認
+4. 公式・公開データの利用条件を確認した上で過去データを収集
+5. 時点リークを防いだバックテスト、頭候補精度・回収率の検証
+6. 検証後にスコア重みを調整
+
+このアプリは予想支援ツールです。的中や利益を保証しません。購入判断と資金管理は利用者自身で行ってください。
