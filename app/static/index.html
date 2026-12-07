@@ -159,11 +159,11 @@ function clearOdds(){
 }
 async function loadOdds(skipHeadSelection=false){
   if(oddsFetchInProgress) return false;
-  oddsFetchInProgress=true;
   const headMode=document.getElementById('headMode').value;
   if(!skipHeadSelection && headMode==='auto'){try{await chooseAiHeads()}catch(e){return false}}
   const selected=getHeads();
-  if(!selected.length){document.getElementById('oddsStatus').textContent='先に頭候補を1艇以上選んでください。';oddsFetchInProgress=false;return false}
+  if(!selected.length){document.getElementById('oddsStatus').textContent='先に頭候補を1艇以上選んでください。';return false}
+  oddsFetchInProgress=true;
   const status=document.getElementById('oddsStatus');
   status.textContent='3連単オッズを自動取得中...';
   const params=new URLSearchParams();
