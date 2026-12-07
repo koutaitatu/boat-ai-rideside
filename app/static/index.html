@@ -19,7 +19,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#101828;color:#e6edf7
 @media(max-width:560px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 </style></head>
 <body><div class="wrap">
-<div class="card"><h1>🚤 BOAT AI — RIDE SIDE</h1><p class="muted">全国24場・全12R対応 / RIDE SIDE予想支援</p><div class="status">当日データは非公式APIから取得します。更新遅延・欠損があるため、必ず公式情報と照合してください。</div><p class="muted">データ提供：<a href="https://boatraceopenapi.github.io/" target="_blank" rel="noopener">Boatrace Open API（非公式）</a></p></div>
+<div class="card"><h1>🚤 BOAT AI — RIDE SIDE</h1><p class="muted">全国24場・全12R対応 / RIDE SIDE予想支援</p><div class="status">当日データは非公式APIから取得します。更新遅延・欠損があるため、必ず公式情報と照合してください。</div><p class="muted">データ提供：<a href="https://boatraceopenapi.github.io/" target="_blank" rel="noopener">Boatrace Open API（非公式）</a></p><p class="muted">当地勝率・ボート2連率も出走表から取得。選手個人のコース別成績は別途取得が必要です。</p></div>
 <div class="card"><h2>レース情報</h2><div class="grid">
 <div><label>競艇場コード（1〜24）</label><input id="venue" type="number" min="1" max="24" value="15"></div>
 <div><label>レース番号</label><input id="race" type="number" min="1" max="12" value="10"></div>
@@ -51,7 +51,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#101828;color:#e6edf7
 const boats=document.getElementById('boats'), heads=document.getElementById('heads');
 for(let i=1;i<=6;i++){
   heads.insertAdjacentHTML('beforeend',`<label class="boat"><input type="checkbox" value="${i}" ${i===1?'checked':''}> ${i}号艇を頭候補</label>`);
-  boats.insertAdjacentHTML('beforeend',`<div class="boat"><b>${i}号艇</b><label>選手名</label><input id="name${i}" value=""><label>選手勝率</label><input id="r${i}" type="number" step=".01" value="0"><label>モーター2連率</label><input id="m${i}" type="number" step=".01" value="0"><label>コース勝率（手入力）</label><input id="c${i}" type="number" step=".01" value="0"><label>展示タイム</label><input id="e${i}" type="number" step=".001" placeholder="未入力可"><label>展示ST</label><input id="s${i}" type="number" step=".01" placeholder="未入力可"></div>`);
+  boats.insertAdjacentHTML('beforeend',`<div class="boat"><b>${i}号艇</b><label>選手名</label><input id="name${i}" value=""><label>全国勝率</label><input id="r${i}" type="number" step=".01" value="0"><label>当地勝率</label><input id="l${i}" type="number" step=".01" value="0"><label>モーター2連率</label><input id="m${i}" type="number" step=".01" value="0"><label>ボート2連率</label><input id="b${i}" type="number" step=".01" value="0"><label>選手コース勝率（手入力）</label><input id="c${i}" type="number" step=".01" value="0"><label>展示タイム</label><input id="e${i}" type="number" step=".001" placeholder="未入力可"><label>展示ST</label><input id="s${i}" type="number" step=".01" placeholder="未入力可"></div>`);
 }
 function getHeads(){return [...heads.querySelectorAll('input:checked')].map(x=>Number(x.value))}
 function setHeadChecks(values){heads.querySelectorAll('input').forEach(x=>{x.checked=values.includes(Number(x.value))})}
@@ -88,7 +88,7 @@ async function onAiCountChange(){
 }
 document.getElementById('aiCountWrap').style.display='none';
 function getOdds(){const out={};for(const line of document.getElementById('odds').value.split(/\n/)){const p=line.trim().split('=');if(p.length===2&&p[0].trim()&&Number(p[1])>1)out[p[0].trim()]=Number(p[1]);}return out}
-function raceData(){return {venue:document.getElementById('venue').value,race_no:Number(document.getElementById('race').value),boats:Array.from({length:6},(_,j)=>{let i=j+1;const num=id=>{const v=document.getElementById(id+i).value;return v===''?null:Number(v)};return {boat:i,racer:document.getElementById('name'+i).value,racer_number:racerNumbers[i]||null,racer_win_rate:num('r')??0,motor_win_rate:num('m')??0,course_win_rate:num('c')??0,exhibition_time:num('e'),start_timing:num('s')}})}}
+function raceData(){return {venue:document.getElementById('venue').value,race_no:Number(document.getElementById('race').value),boats:Array.from({length:6},(_,j)=>{let i=j+1;const num=id=>{const v=document.getElementById(id+i).value;return v===''?null:Number(v)};return {boat:i,racer:document.getElementById('name'+i).value,racer_number:racerNumbers[i]||null,racer_win_rate:num('r')??0,local_win_rate:num('l')??0,motor_win_rate:num('m')??0,boat_win_rate:num('b')??0,course_win_rate:num('c')??0,exhibition_time:num('e'),start_timing:num('s')}})}}
 const racerNumbers={};
 async function loadLive(){
   const venue=document.getElementById('venue').value;
@@ -105,7 +105,9 @@ async function loadLive(){
       document.getElementById('name'+i).value=b.racer||'';
       racerNumbers[i]=b.racer_number||null;
       document.getElementById('r'+i).value=b.racer_win_rate??0;
+      document.getElementById('l'+i).value=b.local_win_rate??0;
       document.getElementById('m'+i).value=b.motor_win_rate??0;
+      document.getElementById('b'+i).value=b.boat_win_rate??0;
       document.getElementById('c'+i).value=b.course_win_rate??0;
       document.getElementById('e'+i).value=b.exhibition_time??'';
       document.getElementById('s'+i).value=b.start_timing??'';
