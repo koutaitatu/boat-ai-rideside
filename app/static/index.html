@@ -79,9 +79,9 @@ button.venue-tile.selected{background:#eaf1ff;border-color:#175cd3;color:#17417e
 <div class="card" data-panel="race"><h2>レース情報</h2>
 <div class="grid">
 <div style="grid-column:span 2"><label>競艇場（コード・名称）</label>
-<button type="button" class="venue-open" onclick="openVenuePicker()"><span id="venueDisplay">15｜丸亀</span><span>競艇場を選択 ▾</span></button>
-<input id="venue" type="hidden" value="15"><p class="muted" id="venueLabel">選択中：15｜丸亀</p></div>
-<div><label for="race">レース番号</label><input id="race" type="number" min="1" max="12" value="10" readonly></div>
+<button type="button" class="venue-open" onclick="openVenuePicker()"><span id="venueDisplay">14｜鳴門</span><span>競艇場を選択 ▾</span></button>
+<input id="venue" type="hidden" value="14"><p class="muted" id="venueLabel">選択中：14｜鳴門</p></div>
+<div><label for="race">レース番号</label><input id="race" type="number" min="1" max="12" value="1" readonly></div>
 <div><label for="target">合成オッズ目標</label><input id="target" type="number" step="0.1" value="2.0"></div>
 </div>
 <label style="margin-top:14px">レースを選択（1R〜12R）</label>
@@ -117,7 +117,7 @@ button.venue-tile.selected{background:#eaf1ff;border-color:#175cd3;color:#17417e
 <option value="auto" selected>自動取得（無料公開オッズミラー）</option>
 <option value="manual">手動入力（自分でオッズを入力）</option>
 </select>
-<p class="muted" id="oddsModeHelp">自動モードでは60秒ごとに公開ミラーを確認します。公開元の更新は約30分間隔のため、最新オッズがすぐ反映されるとは限りません。「今すぐ自動取得・更新」でも確認できます。取得値の修正・追加も可能です。</p>
+<p class="muted" id="oddsModeHelp">自動モードでは5分ごとに公開ミラーを確認します。公開元の更新は約30分間隔のため、最新オッズがすぐ反映されるとは限りません。「今すぐ自動取得・更新」でも確認できます。取得値の修正・追加も可能です。</p>
 <p class="muted">手動入力形式：買い目=オッズ を1行ずつ。例：4-5-1=8.2</p>
 <div class="status" style="margin:10px 0">Safari取り込み：公式3連単オッズ画面でブックマークレットを実行し、120通りをコピーしてから、ここでクリップボードから取り込めます。</div>
 <div class="actions"><button class="secondary" onclick="copyOddsBookmarklet()">Safari用ブックマークレットをコピー</button><button class="secondary" onclick="importOddsFromClipboard()">クリップボードから取り込む</button></div>
@@ -244,6 +244,7 @@ function selectRace(number){
   if(index>=0){racePage=Math.floor(index/racesPerPage)+1;updateRacePagination()}
 }
 let raceLoadRequestId=0;
+const venueRaceCache=new Map();
 async function loadVenueRaces(){
   const requestId=++raceLoadRequestId;
   const venue=document.getElementById('venue').value;
@@ -253,10 +254,16 @@ async function loadVenueRaces(){
   const venueName=venueNames[Number(venue)]||('場コード'+venue);
   status.textContent=venueName+'のレース情報を取得中…';list.innerHTML='';
   try{
-    const response=await fetch('/api/venue/'+encodeURIComponent(venue)+'/races/today?date='+date,{cache:'no-store'});
-    const data=await response.json();
+    const cacheKey=venue+':'+date;
+    let data=venueRaceCache.get(cacheKey);
+    if(!data || Date.now()-data.savedAt>120000){
+      const response=await fetch('/api/venue/'+encodeURIComponent(venue)+'/races/today?date='+date);
+      data=await response.json();
+      if(!response.ok) throw new Error(data.detail||'取得に失敗しました');
+      venueRaceCache.set(cacheKey,{...data,savedAt:Date.now()});
+      data=venueRaceCache.get(cacheKey);
+    }
     if(requestId!==raceLoadRequestId || venue!==document.getElementById('venue').value || date!==selectedRaceDate()) return;
-    if(!response.ok) throw new Error(data.detail||'取得に失敗しました');
     if(!data.races?.length){status.textContent='本日の出走表はまだ公開されていません。';return}
     status.textContent=venueName+'（場コード'+venue+'）／ '+data.date+' ／ '+data.races.length+'レース ／ '+data.source+'（非公式・前日は公開データが残っていない場合があります）';
     data.races.forEach(race=>{
@@ -492,7 +499,7 @@ function changeOddsMode(){
     help.textContent='手動モードです。買い目=オッズ を1行ずつ入力してください。入力した値だけで合成オッズを計算します。';
     status.textContent='手動入力モードです。自動更新は停止中です。';
   }else{
-    help.textContent='自動モードです。無料公開オッズミラーを60秒ごとに確認します。公開元の更新は約30分間隔です。手入力した値は自動取得値より優先します。';
+    help.textContent='自動モードです。無料公開オッズミラーを5分ごとに確認します。公開元の更新は約30分間隔です。手入力した値は自動取得値より優先します。';
     status.textContent='自動取得モードです。60秒ごとに公開ミラーを確認します（公開元の更新は約30分間隔）。';
   }
   syncOddsAutoRefresh();
