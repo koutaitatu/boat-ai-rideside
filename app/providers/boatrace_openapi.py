@@ -67,7 +67,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         self._payload_date = None
         self._loaded_at = 0.0
         self._racer_stats_cache = {}
-        self._db_path = os.getenv("BOAT_AI_DB_PATH", "/var/data/boat_ai.sqlite3")
+        self._db_path = os.getenv("BOAT_AI_DB_PATH", "/tmp/boat_ai.sqlite3")
         self._init_history_db()
 
 
@@ -140,8 +140,9 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             "enabled": self._db_available,
             "backend": "SQLite" if self._db_available else "unavailable",
             "path": self._db_path,
-            "persistent_volume_required": self._db_path.startswith("/var/data"),
-            "note": "Renderで再デプロイ後も保持するには /var/data に永続ディスクが必要です。"
+            "persistent_volume_required": False,
+            "persistence": "temporary",
+            "note": "無料環境向けの一時保存です。再起動・再デプロイで消える可能性があります。"
         }
 
     async def _load_payload(self, date: str):
