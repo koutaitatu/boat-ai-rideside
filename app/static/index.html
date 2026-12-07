@@ -51,6 +51,9 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#101828;color:#e6edf7
 </select>
 <p class="muted" id="oddsModeHelp">自動モードでは60秒ごとに公開ミラーを確認します。公開元の更新は約30分間隔のため、最新オッズがすぐ反映されるとは限りません。「今すぐ自動取得・更新」でも確認できます。取得値の修正・追加も可能です。</p>
 <p class="muted">手動入力形式：買い目=オッズ を1行ずつ。例：4-5-1=8.2</p>
+<div class="status" style="margin:10px 0">Safari取り込み：公式3連単オッズ画面でブックマークレットを実行し、120通りをコピーしてから、ここでクリップボードから取り込めます。</div>
+<div class="actions"><button class="secondary" onclick="copyOddsBookmarklet()">Safari用ブックマークレットをコピー</button><button class="secondary" onclick="importOddsFromClipboard()">クリップボードから取り込む</button></div>
+<p class="muted" id="bookmarkletStatus">初回のみSafariのブックマークURLにコードを登録してください。</p>
 <textarea id="odds" rows="7" style="width:100%;box-sizing:border-box;padding:10px;border:1px solid #ccd5e2;border-radius:8px;font:14px monospace" placeholder="4-5-1=8.2&#10;4-6-2=12.5"></textarea>
 <div class="actions" id="oddsAutoActions"><button class="secondary" onclick="loadOdds()">今すぐ自動取得・更新</button><button class="secondary" onclick="clearOdds()">オッズ入力をクリア</button></div>
 <p class="muted" id="oddsStatus">自動取得モードです。必要なら手動入力に切り替えられます。</p>
@@ -202,4 +205,23 @@ const selected=getHeads();
 if(!selected.length){document.getElementById('result').textContent='頭候補を1艇以上選んでください。';return}
 const body={race:raceData(),heads:selected,odds:getOdds(),target_combined_odds:Number(document.getElementById('target').value||2)};try{const r=await fetch('/api/analyze',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});const data=await r.json();document.getElementById('result').textContent=JSON.stringify(data,null,2)}catch(e){document.getElementById('result').textContent='APIに接続できません。サーバー起動を確認してください。 '+e}}
 async function showAll(){let out=[];for(let h of getHeads()){const r=await fetch('/api/rideside/'+h);const d=await r.json();out.push(`頭${h} / 軸${d.axis.join(',')} / ${d.count}点\n${d.tickets.join('\n')}`)}document.getElementById('result').textContent=out.join('\n\n')}
+
+const ODDS_BOOKMARKLET = "javascript:(()=>{let s=document.createElement('script');s.src='https://boat-ai-rideside.onrender.com/static/odds-bookmarklet.js?v=1';document.head.appendChild(s)})()";
+async function copyOddsBookmarklet(){
+  try{await navigator.clipboard.writeText(ODDS_BOOKMARKLET);document.getElementById('bookmarkletStatus').textContent='ブックマークレットをコピーしました。ブックマークのURL欄に貼り付けてください。';}
+  catch(e){window.prompt('このコードをコピーしてください',ODDS_BOOKMARKLET);}
+}
+async function importOddsFromClipboard(){
+  const status=document.getElementById('bookmarkletStatus');
+  try{
+    const text=await navigator.clipboard.readText();
+    const lines=text.split(/\\r?\\n/).map(x=>x.trim()).filter(x=>/^([1-6]-){2}[1-6]=[0-9]+(?:\\.[0-9]+)?$/.test(x));
+    if(!lines.length) throw new Error('クリップボードに3連単オッズがありません。公式画面でブックマークレットを実行してください。');
+    document.getElementById('odds').value=lines.join('\\n');
+    document.getElementById('oddsMode').value='manual';
+    changeOddsMode();
+    status.textContent=lines.length+'件の実オッズを取り込みました。取得できなかった組み合わせは空欄のままです。';
+    document.getElementById('oddsStatus').textContent='Safariから'+lines.length+'件を取り込みました。';
+  }catch(e){status.textContent='取り込み失敗：'+e.message+'。オッズ欄に直接貼り付けてもOKです。';}
+}
 </script></body></html>
