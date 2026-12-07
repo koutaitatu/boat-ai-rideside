@@ -17,6 +17,57 @@ from .base import RaceDataProvider, ProviderNotConfigured
 
 BASE_URL = "https://boatraceopenapi.github.io/api/v1"
 
+class _DatabaseConnection:
+    """Small SQLite/PostgreSQL compatibility layer for the app's simple SQL."""
+    def __init__(self, connection, postgres=False):
+        self.connection = connection
+        self.postgres = postgres
+
+    def __enter__(self):
+        self.connection.__enter__()
+        return self
+
+    def __exit__(self, exc_type, exc, tb):
+        return self.connection.__exit__(exc_type, exc, tb)
+
+    @property
+    def row_factory(self):
+        return getattr(self.connection, "row_factory", None)
+
+    @row_factory.setter
+    def row_factory(self, value):
+        if self.postgres:
+            from psycopg.rows import dict_row
+            self.connection.row_factory = dict_row
+        else:
+            self.connection.row_factory = value
+
+    def _sql(self, sql):
+        statement = sql.strip()
+        ignore = statement.upper().startswith("INSERT OR IGNORE INTO")
+        if ignore:
+            statement = statement.replace("INSERT OR IGNORE INTO", "INSERT INTO", 1)
+            statement = statement.rstrip().rstrip(";") + " ON CONFLICT DO NOTHING"
+        return statement.replace("?", "%s") if self.postgres else statement
+
+    def execute(self, sql, params=()):
+        try:
+            return self.connection.execute(self._sql(sql), params)
+        except Exception as exc:
+            if self.postgres:
+                raise sqlite3.OperationalError(str(exc)) from exc
+            raise
+
+    def executemany(self, sql, params):
+        try:
+            return self.connection.executemany(self._sql(sql), params)
+        except Exception as exc:
+            if self.postgres:
+                raise sqlite3.OperationalError(str(exc)) from exc
+            raise
+
+
+
 
 def parse_race_payload(payload: dict, stadium_no: int, race_no: int):
     """Parse only pre-race fields; deliberately never reads result data."""
@@ -72,8 +123,16 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         self._history_fetch_lock = asyncio.Lock()
         self._history_last_fetch = 0.0
         self._history_rate_limited_until = 0.0
+        self._database_url = os.getenv("DATABASE_URL", "").strip()
         self._db_path = os.getenv("BOAT_AI_DB_PATH", "/tmp/boat_ai.sqlite3")
+        self._db_backend = "PostgreSQL" if self._database_url else "SQLite"
         self._init_history_db()
+
+    def _db_connect(self):
+        if self._database_url:
+            import psycopg
+            return _DatabaseConnection(psycopg.connect(self._database_url, connect_timeout=8), postgres=True)
+        return _DatabaseConnection(self._db_connect(), postgres=False)
 
 
     def _init_history_db(self):
@@ -165,11 +224,11 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
     def get_history_storage_status(self):
         return {
             "enabled": self._db_available,
-            "backend": "SQLite" if self._db_available else "unavailable",
-            "path": self._db_path,
+            "backend": self._db_backend if self._db_available else "unavailable",
+            "path": "Supabase PostgreSQL" if self._database_url else self._db_path,
             "persistent_volume_required": False,
-            "persistence": "temporary",
-            "note": "無料環境向けの一時保存です。再起動・再デプロイで消える可能性があります。"
+            "persistence": "managed" if self._database_url else "temporary",
+            "note": "Supabase PostgreSQLに保存します。" if self._database_url else "一時SQLite保存です。再起動・再デプロイで消える可能性があります。"
         }
 
 
