@@ -8,6 +8,7 @@ from .rideside import candidate_tickets, rideside_tickets, right_axis
 from .odds import combined_odds, priced_tickets
 from .scoring import rank_boats
 from .providers.boatrace_openapi import BoatRaceOpenAPIProvider
+from .providers.boatrace_odds import fetch_candidate_trifecta_odds
 from .providers.base import ProviderNotConfigured
 
 BASE = Path(__file__).resolve().parent
@@ -21,7 +22,7 @@ def home():
 
 @app.get("/api/health")
 def health():
-    return {"status": "ok", "live_data": "unofficial_feed", "odds": "manual_entry_only"}
+    return {"status": "ok", "live_data": "unofficial_feed", "odds": "official_page_fetch_with_manual_fallback"}
 
 @app.post("/api/rank")
 def rank(req: Race, count: int = Query(default=2, ge=1, le=6)):
@@ -55,6 +56,14 @@ def analyze(req: AnalyzeRequest):
         "missing_odds_count": len(candidates) - len(priced),
         "note": "Only odds supplied in this request are used. Missing odds are never guessed."
     }
+
+@app.get("/api/odds/{venue}/{race_no}")
+async def odds(venue: str, race_no: int, heads: list[int] = Query(...)):
+    """Fetch official trifecta odds for the selected RIDE SIDE tickets."""
+    try:
+        return await fetch_candidate_trifecta_odds(venue, race_no, heads)
+    except ProviderNotConfigured as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
 
 @app.get("/api/rideside/{head}")
 def get_rideside(head: int):
