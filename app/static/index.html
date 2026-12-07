@@ -55,7 +55,7 @@ button.venue-tile.selected{background:#eaf1ff;border-color:#175cd3;color:#17417e
 .stats-table thead{background:#f1f4f8}
 .stats-table tbody th{text-align:left;white-space:nowrap}
 .stats-table small{display:block;color:#778196;font-size:11px}
-</style></head>
+.racer-stats-panel{padding:12px;background:#f7f9fc;border-top:1px solid #e1e6ef;overflow-x:auto}.stats-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin:8px 0 12px}.stats-cell{background:#fff;border:1px solid #e2e7ef;border-radius:8px;padding:8px 5px;text-align:center}.stats-cell strong{display:block;font-size:18px}.stats-cell small{font-size:11px;color:#667085}.stats-table{width:100%;border-collapse:collapse;font-size:12px}.stats-table th,.stats-table td{padding:7px;border-bottom:1px solid #e2e7ef;text-align:center;white-space:nowrap}</style></head>
 <body><div class="wrap">
 <div class="card"><h1>🚤 BOAT AI — RIDE SIDE</h1><p class="muted">全国24場・全12R対応 / RIDE SIDE予想支援</p><div class="status">当日データは非公式APIから取得します。更新遅延・欠損があるため、必ず公式情報と照合してください。</div><p class="muted">データ提供：<a href="https://boatraceopenapi.github.io/" target="_blank" rel="noopener">Boatrace Open API（非公式）</a></p><p class="muted">当地勝率・ボート2連率も出走表から取得。選手個人のコース別成績は別途取得が必要です。</p></div>
 <div class="card"><h2>レース情報</h2>
@@ -208,7 +208,7 @@ async function loadVenueRaces(){
         ['結果',()=>{selectRace(race.race_no);document.getElementById('result').textContent=race.has_result?'結果データあり。詳細結果は公式情報と照合してください。':'このレースの結果はまだ反映されていません。';document.getElementById('result').scrollIntoView({behavior:'smooth',block:'start'})}]
       ];
       buttons.forEach(([label,action],index)=>{const b=document.createElement('button');b.type='button';b.textContent=label;if(index===4)b.classList.add('primary-action');b.addEventListener('click',action);actions.append(b)});
-      card.append(actions);list.append(card);
+      card.append(actions);const statsPanel=document.createElement('div');statsPanel.className='racer-stats-panel';statsPanel.id='raceStats-'+race.race_no;statsPanel.hidden=true;card.append(statsPanel);list.append(card);
     });
     selectRace(Number(document.getElementById('race').value||1));
   }catch(error){status.textContent='レース一覧を取得できませんでした：'+error.message}
@@ -236,6 +236,31 @@ async function loadHistoricalStats(number){
   }catch(error){status.textContent='過去成績を取得できませんでした：'+error.message}
 }
 
+
+async function loadRaceStats(raceNo){
+ const venue=document.getElementById('venue').value;
+ const panel=document.getElementById('raceStats-'+raceNo);
+ if(!panel)return;
+ panel.hidden=false;panel.textContent='実際の過去成績を取得中…';
+ try{
+  const response=await fetch('/api/race/'+encodeURIComponent(venue)+'/'+raceNo+'/statistics',{cache:'no-store'});
+  const data=await response.json();
+  if(!response.ok)throw new Error(data.detail||'取得に失敗しました');
+  const esc=v=>String(v??'').replace(/[&<>]/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[ch]));
+  panel.innerHTML='<strong>実績データ（実際の過去成績）</strong><div style="font-size:11px;color:#667085">出典：<a href="https://boatrace-db.jp/" target="_blank" rel="noopener">艇愛ボートレースDB</a></div>';
+  data.racers.forEach(r=>{
+   const section=document.createElement('div');section.style.marginTop='12px';section.style.borderTop='1px solid #dfe5ee';section.style.paddingTop='9px';
+   if(!r.available){section.innerHTML='<strong>'+r.boat+'号艇 '+esc(r.racer)+'</strong><p>成績未取得：'+esc(r.reason)+'</p>';panel.append(section);return}
+   const metric=(label,v)=>'<div class="stats-cell"><small>'+label+'</small><strong>'+(v==null?'—':v+'%')+'</strong></div>';
+   const a=r.recent10||{},b=r.recent6m||{},d=r.local_6m||{};
+   section.innerHTML='<strong>'+r.boat+'号艇 '+esc(r.racer)+'</strong><p>直近10走（'+a.starts+'走）</p><div class="stats-grid">'+metric('1着率',a.win_rate)+metric('2連対率',a.top2_rate)+metric('3連対率',a.top3_rate)+'</div><p>直近6か月（'+b.starts+'走）</p><div class="stats-grid">'+metric('1着率',b.win_rate)+metric('2連対率',b.top2_rate)+metric('3連対率',b.top3_rate)+'</div><p>当地6か月（'+d.starts+'走）</p><div class="stats-grid">'+metric('1着率',d.win_rate)+metric('2連対率',d.top2_rate)+metric('3連対率',d.top3_rate)+'</div>';
+   const table=document.createElement('table');table.className='stats-table';table.innerHTML='<thead><tr><th>枠</th><th>出走</th><th>1着率</th><th>2連対率</th><th>3連対率</th></tr></thead>';
+   const tbody=document.createElement('tbody');
+   Object.entries(r.lane_6m||{}).forEach(([lane,s])=>{const tr=document.createElement('tr');tr.innerHTML='<td>'+lane+'</td><td>'+s.starts+'</td><td>'+(s.win_rate==null?'—':s.win_rate+'%')+'</td><td>'+(s.top2_rate==null?'—':s.top2_rate+'%')+'</td><td>'+(s.top3_rate==null?'—':s.top3_rate+'%')+'</td>';tbody.append(tr)});
+   table.append(tbody);section.append(table);panel.append(section);
+  });
+ }catch(error){panel.textContent='過去成績を表示できませんでした：'+error.message}
+}
 async function selectRaceAndLoad(number,mode){
   selectRace(number);await loadLive();
   if(mode==='odds'){await loadOdds();document.getElementById('odds').scrollIntoView({behavior:'smooth',block:'center'});return}
