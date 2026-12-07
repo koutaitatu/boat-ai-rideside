@@ -10,7 +10,7 @@ def test_health_reports_manual_odds():
     response = client.get("/api/health")
     assert response.status_code == 200
     assert response.json()["status"] == "ok"
-    assert response.json()["odds"] == "manual_entry_only"
+    assert response.json()["odds"] == "official_page_fetch_with_manual_fallback"
 
 
 def test_rideside_endpoint_returns_fourteen_tickets():
