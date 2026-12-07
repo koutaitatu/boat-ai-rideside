@@ -1,4 +1,6 @@
 from datetime import datetime
+import csv
+import io
 from html.parser import HTMLParser
 import re
 from zoneinfo import ZoneInfo
@@ -64,6 +66,78 @@ class _OddsCellParser(HTMLParser):
             self.cells.append("".join(self._parts).strip())
             self._inside = False
             self._parts = []
+
+
+BOATRACECSV_ODDS_BASE_URL = "https://boatracecsv.github.io/data/previews/od3"
+
+
+def parse_boatracecsv_odds_csv(
+    csv_text: str,
+    stadium_no: int,
+    race_no: int,
+    heads: list[int],
+) -> dict | None:
+    """Parse BoatraceCSV's realtime 3T odds snapshot (CSV, near 5 min before deadline)."""
+    race_code = (
+        datetime.now(ZoneInfo("Asia/Tokyo")).strftime("%Y%m%d")
+        + f"{stadium_no:02d}{race_no:02d}"
+    )
+    try:
+        rows = csv.DictReader(io.StringIO(csv_text))
+        row = next((item for item in rows if item.get("レースコード") == race_code), None)
+    except (csv.Error, TypeError):
+        return None
+    if not row:
+        return None
+    candidates = candidate_tickets(heads)
+    selected = {}
+    for ticket in candidates:
+        raw = row.get(f"3連単_{ticket}")
+        try:
+            number = float(raw)
+        except (TypeError, ValueError):
+            continue
+        if number >= 1.0 and number < float("inf"):
+            selected[ticket] = number
+    if not selected:
+        return None
+    fetched_at = row.get("取得日時") or datetime.now(ZoneInfo("Asia/Tokyo")).isoformat(timespec="seconds")
+    return {
+        "venue": f"{stadium_no:02d}",
+        "race_no": race_no,
+        "date": race_code[:8],
+        "fetched_at": fetched_at,
+        "race_odds_at": fetched_at,
+        "source": "BoatraceCSV realtime odds (unofficial snapshot)",
+        "candidate_count": len(candidates),
+        "priced_ticket_count": len(selected),
+        "missing_odds_count": len(candidates) - len(selected),
+        "odds": selected,
+        "warning": "非公式の集計中オッズです。締切約5分前のスナップショットで確定オッズではありません。投票直前に公式情報を確認してください。",
+    }
+
+
+async def _fetch_boatracecsv_odds(
+    stadium_no: int,
+    race_no: int,
+    heads: list[int],
+    timeout: float,
+    diagnostics: list | None = None,
+) -> dict | None:
+    now = datetime.now(ZoneInfo("Asia/Tokyo"))
+    url = f"{BOATRACECSV_ODDS_BASE_URL}/{now:%Y/%m/%d}.csv"
+    try:
+        async with httpx.AsyncClient(timeout=timeout, follow_redirects=True) as client:
+            response = await client.get(url)
+            response.raise_for_status()
+            result = parse_boatracecsv_odds_csv(response.text, stadium_no, race_no, heads)
+    except (httpx.HTTPError, ValueError) as exc:
+        if diagnostics is not None:
+            diagnostics.append({"source": "BoatraceCSV 3連単", "status": "error", "detail": str(exc)[:240]})
+        return None
+    if diagnostics is not None:
+        diagnostics.append({"source": "BoatraceCSV 3連単", "status": "success" if result else "no_data", "detail": "対象レースの数値オッズあり" if result else "対象レースのCSV行または数値オッズなし"})
+    return result
 
 
 ODDS_ARCHIVE_BASE_URL = "https://lamrongol.github.io/BoatraceOdds/v3"
@@ -266,6 +340,10 @@ async def fetch_candidate_trifecta_odds(
 
     # Try independent public snapshots before the official site, which may reject Render with HTTP 403.
     diagnostics = []
+    boatracecsv = await _fetch_boatracecsv_odds(stadium_no, race_no, heads, timeout, diagnostics)
+    if boatracecsv is not None:
+        boatracecsv["diagnostics"] = diagnostics
+        return boatracecsv
     alternate = await _fetch_lamrongol_odds(stadium_no, race_no, heads, timeout, diagnostics)
     if alternate is not None:
         alternate["diagnostics"] = diagnostics
