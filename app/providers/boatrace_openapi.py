@@ -63,6 +63,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         self._payload = None
         self._payload_date = None
         self._loaded_at = 0.0
+        self._racer_stats_cache = {}
 
     async def _load_payload(self, date: str):
         now = monotonic()
@@ -150,6 +151,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 entries.append({
                     "boat": lane,
                     "name": racer.get("name") or "データ未取得",
+                    "racer_number": racer.get("number"),
                     "grade": racer.get("rank_number_source") or racer.get("rank_number") or "",
                     "birthplace": racer.get("birthplace_number_source") or "",
                 })
@@ -232,6 +234,97 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             group=[r for r in recent6m if r["lane"]==str(lane)]
             lane_stats[str(lane)]=rates(group)
         return {"racer_number":int(racer_number),"as_of":max(r["date"] for r in parsed).strftime("%Y-%m-%d"),"recent10":rates(recent10),"recent6m":rates(recent6m),"local_6m":rates(local),"lane_6m":lane_stats,"recent10_results":[{"date":r["date"].strftime("%Y-%m-%d"),"place":r["place"],"venue":r["venue"],"lane":r["lane"]} for r in recent10],"source":"艇愛ボートレースDB","source_url":"https://boatrace-db.jp/","note":"CSVに含まれる着順データから集計。直近6か月は対象レース日から遡る183日。データ提供元の更新は原則1日1回。"}
+
+
+    @staticmethod
+    def _normalize_result_row(row):
+        normalized = {str(k or "").strip().lower().replace(" ", "").replace("_", ""): v for k, v in row.items()}
+        def pick(*keys):
+            for key in keys:
+                if key in normalized and normalized[key] not in (None, ""):
+                    return normalized[key]
+            return None
+        date_raw = pick("date", "racedate", "開催日", "日付")
+        venue_raw = pick("stadium", "stadiumno", "pid", "場コード", "競艇場", "場")
+        lane_raw = pick("boat", "boatno", "lane", "course", "艇番", "枠番")
+        rank_raw = pick("rank", "result", "着順", "着")
+        if not all((date_raw, lane_raw, rank_raw)):
+            return None
+        try:
+            date_text = str(date_raw).replace("-", "").replace("/", "")[:8]
+            if len(date_text) != 8:
+                return None
+            date_value = datetime.strptime(date_text, "%Y%m%d").date()
+            lane = int(float(str(lane_raw).replace("号艇", "")))
+        except (TypeError, ValueError):
+            return None
+        rank_text = str(rank_raw).strip()
+        try:
+            rank = int(float(rank_text))
+        except ValueError:
+            rank = None
+        try:
+            venue_no = int(float(str(venue_raw))) if venue_raw is not None else None
+        except ValueError:
+            venue_no = None
+        return {"date": date_value, "venue": venue_no, "lane": lane, "rank": rank}
+
+    async def get_racer_statistics(self, venue: str, race_no: int):
+        """Compute historical rates from each entered racer's result CSV; cache once per JST day."""
+        stadium_no = int(venue)
+        race, _ = await self._load(venue, race_no)
+        today = datetime.now(ZoneInfo("Asia/Tokyo")).date()
+        cutoff = today - timedelta(days=183)
+        output = []
+        for boat in race.boats:
+            regno = boat.racer_number
+            if not regno:
+                output.append({"boat": boat.boat, "name": boat.racer, "available": False, "reason": "選手登録番号がありません"})
+                continue
+            cache_key = (today.isoformat(), int(regno))
+            if cache_key not in self._racer_stats_cache:
+                url = f"https://boatrace-db.jp/api/racer/{int(regno)}/results/"
+                try:
+                    async with httpx.AsyncClient(timeout=self.timeout, follow_redirects=True) as client:
+                        response = await client.get(url, headers={"User-Agent": "BOAT-AI-RIDE-SIDE/1.0"})
+                        response.raise_for_status()
+                    text_data = response.content.decode("utf-8-sig", errors="replace")
+                    rows = list(csv.DictReader(io.StringIO(text_data)))
+                    parsed = [item for row in rows if (item := self._normalize_result_row(row))]
+                    self._racer_stats_cache[cache_key] = parsed
+                except (httpx.HTTPError, UnicodeError, csv.Error) as exc:
+                    self._racer_stats_cache[cache_key] = None
+                    output.append({"boat": boat.boat, "name": boat.racer, "available": False, "reason": f"過去成績を取得できません: {exc}"})
+                    continue
+            rows = self._racer_stats_cache[cache_key]
+            if rows is None or not rows:
+                output.append({"boat": boat.boat, "name": boat.racer, "available": False, "reason": "過去成績CSVの形式を確認できません"})
+                continue
+            rows.sort(key=lambda item: item["date"], reverse=True)
+            recent10 = rows[:10]
+            recent6m = [item for item in rows if item["date"] >= cutoff]
+            local = [item for item in rows if item["venue"] == stadium_no]
+            lane_rows = [item for item in rows if item["lane"] == boat.boat]
+            def rates(items):
+                valid = [item for item in items if item["rank"] in range(1, 7)]
+                n = len(valid)
+                if not n:
+                    return {"starts": 0, "win": None, "top2": None, "top3": None}
+                first = sum(x["rank"] == 1 for x in valid)
+                second = sum(x["rank"] == 2 for x in valid)
+                third = sum(x["rank"] == 3 for x in valid)
+                return {"starts": n, "win": round(first/n*100, 1), "top2": round((first+second)/n*100, 1), "top3": round((first+second+third)/n*100, 1)}
+            output.append({
+                "boat": boat.boat, "name": boat.racer, "racer_number": int(regno), "available": True,
+                "recent10": rates(recent10), "recent6m": rates(recent6m),
+                "local": rates(local), "lane": rates(lane_rows),
+                "data_as_of": max(item["date"] for item in rows).isoformat()
+            })
+        return {
+            "venue": stadium_no, "race_no": race_no, "data": output,
+            "source": "艇愛ボートレースDB", "source_url": "https://boatrace-db.jp/",
+            "warning": "過去成績は日次更新です。公式発表と照合してください。取得できない選手は数値を表示しません。"
+        }
 
     async def get_race(self, venue: str, race_no: int) -> Race:
         race, _ = await self._load(venue, race_no)
