@@ -124,6 +124,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         self._history_last_fetch = 0.0
         self._history_rate_limited_until = 0.0
         self._database_url = os.getenv("DATABASE_URL", "").strip()
+        self._db_error = None
         self._db_path = os.getenv("BOAT_AI_DB_PATH", "/tmp/boat_ai.sqlite3")
         self._db_backend = "PostgreSQL" if self._database_url else "SQLite"
         self._init_history_db()
@@ -137,6 +138,8 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     url += ("&" if "?" in url else "?") + "sslmode=require"
                 return _DatabaseConnection(psycopg.connect(url, connect_timeout=8), postgres=True)
             except Exception as exc:
+                message = str(exc).replace(self._database_url, "[DATABASE_URL]")
+                self._db_error = f"{type(exc).__name__}: {message[:500]}"
                 raise sqlite3.OperationalError(str(exc)) from exc
         return _DatabaseConnection(sqlite3.connect(self._db_path), postgres=False)
 
@@ -183,8 +186,13 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
 
 
             self._db_available = True
-        except (OSError, sqlite3.Error):
+        except Exception as exc:
             self._db_available = False
+            if not self._db_error:
+                message = str(exc).replace(self._database_url, "[DATABASE_URL]")
+                self._db_error = f"{type(exc).__name__}: {message[:500]}"
+        else:
+            self._db_error = None
 
     def _save_history_rows(self, racer_number: int, rows: list[dict]):
         if not self._db_available:
@@ -234,6 +242,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             "path": "Supabase PostgreSQL" if self._database_url else self._db_path,
             "persistent_volume_required": False,
             "persistence": "managed" if self._database_url else "temporary",
+            "connection_error": self._db_error,
             "note": "Supabase PostgreSQLに保存します。" if self._database_url else "一時SQLite保存です。再起動・再デプロイで消える可能性があります。"
         }
 
