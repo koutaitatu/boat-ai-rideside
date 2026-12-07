@@ -130,8 +130,14 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
 
     def _db_connect(self):
         if self._database_url:
-            import psycopg
-            return _DatabaseConnection(psycopg.connect(self._database_url, connect_timeout=8), postgres=True)
+            try:
+                import psycopg
+                url = self._database_url
+                if "sslmode=" not in url:
+                    url += ("&" if "?" in url else "?") + "sslmode=require"
+                return _DatabaseConnection(psycopg.connect(url, connect_timeout=8), postgres=True)
+            except Exception as exc:
+                raise sqlite3.OperationalError(str(exc)) from exc
         return _DatabaseConnection(sqlite3.connect(self._db_path), postgres=False)
 
 
