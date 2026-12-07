@@ -21,3 +21,19 @@ def test_multiple_heads_remove_duplicates():
 
 def test_combined_odds():
     assert round(combined_odds({"a": 2.0, "b": 2.0}), 2) == 1.0
+
+
+def test_scoring_uses_comparable_percentiles_and_lower_times_better():
+    from app.models import Boat
+    from app.scoring import rank_boats
+    boats = [
+        Boat(boat=1, racer_win_rate=7.0, motor_win_rate=40, course_win_rate=50, exhibition_time=6.80, start_timing=0.10),
+        Boat(boat=2, racer_win_rate=5.0, motor_win_rate=30, course_win_rate=35, exhibition_time=6.90, start_timing=0.20),
+        Boat(boat=3, racer_win_rate=6.0, motor_win_rate=35, course_win_rate=40, exhibition_time=6.85, start_timing=0.15),
+        Boat(boat=4, racer_win_rate=4.0, motor_win_rate=25, course_win_rate=30, exhibition_time=6.95, start_timing=0.25),
+        Boat(boat=5, racer_win_rate=5.5, motor_win_rate=32, course_win_rate=38, exhibition_time=6.88, start_timing=0.18),
+        Boat(boat=6, racer_win_rate=4.5, motor_win_rate=28, course_win_rate=32, exhibition_time=6.92, start_timing=0.22),
+    ]
+    ranking = rank_boats(boats)
+    assert ranking[0]["boat"] == 1
+    assert ranking[0]["score_percent"] > ranking[-1]["score_percent"]
