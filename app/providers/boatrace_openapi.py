@@ -234,6 +234,8 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
     def _extract_actual_order(data):
         rows = data if isinstance(data, list) else None
         if isinstance(data, dict):
+            # Boatrace Open API v1: result.racers is keyed by entry number;
+            # each racer carries place_number and entry_number.
             for key in ("racers", "results", "着順", "finish_order"):
                 value = data.get(key)
                 if isinstance(value, list):
@@ -244,7 +246,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     for lane_key, item in value.items():
                         if isinstance(item, dict):
                             normalized = dict(item)
-                            normalized.setdefault("boat", lane_key)
+                            normalized.setdefault("entry_number", lane_key)
                             rows.append(normalized)
                     if rows:
                         break
@@ -254,8 +256,8 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         for row in rows:
             if not isinstance(row, dict):
                 continue
-            lane = next((row[k] for k in ("boat", "boat_no", "lane", "course", "艇番", "枠番") if k in row), None)
-            rank = next((row[k] for k in ("rank", "place", "finish", "着順", "着") if k in row), None)
+            lane = next((row[k] for k in ("boat", "boat_no", "lane", "entry_number", "course", "艇番", "枠番") if k in row), None)
+            rank = next((row[k] for k in ("rank", "place", "place_number", "finish", "着順", "着") if k in row), None)
             try:
                 lane, rank = int(str(lane).replace("号艇", "")), int(rank)
             except (TypeError, ValueError):
