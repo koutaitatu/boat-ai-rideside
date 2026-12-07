@@ -73,6 +73,10 @@ def get_rideside(head: int):
         raise HTTPException(status_code=422, detail=str(exc))
 
 
+@app.get("/api/history/storage")
+def history_storage_status():
+    return provider.get_history_storage_status()
+
 @app.get("/api/race/{venue}/{race_no}/statistics")
 async def race_statistics(venue: str, race_no: int):
     try:
