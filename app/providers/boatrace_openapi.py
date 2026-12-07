@@ -64,6 +64,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         self._payload_date = None
         self._loaded_at = 0.0
         self._racer_stats_cache = {}
+        self._racer_stats_cache = {}
 
     async def _load_payload(self, date: str):
         now = monotonic()
@@ -152,6 +153,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     "boat": lane,
                     "name": racer.get("name") or "データ未取得",
                     "racer_number": racer.get("number"),
+                    "racer_number": racer.get("number"),
                     "grade": racer.get("rank_number_source") or racer.get("rank_number") or "",
                     "birthplace": racer.get("birthplace_number_source") or "",
                 })
@@ -180,6 +182,10 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         """Aggregate verified historical starts from 艇愛DB's published racer-results CSV."""
         if not 1 <= int(racer_number) <= 99999:
             raise ProviderNotConfigured("選手登録番号が不正です。")
+        cache_key = (int(racer_number), int(venue), race_date)
+        cached = self._racer_stats_cache.get(cache_key)
+        if cached and (datetime.now(ZoneInfo("Asia/Tokyo")) - cached["saved_at"]).total_seconds() < 86400:
+            return cached["data"]
         url = f"https://boatrace-db.jp/api/racer/{int(racer_number):04d}/results/"
         try:
             async with httpx.AsyncClient(timeout=self.timeout, follow_redirects=True) as client:
@@ -233,7 +239,9 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         for lane in range(1,7):
             group=[r for r in recent6m if r["lane"]==str(lane)]
             lane_stats[str(lane)]=rates(group)
-        return {"racer_number":int(racer_number),"as_of":max(r["date"] for r in parsed).strftime("%Y-%m-%d"),"recent10":rates(recent10),"recent6m":rates(recent6m),"local_6m":rates(local),"lane_6m":lane_stats,"recent10_results":[{"date":r["date"].strftime("%Y-%m-%d"),"place":r["place"],"venue":r["venue"],"lane":r["lane"]} for r in recent10],"source":"艇愛ボートレースDB","source_url":"https://boatrace-db.jp/","note":"CSVに含まれる着順データから集計。直近6か月は対象レース日から遡る183日。データ提供元の更新は原則1日1回。"}
+        result = {"racer_number":int(racer_number),"as_of":max(r["date"] for r in parsed).strftime("%Y-%m-%d"),"recent10":rates(recent10),"recent6m":rates(recent6m),"local_6m":rates(local),"lane_6m":lane_stats,"recent10_results":[{"date":r["date"].strftime("%Y-%m-%d"),"place":r["place"],"venue":r["venue"],"lane":r["lane"]} for r in recent10],"source":"艇愛ボートレースDB","source_url":"https://boatrace-db.jp/","note":"CSVに含まれる着順データから集計。直近6か月は対象レース日から遡る183日。データ提供元の更新は原則1日1回。"}
+        self._racer_stats_cache[cache_key] = {"saved_at": datetime.now(ZoneInfo("Asia/Tokyo")), "data": result}
+        return result
 
 
     @staticmethod
@@ -325,6 +333,21 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             "source": "艇愛ボートレースDB", "source_url": "https://boatrace-db.jp/",
             "warning": "過去成績は日次更新です。公式発表と照合してください。取得できない選手は数値を表示しません。"
         }
+
+    async def get_race_statistics(self, venue: str, race_no: int):
+        race, _ = await self._load(venue, race_no)
+        today = datetime.now(ZoneInfo("Asia/Tokyo")).strftime("%Y%m%d")
+        results = []
+        for boat in race.boats:
+            if not boat.racer_number:
+                results.append({"boat": boat.boat, "racer": boat.racer, "available": False, "reason": "登録番号が未取得"})
+                continue
+            try:
+                stats = await self.get_racer_statistics(boat.racer_number, int(venue), today)
+                results.append({"boat": boat.boat, "racer": boat.racer, "available": True, **stats})
+            except ProviderNotConfigured as exc:
+                results.append({"boat": boat.boat, "racer": boat.racer, "available": False, "reason": str(exc)})
+        return {"venue": int(venue), "race_no": race_no, "date": today, "racers": results, "source": "艇愛ボートレースDB", "source_url": "https://boatrace-db.jp/"}
 
     async def get_race(self, venue: str, race_no: int) -> Race:
         race, _ = await self._load(venue, race_no)
