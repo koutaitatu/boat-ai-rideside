@@ -16,8 +16,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
     def __init__(self, timeout: float = 12.0):
         self.timeout = timeout
 
-    async def get_race(self, venue: str, race_no: int) -> Race:
-        # Accept venue numbers 1..24 to avoid guessing Japanese venue-name mappings.
+    async def _load(self, venue: str, race_no: int):
         try:
             stadium_no = int(venue)
         except (TypeError, ValueError):
@@ -42,6 +41,9 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         except (KeyError, TypeError):
             raise ProviderNotConfigured("指定レースの出走表がまだ公開されていません。")
 
+        if not isinstance(racers, dict):
+            raise ProviderNotConfigured("出走表データの形式が正しくありません。")
+
         preview_racers = (race_data.get("preview") or {}).get("racers") or {}
         boats = []
         for boat_no in range(1, 7):
@@ -54,10 +56,43 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 racer=racer.get("name") or "",
                 racer_win_rate=racer.get("national_win_rate") or 0,
                 motor_win_rate=racer.get("motor_top_2_percent") or 0,
-                # Local win rate is not course-specific; keep this feature neutral.
+                # The feed provides venue-local rate, not lane-specific course rate.
+                # Keep the course feature neutral rather than mislabel the statistic.
                 course_win_rate=0,
                 exhibition_time=preview.get("exhibition_time"),
                 start_timing=preview.get("start_timing"),
             ))
 
-        return Race(venue=str(stadium_no), race_no=race_no, boats=boats)
+        race = Race(venue=str(stadium_no), race_no=race_no, boats=boats)
+        trifecta = {}
+        odds = race_data.get("odds") or {}
+        nested = odds.get("trifecta") or {}
+        for first, seconds in nested.items():
+            if not isinstance(seconds, dict):
+                continue
+            for second, thirds in seconds.items():
+                if not isinstance(thirds, dict):
+                    continue
+                for third, value in thirds.items():
+                    try:
+                        odd = float(value)
+                    except (TypeError, ValueError):
+                        continue
+                    if odd > 1 and first != second and first != third and second != third:
+                        trifecta[f"{first}-{second}-{third}"] = odd
+
+        return race, trifecta
+
+    async def get_race(self, venue: str, race_no: int) -> Race:
+        race, _ = await self._load(venue, race_no)
+        return race
+
+    async def get_race_bundle(self, venue: str, race_no: int):
+        race, trifecta_odds = await self._load(venue, race_no)
+        return {
+            "race": race.model_dump(),
+            "trifecta_odds": trifecta_odds,
+            "odds_available": bool(trifecta_odds),
+            "source": "Boatrace Open API (unofficial)",
+            "warning": "更新遅延・欠損の可能性があります。公式情報と照合してください。",
+        }
