@@ -32,6 +32,7 @@ def parse_race_payload(payload: dict, stadium_no: int, race_no: int):
         boats.append(Boat(
             boat=boat_no,
             racer=racer.get("name") or "",
+            racer_number=racer.get("number"),
             racer_win_rate=racer.get("national_win_rate") or 0,
             motor_win_rate=racer.get("motor_top_2_percent") or 0,
             # local_win_rate is not lane-specific course performance.
