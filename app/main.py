@@ -88,6 +88,10 @@ def race_result_storage_status():
 def prediction_performance():
     return provider.get_prediction_performance()
 
+@app.get("/api/history/audit")
+def prediction_audit(limit: int = Query(default=50, ge=1, le=200)):
+    return provider.get_prediction_audit(limit)
+
 @app.get("/api/race/{venue}/{race_no}/statistics")
 async def race_statistics(venue: str, race_no: int):
     try:
