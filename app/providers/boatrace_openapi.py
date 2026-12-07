@@ -270,7 +270,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         try:
             rank = int(float(rank_text))
         except ValueError:
-            rank = None
+            rank = rank_text.upper()
         try:
             venue_no = int(float(str(venue_raw))) if venue_raw is not None else None
         except ValueError:
@@ -309,12 +309,14 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 output.append({"boat": boat.boat, "name": boat.racer, "available": False, "reason": "過去成績CSVの形式を確認できません"})
                 continue
             rows.sort(key=lambda item: item["date"], reverse=True)
-            recent10 = rows[:10]
-            recent6m = [item for item in rows if item["date"] >= cutoff]
-            local = [item for item in rows if item["venue"] == stadium_no]
-            lane_rows = [item for item in rows if item["lane"] == boat.boat]
+            eligible = [item for item in rows if item["rank"] in range(1, 7) or item["rank"] in {"F", "L1", "K1", "S1", "S2"}]
+            recent10 = eligible[:10]
+            recent6m = [item for item in eligible if item["date"] >= cutoff]
+            local = [item for item in eligible if item["venue"] == stadium_no]
+            lane_rows = [item for item in eligible if item["lane"] == boat.boat]
             def rates(items):
-                valid = [item for item in items if item["rank"] in range(1, 7)]
+                # Match the provider's denominator: 1-6着 and F/L1/K1/S1/S2.
+                valid = [item for item in items if item["rank"] in range(1, 7) or item["rank"] in {"F", "L1", "K1", "S1", "S2"}]
                 n = len(valid)
                 if not n:
                     return {"starts": 0, "win": None, "top2": None, "top3": None}
