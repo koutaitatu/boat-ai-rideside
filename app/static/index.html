@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BOAT AI — RIDE SIDE</title>
+<style>
+:root{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#172033;background:#f4f6fa}
+body{margin:0;padding:18px}.wrap{max-width:900px;margin:auto}.card{background:white;border:1px solid #e2e7ef;border-radius:14px;padding:16px;margin:12px 0}
+h1{font-size:24px;margin:4px 0}h2{font-size:17px;margin:0 0 12px}.muted{color:#65738a;font-size:13px}
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+label{display:block;font-size:12px;color:#526078;margin-bottom:4px}
+input{box-sizing:border-box;width:100%;padding:10px;border:1px solid #ccd5e2;border-radius:8px;font-size:15px}
+.boat{border:1px solid #e2e7ef;border-radius:10px;padding:9px}
+button{background:#175cd3;color:white;border:0;border-radius:9px;padding:12px 16px;font-size:15px;font-weight:600}
+button.secondary{background:#e8eef8;color:#17417e}
+.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#101828;color:#e6edf7;padding:12px;border-radius:10px;font-size:12px}
+.status{padding:10px;border-radius:8px;background:#fff5df;color:#815b00;font-size:13px}
+@media(max-width:560px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style></head>
+<body><div class="wrap">
+<div class="card"><h1>🚤 BOAT AI — RIDE SIDE</h1><p class="muted">全国24場対応を目指す予想エンジン / 初期版</p><div class="status">ライブ展示・ST・オッズ取得は未接続です。入力データのみで計算します。</div></div>
+<div class="card"><h2>レース情報</h2><div class="grid">
+<div><label>競艇場</label><input id="venue" value="丸亀"></div>
+<div><label>レース番号</label><input id="race" type="number" min="1" max="12" value="10"></div>
+<div><label>合成オッズ目標</label><input id="target" type="number" step="0.1" value="2.0"></div>
+</div></div>
+<div class="card"><h2>頭候補</h2><div class="grid" id="heads"></div><p class="muted">選んだ頭ごとに右隣2艇を軸にRIDE SIDE 14点を生成します。</p></div>
+<div class="card"><h2>6艇データ</h2><div class="grid" id="boats"></div></div>
+<div class="card"><h2>オッズ入力（任意）</h2><p class="muted">買い目ごとに「買い目=オッズ」を1行ずつ入力。例：4-5-1=8.2</p><textarea id="odds" rows="5" style="width:100%;box-sizing:border-box;padding:10px;border:1px solid #ccd5e2;border-radius:8px;font:14px monospace" placeholder="4-5-1=8.2&#10;4-6-2=12.5"></textarea></div>
+<div class="actions"><button onclick="analyze()">RIDE SIDE予想を作成</button><button class="secondary" onclick="showAll()">頭ごとの14点を確認</button></div>
+<div class="card"><h2>結果</h2><pre id="result">ここに結果が表示されます。</pre></div>
+</div>
+<script>
+const boats=document.getElementById('boats'), heads=document.getElementById('heads');
+for(let i=1;i<=6;i++){
+  heads.insertAdjacentHTML('beforeend',`<label class="boat"><input type="checkbox" value="${i}" ${i===1?'checked':''}> ${i}号艇を頭候補</label>`);
+  boats.insertAdjacentHTML('beforeend',`<div class="boat"><b>${i}号艇</b><label>選手名</label><input id="name${i}" value=""><label>選手勝率</label><input id="r${i}" type="number" step=".01" value="0"><label>モーター2連率</label><input id="m${i}" type="number" step=".01" value="0"><label>コース勝率</label><input id="c${i}" type="number" step=".01" value="0"><label>展示タイム</label><input id="e${i}" type="number" step=".001" placeholder="未入力可"><label>展示ST</label><input id="s${i}" type="number" step=".01" placeholder="未入力可"></div>`);
+}
+function getHeads(){return [...heads.querySelectorAll('input:checked')].map(x=>Number(x.value))}
+function getOdds(){const out={};for(const line of document.getElementById('odds').value.split(/\n/)){const p=line.trim().split('=');if(p.length===2&&p[0].trim()&&Number(p[1])>1)out[p[0].trim()]=Number(p[1]);}return out}
+function raceData(){return {venue:document.getElementById('venue').value,race_no:Number(document.getElementById('race').value),boats:Array.from({length:6},(_,j)=>{let i=j+1;const num=id=>{const v=document.getElementById(id+i).value;return v===''?null:Number(v)};return {boat:i,racer:document.getElementById('name'+i).value,racer_win_rate:num('r')??0,motor_win_rate:num('m')??0,course_win_rate:num('c')??0,exhibition_time:num('e'),start_timing:num('s')}})}}
+async function analyze(){const body={race:raceData(),heads:getHeads(),odds:getOdds(),target_combined_odds:Number(document.getElementById('target').value||2)};try{const r=await fetch('/api/analyze',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});const data=await r.json();document.getElementById('result').textContent=JSON.stringify(data,null,2)}catch(e){document.getElementById('result').textContent='APIに接続できません。サーバー起動を確認してください。 '+e}}
+async function showAll(){let out=[];for(let h of getHeads()){const r=await fetch('/api/rideside/'+h);const d=await r.json();out.push(`頭${h} / 軸${d.axis.join(',')} / ${d.count}点\n${d.tickets.join('\n')}`)}document.getElementById('result').textContent=out.join('\n\n')}
+</script></body></html>
