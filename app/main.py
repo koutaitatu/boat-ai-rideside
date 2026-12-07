@@ -81,6 +81,15 @@ async def racer_statistics(racer_number: int, venue: int = Query(ge=1, le=24), d
     except ProviderNotConfigured as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
 
+@app.get("/api/venue/{venue}/race/{race_no}/statistics")
+async def racer_statistics(venue: str, race_no: int):
+    if race_no not in range(1, 13):
+        raise HTTPException(status_code=422, detail="レース番号は1〜12で指定してください。")
+    try:
+        return await provider.get_racer_statistics(venue, race_no)
+    except ProviderNotConfigured as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+
 @app.get("/api/venue/{venue}/races/today")
 async def venue_races_today(venue: str):
     try:
