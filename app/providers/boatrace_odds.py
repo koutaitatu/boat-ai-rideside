@@ -69,23 +69,14 @@ class _OddsCellParser(HTMLParser):
 PUBLISHED_ODDS_URL = "https://ayathyyy.github.io/boatrace-app/data/odds_today.json"
 
 
-async def _fetch_published_odds(
+def parse_published_odds_payload(
+    payload: dict,
     stadium_no: int,
     race_no: int,
     heads: list[int],
-    timeout: float,
 ) -> dict | None:
-    """Use a public, periodically refreshed odds mirror before trying BOAT RACE directly."""
+    """Select only real, numeric RIDE SIDE odds from a dated public mirror payload."""
     date = datetime.now(ZoneInfo("Asia/Tokyo")).strftime("%Y%m%d")
-    params = {"t": int(datetime.now(ZoneInfo("Asia/Tokyo")).timestamp())}
-    try:
-        async with httpx.AsyncClient(timeout=timeout, follow_redirects=True) as client:
-            response = await client.get(PUBLISHED_ODDS_URL, params=params)
-            response.raise_for_status()
-            payload = response.json()
-    except (httpx.HTTPError, ValueError):
-        return None
-
     if not isinstance(payload, dict) or payload.get("date") != date:
         return None
     races = payload.get("races")
@@ -130,6 +121,24 @@ async def _fetch_published_odds(
         "odds": selected,
         "warning": warning,
     }
+
+
+async def _fetch_published_odds(
+    stadium_no: int,
+    race_no: int,
+    heads: list[int],
+    timeout: float,
+) -> dict | None:
+    """Use a public, periodically refreshed odds mirror before trying BOAT RACE directly."""
+    params = {"t": int(datetime.now(ZoneInfo("Asia/Tokyo")).timestamp())}
+    try:
+        async with httpx.AsyncClient(timeout=timeout, follow_redirects=True) as client:
+            response = await client.get(PUBLISHED_ODDS_URL, params=params)
+            response.raise_for_status()
+            payload = response.json()
+    except (httpx.HTTPError, ValueError):
+        return None
+    return parse_published_odds_payload(payload, stadium_no, race_no, heads)
 
 
 def parse_trifecta_odds_html(html: str) -> dict[str, float]:
