@@ -99,6 +99,30 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         payload = await self._load_payload(today)
         return parse_race_payload(payload, stadium_no, race_no)
 
+
+    async def get_today_venues(self):
+        """Return conservative venue availability from today's public race program."""
+        today = datetime.now(ZoneInfo("Asia/Tokyo")).strftime("%Y%m%d")
+        payload = await self._load_payload(today)
+        stadiums = (payload.get("programs") or {}).get("stadiums") or {}
+        venues = {}
+        for venue_no, stadium in stadiums.items():
+            races = (stadium or {}).get("races") or {}
+            if not races:
+                continue
+            result_count = sum(1 for race in races.values() if isinstance(race, dict) and race.get("result"))
+            first_race = next((r for r in races.values() if isinstance(r, dict)), {})
+            day_label = first_race.get("day_number_source") or first_race.get("day_number")
+            title = first_race.get("title") or ""
+            venues[str(venue_no)] = {
+                "status": "終了" if result_count >= len(races) else "開催あり",
+                "race_count": len(races),
+                "result_count": result_count,
+                "day": str(day_label) if day_label else "",
+                "title": title,
+            }
+        return {"date": today, "venues": venues, "source": "Boatrace Open API (非公式)", "warning": "開催状況は公開データの反映に遅れや欠損がある場合があります。"}
+
     async def get_race(self, venue: str, race_no: int) -> Race:
         race, _ = await self._load(venue, race_no)
         return race
