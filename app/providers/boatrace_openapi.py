@@ -235,9 +235,19 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         rows = data if isinstance(data, list) else None
         if isinstance(data, dict):
             for key in ("racers", "results", "着順", "finish_order"):
-                if isinstance(data.get(key), list):
-                    rows = data[key]
+                value = data.get(key)
+                if isinstance(value, list):
+                    rows = value
                     break
+                if isinstance(value, dict):
+                    rows = []
+                    for lane_key, item in value.items():
+                        if isinstance(item, dict):
+                            normalized = dict(item)
+                            normalized.setdefault("boat", lane_key)
+                            rows.append(normalized)
+                    if rows:
+                        break
         if not rows:
             return None
         parsed = []
@@ -278,6 +288,46 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             return True
         except (sqlite3.Error, ValueError, TypeError):
             return False
+
+
+    def get_prediction_audit(self, limit: int = 50):
+        """Return recent predictions with result/evaluation state for manual diagnosis."""
+        status = self.get_prediction_performance()
+        status["items"] = []
+        if not self._db_available:
+            return status
+        try:
+            with sqlite3.connect(self._db_path) as db:
+                db.row_factory = sqlite3.Row
+                rows = db.execute("""
+                    SELECT p.race_date, p.venue_code, p.race_no, p.heads_json,
+                           p.ranking_json, p.scenarios_json, p.saved_at,
+                           r.result_json, r.source, r.collected_at,
+                           e.actual_order_json, e.head_hit, e.evaluated_at
+                    FROM race_predictions p
+                    LEFT JOIN race_results r
+                      ON r.race_date=p.race_date AND r.venue_code=p.venue_code AND r.race_no=p.race_no
+                    LEFT JOIN race_evaluations e
+                      ON e.race_date=p.race_date AND e.venue_code=p.venue_code AND e.race_no=p.race_no
+                    ORDER BY p.race_date DESC, p.venue_code, p.race_no
+                    LIMIT ?
+                """, (max(1, min(int(limit), 200)),)).fetchall()
+            for row in rows:
+                result_payload = json.loads(row["result_json"]) if row["result_json"] else None
+                actual = json.loads(row["actual_order_json"]) if row["actual_order_json"] else None
+                parsed = self._extract_actual_order(result_payload) if result_payload else None
+                state = "evaluated" if actual else ("result_unrecognized" if result_payload and not parsed else ("result_saved_waiting" if result_payload else "waiting_result"))
+                status["items"].append({
+                    "race_date": row["race_date"], "venue_code": row["venue_code"],
+                    "race_no": row["race_no"], "predicted_heads": json.loads(row["heads_json"]),
+                    "actual_order": actual or parsed, "head_hit": bool(row["head_hit"]) if row["head_hit"] is not None else None,
+                    "state": state, "saved_at": row["saved_at"], "result_source": row["source"],
+                    "result_collected_at": row["collected_at"], "evaluated_at": row["evaluated_at"],
+                    "result_payload_keys": list(result_payload.keys()) if isinstance(result_payload, dict) else None
+                })
+        except (sqlite3.Error, ValueError, TypeError):
+            status["audit_error"] = "検証データの読み込みに失敗しました"
+        return status
 
     def get_prediction_performance(self):
         status = self.get_race_result_storage_status()
