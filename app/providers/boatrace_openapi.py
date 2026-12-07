@@ -306,10 +306,9 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
 
     @staticmethod
     def _extract_actual_order(data):
+        """Extract finish order from Boatrace Open API result payloads."""
         rows = data if isinstance(data, list) else None
         if isinstance(data, dict):
-            # Boatrace Open API v1: result.racers is keyed by entry number;
-            # each racer carries place_number and entry_number.
             for key in ("racers", "results", "着順", "finish_order"):
                 value = data.get(key)
                 if isinstance(value, list):
@@ -318,29 +317,50 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 if isinstance(value, dict):
                     rows = []
                     for lane_key, item in value.items():
-                        if isinstance(item, dict):
-                            normalized = dict(item)
-                            normalized.setdefault("entry_number", lane_key)
-                            rows.append(normalized)
+                        if not isinstance(item, dict):
+                            continue
+                        normalized = dict(item)
+                        # In the v1 schema the object key is the entry number.
+                        # Prefer it when entry_number is absent or null.
+                        if normalized.get("entry_number") in (None, ""):
+                            normalized["entry_number"] = lane_key
+                        rows.append(normalized)
                     if rows:
                         break
         if not rows:
             return None
+
+        def as_int(value):
+            if value is None or isinstance(value, bool):
+                return None
+            value = str(value).strip().replace("号艇", "")
+            value = value.translate(str.maketrans("０１２３４５６７８９", "0123456789"))
+            try:
+                return int(value)
+            except (TypeError, ValueError):
+                return None
+
         parsed = []
+        seen_lanes = set()
         for row in rows:
             if not isinstance(row, dict):
                 continue
-            lane = next((row[k] for k in ("boat", "boat_no", "lane", "entry_number", "course", "艇番", "枠番") if k in row), None)
-            rank = next((row[k] for k in ("rank", "place", "place_number", "finish", "着順", "着") if k in row), None)
-            try:
-                lane, rank = int(str(lane).replace("号艇", "")), int(rank)
-            except (TypeError, ValueError):
-                continue
-            if lane in range(1, 7) and rank in range(1, 7):
+            lane = next((row.get(k) for k in
+                         ("entry_number", "boat", "boat_no", "lane", "course", "艇番", "枠番")
+                         if row.get(k) not in (None, "")), None)
+            rank = next((row.get(k) for k in
+                         ("place_number", "rank", "place", "finish", "着順", "着")
+                         if row.get(k) not in (None, "")), None)
+            lane, rank = as_int(lane), as_int(rank)
+            # 1..6 are finish positions; 7+ represent non-finish statuses.
+            if lane in range(1, 7) and rank in range(1, 7) and lane not in seen_lanes:
                 parsed.append((rank, lane))
-        if len(parsed) < 3 or len({x[0] for x in parsed}) != len(parsed):
+                seen_lanes.add(lane)
+
+        if len(parsed) < 3:
             return None
-        return [lane for rank, lane in sorted(parsed)]
+        # Dead heats can share a place_number, so do not reject duplicate ranks.
+        return [lane for rank, lane in sorted(parsed, key=lambda item: (item[0], item[1]))]
 
     def _evaluate_saved_prediction(self, race_date, venue, race_no, result_data):
         actual = self._extract_actual_order(result_data)
