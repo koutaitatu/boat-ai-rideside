@@ -43,26 +43,9 @@ def parse_race_payload(payload: dict, stadium_no: int, race_no: int):
 
     race = Race(venue=str(stadium_no), race_no=race_no, boats=boats)
 
+    # This public feed documents race entries, preview and results/payouts,
+    # but not live trifecta odds. Never mistake result payouts for current odds.
     trifecta = {}
-    odds = race_data.get("odds") or {}
-    nested = odds.get("trifecta") or {}
-    if isinstance(nested, dict):
-        for first, seconds in nested.items():
-            if not isinstance(seconds, dict):
-                continue
-            for second, thirds in seconds.items():
-                if not isinstance(thirds, dict):
-                    continue
-                for third, value in thirds.items():
-                    try:
-                        odd = float(value)
-                    except (TypeError, ValueError):
-                        continue
-                    if (
-                        first in "123456" and second in "123456" and third in "123456"
-                        and len({first, second, third}) == 3 and odd > 1
-                    ):
-                        trifecta[f"{first}-{second}-{third}"] = odd
     return race, trifecta
 
 
