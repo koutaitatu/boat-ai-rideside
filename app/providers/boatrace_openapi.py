@@ -107,6 +107,15 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     )
                 """)
                 db.execute("CREATE INDEX IF NOT EXISTS idx_race_results_date ON race_results(race_date, venue_code)")
+                db.execute("""CREATE TABLE IF NOT EXISTS race_predictions (
+                    race_date TEXT NOT NULL, venue_code TEXT NOT NULL, race_no INTEGER NOT NULL,
+                    heads_json TEXT NOT NULL, ranking_json TEXT NOT NULL, scenarios_json TEXT NOT NULL,
+                    saved_at TEXT NOT NULL, PRIMARY KEY (race_date, venue_code, race_no))""")
+                db.execute("""CREATE TABLE IF NOT EXISTS race_evaluations (
+                    race_date TEXT NOT NULL, venue_code TEXT NOT NULL, race_no INTEGER NOT NULL,
+                    actual_order_json TEXT NOT NULL, head_hit INTEGER NOT NULL, evaluated_at TEXT NOT NULL,
+                    PRIMARY KEY (race_date, venue_code, race_no))""")
+
 
             self._db_available = True
         except (OSError, sqlite3.Error):
@@ -181,6 +190,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                         collected_at=excluded.collected_at
                 """, (race_date, str(venue_code), int(race_no), serialized,
                       "Boatrace Open API (非公式)", collected_at))
+            self._evaluate_saved_prediction(race_date, venue_code, race_no, result_data)
             return True
         except (sqlite3.Error, TypeError, ValueError):
             return False
@@ -197,6 +207,91 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         except sqlite3.Error:
             status["enabled"] = False
             status["backend"] = "unavailable"
+        return status
+
+
+    def save_race_prediction(self, race, ranking, scenarios):
+        if not self._db_available:
+            return False
+        race_date = datetime.now(ZoneInfo("Asia/Tokyo")).strftime("%Y%m%d")
+        heads = [int(row["boat"]) for row in ranking[:2]]
+        saved_at = datetime.now(ZoneInfo("Asia/Tokyo")).isoformat()
+        try:
+            with sqlite3.connect(self._db_path) as db:
+                db.execute("""INSERT INTO race_predictions
+                    (race_date, venue_code, race_no, heads_json, ranking_json, scenarios_json, saved_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?)
+                    ON CONFLICT(race_date, venue_code, race_no) DO UPDATE SET
+                    heads_json=excluded.heads_json, ranking_json=excluded.ranking_json,
+                    scenarios_json=excluded.scenarios_json, saved_at=excluded.saved_at""",
+                    (race_date, str(race.venue), int(race.race_no), json.dumps(heads),
+                     json.dumps(ranking, ensure_ascii=False), json.dumps(scenarios, ensure_ascii=False), saved_at))
+            return True
+        except (sqlite3.Error, TypeError, ValueError, KeyError):
+            return False
+
+    @staticmethod
+    def _extract_actual_order(data):
+        rows = data if isinstance(data, list) else None
+        if isinstance(data, dict):
+            for key in ("racers", "results", "着順", "finish_order"):
+                if isinstance(data.get(key), list):
+                    rows = data[key]
+                    break
+        if not rows:
+            return None
+        parsed = []
+        for row in rows:
+            if not isinstance(row, dict):
+                continue
+            lane = next((row[k] for k in ("boat", "boat_no", "lane", "course", "艇番", "枠番") if k in row), None)
+            rank = next((row[k] for k in ("rank", "place", "finish", "着順", "着") if k in row), None)
+            try:
+                lane, rank = int(str(lane).replace("号艇", "")), int(rank)
+            except (TypeError, ValueError):
+                continue
+            if lane in range(1, 7) and rank in range(1, 7):
+                parsed.append((rank, lane))
+        if len(parsed) < 3 or len({x[0] for x in parsed}) != len(parsed):
+            return None
+        return [lane for rank, lane in sorted(parsed)]
+
+    def _evaluate_saved_prediction(self, race_date, venue, race_no, result_data):
+        actual = self._extract_actual_order(result_data)
+        if not actual:
+            return False
+        try:
+            with sqlite3.connect(self._db_path) as db:
+                row = db.execute("SELECT heads_json FROM race_predictions WHERE race_date=? AND venue_code=? AND race_no=?",
+                                 (race_date, str(venue), int(race_no))).fetchone()
+                if not row:
+                    return False
+                heads = json.loads(row[0])
+                db.execute("""INSERT INTO race_evaluations
+                    (race_date, venue_code, race_no, actual_order_json, head_hit, evaluated_at)
+                    VALUES (?, ?, ?, ?, ?, ?)
+                    ON CONFLICT(race_date, venue_code, race_no) DO UPDATE SET
+                    actual_order_json=excluded.actual_order_json, head_hit=excluded.head_hit,
+                    evaluated_at=excluded.evaluated_at""",
+                    (race_date, str(venue), int(race_no), json.dumps(actual),
+                     int(bool(heads and heads[0] == actual[0])), datetime.now(ZoneInfo("Asia/Tokyo")).isoformat()))
+            return True
+        except (sqlite3.Error, ValueError, TypeError):
+            return False
+
+    def get_prediction_performance(self):
+        status = self.get_race_result_storage_status()
+        status.update({"predictions_saved": 0, "evaluated_races": 0, "head_hits": 0, "head_hit_rate": None})
+        if not self._db_available:
+            return status
+        try:
+            with sqlite3.connect(self._db_path) as db:
+                pred = db.execute("SELECT COUNT(*) FROM race_predictions").fetchone()[0]
+                evaluated, hits = db.execute("SELECT COUNT(*), COALESCE(SUM(head_hit),0) FROM race_evaluations").fetchone()
+            status.update({"predictions_saved": int(pred), "evaluated_races": int(evaluated),
+                "head_hits": int(hits), "head_hit_rate": round(hits / evaluated * 100, 1) if evaluated else None})
+        except sqlite3.Error:
+            status["enabled"] = False
         return status
 
     async def _load_payload(self, date: str):
