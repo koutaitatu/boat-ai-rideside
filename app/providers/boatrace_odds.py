@@ -330,6 +330,7 @@ async def fetch_candidate_trifecta_odds(
     heads: list[int],
     timeout: float = 15.0,
 ) -> dict:
+    """Fetch the selected trifecta odds once from the official BOAT RACE page."""
     try:
         stadium_no = int(venue)
     except (TypeError, ValueError):
@@ -339,31 +340,32 @@ async def fetch_candidate_trifecta_odds(
     if not heads or any(h not in range(1, 7) for h in heads) or len(set(heads)) != len(heads):
         raise ProviderNotConfigured("頭候補は重複しない1〜6号艇を指定してください。")
 
-    # Try the closest-to-deadline free snapshot first, then broader public mirrors.
-    # Polling this endpoint cannot make the upstream snapshot more frequent.
-    diagnostics = []
-    realtime = await _fetch_boatracecsv_odds(stadium_no, race_no, heads, timeout, diagnostics)
-    if realtime is not None:
-        realtime["diagnostics"] = diagnostics
-        return realtime
+    now = datetime.now(ZoneInfo("Asia/Tokyo"))
+    date = now.strftime("%Y%m%d")
+    url = f"{BASE_URL}?hd={date}&jcd={stadium_no:02d}&rno={race_no}"
+    try:
+        async with httpx.AsyncClient(timeout=timeout, follow_redirects=True, headers=HEADERS) as client:
+            response = await client.get(url)
+            response.raise_for_status()
+            all_odds = parse_trifecta_odds_html(response.text)
+    except (httpx.HTTPError, ValueError) as exc:
+        raise ProviderNotConfigured(f"BOAT RACE公式オッズを取得できませんでした: {type(exc).__name__}: {str(exc)[:180]}") from exc
 
-    alternate = await _fetch_lamrongol_odds(stadium_no, race_no, heads, timeout, diagnostics)
-    if alternate is not None:
-        alternate["diagnostics"] = diagnostics
-        return alternate
-
-    mirrored = await _fetch_published_odds(stadium_no, race_no, heads, timeout, diagnostics)
-    if mirrored is not None:
-        mirrored["diagnostics"] = diagnostics
-        return mirrored
-
-    detail = " | ".join(
-        f'{item["source"]}: {item["status"]} - {item["detail"]}'
-        for item in diagnostics
-    )
-    raise ProviderNotConfigured(
-        "無料公開データ元に対象レースのオッズがありません。"
-        "締切直前スナップショットや公開ミラーは更新間隔・対象レースに制限があります。"
-        f" 詳細: {detail or '対象データなし'}"
-    )
-
+    candidates = candidate_tickets(heads)
+    selected = {ticket: all_odds[ticket] for ticket in candidates if ticket in all_odds}
+    if not selected:
+        raise ProviderNotConfigured("公式ページに対象買い目の数値オッズがありません。発売前・締切後の可能性があります。")
+    fetched_at = now.isoformat(timespec="seconds")
+    return {
+        "venue": f"{stadium_no:02d}",
+        "race_no": race_no,
+        "date": date,
+        "fetched_at": fetched_at,
+        "race_odds_at": fetched_at,
+        "source": "BOAT RACE公式サイト（3連単）",
+        "candidate_count": len(candidates),
+        "priced_ticket_count": len(selected),
+        "missing_odds_count": len(candidates) - len(selected),
+        "odds": selected,
+        "warning": "公式ページから取得した時点のオッズです。公式サイトは自動更新ではないため、必要なときに手動で再取得し、投票直前にも公式画面で確認してください。",
+    }
