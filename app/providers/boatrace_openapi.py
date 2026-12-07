@@ -1,4 +1,5 @@
 from datetime import datetime
+from time import monotonic
 from zoneinfo import ZoneInfo
 
 import httpx
@@ -10,63 +11,42 @@ from .base import RaceDataProvider, ProviderNotConfigured
 BASE_URL = "https://boatraceopenapi.github.io/api/v1"
 
 
-class BoatRaceOpenAPIProvider(RaceDataProvider):
-    """Unofficial public feed. Data may lag and is not an official source."""
+def parse_race_payload(payload: dict, stadium_no: int, race_no: int):
+    """Parse only pre-race fields; deliberately never reads result data."""
+    try:
+        race_data = payload["programs"]["stadiums"][str(stadium_no)]["races"][str(race_no)]
+        racers = race_data["racers"]
+    except (KeyError, TypeError):
+        raise ProviderNotConfigured("指定レースの出走表がまだ公開されていません。")
 
-    def __init__(self, timeout: float = 12.0):
-        self.timeout = timeout
+    if not isinstance(racers, dict):
+        raise ProviderNotConfigured("出走表データの形式が正しくありません。")
 
-    async def _load(self, venue: str, race_no: int):
-        try:
-            stadium_no = int(venue)
-        except (TypeError, ValueError):
-            raise ProviderNotConfigured("競艇場は場コード1〜24で指定してください。")
+    preview_racers = (race_data.get("preview") or {}).get("racers") or {}
+    boats = []
+    for boat_no in range(1, 7):
+        racer = racers.get(str(boat_no))
+        if not isinstance(racer, dict):
+            raise ProviderNotConfigured("6艇分の出走表が揃っていません。")
+        preview = preview_racers.get(str(boat_no)) or {}
+        boats.append(Boat(
+            boat=boat_no,
+            racer=racer.get("name") or "",
+            racer_win_rate=racer.get("national_win_rate") or 0,
+            motor_win_rate=racer.get("motor_top_2_percent") or 0,
+            # local_win_rate is not lane-specific course performance.
+            # Keep course_win_rate neutral until a matching metric is available.
+            course_win_rate=0,
+            exhibition_time=preview.get("exhibition_time"),
+            start_timing=preview.get("start_timing"),
+        ))
 
-        if stadium_no not in range(1, 25) or race_no not in range(1, 13):
-            raise ProviderNotConfigured("場コードは1〜24、レース番号は1〜12で指定してください。")
+    race = Race(venue=str(stadium_no), race_no=race_no, boats=boats)
 
-        today = datetime.now(ZoneInfo("Asia/Tokyo")).strftime("%Y%m%d")
-        url = f"{BASE_URL}/{today[:4]}/{today}.json"
-        try:
-            async with httpx.AsyncClient(timeout=self.timeout) as client:
-                response = await client.get(url)
-                response.raise_for_status()
-                payload = response.json()
-        except (httpx.HTTPError, ValueError) as exc:
-            raise ProviderNotConfigured(f"公開データを取得できませんでした: {exc}") from exc
-
-        try:
-            race_data = payload["programs"]["stadiums"][str(stadium_no)]["races"][str(race_no)]
-            racers = race_data["racers"]
-        except (KeyError, TypeError):
-            raise ProviderNotConfigured("指定レースの出走表がまだ公開されていません。")
-
-        if not isinstance(racers, dict):
-            raise ProviderNotConfigured("出走表データの形式が正しくありません。")
-
-        preview_racers = (race_data.get("preview") or {}).get("racers") or {}
-        boats = []
-        for boat_no in range(1, 7):
-            racer = racers.get(str(boat_no))
-            if not racer:
-                raise ProviderNotConfigured("6艇分の出走表が揃っていません。")
-            preview = preview_racers.get(str(boat_no)) or {}
-            boats.append(Boat(
-                boat=boat_no,
-                racer=racer.get("name") or "",
-                racer_win_rate=racer.get("national_win_rate") or 0,
-                motor_win_rate=racer.get("motor_top_2_percent") or 0,
-                # The feed provides venue-local rate, not lane-specific course rate.
-                # Keep the course feature neutral rather than mislabel the statistic.
-                course_win_rate=0,
-                exhibition_time=preview.get("exhibition_time"),
-                start_timing=preview.get("start_timing"),
-            ))
-
-        race = Race(venue=str(stadium_no), race_no=race_no, boats=boats)
-        trifecta = {}
-        odds = race_data.get("odds") or {}
-        nested = odds.get("trifecta") or {}
+    trifecta = {}
+    odds = race_data.get("odds") or {}
+    nested = odds.get("trifecta") or {}
+    if isinstance(nested, dict):
         for first, seconds in nested.items():
             if not isinstance(seconds, dict):
                 continue
@@ -78,10 +58,60 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                         odd = float(value)
                     except (TypeError, ValueError):
                         continue
-                    if odd > 1 and first != second and first != third and second != third:
+                    if (
+                        first in "123456" and second in "123456" and third in "123456"
+                        and len({first, second, third}) == 3 and odd > 1
+                    ):
                         trifecta[f"{first}-{second}-{third}"] = odd
+    return race, trifecta
 
-        return race, trifecta
+
+class BoatRaceOpenAPIProvider(RaceDataProvider):
+    """Unofficial public feed with a short in-process cache."""
+
+    def __init__(self, timeout: float = 12.0, cache_seconds: int = 180):
+        self.timeout = timeout
+        self.cache_seconds = cache_seconds
+        self._payload = None
+        self._payload_date = None
+        self._loaded_at = 0.0
+
+    async def _load_payload(self, date: str):
+        now = monotonic()
+        if (
+            self._payload is not None
+            and self._payload_date == date
+            and now - self._loaded_at < self.cache_seconds
+        ):
+            return self._payload
+
+        url = f"{BASE_URL}/{date[:4]}/{date}.json"
+        try:
+            async with httpx.AsyncClient(timeout=self.timeout) as client:
+                response = await client.get(url)
+                response.raise_for_status()
+                payload = response.json()
+        except (httpx.HTTPError, ValueError) as exc:
+            raise ProviderNotConfigured(f"公開データを取得できませんでした: {exc}") from exc
+
+        if not isinstance(payload, dict):
+            raise ProviderNotConfigured("公開データの形式が正しくありません。")
+        self._payload = payload
+        self._payload_date = date
+        self._loaded_at = now
+        return payload
+
+    async def _load(self, venue: str, race_no: int):
+        try:
+            stadium_no = int(venue)
+        except (TypeError, ValueError):
+            raise ProviderNotConfigured("競艇場は場コード1〜24で指定してください。")
+        if stadium_no not in range(1, 25) or race_no not in range(1, 13):
+            raise ProviderNotConfigured("場コードは1〜24、レース番号は1〜12で指定してください。")
+
+        today = datetime.now(ZoneInfo("Asia/Tokyo")).strftime("%Y%m%d")
+        payload = await self._load_payload(today)
+        return parse_race_payload(payload, stadium_no, race_no)
 
     async def get_race(self, venue: str, race_no: int) -> Race:
         race, _ = await self._load(venue, race_no)
@@ -94,5 +124,5 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             "trifecta_odds": trifecta_odds,
             "odds_available": bool(trifecta_odds),
             "source": "Boatrace Open API (unofficial)",
-            "warning": "更新遅延・欠損の可能性があります。公式情報と照合してください。",
+            "warning": "約10分間隔の更新で遅延・欠損の可能性があります。締切前に公式情報と照合してください。",
         }
