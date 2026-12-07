@@ -19,7 +19,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#101828;color:#e6edf7
 @media(max-width:560px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 </style></head>
 <body><div class="wrap">
-<div class="card"><h1>🚤 BOAT AI — RIDE SIDE</h1><p class="muted">全国24場対応を目指す予想エンジン / 初期版</p><div class="status">ライブ展示・ST・オッズ取得は未接続です。入力データのみで計算します。</div></div>
+<div class="card"><h1>🚤 BOAT AI — RIDE SIDE</h1><p class="muted">全国24場・全12R対応 / RIDE SIDE予想支援</p><div class="status">当日データは非公式APIから取得します。更新遅延・欠損があるため、必ず公式情報と照合してください。</div><p class="muted">データ提供：<a href="https://boatraceopenapi.github.io/" target="_blank" rel="noopener">Boatrace Open API（非公式）</a></p></div>
 <div class="card"><h2>レース情報</h2><div class="grid">
 <div><label>競艇場コード（1〜24）</label><input id="venue" type="number" min="1" max="24" value="15"></div>
 <div><label>レース番号</label><input id="race" type="number" min="1" max="12" value="10"></div>
@@ -35,7 +35,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#101828;color:#e6edf7
 const boats=document.getElementById('boats'), heads=document.getElementById('heads');
 for(let i=1;i<=6;i++){
   heads.insertAdjacentHTML('beforeend',`<label class="boat"><input type="checkbox" value="${i}" ${i===1?'checked':''}> ${i}号艇を頭候補</label>`);
-  boats.insertAdjacentHTML('beforeend',`<div class="boat"><b>${i}号艇</b><label>選手名</label><input id="name${i}" value=""><label>選手勝率</label><input id="r${i}" type="number" step=".01" value="0"><label>モーター2連率</label><input id="m${i}" type="number" step=".01" value="0"><label>コース勝率</label><input id="c${i}" type="number" step=".01" value="0"><label>展示タイム</label><input id="e${i}" type="number" step=".001" placeholder="未入力可"><label>展示ST</label><input id="s${i}" type="number" step=".01" placeholder="未入力可"></div>`);
+  boats.insertAdjacentHTML('beforeend',`<div class="boat"><b>${i}号艇</b><label>選手名</label><input id="name${i}" value=""><label>選手勝率</label><input id="r${i}" type="number" step=".01" value="0"><label>モーター2連率</label><input id="m${i}" type="number" step=".01" value="0"><label>コース勝率（手入力）</label><input id="c${i}" type="number" step=".01" value="0"><label>展示タイム</label><input id="e${i}" type="number" step=".001" placeholder="未入力可"><label>展示ST</label><input id="s${i}" type="number" step=".01" placeholder="未入力可"></div>`);
 }
 function getHeads(){return [...heads.querySelectorAll('input:checked')].map(x=>Number(x.value))}
 function getOdds(){const out={};for(const line of document.getElementById('odds').value.split(/\n/)){const p=line.trim().split('=');if(p.length===2&&p[0].trim()&&Number(p[1])>1)out[p[0].trim()]=Number(p[1]);}return out}
@@ -61,7 +61,7 @@ async function loadLive(){
     }
     const lines=Object.entries(data.trifecta_odds||{}).map(([ticket,odd])=>ticket+'='+odd);
     document.getElementById('odds').value=lines.join('\\n');
-    result.textContent='取得完了：'+raceData.boats.length+'艇 / 3連単オッズ '+lines.length+'点\\n'+(data.warning||'')+'\\n必要に応じて頭候補を選び、「RIDE SIDE予想を作成」を押してください。';
+    result.textContent='取得完了：'+raceData.boats.length+'艇 / 3連単オッズ '+lines.length+'点'+(lines.length?'':'（未公開・取得不可）')+'\\n'+(data.warning||'')+'\\n必要に応じて頭候補を選び、「RIDE SIDE予想を作成」を押してください。';
   }catch(e){result.textContent='取得できませんでした：'+e.message}
 }
 async function analyze(){const body={race:raceData(),heads:getHeads(),odds:getOdds(),target_combined_odds:Number(document.getElementById('target').value||2)};try{const r=await fetch('/api/analyze',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});const data=await r.json();document.getElementById('result').textContent=JSON.stringify(data,null,2)}catch(e){document.getElementById('result').textContent='APIに接続できません。サーバー起動を確認してください。 '+e}}
