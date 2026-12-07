@@ -6,7 +6,9 @@ class Boat(BaseModel):
     racer: str = ""
     racer_number: Optional[int] = Field(default=None, ge=1)
     racer_win_rate: float = Field(default=0, ge=0)
+    local_win_rate: float = Field(default=0, ge=0)
     motor_win_rate: float = Field(default=0, ge=0)
+    boat_win_rate: float = Field(default=0, ge=0)
     course_win_rate: float = Field(default=0, ge=0)
     exhibition_time: Optional[float] = Field(default=None, gt=0)
     start_timing: Optional[float] = None
