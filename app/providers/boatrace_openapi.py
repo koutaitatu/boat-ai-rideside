@@ -123,6 +123,54 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             }
         return {"date": today, "venues": venues, "source": "Boatrace Open API (非公式)", "warning": "開催状況は公開データの反映に遅れや欠損がある場合があります。"}
 
+
+    async def get_venue_races(self, venue: str):
+        """Return today's race list and six-entry lineups for one stadium."""
+        try:
+            stadium_no = int(venue)
+        except (TypeError, ValueError):
+            raise ProviderNotConfigured("競艇場コードが正しくありません。")
+        if stadium_no not in range(1, 25):
+            raise ProviderNotConfigured("競艇場コードは1〜24で指定してください。")
+        today = datetime.now(ZoneInfo("Asia/Tokyo")).strftime("%Y%m%d")
+        payload = await self._load_payload(today)
+        stadium = ((payload.get("programs") or {}).get("stadiums") or {}).get(str(stadium_no))
+        if not isinstance(stadium, dict):
+            return {"date": today, "venue": stadium_no, "races": [], "warning": "本日の開催データがありません。"}
+        result = []
+        for race_key, race_data in sorted((stadium.get("races") or {}).items(), key=lambda item: int(item[0])):
+            if not isinstance(race_data, dict):
+                continue
+            racers = race_data.get("racers") or {}
+            entries = []
+            for lane in range(1, 7):
+                racer = racers.get(str(lane)) or {}
+                entries.append({
+                    "boat": lane,
+                    "name": racer.get("name") or "データ未取得",
+                    "grade": racer.get("rank_number_source") or racer.get("rank_number") or "",
+                    "birthplace": racer.get("birthplace_number_source") or "",
+                })
+            preview = race_data.get("preview") or {}
+            preview_racers = preview.get("racers") or {}
+            for entry in entries:
+                preview_entry = preview_racers.get(str(entry["boat"])) or {}
+                entry["exhibition_time"] = preview_entry.get("exhibition_time")
+                entry["start_timing"] = preview_entry.get("start_timing")
+            result_data = race_data.get("result")
+            result.append({
+                "race_no": int(race_key),
+                "title": race_data.get("title") or "",
+                "subtitle": race_data.get("subtitle") or "",
+                "grade": race_data.get("grade_number_source") or "",
+                "closed_at": race_data.get("closed_at") or "",
+                "status": "結果確定" if result_data else "発売前・発売中",
+                "has_preview": bool(preview),
+                "has_result": bool(result_data),
+                "racers": entries,
+            })
+        return {"date": today, "venue": stadium_no, "races": result, "source": "Boatrace Open API (非公式)", "warning": "更新遅延・欠損の可能性があります。締切・結果は公式情報で確認してください。"}
+
     async def get_race(self, venue: str, race_no: int) -> Race:
         race, _ = await self._load(venue, race_no)
         return race
