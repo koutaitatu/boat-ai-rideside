@@ -89,8 +89,11 @@ def prediction_performance():
     return provider.get_prediction_performance()
 
 @app.get("/api/history/audit")
-def prediction_audit(limit: int = Query(default=50, ge=1, le=200)):
-    return provider.get_prediction_audit(limit)
+async def prediction_audit(limit: int = Query(default=50, ge=1, le=200)):
+    refresh = await provider.refresh_boaters_results(limit)
+    status = provider.get_prediction_audit(limit)
+    status["boaters_refresh"] = refresh
+    return status
 
 @app.get("/api/race/{venue}/{race_no}/statistics")
 async def race_statistics(venue: str, race_no: int):
