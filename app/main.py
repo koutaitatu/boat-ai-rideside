@@ -1,4 +1,4 @@
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import BackgroundTasks, FastAPI, HTTPException, Query
 from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from pathlib import Path
@@ -106,10 +106,20 @@ def prediction_performance():
     return provider.get_prediction_performance()
 
 @app.get("/api/history/audit")
-async def prediction_audit(limit: int = Query(default=50, ge=1, le=200)):
-    refresh = await provider.refresh_boaters_results(limit)
+async def prediction_audit(
+    background_tasks: BackgroundTasks,
+    limit: int = Query(default=50, ge=1, le=200),
+):
+    # Return stored audit data immediately; refresh only a small batch after the response.
     status = provider.get_prediction_audit(limit)
-    status["boaters_refresh"] = refresh
+    refresh_limit = min(limit, 5)
+    if refresh_limit > 0:
+        background_tasks.add_task(provider.refresh_boaters_results, refresh_limit)
+    status["boaters_refresh"] = {
+        "source": "BOATERS",
+        "scheduled": refresh_limit,
+        "note": "保存済み検証結果を先に表示し、最新結果はバックグラウンドで更新します。",
+    }
     return status
 
 @app.get("/api/race/{venue}/{race_no}/statistics")
