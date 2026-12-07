@@ -349,10 +349,19 @@ async function loadRaceStats(raceNo){
  }catch(error){panel.textContent='過去成績を表示できませんでした：'+error.message}
 }
 async function selectRaceAndLoad(number,mode){
-  selectRace(number);await loadLive();
-  if(mode==='odds'){await loadOdds();document.getElementById('odds').scrollIntoView({behavior:'smooth',block:'center'});return}
-  if(mode==='ai'){document.getElementById('headMode').value='auto';await changeHeadMode();document.getElementById('result').scrollIntoView({behavior:'smooth',block:'start'});return}
-  document.getElementById('boats').scrollIntoView({behavior:'smooth',block:'start'});
+  selectRace(number);
+  const target=mode==='odds'?'odds':mode==='ai'?'result':'boats';
+  document.getElementById(target).scrollIntoView({behavior:'smooth',block:mode==='odds'?'center':'start'});
+  const result=document.getElementById('result');
+  if(mode==='ai') result.textContent='レース情報を読み込んでいます。取得後にAI分析を開始します…';
+  await loadLive();
+  if(mode==='odds'){await loadOdds();return}
+  if(mode==='ai'){
+    document.getElementById('headMode').value='auto';
+    await changeHeadMode();
+    document.getElementById('result').scrollIntoView({behavior:'smooth',block:'start'});
+    return;
+  }
 }
 
 function getHeads(){return [...heads.querySelectorAll('input:checked')].map(x=>Number(x.value))}
