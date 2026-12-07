@@ -34,6 +34,21 @@ button.venue-tile.selected{background:#eaf1ff;border-color:#175cd3;color:#17417e
 .venue-code{font-size:12px;opacity:.8}.venue-name{font-size:16px}.venue-status{font-size:11px;background:rgba(255,255,255,.75);padding:3px 2px;border-radius:5px;min-height:16px}.venue-tile.active-day{border-color:#175cd3;font-weight:700}.venue-tile.finished{opacity:.72}
 @media(min-width:560px){.venue-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
 @media(max-width:560px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+.race-list-head{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.race-list-head h2{margin:0}
+.daily-race{border:1px solid #dfe5ee;border-radius:12px;margin:12px 0;overflow:hidden;background:#fff}
+.daily-race-head{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:12px;background:#f4f6fa}
+.daily-race-title{font-size:18px;font-weight:700}
+.daily-race-meta{font-size:12px;color:#667085}
+.racer-line{display:grid;grid-template-columns:34px 1fr 42px;align-items:center;border-top:1px solid #e5e7eb;min-height:42px}
+.racer-lane{height:100%;display:flex;align-items:center;justify-content:center;font-weight:700}
+.lane-1{background:#fff;color:#111}.lane-2{background:#222;color:#fff}.lane-3{background:#d0443f;color:#fff}.lane-4{background:#2868b2;color:#fff}.lane-5{background:#f5e85c;color:#222}.lane-6{background:#439d87;color:#fff}
+.racer-name{padding:8px 10px;font-weight:600;color:#2868b2}.racer-grade{font-size:12px;color:#7b6746;font-weight:700}
+.race-actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;padding:10px}
+.race-actions button{background:#fff;color:#20242c;border:1px solid #3b3b3b;border-radius:24px;padding:10px 4px;font-size:13px}
+.race-actions button.primary-action{background:#175cd3;color:#fff;border-color:#175cd3}
+.daily-race.selected-race{border:2px solid #175cd3}
 </style></head>
 <body><div class="wrap">
 <div class="card"><h1>🚤 BOAT AI — RIDE SIDE</h1><p class="muted">全国24場・全12R対応 / RIDE SIDE予想支援</p><div class="status">当日データは非公式APIから取得します。更新遅延・欠損があるため、必ず公式情報と照合してください。</div><p class="muted">データ提供：<a href="https://boatraceopenapi.github.io/" target="_blank" rel="noopener">Boatrace Open API（非公式）</a></p><p class="muted">当地勝率・ボート2連率も出走表から取得。選手個人のコース別成績は別途取得が必要です。</p></div>
@@ -49,6 +64,7 @@ button.venue-tile.selected{background:#eaf1ff;border-color:#175cd3;color:#17417e
 <div class="race-tabs" id="raceTabs" role="group" aria-label="レース番号">
 <button type="button" class="race-tab" data-race="1" onclick="selectRace(1)">1R</button><button type="button" class="race-tab" data-race="2" onclick="selectRace(2)">2R</button><button type="button" class="race-tab" data-race="3" onclick="selectRace(3)">3R</button><button type="button" class="race-tab" data-race="4" onclick="selectRace(4)">4R</button><button type="button" class="race-tab" data-race="5" onclick="selectRace(5)">5R</button><button type="button" class="race-tab" data-race="6" onclick="selectRace(6)">6R</button><button type="button" class="race-tab" data-race="7" onclick="selectRace(7)">7R</button><button type="button" class="race-tab" data-race="8" onclick="selectRace(8)">8R</button><button type="button" class="race-tab" data-race="9" onclick="selectRace(9)">9R</button><button type="button" class="race-tab active" data-race="10" onclick="selectRace(10)">10R</button><button type="button" class="race-tab" data-race="11" onclick="selectRace(11)">11R</button><button type="button" class="race-tab" data-race="12" onclick="selectRace(12)">12R</button>
 </div></div>
+<div class="card" id="dailyRaceCard"><div class="race-list-head"><h2>本日のレース一覧</h2><button type="button" class="secondary" onclick="loadVenueRaces()">更新</button></div><p class="muted" id="dailyRaceStatus">競艇場を選ぶと1R〜12Rの出走表を表示します。</p><div id="dailyRaceList"></div></div>
 <div id="venueModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="venueModalTitle" onclick="if(event.target===this)closeVenuePicker()">
 <div class="venue-modal"><div class="modal-head"><h2 id="venueModalTitle">競艇場を選択</h2><button type="button" class="modal-close" onclick="closeVenuePicker()" aria-label="閉じる">×</button></div><p class="muted">全国24場から選択してください</p><div id="venueGrid" class="venue-grid"></div></div></div>
 <div class="card"><h2>頭候補の選び方</h2>
@@ -102,6 +118,7 @@ function updateVenueLabel(){
   const label=String(code).padStart(2,'0')+'｜'+(venueNames[code]||'');
   document.getElementById('venueLabel').textContent='選択中：'+label;
   document.getElementById('venueDisplay').textContent=label;
+  loadVenueRaces();
   document.querySelectorAll('.venue-tile').forEach(btn=>btn.classList.toggle('selected',Number(btn.dataset.venue)===code));
 }
 function openVenuePicker(){
@@ -144,10 +161,58 @@ async function refreshVenueStatuses(){
 }
 function closeVenuePicker(){document.getElementById('venueModal').classList.remove('show')}
 document.addEventListener('keydown',event=>{if(event.key==='Escape')closeVenuePicker()});
+
 function selectRace(number){
   document.getElementById('race').value=number;
   document.querySelectorAll('.race-tab').forEach(btn=>btn.classList.toggle('active',Number(btn.dataset.race)===number));
+  document.querySelectorAll('.daily-race').forEach(card=>card.classList.toggle('selected-race',Number(card.dataset.race)===number));
 }
+async function loadVenueRaces(){
+  const venue=document.getElementById('venue').value;
+  const status=document.getElementById('dailyRaceStatus');
+  const list=document.getElementById('dailyRaceList');
+  status.textContent='本日のレース情報を取得中…';list.innerHTML='';
+  try{
+    const response=await fetch('/api/venue/'+encodeURIComponent(venue)+'/races/today',{cache:'no-store'});
+    const data=await response.json();
+    if(!response.ok) throw new Error(data.detail||'取得に失敗しました');
+    if(!data.races?.length){status.textContent='本日の出走表はまだ公開されていません。';return}
+    status.textContent=data.date+' ／ '+data.races.length+'レース ／ '+data.source+'（非公式）';
+    data.races.forEach(race=>{
+      const card=document.createElement('section');card.className='daily-race';card.dataset.race=race.race_no;
+      const head=document.createElement('div');head.className='daily-race-head';
+      const title=document.createElement('div');
+      title.innerHTML='<div class="daily-race-title">'+race.race_no+'R <span style="font-size:13px;color:#667085">'+(race.grade||'一般')+'</span></div><div class="daily-race-meta">'+(race.title||'')+' '+(race.closed_at?'締切 '+race.closed_at.slice(11,16):'')+'</div>';
+      const badge=document.createElement('span');badge.className='muted';badge.textContent=race.status;head.append(title,badge);card.append(head);
+      race.racers.forEach(racer=>{
+        const row=document.createElement('div');row.className='racer-line';
+        const lane=document.createElement('div');lane.className='racer-lane lane-'+racer.boat;lane.textContent=racer.boat;
+        const name=document.createElement('div');name.className='racer-name';name.textContent=racer.name;
+        const grade=document.createElement('div');grade.className='racer-grade';grade.textContent=racer.grade||'';
+        row.append(lane,name,grade);card.append(row);
+      });
+      const actions=document.createElement('div');actions.className='race-actions';
+      const buttons=[
+        ['出走表',()=>selectRaceAndLoad(race.race_no,'boats')],
+        ['連対率・展開',()=>selectRaceAndLoad(race.race_no,'boats')],
+        ['オッズ',()=>selectRaceAndLoad(race.race_no,'odds')],
+        ['直前情報',()=>selectRaceAndLoad(race.race_no,'preview')],
+        ['AI予想',()=>selectRaceAndLoad(race.race_no,'ai')],
+        ['結果',()=>{selectRace(race.race_no);document.getElementById('result').textContent=race.has_result?'結果データあり。詳細結果は公式情報と照合してください。':'このレースの結果はまだ反映されていません。';document.getElementById('result').scrollIntoView({behavior:'smooth',block:'start'})}]
+      ];
+      buttons.forEach(([label,action],index)=>{const b=document.createElement('button');b.type='button';b.textContent=label;if(index===4)b.classList.add('primary-action');b.addEventListener('click',action);actions.append(b)});
+      card.append(actions);list.append(card);
+    });
+    selectRace(Number(document.getElementById('race').value||1));
+  }catch(error){status.textContent='レース一覧を取得できませんでした：'+error.message}
+}
+async function selectRaceAndLoad(number,mode){
+  selectRace(number);await loadLive();
+  if(mode==='odds'){await loadOdds();document.getElementById('odds').scrollIntoView({behavior:'smooth',block:'center'});return}
+  if(mode==='ai'){document.getElementById('headMode').value='auto';await changeHeadMode();document.getElementById('result').scrollIntoView({behavior:'smooth',block:'start'});return}
+  document.getElementById('boats').scrollIntoView({behavior:'smooth',block:'start'});
+}
+
 function getHeads(){return [...heads.querySelectorAll('input:checked')].map(x=>Number(x.value))}
 function setHeadChecks(values){heads.querySelectorAll('input').forEach(x=>{x.checked=values.includes(Number(x.value))})}
 async function chooseAiHeads(){
