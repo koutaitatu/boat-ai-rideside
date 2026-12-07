@@ -1,5 +1,5 @@
 from fastapi import FastAPI, HTTPException, Query
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from pathlib import Path
 
@@ -19,6 +19,16 @@ provider = BoatRaceOpenAPIProvider()
 @app.get("/")
 def home():
     return FileResponse(BASE / "static" / "index.html")
+
+@app.get("/diagnostic", response_class=HTMLResponse)
+def diagnostic():
+    return """<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>BOAT AI 診断</title><body style="font-family:-apple-system,sans-serif;background:#f4f6fa;color:#172033;padding:24px">
+    <h1>BOAT AI 接続確認</h1><p style="color:green;font-weight:bold">診断ページの表示に成功しました。</p>
+    <p>RenderのサーバーとSafariのHTML表示は正常です。</p>
+    <p><a href="/api/health">API応答を確認</a></p><p><a href="/">BOAT AI本体へ戻る</a></p>
+    </body></html>"""
+
 
 @app.get("/api/health")
 def health():
