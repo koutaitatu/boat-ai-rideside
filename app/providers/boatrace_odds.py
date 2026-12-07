@@ -1,0 +1,130 @@
+from datetime import datetime
+from html.parser import HTMLParser
+import re
+from zoneinfo import ZoneInfo
+
+import httpx
+
+from ..rideside import candidate_tickets
+from .base import ProviderNotConfigured
+
+BASE_URL = "https://www.boatrace.jp/owpc/pc/race/odds3t"
+HEADERS = {
+    "User-Agent": "Mozilla/5.0 (compatible; BOAT-AI-RIDE-SIDE/1.0)",
+    "Accept-Language": "ja,en-US;q=0.9,en;q=0.8",
+    "Referer": "https://www.boatrace.jp/",
+}
+
+# Official odds page's 120-cell order, verified against the public page structure.
+_ROWS = [
+    [(1,2,3),(2,1,3),(3,1,2),(4,1,2),(5,1,2),(6,1,2)],
+    [(1,2,4),(2,1,4),(3,1,4),(4,1,3),(5,1,3),(6,1,3)],
+    [(1,2,5),(2,1,5),(3,1,5),(4,1,5),(5,1,4),(6,1,4)],
+    [(1,2,6),(2,1,6),(3,1,6),(4,1,6),(5,1,6),(6,1,5)],
+    [(1,3,2),(2,3,1),(3,2,1),(4,2,1),(5,2,1),(6,2,1)],
+    [(1,3,4),(2,3,4),(3,2,4),(4,2,3),(5,2,3),(6,2,3)],
+    [(1,3,5),(2,3,5),(3,2,5),(4,2,5),(5,2,4),(6,2,4)],
+    [(1,3,6),(2,3,6),(3,2,6),(4,2,6),(5,2,6),(6,2,5)],
+    [(1,4,2),(2,4,1),(3,4,1),(4,3,1),(5,3,1),(6,3,1)],
+    [(1,4,3),(2,4,3),(3,4,2),(4,3,2),(5,3,2),(6,3,2)],
+    [(1,4,5),(2,4,5),(3,4,5),(4,3,5),(5,3,4),(6,3,4)],
+    [(1,4,6),(2,4,6),(3,4,6),(4,3,6),(5,3,6),(6,3,5)],
+    [(1,5,2),(2,5,1),(3,5,1),(4,5,1),(5,4,1),(6,4,1)],
+    [(1,5,3),(2,5,3),(3,5,2),(4,5,2),(5,4,2),(6,4,2)],
+    [(1,5,4),(2,5,4),(3,5,4),(4,5,3),(5,4,3),(6,4,3)],
+    [(1,5,6),(2,5,6),(3,5,6),(4,5,6),(5,4,6),(6,4,5)],
+    [(1,6,2),(2,6,1),(3,6,1),(4,6,1),(5,6,1),(6,5,1)],
+    [(1,6,3),(2,6,3),(3,6,2),(4,6,2),(5,6,2),(6,5,2)],
+    [(1,6,4),(2,6,4),(3,6,4),(4,6,3),(5,6,3),(6,5,3)],
+    [(1,6,5),(2,6,5),(3,6,5),(4,6,5),(5,6,4),(6,5,4)],
+]
+TRIFECTA_ORDER = [combo for row in _ROWS for combo in row]
+
+
+class _OddsCellParser(HTMLParser):
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.cells = []
+        self._inside = False
+        self._parts = []
+
+    def handle_starttag(self, tag, attrs):
+        if tag.lower() == "td":
+            classes = dict(attrs).get("class", "").split()
+            if "oddsPoint" in classes:
+                self._inside = True
+                self._parts = []
+
+    def handle_data(self, data):
+        if self._inside:
+            self._parts.append(data)
+
+    def handle_endtag(self, tag):
+        if tag.lower() == "td" and self._inside:
+            self.cells.append("".join(self._parts).strip())
+            self._inside = False
+            self._parts = []
+
+
+def parse_trifecta_odds_html(html: str) -> dict[str, float]:
+    """Parse all 120 trifecta cells from the official BOAT RACE odds page."""
+    parser = _OddsCellParser()
+    parser.feed(html)
+    if len(parser.cells) != 120:
+        raise ProviderNotConfigured(
+            f"3連単オッズ欄を120件確認できませんでした（検出数: {len(parser.cells)}）。"
+            "発売前・締切後、または公式ページの構造変更の可能性があります。"
+        )
+
+    odds = {}
+    for combo, raw in zip(TRIFECTA_ORDER, parser.cells):
+        value = raw.replace(",", "").strip()
+        if not re.fullmatch(r"\d+(?:\.\d+)?", value):
+            continue
+        number = float(value)
+        if number >= 1.0:
+            odds["-".join(map(str, combo))] = number
+    return odds
+
+
+async def fetch_candidate_trifecta_odds(
+    venue: str,
+    race_no: int,
+    heads: list[int],
+    timeout: float = 15.0,
+) -> dict:
+    try:
+        stadium_no = int(venue)
+    except (TypeError, ValueError):
+        raise ProviderNotConfigured("競艇場コードは1〜24で指定してください。")
+    if stadium_no not in range(1, 25) or race_no not in range(1, 13):
+        raise ProviderNotConfigured("競艇場コードは1〜24、レース番号は1〜12で指定してください。")
+    if not heads or any(h not in range(1, 7) for h in heads) or len(set(heads)) != len(heads):
+        raise ProviderNotConfigured("頭候補は重複しない1〜6号艇を指定してください。")
+
+    date = datetime.now(ZoneInfo("Asia/Tokyo")).strftime("%Y%m%d")
+    params = {"hd": date, "jcd": f"{stadium_no:02d}", "rno": race_no}
+    try:
+        async with httpx.AsyncClient(timeout=timeout, headers=HEADERS, follow_redirects=True) as client:
+            response = await client.get(BASE_URL, params=params)
+            response.raise_for_status()
+    except httpx.HTTPError as exc:
+        raise ProviderNotConfigured(f"公式オッズページに接続できませんでした: {exc}") from exc
+
+    # BOAT RACE pages are served as UTF-8; honor a declared response charset when present.
+    html = response.content.decode(response.encoding or "utf-8", errors="replace")
+    all_odds = parse_trifecta_odds_html(html)
+    candidates = candidate_tickets(heads)
+    selected = {ticket: all_odds[ticket] for ticket in candidates if ticket in all_odds}
+    return {
+        "venue": str(stadium_no),
+        "race_no": race_no,
+        "date": date,
+        "fetched_at": datetime.now(ZoneInfo("Asia/Tokyo")).isoformat(timespec="seconds"),
+        "source": "BOAT RACE official trifecta odds page",
+        "candidate_count": len(candidates),
+        "priced_ticket_count": len(selected),
+        "missing_odds_count": len(candidates) - len(selected),
+        "odds": selected,
+        "warning": "オッズは取得時点の表示値です。変動・欠損があるため投票直前に公式画面で再確認してください。",
+    }
