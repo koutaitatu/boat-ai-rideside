@@ -70,3 +70,43 @@ def test_parse_published_mirror_rejects_wrong_date_and_never_guesses():
 
     payload = {"date": "20000101", "races": {"15-10": {"trifecta": {"1-2-3": 9.9}}}}
     assert parse_published_odds_payload(payload, 15, 10, [1]) is None
+
+
+def test_parse_lamrongol_v3_trifecta_odds_for_selected_rideside_tickets():
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+    from app.providers.boatrace_odds import parse_lamrongol_odds_payload
+
+    today = datetime.now(ZoneInfo("Asia/Tokyo")).date().isoformat()
+    payload = {
+        "odds": [{
+            "date": today,
+            "stadium_number": 15,
+            "number": 10,
+            "trifecta_odds": {
+                "1": {
+                    "2": {"3": 4.2, "4": 0},
+                    "3": {"2": "8.5"},
+                }
+            },
+        }]
+    }
+    result = parse_lamrongol_odds_payload(payload, 15, 10, [1])
+    assert result is not None
+    assert result["odds"] == {"1-2-3": 4.2, "1-3-2": 8.5}
+    assert result["candidate_count"] == 14
+    assert result["priced_ticket_count"] == 2
+    assert result["missing_odds_count"] == 12
+    assert "約30分" in result["warning"]
+
+
+def test_parse_lamrongol_v3_rejects_wrong_race_and_date():
+    from app.providers.boatrace_odds import parse_lamrongol_odds_payload
+
+    payload = {"odds": [{
+        "date": "2000-01-01",
+        "stadium_number": 15,
+        "number": 10,
+        "trifecta_odds": {"1": {"2": {"3": 5.0}}},
+    }]}
+    assert parse_lamrongol_odds_payload(payload, 15, 10, [1]) is None
