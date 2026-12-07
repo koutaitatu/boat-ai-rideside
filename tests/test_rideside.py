@@ -37,3 +37,8 @@ def test_scoring_uses_comparable_percentiles_and_lower_times_better():
     ranking = rank_boats(boats)
     assert ranking[0]["boat"] == 1
     assert ranking[0]["score_percent"] > ranking[-1]["score_percent"]
+
+
+def test_equal_feature_values_do_not_depend_on_boat_order():
+    from app.scoring import _percentile
+    assert _percentile([0, 0, 0, 0, 0, 0]) == [0.5] * 6
