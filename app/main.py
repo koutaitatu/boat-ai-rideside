@@ -120,16 +120,16 @@ async def racer_statistics(venue: str, race_no: int):
         raise HTTPException(status_code=502, detail=str(exc)) from exc
 
 @app.get("/api/venue/{venue}/races/today")
-async def venue_races_today(venue: str):
+async def venue_races_today(venue: str, date: str | None = None):
     try:
-        return await provider.get_venue_races(venue)
+        return await provider.get_venue_races(venue, date)
     except ProviderNotConfigured as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
 
 @app.get("/api/venues/today")
-async def today_venues():
+async def today_venues(date: str | None = None):
     try:
-        return await provider.get_today_venues()
+        return await provider.get_today_venues(date)
     except ProviderNotConfigured as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
 
