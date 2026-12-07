@@ -132,15 +132,15 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         if self._database_url:
             import psycopg
             return _DatabaseConnection(psycopg.connect(self._database_url, connect_timeout=8), postgres=True)
-        return _DatabaseConnection(self._db_connect(), postgres=False)
+        return _DatabaseConnection(sqlite3.connect(self._db_path), postgres=False)
 
 
     def _init_history_db(self):
-        """Initialize SQLite history storage. Persistent across deploys only with a mounted disk."""
+        """Initialize persistent PostgreSQL storage when DATABASE_URL is configured; otherwise SQLite fallback."""
         self._db_available = False
         try:
             Path(self._db_path).parent.mkdir(parents=True, exist_ok=True)
-            with sqlite3.connect(self._db_path) as db:
+            with self._db_connect() as db:
                 db.execute("""
                     CREATE TABLE IF NOT EXISTS racer_history (
                         racer_number INTEGER NOT NULL,
