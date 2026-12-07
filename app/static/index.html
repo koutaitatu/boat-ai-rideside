@@ -46,10 +46,10 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#101828;color:#e6edf7
 <div class="card"><h2>3連単オッズの取得方法</h2>
 <label for="oddsMode">入力方法</label>
 <select id="oddsMode" onchange="changeOddsMode()" style="width:100%;padding:12px;border:1px solid #ccd5e2;border-radius:8px;font-size:15px">
-<option value="auto" selected>自動取得（公開データ → 公式ページ）</option>
+<option value="auto" selected>自動取得（無料公開オッズミラー）</option>
 <option value="manual">手動入力（自分でオッズを入力）</option>
 </select>
-<p class="muted" id="oddsModeHelp">自動モードでは60秒ごとに自動更新します。「今すぐ更新」ボタンでも好きなタイミングで更新できます。取得値の修正・追加も可能です。</p>
+<p class="muted" id="oddsModeHelp">自動モードでは60秒ごとに公開ミラーを確認します。公開元の更新は約30分間隔のため、最新オッズがすぐ反映されるとは限りません。「今すぐ自動取得・更新」でも確認できます。取得値の修正・追加も可能です。</p>
 <p class="muted">手動入力形式：買い目=オッズ を1行ずつ。例：4-5-1=8.2</p>
 <textarea id="odds" rows="7" style="width:100%;box-sizing:border-box;padding:10px;border:1px solid #ccd5e2;border-radius:8px;font:14px monospace" placeholder="4-5-1=8.2&#10;4-6-2=12.5"></textarea>
 <div class="actions" id="oddsAutoActions"><button class="secondary" onclick="loadOdds()">今すぐ自動取得・更新</button><button class="secondary" onclick="clearOdds()">オッズ入力をクリア</button></div>
@@ -149,8 +149,8 @@ function changeOddsMode(){
     help.textContent='手動モードです。買い目=オッズ を1行ずつ入力してください。入力した値だけで合成オッズを計算します。';
     status.textContent='手動入力モードです。自動更新は停止中です。';
   }else{
-    help.textContent='自動モードです。公開データ→公式ページの順で取得し、60秒ごとに自動更新します。「今すぐ自動取得・更新」ボタンでも更新できます。手入力した値は自動取得値より優先します。';
-    status.textContent='自動取得モードです。60秒ごとに自動更新します。';
+    help.textContent='自動モードです。無料公開オッズミラーを60秒ごとに確認します。公開元の更新は約30分間隔です。手入力した値は自動取得値より優先します。';
+    status.textContent='自動取得モードです。60秒ごとに公開ミラーを確認します（公開元の更新は約30分間隔）。';
   }
   syncOddsAutoRefresh();
 }
