@@ -364,7 +364,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             venue_no = None
         return {"date": date_value, "venue": venue_no, "lane": lane, "rank": rank}
 
-    async def get_racer_statistics(self, venue: str, race_no: int):
+    async def _get_racer_statistics_legacy(self, venue: str, race_no: int):
         """Compute historical rates from each entered racer's result CSV; cache once per JST day."""
         stadium_no = int(venue)
         race, _ = await self._load(venue, race_no)
