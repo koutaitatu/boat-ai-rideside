@@ -128,8 +128,9 @@ async def _fetch_lamrongol_odds(
     heads: list[int],
     timeout: float,
 ) -> dict | None:
-    now = datetime.now(ZoneInfo("Asia/Tokyo"))
-    url = f"{ODDS_ARCHIVE_BASE_URL}/{now:%Y}/{now:%Y%m%d}.json"
+    # The provider documents today.json as the current-day endpoint.
+    # Date-specific files may not be published even while today's feed is available.
+    url = f"{ODDS_ARCHIVE_BASE_URL}/today.json"
     try:
         async with httpx.AsyncClient(timeout=timeout, follow_redirects=True) as client:
             response = await client.get(url)
