@@ -191,7 +191,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             return
         collected_at = datetime.now(ZoneInfo("Asia/Tokyo")).isoformat()
         try:
-            with sqlite3.connect(self._db_path) as db:
+            with self._db_connect() as db:
                 db.executemany("""
                     INSERT OR IGNORE INTO racer_history
                     (racer_number, race_date, venue_code, lane, finish, source, collected_at)
@@ -209,7 +209,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         if not self._db_available:
             return []
         try:
-            with sqlite3.connect(self._db_path) as db:
+            with self._db_connect() as db:
                 rows = db.execute("""
                     SELECT race_date, venue_code, lane, finish
                     FROM racer_history WHERE racer_number=? ORDER BY race_date DESC
@@ -245,7 +245,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         try:
             serialized = json.dumps(result_data, ensure_ascii=False, sort_keys=True, default=str)
             collected_at = datetime.now(ZoneInfo("Asia/Tokyo")).isoformat()
-            with sqlite3.connect(self._db_path) as db:
+            with self._db_connect() as db:
                 db.execute("""
                     INSERT INTO race_results
                     (race_date, venue_code, race_no, result_json, source, collected_at)
@@ -266,7 +266,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         if not self._db_available:
             return status
         try:
-            with sqlite3.connect(self._db_path) as db:
+            with self._db_connect() as db:
                 row = db.execute("SELECT COUNT(*) FROM race_results").fetchone()
             status["saved_races"] = int(row[0])
         except sqlite3.Error:
@@ -282,7 +282,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         heads = [int(row["boat"]) for row in ranking[:2]]
         saved_at = datetime.now(ZoneInfo("Asia/Tokyo")).isoformat()
         try:
-            with sqlite3.connect(self._db_path) as db:
+            with self._db_connect() as db:
                 db.execute("""INSERT INTO race_predictions
                     (race_date, venue_code, race_no, heads_json, ranking_json, scenarios_json, saved_at)
                     VALUES (?, ?, ?, ?, ?, ?, ?)
@@ -338,7 +338,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         if not actual:
             return False
         try:
-            with sqlite3.connect(self._db_path) as db:
+            with self._db_connect() as db:
                 row = db.execute("SELECT heads_json FROM race_predictions WHERE race_date=? AND venue_code=? AND race_no=?",
                                  (race_date, str(venue), int(race_no))).fetchone()
                 if not row:
@@ -364,7 +364,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         if not self._db_available:
             return status
         try:
-            with sqlite3.connect(self._db_path) as db:
+            with self._db_connect() as db:
                 db.row_factory = sqlite3.Row
                 rows = db.execute("""
                     SELECT p.race_date, p.venue_code, p.race_no, p.heads_json,
@@ -402,7 +402,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         if not self._db_available:
             return status
         try:
-            with sqlite3.connect(self._db_path) as db:
+            with self._db_connect() as db:
                 pred = db.execute("SELECT COUNT(*) FROM race_predictions").fetchone()[0]
                 evaluated, hits = db.execute("SELECT COUNT(*), COALESCE(SUM(head_hit),0) FROM race_evaluations").fetchone()
                 venue_rows = db.execute("""
