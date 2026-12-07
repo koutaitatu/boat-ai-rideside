@@ -285,8 +285,8 @@ async function chooseAiHeads(){
     const scenario=data.scenario_probabilities;
     const scenarioPanel=document.getElementById('scenarioStatus');
     if(scenario && scenarioPanel){
-      const makuri=scenario.makuri.slice().sort((a,b)=>b.probability-a.probability);
-      scenarioPanel.innerHTML='<strong>展開確率（AI参考推定）</strong><p>1号艇の逃げ：<b>'+scenario.escape+'%</b></p>'+makuri.map(x=>'<p>'+x.boat+'号艇のまくり：<b>'+x.probability+'%</b></p>').join('')+'<p class="muted">'+scenario.note+'</p>';
+      const renderGroup=(label,items)=>'<div style="margin-top:10px"><b>'+label+'</b>'+items.slice().sort((a,b)=>b.probability-a.probability).map(x=>'<p style="margin:6px 0">'+x.boat+'号艇：<b>'+x.probability+'%</b></p>').join('')+'</div>';
+      scenarioPanel.innerHTML='<strong>展開確率（AI参考推定）</strong><p>1号艇の逃げ：<b>'+scenario.escape+'%</b></p>'+renderGroup('差し',scenario.sashi)+renderGroup('まくり',scenario.makuri)+renderGroup('まくり差し',scenario.makuri_sashi)+'<p class="muted">'+scenario.note+'</p>';
     }
     return data.recommended_heads;
   }catch(e){status.textContent='AI選定エラー：'+e.message;throw e}
