@@ -417,7 +417,20 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     "actual_order": actual or parsed, "head_hit": bool(row["head_hit"]) if row["head_hit"] is not None else None,
                     "state": state, "saved_at": row["saved_at"], "result_source": row["source"],
                     "result_collected_at": row["collected_at"], "evaluated_at": row["evaluated_at"],
-                    "result_payload_keys": list(result_payload.keys()) if isinstance(result_payload, dict) else None
+                    "result_payload_keys": list(result_payload.keys()) if isinstance(result_payload, dict) else None,
+                    "result_racers_sample": (
+                        {str(k): {kk: vv for kk, vv in v.items() if kk in
+                         ("entry_number", "place_number", "place_number_source", "rank", "boat", "lane")}
+                         for k, v in list((result_payload.get("racers") or {}).items())[:6]
+                         if isinstance(v, dict)}
+                        if isinstance(result_payload, dict) and isinstance(result_payload.get("racers"), dict)
+                        else None
+                    ),
+                    "result_payouts_trifecta": (
+                        (result_payload.get("payouts") or {}).get("trifecta")
+                        if isinstance(result_payload, dict) and isinstance(result_payload.get("payouts"), dict)
+                        else None
+                    )
                 })
         except (sqlite3.Error, ValueError, TypeError):
             status["audit_error"] = "検証データの読み込みに失敗しました"
