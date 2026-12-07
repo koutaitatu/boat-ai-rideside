@@ -1,0 +1,31 @@
+name: Check official odds access
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/odds-source-check.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check one official trifecta odds page
+        run: |
+          URL="https://www.boatrace.jp/owpc/pc/race/odds3t?hd=20261207&jcd=15&rno=10"
+          STATUS=$(curl -L -sS -A "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36" -e "https://www.boatrace.jp/" -o /tmp/odds.html -w "%{http_code}" "$URL")
+          echo "HTTP_STATUS=$STATUS"
+          echo "HTML_BYTES=$(wc -c < /tmp/odds.html)"
+          if [ "$STATUS" != "200" ]; then
+            echo "Official odds page is not accessible from GitHub Actions runner."
+            exit 1
+          fi
+          if ! grep -q "oddsPoint" /tmp/odds.html; then
+            echo "Page loaded, but expected trifecta odds cells were not found."
+            exit 1
+          fi
+          echo "Official trifecta odds page is accessible and odds cells were found."
