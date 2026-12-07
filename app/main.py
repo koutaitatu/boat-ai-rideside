@@ -21,7 +21,7 @@ def home():
 
 @app.get("/api/health")
 def health():
-    return {"status": "ok", "live_data": "unofficial_feed", "odds": "trifecta_when_published"}
+    return {"status": "ok", "live_data": "unofficial_feed", "odds": "manual_entry_only"}
 
 @app.post("/api/analyze")
 def analyze(req: AnalyzeRequest):
