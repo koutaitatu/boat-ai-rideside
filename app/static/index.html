@@ -49,6 +49,15 @@ button.venue-tile.selected{background:#eaf1ff;border-color:#175cd3;color:#17417e
 .race-actions button{background:#fff;color:#20242c;border:1px solid #3b3b3b;border-radius:24px;padding:10px 4px;font-size:13px}
 .race-actions button.primary-action{background:#175cd3;color:#fff;border-color:#175cd3}
 .daily-race.selected-race{border:2px solid #175cd3}
+.preview-weather{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:10px 0}
+.preview-metric{background:#f1f4f8;border-radius:10px;padding:12px;text-align:center}
+.preview-metric small{display:block;color:#667085;font-size:12px}
+.preview-metric strong{display:block;font-size:19px;margin-top:3px}
+.preview-table{width:100%;border-collapse:collapse;font-size:13px;margin-top:10px}
+.preview-table th,.preview-table td{padding:9px 6px;border-bottom:1px solid #e2e7ef;text-align:center}
+.preview-table thead{background:#f4f6fa;color:#526078}
+.preview-lane{font-weight:700}
+.preview-note{font-size:12px;color:#667085;line-height:1.5}
 .main-tabs{position:sticky;top:0;z-index:100;background:rgba(244,246,250,.96);backdrop-filter:blur(10px);display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;padding:9px 0;margin:0 0 10px}
 .main-tab{background:#e8eef8;color:#17417e;padding:11px 5px;border:1px solid #d3deee;border-radius:10px;font-size:14px}
 .main-tab.active{background:#175cd3;color:#fff;border-color:#175cd3}
@@ -102,7 +111,7 @@ button.venue-tile.selected{background:#eaf1ff;border-color:#175cd3;color:#17417e
 <div id="scenarioStatus" class="card" style="margin-top:12px;background:#f7f9fc"><strong>展開確率（AI参考推定）</strong><p class="muted">AI自動選定を実行すると、1号艇の逃げと2〜6号艇のまくりシナリオを表示します。</p></div>
 </div>
 <div class="card" data-panel="ai"><h2>6艇データ</h2><div class="grid" id="boats"></div></div>
-<div class="card" data-panel="odds"><h2>3連単オッズの取得方法</h2>
+<div class="card" data-panel="ai"><h2>直前情報・スタート展示</h2><p class="muted" id="previewStatus">「当日データを取得」を押すと、公開済みの直前情報を表示します。</p><div id="previewWeather"></div><div id="previewStart"></div><p class="preview-note" id="previewNote">スタート展示の進入・STは本番と異なる場合があります。公式情報も確認してください。</p></div>\n<div class="card" data-panel="odds"><h2>3連単オッズの取得方法</h2>
 <label for="oddsMode">入力方法</label>
 <select id="oddsMode" onchange="changeOddsMode()" style="width:100%;padding:12px;border:1px solid #ccd5e2;border-radius:8px;font-size:15px">
 <option value="auto" selected>自動取得（無料公開オッズミラー）</option>
@@ -357,6 +366,26 @@ changeOddsMode();
 function getOdds(){const out={};for(const line of document.getElementById('odds').value.split(/\n/)){const p=line.trim().split('=');if(p.length===2&&p[0].trim()&&Number(p[1])>=1)out[p[0].trim()]=Number(p[1]);}return out}
 function raceData(){return {venue:document.getElementById('venue').value,race_no:Number(document.getElementById('race').value),boats:Array.from({length:6},(_,j)=>{let i=j+1;const num=id=>{const v=document.getElementById(id+i).value;return v===''?null:Number(v)};return {boat:i,racer:document.getElementById('name'+i).value,racer_number:racerNumbers[i]||null,racer_win_rate:num('r')??0,local_win_rate:num('l')??0,motor_win_rate:num('m')??0,boat_win_rate:num('b')??0,course_win_rate:num('c')??0,exhibition_time:num('e'),start_timing:num('s')}})}}
 
+function renderPreview(preview,boats){
+  const status=document.getElementById("previewStatus");
+  const weather=document.getElementById("previewWeather");
+  const start=document.getElementById("previewStart");
+  const note=document.getElementById("previewNote");
+  if(!preview||!preview.available){
+    status.textContent="直前情報はまだ公開されていないか、取得できませんでした。";
+    weather.innerHTML="";start.innerHTML="";note.textContent=preview?.note||"展示終了後に再取得してください。";
+    return;
+  }
+  status.textContent="直前情報を取得しました"+(preview.date?"（"+preview.date+"）":"")+"。";
+  const metric=(label,value,unit="")=>'<div class="preview-metric"><small>'+label+'</small><strong>'+(value===null||value===undefined||value===""?"—":String(value)+unit)+'</strong></div>';
+  weather.innerHTML='<div class="preview-weather">'+metric("風速",preview.wind_speed," m/s")+metric("風向",preview.wind_direction||"—")+metric("天候",preview.weather||"—")+metric("気温",preview.air_temperature,"℃")+metric("波高",preview.wave_height," cm")+metric("水温",preview.water_temperature,"℃")+'</div>';
+  const rows=boats.map(b=>{
+    const st=b.start_timing===null||b.start_timing===undefined?"—":(Number(b.start_timing)<0?"F"+Math.abs(Number(b.start_timing)).toFixed(2):Number(b.start_timing).toFixed(2));
+    return '<tr><th class="preview-lane">'+b.boat+'号艇</th><td>'+(b.course_number??"—")+'コース</td><td>'+(b.exhibition_time??"—")+'</td><td>'+st+'</td><td>'+(b.weight??"—")+'</td><td>'+(b.tilt_adjustment??"—")+'</td></tr>';
+  }).join("");
+  start.innerHTML='<div style="overflow-x:auto"><table class="preview-table"><thead><tr><th>枠</th><th>展示進入</th><th>展示タイム</th><th>ST</th><th>体重</th><th>チルト</th></tr></thead><tbody>'+rows+'</tbody></table></div>';
+  note.textContent=(preview.note||"")+" 気象・直前情報は公開元の更新遅延や欠損があり得ます。出典："+(preview.source||"公開データ");
+}
 async function loadLive(){
   const venue=document.getElementById('venue').value;
   const race=document.getElementById('race').value;
@@ -379,9 +408,9 @@ async function loadLive(){
       document.getElementById('e'+i).value=b.exhibition_time??'';
       document.getElementById('s'+i).value=b.start_timing??'';
     }
-    const lines=[];
-    // This provider does not publish live odds; preserve manually entered odds.
-    result.textContent='取得完了：'+raceData.boats.length+'艇。3連単オッズは手入力してください。\n'+(data.warning||'')+'\n必要に応じて頭候補を選び、「RIDE SIDE予想を作成」を押してください。';
+    renderPreview(data.preview||{},raceData.boats||[]);
+    // The ranking already uses exhibition time and ST when present; weather and course details are shown for review.
+    result.textContent='取得完了：'+raceData.boats.length+'艇。展示タイム・STは取得できた値をAIの暫定順位に反映します。3連単オッズは別途入力してください。\n'+(data.warning||'')+'\n必要に応じて頭候補を選び、「RIDE SIDE予想を作成」を押してください。';
   }catch(e){result.textContent='取得できませんでした：'+e.message}
 }
 function syncOddsAutoRefresh(){
