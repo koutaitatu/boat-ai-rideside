@@ -1,0 +1,61 @@
+from fastapi import FastAPI, HTTPException
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
+from pathlib import Path
+
+from .models import AnalyzeRequest
+from .rideside import candidate_tickets, rideside_tickets, right_axis
+from .odds import combined_odds, priced_tickets
+from .scoring import rank_boats
+from .providers.unconfigured import UnconfiguredProvider
+from .providers.base import ProviderNotConfigured
+
+BASE = Path(__file__).resolve().parent
+app = FastAPI(title="BOAT AI — RIDE SIDE", version="1.0.0")
+app.mount("/static", StaticFiles(directory=BASE / "static"), name="static")
+provider = UnconfiguredProvider()
+
+@app.get("/")
+def home():
+    return FileResponse(BASE / "static" / "index.html")
+
+@app.get("/api/health")
+def health():
+    return {"status": "ok", "live_data": "not_configured"}
+
+@app.post("/api/analyze")
+def analyze(req: AnalyzeRequest):
+    candidates = candidate_tickets(req.heads)
+    priced = priced_tickets(candidates, req.odds)
+    total = round(combined_odds(priced), 4) if priced else None
+    return {
+        "venue": req.race.venue,
+        "race_no": req.race.race_no,
+        "boat_ranking": rank_boats(req.race.boats),
+        "heads": req.heads,
+        "axis_by_head": {str(h): list(right_axis(h)) for h in req.heads},
+        "rideside_candidates": candidates,
+        "candidate_count": len(candidates),
+        "priced_candidates": priced,
+        "priced_ticket_count": len(priced),
+        "combined_odds": total,
+        "target_combined_odds": req.target_combined_odds,
+        "target_reached": total is not None and total >= req.target_combined_odds,
+        "missing_odds_count": len(candidates) - len(priced),
+        "note": "Only odds supplied in this request are used. Missing odds are never guessed."
+    }
+
+@app.get("/api/rideside/{head}")
+def get_rideside(head: int):
+    try:
+        return {"head": head, "axis": list(right_axis(head)), "tickets": rideside_tickets(head), "count": len(rideside_tickets(head))}
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+
+@app.get("/api/live/{venue}/{race_no}")
+async def live(venue: str, race_no: int):
+    try:
+        race = await provider.get_race(venue, race_no)
+        return race.model_dump()
+    except ProviderNotConfigured as exc:
+        raise HTTPException(status_code=501, detail=str(exc))
