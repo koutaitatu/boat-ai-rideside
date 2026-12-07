@@ -10,12 +10,68 @@ from time import monotonic
 from zoneinfo import ZoneInfo
 
 import httpx
+from html.parser import HTMLParser
 
 from ..models import Boat, Race
 from .base import RaceDataProvider, ProviderNotConfigured
 
 
 BASE_URL = "https://boatraceopenapi.github.io/api/v1"
+
+BOATERS_SLUGS = {
+    1: "kiryu", 2: "toda", 3: "edogawa", 4: "heiwajima",
+    5: "tamagawa", 6: "hamanako", 7: "gamagori", 8: "tokoname",
+    9: "tsu", 10: "mikuni", 11: "biwako", 12: "suminoe",
+    13: "amagasaki", 14: "naruto", 15: "marugame", 16: "kojima",
+    17: "miyajima", 18: "tokuyama", 19: "shimonoseki", 20: "wakamatsu",
+    21: "ashiya", 22: "fukuoka", 23: "karatsu", 24: "omura",
+}
+
+
+class _BoatersTableParser(HTMLParser):
+    """Read visible table rows from BOATERS result pages."""
+    def __init__(self):
+        super().__init__()
+        self.rows = []
+        self.row = None
+        self.cell = None
+
+    def handle_starttag(self, tag, attrs):
+        if tag == "tr":
+            self.row = []
+        elif tag in ("td", "th") and self.row is not None:
+            self.cell = []
+
+    def handle_data(self, data):
+        if self.cell is not None:
+            self.cell.append(data)
+
+    def handle_endtag(self, tag):
+        if tag in ("td", "th") and self.cell is not None:
+            self.row.append(" ".join("".join(self.cell).split()))
+            self.cell = None
+        elif tag == "tr" and self.row is not None:
+            if self.row:
+                self.rows.append(self.row)
+            self.row = None
+
+    def finish_order(self):
+        found = []
+        for row in self.rows:
+            if len(row) < 2:
+                continue
+            try:
+                rank = int(row[0].strip())
+                lane = int(row[1].strip())
+            except (TypeError, ValueError):
+                continue
+            if rank in range(1, 7) and lane in range(1, 7):
+                found.append((rank, lane))
+        found.sort()
+        if len(found) < 3:
+            return None
+        return [lane for rank, lane in found]
+
 
 class _DatabaseConnection:
     """Small SQLite/PostgreSQL compatibility layer for the app's simple SQL."""
@@ -383,6 +439,57 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         except (sqlite3.Error, ValueError, TypeError):
             return False
 
+
+    async def refresh_boaters_results(self, limit: int = 50):
+        """Fetch saved prediction results from BOATERS and evaluate available races."""
+        if not self._db_available:
+            return {"fetched": 0, "evaluated": 0, "source": "BOATERS", "error": "database_unavailable"}
+        with self._db_connect() as db:
+            rows = db.execute("""
+                SELECT race_date, venue_code, race_no
+                FROM race_predictions
+                ORDER BY race_date DESC, venue_code, race_no
+                LIMIT ?
+            """, (max(1, min(int(limit), 200)),)).fetchall()
+
+        fetched = evaluated = 0
+        errors = []
+        async with httpx.AsyncClient(timeout=15.0, follow_redirects=True,
+                                     headers={"User-Agent": "Mozilla/5.0 (compatible; BOATAI/1.0)"}) as client:
+            for race_date, venue_code, race_no in rows:
+                try:
+                    slug = BOATERS_SLUGS.get(int(venue_code))
+                    if not slug:
+                        continue
+                    date_text = str(race_date)
+                    if len(date_text) != 8:
+                        continue
+                    url = f"https://boaters-boatrace.com/race/{slug}/{date_text[:4]}-{date_text[4:6]}-{date_text[6:]}/{int(race_no)}R/race-result"
+                    response = await client.get(url)
+                    if response.status_code == 404:
+                        continue
+                    response.raise_for_status()
+                    parser = _BoatersTableParser()
+                    parser.feed(response.text)
+                    order = parser.finish_order()
+                    if not order:
+                        continue
+                    result_data = {
+                        "racers": {
+                            str(lane): {"entry_number": lane, "place_number": rank}
+                            for rank, lane in enumerate(order, start=1)
+                        },
+                        "source": "BOATERS",
+                        "source_url": url,
+                    }
+                    if self._save_race_result(date_text, str(venue_code), int(race_no), result_data):
+                        fetched += 1
+                        if self._evaluate_saved_prediction(date_text, str(venue_code), int(race_no), result_data):
+                            evaluated += 1
+                except (httpx.HTTPError, ValueError, TypeError) as exc:
+                    errors.append(f"{venue_code}-{race_no}: {type(exc).__name__}")
+        return {"fetched": fetched, "evaluated": evaluated, "source": "BOATERS",
+                "errors": errors[:10]}
 
     def get_prediction_audit(self, limit: int = 50):
         """Return recent predictions with result/evaluation state for manual diagnosis."""
