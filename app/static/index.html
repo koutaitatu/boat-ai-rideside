@@ -488,11 +488,7 @@ async function loadLive(timeoutMs=8000){
 }
 function syncOddsAutoRefresh(){
   if(oddsRefreshTimer){clearInterval(oddsRefreshTimer);oddsRefreshTimer=null}
-  if(document.getElementById('oddsMode').value==='auto'){
-    oddsRefreshTimer=setInterval(()=>{
-      if(!oddsFetchInProgress && getHeads().length) loadOdds(true);
-    },60000);
-  }
+  // Official BOAT RACE odds are refreshed only on explicit user request.
 }
 function changeOddsMode(){
   const mode=document.getElementById('oddsMode').value;
@@ -503,8 +499,8 @@ function changeOddsMode(){
     help.textContent='手動モードです。買い目=オッズ を1行ずつ入力してください。入力した値だけで合成オッズを計算します。';
     status.textContent='手動入力モードです。自動更新は停止中です。';
   }else{
-    help.textContent='自動モードです。無料公開オッズミラーを5分ごとに確認します。公開元の更新は約30分間隔です。手入力した値は自動取得値より優先します。';
-    status.textContent='自動取得モードです。60秒ごとに公開ミラーを確認します（公開元の更新は約30分間隔）。';
+    help.textContent='自動取得モードです。「オッズ取得」または「予想作成」を押した時にBOAT RACE公式サイトから取得します。自動連続更新は行いません。手入力した値は取得値より優先します。';
+    status.textContent='公式3連単オッズ取得モードです。必要なときにボタンを押して取得してください。';
   }
   syncOddsAutoRefresh();
 }
