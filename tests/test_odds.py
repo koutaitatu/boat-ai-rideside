@@ -110,3 +110,32 @@ def test_parse_lamrongol_v3_rejects_wrong_race_and_date():
         "trifecta_odds": {"1": {"2": {"3": 5.0}}},
     }]}
     assert parse_lamrongol_odds_payload(payload, 15, 10, [1]) is None
+
+
+def test_parse_boatracecsv_realtime_trifecta_csv():
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+    from app.providers.boatrace_odds import parse_boatracecsv_odds_csv
+
+    race_code = datetime.now(ZoneInfo("Asia/Tokyo")).strftime("%Y%m%d") + "1510"
+    csv_text = (
+        "レースコード,レース日,レース場,レース回,締切時刻,取得日時,3連単_1-2-3,3連単_1-2-4,3連単_1-3-2\n"
+        f"{race_code},2026-12-07,15,10,21:00,2026-12-07T20:55:00+09:00,4.2,0.0,8.5\n"
+    )
+    result = parse_boatracecsv_odds_csv(csv_text, 15, 10, [1])
+    assert result is not None
+    assert result["odds"] == {"1-2-3": 4.2, "1-3-2": 8.5}
+    assert result["candidate_count"] == 14
+    assert result["priced_ticket_count"] == 2
+    assert result["missing_odds_count"] == 12
+    assert "確定オッズではありません" in result["warning"]
+
+
+def test_parse_boatracecsv_realtime_trifecta_csv_rejects_other_race():
+    from app.providers.boatrace_odds import parse_boatracecsv_odds_csv
+
+    csv_text = (
+        "レースコード,取得日時,3連単_1-2-3\n"
+        "200001011501,2000-01-01T12:00:00+09:00,5.0\n"
+    )
+    assert parse_boatracecsv_odds_csv(csv_text, 15, 1, [1]) is None
