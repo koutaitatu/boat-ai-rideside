@@ -49,6 +49,10 @@ button.venue-tile.selected{background:#eaf1ff;border-color:#175cd3;color:#17417e
 .race-actions button{background:#fff;color:#20242c;border:1px solid #3b3b3b;border-radius:24px;padding:10px 4px;font-size:13px}
 .race-actions button.primary-action{background:#175cd3;color:#fff;border-color:#175cd3}
 .daily-race.selected-race{border:2px solid #175cd3}
+.main-tabs{position:sticky;top:0;z-index:100;background:rgba(244,246,250,.96);backdrop-filter:blur(10px);display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;padding:9px 0;margin:0 0 10px}
+.main-tab{background:#e8eef8;color:#17417e;padding:11px 5px;border:1px solid #d3deee;border-radius:10px;font-size:14px}
+.main-tab.active{background:#175cd3;color:#fff;border-color:#175cd3}
+[data-panel][hidden]{display:none!important}
 .race-pagination{display:flex;align-items:center;justify-content:center;gap:7px;flex-wrap:wrap;margin:12px 0 4px}
 .race-pagination button{min-width:42px;padding:9px 12px}
 .race-pagination button:disabled{opacity:.35}
@@ -62,7 +66,8 @@ button.venue-tile.selected{background:#eaf1ff;border-color:#175cd3;color:#17417e
 .racer-stats-panel{padding:12px;background:#f7f9fc;border-top:1px solid #e1e6ef;overflow-x:auto}.stats-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin:8px 0 12px}.stats-cell{background:#fff;border:1px solid #e2e7ef;border-radius:8px;padding:8px 5px;text-align:center}.stats-cell strong{display:block;font-size:18px}.stats-cell small{font-size:11px;color:#667085}.stats-table{width:100%;border-collapse:collapse;font-size:12px}.stats-table th,.stats-table td{padding:7px;border-bottom:1px solid #e2e7ef;text-align:center;white-space:nowrap}</style></head>
 <body><div class="wrap">
 <div class="card"><h1>🚤 BOAT AI — RIDE SIDE</h1><p class="muted">全国24場・全12R対応 / RIDE SIDE予想支援</p><div class="status">当日データは非公式APIから取得します。更新遅延・欠損があるため、必ず公式情報と照合してください。</div><p class="muted">データ提供：<a href="https://boatraceopenapi.github.io/" target="_blank" rel="noopener">Boatrace Open API（非公式）</a></p><p class="muted">当地勝率・ボート2連率も出走表から取得。選手個人のコース別成績は別途取得が必要です。</p></div>
-<div class="card"><h2>レース情報</h2>
+<nav class="main-tabs" aria-label="画面切り替え"><button type="button" class="main-tab active" data-tab="race" onclick="switchMainTab('race')">レース</button><button type="button" class="main-tab" data-tab="ai" onclick="switchMainTab('ai')">AI予想</button><button type="button" class="main-tab" data-tab="odds" onclick="switchMainTab('odds')">オッズ</button><button type="button" class="main-tab" data-tab="audit" onclick="switchMainTab('audit')">検証</button></nav>
+<div class="card" data-panel="race"><h2>レース情報</h2>
 <div class="grid">
 <div style="grid-column:span 2"><label>競艇場（コード・名称）</label>
 <button type="button" class="venue-open" onclick="openVenuePicker()"><span id="venueDisplay">15｜丸亀</span><span>競艇場を選択 ▾</span></button>
@@ -74,11 +79,11 @@ button.venue-tile.selected{background:#eaf1ff;border-color:#175cd3;color:#17417e
 <div class="race-tabs" id="raceTabs" role="group" aria-label="レース番号">
 <button type="button" class="race-tab" data-race="1" onclick="selectRaceAndLoad(1,'boats')">1R</button><button type="button" class="race-tab" data-race="2" onclick="selectRaceAndLoad(2,'boats')">2R</button><button type="button" class="race-tab" data-race="3" onclick="selectRaceAndLoad(3,'boats')">3R</button><button type="button" class="race-tab" data-race="4" onclick="selectRaceAndLoad(4,'boats')">4R</button><button type="button" class="race-tab" data-race="5" onclick="selectRaceAndLoad(5,'boats')">5R</button><button type="button" class="race-tab" data-race="6" onclick="selectRaceAndLoad(6,'boats')">6R</button><button type="button" class="race-tab" data-race="7" onclick="selectRaceAndLoad(7,'boats')">7R</button><button type="button" class="race-tab" data-race="8" onclick="selectRaceAndLoad(8,'boats')">8R</button><button type="button" class="race-tab" data-race="9" onclick="selectRaceAndLoad(9,'boats')">9R</button><button type="button" class="race-tab active" data-race="10" onclick="selectRaceAndLoad(10,'boats')">10R</button><button type="button" class="race-tab" data-race="11" onclick="selectRaceAndLoad(11,'boats')">11R</button><button type="button" class="race-tab" data-race="12" onclick="selectRaceAndLoad(12,'boats')">12R</button>
 </div></div>
-<div class="card" id="dailyRaceCard"><div class="race-list-head"><h2>本日のレース一覧</h2><button type="button" class="secondary" onclick="loadVenueRaces()">更新</button></div><p class="muted" id="dailyRaceStatus">競艇場を選ぶと1R〜12Rの出走表を表示します。</p><div id="dailyRaceList"></div><div id="racePagination" class="race-pagination" aria-label="レース一覧ページ"></div></div>
-<div class="card" id="historicalStatsCard"><h2>実績データ・3連対率</h2><p class="muted" id="historicalStatsStatus">レース一覧の「連対率・展開」を押すと、6艇の過去成績を表示します。</p><div id="historicalStatsTable"></div><p class="muted">データ提供：<a href="https://boatrace-db.jp/" target="_blank" rel="noopener">艇愛ボートレースDB</a>（日次更新・非公式集計）</p></div>
+<div class="card" id="dailyRaceCard" data-panel="race"><div class="race-list-head"><h2>本日のレース一覧</h2><button type="button" class="secondary" onclick="loadVenueRaces()">更新</button></div><p class="muted" id="dailyRaceStatus">競艇場を選ぶと1R〜12Rの出走表を表示します。</p><div id="dailyRaceList"></div><div id="racePagination" class="race-pagination" aria-label="レース一覧ページ"></div></div>
+<div class="card" id="historicalStatsCard" data-panel="race"><h2>実績データ・3連対率</h2><p class="muted" id="historicalStatsStatus">レース一覧の「連対率・展開」を押すと、6艇の過去成績を表示します。</p><div id="historicalStatsTable"></div><p class="muted">データ提供：<a href="https://boatrace-db.jp/" target="_blank" rel="noopener">艇愛ボートレースDB</a>（日次更新・非公式集計）</p></div>
 <div id="venueModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="venueModalTitle" onclick="if(event.target===this)closeVenuePicker()">
 <div class="venue-modal"><div class="modal-head"><h2 id="venueModalTitle">競艇場を選択</h2><button type="button" class="modal-close" onclick="closeVenuePicker()" aria-label="閉じる">×</button></div><p class="muted">全国24場から選択してください</p><div id="venueGrid" class="venue-grid"></div></div></div>
-<div class="card"><h2>頭候補の選び方</h2>
+<div class="card" data-panel="ai"><h2>頭候補の選び方</h2>
 <label for="headMode">選択モード</label>
 <select id="headMode" onchange="changeHeadMode()" style="width:100%;padding:12px;border:1px solid #ccd5e2;border-radius:8px;font-size:15px">
 <option value="manual" selected>手動選択（自分で選ぶ）</option>
@@ -96,8 +101,8 @@ button.venue-tile.selected{background:#eaf1ff;border-color:#175cd3;color:#17417e
 <p class="muted" id="headStatus">手動選択モードです。</p>
 <div id="scenarioStatus" class="card" style="margin-top:12px;background:#f7f9fc"><strong>展開確率（AI参考推定）</strong><p class="muted">AI自動選定を実行すると、1号艇の逃げと2〜6号艇のまくりシナリオを表示します。</p></div>
 </div>
-<div class="card"><h2>6艇データ</h2><div class="grid" id="boats"></div></div>
-<div class="card"><h2>3連単オッズの取得方法</h2>
+<div class="card" data-panel="ai"><h2>6艇データ</h2><div class="grid" id="boats"></div></div>
+<div class="card" data-panel="odds"><h2>3連単オッズの取得方法</h2>
 <label for="oddsMode">入力方法</label>
 <select id="oddsMode" onchange="changeOddsMode()" style="width:100%;padding:12px;border:1px solid #ccd5e2;border-radius:8px;font-size:15px">
 <option value="auto" selected>自動取得（無料公開オッズミラー）</option>
@@ -112,11 +117,11 @@ button.venue-tile.selected{background:#eaf1ff;border-color:#175cd3;color:#17417e
 <div class="actions" id="oddsAutoActions"><button class="secondary" onclick="loadOdds()">今すぐ自動取得・更新</button><button class="secondary" onclick="clearOdds()">オッズ入力をクリア</button></div>
 <p class="muted" id="oddsStatus">自動取得モードです。必要なら手動入力に切り替えられます。</p>
 </div>
-<div class="actions"><button class="secondary" onclick="loadLive()">当日データを取得</button><button onclick="analyze()">RIDE SIDE予想を作成</button><button class="secondary" onclick="showAll()">頭ごとの14点を確認</button></div>
-<div class="card"><h2>結果</h2><pre id="result">ここに結果が表示されます。</pre></div>
+<div class="actions" data-panel="ai"><button class="secondary" onclick="loadLive()">当日データを取得</button><button onclick="analyze()">RIDE SIDE予想を作成</button><button class="secondary" onclick="showAll()">頭ごとの14点を確認</button></div>
+<div class="card" data-panel="ai"><h2>結果</h2><pre id="result">ここに結果が表示されます。</pre></div>
 </div>
 
-<section class="card" style="margin:20px 0;padding:18px">
+<section class="card" data-panel="audit" style="margin:20px 0;padding:18px">
   <h2>AI予想・結果 自動検証</h2>
   <p class="muted">保存したAI予想と確定結果の照合状況を確認します。</p>
   <button type="button" onclick="loadPredictionAudit()">検証状況を更新</button>
@@ -181,6 +186,11 @@ async function refreshVenueStatuses(){
 function closeVenuePicker(){document.getElementById('venueModal').classList.remove('show')}
 document.addEventListener('keydown',event=>{if(event.key==='Escape')closeVenuePicker()});
 
+function switchMainTab(name){
+  document.querySelectorAll(".main-tab").forEach(button=>button.classList.toggle("active",button.dataset.tab===name));
+  document.querySelectorAll("[data-panel]").forEach(panel=>{panel.hidden=panel.dataset.panel!==name});
+  window.scrollTo({top:0,behavior:"smooth"});
+}
 let racePage=1;
 const racesPerPage=3;
 function updateRacePagination(){
