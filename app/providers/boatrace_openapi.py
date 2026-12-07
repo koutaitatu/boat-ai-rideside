@@ -701,6 +701,8 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 "status": "結果確定" if result_data else "発売前・発売中",
                 "has_preview": bool(preview),
                 "has_result": bool(result_data),
+                "actual_order": self._extract_actual_order(result_data) if result_data else None,
+                "result_data": result_data if result_data else None,
                 "racers": entries,
             })
         return {"date": today, "venue": stadium_no, "races": result, "source": "Boatrace Open API (非公式)", "warning": "更新遅延・欠損の可能性があります。締切・結果は公式情報で確認してください。"}
