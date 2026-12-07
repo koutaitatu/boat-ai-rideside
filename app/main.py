@@ -60,6 +60,17 @@ def analyze(req: AnalyzeRequest):
     candidates = candidate_tickets(req.heads)
     priced = priced_tickets(candidates, req.odds)
     total = round(combined_odds(priced), 4) if priced else None
+    missing_odds = len(candidates) - len(priced)
+    if not priced or missing_odds > 0:
+        judgement = "判定保留"
+        judgement_reason = "買い目のオッズが不足しています。未取得オッズを補完・推測せず、全点確認後に再判定してください。"
+    elif total is None or total < req.target_combined_odds:
+        judgement = "見送り候補"
+        judgement_reason = "合成オッズが設定目標に届いていません。"
+    else:
+        judgement = "条件クリア・最終確認へ"
+        judgement_reason = "合成オッズの目標を満たしました。展示・ST・進入・直前情報を確認して最終判断してください。"
+
     return {
         "venue": req.race.venue,
         "race_no": req.race.race_no,
@@ -73,7 +84,12 @@ def analyze(req: AnalyzeRequest):
         "combined_odds": total,
         "target_combined_odds": req.target_combined_odds,
         "target_reached": total is not None and total >= req.target_combined_odds,
-        "missing_odds_count": len(candidates) - len(priced),
+        "missing_odds_count": missing_odds,
+        "race_judgement": {
+            "status": judgement,
+            "reason": judgement_reason,
+            "type": "暫定的な合成オッズ判定（BOATERS絞り込み型AIの再現ではありません）"
+        },
         "note": "Only odds supplied in this request are used. Missing odds are never guessed."
     }
 
