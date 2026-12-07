@@ -34,3 +34,39 @@ def test_parse_skips_unavailable_cells_without_guessing():
 def test_parser_rejects_unrecognized_page_structure():
     with pytest.raises(ProviderNotConfigured):
         parse_trifecta_odds_html('<html><body>ページ構造変更</body></html>')
+
+
+
+def test_parse_published_mirror_odds_for_selected_rideside_tickets():
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+    from app.providers.boatrace_odds import parse_published_odds_payload
+
+    today = datetime.now(ZoneInfo("Asia/Tokyo")).strftime("%Y%m%d")
+    payload = {
+        "date": today,
+        "fetched_at": "2026-12-07T20:45:00+09:00",
+        "races": {
+            "15-10": {
+                "at": "20:44",
+                "trifecta": {
+                    "1-2-3": 4.2,
+                    "1-2-4": 0,
+                    "1-3-2": "8.5",
+                },
+            }
+        },
+    }
+    result = parse_published_odds_payload(payload, 15, 10, [1])
+    assert result is not None
+    assert result["odds"] == {"1-2-3": 4.2, "1-3-2": 8.5}
+    assert result["candidate_count"] == 14
+    assert result["priced_ticket_count"] == 2
+    assert result["missing_odds_count"] == 12
+
+
+def test_parse_published_mirror_rejects_wrong_date_and_never_guesses():
+    from app.providers.boatrace_odds import parse_published_odds_payload
+
+    payload = {"date": "20000101", "races": {"15-10": {"trifecta": {"1-2-3": 9.9}}}}
+    assert parse_published_odds_payload(payload, 15, 10, [1]) is None
