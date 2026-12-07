@@ -175,12 +175,15 @@ def parse_race_payload(payload: dict, stadium_no: int, race_no: int):
 class BoatRaceOpenAPIProvider(RaceDataProvider):
     """Unofficial public feed with a short in-process cache."""
 
-    def __init__(self, timeout: float = 12.0, cache_seconds: int = 180):
+    def __init__(self, timeout: float = 8.0, cache_seconds: int = 600):
         self.timeout = timeout
+        # The upstream feed refreshes about every 10 minutes; cache one daily
+        # payload across venue/race selections instead of downloading it repeatedly.
         self.cache_seconds = cache_seconds
         self._payload = None
         self._payload_date = None
         self._loaded_at = 0.0
+        self._payload_lock = asyncio.Lock()
         self._racer_stats_cache = {}
         self._history_fetch_lock = asyncio.Lock()
         self._history_last_fetch = 0.0
@@ -574,29 +577,42 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         return status
 
     async def _load_payload(self, date: str):
-        now = monotonic()
-        if (
-            self._payload is not None
-            and self._payload_date == date
-            and now - self._loaded_at < self.cache_seconds
-        ):
-            return self._payload
+        def cached_payload():
+            now = monotonic()
+            if (
+                self._payload is not None
+                and self._payload_date == date
+                and now - self._loaded_at < self.cache_seconds
+            ):
+                return self._payload
+            return None
 
-        url = f"{BASE_URL}/{date[:4]}/{date}.json"
-        try:
-            async with httpx.AsyncClient(timeout=self.timeout) as client:
-                response = await client.get(url)
-                response.raise_for_status()
-                payload = response.json()
-        except (httpx.HTTPError, ValueError) as exc:
-            raise ProviderNotConfigured(f"公開データを取得できませんでした: {exc}") from exc
+        cached = cached_payload()
+        if cached is not None:
+            return cached
 
-        if not isinstance(payload, dict):
-            raise ProviderNotConfigured("公開データの形式が正しくありません。")
-        self._payload = payload
-        self._payload_date = date
-        self._loaded_at = now
-        return payload
+        # Coalesce simultaneous requests from the venue picker, race list and
+        # AI screen into one upstream download for the same date.
+        async with self._payload_lock:
+            cached = cached_payload()
+            if cached is not None:
+                return cached
+
+            url = f"{BASE_URL}/{date[:4]}/{date}.json"
+            try:
+                async with httpx.AsyncClient(timeout=self.timeout) as client:
+                    response = await client.get(url)
+                    response.raise_for_status()
+                    payload = response.json()
+            except (httpx.HTTPError, ValueError) as exc:
+                raise ProviderNotConfigured(f"公開データを取得できませんでした: {exc}") from exc
+
+            if not isinstance(payload, dict):
+                raise ProviderNotConfigured("公開データの形式が正しくありません。")
+            self._payload = payload
+            self._payload_date = date
+            self._loaded_at = monotonic()
+            return payload
 
     async def _load(self, venue: str, race_no: int):
         try:
