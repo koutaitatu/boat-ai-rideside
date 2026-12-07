@@ -111,13 +111,14 @@ button.venue-tile.selected{background:#eaf1ff;border-color:#175cd3;color:#17417e
 <div id="scenarioStatus" class="card" style="margin-top:12px;background:#f7f9fc"><strong>展開確率（AI参考推定）</strong><p class="muted">AI自動選定を実行すると、1号艇の逃げと2〜6号艇のまくりシナリオを表示します。</p></div>
 </div>
 <div class="card" data-panel="ai"><h2>6艇データ</h2><div class="grid" id="boats"></div></div>
-<div class="card" data-panel="ai"><h2>直前情報・スタート展示</h2><p class="muted" id="previewStatus">「当日データを取得」を押すと、公開済みの直前情報を表示します。</p><div id="previewWeather"></div><div id="previewStart"></div><p class="preview-note" id="previewNote">スタート展示の進入・STは本番と異なる場合があります。公式情報も確認してください。</p></div>\n<div class="card" data-panel="odds"><h2>3連単オッズの取得方法</h2>
+<div class="card" data-panel="ai"><h2>直前情報・スタート展示</h2><p class="muted" id="previewStatus">「当日データを取得」を押すと、公開済みの直前情報を表示します。</p><div id="previewWeather"></div><div id="previewStart"></div><p class="preview-note" id="previewNote">スタート展示の進入・STは本番と異なる場合があります。公式情報も確認してください。</p></div>
+<div class="card" data-panel="odds"><h2>3連単オッズの取得方法</h2>
 <label for="oddsMode">入力方法</label>
 <select id="oddsMode" onchange="changeOddsMode()" style="width:100%;padding:12px;border:1px solid #ccd5e2;border-radius:8px;font-size:15px">
-<option value="auto" selected>自動取得（無料公開オッズミラー）</option>
+<option value="auto" selected>自動取得（BOAT RACE公式サイト）</option>
 <option value="manual">手動入力（自分でオッズを入力）</option>
 </select>
-<p class="muted" id="oddsModeHelp">自動モードでは5分ごとに公開ミラーを確認します。公開元の更新は約30分間隔のため、最新オッズがすぐ反映されるとは限りません。「今すぐ自動取得・更新」でも確認できます。取得値の修正・追加も可能です。</p>
+<p class="muted" id="oddsModeHelp">公式サイトから、ボタンを押した時に一度だけ取得します。自動連続更新は行いません。取得値の修正・追加も可能です。</p>
 <p class="muted">手動入力形式：買い目=オッズ を1行ずつ。例：4-5-1=8.2</p>
 <div class="status" style="margin:10px 0">Safari取り込み：公式3連単オッズ画面でブックマークレットを実行し、120通りをコピーしてから、ここでクリップボードから取り込めます。</div>
 <div class="actions"><button class="secondary" onclick="copyOddsBookmarklet()">Safari用ブックマークレットをコピー</button><button class="secondary" onclick="importOddsFromClipboard()">クリップボードから取り込む</button></div>
