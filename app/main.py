@@ -29,6 +29,7 @@ def rank(req: Race, count: int = Query(default=2, ge=1, le=6)):
     """Return a provisional ranking and the requested number of top head candidates."""
     ranking = rank_boats(req.boats)
     scenarios = estimate_race_scenarios(req.boats, ranking)
+    provider.save_race_prediction(req, ranking, scenarios)
     return {
         "boat_ranking": ranking,
         "scenario_probabilities": scenarios,
@@ -82,6 +83,10 @@ def history_storage_status():
 @app.get("/api/history/results/storage")
 def race_result_storage_status():
     return provider.get_race_result_storage_status()
+
+@app.get("/api/history/performance")
+def prediction_performance():
+    return provider.get_prediction_performance()
 
 @app.get("/api/race/{venue}/{race_no}/statistics")
 async def race_statistics(venue: str, race_no: int):
