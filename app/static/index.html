@@ -44,7 +44,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#101828;color:#e6edf7
 </div>
 <div class="card"><h2>6艇データ</h2><div class="grid" id="boats"></div></div>
 <div class="card"><h2>オッズ入力（任意）</h2><p class="muted">買い目ごとに「買い目=オッズ」を1行ずつ入力。例：4-5-1=8.2</p><textarea id="odds" rows="5" style="width:100%;box-sizing:border-box;padding:10px;border:1px solid #ccd5e2;border-radius:8px;font:14px monospace" placeholder="4-5-1=8.2&#10;4-6-2=12.5"></textarea></div>
-<div class="actions"><button class="secondary" onclick="loadLive()">当日データを取得</button><button onclick="analyze()">RIDE SIDE予想を作成</button><button class="secondary" onclick="showAll()">頭ごとの14点を確認</button></div>
+<div class="actions"><button class="secondary" onclick="loadLive()">当日データを取得</button><button class="secondary" onclick="loadOdds()">3連単オッズを自動取得</button><button onclick="analyze()">RIDE SIDE予想を作成</button><button class="secondary" onclick="showAll()">頭ごとの14点を確認</button></div>
 <div class="card"><h2>結果</h2><pre id="result">ここに結果が表示されます。</pre></div>
 </div>
 <script>
@@ -87,7 +87,7 @@ async function onAiCountChange(){
   catch(e){checks.forEach(x=>x.disabled=false)}
 }
 document.getElementById('aiCountWrap').style.display='none';
-function getOdds(){const out={};for(const line of document.getElementById('odds').value.split(/\n/)){const p=line.trim().split('=');if(p.length===2&&p[0].trim()&&Number(p[1])>1)out[p[0].trim()]=Number(p[1]);}return out}
+function getOdds(){const out={};for(const line of document.getElementById('odds').value.split(/\n/)){const p=line.trim().split('=');if(p.length===2&&p[0].trim()&&Number(p[1])>=1)out[p[0].trim()]=Number(p[1]);}return out}
 function raceData(){return {venue:document.getElementById('venue').value,race_no:Number(document.getElementById('race').value),boats:Array.from({length:6},(_,j)=>{let i=j+1;const num=id=>{const v=document.getElementById(id+i).value;return v===''?null:Number(v)};return {boat:i,racer:document.getElementById('name'+i).value,racer_number:racerNumbers[i]||null,racer_win_rate:num('r')??0,local_win_rate:num('l')??0,motor_win_rate:num('m')??0,boat_win_rate:num('b')??0,course_win_rate:num('c')??0,exhibition_time:num('e'),start_timing:num('s')}})}}
 const racerNumbers={};
 async function loadLive(){
@@ -116,6 +116,24 @@ async function loadLive(){
     // This provider does not publish live odds; preserve manually entered odds.
     result.textContent='取得完了：'+raceData.boats.length+'艇。3連単オッズは手入力してください。\\n'+(data.warning||'')+'\\n必要に応じて頭候補を選び、「RIDE SIDE予想を作成」を押してください。';
   }catch(e){result.textContent='取得できませんでした：'+e.message}
+}
+async function loadOdds(){
+  const mode=document.getElementById('headMode').value;
+  if(mode==='auto'){try{await chooseAiHeads()}catch(e){return}}
+  const selected=getHeads();
+  if(!selected.length){document.getElementById('result').textContent='先に頭候補を1艇以上選んでください。';return}
+  const result=document.getElementById('result');
+  result.textContent='公式3連単オッズを取得中...';
+  const params=new URLSearchParams();
+  selected.forEach(h=>params.append('heads',String(h)));
+  try{
+    const response=await fetch('/api/odds/'+encodeURIComponent(document.getElementById('venue').value)+'/'+encodeURIComponent(document.getElementById('race').value)+'?'+params.toString());
+    const data=await response.json();
+    if(!response.ok) throw new Error(data.detail||'オッズ取得に失敗しました');
+    const lines=Object.entries(data.odds||{}).map(([ticket,odd])=>ticket+'='+odd);
+    document.getElementById('odds').value=lines.join('\\n');
+    result.textContent='3連単オッズ取得完了\\n取得時刻：'+data.fetched_at+'\\n取得元：'+data.source+'\\n買い目候補：'+data.candidate_count+'点\\nオッズ取得：'+data.priced_ticket_count+'点\\n未取得：'+data.missing_odds_count+'点\\n\\n'+data.warning+'\\n\\n続けて「RIDE SIDE予想を作成」を押してください。';
+  }catch(e){result.textContent='オッズを取得できませんでした：'+e.message+'\\n公式画面で確認するか、手入力してください。'}
 }
 async function analyze(){
 const mode=document.getElementById('headMode').value;
