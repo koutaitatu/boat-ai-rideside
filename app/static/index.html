@@ -257,11 +257,15 @@ async function loadVenueRaces(){
     const cacheKey=venue+':'+date;
     let data=venueRaceCache.get(cacheKey);
     if(!data || Date.now()-data.savedAt>120000){
-      const response=await fetch('/api/venue/'+encodeURIComponent(venue)+'/races/today?date='+date);
-      data=await response.json();
-      if(!response.ok) throw new Error(data.detail||'取得に失敗しました');
-      venueRaceCache.set(cacheKey,{...data,savedAt:Date.now()});
-      data=venueRaceCache.get(cacheKey);
+      const controller=new AbortController();
+      const timeoutId=setTimeout(()=>controller.abort(),12000);
+      try{
+        const response=await fetch('/api/venue/'+encodeURIComponent(venue)+'/races/today?date='+date,{signal:controller.signal});
+        data=await response.json();
+        if(!response.ok) throw new Error(data.detail||'取得に失敗しました');
+        venueRaceCache.set(cacheKey,{...data,savedAt:Date.now()});
+        data=venueRaceCache.get(cacheKey);
+      }finally{clearTimeout(timeoutId)}
     }
     if(requestId!==raceLoadRequestId || venue!==document.getElementById('venue').value || date!==selectedRaceDate()) return;
     if(!data.races?.length){status.textContent='本日の出走表はまだ公開されていません。';return}
@@ -296,7 +300,7 @@ async function loadVenueRaces(){
     updateRacePagination();
   }catch(error){
     if(requestId!==raceLoadRequestId) return;
-    status.textContent=venueName+'のレース一覧を取得できませんでした：'+error.message;
+    status.textContent=venueName+'のレース一覧を取得できませんでした：'+(error.name==='AbortError'?'通信が12秒でタイムアウトしました':error.message)+'。更新ボタンでもう一度試してください。';
   }
 }
 
