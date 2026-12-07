@@ -49,7 +49,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#101828;color:#e6edf7
 <option value="auto" selected>自動取得（公開データ → 公式ページ）</option>
 <option value="manual">手動入力（自分でオッズを入力）</option>
 </select>
-<p class="muted" id="oddsModeHelp">自動取得を選ぶと、予想作成時にオッズを取得します。下の欄で取得値の修正・追加もできます。</p>
+<p class="muted" id="oddsModeHelp">自動モードでは60秒ごとに自動更新します。「今すぐ更新」ボタンでも好きなタイミングで更新できます。取得値の修正・追加も可能です。</p>
 <p class="muted">手動入力形式：買い目=オッズ を1行ずつ。例：4-5-1=8.2</p>
 <textarea id="odds" rows="7" style="width:100%;box-sizing:border-box;padding:10px;border:1px solid #ccd5e2;border-radius:8px;font:14px monospace" placeholder="4-5-1=8.2&#10;4-6-2=12.5"></textarea>
 <div class="actions" id="oddsAutoActions"><button class="secondary" onclick="loadOdds()">今すぐ自動取得・更新</button><button class="secondary" onclick="clearOdds()">オッズ入力をクリア</button></div>
@@ -129,6 +129,16 @@ async function loadLive(){
     result.textContent='取得完了：'+raceData.boats.length+'艇。3連単オッズは手入力してください。\n'+(data.warning||'')+'\n必要に応じて頭候補を選び、「RIDE SIDE予想を作成」を押してください。';
   }catch(e){result.textContent='取得できませんでした：'+e.message}
 }
+let oddsRefreshTimer=null;
+let oddsFetchInProgress=false;
+function syncOddsAutoRefresh(){
+  if(oddsRefreshTimer){clearInterval(oddsRefreshTimer);oddsRefreshTimer=null}
+  if(document.getElementById('oddsMode').value==='auto'){
+    oddsRefreshTimer=setInterval(()=>{
+      if(!oddsFetchInProgress && getHeads().length) loadOdds(true);
+    },60000);
+  }
+}
 function changeOddsMode(){
   const mode=document.getElementById('oddsMode').value;
   const help=document.getElementById('oddsModeHelp');
@@ -136,21 +146,24 @@ function changeOddsMode(){
   document.getElementById('oddsAutoActions').style.display=mode==='auto'?'flex':'none';
   if(mode==='manual'){
     help.textContent='手動モードです。買い目=オッズ を1行ずつ入力してください。入力した値だけで合成オッズを計算します。';
-    status.textContent='手動入力モードです。';
+    status.textContent='手動入力モードです。自動更新は停止中です。';
   }else{
-    help.textContent='自動モードです。予想作成時に公開データ→公式ページの順で取得します。取得できない場合は手入力値で続行できます。手入力した値は自動取得値より優先します。';
-    status.textContent='自動取得モードです。必要なら手動入力に切り替えられます。';
+    help.textContent='自動モードです。公開データ→公式ページの順で取得し、60秒ごとに自動更新します。「今すぐ自動取得・更新」ボタンでも更新できます。手入力した値は自動取得値より優先します。';
+    status.textContent='自動取得モードです。60秒ごとに自動更新します。';
   }
+  syncOddsAutoRefresh();
 }
 function clearOdds(){
   document.getElementById('odds').value='';
   document.getElementById('oddsStatus').textContent='オッズ欄をクリアしました。';
 }
 async function loadOdds(skipHeadSelection=false){
+  if(oddsFetchInProgress) return false;
+  oddsFetchInProgress=true;
   const headMode=document.getElementById('headMode').value;
   if(!skipHeadSelection && headMode==='auto'){try{await chooseAiHeads()}catch(e){return false}}
   const selected=getHeads();
-  if(!selected.length){document.getElementById('oddsStatus').textContent='先に頭候補を1艇以上選んでください。';return false}
+  if(!selected.length){document.getElementById('oddsStatus').textContent='先に頭候補を1艇以上選んでください。';oddsFetchInProgress=false;return false}
   const status=document.getElementById('oddsStatus');
   status.textContent='3連単オッズを自動取得中...';
   const params=new URLSearchParams();
@@ -169,6 +182,8 @@ async function loadOdds(skipHeadSelection=false){
   }catch(e){
     status.textContent='自動取得できませんでした：'+e.message+' 手動入力に切り替えて入力できます。';
     return false;
+  }finally{
+    oddsFetchInProgress=false;
   }
 }
 async function analyze(){
