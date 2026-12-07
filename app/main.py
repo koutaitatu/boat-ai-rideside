@@ -1,4 +1,4 @@
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Query
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pathlib import Path
@@ -24,14 +24,14 @@ def health():
     return {"status": "ok", "live_data": "unofficial_feed", "odds": "manual_entry_only"}
 
 @app.post("/api/rank")
-def rank(req: Race):
-    """Return the current provisional ranking for six supplied boats."""
+def rank(req: Race, count: int = Query(default=2, ge=1, le=6)):
+    """Return a provisional ranking and the requested number of top head candidates."""
     ranking = rank_boats(req.boats)
     return {
         "boat_ranking": ranking,
-        "recommended_heads": [row["boat"] for row in ranking[:2]],
-        "selection_limit": 2,
-        "note": "暫定スコアによる上位2艇です。的中確率ではありません。"
+        "recommended_heads": [row["boat"] for row in ranking[:count]],
+        "selection_limit": count,
+        "note": f"暫定スコアによる上位{count}艇です。的中確率ではありません。"
     }
 
 @app.post("/api/analyze")
