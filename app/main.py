@@ -666,10 +666,16 @@ async def venue_progress(venue: str, date: str | None = None):
 
 
 @app.get("/api/live/{venue}/{race_no}")
-async def live(venue: str, race_no: int):
+async def live(
+    venue: str, race_no: int,
+    date: str | None = None,
+    refresh: bool = False,
+):
     try:
         if hasattr(provider, "get_race_bundle"):
-            return await provider.get_race_bundle(venue, race_no)
+            return await provider.get_race_bundle(
+                venue, race_no, race_date=date, force_refresh=refresh
+            )
         race = await provider.get_race(venue, race_no)
         return {"race": race.model_dump(), "trifecta_odds": {}}
     except ProviderNotConfigured as exc:

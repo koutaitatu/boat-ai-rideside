@@ -1479,7 +1479,10 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             self._loaded_at = monotonic()
             return payload
 
-    async def _load(self, venue: str, race_no: int):
+    async def _load(
+        self, venue: str, race_no: int, race_date: str | None = None,
+        force_refresh: bool = False,
+    ):
         try:
             stadium_no = int(venue)
         except (TypeError, ValueError):
@@ -1487,8 +1490,15 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         if stadium_no not in range(1, 25) or race_no not in range(1, 13):
             raise ProviderNotConfigured("場コードは1〜24、レース番号は1〜12で指定してください。")
 
-        today = datetime.now(ZoneInfo("Asia/Tokyo")).strftime("%Y%m%d")
-        payload = await self._load_payload(today)
+        selected_date = race_date or datetime.now(ZoneInfo("Asia/Tokyo")).strftime("%Y%m%d")
+        if not re.fullmatch(r"\\d{8}", selected_date):
+            raise ProviderNotConfigured("日付はYYYYMMDD形式で指定してください。")
+        try:
+            datetime.strptime(selected_date, "%Y%m%d")
+        except ValueError as exc:
+            raise ProviderNotConfigured("指定された日付が正しくありません。") from exc
+
+        payload = await self._load_payload(selected_date, force_refresh=force_refresh)
         return parse_race_payload(payload, stadium_no, race_no)
 
 
@@ -2114,8 +2124,13 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         race, _ = await self._load(venue, race_no)
         return race
 
-    async def get_race_bundle(self, venue: str, race_no: int):
-        race, trifecta_odds = await self._load(venue, race_no)
+    async def get_race_bundle(
+        self, venue: str, race_no: int, race_date: str | None = None,
+        force_refresh: bool = False,
+    ):
+        race, trifecta_odds = await self._load(
+            venue, race_no, race_date=race_date, force_refresh=force_refresh
+        )
         preview = {}
         try:
             race_payload = (
