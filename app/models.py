@@ -22,6 +22,7 @@ class Boat(BaseModel):
 class Race(BaseModel):
     venue: str
     race_no: int = Field(ge=1, le=12)
+    race_date: Optional[str] = None
     boats: list[Boat]
 
     @field_validator("boats")
