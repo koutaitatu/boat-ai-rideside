@@ -195,6 +195,7 @@ def get_safari_imported_odds(
         "race_odds_at": snapshot["fetched_at"],
         "source": "BOAT RACE公式画面（Safari連携）",
         "candidate_count": len(candidates),
+        "official_total_count": len(snapshot["odds"]),
         "priced_ticket_count": len(selected),
         "missing_odds_count": len(candidates) - len(selected),
         "odds": selected,
