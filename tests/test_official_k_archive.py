@@ -33,4 +33,4 @@ def test_parser_refuses_unrecognized_or_empty_file():
 
 def test_parser_refuses_invalid_cp932_bytes():
     with pytest.raises(UnicodeDecodeError):
-        parse_official_k_text(b"\\x81", date(2026, 11, 25))
+        parse_official_k_text(b"\x81", date(2026, 11, 25))
