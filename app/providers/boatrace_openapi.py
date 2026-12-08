@@ -1736,8 +1736,14 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     saved += 1
                     venue_counts[str(venue_no)] = venue_counts.get(str(venue_no), 0) + 1
                     actual = self._extract_actual_order(result_data)
-                    if actual and self._evaluate_saved_prediction(target, str(venue_no), race_no, result_data):
-                        evaluated += 1
+                    if actual:
+                        with self._db_connect() as db:
+                            check = db.execute(
+                                "SELECT 1 FROM race_evaluations WHERE race_date=? AND venue_code=? AND race_no=?",
+                                (target, str(venue_no), race_no),
+                            ).fetchone()
+                        if check:
+                            evaluated += 1
                 else:
                     skipped += 1
         return {
