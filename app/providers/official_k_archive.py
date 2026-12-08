@@ -11,7 +11,7 @@ _ROW = re.compile(
     r"(?P<boat>[1-6])\s+(?P<racer>\d{4})\s+"
     r"(?P<name>.+?)\s+(?P<motor>\d{1,2})\s+(?P<boat_no>\d{1,3})\s+"
     r"(?P<exhibition>\d+\.\d{2})\s+(?P<course>[1-6])\s+"
-    r"(?P<start>(?:F)?[+-]?\d+\.\d{2})(?:\s|$)"
+    r"(?P<start>(?:F)?[+-]?(?:\d+)?\.\d{2})(?:\s|$)"
 )
 
 
