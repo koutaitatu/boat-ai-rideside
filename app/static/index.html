@@ -208,7 +208,16 @@ for(let i=1;i<=6;i++){
   boats.insertAdjacentHTML('beforeend',`<div class="boat"><b>${i}号艇</b><label>選手名</label><input id="name${i}" value=""><label>展示進入コース</label><input id="p${i}" type="number" min="1" max="6" step="1" placeholder="未取得可"><label>全国勝率</label><input id="r${i}" type="number" step=".01" value="0"><label>当地勝率</label><input id="l${i}" type="number" step=".01" value="0"><label>モーター2連率</label><input id="m${i}" type="number" step=".01" value="0"><label>ボート2連率</label><input id="b${i}" type="number" step=".01" value="0"><label>選手コース勝率（手入力）</label><input id="c${i}" type="number" step=".01" value="0"><label>展示タイム</label><input id="e${i}" type="number" step=".001" placeholder="未入力可"><label>展示ST</label><input id="s${i}" type="number" step=".01" placeholder="未入力可"></div>`);
 }
 const venueNames={1:'桐生',2:'戸田',3:'江戸川',4:'平和島',5:'多摩川',6:'浜名湖',7:'蒲郡',8:'常滑',9:'津',10:'三国',11:'びわこ',12:'住之江',13:'尼崎',14:'鳴門',15:'丸亀',16:'児島',17:'宮島',18:'徳山',19:'下関',20:'若松',21:'芦屋',22:'福岡',23:'唐津',24:'大村'};
+const VENUE_STATUS_CACHE_KEY='boatAiVenueStatuses:v1';
 let venueStatusData={};
+let venueStatusSavedDate='';
+try{
+  const saved=JSON.parse(localStorage.getItem(VENUE_STATUS_CACHE_KEY)||'null');
+  if(saved&&saved.venues&&typeof saved.venues==='object'){
+    venueStatusData=saved.venues;
+    venueStatusSavedDate=String(saved.date||'');
+  }
+}catch(_){}
 let venueFilter='active';
 function venueInfo(code){return venueStatusData[String(code)]||null}
 function venueIsActive(info){return !!info && String(info.status||'').trim()!=='終了'}
@@ -300,24 +309,31 @@ let venueRefreshInFlight=false;
 async function refreshVenueStatuses(){
   if(venueRefreshInFlight)return;
   venueRefreshInFlight=true;
+  const requestedDate=selectedRaceDate();
+  const controller=new AbortController();
+  const timeoutId=setTimeout(()=>controller.abort(),12000);
   try{
-    const response=await fetch('/api/venues/today?date='+selectedRaceDate(),{cache:'no-store'});
+    const response=await fetch('/api/venues/today?date='+requestedDate,{cache:'no-store',signal:controller.signal});
     const data=await response.json();
     if(!response.ok)throw new Error(data.detail||'開催情報を取得できません');
+    if(requestedDate!==selectedRaceDate())return;
     venueStatusData=data.venues||{};
+    venueStatusSavedDate=String(data.date||requestedDate);
+    try{localStorage.setItem(VENUE_STATUS_CACHE_KEY,JSON.stringify({date:venueStatusSavedDate,venues:venueStatusData,savedAt:Date.now()}))}catch(_){}
     const entries=Object.keys(venueNames);
     const activeCount=entries.filter(code=>venueIsActive(venueInfo(code))).length;
     const todayCount=entries.filter(code=>!!venueInfo(code)).length;
-    // If all today's races are over, show today's venues rather than an empty active-only list.
     if(venueFilter==='active'&&activeCount===0&&todayCount>0)venueFilter='today';
     const dateLabel=data.date?('（'+data.date.slice(4,6)+'/'+data.date.slice(6,8)+'）'):'';
     document.getElementById('venueModalTitle').textContent='競艇場を選択'+dateLabel;
     document.querySelectorAll('[data-venue-filter]').forEach(button=>button.classList.toggle('active',button.dataset.venueFilter===venueFilter));
     renderVenueTiles();
   }catch(error){
-    document.getElementById('venueModalTitle').textContent='競艇場を選択（更新失敗・再試行中）';
-    if(!Object.keys(venueStatusData).length)renderVenueTiles();
+    const hasSaved=Object.keys(venueStatusData).length>0;
+    document.getElementById('venueModalTitle').textContent=hasSaved?'競艇場を選択（保存済み開催情報）':'競艇場を選択（開催情報の取得に時間がかかっています）';
+    renderVenueTiles();
   }finally{
+    clearTimeout(timeoutId);
     venueRefreshInFlight=false;
   }
 }
