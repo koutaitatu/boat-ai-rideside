@@ -975,16 +975,16 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 "result_data": result_data if result_data else None,
                 "racers": entries,
             })
-        # Give a useful lifecycle label when the results feed has not published
-        # this race yet. Use the scheduled closing time as the best available
-        # indicator; do not pretend that a missing result is a parse failure.
+        # Label races clearly while the official result is not available.
+        # closed_at is the ticket deadline, not the actual start time; before it,
+        # use the broad and user-friendly label "開催前".
         now_jst = datetime.now(ZoneInfo("Asia/Tokyo"))
         selected_day = datetime.strptime(today, "%Y%m%d").date()
         for race in result:
             if race.get("has_result"):
                 race["status"] = "結果確定"
             elif selected_day > now_jst.date():
-                race["status"] = "未開催"
+                race["status"] = "開催前"
             elif selected_day < now_jst.date():
                 race["status"] = "結果未取得"
             else:
@@ -1000,32 +1000,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                         close_dt = datetime.combine(selected_day, datetime.strptime(closed[-5:], "%H:%M").time(), tzinfo=ZoneInfo("Asia/Tokyo"))
                 except ValueError:
                     close_dt = None
-                race["status"] = "発売中" if close_dt and now_jst < close_dt else "結果待ち"
-
-        # Label each race by its lifecycle while its official result is not yet available.
-        now_jst = datetime.now(ZoneInfo("Asia/Tokyo"))
-        selected_day = datetime.strptime(today, "%Y%m%d").date()
-        for race in result:
-            if race.get("has_result"):
-                race["status"] = "結果確定"
-            elif selected_day > now_jst.date():
-                race["status"] = "未開催"
-            elif selected_day < now_jst.date():
-                race["status"] = "結果未取得"
-            else:
-                closed = race.get("closed_at") or ""
-                close_dt = None
-                try:
-                    if "T" in closed:
-                        close_dt = datetime.fromisoformat(closed.replace("Z", "+00:00"))
-                        if close_dt.tzinfo is None:
-                            close_dt = close_dt.replace(tzinfo=ZoneInfo("Asia/Tokyo"))
-                        close_dt = close_dt.astimezone(ZoneInfo("Asia/Tokyo"))
-                    elif len(closed) >= 5 and ":" in closed:
-                        close_dt = datetime.combine(selected_day, datetime.strptime(closed[-5:], "%H:%M").time(), tzinfo=ZoneInfo("Asia/Tokyo"))
-                except ValueError:
-                    close_dt = None
-                race["status"] = "発売中" if close_dt and now_jst < close_dt else "結果待ち"
+                race["status"] = "開催前" if close_dt and now_jst < close_dt else "結果待ち"
 
         # Overlay the dedicated historical results feed. The program feed may omit
         # finished results; this feed provides actual finish order and payouts.
