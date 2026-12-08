@@ -346,6 +346,19 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     )
                 """)
                 db.execute("""
+                    CREATE TABLE IF NOT EXISTS odds_update_status (
+                        race_date TEXT NOT NULL,
+                        venue_code TEXT NOT NULL,
+                        race_no INTEGER NOT NULL,
+                        last_attempt TEXT,
+                        last_success TEXT,
+                        source TEXT,
+                        error TEXT,
+                        odds_count INTEGER NOT NULL DEFAULT 0,
+                        PRIMARY KEY (race_date, venue_code, race_no)
+                    )
+                """)
+                db.execute("""
                     CREATE TABLE IF NOT EXISTS race_odds_snapshots (
                         race_date TEXT NOT NULL,
                         venue_code TEXT NOT NULL,
@@ -488,6 +501,41 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         except Exception as exc:
             logger.warning("ODDS_WATCH_DELETE_FAILED: %s", str(exc)[:240])
             return False
+
+    def record_odds_update(self, race_date: str, venue: int, race_no: int, *, source: str, success: bool, odds_count: int = 0, error: str | None = None, observed_at: str | None = None):
+        if not self._db_available:
+            return False
+        stamp = observed_at or datetime.now(ZoneInfo("Asia/Tokyo")).isoformat(timespec="seconds")
+        try:
+            with self._db_connect() as db:
+                db.execute("""
+                    INSERT INTO odds_update_status
+                    (race_date, venue_code, race_no, last_attempt, last_success, source, error, odds_count)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                    ON CONFLICT (race_date, venue_code, race_no) DO UPDATE SET
+                    last_attempt=excluded.last_attempt,
+                    last_success=CASE WHEN excluded.last_success IS NOT NULL THEN excluded.last_success ELSE odds_update_status.last_success END,
+                    source=excluded.source, error=excluded.error, odds_count=excluded.odds_count
+                """, (race_date, f"{venue:02d}", race_no, stamp, stamp if success else None, source, error, int(odds_count)))
+            return True
+        except Exception as exc:
+            logger.warning("ODDS_UPDATE_STATUS_SAVE_FAILED: %s", str(exc)[:240])
+            return False
+
+    def get_odds_update_status(self, race_date: str, venue: int, race_no: int):
+        if not self._db_available:
+            return None
+        try:
+            with self._db_connect() as db:
+                db.row_factory = sqlite3.Row
+                row = db.execute("""
+                    SELECT last_attempt, last_success, source, error, odds_count
+                    FROM odds_update_status WHERE race_date=? AND venue_code=? AND race_no=?
+                """, (race_date, f"{venue:02d}", race_no)).fetchone()
+            return dict(row) if row else None
+        except Exception as exc:
+            logger.warning("ODDS_UPDATE_STATUS_READ_FAILED: %s", str(exc)[:240])
+            return None
 
     def _save_history_rows(self, racer_number: int, rows: list[dict]):
         if not self._db_available:
