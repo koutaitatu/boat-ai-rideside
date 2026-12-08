@@ -491,11 +491,11 @@ async def venue_races_today(
         raise
 
 @app.get("/api/venues/today")
-async def today_venues(date: str | None = None):
+async def today_venues(date: str | None = None, refresh: bool = False):
     started = perf_counter()
     logger.info("VENUES_START date=%s", date or "today")
     try:
-        result = await provider.get_today_venues(date)
+        result = await provider.get_today_venues(date, force_refresh=refresh)
         logger.info("VENUES_OK date=%s venues=%s elapsed=%.2fs",
                     result.get("date"), len(result.get("venues") or {}), perf_counter() - started)
         return JSONResponse(content=result, media_type="application/json; charset=utf-8")
