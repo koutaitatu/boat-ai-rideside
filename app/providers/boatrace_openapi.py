@@ -659,6 +659,35 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         return {"date": today, "venues": venues, "source": "Boatrace Open API (非公式)", "warning": "開催状況は公開データの反映に遅れや欠損がある場合があります。"}
 
 
+    async def get_result_popularity(self, race_date: str, venue: str, race_no: int):
+        """Fetch one race's official-file-derived payout and popularity from 艇愛DB."""
+        try:
+            parsed_date = datetime.strptime(race_date, "%Y%m%d")
+            stadium_no = int(venue)
+            number = int(race_no)
+        except (TypeError, ValueError):
+            raise ProviderNotConfigured("日付・競艇場・レース番号が正しくありません。")
+        if stadium_no not in range(1, 25) or number not in range(1, 13):
+            raise ProviderNotConfigured("競艇場またはレース番号が範囲外です。")
+        cache_key = (race_date, stadium_no, number)
+        cached = getattr(self, "_result_popularity_cache", {}).get(cache_key)
+        if cached and monotonic() - cached["loaded_at"] < 21600:
+            return cached["payload"]
+        if not hasattr(self, "_result_popularity_cache"):
+            self._result_popularity_cache = {}
+        url = f"https://boatrace-db.jp/api/race/{race_date}/{stadium_no:02d}/{number}/"
+        try:
+            async with httpx.AsyncClient(timeout=self.timeout, follow_redirects=True) as client:
+                response = await client.get(url, headers={"User-Agent": "BOAT-AI-RIDE-SIDE/1.0"})
+                response.raise_for_status()
+                payload = response.json()
+        except (httpx.HTTPError, ValueError) as exc:
+            raise ProviderNotConfigured(f"艇愛DBの結果・人気データを取得できませんでした: {exc}") from exc
+        if not isinstance(payload, dict):
+            raise ProviderNotConfigured("艇愛DBの結果データ形式が正しくありません。")
+        self._result_popularity_cache[cache_key] = {"payload": payload, "loaded_at": monotonic()}
+        return payload
+
     async def _load_results_payload(self, race_date: str):
         """Load the historical results feed (finish order and payouts), cached per date."""
         cached = self._results_payload_cache.get(race_date)
