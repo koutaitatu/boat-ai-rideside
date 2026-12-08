@@ -1,6 +1,6 @@
 from fastapi import BackgroundTasks, FastAPI, HTTPException, Query, Request
 import asyncio
-from fastapi.responses import FileResponse, HTMLResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pathlib import Path
 import json
@@ -498,7 +498,7 @@ async def today_venues(date: str | None = None):
         result = await provider.get_today_venues(date)
         logger.info("VENUES_OK date=%s venues=%s elapsed=%.2fs",
                     result.get("date"), len(result.get("venues") or {}), perf_counter() - started)
-        return result
+        return JSONResponse(content=result, media_type="application/json; charset=utf-8")
     except ProviderNotConfigured as exc:
         logger.warning("VENUES_PROVIDER_ERROR date=%s error=%s elapsed=%.2fs",
                        date or "today", str(exc), perf_counter() - started)
