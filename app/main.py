@@ -46,17 +46,21 @@ def rank(req: Race, count: int = Query(default=2, ge=1, le=6)):
     """Return a provisional ranking and the requested number of top head candidates."""
     ranking = rank_boats(req.boats)
     scenarios = estimate_race_scenarios(req.boats, ranking)
-    provider.save_race_prediction(req, ranking, scenarios)
+    recommended_heads = [row["boat"] for row in ranking[:count]]
+    provider.save_race_prediction(req, ranking, scenarios, heads=recommended_heads)
     return {
         "boat_ranking": ranking,
         "scenario_probabilities": scenarios,
-        "recommended_heads": [row["boat"] for row in ranking[:count]],
+        "recommended_heads": recommended_heads,
         "selection_limit": count,
         "note": f"暫定スコアによる上位{count}艇です。的中確率ではありません。"
     }
 
 @app.post("/api/analyze")
 def analyze(req: AnalyzeRequest):
+    ranking = rank_boats(req.race.boats)
+    scenarios = estimate_race_scenarios(req.race.boats, ranking)
+    provider.save_race_prediction(req.race, ranking, scenarios, heads=req.heads)
     candidates = candidate_tickets(req.heads)
     priced = priced_tickets(candidates, req.odds)
     total = round(combined_odds(priced), 4) if priced else None
@@ -74,7 +78,7 @@ def analyze(req: AnalyzeRequest):
     return {
         "venue": req.race.venue,
         "race_no": req.race.race_no,
-        "boat_ranking": rank_boats(req.race.boats),
+        "boat_ranking": ranking,
         "heads": req.heads,
         "axis_by_head": {str(h): list(right_axis(h)) for h in req.heads},
         "rideside_candidates": candidates,
