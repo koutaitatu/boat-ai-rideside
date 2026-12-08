@@ -1126,7 +1126,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             race_date = str(row_date or "").strip()
             # Only request a results archive for a real calendar date in YYYYMMDD.
             # Legacy/corrupt rows must not turn into malformed upstream URLs.
-            if not re.fullmatch(r"\\d{8}", race_date):
+            if not re.fullmatch(r"\d{8}", race_date):
                 continue
             try:
                 datetime.strptime(race_date, "%Y%m%d")
