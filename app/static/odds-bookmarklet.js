@@ -9,7 +9,7 @@
     if(!/^\d{8}$/.test(date||"")||!/^\d{1,2}$/.test(venue||"")||!/^\d{1,2}$/.test(raceNo||"")){
       alert("公式オッズ画面のURLから日付・競艇場・レース番号を読み取れませんでした。");return;
     }
-    function isOddsCell(el){var t=(el.textContent||"").replace(/,/g,"").trim();if(!/^\\d+(?:\\.\\d+)?$/.test(t))return false;var n=Number(t);return Number.isFinite(n)&&n>=1&&!(Number.isInteger(n)&&n<=6);}
+    function isOddsCell(el){var t=(el.textContent||"").replace(/,/g,"").trim();if(!/^\d+(?:\\.\d+)?$/.test(t))return false;var n=Number(t);return Number.isFinite(n)&&n>=1&&!(Number.isInteger(n)&&n<=6);}
     var cells=Array.prototype.slice.call(document.querySelectorAll("td.oddsPoint"));
     if(cells.length!==120){
       var tables=Array.prototype.slice.call(document.querySelectorAll("table"));
