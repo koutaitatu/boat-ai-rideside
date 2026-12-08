@@ -1547,15 +1547,21 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 now = monotonic()
                 if now < self._history_rate_limited_until:
                     raise ProviderNotConfigured("過去成績の提供元がアクセス制限中です。約60秒後に再試行してください。")
-                wait = 2.0 - (now - self._history_last_fetch)
+                wait = 5.0 - (now - self._history_last_fetch)
                 if wait > 0:
                     await asyncio.sleep(wait)
                 async with httpx.AsyncClient(timeout=min(self.timeout, 8.0), follow_redirects=True) as client:
                     response = await client.get(url, headers={"User-Agent": "BOAT-AI-RIDE-SIDE/1.0"})
                 self._history_last_fetch = monotonic()
                 if response.status_code == 429:
-                    self._history_rate_limited_until = monotonic() + 60.0
-                    raise ProviderNotConfigured("過去成績の提供元がアクセス制限中です。約60秒後に再試行してください。")
+                    retry_after = response.headers.get("Retry-After", "60")
+                    try:
+                        cooldown = max(60.0, min(float(retry_after), 300.0))
+                    except (TypeError, ValueError):
+                        cooldown = 60.0
+                    self._history_rate_limited_until = monotonic() + cooldown
+                    wait_seconds = int(cooldown)
+                    raise ProviderNotConfigured(f"過去成績の提供元がアクセス制限中です。約{wait_seconds}秒後に再試行してください。")
                 response.raise_for_status()
                 raw = response.content.decode("utf-8-sig")
         except ProviderNotConfigured:
