@@ -614,7 +614,10 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                         continue
                     if date_text == today:
                         if date_text not in progress_cache:
-                            progress_cache[date_text] = await self._load_official_race_progress(date_text)
+                            try:
+                                progress_cache[date_text] = await self._load_official_race_progress(date_text)
+                            except (httpx.HTTPError, ValueError, TypeError):
+                                progress_cache[date_text] = {}
                         venue_progress = progress_cache[date_text].get(str(venue_code))
                         if venue_progress:
                             current_race = int(venue_progress["current_race"])
