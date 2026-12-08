@@ -1491,7 +1491,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             raise ProviderNotConfigured("場コードは1〜24、レース番号は1〜12で指定してください。")
 
         selected_date = race_date or datetime.now(ZoneInfo("Asia/Tokyo")).strftime("%Y%m%d")
-        if not re.fullmatch(r"\\d{8}", selected_date):
+        if not re.fullmatch(r"\d{8}", selected_date):
             raise ProviderNotConfigured("日付はYYYYMMDD形式で指定してください。")
         try:
             datetime.strptime(selected_date, "%Y%m%d")
