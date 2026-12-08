@@ -933,6 +933,7 @@ function renderAnalysis(data){
  validRows.forEach((x,i)=>{const row=document.createElement('div');row.className='audit-row';row.innerHTML='<span>'+(i+1)+'. '+escHtml(x.ticket)+'</span><strong>'+x.odd.toFixed(1)+'倍</strong><small>逆数 '+(1/x.odd).toFixed(6)+'</small>';auditTable.append(row)});
  audit.append(auditTable);root.append(audit);
  const note=document.createElement('p');note.className='muted';note.textContent='未取得オッズ：'+(data.missing_odds_count??'—')+'点。オッズが不足する場合は判定を保留します。';root.append(note);
+ const fundButton=document.createElement('button');fundButton.type='button';fundButton.className='primary';fundButton.textContent='資金配分に反映する';fundButton.style.cssText='width:100%;margin:18px 0;padding:16px;font-size:1.05rem';fundButton.onclick=()=>{switchMainTab('funds');importRideSideToFunds()};root.append(fundButton);
  const details=document.createElement('details');details.className='result-detail';const summary=document.createElement('summary');summary.textContent='詳細データ（JSON）を表示';const pre=document.createElement('pre');pre.textContent=JSON.stringify(data,null,2);details.append(summary,pre);root.append(details);
 }
 async function analyze(){
