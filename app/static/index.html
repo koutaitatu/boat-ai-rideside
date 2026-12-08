@@ -102,7 +102,7 @@ body.venue-picker-open{overflow:hidden}
 <body><div id="bootDiagnostic" style="position:sticky;top:0;z-index:10000;padding:8px 12px;background:#fff3cd;color:#664d03;border:1px solid #ffecb5;border-radius:8px;font-size:13px">BOAT AIを起動しています…</div><div class="wrap">
 <div class="card"><h1>🚤 BOAT AI — RIDE SIDE</h1><p class="muted">全国24場・全12R対応 / RIDE SIDE予想支援</p><div class="status">当日データは非公式APIから取得します。更新遅延・欠損があるため、必ず公式情報と照合してください。</div><p class="muted">データ提供：<a href="https://boatraceopenapi.github.io/" target="_blank" rel="noopener">Boatrace Open API（非公式）</a></p><p class="muted">当地勝率・ボート2連率も出走表から取得。選手個人のコース別成績は別途取得が必要です。</p></div>
 <nav class="main-tabs" aria-label="画面切り替え"><button type="button" class="main-tab active" data-tab="race" onclick="switchMainTab('race')">レース</button><button type="button" class="main-tab" data-tab="ai" onclick="switchMainTab('ai')">AI予想</button><button type="button" class="main-tab" data-tab="odds" onclick="switchMainTab('odds')">オッズ</button><button type="button" class="main-tab" data-tab="audit" onclick="switchMainTab('audit')">検証</button><button type="button" class="main-tab" data-tab="funds" onclick="switchMainTab(&quot;funds&quot;)">資金配分</button></nav>
-<div class="card" data-panel="funds" hidden><h2>1レース資金配分</h2><p class="muted">1レースごとの買い目金額と払戻を記録します。</p><label>日付<input id="fundDate" type="date"></label><label>競艇場<select id="fundVenue"></select></label><label>レース<input id="fundRace" type="number" min="1" max="12" value="1"></label><label>合成オッズ<input id="fundOdds" type="number" step="0.01"></label><h3>買い目ごとの金額</h3><div id="fundRows"></div><button type="button" class="secondary" onclick="addFundRow()">＋買い目追加</button><p>購入合計：<strong id="fundStakeTotal">0円</strong></p><label>払戻総額<input id="fundPayout" type="number" min="0" value="0"></label><p>このレースの収支：<strong id="fundNet">0円</strong></p><button type="button" onclick="saveFundRace()">このレースを保存</button><hr><h3>本日のトータル収支</h3><label>集計日<input id="fundSummaryDate" type="date"></label><div id="fundDailySummary"></div><div id="fundDailyRows"></div><button type="button" class="secondary" onclick="exportLocalBets()">CSV出力</button></div>
+<div class="card" data-panel="funds" hidden><h2>1レース資金配分</h2><p class="muted">1レースごとの買い目金額と払戻を記録します。</p><label>日付<input id="fundDate" type="date"></label><label>競艇場<select id="fundVenue"></select></label><label>レース<input id="fundRace" type="number" min="1" max="12" value="1"></label><label>合成オッズ<input id="fundOdds" type="number" step="0.01"></label><h3>RIDE SIDE予想を反映</h3><p class="muted">AI予想タブで作成した最新の買い目を読み込み、予算に合わせて均等配分できます。金額は保存前に自由に変更できます。</p><label>このレースの予算（円）<input id="fundBudget" type="number" min="100" step="100" placeholder="例 5000"></label><button type="button" class="secondary" onclick="importRideSideToFunds()">RIDE SIDE予想を読み込む</button><button type="button" class="secondary" onclick="distributeFundBudget()">予算を均等配分</button><h3>買い目ごとの金額</h3><div id="fundRows"></div><button type="button" class="secondary" onclick="addFundRow()">＋買い目追加</button><p>購入合計：<strong id="fundStakeTotal">0円</strong></p><label>払戻総額<input id="fundPayout" type="number" min="0" value="0"></label><p>このレースの収支：<strong id="fundNet">0円</strong></p><button type="button" onclick="saveFundRace()">このレースを保存</button><hr><h3>本日のトータル収支</h3><label>集計日<input id="fundSummaryDate" type="date"></label><div id="fundDailySummary"></div><div id="fundDailyRows"></div><button type="button" class="secondary" onclick="exportLocalBets()">CSV出力</button></div>
 <div class="card" data-panel="race"><h2>レース情報</h2>
 <div class="grid">
 <div style="grid-column:span 2"><label>競艇場（コード・名称）</label>
@@ -878,6 +878,7 @@ function renderExhibitionGraphic(root){
  root.append(panel);
 }
 function renderAnalysis(data){
+ lastRideSideFundData=data;
  const root=document.getElementById('result');root.className='result-view';root.innerHTML='';
  const status=data.race_judgement?.status||'判定保留';
  const statusClass=status.includes('条件クリア')?'good':status.includes('見送り')?'bad':'';
@@ -991,6 +992,29 @@ function renderLocalBetSummary(){
     ['オッズ未記録',x=>!x.odds]
   ];
   el.textContent='【全体】\n'+format(rows)+'\n\n【合成オッズ区分別】\n'+tiers.map(([name,fn])=>name+'：'+format(rows.filter(fn))).join('\n')+'\n\n【最近の記録】\n'+rows.slice().sort((a,b)=>b.date.localeCompare(a.date)).slice(0,10).map(x=>x.date+' '+String(x.venue).padStart(2,'0')+'｜'+(x.venueName||venueNames[x.venue]||'競艇場不明')+' '+x.race+'R｜'+x.stake.toLocaleString()+'円→'+x.payout.toLocaleString()+'円｜'+(x.odds?x.odds+'倍':'オッズ未記録')).join('\n');
+}
+let lastRideSideFundData=null;
+function importRideSideToFunds(){
+ if(!lastRideSideFundData){alert("先にAI予想タブでRIDE SIDE予想を作成してください。");return}
+ const d=lastRideSideFundData,priced=normalizeTicketRows(d.priced_candidates),candidates=normalizeTicketRows(d.rideside_candidates);
+ const rows=priced.length?priced:candidates;
+ const unique=[...new Map(rows.map(x=>{const ticket=ticketText(x);return [ticket,{ticket,odd:typeof x==="object"?(x.odds??x.odd??x.price):null}]})).values()].filter(x=>x.ticket);
+ if(!unique.length){alert("RIDE SIDEの買い目がありません。頭候補を選んで予想を作成してください。");return}
+ document.getElementById("fundRows").innerHTML="";
+ unique.forEach(x=>addFundRow(x.ticket,""));
+ if(d.combined_odds!=null)document.getElementById("fundOdds").value=Number(d.combined_odds).toFixed(2);
+ const v=document.getElementById("venue")?.value,r=document.getElementById("race")?.value;
+ if(v)document.getElementById("fundVenue").value=v;
+ if(r)document.getElementById("fundRace").value=r;
+ document.getElementById("fundDate").value=localDateString();
+ updateFundTotals();
+}
+function distributeFundBudget(){
+ const budget=Math.max(0,Math.floor(Number(document.getElementById("fundBudget").value)||0)),rows=[...document.querySelectorAll("#fundRows .fund-row")];
+ if(!rows.length||!budget){alert("先にRIDE SIDE予想を読み込み、レース予算を入力してください。");return}
+ const each=Math.floor(budget/rows.length/100)*100;let remainder=budget-each*rows.length;
+ rows.forEach((row,i)=>{const input=row.querySelector(".fund-amount");const extra=i===0?remainder:0;input.value=each+extra;});
+ updateFundTotals();
 }
 function addFundRow(ticket,amount){const row=document.createElement("div");row.style.cssText="display:grid;grid-template-columns:1fr 1fr auto;gap:6px;margin:8px 0";const t=document.createElement("input");t.placeholder="買い目 例 1-2-345";t.className="fund-ticket";t.value=ticket||"";const a=document.createElement("input");a.type="number";a.min="0";a.step="100";a.placeholder="金額";a.className="fund-amount";a.value=amount||"";const d=document.createElement("button");d.type="button";d.className="secondary";d.textContent="削除";d.onclick=()=>{row.remove();updateFundTotals()};row.append(t,a,d);document.getElementById("fundRows").append(row);t.oninput=updateFundTotals;a.oninput=updateFundTotals;updateFundTotals()}
 function fundRows(){return Array.from(document.querySelectorAll(".fund-ticket")).map((t,i)=>({ticket:t.value.trim(),amount:Number(document.querySelectorAll(".fund-amount")[i].value)||0})).filter(x=>x.ticket||x.amount)}
