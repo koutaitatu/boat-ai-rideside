@@ -148,12 +148,12 @@ body.venue-picker-open{overflow:hidden}
 <div class="card" data-panel="odds"><h2>3連単オッズの取得方法</h2>
 <label for="oddsMode">入力方法</label>
 <select id="oddsMode" onchange="changeOddsMode()" style="width:100%;padding:12px;border:1px solid #ccd5e2;border-radius:8px;font-size:15px">
-<option value="auto" selected>自動取得（BOAT RACE公式サイト）</option>
+<option value="auto" selected>自動取得（BOATERS優先）</option>
 <option value="manual">手動入力（自分でオッズを入力）</option>
 </select>
-<p class="muted" id="oddsModeHelp">公式サイトから、ボタンを押した時に一度だけ取得します。自動連続更新は行いません。取得値の修正・追加も可能です。</p>
+<p class="muted" id="oddsModeHelp">BOATERSの3連単オッズを優先取得します。取得できない場合は公開ミラーを確認します。取得値の修正・追加も可能です。</p>
 <details style="margin:10px 0"><summary>取得できない場合の手動設定・Safari連携</summary>
-<p class="muted">通常はAI予想時に公開オッズを自動取得します。Renderから公式サイトに接続できない場合のみ、Safari連携を使ってください。</p>
+<p class="muted">通常はBOATERSの3連単オッズを自動取得します。BOATERSから取得できない場合のみ、Safari連携などの代替手段を使ってください。</p>
 <div class="actions"><button class="secondary" onclick="copyOddsBookmarklet()">Safari用ブックマークレットをコピー</button><button class="secondary" onclick="importOddsFromClipboard()">クリップボードから取り込む</button></div>
 <p class="muted" id="bookmarkletStatus">初回のみSafariのブックマークURLにコードを登録してください。自動更新版はブックマークURLの再登録が必要です。</p>
 <label for="odds">手動入力（通常は不要）</label>
@@ -943,7 +943,7 @@ async function loadOdds(skipHeadSelection=false){
   }catch(_watchError){}
   oddsFetchInProgress=true;
   const status=document.getElementById('oddsStatus');
-  status.textContent='3連単オッズを自動取得中...';
+  status.textContent='BOATERSの3連単オッズを取得中...';
   const params=new URLSearchParams();
   selected.forEach(h=>params.append('heads',String(h)));
   try{
