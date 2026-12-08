@@ -331,6 +331,17 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     )
                 """)
                 db.execute("""
+                    CREATE TABLE IF NOT EXISTS race_odds_snapshots (
+                        race_date TEXT NOT NULL,
+                        venue_code TEXT NOT NULL,
+                        race_no INTEGER NOT NULL,
+                        payload_json TEXT NOT NULL,
+                        source TEXT NOT NULL,
+                        collected_at TEXT NOT NULL,
+                        PRIMARY KEY (race_date, venue_code, race_no)
+                    )
+                """)
+                db.execute("""
                     CREATE TABLE IF NOT EXISTS race_popularity_api_usage (
                         request_date TEXT PRIMARY KEY,
                         request_count INTEGER NOT NULL DEFAULT 0,
@@ -372,6 +383,48 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 self._db_error = f"{type(exc).__name__}: {message[:500]}"
         else:
             self._db_error = None
+
+    def save_odds_snapshot(self, race_date: str, venue: int, race_no: int, payload: dict):
+        """Persist a verified odds snapshot so it can be reused after process restarts."""
+        if not self._db_available:
+            return False
+        collected_at = datetime.now(ZoneInfo("Asia/Tokyo")).isoformat(timespec="seconds")
+        source = str(payload.get("source") or "unknown")
+        try:
+            with self._db_connect() as db:
+                db.execute("""
+                    INSERT INTO race_odds_snapshots
+                    (race_date, venue_code, race_no, payload_json, source, collected_at)
+                    VALUES (?, ?, ?, ?, ?, ?)
+                    ON CONFLICT (race_date, venue_code, race_no) DO UPDATE SET
+                    payload_json=excluded.payload_json, source=excluded.source,
+                    collected_at=excluded.collected_at
+                """, (race_date, f"{venue:02d}", race_no, json.dumps(payload, ensure_ascii=False), source, collected_at))
+            return True
+        except Exception as exc:
+            logger.warning("ODDS_SNAPSHOT_SAVE_FAILED: %s", str(exc)[:240])
+            return False
+
+    def get_odds_snapshot(self, race_date: str, venue: int, race_no: int):
+        """Load the last persisted odds snapshot, including its original observation time."""
+        if not self._db_available:
+            return None
+        try:
+            with self._db_connect() as db:
+                db.row_factory = sqlite3.Row
+                row = db.execute("""
+                    SELECT payload_json, source, collected_at FROM race_odds_snapshots
+                    WHERE race_date=? AND venue_code=? AND race_no=?
+                """, (race_date, f"{venue:02d}", race_no)).fetchone()
+            if not row:
+                return None
+            payload = json.loads(row["payload_json"])
+            payload["persisted_at"] = row["collected_at"]
+            payload["persistence"] = "PostgreSQL/SQLite"
+            return payload
+        except Exception as exc:
+            logger.warning("ODDS_SNAPSHOT_READ_FAILED: %s", str(exc)[:240])
+            return None
 
     def _save_history_rows(self, racer_number: int, rows: list[dict]):
         if not self._db_available:
