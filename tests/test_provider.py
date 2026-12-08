@@ -63,3 +63,36 @@ def test_missing_preview_is_allowed_but_missing_boat_is_rejected():
     from app.providers.base import ProviderNotConfigured
     with pytest.raises(ProviderNotConfigured):
         parse_race_payload(payload, 15, 10)
+
+
+from datetime import date
+from app.providers.boatrace_openapi import aggregate_racer_history
+
+
+def test_aggregate_racer_history_counts_accidents_as_starts_not_podiums():
+    rows = [
+        {"date": date(2026, 12, 7), "place": 1, "venue": "15", "lane": "01"},
+        {"date": date(2026, 12, 6), "place": 2, "venue": "15", "lane": "1"},
+        {"date": date(2026, 12, 5), "place": "F", "venue": "07", "lane": "2"},
+        {"date": date(2026, 10, 1), "place": 4, "venue": "15", "lane": "1"},
+    ]
+
+    result = aggregate_racer_history(rows, 1234, 15, "20261208")
+
+    assert result["recent10"]["starts"] == 4
+    assert result["recent10"]["win_rate"] == 25.0
+    assert result["recent10"]["top2_rate"] == 50.0
+    assert result["recent10"]["top3_rate"] == 50.0
+    assert result["local_6m"]["starts"] == 3
+    assert result["lane_6m"]["1"]["starts"] == 3
+    assert result["lane_6m"]["2"]["starts"] == 0
+
+
+def test_aggregate_racer_history_returns_null_rates_for_empty_groups():
+    result = aggregate_racer_history([], 1234, 15, "20261208")
+
+    assert result["recent10"] == {
+        "starts": 0, "win_rate": None, "top2_rate": None, "top3_rate": None
+    }
+    assert result["as_of"] is None
+    assert result["local_6m"]["starts"] == 0
