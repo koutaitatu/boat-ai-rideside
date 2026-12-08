@@ -1217,6 +1217,14 @@ async function loadPredictionAudit(){
       lines.push(item.race_date+' 場'+item.venue_code+' '+item.race_no+'R｜頭候補 '+item.predicted_heads.join(',')+'｜'+state+(item.actual_order?'｜実着順 '+item.actual_order.join('-'):'')+(item.head_hit===null?'':item.head_hit?'｜順位1位的中':'｜順位1位不的中')
          +(item.head_candidate_hit===null||item.head_candidate_hit===undefined?'':item.head_candidate_hit?'｜頭候補内':'｜頭候補外')
          +(item.rideside_hit===null||item.rideside_hit===undefined?'':item.rideside_hit?'｜RIDE SIDE的中':'｜RIDE SIDE不的中'));
+      const evidence=item.feature_evidence||{};
+      const boatsToShow=[...new Set([...(item.predicted_heads||[]),...(item.actual_order||[]).slice(0,1)])];
+      for(const boatNo of boatsToShow){
+        const row=evidence[String(boatNo)];
+        if(!row||!row.features)continue;
+        const v=row.features;
+        lines.push('  └ '+boatNo+'号艇'+(row.racer?' '+row.racer:'')+'｜順位 '+(row.overall_rank??'—')+'位／展示 '+(v.exhibition_time??'—')+'／ST '+(v.start_timing??'—')+'／選手 '+(v.racer_win_rate??'—')+'／当地 '+(v.local_win_rate??'—')+'／モーター '+(v.motor_win_rate??'—')+'／コース '+(v.course_win_rate??'—'));
+      }
     }
     target.textContent=lines.join('\n');
   }catch(e){target.textContent='検証状況を取得できませんでした：'+e.message;}
