@@ -240,6 +240,16 @@ async def _fetch_boatracecsv_odds(
     return result
 
 
+BOATERS_RACE_SLUGS = {
+    1: "kiryu", 2: "toda", 3: "edogawa", 4: "heiwajima",
+    5: "tamagawa", 6: "hamanako", 7: "gamagori", 8: "tokoname",
+    9: "tsu", 10: "mikuni", 11: "biwako", 12: "suminoe",
+    13: "amagasaki", 14: "naruto", 15: "marugame", 16: "kojima",
+    17: "miyajima", 18: "tokuyama", 19: "shimonoseki", 20: "wakamatsu",
+    21: "ashiya", 22: "fukuoka", 23: "karatsu", 24: "omura",
+}
+
+
 ODDS_ARCHIVE_BASE_URL = "https://lamrongol.github.io/BoatraceOdds/v3"
 
 def parse_lamrongol_odds_payload(
@@ -424,6 +434,49 @@ def parse_trifecta_odds_html(html: str) -> dict[str, float]:
     return odds
 
 
+async def _fetch_boaters_odds(
+    stadium_no: int,
+    race_no: int,
+    heads: list[int],
+    timeout: float,
+    diagnostics: list | None = None,
+) -> dict | None:
+    """Fetch trifecta odds from BOATERS' dedicated odds page."""
+    slug = BOATERS_RACE_SLUGS.get(stadium_no)
+    if not slug:
+        return None
+    today = datetime.now(ZoneInfo("Asia/Tokyo")).strftime("%Y-%m-%d")
+    url = f"https://boaters-boatrace.com/race/{slug}/{today}/{race_no}R/odds"
+    try:
+        async with httpx.AsyncClient(
+            timeout=timeout,
+            follow_redirects=True,
+            headers={
+                "User-Agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 Version/17.0 Mobile/15E148 Safari/604.1",
+                "Accept-Language": "ja-JP,ja;q=0.9,en;q=0.8",
+                "Referer": "https://boaters-boatrace.com/",
+            },
+        ) as client:
+            response = await client.get(url, params={"odds-content": "3rentan"})
+            if response.status_code == 404:
+                if diagnostics is not None:
+                    diagnostics.append({"source": "BOATERS 3連単", "status": "no_data", "detail": "対象ページなし（未開催・未公開の可能性）"})
+                return None
+            response.raise_for_status()
+            result = parse_boaters_odds_html(response.text, stadium_no, race_no, heads)
+    except (httpx.HTTPError, ValueError) as exc:
+        if diagnostics is not None:
+            diagnostics.append({"source": "BOATERS 3連単", "status": "error", "detail": f"{type(exc).__name__}: {str(exc)[:180]}"})
+        return None
+    if diagnostics is not None:
+        diagnostics.append({
+            "source": "BOATERS 3連単",
+            "status": "success" if result else "no_data",
+            "detail": f"{result['priced_ticket_count']}/{result['candidate_count']}点取得" if result else "3連単120セルを一意に確認できず",
+        })
+    return result
+
+
 async def fetch_candidate_trifecta_odds(
     venue: str,
     race_no: int,
@@ -446,6 +499,15 @@ async def fetch_candidate_trifecta_odds(
     url = f"{BASE_URL}?hd={date}&jcd={stadium_no:02d}&rno={race_no}"
     candidates = candidate_tickets(heads)
     official_error = None
+
+    # Prefer BOATERS as requested. Its page is a separate source from the
+    # BOAT RACE official site and the slower public mirrors below.
+    boaters_diagnostics = []
+    boaters_result = await _fetch_boaters_odds(
+        stadium_no, race_no, heads, min(timeout, 8.0), boaters_diagnostics
+    )
+    if boaters_result and boaters_result.get("odds"):
+        return boaters_result
 
     # BOAT RACE may reject requests from cloud hosting with HTTP 403.
     # In that case, try existing public snapshots; every fallback labels its
@@ -479,7 +541,10 @@ async def fetch_candidate_trifecta_odds(
 
     # BoatraceCSV's legacy GitHub Pages HTTP feed was discontinued in 2026-11.
     # Do not spend request time on that retired endpoint; use maintained public feeds only.
-    fallback_diagnostics = []
+    fallback_diagnostics = [
+        f"BOATERS 3連単: {item.get('status')} {item.get('detail', '')}"
+        for item in boaters_diagnostics
+    ]
     fallback_sources = [
         ("公開ミラー（約13〜15分更新）", _fetch_published_odds),
         ("BoatraceOdds v3（約30分更新）", _fetch_lamrongol_odds),
