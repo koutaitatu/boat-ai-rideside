@@ -173,6 +173,32 @@ def analyze(req: AnalyzeRequest):
         judgement = "条件クリア・最終確認へ"
         judgement_reason = "合成オッズの目標を満たしました。展示・ST・進入・直前情報を確認して最終判断してください。"
 
+    # A conservative, rule-based low-combined-odds signal. This is NOT a
+    # probability forecast or an instruction to increase the stake.
+    selected_head_ranks = [ranking_position.get(h) for h in req.heads]
+    evidence_complete = len(exhibition_values) == 6 and len(st_values) == 6
+    stake_signal = {
+        "status": "厚張り対象外",
+        "reason": "合成オッズが2.0倍を超えています。",
+        "combined_odds_ceiling": 2.0,
+        "evidence_complete": evidence_complete,
+        "selected_heads_top_two": bool(selected_head_ranks) and all(r is not None and r <= 2 for r in selected_head_ranks),
+    }
+    if not priced or missing_odds > 0:
+        stake_signal.update(status="判定保留", reason="買い目のオッズが全点そろっていません。")
+    elif total is None:
+        stake_signal.update(status="判定保留", reason="合成オッズを計算できません。")
+    elif total < 1.0:
+        stake_signal.update(status="見送り", reason="合成オッズが1.0倍未満です。全点均等購入を仮定すると払戻総額が購入総額を下回る計算です。")
+    elif total > 2.0:
+        stake_signal.update(status="厚張り対象外", reason="合成オッズが2.0倍を超えています。")
+    elif not evidence_complete:
+        stake_signal.update(status="厚張り慎重・データ不足", reason="展示タイムまたはSTが6艇分そろっていません。")
+    elif not stake_signal["selected_heads_top_two"]:
+        stake_signal.update(status="厚張り慎重・頭候補要確認", reason="選択した頭候補が暫定総合順位の上位2艇にそろっていません。")
+    else:
+        stake_signal.update(status="厚張り検討候補", reason="合成オッズ2.0倍以下、全点オッズ取得済み、展示・STが6艇分あり、選択した頭候補が暫定順位上位2艇です。過去成績での検証と直前確認が必要です。")
+
     return {
         "venue": req.race.venue,
         "race_no": req.race.race_no,
@@ -187,6 +213,7 @@ def analyze(req: AnalyzeRequest):
         "priced_candidates": priced,
         "priced_ticket_count": len(priced),
         "combined_odds": total,
+        "low_odds_stake_signal": stake_signal,
         "target_combined_odds": req.target_combined_odds,
         "target_reached": total is not None and total >= req.target_combined_odds,
         "missing_odds_count": missing_odds,
