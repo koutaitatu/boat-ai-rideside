@@ -42,6 +42,7 @@ async def _background_odds_worker():
             race_date, venue_no, race_no = key
             if race_date != today or time.time() - watch["created_at"] > 8 * 60 * 60:
                 odds_watchlist.pop(key, None)
+                provider.delete_odds_watch(race_date, venue_no, race_no)
                 continue
             try:
                 snapshot = await fetch_candidate_trifecta_odds(str(venue_no), race_no, watch["heads"], timeout=8.0)
@@ -50,8 +51,10 @@ async def _background_odds_worker():
                 provider.save_odds_snapshot(race_date, venue_no, race_no, snapshot)
                 watch["last_success"] = snapshot["background_updated_at"]
                 watch["last_error"] = None
+                provider.save_odds_watch(race_date, venue_no, race_no, watch)
             except Exception as exc:
                 watch["last_error"] = f"{type(exc).__name__}: {str(exc)[:180]}"
+                provider.save_odds_watch(race_date, venue_no, race_no, watch)
                 logger.warning("BACKGROUND_ODDS_REFRESH_FAILED venue=%s race=%s error=%s", venue_no, race_no, watch["last_error"])
         await asyncio.sleep(60)
 
@@ -59,6 +62,10 @@ async def _background_odds_worker():
 @app.on_event("startup")
 async def start_background_odds_worker():
     global odds_watch_task
+    today = datetime.now(ZoneInfo("Asia/Tokyo")).strftime("%Y%m%d")
+    for saved in provider.load_odds_watches(today):
+        key = (today, saved["venue"], saved["race_no"])
+        odds_watchlist[key] = {k: saved[k] for k in ("heads", "created_at", "last_success", "last_error")}
     if odds_watch_task is None or odds_watch_task.done():
         odds_watch_task = asyncio.create_task(_background_odds_worker())
 
@@ -317,8 +324,11 @@ async def start_background_odds_watch(request: Request):
     old = odds_watchlist.get(key, {})
     odds_watchlist[key] = {"heads": heads, "created_at": old.get("created_at", time.time()),
                            "last_success": old.get("last_success"), "last_error": None}
-    return {"watching": True, "venue": venue_no, "race_no": race_no, "interval_seconds": 60,
-            "note": "サーバー稼働中に約60秒ごとに公開オッズを確認します。"}
+    saved = provider.save_odds_watch(race_date, venue_no, race_no, odds_watchlist[key])
+    if not saved:
+        raise HTTPException(status_code=503, detail="監視設定をデータベースに保存できませんでした。DATABASE_URLとDB接続を確認してください。")
+    return {"watching": True, "persisted": True, "venue": venue_no, "race_no": race_no, "interval_seconds": 60,
+            "note": "監視設定をDBに保存しました。サーバー再起動後も復元します。サーバー稼働中のみ約60秒ごとに公開オッズを確認します。"}
 
 
 @app.get("/api/odds/background-watch/{venue}/{race_no}")
@@ -337,8 +347,15 @@ def get_background_odds_snapshot(venue: int, race_no: int):
         except (TypeError, ValueError):
             pass
     watch = odds_watchlist.get(key)
+    if watch is None:
+        saved_watches = provider.load_odds_watches(today)
+        saved_watch = next((item for item in saved_watches if item["venue"] == venue and item["race_no"] == race_no), None)
+        if saved_watch:
+            watch = saved_watch
+            odds_watchlist[key] = {k: saved_watch[k] for k in ("heads", "created_at", "last_success", "last_error")}
     if not snapshot:
-        return {"available": False, "watching": bool(watch),
+        return {"available": False, "watching": bool(watch), "persisted": bool(watch),
+                "last_success": watch.get("last_success") if watch else None,
                 "last_error": watch.get("last_error") if watch else None}
     fetched = snapshot.get("fetched_at") or snapshot.get("race_odds_at")
     try:
