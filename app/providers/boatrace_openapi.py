@@ -2287,6 +2287,12 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             if boat.tilt_adjustment is None:
                 boat.tilt_adjustment = fallback.get("tilt_adjustment")
         preview = {}
+        fallback_preview_available = any(
+            boat.exhibition_time is not None
+            or boat.start_timing is not None
+            or boat.course_number is not None
+            for boat in race.boats
+        )
         try:
             race_payload = (
                 self._payload["programs"]["stadiums"][str(int(venue))]["races"][str(int(race_no))]
@@ -2301,7 +2307,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             }
             weather_labels = {1:"晴",2:"曇り",3:"雨",4:"雪",5:"霧",6:"台風",99:"その他"}
             preview = {
-                "available": bool(raw_preview),
+                "available": bool(raw_preview) or fallback_preview_available,
                 "date": raw_preview.get("date"),
                 "wind_speed": raw_preview.get("wind_speed"),
                 "wind_direction_number": wind_direction,
@@ -2312,8 +2318,8 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 "air_temperature": raw_preview.get("air_temperature"),
                 "water_temperature": raw_preview.get("water_temperature"),
                 "racers": raw_preview.get("racers") or {},
-                "source": "Boatrace Open API (unofficial)",
-                "note": "直前情報は展示の進入・STです。本番の進入・STとは異なります。"
+                "source": "BOATERS last-minute + Boatrace Open API (unofficial)" if fallback_preview_available else "Boatrace Open API (unofficial)",
+                "note": ("BOATERSの直前情報を補完取得しました。値がない項目は未取得のまま表示します。 " if fallback_preview_available else "") + "直前情報は展示の進入・STです。本番の進入・STとは異なります。"
             }
         except (KeyError, TypeError, ValueError):
             preview = {"available": False, "note": "直前情報はまだ公開されていません。"}
