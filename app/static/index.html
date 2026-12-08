@@ -287,6 +287,20 @@ function renderVenueTiles(){
 function openVenuePicker(){
   document.body.classList.add('venue-picker-open');
   document.getElementById('venueModal').classList.add('show');
+  // Paint the last known venue status immediately; refresh it in the background.
+  const date=selectedRaceDate();
+  try{
+    const saved=localStorage.getItem('boatAiVenueStatus:'+date);
+    if(saved){
+      const cached=JSON.parse(saved);
+      if(cached&&cached.venues&&typeof cached.venues==='object'&&Object.keys(cached.venues).length){
+        venueStatusData=cached.venues;
+        const stamp=Number(cached.savedAt)||0;
+        const age=stamp?Math.max(0,Math.round((Date.now()-stamp)/60000)):null;
+        document.getElementById('venueModalTitle').textContent='競艇場を選択'+(cached.date?'（'+cached.date.slice(4,6)+'/'+cached.date.slice(6,8)+'）':'')+(age!==null?' ／ 保存情報':'');
+      }
+    }
+  }catch(_){}
   setVenueFilter('active');
   startVenueAutoRefresh();
 }
@@ -305,6 +319,13 @@ async function refreshVenueStatuses(){
     const data=await response.json();
     if(!response.ok)throw new Error(data.detail||'開催情報を取得できません');
     venueStatusData=data.venues||{};
+    try{
+      localStorage.setItem('boatAiVenueStatus:'+selectedRaceDate(),JSON.stringify({
+        date:data.date||selectedRaceDate(),
+        venues:venueStatusData,
+        savedAt:Date.now()
+      }));
+    }catch(_){}
     const entries=Object.keys(venueNames);
     const activeCount=entries.filter(code=>venueIsActive(venueInfo(code))).length;
     const todayCount=entries.filter(code=>!!venueInfo(code)).length;
@@ -315,8 +336,11 @@ async function refreshVenueStatuses(){
     document.querySelectorAll('[data-venue-filter]').forEach(button=>button.classList.toggle('active',button.dataset.venueFilter===venueFilter));
     renderVenueTiles();
   }catch(error){
-    document.getElementById('venueModalTitle').textContent='競艇場を選択（更新失敗・再試行中）';
-    if(!Object.keys(venueStatusData).length)renderVenueTiles();
+    const hasSaved=Object.keys(venueStatusData).length>0;
+    document.getElementById('venueModalTitle').textContent=hasSaved
+      ?'競艇場を選択（保存済み開催情報・最新更新待ち）'
+      :'競艇場を選択（開催情報を取得中）';
+    renderVenueTiles();
   }finally{
     venueRefreshInFlight=false;
   }
