@@ -343,15 +343,62 @@ async def fetch_candidate_trifecta_odds(
     now = datetime.now(ZoneInfo("Asia/Tokyo"))
     date = now.strftime("%Y%m%d")
     url = f"{BASE_URL}?hd={date}&jcd={stadium_no:02d}&rno={race_no}"
+    candidates = candidate_tickets(heads)
+    official_error = None
+
+    # BOAT RACE may reject requests from cloud hosting with HTTP 403.
+    # In that case, try existing public snapshots; every fallback labels its
+    # source and freshness limitations so callers never mistake it for official live odds.
     try:
         async with httpx.AsyncClient(timeout=timeout, follow_redirects=True, headers=HEADERS) as client:
             response = await client.get(url)
             response.raise_for_status()
             all_odds = parse_trifecta_odds_html(response.text)
+        selected = {ticket: all_odds[ticket] for ticket in candidates if ticket in all_odds}
+        if selected:
+            fetched_at = now.isoformat(timespec="seconds")
+            return {
+                "venue": f"{stadium_no:02d}",
+                "race_no": race_no,
+                "date": date,
+                "fetched_at": fetched_at,
+                "race_odds_at": fetched_at,
+                "source": "BOAT RACE公式サイト（3連単）",
+                "candidate_count": len(candidates),
+                "priced_ticket_count": len(selected),
+                "missing_odds_count": len(candidates) - len(selected),
+                "odds": selected,
+                "warning": "公式ページから取得した時点のオッズです。投票直前にも公式画面で確認してください。",
+            }
     except (httpx.HTTPError, ValueError) as exc:
-        raise ProviderNotConfigured(f"BOAT RACE公式オッズを取得できませんでした: {type(exc).__name__}: {str(exc)[:180]}") from exc
+        official_error = f"{type(exc).__name__}: {str(exc)[:180]}"
 
-    candidates = candidate_tickets(heads)
+    fallback_errors = []
+    fallback_sources = [
+        ("公開ミラー", _fetch_published_odds),
+        ("BoatraceCSV", _fetch_boatracecsv_odds),
+        ("BoatraceOdds v3", _fetch_lamrongol_odds),
+    ]
+    for source_name, fetcher in fallback_sources:
+        try:
+            fallback = await fetcher(stadium_no, race_no, heads, min(timeout, 5.0))
+        except Exception as exc:
+            fallback_errors.append(f"{source_name}: {type(exc).__name__}")
+            continue
+        if fallback and fallback.get("odds"):
+            fallback["official_source_error"] = official_error
+            fallback["warning"] = (
+                str(fallback.get("warning") or "")
+                + " 公式サイトへの直接接続は失敗したため、公開スナップショットを使用しています。"
+                  "更新遅延や欠損の可能性があり、公式の現在オッズとは限りません。投票前に必ず公式画面で照合してください。"
+            )
+            return fallback
+
+    detail = official_error or "公式ページに対象買い目の数値オッズがありません"
+    if fallback_errors:
+        detail += " / 代替取得: " + ", ".join(fallback_errors)
+    raise ProviderNotConfigured(f"BOAT RACE公式オッズを取得できませんでした: {detail}")
+
     selected = {ticket: all_odds[ticket] for ticket in candidates if ticket in all_odds}
     if not selected:
         raise ProviderNotConfigured("公式ページに対象買い目の数値オッズがありません。発売前・締切後の可能性があります。")
