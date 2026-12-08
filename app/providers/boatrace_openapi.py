@@ -1475,13 +1475,26 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 return cached
 
             url = f"{BASE_URL}/{date[:4]}/{date}.json"
-            try:
-                async with httpx.AsyncClient(timeout=self.timeout) as client:
-                    response = await client.get(url)
-                    response.raise_for_status()
-                    payload = response.json()
-            except (httpx.HTTPError, ValueError) as exc:
-                raise ProviderNotConfigured(f"公開データを取得できませんでした: {exc}") from exc
+            archive_url = f"https://boatraceopenapi.github.io/api-archive/v1/{date[:4]}/{date}.json"
+            errors = []
+            payload = None
+            async with httpx.AsyncClient(timeout=self.timeout, follow_redirects=True) as client:
+                for source_url in (url, archive_url):
+                    try:
+                        response = await client.get(source_url)
+                        response.raise_for_status()
+                        payload = response.json()
+                        if isinstance(payload, dict):
+                            break
+                        errors.append(f"{source_url}: JSONの形式が正しくありません")
+                        payload = None
+                    except (httpx.HTTPError, ValueError) as exc:
+                        errors.append(f"{source_url}: {exc}")
+            if payload is None:
+                raise ProviderNotConfigured(
+                    "公開データを通常URL・アーカイブURLの両方から取得できませんでした。"
+                    + " / ".join(errors)
+                )
 
             if not isinstance(payload, dict):
                 raise ProviderNotConfigured("公開データの形式が正しくありません。")
