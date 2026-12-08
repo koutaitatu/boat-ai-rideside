@@ -1367,14 +1367,24 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 evaluated, hits, candidate_hits, rideside_hits = db.execute(
                     "SELECT COUNT(*), COALESCE(SUM(head_hit),0), COALESCE(SUM(head_candidate_hit),0), COALESCE(SUM(rideside_hit),0) FROM race_evaluations"
                 ).fetchone()
+                # Older predictions may have a combined_odds value but no
+                # stake_tier label. Derive the historical tier from the saved
+                # odds so the audit section does not silently appear empty.
                 tier_rows = db.execute("""
-                    SELECT COALESCE(p.stake_tier, '未分類'), COUNT(*),
-                           COALESCE(SUM(e.rideside_hit),0)
+                    SELECT
+                        CASE
+                          WHEN p.combined_odds >= 1.0 AND p.combined_odds < 1.5 THEN '1.00〜1.49倍'
+                          WHEN p.combined_odds >= 1.5 AND p.combined_odds < 1.8 THEN '1.50〜1.79倍'
+                          WHEN p.combined_odds >= 1.8 AND p.combined_odds <= 2.0 THEN '1.80〜2.00倍'
+                          WHEN p.combined_odds > 2.0 THEN '2.00倍超'
+                          ELSE COALESCE(p.stake_tier, 'オッズ未保存')
+                        END AS odds_tier,
+                        COUNT(*), COALESCE(SUM(e.rideside_hit),0),
+                        AVG(p.combined_odds)
                     FROM race_predictions p
                     JOIN race_evaluations e
                       ON e.race_date=p.race_date AND e.venue_code=p.venue_code AND e.race_no=p.race_no
-                    WHERE p.stake_tier IS NOT NULL
-                    GROUP BY p.stake_tier ORDER BY p.stake_tier
+                    GROUP BY odds_tier ORDER BY odds_tier
                 """).fetchall()
                 venue_rows = db.execute("""
                     SELECT venue_code, COUNT(*), COALESCE(SUM(head_hit),0),
@@ -1390,7 +1400,8 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 "stake_tier_stats": [
                     {"tier": str(t[0]), "evaluated_races": int(t[1]),
                      "rideside_hits": int(t[2]),
-                     "rideside_hit_rate": round(t[2] / t[1] * 100, 1) if t[1] else None}
+                     "rideside_hit_rate": round(t[2] / t[1] * 100, 1) if t[1] else None,
+                     "average_combined_odds": round(float(t[3]), 3) if t[3] is not None else None}
                     for t in tier_rows
                 ],
                 "venue_stats": [
