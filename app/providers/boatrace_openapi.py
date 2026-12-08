@@ -682,7 +682,12 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     close_dt = close_dt.astimezone(ZoneInfo("Asia/Tokyo"))
                 elif len(closed) >= 5 and ":" in closed:
                     close_dt = datetime.combine(day, datetime.strptime(closed[-5:], "%H:%M").time(), tzinfo=ZoneInfo("Asia/Tokyo"))
-                item["state"] = "not_started" if close_dt and now_jst < close_dt else "waiting_result"
+                if close_dt:
+                    item["state"] = "not_started" if now_jst < close_dt else "waiting_result"
+                else:
+                    # No schedule time was supplied by the feed. Do not imply
+                    # that the race has started or that a result is overdue.
+                    item["state"] = "schedule_unknown"
                 item["scheduled_close"] = closed or None
             except (httpx.HTTPError, ValueError, TypeError, AttributeError):
                 item["state"] = "waiting_result"
@@ -1035,7 +1040,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                         close_dt = datetime.combine(selected_day, datetime.strptime(closed[-5:], "%H:%M").time(), tzinfo=ZoneInfo("Asia/Tokyo"))
                 except ValueError:
                     close_dt = None
-                race["status"] = "開催前" if close_dt and now_jst < close_dt else "結果待ち"
+                race["status"] = ("開催前" if now_jst < close_dt else "結果待ち") if close_dt else "開催時刻確認中"
 
         # Overlay the dedicated historical results feed. The program feed may omit
         # finished results; this feed provides actual finish order and payouts.
