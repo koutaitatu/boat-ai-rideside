@@ -645,7 +645,20 @@ function renderAnalysis(data){
  const statusBox=document.createElement('div');statusBox.className='result-status '+statusClass;statusBox.textContent=status+'：'+(data.race_judgement?.reason||'');root.append(statusBox);
  const kpis=document.createElement('div');kpis.className='result-summary';
  const metrics=[['頭候補',(Array.isArray(data.heads)?data.heads:[]).map(x=>x+'号艇').join('・')||'—'],['買い目',(data.candidate_count??0)+'点'],['オッズ取得',(data.priced_ticket_count??0)+' / '+(data.candidate_count??0)+'点'],['合成オッズ',data.combined_odds==null?'算出不可':Number(data.combined_odds).toFixed(2)+'倍']];
- metrics.forEach(([label,value])=>{const box=document.createElement('div');box.className='result-kpi';box.innerHTML='<small>'+escHtml(label)+'</small><strong>'+escHtml(value)+'</strong>';kpis.append(box)});root.append(kpis);
+ metrics.forEach(([label,value])=>{const box=document.createElement('div');box.className='result-kpi';box.innerHTML='<small>'+escHtml(label)+'</small><strong>'+escHtml(value)+'</strong>';kpis.append(box)});root.append(kpis); const evidence=Array.isArray(data.head_evidence)?data.head_evidence:[];
+ if(evidence.length){
+  const panel=document.createElement('section');panel.className='head-evidence';
+  const heading=document.createElement('h3');heading.textContent='頭候補の根拠チェック';panel.append(heading);
+  const coverage=data.evidence_coverage||{};
+  const coverageText=document.createElement('p');coverageText.className='muted';coverageText.textContent='展示タイム入力 '+(coverage.exhibition??0)+'/6艇 ・ ST入力 '+(coverage.start_timing??0)+'/6艇';panel.append(coverageText);
+  evidence.forEach(item=>{
+   const card=document.createElement('div');card.className='head-evidence-card';
+   const title=document.createElement('strong');title.textContent=item.boat+'号艇｜総合順位 '+(item.overall_rank??'—')+'位 ・ 暫定スコア '+(item.score_percent==null?'—':item.score_percent+'点');card.append(title);
+   const details=document.createElement('p');details.textContent='展示 '+(item.exhibition_time==null?'未入力':Number(item.exhibition_time).toFixed(2)+'秒（'+(item.exhibition_rank??'—')+'位）')+' ／ ST '+(item.start_timing==null?'未入力':Number(item.start_timing).toFixed(2)+'（'+(item.start_rank??'—')+'位）')+' ／ 進入 '+(item.course_number??'未入力');card.append(details);panel.append(card);
+  });
+  const disclaimer=document.createElement('p');disclaimer.className='muted';disclaimer.textContent='順位と暫定スコアは入力データ内の相対比較です。的中確率・信頼度を保証する数値ではありません。展示・STが未入力なら、その情報を使った評価はできません。';panel.append(disclaimer);root.append(panel);
+ }
+
  const heads=Array.isArray(data.heads)?data.heads:[];
  const priced=normalizeTicketRows(data.priced_candidates);
  const candidates=normalizeTicketRows(data.rideside_candidates);
