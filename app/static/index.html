@@ -300,6 +300,10 @@ function renderVenueTiles(){
 function openVenuePicker(){
   document.body.classList.add('venue-picker-open');
   document.getElementById('venueModal').classList.add('show');
+  // Render the already loaded date-matched cache before starting network refresh.
+  if(venueStatusSavedDate===selectedRaceDate()&&Object.keys(venueStatusData).length){
+    document.getElementById('venueModalTitle').textContent='競艇場を選択（保存済み開催情報）';
+  }
   setVenueFilter('active');
   startVenueAutoRefresh();
 }
