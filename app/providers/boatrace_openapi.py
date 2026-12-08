@@ -1691,7 +1691,9 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             cached = self._results_payload_cache.get(race_date)
             if cached and monotonic() - cached["loaded_at"] < 1800:
                 return cached["payload"]
-            url = f"https://boatraceopenapi.github.io/results/v3/{race_date[:4]}/{race_date}.json"
+            # Use the maintained successor API (v1), which refreshes throughout
+            # the day and publishes result.racers/place_number and payouts[].amount.
+            url = f"https://boatraceopenapi.github.io/api/v1/{race_date[:4]}/{race_date}.json"
             try:
                 async with httpx.AsyncClient(timeout=self.timeout, follow_redirects=True) as client:
                     response = await client.get(url)
