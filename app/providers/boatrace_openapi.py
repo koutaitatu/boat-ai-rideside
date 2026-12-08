@@ -1171,23 +1171,33 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             last_race = race_items[-1][1] if race_items else {}
             day_label = first_race.get("day_number_source") or first_race.get("day_number")
             title = first_race.get("title") or ""
-            final_deadline = str(last_race.get("closed_at") or "").strip()
-            deadline_time = None
-            try:
-                if final_deadline:
-                    normalized_deadline = final_deadline.replace("Z", "+00:00")
-                    if "T" in normalized_deadline or " " in normalized_deadline:
-                        deadline_time = datetime.fromisoformat(normalized_deadline)
-                        if deadline_time.tzinfo is None:
-                            deadline_time = deadline_time.replace(tzinfo=ZoneInfo("Asia/Tokyo"))
-                        deadline_time = deadline_time.astimezone(ZoneInfo("Asia/Tokyo"))
-                    else:
-                        # The public program feed may provide only HH:MM.
-                        time_text = final_deadline[-5:]
-                        deadline_clock = datetime.strptime(time_text, "%H:%M").time()
-                        deadline_time = datetime.combine(now_jst.date(), deadline_clock, tzinfo=ZoneInfo("Asia/Tokyo"))
-            except (TypeError, ValueError):
-                deadline_time = None
+            def parse_deadline(value):
+                raw = str(value or "").strip()
+                if not raw:
+                    return None
+                try:
+                    normalized = raw.replace("Z", "+00:00")
+                    if "T" in normalized or " " in normalized:
+                        parsed = datetime.fromisoformat(normalized)
+                        if parsed.tzinfo is None:
+                            parsed = parsed.replace(tzinfo=ZoneInfo("Asia/Tokyo"))
+                        return parsed.astimezone(ZoneInfo("Asia/Tokyo"))
+                    clock = datetime.strptime(raw[-5:], "%H:%M").time()
+                    return datetime.combine(now_jst.date(), clock, tzinfo=ZoneInfo("Asia/Tokyo"))
+                except (TypeError, ValueError):
+                    return None
+
+            scheduled_deadlines = [
+                (race_no, parse_deadline(race.get("closed_at")))
+                for race_no, race in race_items
+            ]
+            upcoming = [(race_no, dt) for race_no, dt in scheduled_deadlines if dt and dt >= now_jst]
+            if upcoming:
+                current_race, current_deadline = upcoming[0]
+            else:
+                valid_deadlines = [(race_no, dt) for race_no, dt in scheduled_deadlines if dt]
+                current_race, current_deadline = valid_deadlines[-1] if valid_deadlines else (None, None)
+            deadline_time = parse_deadline(last_race.get("closed_at"))
             # A result payload can appear before the final scheduled race deadline.
             # While the final deadline is still ahead, the venue is not finished.
             if deadline_time and now_jst <= deadline_time:
@@ -1204,6 +1214,8 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 "result_count": result_count,
                 "day": str(day_label) if day_label else "",
                 "title": title,
+                "current_race": current_race,
+                "current_deadline": current_deadline.strftime("%H:%M") if current_deadline else None,
             }
         return {"date": today, "venues": venues, "source": "Boatrace Open API (出走表・締切時刻・結果)", "warning": "最終レースの締切時刻と結果データから判定。情報が不足する場合は確認中と表示します。"}
 
