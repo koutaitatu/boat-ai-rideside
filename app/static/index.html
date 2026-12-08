@@ -188,7 +188,7 @@ const venueNames={1:'桐生',2:'戸田',3:'江戸川',4:'平和島',5:'多摩川
 let venueStatusData={};
 let venueFilter='active';
 function venueInfo(code){return venueStatusData[String(code)]||null}
-function venueIsActive(info){return !!info && String(info.status||'').trim()!=='終了'}
+function venueIsActive(info){return !!info && ['開催中','開催前'].includes(String(info.status||'').trim())}
 function setVenueFilter(filter){
   venueFilter=filter;
   document.querySelectorAll('[data-venue-filter]').forEach(button=>button.classList.toggle('active',button.dataset.venueFilter===filter));
