@@ -824,6 +824,34 @@ function normalizeTicketRows(value){
 function ticketText(item){
  return typeof item==='string'?item:String(item?.ticket??item?.combination??item?.bet??'');
 }
+function renderExhibitionGraphic(root){
+ const race=raceData(),boats=Array.isArray(race.boats)?race.boats:[];
+ const panel=document.createElement('section');panel.className='head-evidence exhibition-graphic';
+ const heading=document.createElement('h3');heading.textContent='展示データ・ビジュアル一覧';panel.append(heading);
+ const caption=document.createElement('p');caption.className='muted';caption.textContent='展示タイムとSTを6艇で比較。データ未取得は「未取得」と表示し、推測値は補いません。';panel.append(caption);
+ const validTime=boats.map(b=>b.exhibition_time).filter(v=>v!=null&&Number.isFinite(Number(v))).map(Number);
+ const validSt=boats.map(b=>b.start_timing).filter(v=>v!=null&&Number.isFinite(Number(v))).map(v=>Math.abs(Number(v)));
+ const minTime=validTime.length?Math.min(...validTime):0,maxTime=validTime.length?Math.max(...validTime):1;
+ const maxSt=validSt.length?Math.max(...validSt):1;
+ const laneColors=['#f5f5f5','#222222','#d94b4b','#2676d2','#e9c52c','#26945b'];
+ const laneText=['#222','#fff','#fff','#fff','#222','#fff'];
+ const rows=boats.map((b,i)=>{
+  const time=b.exhibition_time==null?null:Number(b.exhibition_time);
+  const st=b.start_timing==null?null:Number(b.start_timing);
+  const timeWidth=time==null?0:Math.max(3,((maxTime-time)/(Math.max(.001,maxTime-minTime)))*190+8);
+  const stWidth=st==null?0:Math.max(3,((maxSt-Math.abs(st))/(Math.max(.001,maxSt))*190)+8);
+  const name=String(b.racer||'選手名未取得').slice(0,12);
+  const stLabel=st==null?'未取得':(st<0?'F'+Math.abs(st).toFixed(2):st.toFixed(2));
+  return '<g transform="translate(0 '+(i*39+8)+')"><rect x="8" y="0" width="30" height="27" rx="5" fill="'+laneColors[i]+'" stroke="#888"/><text x="23" y="19" text-anchor="middle" font-size="14" font-weight="700" fill="'+laneText[i]+'">'+(i+1)+'</text><text x="48" y="18" font-size="12" fill="currentColor">'+escHtml(name)+'</text><rect x="190" y="5" width="190" height="16" rx="4" fill="#888" opacity=".15"/>'+(time==null?'':'<rect x="190" y="5" width="'+timeWidth.toFixed(1)+'" height="16" rx="4" fill="#2676d2"/>')+'<text x="388" y="18" font-size="12" fill="currentColor">'+(time==null?'未取得':time.toFixed(2)+'秒')+'</text><rect x="460" y="5" width="130" height="16" rx="4" fill="#888" opacity=".15"/>'+(st==null?'':'<rect x="460" y="5" width="'+(stWidth/190*130).toFixed(1)+'" height="16" rx="4" fill="#26945b"/>')+'<text x="598" y="18" font-size="12" fill="currentColor">'+escHtml(stLabel)+'</text></g>';
+ }).join('');
+ const svg=document.createElement('div');svg.style.cssText='width:100%;overflow-x:auto';
+ svg.innerHTML='<svg viewBox="0 0 660 250" role="img" aria-label="6艇の展示タイムと展示STの比較" style="display:block;width:100%;min-width:330px;height:auto"><text x="190" y="13" font-size="11" fill="currentColor">展示タイム（速いほど長い）</text><text x="460" y="13" font-size="11" fill="currentColor">ST（0に近いほど長い）</text><g transform="translate(0 18)">'+rows+'</g></svg>';
+ panel.append(svg);
+ const order=boats.filter(b=>b.exhibition_time!=null).slice().sort((a,b)=>Number(a.exhibition_time)-Number(b.exhibition_time));
+ const stOrder=boats.filter(b=>b.start_timing!=null).slice().sort((a,b)=>Math.abs(Number(a.start_timing))-Math.abs(Number(b.start_timing)));
+ const ranks=document.createElement('p');ranks.className='muted';ranks.textContent='展示タイム順位：'+(order.length?order.map((b,i)=>(i+1)+'位 '+b.boat+'号艇').join(' ／ '):'未取得')+'\nST順位：'+(stOrder.length?stOrder.map((b,i)=>(i+1)+'位 '+b.boat+'号艇').join(' ／ '):'未取得');ranks.style.whiteSpace='pre-wrap';panel.append(ranks);
+ root.append(panel);
+}
 function renderAnalysis(data){
  const root=document.getElementById('result');root.className='result-view';root.innerHTML='';
  const status=data.race_judgement?.status||'判定保留';
@@ -832,6 +860,7 @@ function renderAnalysis(data){
  const kpis=document.createElement('div');kpis.className='result-summary';
  const metrics=[['頭候補',(Array.isArray(data.heads)?data.heads:[]).map(x=>x+'号艇').join('・')||'—'],['買い目',(data.candidate_count??0)+'点'],['オッズ取得',(data.priced_ticket_count??0)+' / '+(data.candidate_count??0)+'点'],['合成オッズ',data.combined_odds==null?'算出不可':Number(data.combined_odds).toFixed(2)+'倍']];
  metrics.forEach(([label,value])=>{const box=document.createElement('div');box.className='result-kpi';box.innerHTML='<small>'+escHtml(label)+'</small><strong>'+escHtml(value)+'</strong>';kpis.append(box)});root.append(kpis);
+ renderExhibitionGraphic(root);
  const stake=data.low_odds_stake_signal||{};
  const stakePanel=document.createElement('section');stakePanel.className='head-evidence';
  const stakeHeading=document.createElement('h3');stakeHeading.textContent='2倍以下・厚張り候補チェック';stakePanel.append(stakeHeading);
