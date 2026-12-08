@@ -910,7 +910,9 @@ async function loadPredictionAudit(){
       'RIDE SIDE買い目の3連単的中：'+(data.rideside_hits??0)+'件（'+(data.rideside_hit_rate===null?'未算出':data.rideside_hit_rate+'%')+'）',
       '',
       '【合成オッズ区分別・RIDE SIDE的中率】',
-      ...((data.stake_tier_stats||[]).map(t=>t.tier+'：'+t.rideside_hits+'/'+t.evaluated_races+'件（'+t.rideside_hit_rate+'%）')),
+      ...((data.stake_tier_stats||[]).length
+        ? data.stake_tier_stats.map(t=>t.tier+'：'+t.rideside_hits+'/'+t.evaluated_races+'件（'+(t.rideside_hit_rate===null?'未算出':t.rideside_hit_rate+'%')+'）'+(t.average_combined_odds==null?'':'／平均合成オッズ '+t.average_combined_odds+'倍'))
+        : ['照合済みデータがまだありません。オッズ付きのAI予想と確定結果がそろうと集計されます。']),
       '',
       '【競艇場別の頭候補成績】',
       ...((data.venue_stats||[]).map(v=>'場'+v.venue_code+'：'+v.head_hits+'/'+v.evaluated_races+'件（'+v.head_hit_rate+'%）')),
