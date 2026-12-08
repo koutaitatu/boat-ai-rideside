@@ -9,9 +9,16 @@
     if(!/^\d{8}$/.test(date||"")||!/^\d{1,2}$/.test(venue||"")||!/^\d{1,2}$/.test(raceNo||"")){
       alert("公式オッズ画面のURLから日付・競艇場・レース番号を読み取れませんでした。");return;
     }
+    function isOddsCell(el){var t=(el.textContent||"").replace(/,/g,"").trim();if(!/^\\d+(?:\\.\\d+)?$/.test(t))return false;var n=Number(t);return Number.isFinite(n)&&n>=1&&!(Number.isInteger(n)&&n<=6);}
     var cells=Array.prototype.slice.call(document.querySelectorAll("td.oddsPoint"));
     if(cells.length!==120){
-      alert("オッズ欄を120件確認できませんでした（"+cells.length+"件）。3連単・全通り表示にして、ページの読み込み後に再実行してください。");return;
+      var tables=Array.prototype.slice.call(document.querySelectorAll("table"));
+      var found=tables.map(function(tb){return Array.prototype.slice.call(tb.querySelectorAll("td")).filter(isOddsCell)}).filter(function(list){return list.length===120;});
+      if(found.length===1)cells=found[0];
+      else {var all=Array.prototype.slice.call(document.querySelectorAll("td")).filter(isOddsCell);if(all.length===120)cells=all;}
+    }
+    if(cells.length!==120){
+      alert("公式オッズ表から120件を特定できませんでした（候補 "+cells.length+" 件）。ページを少し下まで読み込んでから再実行してください。");return;
     }
     var order=["1-2-3","2-1-3","3-1-2","4-1-2","5-1-2","6-1-2","1-2-4","2-1-4","3-1-4","4-1-3","5-1-3","6-1-3","1-2-5","2-1-5","3-1-5","4-1-5","5-1-4","6-1-4","1-2-6","2-1-6","3-1-6","4-1-6","5-1-6","6-1-5","1-3-2","2-3-1","3-2-1","4-2-1","5-2-1","6-2-1","1-3-4","2-3-4","3-2-4","4-2-3","5-2-3","6-2-3","1-3-5","2-3-5","3-2-5","4-2-5","5-2-4","6-2-4","1-3-6","2-3-6","3-2-6","4-2-6","5-2-6","6-2-5","1-4-2","2-4-1","3-4-1","4-3-1","5-3-1","6-3-1","1-4-3","2-4-3","3-4-2","4-3-2","5-3-2","6-3-2","1-4-5","2-4-5","3-4-5","4-3-5","5-3-4","6-3-4","1-4-6","2-4-6","3-4-6","4-3-6","5-3-6","6-3-5","1-5-2","2-5-1","3-5-1","4-5-1","5-4-1","6-4-1","1-5-3","2-5-3","3-5-2","4-5-2","5-4-2","6-4-2","1-5-4","2-5-4","3-5-4","4-5-3","5-4-3","6-4-3","1-5-6","2-5-6","3-5-6","4-5-6","5-4-6","6-4-5","1-6-2","2-6-1","3-6-1","4-6-1","5-6-1","6-5-1","1-6-3","2-6-3","3-6-2","4-6-2","5-6-2","6-5-2","1-6-4","2-6-4","3-6-4","4-6-3","5-6-3","6-5-3","1-6-5","2-6-5","3-6-5","4-6-5","5-6-4","6-5-4"];
     var odds={};
