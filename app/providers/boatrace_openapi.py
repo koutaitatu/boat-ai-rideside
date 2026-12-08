@@ -616,9 +616,11 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         try:
             with self._db_connect() as db:
                 db.executemany("""
-                    INSERT OR IGNORE INTO racer_history
+                    INSERT INTO racer_history
                     (racer_number, race_date, venue_code, lane, finish, source, collected_at)
                     VALUES (?, ?, ?, ?, ?, ?, ?)
+                    ON CONFLICT (racer_number, race_date, venue_code, lane, finish)
+                    DO UPDATE SET source=excluded.source, collected_at=excluded.collected_at
                 """, [
                     (int(racer_number), row["date"].strftime("%Y-%m-%d"),
                      str(row.get("venue") or ""), str(row.get("lane") or ""),
@@ -627,6 +629,27 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 ])
         except sqlite3.Error:
             self._db_available = False
+
+    def _history_cache_is_fresh(self, racer_number: int):
+        """Refresh persisted racer CSV at most once per day, without freezing old history forever."""
+        if not self._db_available:
+            return False
+        try:
+            with self._db_connect() as db:
+                row = db.execute(
+                    "SELECT MAX(collected_at) FROM racer_history WHERE racer_number=?",
+                    (int(racer_number),),
+                ).fetchone()
+            stamp = row[0] if row else None
+            if not stamp:
+                return False
+            collected = datetime.fromisoformat(str(stamp))
+            if collected.tzinfo is None:
+                collected = collected.replace(tzinfo=ZoneInfo("Asia/Tokyo"))
+            age = (datetime.now(ZoneInfo("Asia/Tokyo")) - collected.astimezone(ZoneInfo("Asia/Tokyo"))).total_seconds()
+            return 0 <= age < 86400
+        except (sqlite3.Error, TypeError, ValueError, OverflowError):
+            return False
 
     def _load_history_rows(self, racer_number: int):
         if not self._db_available:
@@ -1615,7 +1638,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         # Persistent DB first: the data provider asks clients to cache results
         # and limit API requests to a few times per day.
         parsed = self._load_history_rows(int(racer_number))
-        if not parsed:
+        if not parsed or not self._history_cache_is_fresh(int(racer_number)):
             url = f"https://boatrace-db.jp/api/racer/{int(racer_number):04d}/results/"
             try:
                 async with self._history_fetch_lock:
