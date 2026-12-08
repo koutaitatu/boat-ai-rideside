@@ -622,8 +622,13 @@ async function selectRaceAndLoad(number,mode){
   const result=document.getElementById('result');
   if(mode==='ai'){
     document.getElementById('headMode').value='auto';
-    result.textContent='レース情報を取得しています（最大8秒）。取得後すぐAI分析します…';
-    await loadLive(8000);
+    result.textContent='レース情報を取得しています（最大30秒）。取得後にAI分析します…';
+    const loaded=await loadLive(30000);
+    if(!loaded){
+      document.getElementById('headStatus').textContent='データ未取得のためAI選定を停止しました。通信状態を確認して「当日データを取得」を再実行してください。';
+      result.scrollIntoView({behavior:'smooth',block:'start'});
+      return;
+    }
     await changeHeadMode();
     result.scrollIntoView({behavior:'smooth',block:'start'});
     return;
@@ -639,7 +644,12 @@ async function chooseAiHeads(){
   status.textContent='AIが6艇を分析中...';
   try{
     const count=Number(document.getElementById('aiCount').value||2);
-    const response=await fetch('/api/rank?count='+count,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(raceData())});
+    const controller=new AbortController();
+    const timeoutId=setTimeout(()=>controller.abort(),15000);
+    let response;
+    try{
+      response=await fetch('/api/rank?count='+count,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(raceData()),signal:controller.signal});
+    }finally{clearTimeout(timeoutId)}
     const data=await response.json();
     if(!response.ok) throw new Error(data.detail||'AI選定に失敗しました');
     setHeadChecks(data.recommended_heads);
@@ -652,7 +662,7 @@ async function chooseAiHeads(){
       scenarioPanel.innerHTML='<strong>展開確率（AI参考推定）</strong><p>1号艇の逃げ：<b>'+scenario.escape+'%</b></p>'+renderGroup('差し',scenario.sashi)+renderGroup('まくり',scenario.makuri)+renderGroup('まくり差し',scenario.makuri_sashi)+'<p class="muted">'+scenario.note+'</p>';
     }
     return data.recommended_heads;
-  }catch(e){status.textContent='AI選定エラー：'+e.message;throw e}
+  }catch(e){status.textContent=e.name==='AbortError'?'AI選定が15秒でタイムアウトしました。サーバー応答を確認してください。':'AI選定エラー：'+e.message;throw e}
 }
 async function changeHeadMode(){
   const mode=document.getElementById('headMode').value;
