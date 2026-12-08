@@ -601,7 +601,7 @@ function openOfficialOddsPage(){
     }
     const venue=String(Number(document.getElementById('venue').value)).padStart(2,'0');
     const raceNo=String(Number(document.getElementById('race').value));
-    if(!/^\\d{2}$/.test(venue)||Number(venue)<1||Number(venue)>24||Number(raceNo)<1||Number(raceNo)>12){
+    if(!/^\d{2}$/.test(venue)||Number(venue)<1||Number(venue)>24||Number(raceNo)<1||Number(raceNo)>12){
       status.textContent='競艇場またはレース番号を確認してください。';
       return;
     }
