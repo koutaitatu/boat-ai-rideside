@@ -1,14 +1,14 @@
 (function(){
   try {
     var path=location.pathname;
-    var isBoaters=/^\\/race\\/[^/]+\\/\\d{4}-\\d{2}-\\d{2}\\/\\d{1,2}R\\/odds\\/?$/.test(path);
+    var isBoaters=/^\/race\/[^/]+\/\d{4}-\d{2}-\d{2}\/\d{1,2}R\/odds\/?$/.test(path);
     var isOfficial=/odds3t/.test(path);
     if(!isBoaters&&!isOfficial){alert("BOATERSの3連単オッズ画面、またはBOAT RACE公式3連単オッズ画面を開いて実行してください。");return;}
     if(window.__boatAiOddsTimer){clearInterval(window.__boatAiOddsTimer);window.__boatAiOddsTimer=null;alert("BOAT AIオッズ自動送信を停止しました。");return;}
     var venueMap={"1":"kiryu","2":"toda","3":"edogawa","4":"heiwajima","5":"tamagawa","6":"hamanako","7":"gamagori","8":"tokoname","9":"tsu","10":"mikuni","11":"biwako","12":"suminoe","13":"amagasaki","14":"naruto","15":"marugame","16":"kojima","17":"miyajima","18":"tokuyama","19":"shimonoseki","20":"wakamatsu","21":"ashiya","22":"fukuoka","23":"karatsu","24":"omura"};
     var date,venue,raceNo,source;
     if(isBoaters){
-      var match=path.match(/^\\/race\\/([^/]+)\\/(\\d{4}-\\d{2}-\\d{2})\\/(\\d{1,2})R\\/odds\\/?$/);
+      var match=path.match(/^\/race\/([^/]+)\/(\d{4}-\d{2}-\d{2})\/(\d{1,2})R\/odds\/?$/);
       if(!match){alert("BOATERSのURLから日付・場・レースを読み取れません。");return;}
       var slug=match[1], reverse=Object.keys(venueMap).find(function(k){return venueMap[k]===slug;});
       if(!reverse){alert("対応する競艇場を特定できません: "+slug);return;}
@@ -18,7 +18,7 @@
       }
     }else{
       var p=new URLSearchParams(location.search);date=p.get("hd");venue=Number(p.get("jcd"));raceNo=Number(p.get("rno"));source="BOAT RACE公式画面（Safari連携）";
-      if(!/^\\d{8}$/.test(date||"")||!venue||!raceNo){alert("公式画面のURLから日付・競艇場・レース番号を読み取れません。");return;}
+      if(!/^\d{8}$/.test(date||"")||!venue||!raceNo){alert("公式画面のURLから日付・競艇場・レース番号を読み取れません。");return;}
     }
     var order=[];
     for(var first=1;first<=6;first++)for(var second=1;second<=6;second++)if(second!==first)
@@ -26,7 +26,7 @@
     function numericCells(row){
       return Array.prototype.slice.call(row.querySelectorAll("td,th")).map(function(cell){
         var raw=(cell.textContent||"").replace(/,/g,"").replace(/倍/g,"").trim();
-        return {cell:cell,value:/^\\d+(?:\\.\\d+)?$/.test(raw)?Number(raw):null};
+        return {cell:cell,value:/^\d+(?:\.\d+)?$/.test(raw)?Number(raw):null};
       }).filter(function(x){return x.value!==null;});
     }
     function extract(doc){
@@ -65,7 +65,7 @@
       var exact=tables.map(function(table){
         return Array.prototype.slice.call(table.querySelectorAll("td")).map(function(cell){
           var raw=(cell.textContent||"").replace(/,/g,"").replace(/倍/g,"").trim();
-          return /^\\d+(?:\\.\\d+)?$/.test(raw)?Number(raw):null;
+          return /^\d+(?:\.\d+)?$/.test(raw)?Number(raw):null;
         }).filter(function(v){return v!==null&&v>=1&&!(Number.isInteger(v)&&v<=6);});
       }).filter(function(values){return values.length===120;});
       if(exact.length===1){order.forEach(function(ticket,i){odds[ticket]=exact[0][i];});return odds;}
