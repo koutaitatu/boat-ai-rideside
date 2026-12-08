@@ -330,7 +330,7 @@ async def fetch_candidate_trifecta_odds(
     heads: list[int],
     timeout: float = 15.0,
 ) -> dict:
-    """Fetch the selected trifecta odds once from the official BOAT RACE page."""
+    """Fetch official trifecta odds, then try maintained public snapshots if blocked."""
     try:
         stadium_no = int(venue)
     except (TypeError, ValueError):
@@ -373,17 +373,18 @@ async def fetch_candidate_trifecta_odds(
     except (httpx.HTTPError, ValueError) as exc:
         official_error = f"{type(exc).__name__}: {str(exc)[:180]}"
 
-    fallback_errors = []
+    # BoatraceCSV's legacy GitHub Pages HTTP feed was discontinued in 2026-11.
+    # Do not spend request time on that retired endpoint; use maintained public feeds only.
+    fallback_diagnostics = []
     fallback_sources = [
-        ("公開ミラー", _fetch_published_odds),
-        ("BoatraceCSV", _fetch_boatracecsv_odds),
-        ("BoatraceOdds v3", _fetch_lamrongol_odds),
+        ("公開ミラー（約13〜15分更新）", _fetch_published_odds),
+        ("BoatraceOdds v3（約30分更新）", _fetch_lamrongol_odds),
     ]
     for source_name, fetcher in fallback_sources:
         try:
             fallback = await fetcher(stadium_no, race_no, heads, min(timeout, 5.0))
         except Exception as exc:
-            fallback_errors.append(f"{source_name}: {type(exc).__name__}")
+            fallback_diagnostics.append(f"{source_name}: {type(exc).__name__}: {str(exc)[:100]}")
             continue
         if fallback and fallback.get("odds"):
             fallback["official_source_error"] = official_error
@@ -393,9 +394,10 @@ async def fetch_candidate_trifecta_odds(
                   "更新遅延や欠損の可能性があり、公式の現在オッズとは限りません。投票前に必ず公式画面で照合してください。"
             )
             return fallback
+        fallback_diagnostics.append(f"{source_name}: 当該場・レースのオッズなし")
 
     detail = official_error or "公式ページに対象買い目の数値オッズがありません"
-    if fallback_errors:
-        detail += " / 代替取得: " + ", ".join(fallback_errors)
-    raise ProviderNotConfigured(f"BOAT RACE公式オッズを取得できませんでした: {detail}")
+    if fallback_diagnostics:
+        detail += " / 代替取得結果: " + " | ".join(fallback_diagnostics)
+    raise ProviderNotConfigured(f"オッズ取得失敗: {detail}")
 
