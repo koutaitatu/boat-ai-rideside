@@ -152,6 +152,7 @@ button.venue-tile.selected{background:#eaf1ff;border-color:#175cd3;color:#17417e
 const boats=document.getElementById('boats'), heads=document.getElementById('heads');
 const racerNumbers={};
 let oddsRefreshTimer=null;
+let currentOfficialProgress=null;
 let oddsFetchInProgress=false;
 for(let i=1;i<=6;i++){
   heads.insertAdjacentHTML('beforeend',`<label class="boat"><input type="checkbox" value="${i}" ${i===1?'checked':''}> ${i}号艇を頭候補</label>`);
@@ -257,6 +258,7 @@ async function refreshRaceProgress(){
     if(!response.ok||!data.available||!data.progress) return;
     const current=Number(data.progress.current_race);
     const progress=data.progress.progress;
+    currentOfficialProgress=progress;
     const labels={'発売開始前':'開催前','発売中':'発売中','レース中':'レース中','終了':'結果確認中'};
     cards.forEach(card=>{
       const raceNo=Number(card.dataset.race);
@@ -559,7 +561,14 @@ async function loadLive(timeoutMs=8000){
 }
 function syncOddsAutoRefresh(){
   if(oddsRefreshTimer){clearInterval(oddsRefreshTimer);oddsRefreshTimer=null}
-  // Official BOAT RACE odds are refreshed only on explicit user request.
+  // Poll only the selected race while the official index says betting is open.
+  if(document.getElementById('oddsMode').value==='auto'){
+    oddsRefreshTimer=setInterval(()=>{
+      if(currentOfficialProgress==='発売中'&&!oddsFetchInProgress){
+        loadOdds(true);
+      }
+    },60000);
+  }
 }
 function changeOddsMode(){
   const mode=document.getElementById('oddsMode').value;
@@ -570,8 +579,8 @@ function changeOddsMode(){
     help.textContent='手動モードです。買い目=オッズ を1行ずつ入力してください。入力した値だけで合成オッズを計算します。';
     status.textContent='手動入力モードです。自動更新は停止中です。';
   }else{
-    help.textContent='自動取得モードです。「オッズ取得」または「予想作成」を押した時にBOAT RACE公式サイトから取得します。自動連続更新は行いません。手入力した値は取得値より優先します。';
-    status.textContent='公式3連単オッズ取得モードです。必要なときにボタンを押して取得してください。';
+    help.textContent='自動取得モードです。「オッズ取得」または「予想作成」を押した時にBOAT RACE公式サイトから取得します。発売中は選択中レースを約60秒ごとに自動更新します。手入力した値は取得値より優先します。';
+    status.textContent='公式3連単オッズ取得モードです。発売中のレースでは選択中のレースのオッズを約60秒ごとに更新します。';
   }
   syncOddsAutoRefresh();
 }
