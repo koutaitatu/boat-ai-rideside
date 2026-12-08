@@ -1540,75 +1540,77 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         cached = self._racer_stats_cache.get(cache_key)
         if cached and (datetime.now(ZoneInfo("Asia/Tokyo")) - cached["saved_at"]).total_seconds() < 86400:
             return cached["data"]
-        url = f"https://boatrace-db.jp/api/racer/{int(racer_number):04d}/results/"
-        try:
-            # 429を受けたら一定時間アクセスを止め、画面の応答を長時間待たせない
-            async with self._history_fetch_lock:
-                now = monotonic()
-                if now < self._history_rate_limited_until:
-                    raise ProviderNotConfigured("過去成績の提供元がアクセス制限中です。約60秒後に再試行してください。")
-                wait = 5.0 - (now - self._history_last_fetch)
-                if wait > 0:
-                    await asyncio.sleep(wait)
-                async with httpx.AsyncClient(timeout=min(self.timeout, 8.0), follow_redirects=True) as client:
-                    response = await client.get(url, headers={"User-Agent": "BOAT-AI-RIDE-SIDE/1.0"})
-                self._history_last_fetch = monotonic()
-                if response.status_code == 429:
-                    retry_after = response.headers.get("Retry-After", "60")
-                    try:
-                        cooldown = max(60.0, min(float(retry_after), 300.0))
-                    except (TypeError, ValueError):
-                        cooldown = 60.0
-                    self._history_rate_limited_until = monotonic() + cooldown
-                    wait_seconds = int(cooldown)
-                    raise ProviderNotConfigured(f"過去成績の提供元がアクセス制限中です。約{wait_seconds}秒後に再試行してください。")
-                response.raise_for_status()
-                raw = response.content.decode("utf-8-sig")
-        except ProviderNotConfigured:
-            raise
-        except (httpx.HTTPError, UnicodeError) as exc:
-            raise ProviderNotConfigured(f"選手の過去成績を取得できませんでした: {exc}") from exc
-        try:
-            dialect = csv.Sniffer().sniff(raw[:4096], delimiters=",\t;")
-            rows = list(csv.DictReader(io.StringIO(raw), dialect=dialect))
-        except (csv.Error, StopIteration) as exc:
-            raise ProviderNotConfigured("過去成績CSVの形式を読み取れませんでした。") from exc
-        if not rows:
-            raise ProviderNotConfigured("この選手の過去成績データがありません。")
-        keys = list(rows[0].keys())
-        def find_key(candidates):
-            return next((k for k in keys if k and k.strip().upper() in candidates), None)
-        date_key = find_key({"OPDT", "RACEDATE", "RACE_DATE", "DATE", "開催日"})
-        place_key = find_key({"FIXPLC", "FINISH", "FINISHPLACE", "RANK", "着順"})
-        venue_key = find_key({"RCOURSECD", "STADIUM", "VENUE", "VENUE_CODE", "場コード"})
-        lane_key = find_key({"TEINO", "TEINO", "LANE", "BOAT", "艇番"})
-        if not date_key or not place_key:
-            raise ProviderNotConfigured("過去成績CSVの列名が想定と異なるため、安全に集計できません。")
-        def parse_date(value):
-            digits = "".join(ch for ch in str(value or "") if ch.isdigit())
-            if len(digits) >= 8:
-                try: return datetime.strptime(digits[:8], "%Y%m%d").date()
-                except ValueError: return None
-            return None
-        parsed = []
-        for row in rows:
-            d = parse_date(row.get(date_key))
-            place_raw = str(row.get(place_key) or "").strip()
-            try: place = int(place_raw)
-            except ValueError: place = None
-            valid_start = (place is not None and 1 <= place <= 6) or place_raw.upper() in {"S1", "S2", "F", "L1", "K1"}
-            if d and valid_start:
-                parsed.append({"date": d, "place": place, "venue": str(row.get(venue_key) or "").strip() if venue_key else "", "lane": str(row.get(lane_key) or "").strip() if lane_key else ""})
+        # Persistent DB first: the data provider asks clients to cache results
+        # and limit API requests to a few times per day.
+        parsed = self._load_history_rows(int(racer_number))
         if not parsed:
-            raise ProviderNotConfigured("集計できる着順データがCSVにありません。")
-        parsed.sort(key=lambda x: x["date"], reverse=True)
-        self._save_history_rows(int(racer_number), parsed)
-        stored = self._load_history_rows(int(racer_number))
-        merged = {
-            (row["date"], str(row.get("venue") or ""), str(row.get("lane") or ""), str(row.get("place") or "")): row
-            for row in [*stored, *parsed]
-        }
-        parsed = sorted(merged.values(), key=lambda x: x["date"], reverse=True)
+            url = f"https://boatrace-db.jp/api/racer/{int(racer_number):04d}/results/"
+            try:
+                async with self._history_fetch_lock:
+                    now = monotonic()
+                    if now < self._history_rate_limited_until:
+                        raise ProviderNotConfigured("過去成績の提供元がアクセス制限中です。時間をおいて再試行してください。")
+                    wait = 5.0 - (now - self._history_last_fetch)
+                    if wait > 0:
+                        await asyncio.sleep(wait)
+                    async with httpx.AsyncClient(timeout=min(self.timeout, 8.0), follow_redirects=True) as client:
+                        response = await client.get(url, headers={"User-Agent": "BOAT-AI-RIDE-SIDE/1.0"})
+                    self._history_last_fetch = monotonic()
+                    if response.status_code == 429:
+                        retry_after = response.headers.get("Retry-After", "60")
+                        try:
+                            cooldown = max(60.0, min(float(retry_after), 300.0))
+                        except (TypeError, ValueError):
+                            cooldown = 60.0
+                        self._history_rate_limited_until = monotonic() + cooldown
+                        raise ProviderNotConfigured(f"過去成績の提供元がアクセス制限中です。約{int(cooldown)}秒後に再試行してください。")
+                    response.raise_for_status()
+                    raw = response.content.decode("utf-8-sig")
+            except ProviderNotConfigured:
+                raise
+            except (httpx.HTTPError, UnicodeError) as exc:
+                raise ProviderNotConfigured(f"選手の過去成績を取得できませんでした: {exc}") from exc
+            try:
+                dialect = csv.Sniffer().sniff(raw[:4096], delimiters=",\\t;")
+                rows = list(csv.DictReader(io.StringIO(raw), dialect=dialect))
+            except (csv.Error, StopIteration) as exc:
+                raise ProviderNotConfigured("過去成績CSVの形式を読み取れませんでした。") from exc
+            if not rows:
+                raise ProviderNotConfigured("この選手の過去成績データがありません。")
+            keys = list(rows[0].keys())
+            def find_key(candidates):
+                return next((k for k in keys if k and k.strip().upper() in candidates), None)
+            date_key = find_key({"OPDT", "RACEDATE", "RACE_DATE", "DATE", "開催日"})
+            place_key = find_key({"FIXPLC", "FINISH", "FINISHPLACE", "RANK", "着順"})
+            venue_key = find_key({"RCOURSECD", "STADIUM", "VENUE", "VENUE_CODE", "場コード"})
+            lane_key = find_key({"TEINO", "LANE", "BOAT", "艇番"})
+            if not date_key or not place_key:
+                raise ProviderNotConfigured("過去成績CSVの列名が想定と異なるため、安全に集計できません。")
+            def parse_date(value):
+                digits = "".join(ch for ch in str(value or "") if ch.isdigit())
+                if len(digits) >= 8:
+                    try: return datetime.strptime(digits[:8], "%Y%m%d").date()
+                    except ValueError: return None
+                return None
+            parsed = []
+            for row in rows:
+                d = parse_date(row.get(date_key))
+                place_raw = str(row.get(place_key) or "").strip()
+                try: place = int(place_raw)
+                except ValueError: place = None
+                valid_start = (place is not None and 1 <= place <= 6) or place_raw.upper() in {"S1", "S2", "F", "L1", "K1"}
+                if d and valid_start:
+                    parsed.append({"date": d, "place": place, "venue": str(row.get(venue_key) or "").strip() if venue_key else "", "lane": str(row.get(lane_key) or "").strip() if lane_key else ""})
+            if not parsed:
+                raise ProviderNotConfigured("集計できる着順データがCSVにありません。")
+            parsed.sort(key=lambda x: x["date"], reverse=True)
+            self._save_history_rows(int(racer_number), parsed)
+            stored = self._load_history_rows(int(racer_number))
+            merged = {
+                (row["date"], str(row.get("venue") or ""), str(row.get("lane") or ""), str(row.get("place") or "")): row
+                for row in [*stored, *parsed]
+            }
+            parsed = sorted(merged.values(), key=lambda x: x["date"], reverse=True)
         cutoff = datetime.strptime(race_date, "%Y%m%d").date() - timedelta(days=183)
         recent10 = parsed[:10]
         recent6m = [r for r in parsed if cutoff <= r["date"] < datetime.strptime(race_date, "%Y%m%d").date()]
