@@ -437,6 +437,7 @@ async function loadVenueRaces(){
   const list=document.getElementById('dailyRaceList');
   const venueName=venueNames[Number(venue)]||('場コード'+venue);
   status.textContent=venueName+'のレース情報を取得中…';
+  let refreshError=null;
   try{
     const cacheKey=venue+':'+date;
     let data=venueRaceCache.get(cacheKey);
@@ -446,43 +447,46 @@ async function loadVenueRaces(){
         if(saved){
           const parsed=JSON.parse(saved);
           if(parsed&&Array.isArray(parsed.races)&&parsed.races.length){
-            data={...parsed,savedAt:Date.now(),fromLocalCache:true};
+            data={...parsed,savedAt:Number(parsed.savedAt)||0,fromLocalCache:true};
             venueRaceCache.set(cacheKey,data);
           }
         }
       }catch(_){}
     }
-    if(!data || Date.now()-data.savedAt>600000){
+    if(!data || Date.now()-Number(data.savedAt||0)>600000){
       const controller=new AbortController();
       const timeoutId=setTimeout(()=>controller.abort(),90000);
       try{
-        let response=null,lastFetchError=null;
-        for(let attempt=0;attempt<2;attempt++){
-          try{
-            response=await fetch('/api/venue/'+encodeURIComponent(venue)+'/races/today?date='+date,{signal:controller.signal,cache:'no-store'});
-            if(!response.ok){
-              let errorBody={};try{errorBody=await response.json()}catch(_){}
-              throw new Error(errorBody.detail||('HTTP '+response.status));
-            }
-            lastFetchError=null;break;
-          }catch(fetchError){
-            lastFetchError=fetchError;
-            if(attempt===0)await new Promise(resolve=>setTimeout(resolve,700));
-          }
-        }
-        if(lastFetchError)throw lastFetchError;
-        data=await response.json();
-        venueRaceCache.set(cacheKey,{...data,savedAt:Date.now()});
-        data=venueRaceCache.get(cacheKey);
         try{
-          const {savedAt,fromLocalCache,...persisted}=data;
-          localStorage.setItem('boatAiVenueRace:'+cacheKey,JSON.stringify(persisted));
-        }catch(_){}
+          let response=null,lastFetchError=null;
+          for(let attempt=0;attempt<2;attempt++){
+            try{
+              response=await fetch('/api/venue/'+encodeURIComponent(venue)+'/races/today?date='+date,{signal:controller.signal,cache:'no-store'});
+              if(!response.ok){
+                let errorBody={};try{errorBody=await response.json()}catch(_){}
+                throw new Error(errorBody.detail||('HTTP '+response.status));
+              }
+              lastFetchError=null;break;
+            }catch(fetchError){
+              lastFetchError=fetchError;
+              if(attempt===0)await new Promise(resolve=>setTimeout(resolve,700));
+            }
+          }
+          if(lastFetchError)throw lastFetchError;
+          const freshData=await response.json();
+          if(!Array.isArray(freshData.races))throw new Error('レース一覧の形式が正しくありません');
+          data={...freshData,savedAt:Date.now(),fromLocalCache:false};
+          venueRaceCache.set(cacheKey,data);
+          try{localStorage.setItem('boatAiVenueRace:'+cacheKey,JSON.stringify(data))}catch(_){}
+        }catch(fetchError){
+          refreshError=fetchError;
+          if(!data?.races?.length)throw fetchError;
+        }
       }finally{clearTimeout(timeoutId)}
     }
     if(requestId!==raceLoadRequestId || venue!==document.getElementById('venue').value || date!==selectedRaceDate()) return;
     if(!data.races?.length){status.textContent='本日の出走表はまだ公開されていません。';return}
-    status.textContent=venueName+'（場コード'+venue+'）／ '+data.date+' ／ '+data.races.length+'レース ／ '+data.source+'（非公式・前日は公開データが残っていない場合があります）';
+    status.textContent=venueName+'（場コード'+venue+'）／ '+data.date+' ／ '+data.races.length+'レース ／ '+data.source+(refreshError?' ／ 最新取得に失敗したため保存済み一覧を表示中':(data.fromLocalCache?' ／ 保存済み一覧を表示中':'（非公式・前日は公開データが残っていない場合があります）'));
     const selectedRaceNo=Number(document.getElementById('race').value)||1;
     const orderedRaces=[...data.races].sort((a,b)=>{
       const aNo=Number(a.race_no),bNo=Number(b.race_no);
@@ -527,7 +531,12 @@ async function loadVenueRaces(){
     await refreshRaceProgress();
   }catch(error){
     if(requestId!==raceLoadRequestId) return;
-    const savedText=data?.races?.length?' 保存済みのレース一覧を画面に残しています。':'';
+    let savedText='';
+    try{
+      const saved=localStorage.getItem('boatAiVenueRace:'+venue+':'+date);
+      const parsed=saved?JSON.parse(saved):null;
+      if(parsed&&Array.isArray(parsed.races)&&parsed.races.length)savedText=' 保存済みのレース一覧が端末にあります。';
+    }catch(_){}
     status.textContent=venueName+'のレース一覧を取得できませんでした：'+(error.name==='AbortError'?'通信が90秒でタイムアウトしました':error.message)+'。'+savedText+' 通信が戻ったら「更新」を押してください。';
   }
 }
