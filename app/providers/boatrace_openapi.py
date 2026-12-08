@@ -719,7 +719,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     if has_venue:
                         # Official index markup varies slightly between venues/days.
                         # Normalize whitespace and accept both "1R以降" and "1R ～" forms.
-                        normalized = re.sub(r"\\s+", "", text)
+                        normalized = re.sub(r"\s+", "", text)
                         match = re.search(r"(\d{1,2})R(?:以降|~|〜|～)?(発売開始前|発売中|レース中|終了)", normalized)
                         if not match:
                             match = re.search(r"(\d{1,2})R(?:以降|~|〜|～)?(発売開始前|発売中|レース中|終了)", text)
