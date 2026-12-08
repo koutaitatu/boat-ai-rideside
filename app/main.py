@@ -1,10 +1,12 @@
-from fastapi import BackgroundTasks, FastAPI, HTTPException, Query, Request
+from fastapi import BackgroundTasks, FastAPI, HTTPException, Query, Request, Header
 import asyncio
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pathlib import Path
 import json
 import logging
+import os
+import secrets
 import re
 import time
 from datetime import datetime
@@ -440,6 +442,32 @@ async def prediction_audit(
         "note": "保存済み検証結果を先に表示し、開催前のレースを除外し、終了したレースの結果をバックグラウンドで更新します。",
     }
     return status
+
+@app.get("/api/history/official-k/status")
+def official_k_history_status():
+    """Progress and storage status for the official K-file import."""
+    return provider.get_official_k_import_status()
+
+
+@app.post("/api/admin/history/official-k/import", status_code=202)
+async def start_official_k_history_import(
+    background_tasks: BackgroundTasks,
+    days: int = Query(default=183, ge=1, le=183),
+    end_date: str | None = Query(default=None, pattern=r"^\\d{8}$"),
+    import_token: str | None = Header(default=None, alias="X-Import-Token"),
+):
+    """Start an explicitly authorized import; the initial bulk import is never automatic."""
+    expected = os.getenv("OFFICIAL_K_IMPORT_TOKEN", "").strip()
+    if not expected:
+        raise HTTPException(status_code=503, detail="OFFICIAL_K_IMPORT_TOKEN がRender環境変数に設定されていません。")
+    if not import_token or not secrets.compare_digest(import_token, expected):
+        raise HTTPException(status_code=401, detail="インポート用トークンが正しくありません。")
+    status = provider.get_official_k_import_status()
+    if status.get("running"):
+        raise HTTPException(status_code=409, detail="公式Kファイルの取り込みは既に実行中です。")
+    background_tasks.add_task(provider.import_official_k_history, days, end_date)
+    return {"accepted": True, "days": days, "end_date": end_date, "message": "公式Kファイルの取り込みをバックグラウンドで開始します。進捗は /api/history/official-k/status で確認できます。", "note": "1日分ずつ順番に取得し、リクエスト間隔は2秒以上です。初回183日分は数分かかります。"}
+
 
 @app.get("/api/race/{venue}/{race_no}/statistics")
 async def race_statistics(venue: str, race_no: int):
