@@ -172,7 +172,7 @@ body.venue-picker-open{overflow:hidden}
   };
   window.addEventListener('error',event=>showBootMessage('画面エラー：'+(event.message||'JavaScript error'),true));
   window.addEventListener('unhandledrejection',event=>showBootMessage('読み込みエラー：'+String(event.reason?.message||event.reason||'unknown'),true));
-  window.addEventListener('load',()=>showBootMessage('画面の読み込み完了。レース情報を取得しています…'));
+  window.addEventListener('load',()=>{document.getElementById('bootDiagnostic')?.remove();});
   window.__boatAiBootMessage=showBootMessage;
 })();
 
