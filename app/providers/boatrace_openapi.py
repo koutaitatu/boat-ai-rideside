@@ -719,7 +719,23 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 self._result_popularity_last_fetch=monotonic()
                 if response.status_code==429:
                     self._result_popularity_rate_limited_until=monotonic()+1800.0
-                    raise ProviderNotConfigured("艇愛DBがアクセス回数を制限しています。30分後に再試行します。")
+                    # Preserve useful completed-race payout data from the historical
+                    # results feed even when popularity API calls are rate-limited.
+                    archive=await self._load_results_payload(race_date)
+                    row=next((item for item in (archive.get("results") or [])
+                              if isinstance(item,dict)
+                              and item.get("stadium_number")==stadium_no
+                              and item.get("number")==number),None)
+                    if row:
+                        payload={
+                            "date":race_date,"stadium_number":stadium_no,"number":number,
+                            "payouts":row.get("payouts") or {},
+                            "source":"Boatrace Open API Results v3 (非公式)",
+                            "warning":"艇愛DBの人気APIはアクセス制限中のため、払戻のみ別の公開結果データから表示しています。人気順位は取得できていません。"
+                        }
+                        self._result_popularity_cache[key]=payload
+                        return payload
+                    raise ProviderNotConfigured("艇愛DBがアクセス回数を制限中です。払戻の代替データも見つかりませんでした。時間をおいて再試行してください。")
                 response.raise_for_status()
                 payload=response.json()
             except ProviderNotConfigured:
