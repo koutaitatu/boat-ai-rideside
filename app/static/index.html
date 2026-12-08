@@ -635,7 +635,7 @@ async function loadPredictionAudit(){
       '【レース別の状態】'
     ];
     for(const item of (data.items||[])){
-      const state={evaluated:'照合済み',result_unrecognized:'結果未確定・データ確認中',result_saved_waiting:'結果保存済み・照合待ち',waiting_result:'結果待ち',race_status_unknown:'開催状況確認中（結果未取得）',schedule_unknown:'開催時刻未取得（確認中）',not_started:'開催前',result_unavailable:'結果未取得（公開データ待ち）'}[item.state]||item.state;
+      const state={evaluated:'照合済み',result_unrecognized:'結果未確定・データ確認中',result_saved_waiting:'結果保存済み・照合待ち',waiting_result:'結果待ち',race_status_unknown:'開催状況確認中（結果未取得）',schedule_unknown:'開催時刻未取得（確認中）',on_sale:'発売中',in_race:'レース中',not_started:'開催前',result_unavailable:'結果未取得（公開データ待ち）'}[item.state]||item.state;
       lines.push(item.race_date+' 場'+item.venue_code+' '+item.race_no+'R｜頭候補 '+item.predicted_heads.join(',')+'｜'+state+(item.actual_order?'｜実着順 '+item.actual_order.join('-'):'')+(item.head_hit===null?'':item.head_hit?'｜順位1位的中':'｜順位1位不的中')
          +(item.head_candidate_hit===null||item.head_candidate_hit===undefined?'':item.head_candidate_hit?'｜頭候補内':'｜頭候補外')
          +(item.rideside_hit===null||item.rideside_hit===undefined?'':item.rideside_hit?'｜RIDE SIDE的中':'｜RIDE SIDE不的中'));
