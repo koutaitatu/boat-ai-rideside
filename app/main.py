@@ -475,11 +475,27 @@ async def prediction_audit(
     background_tasks: BackgroundTasks,
     limit: int = Query(default=50, ge=1, le=200),
 ):
-    # Import results already published in the public archive before calculating
-    # verification statistics. BOATERS remains a background fallback for missing rows.
-    archive_refresh = await provider.refresh_prediction_results_from_archive(limit)
-    status = provider.get_prediction_audit(limit)
-    status = await provider.enrich_prediction_audit_status(status)
+    # Keep the audit screen usable even if one upstream archive or legacy DB row
+    # contains an invalid date/key. Surface refresh errors as diagnostics instead
+    # of failing the entire endpoint.
+    try:
+        archive_refresh = await provider.refresh_prediction_results_from_archive(limit)
+    except Exception as exc:
+        logger.exception("PREDICTION_AUDIT_ARCHIVE_REFRESH_FAILED")
+        archive_refresh = {
+            "fetched": 0,
+            "source": "Boatrace Open API Results v3",
+            "error": f"{type(exc).__name__}: {str(exc)[:180]}",
+        }
+    try:
+        status = provider.get_prediction_audit(limit)
+        status = await provider.enrich_prediction_audit_status(status)
+    except Exception as exc:
+        logger.exception("PREDICTION_AUDIT_STATUS_FAILED")
+        raise HTTPException(
+            status_code=503,
+            detail=f"検証状況を集計できませんでした：{type(exc).__name__}: {str(exc)[:180]}",
+        ) from exc
     refresh_limit = min(limit, 20)
     if refresh_limit > 0:
         background_tasks.add_task(provider.refresh_boaters_results, refresh_limit)
