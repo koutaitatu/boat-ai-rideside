@@ -20,6 +20,7 @@ def parse_official_k_text(raw: bytes | str, race_date: date) -> list[dict]:
     text = raw.decode("cp932", errors="strict") if isinstance(raw, bytes) else raw
     rows: list[dict] = []
     venue: str | None = None
+    race_no: int | None = None
     for original in text.splitlines():
         line = unicodedata.normalize("NFKC", original)
         marker = re.match(r"^\\s*(\\d{2})KBGN\\b", line, re.IGNORECASE)
@@ -29,8 +30,13 @@ def parse_official_k_text(raw: bytes | str, race_date: date) -> list[dict]:
             continue
         if re.match(r"^\\s*\\d{2}KEND\\b", line, re.IGNORECASE):
             venue = None
+            race_no = None
             continue
-        if not venue:
+        race_header = re.match(r"^\\s*(\\d{1,2})R\\b", line, re.IGNORECASE)
+        if race_header and venue:
+            race_no = int(race_header.group(1))
+            continue
+        if not venue or not race_no:
             continue
         match = _ROW.match(line)
         if not match:
@@ -39,6 +45,7 @@ def parse_official_k_text(raw: bytes | str, race_date: date) -> list[dict]:
         rows.append({
             "date": race_date,
             "venue": venue,
+            "race_no": race_no,
             "boat": int(item["boat"]),
             "racer_number": int(item["racer"]),
             "racer_name": item["name"].strip(),
