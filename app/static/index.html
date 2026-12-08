@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>BOAT AI — RIDE SIDE</title>
+<title>KRESTIVA AI</title>
 <style>
 :root{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#172033;background:#f4f6fa}
 body{margin:0;padding:18px}.wrap{max-width:900px;margin:auto}.card{background:white;border:1px solid #e2e7ef;border-radius:14px;padding:16px;margin:12px 0}
@@ -99,10 +99,10 @@ body.venue-picker-open{overflow:hidden}
 .stats-table tbody th{text-align:left;white-space:nowrap}
 .stats-table small{display:block;color:#778196;font-size:11px}
 .racer-stats-panel{padding:12px;background:#f7f9fc;border-top:1px solid #e1e6ef;overflow-x:auto}.stats-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin:8px 0 12px}.stats-cell{background:#fff;border:1px solid #e2e7ef;border-radius:8px;padding:8px 5px;text-align:center}.stats-cell strong{display:block;font-size:18px}.stats-cell small{font-size:11px;color:#667085}.stats-table{width:100%;border-collapse:collapse;font-size:12px}.stats-table th,.stats-table td{padding:7px;border-bottom:1px solid #e2e7ef;text-align:center;white-space:nowrap}\n.result-summary{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:10px 0}.result-kpi{background:#f1f5fb;border:1px solid #dfe7f2;border-radius:10px;padding:12px}.result-kpi small{display:block;color:#667085;font-size:12px}.result-kpi strong{display:block;font-size:21px;margin-top:4px;overflow-wrap:anywhere}.result-status{padding:12px;border-radius:10px;background:#fff5df;color:#815b00;font-weight:700;margin:10px 0}.result-status.good{background:#e8f7ee;color:#17633a}.result-status.bad{background:#feeceb;color:#9b2525}.ticket-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}.ticket-item{border:1px solid #e2e7ef;border-radius:9px;padding:9px;display:flex;justify-content:space-between;gap:8px;align-items:center}.ticket-item strong{font-size:16px}.ticket-item span{font-weight:700;color:#175cd3}.result-section{margin-top:14px}.result-section h3{font-size:15px;margin:0 0 8px}.result-detail{margin-top:12px}.result-detail summary{color:#175cd3;font-weight:600;cursor:pointer}@media(max-width:420px){.ticket-list{grid-template-columns:1fr}}#result.result-view{background:transparent!important;color:#172033!important;padding:0!important;border-radius:0!important;font-size:15px!important;white-space:normal!important;overflow-wrap:normal!important}.result-view .result-status{font-size:15px;line-height:1.5}.result-view .result-summary{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.result-view .result-kpi{background:#fff;border:1px solid #cbd5e1;min-height:86px}.result-view .result-kpi small{color:#475569;font-size:13px}.result-view .result-kpi strong{color:#102a56;font-size:23px;line-height:1.35}.result-view .result-section h3{color:#172033;font-size:17px;margin:18px 0 10px}.result-view .ticket-list{grid-template-columns:1fr;gap:8px}.result-view .ticket-item{background:#fff;border:1px solid #cbd5e1;padding:13px 14px;min-height:52px}.result-view .ticket-item strong{color:#172033;font-size:18px;letter-spacing:.04em}.result-view .ticket-item span{color:#1456c0;font-size:17px}.result-view .muted{color:#475569}.result-view .result-detail{background:#f8fafc;padding:10px;border-radius:10px}.result-view pre{background:#101828;color:#e6edf7;padding:12px;border-radius:10px}@media(max-width:420px){.result-view .result-summary{grid-template-columns:repeat(2,minmax(0,1fr))}.result-view .ticket-item strong{font-size:17px}}.result-view .result-audit{margin-top:16px;background:#f8fafc;border:1px solid #cbd5e1;border-radius:12px;padding:12px}.result-view .result-audit summary{font-size:16px;padding:8px 2px}.result-view .audit-info{font-size:14px;line-height:1.55;color:#334155}.result-view .audit-info p{margin:7px 0}.result-view .audit-match{color:#167044;font-weight:700}.result-view .audit-warning{color:#b42318;font-weight:700}.result-view .audit-rows{display:grid;gap:6px;margin-top:10px}.result-view .audit-row{display:grid;grid-template-columns:1fr auto;gap:2px 8px;background:#fff;border:1px solid #dbe2ea;border-radius:8px;padding:8px 10px;font-size:14px}.result-view .audit-row strong{color:#1456c0}.result-view .audit-row small{grid-column:1/-1;color:#64748b;font-size:12px}.fund-action-buttons{display:grid;grid-template-columns:1fr;gap:10px;margin:8px 0 14px;width:100%;min-width:0}.fund-action-buttons button{display:block;width:100%;max-width:100%;min-width:0;min-height:48px;margin:0;box-sizing:border-box;white-space:normal;line-height:1.35}@media(min-width:600px){.fund-action-buttons{grid-template-columns:repeat(2,minmax(0,1fr))}}</style></head>
-<body><div id="bootDiagnostic" style="position:sticky;top:0;z-index:10000;padding:8px 12px;background:#fff3cd;color:#664d03;border:1px solid #ffecb5;border-radius:8px;font-size:13px">BOAT AIを起動しています…</div><div class="wrap">
-<div class="card"><h1>🚤 BOAT AI — RIDE SIDE</h1><p class="muted">全国24場・全12R対応 / RIDE SIDE予想支援</p><div class="status">当日データは非公式APIから取得します。更新遅延・欠損があるため、必ず公式情報と照合してください。</div><p class="muted">データ提供：<a href="https://boatraceopenapi.github.io/" target="_blank" rel="noopener">Boatrace Open API（非公式）</a></p><p class="muted">当地勝率・ボート2連率も出走表から取得。選手個人のコース別成績は別途取得が必要です。</p></div>
+<body><div id="bootDiagnostic" style="position:sticky;top:0;z-index:10000;padding:8px 12px;background:#fff3cd;color:#664d03;border:1px solid #ffecb5;border-radius:8px;font-size:13px">KRESTIVA AIを起動しています…</div><div class="wrap">
+<div class="card"><h1>🚤 KRESTIVA AI</h1><p class="muted">全国24場・全12R対応 / KRESTIVA AI予想支援</p><div class="status">当日データは非公式APIから取得します。更新遅延・欠損があるため、必ず公式情報と照合してください。</div><p class="muted">データ提供：<a href="https://boatraceopenapi.github.io/" target="_blank" rel="noopener">Boatrace Open API（非公式）</a></p><p class="muted">当地勝率・ボート2連率も出走表から取得。選手個人のコース別成績は別途取得が必要です。</p></div>
 <nav class="main-tabs" aria-label="画面切り替え"><button type="button" class="main-tab active" data-tab="race" onclick="switchMainTab('race')">レース</button><button type="button" class="main-tab" data-tab="ai" onclick="switchMainTab('ai')">AI予想</button><button type="button" class="main-tab" data-tab="odds" onclick="switchMainTab('odds')">オッズ</button><button type="button" class="main-tab" data-tab="audit" onclick="switchMainTab('audit')">検証</button><button type="button" class="main-tab" data-tab="funds" onclick="switchMainTab(&quot;funds&quot;)">資金配分</button></nav>
-<div class="card" data-panel="funds" hidden><h2>1レース資金配分</h2><p class="muted">1レースごとの買い目金額と払戻を記録します。</p><label>日付<input id="fundDate" type="date"></label><label>競艇場<select id="fundVenue"></select></label><label>レース<input id="fundRace" type="number" min="1" max="12" value="1"></label><label>合成オッズ<input id="fundOdds" type="number" step="0.01"></label><h3>RIDE SIDE予想を反映</h3><p class="muted">AI予想タブで作成した最新の買い目を読み込み、予算に合わせて均等配分できます。金額は保存前に自由に変更できます。</p><label>このレースの予算（円）<input id="fundBudget" type="number" min="100" step="100" placeholder="例 5000"></label><div class="fund-action-buttons"><button type="button" class="secondary" onclick="importRideSideToFunds()">RIDE SIDE予想を読み込む</button><button type="button" class="secondary" onclick="distributeFundBudget()">予算を均等配分</button></div><h3>買い目ごとの金額</h3><div id="fundRows"></div><button type="button" class="secondary" onclick="addFundRow()">＋買い目追加</button><p>購入合計：<strong id="fundStakeTotal">0円</strong></p><label>払戻総額<input id="fundPayout" type="number" min="0" value="0"></label><p>このレースの収支：<strong id="fundNet">0円</strong></p><button type="button" onclick="saveFundRace()">このレースを保存</button><hr><h3>本日のトータル収支</h3><label>集計日<input id="fundSummaryDate" type="date"></label><div id="fundDailySummary"></div><div id="fundDailyRows"></div><button type="button" class="secondary" onclick="exportLocalBets()">CSV出力</button></div>
+<div class="card" data-panel="funds" hidden><h2>1レース資金配分</h2><p class="muted">1レースごとの買い目金額と払戻を記録します。</p><label>日付<input id="fundDate" type="date"></label><label>競艇場<select id="fundVenue"></select></label><label>レース<input id="fundRace" type="number" min="1" max="12" value="1"></label><label>合成オッズ<input id="fundOdds" type="number" step="0.01"></label><h3>KRESTIVA AI予想を反映</h3><p class="muted">AI予想タブで作成した最新の買い目を読み込み、予算に合わせて均等配分できます。金額は保存前に自由に変更できます。</p><label>このレースの予算（円）<input id="fundBudget" type="number" min="100" step="100" placeholder="例 5000"></label><div class="fund-action-buttons"><button type="button" class="secondary" onclick="importRideSideToFunds()">KRESTIVA AI予想を読み込む</button><button type="button" class="secondary" onclick="distributeFundBudget()">予算を均等配分</button></div><h3>買い目ごとの金額</h3><div id="fundRows"></div><button type="button" class="secondary" onclick="addFundRow()">＋買い目追加</button><p>購入合計：<strong id="fundStakeTotal">0円</strong></p><label>払戻総額<input id="fundPayout" type="number" min="0" value="0"></label><p>このレースの収支：<strong id="fundNet">0円</strong></p><button type="button" onclick="saveFundRace()">このレースを保存</button><hr><h3>本日のトータル収支</h3><label>集計日<input id="fundSummaryDate" type="date"></label><div id="fundDailySummary"></div><div id="fundDailyRows"></div><button type="button" class="secondary" onclick="exportLocalBets()">CSV出力</button></div>
 <div class="card" data-panel="race"><h2>レース情報</h2>
 <div class="grid">
 <div style="grid-column:span 2"><label>競艇場（コード・名称）</label>
@@ -155,7 +155,7 @@ body.venue-picker-open{overflow:hidden}
 <div class="actions" id="oddsAutoActions"><button class="secondary" onclick="openOfficialOddsPage()">公式オッズ画面を開く（Safari連携）</button><button class="secondary" onclick="loadOdds()">今すぐ自動取得・更新</button><button class="secondary" onclick="clearOdds()">オッズ入力をクリア</button></div><p class="muted">公式オッズ画面でSafariのお気に入り「オッズ取込」を実行すると、初回120点を送信し、その後も公式ページを再取得して約60秒ごとに自動送信します。自動更新中は公式オッズ画面を開いたままにしてください。もう一度同じお気に入りを実行すると自動送信を停止します。BOAT AIに戻って「今すぐ自動取得・更新」を押すと最新スナップショットから合成オッズを計算します。</p>
 <p class="muted" id="oddsStatus">自動取得モードです。必要なら手動入力に切り替えられます。</p>
 </div>
-<div class="actions" data-panel="ai"><button class="secondary" onclick="loadLive(30000,true)">当日データを取得・最新に更新</button><button onclick="analyze()">RIDE SIDE予想を作成</button><button class="secondary" onclick="showAll()">頭ごとの14点を確認</button></div>
+<div class="actions" data-panel="ai"><button class="secondary" onclick="loadLive(30000,true)">当日データを取得・最新に更新</button><button onclick="analyze()">KRESTIVA AI予想を作成</button><button class="secondary" onclick="showAll()">頭ごとの14点を確認</button></div>
 <div class="card" id="predictionResultSection" data-panel="ai"><h2>結果</h2><pre id="result">ここに結果が表示されます。</pre></div>
 </div>
 
@@ -889,7 +889,7 @@ function changeOddsMode(){
     help.textContent='手動モードです。買い目=オッズ を1行ずつ入力してください。入力した値だけで合成オッズを計算します。';
     status.textContent='手動入力モードです。自動更新は停止中です。';
   }else{
-    help.textContent='手入力は不要です。RIDE SIDE予想を作成すると、公開オッズを自動取得して合成オッズを計算します。取得できない場合のみ下の「取得できない場合」を開いてください。';
+    help.textContent='手入力は不要です。KRESTIVA AI予想を作成すると、公開オッズを自動取得して合成オッズを計算します。取得できない場合のみ下の「取得できない場合」を開いてください。';
     status.textContent='公式3連単オッズ取得モードです。発売中のレースでは選択中のレースのオッズを約60秒ごとに更新します。';
   }
   syncOddsAutoRefresh();
@@ -967,7 +967,7 @@ async function loadOdds(skipHeadSelection=false){
     const ageLabel=Number.isFinite(Number(data.age_seconds))?'／データ経過 '+Math.floor(Number(data.age_seconds)/60)+'分'+(Number(data.age_seconds)%60)+'秒':'';
     const freshnessLabel=data.freshness==='stale_or_unknown'?'【古い可能性あり・投票判断に使わないでください】':'';
     const sourceTime=data.race_odds_at?'配信元更新時刻 '+data.race_odds_at:'配信元更新時刻不明（取得確認 '+(data.fetched_at||'不明')+'）';
-    status.textContent=totalLine+' RIDE SIDE対象：'+data.priced_ticket_count+'/'+data.candidate_count+'点。'+sourceTime+'／'+data.source+ageLabel+freshnessLabel+'。対象未取得 '+data.missing_odds_count+'点。'+data.warning;
+    status.textContent=totalLine+' KRESTIVA AI対象：'+data.priced_ticket_count+'/'+data.candidate_count+'点。'+sourceTime+'／'+data.source+ageLabel+freshnessLabel+'。対象未取得 '+data.missing_odds_count+'点。'+data.warning;
     return true;
   }catch(e){
     status.textContent='自動取得できませんでした：'+e.message+' 手動入力に切り替えて入力できます。';
@@ -1149,11 +1149,11 @@ function renderLocalBetSummary(){
 }
 let lastRideSideFundData=null;
 function importRideSideToFunds(){
- if(!lastRideSideFundData){alert("先にAI予想タブでRIDE SIDE予想を作成してください。");return}
+ if(!lastRideSideFundData){alert("先にAI予想タブでKRESTIVA AI予想を作成してください。");return}
  const d=lastRideSideFundData,priced=normalizeTicketRows(d.priced_candidates),candidates=normalizeTicketRows(d.rideside_candidates);
  const rows=priced.length?priced:candidates;
  const unique=[...new Map(rows.map(x=>{const ticket=ticketText(x);return [ticket,{ticket,odd:typeof x==="object"?(x.odds??x.odd??x.price):null}]})).values()].filter(x=>x.ticket);
- if(!unique.length){alert("RIDE SIDEの買い目がありません。頭候補を選んで予想を作成してください。");return}
+ if(!unique.length){alert("KRESTIVA AIの買い目がありません。頭候補を選んで予想を作成してください。");return}
  document.getElementById("fundRows").innerHTML="";
  unique.forEach(x=>addFundRow(x.ticket,"",x.odd));
  if(d.combined_odds!=null)document.getElementById("fundOdds").value=Number(d.combined_odds).toFixed(2);
@@ -1165,7 +1165,7 @@ function importRideSideToFunds(){
 }
 function distributeFundBudget(){
  const budget=Math.max(0,Math.floor(Number(document.getElementById("fundBudget").value)||0)),rows=[...document.querySelectorAll("#fundRows .fund-row")];
- if(!rows.length||!budget){alert("先にRIDE SIDE予想を読み込み、レース予算を入力してください。");return}
+ if(!rows.length||!budget){alert("先にKRESTIVA AI予想を読み込み、レース予算を入力してください。");return}
  const each=Math.floor(budget/rows.length/100)*100;let remainder=budget-each*rows.length;
  rows.forEach((row,i)=>{const input=row.querySelector(".fund-amount");const extra=i===0?remainder:0;input.value=each+extra;});
  updateFundTotals();
@@ -1268,9 +1268,9 @@ async function loadPredictionAudit(){
       '※各的中率は結果まで照合できたレースだけの集計です。件数が少ない間は参考値として扱い、十分な件数が集まるまで予想重みは変更しません。',
       'AI順位1位の頭的中：'+data.head_hits+'件（'+(data.head_hit_rate===null?'未算出':data.head_hit_rate+'%')+'）',
       '選択した頭候補内の的中：'+(data.head_candidate_hits??0)+'件（'+(data.head_candidate_hit_rate===null?'未算出':data.head_candidate_hit_rate+'%')+'）',
-      'RIDE SIDE買い目の3連単的中：'+(data.rideside_hits??0)+'件（'+(data.rideside_hit_rate===null?'未算出':data.rideside_hit_rate+'%')+'）',
+      'KRESTIVA AI買い目の3連単的中：'+(data.rideside_hits??0)+'件（'+(data.rideside_hit_rate===null?'未算出':data.rideside_hit_rate+'%')+'）',
       '',
-      '【合成オッズ区分別・RIDE SIDE的中率】',
+      '【合成オッズ区分別・KRESTIVA的中率】',
       ...((data.stake_tier_stats||[]).length
         ? data.stake_tier_stats.map(t=>t.tier+'：'+t.rideside_hits+'/'+t.evaluated_races+'件（'+(t.rideside_hit_rate===null?'未算出':t.rideside_hit_rate+'%')+'）'+(t.average_combined_odds==null?'':'／平均合成オッズ '+t.average_combined_odds+'倍'))
         : ['照合済みデータがまだありません。オッズ付きのAI予想と確定結果がそろうと集計されます。']),
@@ -1297,7 +1297,7 @@ async function loadPredictionAudit(){
       const state={evaluated:'照合済み',result_unrecognized:'結果未確定・データ確認中',result_saved_waiting:'結果保存済み・照合待ち',waiting_result:'結果待ち',race_status_unknown:'開催状況確認中（結果未取得）',schedule_unknown:'開催時刻未取得（確認中）',on_sale:'発売中',in_race:'レース中',not_started:'開催前',result_unavailable:'結果未取得（公開データ待ち）'}[item.state]||item.state;
       lines.push(item.race_date+' 場'+item.venue_code+' '+item.race_no+'R｜頭候補 '+item.predicted_heads.join(',')+'｜'+state+(item.actual_order?'｜実着順 '+item.actual_order.join('-'):'')+(item.head_hit===null?'':item.head_hit?'｜順位1位的中':'｜順位1位不的中')
          +(item.head_candidate_hit===null||item.head_candidate_hit===undefined?'':item.head_candidate_hit?'｜頭候補内':'｜頭候補外')
-         +(item.rideside_hit===null||item.rideside_hit===undefined?'':item.rideside_hit?'｜RIDE SIDE的中':'｜RIDE SIDE不的中'));
+         +(item.rideside_hit===null||item.rideside_hit===undefined?'':item.rideside_hit?'｜KRESTIVA的中':'｜KRESTIVA不的中'));
       const evidence=item.feature_evidence||{};
       const boatsToShow=[...new Set([...(item.predicted_heads||[]),...(item.actual_order||[]).slice(0,1)])];
       for(const boatNo of boatsToShow){
