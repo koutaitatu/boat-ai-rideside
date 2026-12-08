@@ -305,22 +305,62 @@ async function loadVenueRaces(){
   }
 }
 
-function showRaceResult(race){
+async function showRaceResult(race){
   const old=document.getElementById('raceResult-'+race.race_no);
   if(old){old.hidden=!old.hidden;return}
   const panel=document.createElement('section');panel.className='racer-stats-panel';panel.id='raceResult-'+race.race_no;
   const title=document.createElement('strong');title.textContent=race.race_no+'R レース結果';panel.append(title);
-  if(!race.has_result){
-    const msg=document.createElement('p');msg.className='muted';msg.textContent='まだ結果が公開データに反映されていません。時間をおいて「更新」を押してください。';panel.append(msg);
-  }else{
-    const order=document.createElement('p');order.style.fontWeight='700';order.textContent=race.actual_order&&race.actual_order.length>=3?'着順：'+race.actual_order.join(' - ')+'（艇番）':'着順データを解析できませんでした。';
-    panel.append(order);
-    const details=document.createElement('details');const summary=document.createElement('summary');summary.textContent='取得した結果データを表示';details.append(summary);
-    const pre=document.createElement('pre');pre.style.whiteSpace='pre-wrap';pre.style.overflowWrap='anywhere';pre.style.fontSize='12px';pre.textContent=JSON.stringify(race.result_data,null,2);details.append(pre);panel.append(details);
-    const source=document.createElement('p');source.className='muted';source.textContent='出典：公開レースデータ。払戻金の項目は元データに含まれる場合のみ表示します。';panel.append(source);
-  }
+  const order=document.createElement('p');order.style.fontWeight='700';
+  order.textContent=race.actual_order&&race.actual_order.length>=3?'着順：'+race.actual_order.join(' - ')+'（艇番）':'着順データを確認中…';
+  panel.append(order);
+  const payoutBox=document.createElement('div');payoutBox.style.marginTop='10px';payoutBox.textContent='3連単払戻・人気を取得中…';panel.append(payoutBox);
+  const source=document.createElement('p');source.className='muted';source.textContent='出典：艇愛ボートレースDB（公式競走成績ファイル由来）';panel.append(source);
   const card=document.querySelector('.daily-race[data-race="'+race.race_no+'"]');
   card.append(panel);panel.scrollIntoView({behavior:'smooth',block:'nearest'});
+  try{
+    const date=selectedRaceDate();
+    const venue=document.getElementById('venue').value;
+    const response=await fetch('/api/result/'+date+'/'+encodeURIComponent(venue)+'/'+race.race_no);
+    const data=await response.json();
+    if(!response.ok)throw new Error(data.detail||'結果取得に失敗しました');
+    const found=[];
+    const seen=new Set();
+    const walk=(value,context='')=>{
+      if(!value)return;
+      if(Array.isArray(value)){value.forEach(x=>walk(x,context));return}
+      if(typeof value!=='object')return;
+      const combo=value.combination??value.combo??value.ticket;
+      const amount=value.amount??value.payout??value.payout_yen??value.payoutJpy??value.money;
+      const popularity=value.popularity??value.ninki??value.popular;
+      const type=String(value.bet_type??value.betType??value.type??context).toLowerCase();
+      if(typeof combo==='string'&&/^\d-\d-\d$/.test(combo)&&amount!==undefined&&(/trifecta|3連単|3連勝単式|3t/.test(type)||type==='')){
+        const key=combo+'|'+amount+'|'+popularity;
+        if(!seen.has(key)){seen.add(key);found.push({combo,amount,popularity})}
+      }
+      for(const [key,child] of Object.entries(value))walk(child,key);
+    };
+    walk(data);
+    const trifecta=found.filter(x=>x.combo);
+    if(trifecta.length){
+      payoutBox.innerHTML='';
+      trifecta.forEach(item=>{
+        const row=document.createElement('p');row.style.fontWeight='700';
+        const yen=Number(item.amount);
+        row.textContent='3連単 '+item.combo+' ／ 払戻 '+(Number.isFinite(yen)?yen.toLocaleString('ja-JP')+'円':item.amount)+' ／ '+(item.popularity!==undefined&&item.popularity!==null?item.popularity+'番人気':'人気順位データなし');
+        payoutBox.append(row);
+      });
+    }else{
+      payoutBox.textContent='3連単の払戻・人気データは見つかりませんでした。データ更新後に再確認してください。';
+    }
+    if(!race.actual_order&&data.result?.finish){
+      const finish=[...data.result.finish].sort((a,b)=>(a.place||99)-(b.place||99)).map(x=>x.lane).filter(Boolean);
+      if(finish.length>=3)order.textContent='着順：'+finish.join(' - ')+'（艇番）';
+    }
+    const details=document.createElement('details');const summary=document.createElement('summary');summary.textContent='取得した結果データを表示';details.append(summary);
+    const pre=document.createElement('pre');pre.style.whiteSpace='pre-wrap';pre.style.overflowWrap='anywhere';pre.style.fontSize='12px';pre.textContent=JSON.stringify(data,null,2);details.append(pre);panel.append(details);
+  }catch(error){
+    payoutBox.textContent='払戻・人気を取得できませんでした：'+error.message;
+  }
 }
 async function loadHistoricalStats(number){
   selectRace(number);
