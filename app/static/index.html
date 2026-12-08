@@ -421,7 +421,10 @@ async function importFinishedResults(){
     const venues=Number(data.venues_with_results||0);
     const saved=Number(data.saved_races||0);
     const evaluated=Number(data.evaluated_predictions||0);
-    if(status)status.textContent='保存完了：'+venues+'場／'+saved+'レース。過去予想の検証 '+evaluated+'件。未公開・欠損 '+Number(data.skipped_or_unavailable||0)+'件は保存対象外です。';
+    const settled=applyImportedSettlements(date,data.settlements||[]);
+    renderFundDaily();
+    renderLocalBetSummary();
+    if(status)status.textContent='保存完了：'+venues+'場／'+saved+'レース。予想検証 '+evaluated+'件。資金配分の自動精算 '+settled.updated+'レース（払戻 '+settled.payout.toLocaleString()+'円）。未公開・欠損 '+Number(data.skipped_or_unavailable||0)+'件は対象外。';
   }catch(error){
     if(status)status.textContent='取得できませんでした：'+(error?.message||String(error));
   }finally{if(button)button.disabled=false}
@@ -1065,6 +1068,47 @@ function addFundRow(ticket,amount,odd){
 function fundRows(){return Array.from(document.querySelectorAll("#fundRows .fund-row")).map(row=>{const amount=Number(row.querySelector(".fund-amount").value)||0,rawOdd=row.querySelector(".fund-odd").value,odd=rawOdd===""?null:Number(rawOdd);return {ticket:row.querySelector(".fund-ticket").value.trim(),amount,odds:odd,estimated_return:odd!==null&&Number.isFinite(odd)&&odd>0?Math.round(amount*odd):null}}).filter(x=>x.ticket||x.amount||x.odds!==null)}
 function updateFundTotals(){const rows=[...document.querySelectorAll("#fundRows .fund-row")],items=fundRows(),s=items.reduce((a,x)=>a+x.amount,0),p=Number(document.getElementById("fundPayout").value)||0;rows.forEach(row=>{const amount=Number(row.querySelector(".fund-amount").value)||0,raw=row.querySelector(".fund-odd").value,odd=raw===""?null:Number(raw),out=row.querySelector(".fund-return-estimate");out.textContent=odd!==null&&Number.isFinite(odd)&&odd>0?(amount*odd).toLocaleString("ja-JP",{maximumFractionDigits:0})+"円":"—"});document.getElementById("fundStakeTotal").textContent=s.toLocaleString()+"円";document.getElementById("fundNet").textContent=(p-s>=0?"+":"")+(p-s).toLocaleString()+"円"}
 
+function applyImportedSettlements(date, settlements){
+ const list=readFund();let updated=0,totalPayout=0;
+ const byKey=new Map((settlements||[]).map(x=>[date+'-'+Number(x.venue_code)+'-'+Number(x.race_no),x]));
+ list.forEach(entry=>{
+   if(entry.date!==date)return;
+   const result=byKey.get(entry.key);
+   if(!result||!Array.isArray(result.actual_order)||result.actual_order.length<3||!result.trifecta)return;
+   const winning=result.trifecta.combination;
+   const dividend=Number(result.trifecta.payout_per_100);
+   if(!/^([1-6])-([1-6])-([1-6])$/.test(winning)||!Number.isFinite(dividend)||dividend<0)return;
+   const actual= result.actual_order.slice(0,3).join('-');
+   if(actual!==winning)return;
+   const tickets=Array.isArray(entry.tickets)?entry.tickets:[];
+   let payout=0,hasExact=false;
+   tickets.forEach(ticket=>{
+     const text=String(ticket.ticket||'').replace(/\s/g,'');
+     if(text===winning){
+       const amount=Math.max(0,Number(ticket.amount)||0);
+       payout+=Math.floor(amount*dividend/100);
+       hasExact=true;
+     }
+   });
+   // Only settle exact, explicitly recorded trifecta combinations; grouped patterns
+   // are not expanded because their stake semantics may be per-combination or total.
+   if(!hasExact)return;
+   entry.payout=payout;
+   entry.settlementSource='published-trifecta-result';
+   entry.settledAt=new Date().toISOString();
+   entry.actualOrder=result.actual_order;
+   updated++;totalPayout+=payout;
+ });
+ localStorage.setItem('boatAiFundRaces',JSON.stringify(list));
+ // Keep the secondary ledger aligned with the finance tab's canonical race records.
+ const ledger=readLocalBets();
+ list.filter(x=>x.date===date&&x.settlementSource==='published-trifecta-result').forEach(x=>{
+   const row={key:x.key,date:x.date,venue:x.venue,venueName:x.venueName||venueNames[x.venue],race:x.race,odds:x.odds,stake:x.stake,payout:x.payout,note:'結果データで自動精算'};
+   const i=ledger.findIndex(y=>y.key===x.key);if(i>=0)ledger[i]=row;else ledger.push(row);
+ });
+ localStorage.setItem(LOCAL_BET_KEY,JSON.stringify(ledger));
+ return {updated,payout:totalPayout};
+}
 function readFund(){try{return JSON.parse(localStorage.getItem("boatAiFundRaces")||"[]")}catch(e){return []}}
 function saveFundRace(){const date=document.getElementById("fundDate").value,venue=Number(document.getElementById("fundVenue").value),race=Number(document.getElementById("fundRace").value),tickets=fundRows(),stake=tickets.reduce((a,x)=>a+x.amount,0),payout=Number(document.getElementById("fundPayout").value)||0,odds=Number(document.getElementById("fundOdds").value)||null;if(!date||race<1||race>12||!stake||tickets.some(x=>!x.ticket)){alert("日付・レース・買い目・金額を入力してください");return}const key=date+"-"+venue+"-"+race,list=readFund(),entry={key,date,venue,venueName:venueNames[venue],race,odds,stake,payout,tickets};const idx=list.findIndex(x=>x.key===key);if(idx>=0){if(!confirm("同じレースの記録を上書きしますか？"))return;list[idx]=entry}else list.push(entry);localStorage.setItem("boatAiFundRaces",JSON.stringify(list));const ledger=readLocalBets(),record={key,date,venue,venueName:venueNames[venue],race,odds,stake,payout,note:"資金配分タブから保存"};const li=ledger.findIndex(x=>x.key===key);if(li>=0)ledger[li]=record;else ledger.push(record);localStorage.setItem(LOCAL_BET_KEY,JSON.stringify(ledger));renderFundDaily();renderLocalBetSummary();alert("保存しました")}
 function renderFundDaily(){const date=document.getElementById("fundSummaryDate").value,rows=readFund().filter(x=>x.date===date),s=rows.reduce((a,x)=>a+x.stake,0),p=rows.reduce((a,x)=>a+x.payout,0),net=p-s;document.getElementById("fundDailySummary").textContent=rows.length+"レース／購入 "+s.toLocaleString()+"円／払戻 "+p.toLocaleString()+"円／収支 "+(net>=0?"+":"")+net.toLocaleString()+"円／回収率 "+(s?(p/s*100).toFixed(1)+"%":"—");document.getElementById("fundDailyRows").textContent=rows.map(x=>venueNames[x.venue]+" "+x.race+"R："+(x.payout-x.stake>=0?"+":"")+(x.payout-x.stake).toLocaleString()+"円").join(" ／ ")}
