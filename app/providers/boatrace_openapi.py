@@ -587,24 +587,46 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         """Fetch saved prediction results from BOATERS and evaluate available races."""
         if not self._db_available:
             return {"fetched": 0, "evaluated": 0, "source": "BOATERS", "error": "database_unavailable"}
+        max_refresh = max(1, min(int(limit), 50))
         with self._db_connect() as db:
             rows = db.execute("""
-                SELECT race_date, venue_code, race_no
-                FROM race_predictions
-                ORDER BY race_date DESC, venue_code, race_no
-                LIMIT ?
-            """, (max(1, min(int(limit), 200)),)).fetchall()
+                SELECT p.race_date, p.venue_code, p.race_no
+                FROM race_predictions p
+                LEFT JOIN race_evaluations e
+                  ON e.race_date=p.race_date AND e.venue_code=p.venue_code AND e.race_no=p.race_no
+                WHERE e.race_date IS NULL
+                ORDER BY p.race_date DESC, p.venue_code, p.race_no
+                LIMIT 200
+            """).fetchall()
 
-        fetched = evaluated = 0
+        fetched = evaluated = attempted = 0
         errors = []
+        today = datetime.now(ZoneInfo("Asia/Tokyo")).strftime("%Y%m%d")
+        progress_cache = {}
         async with httpx.AsyncClient(timeout=15.0, follow_redirects=True,
                                      headers={"User-Agent": "Mozilla/5.0 (compatible; BOATAI/1.0)"}) as client:
             for race_date, venue_code, race_no in rows:
+                if attempted >= max_refresh:
+                    break
                 try:
+                    date_text = str(race_date)
+                    if date_text > today:
+                        continue
+                    if date_text == today:
+                        if date_text not in progress_cache:
+                            progress_cache[date_text] = await self._load_official_race_progress(date_text)
+                        venue_progress = progress_cache[date_text].get(str(venue_code))
+                        if venue_progress:
+                            current_race = int(venue_progress["current_race"])
+                            progress = venue_progress.get("progress")
+                            if int(race_no) > current_race or (
+                                int(race_no) == current_race and progress in ("発売開始前", "発売中", "レース中")
+                            ):
+                                continue
+                    attempted += 1
                     slug = BOATERS_SLUGS.get(int(venue_code))
                     if not slug:
                         continue
-                    date_text = str(race_date)
                     if len(date_text) != 8:
                         continue
                     url = f"https://boaters-boatrace.com/race/{slug}/{date_text[:4]}-{date_text[4:6]}-{date_text[6:]}/{int(race_no)}R/race-result"
