@@ -362,7 +362,8 @@ def get_background_odds_snapshot(venue: int, race_no: int):
         age_seconds = max(0, int((datetime.now(ZoneInfo("Asia/Tokyo")) - datetime.fromisoformat(str(fetched))).total_seconds()))
     except (TypeError, ValueError):
         age_seconds = None
-    return {**snapshot, "available": True, "watching": bool(watch),
+    return {**snapshot, "available": True, "watching": bool(watch), "persisted": bool(watch),
+            "last_success": watch.get("last_success") if watch else None,
             "age_seconds": age_seconds,
             "freshness": "fresh" if age_seconds is not None and age_seconds <= 180 else "stale_or_unknown",
             "source": str(snapshot.get("source", ""))}
