@@ -672,9 +672,12 @@ async def live(
     refresh: bool = False,
 ):
     try:
+        # Accept both HTML date-input format (YYYY-MM-DD) and API format (YYYYMMDD).
+        # Normalize at the HTTP boundary so stale/mobile clients cannot pass a hyphenated date.
+        normalized_date = date.replace("-", "").replace("/", "") if date else None
         if hasattr(provider, "get_race_bundle"):
             return await provider.get_race_bundle(
-                venue, race_no, race_date=date, force_refresh=refresh
+                venue, race_no, race_date=normalized_date, force_refresh=refresh
             )
         race = await provider.get_race(venue, race_no)
         return {"race": race.model_dump(), "trifecta_odds": {}}
