@@ -47,7 +47,7 @@ async def _background_odds_worker():
                 provider.delete_odds_watch(race_date, venue_no, race_no)
                 continue
             try:
-                snapshot = await fetch_candidate_trifecta_odds(str(venue_no), race_no, watch["heads"], timeout=8.0)
+                snapshot = await fetch_candidate_trifecta_odds(str(venue_no), race_no, watch["heads"], timeout=8.0, allow_official=False)
                 snapshot["background_updated_at"] = datetime.now(ZoneInfo("Asia/Tokyo")).isoformat(timespec="seconds")
                 background_odds_cache[key] = snapshot
                 provider.save_odds_snapshot(race_date, venue_no, race_no, snapshot)
@@ -446,7 +446,7 @@ def get_background_odds_snapshot(venue: int, race_no: int):
 async def odds(venue: str, race_no: int, heads: list[int] = Query(...)):
     """Fetch official trifecta odds for the selected RIDE SIDE tickets."""
     try:
-        return await fetch_candidate_trifecta_odds(venue, race_no, heads)
+        return await fetch_candidate_trifecta_odds(venue, race_no, heads, allow_official=False)
     except ProviderNotConfigured as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
 
