@@ -108,12 +108,19 @@ def health():
     return {"status": "ok", "live_data": "unofficial_feed", "odds": "automatic_and_manual"}
 
 @app.post("/api/rank")
-def rank(req: Race, count: int = Query(default=2, ge=1, le=6)):
-    """Return a provisional ranking and the requested number of top head candidates."""
+def rank(
+    req: Race,
+    background_tasks: BackgroundTasks,
+    count: int = Query(default=2, ge=1, le=6),
+):
+    """Return the provisional ranking immediately; persist its audit record after responding."""
     ranking = rank_boats(req.boats)
     scenarios = estimate_race_scenarios(req.boats, ranking)
     recommended_heads = [row["boat"] for row in ranking[:count]]
-    provider.save_race_prediction(req, ranking, scenarios, heads=recommended_heads)
+    # Database latency must not hold the interactive AI head-selection request open.
+    background_tasks.add_task(
+        provider.save_race_prediction, req, ranking, scenarios, heads=recommended_heads
+    )
     return {
         "boat_ranking": ranking,
         "scenario_probabilities": scenarios,
