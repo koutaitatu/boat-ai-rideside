@@ -215,6 +215,11 @@ def analyze(req: AnalyzeRequest):
             reason="合成オッズが1.80〜2.00倍です。全点オッズ・展示・ST・頭候補順位の条件を満たしています。過去成績と直前確認が必要です。",
         )
 
+    provider.save_race_prediction(
+        req.race, ranking, scenarios, heads=req.heads,
+        combined_odds=total,
+        stake_tier=stake_signal.get("tier") or stake_signal.get("status"),
+    )
     return {
         "venue": req.race.venue,
         "race_no": req.race.race_no,
