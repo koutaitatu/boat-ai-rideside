@@ -217,8 +217,9 @@ function renderVenueTiles(){
   grid.innerHTML='';
   entries.forEach(([code,name])=>{
     const info=venueInfo(code);
-    if(venueFilter==='active'&&!venueIsActive(info))return;
-    if(venueFilter==='today'&&!info)return;
+    const hasStatusFeed=Object.keys(venueStatusData).length>0;
+    if(venueFilter==='active'&&hasStatusFeed&&!venueIsActive(info))return;
+    if(venueFilter==='today'&&hasStatusFeed&&!info)return;
     const button=document.createElement('button');
     button.type='button';button.className='venue-tile';
     button.dataset.venue=code;
@@ -226,7 +227,7 @@ function renderVenueTiles(){
     if(info)button.classList.add('active-day');
     if(info?.status==='終了')button.classList.add('finished');
     const day=info?.day?(String(info.day).includes('日')?String(info.day):String(info.day)+'日目'):'';
-    const status=info?String(info.status||'開催あり'):'開催なし';
+    const status=info?String(info.status||'開催あり'):(Object.keys(venueStatusData).length?'開催なし':'確認中…');
     const grade=String(info?.grade||'').toUpperCase();
     const gradeHtml=grade?'<span class="venue-grade '+(grade==='G1'?'g1':'')+'">'+escHtml(grade)+'</span>':'';
     button.innerHTML=gradeHtml+'<span class="venue-name"></span><span class="venue-day"></span><span class="venue-status"></span>';
