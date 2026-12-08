@@ -591,21 +591,26 @@ function clearOdds(){
   document.getElementById('oddsStatus').textContent='オッズ欄をクリアしました。';
 }
 function openOfficialOddsPage(){
-  const dateValue=document.getElementById('raceDate').value||localDateString();
-  const today=localDateString();
-  if(dateValue!==today){
-    document.getElementById('oddsStatus').textContent='Safari連携は当日オッズのみ対応です。表示日を当日に変更してください。';
-    return;
+  const status=document.getElementById('oddsStatus');
+  try{
+    const dateValue=document.getElementById('raceDate').value||localDateString();
+    const today=localDateString();
+    if(dateValue!==today){
+      status.textContent='Safari連携は当日オッズのみ対応です。表示日を当日に変更してください。';
+      return;
+    }
+    const venue=String(Number(document.getElementById('venue').value)).padStart(2,'0');
+    const raceNo=String(Number(document.getElementById('race').value));
+    if(!/^\\d{2}$/.test(venue)||Number(venue)<1||Number(venue)>24||Number(raceNo)<1||Number(raceNo)>12){
+      status.textContent='競艇場またはレース番号を確認してください。';
+      return;
+    }
+    const url='https://www.boatrace.jp/owpc/pc/race/odds3t?hd='+dateValue.replaceAll('-','')+'&jcd='+venue+'&rno='+raceNo;
+    status.textContent='公式3連単オッズ画面へ移動します。同じタブで開くので、取り込み後はSafariの戻るボタンでBOAT AIへ戻ってください。';
+    window.location.href=url;
+  }catch(error){
+    status.textContent='公式画面を開けませんでした：'+(error?.message||String(error));
   }
-  const venue=String(Number(document.getElementById('venue').value)).padStart(2,'0');
-  const raceNo=String(Number(document.getElementById('race').value));
-  if(!/^\\d{2}$/.test(venue)||Number(venue)<1||Number(venue)>24||Number(raceNo)<1||Number(raceNo)>12){
-    document.getElementById('oddsStatus').textContent='競艇場またはレース番号を確認してください。';
-    return;
-  }
-  const url='https://www.boatrace.jp/owpc/pc/race/odds3t?hd='+dateValue.replaceAll('-','')+'&jcd='+venue+'&rno='+raceNo;
-  window.open(url,'_blank','noopener');
-  document.getElementById('oddsStatus').textContent='公式3連単オッズ画面を開きました。Safariのお気に入りから「オッズ取込」を実行してください。';
 }
 async function loadOdds(skipHeadSelection=false){
   if(oddsFetchInProgress) return false;
