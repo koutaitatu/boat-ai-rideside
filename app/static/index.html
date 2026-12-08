@@ -1174,8 +1174,21 @@ async function loadPredictionAudit(){
 document.getElementById('raceDate').value=localDateString();
 switchMainTab('race');
 window.__boatAiBootMessage?.("画面準備完了。レース情報を取得しています…");
-refreshRaceData().catch(error=>window.__boatAiBootMessage?.("レース一覧の読み込みエラー："+(error.message||error),true));
-// Automatically import and settle the selected day once when the app opens.
-importFinishedResults().catch(error=>{const status=document.getElementById("bulkResultsStatus");if(status)status.textContent="結果の自動取得は保留："+(error.message||error)+"（必要なら「終了結果を全場保存」を押してください）";});
+// Prioritize the selected venue's race list on startup. Run the all-venue
+// results import only after the race-list request has finished, avoiding two
+// large upstream feed requests competing during a Render cold start.
+(async()=>{
+  try{
+    await refreshRaceData();
+  }catch(error){
+    window.__boatAiBootMessage?.("レース一覧の読み込みエラー："+(error.message||error),true);
+  }
+  try{
+    await importFinishedResults();
+  }catch(error){
+    const status=document.getElementById("bulkResultsStatus");
+    if(status)status.textContent="結果の自動取得は保留："+(error.message||error)+"（必要なら「終了結果を全場保存」を押してください）";
+  }
+})();
 setInterval(refreshRaceProgress,60000);
 </script></body></html>
