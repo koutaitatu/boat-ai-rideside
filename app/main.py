@@ -371,9 +371,14 @@ def get_background_odds_snapshot(venue: int, race_no: int):
                 "update_error": (update_status or {}).get("error") or (watch.get("last_error") if watch else None),
                 "odds_count": (update_status or {}).get("odds_count", 0),
                 "last_error": (update_status or {}).get("error") or (watch.get("last_error") if watch else None)}
-    fetched = snapshot.get("fetched_at") or snapshot.get("race_odds_at")
+    # Freshness must be based on the source's observation timestamp, never our
+    # download/save time. Some mirrors expose no observation time; mark those unknown.
+    observed = snapshot.get("race_odds_at")
     try:
-        age_seconds = max(0, int((datetime.now(ZoneInfo("Asia/Tokyo")) - datetime.fromisoformat(str(fetched))).total_seconds()))
+        observed_dt = datetime.fromisoformat(str(observed)) if observed else None
+        if observed_dt and observed_dt.tzinfo is None:
+            observed_dt = observed_dt.replace(tzinfo=ZoneInfo("Asia/Tokyo"))
+        age_seconds = max(0, int((datetime.now(ZoneInfo("Asia/Tokyo")) - observed_dt).total_seconds())) if observed_dt else None
     except (TypeError, ValueError):
         age_seconds = None
     return {**snapshot, "available": True, "watching": bool(watch), "persisted": bool(watch),
