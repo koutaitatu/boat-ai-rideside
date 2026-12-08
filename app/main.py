@@ -196,8 +196,24 @@ def analyze(req: AnalyzeRequest):
         stake_signal.update(status="厚張り慎重・データ不足", reason="展示タイムまたはSTが6艇分そろっていません。")
     elif not stake_signal["selected_heads_top_two"]:
         stake_signal.update(status="厚張り慎重・頭候補要確認", reason="選択した頭候補が暫定総合順位の上位2艇にそろっていません。")
+    elif total < 1.5:
+        stake_signal.update(
+            status="慎重・低配当",
+            tier="1.00〜1.49倍",
+            reason="合成オッズが1.00〜1.49倍です。低配当のため、条件を満たしても厚張り候補にはしません。",
+        )
+    elif total < 1.8:
+        stake_signal.update(
+            status="厚張り検討",
+            tier="1.50〜1.79倍",
+            reason="合成オッズが1.50〜1.79倍です。全点オッズ・展示・ST・頭候補順位の条件を満たしています。過去成績と直前確認が必要です。",
+        )
     else:
-        stake_signal.update(status="厚張り検討候補", reason="合成オッズ2.0倍以下、全点オッズ取得済み、展示・STが6艇分あり、選択した頭候補が暫定順位上位2艇です。過去成績での検証と直前確認が必要です。")
+        stake_signal.update(
+            status="条件付き検討",
+            tier="1.80〜2.00倍",
+            reason="合成オッズが1.80〜2.00倍です。全点オッズ・展示・ST・頭候補順位の条件を満たしています。過去成績と直前確認が必要です。",
+        )
 
     return {
         "venue": req.race.venue,
