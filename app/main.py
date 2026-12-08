@@ -221,6 +221,36 @@ async def today_venues(date: str | None = None):
                          date or "today", perf_counter() - started)
         raise
 
+@app.get("/api/venue-progress/{venue}")
+async def venue_progress(venue: str, date: str | None = None):
+    """Return the current venue race state from the official BOAT RACE index."""
+    race_date = date or __import__("datetime").datetime.now(
+        __import__("zoneinfo").ZoneInfo("Asia/Tokyo")
+    ).strftime("%Y%m%d")
+    if len(race_date) != 8 or not race_date.isdigit():
+        raise HTTPException(status_code=422, detail="日付はYYYYMMDD形式で指定してください。")
+    try:
+        __import__("datetime").datetime.strptime(race_date, "%Y%m%d")
+        stadium_no = int(venue)
+        if stadium_no not in range(1, 25):
+            raise ValueError("venue")
+        today = __import__("datetime").datetime.now(
+            __import__("zoneinfo").ZoneInfo("Asia/Tokyo")
+        ).strftime("%Y%m%d")
+        if race_date != today:
+            return {"date": race_date, "venue": stadium_no, "available": False,
+                    "progress": None, "note": "公式開催状況は当日分のみ取得します。"}
+        progress = await provider._load_official_race_progress(race_date)
+        item = progress.get(str(stadium_no))
+        return {"date": race_date, "venue": stadium_no, "available": bool(item),
+                "progress": item, "source": "BOAT RACE公式サイト",
+                "note": "公式開催一覧の表示状態です。情報受信の遅延があり得ます。"}
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail="競艇場コードまたは日付が正しくありません。") from exc
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"公式開催状況を取得できませんでした: {type(exc).__name__}") from exc
+
+
 @app.get("/api/live/{venue}/{race_no}")
 async def live(venue: str, race_no: int):
     try:
