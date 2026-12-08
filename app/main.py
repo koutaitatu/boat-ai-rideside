@@ -1,9 +1,14 @@
-from fastapi import BackgroundTasks, FastAPI, HTTPException, Query
+from fastapi import BackgroundTasks, FastAPI, HTTPException, Query, Request
 from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from pathlib import Path
+import json
 import logging
+import re
+import time
+from datetime import datetime
 from time import perf_counter
+from zoneinfo import ZoneInfo
 
 from .models import AnalyzeRequest, Race
 from .rideside import candidate_tickets, rideside_tickets, right_axis
@@ -19,6 +24,10 @@ BASE = Path(__file__).resolve().parent
 app = FastAPI(title="BOAT AI — RIDE SIDE", version="1.0.0")
 app.mount("/static", StaticFiles(directory=BASE / "static"), name="static")
 provider = BoatRaceOpenAPIProvider()
+
+# Short-lived in-memory bridge for odds copied from the user's real Safari session.
+# This avoids asking Render to impersonate a browser or bypass the official site's 403.
+safari_odds_cache: dict[tuple[str, int, int], dict] = {}
 
 @app.get("/", response_class=HTMLResponse)
 def home():
@@ -104,6 +113,93 @@ async def result_popularity(race_date: str, venue: str, race_no: int):
         return await provider.get_result_popularity(race_date, venue, race_no)
     except ProviderNotConfigured as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+
+@app.post("/api/odds/safari-import")
+async def import_safari_odds(request: Request):
+    """Accept odds explicitly extracted by the user from an official Safari page."""
+    raw_body = await request.body()
+    if len(raw_body) > 40000:
+        raise HTTPException(status_code=413, detail="オッズデータが大きすぎます。")
+    try:
+        payload = json.loads(raw_body.decode("utf-8"))
+        venue = int(payload.get("venue"))
+        race_no = int(payload.get("race_no"))
+        race_date = str(payload.get("date", ""))
+        raw_odds = payload.get("odds")
+    except (UnicodeDecodeError, json.JSONDecodeError, TypeError, ValueError, AttributeError) as exc:
+        raise HTTPException(status_code=400, detail="Safari連携データの形式が正しくありません。") from exc
+    today = datetime.now(ZoneInfo("Asia/Tokyo")).strftime("%Y%m%d")
+    if venue not in range(1, 25) or race_no not in range(1, 13):
+        raise HTTPException(status_code=422, detail="競艇場またはレース番号が正しくありません。")
+    if race_date != today:
+        raise HTTPException(status_code=409, detail="当日以外のオッズは取り込めません。")
+    if not isinstance(raw_odds, dict) or not raw_odds or len(raw_odds) > 120:
+        raise HTTPException(status_code=422, detail="3連単オッズが見つかりません。")
+    clean_odds = {}
+    for ticket, value in raw_odds.items():
+        if not isinstance(ticket, str) or not re.fullmatch(r"[1-6]-[1-6]-[1-6]", ticket):
+            continue
+        if len(set(ticket.split("-"))) != 3:
+            continue
+        try:
+            odd = float(value)
+        except (TypeError, ValueError):
+            continue
+        if 1.0 <= odd < float("inf"):
+            clean_odds[ticket] = odd
+    if not clean_odds:
+        raise HTTPException(status_code=422, detail="有効な数値オッズがありません。")
+    now = datetime.now(ZoneInfo("Asia/Tokyo")).isoformat(timespec="seconds")
+    key = (race_date, venue, race_no)
+    safari_odds_cache[key] = {
+        "odds": clean_odds,
+        "fetched_at": now,
+        "expires_at": time.time() + 20 * 60,
+    }
+    return {"accepted": True, "venue": venue, "race_no": race_no,
+            "date": race_date, "priced_ticket_count": len(clean_odds), "fetched_at": now}
+
+
+@app.get("/api/odds/safari-import/{venue}/{race_no}")
+def get_safari_imported_odds(
+    venue: str,
+    race_no: int,
+    heads: list[int] = Query(default=[]),
+):
+    """Read a fresh Safari-imported snapshot for the currently selected RIDE SIDE heads."""
+    try:
+        stadium_no = int(venue)
+    except (TypeError, ValueError) as exc:
+        raise HTTPException(status_code=422, detail="競艇場コードが正しくありません。") from exc
+    if stadium_no not in range(1, 25) or race_no not in range(1, 13):
+        raise HTTPException(status_code=422, detail="競艇場またはレース番号が正しくありません。")
+    if not heads or any(head not in range(1, 7) for head in heads) or len(set(heads)) != len(heads):
+        raise HTTPException(status_code=422, detail="頭候補を1艇以上選んでください。")
+    today = datetime.now(ZoneInfo("Asia/Tokyo")).strftime("%Y%m%d")
+    key = (today, stadium_no, race_no)
+    snapshot = safari_odds_cache.get(key)
+    if not snapshot or snapshot["expires_at"] <= time.time():
+        safari_odds_cache.pop(key, None)
+        return {"available": False, "source": "Safari連携", "odds": {}}
+    candidates = candidate_tickets(heads)
+    selected = {ticket: snapshot["odds"][ticket] for ticket in candidates if ticket in snapshot["odds"]}
+    if not selected:
+        return {"available": False, "source": "Safari連携", "odds": {}}
+    return {
+        "available": True,
+        "venue": f"{stadium_no:02d}",
+        "race_no": race_no,
+        "date": today,
+        "fetched_at": snapshot["fetched_at"],
+        "race_odds_at": snapshot["fetched_at"],
+        "source": "BOAT RACE公式画面（Safari連携）",
+        "candidate_count": len(candidates),
+        "priced_ticket_count": len(selected),
+        "missing_odds_count": len(candidates) - len(selected),
+        "odds": selected,
+        "warning": "Safariで公式画面を開いて取り込んだオッズです。取り込み後20分で失効します。投票直前に公式画面で再確認してください。",
+    }
 
 @app.get("/api/odds/{venue}/{race_no}")
 async def odds(venue: str, race_no: int, heads: list[int] = Query(...)):
