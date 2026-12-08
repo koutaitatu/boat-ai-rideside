@@ -118,7 +118,7 @@ body.venue-picker-open{overflow:hidden}
 <div class="card" id="dailyRaceCard" data-panel="race"><div class="race-list-head"><h2 id="dailyRaceTitle">本日のレース一覧</h2><button type="button" class="secondary" onclick="refreshRaceData()">更新</button></div><div class="race-date-controls" style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;margin:10px 0;align-items:end"><div style="grid-column:1/-1;min-width:0"><label for="raceDate">表示日</label><input id="raceDate" type="date" onchange="onRaceDateChange()" style="width:100%;min-width:0;box-sizing:border-box"></div><button type="button" class="secondary" style="width:100%;min-width:0" onclick="setRaceDate(0)">当日</button><button type="button" class="secondary" style="width:100%;min-width:0" onclick="setRaceDate(-1)">前日</button></div><p class="muted" id="dailyRaceStatus">当日のレース情報を自動取得します。</p><div id="venueFinishSummary" class="status" style="margin:8px 0" aria-live="polite">開催状況を公式進行情報から確認します。</div><div id="dailyRaceList"></div><div id="racePagination" class="race-pagination" aria-label="レース一覧ページ"></div></div>
 <div class="card" id="historicalStatsCard" data-panel="race"><h2>実績データ・3連対率</h2><p class="muted" id="historicalStatsStatus">レース一覧の「連対率・展開」を押すと、6艇の過去成績を表示します。</p><div id="historicalStatsTable"></div><p class="muted">データ提供：<a href="https://boatrace-db.jp/" target="_blank" rel="noopener">艇愛ボートレースDB</a>（日次更新・非公式集計）</p></div>
 <div id="venueModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="venueModalTitle" onclick="if(event.target===this)closeVenuePicker()">
-<div class="venue-modal"><div class="modal-head"><h2 id="venueModalTitle">競艇場を選択</h2><button type="button" class="modal-close" onclick="closeVenuePicker()" aria-label="閉じる">×</button></div><div class="venue-filter" role="group" aria-label="開催場の絞り込み"><button type="button" class="active" data-venue-filter="active" onclick="setVenueFilter('active')">開催場 <span id="venueActiveCount">(0)</span></button><button type="button" data-venue-filter="today" onclick="setVenueFilter('today')">本日開催 <span id="venueTodayCount">(0)</span></button><button type="button" data-venue-filter="all" onclick="setVenueFilter('all')">すべて (24)</button></div><p class="muted venue-help">全国24場から選択してください</p><div id="venueGrid" class="venue-grid"></div></div></div>
+<div class="venue-modal"><div class="modal-head"><h2 id="venueModalTitle">競艇場を選択</h2><button type="button" class="modal-close" onclick="closeVenuePicker()" aria-label="閉じる">×</button></div><div class="venue-filter" role="group" aria-label="開催場の絞り込み"><button type="button" class="active" data-venue-filter="active" onclick="setVenueFilter('active')">開催中 <span id="venueActiveCount">(0)</span></button><button type="button" data-venue-filter="today" onclick="setVenueFilter('today')">本日開催 <span id="venueTodayCount">(0)</span></button><button type="button" data-venue-filter="all" onclick="setVenueFilter('all')">すべて (24)</button></div><p class="muted venue-help">全国24場から選択してください</p><div id="venueGrid" class="venue-grid"></div></div></div>
 <div class="card" data-panel="ai"><h2>頭候補の選び方</h2>
 <label for="headMode">選択モード</label>
 <select id="headMode" onchange="changeHeadMode()" style="width:100%;padding:12px;border:1px solid #ccd5e2;border-radius:8px;font-size:15px">
@@ -305,8 +305,14 @@ async function refreshVenueStatuses(){
     const data=await response.json();
     if(!response.ok)throw new Error(data.detail||'開催情報を取得できません');
     venueStatusData=data.venues||{};
+    const entries=Object.keys(venueNames);
+    const activeCount=entries.filter(code=>venueIsActive(venueInfo(code))).length;
+    const todayCount=entries.filter(code=>!!venueInfo(code)).length;
+    // If all today's races are over, show today's venues rather than an empty active-only list.
+    if(venueFilter==='active'&&activeCount===0&&todayCount>0)venueFilter='today';
     const dateLabel=data.date?('（'+data.date.slice(4,6)+'/'+data.date.slice(6,8)+'）'):'';
     document.getElementById('venueModalTitle').textContent='競艇場を選択'+dateLabel;
+    document.querySelectorAll('[data-venue-filter]').forEach(button=>button.classList.toggle('active',button.dataset.venueFilter===venueFilter));
     renderVenueTiles();
   }catch(error){
     document.getElementById('venueModalTitle').textContent='競艇場を選択（更新失敗・再試行中）';
