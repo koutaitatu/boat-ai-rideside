@@ -329,8 +329,9 @@ async def fetch_candidate_trifecta_odds(
     race_no: int,
     heads: list[int],
     timeout: float = 15.0,
+    allow_official: bool = True,
 ) -> dict:
-    """Fetch official trifecta odds, then try maintained public snapshots if blocked."""
+    """Fetch public odds snapshots, optionally trying the official site when permitted."""
     try:
         stadium_no = int(venue)
     except (TypeError, ValueError):
@@ -349,29 +350,32 @@ async def fetch_candidate_trifecta_odds(
     # BOAT RACE may reject requests from cloud hosting with HTTP 403.
     # In that case, try existing public snapshots; every fallback labels its
     # source and freshness limitations so callers never mistake it for official live odds.
-    try:
-        async with httpx.AsyncClient(timeout=timeout, follow_redirects=True, headers=HEADERS) as client:
-            response = await client.get(url)
-            response.raise_for_status()
-            all_odds = parse_trifecta_odds_html(response.text)
-        selected = {ticket: all_odds[ticket] for ticket in candidates if ticket in all_odds}
-        if selected:
-            fetched_at = now.isoformat(timespec="seconds")
-            return {
-                "venue": f"{stadium_no:02d}",
-                "race_no": race_no,
-                "date": date,
-                "fetched_at": fetched_at,
-                "race_odds_at": fetched_at,
-                "source": "BOAT RACE公式サイト（3連単）",
-                "candidate_count": len(candidates),
-                "priced_ticket_count": len(selected),
-                "missing_odds_count": len(candidates) - len(selected),
-                "odds": selected,
-                "warning": "公式ページから取得した時点のオッズです。投票直前にも公式画面で確認してください。",
-            }
-    except (httpx.HTTPError, ValueError) as exc:
-        official_error = f"{type(exc).__name__}: {str(exc)[:180]}"
+    if allow_official:
+        try:
+            async with httpx.AsyncClient(timeout=timeout, follow_redirects=True, headers=HEADERS) as client:
+                response = await client.get(url)
+                response.raise_for_status()
+                all_odds = parse_trifecta_odds_html(response.text)
+            selected = {ticket: all_odds[ticket] for ticket in candidates if ticket in all_odds}
+            if selected:
+                fetched_at = now.isoformat(timespec="seconds")
+                return {
+                    "venue": f"{stadium_no:02d}",
+                    "race_no": race_no,
+                    "date": date,
+                    "fetched_at": fetched_at,
+                    "race_odds_at": fetched_at,
+                    "source": "BOAT RACE公式サイト（3連単）",
+                    "candidate_count": len(candidates),
+                    "priced_ticket_count": len(selected),
+                    "missing_odds_count": len(candidates) - len(selected),
+                    "odds": selected,
+                    "warning": "公式ページから取得した時点のオッズです。投票直前にも公式画面で確認してください。",
+                }
+        except (httpx.HTTPError, ValueError) as exc:
+            official_error = f"{type(exc).__name__}: {str(exc)[:180]}"
+    else:
+        official_error = "クラウドサーバーから公式サイトへの直接取得は行わず、公開スナップショットとSafari連携を使用します"
 
     # BoatraceCSV's legacy GitHub Pages HTTP feed was discontinued in 2026-11.
     # Do not spend request time on that retired endpoint; use maintained public feeds only.
