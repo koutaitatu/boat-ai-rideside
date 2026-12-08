@@ -51,9 +51,11 @@ async def _background_odds_worker():
                 provider.save_odds_snapshot(race_date, venue_no, race_no, snapshot)
                 watch["last_success"] = snapshot["background_updated_at"]
                 watch["last_error"] = None
+                provider.record_odds_update(race_date, venue_no, race_no, source=str(snapshot.get("source", "サーバー側公開データ")), success=True, odds_count=int(snapshot.get("priced_ticket_count", 0)), observed_at=snapshot["background_updated_at"])
                 provider.save_odds_watch(race_date, venue_no, race_no, watch)
             except Exception as exc:
                 watch["last_error"] = f"{type(exc).__name__}: {str(exc)[:180]}"
+                provider.record_odds_update(race_date, venue_no, race_no, source="サーバー側公開データ取得", success=False, error=watch["last_error"])
                 provider.save_odds_watch(race_date, venue_no, race_no, watch)
                 logger.warning("BACKGROUND_ODDS_REFRESH_FAILED venue=%s race=%s error=%s", venue_no, race_no, watch["last_error"])
         await asyncio.sleep(60)
@@ -245,6 +247,13 @@ async def import_safari_odds(request: Request):
         "fetched_at": now,
         "expires_at": time.time() + 20 * 60,
     }
+    provider.record_odds_update(race_date, venue, race_no, source="BOAT RACE公式画面（Safari連携）", success=True, odds_count=len(clean_odds), observed_at=now)
+    watch_key = (race_date, venue, race_no)
+    watch = odds_watchlist.get(watch_key)
+    if watch:
+        watch["last_success"] = now
+        watch["last_error"] = None
+        provider.save_odds_watch(race_date, venue, race_no, watch)
     provider.save_odds_snapshot(race_date, venue, race_no, {
         "venue": f"{venue:02d}", "race_no": race_no, "date": race_date,
         "fetched_at": now, "race_odds_at": now,
@@ -347,6 +356,7 @@ def get_background_odds_snapshot(venue: int, race_no: int):
         except (TypeError, ValueError):
             pass
     watch = odds_watchlist.get(key)
+    update_status = provider.get_odds_update_status(today, venue, race_no)
     if watch is None:
         saved_watches = provider.load_odds_watches(today)
         saved_watch = next((item for item in saved_watches if item["venue"] == venue and item["race_no"] == race_no), None)
@@ -355,15 +365,23 @@ def get_background_odds_snapshot(venue: int, race_no: int):
             odds_watchlist[key] = {k: saved_watch[k] for k in ("heads", "created_at", "last_success", "last_error")}
     if not snapshot:
         return {"available": False, "watching": bool(watch), "persisted": bool(watch),
-                "last_success": watch.get("last_success") if watch else None,
-                "last_error": watch.get("last_error") if watch else None}
+                "last_success": (update_status or {}).get("last_success") or (watch.get("last_success") if watch else None),
+                "last_attempt": (update_status or {}).get("last_attempt"),
+                "update_source": (update_status or {}).get("source"),
+                "update_error": (update_status or {}).get("error") or (watch.get("last_error") if watch else None),
+                "odds_count": (update_status or {}).get("odds_count", 0),
+                "last_error": (update_status or {}).get("error") or (watch.get("last_error") if watch else None)}
     fetched = snapshot.get("fetched_at") or snapshot.get("race_odds_at")
     try:
         age_seconds = max(0, int((datetime.now(ZoneInfo("Asia/Tokyo")) - datetime.fromisoformat(str(fetched))).total_seconds()))
     except (TypeError, ValueError):
         age_seconds = None
     return {**snapshot, "available": True, "watching": bool(watch), "persisted": bool(watch),
-            "last_success": watch.get("last_success") if watch else None,
+            "last_success": (update_status or {}).get("last_success") or (watch.get("last_success") if watch else None),
+            "last_attempt": (update_status or {}).get("last_attempt"),
+            "update_source": (update_status or {}).get("source"),
+            "update_error": (update_status or {}).get("error") or (watch.get("last_error") if watch else None),
+            "odds_count": (update_status or {}).get("odds_count", len(snapshot.get("odds", {}))),
             "age_seconds": age_seconds,
             "freshness": "fresh" if age_seconds is not None and age_seconds <= 180 else "stale_or_unknown",
             "source": str(snapshot.get("source", ""))}
