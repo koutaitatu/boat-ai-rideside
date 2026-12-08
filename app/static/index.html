@@ -32,6 +32,31 @@ button.modal-close{background:#e3e8f1;color:#172033;padding:5px 12px;font-size:2
 button.venue-tile{background:#e4e8ef;color:#263247;border:2px solid transparent;min-height:82px;padding:10px 4px;display:flex;flex-direction:column;justify-content:center;gap:5px}
 button.venue-tile.selected{background:#eaf1ff;border-color:#175cd3;color:#17417e}
 .venue-code{font-size:12px;opacity:.8}.venue-name{font-size:16px}.venue-status{font-size:11px;background:rgba(255,255,255,.75);padding:3px 2px;border-radius:5px;min-height:16px}.venue-tile.active-day{border-color:#175cd3;font-weight:700}.venue-tile.finished{opacity:.72}
+/* BOATERS-style venue picker */
+.modal-backdrop{background:rgba(12,20,38,.68);backdrop-filter:blur(3px);padding:12px}
+.venue-modal{background:#f8fafc;width:min(100%,620px);max-height:88dvh;padding:0;border:1px solid rgba(255,255,255,.75);border-radius:22px;overflow:hidden;box-shadow:0 24px 70px rgba(0,0,0,.38);display:flex;flex-direction:column}
+.modal-head{flex:0 0 auto;background:linear-gradient(135deg,#ffd83d,#ffca20);padding:17px 18px;color:#132b55}
+.modal-head h2{font-size:20px;font-weight:800;letter-spacing:.02em}
+button.modal-close{background:transparent;color:#132b55;font-size:28px;line-height:1;padding:2px 8px}
+.venue-filter{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding:12px;background:#142b55}
+.venue-filter button{background:#f0f3f8;color:#24334d;border:1px solid #d7deea;padding:10px 4px;border-radius:10px;font-size:13px}
+.venue-filter button.active{background:#fff;color:#1554b8;border-color:#fff;box-shadow:0 2px 8px rgba(0,0,0,.12)}
+.venue-modal .venue-help{display:none}
+.venue-grid{margin:0;padding:12px;overflow:auto;overscroll-behavior:contain;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;background:#fff}
+button.venue-tile{position:relative;min-width:0;min-height:104px;border:1px solid #dfe3e9;border-radius:13px;background:linear-gradient(180deg,#fff,#f1f3f6);color:#172033;padding:9px 5px;gap:5px;box-shadow:0 1px 2px rgba(16,24,40,.08);font-weight:500}
+button.venue-tile.selected{background:#eaf1ff;border:2px solid #2160dc;color:#17417e;box-shadow:0 0 0 2px rgba(33,96,220,.08)}
+button.venue-tile.active-day{background:#fff9e9;border-color:#f0d78a}
+button.venue-tile.selected.active-day{background:#eaf1ff;border:2px solid #2160dc}
+.venue-code{display:none}
+.venue-name{font-size:16px;font-weight:800;line-height:1.25;overflow-wrap:anywhere}
+.venue-status{background:transparent;border-radius:0;padding:1px 0;min-height:0;font-size:11px;line-height:1.35;color:#667085}
+.venue-tile.finished .venue-status{color:#9299a4}
+.venue-tile .venue-day{font-size:12px;color:#26364f}
+.venue-tile .venue-grade{position:absolute;top:6px;left:6px;border-radius:5px;background:#6d8eaa;color:#fff;font-size:10px;font-weight:800;padding:3px 5px}
+.venue-tile .venue-grade.g1{background:#e99a16}
+@media(min-width:560px){.venue-grid{grid-template-columns:repeat(4,minmax(0,1fr));padding:14px;gap:10px}.venue-name{font-size:17px}}
+@media(max-width:380px){.venue-grid{gap:6px;padding:9px}.venue-name{font-size:14px}.venue-status{font-size:10px}button.venue-tile{min-height:96px}}
+body.venue-picker-open{overflow:hidden}
 @media(min-width:560px){.venue-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
 @media(max-width:560px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 
@@ -91,7 +116,7 @@ button.venue-tile.selected{background:#eaf1ff;border-color:#175cd3;color:#17417e
 <div class="card" id="dailyRaceCard" data-panel="race"><div class="race-list-head"><h2 id="dailyRaceTitle">本日のレース一覧</h2><button type="button" class="secondary" onclick="refreshRaceData()">更新</button></div><div class="grid" style="margin:10px 0"><div><label for="raceDate">表示日</label><input id="raceDate" type="date" onchange="onRaceDateChange()"></div><div style="display:flex;align-items:end;gap:6px"><button type="button" class="secondary" onclick="setRaceDate(0)">当日</button><button type="button" class="secondary" onclick="setRaceDate(-1)">前日</button></div></div><p class="muted" id="dailyRaceStatus">当日のレース情報を自動取得します。</p><div id="dailyRaceList"></div><div id="racePagination" class="race-pagination" aria-label="レース一覧ページ"></div></div>
 <div class="card" id="historicalStatsCard" data-panel="race"><h2>実績データ・3連対率</h2><p class="muted" id="historicalStatsStatus">レース一覧の「連対率・展開」を押すと、6艇の過去成績を表示します。</p><div id="historicalStatsTable"></div><p class="muted">データ提供：<a href="https://boatrace-db.jp/" target="_blank" rel="noopener">艇愛ボートレースDB</a>（日次更新・非公式集計）</p></div>
 <div id="venueModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="venueModalTitle" onclick="if(event.target===this)closeVenuePicker()">
-<div class="venue-modal"><div class="modal-head"><h2 id="venueModalTitle">競艇場を選択</h2><button type="button" class="modal-close" onclick="closeVenuePicker()" aria-label="閉じる">×</button></div><p class="muted">全国24場から選択してください</p><div id="venueGrid" class="venue-grid"></div></div></div>
+<div class="venue-modal"><div class="modal-head"><h2 id="venueModalTitle">競艇場を選択</h2><button type="button" class="modal-close" onclick="closeVenuePicker()" aria-label="閉じる">×</button></div><div class="venue-filter" role="group" aria-label="開催場の絞り込み"><button type="button" class="active" data-venue-filter="active" onclick="setVenueFilter('active')">開催中 <span id="venueActiveCount">(0)</span></button><button type="button" data-venue-filter="today" onclick="setVenueFilter('today')">本日開催 <span id="venueTodayCount">(0)</span></button><button type="button" data-venue-filter="all" onclick="setVenueFilter('all')">すべて (24)</button></div><p class="muted venue-help">全国24場から選択してください</p><div id="venueGrid" class="venue-grid"></div></div></div>
 <div class="card" data-panel="ai"><h2>頭候補の選び方</h2>
 <label for="headMode">選択モード</label>
 <select id="headMode" onchange="changeHeadMode()" style="width:100%;padding:12px;border:1px solid #ccd5e2;border-radius:8px;font-size:15px">
@@ -160,6 +185,15 @@ for(let i=1;i<=6;i++){
   boats.insertAdjacentHTML('beforeend',`<div class="boat"><b>${i}号艇</b><label>選手名</label><input id="name${i}" value=""><label>展示進入コース</label><input id="p${i}" type="number" min="1" max="6" step="1" placeholder="未取得可"><label>全国勝率</label><input id="r${i}" type="number" step=".01" value="0"><label>当地勝率</label><input id="l${i}" type="number" step=".01" value="0"><label>モーター2連率</label><input id="m${i}" type="number" step=".01" value="0"><label>ボート2連率</label><input id="b${i}" type="number" step=".01" value="0"><label>選手コース勝率（手入力）</label><input id="c${i}" type="number" step=".01" value="0"><label>展示タイム</label><input id="e${i}" type="number" step=".001" placeholder="未入力可"><label>展示ST</label><input id="s${i}" type="number" step=".01" placeholder="未入力可"></div>`);
 }
 const venueNames={1:'桐生',2:'戸田',3:'江戸川',4:'平和島',5:'多摩川',6:'浜名湖',7:'蒲郡',8:'常滑',9:'津',10:'三国',11:'びわこ',12:'住之江',13:'尼崎',14:'鳴門',15:'丸亀',16:'児島',17:'宮島',18:'徳山',19:'下関',20:'若松',21:'芦屋',22:'福岡',23:'唐津',24:'大村'};
+let venueStatusData={};
+let venueFilter='active';
+function venueInfo(code){return venueStatusData[String(code)]||null}
+function venueIsActive(info){return !!info && String(info.status||'').trim()!=='終了'}
+function setVenueFilter(filter){
+  venueFilter=filter;
+  document.querySelectorAll('[data-venue-filter]').forEach(button=>button.classList.toggle('active',button.dataset.venueFilter===filter));
+  renderVenueTiles();
+}
 function updateVenueLabel(){
   const code=Number(document.getElementById('venue').value);
   const label=String(code).padStart(2,'0')+'｜'+(venueNames[code]||'');
@@ -167,22 +201,55 @@ function updateVenueLabel(){
   document.getElementById('venueDisplay').textContent=label;
   loadVenueRaces();
   document.querySelectorAll('.venue-tile').forEach(btn=>btn.classList.toggle('selected',Number(btn.dataset.venue)===code));
+  renderVenueTiles();
+}
+function renderVenueTiles(){
+  const grid=document.getElementById('venueGrid');
+  if(!grid)return;
+  const selected=Number(document.getElementById('venue').value);
+  const entries=Object.entries(venueNames);
+  const activeCount=entries.filter(([code])=>venueIsActive(venueInfo(code))).length;
+  const todayCount=entries.filter(([code])=>!!venueInfo(code)).length;
+  const activeCountNode=document.getElementById('venueActiveCount');
+  const todayCountNode=document.getElementById('venueTodayCount');
+  if(activeCountNode)activeCountNode.textContent='('+activeCount+')';
+  if(todayCountNode)todayCountNode.textContent='('+todayCount+')';
+  grid.innerHTML='';
+  entries.forEach(([code,name])=>{
+    const info=venueInfo(code);
+    if(venueFilter==='active'&&!venueIsActive(info))return;
+    if(venueFilter==='today'&&!info)return;
+    const button=document.createElement('button');
+    button.type='button';button.className='venue-tile';
+    button.dataset.venue=code;
+    if(Number(code)===selected)button.classList.add('selected');
+    if(info)button.classList.add('active-day');
+    if(info?.status==='終了')button.classList.add('finished');
+    const day=info?.day?(String(info.day).includes('日')?String(info.day):String(info.day)+'日目'):'';
+    const status=info?String(info.status||'開催あり'):'開催なし';
+    const grade=String(info?.grade||'').toUpperCase();
+    const gradeHtml=grade?'<span class="venue-grade '+(grade==='G1'?'g1':'')+'">'+escHtml(grade)+'</span>':'';
+    button.innerHTML=gradeHtml+'<span class="venue-name"></span><span class="venue-day"></span><span class="venue-status"></span>';
+    button.querySelector('.venue-name').textContent=name;
+    button.querySelector('.venue-day').textContent=day;
+    button.querySelector('.venue-status').textContent=status;
+    if(info?.title)button.title=String(info.title);
+    button.addEventListener('click',()=>{
+      document.getElementById('venue').value=code;
+      updateVenueLabel();
+      closeVenuePicker();
+    });
+    grid.appendChild(button);
+  });
+  if(!grid.children.length){
+    const empty=document.createElement('p');empty.className='muted';empty.textContent='該当する開催場はありません。';grid.appendChild(empty);
+  }
 }
 function openVenuePicker(){
-  const grid=document.getElementById('venueGrid');
-  if(!grid.children.length){
-    Object.entries(venueNames).forEach(([code,name])=>{
-      const button=document.createElement('button');
-      button.type='button';button.className='venue-tile';button.dataset.venue=code;
-      button.innerHTML='<span class="venue-code">'+String(code).padStart(2,'0')+'</span><span class="venue-name">'+name+'</span><span class="venue-status">タップして選択</span>';
-      button.addEventListener('click',()=>{document.getElementById('venue').value=code;updateVenueLabel();closeVenuePicker()});
-      grid.appendChild(button);
-    });
-  }
-  updateVenueLabel();
+  document.body.classList.add('venue-picker-open');
   document.getElementById('venueModal').classList.add('show');
-  // Do not block the venue picker on a slow external status feed.
-  // Venue selection is always available; race data loads after the user chooses a venue.
+  setVenueFilter('active');
+  refreshVenueStatuses();
 }
 function localDateString(offsetDays=0){const d=new Date();d.setDate(d.getDate()+offsetDays);return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')}
 function selectedRaceDate(){return (document.getElementById('raceDate')?.value||localDateString()).replaceAll('-','')}
@@ -190,29 +257,22 @@ function setRaceDate(offsetDays){document.getElementById('raceDate').value=local
 function onRaceDateChange(){const v=document.getElementById('raceDate').value;document.getElementById('dailyRaceTitle').textContent=v===localDateString()?'本日のレース一覧':v===localDateString(-1)?'前日のレース一覧':v+'のレース一覧';racePage=1;refreshRaceData()}
 async function refreshRaceData(){await loadVenueRaces()}
 async function refreshVenueStatuses(){
-  const tiles=[...document.querySelectorAll('.venue-tile')];
-  tiles.forEach(tile=>{tile.classList.remove('active-day','finished');tile.querySelector('.venue-status').textContent='確認中…'});
   try{
     const response=await fetch('/api/venues/today?date='+selectedRaceDate(),{cache:'no-store'});
     const data=await response.json();
-    if(!response.ok) throw new Error(data.detail||'開催情報を取得できません');
-    tiles.forEach(tile=>{
-      const info=data.venues?.[tile.dataset.venue];
-      const status=tile.querySelector('.venue-status');
-      if(!info){status.textContent='開催なし';return}
-      const day=info.day ? '・'+info.day : '';
-      status.textContent=(info.status==='終了'?'全R終了':'開催あり')+day;
-      tile.classList.add('active-day');
-      if(info.status==='終了') tile.classList.add('finished');
-      if(info.title) tile.title=info.title;
-    });
-    document.getElementById('venueModalTitle').textContent='競艇場を選択（'+data.date.slice(4,6)+'/'+data.date.slice(6,8)+'）';
+    if(!response.ok)throw new Error(data.detail||'開催情報を取得できません');
+    venueStatusData=data.venues||{};
+    const dateLabel=data.date?('（'+data.date.slice(4,6)+'/'+data.date.slice(6,8)+'）'):'';
+    document.getElementById('venueModalTitle').textContent='競艇場を選択'+dateLabel;
+    renderVenueTiles();
   }catch(error){
-    tiles.forEach(tile=>tile.querySelector('.venue-status').textContent='情報未取得');
-    document.getElementById('venueModalTitle').textContent='競艇場を選択（開催情報取得エラー）';
+    venueStatusData={};
+    document.getElementById('venueModalTitle').textContent='競艇場を選択（開催情報未取得）';
+    renderVenueTiles();
+    document.querySelectorAll('.venue-status').forEach(node=>node.textContent='情報未取得');
   }
 }
-function closeVenuePicker(){document.getElementById('venueModal').classList.remove('show')}
+function closeVenuePicker(){document.getElementById('venueModal').classList.remove('show');document.body.classList.remove('venue-picker-open')}
 document.addEventListener('keydown',event=>{if(event.key==='Escape')closeVenuePicker()});
 
 function switchMainTab(name){
