@@ -1475,21 +1475,31 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 return cached
 
             url = f"{BASE_URL}/{date[:4]}/{date}.json"
-            try:
-                async with httpx.AsyncClient(timeout=self.timeout) as client:
-                    response = await client.get(url)
-                    response.raise_for_status()
-                    payload = response.json()
-            except (httpx.HTTPError, ValueError) as exc:
-                raise ProviderNotConfigured(f"公開データを取得できませんでした: {exc}") from exc
-
-            if not isinstance(payload, dict):
-                raise ProviderNotConfigured("公開データの形式が正しくありません。")
-            self._payload = payload
-            self._payload_date = date
-            self._loaded_at = monotonic()
-            return payload
-
+            # A previous-day file can be temporarily slow or unavailable. Retry
+            # once, then reuse an already-loaded payload for the same date rather
+            # than replacing usable data with a transient network error.
+            stale_same_date = self._payload if self._payload_date == date and isinstance(self._payload, dict) else None
+            last_error = None
+            for attempt in range(2):
+                try:
+                    async with httpx.AsyncClient(timeout=self.timeout) as client:
+                        response = await client.get(url)
+                        response.raise_for_status()
+                        payload = response.json()
+                    if not isinstance(payload, dict):
+                        raise ValueError("公開データの形式が正しくありません。")
+                    self._payload = payload
+                    self._payload_date = date
+                    self._loaded_at = monotonic()
+                    return payload
+                except (httpx.HTTPError, ValueError) as exc:
+                    last_error = exc
+                    if attempt == 0:
+                        await asyncio.sleep(0.6)
+            if stale_same_date is not None:
+                logger.warning("RACE_DATA_STALE_CACHE_FALLBACK date=%s error=%s", date, str(last_error)[:180])
+                return stale_same_date
+            raise ProviderNotConfigured(f"公開データを取得できませんでした（再試行後）: {last_error}") from last_error
     async def _load(
         self, venue: str, race_no: int, race_date: str | None = None,
         force_refresh: bool = False,
