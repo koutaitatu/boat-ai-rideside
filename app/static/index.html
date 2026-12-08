@@ -1204,6 +1204,12 @@ async function loadPredictionAudit(){
       lines.push(item.race_date+' 場'+item.venue_code+' '+item.race_no+'R｜頭候補 '+item.predicted_heads.join(',')+'｜'+state+(item.actual_order?'｜実着順 '+item.actual_order.join('-'):'')+(item.head_hit===null?'':item.head_hit?'｜順位1位的中':'｜順位1位不的中')
          +(item.head_candidate_hit===null||item.head_candidate_hit===undefined?'':item.head_candidate_hit?'｜頭候補内':'｜頭候補外')
          +(item.rideside_hit===null||item.rideside_hit===undefined?'':item.rideside_hit?'｜RIDE SIDE的中':'｜RIDE SIDE不的中'));
+      if(item.venue_code==='15' && item.state==='evaluated'){
+        const ranking=(item.predicted_ranking||[]).map(x=>x.boat).join('-');
+        lines.push('  場15診断：予想順位 '+(ranking||'保存なし')
+          +'｜実際の1着艇の予想順位 '+(item.actual_winner_predicted_rank??'不明')
+          +'｜上位スコア '+(item.predicted_ranking||[]).slice(0,3).map(x=>x.boat+'号艇 '+(x.score_percent??'?')).join(' / '));
+      }
     }
     target.textContent=lines.join('\n');
   }catch(e){target.textContent='検証状況を取得できませんでした：'+e.message;}
