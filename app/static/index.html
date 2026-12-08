@@ -653,6 +653,12 @@ async function chooseAiHeads(){
     const data=await response.json();
     if(!response.ok) throw new Error(data.detail||'AI選定に失敗しました');
     setHeadChecks(data.recommended_heads);
+    if(!data.recommended_heads || data.recommended_heads.length===0){
+      status.textContent=data.note||'入力データに差がないため、AI選定を保留しました。';
+      const scenarioPanel=document.getElementById('scenarioStatus');
+      if(scenarioPanel) scenarioPanel.innerHTML='<strong>展開確率（AI参考推定）</strong><p class="muted">データ不足のため算出を保留しています。6艇の成績・展示タイム・STを確認してください。</p>';
+      return [];
+    }
     const ranks=data.boat_ranking.map((x,i)=>(i+1)+'位 '+x.boat+'号艇（'+x.score_percent+'点）').join(' / ');
     status.textContent='AI選定：'+data.recommended_heads.join('・')+'号艇。評価順位：'+ranks+'。'+data.note;
     const scenario=data.scenario_probabilities;
