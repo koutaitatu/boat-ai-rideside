@@ -717,9 +717,12 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                         for link in row["links"]
                     )
                     if has_venue:
-                        match = re.search(r"(\d{1,2})R以降\s*(発売中|発売開始前|レース中|終了)", text)
+                        # Official index markup varies slightly between venues/days.
+                        # Normalize whitespace and accept both "1R以降" and "1R ～" forms.
+                        normalized = re.sub(r"\\s+", "", text)
+                        match = re.search(r"(\d{1,2})R(?:以降|~|〜|～)?(発売開始前|発売中|レース中|終了)", normalized)
                         if not match:
-                            match = re.search(r"(\d{1,2})R\s*(発売中|発売開始前|レース中|終了)", text)
+                            match = re.search(r"(\d{1,2})R(?:以降|~|〜|～)?(発売開始前|発売中|レース中|終了)", text)
                         if match:
                             venues[str(venue_no)] = {
                                 "current_race": int(match.group(1)),
