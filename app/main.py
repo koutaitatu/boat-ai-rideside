@@ -1,4 +1,5 @@
 from fastapi import BackgroundTasks, FastAPI, HTTPException, Query, Request
+import asyncio
 from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from pathlib import Path
@@ -27,7 +28,51 @@ provider = BoatRaceOpenAPIProvider()
 
 # Short-lived in-memory bridge for odds copied from the user's real Safari session.
 # This avoids asking Render to impersonate a browser or bypass the official site's 403.
+
 safari_odds_cache: dict[tuple[str, int, int], dict] = {}
+odds_watchlist: dict[tuple[str, int, int], dict] = {}
+background_odds_cache: dict[tuple[str, int, int], dict] = {}
+odds_watch_task: asyncio.Task | None = None
+
+
+async def _background_odds_worker():
+    while True:
+        today = datetime.now(ZoneInfo("Asia/Tokyo")).strftime("%Y%m%d")
+        for key, watch in list(odds_watchlist.items()):
+            race_date, venue_no, race_no = key
+            if race_date != today or time.time() - watch["created_at"] > 8 * 60 * 60:
+                odds_watchlist.pop(key, None)
+                continue
+            try:
+                snapshot = await fetch_candidate_trifecta_odds(str(venue_no), race_no, watch["heads"], timeout=8.0)
+                snapshot["background_updated_at"] = datetime.now(ZoneInfo("Asia/Tokyo")).isoformat(timespec="seconds")
+                background_odds_cache[key] = snapshot
+                watch["last_success"] = snapshot["background_updated_at"]
+                watch["last_error"] = None
+            except Exception as exc:
+                watch["last_error"] = f"{type(exc).__name__}: {str(exc)[:180]}"
+                logger.warning("BACKGROUND_ODDS_REFRESH_FAILED venue=%s race=%s error=%s", venue_no, race_no, watch["last_error"])
+        await asyncio.sleep(60)
+
+
+@app.on_event("startup")
+async def start_background_odds_worker():
+    global odds_watch_task
+    if odds_watch_task is None or odds_watch_task.done():
+        odds_watch_task = asyncio.create_task(_background_odds_worker())
+
+
+@app.on_event("shutdown")
+async def stop_background_odds_worker():
+    global odds_watch_task
+    if odds_watch_task and not odds_watch_task.done():
+        odds_watch_task.cancel()
+        try:
+            await odds_watch_task
+        except asyncio.CancelledError:
+            pass
+    odds_watch_task = None
+
 
 @app.get("/", response_class=HTMLResponse)
 def home():
@@ -236,6 +281,43 @@ def get_safari_imported_odds(
         "odds": selected,
         "warning": "Safariで公式画面を開いて取り込んだオッズです。取り込み後20分で失効します。投票直前に公式画面で再確認してください。",
     }
+
+
+@app.post("/api/odds/background-watch")
+async def start_background_odds_watch(request: Request):
+    try:
+        payload = await request.json()
+        venue_no = int(payload.get("venue"))
+        race_no = int(payload.get("race_no"))
+        heads = [int(value) for value in payload.get("heads", [])]
+        race_date = str(payload.get("date", ""))
+    except (TypeError, ValueError, AttributeError):
+        raise HTTPException(status_code=400, detail="監視設定の形式が正しくありません。")
+    today = datetime.now(ZoneInfo("Asia/Tokyo")).strftime("%Y%m%d")
+    if race_date != today or venue_no not in range(1, 25) or race_no not in range(1, 13):
+        raise HTTPException(status_code=422, detail="当日の競艇場・レースを指定してください。")
+    if not heads or len(set(heads)) != len(heads) or any(head not in range(1, 7) for head in heads):
+        raise HTTPException(status_code=422, detail="頭候補を正しく指定してください。")
+    key = (race_date, venue_no, race_no)
+    old = odds_watchlist.get(key, {})
+    odds_watchlist[key] = {"heads": heads, "created_at": old.get("created_at", time.time()),
+                           "last_success": old.get("last_success"), "last_error": None}
+    return {"watching": True, "venue": venue_no, "race_no": race_no, "interval_seconds": 60,
+            "note": "サーバー稼働中に約60秒ごとに公開オッズを確認します。"}
+
+
+@app.get("/api/odds/background-watch/{venue}/{race_no}")
+def get_background_odds_snapshot(venue: int, race_no: int):
+    today = datetime.now(ZoneInfo("Asia/Tokyo")).strftime("%Y%m%d")
+    key = (today, venue, race_no)
+    snapshot = background_odds_cache.get(key)
+    watch = odds_watchlist.get(key)
+    if not snapshot:
+        return {"available": False, "watching": bool(watch),
+                "last_error": watch.get("last_error") if watch else None}
+    return {**snapshot, "available": True, "watching": bool(watch),
+            "source": str(snapshot.get("source", "")) + "（サーバー定期確認）"}
+
 
 @app.get("/api/odds/{venue}/{race_no}")
 async def odds(venue: str, race_no: int, heads: list[int] = Query(...)):
