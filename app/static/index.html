@@ -531,7 +531,12 @@ async function loadVenueRaces(){
     await refreshRaceProgress();
   }catch(error){
     if(requestId!==raceLoadRequestId) return;
-    const savedText=data?.races?.length?' 保存済みのレース一覧を画面に残しています。':'';
+    let savedText='';
+    try{
+      const saved=localStorage.getItem('boatAiVenueRace:'+venue+':'+date);
+      const parsed=saved?JSON.parse(saved):null;
+      if(parsed&&Array.isArray(parsed.races)&&parsed.races.length)savedText=' 保存済みのレース一覧が端末にあります。';
+    }catch(_){}
     status.textContent=venueName+'のレース一覧を取得できませんでした：'+(error.name==='AbortError'?'通信が90秒でタイムアウトしました':error.message)+'。'+savedText+' 通信が戻ったら「更新」を押してください。';
   }
 }
