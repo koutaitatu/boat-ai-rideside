@@ -54,3 +54,16 @@ def test_race_statistics_alias_returns_same_six_racer_contract(monkeypatch):
     response = client.get("/api/race/15/10/statistics")
     assert response.status_code == 200
     assert response.json()["racers"][0]["boat"] == 1
+
+
+def test_official_k_import_status_is_read_only():
+    response = client.get("/api/history/official-k/status")
+    assert response.status_code == 200
+    assert "storage_enabled" in response.json()
+    assert response.json()["running"] is False
+
+
+def test_official_k_import_requires_server_token(monkeypatch):
+    monkeypatch.delenv("OFFICIAL_K_IMPORT_TOKEN", raising=False)
+    response = client.post("/api/admin/history/official-k/import?days=183")
+    assert response.status_code == 503
