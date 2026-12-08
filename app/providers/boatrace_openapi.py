@@ -1475,31 +1475,46 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 return cached
 
             url = f"{BASE_URL}/{date[:4]}/{date}.json"
-            # A previous-day file can be temporarily slow or unavailable. Retry
-            # once, then reuse an already-loaded payload for the same date rather
-            # than replacing usable data with a transient network error.
+            archive_url = f"https://boatraceopenapi.github.io/api-archive/v1/{date[:4]}/{date}.json"
+            # Retry the primary feed, then use the provider's supported archive
+            # for previous dates before reporting a failure.
             stale_same_date = self._payload if self._payload_date == date and isinstance(self._payload, dict) else None
             last_error = None
-            for attempt in range(2):
-                try:
-                    async with httpx.AsyncClient(timeout=self.timeout) as client:
+            payload = None
+            async with httpx.AsyncClient(timeout=self.timeout, follow_redirects=True) as client:
+                for attempt in range(2):
+                    try:
                         response = await client.get(url)
                         response.raise_for_status()
-                        payload = response.json()
-                    if not isinstance(payload, dict):
-                        raise ValueError("公開データの形式が正しくありません。")
-                    self._payload = payload
-                    self._payload_date = date
-                    self._loaded_at = monotonic()
-                    return payload
-                except (httpx.HTTPError, ValueError) as exc:
-                    last_error = exc
-                    if attempt == 0:
-                        await asyncio.sleep(0.6)
-            if stale_same_date is not None:
+                        candidate = response.json()
+                        if not isinstance(candidate, dict):
+                            raise ValueError("公開データの形式が正しくありません。")
+                        payload = candidate
+                        break
+                    except (httpx.HTTPError, ValueError) as exc:
+                        last_error = exc
+                        if attempt == 0:
+                            await asyncio.sleep(0.6)
+                if payload is None:
+                    try:
+                        response = await client.get(archive_url)
+                        response.raise_for_status()
+                        candidate = response.json()
+                        if not isinstance(candidate, dict):
+                            raise ValueError("アーカイブデータの形式が正しくありません。")
+                        payload = candidate
+                        logger.warning("RACE_DATA_ARCHIVE_FALLBACK date=%s", date)
+                    except (httpx.HTTPError, ValueError) as exc:
+                        last_error = exc
+            if payload is None and stale_same_date is not None:
                 logger.warning("RACE_DATA_STALE_CACHE_FALLBACK date=%s error=%s", date, str(last_error)[:180])
                 return stale_same_date
-            raise ProviderNotConfigured(f"公開データを取得できませんでした（再試行後）: {last_error}") from last_error
+            if payload is None:
+                raise ProviderNotConfigured(f"公開データを通常URL・アーカイブURLから取得できませんでした: {last_error}") from last_error
+            self._payload = payload
+            self._payload_date = date
+            self._loaded_at = monotonic()
+            return payload
     async def _load(
         self, venue: str, race_no: int, race_date: str | None = None,
         force_refresh: bool = False,
