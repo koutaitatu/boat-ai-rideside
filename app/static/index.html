@@ -218,6 +218,10 @@ try{
     venueStatusSavedDate=String(saved.date||'');
   }
 }catch(_){}
+if(venueStatusSavedDate&&venueStatusSavedDate!==selectedRaceDate()){
+  venueStatusData={};
+  venueStatusSavedDate='';
+}
 let venueFilter='active';
 function venueInfo(code){return venueStatusData[String(code)]||null}
 function venueIsActive(info){return !!info && String(info.status||'').trim()!=='終了'}
