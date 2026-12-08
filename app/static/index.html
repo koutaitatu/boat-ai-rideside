@@ -329,13 +329,13 @@ async function showRaceResult(race){
       if(!value)return;
       if(Array.isArray(value)){value.forEach(x=>walk(x,context));return}
       if(typeof value!=='object')return;
-      const combo=value.combination??value.combo??value.ticket;
-      const amount=value.amount??value.payout??value.payout_yen??value.payoutJpy??value.money;
-      const popularity=value.popularity??value.ninki??value.popular;
-      const type=String(value.bet_type??value.betType??value.type??context).toLowerCase();
-      if(typeof combo==='string'&&/^\d-\d-\d$/.test(combo)&&amount!==undefined&&(/trifecta|3連単|3連勝単式|3t/.test(type)||type==='')){
+      const combo=value.combination??value.combo??value.ticket??value.kumi;
+      const amount=value.amount??value.payout??value.payout_yen??value.payoutYen??value.payoutJpy??value.money??value.pay;
+      const popularity=value.popularity??value.popularity_rank??value.popularityRank??value.ninki??value.popular??value.rank;
+      const type=String(value.bet_type??value.betType??value.type??value.kind??context).toLowerCase();
+      if(typeof combo==='string'&&/^\d\s*[-－−]\s*\d\s*[-－−]\s*\d$/.test(combo)&&amount!==undefined&&(/trifecta|3連単|3連勝単式|3t/.test(type)||type==='')){
         const key=combo+'|'+amount+'|'+popularity;
-        if(!seen.has(key)){seen.add(key);found.push({combo,amount,popularity})}
+        if(!seen.has(key)){seen.add(key);found.push({combo:combo.replace(/[－−]/g,'-').replace(/\s/g,''),amount,popularity})}
       }
       for(const [key,child] of Object.entries(value))walk(child,key);
     };
