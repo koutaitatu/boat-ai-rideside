@@ -164,6 +164,23 @@ body.venue-picker-open{overflow:hidden}
   <button type="button" onclick="loadPredictionAudit()">検証状況を更新</button>
   <pre id="predictionAuditStatus" style="white-space:pre-wrap;overflow-wrap:anywhere;margin-top:12px">「検証状況を更新」を押してください。</pre>
 </section>
+
+<section class="card" data-panel="audit" style="margin:20px 0;padding:18px">
+  <h2>購入・払戻記録（この端末内に保存）</h2>
+  <p class="muted">レースごとの購入総額・払戻総額を記録し、回収率を集計します。記録はこのSafari端末のローカル保存のみで、サーバーには送信しません。</p>
+  <div class="grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px">
+    <label>レース日<input id="betDate" type="date"></label>
+    <label>場コード（1〜24）<input id="betVenue" type="number" min="1" max="24" value="14"></label>
+    <label>レース（1〜12R）<input id="betRace" type="number" min="1" max="12" value="1"></label>
+    <label>合成オッズ<input id="betOdds" type="number" min="0.01" step="0.01" placeholder="例 1.85"></label>
+    <label>購入総額（円）<input id="betStake" type="number" min="1" step="1" placeholder="例 3000"></label>
+    <label>払戻総額（円）<input id="betPayout" type="number" min="0" step="1" placeholder="例 0"></label>
+  </div>
+  <label style="display:block;margin-top:10px">メモ<input id="betNote" type="text" maxlength="120" placeholder="任意"></label>
+  <div class="actions"><button type="button" onclick="saveLocalBet()">購入・払戻を保存</button><button type="button" class="secondary" onclick="exportLocalBets()">CSV出力</button><button type="button" class="secondary" onclick="clearLocalBetForm()">入力クリア</button></div>
+  <pre id="localBetSummary" style="white-space:pre-wrap;overflow-wrap:anywhere;margin-top:12px">記録はまだありません。</pre>
+  <p class="muted">回収率＝払戻総額÷購入総額×100。合成オッズ別の成績は、記録した実購入額・払戻額を基に集計します。入力値は手入力のため、投票履歴と照合してください。記録を消すと復元できません。</p>
+</section>
 <script>
 (function(){
   const showBootMessage=(message,isError=false)=>{
@@ -893,6 +910,51 @@ async function importOddsFromClipboard(){
     document.getElementById('oddsStatus').textContent='Safariから'+lines.length+'件を取り込みました。';
   }catch(e){status.textContent='取り込み失敗：'+e.message+'。オッズ欄に直接貼り付けてもOKです。';}
 }
+
+const LOCAL_BET_KEY='boatAiLocalBetLedgerV1';
+function readLocalBets(){
+  try{const value=JSON.parse(localStorage.getItem(LOCAL_BET_KEY)||'[]');return Array.isArray(value)?value:[];}
+  catch(e){return [];}
+}
+function renderLocalBetSummary(){
+  const el=document.getElementById('localBetSummary');if(!el)return;
+  const rows=readLocalBets();
+  if(!rows.length){el.textContent='記録はまだありません。';return;}
+  const sum=items=>items.reduce((a,x)=>({stake:a.stake+x.stake,payout:a.payout+x.payout}),{stake:0,payout:0});
+  const format=(items)=>{
+    const t=sum(items),net=t.payout-t.stake,roi=t.stake? t.payout/t.stake*100:null;
+    return '件数 '+items.length+'件／購入 '+t.stake.toLocaleString()+'円／払戻 '+t.payout.toLocaleString()+'円／収支 '+(net>=0?'+':'')+net.toLocaleString()+'円／回収率 '+(roi===null?'—':roi.toFixed(1)+'%');
+  };
+  const tiers=[
+    ['1.00〜1.49倍',x=>x.odds>=1&&x.odds<1.5],
+    ['1.50〜1.79倍',x=>x.odds>=1.5&&x.odds<1.8],
+    ['1.80〜2.00倍',x=>x.odds>=1.8&&x.odds<=2],
+    ['2.00倍超',x=>x.odds>2],
+    ['オッズ未記録',x=>!x.odds]
+  ];
+  el.textContent='【全体】\n'+format(rows)+'\n\n【合成オッズ区分別】\n'+tiers.map(([name,fn])=>name+'：'+format(rows.filter(fn))).join('\n')+'\n\n【最近の記録】\n'+rows.slice().sort((a,b)=>b.date.localeCompare(a.date)).slice(0,10).map(x=>x.date+' 場'+x.venue+' '+x.race+'R｜'+x.stake.toLocaleString()+'円→'+x.payout.toLocaleString()+'円｜'+(x.odds?x.odds+'倍':'オッズ未記録')).join('\n');
+}
+function saveLocalBet(){
+  const date=document.getElementById('betDate').value,venue=Number(document.getElementById('betVenue').value),race=Number(document.getElementById('betRace').value),oddsRaw=document.getElementById('betOdds').value,stake=Number(document.getElementById('betStake').value),payout=Number(document.getElementById('betPayout').value);
+  const odds=oddsRaw===''?null:Number(oddsRaw);
+  if(!date||!Number.isInteger(venue)||venue<1||venue>24||!Number.isInteger(race)||race<1||race>12||!Number.isFinite(stake)||stake<=0||!Number.isFinite(payout)||payout<0||(odds!==null&&(!Number.isFinite(odds)||odds<=0))){alert('日付・場・レース・購入額・払戻額を正しく入力してください。');return;}
+  const rows=readLocalBets(),key=date+'-'+venue+'-'+race;
+  const entry={key,date,venue,race,odds,stake:Math.round(stake),payout:Math.round(payout),note:document.getElementById('betNote').value.slice(0,120),updatedAt:new Date().toISOString()};
+  const index=rows.findIndex(x=>x.key===key);
+  if(index>=0){if(!confirm('同じレースの記録があります。今回の数値で上書きしますか？'))return;rows[index]=entry;}else rows.push(entry);
+  try{localStorage.setItem(LOCAL_BET_KEY,JSON.stringify(rows));renderLocalBetSummary();alert('この端末に保存しました。');}
+  catch(e){alert('端末に保存できませんでした。Safariのサイトデータ容量・設定を確認してください。');}
+}
+function clearLocalBetForm(){
+  ['betOdds','betStake','betPayout','betNote'].forEach(id=>document.getElementById(id).value='');
+}
+function exportLocalBets(){
+  const rows=readLocalBets();if(!rows.length){alert('出力する記録がありません。');return;}
+  const csv=[['日付','場コード','レース','合成オッズ','購入総額','払戻総額','収支','回収率','メモ'],...rows.map(x=>[x.date,x.venue,x.race,x.odds??'',x.stake,x.payout,x.payout-x.stake,x.stake?(x.payout/x.stake*100).toFixed(1):'',x.note||''])].map(row=>row.map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(',')).join('\r\n');
+  const blob=new Blob(['\uFEFF'+csv],{type:'text/csv;charset=utf-8'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='boat-ai-bet-ledger.csv';a.click();URL.revokeObjectURL(url);
+}
+document.getElementById('betDate').value=localDateString();
+renderLocalBetSummary();
 
 async function loadPredictionAudit(){
   const target=document.getElementById('predictionAuditStatus');
