@@ -1873,12 +1873,21 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     close_dt = None
                 race["status"] = ("開催前" if now_jst < close_dt else "開催状況確認中") if close_dt else "開催時刻確認中"
 
+        # Start the optional official progress and historical result requests
+        # together. They are independent upstream feeds; awaiting them one after
+        # another unnecessarily adds both network delays to every first load.
+        official_progress_task = (
+            asyncio.create_task(self._load_official_race_progress(today))
+            if selected_day == now_jst.date() else None
+        )
+        results_payload_task = asyncio.create_task(self._load_results_payload(today))
+
         # Use the official BOAT RACE venue progress to label races whose
         # program feed has no usable closed_at value. The index is fetched once
         # per date and cached, so this does not make one request per race.
-        if selected_day == now_jst.date():
+        if official_progress_task is not None:
             try:
-                official_venues = await self._load_official_race_progress(today)
+                official_venues = await official_progress_task
                 official = official_venues.get(str(stadium_no))
                 if official:
                     current_race = int(official["current_race"])
@@ -1909,7 +1918,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         # Reuse the daily program payload already fetched above. The results
         # endpoint resolves to the same date JSON, so downloading it again only
         # duplicates the largest network request on every venue selection.
-        results_payload = payload
+        results_payload = await results_payload_task
         result_rows = results_payload.get("results") or []
         results_by_no = {
             int(row.get("number")): row
