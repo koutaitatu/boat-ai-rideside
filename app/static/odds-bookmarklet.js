@@ -17,7 +17,7 @@
     }
     var order=["1-2-3","2-1-3","3-1-2","4-1-2","5-1-2","6-1-2","1-2-4","2-1-4","3-1-4","4-1-3","5-1-3","6-1-3","1-2-5","2-1-5","3-1-5","4-1-5","5-1-4","6-1-4","1-2-6","2-1-6","3-1-6","4-1-6","5-1-6","6-1-5","1-3-2","2-3-1","3-2-1","4-2-1","5-2-1","6-2-1","1-3-4","2-3-4","3-2-4","4-2-3","5-2-3","6-2-3","1-3-5","2-3-5","3-2-5","4-2-5","5-2-4","6-2-4","1-3-6","2-3-6","3-2-6","4-2-6","5-2-6","6-2-5","1-4-2","2-4-1","3-4-1","4-3-1","5-3-1","6-3-1","1-4-3","2-4-3","3-4-2","4-3-2","5-3-2","6-3-2","1-4-5","2-4-5","3-4-5","4-3-5","5-3-4","6-3-4","1-4-6","2-4-6","3-4-6","4-3-6","5-3-6","6-3-5","1-5-2","2-5-1","3-5-1","4-5-1","5-4-1","6-4-1","1-5-3","2-5-3","3-5-2","4-5-2","5-4-2","6-4-2","1-5-4","2-5-4","3-5-4","4-5-3","5-4-3","6-4-3","1-5-6","2-5-6","3-5-6","4-5-6","5-4-6","6-4-5","1-6-2","2-6-1","3-6-1","4-6-1","5-6-1","6-5-1","1-6-3","2-6-3","3-6-2","4-6-2","5-6-2","6-5-2","1-6-4","2-6-4","3-6-4","4-6-3","5-6-3","6-5-3","1-6-5","2-6-5","3-6-5","4-6-5","5-6-4","6-5-4"];
     function getOdds(doc){
-      function isOddsCell(el){var t=(el.textContent||"").replace(/,/g,"").trim();if(!/^\d+(?:\\.\d+)?$/.test(t))return false;var n=Number(t);return Number.isFinite(n)&&n>=1&&!(Number.isInteger(n)&&n<=6);}
+      function isOddsCell(el){var t=(el.textContent||"").replace(/,/g,"").trim();if(!/^\d+(?:\.\d+)?$/.test(t))return false;var n=Number(t);return Number.isFinite(n)&&n>=1&&!(Number.isInteger(n)&&n<=6);}
       var cells=Array.prototype.slice.call(doc.querySelectorAll("td.oddsPoint"));
       if(cells.length!==120){
         var tables=Array.prototype.slice.call(doc.querySelectorAll("table"));
@@ -29,7 +29,7 @@
       var odds={};
       for(var i=0;i<120;i++){
         var raw=(cells[i].textContent||"").replace(/,/g,"").trim();
-        if(/^\d+(?:\\.\d+)?$/.test(raw)&&Number(raw)>=1) odds[order[i]]=Number(raw);
+        if(/^\d+(?:\.\d+)?$/.test(raw)&&Number(raw)>=1) odds[order[i]]=Number(raw);
       }
       if(!Object.keys(odds).length) throw new Error("数値オッズがありません");
       return odds;
