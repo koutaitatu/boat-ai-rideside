@@ -43,6 +43,106 @@ _ROWS = [
 TRIFECTA_ORDER = [combo for row in _ROWS for combo in row]
 
 
+class _BoatersOddsTableParser(HTMLParser):
+    """Collect numeric cells from BOATERS odds tables without mixing other page metrics."""
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.tables = []
+        self._table_depth = 0
+        self._row = None
+        self._cell = None
+        self._table_rows = None
+
+    def handle_starttag(self, tag, attrs):
+        tag = tag.lower()
+        if tag == "table":
+            if self._table_depth == 0:
+                self._table_rows = []
+            self._table_depth += 1
+        elif self._table_depth and tag == "tr":
+            self._row = []
+        elif self._table_depth and tag in ("td", "th") and self._row is not None:
+            self._cell = []
+
+    def handle_data(self, data):
+        if self._cell is not None:
+            self._cell.append(data)
+
+    def handle_endtag(self, tag):
+        tag = tag.lower()
+        if tag in ("td", "th") and self._cell is not None:
+            self._row.append(" ".join("".join(self._cell).split()))
+            self._cell = None
+        elif tag == "tr" and self._row is not None:
+            if self._table_rows is not None and self._row:
+                self._table_rows.append(self._row)
+            self._row = None
+        elif tag == "table" and self._table_depth:
+            self._table_depth -= 1
+            if self._table_depth == 0 and self._table_rows is not None:
+                self.tables.append(self._table_rows)
+                self._table_rows = None
+
+
+def _boaters_trifecta_order():
+    return [
+        (first, second, third)
+        for first in range(1, 7)
+        for second in range(1, 7) if second != first
+        for third in range(1, 7) if third not in (first, second)
+    ]
+
+
+def parse_boaters_odds_html(html: str, stadium_no: int, race_no: int, heads: list[int]) -> dict | None:
+    """Parse the 120 3連単 cells from BOATERS' dedicated odds page."""
+    parser = _BoatersOddsTableParser()
+    parser.feed(html)
+
+    def odds_values(rows):
+        values = []
+        for row in rows:
+            for cell in row:
+                raw = cell.replace(",", "").replace("倍", "").strip()
+                if re.fullmatch(r"\\d+(?:\\.\\d+)?", raw):
+                    number = float(raw)
+                    if number >= 1.0 and number < float("inf"):
+                        values.append(number)
+        return values
+
+    # The BOATERS 3連単 view is 6 first-place groups × 20 combinations.
+    # Require an exact 120-cell table so names, race numbers, and other odds
+    # categories cannot be silently misaligned into trifecta tickets.
+    matching = [odds_values(table) for table in parser.tables]
+    matching = [values for values in matching if len(values) == 120]
+    if len(matching) != 1:
+        return None
+
+    order = _boaters_trifecta_order()
+    all_odds = {
+        "-".join(map(str, combo)): value
+        for combo, value in zip(order, matching[0])
+    }
+    candidates = candidate_tickets(heads)
+    selected = {ticket: all_odds[ticket] for ticket in candidates if ticket in all_odds}
+    if not selected:
+        return None
+
+    now = datetime.now(ZoneInfo("Asia/Tokyo")).isoformat(timespec="seconds")
+    return {
+        "venue": f"{stadium_no:02d}",
+        "race_no": race_no,
+        "date": datetime.now(ZoneInfo("Asia/Tokyo")).strftime("%Y%m%d"),
+        "fetched_at": now,
+        "race_odds_at": None,
+        "source": "BOATERS 3連単オッズ",
+        "candidate_count": len(candidates),
+        "priced_ticket_count": len(selected),
+        "missing_odds_count": len(candidates) - len(selected),
+        "odds": selected,
+        "warning": "BOATERSの取得時点オッズです。表示更新時刻を確認し、投票直前に公式情報とも照合してください。",
+    }
+
+
 class _OddsCellParser(HTMLParser):
     def __init__(self):
         super().__init__(convert_charrefs=True)
