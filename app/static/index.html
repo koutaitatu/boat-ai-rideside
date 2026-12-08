@@ -125,7 +125,7 @@ button.venue-tile.selected{background:#eaf1ff;border-color:#175cd3;color:#17417e
 <p class="muted" id="bookmarkletStatus">初回のみSafariのブックマークURLにコードを登録してください。</p>
 <label for="odds">手動入力（通常は不要）</label>
 <textarea id="odds" rows="4" style="width:100%;box-sizing:border-box;padding:10px;border:1px solid #ccd5e2;border-radius:8px;font:14px monospace" placeholder="4-5-1=8.2&#10;4-6-2=12.5"></textarea></details>
-<div class="actions" id="oddsAutoActions"><button class="secondary" onclick="loadOdds()">今すぐ自動取得・更新</button><button class="secondary" onclick="clearOdds()">オッズ入力をクリア</button></div>
+<div class="actions" id="oddsAutoActions"><button class="secondary" onclick="openOfficialOddsPage()">公式オッズ画面を開く（Safari連携）</button><button class="secondary" onclick="loadOdds()">今すぐ自動取得・更新</button><button class="secondary" onclick="clearOdds()">オッズ入力をクリア</button></div><p class="muted">公式オッズ画面を開いたら、Safariのお気に入りに登録した「オッズ取込」ブックマークレットを実行してください。120点を取り込んだ後、この画面に戻って「今すぐ自動取得・更新」を押すと合成オッズを計算します。</p>
 <p class="muted" id="oddsStatus">自動取得モードです。必要なら手動入力に切り替えられます。</p>
 </div>
 <div class="actions" data-panel="ai"><button class="secondary" onclick="loadLive()">当日データを取得</button><button onclick="analyze()">RIDE SIDE予想を作成</button><button class="secondary" onclick="showAll()">頭ごとの14点を確認</button></div>
@@ -589,6 +589,23 @@ function changeOddsMode(){
 function clearOdds(){
   document.getElementById('odds').value='';
   document.getElementById('oddsStatus').textContent='オッズ欄をクリアしました。';
+}
+function openOfficialOddsPage(){
+  const dateValue=document.getElementById('raceDate').value||localDateStr();
+  const today=localDateStr();
+  if(dateValue!==today){
+    document.getElementById('oddsStatus').textContent='Safari連携は当日オッズのみ対応です。表示日を当日に変更してください。';
+    return;
+  }
+  const venue=String(Number(document.getElementById('venue').value)).padStart(2,'0');
+  const raceNo=String(Number(document.getElementById('race').value));
+  if(!/^\\d{2}$/.test(venue)||Number(venue)<1||Number(venue)>24||Number(raceNo)<1||Number(raceNo)>12){
+    document.getElementById('oddsStatus').textContent='競艇場またはレース番号を確認してください。';
+    return;
+  }
+  const url='https://www.boatrace.jp/owpc/pc/race/odds3t?hd='+dateValue.replaceAll('-','')+'&jcd='+venue+'&rno='+raceNo;
+  window.open(url,'_blank','noopener');
+  document.getElementById('oddsStatus').textContent='公式3連単オッズ画面を開きました。Safariのお気に入りから「オッズ取込」を実行してください。';
 }
 async function loadOdds(skipHeadSelection=false){
   if(oddsFetchInProgress) return false;
