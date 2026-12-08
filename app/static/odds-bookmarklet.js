@@ -4,24 +4,31 @@
       alert("BOAT RACE公式の3連単オッズ画面を開いてから実行してください。");
       return;
     }
+    var params=new URLSearchParams(location.search);
+    var date=params.get("hd"), venue=params.get("jcd"), raceNo=params.get("rno");
+    if(!/^\\d{8}$/.test(date||"")||!/^\\d{1,2}$/.test(venue||"")||!/^\\d{1,2}$/.test(raceNo||"")){
+      alert("公式オッズ画面のURLから日付・競艇場・レース番号を読み取れませんでした。");return;
+    }
     var cells=Array.prototype.slice.call(document.querySelectorAll("td.oddsPoint"));
     if(cells.length!==120){
-      alert("オッズ欄を120件確認できませんでした（"+cells.length+"件）。3連単・全通り表示にして、ページの読み込み後に再実行してください。");
-      return;
+      alert("オッズ欄を120件確認できませんでした（"+cells.length+"件）。3連単・全通り表示にして、ページの読み込み後に再実行してください。");return;
     }
     var order=["1-2-3","2-1-3","3-1-2","4-1-2","5-1-2","6-1-2","1-2-4","2-1-4","3-1-4","4-1-3","5-1-3","6-1-3","1-2-5","2-1-5","3-1-5","4-1-5","5-1-4","6-1-4","1-2-6","2-1-6","3-1-6","4-1-6","5-1-6","6-1-5","1-3-2","2-3-1","3-2-1","4-2-1","5-2-1","6-2-1","1-3-4","2-3-4","3-2-4","4-2-3","5-2-3","6-2-3","1-3-5","2-3-5","3-2-5","4-2-5","5-2-4","6-2-4","1-3-6","2-3-6","3-2-6","4-2-6","5-2-6","6-2-5","1-4-2","2-4-1","3-4-1","4-3-1","5-3-1","6-3-1","1-4-3","2-4-3","3-4-2","4-3-2","5-3-2","6-3-2","1-4-5","2-4-5","3-4-5","4-3-5","5-3-4","6-3-4","1-4-6","2-4-6","3-4-6","4-3-6","5-3-6","6-3-5","1-5-2","2-5-1","3-5-1","4-5-1","5-4-1","6-4-1","1-5-3","2-5-3","3-5-2","4-5-2","5-4-2","6-4-2","1-5-4","2-5-4","3-5-4","4-5-3","5-4-3","6-4-3","1-5-6","2-5-6","3-5-6","4-5-6","5-4-6","6-4-5","1-6-2","2-6-1","3-6-1","4-6-1","5-6-1","6-5-1","1-6-3","2-6-3","3-6-2","4-6-2","5-6-2","6-5-2","1-6-4","2-6-4","3-6-4","4-6-3","5-6-3","6-5-3","1-6-5","2-6-5","3-6-5","4-6-5","5-6-4","6-5-4"];
-    var lines=[];
+    var odds={};
     for(var i=0;i<120;i++){
       var raw=(cells[i].textContent||"").replace(/,/g,"").trim();
-      if(/^\d+(?:\.\d+)?$/.test(raw) && Number(raw)>=1) lines.push(order[i]+"="+raw);
+      if(/^\\d+(?:\\.\\d+)?$/.test(raw) && Number(raw)>=1) odds[order[i]]=Number(raw);
     }
-    if(!lines.length){alert("数値オッズが見つかりませんでした。発売前・締切後の可能性があります。");return;}
-    var output=lines.join("\n");
-    function fallback(){window.prompt("この内容をコピーしてBOAT AIの「オッズ欄」に貼り付けてください。",output);}
-    if(navigator.clipboard && navigator.clipboard.writeText){
-      navigator.clipboard.writeText(output).then(function(){
-        alert(lines.length+"件のオッズをコピーしました。BOAT AIに戻り「クリップボードから取り込む」を押してください。");
-      }).catch(fallback);
-    } else { fallback(); }
+    var count=Object.keys(odds).length;
+    if(!count){alert("数値オッズが見つかりませんでした。発売前・締切後の可能性があります。");return;}
+    var payload={date:date,venue:Number(venue),race_no:Number(raceNo),odds:odds};
+    fetch("https://boat-ai-rideside.onrender.com/api/odds/safari-import",{
+      method:"POST",mode:"no-cors",headers:{"Content-Type":"text/plain;charset=UTF-8"},body:JSON.stringify(payload)
+    }).then(function(){
+      alert(count+"件をBOAT AIへ送信しました。BOAT AIに戻り「今すぐ自動取得・更新」を押してください。");
+    }).catch(function(){
+      var lines=Object.keys(odds).map(function(ticket){return ticket+"="+odds[ticket]});
+      window.prompt("サーバー連携に失敗しました。この内容をコピーしてBOAT AIへ貼り付けてください。",lines.join("\\n"));
+    });
   } catch(e){ alert("取り込みエラー: "+e.message); }
 })();
