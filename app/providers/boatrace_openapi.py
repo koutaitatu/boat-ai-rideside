@@ -2306,6 +2306,17 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 12:"西南西",13:"西",14:"西北西",15:"北西",16:"北北西",17:"無風"
             }
             weather_labels = {1:"晴",2:"曇り",3:"雨",4:"雪",5:"霧",6:"台風",99:"その他"}
+            merged_preview_racers = dict(raw_preview.get("racers") or {})
+            for boat in race.boats:
+                lane = str(boat.boat)
+                merged_preview_racers[lane] = {
+                    **(merged_preview_racers.get(lane) or {}),
+                    "exhibition_time": boat.exhibition_time,
+                    "start_timing": boat.start_timing,
+                    "course_number": boat.course_number,
+                    "weight": boat.weight,
+                    "tilt_adjustment": boat.tilt_adjustment,
+                }
             preview = {
                 "available": bool(raw_preview) or fallback_preview_available,
                 "date": raw_preview.get("date"),
@@ -2317,7 +2328,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 "weather": weather_labels.get(weather_number, "—"),
                 "air_temperature": raw_preview.get("air_temperature"),
                 "water_temperature": raw_preview.get("water_temperature"),
-                "racers": raw_preview.get("racers") or {},
+                "racers": merged_preview_racers,
                 "source": "BOATERS last-minute + Boatrace Open API (unofficial)" if fallback_preview_available else "Boatrace Open API (unofficial)",
                 "note": ("BOATERSの直前情報を補完取得しました。値がない項目は未取得のまま表示します。 " if fallback_preview_available else "") + "直前情報は展示の進入・STです。本番の進入・STとは異なります。"
             }
