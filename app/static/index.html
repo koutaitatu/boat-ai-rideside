@@ -511,14 +511,19 @@ async function loadHistoricalStats(number){
     const response=await fetch('/api/venue/'+encodeURIComponent(venue)+'/race/'+number+'/statistics',{cache:'no-store'});
     const data=await response.json();
     if(!response.ok) throw new Error(data.detail||'取得に失敗しました');
-    const rows=data.data||[];
-    const fmt=(obj,key)=>obj&&obj[key]!==null&&obj[key]!==undefined?obj[key].toFixed(1)+'%':'—';
-    const html=rows.map(x=>{
-      if(!x.available)return '<tr><th>'+x.boat+'号艇 '+(x.name||'')+'</th><td colspan="4">'+(x.reason||'データ不足')+'</td></tr>';
-      return '<tr><th>'+x.boat+'号艇 '+(x.name||'')+'</th><td>'+fmt(x.recent10,'top3')+'<small>('+x.recent10.starts+'走)</small></td><td>'+fmt(x.recent6m,'top3')+'<small>('+x.recent6m.starts+'走)</small></td><td>'+fmt(x.local,'top3')+'<small>('+x.local.starts+'走)</small></td><td>'+fmt(x.lane,'top3')+'<small>('+x.lane.starts+'走)</small></td></tr>';
+    const rows=data.racers||data.data||[];
+    if(!rows.length) throw new Error('6艇分の実績データが返っていません');
+    const esc=v=>String(v??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+    const metric=(obj,key)=>obj&&obj[key]!==null&&obj[key]!==undefined?Number(obj[key]).toFixed(1)+'%':'—';
+    const htmlRows=rows.map(x=>{
+      const name=esc(x.name||x.racer||'');
+      if(!x.available)return '<tr><th>'+x.boat+'号艇 '+name+'</th><td colspan="4">'+esc(x.reason||'データ不足')+'</td></tr>';
+      const recent=x.recent10||{},six=x.recent6m||{},local=x.local_6m||x.local||{},lane=x.lane_6m||{};
+      const sameLane=lane[String(x.boat)]||x.lane||{};
+      return '<tr><th>'+x.boat+'号艇 '+name+'</th><td>'+metric(recent,'top3_rate')+'<small>('+Number(recent.starts||0)+'走)</small></td><td>'+metric(six,'top3_rate')+'<small>('+Number(six.starts||0)+'走)</small></td><td>'+metric(local,'top3_rate')+'<small>('+Number(local.starts||0)+'走)</small></td><td>'+metric(sameLane,'top3_rate')+'<small>('+Number(sameLane.starts||0)+'走)</small></td></tr>';
     }).join('');
-    table.innerHTML='<div style="overflow-x:auto"><table class="stats-table"><thead><tr><th>艇・選手</th><th>直近10走<br>3連対率</th><th>直近6か月<br>3連対率</th><th>当地<br>3連対率</th><th>同枠<br>3連対率</th></tr></thead><tbody>'+html+'</tbody></table></div><p class="muted">'+data.warning+'</p>';
-    status.textContent=number+'R ／ '+data.source+' ／ 実績値（推定値ではありません）';
+    table.innerHTML='<div style="overflow-x:auto"><table class="stats-table"><thead><tr><th>艇・選手</th><th>直近10走<br>3連対率</th><th>直近6か月<br>3連対率</th><th>当地6か月<br>3連対率</th><th>同枠6か月<br>3連対率</th></tr></thead><tbody>'+htmlRows+'</tbody></table></div><p class="muted">'+esc(data.warning||'実績値です。欠損値は—で表示します。')+'</p>';
+    status.textContent=number+'R ／ '+esc(data.source||'実績データ')+' ／ 実績値（推定値ではありません）';
   }catch(error){status.textContent='過去成績を取得できませんでした：'+error.message}
 }
 
