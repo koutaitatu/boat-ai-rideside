@@ -246,6 +246,34 @@ function selectRace(number){
 }
 let raceLoadRequestId=0;
 const venueRaceCache=new Map();
+async function refreshRaceProgress(){
+  const venue=document.getElementById('venue')?.value;
+  const date=selectedRaceDate();
+  const cards=[...document.querySelectorAll('.daily-race')];
+  if(!venue||!cards.length||date!==localDateString().replaceAll('-','')) return;
+  try{
+    const response=await fetch('/api/venue-progress/'+encodeURIComponent(venue)+'?date='+date,{cache:'no-store'});
+    const data=await response.json();
+    if(!response.ok||!data.available||!data.progress) return;
+    const current=Number(data.progress.current_race);
+    const progress=data.progress.progress;
+    const labels={'発売開始前':'開催前','発売中':'発売中','レース中':'レース中','終了':'結果確認中'};
+    cards.forEach(card=>{
+      const raceNo=Number(card.dataset.race);
+      const badge=card.querySelector('.race-progress');
+      if(!badge)return;
+      let label;
+      if(raceNo>current) label='開催前';
+      else if(raceNo===current) label=labels[progress]||'開催状況確認中';
+      else label='結果確認中';
+      badge.textContent=label;
+      badge.title='BOAT RACE公式開催一覧：'+progress+'（'+current+'R）';
+    });
+  }catch(error){
+    // Keep the schedule-feed status visible if the official progress page is unavailable.
+  }
+}
+
 async function loadVenueRaces(){
   const requestId=++raceLoadRequestId;
   const venue=document.getElementById('venue').value;
@@ -276,7 +304,7 @@ async function loadVenueRaces(){
       const head=document.createElement('div');head.className='daily-race-head';
       const title=document.createElement('div');
       title.innerHTML='<div class="daily-race-title">'+race.race_no+'R <span style="font-size:13px;color:#667085">'+(race.grade||'一般')+'</span></div><div class="daily-race-meta">'+(race.title||'')+' '+(race.closed_at?'締切 '+race.closed_at.slice(11,16):'')+'</div>';
-      const badge=document.createElement('span');badge.className='muted';badge.textContent=race.status;head.append(title,badge);card.append(head);
+      const badge=document.createElement('span');badge.className='muted race-progress';badge.dataset.race=String(race.race_no);badge.textContent=race.status||'開催状況確認中';head.append(title,badge);card.append(head);
       race.racers.forEach(racer=>{
         const row=document.createElement('div');row.className='racer-line';
         const lane=document.createElement('div');lane.className='racer-lane lane-'+racer.boat;lane.textContent=racer.boat;
@@ -299,6 +327,7 @@ async function loadVenueRaces(){
     racePage=1;
     selectRace(Number(document.getElementById('race').value||1));
     updateRacePagination();
+    await refreshRaceProgress();
   }catch(error){
     if(requestId!==raceLoadRequestId) return;
     status.textContent=venueName+'のレース一覧を取得できませんでした：'+(error.name==='AbortError'?'通信が15秒でタイムアウトしました':error.message)+'。更新ボタンでもう一度試してください。';
@@ -647,4 +676,5 @@ document.getElementById('raceDate').value=localDateString();
 switchMainTab('race');
 window.__boatAiBootMessage?.("画面準備完了。レース情報を取得しています…");
 refreshRaceData().catch(error=>window.__boatAiBootMessage?.("レース一覧の読み込みエラー："+(error.message||error),true));
+setInterval(refreshRaceProgress,60000);
 </script></body></html>
