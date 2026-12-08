@@ -93,6 +93,14 @@ def analyze(req: AnalyzeRequest):
         "note": "Only odds supplied in this request are used. Missing odds are never guessed."
     }
 
+@app.get("/api/result/{race_date}/{venue}/{race_no}")
+async def result_popularity(race_date: str, venue: str, race_no: int):
+    """Return completed-race payout and popularity data from 艇愛DB."""
+    try:
+        return await provider.get_result_popularity(race_date, venue, race_no)
+    except ProviderNotConfigured as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+
 @app.get("/api/odds/{venue}/{race_no}")
 async def odds(venue: str, race_no: int, heads: list[int] = Query(...)):
     """Fetch official trifecta odds for the selected RIDE SIDE tickets."""
