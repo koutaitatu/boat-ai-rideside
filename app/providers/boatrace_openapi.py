@@ -487,6 +487,8 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     race_date TEXT NOT NULL, venue_code TEXT NOT NULL, race_no INTEGER NOT NULL,
                     heads_json TEXT NOT NULL, ranking_json TEXT NOT NULL, scenarios_json TEXT NOT NULL,
                     predicted_tickets_json TEXT NOT NULL DEFAULT '[]',
+                    combined_odds REAL,
+                    stake_tier TEXT,
                     saved_at TEXT NOT NULL, PRIMARY KEY (race_date, venue_code, race_no))""")
                 db.execute("""CREATE TABLE IF NOT EXISTS race_evaluations (
                     race_date TEXT NOT NULL, venue_code TEXT NOT NULL, race_no INTEGER NOT NULL,
@@ -497,6 +499,8 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     PRIMARY KEY (race_date, venue_code, race_no))""")
                 if self._db_backend == "PostgreSQL":
                     db.execute("ALTER TABLE race_predictions ADD COLUMN IF NOT EXISTS predicted_tickets_json TEXT NOT NULL DEFAULT '[]'")
+                    db.execute("ALTER TABLE race_predictions ADD COLUMN IF NOT EXISTS combined_odds DOUBLE PRECISION")
+                    db.execute("ALTER TABLE race_predictions ADD COLUMN IF NOT EXISTS stake_tier TEXT")
                     db.execute("ALTER TABLE race_evaluations ADD COLUMN IF NOT EXISTS head_candidate_hit INTEGER NOT NULL DEFAULT 0")
                     db.execute("ALTER TABLE race_evaluations ADD COLUMN IF NOT EXISTS rideside_hit INTEGER NOT NULL DEFAULT 0")
                 else:
@@ -504,6 +508,10 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     evaluation_columns = {row[1] for row in db.execute("PRAGMA table_info(race_evaluations)").fetchall()}
                     if "predicted_tickets_json" not in prediction_columns:
                         db.execute("ALTER TABLE race_predictions ADD COLUMN predicted_tickets_json TEXT NOT NULL DEFAULT '[]'")
+                    if "combined_odds" not in prediction_columns:
+                        db.execute("ALTER TABLE race_predictions ADD COLUMN combined_odds REAL")
+                    if "stake_tier" not in prediction_columns:
+                        db.execute("ALTER TABLE race_predictions ADD COLUMN stake_tier TEXT")
                     if "head_candidate_hit" not in evaluation_columns:
                         db.execute("ALTER TABLE race_evaluations ADD COLUMN head_candidate_hit INTEGER NOT NULL DEFAULT 0")
                     if "rideside_hit" not in evaluation_columns:
@@ -900,7 +908,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         return status
 
 
-    def save_race_prediction(self, race, ranking, scenarios, heads=None):
+    def save_race_prediction(self, race, ranking, scenarios, heads=None, combined_odds=None, stake_tier=None):
         if not self._db_available:
             return False
         race_date = getattr(race, "race_date", None) or datetime.now(ZoneInfo("Asia/Tokyo")).strftime("%Y%m%d")
@@ -912,15 +920,16 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         try:
             with self._db_connect() as db:
                 db.execute("""INSERT INTO race_predictions
-                    (race_date, venue_code, race_no, heads_json, ranking_json, scenarios_json, predicted_tickets_json, saved_at)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                    (race_date, venue_code, race_no, heads_json, ranking_json, scenarios_json, predicted_tickets_json, combined_odds, stake_tier, saved_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     ON CONFLICT(race_date, venue_code, race_no) DO UPDATE SET
                     heads_json=excluded.heads_json, ranking_json=excluded.ranking_json,
                     scenarios_json=excluded.scenarios_json, predicted_tickets_json=excluded.predicted_tickets_json,
+                    combined_odds=excluded.combined_odds, stake_tier=excluded.stake_tier,
                     saved_at=excluded.saved_at""",
                     (race_date, str(race.venue), int(race.race_no), json.dumps(selected_heads),
                      json.dumps(ranking, ensure_ascii=False), json.dumps(scenarios, ensure_ascii=False),
-                     json.dumps(tickets, ensure_ascii=False), saved_at))
+                     json.dumps(tickets, ensure_ascii=False), combined_odds, stake_tier, saved_at))
             return True
         except (sqlite3.Error, TypeError, ValueError, KeyError):
             return False
@@ -1346,6 +1355,15 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 evaluated, hits, candidate_hits, rideside_hits = db.execute(
                     "SELECT COUNT(*), COALESCE(SUM(head_hit),0), COALESCE(SUM(head_candidate_hit),0), COALESCE(SUM(rideside_hit),0) FROM race_evaluations"
                 ).fetchone()
+                tier_rows = db.execute("""
+                    SELECT COALESCE(p.stake_tier, '未分類'), COUNT(*),
+                           COALESCE(SUM(e.rideside_hit),0)
+                    FROM race_predictions p
+                    JOIN race_evaluations e
+                      ON e.race_date=p.race_date AND e.venue_code=p.venue_code AND e.race_no=p.race_no
+                    WHERE p.stake_tier IS NOT NULL
+                    GROUP BY p.stake_tier ORDER BY p.stake_tier
+                """).fetchall()
                 venue_rows = db.execute("""
                     SELECT venue_code, COUNT(*), COALESCE(SUM(head_hit),0),
                            COALESCE(SUM(head_candidate_hit),0), COALESCE(SUM(rideside_hit),0)
@@ -1357,6 +1375,12 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 "head_candidate_hit_rate": round(candidate_hits / evaluated * 100, 1) if evaluated else None,
                 "rideside_hits": int(rideside_hits),
                 "rideside_hit_rate": round(rideside_hits / evaluated * 100, 1) if evaluated else None,
+                "stake_tier_stats": [
+                    {"tier": str(t[0]), "evaluated_races": int(t[1]),
+                     "rideside_hits": int(t[2]),
+                     "rideside_hit_rate": round(t[2] / t[1] * 100, 1) if t[1] else None}
+                    for t in tier_rows
+                ],
                 "venue_stats": [
                     {"venue_code": str(v[0]), "evaluated_races": int(v[1]), "head_hits": int(v[2]),
                      "head_hit_rate": round(v[2] / v[1] * 100, 1) if v[1] else None,
