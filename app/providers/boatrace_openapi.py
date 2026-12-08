@@ -1167,6 +1167,37 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     close_dt = None
                 race["status"] = ("開催前" if now_jst < close_dt else "開催状況確認中") if close_dt else "開催時刻確認中"
 
+        # Use the official BOAT RACE venue progress to label races whose
+        # program feed has no usable closed_at value. The index is fetched once
+        # per date and cached, so this does not make one request per race.
+        if selected_day == now_jst.date():
+            try:
+                official_venues = await self._load_official_race_progress(today)
+                official = official_venues.get(str(stadium_no))
+                if official:
+                    current_race = int(official["current_race"])
+                    progress = official.get("progress")
+                    current_status = {
+                        "発売開始前": "開催前",
+                        "発売中": "発売中",
+                        "レース中": "レース中",
+                        "終了": "結果待ち",
+                    }.get(progress, "開催状況確認中")
+                    for race in result:
+                        if race.get("has_result"):
+                            continue
+                        race_no = int(race["race_no"])
+                        if race_no > current_race:
+                            race["status"] = "開催前"
+                        elif race_no == current_race:
+                            race["status"] = current_status
+                        else:
+                            race["status"] = "結果待ち"
+                        race["official_progress"] = progress
+            except (httpx.HTTPError, ValueError, TypeError, KeyError):
+                # Keep the program-feed status if the official index is unavailable.
+                pass
+
         # Overlay the dedicated historical results feed. The program feed may omit
         # finished results; this feed provides actual finish order and payouts.
         results_payload = await self._load_results_payload(today)
