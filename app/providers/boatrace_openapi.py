@@ -82,7 +82,7 @@ class _BoatersTableParser(HTMLParser):
 
         def numeric(value):
             text = str(value or "").strip().translate(str.maketrans("０１２３４５６７８９", "0123456789"))
-            match = re.search(r"(?<![0-9])([0-9]+\\.[0-9]{1,2})(?![0-9])", text)
+            match = re.search(r"(?<![0-9])([0-9]+\.[0-9]{1,2})(?![0-9])", text)
             return float(match.group(1)) if match else None
 
         def start_value(value):
@@ -2248,7 +2248,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             if not slug:
                 return {}
             selected_date = race_date or datetime.now(ZoneInfo("Asia/Tokyo")).strftime("%Y%m%d")
-            if not re.fullmatch(r"\\d{8}", selected_date):
+            if not re.fullmatch(r"\d{8}", selected_date):
                 return {}
             date_label = f"{selected_date[:4]}-{selected_date[4:6]}-{selected_date[6:]}"
             url = f"https://boaters-boatrace.com/race/{slug}/{date_label}/{int(race_no)}R/last-minute"
