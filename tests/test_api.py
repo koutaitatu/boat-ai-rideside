@@ -67,3 +67,21 @@ def test_official_k_import_requires_server_token(monkeypatch):
     monkeypatch.delenv("OFFICIAL_K_IMPORT_TOKEN", raising=False)
     response = client.post("/api/admin/history/official-k/import?days=183")
     assert response.status_code == 503
+
+def test_venue_progress_upstream_failure_is_non_blocking(monkeypatch):
+    async def fail_progress(_race_date):
+        raise RuntimeError("upstream unavailable")
+
+    monkeypatch.setattr(main_module.provider, "_load_official_race_progress", fail_progress)
+    response = client.get("/api/venue-progress/14")
+    assert response.status_code == 200
+    data = response.json()
+    assert data["available"] is False
+    assert data["progress"] is None
+    assert "引き続き利用できます" in data["note"]
+
+
+def test_venue_progress_rejects_invalid_venue():
+    response = client.get("/api/venue-progress/25")
+    assert response.status_code == 422
+
