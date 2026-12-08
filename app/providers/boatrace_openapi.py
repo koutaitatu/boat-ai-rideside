@@ -71,6 +71,86 @@ class _BoatersTableParser(HTMLParser):
                 self.rows.append(self.row)
             self.row = None
 
+    def preview_fields(self):
+        """Extract BOATERS last-minute exhibition and start data from labeled tables."""
+        import re
+
+        def lane_number(value):
+            text = str(value or "").strip().translate(str.maketrans("０１２３４５６７８９", "0123456789"))
+            match = re.fullmatch(r"([1-6])(?:号艇)?", text)
+            return int(match.group(1)) if match else None
+
+        def numeric(value):
+            text = str(value or "").strip().translate(str.maketrans("０１２３４５６７８９", "0123456789"))
+            match = re.search(r"(?<![0-9])([0-9]+\\.[0-9]{1,2})(?![0-9])", text)
+            return float(match.group(1)) if match else None
+
+        def start_value(value):
+            text = str(value or "").strip().upper().replace(" ", "").translate(str.maketrans("０１２３４５６７８９", "0123456789"))
+            if not text or text in {"—", "-", "L"}:
+                return None
+            flying = text.startswith("F")
+            raw = text[1:] if flying else text
+            if raw.startswith("."):
+                raw = "0" + raw
+            try:
+                parsed = float(raw)
+            except ValueError:
+                return None
+            return -parsed if flying else parsed
+
+        result = {str(boat): {} for boat in range(1, 7)}
+        for header_index, row in enumerate(self.rows):
+            labels = [str(cell).strip() for cell in row]
+            lane_index = next((i for i, label in enumerate(labels) if "枠" in label), None)
+            time_index = next((i for i, label in enumerate(labels) if "展示" in label and "タイム" in label), None)
+            if lane_index is None or time_index is None:
+                continue
+            course_index = next((i for i, label in enumerate(labels) if "進入" in label or "コース" in label), None)
+            weight_index = next((i for i, label in enumerate(labels) if "体重" in label), None)
+            tilt_index = next((i for i, label in enumerate(labels) if "チルト" in label), None)
+            for data_row in self.rows[header_index + 1:]:
+                if max(lane_index, time_index) >= len(data_row):
+                    continue
+                lane = lane_number(data_row[lane_index])
+                if lane is None:
+                    continue
+                item = result[str(lane)]
+                value = numeric(data_row[time_index])
+                if value is not None:
+                    item["exhibition_time"] = value
+                if course_index is not None and course_index < len(data_row):
+                    course = lane_number(data_row[course_index])
+                    if course is not None:
+                        item["course_number"] = course
+                if weight_index is not None and weight_index < len(data_row):
+                    weight = numeric(data_row[weight_index])
+                    if weight is not None:
+                        item["weight"] = weight
+                if tilt_index is not None and tilt_index < len(data_row):
+                    tilt = numeric(data_row[tilt_index])
+                    if tilt is not None:
+                        item["tilt_adjustment"] = tilt
+            break
+
+        for header_index, row in enumerate(self.rows):
+            labels = [str(cell).strip() for cell in row]
+            lane_index = next((i for i, label in enumerate(labels) if "枠" in label), None)
+            st_index = next((i for i, label in enumerate(labels) if label == "ST" or label.endswith(" ST")), None)
+            if lane_index is None or st_index is None:
+                continue
+            for data_row in self.rows[header_index + 1:]:
+                if max(lane_index, st_index) >= len(data_row):
+                    continue
+                lane = lane_number(data_row[lane_index])
+                if lane is None:
+                    continue
+                value = start_value(data_row[st_index])
+                if value is not None:
+                    result[str(lane)]["start_timing"] = value
+            break
+        return {lane: values for lane, values in result.items() if values}
+
     def finish_order(self):
         def number(value):
             try:
@@ -2160,6 +2240,32 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         race, _ = await self._load(venue, race_no)
         return race
 
+    async def _load_boaters_preview(self, venue: str, race_no: int, race_date: str | None = None):
+        """Fallback for live preview fields when the public JSON feed is incomplete."""
+        try:
+            stadium_no = int(venue)
+            slug = BOATERS_SLUGS.get(stadium_no)
+            if not slug:
+                return {}
+            selected_date = race_date or datetime.now(ZoneInfo("Asia/Tokyo")).strftime("%Y%m%d")
+            if not re.fullmatch(r"\\d{8}", selected_date):
+                return {}
+            date_label = f"{selected_date[:4]}-{selected_date[4:6]}-{selected_date[6:]}"
+            url = f"https://boaters-boatrace.com/race/{slug}/{date_label}/{int(race_no)}R/last-minute"
+            async with httpx.AsyncClient(timeout=min(self.timeout, 10.0), follow_redirects=True,
+                                          headers={"User-Agent": "Mozilla/5.0 KRESTIVA-AI"}) as client:
+                response = await client.get(url)
+                if response.status_code == 404:
+                    return {}
+                response.raise_for_status()
+            parser = _BoatersTableParser()
+            parser.feed(response.text)
+            return parser.preview_fields()
+        except (httpx.HTTPError, ValueError, TypeError) as exc:
+            logger.warning("BOATERS_PREVIEW_UNAVAILABLE venue=%s race=%s error=%s",
+                           venue, race_no, type(exc).__name__)
+            return {}
+
     async def get_race_bundle(
         self, venue: str, race_no: int, race_date: str | None = None,
         force_refresh: bool = False,
@@ -2167,6 +2273,19 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         race, trifecta_odds = await self._load(
             venue, race_no, race_date=race_date, force_refresh=force_refresh
         )
+        boaters_racers = await self._load_boaters_preview(venue, race_no, race_date)
+        for boat in race.boats:
+            fallback = boaters_racers.get(str(boat.boat), {})
+            if boat.exhibition_time is None:
+                boat.exhibition_time = fallback.get("exhibition_time")
+            if boat.start_timing is None:
+                boat.start_timing = fallback.get("start_timing")
+            if boat.course_number is None:
+                boat.course_number = fallback.get("course_number")
+            if boat.weight is None:
+                boat.weight = fallback.get("weight")
+            if boat.tilt_adjustment is None:
+                boat.tilt_adjustment = fallback.get("tilt_adjustment")
         preview = {}
         try:
             race_payload = (
