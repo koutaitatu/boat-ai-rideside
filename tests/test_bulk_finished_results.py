@@ -1,3 +1,5 @@
+import asyncio
+
 import pytest
 
 from app.providers.boatrace_openapi import BoatRaceOpenAPIProvider
@@ -25,8 +27,7 @@ class _DB:
         return _Result((1,) if key in self.evaluated else None)
 
 
-@pytest.mark.asyncio
-async def test_import_finished_results_saves_all_published_races_and_counts_evaluations():
+def test_import_finished_results_saves_all_published_races_and_counts_evaluations():
     provider = object.__new__(BoatRaceOpenAPIProvider)
     provider._db_available = True
     provider._load_results_payload = _load_payload
@@ -36,7 +37,7 @@ async def test_import_finished_results_saves_all_published_races_and_counts_eval
     db.evaluated.add(("20261208", "14", 1))
     provider._db_connect = lambda: db
 
-    result = await provider.import_finished_results("20261208")
+    result = asyncio.run(provider.import_finished_results("20261208"))
 
     assert result["saved_races"] == 2
     assert result["venues_with_results"] == 2
@@ -61,9 +62,8 @@ async def _load_payload(date):
     }
 
 
-@pytest.mark.asyncio
-async def test_import_finished_results_rejects_future_dates():
+def test_import_finished_results_rejects_future_dates():
     provider = object.__new__(BoatRaceOpenAPIProvider)
     provider._db_available = True
     with pytest.raises(Exception):
-        await provider.import_finished_results("29991231")
+        asyncio.run(provider.import_finished_results("29991231"))
