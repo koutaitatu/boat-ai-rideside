@@ -627,24 +627,36 @@ async function loadOdds(skipHeadSelection=false){
   }
 }
 function escHtml(value){return String(value??'').replace(/[&<>"]/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[ch]));}
+function normalizeTicketRows(value){
+ if(Array.isArray(value)) return value;
+ if(value && typeof value==='object') return Object.entries(value).map(([ticket,odds])=>(
+  odds && typeof odds==='object' ? {ticket,...odds} : {ticket,odds}
+ ));
+ return [];
+}
+function ticketText(item){
+ return typeof item==='string'?item:String(item?.ticket??item?.combination??item?.bet??'');
+}
 function renderAnalysis(data){
  const root=document.getElementById('result');root.className='';root.innerHTML='';
  const status=data.race_judgement?.status||'判定保留';
  const statusClass=status.includes('条件クリア')?'good':status.includes('見送り')?'bad':'';
  const statusBox=document.createElement('div');statusBox.className='result-status '+statusClass;statusBox.textContent=status+'：'+(data.race_judgement?.reason||'');root.append(statusBox);
  const kpis=document.createElement('div');kpis.className='result-summary';
- const metrics=[['頭候補', (data.heads||[]).map(x=>x+'号艇').join('・')||'—'],['買い目', (data.candidate_count??0)+'点'],['オッズ取得', (data.priced_ticket_count??0)+' / '+(data.candidate_count??0)+'点'],['合成オッズ', data.combined_odds==null?'算出不可':Number(data.combined_odds).toFixed(2)+'倍']];
+ const metrics=[['頭候補',(Array.isArray(data.heads)?data.heads:[]).map(x=>x+'号艇').join('・')||'—'],['買い目',(data.candidate_count??0)+'点'],['オッズ取得',(data.priced_ticket_count??0)+' / '+(data.candidate_count??0)+'点'],['合成オッズ',data.combined_odds==null?'算出不可':Number(data.combined_odds).toFixed(2)+'倍']];
  metrics.forEach(([label,value])=>{const box=document.createElement('div');box.className='result-kpi';box.innerHTML='<small>'+escHtml(label)+'</small><strong>'+escHtml(value)+'</strong>';kpis.append(box)});root.append(kpis);
- const heads=data.heads||[];
+ const heads=Array.isArray(data.heads)?data.heads:[];
+ const priced=normalizeTicketRows(data.priced_candidates);
+ const candidates=normalizeTicketRows(data.rideside_candidates);
  heads.forEach(h=>{
   const axis=data.axis_by_head?.[String(h)]||[];
   const section=document.createElement('section');section.className='result-section';
   const title=document.createElement('h3');title.textContent=h+'号艇頭｜右隣軸 '+axis.join('・')+'号艇';section.append(title);
-  const items=(data.priced_candidates||[]).filter(x=>{const ticket=typeof x==='string'?x:(x.ticket||x.combination||x.bet||'');return ticket.startsWith(h+'-')});
-  const candidates=(data.rideside_candidates||[]).filter(x=>String(typeof x==='string'?x:(x.ticket||x.combination||x.bet||'')).startsWith(h+'-'));
-  const source=items.length?items:candidates;
+  const items=priced.filter(x=>ticketText(x).startsWith(h+'-'));
+  const possible=candidates.filter(x=>ticketText(x).startsWith(h+'-'));
+  const source=items.length?items:possible;
   if(!source.length){const p=document.createElement('p');p.className='muted';p.textContent='この頭の買い目データがありません。';section.append(p)}
-  else {const list=document.createElement('div');list.className='ticket-list';source.forEach(item=>{const ticket=typeof item==='string'?item:(item.ticket||item.combination||item.bet||'買い目');const odd=typeof item==='object'?(item.odds??item.odd??item.price):null;const div=document.createElement('div');div.className='ticket-item';div.innerHTML='<strong>'+escHtml(ticket)+'</strong><span>'+(odd==null?'オッズ未取得':escHtml(odd)+'倍')+'</span>';list.append(div)});section.append(list)}
+  else {const list=document.createElement('div');list.className='ticket-list';source.forEach(item=>{const ticket=ticketText(item)||'買い目';const odd=typeof item==='object'?(item.odds??item.odd??item.price):null;const div=document.createElement('div');div.className='ticket-item';div.innerHTML='<strong>'+escHtml(ticket)+'</strong><span>'+(odd==null?'オッズ未取得':escHtml(odd)+'倍')+'</span>';list.append(div)});section.append(list)}
   root.append(section);
  });
  const note=document.createElement('p');note.className='muted';note.textContent='未取得オッズ：'+(data.missing_odds_count??'—')+'点。オッズが不足する場合は判定を保留します。';root.append(note);
