@@ -1236,6 +1236,11 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 status["items"].append({
                     "race_date": row["race_date"], "venue_code": row["venue_code"],
                     "race_no": row["race_no"], "predicted_heads": json.loads(row["heads_json"]),
+                    "predicted_ranking": [
+                        {"boat": item.get("boat"), "score_percent": item.get("score_percent")}
+                        for item in (json.loads(row["ranking_json"]) if row["ranking_json"] else [])
+                        if isinstance(item, dict)
+                    ][:6],
                     "actual_order": actual or parsed, "head_hit": bool(row["head_hit"]) if row["head_hit"] is not None else None,
                     "head_candidate_hit": bool(row["head_candidate_hit"]) if row["head_candidate_hit"] is not None else None,
                     "rideside_hit": bool(row["rideside_hit"]) if row["rideside_hit"] is not None else None,
