@@ -1796,7 +1796,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             result = aggregate_racer_history(official_rows, int(racer_number), int(venue), race_date)
             result["source"] = "BOAT RACE公式・競走成績Kファイル"
             result["source_url"] = "https://www.boatrace.jp/owpc/pc/extra/data/download.html"
-            result["note"] = "公式Kファイルの競走成績から集計。直近6か月は対象レース日から遡る183日。事故・失格等も出走数に含み、着順率には加算しません。進入コース別の実績です。"
+            result["note"] = "公式Kファイルの競走成績から集計。直近6か月は対象レース日から遡る183日。事故・失格等も出走数に含み、着順率には加算しません。進入コース別の実績です。取込済みの公式ファイルのみを集計するため、未取得日がある場合は実績件数が少なくなります。"
             self._racer_stats_cache[cache_key] = {"saved_at": datetime.now(ZoneInfo("Asia/Tokyo")), "data": result}
             return result
         parsed = self._load_history_rows(int(racer_number))
