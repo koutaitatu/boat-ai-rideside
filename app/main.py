@@ -74,6 +74,38 @@ def analyze(req: AnalyzeRequest):
     priced = priced_tickets(candidates, req.odds)
     total = round(combined_odds(priced), 4) if priced else None
     missing_odds = len(candidates) - len(priced)
+    by_boat = {b.boat: b for b in req.race.boats}
+    exhibition_values = sorted(
+        [b for b in req.race.boats if b.exhibition_time is not None],
+        key=lambda b: b.exhibition_time
+    )
+    st_values = sorted(
+        [b for b in req.race.boats if b.start_timing is not None],
+        key=lambda b: abs(b.start_timing)
+    )
+    exhibition_rank = {b.boat: i + 1 for i, b in enumerate(exhibition_values)}
+    st_rank = {b.boat: i + 1 for i, b in enumerate(st_values)}
+    ranking_position = {row["boat"]: i + 1 for i, row in enumerate(ranking)}
+    ranking_by_boat = {row["boat"]: row for row in ranking}
+    head_evidence = []
+    for h in req.heads:
+        boat = by_boat[h]
+        head_evidence.append({
+            "boat": h,
+            "overall_rank": ranking_position.get(h),
+            "score": ranking_by_boat.get(h, {}).get("score"),
+            "score_percent": ranking_by_boat.get(h, {}).get("score_percent"),
+            "exhibition_time": boat.exhibition_time,
+            "exhibition_rank": exhibition_rank.get(h),
+            "start_timing": boat.start_timing,
+            "start_rank": st_rank.get(h),
+            "course_number": boat.course_number,
+        })
+    evidence_coverage = {
+        "exhibition": len(exhibition_values),
+        "start_timing": len(st_values),
+        "total_boats": 6,
+    }
     if not priced or missing_odds > 0:
         judgement = "判定保留"
         judgement_reason = "買い目のオッズが不足しています。未取得オッズを補完・推測せず、全点確認後に再判定してください。"
@@ -88,6 +120,9 @@ def analyze(req: AnalyzeRequest):
         "venue": req.race.venue,
         "race_no": req.race.race_no,
         "boat_ranking": ranking,
+        "scenario_probabilities": scenarios,
+        "head_evidence": head_evidence,
+        "evidence_coverage": evidence_coverage,
         "heads": req.heads,
         "axis_by_head": {str(h): list(right_axis(h)) for h in req.heads},
         "rideside_candidates": candidates,
