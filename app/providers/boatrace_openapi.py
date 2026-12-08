@@ -711,7 +711,12 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             for row in parser.rows:
                 text = row["text"]
                 for venue_no in range(1, 25):
-                    if any(re.search(rf"(?:[?&])jcd={venue_no:02d}(?:&|$)", link) for link in row["links"]):
+                    venue_name = BOAT_RACE_VENUE_NAMES[venue_no]
+                    has_venue = venue_name in text or any(
+                        re.search(rf"(?:[?&])jcd={venue_no:02d}(?:&|$)", link)
+                        for link in row["links"]
+                    )
+                    if has_venue:
                         match = re.search(r"(\d{1,2})R以降\s*(発売中|発売開始前|レース中|終了)", text)
                         if not match:
                             match = re.search(r"(\d{1,2})R\s*(発売中|発売開始前|レース中|終了)", text)
