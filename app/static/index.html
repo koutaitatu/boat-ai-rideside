@@ -591,8 +591,8 @@ function clearOdds(){
   document.getElementById('oddsStatus').textContent='オッズ欄をクリアしました。';
 }
 function openOfficialOddsPage(){
-  const dateValue=document.getElementById('raceDate').value||localDateStr();
-  const today=localDateStr();
+  const dateValue=document.getElementById('raceDate').value||localDateString();
+  const today=localDateString();
   if(dateValue!==today){
     document.getElementById('oddsStatus').textContent='Safari連携は当日オッズのみ対応です。表示日を当日に変更してください。';
     return;
