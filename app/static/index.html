@@ -1102,10 +1102,12 @@ if(mode==='auto'){try{await chooseAiHeads()}catch(e){return}}
 if(document.getElementById('oddsMode').value==='auto'){
   const ok=await loadOdds(true);
   if(!ok && Object.keys(getOdds()).length===0){
-    document.getElementById('result').textContent='自動取得に失敗し、手入力オッズもありません。手動入力モードに切り替えて買い目=オッズを入力するか、時間をおいて再取得してください。';
-    return;
+    // Odds are optional for race ranking and RIDE SIDE ticket generation.
+    // Keep odds-dependent judgement on hold, but do not block the AI prediction.
+    document.getElementById('oddsStatus').textContent='オッズ未取得：AI予想・買い目生成は続行します。合成オッズ判定は保留です。';
+  }else if(!ok){
+    document.getElementById('oddsStatus').textContent+=' 手入力済みオッズで予想を続けます。';
   }
-  if(!ok) document.getElementById('oddsStatus').textContent+=' 手入力済みオッズで予想を続けます。';
 }
 const selected=getHeads();
 if(!selected.length){document.getElementById('result').textContent='頭候補を1艇以上選んでください。';return}
