@@ -28,6 +28,26 @@ app = FastAPI(title="BOAT AI — RIDE SIDE", version="1.0.0")
 app.mount("/static", StaticFiles(directory=BASE / "static"), name="static")
 provider = BoatRaceOpenAPIProvider()
 
+
+def _build_feature_evidence(race, ranking):
+    """Capture the exact raw inputs and provisional score used for this prediction."""
+    positions = {int(row["boat"]): index + 1 for index, row in enumerate(ranking)}
+    scores = {int(row["boat"]): row.get("score") for row in ranking}
+    fields = (
+        "racer_win_rate", "local_win_rate", "motor_win_rate", "boat_win_rate",
+        "course_win_rate", "exhibition_time", "start_timing", "course_number",
+        "weight", "weight_adjustment", "tilt_adjustment",
+    )
+    return {
+        str(boat.boat): {
+            "racer": boat.racer,
+            "overall_rank": positions.get(int(boat.boat)),
+            "score": scores.get(int(boat.boat)),
+            "features": {name: getattr(boat, name, None) for name in fields},
+        }
+        for boat in race.boats
+    }
+
 # Short-lived in-memory bridge for odds copied from the user's real Safari session.
 # This avoids asking Render to impersonate a browser or bypass the official site's 403.
 
@@ -127,7 +147,8 @@ def rank(
     )
     # Database latency must not hold the interactive AI head-selection request open.
     background_tasks.add_task(
-        provider.save_race_prediction, req, ranking, scenarios, heads=recommended_heads
+        provider.save_race_prediction, req, ranking, scenarios, heads=recommended_heads,
+        feature_evidence=_build_feature_evidence(req, ranking)
     )
     return {
         "boat_ranking": ranking,
@@ -141,7 +162,8 @@ def rank(
 def analyze(req: AnalyzeRequest):
     ranking = rank_boats(req.race.boats)
     scenarios = estimate_race_scenarios(req.race.boats, ranking)
-    provider.save_race_prediction(req.race, ranking, scenarios, heads=req.heads)
+    provider.save_race_prediction(req.race, ranking, scenarios, heads=req.heads,
+                                 feature_evidence=_build_feature_evidence(req.race, ranking))
     candidates = candidate_tickets(req.heads)
     priced = priced_tickets(candidates, req.odds)
     total = round(combined_odds(priced), 4) if priced else None
@@ -234,6 +256,7 @@ def analyze(req: AnalyzeRequest):
         req.race, ranking, scenarios, heads=req.heads,
         combined_odds=total,
         stake_tier=stake_signal.get("tier") or stake_signal.get("status"),
+        feature_evidence=_build_feature_evidence(req.race, ranking),
     )
     return {
         "venue": req.race.venue,
