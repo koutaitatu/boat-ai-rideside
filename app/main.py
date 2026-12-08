@@ -152,8 +152,8 @@ def analyze(req: AnalyzeRequest):
         key=lambda b: b.exhibition_time
     )
     st_values = sorted(
-        [b for b in req.race.boats if b.start_timing is not None],
-        key=lambda b: abs(b.start_timing)
+        [b for b in req.race.boats if b.start_timing is not None and b.start_timing >= 0],
+        key=lambda b: b.start_timing
     )
     exhibition_rank = {b.boat: i + 1 for i, b in enumerate(exhibition_values)}
     st_rank = {b.boat: i + 1 for i, b in enumerate(st_values)}
