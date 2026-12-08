@@ -115,8 +115,16 @@ def rank(
 ):
     """Return the provisional ranking immediately; persist its audit record after responding."""
     ranking = rank_boats(req.boats)
-    scenarios = estimate_race_scenarios(req.boats, ranking)
-    recommended_heads = [row["boat"] for row in ranking[:count]]
+    # Never break a complete score tie by lane number and present it as an AI pick.
+    # A flat ranking means the submitted metrics contain no usable separation.
+    has_signal = bool(ranking) and (ranking[0]["score"] != ranking[-1]["score"])
+    scenarios = estimate_race_scenarios(req.boats, ranking) if has_signal else None
+    recommended_heads = [row["boat"] for row in ranking[:count]] if has_signal else []
+    note = (
+        f"暫定スコアによる上位{count}艇です。的中確率ではありません。"
+        if has_signal else
+        "選定保留：6艇の入力データに差がなく、順位を判定できません。選手・モーター・コース勝率、展示タイム、展示STを確認して再実行してください。"
+    )
     # Database latency must not hold the interactive AI head-selection request open.
     background_tasks.add_task(
         provider.save_race_prediction, req, ranking, scenarios, heads=recommended_heads
@@ -126,7 +134,7 @@ def rank(
         "scenario_probabilities": scenarios,
         "recommended_heads": recommended_heads,
         "selection_limit": count,
-        "note": f"暫定スコアによる上位{count}艇です。的中確率ではありません。"
+        "note": note
     }
 
 @app.post("/api/analyze")
