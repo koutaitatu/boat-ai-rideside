@@ -13,6 +13,7 @@ import httpx
 from html.parser import HTMLParser
 
 from ..models import Boat, Race
+from ..rideside import candidate_tickets
 from .base import RaceDataProvider, ProviderNotConfigured
 
 
