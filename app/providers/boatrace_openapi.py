@@ -184,6 +184,8 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         self._payload_date = None
         self._loaded_at = 0.0
         self._payload_lock = asyncio.Lock()
+        self._results_payload_cache = {}
+        self._results_payload_lock = asyncio.Lock()
         self._racer_stats_cache = {}
         self._history_fetch_lock = asyncio.Lock()
         self._history_last_fetch = 0.0
@@ -657,6 +659,31 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         return {"date": today, "venues": venues, "source": "Boatrace Open API (非公式)", "warning": "開催状況は公開データの反映に遅れや欠損がある場合があります。"}
 
 
+    async def _load_results_payload(self, race_date: str):
+        """Load the historical results feed (finish order and payouts), cached per date."""
+        cached = self._results_payload_cache.get(race_date)
+        if cached and monotonic() - cached["loaded_at"] < 1800:
+            return cached["payload"]
+        async with self._results_payload_lock:
+            cached = self._results_payload_cache.get(race_date)
+            if cached and monotonic() - cached["loaded_at"] < 1800:
+                return cached["payload"]
+            url = f"https://boatraceopenapi.github.io/results/v3/{race_date[:4]}/{race_date}.json"
+            try:
+                async with httpx.AsyncClient(timeout=self.timeout, follow_redirects=True) as client:
+                    response = await client.get(url)
+                    if response.status_code == 404:
+                        payload = {"results": []}
+                    else:
+                        response.raise_for_status()
+                        payload = response.json()
+                if not isinstance(payload, dict) or not isinstance(payload.get("results"), list):
+                    payload = {"results": []}
+            except (httpx.HTTPError, ValueError):
+                payload = {"results": []}
+            self._results_payload_cache[race_date] = {"payload": payload, "loaded_at": monotonic()}
+            return payload
+
     def save_venue_race_results(self, race_date: str, venue: str, races: list[dict]):
         """Persist published results after the race-list response has been sent."""
         for race in races or []:
@@ -723,7 +750,47 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 "result_data": result_data if result_data else None,
                 "racers": entries,
             })
-        return {"date": today, "venue": stadium_no, "races": result, "source": "Boatrace Open API (非公式)", "warning": "更新遅延・欠損の可能性があります。締切・結果は公式情報で確認してください。"}
+        # Overlay the dedicated historical results feed. The program feed may omit
+        # finished results; this feed provides actual finish order and payouts.
+        results_payload = await self._load_results_payload(today)
+        result_rows = results_payload.get("results") or []
+        results_by_no = {
+            int(row.get("number")): row
+            for row in result_rows
+            if isinstance(row, dict)
+            and row.get("stadium_number") == stadium_no
+            and row.get("number") is not None
+        }
+        for race in result:
+            archived = results_by_no.get(race["race_no"])
+            if not archived:
+                continue
+            boats = archived.get("boats") or []
+            normalized_racers = [
+                {
+                    "entry_number": boat.get("racer_boat_number"),
+                    "place_number": boat.get("racer_place_number"),
+                    "name": boat.get("racer_name"),
+                    "number": boat.get("racer_number"),
+                    "course_number": boat.get("racer_course_number"),
+                    "start_timing": boat.get("racer_start_timing"),
+                }
+                for boat in boats if isinstance(boat, dict)
+            ]
+            normalized_result = {
+                "racers": normalized_racers,
+                "payouts": archived.get("payouts") or {},
+                "technique_number": archived.get("technique_number"),
+                "wind_speed": archived.get("wind_speed"),
+                "wave_height": archived.get("wave_height"),
+                "weather_number": archived.get("weather_number"),
+                "source": "Boatrace Open API for Results v3 (非公式)",
+            }
+            race["result_data"] = normalized_result
+            race["actual_order"] = self._extract_actual_order(normalized_result)
+            race["has_result"] = bool(race["actual_order"] or normalized_result["payouts"])
+            race["status"] = "結果確定" if race["has_result"] else race["status"]
+        return {"date": today, "venue": stadium_no, "races": result, "source": "Boatrace Open API (非公式)", "results_source": "Boatrace Open API for Results v3 (非公式)", "warning": "結果データは約3時間間隔で更新されます。欠損・遅延の可能性があるため公式情報と照合してください。"}
 
 
     async def get_racer_statistics(self, racer_number: int, venue: int, race_date: str):
