@@ -1157,44 +1157,44 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             raise ProviderNotConfigured("指定された日付が正しくありません。") from exc
         payload = await self._load_payload(today)
         stadiums = (payload.get("programs") or {}).get("stadiums") or {}
-        # Result records can be populated before the whole meeting has finished.
-        # Use the official BOAT RACE index progress as the source of venue status.
-        try:
-            official_progress = await self._load_official_race_progress(today)
-        except Exception:
-            official_progress = {}
+        now_jst = datetime.now(ZoneInfo("Asia/Tokyo"))
         venues = {}
         for venue_no, stadium in stadiums.items():
             races = (stadium or {}).get("races") or {}
             if not races:
                 continue
-            result_count = sum(1 for race in races.values() if isinstance(race, dict) and race.get("result"))
-            first_race = next((r for r in races.values() if isinstance(r, dict)), {})
+            race_items = [(int(key), race) for key, race in races.items()
+                          if str(key).isdigit() and isinstance(race, dict)]
+            race_items.sort(key=lambda item: item[0])
+            result_count = sum(1 for _, race in race_items if race.get("result"))
+            first_race = race_items[0][1] if race_items else {}
+            last_race = race_items[-1][1] if race_items else {}
             day_label = first_race.get("day_number_source") or first_race.get("day_number")
             title = first_race.get("title") or ""
-            official = official_progress.get(str(venue_no))
-            current_race = int(official.get("current_race", 0)) if official else 0
-            official_state = official.get("progress") if official else None
-            final_race = max((int(key) for key in races.keys() if str(key).isdigit()), default=len(races))
-            if official_state in ("発売中", "レース中"):
+            final_deadline = str(last_race.get("closed_at") or "")
+            deadline_time = None
+            if len(final_deadline) >= 16:
+                try:
+                    deadline_time = datetime.fromisoformat(final_deadline.replace("Z", "+00:00"))
+                    if deadline_time.tzinfo is None:
+                        deadline_time = deadline_time.replace(tzinfo=ZoneInfo("Asia/Tokyo"))
+                    deadline_time = deadline_time.astimezone(ZoneInfo("Asia/Tokyo"))
+                except ValueError:
+                    deadline_time = None
+            if result_count >= len(race_items) and race_items:
+                venue_status = "終了"
+            elif deadline_time and now_jst <= deadline_time:
                 venue_status = "開催中"
-            elif official_state == "発売開始前":
-                venue_status = "開催前"
-            elif official_state == "終了":
-                venue_status = "終了" if current_race >= final_race else "開催中"
             else:
-                # Never infer that an entire venue has finished from result rows alone.
                 venue_status = "開催状況確認中"
             venues[str(venue_no)] = {
                 "status": venue_status,
-                "race_count": len(races),
+                "race_count": len(race_items),
                 "result_count": result_count,
-                "current_race": current_race or None,
-                "official_progress": official_state,
                 "day": str(day_label) if day_label else "",
                 "title": title,
             }
-        return {"date": today, "venues": venues, "source": "BOAT RACE公式開催状況 + Boatrace Open API (出走表)", "warning": "開催状況は公式一覧の更新遅延により確認中となる場合があります。"}
+        return {"date": today, "venues": venues, "source": "Boatrace Open API (出走表・締切時刻・結果)", "warning": "最終レースの締切時刻と結果データから判定。情報が不足する場合は確認中と表示します。"}
 
 
     async def get_result_popularity(self, race_date: str, venue: str, race_no: int):
