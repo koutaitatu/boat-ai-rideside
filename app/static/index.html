@@ -444,9 +444,22 @@ async function loadVenueRaces(){
       const controller=new AbortController();
       const timeoutId=setTimeout(()=>controller.abort(),90000);
       try{
-        const response=await fetch('/api/venue/'+encodeURIComponent(venue)+'/races/today?date='+date,{signal:controller.signal});
+        let response=null,lastFetchError=null;
+        for(let attempt=0;attempt<2;attempt++){
+          try{
+            response=await fetch('/api/venue/'+encodeURIComponent(venue)+'/races/today?date='+date,{signal:controller.signal,cache:'no-store'});
+            if(!response.ok){
+              let errorBody={};try{errorBody=await response.json()}catch(_){}
+              throw new Error(errorBody.detail||('HTTP '+response.status));
+            }
+            lastFetchError=null;break;
+          }catch(fetchError){
+            lastFetchError=fetchError;
+            if(attempt===0)await new Promise(resolve=>setTimeout(resolve,700));
+          }
+        }
+        if(lastFetchError)throw lastFetchError;
         data=await response.json();
-        if(!response.ok) throw new Error(data.detail||'取得に失敗しました');
         venueRaceCache.set(cacheKey,{...data,savedAt:Date.now()});
         data=venueRaceCache.get(cacheKey);
       }finally{clearTimeout(timeoutId)}
