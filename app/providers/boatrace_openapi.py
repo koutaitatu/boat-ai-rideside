@@ -1,5 +1,6 @@
 import asyncio
 import csv
+import hashlib
 import io
 import json
 import logging
@@ -17,6 +18,7 @@ from html.parser import HTMLParser
 from ..models import Boat, Race
 from ..rideside import candidate_tickets
 from .base import RaceDataProvider, ProviderNotConfigured
+from .official_k_archive import extract_official_k_lzh, parse_official_k_text
 
 
 logger = logging.getLogger("boat_ai.odds_storage")
@@ -342,6 +344,9 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         self._history_fetch_lock = asyncio.Lock()
         self._history_last_fetch = 0.0
         self._history_rate_limited_until = 0.0
+        self._official_k_import_lock = asyncio.Lock()
+        self._official_k_import_status = {"running": False, "processed": 0, "total": 0, "last_date": None, "error": None}
+        self._official_k_last_fetch = 0.0
         self._database_url = os.getenv("DATABASE_URL", "").strip()
         self._db_error = None
         self._db_path = os.getenv("BOAT_AI_DB_PATH", "/tmp/boat_ai.sqlite3")
@@ -382,6 +387,36 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     )
                 """)
                 db.execute("CREATE INDEX IF NOT EXISTS idx_racer_history ON racer_history(racer_number, race_date)")
+                db.execute("""
+                    CREATE TABLE IF NOT EXISTS official_k_files (
+                        file_date TEXT PRIMARY KEY,
+                        status TEXT NOT NULL,
+                        records_count INTEGER NOT NULL DEFAULT 0,
+                        sha256 TEXT,
+                        collected_at TEXT NOT NULL,
+                        note TEXT
+                    )
+                """)
+                db.execute("""
+                    CREATE TABLE IF NOT EXISTS official_k_results (
+                        race_date TEXT NOT NULL,
+                        venue_code TEXT NOT NULL,
+                        race_no INTEGER NOT NULL DEFAULT 0,
+                        boat_no INTEGER NOT NULL,
+                        racer_number INTEGER NOT NULL,
+                        racer_name TEXT NOT NULL DEFAULT '',
+                        course_no INTEGER NOT NULL,
+                        finish TEXT NOT NULL,
+                        motor_number INTEGER,
+                        boat_number INTEGER,
+                        exhibition_time REAL,
+                        start_timing TEXT,
+                        source TEXT NOT NULL DEFAULT 'BOAT RACE公式Kファイル',
+                        collected_at TEXT NOT NULL,
+                        PRIMARY KEY (race_date, venue_code, race_no, boat_no, racer_number)
+                    )
+                """)
+                db.execute("CREATE INDEX IF NOT EXISTS idx_official_k_racer_date ON official_k_results(racer_number, race_date)")
                 db.execute("""
                     CREATE TABLE IF NOT EXISTS race_results (
                         race_date TEXT NOT NULL,
@@ -671,6 +706,125 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             return saved
         except sqlite3.Error:
             self._db_available = False
+            return []
+
+    def get_official_k_import_status(self):
+        status = dict(self._official_k_import_status)
+        status["storage_enabled"] = self._db_available
+        status["storage_backend"] = self._db_backend if self._db_available else "unavailable"
+        if self._db_available:
+            try:
+                with self._db_connect() as db:
+                    totals = db.execute("SELECT COUNT(*), MIN(file_date), MAX(file_date) FROM official_k_files WHERE status='complete'").fetchone()
+                    rows = db.execute("SELECT COUNT(*) FROM official_k_results").fetchone()
+                status.update({"completed_files": int(totals[0] or 0), "first_completed_date": totals[1], "last_completed_date": totals[2], "stored_result_rows": int(rows[0] or 0)})
+            except sqlite3.Error as exc:
+                status["storage_error"] = str(exc)[:180]
+        return status
+
+    async def import_official_k_history(self, days: int = 183, end_date: str | None = None):
+        """Import one official K archive per day, sequentially, with >=2s between requests."""
+        if not self._db_available:
+            raise ProviderNotConfigured("公式データの保存先DBが利用できません。Supabase PostgreSQLの接続を確認してください。")
+        if not 1 <= int(days) <= 183:
+            raise ProviderNotConfigured("取得日数は1〜183日で指定してください。")
+        today = datetime.now(ZoneInfo("Asia/Tokyo")).date()
+        end = datetime.strptime(end_date, "%Y%m%d").date() if end_date else today - timedelta(days=1)
+        if end >= today or end < today - timedelta(days=365):
+            raise ProviderNotConfigured("終了日は昨日以前、かつ過去365日以内にしてください。")
+        start = end - timedelta(days=int(days) - 1)
+        async with self._official_k_import_lock:
+            self._official_k_import_status = {"running": True, "processed": 0, "total": int(days), "last_date": None, "error": None}
+            try:
+                async with httpx.AsyncClient(timeout=25.0, follow_redirects=True) as client:
+                    for offset in range(int(days)):
+                        file_day = start + timedelta(days=offset)
+                        day_text = file_day.strftime("%Y%m%d")
+                        now_text = datetime.now(ZoneInfo("Asia/Tokyo")).isoformat(timespec="seconds")
+                        with self._db_connect() as db:
+                            old = db.execute("SELECT status, collected_at FROM official_k_files WHERE file_date=?", (day_text,)).fetchone()
+                        if old and old[0] in ("complete", "not_found"):
+                            self._official_k_import_status.update({"processed": offset + 1, "last_date": day_text})
+                            continue
+                        if old and old[0] == "incomplete":
+                            try:
+                                if datetime.fromisoformat(str(old[1])).date() >= today:
+                                    self._official_k_import_status.update({"processed": offset + 1, "last_date": day_text})
+                                    continue
+                            except ValueError:
+                                pass
+                        wait = 2.0 - (monotonic() - self._official_k_last_fetch)
+                        if wait > 0:
+                            await asyncio.sleep(wait)
+                        url = f"https://www1.mbrace.or.jp/od2/K/{day_text[:6]}/k{day_text[2:]}.lzh"
+                        try:
+                            response = await client.get(url, headers={"User-Agent": "BOAT-AI-RIDE-SIDE/1.0"})
+                            self._official_k_last_fetch = monotonic()
+                            if response.status_code == 404:
+                                status = "incomplete" if file_day >= today - timedelta(days=1) else "not_found"
+                                note = "公式ファイル未公開（翌日以降に再確認）" if status == "incomplete" else "該当日の公式ファイルなし"
+                                with self._db_connect() as db:
+                                    db.execute("""INSERT INTO official_k_files(file_date,status,records_count,sha256,collected_at,note)
+                                        VALUES(?,?,0,NULL,?,?) ON CONFLICT(file_date) DO UPDATE SET
+                                        status=excluded.status,collected_at=excluded.collected_at,note=excluded.note""",
+                                        (day_text, status, now_text, note))
+                                self._official_k_import_status.update({"processed": offset + 1, "last_date": day_text})
+                                continue
+                            response.raise_for_status()
+                            archive_name, raw_text = extract_official_k_lzh(response.content)
+                            expected = f"k{day_text[2:]}.txt"
+                            if Path(archive_name).name.lower() != expected:
+                                raise ValueError(f"LZH内のファイル名が想定外です: {Path(archive_name).name}")
+                            decoded = raw_text.decode("cp932", errors="strict")
+                            parsed = parse_official_k_text(decoded, file_day)
+                            unfinished = "この場の全レース終了後に登録" in decoded or "データは、全レース終了後に登録" in decoded
+                            collected = datetime.now(ZoneInfo("Asia/Tokyo")).isoformat(timespec="seconds")
+                            with self._db_connect() as db:
+                                db.executemany("""INSERT INTO official_k_results
+                                    (race_date,venue_code,race_no,boat_no,racer_number,racer_name,course_no,finish,
+                                     motor_number,boat_number,exhibition_time,start_timing,source,collected_at)
+                                    VALUES(?,?,0,?,?,?,?,?,?,?,?,?,'BOAT RACE公式Kファイル',?)
+                                    ON CONFLICT(race_date,venue_code,race_no,boat_no,racer_number) DO UPDATE SET
+                                    racer_name=excluded.racer_name,course_no=excluded.course_no,finish=excluded.finish,
+                                    motor_number=excluded.motor_number,boat_number=excluded.boat_number,
+                                    exhibition_time=excluded.exhibition_time,start_timing=excluded.start_timing,
+                                    collected_at=excluded.collected_at""",
+                                    [(day_text, row["venue"], row["boat"], row["racer_number"], row["racer_name"],
+                                      row["course"], str(row["finish"]), row["motor_number"], row["boat_number"],
+                                      row["exhibition_time"], row["start_timing"], collected) for row in parsed])
+                                db.execute("""INSERT INTO official_k_files(file_date,status,records_count,sha256,collected_at,note)
+                                    VALUES(?,?,?,?,?,?) ON CONFLICT(file_date) DO UPDATE SET status=excluded.status,
+                                    records_count=excluded.records_count,sha256=excluded.sha256,
+                                    collected_at=excluded.collected_at,note=excluded.note""",
+                                    (day_text, "incomplete" if unfinished else "complete", len(parsed),
+                                     hashlib.sha256(response.content).hexdigest(), collected,
+                                     "未終了の場があるため翌日以降に1回再取得" if unfinished else "正常に取り込みました"))
+                            self._official_k_import_status.update({"processed": offset + 1, "last_date": day_text})
+                        except Exception as exc:
+                            self._official_k_import_status.update({"error": f"{day_text}: {type(exc).__name__}: {str(exc)[:180]}"})
+                            logger.exception("OFFICIAL_K_IMPORT_FAILED date=%s", day_text)
+                            break
+            finally:
+                self._official_k_import_status["running"] = False
+        return self.get_official_k_import_status()
+
+    def _load_official_k_history_rows(self, racer_number: int):
+        if not self._db_available:
+            return []
+        try:
+            with self._db_connect() as db:
+                rows = db.execute("""SELECT race_date,venue_code,course_no,finish FROM official_k_results
+                    WHERE racer_number=? ORDER BY race_date DESC""", (int(racer_number),)).fetchall()
+            parsed = []
+            for race_date, venue, course, finish in rows:
+                try:
+                    parsed.append({"date": datetime.strptime(race_date, "%Y-%m-%d").date(),
+                                   "venue": venue, "lane": str(course),
+                                   "place": int(finish) if str(finish).isdigit() else str(finish)})
+                except (TypeError, ValueError):
+                    continue
+            return parsed
+        except sqlite3.Error:
             return []
 
     def get_history_storage_status(self):
@@ -1637,6 +1791,14 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             return cached["data"]
         # Persistent DB first: the data provider asks clients to cache results
         # and limit API requests to a few times per day.
+        official_rows = self._load_official_k_history_rows(int(racer_number))
+        if official_rows:
+            result = aggregate_racer_history(official_rows, int(racer_number), int(venue), race_date)
+            result["source"] = "BOAT RACE公式・競走成績Kファイル"
+            result["source_url"] = "https://www.boatrace.jp/owpc/pc/extra/data/download.html"
+            result["note"] = "公式Kファイルの競走成績から集計。直近6か月は対象レース日から遡る183日。事故・失格等も出走数に含み、着順率には加算しません。進入コース別の実績です。"
+            self._racer_stats_cache[cache_key] = {"saved_at": datetime.now(ZoneInfo("Asia/Tokyo")), "data": result}
+            return result
         parsed = self._load_history_rows(int(racer_number))
         cache_fallback = False
         if not parsed or not self._history_cache_is_fresh(int(racer_number)):
