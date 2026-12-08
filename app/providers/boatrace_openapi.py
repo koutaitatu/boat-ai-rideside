@@ -257,6 +257,13 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                         PRIMARY KEY (race_date, venue_code, race_no)
                     )
                 """)
+                db.execute("""
+                    CREATE TABLE IF NOT EXISTS race_popularity_api_usage (
+                        request_date TEXT PRIMARY KEY,
+                        request_count INTEGER NOT NULL DEFAULT 0,
+                        updated_at TEXT NOT NULL
+                    )
+                """)
                 db.execute("""CREATE TABLE IF NOT EXISTS race_predictions (
                     race_date TEXT NOT NULL, venue_code TEXT NOT NULL, race_no INTEGER NOT NULL,
                     heads_json TEXT NOT NULL, ranking_json TEXT NOT NULL, scenarios_json TEXT NOT NULL,
@@ -751,8 +758,39 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             wait=3.0-(now-self._result_popularity_last_fetch)
             if wait>0:
                 await asyncio.sleep(wait)
-            # Documented JSON API. Its documented usage asks clients to cache
-            # responses and limit requests to a few times per day.
+            # 艇愛DB asks API users to fetch only a few times per day and cache results.
+            # Enforce a small shared daily budget across app restarts.
+            request_day=datetime.now(ZoneInfo("Asia/Tokyo")).strftime("%Y%m%d")
+            if self._db_available:
+                try:
+                    with self._db_connect() as db:
+                        usage=db.execute("SELECT request_count FROM race_popularity_api_usage WHERE request_date=?",(request_day,)).fetchone()
+                    if usage and int(usage[0]) >= 3:
+                        archive=await self._load_results_payload(race_date)
+                        archived=next((item for item in (archive.get("results") or [])
+                                       if isinstance(item,dict) and item.get("stadium_number")==stadium_no
+                                       and item.get("number")==number),None)
+                        if archived:
+                            payload={"date":race_date,"stadium_number":stadium_no,"number":number,
+                                     "payouts":archived.get("payouts") or {},
+                                     "source":"Boatrace Open API Results v3 (非公式)",
+                                     "warning":"艇愛DB APIの日次取得上限に達したため、公開結果APIから払戻のみ表示しています。人気順位は未取得です。"}
+                            self._result_popularity_cache[key]=payload
+                            return payload
+                        raise ProviderNotConfigured("艇愛DBの1日あたり取得上限に達しました。保存済みデータがないため、翌日以降に人気順位を取得してください。")
+                except ProviderNotConfigured:
+                    raise
+                except sqlite3.Error:
+                    pass
+            if self._db_available:
+                try:
+                    with self._db_connect() as db:
+                        db.execute("""INSERT INTO race_popularity_api_usage (request_date,request_count,updated_at)
+                                      VALUES (?,1,?) ON CONFLICT(request_date) DO UPDATE SET
+                                      request_count=race_popularity_api_usage.request_count+1,updated_at=excluded.updated_at""",
+                                   (request_day,datetime.now(ZoneInfo("Asia/Tokyo")).isoformat()))
+                except sqlite3.Error:
+                    pass
             url=f"https://boatrace-db.jp/api/race/{race_date}/{stadium_no:02d}/{number}/"
             try:
                 async with httpx.AsyncClient(timeout=min(self.timeout,8.0),follow_redirects=True) as client:
