@@ -119,11 +119,12 @@ button.venue-tile.selected{background:#eaf1ff;border-color:#175cd3;color:#17417e
 <option value="manual">手動入力（自分でオッズを入力）</option>
 </select>
 <p class="muted" id="oddsModeHelp">公式サイトから、ボタンを押した時に一度だけ取得します。自動連続更新は行いません。取得値の修正・追加も可能です。</p>
-<p class="muted">手動入力形式：買い目=オッズ を1行ずつ。例：4-5-1=8.2</p>
-<div class="status" style="margin:10px 0">Safari連携：公式3連単オッズ画面でブックマークレットを実行すると、オッズをBOAT AIへ直接送信します。BOAT AIに戻って「今すぐ自動取得・更新」を押してください。取り込みデータは20分で失効します。</div>
+<details style="margin:10px 0"><summary>取得できない場合の手動設定・Safari連携</summary>
+<p class="muted">通常はAI予想時に公開オッズを自動取得します。Renderから公式サイトに接続できない場合のみ、Safari連携を使ってください。</p>
 <div class="actions"><button class="secondary" onclick="copyOddsBookmarklet()">Safari用ブックマークレットをコピー</button><button class="secondary" onclick="importOddsFromClipboard()">クリップボードから取り込む</button></div>
 <p class="muted" id="bookmarkletStatus">初回のみSafariのブックマークURLにコードを登録してください。</p>
-<textarea id="odds" rows="7" style="width:100%;box-sizing:border-box;padding:10px;border:1px solid #ccd5e2;border-radius:8px;font:14px monospace" placeholder="4-5-1=8.2&#10;4-6-2=12.5"></textarea>
+<label for="odds">手動入力（通常は不要）</label>
+<textarea id="odds" rows="4" style="width:100%;box-sizing:border-box;padding:10px;border:1px solid #ccd5e2;border-radius:8px;font:14px monospace" placeholder="4-5-1=8.2&#10;4-6-2=12.5"></textarea></details>
 <div class="actions" id="oddsAutoActions"><button class="secondary" onclick="loadOdds()">今すぐ自動取得・更新</button><button class="secondary" onclick="clearOdds()">オッズ入力をクリア</button></div>
 <p class="muted" id="oddsStatus">自動取得モードです。必要なら手動入力に切り替えられます。</p>
 </div>
@@ -580,7 +581,7 @@ function changeOddsMode(){
     help.textContent='手動モードです。買い目=オッズ を1行ずつ入力してください。入力した値だけで合成オッズを計算します。';
     status.textContent='手動入力モードです。自動更新は停止中です。';
   }else{
-    help.textContent='通常は公開データから取得します。公式サイトがRenderからの接続を拒否した場合は、公式3連単オッズ画面でSafari用ブックマークレットを実行すると、取得値をBOAT AIへ直接送れます。BOAT AIに戻って「今すぐ自動取得・更新」を押してください。';
+    help.textContent='手入力は不要です。RIDE SIDE予想を作成すると、公開オッズを自動取得して合成オッズを計算します。取得できない場合のみ下の「取得できない場合」を開いてください。';
     status.textContent='公式3連単オッズ取得モードです。発売中のレースでは選択中のレースのオッズを約60秒ごとに更新します。';
   }
   syncOddsAutoRefresh();
