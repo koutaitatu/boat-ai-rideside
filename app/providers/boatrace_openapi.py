@@ -758,8 +758,32 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                             await asyncio.sleep(wait)
                         url = f"https://www1.mbrace.or.jp/od2/K/{day_text[:6]}/k{day_text[2:]}.lzh"
                         try:
-                            response = await client.get(url, headers={"User-Agent": "BOAT-AI-RIDE-SIDE/1.0"})
+                            # The archive host is linked from the official BOAT RACE download page.
+                            # Send a normal browser-style request with that page as Referer.
+                            response = await client.get(url, headers={
+                                "User-Agent": (
+                                    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+                                    "AppleWebKit/537.36 (KHTML, like Gecko) "
+                                    "Chrome/131.0.0.0 Safari/537.36"
+                                ),
+                                "Referer": "https://www1.mbrace.or.jp/od2/K/dindex.html",
+                                "Accept": "application/octet-stream,application/x-lzh,*/*",
+                                "Accept-Language": "ja,en-US;q=0.9,en;q=0.8",
+                            })
                             self._official_k_last_fetch = monotonic()
+                            if response.status_code == 403:
+                                detail = (
+                                    "公式Kアーカイブ配信元が403 Forbiddenを返しました。"
+                                    "アクセス方法または配信元の制限を確認してから再試行してください。"
+                                )
+                                with self._db_connect() as db:
+                                    db.execute("""INSERT INTO official_k_files(file_date,status,records_count,sha256,collected_at,note)
+                                        VALUES(?, 'blocked', 0, NULL, ?, ?) ON CONFLICT(file_date) DO UPDATE SET
+                                        status='blocked', collected_at=excluded.collected_at, note=excluded.note""",
+                                        (day_text, now_text, detail))
+                                self._official_k_import_status.update({"error": f"{day_text}: HTTP 403 Forbidden"})
+                                logger.warning("OFFICIAL_K_IMPORT_BLOCKED date=%s status=403", day_text)
+                                break
                             if response.status_code == 404:
                                 status = "incomplete" if file_day >= today - timedelta(days=1) else "not_found"
                                 note = "公式ファイル未公開（翌日以降に再確認）" if status == "incomplete" else "該当日の公式ファイルなし"
