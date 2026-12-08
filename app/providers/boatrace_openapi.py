@@ -1171,20 +1171,29 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             last_race = race_items[-1][1] if race_items else {}
             day_label = first_race.get("day_number_source") or first_race.get("day_number")
             title = first_race.get("title") or ""
-            final_deadline = str(last_race.get("closed_at") or "")
+            final_deadline = str(last_race.get("closed_at") or "").strip()
             deadline_time = None
-            if len(final_deadline) >= 16:
-                try:
-                    deadline_time = datetime.fromisoformat(final_deadline.replace("Z", "+00:00"))
-                    if deadline_time.tzinfo is None:
-                        deadline_time = deadline_time.replace(tzinfo=ZoneInfo("Asia/Tokyo"))
-                    deadline_time = deadline_time.astimezone(ZoneInfo("Asia/Tokyo"))
-                except ValueError:
-                    deadline_time = None
+            try:
+                if final_deadline:
+                    normalized_deadline = final_deadline.replace("Z", "+00:00")
+                    if "T" in normalized_deadline or " " in normalized_deadline:
+                        deadline_time = datetime.fromisoformat(normalized_deadline)
+                        if deadline_time.tzinfo is None:
+                            deadline_time = deadline_time.replace(tzinfo=ZoneInfo("Asia/Tokyo"))
+                        deadline_time = deadline_time.astimezone(ZoneInfo("Asia/Tokyo"))
+                    else:
+                        # The public program feed may provide only HH:MM.
+                        time_text = final_deadline[-5:]
+                        deadline_clock = datetime.strptime(time_text, "%H:%M").time()
+                        deadline_time = datetime.combine(now_jst.date(), deadline_clock, tzinfo=ZoneInfo("Asia/Tokyo"))
+            except (TypeError, ValueError):
+                deadline_time = None
             if result_count >= len(race_items) and race_items:
                 venue_status = "終了"
             elif deadline_time and now_jst <= deadline_time:
                 venue_status = "開催中"
+            elif deadline_time:
+                venue_status = "結果待ち"
             else:
                 venue_status = "開催状況確認中"
             venues[str(venue_no)] = {
