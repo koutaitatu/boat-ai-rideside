@@ -2317,6 +2317,18 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             }
         except (KeyError, TypeError, ValueError):
             preview = {"available": False, "note": "直前情報はまだ公開されていません。"}
+
+        # The UI renders the six-boat preview table only when preview.available is true.
+        # BOATERS fallback values live on race.boats, so expose their availability here too.
+        boaters_preview_available = any(
+            boat.exhibition_time is not None or boat.start_timing is not None
+            or boat.course_number is not None
+            for boat in race.boats
+        )
+        if boaters_preview_available:
+            preview["available"] = True
+            preview["source"] = "Boatrace Open API + BOATERS (直前情報)"
+            preview["note"] = "展示タイム・展示STはBOATERSから取得した値を含みます。取得できない項目は未取得のまま表示します。"
         return {
             "race": race.model_dump(),
             "preview": preview,
