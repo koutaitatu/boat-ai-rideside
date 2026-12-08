@@ -1123,7 +1123,19 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         fetched = 0
         checked_dates = set()
         for row_date, venue_code, race_no in rows:
-            race_date = str(row_date)
+            race_date = str(row_date or "").strip()
+            # Only request a results archive for a real calendar date in YYYYMMDD.
+            # Legacy/corrupt rows must not turn into malformed upstream URLs.
+            if not re.fullmatch(r"\\d{8}", race_date):
+                continue
+            try:
+                datetime.strptime(race_date, "%Y%m%d")
+                venue_number = int(venue_code)
+                race_number = int(race_no)
+            except (TypeError, ValueError):
+                continue
+            if venue_number not in range(1, 25) or race_number not in range(1, 13):
+                continue
             if race_date not in checked_dates:
                 checked_dates.add(race_date)
                 try:
@@ -1135,9 +1147,9 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     continue
             archive = self._results_payload_cache.get(race_date, {}).get("payload") or {}
             stadiums = ((archive.get("programs") or {}).get("stadiums") or {})
-            stadium = stadiums.get(str(venue_code)) or stadiums.get(str(int(venue_code)))
+            stadium = stadiums.get(str(venue_code)) or stadiums.get(str(venue_number))
             races = (stadium or {}).get("races") or {}
-            race = races.get(str(int(race_no))) or {}
+            race = races.get(str(race_number)) or {}
             result = race.get("result") if isinstance(race, dict) else None
             if not isinstance(result, dict):
                 continue
@@ -1150,7 +1162,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             }
             actual = self._extract_actual_order(result_data)
             if actual and len(actual) >= 3:
-                if self._save_race_result(race_date, str(venue_code), int(race_no), result_data):
+                if self._save_race_result(race_date, str(venue_code), race_number, result_data):
                     fetched += 1
         return {
             "fetched": fetched,
