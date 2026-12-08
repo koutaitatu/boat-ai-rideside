@@ -140,6 +140,7 @@ async def prediction_audit(
 ):
     # Return stored audit data immediately; refresh only a small batch after the response.
     status = provider.get_prediction_audit(limit)
+    status = await provider.enrich_prediction_audit_status(status)
     refresh_limit = min(limit, 5)
     if refresh_limit > 0:
         background_tasks.add_task(provider.refresh_boaters_results, refresh_limit)
