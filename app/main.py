@@ -163,11 +163,16 @@ async def racer_statistics(venue: str, race_no: int):
         raise HTTPException(status_code=502, detail=str(exc)) from exc
 
 @app.get("/api/venue/{venue}/races/today")
-async def venue_races_today(venue: str, date: str | None = None):
+async def venue_races_today(
+    venue: str,
+    background_tasks: BackgroundTasks,
+    date: str | None = None,
+):
     started = perf_counter()
     logger.info("RACE_LIST_START venue=%s date=%s", venue, date or "today")
     try:
         result = await provider.get_venue_races(venue, date)
+        background_tasks.add_task(provider.save_venue_race_results, result.get("date"), venue, result.get("races") or [])
         logger.info(
             "RACE_LIST_OK venue=%s date=%s races=%s elapsed=%.2fs",
             venue, result.get("date"), len(result.get("races") or []), perf_counter() - started
