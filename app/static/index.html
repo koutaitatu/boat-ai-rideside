@@ -250,8 +250,11 @@ function renderVenueTiles(){
     if(info?.title)button.title=String(info.title);
     button.addEventListener('click',()=>{
       document.getElementById('venue').value=code;
+      const targetRace=Number(info?.current_race)||Number(document.getElementById('race').value)||1;
+      document.getElementById('race').value=String(targetRace);
       updateVenueLabel();
       closeVenuePicker();
+      selectRaceAndLoad(targetRace,'boats');
     });
     grid.appendChild(button);
   });
