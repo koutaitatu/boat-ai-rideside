@@ -339,6 +339,7 @@ async def import_safari_odds(request: Request):
     key = (race_date, venue, race_no)
     safari_odds_cache[key] = {
         "odds": clean_odds,
+        "source": requested_source,
         "fetched_at": now,
         "expires_at": time.time() + 20 * 60,
     }
@@ -399,7 +400,7 @@ def get_safari_imported_odds(
         "date": today,
         "fetched_at": fetched_at,
         "race_odds_at": fetched_at,
-        "source": "BOAT RACE公式画面（Safari連携・保存データ）" if persisted else "BOAT RACE公式画面（Safari連携）",
+        "source": str((snapshot or persisted or {}).get("source") or "Safari連携（取得元未記録）"),
         "candidate_count": len(candidates),
         "official_total_count": len(odds_data),
         "priced_ticket_count": len(selected),
