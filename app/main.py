@@ -143,14 +143,14 @@ async def prediction_audit(
     archive_refresh = await provider.refresh_prediction_results_from_archive(limit)
     status = provider.get_prediction_audit(limit)
     status = await provider.enrich_prediction_audit_status(status)
-    refresh_limit = min(limit, 5)
+    refresh_limit = min(limit, 20)
     if refresh_limit > 0:
         background_tasks.add_task(provider.refresh_boaters_results, refresh_limit)
     status["archive_refresh"] = archive_refresh
     status["boaters_refresh"] = {
         "source": "BOATERS",
         "scheduled": refresh_limit,
-        "note": "保存済み検証結果を先に表示し、最新結果はバックグラウンドで更新します。",
+        "note": "保存済み検証結果を先に表示し、開催前のレースを除外し、終了したレースの結果をバックグラウンドで更新します。",
     }
     return status
 
