@@ -323,7 +323,7 @@ def aggregate_racer_history(rows: list[dict], racer_number: int, venue: int, rac
 class BoatRaceOpenAPIProvider(RaceDataProvider):
     """Unofficial public feed with a short in-process cache."""
 
-    def __init__(self, timeout: float = 8.0, cache_seconds: int = 600):
+    def __init__(self, timeout: float = 20.0, cache_seconds: int = 600):
         self.timeout = timeout
         # The upstream feed refreshes about every 10 minutes; cache one daily
         # payload across venue/race selections instead of downloading it repeatedly.
