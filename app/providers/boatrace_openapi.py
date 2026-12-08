@@ -634,6 +634,63 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         return {"fetched": fetched, "evaluated": evaluated, "source": "BOATERS",
                 "errors": errors[:10]}
 
+    async def refresh_prediction_results_from_archive(self, limit: int = 100):
+        """Import published finish orders for saved predictions from the public results archive."""
+        if not self._db_available:
+            return {"fetched": 0, "source": "Boatrace Open API Results v3"}
+        with self._db_connect() as db:
+            rows = db.execute("""
+                SELECT p.race_date, p.venue_code, p.race_no
+                FROM race_predictions p
+                LEFT JOIN race_evaluations e
+                  ON e.race_date=p.race_date AND e.venue_code=p.venue_code AND e.race_no=p.race_no
+                WHERE e.race_no IS NULL
+                ORDER BY p.race_date DESC, p.venue_code, p.race_no
+                LIMIT ?
+            """, (max(1, min(int(limit), 200)),)).fetchall()
+
+        dates = sorted({str(row[0]) for row in rows})
+        fetched = 0
+        for race_date in dates:
+            try:
+                archive = await self._load_results_payload(race_date)
+            except (httpx.HTTPError, ValueError, TypeError):
+                continue
+            by_key = {}
+            for entry in archive.get("results") or []:
+                if not isinstance(entry, dict):
+                    continue
+                try:
+                    key = (str(int(entry.get("stadium_number"))), int(entry.get("number")))
+                except (TypeError, ValueError):
+                    continue
+                by_key[key] = entry
+            for row_date, venue_code, race_no in rows:
+                if str(row_date) != race_date:
+                    continue
+                entry = by_key.get((str(venue_code), int(race_no)))
+                if not entry:
+                    continue
+                boats = entry.get("boats") or []
+                racers = []
+                for boat in boats:
+                    if not isinstance(boat, dict):
+                        continue
+                    racers.append({
+                        "entry_number": boat.get("racer_boat_number"),
+                        "place_number": boat.get("racer_place_number"),
+                        "name": boat.get("racer_name"),
+                    })
+                result_data = {
+                    "racers": racers,
+                    "payouts": entry.get("payouts") or {},
+                    "source": "Boatrace Open API Results v3 (非公式)",
+                }
+                if self._extract_actual_order(result_data):
+                    if self._save_race_result(race_date, str(venue_code), int(race_no), result_data):
+                        fetched += 1
+        return {"fetched": fetched, "source": "Boatrace Open API Results v3"}
+
     def get_prediction_audit(self, limit: int = 50):
         """Return recent predictions with result/evaluation state for manual diagnosis."""
         status = self.get_prediction_performance()
