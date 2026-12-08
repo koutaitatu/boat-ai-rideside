@@ -72,7 +72,7 @@ button.venue-tile.selected{background:#eaf1ff;border-color:#175cd3;color:#17417e
 .stats-table thead{background:#f1f4f8}
 .stats-table tbody th{text-align:left;white-space:nowrap}
 .stats-table small{display:block;color:#778196;font-size:11px}
-.racer-stats-panel{padding:12px;background:#f7f9fc;border-top:1px solid #e1e6ef;overflow-x:auto}.stats-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin:8px 0 12px}.stats-cell{background:#fff;border:1px solid #e2e7ef;border-radius:8px;padding:8px 5px;text-align:center}.stats-cell strong{display:block;font-size:18px}.stats-cell small{font-size:11px;color:#667085}.stats-table{width:100%;border-collapse:collapse;font-size:12px}.stats-table th,.stats-table td{padding:7px;border-bottom:1px solid #e2e7ef;text-align:center;white-space:nowrap}</style></head>
+.racer-stats-panel{padding:12px;background:#f7f9fc;border-top:1px solid #e1e6ef;overflow-x:auto}.stats-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin:8px 0 12px}.stats-cell{background:#fff;border:1px solid #e2e7ef;border-radius:8px;padding:8px 5px;text-align:center}.stats-cell strong{display:block;font-size:18px}.stats-cell small{font-size:11px;color:#667085}.stats-table{width:100%;border-collapse:collapse;font-size:12px}.stats-table th,.stats-table td{padding:7px;border-bottom:1px solid #e2e7ef;text-align:center;white-space:nowrap}\n.result-summary{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:10px 0}.result-kpi{background:#f1f5fb;border:1px solid #dfe7f2;border-radius:10px;padding:12px}.result-kpi small{display:block;color:#667085;font-size:12px}.result-kpi strong{display:block;font-size:21px;margin-top:4px;overflow-wrap:anywhere}.result-status{padding:12px;border-radius:10px;background:#fff5df;color:#815b00;font-weight:700;margin:10px 0}.result-status.good{background:#e8f7ee;color:#17633a}.result-status.bad{background:#feeceb;color:#9b2525}.ticket-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}.ticket-item{border:1px solid #e2e7ef;border-radius:9px;padding:9px;display:flex;justify-content:space-between;gap:8px;align-items:center}.ticket-item strong{font-size:16px}.ticket-item span{font-weight:700;color:#175cd3}.result-section{margin-top:14px}.result-section h3{font-size:15px;margin:0 0 8px}.result-detail{margin-top:12px}.result-detail summary{color:#175cd3;font-weight:600;cursor:pointer}@media(max-width:420px){.ticket-list{grid-template-columns:1fr}}</style></head>
 <body><div id="bootDiagnostic" style="position:sticky;top:0;z-index:10000;padding:8px 12px;background:#fff3cd;color:#664d03;border:1px solid #ffecb5;border-radius:8px;font-size:13px">BOAT AIを起動しています…</div><div class="wrap">
 <div class="card"><h1>🚤 BOAT AI — RIDE SIDE</h1><p class="muted">全国24場・全12R対応 / RIDE SIDE予想支援</p><div class="status">当日データは非公式APIから取得します。更新遅延・欠損があるため、必ず公式情報と照合してください。</div><p class="muted">データ提供：<a href="https://boatraceopenapi.github.io/" target="_blank" rel="noopener">Boatrace Open API（非公式）</a></p><p class="muted">当地勝率・ボート2連率も出走表から取得。選手個人のコース別成績は別途取得が必要です。</p></div>
 <nav class="main-tabs" aria-label="画面切り替え"><button type="button" class="main-tab active" data-tab="race" onclick="switchMainTab('race')">レース</button><button type="button" class="main-tab" data-tab="ai" onclick="switchMainTab('ai')">AI予想</button><button type="button" class="main-tab" data-tab="odds" onclick="switchMainTab('odds')">オッズ</button><button type="button" class="main-tab" data-tab="audit" onclick="switchMainTab('audit')">検証</button></nav>
@@ -626,6 +626,30 @@ async function loadOdds(skipHeadSelection=false){
     oddsFetchInProgress=false;
   }
 }
+function escHtml(value){return String(value??'').replace(/[&<>"]/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[ch]));}
+function renderAnalysis(data){
+ const root=document.getElementById('result');root.className='';root.innerHTML='';
+ const status=data.race_judgement?.status||'判定保留';
+ const statusClass=status.includes('条件クリア')?'good':status.includes('見送り')?'bad':'';
+ const statusBox=document.createElement('div');statusBox.className='result-status '+statusClass;statusBox.textContent=status+'：'+(data.race_judgement?.reason||'');root.append(statusBox);
+ const kpis=document.createElement('div');kpis.className='result-summary';
+ const metrics=[['頭候補', (data.heads||[]).map(x=>x+'号艇').join('・')||'—'],['買い目', (data.candidate_count??0)+'点'],['オッズ取得', (data.priced_ticket_count??0)+' / '+(data.candidate_count??0)+'点'],['合成オッズ', data.combined_odds==null?'算出不可':Number(data.combined_odds).toFixed(2)+'倍']];
+ metrics.forEach(([label,value])=>{const box=document.createElement('div');box.className='result-kpi';box.innerHTML='<small>'+escHtml(label)+'</small><strong>'+escHtml(value)+'</strong>';kpis.append(box)});root.append(kpis);
+ const heads=data.heads||[];
+ heads.forEach(h=>{
+  const axis=data.axis_by_head?.[String(h)]||[];
+  const section=document.createElement('section');section.className='result-section';
+  const title=document.createElement('h3');title.textContent=h+'号艇頭｜右隣軸 '+axis.join('・')+'号艇';section.append(title);
+  const items=(data.priced_candidates||[]).filter(x=>{const ticket=typeof x==='string'?x:(x.ticket||x.combination||x.bet||'');return ticket.startsWith(h+'-')});
+  const candidates=(data.rideside_candidates||[]).filter(x=>String(typeof x==='string'?x:(x.ticket||x.combination||x.bet||'')).startsWith(h+'-'));
+  const source=items.length?items:candidates;
+  if(!source.length){const p=document.createElement('p');p.className='muted';p.textContent='この頭の買い目データがありません。';section.append(p)}
+  else {const list=document.createElement('div');list.className='ticket-list';source.forEach(item=>{const ticket=typeof item==='string'?item:(item.ticket||item.combination||item.bet||'買い目');const odd=typeof item==='object'?(item.odds??item.odd??item.price):null;const div=document.createElement('div');div.className='ticket-item';div.innerHTML='<strong>'+escHtml(ticket)+'</strong><span>'+(odd==null?'オッズ未取得':escHtml(odd)+'倍')+'</span>';list.append(div)});section.append(list)}
+  root.append(section);
+ });
+ const note=document.createElement('p');note.className='muted';note.textContent='未取得オッズ：'+(data.missing_odds_count??'—')+'点。オッズが不足する場合は判定を保留します。';root.append(note);
+ const details=document.createElement('details');details.className='result-detail';const summary=document.createElement('summary');summary.textContent='詳細データ（JSON）を表示';const pre=document.createElement('pre');pre.textContent=JSON.stringify(data,null,2);details.append(summary,pre);root.append(details);
+}
 async function analyze(){
 const mode=document.getElementById('headMode').value;
 if(mode==='auto'){try{await chooseAiHeads()}catch(e){return}}
@@ -639,7 +663,7 @@ if(document.getElementById('oddsMode').value==='auto'){
 }
 const selected=getHeads();
 if(!selected.length){document.getElementById('result').textContent='頭候補を1艇以上選んでください。';return}
-const body={race:raceData(),heads:selected,odds:getOdds(),target_combined_odds:Number(document.getElementById('target').value||2)};try{const r=await fetch('/api/analyze',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});const data=await r.json();document.getElementById('result').textContent=JSON.stringify(data,null,2)}catch(e){document.getElementById('result').textContent='APIに接続できません。サーバー起動を確認してください。 '+e}}
+const body={race:raceData(),heads:selected,odds:getOdds(),target_combined_odds:Number(document.getElementById('target').value||2)};try{const r=await fetch('/api/analyze',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});const data=await r.json();renderAnalysis(data)}catch(e){document.getElementById('result').textContent='APIに接続できません。サーバー起動を確認してください。 '+e}}
 async function showAll(){let out=[];for(let h of getHeads()){const r=await fetch('/api/rideside/'+h);const d=await r.json();out.push(`頭${h} / 軸${d.axis.join(',')} / ${d.count}点\n${d.tickets.join('\n')}`)}document.getElementById('result').textContent=out.join('\n\n')}
 
 const ODDS_BOOKMARKLET = "javascript:(()=>{let s=document.createElement('script');s.src='https://boat-ai-rideside.onrender.com/static/odds-bookmarklet.js?v=5';document.head.appendChild(s)})()";
