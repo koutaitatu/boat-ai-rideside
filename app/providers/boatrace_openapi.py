@@ -644,13 +644,6 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             if not races:
                 continue
             result_count = sum(1 for race in races.values() if isinstance(race, dict) and race.get("result"))
-            # Collect all published results whenever the daily venue feed is refreshed.
-            for race_key, race_data in races.items():
-                if isinstance(race_data, dict) and race_data.get("result"):
-                    try:
-                        self._save_race_result(today, str(venue_no), int(race_key), race_data.get("result"))
-                    except (TypeError, ValueError):
-                        continue
             first_race = next((r for r in races.values() if isinstance(r, dict)), {})
             day_label = first_race.get("day_number_source") or first_race.get("day_number")
             title = first_race.get("title") or ""
@@ -663,6 +656,17 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             }
         return {"date": today, "venues": venues, "source": "Boatrace Open API (非公式)", "warning": "開催状況は公開データの反映に遅れや欠損がある場合があります。"}
 
+
+    def save_venue_race_results(self, race_date: str, venue: str, races: list[dict]):
+        """Persist published results after the race-list response has been sent."""
+        for race in races or []:
+            result_data = race.get("result_data") if isinstance(race, dict) else None
+            race_no = race.get("race_no") if isinstance(race, dict) else None
+            if result_data and race_no:
+                try:
+                    self._save_race_result(race_date, str(venue), int(race_no), result_data)
+                except (TypeError, ValueError):
+                    continue
 
     async def get_venue_races(self, venue: str, race_date: str | None = None):
         """Return the selected date's race list and six-entry lineups."""
@@ -706,8 +710,6 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 entry["exhibition_time"] = preview_entry.get("exhibition_time")
                 entry["start_timing"] = preview_entry.get("start_timing")
             result_data = race_data.get("result")
-            if result_data:
-                self._save_race_result(today, str(stadium_no), int(race_key), result_data)
             result.append({
                 "race_no": int(race_key),
                 "title": race_data.get("title") or "",
