@@ -334,6 +334,18 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     )
                 """)
                 db.execute("""
+                    CREATE TABLE IF NOT EXISTS odds_background_watchlist (
+                        race_date TEXT NOT NULL,
+                        venue_code TEXT NOT NULL,
+                        race_no INTEGER NOT NULL,
+                        heads_json TEXT NOT NULL,
+                        created_at REAL NOT NULL,
+                        last_success TEXT,
+                        last_error TEXT,
+                        PRIMARY KEY (race_date, venue_code, race_no)
+                    )
+                """)
+                db.execute("""
                     CREATE TABLE IF NOT EXISTS race_odds_snapshots (
                         race_date TEXT NOT NULL,
                         venue_code TEXT NOT NULL,
@@ -428,6 +440,54 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         except Exception as exc:
             logger.warning("ODDS_SNAPSHOT_READ_FAILED: %s", str(exc)[:240])
             return None
+
+    def save_odds_watch(self, race_date: str, venue: int, race_no: int, watch: dict):
+        if not self._db_available:
+            return False
+        try:
+            with self._db_connect() as db:
+                db.execute("""
+                    INSERT INTO odds_background_watchlist
+                    (race_date, venue_code, race_no, heads_json, created_at, last_success, last_error)
+                    VALUES (?, ?, ?, ?, ?, ?, ?)
+                    ON CONFLICT (race_date, venue_code, race_no) DO UPDATE SET
+                    heads_json=excluded.heads_json, created_at=excluded.created_at,
+                    last_success=excluded.last_success, last_error=excluded.last_error
+                """, (race_date, f"{venue:02d}", race_no, json.dumps(watch.get("heads", [])),
+                      float(watch.get("created_at", time.time())), watch.get("last_success"), watch.get("last_error")))
+            return True
+        except Exception as exc:
+            logger.warning("ODDS_WATCH_SAVE_FAILED: %s", str(exc)[:240])
+            return False
+
+    def load_odds_watches(self, race_date: str):
+        if not self._db_available:
+            return []
+        try:
+            with self._db_connect() as db:
+                db.row_factory = sqlite3.Row
+                rows = db.execute("""
+                    SELECT venue_code, race_no, heads_json, created_at, last_success, last_error
+                    FROM odds_background_watchlist WHERE race_date=?
+                """, (race_date,)).fetchall()
+            return [{"venue": int(row["venue_code"]), "race_no": int(row["race_no"]),
+                     "heads": json.loads(row["heads_json"]), "created_at": float(row["created_at"]),
+                     "last_success": row["last_success"], "last_error": row["last_error"]} for row in rows]
+        except Exception as exc:
+            logger.warning("ODDS_WATCH_LOAD_FAILED: %s", str(exc)[:240])
+            return []
+
+    def delete_odds_watch(self, race_date: str, venue: int, race_no: int):
+        if not self._db_available:
+            return False
+        try:
+            with self._db_connect() as db:
+                db.execute("DELETE FROM odds_background_watchlist WHERE race_date=? AND venue_code=? AND race_no=?",
+                           (race_date, f"{venue:02d}", race_no))
+            return True
+        except Exception as exc:
+            logger.warning("ODDS_WATCH_DELETE_FAILED: %s", str(exc)[:240])
+            return False
 
     def _save_history_rows(self, racer_number: int, rows: list[dict]):
         if not self._db_available:
