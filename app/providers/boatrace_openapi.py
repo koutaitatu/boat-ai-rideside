@@ -2,6 +2,7 @@ import asyncio
 import csv
 import io
 import json
+import logging
 import os
 import re
 import sqlite3
@@ -17,6 +18,8 @@ from ..models import Boat, Race
 from ..rideside import candidate_tickets
 from .base import RaceDataProvider, ProviderNotConfigured
 
+
+logger = logging.getLogger("boat_ai.odds_storage")
 
 BASE_URL = "https://boatraceopenapi.github.io/api/v1"
 
