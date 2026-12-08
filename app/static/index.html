@@ -314,7 +314,7 @@ async function showRaceResult(race){
   order.textContent=race.actual_order&&race.actual_order.length>=3?'着順：'+race.actual_order.join(' - ')+'（艇番）':'着順データを確認中…';
   panel.append(order);
   const payoutBox=document.createElement('div');payoutBox.style.marginTop='10px';payoutBox.textContent='3連単払戻・人気を取得中…';panel.append(payoutBox);
-  const source=document.createElement('p');source.className='muted';source.textContent='出典：艇愛ボートレースDB（公式競走成績ファイル由来）';panel.append(source);
+  const source=document.createElement('p');source.className='muted';source.append('出典：');const sourceLink=document.createElement('a');sourceLink.href='https://boatrace-db.jp/';sourceLink.target='_blank';sourceLink.rel='noopener';sourceLink.textContent='艇愛ボートレースDB';source.append(sourceLink,'（公式競走成績ファイル由来）');panel.append(source);
   const card=document.querySelector('.daily-race[data-race="'+race.race_no+'"]');
   card.append(panel);panel.scrollIntoView({behavior:'smooth',block:'nearest'});
   try{
