@@ -57,17 +57,40 @@ class _BoatersTableParser(HTMLParser):
             self.row = None
 
     def finish_order(self):
-        found = []
-        for row in self.rows:
-            if len(row) < 2:
-                continue
+        def number(value):
             try:
-                rank = int(row[0].strip())
-                lane = int(row[1].strip())
+                text = str(value).strip().translate(str.maketrans("０１２３４５６７８９", "0123456789"))
+                return int(text) if text.isdigit() else None
             except (TypeError, ValueError):
-                continue
+                return None
+
+        # Prefer the explicit result-table headers. BOATERS pages also contain
+        # other numeric tables (e.g. start information), so fixed columns can
+        # silently turn lane order into finish order.
+        rank_index = lane_index = None
+        header_row_index = None
+        for index, row in enumerate(self.rows):
+            labels = [str(cell).strip() for cell in row]
+            rank_index = next((i for i, label in enumerate(labels) if "着" in label), None)
+            lane_index = next((i for i, label in enumerate(labels) if "枠" in label), None)
+            if rank_index is not None and lane_index is not None:
+                header_row_index = index
+                break
+
+        found = []
+        source_rows = self.rows[header_row_index + 1:] if header_row_index is not None else self.rows
+        for row in source_rows:
+            if rank_index is not None and lane_index is not None:
+                if max(rank_index, lane_index) >= len(row):
+                    continue
+                rank, lane = number(row[rank_index]), number(row[lane_index])
+            else:
+                if len(row) < 2:
+                    continue
+                rank, lane = number(row[0]), number(row[1])
             if rank in range(1, 7) and lane in range(1, 7):
-                found.append((rank, lane))
+                if not any(existing_rank == rank or existing_lane == lane for existing_rank, existing_lane in found):
+                    found.append((rank, lane))
         found.sort()
         if len(found) < 3:
             return None
@@ -485,6 +508,14 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     return False
                 heads = json.loads(row[0])
                 tickets = json.loads(row[1] or "[]")
+                # Older saved predictions predate predicted_tickets_json.
+                # Rebuild their exact RIDE SIDE combinations from the stored heads.
+                if not tickets and heads:
+                    tickets = candidate_tickets([int(head) for head in heads])
+                    db.execute(
+                        "UPDATE race_predictions SET predicted_tickets_json=? WHERE race_date=? AND venue_code=? AND race_no=?",
+                        (json.dumps(tickets, ensure_ascii=False), race_date, str(venue), int(race_no))
+                    )
                 top_head_hit = bool(heads and heads[0] == actual[0])
                 candidate_head_hit = bool(heads and actual[0] in heads)
                 rideside_hit = actual_ticket in set(tickets)
