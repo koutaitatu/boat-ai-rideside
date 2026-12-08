@@ -84,8 +84,8 @@ body.venue-picker-open{overflow:hidden}
 .preview-table thead{background:#f4f6fa;color:#526078}
 .preview-lane{font-weight:700}
 .preview-note{font-size:12px;color:#667085;line-height:1.5}
-.main-tabs{position:sticky;top:0;z-index:100;background:rgba(244,246,250,.96);backdrop-filter:blur(10px);display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px;padding:9px 0;margin:0 0 10px}
-.main-tab{background:#e8eef8;color:#17417e;padding:11px 5px;border:1px solid #d3deee;border-radius:10px;font-size:14px}
+.main-tabs{position:sticky;top:0;z-index:100;background:rgba(244,246,250,.96);backdrop-filter:blur(10px);display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px;padding:9px 0;margin:0 0 10px;width:100%;max-width:100%;min-width:0;box-sizing:border-box;overflow:hidden}
+.main-tab{background:#e8eef8;color:#17417e;padding:11px 2px;border:1px solid #d3deee;border-radius:10px;font-size:clamp(10px,3.2vw,14px);min-width:0;width:100%;max-width:100%;box-sizing:border-box;white-space:nowrap;letter-spacing:-.04em;overflow:hidden;text-overflow:clip}
 .main-tab.active{background:#175cd3;color:#fff;border-color:#175cd3}
 [data-panel][hidden]{display:none!important}
 .race-pagination{display:flex;align-items:center;justify-content:center;gap:7px;flex-wrap:wrap;margin:12px 0 4px}
