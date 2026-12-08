@@ -1735,6 +1735,12 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         if parsed_date > today or (today - parsed_date).days > 30:
             raise ProviderNotConfigured("取得対象は今日から過去30日以内にしてください。")
 
+        # A prior page load may have cached this date before races finished.
+        # Always bypass that cache for an explicit bulk import so newly published
+        # results are visible immediately when the user taps the import button.
+        results_cache = getattr(self, "_results_payload_cache", None)
+        if isinstance(results_cache, dict):
+            results_cache.pop(target, None)
         payload = await self._load_results_payload(target)
         stadiums = ((payload.get("programs") or {}).get("stadiums") or {})
         saved = evaluated = skipped = 0
