@@ -690,7 +690,9 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     item["state"] = "schedule_unknown"
                 item["scheduled_close"] = closed or None
             except (httpx.HTTPError, ValueError, TypeError, AttributeError):
-                item["state"] = "waiting_result"
+                # Schedule lookup failed: keep the state neutral instead of
+                # asserting that the race has started or is awaiting a result.
+                item["state"] = "schedule_unknown"
         return status
 
     def get_prediction_performance(self):
