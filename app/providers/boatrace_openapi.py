@@ -1500,11 +1500,6 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 logger.warning("RACE_DATA_STALE_CACHE_FALLBACK date=%s error=%s", date, str(last_error)[:180])
                 return stale_same_date
             raise ProviderNotConfigured(f"公開データを取得できませんでした（再試行後）: {last_error}") from last_error
-            self._payload = payload
-            self._payload_date = date
-            self._loaded_at = monotonic()
-            return payload
-
     async def _load(
         self, venue: str, race_no: int, race_date: str | None = None,
         force_refresh: bool = False,
