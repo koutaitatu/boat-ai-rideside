@@ -115,7 +115,7 @@ body.venue-picker-open{overflow:hidden}
 <div class="race-tabs" id="raceTabs" role="group" aria-label="レース番号">
 <button type="button" class="race-tab" data-race="1" onclick="selectRaceAndLoad(1,'boats')">1R</button><button type="button" class="race-tab" data-race="2" onclick="selectRaceAndLoad(2,'boats')">2R</button><button type="button" class="race-tab" data-race="3" onclick="selectRaceAndLoad(3,'boats')">3R</button><button type="button" class="race-tab" data-race="4" onclick="selectRaceAndLoad(4,'boats')">4R</button><button type="button" class="race-tab" data-race="5" onclick="selectRaceAndLoad(5,'boats')">5R</button><button type="button" class="race-tab" data-race="6" onclick="selectRaceAndLoad(6,'boats')">6R</button><button type="button" class="race-tab" data-race="7" onclick="selectRaceAndLoad(7,'boats')">7R</button><button type="button" class="race-tab" data-race="8" onclick="selectRaceAndLoad(8,'boats')">8R</button><button type="button" class="race-tab" data-race="9" onclick="selectRaceAndLoad(9,'boats')">9R</button><button type="button" class="race-tab active" data-race="10" onclick="selectRaceAndLoad(10,'boats')">10R</button><button type="button" class="race-tab" data-race="11" onclick="selectRaceAndLoad(11,'boats')">11R</button><button type="button" class="race-tab" data-race="12" onclick="selectRaceAndLoad(12,'boats')">12R</button>
 </div></div>
-<div class="card" id="dailyRaceCard" data-panel="race"><div class="race-list-head"><h2 id="dailyRaceTitle">本日のレース一覧</h2><button type="button" class="secondary" onclick="refreshRaceData()">更新</button></div><div class="race-date-controls" style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;margin:10px 0;align-items:end"><div style="grid-column:1/-1;min-width:0"><label for="raceDate">表示日</label><input id="raceDate" type="date" onchange="onRaceDateChange()" style="width:100%;min-width:0;box-sizing:border-box"></div><button type="button" class="secondary" style="width:100%;min-width:0" onclick="setRaceDate(0)">当日</button><button type="button" class="secondary" style="width:100%;min-width:0" onclick="setRaceDate(-1)">前日</button></div><p class="muted" id="dailyRaceStatus">当日のレース情報を自動取得します。</p><div id="venueFinishSummary" class="status" style="margin:8px 0" aria-live="polite">開催状況を公式進行情報から確認します。</div><div id="dailyRaceList"></div><div id="racePagination" class="race-pagination" aria-label="レース一覧ページ"></div></div>
+<div class="card" id="dailyRaceCard" data-panel="race"><div class="race-list-head"><h2 id="dailyRaceTitle">本日のレース一覧</h2><div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="secondary" onclick="refreshRaceData()">更新</button><button type="button" class="secondary" id="importFinishedResultsButton" onclick="importFinishedResults()">終了結果を全場保存</button></div></div><p class="muted" id="bulkResultsStatus" aria-live="polite">終了したレースの結果を全場まとめて保存し、過去の予想を検証できます。</p><div class="race-date-controls" style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;margin:10px 0;align-items:end"><div style="grid-column:1/-1;min-width:0"><label for="raceDate">表示日</label><input id="raceDate" type="date" onchange="onRaceDateChange()" style="width:100%;min-width:0;box-sizing:border-box"></div><button type="button" class="secondary" style="width:100%;min-width:0" onclick="setRaceDate(0)">当日</button><button type="button" class="secondary" style="width:100%;min-width:0" onclick="setRaceDate(-1)">前日</button></div><p class="muted" id="dailyRaceStatus">当日のレース情報を自動取得します。</p><div id="venueFinishSummary" class="status" style="margin:8px 0" aria-live="polite">開催状況を公式進行情報から確認します。</div><div id="dailyRaceList"></div><div id="racePagination" class="race-pagination" aria-label="レース一覧ページ"></div></div>
 <div class="card" id="historicalStatsCard" data-panel="race"><h2>実績データ・3連対率</h2><p class="muted" id="historicalStatsStatus">レース一覧の「連対率・展開」を押すと、6艇の過去成績を表示します。</p><div id="historicalStatsTable"></div><p class="muted">データ提供：<a href="https://boatrace-db.jp/" target="_blank" rel="noopener">艇愛ボートレースDB</a>（日次更新・非公式集計）</p></div>
 <div id="venueModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="venueModalTitle" onclick="if(event.target===this)closeVenuePicker()">
 <div class="venue-modal"><div class="modal-head"><h2 id="venueModalTitle">競艇場を選択</h2><button type="button" class="modal-close" onclick="closeVenuePicker()" aria-label="閉じる">×</button></div><div class="venue-filter" role="group" aria-label="開催場の絞り込み"><button type="button" class="active" data-venue-filter="active" onclick="setVenueFilter('active')">開催中 <span id="venueActiveCount">(0)</span></button><button type="button" data-venue-filter="today" onclick="setVenueFilter('today')">本日開催 <span id="venueTodayCount">(0)</span></button><button type="button" data-venue-filter="all" onclick="setVenueFilter('all')">すべて (24)</button></div><p class="muted venue-help">全国24場から選択してください</p><div id="venueGrid" class="venue-grid"></div></div></div>
@@ -407,6 +407,25 @@ async function refreshRaceProgress(){
   }
 }
 
+async function importFinishedResults(){
+  const button=document.getElementById('importFinishedResultsButton');
+  const status=document.getElementById('bulkResultsStatus');
+  const dateInput=document.getElementById('raceDate');
+  const date=(dateInput?.value||localDateString()).replaceAll('-','');
+  if(button)button.disabled=true;
+  if(status)status.textContent='全競艇場の終了結果を取得・保存しています…';
+  try{
+    const response=await fetch('/api/results/import-finished?date='+encodeURIComponent(date),{method:'POST'});
+    const data=await response.json();
+    if(!response.ok)throw new Error(data.detail||'結果の一括保存に失敗しました');
+    const venues=Number(data.venues_with_results||0);
+    const saved=Number(data.saved_races||0);
+    const evaluated=Number(data.evaluated_predictions||0);
+    if(status)status.textContent='保存完了：'+venues+'場／'+saved+'レース。過去予想の検証 '+evaluated+'件。未公開・欠損 '+Number(data.skipped_or_unavailable||0)+'件は保存対象外です。';
+  }catch(error){
+    if(status)status.textContent='取得できませんでした：'+(error?.message||String(error));
+  }finally{if(button)button.disabled=false}
+}
 async function loadVenueRaces(){
   const requestId=++raceLoadRequestId;
   const venue=document.getElementById('venue').value;
