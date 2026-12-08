@@ -6,7 +6,7 @@
     }
     var params=new URLSearchParams(location.search);
     var date=params.get("hd"), venue=params.get("jcd"), raceNo=params.get("rno");
-    if(!/^\\d{8}$/.test(date||"")||!/^\\d{1,2}$/.test(venue||"")||!/^\\d{1,2}$/.test(raceNo||"")){
+    if(!/^\d{8}$/.test(date||"")||!/^\d{1,2}$/.test(venue||"")||!/^\d{1,2}$/.test(raceNo||"")){
       alert("公式オッズ画面のURLから日付・競艇場・レース番号を読み取れませんでした。");return;
     }
     var cells=Array.prototype.slice.call(document.querySelectorAll("td.oddsPoint"));
@@ -17,7 +17,7 @@
     var odds={};
     for(var i=0;i<120;i++){
       var raw=(cells[i].textContent||"").replace(/,/g,"").trim();
-      if(/^\\d+(?:\\.\\d+)?$/.test(raw) && Number(raw)>=1) odds[order[i]]=Number(raw);
+      if(/^\d+(?:\.\d+)?$/.test(raw) && Number(raw)>=1) odds[order[i]]=Number(raw);
     }
     var count=Object.keys(odds).length;
     if(!count){alert("数値オッズが見つかりませんでした。発売前・締切後の可能性があります。");return;}
@@ -28,7 +28,7 @@
       alert(count+"件をBOAT AIへ送信しました。BOAT AIに戻り「今すぐ自動取得・更新」を押してください。");
     }).catch(function(){
       var lines=Object.keys(odds).map(function(ticket){return ticket+"="+odds[ticket]});
-      window.prompt("サーバー連携に失敗しました。この内容をコピーしてBOAT AIへ貼り付けてください。",lines.join("\\n"));
+      window.prompt("サーバー連携に失敗しました。この内容をコピーしてBOAT AIへ貼り付けてください。",lines.join("\n"));
     });
   } catch(e){ alert("取り込みエラー: "+e.message); }
 })();
