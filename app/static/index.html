@@ -52,6 +52,7 @@ button.venue-tile.selected.active-day{background:#eaf1ff;border:2px solid #2160d
 .venue-status{background:transparent;border-radius:0;padding:1px 0;min-height:0;font-size:11px;line-height:1.35;color:#667085}
 .venue-tile.finished .venue-status{color:#9299a4}
 .venue-tile .venue-day{font-size:12px;color:#26364f}
+.venue-tile .venue-deadline{font-size:12px;font-weight:800;color:#d34b36;line-height:1.3;margin-top:2px}
 .venue-tile .venue-grade{position:absolute;top:6px;left:6px;border-radius:5px;background:#6d8eaa;color:#fff;font-size:10px;font-weight:800;padding:3px 5px}
 .venue-tile .venue-grade.g1{background:#e99a16}
 @media(min-width:560px){.venue-grid{grid-template-columns:repeat(4,minmax(0,1fr));padding:14px;gap:10px}.venue-name{font-size:17px}}
@@ -230,10 +231,16 @@ function renderVenueTiles(){
     const status=info?String(info.status||'開催あり'):(Object.keys(venueStatusData).length?'開催なし':'確認中…');
     const grade=String(info?.grade||'').toUpperCase();
     const gradeHtml=grade?'<span class="venue-grade '+(grade==='G1'?'g1':'')+'">'+escHtml(grade)+'</span>':'';
-    button.innerHTML=gradeHtml+'<span class="venue-name"></span><span class="venue-day"></span><span class="venue-status"></span>';
+    button.innerHTML=gradeHtml+'<span class="venue-name"></span><span class="venue-day"></span><span class="venue-status"></span><span class="venue-deadline"></span>';
     button.querySelector('.venue-name').textContent=name;
     button.querySelector('.venue-day').textContent=day;
     button.querySelector('.venue-status').textContent=status;
+    const deadlineNode=button.querySelector('.venue-deadline');
+    if(info?.current_deadline){
+      deadlineNode.textContent=(info.current_race?info.current_race+'R ':'')+'締切 '+info.current_deadline;
+    }else{
+      deadlineNode.textContent='';
+    }
     if(info?.title)button.title=String(info.title);
     button.addEventListener('click',()=>{
       document.getElementById('venue').value=code;
