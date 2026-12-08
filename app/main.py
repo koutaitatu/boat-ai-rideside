@@ -461,7 +461,9 @@ async def racer_statistics(venue: str, race_no: int):
     if race_no not in range(1, 13):
         raise HTTPException(status_code=422, detail="レース番号は1〜12で指定してください。")
     try:
-        return await provider.get_racer_statistics(venue, race_no)
+        # This endpoint serves all six racers in a race. The per-racer method
+        # requires (racer_number, venue, date), so use the race-level aggregator.
+        return await provider.get_race_statistics(venue, race_no)
     except ProviderNotConfigured as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
 
