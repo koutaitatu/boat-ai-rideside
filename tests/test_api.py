@@ -44,3 +44,13 @@ def test_venue_race_statistics_uses_race_level_aggregator(monkeypatch):
     response = client.get("/api/venue/15/race/10/statistics")
     assert response.status_code == 200
     assert response.json() == {"venue": 15, "race_no": 10, "racers": []}
+
+
+def test_race_statistics_alias_returns_same_six_racer_contract(monkeypatch):
+    async def fake_get_race_statistics(venue, race_no):
+        return {"venue": int(venue), "race_no": race_no, "racers": [{"boat": 1, "available": False}]}
+
+    monkeypatch.setattr(main_module.provider, "get_race_statistics", fake_get_race_statistics)
+    response = client.get("/api/race/15/10/statistics")
+    assert response.status_code == 200
+    assert response.json()["racers"][0]["boat"] == 1
