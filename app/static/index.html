@@ -328,11 +328,12 @@ function updateRacePagination(){
 }
 function goRacePage(page){racePage=page;updateRacePagination();document.getElementById("dailyRaceCard").scrollIntoView({behavior:"smooth",block:"start"})}
 function selectRace(number){
-  document.getElementById('race').value=number;
-  document.querySelectorAll('.race-tab').forEach(btn=>btn.classList.toggle('active',Number(btn.dataset.race)===number));
-  document.querySelectorAll('.daily-race').forEach(card=>card.classList.toggle('selected-race',Number(card.dataset.race)===number));
+  const raceNo=Math.max(1,Math.min(12,Number(number)||1));
+  document.getElementById('race').value=String(raceNo);
+  document.querySelectorAll('.race-tab').forEach(btn=>btn.classList.toggle('active',Number(btn.dataset.race)===raceNo));
+  document.querySelectorAll('.daily-race').forEach(card=>card.classList.toggle('selected-race',Number(card.dataset.race)===raceNo));
   const cards=[...document.getElementById("dailyRaceList").children];
-  const index=cards.findIndex(card=>Number(card.dataset.race)===number);
+  const index=cards.findIndex(card=>Number(card.dataset.race)===raceNo);
   if(index>=0){racePage=Math.floor(index/racesPerPage)+1;updateRacePagination()}
 }
 let raceLoadRequestId=0;
@@ -394,6 +395,12 @@ async function loadVenueRaces(){
     data.races.forEach(race=>{
       const card=document.createElement('section');card.className='daily-race';card.dataset.race=race.race_no;
       const head=document.createElement('div');head.className='daily-race-head';
+      head.style.cursor='pointer';
+      head.setAttribute('role','button');
+      head.setAttribute('tabindex','0');
+      head.setAttribute('aria-label',race.race_no+'Rを選択');
+      head.addEventListener('click',()=>selectRace(Number(race.race_no)));
+      head.addEventListener('keydown',event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();selectRace(Number(race.race_no));}});
       const title=document.createElement('div');
       title.innerHTML='<div class="daily-race-title">'+race.race_no+'R <span style="font-size:13px;color:#667085">'+(race.grade||'一般')+'</span></div><div class="daily-race-meta">'+(race.title||'')+' '+(race.closed_at?'締切 '+race.closed_at.slice(11,16):'')+'</div>';
       const badge=document.createElement('span');badge.className='muted race-progress';badge.dataset.race=String(race.race_no);badge.textContent=race.status||'開催状況確認中';head.append(title,badge);card.append(head);
