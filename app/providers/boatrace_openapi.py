@@ -660,7 +660,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 "errors": errors[:10]}
 
     async def refresh_prediction_results_from_archive(self, limit: int = 100):
-        """Import published finish orders for saved predictions from the public results archive."""
+        """Import published finish orders from the Results v3 programs/stadiums archive."""
         if not self._db_available:
             return {"fetched": 0, "source": "Boatrace Open API Results v3"}
         with self._db_connect() as db:
@@ -674,47 +674,44 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 LIMIT ?
             """, (max(1, min(int(limit), 200)),)).fetchall()
 
-        dates = sorted({str(row[0]) for row in rows})
         fetched = 0
-        for race_date in dates:
-            try:
-                archive = await self._load_results_payload(race_date)
-            except (httpx.HTTPError, ValueError, TypeError):
-                continue
-            by_key = {}
-            for entry in archive.get("results") or []:
-                if not isinstance(entry, dict):
-                    continue
+        checked_dates = set()
+        for row_date, venue_code, race_no in rows:
+            race_date = str(row_date)
+            if race_date not in checked_dates:
+                checked_dates.add(race_date)
                 try:
-                    key = (str(int(entry.get("stadium_number"))), int(entry.get("number")))
-                except (TypeError, ValueError):
+                    self._results_payload_cache[race_date] = {
+                        "payload": await self._load_results_payload(race_date),
+                        "loaded_at": monotonic(),
+                    }
+                except (httpx.HTTPError, ValueError, TypeError):
                     continue
-                by_key[key] = entry
-            for row_date, venue_code, race_no in rows:
-                if str(row_date) != race_date:
-                    continue
-                entry = by_key.get((str(venue_code), int(race_no)))
-                if not entry:
-                    continue
-                boats = entry.get("boats") or []
-                racers = []
-                for boat in boats:
-                    if not isinstance(boat, dict):
-                        continue
-                    racers.append({
-                        "entry_number": boat.get("racer_boat_number"),
-                        "place_number": boat.get("racer_place_number"),
-                        "name": boat.get("racer_name"),
-                    })
-                result_data = {
-                    "racers": racers,
-                    "payouts": entry.get("payouts") or {},
-                    "source": "Boatrace Open API Results v3 (非公式)",
-                }
-                if self._extract_actual_order(result_data):
-                    if self._save_race_result(race_date, str(venue_code), int(race_no), result_data):
-                        fetched += 1
-        return {"fetched": fetched, "source": "Boatrace Open API Results v3"}
+            archive = self._results_payload_cache.get(race_date, {}).get("payload") or {}
+            stadiums = ((archive.get("programs") or {}).get("stadiums") or {})
+            stadium = stadiums.get(str(venue_code)) or stadiums.get(str(int(venue_code)))
+            races = (stadium or {}).get("races") or {}
+            race = races.get(str(int(race_no))) or {}
+            result = race.get("result") if isinstance(race, dict) else None
+            if not isinstance(result, dict):
+                continue
+            racers = result.get("racers") or {}
+            if not isinstance(racers, (dict, list)):
+                continue
+            result_data = {
+                "result": result,
+                "source": "Boatrace Open API Results v3 (非公式)",
+            }
+            actual = self._extract_actual_order(result_data)
+            if actual and len(actual) >= 3:
+                if self._save_race_result(race_date, str(venue_code), int(race_no), result_data):
+                    fetched += 1
+        return {
+            "fetched": fetched,
+            "checked_dates": len(checked_dates),
+            "source": "Boatrace Open API Results v3",
+            "note": "結果v3の programs.stadiums.races.result を読み込みました。",
+        }
 
     def get_prediction_audit(self, limit: int = 50):
         """Return recent predictions with result/evaluation state for manual diagnosis."""
@@ -1149,8 +1146,12 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     else:
                         response.raise_for_status()
                         payload = response.json()
-                if not isinstance(payload, dict) or not isinstance(payload.get("results"), list):
-                    payload = {"results": []}
+                # Results v3 uses the same programs/stadiums/races hierarchy
+                # as the current API; it does not expose a top-level "results" list.
+                if not isinstance(payload, dict) or not isinstance(
+                    (payload.get("programs") or {}).get("stadiums"), dict
+                ):
+                    payload = {"programs": {"stadiums": {}}}
             except (httpx.HTTPError, ValueError):
                 payload = {"results": []}
             self._results_payload_cache[race_date] = {"payload": payload, "loaded_at": monotonic()}
