@@ -815,7 +815,7 @@ function renderAnalysis(data){
  const stakePanel=document.createElement('section');stakePanel.className='head-evidence';
  const stakeHeading=document.createElement('h3');stakeHeading.textContent='2倍以下・厚張り候補チェック';stakePanel.append(stakeHeading);
  const stakeStatus=document.createElement('div');stakeStatus.className='result-status '+(stake.status==='厚張り検討候補'?'good':stake.status==='見送り'?'bad':'');stakeStatus.textContent=(stake.status||'判定保留')+'：'+(stake.reason||'判定材料がありません。');stakePanel.append(stakeStatus);
- const stakeNote=document.createElement('p');stakeNote.className='muted';stakeNote.textContent='判定条件：合成オッズ2.0倍以下／全点オッズ取得／展示・ST各6艇分／選択した頭候補が暫定総合順位上位2艇。これは的中確率ではなく、賭け金を増やす保証でもありません。';stakePanel.append(stakeNote);root.append(stakePanel);
+ const stakeNote=document.createElement('p');stakeNote.className='muted';stakeNote.textContent='区分：1.00〜1.49倍＝慎重・低配当／1.50〜1.79倍＝厚張り検討／1.80〜2.00倍＝条件付き検討。判定には全点オッズ取得・展示／ST各6艇分・選択した頭候補が暫定総合順位上位2艇の条件も必要です。的中確率や回収を保証するものではありません。';stakePanel.append(stakeNote);root.append(stakePanel);
  const evidence=Array.isArray(data.head_evidence)?data.head_evidence:[];
  if(evidence.length){
   const panel=document.createElement('section');panel.className='head-evidence';
