@@ -641,6 +641,16 @@ function getHeads(){return [...heads.querySelectorAll('input:checked')].map(x=>N
 function setHeadChecks(values){heads.querySelectorAll('input').forEach(x=>{x.checked=values.includes(Number(x.value))})}
 async function chooseAiHeads(){
   const status=document.getElementById('headStatus');
+  const current=raceData().boats;
+  const named=current.filter(b=>String(b.racer||'').trim()).length;
+  const withStats=current.filter(b=>[b.racer_win_rate,b.local_win_rate,b.motor_win_rate,b.boat_win_rate].some(v=>Number(v)>0)).length;
+  if(named!==6 || withStats!==6){
+    setHeadChecks([]);
+    status.textContent='データ不足のためAI選定を停止：選手名 '+named+'/6、成績データ '+withStats+'/6。先に「当日データを取得」を再実行してください。';
+    const panel=document.getElementById('scenarioStatus');
+    if(panel) panel.innerHTML='<strong>展開確率（AI参考推定）</strong><p class="muted">6艇すべての選手名と成績データがそろっていないため算出を停止しました。欠損データを同点として扱いません。</p>';
+    return [];
+  }
   status.textContent='AIが6艇を分析中...';
   try{
     const count=Number(document.getElementById('aiCount').value||2);
@@ -744,10 +754,14 @@ async function loadLive(timeoutMs=30000){
   const controller=new AbortController();
   const timeoutId=setTimeout(()=>controller.abort(),timeoutMs);
   try{
-    const response=await fetch('/api/live/'+encodeURIComponent(venue)+'/'+encodeURIComponent(race),{signal:controller.signal});
+    const requestedDate=selectedRaceDate();
+    const response=await fetch('/api/live/'+encodeURIComponent(venue)+'/'+encodeURIComponent(race)+'?date='+encodeURIComponent(requestedDate)+'&refresh=true',{signal:controller.signal,cache:'no-store'});
     const data=await response.json();
     if(!response.ok) throw new Error(data.detail||'取得に失敗しました');
     const raceData=data.race;
+    if(!raceData || !Array.isArray(raceData.boats) || raceData.boats.length!==6){
+      throw new Error('出走表が6艇分そろっていません。日付・競艇場・レース番号を確認してください。');
+    }
     // The preview endpoint can expose racer data separately from the race-entry
     // objects. Merge it before populating inputs so the AI and preview table use
     // the same source values.
@@ -773,7 +787,12 @@ async function loadLive(timeoutMs=30000){
     }
     renderPreview(data.preview||{},raceData.boats||[]);
     // The ranking already uses exhibition time and ST when present; weather and course details are shown for review.
-    result.textContent='取得完了：'+raceData.boats.length+'艇。展示タイム・STは取得できた値をAIの暫定順位に反映します。3連単オッズは別途入力してください。\n'+(data.warning||'')+'\n必要に応じて頭候補を選び、「RIDE SIDE予想を作成」を押してください。';
+    const namedCount=raceData.boats.filter(b=>String(b.racer||'').trim()).length;
+    const statsCount=raceData.boats.filter(b=>[b.racer_win_rate,b.local_win_rate,b.motor_win_rate,b.boat_win_rate].some(v=>Number(v)>0)).length;
+    const missing=[];
+    if(namedCount!==6) missing.push('選手名 '+namedCount+'/6');
+    if(statsCount!==6) missing.push('成績データ '+statsCount+'/6');
+    result.textContent='取得完了：出走表6艇。選手名 '+namedCount+'/6、成績データ '+statsCount+'/6。'+(missing.length?'\\n不足：'+missing.join('・')+'。データがそろうまでAI自動選定は保留します。':'\\n6艇の選手名・成績を確認しました。')+'\\n展示タイム・STは公開後に取得します。3連単オッズは別途取得してください。\\n'+(data.warning||'');
   }catch(e){
     result.textContent=e.name==='AbortError'
       ? '当日データの取得が30秒でタイムアウトしました。公開データ側の応答が遅いため、入力済みデータでAI分析を続けます。'
