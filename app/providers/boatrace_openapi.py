@@ -783,13 +783,13 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                                 db.executemany("""INSERT INTO official_k_results
                                     (race_date,venue_code,race_no,boat_no,racer_number,racer_name,course_no,finish,
                                      motor_number,boat_number,exhibition_time,start_timing,source,collected_at)
-                                    VALUES(?,?,0,?,?,?,?,?,?,?,?,?,'BOAT RACE公式Kファイル',?)
+                                    VALUES(?,?,?,?,?,?,?,?,?,?,?,?, 'BOAT RACE公式Kファイル',?)
                                     ON CONFLICT(race_date,venue_code,race_no,boat_no,racer_number) DO UPDATE SET
                                     racer_name=excluded.racer_name,course_no=excluded.course_no,finish=excluded.finish,
                                     motor_number=excluded.motor_number,boat_number=excluded.boat_number,
                                     exhibition_time=excluded.exhibition_time,start_timing=excluded.start_timing,
                                     collected_at=excluded.collected_at""",
-                                    [(day_text, row["venue"], row["boat"], row["racer_number"], row["racer_name"],
+                                    [(day_text, row["venue"], row["race_no"], row["boat"], row["racer_number"], row["racer_name"],
                                       row["course"], str(row["finish"]), row["motor_number"], row["boat_number"],
                                       row["exhibition_time"], row["start_timing"], collected) for row in parsed])
                                 db.execute("""INSERT INTO official_k_files(file_date,status,records_count,sha256,collected_at,note)
