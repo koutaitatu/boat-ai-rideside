@@ -1223,6 +1223,13 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 result_payload = json.loads(row["result_json"]) if row["result_json"] else None
                 actual = json.loads(row["actual_order_json"]) if row["actual_order_json"] else None
                 parsed = self._extract_actual_order(result_payload) if result_payload else None
+                ranking = json.loads(row["ranking_json"]) if row["ranking_json"] else []
+                if not isinstance(ranking, list):
+                    ranking = []
+                ranking = [entry for entry in ranking if isinstance(entry, dict) and entry.get("boat") in range(1, 7)]
+                actual_winner = (actual or parsed or [None])[0]
+                winner_rank = next((index + 1 for index, entry in enumerate(ranking)
+                                    if entry.get("boat") == actual_winner), None)
                 # A stale/incomplete result payload is not proof of a race result.
                 # Treat it as pending until a valid finish order can be parsed.
                 state = "evaluated" if actual else ("waiting_result" if result_payload else "waiting_result")
@@ -1236,6 +1243,9 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 status["items"].append({
                     "race_date": row["race_date"], "venue_code": row["venue_code"],
                     "race_no": row["race_no"], "predicted_heads": json.loads(row["heads_json"]),
+                    "predicted_ranking": [{"boat": entry.get("boat"), "score_percent": entry.get("score_percent")}
+                                          for entry in ranking],
+                    "actual_winner_predicted_rank": winner_rank,
                     "actual_order": actual or parsed, "head_hit": bool(row["head_hit"]) if row["head_hit"] is not None else None,
                     "head_candidate_hit": bool(row["head_candidate_hit"]) if row["head_candidate_hit"] is not None else None,
                     "rideside_hit": bool(row["rideside_hit"]) if row["rideside_hit"] is not None else None,
