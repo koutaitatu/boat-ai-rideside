@@ -436,10 +436,22 @@ async function loadVenueRaces(){
   const status=document.getElementById('dailyRaceStatus');
   const list=document.getElementById('dailyRaceList');
   const venueName=venueNames[Number(venue)]||('場コード'+venue);
-  status.textContent=venueName+'のレース情報を取得中…';list.innerHTML='';
+  status.textContent=venueName+'のレース情報を取得中…';
   try{
     const cacheKey=venue+':'+date;
     let data=venueRaceCache.get(cacheKey);
+    if(!data){
+      try{
+        const saved=localStorage.getItem('boatAiVenueRace:'+cacheKey);
+        if(saved){
+          const parsed=JSON.parse(saved);
+          if(parsed&&Array.isArray(parsed.races)&&parsed.races.length){
+            data={...parsed,savedAt:Date.now(),fromLocalCache:true};
+            venueRaceCache.set(cacheKey,data);
+          }
+        }
+      }catch(_){}
+    }
     if(!data || Date.now()-data.savedAt>600000){
       const controller=new AbortController();
       const timeoutId=setTimeout(()=>controller.abort(),90000);
@@ -449,6 +461,10 @@ async function loadVenueRaces(){
         if(!response.ok) throw new Error(data.detail||'取得に失敗しました');
         venueRaceCache.set(cacheKey,{...data,savedAt:Date.now()});
         data=venueRaceCache.get(cacheKey);
+        try{
+          const {savedAt,fromLocalCache,...persisted}=data;
+          localStorage.setItem('boatAiVenueRace:'+cacheKey,JSON.stringify(persisted));
+        }catch(_){}
       }finally{clearTimeout(timeoutId)}
     }
     if(requestId!==raceLoadRequestId || venue!==document.getElementById('venue').value || date!==selectedRaceDate()) return;
@@ -498,7 +514,8 @@ async function loadVenueRaces(){
     await refreshRaceProgress();
   }catch(error){
     if(requestId!==raceLoadRequestId) return;
-    status.textContent=venueName+'のレース一覧を取得できませんでした：'+(error.name==='AbortError'?'通信が90秒でタイムアウトしました':error.message)+'。更新ボタンでもう一度試してください。';
+    const savedText=data?.races?.length?' 保存済みのレース一覧を画面に残しています。':'';
+    status.textContent=venueName+'のレース一覧を取得できませんでした：'+(error.name==='AbortError'?'通信が90秒でタイムアウトしました':error.message)+'。'+savedText+' 通信が戻ったら「更新」を押してください。';
   }
 }
 
