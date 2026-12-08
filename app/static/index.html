@@ -208,7 +208,13 @@ function renderVenueTiles(){
   const grid=document.getElementById('venueGrid');
   if(!grid)return;
   const selected=Number(document.getElementById('venue').value);
-  const entries=Object.entries(venueNames);
+  const entries=Object.entries(venueNames).sort(([codeA],[codeB])=>{
+    const a=venueInfo(codeA),b=venueInfo(codeB);
+    const aActive=venueIsActive(a),bActive=venueIsActive(b);
+    if(aActive!==bActive)return aActive?-1:1;
+    const aTime=a?.current_deadline||'99:99',bTime=b?.current_deadline||'99:99';
+    return aTime.localeCompare(bTime);
+  });
   const activeCount=entries.filter(([code])=>venueIsActive(venueInfo(code))).length;
   const todayCount=entries.filter(([code])=>!!venueInfo(code)).length;
   const activeCountNode=document.getElementById('venueActiveCount');
@@ -257,16 +263,20 @@ function openVenuePicker(){
   document.body.classList.add('venue-picker-open');
   document.getElementById('venueModal').classList.add('show');
   setVenueFilter('active');
-  refreshVenueStatuses();
+  startVenueAutoRefresh();
 }
 function localDateString(offsetDays=0){const d=new Date();d.setDate(d.getDate()+offsetDays);return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')}
 function selectedRaceDate(){return (document.getElementById('raceDate')?.value||localDateString()).replaceAll('-','')}
 function setRaceDate(offsetDays){document.getElementById('raceDate').value=localDateString(offsetDays);onRaceDateChange()}
 function onRaceDateChange(){const v=document.getElementById('raceDate').value;document.getElementById('dailyRaceTitle').textContent=v===localDateString()?'本日のレース一覧':v===localDateString(-1)?'前日のレース一覧':v+'のレース一覧';racePage=1;refreshRaceData()}
 async function refreshRaceData(){await loadVenueRaces()}
+let venueRefreshTimer=null;
+let venueRefreshInFlight=false;
 async function refreshVenueStatuses(){
+  if(venueRefreshInFlight)return;
+  venueRefreshInFlight=true;
   try{
-    const response=await fetch('/api/venues/today?date='+selectedRaceDate(),{cache:'no-store'});
+    const response=await fetch('/api/venues/today?date='+selectedRaceDate()+'&refresh=1',{cache:'no-store'});
     const data=await response.json();
     if(!response.ok)throw new Error(data.detail||'開催情報を取得できません');
     venueStatusData=data.venues||{};
@@ -274,13 +284,24 @@ async function refreshVenueStatuses(){
     document.getElementById('venueModalTitle').textContent='競艇場を選択'+dateLabel;
     renderVenueTiles();
   }catch(error){
-    venueStatusData={};
-    document.getElementById('venueModalTitle').textContent='競艇場を選択（開催情報未取得）';
-    renderVenueTiles();
-    document.querySelectorAll('.venue-status').forEach(node=>node.textContent='情報未取得');
+    document.getElementById('venueModalTitle').textContent='競艇場を選択（更新失敗・再試行中）';
+    if(!Object.keys(venueStatusData).length)renderVenueTiles();
+  }finally{
+    venueRefreshInFlight=false;
   }
 }
-function closeVenuePicker(){document.getElementById('venueModal').classList.remove('show');document.body.classList.remove('venue-picker-open')}
+function startVenueAutoRefresh(){
+  if(venueRefreshTimer)clearInterval(venueRefreshTimer);
+  refreshVenueStatuses();
+  venueRefreshTimer=setInterval(()=>{
+    if(document.getElementById('venueModal')?.classList.contains('show'))refreshVenueStatuses();
+  },30000);
+}
+function closeVenuePicker(){
+  document.getElementById('venueModal').classList.remove('show');
+  document.body.classList.remove('venue-picker-open');
+  if(venueRefreshTimer){clearInterval(venueRefreshTimer);venueRefreshTimer=null;}
+}
 document.addEventListener('keydown',event=>{if(event.key==='Escape')closeVenuePicker()});
 
 function switchMainTab(name){
