@@ -325,15 +325,30 @@ async def start_background_odds_watch(request: Request):
 def get_background_odds_snapshot(venue: int, race_no: int):
     today = datetime.now(ZoneInfo("Asia/Tokyo")).strftime("%Y%m%d")
     key = (today, venue, race_no)
-    snapshot = background_odds_cache.get(key)
-    if not snapshot:
-        snapshot = provider.get_odds_snapshot(today, venue, race_no)
+    memory_snapshot = background_odds_cache.get(key)
+    saved_snapshot = provider.get_odds_snapshot(today, venue, race_no)
+    snapshot = memory_snapshot or saved_snapshot
+    if memory_snapshot and saved_snapshot:
+        try:
+            memory_time = datetime.fromisoformat(str(memory_snapshot.get("fetched_at") or ""))
+            saved_time = datetime.fromisoformat(str(saved_snapshot.get("fetched_at") or ""))
+            if saved_time > memory_time:
+                snapshot = saved_snapshot
+        except (TypeError, ValueError):
+            pass
     watch = odds_watchlist.get(key)
     if not snapshot:
         return {"available": False, "watching": bool(watch),
                 "last_error": watch.get("last_error") if watch else None}
+    fetched = snapshot.get("fetched_at") or snapshot.get("race_odds_at")
+    try:
+        age_seconds = max(0, int((datetime.now(ZoneInfo("Asia/Tokyo")) - datetime.fromisoformat(str(fetched))).total_seconds()))
+    except (TypeError, ValueError):
+        age_seconds = None
     return {**snapshot, "available": True, "watching": bool(watch),
-            "source": str(snapshot.get("source", "")) + "（サーバー定期確認）"}
+            "age_seconds": age_seconds,
+            "freshness": "fresh" if age_seconds is not None and age_seconds <= 180 else "stale_or_unknown",
+            "source": str(snapshot.get("source", ""))}
 
 
 @app.get("/api/odds/{venue}/{race_no}")
