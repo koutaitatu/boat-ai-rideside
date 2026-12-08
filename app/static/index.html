@@ -617,7 +617,8 @@ async function loadOdds(skipHeadSelection=false){
   const lines=Object.entries(mergedOdds).map(([ticket,odd])=>ticket+'='+odd);
     if(!lines.length) throw new Error('対象買い目のオッズが取得できませんでした');
     document.getElementById('odds').value=lines.join('\n');
-    const totalLine=data.official_total_count!=null?'公式オッズ取得：'+data.official_total_count+'/120点。':'公式全120点の取得数：未確認（取得元の対象買い目のみ確認）。';\n    status.textContent=totalLine+' RIDE SIDE対象：'+data.priced_ticket_count+'/'+data.candidate_count+'点。取得時刻 '+(data.race_odds_at||data.fetched_at)+'／'+data.source+'。対象未取得 '+data.missing_odds_count+'点。'+data.warning;
+    const totalLine=data.official_total_count!=null?'公式オッズ取得：'+data.official_total_count+'/120点。':'公式全120点の取得数：未確認（取得元の対象買い目のみ確認）。';
+    status.textContent=totalLine+' RIDE SIDE対象：'+data.priced_ticket_count+'/'+data.candidate_count+'点。取得時刻 '+(data.race_odds_at||data.fetched_at)+'／'+data.source+'。対象未取得 '+data.missing_odds_count+'点。'+data.warning;
     return true;
   }catch(e){
     status.textContent='自動取得できませんでした：'+e.message+' 手動入力に切り替えて入力できます。';
