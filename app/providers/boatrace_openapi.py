@@ -246,6 +246,78 @@ def parse_race_payload(payload: dict, stadium_no: int, race_no: int):
     return race, trifecta
 
 
+def aggregate_racer_history(rows: list[dict], racer_number: int, venue: int, race_date: str):
+    """Build consistent, real-result statistics from normalized historical starts."""
+    try:
+        target_date = datetime.strptime(race_date, "%Y%m%d").date()
+        stadium_no = int(venue)
+    except (TypeError, ValueError) as exc:
+        raise ProviderNotConfigured("集計対象の日付または競艇場コードが正しくありません。") from exc
+
+    ordered = sorted(
+        (row for row in rows if isinstance(row, dict) and row.get("date") and row["date"] < target_date),
+        key=lambda row: row["date"],
+        reverse=True,
+    )
+    cutoff = target_date - timedelta(days=183)
+    recent10 = ordered[:10]
+    recent6m = [row for row in ordered if cutoff <= row["date"]]
+    local = [
+        row for row in recent6m
+        if str(row.get("venue") or "").strip().zfill(2) == str(stadium_no).zfill(2)
+    ]
+
+    def normalized_lane(row):
+        raw = str(row.get("lane") or "").strip()
+        digits = "".join(ch for ch in raw if ch.isdigit())
+        return digits.lstrip("0") or ("0" if digits else "")
+
+    def rates(group):
+        starts = len(group)
+        if not starts:
+            return {"starts": 0, "win_rate": None, "top2_rate": None, "top3_rate": None}
+        # F/L/K/S disqualifications are starts, but never podium finishes.
+        places = []
+        for row in group:
+            value = row.get("place")
+            try:
+                place = int(value)
+            except (TypeError, ValueError):
+                place = None
+            places.append(place)
+        return {
+            "starts": starts,
+            "win_rate": round(sum(place == 1 for place in places) * 100 / starts, 1),
+            "top2_rate": round(sum(place in (1, 2) for place in places) * 100 / starts, 1),
+            "top3_rate": round(sum(place in (1, 2, 3) for place in places) * 100 / starts, 1),
+        }
+
+    lane_stats = {
+        str(lane): rates([row for row in recent6m if normalized_lane(row) == str(lane)])
+        for lane in range(1, 7)
+    }
+    return {
+        "racer_number": int(racer_number),
+        "as_of": max((row["date"] for row in ordered), default=None).strftime("%Y-%m-%d") if ordered else None,
+        "recent10": rates(recent10),
+        "recent6m": rates(recent6m),
+        "local_6m": rates(local),
+        "lane_6m": lane_stats,
+        "recent10_results": [
+            {
+                "date": row["date"].strftime("%Y-%m-%d"),
+                "place": row.get("place") if row.get("place") not in (None, "") else "事故等",
+                "venue": row.get("venue"),
+                "lane": row.get("lane"),
+            }
+            for row in recent10
+        ],
+        "source": "艇愛ボートレースDB",
+        "source_url": "https://boatrace-db.jp/",
+        "note": "CSVに含まれる着順データから集計。直近6か月は対象レース日から遡る183日。事故・失格等も出走数に含み、着順率には加算しません。データ提供元の更新は原則1日1回。",
+    }
+
+
 class BoatRaceOpenAPIProvider(RaceDataProvider):
     """Unofficial public feed with a short in-process cache."""
 
@@ -1611,19 +1683,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 for row in [*stored, *parsed]
             }
             parsed = sorted(merged.values(), key=lambda x: x["date"], reverse=True)
-        cutoff = datetime.strptime(race_date, "%Y%m%d").date() - timedelta(days=183)
-        recent10 = parsed[:10]
-        recent6m = [r for r in parsed if cutoff <= r["date"] < datetime.strptime(race_date, "%Y%m%d").date()]
-        local = [r for r in recent6m if r["venue"].zfill(2) == str(venue).zfill(2)]
-        def rates(group):
-            n=len(group)
-            if not n: return {"starts":0,"win_rate":None,"top2_rate":None,"top3_rate":None}
-            return {"starts":n,"win_rate":round(sum(r["place"]==1 for r in group)*100/n,1),"top2_rate":round(sum(r["place"]<=2 for r in group)*100/n,1),"top3_rate":round(sum(r["place"]<=3 for r in group)*100/n,1)}
-        lane_stats={}
-        for lane in range(1,7):
-            group=[r for r in recent6m if r["lane"]==str(lane)]
-            lane_stats[str(lane)]=rates(group)
-        result = {"racer_number":int(racer_number),"as_of":max(r["date"] for r in parsed).strftime("%Y-%m-%d"),"recent10":rates(recent10),"recent6m":rates(recent6m),"local_6m":rates(local),"lane_6m":lane_stats,"recent10_results":[{"date":r["date"].strftime("%Y-%m-%d"),"place":r["place"] if r["place"] is not None else "事故等","venue":r["venue"],"lane":r["lane"]} for r in recent10],"source":"艇愛ボートレースDB","source_url":"https://boatrace-db.jp/","note":"CSVに含まれる着順データから集計。直近6か月は対象レース日から遡る183日。データ提供元の更新は原則1日1回。"}
+        result = aggregate_racer_history(parsed, int(racer_number), int(venue), race_date)
         self._racer_stats_cache[cache_key] = {"saved_at": datetime.now(ZoneInfo("Asia/Tokyo")), "data": result}
         return result
 
