@@ -1873,89 +1873,10 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     close_dt = None
                 race["status"] = ("開催前" if now_jst < close_dt else "開催状況確認中") if close_dt else "開催時刻確認中"
 
-        # Start the optional official progress and historical result requests
-        # together. They are independent upstream feeds; awaiting them one after
-        # another unnecessarily adds both network delays to every first load.
-        official_progress_task = (
-            asyncio.create_task(self._load_official_race_progress(today))
-            if selected_day == now_jst.date() else None
-        )
-        results_payload_task = asyncio.create_task(self._load_results_payload(today))
-
-        # Use the official BOAT RACE venue progress to label races whose
-        # program feed has no usable closed_at value. The index is fetched once
-        # per date and cached, so this does not make one request per race.
-        if official_progress_task is not None:
-            try:
-                official_venues = await official_progress_task
-                official = official_venues.get(str(stadium_no))
-                if official:
-                    current_race = int(official["current_race"])
-                    progress = official.get("progress")
-                    current_status = {
-                        "発売開始前": "開催前",
-                        "発売中": "発売中",
-                        "レース中": "レース中",
-                        "終了": "結果待ち",
-                    }.get(progress, "開催状況確認中")
-                    for race in result:
-                        if race.get("has_result"):
-                            continue
-                        race_no = int(race["race_no"])
-                        if race_no > current_race:
-                            race["status"] = "開催前"
-                        elif race_no == current_race:
-                            race["status"] = current_status
-                        else:
-                            race["status"] = "結果待ち"
-                        race["official_progress"] = progress
-            except (httpx.HTTPError, ValueError, TypeError, KeyError):
-                # Keep the program-feed status if the official index is unavailable.
-                pass
-
-        # Overlay the dedicated historical results feed. The program feed may omit
-        # finished results; this feed provides actual finish order and payouts.
-        # Reuse the daily program payload already fetched above. The results
-        # endpoint resolves to the same date JSON, so downloading it again only
-        # duplicates the largest network request on every venue selection.
-        results_payload = await results_payload_task
-        result_rows = results_payload.get("results") or []
-        results_by_no = {
-            int(row.get("number")): row
-            for row in result_rows
-            if isinstance(row, dict)
-            and row.get("stadium_number") == stadium_no
-            and row.get("number") is not None
-        }
-        for race in result:
-            archived = results_by_no.get(race["race_no"])
-            if not archived:
-                continue
-            boats = archived.get("boats") or []
-            normalized_racers = [
-                {
-                    "entry_number": boat.get("racer_boat_number"),
-                    "place_number": boat.get("racer_place_number"),
-                    "name": boat.get("racer_name"),
-                    "number": boat.get("racer_number"),
-                    "course_number": boat.get("racer_course_number"),
-                    "start_timing": boat.get("racer_start_timing"),
-                }
-                for boat in boats if isinstance(boat, dict)
-            ]
-            normalized_result = {
-                "racers": normalized_racers,
-                "payouts": archived.get("payouts") or {},
-                "technique_number": archived.get("technique_number"),
-                "wind_speed": archived.get("wind_speed"),
-                "wave_height": archived.get("wave_height"),
-                "weather_number": archived.get("weather_number"),
-                "source": "Boatrace Open API for Results v3 (非公式)",
-            }
-            race["result_data"] = normalized_result
-            race["actual_order"] = self._extract_actual_order(normalized_result)
-            race["has_result"] = bool(race["actual_order"] or normalized_result["payouts"])
-            race["status"] = "結果確定" if race["has_result"] else race["status"]
+        # Keep the race-list response independent from optional upstream feeds.
+        # The official progress page can return 403/502 from hosted servers, and
+        # the historical results endpoint duplicates the program feed hierarchy.
+        # Race names, entries, preview and published results are already in payload.
         return {"date": today, "venue": stadium_no, "races": result, "source": "Boatrace Open API (非公式)", "results_source": "Boatrace Open API for Results v3 (非公式)", "warning": "結果データは約3時間間隔で更新されます。欠損・遅延の可能性があるため公式情報と照合してください。"}
 
 
