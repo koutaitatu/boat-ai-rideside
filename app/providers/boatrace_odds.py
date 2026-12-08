@@ -109,11 +109,18 @@ def parse_boaters_odds_html(html: str, stadium_no: int, race_no: int, heads: lis
                         values.append(number)
         return values
 
-    # The BOATERS 3連単 view is 6 first-place groups × 20 combinations.
-    # Require an exact 120-cell table so names, race numbers, and other odds
-    # categories cannot be silently misaligned into trifecta tickets.
-    matching = [odds_values(table) for table in parser.tables]
-    matching = [values for values in matching if len(values) == 120]
+    # BOATERS may render one 120-cell table or six first-place groups
+    # containing 20 combinations each. Reject ambiguous layouts rather than
+    # accidentally mixing 3連複/2連単 values into 3連単 tickets.
+    table_values = [odds_values(table) for table in parser.tables]
+    matching = [values for values in table_values if len(values) == 120]
+    if not matching:
+        groups = []
+        for start in range(max(0, len(table_values) - 5)):
+            window = table_values[start:start + 6]
+            if len(window) == 6 and all(len(values) == 20 for values in window):
+                groups.append([value for values in window for value in values])
+        matching = groups
     if len(matching) != 1:
         return None
 
