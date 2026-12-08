@@ -559,6 +559,15 @@ async def venue_race_statistics(venue: str, race_no: int):
     except ProviderNotConfigured as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
 
+@app.post("/api/results/import-finished")
+async def import_finished_race_results(date: str | None = None):
+    """Import every available completed-race result for one date and evaluate saved predictions."""
+    try:
+        return await provider.import_finished_results(date)
+    except ProviderNotConfigured as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+
 @app.get("/api/venue/{venue}/races/today")
 async def venue_races_today(
     venue: str,

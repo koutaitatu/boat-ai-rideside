@@ -990,6 +990,32 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     return order
         return None
 
+    @staticmethod
+    def _extract_trifecta_payout(data):
+        """Return the winning trifecta and dividend per 100 yen when published."""
+        if not isinstance(data, dict):
+            return None
+        result = data.get("result") if isinstance(data.get("result"), dict) else data
+        payouts = result.get("payouts") if isinstance(result, dict) else None
+        trifecta = payouts.get("trifecta") if isinstance(payouts, dict) else None
+        if not isinstance(trifecta, list):
+            return None
+        for item in trifecta:
+            if not isinstance(item, dict):
+                continue
+            combo = item.get("combination")
+            if not isinstance(combo, str):
+                continue
+            parts = combo.replace("－", "-").replace("−", "-").split("-")
+            try:
+                lanes = [int(x.strip()) for x in parts]
+                amount = int(item.get("payout", item.get("amount", item.get("refund"))))
+            except (TypeError, ValueError):
+                continue
+            if len(lanes) == 3 and len(set(lanes)) == 3 and all(x in range(1, 7) for x in lanes) and amount >= 0:
+                return {"combination": "-".join(map(str, lanes)), "payout_per_100": amount}
+        return None
+
     def _evaluate_saved_prediction(self, race_date, venue, race_no, result_data):
         actual = self._extract_actual_order(result_data)
         if not actual or len(actual) < 3:
@@ -1695,6 +1721,67 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     self._save_race_result(race_date, str(venue), int(race_no), result_data)
                 except (TypeError, ValueError):
                     continue
+
+    async def import_finished_results(self, race_date: str | None = None):
+        """Persist every published result for all venues on a date and evaluate saved predictions."""
+        if not self._db_available:
+            raise ProviderNotConfigured("結果の保存先DBが利用できません。Supabase PostgreSQLの接続を確認してください。")
+        target = race_date or datetime.now(ZoneInfo("Asia/Tokyo")).strftime("%Y%m%d")
+        try:
+            parsed_date = datetime.strptime(target, "%Y%m%d").date()
+        except (TypeError, ValueError) as exc:
+            raise ProviderNotConfigured("日付はYYYYMMDD形式で指定してください。") from exc
+        today = datetime.now(ZoneInfo("Asia/Tokyo")).date()
+        if parsed_date > today or (today - parsed_date).days > 30:
+            raise ProviderNotConfigured("取得対象は今日から過去30日以内にしてください。")
+
+        payload = await self._load_results_payload(target)
+        stadiums = ((payload.get("programs") or {}).get("stadiums") or {})
+        saved = evaluated = skipped = 0
+        venue_counts = {}
+        for venue_code, stadium in stadiums.items():
+            try:
+                venue_no = int(venue_code)
+            except (TypeError, ValueError):
+                continue
+            if venue_no not in range(1, 25) or not isinstance(stadium, dict):
+                continue
+            races = stadium.get("races") or {}
+            for race_key, race_data in races.items():
+                try:
+                    race_no = int(race_key)
+                except (TypeError, ValueError):
+                    continue
+                if race_no not in range(1, 13) or not isinstance(race_data, dict):
+                    continue
+                result_data = race_data.get("result")
+                if not result_data:
+                    skipped += 1
+                    continue
+                if self._save_race_result(target, str(venue_no), race_no, result_data):
+                    saved += 1
+                    venue_counts[str(venue_no)] = venue_counts.get(str(venue_no), 0) + 1
+                    actual = self._extract_actual_order(result_data)
+                    if actual:
+                        with self._db_connect() as db:
+                            check = db.execute(
+                                "SELECT 1 FROM race_evaluations WHERE race_date=? AND venue_code=? AND race_no=?",
+                                (target, str(venue_no), race_no),
+                            ).fetchone()
+                        if check:
+                            evaluated += 1
+                else:
+                    skipped += 1
+        return {
+            "date": target,
+            "source": "Boatrace Open API Results v3 (非公式公開結果フィード)",
+            "saved_races": saved,
+            "evaluated_predictions": evaluated,
+            "skipped_or_unavailable": skipped,
+            "venues_with_results": len(venue_counts),
+            "venue_race_counts": venue_counts,
+            "note": "公開結果が存在するレースのみ保存。予想履歴があるレースは実着順と照合して検証記録を更新します。未公開・欠損結果は推測しません。",
+        }
 
     async def get_venue_races(self, venue: str, race_date: str | None = None):
         """Return the selected date's race list and six-entry lineups."""

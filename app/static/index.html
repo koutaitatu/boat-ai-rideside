@@ -115,7 +115,7 @@ body.venue-picker-open{overflow:hidden}
 <div class="race-tabs" id="raceTabs" role="group" aria-label="レース番号">
 <button type="button" class="race-tab" data-race="1" onclick="selectRaceAndLoad(1,'boats')">1R</button><button type="button" class="race-tab" data-race="2" onclick="selectRaceAndLoad(2,'boats')">2R</button><button type="button" class="race-tab" data-race="3" onclick="selectRaceAndLoad(3,'boats')">3R</button><button type="button" class="race-tab" data-race="4" onclick="selectRaceAndLoad(4,'boats')">4R</button><button type="button" class="race-tab" data-race="5" onclick="selectRaceAndLoad(5,'boats')">5R</button><button type="button" class="race-tab" data-race="6" onclick="selectRaceAndLoad(6,'boats')">6R</button><button type="button" class="race-tab" data-race="7" onclick="selectRaceAndLoad(7,'boats')">7R</button><button type="button" class="race-tab" data-race="8" onclick="selectRaceAndLoad(8,'boats')">8R</button><button type="button" class="race-tab" data-race="9" onclick="selectRaceAndLoad(9,'boats')">9R</button><button type="button" class="race-tab active" data-race="10" onclick="selectRaceAndLoad(10,'boats')">10R</button><button type="button" class="race-tab" data-race="11" onclick="selectRaceAndLoad(11,'boats')">11R</button><button type="button" class="race-tab" data-race="12" onclick="selectRaceAndLoad(12,'boats')">12R</button>
 </div></div>
-<div class="card" id="dailyRaceCard" data-panel="race"><div class="race-list-head"><h2 id="dailyRaceTitle">本日のレース一覧</h2><button type="button" class="secondary" onclick="refreshRaceData()">更新</button></div><div class="race-date-controls" style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;margin:10px 0;align-items:end"><div style="grid-column:1/-1;min-width:0"><label for="raceDate">表示日</label><input id="raceDate" type="date" onchange="onRaceDateChange()" style="width:100%;min-width:0;box-sizing:border-box"></div><button type="button" class="secondary" style="width:100%;min-width:0" onclick="setRaceDate(0)">当日</button><button type="button" class="secondary" style="width:100%;min-width:0" onclick="setRaceDate(-1)">前日</button></div><p class="muted" id="dailyRaceStatus">当日のレース情報を自動取得します。</p><div id="venueFinishSummary" class="status" style="margin:8px 0" aria-live="polite">開催状況を公式進行情報から確認します。</div><div id="dailyRaceList"></div><div id="racePagination" class="race-pagination" aria-label="レース一覧ページ"></div></div>
+<div class="card" id="dailyRaceCard" data-panel="race"><div class="race-list-head"><h2 id="dailyRaceTitle">本日のレース一覧</h2><div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="secondary" onclick="refreshRaceData()">更新</button><button type="button" class="secondary" id="importFinishedResultsButton" onclick="importFinishedResults()">終了結果を全場保存</button></div></div><p class="muted" id="bulkResultsStatus" aria-live="polite">終了したレースの結果を全場まとめて保存し、過去の予想を検証できます。</p><div class="race-date-controls" style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;margin:10px 0;align-items:end"><div style="grid-column:1/-1;min-width:0"><label for="raceDate">表示日</label><input id="raceDate" type="date" onchange="onRaceDateChange()" style="width:100%;min-width:0;box-sizing:border-box"></div><button type="button" class="secondary" style="width:100%;min-width:0" onclick="setRaceDate(0)">当日</button><button type="button" class="secondary" style="width:100%;min-width:0" onclick="setRaceDate(-1)">前日</button></div><p class="muted" id="dailyRaceStatus">当日のレース情報を自動取得します。</p><div id="venueFinishSummary" class="status" style="margin:8px 0" aria-live="polite">開催状況を公式進行情報から確認します。</div><div id="dailyRaceList"></div><div id="racePagination" class="race-pagination" aria-label="レース一覧ページ"></div></div>
 <div class="card" id="historicalStatsCard" data-panel="race"><h2>実績データ・3連対率</h2><p class="muted" id="historicalStatsStatus">レース一覧の「連対率・展開」を押すと、6艇の過去成績を表示します。</p><div id="historicalStatsTable"></div><p class="muted">データ提供：<a href="https://boatrace-db.jp/" target="_blank" rel="noopener">艇愛ボートレースDB</a>（日次更新・非公式集計）</p></div>
 <div id="venueModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="venueModalTitle" onclick="if(event.target===this)closeVenuePicker()">
 <div class="venue-modal"><div class="modal-head"><h2 id="venueModalTitle">競艇場を選択</h2><button type="button" class="modal-close" onclick="closeVenuePicker()" aria-label="閉じる">×</button></div><div class="venue-filter" role="group" aria-label="開催場の絞り込み"><button type="button" class="active" data-venue-filter="active" onclick="setVenueFilter('active')">開催中 <span id="venueActiveCount">(0)</span></button><button type="button" data-venue-filter="today" onclick="setVenueFilter('today')">本日開催 <span id="venueTodayCount">(0)</span></button><button type="button" data-venue-filter="all" onclick="setVenueFilter('all')">すべて (24)</button></div><p class="muted venue-help">全国24場から選択してください</p><div id="venueGrid" class="venue-grid"></div></div></div>
@@ -407,6 +407,28 @@ async function refreshRaceProgress(){
   }
 }
 
+async function importFinishedResults(){
+  const button=document.getElementById('importFinishedResultsButton');
+  const status=document.getElementById('bulkResultsStatus');
+  const dateInput=document.getElementById('raceDate');
+  const date=(dateInput?.value||localDateString()).replaceAll('-','');
+  if(button)button.disabled=true;
+  if(status)status.textContent='全競艇場の終了結果を取得・保存しています…';
+  try{
+    const response=await fetch('/api/results/import-finished?date='+encodeURIComponent(date),{method:'POST'});
+    const data=await response.json();
+    if(!response.ok)throw new Error(data.detail||'結果の一括保存に失敗しました');
+    const venues=Number(data.venues_with_results||0);
+    const saved=Number(data.saved_races||0);
+    const evaluated=Number(data.evaluated_predictions||0);
+    const settled=applyImportedSettlements(date,data.settlements||[]);
+    renderFundDaily();
+    renderLocalBetSummary();
+    if(status)status.textContent='保存完了：'+venues+'場／'+saved+'レース。予想検証 '+evaluated+'件。資金配分の自動精算 '+settled.updated+'レース（払戻 '+settled.payout.toLocaleString()+'円）。未公開・欠損 '+Number(data.skipped_or_unavailable||0)+'件は対象外。';
+  }catch(error){
+    if(status)status.textContent='取得できませんでした：'+(error?.message||String(error));
+  }finally{if(button)button.disabled=false}
+}
 async function loadVenueRaces(){
   const requestId=++raceLoadRequestId;
   const venue=document.getElementById('venue').value;
@@ -1046,6 +1068,47 @@ function addFundRow(ticket,amount,odd){
 function fundRows(){return Array.from(document.querySelectorAll("#fundRows .fund-row")).map(row=>{const amount=Number(row.querySelector(".fund-amount").value)||0,rawOdd=row.querySelector(".fund-odd").value,odd=rawOdd===""?null:Number(rawOdd);return {ticket:row.querySelector(".fund-ticket").value.trim(),amount,odds:odd,estimated_return:odd!==null&&Number.isFinite(odd)&&odd>0?Math.round(amount*odd):null}}).filter(x=>x.ticket||x.amount||x.odds!==null)}
 function updateFundTotals(){const rows=[...document.querySelectorAll("#fundRows .fund-row")],items=fundRows(),s=items.reduce((a,x)=>a+x.amount,0),p=Number(document.getElementById("fundPayout").value)||0;rows.forEach(row=>{const amount=Number(row.querySelector(".fund-amount").value)||0,raw=row.querySelector(".fund-odd").value,odd=raw===""?null:Number(raw),out=row.querySelector(".fund-return-estimate");out.textContent=odd!==null&&Number.isFinite(odd)&&odd>0?(amount*odd).toLocaleString("ja-JP",{maximumFractionDigits:0})+"円":"—"});document.getElementById("fundStakeTotal").textContent=s.toLocaleString()+"円";document.getElementById("fundNet").textContent=(p-s>=0?"+":"")+(p-s).toLocaleString()+"円"}
 
+function applyImportedSettlements(date, settlements){
+ const list=readFund();let updated=0,totalPayout=0;
+ const byKey=new Map((settlements||[]).map(x=>[date+'-'+Number(x.venue_code)+'-'+Number(x.race_no),x]));
+ list.forEach(entry=>{
+   if(entry.date!==date)return;
+   const result=byKey.get(entry.key);
+   if(!result||!Array.isArray(result.actual_order)||result.actual_order.length<3||!result.trifecta)return;
+   const winning=result.trifecta.combination;
+   const dividend=Number(result.trifecta.payout_per_100);
+   if(!/^([1-6])-([1-6])-([1-6])$/.test(winning)||!Number.isFinite(dividend)||dividend<0)return;
+   const actual= result.actual_order.slice(0,3).join('-');
+   if(actual!==winning)return;
+   const tickets=Array.isArray(entry.tickets)?entry.tickets:[];
+   let payout=0,hasExact=false;
+   tickets.forEach(ticket=>{
+     const text=String(ticket.ticket||'').replace(/\s/g,'');
+     if(text===winning){
+       const amount=Math.max(0,Number(ticket.amount)||0);
+       payout+=Math.floor(amount*dividend/100);
+       hasExact=true;
+     }
+   });
+   // Only settle exact, explicitly recorded trifecta combinations; grouped patterns
+   // are not expanded because their stake semantics may be per-combination or total.
+   if(!hasExact)return;
+   entry.payout=payout;
+   entry.settlementSource='published-trifecta-result';
+   entry.settledAt=new Date().toISOString();
+   entry.actualOrder=result.actual_order;
+   updated++;totalPayout+=payout;
+ });
+ localStorage.setItem('boatAiFundRaces',JSON.stringify(list));
+ // Keep the secondary ledger aligned with the finance tab's canonical race records.
+ const ledger=readLocalBets();
+ list.filter(x=>x.date===date&&x.settlementSource==='published-trifecta-result').forEach(x=>{
+   const row={key:x.key,date:x.date,venue:x.venue,venueName:x.venueName||venueNames[x.venue],race:x.race,odds:x.odds,stake:x.stake,payout:x.payout,note:'結果データで自動精算'};
+   const i=ledger.findIndex(y=>y.key===x.key);if(i>=0)ledger[i]=row;else ledger.push(row);
+ });
+ localStorage.setItem(LOCAL_BET_KEY,JSON.stringify(ledger));
+ return {updated,payout:totalPayout};
+}
 function readFund(){try{return JSON.parse(localStorage.getItem("boatAiFundRaces")||"[]")}catch(e){return []}}
 function saveFundRace(){const date=document.getElementById("fundDate").value,venue=Number(document.getElementById("fundVenue").value),race=Number(document.getElementById("fundRace").value),tickets=fundRows(),stake=tickets.reduce((a,x)=>a+x.amount,0),payout=Number(document.getElementById("fundPayout").value)||0,odds=Number(document.getElementById("fundOdds").value)||null;if(!date||race<1||race>12||!stake||tickets.some(x=>!x.ticket)){alert("日付・レース・買い目・金額を入力してください");return}const key=date+"-"+venue+"-"+race,list=readFund(),entry={key,date,venue,venueName:venueNames[venue],race,odds,stake,payout,tickets};const idx=list.findIndex(x=>x.key===key);if(idx>=0){if(!confirm("同じレースの記録を上書きしますか？"))return;list[idx]=entry}else list.push(entry);localStorage.setItem("boatAiFundRaces",JSON.stringify(list));const ledger=readLocalBets(),record={key,date,venue,venueName:venueNames[venue],race,odds,stake,payout,note:"資金配分タブから保存"};const li=ledger.findIndex(x=>x.key===key);if(li>=0)ledger[li]=record;else ledger.push(record);localStorage.setItem(LOCAL_BET_KEY,JSON.stringify(ledger));renderFundDaily();renderLocalBetSummary();alert("保存しました")}
 function renderFundDaily(){const date=document.getElementById("fundSummaryDate").value,rows=readFund().filter(x=>x.date===date),s=rows.reduce((a,x)=>a+x.stake,0),p=rows.reduce((a,x)=>a+x.payout,0),net=p-s;document.getElementById("fundDailySummary").textContent=rows.length+"レース／購入 "+s.toLocaleString()+"円／払戻 "+p.toLocaleString()+"円／収支 "+(net>=0?"+":"")+net.toLocaleString()+"円／回収率 "+(s?(p/s*100).toFixed(1)+"%":"—");document.getElementById("fundDailyRows").textContent=rows.map(x=>venueNames[x.venue]+" "+x.race+"R："+(x.payout-x.stake>=0?"+":"")+(x.payout-x.stake).toLocaleString()+"円").join(" ／ ")}
@@ -1112,5 +1175,7 @@ document.getElementById('raceDate').value=localDateString();
 switchMainTab('race');
 window.__boatAiBootMessage?.("画面準備完了。レース情報を取得しています…");
 refreshRaceData().catch(error=>window.__boatAiBootMessage?.("レース一覧の読み込みエラー："+(error.message||error),true));
+// Automatically import and settle the selected day once when the app opens.
+importFinishedResults().catch(error=>{const status=document.getElementById("bulkResultsStatus");if(status)status.textContent="結果の自動取得は保留："+(error.message||error)+"（必要なら「終了結果を全場保存」を押してください）";});
 setInterval(refreshRaceProgress,60000);
 </script></body></html>
