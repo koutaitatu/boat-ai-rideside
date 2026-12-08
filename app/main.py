@@ -305,6 +305,7 @@ async def import_safari_odds(request: Request):
         race_no = int(payload.get("race_no"))
         race_date = str(payload.get("date", ""))
         raw_odds = payload.get("odds")
+        requested_source = str(payload.get("source") or "BOAT RACE公式画面（Safari連携）")
     except (UnicodeDecodeError, json.JSONDecodeError, TypeError, ValueError, AttributeError) as exc:
         raise HTTPException(status_code=400, detail="Safari連携データの形式が正しくありません。") from exc
     today = datetime.now(ZoneInfo("Asia/Tokyo")).strftime("%Y%m%d")
@@ -328,6 +329,12 @@ async def import_safari_odds(request: Request):
             clean_odds[ticket] = odd
     if not clean_odds:
         raise HTTPException(status_code=422, detail="有効な数値オッズがありません。")
+    allowed_sources = {
+        "BOATERS Safari連携",
+        "BOAT RACE公式画面（Safari連携）",
+    }
+    if requested_source not in allowed_sources:
+        raise HTTPException(status_code=422, detail="未対応のオッズ取得元です。")
     now = datetime.now(ZoneInfo("Asia/Tokyo")).isoformat(timespec="seconds")
     key = (race_date, venue, race_no)
     safari_odds_cache[key] = {
@@ -335,7 +342,7 @@ async def import_safari_odds(request: Request):
         "fetched_at": now,
         "expires_at": time.time() + 20 * 60,
     }
-    provider.record_odds_update(race_date, venue, race_no, source="BOAT RACE公式画面（Safari連携）", success=True, odds_count=len(clean_odds), observed_at=now)
+    provider.record_odds_update(race_date, venue, race_no, source=requested_source, success=True, odds_count=len(clean_odds), observed_at=now)
     watch_key = (race_date, venue, race_no)
     watch = odds_watchlist.get(watch_key)
     if watch:
@@ -345,11 +352,11 @@ async def import_safari_odds(request: Request):
     provider.save_odds_snapshot(race_date, venue, race_no, {
         "venue": f"{venue:02d}", "race_no": race_no, "date": race_date,
         "fetched_at": now, "race_odds_at": now,
-        "source": "BOAT RACE公式画面（Safari連携）",
+        "source": requested_source,
         "candidate_count": 120, "official_total_count": len(clean_odds),
         "priced_ticket_count": len(clean_odds), "missing_odds_count": 120-len(clean_odds),
         "odds": clean_odds,
-        "warning": "公式画面から取り込んだ時点のオッズです。保存済みデータは最新オッズとは限りません。投票直前に公式画面で再確認してください。",
+        "warning": "Safariブラウザで取得した時点のオッズです。保存済みデータは最新とは限りません。投票直前にBOATERSまたは公式情報で再確認してください。",
     })
     return {"accepted": True, "venue": venue, "race_no": race_no,
             "date": race_date, "priced_ticket_count": len(clean_odds), "fetched_at": now}
