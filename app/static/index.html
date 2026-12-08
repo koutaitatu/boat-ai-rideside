@@ -257,9 +257,9 @@ async function loadVenueRaces(){
   try{
     const cacheKey=venue+':'+date;
     let data=venueRaceCache.get(cacheKey);
-    if(!data || Date.now()-data.savedAt>120000){
+    if(!data || Date.now()-data.savedAt>600000){
       const controller=new AbortController();
-      const timeoutId=setTimeout(()=>controller.abort(),75000);
+      const timeoutId=setTimeout(()=>controller.abort(),15000);
       try{
         const response=await fetch('/api/venue/'+encodeURIComponent(venue)+'/races/today?date='+date,{signal:controller.signal});
         data=await response.json();
@@ -301,7 +301,7 @@ async function loadVenueRaces(){
     updateRacePagination();
   }catch(error){
     if(requestId!==raceLoadRequestId) return;
-    status.textContent=venueName+'のレース一覧を取得できませんでした：'+(error.name==='AbortError'?'通信が75秒でタイムアウトしました':error.message)+'。更新ボタンでもう一度試してください。';
+    status.textContent=venueName+'のレース一覧を取得できませんでした：'+(error.name==='AbortError'?'通信が15秒でタイムアウトしました':error.message)+'。更新ボタンでもう一度試してください。';
   }
 }
 
