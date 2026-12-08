@@ -1183,6 +1183,8 @@ async function loadPredictionAudit(){
       '保存したレース結果：'+data.saved_races+'件',
       '保存したAI予想：'+data.predictions_saved+'件',
       '照合済み：'+data.evaluated_races+'件',
+      '照合率：'+(Number(data.predictions_saved||0)>0?Math.round(Number(data.evaluated_races||0)/Number(data.predictions_saved)*1000)/10+'%':'未算出')+'（未照合の予想は的中率の分母に含まれません）',
+      '※各的中率は結果まで照合できたレースだけの集計です。件数が少ない間は参考値として扱い、十分な件数が集まるまで予想重みは変更しません。',
       'AI順位1位の頭的中：'+data.head_hits+'件（'+(data.head_hit_rate===null?'未算出':data.head_hit_rate+'%')+'）',
       '選択した頭候補内の的中：'+(data.head_candidate_hits??0)+'件（'+(data.head_candidate_hit_rate===null?'未算出':data.head_candidate_hit_rate+'%')+'）',
       'RIDE SIDE買い目の3連単的中：'+(data.rideside_hits??0)+'件（'+(data.rideside_hit_rate===null?'未算出':data.rideside_hit_rate+'%')+'）',
