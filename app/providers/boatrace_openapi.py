@@ -1195,8 +1195,8 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             if upcoming:
                 current_race, current_deadline = upcoming[0]
             else:
-                valid_deadlines = [(race_no, dt) for race_no, dt in scheduled_deadlines if dt]
-                current_race, current_deadline = valid_deadlines[-1] if valid_deadlines else (None, None)
+                # No future cutoff remains today; do not keep showing a stale past deadline.
+                current_race, current_deadline = None, None
             deadline_time = parse_deadline(last_race.get("closed_at"))
             # A result payload can appear before the final scheduled race deadline.
             # While the final deadline is still ahead, the venue is not finished.
