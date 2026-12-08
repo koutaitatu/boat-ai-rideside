@@ -1638,8 +1638,10 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         # Persistent DB first: the data provider asks clients to cache results
         # and limit API requests to a few times per day.
         parsed = self._load_history_rows(int(racer_number))
+        cache_fallback = False
         if not parsed or not self._history_cache_is_fresh(int(racer_number)):
             url = f"https://boatrace-db.jp/api/racer/{int(racer_number):04d}/results/"
+            raw = None
             try:
                 async with self._history_fetch_lock:
                     now = monotonic()
@@ -1662,51 +1664,80 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     response.raise_for_status()
                     raw = response.content.decode("utf-8-sig")
             except ProviderNotConfigured:
-                raise
+                if not parsed:
+                    raise
+                cache_fallback = True
+                logger.warning("RACER_HISTORY_CACHE_FALLBACK racer=%s", int(racer_number))
             except (httpx.HTTPError, UnicodeError) as exc:
-                raise ProviderNotConfigured(f"選手の過去成績を取得できませんでした: {exc}") from exc
-            try:
-                dialect = csv.Sniffer().sniff(raw[:4096], delimiters=",\t;")
-                rows = list(csv.DictReader(io.StringIO(raw), dialect=dialect))
-            except (csv.Error, StopIteration) as exc:
-                raise ProviderNotConfigured("過去成績CSVの形式を読み取れませんでした。") from exc
-            if not rows:
-                raise ProviderNotConfigured("この選手の過去成績データがありません。")
-            keys = list(rows[0].keys())
-            def find_key(candidates):
-                return next((k for k in keys if k and k.strip().upper() in candidates), None)
-            date_key = find_key({"OPDT", "RACEDATE", "RACE_DATE", "DATE", "開催日"})
-            place_key = find_key({"FIXPLC", "FINISH", "FINISHPLACE", "RANK", "着順"})
-            venue_key = find_key({"RCOURSECD", "STADIUM", "VENUE", "VENUE_CODE", "場コード"})
-            lane_key = find_key({"TEINO", "LANE", "BOAT", "艇番"})
-            if not date_key or not place_key:
-                raise ProviderNotConfigured("過去成績CSVの列名が想定と異なるため、安全に集計できません。")
-            def parse_date(value):
-                digits = "".join(ch for ch in str(value or "") if ch.isdigit())
-                if len(digits) >= 8:
-                    try: return datetime.strptime(digits[:8], "%Y%m%d").date()
-                    except ValueError: return None
-                return None
-            parsed = []
-            for row in rows:
-                d = parse_date(row.get(date_key))
-                place_raw = str(row.get(place_key) or "").strip()
-                try: place = int(place_raw)
-                except ValueError: place = None
-                valid_start = (place is not None and 1 <= place <= 6) or place_raw.upper() in {"S1", "S2", "F", "L1", "K1"}
-                if d and valid_start:
-                    parsed.append({"date": d, "place": place, "venue": str(row.get(venue_key) or "").strip() if venue_key else "", "lane": str(row.get(lane_key) or "").strip() if lane_key else ""})
-            if not parsed:
-                raise ProviderNotConfigured("集計できる着順データがCSVにありません。")
-            parsed.sort(key=lambda x: x["date"], reverse=True)
-            self._save_history_rows(int(racer_number), parsed)
-            stored = self._load_history_rows(int(racer_number))
-            merged = {
-                (row["date"], str(row.get("venue") or ""), str(row.get("lane") or ""), str(row.get("place") or "")): row
-                for row in [*stored, *parsed]
-            }
-            parsed = sorted(merged.values(), key=lambda x: x["date"], reverse=True)
+                if not parsed:
+                    raise ProviderNotConfigured(f"選手の過去成績を取得できませんでした: {exc}") from exc
+                cache_fallback = True
+                logger.warning("RACER_HISTORY_CACHE_FALLBACK racer=%s error=%s", int(racer_number), type(exc).__name__)
+
+            if raw is not None:
+                try:
+                    dialect = csv.Sniffer().sniff(raw[:4096], delimiters=",\\t;")
+                    rows = list(csv.DictReader(io.StringIO(raw), dialect=dialect))
+                except (csv.Error, StopIteration) as exc:
+                    if not parsed:
+                        raise ProviderNotConfigured("過去成績CSVの形式を読み取れませんでした。") from exc
+                    rows = []
+                    cache_fallback = True
+                if not rows and not parsed:
+                    raise ProviderNotConfigured("この選手の過去成績データがありません。")
+                if rows:
+                    keys = list(rows[0].keys())
+                    def find_key(candidates):
+                        return next((k for k in keys if k and k.strip().upper() in candidates), None)
+                    date_key = find_key({"OPDT", "RACEDATE", "RACE_DATE", "DATE", "開催日"})
+                    place_key = find_key({"FIXPLC", "FINISH", "FINISHPLACE", "RANK", "着順"})
+                    venue_key = find_key({"RCOURSECD", "STADIUM", "VENUE", "VENUE_CODE", "場コード"})
+                    lane_key = find_key({"TEINO", "LANE", "BOAT", "艇番"})
+                    if not date_key or not place_key:
+                        if not parsed:
+                            raise ProviderNotConfigured("過去成績CSVの列名が想定と異なるため、安全に集計できません。")
+                        rows = []
+                        cache_fallback = True
+                    if rows:
+                        def parse_date(value):
+                            digits = "".join(ch for ch in str(value or "") if ch.isdigit())
+                            if len(digits) >= 8:
+                                try:
+                                    return datetime.strptime(digits[:8], "%Y%m%d").date()
+                                except ValueError:
+                                    return None
+                            return None
+                        fresh_rows = []
+                        for row in rows:
+                            d = parse_date(row.get(date_key))
+                            place_raw = str(row.get(place_key) or "").strip()
+                            try:
+                                place = int(place_raw)
+                            except ValueError:
+                                place = None
+                            valid_start = (place is not None and 1 <= place <= 6) or place_raw.upper() in {"S1", "S2", "F", "L1", "K1"}
+                            if d and valid_start:
+                                fresh_rows.append({
+                                    "date": d, "place": place,
+                                    "venue": str(row.get(venue_key) or "").strip() if venue_key else "",
+                                    "lane": str(row.get(lane_key) or "").strip() if lane_key else "",
+                                })
+                        if not fresh_rows and not parsed:
+                            raise ProviderNotConfigured("集計できる着順データがCSVにありません。")
+                        if fresh_rows:
+                            fresh_rows.sort(key=lambda x: x["date"], reverse=True)
+                            self._save_history_rows(int(racer_number), fresh_rows)
+                            stored = self._load_history_rows(int(racer_number))
+                            merged = {
+                                (row["date"], str(row.get("venue") or ""), str(row.get("lane") or ""), str(row.get("place") or "")): row
+                                for row in [*stored, *fresh_rows]
+                            }
+                            parsed = sorted(merged.values(), key=lambda x: x["date"], reverse=True)
+                        elif parsed:
+                            cache_fallback = True
         result = aggregate_racer_history(parsed, int(racer_number), int(venue), race_date)
+        if cache_fallback:
+            result["note"] += " 外部データが一時取得できないため、保存済み履歴を使用しています。"
         self._racer_stats_cache[cache_key] = {"saved_at": datetime.now(ZoneInfo("Asia/Tokyo")), "data": result}
         return result
 
