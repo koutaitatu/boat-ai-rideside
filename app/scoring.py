@@ -34,7 +34,7 @@ def rank_boats(boats):
     course = _percentile([b.course_win_rate for b in rows])
     exhibition = _percentile([b.exhibition_time for b in rows], higher_is_better=False)
     start = _percentile(
-        [abs(b.start_timing) if b.start_timing is not None else None for b in rows],
+        [b.start_timing if b.start_timing is not None and b.start_timing >= 0 else None for b in rows],
         higher_is_better=False,
     )
     scored = []
@@ -70,7 +70,7 @@ def estimate_race_scenarios(boats, ranking):
     raw["escape"] += bounded(one.course_win_rate) * 1.35
     raw["escape"] += bounded(one.racer_win_rate) * 0.30
     raw["escape"] += score_by_boat.get(1, 0.5) * 0.45
-    if one.start_timing is not None and one.start_timing <= 0.15:
+    if one.start_timing is not None and 0 <= one.start_timing <= 0.15:
         raw["escape"] += 0.12
 
     for boat_no in range(2, 7):
@@ -79,7 +79,7 @@ def estimate_race_scenarios(boats, ranking):
         course = bounded(b.course_win_rate)
         motor = bounded(b.motor_win_rate)
         racer = bounded(b.racer_win_rate)
-        st_advantage = 0.10 if b.start_timing is not None and b.start_timing <= 0.15 else 0.0
+        st_advantage = 0.10 if b.start_timing is not None and 0 <= b.start_timing <= 0.15 else 0.0
 
         # 2コースの差しを強めに評価。3コースも展開次第で差し候補。
         raw[f"sashi_{boat_no}"] = (
