@@ -25,34 +25,44 @@ def _percentile(values, higher_is_better=True):
 
 
 def rank_boats(boats):
-    """Transparent provisional ranking; not a calibrated win-probability model."""
+    """Transparent provisional ranking with auditable feature contributions."""
     rows = list(boats)
-    racer = _percentile([b.racer_win_rate for b in rows])
-    local = _percentile([b.local_win_rate for b in rows])
-    motor = _percentile([b.motor_win_rate for b in rows])
-    boat = _percentile([b.boat_win_rate for b in rows])
-    course = _percentile([b.course_win_rate for b in rows])
-    exhibition = _percentile([b.exhibition_time for b in rows], higher_is_better=False)
-    start = _percentile(
-        [b.start_timing if b.start_timing is not None and b.start_timing >= 0 else None for b in rows],
-        higher_is_better=False,
-    )
+    components = {
+        "racer_win_rate": (0.22, _percentile([b.racer_win_rate for b in rows])),
+        "local_win_rate": (0.13, _percentile([b.local_win_rate for b in rows])),
+        "motor_win_rate": (0.18, _percentile([b.motor_win_rate for b in rows])),
+        "boat_win_rate": (0.07, _percentile([b.boat_win_rate for b in rows])),
+        "course_win_rate": (0.20, _percentile([b.course_win_rate for b in rows])),
+        "exhibition_time": (0.12, _percentile([b.exhibition_time for b in rows], higher_is_better=False)),
+        "start_timing": (0.08, _percentile(
+            [b.start_timing if b.start_timing is not None and b.start_timing >= 0 else None for b in rows],
+            higher_is_better=False,
+        )),
+    }
     scored = []
     for i, b in enumerate(rows):
-        score = (
-            0.22 * racer[i]
-            + 0.13 * local[i]
-            + 0.18 * motor[i]
-            + 0.07 * boat[i]
-            + 0.20 * course[i]
-            + 0.12 * exhibition[i]
-            + 0.08 * start[i]
-        )
+        breakdown = {}
+        score = 0.0
+        for name, (weight, percentiles) in components.items():
+            percentile = percentiles[i]
+            contribution = weight * percentile
+            score += contribution
+            raw_value = getattr(b, name)
+            breakdown[name] = {
+                "raw": raw_value,
+                "percentile": round(percentile, 5),
+                "weight": weight,
+                "contribution": round(contribution, 5),
+                "available": raw_value is not None and not (
+                    name == "start_timing" and raw_value < 0
+                ),
+            }
         scored.append({
             "boat": b.boat,
             "racer": b.racer,
             "score": round(score, 5),
             "score_percent": round(score * 100, 1),
+            "score_breakdown": breakdown,
         })
     return sorted(scored, key=lambda x: (-x["score"], x["boat"]))
 
