@@ -663,7 +663,7 @@ function renderPreview(preview,boats){
   const startCaption=document.createElement("p");startCaption.className="preview-note";startCaption.textContent="展示進入とSTをもとにした参考図です。実際の艇位置を撮影・計測した映像ではありません。";startGraphic.append(startTitle,startCaption);
   const sorted=boats.slice().sort((a,b)=>(Number(a.course_number)||99)-(Number(b.course_number)||99));
   const laneBg=["#f5f5f5","#222","#d94b4b","#2676b8","#f0df45","#269d85"],laneFg=["#222","#fff","#fff","#fff","#222","#fff"];
-  const positions=sorted.map(b=>b.start_timing==null?null:Math.max(-0.02,Math.min(.40,Number(b.start_timing))));
+  // Keep boat markers inside the water track so they never collide with the lane labels.
   const water=document.createElement("div");water.style.cssText="position:relative;overflow:hidden;border-radius:9px;background:repeating-linear-gradient(0deg,#d9efff 0px,#d9efff 18px,#c8e7fb 19px,#c8e7fb 21px);padding:8px 8px 8px 0";
   const line=document.createElement("div");line.style.cssText="position:absolute;left:76%;top:0;bottom:0;width:5px;background:#ef4444;z-index:1";
   const lineLabel=document.createElement("div");lineLabel.textContent="START";lineLabel.style.cssText="position:absolute;left:calc(76% - 22px);top:3px;font-size:9px;font-weight:800;color:#b42318;z-index:2;background:#fff9;padding:1px 3px;border-radius:3px";
@@ -673,7 +673,7 @@ function renderPreview(preview,boats){
     const row=document.createElement("div");row.style.cssText="height:43px;display:flex;align-items:center;position:relative;z-index:2";
     const lane=document.createElement("span");lane.textContent=String(b.boat)+"号";lane.style.cssText="width:34px;flex:0 0 34px;text-align:center;font-weight:800;font-size:12px;padding:5px 0;border-radius:0 5px 5px 0;background:"+laneBg[(Number(b.boat)||1)-1]+";color:"+laneFg[(Number(b.boat)||1)-1];
     const track=document.createElement("div");track.style.cssText="position:relative;flex:1;height:100%";
-    const boat=document.createElement("div");const x=st==null?52:Math.max(4,Math.min(88,76-(st*1500)));boat.textContent="▶ "+course+"コース";boat.style.cssText="position:absolute;left:"+x+"%;top:8px;transform:translateX(-50%);padding:4px 7px;border-radius:12px;font-size:11px;font-weight:800;white-space:nowrap;background:"+laneBg[(Number(b.boat)||1)-1]+";color:"+laneFg[(Number(b.boat)||1)-1]+";box-shadow:0 1px 3px #3455";
+    const boat=document.createElement("div");const x=st==null?50:(st<0?72:Math.max(28,Math.min(70,70-(st*100))));boat.textContent="▶ "+course+"コース";boat.style.cssText="position:absolute;left:"+x+"%;top:8px;transform:translateX(-50%);padding:4px 7px;border-radius:12px;font-size:11px;font-weight:800;white-space:nowrap;max-width:112px;overflow:hidden;text-overflow:ellipsis;background:"+laneBg[(Number(b.boat)||1)-1]+";color:"+laneFg[(Number(b.boat)||1)-1]+";box-shadow:0 1px 3px #3455";
     track.append(boat);row.append(lane,track);
     const stText=document.createElement("span");stText.textContent=st==null?"—":(st<0?"F"+Math.abs(st).toFixed(2):st.toFixed(2));stText.style.cssText="width:52px;text-align:right;padding-right:4px;font-size:12px;font-weight:700;color:"+(st!==null&&st<0?"#c62828":"#26364f");row.append(stText);water.append(row);
   });
