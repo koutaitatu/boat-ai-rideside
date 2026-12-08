@@ -77,12 +77,12 @@ class _BoatersTableParser(HTMLParser):
 
         def lane_number(value):
             text = str(value or "").strip().translate(str.maketrans("０１２３４５６７８９", "0123456789"))
-            match = re.fullmatch(r"([1-6])(?:号艇)?", text)
+            match = re.fullmatch(r"([1-6])(?:号艇|コース)?", text)
             return int(match.group(1)) if match else None
 
         def numeric(value):
             text = str(value or "").strip().translate(str.maketrans("０１２３４５６７８９", "0123456789"))
-            match = re.search(r"(?<![0-9])([0-9]+\.[0-9]{1,2})(?![0-9])", text)
+            match = re.search(r"(?<![0-9])(-?[0-9]+\.[0-9]{1,2})(?![0-9])", text)
             return float(match.group(1)) if match else None
 
         def start_value(value):
