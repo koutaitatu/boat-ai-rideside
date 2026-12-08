@@ -1,6 +1,7 @@
 from fastapi.testclient import TestClient
 
 from app.main import app
+from app import main as main_module
 
 
 client = TestClient(app)
@@ -32,3 +33,14 @@ def test_analyze_rejects_incomplete_boat_data():
         "heads": [1],
     })
     assert response.status_code == 422
+
+
+
+def test_venue_race_statistics_uses_race_level_aggregator(monkeypatch):
+    async def fake_get_race_statistics(venue, race_no):
+        return {"venue": int(venue), "race_no": race_no, "racers": []}
+
+    monkeypatch.setattr(main_module.provider, "get_race_statistics", fake_get_race_statistics)
+    response = client.get("/api/venue/15/race/10/statistics")
+    assert response.status_code == 200
+    assert response.json() == {"venue": 15, "race_no": 10, "racers": []}
