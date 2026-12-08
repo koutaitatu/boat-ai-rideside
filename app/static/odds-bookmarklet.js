@@ -83,7 +83,18 @@
         order.forEach(function(ticket,i){odds[ticket]=combined[i];});
         return odds;
       }
-      throw new Error("3連単120点の表を特定できません（行="+parsed.length+"、直接セル="+directValues.length+"、表="+tables.length+"、表内候補="+combined.length+"）。BOATERS表の構造を追加解析します。");
+      var allRows=doc.querySelectorAll("tr").length;
+      var allCells=doc.querySelectorAll("td,th").length;
+      var leafNumbers=Array.prototype.slice.call(doc.querySelectorAll("body *")).filter(function(el){
+        if(el.children.length)return false;
+        var t=(el.textContent||"").trim().replace(/,/g,"").replace(/倍/g,"");
+        return /^\\d+(?:\\.\\d+)?$/.test(t);
+      });
+      var samples=leafNumbers.slice(0,14).map(function(el){
+        var cls=typeof el.className==="string"?el.className:"";
+        return (el.tagName.toLowerCase()+"."+cls.replace(/\\s+/g,".")).slice(0,36)+":"+(el.textContent||"").trim();
+      }).join(" / ");
+      throw new Error("3連単表を特定できません。診断：table="+tables.length+" tr="+allRows+" td/th="+allCells+" 数字要素="+leafNumbers.length+" 候補="+combined.length+"。先頭="+samples);
     }
     var badge=document.createElement("div");badge.id="boatAiOddsAutoBadge";
     badge.style.cssText="position:fixed;z-index:2147483647;top:8px;left:8px;right:8px;padding:10px 12px;border-radius:10px;background:#064e3b;color:white;font:14px -apple-system,sans-serif;box-shadow:0 2px 10px #0005";
