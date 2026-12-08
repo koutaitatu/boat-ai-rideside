@@ -1095,7 +1095,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             status["enabled"] = False
         return status
 
-    async def _load_payload(self, date: str):
+    async def _load_payload(self, date: str, force_refresh: bool = False):
         def cached_payload():
             now = monotonic()
             if (
@@ -1106,14 +1106,14 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 return self._payload
             return None
 
-        cached = cached_payload()
+        cached = None if force_refresh else cached_payload()
         if cached is not None:
             return cached
 
         # Coalesce simultaneous requests from the venue picker, race list and
         # AI screen into one upstream download for the same date.
         async with self._payload_lock:
-            cached = cached_payload()
+            cached = None if force_refresh else cached_payload()
             if cached is not None:
                 return cached
 
@@ -1146,7 +1146,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         return parse_race_payload(payload, stadium_no, race_no)
 
 
-    async def get_today_venues(self, race_date: str | None = None):
+    async def get_today_venues(self, race_date: str | None = None, force_refresh: bool = False):
         """Return venue availability for a selected date."""
         today = race_date or datetime.now(ZoneInfo("Asia/Tokyo")).strftime("%Y%m%d")
         if len(today) != 8 or not today.isdigit():
@@ -1155,7 +1155,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             datetime.strptime(today, "%Y%m%d")
         except ValueError as exc:
             raise ProviderNotConfigured("指定された日付が正しくありません。") from exc
-        payload = await self._load_payload(today)
+        payload = await self._load_payload(today, force_refresh=force_refresh)
         stadiums = (payload.get("programs") or {}).get("stadiums") or {}
         now_jst = datetime.now(ZoneInfo("Asia/Tokyo"))
         venues = {}
