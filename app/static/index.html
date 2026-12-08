@@ -649,7 +649,17 @@ async function loadLive(timeoutMs=8000){
     const data=await response.json();
     if(!response.ok) throw new Error(data.detail||'取得に失敗しました');
     const raceData=data.race;
+    // The preview endpoint can expose racer data separately from the race-entry
+    // objects. Merge it before populating inputs so the AI and preview table use
+    // the same source values.
+    const previewRacers=data.preview?.racers||{};
     for(const b of raceData.boats){
+      const previewBoat=previewRacers[String(b.boat)]||previewRacers[b.boat]||{};
+      b.exhibition_time=b.exhibition_time??previewBoat.exhibition_time??null;
+      b.start_timing=b.start_timing??previewBoat.start_timing??null;
+      b.course_number=b.course_number??previewBoat.course_number??null;
+      b.weight=b.weight??previewBoat.weight??null;
+      b.tilt_adjustment=b.tilt_adjustment??previewBoat.tilt_adjustment??null;
       const i=b.boat;
       document.getElementById('name'+i).value=b.racer||'';
       racerNumbers[i]=b.racer_number||null;
