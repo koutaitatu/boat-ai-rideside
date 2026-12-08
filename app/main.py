@@ -47,6 +47,7 @@ async def _background_odds_worker():
                 snapshot = await fetch_candidate_trifecta_odds(str(venue_no), race_no, watch["heads"], timeout=8.0)
                 snapshot["background_updated_at"] = datetime.now(ZoneInfo("Asia/Tokyo")).isoformat(timespec="seconds")
                 background_odds_cache[key] = snapshot
+                provider.save_odds_snapshot(race_date, venue_no, race_no, snapshot)
                 watch["last_success"] = snapshot["background_updated_at"]
                 watch["last_error"] = None
             except Exception as exc:
@@ -237,6 +238,15 @@ async def import_safari_odds(request: Request):
         "fetched_at": now,
         "expires_at": time.time() + 20 * 60,
     }
+    provider.save_odds_snapshot(race_date, venue, race_no, {
+        "venue": f"{venue:02d}", "race_no": race_no, "date": race_date,
+        "fetched_at": now, "race_odds_at": now,
+        "source": "BOAT RACE公式画面（Safari連携）",
+        "candidate_count": 120, "official_total_count": len(clean_odds),
+        "priced_ticket_count": len(clean_odds), "missing_odds_count": 120-len(clean_odds),
+        "odds": clean_odds,
+        "warning": "公式画面から取り込んだ時点のオッズです。保存済みデータは最新オッズとは限りません。投票直前に公式画面で再確認してください。",
+    })
     return {"accepted": True, "venue": venue, "race_no": race_no,
             "date": race_date, "priced_ticket_count": len(clean_odds), "fetched_at": now}
 
@@ -259,11 +269,16 @@ def get_safari_imported_odds(
     today = datetime.now(ZoneInfo("Asia/Tokyo")).strftime("%Y%m%d")
     key = (today, stadium_no, race_no)
     snapshot = safari_odds_cache.get(key)
-    if not snapshot or snapshot["expires_at"] <= time.time():
+    if snapshot and snapshot["expires_at"] <= time.time():
         safari_odds_cache.pop(key, None)
+        snapshot = None
+    persisted = provider.get_odds_snapshot(today, stadium_no, race_no) if not snapshot else None
+    odds_data = snapshot["odds"] if snapshot else (persisted or {}).get("odds", {})
+    fetched_at = snapshot["fetched_at"] if snapshot else (persisted or {}).get("fetched_at")
+    if not odds_data:
         return {"available": False, "source": "Safari連携", "odds": {}}
     candidates = candidate_tickets(heads)
-    selected = {ticket: snapshot["odds"][ticket] for ticket in candidates if ticket in snapshot["odds"]}
+    selected = {ticket: odds_data[ticket] for ticket in candidates if ticket in odds_data}
     if not selected:
         return {"available": False, "source": "Safari連携", "odds": {}}
     return {
@@ -271,15 +286,15 @@ def get_safari_imported_odds(
         "venue": f"{stadium_no:02d}",
         "race_no": race_no,
         "date": today,
-        "fetched_at": snapshot["fetched_at"],
-        "race_odds_at": snapshot["fetched_at"],
-        "source": "BOAT RACE公式画面（Safari連携）",
+        "fetched_at": fetched_at,
+        "race_odds_at": fetched_at,
+        "source": "BOAT RACE公式画面（Safari連携・保存データ）" if persisted else "BOAT RACE公式画面（Safari連携）",
         "candidate_count": len(candidates),
-        "official_total_count": len(snapshot["odds"]),
+        "official_total_count": len(odds_data),
         "priced_ticket_count": len(selected),
         "missing_odds_count": len(candidates) - len(selected),
         "odds": selected,
-        "warning": "Safariで公式画面を開いて取り込んだオッズです。取り込み後20分で失効します。投票直前に公式画面で再確認してください。",
+        "warning": "保存済みの取得時点オッズです。最新オッズとは限りません。取得時刻を確認し、投票直前に公式画面で再確認してください。",
     }
 
 
@@ -311,6 +326,8 @@ def get_background_odds_snapshot(venue: int, race_no: int):
     today = datetime.now(ZoneInfo("Asia/Tokyo")).strftime("%Y%m%d")
     key = (today, venue, race_no)
     snapshot = background_odds_cache.get(key)
+    if not snapshot:
+        snapshot = provider.get_odds_snapshot(today, venue, race_no)
     watch = odds_watchlist.get(key)
     if not snapshot:
         return {"available": False, "watching": bool(watch),
