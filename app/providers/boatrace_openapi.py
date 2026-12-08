@@ -186,6 +186,10 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         self._payload_lock = asyncio.Lock()
         self._results_payload_cache = {}
         self._results_payload_lock = asyncio.Lock()
+        self._result_popularity_lock = asyncio.Lock()
+        self._result_popularity_last_fetch = 0.0
+        self._result_popularity_rate_limited_until = 0.0
+        self._result_popularity_cache = {}
         self._racer_stats_cache = {}
         self._history_fetch_lock = asyncio.Lock()
         self._history_last_fetch = 0.0
@@ -242,6 +246,17 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     )
                 """)
                 db.execute("CREATE INDEX IF NOT EXISTS idx_race_results_date ON race_results(race_date, venue_code)")
+                db.execute("""
+                    CREATE TABLE IF NOT EXISTS race_popularity_cache (
+                        race_date TEXT NOT NULL,
+                        venue_code TEXT NOT NULL,
+                        race_no INTEGER NOT NULL,
+                        payload_json TEXT NOT NULL,
+                        source TEXT NOT NULL,
+                        collected_at TEXT NOT NULL,
+                        PRIMARY KEY (race_date, venue_code, race_no)
+                    )
+                """)
                 db.execute("""CREATE TABLE IF NOT EXISTS race_predictions (
                     race_date TEXT NOT NULL, venue_code TEXT NOT NULL, race_no INTEGER NOT NULL,
                     heads_json TEXT NOT NULL, ranking_json TEXT NOT NULL, scenarios_json TEXT NOT NULL,
@@ -660,33 +675,73 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
 
 
     async def get_result_popularity(self, race_date: str, venue: str, race_no: int):
-        """Fetch one race's official-file-derived payout and popularity from 艇愛DB."""
+        """Read cached race payout/popularity first; call 艇愛DB sparingly when absent."""
         try:
-            parsed_date = datetime.strptime(race_date, "%Y%m%d")
-            stadium_no = int(venue)
-            number = int(race_no)
+            datetime.strptime(race_date, "%Y%m%d")
+            stadium_no, number = int(venue), int(race_no)
         except (TypeError, ValueError):
             raise ProviderNotConfigured("日付・競艇場・レース番号が正しくありません。")
         if stadium_no not in range(1, 25) or number not in range(1, 13):
-            raise ProviderNotConfigured("競艇場またはレース番号が範囲外です。")
-        cache_key = (race_date, stadium_no, number)
-        cached = getattr(self, "_result_popularity_cache", {}).get(cache_key)
-        if cached and monotonic() - cached["loaded_at"] < 21600:
-            return cached["payload"]
-        if not hasattr(self, "_result_popularity_cache"):
-            self._result_popularity_cache = {}
-        url = f"https://boatrace-db.jp/api/race/{race_date}/{stadium_no:02d}/{number}/"
-        try:
-            async with httpx.AsyncClient(timeout=self.timeout, follow_redirects=True) as client:
-                response = await client.get(url, headers={"User-Agent": "BOAT-AI-RIDE-SIDE/1.0"})
+            raise ProviderNotConfigured("競艇場またはレース番号が範囲外です.")
+        key=(race_date, stadium_no, number)
+        cached=self._result_popularity_cache.get(key)
+        if cached:
+            return cached
+        if self._db_available:
+            try:
+                with self._db_connect() as db:
+                    row=db.execute(
+                        "SELECT payload_json FROM race_popularity_cache WHERE race_date=? AND venue_code=? AND race_no=?",
+                        (race_date,str(stadium_no),number)
+                    ).fetchone()
+                if row:
+                    payload=json.loads(row[0])
+                    self._result_popularity_cache[key]=payload
+                    return payload
+            except (sqlite3.Error, ValueError, TypeError):
+                pass
+        async with self._result_popularity_lock:
+            cached=self._result_popularity_cache.get(key)
+            if cached:
+                return cached
+            now=monotonic()
+            if now < self._result_popularity_rate_limited_until:
+                raise ProviderNotConfigured("艇愛DBのアクセス制限中です。保存済みデータがないため、時間をおいて再試行してください。")
+            wait=3.0-(now-self._result_popularity_last_fetch)
+            if wait>0:
+                await asyncio.sleep(wait)
+            # Documented JSON API. Its documented usage asks clients to cache
+            # responses and limit requests to a few times per day.
+            url=f"https://boatrace-db.jp/api/race/{race_date}/{stadium_no:02d}/{number}/"
+            try:
+                async with httpx.AsyncClient(timeout=min(self.timeout,8.0),follow_redirects=True) as client:
+                    response=await client.get(url,headers={"User-Agent":"BOAT-AI-RIDE-SIDE/1.0"})
+                self._result_popularity_last_fetch=monotonic()
+                if response.status_code==429:
+                    self._result_popularity_rate_limited_until=monotonic()+1800.0
+                    raise ProviderNotConfigured("艇愛DBがアクセス回数を制限しています。30分後に再試行します。")
                 response.raise_for_status()
-                payload = response.json()
-        except (httpx.HTTPError, ValueError) as exc:
-            raise ProviderNotConfigured(f"艇愛DBの結果・人気データを取得できませんでした: {exc}") from exc
-        if not isinstance(payload, dict):
-            raise ProviderNotConfigured("艇愛DBの結果データ形式が正しくありません。")
-        self._result_popularity_cache[cache_key] = {"payload": payload, "loaded_at": monotonic()}
-        return payload
+                payload=response.json()
+            except ProviderNotConfigured:
+                raise
+            except (httpx.HTTPError,ValueError) as exc:
+                raise ProviderNotConfigured(f"艇愛DBの結果・人気データを取得できませんでした: {type(exc).__name__}: {str(exc)[:180]}") from exc
+            if not isinstance(payload,dict):
+                raise ProviderNotConfigured("艇愛DBの結果データ形式が正しくありません。")
+            self._result_popularity_cache[key]=payload
+            if self._db_available:
+                try:
+                    with self._db_connect() as db:
+                        db.execute("""
+                            INSERT INTO race_popularity_cache
+                            (race_date,venue_code,race_no,payload_json,source,collected_at)
+                            VALUES (?,?,?,?,?,?)
+                            ON CONFLICT(race_date,venue_code,race_no) DO UPDATE SET
+                            payload_json=excluded.payload_json,source=excluded.source,collected_at=excluded.collected_at
+                        """,(race_date,str(stadium_no),number,json.dumps(payload,ensure_ascii=False),"艇愛ボートレースDB",datetime.now(ZoneInfo("Asia/Tokyo")).isoformat()))
+                except (sqlite3.Error,TypeError,ValueError):
+                    pass
+            return payload
 
     async def _load_results_payload(self, race_date: str):
         """Load the historical results feed (finish order and payouts), cached per date."""
