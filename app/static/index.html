@@ -549,9 +549,12 @@ async function loadRaceStats(raceNo){
 }
 async function selectRaceAndLoad(number,mode){
   selectRace(number);
+  // The boat-entry fields live inside the AI panel; reveal that panel before scrolling.
   if(mode==='odds') switchMainTab('odds');
+  else switchMainTab('ai');
   const target=mode==='odds'?'odds':mode==='ai'?'result':'boats';
-  document.getElementById(target).scrollIntoView({behavior:'smooth',block:mode==='odds'?'center':'start'});
+  const targetNode=document.getElementById(target);
+  if(targetNode) targetNode.scrollIntoView({behavior:'smooth',block:mode==='odds'?'center':'start'});
   const result=document.getElementById('result');
   if(mode==='ai'){
     document.getElementById('headMode').value='auto';
