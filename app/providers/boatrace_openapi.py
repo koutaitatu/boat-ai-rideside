@@ -990,6 +990,32 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     return order
         return None
 
+    @staticmethod
+    def _extract_trifecta_payout(data):
+        """Return the winning trifecta and dividend per 100 yen when published."""
+        if not isinstance(data, dict):
+            return None
+        result = data.get("result") if isinstance(data.get("result"), dict) else data
+        payouts = result.get("payouts") if isinstance(result, dict) else None
+        trifecta = payouts.get("trifecta") if isinstance(payouts, dict) else None
+        if not isinstance(trifecta, list):
+            return None
+        for item in trifecta:
+            if not isinstance(item, dict):
+                continue
+            combo = item.get("combination")
+            if not isinstance(combo, str):
+                continue
+            parts = combo.replace("－", "-").replace("−", "-").split("-")
+            try:
+                lanes = [int(x.strip()) for x in parts]
+                amount = int(item.get("payout", item.get("amount", item.get("refund"))))
+            except (TypeError, ValueError):
+                continue
+            if len(lanes) == 3 and len(set(lanes)) == 3 and all(x in range(1, 7) for x in lanes) and amount >= 0:
+                return {"combination": "-".join(map(str, lanes)), "payout_per_100": amount}
+        return None
+
     def _evaluate_saved_prediction(self, race_date, venue, race_no, result_data):
         actual = self._extract_actual_order(result_data)
         if not actual or len(actual) < 3:
