@@ -415,7 +415,12 @@ async function importFinishedResults(){
   if(button)button.disabled=true;
   if(status)status.textContent='全競艇場の終了結果を取得・保存しています…';
   try{
-    const response=await fetch('/api/results/import-finished?date='+encodeURIComponent(date),{method:'POST'});
+    const controller=new AbortController();
+    const timeoutId=setTimeout(()=>controller.abort(),45000);
+    let response;
+    try{
+      response=await fetch('/api/results/import-finished?date='+encodeURIComponent(date),{method:'POST',signal:controller.signal});
+    }finally{clearTimeout(timeoutId)}
     const data=await response.json();
     if(!response.ok)throw new Error(data.detail||'結果の一括保存に失敗しました');
     const venues=Number(data.venues_with_results||0);
@@ -442,7 +447,7 @@ async function loadVenueRaces(){
     let data=venueRaceCache.get(cacheKey);
     if(!data || Date.now()-data.savedAt>600000){
       const controller=new AbortController();
-      const timeoutId=setTimeout(()=>controller.abort(),15000);
+      const timeoutId=setTimeout(()=>controller.abort(),40000);
       try{
         const response=await fetch('/api/venue/'+encodeURIComponent(venue)+'/races/today?date='+date,{signal:controller.signal});
         data=await response.json();
