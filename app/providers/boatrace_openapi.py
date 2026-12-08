@@ -1188,10 +1188,12 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                         deadline_time = datetime.combine(now_jst.date(), deadline_clock, tzinfo=ZoneInfo("Asia/Tokyo"))
             except (TypeError, ValueError):
                 deadline_time = None
-            if result_count >= len(race_items) and race_items:
-                venue_status = "終了"
-            elif deadline_time and now_jst <= deadline_time:
+            # A result payload can appear before the final scheduled race deadline.
+            # While the final deadline is still ahead, the venue is not finished.
+            if deadline_time and now_jst <= deadline_time:
                 venue_status = "開催中"
+            elif result_count >= len(race_items) and race_items:
+                venue_status = "終了"
             elif deadline_time:
                 venue_status = "結果待ち"
             else:
