@@ -97,6 +97,43 @@ class _BoatersTableParser(HTMLParser):
         return [lane for rank, lane in found]
 
 
+class _OfficialRaceIndexParser(HTMLParser):
+    """Extract each venue's live progress line from the official BOAT RACE index."""
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.rows = []
+        self._row_text = None
+        self._row_links = []
+        self._anchor_href = None
+
+    def handle_starttag(self, tag, attrs):
+        attrs = dict(attrs)
+        if tag == "tr":
+            self._row_text = []
+            self._row_links = []
+        elif tag == "a" and self._row_text is not None:
+            self._anchor_href = attrs.get("href", "")
+        elif tag == "img" and self._row_text is not None:
+            alt = attrs.get("alt")
+            if alt:
+                self._row_text.append(alt)
+
+    def handle_data(self, data):
+        if self._row_text is not None:
+            value = " ".join(data.split())
+            if value:
+                self._row_text.append(value)
+
+    def handle_endtag(self, tag):
+        if tag == "a" and self._anchor_href is not None:
+            self._row_links.append(self._anchor_href)
+            self._anchor_href = None
+        elif tag == "tr" and self._row_text is not None:
+            self.rows.append({"text": " ".join(self._row_text), "links": self._row_links})
+            self._row_text = None
+            self._row_links = []
+
+
 class _DatabaseConnection:
     """Small SQLite/PostgreSQL compatibility layer for the app's simple SQL."""
     def __init__(self, connection, postgres=False):
@@ -208,6 +245,8 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         self._payload_date = None
         self._loaded_at = 0.0
         self._payload_lock = asyncio.Lock()
+        self._official_index_cache = {}
+        self._official_index_lock = asyncio.Lock()
         self._results_payload_cache = {}
         self._results_payload_lock = asyncio.Lock()
         self._result_popularity_lock = asyncio.Lock()
@@ -648,10 +687,47 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             status["audit_error"] = "検証データの読み込みに失敗しました"
         return status
 
+    async def _load_official_race_progress(self, race_date: str):
+        """Fetch official venue progress once per date and cache briefly."""
+        cached = self._official_index_cache.get(race_date)
+        if cached and monotonic() - cached["loaded_at"] < 120:
+            return cached["venues"]
+        async with self._official_index_lock:
+            cached = self._official_index_cache.get(race_date)
+            if cached and monotonic() - cached["loaded_at"] < 120:
+                return cached["venues"]
+            url = f"https://www.boatrace.jp/owpc/pc/race/index?hd={race_date}"
+            headers = {
+                "User-Agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 Version/17.0 Mobile/15E148 Safari/604.1",
+                "Accept-Language": "ja-JP,ja;q=0.9,en;q=0.8",
+            }
+            async with httpx.AsyncClient(timeout=self.timeout, follow_redirects=True, headers=headers) as client:
+                response = await client.get(url)
+                response.raise_for_status()
+            parser = _OfficialRaceIndexParser()
+            parser.feed(response.text)
+            venues = {}
+            for row in parser.rows:
+                text = row["text"]
+                for venue_no in range(1, 25):
+                    if any(re.search(rf"(?:[?&])jcd={venue_no:02d}(?:&|$)", link) for link in row["links"]):
+                        match = re.search(r"(\d{1,2})R以降\s*(発売中|発売開始前|レース中|終了)", text)
+                        if not match:
+                            match = re.search(r"(\d{1,2})R\s*(発売中|発売開始前|レース中|終了)", text)
+                        if match:
+                            venues[str(venue_no)] = {
+                                "current_race": int(match.group(1)),
+                                "progress": match.group(2),
+                                "row_text": text[:240],
+                            }
+            self._official_index_cache[race_date] = {"loaded_at": monotonic(), "venues": venues}
+            return venues
+
     async def enrich_prediction_audit_status(self, status):
         """Use the program feed's scheduled closing times to label pending races."""
         now_jst = datetime.now(ZoneInfo("Asia/Tokyo"))
         payloads = {}
+        official_progress = {}
         for item in status.get("items", []):
             if item.get("state") == "evaluated":
                 continue
@@ -668,6 +744,35 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             if day < now_jst.date():
                 item["state"] = "result_unavailable"
                 continue
+            # The official race index exposes the venue's current race/progress.
+            # It is more useful than the open feed's ticket-deadline field for
+            # distinguishing future races from the currently active race.
+            try:
+                if race_date not in official_progress:
+                    official_progress[race_date] = await self._load_official_race_progress(race_date)
+                progress = official_progress[race_date].get(venue_code)
+                if progress:
+                    race_no = int(item.get("race_no"))
+                    current_race = progress["current_race"]
+                    if race_no > current_race:
+                        item["state"] = "not_started"
+                        item["official_progress"] = progress["progress"]
+                        continue
+                    if race_no == current_race:
+                        state_by_progress = {
+                            "発売開始前": "not_started",
+                            "発売中": "on_sale",
+                            "レース中": "in_race",
+                            "終了": "waiting_result",
+                        }
+                        item["state"] = state_by_progress.get(progress["progress"], "race_status_unknown")
+                        item["official_progress"] = progress["progress"]
+                        continue
+                    item["state"] = "waiting_result"
+                    item["official_progress"] = progress["progress"]
+                    continue
+            except (httpx.HTTPError, ValueError, TypeError, AttributeError):
+                pass
             try:
                 if race_date not in payloads:
                     payloads[race_date] = await self._load_payload(race_date)
