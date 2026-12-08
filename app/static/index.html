@@ -469,7 +469,7 @@ async function onAiCountChange(){
 document.getElementById('aiCountWrap').style.display='none';
 changeOddsMode();
 function getOdds(){const out={};for(const line of document.getElementById('odds').value.split(/\n/)){const p=line.trim().split('=');if(p.length===2&&p[0].trim()&&Number(p[1])>=1)out[p[0].trim()]=Number(p[1]);}return out}
-function raceData(){return {venue:document.getElementById('venue').value,race_no:Number(document.getElementById('race').value),boats:Array.from({length:6},(_,j)=>{let i=j+1;const num=id=>{const v=document.getElementById(id+i).value;return v===''?null:Number(v)};return {boat:i,racer:document.getElementById('name'+i).value,racer_number:racerNumbers[i]||null,racer_win_rate:num('r')??0,local_win_rate:num('l')??0,motor_win_rate:num('m')??0,boat_win_rate:num('b')??0,course_win_rate:num('c')??0,exhibition_time:num('e'),start_timing:num('s')}})}}
+function raceData(){return {venue:document.getElementById('venue').value,race_no:Number(document.getElementById('race').value),race_date:selectedRaceDate(),boats:Array.from({length:6},(_,j)=>{let i=j+1;const num=id=>{const v=document.getElementById(id+i).value;return v===''?null:Number(v)};return {boat:i,racer:document.getElementById('name'+i).value,racer_number:racerNumbers[i]||null,racer_win_rate:num('r')??0,local_win_rate:num('l')??0,motor_win_rate:num('m')??0,boat_win_rate:num('b')??0,course_win_rate:num('c')??0,exhibition_time:num('e'),start_timing:num('s')}})}}
 
 function renderPreview(preview,boats){
   const status=document.getElementById("previewStatus");
@@ -625,8 +625,9 @@ async function loadPredictionAudit(){
       '保存したレース結果：'+data.saved_races+'件',
       '保存したAI予想：'+data.predictions_saved+'件',
       '照合済み：'+data.evaluated_races+'件',
-      '頭候補的中：'+data.head_hits+'件',
-      '頭候補的中率：'+(data.head_hit_rate===null?'未算出':data.head_hit_rate+'%'),
+      'AI順位1位の頭的中：'+data.head_hits+'件（'+(data.head_hit_rate===null?'未算出':data.head_hit_rate+'%')+'）',
+      '選択した頭候補内の的中：'+(data.head_candidate_hits??0)+'件（'+(data.head_candidate_hit_rate===null?'未算出':data.head_candidate_hit_rate+'%')+'）',
+      'RIDE SIDE買い目の3連単的中：'+(data.rideside_hits??0)+'件（'+(data.rideside_hit_rate===null?'未算出':data.rideside_hit_rate+'%')+'）',
       '',
       '【競艇場別の頭候補成績】',
       ...((data.venue_stats||[]).map(v=>'場'+v.venue_code+'：'+v.head_hits+'/'+v.evaluated_races+'件（'+v.head_hit_rate+'%）')),
@@ -635,7 +636,9 @@ async function loadPredictionAudit(){
     ];
     for(const item of (data.items||[])){
       const state={evaluated:'照合済み',result_unrecognized:'結果形式を解析できず',result_saved_waiting:'結果保存済み・照合待ち',waiting_result:'結果待ち'}[item.state]||item.state;
-      lines.push(item.race_date+' 場'+item.venue_code+' '+item.race_no+'R｜頭候補 '+item.predicted_heads.join(',')+'｜'+state+(item.actual_order?'｜実着順 '+item.actual_order.join('-'):'')+(item.head_hit===null?'':item.head_hit?'｜頭的中':'｜頭不的中'));
+      lines.push(item.race_date+' 場'+item.venue_code+' '+item.race_no+'R｜頭候補 '+item.predicted_heads.join(',')+'｜'+state+(item.actual_order?'｜実着順 '+item.actual_order.join('-'):'')+(item.head_hit===null?'':item.head_hit?'｜順位1位的中':'｜順位1位不的中')
+         +(item.head_candidate_hit===null||item.head_candidate_hit===undefined?'':item.head_candidate_hit?'｜頭候補内':'｜頭候補外')
+         +(item.rideside_hit===null||item.rideside_hit===undefined?'':item.rideside_hit?'｜RIDE SIDE的中':'｜RIDE SIDE不的中'));
     }
     target.textContent=lines.join('\n');
   }catch(e){target.textContent='検証状況を取得できませんでした：'+e.message;}
