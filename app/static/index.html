@@ -1018,14 +1018,14 @@ function distributeFundBudget(){
  updateFundTotals();
 }
 function addFundRow(ticket,amount,odd){
- const row=document.createElement("div");row.className="fund-row";row.style.cssText="display:grid;grid-template-columns:minmax(0,1.3fr) minmax(90px,.8fr) minmax(90px,.8fr) minmax(110px,1fr) auto;gap:7px;align-items:end;margin:10px 0;padding:10px;border:1px solid var(--border,#d5ddeb);border-radius:12px;background:var(--surface,#fff)";
+ const row=document.createElement("div");row.className="fund-row";row.style.cssText="position:relative;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px 12px;align-items:end;margin:10px 0;padding:14px 92px 14px 12px;border:1px solid var(--border,#d5ddeb);border-radius:14px;background:var(--surface,#fff);min-width:0;box-sizing:border-box";
  const makeField=(label,cls,placeholder,value,type="text")=>{const box=document.createElement("label");box.style.cssText="display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted,#68758a);min-width:0";box.textContent=label;const input=document.createElement("input");input.type=type;input.placeholder=placeholder;input.className=cls;input.value=value??"";if(type==="number"){input.min="0";input.step=cls==="fund-amount"?"100":"0.01"}input.style.cssText="width:100%;min-width:0;box-sizing:border-box";box.append(input);return {box,input}};
  const t=makeField("買い目","fund-ticket","例 1-2-345",ticket);
  const a=makeField("金額（円）","fund-amount","金額",amount,"number");
  const o=makeField("オッズ","fund-odd","倍率",odd,"number");
  const estimate=document.createElement("div");estimate.style.cssText="display:flex;flex-direction:column;gap:4px;min-width:0;font-size:12px;color:var(--muted,#68758a)";estimate.textContent="回収額見込み";const value=document.createElement("strong");value.className="fund-return-estimate";value.style.cssText="font-size:15px;color:var(--text,#172033);white-space:nowrap";value.textContent="—";estimate.append(value);
  const d=document.createElement("button");d.type="button";d.className="secondary";d.textContent="削除";d.onclick=()=>{row.remove();updateFundTotals()};
- row.append(t.box,a.box,o.box,estimate,d);document.getElementById("fundRows").append(row);
+ t.box.style.gridColumn="1 / -1";a.box.style.gridColumn="1";o.box.style.gridColumn="2";estimate.style.gridColumn="1 / -1";estimate.style.flexDirection="row";estimate.style.alignItems="baseline";estimate.style.justifyContent="space-between";d.style.cssText="position:absolute;right:10px;top:50%;transform:translateY(-50%);min-width:64px;white-space:nowrap;padding:10px 12px";row.append(t.box,a.box,o.box,estimate,d);document.getElementById("fundRows").append(row);
  [t.input,a.input,o.input].forEach(input=>input.oninput=updateFundTotals);updateFundTotals();
 }
 function fundRows(){return Array.from(document.querySelectorAll("#fundRows .fund-row")).map(row=>{const amount=Number(row.querySelector(".fund-amount").value)||0,rawOdd=row.querySelector(".fund-odd").value,odd=rawOdd===""?null:Number(rawOdd);return {ticket:row.querySelector(".fund-ticket").value.trim(),amount,odds:odd,estimated_return:odd!==null&&Number.isFinite(odd)&&odd>0?Math.round(amount*odd):null}}).filter(x=>x.ticket||x.amount||x.odds!==null)}
