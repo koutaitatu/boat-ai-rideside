@@ -618,6 +618,14 @@ async function loadOdds(skipHeadSelection=false){
   if(!skipHeadSelection && headMode==='auto'){try{await chooseAiHeads()}catch(e){return false}}
   const selected=getHeads();
   if(!selected.length){document.getElementById('oddsStatus').textContent='先に頭候補を1艇以上選んでください。';return false}
+  const watchVenue=Number(document.getElementById('venue').value);
+  const watchRace=Number(document.getElementById('race').value);
+  const watchDate=(document.getElementById('raceDate').value||localDateString()).replaceAll('-','');
+  // Register server-side monitoring before fetching odds, even if the first fetch fails.
+  try{
+    await fetch('/api/odds/background-watch',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({date:watchDate,venue:watchVenue,race_no:watchRace,heads:selected})});
+  }catch(_watchError){}
   oddsFetchInProgress=true;
   const status=document.getElementById('oddsStatus');
   status.textContent='3連単オッズを自動取得中...';
@@ -647,10 +655,6 @@ async function loadOdds(skipHeadSelection=false){
   const lines=Object.entries(mergedOdds).map(([ticket,odd])=>ticket+'='+odd);
     if(!lines.length) throw new Error('対象買い目のオッズが取得できませんでした');
     document.getElementById('odds').value=lines.join('\n');
-    try{
-      await fetch('/api/odds/background-watch',{method:'POST',headers:{'Content-Type':'application/json'},
-        body:JSON.stringify({date:(document.getElementById('raceDate').value||localDateString()).replaceAll('-',''),venue:Number(venue),race_no:Number(raceNo),heads:selected})});
-    }catch(_watchError){}
     const totalLine=data.official_total_count!=null?'公式オッズ取得：'+data.official_total_count+'/120点。':'公式全120点の取得数：未確認（取得元の対象買い目のみ確認）。';
     status.textContent=totalLine+' RIDE SIDE対象：'+data.priced_ticket_count+'/'+data.candidate_count+'点。取得時刻 '+(data.race_odds_at||data.fetched_at)+'／'+data.source+'。対象未取得 '+data.missing_odds_count+'点。'+data.warning;
     return true;
