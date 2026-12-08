@@ -720,7 +720,7 @@ function renderPreview(preview,boats){
   start.append(startGraphic);
   note.textContent=(preview.note||"")+" 気象・直前情報は公開元の更新遅延や欠損があり得ます。出典："+(preview.source||"公開データ");
 }
-async function loadLive(timeoutMs=8000){
+async function loadLive(timeoutMs=30000){
   const venue=document.getElementById('venue').value;
   const race=document.getElementById('race').value;
   const result=document.getElementById('result');
@@ -760,7 +760,7 @@ async function loadLive(timeoutMs=8000){
     result.textContent='取得完了：'+raceData.boats.length+'艇。展示タイム・STは取得できた値をAIの暫定順位に反映します。3連単オッズは別途入力してください。\n'+(data.warning||'')+'\n必要に応じて頭候補を選び、「RIDE SIDE予想を作成」を押してください。';
   }catch(e){
     result.textContent=e.name==='AbortError'
-      ? '当日データの取得が8秒でタイムアウトしました。入力済みデータでAI分析を続けます。'
+      ? '当日データの取得が30秒でタイムアウトしました。公開データ側の応答が遅いため、入力済みデータでAI分析を続けます。'
       : '取得できませんでした：'+e.message+'。入力済みデータでAI分析を続けます。';
     return false;
   }finally{
