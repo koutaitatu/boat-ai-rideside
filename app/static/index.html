@@ -645,7 +645,7 @@ async function chooseAiHeads(){
   try{
     const count=Number(document.getElementById('aiCount').value||2);
     const controller=new AbortController();
-    const timeoutId=setTimeout(()=>controller.abort(),15000);
+    const timeoutId=setTimeout(()=>controller.abort(),75000);
     let response;
     try{
       response=await fetch('/api/rank?count='+count,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(raceData()),signal:controller.signal});
@@ -662,7 +662,7 @@ async function chooseAiHeads(){
       scenarioPanel.innerHTML='<strong>展開確率（AI参考推定）</strong><p>1号艇の逃げ：<b>'+scenario.escape+'%</b></p>'+renderGroup('差し',scenario.sashi)+renderGroup('まくり',scenario.makuri)+renderGroup('まくり差し',scenario.makuri_sashi)+'<p class="muted">'+scenario.note+'</p>';
     }
     return data.recommended_heads;
-  }catch(e){status.textContent=e.name==='AbortError'?'AI選定が15秒でタイムアウトしました。サーバー応答を確認してください。':'AI選定エラー：'+e.message;throw e}
+  }catch(e){status.textContent=e.name==='AbortError'?'AI選定が75秒でタイムアウトしました。サーバー応答を確認してください。':'AI選定エラー：'+e.message;throw e}
 }
 async function changeHeadMode(){
   const mode=document.getElementById('headMode').value;
