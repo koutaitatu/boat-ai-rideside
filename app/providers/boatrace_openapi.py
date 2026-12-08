@@ -454,7 +454,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     heads_json=excluded.heads_json, created_at=excluded.created_at,
                     last_success=excluded.last_success, last_error=excluded.last_error
                 """, (race_date, f"{venue:02d}", race_no, json.dumps(watch.get("heads", [])),
-                      float(watch.get("created_at", time.time())), watch.get("last_success"), watch.get("last_error")))
+                      float(watch.get("created_at", 0.0)), watch.get("last_success"), watch.get("last_error")))
             return True
         except Exception as exc:
             logger.warning("ODDS_WATCH_SAVE_FAILED: %s", str(exc)[:240])
