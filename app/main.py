@@ -24,7 +24,7 @@ from .providers.base import ProviderNotConfigured
 logger = logging.getLogger("boat_ai.race_data")
 
 BASE = Path(__file__).resolve().parent
-app = FastAPI(title="BOAT AI — RIDE SIDE", version="1.0.0")
+app = FastAPI(title="KRESTIVA AI", version="1.0.0")
 app.mount("/static", StaticFiles(directory=BASE / "static"), name="static")
 provider = BoatRaceOpenAPIProvider()
 
@@ -110,16 +110,16 @@ async def stop_background_odds_worker():
 def home():
     index_file = BASE / "static" / "index.html"
     if not index_file.is_file():
-        return HTMLResponse("<h1>BOAT AI</h1><p>index.html が見つかりません。</p>", status_code=500)
+        return HTMLResponse("<h1>KRESTIVA AI</h1><p>index.html が見つかりません。</p>", status_code=500)
     return HTMLResponse(content=index_file.read_text(encoding="utf-8"))
 
 @app.get("/diagnostic", response_class=HTMLResponse)
 def diagnostic():
     return """<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-    <title>BOAT AI 診断</title><body style="font-family:-apple-system,sans-serif;background:#f4f6fa;color:#172033;padding:24px">
-    <h1>BOAT AI 接続確認</h1><p style="color:green;font-weight:bold">診断ページの表示に成功しました。</p>
+    <title>KRESTIVA AI 診断</title><body style="font-family:-apple-system,sans-serif;background:#f4f6fa;color:#172033;padding:24px">
+    <h1>KRESTIVA AI 接続確認</h1><p style="color:green;font-weight:bold">診断ページの表示に成功しました。</p>
     <p>RenderのサーバーとSafariのHTML表示は正常です。</p>
-    <p><a href="/api/health">API応答を確認</a></p><p><a href="/">BOAT AI本体へ戻る</a></p>
+    <p><a href="/api/health">API応答を確認</a></p><p><a href="/">KRESTIVA AI本体へ戻る</a></p>
     </body></html>"""
 
 
