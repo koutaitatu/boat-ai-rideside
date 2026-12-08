@@ -1571,7 +1571,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             except (httpx.HTTPError, UnicodeError) as exc:
                 raise ProviderNotConfigured(f"選手の過去成績を取得できませんでした: {exc}") from exc
             try:
-                dialect = csv.Sniffer().sniff(raw[:4096], delimiters=",\\t;")
+                dialect = csv.Sniffer().sniff(raw[:4096], delimiters=",\t;")
                 rows = list(csv.DictReader(io.StringIO(raw), dialect=dialect))
             except (csv.Error, StopIteration) as exc:
                 raise ProviderNotConfigured("過去成績CSVの形式を読み取れませんでした。") from exc
