@@ -7,11 +7,11 @@ import unicodedata
 from datetime import date
 
 _ROW = re.compile(
-    r"^\\s*(?P<finish>0[1-6]|S[012]|F|K[01]|L[01])\\s+"
-    r"(?P<boat>[1-6])\\s+(?P<racer>\\d{4})\\s+"
-    r"(?P<name>.+?)\\s+(?P<motor>\\d{1,2})\\s+(?P<boat_no>\\d{1,3})\\s+"
-    r"(?P<exhibition>\\d+\\.\\d{2})\\s+(?P<course>[1-6])\\s+"
-    r"(?P<start>(?:F)?[+-]?\\d+\\.\\d{2})(?:\\s|$)"
+    r"^\s*(?P<finish>0[1-6]|S[012]|F|K[01]|L[01])\s+"
+    r"(?P<boat>[1-6])\s+(?P<racer>\d{4})\s+"
+    r"(?P<name>.+?)\s+(?P<motor>\d{1,2})\s+(?P<boat_no>\d{1,3})\s+"
+    r"(?P<exhibition>\d+\.\d{2})\s+(?P<course>[1-6])\s+"
+    r"(?P<start>(?:F)?[+-]?\d+\.\d{2})(?:\s|$)"
 )
 
 
@@ -23,16 +23,16 @@ def parse_official_k_text(raw: bytes | str, race_date: date) -> list[dict]:
     race_no: int | None = None
     for original in text.splitlines():
         line = unicodedata.normalize("NFKC", original)
-        marker = re.match(r"^\\s*(\\d{2})KBGN\\b", line, re.IGNORECASE)
+        marker = re.match(r"^\s*(\d{2})KBGN\b", line, re.IGNORECASE)
         if marker:
             venue_no = int(marker.group(1))
             venue = f"{venue_no:02d}" if 1 <= venue_no <= 24 else None
             continue
-        if re.match(r"^\\s*\\d{2}KEND\\b", line, re.IGNORECASE):
+        if re.match(r"^\s*\d{2}KEND\b", line, re.IGNORECASE):
             venue = None
             race_no = None
             continue
-        race_header = re.match(r"^\\s*(\\d{1,2})R\\b", line, re.IGNORECASE)
+        race_header = re.match(r"^\s*(\d{1,2})R\b", line, re.IGNORECASE)
         if race_header and venue:
             race_no = int(race_header.group(1))
             continue
