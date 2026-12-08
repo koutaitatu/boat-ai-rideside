@@ -18,6 +18,7 @@ def test_parse_official_k_result_rows_and_actual_course():
     rows = parse_official_k_text(sample, date(2026, 11, 25))
     assert len(rows) == 3
     assert rows[0]["venue"] == "24"
+    assert rows[0]["race_no"] == 1
     assert rows[0]["boat"] == 4
     assert rows[0]["racer_number"] == 3614
     assert rows[0]["course"] == 4
