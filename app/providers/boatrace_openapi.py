@@ -611,17 +611,12 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 result_payload = json.loads(row["result_json"]) if row["result_json"] else None
                 actual = json.loads(row["actual_order_json"]) if row["actual_order_json"] else None
                 parsed = self._extract_actual_order(result_payload) if result_payload else None
-                state = "evaluated" if actual else ("result_unrecognized" if result_payload and not parsed else ("result_saved_waiting" if result_payload else "waiting_result"))
-                if state == "waiting_result":
-                    prediction_day = datetime.strptime(row["race_date"], "%Y%m%d").date()
-                    today_jst = datetime.now(ZoneInfo("Asia/Tokyo")).date()
-                    if prediction_day > today_jst:
-                        state = "not_started"
-                    elif prediction_day < today_jst:
-                        state = "result_unavailable"
-                if state == "waiting_result":
-                    prediction_day = datetime.strptime(row["race_date"], "%Y%m%d").date()
-                    today_jst = datetime.now(ZoneInfo("Asia/Tokyo")).date()
+                # A stale/incomplete result payload is not proof of a race result.
+                # Treat it as pending until a valid finish order can be parsed.
+                state = "evaluated" if actual else ("waiting_result" if result_payload else "waiting_result")
+                prediction_day = datetime.strptime(row["race_date"], "%Y%m%d").date()
+                today_jst = datetime.now(ZoneInfo("Asia/Tokyo")).date()
+                if state != "evaluated":
                     if prediction_day > today_jst:
                         state = "not_started"
                     elif prediction_day < today_jst:
@@ -651,6 +646,46 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 })
         except (sqlite3.Error, ValueError, TypeError):
             status["audit_error"] = "検証データの読み込みに失敗しました"
+        return status
+
+    async def enrich_prediction_audit_status(self, status):
+        """Use the program feed's scheduled closing times to label pending races."""
+        now_jst = datetime.now(ZoneInfo("Asia/Tokyo"))
+        payloads = {}
+        for item in status.get("items", []):
+            if item.get("state") == "evaluated":
+                continue
+            race_date = str(item.get("race_date") or "")
+            venue_code = str(item.get("venue_code") or "")
+            try:
+                day = datetime.strptime(race_date, "%Y%m%d").date()
+            except ValueError:
+                item["state"] = "result_unavailable"
+                continue
+            if day > now_jst.date():
+                item["state"] = "not_started"
+                continue
+            if day < now_jst.date():
+                item["state"] = "result_unavailable"
+                continue
+            try:
+                if race_date not in payloads:
+                    payloads[race_date] = await self._load_payload(race_date)
+                stadium = ((payloads[race_date].get("programs") or {}).get("stadiums") or {}).get(venue_code) or {}
+                race = (stadium.get("races") or {}).get(str(item.get("race_no"))) or {}
+                closed = race.get("closed_at") or ""
+                close_dt = None
+                if "T" in closed:
+                    close_dt = datetime.fromisoformat(closed.replace("Z", "+00:00"))
+                    if close_dt.tzinfo is None:
+                        close_dt = close_dt.replace(tzinfo=ZoneInfo("Asia/Tokyo"))
+                    close_dt = close_dt.astimezone(ZoneInfo("Asia/Tokyo"))
+                elif len(closed) >= 5 and ":" in closed:
+                    close_dt = datetime.combine(day, datetime.strptime(closed[-5:], "%H:%M").time(), tzinfo=ZoneInfo("Asia/Tokyo"))
+                item["state"] = "not_started" if close_dt and now_jst < close_dt else "waiting_result"
+                item["scheduled_close"] = closed or None
+            except (httpx.HTTPError, ValueError, TypeError, AttributeError):
+                item["state"] = "waiting_result"
         return status
 
     def get_prediction_performance(self):
