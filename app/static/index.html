@@ -959,6 +959,21 @@ function renderAnalysis(data){
  const metrics=[['頭候補',(Array.isArray(data.heads)?data.heads:[]).map(x=>x+'号艇').join('・')||'—'],['買い目',(data.candidate_count??0)+'点'],['オッズ取得',(data.priced_ticket_count??0)+' / '+(data.candidate_count??0)+'点'],['合成オッズ',data.combined_odds==null?'算出不可':Number(data.combined_odds).toFixed(2)+'倍']];
  metrics.forEach(([label,value])=>{const box=document.createElement('div');box.className='result-kpi';box.innerHTML='<small>'+escHtml(label)+'</small><strong>'+escHtml(value)+'</strong>';kpis.append(box)});root.append(kpis);
  renderExhibitionGraphic(root);
+ const scoringRows=Array.isArray(data.boat_ranking)?data.boat_ranking:[];
+ if(scoringRows.some(row=>row.score_breakdown)){
+  const details=document.createElement('details');details.className='result-detail';
+  const summary=document.createElement('summary');summary.textContent='6艇の評価内訳（選手・モーター・コース・展示・ST）';details.append(summary);
+  const note=document.createElement('p');note.className='muted';note.textContent='各項目の寄与点を表示。未取得値やF.STは有効データとして扱っていません。重み・予想順位の計算方法は従来どおりです。';details.append(note);
+  const labels={racer_win_rate:'選手勝率',local_win_rate:'当地勝率',motor_win_rate:'モーター勝率',boat_win_rate:'ボート勝率',course_win_rate:'コース勝率',exhibition_time:'展示タイム',start_timing:'ST'};
+  scoringRows.forEach(row=>{
+   const card=document.createElement('div');card.className='head-evidence-card';
+   const heading=document.createElement('strong');heading.textContent=row.boat+'号艇｜総合 '+row.score_percent+'点';card.append(heading);
+   const body=document.createElement('p');
+   body.textContent=Object.entries(row.score_breakdown||{}).map(([key,item])=>labels[key]+': '+(item.raw==null?'未取得':String(item.raw))+'／寄与 '+(item.contribution*100).toFixed(2)+'点'+(item.available?'':'（評価対象外）')).join(' ・ ');
+   card.append(body);details.append(card);
+  });
+  root.append(details);
+ }
  const stake=data.low_odds_stake_signal||{};
  const stakePanel=document.createElement('section');stakePanel.className='head-evidence';
  const stakeHeading=document.createElement('h3');stakeHeading.textContent='2倍以下・厚張り候補チェック';stakePanel.append(stakeHeading);
