@@ -69,7 +69,21 @@
         }).filter(function(v){return v!==null&&v>=1&&!(Number.isInteger(v)&&v<=6);});
       }).filter(function(values){return values.length===120;});
       if(exact.length===1){order.forEach(function(ticket,i){odds[ticket]=exact[0][i];});return odds;}
-      throw new Error("3連単120点の表を一意に特定できません（行="+parsed.length+"、直接セル="+directValues.length+"）");
+      // BOATERS may split the 120 combinations across multiple table elements.
+      // Aggregate table odds in DOM order when the combined visible table values total exactly 120.
+      var combined=[];
+      tables.forEach(function(table){
+        var values=Array.prototype.slice.call(table.querySelectorAll("td")).map(function(cell){
+          var raw=(cell.textContent||"").replace(/,/g,"").replace(/倍/g,"").trim();
+          return /^\d+(?:\.\d+)?$/.test(raw)?Number(raw):null;
+        }).filter(function(v){return v!==null&&v>=1&&!(Number.isInteger(v)&&v<=6);});
+        combined=combined.concat(values);
+      });
+      if(combined.length===120){
+        order.forEach(function(ticket,i){odds[ticket]=combined[i];});
+        return odds;
+      }
+      throw new Error("3連単120点の表を特定できません（行="+parsed.length+"、直接セル="+directValues.length+"、表="+tables.length+"、表内候補="+combined.length+"）。BOATERS表の構造を追加解析します。");
     }
     var badge=document.createElement("div");badge.id="boatAiOddsAutoBadge";
     badge.style.cssText="position:fixed;z-index:2147483647;top:8px;left:8px;right:8px;padding:10px 12px;border-radius:10px;background:#064e3b;color:white;font:14px -apple-system,sans-serif;box-shadow:0 2px 10px #0005";
