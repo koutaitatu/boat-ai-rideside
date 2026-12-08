@@ -1197,6 +1197,19 @@ async function loadPredictionAudit(){
       '【競艇場別の頭候補成績】',
       ...((data.venue_stats||[]).map(v=>'場'+v.venue_code+'：'+v.head_hits+'/'+v.evaluated_races+'件（'+v.head_hit_rate+'%）')),
       '',
+      '【場15・頭候補を外したレースの確認】',
+      ...((data.items||[]).filter(item=>String(item.venue_code)==='15'&&item.state==='evaluated'&&item.head_candidate_hit===false).map(item=>{
+        const top=(item.predicted_ranking||[]).slice(0,3).map(row=>row.boat+'号艇').join('・')||'順位データなし';
+        const winner=item.actual_order&&item.actual_order.length?item.actual_order[0]+'号艇':'不明';
+        return item.race_date+' '+item.race_no+'R｜候補 '+(item.predicted_heads||[]).join(',')+'｜AI上位 '+top+'｜実際の1着 '+winner;
+      }).length
+        ? (data.items||[]).filter(item=>String(item.venue_code)==='15'&&item.state==='evaluated'&&item.head_candidate_hit===false).map(item=>{
+            const top=(item.predicted_ranking||[]).slice(0,3).map(row=>row.boat+'号艇').join('・')||'順位データなし';
+            const winner=item.actual_order&&item.actual_order.length?item.actual_order[0]+'号艇':'不明';
+            return item.race_date+' '+item.race_no+'R｜候補 '+(item.predicted_heads||[]).join(',')+'｜AI上位 '+top+'｜実際の1着 '+winner;
+          })
+        : ['表示対象の外れレースはありません（直近取得分）。']),
+      '',
       '【レース別の状態】'
     ];
     for(const item of (data.items||[])){
