@@ -1906,7 +1906,10 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
 
         # Overlay the dedicated historical results feed. The program feed may omit
         # finished results; this feed provides actual finish order and payouts.
-        results_payload = await self._load_results_payload(today)
+        # Reuse the daily program payload already fetched above. The results
+        # endpoint resolves to the same date JSON, so downloading it again only
+        # duplicates the largest network request on every venue selection.
+        results_payload = payload
         result_rows = results_payload.get("results") or []
         results_by_no = {
             int(row.get("number")): row
