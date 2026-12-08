@@ -88,11 +88,11 @@
       var leafNumbers=Array.prototype.slice.call(doc.querySelectorAll("body *")).filter(function(el){
         if(el.children.length)return false;
         var t=(el.textContent||"").trim().replace(/,/g,"").replace(/倍/g,"");
-        return /^\\d+(?:\\.\\d+)?$/.test(t);
+        return /^\d+(?:\.\d+)?$/.test(t);
       });
       var samples=leafNumbers.slice(0,14).map(function(el){
         var cls=typeof el.className==="string"?el.className:"";
-        return (el.tagName.toLowerCase()+"."+cls.replace(/\\s+/g,".")).slice(0,36)+":"+(el.textContent||"").trim();
+        return (el.tagName.toLowerCase()+"."+cls.replace(/\s+/g,".")).slice(0,36)+":"+(el.textContent||"").trim();
       }).join(" / ");
       throw new Error("3連単表を特定できません。診断：table="+tables.length+" tr="+allRows+" td/th="+allCells+" 数字要素="+leafNumbers.length+" 候補="+combined.length+"。先頭="+samples);
     }
