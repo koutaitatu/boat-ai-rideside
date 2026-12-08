@@ -692,7 +692,8 @@ async function selectRaceAndLoad(number,mode){
   if(mode==='ai'){
     document.getElementById('headMode').value='auto';
     result.textContent='レース情報を取得しています（最大30秒）。取得後にAI分析します…';
-    const loaded=await loadLive(30000);
+    // Refresh the upstream preview feed when entering AI mode; the normal live-data cache is 10 minutes.
+    const loaded=await loadLive(30000,true);
     if(!loaded){
       document.getElementById('headStatus').textContent='データ未取得のためAI選定を停止しました。通信状態を確認して「当日データを取得」を再実行してください。';
       result.scrollIntoView({behavior:'smooth',block:'start'});
