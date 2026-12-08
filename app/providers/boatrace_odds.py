@@ -399,20 +399,3 @@ async def fetch_candidate_trifecta_odds(
         detail += " / 代替取得: " + ", ".join(fallback_errors)
     raise ProviderNotConfigured(f"BOAT RACE公式オッズを取得できませんでした: {detail}")
 
-    selected = {ticket: all_odds[ticket] for ticket in candidates if ticket in all_odds}
-    if not selected:
-        raise ProviderNotConfigured("公式ページに対象買い目の数値オッズがありません。発売前・締切後の可能性があります。")
-    fetched_at = now.isoformat(timespec="seconds")
-    return {
-        "venue": f"{stadium_no:02d}",
-        "race_no": race_no,
-        "date": date,
-        "fetched_at": fetched_at,
-        "race_odds_at": fetched_at,
-        "source": "BOAT RACE公式サイト（3連単）",
-        "candidate_count": len(candidates),
-        "priced_ticket_count": len(selected),
-        "missing_odds_count": len(candidates) - len(selected),
-        "odds": selected,
-        "warning": "公式ページから取得した時点のオッズです。公式サイトは自動更新ではないため、必要なときに手動で再取得し、投票直前にも公式画面で確認してください。",
-    }
