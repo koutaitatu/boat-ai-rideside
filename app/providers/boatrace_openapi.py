@@ -416,6 +416,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         self._official_index_lock = asyncio.Lock()
         self._results_payload_cache = {}
         self._results_payload_lock = asyncio.Lock()
+        self._finished_results_import_status = {"running": False, "percent": 0, "stage": "待機中", "message": "", "result": None, "error": None}
         self._result_popularity_lock = asyncio.Lock()
         self._result_popularity_last_fetch = 0.0
         self._result_popularity_rate_limited_until = 0.0
@@ -1869,8 +1870,10 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         results_cache = getattr(self, "_results_payload_cache", None)
         if isinstance(results_cache, dict):
             results_cache.pop(target, None)
+        self._finished_results_import_status = {"running": True, "percent": 5, "stage": "結果データ取得", "message": "公開結果データを取得中…", "result": None, "error": None}
         payload = await self._load_results_payload(target)
         stadiums = ((payload.get("programs") or {}).get("stadiums") or {})
+        self._finished_results_import_status.update({"percent": 20, "stage": "結果を解析", "message": "全競艇場の結果を確認中…"})
         saved = evaluated = skipped = 0
         venue_counts = {}
         settlements = []
@@ -1887,8 +1890,15 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             (str(row[0]), int(row[1])): (json.loads(row[2] or "[]"), json.loads(row[3] or "[]"))
             for row in prediction_rows
         }
+        venue_items = list(stadiums.items())
+        total_venues = max(1, len(venue_items))
 
-        for venue_code, stadium in stadiums.items():
+        for venue_index, (venue_code, stadium) in enumerate(venue_items, start=1):
+            self._finished_results_import_status.update({
+                "percent": min(75, 25 + int(50 * venue_index / total_venues)),
+                "stage": "結果を解析・集計",
+                "message": f"競艇場データを確認中… {venue_index}/{len(venue_items)}",
+            })
             try:
                 venue_no = int(venue_code)
             except (TypeError, ValueError):
@@ -1939,6 +1949,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                             "trifecta": trifecta,
                         })
 
+        self._finished_results_import_status.update({"percent": 85, "stage": "データベース保存", "message": "結果・予想検証をまとめて保存中…"})
         # Persist all published results and their prediction evaluations in a
         # small number of DB operations instead of opening a connection per race.
         try:
@@ -1973,7 +1984,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         except sqlite3.Error as exc:
             raise ProviderNotConfigured(f"結果の一括保存に失敗しました: {type(exc).__name__}") from exc
 
-        return {
+        result_summary = {
             "date": target,
             "source": "Boatrace Open API Results v3 (非公式公開結果フィード)",
             "saved_races": saved,
@@ -1984,6 +1995,11 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             "settlements": settlements,
             "note": "公開結果が存在するレースのみ保存。予想履歴があるレースは実着順と照合して検証記録を更新します。払戻データが公開されている場合は資金配分タブへ返します。未公開・欠損結果は推測しません。",
         }
+        self._finished_results_import_status.update({
+            "running": False, "percent": 100, "stage": "完了",
+            "message": "保存と予想検証が完了しました。", "result": result_summary, "error": None,
+        })
+        return result_summary
 
     async def get_venue_races(self, venue: str, race_date: str | None = None):
         """Return the selected date's race list and six-entry lineups."""
