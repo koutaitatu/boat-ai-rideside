@@ -284,13 +284,16 @@ def parse_boatrace_open_api_odds_payload(
     candidates = TRIFECTA_ORDER if full_market else candidate_tickets(heads)
     selected = {}
     for ticket in candidates:
-        first, second, third = ticket.split("-")
+        parts = ticket.split("-") if isinstance(ticket, str) else [str(part) for part in ticket]
+        if len(parts) != 3:
+            continue
+        first, second, third = parts
         try:
             value = float(raw[first][second][third])
         except (KeyError, TypeError, ValueError, AttributeError):
             continue
         if 1.0 <= value < float("inf"):
-            selected[ticket] = value
+            selected["-".join(parts)] = value
     if not selected:
         return None
 
