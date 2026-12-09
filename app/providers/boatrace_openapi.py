@@ -272,10 +272,15 @@ class _DatabaseConnection:
 
     def executemany(self, sql, params):
         try:
-            return self.connection.executemany(self._sql(sql), params)
+            statement = self._sql(sql)
+            if self.postgres:
+                # psycopg3 exposes executemany on Cursor, not Connection.
+                with self.connection.cursor() as cursor:
+                    return cursor.executemany(statement, params)
+            return self.connection.executemany(statement, params)
         except Exception as exc:
             if self.postgres:
-                raise sqlite3.OperationalError(str(exc)) from exc
+                raise sqlite3.OperationalError(f"PostgreSQL executemany failed: {type(exc).__name__}: {exc}") from exc
             raise
 
 
