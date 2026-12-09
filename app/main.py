@@ -568,14 +568,47 @@ async def import_safari_odds(request: Request):
         except (TypeError, ValueError):
             pass
     key = (race_date, venue, race_no)
-    safari_odds_cache[key] = {
-        "odds": clean_odds,
-        "source": requested_source,
-        "fetched_at": captured_at,
-        "race_odds_at": odds_updated_at,
-        "odds_phase": odds_phase,
-        "expires_at": time.time() + 90,
+    previous_snapshot = safari_odds_cache.get(key) or provider.get_odds_snapshot(race_date, venue, race_no) or {}
+    previous_phase = previous_snapshot.get("odds_phase") or "live"
+    previous_live_odds = previous_snapshot.get("live_odds") or (
+        previous_snapshot.get("odds", {}) if previous_phase != "closing" else {}
+    )
+    previous_closing_odds = previous_snapshot.get("closing_odds") or (
+        previous_snapshot.get("odds", {}) if previous_phase == "closing" else {}
+    )
+    previous_live_fetched_at = previous_snapshot.get("live_fetched_at") or (
+        previous_snapshot.get("fetched_at") if previous_live_odds else None
+    )
+    previous_closing_fetched_at = previous_snapshot.get("closing_fetched_at") or (
+        previous_snapshot.get("fetched_at") if previous_closing_odds else None
+    )
+    if odds_phase == "closing":
+        closing_odds = clean_odds
+        closing_fetched_at = captured_at
+        live_odds = previous_live_odds
+        live_fetched_at = previous_live_fetched_at
+    else:
+        live_odds = clean_odds
+        live_fetched_at = captured_at
+        closing_odds = previous_closing_odds
+        closing_fetched_at = previous_closing_fetched_at
+    has_closing_snapshot = bool(closing_odds) and len(closing_odds) == 120
+    effective_odds = closing_odds if has_closing_snapshot else live_odds
+    effective_phase = "closing" if has_closing_snapshot else "live"
+    effective_fetched_at = closing_fetched_at if has_closing_snapshot else live_fetched_at
+    effective_race_odds_at = closing_fetched_at if has_closing_snapshot else odds_updated_at
+    snapshot_record = {
+        "venue": f"{venue:02d}", "race_no": race_no, "date": race_date,
+        "fetched_at": effective_fetched_at, "race_odds_at": effective_race_odds_at,
+        "odds_phase": effective_phase, "source": requested_source,
+        "candidate_count": 120, "official_total_count": 120,
+        "priced_ticket_count": 120, "missing_odds_count": 0,
+        "odds": effective_odds,
+        "live_odds": live_odds, "live_fetched_at": live_fetched_at,
+        "closing_odds": closing_odds, "closing_fetched_at": closing_fetched_at,
+        "warning": "締切時オッズを別保存しています。締切後の値は投票用の最新オッズではありません。" if has_closing_snapshot else "BOATERSから取得した通常オッズです。投票直前に公式画面を再確認してください。",
     }
+    safari_odds_cache[key] = {**snapshot_record, "expires_at": time.time() + 90}
     # Initial Safari import seeds the snapshot; it is not a background refresh success.
     watch_key = (race_date, venue, race_no)
     # A complete 120-point Safari import automatically registers a server-side
@@ -595,19 +628,10 @@ async def import_safari_odds(request: Request):
     elif watch and race_date == today:
         # Preserve only a genuine background refresh success timestamp.
         watch_persisted = bool(provider.save_odds_watch(race_date, venue, race_no, watch))
-    snapshot_saved = bool(provider.save_odds_snapshot(race_date, venue, race_no, {
-        "venue": f"{venue:02d}", "race_no": race_no, "date": race_date,
-        "fetched_at": captured_at, "race_odds_at": odds_updated_at,
-        "odds_phase": odds_phase,
-        "source": requested_source,
-        "candidate_count": 120, "official_total_count": len(clean_odds),
-        "priced_ticket_count": len(clean_odds), "missing_odds_count": 120-len(clean_odds),
-        "odds": clean_odds,
-        "warning": "Safariで取得した初回スナップショットです。完全な120点の場合はサーバー側の公開フィード監視を登録します。Safariを閉じた後の更新は公開フィードが対象レースを提供している場合に限られ、BOATERSのSafariセッションを引き継ぐものではありません。投票直前に公式情報を再確認してください。",
-    }))
+    snapshot_saved = bool(provider.save_odds_snapshot(race_date, venue, race_no, snapshot_record))
     return {"accepted": True, "venue": venue, "race_no": race_no,
             "date": race_date, "priced_ticket_count": len(clean_odds), "fetched_at": now,
-            "odds_phase": odds_phase, "odds_updated_at": odds_updated_at,
+            "odds_phase": effective_phase, "odds_updated_at": effective_race_odds_at,
             "server_watch_registered": watch_persisted,
             "server_watch_interval_seconds": 300 if watch_persisted else None,
             "snapshot_persisted": snapshot_saved,
@@ -647,8 +671,21 @@ def get_safari_imported_odds(
         safari_odds_cache.pop(key, None)
         snapshot = None
     persisted = provider.get_odds_snapshot(selected_date, stadium_no, race_no) if not snapshot else None
-    odds_data = snapshot["odds"] if snapshot else (persisted or {}).get("odds", {})
-    fetched_at = snapshot["fetched_at"] if snapshot else (persisted or {}).get("fetched_at")
+    selected_snapshot = snapshot or persisted or {}
+    closing_odds = selected_snapshot.get("closing_odds") or (
+        selected_snapshot.get("odds", {}) if selected_snapshot.get("odds_phase") == "closing" else {}
+    )
+    live_odds = selected_snapshot.get("live_odds") or (
+        selected_snapshot.get("odds", {}) if selected_snapshot.get("odds_phase") != "closing" else {}
+    )
+    has_closing_snapshot = len(closing_odds) == 120
+    odds_data = closing_odds if has_closing_snapshot else live_odds
+    odds_phase = "closing" if has_closing_snapshot else "live"
+    fetched_at = (
+        selected_snapshot.get("closing_fetched_at") or selected_snapshot.get("fetched_at")
+        if has_closing_snapshot else
+        selected_snapshot.get("live_fetched_at") or selected_snapshot.get("fetched_at")
+    )
     if not odds_data:
         return {"available": False, "source": "Safari連携", "odds": {},
                 "requested_date": selected_date, "server_date": today}
@@ -659,7 +696,7 @@ def get_safari_imported_odds(
         age_seconds = max(0, int((datetime.now(ZoneInfo("Asia/Tokyo")) - observed_dt).total_seconds())) if observed_dt else None
     except (TypeError, ValueError):
         age_seconds = None
-    if len(odds_data) != 120 or age_seconds is None or (not historical and age_seconds > 90):
+    if len(odds_data) != 120 or age_seconds is None or (not historical and odds_phase != "closing" and age_seconds > 90):
         return {"available": False, "stale": True, "age_seconds": age_seconds,
                 "priced_ticket_count": 0, "official_total_count": len(odds_data),
                 "source": "BOATERS Safari連携", "odds": {},
@@ -681,9 +718,9 @@ def get_safari_imported_odds(
         "fetched_at": fetched_at,
         "captured_at": fetched_at,
         "age_seconds": age_seconds,
-        "freshness": "historical" if historical else "fresh",
-        "race_odds_at": (snapshot or persisted or {}).get("race_odds_at") or fetched_at,
-        "odds_phase": (snapshot or persisted or {}).get("odds_phase") or "live",
+        "freshness": "historical" if historical else ("closing" if odds_phase == "closing" else "fresh"),
+        "race_odds_at": (selected_snapshot.get("closing_fetched_at") if odds_phase == "closing" else selected_snapshot.get("race_odds_at")) or fetched_at,
+        "odds_phase": odds_phase,
         "source": str((snapshot or persisted or {}).get("source") or "Safari連携（取得元未記録）"),
         "candidate_count": len(candidates),
         "official_total_count": len(odds_data),
@@ -691,7 +728,7 @@ def get_safari_imported_odds(
         "missing_odds_count": len(candidates) - len(selected),
         "odds": selected,
         "all_odds": odds_data,
-        "warning": "前日以前の保存済みオッズです。過去データの分析専用で、現在の投票判断には使用しないでください。" if historical else "保存済みの取得時点オッズです。最新オッズとは限りません。取得時刻を確認し、投票直前に公式画面で再確認してください。",
+        "warning": "前日以前の保存済みオッズです。過去データの分析専用です。" if historical else ("BOATERSの締切時オッズとして保存した確定時点のスナップショットです。投票用の最新オッズではありません。" if odds_phase == "closing" else "保存済みの通常オッズです。投票直前に公式画面で再確認してください。"),
     }
 
 
