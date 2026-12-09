@@ -1857,7 +1857,7 @@ async function saveFundRace(){
  const ledger=readLocalBets(),record={key,date,venue,venueName:venueNames[venue],race,odds,stake,payout,note:"資金配分タブから保存"};
  const li=ledger.findIndex(x=>x.key===key);if(li>=0)ledger[li]=record;else ledger.push(record);
  localStorage.setItem(LOCAL_BET_KEY,JSON.stringify(ledger));renderFundDaily();renderLocalBetSummary();
- try{await syncFundRecord(entry);alert("端末とSupabaseに購入記録を保存しました。")}
+ try{await syncFundRecord(entry);await loadFundPerformance();alert("端末とSupabaseに購入記録を保存しました。")}
  catch(error){alert("端末には保存しましたが、Supabase同期に失敗しました："+error.message+"。通信復旧後にもう一度保存してください。")}
 }
 function renderFundDaily(){const date=document.getElementById("fundSummaryDate").value,rows=readFund().filter(x=>x.date===date),s=rows.reduce((a,x)=>a+x.stake,0),p=rows.reduce((a,x)=>a+x.payout,0),net=p-s;document.getElementById("fundDailySummary").textContent=rows.length+"レース／購入 "+s.toLocaleString()+"円／払戻 "+p.toLocaleString()+"円／収支 "+(net>=0?"+":"")+net.toLocaleString()+"円／回収率 "+(s?(p/s*100).toFixed(1)+"%":"—");document.getElementById("fundDailyRows").textContent=rows.map(x=>venueNames[x.venue]+" "+x.race+"R："+(x.payout-x.stake>=0?"+":"")+(x.payout-x.stake).toLocaleString()+"円").join(" ／ ")}
@@ -1875,7 +1875,7 @@ async function saveLocalBet(){
   if(index>=0){if(!confirm('同じレースの記録があります。今回の数値で上書きしますか？'))return;rows[index]=entry;}else rows.push(entry);
   try{
     localStorage.setItem(LOCAL_BET_KEY,JSON.stringify(rows));renderLocalBetSummary();
-    try{await syncFundRecord(entry);alert('端末とSupabaseに購入・払戻記録を保存しました。');}
+    try{await syncFundRecord(entry);await loadFundPerformance();alert('端末とSupabaseに購入・払戻記録を保存しました。');}
     catch(error){alert('端末には保存しましたが、Supabase同期に失敗しました：'+error.message);}
   }catch(e){alert('端末に保存できませんでした。Safariのサイトデータ容量・設定を確認してください。');}
 }
