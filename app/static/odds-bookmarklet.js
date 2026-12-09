@@ -161,10 +161,12 @@
     appLink.textContent="KRESTIVA AIを別タブで開く（自動更新を維持）";
     appLink.style.cssText="position:fixed;z-index:2147483647;top:62px;left:8px;right:8px;display:block;padding:13px 14px;border-radius:10px;background:#fbbf24;color:#111827;text-align:center;font:600 15px -apple-system,sans-serif;text-decoration:none;box-shadow:0 2px 10px #0005";
     (document.body||document.documentElement).appendChild(appLink);
-    function send(odds,label){
+    function send(odds,label,pageDoc){
       var count=Object.keys(odds).length;
       var capturedAt=new Date().toISOString();
-      var pageText=(document.body&&document.body.innerText)||"";
+      var sourceDoc=pageDoc||document;
+      var pageText=(sourceDoc.body&&sourceDoc.body.innerText)||"";
+      var isClosing=/締切時オッズ/.test(pageText);
       var timeMatch=pageText.match(/オッズ更新時刻\s*[：:]\s*(\d{1,2}):(\d{2})/);
       var oddsUpdatedAt=null;
       if(timeMatch){
@@ -173,7 +175,8 @@
           oddsUpdatedAt=date.slice(0,4)+"-"+date.slice(4,6)+"-"+date.slice(6,8)+"T"+String(hh).padStart(2,"0")+":"+String(mm).padStart(2,"0")+":00+09:00";
         }
       }
-      var payload={date:date,venue:venue,race_no:raceNo,odds:odds,source:source,captured_at:capturedAt,odds_updated_at:oddsUpdatedAt};
+      var oddsPhase=isClosing?"closing":"live";
+      var payload={date:date,venue:venue,race_no:raceNo,odds:odds,source:source,captured_at:capturedAt,odds_updated_at:oddsUpdatedAt,odds_phase:oddsPhase};
       return fetch("https://boat-ai-rideside.onrender.com/api/odds/safari-import",{
         method:"POST",mode:"cors",headers:{"Content-Type":"text/plain;charset=UTF-8"},body:JSON.stringify(payload)
       }).then(function(response){
@@ -206,7 +209,7 @@
         var odds=extract(doc||document);
         if(Object.keys(odds).length!==120)throw new Error("取得点数が120点ではありません");
         var sig=signature(odds);
-        return send(odds,"BOATERS Safariリアルタイム連携").then(function(){
+        return send(odds,"BOATERS Safariリアルタイム連携",doc||document).then(function(){
           lastSentSignature=sig;
           badge.textContent="KRESTIVA AI："+Object.keys(odds).length+"/120点送信済み・最終確認 "+new Date().toLocaleTimeString();
         });
@@ -255,7 +258,7 @@
             : 0;
           if(checkTimer)clearInterval(checkTimer);
           badge.textContent="KRESTIVA AI：安定した最新120点を取得・送信中…";
-          send(odds,"BOATERS Safari最新ページ再取得").then(function(){
+          send(odds,"BOATERS Safari最新ページ再取得",freshDoc).then(function(){
             lastSentSignature=sig;
             finish(changed
               ? "KRESTIVA AI：最新120/120点を取得・変更"+changedCount+"点を送信・"+new Date().toLocaleTimeString()
