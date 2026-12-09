@@ -2361,7 +2361,6 @@ async function refreshFundOdds(){
    const valid=Object.fromEntries(Object.entries(odds).filter(([ticket,value])=>/^([1-6])-([1-6])-([1-6])$/.test(ticket)&&new Set(ticket.split('-')).size===3&&Number.isFinite(Number(value))&&Number(value)>0));
    const count=Object.keys(valid).length;
    const closing=data.odds_phase==='closing'||data.freshness==='closing';
-   setFundOddsTimes(data,closing?'closing':'live');
    const age=Number(data.age_seconds);
    const fresh=closing
      ? Boolean(data.available)&&count===120
@@ -2370,6 +2369,7 @@ async function refreshFundOdds(){
      setFundOddsAutoStatus('最新オッズ未確認：'+count+'/120点。古い値は更新せず、購入判断前にBOATERSを確認してください。','warn');
      return false;
    }
+   setFundOddsTimes(data,closing?'closing':'live');
    let changed=0,missing=[];
    rows.forEach(row=>{
      const ticket=row.querySelector('.fund-ticket')?.value.trim();
