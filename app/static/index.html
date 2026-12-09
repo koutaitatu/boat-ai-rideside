@@ -1861,7 +1861,7 @@ function renderFundDaily(){const date=document.getElementById("fundSummaryDate")
 document.getElementById("fundVenue").innerHTML=Object.keys(venueNames).map(k=>"<option value='"+k+"'>"+k.padStart(2,"0")+"｜"+venueNames[k]+"</option>").join("");document.getElementById("fundVenue").value="14";document.getElementById("fundDate").value=localDateString();
 ['venue','race','raceDate'].forEach(id=>document.getElementById(id)?.addEventListener('change',()=>{currentOddsFresh=false;currentOddsCapturedAt=null;setOddsCapturedAt(null,'レース変更・未取得');const b=document.querySelector('#result button[data-fund-import]');if(b){b.disabled=true;b.textContent='最新オッズ未確認：資金配分はロック中'}}));document.getElementById("fundSummaryDate").value=localDateString();addFundRow();document.getElementById("fundPayout").oninput=updateFundTotals;document.getElementById("fundSummaryDate").onchange=renderFundDaily;renderFundDaily();
 
-function saveLocalBet(){
+async function saveLocalBet(){
   const date=document.getElementById('betDate').value,venue=Number(document.getElementById('betVenue').value),race=Number(document.getElementById('betRace').value),oddsRaw=document.getElementById('betOdds').value,stake=Number(document.getElementById('betStake').value),payout=Number(document.getElementById('betPayout').value);
   const odds=oddsRaw===''?null:Number(oddsRaw);
   if(!date||!Number.isInteger(venue)||venue<1||venue>24||!Number.isInteger(race)||race<1||race>12||!Number.isFinite(stake)||stake<=0||!Number.isFinite(payout)||payout<0||(odds!==null&&(!Number.isFinite(odds)||odds<=0))){alert('日付・場・レース・購入額・払戻額を正しく入力してください。');return;}
@@ -1870,8 +1870,11 @@ function saveLocalBet(){
   const entry={key,date,venue,venueName,race,odds,stake:Math.round(stake),payout:Math.round(payout),note:document.getElementById('betNote').value.slice(0,120),updatedAt:new Date().toISOString()};
   const index=rows.findIndex(x=>x.key===key);
   if(index>=0){if(!confirm('同じレースの記録があります。今回の数値で上書きしますか？'))return;rows[index]=entry;}else rows.push(entry);
-  try{localStorage.setItem(LOCAL_BET_KEY,JSON.stringify(rows));renderLocalBetSummary();alert('この端末に保存しました。');}
-  catch(e){alert('端末に保存できませんでした。Safariのサイトデータ容量・設定を確認してください。');}
+  try{
+    localStorage.setItem(LOCAL_BET_KEY,JSON.stringify(rows));renderLocalBetSummary();
+    try{await syncFundRecord(entry);alert('端末とSupabaseに購入・払戻記録を保存しました。');}
+    catch(error){alert('端末には保存しましたが、Supabase同期に失敗しました：'+error.message);}
+  }catch(e){alert('端末に保存できませんでした。Safariのサイトデータ容量・設定を確認してください。');}
 }
 function clearLocalBetForm(){
   ['betOdds','betStake','betPayout','betNote'].forEach(id=>document.getElementById(id).value='');
