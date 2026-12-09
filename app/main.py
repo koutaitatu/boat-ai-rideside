@@ -700,12 +700,20 @@ async def save_fund_record(request: Request):
 async def prediction_audit(
     background_tasks: BackgroundTasks,
     limit: int = Query(default=50, ge=1, le=200),
+    race_date: str | None = Query(default=None, pattern=r"^\\d{8}$"),
 ):
+    # A date-scoped audit must refresh and aggregate only that date; never mix
+    # the selected historical day with the all-time performance totals.
+    if race_date is not None:
+        try:
+            datetime.strptime(race_date, "%Y%m%d")
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail="検証日はYYYYMMDD形式の実在日を指定してください。") from exc
     # Keep the audit screen usable even if one upstream archive or legacy DB row
     # contains an invalid date/key. Surface refresh errors as diagnostics instead
     # of failing the entire endpoint.
     try:
-        archive_refresh = await provider.refresh_prediction_results_from_archive(limit)
+        archive_refresh = await provider.refresh_prediction_results_from_archive(limit, race_date=race_date)
     except Exception as exc:
         logger.exception("PREDICTION_AUDIT_ARCHIVE_REFRESH_FAILED")
         archive_refresh = {
@@ -714,7 +722,7 @@ async def prediction_audit(
             "error": f"{type(exc).__name__}: {str(exc)[:180]}",
         }
     try:
-        status = provider.get_prediction_audit(limit)
+        status = provider.get_prediction_audit(limit, race_date=race_date)
         status = await provider.enrich_prediction_audit_status(status)
     except Exception as exc:
         logger.exception("PREDICTION_AUDIT_STATUS_FAILED")
@@ -722,14 +730,21 @@ async def prediction_audit(
             status_code=503,
             detail=f"検証状況を集計できませんでした：{type(exc).__name__}: {str(exc)[:180]}",
         ) from exc
-    refresh_limit = min(limit, 20)
+    # BOATERS's recent-results refresh is useful for the all-date dashboard,
+    # but the historical date query is deliberately isolated to the official
+    # Results v3 archive refresh above.
+    refresh_limit = min(limit, 20) if race_date is None else 0
     if refresh_limit > 0:
         background_tasks.add_task(provider.refresh_boaters_results, refresh_limit)
     status["archive_refresh"] = archive_refresh
     status["boaters_refresh"] = {
         "source": "BOATERS",
         "scheduled": refresh_limit,
-        "note": "保存済み検証結果を先に表示し、開催前のレースを除外し、終了したレースの結果をバックグラウンドで更新します。",
+        "note": (
+            "指定日の過去検証では公式Results v3アーカイブだけを対象にし、他の日付を混ぜません。"
+            if race_date is not None else
+            "保存済み検証結果を先に表示し、開催前のレースを除外し、終了したレースの結果をバックグラウンドで更新します。"
+        ),
     }
     return status
 
