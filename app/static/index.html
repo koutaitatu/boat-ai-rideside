@@ -194,6 +194,13 @@ body.venue-picker-open{overflow:hidden}
 #oddsMemoPanel .odds-memo-table-head,#oddsMemoPanel .odds-memo-table-row{min-width:0!important;box-sizing:border-box!important}
 #oddsMemoPanel .odds-memo-ticket{min-width:0!important;overflow:hidden!important}
 #oddsMemoPanel .odds-memo-budget-row{min-width:0!important;flex-wrap:wrap!important}
+
+/* Ensure venue picker controls remain tappable above all overlays on iOS Safari. */
+#venueModal.show{z-index:2147483000!important;pointer-events:auto!important;touch-action:manipulation}
+#venueModal.show .venue-modal,#venueModal.show .venue-modal *{pointer-events:auto}
+#venueModal.show button{position:relative;z-index:1;touch-action:manipulation;-webkit-tap-highlight-color:rgba(23,92,211,.18)}
+#venueModal.show .venue-filter{position:relative;z-index:5}
+#venueModal.show .venue-grid{position:relative;z-index:2;pointer-events:auto}
 </style></head>
 <body><div id="bootDiagnostic" style="position:sticky;top:0;z-index:10000;padding:8px 12px;background:#fff3cd;color:#664d03;border:1px solid #ffecb5;border-radius:8px;font-size:13px">KRESTIVA AIを起動しています…</div><div class="wrap">
 <div class="card brand-card"><div class="brand-lockup" aria-label="KRESTIVA AI"><svg class="brand-mark" viewBox="0 0 1000 470" role="img" aria-label="KRESTIVA AI 横長ロゴ。ゴールドのKと競艇ボート">
@@ -385,6 +392,22 @@ function setVenueFilter(filter){
   document.querySelectorAll('[data-venue-filter]').forEach(button=>button.classList.toggle('active',button.dataset.venueFilter===filter));
   renderVenueTiles();
 }
+/* Delegated tap handling is more reliable than inline handlers in iOS Safari. */
+(function bindVenuePickerTaps(){
+ const modal=document.getElementById('venueModal');
+ if(!modal||modal.dataset.tapBound==='1')return;
+ modal.dataset.tapBound='1';
+ modal.addEventListener('click',event=>{
+   const filterButton=event.target.closest('[data-venue-filter]');
+   if(filterButton){event.preventDefault();event.stopPropagation();setVenueFilter(filterButton.dataset.venueFilter);return}
+   const closeButton=event.target.closest('.modal-close');
+   if(closeButton){event.preventDefault();event.stopPropagation();closeVenuePicker();return}
+ },true);
+ modal.addEventListener('touchend',event=>{
+   const filterButton=event.target.closest('[data-venue-filter]');
+   if(filterButton){event.preventDefault();setVenueFilter(filterButton.dataset.venueFilter)}
+ },{capture:true,passive:false});
+})();
 function updateVenueLabel(){
   const code=Number(document.getElementById('venue').value);
   const label=String(code).padStart(2,'0')+'｜'+(venueNames[code]||'');
