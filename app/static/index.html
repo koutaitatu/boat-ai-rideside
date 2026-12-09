@@ -695,6 +695,13 @@ async function refreshRaceProgress(){
   }
 }
 
+let automaticResultImportRunning=false;
+async function autoImportFinishedResults(){
+ const selected=(document.getElementById('raceDate')?.value||localDateString()).replaceAll('-','');
+ if(selected!==localDateString()||document.visibilityState==='hidden'||automaticResultImportRunning)return;
+ automaticResultImportRunning=true;
+ try{await importFinishedResults()}finally{automaticResultImportRunning=false}
+}
 async function importFinishedResults(){
   const button=document.getElementById('importFinishedResultsButton');
   const status=document.getElementById('bulkResultsStatus');
@@ -1944,6 +1951,10 @@ window.__boatAiBootMessage?.("画面準備完了。レース情報を取得し�
   }
 })();
 const bulkStatus=document.getElementById("bulkResultsStatus");
-if(bulkStatus)bulkStatus.textContent="終了結果の全場保存は、必要なときに上のボタンから実行できます。レース一覧の読み込みには影響しません。";
+if(bulkStatus)bulkStatus.textContent="当日分の終了結果を約10分ごとに自動確認・保存します。手動ボタンからも更新できます。";
 setInterval(refreshRaceProgress,60000);
+// Fetch the current day's published results after the initial screen has settled,
+// then refresh periodically only while this tab is visible and today's date is selected.
+setTimeout(autoImportFinishedResults,90000);
+setInterval(autoImportFinishedResults,10*60*1000);
 </script></body></html>
