@@ -1892,18 +1892,26 @@ function renderFundDaily(){
   const name=venueNames[x.venue]||("場コード"+x.venue),diff=Number(x.payout||0)-Number(x.stake||0);
   const state=x.settled===false?"結果待ち":(diff>=0?"+":"")+diff.toLocaleString()+"円";
   const tickets=Array.isArray(x.tickets)?x.tickets:[];
-  const ticketHtml=tickets.length?tickets.map(t=>'<div style="display:flex;justify-content:space-between;gap:12px;padding:6px 0;border-top:1px solid #e5e7eb"><span>'+escHtml(t.ticket||"買い目不明")+'</span><span>'+Number(t.amount||0).toLocaleString()+'円'+(t.odds?' ／ '+escHtml(t.odds)+'倍':'')+'</span></div>').join(""):'<p class="muted">保存された買い目明細はありません。</p>';
   const order=Array.isArray(x.actualOrder)&&x.actualOrder.length>=3?x.actualOrder.slice(0,3).join(' - '):'結果未取得';
   const officialDividend=Number(x.trifectaPayoutPer100||0);
   const hasResult=x.settlementSource==='published-trifecta-result';
   const dividendText=officialDividend>0?officialDividend.toLocaleString()+'円／100円':'未取得（再取得待ち）';
   const winning=String(x.winningCombination||order.replace(/\s/g,'')).replace(/\s/g,'');
-  const hitTickets=Array.isArray(x.tickets)?x.tickets.filter(t=>String(t.ticket||'').replace(/\s/g,'')===winning):[];
+  const hitTickets=tickets.filter(t=>String(t.ticket||'').replace(/\s/g,'')===winning);
   const hitStake=hitTickets.reduce((sum,t)=>sum+Math.max(0,Number(t.amount)||0),0);
+  const hitPayout=hitTickets.reduce((sum,t)=>sum+(officialDividend>0?Math.floor(officialDividend*Math.max(0,Number(t.amount)||0)/100):0),0);
   const hitLabel=hasResult?(hitStake>0?'的中':'不的中'):'結果待ち';
-  const resultLine='<div style="display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px 12px;padding:10px 0;border-top:1px solid #e5e7eb"><span style="color:#64748b;font-size:.92em">確定着順</span><strong style="font-size:1.08em;white-space:nowrap">'+escHtml(order)+'</strong><span style="color:#64748b;font-size:.92em">3連単的中組番</span><strong style="white-space:nowrap">'+escHtml(winning)+'</strong><span style="color:#64748b;font-size:.92em">公式払戻（100円）</span><strong style="white-space:nowrap;color:#1d4ed8">'+(hasResult?dividendText:'未取得')+'</strong><span style="color:#64748b;font-size:.92em">購入判定</span><strong style="white-space:nowrap;color:'+(hitStake>0?'#15803d':'#b91c1c')+'">'+hitLabel+'</strong></div>';
+  const hitColor=hitStake>0?'#15803d':'#b91c1c';
+  const resultLine='<div style="display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px 12px;padding:10px 0;border-top:1px solid #e5e7eb"><span style="color:#64748b;font-size:.92em">確定着順</span><strong style="font-size:1.08em;white-space:nowrap">'+escHtml(order)+'</strong><span style="color:#64748b;font-size:.92em">3連単的中組番</span><strong style="white-space:nowrap">'+escHtml(winning)+'</strong><span style="color:#64748b;font-size:.92em">公式払戻（100円）</span><strong style="white-space:nowrap;color:#1d4ed8">'+(hasResult?dividendText:'未取得')+'</strong><span style="color:#64748b;font-size:.92em">購入判定</span><strong style="white-space:nowrap;color:'+hitColor+'">'+hitLabel+'</strong></div>';
+  const hitDetail=hasResult
+   ? '<div style="margin:8px 0;padding:12px;border:1px solid '+(hitStake>0?'#86c99e':'#f0b4b0')+';border-radius:10px;background:'+(hitStake>0?'#effaf2':'#fff5f4')+'"><strong style="display:block;margin-bottom:6px;color:'+hitColor+'">'+(hitStake>0?'的中買い目':'的中買い目なし')+'</strong>'+(hitStake>0?hitTickets.map(t=>'<div style="display:flex;justify-content:space-between;gap:8px;padding:4px 0"><span>'+escHtml(t.ticket||winning)+'</span><strong>'+Number(t.amount||0).toLocaleString()+'円購入</strong></div>').join(''):'<div>購入した買い目に確定組番はありません。</div>')+'<div style="display:flex;justify-content:space-between;gap:8px;border-top:1px solid #d7e5dc;margin-top:7px;padding-top:8px"><span>的中買い目の払戻</span><strong style="color:'+hitColor+'">'+(officialDividend>0?hitPayout.toLocaleString()+'円':'未取得')+'</strong></div></div>'
+   : '<div class="muted" style="padding:8px 0">結果取得後に的中買い目と払戻を表示します。</div>';
   const actualPayoutLine='<div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:10px 0;border-top:1px solid #e5e7eb"><span>実際の払戻額</span><strong>'+Number(x.payout||0).toLocaleString()+'円</strong><span>購入 '+Number(x.stake||0).toLocaleString()+'円</span><strong style="color:'+(diff>=0?'#15803d':'#b91c1c')+'">収支 '+(diff>=0?'+':'')+diff.toLocaleString()+'円</strong></div>';
-  return '<details style="margin:8px 0;padding:10px 12px;border:1px solid #dbe3f0;border-radius:10px"><summary style="cursor:pointer;font-weight:700">'+escHtml(name+" "+x.race+"R")+"｜購入 "+Number(x.stake||0).toLocaleString()+"円｜実払戻 "+Number(x.payout||0).toLocaleString()+"円｜"+escHtml(state)+'</summary><div style="margin-top:8px">'+resultLine+actualPayoutLine+'<div style="font-weight:700;padding:6px 0">購入買い目・金額</div>'+ticketHtml+'</div></details>';
+  const ticketHtml=tickets.length?tickets.map(t=>{
+   const isHit=hasResult&&String(t.ticket||'').replace(/\s/g,'')===winning;
+   return '<div style="display:flex;justify-content:space-between;gap:12px;padding:7px 8px;border-top:1px solid #e5e7eb;'+(isHit?'background:#effaf2;font-weight:800;border-radius:6px;':'')+'"><span>'+escHtml(t.ticket||"買い目不明")+(isHit?' ✓ 的中':'')+'</span><span>'+Number(t.amount||0).toLocaleString()+'円'+(t.odds?' ／ '+escHtml(t.odds)+'倍':'')+'</span></div>';
+  }).join(""):'<p class="muted">保存された買い目明細はありません。</p>';
+  return '<details style="margin:8px 0;padding:10px 12px;border:1px solid #dbe3f0;border-radius:10px"><summary style="cursor:pointer;font-weight:700">'+escHtml(name+" "+x.race+"R")+"｜購入 "+Number(x.stake||0).toLocaleString()+"円｜実払戻 "+Number(x.payout||0).toLocaleString()+"円｜"+escHtml(state)+'</summary><div style="margin-top:8px">'+resultLine+hitDetail+actualPayoutLine+'<div style="font-weight:700;padding:6px 0">購入買い目・金額（的中は緑色）</div>'+ticketHtml+'</div></details>';
  }).join("");
  document.getElementById("fundDailyRows").innerHTML=details||'<p class="muted">この日の保存記録はありません。</p>';
 }
