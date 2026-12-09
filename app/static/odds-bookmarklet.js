@@ -40,7 +40,7 @@
       // The verified DOM order is first boat -> second boat -> remaining third boats.
       var buttonValues=Array.prototype.slice.call(doc.querySelectorAll("button")).map(function(el){
         var raw=(el.textContent||el.getAttribute("data-odds")||"").replace(/,/g,"").replace(/倍/g,"").trim();
-        return /^\\d+(?:\\.\\d+)?$/.test(raw)?Number(raw):null;
+        return /^\d+(?:\.\d+)?$/.test(raw)?Number(raw):null;
       }).filter(function(v){return v!==null&&Number.isFinite(v)&&v>=1;});
       if(buttonValues.length===120){
         order.forEach(function(ticket,i){odds[ticket]=buttonValues[i];});
