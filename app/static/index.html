@@ -326,7 +326,7 @@ body.venue-picker-open{overflow:hidden}
 
 </div>
 <div class="actions ai-create-actions" data-panel="ai"><button type="button" class="secondary" onclick="loadLive(30000,true)">当日データを取得・最新に更新</button><button type="button" id="createAiPredictionButton" class="ai-create-button" onclick="analyze()">KRESTIVA AI予想を作成</button><button type="button" class="secondary" onclick="showAll()">頭ごとの14点を確認</button></div>
-<div class="card" id="predictionResultSection" data-panel="ai"><div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap"><h2 style="margin:0">結果</h2><button type="button" class="secondary" onclick="switchMainTab('odds')" style="padding:10px 16px;min-height:44px;white-space:nowrap">オッズ画面へ →</button></div><pre id="result">ここに結果が表示されます。</pre></div>
+<div class="card" id="predictionResultSection" data-panel="ai"><div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap"><h2 style="margin:0">結果</h2><div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="secondary" onclick="switchMainTab('odds')" style="padding:10px 14px;min-height:44px;white-space:nowrap">オッズ画面へ →</button><button type="button" class="secondary" onclick="switchMainTab('funds')" style="padding:10px 14px;min-height:44px;white-space:nowrap">資金配分へ →</button></div></div><pre id="result">ここに結果が表示されます。</pre></div>
 </div>
 
 <section class="card" data-panel="audit" style="margin:20px 0;padding:18px">
