@@ -198,13 +198,13 @@
           var odds=extract(freshDoc);
           if(Object.keys(odds).length!==120)throw new Error("最新ページから120点を確認できません");
           var sig=signature(odds);
-          if(sig===lastSentSignature){
-            badge.textContent="KRESTIVA AI：120/120点確認済み・オッズ変動なし・確認 "+new Date().toLocaleTimeString();
-            return;
-          }
-          return send(odds,"BOATERS Safariリアルタイム連携").then(function(){
+          var changed = sig !== lastSentSignature;
+          // Refresh the server-side 90-second freshness timestamp even when odds are unchanged.
+          return send(odds,"BOATERS Safari定期再送信").then(function(){
             lastSentSignature=sig;
-            badge.textContent="KRESTIVA AI：120/120点更新送信・"+new Date().toLocaleTimeString();
+            badge.textContent = changed
+              ? "KRESTIVA AI：120/120点オッズ更新送信・"+new Date().toLocaleTimeString()
+              : "KRESTIVA AI：120/120点再送信・オッズ変動なし・"+new Date().toLocaleTimeString();
           });
         })
         .catch(function(e){
