@@ -2224,7 +2224,10 @@ async function refreshOfficialKStatus(){
    'エラー：'+(data.error?officialKErrorMessage(data.error):data.storage_error?officialKErrorMessage(data.storage_error):'なし'),
    '',
    '【日付別の保存状況（直近20日）】',
-   ...((data.daily_files||[]).map(item=>item.date+'：'+item.status+'／'+item.records+'艇分'+(item.note?'／'+item.note:'')))
+   ...((data.daily_files||[]).map(item=>item.date+'：'+item.status+'／'+item.records+'艇分'+(item.note?'／'+item.note:''))),
+   '',
+   '【日付・競艇場別の6艇データ品質】',
+   ...((data.daily_quality||[]).map(item=>item.date+' 場'+item.venue_code+'：対象'+item.races_seen+'R／6艇そろい '+item.six_boats+'R／展示・着順完備 '+item.valid_six_boat_races+'R／不足 '+item.incomplete_races+'R'))
   ].join('\n');
   return data;
  }catch(error){target.textContent='取得状況エラー：'+officialKErrorMessage(error.message);return null}
