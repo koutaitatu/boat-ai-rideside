@@ -56,7 +56,7 @@ def rank_boats(boats):
         score = 0.0
         for name, (weight, percentiles) in components.items():
             percentile = percentiles[i]
-            contribution = weight * percentile
+            contribution = round(weight * percentile, 5)
             score += contribution
             raw_value = getattr(b, name)
             is_foul = name == "start_timing" and raw_value is not None and raw_value < 0
