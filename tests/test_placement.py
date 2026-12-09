@@ -12,7 +12,7 @@ def test_equal_scores_produce_equal_place_shares():
     result = estimate_placement_distribution(_ranking([0.5] * 6))
     assert result["calibrated"] is False
     for place in result["places"]:
-        assert sum(row["probability_percent"] for row in place["boats"]) == 100.0
+        assert 99.5 <= sum(row["probability_percent"] for row in place["boats"]) <= 100.5
         assert all(row["probability_percent"] == 16.7 for row in place["boats"])
 
 
