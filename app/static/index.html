@@ -201,6 +201,12 @@ body.venue-picker-open{overflow:hidden}
 #venueModal.show button{position:relative;z-index:1;touch-action:manipulation;-webkit-tap-highlight-color:rgba(23,92,211,.18)}
 #venueModal.show .venue-filter{position:relative;z-index:5}
 #venueModal.show .venue-grid{position:relative;z-index:2;pointer-events:auto}
+
+/* Ensure the venue picker and all controls receive taps above every app layer. */
+#venueModal.modal-backdrop{z-index:20000!important;pointer-events:auto!important;touch-action:manipulation}
+#venueModal .venue-modal,#venueModal .venue-modal *{pointer-events:auto}
+#venueModal button{position:relative;z-index:1;touch-action:manipulation;-webkit-tap-highlight-color:rgba(30,90,210,.18)}
+#venueModal .venue-grid{position:relative;z-index:1;pointer-events:auto}
 </style></head>
 <body><div id="bootDiagnostic" style="position:sticky;top:0;z-index:10000;padding:8px 12px;background:#fff3cd;color:#664d03;border:1px solid #ffecb5;border-radius:8px;font-size:13px">KRESTIVA AIを起動しています…</div><div class="wrap">
 <div class="card brand-card"><div class="brand-lockup" aria-label="KRESTIVA AI"><svg class="brand-mark" viewBox="0 0 1000 470" role="img" aria-label="KRESTIVA AI 横長ロゴ。ゴールドのKと競艇ボート">
@@ -224,8 +230,8 @@ body.venue-picker-open{overflow:hidden}
 </div></div>
 <div class="card" id="dailyRaceCard" data-panel="race"><div class="race-list-head"><h2 id="dailyRaceTitle">本日のレース一覧</h2><div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="secondary" onclick="refreshRaceData()">更新</button><button type="button" class="secondary" id="importFinishedResultsButton" onclick="importFinishedResults()">終了結果を全場保存</button></div></div><p class="muted" id="bulkResultsStatus" aria-live="polite">終了したレースの結果を全場まとめて保存し、過去の予想を検証できます。</p><div class="race-date-controls" style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;margin:10px 0;align-items:end"><div style="grid-column:1/-1;min-width:0"><label for="raceDate">表示日</label><input id="raceDate" type="date" onchange="onRaceDateChange()" style="width:100%;min-width:0;box-sizing:border-box"></div><button type="button" class="secondary" style="width:100%;min-width:0" onclick="setRaceDate(0)">当日</button><button type="button" class="secondary" style="width:100%;min-width:0" onclick="setRaceDate(-1)">前日</button></div><p class="muted" id="dailyRaceStatus">当日のレース情報を自動取得します。</p><div id="venueFinishSummary" class="status" style="margin:8px 0" aria-live="polite">開催状況を公式進行情報から確認します。</div><div id="dailyRaceList"></div><div id="racePagination" class="race-pagination" aria-label="レース一覧ページ"></div></div>
 <div class="card" id="historicalStatsCard" data-panel="race"><h2>実績データ・3連対率</h2><p class="muted" id="historicalStatsStatus">レース一覧の「連対率・展開」を押すと、6艇の過去成績を表示します。</p><div id="historicalStatsTable"></div><p class="muted">データ提供：<a href="https://boatrace-db.jp/" target="_blank" rel="noopener">艇愛ボートレースDB</a>（日次更新・非公式集計）</p></div>
-<div id="venueModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="venueModalTitle" onclick="if(event.target===this)closeVenuePicker()">
-<div class="venue-modal"><div class="modal-head"><h2 id="venueModalTitle">競艇場を選択</h2><button type="button" class="modal-close" onclick="closeVenuePicker()" aria-label="閉じる">×</button></div><div class="venue-filter" role="group" aria-label="開催場の絞り込み"><button type="button" class="active" data-venue-filter="active" onclick="setVenueFilter('active')">開催中 <span id="venueActiveCount">(0)</span></button><button type="button" data-venue-filter="today" onclick="setVenueFilter('today')">本日開催 <span id="venueTodayCount">(0)</span></button><button type="button" data-venue-filter="all" onclick="setVenueFilter('all')">すべて (24)</button></div><p class="muted venue-help">全国24場から選択してください</p><div id="venueGrid" class="venue-grid"></div></div></div>
+<div id="venueModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="venueModalTitle" >
+<div class="venue-modal"><div class="modal-head"><h2 id="venueModalTitle">競艇場を選択</h2><button type="button" class="modal-close" aria-label="閉じる">×</button></div><div class="venue-filter" role="group" aria-label="開催場の絞り込み"><button type="button" class="active" data-venue-filter="active" >開催中 <span id="venueActiveCount">(0)</span></button><button type="button" data-venue-filter="today" >本日開催 <span id="venueTodayCount">(0)</span></button><button type="button" data-venue-filter="all" >すべて (24)</button></div><p class="muted venue-help">全国24場から選択してください</p><div id="venueGrid" class="venue-grid"></div></div></div>
 <div class="card" data-panel="ai">
 <div id="currentRaceBanner" role="status" aria-live="polite" style="position:sticky;top:8px;z-index:20;margin:0 0 14px;padding:15px 16px;border:2px solid #2d5bd1;border-radius:16px;background:linear-gradient(135deg,#173b83,#2d5bd1);color:#fff;box-shadow:0 5px 16px rgba(20,55,120,.2)">
 <div style="font-size:12px;font-weight:700;letter-spacing:.08em;opacity:.85">現在分析中のレース</div>
@@ -463,21 +469,38 @@ function renderVenueTiles(){
       deadlineNode.textContent='';
     }
     if(info?.title)button.title=String(info.title);
-    button.addEventListener('click',()=>{
-      document.getElementById('venue').value=code;
-      const targetRace=Number(info?.current_race)||Number(document.getElementById('race').value)||1;
-      document.getElementById('race').value=String(targetRace);
-      updateVenueLabel();
-      closeVenuePicker();
-      selectRaceAndLoad(targetRace,'boats');
-    });
     grid.appendChild(button);
   });
   if(!grid.children.length){
     const empty=document.createElement('p');empty.className='muted';empty.textContent='該当する開催場はありません。';grid.appendChild(empty);
   }
 }
+function bindVenuePickerInteractions(){
+ const modal=document.getElementById('venueModal');
+ if(!modal||modal.dataset.interactionsBound==='1')return;
+ modal.dataset.interactionsBound='1';
+ modal.addEventListener('click',event=>{
+  const filter=event.target.closest('[data-venue-filter]');
+  if(filter){event.preventDefault();event.stopPropagation();setVenueFilter(filter.dataset.venueFilter);return;}
+  const close=event.target.closest('.modal-close');
+  if(close){event.preventDefault();event.stopPropagation();closeVenuePicker();return;}
+  const tile=event.target.closest('button.venue-tile');
+  if(tile){
+   event.preventDefault();event.stopPropagation();
+   const code=String(tile.dataset.venue||'');
+   if(!venueNames[Number(code)])return;
+   const info=venueInfo(code);
+   const venue=document.getElementById('venue'),race=document.getElementById('race');
+   venue.value=code;
+   const targetRace=Number(info?.current_race)||Number(race.value)||1;
+   race.value=String(targetRace);
+   closeVenuePicker();updateVenueLabel();selectRaceAndLoad(targetRace,'boats');
+  }
+ },false);
+ modal.addEventListener('click',event=>{if(event.target===modal)closeVenuePicker()});
+}
 function openVenuePicker(){
+  bindVenuePickerInteractions();
   document.body.classList.add('venue-picker-open');
   document.getElementById('venueModal').classList.add('show');
   // Render the already loaded date-matched cache before starting network refresh.
