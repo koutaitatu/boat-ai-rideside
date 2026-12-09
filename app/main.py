@@ -69,7 +69,7 @@ async def _background_odds_worker():
                 provider.delete_odds_watch(race_date, venue_no, race_no)
                 continue
             try:
-                snapshot = await fetch_candidate_trifecta_odds(str(venue_no), race_no, watch["heads"], timeout=8.0, allow_official=False, allow_boaters=False)
+                snapshot = await fetch_candidate_trifecta_odds(str(venue_no), race_no, watch["heads"], timeout=8.0, allow_official=False, allow_boaters=False, full_market=True)
                 fresh_odds = snapshot.get("odds") or {}
                 fresh_count = len(fresh_odds)
                 # Never replace a valid 120-point Safari snapshot with an empty
@@ -86,7 +86,7 @@ async def _background_odds_worker():
                 provider.record_odds_update(race_date, venue_no, race_no, source=str(snapshot.get("source", "サーバー側公開データ")), success=True, odds_count=fresh_count, observed_at=snapshot["background_updated_at"])
                 provider.save_odds_watch(race_date, venue_no, race_no, watch)
             except Exception as exc:
-                watch["last_error"] = f"{type(exc).__name__}: {str(exc)[:180]}"
+                watch["last_error"] = f"{type(exc).__name__}: {str(exc)[:600]}"
                 provider.record_odds_update(race_date, venue_no, race_no, source="サーバー側公開データ取得", success=False, error=watch["last_error"])
                 provider.save_odds_watch(race_date, venue_no, race_no, watch)
                 logger.warning("BACKGROUND_ODDS_REFRESH_FAILED venue=%s race=%s error=%s", venue_no, race_no, watch["last_error"])
