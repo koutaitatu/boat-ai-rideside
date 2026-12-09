@@ -80,7 +80,7 @@ async def _background_odds_worker():
                 provider.record_odds_update(race_date, venue_no, race_no, source="サーバー側公開データ取得", success=False, error=watch["last_error"])
                 provider.save_odds_watch(race_date, venue_no, race_no, watch)
                 logger.warning("BACKGROUND_ODDS_REFRESH_FAILED venue=%s race=%s error=%s", venue_no, race_no, watch["last_error"])
-        await asyncio.sleep(60)
+        await asyncio.sleep(300)
 
 
 @app.on_event("startup")
@@ -345,11 +345,24 @@ async def import_safari_odds(request: Request):
     }
     provider.record_odds_update(race_date, venue, race_no, source=requested_source, success=True, odds_count=len(clean_odds), observed_at=now)
     watch_key = (race_date, venue, race_no)
+    # A complete 120-point Safari import automatically registers a server-side
+    # watch for all six possible heads. Safari can then be closed; the worker
+    # refreshes only from independent public feeds and records their freshness.
     watch = odds_watchlist.get(watch_key)
-    if watch:
+    watch_persisted = False
+    if len(clean_odds) == 120:
+        watch = {
+            "heads": [1, 2, 3, 4, 5, 6],
+            "created_at": (watch or {}).get("created_at", time.time()),
+            "last_success": now,
+            "last_error": None,
+        }
+        odds_watchlist[watch_key] = watch
+        watch_persisted = bool(provider.save_odds_watch(race_date, venue, race_no, watch))
+    elif watch:
         watch["last_success"] = now
         watch["last_error"] = None
-        provider.save_odds_watch(race_date, venue, race_no, watch)
+        watch_persisted = bool(provider.save_odds_watch(race_date, venue, race_no, watch))
     provider.save_odds_snapshot(race_date, venue, race_no, {
         "venue": f"{venue:02d}", "race_no": race_no, "date": race_date,
         "fetched_at": now, "race_odds_at": now,
@@ -357,10 +370,12 @@ async def import_safari_odds(request: Request):
         "candidate_count": 120, "official_total_count": len(clean_odds),
         "priced_ticket_count": len(clean_odds), "missing_odds_count": 120-len(clean_odds),
         "odds": clean_odds,
-        "warning": "Safariブラウザで取得した時点のオッズです。保存済みデータは最新とは限りません。投票直前にBOATERSまたは公式情報で再確認してください。",
+        "warning": "Safariで取得した初回スナップショットです。完全な120点の場合はサーバー側の公開フィード監視を登録します。Safariを閉じた後の更新は公開フィードが対象レースを提供している場合に限られ、BOATERSのSafariセッションを引き継ぐものではありません。投票直前に公式情報を再確認してください。",
     })
     return {"accepted": True, "venue": venue, "race_no": race_no,
-            "date": race_date, "priced_ticket_count": len(clean_odds), "fetched_at": now}
+            "date": race_date, "priced_ticket_count": len(clean_odds), "fetched_at": now,
+            "server_watch_registered": watch_persisted,
+            "server_watch_interval_seconds": 300 if watch_persisted else None}
 
 
 @app.get("/api/odds/safari-import/{venue}/{race_no}")
@@ -432,7 +447,7 @@ async def start_background_odds_watch(request: Request):
     saved = provider.save_odds_watch(race_date, venue_no, race_no, odds_watchlist[key])
     if not saved:
         raise HTTPException(status_code=503, detail="監視設定をデータベースに保存できませんでした。DATABASE_URLとDB接続を確認してください。")
-    return {"watching": True, "persisted": True, "venue": venue_no, "race_no": race_no, "interval_seconds": 60,
+    return {"watching": True, "persisted": True, "venue": venue_no, "race_no": race_no, "interval_seconds": 300,
             "note": "監視設定をDBに保存しました。サーバー再起動後も復元します。サーバー稼働中のみ約60秒ごとに公開オッズを確認します。"}
 
 
