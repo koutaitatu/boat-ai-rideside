@@ -109,7 +109,7 @@
       var panel=document.createElement("textarea");panel.value=report;panel.setAttribute("readonly","readonly");
       panel.style.cssText="position:fixed;z-index:2147483647;inset:8px;width:calc(100% - 32px);height:70vh;background:#111;color:#fff;border:2px solid #fbbf24;border-radius:12px;padding:12px;font:12px monospace;white-space:pre;overflow:auto";
       (document.body||document.documentElement).appendChild(panel);panel.focus();panel.select();
-      throw new Error("3連単表を特定できません。v14のDOM診断欄を表示しました。内容をスクリーンショットで送ってください。");
+      throw new Error("3連単表を特定できません。v15のDOM診断欄を表示しました。内容をスクリーンショットで送ってください。");
     }
     var badge=document.createElement("div");badge.id="boatAiOddsAutoBadge";
     badge.style.cssText="position:fixed;z-index:2147483647;top:8px;left:8px;right:8px;padding:10px 12px;border-radius:10px;background:#064e3b;color:white;font:14px -apple-system,sans-serif;box-shadow:0 2px 10px #0005";
