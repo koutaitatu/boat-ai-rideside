@@ -1104,7 +1104,8 @@ async function chooseAiHeads(){
   const status=document.getElementById('headStatus');
   const current=raceData().boats;
   const named=current.filter(b=>String(b.racer||'').trim()).length;
-  const statFields=['racer_win_rate','local_win_rate','motor_win_rate','boat_win_rate','course_win_rate'];
+  const rateFields=['national_top2_rate','national_top3_rate','local_top2_rate','local_top3_rate','motor_top2_rate','motor_top3_rate','boat_top2_rate','boat_top3_rate'];
+  const statFields=['racer_win_rate','local_win_rate','motor_win_rate','boat_win_rate','course_win_rate',...rateFields];
   const liveFields=['exhibition_time','start_timing'];
   const availableStats=current.filter(b=>statFields.some(k=>Number(b[k])>0)).length;
   const availableLive=current.filter(b=>liveFields.some(k=>b[k]!==null&&b[k]!==undefined&&Number.isFinite(Number(b[k]))&&(k!=='start_timing'||Number(b[k])>=0))).length;
@@ -1150,7 +1151,8 @@ async function chooseAiHeads(){
 async function ensureRaceDataLoaded(forceRefresh=false){
  const countReady=()=>{
   const data=raceData(),named=data.boats.filter(b=>String(b.racer||'').trim()).length;
-  const stats=data.boats.filter(b=>[b.racer_win_rate,b.local_win_rate,b.motor_win_rate,b.boat_win_rate].some(v=>Number(v)>0)).length;
+  const entryRateFields=['national_top2_rate','national_top3_rate','local_top2_rate','local_top3_rate','motor_top2_rate','motor_top3_rate','boat_top2_rate','boat_top3_rate'];
+  const stats=data.boats.filter(b=>[b.racer_win_rate,b.local_win_rate,b.motor_win_rate,b.boat_win_rate,...entryRateFields.map(k=>b[k])].some(v=>Number(v)>0)).length;
   return {named,stats,ready:named===6&&stats===6};
  };
  let counts=countReady();
@@ -1374,7 +1376,8 @@ async function loadLive(timeoutMs=30000,forceRefresh=false){
     renderPreview(data.preview||{},raceData.boats||[]);
     // The ranking already uses exhibition time and ST when present; weather and course details are shown for review.
     const namedCount=raceData.boats.filter(b=>String(b.racer||'').trim()).length;
-    const statsCount=raceData.boats.filter(b=>[b.racer_win_rate,b.local_win_rate,b.motor_win_rate,b.boat_win_rate].some(v=>Number(v)>0)).length;
+    const entryRateFields=['national_top2_rate','national_top3_rate','local_top2_rate','local_top3_rate','motor_top2_rate','motor_top3_rate','boat_top2_rate','boat_top3_rate'];
+    const statsCount=raceData.boats.filter(b=>[b.racer_win_rate,b.local_win_rate,b.motor_win_rate,b.boat_win_rate,...entryRateFields.map(k=>b[k])].some(v=>Number(v)>0)).length;
     const missing=[];
     if(namedCount!==6) missing.push('選手名 '+namedCount+'/6');
     if(statsCount!==6) missing.push('成績データ '+statsCount+'/6');
