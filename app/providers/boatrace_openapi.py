@@ -973,14 +973,14 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                         SELECT file_date, status, records_count, note
                         FROM official_k_files
                         ORDER BY file_date DESC
-                        LIMIT 20
+                        LIMIT 60
                     """).fetchall()
                     quality_rows = db.execute("""
                         SELECT race_date, venue_code, race_no, boat_no, exhibition_time, finish
                         FROM official_k_results
                         WHERE race_date IN (
                             SELECT file_date FROM official_k_files
-                            ORDER BY file_date DESC LIMIT 20
+                            ORDER BY file_date DESC LIMIT 60
                         )
                         ORDER BY race_date, venue_code, race_no, boat_no,
                                  CASE WHEN exhibition_time IS NULL THEN 1 ELSE 0 END,
