@@ -105,14 +105,14 @@
         var p=el.parentElement,key=p?classLabel(p):"no-parent";
         parentCounts[key]=(parentCounts[key]||0)+1;
       });
-      var parentSummary=Object.keys(parentCounts).sort(function(a,b){return parentCounts[b]-parentCounts[a];}).slice(0,12).map(function(k){return k+" x"+parentCounts[k];}).join("\\n");
+      var parentSummary=Object.keys(parentCounts).sort(function(a,b){return parentCounts[b]-parentCounts[a];}).slice(0,12).map(function(k){return k+" x"+parentCounts[k];}).join("\n");
       var groups={},groupOrder=[];
       numericButtons.forEach(function(x){
         var p=x.el.parentElement,key=p?classLabel(p):"no-parent";
         if(!groups[key]){groups[key]=0;groupOrder.push(key);}
         groups[key]++;
       });
-      var buttonGroups=groupOrder.map(function(k){return k+" x"+groups[k];}).join("\\n");
+      var buttonGroups=groupOrder.map(function(k){return k+" x"+groups[k];}).join("\n");
       var sequence=[];
       numericButtons.forEach(function(x,i){sequence.push((i+1)+":"+x.value);});
       var sequenceLines=[];
@@ -121,12 +121,12 @@
         var chain=[],node=x.el;
         for(var depth=0;node&&depth<5;depth++,node=node.parentElement)chain.push(classLabel(node));
         return (i+1)+":"+x.value+" | "+chain.join(" > ");
-      }).join("\\n");
-      var report="BOATERS DOM診断 v16\\nURL="+location.href+"\\ntable="+tables.length+" tr="+allRows+" td/th="+allCells+" 数字要素="+leafNumbers.length+"\\n数字button="+numericButtons.length+"\\n【数字要素の親】\\n"+parentSummary+"\\n【数字buttonの親別件数】\\n"+buttonGroups+"\\n【数字buttonの順番】\\n"+sequenceLines.join("\\n")+"\\n【先頭12個の親階層】\\n"+ancestry;
+      }).join("\n");
+      var report="BOATERS DOM診断 v17\nURL="+location.href+"\ntable="+tables.length+" tr="+allRows+" td/th="+allCells+" 数字要素="+leafNumbers.length+"\n数字button="+numericButtons.length+"\n【数字要素の親】\n"+parentSummary+"\n【数字buttonの親別件数】\n"+buttonGroups+"\n【数字buttonの順番】\n"+sequenceLines.join("\n")+"\n【先頭12個の親階層】\n"+ancestry;
       var panel=document.createElement("textarea");panel.value=report;panel.setAttribute("readonly","readonly");
       panel.style.cssText="position:fixed;z-index:2147483647;inset:8px;width:calc(100% - 32px);height:70vh;background:#111;color:#fff;border:2px solid #fbbf24;border-radius:12px;padding:12px;font:12px monospace;white-space:pre;overflow:auto";
       (document.body||document.documentElement).appendChild(panel);panel.focus();panel.select();
-      throw new Error("BOATERSのbutton配置を診断しました。v16の内容を送ってください。");
+      throw new Error("BOATERSのbutton配置を診断しました。v17の内容を送ってください。");
     }
     var badge=document.createElement("div");badge.id="boatAiOddsAutoBadge";
     badge.style.cssText="position:fixed;z-index:2147483647;top:8px;left:8px;right:8px;padding:10px 12px;border-radius:10px;background:#064e3b;color:white;font:14px -apple-system,sans-serif;box-shadow:0 2px 10px #0005";
