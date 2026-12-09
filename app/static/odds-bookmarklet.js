@@ -132,10 +132,11 @@
         for(var depth=0;node&&depth<5;depth++,node=node.parentElement)chain.push(classLabel(node));
         return (i+1)+":"+x.value+" | "+chain.join(" > ");
       }).join("\n");
-      var report="BOATERS DOM診断 v20\nURL="+location.href+"\ntable="+tables.length+" tr="+allRows+" td/th="+allCells+" 数字要素="+leafNumbers.length+"\n数字button="+numericButtons.length+"\n【数字要素の親】\n"+parentSummary+"\n【数字buttonの親別件数】\n"+buttonGroups+"\n【数字buttonの順番】\n"+sequenceLines.join("\n")+"\n【先頭12個の親階層】\n"+ancestry;
+      var report="BOATERS DOM診断 v21\nURL="+location.href+"\ntable="+tables.length+" tr="+allRows+" td/th="+allCells+" 数字要素="+leafNumbers.length+"\n数字button="+numericButtons.length+"\n【数字要素の親】\n"+parentSummary+"\n【数字buttonの親別件数】\n"+buttonGroups+"\n【数字buttonの順番】\n"+sequenceLines.join("\n")+"\n【先頭12個の親階層】\n"+ancestry;
       var panel=document.createElement("textarea");panel.value=report;panel.setAttribute("readonly","readonly");
       panel.style.cssText="position:fixed;z-index:2147483647;inset:8px;width:calc(100% - 32px);height:70vh;background:#111;color:#fff;border:2px solid #fbbf24;border-radius:12px;padding:12px;font:12px monospace;white-space:pre;overflow:auto";
-      (document.body||document.documentElement).appendChild(panel);panel.focus();panel.scrollTop=0;panel.setSelectionRange(0,0);
+      // Always show diagnostics on the live BOATERS tab, even when parsing a detached freshDoc.
+      (window.document.body||window.document.documentElement).appendChild(panel);panel.focus();panel.scrollTop=0;panel.setSelectionRange(0,0);
       throw new Error("BOATERSのbutton配置を診断しました。v17の内容を送ってください。");
     }
     var badge=document.createElement("div");badge.id="boatAiOddsAutoBadge";
