@@ -2236,7 +2236,7 @@ async function startOfficialKImport(){
  if(button)button.disabled=true;
  target.textContent='過去'+days+'日分の取得を開始しています…';
  try{
-  if(!/^\\d{8}$/.test(endDate)){throw new Error('取得終了日を指定してください。')}
+  if(!/^\d{8}$/.test(endDate)){throw new Error('取得終了日を指定してください。')}
   const response=await fetch('/api/admin/history/official-k/import?days='+encodeURIComponent(days)+'&end_date='+encodeURIComponent(endDate),{method:'POST',headers:{'X-Import-Token':token}});
   const data=await response.json();
   if(!response.ok)throw new Error(officialKErrorMessage(data.detail||data));
