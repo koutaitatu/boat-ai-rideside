@@ -962,9 +962,7 @@ async function loadOdds(skipHeadSelection=false){
     }
     data=bridgeData;
     currentOddsFresh=true;currentOddsCapturedAt=bridgeData.captured_at||bridgeData.fetched_at||null;
-    const manualOdds=getOdds();
-  const mergedOdds={...(data.odds||{}),...manualOdds};
-  const lines=Object.entries(mergedOdds).map(([ticket,odd])=>ticket+'='+odd);
+    const lines=Object.entries(data.odds||{}).map(([ticket,odd])=>ticket+'='+odd);
     if(!lines.length) throw new Error('対象買い目のオッズが取得できませんでした');
     document.getElementById('odds').value=lines.join('\n');
     const totalLine=data.official_total_count!=null?'公式オッズ取得：'+data.official_total_count+'/120点。':'公式全120点の取得数：未確認（取得元の対象買い目のみ確認）。';
@@ -1103,7 +1101,7 @@ function renderAnalysis(data){
  validRows.forEach((x,i)=>{const row=document.createElement('div');row.className='audit-row';row.innerHTML='<span>'+(i+1)+'. '+escHtml(x.ticket)+'</span><strong>'+x.odd.toFixed(1)+'倍</strong><small>逆数 '+(1/x.odd).toFixed(6)+'</small>';auditTable.append(row)});
  audit.append(auditTable);root.append(audit);
  const note=document.createElement('p');note.className='muted';note.textContent='未取得オッズ：'+(data.missing_odds_count??'—')+'点。オッズが不足する場合は判定を保留します。';root.append(note);
- const fundButton=document.createElement('button');fundButton.type='button';fundButton.className='primary';fundButton.textContent=currentOddsFresh?'資金配分に反映する':'最新オッズ未確認：資金配分はロック中';fundButton.disabled=!currentOddsFresh;fundButton.style.cssText='width:100%;margin:18px 0;padding:16px;font-size:1.05rem';fundButton.onclick=()=>{if(!currentOddsFresh){alert('BOATERSの最新120点を90秒以内に取得してから資金配分してください。');return}switchMainTab('funds');importRideSideToFunds()};root.append(fundButton);
+ const fundButton=document.createElement('button');fundButton.type='button';fundButton.className='primary';fundButton.textContent=currentOddsFresh?'資金配分に反映する':'最新オッズ未確認：資金配分はロック中';fundButton.disabled=!currentOddsFresh;fundButton.dataset.fundImport='true';fundButton.style.cssText='width:100%;margin:18px 0;padding:16px;font-size:1.05rem';fundButton.onclick=()=>{if(!currentOddsFresh){alert('BOATERSの最新120点を90秒以内に取得してから資金配分してください。');return}switchMainTab('funds');importRideSideToFunds()};root.append(fundButton);
  const details=document.createElement('details');details.className='result-detail';const summary=document.createElement('summary');summary.textContent='詳細データ（JSON）を表示';const pre=document.createElement('pre');pre.textContent=JSON.stringify(data,null,2);details.append(summary,pre);root.append(details);
 }
 async function analyze(){
@@ -1169,6 +1167,7 @@ function renderLocalBetSummary(){
 let lastRideSideFundData=null;
 function importRideSideToFunds(){
  if(!currentOddsFresh){alert('最新120点のオッズを90秒以内に確認できていません。BOATERSから再取得してください。');return}
+ if(lastRideSideFundData && (String(lastRideSideFundData.venue)!==String(document.getElementById('venue').value).padStart(2,'0') || Number(lastRideSideFundData.race_no)!==Number(document.getElementById('race').value))){alert('予想作成後に競艇場またはレースが変更されています。最新オッズを再取得して予想を作り直してください。');return}
  if(!lastRideSideFundData){alert("先にAI予想タブでKRESTIVA AI予想を作成してください。");return}
  const d=lastRideSideFundData,priced=normalizeTicketRows(d.priced_candidates),candidates=normalizeTicketRows(d.rideside_candidates);
  const rows=priced.length?priced:candidates;
@@ -1248,7 +1247,8 @@ function applyImportedSettlements(date, settlements){
 function readFund(){try{return JSON.parse(localStorage.getItem("boatAiFundRaces")||"[]")}catch(e){return []}}
 function saveFundRace(){const date=document.getElementById("fundDate").value,venue=Number(document.getElementById("fundVenue").value),race=Number(document.getElementById("fundRace").value),tickets=fundRows(),stake=tickets.reduce((a,x)=>a+x.amount,0),payout=Number(document.getElementById("fundPayout").value)||0,odds=Number(document.getElementById("fundOdds").value)||null;if(!date||race<1||race>12||!stake||tickets.some(x=>!x.ticket)){alert("日付・レース・買い目・金額を入力してください");return}const key=date+"-"+venue+"-"+race,list=readFund(),entry={key,date,venue,venueName:venueNames[venue],race,odds,stake,payout,tickets};const idx=list.findIndex(x=>x.key===key);if(idx>=0){if(!confirm("同じレースの記録を上書きしますか？"))return;list[idx]=entry}else list.push(entry);localStorage.setItem("boatAiFundRaces",JSON.stringify(list));const ledger=readLocalBets(),record={key,date,venue,venueName:venueNames[venue],race,odds,stake,payout,note:"資金配分タブから保存"};const li=ledger.findIndex(x=>x.key===key);if(li>=0)ledger[li]=record;else ledger.push(record);localStorage.setItem(LOCAL_BET_KEY,JSON.stringify(ledger));renderFundDaily();renderLocalBetSummary();alert("保存しました")}
 function renderFundDaily(){const date=document.getElementById("fundSummaryDate").value,rows=readFund().filter(x=>x.date===date),s=rows.reduce((a,x)=>a+x.stake,0),p=rows.reduce((a,x)=>a+x.payout,0),net=p-s;document.getElementById("fundDailySummary").textContent=rows.length+"レース／購入 "+s.toLocaleString()+"円／払戻 "+p.toLocaleString()+"円／収支 "+(net>=0?"+":"")+net.toLocaleString()+"円／回収率 "+(s?(p/s*100).toFixed(1)+"%":"—");document.getElementById("fundDailyRows").textContent=rows.map(x=>venueNames[x.venue]+" "+x.race+"R："+(x.payout-x.stake>=0?"+":"")+(x.payout-x.stake).toLocaleString()+"円").join(" ／ ")}
-document.getElementById("fundVenue").innerHTML=Object.keys(venueNames).map(k=>"<option value='"+k+"'>"+k.padStart(2,"0")+"｜"+venueNames[k]+"</option>").join("");document.getElementById("fundVenue").value="14";document.getElementById("fundDate").value=localDateString();document.getElementById("fundSummaryDate").value=localDateString();addFundRow();document.getElementById("fundPayout").oninput=updateFundTotals;document.getElementById("fundSummaryDate").onchange=renderFundDaily;renderFundDaily();
+document.getElementById("fundVenue").innerHTML=Object.keys(venueNames).map(k=>"<option value='"+k+"'>"+k.padStart(2,"0")+"｜"+venueNames[k]+"</option>").join("");document.getElementById("fundVenue").value="14";document.getElementById("fundDate").value=localDateString();
+['venue','race','raceDate'].forEach(id=>document.getElementById(id)?.addEventListener('change',()=>{currentOddsFresh=false;currentOddsCapturedAt=null;const b=document.querySelector('#result button[data-fund-import]');if(b){b.disabled=true;b.textContent='最新オッズ未確認：資金配分はロック中'}}));document.getElementById("fundSummaryDate").value=localDateString();addFundRow();document.getElementById("fundPayout").oninput=updateFundTotals;document.getElementById("fundSummaryDate").onchange=renderFundDaily;renderFundDaily();
 
 function saveLocalBet(){
   const date=document.getElementById('betDate').value,venue=Number(document.getElementById('betVenue').value),race=Number(document.getElementById('betRace').value),oddsRaw=document.getElementById('betOdds').value,stake=Number(document.getElementById('betStake').value),payout=Number(document.getElementById('betPayout').value);
