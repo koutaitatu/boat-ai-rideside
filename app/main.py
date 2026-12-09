@@ -360,8 +360,14 @@ async def import_safari_odds(request: Request):
     today = datetime.now(ZoneInfo("Asia/Tokyo")).strftime("%Y%m%d")
     if venue not in range(1, 25) or race_no not in range(1, 13):
         raise HTTPException(status_code=422, detail="競艇場またはレース番号が正しくありません。")
-    if race_date != today:
-        raise HTTPException(status_code=409, detail="当日以外のオッズは取り込めません。")
+    if not re.fullmatch(r"\\d{8}", race_date):
+        raise HTTPException(status_code=422, detail="日付はYYYYMMDD形式で指定してください。")
+    try:
+        datetime.strptime(race_date, "%Y%m%d")
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail="指定された日付が正しくありません。") from exc
+    if race_date > today:
+        raise HTTPException(status_code=409, detail="未来日のオッズは取り込めません。")
     if not isinstance(raw_odds, dict) or not raw_odds or len(raw_odds) > 120:
         raise HTTPException(status_code=422, detail="3連単オッズが見つかりません。")
     clean_odds = {}
@@ -419,7 +425,7 @@ async def import_safari_odds(request: Request):
     # refreshes only from independent public feeds and records their freshness.
     watch = odds_watchlist.get(watch_key)
     watch_persisted = False
-    if len(clean_odds) == 120:
+    if len(clean_odds) == 120 and race_date == today:
         watch = {
             "heads": [1, 2, 3, 4, 5, 6],
             "created_at": time.time(),
@@ -428,7 +434,7 @@ async def import_safari_odds(request: Request):
         }
         odds_watchlist[watch_key] = watch
         watch_persisted = bool(provider.save_odds_watch(race_date, venue, race_no, watch))
-    elif watch:
+    elif watch and race_date == today:
         # Preserve only a genuine background refresh success timestamp.
         watch_persisted = bool(provider.save_odds_watch(race_date, venue, race_no, watch))
     snapshot_saved = bool(provider.save_odds_snapshot(race_date, venue, race_no, {
@@ -453,6 +459,7 @@ def get_safari_imported_odds(
     venue: str,
     race_no: int,
     heads: list[int] = Query(default=[]),
+    race_date: str | None = Query(default=None),
 ):
     """Read a fresh Safari-imported snapshot for the currently selected RIDE SIDE heads."""
     try:
@@ -464,12 +471,22 @@ def get_safari_imported_odds(
     if not heads or any(head not in range(1, 7) for head in heads) or len(set(heads)) != len(heads):
         raise HTTPException(status_code=422, detail="頭候補を1艇以上選んでください。")
     today = datetime.now(ZoneInfo("Asia/Tokyo")).strftime("%Y%m%d")
-    key = (today, stadium_no, race_no)
+    selected_date = race_date or today
+    if not re.fullmatch(r"\\d{8}", selected_date):
+        raise HTTPException(status_code=422, detail="日付はYYYYMMDD形式で指定してください。")
+    try:
+        datetime.strptime(selected_date, "%Y%m%d")
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail="指定された日付が正しくありません。") from exc
+    if selected_date > today:
+        raise HTTPException(status_code=409, detail="未来日のオッズは取得できません。")
+    historical = selected_date < today
+    key = (selected_date, stadium_no, race_no)
     snapshot = safari_odds_cache.get(key)
     if snapshot and snapshot["expires_at"] <= time.time():
         safari_odds_cache.pop(key, None)
         snapshot = None
-    persisted = provider.get_odds_snapshot(today, stadium_no, race_no) if not snapshot else None
+    persisted = provider.get_odds_snapshot(selected_date, stadium_no, race_no) if not snapshot else None
     odds_data = snapshot["odds"] if snapshot else (persisted or {}).get("odds", {})
     fetched_at = snapshot["fetched_at"] if snapshot else (persisted or {}).get("fetched_at")
     if not odds_data:
@@ -481,7 +498,7 @@ def get_safari_imported_odds(
         age_seconds = max(0, int((datetime.now(ZoneInfo("Asia/Tokyo")) - observed_dt).total_seconds())) if observed_dt else None
     except (TypeError, ValueError):
         age_seconds = None
-    if len(odds_data) != 120 or age_seconds is None or age_seconds > 90:
+    if len(odds_data) != 120 or age_seconds is None or (not historical and age_seconds > 90):
         return {"available": False, "stale": True, "age_seconds": age_seconds,
                 "priced_ticket_count": 0, "official_total_count": len(odds_data),
                 "source": "BOATERS Safari連携", "odds": {},
@@ -495,11 +512,12 @@ def get_safari_imported_odds(
         "available": True,
         "venue": f"{stadium_no:02d}",
         "race_no": race_no,
-        "date": today,
+        "date": selected_date,
+        "historical": historical,
         "fetched_at": fetched_at,
         "captured_at": fetched_at,
         "age_seconds": age_seconds,
-        "freshness": "fresh",
+        "freshness": "historical" if historical else "fresh",
         "race_odds_at": fetched_at,
         "source": str((snapshot or persisted or {}).get("source") or "Safari連携（取得元未記録）"),
         "candidate_count": len(candidates),
@@ -508,7 +526,7 @@ def get_safari_imported_odds(
         "missing_odds_count": len(candidates) - len(selected),
         "odds": selected,
         "all_odds": odds_data,
-        "warning": "保存済みの取得時点オッズです。最新オッズとは限りません。取得時刻を確認し、投票直前に公式画面で再確認してください。",
+        "warning": "前日以前の保存済みオッズです。過去データの分析専用で、現在の投票判断には使用しないでください。" if historical else "保存済みの取得時点オッズです。最新オッズとは限りません。取得時刻を確認し、投票直前に公式画面で再確認してください。",
     }
 
 
