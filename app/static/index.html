@@ -1882,7 +1882,14 @@ function renderFundDaily(){
  const s=settled.reduce((a,x)=>a+x.stake,0),p=settled.reduce((a,x)=>a+x.payout,0),net=p-s;
  const pendingStake=pending.reduce((a,x)=>a+x.stake,0);
  document.getElementById("fundDailySummary").textContent="確定 "+settled.length+"レース／購入 "+s.toLocaleString()+"円／払戻 "+p.toLocaleString()+"円／収支 "+(net>=0?"+":"")+net.toLocaleString()+"円／回収率 "+(s?(p/s*100).toFixed(1)+"%":"—")+"｜結果待ち "+pending.length+"レース（"+pendingStake.toLocaleString()+"円）";
- document.getElementById("fundDailyRows").textContent=rows.map(x=>venueNames[x.venue]+" "+x.race+"R："+(x.settled===false?"結果待ち":(x.payout-x.stake>=0?"+":"")+(x.payout-x.stake).toLocaleString()+"円")).join(" ／ ");
+ const details=rows.map(x=>{
+  const name=venueNames[x.venue]||("場コード"+x.venue),diff=Number(x.payout||0)-Number(x.stake||0);
+  const state=x.settled===false?"結果待ち":(diff>=0?"+":"")+diff.toLocaleString()+"円";
+  const tickets=Array.isArray(x.tickets)?x.tickets:[];
+  const ticketHtml=tickets.length?tickets.map(t=>'<div style="display:flex;justify-content:space-between;gap:12px;padding:6px 0;border-top:1px solid #e5e7eb"><span>'+escHtml(t.ticket||"買い目不明")+'</span><span>'+Number(t.amount||0).toLocaleString()+'円'+(t.odds?' ／ '+escHtml(t.odds)+'倍':'')+'</span></div>').join(""):'<p class="muted">保存された買い目明細はありません。</p>';
+  return '<details style="margin:8px 0;padding:10px 12px;border:1px solid #dbe3f0;border-radius:10px"><summary style="cursor:pointer;font-weight:700">'+escHtml(name+" "+x.race+"R")+"｜購入 "+Number(x.stake||0).toLocaleString()+"円｜払戻 "+Number(x.payout||0).toLocaleString()+"円｜"+escHtml(state)+'</summary><div style="margin-top:8px">'+ticketHtml+'<div style="border-top:1px solid #cbd5e1;padding-top:8px;font-weight:700">合計購入 '+Number(x.stake||0).toLocaleString()+'円 ／ 払戻 '+Number(x.payout||0).toLocaleString()+'円</div></div></details>';
+ }).join("");
+ document.getElementById("fundDailyRows").innerHTML=details||'<p class="muted">この日の保存記録はありません。</p>';
 }
 document.getElementById("fundVenue").innerHTML=Object.keys(venueNames).map(k=>"<option value='"+k+"'>"+k.padStart(2,"0")+"｜"+venueNames[k]+"</option>").join("");document.getElementById("fundVenue").value="14";document.getElementById("fundDate").value=localDateString();
 ['venue','race','raceDate'].forEach(id=>document.getElementById(id)?.addEventListener('change',()=>{currentOddsFresh=false;currentOddsCapturedAt=null;setOddsCapturedAt(null,'レース変更・未取得');const b=document.querySelector('#result button[data-fund-import]');if(b){b.disabled=true;b.textContent='最新オッズ未確認：資金配分はロック中'}}));document.getElementById("fundSummaryDate").value=localDateString();addFundRow();document.getElementById("fundPayout").oninput=updateFundTotals;document.getElementById("fundSummaryDate").onchange=renderFundDaily;renderFundDaily();
