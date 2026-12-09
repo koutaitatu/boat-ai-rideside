@@ -1199,7 +1199,7 @@ function renderPreview(preview,boats){
         while(end<ordered.length&&ordered[end].invalid===ordered[i].invalid&&
           (ordered[i].invalid||ordered[end].value===ordered[i].value))end++;
         const averageRank=(position+(position+(end-i)-1))/2;
-        for(let k=i;k<end;k++)ranks.set(String(ordered[k].boat),averageRank);
+        for(let k=i;k<end;k++)ranks.set(String(ordered[k].boat.boat),averageRank);
         position+=end-i;i=end;
       }
       return ranks;
@@ -1209,7 +1209,7 @@ function renderPreview(preview,boats){
     const scored=boats.map(b=>{
       const exRank=exhibitionRanks.get(String(b.boat));
       const stRank=stRanks.get(String(b.boat));
-      const score=((7-exRank)+(7-stRank))/2;
+      const score=Number.isFinite(exRank)&&Number.isFinite(stRank)?((7-exRank)+(7-stRank))/2:null;
       return {...b,exRank,stRank,score};
     }).sort((a,b)=>b.score-a.score||a.exRank-b.exRank||a.stRank-b.stRank||Number(a.boat)-Number(b.boat));
     const rankingRows=scored.map((b,index)=>{
@@ -1217,7 +1217,7 @@ function renderPreview(preview,boats){
       const stLabel=st<0?"F"+Math.abs(st).toFixed(2):st.toFixed(2);
       const medal=index===0?"1位":index===1?"2位":index===2?"3位":(index+1)+"位";
       const isTop=index===0;
-      return '<tr><th>'+medal+'</th><td><strong>'+b.boat+'号艇</strong></td><td>'+Number(b.exhibition_time).toFixed(2)+'</td><td>'+stLabel+'</td><td><strong>'+b.score.toFixed(1)+'</strong></td></tr>';
+      return '<tr><th>'+medal+'</th><td><strong>'+b.boat+'号艇</strong></td><td>'+Number(b.exhibition_time).toFixed(2)+'</td><td>'+stLabel+'</td><td><strong>'+(Number.isFinite(b.score)?b.score.toFixed(1):'—')+'</strong></td></tr>';
     }).join("");
     const table=document.createElement("div");
     table.style.cssText="overflow-x:auto";
