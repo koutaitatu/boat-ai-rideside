@@ -360,7 +360,7 @@ async def import_safari_odds(request: Request):
     today = datetime.now(ZoneInfo("Asia/Tokyo")).strftime("%Y%m%d")
     if venue not in range(1, 25) or race_no not in range(1, 13):
         raise HTTPException(status_code=422, detail="競艇場またはレース番号が正しくありません。")
-    if not re.fullmatch(r"\\d{8}", race_date):
+    if not re.fullmatch(r"\d{8}", race_date):
         raise HTTPException(status_code=422, detail="日付はYYYYMMDD形式で指定してください。")
     try:
         datetime.strptime(race_date, "%Y%m%d")
@@ -472,7 +472,7 @@ def get_safari_imported_odds(
         raise HTTPException(status_code=422, detail="頭候補を1艇以上選んでください。")
     today = datetime.now(ZoneInfo("Asia/Tokyo")).strftime("%Y%m%d")
     selected_date = race_date or today
-    if not re.fullmatch(r"\\d{8}", selected_date):
+    if not re.fullmatch(r"\d{8}", selected_date):
         raise HTTPException(status_code=422, detail="日付はYYYYMMDD形式で指定してください。")
     try:
         datetime.strptime(selected_date, "%Y%m%d")
