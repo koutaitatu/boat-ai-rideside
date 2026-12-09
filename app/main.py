@@ -585,6 +585,34 @@ def race_result_storage_status():
 def prediction_performance():
     return provider.get_prediction_performance()
 
+@app.get("/api/funds/performance")
+def fund_performance():
+    return provider.get_fund_performance()
+
+
+@app.post("/api/funds/records")
+async def save_fund_record(request: Request):
+    try:
+        payload = await request.json()
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail="購入記録のJSON形式が正しくありません。") from exc
+    if not isinstance(payload, dict):
+        raise HTTPException(status_code=422, detail="購入記録が正しくありません。")
+    try:
+        race_date = str(payload.get("date") or "").replace("-", "")
+        venue = int(payload.get("venue"))
+        race_no = int(payload.get("race"))
+        stake = int(payload.get("stake"))
+        payout = int(payload.get("payout") or 0)
+    except (TypeError, ValueError):
+        raise HTTPException(status_code=422, detail="日付・場・レース・購入額・払戻額を確認してください。")
+    if len(race_date) != 8 or not race_date.isdigit() or venue not in range(1, 25) or race_no not in range(1, 13) or stake <= 0 or payout < 0:
+        raise HTTPException(status_code=422, detail="購入額は1円以上、払戻額は0円以上で入力してください。")
+    normalized = dict(payload, date=race_date, venue=venue, race=race_no, stake=stake, payout=payout)
+    if not provider.save_fund_record(normalized):
+        raise HTTPException(status_code=503, detail="購入記録をSupabaseへ保存できませんでした。DB接続を確認してください。")
+    return {"saved": True, "record_key": f"{race_date}-{venue}-{race_no}", "performance": provider.get_fund_performance()}
+
 @app.get("/api/history/audit")
 async def prediction_audit(
     background_tasks: BackgroundTasks,
