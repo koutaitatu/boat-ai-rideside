@@ -688,6 +688,8 @@ def get_safari_imported_odds(
     )
     if not odds_data:
         return {"available": False, "source": "Safari連携", "odds": {},
+                "live_fetched_at": selected_snapshot.get("live_fetched_at"),
+                "closing_fetched_at": selected_snapshot.get("closing_fetched_at"),
                 "requested_date": selected_date, "server_date": today}
     try:
         observed_dt = datetime.fromisoformat(str(fetched_at)) if fetched_at else None
@@ -709,6 +711,8 @@ def get_safari_imported_odds(
         return {"available": False, "source": "Safari連携", "odds": {}}
     return {
         "available": True,
+        "live_fetched_at": selected_snapshot.get("live_fetched_at") or (selected_snapshot.get("fetched_at") if selected_snapshot.get("odds_phase") != "closing" else None),
+        "closing_fetched_at": (selected_snapshot.get("closing_fetched_at") or selected_snapshot.get("fetched_at")) if has_closing_snapshot else None,
         "venue": f"{stadium_no:02d}",
         "race_no": race_no,
         "date": selected_date,
