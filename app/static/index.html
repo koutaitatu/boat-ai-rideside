@@ -126,17 +126,38 @@ body.venue-picker-open{overflow:hidden}
 .odds-add.added{background:#e4f5e9;color:#176b37}
 .odds-memo-fab{position:fixed;right:16px;bottom:24px;z-index:8000;border-radius:50%;width:82px;height:82px;padding:8px;background:#3478f6;color:#fff;box-shadow:0 5px 18px #0003;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:12px}
 .odds-memo-fab strong{font-size:20px;line-height:1}
-.odds-memo-panel{display:none;position:fixed;right:12px;bottom:116px;z-index:8001;width:min(420px,calc(100vw - 24px));max-height:62dvh;overflow:auto;background:#fff;border:1px solid #d9e1ee;border-radius:18px;box-shadow:0 12px 40px #0003;padding:14px}
-.odds-memo-panel.open{display:block}
-.odds-memo-head{display:flex;justify-content:space-between;align-items:center;gap:8px;position:sticky;top:-14px;background:#fff;padding:2px 0 10px;z-index:1}
-.odds-memo-head strong{font-size:17px}
-.odds-memo-head button{padding:6px 10px;background:#edf1f7;color:#27364d}
-.odds-memo-race{font-size:12px;color:#667085;margin:0 0 8px}
-.odds-memo-item{display:grid;grid-template-columns:1fr auto auto;align-items:center;gap:8px;padding:9px 0;border-top:1px solid #edf0f4;font-size:14px}
-.odds-memo-item strong{font-variant-numeric:tabular-nums}
-.odds-memo-remove{padding:5px 9px;background:#fcebea;color:#a3312a;font-size:11px}
-.odds-memo-empty{padding:18px 5px;text-align:center;color:#7b8798;font-size:13px}
-.odds-memo-foot{display:flex;justify-content:space-between;align-items:center;margin-top:10px;padding-top:10px;border-top:1px solid #e5e9f0;font-size:13px}
+.odds-memo-panel{display:none;position:fixed;inset:0;z-index:9000;width:100%;height:100dvh;max-height:100dvh;overflow:hidden;background:#f5f6f9;border:0;border-radius:0;box-shadow:none;padding:0}
+.odds-memo-panel.open{display:flex;flex-direction:column}
+.odds-memo-titlebar{flex:0 0 auto;display:grid;grid-template-columns:56px 1fr 56px;align-items:center;text-align:center;background:#fff;padding:12px 8px 14px;border-bottom:1px solid #e3e6eb}
+.odds-memo-titlebar>button{font-size:30px;background:transparent;color:#1f2937;padding:2px}
+.odds-memo-titlebar strong{display:block;font-size:21px}.odds-memo-titlebar small{display:block;font-size:14px;color:#424b59;margin-top:3px}
+.odds-memo-content{overflow:auto;flex:1;padding:18px 14px 30px}
+.odds-memo-budget{background:#fff;border:1px solid #e5e8ee;border-radius:16px;padding:16px;margin:8px 0 28px}
+.odds-memo-combined{display:flex;justify-content:space-between;align-items:center;padding:4px 4px 16px;border-bottom:1px solid #edf0f4;color:#667085;font-size:16px}
+.odds-memo-combined strong{font-size:22px;color:#222}
+.odds-memo-budget-row{display:flex;align-items:center;gap:8px;padding-top:14px}
+.odds-memo-budget-row button{background:#f4f5f7;color:#333;border:1px solid #dfe3e9;padding:10px;border-radius:10px;font-weight:700}
+.odds-memo-budget-row label{display:flex;align-items:center;gap:5px;font-weight:800;flex:1;min-width:0}
+.odds-memo-budget-row input{width:100%;min-width:0;border:1px solid #dfe3e9;border-radius:9px;padding:10px;text-align:right;font-size:18px;font-weight:800}
+.odds-memo-budget-row .odds-memo-dark{background:#171717;color:#fff;border-color:#171717;padding:12px 18px;border-radius:26px}
+.odds-memo-tools{display:flex;align-items:center;gap:8px;margin-bottom:16px}
+.odds-memo-tools button{background:#fff;border:1px solid #dce1e8;color:#222;border-radius:24px;padding:9px 14px;font-weight:700}
+.odds-memo-tools button.active{background:#222;color:#fff;border-color:#222}
+.odds-memo-tools span{margin-left:auto;text-align:right;color:#7b8492;font-size:11px}
+.odds-memo-table-head,.odds-memo-table-row{display:grid;grid-template-columns:minmax(80px,1.05fr) .55fr .9fr 1fr 34px;gap:6px;align-items:center}
+.odds-memo-table-head{position:sticky;top:-18px;z-index:2;background:#fff;color:#626b78;text-align:center;font-size:11px;font-weight:800;padding:12px 4px;border-bottom:1px solid #dfe4eb}
+.odds-memo-table-row{background:#fff;border-bottom:1px solid #e4e7ec;padding:9px 4px;text-align:center;font-size:13px}
+.odds-memo-ticket{font-weight:800;white-space:nowrap}
+.odds-memo-lane{display:inline-block;min-width:22px;padding:5px 3px;border-radius:4px;font-weight:800}
+.odds-memo-odd{font-weight:700;font-variant-numeric:tabular-nums}
+.odds-memo-amount input{width:100%;min-width:0;border:1px solid #dce2eb;border-radius:8px;padding:9px 3px;text-align:right;font-weight:800;font-size:14px}
+.odds-memo-payout{font-weight:700;white-space:nowrap}.odds-memo-profit{display:block;font-size:12px;margin-top:4px;color:#299c80}
+.odds-memo-profit.negative{color:#e04438}
+.odds-memo-remove{padding:7px 5px;background:#fff;border:1px solid #dce2eb;color:#20242b;font-size:12px;border-radius:7px}
+.odds-memo-foot{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:12px;padding:14px 4px;border-top:1px solid #e2e6ed;font-size:14px}
+.odds-memo-foot button{background:#fff;border:1px solid #dce2eb;border-radius:24px;padding:10px 12px;color:#333;font-weight:700}
+.odds-memo-empty{padding:22px 8px;text-align:center;color:#7b8798;font-size:13px;background:#fff}
+@media(max-width:420px){.odds-memo-table-head,.odds-memo-table-row{grid-template-columns:minmax(72px,1fr) .48fr .78fr .9fr 30px;gap:3px;font-size:11px}.odds-memo-budget-row{gap:5px}.odds-memo-budget-row button{font-size:12px;padding:9px 8px}.odds-memo-budget-row .odds-memo-dark{padding:10px 12px}.odds-memo-amount input{font-size:12px}.odds-memo-payout{font-size:11px}}
 @media(max-width:420px){.odds-board-label,.odds-board-row{grid-template-columns:34px minmax(58px,1fr) 68px 60px;gap:3px;padding-left:6px;padding-right:6px}.odds-add{font-size:10px}.odds-memo-fab{right:12px;bottom:20px;width:74px;height:74px}}
 </style></head>
 <body><div id="bootDiagnostic" style="position:sticky;top:0;z-index:10000;padding:8px 12px;background:#fff3cd;color:#664d03;border:1px solid #ffecb5;border-radius:8px;font-size:13px">KRESTIVA AIを起動しています…</div><div class="wrap">
@@ -252,10 +273,17 @@ body.venue-picker-open{overflow:hidden}
 </section>
 <button type="button" class="odds-memo-fab" onclick="toggleOddsMemo()" aria-label="買い目メモを開く"><strong id="oddsMemoCount">0</strong><span>買い目メモ</span></button>
 <aside id="oddsMemoPanel" class="odds-memo-panel" aria-label="買い目メモ">
-  <div class="odds-memo-head"><strong>買い目メモ</strong><button type="button" onclick="toggleOddsMemo()">閉じる</button></div>
-  <p id="oddsMemoRace" class="odds-memo-race">選択中のレース</p>
-  <div id="oddsMemoItems"><div class="odds-memo-empty">オッズ一覧の「追加」を押してください。</div></div>
-  <div class="odds-memo-foot"><span id="oddsMemoTotal">0点</span><button type="button" class="secondary" onclick="clearOddsMemo()">このレースのメモをクリア</button></div>
+  <div class="odds-memo-titlebar"><button type="button" onclick="toggleOddsMemo()" aria-label="閉じる">×</button><div><strong>買い目メモ</strong><small id="oddsMemoRace">選択中のレース</small></div><span></span></div>
+  <div class="odds-memo-content">
+    <section class="odds-memo-budget">
+      <div class="odds-memo-combined"><span>合成オッズ</span><strong id="oddsMemoCombined">—</strong></div>
+      <div class="odds-memo-budget-row"><button type="button" onclick="distributeOddsMemo()">均等配分</button><label><input id="oddsMemoBudget" type="number" min="0" step="100" value="0" onchange="setOddsMemoBudget(this.value)">円</label><button type="button" class="odds-memo-dark" onclick="distributeOddsMemo()">変更</button></div>
+    </section>
+    <div class="odds-memo-tools"><button type="button" class="active" id="memoSortTicket" onclick="sortOddsMemo('ticket')">枠番順</button><button type="button" id="memoSortOdds" onclick="sortOddsMemo('odds')">オッズ順</button><span id="oddsMemoUpdated">取得オッズを表示</span></div>
+    <div class="odds-memo-table-head"><span>組番</span><span>オッズ</span><span>購入金額</span><span>想定払戻・収支</span><span></span></div>
+    <div id="oddsMemoItems"><div class="odds-memo-empty">AI予想またはオッズ一覧から買い目を追加してください。</div></div>
+    <div class="odds-memo-foot"><strong id="oddsMemoTotal">0点</strong><button type="button" class="secondary" onclick="clearOddsMemo()">すべての買い目を削除</button></div>
+  </div>
 </aside>
 <script>
 (function(){
@@ -1176,15 +1204,58 @@ function clearOddsMemo(){
  if(!confirm('このレースの買い目メモをすべて削除しますか？'))return;
  saveCurrentOddsMemo([]);setOddsSort(oddsBoardSort);
 }
-function renderOddsMemo(){
- const rows=currentOddsMemo();const panel=document.getElementById('oddsMemoItems');
- const count=document.getElementById('oddsMemoCount');const total=document.getElementById('oddsMemoTotal');
- const label=document.getElementById('oddsMemoRace');
- if(count)count.textContent=String(rows.length);
- if(total)total.textContent=rows.length+'点';
- if(label)label.textContent=currentOddsRaceLabel();
- if(panel)panel.innerHTML=rows.length?rows.map(x=>'<div class="odds-memo-item"><span>'+escHtml(x.ticket)+'</span><strong>'+(x.odds==null?'オッズ未取得':Number(x.odds).toFixed(1)+'倍')+'</strong>'+(x.source==='AI予想'?'<span class="odds-memo-source">AI予想</span>':'')+'<button type="button" class="odds-memo-remove" onclick="removeOddsTicketFromMemo(\''+x.ticket+'\')">削除</button></div>').join(''):'<div class="odds-memo-empty">オッズ一覧の「＋追加」またはAI予想の追加ボタンを押してください。</div>';
+let oddsMemoSort='ticket';
+function memoTotalStake(rows=currentOddsMemo()){return rows.reduce((sum,row)=>sum+Math.max(0,Number(row.amount)||0),0)}
+function memoCombinedOdds(rows=currentOddsMemo()){
+ const sum=rows.reduce((total,row)=>{const odd=Number(row.odds);return total+(Number.isFinite(odd)&&odd>0?1/odd:0)},0);
+ return sum>0?1/sum:null;
 }
+function setOddsMemoBudget(value){
+ const input=document.getElementById('oddsMemoBudget');if(input)input.value=String(Math.max(0,Math.round(Number(value)||0)));
+}
+function distributeOddsMemo(){
+ const rows=currentOddsMemo();if(!rows.length)return;
+ const budget=Math.max(0,Math.round(Number(document.getElementById('oddsMemoBudget')?.value)||0));
+ const unit=100,each=Math.floor((budget/rows.length)/unit)*unit;
+ let remainder=budget-each*rows.length;
+ rows.forEach((row,index)=>{row.amount=each+(index<Math.floor(remainder/unit)?unit:0)});
+ saveCurrentOddsMemo(rows);
+}
+function changeOddsMemoAmount(ticket,value){
+ const rows=currentOddsMemo();const row=rows.find(x=>x.ticket===ticket);if(!row)return;
+ row.amount=Math.max(0,Math.round(Number(value)||0));saveCurrentOddsMemo(rows);
+}
+function sortOddsMemo(mode){
+ oddsMemoSort=mode==='odds'?'odds':'ticket';
+ document.getElementById('memoSortTicket')?.classList.toggle('active',oddsMemoSort==='ticket');
+ document.getElementById('memoSortOdds')?.classList.toggle('active',oddsMemoSort==='odds');
+ renderOddsMemo();
+}
+function renderOddsMemo(){
+ const rows=currentOddsMemo().slice();
+ const panel=document.getElementById('oddsMemoItems');
+ const count=document.getElementById('oddsMemoCount');
+ const total=document.getElementById('oddsMemoTotal');
+ const label=document.getElementById('oddsMemoRace');
+ const budgetInput=document.getElementById('oddsMemoBudget');
+ const stake=memoTotalStake(rows),combined=memoCombinedOdds(rows);
+ if(count)count.textContent=String(rows.length);
+ if(total)total.textContent=rows.length+'点｜合計 '+stake.toLocaleString()+'円';
+ if(label)label.textContent=currentOddsRaceLabel();
+ if(budgetInput&&document.activeElement!==budgetInput)budgetInput.value=String(stake);
+ const combinedNode=document.getElementById('oddsMemoCombined');if(combinedNode)combinedNode.textContent=combined?combined.toFixed(2)+'倍':'—';
+ const updated=document.getElementById('oddsMemoUpdated');if(updated)updated.textContent='合計 '+stake.toLocaleString()+'円';
+ if(oddsMemoSort==='odds')rows.sort((a,b)=>(Number(a.odds)||Infinity)-(Number(b.odds)||Infinity));
+ else rows.sort((a,b)=>a.ticket.localeCompare(b.ticket));
+ const laneBg=['#f1f1f1','#222','#c9433e','#3477c8','#f7e34c','#439f88'];
+ const laneFg=['#222','#fff','#fff','#fff','#222','#fff'];
+ if(panel)panel.innerHTML=rows.length?rows.map(x=>{
+   const amount=Math.max(0,Number(x.amount)||0),odd=Number(x.odds),payout=Number.isFinite(odd)&&odd>0?Math.round(amount*odd):null,profit=payout==null?null:payout-stake;
+   const lanes=x.ticket.split('-').map(n=>'<span class="odds-memo-lane" style="background:'+laneBg[Number(n)-1]+';color:'+laneFg[Number(n)-1]+'">'+escHtml(n)+'</span>').join(' − ');
+   return '<div class="odds-memo-table-row"><div class="odds-memo-ticket">'+lanes+'</div><div class="odds-memo-odd">'+(payout==null?'—':odd.toFixed(1))+'</div><div class="odds-memo-amount"><input type="number" min="0" step="100" value="'+amount+'" aria-label="'+escHtml(x.ticket)+'の購入金額" onchange="changeOddsMemoAmount(\\''+x.ticket+'\\',this.value)"></div><div class="odds-memo-payout">'+(payout==null?'—':payout.toLocaleString()+'円')+(profit==null?'':'<span class="odds-memo-profit '+(profit<0?'negative':'')+'">'+(profit>0?'+':'')+profit.toLocaleString()+'円</span>')+'</div><button type="button" class="odds-memo-remove" onclick="removeOddsTicketFromMemo(\\''+x.ticket+'\\')">削除</button></div>';
+ }).join(''):'<div class="odds-memo-empty">AI予想またはオッズ一覧から買い目を追加してください。</div>';
+}
+
 function toggleOddsMemo(){document.getElementById('oddsMemoPanel')?.classList.toggle('open');renderOddsMemo()}
 function escHtml(value){return String(value??'').replace(/[&<>"]/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[ch]));}
 function normalizeTicketRows(value){
