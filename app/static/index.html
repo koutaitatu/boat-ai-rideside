@@ -1927,9 +1927,11 @@ function renderRacerPhotoGrid(boats,meetingStats=null){
    const date=rawDate.length===8?rawDate.slice(4,6)+'/'+rawDate.slice(6,8):String(item.date||'').slice(5).replace('-','/');
    const finish=String(item.finish||'—');
    const finishLabel=/^[1-6]$/.test(finish)?finish+'着':finish;
+   const course=Number(item.course);
+   const courseLabel=Number.isInteger(course)&&course>=1&&course<=6?course+'号艇':'艇番—';
    const rawSt=String(item.start_timing||'').trim();
    const stLabel=!rawSt?'ST —':('ST '+(rawSt.startsWith('F')?rawSt:(rawSt.startsWith('.')?'0'+rawSt:rawSt)));
-   return '<div class="entry-session-line"><strong>'+esc(date)+' '+(item.race_no?Number(item.race_no)+'R':'—R')+'</strong><span>'+esc(finishLabel)+'</span><small>'+esc(stLabel)+'</small></div>';
+   return '<div class="entry-session-line"><strong>'+esc(date)+' '+(item.race_no?Number(item.race_no)+'R':'—R')+'</strong><span>'+esc(courseLabel+' → '+finishLabel)+'</span><small>'+esc(stLabel)+'</small></div>';
   }).join(''):'<span class="entry-session-empty">'+(meetingStats?'公式K未取得':'取得中…')+'</span>';
   return '<tr>'+
    '<th class="entry-lane" scope="row"><span style="background:'+laneColors[lane-1]+';color:'+laneText[lane-1]+'">'+lane+'</span></th>'+
@@ -1940,7 +1942,7 @@ function renderRacerPhotoGrid(boats,meetingStats=null){
    '<td class="entry-session">'+meetingHtml+'</td>'+
   '</tr>';
  }).join('');
- root.innerHTML='<div class="entry-table-wrap"><table class="entry-table"><colgroup><col class="entry-col-lane"><col class="entry-col-racer"><col span="7" class="entry-col-metric"><col class="entry-col-session"></colgroup><thead><tr><th>枠</th><th>選手</th><th>全国<br>勝率</th><th>当地<br>勝率</th><th>モーター<br>2連率</th><th>ボート<br>2連率</th><th>展示<br>進入</th><th>展示<br>タイム</th><th>展示<br>ST</th><th>節間成績<br>日付・R・着順・実戦ST</th></tr></thead><tbody>'+rows+'</tbody></table></div><p class="entry-table-note">左右にスワイプして比較できます。節間成績は同一場・対象日を含む直近7日間の公式Kファイル取込分です。開催日の区分は推測せず日付で表示し、実戦STと展示STを区別しています。未取得は「—」表示です。</p>';
+ root.innerHTML='<div class="entry-table-wrap"><table class="entry-table"><colgroup><col class="entry-col-lane"><col class="entry-col-racer"><col span="7" class="entry-col-metric"><col class="entry-col-session"></colgroup><thead><tr><th>枠</th><th>選手</th><th>全国<br>勝率</th><th>当地<br>勝率</th><th>モーター<br>2連率</th><th>ボート<br>2連率</th><th>展示<br>進入</th><th>展示<br>タイム</th><th>展示<br>ST</th><th>節間成績<br>日付・R・進入艇・着順・実戦ST</th></tr></thead><tbody>'+rows+'</tbody></table></div><p class="entry-table-note">左右にスワイプして比較できます。節間成績は同一場・対象日を含む直近7日間の公式Kファイル取込分です。開催日の区分は推測せず日付で表示し、実戦STと展示STを区別しています。未取得は「—」表示です。</p>';
 }
 async function loadMeetingResultsForCurrentRace(boats){
  const venue=document.getElementById('venue')?.value;
