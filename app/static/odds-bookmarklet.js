@@ -146,7 +146,16 @@
       var payload={date:date,venue:venue,race_no:raceNo,odds:odds,source:source};
       return fetch("https://boat-ai-rideside.onrender.com/api/odds/safari-import",{
         method:"POST",mode:"cors",headers:{"Content-Type":"text/plain;charset=UTF-8"},body:JSON.stringify(payload)
-      }).then(function(){badge.textContent="KRESTIVA AI："+source+" "+count+"/120点の送信要求を送出しました。サーバー受理はKRESTIVA AI側で確認してください。"+label;});
+      }).then(function(response){
+        if(!response.ok)throw new Error("サーバーHTTP "+response.status);
+        return response.json();
+      }).then(function(result){
+        if(!result.accepted)throw new Error("サーバーが受理しませんでした");
+        var status=result.snapshot_persisted?"DB保存済み":"DB保存失敗（メモリのみ）";
+        var watch=result.server_watch_registered?"監視登録済み":"監視登録失敗";
+        badge.textContent="KRESTIVA AI："+count+"/120点受理・"+status+"・"+watch;
+        if(!result.snapshot_persisted||!result.server_watch_registered)throw new Error(status+" / "+watch);
+      });
     }
     function sendCurrent(){
       try{var odds=extract(document);if(Object.keys(odds).length!==120)throw new Error("取得点数が120点ではありません");return send(odds,"現在のページ");}
