@@ -1077,6 +1077,17 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             self._official_k_import_status = {"running": True, "processed": 0, "total": int(days), "last_date": None, "error": None, "fallback_days": 0, "fallback_rows": 0, "blocked_days": 0}
             try:
                 async with httpx.AsyncClient(timeout=25.0, follow_redirects=True) as client:
+                    async def get_with_retry(url, headers=None, attempts=3):
+                        last_error = None
+                        for attempt in range(attempts):
+                            try:
+                                return await client.get(url, headers=headers)
+                            except (httpx.TimeoutException, httpx.TransportError) as exc:
+                                last_error = exc
+                                if attempt + 1 < attempts:
+                                    await asyncio.sleep(3 * (attempt + 1))
+                        raise last_error
+
                     for offset in range(int(days)):
                         file_day = start + timedelta(days=offset)
                         day_text = file_day.strftime("%Y%m%d")
@@ -1110,20 +1121,20 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                                 "Accept": "application/octet-stream,application/x-lzh,*/*",
                                 "Accept-Language": "ja,en-US;q=0.9,en;q=0.8",
                             }
-                            response = await client.get(url, headers=headers)
+                            response = await get_with_retry(url, headers=headers)
                             self._official_k_last_fetch = monotonic()
                             if response.status_code == 403:
                                 https_url = url.replace("http://", "https://", 1)
                                 headers["Referer"] = "https://www1.mbrace.or.jp/od2/K/dindex.html"
                                 await asyncio.sleep(2.0)
-                                response = await client.get(https_url, headers=headers)
+                                response = await get_with_retry(https_url, headers=headers)
                                 self._official_k_last_fetch = monotonic()
                             if response.status_code == 403:
                                 # Fallback: public community API mirrors official program/preview/result
                                 # data for all 24 venues. Keep source attribution explicit in DB.
                                 fallback_url = f"https://boatraceopenapi.github.io/api/v1/{day_text[:4]}/{day_text}.json"
                                 await asyncio.sleep(2.0)
-                                fallback = await client.get(fallback_url, headers={
+                                fallback = await get_with_retry(fallback_url, headers={
                                     "User-Agent": "KRESTIVA-AI/1.0 (+historical results import)",
                                     "Accept": "application/json",
                                 })
