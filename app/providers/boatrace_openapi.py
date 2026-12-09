@@ -862,6 +862,87 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             self._db_available = False
             return []
 
+    def get_official_k_backtest(self, days: int = 90):
+        """Evaluate a transparent exhibition-time-only baseline on imported official K files.
+
+        The K-file start_timing is actual race ST, so it is deliberately excluded
+        to prevent post-start information leakage into a pre-race evaluation.
+        """
+        if not self._db_available:
+            raise ProviderNotConfigured("履歴データベースを利用できません。Supabase PostgreSQLの接続を確認してください。")
+        if not 1 <= int(days) <= 183:
+            raise ProviderNotConfigured("検証期間は1〜183日で指定してください。")
+        today = datetime.now(ZoneInfo("Asia/Tokyo")).date()
+        start = (today - timedelta(days=int(days))).strftime("%Y%m%d")
+        end = (today - timedelta(days=1)).strftime("%Y%m%d")
+        with self._db_connect() as db:
+            rows = db.execute("""
+                SELECT race_date, venue_code, race_no, boat_no, course_no, exhibition_time, finish
+                FROM official_k_results
+                WHERE race_date>=? AND race_date<=?
+                ORDER BY race_date, venue_code, race_no, boat_no
+            """, (start, end)).fetchall()
+            files = db.execute("""
+                SELECT COUNT(*), COALESCE(SUM(records_count),0)
+                FROM official_k_files
+                WHERE file_date>=? AND file_date<=? AND status='complete'
+            """, (start, end)).fetchone()
+        grouped = {}
+        for race_date, venue, race_no, boat, course, exhibition, finish in rows:
+            key = (str(race_date), str(venue), int(race_no))
+            grouped.setdefault(key, []).append({
+                "boat": int(boat), "course": int(course) if course is not None else None,
+                "exhibition": float(exhibition) if exhibition is not None else None,
+                "finish": int(finish) if str(finish).isdigit() else None,
+            })
+        tested = head_hits = candidate_hits = rideside_hits = 0
+        venue_stats = {}
+        for _, venue, _, boats in ((key[0], key[1], key[2], value) for key, value in grouped.items()):
+            if len(boats) != 6 or {b["boat"] for b in boats} != set(range(1, 7)):
+                continue
+            if any(b["exhibition"] is None or b["finish"] is None for b in boats):
+                continue
+            if sorted(b["finish"] for b in boats) != [1, 2, 3, 4, 5, 6]:
+                continue
+            ranked = sorted(boats, key=lambda b: (b["exhibition"], b["boat"]))
+            heads = [b["boat"] for b in ranked[:2]]
+            winner = next(b["boat"] for b in boats if b["finish"] == 1)
+            actual = [b["boat"] for b in sorted(boats, key=lambda b: b["finish"])[:3]]
+            tickets = set(candidate_tickets(heads))
+            hit = "-".join(str(x) for x in actual) in tickets
+            tested += 1
+            head_hits += int(heads[0] == winner)
+            candidate_hits += int(winner in heads)
+            rideside_hits += int(hit)
+            stat = venue_stats.setdefault(venue, {"races": 0, "head_hits": 0, "candidate_hits": 0, "rideside_hits": 0})
+            stat["races"] += 1
+            stat["head_hits"] += int(heads[0] == winner)
+            stat["candidate_hits"] += int(winner in heads)
+            stat["rideside_hits"] += int(hit)
+        return {
+            "period_days": int(days), "start_date": start, "end_date": end,
+            "completed_files": int(files[0] or 0), "official_k_rows": int(files[1] or 0),
+            "complete_races_tested": tested, "top_exhibition_head_hits": head_hits,
+            "top_exhibition_head_hit_rate": round(head_hits / tested * 100, 2) if tested else None,
+            "top2_head_candidate_hits": candidate_hits,
+            "top2_head_candidate_hit_rate": round(candidate_hits / tested * 100, 2) if tested else None,
+            "rideside_3ren_hit_count": rideside_hits,
+            "rideside_3ren_hit_rate": round(rideside_hits / tested * 100, 2) if tested else None,
+            "venue_stats": [
+                {"venue_code": venue, **values,
+                 "top_exhibition_head_hit_rate": round(values["head_hits"] / values["races"] * 100, 2) if values["races"] else None,
+                 "top2_head_candidate_hit_rate": round(values["candidate_hits"] / values["races"] * 100, 2) if values["races"] else None,
+                 "rideside_3ren_hit_rate": round(values["rideside_hits"] / values["races"] * 100, 2) if values["races"] else None}
+                for venue, values in sorted(venue_stats.items(), key=lambda item: int(item[0]))
+            ],
+            "method": "Exhibition-time-only baseline: fastest boat as primary head, two fastest boats as head candidates, union of RIDE SIDE ticket patterns for those heads.",
+            "limitations": [
+                "Official K-file start_timing is actual race ST and is excluded to avoid using post-start information.",
+                "Historical racer/motor win-rate snapshots and historical trifecta odds are not present in this dataset.",
+                "This is a baseline check, not a full replay of the current KRESTIVA AI model or an ROI backtest."
+            ]
+        }
+
     def get_official_k_import_status(self):
         status = dict(self._official_k_import_status)
         status["storage_enabled"] = self._db_available
