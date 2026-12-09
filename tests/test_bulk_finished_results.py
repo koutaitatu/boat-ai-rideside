@@ -2,7 +2,7 @@ import asyncio
 
 import pytest
 
-from app.providers.boatrace_openapi import BoatRaceOpenAPIProvider
+from app.providers.boatrace_openapi import BoatRaceOpenAPIProvider, _BoatersTableParser
 
 
 class _Result:
@@ -51,7 +51,7 @@ def test_import_finished_results_saves_all_published_races_and_counts_evaluation
         "combination": "1-2-3",
         "payout_per_100": 500,
     }
-    provider._finished_results_import_status = {}
+    provider._finished_results_import_status = {}\n    provider.refresh_boaters_fund_settlements = _empty_boaters_settlements
     db = _DB()
     provider._db_connect = lambda: db
 
@@ -86,3 +86,25 @@ def test_import_finished_results_rejects_future_dates():
     provider._db_available = True
     with pytest.raises(Exception):
         asyncio.run(provider.import_finished_results("29991231"))
+
+
+async def _empty_boaters_settlements(date):
+    return {"fetched": 0, "settled": 0, "settlements": [], "source": "BOATERS"}
+
+
+def test_boaters_parser_extracts_trifecta_order_and_dividend():
+    parser = _BoatersTableParser()
+    parser.feed("""
+      <table>
+        <tr><th>着</th><th>枠</th></tr>
+        <tr><td>1</td><td>4</td></tr>
+        <tr><td>2</td><td>1</td></tr>
+        <tr><td>3</td><td>3</td></tr>
+        <tr><td>3連単</td><td>4 - 1 - 3</td><td>23,570円</td><td>65</td></tr>
+      </table>
+    """)
+    assert parser.finish_order() == [4, 1, 3]
+    assert parser.trifecta_payout() == {
+        "combination": "4-1-3",
+        "payout_per_100": 23570,
+    }
