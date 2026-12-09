@@ -31,9 +31,11 @@ def rank_boats(boats):
     # it must not override racer, motor, course-win-rate or live exhibition evidence.
     # Negative start_timing values encode exhibition F and are deliberately ranked
     # behind ordinary ST values instead of being treated as missing/neutral.
+    value = lambda boat, name: getattr(boat, name, None)
     st_for_ranking = [
-        (0.50 + abs(float(b.start_timing))) if b.start_timing is not None and b.start_timing < 0
-        else b.start_timing
+        (0.50 + abs(float(value(b, "start_timing"))))
+        if value(b, "start_timing") is not None and value(b, "start_timing") < 0
+        else value(b, "start_timing")
         for b in rows
     ]
     # The exhibition evaluation shown in the AI screen now drives half of
@@ -41,20 +43,27 @@ def rank_boats(boats):
     # The remaining 50% preserves the relative weighting of racer, local,
     # motor, boat, course-win-rate and entry-course evidence.
     components = {
-        "racer_win_rate": (0.11125, _percentile([b.racer_win_rate for b in rows])),
-        "local_win_rate": (0.065, _percentile([b.local_win_rate for b in rows])),
-        "motor_win_rate": (0.09625, _percentile([b.motor_win_rate for b in rows])),
-        "boat_win_rate": (0.03875, _percentile([b.boat_win_rate for b in rows])),
-        "national_top2_rate": (0.02, _percentile([b.national_top2_rate for b in rows])),
-        "national_top3_rate": (0.015, _percentile([b.national_top3_rate for b in rows])),
-        "local_top2_rate": (0.01, _percentile([b.local_top2_rate for b in rows])),
-        "local_top3_rate": (0.005, _percentile([b.local_top3_rate for b in rows])),
-        "motor_top3_rate": (0.01, _percentile([b.motor_top3_rate for b in rows])),
-        "boat_top3_rate": (0.005, _percentile([b.boat_top3_rate for b in rows])),
-        "course_win_rate": (0.0775, _percentile([b.course_win_rate for b in rows])),
-        "exhibition_time": (0.25, _percentile([b.exhibition_time for b in rows], higher_is_better=False)),
+        "racer_win_rate": (0.11125, _percentile([value(b, "racer_win_rate") for b in rows])),
+        "local_win_rate": (0.065, _percentile([value(b, "local_win_rate") for b in rows])),
+        "motor_win_rate": (0.09625, _percentile([value(b, "motor_win_rate") for b in rows])),
+        "boat_win_rate": (0.03875, _percentile([value(b, "boat_win_rate") for b in rows])),
+        "national_top2_rate": (0.02, _percentile([value(b, "national_top2_rate") for b in rows])),
+        "national_top3_rate": (0.015, _percentile([value(b, "national_top3_rate") for b in rows])),
+        "local_top2_rate": (0.01, _percentile([value(b, "local_top2_rate") for b in rows])),
+        "local_top3_rate": (0.005, _percentile([value(b, "local_top3_rate") for b in rows])),
+        "motor_top3_rate": (0.01, _percentile([value(b, "motor_top3_rate") for b in rows])),
+        "boat_top3_rate": (0.005, _percentile([value(b, "boat_top3_rate") for b in rows])),
+        "course_win_rate": (0.0775, _percentile([value(b, "course_win_rate") for b in rows])),
+        "exhibition_time": (0.25, _percentile([value(b, "exhibition_time") for b in rows], higher_is_better=False)),
         "start_timing": (0.25, _percentile(st_for_ranking, higher_is_better=False)),
-        "course_number": (0.03125, _percentile([b.course_number for b in rows], higher_is_better=False)),
+        "course_number": (0.03125, _percentile([value(b, "course_number") for b in rows], higher_is_better=False)),
+    }
+    # Normalize the configured feature weights so the displayed score is
+    # always a true 0..1 weighted sum, including newly added BOATERS features.
+    weight_total = sum(weight for weight, _ in components.values()) or 1.0
+    components = {
+        name: (weight / weight_total, percentiles)
+        for name, (weight, percentiles) in components.items()
     }
     scored = []
     for i, b in enumerate(rows):
@@ -64,7 +73,7 @@ def rank_boats(boats):
             percentile = percentiles[i]
             contribution = round(weight * percentile, 5)
             score += contribution
-            raw_value = getattr(b, name)
+            raw_value = value(b, name)
             is_foul = name == "start_timing" and raw_value is not None and raw_value < 0
             breakdown[name] = {
                 "raw": raw_value,
