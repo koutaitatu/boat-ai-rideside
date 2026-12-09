@@ -143,7 +143,7 @@
     badge.textContent="KRESTIVA AI：BOATERSオッズを解析中…";(document.body||document.documentElement).appendChild(badge);
     function send(odds,label){
       var count=Object.keys(odds).length;
-      var payload={date:date,venue:venue,race_no:raceNo,odds:odds,source:source};
+      var payload={date:date,venue:venue,race_no:raceNo,odds:odds,source:source,captured_at:new Date().toISOString()};
       return fetch("https://boat-ai-rideside.onrender.com/api/odds/safari-import",{
         method:"POST",mode:"cors",headers:{"Content-Type":"text/plain;charset=UTF-8"},body:JSON.stringify(payload)
       }).then(function(response){
