@@ -62,9 +62,10 @@ def test_scoring_exposes_feature_contributions_without_changing_total():
         parts = row["score_breakdown"]
         assert set(parts) == {
             "racer_win_rate", "local_win_rate", "motor_win_rate", "boat_win_rate",
-            "course_win_rate", "exhibition_time", "start_timing",
+            "course_win_rate", "exhibition_time", "start_timing", "course_number",
         }
         assert round(sum(part["contribution"] for part in parts.values()), 5) == row["score"]
     boat_six = next(row for row in ranking if row["boat"] == 6)
-    assert boat_six["score_breakdown"]["start_timing"]["available"] is False
+    assert boat_six["score_breakdown"]["start_timing"]["available"] is True
+    assert boat_six["score_breakdown"]["start_timing"]["foul"] is True
     assert boat_six["score_breakdown"]["start_timing"]["raw"] == -0.01
