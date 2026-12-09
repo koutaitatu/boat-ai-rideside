@@ -1372,9 +1372,12 @@ function openOfficialOddsPage(){
   try{
     const dateValue=document.getElementById('raceDate').value||localDateString();
     const today=localDateString();
-    if(dateValue!==today){
-      status.textContent='Safari連携は当日オッズのみ対応です。表示日を当日に変更してください。';
+    if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(dateValue) || dateValue>today){
+      status.textContent='過去日または本日の日付を選択してください。未来日のオッズ画面は開けません。';
       return;
+    }
+    if(dateValue<today){
+      status.textContent='前日のBOATERSオッズ画面を開きます。過去オッズは取得できない場合もあります。';
     }
     const venue=String(Number(document.getElementById('venue').value)).padStart(2,'0');
     const raceNo=String(Number(document.getElementById('race').value));
