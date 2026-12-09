@@ -2024,12 +2024,14 @@ function renderLocalBetSummary(){
 async function importRideSideToFunds(){
  const d=lastRideSideFundData;
  if(!d){alert("先にAI予想タブでKRESTIVA AI予想を作成してください。AI予想を作成したタブと同じSafari内で開いてください。");return}
- const selectedDate=(document.getElementById('raceDate')?.value||localDateString());
+ const selectedDate=(document.getElementById('fundDate')?.value||d.race_date||document.getElementById('raceDate')?.value||localDateString());
  const dateKey=selectedDate.replaceAll('-','');
- const venueValue=String(document.getElementById('venue').value).padStart(2,'0');
- const raceValue=Number(document.getElementById('race').value);
- if(String(d.venue)!==venueValue || Number(d.race_no)!==raceValue || (d.race_date&&String(d.race_date)!==selectedDate)){
-   alert('予想作成後に日付・競艇場またはレースが変更されています。対象レースのAI予想を作り直してください。');return;
+ const venueValue=String(document.getElementById('fundVenue')?.value||document.getElementById('venue').value).padStart(2,'0');
+ const raceValue=Number(document.getElementById('fundRace')?.value||document.getElementById('race').value);
+ const aiDate=String(d.race_date||document.getElementById('raceDate')?.value||'');
+ const aiVenue=String(d.venue).padStart(2,'0');
+ if(aiVenue!==venueValue || Number(d.race_no)!==raceValue || (aiDate&&aiDate!==selectedDate)){
+   alert('AI予想と資金配分の日付・競艇場・レースが一致していません。AI予想日：'+(aiDate||'不明')+'／資金配分日：'+selectedDate+'。レースタブで同じ日付・場・レースを選び、AI予想を作り直してください。');return;
  }
  const headsToCheck=Array.isArray(d.heads)&&d.heads.length?d.heads:getHeads();
  if(!headsToCheck.length){alert('予想の頭候補が確認できません。AI予想を作り直してください。');return}
@@ -2066,7 +2068,7 @@ async function importRideSideToFunds(){
  const v=document.getElementById("venue")?.value,r=document.getElementById("race")?.value;
  if(v)document.getElementById("fundVenue").value=v;
  if(r)document.getElementById("fundRace").value=r;
- document.getElementById("fundDate").value=localDateString();
+ document.getElementById("fundDate").value=selectedDate;
  updateFundTotals();
 }
 function importOddsMemoToFunds(){
