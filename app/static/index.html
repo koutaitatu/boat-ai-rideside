@@ -216,7 +216,7 @@ body.venue-picker-open{overflow:hidden}
 .ai-create-actions .ai-create-button.is-loading{opacity:.78;cursor:wait}
 .ai-create-actions .ai-create-button:disabled{opacity:.72;cursor:wait}
 @media(max-width:480px){.ai-create-actions .ai-create-button{flex-basis:100%;width:100%;min-height:64px;font-size:1.02rem}}
-</style></head>
+.odds-memo-allocation-backdrop{position:fixed;inset:0;z-index:10050;background:rgba(0,0,0,.48);display:flex;align-items:flex-end;justify-content:center}.odds-memo-allocation-backdrop[hidden]{display:none}.odds-memo-allocation-sheet{background:#fff;color:#182033;width:100%;max-width:680px;border-radius:28px 28px 0 0;padding:28px 22px max(28px,env(safe-area-inset-bottom));box-shadow:0 -12px 40px rgba(0,0,0,.16)}.odds-memo-allocation-sheet h2{font-size:26px;margin:0 0 22px}.odds-memo-allocation-option{display:flex;align-items:center;gap:14px;padding:20px 8px;border-bottom:1px solid #e7eaf0;cursor:pointer}.odds-memo-allocation-option input{width:22px;height:22px;accent-color:#3977f6;flex:0 0 auto}.odds-memo-allocation-option span{display:grid;gap:6px}.odds-memo-allocation-option strong{font-size:18px}.odds-memo-allocation-option small{font-size:14px;line-height:1.55;color:#687386}.odds-memo-allocation-actions{display:flex;gap:12px;margin-top:24px}.odds-memo-allocation-actions button{flex:1;min-height:54px;border:0;border-radius:16px;background:#eef1f6;font-weight:700;font-size:16px}.odds-memo-allocation-actions .odds-memo-allocation-confirm{background:#3977f6;color:white}</style></head>
 <body><div id="bootDiagnostic" style="position:sticky;top:0;z-index:10000;padding:8px 12px;background:#fff3cd;color:#664d03;border:1px solid #ffecb5;border-radius:8px;font-size:13px">KRESTIVA AIを起動しています…</div><div class="wrap">
 <div class="card brand-card"><div class="brand-lockup" aria-label="KRESTIVA AI"><svg class="brand-mark" viewBox="0 0 1000 470" role="img" aria-label="KRESTIVA AI 横長ロゴ。ゴールドのKと競艇ボート">
 <defs><linearGradient id="gold" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff2c8"/><stop offset=".3" stop-color="#e7bd65"/><stop offset=".62" stop-color="#b78032"/><stop offset=".82" stop-color="#f9e5a8"/><stop offset="1" stop-color="#98652b"/></linearGradient><linearGradient id="silver" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff"/><stop offset=".48" stop-color="#dce6f2"/><stop offset="1" stop-color="#71869f"/></linearGradient><linearGradient id="water" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".45" stop-color="#eaf4ff"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient></defs>
@@ -352,14 +352,14 @@ body.venue-picker-open{overflow:hidden}
     </details>
     <section class="odds-memo-budget">
       <div class="odds-memo-combined"><span>合成オッズ</span><strong id="oddsMemoCombined">—</strong></div>
-      <div class="odds-memo-budget-row"><button type="button" onclick="distributeOddsMemo()">均等配分</button><label><input id="oddsMemoBudget" type="number" min="0" step="100" value="0" onchange="setOddsMemoBudget(this.value)">円</label><button type="button" class="odds-memo-dark" onclick="distributeOddsMemo()">変更</button></div>
+      <div class="odds-memo-budget-row"><button type="button" onclick="openOddsMemoAllocation()">配分方法</button><label><input id="oddsMemoBudget" type="number" min="0" step="100" value="0" onchange="setOddsMemoBudget(this.value)">円</label><button type="button" class="odds-memo-dark" onclick="openOddsMemoAllocation()">変更</button></div>
     </section>
     <div class="odds-memo-tools"><button type="button" class="active" id="memoSortTicket" onclick="sortOddsMemo('ticket')">枠番順</button><button type="button" id="memoSortOdds" onclick="sortOddsMemo('odds')">オッズ順</button><span id="oddsMemoUpdated">取得オッズを表示</span><button type="button" id="memoRefreshButton" onclick="refreshOddsMemo()" aria-label="オッズ更新">↻</button></div>
     <div class="odds-memo-table-head"><span>組番</span><span>オッズ</span><span>購入金額</span><span>想定払戻・収支</span><span></span></div>
     <div id="oddsMemoItems"><div class="odds-memo-empty">AI予想またはオッズ一覧から買い目を追加してください。</div></div>
     <div class="odds-memo-foot"><strong id="oddsMemoTotal">0点</strong><button type="button" class="secondary" onclick="clearOddsMemo()">すべての買い目を削除</button></div>
   </div>
-</aside>
+</aside><div id="oddsMemoAllocationModal" class="odds-memo-allocation-backdrop" hidden><section class="odds-memo-allocation-sheet" role="dialog" aria-modal="true" aria-labelledby="oddsMemoAllocationTitle"><h2 id="oddsMemoAllocationTitle">金額設定</h2><label class="odds-memo-allocation-option"><input type="radio" name="oddsMemoAllocation" value="equal" checked><span><strong>均等配分</strong><small>設定金額を各買い目にできるだけ均等に振り分けます。</small></span></label><label class="odds-memo-allocation-option"><input type="radio" name="oddsMemoAllocation" value="payout"><span><strong>想定払戻</strong><small>各買い目の想定払戻がなるべく同じ金額になるよう購入金額を振り分けます。オッズ未取得分は均等配分します。</small></span></label><label class="odds-memo-allocation-option"><input type="radio" name="oddsMemoAllocation" value="each"><span><strong>一括指定</strong><small>設定金額をすべての買い目の購入金額に設定します。</small></span></label><div class="odds-memo-allocation-actions"><button type="button" onclick="closeOddsMemoAllocation()">キャンセル</button><button type="button" class="odds-memo-allocation-confirm" onclick="applyOddsMemoAllocation()">選択</button></div></section></div>
 <script>
 let lastRideSideFundData=null;
 
@@ -1375,13 +1375,23 @@ async function refreshOddsMemo(){
  }catch(error){if(status)status.textContent='更新失敗：'+(error?.message||'再試行してください')}
  finally{if(button){button.disabled=false;button.textContent='↻'}}
 }
-function distributeOddsMemo(){
- const rows=currentOddsMemo();if(!rows.length)return;
- const budget=Math.max(0,Math.round(Number(document.getElementById('oddsMemoBudget')?.value)||0));
- const unit=100,each=Math.floor((budget/rows.length)/unit)*unit;
- let remainder=budget-each*rows.length;
- rows.forEach((row,index)=>{row.amount=each+(index<Math.floor(remainder/unit)?unit:0)});
- saveCurrentOddsMemo(rows);
+function openOddsMemoAllocation(){if(!currentOddsMemo().length){alert('先に買い目を追加してください。');return}const modal=document.getElementById('oddsMemoAllocationModal');if(modal)modal.hidden=false}
+function closeOddsMemoAllocation(){const modal=document.getElementById('oddsMemoAllocationModal');if(modal)modal.hidden=true}
+function applyOddsMemoAllocation(){
+ const rows=currentOddsMemo();if(!rows.length){closeOddsMemoAllocation();return}
+ const value=Math.max(0,Math.round(Number(document.getElementById('oddsMemoBudget')?.value)||0));
+ if(value<=0){alert('金額を入力してください。');return}
+ const mode=document.querySelector('input[name="oddsMemoAllocation"]:checked')?.value||'equal',unit=100;
+ if(mode==='each')rows.forEach(row=>row.amount=value);
+ else{
+  const weights=rows.map(row=>mode==='payout'&&Number(row.odds)>0?1/Number(row.odds):1),sum=weights.reduce((a,b)=>a+b,0);
+  const exact=weights.map(w=>value*w/sum),amounts=exact.map(n=>Math.floor(n/unit)*unit);
+  let units=Math.floor((value-amounts.reduce((a,b)=>a+b,0))/unit);
+  const fractions=exact.map((n,i)=>({i,f:n%unit})).sort((a,b)=>b.f-a.f);
+  for(let i=0;i<units;i++)amounts[fractions[i%fractions.length].i]+=unit;
+  rows.forEach((row,i)=>row.amount=amounts[i]);
+ }
+ saveCurrentOddsMemo(rows);closeOddsMemoAllocation();
 }
 function changeOddsMemoAmount(ticket,value){
  const rows=currentOddsMemo();const row=rows.find(x=>x.ticket===ticket);if(!row)return;
