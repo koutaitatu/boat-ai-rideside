@@ -241,6 +241,15 @@ body.venue-picker-open{overflow:hidden}
  #oddsMemoPanel .odds-memo-remove{width:30px!important;min-width:30px!important;height:38px!important;padding:0!important;font-size:0!important;line-height:1!important;white-space:nowrap!important}
  #oddsMemoPanel .odds-memo-remove:after{content:"×";font-size:22px;font-weight:500}
 }
+
+.racer-photo-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.racer-photo-card{min-width:0;overflow:hidden;border:1px solid var(--border,#d8dee8);border-radius:12px;background:var(--card,#fff);text-align:center}
+.racer-photo-lane{display:block;padding:4px 6px;font-weight:800;font-size:13px}
+.racer-photo-img{display:block;width:100%;height:116px;object-fit:cover;object-position:center 18%;background:#eef1f5}
+.racer-photo-placeholder{height:116px;display:flex;align-items:center;justify-content:center;background:#eef1f5;color:#687386;font-size:28px;font-weight:800}
+.racer-photo-name{padding:7px 4px 2px;font-size:13px;font-weight:800;line-height:1.35;overflow-wrap:anywhere}
+.racer-photo-number{padding:0 4px 8px;color:var(--muted,#687386);font-size:11px}
+@media(min-width:560px){.racer-photo-grid{grid-template-columns:repeat(6,minmax(0,1fr))}.racer-photo-img,.racer-photo-placeholder{height:130px}}
 </style></head>
 <body><div id="bootDiagnostic" hidden aria-hidden="true"></div><div class="wrap">
 <div class="card brand-card"><div class="brand-lockup" aria-label="KRESTIVA AI"><svg class="brand-mark" viewBox="0 0 1000 470" role="img" aria-label="KRESTIVA AI 横長ロゴ。ゴールドのKと競艇ボート">
@@ -292,6 +301,7 @@ body.venue-picker-open{overflow:hidden}
 <p class="muted" id="headStatus">手動選択モードです。</p>
 <div id="scenarioStatus" class="card" style="margin-top:12px;background:#f7f9fc"><strong>展開確率（AI参考推定）</strong><p class="muted">AI自動選定を実行すると、1号艇の逃げと2〜6号艇のまくりシナリオを表示します。</p></div>
 </div>
+<div class="card" id="racerPhotoSection" data-panel="ai"><h2>出走選手</h2><p class="muted">公式ボートレース選手写真 ／ 登録番号で照合</p><div id="racerPhotoGrid" class="racer-photo-grid"><p class="muted">出走表を取得すると選手写真を表示します。</p></div></div>
 <div class="card" id="boatsSection" data-panel="ai"><details><summary style="font-size:17px;font-weight:800;cursor:pointer;padding:4px 0">6艇データを表示</summary><div class="grid" id="boats" style="margin-top:12px"></div></details></div>
 <div class="card" id="previewSection" data-panel="ai"><h2>直前情報・スタート展示</h2><p class="muted" id="previewStatus">「当日データを取得」を押すと、公開済みの直前情報を表示します。</p><div id="previewWeather"></div><div id="previewStart"></div><p class="preview-note" id="previewNote">スタート展示の進入・STは本番と異なる場合があります。公式情報も確認してください。</p></div>
 <div class="card" data-panel="odds"><h2>3連単オッズの取得方法</h2>
@@ -1381,6 +1391,7 @@ async function loadLive(timeoutMs=30000,forceRefresh=false){
       document.getElementById('e'+i).value=b.exhibition_time??'';
       document.getElementById('s'+i).value=b.start_timing??'';
     }
+    renderRacerPhotoGrid(raceData.boats||[]);
     renderPreview(data.preview||{},raceData.boats||[]);
     // The ranking already uses exhibition time and ST when present; weather and course details are shown for review.
     const namedCount=raceData.boats.filter(b=>String(b.racer||'').trim()).length;
@@ -1807,6 +1818,26 @@ function normalizeTicketRows(value){
 }
 function ticketText(item){
  return typeof item==='string'?item:String(item?.ticket??item?.combination??item?.bet??'');
+}
+
+function renderRacerPhotoGrid(boats){
+ const root=document.getElementById('racerPhotoGrid');
+ if(!root)return;
+ const laneColors=['#f2f2f2','#252525','#d93434','#2476d2','#f3d72e','#079b80'];
+ const laneText=['#222','#fff','#fff','#fff','#222','#fff'];
+ const esc=value=>String(value??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+ if(!Array.isArray(boats)||!boats.length){root.innerHTML='<p class="muted">出走選手データがありません。</p>';return;}
+ root.innerHTML=boats.map(b=>{
+  const lane=Math.max(1,Math.min(6,Number(b.boat)||1));
+  const number=String(b.racer_number||'').replace(/\D/g,'');
+  const name=esc(b.racer||'選手名未取得');
+  const photo=number.length===4?'https://www.boatrace.jp/racerphoto/'+encodeURIComponent(number)+'.jpg':'';
+  const image=photo
+   ?'<img class="racer-photo-img" src="'+photo+'" alt="'+name+' 選手写真" loading="lazy" referrerpolicy="no-referrer" onerror="this.hidden=true;this.nextElementSibling.hidden=false">'
+    +'<div class="racer-photo-placeholder" hidden>'+lane+'号艇</div>'
+   :'<div class="racer-photo-placeholder">'+lane+'号艇</div>';
+  return '<article class="racer-photo-card"><span class="racer-photo-lane" style="background:'+laneColors[lane-1]+';color:'+laneText[lane-1]+'">'+lane+'号艇</span>'+image+'<div class="racer-photo-name">'+name+'</div><div class="racer-photo-number">'+(number?'登録 '+esc(number):'登録番号未取得')+'</div></article>';
+ }).join('');
 }
 function renderExhibitionGraphic(root){
  const race=raceData(),boats=Array.isArray(race.boats)?race.boats:[];
