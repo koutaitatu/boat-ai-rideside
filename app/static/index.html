@@ -1967,6 +1967,19 @@ async function loadFundPerformance(){
    '【頭候補別】',
    ...(data.head_stats||[]).map(x=>x.head+'号艇を頭候補に含む：'+x.records+'レース／収支 '+(x.net>=0?'+':'')+x.net.toLocaleString()+'円／回収率 '+(x.roi==null?'—':x.roi+'%')),
    '',
+   '【レース別履歴（この端末に保存された買い目明細）】',
+   ...(readFund().slice().sort((a,b)=>String(b.date).localeCompare(String(a.date))||Number(b.venue)-Number(a.venue)||Number(b.race)-Number(a.race)).map(x=>{
+     const name=x.venueName||venueNames[x.venue]||('場'+x.venue);
+     const tickets=Array.isArray(x.tickets)?x.tickets:[];
+     const winning=String(x.winningCombination||'').replace(/\\s/g,'');
+     const order=Array.isArray(x.actualOrder)&&x.actualOrder.length>=3?x.actualOrder.slice(0,3).join('-'):'結果未取得';
+     const hit=tickets.filter(t=>String(t.ticket||'').replace(/\\s/g,'')===winning);
+     const payout=Number(x.payout||0),stake=Number(x.stake||0),net=payout-stake;
+     const state=x.settled===false?'結果待ち':(winning?(hit.length?'的中':'不的中'):'結果確認中');
+     return String(x.date||'').replace(/^(\\d{4})(\\d{2})(\\d{2})$/,'$1/$2/$3')+' '+name+' '+x.race+'R｜着順 '+order+'｜'+state+'｜購入 '+stake.toLocaleString()+'円／払戻 '+payout.toLocaleString()+'円／収支 '+(net>=0?'+':'')+net.toLocaleString()+'円'+(tickets.length?'\\n  買い目：'+tickets.map(t=>String(t.ticket||'')+' '+Number(t.amount||0).toLocaleString()+'円'+(winning&&String(t.ticket||'').replace(/\\s/g,'')===winning?' ✓':'')).join(' ／ '):'');
+   })),
+   ...((readFund().length)?[]:['購入履歴はこの端末にありません。']),
+   '',
    data.enabled?'Supabase保存・集計：有効':'Supabase保存・集計：利用不可'
   ];
   target.textContent=lines.join('\n');
