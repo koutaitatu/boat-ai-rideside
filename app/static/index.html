@@ -263,6 +263,25 @@ body.venue-picker-open{overflow:hidden}
 #boats .compact-field label{font-size:12px;line-height:1.25;color:#58677d;white-space:normal}
 #boats .compact-field input{width:100%;min-width:0;box-sizing:border-box;height:43px;min-height:43px;padding:7px 9px!important;font-size:16px!important;border-radius:9px}
 @media(max-width:380px){#boats .compact-boat{padding:8px!important}#boats .compact-boat-fields{gap:6px}#boats .compact-field label{font-size:11px}#boats .compact-field input{height:40px;min-height:40px;font-size:15px!important;padding:6px 7px!important}}
+
+/* BOATERS-inspired entry sheet: compact rows, portrait and horizontally scrollable on phones */
+.racer-photo-grid{display:block!important;min-width:0}
+.entry-table-wrap{width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch;border:1px solid #dbe2ec;border-radius:12px;background:#fff}
+.entry-table{border-collapse:separate;border-spacing:0;min-width:760px;width:100%;font-size:13px;color:#1d2939}
+.entry-table th,.entry-table td{padding:8px 7px;border-bottom:1px solid #e5eaf1;text-align:center;white-space:nowrap;vertical-align:middle}
+.entry-table thead th{position:sticky;top:0;background:#f2f5f9;color:#536277;font-size:11px;line-height:1.25;font-weight:800}
+.entry-table tbody tr:last-child th,.entry-table tbody tr:last-child td{border-bottom:0}
+.entry-table .entry-lane{width:42px;padding:5px}
+.entry-lane span{display:inline-flex;width:30px;height:38px;align-items:center;justify-content:center;border-radius:5px;font-size:17px;font-weight:900}
+.entry-racer{min-width:155px;text-align:left!important;white-space:normal!important}
+.entry-racer strong{display:block;font-size:13px;line-height:1.35;overflow-wrap:anywhere}
+.entry-racer small{display:block;margin-top:3px;color:#69778b;font-size:10px}
+.entry-table-photo,.entry-table-photo-fallback{display:block;width:62px;height:66px;object-fit:cover;object-position:center 18%;border-radius:5px;background:#edf1f6;margin:0 auto 5px}
+.entry-table-photo-fallback{display:flex;align-items:center;justify-content:center;font-weight:800;color:#738096}
+.entry-table-photo-fallback[hidden]{display:none!important}
+.entry-table .entry-best{background:#ffe0e5;color:#a51f3d;font-weight:900}
+.entry-table .entry-second{background:#fff0bd;color:#765300;font-weight:900}
+.entry-table-note{margin:8px 2px 0;font-size:11px;color:#66758a;line-height:1.5}
 </style></head>
 <body><div id="bootDiagnostic" hidden aria-hidden="true"></div><div class="wrap">
 <div class="card brand-card"><div class="brand-lockup" aria-label="KRESTIVA AI"><svg class="brand-mark" viewBox="0 0 1000 470" role="img" aria-label="KRESTIVA AI 横長ロゴ。ゴールドのKと競艇ボート">
@@ -314,7 +333,7 @@ body.venue-picker-open{overflow:hidden}
 <p class="muted" id="headStatus">手動選択モードです。</p>
 <div id="scenarioStatus" class="card" style="margin-top:12px;background:#f7f9fc"><strong>展開確率（AI参考推定）</strong><p class="muted">AI自動選定を実行すると、1号艇の逃げと2〜6号艇のまくりシナリオを表示します。</p></div>
 </div>
-<div class="card" id="racerPhotoSection" data-panel="ai"><h2>出走選手</h2><p class="muted">公式ボートレース選手写真 ／ 登録番号で照合</p><div id="racerPhotoGrid" class="racer-photo-grid"><p class="muted">出走表を取得すると選手写真を表示します。</p></div></div>
+<div class="card" id="racerPhotoSection" data-panel="ai"><h2>出走表・選手データ</h2><p class="muted">BOATERS風一覧｜写真・勝率・モーター・展示を横並びで比較</p><div id="racerPhotoGrid" class="racer-photo-grid"><p class="muted">出走表を取得すると6艇を一覧表示します。</p></div></div>
 <div class="card" id="boatsSection" data-panel="ai"><details><summary style="font-size:17px;font-weight:800;cursor:pointer;padding:4px 0">6艇データを表示</summary><div class="grid" id="boats" style="margin-top:12px"></div></details></div>
 <div class="card" id="previewSection" data-panel="ai"><h2>直前情報・スタート展示</h2><p class="muted" id="previewStatus">「当日データを取得」を押すと、公開済みの直前情報を表示します。</p><div id="previewWeather"></div><div id="previewStart"></div><p class="preview-note" id="previewNote">スタート展示の進入・STは本番と異なる場合があります。公式情報も確認してください。</p></div>
 <div class="card" data-panel="odds"><h2>3連単オッズの取得方法</h2>
@@ -1839,18 +1858,31 @@ function renderRacerPhotoGrid(boats){
  const laneColors=['#f2f2f2','#252525','#d93434','#2476d2','#f3d72e','#079b80'];
  const laneText=['#222','#fff','#fff','#fff','#222','#fff'];
  const esc=value=>String(value??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+ const fmt=(value,digits=2)=>value===null||value===undefined||value===''?'—':Number.isFinite(Number(value))?Number(value).toFixed(digits):'—';
  if(!Array.isArray(boats)||!boats.length){root.innerHTML='<p class="muted">出走選手データがありません。</p>';return;}
- root.innerHTML=boats.map(b=>{
+ const sorted=[...boats].sort((a,b)=>Number(a.boat)-Number(b.boat));
+ const fastest=[...new Set(sorted.map(b=>b.exhibition_time).filter(v=>v!=null&&Number.isFinite(Number(v))).map(Number))].sort((a,b)=>a-b);
+ const bestTime=fastest[0],secondTime=fastest[1];
+ const rows=sorted.map(b=>{
   const lane=Math.max(1,Math.min(6,Number(b.boat)||1));
   const number=String(b.racer_number||'').replace(/\D/g,'');
   const name=esc(b.racer||'選手名未取得');
   const photo=number.length===4?'https://www.boatrace.jp/racerphoto/'+encodeURIComponent(number)+'.jpg':'';
-  const image=photo
-   ?'<img class="racer-photo-img" src="'+photo+'" alt="'+name+' 選手写真" loading="lazy" referrerpolicy="no-referrer" onerror="this.hidden=true;this.nextElementSibling.hidden=false">'
-    +'<div class="racer-photo-placeholder" hidden>'+lane+'号艇</div>'
-   :'<div class="racer-photo-placeholder">'+lane+'号艇</div>';
-  return '<article class="racer-photo-card"><span class="racer-photo-lane" style="background:'+laneColors[lane-1]+';color:'+laneText[lane-1]+'">'+lane+'号艇</span>'+image+'<div class="racer-photo-name">'+name+'</div><div class="racer-photo-number">'+(number?'登録 '+esc(number):'登録番号未取得')+'</div></article>';
+  const portrait=photo
+   ?'<img class="entry-table-photo" src="'+photo+'" alt="'+name+' 選手写真" loading="lazy" referrerpolicy="no-referrer" onerror="this.hidden=true;this.nextElementSibling.hidden=false"><span class="entry-table-photo-fallback" hidden>'+lane+'</span>'
+   :'<span class="entry-table-photo-fallback">'+lane+'</span>';
+  const time=b.exhibition_time==null?null:Number(b.exhibition_time);
+  const timeClass=time===null?'':time===bestTime?'entry-best':time===secondTime?'entry-second':'';
+  const st=b.start_timing==null?'—':Number(b.start_timing)<0?'F'+Math.abs(Number(b.start_timing)).toFixed(2):fmt(b.start_timing,2);
+  return '<tr>'+
+   '<th class="entry-lane" scope="row"><span style="background:'+laneColors[lane-1]+';color:'+laneText[lane-1]+'">'+lane+'</span></th>'+
+   '<td class="entry-racer">'+portrait+'<strong>'+name+'</strong><small>登録 '+(number||'—')+'</small></td>'+
+   '<td>'+fmt(b.racer_win_rate)+'</td><td>'+fmt(b.local_win_rate)+'</td>'+
+   '<td>'+fmt(b.motor_top2_rate??b.motor_win_rate)+'</td><td>'+fmt(b.boat_top2_rate??b.boat_win_rate)+'</td>'+
+   '<td>'+fmt(b.course_number,0)+'</td><td class="'+timeClass+'">'+fmt(time,2)+'</td><td>'+st+'</td>'+
+  '</tr>';
  }).join('');
+ root.innerHTML='<div class="entry-table-wrap"><table class="entry-table"><thead><tr><th>枠</th><th>選手</th><th>全国<br>勝率</th><th>当地<br>勝率</th><th>モーター<br>2連率</th><th>ボート<br>2連率</th><th>展示<br>進入</th><th>展示<br>タイム</th><th>展示<br>ST</th></tr></thead><tbody>'+rows+'</tbody></table></div><p class="entry-table-note">左右にスワイプして比較できます。展示タイム最速はピンク、2番手は黄色。未取得データは「—」表示です。</p>';
 }
 function renderExhibitionGraphic(root){
  const race=raceData(),boats=Array.isArray(race.boats)?race.boats:[];
