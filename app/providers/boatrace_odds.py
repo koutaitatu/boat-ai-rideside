@@ -93,7 +93,7 @@ def _boaters_trifecta_order():
     ]
 
 
-def parse_boaters_odds_html(html: str, stadium_no: int, race_no: int, heads: list[int]) -> dict | None:
+def parse_boaters_odds_html(html: str, stadium_no: int, race_no: int, heads: list[int], full_market: bool = False) -> dict | None:
     """Parse the 120 3連単 cells from BOATERS' dedicated odds page."""
     parser = _BoatersOddsTableParser()
     parser.feed(html)
@@ -129,7 +129,7 @@ def parse_boaters_odds_html(html: str, stadium_no: int, race_no: int, heads: lis
         "-".join(map(str, combo)): value
         for combo, value in zip(order, matching[0])
     }
-    candidates = candidate_tickets(heads)
+    candidates = TRIFECTA_ORDER if full_market else candidate_tickets(heads)
     selected = {ticket: all_odds[ticket] for ticket in candidates if ticket in all_odds}
     if not selected:
         return None
@@ -183,6 +183,7 @@ def parse_boatracecsv_odds_csv(
     stadium_no: int,
     race_no: int,
     heads: list[int],
+    full_market: bool = False,
 ) -> dict | None:
     """Parse BoatraceCSV's realtime 3T odds snapshot (CSV, near 5 min before deadline)."""
     race_code = (
@@ -196,7 +197,7 @@ def parse_boatracecsv_odds_csv(
         return None
     if not row:
         return None
-    candidates = candidate_tickets(heads)
+    candidates = TRIFECTA_ORDER if full_market else candidate_tickets(heads)
     selected = {}
     for ticket in candidates:
         raw = row.get(f"3連単_{ticket}")
@@ -230,6 +231,7 @@ async def _fetch_boatracecsv_odds(
     heads: list[int],
     timeout: float,
     diagnostics: list | None = None,
+    full_market: bool = False,
 ) -> dict | None:
     now = datetime.now(ZoneInfo("Asia/Tokyo"))
     url = f"{BOATRACECSV_ODDS_BASE_URL}/{now:%Y/%m/%d}.csv"
@@ -237,7 +239,7 @@ async def _fetch_boatracecsv_odds(
         async with httpx.AsyncClient(timeout=timeout, follow_redirects=True) as client:
             response = await client.get(url)
             response.raise_for_status()
-            result = parse_boatracecsv_odds_csv(response.text, stadium_no, race_no, heads)
+            result = parse_boatracecsv_odds_csv(response.text, stadium_no, race_no, heads, full_market=full_market)
     except (httpx.HTTPError, ValueError) as exc:
         if diagnostics is not None:
             diagnostics.append({"source": "BoatraceCSV 3連単", "status": "error", "detail": str(exc)[:240]})
@@ -264,6 +266,7 @@ def parse_lamrongol_odds_payload(
     stadium_no: int,
     race_no: int,
     heads: list[int],
+    full_market: bool = False,
 ) -> dict | None:
     """Parse the public v3 odds feed; it is an unofficial, roughly 30-minute snapshot."""
     today = datetime.now(ZoneInfo("Asia/Tokyo")).date().isoformat()
@@ -284,7 +287,7 @@ def parse_lamrongol_odds_payload(
     raw = race_data.get("trifecta_odds")
     if not isinstance(raw, dict):
         return None
-    candidates = candidate_tickets(heads)
+    candidates = TRIFECTA_ORDER if full_market else candidate_tickets(heads)
     selected = {}
     for ticket in candidates:
         try:
@@ -319,6 +322,7 @@ async def _fetch_lamrongol_odds(
     heads: list[int],
     timeout: float,
     diagnostics: list | None = None,
+    full_market: bool = False,
 ) -> dict | None:
     # The documented v3 endpoint is date-specific (JST): /v3/YYYY/YYYYMMDD.json.
     # The today.json alias is not consistently published, so use the dated path.
@@ -333,7 +337,7 @@ async def _fetch_lamrongol_odds(
         if diagnostics is not None:
             diagnostics.append({"source": "BoatraceOdds v3", "status": "error", "detail": str(exc)[:240]})
         return None
-    result = parse_lamrongol_odds_payload(payload, stadium_no, race_no, heads)
+    result = parse_lamrongol_odds_payload(payload, stadium_no, race_no, heads, full_market=full_market)
     if diagnostics is not None:
         diagnostics.append({"source": "BoatraceOdds v3", "status": "success" if result else "no_data", "detail": "対象レースの数値オッズあり" if result else "当日データ内に対象レースの数値オッズなし"})
     return result
@@ -347,6 +351,7 @@ def parse_published_odds_payload(
     stadium_no: int,
     race_no: int,
     heads: list[int],
+    full_market: bool = False,
 ) -> dict | None:
     """Select only real, numeric RIDE SIDE odds from a dated public mirror payload."""
     date = datetime.now(ZoneInfo("Asia/Tokyo")).strftime("%Y%m%d")
@@ -362,7 +367,7 @@ def parse_published_odds_payload(
     if not isinstance(raw_odds, dict):
         return None
 
-    candidates = candidate_tickets(heads)
+    candidates = TRIFECTA_ORDER if full_market else candidate_tickets(heads)
     selected = {}
     for ticket in candidates:
         value = raw_odds.get(ticket)
@@ -402,6 +407,7 @@ async def _fetch_published_odds(
     heads: list[int],
     timeout: float,
     diagnostics: list | None = None,
+    full_market: bool = False,
 ) -> dict | None:
     """Use a public, periodically refreshed odds mirror before trying BOAT RACE directly."""
     params = {"t": int(datetime.now(ZoneInfo("Asia/Tokyo")).timestamp())}
@@ -414,7 +420,7 @@ async def _fetch_published_odds(
         if diagnostics is not None:
             diagnostics.append({"source": "既存公開ミラー", "status": "error", "detail": str(exc)[:240]})
         return None
-    result = parse_published_odds_payload(payload, stadium_no, race_no, heads)
+    result = parse_published_odds_payload(payload, stadium_no, race_no, heads, full_market=full_market)
     if diagnostics is not None:
         diagnostics.append({"source": "既存公開ミラー", "status": "success" if result else "no_data", "detail": "対象レースの数値オッズあり" if result else "当日データ内に対象レースの数値オッズなし"})
     return result
@@ -447,6 +453,7 @@ async def _fetch_boaters_odds(
     heads: list[int],
     timeout: float,
     diagnostics: list | None = None,
+    full_market: bool = False,
 ) -> dict | None:
     """Fetch trifecta odds from BOATERS' dedicated odds page."""
     slug = BOATERS_RACE_SLUGS.get(stadium_no)
@@ -470,7 +477,7 @@ async def _fetch_boaters_odds(
                     diagnostics.append({"source": "BOATERS 3連単", "status": "no_data", "detail": "対象ページなし（未開催・未公開の可能性）"})
                 return None
             response.raise_for_status()
-            result = parse_boaters_odds_html(response.text, stadium_no, race_no, heads)
+            result = parse_boaters_odds_html(response.text, stadium_no, race_no, heads, full_market=full_market)
     except (httpx.HTTPError, ValueError) as exc:
         if diagnostics is not None:
             diagnostics.append({"source": "BOATERS 3連単", "status": "error", "detail": f"{type(exc).__name__}: {str(exc)[:180]}"})
@@ -491,6 +498,7 @@ async def fetch_candidate_trifecta_odds(
     timeout: float = 15.0,
     allow_official: bool = True,
     allow_boaters: bool = True,
+    full_market: bool = False,
 ) -> dict:
     """Fetch public odds snapshots, optionally trying the official site when permitted."""
     try:
@@ -505,7 +513,7 @@ async def fetch_candidate_trifecta_odds(
     now = datetime.now(ZoneInfo("Asia/Tokyo"))
     date = now.strftime("%Y%m%d")
     url = f"{BASE_URL}?hd={date}&jcd={stadium_no:02d}&rno={race_no}"
-    candidates = candidate_tickets(heads)
+    candidates = TRIFECTA_ORDER if full_market else candidate_tickets(heads)
     official_error = None
 
     # Prefer BOATERS as requested. Its page is a separate source from the
@@ -513,7 +521,7 @@ async def fetch_candidate_trifecta_odds(
     boaters_diagnostics = []
     if allow_boaters:
         boaters_result = await _fetch_boaters_odds(
-            stadium_no, race_no, heads, min(timeout, 8.0), boaters_diagnostics
+            stadium_no, race_no, heads, min(timeout, 8.0), boaters_diagnostics, full_market=full_market
         )
         if boaters_result and boaters_result.get("odds"):
             return boaters_result
@@ -562,7 +570,7 @@ async def fetch_candidate_trifecta_odds(
     ]
     for source_name, fetcher in fallback_sources:
         try:
-            fallback = await fetcher(stadium_no, race_no, heads, min(timeout, 5.0))
+            fallback = await fetcher(stadium_no, race_no, heads, min(timeout, 5.0), full_market=full_market)
         except Exception as exc:
             fallback_diagnostics.append(f"{source_name}: {type(exc).__name__}: {str(exc)[:100]}")
             continue
