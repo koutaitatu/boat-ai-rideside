@@ -70,12 +70,20 @@ async def _background_odds_worker():
                 continue
             try:
                 snapshot = await fetch_candidate_trifecta_odds(str(venue_no), race_no, watch["heads"], timeout=8.0, allow_official=False)
+                fresh_odds = snapshot.get("odds") or {}
+                fresh_count = len(fresh_odds)
+                # Never replace a valid 120-point Safari snapshot with an empty
+                # or partial response from a public mirror.
+                if fresh_count < 120:
+                    raise RuntimeError(f"公開フィードのオッズが不完全です: {fresh_count}/120点。既存スナップショットは保持しました。")
                 snapshot["background_updated_at"] = datetime.now(ZoneInfo("Asia/Tokyo")).isoformat(timespec="seconds")
                 background_odds_cache[key] = snapshot
-                provider.save_odds_snapshot(race_date, venue_no, race_no, snapshot)
+                saved = provider.save_odds_snapshot(race_date, venue_no, race_no, snapshot)
+                if not saved:
+                    raise RuntimeError("更新オッズをデータベースに保存できませんでした。")
                 watch["last_success"] = snapshot["background_updated_at"]
                 watch["last_error"] = None
-                provider.record_odds_update(race_date, venue_no, race_no, source=str(snapshot.get("source", "サーバー側公開データ")), success=True, odds_count=int(snapshot.get("priced_ticket_count", 0)), observed_at=snapshot["background_updated_at"])
+                provider.record_odds_update(race_date, venue_no, race_no, source=str(snapshot.get("source", "サーバー側公開データ")), success=True, odds_count=fresh_count, observed_at=snapshot["background_updated_at"])
                 provider.save_odds_watch(race_date, venue_no, race_no, watch)
             except Exception as exc:
                 watch["last_error"] = f"{type(exc).__name__}: {str(exc)[:180]}"
