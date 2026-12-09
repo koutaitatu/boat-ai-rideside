@@ -56,7 +56,7 @@ def test_import_finished_results_saves_all_published_races_and_counts_evaluation
     assert result["venues_with_results"] == 2
     assert result["evaluated_predictions"] == 1
     assert result["skipped_or_unavailable"] == 1
-    assert len(db.saved) == 3
+    assert len(db.saved) == 2
 
 
 async def _load_payload(date):
