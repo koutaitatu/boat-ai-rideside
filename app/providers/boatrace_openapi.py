@@ -465,7 +465,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         self._history_last_fetch = 0.0
         self._history_rate_limited_until = 0.0
         self._official_k_import_lock = asyncio.Lock()
-        self._official_k_import_status = {"running": False, "processed": 0, "total": 0, "last_date": None, "error": None}
+        self._official_k_import_status = {"running": False, "processed": 0, "total": 0, "last_date": None, "error": None, "fallback_days": 0, "fallback_rows": 0, "blocked_days": 0}
         self._official_k_last_fetch = 0.0
         self._database_url = os.getenv("DATABASE_URL", "").strip()
         self._db_error = None
@@ -952,7 +952,9 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 with self._db_connect() as db:
                     totals = db.execute("SELECT COUNT(*), MIN(file_date), MAX(file_date) FROM official_k_files WHERE status='complete'").fetchone()
                     rows = db.execute("SELECT COUNT(*) FROM official_k_results").fetchone()
-                status.update({"completed_files": int(totals[0] or 0), "first_completed_date": totals[1], "last_completed_date": totals[2], "stored_result_rows": int(rows[0] or 0)})
+                    fallback = db.execute("SELECT COUNT(*) FROM official_k_files WHERE status='complete' AND note LIKE '%BoatraceOpenAPI%'").fetchone()
+                    blocked = db.execute("SELECT COUNT(*) FROM official_k_files WHERE status='blocked'").fetchone()
+                status.update({"completed_files": int(totals[0] or 0), "first_completed_date": totals[1], "last_completed_date": totals[2], "stored_result_rows": int(rows[0] or 0), "fallback_completed_files": int(fallback[0] or 0), "blocked_files": int(blocked[0] or 0)})
             except sqlite3.Error as exc:
                 status["storage_error"] = str(exc)[:180]
         return status
@@ -969,7 +971,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             raise ProviderNotConfigured("終了日は昨日以前、かつ過去365日以内にしてください。")
         start = end - timedelta(days=int(days) - 1)
         async with self._official_k_import_lock:
-            self._official_k_import_status = {"running": True, "processed": 0, "total": int(days), "last_date": None, "error": None}
+            self._official_k_import_status = {"running": True, "processed": 0, "total": int(days), "last_date": None, "error": None, "fallback_days": 0, "fallback_rows": 0, "blocked_days": 0}
             try:
                 async with httpx.AsyncClient(timeout=25.0, follow_redirects=True) as client:
                     for offset in range(int(days)):
