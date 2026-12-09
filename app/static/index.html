@@ -2299,6 +2299,55 @@ async function runOfficialKBacktest(){
   ].join('\n');
  }catch(error){target.textContent='バックテストエラー：'+error.message}
 }
+function featureSignalLines(items){
+  const specs=[
+    ['racer_win_rate','選手勝率',true],
+    ['local_win_rate','当地勝率',true],
+    ['motor_win_rate','モーター勝率',true],
+    ['course_win_rate','コース勝率',true],
+    ['exhibition_time','展示タイム',false],
+    ['start_timing','展示ST',false],
+    ['course_number','進入コース',false]
+  ];
+  const stats=Object.fromEntries(specs.map(([key])=>[key,{winner:0,others:0,winnerN:0,otherN:0,races:0}]));
+  for(const item of items||[]){
+    if(item.state!=='evaluated'||!Array.isArray(item.actual_order)||!item.actual_order.length)continue;
+    const evidence=item.feature_evidence||{};
+    const rows=Object.entries(evidence).map(([boat,row])=>({boat:Number(boat),value:row&&row.features||{}})).filter(x=>x.boat>=1&&x.boat<=6);
+    if(rows.length<4)continue;
+    const winner=Number(item.actual_order[0]);
+    for(const [key,,higher] of specs){
+      const valid=rows.filter(x=>x.value[key]!==null&&x.value[key]!==undefined&&Number.isFinite(Number(x.value[key]))&&!(key==='start_timing'&&Number(x.value[key])<0));
+      if(valid.length<4)continue;
+      const sorted=[...valid].sort((a,b)=>(higher?-1:1)*(Number(a.value[key])-Number(b.value[key])));
+      const scores=new Map();
+      let pos=0;
+      while(pos<sorted.length){
+        let end=pos+1;
+        while(end<sorted.length&&Number(sorted[end].value[key])===Number(sorted[pos].value[key]))end++;
+        const percentile=1-((pos+end-1)/2)/(sorted.length-1);
+        for(let k=pos;k<end;k++)scores.set(sorted[k].boat,percentile);
+        pos=end;
+      }
+      const w=scores.get(winner);
+      if(w===undefined)continue;
+      const rest=[...scores.entries()].filter(([boat])=>boat!==winner).map(([,score])=>score);
+      if(!rest.length)continue;
+      stats[key].winner+=w;stats[key].winnerN++;
+      stats[key].others+=rest.reduce((a,b)=>a+b,0)/rest.length;stats[key].otherN++;
+      stats[key].races++;
+    }
+  }
+  const lines=['【勝ち艇の特徴比較（照合済みレース内順位・参考値）】'];
+  for(const [key,label] of specs){
+    const x=stats[key];
+    if(!x.winnerN){lines.push(label+'：データ不足');continue;}
+    const win=x.winner/x.winnerN*100,other=x.others/x.otherN*100;
+    lines.push(label+'：勝ち艇 '+win.toFixed(1)+'／他艇平均 '+other.toFixed(1)+'（'+x.races+'レース）');
+  }
+  lines.push('※各レース内での相対順位を集計した診断値です。因果関係や的中確率ではなく、現行スコアの重み変更には直結させません。展示STのF値は除外しています。');
+  return lines;
+}
 async function loadPredictionAudit(){
   const target=document.getElementById('predictionAuditStatus');
   target.textContent='検証データを取得中...';
@@ -2326,6 +2375,8 @@ async function loadPredictionAudit(){
       '',
       '【競艇場別の頭候補成績】',
       ...((data.venue_stats||[]).map(v=>'場'+v.venue_code+'：'+v.head_hits+'/'+v.evaluated_races+'件（'+v.head_hit_rate+'%）')),
+      '',
+      ...featureSignalLines(data.items||[]),
       '',
       '【場15・頭候補を外したレースの確認】',
       ...((data.items||[]).filter(item=>String(item.venue_code)==='15'&&item.state==='evaluated'&&item.head_candidate_hit===false).map(item=>{
