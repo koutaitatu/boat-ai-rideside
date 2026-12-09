@@ -116,3 +116,31 @@ def test_boaters_entry_statistics_parses_racer_card_text_layout():
     assert data["1"]["local_top2_rate"] == pytest.approx(44.4)
     assert data["1"]["motor_top2_rate"] == pytest.approx(19.9)
     assert data["1"]["boat_top3_rate"] == pytest.approx(59.4)
+
+
+
+def test_official_boatrace_racelist_entry_statistics():
+    parser = _BoatersTableParser()
+    parser.feed("""
+    <table>
+      <tr>
+        <td>1</td>
+        <td>4748 / A1 渡邉 雄朗 40歳 52.0kg</td>
+        <td>F0 L0 0.16</td>
+        <td>6.25 47.06 64.71</td>
+        <td>5.11 44.44 55.56</td>
+        <td>84 19.86 41.10</td>
+        <td>51 42.03 59.42</td>
+      </tr>
+    </table>
+    """)
+    data = parser.official_entry_statistics()
+
+    assert data["1"]["national_top2_rate"] == pytest.approx(47.06)
+    assert data["1"]["national_top3_rate"] == pytest.approx(64.71)
+    assert data["1"]["local_top2_rate"] == pytest.approx(44.44)
+    assert data["1"]["local_top3_rate"] == pytest.approx(55.56)
+    assert data["1"]["motor_top2_rate"] == pytest.approx(19.86)
+    assert data["1"]["motor_top3_rate"] == pytest.approx(41.10)
+    assert data["1"]["boat_top2_rate"] == pytest.approx(42.03)
+    assert data["1"]["boat_top3_rate"] == pytest.approx(59.42)
