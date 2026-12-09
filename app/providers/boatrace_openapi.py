@@ -1391,8 +1391,12 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     response.raise_for_status()
                     parser = _BoatersTableParser()
                     parser.feed(response.text)
-                    order = parser.finish_order()
                     trifecta = parser.trifecta_payout()
+                    order = parser.finish_order()
+                    # A published 3連単 combination itself encodes 1st-2nd-3rd.
+                    # Use it only when the separate finish-order table is unavailable.
+                    if (not order or len(order) < 3) and trifecta:
+                        order = [int(part) for part in trifecta["combination"].split("-")]
                     if not order or len(order) < 3 or not trifecta:
                         continue
                     winning = "-".join(str(x) for x in order[:3])
