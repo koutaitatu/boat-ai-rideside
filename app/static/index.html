@@ -491,7 +491,11 @@ function setVenueFilter(filter){
    if(filterButton){event.preventDefault();setVenueFilter(filterButton.dataset.venueFilter)}
  },{capture:true,passive:false});
 })();
+const RACE_SELECTION_STORAGE_KEY="krestivaLastRaceSelection";
+function saveLastRaceSelection(){try{const venue=String(document.getElementById("venue")?.value||"14");const race=Math.max(1,Math.min(12,Number(document.getElementById("race")?.value)||1));const date=String(document.getElementById("raceDate")?.value||localDateString());localStorage.setItem(RACE_SELECTION_STORAGE_KEY,JSON.stringify({venue,race,date}));}catch(_){}}
+function restoreLastRaceSelection(){try{const saved=JSON.parse(localStorage.getItem(RACE_SELECTION_STORAGE_KEY)||"null");if(!saved||!venueNames[Number(saved.venue)])return;document.getElementById("venue").value=String(saved.venue);document.getElementById("race").value=String(Math.max(1,Math.min(12,Number(saved.race)||1)));const date=document.getElementById("raceDate");if(date&&/^\d{4}-\d{2}-\d{2}$/.test(String(saved.date||"")))date.value=saved.date;const label=String(saved.venue).padStart(2,"0")+"｜"+venueNames[Number(saved.venue)];document.getElementById("venueDisplay").textContent=label;document.getElementById("venueLabel").textContent="選択中："+label;document.querySelectorAll(".race-tab").forEach(button=>button.classList.toggle("active",Number(button.dataset.race)===Number(saved.race)));}catch(_){}}
 function updateVenueLabel(){
+ saveLastRaceSelection();
   persistSelectedRace();
   const code=Number(document.getElementById('venue').value);
   const label=String(code).padStart(2,'0')+'｜'+(venueNames[code]||'');
@@ -641,6 +645,7 @@ function closeVenuePicker(){
 document.addEventListener('keydown',event=>{if(event.key==='Escape')closeVenuePicker()});
 
 function switchMainTab(name){
+ if(name==='funds')syncFundSelectionFromRace();
   document.querySelectorAll(".main-tab").forEach(button=>button.classList.toggle("active",button.dataset.tab===name));
   document.querySelectorAll("[data-panel]").forEach(panel=>{panel.hidden=panel.dataset.panel!==name});
   window.scrollTo({top:0,behavior:"smooth"});
@@ -704,6 +709,7 @@ function updateCurrentRaceBanner(){
 function selectRace(number){
   const raceNo=Math.max(1,Math.min(12,Number(number)||1));
   document.getElementById('race').value=String(raceNo);
+  saveLastRaceSelection();
   persistSelectedRace();
   document.querySelectorAll('.race-tab').forEach(btn=>btn.classList.toggle('active',Number(btn.dataset.race)===raceNo));
   updateCurrentRaceBanner();
@@ -2061,7 +2067,12 @@ async function syncFundRecord(entry){
  const response=await fetch('/api/funds/records',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
  const data=await response.json();if(!response.ok)throw new Error(data.detail||'Supabase保存に失敗しました');return data;
 }
-async function saveFundRace(){
+async function syncFundSelectionFromRace(){
+ const venue=document.getElementById("venue")?.value||"14",race=document.getElementById("race")?.value||"1",date=document.getElementById("raceDate")?.value||localDateString();
+ const fv=document.getElementById("fundVenue"),fr=document.getElementById("fundRace"),fd=document.getElementById("fundDate");
+ if(fv)fv.value=String(venue);if(fr)fr.value=String(race);if(fd)fd.value=String(date);
+}
+function saveFundRace(){
  const date=document.getElementById("fundDate").value,venue=Number(document.getElementById("fundVenue").value),race=Number(document.getElementById("fundRace").value),tickets=fundRows(),stake=tickets.reduce((a,x)=>a+x.amount,0),payout=Number(document.getElementById("fundPayout").value)||0,odds=Number(document.getElementById("fundOdds").value)||null;
  if(!date||race<1||race>12||!stake||tickets.some(x=>!x.ticket)){alert("日付・レース・買い目・実購入金額を入力してください");return}
  const key=date+"-"+venue+"-"+race,list=readFund();
@@ -2110,7 +2121,7 @@ function renderFundDaily(){
  }).join("");
  document.getElementById("fundDailyRows").innerHTML=details||'<p class="muted">この日の保存記録はありません。</p>';
 }
-document.getElementById("fundVenue").innerHTML=Object.keys(venueNames).map(k=>"<option value='"+k+"'>"+k.padStart(2,"0")+"｜"+venueNames[k]+"</option>").join("");document.getElementById("fundVenue").value="14";document.getElementById("fundDate").value=localDateString();
+document.getElementById("fundVenue").innerHTML=Object.keys(venueNames).map(k=>"<option value='"+k+"'>"+k.padStart(2,"0")+"｜"+venueNames[k]+"</option>").join("");restoreLastRaceSelection();syncFundSelectionFromRace();
 ['venue','race','raceDate'].forEach(id=>document.getElementById(id)?.addEventListener('change',()=>{currentOddsFresh=false;currentOddsCapturedAt=null;setOddsCapturedAt(null,'レース変更・未取得');const b=document.querySelector('#result button[data-fund-import]');if(b){b.disabled=true;b.textContent='最新オッズ未確認：資金配分はロック中'}}));document.getElementById("fundSummaryDate").value=localDateString();addFundRow();document.getElementById("fundPayout").oninput=updateFundTotals;document.getElementById("fundSummaryDate").onchange=renderFundDaily;renderFundDaily();
 
 async function saveLocalBet(){
