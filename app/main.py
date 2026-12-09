@@ -471,6 +471,7 @@ def get_safari_imported_odds(
         "priced_ticket_count": len(selected),
         "missing_odds_count": len(candidates) - len(selected),
         "odds": selected,
+        "all_odds": odds_data,
         "warning": "保存済みの取得時点オッズです。最新オッズとは限りません。取得時刻を確認し、投票直前に公式画面で再確認してください。",
     }
 
