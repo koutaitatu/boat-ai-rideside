@@ -187,30 +187,26 @@
     function pollFreshPage(){
       if(pollBusy)return;
       pollBusy=true;
-      badge.textContent="KRESTIVA AI：BOATERS最新ページを確認中…";
-      fetch(location.href,{method:"GET",cache:"no-store",credentials:"same-origin"})
-        .then(function(response){
-          if(!response.ok)throw new Error("BOATERS再取得 HTTP "+response.status);
-          return response.text();
-        })
-        .then(function(html){
-          var freshDoc=new DOMParser().parseFromString(html,"text/html");
-          var odds=extract(freshDoc);
-          if(Object.keys(odds).length!==120)throw new Error("最新ページから120点を確認できません");
-          var sig=signature(odds);
-          var changed = sig !== lastSentSignature;
-          // Refresh the server-side 90-second freshness timestamp even when odds are unchanged.
-          return send(odds,"BOATERS Safari定期再送信").then(function(){
-            lastSentSignature=sig;
-            badge.textContent = changed
-              ? "KRESTIVA AI：120/120点オッズ更新送信・"+new Date().toLocaleTimeString()
-              : "KRESTIVA AI：120/120点再送信・オッズ変動なし・"+new Date().toLocaleTimeString();
-          });
-        })
-        .catch(function(e){
-          badge.textContent="KRESTIVA AI：最新確認失敗 "+e.message+"（前回データを保持）";
-        })
-        .finally(function(){pollBusy=false;});
+      badge.textContent="KRESTIVA AI：表示中のBOATERSオッズを確認中…";
+      try{
+        // Read the already-hydrated live page. A detached fetch() document does not
+        // contain BOATERS' client-rendered Chakra buttons and can trigger the DOM diagnostic.
+        var odds=extract(document);
+        if(Object.keys(odds).length!==120)throw new Error("表示中の画面から120点を確認できません");
+        var sig=signature(odds);
+        var changed=sig!==lastSentSignature;
+        send(odds,"BOATERS Safari表示中データ再送信").then(function(){
+          lastSentSignature=sig;
+          badge.textContent=changed
+            ? "KRESTIVA AI：120/120点オッズ変更を再送信・"+new Date().toLocaleTimeString()
+            : "KRESTIVA AI：120/120点再送信・表示中オッズに変化なし・"+new Date().toLocaleTimeString();
+        }).catch(function(e){
+          badge.textContent="KRESTIVA AI：再送信失敗 "+e.message;
+        }).finally(function(){pollBusy=false;});
+      }catch(e){
+        badge.textContent="KRESTIVA AI：再確認失敗 "+e.message;
+        pollBusy=false;
+      }
     }
     sendCurrent(document).then(function(){
       window.__boatAiOddsTimer=setInterval(pollFreshPage,30000);
