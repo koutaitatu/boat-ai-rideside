@@ -283,29 +283,34 @@ body.venue-picker-open{overflow:hidden}
 .entry-table .entry-second{background:#fff0bd;color:#765300;font-weight:900}
 .entry-table-note{margin:8px 2px 0;font-size:11px;color:#66758a;line-height:1.5}
 
-/* Mobile readability pass: shorter rows, compact metrics, frozen lane/racer columns */
-.entry-table{min-width:700px;table-layout:fixed;font-size:12px}
-.entry-table th,.entry-table td{padding:7px 5px}
-.entry-table thead th{font-size:10px;padding:8px 4px}
-.entry-table .entry-lane{position:sticky;left:0;z-index:4;width:42px;min-width:42px;background:#fff}
-.entry-table thead .entry-lane{z-index:7;background:#f2f5f9}
-.entry-table .entry-racer{position:sticky;left:42px;z-index:3;width:170px;min-width:170px;max-width:170px;background:#fff;text-align:left!important}
-.entry-table thead th:nth-child(2){position:sticky;left:42px;z-index:6;width:170px;min-width:170px;background:#f2f5f9}
-.entry-table tbody .entry-lane,.entry-table tbody .entry-racer{box-shadow:2px 0 3px rgba(25,42,70,.06)}
-.entry-racer{display:table-cell;white-space:normal!important}
-.entry-racer .entry-table-photo,.entry-racer .entry-table-photo-fallback{display:inline-flex;vertical-align:middle;width:48px;height:52px;margin:0 7px 0 0;border-radius:6px;object-fit:cover}
-.entry-racer strong{display:inline-block;vertical-align:middle;width:calc(100% - 62px);font-size:12px;line-height:1.35}
-.entry-racer small{display:block;margin:3px 0 0 55px;font-size:10px}
+/* Stable horizontal swipe: fixed column widths, no sticky-column overlap on iOS */
+.entry-table{width:718px;min-width:718px;table-layout:fixed;border-collapse:separate;border-spacing:0}
+.entry-table .entry-col-lane{width:48px}
+.entry-table .entry-col-racer{width:180px}
+.entry-table .entry-col-metric{width:70px}
+.entry-table .entry-lane{position:static!important;left:auto!important;width:48px;min-width:48px;background:#f7f8fa}
+.entry-table .entry-racer,
+.entry-table thead th:nth-child(2){position:static!important;left:auto!important;width:180px;min-width:180px;max-width:180px;background:#fff}
+.entry-table thead th:nth-child(2){background:#f2f5f9}
+.entry-table tbody .entry-lane,.entry-table tbody .entry-racer{box-shadow:none}
+.entry-racer-inner{display:flex;align-items:center;gap:8px;min-width:0;text-align:left}
+.entry-racer .entry-table-photo,.entry-racer .entry-table-photo-fallback{flex:0 0 42px;display:block;width:42px;height:48px;margin:0;border-radius:6px;object-fit:cover;object-position:center 18%}
+.entry-racer .entry-table-photo-fallback{display:flex;align-items:center;justify-content:center}
+.entry-racer-meta{min-width:0;flex:1}
+.entry-racer strong{display:block;width:auto;font-size:12px;line-height:1.35;overflow-wrap:anywhere}
+.entry-racer small{display:block;margin:4px 0 0;color:#69778b;font-size:10px}
 .entry-lane span{width:29px;height:34px;font-size:15px}
+.entry-table-wrap{overflow-x:auto;overflow-y:hidden;touch-action:pan-x pan-y;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch;scrollbar-width:thin}
+.entry-table-wrap:focus{outline:2px solid #8db7f4;outline-offset:2px}
 .entry-table td:not(.entry-racer){font-size:12px;font-variant-numeric:tabular-nums}
-.entry-table .entry-best,.entry-table .entry-second{border-radius:4px}
 @media(max-width:430px){
- .entry-table{min-width:665px}
- .entry-table .entry-racer{width:158px;min-width:158px;max-width:158px}
- .entry-table thead th:nth-child(2){width:158px;min-width:158px}
- .entry-racer .entry-table-photo,.entry-racer .entry-table-photo-fallback{width:42px;height:48px;margin-right:6px}
- .entry-racer strong{width:calc(100% - 54px);font-size:11px}
- .entry-racer small{margin-left:48px}
+ .entry-table{width:718px;min-width:718px}
+ .entry-table th,.entry-table td{padding:7px 4px}
+ .entry-table .entry-lane{width:48px;min-width:48px}
+ .entry-table .entry-racer,.entry-table thead th:nth-child(2){width:180px;min-width:180px;max-width:180px}
+ .entry-racer .entry-table-photo,.entry-racer .entry-table-photo-fallback{flex-basis:38px;width:38px;height:44px}
+ .entry-racer strong{font-size:11px}
+ .entry-table thead th{font-size:10px}
 }
 </style></head>
 <body><div id="bootDiagnostic" hidden aria-hidden="true"></div><div class="wrap">
@@ -1901,13 +1906,13 @@ function renderRacerPhotoGrid(boats){
   const st=b.start_timing==null?'—':Number(b.start_timing)<0?'F'+Math.abs(Number(b.start_timing)).toFixed(2):fmt(b.start_timing,2);
   return '<tr>'+
    '<th class="entry-lane" scope="row"><span style="background:'+laneColors[lane-1]+';color:'+laneText[lane-1]+'">'+lane+'</span></th>'+
-   '<td class="entry-racer">'+portrait+'<strong>'+name+'</strong><small>登録 '+(number||'—')+'</small></td>'+
+   '<td class="entry-racer"><div class="entry-racer-inner">'+portrait+'<div class="entry-racer-meta"><strong>'+name+'</strong><small>登録 '+(number||'—')+'</small></div></div></td>'+
    '<td>'+fmt(b.racer_win_rate)+'</td><td>'+fmt(b.local_win_rate)+'</td>'+
    '<td>'+fmt(b.motor_top2_rate??b.motor_win_rate)+'</td><td>'+fmt(b.boat_top2_rate??b.boat_win_rate)+'</td>'+
    '<td>'+fmt(b.course_number,0)+'</td><td class="'+timeClass+'">'+fmt(time,2)+'</td><td>'+st+'</td>'+
   '</tr>';
  }).join('');
- root.innerHTML='<div class="entry-table-wrap"><table class="entry-table"><thead><tr><th>枠</th><th>選手</th><th>全国<br>勝率</th><th>当地<br>勝率</th><th>モーター<br>2連率</th><th>ボート<br>2連率</th><th>展示<br>進入</th><th>展示<br>タイム</th><th>展示<br>ST</th></tr></thead><tbody>'+rows+'</tbody></table></div><p class="entry-table-note">左右にスワイプして比較できます。展示タイム最速はピンク、2番手は黄色。未取得データは「—」表示です。</p>';
+ root.innerHTML='<div class="entry-table-wrap"><table class="entry-table"><colgroup><col class="entry-col-lane"><col class="entry-col-racer"><col span="7" class="entry-col-metric"></colgroup><thead><tr><th>枠</th><th>選手</th><th>全国<br>勝率</th><th>当地<br>勝率</th><th>モーター<br>2連率</th><th>ボート<br>2連率</th><th>展示<br>進入</th><th>展示<br>タイム</th><th>展示<br>ST</th></tr></thead><tbody>'+rows+'</tbody></table></div><p class="entry-table-note">左右にスワイプして比較できます。展示タイム最速はピンク、2番手は黄色。未取得データは「—」表示です。</p>';
 }
 function renderExhibitionGraphic(root){
  const race=raceData(),boats=Array.isArray(race.boats)?race.boats:[];
