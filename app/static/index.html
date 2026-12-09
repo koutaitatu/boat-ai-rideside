@@ -2310,7 +2310,7 @@ async function runOfficialKBacktest(){
    'RIDE SIDE的中率の95%信頼区間：'+wilson(data.rideside_3ren_hit_count,data.complete_races_tested),
    '',
    '【場別成績（件数・95%信頼区間つき）】',
-   ...(data.venue_stats||[]).map(v=>'場'+v.venue_code+'：'+v.races+'件／最速艇 '+pct(v.top_exhibition_head_hit_rate)+'／上位2艇 '+pct(v.top2_head_candidate_hit_rate)+'／RIDE SIDE '+pct(v.rideside_3ren_hit_rate)+'（95%区間 '+wilson(v.rideside_3ren_hits,v.races)+'・'+reliability(v.races)+'）'),
+   ...(data.venue_stats||[]).map(v=>'場'+v.venue_code+'：'+v.races+'件／最速艇 '+pct(v.top_exhibition_head_hit_rate)+'／上位2艇 '+pct(v.top2_head_candidate_hit_rate)+'／RIDE SIDE '+pct(v.rideside_3ren_hit_rate)+'（95%区間 '+wilson(v.rideside_hits,v.races)+'・'+reliability(v.races)+'）'),
    '',
    '【読み方】',
    '95%信頼区間は標本数によるブレの目安です。区間が広い場は成績が良く見えても断定しません。',
