@@ -166,8 +166,10 @@ class _BoatersTableParser(HTMLParser):
         for row in self.rows:
             if not row:
                 continue
+            # BOATERS may place the lane number and racer name in the same
+            # first cell (e.g. "1 渡邉 雄朗"), so do not require an exact cell.
             lane_text = str(row[0]).strip().translate(str.maketrans("０１２３４５６７８９", "0123456789"))
-            lane_match = re.match(r"^([1-6])(?:号艇|艇)?$", lane_text)
+            lane_match = re.match(r"^\s*([1-6])(?:号艇|艇)?(?:\s|$)", lane_text)
             if not lane_match:
                 continue
             lane = int(lane_match.group(1))
@@ -177,6 +179,8 @@ class _BoatersTableParser(HTMLParser):
                 for value in re.findall(r"(?<![0-9.])([0-9]{1,3}(?:\.[0-9]+)?)\s*%", row_text)
                 if float(value) <= 100
             ]
+            # Ignore lane rows that do not expose the complete four-pair
+            # percentage set; never manufacture missing statistics.
             if len(rates) < 8:
                 continue
             output[str(lane)] = {
