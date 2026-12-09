@@ -159,6 +159,34 @@ class _BoatersTableParser(HTMLParser):
             break
         return {lane: values for lane, values in result.items() if values}
 
+    def entry_statistics(self):
+        """Extract BOATERS entry-sheet national/local/motor/boat 2連率・3連率."""
+        import re
+        output = {}
+        for row in self.rows:
+            if not row:
+                continue
+            lane_text = str(row[0]).strip().translate(str.maketrans("０１２３４５６７８９", "0123456789"))
+            lane_match = re.match(r"^([1-6])(?:号艇|艇)?$", lane_text)
+            if not lane_match:
+                continue
+            lane = int(lane_match.group(1))
+            row_text = " ".join(str(cell) for cell in row)
+            rates = [
+                float(value)
+                for value in re.findall(r"(?<![0-9.])([0-9]{1,3}(?:\\.[0-9]+)?)\\s*%", row_text)
+                if float(value) <= 100
+            ]
+            if len(rates) < 8:
+                continue
+            output[str(lane)] = {
+                "national_top2_rate": rates[0], "national_top3_rate": rates[1],
+                "local_top2_rate": rates[2], "local_top3_rate": rates[3],
+                "motor_top2_rate": rates[4], "motor_top3_rate": rates[5],
+                "boat_top2_rate": rates[6], "boat_top3_rate": rates[7],
+            }
+        return output
+
     def finish_order(self):
         def number(value):
             try:
@@ -2990,6 +3018,33 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         race, _ = await self._load(venue, race_no)
         return race
 
+    async def _load_boaters_entry_stats(self, venue: str, race_no: int, race_date: str | None = None):
+        """Fetch BOATERS race-detail page and extract six boats' published rates."""
+        try:
+            stadium_no = int(venue)
+            slug = BOATERS_SLUGS.get(stadium_no)
+            if not slug:
+                return {}
+            selected_date = race_date or datetime.now(ZoneInfo("Asia/Tokyo")).strftime("%Y%m%d")
+            selected_date = selected_date.replace("-", "")
+            if not re.fullmatch(r"\\d{8}", selected_date):
+                return {}
+            date_label = f"{selected_date[:4]}-{selected_date[4:6]}-{selected_date[6:]}"
+            url = f"https://boaters-boatrace.com/race/{slug}/{date_label}/{int(race_no)}R/race-detail"
+            async with httpx.AsyncClient(timeout=min(self.timeout, 10.0), follow_redirects=True,
+                                          headers={"User-Agent": "Mozilla/5.0 KRESTIVA-AI"}) as client:
+                response = await client.get(url)
+                if response.status_code == 404:
+                    return {}
+                response.raise_for_status()
+            parser = _BoatersTableParser()
+            parser.feed(response.text)
+            return parser.entry_statistics()
+        except (httpx.HTTPError, ValueError, TypeError) as exc:
+            logger.warning("BOATERS_ENTRY_STATS_UNAVAILABLE venue=%s race=%s error=%s",
+                           venue, race_no, type(exc).__name__)
+            return {}
+
     async def _load_boaters_preview(self, venue: str, race_no: int, race_date: str | None = None):
         """Fallback for live preview fields when the public JSON feed is incomplete."""
         try:
@@ -3024,7 +3079,11 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             venue, race_no, race_date=race_date, force_refresh=force_refresh
         )
         boaters_racers = await self._load_boaters_preview(venue, race_no, race_date)
+        boaters_entry_stats = await self._load_boaters_entry_stats(venue, race_no, race_date)
         for boat in race.boats:
+            entry_stats = boaters_entry_stats.get(str(boat.boat), {})
+            for key, value in entry_stats.items():
+                setattr(boat, key, value)
             fallback = boaters_racers.get(str(boat.boat), {})
             if boat.exhibition_time is None:
                 boat.exhibition_time = fallback.get("exhibition_time")
@@ -3100,6 +3159,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             preview["note"] = "展示タイム・展示STはBOATERSから取得した値を含みます。取得できない項目は未取得のまま表示します。"
         return {
             "race": race.model_dump(),
+            "boaters_entry_stats": {"available_boats": len(boaters_entry_stats), "data": boaters_entry_stats, "source": "BOATERS 出走表", "available": len(boaters_entry_stats) > 0},
             "closed_at": closed_at,
             "preview": preview,
             "trifecta_odds": trifecta_odds,
