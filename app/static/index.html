@@ -101,6 +101,15 @@ body.venue-picker-open{overflow:hidden}
 .racer-stats-panel{padding:12px;background:#f7f9fc;border-top:1px solid #e1e6ef;overflow-x:auto}.stats-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin:8px 0 12px}.stats-cell{background:#fff;border:1px solid #e2e7ef;border-radius:8px;padding:8px 5px;text-align:center}.stats-cell strong{display:block;font-size:18px}.stats-cell small{font-size:11px;color:#667085}.stats-table{width:100%;border-collapse:collapse;font-size:12px}.stats-table th,.stats-table td{padding:7px;border-bottom:1px solid #e2e7ef;text-align:center;white-space:nowrap}\n.result-summary{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:10px 0}.result-kpi{background:#f1f5fb;border:1px solid #dfe7f2;border-radius:10px;padding:12px}.result-kpi small{display:block;color:#667085;font-size:12px}.result-kpi strong{display:block;font-size:21px;margin-top:4px;overflow-wrap:anywhere}.result-status{padding:12px;border-radius:10px;background:#fff5df;color:#815b00;font-weight:700;margin:10px 0}.result-status.good{background:#e8f7ee;color:#17633a}.result-status.bad{background:#feeceb;color:#9b2525}.ticket-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}.ticket-item{border:1px solid #e2e7ef;border-radius:9px;padding:9px;display:flex;justify-content:space-between;gap:8px;align-items:center}.ticket-item strong{font-size:16px}.ticket-item span{font-weight:700;color:#175cd3}.result-section{margin-top:14px}.result-section h3{font-size:15px;margin:0 0 8px}.result-detail{margin-top:12px}.result-detail summary{color:#175cd3;font-weight:600;cursor:pointer}@media(max-width:420px){.ticket-list{grid-template-columns:1fr}}#result.result-view{background:transparent!important;color:#172033!important;padding:0!important;border-radius:0!important;font-size:15px!important;white-space:normal!important;overflow-wrap:normal!important}.result-view .result-status{font-size:15px;line-height:1.5}.result-view .result-summary{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.result-view .result-kpi{background:#fff;border:1px solid #cbd5e1;min-height:86px}.result-view .result-kpi small{color:#475569;font-size:13px}.result-view .result-kpi strong{color:#102a56;font-size:23px;line-height:1.35}.result-view .result-section h3{color:#172033;font-size:17px;margin:18px 0 10px}.result-view .ticket-list{grid-template-columns:1fr;gap:8px}.result-view .ticket-item{background:#fff;border:1px solid #cbd5e1;padding:13px 14px;min-height:52px}.result-view .ticket-item strong{color:#172033;font-size:18px;letter-spacing:.04em}.result-view .ticket-item span{color:#1456c0;font-size:17px}.result-view .muted{color:#475569}.result-view .result-detail{background:#f8fafc;padding:10px;border-radius:10px}.result-view pre{background:#101828;color:#e6edf7;padding:12px;border-radius:10px}@media(max-width:420px){.result-view .result-summary{grid-template-columns:repeat(2,minmax(0,1fr))}.result-view .ticket-item strong{font-size:17px}}.result-view .result-audit{margin-top:16px;background:#f8fafc;border:1px solid #cbd5e1;border-radius:12px;padding:12px}.result-view .result-audit summary{font-size:16px;padding:8px 2px}.result-view .audit-info{font-size:14px;line-height:1.55;color:#334155}.result-view .audit-info p{margin:7px 0}.result-view .audit-match{color:#167044;font-weight:700}.result-view .audit-warning{color:#b42318;font-weight:700}.result-view .audit-rows{display:grid;gap:6px;margin-top:10px}.result-view .audit-row{display:grid;grid-template-columns:1fr auto;gap:2px 8px;background:#fff;border:1px solid #dbe2ea;border-radius:8px;padding:8px 10px;font-size:14px}.result-view .audit-row strong{color:#1456c0}.result-view .audit-row small{grid-column:1/-1;color:#64748b;font-size:12px}.fund-action-buttons{display:grid;grid-template-columns:1fr;gap:10px;margin:8px 0 14px;width:100%;min-width:0}.fund-action-buttons button{display:block;width:100%;max-width:100%;min-width:0;min-height:48px;margin:0;box-sizing:border-box;white-space:normal;line-height:1.35}@media(min-width:600px){.fund-action-buttons{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .brand-card{background:radial-gradient(ellipse at 50% 0%,#263653 0%,#101827 58%,#080d18 100%);border:1px solid #9c7b3e;color:#f7f0df;overflow:hidden;text-align:center;padding:10px 12px 14px;box-shadow:0 12px 32px rgba(9,16,30,.18)}.brand-lockup{display:flex;flex-direction:column;align-items:center;gap:0;width:100%}.brand-mark{width:100%;max-width:100%;height:auto;display:block;filter:drop-shadow(0 5px 12px rgba(218,180,100,.18))}.brand-card .muted{color:#d4dbea}.brand-card .status{background:rgba(255,255,255,.08);border-color:rgba(218,190,130,.3);color:#f1e6cd}.brand-card a{color:#e9cf91}
 
+/* Memo help guide */
+.odds-memo-guide{margin:0 0 14px;background:#fff;border:1px solid #e2e7ef;border-radius:10px;color:#252b36}
+.odds-memo-guide summary{list-style:none;cursor:pointer;padding:14px 16px;font-weight:800;display:flex;align-items:center;gap:10px}
+.odds-memo-guide summary::-webkit-details-marker{display:none}
+.odds-memo-guide summary:after{content:"⌄";margin-left:auto;font-size:20px}
+.odds-memo-guide[open] summary:after{content:"⌃"}
+.odds-memo-guide-body{padding:0 16px 16px;line-height:1.75;font-size:14px}
+.odds-memo-guide-body h4{margin:18px 0 4px;font-size:14px}
+.odds-memo-guide-body p{margin:5px 0 12px;color:#4c5668}
 /* AI prediction to memo action */
 .ai-memo-action{display:flex;gap:9px;align-items:center;flex-wrap:wrap;margin:14px 0;padding:13px;border:1px solid #d8e3f5;border-radius:14px;background:#f4f7fd}
 .ai-memo-action button{flex:1;min-width:190px;background:#3478f6;color:#fff;padding:14px;font-weight:800}
@@ -276,6 +285,24 @@ body.venue-picker-open{overflow:hidden}
 <aside id="oddsMemoPanel" class="odds-memo-panel" aria-label="買い目メモ">
   <div class="odds-memo-titlebar"><button type="button" onclick="toggleOddsMemo()" aria-label="閉じる">×</button><div><strong>買い目メモ</strong><small id="oddsMemoRace">選択中のレース</small></div><span></span></div>
   <div class="odds-memo-content">
+    <details class="odds-memo-guide">
+      <summary><span aria-hidden="true">ⓘ</span> 買い目メモについて</summary>
+      <div class="odds-memo-guide-body">
+        <p>オッズ画面やAI予想画面から買い目を一時保存し、購入金額・想定払戻・収支を確認できる機能です。買い目メモは日付・競艇場・レースごとに分けて保存されます。</p>
+        <h4>合成オッズ</h4>
+        <p>保存した買い目と各買い目の購入金額から、全買い目のどれかが的中した場合の払戻倍率を計算した参考値です。オッズ未取得の買い目がある場合は正確に計算できないことがあります。</p>
+        <h4>金額設定</h4>
+        <p>「均等配分」で合計金額を各買い目へ100円単位で配分できます。各行の購入金額欄から個別に変更することもできます。金額を変更すると合計金額・想定払戻・収支が再計算されます。</p>
+        <h4>オッズの更新</h4>
+        <p>買い目メモのオッズは自動更新されません。右上の更新ボタンを押すと最新オッズの取得を試み、取得できた買い目のオッズ・想定払戻・収支を更新します。取得できなかったオッズは以前の値を保持します。</p>
+        <h4>買い目の並び替え</h4>
+        <p>「枠番順」と「オッズ順」を切り替えて表示できます。</p>
+        <h4>買い目の削除</h4>
+        <p>各行の「削除」で個別に削除できます。「すべての買い目を削除」を押すと、現在表示中のレースのメモをすべて削除します。</p>
+        <h4>合計金額・収支</h4>
+        <p>合計金額は各買い目の購入金額の合計です。各行の想定払戻は「その買い目の購入金額×表示オッズ」で計算します。収支表示は想定払戻から全買い目の合計購入金額を差し引いた参考値です。実際の払戻や利益を保証するものではありません。</p>
+      </div>
+    </details>
     <section class="odds-memo-budget">
       <div class="odds-memo-combined"><span>合成オッズ</span><strong id="oddsMemoCombined">—</strong></div>
       <div class="odds-memo-budget-row"><button type="button" onclick="distributeOddsMemo()">均等配分</button><label><input id="oddsMemoBudget" type="number" min="0" step="100" value="0" onchange="setOddsMemoBudget(this.value)">円</label><button type="button" class="odds-memo-dark" onclick="distributeOddsMemo()">変更</button></div>
