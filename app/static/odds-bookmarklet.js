@@ -132,7 +132,7 @@
         for(var depth=0;node&&depth<5;depth++,node=node.parentElement)chain.push(classLabel(node));
         return (i+1)+":"+x.value+" | "+chain.join(" > ");
       }).join("\n");
-      var report="BOATERS DOM診断 v18\nURL="+location.href+"\ntable="+tables.length+" tr="+allRows+" td/th="+allCells+" 数字要素="+leafNumbers.length+"\n数字button="+numericButtons.length+"\n【数字要素の親】\n"+parentSummary+"\n【数字buttonの親別件数】\n"+buttonGroups+"\n【数字buttonの順番】\n"+sequenceLines.join("\n")+"\n【先頭12個の親階層】\n"+ancestry;
+      var report="BOATERS DOM診断 v19\nURL="+location.href+"\ntable="+tables.length+" tr="+allRows+" td/th="+allCells+" 数字要素="+leafNumbers.length+"\n数字button="+numericButtons.length+"\n【数字要素の親】\n"+parentSummary+"\n【数字buttonの親別件数】\n"+buttonGroups+"\n【数字buttonの順番】\n"+sequenceLines.join("\n")+"\n【先頭12個の親階層】\n"+ancestry;
       var panel=document.createElement("textarea");panel.value=report;panel.setAttribute("readonly","readonly");
       panel.style.cssText="position:fixed;z-index:2147483647;inset:8px;width:calc(100% - 32px);height:70vh;background:#111;color:#fff;border:2px solid #fbbf24;border-radius:12px;padding:12px;font:12px monospace;white-space:pre;overflow:auto";
       (document.body||document.documentElement).appendChild(panel);panel.focus();panel.scrollTop=0;panel.setSelectionRange(0,0);
@@ -152,12 +152,11 @@
       try{var odds=extract(document);if(Object.keys(odds).length!==120)throw new Error("取得点数が120点ではありません");return send(odds,"現在のページ");}
       catch(e){badge.textContent="KRESTIVA AI：取得失敗 "+e.message;return Promise.reject(e);}
     }
-    function refresh(){
-      var u=new URL(location.href);u.searchParams.set("_krestiva_refresh",String(Date.now()));
-      fetch(u.href,{cache:"no-store",credentials:"same-origin"}).then(function(r){if(!r.ok)throw new Error("ページ取得 HTTP "+r.status);return r.text();})
-        .then(function(html){var doc=new DOMParser().parseFromString(html,"text/html");return send(extract(doc),"ページ再取得済み");})
-        .catch(function(e){badge.textContent="KRESTIVA AI：自動更新失敗 "+e.message;});
-    }
-    sendCurrent().then(function(){window.__boatAiOddsTimer=setInterval(refresh,60000);alert(source+"の120点について送信要求を出しました。サーバー受理の確認はKRESTIVA AIに戻って取得元・更新時刻を確認してください。約60秒ごとに更新要求を出します。Safariでこのページを開いたままにしてください。再度お気に入りを実行すると停止します。");}).catch(function(e){badge.textContent="KRESTIVA AI：送信開始できません "+e.message;alert("オッズ取込失敗："+e.message);});
+    sendCurrent().then(function(){
+      alert(source+"の120点について送信要求を出しました。KRESTIVA AIに戻って取得元・更新時刻を確認してください。120点の受理後はサーバー側で公開オッズの更新を確認します。Safariを開いたままにする必要はありません。ただし、サーバー側の更新は公開フィードに対象レースのデータがある場合に限られます。");
+    }).catch(function(e){
+      badge.textContent="KRESTIVA AI：送信開始できません "+e.message;
+      alert("オッズ取込失敗："+e.message);
+    });
   }catch(e){alert("オッズ取込エラー："+e.message);}
 })();
