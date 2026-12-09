@@ -209,6 +209,8 @@ const racerNumbers={};
 let oddsRefreshTimer=null;
 let currentOfficialProgress=null;
 let oddsFetchInProgress=false;
+let currentOddsFresh=false;
+let currentOddsCapturedAt=null;
 for(let i=1;i<=6;i++){
   heads.insertAdjacentHTML('beforeend',`<label class="boat"><input type="checkbox" value="${i}" ${i===1?'checked':''}> ${i}号艇を頭候補</label>`);
   boats.insertAdjacentHTML('beforeend',`<div class="boat"><b>${i}号艇</b><label>選手名</label><input id="name${i}" value=""><label>展示進入コース</label><input id="p${i}" type="number" min="1" max="6" step="1" placeholder="未取得可"><label>全国勝率</label><input id="r${i}" type="number" step=".01" value="0"><label>当地勝率</label><input id="l${i}" type="number" step=".01" value="0"><label>モーター2連率</label><input id="m${i}" type="number" step=".01" value="0"><label>ボート2連率</label><input id="b${i}" type="number" step=".01" value="0"><label>選手コース勝率（手入力）</label><input id="c${i}" type="number" step=".01" value="0"><label>展示タイム</label><input id="e${i}" type="number" step=".001" placeholder="未入力可"><label>展示ST</label><input id="s${i}" type="number" step=".01" placeholder="未入力可"></div>`);
@@ -902,6 +904,7 @@ function changeOddsMode(){
   syncOddsAutoRefresh();
 }
 function clearOdds(){
+  currentOddsFresh=false;currentOddsCapturedAt=null;
   document.getElementById('odds').value='';
   document.getElementById('oddsStatus').textContent='オッズ欄をクリアしました。';
 }
@@ -930,6 +933,7 @@ function openOfficialOddsPage(){
 }
 async function loadOdds(skipHeadSelection=false){
   if(oddsFetchInProgress) return false;
+  currentOddsFresh=false;currentOddsCapturedAt=null;
   const headMode=document.getElementById('headMode').value;
   if(!skipHeadSelection && headMode==='auto'){try{await chooseAiHeads()}catch(e){return false}}
   const selected=getHeads();
@@ -951,39 +955,13 @@ async function loadOdds(skipHeadSelection=false){
     const venue=encodeURIComponent(document.getElementById('venue').value);
     const raceNo=encodeURIComponent(document.getElementById('race').value);
     let data=null;
-    let primaryError=null;
-    // Always ask the live provider first. The API now prioritizes BOATERS;
-    // previously saved Safari/background snapshots must never mask a fresh BOATERS fetch.
-    try{
-      const response=await fetch('/api/odds/'+venue+'/'+raceNo+'?'+params.toString(),{cache:'no-store'});
-      const liveData=await response.json();
-      if(response.ok && liveData && liveData.available!==false && Object.keys(liveData.odds||{}).length){
-        data=liveData;
-      }else{
-        primaryError=new Error(liveData.detail||'BOATERS・公開データから現在オッズを取得できませんでした');
-      }
-    }catch(error){primaryError=error;}
-    // Use the saved server-side snapshot only when the live provider failed.
-    if(!data){
-      try{
-        const backgroundResponse=await fetch('/api/odds/background-watch/'+venue+'/'+raceNo,{cache:'no-store'});
-        if(backgroundResponse.ok){
-          const backgroundData=await backgroundResponse.json();
-          if(backgroundData.available && Object.keys(backgroundData.odds||{}).length)data=backgroundData;
-        }
-      }catch(_backgroundError){}
+    const bridgeResponse=await fetch('/api/odds/safari-import/'+venue+'/'+raceNo+'?'+params.toString(),{cache:'no-store'});
+    const bridgeData=await bridgeResponse.json();
+    if(!bridgeResponse.ok || !bridgeData.available || bridgeData.freshness!=='fresh' || Number(bridgeData.age_seconds)>90 || Number(bridgeData.official_total_count)!==120){
+      throw new Error(bridgeData.warning||'BOATERSの最新120点が90秒以内に確認できません。BOATERS画面でお気に入り「オッズ取込」を実行してください。');
     }
-    // Safari-imported odds are the final fallback, never the primary source.
-    if(!data){
-      try{
-        const bridgeResponse=await fetch('/api/odds/safari-import/'+venue+'/'+raceNo+'?'+params.toString(),{cache:'no-store'});
-        if(bridgeResponse.ok){
-          const bridgeData=await bridgeResponse.json();
-          if(bridgeData.available && Object.keys(bridgeData.odds||{}).length)data=bridgeData;
-        }
-      }catch(_bridgeError){}
-    }
-    if(!data) throw primaryError||new Error('オッズ取得に失敗しました');
+    data=bridgeData;
+    currentOddsFresh=true;currentOddsCapturedAt=bridgeData.captured_at||bridgeData.fetched_at||null;
     const manualOdds=getOdds();
   const mergedOdds={...(data.odds||{}),...manualOdds};
   const lines=Object.entries(mergedOdds).map(([ticket,odd])=>ticket+'='+odd);
@@ -1007,7 +985,9 @@ async function loadOdds(skipHeadSelection=false){
     status.textContent=totalLine+' KRESTIVA AI対象：'+data.priced_ticket_count+'/'+data.candidate_count+'点。'+sourceTime+'／'+data.source+ageLabel+freshnessLabel+'。対象未取得 '+data.missing_odds_count+'点。'+backgroundNote+' '+data.warning;
     return true;
   }catch(e){
-    status.textContent='自動取得できませんでした：'+e.message+' 手動入力に切り替えて入力できます。';
+    currentOddsFresh=false;currentOddsCapturedAt=null;
+    document.getElementById('odds').value='';
+    status.textContent='最新オッズ未確認：'+e.message+' 古いオッズは消去しました。資金配分には使用できません。';
     return false;
   }finally{
     oddsFetchInProgress=false;
@@ -1123,7 +1103,7 @@ function renderAnalysis(data){
  validRows.forEach((x,i)=>{const row=document.createElement('div');row.className='audit-row';row.innerHTML='<span>'+(i+1)+'. '+escHtml(x.ticket)+'</span><strong>'+x.odd.toFixed(1)+'倍</strong><small>逆数 '+(1/x.odd).toFixed(6)+'</small>';auditTable.append(row)});
  audit.append(auditTable);root.append(audit);
  const note=document.createElement('p');note.className='muted';note.textContent='未取得オッズ：'+(data.missing_odds_count??'—')+'点。オッズが不足する場合は判定を保留します。';root.append(note);
- const fundButton=document.createElement('button');fundButton.type='button';fundButton.className='primary';fundButton.textContent='資金配分に反映する';fundButton.style.cssText='width:100%;margin:18px 0;padding:16px;font-size:1.05rem';fundButton.onclick=()=>{switchMainTab('funds');importRideSideToFunds()};root.append(fundButton);
+ const fundButton=document.createElement('button');fundButton.type='button';fundButton.className='primary';fundButton.textContent=currentOddsFresh?'資金配分に反映する':'最新オッズ未確認：資金配分はロック中';fundButton.disabled=!currentOddsFresh;fundButton.style.cssText='width:100%;margin:18px 0;padding:16px;font-size:1.05rem';fundButton.onclick=()=>{if(!currentOddsFresh){alert('BOATERSの最新120点を90秒以内に取得してから資金配分してください。');return}switchMainTab('funds');importRideSideToFunds()};root.append(fundButton);
  const details=document.createElement('details');details.className='result-detail';const summary=document.createElement('summary');summary.textContent='詳細データ（JSON）を表示';const pre=document.createElement('pre');pre.textContent=JSON.stringify(data,null,2);details.append(summary,pre);root.append(details);
 }
 async function analyze(){
@@ -1144,7 +1124,7 @@ if(!selected.length){document.getElementById('result').textContent='頭候補を
 const body={race:raceData(),heads:selected,odds:getOdds(),target_combined_odds:Number(document.getElementById('target').value||2)};try{const r=await fetch('/api/analyze',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});const data=await r.json();renderAnalysis(data)}catch(e){document.getElementById('result').textContent='APIに接続できません。サーバー起動を確認してください。 '+e}}
 async function showAll(){let out=[];for(let h of getHeads()){const r=await fetch('/api/rideside/'+h);const d=await r.json();out.push(`頭${h} / 軸${d.axis.join(',')} / ${d.count}点\n${d.tickets.join('\n')}`)}document.getElementById('result').textContent=out.join('\n\n')}
 
-const ODDS_BOOKMARKLET = "javascript:(()=>{let s=document.createElement('script');s.src='https://boat-ai-rideside.onrender.com/static/odds-bookmarklet.js?v=21';document.head.appendChild(s)})()";
+const ODDS_BOOKMARKLET = "javascript:(()=>{let s=document.createElement('script');s.src='https://boat-ai-rideside.onrender.com/static/odds-bookmarklet.js?v=22';document.head.appendChild(s)})()";
 async function copyOddsBookmarklet(){
   try{await navigator.clipboard.writeText(ODDS_BOOKMARKLET);document.getElementById('bookmarkletStatus').textContent='ブックマークレットをコピーしました。ブックマークのURL欄に貼り付けてください。';}
   catch(e){window.prompt('このコードをコピーしてください',ODDS_BOOKMARKLET);}
@@ -1188,6 +1168,7 @@ function renderLocalBetSummary(){
 }
 let lastRideSideFundData=null;
 function importRideSideToFunds(){
+ if(!currentOddsFresh){alert('最新120点のオッズを90秒以内に確認できていません。BOATERSから再取得してください。');return}
  if(!lastRideSideFundData){alert("先にAI予想タブでKRESTIVA AI予想を作成してください。");return}
  const d=lastRideSideFundData,priced=normalizeTicketRows(d.priced_candidates),candidates=normalizeTicketRows(d.rideside_candidates);
  const rows=priced.length?priced:candidates;
