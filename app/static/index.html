@@ -1250,6 +1250,9 @@ async function loadOdds(skipHeadSelection=false){
       throw new Error(bridgeData.warning||'BOATERSの最新120点が90秒以内に確認できません。BOATERS画面でお気に入り「オッズ取込」を実行してください。');
     }
     data=bridgeData;
+    // Render the complete 120-combination market for normal/popular/high-odds sorting.
+    // Keep the AI candidate subset separate for RIDE SIDE pricing and bankroll calculations.
+    renderOddsBoard(data.all_odds||data.odds||{});
     currentOddsFresh=true;currentOddsCapturedAt=bridgeData.captured_at||bridgeData.fetched_at||null;
     renderOddsBoard(data.odds||{});
     const lines=Object.entries(data.odds||{}).map(([ticket,odd])=>ticket+'='+odd);
