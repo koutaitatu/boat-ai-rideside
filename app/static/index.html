@@ -1854,7 +1854,7 @@ async function importOddsFromClipboard(){
     const text=await navigator.clipboard.readText();
     const lines=text.split(/\\r?\\n/).map(x=>x.trim()).filter(x=>/^([1-6]-){2}[1-6]=[0-9]+(?:\\.[0-9]+)?$/.test(x));
     if(!lines.length) throw new Error('クリップボードに3連単オッズがありません。公式画面でブックマークレットを実行してください。');
-    document.getElementById('odds').value=lines.join('\\n');
+    document.getElementById('odds').value=lines.join('\n');
     const importedOdds=Object.fromEntries(lines.map(line=>{const [ticket,value]=line.split('=');return [ticket,Number(value)]}));
     renderOddsBoard(importedOdds);
     document.getElementById('oddsMode').value='manual';
@@ -2212,7 +2212,7 @@ async function refreshOfficialKStatus(){
    '保存先：'+(data.storage_backend||'不明'),
    '対象期間：'+(data.first_completed_date||'—')+' ～ '+(data.last_completed_date||'—'),
    'エラー：'+(data.error?officialKErrorMessage(data.error):data.storage_error?officialKErrorMessage(data.storage_error):'なし')
-  ].join('\\n');
+  ].join('\n');
   return data;
  }catch(error){target.textContent='取得状況エラー：'+officialKErrorMessage(error.message);return null}
 }
@@ -2233,8 +2233,8 @@ async function startOfficialKImport(){
    await new Promise(resolve=>setTimeout(resolve,2000));
    const status=await refreshOfficialKStatus();
    if(status&&!status.running){
-    if(status.error)target.textContent+='\\n処理停止：'+officialKErrorMessage(status.error);
-    else target.textContent+='\\n取り込み処理が終了しました。完了日数と保存件数を確認してください。';
+    if(status.error)target.textContent+='\n処理停止：'+officialKErrorMessage(status.error);
+    else target.textContent+='\n取り込み処理が終了しました。完了日数と保存件数を確認してください。';
     break;
    }
   }
