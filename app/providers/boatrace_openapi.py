@@ -1605,6 +1605,25 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                            COALESCE(SUM(head_candidate_hit),0), COALESCE(SUM(rideside_hit),0)
                     FROM race_evaluations GROUP BY venue_code ORDER BY venue_code
                 """).fetchall()
+                head_rows = db.execute("""
+                    SELECT p.heads_json, e.actual_order_json
+                    FROM race_predictions p
+                    JOIN race_evaluations e
+                      ON e.race_date=p.race_date AND e.venue_code=p.venue_code AND e.race_no=p.race_no
+                """).fetchall()
+            head_totals = {boat: {"selected": 0, "wins": 0} for boat in range(1, 7)}
+            for heads_json, actual_json in head_rows:
+                try:
+                    selected_heads = json.loads(heads_json or "[]")
+                    actual_order = json.loads(actual_json or "[]")
+                    winner = int(actual_order[0]) if actual_order else None
+                except (TypeError, ValueError, IndexError, json.JSONDecodeError):
+                    continue
+                for selected_head in set(int(x) for x in selected_heads if str(x).isdigit()):
+                    if selected_head in head_totals:
+                        head_totals[selected_head]["selected"] += 1
+                        if winner == selected_head:
+                            head_totals[selected_head]["wins"] += 1
             status.update({"predictions_saved": int(pred), "evaluated_races": int(evaluated),
                 "head_hits": int(hits), "head_hit_rate": round(hits / evaluated * 100, 1) if evaluated else None,
                 "head_candidate_hits": int(candidate_hits),
@@ -1624,6 +1643,11 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                      "head_candidate_hits": int(v[3]), "head_candidate_hit_rate": round(v[3] / v[1] * 100, 1) if v[1] else None,
                      "rideside_hits": int(v[4]), "rideside_hit_rate": round(v[4] / v[1] * 100, 1) if v[1] else None}
                     for v in venue_rows
+                ],
+                "head_stats": [
+                    {"boat": boat, "selected_races": values["selected"], "wins": values["wins"],
+                     "hit_rate": round(values["wins"] / values["selected"] * 100, 1) if values["selected"] else None}
+                    for boat, values in head_totals.items() if values["selected"]
                 ]})
         except sqlite3.Error:
             status["enabled"] = False
