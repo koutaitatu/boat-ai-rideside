@@ -1,4 +1,5 @@
 from fastapi import BackgroundTasks, FastAPI, HTTPException, Query, Request, Header
+from fastapi.middleware.cors import CORSMiddleware
 import asyncio
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
@@ -25,6 +26,7 @@ logger = logging.getLogger("boat_ai.race_data")
 
 BASE = Path(__file__).resolve().parent
 app = FastAPI(title="KRESTIVA AI", version="1.0.0")
+app.add_middleware(CORSMiddleware, allow_origins=["https://boaters-boatrace.com", "https://www.boaters-boatrace.com"], allow_methods=["POST", "GET", "OPTIONS"], allow_headers=["Content-Type"])
 app.mount("/static", StaticFiles(directory=BASE / "static"), name="static")
 provider = BoatRaceOpenAPIProvider()
 
@@ -353,7 +355,7 @@ async def import_safari_odds(request: Request):
     if len(clean_odds) == 120:
         watch = {
             "heads": [1, 2, 3, 4, 5, 6],
-            "created_at": (watch or {}).get("created_at", time.time()),
+            "created_at": time.time(),
             "last_success": now,
             "last_error": None,
         }
@@ -363,7 +365,7 @@ async def import_safari_odds(request: Request):
         watch["last_success"] = now
         watch["last_error"] = None
         watch_persisted = bool(provider.save_odds_watch(race_date, venue, race_no, watch))
-    provider.save_odds_snapshot(race_date, venue, race_no, {
+    snapshot_saved = bool(provider.save_odds_snapshot(race_date, venue, race_no, {
         "venue": f"{venue:02d}", "race_no": race_no, "date": race_date,
         "fetched_at": now, "race_odds_at": now,
         "source": requested_source,
@@ -371,11 +373,13 @@ async def import_safari_odds(request: Request):
         "priced_ticket_count": len(clean_odds), "missing_odds_count": 120-len(clean_odds),
         "odds": clean_odds,
         "warning": "Safariで取得した初回スナップショットです。完全な120点の場合はサーバー側の公開フィード監視を登録します。Safariを閉じた後の更新は公開フィードが対象レースを提供している場合に限られ、BOATERSのSafariセッションを引き継ぐものではありません。投票直前に公式情報を再確認してください。",
-    })
+    }))
     return {"accepted": True, "venue": venue, "race_no": race_no,
             "date": race_date, "priced_ticket_count": len(clean_odds), "fetched_at": now,
             "server_watch_registered": watch_persisted,
-            "server_watch_interval_seconds": 300 if watch_persisted else None}
+            "server_watch_interval_seconds": 300 if watch_persisted else None,
+            "snapshot_persisted": snapshot_saved,
+            "persistence": "database" if snapshot_saved else "memory_only"}
 
 
 @app.get("/api/odds/safari-import/{venue}/{race_no}")
