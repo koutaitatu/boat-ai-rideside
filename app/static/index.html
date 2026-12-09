@@ -1019,7 +1019,7 @@ async function loadRaceStats(raceNo){
    return;
  }
  panel.hidden=false;
- panel.innerHTML='<strong>'+raceNo+'R BOATERS連対率・展開データ</strong><p>BOATERSの出走表を取得しています…</p>';
+ panel.innerHTML='<strong>'+raceNo+'R 連対率データ・展開データ</strong><p>BOATERSの出走表を取得しています…</p>';
  panel.scrollIntoView({behavior:'smooth',block:'nearest'});
  try{
    const date=typeof selectedRaceDate==='function'?selectedRaceDate():'';
@@ -1043,7 +1043,7 @@ async function loadRaceStats(raceNo){
        '</tr>';
    }).join('');
    const count=Object.keys(stats).length;
-   panel.innerHTML='<strong>'+raceNo+'R BOATERS連対率</strong>'+
+   panel.innerHTML='<strong>'+raceNo+'R 連対率データ</strong>'+
      '<p class="muted">全国・当地・モーター・ボートの2連対率／3連対率</p>'+
      '<div style="overflow-x:auto"><table class="stats-table"><thead><tr><th>艇・選手</th><th>全国</th><th>当地</th><th>モーター</th><th>ボート</th></tr></thead><tbody>'+
      (rows||'<tr><td colspan="5">出走表データがありません。</td></tr>')+
@@ -1064,7 +1064,7 @@ async function loadRaceStats(raceNo){
        '<p class="muted">この診断情報でBOATERS取得失敗の原因を特定します。</p>');
    }
  }catch(error){
-   panel.textContent=raceNo+'R BOATERS連対率を取得できませんでした：'+(error&&error.message?error.message:'通信エラー');
+   panel.textContent=raceNo+'R 連対率データを取得できませんでした：'+(error&&error.message?error.message:'通信エラー');
    const retry=document.createElement('button');
    retry.type='button';retry.className='secondary';retry.textContent='再取得';
    retry.addEventListener('click',()=>loadRaceStats(Number(raceNo)));
@@ -1380,7 +1380,7 @@ async function loadLive(timeoutMs=30000,forceRefresh=false){
     if(statsCount!==6) missing.push('成績データ '+statsCount+'/6');
     const rateLines=raceData.boats.map(b=>{const v=boatersEntryRates[b.boat]||{};const fmt=k=>v[k]==null?'—':v[k]+'%';return b.boat+'号艇 全国 '+fmt('national_top2_rate')+'/'+fmt('national_top3_rate')+'｜当地 '+fmt('local_top2_rate')+'/'+fmt('local_top3_rate')+'｜モーター '+fmt('motor_top2_rate')+'/'+fmt('motor_top3_rate')+'｜ボート '+fmt('boat_top2_rate')+'/'+fmt('boat_top3_rate')}).join('\\n');
     const rateCount=Object.keys(boatersEntryRates).length;
-    result.textContent='取得完了：出走表6艇。選手名 '+namedCount+'/6、成績データ '+statsCount+'/6。'+(missing.length?'\\n不足：'+missing.join('・')+'。データがそろうまでAI自動選定は保留します。':'\\n6艇の選手名・成績を確認しました。')+'\\nBOATERS連対率：'+rateCount+'/6艇\\n'+rateLines+'\\n展示タイム・STは公開後に取得します。3連単オッズは別途取得してください。\\n'+(data.warning||'');
+    result.textContent='取得完了：出走表6艇。選手名 '+namedCount+'/6、成績データ '+statsCount+'/6。'+(missing.length?'\\n不足：'+missing.join('・')+'。データがそろうまでAI自動選定は保留します。':'\\n6艇の選手名・成績を確認しました。')+'\\n連対率データ：'+rateCount+'/6艇\\n'+rateLines+'\\n展示タイム・STは公開後に取得します。3連単オッズは別途取得してください。\\n'+(data.warning||'');
   }catch(e){
     result.textContent=e.name==='AbortError'
       ? '当日データの取得が30秒でタイムアウトしました。公開データ側の応答が遅いため、入力済みデータでAI分析を続けます。'
