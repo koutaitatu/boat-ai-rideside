@@ -584,6 +584,21 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     rideside_hit INTEGER NOT NULL DEFAULT 0,
                     evaluated_at TEXT NOT NULL,
                     PRIMARY KEY (race_date, venue_code, race_no))""")
+                db.execute("""CREATE TABLE IF NOT EXISTS fund_records (
+                    record_key TEXT PRIMARY KEY,
+                    race_date TEXT NOT NULL,
+                    venue_code TEXT NOT NULL,
+                    race_no INTEGER NOT NULL,
+                    stake INTEGER NOT NULL DEFAULT 0,
+                    payout INTEGER NOT NULL DEFAULT 0,
+                    odds REAL,
+                    heads_json TEXT NOT NULL DEFAULT '[]',
+                    tickets_json TEXT NOT NULL DEFAULT '[]',
+                    actual_order_json TEXT,
+                    settlement_source TEXT,
+                    updated_at TEXT NOT NULL
+                )""")
+                db.execute("CREATE INDEX IF NOT EXISTS idx_fund_records_date ON fund_records(race_date, venue_code)")
                 if self._db_backend == "PostgreSQL":
                     db.execute("ALTER TABLE race_predictions ADD COLUMN IF NOT EXISTS predicted_tickets_json TEXT NOT NULL DEFAULT '[]'")
                     db.execute("ALTER TABLE race_predictions ADD COLUMN IF NOT EXISTS combined_odds DOUBLE PRECISION")
@@ -1024,6 +1039,82 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             return True
         except (sqlite3.Error, TypeError, ValueError, KeyError):
             return False
+
+    def save_fund_record(self, record):
+        """Persist an explicitly entered purchase record and its published settlement."""
+        if not self._db_available:
+            return False
+        try:
+            race_date = str(record.get("date") or "").replace("-", "")
+            venue = int(record.get("venue"))
+            race_no = int(record.get("race"))
+            stake = int(record.get("stake"))
+            payout = int(record.get("payout") or 0)
+            if len(race_date) != 8 or not race_date.isdigit() or venue not in range(1, 25) or race_no not in range(1, 13) or stake <= 0 or payout < 0:
+                return False
+            key = f"{race_date}-{venue}-{race_no}"
+            heads = record.get("heads") if isinstance(record.get("heads"), list) else []
+            tickets = record.get("tickets") if isinstance(record.get("tickets"), list) else []
+            actual = record.get("actualOrder") if isinstance(record.get("actualOrder"), list) else None
+            odds = record.get("odds")
+            odds = float(odds) if odds not in (None, "") else None
+            updated_at = datetime.now(ZoneInfo("Asia/Tokyo")).isoformat(timespec="seconds")
+            with self._db_connect() as db:
+                db.execute("""INSERT INTO fund_records
+                    (record_key,race_date,venue_code,race_no,stake,payout,odds,heads_json,tickets_json,actual_order_json,settlement_source,updated_at)
+                    VALUES (?,?,?,?,?,?,?,?,?,?,?,?)
+                    ON CONFLICT(record_key) DO UPDATE SET
+                    stake=excluded.stake,payout=excluded.payout,odds=excluded.odds,
+                    heads_json=excluded.heads_json,tickets_json=excluded.tickets_json,
+                    actual_order_json=excluded.actual_order_json,settlement_source=excluded.settlement_source,
+                    updated_at=excluded.updated_at""",
+                    (key,race_date,str(venue),race_no,stake,payout,odds,
+                     json.dumps(heads,ensure_ascii=False),json.dumps(tickets,ensure_ascii=False),
+                     json.dumps(actual,ensure_ascii=False) if actual else None,
+                     record.get("settlementSource"),updated_at))
+            return True
+        except (sqlite3.Error, TypeError, ValueError, KeyError):
+            return False
+
+    def get_fund_performance(self):
+        """Aggregate only explicitly saved purchase amounts and published payouts."""
+        result = {"enabled": bool(self._db_available), "records": 0, "stake": 0, "payout": 0,
+                  "net": 0, "roi": None, "venue_stats": [], "head_stats": []}
+        if not self._db_available:
+            return result
+        try:
+            with self._db_connect() as db:
+                rows = db.execute("SELECT venue_code,stake,payout,heads_json FROM fund_records").fetchall()
+            venues, heads = {}, {}
+            for venue, stake, payout, heads_json in rows:
+                stake, payout = int(stake or 0), int(payout or 0)
+                result["records"] += 1
+                result["stake"] += stake
+                result["payout"] += payout
+                bucket = venues.setdefault(str(venue), {"venue_code": str(venue), "records": 0, "stake": 0, "payout": 0})
+                bucket["records"] += 1; bucket["stake"] += stake; bucket["payout"] += payout
+                try:
+                    selected = json.loads(heads_json or "[]")
+                except (TypeError, ValueError):
+                    selected = []
+                for head in selected:
+                    key = str(head)
+                    item = heads.setdefault(key, {"head": int(head), "records": 0, "stake": 0, "payout": 0})
+                    item["records"] += 1; item["stake"] += stake; item["payout"] += payout
+            result["net"] = result["payout"] - result["stake"]
+            result["roi"] = round(result["payout"] / result["stake"] * 100, 1) if result["stake"] else None
+            for item in venues.values():
+                item["net"] = item["payout"] - item["stake"]
+                item["roi"] = round(item["payout"] / item["stake"] * 100, 1) if item["stake"] else None
+            for item in heads.values():
+                item["net"] = item["payout"] - item["stake"]
+                item["roi"] = round(item["payout"] / item["stake"] * 100, 1) if item["stake"] else None
+            result["venue_stats"] = sorted(venues.values(), key=lambda x: int(x["venue_code"]))
+            result["head_stats"] = sorted(heads.values(), key=lambda x: x["head"])
+        except (sqlite3.Error, TypeError, ValueError):
+            result["enabled"] = False
+            result["error"] = "購入・払戻実績の集計に失敗しました"
+        return result
 
     @staticmethod
     def _extract_actual_order(data):
