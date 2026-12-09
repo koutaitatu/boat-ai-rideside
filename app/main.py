@@ -39,6 +39,141 @@ async def _run_finished_results_import(date):
         provider._finished_results_import_status.update({"running": False, "stage": "エラー", "message": "結果の取得・保存に失敗しました。", "error": str(exc)[:300]})
 
 
+_AUTO_TZ = ZoneInfo("Asia/Tokyo")
+_auto_prediction_task = None
+_auto_prediction_last_import_date = None
+auto_prediction_status = {
+    "running": False, "date": None, "last_scan_at": None,
+    "venues_checked": 0, "races_checked": 0, "predictions_saved": 0,
+    "already_saved": 0, "waiting_preview": 0, "errors": [],
+    "daily_import": "未実行",
+}
+
+
+def _parse_race_deadline(value, today):
+    raw = str(value or "").strip()
+    if not raw:
+        return None
+    try:
+        normalized = raw.replace("Z", "+00:00")
+        if "T" in normalized or " " in normalized:
+            parsed = datetime.fromisoformat(normalized)
+            if parsed.tzinfo is None:
+                parsed = parsed.replace(tzinfo=_AUTO_TZ)
+            return parsed.astimezone(_AUTO_TZ)
+        clock = datetime.strptime(raw[-5:], "%H:%M").time()
+        return datetime.combine(today, clock, tzinfo=_AUTO_TZ)
+    except (TypeError, ValueError):
+        return None
+
+
+async def _auto_prediction_worker():
+    """Capture each race before its ticket deadline, then import the day's results."""
+    global _auto_prediction_last_import_date
+    while True:
+        now = datetime.now(_AUTO_TZ)
+        date_key = now.strftime("%Y%m%d")
+        auto_prediction_status.update({
+            "running": True, "date": date_key, "last_scan_at": now.isoformat(timespec="seconds"),
+            "venues_checked": 0, "races_checked": 0, "predictions_saved": 0,
+            "already_saved": 0, "waiting_preview": 0, "errors": [],
+        })
+        try:
+            venue_data = await provider.get_today_venues(date_key)
+            venues = venue_data.get("venues") or {}
+            for venue_code, venue_info in venues.items():
+                try:
+                    venue_no = int(venue_code)
+                    if venue_no not in range(1, 25) or str((venue_info or {}).get("status")) == "終了":
+                        continue
+                    race_list = await provider.get_venue_races(str(venue_no), date_key)
+                    auto_prediction_status["venues_checked"] += 1
+                    for race_item in race_list.get("races") or []:
+                        race_no = int(race_item.get("race_no") or 0)
+                        if race_no not in range(1, 13) or race_item.get("has_result"):
+                            continue
+                        deadline = _parse_race_deadline(race_item.get("closed_at"), now.date())
+                        if deadline is None or deadline <= now or deadline > now + __import__("datetime").timedelta(minutes=35):
+                            continue
+                        auto_prediction_status["races_checked"] += 1
+                        if provider.has_saved_prediction(date_key, str(venue_no), race_no):
+                            auto_prediction_status["already_saved"] += 1
+                            continue
+                        try:
+                            bundle = await provider.get_race_bundle(str(venue_no), race_no, race_date=date_key)
+                            raw_race = bundle.get("race") if isinstance(bundle, dict) else None
+                            if not isinstance(raw_race, dict):
+                                auto_prediction_status["waiting_preview"] += 1
+                                continue
+                            raw_race["race_date"] = date_key
+                            race = Race.model_validate(raw_race)
+                            preview = bundle.get("preview") or {}
+                            if not preview.get("available"):
+                                auto_prediction_status["waiting_preview"] += 1
+                                continue
+                            ranking = rank_boats(race.boats)
+                            has_signal = bool(ranking) and ranking[0]["score"] != ranking[-1]["score"]
+                            scenarios = estimate_race_scenarios(race.boats, ranking) if has_signal else None
+                            heads = [row["boat"] for row in ranking[:2]] if has_signal else []
+                            saved = provider.save_race_prediction(
+                                race, ranking, scenarios, heads=heads,
+                                feature_evidence=_build_feature_evidence(race, ranking),
+                            )
+                            if saved:
+                                auto_prediction_status["predictions_saved"] += 1
+                            else:
+                                auto_prediction_status["errors"].append(
+                                    f"場{venue_no} {race_no}R：予想のDB保存に失敗"
+                                )
+                            # Keep upstream requests sequential and gentle.
+                            await asyncio.sleep(1.5)
+                        except Exception as exc:
+                            auto_prediction_status["errors"].append(
+                                f"場{venue_no} {race_no}R：{type(exc).__name__}: {str(exc)[:140]}"
+                            )
+                except Exception as exc:
+                    auto_prediction_status["errors"].append(
+                        f"場{venue_code}：{type(exc).__name__}: {str(exc)[:140]}"
+                    )
+
+            # One final all-venue results import late in the evening; the
+            # import evaluates only predictions already saved before each race.
+            if now.hour == 23 and now.minute >= 50 and _auto_prediction_last_import_date != date_key:
+                try:
+                    await provider.import_finished_results(date_key)
+                    auto_prediction_status["daily_import"] = "完了"
+                    _auto_prediction_last_import_date = date_key
+                except Exception as exc:
+                    auto_prediction_status["daily_import"] = "エラー：" + str(exc)[:180]
+                    auto_prediction_status["errors"].append(
+                        "当日結果の一括取込：" + type(exc).__name__ + ": " + str(exc)[:140]
+                    )
+        except Exception as exc:
+            auto_prediction_status["errors"].append(
+                "全体スキャン：" + type(exc).__name__ + ": " + str(exc)[:180]
+            )
+        await asyncio.sleep(180)
+
+
+@app.on_event("startup")
+async def start_auto_prediction_worker():
+    global _auto_prediction_task
+    if _auto_prediction_task is None or _auto_prediction_task.done():
+        _auto_prediction_task = asyncio.create_task(_auto_prediction_worker())
+
+
+@app.on_event("shutdown")
+async def stop_auto_prediction_worker():
+    global _auto_prediction_task
+    if _auto_prediction_task and not _auto_prediction_task.done():
+        _auto_prediction_task.cancel()
+        try:
+            await _auto_prediction_task
+        except asyncio.CancelledError:
+            pass
+    _auto_prediction_task = None
+
+
 def _build_feature_evidence(race, ranking):
     """Capture the exact raw inputs and provisional score used for this prediction."""
     positions = {int(row["boat"]): index + 1 for index, row in enumerate(ranking)}
@@ -737,6 +872,7 @@ async def prediction_audit(
     if refresh_limit > 0:
         background_tasks.add_task(provider.refresh_boaters_results, refresh_limit)
     status["archive_refresh"] = archive_refresh
+    status["auto_prediction_status"] = dict(auto_prediction_status)
     status["boaters_refresh"] = {
         "source": "BOATERS",
         "scheduled": refresh_limit,
