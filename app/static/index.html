@@ -352,6 +352,8 @@ body.venue-picker-open{overflow:hidden}
   </div>
 </aside>
 <script>
+let lastRideSideFundData=null;
+
 (function(){
   const showBootMessage=(message,isError=false)=>{
     const el=document.getElementById('bootDiagnostic');
@@ -1586,7 +1588,7 @@ function renderLocalBetSummary(){
   ];
   el.textContent='【全体】\n'+format(rows)+'\n\n【合成オッズ区分別】\n'+tiers.map(([name,fn])=>name+'：'+format(rows.filter(fn))).join('\n')+'\n\n【最近の記録】\n'+rows.slice().sort((a,b)=>b.date.localeCompare(a.date)).slice(0,10).map(x=>x.date+' '+String(x.venue).padStart(2,'0')+'｜'+(x.venueName||venueNames[x.venue]||'競艇場不明')+' '+x.race+'R｜'+x.stake.toLocaleString()+'円→'+x.payout.toLocaleString()+'円｜'+(x.odds?x.odds+'倍':'オッズ未記録')).join('\n');
 }
-let lastRideSideFundData=null;
+
 function importRideSideToFunds(){
  if(!isCurrentOddsFresh()){currentOddsFresh=false;alert('最新120点のオッズを90秒以内に確認できていません。BOATERSから再取得してください。');return}
  if(lastRideSideFundData && (String(lastRideSideFundData.venue)!==String(document.getElementById('venue').value).padStart(2,'0') || Number(lastRideSideFundData.race_no)!==Number(document.getElementById('race').value))){alert('予想作成後に競艇場またはレースが変更されています。最新オッズを再取得して予想を作り直してください。');return}
