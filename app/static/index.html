@@ -331,8 +331,9 @@ body.venue-picker-open{overflow:hidden}
 
 <section class="card" data-panel="audit" style="margin:20px 0;padding:18px">
   <h2>AI予想・結果 自動検証</h2>
-  <p class="muted">保存したAI予想と確定結果の照合状況を確認します。</p>
-  <button type="button" onclick="loadPredictionAudit()">検証状況を更新</button>
+  <p class="muted">日付を指定して、保存したAI予想と確定結果をその日だけで照合します。全期間の集計とは分けて表示します。</p>
+  <label>検証対象日<input id="auditDate" type="date" value="2026-12-09"></label>
+  <button type="button" onclick="loadPredictionAudit()">指定日の検証状況を更新</button>
   <pre id="predictionAuditStatus" style="white-space:pre-wrap;overflow-wrap:anywhere;margin-top:12px">「検証状況を更新」を押してください。</pre>
 </section>
 <section class="card" data-panel="audit" style="margin:20px 0;padding:18px">
@@ -2553,10 +2554,14 @@ async function loadPredictionAudit(){
   const target=document.getElementById('predictionAuditStatus');
   target.textContent='検証データを取得中...';
   try{
-    const response=await fetch('/api/history/audit?limit=200');
+    const selectedDate=document.getElementById('auditDate')?.value||'2026-12-09';
+    if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(selectedDate)) throw new Error('検証対象日を選択してください。');
+    const dateKey=selectedDate.replaceAll('-','');
+    const response=await fetch('/api/history/audit?limit=200&race_date='+encodeURIComponent(dateKey),{cache:'no-store'});
     const data=await response.json();
     if(!response.ok) throw new Error(data.detail||'取得に失敗しました');
     const lines=[
+      '検証対象日：'+selectedDate,
       '保存したレース結果：'+data.saved_races+'件',
       '保存したAI予想：'+data.predictions_saved+'件',
       '照合済み：'+data.evaluated_races+'件',
