@@ -5,9 +5,20 @@ import pytest
 from app.providers.boatrace_openapi import BoatRaceOpenAPIProvider
 
 
+class _Result:
+    def __init__(self, rows=()):
+        self.rows = list(rows)
+
+    def fetchone(self):
+        return self.rows[0] if self.rows else None
+
+    def fetchall(self):
+        return self.rows
+
+
 class _DB:
     def __init__(self):
-        self.evaluated = set()
+        self.saved = []
 
     def __enter__(self):
         return self
@@ -16,25 +27,27 @@ class _DB:
         return False
 
     def execute(self, sql, params=()):
-        class _Result:
-            def __init__(self, row):
-                self.row = row
+        if "FROM race_predictions" in sql:
+            return _Result([
+                ("14", 1, "[1]", '["1-2-3"]'),
+            ])
+        raise AssertionError(f"Unexpected SQL in test double: {sql}")
 
-            def fetchone(self):
-                return self.row
-
-        key = (params[0], params[1], params[2])
-        return _Result((1,) if key in self.evaluated else None)
+    def executemany(self, sql, rows):
+        self.saved.append((sql, list(rows)))
 
 
 def test_import_finished_results_saves_all_published_races_and_counts_evaluations():
     provider = object.__new__(BoatRaceOpenAPIProvider)
     provider._db_available = True
     provider._load_results_payload = _load_payload
-    provider._save_race_result = lambda date, venue, race, data: True
     provider._extract_actual_order = lambda data: [1, 2, 3]
+    provider._extract_trifecta_payout = lambda data: {
+        "combination": "1-2-3",
+        "payout_per_100": 500,
+    }
+    provider._finished_results_import_status = {}
     db = _DB()
-    db.evaluated.add(("20261208", "14", 1))
     provider._db_connect = lambda: db
 
     result = asyncio.run(provider.import_finished_results("20261208"))
@@ -43,6 +56,7 @@ def test_import_finished_results_saves_all_published_races_and_counts_evaluation
     assert result["venues_with_results"] == 2
     assert result["evaluated_predictions"] == 1
     assert result["skipped_or_unavailable"] == 1
+    assert len(db.saved) == 3
 
 
 async def _load_payload(date):
