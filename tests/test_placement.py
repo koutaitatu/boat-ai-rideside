@@ -34,9 +34,20 @@ def test_missing_boats_are_rejected():
 
 
 def test_invalid_temperature_is_rejected():
-    try:
-        estimate_placement_distribution(_ranking([0.5] * 6), temperature=0)
-    except ValueError as exc:
-        assert "temperature" in str(exc)
-    else:
-        raise AssertionError("zero temperature should be rejected")
+    for temperature in (0, float("nan"), float("inf"), "not-a-number"):
+        try:
+            estimate_placement_distribution(_ranking([0.5] * 6), temperature=temperature)
+        except ValueError as exc:
+            assert "temperature" in str(exc)
+        else:
+            raise AssertionError("invalid temperature should be rejected")
+
+
+def test_non_finite_ranking_scores_are_rejected():
+    for invalid_score in (float("nan"), float("inf"), float("-inf")):
+        try:
+            estimate_placement_distribution(_ranking([0.5, 0.5, invalid_score, 0.5, 0.5, 0.5]))
+        except ValueError as exc:
+            assert "finite numbers" in str(exc)
+        else:
+            raise AssertionError("non-finite score should be rejected")
