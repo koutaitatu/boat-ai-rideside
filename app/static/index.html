@@ -301,6 +301,7 @@ body.venue-picker-open{overflow:hidden}
 <textarea id="odds" rows="4" style="width:100%;box-sizing:border-box;padding:10px;border:1px solid #ccd5e2;border-radius:8px;font:14px monospace" placeholder="4-5-1=8.2&#10;4-6-2=12.5"></textarea></details>
 <div class="actions" id="oddsAutoActions"><button class="secondary" onclick="openOfficialOddsPage()">BOATERSオッズ画面を開く（Safari連携）</button><button class="secondary" onclick="loadOdds()">今すぐ自動取得・更新</button><button class="secondary" onclick="clearOdds()">オッズ入力をクリア</button></div><p class="muted">BOATERSの3連単オッズ画面でSafariのお気に入り「オッズ取込」を実行すると、120点をKRESTIVA AIへ送信します。その後SafariでこのBOATERS画面を開いている間、30秒ごとにページ自体を再取得し、オッズに変化があれば自動送信します。Safariを閉じる・別ページへ移動する・お気に入りをもう一度実行すると自動更新は停止します。更新時刻と取得点数を確認し、120点そろっていない場合や最新確認に失敗した場合は資金配分に使わないでください。投票直前にはBOATERSの表示を再確認してください。</p>
 <p class="muted" id="oddsStatus">自動取得モードです。必要なら手動入力に切り替えられます。</p>
+<p class="muted" id="oddsCapturedAt" style="margin:6px 0 10px;padding:9px 12px;background:#eef3fb;border-radius:9px;color:#234675;font-weight:700">取得時刻：未取得</p>
 <section id="oddsBoard" class="odds-board" hidden>
   <div class="odds-board-head"><div><strong>3連単オッズ一覧</strong><small id="oddsBoardInfo">取得データを表示</small></div><span id="oddsBoardCount">0点</span></div>
   <div class="odds-sort-tabs" role="group" aria-label="オッズ並び順">
@@ -400,6 +401,15 @@ let currentOfficialProgress=null;
 let oddsFetchInProgress=false;
 let currentOddsFresh=false;
 let currentOddsCapturedAt=null;
+function formatOddsTimestamp(value){
+ const date=value?new Date(value):null;
+ if(!date||!Number.isFinite(date.getTime()))return '確認できません';
+ return date.toLocaleString('ja-JP',{year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false});
+}
+function setOddsCapturedAt(value,label='取得確認時刻'){
+ const node=document.getElementById('oddsCapturedAt');
+ if(node)node.textContent=label+'：'+(value?formatOddsTimestamp(value):'未取得');
+}
 function isCurrentOddsFresh(){const t=currentOddsCapturedAt?Date.parse(currentOddsCapturedAt):NaN;return currentOddsFresh&&Number.isFinite(t)&&(Date.now()-t)>=-30000&&(Date.now()-t)<=90000;}
 for(let i=1;i<=6;i++){
   heads.insertAdjacentHTML('beforeend',`<label class="boat"><input type="checkbox" value="${i}" ${i===1?'checked':''}> ${i}号艇を頭候補</label>`);
@@ -1192,7 +1202,7 @@ function changeOddsMode(){
   syncOddsAutoRefresh();
 }
 function clearOdds(){
-  currentOddsFresh=false;currentOddsCapturedAt=null;
+  currentOddsFresh=false;currentOddsCapturedAt=null;setOddsCapturedAt(null);
   document.getElementById('odds').value='';
   document.getElementById('oddsBoard').hidden=true;
   document.getElementById('oddsStatus').textContent='オッズ欄をクリアしました。';
@@ -1222,7 +1232,7 @@ function openOfficialOddsPage(){
 }
 async function loadOdds(skipHeadSelection=false){
   if(oddsFetchInProgress) return false;
-  currentOddsFresh=false;currentOddsCapturedAt=null;
+  currentOddsFresh=false;currentOddsCapturedAt=null;setOddsCapturedAt(null,'取得中');
   const headMode=document.getElementById('headMode').value;
   if(!skipHeadSelection && headMode==='auto'){try{await chooseAiHeads()}catch(e){return false}}
   const selected=getHeads();
@@ -1254,6 +1264,7 @@ async function loadOdds(skipHeadSelection=false){
     // Keep the AI candidate subset separate for RIDE SIDE pricing and bankroll calculations.
     renderOddsBoard(data.all_odds||data.odds||{});
     currentOddsFresh=true;currentOddsCapturedAt=bridgeData.captured_at||bridgeData.fetched_at||null;
+    setOddsCapturedAt(currentOddsCapturedAt,'取得確認時刻');
     const lines=Object.entries(data.odds||{}).map(([ticket,odd])=>ticket+'='+odd);
     if(!lines.length) throw new Error('対象買い目のオッズが取得できませんでした');
     document.getElementById('odds').value=lines.join('\n');
@@ -1290,7 +1301,7 @@ async function loadOdds(skipHeadSelection=false){
     renderOddsBoard(data.all_odds||data.odds||{});
     return true;
   }catch(e){
-    currentOddsFresh=false;currentOddsCapturedAt=null;
+    currentOddsFresh=false;currentOddsCapturedAt=null;setOddsCapturedAt(null,'取得失敗');
     document.getElementById('odds').value='';
     status.textContent='最新オッズ未確認：'+e.message+' 古いオッズは消去しました。資金配分には使用できません。';
     return false;
@@ -1784,7 +1795,7 @@ function readFund(){try{return JSON.parse(localStorage.getItem("boatAiFundRaces"
 function saveFundRace(){const date=document.getElementById("fundDate").value,venue=Number(document.getElementById("fundVenue").value),race=Number(document.getElementById("fundRace").value),tickets=fundRows(),stake=tickets.reduce((a,x)=>a+x.amount,0),payout=Number(document.getElementById("fundPayout").value)||0,odds=Number(document.getElementById("fundOdds").value)||null;if(!date||race<1||race>12||!stake||tickets.some(x=>!x.ticket)){alert("日付・レース・買い目・金額を入力してください");return}const key=date+"-"+venue+"-"+race,list=readFund(),entry={key,date,venue,venueName:venueNames[venue],race,odds,stake,payout,tickets};const idx=list.findIndex(x=>x.key===key);if(idx>=0){if(!confirm("同じレースの記録を上書きしますか？"))return;list[idx]=entry}else list.push(entry);localStorage.setItem("boatAiFundRaces",JSON.stringify(list));const ledger=readLocalBets(),record={key,date,venue,venueName:venueNames[venue],race,odds,stake,payout,note:"資金配分タブから保存"};const li=ledger.findIndex(x=>x.key===key);if(li>=0)ledger[li]=record;else ledger.push(record);localStorage.setItem(LOCAL_BET_KEY,JSON.stringify(ledger));renderFundDaily();renderLocalBetSummary();alert("保存しました")}
 function renderFundDaily(){const date=document.getElementById("fundSummaryDate").value,rows=readFund().filter(x=>x.date===date),s=rows.reduce((a,x)=>a+x.stake,0),p=rows.reduce((a,x)=>a+x.payout,0),net=p-s;document.getElementById("fundDailySummary").textContent=rows.length+"レース／購入 "+s.toLocaleString()+"円／払戻 "+p.toLocaleString()+"円／収支 "+(net>=0?"+":"")+net.toLocaleString()+"円／回収率 "+(s?(p/s*100).toFixed(1)+"%":"—");document.getElementById("fundDailyRows").textContent=rows.map(x=>venueNames[x.venue]+" "+x.race+"R："+(x.payout-x.stake>=0?"+":"")+(x.payout-x.stake).toLocaleString()+"円").join(" ／ ")}
 document.getElementById("fundVenue").innerHTML=Object.keys(venueNames).map(k=>"<option value='"+k+"'>"+k.padStart(2,"0")+"｜"+venueNames[k]+"</option>").join("");document.getElementById("fundVenue").value="14";document.getElementById("fundDate").value=localDateString();
-['venue','race','raceDate'].forEach(id=>document.getElementById(id)?.addEventListener('change',()=>{currentOddsFresh=false;currentOddsCapturedAt=null;const b=document.querySelector('#result button[data-fund-import]');if(b){b.disabled=true;b.textContent='最新オッズ未確認：資金配分はロック中'}}));document.getElementById("fundSummaryDate").value=localDateString();addFundRow();document.getElementById("fundPayout").oninput=updateFundTotals;document.getElementById("fundSummaryDate").onchange=renderFundDaily;renderFundDaily();
+['venue','race','raceDate'].forEach(id=>document.getElementById(id)?.addEventListener('change',()=>{currentOddsFresh=false;currentOddsCapturedAt=null;setOddsCapturedAt(null,'レース変更・未取得');const b=document.querySelector('#result button[data-fund-import]');if(b){b.disabled=true;b.textContent='最新オッズ未確認：資金配分はロック中'}}));document.getElementById("fundSummaryDate").value=localDateString();addFundRow();document.getElementById("fundPayout").oninput=updateFundTotals;document.getElementById("fundSummaryDate").onchange=renderFundDaily;renderFundDaily();
 
 function saveLocalBet(){
   const date=document.getElementById('betDate').value,venue=Number(document.getElementById('betVenue').value),race=Number(document.getElementById('betRace').value),oddsRaw=document.getElementById('betOdds').value,stake=Number(document.getElementById('betStake').value),payout=Number(document.getElementById('betPayout').value);
