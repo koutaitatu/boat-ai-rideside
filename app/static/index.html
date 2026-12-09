@@ -1251,6 +1251,7 @@ async function loadOdds(skipHeadSelection=false){
     }
     data=bridgeData;
     currentOddsFresh=true;currentOddsCapturedAt=bridgeData.captured_at||bridgeData.fetched_at||null;
+    renderOddsBoard(data.odds||{});
     const lines=Object.entries(data.odds||{}).map(([ticket,odd])=>ticket+'='+odd);
     if(!lines.length) throw new Error('対象買い目のオッズが取得できませんでした');
     document.getElementById('odds').value=lines.join('\n');
