@@ -1805,19 +1805,22 @@ async function applyImportedSettlements(date, settlements){
    const actual= result.actual_order.slice(0,3).join('-');
    if(actual!==winning)return;
    const tickets=Array.isArray(entry.tickets)?entry.tickets:[];
-   let payout=0,hasExact=false;
+   // Settle only when every saved line is one exact trifecta combination.
+   // Grouped shorthand is deliberately left pending because its stake semantics
+   // cannot be expanded safely without knowing whether the amount is per line.
+   const exactTickets=tickets.length>0&&tickets.every(ticket=>/^([1-6])-([1-6])-([1-6])$/.test(String(ticket.ticket||'').replace(/\s/g,'')));
+   if(!exactTickets)return;
+   let payout=0;
    tickets.forEach(ticket=>{
      const text=String(ticket.ticket||'').replace(/\s/g,'');
      if(text===winning){
        const amount=Math.max(0,Number(ticket.amount)||0);
        payout+=Math.floor(amount*dividend/100);
-       hasExact=true;
      }
    });
-   // Only settle exact, explicitly recorded trifecta combinations; grouped patterns
-   // are not expanded because their stake semantics may be per-combination or total.
-   if(!hasExact)return;
+   // A published result with no matching exact ticket is a confirmed loss (0 yen).
    entry.payout=payout;
+   entry.settled=true;
    entry.settlementSource='published-trifecta-result';
    entry.settledAt=new Date().toISOString();
    entry.actualOrder=result.actual_order;
@@ -1839,7 +1842,7 @@ function readFund(){try{return JSON.parse(localStorage.getItem("boatAiFundRaces"
 async function syncFundRecord(entry){
  const payload={date:entry.date,venue:entry.venue,race:entry.race,odds:entry.odds,stake:entry.stake,payout:entry.payout||0,
   heads:Array.isArray(entry.heads)?entry.heads:[],tickets:Array.isArray(entry.tickets)?entry.tickets:[],
-  actualOrder:entry.actualOrder||null,settlementSource:entry.settlementSource||null};
+  actualOrder:entry.actualOrder||null,settlementSource:entry.settlementSource||null,settled:Boolean(entry.settled||entry.settlementSource)};
  const response=await fetch('/api/funds/records',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
  const data=await response.json();if(!response.ok)throw new Error(data.detail||'Supabase保存に失敗しました');return data;
 }
@@ -1867,7 +1870,7 @@ async function saveLocalBet(){
   if(!date||!Number.isInteger(venue)||venue<1||venue>24||!Number.isInteger(race)||race<1||race>12||!Number.isFinite(stake)||stake<=0||!Number.isFinite(payout)||payout<0||(odds!==null&&(!Number.isFinite(odds)||odds<=0))){alert('日付・場・レース・購入額・払戻額を正しく入力してください。');return;}
   const rows=readLocalBets(),key=date+'-'+venue+'-'+race;
   const venueName=venueNames[venue]||'競艇場不明';
-  const entry={key,date,venue,venueName,race,odds,stake:Math.round(stake),payout:Math.round(payout),note:document.getElementById('betNote').value.slice(0,120),updatedAt:new Date().toISOString()};
+  const entry={key,date,venue,venueName,race,odds,stake:Math.round(stake),payout:Math.round(payout),settled:true,note:document.getElementById('betNote').value.slice(0,120),updatedAt:new Date().toISOString()};
   const index=rows.findIndex(x=>x.key===key);
   if(index>=0){if(!confirm('同じレースの記録があります。今回の数値で上書きしますか？'))return;rows[index]=entry;}else rows.push(entry);
   try{
@@ -1894,7 +1897,7 @@ async function loadFundPerformance(){
   const response=await fetch('/api/funds/performance',{cache:'no-store'}),data=await response.json();
   if(!response.ok)throw new Error(data.detail||'取得に失敗しました');
   const lines=[
-   '保存件数：'+data.records+'レース',
+   '保存件数：'+data.records+'レース（確定 '+Number(data.settled_records||0)+'／結果待ち '+Number(data.pending_records||0)+'）',
    '実購入額：'+Number(data.stake||0).toLocaleString()+'円',
    '確定払戻：'+Number(data.payout||0).toLocaleString()+'円',
    '収支：'+(Number(data.net||0)>=0?'+':'')+Number(data.net||0).toLocaleString()+'円',
