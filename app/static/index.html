@@ -1103,12 +1103,20 @@ function renderPreview(preview,boats){
     weather.innerHTML="";start.innerHTML="";note.textContent=preview?.note||"展示終了後に再取得してください。";
     return;
   }
-  status.textContent="直前情報を取得しました"+(preview.date?"（"+preview.date+"）":"")+"。";
+  const valueCount=(key)=>boats.filter(b=>b[key]!==null&&b[key]!==undefined&&b[key]!=="").length;
+  const exhibitionCount=valueCount("exhibition_time");
+  const stCount=valueCount("start_timing");
+  const courseCount=valueCount("course_number");
+  const capturedAt=new Date().toLocaleTimeString("ja-JP",{hour:"2-digit",minute:"2-digit",second:"2-digit",timeZone:"Asia/Tokyo"});
+  const allReady=exhibitionCount===6&&stCount===6&&courseCount===6;
+  const anyReady=exhibitionCount>0||stCount>0||courseCount>0;
+  status.textContent=(allReady?"直前情報 6艇分取得済み":anyReady?"直前情報 一部取得・不足あり":"直前情報は未公開または未取得")+
+    "｜展示 "+exhibitionCount+"/6｜ST "+stCount+"/6｜進入 "+courseCount+"/6｜確認 "+capturedAt;
   const metric=(label,value,unit="")=>'<div class="preview-metric"><small>'+label+'</small><strong>'+(value===null||value===undefined||value===""?"—":String(value)+unit)+'</strong></div>';
   weather.innerHTML='<div class="preview-weather">'+metric("風速",preview.wind_speed," m/s")+metric("風向",preview.wind_direction||"—")+metric("天候",preview.weather||"—")+metric("気温",preview.air_temperature,"℃")+metric("波高",preview.wave_height," cm")+metric("水温",preview.water_temperature,"℃")+'</div>';
   const rows=boats.map(b=>{
     const st=b.start_timing===null||b.start_timing===undefined?"—":(Number(b.start_timing)<0?"F"+Math.abs(Number(b.start_timing)).toFixed(2):Number(b.start_timing).toFixed(2));
-    return '<tr><th class="preview-lane">'+b.boat+'号艇</th><td>'+(b.course_number??"—")+'コース</td><td>'+(b.exhibition_time??"—")+'</td><td>'+st+'</td><td>'+(b.weight??"—")+'</td><td>'+(b.tilt_adjustment??"—")+'</td></tr>';
+    return '<tr><th class="preview-lane">'+b.boat+'号艇</th><td>'+(b.course_number==null?"未取得":b.course_number+"コース")+'</td><td>'+(b.exhibition_time==null?"未取得":Number(b.exhibition_time).toFixed(2))+'</td><td>'+st+'</td><td>'+(b.weight??"—")+'</td><td>'+(b.tilt_adjustment??"—")+'</td></tr>';
   }).join("");
   start.innerHTML='<div style="overflow-x:auto"><table class="preview-table"><thead><tr><th>枠</th><th>展示進入</th><th>展示タイム</th><th>ST</th><th>体重</th><th>チルト</th></tr></thead><tbody>'+rows+'</tbody></table></div>';
   const startGraphic=document.createElement("section");
@@ -1138,7 +1146,8 @@ function renderPreview(preview,boats){
   });
   startGraphic.append(water);
   start.append(startGraphic);
-  note.textContent=(preview.note||"")+" 気象・直前情報は公開元の更新遅延や欠損があり得ます。出典："+(preview.source||"公開データ");
+  note.textContent=(allReady?"展示タイム・ST・進入の6艇分を確認しました。": "未取得の項目は空欄のままです。展示公開後に「当日データを取得・最新に更新」で再取得してください。")+
+    " 気象・直前情報は公開元の更新遅延や欠損があり得ます。出典："+(preview.source||"公開データ")+(preview.date?"｜公開日 "+preview.date:"");
 }
 async function loadLive(timeoutMs=30000,forceRefresh=false){
   const venue=document.getElementById('venue').value;
