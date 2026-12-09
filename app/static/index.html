@@ -1133,7 +1133,7 @@ if(!selected.length){document.getElementById('result').textContent='頭候補を
 const body={race:raceData(),heads:selected,odds:getOdds(),target_combined_odds:Number(document.getElementById('target').value||2)};try{const r=await fetch('/api/analyze',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});const data=await r.json();renderAnalysis(data)}catch(e){document.getElementById('result').textContent='APIに接続できません。サーバー起動を確認してください。 '+e}}
 async function showAll(){let out=[];for(let h of getHeads()){const r=await fetch('/api/rideside/'+h);const d=await r.json();out.push(`頭${h} / 軸${d.axis.join(',')} / ${d.count}点\n${d.tickets.join('\n')}`)}document.getElementById('result').textContent=out.join('\n\n')}
 
-const ODDS_BOOKMARKLET = "javascript:(()=>{let s=document.createElement('script');s.src='https://boat-ai-rideside.onrender.com/static/odds-bookmarklet.js?v=13';document.head.appendChild(s)})()";
+const ODDS_BOOKMARKLET = "javascript:(()=>{let s=document.createElement('script');s.src='https://boat-ai-rideside.onrender.com/static/odds-bookmarklet.js?v=14';document.head.appendChild(s)})()";
 async function copyOddsBookmarklet(){
   try{await navigator.clipboard.writeText(ODDS_BOOKMARKLET);document.getElementById('bookmarkletStatus').textContent='ブックマークレットをコピーしました。ブックマークのURL欄に貼り付けてください。';}
   catch(e){window.prompt('このコードをコピーしてください',ODDS_BOOKMARKLET);}
