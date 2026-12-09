@@ -1405,20 +1405,31 @@ function closeOddsMemoAllocation(){const modal=document.getElementById('oddsMemo
 function applyOddsMemoAllocation(){
  const rows=currentOddsMemo();if(!rows.length){closeOddsMemoAllocation();return}
  const modalBudget=document.getElementById('oddsMemoAllocationBudget');
- const value=Math.max(0,Math.round(Number(modalBudget?.value)||0));
+ const requested=Math.max(0,Math.round(Number(modalBudget?.value)||0));
+ if(requested<=0){alert('金額を入力してください。');return}
  const panelBudget=document.getElementById('oddsMemoBudget');
- if(panelBudget)panelBudget.value=String(value);
- if(value<=0){alert('金額を入力してください。');return}
- const mode=document.querySelector('input[name="oddsMemoAllocation"]:checked')?.value||'equal',unit=100;
- if(mode==='each')rows.forEach(row=>row.amount=value);
- else{
-  const weights=rows.map(row=>mode==='payout'&&Number(row.odds)>0?1/Number(row.odds):1),sum=weights.reduce((a,b)=>a+b,0);
-  const exact=weights.map(w=>value*w/sum),amounts=exact.map(n=>Math.floor(n/unit)*unit);
-  let units=Math.floor((value-amounts.reduce((a,b)=>a+b,0))/unit);
-  const fractions=exact.map((n,i)=>({i,f:n%unit})).sort((a,b)=>b.f-a.f);
-  for(let i=0;i<units;i++)amounts[fractions[i%fractions.length].i]+=unit;
-  rows.forEach((row,i)=>row.amount=amounts[i]);
+ const mode=document.querySelector('input[name="oddsMemoAllocation"]:checked')?.value||'equal';
+ const unit=100,count=rows.length;
+ if(mode==='each'){
+  const perTicket=Math.max(unit,Math.ceil(requested/unit)*unit);
+  rows.forEach(row=>row.amount=perTicket);
+ }else{
+  // Every selected ticket receives at least 100 yen. If needed, total stake
+  // may exceed the entered budget; the remainder is rounded up to 100-yen units.
+  const totalUnits=Math.max(count,Math.ceil(requested/unit));
+  const weights=rows.map(row=>mode==='payout'&&Number(row.odds)>0&&Number.isFinite(Number(row.odds))?1/Number(row.odds):1);
+  const weightSum=weights.reduce((a,b)=>a+b,0);
+  const extraUnits=totalUnits-count;
+  const exactExtra=weights.map(w=>extraUnits*w/weightSum);
+  const extra=exactExtra.map(n=>Math.floor(n));
+  let remaining=extraUnits-extra.reduce((a,b)=>a+b,0);
+  const order=exactExtra.map((n,i)=>({i,f:n-Math.floor(n)})).sort((a,b)=>b.f-a.f);
+  for(let i=0;i<remaining;i++)extra[order[i%order.length].i]++;
+  rows.forEach((row,i)=>row.amount=(1+extra[i])*unit);
  }
+ const actual=memoTotalStake(rows);
+ if(panelBudget)panelBudget.value=String(actual);
+ if(modalBudget)modalBudget.value=String(actual);
  saveCurrentOddsMemo(rows);closeOddsMemoAllocation();
 }
 function changeOddsMemoAmount(ticket,value){
