@@ -894,14 +894,23 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             # Normalize to two digits so per-venue results are not split.
             venue_key = venue_text.zfill(2) if venue_text.isdigit() else venue_text
             key = (str(race_date), venue_key, int(race_no))
-            grouped.setdefault(key, []).append({
+            boat_row = {
                 "boat": int(boat), "course": int(course) if course is not None else None,
                 "exhibition": float(exhibition) if exhibition is not None else None,
                 "finish": int(finish) if str(finish).isdigit() else None,
-            })
+            }
+            # Venue-code normalization can bring duplicate copies of the same
+            # race together. Keep one best-complete record per boat (1-6).
+            race_boats = grouped.setdefault(key, {})
+            previous = race_boats.get(boat_row["boat"])
+            completeness = lambda item: int(item["exhibition"] is not None) + int(item["finish"] is not None)
+            if previous is None or completeness(boat_row) > completeness(previous):
+                race_boats[boat_row["boat"]] = boat_row
         tested = head_hits = candidate_hits = rideside_hits = 0
         venue_stats = {}
-        for _, venue, _, boats in ((key[0], key[1], key[2], value) for key, value in grouped.items()):
+        for key, boat_map in grouped.items():
+            venue = key[1]
+            boats = list(boat_map.values())
             if len(boats) != 6 or {b["boat"] for b in boats} != set(range(1, 7)):
                 continue
             if any(b["exhibition"] is None or b["finish"] is None for b in boats):
