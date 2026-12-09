@@ -973,8 +973,46 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                         ORDER BY file_date DESC
                         LIMIT 20
                     """).fetchall()
+                    quality_rows = db.execute("""
+                        SELECT race_date, venue_code, race_no, boat_no, exhibition_time, finish
+                        FROM official_k_results
+                        WHERE race_date IN (
+                            SELECT file_date FROM official_k_files
+                            ORDER BY file_date DESC LIMIT 20
+                        )
+                        ORDER BY race_date, venue_code, race_no, boat_no
+                    """).fetchall()
+                race_groups = {}
+                for race_date, venue_code, race_no, boat_no, exhibition_time, finish in quality_rows:
+                    venue_text = str(venue_code).strip()
+                    venue_key = venue_text.zfill(2) if venue_text.isdigit() else venue_text
+                    key = (str(race_date), venue_key, int(race_no))
+                    boats = race_groups.setdefault(key, {})
+                    boat = int(boat_no)
+                    current = {"exhibition": exhibition_time is not None, "finish": str(finish).isdigit()}
+                    previous = boats.get(boat)
+                    if previous is None or (int(current["exhibition"]) + int(current["finish"])) > (int(previous["exhibition"]) + int(previous["finish"])):
+                        boats[boat] = current
+                quality = {}
+                for (race_date, venue_key, race_no), boats in race_groups.items():
+                    key = (race_date, venue_key)
+                    item = quality.setdefault(key, {"races_seen": 0, "six_boats": 0, "valid_six_boat_races": 0, "incomplete_races": 0})
+                    item["races_seen"] += 1
+                    if set(boats) == set(range(1, 7)):
+                        item["six_boats"] += 1
+                        if all(v["exhibition"] and v["finish"] for v in boats.values()):
+                            item["valid_six_boat_races"] += 1
+                        else:
+                            item["incomplete_races"] += 1
+                    else:
+                        item["incomplete_races"] += 1
+                daily_quality = [
+                    {"date": date, "venue_code": venue, **values}
+                    for (date, venue), values in sorted(quality.items(), key=lambda x: (x[0][0], int(x[0][1]) if x[0][1].isdigit() else 999))
+                ]
                 status.update({"completed_files": int(totals[0] or 0), "first_completed_date": totals[1], "last_completed_date": totals[2], "stored_result_rows": int(rows[0] or 0), "fallback_completed_files": int(fallback[0] or 0), "blocked_files": int(blocked[0] or 0),
-                    "daily_files": [{"date": str(item[0]), "status": str(item[1]), "records": int(item[2] or 0), "note": str(item[3] or "")} for item in daily_files]})
+                    "daily_files": [{"date": str(item[0]), "status": str(item[1]), "records": int(item[2] or 0), "note": str(item[3] or "")} for item in daily_files],
+                    "daily_quality": daily_quality})
             except Exception as exc:
                 status["storage_error"] = f"{type(exc).__name__}: {str(exc)[:180]}"
         return status
