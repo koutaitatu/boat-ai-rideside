@@ -45,6 +45,10 @@ def _build_feature_evidence(race, ranking):
     scores = {int(row["boat"]): row.get("score") for row in ranking}
     fields = (
         "racer_win_rate", "local_win_rate", "motor_win_rate", "boat_win_rate",
+        "national_top2_rate", "national_top3_rate",
+        "local_top2_rate", "local_top3_rate",
+        "motor_top2_rate", "motor_top3_rate",
+        "boat_top2_rate", "boat_top3_rate",
         "course_win_rate", "exhibition_time", "start_timing", "course_number",
         "weight", "weight_adjustment", "tilt_adjustment",
     )
@@ -174,6 +178,10 @@ def rank(
         "racer_win_rate": sum(1 for boat in req.boats if boat.racer_win_rate > 0),
         "motor_win_rate": sum(1 for boat in req.boats if boat.motor_win_rate > 0),
         "course_win_rate": sum(1 for boat in req.boats if boat.course_win_rate > 0),
+        "national_entry_rates": sum(1 for boat in req.boats if boat.national_top2_rate is not None or boat.national_top3_rate is not None),
+        "local_entry_rates": sum(1 for boat in req.boats if boat.local_top2_rate is not None or boat.local_top3_rate is not None),
+        "motor_entry_rates": sum(1 for boat in req.boats if boat.motor_top2_rate is not None or boat.motor_top3_rate is not None),
+        "boat_entry_rates": sum(1 for boat in req.boats if boat.boat_top2_rate is not None or boat.boat_top3_rate is not None),
         "total_boats": 6,
     }
     coverage_note = (
