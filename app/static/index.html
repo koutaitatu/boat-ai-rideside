@@ -125,7 +125,13 @@ body.venue-picker-open{overflow:hidden}
 <div class="card" id="historicalStatsCard" data-panel="race"><h2>実績データ・3連対率</h2><p class="muted" id="historicalStatsStatus">レース一覧の「連対率・展開」を押すと、6艇の過去成績を表示します。</p><div id="historicalStatsTable"></div><p class="muted">データ提供：<a href="https://boatrace-db.jp/" target="_blank" rel="noopener">艇愛ボートレースDB</a>（日次更新・非公式集計）</p></div>
 <div id="venueModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="venueModalTitle" onclick="if(event.target===this)closeVenuePicker()">
 <div class="venue-modal"><div class="modal-head"><h2 id="venueModalTitle">競艇場を選択</h2><button type="button" class="modal-close" onclick="closeVenuePicker()" aria-label="閉じる">×</button></div><div class="venue-filter" role="group" aria-label="開催場の絞り込み"><button type="button" class="active" data-venue-filter="active" onclick="setVenueFilter('active')">開催中 <span id="venueActiveCount">(0)</span></button><button type="button" data-venue-filter="today" onclick="setVenueFilter('today')">本日開催 <span id="venueTodayCount">(0)</span></button><button type="button" data-venue-filter="all" onclick="setVenueFilter('all')">すべて (24)</button></div><p class="muted venue-help">全国24場から選択してください</p><div id="venueGrid" class="venue-grid"></div></div></div>
-<div class="card" data-panel="ai"><div class="ai-quick-nav" aria-label="AI予想内の移動"><button type="button" class="secondary" onclick="document.getElementById('boatsSection').scrollIntoView({behavior:'smooth',block:'start'})">6艇データ</button><button type="button" class="secondary" onclick="document.getElementById('previewSection').scrollIntoView({behavior:'smooth',block:'start'})">展示・ST</button><button type="button" class="secondary" onclick="document.getElementById('predictionResultSection').scrollIntoView({behavior:'smooth',block:'start'})">予想結果</button></div><h2>頭候補の選び方</h2>
+<div class="card" data-panel="ai">
+<div id="currentRaceBanner" role="status" aria-live="polite" style="position:sticky;top:8px;z-index:20;margin:0 0 14px;padding:15px 16px;border:2px solid #2d5bd1;border-radius:16px;background:linear-gradient(135deg,#173b83,#2d5bd1);color:#fff;box-shadow:0 5px 16px rgba(20,55,120,.2)">
+<div style="font-size:12px;font-weight:700;letter-spacing:.08em;opacity:.85">現在分析中のレース</div>
+<div id="currentRaceVenue" style="font-size:22px;font-weight:800;line-height:1.35;margin-top:3px">14｜鳴門　1R</div>
+<div id="currentRaceDate" style="font-size:13px;opacity:.9;margin-top:3px">開催日を確認中</div>
+</div>
+<div class="ai-quick-nav" aria-label="AI予想内の移動"><button type="button" class="secondary" onclick="document.getElementById('boatsSection').scrollIntoView({behavior:'smooth',block:'start'})">6艇データ</button><button type="button" class="secondary" onclick="document.getElementById('previewSection').scrollIntoView({behavior:'smooth',block:'start'})">展示・ST</button><button type="button" class="secondary" onclick="document.getElementById('predictionResultSection').scrollIntoView({behavior:'smooth',block:'start'})">予想結果</button></div><h2>頭候補の選び方</h2>
 <label for="headMode">選択モード</label>
 <select id="headMode" onchange="changeHeadMode()" style="width:100%;padding:12px;border:1px solid #ccd5e2;border-radius:8px;font-size:15px">
 <option value="manual" selected>手動選択（自分で選ぶ）</option>
@@ -244,6 +250,7 @@ function updateVenueLabel(){
   const label=String(code).padStart(2,'0')+'｜'+(venueNames[code]||'');
   document.getElementById('venueLabel').textContent='選択中：'+label;
   document.getElementById('venueDisplay').textContent=label;
+  updateCurrentRaceBanner();
   loadVenueRaces();
   document.querySelectorAll('.venue-tile').forEach(btn=>btn.classList.toggle('selected',Number(btn.dataset.venue)===code));
   renderVenueTiles();
@@ -319,7 +326,7 @@ function openVenuePicker(){
 function localDateString(offsetDays=0){const d=new Date();d.setDate(d.getDate()+offsetDays);return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')}
 function selectedRaceDate(){return (document.getElementById('raceDate')?.value||localDateString()).replaceAll('-','')}
 function setRaceDate(offsetDays){document.getElementById('raceDate').value=localDateString(offsetDays);onRaceDateChange()}
-function onRaceDateChange(){const v=document.getElementById('raceDate').value;document.getElementById('dailyRaceTitle').textContent=v===localDateString()?'本日のレース一覧':v===localDateString(-1)?'前日のレース一覧':v+'のレース一覧';racePage=1;refreshRaceData()}
+function onRaceDateChange(){const v=document.getElementById('raceDate').value;document.getElementById('dailyRaceTitle').textContent=v===localDateString()?'本日のレース一覧':v===localDateString(-1)?'前日のレース一覧':v+'のレース一覧';updateCurrentRaceBanner();racePage=1;refreshRaceData()}
 async function refreshRaceData(){await loadVenueRaces()}
 let venueRefreshTimer=null;
 let venueRefreshInFlight=false;
@@ -391,10 +398,22 @@ function updateRacePagination(){
   for(let page=1;page<=pageCount;page++){const b=document.createElement("button");b.type="button";b.textContent=String(page);b.className=page===racePage?"":"secondary";b.setAttribute("aria-label",page+"ページ");b.addEventListener("click",()=>goRacePage(page));nav.append(b)}
 }
 function goRacePage(page){racePage=page;updateRacePagination();document.getElementById("dailyRaceCard").scrollIntoView({behavior:"smooth",block:"start"})}
+function updateCurrentRaceBanner(){
+  const venueCode=Number(document.getElementById('venue')?.value||14);
+  const raceNo=Number(document.getElementById('race')?.value||1);
+  const date=selectedRaceDate();
+  const venueName=venueNames[venueCode]||('場コード'+venueCode);
+  const dateLabel=date.length===8?date.slice(0,4)+'年'+Number(date.slice(4,6))+'月'+Number(date.slice(6,8))+'日':'開催日未設定';
+  const venueNode=document.getElementById('currentRaceVenue');
+  const dateNode=document.getElementById('currentRaceDate');
+  if(venueNode)venueNode.textContent=String(venueCode).padStart(2,'0')+'｜'+venueName+'　'+raceNo+'R';
+  if(dateNode)dateNode.textContent=dateLabel+' のレースを分析中';
+}
 function selectRace(number){
   const raceNo=Math.max(1,Math.min(12,Number(number)||1));
   document.getElementById('race').value=String(raceNo);
   document.querySelectorAll('.race-tab').forEach(btn=>btn.classList.toggle('active',Number(btn.dataset.race)===raceNo));
+  updateCurrentRaceBanner();
   document.querySelectorAll('.daily-race').forEach(card=>card.classList.toggle('selected-race',Number(card.dataset.race)===raceNo));
   const cards=[...document.getElementById("dailyRaceList").children];
   const index=cards.findIndex(card=>Number(card.dataset.race)===raceNo);
@@ -786,6 +805,7 @@ async function onAiCountChange(){
   catch(e){checks.forEach(x=>x.disabled=false)}
 }
 document.getElementById('aiCountWrap').style.display='none';
+updateCurrentRaceBanner();
 changeOddsMode();
 function getOdds(){const out={};for(const line of document.getElementById('odds').value.split(/\n/)){const p=line.trim().split('=');if(p.length===2&&p[0].trim()&&Number(p[1])>=1)out[p[0].trim()]=Number(p[1]);}return out}
 function raceData(){return {venue:document.getElementById('venue').value,race_no:Number(document.getElementById('race').value),race_date:selectedRaceDate(),boats:Array.from({length:6},(_,j)=>{let i=j+1;const num=id=>{const v=document.getElementById(id+i).value;return v===''?null:Number(v)};return {boat:i,racer:document.getElementById('name'+i).value,racer_number:racerNumbers[i]||null,racer_win_rate:num('r')??0,local_win_rate:num('l')??0,motor_win_rate:num('m')??0,boat_win_rate:num('b')??0,course_win_rate:num('c')??0,course_number:num('p'),exhibition_time:num('e'),start_timing:num('s')}})}}
