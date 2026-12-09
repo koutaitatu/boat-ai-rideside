@@ -338,7 +338,9 @@ body.venue-picker-open{overflow:hidden}
 <section class="card" data-panel="audit" style="margin:20px 0;padding:18px">
   <h2>過去90日・全国24場データ収集</h2>
   <p class="muted">BOAT RACE公式Kファイルを1日ずつ取得し、Supabaseへ保存します。初回はRender環境変数 OFFICIAL_K_IMPORT_TOKEN の設定が必要です。トークンはこの画面で入力し、リクエストヘッダーで送信します。</p>
-  <label>取得日数<input id="officialKDays" type="number" min="1" max="183" value="90"></label>
+  <label>取得日数<input id="officialKDays" type="number" min="1" max="183" value="4"></label>
+  <label>取得終了日<input id="officialKImportEndDate" type="date" value="2026-12-04"></label>
+  <p class="muted">例：終了日を12月4日、取得日数を4日にすると、12月1日〜4日を取得します。保存済みの日付は原則スキップされます。</p>
   <label>インポート用トークン<input id="officialKToken" type="password" autocomplete="off" placeholder="RenderのOFFICIAL_K_IMPORT_TOKEN"></label>
   <h3>公式Kファイルを手動ダウンロードして取り込む</h3>
   <p class="muted">公式ダウンロードページから kYYMMDD.lzh を保存し、ここで複数選択してアップロードできます。ファイル名は変更せずに選択してください。</p>
@@ -2227,13 +2229,15 @@ async function refreshOfficialKStatus(){
 async function startOfficialKImport(){
  const target=document.getElementById('officialKStatus');
  const button=document.getElementById('officialKStartButton');
- const days=Math.max(1,Math.min(183,Number(document.getElementById('officialKDays')?.value||90)));
+ const days=Math.max(1,Math.min(183,Number(document.getElementById('officialKDays')?.value||4)));
+ const endDate=(document.getElementById('officialKImportEndDate')?.value||'').replaceAll('-','');
  const token=document.getElementById('officialKToken')?.value?.trim()||'';
  if(!token){target.textContent='Render環境変数 OFFICIAL_K_IMPORT_TOKEN と同じトークンを入力してください。';return}
  if(button)button.disabled=true;
  target.textContent='過去'+days+'日分の取得を開始しています…';
  try{
-  const response=await fetch('/api/admin/history/official-k/import?days='+encodeURIComponent(days),{method:'POST',headers:{'X-Import-Token':token}});
+  if(!/^\\d{8}$/.test(endDate)){throw new Error('取得終了日を指定してください。')}
+  const response=await fetch('/api/admin/history/official-k/import?days='+encodeURIComponent(days)+'&end_date='+encodeURIComponent(endDate),{method:'POST',headers:{'X-Import-Token':token}});
   const data=await response.json();
   if(!response.ok)throw new Error(officialKErrorMessage(data.detail||data));
   target.textContent=data.message||'取得を開始しました。';
