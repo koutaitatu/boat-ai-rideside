@@ -1054,7 +1054,11 @@ async function loadRaceStats(raceNo){
      panel.insertAdjacentHTML('beforeend','<p class="muted">BOATERSの出走表が未公開、または取得できませんでした。日付・場・レースを確認して再試行してください。</p>');
    }
  }catch(error){
-   panel.innerHTML='<strong>'+raceNo+'R BOATERS連対率</strong><p>取得できませんでした：'+esc(error.message)+'</p><button type="button" class="secondary" onclick="loadRaceStats('+Number(raceNo)+')">再取得</button>';
+   panel.textContent=raceNo+'R BOATERS連対率を取得できませんでした：'+(error&&error.message?error.message:'通信エラー');
+   const retry=document.createElement('button');
+   retry.type='button';retry.className='secondary';retry.textContent='再取得';
+   retry.addEventListener('click',()=>loadRaceStats(Number(raceNo)));
+   panel.append(retry);
  }
 }
 async function selectRaceAndLoad(number,mode){
