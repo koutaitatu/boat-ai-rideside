@@ -492,6 +492,7 @@ function setVenueFilter(filter){
  },{capture:true,passive:false});
 })();
 function updateVenueLabel(){
+  persistSelectedRace();
   const code=Number(document.getElementById('venue').value);
   const label=String(code).padStart(2,'0')+'｜'+(venueNames[code]||'');
   document.getElementById('venueLabel').textContent='選択中：'+label;
@@ -703,6 +704,7 @@ function updateCurrentRaceBanner(){
 function selectRace(number){
   const raceNo=Math.max(1,Math.min(12,Number(number)||1));
   document.getElementById('race').value=String(raceNo);
+  persistSelectedRace();
   document.querySelectorAll('.race-tab').forEach(btn=>btn.classList.toggle('active',Number(btn.dataset.race)===raceNo));
   updateCurrentRaceBanner();
   document.querySelectorAll('.daily-race').forEach(card=>card.classList.toggle('selected-race',Number(card.dataset.race)===raceNo));
@@ -2488,7 +2490,35 @@ async function loadPredictionAudit(){
     target.textContent=lines.join('\n');
   }catch(e){target.textContent='検証状況を取得できませんでした：'+e.message;}
 }
-document.getElementById('raceDate').value=localDateString();
+const SELECTED_RACE_STORAGE_KEY='krestivaSelectedRaceV1';
+function persistSelectedRace(){
+ try{
+  const venue=String(document.getElementById('venue')?.value||'14');
+  const race=Number(document.getElementById('race')?.value||1);
+  const date=String(document.getElementById('raceDate')?.value||localDateString());
+  if(/^\\d{1,2}$/.test(venue)&&Number(venue)>=1&&Number(venue)<=24&&Number.isInteger(race)&&race>=1&&race<=12&&/^\\d{4}-\\d{2}-\\d{2}$/.test(date)){
+   localStorage.setItem(SELECTED_RACE_STORAGE_KEY,JSON.stringify({venue:String(Number(venue)),race,date,savedAt:Date.now()}));
+  }
+ }catch(_){}
+}
+function restoreSelectedRace(){
+ try{
+  const saved=JSON.parse(localStorage.getItem(SELECTED_RACE_STORAGE_KEY)||'null');
+  if(!saved||Number(saved.venue)<1||Number(saved.venue)>24||Number(saved.race)<1||Number(saved.race)>12)return null;
+  const venue=String(Number(saved.venue)),race=String(Number(saved.race));
+  if(document.getElementById('venue'))document.getElementById('venue').value=venue;
+  if(document.getElementById('race'))document.getElementById('race').value=race;
+  if(/^\\d{4}-\\d{2}-\\d{2}$/.test(String(saved.date||'')))document.getElementById('raceDate').value=saved.date;
+  document.querySelectorAll('.race-tab').forEach(btn=>btn.classList.toggle('active',btn.dataset.race===race));
+  const fundVenue=document.getElementById('fundVenue');if(fundVenue)fundVenue.value=venue;
+  const fundRace=document.getElementById('fundRace');if(fundRace)fundRace.value=race;
+  const fundDate=document.getElementById('fundDate');if(fundDate)fundDate.value=saved.date||localDateString();
+  return saved;
+ }catch(_){return null}
+}
+const restoredSelectedRace=restoreSelectedRace();
+if(!restoredSelectedRace)document.getElementById('raceDate').value=localDateString();
+document.getElementById('raceDate')?.addEventListener('change',persistSelectedRace);
 const officialKEndDefault=new Date();officialKEndDefault.setDate(officialKEndDefault.getDate()-1);
 const officialKEndInput=document.getElementById('officialKEndDate');
 if(officialKEndInput)officialKEndInput.value=officialKEndDefault.getFullYear()+'-'+String(officialKEndDefault.getMonth()+1).padStart(2,'0')+'-'+String(officialKEndDefault.getDate()).padStart(2,'0');
