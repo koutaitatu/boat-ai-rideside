@@ -2555,7 +2555,7 @@ async function loadPredictionAudit(){
   target.textContent='検証データを取得中...';
   try{
     const selectedDate=document.getElementById('auditDate')?.value||'2026-12-09';
-    if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(selectedDate)) throw new Error('検証対象日を選択してください。');
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(selectedDate)) throw new Error('検証対象日を選択してください。');
     const dateKey=selectedDate.replaceAll('-','');
     const response=await fetch('/api/history/audit?limit=200&race_date='+encodeURIComponent(dateKey),{cache:'no-store'});
     const data=await response.json();
