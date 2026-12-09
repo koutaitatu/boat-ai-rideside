@@ -493,6 +493,7 @@ function setVenueFilter(filter){
 })();
 function updateVenueLabel(){
   const code=Number(document.getElementById('venue').value);
+  persistSelectedRaceState();
   const label=String(code).padStart(2,'0')+'｜'+(venueNames[code]||'');
   document.getElementById('venueLabel').textContent='選択中：'+label;
   document.getElementById('venueDisplay').textContent=label;
@@ -587,10 +588,13 @@ function openVenuePicker(){
   setVenueFilter('active');
   startVenueAutoRefresh();
 }
+const SELECTED_RACE_STATE_KEY='krestivaSelectedRaceStateV1';
+function persistSelectedRaceState(){try{localStorage.setItem(SELECTED_RACE_STATE_KEY,JSON.stringify({date:document.getElementById('raceDate')?.value||localDateString(),venue:String(document.getElementById('venue')?.value||'14'),race:Number(document.getElementById('race')?.value||1),savedAt:Date.now()}))}catch(_){}}
+function restoreSelectedRaceState(){try{const state=JSON.parse(localStorage.getItem(SELECTED_RACE_STATE_KEY)||'null');if(!state||!/^\d{4}-\d{2}-\d{2}$/.test(String(state.date||'')))return;const venue=Number(state.venue),race=Number(state.race);if(venue>=1&&venue<=24&&race>=1&&race<=12){document.getElementById('raceDate').value=state.date;document.getElementById('venue').value=String(venue);document.getElementById('race').value=String(race);updateVenueLabel();selectRace(race);const date=state.date;document.getElementById('dailyRaceTitle').textContent=date===localDateString()?'本日のレース一覧':date===localDateString(-1)?'前日のレース一覧':date+'のレース一覧'}}catch(_){}}
 function localDateString(offsetDays=0){const d=new Date();d.setDate(d.getDate()+offsetDays);return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')}
 function selectedRaceDate(){return (document.getElementById('raceDate')?.value||localDateString()).replaceAll('-','')}
 function setRaceDate(offsetDays){document.getElementById('raceDate').value=localDateString(offsetDays);onRaceDateChange()}
-function onRaceDateChange(){const v=document.getElementById('raceDate').value;document.getElementById('dailyRaceTitle').textContent=v===localDateString()?'本日のレース一覧':v===localDateString(-1)?'前日のレース一覧':v+'のレース一覧';updateCurrentRaceBanner();racePage=1;refreshRaceData()}
+function onRaceDateChange(){const v=document.getElementById('raceDate').value;persistSelectedRaceState();document.getElementById('dailyRaceTitle').textContent=v===localDateString()?'本日のレース一覧':v===localDateString(-1)?'前日のレース一覧':v+'のレース一覧';updateCurrentRaceBanner();racePage=1;refreshRaceData()}
 async function refreshRaceData(){await loadVenueRaces()}
 let venueRefreshTimer=null;
 let venueRefreshInFlight=false;
@@ -703,6 +707,7 @@ function updateCurrentRaceBanner(){
 function selectRace(number){
   const raceNo=Math.max(1,Math.min(12,Number(number)||1));
   document.getElementById('race').value=String(raceNo);
+  persistSelectedRaceState();
   document.querySelectorAll('.race-tab').forEach(btn=>btn.classList.toggle('active',Number(btn.dataset.race)===raceNo));
   updateCurrentRaceBanner();
   document.querySelectorAll('.daily-race').forEach(card=>card.classList.toggle('selected-race',Number(card.dataset.race)===raceNo));
@@ -2500,6 +2505,7 @@ async function loadPredictionAudit(){
   }catch(e){target.textContent='検証状況を取得できませんでした：'+e.message;}
 }
 document.getElementById('raceDate').value=localDateString();
+restoreSelectedRaceState();
 const officialKEndDefault=new Date();officialKEndDefault.setDate(officialKEndDefault.getDate()-1);
 const officialKEndInput=document.getElementById('officialKEndDate');
 if(officialKEndInput)officialKEndInput.value=officialKEndDefault.getFullYear()+'-'+String(officialKEndDefault.getMonth()+1).padStart(2,'0')+'-'+String(officialKEndDefault.getDate()).padStart(2,'0');
