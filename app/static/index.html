@@ -1732,11 +1732,20 @@ function renderAnalysis(data){
   const panel=document.createElement('section');panel.className='head-evidence';
   const heading=document.createElement('h3');heading.textContent='頭候補の根拠チェック';panel.append(heading);
   const coverage=data.evidence_coverage||{};
-  const coverageText=document.createElement('p');coverageText.className='muted';coverageText.textContent='展示タイム入力 '+(coverage.exhibition??0)+'/6艇 ・ ST入力 '+(coverage.start_timing??0)+'/6艇';panel.append(coverageText);
+  const exhibitionCount=Number(coverage.exhibition??0);
+  const stCount=Number(coverage.start_timing??0);
+  const evidenceComplete=exhibitionCount===6&&stCount===6;
+  const coverageText=document.createElement('p');coverageText.className='muted';coverageText.textContent='展示タイム入力 '+exhibitionCount+'/6艇 ・ 有効ST入力 '+stCount+'/6艇';panel.append(coverageText);
+  if(!evidenceComplete){
+   const warning=document.createElement('div');warning.className='result-status bad';
+   warning.textContent='データ不足：展示タイム・有効STが6艇分そろっていません。未入力艇やFは該当項目の評価精度を下げるため、補完後の再分析を推奨します。オッズが全点そろうまで資金配分への反映もロックします。';
+   panel.append(warning);
+  }
   evidence.forEach(item=>{
    const card=document.createElement('div');card.className='head-evidence-card';
    const title=document.createElement('strong');title.textContent=item.boat+'号艇｜総合順位 '+(item.overall_rank??'—')+'位 ・ 暫定スコア '+(item.score_percent==null?'—':item.score_percent+'点');card.append(title);
-   const details=document.createElement('p');details.textContent='展示 '+(item.exhibition_time==null?'未入力':Number(item.exhibition_time).toFixed(2)+'秒（'+(item.exhibition_rank??'—')+'位）')+' ／ ST '+(item.start_timing==null?'未入力':Number(item.start_timing).toFixed(2)+'（'+(item.start_rank??'—')+'位）')+' ／ 進入 '+(item.course_number??'未入力');card.append(details);panel.append(card);
+   const stValue=item.start_timing==null?'未入力':(Number(item.start_timing)<0?'F'+Math.abs(Number(item.start_timing)).toFixed(2):Number(item.start_timing).toFixed(2))+'（'+(item.start_rank??'—')+'位）';
+   const details=document.createElement('p');details.textContent='展示 '+(item.exhibition_time==null?'未入力':Number(item.exhibition_time).toFixed(2)+'秒（'+(item.exhibition_rank??'—')+'位）')+' ／ ST '+stValue+' ／ 進入 '+(item.course_number??'未入力');card.append(details);panel.append(card);
   });
   const disclaimer=document.createElement('p');disclaimer.className='muted';disclaimer.textContent='順位と暫定スコアは入力データ内の相対比較です。的中確率・信頼度を保証する数値ではありません。展示・STが未入力なら、その情報を使った評価はできません。';panel.append(disclaimer);root.append(panel);
  }
@@ -1768,7 +1777,7 @@ function renderAnalysis(data){
  validRows.forEach((x,i)=>{const row=document.createElement('div');row.className='audit-row';row.innerHTML='<span>'+(i+1)+'. '+escHtml(x.ticket)+'</span><strong>'+x.odd.toFixed(1)+'倍</strong><small>逆数 '+(1/x.odd).toFixed(6)+'</small>';auditTable.append(row)});
  audit.append(auditTable);root.append(audit);
  const note=document.createElement('p');note.className='muted';note.textContent='未取得オッズ：'+(data.missing_odds_count??'—')+'点。オッズが不足する場合は判定を保留します。';root.append(note);
- const fundButton=document.createElement('button');fundButton.type='button';fundButton.className='primary';fundButton.textContent=isCurrentOddsFresh()?'資金配分に反映する':'最新オッズ未確認：資金配分はロック中';fundButton.disabled=!isCurrentOddsFresh();fundButton.dataset.fundImport='true';fundButton.style.cssText='width:100%;margin:18px 0;padding:16px;font-size:1.05rem';fundButton.onclick=()=>{if(!isCurrentOddsFresh()){currentOddsFresh=false;alert('BOATERSの最新120点を90秒以内に取得してから資金配分してください。再取得してください。');return}switchMainTab('funds');importRideSideToFunds()};root.append(fundButton);
+ const fundButton=document.createElement('button');fundButton.type='button';fundButton.className='primary';const oddsFresh=isCurrentOddsFresh();const oddsComplete=Number(data.missing_odds_count??data.candidate_count??0)===0;const allEvidenceComplete=Number(data.evidence_coverage?.exhibition??0)===6&&Number(data.evidence_coverage?.start_timing??0)===6;fundButton.textContent=!oddsFresh?'最新オッズ未確認：資金配分ロック中':!oddsComplete?'未取得オッズあり：資金配分ロック中':!allEvidenceComplete?'展示・STデータ不足：資金配分ロック中':'資金配分に反映する';fundButton.disabled=!oddsFresh||!oddsComplete||!allEvidenceComplete;fundButton.dataset.fundImport='true';fundButton.style.cssText='width:100%;margin:18px 0;padding:16px;font-size:1.05rem';fundButton.onclick=()=>{if(!isCurrentOddsFresh()||!oddsComplete||!allEvidenceComplete){alert('最新120点のオッズ、買い目全点のオッズ、展示タイム・有効ST各6艇分を確認してから資金配分してください。');return}switchMainTab('funds');importRideSideToFunds()};root.append(fundButton);
  const details=document.createElement('details');details.className='result-detail';const summary=document.createElement('summary');summary.textContent='詳細データ（JSON）を表示';const pre=document.createElement('pre');pre.textContent=JSON.stringify(data,null,2);details.append(summary,pre);root.append(details);
 }
 async function analyzeCore(){
