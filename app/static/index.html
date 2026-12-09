@@ -82,6 +82,12 @@ body.venue-picker-open{overflow:hidden}
 .preview-table{width:100%;border-collapse:collapse;font-size:13px;margin-top:10px}
 .preview-table th,.preview-table td{padding:9px 6px;border-bottom:1px solid #e2e7ef;text-align:center}
 .preview-table thead{background:#f4f6fa;color:#526078}
+.preview-time-mark{display:inline-block;min-width:42px;padding:3px 7px;border-radius:3px;font-weight:800;font-variant-numeric:tabular-nums}
+.preview-time-best{background:#f4b6a5;color:#54251b}
+.preview-time-second{background:#ffe58a;color:#594400}
+.preview-time-legend{display:flex;flex-wrap:wrap;gap:12px;margin:8px 0 0;font-size:11px;color:#667085}
+.preview-time-legend span{display:inline-flex;align-items:center;gap:5px}
+.preview-time-legend i{display:inline-block;width:12px;height:12px;border-radius:3px}
 .preview-lane{font-weight:700}
 .preview-note{font-size:12px;color:#667085;line-height:1.5}
 .ai-quick-nav{position:sticky;top:66px;z-index:90;display:flex;gap:7px;overflow-x:auto;padding:8px 6px;margin:0 0 10px;background:rgba(244,246,250,.97);backdrop-filter:blur(10px);border:1px solid #dce5ef;border-radius:12px;box-shadow:0 3px 10px rgba(16,24,40,.08);scrollbar-width:none}.ai-quick-nav::-webkit-scrollbar{display:none}.ai-quick-nav button{flex:0 0 auto;padding:9px 12px;font-size:13px;white-space:nowrap}#boatsSection,#previewSection,#predictionResultSection{scroll-margin-top:132px}#boatsSection summary{list-style:none}#boatsSection summary::-webkit-details-marker{display:none}#boatsSection summary:after{content:"＋";float:right;color:#175cd3;font-weight:800}#boatsSection details[open] summary:after{content:"−"}.main-tabs{position:sticky;top:0;z-index:100;background:rgba(244,246,250,.96);backdrop-filter:blur(10px);display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px;padding:9px 0;margin:0 0 10px;width:100%;max-width:100%;min-width:0;box-sizing:border-box;overflow:hidden}
@@ -1139,11 +1145,25 @@ function renderPreview(preview,boats){
     "｜展示 "+exhibitionCount+"/6｜ST "+stCount+"/6｜進入 "+courseCount+"/6｜確認 "+capturedAt;
   const metric=(label,value,unit="")=>'<div class="preview-metric"><small>'+label+'</small><strong>'+(value===null||value===undefined||value===""?"—":String(value)+unit)+'</strong></div>';
   weather.innerHTML='<div class="preview-weather">'+metric("風速",preview.wind_speed," m/s")+metric("風向",preview.wind_direction||"—")+metric("天候",preview.weather||"—")+metric("気温",preview.air_temperature,"℃")+metric("波高",preview.wave_height," cm")+metric("水温",preview.water_temperature,"℃")+'</div>';
+  // BOATERS-style highlight: fastest exhibition time is pink, second-fastest is yellow.
+  // Rank only published numeric values; missing values never participate in ranking.
+  const validExhibitionTimes=boats
+    .map(b=>b.exhibition_time)
+    .filter(v=>v!==null&&v!==undefined&&v!==""&&Number.isFinite(Number(v)))
+    .map(Number);
+  const uniqueExhibitionTimes=[...new Set(validExhibitionTimes)].sort((a,b)=>a-b);
+  const fastestTime=uniqueExhibitionTimes[0];
+  const secondFastestTime=uniqueExhibitionTimes[1];
   const rows=boats.map(b=>{
     const st=b.start_timing===null||b.start_timing===undefined?"—":(Number(b.start_timing)<0?"F"+Math.abs(Number(b.start_timing)).toFixed(2):Number(b.start_timing).toFixed(2));
-    return '<tr><th class="preview-lane">'+b.boat+'号艇</th><td>'+(b.course_number==null?"未取得":b.course_number+"コース")+'</td><td>'+(b.exhibition_time==null?"未取得":Number(b.exhibition_time).toFixed(2))+'</td><td>'+st+'</td><td>'+(b.weight??"—")+'</td><td>'+(b.tilt_adjustment??"—")+'</td></tr>';
+    const hasTime=b.exhibition_time!==null&&b.exhibition_time!==undefined&&b.exhibition_time!==""&&Number.isFinite(Number(b.exhibition_time));
+    const time=hasTime?Number(b.exhibition_time):null;
+    const timeClass=!hasTime?"":time===fastestTime?"preview-time-best":time===secondFastestTime?"preview-time-second":"";
+    const timeCell=hasTime?'<span class="preview-time-mark '+timeClass+'">'+time.toFixed(2)+'</span>':"未取得";
+    return '<tr><th class="preview-lane">'+b.boat+'号艇</th><td>'+(b.course_number==null?"未取得":b.course_number+"コース")+'</td><td>'+timeCell+'</td><td>'+st+'</td><td>'+(b.weight??"—")+'</td><td>'+(b.tilt_adjustment??"—")+'</td></tr>';
   }).join("");
-  start.innerHTML='<div style="overflow-x:auto"><table class="preview-table"><thead><tr><th>枠</th><th>展示進入</th><th>展示タイム</th><th>ST</th><th>体重</th><th>チルト</th></tr></thead><tbody>'+rows+'</tbody></table></div>';
+  const timeLegend='<div class="preview-time-legend"><span><i style="background:#f4b6a5"></i>最速</span><span><i style="background:#ffe58a"></i>2番時計</span></div>';
+  start.innerHTML='<div style="overflow-x:auto"><table class="preview-table"><thead><tr><th>枠</th><th>展示進入</th><th>展示タイム</th><th>ST</th><th>体重</th><th>チルト</th></tr></thead><tbody>'+rows+'</tbody></table></div>'+timeLegend;
   const startGraphic=document.createElement("section");
   const courseNumbers=boats.map(b=>Number(b.course_number));
   const hasVerifiedLineup=courseNumbers.length===6&&courseNumbers.every(n=>Number.isInteger(n)&&n>=1&&n<=6)&&new Set(courseNumbers).size===6;
