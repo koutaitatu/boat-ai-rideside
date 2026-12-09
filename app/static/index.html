@@ -2223,7 +2223,7 @@ async function refreshOfficialKStatus(){
    '対象期間：'+(data.first_completed_date||'—')+' ～ '+(data.last_completed_date||'—'),
    'エラー：'+(data.error?officialKErrorMessage(data.error):data.storage_error?officialKErrorMessage(data.storage_error):'なし'),
    '',
-   '【日付別の保存状況（直近20日）】',
+   '【日付別の保存状況（直近60日）】',
    ...((data.daily_files||[]).map(item=>item.date+'：'+item.status+'／'+item.records+'艇分'+(item.note?'／'+item.note:''))),
    '',
    '【日付・競艇場別の6艇データ品質】',
