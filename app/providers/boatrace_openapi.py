@@ -1889,20 +1889,29 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         return {"fetched": fetched, "settled": settled, "settlements": settlements,
                 "diagnostics": diagnostics, "source": "BOATERS"}
 
-    async def refresh_prediction_results_from_archive(self, limit: int = 100):
-        """Import published finish orders from the Results v3 programs/stadiums archive."""
+    async def refresh_prediction_results_from_archive(self, limit: int = 100, race_date: str | None = None):
+        """Import published finish orders, optionally restricted to one race date."""
         if not self._db_available:
             return {"fetched": 0, "source": "Boatrace Open API Results v3"}
+        if race_date is not None:
+            if not re.fullmatch(r"\\d{8}", str(race_date)):
+                raise ValueError("日付はYYYYMMDD形式で指定してください。")
+            datetime.strptime(str(race_date), "%Y%m%d")
+        query = """
+            SELECT p.race_date, p.venue_code, p.race_no
+            FROM race_predictions p
+            LEFT JOIN race_evaluations e
+              ON e.race_date=p.race_date AND e.venue_code=p.venue_code AND e.race_no=p.race_no
+            WHERE e.race_no IS NULL
+        """
+        params = []
+        if race_date is not None:
+            query += " AND p.race_date=?"
+            params.append(str(race_date))
+        query += " ORDER BY p.race_date DESC, p.venue_code, p.race_no LIMIT ?"
+        params.append(max(1, min(int(limit), 200)))
         with self._db_connect() as db:
-            rows = db.execute("""
-                SELECT p.race_date, p.venue_code, p.race_no
-                FROM race_predictions p
-                LEFT JOIN race_evaluations e
-                  ON e.race_date=p.race_date AND e.venue_code=p.venue_code AND e.race_no=p.race_no
-                WHERE e.race_no IS NULL
-                ORDER BY p.race_date DESC, p.venue_code, p.race_no
-                LIMIT ?
-            """, (max(1, min(int(limit), 200)),)).fetchall()
+            rows = db.execute(query, params).fetchall()
 
         fetched = 0
         checked_dates = set()
@@ -1955,28 +1964,34 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             "note": "結果v3の programs.stadiums.races.result を読み込みました。",
         }
 
-    def get_prediction_audit(self, limit: int = 50):
-        """Return recent predictions with result/evaluation state for manual diagnosis."""
-        status = self.get_prediction_performance()
+    def get_prediction_audit(self, limit: int = 50, race_date: str | None = None):
+        """Return recent predictions, optionally scoped to a single race date."""
+        status = self.get_prediction_performance(race_date=race_date)
         status["items"] = []
+        status["audit_date"] = race_date
         if not self._db_available:
             return status
         try:
+            query = """
+                SELECT p.race_date, p.venue_code, p.race_no, p.heads_json,
+                       p.ranking_json, p.scenarios_json, p.feature_evidence_json, p.saved_at,
+                       r.result_json, r.source, r.collected_at,
+                       e.actual_order_json, e.head_hit, e.head_candidate_hit, e.rideside_hit, e.evaluated_at
+                FROM race_predictions p
+                LEFT JOIN race_results r
+                  ON r.race_date=p.race_date AND r.venue_code=p.venue_code AND r.race_no=p.race_no
+                LEFT JOIN race_evaluations e
+                  ON e.race_date=p.race_date AND e.venue_code=p.venue_code AND e.race_no=p.race_no
+            """
+            params = []
+            if race_date is not None:
+                query += " WHERE p.race_date=?"
+                params.append(str(race_date))
+            query += " ORDER BY p.race_date DESC, p.venue_code, p.race_no LIMIT ?"
+            params.append(max(1, min(int(limit), 200)))
             with self._db_connect() as db:
                 db.row_factory = sqlite3.Row
-                rows = db.execute("""
-                    SELECT p.race_date, p.venue_code, p.race_no, p.heads_json,
-                           p.ranking_json, p.scenarios_json, p.feature_evidence_json, p.saved_at,
-                           r.result_json, r.source, r.collected_at,
-                           e.actual_order_json, e.head_hit, e.head_candidate_hit, e.rideside_hit, e.evaluated_at
-                    FROM race_predictions p
-                    LEFT JOIN race_results r
-                      ON r.race_date=p.race_date AND r.venue_code=p.venue_code AND r.race_no=p.race_no
-                    LEFT JOIN race_evaluations e
-                      ON e.race_date=p.race_date AND e.venue_code=p.venue_code AND e.race_no=p.race_no
-                    ORDER BY p.race_date DESC, p.venue_code, p.race_no
-                    LIMIT ?
-                """, (max(1, min(int(limit), 200)),)).fetchall()
+                rows = db.execute(query, params).fetchall()
             for row in rows:
                 result_payload = json.loads(row["result_json"]) if row["result_json"] else None
                 actual = json.loads(row["actual_order_json"]) if row["actual_order_json"] else None
@@ -2145,18 +2160,35 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 item["state"] = "schedule_unknown"
         return status
 
-    def get_prediction_performance(self):
+    def get_prediction_performance(self, race_date: str | None = None):
         status = self.get_race_result_storage_status()
         status.update({"predictions_saved": 0, "evaluated_races": 0, "head_hits": 0, "head_hit_rate": None,
                        "head_candidate_hits": 0, "head_candidate_hit_rate": None, "rideside_hits": 0, "rideside_hit_rate": None})
         if not self._db_available:
             return status
+        if race_date is not None:
+            try:
+                datetime.strptime(str(race_date), "%Y%m%d")
+                if not re.fullmatch(r"\\d{8}", str(race_date)):
+                    raise ValueError
+            except ValueError:
+                raise ValueError("日付はYYYYMMDD形式で指定してください。")
         try:
             with self._db_connect() as db:
-                pred = db.execute("SELECT COUNT(*) FROM race_predictions").fetchone()[0]
-                evaluated, hits, candidate_hits, rideside_hits = db.execute(
-                    "SELECT COUNT(*), COALESCE(SUM(head_hit),0), COALESCE(SUM(head_candidate_hit),0), COALESCE(SUM(rideside_hit),0) FROM race_evaluations"
-                ).fetchone()
+                if race_date is None:
+                    pred = db.execute("SELECT COUNT(*) FROM race_predictions").fetchone()[0]
+                    evaluated, hits, candidate_hits, rideside_hits = db.execute(
+                        "SELECT COUNT(*), COALESCE(SUM(head_hit),0), COALESCE(SUM(head_candidate_hit),0), COALESCE(SUM(rideside_hit),0) FROM race_evaluations"
+                    ).fetchone()
+                else:
+                    pred = db.execute("SELECT COUNT(*) FROM race_predictions WHERE race_date=?", (str(race_date),)).fetchone()[0]
+                    evaluated, hits, candidate_hits, rideside_hits = db.execute(
+                        "SELECT COUNT(*), COALESCE(SUM(head_hit),0), COALESCE(SUM(head_candidate_hit),0), COALESCE(SUM(rideside_hit),0) FROM race_evaluations WHERE race_date=?",
+                        (str(race_date),)
+                    ).fetchone()
+                    status["saved_races"] = db.execute(
+                        "SELECT COUNT(*) FROM race_results WHERE race_date=?", (str(race_date),)
+                    ).fetchone()[0]
                 # Older predictions may have a combined_odds value but no
                 # stake_tier label. Derive the historical tier from the saved
                 # odds so the audit section does not silently appear empty.
@@ -2174,19 +2206,23 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     FROM race_predictions p
                     JOIN race_evaluations e
                       ON e.race_date=p.race_date AND e.venue_code=p.venue_code AND e.race_no=p.race_no
+                    WHERE (? IS NULL OR p.race_date=?)
                     GROUP BY odds_tier ORDER BY odds_tier
-                """).fetchall()
+                """, (race_date, race_date)).fetchall()
                 venue_rows = db.execute("""
                     SELECT venue_code, COUNT(*), COALESCE(SUM(head_hit),0),
                            COALESCE(SUM(head_candidate_hit),0), COALESCE(SUM(rideside_hit),0)
-                    FROM race_evaluations GROUP BY venue_code ORDER BY venue_code
-                """).fetchall()
+                    FROM race_evaluations
+                    WHERE (? IS NULL OR race_date=?)
+                    GROUP BY venue_code ORDER BY venue_code
+                """, (race_date, race_date)).fetchall()
                 head_rows = db.execute("""
                     SELECT p.heads_json, e.actual_order_json
                     FROM race_predictions p
                     JOIN race_evaluations e
                       ON e.race_date=p.race_date AND e.venue_code=p.venue_code AND e.race_no=p.race_no
-                """).fetchall()
+                    WHERE (? IS NULL OR p.race_date=?)
+                """, (race_date, race_date)).fetchall()
             head_totals = {boat: {"selected": 0, "wins": 0} for boat in range(1, 7)}
             for heads_json, actual_json in head_rows:
                 try:
