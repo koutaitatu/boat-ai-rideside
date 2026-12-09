@@ -207,7 +207,7 @@ class _BoatersTableParser(HTMLParser):
             page_text = " ".join(" ".join(self.text_parts).split())
             page_text = page_text.translate(str.maketrans("０１２３４５６７８９", "0123456789"))
             markers = list(re.finditer(
-                r"(?<![0-9])([1-6])\s+(?:Image\s+)?(.{2,80}?)\s+(A1|A2|B1|B2)\b",
+                r"(?<![0-9])([1-6])\s+(?:Image\s+)?([^\d%]{2,40}?)\s+(A1|A2|B1|B2)\b",
                 page_text
             ))
             for index, marker in enumerate(markers):
