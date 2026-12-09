@@ -102,7 +102,7 @@ def test_boaters_entry_statistics_parses_racer_card_text_layout():
     rows = []
     for lane in range(1, 7):
         rows.append(
-            f"<div>{lane} Image 選手{lane} A1 40歳 52.0 kg "
+            f"<div>{lane} Image 渡邉 雄朗 A1 40歳 52.0 kg "
             f"6.25 47.1 % 64.7 % 5.11 44.4 % 55.6 % "
             f"No.84 19.9 % 41.1 % No.51 42.0 % 59.4 %</div>"
         )
