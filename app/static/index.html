@@ -463,7 +463,7 @@ function updateCurrentRaceBanner(){
   if(venueNode)venueNode.textContent=String(venueCode).padStart(2,'0')+'｜'+venueName+'　'+raceNo+'R';
   if(dateNode)dateNode.textContent=dateLabel+' のレースを分析中';
   const board=document.getElementById('oddsBoard');
-  if(board){board.hidden=true;oddsBoardRows=[];}
+  if(board)board.hidden=true;
   if(typeof renderOddsMemo==='function')renderOddsMemo();
 }
 function selectRace(number){
