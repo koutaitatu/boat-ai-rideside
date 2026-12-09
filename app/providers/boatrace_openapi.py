@@ -1448,6 +1448,20 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         return status
 
 
+    def has_saved_prediction(self, race_date: str, venue_code: str, race_no: int) -> bool:
+        """Return whether a prediction already exists; auto collection must never overwrite it."""
+        if not self._db_available:
+            return False
+        try:
+            with self._db_connect() as db:
+                row = db.execute(
+                    "SELECT 1 FROM race_predictions WHERE race_date=? AND venue_code=? AND race_no=? LIMIT 1",
+                    (str(race_date), str(venue_code), int(race_no)),
+                ).fetchone()
+            return row is not None
+        except (sqlite3.Error, TypeError, ValueError):
+            return False
+
     def save_race_prediction(self, race, ranking, scenarios, heads=None, combined_odds=None, stake_tier=None, feature_evidence=None):
         if not self._db_available:
             return False
