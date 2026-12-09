@@ -330,18 +330,6 @@ body.venue-picker-open{overflow:hidden}
 </div>
 
 <section class="card" data-panel="audit" style="margin:20px 0;padding:18px">
-  <h2>過去90日分の公式Kデータ取り込み</h2>
-  <p class="muted">公式Kファイルから過去レースの選手・艇番・進入コース・着順・展示タイム・ST等を日付順に取得し、Supabase PostgreSQLへ保存します。1日ずつ順番に取得し、同じ日付は再取得を避けます。過去オッズは公式Kファイルに含まれないため、オッズ検証には別途当時の保存データが必要です。</p>
-  <div class="grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px">
-    <label>取得日数<input id="officialKDays" type="number" min="1" max="183" value="90"></label>
-    <label>終了日（昨日以前）<input id="officialKEndDate" type="date"></label>
-  </div>
-  <label style="display:block;margin-top:10px">インポートトークン（Render環境変数 OFFICIAL_K_IMPORT_TOKEN と同じ値）<input id="officialKImportToken" type="password" autocomplete="off" placeholder="Renderに設定したトークン"></label>
-  <button type="button" id="officialKImportButton" style="margin-top:12px" onclick="startOfficialKHistoryImport()">過去データの取得を開始</button>
-  <button type="button" class="secondary" style="margin:12px 0 0 8px" onclick="loadOfficialKHistoryStatus()">取得状況を更新</button>
-  <pre id="officialKImportStatus" style="white-space:pre-wrap;overflow-wrap:anywhere;margin-top:12px">取得状況を確認してください。</pre>
-</section>
-<section class="card" data-panel="audit" style="margin:20px 0;padding:18px">
   <h2>AI予想・結果 自動検証</h2>
   <p class="muted">保存したAI予想と確定結果の照合状況を確認します。</p>
   <button type="button" onclick="loadPredictionAudit()">検証状況を更新</button>
@@ -352,7 +340,9 @@ body.venue-picker-open{overflow:hidden}
   <p class="muted">BOAT RACE公式Kファイルを1日ずつ取得し、Supabaseへ保存します。初回はRender環境変数 OFFICIAL_K_IMPORT_TOKEN の設定が必要です。トークンはこの画面で入力し、リクエストヘッダーで送信します。</p>
   <label>取得日数<input id="officialKDays" type="number" min="1" max="183" value="90"></label>
   <label>インポート用トークン<input id="officialKToken" type="password" autocomplete="off" placeholder="RenderのOFFICIAL_K_IMPORT_TOKEN"></label>
-  <div class="actions"><button type="button" onclick="startOfficialKImport()">過去データ取得を開始</button><button type="button" class="secondary" onclick="refreshOfficialKStatus()">取得状況を更新</button></div>
+  <div style="margin:14px 0 8px;background:#e8eef8;border-radius:999px;height:14px;overflow:hidden"><div id="officialKProgressBar" style="height:100%;width:0%;background:#175cd3;transition:width .25s"></div></div>
+  <div id="officialKProgressLabel" style="font-weight:800;color:#17417e;margin-bottom:8px">進捗：未開始</div>
+  <div class="actions"><button type="button" id="officialKStartButton" onclick="startOfficialKImport()">過去データ取得を開始</button><button type="button" class="secondary" onclick="refreshOfficialKStatus()">取得状況を更新</button></div>
   <pre id="officialKStatus" style="white-space:pre-wrap;overflow-wrap:anywhere;margin-top:12px">取得状況を確認してください。</pre>
   <h3>過去レース簡易バックテスト</h3>
   <p class="muted">公式Kファイルの展示タイムを使い、最速艇・上位2艇の頭候補とRIDE SIDE買い目を検証します。本番STはレース開始後の情報なので予測入力には使いません。過去の勝率スナップショット・オッズは別途必要です。</p>
@@ -2191,37 +2181,65 @@ async function startOfficialKHistoryImport(){
  }catch(e){target.textContent='取り込みエラー：'+e.message}
  finally{button.disabled=false;const tokenInput=document.getElementById('officialKImportToken');if(tokenInput)tokenInput.value=''}
 }
+function officialKErrorMessage(value){
+ if(value==null)return '不明なエラー';
+ if(typeof value==='string')return value;
+ if(typeof value==='object'){
+  if(typeof value.detail==='string')return value.detail;
+  if(typeof value.message==='string')return value.message;
+  try{return JSON.stringify(value)}catch(_){return String(value)}
+ }
+ return String(value);
+}
 async function refreshOfficialKStatus(){
- const target=document.getElementById('officialKStatus');if(!target)return;
- target.textContent='取得状況を確認中…';
+ const target=document.getElementById('officialKStatus');if(!target)return null;
  try{
-  const response=await fetch('/api/history/official-k/status',{cache:'no-store'}),data=await response.json();
-  if(!response.ok)throw new Error(data.detail||'取得状況を確認できません');
+  const response=await fetch('/api/history/official-k/status',{cache:'no-store'});
+  const data=await response.json();
+  if(!response.ok)throw new Error(officialKErrorMessage(data.detail||data));
+  const processed=Number(data.processed||0),total=Number(data.total||0);
+  const percent=total>0?Math.max(0,Math.min(100,Math.round(processed/total*100))):0;
+  const bar=document.getElementById('officialKProgressBar');
+  const label=document.getElementById('officialKProgressLabel');
+  if(bar)bar.style.width=percent+'%';
+  if(label)label.textContent=total>0?'進捗：'+percent+'%（'+processed+' / '+total+'日）':(data.running?'取得準備中…':'進捗：未開始');
   target.textContent=[
-   '実行中：'+(data.running?'はい':'いいえ'),
-   '進捗：'+(data.processed??0)+' / '+(data.total??0)+'日',
+   '状態：'+(data.running?'取得中':'待機中'),
+   '進捗：'+(total>0?percent+'%（'+processed+' / '+total+'日）':'—（未実行）'),
    '最終処理日：'+(data.last_date||'—'),
    '完了ファイル：'+(data.completed_files??0)+'日分',
    '保存レコード：'+(data.stored_result_rows??0)+'艇分',
    '保存先：'+(data.storage_backend||'不明'),
    '対象期間：'+(data.first_completed_date||'—')+' ～ '+(data.last_completed_date||'—'),
-   'エラー：'+(data.error||data.storage_error||'なし')
-  ].join('\n');
- }catch(error){target.textContent='取得状況エラー：'+error.message}
+   'エラー：'+(data.error?officialKErrorMessage(data.error):data.storage_error?officialKErrorMessage(data.storage_error):'なし')
+  ].join('\\n');
+  return data;
+ }catch(error){target.textContent='取得状況エラー：'+officialKErrorMessage(error.message);return null}
 }
 async function startOfficialKImport(){
  const target=document.getElementById('officialKStatus');
+ const button=document.getElementById('officialKStartButton');
  const days=Math.max(1,Math.min(183,Number(document.getElementById('officialKDays')?.value||90)));
- const token=document.getElementById('officialKToken')?.value||'';
+ const token=document.getElementById('officialKToken')?.value?.trim()||'';
  if(!token){target.textContent='Render環境変数 OFFICIAL_K_IMPORT_TOKEN と同じトークンを入力してください。';return}
+ if(button)button.disabled=true;
  target.textContent='過去'+days+'日分の取得を開始しています…';
  try{
-  const response=await fetch('/api/admin/history/official-k/import?days='+days,{method:'POST',headers:{'X-Import-Token':token}});
+  const response=await fetch('/api/admin/history/official-k/import?days='+encodeURIComponent(days),{method:'POST',headers:{'X-Import-Token':token}});
   const data=await response.json();
-  if(!response.ok)throw new Error(data.detail||'取得開始に失敗しました');
+  if(!response.ok)throw new Error(officialKErrorMessage(data.detail||data));
   target.textContent=data.message||'取得を開始しました。';
-  await refreshOfficialKStatus();
- }catch(error){target.textContent='取得開始エラー：'+error.message}
+  for(let attempt=0;attempt<360;attempt++){
+   await new Promise(resolve=>setTimeout(resolve,2000));
+   const status=await refreshOfficialKStatus();
+   if(status&&!status.running){
+    if(status.error)target.textContent+='\\n処理停止：'+officialKErrorMessage(status.error);
+    else target.textContent+='\\n取り込み処理が終了しました。完了日数と保存件数を確認してください。';
+    break;
+   }
+  }
+ }catch(error){target.textContent='取得開始エラー：'+officialKErrorMessage(error.message)}
+ finally{if(button)button.disabled=false;const input=document.getElementById('officialKToken');if(input)input.value=''}
 }
 async function runOfficialKBacktest(){
  const target=document.getElementById('officialKBacktestStatus');if(!target)return;
