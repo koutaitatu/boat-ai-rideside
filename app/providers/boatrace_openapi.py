@@ -3055,7 +3055,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         race, _ = await self._load(venue, race_no)
         return race
 
-    async def _load_boaters_entry_stats(self, venue: str, race_no: int, race_date: str | None = None):
+    async def _load_boaters_entry_stats(self, venue: str, race_no: int, race_date: str | None = None, racer_names=None):
         """Fetch BOATERS race-detail page and extract six boats' published rates."""
         try:
             stadium_no = int(venue)
@@ -3076,7 +3076,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 response.raise_for_status()
             parser = _BoatersTableParser()
             parser.feed(response.text)
-            return parser.entry_statistics([boat.racer for boat in await self.get_race(venue, race_no, race_date=race_date).boats])
+            return parser.entry_statistics(racer_names)
         except (httpx.HTTPError, ValueError, TypeError) as exc:
             logger.warning("BOATERS_ENTRY_STATS_UNAVAILABLE venue=%s race=%s error=%s",
                            venue, race_no, type(exc).__name__)
@@ -3116,7 +3116,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             venue, race_no, race_date=race_date, force_refresh=force_refresh
         )
         boaters_racers = await self._load_boaters_preview(venue, race_no, race_date)
-        boaters_entry_stats = await self._load_boaters_entry_stats(venue, race_no, race_date)
+        boaters_entry_stats = await self._load_boaters_entry_stats(venue, race_no, race_date, [boat.racer for boat in race.boats])
         for boat in race.boats:
             entry_stats = boaters_entry_stats.get(str(boat.boat), {})
             for key, value in entry_stats.items():
