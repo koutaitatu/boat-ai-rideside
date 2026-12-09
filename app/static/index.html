@@ -1417,6 +1417,8 @@ async function loadOdds(skipHeadSelection=false){
     const raceNo=encodeURIComponent(document.getElementById('race').value);
     let data=null;
     let serverError='サーバー自動取得で120点を確認できませんでした。';
+    // Historical dates must never use the live server feed for today's odds.
+    if(!isHistoricalOdds){
     // First try the server-side providers. The browser stays on KRESTIVA AI.
     try{
       const directResponse=await fetch('/api/odds/'+venue+'/'+raceNo+'?'+params.toString()+'&full_market=true',{cache:'no-store'});
@@ -1443,6 +1445,7 @@ async function loadOdds(skipHeadSelection=false){
       }
     }catch(directError){
       serverError=directError?.message||String(directError);
+    }
     }
     // If the server has no complete live snapshot, keep the existing Safari import as fallback.
     if(!data){
