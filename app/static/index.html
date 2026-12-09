@@ -348,6 +348,19 @@ body.venue-picker-open{overflow:hidden}
   <pre id="predictionAuditStatus" style="white-space:pre-wrap;overflow-wrap:anywhere;margin-top:12px">「検証状況を更新」を押してください。</pre>
 </section>
 <section class="card" data-panel="audit" style="margin:20px 0;padding:18px">
+  <h2>過去90日・全国24場データ収集</h2>
+  <p class="muted">BOAT RACE公式Kファイルを1日ずつ取得し、Supabaseへ保存します。初回はRender環境変数 OFFICIAL_K_IMPORT_TOKEN の設定が必要です。トークンはこの画面で入力し、リクエストヘッダーで送信します。</p>
+  <label>取得日数<input id="officialKDays" type="number" min="1" max="183" value="90"></label>
+  <label>インポート用トークン<input id="officialKToken" type="password" autocomplete="off" placeholder="RenderのOFFICIAL_K_IMPORT_TOKEN"></label>
+  <div class="actions"><button type="button" onclick="startOfficialKImport()">過去データ取得を開始</button><button type="button" class="secondary" onclick="refreshOfficialKStatus()">取得状況を更新</button></div>
+  <pre id="officialKStatus" style="white-space:pre-wrap;overflow-wrap:anywhere;margin-top:12px">取得状況を確認してください。</pre>
+  <h3>過去レース簡易バックテスト</h3>
+  <p class="muted">公式Kファイルの展示タイムを使い、最速艇・上位2艇の頭候補とRIDE SIDE買い目を検証します。本番STはレース開始後の情報なので予測入力には使いません。過去の勝率スナップショット・オッズは別途必要です。</p>
+  <button type="button" class="secondary" onclick="runOfficialKBacktest()">過去90日を検証</button>
+  <pre id="officialKBacktestStatus" style="white-space:pre-wrap;overflow-wrap:anywhere;margin-top:12px">データ取得後に検証できます。</pre>
+</section>
+
+<section class="card" data-panel="audit" style="margin:20px 0;padding:18px">
   <h2>購入実績・回収率分析（Supabase保存）</h2>
   <p class="muted">資金配分で保存した実購入額と、公開結果から確定した払戻だけを集計します。予定配分や未購入分は実績に含めません。</p>
   <button type="button" class="secondary" onclick="loadFundPerformance()">実績・回収率を更新</button>
@@ -2177,6 +2190,63 @@ async function startOfficialKHistoryImport(){
   }
  }catch(e){target.textContent='取り込みエラー：'+e.message}
  finally{button.disabled=false;const tokenInput=document.getElementById('officialKImportToken');if(tokenInput)tokenInput.value=''}
+}
+async function refreshOfficialKStatus(){
+ const target=document.getElementById('officialKStatus');if(!target)return;
+ target.textContent='取得状況を確認中…';
+ try{
+  const response=await fetch('/api/history/official-k/status',{cache:'no-store'}),data=await response.json();
+  if(!response.ok)throw new Error(data.detail||'取得状況を確認できません');
+  target.textContent=[
+   '実行中：'+(data.running?'はい':'いいえ'),
+   '進捗：'+(data.processed??0)+' / '+(data.total??0)+'日',
+   '最終処理日：'+(data.last_date||'—'),
+   '完了ファイル：'+(data.completed_files??0)+'日分',
+   '保存レコード：'+(data.stored_result_rows??0)+'艇分',
+   '保存先：'+(data.storage_backend||'不明'),
+   '対象期間：'+(data.first_completed_date||'—')+' ～ '+(data.last_completed_date||'—'),
+   'エラー：'+(data.error||data.storage_error||'なし')
+  ].join('\n');
+ }catch(error){target.textContent='取得状況エラー：'+error.message}
+}
+async function startOfficialKImport(){
+ const target=document.getElementById('officialKStatus');
+ const days=Math.max(1,Math.min(183,Number(document.getElementById('officialKDays')?.value||90)));
+ const token=document.getElementById('officialKToken')?.value||'';
+ if(!token){target.textContent='Render環境変数 OFFICIAL_K_IMPORT_TOKEN と同じトークンを入力してください。';return}
+ target.textContent='過去'+days+'日分の取得を開始しています…';
+ try{
+  const response=await fetch('/api/admin/history/official-k/import?days='+days,{method:'POST',headers:{'X-Import-Token':token}});
+  const data=await response.json();
+  if(!response.ok)throw new Error(data.detail||'取得開始に失敗しました');
+  target.textContent=data.message||'取得を開始しました。';
+  await refreshOfficialKStatus();
+ }catch(error){target.textContent='取得開始エラー：'+error.message}
+}
+async function runOfficialKBacktest(){
+ const target=document.getElementById('officialKBacktestStatus');if(!target)return;
+ target.textContent='過去データを集計中…';
+ try{
+  const response=await fetch('/api/history/official-k/backtest?days=90',{cache:'no-store'}),data=await response.json();
+  if(!response.ok)throw new Error(data.detail||'検証に失敗しました');
+  const pct=v=>v==null?'未算出':v+'%';
+  target.textContent=[
+   '対象期間：'+data.start_date+' ～ '+data.end_date,
+   '公式Kファイル：'+data.completed_files+'日分／保存艇データ '+data.official_k_rows+'件',
+   '検証可能レース：'+data.complete_races_tested+'件',
+   '',
+   '【展示タイム基準】',
+   '最速艇が1着：'+data.top_exhibition_head_hits+'件（'+pct(data.top_exhibition_head_hit_rate)+'）',
+   '上位2艇に1着艇：'+data.top2_head_candidate_hits+'件（'+pct(data.top2_head_candidate_hit_rate)+'）',
+   'RIDE SIDE 3連単的中：'+data.rideside_3ren_hit_count+'件（'+pct(data.rideside_3ren_hit_rate)+'）',
+   '',
+   '【場別成績】',
+   ...(data.venue_stats||[]).map(v=>'場'+v.venue_code+'：検証 '+v.races+'件／最速艇1着 '+pct(v.top_exhibition_head_hit_rate)+'／上位2艇 '+pct(v.top2_head_candidate_hit_rate)+'／RIDE SIDE '+pct(v.rideside_3ren_hit_rate)),
+   '',
+   '【注意】',
+   ...(data.limitations||[])
+  ].join('\n');
+ }catch(error){target.textContent='バックテストエラー：'+error.message}
 }
 async function loadPredictionAudit(){
   const target=document.getElementById('predictionAuditStatus');
