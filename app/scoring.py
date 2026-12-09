@@ -31,7 +31,17 @@ def rank_boats(boats):
     # it must not override racer, motor, course-win-rate or live exhibition evidence.
     # Negative start_timing values encode exhibition F and are deliberately ranked
     # behind ordinary ST values instead of being treated as missing/neutral.
-    value = lambda boat, name: getattr(boat, name, None)
+    def value(boat, name):
+        raw = getattr(boat, name, None)
+        # Entry-sheet 2連率 is the canonical equipment signal. Keep compatibility
+        # with existing form/API fields while falling back to the explicit rate
+        # fields when a caller sends those fields without their legacy aliases.
+        if name == "motor_win_rate" and (raw is None or raw == 0):
+            return getattr(boat, "motor_top2_rate", raw)
+        if name == "boat_win_rate" and (raw is None or raw == 0):
+            return getattr(boat, "boat_top2_rate", raw)
+        return raw
+
     st_for_ranking = [
         (0.50 + abs(float(value(b, "start_timing"))))
         if value(b, "start_timing") is not None and value(b, "start_timing") < 0
