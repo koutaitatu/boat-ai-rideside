@@ -1331,8 +1331,10 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     url = f"https://boaters-boatrace.com/race/{slug}/{date_text[:4]}-{date_text[4:6]}-{date_text[6:]}/{int(race_no)}R/race-result"
                     response = await client.get(url)
                     if response.status_code == 404:
+                        diagnostics["result_not_published"] += 1
                         continue
                     response.raise_for_status()
+                    diagnostics["result_pages_ok"] += 1
                     parser = _BoatersTableParser()
                     parser.feed(response.text)
                     order = parser.finish_order()
@@ -1374,15 +1376,23 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 ORDER BY venue_code, race_no
                 LIMIT ?
             """, (target, max(1, min(int(limit), 100)))).fetchall()
+        diagnostics = {
+            "target_records": len(rows), "checked_records": 0,
+            "result_pages_ok": 0, "result_not_published": 0,
+            "missing_trifecta": 0, "invalid_ticket_data": 0,
+            "unsupported_venue": 0, "request_errors": 0,
+        }
         fetched = settled = 0
         settlements = []
         async with httpx.AsyncClient(timeout=15.0, follow_redirects=True,
                                      headers={"User-Agent": "Mozilla/5.0 (compatible; KRESTIVA-AI/1.0)"}) as client:
             for record_key, venue_code, race_no, tickets_json, was_settled, old_source in rows:
+                diagnostics["checked_records"] += 1
                 try:
                     venue_no, race_number = int(venue_code), int(race_no)
                     slug = BOATERS_SLUGS.get(venue_no)
                     if not slug:
+                        diagnostics["unsupported_venue"] += 1
                         continue
                     url = f"https://boaters-boatrace.com/race/{slug}/{target[:4]}-{target[4:6]}-{target[6:]}/{race_number}R/race-result"
                     response = await client.get(url)
@@ -1398,15 +1408,19 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     if (not order or len(order) < 3) and trifecta:
                         order = [int(part) for part in trifecta["combination"].split("-")]
                     if not order or len(order) < 3 or not trifecta:
+                        diagnostics["missing_trifecta"] += 1
                         continue
                     winning = "-".join(str(x) for x in order[:3])
                     if winning != trifecta["combination"]:
+                        diagnostics["missing_trifecta"] += 1
                         continue
                     try:
                         tickets = json.loads(tickets_json or "[]")
                     except (TypeError, ValueError):
+                        diagnostics["invalid_ticket_data"] += 1
                         continue
                     if not isinstance(tickets, list) or not tickets:
+                        diagnostics["invalid_ticket_data"] += 1
                         continue
                     payout = 0
                     valid = True
@@ -1429,6 +1443,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                         if combination == winning:
                             payout += amount * int(trifecta["payout_per_100"]) // 100
                     if not valid:
+                        diagnostics["invalid_ticket_data"] += 1
                         continue
                     fetched += 1
                     collected_at = datetime.now(ZoneInfo("Asia/Tokyo")).isoformat(timespec="seconds")
@@ -1448,8 +1463,10 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                             "settlement_source": "BOATERS",
                         })
                 except (httpx.HTTPError, ValueError, TypeError, sqlite3.Error) as exc:
+                    diagnostics["request_errors"] += 1
                     logger.warning("BOATERS_FUND_SETTLEMENT_FAILED key=%s error=%s", record_key, type(exc).__name__)
-        return {"fetched": fetched, "settled": settled, "settlements": settlements, "source": "BOATERS"}
+        return {"fetched": fetched, "settled": settled, "settlements": settlements,
+                "diagnostics": diagnostics, "source": "BOATERS"}
 
     async def refresh_prediction_results_from_archive(self, limit: int = 100):
         """Import published finish orders from the Results v3 programs/stadiums archive."""
@@ -2323,6 +2340,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             "auto_settled_records": auto_settled_records,
             "auto_settled_payout": sum(int(item.get("payout") or 0) for item in boaters_fund.get("settlements") or []),
             "boaters_settled_records": int(boaters_fund.get("settled") or 0),
+            "settlement_diagnostics": boaters_fund.get("diagnostics") or {},
             "note": "公開結果をBOATERSでも照合し、3連単の着順・払戻が一致した場合のみ購入記録を精算します。手動確定済み記録や形式が不明な買い目は上書きしません。未公開・欠損結果は推測しません。",
         }
         settled_count = int(result_summary["auto_settled_records"] or 0)
