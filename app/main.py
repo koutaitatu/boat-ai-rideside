@@ -345,13 +345,28 @@ async def import_safari_odds(request: Request):
     }
     if requested_source not in allowed_sources:
         raise HTTPException(status_code=422, detail="未対応のオッズ取得元です。")
-    now = datetime.now(ZoneInfo("Asia/Tokyo")).isoformat(timespec="seconds")
+    now_dt = datetime.now(ZoneInfo("Asia/Tokyo"))
+    now = now_dt.isoformat(timespec="seconds")
+    captured_raw = payload.get("captured_at")
+    if not isinstance(captured_raw, str) or not captured_raw.strip():
+        raise HTTPException(status_code=422, detail="取得時刻がありません。新しいSafariお気に入り「オッズ取込」を使ってください。")
+    try:
+        captured_dt = datetime.fromisoformat(captured_raw.replace("Z", "+00:00"))
+        if captured_dt.tzinfo is None:
+            captured_dt = captured_dt.replace(tzinfo=ZoneInfo("Asia/Tokyo"))
+        captured_dt = captured_dt.astimezone(ZoneInfo("Asia/Tokyo"))
+        age = (now_dt - captured_dt).total_seconds()
+    except (TypeError, ValueError):
+        raise HTTPException(status_code=422, detail="取得時刻の形式が正しくありません。")
+    if age < -30 or age > 90:
+        raise HTTPException(status_code=409, detail="取得したオッズが古すぎます。BOATERS画面を更新して再取得してください。")
+    captured_at = captured_dt.isoformat(timespec="seconds")
     key = (race_date, venue, race_no)
     safari_odds_cache[key] = {
         "odds": clean_odds,
         "source": requested_source,
-        "fetched_at": now,
-        "expires_at": time.time() + 20 * 60,
+        "fetched_at": captured_at,
+        "expires_at": time.time() + 90,
     }
     # Initial Safari import seeds the snapshot; it is not a background refresh success.
     watch_key = (race_date, venue, race_no)
@@ -374,7 +389,7 @@ async def import_safari_odds(request: Request):
         watch_persisted = bool(provider.save_odds_watch(race_date, venue, race_no, watch))
     snapshot_saved = bool(provider.save_odds_snapshot(race_date, venue, race_no, {
         "venue": f"{venue:02d}", "race_no": race_no, "date": race_date,
-        "fetched_at": now, "race_odds_at": now,
+        "fetched_at": captured_at, "race_odds_at": captured_at,
         "source": requested_source,
         "candidate_count": 120, "official_total_count": len(clean_odds),
         "priced_ticket_count": len(clean_odds), "missing_odds_count": 120-len(clean_odds),
@@ -415,6 +430,19 @@ def get_safari_imported_odds(
     fetched_at = snapshot["fetched_at"] if snapshot else (persisted or {}).get("fetched_at")
     if not odds_data:
         return {"available": False, "source": "Safari連携", "odds": {}}
+    try:
+        observed_dt = datetime.fromisoformat(str(fetched_at)) if fetched_at else None
+        if observed_dt and observed_dt.tzinfo is None:
+            observed_dt = observed_dt.replace(tzinfo=ZoneInfo("Asia/Tokyo"))
+        age_seconds = max(0, int((datetime.now(ZoneInfo("Asia/Tokyo")) - observed_dt).total_seconds())) if observed_dt else None
+    except (TypeError, ValueError):
+        age_seconds = None
+    if len(odds_data) != 120 or age_seconds is None or age_seconds > 90:
+        return {"available": False, "stale": True, "age_seconds": age_seconds,
+                "priced_ticket_count": 0, "official_total_count": len(odds_data),
+                "source": "BOATERS Safari連携", "odds": {},
+                "warning": "最新120点の取得から90秒を超えています。資金配分には使用できません。"}
+
     candidates = candidate_tickets(heads)
     selected = {ticket: odds_data[ticket] for ticket in candidates if ticket in odds_data}
     if not selected:
@@ -425,6 +453,9 @@ def get_safari_imported_odds(
         "race_no": race_no,
         "date": today,
         "fetched_at": fetched_at,
+        "captured_at": fetched_at,
+        "age_seconds": age_seconds,
+        "freshness": "fresh",
         "race_odds_at": fetched_at,
         "source": str((snapshot or persisted or {}).get("source") or "Safari連携（取得元未記録）"),
         "candidate_count": len(candidates),
