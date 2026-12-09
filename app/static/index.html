@@ -640,8 +640,8 @@ function renderRaceDeadline(closedAt){
   if(!node)return;
   if(!closedAt){node.textContent='締切時刻：未取得';return}
   let raw=String(closedAt).trim();
-  if(/^\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}/.test(raw))raw=raw.replace(' ','T');
-  if(!/(Z|[+\\-]\\d{2}:?\\d{2})$/.test(raw))raw+='+09:00';
+  if (/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}/.test(raw))raw=raw.replace(' ','T');
+  if (!/(Z|[+-]\d{2}:?\d{2})$/.test(raw))raw+='+09:00';
   const deadline=new Date(raw);
   if(Number.isNaN(deadline.getTime())){node.textContent='締切時刻：未取得';return}
   const timeLabel=new Intl.DateTimeFormat('ja-JP',{timeZone:'Asia/Tokyo',hour:'2-digit',minute:'2-digit',hour12:false}).format(deadline);
