@@ -554,6 +554,7 @@ async def import_safari_odds(request: Request):
     if age < -30 or age > 90:
         raise HTTPException(status_code=409, detail="取得したオッズが古すぎます。BOATERS画面を更新して再取得してください。")
     captured_at = captured_dt.isoformat(timespec="seconds")
+    odds_phase = "closing" if payload.get("odds_phase") == "closing" else "live"
     odds_updated_raw = payload.get("odds_updated_at")
     odds_updated_at = captured_at
     if isinstance(odds_updated_raw, str) and odds_updated_raw.strip():
@@ -572,6 +573,7 @@ async def import_safari_odds(request: Request):
         "source": requested_source,
         "fetched_at": captured_at,
         "race_odds_at": odds_updated_at,
+        "odds_phase": odds_phase,
         "expires_at": time.time() + 90,
     }
     # Initial Safari import seeds the snapshot; it is not a background refresh success.
@@ -596,6 +598,7 @@ async def import_safari_odds(request: Request):
     snapshot_saved = bool(provider.save_odds_snapshot(race_date, venue, race_no, {
         "venue": f"{venue:02d}", "race_no": race_no, "date": race_date,
         "fetched_at": captured_at, "race_odds_at": odds_updated_at,
+        "odds_phase": odds_phase,
         "source": requested_source,
         "candidate_count": 120, "official_total_count": len(clean_odds),
         "priced_ticket_count": len(clean_odds), "missing_odds_count": 120-len(clean_odds),
@@ -604,6 +607,7 @@ async def import_safari_odds(request: Request):
     }))
     return {"accepted": True, "venue": venue, "race_no": race_no,
             "date": race_date, "priced_ticket_count": len(clean_odds), "fetched_at": now,
+            "odds_phase": odds_phase, "odds_updated_at": odds_updated_at,
             "server_watch_registered": watch_persisted,
             "server_watch_interval_seconds": 300 if watch_persisted else None,
             "snapshot_persisted": snapshot_saved,
@@ -679,6 +683,7 @@ def get_safari_imported_odds(
         "age_seconds": age_seconds,
         "freshness": "historical" if historical else "fresh",
         "race_odds_at": (snapshot or persisted or {}).get("race_odds_at") or fetched_at,
+        "odds_phase": (snapshot or persisted or {}).get("odds_phase") or "live",
         "source": str((snapshot or persisted or {}).get("source") or "Safari連携（取得元未記録）"),
         "candidate_count": len(candidates),
         "official_total_count": len(odds_data),
