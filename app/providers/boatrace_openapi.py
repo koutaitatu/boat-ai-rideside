@@ -174,7 +174,7 @@ class _BoatersTableParser(HTMLParser):
             row_text = " ".join(str(cell) for cell in row)
             rates = [
                 float(value)
-                for value in re.findall(r"(?<![0-9.])([0-9]{1,3}(?:\\.[0-9]+)?)\\s*%", row_text)
+                for value in re.findall(r"(?<![0-9.])([0-9]{1,3}(?:\.[0-9]+)?)\s*%", row_text)
                 if float(value) <= 100
             ]
             if len(rates) < 8:
@@ -3027,7 +3027,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 return {}
             selected_date = race_date or datetime.now(ZoneInfo("Asia/Tokyo")).strftime("%Y%m%d")
             selected_date = selected_date.replace("-", "")
-            if not re.fullmatch(r"\\d{8}", selected_date):
+            if not re.fullmatch(r"\d{8}", selected_date):
                 return {}
             date_label = f"{selected_date[:4]}-{selected_date[4:6]}-{selected_date[6:]}"
             url = f"https://boaters-boatrace.com/race/{slug}/{date_label}/{int(race_no)}R/race-detail"
