@@ -284,44 +284,50 @@ body.venue-picker-open{overflow:hidden}
 .entry-table-note{margin:8px 2px 0;font-size:11px;color:#66758a;line-height:1.5}
 
 /* Meeting-result column */
-.entry-table{width:968px;min-width:968px}
-.entry-table .entry-col-session{width:250px}
-.entry-table td.entry-session{width:250px;min-width:250px;max-width:250px;white-space:normal;text-align:left;padding:6px}
+.entry-table{width:886px;min-width:886px}
+.entry-table .entry-col-session{width:230px}
+.entry-table td.entry-session{width:230px;min-width:230px;max-width:230px;white-space:normal;text-align:left;padding:4px}
 .entry-session-line{display:flex;align-items:center;gap:5px;padding:2px 1px;border-bottom:1px solid #edf0f5;font-size:10px;line-height:1.15;min-height:19px;box-sizing:border-box}
 .entry-session-line:last-child{border-bottom:0}
 .entry-session-line strong{min-width:58px;color:#34445c;font-size:10px;white-space:nowrap}
 .entry-session-line span{font-weight:800;color:#1d2939;font-size:10px;white-space:nowrap}
 .entry-session-line small{margin-left:auto;color:#66758a;font-size:9px;white-space:nowrap}
 .entry-session-empty{font-size:11px;color:#8290a3}
-/* Stable horizontal swipe: fixed column widths, no sticky-column overlap on iOS */
-.entry-table{width:968px;min-width:968px;table-layout:fixed;border-collapse:separate;border-spacing:0}
-.entry-table .entry-col-lane{width:48px}
-.entry-table .entry-col-racer{width:180px}
-.entry-table .entry-col-metric{width:70px}
-.entry-table .entry-col-session{width:250px}
-.entry-table .entry-lane{position:static!important;left:auto!important;width:48px;min-width:48px;background:#f7f8fa}
+/* Compact, balanced BOATERS-style comparison table; horizontal swipe remains enabled */
+.entry-table{width:886px;min-width:886px;table-layout:fixed;border-collapse:separate;border-spacing:0}
+.entry-table .entry-col-lane{width:40px}
+.entry-table .entry-col-racer{width:168px}
+.entry-table .entry-col-metric{width:64px}
+.entry-table .entry-col-session{width:230px}
+.entry-table th,.entry-table td{padding:5px 4px;line-height:1.25}
+.entry-table .entry-lane{position:static!important;left:auto!important;width:40px;min-width:40px;background:#f7f8fa}
 .entry-table .entry-racer,
-.entry-table thead th:nth-child(2){position:static!important;left:auto!important;width:180px;min-width:180px;max-width:180px;background:#fff}
+.entry-table thead th:nth-child(2){position:static!important;left:auto!important;width:168px;min-width:168px;max-width:168px;background:#fff}
 .entry-table thead th:nth-child(2){background:#f2f5f9}
 .entry-table tbody .entry-lane,.entry-table tbody .entry-racer{box-shadow:none}
-.entry-racer-inner{display:flex;align-items:center;gap:8px;min-width:0;text-align:left}
-.entry-racer .entry-table-photo,.entry-racer .entry-table-photo-fallback{flex:0 0 42px;display:block;width:42px;height:48px;margin:0;border-radius:6px;object-fit:cover;object-position:center 18%}
+.entry-racer-inner{display:flex;align-items:center;gap:7px;min-width:0;text-align:left}
+.entry-racer .entry-table-photo,.entry-racer .entry-table-photo-fallback{flex:0 0 36px;display:block;width:36px;height:42px;margin:0;border-radius:5px;object-fit:cover;object-position:center 18%}
 .entry-racer .entry-table-photo-fallback{display:flex;align-items:center;justify-content:center}
 .entry-racer-meta{min-width:0;flex:1}
-.entry-racer strong{display:block;width:auto;font-size:12px;line-height:1.35;overflow-wrap:anywhere}
-.entry-racer small{display:block;margin:4px 0 0;color:#69778b;font-size:10px}
-.entry-lane span{width:29px;height:34px;font-size:15px}
+.entry-racer strong{display:block;width:auto;font-size:11px;line-height:1.3;overflow-wrap:anywhere}
+.entry-racer small{display:block;margin:3px 0 0;color:#69778b;font-size:9px}
+.entry-lane span{width:26px;height:30px;font-size:14px}
 .entry-table-wrap{overflow-x:auto;overflow-y:hidden;touch-action:pan-x pan-y;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch;scrollbar-width:thin}
 .entry-table-wrap:focus{outline:2px solid #8db7f4;outline-offset:2px}
-.entry-table td:not(.entry-racer){font-size:12px;font-variant-numeric:tabular-nums}
+.entry-table td:not(.entry-racer){font-size:11px;font-variant-numeric:tabular-nums}
+.entry-table td.entry-session{width:230px;min-width:230px;max-width:230px;padding:4px}
+.entry-session-line{gap:4px;padding:2px 1px;min-height:17px;font-size:9px}
+.entry-session-line strong{min-width:54px;font-size:9px}
+.entry-session-line span{font-size:9px}
+.entry-session-line small{font-size:8px}
 @media(max-width:430px){
- .entry-table{width:968px;min-width:968px}
- .entry-table th,.entry-table td{padding:7px 4px}
- .entry-table .entry-lane{width:48px;min-width:48px}
- .entry-table .entry-racer,.entry-table thead th:nth-child(2){width:180px;min-width:180px;max-width:180px}
- .entry-racer .entry-table-photo,.entry-racer .entry-table-photo-fallback{flex-basis:38px;width:38px;height:44px}
- .entry-racer strong{font-size:11px}
- .entry-table thead th{font-size:10px}
+ .entry-table{width:886px;min-width:886px}
+ .entry-table th,.entry-table td{padding:5px 3px}
+ .entry-table .entry-lane{width:40px;min-width:40px}
+ .entry-table .entry-racer,.entry-table thead th:nth-child(2){width:168px;min-width:168px;max-width:168px}
+ .entry-racer .entry-table-photo,.entry-racer .entry-table-photo-fallback{flex-basis:34px;width:34px;height:40px}
+ .entry-racer strong{font-size:10px}
+ .entry-table thead th{font-size:9px}
 }
 </style></head>
 <body><div id="bootDiagnostic" hidden aria-hidden="true"></div><div class="wrap">
