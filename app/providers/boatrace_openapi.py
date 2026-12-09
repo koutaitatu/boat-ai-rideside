@@ -1014,20 +1014,91 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                                 response = await client.get(https_url, headers=headers)
                                 self._official_k_last_fetch = monotonic()
                             if response.status_code == 403:
-                                detail = (
-                                    "HTTP/HTTPSの両方で403 Forbidden。公式配信元がRenderからの取得を拒否しています。"
-                                    "この日付はblockedとして記録し、残りの日付の取得を続行します。"
-                                )
+                                # Fallback: public community API mirrors official program/preview/result
+                                # data for all 24 venues. Keep source attribution explicit in DB.
+                                fallback_url = f"https://boatraceopenapi.github.io/api/v1/{day_text[:4]}/{day_text}.json"
+                                await asyncio.sleep(2.0)
+                                fallback = await client.get(fallback_url, headers={
+                                    "User-Agent": "KRESTIVA-AI/1.0 (+historical results import)",
+                                    "Accept": "application/json",
+                                })
+                                self._official_k_last_fetch = monotonic()
+                                if fallback.status_code == 200:
+                                    payload = fallback.json()
+                                    race_rows = []
+                                    for venue_key, venue_data in (payload.get("programs", {}).get("stadiums", {}) or {}).items():
+                                        for race_key, race in (venue_data.get("races", {}) or {}).items():
+                                            result = race.get("result") or {}
+                                            result_racers = result.get("racers") or {}
+                                            preview_racers = (race.get("preview") or {}).get("racers") or {}
+                                            entry_racers = race.get("racers") or {}
+                                            for boat_key, rr in result_racers.items():
+                                                if not isinstance(rr, dict) or rr.get("place_number") is None:
+                                                    continue
+                                                entry = str(boat_key)
+                                                er = entry_racers.get(entry) or {}
+                                                pr = preview_racers.get(entry) or {}
+                                                try:
+                                                    racer_no = int(rr.get("number") or er.get("number") or 0)
+                                                    boat_no = int(rr.get("entry_number") or er.get("entry_number") or entry)
+                                                    venue_no = int(race.get("stadium_number") or venue_key)
+                                                    race_no = int(race.get("race_number") or race_key)
+                                                    finish = str(int(rr.get("place_number")))
+                                                except (TypeError, ValueError):
+                                                    continue
+                                                if racer_no <= 0 or not finish.isdigit() or int(finish) > 6:
+                                                    continue
+                                                exhibition = pr.get("exhibition_time")
+                                                try:
+                                                    exhibition = float(exhibition) if exhibition is not None else None
+                                                except (TypeError, ValueError):
+                                                    exhibition = None
+                                                start_value = rr.get("start_timing")
+                                                race_rows.append((
+                                                    day_text, str(venue_no), race_no, boat_no, racer_no,
+                                                    str(rr.get("name") or er.get("name") or ""),
+                                                    int(pr.get("course_number") or rr.get("course_number") or boat_no),
+                                                    finish,
+                                                    er.get("motor_number"), er.get("boat_number"), exhibition,
+                                                    str(start_value) if start_value is not None else None,
+                                                    "BoatraceOpenAPI（非公式ミラー／公式公開情報由来）", now_text
+                                                ))
+                                    if race_rows:
+                                        with self._db_connect() as db:
+                                            db.executemany("""INSERT INTO official_k_results
+                                                (race_date,venue_code,race_no,boat_no,racer_number,racer_name,course_no,finish,
+                                                 motor_number,boat_number,exhibition_time,start_timing,source,collected_at)
+                                                VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                                                ON CONFLICT(race_date,venue_code,race_no,boat_no,racer_number) DO UPDATE SET
+                                                racer_name=excluded.racer_name,course_no=excluded.course_no,finish=excluded.finish,
+                                                motor_number=excluded.motor_number,boat_number=excluded.boat_number,
+                                                exhibition_time=excluded.exhibition_time,start_timing=excluded.start_timing,
+                                                source=excluded.source,collected_at=excluded.collected_at""", race_rows)
+                                            db.execute("""INSERT INTO official_k_files(file_date,status,records_count,sha256,collected_at,note)
+                                                VALUES(?, 'complete', ?, ?, ?, ?) ON CONFLICT(file_date) DO UPDATE SET
+                                                status='complete',records_count=excluded.records_count,sha256=excluded.sha256,
+                                                collected_at=excluded.collected_at,note=excluded.note""",
+                                                (day_text, len(race_rows), hashlib.sha256(fallback.content).hexdigest(),
+                                                 now_text, "公式K配信元403のためBoatraceOpenAPIミラーから代替取得。非公式データとして出典を記録。"))
+                                        self._official_k_import_status.update({
+                                            "processed": offset + 1, "last_date": day_text,
+                                            "fallback_days": int(self._official_k_import_status.get("fallback_days", 0)) + 1,
+                                            "fallback_rows": int(self._official_k_import_status.get("fallback_rows", 0)) + len(race_rows)
+                                        })
+                                        logger.info("OFFICIAL_K_IMPORT_FALLBACK date=%s rows=%s", day_text, len(race_rows))
+                                        continue
+                                detail = f"公式Kは403、代替APIも利用不可または対象データなし（HTTP {fallback.status_code}）"
                                 with self._db_connect() as db:
                                     db.execute("""INSERT INTO official_k_files(file_date,status,records_count,sha256,collected_at,note)
                                         VALUES(?, 'blocked', 0, NULL, ?, ?) ON CONFLICT(file_date) DO UPDATE SET
                                         status='blocked', collected_at=excluded.collected_at, note=excluded.note""",
                                         (day_text, now_text, detail))
                                 self._official_k_import_status.update({
-                                    "error": f"{day_text}: HTTP 403 Forbidden（この日をスキップして続行）",
-                                    "processed": offset + 1, "last_date": day_text
+                                    "error": f"{day_text}: {detail}",
+                                    "processed": offset + 1, "last_date": day_text,
+                                    "blocked_days": int(self._official_k_import_status.get("blocked_days", 0)) + 1
                                 })
-                                logger.warning("OFFICIAL_K_IMPORT_BLOCKED_CONTINUE date=%s status=403", day_text)
+                                logger.warning("OFFICIAL_K_IMPORT_BLOCKED_CONTINUE date=%s fallback_status=%s", day_text, fallback.status_code)
                                 continue
                             if response.status_code == 404:
                                 status = "incomplete" if file_day >= today - timedelta(days=1) else "not_found"
