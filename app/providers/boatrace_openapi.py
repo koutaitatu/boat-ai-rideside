@@ -199,6 +199,29 @@ class _BoatersTableParser(HTMLParser):
             return None
         return [lane for rank, lane in found]
 
+    def trifecta_payout(self):
+        """Extract the 3連単 winning combination and dividend per 100 yen."""
+        import re
+        for row in self.rows:
+            if not row or "3連単" not in str(row[0]).replace(" ", ""):
+                continue
+            row_text = " ".join(str(cell) for cell in row)
+            combo_match = re.search(r"(?<![0-9])([1-6])\\s*[-－ー―−]\\s*([1-6])\\s*[-－ー―−]\\s*([1-6])(?![0-9])", row_text)
+            payout_match = re.search(r"([0-9][0-9,]*)\\s*円", row_text)
+            if not combo_match or not payout_match:
+                continue
+            combo = "-".join(combo_match.groups())
+            if len(set(combo.split("-"))) != 3:
+                continue
+            try:
+                payout = int(payout_match.group(1).replace(",", ""))
+            except ValueError:
+                continue
+            if payout < 0:
+                continue
+            return {"combination": combo, "payout_per_100": payout}
+        return None
+
 
 class _OfficialRaceIndexParser(HTMLParser):
     """Extract each venue's live progress line from the official BOAT RACE index."""
@@ -1332,6 +1355,97 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         return {"fetched": fetched, "evaluated": evaluated, "source": "BOATERS",
                 "errors": errors[:10]}
 
+    async def refresh_boaters_fund_settlements(self, race_date: str | None = None, limit: int = 50):
+        """Settle pending or previously auto-settled fund records from BOATERS results."""
+        if not self._db_available:
+            return {"fetched": 0, "settled": 0, "settlements": [], "source": "BOATERS"}
+        target = race_date or datetime.now(ZoneInfo("Asia/Tokyo")).strftime("%Y%m%d")
+        try:
+            parsed = datetime.strptime(target, "%Y%m%d").date()
+        except (TypeError, ValueError):
+            raise ProviderNotConfigured("日付はYYYYMMDD形式で指定してください。")
+        if parsed > datetime.now(ZoneInfo("Asia/Tokyo")).date() or (datetime.now(ZoneInfo("Asia/Tokyo")).date() - parsed).days > 30:
+            raise ProviderNotConfigured("BOATERS精算の対象は今日から過去30日以内です。")
+        with self._db_connect() as db:
+            rows = db.execute("""
+                SELECT record_key, venue_code, race_no, tickets_json, settled, settlement_source
+                FROM fund_records
+                WHERE race_date=? AND (settled=0 OR settlement_source='published-trifecta-result')
+                ORDER BY venue_code, race_no
+                LIMIT ?
+            """, (target, max(1, min(int(limit), 100)))).fetchall()
+        fetched = settled = 0
+        settlements = []
+        async with httpx.AsyncClient(timeout=15.0, follow_redirects=True,
+                                     headers={"User-Agent": "Mozilla/5.0 (compatible; KRESTIVA-AI/1.0)"}) as client:
+            for record_key, venue_code, race_no, tickets_json, was_settled, old_source in rows:
+                try:
+                    venue_no, race_number = int(venue_code), int(race_no)
+                    slug = BOATERS_SLUGS.get(venue_no)
+                    if not slug:
+                        continue
+                    url = f"https://boaters-boatrace.com/race/{slug}/{target[:4]}-{target[4:6]}-{target[6:]}/{race_number}R/race-result"
+                    response = await client.get(url)
+                    if response.status_code == 404:
+                        continue
+                    response.raise_for_status()
+                    parser = _BoatersTableParser()
+                    parser.feed(response.text)
+                    order = parser.finish_order()
+                    trifecta = parser.trifecta_payout()
+                    if not order or len(order) < 3 or not trifecta:
+                        continue
+                    winning = "-".join(str(x) for x in order[:3])
+                    if winning != trifecta["combination"]:
+                        continue
+                    try:
+                        tickets = json.loads(tickets_json or "[]")
+                    except (TypeError, ValueError):
+                        continue
+                    if not isinstance(tickets, list) or not tickets:
+                        continue
+                    payout = 0
+                    valid = True
+                    for ticket in tickets:
+                        if not isinstance(ticket, dict):
+                            valid = False
+                            break
+                        combination = re.sub(r"\\s+", "", str(ticket.get("ticket") or ""))
+                        if not re.fullmatch(r"[1-6]-[1-6]-[1-6]", combination) or len(set(combination.split("-"))) != 3:
+                            valid = False
+                            break
+                        try:
+                            amount = int(ticket.get("amount") or 0)
+                        except (TypeError, ValueError):
+                            valid = False
+                            break
+                        if amount < 0:
+                            valid = False
+                            break
+                        if combination == winning:
+                            payout += amount * int(trifecta["payout_per_100"]) // 100
+                    if not valid:
+                        continue
+                    fetched += 1
+                    collected_at = datetime.now(ZoneInfo("Asia/Tokyo")).isoformat(timespec="seconds")
+                    with self._db_connect() as db:
+                        result = db.execute("""
+                            UPDATE fund_records
+                            SET payout=?, actual_order_json=?, settlement_source='BOATERS',
+                                settled=1, updated_at=?
+                            WHERE record_key=? AND (settled=0 OR settlement_source='published-trifecta-result')
+                        """, (payout, json.dumps(order, ensure_ascii=False), collected_at, record_key))
+                    if getattr(result, "rowcount", 1) != 0:
+                        settled += 1
+                        settlements.append({
+                            "venue_code": venue_no, "race_no": race_number,
+                            "actual_order": order, "trifecta": trifecta,
+                            "settlement_source": "BOATERS",
+                        })
+                except (httpx.HTTPError, ValueError, TypeError, sqlite3.Error) as exc:
+                    logger.warning("BOATERS_FUND_SETTLEMENT_FAILED key=%s error=%s", record_key, type(exc).__name__)
+        return {"fetched": fetched, "settled": settled, "settlements": settlements, "source": "BOATERS"}
+
     async def refresh_prediction_results_from_archive(self, limit: int = 100):
         """Import published finish orders from the Results v3 programs/stadiums archive."""
         if not self._db_available:
@@ -2185,9 +2299,16 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         except sqlite3.Error as exc:
             raise ProviderNotConfigured(f"結果の一括保存に失敗しました: {type(exc).__name__}") from exc
 
+        # BOATERS is used as a second result source for real-purchase settlement.
+        # It also rechecks machine-settled rows so an incomplete upstream feed cannot
+        # leave an incorrect automatic loss in the ledger. Manual settlements are excluded.
+        boaters_fund = await self.refresh_boaters_fund_settlements(target)
+        settlements.extend(boaters_fund.get("settlements") or [])
+        auto_settled_records += int(boaters_fund.get("settled") or 0)
+
         result_summary = {
             "date": target,
-            "source": "Boatrace Open API Results v3 (非公式公開結果フィード)",
+            "source": "Boatrace Open API + BOATERS results",
             "saved_races": saved,
             "evaluated_predictions": evaluated,
             "skipped_or_unavailable": skipped,
@@ -2195,7 +2316,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             "venue_race_counts": venue_counts,
             "settlements": settlements,
             "auto_settled_records": auto_settled_records,
-            "note": "公開結果が存在するレースのみ保存。購入記録は保存済みの明細買い目・金額がすべて明確な場合のみサーバー側で自動精算します。手動確定済み記録や形式が不明な買い目は上書きしません。未公開・欠損結果は推測しません。",
+            "boaters_settled_records": int(boaters_fund.get("settled") or 0),\n            "note": "公開結果をBOATERSでも照合し、3連単の着順・払戻が一致した場合のみ購入記録を精算します。手動確定済み記録や形式が不明な買い目は上書きしません。未公開・欠損結果は推測しません。",
         }
         self._finished_results_import_status.update({
             "running": False, "percent": 100, "stage": "完了",
