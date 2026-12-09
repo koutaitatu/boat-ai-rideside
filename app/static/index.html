@@ -1066,7 +1066,7 @@ async function chooseAiHeads(){
       return [];
     }
     const ranks=(data.boat_ranking||[]).map((x,i)=>(i+1)+'位 '+x.boat+'号艇（'+x.score_percent+'点）').join(' / ');
-    status.textContent='AI選定：'+data.recommended_heads.join('・')+'号艇。評価順位：'+ranks+'。'+data.note+' 使用データ：成績 '+availableStats+'/6、展示/ST '+availableLive+'/6。';
+    status.textContent='AI選定：'+data.recommended_heads.join('・')+'号艇。評価順位：'+ranks+'。'+data.note+' 使用データ：成績 '+availableStats+'/6、展示 '+(data.data_coverage?.exhibition??'—')+'/6、ST '+(data.data_coverage?.start_timing??'—')+'/6。';
     const scenario=data.scenario_probabilities,panel=document.getElementById('scenarioStatus');
     if(scenario&&panel){
       const group=(label,items)=>'<div style="margin-top:10px"><b>'+label+'</b>'+items.slice().sort((x,y)=>y.probability-x.probability).map(x=>'<p style="margin:6px 0">'+x.boat+'号艇：<b>'+x.probability+'%</b></p>').join('')+'</div>';
@@ -1764,6 +1764,20 @@ function renderAnalysis(data){
   else {const list=document.createElement('div');list.className='ticket-list';source.forEach(item=>{const ticket=ticketText(item)||'買い目';const odd=typeof item==='object'?(item.odds??item.odd??item.price):null;const div=document.createElement('div');div.className='ticket-item';div.innerHTML='<strong>'+escHtml(ticket)+'</strong><span>'+(odd==null?'オッズ未取得':escHtml(odd)+'倍')+'</span>';list.append(div)});section.append(list)}
   root.append(section);
  });
+ const priorityRows=Array.isArray(data.ticket_priority)?data.ticket_priority:[];
+ if(priorityRows.length){
+  const priorityPanel=document.createElement('section');priorityPanel.className='head-evidence';
+  const priorityTitle=document.createElement('h3');priorityTitle.textContent='RIDE SIDE 買い目優先表示';priorityPanel.append(priorityTitle);
+  const priorityNote=document.createElement('p');priorityNote.className='muted';priorityNote.textContent=(data.ticket_priority_note||'艇の暫定総合スコアによる相対表示です。')+' 全買い目は上の一覧に残しています。';priorityPanel.append(priorityNote);
+  const priorityList=document.createElement('div');priorityList.className='ticket-list';
+  priorityRows.slice(0,5).forEach((item,index)=>{
+   const row=document.createElement('div');row.className='ticket-item';
+   const ticket=document.createElement('strong');ticket.textContent=(index+1)+'位　'+item.ticket;
+   const detail=document.createElement('span');detail.textContent='相対点 '+Number(item.priority_score).toFixed(3)+(item.odds_available?' ／ '+Number(item.odds).toFixed(1)+'倍':' ／ オッズ未取得');
+   row.append(ticket,detail);priorityList.append(row);
+  });
+  priorityPanel.append(priorityList);root.append(priorityPanel);
+ }
  const validRows=priced.map(item=>{const ticket=ticketText(item);const raw=typeof item==='object'?(item.odds??item.odd??item.price):null;const odd=Number(raw);return {ticket,odd}}).filter(x=>x.ticket&&Number.isFinite(x.odd)&&x.odd>=1);
  const reciprocalSum=validRows.reduce((sum,x)=>sum+1/x.odd,0);
  const checkedCombined=reciprocalSum>0?1/reciprocalSum:null;
