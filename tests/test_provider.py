@@ -11,7 +11,14 @@ def sample_payload():
             "name": f"選手{i}",
             "national_win_rate": 6.0 + i / 10,
             "motor_top_2_percent": 35.0 + i,
+            "national_top_2_percent": 40.0 + i,
+            "national_top_3_percent": 60.0 + i,
             "local_win_rate": 7.0,
+            "local_top_2_percent": 30.0 + i,
+            "local_top_3_percent": 50.0 + i,
+            "motor_top_3_percent": 55.0 + i,
+            "boat_top_2_percent": 25.0 + i,
+            "boat_top_3_percent": 45.0 + i,
         }
         for i in range(1, 7)
     }
@@ -46,6 +53,14 @@ def test_parse_documented_v1_fields_without_using_result_payouts():
     assert race.boats[0].racer == "選手1"
     assert race.boats[0].racer_win_rate == pytest.approx(6.1)
     assert race.boats[0].motor_win_rate == pytest.approx(36.0)
+    assert race.boats[0].national_top2_rate == pytest.approx(41.0)
+    assert race.boats[0].national_top3_rate == pytest.approx(61.0)
+    assert race.boats[0].local_top2_rate == pytest.approx(31.0)
+    assert race.boats[0].local_top3_rate == pytest.approx(51.0)
+    assert race.boats[0].motor_top2_rate == pytest.approx(36.0)
+    assert race.boats[0].motor_top3_rate == pytest.approx(56.0)
+    assert race.boats[0].boat_top2_rate == pytest.approx(26.0)
+    assert race.boats[0].boat_top3_rate == pytest.approx(46.0)
     assert race.boats[0].exhibition_time == pytest.approx(6.81)
     assert race.boats[0].start_timing == pytest.approx(0.11)
     assert race.boats[0].course_win_rate == 0
