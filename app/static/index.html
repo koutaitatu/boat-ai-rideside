@@ -211,6 +211,7 @@ let currentOfficialProgress=null;
 let oddsFetchInProgress=false;
 let currentOddsFresh=false;
 let currentOddsCapturedAt=null;
+function isCurrentOddsFresh(){const t=currentOddsCapturedAt?Date.parse(currentOddsCapturedAt):NaN;return currentOddsFresh&&Number.isFinite(t)&&(Date.now()-t)>=-30000&&(Date.now()-t)<=90000;}
 for(let i=1;i<=6;i++){
   heads.insertAdjacentHTML('beforeend',`<label class="boat"><input type="checkbox" value="${i}" ${i===1?'checked':''}> ${i}号艇を頭候補</label>`);
   boats.insertAdjacentHTML('beforeend',`<div class="boat"><b>${i}号艇</b><label>選手名</label><input id="name${i}" value=""><label>展示進入コース</label><input id="p${i}" type="number" min="1" max="6" step="1" placeholder="未取得可"><label>全国勝率</label><input id="r${i}" type="number" step=".01" value="0"><label>当地勝率</label><input id="l${i}" type="number" step=".01" value="0"><label>モーター2連率</label><input id="m${i}" type="number" step=".01" value="0"><label>ボート2連率</label><input id="b${i}" type="number" step=".01" value="0"><label>選手コース勝率（手入力）</label><input id="c${i}" type="number" step=".01" value="0"><label>展示タイム</label><input id="e${i}" type="number" step=".001" placeholder="未入力可"><label>展示ST</label><input id="s${i}" type="number" step=".01" placeholder="未入力可"></div>`);
@@ -1101,7 +1102,7 @@ function renderAnalysis(data){
  validRows.forEach((x,i)=>{const row=document.createElement('div');row.className='audit-row';row.innerHTML='<span>'+(i+1)+'. '+escHtml(x.ticket)+'</span><strong>'+x.odd.toFixed(1)+'倍</strong><small>逆数 '+(1/x.odd).toFixed(6)+'</small>';auditTable.append(row)});
  audit.append(auditTable);root.append(audit);
  const note=document.createElement('p');note.className='muted';note.textContent='未取得オッズ：'+(data.missing_odds_count??'—')+'点。オッズが不足する場合は判定を保留します。';root.append(note);
- const fundButton=document.createElement('button');fundButton.type='button';fundButton.className='primary';fundButton.textContent=currentOddsFresh?'資金配分に反映する':'最新オッズ未確認：資金配分はロック中';fundButton.disabled=!currentOddsFresh;fundButton.dataset.fundImport='true';fundButton.style.cssText='width:100%;margin:18px 0;padding:16px;font-size:1.05rem';fundButton.onclick=()=>{if(!currentOddsFresh){alert('BOATERSの最新120点を90秒以内に取得してから資金配分してください。');return}switchMainTab('funds');importRideSideToFunds()};root.append(fundButton);
+ const fundButton=document.createElement('button');fundButton.type='button';fundButton.className='primary';fundButton.textContent=isCurrentOddsFresh()?'資金配分に反映する':'最新オッズ未確認：資金配分はロック中';fundButton.disabled=!isCurrentOddsFresh();fundButton.dataset.fundImport='true';fundButton.style.cssText='width:100%;margin:18px 0;padding:16px;font-size:1.05rem';fundButton.onclick=()=>{if(!isCurrentOddsFresh()){currentOddsFresh=false;alert('BOATERSの最新120点を90秒以内に取得してから資金配分してください。再取得してください。');return}switchMainTab('funds');importRideSideToFunds()};root.append(fundButton);
  const details=document.createElement('details');details.className='result-detail';const summary=document.createElement('summary');summary.textContent='詳細データ（JSON）を表示';const pre=document.createElement('pre');pre.textContent=JSON.stringify(data,null,2);details.append(summary,pre);root.append(details);
 }
 async function analyze(){
@@ -1166,7 +1167,7 @@ function renderLocalBetSummary(){
 }
 let lastRideSideFundData=null;
 function importRideSideToFunds(){
- if(!currentOddsFresh){alert('最新120点のオッズを90秒以内に確認できていません。BOATERSから再取得してください。');return}
+ if(!isCurrentOddsFresh()){currentOddsFresh=false;alert('最新120点のオッズを90秒以内に確認できていません。BOATERSから再取得してください。');return}
  if(lastRideSideFundData && (String(lastRideSideFundData.venue)!==String(document.getElementById('venue').value).padStart(2,'0') || Number(lastRideSideFundData.race_no)!==Number(document.getElementById('race').value))){alert('予想作成後に競艇場またはレースが変更されています。最新オッズを再取得して予想を作り直してください。');return}
  if(!lastRideSideFundData){alert("先にAI予想タブでKRESTIVA AI予想を作成してください。");return}
  const d=lastRideSideFundData,priced=normalizeTicketRows(d.priced_candidates),candidates=normalizeTicketRows(d.rideside_candidates);
