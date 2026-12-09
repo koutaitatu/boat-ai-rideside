@@ -207,6 +207,15 @@ body.venue-picker-open{overflow:hidden}
 #venueModal .venue-modal,#venueModal .venue-modal *{pointer-events:auto}
 #venueModal button{position:relative;z-index:1;touch-action:manipulation;-webkit-tap-highlight-color:rgba(30,90,210,.18)}
 #venueModal .venue-grid{position:relative;z-index:1;pointer-events:auto}
+
+/* Large, responsive AI action button with immediate tap feedback on iOS Safari. */
+.ai-create-actions{position:relative;z-index:4;display:flex;flex-wrap:wrap;gap:10px;align-items:stretch}
+.ai-create-actions button{min-height:58px;touch-action:manipulation;-webkit-tap-highlight-color:rgba(35,91,210,.2);cursor:pointer}
+.ai-create-actions .ai-create-button{flex:1 1 230px;min-width:0;position:relative;z-index:5;padding:16px 18px;font-weight:800;line-height:1.35;white-space:normal;transition:opacity .12s ease,transform .12s ease}
+.ai-create-actions .ai-create-button:active{transform:scale(.985);filter:brightness(.94)}
+.ai-create-actions .ai-create-button.is-loading{opacity:.78;cursor:wait}
+.ai-create-actions .ai-create-button:disabled{opacity:.72;cursor:wait}
+@media(max-width:480px){.ai-create-actions .ai-create-button{flex-basis:100%;width:100%;min-height:64px;font-size:1.02rem}}
 </style></head>
 <body><div id="bootDiagnostic" style="position:sticky;top:0;z-index:10000;padding:8px 12px;background:#fff3cd;color:#664d03;border:1px solid #ffecb5;border-radius:8px;font-size:13px">KRESTIVA AIを起動しています…</div><div class="wrap">
 <div class="card brand-card"><div class="brand-lockup" aria-label="KRESTIVA AI"><svg class="brand-mark" viewBox="0 0 1000 470" role="img" aria-label="KRESTIVA AI 横長ロゴ。ゴールドのKと競艇ボート">
@@ -288,7 +297,7 @@ body.venue-picker-open{overflow:hidden}
 </section>
 
 </div>
-<div class="actions" data-panel="ai"><button class="secondary" onclick="loadLive(30000,true)">当日データを取得・最新に更新</button><button onclick="analyze()">KRESTIVA AI予想を作成</button><button class="secondary" onclick="showAll()">頭ごとの14点を確認</button></div>
+<div class="actions ai-create-actions" data-panel="ai"><button type="button" class="secondary" onclick="loadLive(30000,true)">当日データを取得・最新に更新</button><button type="button" id="createAiPredictionButton" class="ai-create-button" onclick="analyze()">KRESTIVA AI予想を作成</button><button type="button" class="secondary" onclick="showAll()">頭ごとの14点を確認</button></div>
 <div class="card" id="predictionResultSection" data-panel="ai"><h2>結果</h2><pre id="result">ここに結果が表示されます。</pre></div>
 </div>
 
@@ -1524,7 +1533,7 @@ function renderAnalysis(data){
  const fundButton=document.createElement('button');fundButton.type='button';fundButton.className='primary';fundButton.textContent=isCurrentOddsFresh()?'資金配分に反映する':'最新オッズ未確認：資金配分はロック中';fundButton.disabled=!isCurrentOddsFresh();fundButton.dataset.fundImport='true';fundButton.style.cssText='width:100%;margin:18px 0;padding:16px;font-size:1.05rem';fundButton.onclick=()=>{if(!isCurrentOddsFresh()){currentOddsFresh=false;alert('BOATERSの最新120点を90秒以内に取得してから資金配分してください。再取得してください。');return}switchMainTab('funds');importRideSideToFunds()};root.append(fundButton);
  const details=document.createElement('details');details.className='result-detail';const summary=document.createElement('summary');summary.textContent='詳細データ（JSON）を表示';const pre=document.createElement('pre');pre.textContent=JSON.stringify(data,null,2);details.append(summary,pre);root.append(details);
 }
-async function analyze(){
+async function analyzeCore(){
 const mode=document.getElementById('headMode').value;
 const ready=await ensureRaceDataLoaded(true);
 if(!ready)return;
@@ -1542,6 +1551,19 @@ if(document.getElementById('oddsMode').value==='auto'){
 const selected=getHeads();
 if(!selected.length){document.getElementById('result').textContent='頭候補を1艇以上選んでください。';return}
 const body={race:raceData(),heads:selected,odds:getOdds(),target_combined_odds:Number(document.getElementById('target').value||2)};try{const r=await fetch('/api/analyze',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});const data=await r.json();renderAnalysis(data)}catch(e){document.getElementById('result').textContent='APIに接続できません。サーバー起動を確認してください。 '+e}}
+
+async function analyze(){
+ const button=document.getElementById('createAiPredictionButton');
+ if(button?.disabled)return;
+ const original=button?.textContent||'KRESTIVA AI予想を作成';
+ if(button){button.disabled=true;button.classList.add('is-loading');button.textContent='データ確認・AI分析中…';button.setAttribute('aria-busy','true')}
+ const result=document.getElementById('result');
+ if(result)result.textContent='出走表・成績データを確認しています。準備ができ次第、AI分析を開始します…';
+ try{await analyzeCore()}
+ catch(error){if(result)result.textContent='AI分析でエラーが発生しました：'+String(error)}
+ finally{if(button){button.disabled=false;button.classList.remove('is-loading');button.textContent=original;button.removeAttribute('aria-busy')}}
+}
+
 async function showAll(){let out=[];for(let h of getHeads()){const r=await fetch('/api/rideside/'+h);const d=await r.json();out.push(`頭${h} / 軸${d.axis.join(',')} / ${d.count}点\n${d.tickets.join('\n')}`)}document.getElementById('result').textContent=out.join('\n\n')}
 
 const ODDS_BOOKMARKLET = "javascript:(()=>{let s=document.createElement('script');s.src='https://boat-ai-rideside.onrender.com/static/odds-bookmarklet.js?v=22';document.head.appendChild(s)})()";
