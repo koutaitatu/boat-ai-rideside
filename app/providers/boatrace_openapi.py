@@ -452,6 +452,16 @@ def parse_race_payload(payload: dict, stadium_no: int, race_no: int):
             local_win_rate=racer.get("local_win_rate") or 0,
             motor_win_rate=racer.get("motor_top_2_percent") or 0,
             boat_win_rate=racer.get("boat_top_2_percent") or 0,
+            # The existing JSON feed already includes the official entry-sheet
+            # 2連率/3連率 fields. Preserve them instead of scraping blocked HTML.
+            national_top2_rate=racer.get("national_top_2_percent"),
+            national_top3_rate=racer.get("national_top_3_percent"),
+            local_top2_rate=racer.get("local_top_2_percent"),
+            local_top3_rate=racer.get("local_top_3_percent"),
+            motor_top2_rate=racer.get("motor_top_2_percent"),
+            motor_top3_rate=racer.get("motor_top_3_percent"),
+            boat_top2_rate=racer.get("boat_top_2_percent"),
+            boat_top3_rate=racer.get("boat_top_3_percent"),
             # local_win_rate is not lane-specific course performance.
             # Keep course_win_rate neutral until a matching metric is available.
             course_win_rate=0,
@@ -3234,16 +3244,43 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         entry_stats_source = "BOATERS 出走表"
         entry_stats_diagnostics = getattr(self, "_boaters_entry_stats_diagnostics", {})
         if not boaters_entry_stats:
-            official_stats, official_diagnostics = await self._load_official_entry_stats(
-                venue, race_no, race_date
-            )
-            if official_stats:
-                boaters_entry_stats = official_stats
-                entry_stats_source = "BOAT RACE公式 出走表"
-            entry_stats_diagnostics = {
-                "boaters": entry_stats_diagnostics,
-                "official": official_diagnostics,
-            }
+            # The already-loaded Open API JSON feed carries official-source
+            # national/local/motor/boat 2連率 and 3連率 fields. Prefer these
+            # structured fields before attempting another blocked HTML request.
+            feed_stats = {}
+            for boat in race.boats:
+                values = {
+                    "national_top2_rate": boat.national_top2_rate,
+                    "national_top3_rate": boat.national_top3_rate,
+                    "local_top2_rate": boat.local_top2_rate,
+                    "local_top3_rate": boat.local_top3_rate,
+                    "motor_top2_rate": boat.motor_top2_rate,
+                    "motor_top3_rate": boat.motor_top3_rate,
+                    "boat_top2_rate": boat.boat_top2_rate,
+                    "boat_top3_rate": boat.boat_top3_rate,
+                }
+                if any(value is not None for value in values.values()):
+                    feed_stats[str(boat.boat)] = values
+            if len(feed_stats) == 6:
+                boaters_entry_stats = feed_stats
+                entry_stats_source = "Boatrace Open API（公式出走表データ由来）"
+                entry_stats_diagnostics = {
+                    "boaters": entry_stats_diagnostics,
+                    "official_html": "HTTP 403のため未使用",
+                    "structured_feed": {"parsed_boats": len(feed_stats)},
+                }
+            else:
+                official_stats, official_diagnostics = await self._load_official_entry_stats(
+                    venue, race_no, race_date
+                )
+                if official_stats:
+                    boaters_entry_stats = official_stats
+                    entry_stats_source = "BOAT RACE公式 出走表"
+                entry_stats_diagnostics = {
+                    "boaters": entry_stats_diagnostics,
+                    "official": official_diagnostics,
+                    "structured_feed": {"parsed_boats": len(feed_stats)},
+                }
         for boat in race.boats:
             entry_stats = boaters_entry_stats.get(str(boat.boat), {})
             for key, value in entry_stats.items():
