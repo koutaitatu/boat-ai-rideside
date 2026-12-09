@@ -88,18 +88,18 @@
       var leafNumbers=Array.prototype.slice.call(doc.querySelectorAll("body *")).filter(function(el){
         if(el.children.length)return false;
         var t=(el.textContent||"").trim().replace(/,/g,"").replace(/倍/g,"");
-        return /^\\d+(?:\\.\\d+)?$/.test(t);
+        return /^\d+(?:\.\d+)?$/.test(t);
       });
       function classLabel(el){
         var cls=typeof el.className==="string"?el.className:(el.getAttribute("class")||"");
-        return el.tagName.toLowerCase()+(cls?"."+cls.trim().replace(/\\s+/g,"."):"");
+        return el.tagName.toLowerCase()+(cls?"."+cls.trim().replace(/\s+/g,"."):"");
       }
       function numberText(el){
         return (el.textContent||el.getAttribute("data-odds")||"").replace(/,/g,"").replace(/倍/g,"").trim();
       }
       var numericButtons=Array.prototype.slice.call(doc.querySelectorAll("button")).map(function(el){
         return {el:el,value:numberText(el)};
-      }).filter(function(x){return /^\\d+(?:\\.\\d+)?$/.test(x.value)&&Number(x.value)>=1;});
+      }).filter(function(x){return /^\d+(?:\.\d+)?$/.test(x.value)&&Number(x.value)>=1;});
       var parentCounts={};
       leafNumbers.forEach(function(el){
         var p=el.parentElement,key=p?classLabel(p):"no-parent";
@@ -125,7 +125,7 @@
       var report="BOATERS DOM診断 v17\nURL="+location.href+"\ntable="+tables.length+" tr="+allRows+" td/th="+allCells+" 数字要素="+leafNumbers.length+"\n数字button="+numericButtons.length+"\n【数字要素の親】\n"+parentSummary+"\n【数字buttonの親別件数】\n"+buttonGroups+"\n【数字buttonの順番】\n"+sequenceLines.join("\n")+"\n【先頭12個の親階層】\n"+ancestry;
       var panel=document.createElement("textarea");panel.value=report;panel.setAttribute("readonly","readonly");
       panel.style.cssText="position:fixed;z-index:2147483647;inset:8px;width:calc(100% - 32px);height:70vh;background:#111;color:#fff;border:2px solid #fbbf24;border-radius:12px;padding:12px;font:12px monospace;white-space:pre;overflow:auto";
-      (document.body||document.documentElement).appendChild(panel);panel.focus();panel.select();
+      (document.body||document.documentElement).appendChild(panel);panel.focus();panel.scrollTop=0;panel.setSelectionRange(0,0);
       throw new Error("BOATERSのbutton配置を診断しました。v17の内容を送ってください。");
     }
     var badge=document.createElement("div");badge.id="boatAiOddsAutoBadge";
