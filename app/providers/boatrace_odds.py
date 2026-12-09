@@ -490,6 +490,7 @@ async def fetch_candidate_trifecta_odds(
     heads: list[int],
     timeout: float = 15.0,
     allow_official: bool = True,
+    allow_boaters: bool = True,
 ) -> dict:
     """Fetch public odds snapshots, optionally trying the official site when permitted."""
     try:
@@ -510,11 +511,14 @@ async def fetch_candidate_trifecta_odds(
     # Prefer BOATERS as requested. Its page is a separate source from the
     # BOAT RACE official site and the slower public mirrors below.
     boaters_diagnostics = []
-    boaters_result = await _fetch_boaters_odds(
-        stadium_no, race_no, heads, min(timeout, 8.0), boaters_diagnostics
-    )
-    if boaters_result and boaters_result.get("odds"):
-        return boaters_result
+    if allow_boaters:
+        boaters_result = await _fetch_boaters_odds(
+            stadium_no, race_no, heads, min(timeout, 8.0), boaters_diagnostics
+        )
+        if boaters_result and boaters_result.get("odds"):
+            return boaters_result
+    else:
+        boaters_diagnostics.append({"source": "BOATERS 3連単", "status": "skipped", "detail": "サーバー側バックグラウンド監視ではSafariセッションを使えないため、BOATERSへの直接アクセスを省略"})
 
     # BOAT RACE may reject requests from cloud hosting with HTTP 403.
     # In that case, try existing public snapshots; every fallback labels its
