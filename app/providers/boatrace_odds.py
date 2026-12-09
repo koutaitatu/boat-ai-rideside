@@ -103,7 +103,7 @@ def parse_boaters_odds_html(html: str, stadium_no: int, race_no: int, heads: lis
         for row in rows:
             for cell in row:
                 raw = cell.replace(",", "").replace("倍", "").strip()
-                if re.fullmatch(r"\\d+(?:\\.\\d+)?", raw):
+                if re.fullmatch(r"\d+(?:\.\d+)?", raw):
                     number = float(raw)
                     if number >= 1.0 and number < float("inf"):
                         values.append(number)
