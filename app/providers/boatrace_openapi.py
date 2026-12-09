@@ -1381,6 +1381,8 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             "result_pages_ok": 0, "result_not_published": 0,
             "missing_trifecta": 0, "invalid_ticket_data": 0,
             "unsupported_venue": 0, "request_errors": 0,
+            "http_status_errors": 0, "timeout_errors": 0,
+            "last_error_type": None, "last_http_status": None,
         }
         fetched = settled = 0
         settlements = []
@@ -1464,8 +1466,20 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                             "payout": payout,
                             "settlement_source": "BOATERS",
                         })
+                except httpx.HTTPStatusError as exc:
+                    diagnostics["request_errors"] += 1
+                    diagnostics["http_status_errors"] += 1
+                    diagnostics["last_error_type"] = type(exc).__name__
+                    diagnostics["last_http_status"] = int(exc.response.status_code)
+                    logger.warning("BOATERS_FUND_SETTLEMENT_HTTP_FAILED key=%s status=%s", record_key, exc.response.status_code)
+                except httpx.TimeoutException as exc:
+                    diagnostics["request_errors"] += 1
+                    diagnostics["timeout_errors"] += 1
+                    diagnostics["last_error_type"] = type(exc).__name__
+                    logger.warning("BOATERS_FUND_SETTLEMENT_TIMEOUT key=%s", record_key)
                 except (httpx.HTTPError, ValueError, TypeError, sqlite3.Error) as exc:
                     diagnostics["request_errors"] += 1
+                    diagnostics["last_error_type"] = type(exc).__name__
                     logger.warning("BOATERS_FUND_SETTLEMENT_FAILED key=%s error=%s", record_key, type(exc).__name__)
         return {"fetched": fetched, "settled": settled, "settlements": settlements,
                 "diagnostics": diagnostics, "source": "BOATERS"}
