@@ -76,8 +76,10 @@ class _BoatersTableParser(HTMLParser):
         import re
 
         def lane_number(value):
-            text = str(value or "").strip().translate(str.maketrans("０１２３４５６７８９", "0123456789"))
-            match = re.fullmatch(r"([1-6])(?:号艇|コース)?", text)
+            text = str(value or "").strip().replace(" ", "").replace("　", "")
+            text = text.translate(str.maketrans("０１２３４５６７８９", "0123456789"))
+            text = text.translate(str.maketrans({"一":"1","二":"2","三":"3","四":"4","五":"5","六":"6"}))
+            match = re.fullmatch(r"([1-6])(?:号艇|艇番|艇|枠番|枠|コース)?", text)
             return int(match.group(1)) if match else None
 
         def numeric(value):
@@ -102,13 +104,16 @@ class _BoatersTableParser(HTMLParser):
         result = {str(boat): {} for boat in range(1, 7)}
         for header_index, row in enumerate(self.rows):
             labels = [str(cell).strip() for cell in row]
-            lane_index = next((i for i, label in enumerate(labels) if "枠" in label), None)
-            time_index = next((i for i, label in enumerate(labels) if "展示" in label and "タイム" in label), None)
+            normalized_labels = [str(label).strip().replace(" ", "").replace("　", "") for label in labels]
+            lane_index = next((i for i, label in enumerate(normalized_labels)
+                               if "枠" in label or "艇番" in label or label == "艇"), None)
+            time_index = next((i for i, label in enumerate(normalized_labels)
+                               if "展示" in label and ("タイム" in label or "時計" in label)), None)
             if lane_index is None or time_index is None:
                 continue
-            course_index = next((i for i, label in enumerate(labels) if "進入" in label or "コース" in label), None)
-            weight_index = next((i for i, label in enumerate(labels) if "体重" in label), None)
-            tilt_index = next((i for i, label in enumerate(labels) if "チルト" in label), None)
+            course_index = next((i for i, label in enumerate(normalized_labels) if "進入" in label or "コース" in label), None)
+            weight_index = next((i for i, label in enumerate(normalized_labels) if "体重" in label), None)
+            tilt_index = next((i for i, label in enumerate(normalized_labels) if "チルト" in label), None)
             for data_row in self.rows[header_index + 1:]:
                 if max(lane_index, time_index) >= len(data_row):
                     continue
@@ -135,8 +140,11 @@ class _BoatersTableParser(HTMLParser):
 
         for header_index, row in enumerate(self.rows):
             labels = [str(cell).strip() for cell in row]
-            lane_index = next((i for i, label in enumerate(labels) if "枠" in label), None)
-            st_index = next((i for i, label in enumerate(labels) if label == "ST" or label.endswith(" ST")), None)
+            normalized_labels = [str(label).strip().replace(" ", "").replace("　", "").upper() for label in labels]
+            lane_index = next((i for i, label in enumerate(normalized_labels)
+                               if "枠" in label or "艇番" in label or label == "艇"), None)
+            st_index = next((i for i, label in enumerate(normalized_labels)
+                             if label == "ST" or label.endswith("ST") or "スタート" in label), None)
             if lane_index is None or st_index is None:
                 continue
             for data_row in self.rows[header_index + 1:]:
