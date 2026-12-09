@@ -69,7 +69,7 @@ async def _background_odds_worker():
                 provider.delete_odds_watch(race_date, venue_no, race_no)
                 continue
             try:
-                snapshot = await fetch_candidate_trifecta_odds(str(venue_no), race_no, watch["heads"], timeout=8.0, allow_official=False)
+                snapshot = await fetch_candidate_trifecta_odds(str(venue_no), race_no, watch["heads"], timeout=8.0, allow_official=False, allow_boaters=False)
                 fresh_odds = snapshot.get("odds") or {}
                 fresh_count = len(fresh_odds)
                 # Never replace a valid 120-point Safari snapshot with an empty
