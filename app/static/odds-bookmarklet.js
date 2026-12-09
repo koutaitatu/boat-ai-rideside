@@ -29,7 +29,7 @@
         return {cell:cell,value:/^\d+(?:\.\d+)?$/.test(raw)?Number(raw):null};
       }).filter(function(x){return x.value!==null;});
     }
-    function extract(doc){
+    function extract(doc,quiet){
       var odds={};
       var direct=Array.prototype.slice.call(doc.querySelectorAll("td.oddsPoint,[class*='odds-point'],[data-odds]"));
       var directValues=direct.map(function(el){var v=Number((el.textContent||el.getAttribute("data-odds")||"").replace(/,/g,"").replace(/倍/g,"").trim());return v;}).filter(function(v){return Number.isFinite(v)&&v>=1;});
@@ -143,6 +143,7 @@
         for(var depth=0;node&&depth<5;depth++,node=node.parentElement)chain.push(classLabel(node));
         return (i+1)+":"+x.value+" | "+chain.join(" > ");
       }).join("\n");
+      if(quiet)throw new Error("再取得ページから120点を抽出できません（BOATERSの画面構成または読み込みを確認してください）");
       var report="BOATERS DOM診断 v21\nURL="+location.href+"\ntable="+tables.length+" tr="+allRows+" td/th="+allCells+" 数字要素="+leafNumbers.length+"\n数字button="+numericButtons.length+"\n【数字要素の親】\n"+parentSummary+"\n【数字buttonの親別件数】\n"+buttonGroups+"\n【数字buttonの順番】\n"+sequenceLines.join("\n")+"\n【先頭12個の親階層】\n"+ancestry;
       var panel=document.createElement("textarea");panel.value=report;panel.setAttribute("readonly","readonly");
       panel.style.cssText="position:fixed;z-index:2147483647;inset:8px;width:calc(100% - 32px);height:70vh;background:#111;color:#fff;border:2px solid #fbbf24;border-radius:12px;padding:12px;font:12px monospace;white-space:pre;overflow:auto";
@@ -200,28 +201,65 @@
     function pollFreshPage(){
       if(pollBusy)return;
       pollBusy=true;
-      badge.textContent="KRESTIVA AI：表示中のBOATERSオッズを確認中…";
-      try{
-        // Read the already-hydrated live page. A detached fetch() document does not
-        // contain BOATERS' client-rendered Chakra buttons and can trigger the DOM diagnostic.
-        var odds=extract(document);
-        if(Object.keys(odds).length!==120)throw new Error("表示中の画面から120点を確認できません");
-        var sig=signature(odds);
-        var changed=sig!==lastSentSignature;
-        send(odds,"BOATERS Safari表示中データ再送信").then(function(){
-          lastSentSignature=sig;
-          badge.textContent=changed
-            ? "KRESTIVA AI：120/120点オッズ変更を再送信・"+new Date().toLocaleTimeString()
-            : "KRESTIVA AI：120/120点再送信・表示中オッズに変化なし・"+new Date().toLocaleTimeString();
-        }).catch(function(e){
-          badge.textContent="KRESTIVA AI：再送信失敗 "+e.message;
-        }).finally(function(){pollBusy=false;});
-      }catch(e){
-        badge.textContent="KRESTIVA AI：再確認失敗 "+e.message;
+      badge.textContent="KRESTIVA AI：BOATERSの最新ページを別画面で再取得中…";
+      var frame=document.createElement("iframe");
+      var started=Date.now(),checkTimer=null,timeoutTimer=null,finished=false;
+      frame.setAttribute("aria-hidden","true");
+      frame.title="KRESTIVA AI odds refresh";
+      // Keep the live BOATERS tab untouched. Load a fresh same-origin copy so
+      // the site's client-rendered odds buttons can hydrate before extraction.
+      frame.style.cssText="position:fixed;left:-10000px;top:0;width:390px;height:844px;opacity:0.01;pointer-events:none;border:0";
+      function finish(message,isError){
+        if(finished)return;
+        finished=true;
+        if(checkTimer)clearInterval(checkTimer);
+        if(timeoutTimer)clearTimeout(timeoutTimer);
+        if(frame.parentNode)frame.parentNode.removeChild(frame);
         pollBusy=false;
+        if(message)badge.textContent=message;
+      }
+      function checkFreshFrame(){
+        if(finished)return;
+        try{
+          var freshDoc=frame.contentDocument;
+          if(!freshDoc||!freshDoc.body)return;
+          var odds=extract(freshDoc,true);
+          if(Object.keys(odds).length!==120)return;
+          var sig=signature(odds);
+          var changed=sig!==lastSentSignature;
+          if(checkTimer)clearInterval(checkTimer);
+          badge.textContent="KRESTIVA AI：最新120点を取得・送信中…";
+          send(odds,"BOATERS Safari最新ページ再取得").then(function(){
+            lastSentSignature=sig;
+            finish(changed
+              ? "KRESTIVA AI：最新120/120点を取得・オッズ変更を送信・"+new Date().toLocaleTimeString()
+              : "KRESTIVA AI：最新120/120点を再取得・オッズ変化なし・"+new Date().toLocaleTimeString(),false);
+          }).catch(function(e){
+            finish("KRESTIVA AI：最新オッズ送信失敗 "+e.message,true);
+          });
+        }catch(e){
+          // React/Chakra odds buttons may appear shortly after the iframe load event.
+          if(Date.now()-started>15000)finish("KRESTIVA AI：最新ページの解析失敗 "+e.message,true);
+        }
+      }
+      frame.onload=function(){
+        checkFreshFrame();
+        checkTimer=setInterval(checkFreshFrame,500);
+      };
+      frame.onerror=function(){finish("KRESTIVA AI：最新ページの再取得に失敗しました",true);};
+      timeoutTimer=setTimeout(function(){
+        finish("KRESTIVA AI：15秒以内に最新120点を取得できません。表示中のデータは更新扱いにしません。",true);
+      },20000);
+      try{
+        var freshUrl=new URL(location.href);
+        freshUrl.searchParams.set("_krestiva_refresh",String(Date.now()));
+        frame.src=freshUrl.toString();
+        (document.body||document.documentElement).appendChild(frame);
+      }catch(e){
+        finish("KRESTIVA AI：再取得開始失敗 "+e.message,true);
       }
     }
-    sendCurrent(document).then(function(){
+        sendCurrent(document).then(function(){
       window.__boatAiOddsTimer=setInterval(pollFreshPage,30000);
       alert("BOATERSの120点をKRESTIVA AIへ送信しました。資金配分へ移るときは「戻る」ではなく、画面上部の「KRESTIVA AIを別タブで開く」を押してください。BOATERSのタブを残したままKRESTIVA AIを別タブで開けます。30秒ごとの確認はBOATERSタブが動作している間だけです。iPhone Safariがバックグラウンドのタブを休止すると更新も止まる場合があります。Safariを閉じたりBOATERSタブを移動すると停止します。投票直前は更新時刻と公式オッズを確認してください。");
     }).catch(function(e){
