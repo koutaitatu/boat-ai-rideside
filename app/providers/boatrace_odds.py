@@ -259,6 +259,88 @@ BOATERS_RACE_SLUGS = {
 }
 
 
+BOATRACE_OPEN_API_BASE_URL = "https://boatraceopenapi.github.io/api/v1"
+
+
+def parse_boatrace_open_api_odds_payload(
+    payload: dict,
+    stadium_no: int,
+    race_no: int,
+    heads: list[int],
+    full_market: bool = False,
+) -> dict | None:
+    """Parse the public Boatrace Open API's nested trifecta odds when present."""
+    today = datetime.now(ZoneInfo("Asia/Tokyo")).date().isoformat()
+    try:
+        race = payload["programs"]["stadiums"][str(stadium_no)]["races"][str(race_no)]
+        if race.get("date") != today:
+            return None
+        raw = race["odds"]["trifecta"]
+    except (KeyError, TypeError, AttributeError):
+        return None
+    if not isinstance(raw, dict):
+        return None
+
+    candidates = TRIFECTA_ORDER if full_market else candidate_tickets(heads)
+    selected = {}
+    for ticket in candidates:
+        first, second, third = ticket.split("-")
+        try:
+            value = float(raw[first][second][third])
+        except (KeyError, TypeError, ValueError, AttributeError):
+            continue
+        if 1.0 <= value < float("inf"):
+            selected[ticket] = value
+    if not selected:
+        return None
+
+    fetched_at = datetime.now(ZoneInfo("Asia/Tokyo")).isoformat(timespec="seconds")
+    return {
+        "venue": f"{stadium_no:02d}",
+        "race_no": race_no,
+        "date": today.replace("-", ""),
+        "fetched_at": fetched_at,
+        "race_odds_at": None,
+        "source": "Boatrace Open API odds mirror (unofficial)",
+        "candidate_count": len(candidates),
+        "priced_ticket_count": len(selected),
+        "missing_odds_count": len(candidates) - len(selected),
+        "odds": selected,
+        "warning": "非公式の公開APIから取得したスナップショットです。約10分間隔の更新で、反映に10〜20分程度かかる場合があります。投票直前に公式オッズを確認してください。",
+    }
+
+
+async def _fetch_boatrace_open_api_odds(
+    stadium_no: int,
+    race_no: int,
+    heads: list[int],
+    timeout: float,
+    diagnostics: list | None = None,
+    full_market: bool = False,
+) -> dict | None:
+    today = datetime.now(ZoneInfo("Asia/Tokyo")).strftime("%Y%m%d")
+    url = f"{BOATRACE_OPEN_API_BASE_URL}/{today[:4]}/{today}.json"
+    try:
+        async with httpx.AsyncClient(timeout=timeout, follow_redirects=True) as client:
+            response = await client.get(url)
+            response.raise_for_status()
+            payload = response.json()
+    except (httpx.HTTPError, ValueError) as exc:
+        if diagnostics is not None:
+            diagnostics.append({"source": "Boatrace Open API", "status": "error", "detail": str(exc)[:240]})
+        return None
+    result = parse_boatrace_open_api_odds_payload(
+        payload, stadium_no, race_no, heads, full_market=full_market
+    )
+    if diagnostics is not None:
+        diagnostics.append({
+            "source": "Boatrace Open API",
+            "status": "success" if result else "no_data",
+            "detail": f"{result['priced_ticket_count']}/{result['candidate_count']}点取得" if result else "対象レースの3連単オッズなし",
+        })
+    return result
+
+
 ODDS_ARCHIVE_BASE_URL = "https://lamrongol.github.io/BoatraceOdds/v3"
 
 def parse_lamrongol_odds_payload(
@@ -566,6 +648,7 @@ async def fetch_candidate_trifecta_odds(
         for item in boaters_diagnostics
     ]
     fallback_sources = [
+        ("Boatrace Open API（約10分更新）", _fetch_boatrace_open_api_odds),
         ("公開ミラー（配信元の定期更新）", _fetch_published_odds),
         ("BoatraceOdds v3（約30分更新）", _fetch_lamrongol_odds),
     ]
