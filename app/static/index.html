@@ -940,39 +940,45 @@ async function chooseAiHeads(){
   const status=document.getElementById('headStatus');
   const current=raceData().boats;
   const named=current.filter(b=>String(b.racer||'').trim()).length;
-  const withStats=current.filter(b=>[b.racer_win_rate,b.local_win_rate,b.motor_win_rate,b.boat_win_rate].some(v=>Number(v)>0)).length;
-  if(named!==6 || withStats!==6){
+  const statFields=['racer_win_rate','local_win_rate','motor_win_rate','boat_win_rate','course_win_rate'];
+  const liveFields=['exhibition_time','start_timing'];
+  const availableStats=current.filter(b=>statFields.some(k=>Number(b[k])>0)).length;
+  const availableLive=current.filter(b=>liveFields.some(k=>b[k]!==null&&b[k]!==undefined&&Number.isFinite(Number(b[k]))&&(k!=='start_timing'||Number(b[k])>=0))).length;
+  const rankingFields=[...statFields,...liveFields];
+  const hasSignal=rankingFields.some(key=>{
+    const values=current.map(b=>b[key]).filter(v=>v!==null&&v!==undefined&&Number.isFinite(Number(v))&&(key!=='start_timing'||Number(v)>=0)).map(Number);
+    return values.length>=2&&new Set(values).size>1;
+  });
+  if(!hasSignal){
     setHeadChecks([]);
-    status.textContent='データ不足のためAI選定を停止：選手名 '+named+'/6、成績データ '+withStats+'/6。先に「当日データを取得」を再実行してください。';
+    status.textContent='AI選定を保留：6艇の成績・展示タイム・STに比較可能な実データがありません。先に「当日データを取得・最新に更新」を実行し、取得結果を確認してください。';
     const panel=document.getElementById('scenarioStatus');
-    if(panel) panel.innerHTML='<strong>展開確率（AI参考推定）</strong><p class="muted">6艇すべての選手名と成績データがそろっていないため算出を停止しました。欠損データを同点として扱いません。</p>';
+    if(panel)panel.innerHTML='<strong>展開確率（AI参考推定）</strong><p class="muted">比較できる実データがないため算出していません。未取得値を補完・推測していません。</p>';
     return [];
   }
-  status.textContent='AIが6艇を分析中...';
+  status.textContent='AIが6艇を分析中...（選手名 '+named+'/6・成績 '+availableStats+'/6・展示/ST '+availableLive+'/6）';
   try{
     const count=Number(document.getElementById('aiCount').value||2);
     const controller=new AbortController();
     const timeoutId=setTimeout(()=>controller.abort(),75000);
     let response;
-    try{
-      response=await fetch('/api/rank?count='+count,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(raceData()),signal:controller.signal});
-    }finally{clearTimeout(timeoutId)}
+    try{response=await fetch('/api/rank?count='+count,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(raceData()),signal:controller.signal})}
+    finally{clearTimeout(timeoutId)}
     const data=await response.json();
-    if(!response.ok) throw new Error(data.detail||'AI選定に失敗しました');
-    setHeadChecks(data.recommended_heads);
-    if(!data.recommended_heads || data.recommended_heads.length===0){
-      status.textContent=data.note||'入力データに差がないため、AI選定を保留しました。';
-      const scenarioPanel=document.getElementById('scenarioStatus');
-      if(scenarioPanel) scenarioPanel.innerHTML='<strong>展開確率（AI参考推定）</strong><p class="muted">データ不足のため算出を保留しています。6艇の成績・展示タイム・STを確認してください。</p>';
+    if(!response.ok)throw new Error(data.detail||'AI選定に失敗しました');
+    setHeadChecks(data.recommended_heads||[]);
+    if(!data.recommended_heads||data.recommended_heads.length===0){
+      status.textContent=data.note||'比較可能なデータが不足しているため、AI選定を保留しました。';
+      const panel=document.getElementById('scenarioStatus');
+      if(panel)panel.innerHTML='<strong>展開確率（AI参考推定）</strong><p class="muted">有効な比較データが不足しているため算出を保留しています。</p>';
       return [];
     }
-    const ranks=data.boat_ranking.map((x,i)=>(i+1)+'位 '+x.boat+'号艇（'+x.score_percent+'点）').join(' / ');
-    status.textContent='AI選定：'+data.recommended_heads.join('・')+'号艇。評価順位：'+ranks+'。'+data.note;
-    const scenario=data.scenario_probabilities;
-    const scenarioPanel=document.getElementById('scenarioStatus');
-    if(scenario && scenarioPanel){
-      const renderGroup=(label,items)=>'<div style="margin-top:10px"><b>'+label+'</b>'+items.slice().sort((a,b)=>b.probability-a.probability).map(x=>'<p style="margin:6px 0">'+x.boat+'号艇：<b>'+x.probability+'%</b></p>').join('')+'</div>';
-      scenarioPanel.innerHTML='<strong>展開確率（AI参考推定）</strong><p>1号艇の逃げ：<b>'+scenario.escape+'%</b></p>'+renderGroup('差し',scenario.sashi)+renderGroup('まくり',scenario.makuri)+renderGroup('まくり差し',scenario.makuri_sashi)+'<p class="muted">'+scenario.note+'</p>';
+    const ranks=(data.boat_ranking||[]).map((x,i)=>(i+1)+'位 '+x.boat+'号艇（'+x.score_percent+'点）').join(' / ');
+    status.textContent='AI選定：'+data.recommended_heads.join('・')+'号艇。評価順位：'+ranks+'。'+data.note+' 使用データ：成績 '+availableStats+'/6、展示/ST '+availableLive+'/6。';
+    const scenario=data.scenario_probabilities,panel=document.getElementById('scenarioStatus');
+    if(scenario&&panel){
+      const group=(label,items)=>'<div style="margin-top:10px"><b>'+label+'</b>'+items.slice().sort((x,y)=>y.probability-x.probability).map(x=>'<p style="margin:6px 0">'+x.boat+'号艇：<b>'+x.probability+'%</b></p>').join('')+'</div>';
+      panel.innerHTML='<strong>展開確率（AI参考推定）</strong><p>1号艇の逃げ：<b>'+scenario.escape+'%</b></p>'+group('差し',scenario.sashi)+group('まくり',scenario.makuri)+group('まくり差し',scenario.makuri_sashi)+'<p class="muted">'+scenario.note+'</p>';
     }
     return data.recommended_heads;
   }catch(e){status.textContent=e.name==='AbortError'?'AI選定が75秒でタイムアウトしました。サーバー応答を確認してください。':'AI選定エラー：'+e.message;throw e}
