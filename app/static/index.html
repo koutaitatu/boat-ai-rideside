@@ -1255,6 +1255,7 @@ async function loadOdds(skipHeadSelection=false){
     const lines=Object.entries(data.odds||{}).map(([ticket,odd])=>ticket+'='+odd);
     if(!lines.length) throw new Error('対象買い目のオッズが取得できませんでした');
     document.getElementById('odds').value=lines.join('\n');
+    renderOddsBoard(data.odds||{});
     const totalLine=data.official_total_count!=null?'公式オッズ取得：'+data.official_total_count+'/120点。':'公式全120点の取得数：未確認（取得元の対象買い目のみ確認）。';
     const ageLabel=Number.isFinite(Number(data.age_seconds))?'／データ経過 '+Math.floor(Number(data.age_seconds)/60)+'分'+(Number(data.age_seconds)%60)+'秒':'';
     const freshnessLabel=data.freshness==='stale_or_unknown'?'【古い可能性あり・投票判断に使わないでください】':'';
@@ -1319,7 +1320,7 @@ function renderOddsBoard(odds){
  root.hidden=!oddsBoardRows.length;
  const info=document.getElementById('oddsBoardInfo');
  if(info)info.textContent=currentOddsRaceLabel()+'｜取得オッズ';
- const count=document.getElementById('oddsBoardCount');if(count)count.textContent=oddsBoardRows.length+'/120点';
+ const count=document.getElementById('oddsBoardCount');if(count)count.textContent=oddsBoardRows.length+'点';
  setOddsSort(oddsBoardSort);
 }
 function setOddsSort(mode){
