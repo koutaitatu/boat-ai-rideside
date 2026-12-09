@@ -30,6 +30,14 @@ app.add_middleware(CORSMiddleware, allow_origins=["https://boaters-boatrace.com"
 app.mount("/static", StaticFiles(directory=BASE / "static"), name="static")
 provider = BoatRaceOpenAPIProvider()
 
+_finished_results_import_task = None
+
+async def _run_finished_results_import(date):
+    try:
+        await provider.import_finished_results(date)
+    except Exception as exc:
+        provider._finished_results_import_status.update({"running": False, "stage": "エラー", "message": "結果の取得・保存に失敗しました。", "error": str(exc)[:300]})
+
 
 def _build_feature_evidence(race, ranking):
     """Capture the exact raw inputs and provisional score used for this prediction."""
@@ -666,12 +674,19 @@ async def venue_race_statistics(venue: str, race_no: int):
         raise HTTPException(status_code=502, detail=str(exc)) from exc
 
 @app.post("/api/results/import-finished")
-async def import_finished_race_results(date: str | None = None):
-    """Import every available completed-race result for one date and evaluate saved predictions."""
-    try:
-        return await provider.import_finished_results(date)
-    except ProviderNotConfigured as exc:
-        raise HTTPException(status_code=502, detail=str(exc)) from exc
+async def start_import_finished_race_results(date: str | None = None):
+    """Start a background import so the client can display real progress."""
+    global _finished_results_import_task
+    if _finished_results_import_task and not _finished_results_import_task.done():
+        return {"started": True, "already_running": True}
+    _finished_results_import_task = asyncio.create_task(_run_finished_results_import(date))
+    return {"started": True, "already_running": False}
+
+
+@app.get("/api/results/import-finished/status")
+async def finished_race_results_import_status():
+    """Return progress for the current all-venue results import."""
+    return provider._finished_results_import_status
 
 
 @app.get("/api/venue/{venue}/races/today")
