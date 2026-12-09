@@ -145,7 +145,7 @@
       var count=Object.keys(odds).length;
       var payload={date:date,venue:venue,race_no:raceNo,odds:odds,source:source};
       return fetch("https://boat-ai-rideside.onrender.com/api/odds/safari-import",{
-        method:"POST",mode:"no-cors",headers:{"Content-Type":"text/plain;charset=UTF-8"},body:JSON.stringify(payload)
+        method:"POST",mode:"cors",headers:{"Content-Type":"text/plain;charset=UTF-8"},body:JSON.stringify(payload)
       }).then(function(){badge.textContent="KRESTIVA AI："+source+" "+count+"/120点の送信要求を送出しました。サーバー受理はKRESTIVA AI側で確認してください。"+label;});
     }
     function sendCurrent(){
