@@ -206,8 +206,8 @@ class _BoatersTableParser(HTMLParser):
             if not row or "3連単" not in str(row[0]).replace(" ", ""):
                 continue
             row_text = " ".join(str(cell) for cell in row)
-            combo_match = re.search(r"(?<![0-9])([1-6])\\s*[-－ー―−]\\s*([1-6])\\s*[-－ー―−]\\s*([1-6])(?![0-9])", row_text)
-            payout_match = re.search(r"([0-9][0-9,]*)\\s*円", row_text)
+            combo_match = re.search(r"(?<![0-9])([1-6])\s*[-－ー―−]\s*([1-6])\s*[-－ー―−]\s*([1-6])(?![0-9])", row_text)
+            payout_match = re.search(r"([0-9][0-9,]*)\s*円", row_text)
             if not combo_match or not payout_match:
                 continue
             combo = "-".join(combo_match.groups())
@@ -1410,7 +1410,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                         if not isinstance(ticket, dict):
                             valid = False
                             break
-                        combination = re.sub(r"\\s+", "", str(ticket.get("ticket") or ""))
+                        combination = re.sub(r"\s+", "", str(ticket.get("ticket") or ""))
                         if not re.fullmatch(r"[1-6]-[1-6]-[1-6]", combination) or len(set(combination.split("-"))) != 3:
                             valid = False
                             break
