@@ -498,7 +498,8 @@ def get_safari_imported_odds(
     odds_data = snapshot["odds"] if snapshot else (persisted or {}).get("odds", {})
     fetched_at = snapshot["fetched_at"] if snapshot else (persisted or {}).get("fetched_at")
     if not odds_data:
-        return {"available": False, "source": "Safari連携", "odds": {}}
+        return {"available": False, "source": "Safari連携", "odds": {},
+                "requested_date": selected_date, "server_date": today}
     try:
         observed_dt = datetime.fromisoformat(str(fetched_at)) if fetched_at else None
         if observed_dt and observed_dt.tzinfo is None:
@@ -510,6 +511,7 @@ def get_safari_imported_odds(
         return {"available": False, "stale": True, "age_seconds": age_seconds,
                 "priced_ticket_count": 0, "official_total_count": len(odds_data),
                 "source": "BOATERS Safari連携", "odds": {},
+                "requested_date": selected_date, "server_date": today,
                 "warning": "最新120点の取得から90秒を超えています。資金配分には使用できません。"}
 
     candidates = candidate_tickets(heads)
@@ -521,6 +523,8 @@ def get_safari_imported_odds(
         "venue": f"{stadium_no:02d}",
         "race_no": race_no,
         "date": selected_date,
+        "requested_date": selected_date,
+        "server_date": today,
         "historical": historical,
         "fetched_at": fetched_at,
         "captured_at": fetched_at,
