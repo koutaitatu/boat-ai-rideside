@@ -740,9 +740,16 @@ function closeVenuePicker(){
 }
 document.addEventListener('keydown',event=>{if(event.key==='Escape')closeVenuePicker()});
 
+let oddsAutoRefreshTimer=null;
 function switchMainTab(name){
   document.querySelectorAll(".main-tab").forEach(button=>button.classList.toggle("active",button.dataset.tab===name));
   document.querySelectorAll("[data-panel]").forEach(panel=>{panel.hidden=panel.dataset.panel!==name});
+  if(oddsAutoRefreshTimer){clearInterval(oddsAutoRefreshTimer);oddsAutoRefreshTimer=null;}
+  if(name==="odds"){
+    // Fetch as soon as the odds tab opens, then refresh while this tab remains active.
+    loadOdds(true);
+    oddsAutoRefreshTimer=setInterval(()=>loadOdds(true),30000);
+  }
   window.scrollTo({top:0,behavior:"smooth"});
 }
 let racePage=1;
@@ -1560,10 +1567,10 @@ function openOfficialOddsPage(){
 async function loadOdds(skipHeadSelection=false){
   if(oddsFetchInProgress) return false;
   currentOddsFresh=false;currentOddsCapturedAt=null;setOddsCapturedAt(null,'取得中');
-  const headMode=document.getElementById('headMode').value;
-  if(!skipHeadSelection && headMode==='auto'){try{await chooseAiHeads()}catch(e){return false}}
+  // Full-market odds contain all 120 combinations, so odds retrieval must not
+  // depend on AI head selection. Keep chosen heads when present; otherwise use all six.
   const selected=getHeads();
-  if(!selected.length){document.getElementById('oddsStatus').textContent='先に頭候補を1艇以上選んでください。';return false}
+  if(!selected.length)selected=[1,2,3,4,5,6];
   const watchVenue=Number(document.getElementById('venue').value);
   const watchRace=Number(document.getElementById('race').value);
   const watchDate=(document.getElementById('raceDate').value||localDateString()).replaceAll('-','');
