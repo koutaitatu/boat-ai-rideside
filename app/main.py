@@ -168,12 +168,26 @@ def rank(
         provider.save_race_prediction, req, ranking, scenarios, heads=recommended_heads,
         feature_evidence=_build_feature_evidence(req, ranking)
     )
+    coverage = {
+        "exhibition": sum(1 for boat in req.boats if boat.exhibition_time is not None),
+        "start_timing": sum(1 for boat in req.boats if boat.start_timing is not None and boat.start_timing >= 0),
+        "racer_win_rate": sum(1 for boat in req.boats if boat.racer_win_rate > 0),
+        "motor_win_rate": sum(1 for boat in req.boats if boat.motor_win_rate > 0),
+        "course_win_rate": sum(1 for boat in req.boats if boat.course_win_rate > 0),
+        "total_boats": 6,
+    }
+    coverage_note = (
+        "展示・STのどちらかに未入力艇があります。未入力値は推測せず中立扱いのため、候補順位は暫定です。"
+        if coverage["exhibition"] < 6 or coverage["start_timing"] < 6 else
+        "展示タイム・STは6艇分そろっています。"
+    )
     return {
         "boat_ranking": ranking,
         "scenario_probabilities": scenarios,
         "recommended_heads": recommended_heads,
         "selection_limit": count,
-        "note": note
+        "data_coverage": coverage,
+        "note": note + " " + coverage_note
     }
 
 @app.post("/api/analyze")
@@ -186,6 +200,21 @@ def analyze(req: AnalyzeRequest):
     priced = priced_tickets(candidates, req.odds)
     total = round(combined_odds(priced), 4) if priced else None
     missing_odds = len(candidates) - len(priced)
+    score_by_boat = {int(row["boat"]): float(row["score"]) for row in ranking}
+    odds_by_ticket = priced
+    ticket_priority = []
+    for ticket in candidates:
+        head, second, third = (int(part) for part in ticket.split("-"))
+        priority_score = score_by_boat.get(second, 0.0) + score_by_boat.get(third, 0.0)
+        ticket_priority.append({
+            "ticket": ticket,
+            "priority_score": round(priority_score, 5),
+            "second_score": round(score_by_boat.get(second, 0.0) * 100, 1),
+            "third_score": round(score_by_boat.get(third, 0.0) * 100, 1),
+            "odds": odds_by_ticket.get(ticket),
+            "odds_available": ticket in odds_by_ticket,
+        })
+    ticket_priority.sort(key=lambda item: (-item["priority_score"], item["ticket"]))
     by_boat = {b.boat: b for b in req.race.boats}
     exhibition_values = sorted(
         [b for b in req.race.boats if b.exhibition_time is not None],
@@ -286,6 +315,8 @@ def analyze(req: AnalyzeRequest):
         "heads": req.heads,
         "axis_by_head": {str(h): list(right_axis(h)) for h in req.heads},
         "rideside_candidates": candidates,
+        "ticket_priority": ticket_priority,
+        "ticket_priority_note": "2着・3着候補の暫定総合スコア合計による表示順です。的中確率・期待値ではなく、買い目を削除するものでもありません。",
         "candidate_count": len(candidates),
         "priced_candidates": priced,
         "priced_ticket_count": len(priced),
