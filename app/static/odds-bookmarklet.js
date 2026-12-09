@@ -163,7 +163,17 @@
     (document.body||document.documentElement).appendChild(appLink);
     function send(odds,label){
       var count=Object.keys(odds).length;
-      var payload={date:date,venue:venue,race_no:raceNo,odds:odds,source:source,captured_at:new Date().toISOString()};
+      var capturedAt=new Date().toISOString();
+      var pageText=(document.body&&document.body.innerText)||"";
+      var timeMatch=pageText.match(/オッズ更新時刻\s*[：:]\s*(\d{1,2}):(\d{2})/);
+      var oddsUpdatedAt=null;
+      if(timeMatch){
+        var hh=Number(timeMatch[1]),mm=Number(timeMatch[2]);
+        if(hh>=0&&hh<=23&&mm>=0&&mm<=59){
+          oddsUpdatedAt=date.slice(0,4)+"-"+date.slice(4,6)+"-"+date.slice(6,8)+"T"+String(hh).padStart(2,"0")+":"+String(mm).padStart(2,"0")+":00+09:00";
+        }
+      }
+      var payload={date:date,venue:venue,race_no:raceNo,odds:odds,source:source,captured_at:capturedAt,odds_updated_at:oddsUpdatedAt};
       return fetch("https://boat-ai-rideside.onrender.com/api/odds/safari-import",{
         method:"POST",mode:"cors",headers:{"Content-Type":"text/plain;charset=UTF-8"},body:JSON.stringify(payload)
       }).then(function(response){
