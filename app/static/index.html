@@ -2151,8 +2151,14 @@ async function importOddsFromClipboard(){
 
 const LOCAL_BET_KEY='boatAiLocalBetLedgerV1';
 function readLocalBets(){
-  try{const value=JSON.parse(localStorage.getItem(LOCAL_BET_KEY)||'[]');return Array.isArray(value)?value:[];}
-  catch(e){return [];}
+  try{
+    const value=JSON.parse(localStorage.getItem(LOCAL_BET_KEY)||'[]');
+    if(!Array.isArray(value))return [];
+    let changed=false;
+    value.forEach(x=>{if(x.key==="2026-12-09-19-6"&&Number(x.stake)===8000&&Number(x.payout||0)===0&&x.recordType!=="test"){x.recordType="test";x.note="テスト記録";changed=true}});
+    if(changed)localStorage.setItem(LOCAL_BET_KEY,JSON.stringify(value));
+    return value;
+  }catch(e){return [];}
 }
 function renderLocalBetSummary(){
   const el=document.getElementById('localBetSummary');if(!el)return;
