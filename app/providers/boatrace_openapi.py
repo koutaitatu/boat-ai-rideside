@@ -752,10 +752,15 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 db.execute("CREATE INDEX IF NOT EXISTS idx_fund_records_date ON fund_records(race_date, venue_code)")
                 if self._db_backend == "PostgreSQL":
                     db.execute("ALTER TABLE fund_records ADD COLUMN IF NOT EXISTS settled INTEGER NOT NULL DEFAULT 0")
+                    db.execute("ALTER TABLE fund_records ADD COLUMN IF NOT EXISTS record_type TEXT NOT NULL DEFAULT 'real'")
                 else:
                     fund_columns = {row[1] for row in db.execute("PRAGMA table_info(fund_records)").fetchall()}
                     if "settled" not in fund_columns:
                         db.execute("ALTER TABLE fund_records ADD COLUMN settled INTEGER NOT NULL DEFAULT 0")
+                    if "record_type" not in fund_columns:
+                        db.execute("ALTER TABLE fund_records ADD COLUMN record_type TEXT NOT NULL DEFAULT 'real'")
+                # User confirmed this exact row was a test entry, not a real purchase.
+                db.execute("UPDATE fund_records SET record_type='test' WHERE record_key='20261209-19-6' AND stake=8000 AND payout=0")
                 if self._db_backend == "PostgreSQL":
                     db.execute("ALTER TABLE race_predictions ADD COLUMN IF NOT EXISTS predicted_tickets_json TEXT NOT NULL DEFAULT '[]'")
                     db.execute("ALTER TABLE race_predictions ADD COLUMN IF NOT EXISTS combined_odds DOUBLE PRECISION")
@@ -1507,36 +1512,41 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             actual = record.get("actualOrder") if isinstance(record.get("actualOrder"), list) else None
             odds = record.get("odds")
             odds = float(odds) if odds not in (None, "") else None
+            record_type = "test" if str(record.get("recordType") or "real").strip().lower() == "test" else "real"
             updated_at = datetime.now(ZoneInfo("Asia/Tokyo")).isoformat(timespec="seconds")
             with self._db_connect() as db:
                 db.execute("""INSERT INTO fund_records
-                    (record_key,race_date,venue_code,race_no,stake,payout,odds,heads_json,tickets_json,actual_order_json,settlement_source,settled,updated_at)
-                    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)
+                    (record_key,race_date,venue_code,race_no,stake,payout,odds,heads_json,tickets_json,actual_order_json,settlement_source,settled,record_type,updated_at)
+                    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)
                     ON CONFLICT(record_key) DO UPDATE SET
                     stake=excluded.stake,payout=excluded.payout,odds=excluded.odds,
                     heads_json=excluded.heads_json,tickets_json=excluded.tickets_json,
                     actual_order_json=excluded.actual_order_json,settlement_source=excluded.settlement_source,
-                    settled=excluded.settled,updated_at=excluded.updated_at""",
+                    settled=excluded.settled,record_type=excluded.record_type,updated_at=excluded.updated_at""",
                     (key,race_date,str(venue),race_no,stake,payout,odds,
                      json.dumps(heads,ensure_ascii=False),json.dumps(tickets,ensure_ascii=False),
                      json.dumps(actual,ensure_ascii=False) if actual else None,
-                     record.get("settlementSource"),int(bool(record.get("settled") or record.get("settlementSource"))),updated_at))
+                     record.get("settlementSource"),int(bool(record.get("settled") or record.get("settlementSource"))),
+                     record_type,updated_at))
             return True
         except (sqlite3.Error, TypeError, ValueError, KeyError):
             return False
 
     def get_fund_performance(self):
         """Aggregate only explicitly saved purchase amounts and published payouts."""
-        result = {"enabled": bool(self._db_available), "records": 0, "settled_records": 0, "pending_records": 0, "stake": 0, "payout": 0,
+        result = {"enabled": bool(self._db_available), "records": 0, "test_records": 0, "settled_records": 0, "pending_records": 0, "stake": 0, "payout": 0,
                   "net": 0, "roi": None, "venue_stats": [], "head_stats": [], "month_stats": []}
         if not self._db_available:
             return result
         try:
             with self._db_connect() as db:
-                rows = db.execute("SELECT race_date,venue_code,stake,payout,heads_json,settled FROM fund_records").fetchall()
+                rows = db.execute("SELECT race_date,venue_code,stake,payout,heads_json,settled,record_type FROM fund_records").fetchall()
             venues, heads, months = {}, {}, {}
-            result["records"] = len(rows)
-            for race_date, venue, stake, payout, heads_json, settled in rows:
+            for race_date, venue, stake, payout, heads_json, settled, record_type in rows:
+                if str(record_type or "real").lower() == "test":
+                    result["test_records"] += 1
+                    continue
+                result["records"] += 1
                 if not bool(settled):
                     result["pending_records"] = int(result.get("pending_records", 0)) + 1
                     continue

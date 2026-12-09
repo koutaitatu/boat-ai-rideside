@@ -826,7 +826,10 @@ async def save_fund_record(request: Request):
         raise HTTPException(status_code=422, detail="日付・場・レース・購入額・払戻額を確認してください。")
     if len(race_date) != 8 or not race_date.isdigit() or venue not in range(1, 25) or race_no not in range(1, 13) or stake <= 0 or payout < 0:
         raise HTTPException(status_code=422, detail="購入額は1円以上、払戻額は0円以上で入力してください。")
-    normalized = dict(payload, date=race_date, venue=venue, race=race_no, stake=stake, payout=payout)
+    record_type = str(payload.get("recordType") or "real").strip().lower()
+    if record_type not in {"real", "test"}:
+        raise HTTPException(status_code=422, detail="記録種別はrealまたはtestを指定してください。")
+    normalized = dict(payload, date=race_date, venue=venue, race=race_no, stake=stake, payout=payout, recordType=record_type)
     if not provider.save_fund_record(normalized):
         raise HTTPException(status_code=503, detail="購入記録をSupabaseへ保存できませんでした。DB接続を確認してください。")
     return {"saved": True, "record_key": f"{race_date}-{venue}-{race_no}", "performance": provider.get_fund_performance()}
