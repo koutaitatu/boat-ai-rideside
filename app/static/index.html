@@ -1374,9 +1374,15 @@ function addAiPredictionToMemo(data){
  if(button)button.textContent='買い目メモに追加済み（'+all[key].length+'点）';
 }
 function addOddsTicketToMemo(ticket,odds){
- const rows=currentOddsMemo();const existing=rows.find(x=>x.ticket===ticket);
- if(existing)existing.odds=Number(odds);else rows.push({ticket,odds:Number(odds)});
- saveCurrentOddsMemo(rows);setOddsSort(oddsBoardSort);
+ const rows=currentOddsMemo();
+ const existing=rows.some(x=>x.ticket===ticket);
+ // The odds-board button is a toggle: tapping an already-added ticket
+ // removes it from the memo and returns the button to the add state.
+ const next=existing
+   ? rows.filter(x=>x.ticket!==ticket)
+   : [...rows,{ticket,odds:Number(odds)}];
+ saveCurrentOddsMemo(next);
+ setOddsSort(oddsBoardSort);
 }
 function removeOddsTicketFromMemo(ticket){
  saveCurrentOddsMemo(currentOddsMemo().filter(x=>x.ticket!==ticket));setOddsSort(oddsBoardSort);
