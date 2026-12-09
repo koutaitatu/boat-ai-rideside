@@ -1874,6 +1874,20 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         saved = evaluated = skipped = 0
         venue_counts = {}
         settlements = []
+        result_rows = []
+        evaluation_rows = []
+        ticket_updates = []
+        collected_at = datetime.now(ZoneInfo("Asia/Tokyo")).isoformat()
+        with self._db_connect() as db:
+            prediction_rows = db.execute(
+                "SELECT venue_code, race_no, heads_json, predicted_tickets_json FROM race_predictions WHERE race_date=?",
+                (target,),
+            ).fetchall()
+        predictions = {
+            (str(row[0]), int(row[1])): (json.loads(row[2] or "[]"), json.loads(row[3] or "[]"))
+            for row in prediction_rows
+        }
+
         for venue_code, stadium in stadiums.items():
             try:
                 venue_no = int(venue_code)
@@ -1890,33 +1904,75 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 if race_no not in range(1, 13) or not isinstance(race_data, dict):
                     continue
                 result_data = race_data.get("result")
-                if not result_data:
+                if not isinstance(result_data, dict) or not result_data:
                     skipped += 1
                     continue
-                if self._save_race_result(target, str(venue_no), race_no, result_data):
-                    saved += 1
-                    venue_counts[str(venue_no)] = venue_counts.get(str(venue_no), 0) + 1
-                    actual = self._extract_actual_order(result_data)
-                    if actual:
-                        with self._db_connect() as db:
-                            check = db.execute(
-                                "SELECT 1 FROM race_evaluations WHERE race_date=? AND venue_code=? AND race_no=?",
-                                (target, str(venue_no), race_no),
-                            ).fetchone()
-                        if check:
-                            evaluated += 1
-                    # Return only source-published finish order and trifecta payout.
-                    # The browser ledger settles exact ticket combinations only.
+                result_rows.append((
+                    target, str(venue_no), race_no,
+                    json.dumps(result_data, ensure_ascii=False, sort_keys=True, default=str),
+                    "Boatrace Open API (非公式)", collected_at,
+                ))
+                saved += 1
+                venue_counts[str(venue_no)] = venue_counts.get(str(venue_no), 0) + 1
+                actual = self._extract_actual_order(result_data)
+                if actual and len(actual) >= 3:
+                    prediction = predictions.get((str(venue_no), race_no))
+                    if prediction:
+                        heads, tickets = prediction
+                        if not tickets and heads:
+                            tickets = candidate_tickets([int(head) for head in heads])
+                            ticket_updates.append((json.dumps(tickets, ensure_ascii=False), target, str(venue_no), race_no))
+                        actual_ticket = "-".join(str(x) for x in actual[:3])
+                        evaluation_rows.append((
+                            target, str(venue_no), race_no, json.dumps(actual),
+                            int(bool(heads and int(heads[0]) == actual[0])),
+                            int(bool(heads and actual[0] in [int(x) for x in heads])),
+                            int(actual_ticket in set(tickets)),
+                            collected_at,
+                        ))
                     trifecta = self._extract_trifecta_payout(result_data)
-                    if actual and trifecta:
+                    if trifecta:
                         settlements.append({
                             "venue_code": venue_no,
                             "race_no": race_no,
                             "actual_order": actual,
                             "trifecta": trifecta,
                         })
-                else:
-                    skipped += 1
+
+        # Persist all published results and their prediction evaluations in a
+        # small number of DB operations instead of opening a connection per race.
+        try:
+            with self._db_connect() as db:
+                if result_rows:
+                    db.executemany("""
+                        INSERT INTO race_results
+                        (race_date, venue_code, race_no, result_json, source, collected_at)
+                        VALUES (?, ?, ?, ?, ?, ?)
+                        ON CONFLICT(race_date, venue_code, race_no) DO UPDATE SET
+                            result_json=excluded.result_json,
+                            collected_at=excluded.collected_at
+                    """, result_rows)
+                if ticket_updates:
+                    db.executemany(
+                        "UPDATE race_predictions SET predicted_tickets_json=? WHERE race_date=? AND venue_code=? AND race_no=?",
+                        ticket_updates,
+                    )
+                if evaluation_rows:
+                    db.executemany("""
+                        INSERT INTO race_evaluations
+                        (race_date, venue_code, race_no, actual_order_json, head_hit, head_candidate_hit, rideside_hit, evaluated_at)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                        ON CONFLICT(race_date, venue_code, race_no) DO UPDATE SET
+                            actual_order_json=excluded.actual_order_json,
+                            head_hit=excluded.head_hit,
+                            head_candidate_hit=excluded.head_candidate_hit,
+                            rideside_hit=excluded.rideside_hit,
+                            evaluated_at=excluded.evaluated_at
+                    """, evaluation_rows)
+            evaluated = len(evaluation_rows)
+        except sqlite3.Error as exc:
+            raise ProviderNotConfigured(f"結果の一括保存に失敗しました: {type(exc).__name__}") from exc
+
         return {
             "date": target,
             "source": "Boatrace Open API Results v3 (非公式公開結果フィード)",
