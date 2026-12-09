@@ -1840,6 +1840,10 @@ async function applyImportedSettlements(date, settlements){
    entry.settlementSource='published-trifecta-result';
    entry.settledAt=new Date().toISOString();
    entry.actualOrder=result.actual_order;
+   entry.winningCombination=winning;
+   entry.trifectaPayoutPer100=dividend;
+   entry.resultPopularity=result.trifecta.popularity??result.trifecta.popularity_rank??null;
+   entry.settlementSource='published-trifecta-result';
    updated++;totalPayout+=payout;
  });
  localStorage.setItem('boatAiFundRaces',JSON.stringify(list));
@@ -1889,7 +1893,9 @@ function renderFundDaily(){
   const state=x.settled===false?"結果待ち":(diff>=0?"+":"")+diff.toLocaleString()+"円";
   const tickets=Array.isArray(x.tickets)?x.tickets:[];
   const ticketHtml=tickets.length?tickets.map(t=>'<div style="display:flex;justify-content:space-between;gap:12px;padding:6px 0;border-top:1px solid #e5e7eb"><span>'+escHtml(t.ticket||"買い目不明")+'</span><span>'+Number(t.amount||0).toLocaleString()+'円'+(t.odds?' ／ '+escHtml(t.odds)+'倍':'')+'</span></div>').join(""):'<p class="muted">保存された買い目明細はありません。</p>';
-  return '<details style="margin:8px 0;padding:10px 12px;border:1px solid #dbe3f0;border-radius:10px"><summary style="cursor:pointer;font-weight:700">'+escHtml(name+" "+x.race+"R")+"｜購入 "+Number(x.stake||0).toLocaleString()+"円｜払戻 "+Number(x.payout||0).toLocaleString()+"円｜"+escHtml(state)+'</summary><div style="margin-top:8px">'+ticketHtml+'<div style="border-top:1px solid #cbd5e1;padding-top:8px;font-weight:700">合計購入 '+Number(x.stake||0).toLocaleString()+'円 ／ 払戻 '+Number(x.payout||0).toLocaleString()+'円</div></div></details>';
+  const order=Array.isArray(x.actualOrder)&&x.actualOrder.length>=3?x.actualOrder.slice(0,3).join(' - '):'結果未取得';
+  const resultLine=x.settlementSource==='published-trifecta-result'?'<div style="padding:8px 0;border-top:1px solid #e5e7eb;font-weight:700">確定結果：'+escHtml(order)+'（1着-2着-3着）</div><div style="padding:4px 0">3連単的中組番：'+escHtml(x.winningCombination||order.replace(/\s/g,''))+' ／ 払戻：'+Number(x.trifectaPayoutPer100||0).toLocaleString()+'円／100円</div>':'<div style="padding:8px 0;border-top:1px solid #e5e7eb">確定結果：'+escHtml(order)+'</div>';
+  return '<details style="margin:8px 0;padding:10px 12px;border:1px solid #dbe3f0;border-radius:10px"><summary style="cursor:pointer;font-weight:700">'+escHtml(name+" "+x.race+"R")+"｜購入 "+Number(x.stake||0).toLocaleString()+"円｜払戻 "+Number(x.payout||0).toLocaleString()+"円｜"+escHtml(state)+'</summary><div style="margin-top:8px">'+resultLine+ticketHtml+'<div style="border-top:1px solid #cbd5e1;padding-top:8px;font-weight:700">合計購入 '+Number(x.stake||0).toLocaleString()+'円 ／ 払戻 '+Number(x.payout||0).toLocaleString()+'円 ／ 収支 '+(diff>=0?'+':'')+diff.toLocaleString()+'円</div></div></details>';
  }).join("");
  document.getElementById("fundDailyRows").innerHTML=details||'<p class="muted">この日の保存記録はありません。</p>';
 }
