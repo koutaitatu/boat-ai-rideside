@@ -1809,7 +1809,7 @@ function updateFundTotals(){const rows=[...document.querySelectorAll("#fundRows 
 async function applyImportedSettlements(date, settlements){
  const list=readFund();let updated=0,totalPayout=0;
  // API uses YYYYMMDD while the browser ledger stores YYYY-MM-DD.
- const ledgerDate=String(date||'').replace(/^(\\d{4})(\\d{2})(\\d{2})$/, '$1-$2-$3');
+ const ledgerDate=String(date||'').replace(/^(\d{4})(\d{2})(\d{2})$/, '$1-$2-$3');
  const byKey=new Map((settlements||[]).map(x=>[ledgerDate+'-'+Number(x.venue_code)+'-'+Number(x.race_no),x]));
  list.forEach(entry=>{
    if(entry.date!==ledgerDate)return;
