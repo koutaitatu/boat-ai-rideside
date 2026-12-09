@@ -3057,27 +3057,47 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
 
     async def _load_boaters_entry_stats(self, venue: str, race_no: int, race_date: str | None = None, racer_names=None):
         """Fetch BOATERS race-detail page and extract six boats' published rates."""
+        self._boaters_entry_stats_diagnostics = {
+            "url": None, "http_status": None, "final_url": None,
+            "html_length": 0, "contains_racer_names": [],
+            "parser_rows": 0, "parsed_boats": 0, "error": None,
+        }
         try:
             stadium_no = int(venue)
             slug = BOATERS_SLUGS.get(stadium_no)
             if not slug:
+                self._boaters_entry_stats_diagnostics["error"] = "unknown_venue"
                 return {}
             selected_date = race_date or datetime.now(ZoneInfo("Asia/Tokyo")).strftime("%Y%m%d")
             selected_date = selected_date.replace("-", "")
             if not re.fullmatch(r"\d{8}", selected_date):
+                self._boaters_entry_stats_diagnostics["error"] = "invalid_date"
                 return {}
             date_label = f"{selected_date[:4]}-{selected_date[4:6]}-{selected_date[6:]}"
             url = f"https://boaters-boatrace.com/race/{slug}/{date_label}/{int(race_no)}R/race-detail"
-            async with httpx.AsyncClient(timeout=min(self.timeout, 10.0), follow_redirects=True,
-                                          headers={"User-Agent": "Mozilla/5.0 KRESTIVA-AI"}) as client:
+            self._boaters_entry_stats_diagnostics["url"] = url
+            async with httpx.AsyncClient(timeout=min(self.timeout, 15.0), follow_redirects=True,
+                                          headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36"}) as client:
                 response = await client.get(url)
-                if response.status_code == 404:
-                    return {}
+                self._boaters_entry_stats_diagnostics.update({
+                    "http_status": response.status_code,
+                    "final_url": str(response.url),
+                    "html_length": len(response.text),
+                })
                 response.raise_for_status()
             parser = _BoatersTableParser()
             parser.feed(response.text)
-            return parser.entry_statistics(racer_names)
+            self._boaters_entry_stats_diagnostics["parser_rows"] = len(parser.rows)
+            names = [str(name or "").strip() for name in (racer_names or [])]
+            page_text = " ".join(parser.text_parts)
+            self._boaters_entry_stats_diagnostics["contains_racer_names"] = [
+                bool(name and name in page_text) for name in names
+            ]
+            stats = parser.entry_statistics(racer_names)
+            self._boaters_entry_stats_diagnostics["parsed_boats"] = len(stats)
+            return stats
         except (httpx.HTTPError, ValueError, TypeError) as exc:
+            self._boaters_entry_stats_diagnostics["error"] = type(exc).__name__
             logger.warning("BOATERS_ENTRY_STATS_UNAVAILABLE venue=%s race=%s error=%s",
                            venue, race_no, type(exc).__name__)
             return {}
@@ -3201,7 +3221,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             preview["note"] = "展示タイム・展示STはBOATERSから取得した値を含みます。取得できない項目は未取得のまま表示します。"
         return {
             "race": race.model_dump(),
-            "boaters_entry_stats": {"available_boats": len(boaters_entry_stats), "data": boaters_entry_stats, "source": "BOATERS 出走表", "available": len(boaters_entry_stats) > 0},
+            "boaters_entry_stats": {"available_boats": len(boaters_entry_stats), "data": boaters_entry_stats, "source": "BOATERS 出走表", "available": len(boaters_entry_stats) > 0, "diagnostics": getattr(self, "_boaters_entry_stats_diagnostics", {})},
             "closed_at": closed_at,
             "preview": preview,
             "trifecta_odds": trifecta_odds,
