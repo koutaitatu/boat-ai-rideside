@@ -51,6 +51,7 @@ class _BoatersTableParser(HTMLParser):
         self.rows = []
         self.row = None
         self.cell = None
+        self.text_parts = []
 
     def handle_starttag(self, tag, attrs):
         if tag == "tr":
@@ -59,6 +60,8 @@ class _BoatersTableParser(HTMLParser):
             self.cell = []
 
     def handle_data(self, data):
+        if data:
+            self.text_parts.append(data)
         if self.cell is not None:
             self.cell.append(data)
 
@@ -163,32 +166,57 @@ class _BoatersTableParser(HTMLParser):
         """Extract BOATERS entry-sheet national/local/motor/boat 2連率・3連率."""
         import re
         output = {}
-        for row in self.rows:
-            if not row:
-                continue
-            # BOATERS may place the lane number and racer name in the same
-            # first cell (e.g. "1 渡邉 雄朗"), so do not require an exact cell.
-            lane_text = str(row[0]).strip().translate(str.maketrans("０１２３４５６７８９", "0123456789"))
-            lane_match = re.match(r"^\s*([1-6])(?:号艇|艇)?(?:\s|$)", lane_text)
-            if not lane_match:
-                continue
-            lane = int(lane_match.group(1))
-            row_text = " ".join(str(cell) for cell in row)
-            rates = [
-                float(value)
-                for value in re.findall(r"(?<![0-9.])([0-9]{1,3}(?:\.[0-9]+)?)\s*%", row_text)
-                if float(value) <= 100
-            ]
-            # Ignore lane rows that do not expose the complete four-pair
-            # percentage set; never manufacture missing statistics.
-            if len(rates) < 8:
-                continue
-            output[str(lane)] = {
+        def rate_record(lane, rates):
+            return {
                 "national_top2_rate": rates[0], "national_top3_rate": rates[1],
                 "local_top2_rate": rates[2], "local_top3_rate": rates[3],
                 "motor_top2_rate": rates[4], "motor_top3_rate": rates[5],
                 "boat_top2_rate": rates[6], "boat_top3_rate": rates[7],
             }
+        def parse_rates(value):
+            return [
+                float(item) for item in re.findall(
+                    r"(?<![0-9.])([0-9]{1,3}(?:\.[0-9]+)?)\s*%", value
+                ) if float(item) <= 100
+            ]
+
+        # First parse semantic table rows when BOATERS renders a real table.
+        for row in self.rows:
+            if not row:
+                continue
+            normalized = [
+                str(cell).strip().translate(str.maketrans("０１２３４５６７８９", "0123456789"))
+                for cell in row
+            ]
+            lane = None
+            for cell in normalized[:3]:
+                match = re.match(r"^\s*([1-6])(?:号艇|艇)?(?:\s|$)", cell)
+                if match:
+                    lane = int(match.group(1))
+                    break
+            if lane is None:
+                continue
+            rates = parse_rates(" ".join(str(cell) for cell in row))
+            if len(rates) >= 8:
+                output[str(lane)] = rate_record(lane, rates)
+
+        # BOATERS also renders racer cards rather than <table><tr> rows on
+        # some dates. In that layout, lane/name/class and percentages are
+        # ordinary text nodes. Parse each racer block from the page text.
+        if len(output) < 6:
+            page_text = " ".join(" ".join(self.text_parts).split())
+            page_text = page_text.translate(str.maketrans("０１２３４５６７８９", "0123456789"))
+            markers = list(re.finditer(
+                r"(?<![0-9])([1-6])\s+(?:Image\s+)?(.{2,80}?)\s+(A1|A2|B1|B2)\b",
+                page_text
+            ))
+            for index, marker in enumerate(markers):
+                lane = int(marker.group(1))
+                end = markers[index + 1].start() if index + 1 < len(markers) else len(page_text)
+                block = page_text[marker.end():end]
+                rates = parse_rates(block)
+                if len(rates) >= 8 and str(lane) not in output:
+                    output[str(lane)] = rate_record(lane, rates[:8])
         return output
 
     def finish_order(self):
