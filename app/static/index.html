@@ -983,22 +983,48 @@ async function chooseAiHeads(){
     return data.recommended_heads;
   }catch(e){status.textContent=e.name==='AbortError'?'AI選定が75秒でタイムアウトしました。サーバー応答を確認してください。':'AI選定エラー：'+e.message;throw e}
 }
+async function ensureRaceDataLoaded(forceRefresh=false){
+ const countReady=()=>{
+  const data=raceData(),named=data.boats.filter(b=>String(b.racer||'').trim()).length;
+  const stats=data.boats.filter(b=>[b.racer_win_rate,b.local_win_rate,b.motor_win_rate,b.boat_win_rate].some(v=>Number(v)>0)).length;
+  return {named,stats,ready:named===6&&stats===6};
+ };
+ let counts=countReady();
+ if(counts.ready)return true;
+ const status=document.getElementById('headStatus');
+ if(status)status.textContent='出走表・成績データを取得中…（'+counts.named+'/6名・'+counts.stats+'/6艇）';
+ const loaded=await loadLive(45000,true);
+ counts=countReady();
+ if(!loaded||!counts.ready){
+  if(status)status.textContent='AI分析を開始できません：選手名 '+counts.named+'/6、成績データ '+counts.stats+'/6。通信後に「当日データを取得・最新に更新」を押してください。出走表未公開・配信遅延の可能性もあります。';
+  return false;
+ }
+ return true;
+}
 async function changeHeadMode(){
   const mode=document.getElementById('headMode').value;
   const checks=heads.querySelectorAll('input');
   document.getElementById('aiCountWrap').style.display=mode==='manual'?'none':'block';
   checks.forEach(x=>x.disabled=mode==='auto');
   if(mode==='manual'){document.getElementById('headStatus').textContent='手動選択モードです。好きな艇を選んでください。';return}
-  try{await chooseAiHeads();if(mode==='assist')checks.forEach(x=>x.disabled=false)}
-  catch(e){checks.forEach(x=>x.disabled=false)}
+  try{
+    const ready=await ensureRaceDataLoaded(true);
+    if(!ready){checks.forEach(x=>x.disabled=false);return}
+    await chooseAiHeads();
+    if(mode==='assist')checks.forEach(x=>x.disabled=false)
+  }catch(e){checks.forEach(x=>x.disabled=false)}
 }
 async function onAiCountChange(){
   const mode=document.getElementById('headMode').value;
   if(mode==='manual') return;
   const checks=heads.querySelectorAll('input');
   checks.forEach(x=>x.disabled=mode==='auto');
-  try{await chooseAiHeads();if(mode==='assist')checks.forEach(x=>x.disabled=false)}
-  catch(e){checks.forEach(x=>x.disabled=false)}
+  try{
+    const ready=await ensureRaceDataLoaded(true);
+    if(!ready){checks.forEach(x=>x.disabled=false);return}
+    await chooseAiHeads();
+    if(mode==='assist')checks.forEach(x=>x.disabled=false)
+  }catch(e){checks.forEach(x=>x.disabled=false)}
 }
 document.getElementById('aiCountWrap').style.display='none';
 updateCurrentRaceBanner();
@@ -1498,6 +1524,8 @@ function renderAnalysis(data){
 }
 async function analyze(){
 const mode=document.getElementById('headMode').value;
+const ready=await ensureRaceDataLoaded(true);
+if(!ready)return;
 if(mode==='auto'){try{await chooseAiHeads()}catch(e){return}}
 if(document.getElementById('oddsMode').value==='auto'){
   const ok=await loadOdds(true);
