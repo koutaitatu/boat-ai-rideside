@@ -1173,7 +1173,7 @@ function renderPreview(preview,boats){
   evaluationTitle.style.cssText="font-size:16px;margin:0 0 6px";
   const evaluationCaption=document.createElement("p");
   evaluationCaption.className="preview-note";
-  evaluationCaption.textContent="展示タイム50％＋ST50％の参考評価です。この展示評価はAI最終スコアにも直接反映（総合評価の20％：展示10％＋ST10％）され、頭候補の選定・三連単予想に連動します。FはST評価を最下位扱いにします。着順を保証する予測ではありません。";
+  evaluationCaption.textContent="展示タイム・STの評価はAI最終スコアの合計50％（各25％）に反映され、自動頭候補の選定と三連単生成に連動します。FはST評価を最下位扱いにします。残り50％は選手・モーター・コース等で評価します。着順を保証する予測ではありません。";
   evaluation.append(evaluationTitle,evaluationCaption);
   const completeEvaluation=boats.length===6&&boats.every(b=>
     b.exhibition_time!==null&&b.exhibition_time!==undefined&&b.exhibition_time!==""&&Number.isFinite(Number(b.exhibition_time))&&
