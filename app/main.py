@@ -198,7 +198,7 @@ def _build_feature_evidence(race, ranking):
     }
 
 # Short-lived in-memory bridge for odds copied from the user's real Safari session.
-# This avoids asking Render to impersonate a browser or bypass the official site's 403.
+# The server-side BOATERS HTML fetch is attempted independently; Safari import remains the fallback.
 
 safari_odds_cache: dict[tuple[str, int, int], dict] = {}
 odds_watchlist: dict[tuple[str, int, int], dict] = {}
@@ -216,7 +216,7 @@ async def _background_odds_worker():
                 provider.delete_odds_watch(race_date, venue_no, race_no)
                 continue
             try:
-                snapshot = await fetch_candidate_trifecta_odds(str(venue_no), race_no, watch["heads"], timeout=8.0, allow_official=False, allow_boaters=False, full_market=True)
+                snapshot = await fetch_candidate_trifecta_odds(str(venue_no), race_no, watch["heads"], timeout=12.0, allow_official=False, allow_boaters=True, full_market=True)
                 fresh_odds = snapshot.get("odds") or {}
                 fresh_count = len(fresh_odds)
                 # Never replace a valid 120-point Safari snapshot with an empty
