@@ -5,7 +5,7 @@ They must not be presented as reliable win/quinella/place probabilities until
 walk-forward backtesting and calibration against held-out official results.
 """
 from itertools import permutations
-from math import exp
+from math import exp, isfinite
 
 
 MODEL_VERSION = "plackett-luce-prototype-0.1"
@@ -17,12 +17,16 @@ def estimate_placement_distribution(ranking, temperature=TEMPERATURE):
     rows = list(ranking)
     if len(rows) != 6 or {int(row["boat"]) for row in rows} != set(range(1, 7)):
         raise ValueError("ranking must contain exactly boats 1 through 6")
-    if temperature <= 0:
-        raise ValueError("temperature must be greater than zero")
+    try:
+        temperature = float(temperature)
+    except (TypeError, ValueError) as exc:
+        raise ValueError("temperature must be a finite number greater than zero") from exc
+    if not isfinite(temperature) or temperature <= 0:
+        raise ValueError("temperature must be a finite number greater than zero")
 
     scores = {int(row["boat"]): float(row["score"]) for row in rows}
-    if any(not 0.0 <= score <= 1.0 for score in scores.values()):
-        raise ValueError("ranking scores must be between 0 and 1")
+    if any(not isfinite(score) or not 0.0 <= score <= 1.0 for score in scores.values()):
+        raise ValueError("ranking scores must be finite numbers between 0 and 1")
 
     # Subtract the maximum utility before exponentiation for numerical stability.
     max_score = max(scores.values())
