@@ -3345,12 +3345,23 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         race, trifecta_odds = await self._load(
             venue, race_no, race_date=race_date, force_refresh=force_refresh
         )
-        boaters_racers = await self._load_boaters_preview(venue, race_no, race_date)
-        # Prefer BOATERS when accessible; automatically fall back to the official
-        # BOAT RACE racelist when BOATERS blocks the server (e.g. HTTP 403).
-        boaters_entry_stats = await self._load_boaters_entry_stats(
-            venue, race_no, race_date, [boat.racer for boat in race.boats]
+        # These two independent BOATERS lookups used to run one after another.
+        # Run them concurrently so a slow preview request does not delay entry stats.
+        boaters_racers, boaters_entry_stats = await asyncio.gather(
+            self._load_boaters_preview(venue, race_no, race_date),
+            self._load_boaters_entry_stats(
+                venue, race_no, race_date, [boat.racer for boat in race.boats]
+            ),
+            return_exceptions=True,
         )
+        if isinstance(boaters_racers, Exception):
+            logger.warning("BOATERS_PREVIEW_FAILED venue=%s race=%s error=%s",
+                           venue, race_no, type(boaters_racers).__name__)
+            boaters_racers = {}
+        if isinstance(boaters_entry_stats, Exception):
+            logger.warning("BOATERS_ENTRY_STATS_FAILED venue=%s race=%s error=%s",
+                           venue, race_no, type(boaters_entry_stats).__name__)
+            boaters_entry_stats = {}
         entry_stats_source = "BOATERS 出走表"
         entry_stats_diagnostics = getattr(self, "_boaters_entry_stats_diagnostics", {})
         if not boaters_entry_stats:
