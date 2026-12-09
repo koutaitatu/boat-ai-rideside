@@ -2381,7 +2381,7 @@ function featureSignalLines(items){
   const venues=Object.entries(venueRows).sort((a,b)=>a[0].localeCompare(b[0]));
   if(!venues.length)lines.push('展示タイム・展示STがそろった照合済みレースがありません。');
   for(const [venue,v] of venues){
-    lines.push('場'+venue+'：対象 '+v.races+'件／展示上位2艇に1着 '+v.exHits+'件（'+pct(v.exHits,v.races)+'）／展示ST上位2艇 '+v.stHits+'件（'+pct(v.stHits,v.races)+'）／両方の上位2艇に含む '+v.bothHits+'件（'+pct(v.bothHits,v.races)+'）／RIDE SIDE的中 '+v.rideside+'件（'+pct(v.rideside,v.races)+'）');
+    lines.push('場'+venue+'：対象 '+v.races+'件'+(v.races<20?'【少数・参考】':'【集計中】')+'／展示上位2艇に1着 '+v.exHits+'件（'+pct(v.exHits,v.races)+'）／展示ST上位2艇 '+v.stHits+'件（'+pct(v.stHits,v.races)+'）／両方の上位2艇に含む '+v.bothHits+'件（'+pct(v.bothHits,v.races)+'）／RIDE SIDE的中 '+v.rideside+'件（'+pct(v.rideside,v.races)+'）');
   }
   lines.push('※展示STは予想保存時の入力値を使用し、F値・負数は除外。各項目の上位2艇は個別に順位付けしています。場別件数が少ない場合は参考値です。');
   lines.push('※この分析は候補の傾向確認用で、的中確率の保証や自動的なスコア重み変更には使いません。');
@@ -2391,7 +2391,7 @@ async function loadPredictionAudit(){
   const target=document.getElementById('predictionAuditStatus');
   target.textContent='検証データを取得中...';
   try{
-    const response=await fetch('/api/history/audit');
+    const response=await fetch('/api/history/audit?limit=200');
     const data=await response.json();
     if(!response.ok) throw new Error(data.detail||'取得に失敗しました');
     const lines=[
