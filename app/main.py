@@ -589,10 +589,27 @@ def get_background_odds_snapshot(venue: int, race_no: int):
 
 
 @app.get("/api/odds/{venue}/{race_no}")
-async def odds(venue: str, race_no: int, heads: list[int] = Query(...)):
-    """Fetch official trifecta odds for the selected RIDE SIDE tickets."""
+async def odds(
+    venue: str,
+    race_no: int,
+    heads: list[int] = Query(...),
+    full_market: bool = Query(default=False),
+):
+    """Fetch server-side odds; optionally return all 120 trifecta combinations."""
     try:
-        return await fetch_candidate_trifecta_odds(venue, race_no, heads, allow_official=False)
+        result = await fetch_candidate_trifecta_odds(
+            venue, race_no, heads, allow_official=False, full_market=full_market
+        )
+        if full_market:
+            all_odds = result.get("odds") or {}
+            candidates = candidate_tickets(heads)
+            result["all_odds"] = all_odds
+            result["official_total_count"] = len(all_odds)
+            result["odds"] = {ticket: all_odds[ticket] for ticket in candidates if ticket in all_odds}
+            result["candidate_count"] = len(candidates)
+            result["priced_ticket_count"] = len(result["odds"])
+            result["missing_odds_count"] = len(candidates) - len(result["odds"])
+        return result
     except ProviderNotConfigured as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
 
