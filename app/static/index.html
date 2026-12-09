@@ -1052,12 +1052,14 @@ async function loadRaceStats(raceNo){
      (count<6?'。未取得の艇は「—」で表示しています。':'。6艇分を取得しました。')+'</p>';
    if(count===0){
      const d=data.boaters_entry_stats?.diagnostics||{};
-     const matched=Array.isArray(d.contains_racer_names)?d.contains_racer_names.filter(Boolean).length+'/6':'—';
-     const diagnostic='HTTP: '+(d.http_status??'未取得')+
-       ' ／ HTML: '+(d.html_length??0)+'文字'+
-       ' ／ 選手名照合: '+matched+
-       ' ／ 表行: '+(d.parser_rows??0)+
-       ' ／ エラー: '+(d.error||'なし');
+     const b=d.boaters||d;
+     const o=d.official||{};
+     const diagnostic='BOATERS HTTP: '+(b.http_status??'未取得')+
+       ' ／ 公式 HTTP: '+(o.http_status??'未試行')+
+       ' ／ 公式HTML: '+(o.html_length??0)+'文字'+
+       ' ／ 公式表行: '+(o.table_rows??0)+
+       ' ／ 公式取得: '+(o.parsed_boats??0)+'/6艇'+
+       ' ／ 公式エラー: '+(o.error||'なし');
      panel.insertAdjacentHTML('beforeend','<p class="muted">取得診断：'+esc(diagnostic)+'</p>'+
        '<p class="muted">この診断情報でBOATERS取得失敗の原因を特定します。</p>');
    }
