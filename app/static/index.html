@@ -1950,42 +1950,36 @@ async function loadFundPerformance(){
  try{
   const response=await fetch('/api/funds/performance',{cache:'no-store'}),data=await response.json();
   if(!response.ok)throw new Error(data.detail||'取得に失敗しました');
-  const lines=[
+  const yen=n=>Number(n||0).toLocaleString()+'円';
+  const signed=n=>(Number(n)>=0?'+':'')+yen(n);
+  const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const records=readFund().slice().sort((a,b)=>String(b.date).localeCompare(String(a.date))||Number(b.venue)-Number(a.venue)||Number(b.race)-Number(a.race));
+  const cards=records.map(x=>{
+   const name=x.venueName||venueNames[x.venue]||('場'+x.venue),tickets=Array.isArray(x.tickets)?x.tickets:[];
+   const winning=String(x.winningCombination||'').replace(/\s/g,'');
+   const order=Array.isArray(x.actualOrder)&&x.actualOrder.length>=3?x.actualOrder.slice(0,3).join('-'):'結果未取得';
+   const hit=tickets.filter(t=>String(t.ticket||'').replace(/\s/g,'')===winning);
+   const payout=Number(x.payout||0),stake=Number(x.stake||0),net=payout-stake;
+   const state=x.settled===false?'結果待ち':(winning?(hit.length?'的中':'不的中'):'結果確認中');
+   const color=state==='的中'?'#16834a':state==='不的中'?'#b8322a':'#64748b';
+   const date=String(x.date||'').replace(/^(\d{4})(\d{2})(\d{2})$/,'$1/$2/$3');
+   const rows=tickets.map(t=>{
+    const isHit=!!winning&&String(t.ticket||'').replace(/\s/g,'')===winning;
+    return '<div style="display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px solid #e2e8f0;color:'+(isHit?'#16834a':'#1e293b')+';font-weight:'+(isHit?'700':'400')+'"><span>'+esc(t.ticket)+(isHit?' ✓':'')+'</span><span>'+yen(t.amount)+'</span></div>';
+   }).join('');
+   return '<article style="border:1px solid #dbe3ef;border-radius:14px;padding:14px;margin:12px 0;background:#fff"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><strong>'+esc(date)+' '+esc(name)+' '+esc(x.race)+'R</strong><span style="font-weight:700;color:'+color+'">'+state+'</span></div><div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0"><div style="background:#f1f5f9;border-radius:9px;padding:9px"><small>確定着順</small><div style="font-size:19px;font-weight:700">'+esc(order)+'</div></div><div style="background:#f1f5f9;border-radius:9px;padding:9px"><small>購入／払戻</small><div style="font-weight:700">'+yen(stake)+'／'+yen(payout)+'</div></div></div><div style="font-weight:700;color:'+(net>=0?'#16834a':'#b8322a')+';margin:8px 0">収支 '+signed(net)+'</div>'+(winning?'<div style="font-size:14px;color:#64748b;margin:8px 0">3連単結果：'+esc(winning)+'</div>':'')+'<div style="font-weight:700;margin-top:12px">購入買い目・金額</div>'+ (rows||'<div style="color:#64748b;padding:8px 0">買い目明細なし</div>')+'</article>';
+  }).join('');
+  const stats=[
    '保存件数：'+data.records+'レース（確定 '+Number(data.settled_records||0)+'／結果待ち '+Number(data.pending_records||0)+'）',
-   '実購入額：'+Number(data.stake||0).toLocaleString()+'円',
-   '確定払戻：'+Number(data.payout||0).toLocaleString()+'円',
-   '収支：'+(Number(data.net||0)>=0?'+':'')+Number(data.net||0).toLocaleString()+'円',
-   '回収率：'+(data.roi==null?'未算出':data.roi+'%'),
-   '',
-   '【月別成績】',
-   ...((data.month_stats||[]).map(x=>x.month.slice(0,4)+'年'+Number(x.month.slice(4,6))+'月：'+x.records+'レース／購入 '+x.stake.toLocaleString()+'円／払戻 '+x.payout.toLocaleString()+'円／収支 '+(x.net>=0?'+':'')+x.net.toLocaleString()+'円／回収率 '+(x.roi==null?'—':x.roi+'%'))),
-   ...((data.month_stats||[]).length?[]:['確定した月別実績はまだありません。']),
-   '',
-   '【競艇場別】',
-   ...(data.venue_stats||[]).map(x=>'場'+String(x.venue_code).padStart(2,'0')+'：'+x.records+'レース／収支 '+(x.net>=0?'+':'')+x.net.toLocaleString()+'円／回収率 '+(x.roi==null?'—':x.roi+'%')),
-   '',
-   '【頭候補別】',
-   ...(data.head_stats||[]).map(x=>x.head+'号艇を頭候補に含む：'+x.records+'レース／収支 '+(x.net>=0?'+':'')+x.net.toLocaleString()+'円／回収率 '+(x.roi==null?'—':x.roi+'%')),
-   '',
-   '【レース別履歴（この端末に保存された買い目明細）】',
-   ...(readFund().slice().sort((a,b)=>String(b.date).localeCompare(String(a.date))||Number(b.venue)-Number(a.venue)||Number(b.race)-Number(a.race)).map(x=>{
-     const name=x.venueName||venueNames[x.venue]||('場'+x.venue);
-     const tickets=Array.isArray(x.tickets)?x.tickets:[];
-     const winning=String(x.winningCombination||'').replace(/\s/g,'');
-     const order=Array.isArray(x.actualOrder)&&x.actualOrder.length>=3?x.actualOrder.slice(0,3).join('-'):'結果未取得';
-     const hit=tickets.filter(t=>String(t.ticket||'').replace(/\s/g,'')===winning);
-     const payout=Number(x.payout||0),stake=Number(x.stake||0),net=payout-stake;
-     const state=x.settled===false?'結果待ち':(winning?(hit.length?'的中':'不的中'):'結果確認中');
-     return String(x.date||'').replace(/^(\d{4})(\d{2})(\d{2})$/,'$1/$2/$3')+' '+name+' '+x.race+'R｜着順 '+order+'｜'+state+'｜購入 '+stake.toLocaleString()+'円／払戻 '+payout.toLocaleString()+'円／収支 '+(net>=0?'+':'')+net.toLocaleString()+'円'+(tickets.length?'\n  買い目：\n'+tickets.map(t=>String(t.ticket||'')+'　'+Number(t.amount||0).toLocaleString()+'円'+(winning&&String(t.ticket||'').replace(/\s/g,'')===winning?' ✓':'')).reduce((rows,item,index)=>{if(index%2===0) rows.push('    '+item);else rows[rows.length-1]+='　／　'+item;return rows;},[]).join('\n'):'');
-   })),
-   ...((readFund().length)?[]:['購入履歴はこの端末にありません。']),
-   '',
-   data.enabled?'Supabase保存・集計：有効':'Supabase保存・集計：利用不可'
-  ];
-  target.textContent=lines.join('\n');
+   '実購入額：'+yen(data.stake),'確定払戻：'+yen(data.payout),'収支：'+signed(data.net),
+   '回収率：'+(data.roi==null?'未算出':data.roi+'%'),'','【月別成績】',
+   ...((data.month_stats||[]).map(x=>x.month.slice(0,4)+'年'+Number(x.month.slice(4,6))+'月：'+x.records+'レース／購入 '+yen(x.stake)+'／払戻 '+yen(x.payout)+'／収支 '+signed(x.net)+'／回収率 '+(x.roi==null?'—':x.roi+'%'))),
+   '','【競艇場別】',...(data.venue_stats||[]).map(x=>'場'+String(x.venue_code).padStart(2,'0')+'：'+x.records+'レース／収支 '+signed(x.net)+'／回収率 '+(x.roi==null?'—':x.roi+'%')),
+   '','【頭候補別】',...(data.head_stats||[]).map(x=>x.head+'号艇を頭候補に含む：'+x.records+'レース／収支 '+signed(x.net)+'／回収率 '+(x.roi==null?'—':x.roi+'%'))
+  ].join('\n');
+  target.innerHTML='<div style="background:#0f172a;color:#e2e8f0;border-radius:14px;padding:16px;white-space:pre-wrap;line-height:1.8;overflow-wrap:anywhere">'+esc(stats)+'</div><h3 style="margin:20px 0 8px">レース別履歴・買い目明細</h3>'+(cards||'<p>購入履歴はこの端末にありません。</p>')+'<p style="color:#64748b;font-size:13px">Supabase保存・集計：'+(data.enabled?'有効':'利用不可')+'</p>';
  }catch(error){target.textContent='実績を取得できませんでした：'+error.message}
 }
-
 async function loadPredictionAudit(){
   const target=document.getElementById('predictionAuditStatus');
   target.textContent='検証データを取得中...';
