@@ -963,7 +963,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         """Import one user-downloaded official K archive into persistent history."""
         if not self._db_available:
             raise ProviderNotConfigured("公式データの保存先DBが利用できません。Supabase PostgreSQLの接続を確認してください。")
-        match = re.fullmatch(r"k(\d{6})\.(?:lzh|lha)", Path(filename).name, flags=re.IGNORECASE)
+        safe_filename = Path(str(filename or "").strip().replace("\\\\", "/")).name.strip()\n        match = re.search(r"k(\\d{6})\\.(?:lzh|lha)$", safe_filename, flags=re.IGNORECASE)
         if not match:
             raise ProviderNotConfigured("ファイル名は kYYMMDD.lzh の形式にしてください。")
         date_part = match.group(1)
