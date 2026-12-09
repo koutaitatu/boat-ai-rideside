@@ -2345,9 +2345,19 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         }
         settled_count = int(result_summary["auto_settled_records"] or 0)
         settled_payout = int(result_summary["auto_settled_payout"] or 0)
+        settlement_diag = result_summary["settlement_diagnostics"]
+        diag_text = (
+            f"対象購入記録 {settlement_diag.get('target_records', 0)}件／"
+            f"BOATERS確認 {settlement_diag.get('checked_records', 0)}件／"
+            f"結果ページ取得 {settlement_diag.get('result_pages_ok', 0)}件／"
+            f"結果未公開 {settlement_diag.get('result_not_published', 0)}件／"
+            f"3連単結果不足 {settlement_diag.get('missing_trifecta', 0)}件／"
+            f"買い目形式不正 {settlement_diag.get('invalid_ticket_data', 0)}件／"
+            f"取得エラー {settlement_diag.get('request_errors', 0)}件"
+        )
         self._finished_results_import_status.update({
             "running": False, "percent": 100, "stage": "完了",
-            "message": f"結果保存完了：{saved}レース／予想検証 {evaluated}件／資金配分の自動精算 {settled_count}レース（払戻 {settled_payout:,}円）。",
+            "message": f"結果保存完了：{saved}レース／予想検証 {evaluated}件／自動精算 {settled_count}レース（払戻 {settled_payout:,}円）。{diag_text}",
             "result": result_summary, "error": None,
         })
         return result_summary
