@@ -2026,11 +2026,13 @@ async function importRideSideToFunds(){
  if(!d){alert("先にAI予想タブでKRESTIVA AI予想を作成してください。AI予想を作成したタブと同じSafari内で開いてください。");return}
  const selectedDate=(document.getElementById('fundDate')?.value||d.race_date||document.getElementById('raceDate')?.value||localDateString());
  const dateKey=selectedDate.replaceAll('-','');
- const venueValue=String(document.getElementById('fundVenue')?.value||document.getElementById('venue').value).padStart(2,'0');
- const raceValue=Number(document.getElementById('fundRace')?.value||document.getElementById('race').value);
+ const venueValue=String(d.venue).padStart(2,'0');
+ const raceValue=Number(d.race_no);
  const aiDate=String(d.race_date||document.getElementById('raceDate')?.value||'');
- const aiVenue=String(d.venue).padStart(2,'0');
- if(aiVenue!==venueValue || Number(d.race_no)!==raceValue || (aiDate&&aiDate!==selectedDate)){
+ const currentVenue=String(document.getElementById('venue')?.value||'').padStart(2,'0');
+ const currentRace=Number(document.getElementById('race')?.value||0);
+ const currentDate=document.getElementById('raceDate')?.value||'';
+ if((aiDate&&aiDate!==selectedDate) || (currentVenue&&currentVenue!==venueValue) || (currentRace&&currentRace!==raceValue) || (currentDate&&currentDate!==selectedDate)){
    alert('AI予想と資金配分の日付・競艇場・レースが一致していません。AI予想日：'+(aiDate||'不明')+'／資金配分日：'+selectedDate+'。レースタブで同じ日付・場・レースを選び、AI予想を作り直してください。');return;
  }
  const headsToCheck=Array.isArray(d.heads)&&d.heads.length?d.heads:getHeads();
@@ -2065,9 +2067,8 @@ async function importRideSideToFunds(){
  if(document.getElementById("fundSettled"))document.getElementById("fundSettled").checked=false;
  unique.forEach(x=>addFundRow(x.ticket,"",x.odd));
  if(d.combined_odds!=null)document.getElementById("fundOdds").value=Number(d.combined_odds).toFixed(2);
- const v=document.getElementById("venue")?.value,r=document.getElementById("race")?.value;
- if(v)document.getElementById("fundVenue").value=v;
- if(r)document.getElementById("fundRace").value=r;
+ document.getElementById("fundVenue").value=venueValue;
+ document.getElementById("fundRace").value=String(raceValue);
  document.getElementById("fundDate").value=selectedDate;
  updateFundTotals();
 }
