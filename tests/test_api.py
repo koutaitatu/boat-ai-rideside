@@ -85,3 +85,31 @@ def test_venue_progress_rejects_invalid_venue():
     response = client.get("/api/venue-progress/25")
     assert response.status_code == 422
 
+
+
+def test_fund_record_endpoint_preserves_test_record_type(monkeypatch):
+    saved = {}
+
+    def fake_save(record):
+        saved.update(record)
+        return True
+
+    monkeypatch.setattr(main_module.provider, "save_fund_record", fake_save)
+    monkeypatch.setattr(main_module.provider, "get_fund_performance", lambda: {
+        "records": 0, "test_records": 1, "stake": 0, "payout": 0, "net": 0, "roi": None
+    })
+    response = client.post("/api/funds/records", json={
+        "date": "2026-12-09", "venue": 19, "race": 6, "stake": 8000, "payout": 0,
+        "recordType": "test", "tickets": [{"ticket": "2-1-3", "amount": 8000}]
+    })
+    assert response.status_code == 200
+    assert saved["recordType"] == "test"
+    assert response.json()["performance"]["stake"] == 0
+
+
+def test_fund_record_endpoint_rejects_unknown_record_type(monkeypatch):
+    response = client.post("/api/funds/records", json={
+        "date": "2026-12-09", "venue": 19, "race": 6, "stake": 8000, "payout": 0,
+        "recordType": "maybe"
+    })
+    assert response.status_code == 422
