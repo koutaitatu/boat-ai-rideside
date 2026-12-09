@@ -955,6 +955,26 @@ async def race_statistics(venue: str, race_no: int):
     except ProviderNotConfigured as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
 
+@app.get("/api/venue/{venue}/meeting-results")
+async def venue_meeting_results(venue: str, date: str, racers: str):
+    """Return imported official K-file starts for the six current entrants."""
+    try:
+        venue_no = int(venue)
+        if venue_no not in range(1, 25):
+            raise HTTPException(status_code=422, detail="競艇場コードは1〜24で指定してください。")
+        normalized_date = date.replace("-", "").replace("/", "")
+        if not __import__("re").fullmatch(r"\d{8}", normalized_date):
+            raise HTTPException(status_code=422, detail="日付はYYYYMMDDで指定してください。")
+        racer_numbers = []
+        for item in racers.split(","):
+            if item.strip().isdigit():
+                racer_numbers.append(int(item.strip()))
+        if not racer_numbers or len(racer_numbers) > 6:
+            raise HTTPException(status_code=422, detail="選手登録番号を1〜6人指定してください。")
+        return provider.get_meeting_results(venue_no, normalized_date, racer_numbers, days=7)
+    except ProviderNotConfigured as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+
 @app.get("/api/racer/{racer_number}/statistics")
 async def racer_statistics(racer_number: int, venue: int = Query(ge=1, le=24), date: str | None = None):
     race_date = date or __import__("datetime").datetime.now(__import__("zoneinfo").ZoneInfo("Asia/Tokyo")).strftime("%Y%m%d")
