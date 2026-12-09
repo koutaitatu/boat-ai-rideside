@@ -3084,6 +3084,11 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             entry_stats = boaters_entry_stats.get(str(boat.boat), {})
             for key, value in entry_stats.items():
                 setattr(boat, key, value)
+            # BOATERS is the preferred source for equipment 2連率 when present.
+            if entry_stats.get("motor_top2_rate") is not None:
+                boat.motor_win_rate = entry_stats["motor_top2_rate"]
+            if entry_stats.get("boat_top2_rate") is not None:
+                boat.boat_win_rate = entry_stats["boat_top2_rate"]
             fallback = boaters_racers.get(str(boat.boat), {})
             if boat.exhibition_time is None:
                 boat.exhibition_time = fallback.get("exhibition_time")
