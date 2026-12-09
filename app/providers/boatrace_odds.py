@@ -383,7 +383,8 @@ def parse_published_odds_payload(
     fetched_at = payload.get("fetched_at")
     observed_at = race_data.get("at")
     warning = (
-        "非公式の公開ミラーから取得。更新間隔は約13〜15分ですが、"
+        "非公式の公開ミラーから取得。配信元の取得スケジュールは約30分間隔です。"
+        "サーバーが5分ごとに確認しても、配信元の更新前は同じ古いオッズが返る場合があります。"
         "場・レースによって未取得や遅延があります。投票直前に公式画面で再確認してください。"
     )
     return {
