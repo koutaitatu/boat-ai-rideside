@@ -171,9 +171,11 @@
       }).then(function(result){
         if(!result.accepted)throw new Error("サーバーが受理しませんでした");
         var status=result.snapshot_persisted?"DB保存済み":"DB保存失敗（メモリのみ）";
-        var watch=result.server_watch_registered?"監視登録済み":"監視登録失敗";
+        var todayTokyo=new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Tokyo",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date()).replace(/-/g,"");
+        var historical=String(payload.date)!==todayTokyo;
+        var watch=result.server_watch_registered?"監視登録済み":(historical?"過去データ保存・自動監視対象外":"監視登録失敗");
         badge.textContent="KRESTIVA AI："+count+"/120点受理・"+status+"・"+watch;
-        if(!result.snapshot_persisted||!result.server_watch_registered)throw new Error(status+" / "+watch);
+        if(!result.snapshot_persisted||(!result.server_watch_registered&&!historical))throw new Error(status+" / "+watch);
       });
     }
     var lastSentSignature="";
