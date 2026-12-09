@@ -741,7 +741,6 @@ async function importFinishedResults(isAutomatic=false){
     renderLocalBetSummary();
     await loadPredictionAudit();
     await loadFundPerformance();
-    await loadFundPerformance();
     if(status)status.textContent='100%｜保存完了：'+venues+'場／'+saved+'レース。予想検証 '+evaluated+'件。資金配分の自動精算 '+settled.updated+'レース（払戻 '+settled.payout.toLocaleString()+'円）。未公開・欠損 '+Number(data.skipped_or_unavailable||0)+'件は対象外。';
   }catch(error){
     if(status)status.textContent='取得できませんでした：'+(error?.message||String(error));
