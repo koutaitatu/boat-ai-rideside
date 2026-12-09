@@ -1,4 +1,4 @@
-from fastapi import BackgroundTasks, FastAPI, HTTPException, Query, Request, Header
+from fastapi import BackgroundTasks, FastAPI, HTTPException, Query, Request, Header, UploadFile, File
 from fastapi.middleware.cors import CORSMiddleware
 import asyncio
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
@@ -693,6 +693,36 @@ def official_k_history_backtest(days: int = Query(default=90, ge=1, le=183)):
 def official_k_history_status():
     """Progress and storage status for the official K-file import."""
     return provider.get_official_k_import_status()
+
+
+@app.post("/api/admin/history/official-k/upload")
+async def upload_official_k_archives(
+    files: list[UploadFile] = File(...),
+    import_token: str | None = Header(default=None, alias="X-Import-Token"),
+):
+    """Import user-downloaded official K archives; filename must be kYYMMDD.lzh."""
+    expected = os.getenv("OFFICIAL_K_IMPORT_TOKEN", "").strip()
+    if not expected:
+        raise HTTPException(status_code=503, detail="OFFICIAL_K_IMPORT_TOKEN がRender環境変数に設定されていません。")
+    if not import_token or not secrets.compare_digest(import_token, expected):
+        raise HTTPException(status_code=401, detail="インポート用トークンが正しくありません。")
+    if not files or len(files) > 100:
+        raise HTTPException(status_code=400, detail="一度に選択できるファイルは1〜100個です。")
+    total_bytes = 0
+    results = []
+    for upload in files:
+        content = await upload.read()
+        total_bytes += len(content)
+        if total_bytes > 100 * 1024 * 1024:
+            raise HTTPException(status_code=413, detail="合計100MBを超えています。ファイルを分けてアップロードしてください。")
+        try:
+            results.append({"filename": upload.filename, **provider.import_official_k_archive_bytes(upload.filename or "", content)})
+        except Exception as exc:
+            results.append({"filename": upload.filename, "error": f"{type(exc).__name__}: {str(exc)[:180]}"})
+        finally:
+            await upload.close()
+    succeeded = sum(1 for item in results if "error" not in item)
+    return {"uploaded": len(results), "succeeded": succeeded, "failed": len(results)-succeeded, "results": results}
 
 
 @app.post("/api/admin/history/official-k/import", status_code=202)
