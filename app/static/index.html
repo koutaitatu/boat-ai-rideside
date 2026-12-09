@@ -1164,6 +1164,67 @@ function renderPreview(preview,boats){
   }).join("");
   const timeLegend='<div class="preview-time-legend"><span><i style="background:#f4b6a5"></i>最速</span><span><i style="background:#ffe58a"></i>2番時計</span></div>';
   start.innerHTML='<div style="overflow-x:auto"><table class="preview-table"><thead><tr><th>枠</th><th>展示進入</th><th>展示タイム</th><th>ST</th><th>体重</th><th>チルト</th></tr></thead><tbody>'+rows+'</tbody></table></div>'+timeLegend;
+  // Provisional exhibition evaluation: equal weighting of exhibition-time rank and ST rank.
+  // False-start ST values are treated as the lowest ST rank; incomplete six-boat data is not ranked.
+  const evaluation=document.createElement("section");
+  evaluation.style.cssText="margin-top:14px;padding:12px;border:1px solid #dce5ef;border-radius:12px;background:#fff";
+  const evaluationTitle=document.createElement("h3");
+  evaluationTitle.textContent="展示評価ランキング";
+  evaluationTitle.style.cssText="font-size:16px;margin:0 0 6px";
+  const evaluationCaption=document.createElement("p");
+  evaluationCaption.className="preview-note";
+  evaluationCaption.textContent="展示タイム50％＋ST50％の順位ポイントによる参考評価です。FはST評価を最下位扱いにします。着順を保証する予測ではありません。";
+  evaluation.append(evaluationTitle,evaluationCaption);
+  const completeEvaluation=boats.length===6&&boats.every(b=>
+    b.exhibition_time!==null&&b.exhibition_time!==undefined&&b.exhibition_time!==""&&Number.isFinite(Number(b.exhibition_time))&&
+    b.start_timing!==null&&b.start_timing!==undefined&&b.start_timing!==""&&Number.isFinite(Number(b.start_timing))
+  );
+  if(!completeEvaluation){
+    const pending=document.createElement("p");
+    pending.className="preview-note";
+    pending.textContent="6艇すべての展示タイム・STがそろうとランキングを表示します。現在はデータ不足のため順位を確定しません。";
+    evaluation.append(pending);
+  }else{
+    const rankValues=(items,key,lowerIsBetter,invalidLast=false)=>{
+      const ordered=items.map(b=>({boat:b,value:Number(b[key]),invalid:invalidLast&&Number(b[key])<0}))
+        .sort((a,b)=>{
+          if(a.invalid!==b.invalid)return a.invalid?1:-1;
+          if(a.invalid&&b.invalid)return 0;
+          return lowerIsBetter?a.value-b.value:b.value-a.value;
+        });
+      const ranks=new Map();
+      let position=1;
+      for(let i=0;i<ordered.length;){
+        let end=i+1;
+        while(end<ordered.length&&ordered[end].invalid===ordered[i].invalid&&
+          (ordered[i].invalid||ordered[end].value===ordered[i].value))end++;
+        const averageRank=(position+(position+(end-i)-1))/2;
+        for(let k=i;k<end;k++)ranks.set(String(ordered[k].boat),averageRank);
+        position+=end-i;i=end;
+      }
+      return ranks;
+    };
+    const exhibitionRanks=rankValues(boats,"exhibition_time",true,false);
+    const stRanks=rankValues(boats,"start_timing",true,true);
+    const scored=boats.map(b=>{
+      const exRank=exhibitionRanks.get(String(b.boat));
+      const stRank=stRanks.get(String(b.boat));
+      const score=((7-exRank)+(7-stRank))/2;
+      return {...b,exRank,stRank,score};
+    }).sort((a,b)=>b.score-a.score||a.exRank-b.exRank||a.stRank-b.stRank||Number(a.boat)-Number(b.boat));
+    const rankingRows=scored.map((b,index)=>{
+      const st=Number(b.start_timing);
+      const stLabel=st<0?"F"+Math.abs(st).toFixed(2):st.toFixed(2);
+      const medal=index===0?"1位":index===1?"2位":index===2?"3位":(index+1)+"位";
+      const isTop=index===0;
+      return '<tr><th>'+medal+'</th><td><strong>'+b.boat+'号艇</strong></td><td>'+Number(b.exhibition_time).toFixed(2)+'</td><td>'+stLabel+'</td><td><strong>'+b.score.toFixed(1)+'</strong></td></tr>';
+    }).join("");
+    const table=document.createElement("div");
+    table.style.cssText="overflow-x:auto";
+    table.innerHTML='<table class="preview-table"><thead><tr><th>順位</th><th>艇</th><th>展示</th><th>ST</th><th>評価点</th></tr></thead><tbody>'+rankingRows+'</tbody></table>';
+    evaluation.append(table);
+  }
+  start.append(evaluation);
   const startGraphic=document.createElement("section");
   const courseNumbers=boats.map(b=>Number(b.course_number));
   const hasVerifiedLineup=courseNumbers.length===6&&courseNumbers.every(n=>Number.isInteger(n)&&n>=1&&n<=6)&&new Set(courseNumbers).size===6;
