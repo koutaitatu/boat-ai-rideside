@@ -1208,7 +1208,8 @@ function clearOddsMemo(){
 let oddsMemoSort='ticket';
 function memoTotalStake(rows=currentOddsMemo()){return rows.reduce((sum,row)=>sum+Math.max(0,Number(row.amount)||0),0)}
 function memoCombinedOdds(rows=currentOddsMemo()){
- const sum=rows.reduce((total,row)=>{const odd=Number(row.odds);return total+(Number.isFinite(odd)&&odd>0?1/odd:0)},0);
+ if(!rows.length||rows.some(row=>!(Number(row.odds)>0&&Number.isFinite(Number(row.odds)))))return null;
+ const sum=rows.reduce((total,row)=>total+1/Number(row.odds),0);
  return sum>0?1/sum:null;
 }
 function setOddsMemoBudget(value){
