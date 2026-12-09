@@ -1397,8 +1397,10 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     url = f"https://boaters-boatrace.com/race/{slug}/{target[:4]}-{target[4:6]}-{target[6:]}/{race_number}R/race-result"
                     response = await client.get(url)
                     if response.status_code == 404:
+                        diagnostics["result_not_published"] += 1
                         continue
                     response.raise_for_status()
+                    diagnostics["result_pages_ok"] += 1
                     parser = _BoatersTableParser()
                     parser.feed(response.text)
                     trifecta = parser.trifecta_payout()
