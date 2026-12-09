@@ -2333,6 +2333,8 @@ function featureSignalLines(items){
     ['course_number','進入コース',false]
   ];
   const stats=Object.fromEntries(specs.map(([key])=>[key,{winner:0,others:0,winnerN:0,otherN:0,races:0}]));
+  const venueRows={};
+  const pct=(hits,n)=>n?(hits/n*100).toFixed(1)+'%':'—';
   for(const item of items||[]){
     if(item.state!=='evaluated'||!Array.isArray(item.actual_order)||!item.actual_order.length)continue;
     const evidence=item.feature_evidence||{};
@@ -2343,14 +2345,13 @@ function featureSignalLines(items){
       const valid=rows.filter(x=>x.value[key]!==null&&x.value[key]!==undefined&&Number.isFinite(Number(x.value[key]))&&!(key==='start_timing'&&Number(x.value[key])<0));
       if(valid.length<4)continue;
       const sorted=[...valid].sort((a,b)=>(higher?-1:1)*(Number(a.value[key])-Number(b.value[key])));
-      const scores=new Map();
-      let pos=0;
+      const scores=new Map();let pos=0;
       while(pos<sorted.length){
-        let end=pos+1;
-        while(end<sorted.length&&Number(sorted[end].value[key])===Number(sorted[pos].value[key]))end++;
-        const percentile=1-((pos+end-1)/2)/(sorted.length-1);
-        for(let k=pos;k<end;k++)scores.set(sorted[k].boat,percentile);
-        pos=end;
+        let finish=pos+1;
+        while(finish<sorted.length&&Number(sorted[finish].value[key])===Number(sorted[pos].value[key]))finish++;
+        const percentile=1-((pos+finish-1)/2)/(sorted.length-1);
+        for(let k=pos;k<finish;k++)scores.set(sorted[k].boat,percentile);
+        pos=finish;
       }
       const w=scores.get(winner);
       if(w===undefined)continue;
@@ -2360,6 +2361,14 @@ function featureSignalLines(items){
       stats[key].others+=rest.reduce((a,b)=>a+b,0)/rest.length;stats[key].otherN++;
       stats[key].races++;
     }
+    const ex=rows.filter(x=>Number.isFinite(Number(x.value.exhibition_time))).sort((a,b)=>Number(a.value.exhibition_time)-Number(b.value.exhibition_time));
+    const st=rows.filter(x=>x.value.start_timing!==null&&x.value.start_timing!==undefined&&Number.isFinite(Number(x.value.start_timing))&&Number(x.value.start_timing)>=0).sort((a,b)=>Number(a.value.start_timing)-Number(b.value.start_timing));
+    if(ex.length<4||st.length<4)continue;
+    const ex2=new Set(ex.slice(0,2).map(x=>x.boat)),st2=new Set(st.slice(0,2).map(x=>x.boat));
+    const venue=String(item.venue_code||'').padStart(2,'0');
+    const v=venueRows[venue]||(venueRows[venue]={races:0,exHits:0,stHits:0,bothHits:0,rideside:0});
+    v.races++;v.exHits+=Number(ex2.has(winner));v.stHits+=Number(st2.has(winner));
+    v.bothHits+=Number(ex2.has(winner)&&st2.has(winner));v.rideside+=Number(item.rideside_hit===true);
   }
   const lines=['【勝ち艇の特徴比較（照合済みレース内順位・参考値）】'];
   for(const [key,label] of specs){
@@ -2368,7 +2377,14 @@ function featureSignalLines(items){
     const win=x.winner/x.winnerN*100,other=x.others/x.otherN*100;
     lines.push(label+'：勝ち艇 '+win.toFixed(1)+'／他艇平均 '+other.toFixed(1)+'（'+x.races+'レース）');
   }
-  lines.push('※各レース内での相対順位を集計した診断値です。因果関係や的中確率ではなく、現行スコアの重み変更には直結させません。展示STのF値は除外しています。');
+  lines.push('','【場別×展示タイム・展示ST 上位2艇の頭候補比較】');
+  const venues=Object.entries(venueRows).sort((a,b)=>a[0].localeCompare(b[0]));
+  if(!venues.length)lines.push('展示タイム・展示STがそろった照合済みレースがありません。');
+  for(const [venue,v] of venues){
+    lines.push('場'+venue+'：対象 '+v.races+'件／展示上位2艇に1着 '+v.exHits+'件（'+pct(v.exHits,v.races)+'）／展示ST上位2艇 '+v.stHits+'件（'+pct(v.stHits,v.races)+'）／両方の上位2艇に含む '+v.bothHits+'件（'+pct(v.bothHits,v.races)+'）／RIDE SIDE的中 '+v.rideside+'件（'+pct(v.rideside,v.races)+'）');
+  }
+  lines.push('※展示STは予想保存時の入力値を使用し、F値・負数は除外。各項目の上位2艇は個別に順位付けしています。場別件数が少ない場合は参考値です。');
+  lines.push('※この分析は候補の傾向確認用で、的中確率の保証や自動的なスコア重み変更には使いません。');
   return lines;
 }
 async function loadPredictionAudit(){
