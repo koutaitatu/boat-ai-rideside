@@ -1679,7 +1679,7 @@ async function loadOdds(skipHeadSelection=false){
         const fullOdds=monitor.odds&&typeof monitor.odds==='object'?monitor.odds:{};
         const fullOddsCount=Object.keys(fullOdds).filter(ticket=>/^([1-6])-([1-6])-([1-6])$/.test(ticket)&&Number.isFinite(Number(fullOdds[ticket]))&&Number(fullOdds[ticket])>0).length;
         const fullOddsFresh=monitor.freshness==='fresh'&&Number(monitor.age_seconds)<=90&&fullOddsCount===120;
-        if(fullOddsFresh){
+        if(fullOddsFresh&&data.odds_phase!=='closing'){
           renderOddsBoard(fullOdds);
           const boardInfo=document.getElementById('oddsBoardInfo');
           if(boardInfo)boardInfo.textContent=currentOddsRaceLabel()+'｜BOATERS最新120点';
