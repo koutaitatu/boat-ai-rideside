@@ -2765,10 +2765,12 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             or boat.course_number is not None
             for boat in race.boats
         )
+        closed_at = None
         try:
             race_payload = (
                 self._payload["programs"]["stadiums"][str(int(venue))]["races"][str(int(race_no))]
             )
+            closed_at = race_payload.get("closed_at")
             raw_preview = race_payload.get("preview") or {}
             wind_direction = raw_preview.get("wind_direction_number")
             weather_number = raw_preview.get("weather_number")
@@ -2820,6 +2822,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             preview["note"] = "展示タイム・展示STはBOATERSから取得した値を含みます。取得できない項目は未取得のまま表示します。"
         return {
             "race": race.model_dump(),
+            "closed_at": closed_at,
             "preview": preview,
             "trifecta_odds": trifecta_odds,
             "odds_available": bool(trifecta_odds),
