@@ -1615,9 +1615,10 @@ async function loadOdds(skipHeadSelection=false){
           data.official_total_count=allCount;
           data.freshness='fresh';
           data.age_seconds=Math.max(0,observedAge);
-          currentOddsFresh=true;
+          const directClosing=directData.odds_phase==='closing';
+          currentOddsFresh=!directClosing;
           currentOddsCapturedAt=observedAt;
-          setOddsCapturedAt(currentOddsCapturedAt,'取得確認時刻');
+          setOddsCapturedAt(currentOddsCapturedAt,directClosing?'締切時オッズ':'取得確認時刻');
         }else{
           // A complete but old/undated server snapshot must not block the
           // fresh Safari BOATERS import path below.
@@ -1638,13 +1639,27 @@ async function loadOdds(skipHeadSelection=false){
       const bridgeResponse=await fetch('/api/odds/safari-import/'+venue+'/'+raceNo+'?'+params.toString(),{cache:'no-store'});
       const bridgeData=await bridgeResponse.json();
       const historicalSnapshot=isHistoricalOdds && bridgeData.historical===true && bridgeData.freshness==='historical';
-      if(!bridgeResponse.ok || !bridgeData.available || (!historicalSnapshot && (bridgeData.freshness!=='fresh' || Number(bridgeData.age_seconds)>90)) || Number(bridgeData.official_total_count)!==120){
+      const closingOdds=bridgeData.odds_phase==='closing' || bridgeData.freshness==='closing';
+      if(!bridgeResponse.ok || !bridgeData.available || (!historicalSnapshot && !closingOdds && (bridgeData.freshness!=='fresh' || Number(bridgeData.age_seconds)>90)) || Number(bridgeData.official_total_count)!==120){
         throw new Error('サーバー自動取得：'+serverError+'／Safari連携：'+(bridgeData.warning||'対象日の保存済み120点がありません。BOATERSで対象日を開き、お気に入り「オッズ取込」を実行してください。'));
       }
       data=bridgeData;
-      currentOddsFresh=!historicalSnapshot;currentOddsCapturedAt=bridgeData.captured_at||bridgeData.fetched_at||null;
-      const closingOdds=bridgeData.odds_phase==='closing';
-      setOddsCapturedAt(currentOddsCapturedAt,historicalSnapshot?'過去データ・分析専用':(closingOdds?'締切時オッズ（取得確認）':'取得確認時刻'));
+      currentOddsFresh=!historicalSnapshot&&!closingOdds;currentOddsCapturedAt=bridgeData.captured_at||bridgeData.fetched_at||null;
+      setOddsCapturedAt(currentOddsCapturedAt,historicalSnapshot?'過去データ・分析専用':(closingOdds?'締切時オッズ':'取得確認時刻'));
+    }
+    // Prefer the captured BOATERS closing snapshot over any still-live server feed.
+    if(!isHistoricalOdds){
+      try{
+        const phaseResponse=await fetch('/api/odds/safari-import/'+venue+'/'+raceNo+'?'+params.toString(),{cache:'no-store'});
+        const phaseData=await phaseResponse.json();
+        const phaseCount=Object.keys(phaseData.all_odds||phaseData.odds||{}).length;
+        if(phaseResponse.ok&&phaseData.available&&(phaseData.odds_phase==='closing'||phaseData.freshness==='closing')&&phaseCount===120){
+          data=phaseData;
+          currentOddsFresh=false;
+          currentOddsCapturedAt=phaseData.captured_at||phaseData.fetched_at||null;
+          setOddsCapturedAt(currentOddsCapturedAt,'締切時オッズ');
+        }
+      }catch(_closingSnapshotError){}
     }
     // Render all 120 combinations separately from the selected RIDE SIDE tickets.
     renderOddsBoard(data.all_odds||data.odds||{});
