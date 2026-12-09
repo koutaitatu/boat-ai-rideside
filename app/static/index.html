@@ -1407,24 +1407,54 @@ async function loadOdds(skipHeadSelection=false){
   }catch(_watchError){}
   oddsFetchInProgress=true;
   const status=document.getElementById('oddsStatus');
-  status.textContent='BOATERSの3連単オッズを取得中...';
+  status.textContent='サーバーから3連単オッズを自動取得中...';
   const params=new URLSearchParams();
   selected.forEach(h=>params.append('heads',String(h)));
   try{
     const venue=encodeURIComponent(document.getElementById('venue').value);
     const raceNo=encodeURIComponent(document.getElementById('race').value);
     let data=null;
-    const bridgeResponse=await fetch('/api/odds/safari-import/'+venue+'/'+raceNo+'?'+params.toString(),{cache:'no-store'});
-    const bridgeData=await bridgeResponse.json();
-    if(!bridgeResponse.ok || !bridgeData.available || bridgeData.freshness!=='fresh' || Number(bridgeData.age_seconds)>90 || Number(bridgeData.official_total_count)!==120){
-      throw new Error(bridgeData.warning||'BOATERSの最新120点が90秒以内に確認できません。BOATERS画面でお気に入り「オッズ取込」を実行してください。');
+    let serverError='サーバー自動取得で120点を確認できませんでした。';
+    // First try the server-side providers. The browser stays on KRESTIVA AI.
+    try{
+      const directResponse=await fetch('/api/odds/'+venue+'/'+raceNo+'?'+params.toString()+'&full_market=true',{cache:'no-store'});
+      const directData=await directResponse.json();
+      const allOdds=directData.all_odds&&typeof directData.all_odds==='object'?directData.all_odds:{};
+      const allCount=Object.keys(allOdds).filter(ticket=>/^([1-6])-([1-6])-([1-6])$/.test(ticket)&&new Set(ticket.split('-')).size===3&&Number.isFinite(Number(allOdds[ticket]))&&Number(allOdds[ticket])>=1).length;
+      if(directResponse.ok && allCount===120){
+        data=directData;
+        data.official_total_count=allCount;
+        data.freshness='stale_or_unknown';
+        let observedAge=null;
+        if(data.race_odds_at){
+          const observedMs=Date.parse(data.race_odds_at);
+          if(Number.isFinite(observedMs))observedAge=Math.max(0,Math.floor((Date.now()-observedMs)/1000));
+        }
+        const liveBoaters=String(data.source||'').includes('BOATERS 3連単オッズ');
+        currentOddsFresh=liveBoaters || (observedAge!==null && observedAge<=90);
+        if(currentOddsFresh)data.freshness='fresh';
+        data.age_seconds=observedAge;
+        currentOddsCapturedAt=data.race_odds_at||data.fetched_at||null;
+        setOddsCapturedAt(currentOddsCapturedAt,currentOddsFresh?'取得確認時刻':'取得済み・更新時刻未確認');
+      }else{
+        serverError=directData.detail||directData.warning||('取得点数 '+allCount+'/120点');
+      }
+    }catch(directError){
+      serverError=directError?.message||String(directError);
     }
-    data=bridgeData;
-    // Render the complete 120-combination market for normal/popular/high-odds sorting.
-    // Keep the AI candidate subset separate for RIDE SIDE pricing and bankroll calculations.
+    // If the server has no complete live snapshot, keep the existing Safari import as fallback.
+    if(!data){
+      const bridgeResponse=await fetch('/api/odds/safari-import/'+venue+'/'+raceNo+'?'+params.toString(),{cache:'no-store'});
+      const bridgeData=await bridgeResponse.json();
+      if(!bridgeResponse.ok || !bridgeData.available || bridgeData.freshness!=='fresh' || Number(bridgeData.age_seconds)>90 || Number(bridgeData.official_total_count)!==120){
+        throw new Error('サーバー自動取得：'+serverError+'／Safari連携：'+(bridgeData.warning||'最新120点がありません。BOATERS画面でお気に入り「オッズ取込」を実行してください。'));
+      }
+      data=bridgeData;
+      currentOddsFresh=true;currentOddsCapturedAt=bridgeData.captured_at||bridgeData.fetched_at||null;
+      setOddsCapturedAt(currentOddsCapturedAt,'取得確認時刻');
+    }
+    // Render all 120 combinations separately from the selected RIDE SIDE tickets.
     renderOddsBoard(data.all_odds||data.odds||{});
-    currentOddsFresh=true;currentOddsCapturedAt=bridgeData.captured_at||bridgeData.fetched_at||null;
-    setOddsCapturedAt(currentOddsCapturedAt,'取得確認時刻');
     const lines=Object.entries(data.odds||{}).map(([ticket,odd])=>ticket+'='+odd);
     if(!lines.length) throw new Error('対象買い目のオッズが取得できませんでした');
     document.getElementById('odds').value=lines.join('\n');
