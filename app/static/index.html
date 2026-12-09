@@ -110,6 +110,16 @@ body.venue-picker-open{overflow:hidden}
 .odds-memo-guide-body{padding:0 16px 16px;line-height:1.75;font-size:14px}
 .odds-memo-guide-body h4{margin:18px 0 4px;font-size:14px}
 .odds-memo-guide-body p{margin:5px 0 12px;color:#4c5668}
+/* Memo explanatory help accordion */
+.odds-memo-help{margin:0 14px 14px;background:#fff;border:1px solid #e1e6ee;border-radius:10px;overflow:hidden;color:#202633}
+.odds-memo-help-toggle{width:100%;display:flex;justify-content:space-between;align-items:center;padding:15px 16px;background:#fff;color:#202633;font-size:15px;font-weight:800;text-align:left}
+.odds-memo-help-chevron{font-size:22px;transition:transform .18s}
+.odds-memo-help-toggle[aria-expanded="false"] .odds-memo-help-chevron{transform:rotate(180deg)}
+.odds-memo-help-body{padding:2px 17px 18px;font-size:14px;line-height:1.8}
+.odds-memo-help-body p{margin:12px 0 24px}
+.odds-memo-help-body h4{margin:22px 0 2px;font-size:15px}
+.odds-memo-help-body h4+p{margin-top:0}
+.odds-memo-help-body[hidden]{display:none}
 /* AI prediction to memo action */
 .ai-memo-action{display:flex;gap:9px;align-items:center;flex-wrap:wrap;margin:14px 0;padding:13px;border:1px solid #d8e3f5;border-radius:14px;background:#f4f7fd}
 .ai-memo-action button{flex:1;min-width:190px;background:#3478f6;color:#fff;padding:14px;font-weight:800}
@@ -284,6 +294,27 @@ body.venue-picker-open{overflow:hidden}
 <button type="button" class="odds-memo-fab" onclick="toggleOddsMemo()" aria-label="買い目メモを開く"><strong id="oddsMemoCount">0</strong><span>買い目メモ</span></button>
 <aside id="oddsMemoPanel" class="odds-memo-panel" aria-label="買い目メモ">
   <div class="odds-memo-titlebar"><button type="button" onclick="toggleOddsMemo()" aria-label="閉じる">×</button><div><strong>買い目メモ</strong><small id="oddsMemoRace">選択中のレース</small></div><span></span></div>
+  <div class="odds-memo-help">
+    <button type="button" class="odds-memo-help-toggle" aria-expanded="true" aria-controls="oddsMemoHelpBody" onclick="toggleOddsMemoHelp(this)">
+      <span>ⓘ　買い目メモについて</span><span class="odds-memo-help-chevron">⌃</span>
+    </button>
+    <div id="oddsMemoHelpBody" class="odds-memo-help-body">
+      <p>オッズやAI予想画面から購入したい買い目を一時的に保存し、想定払戻金を計算できる機能です。</p>
+      <p>買い目メモは開催日・競艇場・レースごとに保存されます。</p>
+      <h4>合成オッズ</h4>
+      <p>買い目メモに保存した複数の買い目を合成したオッズです。各買い目のオッズがそろっている場合に表示します。</p>
+      <h4>金額設定</h4>
+      <p>上部の金額欄に合計購入金額を入力して「均等配分」を押すと、各買い目へ100円単位で配分します。各買い目の購入金額欄から個別に変更することもできます。</p>
+      <h4>オッズの更新</h4>
+      <p>買い目メモのオッズは自動更新されません。右上の更新ボタンを押すと最新の取得オッズを確認し、想定払戻・収支を再計算します。最新オッズを取得できない場合は、以前のオッズが残ることがあります。</p>
+      <h4>買い目の削除</h4>
+      <p>一覧横の「削除」ボタンで個別に削除できます。一覧下の「すべての買い目を削除」で、このレースの買い目をすべて削除します。</p>
+      <h4>合計金額</h4>
+      <p>買い目メモに保存された買い目の購入金額の合計です。</p>
+      <h4>想定払戻・収支</h4>
+      <p>各買い目の想定払戻は「購入金額 × オッズ」で計算します。収支は想定払戻からメモ内の合計購入金額を差し引いた参考値です。実際の払戻・利益を保証するものではありません。</p>
+    </div>
+  </div>
   <div class="odds-memo-content">
     <details class="odds-memo-guide">
       <summary><span aria-hidden="true">ⓘ</span> 買い目メモについて</summary>
@@ -1301,6 +1332,13 @@ function renderOddsMemo(){
  }).join(''):'<div class="odds-memo-empty">AI予想またはオッズ一覧から買い目を追加してください。</div>';
 }
 
+function toggleOddsMemoHelp(button){
+ const body=document.getElementById('oddsMemoHelpBody');
+ if(!body)return;
+ const expanded=button.getAttribute('aria-expanded')==='true';
+ button.setAttribute('aria-expanded',String(!expanded));
+ body.hidden=expanded;
+}
 function toggleOddsMemo(){document.getElementById('oddsMemoPanel')?.classList.toggle('open');renderOddsMemo()}
 function escHtml(value){return String(value??'').replace(/[&<>"]/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[ch]));}
 function normalizeTicketRows(value){
