@@ -1410,6 +1410,8 @@ async function loadOdds(skipHeadSelection=false){
   status.textContent='サーバーから3連単オッズを自動取得中...';
   const params=new URLSearchParams();
   selected.forEach(h=>params.append('heads',String(h)));
+  params.set('race_date',watchDate);
+  const isHistoricalOdds=watchDate<localDateString().replaceAll('-','');
   try{
     const venue=encodeURIComponent(document.getElementById('venue').value);
     const raceNo=encodeURIComponent(document.getElementById('race').value);
@@ -1446,12 +1448,13 @@ async function loadOdds(skipHeadSelection=false){
     if(!data){
       const bridgeResponse=await fetch('/api/odds/safari-import/'+venue+'/'+raceNo+'?'+params.toString(),{cache:'no-store'});
       const bridgeData=await bridgeResponse.json();
-      if(!bridgeResponse.ok || !bridgeData.available || bridgeData.freshness!=='fresh' || Number(bridgeData.age_seconds)>90 || Number(bridgeData.official_total_count)!==120){
-        throw new Error('サーバー自動取得：'+serverError+'／Safari連携：'+(bridgeData.warning||'最新120点がありません。BOATERS画面でお気に入り「オッズ取込」を実行してください。'));
+      const historicalSnapshot=isHistoricalOdds && bridgeData.historical===true && bridgeData.freshness==='historical';
+      if(!bridgeResponse.ok || !bridgeData.available || (!historicalSnapshot && (bridgeData.freshness!=='fresh' || Number(bridgeData.age_seconds)>90)) || Number(bridgeData.official_total_count)!==120){
+        throw new Error('サーバー自動取得：'+serverError+'／Safari連携：'+(bridgeData.warning||'対象日の保存済み120点がありません。BOATERSで対象日を開き、お気に入り「オッズ取込」を実行してください。'));
       }
       data=bridgeData;
-      currentOddsFresh=true;currentOddsCapturedAt=bridgeData.captured_at||bridgeData.fetched_at||null;
-      setOddsCapturedAt(currentOddsCapturedAt,'取得確認時刻');
+      currentOddsFresh=!historicalSnapshot;currentOddsCapturedAt=bridgeData.captured_at||bridgeData.fetched_at||null;
+      setOddsCapturedAt(currentOddsCapturedAt,historicalSnapshot?'過去データ・分析専用':'取得確認時刻');
     }
     // Render all 120 combinations separately from the selected RIDE SIDE tickets.
     renderOddsBoard(data.all_odds||data.odds||{});
