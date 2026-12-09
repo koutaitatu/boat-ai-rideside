@@ -993,7 +993,18 @@ async function loadOdds(skipHeadSelection=false){
     const ageLabel=Number.isFinite(Number(data.age_seconds))?'／データ経過 '+Math.floor(Number(data.age_seconds)/60)+'分'+(Number(data.age_seconds)%60)+'秒':'';
     const freshnessLabel=data.freshness==='stale_or_unknown'?'【古い可能性あり・投票判断に使わないでください】':'';
     const sourceTime=data.race_odds_at?'配信元更新時刻 '+data.race_odds_at:'配信元更新時刻不明（取得確認 '+(data.fetched_at||'不明')+'）';
-    status.textContent=totalLine+' KRESTIVA AI対象：'+data.priced_ticket_count+'/'+data.candidate_count+'点。'+sourceTime+'／'+data.source+ageLabel+freshnessLabel+'。対象未取得 '+data.missing_odds_count+'点。'+data.warning;
+    let backgroundNote='';
+    try{
+      const monitorResponse=await fetch('/api/odds/background-watch/'+venue+'/'+raceNo,{cache:'no-store'});
+      if(monitorResponse.ok){
+        const monitor=await monitorResponse.json();
+        const attempt=monitor.last_attempt?'／自動更新最終試行 '+monitor.last_attempt:'／自動更新試行時刻なし';
+        const success=monitor.last_success?'／自動更新最終成功 '+monitor.last_success:'／サーバー側の新規更新成功なし';
+        const error=monitor.update_error||monitor.last_error;
+        backgroundNote='【サーバー監視 '+(monitor.watching?'登録中':'未登録')+attempt+success+(error?'／失敗理由 '+error:'')+'】';
+      }
+    }catch(_monitorError){backgroundNote='【サーバー監視状態を取得できません】';}
+    status.textContent=totalLine+' KRESTIVA AI対象：'+data.priced_ticket_count+'/'+data.candidate_count+'点。'+sourceTime+'／'+data.source+ageLabel+freshnessLabel+'。対象未取得 '+data.missing_odds_count+'点。'+backgroundNote+' '+data.warning;
     return true;
   }catch(e){
     status.textContent='自動取得できませんでした：'+e.message+' 手動入力に切り替えて入力できます。';
