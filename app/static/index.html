@@ -1643,7 +1643,8 @@ async function loadOdds(skipHeadSelection=false){
       }
       data=bridgeData;
       currentOddsFresh=!historicalSnapshot;currentOddsCapturedAt=bridgeData.captured_at||bridgeData.fetched_at||null;
-      setOddsCapturedAt(currentOddsCapturedAt,historicalSnapshot?'過去データ・分析専用':'取得確認時刻');
+      const closingOdds=bridgeData.odds_phase==='closing';
+      setOddsCapturedAt(currentOddsCapturedAt,historicalSnapshot?'過去データ・分析専用':(closingOdds?'締切時オッズ（取得確認）':'取得確認時刻'));
     }
     // Render all 120 combinations separately from the selected RIDE SIDE tickets.
     renderOddsBoard(data.all_odds||data.odds||{});
@@ -2135,7 +2136,7 @@ async function analyze(){
 
 async function showAll(){let out=[];for(let h of getHeads()){const r=await fetch('/api/rideside/'+h);const d=await r.json();out.push(`頭${h} / 軸${d.axis.join(',')} / ${d.count}点\n${d.tickets.join('\n')}`)}document.getElementById('result').textContent=out.join('\n\n')}
 
-const ODDS_BOOKMARKLET = "javascript:(()=>{let s=document.createElement('script');s.src='https://boat-ai-rideside.onrender.com/static/odds-bookmarklet.js?v=25';document.head.appendChild(s)})()";
+const ODDS_BOOKMARKLET = "javascript:(()=>{let s=document.createElement('script');s.src='https://boat-ai-rideside.onrender.com/static/odds-bookmarklet.js?v=26';document.head.appendChild(s)})()";
 async function copyOddsBookmarklet(){
   try{await navigator.clipboard.writeText(ODDS_BOOKMARKLET);document.getElementById('bookmarkletStatus').textContent='ブックマークレットをコピーしました。ブックマークのURL欄に貼り付けてください。';}
   catch(e){window.prompt('このコードをコピーしてください',ODDS_BOOKMARKLET);}
