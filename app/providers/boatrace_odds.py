@@ -565,24 +565,34 @@ async def fetch_candidate_trifecta_odds(
         for item in boaters_diagnostics
     ]
     fallback_sources = [
-        ("公開ミラー（約13〜15分更新）", _fetch_published_odds),
+        ("公開ミラー（配信元の定期更新）", _fetch_published_odds),
         ("BoatraceOdds v3（約30分更新）", _fetch_lamrongol_odds),
     ]
     for source_name, fetcher in fallback_sources:
+        source_diagnostics = []
         try:
-            fallback = await fetcher(stadium_no, race_no, heads, min(timeout, 5.0), full_market=full_market)
+            fallback = await fetcher(
+                stadium_no, race_no, heads, min(timeout, 5.0),
+                diagnostics=source_diagnostics, full_market=full_market
+            )
         except Exception as exc:
-            fallback_diagnostics.append(f"{source_name}: {type(exc).__name__}: {str(exc)[:100]}")
+            fallback_diagnostics.append(f"{source_name}: {type(exc).__name__}: {str(exc)[:160]}")
             continue
+        for item in source_diagnostics:
+            fallback_diagnostics.append(
+                f"{source_name}: {item.get('status')} {item.get('detail', '')}"
+            )
         if fallback and fallback.get("odds"):
             fallback["official_source_error"] = official_error
             fallback["warning"] = (
                 str(fallback.get("warning") or "")
                 + " 公式サイトへの直接接続は失敗したため、公開スナップショットを使用しています。"
-                  "更新遅延や欠損の可能性があり、公式の現在オッズとは限りません。投票前に必ず公式画面で照合してください。"
+                  "取得確認間隔と配信元のデータ更新間隔は異なります。"
+                  "遅延や欠損の可能性があり、公式の現在オッズとは限りません。投票前に必ず公式画面で照合してください。"
             )
             return fallback
-        fallback_diagnostics.append(f"{source_name}: 当該場・レースのオッズなし")
+        if not source_diagnostics:
+            fallback_diagnostics.append(f"{source_name}: 対象レースの数値オッズなし")
 
     detail = official_error or "公式ページに対象買い目の数値オッズがありません"
     if fallback_diagnostics:
