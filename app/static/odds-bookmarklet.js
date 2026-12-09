@@ -132,7 +132,7 @@
         for(var depth=0;node&&depth<5;depth++,node=node.parentElement)chain.push(classLabel(node));
         return (i+1)+":"+x.value+" | "+chain.join(" > ");
       }).join("\n");
-      var report="BOATERS DOM診断 v19\nURL="+location.href+"\ntable="+tables.length+" tr="+allRows+" td/th="+allCells+" 数字要素="+leafNumbers.length+"\n数字button="+numericButtons.length+"\n【数字要素の親】\n"+parentSummary+"\n【数字buttonの親別件数】\n"+buttonGroups+"\n【数字buttonの順番】\n"+sequenceLines.join("\n")+"\n【先頭12個の親階層】\n"+ancestry;
+      var report="BOATERS DOM診断 v20\nURL="+location.href+"\ntable="+tables.length+" tr="+allRows+" td/th="+allCells+" 数字要素="+leafNumbers.length+"\n数字button="+numericButtons.length+"\n【数字要素の親】\n"+parentSummary+"\n【数字buttonの親別件数】\n"+buttonGroups+"\n【数字buttonの順番】\n"+sequenceLines.join("\n")+"\n【先頭12個の親階層】\n"+ancestry;
       var panel=document.createElement("textarea");panel.value=report;panel.setAttribute("readonly","readonly");
       panel.style.cssText="position:fixed;z-index:2147483647;inset:8px;width:calc(100% - 32px);height:70vh;background:#111;color:#fff;border:2px solid #fbbf24;border-radius:12px;padding:12px;font:12px monospace;white-space:pre;overflow:auto";
       (document.body||document.documentElement).appendChild(panel);panel.focus();panel.scrollTop=0;panel.setSelectionRange(0,0);
@@ -157,12 +157,56 @@
         if(!result.snapshot_persisted||!result.server_watch_registered)throw new Error(status+" / "+watch);
       });
     }
-    function sendCurrent(){
-      try{var odds=extract(document);if(Object.keys(odds).length!==120)throw new Error("取得点数が120点ではありません");return send(odds,"現在のページ");}
-      catch(e){badge.textContent="KRESTIVA AI：取得失敗 "+e.message;return Promise.reject(e);}
+    var lastSentSignature="";
+    var pollBusy=false;
+    function signature(odds){
+      return order.map(function(ticket){return ticket+"="+odds[ticket];}).join("|");
     }
-    sendCurrent().then(function(){
-      alert(source+"の120点について送信要求を出しました。KRESTIVA AIに戻って取得元・更新時刻を確認してください。120点の受理後はサーバー側で公開オッズの更新を確認します。Safariを開いたままにする必要はありません。ただし、サーバー側の更新は公開フィードに対象レースのデータがある場合に限られます。");
+    function sendCurrent(doc){
+      try{
+        var odds=extract(doc||document);
+        if(Object.keys(odds).length!==120)throw new Error("取得点数が120点ではありません");
+        var sig=signature(odds);
+        return send(odds,"BOATERS Safariリアルタイム連携").then(function(){
+          lastSentSignature=sig;
+          badge.textContent="KRESTIVA AI："+Object.keys(odds).length+"/120点送信済み・最終確認 "+new Date().toLocaleTimeString();
+        });
+      }catch(e){
+        badge.textContent="KRESTIVA AI：取得失敗 "+e.message;
+        return Promise.reject(e);
+      }
+    }
+    function pollFreshPage(){
+      if(pollBusy)return;
+      pollBusy=true;
+      badge.textContent="KRESTIVA AI：BOATERS最新ページを確認中…";
+      fetch(location.href,{method:"GET",cache:"no-store",credentials:"same-origin"})
+        .then(function(response){
+          if(!response.ok)throw new Error("BOATERS再取得 HTTP "+response.status);
+          return response.text();
+        })
+        .then(function(html){
+          var freshDoc=new DOMParser().parseFromString(html,"text/html");
+          var odds=extract(freshDoc);
+          if(Object.keys(odds).length!==120)throw new Error("最新ページから120点を確認できません");
+          var sig=signature(odds);
+          if(sig===lastSentSignature){
+            badge.textContent="KRESTIVA AI：120/120点確認済み・オッズ変動なし・確認 "+new Date().toLocaleTimeString();
+            return;
+          }
+          return send(odds,"BOATERS Safariリアルタイム連携").then(function(){
+            lastSentSignature=sig;
+            badge.textContent="KRESTIVA AI：120/120点更新送信・"+new Date().toLocaleTimeString();
+          });
+        })
+        .catch(function(e){
+          badge.textContent="KRESTIVA AI：最新確認失敗 "+e.message+"（前回データを保持）";
+        })
+        .finally(function(){pollBusy=false;});
+    }
+    sendCurrent(document).then(function(){
+      window.__boatAiOddsTimer=setInterval(pollFreshPage,30000);
+      alert("BOATERSの120点をKRESTIVA AIへ送信しました。Safariをこのオッズ画面で開いている間、30秒ごとにBOATERSのページ自体を再取得して最新オッズを確認し、変化があれば自動送信します。停止する場合は同じお気に入りをもう一度実行してください。Safariを閉じたり別ページへ移動すると更新は止まります。投票直前は画面の確認時刻と公式オッズを確認してください。");
     }).catch(function(e){
       badge.textContent="KRESTIVA AI：送信開始できません "+e.message;
       alert("オッズ取込失敗："+e.message);
