@@ -2119,6 +2119,68 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                             rideside_hit=excluded.rideside_hit,
                             evaluated_at=excluded.evaluated_at
                     """, evaluation_rows)
+
+                # Settle saved real-purchase records server-side as well as in the
+                # browser. Only pending records with fully explicit 3連単 tickets
+                # are eligible; manually settled records are never overwritten.
+                auto_settled_records = 0
+                for settlement in settlements:
+                    trifecta = settlement.get("trifecta") or {}
+                    winning = str(trifecta.get("combination") or "")
+                    try:
+                        dividend = int(trifecta.get("payout_per_100"))
+                        venue_no = int(settlement.get("venue_code"))
+                        race_no = int(settlement.get("race_no"))
+                    except (TypeError, ValueError):
+                        continue
+                    if not re.fullmatch(r"[1-6]-[1-6]-[1-6]", winning) or dividend < 0:
+                        continue
+                    if len(set(winning.split("-"))) != 3:
+                        continue
+                    row = db.execute(
+                        """SELECT record_key, tickets_json FROM fund_records
+                           WHERE race_date=? AND venue_code=? AND race_no=? AND settled=0""",
+                        (target, str(venue_no), race_no),
+                    ).fetchone()
+                    if not row:
+                        continue
+                    try:
+                        tickets = json.loads(row[1] or "[]")
+                    except (TypeError, ValueError):
+                        continue
+                    if not isinstance(tickets, list) or not tickets:
+                        continue
+                    payout = 0
+                    valid = True
+                    for ticket in tickets:
+                        if not isinstance(ticket, dict):
+                            valid = False
+                            break
+                        text = re.sub(r"\\s+", "", str(ticket.get("ticket") or ""))
+                        if not re.fullmatch(r"[1-6]-[1-6]-[1-6]", text) or len(set(text.split("-"))) != 3:
+                            valid = False
+                            break
+                        try:
+                            amount = int(ticket.get("amount") or 0)
+                        except (TypeError, ValueError):
+                            valid = False
+                            break
+                        if amount < 0:
+                            valid = False
+                            break
+                        if text == winning:
+                            payout += amount * dividend // 100
+                    if not valid:
+                        continue
+                    db.execute(
+                        """UPDATE fund_records
+                           SET payout=?, actual_order_json=?, settlement_source=?,
+                               settled=1, updated_at=?
+                           WHERE record_key=? AND settled=0""",
+                        (payout, json.dumps(settlement.get("actual_order") or [], ensure_ascii=False),
+                         "published-trifecta-result", collected_at, row[0]),
+                    )
+                    auto_settled_records += 1
             evaluated = len(evaluation_rows)
         except sqlite3.Error as exc:
             raise ProviderNotConfigured(f"結果の一括保存に失敗しました: {type(exc).__name__}") from exc
@@ -2132,7 +2194,8 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             "venues_with_results": len(venue_counts),
             "venue_race_counts": venue_counts,
             "settlements": settlements,
-            "note": "公開結果が存在するレースのみ保存。予想履歴があるレースは実着順と照合して検証記録を更新します。払戻データが公開されている場合は資金配分タブへ返します。未公開・欠損結果は推測しません。",
+            "auto_settled_records": auto_settled_records,
+            "note": "公開結果が存在するレースのみ保存。購入記録は保存済みの明細買い目・金額がすべて明確な場合のみサーバー側で自動精算します。手動確定済み記録や形式が不明な買い目は上書きしません。未公開・欠損結果は推測しません。",
         }
         self._finished_results_import_status.update({
             "running": False, "percent": 100, "stage": "完了",
