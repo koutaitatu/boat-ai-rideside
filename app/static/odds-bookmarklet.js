@@ -184,6 +184,13 @@
     function signature(odds){
       return order.map(function(ticket){return ticket+"="+odds[ticket];}).join("|");
     }
+    function sigValue(ticket,signatureText){
+      var prefix=ticket+"=";
+      var start=signatureText.indexOf(prefix);
+      if(start<0)return "";
+      var end=signatureText.indexOf("|",start);
+      return signatureText.slice(start+prefix.length,end<0?undefined:end);
+    }
     function sendCurrent(doc){
       try{
         var odds=extract(doc||document);
@@ -203,7 +210,7 @@
       pollBusy=true;
       badge.textContent="KRESTIVA AI：BOATERSの最新ページを別画面で再取得中…";
       var frame=document.createElement("iframe");
-      var started=Date.now(),checkTimer=null,timeoutTimer=null,finished=false;
+      var started=Date.now(),loadedAt=0,checkTimer=null,timeoutTimer=null,finished=false,lastStableSignature="",stableCount=0;
       frame.setAttribute("aria-hidden","true");
       frame.title="KRESTIVA AI odds refresh";
       // Keep the live BOATERS tab untouched. Load a fresh same-origin copy so
@@ -226,14 +233,23 @@
           var odds=extract(freshDoc,true);
           if(Object.keys(odds).length!==120)return;
           var sig=signature(odds);
+          // Wait for the newly loaded BOATERS page to finish rendering and
+          // expose the same complete 120-point snapshot on consecutive reads.
+          if(!loadedAt)loadedAt=Date.now();
+          if(Date.now()-loadedAt<2500)return;
+          if(sig===lastStableSignature)stableCount++;else{lastStableSignature=sig;stableCount=1;}
+          if(stableCount<3)return;
           var changed=sig!==lastSentSignature;
+          var changedCount=lastSentSignature
+            ? order.filter(function(ticket){return sigValue(ticket,sig)!==sigValue(ticket,lastSentSignature);}).length
+            : 0;
           if(checkTimer)clearInterval(checkTimer);
-          badge.textContent="KRESTIVA AI：最新120点を取得・送信中…";
+          badge.textContent="KRESTIVA AI：安定した最新120点を取得・送信中…";
           send(odds,"BOATERS Safari最新ページ再取得").then(function(){
             lastSentSignature=sig;
             finish(changed
-              ? "KRESTIVA AI：最新120/120点を取得・オッズ変更を送信・"+new Date().toLocaleTimeString()
-              : "KRESTIVA AI：最新120/120点を再取得・オッズ変化なし・"+new Date().toLocaleTimeString(),false);
+              ? "KRESTIVA AI：最新120/120点を取得・変更"+changedCount+"点を送信・"+new Date().toLocaleTimeString()
+              : "KRESTIVA AI：最新120/120点を再取得・前回比変更0点・"+new Date().toLocaleTimeString(),false);
           }).catch(function(e){
             finish("KRESTIVA AI：最新オッズ送信失敗 "+e.message,true);
           });
