@@ -1486,20 +1486,32 @@ async function loadOdds(skipHeadSelection=false){
       const allOdds=directData.all_odds&&typeof directData.all_odds==='object'?directData.all_odds:{};
       const allCount=Object.keys(allOdds).filter(ticket=>/^([1-6])-([1-6])-([1-6])$/.test(ticket)&&new Set(ticket.split('-')).size===3&&Number.isFinite(Number(allOdds[ticket]))&&Number(allOdds[ticket])>=1).length;
       if(directResponse.ok && allCount===120){
-        data=directData;
-        data.official_total_count=allCount;
-        data.freshness='stale_or_unknown';
+        const sourceIsBoaters=String(directData.source||'').includes('BOATERS 3連単オッズ');
+        // Freshness is based on the odds observation timestamp, not the time
+        // this app/server downloaded or displayed an older 120-point snapshot.
+        const observedAt=directData.race_odds_at||(sourceIsBoaters?directData.fetched_at:null);
         let observedAge=null;
-        if(data.race_odds_at){
-          const observedMs=Date.parse(data.race_odds_at);
-          if(Number.isFinite(observedMs))observedAge=Math.max(0,Math.floor((Date.now()-observedMs)/1000));
+        if(observedAt){
+          const observedMs=Date.parse(observedAt);
+          if(Number.isFinite(observedMs))observedAge=Math.floor((Date.now()-observedMs)/1000);
         }
-        const liveBoaters=String(data.source||'').includes('BOATERS 3連単オッズ');
-        currentOddsFresh=liveBoaters || (observedAge!==null && observedAge<=90);
-        if(currentOddsFresh)data.freshness='fresh';
-        data.age_seconds=observedAge;
-        currentOddsCapturedAt=data.race_odds_at||data.fetched_at||null;
-        setOddsCapturedAt(currentOddsCapturedAt,currentOddsFresh?'取得確認時刻':'取得済み・更新時刻未確認');
+        const genuinelyFresh=observedAge!==null && observedAge>=-30 && observedAge<=90;
+        if(genuinelyFresh){
+          data=directData;
+          data.official_total_count=allCount;
+          data.freshness='fresh';
+          data.age_seconds=Math.max(0,observedAge);
+          currentOddsFresh=true;
+          currentOddsCapturedAt=observedAt;
+          setOddsCapturedAt(currentOddsCapturedAt,'取得確認時刻');
+        }else{
+          // A complete but old/undated server snapshot must not block the
+          // fresh Safari BOATERS import path below.
+          serverError=observedAge===null
+            ? 'サーバーの120点は取得できましたが、配信元更新時刻を確認できません。BOATERS取込データを確認します。'
+            : 'サーバーの120点は取得できましたが、配信元更新から'+Math.max(0,observedAge)+'秒経過しています。BOATERS取込データを確認します。';
+          data=null;
+        }
       }else{
         serverError=directData.detail||directData.warning||('取得点数 '+allCount+'/120点');
       }
