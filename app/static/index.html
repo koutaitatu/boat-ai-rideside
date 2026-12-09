@@ -418,7 +418,14 @@ body.venue-picker-open{overflow:hidden}
   </div>
 </aside><div id="oddsMemoAllocationModal" class="odds-memo-allocation-backdrop" hidden><section class="odds-memo-allocation-sheet" role="dialog" aria-modal="true" aria-labelledby="oddsMemoAllocationTitle"><h2 id="oddsMemoAllocationTitle">金額設定</h2><label class="odds-memo-allocation-budget"><span>配分する金額（円）</span><input id="oddsMemoAllocationBudget" type="number" min="100" step="100" inputmode="numeric" placeholder="例：5000"></label><label class="odds-memo-allocation-option"><input type="radio" name="oddsMemoAllocation" value="equal" checked><span><strong>均等配分</strong><small>設定金額を各買い目にできるだけ均等に振り分けます。</small></span></label><label class="odds-memo-allocation-option"><input type="radio" name="oddsMemoAllocation" value="payout"><span><strong>想定払戻</strong><small>各買い目の想定払戻がなるべく同じ金額になるよう購入金額を振り分けます。オッズ未取得分は均等配分します。</small></span></label><label class="odds-memo-allocation-option"><input type="radio" name="oddsMemoAllocation" value="each"><span><strong>一括指定</strong><small>設定金額をすべての買い目の購入金額に設定します。</small></span></label><div class="odds-memo-allocation-actions"><button type="button" onclick="closeOddsMemoAllocation()">キャンセル</button><button type="button" class="odds-memo-allocation-confirm" onclick="applyOddsMemoAllocation()">選択</button></div></section></div>
 <script>
+const LAST_RIDE_SIDE_FUND_KEY='krestivaLastRideSidePredictionV1';
 let lastRideSideFundData=null;
+try{
+  const saved=JSON.parse(localStorage.getItem(LAST_RIDE_SIDE_FUND_KEY)||'null');
+  if(saved&&Array.isArray(saved.rideside_candidates)&&saved.venue!=null&&saved.race_no!=null){
+    lastRideSideFundData=saved;
+  }
+}catch(_restorePredictionError){}
 
 (function(){
   const showBootMessage=(message,isError=false)=>{
@@ -1829,7 +1836,9 @@ function renderExhibitionGraphic(root){
  root.append(panel);
 }
 function renderAnalysis(data){
+ data.race_date=(document.getElementById('raceDate')?.value||localDateString());
  lastRideSideFundData=data;
+ try{localStorage.setItem(LAST_RIDE_SIDE_FUND_KEY,JSON.stringify(data));}catch(_savePredictionError){}
  const root=document.getElementById('result');root.className='result-view';root.innerHTML='';
  const status=data.race_judgement?.status||'判定保留';
  const statusClass=status.includes('条件クリア')?'good':status.includes('見送り')?'bad':'';
@@ -2012,11 +2021,40 @@ function renderLocalBetSummary(){
   el.textContent='【確定済み実績】\n'+format(settledRows)+'\n結果待ち '+pendingRows.length+'件／購入額 '+pendingStake.toLocaleString()+'円（回収率の計算から除外）\n\n【競艇場別・実購入額ベース】\n'+(venueSummary||'記録なし')+'\n\n【合成オッズ区分別】\n'+tiers.map(([name,fn])=>name+'：'+format(settledRows.filter(fn))).join('\n')+'\n\n【最近の記録】\n'+rows.slice().sort((a,b)=>b.date.localeCompare(a.date)).slice(0,10).map(x=>x.date+' '+String(x.venue).padStart(2,'0')+'｜'+(x.venueName||venueNames[x.venue]||'競艇場不明')+' '+x.race+'R｜'+x.stake.toLocaleString()+'円→'+x.payout.toLocaleString()+'円｜'+(x.settled===false?'結果待ち':'確定')+'｜'+(x.odds?x.odds+'倍':'オッズ未記録')).join('\n');
 }
 
-function importRideSideToFunds(){
- if(!isCurrentOddsFresh()){currentOddsFresh=false;alert('最新120点のオッズを90秒以内に確認できていません。BOATERSから再取得してください。');return}
- if(lastRideSideFundData && (String(lastRideSideFundData.venue)!==String(document.getElementById('venue').value).padStart(2,'0') || Number(lastRideSideFundData.race_no)!==Number(document.getElementById('race').value))){alert('予想作成後に競艇場またはレースが変更されています。最新オッズを再取得して予想を作り直してください。');return}
- if(!lastRideSideFundData){alert("先にAI予想タブでKRESTIVA AI予想を作成してください。");return}
- const d=lastRideSideFundData,priced=normalizeTicketRows(d.priced_candidates),candidates=normalizeTicketRows(d.rideside_candidates);
+async function importRideSideToFunds(){
+ const d=lastRideSideFundData;
+ if(!d){alert("先にAI予想タブでKRESTIVA AI予想を作成してください。AI予想を作成したタブと同じSafari内で開いてください。");return}
+ const selectedDate=(document.getElementById('raceDate')?.value||localDateString());
+ const dateKey=selectedDate.replaceAll('-','');
+ const venueValue=String(document.getElementById('venue').value).padStart(2,'0');
+ const raceValue=Number(document.getElementById('race').value);
+ if(String(d.venue)!==venueValue || Number(d.race_no)!==raceValue || (d.race_date&&String(d.race_date)!==selectedDate)){
+   alert('予想作成後に日付・競艇場またはレースが変更されています。対象レースのAI予想を作り直してください。');return;
+ }
+ const headsToCheck=Array.isArray(d.heads)&&d.heads.length?d.heads:getHeads();
+ if(!headsToCheck.length){alert('予想の頭候補が確認できません。AI予想を作り直してください。');return}
+ try{
+   const params=new URLSearchParams({race_date:dateKey});
+   headsToCheck.forEach(h=>params.append('heads',String(h)));
+   const venuePath=encodeURIComponent(Number(venueValue));
+   const oddsResponse=await fetch('/api/odds/safari-import/'+venuePath+'/'+raceValue+'?'+params.toString(),{cache:'no-store'});
+   const oddsCheck=await oddsResponse.json();
+   const age=Number(oddsCheck.age_seconds);
+   if(!oddsResponse.ok || !oddsCheck.available || oddsCheck.freshness!=='fresh' || Number(oddsCheck.official_total_count)!==120 || !Number.isFinite(age) || age>90 || Number(oddsCheck.missing_odds_count)>0){
+     currentOddsFresh=false;currentOddsCapturedAt=null;setOddsCapturedAt(null,'最新オッズ未確認');
+     const reason=oddsCheck.warning||oddsCheck.detail||('確認点数 '+(oddsCheck.official_total_count??0)+'/120点・経過 '+(Number.isFinite(age)?age+'秒':'不明'));
+     alert('資金配分への反映を停止しました。最新120点の再確認が必要です。'+reason+' BOATERSの対象レースで「オッズ取込」を実行し、30秒ほど待ってから再度お試しください。');
+     return;
+   }
+   currentOddsFresh=true;
+   currentOddsCapturedAt=oddsCheck.captured_at||oddsCheck.fetched_at;
+   setOddsCapturedAt(currentOddsCapturedAt,'サーバー再確認済み');
+ }catch(oddsCheckError){
+   currentOddsFresh=false;currentOddsCapturedAt=null;setOddsCapturedAt(null,'確認失敗');
+   alert('サーバーで最新120点を再確認できませんでした。通信状態を確認してBOATERSから再取得してください。'+(oddsCheckError?.message||String(oddsCheckError)));
+   return;
+ }
+ const priced=normalizeTicketRows(d.priced_candidates),candidates=normalizeTicketRows(d.rideside_candidates);
  const rows=priced.length?priced:candidates;
  const unique=[...new Map(rows.map(x=>{const ticket=ticketText(x);return [ticket,{ticket,odd:typeof x==="object"?(x.odds??x.odd??x.price):null}]})).values()].filter(x=>x.ticket);
  if(!unique.length){alert("KRESTIVA AIの買い目がありません。頭候補を選んで予想を作成してください。");return}
