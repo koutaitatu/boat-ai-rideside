@@ -446,22 +446,37 @@ async function importFinishedResults(){
   const dateInput=document.getElementById('raceDate');
   const date=(dateInput?.value||localDateString()).replaceAll('-','');
   if(button)button.disabled=true;
-  if(status)status.textContent='全競艇場の終了結果を取得・保存しています…';
+  if(status)status.textContent='0%｜結果データ取得を開始しています…';
   try{
     const response=await fetch('/api/results/import-finished?date='+encodeURIComponent(date),{method:'POST'});
-    const data=await response.json();
-    if(!response.ok)throw new Error(data.detail||'結果の一括保存に失敗しました');
+    const started=await response.json();
+    if(!response.ok)throw new Error(started.detail||'結果の一括保存を開始できませんでした');
+    let data=null;
+    for(let attempt=0;attempt<300;attempt++){
+      await new Promise(resolve=>setTimeout(resolve,800));
+      const progressResponse=await fetch('/api/results/import-finished/status',{cache:'no-store'});
+      const progress=await progressResponse.json();
+      if(!progressResponse.ok)throw new Error('進捗を取得できませんでした');
+      const percent=Math.max(0,Math.min(100,Number(progress.percent||0)));
+      if(status)status.textContent=percent+'%｜'+(progress.message||progress.stage||'処理中…');
+      if(!progress.running){
+        if(progress.error)throw new Error(progress.error);
+        if(percent>=100){data=progress.result;break}
+      }
+    }
+    if(!data)throw new Error('処理が長時間続いています。進捗を再確認してください。');
     const venues=Number(data.venues_with_results||0);
     const saved=Number(data.saved_races||0);
     const evaluated=Number(data.evaluated_predictions||0);
     const settled=applyImportedSettlements(date,data.settlements||[]);
     renderFundDaily();
     renderLocalBetSummary();
-    if(status)status.textContent='保存完了：'+venues+'場／'+saved+'レース。予想検証 '+evaluated+'件。資金配分の自動精算 '+settled.updated+'レース（払戻 '+settled.payout.toLocaleString()+'円）。未公開・欠損 '+Number(data.skipped_or_unavailable||0)+'件は対象外。';
+    if(status)status.textContent='100%｜保存完了：'+venues+'場／'+saved+'レース。予想検証 '+evaluated+'件。資金配分の自動精算 '+settled.updated+'レース（払戻 '+settled.payout.toLocaleString()+'円）。未公開・欠損 '+Number(data.skipped_or_unavailable||0)+'件は対象外。';
   }catch(error){
     if(status)status.textContent='取得できませんでした：'+(error?.message||String(error));
   }finally{if(button)button.disabled=false}
 }
+
 async function loadVenueRaces(){
   const requestId=++raceLoadRequestId;
   const venue=document.getElementById('venue').value;
