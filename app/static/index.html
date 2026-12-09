@@ -1711,7 +1711,7 @@ function renderAnalysis(data){
  if(scoringRows.some(row=>row.score_breakdown)){
   const details=document.createElement('details');details.className='result-detail';
   const summary=document.createElement('summary');summary.textContent='6艇の評価内訳（選手・モーター・コース・展示・ST）';details.append(summary);
-  const note=document.createElement('p');note.className='muted';note.textContent='各項目の寄与点を表示。未取得値やF.STは有効データとして扱っていません。重み・予想順位の計算方法は従来どおりです。';details.append(note);
+  const note=document.createElement('p');note.className='muted';note.textContent='各項目の寄与点を表示。AI総合スコアは展示タイム25％＋ST25％を含み、選手・当地・モーター・ボート・コース成績等で残り50％を評価します。未取得値は推測せず中立扱い、F.STは通常STより低く評価します。';details.append(note);
   const labels={racer_win_rate:'選手勝率',local_win_rate:'当地勝率',motor_win_rate:'モーター勝率',boat_win_rate:'ボート勝率',course_win_rate:'コース勝率',exhibition_time:'展示タイム',start_timing:'ST'};
   scoringRows.forEach(row=>{
    const card=document.createElement('div');card.className='head-evidence-card';
@@ -1760,6 +1760,7 @@ function renderAnalysis(data){
   const items=priced.filter(x=>ticketText(x).startsWith(h+'-'));
   const possible=candidates.filter(x=>ticketText(x).startsWith(h+'-'));
   const source=items.length?items:possible;
+  const methodNote=document.createElement('p');methodNote.className='muted';methodNote.textContent='RIDE SIDE方式：右隣2艇を軸にした買い目 '+possible.length+'点（基本14点／頭）。オッズ取得 '+items.length+'/'+possible.length+'点。';section.append(methodNote);
   if(!source.length){const p=document.createElement('p');p.className='muted';p.textContent='この頭の買い目データがありません。';section.append(p)}
   else {const list=document.createElement('div');list.className='ticket-list';source.forEach(item=>{const ticket=ticketText(item)||'買い目';const odd=typeof item==='object'?(item.odds??item.odd??item.price):null;const div=document.createElement('div');div.className='ticket-item';div.innerHTML='<strong>'+escHtml(ticket)+'</strong><span>'+(odd==null?'オッズ未取得':escHtml(odd)+'倍')+'</span>';list.append(div)});section.append(list)}
   root.append(section);
