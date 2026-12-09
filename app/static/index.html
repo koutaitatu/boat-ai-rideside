@@ -1735,7 +1735,7 @@ function renderLocalBetSummary(){
   ];
   const venues=[...new Set(settledRows.map(x=>Number(x.venue)))].sort((a,b)=>a-b);
   const venueSummary=venues.map(v=>{const items=settledRows.filter(x=>Number(x.venue)===v),t=sum(items),roi=t.stake?t.payout/t.stake*100:null;return (venueNames[v]||('場'+v))+'：'+items.length+'件／収支 '+(t.payout-t.stake>=0?'+':'')+(t.payout-t.stake).toLocaleString()+'円／回収率 '+(roi===null?'—':roi.toFixed(1)+'%')}).join('\n');
-  el.textContent='【全体】\n'+format(rows)+'\n\n【競艇場別・実購入額ベース】\n'+(venueSummary||'記録なし')+'\n\n【合成オッズ区分別】\n'+tiers.map(([name,fn])=>name+'：'+format(settledRows.filter(fn))).join('\n')+'\n\n【最近の記録】\n'+rows.slice().sort((a,b)=>b.date.localeCompare(a.date)).slice(0,10).map(x=>x.date+' '+String(x.venue).padStart(2,'0')+'｜'+(x.venueName||venueNames[x.venue]||'競艇場不明')+' '+x.race+'R｜'+x.stake.toLocaleString()+'円→'+x.payout.toLocaleString()+'円｜'+(x.settled===false?'結果待ち':'確定')+'｜'+(x.odds?x.odds+'倍':'オッズ未記録')).join('\n');
+  el.textContent='【確定済み実績】\n'+format(settledRows)+'\n結果待ち '+pendingRows.length+'件／購入額 '+pendingStake.toLocaleString()+'円（回収率の計算から除外）\n\n【競艇場別・実購入額ベース】\n'+(venueSummary||'記録なし')+'\n\n【合成オッズ区分別】\n'+tiers.map(([name,fn])=>name+'：'+format(settledRows.filter(fn))).join('\n')+'\n\n【最近の記録】\n'+rows.slice().sort((a,b)=>b.date.localeCompare(a.date)).slice(0,10).map(x=>x.date+' '+String(x.venue).padStart(2,'0')+'｜'+(x.venueName||venueNames[x.venue]||'競艇場不明')+' '+x.race+'R｜'+x.stake.toLocaleString()+'円→'+x.payout.toLocaleString()+'円｜'+(x.settled===false?'結果待ち':'確定')+'｜'+(x.odds?x.odds+'倍':'オッズ未記録')).join('\n');
 }
 
 function importRideSideToFunds(){
@@ -1747,6 +1747,7 @@ function importRideSideToFunds(){
  const unique=[...new Map(rows.map(x=>{const ticket=ticketText(x);return [ticket,{ticket,odd:typeof x==="object"?(x.odds??x.odd??x.price):null}]})).values()].filter(x=>x.ticket);
  if(!unique.length){alert("KRESTIVA AIの買い目がありません。頭候補を選んで予想を作成してください。");return}
  document.getElementById("fundRows").innerHTML="";
+ if(document.getElementById("fundSettled"))document.getElementById("fundSettled").checked=false;
  unique.forEach(x=>addFundRow(x.ticket,"",x.odd));
  if(d.combined_odds!=null)document.getElementById("fundOdds").value=Number(d.combined_odds).toFixed(2);
  const v=document.getElementById("venue")?.value,r=document.getElementById("race")?.value;
@@ -1764,6 +1765,7 @@ function importOddsMemoToFunds(){
  const amountTotal=rows.reduce((sum,row)=>sum+(Number(row.amount)||0),0);
  if(!amountTotal){alert('買い目メモに購入金額が設定されていません。先に金額を配分してください。');return}
  document.getElementById('fundRows').innerHTML='';
+ if(document.getElementById('fundSettled'))document.getElementById('fundSettled').checked=false;
  rows.forEach(row=>addFundRow(row.ticket,Number(row.amount)||'',row.odds??''));
  document.getElementById('fundDate').value=dated;
  document.getElementById('fundVenue').value=String(venue);
