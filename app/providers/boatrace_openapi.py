@@ -1375,7 +1375,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             rows = db.execute("""
                 SELECT record_key, venue_code, race_no, tickets_json, settled, settlement_source
                 FROM fund_records
-                WHERE race_date=? AND (settled=0 OR settlement_source='published-trifecta-result')
+                WHERE race_date=? AND (settled=0 OR settlement_source='published-trifecta-result' OR payout=0)
                 ORDER BY venue_code, race_no
                 LIMIT ?
             """, (target, max(1, min(int(limit), 100)))).fetchall()
@@ -1459,7 +1459,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                             UPDATE fund_records
                             SET payout=?, actual_order_json=?, settlement_source='BOATERS',
                                 settled=1, updated_at=?
-                            WHERE record_key=? AND (settled=0 OR settlement_source='published-trifecta-result')
+                            WHERE record_key=? AND (settled=0 OR settlement_source='published-trifecta-result' OR payout=0)
                         """, (payout, json.dumps(order, ensure_ascii=False), collected_at, record_key))
                     if getattr(result, "rowcount", 1) != 0:
                         settled += 1
