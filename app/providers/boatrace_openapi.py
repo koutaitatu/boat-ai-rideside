@@ -959,6 +959,46 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 status["storage_error"] = str(exc)[:180]
         return status
 
+    def import_official_k_archive_bytes(self, filename: str, content: bytes):
+        """Import one user-downloaded official K archive into persistent history."""
+        if not self._db_available:
+            raise ProviderNotConfigured("公式データの保存先DBが利用できません。Supabase PostgreSQLの接続を確認してください。")
+        match = re.fullmatch(r"k(\\d{6})\\.(?:lzh|lha)", Path(filename).name, flags=re.IGNORECASE)
+        if not match:
+            raise ProviderNotConfigured("ファイル名は kYYMMDD.lzh の形式にしてください。")
+        date_part = match.group(1)
+        file_day = datetime.strptime("20" + date_part, "%Y%m%d").date()
+        archive_name, raw_text = extract_official_k_lzh(content)
+        expected = f"k{date_part}.txt"
+        if Path(archive_name).name.lower() != expected:
+            raise ProviderNotConfigured(f"LZH内のファイル名が想定外です: {Path(archive_name).name}")
+        decoded = raw_text.decode("cp932", errors="strict")
+        parsed = parse_official_k_text(decoded, file_day)
+        unfinished = "この場の全レース終了後に登録" in decoded or "データは、全レース終了後に登録" in decoded
+        collected = datetime.now(ZoneInfo("Asia/Tokyo")).isoformat(timespec="seconds")
+        date_text = file_day.strftime("%Y%m%d")
+        with self._db_connect() as db:
+            db.executemany("""INSERT INTO official_k_results
+                (race_date,venue_code,race_no,boat_no,racer_number,racer_name,course_no,finish,
+                 motor_number,boat_number,exhibition_time,start_timing,source,collected_at)
+                VALUES(?,?,?,?,?,?,?,?,?,?,?,?, 'BOAT RACE公式Kファイル（手動アップロード）',?)
+                ON CONFLICT(race_date,venue_code,race_no,boat_no,racer_number) DO UPDATE SET
+                racer_name=excluded.racer_name,course_no=excluded.course_no,finish=excluded.finish,
+                motor_number=excluded.motor_number,boat_number=excluded.boat_number,
+                exhibition_time=excluded.exhibition_time,start_timing=excluded.start_timing,
+                source=excluded.source,collected_at=excluded.collected_at""",
+                [(date_text, row["venue"], row["race_no"], row["boat"], row["racer_number"],
+                  row["racer_name"], row["course"], str(row["finish"]), row["motor_number"],
+                  row["boat_number"], row["exhibition_time"], row["start_timing"], collected) for row in parsed])
+            db.execute("""INSERT INTO official_k_files(file_date,status,records_count,sha256,collected_at,note)
+                VALUES(?,?,?,?,?,?) ON CONFLICT(file_date) DO UPDATE SET status=excluded.status,
+                records_count=excluded.records_count,sha256=excluded.sha256,collected_at=excluded.collected_at,
+                note=excluded.note""",
+                (date_text, "incomplete" if unfinished else "complete", len(parsed),
+                 hashlib.sha256(content).hexdigest(), collected,
+                 "手動アップロード。未終了の場あり" if unfinished else "手動アップロードで正常に取り込みました"))
+        return {"date": date_text, "records": len(parsed), "status": "incomplete" if unfinished else "complete"}
+
     async def import_official_k_history(self, days: int = 183, end_date: str | None = None):
         """Import one official K archive per day, sequentially, with >=2s between requests."""
         if not self._db_available:
