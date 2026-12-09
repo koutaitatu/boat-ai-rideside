@@ -2156,7 +2156,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                         if not isinstance(ticket, dict):
                             valid = False
                             break
-                        text = re.sub(r"\\s+", "", str(ticket.get("ticket") or ""))
+                        text = re.sub(r"\s+", "", str(ticket.get("ticket") or ""))
                         if not re.fullmatch(r"[1-6]-[1-6]-[1-6]", text) or len(set(text.split("-"))) != 3:
                             valid = False
                             break
