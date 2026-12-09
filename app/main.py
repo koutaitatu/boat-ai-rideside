@@ -378,6 +378,11 @@ async def import_safari_odds(request: Request):
             clean_odds[ticket] = odd
     if not clean_odds:
         raise HTTPException(status_code=422, detail="有効な数値オッズがありません。")
+    if len(clean_odds) != 120:
+        raise HTTPException(
+            status_code=422,
+            detail=f"3連単オッズは120点すべて必要です。受信：{len(clean_odds)}/120点。BOATERSの3連単オッズ画面を開き直して再取得してください。",
+        )
     allowed_sources = {
         "BOATERS Safari連携",
         "BOAT RACE公式画面（Safari連携）",
