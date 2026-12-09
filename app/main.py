@@ -460,7 +460,7 @@ async def start_background_odds_watch(request: Request):
     if not saved:
         raise HTTPException(status_code=503, detail="監視設定をデータベースに保存できませんでした。DATABASE_URLとDB接続を確認してください。")
     return {"watching": True, "persisted": True, "venue": venue_no, "race_no": race_no, "interval_seconds": 300,
-            "note": "監視設定をDBに保存しました。サーバー再起動後も復元します。サーバー稼働中のみ約60秒ごとに公開オッズを確認します。"}
+            "note": "監視設定をDBに保存しました。サーバー再起動後も復元します。サーバー稼働中のみ約5分ごとに公開オッズを確認します。"}
 
 
 @app.get("/api/odds/background-watch/{venue}/{race_no}")
