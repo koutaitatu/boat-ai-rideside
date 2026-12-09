@@ -51,7 +51,8 @@ def test_import_finished_results_saves_all_published_races_and_counts_evaluation
         "combination": "1-2-3",
         "payout_per_100": 500,
     }
-    provider._finished_results_import_status = {}\n    provider.refresh_boaters_fund_settlements = _empty_boaters_settlements
+    provider._finished_results_import_status = {}
+    provider.refresh_boaters_fund_settlements = _empty_boaters_settlements
     db = _DB()
     provider._db_connect = lambda: db
 
