@@ -1140,7 +1140,7 @@ function addAiPredictionToMemo(data){
  const merged=new Map(currentOddsMemo().map(item=>[item.ticket,item]));
  let added=0;
  sourceRows.forEach(item=>{
-   const ticket=ticketText(item).replace(/\\s/g,'').replace(/[‐‑‒–—−]/g,'-');
+   const ticket=ticketText(item).replace(/\s/g,'').replace(/[‐‑‒–—−]/g,'-');
    if(!ticket)return;
    const raw=typeof item==='object'?(item.odds??item.odd??item.price):null;
    const odds=raw==null?null:Number(raw);
