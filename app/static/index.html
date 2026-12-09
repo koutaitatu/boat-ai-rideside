@@ -338,7 +338,7 @@ body.venue-picker-open{overflow:hidden}
 <path d="M500 250 Q610 208 735 211 L900 235 L955 256 L913 278 Q790 304 655 292 L540 275 Z" fill="url(#silver)" stroke="#fff" stroke-width="5"/><path d="M538 251 Q680 222 850 247" fill="none" stroke="#fff" stroke-width="4"/><path d="M545 276 Q730 314 914 279" fill="none" stroke="#71859d" stroke-width="3"/><path d="M612 287 Q485 330 365 316 M642 300 Q530 355 410 348 M700 305 Q590 371 495 366" fill="none" stroke="url(#water)" stroke-width="9" stroke-linecap="round"/><path d="M575 227 Q540 200 520 219 M558 244 Q523 228 500 243" fill="none" stroke="#f6fbff" stroke-width="5" stroke-linecap="round"/><g fill="#fff"><circle cx="523" cy="198" r="4"/><circle cx="500" cy="214" r="3"/><circle cx="482" cy="235" r="2.5"/><circle cx="545" cy="205" r="2"/></g><path d="M90 385 H910" stroke="#b58a47" stroke-width="2" opacity=".65"/><text x="500" y="435" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-size="76" font-weight="bold" letter-spacing="8" fill="url(#gold)">KRESTIVA <tspan fill="#e7edf7">AI</tspan></text></svg></div><p class="muted">全国24場・全12R対応 / ボートレース予想支援</p><div class="status">当日データは非公式APIから取得します。更新遅延・欠損があるため、必ず公式情報と照合してください。</div><p class="muted">データ提供：<a href="https://boatraceopenapi.github.io/" target="_blank" rel="noopener">Boatrace Open API（非公式）</a></p><p class="muted">当地勝率・ボート2連率も出走表から取得。選手個人のコース別成績は別途取得が必要です。</p></div>
 <nav class="main-tabs" aria-label="画面切り替え"><button type="button" class="main-tab active" data-tab="race" onclick="switchMainTab('race')">レース</button><button type="button" class="main-tab" data-tab="ai" onclick="switchMainTab('ai')">AI予想</button><button type="button" class="main-tab" data-tab="odds" onclick="switchMainTab('odds')">オッズ</button><button type="button" class="main-tab" data-tab="audit" onclick="switchMainTab('audit')">検証</button><button type="button" class="main-tab" data-tab="funds" onclick="switchMainTab(&quot;funds&quot;)">資金配分</button></nav>
 <div class="card" data-panel="funds" hidden><h2>1レース資金配分</h2><p class="muted">1レースごとの買い目金額と払戻を記録します。</p><button type="button" onclick="saveFundRace()" style="width:100%;margin:8px 0 16px;padding:16px;font-size:18px;font-weight:800;background:#2563eb;color:#fff;border:0;border-radius:12px">このレースを保存</button><label>日付<input id="fundDate" type="date"></label><label>競艇場<select id="fundVenue"></select></label><label>レース<input id="fundRace" type="number" min="1" max="12" value="1"></label><label>合成オッズ<input id="fundOdds" type="number" step="0.01"></label><h3>KRESTIVA AI予想を反映</h3><p class="muted">AI予想タブで作成した最新の買い目を読み込み、予算に合わせて均等配分できます。金額は保存前に自由に変更できます。</p><label>このレースの予算（円）<input id="fundBudget" type="number" min="100" step="100" placeholder="例 5000"></label><div class="fund-action-buttons"><button type="button" class="secondary" onclick="importRideSideToFunds()">KRESTIVA AI予想を読み込む</button><button type="button" class="secondary" onclick="distributeFundBudget()">予算を均等配分</button></div>
-<div class="fund-action-buttons"><button type="button" class="secondary" onclick="importOddsMemoToFunds()">買い目メモを金額ごと読み込む</button></div><h3>買い目ごとの金額</h3><div id="fundRows"></div><button type="button" class="secondary" onclick="addFundRow()">＋買い目追加</button><p>購入合計：<strong id="fundStakeTotal">0円</strong></p><label>払戻総額<input id="fundPayout" type="number" min="0" value="0"></label><label style="display:flex;align-items:center;gap:8px;margin:10px 0"><input id="fundSettled" type="checkbox" style="width:auto">結果確定済み（手動精算）</label><p>このレースの収支：<strong id="fundNet">0円</strong></p><button type="button" onclick="saveFundRace()">このレースを保存</button><hr><h3>本日のトータル収支</h3><p class="muted">終了レースの結果は、レース一覧タブで約5分ごとに自動確認します（KRESTIVA AIを開いている間）。公開結果と買い目が照合できた記録のみ払戻・収支へ反映し、未公開・不明な結果は確定しません。</p><label>集計日<input id="fundSummaryDate" type="date"></label><div id="fundDailySummary"></div><div id="fundDailyRows"></div><button type="button" class="secondary" onclick="exportLocalBets()">CSV出力</button></div>
+<div class="fund-action-buttons"><button type="button" class="secondary" onclick="importOddsMemoToFunds()">買い目メモを金額ごと読み込む</button></div><h3>買い目ごとの金額</h3><div id="fundRows"></div><button type="button" class="secondary" onclick="addFundRow()">＋買い目追加</button><p>購入合計：<strong id="fundStakeTotal">0円</strong></p><label>払戻総額<input id="fundPayout" type="number" min="0" value="0"></label><label style="display:flex;align-items:center;gap:8px;margin:10px 0"><input id="fundTestRecord" type="checkbox" style="width:auto">テスト記録（実購入・回収率に含めない）</label><label style="display:flex;align-items:center;gap:8px;margin:10px 0"><input id="fundSettled" type="checkbox" style="width:auto">結果確定済み（手動精算）</label><p>このレースの収支：<strong id="fundNet">0円</strong></p><button type="button" onclick="saveFundRace()">このレースを保存</button><hr><h3>本日のトータル収支</h3><p class="muted">終了レースの結果は、レース一覧タブで約5分ごとに自動確認します（KRESTIVA AIを開いている間）。公開結果と買い目が照合できた記録のみ払戻・収支へ反映し、未公開・不明な結果は確定しません。</p><label>集計日<input id="fundSummaryDate" type="date"></label><div id="fundDailySummary"></div><div id="fundDailyRows"></div><button type="button" class="secondary" onclick="exportLocalBets()">CSV出力</button></div>
 <div class="card" data-panel="race"><h2>レース情報</h2>
 <div class="grid">
 <div style="grid-column:span 2"><label>競艇場（コード・名称）</label>
@@ -2156,8 +2156,9 @@ function readLocalBets(){
 }
 function renderLocalBetSummary(){
   const el=document.getElementById('localBetSummary');if(!el)return;
-  const rows=readLocalBets();
-  if(!rows.length){el.textContent='記録はまだありません。';return;}
+  const allRows=readLocalBets();
+  const rows=allRows.filter(x=>x.recordType!=='test');
+  if(!allRows.length){el.textContent='記録はまだありません。';return;}
   const settledRows=rows.filter(x=>x.settled!==false);
   const pendingRows=rows.filter(x=>x.settled===false);
   const pendingStake=pendingRows.reduce((total,x)=>total+(Number(x.stake)||0),0);
@@ -2331,11 +2332,11 @@ async function applyImportedSettlements(date, settlements){
  for(const entry of settledRows){try{await syncFundRecord(entry)}catch(error){console.warn('fund record sync failed',error)}}
  return {updated,payout:totalPayout};
 }
-function readFund(){try{return JSON.parse(localStorage.getItem("boatAiFundRaces")||"[]")}catch(e){return []}}
+function readFund(){try{const rows=JSON.parse(localStorage.getItem("boatAiFundRaces")||"[]");let changed=false;rows.forEach(x=>{if(x.key==="2026-12-09-19-6"&&Number(x.stake)===8000&&Number(x.payout||0)===0&&x.recordType!=="test"){x.recordType="test";changed=true}});if(changed)localStorage.setItem("boatAiFundRaces",JSON.stringify(rows));return rows}catch(e){return []}}
 async function syncFundRecord(entry){
  const payload={date:entry.date,venue:entry.venue,race:entry.race,odds:entry.odds,stake:entry.stake,payout:entry.payout||0,
   heads:Array.isArray(entry.heads)?entry.heads:[],tickets:Array.isArray(entry.tickets)?entry.tickets:[],
-  actualOrder:entry.actualOrder||null,settlementSource:entry.settlementSource||null,settled:Boolean(entry.settled||entry.settlementSource)};
+  actualOrder:entry.actualOrder||null,settlementSource:entry.settlementSource||null,settled:Boolean(entry.settled||entry.settlementSource),recordType:entry.recordType==='test'?'test':'real'};
  const response=await fetch('/api/funds/records',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
  const data=await response.json();if(!response.ok)throw new Error(data.detail||'Supabase保存に失敗しました');return data;
 }
@@ -2345,11 +2346,13 @@ async function saveFundRace(){
  const key=date+"-"+venue+"-"+race,list=readFund();
  const prediction=lastRideSideFundData&&String(lastRideSideFundData.venue)===String(venue).padStart(2,'0')&&Number(lastRideSideFundData.race_no)===race?lastRideSideFundData:null;
  const settled=Boolean(document.getElementById("fundSettled")?.checked);
- const entry={key,date,venue,venueName:venueNames[venue],race,odds,stake,payout,tickets,heads:prediction?.heads||[],settled};
+ const recordType=document.getElementById("fundTestRecord")?.checked?'test':'real';
+ const entry={key,date,venue,venueName:venueNames[venue],race,odds,stake,payout,tickets,heads:prediction?.heads||[],settled,recordType};
  const idx=list.findIndex(x=>x.key===key);if(idx>=0){if(!confirm("同じレースの記録を上書きしますか？"))return;list[idx]=entry}else list.push(entry);
  localStorage.setItem("boatAiFundRaces",JSON.stringify(list));
  if(document.getElementById("fundSettled"))document.getElementById("fundSettled").checked=false;
- const ledger=readLocalBets(),record={key,date,venue,venueName:venueNames[venue],race,odds,stake,payout,settled,note:"資金配分タブから保存"};
+ if(document.getElementById("fundTestRecord"))document.getElementById("fundTestRecord").checked=false;
+ const ledger=readLocalBets(),record={key,date,venue,venueName:venueNames[venue],race,odds,stake,payout,settled,recordType,note:recordType==='test'?"テスト記録":"資金配分タブから保存"};
  const li=ledger.findIndex(x=>x.key===key);if(li>=0)ledger[li]=record;else ledger.push(record);
  localStorage.setItem(LOCAL_BET_KEY,JSON.stringify(ledger));renderFundDaily();renderLocalBetSummary();
  try{await syncFundRecord(entry);await loadFundPerformance();alert("端末とSupabaseに購入記録を保存しました。")}
@@ -2357,12 +2360,14 @@ async function saveFundRace(){
 }
 function renderFundDaily(){
  const date=document.getElementById("fundSummaryDate").value,rows=readFund().filter(x=>x.date===date);
- const settled=rows.filter(x=>x.settled!==false),pending=rows.filter(x=>x.settled===false);
+ const realRows=rows.filter(x=>x.recordType!=='test');
+ const settled=realRows.filter(x=>x.settled!==false),pending=realRows.filter(x=>x.settled===false);
+ const testCount=rows.filter(x=>x.recordType==='test').length;
  const s=settled.reduce((a,x)=>a+x.stake,0),p=settled.reduce((a,x)=>a+x.payout,0),net=p-s;
  const pendingStake=pending.reduce((a,x)=>a+x.stake,0);
- document.getElementById("fundDailySummary").textContent="確定 "+settled.length+"レース／購入 "+s.toLocaleString()+"円／実払戻 "+p.toLocaleString()+"円／収支 "+(net>=0?"+":"")+net.toLocaleString()+"円／回収率 "+(s?(p/s*100).toFixed(1)+"%":"—")+"｜結果待ち "+pending.length+"レース（"+pendingStake.toLocaleString()+"円）";
+ document.getElementById("fundDailySummary").textContent="実購入：確定 "+settled.length+"レース／購入 "+s.toLocaleString()+"円／実払戻 "+p.toLocaleString()+"円／収支 "+(net>=0?"+":"")+net.toLocaleString()+"円／回収率 "+(s?(p/s*100).toFixed(1)+"%":"—")+"｜結果待ち "+pending.length+"レース（"+pendingStake.toLocaleString()+"円）｜テスト記録 "+testCount+"件（集計外）";
  const details=rows.map(x=>{
-  const name=venueNames[x.venue]||("場コード"+x.venue),diff=Number(x.payout||0)-Number(x.stake||0);
+  const name=venueNames[x.venue]||("場コード"+x.venue),isTest=x.recordType==='test',diff=Number(x.payout||0)-Number(x.stake||0);
   const state=x.settled===false?"結果待ち":(diff>=0?"+":"")+diff.toLocaleString()+"円";
   const tickets=Array.isArray(x.tickets)?x.tickets:[];
   const order=Array.isArray(x.actualOrder)&&x.actualOrder.length>=3?x.actualOrder.slice(0,3).join(' - '):'結果未取得';
@@ -2384,7 +2389,7 @@ function renderFundDaily(){
    const isHit=hasResult&&String(t.ticket||'').replace(/\s/g,'')===winning;
    return '<div style="display:flex;justify-content:space-between;gap:12px;padding:7px 8px;border-top:1px solid #e5e7eb;'+(isHit?'background:#effaf2;font-weight:800;border-radius:6px;':'')+'"><span>'+escHtml(t.ticket||"買い目不明")+(isHit?' ✓ 的中':'')+'</span><span>'+Number(t.amount||0).toLocaleString()+'円'+(t.odds?' ／ '+escHtml(t.odds)+'倍':'')+'</span></div>';
   }).join(""):'<p class="muted">保存された買い目明細はありません。</p>';
-  return '<details style="margin:8px 0;padding:10px 12px;border:1px solid #dbe3f0;border-radius:10px"><summary style="cursor:pointer;font-weight:700">'+escHtml(name+" "+x.race+"R")+"｜購入 "+Number(x.stake||0).toLocaleString()+"円｜実払戻 "+Number(x.payout||0).toLocaleString()+"円｜"+escHtml(state)+'</summary><div style="margin-top:8px">'+resultLine+hitDetail+actualPayoutLine+'<div style="font-weight:700;padding:6px 0">購入買い目・金額（的中は緑色）</div>'+ticketHtml+'</div></details>';
+  return '<details style="margin:8px 0;padding:10px 12px;border:1px solid #dbe3f0;border-radius:10px"><summary style="cursor:pointer;font-weight:700">'+(isTest?'[テスト・集計外] ':'')+escHtml(name+" "+x.race+"R")+"｜購入 "+Number(x.stake||0).toLocaleString()+"円｜実払戻 "+Number(x.payout||0).toLocaleString()+"円｜"+escHtml(isTest?'テスト記録':state)+'</summary><div style="margin-top:8px">'+resultLine+hitDetail+actualPayoutLine+'<div style="font-weight:700;padding:6px 0">購入買い目・金額（的中は緑色）</div>'+ticketHtml+'</div></details>';
  }).join("");
  document.getElementById("fundDailyRows").innerHTML=details||'<p class="muted">この日の保存記録はありません。</p>';
 }
@@ -2428,6 +2433,7 @@ async function loadFundPerformance(){
   const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const records=readFund().slice().sort((a,b)=>String(b.date).localeCompare(String(a.date))||Number(b.venue)-Number(a.venue)||Number(b.race)-Number(a.race));
   const cards=records.map(x=>{
+   const isTest=x.recordType==='test';
    const name=x.venueName||venueNames[x.venue]||('場'+x.venue),tickets=Array.isArray(x.tickets)?x.tickets:[];
    const winning=String(x.winningCombination||'').replace(/\s/g,'');
    const order=Array.isArray(x.actualOrder)&&x.actualOrder.length>=3?x.actualOrder.slice(0,3).join('-'):'結果未取得';
@@ -2440,10 +2446,11 @@ async function loadFundPerformance(){
     const isHit=!!winning&&String(t.ticket||'').replace(/\s/g,'')===winning;
     return '<div style="display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 8px;border-bottom:1px solid #e2e8f0;background:'+(isHit?'#ecfdf3':'#fff')+';color:'+(isHit?'#16834a':'#1e293b')+';font-weight:'+(isHit?'800':'400')+';border-radius:'+(isHit?'7px':'0')+'"><span>'+esc(t.ticket)+(isHit?' ✓ 的中':'')+'</span><span>'+yen(t.amount)+(isHit?'<small style="display:block;text-align:right;color:#16834a">払戻 '+yen(payout)+'</small>':'')+'</span></div>';
    }).join('');
-   return '<article style="border:1px solid #dbe3ef;border-radius:14px;padding:14px;margin:12px 0;background:#fff;color:#1e293b!important"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;color:#1e293b"><strong style="color:#1e293b!important">'+esc(date)+' '+esc(name)+' '+esc(x.race)+'R</strong><span style="font-weight:700;color:'+color+'">'+state+'</span></div><div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0"><div style="background:#f1f5f9;border-radius:9px;padding:9px"><small>確定着順</small><div style="font-size:19px;font-weight:700">'+esc(order)+'</div></div><div style="background:#f1f5f9;border-radius:9px;padding:9px"><small>購入／払戻</small><div style="font-weight:700">'+yen(stake)+'／'+yen(payout)+'</div></div></div><div style="font-weight:700;color:'+(net>=0?'#16834a':'#b8322a')+';margin:8px 0">実払戻 '+yen(payout)+'　｜　収支 '+signed(net)+'</div>'+(winning?'<div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;background:#f1f5f9;border-radius:8px;padding:10px;margin:8px 0"><span style="color:#64748b">3連単確定結果</span><strong style="color:#1e293b">'+esc(winning)+'</strong></div>':'')+'<div style="font-weight:700;margin-top:12px">購入買い目・金額（的中は緑色）</div>'+ (rows||'<div style="color:#64748b;padding:8px 0">買い目明細なし</div>')+'</article>';
+   return '<article style="border:1px solid #dbe3ef;border-radius:14px;padding:14px;margin:12px 0;background:#fff;color:#1e293b!important"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;color:#1e293b"><strong style="color:#1e293b!important">'+(isTest?'[テスト・集計外] ':'')+esc(date)+' '+esc(name)+' '+esc(x.race)+'R</strong><span style="font-weight:700;color:'+color+'">'+(isTest?'テスト記録':state)+'</span></div><div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0"><div style="background:#f1f5f9;border-radius:9px;padding:9px"><small>確定着順</small><div style="font-size:19px;font-weight:700">'+esc(order)+'</div></div><div style="background:#f1f5f9;border-radius:9px;padding:9px"><small>購入／払戻</small><div style="font-weight:700">'+yen(stake)+'／'+yen(payout)+'</div></div></div><div style="font-weight:700;color:'+(net>=0?'#16834a':'#b8322a')+';margin:8px 0">実払戻 '+yen(payout)+'　｜　収支 '+signed(net)+'</div>'+(winning?'<div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;background:#f1f5f9;border-radius:8px;padding:10px;margin:8px 0"><span style="color:#64748b">3連単確定結果</span><strong style="color:#1e293b">'+esc(winning)+'</strong></div>':'')+'<div style="font-weight:700;margin-top:12px">購入買い目・金額（的中は緑色）</div>'+ (rows||'<div style="color:#64748b;padding:8px 0">買い目明細なし</div>')+'</article>';
   }).join('');
   const stats=[
-   '保存件数：'+data.records+'レース（確定 '+Number(data.settled_records||0)+'／結果待ち '+Number(data.pending_records||0)+'）',
+   '実購入保存件数：'+data.records+'レース（確定 '+Number(data.settled_records||0)+'／結果待ち '+Number(data.pending_records||0)+'）',
+   'テスト記録：'+Number(data.test_records||0)+'件（実購入集計から除外）',
    '実購入額：'+yen(data.stake),'確定払戻：'+yen(data.payout),'収支：'+signed(data.net),
    '回収率：'+(data.roi==null?'未算出':data.roi+'%'),'','【月別成績】',
    ...((data.month_stats||[]).map(x=>x.month.slice(0,4)+'年'+Number(x.month.slice(4,6))+'月：'+x.records+'レース／購入 '+yen(x.stake)+'／払戻 '+yen(x.payout)+'／収支 '+signed(x.net)+'／回収率 '+(x.roi==null?'—':x.roi+'%'))),
