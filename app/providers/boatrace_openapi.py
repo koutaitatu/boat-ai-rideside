@@ -74,6 +74,47 @@ class _BoatersTableParser(HTMLParser):
                 self.rows.append(self.row)
             self.row = None
 
+    def official_entry_statistics(self):
+        """Parse official racelist cells: national/local and motor/boat 2連率・3連率."""
+        import re
+        output = {}
+        number_pattern = re.compile(r"(?<![0-9.])(?:[0-9]+(?:\.[0-9]+)?)(?![0-9.])")
+
+        for row in self.rows:
+            if not row:
+                continue
+            cells = [" ".join(str(cell).split()) for cell in row]
+            lane_match = re.match(r"^\s*([1-6])\s*$", cells[0] if cells else "")
+            if not lane_match:
+                continue
+            lane = int(lane_match.group(1))
+            rate_groups = []
+            equipment_groups = []
+            for cell in cells[1:]:
+                values = [float(value) for value in number_pattern.findall(cell)]
+                if len(values) != 3:
+                    continue
+                first, second, third = values
+                if 0 <= first <= 10 and 0 <= second <= 100 and 0 <= third <= 100:
+                    rate_groups.append((second, third))
+                elif 1 <= first <= 200 and 0 <= second <= 100 and 0 <= third <= 100:
+                    equipment_groups.append((second, third))
+
+            # Keep only rows with all four official data groups. Missing values
+            # remain missing rather than being inferred or filled with zero.
+            if len(rate_groups) >= 2 and len(equipment_groups) >= 2:
+                output[str(lane)] = {
+                    "national_top2_rate": rate_groups[0][0],
+                    "national_top3_rate": rate_groups[0][1],
+                    "local_top2_rate": rate_groups[1][0],
+                    "local_top3_rate": rate_groups[1][1],
+                    "motor_top2_rate": equipment_groups[0][0],
+                    "motor_top3_rate": equipment_groups[0][1],
+                    "boat_top2_rate": equipment_groups[1][0],
+                    "boat_top3_rate": equipment_groups[1][1],
+                }
+        return output
+
     def preview_fields(self):
         """Extract BOATERS last-minute exhibition and start data from labeled tables."""
         import re
@@ -3102,6 +3143,55 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                            venue, race_no, type(exc).__name__)
             return {}
 
+    async def _load_official_entry_stats(self, venue: str, race_no: int, race_date: str | None = None):
+        """Fetch official BOAT RACE racelist and extract national/local/motor/boat rates."""
+        diagnostics = {
+            "url": None, "http_status": None, "final_url": None,
+            "html_length": 0, "table_rows": 0, "parsed_boats": 0,
+            "error": None, "source": "BOAT RACE公式 出走表",
+        }
+        try:
+            stadium_no = int(venue)
+            if stadium_no not in range(1, 25):
+                diagnostics["error"] = "unknown_venue"
+                return {}, diagnostics
+            selected_date = (race_date or datetime.now(ZoneInfo("Asia/Tokyo")).strftime("%Y%m%d")).replace("-", "")
+            if not re.fullmatch(r"\d{8}", selected_date):
+                diagnostics["error"] = "invalid_date"
+                return {}, diagnostics
+            url = (
+                "https://www.boatrace.jp/owpc/pc/race/racelist"
+                f"?hd={selected_date}&jcd={stadium_no:02d}&rno={int(race_no)}"
+            )
+            diagnostics["url"] = url
+            headers = {
+                "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36",
+                "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+                "Accept-Language": "ja,en-US;q=0.8,en;q=0.6",
+                "Referer": "https://www.boatrace.jp/owpc/pc/",
+            }
+            async with httpx.AsyncClient(timeout=min(self.timeout, 20.0), follow_redirects=True, headers=headers) as client:
+                response = await client.get(url)
+                diagnostics.update({
+                    "http_status": response.status_code,
+                    "final_url": str(response.url),
+                    "html_length": len(response.text),
+                })
+                response.raise_for_status()
+            parser = _BoatersTableParser()
+            parser.feed(response.text)
+            diagnostics["table_rows"] = len(parser.rows)
+            stats = parser.official_entry_statistics()
+            diagnostics["parsed_boats"] = len(stats)
+            return stats, diagnostics
+        except (httpx.HTTPError, ValueError, TypeError) as exc:
+            diagnostics["error"] = type(exc).__name__
+            logger.warning(
+                "OFFICIAL_ENTRY_STATS_UNAVAILABLE venue=%s race=%s error=%s",
+                venue, race_no, type(exc).__name__,
+            )
+            return {}, diagnostics
+
     async def _load_boaters_preview(self, venue: str, race_no: int, race_date: str | None = None):
         """Fallback for live preview fields when the public JSON feed is incomplete."""
         try:
@@ -3136,7 +3226,24 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             venue, race_no, race_date=race_date, force_refresh=force_refresh
         )
         boaters_racers = await self._load_boaters_preview(venue, race_no, race_date)
-        boaters_entry_stats = await self._load_boaters_entry_stats(venue, race_no, race_date, [boat.racer for boat in race.boats])
+        # Prefer BOATERS when accessible; automatically fall back to the official
+        # BOAT RACE racelist when BOATERS blocks the server (e.g. HTTP 403).
+        boaters_entry_stats = await self._load_boaters_entry_stats(
+            venue, race_no, race_date, [boat.racer for boat in race.boats]
+        )
+        entry_stats_source = "BOATERS 出走表"
+        entry_stats_diagnostics = getattr(self, "_boaters_entry_stats_diagnostics", {})
+        if not boaters_entry_stats:
+            official_stats, official_diagnostics = await self._load_official_entry_stats(
+                venue, race_no, race_date
+            )
+            if official_stats:
+                boaters_entry_stats = official_stats
+                entry_stats_source = "BOAT RACE公式 出走表"
+            entry_stats_diagnostics = {
+                "boaters": entry_stats_diagnostics,
+                "official": official_diagnostics,
+            }
         for boat in race.boats:
             entry_stats = boaters_entry_stats.get(str(boat.boat), {})
             for key, value in entry_stats.items():
@@ -3221,7 +3328,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             preview["note"] = "展示タイム・展示STはBOATERSから取得した値を含みます。取得できない項目は未取得のまま表示します。"
         return {
             "race": race.model_dump(),
-            "boaters_entry_stats": {"available_boats": len(boaters_entry_stats), "data": boaters_entry_stats, "source": "BOATERS 出走表", "available": len(boaters_entry_stats) > 0, "diagnostics": getattr(self, "_boaters_entry_stats_diagnostics", {})},
+            "boaters_entry_stats": {"available_boats": len(boaters_entry_stats), "data": boaters_entry_stats, "source": entry_stats_source, "available": len(boaters_entry_stats) > 0, "diagnostics": entry_stats_diagnostics},
             "closed_at": closed_at,
             "preview": preview,
             "trifecta_odds": trifecta_odds,
