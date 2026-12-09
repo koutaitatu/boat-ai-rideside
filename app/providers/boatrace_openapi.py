@@ -889,7 +889,11 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             """, (start, end)).fetchone()
         grouped = {}
         for race_date, venue, race_no, boat, course, exhibition, finish in rows:
-            key = (str(race_date), str(venue), int(race_no))
+            venue_text = str(venue).strip()
+            # Historical sources may store the same venue as "1" or "01".
+            # Normalize to two digits so per-venue results are not split.
+            venue_key = venue_text.zfill(2) if venue_text.isdigit() else venue_text
+            key = (str(race_date), venue_key, int(race_no))
             grouped.setdefault(key, []).append({
                 "boat": int(boat), "course": int(course) if course is not None else None,
                 "exhibition": float(exhibition) if exhibition is not None else None,
