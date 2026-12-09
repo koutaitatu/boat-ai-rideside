@@ -282,6 +282,31 @@ body.venue-picker-open{overflow:hidden}
 .entry-table .entry-best{background:#ffe0e5;color:#a51f3d;font-weight:900}
 .entry-table .entry-second{background:#fff0bd;color:#765300;font-weight:900}
 .entry-table-note{margin:8px 2px 0;font-size:11px;color:#66758a;line-height:1.5}
+
+/* Mobile readability pass: shorter rows, compact metrics, frozen lane/racer columns */
+.entry-table{min-width:700px;table-layout:fixed;font-size:12px}
+.entry-table th,.entry-table td{padding:7px 5px}
+.entry-table thead th{font-size:10px;padding:8px 4px}
+.entry-table .entry-lane{position:sticky;left:0;z-index:4;width:42px;min-width:42px;background:#fff}
+.entry-table thead .entry-lane{z-index:7;background:#f2f5f9}
+.entry-table .entry-racer{position:sticky;left:42px;z-index:3;width:170px;min-width:170px;max-width:170px;background:#fff;text-align:left!important}
+.entry-table thead th:nth-child(2){position:sticky;left:42px;z-index:6;width:170px;min-width:170px;background:#f2f5f9}
+.entry-table tbody .entry-lane,.entry-table tbody .entry-racer{box-shadow:2px 0 3px rgba(25,42,70,.06)}
+.entry-racer{display:table-cell;white-space:normal!important}
+.entry-racer .entry-table-photo,.entry-racer .entry-table-photo-fallback{display:inline-flex;vertical-align:middle;width:48px;height:52px;margin:0 7px 0 0;border-radius:6px;object-fit:cover}
+.entry-racer strong{display:inline-block;vertical-align:middle;width:calc(100% - 62px);font-size:12px;line-height:1.35}
+.entry-racer small{display:block;margin:3px 0 0 55px;font-size:10px}
+.entry-lane span{width:29px;height:34px;font-size:15px}
+.entry-table td:not(.entry-racer){font-size:12px;font-variant-numeric:tabular-nums}
+.entry-table .entry-best,.entry-table .entry-second{border-radius:4px}
+@media(max-width:430px){
+ .entry-table{min-width:665px}
+ .entry-table .entry-racer{width:158px;min-width:158px;max-width:158px}
+ .entry-table thead th:nth-child(2){width:158px;min-width:158px}
+ .entry-racer .entry-table-photo,.entry-racer .entry-table-photo-fallback{width:42px;height:48px;margin-right:6px}
+ .entry-racer strong{width:calc(100% - 54px);font-size:11px}
+ .entry-racer small{margin-left:48px}
+}
 </style></head>
 <body><div id="bootDiagnostic" hidden aria-hidden="true"></div><div class="wrap">
 <div class="card brand-card"><div class="brand-lockup" aria-label="KRESTIVA AI"><svg class="brand-mark" viewBox="0 0 1000 470" role="img" aria-label="KRESTIVA AI 横長ロゴ。ゴールドのKと競艇ボート">
