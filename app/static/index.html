@@ -1860,6 +1860,7 @@ async function saveFundRace(){
  const entry={key,date,venue,venueName:venueNames[venue],race,odds,stake,payout,tickets,heads:prediction?.heads||[],settled};
  const idx=list.findIndex(x=>x.key===key);if(idx>=0){if(!confirm("同じレースの記録を上書きしますか？"))return;list[idx]=entry}else list.push(entry);
  localStorage.setItem("boatAiFundRaces",JSON.stringify(list));
+ if(document.getElementById("fundSettled"))document.getElementById("fundSettled").checked=false;
  const ledger=readLocalBets(),record={key,date,venue,venueName:venueNames[venue],race,odds,stake,payout,settled,note:"資金配分タブから保存"};
  const li=ledger.findIndex(x=>x.key===key);if(li>=0)ledger[li]=record;else ledger.push(record);
  localStorage.setItem(LOCAL_BET_KEY,JSON.stringify(ledger));renderFundDaily();renderLocalBetSummary();
@@ -1897,7 +1898,7 @@ function clearLocalBetForm(){
 }
 function exportLocalBets(){
   const rows=readLocalBets();if(!rows.length){alert('出力する記録がありません。');return;}
-  const csv=[['日付','場コード','競艇場名','レース','合成オッズ','購入総額','払戻総額','収支','回収率','メモ'],...rows.map(x=>[x.date,x.venue,x.venueName||venueNames[x.venue]||'競艇場不明',x.race,x.odds??'',x.stake,x.payout,x.payout-x.stake,x.stake?(x.payout/x.stake*100).toFixed(1):'',x.note||''])].map(row=>row.map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(',')).join('\r\n');
+  const csv=[['日付','場コード','競艇場名','レース','合成オッズ','購入総額','払戻総額','精算状態','収支','回収率','メモ'],...rows.map(x=>[x.date,x.venue,x.venueName||venueNames[x.venue]||'競艇場不明',x.race,x.odds??'',x.stake,x.payout,x.settled===false?'結果待ち':'確定',x.settled===false?'':x.payout-x.stake,x.settled===false?'':x.stake?(x.payout/x.stake*100).toFixed(1):'',x.note||''])].map(row=>row.map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(',')).join('\r\n');
   const blob=new Blob(['\uFEFF'+csv],{type:'text/csv;charset=utf-8'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='boat-ai-bet-ledger.csv';a.click();URL.revokeObjectURL(url);
 }
 document.getElementById('betDate').value=localDateString();
