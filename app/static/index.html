@@ -1150,7 +1150,8 @@ document.getElementById('aiCountWrap').style.display='none';
 updateCurrentRaceBanner();
 changeOddsMode();
 function getOdds(){const out={};for(const line of document.getElementById('odds').value.split(/\n/)){const p=line.trim().split('=');if(p.length===2&&p[0].trim()&&Number(p[1])>=1)out[p[0].trim()]=Number(p[1]);}return out}
-function raceData(){return {venue:document.getElementById('venue').value,race_no:Number(document.getElementById('race').value),race_date:selectedRaceDate(),boats:Array.from({length:6},(_,j)=>{let i=j+1;const num=id=>{const v=document.getElementById(id+i).value;return v===''?null:Number(v)};return {boat:i,racer:document.getElementById('name'+i).value,racer_number:racerNumbers[i]||null,racer_win_rate:num('r')??0,local_win_rate:num('l')??0,motor_win_rate:num('m')??0,boat_win_rate:num('b')??0,course_win_rate:num('c')??0,course_number:num('p'),exhibition_time:num('e'),start_timing:num('s')}})}}
+let boatersEntryRates={};
+function raceData(){return {venue:document.getElementById('venue').value,race_no:Number(document.getElementById('race').value),race_date:selectedRaceDate(),boats:Array.from({length:6},(_,j)=>{let i=j+1;const num=id=>{const v=document.getElementById(id+i).value;return v===''?null:Number(v)};return {boat:i,racer:document.getElementById('name'+i).value,racer_number:racerNumbers[i]||null,racer_win_rate:num('r')??0,local_win_rate:num('l')??0,motor_win_rate:num('m')??0,boat_win_rate:num('b')??0,course_win_rate:num('c')??0,course_number:num('p'),exhibition_time:num('e'),start_timing:num('s'),...(boatersEntryRates[i]||{})}})}}
 
 function renderPreview(preview,boats){
   const status=document.getElementById("previewStatus");
@@ -1292,6 +1293,7 @@ async function loadLive(timeoutMs=30000,forceRefresh=false){
   const timeoutId=setTimeout(()=>controller.abort(),timeoutMs);
   try{
     const requestedDate=selectedRaceDate();
+    boatersEntryRates={};
     const response=await fetch('/api/live/'+encodeURIComponent(venue)+'/'+encodeURIComponent(race)+'?date='+encodeURIComponent(requestedDate)+'&refresh='+String(forceRefresh),{signal:controller.signal,cache:'no-store'});
     const data=await response.json();
     if(!response.ok) throw new Error(data.detail||'取得に失敗しました');
@@ -1304,7 +1306,9 @@ async function loadLive(timeoutMs=30000,forceRefresh=false){
     // objects. Merge it before populating inputs so the AI and preview table use
     // the same source values.
     const previewRacers=data.preview?.racers||{};
+    boatersEntryRates=data.boaters_entry_stats?.data||{};
     for(const b of raceData.boats){
+      Object.assign(b,boatersEntryRates[b.boat]||{});
       const previewBoat=previewRacers[String(b.boat)]||previewRacers[b.boat]||{};
       b.exhibition_time=b.exhibition_time??previewBoat.exhibition_time??null;
       b.start_timing=b.start_timing??previewBoat.start_timing??null;
@@ -1330,7 +1334,9 @@ async function loadLive(timeoutMs=30000,forceRefresh=false){
     const missing=[];
     if(namedCount!==6) missing.push('選手名 '+namedCount+'/6');
     if(statsCount!==6) missing.push('成績データ '+statsCount+'/6');
-    result.textContent='取得完了：出走表6艇。選手名 '+namedCount+'/6、成績データ '+statsCount+'/6。'+(missing.length?'\\n不足：'+missing.join('・')+'。データがそろうまでAI自動選定は保留します。':'\\n6艇の選手名・成績を確認しました。')+'\\n展示タイム・STは公開後に取得します。3連単オッズは別途取得してください。\\n'+(data.warning||'');
+    const rateLines=raceData.boats.map(b=>{const v=boatersEntryRates[b.boat]||{};const fmt=k=>v[k]==null?'—':v[k]+'%';return b.boat+'号艇 全国 '+fmt('national_top2_rate')+'/'+fmt('national_top3_rate')+'｜当地 '+fmt('local_top2_rate')+'/'+fmt('local_top3_rate')+'｜モーター '+fmt('motor_top2_rate')+'/'+fmt('motor_top3_rate')+'｜ボート '+fmt('boat_top2_rate')+'/'+fmt('boat_top3_rate')}).join('\\n');
+    const rateCount=Object.keys(boatersEntryRates).length;
+    result.textContent='取得完了：出走表6艇。選手名 '+namedCount+'/6、成績データ '+statsCount+'/6。'+(missing.length?'\\n不足：'+missing.join('・')+'。データがそろうまでAI自動選定は保留します。':'\\n6艇の選手名・成績を確認しました。')+'\\nBOATERS連対率：'+rateCount+'/6艇\\n'+rateLines+'\\n展示タイム・STは公開後に取得します。3連単オッズは別途取得してください。\\n'+(data.warning||'');
   }catch(e){
     result.textContent=e.name==='AbortError'
       ? '当日データの取得が30秒でタイムアウトしました。公開データ側の応答が遅いため、入力済みデータでAI分析を続けます。'
@@ -1781,7 +1787,7 @@ function renderAnalysis(data){
   const details=document.createElement('details');details.className='result-detail';
   const summary=document.createElement('summary');summary.textContent='6艇の評価内訳（選手・モーター・コース・展示・ST）';details.append(summary);
   const note=document.createElement('p');note.className='muted';note.textContent='各項目の寄与点を表示。AI総合スコアは展示タイム25％＋ST25％を含み、選手・当地・モーター・ボート・コース成績等で残り50％を評価します。未取得値は推測せず中立扱い、F.STは通常STより低く評価します。';details.append(note);
-  const labels={racer_win_rate:'選手勝率',local_win_rate:'当地勝率',motor_win_rate:'モーター勝率',boat_win_rate:'ボート勝率',course_win_rate:'コース勝率',exhibition_time:'展示タイム',start_timing:'ST'};
+  const labels={racer_win_rate:'選手勝率',local_win_rate:'当地勝率',motor_win_rate:'モーター勝率',boat_win_rate:'ボート勝率',national_top2_rate:'全国2連率',national_top3_rate:'全国3連率',local_top2_rate:'当地2連率',local_top3_rate:'当地3連率',motor_top3_rate:'モーター3連率',boat_top3_rate:'ボート3連率',course_win_rate:'コース勝率',exhibition_time:'展示タイム',start_timing:'ST'};
   scoringRows.forEach(row=>{
    const card=document.createElement('div');card.className='head-evidence-card';
    const heading=document.createElement('strong');heading.textContent=row.boat+'号艇｜総合 '+row.score_percent+'点';card.append(heading);
