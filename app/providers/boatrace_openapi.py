@@ -1873,6 +1873,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         stadiums = ((payload.get("programs") or {}).get("stadiums") or {})
         saved = evaluated = skipped = 0
         venue_counts = {}
+        settlements = []
         for venue_code, stadium in stadiums.items():
             try:
                 venue_no = int(venue_code)
@@ -1904,6 +1905,16 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                             ).fetchone()
                         if check:
                             evaluated += 1
+                    # Return only source-published finish order and trifecta payout.
+                    # The browser ledger settles exact ticket combinations only.
+                    trifecta = self._extract_trifecta_payout(result_data)
+                    if actual and trifecta:
+                        settlements.append({
+                            "venue_code": venue_no,
+                            "race_no": race_no,
+                            "actual_order": actual,
+                            "trifecta": trifecta,
+                        })
                 else:
                     skipped += 1
         return {
@@ -1914,7 +1925,8 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             "skipped_or_unavailable": skipped,
             "venues_with_results": len(venue_counts),
             "venue_race_counts": venue_counts,
-            "note": "公開結果が存在するレースのみ保存。予想履歴があるレースは実着順と照合して検証記録を更新します。未公開・欠損結果は推測しません。",
+            "settlements": settlements,
+            "note": "公開結果が存在するレースのみ保存。予想履歴があるレースは実着順と照合して検証記録を更新します。払戻データが公開されている場合は資金配分タブへ返します。未公開・欠損結果は推測しません。",
         }
 
     async def get_venue_races(self, venue: str, race_date: str | None = None):
