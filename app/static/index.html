@@ -462,6 +462,9 @@ function updateCurrentRaceBanner(){
   const dateNode=document.getElementById('currentRaceDate');
   if(venueNode)venueNode.textContent=String(venueCode).padStart(2,'0')+'｜'+venueName+'　'+raceNo+'R';
   if(dateNode)dateNode.textContent=dateLabel+' のレースを分析中';
+  const board=document.getElementById('oddsBoard');
+  if(board){board.hidden=true;oddsBoardRows=[];}
+  if(typeof renderOddsMemo==='function')renderOddsMemo();
 }
 function selectRace(number){
   const raceNo=Math.max(1,Math.min(12,Number(number)||1));
@@ -1289,7 +1292,7 @@ async function importOddsFromClipboard(){
     const lines=text.split(/\\r?\\n/).map(x=>x.trim()).filter(x=>/^([1-6]-){2}[1-6]=[0-9]+(?:\\.[0-9]+)?$/.test(x));
     if(!lines.length) throw new Error('クリップボードに3連単オッズがありません。公式画面でブックマークレットを実行してください。');
     document.getElementById('odds').value=lines.join('\\n');
-    renderOddsBoard(data.odds||{});
+    renderOddsBoard(data.all_odds||data.odds||{});
     document.getElementById('oddsMode').value='manual';
     changeOddsMode();
     status.textContent=lines.length+'件の実オッズを取り込みました。取得できなかった組み合わせは空欄のままです。';
