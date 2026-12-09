@@ -1894,7 +1894,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         if not self._db_available:
             return {"fetched": 0, "source": "Boatrace Open API Results v3"}
         if race_date is not None:
-            if not re.fullmatch(r"\\d{8}", str(race_date)):
+            if not re.fullmatch(r"\d{8}", str(race_date)):
                 raise ValueError("日付はYYYYMMDD形式で指定してください。")
             datetime.strptime(str(race_date), "%Y%m%d")
         query = """
@@ -2169,7 +2169,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         if race_date is not None:
             try:
                 datetime.strptime(str(race_date), "%Y%m%d")
-                if not re.fullmatch(r"\\d{8}", str(race_date)):
+                if not re.fullmatch(r"\d{8}", str(race_date)):
                     raise ValueError
             except ValueError:
                 raise ValueError("日付はYYYYMMDD形式で指定してください。")
