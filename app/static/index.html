@@ -2221,7 +2221,10 @@ async function refreshOfficialKStatus(){
    '保存レコード：'+(data.stored_result_rows??0)+'艇分',
    '保存先：'+(data.storage_backend||'不明'),
    '対象期間：'+(data.first_completed_date||'—')+' ～ '+(data.last_completed_date||'—'),
-   'エラー：'+(data.error?officialKErrorMessage(data.error):data.storage_error?officialKErrorMessage(data.storage_error):'なし')
+   'エラー：'+(data.error?officialKErrorMessage(data.error):data.storage_error?officialKErrorMessage(data.storage_error):'なし'),
+   '',
+   '【日付別の保存状況（直近20日）】',
+   ...((data.daily_files||[]).map(item=>item.date+'：'+item.status+'／'+item.records+'艇分'+(item.note?'／'+item.note:'')))
   ].join('\n');
   return data;
  }catch(error){target.textContent='取得状況エラー：'+officialKErrorMessage(error.message);return null}
