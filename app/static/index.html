@@ -1051,7 +1051,15 @@ async function loadRaceStats(raceNo){
      '<p class="muted">取得元：'+esc(data.boaters_entry_stats?.source||'BOATERS 出走表')+' ／ 取得 '+count+'/6艇'+
      (count<6?'。未取得の艇は「—」で表示しています。':'。6艇分を取得しました。')+'</p>';
    if(count===0){
-     panel.insertAdjacentHTML('beforeend','<p class="muted">BOATERSの出走表が未公開、または取得できませんでした。日付・場・レースを確認して再試行してください。</p>');
+     const d=data.boaters_entry_stats?.diagnostics||{};
+     const matched=Array.isArray(d.contains_racer_names)?d.contains_racer_names.filter(Boolean).length+'/6':'—';
+     const diagnostic='HTTP: '+(d.http_status??'未取得')+
+       ' ／ HTML: '+(d.html_length??0)+'文字'+
+       ' ／ 選手名照合: '+matched+
+       ' ／ 表行: '+(d.parser_rows??0)+
+       ' ／ エラー: '+(d.error||'なし');
+     panel.insertAdjacentHTML('beforeend','<p class="muted">取得診断：'+esc(diagnostic)+'</p>'+
+       '<p class="muted">この診断情報でBOATERS取得失敗の原因を特定します。</p>');
    }
  }catch(error){
    panel.textContent=raceNo+'R BOATERS連対率を取得できませんでした：'+(error&&error.message?error.message:'通信エラー');
