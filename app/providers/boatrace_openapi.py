@@ -880,7 +880,9 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 SELECT race_date, venue_code, race_no, boat_no, course_no, exhibition_time, finish
                 FROM official_k_results
                 WHERE race_date>=? AND race_date<=?
-                ORDER BY race_date, venue_code, race_no, boat_no
+                ORDER BY race_date, venue_code, race_no, boat_no,
+                         CASE WHEN exhibition_time IS NULL THEN 1 ELSE 0 END,
+                         exhibition_time, finish, course_no
             """, (start, end)).fetchall()
             files = db.execute("""
                 SELECT COUNT(*), COALESCE(SUM(records_count),0)
@@ -980,7 +982,9 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                             SELECT file_date FROM official_k_files
                             ORDER BY file_date DESC LIMIT 20
                         )
-                        ORDER BY race_date, venue_code, race_no, boat_no
+                        ORDER BY race_date, venue_code, race_no, boat_no,
+                                 CASE WHEN exhibition_time IS NULL THEN 1 ELSE 0 END,
+                                 exhibition_time, finish
                     """).fetchall()
                 race_groups = {}
                 for race_date, venue_code, race_no, boat_no, exhibition_time, finish in quality_rows:
