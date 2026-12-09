@@ -681,6 +681,14 @@ async def prediction_audit(
     }
     return status
 
+@app.get("/api/history/official-k/backtest")
+def official_k_history_backtest(days: int = Query(default=90, ge=1, le=183)):
+    try:
+        return provider.get_official_k_backtest(days)
+    except ProviderNotConfigured as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
 @app.get("/api/history/official-k/status")
 def official_k_history_status():
     """Progress and storage status for the official K-file import."""
