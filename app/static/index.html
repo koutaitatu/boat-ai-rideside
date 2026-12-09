@@ -2560,8 +2560,22 @@ async function loadPredictionAudit(){
     const response=await fetch('/api/history/audit?limit=200&race_date='+encodeURIComponent(dateKey),{cache:'no-store'});
     const data=await response.json();
     if(!response.ok) throw new Error(data.detail||'取得に失敗しました');
+    const auto=data.auto_prediction_status||{};
+    const autoLines=[
+      '',
+      '【全国開催場・自動AI予想収集（直近巡回）】',
+      '自動収集対象日：'+(auto.date||'起動待ち'),
+      '最終巡回：'+(auto.last_scan_at||'未実行'),
+      '確認した開催場：'+Number(auto.venues_checked||0)+'場',
+      '締切35分以内の確認レース：'+Number(auto.races_checked||0)+'件',
+      'この巡回で保存したAI予想：'+Number(auto.predictions_saved||0)+'件',
+      '既に予想保存済み：'+Number(auto.already_saved||0)+'件／展示情報待ち：'+Number(auto.waiting_preview||0)+'件',
+      '夜間の全場結果取込：'+(auto.daily_import||'未実行'),
+      ...((auto.errors||[]).length?['自動収集の注意：'+auto.errors.slice(0,3).join(' ／ ')]:[])
+    ];
     const lines=[
       '検証対象日：'+selectedDate,
+      ...autoLines,
       '保存したレース結果：'+data.saved_races+'件',
       '保存したAI予想：'+data.predictions_saved+'件',
       '照合済み：'+data.evaluated_races+'件',
