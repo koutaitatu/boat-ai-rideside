@@ -283,11 +283,22 @@ body.venue-picker-open{overflow:hidden}
 .entry-table .entry-second{background:#fff0bd;color:#765300;font-weight:900}
 .entry-table-note{margin:8px 2px 0;font-size:11px;color:#66758a;line-height:1.5}
 
+/* Meeting-result column */
+.entry-table{width:968px;min-width:968px}
+.entry-table .entry-col-session{width:250px}
+.entry-table td.entry-session{width:250px;min-width:250px;max-width:250px;white-space:normal;text-align:left;padding:6px}
+.entry-session-line{display:flex;align-items:center;gap:7px;padding:4px 2px;border-bottom:1px solid #edf0f5;font-size:11px;line-height:1.3}
+.entry-session-line:last-child{border-bottom:0}
+.entry-session-line strong{min-width:72px;color:#34445c}
+.entry-session-line span{font-weight:800;color:#1d2939}
+.entry-session-line small{margin-left:auto;color:#66758a;font-size:10px;white-space:nowrap}
+.entry-session-empty{font-size:11px;color:#8290a3}
 /* Stable horizontal swipe: fixed column widths, no sticky-column overlap on iOS */
-.entry-table{width:718px;min-width:718px;table-layout:fixed;border-collapse:separate;border-spacing:0}
+.entry-table{width:968px;min-width:968px;table-layout:fixed;border-collapse:separate;border-spacing:0}
 .entry-table .entry-col-lane{width:48px}
 .entry-table .entry-col-racer{width:180px}
 .entry-table .entry-col-metric{width:70px}
+.entry-table .entry-col-session{width:250px}
 .entry-table .entry-lane{position:static!important;left:auto!important;width:48px;min-width:48px;background:#f7f8fa}
 .entry-table .entry-racer,
 .entry-table thead th:nth-child(2){position:static!important;left:auto!important;width:180px;min-width:180px;max-width:180px;background:#fff}
@@ -304,7 +315,7 @@ body.venue-picker-open{overflow:hidden}
 .entry-table-wrap:focus{outline:2px solid #8db7f4;outline-offset:2px}
 .entry-table td:not(.entry-racer){font-size:12px;font-variant-numeric:tabular-nums}
 @media(max-width:430px){
- .entry-table{width:718px;min-width:718px}
+ .entry-table{width:968px;min-width:968px}
  .entry-table th,.entry-table td{padding:7px 4px}
  .entry-table .entry-lane{width:48px;min-width:48px}
  .entry-table .entry-racer,.entry-table thead th:nth-child(2){width:180px;min-width:180px;max-width:180px}
@@ -1454,6 +1465,12 @@ async function loadLive(timeoutMs=30000,forceRefresh=false){
       document.getElementById('s'+i).value=b.start_timing??'';
     }
     renderRacerPhotoGrid(raceData.boats||[]);
+    loadMeetingResultsForCurrentRace(raceData.boats||[]).then(meetingStats=>{
+      const stillSelected=String(document.getElementById('venue').value)===String(venue)
+        &&Number(document.getElementById('race').value)===Number(race)
+        &&selectedRaceDate()===requestedDate;
+      if(stillSelected)renderRacerPhotoGrid(raceData.boats||[],meetingStats||{racers:{}});
+    });
     renderPreview(data.preview||{},raceData.boats||[]);
     // The ranking already uses exhibition time and ST when present; weather and course details are shown for review.
     const namedCount=raceData.boats.filter(b=>String(b.racer||'').trim()).length;
@@ -1882,7 +1899,7 @@ function ticketText(item){
  return typeof item==='string'?item:String(item?.ticket??item?.combination??item?.bet??'');
 }
 
-function renderRacerPhotoGrid(boats){
+function renderRacerPhotoGrid(boats,meetingStats=null){
  const root=document.getElementById('racerPhotoGrid');
  if(!root)return;
  const laneColors=['#f2f2f2','#252525','#d93434','#2476d2','#f3d72e','#079b80'];
@@ -1904,16 +1921,40 @@ function renderRacerPhotoGrid(boats){
   const time=b.exhibition_time==null?null:Number(b.exhibition_time);
   const timeClass=time===null?'':time===bestTime?'entry-best':time===secondTime?'entry-second':'';
   const st=b.start_timing==null?'—':Number(b.start_timing)<0?'F'+Math.abs(Number(b.start_timing)).toFixed(2):fmt(b.start_timing,2);
+  const meetingRows=meetingStats?.racers?.[number]||[];
+  const meetingHtml=meetingRows.length?meetingRows.map(item=>{
+   const date=String(item.date||'').slice(5).replace('-','/');
+   const finish=String(item.finish||'—');
+   const finishLabel=/^[1-6]$/.test(finish)?finish+'着':finish;
+   const rawSt=String(item.start_timing||'').trim();
+   const stLabel=!rawSt?'ST —':('ST '+(rawSt.startsWith('F')?rawSt:(rawSt.startsWith('.')?'0'+rawSt:rawSt)));
+   return '<div class="entry-session-line"><strong>'+esc(date)+' '+(item.race_no?Number(item.race_no)+'R':'—R')+'</strong><span>'+esc(finishLabel)+'</span><small>'+esc(stLabel)+'</small></div>';
+  }).join(''):'<span class="entry-session-empty">'+(meetingStats?'公式K未取得':'取得中…')+'</span>';
   return '<tr>'+
    '<th class="entry-lane" scope="row"><span style="background:'+laneColors[lane-1]+';color:'+laneText[lane-1]+'">'+lane+'</span></th>'+
    '<td class="entry-racer"><div class="entry-racer-inner">'+portrait+'<div class="entry-racer-meta"><strong>'+name+'</strong><small>登録 '+(number||'—')+'</small></div></div></td>'+
    '<td>'+fmt(b.racer_win_rate)+'</td><td>'+fmt(b.local_win_rate)+'</td>'+
    '<td>'+fmt(b.motor_top2_rate??b.motor_win_rate)+'</td><td>'+fmt(b.boat_top2_rate??b.boat_win_rate)+'</td>'+
    '<td>'+fmt(b.course_number,0)+'</td><td class="'+timeClass+'">'+fmt(time,2)+'</td><td>'+st+'</td>'+
+   '<td class="entry-session">'+meetingHtml+'</td>'+
   '</tr>';
  }).join('');
- root.innerHTML='<div class="entry-table-wrap"><table class="entry-table"><colgroup><col class="entry-col-lane"><col class="entry-col-racer"><col span="7" class="entry-col-metric"></colgroup><thead><tr><th>枠</th><th>選手</th><th>全国<br>勝率</th><th>当地<br>勝率</th><th>モーター<br>2連率</th><th>ボート<br>2連率</th><th>展示<br>進入</th><th>展示<br>タイム</th><th>展示<br>ST</th></tr></thead><tbody>'+rows+'</tbody></table></div><p class="entry-table-note">左右にスワイプして比較できます。展示タイム最速はピンク、2番手は黄色。未取得データは「—」表示です。</p>';
+ root.innerHTML='<div class="entry-table-wrap"><table class="entry-table"><colgroup><col class="entry-col-lane"><col class="entry-col-racer"><col span="7" class="entry-col-metric"><col class="entry-col-session"></colgroup><thead><tr><th>枠</th><th>選手</th><th>全国<br>勝率</th><th>当地<br>勝率</th><th>モーター<br>2連率</th><th>ボート<br>2連率</th><th>展示<br>進入</th><th>展示<br>タイム</th><th>展示<br>ST</th><th>節間成績<br>日付・R・着順・実戦ST</th></tr></thead><tbody>'+rows+'</tbody></table></div><p class="entry-table-note">左右にスワイプして比較できます。節間成績は同一場・対象日を含む直近7日間の公式Kファイル取込分です。開催日の区分は推測せず日付で表示し、実戦STと展示STを区別しています。未取得は「—」表示です。</p>';
 }
+async function loadMeetingResultsForCurrentRace(boats){
+ const venue=document.getElementById('venue')?.value;
+ const raceNo=Number(document.getElementById('race')?.value);
+ const date=selectedRaceDate();
+ const ids=(boats||[]).map(b=>Number(b.racer_number)).filter(n=>Number.isInteger(n)&&n>0);
+ if(!venue||!raceNo||!ids.length)return null;
+ try{
+  const query=new URLSearchParams({date,racers:ids.join(',')});
+  const response=await fetch('/api/venue/'+encodeURIComponent(venue)+'/meeting-results?'+query.toString(),{cache:'no-store'});
+  if(!response.ok)return {available:false,racers:{}};
+  return await response.json();
+ }catch(_){return {available:false,racers:{}}}
+}
+
 function renderExhibitionGraphic(root){
  const race=raceData(),boats=Array.isArray(race.boats)?race.boats:[];
  const panel=document.createElement('section');panel.className='head-evidence exhibition-graphic';
