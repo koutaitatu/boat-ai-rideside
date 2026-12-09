@@ -952,11 +952,11 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 with self._db_connect() as db:
                     totals = db.execute("SELECT COUNT(*), MIN(file_date), MAX(file_date) FROM official_k_files WHERE status='complete'").fetchone()
                     rows = db.execute("SELECT COUNT(*) FROM official_k_results").fetchone()
-                    fallback = db.execute("SELECT COUNT(*) FROM official_k_files WHERE status='complete' AND note LIKE '%BoatraceOpenAPI%'").fetchone()
+                    fallback = db.execute("SELECT COUNT(*) FROM official_k_files WHERE status='complete' AND note LIKE ?", ("%BoatraceOpenAPI%",)).fetchone()
                     blocked = db.execute("SELECT COUNT(*) FROM official_k_files WHERE status='blocked'").fetchone()
                 status.update({"completed_files": int(totals[0] or 0), "first_completed_date": totals[1], "last_completed_date": totals[2], "stored_result_rows": int(rows[0] or 0), "fallback_completed_files": int(fallback[0] or 0), "blocked_files": int(blocked[0] or 0)})
-            except sqlite3.Error as exc:
-                status["storage_error"] = str(exc)[:180]
+            except Exception as exc:
+                status["storage_error"] = f"{type(exc).__name__}: {str(exc)[:180]}"
         return status
 
     def import_official_k_archive_bytes(self, filename: str, content: bytes):
