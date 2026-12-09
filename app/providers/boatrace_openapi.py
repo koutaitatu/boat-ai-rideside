@@ -1120,15 +1120,15 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
     def get_fund_performance(self):
         """Aggregate only explicitly saved purchase amounts and published payouts."""
         result = {"enabled": bool(self._db_available), "records": 0, "settled_records": 0, "pending_records": 0, "stake": 0, "payout": 0,
-                  "net": 0, "roi": None, "venue_stats": [], "head_stats": []}
+                  "net": 0, "roi": None, "venue_stats": [], "head_stats": [], "month_stats": []}
         if not self._db_available:
             return result
         try:
             with self._db_connect() as db:
-                rows = db.execute("SELECT venue_code,stake,payout,heads_json,settled FROM fund_records").fetchall()
-            venues, heads = {}, {}
+                rows = db.execute("SELECT race_date,venue_code,stake,payout,heads_json,settled FROM fund_records").fetchall()
+            venues, heads, months = {}, {}, {}
             result["records"] = len(rows)
-            for venue, stake, payout, heads_json, settled in rows:
+            for race_date, venue, stake, payout, heads_json, settled in rows:
                 if not bool(settled):
                     result["pending_records"] = int(result.get("pending_records", 0)) + 1
                     continue
@@ -1138,6 +1138,10 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 result["payout"] += payout
                 bucket = venues.setdefault(str(venue), {"venue_code": str(venue), "records": 0, "stake": 0, "payout": 0})
                 bucket["records"] += 1; bucket["stake"] += stake; bucket["payout"] += payout
+                month = str(race_date or "")[:6]
+                if len(month) == 6 and month.isdigit():
+                    monthly = months.setdefault(month, {"month": month, "records": 0, "stake": 0, "payout": 0})
+                    monthly["records"] += 1; monthly["stake"] += stake; monthly["payout"] += payout
                 try:
                     selected = json.loads(heads_json or "[]")
                 except (TypeError, ValueError):
@@ -1156,6 +1160,10 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 item["roi"] = round(item["payout"] / item["stake"] * 100, 1) if item["stake"] else None
             result["venue_stats"] = sorted(venues.values(), key=lambda x: int(x["venue_code"]))
             result["head_stats"] = sorted(heads.values(), key=lambda x: x["head"])
+            for item in months.values():
+                item["net"] = item["payout"] - item["stake"]
+                item["roi"] = round(item["payout"] / item["stake"] * 100, 1) if item["stake"] else None
+            result["month_stats"] = sorted(months.values(), key=lambda x: x["month"], reverse=True)
         except (sqlite3.Error, TypeError, ValueError):
             result["enabled"] = False
             result["error"] = "購入・払戻実績の集計に失敗しました"
