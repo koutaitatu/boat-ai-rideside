@@ -2291,6 +2291,13 @@ async function runOfficialKBacktest(){
   const response=await fetch('/api/history/official-k/backtest?days=90',{cache:'no-store'}),data=await response.json();
   if(!response.ok)throw new Error(data.detail||'検証に失敗しました');
   const pct=v=>v==null?'未算出':v+'%';
+  const wilson=(hits,n)=>{
+   if(!n)return '—';
+   const z=1.96,p=hits/n,den=1+z*z/n,center=(p+z*z/(2*n))/den;
+   const margin=z*Math.sqrt((p*(1-p)+z*z/(4*n))/n)/den;
+   return (Math.max(0,center-margin)*100).toFixed(1)+'〜'+(Math.min(1,center+margin)*100).toFixed(1)+'%';
+  };
+  const reliability=n=>n<30?'少数・参考':n<100?'中程度':'比較的多い';
   target.textContent=[
    '対象期間：'+data.start_date+' ～ '+data.end_date,
    '公式Kファイル：'+data.completed_files+'日分／保存艇データ '+data.official_k_rows+'件',
@@ -2300,9 +2307,15 @@ async function runOfficialKBacktest(){
    '最速艇が1着：'+data.top_exhibition_head_hits+'件（'+pct(data.top_exhibition_head_hit_rate)+'）',
    '上位2艇に1着艇：'+data.top2_head_candidate_hits+'件（'+pct(data.top2_head_candidate_hit_rate)+'）',
    'RIDE SIDE 3連単的中：'+data.rideside_3ren_hit_count+'件（'+pct(data.rideside_3ren_hit_rate)+'）',
+   'RIDE SIDE的中率の95%信頼区間：'+wilson(data.rideside_3ren_hit_count,data.complete_races_tested),
    '',
-   '【場別成績】',
-   ...(data.venue_stats||[]).map(v=>'場'+v.venue_code+'：検証 '+v.races+'件／最速艇1着 '+pct(v.top_exhibition_head_hit_rate)+'／上位2艇 '+pct(v.top2_head_candidate_hit_rate)+'／RIDE SIDE '+pct(v.rideside_3ren_hit_rate)),
+   '【場別成績（件数・95%信頼区間つき）】',
+   ...(data.venue_stats||[]).map(v=>'場'+v.venue_code+'：'+v.races+'件／最速艇 '+pct(v.top_exhibition_head_hit_rate)+'／上位2艇 '+pct(v.top2_head_candidate_hit_rate)+'／RIDE SIDE '+pct(v.rideside_3ren_hit_rate)+'（95%区間 '+wilson(v.rideside_3ren_hits,v.races)+'・'+reliability(v.races)+'）'),
+   '',
+   '【読み方】',
+   '95%信頼区間は標本数によるブレの目安です。区間が広い場は成績が良く見えても断定しません。',
+   '件数30未満は少数・参考、30〜99件は中程度、100件以上は比較的多い標本として扱います。',
+   'この基準は表示上の目安であり、予測精度や将来の的中を保証しません。',
    '',
    '【注意】',
    ...(data.limitations||[])
