@@ -729,7 +729,7 @@ async def upload_official_k_archives(
 async def start_official_k_history_import(
     background_tasks: BackgroundTasks,
     days: int = Query(default=183, ge=1, le=183),
-    end_date: str | None = Query(default=None, pattern=r"^\\d{8}$"),
+    end_date: str | None = Query(default=None, pattern=r"^\d{8}$"),
     import_token: str | None = Header(default=None, alias="X-Import-Token"),
 ):
     """Start an explicitly authorized import; the initial bulk import is never automatic."""
