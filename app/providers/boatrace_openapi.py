@@ -207,17 +207,20 @@ class _BoatersTableParser(HTMLParser):
                 continue
             row_text = " ".join(str(cell) for cell in row)
             combo_match = re.search(r"(?<![0-9])([1-6])\s*[-－ー―−]\s*([1-6])\s*[-－ー―−]\s*([1-6])(?![0-9])", row_text)
-            payout_match = re.search(r"([0-9][0-9,]*)\s*円", row_text)
-            if not combo_match or not payout_match:
+            # Some BOATERS result rows contain placeholder/secondary amounts
+            # before the actual dividend. Read all yen values and use the final
+            # amount in the 3連単 row; zero is treated as unpublished, not a payout.
+            payout_matches = re.findall(r"([0-9][0-9,]*)\s*円", row_text)
+            if not combo_match or not payout_matches:
                 continue
             combo = "-".join(combo_match.groups())
             if len(set(combo.split("-"))) != 3:
                 continue
             try:
-                payout = int(payout_match.group(1).replace(",", ""))
+                payout = int(payout_matches[-1].replace(",", ""))
             except ValueError:
                 continue
-            if payout < 0:
+            if payout <= 0:
                 continue
             return {"combination": combo, "payout_per_100": payout}
         return None
