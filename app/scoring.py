@@ -42,8 +42,10 @@ def rank_boats(boats):
         "motor_win_rate": (0.17, _percentile([b.motor_win_rate for b in rows])),
         "boat_win_rate": (0.07, _percentile([b.boat_win_rate for b in rows])),
         "course_win_rate": (0.18, _percentile([b.course_win_rate for b in rows])),
-        "exhibition_time": (0.11, _percentile([b.exhibition_time for b in rows], higher_is_better=False)),
-        "start_timing": (0.09, _percentile(st_for_ranking, higher_is_better=False)),
+        # The preview evaluation is directly included in the final AI ranking:
+        # exhibition time 10% + exhibition ST 10% (equal 50:50 within the live-data share).
+        "exhibition_time": (0.10, _percentile([b.exhibition_time for b in rows], higher_is_better=False)),
+        "start_timing": (0.10, _percentile(st_for_ranking, higher_is_better=False)),
         "course_number": (0.05, _percentile([b.course_number for b in rows], higher_is_better=False)),
     }
     scored = []
