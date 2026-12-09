@@ -46,6 +46,17 @@
         order.forEach(function(ticket,i){odds[ticket]=buttonValues[i];});
         if(Object.keys(odds).length===120)return odds;
       }
+      // Some BOATERS layouts render one odds value in each Chakra stack, with
+      // one value not represented by a button. Use the 120 numeric leaf nodes.
+      var leafValues=Array.prototype.slice.call(doc.querySelectorAll("body *")).filter(function(el){
+        if(el.children.length)return false;
+        var raw=(el.textContent||"").replace(/,/g,"").replace(/倍/g,"").trim();
+        return /^\d+(?:\.\d+)?$/.test(raw)&&Number(raw)>=1;
+      }).map(function(el){return Number((el.textContent||"").replace(/,/g,"").replace(/倍/g,"").trim());});
+      if(leafValues.length===120){
+        order.forEach(function(ticket,i){odds[ticket]=leafValues[i];});
+        if(Object.keys(odds).length===120)return odds;
+      }
       var rows=Array.prototype.slice.call(doc.querySelectorAll("table tr"));
       var parsed=[];
       rows.forEach(function(row){
