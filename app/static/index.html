@@ -1808,9 +1808,11 @@ function updateFundTotals(){const rows=[...document.querySelectorAll("#fundRows 
 
 async function applyImportedSettlements(date, settlements){
  const list=readFund();let updated=0,totalPayout=0;
- const byKey=new Map((settlements||[]).map(x=>[date+'-'+Number(x.venue_code)+'-'+Number(x.race_no),x]));
+ // API uses YYYYMMDD while the browser ledger stores YYYY-MM-DD.
+ const ledgerDate=String(date||'').replace(/^(\\d{4})(\\d{2})(\\d{2})$/, '$1-$2-$3');
+ const byKey=new Map((settlements||[]).map(x=>[ledgerDate+'-'+Number(x.venue_code)+'-'+Number(x.race_no),x]));
  list.forEach(entry=>{
-   if(entry.date!==date)return;
+   if(entry.date!==ledgerDate)return;
    const result=byKey.get(entry.key);
    if(!result||!Array.isArray(result.actual_order)||result.actual_order.length<3||!result.trifecta)return;
    const winning=result.trifecta.combination;
@@ -1843,12 +1845,12 @@ async function applyImportedSettlements(date, settlements){
  localStorage.setItem('boatAiFundRaces',JSON.stringify(list));
  // Keep the secondary ledger aligned with the finance tab's canonical race records.
  const ledger=readLocalBets();
- list.filter(x=>x.date===date&&x.settlementSource==='published-trifecta-result').forEach(x=>{
+ list.filter(x=>x.date===ledgerDate&&x.settlementSource==='published-trifecta-result').forEach(x=>{
    const row={key:x.key,date:x.date,venue:x.venue,venueName:x.venueName||venueNames[x.venue],race:x.race,odds:x.odds,stake:x.stake,payout:x.payout,settled:true,note:'結果データで自動精算'};
    const i=ledger.findIndex(y=>y.key===x.key);if(i>=0)ledger[i]=row;else ledger.push(row);
  });
  localStorage.setItem(LOCAL_BET_KEY,JSON.stringify(ledger));
- const settledRows=list.filter(x=>x.date===date&&x.settlementSource==='published-trifecta-result');
+ const settledRows=list.filter(x=>x.date===ledgerDate&&x.settlementSource==='published-trifecta-result');
  for(const entry of settledRows){try{await syncFundRecord(entry)}catch(error){console.warn('fund record sync failed',error)}}
  return {updated,payout:totalPayout};
 }
