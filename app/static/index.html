@@ -1270,6 +1270,8 @@ async function loadOdds(skipHeadSelection=false){
       }
     }catch(_monitorError){backgroundNote='【サーバー監視状態を取得できません】';}
     status.textContent=totalLine+' KRESTIVA AI対象：'+data.priced_ticket_count+'/'+data.candidate_count+'点。'+sourceTime+'／'+data.source+ageLabel+freshnessLabel+'。対象未取得 '+data.missing_odds_count+'点。'+backgroundNote+' '+data.warning;
+    // Display the complete 120-combination market, not only the AI candidate subset.
+    renderOddsBoard(data.all_odds||data.odds||{});
     return true;
   }catch(e){
     currentOddsFresh=false;currentOddsCapturedAt=null;
