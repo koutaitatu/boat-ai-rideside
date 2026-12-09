@@ -90,11 +90,26 @@
         var t=(el.textContent||"").trim().replace(/,/g,"").replace(/倍/g,"");
         return /^\d+(?:\.\d+)?$/.test(t);
       });
-      var samples=leafNumbers.slice(0,14).map(function(el){
-        var cls=typeof el.className==="string"?el.className:"";
-        return (el.tagName.toLowerCase()+"."+cls.replace(/\s+/g,".")).slice(0,36)+":"+(el.textContent||"").trim();
-      }).join(" / ");
-      throw new Error("3連単表を特定できません。診断：table="+tables.length+" tr="+allRows+" td/th="+allCells+" 数字要素="+leafNumbers.length+" 候補="+combined.length+"。先頭="+samples);
+      function classLabel(el){
+        var cls=typeof el.className==="string"?el.className:(el.getAttribute("class")||"");
+        return el.tagName.toLowerCase()+(cls?"."+cls.trim().replace(/\s+/g,"."):"");
+      }
+      var samples=leafNumbers.slice(0,36).map(function(el){
+        var chain=[],node=el;
+        for(var depth=0;node&&depth<4;depth++,node=node.parentElement)chain.push(classLabel(node));
+        return chain.join(" > ")+":"+((el.textContent||"").trim());
+      }).join("\\n");
+      var parentCounts={};
+      leafNumbers.forEach(function(el){
+        var p=el.parentElement, key=p?classLabel(p):"no-parent";
+        parentCounts[key]=(parentCounts[key]||0)+1;
+      });
+      var parentSummary=Object.keys(parentCounts).sort(function(a,b){return parentCounts[b]-parentCounts[a];}).slice(0,24).map(function(k){return k+" x"+parentCounts[k];}).join("\\n");
+      var report="BOATERS DOM診断 v14\\nURL="+location.href+"\\ntable="+tables.length+" tr="+allRows+" td/th="+allCells+" 数字要素="+leafNumbers.length+"\\n【数字要素の親クラス集計】\\n"+parentSummary+"\\n【先頭36個の数字と親階層】\\n"+samples;
+      var panel=document.createElement("textarea");panel.value=report;panel.setAttribute("readonly","readonly");
+      panel.style.cssText="position:fixed;z-index:2147483647;inset:8px;width:calc(100% - 32px);height:70vh;background:#111;color:#fff;border:2px solid #fbbf24;border-radius:12px;padding:12px;font:12px monospace;white-space:pre;overflow:auto";
+      (document.body||document.documentElement).appendChild(panel);panel.focus();panel.select();
+      throw new Error("3連単表を特定できません。v14のDOM診断欄を表示しました。内容をスクリーンショットで送ってください。");
     }
     var badge=document.createElement("div");badge.id="boatAiOddsAutoBadge";
     badge.style.cssText="position:fixed;z-index:2147483647;top:8px;left:8px;right:8px;padding:10px 12px;border-radius:10px;background:#064e3b;color:white;font:14px -apple-system,sans-serif;box-shadow:0 2px 10px #0005";
