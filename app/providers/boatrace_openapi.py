@@ -3165,9 +3165,10 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                   AND race_date>=? AND race_date<=?
                 ORDER BY race_date, race_no, racer_number
             """
+            # official_k_results.race_date is stored as YYYYMMDD (not ISO YYYY-MM-DD).
             with self._db_connect() as db:
-                rows = db.execute(sql, (*venue_codes, *ids, start.strftime("%Y-%m-%d"),
-                                        target.strftime("%Y-%m-%d"))).fetchall()
+                rows = db.execute(sql, (*venue_codes, *ids, start.strftime("%Y%m%d"),
+                                        target.strftime("%Y%m%d"))).fetchall()
             output = {str(number): [] for number in ids}
             for row in rows:
                 date_value, race_no, racer_number, finish, course_no, start_timing = row
