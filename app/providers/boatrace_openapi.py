@@ -1444,6 +1444,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                         settlements.append({
                             "venue_code": venue_no, "race_no": race_number,
                             "actual_order": order, "trifecta": trifecta,
+                            "payout": payout,
                             "settlement_source": "BOATERS",
                         })
                 except (httpx.HTTPError, ValueError, TypeError, sqlite3.Error) as exc:
@@ -2320,12 +2321,16 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             "venue_race_counts": venue_counts,
             "settlements": settlements,
             "auto_settled_records": auto_settled_records,
+            "auto_settled_payout": sum(int(item.get("payout") or 0) for item in boaters_fund.get("settlements") or []),
             "boaters_settled_records": int(boaters_fund.get("settled") or 0),
             "note": "公開結果をBOATERSでも照合し、3連単の着順・払戻が一致した場合のみ購入記録を精算します。手動確定済み記録や形式が不明な買い目は上書きしません。未公開・欠損結果は推測しません。",
         }
+        settled_count = int(result_summary["auto_settled_records"] or 0)
+        settled_payout = int(result_summary["auto_settled_payout"] or 0)
         self._finished_results_import_status.update({
             "running": False, "percent": 100, "stage": "完了",
-            "message": "保存と予想検証が完了しました。", "result": result_summary, "error": None,
+            "message": f"結果保存完了：{saved}レース／予想検証 {evaluated}件／資金配分の自動精算 {settled_count}レース（払戻 {settled_payout:,}円）。",
+            "result": result_summary, "error": None,
         })
         return result_summary
 
