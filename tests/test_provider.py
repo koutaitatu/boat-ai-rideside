@@ -2,7 +2,7 @@ import pytest
 
 from datetime import date
 
-from app.providers.boatrace_openapi import aggregate_racer_history, parse_race_payload
+from app.providers.boatrace_openapi import _BoatersTableParser, aggregate_racer_history, parse_race_payload
 
 
 def sample_payload():
@@ -94,3 +94,24 @@ def test_aggregate_racer_history_returns_null_rates_for_empty_groups():
     }
     assert result["as_of"] is None
     assert result["local_6m"]["starts"] == 0
+
+
+
+def test_boaters_entry_statistics_parses_racer_card_text_layout():
+    parser = _BoatersTableParser()
+    rows = []
+    for lane in range(1, 7):
+        rows.append(
+            f"<div>{lane} Image 選手{lane} A1 40歳 52.0 kg "
+            f"6.25 47.1 % 64.7 % 5.11 44.4 % 55.6 % "
+            f"No.84 19.9 % 41.1 % No.51 42.0 % 59.4 %</div>"
+        )
+    parser.feed("".join(rows))
+    data = parser.entry_statistics()
+
+    assert len(data) == 6
+    assert data["1"]["national_top2_rate"] == pytest.approx(47.1)
+    assert data["1"]["national_top3_rate"] == pytest.approx(64.7)
+    assert data["1"]["local_top2_rate"] == pytest.approx(44.4)
+    assert data["1"]["motor_top2_rate"] == pytest.approx(19.9)
+    assert data["1"]["boat_top3_rate"] == pytest.approx(59.4)
