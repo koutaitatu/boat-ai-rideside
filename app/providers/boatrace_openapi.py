@@ -95,7 +95,7 @@ class _BoatersTableParser(HTMLParser):
                 if len(values) != 3:
                     continue
                 first, second, third = values
-                if 0 <= first <= 10 and 0 <= second <= 100 and 0 <= third <= 100:
+                if 0 < first <= 10 and 0 <= second <= 100 and 0 <= third <= 100:
                     rate_groups.append((second, third))
                 elif 1 <= first <= 200 and 0 <= second <= 100 and 0 <= third <= 100:
                     equipment_groups.append((second, third))
