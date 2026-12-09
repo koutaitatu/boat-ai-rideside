@@ -479,6 +479,9 @@ def get_background_odds_snapshot(venue: int, race_no: int):
             pass
     watch = odds_watchlist.get(key)
     update_status = provider.get_odds_update_status(today, venue, race_no)
+    # Ignore legacy status rows written by the initial Safari import; only worker attempts count as server refreshes.
+    if update_status and str(update_status.get("source", "")).startswith(("BOATERS Safari", "BOAT RACE公式画面")):
+        update_status = None
     if watch is None:
         saved_watches = provider.load_odds_watches(today)
         saved_watch = next((item for item in saved_watches if item["venue"] == venue and item["race_no"] == race_no), None)
