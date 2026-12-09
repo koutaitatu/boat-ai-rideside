@@ -1171,7 +1171,7 @@ function renderOddsMemo(){
  if(count)count.textContent=String(rows.length);
  if(total)total.textContent=rows.length+'点';
  if(label)label.textContent=currentOddsRaceLabel();
- if(panel)panel.innerHTML=rows.length?rows.map(x=>'<div class="odds-memo-item"><span>'+escHtml(x.ticket)+'</span><strong>'+(x.odds==null?'オッズ未取得':Number(x.odds).toFixed(1)+'倍')+'</strong>'+(x.source==='AI予想'?'<span class="odds-memo-source">AI予想</span>':'')+'<button type="button" class="odds-memo-remove" onclick="removeOddsTicketFromMemo(\\''+x.ticket+'\\')">削除</button></div>').join(''):'<div class="odds-memo-empty">オッズ一覧の「＋追加」またはAI予想の追加ボタンを押してください。</div>';
+ if(panel)panel.innerHTML=rows.length?rows.map(x=>'<div class="odds-memo-item"><span>'+escHtml(x.ticket)+'</span><strong>'+(x.odds==null?'オッズ未取得':Number(x.odds).toFixed(1)+'倍')+'</strong>'+(x.source==='AI予想'?'<span class="odds-memo-source">AI予想</span>':'')+'<button type="button" class="odds-memo-remove" onclick="removeOddsTicketFromMemo(\''+x.ticket+'\')">削除</button></div>').join(''):'<div class="odds-memo-empty">オッズ一覧の「＋追加」またはAI予想の追加ボタンを押してください。</div>';
 }
 function toggleOddsMemo(){document.getElementById('oddsMemoPanel')?.classList.toggle('open');renderOddsMemo()}
 function escHtml(value){return String(value??'').replace(/[&<>"]/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[ch]));}
