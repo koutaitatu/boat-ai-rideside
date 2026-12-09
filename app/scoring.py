@@ -36,17 +36,19 @@ def rank_boats(boats):
         else b.start_timing
         for b in rows
     ]
+    # The exhibition evaluation shown in the AI screen now drives half of
+    # the final AI score: exhibition time 25% + ST 25%.
+    # The remaining 50% preserves the relative weighting of racer, local,
+    # motor, boat, course-win-rate and entry-course evidence.
     components = {
-        "racer_win_rate": (0.21, _percentile([b.racer_win_rate for b in rows])),
-        "local_win_rate": (0.12, _percentile([b.local_win_rate for b in rows])),
-        "motor_win_rate": (0.17, _percentile([b.motor_win_rate for b in rows])),
-        "boat_win_rate": (0.07, _percentile([b.boat_win_rate for b in rows])),
-        "course_win_rate": (0.18, _percentile([b.course_win_rate for b in rows])),
-        # The preview evaluation is directly included in the final AI ranking:
-        # exhibition time 10% + exhibition ST 10% (equal 50:50 within the live-data share).
-        "exhibition_time": (0.10, _percentile([b.exhibition_time for b in rows], higher_is_better=False)),
-        "start_timing": (0.10, _percentile(st_for_ranking, higher_is_better=False)),
-        "course_number": (0.05, _percentile([b.course_number for b in rows], higher_is_better=False)),
+        "racer_win_rate": (0.13125, _percentile([b.racer_win_rate for b in rows])),
+        "local_win_rate": (0.075, _percentile([b.local_win_rate for b in rows])),
+        "motor_win_rate": (0.10625, _percentile([b.motor_win_rate for b in rows])),
+        "boat_win_rate": (0.04375, _percentile([b.boat_win_rate for b in rows])),
+        "course_win_rate": (0.1125, _percentile([b.course_win_rate for b in rows])),
+        "exhibition_time": (0.25, _percentile([b.exhibition_time for b in rows], higher_is_better=False)),
+        "start_timing": (0.25, _percentile(st_for_ranking, higher_is_better=False)),
+        "course_number": (0.03125, _percentile([b.course_number for b in rows], higher_is_better=False)),
     }
     scored = []
     for i, b in enumerate(rows):
