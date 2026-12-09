@@ -701,10 +701,9 @@ async function autoImportFinishedResults(){
  const selected=(document.getElementById('raceDate')?.value||localDateString()).replaceAll('-','');
  if(selected!==localDateString().replaceAll('-','')||document.visibilityState==='hidden'||automaticResultImportRunning||document.getElementById('importFinishedResultsButton')?.disabled)return;
  automaticResultImportRunning=true;
- try{await importFinishedResults()}finally{automaticResultImportRunning=false}
+ try{await importFinishedResults(true)}finally{automaticResultImportRunning=false}
 }
 let finishedResultsImportInProgress=false;
-let lastFinishedResultsAutoImportAt=Date.now();
 async function importFinishedResults(isAutomatic=false){
   if(finishedResultsImportInProgress)return;
   finishedResultsImportInProgress=true;
@@ -1973,13 +1972,6 @@ async function loadPredictionAudit(){
   }catch(e){target.textContent='検証状況を取得できませんでした：'+e.message;}
 }
 document.getElementById('raceDate').value=localDateString();
-setInterval(()=>{
-  const selectedDate=(document.getElementById('raceDate')?.value||localDateString());
-  if(document.visibilityState!=='visible'||selectedDate!==localDateString()||finishedResultsImportInProgress)return;
-  if(Date.now()-lastFinishedResultsAutoImportAt<300000)return;
-  lastFinishedResultsAutoImportAt=Date.now();
-  importFinishedResults(true);
-},30000);
 switchMainTab('race');
 window.__boatAiBootMessage?.("画面準備完了。レース情報を取得しています…");
 // Load only the selected venue's race list on startup. The all-venue
@@ -1998,5 +1990,5 @@ setInterval(refreshRaceProgress,60000);
 // Fetch the current day's published results after the initial screen has settled,
 // then refresh periodically only while this tab is visible and today's date is selected.
 setTimeout(autoImportFinishedResults,90000);
-setInterval(autoImportFinishedResults,10*60*1000);
+setInterval(autoImportFinishedResults,5*60*1000);
 </script></body></html>
