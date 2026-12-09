@@ -340,6 +340,12 @@ body.venue-picker-open{overflow:hidden}
   <p class="muted">BOAT RACE公式Kファイルを1日ずつ取得し、Supabaseへ保存します。初回はRender環境変数 OFFICIAL_K_IMPORT_TOKEN の設定が必要です。トークンはこの画面で入力し、リクエストヘッダーで送信します。</p>
   <label>取得日数<input id="officialKDays" type="number" min="1" max="183" value="90"></label>
   <label>インポート用トークン<input id="officialKToken" type="password" autocomplete="off" placeholder="RenderのOFFICIAL_K_IMPORT_TOKEN"></label>
+  <h3>公式Kファイルを手動ダウンロードして取り込む</h3>
+  <p class="muted">公式ダウンロードページから kYYMMDD.lzh を保存し、ここで複数選択してアップロードできます。ファイル名は変更せずに選択してください。</p>
+  <p><a href="https://www1.mbrace.or.jp/od2/K/dindex.html" target="_blank" rel="noopener">BOAT RACE公式Kファイル ダウンロードページ</a></p>
+  <label>ダウンロードしたLZHファイル<input id="officialKFiles" type="file" accept=".lzh,.lha,application/octet-stream" multiple></label>
+  <div class="actions"><button type="button" class="secondary" id="officialKUploadButton" onclick="uploadOfficialKFiles()">選択した公式Kファイルをインポート</button></div>
+  <pre id="officialKUploadStatus" style="white-space:pre-wrap;overflow-wrap:anywhere;margin-top:10px">ファイルを選択すると、ここに取り込み結果が表示されます。</pre>
   <div style="margin:14px 0 8px;background:#e8eef8;border-radius:999px;height:14px;overflow:hidden"><div id="officialKProgressBar" style="height:100%;width:0%;background:#175cd3;transition:width .25s"></div></div>
   <div id="officialKProgressLabel" style="font-weight:800;color:#17417e;margin-bottom:8px">進捗：未開始</div>
   <div class="actions"><button type="button" id="officialKStartButton" onclick="startOfficialKImport()">過去データ取得を開始</button><button type="button" class="secondary" onclick="refreshOfficialKStatus()">取得状況を更新</button></div>
@@ -2242,6 +2248,31 @@ async function startOfficialKImport(){
   }
  }catch(error){target.textContent='取得開始エラー：'+officialKErrorMessage(error.message)}
  finally{if(button)button.disabled=false;const input=document.getElementById('officialKToken');if(input)input.value=''}
+}
+async function uploadOfficialKFiles(){
+ const target=document.getElementById('officialKUploadStatus');
+ const button=document.getElementById('officialKUploadButton');
+ const token=document.getElementById('officialKToken')?.value?.trim()||'';
+ const picker=document.getElementById('officialKFiles');
+ const files=Array.from(picker?.files||[]);
+ if(!token){target.textContent='Render環境変数 OFFICIAL_K_IMPORT_TOKEN と同じトークンを入力してください。';return}
+ if(!files.length){target.textContent='先に .lzh ファイルを選択してください。';return}
+ if(button)button.disabled=true;
+ target.textContent=files.length+'個のファイルをアップロードしています…';
+ try{
+  const body=new FormData();files.forEach(file=>body.append('files',file));
+  const response=await fetch('/api/admin/history/official-k/upload',{method:'POST',headers:{'X-Import-Token':token},body});
+  const data=await response.json();
+  if(!response.ok)throw new Error(officialKErrorMessage(data.detail||data));
+  target.textContent=[
+   '選択：'+data.uploaded+'ファイル',
+   '成功：'+data.succeeded+'ファイル',
+   '失敗：'+data.failed+'ファイル',
+   ...(data.results||[]).map(item=>item.filename+'：'+(item.error||item.records+'艇分を保存（'+item.date+'）'))
+  ].join('\\n');
+  await refreshOfficialKStatus();
+ }catch(error){target.textContent='アップロードエラー：'+officialKErrorMessage(error.message)}
+ finally{if(button)button.disabled=false}
 }
 async function runOfficialKBacktest(){
  const target=document.getElementById('officialKBacktestStatus');if(!target)return;
