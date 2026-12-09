@@ -353,7 +353,7 @@ async def import_safari_odds(request: Request):
         "fetched_at": now,
         "expires_at": time.time() + 20 * 60,
     }
-    provider.record_odds_update(race_date, venue, race_no, source=requested_source, success=True, odds_count=len(clean_odds), observed_at=now)
+    # Initial Safari import seeds the snapshot; it is not a background refresh success.
     watch_key = (race_date, venue, race_no)
     # A complete 120-point Safari import automatically registers a server-side
     # watch for all six possible heads. Safari can then be closed; the worker
@@ -364,14 +364,13 @@ async def import_safari_odds(request: Request):
         watch = {
             "heads": [1, 2, 3, 4, 5, 6],
             "created_at": time.time(),
-            "last_success": now,
+            "last_success": None,
             "last_error": None,
         }
         odds_watchlist[watch_key] = watch
         watch_persisted = bool(provider.save_odds_watch(race_date, venue, race_no, watch))
     elif watch:
-        watch["last_success"] = now
-        watch["last_error"] = None
+        # Preserve only a genuine background refresh success timestamp.
         watch_persisted = bool(provider.save_odds_watch(race_date, venue, race_no, watch))
     snapshot_saved = bool(provider.save_odds_snapshot(race_date, venue, race_no, {
         "venue": f"{venue:02d}", "race_no": race_no, "date": race_date,
@@ -488,7 +487,7 @@ def get_background_odds_snapshot(venue: int, race_no: int):
             odds_watchlist[key] = {k: saved_watch[k] for k in ("heads", "created_at", "last_success", "last_error")}
     if not snapshot:
         return {"available": False, "watching": bool(watch), "persisted": bool(watch),
-                "last_success": (update_status or {}).get("last_success") or (watch.get("last_success") if watch else None),
+                "last_success": (watch.get("last_success") if watch else None),
                 "last_attempt": (update_status or {}).get("last_attempt"),
                 "update_source": (update_status or {}).get("source"),
                 "update_error": (update_status or {}).get("error") or (watch.get("last_error") if watch else None),
@@ -505,7 +504,7 @@ def get_background_odds_snapshot(venue: int, race_no: int):
     except (TypeError, ValueError):
         age_seconds = None
     return {**snapshot, "available": True, "watching": bool(watch), "persisted": bool(watch),
-            "last_success": (update_status or {}).get("last_success") or (watch.get("last_success") if watch else None),
+            "last_success": (watch.get("last_success") if watch else None),
             "last_attempt": (update_status or {}).get("last_attempt"),
             "update_source": (update_status or {}).get("source"),
             "update_error": (update_status or {}).get("error") or (watch.get("last_error") if watch else None),
