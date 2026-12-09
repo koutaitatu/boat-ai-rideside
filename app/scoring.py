@@ -27,17 +27,24 @@ def _percentile(values, higher_is_better=True):
 def rank_boats(boats):
     """Transparent provisional ranking with auditable feature contributions."""
     rows = list(boats)
+    # Transparent provisional weights. Entry course is a small positional signal;
+    # it must not override racer, motor, course-win-rate or live exhibition evidence.
+    # Negative start_timing values encode exhibition F and are deliberately ranked
+    # behind ordinary ST values instead of being treated as missing/neutral.
+    st_for_ranking = [
+        (0.50 + abs(float(b.start_timing))) if b.start_timing is not None and b.start_timing < 0
+        else b.start_timing
+        for b in rows
+    ]
     components = {
-        "racer_win_rate": (0.22, _percentile([b.racer_win_rate for b in rows])),
-        "local_win_rate": (0.13, _percentile([b.local_win_rate for b in rows])),
-        "motor_win_rate": (0.18, _percentile([b.motor_win_rate for b in rows])),
+        "racer_win_rate": (0.21, _percentile([b.racer_win_rate for b in rows])),
+        "local_win_rate": (0.12, _percentile([b.local_win_rate for b in rows])),
+        "motor_win_rate": (0.17, _percentile([b.motor_win_rate for b in rows])),
         "boat_win_rate": (0.07, _percentile([b.boat_win_rate for b in rows])),
-        "course_win_rate": (0.20, _percentile([b.course_win_rate for b in rows])),
-        "exhibition_time": (0.12, _percentile([b.exhibition_time for b in rows], higher_is_better=False)),
-        "start_timing": (0.08, _percentile(
-            [b.start_timing if b.start_timing is not None and b.start_timing >= 0 else None for b in rows],
-            higher_is_better=False,
-        )),
+        "course_win_rate": (0.18, _percentile([b.course_win_rate for b in rows])),
+        "exhibition_time": (0.11, _percentile([b.exhibition_time for b in rows], higher_is_better=False)),
+        "start_timing": (0.09, _percentile(st_for_ranking, higher_is_better=False)),
+        "course_number": (0.05, _percentile([b.course_number for b in rows], higher_is_better=False)),
     }
     scored = []
     for i, b in enumerate(rows):
@@ -48,14 +55,14 @@ def rank_boats(boats):
             contribution = weight * percentile
             score += contribution
             raw_value = getattr(b, name)
+            is_foul = name == "start_timing" and raw_value is not None and raw_value < 0
             breakdown[name] = {
                 "raw": raw_value,
                 "percentile": round(percentile, 5),
                 "weight": weight,
                 "contribution": round(contribution, 5),
-                "available": raw_value is not None and not (
-                    name == "start_timing" and raw_value < 0
-                ),
+                "available": raw_value is not None,
+                "foul": bool(is_foul),
             }
         scored.append({
             "boat": b.boat,
