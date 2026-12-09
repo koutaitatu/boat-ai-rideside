@@ -2043,7 +2043,8 @@ async function importRideSideToFunds(){
    if(!oddsResponse.ok || !oddsCheck.available || oddsCheck.freshness!=='fresh' || Number(oddsCheck.official_total_count)!==120 || !Number.isFinite(age) || age>90 || Number(oddsCheck.missing_odds_count)>0){
      currentOddsFresh=false;currentOddsCapturedAt=null;setOddsCapturedAt(null,'最新オッズ未確認');
      const reason=oddsCheck.warning||oddsCheck.detail||('確認点数 '+(oddsCheck.official_total_count??0)+'/120点・経過 '+(Number.isFinite(age)?age+'秒':'不明'));
-     alert('資金配分への反映を停止しました。最新120点の再確認が必要です。'+reason+' BOATERSの対象レースで「オッズ取込」を実行し、30秒ほど待ってから再度お試しください。');
+     const dateDebug='\n指定日：'+(oddsCheck.requested_date||dateKey)+'／サーバー日付：'+(oddsCheck.server_date||'未返却');
+     alert('資金配分への反映を停止しました。最新120点の再確認が必要です。'+reason+dateDebug+' BOATERSで画面上部の日付・競艇場・レースを資金配分画面と一致させ、「オッズ取込」を実行してください。');
      return;
    }
    currentOddsFresh=true;
