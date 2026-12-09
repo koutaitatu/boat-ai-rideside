@@ -2207,7 +2207,9 @@ async function refreshOfficialKStatus(){
    '状態：'+(data.running?'取得中':'待機中'),
    '進捗：'+(total>0?percent+'%（'+processed+' / '+total+'日）':'—（未実行）'),
    '最終処理日：'+(data.last_date||'—'),
-   '完了ファイル：'+(data.completed_files??0)+'日分',
+   '正常取得：'+(data.completed_files??0)+'日分',
+   '代替API取得：'+(data.fallback_completed_files??data.fallback_days??0)+'日分',
+   '403等で取得不可：'+(data.blocked_files??data.blocked_days??0)+'日分',
    '保存レコード：'+(data.stored_result_rows??0)+'艇分',
    '保存先：'+(data.storage_backend||'不明'),
    '対象期間：'+(data.first_completed_date||'—')+' ～ '+(data.last_completed_date||'—'),
@@ -2233,8 +2235,8 @@ async function startOfficialKImport(){
    await new Promise(resolve=>setTimeout(resolve,2000));
    const status=await refreshOfficialKStatus();
    if(status&&!status.running){
-    if(status.error)target.textContent+='\n処理停止：'+officialKErrorMessage(status.error);
-    else target.textContent+='\n取り込み処理が終了しました。完了日数と保存件数を確認してください。';
+    if(status.error)target.textContent+='\n注意（この日付の取得結果）：'+officialKErrorMessage(status.error);
+    target.textContent+='\n全日付の処理が終了しました。成功・代替取得・取得不可の日数を確認してください。';
     break;
    }
   }
