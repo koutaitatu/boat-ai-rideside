@@ -1135,21 +1135,33 @@ function setOddsSort(mode){
 function addAiPredictionToMemo(data){
  const priced=normalizeTicketRows(data?.priced_candidates);
  const candidates=normalizeTicketRows(data?.rideside_candidates);
- const sourceRows=priced.length?priced:candidates;
- const unique=[...new Map(sourceRows.map(item=>{
-   const ticket=ticketText(item);
+ // Merge both complete AI lists instead of preferring the priced subset.
+ const sourceRows=[...candidates,...priced];
+ const merged=new Map(currentOddsMemo().map(item=>[item.ticket,item]));
+ let added=0;
+ sourceRows.forEach(item=>{
+   const ticket=ticketText(item).replace(/\\s/g,'').replace(/[‐‑‒–—−]/g,'-');
+   if(!ticket)return;
    const raw=typeof item==='object'?(item.odds??item.odd??item.price):null;
    const odds=raw==null?null:Number(raw);
-   return [ticket,{ticket,odds:Number.isFinite(odds)&&odds>0?odds:null,source:'AI予想'}];
- })).values()].filter(item=>/^([1-6])-([1-6])-([1-6])$/.test(item.ticket));
- if(!unique.length){alert('追加できるAI買い目がありません。');return}
- const merged=new Map(currentOddsMemo().map(item=>[item.ticket,item]));
- unique.forEach(item=>{const old=merged.get(item.ticket);merged.set(item.ticket,{...old,...item,odds:item.odds??old?.odds??null,source:'AI予想'})});
- saveCurrentOddsMemo([...merged.values()]);
+   const old=merged.get(ticket);
+   if(!old)added++;
+   merged.set(ticket,{...old,ticket,odds:Number.isFinite(odds)&&odds>0?odds:(old?.odds??null),source:'AI予想'});
+ });
+ if(!merged.size){alert('追加できるAI買い目がありません。');return}
+ // Keep the memo attached to the race returned by the analysis, not a possibly changed selector.
+ const date=(document.getElementById('raceDate')?.value||localDateString()).replaceAll('-','');
+ const venue=Number(data?.venue??document.getElementById('venue')?.value??0);
+ const race=Number(data?.race_no??document.getElementById('race')?.value??1);
+ const key=date+'-'+venue+'-'+race;
+ const all=readOddsMemos();
+ all[key]=[...merged.values()];
+ writeOddsMemos(all);
+ renderOddsMemo();
  setOddsSort(oddsBoardSort);
  document.getElementById('oddsMemoPanel')?.classList.add('open');
  const button=document.querySelector('.ai-memo-action button');
- if(button)button.textContent='買い目メモに追加済み（'+unique.length+'点）';
+ if(button)button.textContent='買い目メモに追加済み（'+sourceRows.length+'件中 '+all[key].length+'点）';
 }
 function addOddsTicketToMemo(ticket,odds){
  const rows=currentOddsMemo();const existing=rows.find(x=>x.ticket===ticket);
