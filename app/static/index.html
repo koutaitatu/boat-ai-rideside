@@ -1005,27 +1005,57 @@ async function loadHistoricalStats(number){
 
 async function loadRaceStats(raceNo){
  const venue=document.getElementById('venue').value;
- const panel=document.getElementById('raceStats-'+raceNo);
- if(!panel)return;
- panel.hidden=false;panel.textContent='実際の過去成績を取得中…';
+ const card=document.querySelector('.daily-race[data-race="'+String(raceNo)+'"]');
+ let panel=document.getElementById('raceStats-'+raceNo);
+ if(!panel && card){
+   panel=document.createElement('div');
+   panel.className='racer-stats-panel';
+   panel.id='raceStats-'+raceNo;
+   card.append(panel);
+ }
+ if(!panel){
+   const status=document.getElementById('dailyRaceStatus');
+   if(status)status.textContent='レース情報を表示できません。レース一覧を更新してください。';
+   return;
+ }
+ panel.hidden=false;
+ panel.innerHTML='<strong>'+raceNo+'R BOATERS連対率・展開データ</strong><p>BOATERSの出走表を取得しています…</p>';
+ panel.scrollIntoView({behavior:'smooth',block:'nearest'});
  try{
-  const response=await fetch('/api/race/'+encodeURIComponent(venue)+'/'+raceNo+'/statistics',{cache:'no-store'});
-  const data=await response.json();
-  if(!response.ok)throw new Error(data.detail||'取得に失敗しました');
-  const esc=v=>String(v??'').replace(/[&<>]/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[ch]));
-  panel.innerHTML='<strong>実績データ（実際の過去成績）</strong><div style="font-size:11px;color:#667085">出典：<a href="https://boatrace-db.jp/" target="_blank" rel="noopener">艇愛ボートレースDB</a></div>';
-  data.racers.forEach(r=>{
-   const section=document.createElement('div');section.style.marginTop='12px';section.style.borderTop='1px solid #dfe5ee';section.style.paddingTop='9px';
-   if(!r.available){section.innerHTML='<strong>'+r.boat+'号艇 '+esc(r.racer)+'</strong><p>成績未取得：'+esc(r.reason)+'</p>';panel.append(section);return}
-   const metric=(label,v)=>'<div class="stats-cell"><small>'+label+'</small><strong>'+(v==null?'—':v+'%')+'</strong></div>';
-   const a=r.recent10||{},b=r.recent6m||{},d=r.local_6m||{};
-   section.innerHTML='<strong>'+r.boat+'号艇 '+esc(r.racer)+'</strong><p>直近10走（'+a.starts+'走）</p><div class="stats-grid">'+metric('1着率',a.win_rate)+metric('2連対率',a.top2_rate)+metric('3連対率',a.top3_rate)+'</div><p>直近6か月（'+b.starts+'走）</p><div class="stats-grid">'+metric('1着率',b.win_rate)+metric('2連対率',b.top2_rate)+metric('3連対率',b.top3_rate)+'</div><p>当地6か月（'+d.starts+'走）</p><div class="stats-grid">'+metric('1着率',d.win_rate)+metric('2連対率',d.top2_rate)+metric('3連対率',d.top3_rate)+'</div>';
-   const table=document.createElement('table');table.className='stats-table';table.innerHTML='<thead><tr><th>枠</th><th>出走</th><th>1着率</th><th>2連対率</th><th>3連対率</th></tr></thead>';
-   const tbody=document.createElement('tbody');
-   Object.entries(r.lane_6m||{}).forEach(([lane,s])=>{const tr=document.createElement('tr');tr.innerHTML='<td>'+lane+'</td><td>'+s.starts+'</td><td>'+(s.win_rate==null?'—':s.win_rate+'%')+'</td><td>'+(s.top2_rate==null?'—':s.top2_rate+'%')+'</td><td>'+(s.top3_rate==null?'—':s.top3_rate+'%')+'</td>';tbody.append(tr)});
-   table.append(tbody);section.append(table);panel.append(section);
-  });
- }catch(error){panel.textContent='過去成績を表示できませんでした：'+error.message}
+   const date=typeof selectedRaceDate==='function'?selectedRaceDate():'';
+   const query=date?'?date='+encodeURIComponent(String(date).replace(/-/g,'')):'';
+   const response=await fetch('/api/live/'+encodeURIComponent(venue)+'/'+encodeURIComponent(raceNo)+query,{cache:'no-store'});
+   const data=await response.json();
+   if(!response.ok)throw new Error(data.detail||'BOATERSデータの取得に失敗しました');
+   const stats=data.boaters_entry_stats?.data||{};
+   const boats=data.race?.boats||[];
+   const esc=v=>String(v??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+   const fmt=v=>v===null||v===undefined||v===''?'—':Number(v).toFixed(1)+'%';
+   const rows=boats.map(b=>{
+     const s=stats[String(b.boat)]||{};
+     const name=esc(b.racer||'');
+     const has=Object.keys(s).length>0;
+     return '<tr><th>'+b.boat+'号艇 '+name+'</th>'+
+       '<td>'+fmt(s.national_top2_rate)+'<small>2連</small><br>'+fmt(s.national_top3_rate)+'<small>3連</small></td>'+
+       '<td>'+fmt(s.local_top2_rate)+'<small>2連</small><br>'+fmt(s.local_top3_rate)+'<small>3連</small></td>'+
+       '<td>'+fmt(s.motor_top2_rate)+'<small>2連</small><br>'+fmt(s.motor_top3_rate)+'<small>3連</small></td>'+
+       '<td>'+fmt(s.boat_top2_rate)+'<small>2連</small><br>'+fmt(s.boat_top3_rate)+'<small>3連</small></td>'+
+       '</tr>';
+   }).join('');
+   const count=Object.keys(stats).length;
+   panel.innerHTML='<strong>'+raceNo+'R BOATERS連対率</strong>'+
+     '<p class="muted">全国・当地・モーター・ボートの2連対率／3連対率</p>'+
+     '<div style="overflow-x:auto"><table class="stats-table"><thead><tr><th>艇・選手</th><th>全国</th><th>当地</th><th>モーター</th><th>ボート</th></tr></thead><tbody>'+
+     (rows||'<tr><td colspan="5">出走表データがありません。</td></tr>')+
+     '</tbody></table></div>'+
+     '<p class="muted">取得元：'+esc(data.boaters_entry_stats?.source||'BOATERS 出走表')+' ／ 取得 '+count+'/6艇'+
+     (count<6?'。未取得の艇は「—」で表示しています。':'。6艇分を取得しました。')+'</p>';
+   if(count===0){
+     panel.insertAdjacentHTML('beforeend','<p class="muted">BOATERSの出走表が未公開、または取得できませんでした。日付・場・レースを確認して再試行してください。</p>');
+   }
+ }catch(error){
+   panel.innerHTML='<strong>'+raceNo+'R BOATERS連対率</strong><p>取得できませんでした：'+esc(error.message)+'</p><button type="button" class="secondary" onclick="loadRaceStats('+Number(raceNo)+')">再取得</button>';
+ }
 }
 async function selectRaceAndLoad(number,mode){
   selectRace(number);
