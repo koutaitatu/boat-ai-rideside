@@ -1268,6 +1268,18 @@ async function loadOdds(skipHeadSelection=false){
       const monitorResponse=await fetch('/api/odds/background-watch/'+venue+'/'+raceNo,{cache:'no-store'});
       if(monitorResponse.ok){
         const monitor=await monitorResponse.json();
+        const fullOdds=monitor.odds&&typeof monitor.odds==='object'?monitor.odds:{};
+        const fullOddsCount=Object.keys(fullOdds).filter(ticket=>/^([1-6])-([1-6])-([1-6])$/.test(ticket)&&Number.isFinite(Number(fullOdds[ticket]))&&Number(fullOdds[ticket])>0).length;
+        const fullOddsFresh=monitor.freshness==='fresh'&&Number(monitor.age_seconds)<=90&&fullOddsCount===120;
+        if(fullOddsFresh){
+          renderOddsBoard(fullOdds);
+          const boardInfo=document.getElementById('oddsBoardInfo');
+          if(boardInfo)boardInfo.textContent=currentOddsRaceLabel()+'｜BOATERS最新120点';
+        }else{
+          renderOddsBoard(data.odds||{});
+          const boardInfo=document.getElementById('oddsBoardInfo');
+          if(boardInfo)boardInfo.textContent=currentOddsRaceLabel()+'｜AI対象買い目（'+Object.keys(data.odds||{}).length+'点）';
+        }
         const attempt=monitor.last_attempt?'／自動更新最終試行 '+monitor.last_attempt:'／自動更新試行時刻なし';
         const success=monitor.last_success?'／自動更新最終成功 '+monitor.last_success:'／サーバー側の新規更新成功なし';
         const error=monitor.update_error||monitor.last_error;
