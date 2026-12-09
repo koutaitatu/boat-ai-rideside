@@ -18,6 +18,7 @@ from .models import AnalyzeRequest, Race
 from .rideside import candidate_tickets, rideside_tickets, right_axis
 from .odds import combined_odds, priced_tickets
 from .scoring import rank_boats, estimate_race_scenarios
+from .placement import estimate_placement_distribution
 from .providers.boatrace_openapi import BoatRaceOpenAPIProvider
 from .providers.boatrace_odds import fetch_candidate_trifecta_odds
 from .providers.base import ProviderNotConfigured
@@ -332,6 +333,19 @@ def rank(
         "data_coverage": coverage,
         "note": note + " " + coverage_note
     }
+
+@app.post("/api/placement")
+def placement_distribution(race: Race):
+    """Return experimental, uncalibrated 1st/2nd/3rd placement shares."""
+    ranking = rank_boats(race.boats)
+    distribution = estimate_placement_distribution(ranking)
+    return {
+        "venue": race.venue,
+        "race_no": race.race_no,
+        "ranking": ranking,
+        **distribution,
+    }
+
 
 @app.post("/api/analyze")
 def analyze(req: AnalyzeRequest):

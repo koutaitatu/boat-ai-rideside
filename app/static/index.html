@@ -2112,7 +2112,36 @@ if(document.getElementById('oddsMode').value==='auto'){
 }
 const selected=getHeads();
 if(!selected.length){document.getElementById('result').textContent='頭候補を1艇以上選んでください。';return}
-const body={race:raceData(),heads:selected,odds:getOdds(),target_combined_odds:Number(document.getElementById('target').value||2)};try{const r=await fetch('/api/analyze',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});const data=await r.json();renderAnalysis(data)}catch(e){document.getElementById('result').textContent='APIに接続できません。サーバー起動を確認してください。 '+e}}
+const body={race:raceData(),heads:selected,odds:getOdds(),target_combined_odds:Number(document.getElementById('target').value||2)};try{const r=await fetch('/api/analyze',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});const data=await r.json();renderAnalysis(data);try{await loadPlacementDistribution(body.race)}catch(placementError){console.warn('Placement distribution unavailable',placementError)}}catch(e){document.getElementById('result').textContent='APIに接続できません。サーバー起動を確認してください。 '+e}}
+
+function renderPlacementDistribution(data){
+ const root=document.getElementById('result');
+ if(!root||!data||!Array.isArray(data.places))return;
+ const panel=document.createElement('section');panel.className='head-evidence';panel.id='placementDistributionPanel';
+ const heading=document.createElement('h3');heading.textContent='6艇の着順分布（試験版）';panel.append(heading);
+ const warning=document.createElement('p');warning.className='muted';warning.textContent='未校正のモデル配分です。過去データによる検証前のため、実測確率・的中率・購入推奨ではありません。';panel.append(warning);
+ const grid=document.createElement('div');grid.style.display='grid';grid.style.gridTemplateColumns='repeat(auto-fit,minmax(150px,1fr))';grid.style.gap='8px';
+ data.places.forEach(place=>{
+  const card=document.createElement('div');card.className='head-evidence-card';
+  const title=document.createElement('strong');title.textContent=place.place+'着候補';card.append(title);
+  const rows=[...(place.boats||[])].sort((a,b)=>Number(b.probability_percent)-Number(a.probability_percent));
+  rows.forEach((item,index)=>{
+   const line=document.createElement('div');line.style.display='flex';line.style.justifyContent='space-between';line.style.gap='8px';line.style.padding='4px 0';line.style.borderBottom='1px solid #e5eaf1';
+   const lane=document.createElement('span');lane.textContent=(index+1)+'位 '+item.boat+'号艇';
+   const share=document.createElement('strong');share.textContent=Number(item.probability_percent).toFixed(1)+'%';
+   line.append(lane,share);card.append(line);
+  });
+  grid.append(card);
+ });
+ panel.append(grid);
+ const note=document.createElement('p');note.className='muted';note.textContent=data.note||'試験版の参考表示です。';panel.append(note);
+ root.append(panel);
+}
+async function loadPlacementDistribution(race){
+ const response=await fetch('/api/placement',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(race)});
+ if(!response.ok)throw new Error('着順分布API '+response.status);
+ const data=await response.json();renderPlacementDistribution(data);return data;
+}
 
 async function analyze(){
  const button=document.getElementById('createAiPredictionButton');
