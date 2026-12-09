@@ -2320,7 +2320,8 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             "venue_race_counts": venue_counts,
             "settlements": settlements,
             "auto_settled_records": auto_settled_records,
-            "boaters_settled_records": int(boaters_fund.get("settled") or 0),\n            "note": "公開結果をBOATERSでも照合し、3連単の着順・払戻が一致した場合のみ購入記録を精算します。手動確定済み記録や形式が不明な買い目は上書きしません。未公開・欠損結果は推測しません。",
+            "boaters_settled_records": int(boaters_fund.get("settled") or 0),
+            "note": "公開結果をBOATERSでも照合し、3連単の着順・払戻が一致した場合のみ購入記録を精算します。手動確定済み記録や形式が不明な買い目は上書きしません。未公開・欠損結果は推測しません。",
         }
         self._finished_results_import_status.update({
             "running": False, "percent": 100, "stage": "完了",
