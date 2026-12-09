@@ -99,15 +99,16 @@ def test_aggregate_racer_history_returns_null_rates_for_empty_groups():
 
 def test_boaters_entry_statistics_parses_racer_card_text_layout():
     parser = _BoatersTableParser()
+    names = ["渡邉 雄朗", "岩田 凌", "田頭 虎親", "原村 拓也", "津留 浩一郎", "西村 仁吾"]
     rows = []
-    for lane in range(1, 7):
+    for lane, name in enumerate(names, 1):
         rows.append(
-            f"<div>{lane} Image 渡邉 雄朗 A1 40歳 52.0 kg "
+            f"<div>{lane} Image {name} A1 40歳 52.0 kg "
             f"6.25 47.1 % 64.7 % 5.11 44.4 % 55.6 % "
             f"No.84 19.9 % 41.1 % No.51 42.0 % 59.4 %</div>"
         )
     parser.feed("".join(rows))
-    data = parser.entry_statistics()
+    data = parser.entry_statistics(names)
 
     assert len(data) == 6
     assert data["1"]["national_top2_rate"] == pytest.approx(47.1)
