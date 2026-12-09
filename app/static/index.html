@@ -266,6 +266,7 @@ body.venue-picker-open{overflow:hidden}
 <div style="font-size:12px;font-weight:700;letter-spacing:.08em;opacity:.85">現在分析中のレース</div>
 <div id="currentRaceVenue" style="font-size:22px;font-weight:800;line-height:1.35;margin-top:3px">14｜鳴門　1R</div>
 <div id="currentRaceDate" style="font-size:13px;opacity:.9;margin-top:3px">開催日を確認中</div>
+<div id="currentRaceDeadline" style="font-size:15px;font-weight:800;margin-top:8px">締切時刻を取得中…</div>
 </div>
 <div class="ai-quick-nav" aria-label="AI予想内の移動"><button type="button" class="secondary" onclick="document.getElementById('boatsSection').scrollIntoView({behavior:'smooth',block:'start'})">6艇データ</button><button type="button" class="secondary" onclick="document.getElementById('previewSection').scrollIntoView({behavior:'smooth',block:'start'})">展示・ST</button><button type="button" class="secondary" onclick="document.getElementById('predictionResultSection').scrollIntoView({behavior:'smooth',block:'start'})">予想結果</button></div><h2>頭候補の選び方</h2>
 <label for="headMode">選択モード</label>
@@ -632,6 +633,29 @@ function updateRacePagination(){
   for(let page=1;page<=pageCount;page++){const b=document.createElement("button");b.type="button";b.textContent=String(page);b.className=page===racePage?"":"secondary";b.setAttribute("aria-label",page+"ページ");b.addEventListener("click",()=>goRacePage(page));nav.append(b)}
 }
 function goRacePage(page){racePage=page;updateRacePagination();document.getElementById("dailyRaceCard").scrollIntoView({behavior:"smooth",block:"start"})}
+let raceDeadlineTimer=null;
+function renderRaceDeadline(closedAt){
+  const node=document.getElementById('currentRaceDeadline');
+  if(raceDeadlineTimer){clearInterval(raceDeadlineTimer);raceDeadlineTimer=null}
+  if(!node)return;
+  if(!closedAt){node.textContent='締切時刻：未取得';return}
+  let raw=String(closedAt).trim();
+  if(/^\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}/.test(raw))raw=raw.replace(' ','T');
+  if(!/(Z|[+\\-]\\d{2}:?\\d{2})$/.test(raw))raw+='+09:00';
+  const deadline=new Date(raw);
+  if(Number.isNaN(deadline.getTime())){node.textContent='締切時刻：未取得';return}
+  const timeLabel=new Intl.DateTimeFormat('ja-JP',{timeZone:'Asia/Tokyo',hour:'2-digit',minute:'2-digit',hour12:false}).format(deadline);
+  const update=()=>{
+    const remain=deadline.getTime()-Date.now();
+    if(remain<=0){node.textContent='締切予定 '+timeLabel+' ／ 締切済み';if(raceDeadlineTimer){clearInterval(raceDeadlineTimer);raceDeadlineTimer=null}return}
+    const total=Math.floor(remain/1000);
+    const hours=Math.floor(total/3600),minutes=Math.floor((total%3600)/60),seconds=total%60;
+    const left=hours>0?'あと'+hours+'時間'+minutes+'分':minutes>0?'あと'+minutes+'分'+seconds+'秒':'あと'+seconds+'秒';
+    node.textContent='締切予定 '+timeLabel+' ／ '+left;
+  };
+  update();
+  raceDeadlineTimer=setInterval(update,1000);
+}
 function updateCurrentRaceBanner(){
   const venueCode=Number(document.getElementById('venue')?.value||14);
   const raceNo=Number(document.getElementById('race')?.value||1);
@@ -642,6 +666,7 @@ function updateCurrentRaceBanner(){
   const dateNode=document.getElementById('currentRaceDate');
   if(venueNode)venueNode.textContent=String(venueCode).padStart(2,'0')+'｜'+venueName+'　'+raceNo+'R';
   if(dateNode)dateNode.textContent=dateLabel+' のレースを分析中';
+  renderRaceDeadline(null);
   const board=document.getElementById('oddsBoard');
   if(board)board.hidden=true;
   if(typeof renderOddsMemo==='function')renderOddsMemo();
@@ -1161,6 +1186,7 @@ async function loadLive(timeoutMs=30000,forceRefresh=false){
     const response=await fetch('/api/live/'+encodeURIComponent(venue)+'/'+encodeURIComponent(race)+'?date='+encodeURIComponent(requestedDate)+'&refresh='+String(forceRefresh),{signal:controller.signal,cache:'no-store'});
     const data=await response.json();
     if(!response.ok) throw new Error(data.detail||'取得に失敗しました');
+    renderRaceDeadline(data.closed_at);
     const raceData=data.race;
     if(!raceData || !Array.isArray(raceData.boats) || raceData.boats.length!==6){
       throw new Error('出走表が6艇分そろっていません。日付・競艇場・レース番号を確認してください。');
