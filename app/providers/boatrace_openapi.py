@@ -162,17 +162,19 @@ class _BoatersTableParser(HTMLParser):
             break
         return {lane: values for lane, values in result.items() if values}
 
-    def entry_statistics(self):
-        """Extract BOATERS entry-sheet national/local/motor/boat 2連率・3連率."""
+    def entry_statistics(self, racer_names=None):
+        """Extract BOATERS entry-sheet rates, anchored to the six known racer names."""
         import re
         output = {}
-        def rate_record(lane, rates):
+
+        def rate_record(rates):
             return {
                 "national_top2_rate": rates[0], "national_top3_rate": rates[1],
                 "local_top2_rate": rates[2], "local_top3_rate": rates[3],
                 "motor_top2_rate": rates[4], "motor_top3_rate": rates[5],
                 "boat_top2_rate": rates[6], "boat_top3_rate": rates[7],
             }
+
         def parse_rates(value):
             return [
                 float(item) for item in re.findall(
@@ -180,7 +182,28 @@ class _BoatersTableParser(HTMLParser):
                 ) if float(item) <= 100
             ]
 
-        # First parse semantic table rows when BOATERS renders a real table.
+        # Use the known race card order when available. This avoids guessing
+        # boat numbers from unrelated numerals in the page's navigation.
+        page_text = " ".join(" ".join(self.text_parts).split())
+        page_text = page_text.translate(str.maketrans("０１２３４５６７８９", "0123456789"))
+        if racer_names and len(racer_names) == 6:
+            markers = []
+            for lane, name in enumerate(racer_names, 1):
+                normalized_name = " ".join(str(name or "").split())
+                if not normalized_name:
+                    continue
+                name_pattern = r"\s*".join(re.escape(part) for part in normalized_name.split())
+                match = re.search(name_pattern, page_text)
+                if match:
+                    markers.append((match.start(), match.end(), lane))
+            markers.sort()
+            for index, (start, end, lane) in enumerate(markers):
+                block_end = markers[index + 1][0] if index + 1 < len(markers) else len(page_text)
+                rates = parse_rates(page_text[end:block_end])
+                if len(rates) >= 8:
+                    output[str(lane)] = rate_record(rates[:8])
+
+        # Fallback for semantic HTML tables whose rows begin with a lane number.
         for row in self.rows:
             if not row:
                 continue
@@ -194,29 +217,11 @@ class _BoatersTableParser(HTMLParser):
                 if match:
                     lane = int(match.group(1))
                     break
-            if lane is None:
+            if lane is None or str(lane) in output:
                 continue
             rates = parse_rates(" ".join(str(cell) for cell in row))
             if len(rates) >= 8:
-                output[str(lane)] = rate_record(lane, rates)
-
-        # BOATERS also renders racer cards rather than <table><tr> rows on
-        # some dates. In that layout, lane/name/class and percentages are
-        # ordinary text nodes. Parse each racer block from the page text.
-        if len(output) < 6:
-            page_text = " ".join(" ".join(self.text_parts).split())
-            page_text = page_text.translate(str.maketrans("０１２３４５６７８９", "0123456789"))
-            markers = list(re.finditer(
-                r"(?<![0-9])([1-6])\s+(?:Image\s+)?([^\d%]{2,40}?)\s+(A1|A2|B1|B2)\b",
-                page_text
-            ))
-            for index, marker in enumerate(markers):
-                lane = int(marker.group(1))
-                end = markers[index + 1].start() if index + 1 < len(markers) else len(page_text)
-                block = page_text[marker.end():end]
-                rates = parse_rates(block)
-                if len(rates) >= 8 and str(lane) not in output:
-                    output[str(lane)] = rate_record(lane, rates[:8])
+                output[str(lane)] = rate_record(rates[:8])
         return output
 
     def finish_order(self):
@@ -3071,7 +3076,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 response.raise_for_status()
             parser = _BoatersTableParser()
             parser.feed(response.text)
-            return parser.entry_statistics()
+            return parser.entry_statistics([boat.racer for boat in await self.get_race(venue, race_no, race_date=race_date).boats])
         except (httpx.HTTPError, ValueError, TypeError) as exc:
             logger.warning("BOATERS_ENTRY_STATS_UNAVAILABLE venue=%s race=%s error=%s",
                            venue, race_no, type(exc).__name__)
