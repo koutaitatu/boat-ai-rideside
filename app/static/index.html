@@ -698,7 +698,7 @@ async function refreshRaceProgress(){
 let automaticResultImportRunning=false;
 async function autoImportFinishedResults(){
  const selected=(document.getElementById('raceDate')?.value||localDateString()).replaceAll('-','');
- if(selected!==localDateString()||document.visibilityState==='hidden'||automaticResultImportRunning)return;
+ if(selected!==localDateString().replaceAll('-','')||document.visibilityState==='hidden'||automaticResultImportRunning||document.getElementById('importFinishedResultsButton')?.disabled)return;
  automaticResultImportRunning=true;
  try{await importFinishedResults()}finally{automaticResultImportRunning=false}
 }
