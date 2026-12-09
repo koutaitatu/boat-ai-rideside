@@ -309,27 +309,6 @@ body.venue-picker-open{overflow:hidden}
 <button type="button" class="odds-memo-fab" onclick="toggleOddsMemo()" aria-label="買い目メモを開く"><strong id="oddsMemoCount">0</strong><span>買い目メモ</span></button>
 <aside id="oddsMemoPanel" class="odds-memo-panel" aria-label="買い目メモ">
   <div class="odds-memo-titlebar"><button type="button" onclick="toggleOddsMemo()" aria-label="閉じる">×</button><div><strong>買い目メモ</strong><small id="oddsMemoRace">選択中のレース</small></div><span></span></div>
-  <div class="odds-memo-help">
-    <button type="button" class="odds-memo-help-toggle" aria-expanded="true" aria-controls="oddsMemoHelpBody" onclick="toggleOddsMemoHelp(this)">
-      <span>ⓘ　買い目メモについて</span><span class="odds-memo-help-chevron">⌃</span>
-    </button>
-    <div id="oddsMemoHelpBody" class="odds-memo-help-body">
-      <p>オッズやAI予想画面から購入したい買い目を一時的に保存し、想定払戻金を計算できる機能です。</p>
-      <p>買い目メモは開催日・競艇場・レースごとに保存されます。</p>
-      <h4>合成オッズ</h4>
-      <p>買い目メモに保存した複数の買い目を合成したオッズです。各買い目のオッズがそろっている場合に表示します。</p>
-      <h4>金額設定</h4>
-      <p>上部の金額欄に合計購入金額を入力して「均等配分」を押すと、各買い目へ100円単位で配分します。各買い目の購入金額欄から個別に変更することもできます。</p>
-      <h4>オッズの更新</h4>
-      <p>買い目メモのオッズは自動更新されません。右上の更新ボタンを押すと最新の取得オッズを確認し、想定払戻・収支を再計算します。最新オッズを取得できない場合は、以前のオッズが残ることがあります。</p>
-      <h4>買い目の削除</h4>
-      <p>一覧横の「削除」ボタンで個別に削除できます。一覧下の「すべての買い目を削除」で、このレースの買い目をすべて削除します。</p>
-      <h4>合計金額</h4>
-      <p>買い目メモに保存された買い目の購入金額の合計です。</p>
-      <h4>想定払戻・収支</h4>
-      <p>各買い目の想定払戻は「購入金額 × オッズ」で計算します。収支は想定払戻からメモ内の合計購入金額を差し引いた参考値です。実際の払戻・利益を保証するものではありません。</p>
-    </div>
-  </div>
   <div class="odds-memo-content">
     <details class="odds-memo-guide">
       <summary><span aria-hidden="true">ⓘ</span> 買い目メモについて</summary>
@@ -1237,25 +1216,19 @@ function setOddsSort(mode){
 function addAiPredictionToMemo(data){
  const priced=normalizeTicketRows(data?.priced_candidates);
  const candidates=normalizeTicketRows(data?.rideside_candidates);
- // Merge both complete AI lists instead of preferring the priced subset.
  const sourceRows=[...candidates,...priced];
  const merged=new Map(currentOddsMemo().map(item=>[item.ticket,item]));
- let added=0;
  sourceRows.forEach(item=>{
-   const ticket=ticketText(item).replace(/\s/g,'').replace(/[‐‑‒–—−]/g,'-');
-   if(!ticket)return;
+   const ticket=ticketText(item).replace(/\\s/g,'').replace(/[‐‑‒–—−]/g,'-');
+   if(!/^([1-6])-([1-6])-([1-6])$/.test(ticket))return;
    const raw=typeof item==='object'?(item.odds??item.odd??item.price):null;
    const odds=raw==null?null:Number(raw);
    const old=merged.get(ticket);
-   if(!old)added++;
    merged.set(ticket,{...old,ticket,odds:Number.isFinite(odds)&&odds>0?odds:(old?.odds??null),source:'AI予想'});
  });
- if(!merged.size){alert('追加できるAI買い目がありません。');return}
- // Keep the memo attached to the race returned by the analysis, not a possibly changed selector.
- const date=(document.getElementById('raceDate')?.value||localDateString()).replaceAll('-','');
- const venue=Number(data?.venue??document.getElementById('venue')?.value??0);
- const race=Number(data?.race_no??document.getElementById('race')?.value??1);
- const key=date+'-'+venue+'-'+race;
+ if(!sourceRows.length||!merged.size){alert('追加できるAI買い目がありません。');return}
+ // Use the same selected-race key for both saving and opening the memo.
+ const key=currentOddsRaceKey();
  const all=readOddsMemos();
  all[key]=[...merged.values()];
  writeOddsMemos(all);
@@ -1263,7 +1236,7 @@ function addAiPredictionToMemo(data){
  setOddsSort(oddsBoardSort);
  document.getElementById('oddsMemoPanel')?.classList.add('open');
  const button=document.querySelector('.ai-memo-action button');
- if(button)button.textContent='買い目メモに追加済み（'+sourceRows.length+'件中 '+all[key].length+'点）';
+ if(button)button.textContent='買い目メモに追加済み（'+all[key].length+'点）';
 }
 function addOddsTicketToMemo(ticket,odds){
  const rows=currentOddsMemo();const existing=rows.find(x=>x.ticket===ticket);
