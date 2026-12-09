@@ -31,6 +31,11 @@ class _DB:
             return _Result([
                 ("14", 1, "[1]", '["1-2-3"]'),
             ])
+        if "FROM fund_records" in sql:
+            # No real-purchase record exists in this test fixture.
+            return _Result([])
+        if "UPDATE fund_records" in sql:
+            return _Result([])
         raise AssertionError(f"Unexpected SQL in test double: {sql}")
 
     def executemany(self, sql, rows):
