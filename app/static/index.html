@@ -1372,7 +1372,7 @@ function openOfficialOddsPage(){
   try{
     const dateValue=document.getElementById('raceDate').value||localDateString();
     const today=localDateString();
-    if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(dateValue) || dateValue>today){
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(dateValue) || dateValue>today){
       status.textContent='過去日または本日の日付を選択してください。未来日のオッズ画面は開けません。';
       return;
     }
