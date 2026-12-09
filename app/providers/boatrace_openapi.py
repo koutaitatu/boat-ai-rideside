@@ -3137,6 +3137,65 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             "warning": "過去成績は日次更新です。公式発表と照合してください。取得できない選手は数値を表示しません。"
         }
 
+    def get_meeting_results(self, venue: int, race_date: str, racer_numbers: list[int], days: int = 7):
+        """Return verified same-venue race starts from imported official K files.
+
+        Dates are shown explicitly instead of guessing BOATERS day labels, because
+        the K-file archive does not carry a meeting/session identifier.
+        """
+        if not self._db_available:
+            return {"available": False, "racers": {}, "source": "BOAT RACE公式Kファイル",
+                    "note": "履歴データベースが利用できません。"}
+        try:
+            target = datetime.strptime(str(race_date).replace("-", ""), "%Y%m%d").date()
+            start = target - timedelta(days=max(1, min(int(days), 7)) - 1)
+            ids = sorted({int(value) for value in racer_numbers if 1 <= int(value) <= 99999})
+            if not ids:
+                return {"available": False, "racers": {}, "source": "BOAT RACE公式Kファイル",
+                        "note": "選手登録番号が取得できません。"}
+            venue_text = str(int(venue))
+            venue_codes = sorted({venue_text, venue_text.zfill(2)})
+            id_marks = ",".join("?" for _ in ids)
+            venue_marks = ",".join("?" for _ in venue_codes)
+            sql = f"""
+                SELECT race_date, race_no, racer_number, finish, course_no, start_timing
+                FROM official_k_results
+                WHERE venue_code IN ({venue_marks})
+                  AND racer_number IN ({id_marks})
+                  AND race_date>=? AND race_date<=?
+                ORDER BY race_date, race_no, racer_number
+            """
+            with self._db_connect() as db:
+                rows = db.execute(sql, (*venue_codes, *ids, start.strftime("%Y-%m-%d"),
+                                        target.strftime("%Y-%m-%d"))).fetchall()
+            output = {str(number): [] for number in ids}
+            for row in rows:
+                date_value, race_no, racer_number, finish, course_no, start_timing = row
+                key = str(int(racer_number))
+                if key not in output:
+                    continue
+                output[key].append({
+                    "date": str(date_value),
+                    "race_no": int(race_no) if race_no is not None else None,
+                    "finish": str(finish or "").strip() or None,
+                    "course": int(course_no) if course_no is not None else None,
+                    "start_timing": str(start_timing or "").strip() or None,
+                })
+            count = sum(len(items) for items in output.values())
+            return {
+                "available": count > 0,
+                "period_start": start.strftime("%Y-%m-%d"),
+                "period_end": target.strftime("%Y-%m-%d"),
+                "racers": output,
+                "source": "BOAT RACE公式Kファイル",
+                "records": count,
+                "note": "同一競艇場・対象日を含む直近7日間の公式Kファイル取込済み実績です。開催節の初日・2日目は推定せず、実際の日付で表示します。実戦STは展示STではありません。"
+            }
+        except (sqlite3.Error, TypeError, ValueError) as exc:
+            logger.warning("MEETING_RESULTS_UNAVAILABLE venue=%s error=%s", venue, type(exc).__name__)
+            return {"available": False, "racers": {}, "source": "BOAT RACE公式Kファイル",
+                    "note": "公式Kファイルの節間データを取得できませんでした。"}
+
     async def get_race_statistics(self, venue: str, race_no: int):
         race, _ = await self._load(venue, race_no)
         today = datetime.now(ZoneInfo("Asia/Tokyo")).strftime("%Y%m%d")
