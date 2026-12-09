@@ -967,7 +967,14 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     rows = db.execute("SELECT COUNT(*) FROM official_k_results").fetchone()
                     fallback = db.execute("SELECT COUNT(*) FROM official_k_files WHERE status='complete' AND note LIKE ?", ("%BoatraceOpenAPI%",)).fetchone()
                     blocked = db.execute("SELECT COUNT(*) FROM official_k_files WHERE status='blocked'").fetchone()
-                status.update({"completed_files": int(totals[0] or 0), "first_completed_date": totals[1], "last_completed_date": totals[2], "stored_result_rows": int(rows[0] or 0), "fallback_completed_files": int(fallback[0] or 0), "blocked_files": int(blocked[0] or 0)})
+                    daily_files = db.execute("""
+                        SELECT file_date, status, records_count, note
+                        FROM official_k_files
+                        ORDER BY file_date DESC
+                        LIMIT 20
+                    """).fetchall()
+                status.update({"completed_files": int(totals[0] or 0), "first_completed_date": totals[1], "last_completed_date": totals[2], "stored_result_rows": int(rows[0] or 0), "fallback_completed_files": int(fallback[0] or 0), "blocked_files": int(blocked[0] or 0),
+                    "daily_files": [{"date": str(item[0]), "status": str(item[1]), "records": int(item[2] or 0), "note": str(item[3] or "")} for item in daily_files]})
             except Exception as exc:
                 status["storage_error"] = f"{type(exc).__name__}: {str(exc)[:180]}"
         return status
