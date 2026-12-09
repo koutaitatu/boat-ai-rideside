@@ -142,6 +142,13 @@
     var badge=document.createElement("div");badge.id="boatAiOddsAutoBadge";
     badge.style.cssText="position:fixed;z-index:2147483647;top:8px;left:8px;right:8px;padding:10px 12px;border-radius:10px;background:#064e3b;color:white;font:14px -apple-system,sans-serif;box-shadow:0 2px 10px #0005";
     badge.textContent="KRESTIVA AI：BOATERSオッズを解析中…";(document.body||document.documentElement).appendChild(badge);
+    var appLink=document.createElement("a");
+    appLink.href="https://boat-ai-rideside.onrender.com/";
+    appLink.target="_blank";
+    appLink.rel="noopener";
+    appLink.textContent="KRESTIVA AIを別タブで開く（自動更新を維持）";
+    appLink.style.cssText="position:fixed;z-index:2147483647;top:62px;left:8px;right:8px;display:block;padding:13px 14px;border-radius:10px;background:#fbbf24;color:#111827;text-align:center;font:600 15px -apple-system,sans-serif;text-decoration:none;box-shadow:0 2px 10px #0005";
+    (document.body||document.documentElement).appendChild(appLink);
     function send(odds,label){
       var count=Object.keys(odds).length;
       var payload={date:date,venue:venue,race_no:raceNo,odds:odds,source:source,captured_at:new Date().toISOString()};
@@ -207,7 +214,7 @@
     }
     sendCurrent(document).then(function(){
       window.__boatAiOddsTimer=setInterval(pollFreshPage,30000);
-      alert("BOATERSの120点をKRESTIVA AIへ送信しました。Safariをこのオッズ画面で開いている間、30秒ごとにBOATERSのページ自体を再取得して最新オッズを確認し、変化があれば自動送信します。停止する場合は同じお気に入りをもう一度実行してください。Safariを閉じたり別ページへ移動すると更新は止まります。投票直前は画面の確認時刻と公式オッズを確認してください。");
+      alert("BOATERSの120点をKRESTIVA AIへ送信しました。資金配分へ移るときは「戻る」ではなく、画面上部の「KRESTIVA AIを別タブで開く」を押してください。BOATERSのタブを残したままKRESTIVA AIを別タブで開けます。30秒ごとの確認はBOATERSタブが動作している間だけです。iPhone Safariがバックグラウンドのタブを休止すると更新も止まる場合があります。Safariを閉じたりBOATERSタブを移動すると停止します。投票直前は更新時刻と公式オッズを確認してください。");
     }).catch(function(e){
       badge.textContent="KRESTIVA AI：送信開始できません "+e.message;
       alert("オッズ取込失敗："+e.message);
