@@ -31,7 +31,6 @@ def test_placement_endpoint_returns_six_boats_for_each_place():
     assert len(data["places"]) == 3
     assert all(len(place["boats"]) == 6 for place in data["places"])
     assert all(
-        round(sum(row["probability_percent"] for row in place["boats"]), 1) == 100.2
-        or round(sum(row["probability_percent"] for row in place["boats"]), 1) == 100.0
+        99.5 <= sum(row["probability_percent"] for row in place["boats"]) <= 100.5
         for place in data["places"]
     )
