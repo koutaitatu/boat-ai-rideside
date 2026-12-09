@@ -45,3 +45,31 @@ def test_score_weights_sum_to_one():
     row = ranking[0]
     total_weight = sum(item["weight"] for item in row["score_breakdown"].values())
     assert round(total_weight, 5) == 1.0
+
+
+
+def test_all_entry_sheet_rates_influence_ranking_and_top2_fallbacks():
+    boats = _boats()
+    for index, boat in enumerate(boats, start=1):
+        boat.motor_win_rate = 0.0
+        boat.boat_win_rate = 0.0
+        boat.national_top2_rate = 10.0 * index
+        boat.national_top3_rate = 12.0 * index
+        boat.local_top2_rate = 8.0 * index
+        boat.local_top3_rate = 9.0 * index
+        boat.motor_top2_rate = 7.0 * index
+        boat.motor_top3_rate = 11.0 * index
+        boat.boat_top2_rate = 6.0 * index
+        boat.boat_top3_rate = 10.0 * index
+
+    ranking = rank_boats(boats)
+    top = ranking[0]
+    assert top["boat"] == 6
+    assert top["score_breakdown"]["national_top2_rate"]["available"] is True
+    assert top["score_breakdown"]["national_top3_rate"]["available"] is True
+    assert top["score_breakdown"]["local_top2_rate"]["available"] is True
+    assert top["score_breakdown"]["local_top3_rate"]["available"] is True
+    assert top["score_breakdown"]["motor_top3_rate"]["available"] is True
+    assert top["score_breakdown"]["boat_top3_rate"]["available"] is True
+    assert top["score_breakdown"]["motor_win_rate"]["raw"] == 42.0
+    assert top["score_breakdown"]["boat_win_rate"]["raw"] == 36.0
