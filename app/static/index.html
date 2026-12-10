@@ -332,7 +332,7 @@ body.venue-picker-open{overflow:hidden}
 
 /* Consistent full-width controls for the BOATERS odds workflow */
 #oddsAutoActions{display:flex;flex-direction:column;align-items:stretch;gap:10px;width:100%;min-width:0}
-#oddsAutoActions button{display:flex;align-items:center;justify-content:center;width:100%;max-width:100%;min-width:0;min-height:54px;box-sizing:border-box;margin:0;padding:14px 16px;border-radius:12px;text-align:center;white-space:normal;overflow-wrap:anywhere;line-height:1.35;font-size:15px}
+#oddsAutoActions button{display:flex;align-items:center;justify-content:center;width:100%;max-width:100%;min-width:0;height:58px;min-height:58px;box-sizing:border-box;margin:0;padding:10px 14px;border-radius:12px;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.2;font-size:15px}
 </style></head>
 <body><div id="bootDiagnostic" hidden aria-hidden="true"></div><div class="wrap">
 <div class="card brand-card"><div class="brand-lockup" aria-label="KRESTIVA AI"><svg class="brand-mark" viewBox="0 0 1000 470" role="img" aria-label="KRESTIVA AI 横長ロゴ。ゴールドのKと競艇ボート">
@@ -400,7 +400,7 @@ body.venue-picker-open{overflow:hidden}
 <p class="muted" id="bookmarkletStatus">初回のみSafariのブックマークURLにコードを登録してください。自動更新版はブックマークURLの再登録が必要です。</p>
 <label for="odds">手動入力（通常は不要）</label>
 <textarea id="odds" rows="4" style="width:100%;box-sizing:border-box;padding:10px;border:1px solid #ccd5e2;border-radius:8px;font:14px monospace" placeholder="4-5-1=8.2&#10;4-6-2=12.5"></textarea></details>
-<div class="actions" id="oddsAutoActions"><button class="secondary" onclick="openOfficialOddsPage()">BOATERSで最新オッズを取り込む（Safari連携）</button><button class="secondary" id="checkLatestOddsButton" onclick="refreshOddsNow()">受信した最新120点を反映</button><button class="secondary" onclick="clearOdds()">オッズ入力をクリア</button></div><p class="muted">最新オッズを取り込む手順：①「BOATERSで最新オッズを取り込む」を押して、選択中の日付・競艇場・レースの3連単オッズ画面を開く。②Safariのお気に入り「オッズ取込」を実行し、120点をKRESTIVA AIへ送信する。③KRESTIVA AIへ戻り「受信した最新120点を反映」を押す。120/120点と取得時刻が確認できた場合だけ反映します。SafariでBOATERS画面を開いている間は30秒ごとの自動取得を試みますが、別ページへ移動すると停止する場合があります。90秒を超えたデータや取得失敗時は資金配分に使わず、投票直前にはBOATERSの表示を再確認してください。</p>
+<div class="actions" id="oddsAutoActions"><button class="secondary" onclick="openOfficialOddsPage()">BOATERSを開く</button><button class="secondary" id="checkLatestOddsButton" onclick="refreshOddsNow()">受信した最新120点を反映</button><button class="secondary" onclick="clearOdds()">オッズ入力をクリア</button></div><p class="muted">最新オッズを取り込む手順：①「BOATERSで最新オッズを取り込む」を押して、選択中の日付・競艇場・レースの3連単オッズ画面を開く。②Safariのお気に入り「オッズ取込」を実行し、120点をKRESTIVA AIへ送信する。③KRESTIVA AIへ戻り「受信した最新120点を反映」を押す。120/120点と取得時刻が確認できた場合だけ反映します。SafariでBOATERS画面を開いている間は30秒ごとの自動取得を試みますが、別ページへ移動すると停止する場合があります。90秒を超えたデータや取得失敗時は資金配分に使わず、投票直前にはBOATERSの表示を再確認してください。</p>
 <p class="muted" id="oddsStatus">自動取得モードです。必要なら手動入力に切り替えられます。</p>
 <p class="muted" id="oddsCapturedAt" style="margin:6px 0 10px;padding:9px 12px;background:#eef3fb;border-radius:9px;color:#234675;font-weight:700">取得時刻：未取得</p>
 <section id="oddsBoard" class="odds-board" hidden>
