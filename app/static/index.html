@@ -2800,15 +2800,40 @@ async function refreshFundOdds(){
    const count=Object.keys(valid).length;
    const closing=data.odds_phase==='closing'||data.freshness==='closing';
    const age=Number(data.age_seconds);
+   const usableClosing=closing&&Boolean(data.available)&&count===120;
    const fresh=!closing&&Boolean(data.available)&&data.freshness==='fresh'&&count===120&&Number.isFinite(age)&&age>=0&&age<=180;
-   if(!response.ok||!fresh){
-     const reason=closing?'締切時オッズは投票用の最新オッズではありません。':(data.warning||'BOATERS配信元の更新時刻が180秒以内と確認できません。');
+   // Finished races may only have a stored closing snapshot. It is valid for
+   // review/settlement display, never as a live betting quote.
+   if(!response.ok||(!fresh&&!usableClosing)){
+     const reason=closing?'締切時オッズが保存されていないか、120点そろっていません。':(data.warning||'BOATERS配信元の更新時刻が180秒以内と確認できません。');
      setFundOddsTimes(data,closing?'closing':'unknown');
-     rows.forEach(row=>{const oddInput=row.querySelector('.fund-odd');if(oddInput)oddInput.value='';});
-     const combined=document.getElementById('fundOdds');if(combined)combined.value='';
-     updateFundTotals();
-     setFundOddsAutoStatus('資金配分ロック：'+reason+' 取得点数 '+count+'/120点。古いオッズ欄を消去しました。BOATERSを更新して再取得してください。','warn');
+     if(!closing){
+       rows.forEach(row=>{const oddInput=row.querySelector('.fund-odd');if(oddInput)oddInput.value='';});
+       const combined=document.getElementById('fundOdds');if(combined)combined.value='';
+       updateFundTotals();
+     }
+     setFundOddsAutoStatus(closing
+       ?'締切時オッズ未保存：保存済みの買い目オッズは保持します。取得点数 '+count+'/120点。検証用データを確認してください。'
+       :'資金配分ロック：'+reason+' 取得点数 '+count+'/120点。BOATERSを更新して再取得してください。','warn');
      return false;
+   }
+   if(usableClosing){
+     setFundOddsTimes(data,'closing');
+     let missing=[];
+     rows.forEach(row=>{
+       const ticket=row.querySelector('.fund-ticket')?.value.trim();
+       const input=row.querySelector('.fund-odd');
+       if(!ticket||!input)return;
+       if(Object.prototype.hasOwnProperty.call(valid,ticket))input.value=String(Number(valid[ticket]));
+       else missing.push(ticket);
+     });
+     const current=fundRows().filter(x=>x.ticket);
+     const complete=current.length>0&&current.every(x=>Number.isFinite(Number(x.odds))&&Number(x.odds)>0);
+     const combined=document.getElementById('fundOdds');
+     if(combined)combined.value=complete?(1/current.reduce((sum,x)=>sum+1/Number(x.odds),0)).toFixed(2):'';
+     updateFundTotals();
+     setFundOddsAutoStatus('締切時オッズ反映済み：120/120点｜検証・収支確認用（投票用の最新オッズではありません）'+(missing.length?'｜未取得 '+missing.join('、'):'')+'｜購入金額は変更していません。',missing.length?'warn':'good');
+     return true;
    }
    setFundOddsTimes(data,closing?'closing':'live');
    let changed=0,missing=[];
