@@ -1266,7 +1266,7 @@ async def save_fund_record(request: Request):
 @app.get("/api/history/audit")
 async def prediction_audit(
     background_tasks: BackgroundTasks,
-    limit: int = Query(default=50, ge=1, le=200),
+    limit: int = Query(default=288, ge=1, le=288),
     race_date: str | None = Query(default=None, pattern=r"^\d{8}$"),
 ):
     # A date-scoped audit must refresh and aggregate only that date; never mix
