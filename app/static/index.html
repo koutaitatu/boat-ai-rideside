@@ -2800,15 +2800,28 @@ async function refreshFundOdds(){
    const valid=Object.fromEntries(Object.entries(odds).filter(([ticket,value])=>/^([1-6])-([1-6])-([1-6])$/.test(ticket)&&new Set(ticket.split('-')).size===3&&Number.isFinite(Number(value))&&Number(value)>0));
    const count=Object.keys(valid).length;
    const closing=data.odds_phase==='closing'||data.freshness==='closing';
-   const historical=data.historical===true||data.freshness==='historical';
+   let historical=data.historical===true||data.freshness==='historical';
    const age=Number(data.age_seconds);
    const usableClosing=closing&&Boolean(data.available)&&count===120;
    const fresh=!closing&&Boolean(data.available)&&data.freshness==='fresh'&&count===120&&Number.isFinite(age)&&age>=0&&age<=180;
    // Finished races may only have a stored closing snapshot. It is valid for
    // review/settlement display, never as a live betting quote.
    if(!response.ok||(!fresh&&!usableClosing)){
-     const reason=closing?'締切時オッズが保存されていないか、120点そろっていません。':(data.warning||'BOATERS配信元の更新時刻が180秒以内と確認できません。');
-     setFundOddsTimes(data,closing?'closing':'unknown');
+     // Same-day races are not "historical" by date. Confirm completion from
+     // the published result endpoint before switching them to review mode.
+     let completedToday=false;
+     if(!closing&&!historical&&dateKey===new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Tokyo'}).replaceAll('-','')){
+       try{
+         const resultResponse=await fetch('/api/result/'+encodeURIComponent(dateKey)+'/'+encodeURIComponent(venueValue)+'/'+encodeURIComponent(raceValue),{cache:'no-store'});
+         if(resultResponse.ok){
+           const resultData=await resultResponse.json();
+           const payouts=resultData?.payouts||{};
+           completedToday=Boolean(resultData?.actual_order||resultData?.actualOrder||resultData?.trifecta||payouts?.trifecta||payouts?.['3連単']||payouts?.sanrentan);
+         }
+       }catch(_){}
+     }
+     historical=historical||completedToday;
+     setFundOddsTimes({...data,historical},closing?'closing':historical?'historical':'unknown');
      // Never erase odds that were explicitly imported into the memo/fund rows.
      // A stale or unavailable feed means "not verified for betting", not "no odds".
      const currentCombined=document.getElementById('fundOdds');
@@ -2818,7 +2831,7 @@ async function refreshFundOdds(){
      }
      updateFundTotals();
      setFundOddsAutoStatus((closing||historical)
-       ?'終了・過去レースの検証モード：締切時オッズの保存データは'+(closing?'確認できません':'未取得です')+'。買い目に保存済みのオッズと金額は保持しています。取得点数 '+count+'/120点。投票には使用できません。'
+       ?(completedToday?'終了済みレース：公開結果を確認しました。検証・収支確認モードです。':'終了・過去レースの検証モード：締切時オッズの保存データは'+(closing?'確認できません':'未取得です')+'。')+'買い目に保存済みのオッズと金額は保持しています。取得点数 '+count+'/120点。投票には使用できません。'
        :'最新オッズ確認不可：買い目に保存済みのオッズは保持しています（検証用）。取得点数 '+count+'/120点。投票前はBOATERSで120点を再取得してください。','warn');
      return false;
    }
