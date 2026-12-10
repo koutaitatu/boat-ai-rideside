@@ -2527,158 +2527,85 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
 
 
     async def get_result_popularity(self, race_date: str, venue: str, race_no: int):
-        """Read cached race payout/popularity first; call 艇愛DB sparingly when absent."""
+        """Get trifecta payout and popularity directly from BOATERS; never call 艇愛DB API."""
         try:
             datetime.strptime(race_date, "%Y%m%d")
             stadium_no, number = int(venue), int(race_no)
         except (TypeError, ValueError):
             raise ProviderNotConfigured("日付・競艇場・レース番号が正しくありません。")
         if stadium_no not in range(1, 25) or number not in range(1, 13):
-            raise ProviderNotConfigured("競艇場またはレース番号が範囲外です.")
-        key=(race_date, stadium_no, number)
-        cached=self._result_popularity_cache.get(key)
+            raise ProviderNotConfigured("競艇場またはレース番号が範囲外です。")
+
+        key = (race_date, stadium_no, number)
+        cached = self._result_popularity_cache.get(key)
         if cached:
             return cached
         if self._db_available:
             try:
                 with self._db_connect() as db:
-                    row=db.execute(
+                    row = db.execute(
                         "SELECT payload_json FROM race_popularity_cache WHERE race_date=? AND venue_code=? AND race_no=?",
-                        (race_date,str(stadium_no),number)
+                        (race_date, str(stadium_no), number)
                     ).fetchone()
                 if row:
-                    payload=json.loads(row[0])
-                    self._result_popularity_cache[key]=payload
-                    return payload
+                    payload = json.loads(row[0])
+                    if isinstance(payload, dict):
+                        self._result_popularity_cache[key] = payload
+                        return payload
             except (sqlite3.Error, ValueError, TypeError):
                 pass
 
-        # Prefer BOATERS' published result table for the exact popularity rank.
-        # This avoids consuming the very limited third-party popularity API quota.
         slug = BOATERS_SLUGS.get(stadium_no)
-        if slug:
-            date_label = f"{race_date[:4]}-{race_date[4:6]}-{race_date[6:]}"
-            boaters_url = f"https://boaters-boatrace.com/race/{slug}/{date_label}/{number}R/race-result"
-            try:
-                async with httpx.AsyncClient(
-                    timeout=min(self.timeout, 10.0), follow_redirects=True,
-                    headers={"User-Agent": "Mozilla/5.0 KRESTIVA-AI"}
-                ) as client:
-                    response = await client.get(boaters_url)
-                if response.status_code == 200:
-                    parser = _BoatersTableParser()
-                    parser.feed(response.text)
-                    trifecta = parser.trifecta_payout()
-                    if trifecta and trifecta.get("popularity"):
-                        payload = {
-                            "date": race_date, "stadium_number": stadium_no,
-                            "number": number,
-                            "payouts": {"trifecta": [{
-                                "combination": trifecta["combination"],
-                                "payout": trifecta["payout_per_100"],
-                                "popularity": trifecta["popularity"],
-                            }]},
-                            "source": "BOATERS result page",
-                            "source_url": boaters_url,
-                        }
-                        self._result_popularity_cache[key] = payload
-                        if self._db_available:
-                            try:
-                                with self._db_connect() as db:
-                                    db.execute("""
-                                        INSERT INTO race_popularity_cache
-                                        (race_date,venue_code,race_no,payload_json,source,collected_at)
-                                        VALUES (?,?,?,?,?,?)
-                                        ON CONFLICT(race_date,venue_code,race_no) DO UPDATE SET
-                                        payload_json=excluded.payload_json,source=excluded.source,
-                                        collected_at=excluded.collected_at
-                                    """, (race_date, str(stadium_no), number,
-                                          json.dumps(payload, ensure_ascii=False),
-                                          "BOATERS", datetime.now(ZoneInfo("Asia/Tokyo")).isoformat()))
-                            except (sqlite3.Error, TypeError, ValueError):
-                                pass
-                        return payload
-            except (httpx.HTTPError, ValueError, TypeError) as exc:
-                logger.warning("BOATERS_RESULT_POPULARITY_UNAVAILABLE venue=%s race=%s error=%s",
-                               stadium_no, number, type(exc).__name__)
+        if not slug:
+            raise ProviderNotConfigured("この競艇場のBOATERS結果ページURLを特定できません。")
+        date_label = f"{race_date[:4]}-{race_date[4:6]}-{race_date[6:]}"
+        boaters_url = f"https://boaters-boatrace.com/race/{slug}/{date_label}/{number}R/race-result"
+        try:
+            async with httpx.AsyncClient(
+                timeout=min(self.timeout, 12.0), follow_redirects=True,
+                headers={
+                    "User-Agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 Version/17.0 Mobile/15E148 Safari/604.1",
+                    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+                    "Referer": "https://boaters-boatrace.com/",
+                }
+            ) as client:
+                response = await client.get(boaters_url)
+            if response.status_code == 404:
+                return {
+                    "date": race_date, "stadium_number": stadium_no, "number": number,
+                    "payouts": {"trifecta": []}, "source": "BOATERS result page",
+                    "warning": "BOATERSに確定結果ページがまだ公開されていません。",
+                    "source_url": boaters_url,
+                }
+            response.raise_for_status()
+            parser = _BoatersTableParser()
+            parser.feed(response.text)
+            trifecta = parser.trifecta_payout()
+            if not trifecta:
+                return {
+                    "date": race_date, "stadium_number": stadium_no, "number": number,
+                    "payouts": {"trifecta": []}, "source": "BOATERS result page",
+                    "warning": "BOATERS結果ページから3連単払戻行を読み取れませんでした。DBへの代替アクセスは行っていません。",
+                    "source_url": boaters_url,
+                }
 
-        async with self._result_popularity_lock:
-            cached=self._result_popularity_cache.get(key)
-            if cached:
-                return cached
-            now=monotonic()
-            if now < self._result_popularity_rate_limited_until:
-                raise ProviderNotConfigured("艇愛DBのアクセス制限中です。保存済みデータがないため、時間をおいて再試行してください。")
-            wait=3.0-(now-self._result_popularity_last_fetch)
-            if wait>0:
-                await asyncio.sleep(wait)
-            # 艇愛DB asks API users to fetch only a few times per day and cache results.
-            # Enforce a small shared daily budget across app restarts.
-            request_day=datetime.now(ZoneInfo("Asia/Tokyo")).strftime("%Y%m%d")
-            if self._db_available:
-                try:
-                    with self._db_connect() as db:
-                        usage=db.execute("SELECT request_count FROM race_popularity_api_usage WHERE request_date=?",(request_day,)).fetchone()
-                    if usage and int(usage[0]) >= 3:
-                        archive=await self._load_results_payload(race_date)
-                        archived=next((item for item in (archive.get("results") or [])
-                                       if isinstance(item,dict) and item.get("stadium_number")==stadium_no
-                                       and item.get("number")==number),None)
-                        if archived:
-                            payload={"date":race_date,"stadium_number":stadium_no,"number":number,
-                                     "payouts":archived.get("payouts") or {},
-                                     "source":"Boatrace Open API Results v3 (非公式)",
-                                     "warning":"艇愛DB APIの日次取得上限に達したため、公開結果APIから払戻のみ表示しています。人気順位は未取得です。"}
-                            self._result_popularity_cache[key]=payload
-                            return payload
-                        raise ProviderNotConfigured("艇愛DBの1日あたり取得上限に達しました。保存済みデータがないため、翌日以降に人気順位を取得してください。")
-                except ProviderNotConfigured:
-                    raise
-                except sqlite3.Error:
-                    pass
-            if self._db_available:
-                try:
-                    with self._db_connect() as db:
-                        db.execute("""INSERT INTO race_popularity_api_usage (request_date,request_count,updated_at)
-                                      VALUES (?,1,?) ON CONFLICT(request_date) DO UPDATE SET
-                                      request_count=race_popularity_api_usage.request_count+1,updated_at=excluded.updated_at""",
-                                   (request_day,datetime.now(ZoneInfo("Asia/Tokyo")).isoformat()))
-                except sqlite3.Error:
-                    pass
-            url=f"https://boatrace-db.jp/api/race/{race_date}/{stadium_no:02d}/{number}/"
-            try:
-                async with httpx.AsyncClient(timeout=min(self.timeout,8.0),follow_redirects=True) as client:
-                    response=await client.get(url,headers={"User-Agent":"BOAT-AI-RIDE-SIDE/1.0"})
-                self._result_popularity_last_fetch=monotonic()
-                if response.status_code==429:
-                    self._result_popularity_rate_limited_until=monotonic()+1800.0
-                    # Preserve useful completed-race payout data from the historical
-                    # results feed even when popularity API calls are rate-limited.
-                    archive=await self._load_results_payload(race_date)
-                    row=next((item for item in (archive.get("results") or [])
-                              if isinstance(item,dict)
-                              and item.get("stadium_number")==stadium_no
-                              and item.get("number")==number),None)
-                    if row:
-                        payload={
-                            "date":race_date,"stadium_number":stadium_no,"number":number,
-                            "payouts":row.get("payouts") or {},
-                            "source":"Boatrace Open API Results v3 (非公式)",
-                            "warning":"艇愛DBの人気APIはアクセス制限中のため、払戻のみ別の公開結果データから表示しています。人気順位は取得できていません。"
-                        }
-                        self._result_popularity_cache[key]=payload
-                        return payload
-                    raise ProviderNotConfigured("艇愛DBがアクセス回数を制限中です。払戻の代替データも見つかりませんでした。時間をおいて再試行してください。")
-                response.raise_for_status()
-                payload=response.json()
-            except ProviderNotConfigured:
-                raise
-            except (httpx.HTTPError,ValueError) as exc:
-                raise ProviderNotConfigured(f"艇愛DBの結果・人気データを取得できませんでした: {type(exc).__name__}: {str(exc)[:180]}") from exc
-            if not isinstance(payload,dict):
-                raise ProviderNotConfigured("艇愛DBの結果データ形式が正しくありません。")
-            self._result_popularity_cache[key]=payload
-            if self._db_available:
+            entry = {
+                "combination": trifecta["combination"],
+                "payout": trifecta["payout_per_100"],
+            }
+            if trifecta.get("popularity") is not None:
+                entry["popularity"] = trifecta["popularity"]
+            payload = {
+                "date": race_date, "stadium_number": stadium_no, "number": number,
+                "payouts": {"trifecta": [entry]},
+                "source": "BOATERS result page", "source_url": boaters_url,
+            }
+            if trifecta.get("popularity") is None:
+                payload["warning"] = "払戻金は取得できましたが、人気順位の欄を読み取れませんでした。DBへの代替アクセスは行っていません。"
+            self._result_popularity_cache[key] = payload
+
+            # Persist only complete popularity results. Incomplete reads can be retried.
+            if trifecta.get("popularity") is not None and self._db_available:
                 try:
                     with self._db_connect() as db:
                         db.execute("""
@@ -2686,11 +2613,26 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                             (race_date,venue_code,race_no,payload_json,source,collected_at)
                             VALUES (?,?,?,?,?,?)
                             ON CONFLICT(race_date,venue_code,race_no) DO UPDATE SET
-                            payload_json=excluded.payload_json,source=excluded.source,collected_at=excluded.collected_at
-                        """,(race_date,str(stadium_no),number,json.dumps(payload,ensure_ascii=False),"艇愛ボートレースDB",datetime.now(ZoneInfo("Asia/Tokyo")).isoformat()))
-                except (sqlite3.Error,TypeError,ValueError):
+                            payload_json=excluded.payload_json,source=excluded.source,
+                            collected_at=excluded.collected_at
+                        """, (
+                            race_date, str(stadium_no), number,
+                            json.dumps(payload, ensure_ascii=False), "BOATERS",
+                            datetime.now(ZoneInfo("Asia/Tokyo")).isoformat()
+                        ))
+                except (sqlite3.Error, TypeError, ValueError):
                     pass
             return payload
+        except (httpx.HTTPError, ValueError, TypeError) as exc:
+            logger.warning("BOATERS_RESULT_POPULARITY_UNAVAILABLE venue=%s race=%s error=%s",
+                           stadium_no, number, type(exc).__name__)
+            return {
+                "date": race_date, "stadium_number": stadium_no, "number": number,
+                "payouts": {"trifecta": []}, "source": "BOATERS result page",
+                "warning": "BOATERS結果ページを取得できませんでした。艇愛DBへの代替アクセスは行っていません。",
+                "source_url": boaters_url,
+            }
+
 
     async def _load_results_payload(self, race_date: str):
         """Load the historical results feed (finish order and payouts), cached per date."""
