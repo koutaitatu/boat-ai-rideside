@@ -1723,7 +1723,13 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             except (TypeError, ValueError):
                 continue
             if len(lanes) == 3 and len(set(lanes)) == 3 and all(x in range(1, 7) for x in lanes) and amount >= 0:
-                return {"combination": "-".join(map(str, lanes)), "payout_per_100": amount}
+                popularity = item.get("popularity", item.get("popularity_rank", item.get("ninki")))
+                try:
+                    popularity = int(popularity) if popularity is not None else None
+                except (TypeError, ValueError):
+                    popularity = None
+                return {"combination": "-".join(map(str, lanes)), "payout_per_100": amount,
+                        "popularity": popularity}
         return None
 
     def _evaluate_saved_prediction(self, race_date, venue, race_no, result_data):
