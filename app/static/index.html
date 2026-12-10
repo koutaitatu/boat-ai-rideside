@@ -3343,7 +3343,7 @@ function renderDailyAuditDashboard(data,selectedDate){
   box.append(small,strong);cardWrap.append(box);
  });
  root.append(cardWrap);
- const venueMap=window.venueNames||{};
+ const venueMap=venueNames;
  const groups=new Map();
  evaluated.forEach(item=>{
   const key=String(item.venue_code||'').padStart(2,'0');
