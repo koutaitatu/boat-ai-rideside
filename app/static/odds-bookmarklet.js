@@ -49,7 +49,7 @@
       fetch("https://boat-ai-rideside.onrender.com/api/result/safari-import",{
         method:"POST",mode:"cors",headers:{"Content-Type":"text/plain;charset=UTF-8"},
         body:JSON.stringify({date:resultDate,venue:resultVenue,race_no:resultRace,combination:resultRow.combination,payout:resultRow.payout,popularity:resultRow.popularity,source_url:location.href})
-      }).then(function(response){if(!response.ok)throw new Error("サーバーHTTP "+response.status);return response.json();})
+      }).then(async function(response){var body={};try{body=await response.json();}catch(e){}if(!response.ok)throw new Error("サーバーHTTP "+response.status+(body.detail?"："+body.detail:""));return body;})
       .then(function(data){if(!data.accepted)throw new Error("サーバーが結果を受理しませんでした");alert("KRESTIVA AIに結果を保存しました！\n"+resultRow.combination+" ／ "+resultRow.payout.toLocaleString("ja-JP")+"円 ／ "+resultRow.popularity+"番人気\nAIサイトに戻って「人気順位を取得」を押してください。");})
       .catch(function(error){alert("結果の送信に失敗しました："+error.message);});
       return;
