@@ -371,6 +371,17 @@ body.venue-picker-open{overflow:hidden}
 #oddsAutoActions button{display:flex;align-items:center;justify-content:center;width:100%;max-width:100%;min-width:0;height:58px;min-height:58px;box-sizing:border-box;margin:0;padding:10px 14px;border-radius:12px;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.2;font-size:15px}
 
 
+
+/* Ultra-compact two-column RIDE SIDE tickets */
+.result-view .result-head-group .ticket-list{grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;padding:0 8px 8px}
+.result-view .result-head-group .ticket-item{height:36px;min-height:36px;max-height:36px;box-sizing:border-box;padding:3px 8px;display:flex;align-items:center;justify-content:space-between;line-height:1.1;overflow:hidden}
+.result-view .result-head-group .ticket-item strong{font-size:14px;line-height:1.1;white-space:nowrap}
+.result-view .result-head-group .ticket-item span{font-size:12px;line-height:1.1;white-space:nowrap}
+@media(max-width:420px){
+ .result-view .result-head-group .ticket-item{height:34px;min-height:34px;max-height:34px;padding:3px 6px}
+ .result-view .result-head-group .ticket-item strong{font-size:13px}
+ .result-view .result-head-group .ticket-item span{font-size:11px}
+}
 /* Denser RIDE SIDE ticket grid to reduce mobile scrolling */
 .result-view .result-head-group .ticket-list{gap:5px;padding:0 8px 8px}
 .result-view .result-head-group .ticket-item{min-height:44px;padding:6px 9px;border-radius:7px;gap:3px}
