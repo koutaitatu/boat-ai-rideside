@@ -399,6 +399,40 @@ class _BoatersTableParser(HTMLParser):
                     break
             return {"combination": combo, "payout_per_100": payout,
                     "popularity": popularity}
+        # Some BOATERS pages render the payout list with divs rather than
+        # table rows. Fall back to the visible text stream and isolate only
+        # the 3連単 section before the next payout type.
+        page_text = " ".join(" ".join(self.text_parts).split())
+        section_match = re.search(
+            r"3\\s*連\\s*単(.*?)(?=3\\s*連\\s*複|2\\s*連\\s*単|2\\s*連\\s*複|拡\\s*連\\s*複|単\\s*勝|複\\s*勝|$)",
+            page_text,
+        )
+        if section_match:
+            section = section_match.group(1)
+            combo_match = re.search(
+                r"(?<![0-9])([1-6])\\s*[-－ー―−]\\s*([1-6])\\s*[-－ー―−]\\s*([1-6])(?![0-9])",
+                section,
+            )
+            payout_match = re.search(r"([0-9][0-9,]*)\\s*円", section)
+            if combo_match and payout_match:
+                combo = "-".join(combo_match.groups())
+                if len(set(combo.split("-"))) == 3:
+                    try:
+                        payout = int(payout_match.group(1).replace(",", ""))
+                    except ValueError:
+                        payout = 0
+                    # The popularity rank follows the dividend in BOATERS'
+                    # visible result row. Restrict to a small suffix to avoid
+                    # accidentally reading the next payout category.
+                    suffix = section[payout_match.end():payout_match.end() + 80]
+                    rank_match = re.match(r"\\s*(?:人気順)?\\s*(\\d{1,3})(?![0-9])", suffix)
+                    popularity = int(rank_match.group(1)) if rank_match and 1 <= int(rank_match.group(1)) <= 120 else None
+                    if payout > 0:
+                        return {
+                            "combination": combo,
+                            "payout_per_100": payout,
+                            "popularity": popularity,
+                        }
         return None
 
 
