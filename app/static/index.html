@@ -369,6 +369,15 @@ body.venue-picker-open{overflow:hidden}
 /* Consistent full-width controls for the BOATERS odds workflow */
 #oddsAutoActions{display:flex;flex-direction:column;align-items:stretch;gap:10px;width:100%;min-width:0}
 #oddsAutoActions button{display:flex;align-items:center;justify-content:center;width:100%;max-width:100%;min-width:0;height:58px;min-height:58px;box-sizing:border-box;margin:0;padding:10px 14px;border-radius:12px;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.2;font-size:15px}
+
+/* Compact RIDE SIDE priority rows for mobile */
+.result-view .priority-compact-list{display:grid;gap:6px;margin-top:10px}
+.result-view .priority-compact-row{display:grid;grid-template-columns:42px minmax(64px,1fr) minmax(82px,auto) minmax(76px,auto);align-items:center;gap:7px;padding:10px 11px;background:#fff;border:1px solid #cbd5e1;border-radius:9px;min-width:0;box-sizing:border-box}
+.result-view .priority-rank{font-size:14px;font-weight:800;color:#526078;white-space:nowrap}
+.result-view .priority-ticket{font-size:17px;color:#172033;white-space:nowrap;letter-spacing:.02em}
+.result-view .priority-score,.result-view .priority-odds{font-size:13px;font-weight:750;color:#1456c0;white-space:nowrap;text-align:right}
+.result-view .priority-odds{color:#334155}
+@media(max-width:420px){.result-view .priority-compact-row{grid-template-columns:34px minmax(54px,1fr) 76px 68px;gap:5px;padding:9px 8px}.result-view .priority-rank{font-size:12px}.result-view .priority-ticket{font-size:15px}.result-view .priority-score,.result-view .priority-odds{font-size:11px}}
 </style></head>
 <body><div id="bootDiagnostic" hidden aria-hidden="true"></div><div class="wrap">
 <div class="card brand-card"><div class="brand-lockup" aria-label="KRESTIVA AI"><svg class="brand-mark" viewBox="0 0 1000 470" role="img" aria-label="KRESTIVA AI 横長ロゴ。ゴールドのKと競艇ボート">
@@ -2368,12 +2377,14 @@ function renderAnalysis(data){
   const priorityPanel=document.createElement('section');priorityPanel.className='head-evidence';
   const priorityTitle=document.createElement('h3');priorityTitle.textContent='RIDE SIDE 買い目優先表示';priorityPanel.append(priorityTitle);
   const priorityNote=document.createElement('p');priorityNote.className='muted';priorityNote.textContent=(data.ticket_priority_note||'艇の暫定総合スコアによる相対表示です。')+' 全買い目は上の一覧に残しています。';priorityPanel.append(priorityNote);
-  const priorityList=document.createElement('div');priorityList.className='ticket-list';
+  const priorityList=document.createElement('div');priorityList.className='priority-compact-list';
   priorityRows.slice(0,5).forEach((item,index)=>{
-   const row=document.createElement('div');row.className='ticket-item';
-   const ticket=document.createElement('strong');ticket.textContent=(index+1)+'位　'+item.ticket;
-   const detail=document.createElement('span');detail.textContent='相対点 '+Number(item.priority_score).toFixed(3)+(item.odds_available?' ／ '+Number(item.odds).toFixed(1)+'倍':' ／ オッズ未取得');
-   row.append(ticket,detail);priorityList.append(row);
+   const row=document.createElement('div');row.className='priority-compact-row';
+   const rank=document.createElement('span');rank.className='priority-rank';rank.textContent=(index+1)+'位';
+   const ticket=document.createElement('strong');ticket.className='priority-ticket';ticket.textContent=item.ticket||'—';
+   const score=document.createElement('span');score.className='priority-score';score.textContent='相対 '+Number(item.priority_score).toFixed(3);
+   const odds=document.createElement('span');odds.className='priority-odds';odds.textContent=item.odds_available&&Number.isFinite(Number(item.odds))?Number(item.odds).toFixed(1)+'倍':'未取得';
+   row.append(rank,ticket,score,odds);priorityList.append(row);
   });
   priorityPanel.append(priorityList);root.append(priorityPanel);
  }
