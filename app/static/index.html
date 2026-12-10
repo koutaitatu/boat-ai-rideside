@@ -3371,7 +3371,12 @@ function renderDailyAuditDashboard(data,selectedDate){
  const jackpotRaces=payoutVerified.filter(x=>x.payout>=10000);
  const jackpotRate=payoutVerified.length?(jackpotRaces.length/payoutVerified.length*100).toFixed(1)+'%':'—';
  const jackpotAverage=jackpotRaces.length?Math.round(jackpotRaces.reduce((sum,x)=>sum+x.payout,0)/jackpotRaces.length).toLocaleString('ja-JP')+'円':'—';
- [['万舟件数',jackpotRaces.length+'件'],['万舟率',jackpotRate+'（'+jackpotRaces.length+'/'+payoutVerified.length+'件）'],['万舟平均払戻',jackpotAverage]].forEach(([label,value])=>{
+ const settledWithTickets=evaluated.map(item=>({item,payout:actualTrifecta(item),tickets:Array.isArray(item.predicted_tickets)?item.predicted_tickets:[]})).filter(x=>x.payout&&x.tickets.length>0);
+ const simulatedStake=settledWithTickets.reduce((sum,x)=>sum+x.tickets.length*100,0);
+ const simulatedReturn=settledWithTickets.reduce((sum,x)=>sum+(x.item.rideside_hit===true?x.payout.payout:0),0);
+ const simulatedRoi=simulatedStake?(simulatedReturn/simulatedStake*100).toFixed(1)+'%':'—';
+ const jackpotAiHits=settledWithTickets.filter(x=>x.payout.payout>=10000&&x.item.rideside_hit===true).length;
+ [['万舟件数',jackpotRaces.length+'件'],['万舟率',jackpotRate+'（'+jackpotRaces.length+'/'+payoutVerified.length+'件）'],['万舟平均払戻',jackpotAverage],['AI万舟的中',jackpotAiHits+'件'],['仮想回収率',simulatedRoi],['仮想購入額',''+(simulatedStake?simulatedStake.toLocaleString('ja-JP')+'円':'—')]].forEach(([label,value])=>{
   const box=document.createElement('div');box.style.cssText='padding:12px;border:1px solid #f1d6a5;border-radius:12px;background:#fffaf0;min-width:0';
   const small=document.createElement('div');small.textContent=label;small.style.cssText='font-size:12px;color:#9a5b13;font-weight:700';
   const strong=document.createElement('div');strong.textContent=value;strong.style.cssText='font-size:19px;font-weight:800;color:#78350f;margin-top:5px;overflow-wrap:anywhere';
