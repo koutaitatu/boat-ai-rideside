@@ -3063,7 +3063,7 @@ const startupTab=startupParams.get('tab');
 const startupDate=startupParams.get('date');
 const startupVenue=Number(startupParams.get('venue'));
 const startupRace=Number(startupParams.get('race'));
-const hasStartupRace=/^\\d{4}-\\d{2}-\\d{2}$/.test(startupDate||'')&&startupVenue>=1&&startupVenue<=24&&startupRace>=1&&startupRace<=12;
+const hasStartupRace=!!startupDate&&startupDate.length===10&&startupDate[4]==='-'&&startupDate[7]==='-'&&startupVenue>=1&&startupVenue<=24&&startupRace>=1&&startupRace<=12;
 function applyStartupHandoff(){
  if(!hasStartupRace)return;
  document.getElementById('raceDate').value=startupDate;
