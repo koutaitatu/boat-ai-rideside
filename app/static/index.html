@@ -3057,38 +3057,44 @@ async function loadPredictionAudit(){
   }catch(e){target.textContent='検証状況を取得できませんでした：'+e.message;}
 }
 document.getElementById('raceDate').value=localDateString();
-restoreSelectedRaceState();
 const startupParams=new URLSearchParams(window.location.search);
 const startupTab=startupParams.get('tab');
 const startupDate=startupParams.get('date');
 const startupVenue=Number(startupParams.get('venue'));
 const startupRace=Number(startupParams.get('race'));
-const hasStartupRace=!!startupDate&&startupDate.length===10&&startupDate[4]==='-'&&startupDate[7]==='-'&&startupVenue>=1&&startupVenue<=24&&startupRace>=1&&startupRace<=12;
+const hasStartupRace=!!startupDate&&/^\\d{4}-\\d{2}-\\d{2}$/.test(startupDate)&&startupVenue>=1&&startupVenue<=24&&startupRace>=1&&startupRace<=12;
+// A valid handoff URL always wins over a previous localStorage selection.
+if(!hasStartupRace)restoreSelectedRaceState();
 function applyStartupHandoff(){
  if(!hasStartupRace)return;
  document.getElementById('raceDate').value=startupDate;
  document.getElementById('venue').value=String(startupVenue);
  document.getElementById('race').value=String(startupRace);
- updateVenueLabel();selectRace(startupRace);persistSelectedRaceState();
+ const label=String(startupVenue).padStart(2,'0')+'｜'+(venueNames[startupVenue]||'');
+ document.getElementById('venueLabel').textContent='選択中：'+label;
+ document.getElementById('venueDisplay').textContent=label;
+ selectRace(startupRace);
+ updateCurrentRaceBanner();
+ renderOddsMemo();
+ persistSelectedRaceState();
 }
 if(hasStartupRace)applyStartupHandoff();
 const officialKEndDefault=new Date();officialKEndDefault.setDate(officialKEndDefault.getDate()-1);
 const officialKEndInput=document.getElementById('officialKEndDate');
 if(officialKEndInput)officialKEndInput.value=officialKEndDefault.getFullYear()+'-'+String(officialKEndDefault.getMonth()+1).padStart(2,'0')+'-'+String(officialKEndDefault.getDate()).padStart(2,'0');
-switchMainTab(startupTab==='odds'?'odds':'race');
 loadOfficialKHistoryStatus();
 window.__boatAiBootMessage?.("画面準備完了。レース情報を取得しています…");
 (async()=>{
  try{
-  await refreshRaceData();
-  // Keep the explicit URL handoff as the final selection; do not refresh again.
+  // Set the handoff before loading data, so every request uses the requested venue/date.
   if(hasStartupRace)applyStartupHandoff();
-  if(startupTab==='odds')switchMainTab('odds');
-  // Re-assert once after mobile browser layout/initialization settles.
-  if(hasStartupRace)setTimeout(applyStartupHandoff,350);
+  await refreshRaceData();
+  // Re-apply only the UI selection after loading; do not trigger another venue fetch.
+  if(hasStartupRace)applyStartupHandoff();
+  switchMainTab(startupTab==='odds'?'odds':'race');
  }catch(error){
   window.__boatAiBootMessage?.("レース一覧の読み込みエラー："+(error.message||error),true);
-  if(startupTab==='odds')switchMainTab('odds');
+  switchMainTab(startupTab==='odds'?'odds':'race');
  }
 })();
 const bulkStatus=document.getElementById("bulkResultsStatus");
