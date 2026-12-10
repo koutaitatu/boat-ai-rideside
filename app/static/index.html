@@ -2807,14 +2807,17 @@ async function refreshFundOdds(){
    if(!response.ok||(!fresh&&!usableClosing)){
      const reason=closing?'締切時オッズが保存されていないか、120点そろっていません。':(data.warning||'BOATERS配信元の更新時刻が180秒以内と確認できません。');
      setFundOddsTimes(data,closing?'closing':'unknown');
-     if(!closing){
-       rows.forEach(row=>{const oddInput=row.querySelector('.fund-odd');if(oddInput)oddInput.value='';});
-       const combined=document.getElementById('fundOdds');if(combined)combined.value='';
-       updateFundTotals();
+     // Never erase odds that were explicitly imported into the memo/fund rows.
+     // A stale or unavailable feed means "not verified for betting", not "no odds".
+     const currentCombined=document.getElementById('fundOdds');
+     const retained=fundRows().filter(x=>x.ticket&&Number.isFinite(Number(x.odds))&&Number(x.odds)>0);
+     if(currentCombined&&retained.length===fundRows().filter(x=>x.ticket).length&&retained.length){
+       currentCombined.value=(1/retained.reduce((sum,x)=>sum+1/Number(x.odds),0)).toFixed(2);
      }
+     updateFundTotals();
      setFundOddsAutoStatus(closing
-       ?'締切時オッズ未保存：保存済みの買い目オッズは保持します。取得点数 '+count+'/120点。検証用データを確認してください。'
-       :'資金配分ロック：'+reason+' 取得点数 '+count+'/120点。BOATERSを更新して再取得してください。','warn');
+       ?'締切時オッズ未保存：買い目に保存済みのオッズは保持しています。取得点数 '+count+'/120点。検証用データを確認してください。'
+       :'最新オッズ確認不可：買い目に保存済みのオッズは保持しています（検証用）。取得点数 '+count+'/120点。投票前はBOATERSで120点を再取得してください。','warn');
      return false;
    }
    if(usableClosing){
