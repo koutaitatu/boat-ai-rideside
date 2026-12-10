@@ -629,6 +629,12 @@ body.venue-picker-open{overflow:hidden}
   <button type="button" onclick="loadPredictionAudit()">指定日の検証状況を更新</button>
   <div id="dailyAuditDashboard" style="margin-top:14px"></div>
   <pre id="predictionAuditStatus" style="white-space:pre-wrap;overflow-wrap:anywhere;margin-top:12px;background:#f8fafc;color:#172033;border:1px solid #dbe3ef;line-height:1.65">日付を選んで「指定日の検証状況を更新」を押してください。</pre>
+  <div style="margin-top:18px;padding:14px;border:1px solid #cbd8ea;border-radius:14px;background:#f7faff">
+    <h3 style="margin:0 0 8px">全国24場・自動予想保存状況</h3>
+    <p class="muted" style="margin:0 0 10px">サーバーが開催場を定期巡回し、締切前のレースを対象に展示・STがそろった時点で予想を自動保存・更新します。Safariを開いておく必要はありません。</p>
+    <button type="button" class="secondary" onclick="refreshAutoPredictionStatus()">自動保存状況を確認</button>
+    <pre id="autoPredictionStatus" style="white-space:pre-wrap;overflow-wrap:anywhere;margin-top:10px;background:#fff;color:#172033;border:1px solid #dbe3ef;border-radius:10px;padding:12px;line-height:1.65">自動保存状況を確認してください。</pre>
+  </div>
 </section>
 <section class="card" data-panel="audit" style="margin:20px 0;padding:18px">
   <h2>過去90日・全国24場データ収集</h2>
@@ -3433,6 +3439,30 @@ function renderDailyAuditDashboard(data,selectedDate){
  });
  root.append(list);
  const note=document.createElement('p');note.textContent='集計対象：'+selectedDate+'。的中率は結果照合済みのレースだけを分母にしています。実購入の回収率とは別のAI予想成績です。';note.style.cssText='font-size:12px;color:#64748b;margin:10px 0';root.append(note);
+}
+async function refreshAutoPredictionStatus(){
+ const el=document.getElementById('autoPredictionStatus');if(!el)return;
+ el.textContent='サーバーの自動巡回状況を確認中…';
+ try{
+  const response=await fetch('/api/preview-monitor/status',{cache:'no-store'});
+  if(!response.ok)throw new Error('HTTP '+response.status);
+  const d=await response.json();
+  const time=value=>value?new Date(value).toLocaleString('ja-JP',{timeZone:'Asia/Tokyo'}):'未取得';
+  const errors=Array.isArray(d.errors)?d.errors:[];
+  const lines=[
+   '状態：'+(d.running?'巡回中':'待機中（次回巡回待ち）'),
+   '最終巡回開始：'+time(d.last_scan_at),
+   '最終巡回完了：'+time(d.last_scan_completed_at),
+   '今回確認：開催場 '+(d.venues_checked||0)+'場／対象レース '+(d.races_checked||0)+'レース',
+   '今回の自動保存・更新：'+(d.predictions_updated||0)+'レース',
+   '展示・ST待ち：'+(d.waiting_preview||0)+'レース',
+   '累計巡回：'+(d.total_scans||0)+'回',
+   '累計自動保存・更新：'+(d.total_predictions_saved||0)+'レース'
+  ];
+  if(errors.length)lines.push('直近のエラー：',...errors.slice(-5));
+  else lines.push('エラー：なし');
+  el.textContent=lines.join('\\n');
+ }catch(error){el.textContent='自動巡回状況を取得できません：'+String(error)}
 }
 async function loadPredictionAudit(){
   const target=document.getElementById('predictionAuditStatus');
