@@ -323,7 +323,7 @@
     }
 
       });        sendCurrent(document).then(function(){
-      window.__boatAiOddsTimer=setInterval(pollFreshPage,30000);
+      window.__boatAiOddsTimer=setInterval(function(){pollFreshPage().catch(function(){});},30000);
       alert("BOATERSの120点をKRESTIVA AIへ送信しました。資金配分へ移るときは「戻る」ではなく、画面上部の「KRESTIVA AIを別タブで開く」を押してください。BOATERSのタブを残したままKRESTIVA AIを別タブで開けます。30秒ごとの確認はBOATERSタブが動作している間だけです。iPhone Safariがバックグラウンドのタブを休止すると更新も止まる場合があります。Safariを閉じたりBOATERSタブを移動すると停止します。投票直前は更新時刻と公式オッズを確認してください。");
     }).catch(function(e){
       badge.textContent="KRESTIVA AI：送信開始できません "+e.message;
