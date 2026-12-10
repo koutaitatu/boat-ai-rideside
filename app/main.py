@@ -224,6 +224,17 @@ async def _background_odds_worker():
                 if fresh_count < 120:
                     raise RuntimeError(f"公開フィードのオッズが不完全です: {fresh_count}/120点。既存スナップショットは保持しました。")
                 snapshot["background_updated_at"] = datetime.now(ZoneInfo("Asia/Tokyo")).isoformat(timespec="seconds")
+                # A background live-feed refresh must never erase the immutable
+                # BOATERS closing snapshot captured through the user's Safari session.
+                previous = safari_odds_cache.get(key) or provider.get_odds_snapshot(race_date, venue_no, race_no) or {}
+                previous_closing = previous.get("closing_odds") or (
+                    previous.get("odds", {}) if previous.get("odds_phase") == "closing" else {}
+                )
+                if len(previous_closing) == 120:
+                    snapshot["closing_odds"] = previous_closing
+                    snapshot["closing_fetched_at"] = previous.get("closing_fetched_at") or previous.get("fetched_at")
+                snapshot["live_odds"] = fresh_odds
+                snapshot["live_fetched_at"] = snapshot.get("fetched_at") or snapshot["background_updated_at"]
                 background_odds_cache[key] = snapshot
                 saved = provider.save_odds_snapshot(race_date, venue_no, race_no, snapshot)
                 if not saved:
