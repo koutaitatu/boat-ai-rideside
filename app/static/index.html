@@ -791,6 +791,8 @@ function closeVenuePicker(){
 }
 document.addEventListener('keydown',event=>{if(event.key==='Escape')closeVenuePicker()});
 
+let oddsBoardRows=[];
+let oddsBoardSort='normal';
 let oddsAutoRefreshTimer=null;
 let fundOddsRefreshTimer=null;
 let fundOddsFetchInProgress=false;
@@ -1882,8 +1884,6 @@ async function refreshOddsNow(){
   }
 }
 
-let oddsBoardRows=[];
-let oddsBoardSort='normal';
 function currentOddsRaceKey(){
  const date=(document.getElementById('raceDate')?.value||localDateString()).replaceAll('-','');
  const venue=Number(document.getElementById('venue')?.value||0);
