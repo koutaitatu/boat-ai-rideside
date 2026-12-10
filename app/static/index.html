@@ -3074,7 +3074,7 @@ setInterval(refreshRaceProgress,60000);
 setTimeout(autoImportFinishedResults,90000);
 setInterval(autoImportFinishedResults,5*60*1000);
 
-const KRESTIVA_PUSH_KEY='krestivaPushSubscriptionV1';
+var KRESTIVA_PUSH_KEY='krestivaPushSubscriptionV1';
 function urlBase64ToUint8Array(value){
   const padding='='.repeat((4-value.length%4)%4);
   const raw=atob((value+padding).replace(/-/g,'+').replace(/_/g,'/'));
