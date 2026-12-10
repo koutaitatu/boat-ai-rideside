@@ -3531,6 +3531,7 @@ async function loadPredictionAudit(){
     const lines=[
       '検証対象日：'+selectedDate,
       ...autoLines,
+      '今回自動取得した確定結果：'+Number(data.archive_refresh?.fetched||0)+'件（公式結果アーカイブ）',
       '保存したレース結果：'+data.saved_races+'件',
       '保存したAI予想：'+data.predictions_saved+'件',
       '照合済み：'+data.evaluated_races+'件',
