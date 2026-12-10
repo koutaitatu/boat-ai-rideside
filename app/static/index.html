@@ -627,6 +627,8 @@ body.venue-picker-open{overflow:hidden}
   <p class="muted">日付を指定して、保存したAI予想と確定結果をその日だけで照合します。全期間の集計とは分けて表示します。</p>
   <label>検証対象日<input id="auditDate" type="date"></label>
   <button type="button" onclick="loadPredictionAudit()">指定日の検証状況を更新</button>
+  <button type="button" class="secondary" onclick="loadAllTimePredictionPerformance()" style="margin:8px 0">累計・過去保存データを分析</button>
+  <pre id="allTimePredictionPerformance" style="white-space:pre-wrap;overflow-wrap:anywhere;margin-top:10px;background:#f8fafc;color:#172033;border:1px solid #dbe3ef;line-height:1.65;padding:12px">累計分析はまだ実行していません。</pre>
   <div id="dailyAuditDashboard" style="margin-top:14px"></div>
   <pre id="predictionAuditStatus" style="white-space:pre-wrap;overflow-wrap:anywhere;margin-top:12px;background:#f8fafc;color:#172033;border:1px solid #dbe3ef;line-height:1.65">日付を選んで「指定日の検証状況を更新」を押してください。</pre>
   <div style="margin-top:18px;padding:14px;border:1px solid #cbd8ea;border-radius:14px;background:#f7faff">
@@ -3468,6 +3470,39 @@ async function refreshAutoPredictionStatus(){
   else lines.push('エラー：なし');
   el.textContent=lines.join('\\n');
  }catch(error){el.textContent='自動巡回状況を取得できません：'+String(error)}
+}
+async function loadAllTimePredictionPerformance(){
+ const el=document.getElementById('allTimePredictionPerformance');
+ if(!el)return;
+ el.textContent='過去に保存された全レースの成績を集計中…';
+ try{
+  const response=await fetch('/api/history/performance',{cache:'no-store'});
+  const data=await response.json();
+  if(!response.ok)throw new Error(data.detail||'集計に失敗しました');
+  const pct=value=>value==null?'—':Number(value).toFixed(1)+'%';
+  const lines=[
+   '【全期間・保存済みAI予想の累計成績】',
+   'AI予想保存：'+Number(data.predictions_saved||0)+'レース',
+   '結果照合：'+Number(data.evaluated_races||0)+'レース',
+   'AI順位1位の頭的中：'+Number(data.head_hits||0)+'件（'+pct(data.head_hit_rate)+'）',
+   '選択頭候補内：'+Number(data.head_candidate_hits||0)+'件（'+pct(data.head_candidate_hit_rate)+'）',
+   'RIDE SIDE 3連単的中：'+Number(data.rideside_hits||0)+'件（'+pct(data.rideside_hit_rate)+'）',
+   '',
+   '【競艇場別】',
+   ...(data.venue_stats||[]).map(v=>'場'+String(v.venue_code).padStart(2,'0')+'：照合 '+v.evaluated_races+'件／頭1位 '+v.head_hits+'件（'+pct(v.head_hit_rate)+'）／頭候補 '+v.head_candidate_hits+'件（'+pct(v.head_candidate_hit_rate)+'）／3連単 '+v.rideside_hits+'件（'+pct(v.rideside_hit_rate)+'）'),
+   '',
+   '【頭候補の艇番別】',
+   ...(data.head_stats||[]).map(h=>h.boat+'号艇：候補選出 '+h.selected_races+'回／1着 '+h.wins+'回（'+pct(h.hit_rate)+'）'),
+   '',
+   '【合成オッズ区分別】',
+   ...(data.stake_tier_stats||[]).map(t=>t.tier+'：'+t.rideside_hits+'/'+t.evaluated_races+'件（'+pct(t.rideside_hit_rate)+'）／平均合成オッズ '+(t.average_combined_odds==null?'—':t.average_combined_odds+'倍')),
+   '',
+   '※この集計はDBに保存された全期間の予想・照合結果です。日別画面の結果とは対象期間が異なります。',
+   '※的中率は照合済みレースのみを分母にしています。仮想回収率・実購入収支とは別指標です。',
+   '※少数レースの競艇場・艇番別成績は参考値です。'
+  ];
+  el.textContent=lines.join('\\n');
+ }catch(error){el.textContent='累計分析を取得できません：'+(error?.message||String(error));}
 }
 async function loadPredictionAudit(){
   const target=document.getElementById('predictionAuditStatus');
