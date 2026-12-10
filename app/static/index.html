@@ -413,7 +413,7 @@ body.venue-picker-open{overflow:hidden}
 <p class="muted" id="bookmarkletStatus">コード欄を長押ししてコピーしてください。</p>
 <label for="odds">手動入力（通常は不要）</label>
 <textarea id="odds" rows="4" style="width:100%;box-sizing:border-box;padding:10px;border:1px solid #ccd5e2;border-radius:8px;font:14px monospace" placeholder="4-5-1=8.2&#10;4-6-2=12.5"></textarea></details>
-<div class="actions" id="oddsAutoActions"><button class="secondary" onclick="openOfficialOddsPage()">BOATERSを開く</button><button class="secondary" id="checkLatestOddsButton" onclick="refreshOddsNow()">受信した最新120点を反映</button><button class="secondary" onclick="clearOdds()">オッズ入力をクリア</button></div><p class="muted">最新オッズを取り込む手順：①「BOATERSを開く」で選択中の日付・競艇場・レースの3連単オッズ画面を開きます。②iPhoneのホーム画面版から開いた簡易ブラウザではSafariのお気に入りが使えない場合があります。その場合はBOATERS画面の共有アイコンから「Safariで開く」を選びます。③Safariのお気に入り「オッズ取込」を実行して120点を送信します。④KRESTIVA AIへ戻り「受信した最新120点を反映」を押します。120/120点と取得時刻を確認できた場合だけ反映します。サーバー自動取得も先に試しますが、取得失敗・120秒超過・更新時刻不明のデータは資金配分に使用しません。投票直前にはBOATERSの表示を再確認してください。</p>
+<div class="actions" id="oddsAutoActions"><button class="secondary" onclick="openOfficialOddsPage()">BOATERSを開く</button><button class="secondary" id="checkLatestOddsButton" onclick="refreshOddsNow()">受信した最新120点を反映</button><button class="secondary" onclick="clearOdds()">オッズ入力をクリア</button></div><p class="muted">最新オッズを取り込む手順：①「BOATERSを開く」で選択中の日付・競艇場・レースの3連単オッズ画面を開きます。②iPhoneのホーム画面版から開いた簡易ブラウザではSafariのお気に入りが使えない場合があります。その場合はBOATERS画面の共有アイコンから「Safariで開く」を選びます。③Safariのお気に入り「オッズ取込」を実行して120点を送信します。④KRESTIVA AIへ戻り「受信した最新120点を反映」を押します。120/120点と取得時刻を確認できた場合だけ反映します。サーバー自動取得も先に試しますが、取得失敗・180秒超過・更新時刻不明のデータは資金配分に使用しません。投票直前にはBOATERSの表示を再確認してください。</p>
 <p class="muted" id="oddsStatus">自動取得モードです。必要なら手動入力に切り替えられます。</p>
 <p class="muted" id="oddsCapturedAt" style="margin:6px 0 10px;padding:9px 12px;background:#eef3fb;border-radius:9px;color:#234675;font-weight:700">取得時刻：未取得</p>
 <section id="oddsBoard" class="odds-board" hidden>
@@ -595,7 +595,7 @@ function setOddsCapturedAt(value,label='取得確認時刻'){
  const node=document.getElementById('oddsCapturedAt');
  if(node)node.textContent=label+'：'+(value?formatOddsTimestamp(value):'未取得');
 }
-function isCurrentOddsFresh(){const t=currentOddsCapturedAt?Date.parse(currentOddsCapturedAt):NaN;return currentOddsFresh&&Number.isFinite(t)&&(Date.now()-t)>=-30000&&(Date.now()-t)<=120000;}
+function isCurrentOddsFresh(){const t=currentOddsCapturedAt?Date.parse(currentOddsCapturedAt):NaN;return currentOddsFresh&&Number.isFinite(t)&&(Date.now()-t)>=-30000&&(Date.now()-t)<=180000;}
 for(let i=1;i<=6;i++){
   heads.insertAdjacentHTML('beforeend',`<label class="boat"><input type="checkbox" value="${i}" ${i===1?'checked':''}> ${i}号艇を頭候補</label>`);
   boats.insertAdjacentHTML('beforeend',`<div class="boat compact-boat"><b class="compact-boat-title">${i}号艇</b><div class="compact-boat-fields"><div class="compact-field full"><label>選手名</label><input id="name${i}" value=""></div><div class="compact-field"><label>展示進入コース</label><input id="p${i}" type="number" min="1" max="6" step="1" placeholder="未取得"></div><div class="compact-field"><label>全国勝率</label><input id="r${i}" type="number" step=".01" value="0"></div><div class="compact-field"><label>当地勝率</label><input id="l${i}" type="number" step=".01" value="0"></div><div class="compact-field"><label>モーター2連率</label><input id="m${i}" type="number" step=".01" value="0"></div><div class="compact-field"><label>ボート2連率</label><input id="b${i}" type="number" step=".01" value="0"></div><div class="compact-field"><label>選手コース勝率</label><input id="c${i}" type="number" step=".01" value="0"></div><div class="compact-field"><label>展示タイム</label><input id="e${i}" type="number" step=".001" placeholder="未取得"></div><div class="compact-field"><label>展示ST</label><input id="s${i}" type="number" step=".01" placeholder="未取得"></div></div></div>`);
@@ -1780,7 +1780,7 @@ async function loadOdds(skipHeadSelection=false){
           const observedMs=Date.parse(observedAt);
           if(Number.isFinite(observedMs))observedAge=Math.floor((Date.now()-observedMs)/1000);
         }
-        const genuinelyFresh=observedAge!==null && observedAge>=-30 && observedAge<=120;
+        const genuinelyFresh=observedAge!==null && observedAge>=-30 && observedAge<=180;
         if(genuinelyFresh){
           data=directData;
           data.official_total_count=allCount;
@@ -1811,7 +1811,7 @@ async function loadOdds(skipHeadSelection=false){
       const bridgeData=await bridgeResponse.json();
       const historicalSnapshot=isHistoricalOdds && bridgeData.historical===true && bridgeData.freshness==='historical';
       const closingOdds=bridgeData.odds_phase==='closing' || bridgeData.freshness==='closing';
-      if(!bridgeResponse.ok || !bridgeData.available || (!historicalSnapshot && !closingOdds && (bridgeData.freshness!=='fresh' || Number(bridgeData.age_seconds)>120)) || Number(bridgeData.official_total_count)!==120){
+      if(!bridgeResponse.ok || !bridgeData.available || (!historicalSnapshot && !closingOdds && (bridgeData.freshness!=='fresh' || Number(bridgeData.age_seconds)>180)) || Number(bridgeData.official_total_count)!==120){
         throw new Error('サーバー自動取得：'+serverError+'／Safari連携：'+(bridgeData.warning||'対象日の保存済み120点がありません。BOATERSで対象日を開き、お気に入り「オッズ取込」を実行してください。'));
       }
       data=bridgeData;
@@ -1849,7 +1849,7 @@ async function loadOdds(skipHeadSelection=false){
         const monitor=await monitorResponse.json();
         const fullOdds=monitor.odds&&typeof monitor.odds==='object'?monitor.odds:{};
         const fullOddsCount=Object.keys(fullOdds).filter(ticket=>/^([1-6])-([1-6])-([1-6])$/.test(ticket)&&Number.isFinite(Number(fullOdds[ticket]))&&Number(fullOdds[ticket])>0).length;
-        const fullOddsFresh=monitor.freshness==='fresh'&&Number(monitor.age_seconds)<=120&&fullOddsCount===120;
+        const fullOddsFresh=monitor.freshness==='fresh'&&Number(monitor.age_seconds)<=180&&fullOddsCount===120;
         if(fullOddsFresh&&data.odds_phase!=='closing'){
           renderOddsBoard(fullOdds);
           const boardInfo=document.getElementById('oddsBoardInfo');
@@ -2428,7 +2428,7 @@ async function importRideSideToFunds(){
    const oddsResponse=await fetch('/api/odds/safari-import/'+venuePath+'/'+raceValue+'?'+params.toString(),{cache:'no-store'});
    const oddsCheck=await oddsResponse.json();
    const age=Number(oddsCheck.age_seconds);
-   if(!oddsResponse.ok || !oddsCheck.available || oddsCheck.freshness!=='fresh' || Number(oddsCheck.official_total_count)!==120 || !Number.isFinite(age) || age>120 || Number(oddsCheck.missing_odds_count)>0){
+   if(!oddsResponse.ok || !oddsCheck.available || oddsCheck.freshness!=='fresh' || Number(oddsCheck.official_total_count)!==120 || !Number.isFinite(age) || age>180 || Number(oddsCheck.missing_odds_count)>0){
      currentOddsFresh=false;currentOddsCapturedAt=null;setOddsCapturedAt(null,'最新オッズ未確認');
      const reason=oddsCheck.warning||oddsCheck.detail||('確認点数 '+(oddsCheck.official_total_count??0)+'/120点・経過 '+(Number.isFinite(age)?age+'秒':'不明'));
      const dateDebug='\n指定日：'+(oddsCheck.requested_date||dateKey)+'／サーバー日付：'+(oddsCheck.server_date||'未返却');
@@ -2554,9 +2554,9 @@ async function refreshFundOdds(){
    const count=Object.keys(valid).length;
    const closing=data.odds_phase==='closing'||data.freshness==='closing';
    const age=Number(data.age_seconds);
-   const fresh=!closing&&Boolean(data.available)&&data.freshness==='fresh'&&count===120&&Number.isFinite(age)&&age>=0&&age<=120;
+   const fresh=!closing&&Boolean(data.available)&&data.freshness==='fresh'&&count===120&&Number.isFinite(age)&&age>=0&&age<=180;
    if(!response.ok||!fresh){
-     const reason=closing?'締切時オッズは投票用の最新オッズではありません。':(data.warning||'BOATERS配信元の更新時刻が120秒以内と確認できません。');
+     const reason=closing?'締切時オッズは投票用の最新オッズではありません。':(data.warning||'BOATERS配信元の更新時刻が180秒以内と確認できません。');
      setFundOddsTimes(data,closing?'closing':'unknown');
      rows.forEach(row=>{const oddInput=row.querySelector('.fund-odd');if(oddInput)oddInput.value='';});
      const combined=document.getElementById('fundOdds');if(combined)combined.value='';
