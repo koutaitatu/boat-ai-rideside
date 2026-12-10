@@ -788,7 +788,7 @@ function renderRaceDeadline(closedAt){
   const node=document.getElementById('currentRaceDeadline');
   if(raceDeadlineTimer){clearInterval(raceDeadlineTimer);raceDeadlineTimer=null}
   if(!node)return;
-  if(!closedAt){node.textContent='締切時刻：未取得';return}
+  if(!closedAt){aiPreviewDeadlineMs=null;node.textContent='締切時刻：未取得';return}
   let raw=String(closedAt).trim();
   if (/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}/.test(raw))raw=raw.replace(' ','T');
   if (!/(Z|[+-]\d{2}:?\d{2})$/.test(raw))raw+='+09:00';
@@ -1579,7 +1579,7 @@ function syncAiPreviewAutoRefresh(){
       const saved=lastRideSideFundData;
       const sameSavedRace=saved&&String(saved.venue).padStart(2,'0')===String(venue).padStart(2,'0')
         &&Number(saved.race_no)===Number(race)
-        &&String(saved.race_date||'')===String(date);
+        &&String(saved.race_date||'').replaceAll('-','')===String(date).replaceAll('-','');
       if(sameSavedRace){
         const button=document.getElementById('createAiPredictionButton');
         if(button&&!button.disabled){
