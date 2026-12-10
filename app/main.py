@@ -45,8 +45,10 @@ _auto_prediction_task = None
 _auto_prediction_last_import_date = None
 auto_prediction_status = {
     "running": False, "date": None, "last_scan_at": None,
-    "venues_checked": 0, "scheduled_races_found": 0, "races_checked": 0, "predictions_saved": 0,
-    "already_saved": 0, "waiting_preview": 0, "unknown_schedule": 0, "results_fetched": 0,
+    "venues_checked": 0, "race_items_seen": 0, "result_races_skipped": 0,
+    "past_deadline_skipped": 0, "future_races": 0, "scheduled_races_found": 0,
+    "races_checked": 0, "predictions_saved": 0, "already_saved": 0,
+    "waiting_preview": 0, "unknown_schedule": 0, "race_samples": [], "results_fetched": 0,
     "last_result_check_at": None, "errors": [], "daily_import": "未実行",
 }
 
@@ -76,8 +78,10 @@ async def _auto_prediction_worker():
         date_key = now.strftime("%Y%m%d")
         auto_prediction_status.update({
             "running": True, "date": date_key, "last_scan_at": now.isoformat(timespec="seconds"),
-            "venues_checked": 0, "scheduled_races_found": 0, "races_checked": 0, "predictions_saved": 0,
-            "already_saved": 0, "waiting_preview": 0, "unknown_schedule": 0, "results_fetched": 0,
+            "venues_checked": 0, "race_items_seen": 0, "result_races_skipped": 0,
+            "past_deadline_skipped": 0, "future_races": 0, "scheduled_races_found": 0,
+            "races_checked": 0, "predictions_saved": 0, "already_saved": 0,
+            "waiting_preview": 0, "unknown_schedule": 0, "race_samples": [], "results_fetched": 0,
             "last_result_check_at": None, "errors": [],
         })
         try:
@@ -91,14 +95,32 @@ async def _auto_prediction_worker():
                     race_list = await provider.get_venue_races(str(venue_no), date_key)
                     auto_prediction_status["venues_checked"] += 1
                     for race_item in race_list.get("races") or []:
+                        auto_prediction_status["race_items_seen"] += 1
                         race_no = int(race_item.get("race_no") or 0)
-                        if race_no not in range(1, 13) or race_item.get("has_result"):
+                        if race_no not in range(1, 13):
+                            continue
+                        if race_item.get("has_result"):
+                            auto_prediction_status["result_races_skipped"] += 1
                             continue
                         deadline = _parse_race_deadline(race_item.get("closed_at"), now.date())
                         if deadline is None:
                             auto_prediction_status["unknown_schedule"] += 1
-                            continue
-                        if deadline <= now:
+                            reason = "締切時刻不明"
+                        elif deadline <= now:
+                            auto_prediction_status["past_deadline_skipped"] += 1
+                            reason = "締切経過"
+                        else:
+                            auto_prediction_status["future_races"] += 1
+                            reason = "締切前"
+                        if len(auto_prediction_status["race_samples"]) < 12:
+                            auto_prediction_status["race_samples"].append({
+                                "venue": venue_no, "race_no": race_no,
+                                "closed_at": race_item.get("closed_at"),
+                                "has_preview": bool(race_item.get("has_preview")),
+                                "has_result": bool(race_item.get("has_result")),
+                                "classification": reason,
+                            })
+                        if deadline is None or deadline <= now:
                             continue
                         auto_prediction_status["scheduled_races_found"] += 1
                         # Scan every remaining race today, not only the next 35 minutes.
