@@ -897,7 +897,7 @@ async def import_safari_odds(request: Request):
     # watch for all six possible heads. Safari can then be closed; the worker
     # refreshes only from independent public feeds and records their freshness.
     watch = odds_watchlist.get(watch_key)
-    watch_persisted = False
+    watch_to_save = None
     if len(clean_odds) == 120 and race_date == today:
         watch = {
             "heads": [1, 2, 3, 4, 5, 6],
@@ -906,11 +906,25 @@ async def import_safari_odds(request: Request):
             "last_error": None,
         }
         odds_watchlist[watch_key] = watch
-        watch_persisted = bool(provider.save_odds_watch(race_date, venue, race_no, watch))
+        watch_to_save = watch
     elif watch and race_date == today:
         # Preserve only a genuine background refresh success timestamp.
-        watch_persisted = bool(provider.save_odds_watch(race_date, venue, race_no, watch))
-    snapshot_saved = bool(provider.save_odds_snapshot(race_date, venue, race_no, snapshot_record))
+        watch_to_save = watch
+    # These writes use independent DB connections. Run them concurrently in
+    # worker threads so PostgreSQL connection latency does not serialize the
+    # user's odds-import response or block the FastAPI event loop.
+    if watch_to_save is not None:
+        watch_persisted, snapshot_saved = await asyncio.gather(
+            asyncio.to_thread(provider.save_odds_watch, race_date, venue, race_no, watch_to_save),
+            asyncio.to_thread(provider.save_odds_snapshot, race_date, venue, race_no, snapshot_record),
+        )
+        watch_persisted = bool(watch_persisted)
+        snapshot_saved = bool(snapshot_saved)
+    else:
+        watch_persisted = False
+        snapshot_saved = bool(await asyncio.to_thread(
+            provider.save_odds_snapshot, race_date, venue, race_no, snapshot_record
+        ))
     return {"accepted": True, "venue": venue, "race_no": race_no,
             "date": race_date, "priced_ticket_count": len(clean_odds), "fetched_at": now,
             "odds_phase": effective_phase, "odds_updated_at": effective_race_odds_at,
