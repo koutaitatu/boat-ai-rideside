@@ -2337,7 +2337,8 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
 
     def get_prediction_performance(self, race_date: str | None = None):
         status = self.get_race_result_storage_status()
-        status.update({"predictions_saved": 0, "evaluated_races": 0, "head_hits": 0, "head_hit_rate": None,
+        status.update({"predictions_saved": 0, "manual_predictions_saved": 0, "auto_predictions_saved": 0,
+                       "legacy_predictions": 0, "evaluated_races": 0, "head_hits": 0, "head_hit_rate": None,
                        "head_candidate_hits": 0, "head_candidate_hit_rate": None, "rideside_hits": 0, "rideside_hit_rate": None})
         if not self._db_available:
             return status
@@ -2364,6 +2365,13 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     status["saved_races"] = db.execute(
                         "SELECT COUNT(*) FROM race_results WHERE race_date=?", (str(race_date),)
                     ).fetchone()[0]
+                source_filter = " WHERE race_date=?" if race_date is not None else ""
+                source_params = (str(race_date),) if race_date is not None else ()
+                source_rows = db.execute(
+                    "SELECT prediction_source, COUNT(*) FROM race_predictions" + source_filter + " GROUP BY prediction_source",
+                    source_params,
+                ).fetchall()
+                source_counts = {str(row[0] or "legacy"): int(row[1]) for row in source_rows}
                 # Older predictions may have a combined_odds value but no
                 # stake_tier label. Derive the historical tier from the saved
                 # odds so the audit section does not silently appear empty.
@@ -2413,8 +2421,11 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                         head_totals[selected_head]["selected"] += 1
                         if winner == selected_head:
                             head_totals[selected_head]["wins"] += 1
-            status.update({"predictions_saved": int(pred), "evaluated_races": int(evaluated),
-                "head_hits": int(hits), "head_hit_rate": round(hits / evaluated * 100, 1) if evaluated else None,
+            status.update({"predictions_saved": int(pred),
+                "manual_predictions_saved": source_counts.get("manual", 0),
+                "auto_predictions_saved": source_counts.get("auto", 0),
+                "legacy_predictions": source_counts.get("legacy", 0),
+                "evaluated_races": int(evaluated), "head_hits": int(hits), "head_hit_rate": round(hits / evaluated * 100, 1) if evaluated else None,
                 "head_candidate_hits": int(candidate_hits),
                 "head_candidate_hit_rate": round(candidate_hits / evaluated * 100, 1) if evaluated else None,
                 "rideside_hits": int(rideside_hits),
