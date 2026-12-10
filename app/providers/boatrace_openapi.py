@@ -1575,7 +1575,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         except (sqlite3.Error, TypeError, ValueError):
             return False
 
-    def save_race_prediction(self, race, ranking, scenarios, heads=None, combined_odds=None, stake_tier=None, feature_evidence=None, prediction_source="manual")
+    def save_race_prediction(self, race, ranking, scenarios, heads=None, combined_odds=None, stake_tier=None, feature_evidence=None, prediction_source="manual"):
         if not self._db_available:
             return False
         race_date = getattr(race, "race_date", None) or datetime.now(ZoneInfo("Asia/Tokyo")).strftime("%Y%m%d")
