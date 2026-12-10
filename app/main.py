@@ -1460,6 +1460,90 @@ def historical_prediction_backtest_status():
     return _historical_backtest_status
 
 
+@app.get("/api/history/backtest/analysis")
+def historical_prediction_backtest_analysis(
+    race_date: str = Query(..., pattern=r"^\\d{8}$"),
+):
+    """Read-only breakdown of saved reference-backtest races."""
+    try:
+        datetime.strptime(race_date, "%Y%m%d")
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail="日付が正しくありません。") from exc
+    if not getattr(provider, "_db_available", False):
+        raise HTTPException(status_code=503, detail="履歴DBに接続できません。")
+    with provider._db_connect() as db:
+        rows = db.execute(
+            """SELECT venue_code, race_no, ranking_json, heads_json,
+                      actual_order_json, head_hit, head_candidate_hit, rideside_hit
+               FROM race_backtest_predictions
+               WHERE race_date=?
+               ORDER BY CAST(venue_code AS INTEGER), race_no""",
+            (race_date,),
+        ).fetchall()
+
+    def decode_json(value, fallback):
+        try:
+            return json.loads(value) if value else fallback
+        except (TypeError, ValueError):
+            return fallback
+
+    def fresh_group(label):
+        return {
+            "label": label, "races": 0, "head_hits": 0,
+            "candidate_hits": 0, "rideside_hits": 0,
+        }
+
+    def finish_group(group):
+        count = group["races"]
+        group["head_hit_rate"] = round(group["head_hits"] * 100 / count, 1) if count else 0
+        group["candidate_hit_rate"] = round(group["candidate_hits"] * 100 / count, 1) if count else 0
+        group["rideside_hit_rate"] = round(group["rideside_hits"] * 100 / count, 1) if count else 0
+        return group
+
+    totals = fresh_group("全場")
+    venues = {}
+    predicted_heads = {}
+    misses = []
+    candidate_only_misses = []
+    for row in rows:
+        venue_code, race_no = str(row[0]), int(row[1])
+        ranking = decode_json(row[2], [])
+        heads = decode_json(row[3], [])
+        actual = decode_json(row[4], [])
+        head_hit, candidate_hit, rideside_hit = bool(row[5]), bool(row[6]), bool(row[7])
+        if not heads or not actual:
+            continue
+        top_head = str(heads[0])
+        venue_group = venues.setdefault(venue_code, fresh_group("場" + venue_code))
+        head_group = predicted_heads.setdefault(top_head, fresh_group(top_head + "号艇"))
+        for group in (totals, venue_group, head_group):
+            group["races"] += 1
+            group["head_hits"] += int(head_hit)
+            group["candidate_hits"] += int(candidate_hit)
+            group["rideside_hits"] += int(rideside_hit)
+        item = {
+            "venue_code": venue_code, "race_no": race_no,
+            "predicted_heads": heads, "actual_order": actual[:3],
+            "head_hit": head_hit, "head_candidate_hit": candidate_hit,
+            "rideside_hit": rideside_hit,
+        }
+        if not rideside_hit:
+            misses.append(item)
+        if candidate_hit and not rideside_hit:
+            candidate_only_misses.append(item)
+
+    return {
+        "date": race_date,
+        "source": "race_backtest_predictions",
+        "note": "参考バックテスト専用。正式成績・累計成績は変更しない読み取り専用集計です。",
+        "summary": finish_group(totals),
+        "by_venue": [finish_group(venues[key]) for key in sorted(venues, key=lambda x: int(x))],
+        "by_predicted_top_head": [finish_group(predicted_heads[key]) for key in sorted(predicted_heads, key=lambda x: int(x))],
+        "rideside_misses": misses,
+        "candidate_hit_but_rideside_miss": candidate_only_misses,
+    }
+
+
 @app.get("/api/history/official-k/backtest")
 def official_k_history_backtest(days: int = Query(default=90, ge=1, le=183)):
     try:
