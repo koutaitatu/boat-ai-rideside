@@ -567,7 +567,7 @@ async def import_safari_odds(request: Request):
     captured_at = captured_dt.isoformat(timespec="seconds")
     odds_phase = "closing" if payload.get("odds_phase") == "closing" else "live"
     odds_updated_raw = payload.get("odds_updated_at")
-    odds_updated_at = captured_at
+    odds_updated_at = None
     if isinstance(odds_updated_raw, str) and odds_updated_raw.strip():
         try:
             odds_updated_dt = datetime.fromisoformat(odds_updated_raw.replace("Z", "+00:00"))
@@ -702,19 +702,35 @@ def get_safari_imported_odds(
                 "live_fetched_at": selected_snapshot.get("live_fetched_at"),
                 "closing_fetched_at": selected_snapshot.get("closing_fetched_at"),
                 "requested_date": selected_date, "server_date": today}
+    # For live odds, freshness must use BOATERS' update timestamp, not local receipt time.
+    source_timestamp = (
+        selected_snapshot.get("closing_fetched_at") or selected_snapshot.get("fetched_at")
+        if odds_phase == "closing" else selected_snapshot.get("race_odds_at")
+    )
     try:
-        observed_dt = datetime.fromisoformat(str(fetched_at)) if fetched_at else None
-        if observed_dt and observed_dt.tzinfo is None:
-            observed_dt = observed_dt.replace(tzinfo=ZoneInfo("Asia/Tokyo"))
-        age_seconds = max(0, int((datetime.now(ZoneInfo("Asia/Tokyo")) - observed_dt).total_seconds())) if observed_dt else None
+        source_dt = datetime.fromisoformat(str(source_timestamp)) if source_timestamp else None
+        if source_dt and source_dt.tzinfo is None:
+            source_dt = source_dt.replace(tzinfo=ZoneInfo("Asia/Tokyo"))
+        source_age_raw = (datetime.now(ZoneInfo("Asia/Tokyo")) - source_dt).total_seconds() if source_dt else None
+        age_seconds = int(source_age_raw) if source_age_raw is not None else None
     except (TypeError, ValueError):
+        source_age_raw = None
         age_seconds = None
-    if len(odds_data) != 120 or age_seconds is None or (not historical and odds_phase != "closing" and age_seconds > 90):
+    try:
+        captured_dt = datetime.fromisoformat(str(fetched_at)) if fetched_at else None
+        if captured_dt and captured_dt.tzinfo is None:
+            captured_dt = captured_dt.replace(tzinfo=ZoneInfo("Asia/Tokyo"))
+        captured_age_seconds = max(0, int((datetime.now(ZoneInfo("Asia/Tokyo")) - captured_dt).total_seconds())) if captured_dt else None
+    except (TypeError, ValueError):
+        captured_age_seconds = None
+    source_fresh = source_age_raw is not None and -30 <= source_age_raw <= 90
+    if len(odds_data) != 120 or (not historical and odds_phase != "closing" and not source_fresh):
         return {"available": False, "stale": True, "age_seconds": age_seconds,
+                "source_age_seconds": age_seconds, "captured_age_seconds": captured_age_seconds,
                 "priced_ticket_count": 0, "official_total_count": len(odds_data),
                 "source": "BOATERS Safari連携", "odds": {},
                 "requested_date": selected_date, "server_date": today,
-                "warning": "最新120点の取得から90秒を超えています。資金配分には使用できません。"}
+                "warning": "BOATERS配信元の更新時刻から90秒超、または更新時刻不明です。受信時刻が新しくても資金配分には使用できません。"}
 
     candidates = candidate_tickets(heads)
     selected = {ticket: odds_data[ticket] for ticket in candidates if ticket in odds_data}
@@ -733,8 +749,10 @@ def get_safari_imported_odds(
         "fetched_at": fetched_at,
         "captured_at": fetched_at,
         "age_seconds": age_seconds,
+        "source_age_seconds": age_seconds,
+        "captured_age_seconds": captured_age_seconds,
         "freshness": "historical" if historical else ("closing" if odds_phase == "closing" else "fresh"),
-        "race_odds_at": (selected_snapshot.get("closing_fetched_at") if odds_phase == "closing" else selected_snapshot.get("race_odds_at")) or fetched_at,
+        "race_odds_at": (selected_snapshot.get("closing_fetched_at") if odds_phase == "closing" else selected_snapshot.get("race_odds_at")),
         "odds_phase": odds_phase,
         "source": str((snapshot or persisted or {}).get("source") or "Safari連携（取得元未記録）"),
         "candidate_count": len(candidates),
