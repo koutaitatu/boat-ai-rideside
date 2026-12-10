@@ -45,8 +45,8 @@ _auto_prediction_task = None
 _auto_prediction_last_import_date = None
 auto_prediction_status = {
     "running": False, "date": None, "last_scan_at": None,
-    "venues_checked": 0, "races_checked": 0, "predictions_saved": 0,
-    "already_saved": 0, "waiting_preview": 0, "results_fetched": 0,
+    "venues_checked": 0, "scheduled_races_found": 0, "races_checked": 0, "predictions_saved": 0,
+    "already_saved": 0, "waiting_preview": 0, "unknown_schedule": 0, "results_fetched": 0,
     "last_result_check_at": None, "errors": [], "daily_import": "未実行",
 }
 
@@ -76,8 +76,8 @@ async def _auto_prediction_worker():
         date_key = now.strftime("%Y%m%d")
         auto_prediction_status.update({
             "running": True, "date": date_key, "last_scan_at": now.isoformat(timespec="seconds"),
-            "venues_checked": 0, "races_checked": 0, "predictions_saved": 0,
-            "already_saved": 0, "waiting_preview": 0, "results_fetched": 0,
+            "venues_checked": 0, "scheduled_races_found": 0, "races_checked": 0, "predictions_saved": 0,
+            "already_saved": 0, "waiting_preview": 0, "unknown_schedule": 0, "results_fetched": 0,
             "last_result_check_at": None, "errors": [],
         })
         try:
@@ -95,7 +95,16 @@ async def _auto_prediction_worker():
                         if race_no not in range(1, 13) or race_item.get("has_result"):
                             continue
                         deadline = _parse_race_deadline(race_item.get("closed_at"), now.date())
-                        if deadline is None or deadline <= now or deadline > now + __import__("datetime").timedelta(minutes=35):
+                        if deadline is None:
+                            auto_prediction_status["unknown_schedule"] += 1
+                            continue
+                        if deadline <= now:
+                            continue
+                        auto_prediction_status["scheduled_races_found"] += 1
+                        # Scan every remaining race today, not only the next 35 minutes.
+                        # Wait for the official preview feed before saving a pre-race prediction.
+                        if not race_item.get("has_preview"):
+                            auto_prediction_status["waiting_preview"] += 1
                             continue
                         auto_prediction_status["races_checked"] += 1
                         if provider.has_saved_prediction(date_key, str(venue_no), race_no):
@@ -572,6 +581,11 @@ def diagnostic():
 @app.get("/api/preview-monitor/status")
 def preview_monitor_health():
     return preview_monitor_status
+
+
+@app.get("/api/auto-prediction/status")
+def auto_prediction_health():
+    return auto_prediction_status
 
 
 @app.get("/api/health")
