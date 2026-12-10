@@ -81,7 +81,7 @@ async def _auto_prediction_worker():
             "venues_checked": 0, "race_items_seen": 0, "result_races_skipped": 0,
             "past_deadline_skipped": 0, "future_races": 0, "scheduled_races_found": 0,
             "races_checked": 0, "predictions_saved": 0, "already_saved": 0,
-            "waiting_preview": 0, "unknown_schedule": 0, "race_samples": [], "results_fetched": 0,
+            "waiting_preview": 0, "unknown_schedule": 0, "race_samples": [], "venue_progress": [], "results_fetched": 0,
             "last_result_check_at": None, "errors": [],
         })
         try:
