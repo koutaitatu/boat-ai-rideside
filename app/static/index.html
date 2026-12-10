@@ -2193,7 +2193,7 @@ function renderRacerPhotoGrid(boats,meetingStats=null){
     const rawSt=String(item.start_timing||'').trim();
     const stLabel=!rawSt?'ST —':('ST '+(rawSt.startsWith('F')?rawSt:(rawSt.startsWith('.')?'0'+rawSt:rawSt)));
     return esc(date+' '+(item.race_no?Number(item.race_no)+'R':'—R')+'｜'+courseLabel+'→'+finishLabel+'｜'+stLabel);
-   }).join('<br>'):(meetingStats?.refreshing?'直近7日分の公式Kデータを補完中…':(meetingStats?.checked?'直近7日間に同場の出走履歴なし':'公式K未取得'));
+   }).join('<br>'):(meetingStats?.refreshing?'直近7日分の公式Kデータを補完中…':(meetingStats?.checked?'直近7日分を確認しましたが該当記録なし（公開データ未取得の可能性あり）':'公式K未取得'));
    return '<article class="racer-compare-card">'+
     '<div class="racer-compare-lane"><span style="background:'+laneColors[lane-1]+';color:'+laneText[lane-1]+'">'+lane+'</span></div>'+
     '<div class="racer-compare-content"><div class="racer-compare-main">'+
