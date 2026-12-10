@@ -115,8 +115,8 @@ class _BoatersTableParser(HTMLParser):
                 }
         return output
 
-    def preview_fields(self):
-        """Extract BOATERS last-minute exhibition and start data from labeled tables."""
+    def preview_fields(self, racer_names=None):
+        """Extract BOATERS last-minute exhibition and start data from tables and racer-card layouts."""
         import re
 
         def lane_number(value):
@@ -181,6 +181,63 @@ class _BoatersTableParser(HTMLParser):
                     if tilt is not None:
                         item["tilt_adjustment"] = tilt
             break
+
+        # BOATERS' current last-minute page uses racer-card/div layouts on mobile.
+        # Those cards are visible to the browser but are not represented as <tr>/<td>,
+        # so anchor each card to the six racer names from the race card.
+        if racer_names and len(racer_names) == 6:
+            page_text = " ".join(" ".join(self.text_parts).split())
+            page_text = page_text.translate(str.maketrans("０１２３４５６７８９", "0123456789"))
+            markers = []
+            for lane, name in enumerate(racer_names, 1):
+                normalized_name = " ".join(str(name or "").split())
+                if not normalized_name:
+                    continue
+                pattern = r"\\s*".join(re.escape(part) for part in normalized_name.split())
+                match = re.search(pattern, page_text)
+                if match:
+                    markers.append((match.start(), match.end(), lane))
+            markers.sort()
+            for index, (start, end, lane) in enumerate(markers):
+                stop = markers[index + 1][0] if index + 1 < len(markers) else len(page_text)
+                block = page_text[end:stop]
+                item = result[str(lane)]
+                # Exhibition times are the only 5.50-8.50 second values in a
+                # racer card; weight (kg) and tilt are deliberately not confused.
+                if item.get("exhibition_time") is None:
+                    candidates = [
+                        float(value) for value in re.findall(r"(?<![0-9.])([0-9]+\\.[0-9]{1,2})(?![0-9])", block)
+                        if 5.50 <= float(value) <= 8.50
+                    ]
+                    if candidates:
+                        item["exhibition_time"] = candidates[0]
+                if item.get("weight") is None:
+                    weight_match = re.search(r"([0-9]{2}(?:\\.[0-9])?)\\s*kg", block, re.IGNORECASE)
+                    if weight_match:
+                        item["weight"] = float(weight_match.group(1))
+
+        # The mobile start-information graphic is also rendered without table rows.
+        # Read ST-only text nodes in lane order, but require all six values so a
+        # partial/ambiguous graphic can never shift one boat's ST onto another.
+        if not any(values.get("start_timing") is not None for values in result.values()):
+            text_parts = [
+                str(part).strip().upper().translate(str.maketrans("０１２３４５６７８９", "0123456789"))
+                for part in self.text_parts
+            ]
+            st_header = next((i for i, part in enumerate(text_parts) if part == "ST"), None)
+            if st_header is not None:
+                st_tokens = []
+                for part in text_parts[st_header + 1:]:
+                    token = part.replace(" ", "")
+                    if re.fullmatch(r"F?\\.?[0-9]{1,2}", token):
+                        st_tokens.append(token)
+                        if len(st_tokens) == 6:
+                            break
+                if len(st_tokens) == 6:
+                    for lane, token in enumerate(st_tokens, 1):
+                        value = start_value(token)
+                        if value is not None:
+                            result[str(lane)]["start_timing"] = value
 
         for header_index, row in enumerate(self.rows):
             labels = [str(cell).strip() for cell in row]
@@ -3322,7 +3379,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             )
             return {}, diagnostics
 
-    async def _load_boaters_preview(self, venue: str, race_no: int, race_date: str | None = None):
+    async def _load_boaters_preview(self, venue: str, race_no: int, race_date: str | None = None, racer_names=None):
         """Fallback for live preview fields when the public JSON feed is incomplete."""
         try:
             stadium_no = int(venue)
@@ -3342,7 +3399,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 response.raise_for_status()
             parser = _BoatersTableParser()
             parser.feed(response.text)
-            return parser.preview_fields()
+            return parser.preview_fields(racer_names=racer_names)
         except (httpx.HTTPError, ValueError, TypeError) as exc:
             logger.warning("BOATERS_PREVIEW_UNAVAILABLE venue=%s race=%s error=%s",
                            venue, race_no, type(exc).__name__)
@@ -3358,7 +3415,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         # These two independent BOATERS lookups used to run one after another.
         # Run them concurrently so a slow preview request does not delay entry stats.
         boaters_racers, boaters_entry_stats = await asyncio.gather(
-            self._load_boaters_preview(venue, race_no, race_date),
+            self._load_boaters_preview(venue, race_no, race_date, [boat.racer for boat in race.boats]),
             self._load_boaters_entry_stats(
                 venue, race_no, race_date, [boat.racer for boat in race.boats]
             ),
