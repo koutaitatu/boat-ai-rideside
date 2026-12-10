@@ -2043,7 +2043,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             query += " AND p.race_date=?"
             params.append(str(race_date))
         query += " ORDER BY p.race_date DESC, p.venue_code, p.race_no LIMIT ?"
-        params.append(max(1, min(int(limit), 200)))
+        params.append(max(1, min(int(limit), 288)))
         with self._db_connect() as db:
             rows = db.execute(query, params).fetchall()
 
@@ -2126,7 +2126,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 query += " WHERE p.race_date=?"
                 params.append(str(race_date))
             query += " ORDER BY p.race_date DESC, p.venue_code, p.race_no LIMIT ?"
-            params.append(max(1, min(int(limit), 200)))
+            params.append(max(1, min(int(limit), 288)))
             with self._db_connect() as db:
                 db.row_factory = sqlite3.Row
                 rows = db.execute(query, params).fetchall()
