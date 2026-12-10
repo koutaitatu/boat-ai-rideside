@@ -804,9 +804,21 @@ function switchMainTab(name){
   if(name!=="ai")stopAiPreviewAutoRefresh();
   if(name==="ai")syncAiPreviewAutoRefresh();
   if(name==="odds"){
-    // Fetch as soon as the odds tab opens, then refresh while this tab remains active.
-    loadOdds(true);
-    oddsAutoRefreshTimer=setInterval(()=>loadOdds(true),30000);
+    // Make the tab action observable immediately, then start retrieval independently
+    // of the tab animation/scroll and keep the 30-second refresh while it stays open.
+    const oddsStatusNode=document.getElementById("oddsStatus");
+    if(oddsStatusNode)oddsStatusNode.textContent="オッズタブを開きました。自動取得を開始します…";
+    setTimeout(()=>{
+      if(document.querySelector('[data-panel="odds"]')?.hidden===false){
+        loadOdds(true).catch(error=>{
+          const node=document.getElementById("oddsStatus");
+          if(node)node.textContent="自動取得を開始できませんでした："+(error?.message||String(error));
+        });
+      }
+    },0);
+    oddsAutoRefreshTimer=setInterval(()=>{
+      if(document.querySelector('[data-panel="odds"]')?.hidden===false)loadOdds(true);
+    },30000);
   }else if(name==="funds"){
     // Keep the funding form's odds synchronized without changing entered stakes.
     refreshFundOdds();
