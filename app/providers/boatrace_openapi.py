@@ -385,7 +385,16 @@ class _BoatersTableParser(HTMLParser):
                 continue
             if payout <= 0:
                 continue
-            return {"combination": combo, "payout_per_100": payout}
+            popularity = None
+            for cell in reversed(row):
+                match = re.fullmatch(r"\s*(\d+)\s*", str(cell))
+                if match:
+                    rank = int(match.group(1))
+                    if 1 <= rank <= 120:
+                        popularity = rank
+                    break
+            return {"combination": combo, "payout_per_100": payout,
+                    "popularity": popularity}
         return None
 
 
@@ -2539,6 +2548,56 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     return payload
             except (sqlite3.Error, ValueError, TypeError):
                 pass
+
+        # Prefer BOATERS' published result table for the exact popularity rank.
+        # This avoids consuming the very limited third-party popularity API quota.
+        slug = BOATERS_SLUGS.get(stadium_no)
+        if slug:
+            date_label = f"{race_date[:4]}-{race_date[4:6]}-{race_date[6:]}"
+            boaters_url = f"https://boaters-boatrace.com/race/{slug}/{date_label}/{number}R/race-result"
+            try:
+                async with httpx.AsyncClient(
+                    timeout=min(self.timeout, 10.0), follow_redirects=True,
+                    headers={"User-Agent": "Mozilla/5.0 KRESTIVA-AI"}
+                ) as client:
+                    response = await client.get(boaters_url)
+                if response.status_code == 200:
+                    parser = _BoatersTableParser()
+                    parser.feed(response.text)
+                    trifecta = parser.trifecta_payout()
+                    if trifecta and trifecta.get("popularity"):
+                        payload = {
+                            "date": race_date, "stadium_number": stadium_no,
+                            "number": number,
+                            "payouts": {"trifecta": [{
+                                "combination": trifecta["combination"],
+                                "payout": trifecta["payout_per_100"],
+                                "popularity": trifecta["popularity"],
+                            }]},
+                            "source": "BOATERS result page",
+                            "source_url": boaters_url,
+                        }
+                        self._result_popularity_cache[key] = payload
+                        if self._db_available:
+                            try:
+                                with self._db_connect() as db:
+                                    db.execute("""
+                                        INSERT INTO race_popularity_cache
+                                        (race_date,venue_code,race_no,payload_json,source,collected_at)
+                                        VALUES (?,?,?,?,?,?)
+                                        ON CONFLICT(race_date,venue_code,race_no) DO UPDATE SET
+                                        payload_json=excluded.payload_json,source=excluded.source,
+                                        collected_at=excluded.collected_at
+                                    """, (race_date, str(stadium_no), number,
+                                          json.dumps(payload, ensure_ascii=False),
+                                          "BOATERS", datetime.now(ZoneInfo("Asia/Tokyo")).isoformat()))
+                            except (sqlite3.Error, TypeError, ValueError):
+                                pass
+                        return payload
+            except (httpx.HTTPError, ValueError, TypeError) as exc:
+                logger.warning("BOATERS_RESULT_POPULARITY_UNAVAILABLE venue=%s race=%s error=%s",
+                               stadium_no, number, type(exc).__name__)
+
         async with self._result_popularity_lock:
             cached=self._result_popularity_cache.get(key)
             if cached:
