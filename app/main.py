@@ -259,7 +259,7 @@ async def _send_web_push_notification(payload):
                 subscription_info=subscription,
                 data=json.dumps(payload, ensure_ascii=False),
                 vapid_private_key=private_key,
-                vapid_claims={"sub": os.getenv("VAPID_SUBJECT", "mailto:notifications@example.com")},
+                vapid_claims={"sub": os.getenv("VAPID_SUBJECT", "https://boat-ai-rideside.onrender.com")},
                 ttl=1800,
             )
         except WebPushException as exc:
