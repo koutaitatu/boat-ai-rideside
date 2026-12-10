@@ -193,7 +193,7 @@ class _BoatersTableParser(HTMLParser):
                 normalized_name = " ".join(str(name or "").split())
                 if not normalized_name:
                     continue
-                pattern = r"\\s*".join(re.escape(part) for part in normalized_name.split())
+                pattern = r"\s*".join(re.escape(part) for part in normalized_name.split())
                 match = re.search(pattern, page_text)
                 if match:
                     markers.append((match.start(), match.end(), lane))
@@ -206,13 +206,13 @@ class _BoatersTableParser(HTMLParser):
                 # racer card; weight (kg) and tilt are deliberately not confused.
                 if item.get("exhibition_time") is None:
                     candidates = [
-                        float(value) for value in re.findall(r"(?<![0-9.])([0-9]+\\.[0-9]{1,2})(?![0-9])", block)
+                        float(value) for value in re.findall(r"(?<![0-9.])([0-9]+\.[0-9]{1,2})(?![0-9])", block)
                         if 5.50 <= float(value) <= 8.50
                     ]
                     if candidates:
                         item["exhibition_time"] = candidates[0]
                 if item.get("weight") is None:
-                    weight_match = re.search(r"([0-9]{2}(?:\\.[0-9])?)\\s*kg", block, re.IGNORECASE)
+                    weight_match = re.search(r"([0-9]{2}(?:\.[0-9])?)\s*kg", block, re.IGNORECASE)
                     if weight_match:
                         item["weight"] = float(weight_match.group(1))
 
@@ -229,7 +229,7 @@ class _BoatersTableParser(HTMLParser):
                 st_tokens = []
                 for part in text_parts[st_header + 1:]:
                     token = part.replace(" ", "")
-                    if re.fullmatch(r"F?\\.?[0-9]{1,2}", token):
+                    if re.fullmatch(r"(?:F?\.[0-9]{1,2}|F[0-9]{1,2})", token):
                         st_tokens.append(token)
                         if len(st_tokens) == 6:
                             break
