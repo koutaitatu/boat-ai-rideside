@@ -1729,14 +1729,18 @@ async function loadOdds(skipHeadSelection=false){
   const watchVenue=Number(document.getElementById('venue').value);
   const watchRace=Number(document.getElementById('race').value);
   const watchDate=(document.getElementById('raceDate').value||localDateString()).replaceAll('-','');
-  // Register server-side monitoring before fetching odds, even if the first fetch fails.
-  try{
-    await fetch('/api/odds/background-watch',{method:'POST',headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({date:watchDate,venue:watchVenue,race_no:watchRace,heads:selected})});
-  }catch(_watchError){}
+  // Show progress immediately; a stalled monitor-registration request must not block odds retrieval.
   oddsFetchInProgress=true;
   const status=document.getElementById('oddsStatus');
   status.textContent='サーバーから3連単オッズを自動取得中...';
+  // Monitoring is best-effort and must never hold up the primary odds request.
+  const watchController=new AbortController();
+  const watchTimer=setTimeout(()=>watchController.abort(),4000);
+  try{
+    await fetch('/api/odds/background-watch',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({date:watchDate,venue:watchVenue,race_no:watchRace,heads:selected}),
+      signal:watchController.signal});
+  }catch(_watchError){}finally{clearTimeout(watchTimer)}
   const params=new URLSearchParams();
   selected.forEach(h=>params.append('heads',String(h)));
   params.set('race_date',watchDate);
