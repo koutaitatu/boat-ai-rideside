@@ -2113,7 +2113,8 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     "result_payouts_trifecta": (
                         (result_payload.get("payouts") or {}).get("trifecta")
                         if isinstance(result_payload, dict) and isinstance(result_payload.get("payouts"), dict)
-                        else None
+                        else (((result_payload.get("result") or {}).get("payouts") or {}).get("trifecta")
+                              if isinstance(result_payload, dict) and isinstance(result_payload.get("result"), dict) else None)
                     )
                 })
         except (sqlite3.Error, ValueError, TypeError):
