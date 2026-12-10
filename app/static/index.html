@@ -3199,6 +3199,8 @@ const startupDate=startupParams.get('date');
 const startupVenue=Number(startupParams.get('venue'));
 const startupRace=Number(startupParams.get('race'));
 const hasStartupRace=!!startupDate&&startupDate.length===10&&startupDate[4]==='-'&&startupDate[7]==='-'&&Number.isInteger(Number(startupDate.slice(0,4)))&&Number(startupDate.slice(5,7))>=1&&Number(startupDate.slice(5,7))<=12&&Number(startupDate.slice(8,10))>=1&&Number(startupDate.slice(8,10))<=31&&startupVenue>=1&&startupVenue<=24&&startupRace>=1&&startupRace<=12;
+// Only a complete BOATERS race handoff may open directly on the odds tab.
+const startupInitialTab=hasStartupRace&&startupTab==='odds'?'odds':'race';
 // A valid handoff URL always wins over a previous localStorage selection.
 if(!hasStartupRace)restoreSelectedRaceState();
 function applyStartupHandoff(){
@@ -3227,10 +3229,10 @@ window.__boatAiBootMessage?.("画面準備完了。レース情報を取得し�
   await refreshRaceData();
   // Re-apply only the UI selection after loading; do not trigger another venue fetch.
   if(hasStartupRace)applyStartupHandoff();
-  switchMainTab(startupTab==='odds'?'odds':'race');
+  switchMainTab(startupInitialTab);
  }catch(error){
   window.__boatAiBootMessage?.("レース一覧の読み込みエラー："+(error.message||error),true);
-  switchMainTab(startupTab==='odds'?'odds':'race');
+  switchMainTab(startupInitialTab);
  }
 })();
 const bulkStatus=document.getElementById("bulkResultsStatus");
