@@ -600,7 +600,7 @@ body.venue-picker-open{overflow:hidden}
 <p class="muted" id="bookmarkletStatus">コード欄を長押ししてコピーしてください。</p>
 <label for="odds">手動入力（通常は不要）</label>
 <textarea id="odds" rows="4" style="width:100%;box-sizing:border-box;padding:10px;border:1px solid #ccd5e2;border-radius:8px;font:14px monospace" placeholder="4-5-1=8.2&#10;4-6-2=12.5"></textarea></details>
-<div class="actions" id="oddsAutoActions"><button class="secondary" onclick="openOfficialOddsPage()">BOATERSを開く</button><button class="secondary" id="checkLatestOddsButton" onclick="refreshOddsNow()">受信した最新120点を反映</button><button class="secondary" onclick="clearOdds()">オッズ入力をクリア</button></div><p class="muted">最新オッズを取り込む手順：①「BOATERSを開く」で選択中の日付・競艇場・レースの3連単オッズ画面を開きます。②iPhoneのホーム画面版から開いた簡易ブラウザではSafariのお気に入りが使えない場合があります。その場合はBOATERS画面の共有アイコンから「Safariで開く」を選びます。③Safariのお気に入り「オッズ取込」を実行して120点を送信します。④KRESTIVA AIへ戻り「受信した最新120点を反映」を押します。120/120点と取得時刻を確認できた場合だけ反映します。サーバー自動取得は補助機能で、失敗してもSafari連携で受信した最新120点は別に確認します。取得失敗・180秒超過・更新時刻不明のデータは資金配分に使用しません。投票直前にはBOATERSの表示を再確認してください。</p>
+<div class="actions" id="oddsAutoActions"><button class="secondary" onclick="openOfficialOddsPage()">BOATERSを開く</button><button class="secondary" id="checkLatestOddsButton" onclick="refreshOddsNow()">受信した最新120点を反映</button><button class="secondary" onclick="clearOdds()">オッズ入力をクリア</button></div><p class="muted">最新オッズを取り込む手順：①「BOATERSを開く」で選択中の日付・競艇場・レースの3連単オッズ画面を開きます。②Safariのお気に入り「オッズ取込」を実行して120点を送信します。③KRESTIVA AIを別タブで開くと、保存済み120点を自動で確認して反映します。自動確認は最大4回行います。反映ボタンは自動確認に失敗した場合だけ使用してください。サーバー自動取得は補助機能で、失敗してもSafari連携で受信した最新120点は別に確認します。取得失敗・180秒超過・更新時刻不明のデータは資金配分に使用しません。投票直前にはBOATERSの表示を再確認してください。</p>
 <p class="muted" id="oddsStatus">自動取得モードです。必要なら手動入力に切り替えられます。</p>
 <p class="muted" id="oddsCapturedAt" style="margin:6px 0 10px;padding:9px 12px;background:#eef3fb;border-radius:9px;color:#234675;font-weight:700">取得時刻：未取得</p>
 <section id="oddsBoard" class="odds-board" hidden>
@@ -990,6 +990,26 @@ let oddsBoardSort='normal';
 let oddsAutoRefreshTimer=null;
 let fundOddsRefreshTimer=null;
 let fundOddsFetchInProgress=false;
+let oddsAutoRetryInProgress=false;
+async function autoLoadOddsWithRetry(){
+  if(oddsAutoRetryInProgress)return;
+  oddsAutoRetryInProgress=true;
+  try{
+    for(let attempt=1;attempt<=4;attempt++){
+      const status=document.getElementById("oddsStatus");
+      if(status)status.textContent=attempt===1
+        ?"保存済みSafariオッズを自動確認中…"
+        :"Safari連携データを再確認中…（"+attempt+"/4）";
+      const ok=await loadOdds(true);
+      if(ok)return;
+      if(attempt<4)await new Promise(resolve=>setTimeout(resolve,1800));
+    }
+    const status=document.getElementById("oddsStatus");
+    if(status)status.textContent+=" 自動確認を4回行いました。BOATERS側の保存完了表示を確認してください。必要な場合だけ手動ボタンで再確認できます。";
+  }finally{
+    oddsAutoRetryInProgress=false;
+  }
+}
 function switchMainTab(name){
   document.querySelectorAll(".main-tab").forEach(button=>button.classList.toggle("active",button.dataset.tab===name));
   document.querySelectorAll("[data-panel]").forEach(panel=>{panel.hidden=panel.dataset.panel!==name});
@@ -998,15 +1018,15 @@ function switchMainTab(name){
   if(name!=="ai")stopAiPreviewAutoRefresh();
   if(name==="ai")syncAiPreviewAutoRefresh();
   if(name==="odds"){
-    // Make the tab action observable immediately, then start retrieval independently
-    // of the tab animation/scroll and keep the 30-second refresh while it stays open.
+    // Automatically load the Safari snapshot on tab entry, retrying briefly
+    // in case the just-opened AI tab reaches the server before persistence is visible.
     const oddsStatusNode=document.getElementById("oddsStatus");
-    if(oddsStatusNode)oddsStatusNode.textContent="オッズタブを開きました。自動取得を開始します…";
+    if(oddsStatusNode)oddsStatusNode.textContent="Safari連携の最新120点を自動確認しています…";
     setTimeout(()=>{
       if(document.querySelector('[data-panel="odds"]')?.hidden===false){
-        loadOdds(true).catch(error=>{
+        autoLoadOddsWithRetry().catch(error=>{
           const node=document.getElementById("oddsStatus");
-          if(node)node.textContent="自動取得を開始できませんでした："+(error?.message||String(error));
+          if(node)node.textContent="自動取得に失敗しました："+(error?.message||String(error));
         });
       }
     },0);
