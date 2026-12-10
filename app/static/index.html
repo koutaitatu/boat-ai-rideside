@@ -332,6 +332,39 @@ body.venue-picker-open{overflow:hidden}
  .entry-table thead th{font-size:9px}
 }
 
+
+/* Mobile-first compact racer comparison cards */
+.racer-compare-list{display:grid;gap:8px;width:100%;min-width:0}
+.racer-compare-card{display:grid;grid-template-columns:34px minmax(0,1fr);gap:9px;padding:9px;background:#fff;border:1px solid #dfe5ee;border-radius:12px;min-width:0}
+.racer-compare-lane{display:flex;align-items:flex-start;justify-content:center;padding-top:2px}
+.racer-compare-lane span{display:flex;width:30px;height:34px;align-items:center;justify-content:center;border-radius:7px;font-size:16px;font-weight:900}
+.racer-compare-content{min-width:0}
+.racer-compare-main{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);align-items:center;gap:8px;min-width:0}
+.racer-compare-person{display:flex;align-items:center;gap:8px;min-width:0}
+.racer-compare-photo{width:42px;height:48px;flex:0 0 42px;object-fit:cover;object-position:center 18%;border-radius:7px;background:#edf1f6}
+.racer-compare-photo-fallback{display:flex;align-items:center;justify-content:center;font-weight:800;color:#738096}
+.racer-compare-name{min-width:0}
+.racer-compare-name strong{display:block;font-size:13px;line-height:1.3;overflow-wrap:anywhere}
+.racer-compare-name small{display:block;margin-top:3px;color:#748096;font-size:10px}
+.racer-compare-rates{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
+.racer-compare-rate{padding:6px 4px;border-radius:8px;background:#f2f5f9;text-align:center;min-width:0}
+.racer-compare-rate small{display:block;font-size:9px;color:#66758a;line-height:1.2}
+.racer-compare-rate strong{display:block;margin-top:3px;font-size:16px;line-height:1.2;font-variant-numeric:tabular-nums;color:#172033}
+.racer-compare-details{margin:8px 0 0;border-top:1px solid #edf0f5;padding-top:6px}
+.racer-compare-details summary{font-size:11px;font-weight:700;color:#2456a6;cursor:pointer;list-style:none}
+.racer-compare-details summary::-webkit-details-marker{display:none}
+.racer-compare-details summary:after{content:'＋';float:right}
+.racer-compare-details[open] summary:after{content:'－'}
+.racer-detail-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin-top:7px}
+.racer-detail-cell{padding:6px 4px;border-radius:7px;background:#f6f8fb;text-align:center;min-width:0}
+.racer-detail-cell small{display:block;font-size:9px;color:#66758a}
+.racer-detail-cell strong{display:block;margin-top:2px;font-size:12px;font-variant-numeric:tabular-nums}
+.racer-detail-cell.entry-best{background:#ffe0e5;color:#a51f3d}
+.racer-detail-cell.entry-second{background:#fff0bd;color:#765300}
+.racer-meeting-history{margin-top:7px;padding:7px 8px;background:#f8fafc;border-radius:8px;font-size:10px;line-height:1.65;color:#475569}
+.racer-meeting-history strong{display:block;margin-bottom:3px;color:#34445c}
+@media(max-width:380px){.racer-compare-card{padding:7px;gap:7px}.racer-compare-main{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:5px}.racer-compare-photo{width:36px;height:42px;flex-basis:36px}.racer-compare-name strong{font-size:12px}.racer-compare-rate strong{font-size:14px}}
+
 /* Consistent full-width controls for the BOATERS odds workflow */
 #oddsAutoActions{display:flex;flex-direction:column;align-items:stretch;gap:10px;width:100%;min-width:0}
 #oddsAutoActions button{display:flex;align-items:center;justify-content:center;width:100%;max-width:100%;min-width:0;height:58px;min-height:58px;box-sizing:border-box;margin:0;padding:10px 14px;border-radius:12px;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.2;font-size:15px}
@@ -2138,38 +2171,44 @@ function renderRacerPhotoGrid(boats,meetingStats=null){
  const fastest=[...new Set(sorted.map(b=>b.exhibition_time).filter(v=>v!=null&&Number.isFinite(Number(v))).map(Number))].sort((a,b)=>a-b);
  const bestTime=fastest[0],secondTime=fastest[1];
  const rows=sorted.map(b=>{
-  const lane=Math.max(1,Math.min(6,Number(b.boat)||1));
-  const number=String(b.racer_number||'').replace(/\D/g,'');
-  const name=esc(b.racer||'選手名未取得');
-  const photo=number.length===4?'https://www.boatrace.jp/racerphoto/'+encodeURIComponent(number)+'.jpg':'';
-  const portrait=photo
-   ?'<img class="entry-table-photo" src="'+photo+'" alt="'+name+' 選手写真" loading="lazy" referrerpolicy="no-referrer" onerror="this.hidden=true;this.nextElementSibling.hidden=false"><span class="entry-table-photo-fallback" hidden>'+lane+'</span>'
-   :'<span class="entry-table-photo-fallback">'+lane+'</span>';
-  const time=b.exhibition_time==null?null:Number(b.exhibition_time);
-  const timeClass=time===null?'':time===bestTime?'entry-best':time===secondTime?'entry-second':'';
-  const st=b.start_timing==null?'—':Number(b.start_timing)<0?'F'+Math.abs(Number(b.start_timing)).toFixed(2):fmt(b.start_timing,2);
-  const meetingRows=meetingStats?.racers?.[number]||[];
-  const meetingHtml=meetingRows.length?meetingRows.map(item=>{
-   const rawDate=String(item.date||'').replace(/[^0-9]/g,'');
-   const date=rawDate.length===8?rawDate.slice(4,6)+'/'+rawDate.slice(6,8):String(item.date||'').slice(5).replace('-','/');
-   const finish=String(item.finish||'—');
-   const finishLabel=/^[1-6]$/.test(finish)?finish+'着':finish;
-   const course=Number(item.course);
-   const courseLabel=Number.isInteger(course)&&course>=1&&course<=6?course+'号艇':'艇番—';
-   const rawSt=String(item.start_timing||'').trim();
-   const stLabel=!rawSt?'ST —':('ST '+(rawSt.startsWith('F')?rawSt:(rawSt.startsWith('.')?'0'+rawSt:rawSt)));
-   return '<div class="entry-session-line"><strong>'+esc(date)+' '+(item.race_no?Number(item.race_no)+'R':'—R')+'</strong><span>'+esc(courseLabel+' → '+finishLabel)+'</span><small>'+esc(stLabel)+'</small></div>';
-  }).join(''):'<span class="entry-session-empty">'+(meetingStats?'公式K未取得':'取得中…')+'</span>';
-  return '<tr>'+
-   '<th class="entry-lane" scope="row"><span style="background:'+laneColors[lane-1]+';color:'+laneText[lane-1]+'">'+lane+'</span></th>'+
-   '<td class="entry-racer"><div class="entry-racer-inner">'+portrait+'<div class="entry-racer-meta"><strong>'+name+'</strong><small>登録 '+(number||'—')+'</small></div></div></td>'+
-   '<td>'+fmt(b.racer_win_rate)+'</td><td>'+fmt(b.local_win_rate)+'</td>'+
-   '<td>'+fmt(b.motor_top2_rate??b.motor_win_rate)+'</td><td>'+fmt(b.boat_top2_rate??b.boat_win_rate)+'</td>'+
-   '<td>'+fmt(b.course_number,0)+'</td><td class="'+timeClass+'">'+fmt(time,2)+'</td><td>'+st+'</td>'+
-   '<td class="entry-session">'+meetingHtml+'</td>'+
-  '</tr>';
- }).join('');
- root.innerHTML='<div class="entry-table-wrap"><table class="entry-table"><colgroup><col class="entry-col-lane"><col class="entry-col-racer"><col span="7" class="entry-col-metric"><col class="entry-col-session"></colgroup><thead><tr><th>枠</th><th>選手</th><th>全国<br>勝率</th><th>当地<br>勝率</th><th>モーター<br>2連率</th><th>ボート<br>2連率</th><th>展示<br>進入</th><th>展示<br>タイム</th><th>展示<br>ST</th><th>節間成績<br>日付・R・進入艇・着順・実戦ST</th></tr></thead><tbody>'+rows+'</tbody></table></div><p class="entry-table-note">左右にスワイプして比較できます。節間成績は同一場・対象日を含む直近7日間の公式Kファイル取込分です。開催日の区分は推測せず日付で表示し、実戦STと展示STを区別しています。未取得は「—」表示です。</p>';
+   const lane=Math.max(1,Math.min(6,Number(b.boat)||1));
+   const number=String(b.racer_number||'').replace(/\D/g,'');
+   const name=esc(b.racer||'選手名未取得');
+   const photo=number.length===4?'https://www.boatrace.jp/racerphoto/'+encodeURIComponent(number)+'.jpg':'';
+   const portrait=photo
+    ?'<img class="racer-compare-photo" src="'+photo+'" alt="'+name+' 選手写真" loading="lazy" referrerpolicy="no-referrer" onerror="this.hidden=true;this.nextElementSibling.hidden=false"><span class="racer-compare-photo racer-compare-photo-fallback" hidden>'+lane+'</span>'
+    :'<span class="racer-compare-photo racer-compare-photo-fallback">'+lane+'</span>';
+   const time=b.exhibition_time==null?null:Number(b.exhibition_time);
+   const timeClass=time===null?'':time===bestTime?'entry-best':time===secondTime?'entry-second':'';
+   const st=b.start_timing==null?'—':Number(b.start_timing)<0?'F'+Math.abs(Number(b.start_timing)).toFixed(2):fmt(b.start_timing,2);
+   const meetingRows=meetingStats?.racers?.[number]||[];
+   const meetingHtml=meetingRows.length?meetingRows.map(item=>{
+    const rawDate=String(item.date||'').replace(/[^0-9]/g,'');
+    const date=rawDate.length===8?rawDate.slice(4,6)+'/'+rawDate.slice(6,8):String(item.date||'').slice(5).replace('-','/');
+    const finish=String(item.finish||'—');
+    const finishLabel=/^[1-6]$/.test(finish)?finish+'着':finish;
+    const course=Number(item.course);
+    const courseLabel=Number.isInteger(course)&&course>=1&&course<=6?course+'号艇':'艇番—';
+    const rawSt=String(item.start_timing||'').trim();
+    const stLabel=!rawSt?'ST —':('ST '+(rawSt.startsWith('F')?rawSt:(rawSt.startsWith('.')?'0'+rawSt:rawSt)));
+    return esc(date+' '+(item.race_no?Number(item.race_no)+'R':'—R')+'｜'+courseLabel+'→'+finishLabel+'｜'+stLabel);
+   }).join('<br>'):'公式K未取得';
+   return '<article class="racer-compare-card">'+
+    '<div class="racer-compare-lane"><span style="background:'+laneColors[lane-1]+';color:'+laneText[lane-1]+'">'+lane+'</span></div>'+
+    '<div class="racer-compare-content"><div class="racer-compare-main">'+
+     '<div class="racer-compare-person">'+portrait+'<div class="racer-compare-name"><strong>'+name+'</strong><small>登録 '+(number||'—')+'</small></div></div>'+
+     '<div class="racer-compare-rates"><div class="racer-compare-rate"><small>全国勝率</small><strong>'+fmt(b.racer_win_rate)+'</strong></div><div class="racer-compare-rate"><small>当地勝率</small><strong>'+fmt(b.local_win_rate)+'</strong></div></div>'+
+    '</div><details class="racer-compare-details"><summary>詳細データ・節間成績を見る</summary>'+
+     '<div class="racer-detail-grid">'+
+      '<div class="racer-detail-cell"><small>モーター2連率</small><strong>'+fmt(b.motor_top2_rate??b.motor_win_rate)+'%</strong></div>'+
+      '<div class="racer-detail-cell"><small>ボート2連率</small><strong>'+fmt(b.boat_top2_rate??b.boat_win_rate)+'%</strong></div>'+
+      '<div class="racer-detail-cell"><small>展示進入</small><strong>'+fmt(b.course_number,0)+'</strong></div>'+
+      '<div class="racer-detail-cell '+timeClass+'"><small>展示タイム</small><strong>'+fmt(time,2)+'</strong></div>'+
+      '<div class="racer-detail-cell"><small>展示ST</small><strong>'+st+'</strong></div>'+
+     '</div><div class="racer-meeting-history"><strong>節間成績（直近7日・公式Kファイル）</strong>'+meetingHtml+'</div>'+
+    '</details></div></article>';
+  }).join('');
+  root.innerHTML='<div class="racer-compare-list">'+rows+'</div><p class="entry-table-note">各艇の全国勝率・当地勝率を先に比較できます。「詳細データ・節間成績を見る」を開くと、モーター・ボート・展示タイム・ST・直近7日の成績を確認できます。未取得データは推測せず「—」または未取得で表示します。</p>';
 }
 async function loadMeetingResultsForCurrentRace(boats){
  const venue=document.getElementById('venue')?.value;
