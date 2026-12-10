@@ -160,6 +160,14 @@
     appLink.rel="noopener";
     appLink.textContent="KRESTIVA AIを別タブで開く（最新120点を取得してから）";
     var latestOddsPrepared=false;
+    function markLatestOddsPrepared(){
+      latestOddsPrepared=true;
+      appLink.textContent="最新120点保存済み・KRESTIVA AIを別タブで開く";
+      appLink.style.background="#16a34a";
+      appLink.style.color="#ffffff";
+      appLink.style.pointerEvents="";
+      badge.textContent="KRESTIVA AI：最新120/120点の保存完了。緑色ボタンを押すと別タブで開きます。";
+    }
     appLink.addEventListener("click",function(event){
       event.preventDefault();
       // Stage 1: keep BOATERS in the foreground while refreshing and saving all 120 odds.
@@ -171,12 +179,7 @@
         appLink.textContent="最新120点を取得・保存中…";
         appLink.style.pointerEvents="none";
         pollFreshPage(function(){
-          latestOddsPrepared=true;
-          appLink.textContent="最新120点保存済み・KRESTIVA AIを別タブで開く";
-          appLink.style.background="#16a34a";
-          appLink.style.color="#ffffff";
-          appLink.style.pointerEvents="";
-          badge.textContent="KRESTIVA AI：最新120/120点の保存完了。黄色ボタンをもう一度押すと別タブで開きます。";
+          markLatestOddsPrepared();
         },function(error){
           appLink.textContent="最新120点を取得してからKRESTIVA AIを開く";
           appLink.style.pointerEvents="";
@@ -276,7 +279,7 @@
         pollBusy=false;
         if(message)badge.textContent=message;
         if(isError){if(onFailure)onFailure(error||new Error(message||"最新オッズ取得に失敗しました"));}
-        else if(onSuccess)onSuccess(true);
+        else {markLatestOddsPrepared();if(onSuccess)onSuccess(true);}
       }
       function checkFreshFrame(){
         if(finished)return;
