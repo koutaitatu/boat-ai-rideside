@@ -595,7 +595,7 @@ body.venue-picker-open{overflow:hidden}
 <details style="margin:10px 0"><summary>取得できない場合の手動設定・Safari連携</summary>
 <p class="muted">Safari連携を最新オッズ取得の基本手段として使用します。サーバー自動取得は補助機能です。サーバーからBOATERSへ接続できない場合でも、Safariで120点を送信できます。</p>
 <p class="muted">Safariのお気に入り「オッズ取込」のURL欄に、下のコードを登録してください。コード欄を長押しして「すべて選択」→「コピー」できます。</p>
-<textarea id="oddsBookmarkletCode" rows="3" readonly style="width:100%;box-sizing:border-box;padding:10px;border:2px solid #2563eb;border-radius:10px;font:12px monospace;user-select:text;-webkit-user-select:text" onclick="this.select()">javascript:(()=>{let s=document.createElement('script');s.src='https://boat-ai-rideside.onrender.com/static/odds-bookmarklet.js?v=28';document.head.appendChild(s)})()</textarea>
+<textarea id="oddsBookmarkletCode" rows="3" readonly style="width:100%;box-sizing:border-box;padding:10px;border:2px solid #2563eb;border-radius:10px;font:12px monospace;user-select:text;-webkit-user-select:text" onclick="this.select()">javascript:(()=>{let s=document.createElement('script');s.src='https://boat-ai-rideside.onrender.com/static/odds-bookmarklet.js?v=29';document.head.appendChild(s)})()</textarea>
 <div class="actions"><button class="secondary" onclick="importOddsFromClipboard()">クリップボードから取り込む</button></div>
 <p class="muted" id="bookmarkletStatus">コード欄を長押ししてコピーしてください。</p>
 <label for="odds">手動入力（通常は不要）</label>
@@ -2587,7 +2587,7 @@ async function analyze(){
 
 async function showAll(){let out=[];for(let h of getHeads()){const r=await fetch('/api/rideside/'+h);const d=await r.json();out.push(`頭${h} / 軸${d.axis.join(',')} / ${d.count}点\n${d.tickets.join('\n')}`)}document.getElementById('result').textContent=out.join('\n\n')}
 
-const ODDS_BOOKMARKLET = "javascript:(()=>{let s=document.createElement('script');s.src='https://boat-ai-rideside.onrender.com/static/odds-bookmarklet.js?v=28';document.head.appendChild(s)})()";
+const ODDS_BOOKMARKLET = "javascript:(()=>{let s=document.createElement('script');s.src='https://boat-ai-rideside.onrender.com/static/odds-bookmarklet.js?v=29';document.head.appendChild(s)})()";
 function copyOddsBookmarklet(){
   const status=document.getElementById('bookmarkletStatus');
   const old=document.getElementById('oddsBookmarkletFallback');if(old)old.remove();
