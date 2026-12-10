@@ -120,6 +120,7 @@ async def _auto_prediction_worker():
                             saved = provider.save_race_prediction(
                                 race, ranking, scenarios, heads=heads,
                                 feature_evidence=_build_feature_evidence(race, ranking),
+                                prediction_source="auto",
                             )
                             if saved:
                                 auto_prediction_status["predictions_saved"] += 1
@@ -395,7 +396,8 @@ async def _preview_monitor_worker():
                             scenarios = estimate_race_scenarios(boats, ranking) if has_signal else None
                             heads = [row["boat"] for row in ranking[:2]] if has_signal else []
                             if not provider.save_race_prediction(race, ranking, scenarios, heads=heads,
-                                feature_evidence=_build_feature_evidence(race, ranking)):
+                                feature_evidence=_build_feature_evidence(race, ranking),
+                                prediction_source="auto"):
                                 raise RuntimeError("予想のDB保存に失敗（DB接続・保存処理を確認してください）")
                             previous_heads = _preview_monitor_heads.get(key)
                             _preview_monitor_signatures[key] = signature
