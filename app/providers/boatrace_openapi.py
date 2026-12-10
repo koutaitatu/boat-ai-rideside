@@ -2108,7 +2108,8 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         try:
             query = """
                 SELECT p.race_date, p.venue_code, p.race_no, p.heads_json,
-                       p.ranking_json, p.scenarios_json, p.feature_evidence_json, p.saved_at,
+                       p.ranking_json, p.scenarios_json, p.predicted_tickets_json,
+                       p.feature_evidence_json, p.saved_at,
                        r.result_json, r.source, r.collected_at,
                        pc.payload_json AS popularity_payload_json,
                        e.actual_order_json, e.head_hit, e.head_candidate_hit, e.rideside_hit, e.evaluated_at
