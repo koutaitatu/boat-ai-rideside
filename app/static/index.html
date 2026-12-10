@@ -465,7 +465,7 @@ body.venue-picker-open{overflow:hidden}
 </section>
 
 </div>
-<div class="actions ai-create-actions" data-panel="ai"><button type="button" class="secondary" onclick="loadLive(30000,true)">当日データを取得・最新に更新</button><button type="button" id="createAiPredictionButton" class="ai-create-button" onclick="analyze()">KRESTIVA AI予想を作成</button><button type="button" class="secondary" onclick="showAll()">頭ごとの14点を確認</button></div>
+<div class="actions ai-create-actions" data-panel="ai"><button type="button" class="secondary" onclick="loadLive(75000,true)">当日データを取得・最新に更新</button><button type="button" id="createAiPredictionButton" class="ai-create-button" onclick="analyze()">KRESTIVA AI予想を作成</button><button type="button" class="secondary" onclick="showAll()">頭ごとの14点を確認</button></div>
 <div class="card" id="predictionResultSection" data-panel="ai"><div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap"><h2 style="margin:0">結果</h2><div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="secondary" onclick="switchMainTab('odds')" style="padding:10px 14px;min-height:44px;white-space:nowrap">オッズ画面へ →</button><button type="button" class="secondary" onclick="switchMainTab('funds')" style="padding:10px 14px;min-height:44px;white-space:nowrap">資金配分へ →</button></div></div><pre id="result">ここに結果が表示されます。</pre></div>
 </div>
 
@@ -1304,8 +1304,8 @@ async function selectRaceAndLoad(number,mode){
   const result=document.getElementById('result');
   if(mode==='ai'){
     document.getElementById('headMode').value='auto';
-    result.textContent='レース情報を取得しています（最大30秒）。取得後にAI分析します…';
-    const loaded=await loadLive(30000,true);
+    result.textContent='レース情報を取得しています（最大75秒）。取得後にAI分析します…';
+    const loaded=await loadLive(75000,true);
     if(!loaded){
       document.getElementById('headStatus').textContent='データ未取得のためAI選定を停止しました。通信状態を確認して「当日データを取得」を再実行してください。';
       result.scrollIntoView({behavior:'smooth',block:'start'});
@@ -1318,7 +1318,7 @@ async function selectRaceAndLoad(number,mode){
   }
   if(mode==='preview'){
     // The preview action always bypasses the normal 10-minute live-data cache.
-    const loaded=await loadLive(30000,true);
+    const loaded=await loadLive(75000,true);
     if(loaded&&document.getElementById('headMode').value!=='manual') await chooseAiHeads();
     return;
   }
@@ -1387,7 +1387,7 @@ async function ensureRaceDataLoaded(forceRefresh=false){
  if(counts.ready)return true;
  const status=document.getElementById('headStatus');
  if(status)status.textContent='出走表・成績データを取得中…（'+counts.named+'/6名・'+counts.stats+'/6艇）';
- const loaded=await loadLive(45000,true);
+ const loaded=await loadLive(75000,true);
  counts=countReady();
  if(!loaded||!counts.ready){
   if(status)status.textContent='AI分析を開始できません：選手名 '+counts.named+'/6、成績データ '+counts.stats+'/6。通信後に「当日データを取得・最新に更新」を押してください。出走表未公開・配信遅延の可能性もあります。';
@@ -1560,7 +1560,7 @@ function renderPreview(preview,boats){
   note.textContent=(allReady?"展示タイム・ST・進入の6艇分を確認しました。": "未取得の項目は空欄のままです。展示公開後に「当日データを取得・最新に更新」で再取得してください。")+
     " 気象・直前情報は公開元の更新遅延や欠損があり得ます。出典："+(preview.source||"公開データ")+(preview.date?"｜公開日 "+preview.date:"");
 }
-async function loadLive(timeoutMs=30000,forceRefresh=false,silent=false){
+async function loadLive(timeoutMs=75000,forceRefresh=false,silent=false){
   const venue=document.getElementById('venue').value;
   const race=document.getElementById('race').value;
   const result=document.getElementById('result');
@@ -1624,7 +1624,7 @@ async function loadLive(timeoutMs=30000,forceRefresh=false,silent=false){
     if(!silent)result.textContent='取得完了：出走表6艇。選手名 '+namedCount+'/6、成績データ '+statsCount+'/6。'+(missing.length?'\\n不足：'+missing.join('・')+'。データがそろうまでAI自動選定は保留します。':'\\n6艇の選手名・成績を確認しました。')+'\\n連対率データ：'+rateCount+'/6艇\\n'+rateLines+'\\n展示タイム・STは公開後に取得します。3連単オッズは別途取得してください。\\n'+(data.warning||'');
   }catch(e){
     const message=e.name==='AbortError'
-      ? '当日データの取得が30秒でタイムアウトしました。公開データ側の応答が遅いため、入力済みデータでAI分析を続けます。'
+      ? '当日データの取得が75秒でタイムアウトしました。公開データ側の応答が遅いため、入力済みデータでAI分析を続けます。'
       : '取得できませんでした：'+e.message+'。入力済みデータでAI分析を続けます。';
     if(!silent)result.textContent=message;
     else{const previewStatus=document.getElementById('previewStatus');if(previewStatus)previewStatus.textContent='自動更新は取得失敗。前回データを維持：'+message;}
