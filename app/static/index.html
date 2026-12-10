@@ -3338,7 +3338,8 @@ function renderDailyAuditDashboard(data,selectedDate){
   if(!found)return null;
   const yen=Number(found.payout??found.amount??found.refund??found.payout_per_100);
   if(!Number.isFinite(yen)||yen<0)return null;
-  return {combo,odds:yen/100,payout:yen};
+  const popularity=Number(found.popularity??found.popularity_rank??found.ninki);
+  return {combo,odds:yen/100,payout:yen,popularity:Number.isInteger(popularity)&&popularity>0?popularity:null};
  };
  evaluated.forEach(item=>{
   const key=String(item.venue_code||'').padStart(2,'0');
@@ -3376,7 +3377,7 @@ function renderDailyAuditDashboard(data,selectedDate){
   const left=document.createElement('div');left.style.cssText='min-width:0';
   const title=document.createElement('strong');title.textContent=(venueMap[Number(item.venue_code)]||('場'+item.venue_code))+' '+item.race_no+'R';title.style.marginRight='8px';
   const payout=actualTrifecta(item);
-  const detail=document.createElement('span');detail.textContent='頭候補 '+(Array.isArray(item.predicted_heads)?item.predicted_heads.join(','):'—')+(item.actual_order?' ／ 実着 '+item.actual_order.join('-'):'')+(payout?' ／ 実結果 '+payout.combo+'・'+payout.odds.toFixed(1)+'倍（'+payout.payout.toLocaleString('ja-JP')+'円/100円）':' ／ 実結果オッズ未取得');
+  const detail=document.createElement('span');detail.textContent='頭候補 '+(Array.isArray(item.predicted_heads)?item.predicted_heads.join(','):'—')+(item.actual_order?' ／ 実着 '+item.actual_order.join('-'):'')+(payout?' ／ 実結果 '+payout.combo+'・'+payout.odds.toFixed(1)+'倍（'+payout.payout.toLocaleString('ja-JP')+'円/100円）'+(payout.popularity?'・'+payout.popularity+'番人気':'・人気順位未取得'):' ／ 実結果オッズ未取得');
   left.append(title,detail);
   const status=document.createElement('strong');
   status.textContent=item.state==='evaluated'?(item.rideside_hit===true?'3連単的中': '照合済み・不的中'):(item.state==='not_started'?'開催前':item.state==='waiting_result'?'結果待ち':item.state==='result_saved_waiting'?'照合待ち':'未確定');
