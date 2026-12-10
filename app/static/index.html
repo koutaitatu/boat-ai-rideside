@@ -2766,9 +2766,10 @@ function setFundOddsTimes(data={},phase='unknown'){
  const source=document.getElementById('fundSourceUpdatedAt');
  if(source)source.textContent=(data.race_odds_time_kind==='provider'?'BOATERS配信元更新時刻：':'BOATERS画面取得確認時刻：')+formatFundOddsTime(data.race_odds_at);
  if(current){
-   current.textContent='使用中：'+(phase==='closing'?'締切時オッズ（投票用には使用不可）':phase==='live'?'通常オッズ':'未確認');
+   const review=phase==='closing'||data.freshness==='historical'||data.historical===true;
+   current.textContent=review?'モード：検証・収支確認（投票不可）':phase==='live'?'モード：最新オッズ確認済み':'モード：最新オッズ未確認';
    current.style.fontWeight='700';
-   current.style.color=phase==='closing'?'#b45309':phase==='live'?'#16734b':'var(--muted,#68758a)';
+   current.style.color=review?'#b45309':phase==='live'?'#16734b':'var(--muted,#68758a)';
  }
 }
 function setFundOddsAutoStatus(message,kind='info'){
@@ -2799,6 +2800,7 @@ async function refreshFundOdds(){
    const valid=Object.fromEntries(Object.entries(odds).filter(([ticket,value])=>/^([1-6])-([1-6])-([1-6])$/.test(ticket)&&new Set(ticket.split('-')).size===3&&Number.isFinite(Number(value))&&Number(value)>0));
    const count=Object.keys(valid).length;
    const closing=data.odds_phase==='closing'||data.freshness==='closing';
+   const historical=data.historical===true||data.freshness==='historical';
    const age=Number(data.age_seconds);
    const usableClosing=closing&&Boolean(data.available)&&count===120;
    const fresh=!closing&&Boolean(data.available)&&data.freshness==='fresh'&&count===120&&Number.isFinite(age)&&age>=0&&age<=180;
@@ -2815,8 +2817,8 @@ async function refreshFundOdds(){
        currentCombined.value=(1/retained.reduce((sum,x)=>sum+1/Number(x.odds),0)).toFixed(2);
      }
      updateFundTotals();
-     setFundOddsAutoStatus(closing
-       ?'締切時オッズ未保存：買い目に保存済みのオッズは保持しています。取得点数 '+count+'/120点。検証用データを確認してください。'
+     setFundOddsAutoStatus((closing||historical)
+       ?'終了・過去レースの検証モード：締切時オッズの保存データは'+(closing?'確認できません':'未取得です')+'。買い目に保存済みのオッズと金額は保持しています。取得点数 '+count+'/120点。投票には使用できません。'
        :'最新オッズ確認不可：買い目に保存済みのオッズは保持しています（検証用）。取得点数 '+count+'/120点。投票前はBOATERSで120点を再取得してください。','warn');
      return false;
    }
