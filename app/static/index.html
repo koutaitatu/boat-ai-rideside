@@ -2193,7 +2193,7 @@ function renderRacerPhotoGrid(boats,meetingStats=null){
     const rawSt=String(item.start_timing||'').trim();
     const stLabel=!rawSt?'ST —':('ST '+(rawSt.startsWith('F')?rawSt:(rawSt.startsWith('.')?'0'+rawSt:rawSt)));
     return esc(date+' '+(item.race_no?Number(item.race_no)+'R':'—R')+'｜'+courseLabel+'→'+finishLabel+'｜'+stLabel);
-   }).join('<br>'):'公式K未取得';
+   }).join('<br>'):(meetingStats?.refreshing?'直近7日分の公式Kデータを補完中…':(meetingStats?.checked?'直近7日間に同場の出走履歴なし':'公式K未取得'));
    return '<article class="racer-compare-card">'+
     '<div class="racer-compare-lane"><span style="background:'+laneColors[lane-1]+';color:'+laneText[lane-1]+'">'+lane+'</span></div>'+
     '<div class="racer-compare-content"><div class="racer-compare-main">'+
@@ -2217,12 +2217,50 @@ async function loadMeetingResultsForCurrentRace(boats){
  const date=selectedRaceDate();
  const ids=(boats||[]).map(b=>Number(b.racer_number)).filter(n=>Number.isInteger(n)&&n>0);
  if(!venue||!raceNo||!ids.length)return null;
- try{
-  const query=new URLSearchParams({date,racers:ids.join(',')});
-  const response=await fetch('/api/venue/'+encodeURIComponent(venue)+'/meeting-results?'+query.toString(),{cache:'no-store'});
-  if(!response.ok)return {available:false,racers:{}};
+ const query=new URLSearchParams({date,racers:ids.join(',')});
+ const base='/api/venue/'+encodeURIComponent(venue)+'/meeting-results?'+query.toString();
+ const readHistory=async()=>{
+  const response=await fetch(base,{cache:'no-store'});
+  if(!response.ok)throw new Error('meeting history '+response.status);
   return await response.json();
- }catch(_){return {available:false,racers:{}}}
+ };
+ try{
+  const initial=await readHistory();
+  if(initial.available)return initial;
+  const refreshUrl='/api/venue/'+encodeURIComponent(venue)+'/meeting-results/refresh?date='+encodeURIComponent(date);
+  const refreshResponse=await fetch(refreshUrl,{method:'POST',cache:'no-store'});
+  if(!refreshResponse.ok)return {...initial,checked:true};
+  const refresh=await refreshResponse.json();
+  if(!refresh.accepted&&!refresh.running)return {...initial,checked:true};
+  const pending={...initial,refreshing:true};
+  // Refresh the bounded seven-day archive in the background so the race screen stays usable.
+  window.setTimeout(async()=>{
+   for(let attempt=0;attempt<24;attempt++){
+    await new Promise(resolve=>window.setTimeout(resolve,2500));
+    let latest=null;
+    try{latest=await readHistory();}catch(_){}
+    if(latest?.available){
+     const stillSelected=String(document.getElementById('venue')?.value)===String(venue)
+      &&Number(document.getElementById('race')?.value)===raceNo
+      &&selectedRaceDate()===date;
+     if(stillSelected)renderRacerPhotoGrid(boats,latest);
+     return;
+    }
+    try{
+     const statusResponse=await fetch('/api/history/official-k/status',{cache:'no-store'});
+     if(statusResponse.ok){
+      const status=await statusResponse.json();
+      if(!status.running&&attempt>=2)break;
+     }
+    }catch(_){}
+   }
+   const stillSelected=String(document.getElementById('venue')?.value)===String(venue)
+    &&Number(document.getElementById('race')?.value)===raceNo
+    &&selectedRaceDate()===date;
+   if(stillSelected)renderRacerPhotoGrid(boats,{available:false,checked:true,racers:{}});
+  },1000);
+  return pending;
+ }catch(_){return {available:false,racers:{},checked:true}}
 }
 
 function renderExhibitionGraphic(root){
