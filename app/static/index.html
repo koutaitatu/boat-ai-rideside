@@ -1681,7 +1681,7 @@ async function loadOdds(skipHeadSelection=false){
     const totalLine=data.official_total_count!=null?'公式オッズ取得：'+data.official_total_count+'/120点。':'公式全120点の取得数：未確認（取得元の対象買い目のみ確認）。';
     const ageLabel=data.age_seconds!=null&&Number.isFinite(Number(data.age_seconds))?'／BOATERS更新から '+Math.floor(Number(data.age_seconds)/60)+'分'+(Number(data.age_seconds)%60)+'秒':'';
     const freshnessLabel=data.freshness==='stale_or_unknown'?'【古い可能性あり・投票判断に使わないでください】':'';
-    const sourceTime=data.race_odds_at?'BOATERS配信元更新 '+data.race_odds_at+'／KRESTIVA受信 '+(data.fetched_at||'不明'):'BOATERS配信元更新時刻不明／KRESTIVA受信 '+(data.fetched_at||'不明');
+    const sourceTime=data.race_odds_at?((data.race_odds_time_kind==='provider'?'BOATERS配信元更新 ':'BOATERS画面取得確認 ')+data.race_odds_at+'／KRESTIVA受信 '+(data.fetched_at||'不明')):'BOATERS更新時刻未確認／KRESTIVA受信 '+(data.fetched_at||'不明');
     let backgroundNote='';
     try{
       const monitorResponse=await fetch('/api/odds/background-watch/'+venue+'/'+raceNo,{cache:'no-store'});
@@ -2353,7 +2353,7 @@ function setFundOddsTimes(data={},phase='unknown'){
  if(live)live.textContent='KRESTIVA AI受信時刻：'+formatFundOddsTime(data.live_fetched_at||data.live_captured_at);
  if(closing)closing.textContent='締切時保存時刻：'+formatFundOddsTime(data.closing_fetched_at||data.closing_captured_at);
  const source=document.getElementById('fundSourceUpdatedAt');
- if(source)source.textContent='BOATERS配信元更新時刻：'+formatFundOddsTime(data.race_odds_at);
+ if(source)source.textContent=(data.race_odds_time_kind==='provider'?'BOATERS配信元更新時刻：':'BOATERS画面取得確認時刻：')+formatFundOddsTime(data.race_odds_at);
  if(current){
    current.textContent='使用中：'+(phase==='closing'?'締切時オッズ（投票用には使用不可）':phase==='live'?'通常オッズ':'未確認');
    current.style.fontWeight='700';
