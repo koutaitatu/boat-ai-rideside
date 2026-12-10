@@ -607,11 +607,16 @@ async def import_safari_odds(request: Request):
     effective_odds = closing_odds if has_closing_snapshot else live_odds
     effective_phase = "closing" if has_closing_snapshot else "live"
     effective_fetched_at = closing_fetched_at if has_closing_snapshot else live_fetched_at
-    effective_race_odds_at = closing_fetched_at if has_closing_snapshot else odds_updated_at
+    # BOATERS pages do not always expose a provider-side update clock. In that
+    # case record the exact time the complete page was captured, and label it
+    # as a capture time in the API/UI rather than pretending it is provider time.
+    effective_race_odds_at = closing_fetched_at if has_closing_snapshot else (odds_updated_at or captured_at)
+    race_odds_time_kind = "closing" if has_closing_snapshot else ("provider" if odds_updated_at else "captured")
     snapshot_record = {
         "venue": f"{venue:02d}", "race_no": race_no, "date": race_date,
         "fetched_at": effective_fetched_at, "race_odds_at": effective_race_odds_at,
         "odds_phase": effective_phase, "source": requested_source,
+        "race_odds_time_kind": race_odds_time_kind,
         "candidate_count": 120, "official_total_count": 120,
         "priced_ticket_count": 120, "missing_odds_count": 0,
         "odds": effective_odds,
@@ -705,7 +710,7 @@ def get_safari_imported_odds(
     # For live odds, freshness must use BOATERS' update timestamp, not local receipt time.
     source_timestamp = (
         selected_snapshot.get("closing_fetched_at") or selected_snapshot.get("fetched_at")
-        if odds_phase == "closing" else selected_snapshot.get("race_odds_at")
+        if odds_phase == "closing" else (selected_snapshot.get("race_odds_at") or selected_snapshot.get("live_fetched_at") or selected_snapshot.get("fetched_at"))
     )
     try:
         source_dt = datetime.fromisoformat(str(source_timestamp)) if source_timestamp else None
@@ -752,7 +757,8 @@ def get_safari_imported_odds(
         "source_age_seconds": age_seconds,
         "captured_age_seconds": captured_age_seconds,
         "freshness": "historical" if historical else ("closing" if odds_phase == "closing" else "fresh"),
-        "race_odds_at": (selected_snapshot.get("closing_fetched_at") if odds_phase == "closing" else selected_snapshot.get("race_odds_at")),
+        "race_odds_at": (selected_snapshot.get("closing_fetched_at") if odds_phase == "closing" else (selected_snapshot.get("race_odds_at") or selected_snapshot.get("live_fetched_at") or selected_snapshot.get("fetched_at"))),
+        "race_odds_time_kind": selected_snapshot.get("race_odds_time_kind") or ("closing" if odds_phase == "closing" else ("provider" if selected_snapshot.get("race_odds_at") else "captured")),
         "odds_phase": odds_phase,
         "source": str((snapshot or persisted or {}).get("source") or "Safari連携（取得元未記録）"),
         "candidate_count": len(candidates),
