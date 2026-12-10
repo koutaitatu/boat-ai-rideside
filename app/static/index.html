@@ -3445,7 +3445,7 @@ function renderDailyAuditDashboard(data,selectedDate){
  root.append(list);
  const note=document.createElement('p');note.textContent='集計対象：'+selectedDate+'。的中率は結果照合済みのレースだけを分母にしています。実購入の回収率とは別のAI予想成績です。';note.style.cssText='font-size:12px;color:#64748b;margin:10px 0';root.append(note);
 }
-async async function refreshAutoPredictionStatus(){
+async function refreshAutoPredictionStatus(){
  const el=document.getElementById('autoPredictionStatus');if(!el)return;
  el.textContent='サーバーの自動巡回状況を確認中…';
  try{
