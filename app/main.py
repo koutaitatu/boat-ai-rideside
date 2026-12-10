@@ -762,6 +762,61 @@ async def result_popularity(race_date: str, venue: str, race_no: int):
         raise HTTPException(status_code=502, detail=str(exc)) from exc
 
 
+@app.post("/api/result/safari-import")
+async def import_safari_result(request: Request):
+    """Accept a completed-race payout/popularity explicitly read in the user's Safari tab."""
+    raw_body = await request.body()
+    if len(raw_body) > 8000:
+        raise HTTPException(status_code=413, detail="結果データが大きすぎます。")
+    try:
+        payload = json.loads(raw_body.decode("utf-8"))
+        race_date = str(payload.get("date") or "")
+        venue = int(payload.get("venue"))
+        race_no = int(payload.get("race_no"))
+        combo = str(payload.get("combination") or "").strip()
+        payout = int(payload.get("payout"))
+        popularity = int(payload.get("popularity"))
+    except (UnicodeDecodeError, json.JSONDecodeError, TypeError, ValueError, AttributeError) as exc:
+        raise HTTPException(status_code=400, detail="結果データの形式が正しくありません。") from exc
+    if not re.fullmatch(r"\\d{8}", race_date):
+        raise HTTPException(status_code=422, detail="日付はYYYYMMDD形式で指定してください。")
+    try:
+        datetime.strptime(race_date, "%Y%m%d")
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail="日付が正しくありません。") from exc
+    if venue not in range(1, 25) or race_no not in range(1, 13):
+        raise HTTPException(status_code=422, detail="競艇場またはレース番号が正しくありません。")
+    if not re.fullmatch(r"[1-6]-[1-6]-[1-6]", combo) or len(set(combo.split("-"))) != 3:
+        raise HTTPException(status_code=422, detail="3連単の組番が正しくありません。")
+    if payout <= 0 or not 1 <= popularity <= 120:
+        raise HTTPException(status_code=422, detail="払戻金または人気順位が正しくありません。")
+    key = (race_date, venue, race_no)
+    saved = {
+        "date": race_date, "stadium_number": venue, "number": race_no,
+        "payouts": {"trifecta": [{
+            "combination": combo, "payout": payout, "popularity": popularity
+        }]},
+        "source": "BOATERS Safari result import",
+    }
+    provider._result_popularity_cache[key] = saved
+    if getattr(provider, "_db_available", False):
+        try:
+            with provider._db_connect() as db:
+                db.execute("""
+                    INSERT INTO race_popularity_cache
+                    (race_date,venue_code,race_no,payload_json,source,collected_at)
+                    VALUES (?,?,?,?,?,?)
+                    ON CONFLICT(race_date,venue_code,race_no) DO UPDATE SET
+                    payload_json=excluded.payload_json,source=excluded.source,
+                    collected_at=excluded.collected_at
+                """, (race_date, str(venue), race_no, json.dumps(saved, ensure_ascii=False),
+                      "BOATERS Safari", datetime.now(ZoneInfo("Asia/Tokyo")).isoformat()))
+        except Exception as exc:
+            logger.warning("BOATERS_SAFARI_RESULT_CACHE_SAVE_FAILED: %s", type(exc).__name__)
+    return {"accepted": True, "saved": True, "combination": combo,
+            "payout": payout, "popularity": popularity}
+
+
 @app.post("/api/odds/safari-import")
 async def import_safari_odds(request: Request):
     """Accept odds explicitly extracted by the user from an official Safari page."""
