@@ -29,6 +29,7 @@ app = FastAPI(title="KRESTIVA AI", version="1.0.0")
 app.add_middleware(CORSMiddleware, allow_origins=["https://boaters-boatrace.com", "https://www.boaters-boatrace.com"], allow_methods=["POST", "GET", "OPTIONS"], allow_headers=["Content-Type"])
 app.mount("/static", StaticFiles(directory=BASE / "static"), name="static")
 provider = BoatRaceOpenAPIProvider()
+_meeting_history_refresh_last_started = 0.0
 
 _finished_results_import_task = None
 
@@ -1277,6 +1278,38 @@ async def race_statistics(venue: str, race_no: int):
         return await provider.get_race_statistics(venue, race_no)
     except ProviderNotConfigured as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+@app.post("/api/venue/{venue}/meeting-results/refresh", status_code=202)
+async def refresh_venue_meeting_results(venue: str, date: str, background_tasks: BackgroundTasks):
+    """Refresh at most the seven days needed for this venue's meeting-history panel."""
+    global _meeting_history_refresh_last_started
+    try:
+        venue_no = int(venue)
+        if venue_no not in range(1, 25):
+            raise HTTPException(status_code=422, detail="競艇場コードは1〜24で指定してください。")
+        normalized_date = date.replace("-", "").replace("/", "")
+        if not re.fullmatch(r"\d{8}", normalized_date):
+            raise HTTPException(status_code=422, detail="日付はYYYYMMDDで指定してください。")
+        target = datetime.strptime(normalized_date, "%Y%m%d").date()
+        today = datetime.now(_AUTO_TZ).date()
+        if target > today or target < today - __import__("datetime").timedelta(days=365):
+            raise HTTPException(status_code=422, detail="対象日は過去365日以内の日付を指定してください。")
+        end = min(target, today - __import__("datetime").timedelta(days=1))
+        end_text = end.strftime("%Y%m%d")
+        status = provider.get_official_k_import_status()
+        if status.get("running"):
+            return {"accepted": False, "running": True, "message": "公式Kデータの取り込みは既に実行中です。"}
+        now_mono = time.monotonic()
+        if now_mono - _meeting_history_refresh_last_started < 600:
+            return {"accepted": False, "cooldown": True, "message": "直近の履歴更新を実行済みです。"}
+        _meeting_history_refresh_last_started = now_mono
+        background_tasks.add_task(provider.import_official_k_history, 7, end_text)
+        return {"accepted": True, "days": 7, "end_date": end_text, "message": "対象日の直近7日分の公式Kデータをバックグラウンドで確認します。"}
+    except HTTPException:
+        raise
+    except (TypeError, ValueError) as exc:
+        raise HTTPException(status_code=422, detail="日付または競艇場コードが正しくありません。") from exc
+
 
 @app.get("/api/venue/{venue}/meeting-results")
 async def venue_meeting_results(venue: str, date: str, racers: str):
