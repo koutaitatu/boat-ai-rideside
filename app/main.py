@@ -1462,7 +1462,7 @@ def historical_prediction_backtest_status():
 
 @app.get("/api/history/backtest/analysis")
 def historical_prediction_backtest_analysis(
-    race_date: str = Query(..., pattern=r"^\\d{8}$"),
+    race_date: str = Query(..., pattern=r"^\d{8}$"),
 ):
     """Read-only breakdown of saved reference-backtest races."""
     try:
