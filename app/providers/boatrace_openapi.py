@@ -2179,6 +2179,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 status["items"].append({
                     "race_date": row["race_date"], "venue_code": row["venue_code"],
                     "race_no": row["race_no"], "predicted_heads": json.loads(row["heads_json"]),
+                    "predicted_tickets": json.loads(row["predicted_tickets_json"] or "[]"),
                     "feature_evidence": json.loads(row["feature_evidence_json"] or "{}"),
                     "predicted_ranking": [
                         {"boat": item.get("boat"), "score_percent": item.get("score_percent")}
