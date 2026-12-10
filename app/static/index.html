@@ -3106,6 +3106,8 @@ async function enableKrestivaPushNotifications(){
   const button=document.getElementById('enablePushNotifications');
   try{
     if(!('serviceWorker'in navigator)||!('PushManager'in window))throw new Error('通知非対応です。iPhoneではホーム画面に追加して起動してください。');
+    if(/iPhone|iPad|iPod/.test(navigator.userAgent)&&!window.matchMedia('(display-mode: standalone)').matches&&!navigator.standalone)
+      throw new Error('先にSafariの共有ボタン→「ホーム画面に追加」を行い、ホーム画面のKRESTIVA AIから起動してください。');
     if(!window.isSecureContext)throw new Error('HTTPS接続が必要です。');
     const permission=await Notification.requestPermission();
     if(permission!=='granted')throw new Error('通知が許可されませんでした。iPhoneの設定を確認してください。');
