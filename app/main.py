@@ -712,7 +712,7 @@ def get_safari_imported_odds(
         if source_dt and source_dt.tzinfo is None:
             source_dt = source_dt.replace(tzinfo=ZoneInfo("Asia/Tokyo"))
         source_age_raw = (datetime.now(ZoneInfo("Asia/Tokyo")) - source_dt).total_seconds() if source_dt else None
-        age_seconds = int(source_age_raw) if source_age_raw is not None else None
+        age_seconds = max(0, int(source_age_raw)) if source_age_raw is not None else None
     except (TypeError, ValueError):
         source_age_raw = None
         age_seconds = None
