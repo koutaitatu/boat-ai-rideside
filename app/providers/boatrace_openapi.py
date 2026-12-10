@@ -2110,12 +2110,15 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 SELECT p.race_date, p.venue_code, p.race_no, p.heads_json,
                        p.ranking_json, p.scenarios_json, p.feature_evidence_json, p.saved_at,
                        r.result_json, r.source, r.collected_at,
+                       pc.payload_json AS popularity_payload_json,
                        e.actual_order_json, e.head_hit, e.head_candidate_hit, e.rideside_hit, e.evaluated_at
                 FROM race_predictions p
                 LEFT JOIN race_results r
                   ON r.race_date=p.race_date AND r.venue_code=p.venue_code AND r.race_no=p.race_no
                 LEFT JOIN race_evaluations e
                   ON e.race_date=p.race_date AND e.venue_code=p.venue_code AND e.race_no=p.race_no
+                LEFT JOIN race_popularity_cache pc
+                  ON pc.race_date=p.race_date AND pc.venue_code=p.venue_code AND pc.race_no=p.race_no
             """
             params = []
             if race_date is not None:
@@ -2130,6 +2133,39 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 result_payload = json.loads(row["result_json"]) if row["result_json"] else None
                 actual = json.loads(row["actual_order_json"]) if row["actual_order_json"] else None
                 parsed = self._extract_actual_order(result_payload) if result_payload else None
+                result_trifecta = None
+                if isinstance(result_payload, dict):
+                    result_trifecta = (
+                        (result_payload.get("payouts") or {}).get("trifecta")
+                        if isinstance(result_payload.get("payouts"), dict)
+                        else (((result_payload.get("result") or {}).get("payouts") or {}).get("trifecta")
+                              if isinstance(result_payload.get("result"), dict) else None)
+                    )
+                popularity_payload = json.loads(row["popularity_payload_json"]) if row["popularity_payload_json"] else None
+                cached_trifecta = (
+                    (popularity_payload.get("payouts") or {}).get("trifecta")
+                    if isinstance(popularity_payload, dict) and isinstance(popularity_payload.get("payouts"), dict)
+                    else None
+                )
+                if cached_trifecta:
+                    base_entries = result_trifecta if isinstance(result_trifecta, list) else (
+                        list(result_trifecta.values()) if isinstance(result_trifecta, dict) else []
+                    )
+                    cache_entries = cached_trifecta if isinstance(cached_trifecta, list) else (
+                        list(cached_trifecta.values()) if isinstance(cached_trifecta, dict) else []
+                    )
+                    for base in base_entries:
+                        if not isinstance(base, dict):
+                            continue
+                        for cached in cache_entries:
+                            if not isinstance(cached, dict):
+                                continue
+                            base_combo = str(base.get("combination") or base.get("ticket") or "").replace("－", "-")
+                            cached_combo = str(cached.get("combination") or cached.get("ticket") or "").replace("－", "-")
+                            if base_combo == cached_combo and cached.get("popularity") is not None:
+                                base["popularity"] = cached["popularity"]
+                    if not base_entries:
+                        result_trifecta = cache_entries
                 # A stale/incomplete result payload is not proof of a race result.
                 # Treat it as pending until a valid finish order can be parsed.
                 state = "evaluated" if actual else ("waiting_result" if result_payload else "waiting_result")
@@ -2163,12 +2199,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                         if isinstance(result_payload, dict) and isinstance(result_payload.get("racers"), dict)
                         else None
                     ),
-                    "result_payouts_trifecta": (
-                        (result_payload.get("payouts") or {}).get("trifecta")
-                        if isinstance(result_payload, dict) and isinstance(result_payload.get("payouts"), dict)
-                        else (((result_payload.get("result") or {}).get("payouts") or {}).get("trifecta")
-                              if isinstance(result_payload, dict) and isinstance(result_payload.get("result"), dict) else None)
-                    )
+                    "result_payouts_trifecta": result_trifecta
                 })
         except (sqlite3.Error, ValueError, TypeError):
             status["audit_error"] = "検証データの読み込みに失敗しました"
