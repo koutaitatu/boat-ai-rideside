@@ -2549,7 +2549,12 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     ).fetchone()
                 if row:
                     payload = json.loads(row[0])
-                    if isinstance(payload, dict):
+                    entries = ((payload.get("payouts") or {}).get("trifecta") or []) if isinstance(payload, dict) else []
+                    has_rank = any(
+                        isinstance(item, dict) and item.get("popularity", item.get("popularity_rank", item.get("ninki"))) is not None
+                        for item in entries
+                    )
+                    if has_rank:
                         self._result_popularity_cache[key] = payload
                         return payload
             except (sqlite3.Error, ValueError, TypeError):
