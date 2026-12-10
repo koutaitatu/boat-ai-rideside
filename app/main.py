@@ -778,7 +778,7 @@ async def import_safari_result(request: Request):
         popularity = int(payload.get("popularity"))
     except (UnicodeDecodeError, json.JSONDecodeError, TypeError, ValueError, AttributeError) as exc:
         raise HTTPException(status_code=400, detail="結果データの形式が正しくありません。") from exc
-    if not re.fullmatch(r"\\d{8}", race_date):
+    if not re.fullmatch(r"\d{8}", race_date):
         raise HTTPException(status_code=422, detail="日付はYYYYMMDD形式で指定してください。")
     try:
         datetime.strptime(race_date, "%Y%m%d")
