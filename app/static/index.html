@@ -3081,8 +3081,11 @@ window.__boatAiBootMessage?.("画面準備完了。レース情報を取得し�
 (async()=>{
  try{
   await refreshRaceData();
-  if(hasStartupRace){applyStartupHandoff();await refreshRaceData();}
+  // Keep the explicit URL handoff as the final selection; do not refresh again.
+  if(hasStartupRace)applyStartupHandoff();
   if(startupTab==='odds')switchMainTab('odds');
+  // Re-assert once after mobile browser layout/initialization settles.
+  if(hasStartupRace)setTimeout(applyStartupHandoff,350);
  }catch(error){
   window.__boatAiBootMessage?.("レース一覧の読み込みエラー："+(error.message||error),true);
   if(startupTab==='odds')switchMainTab('odds');
