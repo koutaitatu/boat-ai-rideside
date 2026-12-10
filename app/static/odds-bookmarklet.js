@@ -164,7 +164,7 @@
     function getOddsUpdateLabel(pageDoc){
       var sourceDoc=pageDoc||document;
       var pageText=(sourceDoc.body&&sourceDoc.body.innerText)||"";
-      var match=pageText.match(/オッズ更新時刻\\s*[：:]\\s*(\\d{1,2}):(\\d{2})/);
+      var match=pageText.match(/オッズ更新時刻\s*[：:]\s*(\d{1,2}):(\d{2})/);
       if(!match)return "BOATERS更新時刻不明";
       return "BOATERS更新 "+String(match[1]).padStart(2,"0")+":"+match[2];
     }
