@@ -1303,7 +1303,7 @@ async def refresh_venue_meeting_results(venue: str, date: str, background_tasks:
         if now_mono - _meeting_history_refresh_last_started < 600:
             return {"accepted": False, "cooldown": True, "message": "直近の履歴更新を実行済みです。"}
         _meeting_history_refresh_last_started = now_mono
-        background_tasks.add_task(provider.import_official_k_history, 7, end_text)
+        background_tasks.add_task(provider.import_official_k_history, 7, end_text, True)
         return {"accepted": True, "days": 7, "end_date": end_text, "message": "対象日の直近7日分の公式Kデータをバックグラウンドで確認します。"}
     except HTTPException:
         raise
