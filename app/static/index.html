@@ -401,6 +401,14 @@ body.venue-picker-open{overflow:hidden}
 .result-view .priority-score,.result-view .priority-odds{font-size:13px;font-weight:750;color:#1456c0;white-space:nowrap;text-align:right}
 .result-view .priority-odds{color:#334155}
 @media(max-width:420px){.result-view .priority-compact-row{grid-template-columns:34px minmax(54px,1fr) 76px 68px;gap:5px;padding:9px 8px}.result-view .priority-rank{font-size:12px}.result-view .priority-ticket{font-size:15px}.result-view .priority-score,.result-view .priority-odds{font-size:11px}}
+
+/* Final mobile override: compact two-column RIDE SIDE tickets */
+@media(max-width:600px){
+ .result-view .result-head-group .ticket-list{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:4px!important;padding:0 8px 8px!important}
+ .result-view .result-head-group .ticket-item{height:44px!important;min-height:44px!important;max-height:44px!important;padding:4px 8px!important;box-sizing:border-box!important;gap:4px!important;border-radius:8px!important;line-height:1.1!important}
+ .result-view .result-head-group .ticket-item strong{font-size:14px!important;line-height:1.1!important;letter-spacing:0!important}
+ .result-view .result-head-group .ticket-item span{font-size:12px!important;line-height:1.1!important;white-space:nowrap!important}
+}
 </style></head>
 <body><div id="bootDiagnostic" hidden aria-hidden="true"></div><div class="wrap">
 <div class="card brand-card"><div class="brand-lockup" aria-label="KRESTIVA AI"><svg class="brand-mark" viewBox="0 0 1000 470" role="img" aria-label="KRESTIVA AI 横長ロゴ。ゴールドのKと競艇ボート">
