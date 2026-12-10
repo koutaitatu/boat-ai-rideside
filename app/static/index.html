@@ -404,16 +404,16 @@ body.venue-picker-open{overflow:hidden}
 <option value="auto" selected>自動取得（BOATERS優先）</option>
 <option value="manual">手動入力（自分でオッズを入力）</option>
 </select>
-<p class="muted" id="oddsModeHelp">BOATERSの3連単オッズを優先取得します。取得できない場合は公開ミラーを確認します。取得値の修正・追加も可能です。</p>
+<p class="muted" id="oddsModeHelp">サーバー自動取得を試し、取得できない場合はSafari連携でBOATERSの最新120点を取り込みます。取得値の修正・追加も可能です。</p>
 <details style="margin:10px 0"><summary>取得できない場合の手動設定・Safari連携</summary>
-<p class="muted">通常はBOATERSの3連単オッズを自動取得します。BOATERSから取得できない場合のみ、Safari連携などの代替手段を使ってください。</p>
+<p class="muted">Safari連携を最新オッズ取得の基本手段として使用します。サーバー自動取得は補助機能です。サーバーからBOATERSへ接続できない場合でも、Safariで120点を送信できます。</p>
 <p class="muted">Safariのお気に入り「オッズ取込」のURL欄に、下のコードを登録してください。コード欄を長押しして「すべて選択」→「コピー」できます。</p>
 <textarea id="oddsBookmarkletCode" rows="3" readonly style="width:100%;box-sizing:border-box;padding:10px;border:2px solid #2563eb;border-radius:10px;font:12px monospace;user-select:text;-webkit-user-select:text" onclick="this.select()">javascript:(()=>{let s=document.createElement('script');s.src='https://boat-ai-rideside.onrender.com/static/odds-bookmarklet.js?v=28';document.head.appendChild(s)})()</textarea>
 <div class="actions"><button class="secondary" onclick="importOddsFromClipboard()">クリップボードから取り込む</button></div>
 <p class="muted" id="bookmarkletStatus">コード欄を長押ししてコピーしてください。</p>
 <label for="odds">手動入力（通常は不要）</label>
 <textarea id="odds" rows="4" style="width:100%;box-sizing:border-box;padding:10px;border:1px solid #ccd5e2;border-radius:8px;font:14px monospace" placeholder="4-5-1=8.2&#10;4-6-2=12.5"></textarea></details>
-<div class="actions" id="oddsAutoActions"><button class="secondary" onclick="openOfficialOddsPage()">BOATERSを開く</button><button class="secondary" id="checkLatestOddsButton" onclick="refreshOddsNow()">受信した最新120点を反映</button><button class="secondary" onclick="clearOdds()">オッズ入力をクリア</button></div><p class="muted">最新オッズを取り込む手順：①「BOATERSを開く」で選択中の日付・競艇場・レースの3連単オッズ画面を開きます。②iPhoneのホーム画面版から開いた簡易ブラウザではSafariのお気に入りが使えない場合があります。その場合はBOATERS画面の共有アイコンから「Safariで開く」を選びます。③Safariのお気に入り「オッズ取込」を実行して120点を送信します。④KRESTIVA AIへ戻り「受信した最新120点を反映」を押します。120/120点と取得時刻を確認できた場合だけ反映します。サーバー自動取得も先に試しますが、取得失敗・180秒超過・更新時刻不明のデータは資金配分に使用しません。投票直前にはBOATERSの表示を再確認してください。</p>
+<div class="actions" id="oddsAutoActions"><button class="secondary" onclick="openOfficialOddsPage()">BOATERSを開く</button><button class="secondary" id="checkLatestOddsButton" onclick="refreshOddsNow()">受信した最新120点を反映</button><button class="secondary" onclick="clearOdds()">オッズ入力をクリア</button></div><p class="muted">最新オッズを取り込む手順：①「BOATERSを開く」で選択中の日付・競艇場・レースの3連単オッズ画面を開きます。②iPhoneのホーム画面版から開いた簡易ブラウザではSafariのお気に入りが使えない場合があります。その場合はBOATERS画面の共有アイコンから「Safariで開く」を選びます。③Safariのお気に入り「オッズ取込」を実行して120点を送信します。④KRESTIVA AIへ戻り「受信した最新120点を反映」を押します。120/120点と取得時刻を確認できた場合だけ反映します。サーバー自動取得は補助機能で、失敗してもSafari連携で受信した最新120点は別に確認します。取得失敗・180秒超過・更新時刻不明のデータは資金配分に使用しません。投票直前にはBOATERSの表示を再確認してください。</p>
 <p class="muted" id="oddsStatus">自動取得モードです。必要なら手動入力に切り替えられます。</p>
 <p class="muted" id="oddsCapturedAt" style="margin:6px 0 10px;padding:9px 12px;background:#eef3fb;border-radius:9px;color:#234675;font-weight:700">取得時刻：未取得</p>
 <section id="oddsBoard" class="odds-board" hidden>
@@ -1862,7 +1862,9 @@ async function loadOdds(skipHeadSelection=false){
         const attempt=monitor.last_attempt?'／自動更新最終試行 '+monitor.last_attempt:'／自動更新試行時刻なし';
         const success=monitor.last_success?'／自動更新最終成功 '+monitor.last_success:'／サーバー側の新規更新成功なし';
         const error=monitor.update_error||monitor.last_error;
-        backgroundNote='【サーバー監視 '+(monitor.watching?'登録中':'未登録')+attempt+success+(error?'／失敗理由 '+error:'')+'】';
+        const safariImported=String(data.source||'').includes('Safari');
+         const safariState=safariImported?'【Safari連携：受信データを表示中（'+(data.official_total_count||Object.keys(data.all_odds||data.odds||{}).length)+'/120点）】':'【Safari連携：今回の表示データには未使用】';
+         backgroundNote=safariState+' 【サーバー監視：'+(monitor.watching?'登録済み':'未登録')+attempt+success+(error?'／失敗理由 '+error:'')+'】';
       }
     }catch(_monitorError){backgroundNote='【サーバー監視状態を取得できません】';}
     status.textContent=totalLine+' KRESTIVA AI対象：'+data.priced_ticket_count+'/'+data.candidate_count+'点。'+sourceTime+'／'+data.source+ageLabel+freshnessLabel+'。対象未取得 '+data.missing_odds_count+'点。'+backgroundNote+' '+data.warning;
