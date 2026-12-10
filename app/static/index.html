@@ -628,7 +628,7 @@ body.venue-picker-open{overflow:hidden}
   <label>検証対象日<input id="auditDate" type="date"></label>
   <button type="button" onclick="loadPredictionAudit()">指定日の検証状況を更新</button>
   <div id="dailyAuditDashboard" style="margin-top:14px"></div>
-  <pre id="predictionAuditStatus" style="white-space:pre-wrap;overflow-wrap:anywhere;margin-top:12px">日付を選んで「指定日の検証状況を更新」を押してください。</pre>
+  <pre id="predictionAuditStatus" style="white-space:pre-wrap;overflow-wrap:anywhere;margin-top:12px;background:#f8fafc;color:#172033;border:1px solid #dbe3ef;line-height:1.65">日付を選んで「指定日の検証状況を更新」を押してください。</pre>
 </section>
 <section class="card" data-panel="audit" style="margin:20px 0;padding:18px">
   <h2>過去90日・全国24場データ収集</h2>
@@ -3354,7 +3354,7 @@ function renderDailyAuditDashboard(data,selectedDate){
  const featureHeading=document.createElement('h3');featureHeading.textContent='AI予想の弱点分析';featureHeading.style.margin='16px 0 8px';root.append(featureHeading);
  const featurePanel=document.createElement('div');featurePanel.style.cssText='padding:13px;border:1px solid #dbe3ef;border-radius:12px;background:#f8fafc;margin-bottom:14px';
  const featureLines=typeof featureSignalLines==='function'?featureSignalLines(items):['分析関数を利用できません。'];
- const featureText=document.createElement('pre');featureText.textContent=featureLines.join('\n');featureText.style.cssText='white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.65 -apple-system,BlinkMacSystemFont,sans-serif;color:#263244;margin:0';
+ const featureText=document.createElement('pre');featureText.textContent=featureLines.join('\n');featureText.style.cssText='white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.65 -apple-system,BlinkMacSystemFont,sans-serif;background:transparent;color:#172033;margin:0;padding:0;border:0';
  featurePanel.append(featureText);
  const featureNote=document.createElement('p');featureNote.textContent='照合済みレースに保存された6艇の予想時点データを比較します。展示タイム・STなどの入力が不足する場合は集計対象外です。少数データは参考値であり、AIの重みは自動変更しません。';featureNote.style.cssText='font-size:12px;color:#64748b;line-height:1.5;margin:10px 0 0';featurePanel.append(featureNote);root.append(featurePanel);
  const detailHeading=document.createElement('h3');detailHeading.textContent='全レースの照合状況';detailHeading.style.margin='14px 0 8px';root.append(detailHeading);
