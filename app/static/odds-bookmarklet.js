@@ -10,20 +10,29 @@
       var resultCandidates=Array.prototype.slice.call(document.querySelectorAll("tr,[role='row'],li,section,article,div")).map(function(el){
         var txt=(el.innerText||el.textContent||"").replace(/\s+/g," ").trim();
         return {el:el,text:txt};
-      }).filter(function(x){return x.text.length>0&&x.text.length<240&&/3\s*連\s*単/.test(x.text)&&/[1-6]\s*[-－ー―−＝=]\s*[1-6]\s*[-－ー―−＝=]\s*[1-6]/.test(x.text)&&/[0-9][0-9,]*\s*円/.test(x.text);})
+      }).filter(function(x){return x.text.length>0&&x.text.length<260&&/3\s*連\s*単/.test(x.text)&&/[0-9][0-9,]*\s*円/.test(x.text);})
       .sort(function(a,b){return a.text.length-b.text.length;});
       for(var ri=0;ri<resultCandidates.length;ri++){
         var candidate=resultCandidates[ri],text=candidate.text;
-        var comboMatch=text.match(/(?<![0-9])([1-6])\s*[-－ー―−＝=]\s*([1-6])\s*[-－ー―−＝=]\s*([1-6])(?![0-9])/);
-        var yenMatch=text.match(/([0-9][0-9,]*)\s*円/);
-        if(!comboMatch||!yenMatch)continue;
-        var afterPayout=text.slice((yenMatch.index||0)+yenMatch[0].length);
-        var rankMatches=afterPayout.match(/(?:^|\s)(\d{1,3})(?=\s|$)/g)||[];
-        var popularity=null;
-        if(rankMatches.length){
-          var rankToken=rankMatches[rankMatches.length-1].match(/\d{1,3}/);
-          if(rankToken){var rank=Number(rankToken[0]);if(rank>=1&&rank<=120)popularity=rank;}
+        var labelAt=text.search(/3\s*連\s*単/);
+        var afterLabel=text.slice(labelAt).replace(/^3\s*連\s*単/," ").trim();
+        var yenMatch=afterLabel.match(/([0-9][0-9,]*)\s*円/);
+        if(!yenMatch)continue;
+        var comboMatch=afterLabel.match(/(?<![0-9])([1-6])\s*[-－ー―−＝=]\s*([1-6])\s*[-－ー―−＝=]\s*([1-6])(?![0-9])/);
+        var combo=null;
+        if(comboMatch)combo=comboMatch[1]+"-"+comboMatch[2]+"-"+comboMatch[3];
+        if(!combo){
+          // BOATERS result table renders the three boat numbers as separate
+          // colored badges, so their text can be "1 4 5" without hyphens.
+          var beforePayout=afterLabel.slice(0,yenMatch.index);
+          var boatTokens=beforePayout.match(/(?:^|\s)([1-6])(?=\s|$)/g)||[];
+          var boats=boatTokens.map(function(token){return token.trim();});
+          if(boats.length>=3)combo=boats.slice(-3).join("-");
         }
+        if(!combo)continue;
+        var afterPayout=afterLabel.slice(yenMatch.index+yenMatch[0].length);
+        var rankMatch=afterPayout.match(/(?:^|\s)(\d{1,3})(?=\s|$)/);
+        var popularity=rankMatch?Number(rankMatch[1]):null;
         if(!popularity){
           var rowCells=Array.prototype.slice.call(candidate.el.querySelectorAll("td,th,[role='cell'],[role='gridcell']"));
           for(var ci=rowCells.length-1;ci>=0;ci--){
@@ -31,7 +40,8 @@
             if(/^\d{1,3}$/.test(cellText)){var cellRank=Number(cellText);if(cellRank>=1&&cellRank<=120){popularity=cellRank;break;}}
           }
         }
-        resultRow={combination:comboMatch[1]+"-"+comboMatch[2]+"-"+comboMatch[3],payout:Number(yenMatch[1].replace(/,/g,"")),popularity:popularity};
+        if(popularity!==null&&(!Number.isInteger(popularity)||popularity<1||popularity>120))popularity=null;
+        resultRow={combination:combo,payout:Number(yenMatch[1].replace(/,/g,"")),popularity:popularity};
         break;
       }
       if(!resultRow){alert("BOATERSの3連単払戻行を読み取れませんでした。ページを一番上から再読み込みして、払戻金一覧が表示された状態でもう一度実行してください。");return;}
