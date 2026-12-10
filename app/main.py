@@ -197,6 +197,99 @@ def _build_feature_evidence(race, ranking):
         for boat in race.boats
     }
 
+
+# Server-side preview monitor: runs independently of the iPhone/Safari tab.
+_preview_monitor_task = None
+_preview_monitor_signatures = {}
+preview_monitor_status = {"running": False, "last_scan_at": None, "venues_checked": 0,
+    "races_checked": 0, "predictions_updated": 0, "waiting_preview": 0, "errors": []}
+
+
+async def _preview_monitor_worker():
+    while True:
+        now = datetime.now(_AUTO_TZ)
+        date_key = now.strftime("%Y%m%d")
+        preview_monitor_status.update({"running": True, "last_scan_at": now.isoformat(timespec="seconds"),
+            "venues_checked": 0, "races_checked": 0, "predictions_updated": 0,
+            "waiting_preview": 0, "errors": []})
+        try:
+            venue_data = await provider.get_today_venues(date_key, force_refresh=True)
+            for venue_code, venue_info in (venue_data.get("venues") or {}).items():
+                try:
+                    venue_no = int(venue_code)
+                    if venue_no not in range(1, 25) or str((venue_info or {}).get("status")) == "終了":
+                        continue
+                    race_list = await provider.get_venue_races(str(venue_no), date_key)
+                    preview_monitor_status["venues_checked"] += 1
+                    for item in race_list.get("races") or []:
+                        race_no = int(item.get("race_no") or 0)
+                        if race_no not in range(1, 13) or item.get("has_result"):
+                            continue
+                        deadline = _parse_race_deadline(item.get("closed_at"), now.date())
+                        if deadline is None or deadline <= now or deadline > now + __import__("datetime").timedelta(minutes=35):
+                            continue
+                        preview_monitor_status["races_checked"] += 1
+                        try:
+                            bundle = await provider.get_race_bundle(str(venue_no), race_no,
+                                race_date=date_key, force_refresh=True)
+                            raw = bundle.get("race") if isinstance(bundle, dict) else None
+                            if not isinstance(raw, dict):
+                                preview_monitor_status["waiting_preview"] += 1
+                                continue
+                            raw["race_date"] = date_key
+                            race = Race.model_validate(raw)
+                            boats = race.boats
+                            # Require all six exhibition times and ST values; negative F values are valid.
+                            if len(boats) != 6 or any(b.exhibition_time is None or b.start_timing is None for b in boats):
+                                preview_monitor_status["waiting_preview"] += 1
+                                continue
+                            signature = tuple((int(b.boat), b.course_number, b.exhibition_time,
+                                b.start_timing, b.weight, b.tilt_adjustment)
+                                for b in sorted(boats, key=lambda x: int(x.boat)))
+                            key = (date_key, venue_no, race_no)
+                            if _preview_monitor_signatures.get(key) == signature:
+                                continue
+                            ranking = rank_boats(boats)
+                            has_signal = bool(ranking) and ranking[0]["score"] != ranking[-1]["score"]
+                            scenarios = estimate_race_scenarios(boats, ranking) if has_signal else None
+                            heads = [row["boat"] for row in ranking[:2]] if has_signal else []
+                            if not provider.save_race_prediction(race, ranking, scenarios, heads=heads,
+                                feature_evidence=_build_feature_evidence(race, ranking)):
+                                raise RuntimeError("予想のDB保存に失敗")
+                            _preview_monitor_signatures[key] = signature
+                            preview_monitor_status["predictions_updated"] += 1
+                            await asyncio.sleep(1.2)
+                        except Exception as exc:
+                            preview_monitor_status["errors"].append(
+                                f"場{venue_no} {race_no}R：{type(exc).__name__}: {str(exc)[:140]}")
+                except Exception as exc:
+                    preview_monitor_status["errors"].append(
+                        f"場{venue_code}：{type(exc).__name__}: {str(exc)[:140]}")
+        except Exception as exc:
+            preview_monitor_status["errors"].append(
+                "全体スキャン：" + type(exc).__name__ + ": " + str(exc)[:180])
+        await asyncio.sleep(60)
+
+
+@app.on_event("startup")
+async def start_preview_monitor_worker():
+    global _preview_monitor_task
+    if _preview_monitor_task is None or _preview_monitor_task.done():
+        _preview_monitor_task = asyncio.create_task(_preview_monitor_worker())
+
+
+@app.on_event("shutdown")
+async def stop_preview_monitor_worker():
+    global _preview_monitor_task
+    if _preview_monitor_task and not _preview_monitor_task.done():
+        _preview_monitor_task.cancel()
+        try:
+            await _preview_monitor_task
+        except asyncio.CancelledError:
+            pass
+    _preview_monitor_task = None
+
+
 # Short-lived in-memory bridge for odds copied from the user's real Safari session.
 # The server-side BOATERS HTML fetch is attempted independently; Safari import remains the fallback.
 
@@ -289,6 +382,11 @@ def diagnostic():
     <p>RenderのサーバーとSafariのHTML表示は正常です。</p>
     <p><a href="/api/health">API応答を確認</a></p><p><a href="/">KRESTIVA AI本体へ戻る</a></p>
     </body></html>"""
+
+
+@app.get("/api/preview-monitor/status")
+def preview_monitor_health():
+    return preview_monitor_status
 
 
 @app.get("/api/health")
