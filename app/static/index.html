@@ -752,6 +752,8 @@ function switchMainTab(name){
   document.querySelectorAll("[data-panel]").forEach(panel=>{panel.hidden=panel.dataset.panel!==name});
   if(oddsAutoRefreshTimer){clearInterval(oddsAutoRefreshTimer);oddsAutoRefreshTimer=null;}
   if(fundOddsRefreshTimer){clearInterval(fundOddsRefreshTimer);fundOddsRefreshTimer=null;}
+  if(name!=="ai")stopAiPreviewAutoRefresh();
+  if(name==="ai")syncAiPreviewAutoRefresh();
   if(name==="odds"){
     // Fetch as soon as the odds tab opens, then refresh while this tab remains active.
     loadOdds(true);
@@ -791,7 +793,8 @@ function renderRaceDeadline(closedAt){
   if (/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}/.test(raw))raw=raw.replace(' ','T');
   if (!/(Z|[+-]\d{2}:?\d{2})$/.test(raw))raw+='+09:00';
   const deadline=new Date(raw);
-  if(Number.isNaN(deadline.getTime())){node.textContent='締切時刻：未取得';return}
+  if(Number.isNaN(deadline.getTime())){aiPreviewDeadlineMs=null;node.textContent='締切時刻：未取得';return}
+  aiPreviewDeadlineMs=deadline.getTime();
   const timeLabel=new Intl.DateTimeFormat('ja-JP',{timeZone:'Asia/Tokyo',hour:'2-digit',minute:'2-digit',hour12:false}).format(deadline);
   const update=()=>{
     const remain=deadline.getTime()-Date.now();
@@ -815,6 +818,7 @@ function updateCurrentRaceBanner(){
   if(venueNode)venueNode.textContent=String(venueCode).padStart(2,'0')+'｜'+venueName+'　'+raceNo+'R';
   if(dateNode)dateNode.textContent=dateLabel+' のレースを分析中';
   renderRaceDeadline(null);
+  aiPreviewLastSignature='';
   const board=document.getElementById('oddsBoard');
   if(board)board.hidden=true;
   if(typeof renderOddsMemo==='function')renderOddsMemo();
@@ -1292,12 +1296,13 @@ async function changeHeadMode(){
   const checks=heads.querySelectorAll('input');
   document.getElementById('aiCountWrap').style.display=mode==='manual'?'none':'block';
   checks.forEach(x=>x.disabled=mode==='auto');
-  if(mode==='manual'){document.getElementById('headStatus').textContent='手動選択モードです。好きな艇を選んでください。';return}
+  if(mode==='manual'){stopAiPreviewAutoRefresh();document.getElementById('headStatus').textContent='手動選択モードです。好きな艇を選んでください。';return}
   try{
     const ready=await ensureRaceDataLoaded(true);
     if(!ready){checks.forEach(x=>x.disabled=false);return}
     await chooseAiHeads();
     if(mode==='assist')checks.forEach(x=>x.disabled=false)
+    syncAiPreviewAutoRefresh();
   }catch(e){checks.forEach(x=>x.disabled=false)}
 }
 async function onAiCountChange(){
@@ -1310,6 +1315,7 @@ async function onAiCountChange(){
     if(!ready){checks.forEach(x=>x.disabled=false);return}
     await chooseAiHeads();
     if(mode==='assist')checks.forEach(x=>x.disabled=false)
+    syncAiPreviewAutoRefresh();
   }catch(e){checks.forEach(x=>x.disabled=false)}
 }
 document.getElementById('aiCountWrap').style.display='none';
@@ -1450,11 +1456,11 @@ function renderPreview(preview,boats){
   note.textContent=(allReady?"展示タイム・ST・進入の6艇分を確認しました。": "未取得の項目は空欄のままです。展示公開後に「当日データを取得・最新に更新」で再取得してください。")+
     " 気象・直前情報は公開元の更新遅延や欠損があり得ます。出典："+(preview.source||"公開データ")+(preview.date?"｜公開日 "+preview.date:"");
 }
-async function loadLive(timeoutMs=30000,forceRefresh=false){
+async function loadLive(timeoutMs=30000,forceRefresh=false,silent=false){
   const venue=document.getElementById('venue').value;
   const race=document.getElementById('race').value;
   const result=document.getElementById('result');
-  result.textContent='当日データを取得中...';
+  if(!silent)result.textContent='当日データを取得中...';
   const controller=new AbortController();
   const timeoutId=setTimeout(()=>controller.abort(),timeoutMs);
   try{
@@ -1510,16 +1516,85 @@ async function loadLive(timeoutMs=30000,forceRefresh=false){
     if(statsCount!==6) missing.push('成績データ '+statsCount+'/6');
     const rateLines=raceData.boats.map(b=>{const v=boatersEntryRates[b.boat]||{};const fmt=k=>v[k]==null?'—':v[k]+'%';return b.boat+'号艇 全国 '+fmt('national_top2_rate')+'/'+fmt('national_top3_rate')+'｜当地 '+fmt('local_top2_rate')+'/'+fmt('local_top3_rate')+'｜モーター '+fmt('motor_top2_rate')+'/'+fmt('motor_top3_rate')+'｜ボート '+fmt('boat_top2_rate')+'/'+fmt('boat_top3_rate')}).join('\\n');
     const rateCount=Object.keys(boatersEntryRates).length;
-    result.textContent='取得完了：出走表6艇。選手名 '+namedCount+'/6、成績データ '+statsCount+'/6。'+(missing.length?'\\n不足：'+missing.join('・')+'。データがそろうまでAI自動選定は保留します。':'\\n6艇の選手名・成績を確認しました。')+'\\n連対率データ：'+rateCount+'/6艇\\n'+rateLines+'\\n展示タイム・STは公開後に取得します。3連単オッズは別途取得してください。\\n'+(data.warning||'');
+    if(!silent)result.textContent='取得完了：出走表6艇。選手名 '+namedCount+'/6、成績データ '+statsCount+'/6。'+(missing.length?'\\n不足：'+missing.join('・')+'。データがそろうまでAI自動選定は保留します。':'\\n6艇の選手名・成績を確認しました。')+'\\n連対率データ：'+rateCount+'/6艇\\n'+rateLines+'\\n展示タイム・STは公開後に取得します。3連単オッズは別途取得してください。\\n'+(data.warning||'');
   }catch(e){
-    result.textContent=e.name==='AbortError'
+    const message=e.name==='AbortError'
       ? '当日データの取得が30秒でタイムアウトしました。公開データ側の応答が遅いため、入力済みデータでAI分析を続けます。'
       : '取得できませんでした：'+e.message+'。入力済みデータでAI分析を続けます。';
+    if(!silent)result.textContent=message;
+    else{const previewStatus=document.getElementById('previewStatus');if(previewStatus)previewStatus.textContent='自動更新は取得失敗。前回データを維持：'+message;}
     return false;
   }finally{
     clearTimeout(timeoutId);
   }
   return true;
+}
+let aiPreviewRefreshTimer=null;
+let aiPreviewRefreshBusy=false;
+let aiPreviewLastSignature='';
+let aiPreviewDeadlineMs=null;
+function aiPreviewSignature(){
+  return raceData().boats.map(b=>[
+    b.boat,b.course_number??'',b.exhibition_time??'',b.start_timing??'',b.weight??'',b.tilt_adjustment??''
+  ].join(':')).join('|');
+}
+function stopAiPreviewAutoRefresh(){
+  if(aiPreviewRefreshTimer){clearInterval(aiPreviewRefreshTimer);aiPreviewRefreshTimer=null;}
+  aiPreviewRefreshBusy=false;
+}
+function syncAiPreviewAutoRefresh(){
+  stopAiPreviewAutoRefresh();
+  if(document.getElementById('headMode')?.value!=='auto')return;
+  const aiPanel=document.querySelector('[data-panel="ai"]');
+  if(!aiPanel||aiPanel.hidden)return;
+  aiPreviewLastSignature=aiPreviewSignature();
+  const status=document.getElementById('headStatus');
+  if(status)status.textContent+=' 展示・STを30秒ごとに自動確認します。';
+  aiPreviewRefreshTimer=setInterval(async()=>{
+    if(aiPreviewRefreshBusy||document.visibilityState==='hidden')return;
+    if(document.getElementById('headMode')?.value!=='auto'||document.querySelector('[data-panel="ai"]')?.hidden){
+      stopAiPreviewAutoRefresh();return;
+    }
+    if(aiPreviewDeadlineMs&&Date.now()>=aiPreviewDeadlineMs){
+      const node=document.getElementById('headStatus');
+      if(node)node.textContent+=' 締切時刻を過ぎたため展示自動更新を停止しました。';
+      stopAiPreviewAutoRefresh();return;
+    }
+    const venue=document.getElementById('venue').value;
+    const race=document.getElementById('race').value;
+    const date=selectedRaceDate();
+    aiPreviewRefreshBusy=true;
+    try{
+      const loaded=await loadLive(30000,true,true);
+      const stillSame=String(document.getElementById('venue').value)===String(venue)
+        &&String(document.getElementById('race').value)===String(race)
+        &&selectedRaceDate()===date;
+      if(!loaded||!stillSame)return;
+      const nextSignature=aiPreviewSignature();
+      if(nextSignature===aiPreviewLastSignature)return;
+      aiPreviewLastSignature=nextSignature;
+      const previewStatus=document.getElementById('previewStatus');
+      if(previewStatus)previewStatus.textContent+='｜展示データ更新を検知。AIを再計算中…';
+      await chooseAiHeads();
+      const saved=lastRideSideFundData;
+      const sameSavedRace=saved&&String(saved.venue).padStart(2,'0')===String(venue).padStart(2,'0')
+        &&Number(saved.race_no)===Number(race)
+        &&String(saved.race_date||'')===String(date);
+      if(sameSavedRace){
+        const button=document.getElementById('createAiPredictionButton');
+        if(button&&!button.disabled){
+          button.disabled=true;
+          try{await analyzeCore(true);}
+          finally{button.disabled=false;}
+        }
+      }
+      const node=document.getElementById('headStatus');
+      if(node)node.textContent+=' 展示・STの変更を検知し、AI予想を更新しました。';
+    }catch(error){
+      const node=document.getElementById('headStatus');
+      if(node)node.textContent='展示自動更新エラー：'+(error?.message||String(error));
+    }finally{aiPreviewRefreshBusy=false;}
+  },30000);
 }
 function syncOddsAutoRefresh(){
   if(oddsRefreshTimer){clearInterval(oddsRefreshTimer);oddsRefreshTimer=null}
@@ -2155,9 +2230,9 @@ function renderAnalysis(data){
  const fundButton=document.createElement('button');fundButton.type='button';fundButton.className='primary';const oddsFresh=isCurrentOddsFresh();const oddsComplete=Number(data.missing_odds_count??data.candidate_count??0)===0;const allEvidenceComplete=Number(data.evidence_coverage?.exhibition??0)===6&&Number(data.evidence_coverage?.start_timing??0)===6;fundButton.textContent=!oddsFresh?'最新オッズ未確認：資金配分ロック中':!oddsComplete?'未取得オッズあり：資金配分ロック中':!allEvidenceComplete?'展示・STデータ不足：資金配分ロック中':'資金配分に反映する';fundButton.disabled=!oddsFresh||!oddsComplete||!allEvidenceComplete;fundButton.dataset.fundImport='true';fundButton.style.cssText='width:100%;margin:18px 0;padding:16px;font-size:1.05rem';fundButton.onclick=()=>{if(!isCurrentOddsFresh()||!oddsComplete||!allEvidenceComplete){alert('最新120点のオッズ、買い目全点のオッズ、展示タイム・有効ST各6艇分を確認してから資金配分してください。');return}switchMainTab('funds');importRideSideToFunds()};root.append(fundButton);
  const details=document.createElement('details');details.className='result-detail';const summary=document.createElement('summary');summary.textContent='詳細データ（JSON）を表示';const pre=document.createElement('pre');pre.textContent=JSON.stringify(data,null,2);details.append(summary,pre);root.append(details);
 }
-async function analyzeCore(){
+async function analyzeCore(skipDataRefresh=false){
 const mode=document.getElementById('headMode').value;
-const ready=await ensureRaceDataLoaded(true);
+const ready=skipDataRefresh?true:await ensureRaceDataLoaded(true);
 if(!ready)return;
 if(mode==='auto'){try{await chooseAiHeads()}catch(e){return}}
 if(document.getElementById('oddsMode').value==='auto'){
