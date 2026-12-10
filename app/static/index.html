@@ -2916,7 +2916,8 @@ restoreSelectedRaceState();
 const officialKEndDefault=new Date();officialKEndDefault.setDate(officialKEndDefault.getDate()-1);
 const officialKEndInput=document.getElementById('officialKEndDate');
 if(officialKEndInput)officialKEndInput.value=officialKEndDefault.getFullYear()+'-'+String(officialKEndDefault.getMonth()+1).padStart(2,'0')+'-'+String(officialKEndDefault.getDate()).padStart(2,'0');
-switchMainTab('race');
+const initialTab=new URLSearchParams(window.location.search).get('tab');
+switchMainTab(initialTab==='odds'?'odds':'race');
 loadOfficialKHistoryStatus();
 window.__boatAiBootMessage?.("画面準備完了。レース情報を取得しています…");
 // Load only the selected venue's race list on startup. The all-venue
