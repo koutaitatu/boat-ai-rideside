@@ -1376,13 +1376,13 @@ async def rebuild_historical_prediction_backtest(
                     totals["result_missing"] += 1
                     totals["items"].append({"venue_code": str(venue_no), "race_no": race_no, "status": "結果データ不足"})
                     continue
-                bundle = await provider.get_race_bundle(str(venue_no), race_no, race_date=race_date, force_refresh=True)
-                raw_race = bundle.get("race") if isinstance(bundle, dict) else None
-                if not isinstance(raw_race, dict):
-                    totals["errors"] += 1
-                    continue
-                raw_race["race_date"] = race_date
-                race = Race.model_validate(raw_race)
+                # Use the already-cached historical Open API payload directly.
+                # Avoid per-race BOATERS network lookups here; they can time out
+                # across a full-day backtest and are not needed for archive fields.
+                race, _historical_odds = await provider._load(
+                    str(venue_no), race_no, race_date=race_date, force_refresh=False
+                )
+                race.race_date = race_date
                 exhibition_count = sum(1 for boat in race.boats if boat.exhibition_time is not None)
                 st_count = sum(1 for boat in race.boats if boat.start_timing is not None)
                 if len(race.boats) != 6 or exhibition_count < 6 or st_count < 6:
