@@ -624,7 +624,7 @@ body.venue-picker-open{overflow:hidden}
 
 <section class="card" data-panel="audit" style="margin:20px 0;padding:18px">
   <h2>AI予想・結果 自動検証</h2>
-  <p class="muted">日付を指定して、保存したAI予想と確定結果をその日だけで照合します。全期間の集計とは分けて表示します。</p>
+  <p class="muted">日付を指定すると、全国24場・最大288レース分の保存済みAI予想を対象に、公式結果アーカイブを自動取得して照合します。全期間の集計とは分けて表示します。予想が事前保存されていないレースは的中率の対象外です。</p>
   <label>検証対象日<input id="auditDate" type="date"></label>
   <button type="button" onclick="loadPredictionAudit()">指定日の検証状況を更新</button>
   <button type="button" class="secondary" onclick="loadAllTimePredictionPerformance()" style="margin:8px 0">累計・過去保存データを分析</button>
@@ -3511,7 +3511,7 @@ async function loadPredictionAudit(){
     const selectedDate=document.getElementById('auditDate')?.value||localDateString();
     if(!/^\d{4}-\d{2}-\d{2}$/.test(selectedDate)) throw new Error('検証対象日を選択してください。');
     const dateKey=selectedDate.replaceAll('-','');
-    const response=await fetch('/api/history/audit?limit=200&race_date='+encodeURIComponent(dateKey),{cache:'no-store'});
+    const response=await fetch('/api/history/audit?limit=288&race_date='+encodeURIComponent(dateKey),{cache:'no-store'});
     const data=await response.json();
     if(!response.ok) throw new Error(data.detail||'取得に失敗しました');
     renderDailyAuditDashboard(data,selectedDate);
