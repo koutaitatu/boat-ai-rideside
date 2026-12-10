@@ -155,7 +155,7 @@
     badge.style.cssText="position:fixed;z-index:2147483647;top:8px;left:8px;right:8px;padding:10px 12px;border-radius:10px;background:#064e3b;color:white;font:14px -apple-system,sans-serif;box-shadow:0 2px 10px #0005";
     badge.textContent="KRESTIVA AI：BOATERSオッズを解析中…";(document.body||document.documentElement).appendChild(badge);
     var appLink=document.createElement("a");
-    appLink.href="https://boat-ai-rideside.onrender.com/?tab=odds";
+    appLink.href="https://boat-ai-rideside.onrender.com/?tab=odds&date="+encodeURIComponent(date.slice(0,4)+"-"+date.slice(4,6)+"-"+date.slice(6,8))+"&venue="+encodeURIComponent(venue)+"&race="+encodeURIComponent(raceNo);
     appLink.target="_blank";
     appLink.rel="noopener";
     appLink.textContent="KRESTIVA AIを別タブで開く（自動更新を維持）";
