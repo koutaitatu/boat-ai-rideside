@@ -1,6 +1,42 @@
 (function(){
   try {
     var path=location.pathname;
+    var resultMatch=path.match(/^\/race\/([^/]+)\/(\d{4})-(\d{2})-(\d{2})\/(\d{1,2})R\/race-result\/?$/);
+    if(resultMatch){
+      var resultVenueMap={"kiryu":1,"toda":2,"edogawa":3,"heiwajima":4,"tamagawa":5,"hamanako":6,"gamagori":7,"tokoname":8,"tsu":9,"mikuni":10,"biwako":11,"suminoe":12,"amagasaki":13,"naruto":14,"marugame":15,"kojima":16,"miyajima":17,"tokuyama":18,"shimonoseki":19,"wakamatsu":20,"ashiya":21,"fukuoka":22,"karatsu":23,"omura":24};
+      var resultVenue=resultVenueMap[resultMatch[1]];
+      if(!resultVenue){alert("BOATERSの結果画面から競艇場を特定できません。");return;}
+      var resultDate=resultMatch[2]+resultMatch[3]+resultMatch[4],resultRace=Number(resultMatch[5]),resultRow=null;
+      Array.prototype.slice.call(document.querySelectorAll("tr")).some(function(row){
+        var cells=Array.prototype.slice.call(row.querySelectorAll("td,th"));
+        var text=(row.innerText||row.textContent||"").replace(/\s+/g," ");
+        if(!/3\s*連\s*単/.test(text))return false;
+        var comboMatch=text.match(/(?<![0-9])([1-6])\s*[-－ー―−＝=・\s]+([1-6])\s*[-－ー―−＝・\s]+([1-6])(?![0-9])/);
+        var yenMatch=text.match(/([0-9][0-9,]*)\s*円/);
+        var popularity=null;
+        for(var ci=cells.length-1;ci>=0;ci--){
+          var cellText=(cells[ci].innerText||cells[ci].textContent||"").trim();
+          if(/^\d{1,3}$/.test(cellText)){
+            var rank=Number(cellText);
+            if(rank>=1&&rank<=120){popularity=rank;break;}
+          }
+        }
+        if(comboMatch&&yenMatch){
+          resultRow={combination:comboMatch[1]+"-"+comboMatch[2]+"-"+comboMatch[3],payout:Number(yenMatch[1].replace(/,/g,"")),popularity:popularity};
+          return true;
+        }
+        return false;
+      });
+      if(!resultRow){alert("3連単の払戻行を読み取れません。BOATERSの「結果」タブを表示してから再実行してください。");return;}
+      if(!resultRow.popularity){alert("3連単の払戻金は読み取れましたが、人気順位のセルを特定できませんでした。");return;}
+      fetch("https://boat-ai-rideside.onrender.com/api/result/safari-import",{
+        method:"POST",mode:"cors",headers:{"Content-Type":"text/plain;charset=UTF-8"},
+        body:JSON.stringify({date:resultDate,venue:resultVenue,race_no:resultRace,combination:resultRow.combination,payout:resultRow.payout,popularity:resultRow.popularity,source_url:location.href})
+      }).then(function(response){if(!response.ok)throw new Error("サーバーHTTP "+response.status);return response.json();})
+      .then(function(data){if(!data.accepted)throw new Error("サーバーが結果を受理しませんでした");alert("KRESTIVA AIに結果を保存しました！\n"+resultRow.combination+" ／ "+resultRow.payout.toLocaleString("ja-JP")+"円 ／ "+resultRow.popularity+"番人気\nAIサイトに戻って「人気順位を取得」を押してください。");})
+      .catch(function(error){alert("結果の送信に失敗しました："+error.message);});
+      return;
+    }
     var isBoaters=/^\/race\/[^/]+\/\d{4}-\d{2}-\d{2}\/\d{1,2}R\/odds\/?$/.test(path);
     var isOfficial=/odds3t/.test(path);
     if(!isBoaters&&!isOfficial){alert("BOATERSの3連単オッズ画面、またはBOAT RACE公式3連単オッズ画面を開いて実行してください。");return;}
