@@ -198,9 +198,115 @@ def _build_feature_evidence(race, ranking):
     }
 
 
+
+# Web Push subscriptions are stored in the same persistent database as race predictions.
+def _init_web_push_storage():
+    if not provider._db_available:
+        logger.warning("WEB_PUSH_STORAGE_UNAVAILABLE database is not available")
+        return
+    with provider._db_connect() as db:
+        db.execute("""
+            CREATE TABLE IF NOT EXISTS web_push_subscriptions (
+                endpoint TEXT PRIMARY KEY,
+                subscription_json TEXT NOT NULL,
+                created_at TEXT NOT NULL
+            )
+        """)
+
+
+def _get_web_push_config():
+    return (os.getenv("VAPID_PUBLIC_KEY", "").strip(),
+            os.getenv("VAPID_PRIVATE_KEY", "").strip())
+
+
+def _save_web_push_subscription(subscription):
+    if not provider._db_available:
+        raise RuntimeError("通知登録用データベースが利用できません")
+    endpoint = str(subscription.get("endpoint") or "").strip()
+    if not endpoint.startswith("https://"):
+        raise ValueError("Push endpoint が正しくありません")
+    with provider._db_connect() as db:
+        db.execute("""INSERT INTO web_push_subscriptions (endpoint, subscription_json, created_at)
+            VALUES (?, ?, ?) ON CONFLICT(endpoint) DO UPDATE SET
+            subscription_json=excluded.subscription_json, created_at=excluded.created_at""",
+            (endpoint, json.dumps(subscription, ensure_ascii=False),
+             datetime.now(_AUTO_TZ).isoformat(timespec="seconds")))
+
+
+def _delete_web_push_subscription(endpoint):
+    if not provider._db_available:
+        return
+    with provider._db_connect() as db:
+        db.execute("DELETE FROM web_push_subscriptions WHERE endpoint=?", (endpoint,))
+
+
+async def _send_web_push_notification(payload):
+    public_key, private_key = _get_web_push_config()
+    if not public_key or not private_key or not provider._db_available:
+        return
+    try:
+        from pywebpush import webpush, WebPushException
+    except ImportError:
+        logger.warning("WEB_PUSH_DISABLED pywebpush package is missing")
+        return
+    with provider._db_connect() as db:
+        rows = db.execute("SELECT endpoint, subscription_json FROM web_push_subscriptions").fetchall()
+    for endpoint, raw_subscription in rows:
+        try:
+            subscription = json.loads(raw_subscription)
+            await asyncio.to_thread(
+                webpush,
+                subscription_info=subscription,
+                data=json.dumps(payload, ensure_ascii=False),
+                vapid_private_key=private_key,
+                vapid_claims={"sub": os.getenv("VAPID_SUBJECT", "mailto:notifications@example.com")},
+                ttl=1800,
+            )
+        except WebPushException as exc:
+            status_code = getattr(getattr(exc, "response", None), "status_code", None)
+            if status_code in (404, 410):
+                _delete_web_push_subscription(endpoint)
+            logger.warning("WEB_PUSH_DELIVERY_FAILED status=%s", status_code)
+        except Exception as exc:
+            logger.warning("WEB_PUSH_DELIVERY_FAILED error=%s: %s", type(exc).__name__, str(exc)[:180])
+
+
+@app.get("/api/push/public-key")
+def web_push_public_key():
+    public_key, private_key = _get_web_push_config()
+    if not public_key or not private_key:
+        raise HTTPException(status_code=503, detail="プッシュ通知のVAPIDキーが未設定です。")
+    return {"publicKey": public_key}
+
+
+@app.post("/api/push/subscribe")
+async def web_push_subscribe(request: Request):
+    public_key, private_key = _get_web_push_config()
+    if not public_key or not private_key:
+        raise HTTPException(status_code=503, detail="プッシュ通知のVAPIDキーが未設定です。")
+    subscription = await request.json()
+    if not isinstance(subscription, dict) or not subscription.get("endpoint") or not subscription.get("keys"):
+        raise HTTPException(status_code=400, detail="通知登録情報が不完全です。")
+    try:
+        _save_web_push_subscription(subscription)
+    except (ValueError, RuntimeError) as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    return {"enabled": True, "message": "プッシュ通知を登録しました。"}
+
+
+@app.delete("/api/push/subscribe")
+async def web_push_unsubscribe(request: Request):
+    body = await request.json()
+    endpoint = str((body or {}).get("endpoint") or "").strip()
+    if endpoint:
+        _delete_web_push_subscription(endpoint)
+    return {"enabled": False}
+
+
 # Server-side preview monitor: runs independently of the iPhone/Safari tab.
 _preview_monitor_task = None
 _preview_monitor_signatures = {}
+_preview_monitor_heads = {}
 preview_monitor_status = {"running": False, "last_scan_at": None, "venues_checked": 0,
     "races_checked": 0, "predictions_updated": 0, "waiting_preview": 0, "errors": []}
 
@@ -256,7 +362,19 @@ async def _preview_monitor_worker():
                             if not provider.save_race_prediction(race, ranking, scenarios, heads=heads,
                                 feature_evidence=_build_feature_evidence(race, ranking)):
                                 raise RuntimeError("予想のDB保存に失敗")
+                            previous_heads = _preview_monitor_heads.get(key)
                             _preview_monitor_signatures[key] = signature
+                            _preview_monitor_heads[key] = heads
+                            if previous_heads != heads and heads:
+                                venue_label = str(venue_info.get("name") or venue_info.get("venue_name") or f"場{venue_no}")
+                                await _send_web_push_notification({
+                                    "title": "KRESTIVA AI｜展示反映予想",
+                                    "body": f"{venue_label} {race_no}R：頭候補 " + "・".join(f"{h}号艇" for h in heads),
+                                    "url": f"/?venue={venue_no}&race={race_no}&date={date_key}",
+                                    "tag": f"krestiva-{date_key}-{venue_no}-{race_no}",
+                                    "date": date_key, "venue": venue_no, "race": race_no,
+                                    "heads": heads,
+                                })
                             preview_monitor_status["predictions_updated"] += 1
                             await asyncio.sleep(1.2)
                         except Exception as exc:
@@ -274,6 +392,10 @@ async def _preview_monitor_worker():
 @app.on_event("startup")
 async def start_preview_monitor_worker():
     global _preview_monitor_task
+    try:
+        _init_web_push_storage()
+    except Exception as exc:
+        logger.warning("WEB_PUSH_STORAGE_INIT_FAILED error=%s", str(exc)[:180])
     if _preview_monitor_task is None or _preview_monitor_task.done():
         _preview_monitor_task = asyncio.create_task(_preview_monitor_worker())
 
