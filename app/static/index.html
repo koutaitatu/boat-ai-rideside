@@ -3341,6 +3341,16 @@ function renderDailyAuditDashboard(data,selectedDate){
   const popularity=Number(found.popularity??found.popularity_rank??found.ninki);
   return {combo,odds:yen/100,payout:yen,popularity:Number.isInteger(popularity)&&popularity>0?popularity:null};
  };
+ const payoutVerified=evaluated.map(actualTrifecta).filter(Boolean);
+ const jackpotRaces=payoutVerified.filter(x=>x.payout>=10000);
+ const jackpotRate=payoutVerified.length?(jackpotRaces.length/payoutVerified.length*100).toFixed(1)+'%':'—';
+ const jackpotAverage=jackpotRaces.length?Math.round(jackpotRaces.reduce((sum,x)=>sum+x.payout,0)/jackpotRaces.length).toLocaleString('ja-JP')+'円':'—';
+ [['万舟件数',jackpotRaces.length+'件'],['万舟率',jackpotRate+'（'+jackpotRaces.length+'/'+payoutVerified.length+'件）'],['万舟平均払戻',jackpotAverage]].forEach(([label,value])=>{
+  const box=document.createElement('div');box.style.cssText='padding:12px;border:1px solid #f1d6a5;border-radius:12px;background:#fffaf0;min-width:0';
+  const small=document.createElement('div');small.textContent=label;small.style.cssText='font-size:12px;color:#9a5b13;font-weight:700';
+  const strong=document.createElement('div');strong.textContent=value;strong.style.cssText='font-size:19px;font-weight:800;color:#78350f;margin-top:5px;overflow-wrap:anywhere';
+  box.append(small,strong);cardWrap.append(box);
+ });
  evaluated.forEach(item=>{
   const key=String(item.venue_code||'').padStart(2,'0');
   const row=groups.get(key)||{races:0,heads:0,candidates:0,hits:0,resultOdds:[]};
