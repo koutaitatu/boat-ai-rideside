@@ -3320,6 +3320,8 @@ function renderDailyAuditDashboard(data,selectedDate){
  const root=document.getElementById('dailyAuditDashboard');if(!root)return;
  root.replaceChildren();
  const items=Array.isArray(data.items)?data.items:[];
+ // Prefer returned rows when the aggregate counter is unexpectedly zero.
+ const savedCount=Math.max(Number(data.predictions_saved)||0,items.length);
  const evaluated=items.filter(x=>x.state==='evaluated');
  const hit= evaluated.filter(x=>x.rideside_hit===true).length;
  const headHit=evaluated.filter(x=>x.head_hit===true).length;
@@ -3328,12 +3330,12 @@ function renderDailyAuditDashboard(data,selectedDate){
  const cardWrap=document.createElement('div');
  cardWrap.style.cssText='display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:12px';
  const cards=[
-  ['予想保存',String(data.predictions_saved??items.length)+'レース'],
-  ['結果照合',String(evaluated.length)+' / '+String(data.predictions_saved??items.length)],
+  ['予想保存',String(savedCount)+'レース'],
+  ['結果照合',String(evaluated.length)+' / '+String(savedCount)],
   ['AI順位1位の頭的中',headHit+'件（'+rate(headHit,evaluated.length)+'）'],
   ['選択頭候補内',candidateHit+'件（'+rate(candidateHit,evaluated.length)+'）'],
   ['3連単的中',hit+'件（'+rate(hit,evaluated.length)+'）'],
-  ['未照合',String(Math.max(0,Number(data.predictions_saved||0)-evaluated.length))+'レース']
+  ['未照合',String(Math.max(0,savedCount-evaluated.length))+'レース']
  ];
  cards.forEach(([label,value])=>{
   const box=document.createElement('div');
