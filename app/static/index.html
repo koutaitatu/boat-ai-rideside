@@ -3513,36 +3513,53 @@ async function rebuildHistoricalBacktest(){
   const selectedDate=document.getElementById('auditDate')?.value||'2026-12-10';
   if(!/^\d{4}-\d{2}-\d{2}$/.test(selectedDate)){el.textContent='検証対象日を選択してください。';return;}
   const dateKey=selectedDate.replaceAll('-','');
-  if(!confirm(selectedDate+'の未保存レースを参考バックテストとして再計算します。事前保存済みAI予想の正式成績には混ぜません。よろしいですか？'))return;
-  el.textContent='過去アーカイブから出走表・展示・ST・結果を取得中です。レース数により数分かかる場合があります…';
+  if(!confirm(selectedDate+'の未保存レースを参考バックテストとして再計算します。正式な事前予想の成績には混ぜません。よろしいですか？'))return;
+  el.textContent='参考再計算をサーバーに依頼しています…';
   try{
-    const response=await fetch('/api/history/backtest/rebuild?race_date='+encodeURIComponent(dateKey),{method:'POST',cache:'no-store'});
-    const data=await response.json();
-    if(!response.ok)throw new Error(data.detail||'参考再計算に失敗しました');
+    const startResponse=await fetch('/api/history/backtest/rebuild?race_date='+encodeURIComponent(dateKey),{method:'POST',cache:'no-store'});
+    const started=await startResponse.json();
+    if(!startResponse.ok)throw new Error(started.detail||'開始に失敗しました');
     const pct=v=>v==null?'—':Number(v).toFixed(1)+'%';
-    const lines=[
-      '【'+selectedDate+' 参考バックテスト】',
-      '開催場：'+data.venues+'場／対象レース：'+data.scheduled_races+'レース',
-      '正式保存済みのため対象外：'+data.already_official_saved+'レース',
-      '参考再計算完了：'+data.recomputed+'レース',
-      '展示・ST不足：'+data.insufficient_preview+'レース',
-      '結果データ不足：'+data.result_missing+'レース',
-      '取得エラー：'+data.errors+'件',
-      '',
-      '【参考成績（正式成績・累計には含めません）】',
-      '再計算済み：'+data.backtest_total+'レース',
-      'AI順位1位の頭的中：'+data.head_hits+'件（'+pct(data.head_hit_rate)+'）',
-      '選択頭候補内：'+data.head_candidate_hits+'件（'+pct(data.head_candidate_hit_rate)+'）',
-      'RIDE SIDE 3連単：'+data.rideside_hits+'件（'+pct(data.rideside_hit_rate)+'）',
-      '',
-      '【レース別】',
-      ...(data.items||[]).map(x=>'場'+String(x.venue_code||'').padStart(2,'0')+' '+(x.race_no?x.race_no+'R':'')+'｜'+x.status+
-        (x.predicted_heads?'｜頭候補 '+x.predicted_heads.join(','):'')+
-        (x.actual_order?'｜実着順 '+x.actual_order.join('-'):'')+
-        (x.rideside_hit===true?'｜3連単的中':x.rideside_hit===false?'｜3連単不的中':'')+
-        (x.error?'｜'+x.error:''))
-    ];
-    el.textContent=lines.join('\n');
+    for(let attempt=0;attempt<360;attempt++){
+      await new Promise(resolve=>setTimeout(resolve,2000));
+      const response=await fetch('/api/history/backtest/status?ts='+Date.now(),{cache:'no-store'});
+      const status=await response.json();
+      if(!response.ok)throw new Error('進捗の取得に失敗しました');
+      if(status.error)throw new Error(status.error);
+      if(status.date!==dateKey)throw new Error('実行中の日付が一致しません。再読み込みして確認してください。');
+      if(status.running){
+        const total=Number(status.total||0),done=Number(status.processed||0);
+        el.textContent='参考再計算中… '+done+' / '+(total||'準備中')+' レース\n画面を閉じずに待っていてね。';
+        continue;
+      }
+      const data=status.result;
+      if(!data)throw new Error('計算結果が返ってきませんでした');
+      const lines=[
+        '【'+selectedDate+' 参考バックテスト】',
+        '開催場：'+data.venues+'場／対象レース：'+data.scheduled_races+'レース',
+        '正式保存済みのため対象外：'+data.already_official_saved+'レース',
+        '参考再計算完了：'+data.recomputed+'レース',
+        '展示・ST不足：'+data.insufficient_preview+'レース',
+        '結果データ不足：'+data.result_missing+'レース',
+        '取得エラー：'+data.errors+'件',
+        '',
+        '【参考成績（正式成績・累計には含めません）】',
+        '再計算済み：'+data.backtest_total+'レース',
+        'AI順位1位の頭的中：'+data.head_hits+'件（'+pct(data.head_hit_rate)+'）',
+        '選択頭候補内：'+data.head_candidate_hits+'件（'+pct(data.head_candidate_hit_rate)+'）',
+        'RIDE SIDE 3連単：'+data.rideside_hits+'件（'+pct(data.rideside_hit_rate)+'）',
+        '',
+        '【レース別】',
+        ...(data.items||[]).map(x=>'場'+String(x.venue_code||'').padStart(2,'0')+' '+(x.race_no?x.race_no+'R':'')+'｜'+x.status+
+          (x.predicted_heads?'｜頭候補 '+x.predicted_heads.join(','):'')+
+          (x.actual_order?'｜実着順 '+x.actual_order.join('-'):'')+
+          (x.rideside_hit===true?'｜3連単的中':x.rideside_hit===false?'｜3連単不的中':'')+
+          (x.error?'｜'+x.error:''))
+      ];
+      el.textContent=lines.join('\n');
+      return;
+    }
+    throw new Error('処理に時間がかかっています。進捗はサーバー側で継続中の可能性があります。少し待ってから状況確認してください。');
   }catch(error){el.textContent='参考再計算エラー：'+(error?.message||String(error));}
 }
 async function loadPredictionAudit(){
