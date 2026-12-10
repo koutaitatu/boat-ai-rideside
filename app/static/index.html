@@ -396,7 +396,7 @@ body.venue-picker-open{overflow:hidden}
 <p class="muted" id="bookmarkletStatus">初回のみSafariのブックマークURLにコードを登録してください。自動更新版はブックマークURLの再登録が必要です。</p>
 <label for="odds">手動入力（通常は不要）</label>
 <textarea id="odds" rows="4" style="width:100%;box-sizing:border-box;padding:10px;border:1px solid #ccd5e2;border-radius:8px;font:14px monospace" placeholder="4-5-1=8.2&#10;4-6-2=12.5"></textarea></details>
-<div class="actions" id="oddsAutoActions"><button class="secondary" onclick="openOfficialOddsPage()">BOATERSオッズ画面を開く（Safari連携）</button><button class="secondary" onclick="loadOdds()">今すぐ自動取得・更新</button><button class="secondary" onclick="clearOdds()">オッズ入力をクリア</button></div><p class="muted">BOATERSの3連単オッズ画面でSafariのお気に入り「オッズ取込」を実行すると、120点をKRESTIVA AIへ送信します。その後SafariでこのBOATERS画面を開いている間、表示中の画面は切り替えず、裏側で最新ページを30秒ごとに再取得して120点を確認し、オッズに変化があれば自動送信します。Safariを閉じる・別ページへ移動する・お気に入りをもう一度実行すると自動更新は停止します。更新時刻と取得点数を確認し、120点そろっていない場合や最新確認に失敗した場合は資金配分に使わないでください。投票直前にはBOATERSの表示を再確認してください。</p>
+<div class="actions" id="oddsAutoActions"><button class="secondary" onclick="openOfficialOddsPage()">BOATERSオッズ画面を開く（Safari連携）</button><button class="secondary" id="checkLatestOddsButton" onclick="refreshOddsNow()">最新オッズを確認・更新</button><button class="secondary" onclick="clearOdds()">オッズ入力をクリア</button></div><p class="muted">BOATERSの3連単オッズ画面でSafariのお気に入り「オッズ取込」を実行すると、120点をKRESTIVA AIへ送信します。その後SafariでこのBOATERS画面を開いている間、表示中の画面は切り替えず、裏側で最新ページを30秒ごとに再取得して120点を確認し、オッズに変化があれば自動送信します。Safariを閉じる・別ページへ移動するとBOATERS側の自動更新が停止する場合があります。KRESTIVA AIの「最新オッズを確認・更新」からサーバー保存済みデータを再確認できますが、BOATERS側で新しい取得が行われていない場合は最新化できません。取得時刻と120点の確認状態を必ず確認し、90秒を超えたデータや取得失敗時は資金配分に使わないでください。投票直前にはBOATERSの表示を再確認してください。</p>
 <p class="muted" id="oddsStatus">自動取得モードです。必要なら手動入力に切り替えられます。</p>
 <p class="muted" id="oddsCapturedAt" style="margin:6px 0 10px;padding:9px 12px;background:#eef3fb;border-radius:9px;color:#234675;font-weight:700">取得時刻：未取得</p>
 <section id="oddsBoard" class="odds-board" hidden>
@@ -1712,6 +1712,27 @@ async function loadOdds(skipHeadSelection=false){
     return false;
   }finally{
     oddsFetchInProgress=false;
+  }
+}
+
+async function refreshOddsNow(){
+  const button=document.getElementById('checkLatestOddsButton');
+  const status=document.getElementById('oddsStatus');
+  if(oddsFetchInProgress)return false;
+  if(button){button.disabled=true;button.textContent='確認中…';}
+  if(status)status.textContent='最新オッズを確認中です。120点と取得時刻を検証しています…';
+  try{
+    const ok=await loadOdds(true);
+    if(ok&&status){
+      const time=currentOddsCapturedAt?formatOddsTimestamp(currentOddsCapturedAt):'時刻不明';
+      status.textContent+=' 最新確認操作：'+time;
+    }
+    return ok;
+  }catch(error){
+    if(status)status.textContent='最新オッズの確認に失敗しました：'+(error?.message||String(error))+'。資金配分には使用しないでください。';
+    return false;
+  }finally{
+    if(button){button.disabled=false;button.textContent='最新オッズを確認・更新';}
   }
 }
 
