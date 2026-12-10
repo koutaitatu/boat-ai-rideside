@@ -48,7 +48,7 @@ auto_prediction_status = {
     "venues_checked": 0, "race_items_seen": 0, "result_races_skipped": 0,
     "past_deadline_skipped": 0, "future_races": 0, "scheduled_races_found": 0,
     "races_checked": 0, "predictions_saved": 0, "already_saved": 0,
-    "waiting_preview": 0, "unknown_schedule": 0, "race_samples": [], "results_fetched": 0,
+    "waiting_preview": 0, "unknown_schedule": 0, "race_samples": [], "venue_progress": [], "results_fetched": 0,
     "last_result_check_at": None, "errors": [], "daily_import": "未実行",
 }
 
@@ -94,20 +94,31 @@ async def _auto_prediction_worker():
                         continue
                     race_list = await provider.get_venue_races(str(venue_no), date_key)
                     auto_prediction_status["venues_checked"] += 1
+                    venue_progress = {
+                        "venue": venue_no,
+                        "name": str((venue_info or {}).get("name") or (venue_info or {}).get("venue_name") or f"場{venue_no}"),
+                        "races": 0, "preview_ready": 0, "saved": 0, "already_saved": 0,
+                        "waiting_preview": 0, "result_skipped": 0, "past_deadline": 0,
+                        "unknown_schedule": 0,
+                    }
                     for race_item in race_list.get("races") or []:
+                        venue_progress["races"] += 1
                         auto_prediction_status["race_items_seen"] += 1
                         race_no = int(race_item.get("race_no") or 0)
                         if race_no not in range(1, 13):
                             continue
                         if race_item.get("has_result"):
                             auto_prediction_status["result_races_skipped"] += 1
+                            venue_progress["result_skipped"] += 1
                             continue
                         deadline = _parse_race_deadline(race_item.get("closed_at"), now.date())
                         if deadline is None:
                             auto_prediction_status["unknown_schedule"] += 1
+                            venue_progress["unknown_schedule"] += 1
                             reason = "締切時刻不明"
                         elif deadline <= now:
                             auto_prediction_status["past_deadline_skipped"] += 1
+                            venue_progress["past_deadline"] += 1
                             reason = "締切経過"
                         else:
                             auto_prediction_status["future_races"] += 1
@@ -127,22 +138,27 @@ async def _auto_prediction_worker():
                         # Wait for the official preview feed before saving a pre-race prediction.
                         if not race_item.get("has_preview"):
                             auto_prediction_status["waiting_preview"] += 1
+                            venue_progress["waiting_preview"] += 1
                             continue
+                        venue_progress["preview_ready"] += 1
                         auto_prediction_status["races_checked"] += 1
                         if provider.has_saved_prediction(date_key, str(venue_no), race_no):
                             auto_prediction_status["already_saved"] += 1
+                            venue_progress["already_saved"] += 1
                             continue
                         try:
                             bundle = await provider.get_race_bundle(str(venue_no), race_no, race_date=date_key)
                             raw_race = bundle.get("race") if isinstance(bundle, dict) else None
                             if not isinstance(raw_race, dict):
                                 auto_prediction_status["waiting_preview"] += 1
+                                venue_progress["waiting_preview"] += 1
                                 continue
                             raw_race["race_date"] = date_key
                             race = Race.model_validate(raw_race)
                             preview = bundle.get("preview") or {}
                             if not preview.get("available"):
                                 auto_prediction_status["waiting_preview"] += 1
+                                venue_progress["waiting_preview"] += 1
                                 continue
                             ranking = rank_boats(race.boats)
                             has_signal = bool(ranking) and ranking[0]["score"] != ranking[-1]["score"]
@@ -155,6 +171,7 @@ async def _auto_prediction_worker():
                             )
                             if saved:
                                 auto_prediction_status["predictions_saved"] += 1
+                                venue_progress["saved"] += 1
                             else:
                                 auto_prediction_status["errors"].append(
                                     f"場{venue_no} {race_no}R：予想のDB保存に失敗"
@@ -165,6 +182,7 @@ async def _auto_prediction_worker():
                             auto_prediction_status["errors"].append(
                                 f"場{venue_no} {race_no}R：{type(exc).__name__}: {str(exc)[:140]}"
                             )
+                    auto_prediction_status["venue_progress"].append(venue_progress)
                 except Exception as exc:
                     auto_prediction_status["errors"].append(
                         f"場{venue_code}：{type(exc).__name__}: {str(exc)[:140]}"
