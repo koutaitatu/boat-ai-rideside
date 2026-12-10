@@ -1,0 +1,10 @@
+{
+  "name": "KRESTIVA AI",
+  "short_name": "KRESTIVA",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f4f6fa",
+  "theme_color": "#175cd3",
+  "description": "競艇AI予想・展示更新通知"
+}
