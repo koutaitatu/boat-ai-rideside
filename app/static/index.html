@@ -409,6 +409,15 @@ body.venue-picker-open{overflow:hidden}
  .result-view .result-head-group .ticket-item strong{font-size:14px!important;line-height:1.1!important;letter-spacing:0!important}
  .result-view .result-head-group .ticket-item span{font-size:12px!important;line-height:1.1!important;white-space:nowrap!important}
 }
+
+/* Compact priority ranking rows to reduce vertical scrolling on phones */
+@media(max-width:600px){
+ .result-view .priority-compact-list{gap:4px!important;margin-top:7px!important}
+ .result-view .priority-compact-row{grid-template-columns:30px minmax(48px,1fr) 68px 58px!important;gap:4px!important;min-height:36px!important;padding:5px 7px!important;border-radius:7px!important}
+ .result-view .priority-rank{font-size:11px!important}
+ .result-view .priority-ticket{font-size:14px!important;letter-spacing:0!important}
+ .result-view .priority-score,.result-view .priority-odds{font-size:11px!important}
+}
 </style></head>
 <body><div id="bootDiagnostic" hidden aria-hidden="true"></div><div class="wrap">
 <div class="card brand-card"><div class="brand-lockup" aria-label="KRESTIVA AI"><svg class="brand-mark" viewBox="0 0 1000 470" role="img" aria-label="KRESTIVA AI 横長ロゴ。ゴールドのKと競艇ボート">
