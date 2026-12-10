@@ -2599,16 +2599,24 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             raise ProviderNotConfigured("この競艇場のBOATERS結果ページURLを特定できません。")
         date_label = f"{race_date[:4]}-{race_date[4:6]}-{race_date[6:]}"
         boaters_url = f"https://boaters-boatrace.com/race/{slug}/{date_label}/{number}R/race-result"
+        http_status = None
+        html_length = 0
+        final_url = boaters_url
+        parsed_rows = 0
         try:
             async with httpx.AsyncClient(
                 timeout=min(self.timeout, 12.0), follow_redirects=True,
                 headers={
                     "User-Agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 Version/17.0 Mobile/15E148 Safari/604.1",
                     "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+                    "Accept-Language": "ja,en-US;q=0.8,en;q=0.6",
                     "Referer": "https://boaters-boatrace.com/",
                 }
             ) as client:
                 response = await client.get(boaters_url)
+            http_status = response.status_code
+            html_length = len(response.text or "")
+            final_url = str(response.url)
             if response.status_code == 404:
                 return {
                     "date": race_date, "stadium_number": stadium_no, "number": number,
@@ -2619,13 +2627,23 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             response.raise_for_status()
             parser = _BoatersTableParser()
             parser.feed(response.text)
+            parsed_rows = len(parser.rows)
             trifecta = parser.trifecta_payout()
             if not trifecta:
+                visible_text = " ".join(" ".join(parser.text_parts).split())
+                marker = visible_text.find("3連単")
+                excerpt = visible_text[max(0, marker - 30):marker + 220] if marker >= 0 else visible_text[:180]
+                logger.warning(
+                    "BOATERS_RESULT_PARSE_MISS venue=%s race=%s status=%s html=%s rows=%s excerpt=%r",
+                    stadium_no, number, http_status, html_length, parsed_rows, excerpt
+                )
                 return {
                     "date": race_date, "stadium_number": stadium_no, "number": number,
                     "payouts": {"trifecta": []}, "source": "BOATERS result page",
-                    "warning": "BOATERS結果ページから3連単払戻行を読み取れませんでした。DBへの代替アクセスは行っていません。",
-                    "source_url": boaters_url,
+                    "warning": f"BOATERSページには接続できましたが3連単行を解析できません（HTTP {http_status} / HTML {html_length}文字 / 表 {parsed_rows}行）。DBへの代替アクセスは行っていません。",
+                    "source_url": final_url,
+                    "diagnostics": {"http_status": http_status, "html_length": html_length,
+                                    "table_rows": parsed_rows, "has_trifecta_label": marker >= 0},
                 }
 
             entry = {
@@ -2668,8 +2686,10 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             return {
                 "date": race_date, "stadium_number": stadium_no, "number": number,
                 "payouts": {"trifecta": []}, "source": "BOATERS result page",
-                "warning": "BOATERS結果ページを取得できませんでした。艇愛DBへの代替アクセスは行っていません。",
-                "source_url": boaters_url,
+                "warning": f"BOATERS結果ページを取得できません（HTTP {http_status or '接続失敗'} / {type(exc).__name__}）。艇愛DBへの代替アクセスは行っていません。",
+                "source_url": final_url,
+                "diagnostics": {"http_status": http_status, "html_length": html_length,
+                                "final_url": final_url},
             }
 
 
