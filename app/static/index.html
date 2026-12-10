@@ -2291,8 +2291,9 @@ async function showAll(){let out=[];for(let h of getHeads()){const r=await fetch
 
 const ODDS_BOOKMARKLET = "javascript:(()=>{let s=document.createElement('script');s.src='https://boat-ai-rideside.onrender.com/static/odds-bookmarklet.js?v=28';document.head.appendChild(s)})()";
 async function copyOddsBookmarklet(){
-  try{await navigator.clipboard.writeText(ODDS_BOOKMARKLET);document.getElementById('bookmarkletStatus').textContent='ブックマークレットをコピーしました。ブックマークのURL欄に貼り付けてください。';}
-  catch(e){window.prompt('このコードをコピーしてください',ODDS_BOOKMARKLET);}
+  const status=document.getElementById('bookmarkletStatus');status.textContent='コピーしています…';
+  try{if(navigator.clipboard&&navigator.clipboard.writeText){await navigator.clipboard.writeText(ODDS_BOOKMARKLET);status.textContent='コピーしました！Safariのお気に入り「オッズ取込」のURL欄に貼り付けてください。';return;}throw new Error('Clipboard API unavailable');}
+  catch(error){const old=document.getElementById('oddsBookmarkletFallback');if(old)old.remove();const panel=document.createElement('div');panel.id='oddsBookmarkletFallback';panel.style.cssText='margin:10px 0;padding:12px;border:2px solid #2563eb;border-radius:12px;background:#f8fbff';const note=document.createElement('p');note.textContent='自動コピーできませんでした。下のコード欄を長押しして「すべて選択」→「コピー」してください。';note.style.cssText='margin:0 0 8px;font-weight:700;color:#234675';const area=document.createElement('textarea');area.value=ODDS_BOOKMARKLET;area.readOnly=true;area.style.cssText='width:100%;height:110px;box-sizing:border-box;font-size:12px;padding:8px';const close=document.createElement('button');close.type='button';close.className='secondary';close.textContent='閉じる';close.onclick=()=>panel.remove();panel.append(note,area,close);status.after(panel);area.focus();area.select();status.textContent='手動コピーが必要です。下の青い枠を使ってください。';}
 }
 async function importOddsFromClipboard(){
   const status=document.getElementById('bookmarkletStatus');
