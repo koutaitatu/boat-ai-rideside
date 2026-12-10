@@ -3463,6 +3463,8 @@ async function refreshAutoPredictionStatus(){
    '今回確認：開催場 '+(d.venues_checked||0)+'場／対象レース '+(d.races_checked||0)+'レース',
    '今回の自動保存・更新：'+(d.predictions_updated||0)+'レース',
    '展示・ST待ち：'+(d.waiting_preview||0)+'レース',
+   '今回自動取得・照合した確定結果：'+(d.results_fetched||0)+'レース',
+   '最終結果確認：'+time(d.last_result_check_at),
    '累計巡回：'+(d.total_scans||0)+'回',
    '累計自動保存・更新：'+(d.total_predictions_saved||0)+'レース'
   ];
