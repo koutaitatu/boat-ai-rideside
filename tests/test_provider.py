@@ -2,7 +2,7 @@ import pytest
 
 from datetime import date
 
-from app.providers.boatrace_openapi import _BoatersTableParser, aggregate_racer_history, parse_race_payload
+from app.providers.boatrace_openapi import BOATERS_SLUGS, _BoatersTableParser, aggregate_racer_history, parse_race_payload
 
 
 def sample_payload():
@@ -196,3 +196,11 @@ def test_boaters_preview_parses_mobile_racer_cards_and_start_graphic():
     assert [data[str(i)]["start_timing"] for i in range(1, 7)] == pytest.approx(
         [0.15, 0.01, 0.02, -0.06, 0.09, 0.12]
     )
+
+
+
+def test_boaters_preview_has_unique_routes_for_all_24_venues():
+    assert set(BOATERS_SLUGS) == set(range(1, 25))
+    assert len(set(BOATERS_SLUGS.values())) == 24
+    assert BOATERS_SLUGS[20] == "wakamatsu"
+    assert BOATERS_SLUGS[24] == "omura"
