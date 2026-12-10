@@ -525,6 +525,40 @@ body.venue-picker-open{overflow:hidden}
   </div>
 </aside><div id="oddsMemoAllocationModal" class="odds-memo-allocation-backdrop" hidden><section class="odds-memo-allocation-sheet" role="dialog" aria-modal="true" aria-labelledby="oddsMemoAllocationTitle"><h2 id="oddsMemoAllocationTitle">金額設定</h2><label class="odds-memo-allocation-budget"><span>配分する金額（円）</span><input id="oddsMemoAllocationBudget" type="number" min="100" step="100" inputmode="numeric" placeholder="例：5000"></label><label class="odds-memo-allocation-option"><input type="radio" name="oddsMemoAllocation" value="equal" checked><span><strong>均等配分</strong><small>設定金額を各買い目にできるだけ均等に振り分けます。</small></span></label><label class="odds-memo-allocation-option"><input type="radio" name="oddsMemoAllocation" value="payout"><span><strong>想定払戻</strong><small>各買い目の想定払戻がなるべく同じ金額になるよう購入金額を振り分けます。オッズ未取得分は均等配分します。</small></span></label><label class="odds-memo-allocation-option"><input type="radio" name="oddsMemoAllocation" value="each"><span><strong>一括指定</strong><small>設定金額をすべての買い目の購入金額に設定します。</small></span></label><div class="odds-memo-allocation-actions"><button type="button" onclick="closeOddsMemoAllocation()">キャンセル</button><button type="button" class="odds-memo-allocation-confirm" onclick="applyOddsMemoAllocation()">選択</button></div></section></div>
 <script>
+/* Early URL handoff: run independently before the main application script. */
+(function(){
+  try{
+    const p=new URLSearchParams(window.location.search);
+    const date=p.get('date'),venue=Number(p.get('venue')),race=Number(p.get('race')),tab=p.get('tab');
+    const valid=!!date&&date.length===10&&date[4]==='-'&&date[7]==='-'&&venue>=1&&venue<=24&&race>=1&&race<=12;
+    if(!valid)return;
+    const names={1:'桐生',2:'戸田',3:'江戸川',4:'平和島',5:'多摩川',6:'浜名湖',7:'蒲郡',8:'常滑',9:'津',10:'三国',11:'びわこ',12:'住之江',13:'尼崎',14:'鳴門',15:'丸亀',16:'児島',17:'宮島',18:'徳山',19:'下関',20:'若松',21:'芦屋',22:'福岡',23:'唐津',24:'大村'};
+    window.__KRESTIVA_URL_HANDOFF={date,venue,race,tab};
+    const apply=()=>{
+      const d=document.getElementById('raceDate'),v=document.getElementById('venue'),r=document.getElementById('race');
+      if(d)d.value=date;if(v)v.value=String(venue);if(r)r.value=String(race);
+      const label=String(venue).padStart(2,'0')+'｜'+names[venue];
+      const vd=document.getElementById('venueDisplay'),vl=document.getElementById('venueLabel');
+      if(vd)vd.textContent=label;if(vl)vl.textContent='選択中：'+label;
+      document.querySelectorAll('.main-tab').forEach(b=>b.classList.toggle('active',b.dataset.tab===(tab==='odds'?'odds':'race')));
+      document.querySelectorAll('[data-panel]').forEach(panel=>panel.hidden=panel.dataset.panel!==(tab==='odds'?'odds':'race'));
+      if(typeof window.selectRace==='function')window.selectRace(race);
+      if(typeof window.switchMainTab==='function')window.switchMainTab(tab==='odds'?'odds':'race');
+      if(typeof window.persistSelectedRaceState==='function')window.persistSelectedRaceState();
+    };
+    apply();
+    window.addEventListener('load',()=>setTimeout(()=>{
+      try{
+        apply();
+        if(typeof window.updateVenueLabel==='function')window.updateVenueLabel();
+        if(typeof window.selectRaceAndLoad==='function')window.selectRaceAndLoad(race,tab==='odds'?'odds':'boats');
+        if(typeof window.switchMainTab==='function')window.switchMainTab(tab==='odds'?'odds':'race');
+      }catch(error){console.error('URL handoff apply failed',error);}
+    },250),{once:true});
+  }catch(error){console.error('URL handoff bootstrap failed',error);}
+})();
+</script>
+<script>
 const LAST_RIDE_SIDE_FUND_KEY='krestivaLastRideSidePredictionV1';
 let lastRideSideFundData=null;
 try{
