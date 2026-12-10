@@ -7,27 +7,34 @@
       var resultVenue=resultVenueMap[resultMatch[1]];
       if(!resultVenue){alert("BOATERSの結果画面から競艇場を特定できません。");return;}
       var resultDate=resultMatch[2]+resultMatch[3]+resultMatch[4],resultRace=Number(resultMatch[5]),resultRow=null;
-      Array.prototype.slice.call(document.querySelectorAll("tr")).some(function(row){
-        var cells=Array.prototype.slice.call(row.querySelectorAll("td,th"));
-        var text=(row.innerText||row.textContent||"").replace(/\s+/g," ");
-        if(!/3\s*連\s*単/.test(text))return false;
-        var comboMatch=text.match(/(?<![0-9])([1-6])\s*[-－ー―−＝=・\s]+([1-6])\s*[-－ー―−＝・\s]+([1-6])(?![0-9])/);
+      var resultCandidates=Array.prototype.slice.call(document.querySelectorAll("tr,[role='row'],li,section,article,div")).map(function(el){
+        var txt=(el.innerText||el.textContent||"").replace(/\s+/g," ").trim();
+        return {el:el,text:txt};
+      }).filter(function(x){return x.text.length>0&&x.text.length<240&&/3\s*連\s*単/.test(x.text)&&/[1-6]\s*[-－ー―−＝=]\s*[1-6]\s*[-－ー―−＝=]\s*[1-6]/.test(x.text)&&/[0-9][0-9,]*\s*円/.test(x.text);})
+      .sort(function(a,b){return a.text.length-b.text.length;});
+      for(var ri=0;ri<resultCandidates.length;ri++){
+        var candidate=resultCandidates[ri],text=candidate.text;
+        var comboMatch=text.match(/(?<![0-9])([1-6])\s*[-－ー―−＝=]\s*([1-6])\s*[-－ー―−＝=]\s*([1-6])(?![0-9])/);
         var yenMatch=text.match(/([0-9][0-9,]*)\s*円/);
+        if(!comboMatch||!yenMatch)continue;
+        var afterPayout=text.slice((yenMatch.index||0)+yenMatch[0].length);
+        var rankMatches=afterPayout.match(/(?:^|\s)(\d{1,3})(?=\s|$)/g)||[];
         var popularity=null;
-        for(var ci=cells.length-1;ci>=0;ci--){
-          var cellText=(cells[ci].innerText||cells[ci].textContent||"").trim();
-          if(/^\d{1,3}$/.test(cellText)){
-            var rank=Number(cellText);
-            if(rank>=1&&rank<=120){popularity=rank;break;}
+        if(rankMatches.length){
+          var rankToken=rankMatches[rankMatches.length-1].match(/\d{1,3}/);
+          if(rankToken){var rank=Number(rankToken[0]);if(rank>=1&&rank<=120)popularity=rank;}
+        }
+        if(!popularity){
+          var rowCells=Array.prototype.slice.call(candidate.el.querySelectorAll("td,th,[role='cell'],[role='gridcell']"));
+          for(var ci=rowCells.length-1;ci>=0;ci--){
+            var cellText=(rowCells[ci].innerText||rowCells[ci].textContent||"").trim();
+            if(/^\d{1,3}$/.test(cellText)){var cellRank=Number(cellText);if(cellRank>=1&&cellRank<=120){popularity=cellRank;break;}}
           }
         }
-        if(comboMatch&&yenMatch){
-          resultRow={combination:comboMatch[1]+"-"+comboMatch[2]+"-"+comboMatch[3],payout:Number(yenMatch[1].replace(/,/g,"")),popularity:popularity};
-          return true;
-        }
-        return false;
-      });
-      if(!resultRow){alert("3連単の払戻行を読み取れません。BOATERSの「結果」タブを表示してから再実行してください。");return;}
+        resultRow={combination:comboMatch[1]+"-"+comboMatch[2]+"-"+comboMatch[3],payout:Number(yenMatch[1].replace(/,/g,"")),popularity:popularity};
+        break;
+      }
+      if(!resultRow){alert("BOATERSの3連単払戻行を読み取れませんでした。ページを一番上から再読み込みして、払戻金一覧が表示された状態でもう一度実行してください。");return;}
       if(!resultRow.popularity){alert("3連単の払戻金は読み取れましたが、人気順位のセルを特定できませんでした。");return;}
       fetch("https://boat-ai-rideside.onrender.com/api/result/safari-import",{
         method:"POST",mode:"cors",headers:{"Content-Type":"text/plain;charset=UTF-8"},
