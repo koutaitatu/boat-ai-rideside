@@ -1679,7 +1679,7 @@ async function loadOdds(skipHeadSelection=false){
     document.getElementById('odds').value=lines.join('\n');
     renderOddsBoard(data.odds||{});
     const totalLine=data.official_total_count!=null?'公式オッズ取得：'+data.official_total_count+'/120点。':'公式全120点の取得数：未確認（取得元の対象買い目のみ確認）。';
-    const ageLabel=Number.isFinite(Number(data.age_seconds))?'／データ経過 '+Math.floor(Number(data.age_seconds)/60)+'分'+(Number(data.age_seconds)%60)+'秒':'';
+    const ageLabel=data.age_seconds!=null&&Number.isFinite(Number(data.age_seconds))?'／BOATERS更新から '+Math.floor(Number(data.age_seconds)/60)+'分'+(Number(data.age_seconds)%60)+'秒':'';
     const freshnessLabel=data.freshness==='stale_or_unknown'?'【古い可能性あり・投票判断に使わないでください】':'';
     const sourceTime=data.race_odds_at?'BOATERS配信元更新 '+data.race_odds_at+'／KRESTIVA受信 '+(data.fetched_at||'不明'):'BOATERS配信元更新時刻不明／KRESTIVA受信 '+(data.fetched_at||'不明');
     let backgroundNote='';
@@ -2393,7 +2393,10 @@ async function refreshFundOdds(){
    if(!response.ok||!fresh){
      const reason=closing?'締切時オッズは投票用の最新オッズではありません。':(data.warning||'BOATERS配信元の更新時刻が90秒以内と確認できません。');
      setFundOddsTimes(data,closing?'closing':'unknown');
-     setFundOddsAutoStatus('資金配分ロック：'+reason+' 取得点数 '+count+'/120点。BOATERSを更新して再取得してください。','warn');
+     rows.forEach(row=>{const oddInput=row.querySelector('.fund-odd');if(oddInput)oddInput.value='';});
+     const combined=document.getElementById('fundOdds');if(combined)combined.value='';
+     updateFundTotals();
+     setFundOddsAutoStatus('資金配分ロック：'+reason+' 取得点数 '+count+'/120点。古いオッズ欄を消去しました。BOATERSを更新して再取得してください。','warn');
      return false;
    }
    setFundOddsTimes(data,closing?'closing':'live');
