@@ -481,6 +481,20 @@ body.venue-picker-open{overflow:hidden}
  .result-view .priority-score{display:block!important;font-size:11px!important;line-height:1.2!important;margin-top:2px!important}
  .result-view .priority-odds{grid-column:2;grid-row:2;justify-self:start!important;text-align:left!important;font-size:12px!important;line-height:1.25!important}
 }
+
+/* Compact premium brand header: keep race controls above the fold on phones */
+.brand-card{padding:8px 10px 10px;margin-top:8px;margin-bottom:10px}
+.brand-mark{width:min(100%,420px);max-width:420px;margin:0 auto}
+.brand-card p{margin:5px 0;font-size:12px;line-height:1.4}
+.brand-card .status{margin:6px 0;padding:8px 10px;font-size:12px;line-height:1.45}
+@media(max-width:600px){
+ body{padding:10px}
+ .brand-card{padding:7px 9px 9px;border-radius:14px}
+ .brand-mark{width:min(100%,340px);max-width:340px}
+ .brand-card p{margin:4px 0;font-size:11px;line-height:1.35}
+ .brand-card .status{margin:5px 0;padding:7px 9px;font-size:11px;line-height:1.4}
+ .brand-card .muted{font-size:11px}
+}
 </style></head>
 <body><div id="bootDiagnostic" hidden aria-hidden="true"></div><div class="wrap">
 <div class="card brand-card"><div class="brand-lockup" aria-label="KRESTIVA AI"><svg class="brand-mark" viewBox="0 0 1000 470" role="img" aria-label="KRESTIVA AI 横長ロゴ。ゴールドのKと競艇ボート">
