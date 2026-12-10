@@ -954,14 +954,14 @@ def get_safari_imported_odds(
         captured_age_seconds = max(0, int((datetime.now(ZoneInfo("Asia/Tokyo")) - captured_dt).total_seconds())) if captured_dt else None
     except (TypeError, ValueError):
         captured_age_seconds = None
-    source_fresh = source_age_raw is not None and -30 <= source_age_raw <= 90
+    source_fresh = source_age_raw is not None and -30 <= source_age_raw <= 120
     if len(odds_data) != 120 or (not historical and odds_phase != "closing" and not source_fresh):
         return {"available": False, "stale": True, "age_seconds": age_seconds,
                 "source_age_seconds": age_seconds, "captured_age_seconds": captured_age_seconds,
                 "priced_ticket_count": 0, "official_total_count": len(odds_data),
                 "source": "BOATERS Safari連携", "odds": {},
                 "requested_date": selected_date, "server_date": today,
-                "warning": "BOATERS配信元の更新時刻から90秒超、または更新時刻不明です。受信時刻が新しくても資金配分には使用できません。"}
+                "warning": "BOATERS配信元の更新時刻から120秒超、または更新時刻不明です。受信時刻が新しくても資金配分には使用できません。"}
 
     candidates = candidate_tickets(heads)
     selected = {ticket: odds_data[ticket] for ticket in candidates if ticket in odds_data}
