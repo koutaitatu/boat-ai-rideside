@@ -158,7 +158,30 @@
     appLink.href="https://boat-ai-rideside.onrender.com/?tab=odds&date="+encodeURIComponent(date.slice(0,4)+"-"+date.slice(4,6)+"-"+date.slice(6,8))+"&venue="+encodeURIComponent(venue)+"&race="+encodeURIComponent(raceNo);
     appLink.target="_blank";
     appLink.rel="noopener";
-    appLink.textContent="KRESTIVA AIを別タブで開く（自動更新を維持）";
+    appLink.textContent="KRESTIVA AIを別タブで開く（最新120点を取得してから）";
+    appLink.addEventListener("click",function(event){
+      event.preventDefault();
+      // Open synchronously during the user gesture so iOS Safari permits the tab.
+      // Keep it blank until a fresh, complete 120-point snapshot is saved.
+      var appTab=window.open("about:blank","_blank");
+      if(!appTab){
+        alert("別タブを開けませんでした。Safariのポップアップ設定を確認してください。");
+        return;
+      }
+      appTab.document.title="KRESTIVA AI オッズ取得中";
+      appTab.document.body.innerHTML="<p style='font:16px -apple-system,sans-serif;padding:24px'>BOATERSの最新120点を取得・保存しています。完了後にKRESTIVA AIを開きます。</p>";
+      appTab.document.body.style.cssText="margin:0;background:#f3f5f9;color:#172033";
+      appLink.textContent="最新120点を取得中…";
+      appLink.style.pointerEvents="none";
+      pollFreshPage().then(function(){
+        appTab.location.href=appLink.href;
+      }).catch(function(error){
+        try{appTab.close();}catch(ignore){}
+        appLink.textContent="KRESTIVA AIを別タブで開く（最新120点を取得してから）";
+        appLink.style.pointerEvents="";
+        alert("最新120点を保存できなかったため、KRESTIVA AIは開きませんでした。BOATERS画面を確認してください。");
+      });
+    });
     appLink.style.cssText="position:fixed;z-index:2147483647;top:62px;left:8px;right:8px;display:block;padding:13px 14px;border-radius:10px;background:#fbbf24;color:#111827;text-align:center;font:600 15px -apple-system,sans-serif;text-decoration:none;box-shadow:0 2px 10px #0005";
     (document.body||document.documentElement).appendChild(appLink);
     function getOddsUpdateLabel(pageDoc){
@@ -226,8 +249,9 @@
       }
     }
     function pollFreshPage(){
-      if(pollBusy)return;
+      if(pollBusy)return Promise.reject(new Error("最新オッズ取得処理が実行中です"));
       pollBusy=true;
+      return new Promise(function(resolve,reject){
       badge.textContent="KRESTIVA AI：BOATERSの最新ページを別画面で再取得中…";
       var frame=document.createElement("iframe");
       var started=Date.now(),loadedAt=0,checkTimer=null,timeoutTimer=null,finished=false,lastStableSignature="",stableCount=0;
@@ -236,7 +260,7 @@
       // Keep the live BOATERS tab untouched. Load a fresh same-origin copy so
       // the site's client-rendered odds buttons can hydrate before extraction.
       frame.style.cssText="position:fixed;left:-10000px;top:0;width:390px;height:844px;opacity:0.01;pointer-events:none;border:0";
-      function finish(message,isError){
+      function finish(message,isError,error){
         if(finished)return;
         finished=true;
         if(checkTimer)clearInterval(checkTimer);
@@ -244,6 +268,8 @@
         if(frame.parentNode)frame.parentNode.removeChild(frame);
         pollBusy=false;
         if(message)badge.textContent=message;
+        if(isError)reject(error||new Error(message||"最新オッズ取得に失敗しました"));
+        else resolve(true);
       }
       function checkFreshFrame(){
         if(finished)return;
@@ -271,20 +297,20 @@
               ? "KRESTIVA AI：最新120/120点・変更"+changedCount+"点送信・"+getOddsUpdateLabel(freshDoc)+"・送信 "+new Date().toLocaleTimeString()
               : "KRESTIVA AI：最新120/120点・変更0点・"+getOddsUpdateLabel(freshDoc)+"・送信 "+new Date().toLocaleTimeString(),false);
           }).catch(function(e){
-            finish("KRESTIVA AI：最新オッズ送信失敗 "+e.message,true);
+            finish("KRESTIVA AI：最新オッズ送信失敗 "+e.message,true,e);
           });
         }catch(e){
           // React/Chakra odds buttons may appear shortly after the iframe load event.
-          if(Date.now()-started>15000)finish("KRESTIVA AI：最新ページの解析失敗 "+e.message,true);
+          if(Date.now()-started>15000)finish("KRESTIVA AI：最新ページの解析失敗 "+e.message,true,e);
         }
       }
       frame.onload=function(){
         checkFreshFrame();
         checkTimer=setInterval(checkFreshFrame,500);
       };
-      frame.onerror=function(){finish("KRESTIVA AI：最新ページの再取得に失敗しました",true);};
+      frame.onerror=function(){finish("KRESTIVA AI：最新ページの再取得に失敗しました",true,new Error("BOATERS最新ページの読み込みに失敗しました"));};
       timeoutTimer=setTimeout(function(){
-        finish("KRESTIVA AI：15秒以内に最新120点を取得できません。表示中のデータは更新扱いにしません。",true);
+        finish("KRESTIVA AI：15秒以内に最新120点を取得できません。表示中のデータは更新扱いにしません。",true,new Error("最新120点を取得できませんでした"));
       },20000);
       try{
         var freshUrl=new URL(location.href);
@@ -292,10 +318,11 @@
         frame.src=freshUrl.toString();
         (document.body||document.documentElement).appendChild(frame);
       }catch(e){
-        finish("KRESTIVA AI：再取得開始失敗 "+e.message,true);
+        finish("KRESTIVA AI：再取得開始失敗 "+e.message,true,e);
       }
     }
-        sendCurrent(document).then(function(){
+
+      });        sendCurrent(document).then(function(){
       window.__boatAiOddsTimer=setInterval(pollFreshPage,30000);
       alert("BOATERSの120点をKRESTIVA AIへ送信しました。資金配分へ移るときは「戻る」ではなく、画面上部の「KRESTIVA AIを別タブで開く」を押してください。BOATERSのタブを残したままKRESTIVA AIを別タブで開けます。30秒ごとの確認はBOATERSタブが動作している間だけです。iPhone Safariがバックグラウンドのタブを休止すると更新も止まる場合があります。Safariを閉じたりBOATERSタブを移動すると停止します。投票直前は更新時刻と公式オッズを確認してください。");
     }).catch(function(e){
