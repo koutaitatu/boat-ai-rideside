@@ -2348,9 +2348,6 @@ function renderAnalysis(data){
  const heads=Array.isArray(data.heads)?data.heads:[];
  const priced=normalizeTicketRows(data.priced_candidates);
  const candidates=normalizeTicketRows(data.rideside_candidates);
- const heads=Array.isArray(data.heads)?data.heads:[];
- const priced=normalizeTicketRows(data.priced_candidates);
- const candidates=normalizeTicketRows(data.rideside_candidates);
  heads.forEach((h,headIndex)=>{
   const axis=data.axis_by_head?.[String(h)]||[];
   const items=priced.filter(x=>ticketText(x).startsWith(h+'-'));
