@@ -1387,7 +1387,7 @@ async function ensureRaceDataLoaded(forceRefresh=false){
  if(counts.ready)return true;
  const status=document.getElementById('headStatus');
  if(status)status.textContent='出走表・成績データを取得中…（'+counts.named+'/6名・'+counts.stats+'/6艇）';
- const loaded=await loadLive(75000,true);
+ const loaded=await loadLive(75000,false);
  counts=countReady();
  if(!loaded||!counts.ready){
   if(status)status.textContent='AI分析を開始できません：選手名 '+counts.named+'/6、成績データ '+counts.stats+'/6。通信後に「当日データを取得・最新に更新」を押してください。出走表未公開・配信遅延の可能性もあります。';
@@ -1785,14 +1785,10 @@ async function loadOdds(skipHeadSelection=false){
   oddsFetchInProgress=true;
   const status=document.getElementById('oddsStatus');
   status.textContent='サーバーから3連単オッズを自動取得中...';
-  // Monitoring is best-effort and must never hold up the primary odds request.
-  const watchController=new AbortController();
-  const watchTimer=setTimeout(()=>watchController.abort(),4000);
-  try{
-    await fetch('/api/odds/background-watch',{method:'POST',headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({date:watchDate,venue:watchVenue,race_no:watchRace,heads:selected}),
-      signal:watchController.signal});
-  }catch(_watchError){}finally{clearTimeout(watchTimer)}
+  // Monitoring is best-effort; register it without delaying the primary odds request.
+  fetch('/api/odds/background-watch',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({date:watchDate,venue:watchVenue,race_no:watchRace,heads:selected})
+  }).catch(()=>{});
   const params=new URLSearchParams();
   selected.forEach(h=>params.append('heads',String(h)));
   params.set('race_date',watchDate);
@@ -2398,8 +2394,9 @@ async function analyzeCore(skipDataRefresh=false){
 const mode=document.getElementById('headMode').value;
 const ready=skipDataRefresh?true:await ensureRaceDataLoaded(true);
 if(!ready)return;
+const oddsPromise=document.getElementById('oddsMode').value==='auto'?loadOdds(true):null;
 if(mode==='auto'){try{await chooseAiHeads()}catch(e){return}}
-if(document.getElementById('oddsMode').value==='auto'){
+if(oddsPromise){
   const ok=await loadOdds(true);
   if(!ok && Object.keys(getOdds()).length===0){
     // Odds are optional for race ranking and RIDE SIDE ticket generation.
