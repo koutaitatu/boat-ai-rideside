@@ -3331,25 +3331,37 @@ function renderDailyAuditDashboard(data,selectedDate){
  root.append(cardWrap);
  const venueMap=venueNames;
  const groups=new Map();
+ const actualTrifecta=item=>{
+  const combo=Array.isArray(item.actual_order)&&item.actual_order.length>=3?item.actual_order.slice(0,3).join('-'):'';
+  const payouts=Array.isArray(item.result_payouts_trifecta)?item.result_payouts_trifecta:[];
+  const found=payouts.find(x=>String(x?.combination||'').replace(/[－−]/g,'-').replace(/\\s/g,'')===combo);
+  if(!found)return null;
+  const yen=Number(found.payout??found.amount??found.refund??found.payout_per_100);
+  if(!Number.isFinite(yen)||yen<0)return null;
+  return {combo,odds:yen/100,payout:yen};
+ };
  evaluated.forEach(item=>{
   const key=String(item.venue_code||'').padStart(2,'0');
-  const row=groups.get(key)||{races:0,heads:0,candidates:0,hits:0};
-  row.races++;row.heads+=Number(item.head_hit===true);row.candidates+=Number(item.head_candidate_hit===true);row.hits+=Number(item.rideside_hit===true);groups.set(key,row);
+  const row=groups.get(key)||{races:0,heads:0,candidates:0,hits:0,resultOdds:[]};
+  row.races++;row.heads+=Number(item.head_hit===true);row.candidates+=Number(item.head_candidate_hit===true);row.hits+=Number(item.rideside_hit===true);
+  const resultOdds=actualTrifecta(item);if(resultOdds)row.resultOdds.push(resultOdds.odds);
+  groups.set(key,row);
  });
  const heading=document.createElement('h3');heading.textContent='競艇場別成績';heading.style.margin='8px 0';root.append(heading);
  const table=document.createElement('div');table.style.cssText='overflow-x:auto;border:1px solid #dbe3ef;border-radius:12px';
  const tbl=document.createElement('table');tbl.style.cssText='width:100%;border-collapse:collapse;font-size:13px;white-space:nowrap';
  const thead=document.createElement('thead'),trh=document.createElement('tr');
- ['競艇場','照合','頭1位','頭候補','3連単'].forEach(label=>{const th=document.createElement('th');th.textContent=label;th.style.cssText='padding:9px 7px;background:#eef2f7;text-align:center';trh.append(th)});
+ ['競艇場','照合','頭1位','頭候補','3連単的中率','実結果オッズ平均'].forEach(label=>{const th=document.createElement('th');th.textContent=label;th.style.cssText='padding:9px 7px;background:#eef2f7;text-align:center';trh.append(th)});
  thead.append(trh);tbl.append(thead);
  const tbody=document.createElement('tbody');
  [...groups.entries()].sort((a,b)=>Number(a[0])-Number(b[0])).forEach(([code,v])=>{
   const tr=document.createElement('tr');
-  const values=[(venueMap[Number(code)]||('場'+code)),v.races+'件',rate(v.heads,v.races),rate(v.candidates,v.races),v.hits+'件（'+rate(v.hits,v.races)+'）'];
+  const averageResultOdds=v.resultOdds.length?(v.resultOdds.reduce((sum,x)=>sum+x,0)/v.resultOdds.length).toFixed(1)+'倍（'+v.resultOdds.length+'件）':'未取得';
+  const values=[(venueMap[Number(code)]||('場'+code)),v.races+'件',rate(v.heads,v.races),rate(v.candidates,v.races),v.hits+'件（'+rate(v.hits,v.races)+'）',averageResultOdds];
   values.forEach(value=>{const td=document.createElement('td');td.textContent=value;td.style.cssText='padding:9px 7px;border-top:1px solid #e5eaf1;text-align:center';tr.append(td)});
   tbody.append(tr);
  });
- if(!groups.size){const tr=document.createElement('tr'),td=document.createElement('td');td.colSpan=5;td.textContent='この日の照合済みレースはまだありません。';td.style.cssText='padding:14px;text-align:center;color:#64748b';tr.append(td);tbody.append(tr)}
+ if(!groups.size){const tr=document.createElement('tr'),td=document.createElement('td');td.colSpan=6;td.textContent='この日の照合済みレースはまだありません。';td.style.cssText='padding:14px;text-align:center;color:#64748b';tr.append(td);tbody.append(tr)}
  tbl.append(tbody);table.append(tbl);root.append(table);
  const featureHeading=document.createElement('h3');featureHeading.textContent='AI予想の弱点分析';featureHeading.style.margin='16px 0 8px';root.append(featureHeading);
  const featurePanel=document.createElement('div');featurePanel.style.cssText='padding:13px;border:1px solid #dbe3ef;border-radius:12px;background:#f8fafc;margin-bottom:14px';
@@ -3363,7 +3375,8 @@ function renderDailyAuditDashboard(data,selectedDate){
   const row=document.createElement('div');row.style.cssText='display:flex;justify-content:space-between;align-items:center;gap:8px;padding:9px 11px;border:1px solid #e2e8f0;border-radius:10px;font-size:13px;background:#fff';
   const left=document.createElement('div');left.style.cssText='min-width:0';
   const title=document.createElement('strong');title.textContent=(venueMap[Number(item.venue_code)]||('場'+item.venue_code))+' '+item.race_no+'R';title.style.marginRight='8px';
-  const detail=document.createElement('span');detail.textContent='頭候補 '+(Array.isArray(item.predicted_heads)?item.predicted_heads.join(','):'—')+(item.actual_order?' ／ 実着 '+item.actual_order.join('-'):'');
+  const payout=actualTrifecta(item);
+  const detail=document.createElement('span');detail.textContent='頭候補 '+(Array.isArray(item.predicted_heads)?item.predicted_heads.join(','):'—')+(item.actual_order?' ／ 実着 '+item.actual_order.join('-'):'')+(payout?' ／ 実結果 '+payout.combo+'・'+payout.odds.toFixed(1)+'倍（'+payout.payout.toLocaleString('ja-JP')+'円/100円）':' ／ 実結果オッズ未取得');
   left.append(title,detail);
   const status=document.createElement('strong');
   status.textContent=item.state==='evaluated'?(item.rideside_hit===true?'3連単的中': '照合済み・不的中'):(item.state==='not_started'?'開催前':item.state==='waiting_result'?'結果待ち':item.state==='result_saved_waiting'?'照合待ち':'未確定');
