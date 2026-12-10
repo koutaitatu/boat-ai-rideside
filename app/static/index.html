@@ -451,6 +451,24 @@ body.venue-picker-open{overflow:hidden}
  .result-view .priority-ticket{font-size:15px!important}
  .result-view .priority-odds{font-size:11px!important}
 }
+
+/* Priority rows: stack metadata beneath ticket so the floating memo never hides odds */
+@media(max-width:600px){
+ .result-view .priority-compact-row{
+  grid-template-columns:34px minmax(0,1fr)!important;
+  grid-template-rows:auto auto!important;
+  column-gap:8px!important;
+  row-gap:2px!important;
+  min-height:0!important;
+  padding:8px 10px!important;
+  align-items:center!important;
+ }
+ .result-view .priority-rank{grid-column:1;grid-row:1 / span 2;align-self:center!important}
+ .result-view .priority-detail{grid-column:2;grid-row:1;display:block!important;min-width:0!important}
+ .result-view .priority-ticket{display:inline!important;font-size:16px!important;line-height:1.25!important}
+ .result-view .priority-score{display:block!important;font-size:11px!important;line-height:1.2!important;margin-top:2px!important}
+ .result-view .priority-odds{grid-column:2;grid-row:2;justify-self:start!important;text-align:left!important;font-size:12px!important;line-height:1.25!important}
+}
 </style></head>
 <body><div id="bootDiagnostic" hidden aria-hidden="true"></div><div class="wrap">
 <div class="card brand-card"><div class="brand-lockup" aria-label="KRESTIVA AI"><svg class="brand-mark" viewBox="0 0 1000 470" role="img" aria-label="KRESTIVA AI 横長ロゴ。ゴールドのKと競艇ボート">
