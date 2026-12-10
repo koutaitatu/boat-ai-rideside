@@ -2,6 +2,8 @@
 <html lang="ja">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="KRESTIVA AI">
+<meta name="theme-color" content="#175cd3"><link rel="manifest" href="/static/manifest.json">
 <title>KRESTIVA AI</title>
 <style>
 :root{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#172033;background:#f4f6fa}
@@ -382,6 +384,15 @@ body.venue-picker-open{overflow:hidden}
 <p class="muted">AIは6艇の暫定スコアを比較し、指定した数の上位艇を提案します。手動モードでは自由に選択できます。</p>
 <div class="grid" id="heads"></div>
 <p class="muted" id="headStatus">手動選択モードです。</p>
+<div class="card" id="pushNotificationCard" style="margin-top:10px;background:#f7f9fc">
+  <strong>展示・AI予想のプッシュ通知</strong>
+  <p class="muted" id="pushNotificationStatus">通知を有効にすると、展示反映後に頭候補が変わったときiPhoneへお知らせします。</p>
+  <div class="actions">
+    <button type="button" id="enablePushNotifications" onclick="enableKrestivaPushNotifications()">通知を有効にする</button>
+    <button type="button" class="secondary" id="disablePushNotifications" onclick="disableKrestivaPushNotifications()" hidden>通知を停止</button>
+  </div>
+  <p class="muted">iPhoneはホーム画面に追加したKRESTIVA AIから通知を許可してください。</p>
+</div>
 <div id="scenarioStatus" class="card" style="margin-top:12px;background:#f7f9fc"><strong>展開確率（AI参考推定）</strong><p class="muted">AI自動選定を実行すると、1号艇の逃げと2〜6号艇のまくりシナリオを表示します。</p></div>
 </div>
 <div class="card" id="racerPhotoSection" data-panel="ai"><h2>出走表・選手データ</h2><p class="muted">BOATERS風一覧｜写真・勝率・モーター・展示を横並びで比較</p><div id="racerPhotoGrid" class="racer-photo-grid"><p class="muted">出走表を取得すると6艇を一覧表示します。</p></div></div>
@@ -3062,4 +3073,77 @@ setInterval(refreshRaceProgress,60000);
 // then refresh periodically only while this tab is visible and today's date is selected.
 setTimeout(autoImportFinishedResults,90000);
 setInterval(autoImportFinishedResults,5*60*1000);
+
+const KRESTIVA_PUSH_KEY='krestivaPushSubscriptionV1';
+function urlBase64ToUint8Array(value){
+  const padding='='.repeat((4-value.length%4)%4);
+  const raw=atob((value+padding).replace(/-/g,'+').replace(/_/g,'/'));
+  return Uint8Array.from(raw,c=>c.charCodeAt(0));
+}
+async function updateKrestivaPushUi(){
+  const status=document.getElementById('pushNotificationStatus');
+  const enable=document.getElementById('enablePushNotifications');
+  const disable=document.getElementById('disablePushNotifications');
+  if(!status||!enable||!disable)return;
+  if(!('serviceWorker'in navigator)||!('PushManager'in window)){
+    status.textContent='このブラウザはプッシュ通知に対応していません。iPhoneではホーム画面に追加して起動してください。';
+    enable.disabled=true;return;
+  }
+  try{
+    const reg=await navigator.serviceWorker.register('/sw.js');
+    const sub=await reg.pushManager.getSubscription();
+    if(sub){
+      status.textContent=Notification.permission==='granted'?'通知は有効です。展示反映後の頭候補変更をお知らせします。':'通知登録があります。ブラウザ設定で通知を許可してください。';
+      enable.hidden=true;disable.hidden=false;
+    }else{
+      status.textContent='通知はまだ有効になっていません。ボタンを押して許可してください。';
+      enable.hidden=false;disable.hidden=true;
+    }
+  }catch(error){status.textContent='通知の準備に失敗しました：'+(error.message||error);}
+}
+async function enableKrestivaPushNotifications(){
+  const status=document.getElementById('pushNotificationStatus');
+  const button=document.getElementById('enablePushNotifications');
+  try{
+    if(!('serviceWorker'in navigator)||!('PushManager'in window))throw new Error('通知非対応です。iPhoneではホーム画面に追加して起動してください。');
+    if(!window.isSecureContext)throw new Error('HTTPS接続が必要です。');
+    const permission=await Notification.requestPermission();
+    if(permission!=='granted')throw new Error('通知が許可されませんでした。iPhoneの設定を確認してください。');
+    button.disabled=true;
+    const keyResponse=await fetch('/api/push/public-key',{cache:'no-store'});
+    if(!keyResponse.ok)throw new Error((await keyResponse.json()).detail||'通知サーバーの設定が未完了です。');
+    const {publicKey}=await keyResponse.json();
+    const registration=await navigator.serviceWorker.register('/sw.js');
+    await navigator.serviceWorker.ready;
+    let subscription=await registration.pushManager.getSubscription();
+    if(!subscription)subscription=await registration.pushManager.subscribe({
+      userVisibleOnly:true,applicationServerKey:urlBase64ToUint8Array(publicKey)
+    });
+    const saved=await fetch('/api/push/subscribe',{
+      method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(subscription)
+    });
+    if(!saved.ok)throw new Error((await saved.json()).detail||'通知登録に失敗しました。');
+    localStorage.setItem(KRESTIVA_PUSH_KEY,'1');
+    if(status)status.textContent='通知を有効にしました。展示反映後の頭候補変更をお知らせします。';
+    await updateKrestivaPushUi();
+  }catch(error){
+    if(status)status.textContent=error.message||String(error);
+  }finally{button.disabled=false;}
+}
+async function disableKrestivaPushNotifications(){
+  const status=document.getElementById('pushNotificationStatus');
+  try{
+    const registration=await navigator.serviceWorker.getRegistration('/');
+    const subscription=await registration?.pushManager.getSubscription();
+    if(subscription){
+      await fetch('/api/push/subscribe',{method:'DELETE',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({endpoint:subscription.endpoint})});
+      await subscription.unsubscribe();
+    }
+    localStorage.removeItem(KRESTIVA_PUSH_KEY);
+    if(status)status.textContent='この端末への通知を停止しました。';
+    await updateKrestivaPushUi();
+  }catch(error){if(status)status.textContent='通知停止に失敗しました：'+(error.message||error);}
+}
+window.addEventListener('load',()=>{updateKrestivaPushUi();});
 </script></body></html>
