@@ -159,3 +159,40 @@ def test_official_boatrace_racelist_entry_statistics():
     assert data["1"]["motor_top3_rate"] == pytest.approx(41.10)
     assert data["1"]["boat_top2_rate"] == pytest.approx(42.03)
     assert data["1"]["boat_top3_rate"] == pytest.approx(59.42)
+
+
+
+def test_boaters_preview_parses_mobile_racer_cards_and_start_graphic():
+    parser = _BoatersTableParser()
+    names = ["齋藤 真之", "金山 立樹", "森 智哉", "柳内 敬太", "米丸 乃絵", "知念 侑奈"]
+    parts = [
+        "<div>直前情報</div>",
+        "<div>枠 レーサー 調整重量 体重 展示タイム チルト プロペラ</div>",
+    ]
+    times = ["6.90", "6.92", "7.10", "6.97", "6.94", "6.93"]
+    weights = ["53.8", "52.0", "52.0", "52.1", "47.0", "47.0"]
+    tilts = ["0.0", "0.0", "-0.5", "0.0", "0.0", "0.0"]
+    for lane, name in enumerate(names):
+        parts.append(
+            f"<div>{lane + 1} {name} B1 - {weights[lane]} kg "
+            f"{times[lane]} {tilts[lane]} -</div>"
+        )
+    parts.extend([
+        "<div>スタート情報</div>",
+        "<div>枠</div><div>並び</div><div>ST</div>",
+        "<div>.15</div><div>.01</div><div>.02</div>",
+        "<div>F.06</div><div>.09</div><div>.12</div>",
+    ])
+    parser.feed("".join(parts))
+    data = parser.preview_fields(racer_names=names)
+
+    assert len(data) == 6
+    assert [data[str(i)]["exhibition_time"] for i in range(1, 7)] == pytest.approx(
+        [6.90, 6.92, 7.10, 6.97, 6.94, 6.93]
+    )
+    assert [data[str(i)]["weight"] for i in range(1, 7)] == pytest.approx(
+        [53.8, 52.0, 52.0, 52.1, 47.0, 47.0]
+    )
+    assert [data[str(i)]["start_timing"] for i in range(1, 7)] == pytest.approx(
+        [0.15, 0.01, 0.02, -0.06, 0.09, 0.12]
+    )
