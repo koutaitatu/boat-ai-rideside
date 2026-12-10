@@ -1240,7 +1240,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                  "手動アップロード。未終了の場あり" if unfinished else "手動アップロードで正常に取り込みました"))
         return {"date": date_text, "records": len(parsed), "status": "incomplete" if unfinished else "complete"}
 
-    async def import_official_k_history(self, days: int = 183, end_date: str | None = None):
+    async def import_official_k_history(self, days: int = 183, end_date: str | None = None, retry_missing: bool = False):
         """Import one official K archive per day, sequentially, with >=2s between requests."""
         if not self._db_available:
             raise ProviderNotConfigured("公式データの保存先DBが利用できません。Supabase PostgreSQLの接続を確認してください。")
@@ -1272,7 +1272,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                         now_text = datetime.now(ZoneInfo("Asia/Tokyo")).isoformat(timespec="seconds")
                         with self._db_connect() as db:
                             old = db.execute("SELECT status, collected_at FROM official_k_files WHERE file_date=?", (day_text,)).fetchone()
-                        if old and old[0] in ("complete", "not_found"):
+                        if old and (old[0] == "complete" or (old[0] == "not_found" and not retry_missing)):
                             self._official_k_import_status.update({"processed": offset + 1, "last_date": day_text})
                             continue
                         if old and old[0] == "incomplete":
