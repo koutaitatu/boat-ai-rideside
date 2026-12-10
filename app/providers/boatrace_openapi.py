@@ -3074,7 +3074,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 "closed_at": race_data.get("closed_at") or "",
                 "status": "結果確定" if result_data else "結果待ち",
                 "has_preview": bool(preview),
-                "has_result": bool(result_data),
+                "has_result": bool(self._extract_actual_order(result_data)),
                 "actual_order": self._extract_actual_order(result_data) if result_data else None,
                 "result_data": result_data if result_data else None,
                 "racers": entries,
