@@ -1542,9 +1542,24 @@ function stopAiPreviewAutoRefresh(){
   if(aiPreviewRefreshTimer){clearInterval(aiPreviewRefreshTimer);aiPreviewRefreshTimer=null;}
   aiPreviewRefreshBusy=false;
 }
+async function refreshServerPreviewMonitorStatus(){
+  try{
+    const response=await fetch('/api/preview-monitor/status',{cache:'no-store'});
+    if(!response.ok)return;
+    const data=await response.json();
+    const node=document.getElementById('headStatus');
+    if(!node)return;
+    const when=data.last_scan_at?new Date(data.last_scan_at).toLocaleTimeString('ja-JP'):'起動待ち';
+    const summary='｜サーバー監視 '+(data.running?'稼働中':'停止中')+'／最終確認 '+when+
+      '／監視レース '+(data.races_checked||0)+'／自動更新 '+(data.predictions_updated||0);
+    if(!node.textContent.includes('サーバー監視'))node.textContent+=summary;
+    else node.textContent=node.textContent.replace(/｜サーバー監視 .*?(?=$|｜)/,summary);
+  }catch(_error){}
+}
 function syncAiPreviewAutoRefresh(){
   stopAiPreviewAutoRefresh();
   if(document.getElementById('headMode')?.value!=='auto')return;
+  refreshServerPreviewMonitorStatus();
   const aiPanel=document.querySelector('[data-panel="ai"]');
   if(!aiPanel||aiPanel.hidden)return;
   aiPreviewLastSignature=aiPreviewSignature();
