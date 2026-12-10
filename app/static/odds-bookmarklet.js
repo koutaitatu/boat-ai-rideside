@@ -161,6 +161,13 @@
     appLink.textContent="KRESTIVA AIを別タブで開く（自動更新を維持）";
     appLink.style.cssText="position:fixed;z-index:2147483647;top:62px;left:8px;right:8px;display:block;padding:13px 14px;border-radius:10px;background:#fbbf24;color:#111827;text-align:center;font:600 15px -apple-system,sans-serif;text-decoration:none;box-shadow:0 2px 10px #0005";
     (document.body||document.documentElement).appendChild(appLink);
+    function getOddsUpdateLabel(pageDoc){
+      var sourceDoc=pageDoc||document;
+      var pageText=(sourceDoc.body&&sourceDoc.body.innerText)||"";
+      var match=pageText.match(/オッズ更新時刻\\s*[：:]\\s*(\\d{1,2}):(\\d{2})/);
+      if(!match)return "BOATERS更新時刻不明";
+      return "BOATERS更新 "+String(match[1]).padStart(2,"0")+":"+match[2];
+    }
     function send(odds,label,pageDoc){
       var count=Object.keys(odds).length;
       var capturedAt=new Date().toISOString();
@@ -188,7 +195,7 @@
         var todayTokyo=new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Tokyo",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date()).replace(/-/g,"");
         var historical=String(payload.date)!==todayTokyo;
         var watch=result.server_watch_registered?"監視登録済み":(historical?"過去データ保存・自動監視対象外":"監視登録失敗");
-        badge.textContent="KRESTIVA AI："+count+"/120点受理・"+status+"・"+watch;
+        badge.textContent="KRESTIVA AI："+count+"/120点受理・"+getOddsUpdateLabel(sourceDoc)+"・送信 "+new Date().toLocaleTimeString()+"・"+status+"・"+watch;
         if(!result.snapshot_persisted||(!result.server_watch_registered&&!historical))throw new Error(status+" / "+watch);
       });
     }
@@ -211,7 +218,7 @@
         var sig=signature(odds);
         return send(odds,"BOATERS Safariリアルタイム連携",doc||document).then(function(){
           lastSentSignature=sig;
-          badge.textContent="KRESTIVA AI："+Object.keys(odds).length+"/120点送信済み・最終確認 "+new Date().toLocaleTimeString();
+          badge.textContent="KRESTIVA AI："+Object.keys(odds).length+"/120点送信済み・"+getOddsUpdateLabel(doc||document)+"・送信 "+new Date().toLocaleTimeString();
         });
       }catch(e){
         badge.textContent="KRESTIVA AI：取得失敗 "+e.message;
@@ -261,8 +268,8 @@
           send(odds,"BOATERS Safari最新ページ再取得",freshDoc).then(function(){
             lastSentSignature=sig;
             finish(changed
-              ? "KRESTIVA AI：最新120/120点を取得・変更"+changedCount+"点を送信・"+new Date().toLocaleTimeString()
-              : "KRESTIVA AI：最新120/120点を再取得・前回比変更0点・"+new Date().toLocaleTimeString(),false);
+              ? "KRESTIVA AI：最新120/120点・変更"+changedCount+"点送信・"+getOddsUpdateLabel(freshDoc)+"・送信 "+new Date().toLocaleTimeString()
+              : "KRESTIVA AI：最新120/120点・変更0点・"+getOddsUpdateLabel(freshDoc)+"・送信 "+new Date().toLocaleTimeString(),false);
           }).catch(function(e){
             finish("KRESTIVA AI：最新オッズ送信失敗 "+e.message,true);
           });
