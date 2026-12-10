@@ -46,8 +46,8 @@ _auto_prediction_last_import_date = None
 auto_prediction_status = {
     "running": False, "date": None, "last_scan_at": None,
     "venues_checked": 0, "races_checked": 0, "predictions_saved": 0,
-    "already_saved": 0, "waiting_preview": 0, "errors": [],
-    "daily_import": "未実行",
+    "already_saved": 0, "waiting_preview": 0, "results_fetched": 0,
+    "last_result_check_at": None, "errors": [], "daily_import": "未実行",
 }
 
 
@@ -77,7 +77,8 @@ async def _auto_prediction_worker():
         auto_prediction_status.update({
             "running": True, "date": date_key, "last_scan_at": now.isoformat(timespec="seconds"),
             "venues_checked": 0, "races_checked": 0, "predictions_saved": 0,
-            "already_saved": 0, "waiting_preview": 0, "errors": [],
+            "already_saved": 0, "waiting_preview": 0, "results_fetched": 0,
+            "last_result_check_at": None, "errors": [],
         })
         try:
             venue_data = await provider.get_today_venues(date_key)
@@ -136,6 +137,20 @@ async def _auto_prediction_worker():
                     auto_prediction_status["errors"].append(
                         f"場{venue_code}：{type(exc).__name__}: {str(exc)[:140]}"
                     )
+
+            # Poll the official results archive every scan cycle. As soon as a
+            # saved pre-race prediction has a published finish order, _save_race_result
+            # stores it and evaluates that exact saved prediction automatically.
+            try:
+                result_refresh = await provider.refresh_prediction_results_from_archive(
+                    limit=288, race_date=date_key
+                )
+                auto_prediction_status["results_fetched"] = int(result_refresh.get("fetched") or 0)
+                auto_prediction_status["last_result_check_at"] = datetime.now(_AUTO_TZ).isoformat(timespec="seconds")
+            except Exception as exc:
+                auto_prediction_status["errors"].append(
+                    "確定結果の自動照合：" + type(exc).__name__ + ": " + str(exc)[:140]
+                )
 
             # One final all-venue results import late in the evening; the
             # import evaluates only predictions already saved before each race.
