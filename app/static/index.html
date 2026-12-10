@@ -418,6 +418,17 @@ body.venue-picker-open{overflow:hidden}
  .result-view .priority-ticket{font-size:14px!important;letter-spacing:0!important}
  .result-view .priority-score,.result-view .priority-odds{font-size:11px!important}
 }
+
+/* Clear, compact priority list: keep each ticket on one line on iPhone */
+.result-view .priority-note-compact{margin:6px 0 8px!important;font-size:12px!important;line-height:1.4!important}
+.result-view .priority-compact-list{display:grid;gap:5px;margin-top:8px}
+.result-view .priority-compact-row{display:grid;grid-template-columns:34px minmax(0,1fr) auto;align-items:center;gap:8px;padding:8px 10px;background:#fff;border:1px solid #cbd5e1;border-radius:9px;min-width:0;box-sizing:border-box}
+.result-view .priority-detail{display:flex;flex-direction:column;gap:2px;min-width:0}
+.result-view .priority-rank{font-size:13px;font-weight:800;color:#526078;white-space:nowrap}
+.result-view .priority-ticket{font-size:17px;line-height:1.15;color:#172033;white-space:nowrap;letter-spacing:0}
+.result-view .priority-score{font-size:11px;line-height:1.2;color:#64748b;font-weight:600;white-space:nowrap}
+.result-view .priority-odds{font-size:13px;font-weight:800;color:#1456c0;white-space:nowrap;text-align:right}
+@media(max-width:420px){.result-view .priority-compact-row{grid-template-columns:30px minmax(0,1fr) auto;gap:6px;padding:7px 8px}.result-view .priority-ticket{font-size:15px}.result-view .priority-rank,.result-view .priority-odds{font-size:12px}}
 </style></head>
 <body><div id="bootDiagnostic" hidden aria-hidden="true"></div><div class="wrap">
 <div class="card brand-card"><div class="brand-lockup" aria-label="KRESTIVA AI"><svg class="brand-mark" viewBox="0 0 1000 470" role="img" aria-label="KRESTIVA AI 横長ロゴ。ゴールドのKと競艇ボート">
@@ -2416,15 +2427,16 @@ function renderAnalysis(data){
  if(priorityRows.length){
   const priorityPanel=document.createElement('section');priorityPanel.className='head-evidence';
   const priorityTitle=document.createElement('h3');priorityTitle.textContent='RIDE SIDE 買い目優先表示';priorityPanel.append(priorityTitle);
-  const priorityNote=document.createElement('p');priorityNote.className='muted';priorityNote.textContent=(data.ticket_priority_note||'艇の暫定総合スコアによる相対表示です。')+' 全買い目は上の一覧に残しています。';priorityPanel.append(priorityNote);
+  const priorityNote=document.createElement('p');priorityNote.className='muted priority-note-compact';priorityNote.textContent='艇の暫定スコア順です。的中率ではありません。全買い目は上の一覧で確認できます。';priorityPanel.append(priorityNote);
   const priorityList=document.createElement('div');priorityList.className='priority-compact-list';
   priorityRows.slice(0,5).forEach((item,index)=>{
    const row=document.createElement('div');row.className='priority-compact-row';
    const rank=document.createElement('span');rank.className='priority-rank';rank.textContent=(index+1)+'位';
+   const detail=document.createElement('div');detail.className='priority-detail';
    const ticket=document.createElement('strong');ticket.className='priority-ticket';ticket.textContent=item.ticket||'—';
-   const score=document.createElement('span');score.className='priority-score';score.textContent='相対 '+Number(item.priority_score).toFixed(3);
-   const odds=document.createElement('span');odds.className='priority-odds';odds.textContent=item.odds_available&&Number.isFinite(Number(item.odds))?Number(item.odds).toFixed(1)+'倍':'未取得';
-   row.append(rank,ticket,score,odds);priorityList.append(row);
+   const score=document.createElement('small');score.className='priority-score';score.textContent='相対スコア '+Number(item.priority_score).toFixed(3);
+   const odds=document.createElement('span');odds.className='priority-odds';odds.textContent=item.odds_available&&Number.isFinite(Number(item.odds))?Number(item.odds).toFixed(1)+'倍':'オッズ未取得';
+   detail.append(ticket,score);row.append(rank,detail,odds);priorityList.append(row);
   });
   priorityPanel.append(priorityList);root.append(priorityPanel);
  }
