@@ -559,6 +559,12 @@ body.venue-picker-open{overflow:hidden}
 })();
 </script>
 <script>
+// Declare AI/race state before any startup handlers can reference it.
+let boatersEntryRates={};
+let aiPreviewLastSignature='';
+let aiPreviewRefreshTimer=null;
+let aiPreviewRefreshBusy=false;
+let aiPreviewDeadlineMs=null;
 const LAST_RIDE_SIDE_FUND_KEY='krestivaLastRideSidePredictionV1';
 let lastRideSideFundData=null;
 try{
@@ -1379,8 +1385,6 @@ async function onAiCountChange(){
     syncAiPreviewAutoRefresh();
   }catch(e){checks.forEach(x=>x.disabled=false)}
 }
-let boatersEntryRates={};
-let aiPreviewLastSignature='';
 
 document.getElementById('aiCountWrap').style.display='none';
 updateCurrentRaceBanner();
@@ -1592,9 +1596,6 @@ async function loadLive(timeoutMs=30000,forceRefresh=false,silent=false){
   }
   return true;
 }
-let aiPreviewRefreshTimer=null;
-let aiPreviewRefreshBusy=false;
-let aiPreviewDeadlineMs=null;
 function aiPreviewSignature(){
   return raceData().boats.map(b=>[
     b.boat,b.course_number??'',b.exhibition_time??'',b.start_timing??'',b.weight??'',b.tilt_adjustment??''
