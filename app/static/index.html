@@ -1969,8 +1969,9 @@ async function loadOdds(skipHeadSelection=false){
     if(!data){
       throw new Error('サーバー自動取得：'+serverError+'／Safari連携：'+(bridgeData.warning||'対象日の新しい保存済み120点がありません。BOATERSで対象日を開き、お気に入り「オッズ取込」を実行してください。'));
     }
-    // Prefer the captured BOATERS closing snapshot over any still-live server feed.
-    if(!isHistoricalOdds){
+    // Safari import already returns the effective snapshot, including a
+    // separately preserved closing snapshot. Avoid a duplicate GET on this fast path.
+    if(!isHistoricalOdds&&!String(data.source||'').includes('Safari')){
       try{
         const phaseResponse=await fetch('/api/odds/safari-import/'+venue+'/'+raceNo+'?'+params.toString(),{cache:'no-store'});
         const phaseData=await phaseResponse.json();
@@ -1994,30 +1995,31 @@ async function loadOdds(skipHeadSelection=false){
     const freshnessLabel=data.freshness==='stale_or_unknown'?'【古い可能性あり・投票判断に使わないでください】':'';
     const sourceTime=data.race_odds_at?((data.race_odds_time_kind==='provider'?'BOATERS配信元更新 ':'BOATERS画面取得確認 ')+data.race_odds_at+'／KRESTIVA受信 '+(data.fetched_at||'不明')):'BOATERS更新時刻未確認／KRESTIVA受信 '+(data.fetched_at||'不明');
     let backgroundNote='';
-    try{
-      const monitorResponse=await fetch('/api/odds/background-watch/'+venue+'/'+raceNo,{cache:'no-store'});
-      if(monitorResponse.ok){
-        const monitor=await monitorResponse.json();
-        const fullOdds=monitor.odds&&typeof monitor.odds==='object'?monitor.odds:{};
-        const fullOddsCount=Object.keys(fullOdds).filter(ticket=>/^([1-6])-([1-6])-([1-6])$/.test(ticket)&&Number.isFinite(Number(fullOdds[ticket]))&&Number(fullOdds[ticket])>0).length;
-        const fullOddsFresh=monitor.freshness==='fresh'&&Number(monitor.age_seconds)<=180&&fullOddsCount===120;
-        if(fullOddsFresh&&data.odds_phase!=='closing'){
-          renderOddsBoard(fullOdds);
-          const boardInfo=document.getElementById('oddsBoardInfo');
-          if(boardInfo)boardInfo.textContent=currentOddsRaceLabel()+'｜BOATERS最新120点';
-        }else{
-          renderOddsBoard(data.odds||{});
-          const boardInfo=document.getElementById('oddsBoardInfo');
-          if(boardInfo)boardInfo.textContent=currentOddsRaceLabel()+'｜AI対象買い目（'+Object.keys(data.odds||{}).length+'点）';
+    const safariImported=String(data.source||'').includes('Safari');
+    if(safariImported){
+      // The Safari snapshot is already validated and rendered. Monitoring is
+      // registered on import; don't delay the user's result with a second API call.
+      backgroundNote='【Safari連携：受信データを表示中（'+(data.official_total_count||Object.keys(data.all_odds||data.odds||{}).length)+'/120点）】【サーバー監視：バックグラウンド登録】';
+    }else{
+      try{
+        const monitorResponse=await fetch('/api/odds/background-watch/'+venue+'/'+raceNo,{cache:'no-store'});
+        if(monitorResponse.ok){
+          const monitor=await monitorResponse.json();
+          const fullOdds=monitor.odds&&typeof monitor.odds==='object'?monitor.odds:{};
+          const fullOddsCount=Object.keys(fullOdds).filter(ticket=>/^([1-6])-([1-6])-([1-6])$/.test(ticket)&&Number.isFinite(Number(fullOdds[ticket]))&&Number(fullOdds[ticket])>0).length;
+          const fullOddsFresh=monitor.freshness==='fresh'&&Number(monitor.age_seconds)<=180&&fullOddsCount===120;
+          if(fullOddsFresh&&data.odds_phase!=='closing'){
+            renderOddsBoard(fullOdds);
+            const boardInfo=document.getElementById('oddsBoardInfo');
+            if(boardInfo)boardInfo.textContent=currentOddsRaceLabel()+'｜BOATERS最新120点';
+          }
+          const attempt=monitor.last_attempt?'／自動更新最終試行 '+monitor.last_attempt:'／自動更新試行時刻なし';
+          const success=monitor.last_success?'／自動更新最終成功 '+monitor.last_success:'／サーバー側の新規更新成功なし';
+          const error=monitor.update_error||monitor.last_error;
+          backgroundNote='【サーバー監視：'+(monitor.watching?'登録済み':'未登録')+attempt+success+(error?'／失敗理由 '+error:'')+'】';
         }
-        const attempt=monitor.last_attempt?'／自動更新最終試行 '+monitor.last_attempt:'／自動更新試行時刻なし';
-        const success=monitor.last_success?'／自動更新最終成功 '+monitor.last_success:'／サーバー側の新規更新成功なし';
-        const error=monitor.update_error||monitor.last_error;
-        const safariImported=String(data.source||'').includes('Safari');
-         const safariState=safariImported?'【Safari連携：受信データを表示中（'+(data.official_total_count||Object.keys(data.all_odds||data.odds||{}).length)+'/120点）】':'【Safari連携：今回の表示データには未使用】';
-         backgroundNote=safariState+' 【サーバー監視：'+(monitor.watching?'登録済み':'未登録')+attempt+success+(error?'／失敗理由 '+error:'')+'】';
-      }
-    }catch(_monitorError){backgroundNote='【サーバー監視状態を取得できません】';}
+      }catch(_monitorError){backgroundNote='【サーバー監視状態を取得できません】';}
+    }
     status.textContent=totalLine+' KRESTIVA AI対象：'+data.priced_ticket_count+'/'+data.candidate_count+'点。'+sourceTime+'／'+data.source+ageLabel+freshnessLabel+'。対象未取得 '+data.missing_odds_count+'点。'+backgroundNote+' '+data.warning;
     // Display the complete 120-combination market, not only the AI candidate subset.
     renderOddsBoard(data.all_odds||data.odds||{});
