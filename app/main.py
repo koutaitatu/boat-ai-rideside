@@ -1331,71 +1331,67 @@ async def prediction_audit(
     }
     return status
 
-@app.post("/api/history/backtest/rebuild")
-async def rebuild_historical_prediction_backtest(
-    race_date: str = Query(..., pattern=r"^\d{8}$"),
-):
-    """Recompute missing historical races separately; never alter official saved predictions."""
+_historical_backtest_status = {"running": False, "date": None, "processed": 0, "total": 0, "result": None, "error": None}
+_historical_backtest_task = None
+
+
+async def _run_historical_prediction_backtest(race_date: str):
+    global _historical_backtest_status
     try:
-        datetime.strptime(race_date, "%Y%m%d")
-    except ValueError as exc:
-        raise HTTPException(status_code=422, detail="日付が正しくありません。") from exc
-    if not getattr(provider, "_db_available", False):
-        raise HTTPException(status_code=503, detail="履歴DBに接続できません。")
-    with provider._db_connect() as db:
-        db.execute("""CREATE TABLE IF NOT EXISTS race_backtest_predictions (
-            race_date TEXT NOT NULL, venue_code TEXT NOT NULL, race_no INTEGER NOT NULL,
-            ranking_json TEXT NOT NULL, heads_json TEXT NOT NULL, tickets_json TEXT NOT NULL,
-            actual_order_json TEXT NOT NULL, head_hit INTEGER NOT NULL,
-            head_candidate_hit INTEGER NOT NULL, rideside_hit INTEGER NOT NULL,
-            exhibition_count INTEGER NOT NULL, st_count INTEGER NOT NULL,
-            source TEXT NOT NULL, created_at TEXT NOT NULL,
-            PRIMARY KEY (race_date, venue_code, race_no))""")
-    venues_data = await provider.get_today_venues(race_date, force_refresh=True)
-    venue_map = venues_data.get("venues") or {}
-    totals = {
-        "date": race_date, "venues": len(venue_map), "scheduled_races": 0,
-        "already_official_saved": 0, "recomputed": 0, "insufficient_preview": 0,
-        "result_missing": 0, "errors": 0, "items": [],
-        "note": "参考バックテスト。事前保存済みAI予想の正式成績・累計成績には混ぜていません。"
-    }
-    for venue_code in sorted(venue_map, key=lambda x: int(x)):
-        venue_no = int(venue_code)
-        try:
-            venue_races = await provider.get_venue_races(str(venue_no), race_date)
-            for race_item in venue_races.get("races") or []:
-                race_no = int(race_item.get("race_no") or 0)
-                if race_no not in range(1, 13):
-                    continue
-                totals["scheduled_races"] += 1
-                if provider.has_saved_prediction(race_date, str(venue_no), race_no):
+        if not getattr(provider, "_db_available", False):
+            raise RuntimeError("履歴DBに接続できません。")
+        with provider._db_connect() as db:
+            db.execute("""CREATE TABLE IF NOT EXISTS race_backtest_predictions (
+                race_date TEXT NOT NULL, venue_code TEXT NOT NULL, race_no INTEGER NOT NULL,
+                ranking_json TEXT NOT NULL, heads_json TEXT NOT NULL, tickets_json TEXT NOT NULL,
+                actual_order_json TEXT NOT NULL, head_hit INTEGER NOT NULL,
+                head_candidate_hit INTEGER NOT NULL, rideside_hit INTEGER NOT NULL,
+                exhibition_count INTEGER NOT NULL, st_count INTEGER NOT NULL,
+                source TEXT NOT NULL, created_at TEXT NOT NULL,
+                PRIMARY KEY (race_date, venue_code, race_no))""")
+        venues_data = await provider.get_today_venues(race_date, force_refresh=True)
+        venue_map = venues_data.get("venues") or {}
+        totals = {
+            "date": race_date, "venues": len(venue_map), "scheduled_races": 0,
+            "already_official_saved": 0, "recomputed": 0, "insufficient_preview": 0,
+            "result_missing": 0, "errors": 0, "items": [],
+            "note": "参考バックテスト。事前保存済みAI予想の正式成績・累計成績には混ぜていません。"
+        }
+        races = []
+        for venue_code in sorted(venue_map, key=lambda x: int(x)):
+            try:
+                venue_races = await provider.get_venue_races(str(int(venue_code)), race_date)
+                for item in venue_races.get("races") or []:
+                    race_no = int(item.get("race_no") or 0)
+                    if race_no in range(1, 13):
+                        races.append((str(int(venue_code)), race_no, item))
+            except Exception as exc:
+                totals["errors"] += 1
+                totals["items"].append({"venue_code": str(venue_code), "status": "開催情報取得エラー", "error": f"{type(exc).__name__}: {str(exc)[:100]}"})
+        totals["scheduled_races"] = len(races)
+        _historical_backtest_status.update({"total": len(races), "processed": 0})
+        for venue_code, race_no, race_item in races:
+            try:
+                if provider.has_saved_prediction(race_date, venue_code, race_no):
                     totals["already_official_saved"] += 1
                     continue
                 actual = provider._extract_actual_order(race_item.get("result_data"))
                 if not actual or len(actual) < 3:
                     totals["result_missing"] += 1
-                    totals["items"].append({"venue_code": str(venue_no), "race_no": race_no, "status": "結果データ不足"})
+                    totals["items"].append({"venue_code": venue_code, "race_no": race_no, "status": "結果データ不足"})
                     continue
-                # Use the already-cached historical Open API payload directly.
-                # Avoid per-race BOATERS network lookups here; they can time out
-                # across a full-day backtest and are not needed for archive fields.
-                race, _historical_odds = await provider._load(
-                    str(venue_no), race_no, race_date=race_date, force_refresh=False
-                )
+                race, _historical_odds = await provider._load(venue_code, race_no, race_date=race_date, force_refresh=False)
                 race.race_date = race_date
                 exhibition_count = sum(1 for boat in race.boats if boat.exhibition_time is not None)
                 st_count = sum(1 for boat in race.boats if boat.start_timing is not None)
                 if len(race.boats) != 6 or exhibition_count < 6 or st_count < 6:
                     totals["insufficient_preview"] += 1
-                    totals["items"].append({
-                        "venue_code": str(venue_no), "race_no": race_no,
-                        "status": "展示・ST不足", "exhibition_count": exhibition_count, "st_count": st_count
-                    })
+                    totals["items"].append({"venue_code": venue_code, "race_no": race_no, "status": "展示・ST不足", "exhibition_count": exhibition_count, "st_count": st_count})
                     continue
                 ranking = rank_boats(race.boats)
                 if not ranking or ranking[0]["score"] == ranking[-1]["score"]:
                     totals["insufficient_preview"] += 1
-                    totals["items"].append({"venue_code": str(venue_no), "race_no": race_no, "status": "順位判定不可"})
+                    totals["items"].append({"venue_code": venue_code, "race_no": race_no, "status": "順位判定不可"})
                     continue
                 heads = [int(row["boat"]) for row in ranking[:2]]
                 tickets = candidate_tickets(heads)
@@ -1414,33 +1410,54 @@ async def rebuild_historical_prediction_backtest(
                          head_hit=excluded.head_hit,head_candidate_hit=excluded.head_candidate_hit,
                          rideside_hit=excluded.rideside_hit,exhibition_count=excluded.exhibition_count,
                          st_count=excluded.st_count,source=excluded.source,created_at=excluded.created_at""",
-                        (race_date, str(venue_no), race_no, json.dumps(ranking, ensure_ascii=False),
-                         json.dumps(heads), json.dumps(tickets), json.dumps(actual),
-                         head_hit, candidate_hit, rideside_hit, exhibition_count, st_count,
-                         "Boatrace Open API archive + BOATERS preview (historical recomputation)",
+                        (race_date, venue_code, race_no, json.dumps(ranking, ensure_ascii=False),
+                         json.dumps(heads), json.dumps(tickets), json.dumps(actual), head_hit,
+                         candidate_hit, rideside_hit, exhibition_count, st_count,
+                         "Boatrace Open API archive (historical recomputation)",
                          datetime.now(_AUTO_TZ).isoformat(timespec="seconds")))
                 totals["recomputed"] += 1
-                totals["items"].append({
-                    "venue_code": str(venue_no), "race_no": race_no, "status": "参考再計算完了",
-                    "predicted_heads": heads, "actual_order": actual[:3],
-                    "head_hit": bool(head_hit), "head_candidate_hit": bool(candidate_hit),
-                    "rideside_hit": bool(rideside_hit)
-                })
-                await asyncio.sleep(0.2)
-        except Exception as exc:
-            totals["errors"] += 1
-            totals["items"].append({"venue_code": str(venue_no), "status": "取得エラー", "error": f"{type(exc).__name__}: {str(exc)[:120]}"})
-    with provider._db_connect() as db:
-        rows = db.execute("""SELECT COUNT(*), SUM(head_hit), SUM(head_candidate_hit), SUM(rideside_hit)
-            FROM race_backtest_predictions WHERE race_date=?""", (race_date,)).fetchone()
-    totals["backtest_total"] = int(rows[0] or 0)
-    totals["head_hits"] = int(rows[1] or 0)
-    totals["head_candidate_hits"] = int(rows[2] or 0)
-    totals["rideside_hits"] = int(rows[3] or 0)
-    totals["head_hit_rate"] = round(100 * totals["head_hits"] / totals["backtest_total"], 1) if totals["backtest_total"] else None
-    totals["head_candidate_hit_rate"] = round(100 * totals["head_candidate_hits"] / totals["backtest_total"], 1) if totals["backtest_total"] else None
-    totals["rideside_hit_rate"] = round(100 * totals["rideside_hits"] / totals["backtest_total"], 1) if totals["backtest_total"] else None
-    return totals
+                totals["items"].append({"venue_code": venue_code, "race_no": race_no, "status": "参考再計算完了",
+                    "predicted_heads": heads, "actual_order": actual[:3], "head_hit": bool(head_hit),
+                    "head_candidate_hit": bool(candidate_hit), "rideside_hit": bool(rideside_hit)})
+            except Exception as exc:
+                totals["errors"] += 1
+                totals["items"].append({"venue_code": venue_code, "race_no": race_no, "status": "取得エラー", "error": f"{type(exc).__name__}: {str(exc)[:100]}"})
+            finally:
+                _historical_backtest_status["processed"] += 1
+                await asyncio.sleep(0)
+        with provider._db_connect() as db:
+            row = db.execute("""SELECT COUNT(*), SUM(head_hit), SUM(head_candidate_hit), SUM(rideside_hit)
+                FROM race_backtest_predictions WHERE race_date=?""", (race_date,)).fetchone()
+        total = int(row[0] or 0)
+        totals.update({"backtest_total": total, "head_hits": int(row[1] or 0),
+            "head_candidate_hits": int(row[2] or 0), "rideside_hits": int(row[3] or 0)})
+        totals["head_hit_rate"] = round(100 * totals["head_hits"] / total, 1) if total else None
+        totals["head_candidate_hit_rate"] = round(100 * totals["head_candidate_hits"] / total, 1) if total else None
+        totals["rideside_hit_rate"] = round(100 * totals["rideside_hits"] / total, 1) if total else None
+        _historical_backtest_status.update({"running": False, "result": totals, "error": None})
+    except Exception as exc:
+        _historical_backtest_status.update({"running": False, "error": f"{type(exc).__name__}: {str(exc)[:250]}"})
+
+
+@app.post("/api/history/backtest/rebuild")
+async def start_historical_prediction_backtest(race_date: str = Query(..., pattern=r"^\d{8}$")):
+    global _historical_backtest_task, _historical_backtest_status
+    try:
+        datetime.strptime(race_date, "%Y%m%d")
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail="日付が正しくありません。") from exc
+    if _historical_backtest_status.get("running"):
+        if _historical_backtest_status.get("date") == race_date:
+            return {"accepted": True, "already_running": True}
+        raise HTTPException(status_code=409, detail="別の日付の参考再計算が実行中です。")
+    _historical_backtest_status = {"running": True, "date": race_date, "processed": 0, "total": 0, "result": None, "error": None}
+    _historical_backtest_task = asyncio.create_task(_run_historical_prediction_backtest(race_date))
+    return {"accepted": True, "already_running": False}
+
+
+@app.get("/api/history/backtest/status")
+def historical_prediction_backtest_status():
+    return _historical_backtest_status
 
 
 @app.get("/api/history/official-k/backtest")
