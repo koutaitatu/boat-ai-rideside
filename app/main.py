@@ -308,17 +308,32 @@ async def web_push_unsubscribe(request: Request):
 _preview_monitor_task = None
 _preview_monitor_signatures = {}
 _preview_monitor_heads = {}
-preview_monitor_status = {"running": False, "last_scan_at": None, "venues_checked": 0,
-    "races_checked": 0, "predictions_updated": 0, "waiting_preview": 0, "errors": []}
+preview_monitor_status = {
+    "running": False, "last_scan_at": None, "last_scan_completed_at": None,
+    "venues_checked": 0, "races_checked": 0, "predictions_updated": 0,
+    "waiting_preview": 0, "errors": [],
+    "total_scans": 0, "total_venues_checked": 0, "total_races_checked": 0,
+    "total_predictions_saved": 0, "total_waiting_preview": 0,
+    "current_venues_checked": 0, "current_races_checked": 0,
+    "current_predictions_saved": 0, "current_waiting_preview": 0,
+}
 
 
 async def _preview_monitor_worker():
     while True:
         now = datetime.now(_AUTO_TZ)
         date_key = now.strftime("%Y%m%d")
-        preview_monitor_status.update({"running": True, "last_scan_at": now.isoformat(timespec="seconds"),
-            "venues_checked": 0, "races_checked": 0, "predictions_updated": 0,
-            "waiting_preview": 0, "errors": []})
+        scan = {
+            "venues_checked": 0, "races_checked": 0,
+            "predictions_updated": 0, "waiting_preview": 0, "errors": [],
+        }
+        preview_monitor_status.update({
+            "running": True,
+            "scan_started_at": now.isoformat(timespec="seconds"),
+            "current_venues_checked": 0, "current_races_checked": 0,
+            "current_predictions_saved": 0, "current_waiting_preview": 0,
+            "current_errors": [],
+        })
         try:
             venue_data = await provider.get_today_venues(date_key, force_refresh=True)
             for venue_code, venue_info in (venue_data.get("venues") or {}).items():
@@ -327,7 +342,8 @@ async def _preview_monitor_worker():
                     if venue_no not in range(1, 25) or str((venue_info or {}).get("status")) == "終了":
                         continue
                     race_list = await provider.get_venue_races(str(venue_no), date_key)
-                    preview_monitor_status["venues_checked"] += 1
+                    scan["venues_checked"] += 1
+                    preview_monitor_status["current_venues_checked"] = scan["venues_checked"]
                     for item in race_list.get("races") or []:
                         race_no = int(item.get("race_no") or 0)
                         if race_no not in range(1, 13) or item.get("has_result"):
@@ -335,20 +351,23 @@ async def _preview_monitor_worker():
                         deadline = _parse_race_deadline(item.get("closed_at"), now.date())
                         if deadline is None or deadline <= now or deadline > now + __import__("datetime").timedelta(minutes=35):
                             continue
-                        preview_monitor_status["races_checked"] += 1
+                        scan["races_checked"] += 1
+                        preview_monitor_status["current_races_checked"] = scan["races_checked"]
                         try:
                             bundle = await provider.get_race_bundle(str(venue_no), race_no,
                                 race_date=date_key, force_refresh=True)
                             raw = bundle.get("race") if isinstance(bundle, dict) else None
                             if not isinstance(raw, dict):
-                                preview_monitor_status["waiting_preview"] += 1
+                                scan["waiting_preview"] += 1
+                                preview_monitor_status["current_waiting_preview"] = scan["waiting_preview"]
                                 continue
                             raw["race_date"] = date_key
                             race = Race.model_validate(raw)
                             boats = race.boats
                             # Require all six exhibition times and ST values; negative F values are valid.
                             if len(boats) != 6 or any(b.exhibition_time is None or b.start_timing is None for b in boats):
-                                preview_monitor_status["waiting_preview"] += 1
+                                scan["waiting_preview"] += 1
+                                preview_monitor_status["current_waiting_preview"] = scan["waiting_preview"]
                                 continue
                             signature = tuple((int(b.boat), b.course_number, b.exhibition_time,
                                 b.start_timing, b.weight, b.tilt_adjustment)
@@ -362,7 +381,7 @@ async def _preview_monitor_worker():
                             heads = [row["boat"] for row in ranking[:2]] if has_signal else []
                             if not provider.save_race_prediction(race, ranking, scenarios, heads=heads,
                                 feature_evidence=_build_feature_evidence(race, ranking)):
-                                raise RuntimeError("予想のDB保存に失敗")
+                                raise RuntimeError("予想のDB保存に失敗（DB接続・保存処理を確認してください）")
                             previous_heads = _preview_monitor_heads.get(key)
                             _preview_monitor_signatures[key] = signature
                             _preview_monitor_heads[key] = heads
@@ -376,19 +395,39 @@ async def _preview_monitor_worker():
                                     "date": date_key, "venue": venue_no, "race": race_no,
                                     "heads": heads,
                                 })
-                            preview_monitor_status["predictions_updated"] += 1
+                            scan["predictions_updated"] += 1
+                            preview_monitor_status["current_predictions_saved"] = scan["predictions_updated"]
                             await asyncio.sleep(1.2)
                         except Exception as exc:
-                            preview_monitor_status["errors"].append(
-                                f"場{venue_no} {race_no}R：{type(exc).__name__}: {str(exc)[:140]}")
+                            scan["errors"].append(
+                                f"場{venue_no} {race_no}R：{type(exc).__name__}: {str(exc)[:180]}")
+                            preview_monitor_status["current_errors"] = scan["errors"][-10:]
                 except Exception as exc:
-                    preview_monitor_status["errors"].append(
-                        f"場{venue_code}：{type(exc).__name__}: {str(exc)[:140]}")
+                    scan["errors"].append(
+                        f"場{venue_code}：{type(exc).__name__}: {str(exc)[:180]}")
+                    preview_monitor_status["current_errors"] = scan["errors"][-10:]
         except Exception as exc:
-            preview_monitor_status["errors"].append(
-                "全体スキャン：" + type(exc).__name__ + ": " + str(exc)[:180])
+            scan["errors"].append(
+                "全体スキャン：" + type(exc).__name__ + ": " + str(exc)[:220])
+            preview_monitor_status["current_errors"] = scan["errors"][-10:]
+        finally:
+            completed_at = datetime.now(_AUTO_TZ).isoformat(timespec="seconds")
+            preview_monitor_status.update({
+                "running": False,
+                "last_scan_at": now.isoformat(timespec="seconds"),
+                "last_scan_completed_at": completed_at,
+                "venues_checked": scan["venues_checked"],
+                "races_checked": scan["races_checked"],
+                "predictions_updated": scan["predictions_updated"],
+                "waiting_preview": scan["waiting_preview"],
+                "errors": scan["errors"][-20:],
+                "total_scans": int(preview_monitor_status.get("total_scans") or 0) + 1,
+                "total_venues_checked": int(preview_monitor_status.get("total_venues_checked") or 0) + scan["venues_checked"],
+                "total_races_checked": int(preview_monitor_status.get("total_races_checked") or 0) + scan["races_checked"],
+                "total_predictions_saved": int(preview_monitor_status.get("total_predictions_saved") or 0) + scan["predictions_updated"],
+                "total_waiting_preview": int(preview_monitor_status.get("total_waiting_preview") or 0) + scan["waiting_preview"],
+            })
         await asyncio.sleep(60)
-
 
 @app.on_event("startup")
 async def start_preview_monitor_worker():
