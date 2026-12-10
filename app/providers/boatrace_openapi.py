@@ -830,6 +830,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     combined_odds REAL,
                     stake_tier TEXT,
                     feature_evidence_json TEXT NOT NULL DEFAULT '{}',
+                    prediction_source TEXT NOT NULL DEFAULT 'legacy',
                     saved_at TEXT NOT NULL, PRIMARY KEY (race_date, venue_code, race_no))""")
                 db.execute("""CREATE TABLE IF NOT EXISTS race_evaluations (
                     race_date TEXT NOT NULL, venue_code TEXT NOT NULL, race_no INTEGER NOT NULL,
@@ -870,6 +871,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     db.execute("ALTER TABLE race_predictions ADD COLUMN IF NOT EXISTS combined_odds DOUBLE PRECISION")
                     db.execute("ALTER TABLE race_predictions ADD COLUMN IF NOT EXISTS stake_tier TEXT")
                     db.execute("ALTER TABLE race_predictions ADD COLUMN IF NOT EXISTS feature_evidence_json TEXT NOT NULL DEFAULT '{}'")
+                    db.execute("ALTER TABLE race_predictions ADD COLUMN IF NOT EXISTS prediction_source TEXT NOT NULL DEFAULT 'legacy'")
                     db.execute("ALTER TABLE race_evaluations ADD COLUMN IF NOT EXISTS head_candidate_hit INTEGER NOT NULL DEFAULT 0")
                     db.execute("ALTER TABLE race_evaluations ADD COLUMN IF NOT EXISTS rideside_hit INTEGER NOT NULL DEFAULT 0")
                 else:
@@ -877,6 +879,8 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     evaluation_columns = {row[1] for row in db.execute("PRAGMA table_info(race_evaluations)").fetchall()}
                     if "feature_evidence_json" not in prediction_columns:
                         db.execute("ALTER TABLE race_predictions ADD COLUMN feature_evidence_json TEXT NOT NULL DEFAULT '{}'")
+                    if "prediction_source" not in prediction_columns:
+                        db.execute("ALTER TABLE race_predictions ADD COLUMN prediction_source TEXT NOT NULL DEFAULT 'legacy'")
                     if "predicted_tickets_json" not in prediction_columns:
                         db.execute("ALTER TABLE race_predictions ADD COLUMN predicted_tickets_json TEXT NOT NULL DEFAULT '[]'")
                     if "combined_odds" not in prediction_columns:
@@ -1571,7 +1575,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         except (sqlite3.Error, TypeError, ValueError):
             return False
 
-    def save_race_prediction(self, race, ranking, scenarios, heads=None, combined_odds=None, stake_tier=None, feature_evidence=None):
+    def save_race_prediction(self, race, ranking, scenarios, heads=None, combined_odds=None, stake_tier=None, feature_evidence=None, prediction_source="manual")
         if not self._db_available:
             return False
         race_date = getattr(race, "race_date", None) or datetime.now(ZoneInfo("Asia/Tokyo")).strftime("%Y%m%d")
@@ -1583,17 +1587,19 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         try:
             with self._db_connect() as db:
                 db.execute("""INSERT INTO race_predictions
-                    (race_date, venue_code, race_no, heads_json, ranking_json, scenarios_json, predicted_tickets_json, combined_odds, stake_tier, feature_evidence_json, saved_at)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    (race_date, venue_code, race_no, heads_json, ranking_json, scenarios_json, predicted_tickets_json, combined_odds, stake_tier, feature_evidence_json, prediction_source, saved_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     ON CONFLICT(race_date, venue_code, race_no) DO UPDATE SET
                     heads_json=excluded.heads_json, ranking_json=excluded.ranking_json,
                     scenarios_json=excluded.scenarios_json, predicted_tickets_json=excluded.predicted_tickets_json,
                     combined_odds=excluded.combined_odds, stake_tier=excluded.stake_tier,
-                    feature_evidence_json=excluded.feature_evidence_json, saved_at=excluded.saved_at""",
+                    feature_evidence_json=excluded.feature_evidence_json, prediction_source=excluded.prediction_source,
+                    saved_at=excluded.saved_at""",
                     (race_date, str(race.venue), int(race.race_no), json.dumps(selected_heads),
                      json.dumps(ranking, ensure_ascii=False), json.dumps(scenarios, ensure_ascii=False),
                      json.dumps(tickets, ensure_ascii=False), combined_odds, stake_tier,
-                     json.dumps(feature_evidence or {}, ensure_ascii=False), saved_at))
+                     json.dumps(feature_evidence or {}, ensure_ascii=False),
+                     prediction_source if prediction_source in ("manual", "auto") else "legacy", saved_at))
             return True
         except (sqlite3.Error, TypeError, ValueError, KeyError):
             return False
@@ -2109,7 +2115,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             query = """
                 SELECT p.race_date, p.venue_code, p.race_no, p.heads_json,
                        p.ranking_json, p.scenarios_json, p.predicted_tickets_json,
-                       p.feature_evidence_json, p.saved_at,
+                       p.feature_evidence_json, p.prediction_source, p.saved_at,
                        r.result_json, r.source, r.collected_at,
                        pc.payload_json AS popularity_payload_json,
                        e.actual_order_json, e.head_hit, e.head_candidate_hit, e.rideside_hit, e.evaluated_at
@@ -2182,6 +2188,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     "race_no": row["race_no"], "predicted_heads": json.loads(row["heads_json"]),
                     "predicted_tickets": json.loads(row["predicted_tickets_json"] or "[]"),
                     "feature_evidence": json.loads(row["feature_evidence_json"] or "{}"),
+                    "prediction_source": row["prediction_source"] or "legacy",
                     "predicted_ranking": [
                         {"boat": item.get("boat"), "score_percent": item.get("score_percent")}
                         for item in (json.loads(row["ranking_json"]) if row["ranking_json"] else [])
