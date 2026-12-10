@@ -3781,5 +3781,9 @@ async function disableKrestivaPushNotifications(){
     await updateKrestivaPushUi();
   }catch(error){if(status)status.textContent='通知停止に失敗しました：'+(error.message||error);}
 }
-window.addEventListener('load',()=>{updateKrestivaPushUi();});
+window.addEventListener('load',()=>{
+ updateKrestivaPushUi();
+ refreshAutoPredictionStatus();
+ setInterval(()=>{if(document.visibilityState==='visible')refreshAutoPredictionStatus();},30000);
+});
 </script></body></html>
