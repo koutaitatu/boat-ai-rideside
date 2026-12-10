@@ -366,9 +366,13 @@ class _BoatersTableParser(HTMLParser):
         """Extract the 3連単 winning combination and dividend per 100 yen."""
         import re
         for row in self.rows:
-            if not row or "3連単" not in str(row[0]).replace(" ", ""):
+            if not row:
                 continue
             row_text = " ".join(str(cell) for cell in row)
+            # BOATERS may place the bet type in a separate leading cell or
+            # include it in a merged label; inspect the entire row, not cell 0.
+            if "3連単" not in row_text.replace(" ", ""):
+                continue
             combo_match = re.search(r"(?<![0-9])([1-6])\s*[-－ー―−]\s*([1-6])\s*[-－ー―−]\s*([1-6])(?![0-9])", row_text)
             # Some BOATERS result rows contain placeholder/secondary amounts
             # before the actual dividend. Read all yen values and use the final
