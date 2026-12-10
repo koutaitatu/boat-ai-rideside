@@ -2360,6 +2360,9 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 # Older predictions may have a combined_odds value but no
                 # stake_tier label. Derive the historical tier from the saved
                 # odds so the audit section does not silently appear empty.
+                date_filter_p = " WHERE p.race_date=?" if race_date is not None else ""
+                date_filter_e = " WHERE race_date=?" if race_date is not None else ""
+                date_params = (str(race_date),) if race_date is not None else ()
                 tier_rows = db.execute("""
                     SELECT
                         CASE
@@ -2374,23 +2377,22 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     FROM race_predictions p
                     JOIN race_evaluations e
                       ON e.race_date=p.race_date AND e.venue_code=p.venue_code AND e.race_no=p.race_no
-                    WHERE (? IS NULL OR p.race_date=?)
+                """ + date_filter_p + """
                     GROUP BY odds_tier ORDER BY odds_tier
-                """, (race_date, race_date)).fetchall()
+                """, date_params).fetchall()
                 venue_rows = db.execute("""
                     SELECT venue_code, COUNT(*), COALESCE(SUM(head_hit),0),
                            COALESCE(SUM(head_candidate_hit),0), COALESCE(SUM(rideside_hit),0)
                     FROM race_evaluations
-                    WHERE (? IS NULL OR race_date=?)
+                """ + date_filter_e + """
                     GROUP BY venue_code ORDER BY venue_code
-                """, (race_date, race_date)).fetchall()
+                """, date_params).fetchall()
                 head_rows = db.execute("""
                     SELECT p.heads_json, e.actual_order_json
                     FROM race_predictions p
                     JOIN race_evaluations e
                       ON e.race_date=p.race_date AND e.venue_code=p.venue_code AND e.race_no=p.race_no
-                    WHERE (? IS NULL OR p.race_date=?)
-                """, (race_date, race_date)).fetchall()
+                """ + date_filter_p, date_params).fetchall()
             head_totals = {boat: {"selected": 0, "wins": 0} for boat in range(1, 7)}
             for heads_json, actual_json in head_rows:
                 try:
