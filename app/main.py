@@ -489,6 +489,12 @@ async def stop_background_odds_worker():
     odds_watch_task = None
 
 
+@app.get("/sw.js")
+def service_worker():
+    return FileResponse(BASE / "static" / "sw.js", media_type="application/javascript",
+                        headers={"Cache-Control": "no-cache", "Service-Worker-Allowed": "/" })
+
+
 @app.get("/", response_class=HTMLResponse)
 def home():
     index_file = BASE / "static" / "index.html"
