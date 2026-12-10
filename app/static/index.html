@@ -370,6 +370,18 @@ body.venue-picker-open{overflow:hidden}
 #oddsAutoActions{display:flex;flex-direction:column;align-items:stretch;gap:10px;width:100%;min-width:0}
 #oddsAutoActions button{display:flex;align-items:center;justify-content:center;width:100%;max-width:100%;min-width:0;height:58px;min-height:58px;box-sizing:border-box;margin:0;padding:10px 14px;border-radius:12px;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.2;font-size:15px}
 
+
+/* Denser RIDE SIDE ticket grid to reduce mobile scrolling */
+.result-view .result-head-group .ticket-list{gap:5px;padding:0 8px 8px}
+.result-view .result-head-group .ticket-item{min-height:44px;padding:6px 9px;border-radius:7px;gap:3px}
+.result-view .result-head-group .ticket-item strong{font-size:15px;letter-spacing:0}
+.result-view .result-head-group .ticket-item span{font-size:12px}
+.result-view .result-head-note{margin:6px 10px;font-size:12px;line-height:1.35}
+@media(max-width:420px){
+ .result-view .result-head-group .ticket-item{min-height:42px;padding:6px 7px}
+ .result-view .result-head-group .ticket-item strong{font-size:14px}
+ .result-view .result-head-group .ticket-item span{font-size:11px}
+}
 /* Compact RIDE SIDE priority rows for mobile */
 .result-view .priority-compact-list{display:grid;gap:6px;margin-top:10px}
 .result-view .priority-compact-row{display:grid;grid-template-columns:42px minmax(64px,1fr) minmax(82px,auto) minmax(76px,auto);align-items:center;gap:7px;padding:10px 11px;background:#fff;border:1px solid #cbd5e1;border-radius:9px;min-width:0;box-sizing:border-box}
