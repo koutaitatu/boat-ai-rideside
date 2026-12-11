@@ -3751,6 +3751,8 @@ async function refreshAutoPredictionStatus(){
    '当日RIDE SIDE 3連単：'+(daily.rideside_hits??'未取得')+'件（'+(daily.rideside_hit_rate==null?'—':daily.rideside_hit_rate+'%')+'）',
     '',
     '【予想・結果・オッズの紐付け監査】',
+    '監査状態：'+(coverage.enabled===true?'取得成功':coverage.error?'取得エラー':'監査データ未取得'),
+    ...(coverage.error?['監査エラー詳細：'+coverage.error]:[]),
     '予想保存：'+(coverage.predictions??'未取得')+'レース（自動 '+(coverage.auto_predictions??'未取得')+'）',
     '結果保存：'+(coverage.results??'未取得')+'レース／予想なし結果 '+(coverage.results_without_prediction??'未取得')+'レース',
     '予想あり・結果なし：'+(coverage.predictions_without_result??'未取得')+'レース',
