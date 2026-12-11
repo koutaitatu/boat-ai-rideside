@@ -2594,6 +2594,28 @@ function renderAnalysis(data){
  const kpis=document.createElement('div');kpis.className='result-summary';
  const metrics=[['頭候補',(Array.isArray(data.heads)?data.heads:[]).map(x=>x+'号艇').join('・')||'—'],['買い目',(data.candidate_count??0)+'点'],['オッズ取得',(data.priced_ticket_count??0)+' / '+(data.candidate_count??0)+'点'],['合成オッズ',data.combined_odds==null?'算出不可':Number(data.combined_odds).toFixed(2)+'倍']];
  metrics.forEach(([label,value])=>{const box=document.createElement('div');box.className='result-kpi';box.innerHTML='<small>'+escHtml(label)+'</small><strong>'+escHtml(value)+'</strong>';kpis.append(box)});root.append(kpis);
+ const missingOdds=Number(data.missing_odds_count??Math.max(0,Number(data.candidate_count||0)-Number(data.priced_ticket_count||0)));
+ if(missingOdds>0){
+  const refreshPanel=document.createElement('section');refreshPanel.className='ai-memo-action';
+  const refreshButton=document.createElement('button');refreshButton.type='button';
+  refreshButton.textContent='オッズを再取得して予想を更新';
+  refreshButton.style.background='#175cd3';refreshButton.style.color='#fff';
+  refreshButton.onclick=async()=>{
+   if(oddsFetchInProgress)return;
+   refreshButton.disabled=true;refreshButton.textContent='オッズ再取得中…';
+   try{
+    const ok=await loadOdds(true);
+    if(ok){refreshButton.textContent='予想を再計算中…';await analyzeCore(true);}
+    else{refreshButton.disabled=false;refreshButton.textContent='もう一度オッズを再取得';}
+   }catch(error){
+    refreshButton.disabled=false;refreshButton.textContent='もう一度オッズを再取得';
+    refreshHelp.textContent='再取得に失敗しました：'+(error?.message||String(error))+'。BOATERSでオッズを更新してから再試行してください。';
+   }
+  };
+  refreshPanel.append(refreshButton);
+  const refreshHelp=document.createElement('small');refreshHelp.textContent='不足オッズを再取得し、取得できた場合はAI予想と合成オッズを再計算します。取得できない場合は推測せず判定保留のままです。';
+  refreshPanel.append(refreshHelp);root.append(refreshPanel);
+ }
  const memoAction=document.createElement('section');memoAction.className='ai-memo-action';
  const memoButton=document.createElement('button');memoButton.type='button';memoButton.textContent='買い目メモに追加（'+(data.candidate_count??0)+'点）';memoButton.onclick=()=>addAiPredictionToMemo(data);memoAction.append(memoButton);
  const memoHelp=document.createElement('small');memoHelp.textContent='このAI予想の買い目・取得済みオッズを、右下の買い目メモにまとめて保存します。購入金額は資金配分で設定してください。';memoAction.append(memoHelp);root.append(memoAction);
