@@ -618,6 +618,13 @@ body.venue-picker-open{overflow:hidden}
 </section>
 
 </div>
+<div class="card" data-panel="ai" id="autoProgressCard" style="margin:12px 0;padding:14px">
+ <div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><strong>全国開催場の自動巡回</strong><strong id="autoProgressPercent" style="font-size:22px;color:#175cd3">—%</strong></div>
+ <div style="height:10px;background:#e8eef8;border-radius:999px;overflow:hidden;margin:10px 0"><div id="autoProgressBar" style="height:100%;width:0%;background:#175cd3;border-radius:999px;transition:width .25s"></div></div>
+ <div id="autoProgressSummary" class="muted">サーバーの自動巡回状況を確認中…</div>
+ <div id="autoProgressCounts" class="muted" style="margin-top:5px">予想保存・結果照合の件数を表示します。</div>
+ <button type="button" class="secondary" onclick="refreshAutoPredictionStatus()" style="margin-top:10px">進捗を更新</button>
+</div>
 <div class="actions ai-create-actions" data-panel="ai"><button type="button" class="secondary" onclick="loadLive(75000,true)">当日データを取得・最新に更新</button><button type="button" id="createAiPredictionButton" class="ai-create-button" onclick="analyze()">KRESTIVA AI予想を作成</button><button type="button" class="secondary" onclick="showAll()">頭ごとの14点を確認</button></div>
 <div class="card" id="predictionResultSection" data-panel="ai"><div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap"><h2 style="margin:0">結果</h2><div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="secondary" onclick="switchMainTab('odds')" style="padding:10px 14px;min-height:44px;white-space:nowrap">オッズ画面へ →</button><button type="button" class="secondary" onclick="switchMainTab('funds')" style="padding:10px 14px;min-height:44px;white-space:nowrap">資金配分へ →</button></div></div><pre id="result">ここに結果が表示されます。</pre></div>
 </div>
@@ -3459,6 +3466,19 @@ async function refreshAutoPredictionStatus(){
   const time=value=>value?new Date(value).toLocaleString('ja-JP',{timeZone:'Asia/Tokyo'}):'未取得';
   const errors=Array.isArray(d.errors)?d.errors:[];
   const venues=Array.isArray(d.venue_progress)?d.venue_progress:[];
+  const totalVenues=Number(d.venues_total)||0;
+  const checkedVenues=Number(d.venues_checked)||0;
+  const progress=totalVenues>0?Math.max(0,Math.min(100,Math.round(checkedVenues/totalVenues*100))):0;
+  const progressPercent=document.getElementById('autoProgressPercent');
+  const progressBar=document.getElementById('autoProgressBar');
+  const progressSummary=document.getElementById('autoProgressSummary');
+  const progressCounts=document.getElementById('autoProgressCounts');
+  if(progressPercent)progressPercent.textContent=totalVenues>0?progress+'%':'—%';
+  if(progressBar)progressBar.style.width=progress+'%';
+  if(progressSummary)progressSummary.textContent=totalVenues>0
+    ?(d.running?'巡回中：':'最終巡回：')+checkedVenues+' / '+totalVenues+' 開催場を確認'
+    :'開催場情報を待っています。';
+  if(progressCounts)progressCounts.textContent='新規予想保存 '+(d.predictions_saved||0)+'件 ／ 保存済み '+(d.already_saved||0)+'件 ／ 展示待ち '+(d.waiting_preview||0)+'件 ／ 結果取得 '+(d.results_fetched||0)+'件';
   const lines=[
    '状態：'+(d.running?'自動AI予想を巡回中':'待機中（次回巡回待ち）'),
    '対象日：'+(d.date||'未取得'),
@@ -3784,6 +3804,6 @@ async function disableKrestivaPushNotifications(){
 window.addEventListener('load',()=>{
  updateKrestivaPushUi();
  refreshAutoPredictionStatus();
- setInterval(()=>{if(document.visibilityState==='visible')refreshAutoPredictionStatus();},30000);
+ setInterval(()=>{if(document.visibilityState==='visible')refreshAutoPredictionStatus();},15000);
 });
 </script></body></html>
