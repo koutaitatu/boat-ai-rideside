@@ -204,6 +204,8 @@ async def _auto_prediction_worker():
                     limit=288, race_date=date_key
                 )
                 auto_prediction_status["results_fetched"] = int(result_refresh.get("fetched") or 0)
+                auto_prediction_status["result_reevaluated_saved"] = int(result_refresh.get("reevaluated_saved_results") or 0)
+                auto_prediction_status["result_check_diagnostics"] = result_refresh.get("diagnostics") or {}
                 auto_prediction_status["last_result_check_at"] = datetime.now(_AUTO_TZ).isoformat(timespec="seconds")
             except Exception as exc:
                 auto_prediction_status["errors"].append(
