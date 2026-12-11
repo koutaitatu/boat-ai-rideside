@@ -1903,6 +1903,16 @@ async def venue_meeting_results(venue: str, date: str, racers: str):
     except ProviderNotConfigured as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
 
+@app.get("/api/racer/{racer_number}/profile")
+async def racer_official_profile(racer_number: int):
+    try:
+        return await provider.get_official_racer_profile(racer_number)
+    except ProviderNotConfigured as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    except Exception as exc:
+        logger.warning("OFFICIAL_RACER_PROFILE_FAILED racer=%s error=%s", racer_number, type(exc).__name__)
+        raise HTTPException(status_code=502, detail="公式プロフィールを取得できませんでした。") from exc
+
 @app.get("/api/racer/{racer_number}/statistics")
 async def racer_statistics(racer_number: int, venue: int = Query(ge=1, le=24), date: str | None = None):
     race_date = date or __import__("datetime").datetime.now(__import__("zoneinfo").ZoneInfo("Asia/Tokyo")).strftime("%Y%m%d")
