@@ -270,12 +270,26 @@ def _build_feature_evidence(race, ranking):
         "boat_top2_rate", "boat_top3_rate",
         "course_win_rate", "exhibition_time", "start_timing", "course_number",
         "weight", "weight_adjustment", "tilt_adjustment",
+        "entry_course_top3_rate", "entry_course_average_st", "entry_course_start_order",
     )
+    experimental_positions = {
+        int(row["boat"]): int(row.get("experimental_rank") or 99) for row in ranking
+    }
+    experimental_scores = {
+        int(row["boat"]): row.get("experimental_score") for row in ranking
+    }
     return {
         str(boat.boat): {
             "racer": boat.racer,
             "overall_rank": positions.get(int(boat.boat)),
             "score": scores.get(int(boat.boat)),
+            "experimental_rank": experimental_positions.get(int(boat.boat)),
+            "experimental_score": experimental_scores.get(int(boat.boat)),
+            "experimental_course_evidence": {
+                "entry_course_top3_rate": getattr(boat, "entry_course_top3_rate", None),
+                "entry_course_average_st": getattr(boat, "entry_course_average_st", None),
+                "entry_course_start_order": getattr(boat, "entry_course_start_order", None),
+            },
             "features": {name: getattr(boat, name, None) for name in fields},
         }
         for boat in race.boats
