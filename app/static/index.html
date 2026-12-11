@@ -2409,7 +2409,17 @@ async function openRacerProfile(racerNumber,racerName){
  const stat=(label,value)=>'<div class="racer-profile-stat"><small>'+label+'</small><strong>'+value+'</strong></div>';
  const grade=String(racer.racer_grade||racer.grade||racer.classification||'').toUpperCase();
  const gradeLabel=/^(A1|A2|B1|B2)$/.test(grade)?grade:'級別確認中';
- body.innerHTML='<div class="racer-profile-grade">'+gradeLabel+'</div><div class="racer-profile-grid">'+stat('全国勝率',pct(racer.racer_win_rate))+stat('当地勝率',pct(racer.local_win_rate))+stat('全国2連率',pct(racer.national_top2_rate))+stat('全国3連率',pct(racer.national_top3_rate))+stat('当地2連率',pct(racer.local_top2_rate))+stat('当地3連率',pct(racer.local_top3_rate))+stat('モーター2連率',pct(racer.motor_top2_rate??racer.motor_win_rate))+stat('ボート2連率',pct(racer.boat_top2_rate??racer.boat_win_rate))+'</div><p class="racer-profile-note" id="racerProfileStatus">公式プロフィール成績を確認しています…</p><div id="racerProfileHistory"></div><a class="racer-profile-source" href="https://boaters-boatrace.com/racer/'+encodeURIComponent(racerNumber)+'" target="_blank" rel="noopener">BOATERSの選手プロフィールを開く ↗</a>';
+ body.innerHTML='<div id="racerOfficialMeta"></div><div class="racer-profile-grid">'+stat('全国勝率',pct(racer.racer_win_rate))+stat('当地勝率',pct(racer.local_win_rate))+stat('全国2連率',pct(racer.national_top2_rate))+stat('全国3連率',pct(racer.national_top3_rate))+stat('当地2連率',pct(racer.local_top2_rate))+stat('当地3連率',pct(racer.local_top3_rate))+stat('モーター2連率',pct(racer.motor_top2_rate??racer.motor_win_rate))+stat('ボート2連率',pct(racer.boat_top2_rate??racer.boat_win_rate))+'</div><p class="racer-profile-note" id="racerProfileStatus">公式プロフィール成績を確認しています…</p><div id="racerProfileHistory"></div><a class="racer-profile-source" href="https://www.boatrace.jp/owpc/pc/data/racersearch/season?toban='+encodeURIComponent(racerNumber)+'" target="_blank" rel="noopener">公式選手プロフィール・期別成績 ↗</a><a class="racer-profile-source" href="https://www.boatrace.jp/owpc/pc/data/racersearch/course?toban='+encodeURIComponent(racerNumber)+'" target="_blank" rel="noopener">公式コース別成績 ↗</a>
+ try{
+  const officialResponse=await fetch('/api/racer/'+encodeURIComponent(racerNumber)+'/profile',{cache:'no-store'});
+  if(officialResponse.ok){
+   const official=await officialResponse.json(),season=official.season||{};
+   const meta=document.getElementById('racerOfficialMeta');
+   const fields=[['級別',official.grade],['登録期',official.期],['支部',official.branch],['出身地',official.hometown],['生年月日',official.birth_date],['身長',official.height_cm?official.height_cm+'cm':null],['体重',official.weight_kg?official.weight_kg+'kg':null],['血液型',official.blood_type],['期別集計期間',season.period],['期別勝率',season.win_rate],['期別2連対率',season.top2_rate?season.top2_rate+'%':null],['期別3連対率',season.top3_rate?season.top3_rate+'%':null],['出走回数',season.starts?season.starts+'回':null],['優出／優勝',season.podiums!=null?season.podiums+'回／'+(season.wins??'—')+'回':null],['平均ST',season.average_st],['能力指数',season.ability]];
+   meta.innerHTML='<div class="racer-profile-grade">'+(official.grade||'級別未取得')+'</div><div class="racer-profile-grid">'+fields.filter(([k,v])=>v!=null&&v!=='').map(([k,v])=>stat(k,String(v))).join('')+'</div>';
+   document.getElementById('racerProfileStatus').textContent='BOAT RACE公式プロフィールから取得しました。';
+  }
+ }catch(officialError){document.getElementById('racerProfileStatus').textContent='公式プロフィールの取得に失敗しました。公式ページへのリンクから確認できます。';}
  try{
   const response=await fetch('/api/racer/'+encodeURIComponent(racerNumber)+'/statistics?venue='+encodeURIComponent(venue)+'&date='+encodeURIComponent(date),{cache:'no-store'});
   const data=await response.json();if(!response.ok)throw new Error(data.detail||'過去成績は現在取得できません。');
