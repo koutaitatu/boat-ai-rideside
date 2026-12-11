@@ -1480,7 +1480,7 @@ async def prediction_audit(
 @app.get("/api/history/audit/summary")
 async def prediction_audit_summary(
     limit: int = Query(default=288, ge=1, le=288),
-    race_date: str | None = Query(default=None, pattern=r"^\\d{8}$"),
+    race_date: str | None = Query(default=None, pattern=r"^\d{8}$"),
 ):
     """Compact diagnostic view for pending race-result evaluations."""
     if race_date is not None:
