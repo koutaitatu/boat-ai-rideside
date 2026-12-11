@@ -3714,6 +3714,7 @@ async function refreshAutoPredictionStatus(){
   if(!response.ok)throw new Error('HTTP '+response.status);
   const d=await response.json();
   const daily=d.daily_database_counts||{};
+   const coverage=d.daily_data_coverage||{};
   const time=value=>value?new Date(value).toLocaleString('ja-JP',{timeZone:'Asia/Tokyo'}):'未取得';
   const errors=Array.isArray(d.errors)?d.errors:[];
   const venues=Array.isArray(d.venue_progress)?d.venue_progress:[];
@@ -3748,6 +3749,14 @@ async function refreshAutoPredictionStatus(){
    'DB上の当日結果保存：'+(daily.results_saved??'未取得')+'レース',
    'DB上の当日結果照合：'+(daily.evaluated??'未取得')+'レース／未照合 '+(daily.awaiting_evaluation??'未取得')+'レース',
    '当日RIDE SIDE 3連単：'+(daily.rideside_hits??'未取得')+'件（'+(daily.rideside_hit_rate==null?'—':daily.rideside_hit_rate+'%')+'）',
+    '',
+    '【予想・結果・オッズの紐付け監査】',
+    '予想保存：'+(coverage.predictions??'未取得')+'レース（自動 '+(coverage.auto_predictions??'未取得')+'）',
+    '結果保存：'+(coverage.results??'未取得')+'レース／予想なし結果 '+(coverage.results_without_prediction??'未取得')+'レース',
+    '予想あり・結果なし：'+(coverage.predictions_without_result??'未取得')+'レース',
+    '結果あり・未照合：'+(coverage.results_without_evaluation??'未取得')+'レース',
+    'オッズ保存スナップショット：'+(coverage.odds_snapshots??'未取得')+'レース',
+    'オッズ取得成功：'+(coverage.odds_success??'未取得')+'／取得試行 '+(coverage.odds_attempted??'未取得')+'レース',
    '最終結果確認：'+time(d.last_result_check_at),
    '',
    '【会場別の進捗】'
