@@ -1447,6 +1447,10 @@ async def prediction_audit(
     if refresh_limit > 0:
         background_tasks.add_task(provider.refresh_boaters_results, refresh_limit)
     status["auto_prediction_status"] = dict(auto_prediction_status)
+    status["daily_database_counts"] = await asyncio.to_thread(
+        _get_daily_auto_prediction_counts,
+        race_date or datetime.now(_AUTO_TZ).strftime("%Y%m%d"),
+    )
     status["boaters_refresh"] = {
         "source": "BOATERS",
         "scheduled": refresh_limit,
