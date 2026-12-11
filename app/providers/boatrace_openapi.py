@@ -2935,6 +2935,14 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 logger.warning("RACE_DATA_STALE_CACHE_FALLBACK date=%s error=%s", date, str(last_error)[:180])
                 return stale_same_date
             if payload is None:
+                status_code = getattr(getattr(last_error, "response", None), "status_code", None)
+                today_jst = datetime.now(ZoneInfo("Asia/Tokyo")).strftime("%Y%m%d")
+                if status_code == 404 and date == today_jst:
+                    logger.info("RACE_DATA_NOT_PUBLISHED date=%s; automatic retry will fetch when published", date)
+                    raise ProviderNotConfigured(
+                        f"{date}の当日レースデータはまだ公開されていません。"
+                        "開催なしとは判断せず、データ公開後の自動巡回で再取得します。"
+                    ) from last_error
                 raise ProviderNotConfigured(f"公開データを通常URL・アーカイブURLから取得できませんでした: {last_error}") from last_error
             self._payload = payload
             self._payload_date = date
