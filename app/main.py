@@ -1853,6 +1853,26 @@ def course_shadow_compare(
                 hd,hv,hr,hb,hid,hc,*_=h
                 if str(hd)==str(d) and str(hv).zfill(2)==str(venue).zfill(2) and int(hr)==int(rn):
                     target_rows[int(hb)]=int(hid)
+            # Rebuild each racer's course statistics using strictly earlier dates.
+            # Never reuse the all-history aggregate for a historical target race.
+            prior_course_stats={}
+            for hd,hv,hr,hb,hid,hc,hfinish,hst in history:
+                if str(hd)>=str(d):
+                    continue
+                try:
+                    key=(int(hid),int(hc))
+                    item=prior_course_stats.setdefault(key,{"starts":0,"top3":0,"st":[],"st_rank":[]})
+                    item["starts"]+=1
+                    place=int(hfinish) if str(hfinish).isdigit() else None
+                    item["top3"]+=int(place is not None and place<=3)
+                    st_text=str(hst or "").strip().upper()
+                    if st_text and not st_text.startswith("F"):
+                        item["st"].append(float(st_text))
+                    rank_key=(str(hd),str(hv).zfill(2),int(hr),int(hid),int(hc))
+                    if rank_key in st_ranks:
+                        item["st_rank"].append(st_ranks[rank_key])
+                except (TypeError,ValueError):
+                    continue
             boats=[]
             missing=[]
             for boat_no in range(1,7):
@@ -1863,7 +1883,7 @@ def course_shadow_compare(
                 if racer_no is None or course is None:
                     missing.append(boat_no)
                     continue
-                stats=by_racer_course.get((racer_no,int(course)))
+                stats=prior_course_stats.get((racer_no,int(course)))
                 if not stats or stats["starts"]<3:
                     missing.append(boat_no)
                     continue
