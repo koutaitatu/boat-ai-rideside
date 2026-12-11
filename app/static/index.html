@@ -4186,7 +4186,7 @@ async function loadCourseShadowComparison(){
  const el=document.getElementById('courseShadowComparison');
  if(!el)return;
  const selectedDate=document.getElementById('auditDate')?.value||'';
- if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(selectedDate)){
+ if(!/^\d{4}-\d{2}-\d{2}$/.test(selectedDate)){
   el.textContent='検証対象日を選択してください。';return;
  }
  const dateKey=selectedDate.replaceAll('-','');
@@ -4215,7 +4215,7 @@ async function loadCourseShadowComparison(){
    '※実験AIはシャドー検証のみ。現行AIの予想・買い目・保存成績は変更していません。',
    '※対象日前の進入コース別データが3走未満のレースは比較対象外です。'
   ];
-  el.textContent=lines.join('\\n');
+  el.textContent=lines.join('\n');
  }catch(error){el.textContent='比較エラー：'+(error?.message||String(error));}
 }
 async function rebuildHistoricalBacktest(){
