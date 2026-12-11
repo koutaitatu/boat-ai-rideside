@@ -599,6 +599,10 @@ body.venue-picker-open{overflow:hidden}
 <div id="currentRaceVenue" style="font-size:22px;font-weight:800;line-height:1.35;margin-top:3px">14｜鳴門　1R</div>
 <div id="currentRaceDate" style="font-size:13px;opacity:.9;margin-top:3px">開催日を確認中</div>
 <div id="currentRaceDeadline" style="font-size:15px;font-weight:800;margin-top:8px">締切時刻を取得中…</div>
+<label for="aiRaceQuickSelect" style="display:block;margin-top:10px;font-size:12px;font-weight:700;color:#fff">この画面でレースを切替</label>
+<select id="aiRaceQuickSelect" aria-label="AI予想のレース番号" onchange="selectRace(this.value)" style="width:100%;margin-top:4px;padding:10px 12px;border:1px solid rgba(255,255,255,.55);border-radius:10px;background:#fff;color:#173b83;font-size:16px;font-weight:800">
+<option value="1">1R</option><option value="2">2R</option><option value="3">3R</option><option value="4">4R</option><option value="5">5R</option><option value="6">6R</option><option value="7">7R</option><option value="8">8R</option><option value="9">9R</option><option value="10">10R</option><option value="11">11R</option><option value="12">12R</option>
+</select>
 </div>
 <div class="ai-quick-nav" aria-label="AI予想内の移動"><button type="button" class="secondary" onclick="document.getElementById('boatsSection').scrollIntoView({behavior:'smooth',block:'start'})">6艇データ</button><button type="button" class="secondary" onclick="document.getElementById('previewSection').scrollIntoView({behavior:'smooth',block:'start'})">展示・ST</button><button type="button" class="secondary" onclick="document.getElementById('predictionResultSection').scrollIntoView({behavior:'smooth',block:'start'})">予想結果</button></div><h2>頭候補の選び方</h2>
 <label for="headMode">選択モード</label>
@@ -1169,6 +1173,7 @@ function selectRace(number){
   persistSelectedRaceState();
   document.querySelectorAll('.race-tab').forEach(btn=>btn.classList.toggle('active',Number(btn.dataset.race)===raceNo));
   updateCurrentRaceBanner();
+  const quickRace=document.getElementById('aiRaceQuickSelect');if(quickRace)quickRace.value=String(raceNo);
   document.querySelectorAll('.daily-race').forEach(card=>card.classList.toggle('selected-race',Number(card.dataset.race)===raceNo));
   const cards=[...document.getElementById("dailyRaceList").children];
   const index=cards.findIndex(card=>Number(card.dataset.race)===raceNo);
