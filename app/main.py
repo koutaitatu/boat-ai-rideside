@@ -1762,7 +1762,7 @@ async def _run_historical_prediction_backtest(race_date: str):
 
 @app.get("/api/history/course-shadow/compare")
 def course_shadow_compare(
-    race_date: str | None = Query(default=None, pattern=r"^\\d{8}$"),
+    race_date: str | None = Query(default=None, pattern=r"^\d{8}$"),
 ):
     """Compare live and shadow rankings only on saved predictions with stored course evidence and official results."""
     if race_date is not None:
