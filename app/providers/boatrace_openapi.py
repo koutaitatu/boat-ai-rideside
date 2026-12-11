@@ -1870,9 +1870,9 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             WHERE e.race_date IS NULL
         """
         params = []
-        if race_date is not None:
+        if target_race_date is not None:
             query += " AND p.race_date=?"
-            params.append(str(race_date))
+            params.append(target_race_date)
         query += " ORDER BY p.race_date DESC, p.venue_code, p.race_no LIMIT 200"
         with self._db_connect() as db:
             rows = db.execute(query, params).fetchall()
@@ -2093,10 +2093,11 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         """Import published finish orders, optionally restricted to one race date."""
         if not self._db_available:
             return {"fetched": 0, "source": "Boatrace Open API Results v3"}
-        if race_date is not None:
-            if not re.fullmatch(r"\d{8}", str(race_date)):
+        target_race_date = str(race_date) if race_date is not None else None
+        if target_race_date is not None:
+            if not re.fullmatch(r"\d{8}", target_race_date):
                 raise ValueError("日付はYYYYMMDD形式で指定してください。")
-            datetime.strptime(str(race_date), "%Y%m%d")
+            datetime.strptime(target_race_date, "%Y%m%d")
         query = """
             SELECT p.race_date, p.venue_code, p.race_no, r.result_json
             FROM race_predictions p
@@ -2212,13 +2213,13 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         # that are still unevaluated after the archive pass.
         fallback = {"fetched": 0, "evaluated": 0, "source": "BOATERS",
                     "diagnostics": {}, "errors": []}
-        if race_date is not None and (diagnostics["archive_result_missing"]
+        if target_race_date is not None and (diagnostics["archive_result_missing"]
                                       or diagnostics["archive_result_invalid"]
                                       or diagnostics["archive_fetch_failed"]):
             try:
                 fallback = await self.refresh_boaters_results(
                     limit=min(50, max(1, diagnostics["pending_rows"])),
-                    race_date=str(race_date),
+                    race_date=target_race_date,
                 )
             except (httpx.HTTPError, ValueError, TypeError) as exc:
                 fallback = {"fetched": 0, "evaluated": 0, "source": "BOATERS",
