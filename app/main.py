@@ -1692,10 +1692,12 @@ async def _run_boaters_audit_repair(limit: int, race_date: str | None):
         "started_at": started_at, "boaters": None, "official": None, "error": None,
     }
     try:
-        boaters_result = await provider.refresh_boaters_results(min(limit, 50), race_date)
-        _boaters_audit_repair_status["boaters"] = boaters_result
+        # Query the bulk official archive first; use BOATERS only to fill remaining gaps.
         _boaters_audit_repair_status["stage"] = "official_archive"
         official_result = await provider.refresh_prediction_results_from_archive(limit, race_date=race_date)
+        _boaters_audit_repair_status["official"] = official_result
+        _boaters_audit_repair_status["stage"] = "boaters"
+        boaters_result = await provider.refresh_boaters_results(min(limit, 50), race_date)
         _boaters_audit_repair_status = {
             "running": False, "stage": "finished", "date": race_date,
             "started_at": started_at,
