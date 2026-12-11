@@ -105,6 +105,18 @@ body.venue-picker-open{overflow:hidden}
 .dashboard-actions button{width:100%;min-height:48px;padding:10px 8px;white-space:normal;line-height:1.3}
 .dashboard-status{background:#f8fafc;border:1px solid #dbe3ef;border-radius:11px;padding:12px;font-size:13px;line-height:1.65;overflow-wrap:anywhere}
 .dashboard-status strong{color:#123b78}
+.dashboard-progress-list{display:grid;gap:8px;margin:10px 0 14px}
+.dashboard-progress-item{background:#fff;border:1px solid #dce4ef;border-radius:10px;padding:10px}
+.dashboard-progress-head{display:flex;justify-content:space-between;gap:8px;align-items:center;font-size:13px;font-weight:700}
+.dashboard-progress-track{height:8px;background:#e8edf5;border-radius:99px;overflow:hidden;margin:7px 0}
+.dashboard-progress-fill{height:100%;background:#175cd3;border-radius:99px}
+.dashboard-progress-meta{font-size:11px;color:#64748b;line-height:1.5}
+.dashboard-venue-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin-top:10px}
+.dashboard-venue{border:1px solid #dce4ef;border-radius:9px;padding:9px;background:#fff;font-size:12px;line-height:1.5;min-width:0}
+.dashboard-venue strong{display:block;color:#123b78;font-size:13px}
+.dashboard-venue small{display:block;color:#64748b;overflow-wrap:anywhere}
+.dashboard-section-title{font-size:16px;margin:18px 0 8px}
+
 @media(min-width:700px){.dashboard-kpis{grid-template-columns:repeat(4,minmax(0,1fr))}.dashboard-actions{grid-template-columns:repeat(4,minmax(0,1fr))}}
 
 [data-panel][hidden]{display:none!important}
@@ -608,6 +620,10 @@ body.venue-picker-open{overflow:hidden}
   <button type="button" class="secondary" onclick="switchMainTab('audit')">検証・取得状況</button>
   <button type="button" class="secondary" onclick="switchMainTab('funds')">資金配分を確認</button>
  </div>
+ <h3 class="dashboard-section-title">全レース進捗</h3>
+ <div class="dashboard-progress-list" id="dashboardProgress"><div class="dashboard-progress-item">全レース台帳の状況を取得しています…</div></div>
+ <h3 class="dashboard-section-title">全国24場の開催状況</h3>
+ <div class="dashboard-venue-grid" id="dashboardVenueGrid"></div>
  <div class="dashboard-status" id="dashboardStatus" aria-live="polite">自動保存状況を取得しています…</div>
 </section>
 <div class="card" data-panel="funds" hidden><h2>1レース資金配分</h2><p class="muted">1レースごとの買い目金額と払戻を記録します。</p><button type="button" onclick="saveFundRace()" style="width:100%;margin:8px 0 16px;padding:16px;font-size:18px;font-weight:800;background:#2563eb;color:#fff;border:0;border-radius:12px">このレースを保存</button><label>日付<input id="fundDate" type="date"></label><label>競艇場<select id="fundVenue"></select></label><label>レース<input id="fundRace" type="number" min="1" max="12" value="1"></label><label>合成オッズ<input id="fundOdds" type="number" step="0.01"></label><h3>KRESTIVA AI予想を反映</h3><p class="muted">AI予想タブで作成した最新の買い目を読み込み、予算に合わせて均等配分できます。金額は保存前に自由に変更できます。</p><label>このレースの予算（円）<input id="fundBudget" type="number" min="100" step="100" placeholder="例 5000"></label><div class="fund-action-buttons"><button type="button" class="secondary" onclick="importRideSideToFunds()">KRESTIVA AI予想を読み込む</button><button type="button" class="secondary" onclick="distributeFundBudget()">予算を均等配分</button></div>
@@ -1133,6 +1149,63 @@ async function loadHomeDashboard(force=false){
   set('dashboardVenues',fmt(data.venues_checked)+' / 24');
   const errors=Number(data.errors||0)+Number((coverage.odds_failures||[]).length||0);
   set('dashboardErrors',fmt(errors));
+  const raceSamples=Array.isArray(data.race_samples)?data.race_samples:[];
+  const venueRows=Array.isArray(data.venue_progress)?data.venue_progress:[];
+  const totalInventory=Number(data.race_items_seen||0);
+  const completed=Number(data.completed_races_seen||0);
+  const deadlinePassed=Number(data.past_deadline_races_recorded||0);
+  const unknownSchedule=Number(data.missing_deadline_races||0);
+  const future=Number(data.scheduled_races_found||0);
+  const previewReady=venueRows.reduce((sum,row)=>sum+Number(row.preview_ready||0),0);
+  const savedNow=Number(data.predictions_saved||0);
+  const alreadySaved=Number(data.already_saved||0);
+  const progressNode=document.getElementById('dashboardProgress');
+  if(progressNode){
+   const rows=[
+    {label:'全レース台帳登録',value:totalInventory,detail:'今回確認できたレース枠（全国24場・最大288R）',max:288},
+    {label:'締切前・予想対象',value:future,detail:'締切前として確認されたレース',max:Math.max(totalInventory,1)},
+    {label:'展示・ST確認済み',value:previewReady,detail:'展示データがそろったレース',max:Math.max(future,1)},
+    {label:'AI予想保存・今回巡回',value:savedNow+alreadySaved,detail:'新規保存 '+savedNow+' ／ 保存済み '+alreadySaved,max:Math.max(future,1)},
+    {label:'結果確認済み',value:completed,detail:'公式結果ありとして確認されたレース',max:Math.max(totalInventory,1)},
+    {label:'締切経過・台帳記録',value:deadlinePassed,detail:'締切後のため事前予想対象外',max:Math.max(totalInventory,1)}
+   ];
+   progressNode.replaceChildren();
+   rows.forEach(row=>{
+    const item=document.createElement('div');item.className='dashboard-progress-item';
+    const head=document.createElement('div');head.className='dashboard-progress-head';
+    const label=document.createElement('span');label.textContent=row.label;
+    const count=document.createElement('span');count.textContent=fmt(row.value)+'件';
+    head.append(label,count);
+    const track=document.createElement('div');track.className='dashboard-progress-track';
+    const fill=document.createElement('div');fill.className='dashboard-progress-fill';
+    fill.style.width=Math.min(100,Math.max(0,row.value/row.max*100))+'%';track.append(fill);
+    const meta=document.createElement('div');meta.className='dashboard-progress-meta';meta.textContent=row.detail;
+    item.append(head,track,meta);progressNode.append(item);
+   });
+   if(unknownSchedule){
+    const note=document.createElement('div');note.className='dashboard-progress-meta';
+    note.textContent='締切時刻不明：'+fmt(unknownSchedule)+'件（台帳に残し、予想対象には含めません）';progressNode.append(note);
+   }
+  }
+  const venueGrid=document.getElementById('dashboardVenueGrid');
+  if(venueGrid){
+   venueGrid.replaceChildren();
+   const byVenue=new Map(venueRows.map(row=>[Number(row.venue),row]));
+   const samplesByVenue=new Map();
+   raceSamples.forEach(row=>{const key=Number(row.venue);if(!samplesByVenue.has(key))samplesByVenue.set(key,[]);samplesByVenue.get(key).push(row);});
+   for(let code=1;code<=24;code++){
+    const row=byVenue.get(code);
+    const samples=samplesByVenue.get(code)||[];
+    const name=row?.name||('場'+code);
+    const ended=samples.length>0&&samples.every(x=>x.has_result||x.classification==='締切経過'||x.classification==='結果取得済み');
+    const state=!row&&!samples.length?'未確認':ended?'終了・結果確認':Number(row?.past_deadline||0)>0?'巡回確認済み・締切経過あり':'巡回確認済み';
+    const card=document.createElement('div');card.className='dashboard-venue';
+    const title=document.createElement('strong');title.textContent=String(code).padStart(2,'0')+' '+name+' · '+state;
+    const detail=document.createElement('small');
+    detail.textContent=row?('確認 '+Number(row.races||0)+'R／展示 '+Number(row.preview_ready||0)+'／新規予想 '+Number(row.saved||0)+'／保存済 '+Number(row.already_saved||0)+'／結果 '+Number(row.result_skipped||0)):(samples.length?'台帳 '+samples.length+'R':'この巡回では未確認');
+    card.append(title,detail);venueGrid.append(card);
+   }
+  }
   const lines=[
    '<strong>自動巡回：</strong>'+(data.running?'稼働中':'状態確認中'),
    '<strong>予想：</strong>'+fmt(daily.predictions_saved??coverage.predictions)+'件（自動 '+fmt(daily.auto_predictions_saved??coverage.auto_predictions)+'件）',
