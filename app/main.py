@@ -45,8 +45,10 @@ _auto_prediction_task = None
 _auto_prediction_last_import_date = None
 auto_prediction_status = {
     "running": False, "date": None, "last_scan_at": None,
-    "venues_checked": 0, "venues_total": 0, "race_items_seen": 0, "result_races_skipped": 0,
-    "past_deadline_skipped": 0, "future_races": 0, "scheduled_races_found": 0,
+    "venues_checked": 0, "venues_total": 0, "closed_venues_included": 0,
+    "race_items_seen": 0, "result_races_skipped": 0, "completed_races_seen": 0,
+    "past_deadline_skipped": 0, "past_deadline_races_recorded": 0,
+    "future_races": 0, "scheduled_races_found": 0, "missing_deadline_races": 0,
     "races_checked": 0, "predictions_saved": 0, "already_saved": 0,
     "waiting_preview": 0, "unknown_schedule": 0, "race_samples": [], "venue_progress": [], "results_fetched": 0,
     "last_result_check_at": None, "errors": [], "daily_import": "未実行",
@@ -80,8 +82,10 @@ async def _auto_prediction_worker():
         date_key = now.strftime("%Y%m%d")
         auto_prediction_status.update({
             "running": True, "date": date_key, "last_scan_at": now.isoformat(timespec="seconds"),
-            "venues_checked": 0, "venues_total": 0, "race_items_seen": 0, "result_races_skipped": 0,
-            "past_deadline_skipped": 0, "future_races": 0, "scheduled_races_found": 0,
+            "venues_checked": 0, "venues_total": 0, "closed_venues_included": 0,
+            "race_items_seen": 0, "result_races_skipped": 0, "completed_races_seen": 0,
+            "past_deadline_skipped": 0, "past_deadline_races_recorded": 0,
+            "future_races": 0, "scheduled_races_found": 0, "missing_deadline_races": 0,
             "races_checked": 0, "predictions_saved": 0, "already_saved": 0,
             "waiting_preview": 0, "unknown_schedule": 0, "race_samples": [], "venue_progress": [], "results_fetched": 0,
             "last_result_check_at": None, "errors": [],
@@ -90,15 +94,18 @@ async def _auto_prediction_worker():
             venue_data = await provider.get_today_venues(date_key)
             venues = venue_data.get("venues") or {}
             auto_prediction_status["venues_total"] = sum(
-                1 for code, info in venues.items()
-                if str(code).isdigit() and int(code) in range(1, 25)
-                and str((info or {}).get("status")) != "終了"
+                1 for code in venues if str(code).isdigit() and int(code) in range(1, 25)
             )
             for venue_code, venue_info in venues.items():
                 try:
                     venue_no = int(venue_code)
-                    if venue_no not in range(1, 25) or str((venue_info or {}).get("status")) == "終了":
+                    if venue_no not in range(1, 25):
                         continue
+                    # Include ended venues too: their race inventory and results
+                    # remain part of the all-races audit, even though no pre-race
+                    # prediction can be created after the deadline.
+                    if str((venue_info or {}).get("status")) == "終了":
+                        auto_prediction_status["closed_venues_included"] += 1
                     race_list = await provider.get_venue_races(str(venue_no), date_key)
                     auto_prediction_status["venues_checked"] += 1
                     venue_progress = {
@@ -114,23 +121,26 @@ async def _auto_prediction_worker():
                         race_no = int(race_item.get("race_no") or 0)
                         if race_no not in range(1, 13):
                             continue
-                        if race_item.get("has_result"):
-                            auto_prediction_status["result_races_skipped"] += 1
-                            venue_progress["result_skipped"] += 1
-                            continue
                         deadline = _parse_race_deadline(race_item.get("closed_at"), now.date())
                         if deadline is None:
                             auto_prediction_status["unknown_schedule"] += 1
+                            auto_prediction_status["missing_deadline_races"] += 1
                             venue_progress["unknown_schedule"] += 1
                             reason = "締切時刻不明"
                         elif deadline <= now:
                             auto_prediction_status["past_deadline_skipped"] += 1
+                            auto_prediction_status["past_deadline_races_recorded"] += 1
                             venue_progress["past_deadline"] += 1
                             reason = "締切経過"
                         else:
                             auto_prediction_status["future_races"] += 1
                             reason = "締切前"
-                        if len(auto_prediction_status["race_samples"]) < 12:
+                        if race_item.get("has_result"):
+                            auto_prediction_status["result_races_skipped"] += 1
+                            auto_prediction_status["completed_races_seen"] += 1
+                            venue_progress["result_skipped"] += 1
+                            reason = "結果取得済み"
+                        if len(auto_prediction_status["race_samples"]) < 288:
                             auto_prediction_status["race_samples"].append({
                                 "venue": venue_no, "race_no": race_no,
                                 "closed_at": race_item.get("closed_at"),
@@ -138,7 +148,10 @@ async def _auto_prediction_worker():
                                 "has_result": bool(race_item.get("has_result")),
                                 "classification": reason,
                             })
-                        if deadline is None or deadline <= now:
+                        # Completed, past-deadline, and unknown-deadline races are
+                        # retained in the all-races audit, but never backfilled as
+                        # pre-race predictions (prevents look-ahead leakage).
+                        if race_item.get("has_result") or deadline is None or deadline <= now:
                             continue
                         auto_prediction_status["scheduled_races_found"] += 1
                         # Scan every remaining race today, not only the next 35 minutes.
