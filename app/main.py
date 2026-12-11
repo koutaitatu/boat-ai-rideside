@@ -1367,7 +1367,11 @@ async def prediction_audit(
         except ValueError as exc:
             raise HTTPException(status_code=422, detail="検証日はYYYYMMDD形式の実在日を指定してください。") from exc
     try:
-        status = provider.get_prediction_audit(limit, race_date=race_date)
+        # Run synchronous database aggregation outside the async event loop.
+        # This keeps /api/health responsive while the audit snapshot is assembled.
+        status = await asyncio.to_thread(
+            provider.get_prediction_audit, limit, race_date
+        )
     except Exception as exc:
         logger.exception("PREDICTION_AUDIT_STATUS_FAILED")
         raise HTTPException(
