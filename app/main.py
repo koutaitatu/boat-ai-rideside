@@ -1339,47 +1339,54 @@ async def save_fund_record(request: Request):
         raise HTTPException(status_code=503, detail="購入記録をSupabaseへ保存できませんでした。DB接続を確認してください。")
     return {"saved": True, "record_key": f"{race_date}-{venue}-{race_no}", "performance": provider.get_fund_performance()}
 
+async def _refresh_audit_archive_background(limit: int, race_date: str | None):
+    """Refresh official results after returning the audit response."""
+    try:
+        result = await provider.refresh_prediction_results_from_archive(limit, race_date=race_date)
+        logger.info(
+            "PREDICTION_AUDIT_ARCHIVE_REFRESH_COMPLETED fetched=%s date=%s",
+            result.get("fetched", 0), race_date or "all"
+        )
+    except Exception:
+        logger.exception("PREDICTION_AUDIT_ARCHIVE_REFRESH_FAILED")
+
+
 @app.get("/api/history/audit")
 async def prediction_audit(
     background_tasks: BackgroundTasks,
     limit: int = Query(default=288, ge=1, le=288),
     race_date: str | None = Query(default=None, pattern=r"^\d{8}$"),
 ):
-    # A date-scoped audit must refresh and aggregate only that date; never mix
-    # the selected historical day with the all-time performance totals.
+    # Validate the requested date, but keep this read endpoint fast: result
+    # archive requests and external race-index enrichment must not block the
+    # response. The server's automatic worker already refreshes official results
+    # every scan cycle; this request only reads the saved audit snapshot.
     if race_date is not None:
         try:
             datetime.strptime(race_date, "%Y%m%d")
         except ValueError as exc:
             raise HTTPException(status_code=422, detail="検証日はYYYYMMDD形式の実在日を指定してください。") from exc
-    # Keep the audit screen usable even if one upstream archive or legacy DB row
-    # contains an invalid date/key. Surface refresh errors as diagnostics instead
-    # of failing the entire endpoint.
-    try:
-        archive_refresh = await provider.refresh_prediction_results_from_archive(limit, race_date=race_date)
-    except Exception as exc:
-        logger.exception("PREDICTION_AUDIT_ARCHIVE_REFRESH_FAILED")
-        archive_refresh = {
-            "fetched": 0,
-            "source": "Boatrace Open API Results v3",
-            "error": f"{type(exc).__name__}: {str(exc)[:180]}",
-        }
     try:
         status = provider.get_prediction_audit(limit, race_date=race_date)
-        status = await provider.enrich_prediction_audit_status(status)
     except Exception as exc:
         logger.exception("PREDICTION_AUDIT_STATUS_FAILED")
         raise HTTPException(
             status_code=503,
             detail=f"検証状況を集計できませんでした：{type(exc).__name__}: {str(exc)[:180]}",
         ) from exc
-    # BOATERS's recent-results refresh is useful for the all-date dashboard,
-    # but the historical date query is deliberately isolated to the official
-    # Results v3 archive refresh above.
+
+    # Refresh the selected date asynchronously after returning the saved rows.
+    # This prevents slow upstream archive calls from causing a Render 502.
+    background_tasks.add_task(_refresh_audit_archive_background, limit, race_date)
+    status["archive_refresh"] = {
+        "scheduled": True,
+        "fetched": None,
+        "source": "Boatrace Open API Results v3",
+        "note": "結果取得はバックグラウンドで実行します。反映後に再読み込みしてください。",
+    }
     refresh_limit = min(limit, 20) if race_date is None else 0
     if refresh_limit > 0:
         background_tasks.add_task(provider.refresh_boaters_results, refresh_limit)
-    status["archive_refresh"] = archive_refresh
     status["auto_prediction_status"] = dict(auto_prediction_status)
     status["boaters_refresh"] = {
         "source": "BOATERS",
