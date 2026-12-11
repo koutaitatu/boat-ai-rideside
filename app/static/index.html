@@ -1392,7 +1392,7 @@ async function openDashboardRacerProfile(boat,venueName,venue,date){
    root.append(profileGrid);
    if(season.period){const period=document.createElement('p');period.className='dashboard-racer-profile-note';period.textContent='今期集計期間：'+season.period;root.append(period);}
   }else{const p=document.createElement('p');p.textContent='公式プロフィール：'+(profileData.detail||'取得できませんでした');root.append(p);}
-  if(statsResponse.ok){
+  if(statsResponse.ok && statsData.available!==false && statsData.status!=='rate_limited' && statsData.status!=='unavailable'){
    const heading=document.createElement('h4');heading.textContent='過去成績';root.append(heading);
    const statsGrid=document.createElement('div');statsGrid.className='dashboard-racer-profile-grid';
    const groups=[['直近10走',statsData.recent10],['直近6か月',statsData.recent6m],['当地・直近6か月',statsData.local_6m]];
@@ -1409,7 +1409,7 @@ async function openDashboardRacerProfile(boat,venueName,venue,date){
    const recent=document.createElement('div');recent.className='dashboard-racer-profile-note';
    recent.textContent=(statsData.recent10_results||[]).map(row=>row.date+'｜'+row.venue+'場 '+row.lane+'コース｜'+row.place+'着').join('\n')||'直近成績データなし';
    recent.style.whiteSpace='pre-line';root.append(recent);
-   const source=document.createElement('p');source.className='dashboard-racer-profile-note';source.textContent='成績出典：'+(statsData.source||'取得元情報なし')+'。'+(statsData.note||'');root.append(source);
+   const source=document.createElement('p');source.className='dashboard-racer-profile-note';source.textContent='成績出典：'+(statsData.source||'取得元情報なし')+(statsData.note?(String(statsData.note).startsWith('。')?'':'。')+statsData.note:'');root.append(source);
   }else if(statsData.status==='rate_limited'||statsData.status==='unavailable'||!statsResponse.ok){
    const heading=document.createElement('h4');heading.textContent='過去成績';root.append(heading);
    const p=document.createElement('p');p.className='dashboard-racer-profile-note';
