@@ -14,7 +14,7 @@ from datetime import datetime
 from time import perf_counter
 from zoneinfo import ZoneInfo
 
-from .models import AnalyzeRequest, Race
+from .models import AnalyzeRequest, Race, Boat
 from .rideside import candidate_tickets, rideside_tickets, right_axis
 from .odds import combined_odds, priced_tickets
 from .scoring import rank_boats, estimate_race_scenarios
@@ -1757,14 +1757,11 @@ async def _run_historical_prediction_backtest(race_date: str):
         totals["rideside_hit_rate"] = round(100 * totals["rideside_hits"] / total, 1) if total else None
         _historical_backtest_status.update({"running": False, "result": totals, "error": None})
     except Exception as exc:
-        _historical_backtest_status.update({"running": False, "error": f"{type(exc).__name__}: {str(exc)[:250]}"})
-
-
-@app.get("/api/history/course-shadow/compare")
+        _historical_backtest_status.update({"running": False, "error": f"{type(exc).__name__}: {str(exc)[:250]}@app.get("/api/history/course-shadow/compare")
 def course_shadow_compare(
-    race_date: str | None = Query(default=None, pattern=r"^\d{8}$"),
+    race_date: str | None = Query(default=None, pattern=r"^\\d{8}$"),
 ):
-    """Compare live and shadow rankings only on saved predictions with stored course evidence and official results."""
+    """Leakage-safe shadow comparison rebuilt from official K-file starts before each race."""
     if race_date is not None:
         try:
             datetime.strptime(race_date, "%Y%m%d")
@@ -1772,86 +1769,143 @@ def course_shadow_compare(
             raise HTTPException(status_code=422, detail="日付はYYYYMMDD形式で指定してください。") from exc
     if not getattr(provider, "_db_available", False):
         raise HTTPException(status_code=503, detail="履歴DBに接続できません。")
+
     query = """
-        SELECT p.race_date, p.venue_code, p.race_no, p.ranking_json,
-               p.feature_evidence_json, e.actual_order_json
+        SELECT p.race_date,p.venue_code,p.race_no,p.ranking_json,
+               p.feature_evidence_json,e.actual_order_json
         FROM race_predictions p
         JOIN race_evaluations e
           ON p.race_date=e.race_date AND p.venue_code=e.venue_code AND p.race_no=e.race_no
     """
     params = ()
-    if race_date is not None:
+    if race_date:
         query += " WHERE p.race_date=?"
         params = (race_date,)
-    query += " ORDER BY p.race_date, CAST(p.venue_code AS INTEGER), p.race_no"
+    query += " ORDER BY p.race_date,p.venue_code,p.race_no"
+
     with provider._db_connect() as db:
-        rows = db.execute(query, params).fetchall()
+        saved = db.execute(query, params).fetchall()
+        # Fetch only official historical starts. The target race date is excluded
+        # per race below, so no same-day or future result can leak into features.
+        history = db.execute("""
+            SELECT race_date,venue_code,race_no,boat_no,racer_number,course_no,finish,start_timing
+            FROM official_k_results
+            ORDER BY race_date
+        """).fetchall()
 
-    totals = {
-        "date": race_date or "all",
-        "evaluated_races": 0,
-        "eligible_shadow_races": 0,
-        "excluded_missing_shadow_data": 0,
-        "current": {"head_hits": 0, "candidate_hits": 0, "rideside_hits": 0},
-        "experimental": {"head_hits": 0, "candidate_hits": 0, "rideside_hits": 0},
-    }
-    for row in rows:
+    by_racer_course = {}
+    st_by_race = {}
+    for d, venue, rn, boat_no, racer_no, course, finish, st_raw in history:
         try:
-            ranking = json.loads(row[3] or "[]")
-            evidence = json.loads(row[4] or "{}")
-            actual = json.loads(row[5] or "[]")
-            if not isinstance(actual, list) or len(actual) < 3:
-                continue
-            current_order = sorted(ranking, key=lambda item: (-float(item.get("score") or 0), int(item["boat"])))
-            experimental_order = sorted(
-                [
-                    {"boat": int(boat_no), "experimental_score": item.get("experimental_score")}
-                    for boat_no, item in evidence.items()
-                    if isinstance(item, dict) and item.get("experimental_score") is not None
-                ],
-                key=lambda item: (-float(item["experimental_score"]), int(item["boat"]))
-            )
-            if not current_order:
-                continue
-            totals["evaluated_races"] += 1
-            has_course = any(
-                isinstance(item, dict) and any(
-                    item.get("experimental_course_evidence", {}).get(key) is not None
-                    for key in ("entry_course_top3_rate", "entry_course_average_st", "entry_course_start_order")
-                )
-                for item in evidence.values()
-            )
-            if not has_course or len(experimental_order) != 6:
-                totals["excluded_missing_shadow_data"] += 1
-                continue
-            totals["eligible_shadow_races"] += 1
-            current_heads = [int(item["boat"]) for item in current_order[:2]]
-            experimental_heads = [int(item["boat"]) for item in experimental_order[:2]]
-            actual_head = int(actual[0])
-            actual_ticket = "-".join(str(int(value)) for value in actual[:3])
-            current_tickets = set(candidate_tickets(current_heads))
-            experimental_tickets = set(candidate_tickets(experimental_heads))
-            for key, heads, tickets in (
-                ("current", current_heads, current_tickets),
-                ("experimental", experimental_heads, experimental_tickets),
-            ):
-                totals[key]["head_hits"] += int(heads[0] == actual_head)
-                totals[key]["candidate_hits"] += int(actual_head in heads)
-                totals[key]["rideside_hits"] += int(actual_ticket in tickets)
-        except (TypeError, ValueError, KeyError, AttributeError):
-            totals["excluded_missing_shadow_data"] += 1
+            key=(str(d),str(venue).zfill(2),int(rn))
+            st_text=str(st_raw or "").strip().upper()
+            st_value=float(st_text.replace("F","")) if st_text and not st_text.startswith("F") else None
+            st_by_race.setdefault(key,[]).append((int(racer_no),int(course),st_value))
+        except (TypeError,ValueError):
+            continue
+    st_ranks={}
+    for key,items in st_by_race.items():
+        valid=sorted((x for x in items if x[2] is not None),key=lambda x:x[2])
+        for rank,(racer_no,course,st_value) in enumerate(valid,1):
+            st_ranks[(key[0],key[1],key[2],racer_no,course)]=rank
 
-    for key in ("current", "experimental"):
-        metrics = totals[key]
-        n = totals["eligible_shadow_races"]
-        metrics["head_hit_rate"] = round(metrics["head_hits"] * 100 / n, 1) if n else None
-        metrics["candidate_hit_rate"] = round(metrics["candidate_hits"] * 100 / n, 1) if n else None
-        metrics["rideside_hit_rate"] = round(metrics["rideside_hits"] * 100 / n, 1) if n else None
-    totals["note"] = (
-        "保存済み予想時点の実験用コース成績と公式結果が両方あるレースだけを比較。"
-        "コース成績が保存されていない過去レースは除外。ROIは購入額・オッズ履歴が揃わないため算出していません。"
-    )
+    for d, venue, rn, boat_no, racer_no, course, finish, st_raw in history:
+        try:
+            racer_no=int(racer_no); course=int(course)
+            key=(racer_no,course)
+            st_text=str(st_raw or "").strip().upper()
+            st_value=float(st_text) if st_text and not st_text.startswith("F") else None
+            place=int(finish) if str(finish).isdigit() else None
+            race_key=(str(d),str(venue).zfill(2),int(rn),racer_no,course)
+            item=by_racer_course.setdefault(key,{"starts":0,"top3":0,"st":[],"st_rank":[]})
+            item["starts"]+=1
+            item["top3"]+=int(place is not None and place<=3)
+            if st_value is not None:
+                item["st"].append(st_value)
+            if race_key in st_ranks:
+                item["st_rank"].append(st_ranks[race_key])
+        except (TypeError,ValueError):
+            continue
+
+    totals={
+        "date":race_date or "all","evaluated_races":0,"eligible_shadow_races":0,
+        "excluded_missing_historical_course_data":0,
+        "current":{"head_hits":0,"candidate_hits":0,"rideside_hits":0},
+        "experimental":{"head_hits":0,"candidate_hits":0,"rideside_hits":0},
+    }
+    for row in saved:
+        try:
+            d,venue,rn,ranking_json,evidence_json,actual_json=row
+            ranking=json.loads(ranking_json or "[]")
+            evidence=json.loads(evidence_json or "{}")
+            actual=json.loads(actual_json or "[]")
+            if len(actual)<3 or len(evidence)!=6:
+                continue
+            current=sorted(ranking,key=lambda x:(-float(x.get("score") or 0),int(x["boat"])))
+            if len(current)!=6:
+                continue
+            totals["evaluated_races"]+=1
+
+            # Racer numbers are read from this race's official K file only as IDs;
+            # all performance metrics below come strictly from earlier dates.
+            target_rows={}
+            for h in history:
+                hd,hv,hr,hb,hid,hc,*_=h
+                if str(hd)==str(d) and str(hv).zfill(2)==str(venue).zfill(2) and int(hr)==int(rn):
+                    target_rows[int(hb)]=int(hid)
+            boats=[]
+            missing=[]
+            for boat_no in range(1,7):
+                ev=evidence.get(str(boat_no)) or {}
+                features=dict(ev.get("features") or {})
+                racer_no=target_rows.get(boat_no)
+                course=features.get("course_number")
+                if racer_no is None or course is None:
+                    missing.append(boat_no)
+                    continue
+                stats=by_racer_course.get((racer_no,int(course)))
+                if not stats or stats["starts"]<3:
+                    missing.append(boat_no)
+                    continue
+                n=stats["starts"]
+                features.update({
+                    "boat":boat_no,"racer":ev.get("racer") or "",
+                    "racer_number":racer_no,
+                    "entry_course_top3_rate":stats["top3"]*100/n,
+                    "entry_course_average_st":(sum(stats["st"])/len(stats["st"])) if stats["st"] else None,
+                    "entry_course_start_order":(sum(stats["st_rank"])/len(stats["st_rank"])) if stats["st_rank"] else None,
+                })
+                boats.append(Boat(**features))
+            if missing or len(boats)!=6:
+                totals["excluded_missing_historical_course_data"]+=1
+                continue
+            experimental=rank_boats(boats)
+            experimental_order=sorted(experimental,key=lambda x:(-float(x["experimental_score"]),int(x["boat"])))
+            current_heads=[int(x["boat"]) for x in current[:2]]
+            experimental_heads=[int(x["boat"]) for x in experimental_order[:2]]
+            actual_head=int(actual[0])
+            actual_ticket="-".join(str(int(x)) for x in actual[:3])
+            for key,heads in (("current",current_heads),("experimental",experimental_heads)):
+                totals[key]["head_hits"]+=int(heads[0]==actual_head)
+                totals[key]["candidate_hits"]+=int(actual_head in heads)
+                totals[key]["rideside_hits"]+=int(actual_ticket in set(candidate_tickets(heads)))
+            totals["eligible_shadow_races"]+=1
+        except (TypeError,ValueError,KeyError,AttributeError):
+            totals["excluded_missing_historical_course_data"]+=1
+
+    n=totals["eligible_shadow_races"]
+    for key in ("current","experimental"):
+        metrics=totals[key]
+        metrics["head_hit_rate"]=round(metrics["head_hits"]*100/n,1) if n else None
+        metrics["candidate_hit_rate"]=round(metrics["candidate_hits"]*100/n,1) if n else None
+        metrics["rideside_hit_rate"]=round(metrics["rideside_hits"]*100/n,1) if n else None
+    totals["minimum_prior_starts_per_racer_course"]=3
+    totals["method"]="公式Kファイルの対象レース開催日前データのみ。進入コース別3走以上を条件に、3連対率・平均ST・平均ST順位を再計算。"
+    totals["note"]="現行AIと実験AIは同じ保存済み6艇データで比較。過去の実STは対象レースの予想入力には使用せず、対象日より前の履歴集計にのみ使用。"
     return totals
+
+
+als
 
 
 @app.post("/api/history/backtest/rebuild")
