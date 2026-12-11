@@ -108,4 +108,5 @@ def test_boaters_parser_extracts_trifecta_order_and_dividend():
     assert parser.trifecta_payout() == {
         "combination": "4-1-3",
         "payout_per_100": 23570,
+        "popularity": 65,
     }
