@@ -126,6 +126,11 @@ body.venue-picker-open{overflow:hidden}
 .dashboard-race-output{background:#fff;border:1px solid #dce4ef;border-radius:10px;padding:11px;font-size:12px;line-height:1.65;overflow-wrap:anywhere}
 .dashboard-race-boats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-top:8px}
 .dashboard-race-boat{background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:8px}
+.dashboard-racer-top{display:flex;align-items:center;gap:9px;min-width:0;margin-bottom:7px}
+.dashboard-racer-photo{width:66px;height:82px;object-fit:cover;object-position:top center;border-radius:8px;border:1px solid #d6deea;background:#e9eef6;flex:0 0 66px}
+.dashboard-racer-photo-fallback{width:66px;height:82px;display:flex;align-items:center;justify-content:center;border-radius:8px;background:#e9eef6;color:#64748b;font-size:12px;font-weight:700;flex:0 0 66px}
+.dashboard-racer-name{font-weight:800;line-height:1.4;overflow-wrap:anywhere}
+
 @media(min-width:700px){.dashboard-race-buttons{grid-template-columns:repeat(6,minmax(0,1fr))}}
 
 
@@ -1291,11 +1296,25 @@ async function loadDashboardRace(venue,name,race,button){
   const grid=document.createElement('div');grid.className='dashboard-race-boats';
   boats.forEach((boat,index)=>{
    const item=document.createElement('div');item.className='dashboard-race-boat';
-   const nameNode=document.createElement('strong');nameNode.textContent=(boat.boat||index+1)+'号艇 '+(boat.racer||boat.name||'選手データ未取得');
+   const top=document.createElement('div');top.className='dashboard-racer-top';
+   const reg=Number(boat.racer_number||boat.registration_number||0);
+   if(Number.isInteger(reg)&&reg>0){
+    const photo=document.createElement('img');photo.className='dashboard-racer-photo';
+    photo.alt=(boat.racer||boat.name||'選手')+'の公式プロフィール写真';
+    photo.loading='lazy';photo.referrerPolicy='no-referrer';
+    photo.src='https://www.boatrace.jp/racerphoto/'+String(reg).padStart(4,'0')+'.jpg';
+    photo.onerror=()=>{const fallback=document.createElement('div');fallback.className='dashboard-racer-photo-fallback';fallback.textContent='写真なし';photo.replaceWith(fallback);};
+    top.append(photo);
+   }else{
+    const fallback=document.createElement('div');fallback.className='dashboard-racer-photo-fallback';fallback.textContent='写真なし';top.append(fallback);
+   }
+   const nameNode=document.createElement('div');nameNode.className='dashboard-racer-name';
+   nameNode.textContent=(boat.boat||index+1)+'号艇 '+(boat.racer||boat.name||'選手データ未取得');
+   top.append(nameNode);
    const details=document.createElement('div');
-   const fields=[['級別',boat.racer_grade],['全国勝率',boat.racer_win_rate],['モーター2連率',boat.motor_win_rate],['展示',boat.exhibition_time],['ST',boat.start_timing]];
+   const fields=[['登録番号',reg||null],['級別',boat.racer_grade],['全国勝率',boat.racer_win_rate],['モーター2連率',boat.motor_win_rate],['展示',boat.exhibition_time],['ST',boat.start_timing]];
    details.textContent=fields.filter(pair=>pair[1]!==null&&pair[1]!==undefined&&pair[1]!=='').map(pair=>pair[0]+' '+pair[1]).join(' ／ ')||'追加データ未取得';
-   item.append(nameNode,details);grid.append(item);
+   item.append(top,details);grid.append(item);
   });
   output.replaceChildren(heading,summary,note,grid);
  }catch(error){output.textContent=name+' '+race+'Rのデータ取得に失敗しました：'+(error?.message||String(error));}
