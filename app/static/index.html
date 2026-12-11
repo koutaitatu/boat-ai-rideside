@@ -678,7 +678,7 @@ body.venue-picker-open{overflow:hidden}
   <h2>AI予想・結果 自動検証</h2>
   <p class="muted">日付を指定すると、全国24場・最大288レース分の保存済みAI予想を対象に、公式結果アーカイブを自動取得して照合します。全期間の集計とは分けて表示します。予想が事前保存されていないレースは的中率の対象外です。</p>
   <label>検証対象日<input id="auditDate" type="date"></label>
-  <button type="button" onclick="loadPredictionAudit()">指定日の検証状況を更新</button>
+  <button type="button" id="auditRefreshButton" onclick="loadPredictionAudit()">指定日の検証状況を更新</button>
   <button type="button" class="secondary" onclick="rebuildHistoricalBacktest()">未保存レースを参考再計算</button>
   <pre id="historicalBacktestStatus" style="white-space:pre-wrap;overflow-wrap:anywhere;margin-top:10px">未保存レースの参考再計算はまだ実行していません。</pre>
   <button type="button" class="secondary" onclick="loadAllTimePredictionPerformance()" style="margin:8px 0">累計・過去保存データを分析</button>
@@ -3729,7 +3729,7 @@ async function rebuildHistoricalBacktest(){
     throw new Error('処理に時間がかかっています。進捗はサーバー側で継続中の可能性があります。少し待ってから状況確認してください。');
   }catch(error){el.textContent='参考再計算エラー：'+(error?.message||String(error));}
 }
-async function loadPredictionAudit(){
+async function _loadPredictionAuditSnapshot(){
   const target=document.getElementById('predictionAuditStatus');
   target.textContent='検証データを取得中...';
   try{
@@ -3816,6 +3816,42 @@ async function loadPredictionAudit(){
     }
     target.textContent=lines.join('\n');
   }catch(e){target.textContent='検証状況を取得できませんでした：'+e.message;}
+}
+async function loadPredictionAudit(){
+  const target=document.getElementById('predictionAuditStatus');
+  const button=document.getElementById('auditRefreshButton');
+  const selectedDate=document.getElementById('auditDate')?.value||localDateString();
+  if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(selectedDate)){
+    target.textContent='検証対象日を選択してください。';
+    return;
+  }
+  const dateKey=selectedDate.replaceAll('-','');
+  if(button){button.disabled=true;button.textContent='更新中…';}
+  target.textContent='検証更新を開始しています…\\n既存の保存データは変更せず、結果の照合状況を確認します。';
+  try{
+    const start=await fetch('/api/history/audit/summary?limit=288&race_date='+encodeURIComponent(dateKey)+'&ts='+Date.now(),{cache:'no-store'});
+    const started=await start.json();
+    if(!start.ok)throw new Error(started.detail||'検証更新を開始できませんでした');
+    for(let attempt=0;attempt<180;attempt++){
+      const response=await fetch('/api/history/audit/repair/status?race_date='+encodeURIComponent(dateKey)+'&ts='+Date.now(),{cache:'no-store'});
+      const status=await response.json();
+      if(!response.ok)throw new Error(status.detail||'更新状況を取得できませんでした');
+      const stage=status.stage||'starting';
+      const stageLabel={starting:'開始中',boaters:'BOATERS結果を確認中',official_archive:'公式結果アーカイブを照合中',finished:'照合完了',failed:'更新エラー',not_started:'未開始'}[stage]||stage;
+      target.textContent='検証更新中：'+stageLabel+'\\nBOATERS取得：'+Number(status.boaters_fetched||0)+'件／公式結果取得：'+Number(status.official_fetched||0)+'件';
+      if(status.error)throw new Error(status.error);
+      if(!status.running&&stage==='finished')break;
+      if(!status.running&&stage==='not_started')throw new Error('サーバー側の更新処理が開始されませんでした。');
+      if(attempt===179)throw new Error('更新に時間がかかっています。サーバー側の処理状況を確認してください。');
+      await new Promise(resolve=>setTimeout(resolve,2000));
+    }
+    target.textContent='照合が完了しました。最新の検証結果を読み込んでいます…';
+    await _loadPredictionAuditSnapshot();
+  }catch(error){
+    target.textContent='検証更新エラー：'+(error?.message||String(error));
+  }finally{
+    if(button){button.disabled=false;button.textContent='指定日の検証状況を更新';}
+  }
 }
 document.getElementById('raceDate').value=localDateString();
 const startupParams=new URLSearchParams(window.location.search);
