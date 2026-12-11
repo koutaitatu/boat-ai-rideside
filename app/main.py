@@ -1498,7 +1498,7 @@ async def _run_boaters_audit_repair(limit: int, race_date: str | None):
 async def prediction_audit_summary(
     background_tasks: BackgroundTasks,
     limit: int = Query(default=288, ge=1, le=288),
-    race_date: str | None = Query(default=None, pattern=r"^\\d{8}$"),
+    race_date: str | None = Query(default=None, pattern=r"^\d{8}$"),
 ):
     """Compact audit summary; detailed race samples are intentionally omitted."""
     global _boaters_audit_repair_task, _boaters_audit_repair_status
@@ -1534,7 +1534,7 @@ async def prediction_audit_summary(
     }
 
 @app.get("/api/history/audit/repair/status")
-async def prediction_audit_repair_status(race_date: str | None = Query(default=None, pattern=r"^\\d{8}$")):
+async def prediction_audit_repair_status(race_date: str | None = Query(default=None, pattern=r"^\d{8}$")):
     """Return a compact BOATERS repair status without raw diagnostics."""
     status = _boaters_audit_repair_status
     if race_date is not None and status.get("date") not in (None, race_date):
