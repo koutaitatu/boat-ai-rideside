@@ -3415,6 +3415,9 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             "parser_rows": 0, "parsed_boats": 0, "error": None,
         }
         try:
+            if getattr(self, "_boaters_entry_stats_blocked", False):
+                self._boaters_entry_stats_diagnostics["error"] = "previous_http_403"
+                return {}
             stadium_no = int(venue)
             slug = BOATERS_SLUGS.get(stadium_no)
             if not slug:
@@ -3436,6 +3439,8 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     "final_url": str(response.url),
                     "html_length": len(response.text),
                 })
+                if response.status_code == 403:
+                    self._boaters_entry_stats_blocked = True
                 response.raise_for_status()
             parser = _BoatersTableParser()
             parser.feed(response.text)
@@ -3506,6 +3511,8 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
     async def _load_boaters_preview(self, venue: str, race_no: int, race_date: str | None = None, racer_names=None):
         """Fallback for live preview fields when the public JSON feed is incomplete."""
         try:
+            if getattr(self, "_boaters_preview_blocked", False):
+                return {}
             stadium_no = int(venue)
             slug = BOATERS_SLUGS.get(stadium_no)
             if not slug:
@@ -3520,6 +3527,8 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 response = await client.get(url)
                 if response.status_code == 404:
                     return {}
+                if response.status_code == 403:
+                    self._boaters_preview_blocked = True
                 response.raise_for_status()
             parser = _BoatersTableParser()
             parser.feed(response.text)
@@ -3536,14 +3545,35 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         race, trifecta_odds = await self._load(
             venue, race_no, race_date=race_date, force_refresh=force_refresh
         )
-        # These two independent BOATERS lookups used to run one after another.
-        # Run them concurrently so a slow preview request does not delay entry stats.
+        # Prefer the already-loaded structured feed. Only request BOATERS HTML
+        # when the feed is missing a whole category; a 403 opens a per-process
+        # circuit breaker so the same blocked host is not hammered every scan.
+        raw_feed_preview = {}
+        try:
+            raw_feed_preview = (
+                self._payload["programs"]["stadiums"][str(int(venue))]
+                ["races"][str(int(race_no))].get("preview") or {}
+            )
+        except (KeyError, TypeError, ValueError):
+            pass
+        feed_stats_complete = all(any(value is not None for value in (
+            boat.national_top2_rate, boat.national_top3_rate,
+            boat.local_top2_rate, boat.local_top3_rate,
+            boat.motor_top2_rate, boat.motor_top3_rate,
+            boat.boat_top2_rate, boat.boat_top3_rate,
+        )) for boat in race.boats)
+        preview_request = (
+            self._load_boaters_preview(venue, race_no, race_date, [boat.racer for boat in race.boats])
+            if not raw_feed_preview and not getattr(self, "_boaters_preview_blocked", False)
+            else asyncio.sleep(0, result={})
+        )
+        entry_stats_request = (
+            self._load_boaters_entry_stats(venue, race_no, race_date, [boat.racer for boat in race.boats])
+            if not feed_stats_complete and not getattr(self, "_boaters_entry_stats_blocked", False)
+            else asyncio.sleep(0, result={})
+        )
         boaters_racers, boaters_entry_stats = await asyncio.gather(
-            self._load_boaters_preview(venue, race_no, race_date, [boat.racer for boat in race.boats]),
-            self._load_boaters_entry_stats(
-                venue, race_no, race_date, [boat.racer for boat in race.boats]
-            ),
-            return_exceptions=True,
+            preview_request, entry_stats_request, return_exceptions=True
         )
         if isinstance(boaters_racers, Exception):
             logger.warning("BOATERS_PREVIEW_FAILED venue=%s race=%s error=%s",
