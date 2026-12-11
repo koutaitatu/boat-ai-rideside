@@ -278,9 +278,9 @@ body.venue-picker-open{overflow:hidden}
 
 .racer-profile-grade{display:inline-block;margin:2px 0 12px;padding:7px 14px;border-radius:8px;background:#80643b;color:white;font-size:18px;font-weight:900;letter-spacing:.04em}.racer-profile-source{display:block;margin:16px 0 4px;padding:13px;border-radius:12px;background:#edf3fc;color:#2057a5;text-align:center;text-decoration:none;font-weight:800}
 .racer-profile-link{display:inline;padding:0;border:0;background:transparent;color:#17243a;font:inherit;font-weight:800;text-align:left;text-decoration:underline;text-decoration-color:#9bb5d8;text-underline-offset:3px;cursor:pointer}
-.racer-profile-modal{position:fixed;inset:0;z-index:10050;background:rgba(15,23,42,.58);display:flex;align-items:flex-end;justify-content:center;padding:12px}
-.racer-profile-panel{width:min(100%,560px);max-height:78vh;overflow:auto;background:#fff;border-radius:20px 20px 14px 14px;padding:18px 18px calc(22px + env(safe-area-inset-bottom));box-shadow:0 16px 48px rgba(0,0,0,.25)}
-.racer-profile-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px}
+.racer-profile-modal{position:fixed;inset:0;z-index:10050;background:rgba(15,23,42,.58);display:flex;align-items:center;justify-content:center;padding:12px;overflow:hidden}
+.racer-profile-panel{width:min(100%,560px);height:auto;max-height:calc(100dvh - 36px);overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;touch-action:pan-y;flex:0 1 auto;background:#fff;border-radius:20px;padding:18px 18px calc(24px + env(safe-area-inset-bottom));box-shadow:0 16px 48px rgba(0,0,0,.25)}
+.racer-profile-head{position:sticky;top:-18px;z-index:2;display:flex;align-items:center;justify-content:space-between;gap:12px;margin:-18px -18px 14px;padding:18px;background:#fff;border-radius:20px 20px 0 0}
 .racer-profile-close{border:0;border-radius:10px;padding:10px 14px;background:#e7edf6;color:#24344d;font-weight:800;font-size:15px}
 .racer-profile-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin:12px 0}
 .racer-profile-stat{padding:11px;border-radius:12px;background:#f2f5f9}
