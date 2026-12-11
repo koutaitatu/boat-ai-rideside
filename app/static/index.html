@@ -1165,7 +1165,8 @@ async function loadHomeDashboard(force=false){
     {label:'全レース台帳登録',value:totalInventory,detail:'今回確認できたレース枠（全国24場・最大288R）',max:288},
     {label:'締切前・予想対象',value:future,detail:'締切前として確認されたレース',max:Math.max(totalInventory,1)},
     {label:'展示・ST確認済み',value:previewReady,detail:'展示データがそろったレース',max:Math.max(future,1)},
-    {label:'AI予想保存・今回巡回',value:savedNow+alreadySaved,detail:'新規保存 '+savedNow+' ／ 保存済み '+alreadySaved,max:Math.max(future,1)},
+    {label:'DB保存済みAI予想',value:Number(daily.predictions_saved??coverage.predictions??0),detail:'自動保存 '+fmt(daily.auto_predictions_saved??coverage.auto_predictions)+'件 ／ 全保存 '+fmt(daily.predictions_saved??coverage.predictions)+'件',max:288},
+    {label:'今回巡回での新規保存',value:savedNow,detail:'今回の巡回で新しく保存した件数（既存保存分は含まない）',max:Math.max(future,1)},
     {label:'結果確認済み',value:completed,detail:'公式結果ありとして確認されたレース',max:Math.max(totalInventory,1)},
     {label:'締切経過・台帳記録',value:deadlinePassed,detail:'締切後のため事前予想対象外',max:Math.max(totalInventory,1)}
    ];
