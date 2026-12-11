@@ -3549,27 +3549,36 @@ function renderDailyAuditDashboard(data,selectedDate){
  const manboats=evaluated.map(item=>({item,payout:actualTrifecta(item)})).filter(x=>x.payout&&x.payout.payout>=10000).sort((a,b)=>b.payout.payout-a.payout.payout);
  const manboatHeading=document.createElement('h3');manboatHeading.textContent='万舟一覧';manboatHeading.style.margin='16px 0 8px';root.append(manboatHeading);
  const manboatNote=document.createElement('p');manboatNote.textContent='照合済みレースのうち、3連単払戻金が10,000円以上の結果を表示します。';manboatNote.style.cssText='font-size:12px;color:#64748b;margin:0 0 8px';root.append(manboatNote);
- const manboatList=document.createElement('div');manboatList.style.cssText='display:grid;gap:7px;margin-bottom:12px';
- if(!manboats.length){const empty=document.createElement('div');empty.textContent='この日の照合済みレースに万舟はありません。';empty.style.cssText='padding:12px;border:1px solid #dbe3ef;border-radius:10px;background:#f8fafc;color:#64748b;font-size:13px';manboatList.append(empty);}
- manboats.forEach(({item,payout})=>{
-  const card=document.createElement('div');card.style.cssText='padding:11px 12px;border:1px solid #f1d6a5;border-radius:11px;background:#fffaf0';
-  const venueName=venueMap[Number(item.venue_code)]||('場'+item.venue_code);
-  const title=document.createElement('strong');title.textContent=venueName+' '+item.race_no+'R';title.style.cssText='display:block;font-size:14px;color:#172033';
-  const result=document.createElement('div');result.textContent=payout.combo+' ／ '+payout.payout.toLocaleString('ja-JP')+'円（'+payout.odds.toFixed(1)+'倍）'+(payout.popularity?' ／ '+payout.popularity+'番人気':' ／ 人気順位未取得');result.style.cssText='margin-top:4px;font-size:14px;font-weight:800;color:#9a4d00;overflow-wrap:anywhere';
-  const tag=document.createElement('div');tag.textContent='万舟';tag.style.cssText='margin-top:5px;font-size:11px;font-weight:700;color:#9a4d00';
-  const aiTag=document.createElement('div');
-  if(item.rideside_hit===true){
-   aiTag.textContent='★ KRESTIVA AI予想的中！';
-   aiTag.style.cssText='display:inline-block;margin-top:7px;padding:5px 9px;border-radius:7px;background:#dcfce7;color:#166534;font-size:12px;font-weight:900';
-  }else{
-   aiTag.textContent='AI予想では未的中';
-   aiTag.style.cssText='display:inline-block;margin-top:7px;padding:5px 9px;border-radius:7px;background:#f1f5f9;color:#64748b;font-size:11px;font-weight:700';
-  }
-  card.append(title,result,tag,aiTag);manboatList.append(card);
- });
+ const aiJackpots=manboats.filter(x=>x.item.rideside_hit===true);
+ const allJackpotList=document.createElement('div');allJackpotList.style.cssText='display:grid;gap:7px;margin:10px 0 12px';
+ const aiJackpotList=document.createElement('div');aiJackpotList.style.cssText='display:grid;gap:7px;margin:10px 0 12px';
+ const renderJackpotCards=(list,rows,emptyText)=>{
+  list.replaceChildren();
+  if(!rows.length){const empty=document.createElement('div');empty.textContent=emptyText;empty.style.cssText='padding:12px;border:1px solid #dbe3ef;border-radius:10px;background:#f8fafc;color:#64748b;font-size:13px';list.append(empty);return;}
+  rows.forEach(({item,payout})=>{
+   const card=document.createElement('div');card.style.cssText='padding:11px 12px;border:1px solid #f1d6a5;border-radius:11px;background:#fffaf0';
+   const venueName=venueMap[Number(item.venue_code)]||('場'+item.venue_code);
+   const title=document.createElement('strong');title.textContent=venueName+' '+item.race_no+'R';title.style.cssText='display:block;font-size:14px;color:#172033';
+   const result=document.createElement('div');result.textContent=payout.combo+' ／ '+payout.payout.toLocaleString('ja-JP')+'円（'+payout.odds.toFixed(1)+'倍）'+(payout.popularity?' ／ '+payout.popularity+'番人気':' ／ 人気順位未取得');result.style.cssText='margin-top:4px;font-size:14px;font-weight:800;color:#9a4d00;overflow-wrap:anywhere';
+   const tag=document.createElement('div');tag.textContent='万舟';tag.style.cssText='margin-top:5px;font-size:11px;font-weight:700;color:#9a4d00';
+   card.append(title,result,tag);
+   if(item.rideside_hit===true){const aiTag=document.createElement('div');aiTag.textContent='★ KRESTIVA AI予想的中！';aiTag.style.cssText='display:inline-block;margin-top:7px;padding:5px 9px;border-radius:7px;background:#dcfce7;color:#166534;font-size:12px;font-weight:900';card.append(aiTag);}
+   list.append(card);
+  });
+ };
+ renderJackpotCards(allJackpotList,manboats,'この日の照合済みレースに万舟はありません。');
+ renderJackpotCards(aiJackpotList,aiJackpots,'AI予想で的中した万舟はありません。');
  const manboatDetails=document.createElement('details');manboatDetails.style.cssText='margin:8px 0 14px;border:1px solid #f1d6a5;border-radius:12px;background:#fffaf0;padding:10px 12px';
- const manboatSummary=document.createElement('summary');manboatSummary.textContent='万舟レースを一覧表示（'+manboats.length+'件）';manboatSummary.style.cssText='cursor:pointer;font-weight:800;color:#9a4d00;line-height:1.5';
- manboatDetails.append(manboatSummary,manboatList);root.append(manboatDetails);
+ const manboatSummary=document.createElement('summary');manboatSummary.textContent='万舟一覧を開く（AI的中 '+aiJackpots.length+'件）';manboatSummary.style.cssText='cursor:pointer;font-weight:800;color:#9a4d00;line-height:1.5';
+ const tabs=document.createElement('div');tabs.style.cssText='display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-top:10px';
+ const allTab=document.createElement('button');allTab.type='button';allTab.textContent='全万舟 '+manboats.length+'件';allTab.style.cssText='min-height:42px;border:0;border-radius:9px;padding:8px;background:#e8eef8;color:#244477;font-weight:800';
+ const aiTab=document.createElement('button');aiTab.type='button';aiTab.textContent='AI的中 '+aiJackpots.length+'件';aiTab.style.cssText='min-height:42px;border:0;border-radius:9px;padding:8px;background:#166534;color:#fff;font-weight:800';
+ const allPane=document.createElement('div');allPane.append(allJackpotList);
+ const aiPane=document.createElement('div');aiPane.append(aiJackpotList);aiPane.hidden=false;allPane.hidden=true;
+ const showAllJackpots=()=>{allPane.hidden=false;aiPane.hidden=true;allTab.style.background='#244477';allTab.style.color='#fff';aiTab.style.background='#e8eef8';aiTab.style.color='#244477';};
+ const showAiJackpots=()=>{allPane.hidden=true;aiPane.hidden=false;aiTab.style.background='#166534';aiTab.style.color='#fff';allTab.style.background='#e8eef8';allTab.style.color='#244477';};
+ allTab.addEventListener('click',showAllJackpots);aiTab.addEventListener('click',showAiJackpots);
+ tabs.append(allTab,aiTab);manboatDetails.append(manboatSummary,tabs,allPane,aiPane);root.append(manboatDetails);
  const pendingItems=items.filter(item=>item.state!=='evaluated'&&item.state!=='not_started');
  const pendingHeading=document.createElement('h3');pendingHeading.textContent='未照合レース一覧（'+pendingItems.length+'件）';pendingHeading.style.margin='16px 0 8px';root.append(pendingHeading);
  const pendingNote=document.createElement('p');pendingNote.textContent='結果待ち・結果未取得・保存済み照合待ちを分けて表示します。開催前のレースは除外しています。未照合は不的中として扱いません。';pendingNote.style.cssText='font-size:12px;color:#64748b;line-height:1.5;margin:0 0 8px';root.append(pendingNote);
