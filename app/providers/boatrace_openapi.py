@@ -1882,6 +1882,10 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                        "orders_parsed": 0, "parse_empty": 0, "http_errors": 0,
                        "missing_slug": 0, "skipped_in_progress": 0, "evaluated": 0}
         error_samples = []
+        not_published_samples = []
+        in_progress_samples = []
+        http_error_samples = []
+        missing_slug_samples = []
         self._boaters_result_refresh_status = {"running": True, "date": race_date, "diagnostics": diagnostics,
                                                "errors": [], "updated_at": datetime.now(ZoneInfo("Asia/Tokyo")).isoformat()}
         errors = []
@@ -1910,12 +1914,16 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                                 int(race_no) == current_race and progress in ("発売開始前", "発売中", "レース中")
                             ):
                                 diagnostics["skipped_in_progress"] += 1
+                                if len(in_progress_samples) < 20:
+                                    in_progress_samples.append(f"{date_text}-{venue_code}-{race_no}R")
                                 continue
                     attempted += 1
                     diagnostics["attempted"] = attempted
                     slug = BOATERS_SLUGS.get(int(venue_code))
                     if not slug:
                         diagnostics["missing_slug"] += 1
+                        if len(missing_slug_samples) < 20:
+                            missing_slug_samples.append(f"{date_text}-{venue_code}-{race_no}R")
                         continue
                     if len(date_text) != 8:
                         continue
@@ -1923,6 +1931,8 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     response = await client.get(url)
                     if response.status_code == 404:
                         diagnostics["result_not_published"] += 1
+                        if len(not_published_samples) < 20:
+                            not_published_samples.append(f"{date_text}-{venue_code}-{race_no}R")
                         continue
                     response.raise_for_status()
                     diagnostics["result_pages_ok"] += 1
@@ -1952,12 +1962,22 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                             diagnostics["evaluated"] = evaluated
                 except httpx.HTTPStatusError as exc:
                     diagnostics["http_errors"] += 1
-                    errors.append(f"{venue_code}-{race_no}: HTTP {exc.response.status_code}")
+                    detail = f"{date_text}-{venue_code}-{race_no}R: HTTP {exc.response.status_code}"
+                    errors.append(detail)
+                    if len(http_error_samples) < 20:
+                        http_error_samples.append(detail)
                 except (httpx.HTTPError, ValueError, TypeError) as exc:
                     diagnostics["http_errors"] += 1
-                    errors.append(f"{venue_code}-{race_no}: {type(exc).__name__}")
+                    detail = f"{date_text}-{venue_code}-{race_no}R: {type(exc).__name__}"
+                    errors.append(detail)
+                    if len(http_error_samples) < 20:
+                        http_error_samples.append(detail)
         result = {"fetched": fetched, "evaluated": evaluated, "source": "BOATERS",
-                  "diagnostics": diagnostics, "errors": errors[:10], "parse_samples": error_samples}
+                  "diagnostics": diagnostics, "errors": errors[:10], "parse_samples": error_samples,
+                  "not_published_samples": not_published_samples,
+                  "in_progress_samples": in_progress_samples,
+                  "http_error_samples": http_error_samples,
+                  "missing_slug_samples": missing_slug_samples}
         self._boaters_result_refresh_status = {"running": False, "date": race_date, **result,
                                                "updated_at": datetime.now(ZoneInfo("Asia/Tokyo")).isoformat()}
         return result
