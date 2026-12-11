@@ -2072,6 +2072,10 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             if race_date not in checked_dates:
                 checked_dates.add(race_date)
                 try:
+                    # The server worker polls every few minutes. Bypass the
+                    # 30-minute date cache so results published since the
+                    # previous poll are visible without an open Safari tab.
+                    self._results_payload_cache.pop(race_date, None)
                     self._results_payload_cache[race_date] = {
                         "payload": await self._load_results_payload(race_date),
                         "loaded_at": monotonic(),
