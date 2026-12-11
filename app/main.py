@@ -629,9 +629,63 @@ def preview_monitor_health():
     return preview_monitor_status
 
 
+def _get_daily_auto_prediction_counts(race_date: str):
+    """Read persisted prediction/result/evaluation totals for one JST calendar date."""
+    if not getattr(provider, "_db_available", False):
+        return {"enabled": False, "date": race_date}
+    try:
+        datetime.strptime(str(race_date), "%Y%m%d")
+        with provider._db_connect() as db:
+            predictions = int(db.execute(
+                "SELECT COUNT(*) FROM race_predictions WHERE race_date=?", (race_date,)
+            ).fetchone()[0] or 0)
+            results = int(db.execute(
+                "SELECT COUNT(*) FROM race_results WHERE race_date=?", (race_date,)
+            ).fetchone()[0] or 0)
+            row = db.execute(
+                """SELECT COUNT(*), COALESCE(SUM(head_hit),0),
+                          COALESCE(SUM(head_candidate_hit),0), COALESCE(SUM(rideside_hit),0)
+                   FROM race_evaluations WHERE race_date=?""", (race_date,)
+            ).fetchone()
+            evaluated, head_hits, candidate_hits, rideside_hits = [int(x or 0) for x in row]
+            auto_saved = int(db.execute(
+                "SELECT COUNT(*) FROM race_predictions WHERE race_date=? AND prediction_source='auto'",
+                (race_date,)
+            ).fetchone()[0] or 0)
+            results_without_evaluation = int(db.execute(
+                """SELECT COUNT(*) FROM race_predictions p
+                   JOIN race_results r ON r.race_date=p.race_date AND r.venue_code=p.venue_code AND r.race_no=p.race_no
+                   LEFT JOIN race_evaluations e ON e.race_date=p.race_date AND e.venue_code=p.venue_code AND e.race_no=p.race_no
+                   WHERE p.race_date=? AND e.race_no IS NULL""", (race_date,)
+            ).fetchone()[0] or 0)
+        return {
+            "enabled": True, "date": race_date,
+            "predictions_saved": predictions, "auto_predictions_saved": auto_saved,
+            "results_saved": results, "evaluated": evaluated,
+            "awaiting_evaluation": max(0, predictions - evaluated),
+            "results_without_evaluation": results_without_evaluation,
+            "head_hits": head_hits,
+            "head_hit_rate": round(head_hits / evaluated * 100, 1) if evaluated else None,
+            "head_candidate_hits": candidate_hits,
+            "head_candidate_hit_rate": round(candidate_hits / evaluated * 100, 1) if evaluated else None,
+            "rideside_hits": rideside_hits,
+            "rideside_hit_rate": round(rideside_hits / evaluated * 100, 1) if evaluated else None,
+        }
+    except Exception as exc:
+        logger.exception("AUTO_PREDICTION_DAILY_COUNTS_FAILED date=%s", race_date)
+        return {"enabled": False, "date": race_date, "error": f"{type(exc).__name__}: {str(exc)[:160]}"}
+
+
 @app.get("/api/auto-prediction/status")
-def auto_prediction_health():
-    return auto_prediction_status
+async def auto_prediction_health(date: str | None = Query(default=None, pattern=r"^\\d{8}$")):
+    race_date = date or datetime.now(_AUTO_TZ).strftime("%Y%m%d")
+    try:
+        datetime.strptime(race_date, "%Y%m%d")
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail="日付はYYYYMMDD形式の実在日を指定してください。") from exc
+    status = dict(auto_prediction_status)
+    status["daily_database_counts"] = await asyncio.to_thread(_get_daily_auto_prediction_counts, race_date)
+    return status
 
 
 @app.get("/api/health")
