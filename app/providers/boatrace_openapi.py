@@ -2695,9 +2695,9 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                       (SELECT COUNT(*) FROM odds_update_status WHERE race_date=?) AS odds_attempted
                 """, (race_date, race_date, race_date, race_date, race_date, race_date, race_date)).fetchone()
                 odds_rows = db.execute("""
-                    SELECT venue_code, race_no, last_attempt, last_success, source, error, odds_count
-                    FROM odds_update_status WHERE race_date=?
-                    ORDER BY last_attempt DESC
+                    SELECT venue_code, race_no, attempted_at, succeeded, source, error, odds_count
+                    FROM odds_capture_attempts WHERE race_date=?
+                    ORDER BY attempted_at DESC
                 """, (race_date,)).fetchall()
                 venues = db.execute("""
                     SELECT venue_code,
@@ -2736,14 +2736,14 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 "odds_snapshots": int(totals[4] or 0), "odds_success": int(totals[5] or 0),
                 "odds_attempted": int(totals[6] or 0),
                 "odds_t10_attempted": sum(1 for row in odds_rows if "締切10分前" in str(row[4] or "")),
-                "odds_t10_success": sum(1 for row in odds_rows if "締切10分前" in str(row[4] or "") and row[3] and int(row[6] or 0) >= 120),
+                "odds_t10_success": sum(1 for row in odds_rows if "締切10分前" in str(row[4] or "") and bool(row[3]) and int(row[6] or 0) >= 120),
                 "odds_t5_attempted": sum(1 for row in odds_rows if "締切5分前" in str(row[4] or "")),
                 "odds_t5_success": sum(1 for row in odds_rows if "締切5分前" in str(row[4] or "") and row[3] and int(row[6] or 0) >= 120),
                 "odds_failures": [
                     {"venue_code": str(row[0]), "race_no": int(row[1] or 0),
                      "attempted_at": row[2], "source": str(row[4] or ""),
                      "error": str(row[5] or "取得成功記録なし")[:240], "odds_count": int(row[6] or 0)}
-                    for row in odds_rows if not row[3] or int(row[6] or 0) < 120
+                    for row in odds_rows if not bool(row[3]) or int(row[6] or 0) < 120
                 ][:10],
                 "predictions_without_result": max(0, int(totals[0] or 0)-int(totals[2] or 0)),
                 "results_without_prediction": max(0, int(totals[2] or 0)-int(totals[0] or 0)),
