@@ -560,48 +560,94 @@ odds_watch_task: asyncio.Task | None = None
 
 
 async def _background_odds_worker():
+    """Server-side scheduled odds captures at T-10 and T-5 for every saved prediction."""
+    captured_targets: set[tuple[str, int, int, int]] = set()
     while True:
-        today = datetime.now(ZoneInfo("Asia/Tokyo")).strftime("%Y%m%d")
-        for key, watch in list(odds_watchlist.items()):
-            race_date, venue_no, race_no = key
-            if race_date != today or time.time() - watch["created_at"] > 8 * 60 * 60:
-                odds_watchlist.pop(key, None)
-                provider.delete_odds_watch(race_date, venue_no, race_no)
-                continue
-            try:
-                snapshot = await fetch_candidate_trifecta_odds(str(venue_no), race_no, watch["heads"], timeout=12.0, allow_official=False, allow_boaters=True, full_market=True)
-                fresh_odds = snapshot.get("odds") or {}
-                fresh_count = len(fresh_odds)
-                # Never replace a valid 120-point Safari snapshot with an empty
-                # or partial response from a public mirror.
-                if fresh_count < 120:
-                    raise RuntimeError(f"公開フィードのオッズが不完全です: {fresh_count}/120点。既存スナップショットは保持しました。")
-                snapshot["background_updated_at"] = datetime.now(ZoneInfo("Asia/Tokyo")).isoformat(timespec="seconds")
-                # A background live-feed refresh must never erase the immutable
-                # BOATERS closing snapshot captured through the user's Safari session.
-                previous = safari_odds_cache.get(key) or provider.get_odds_snapshot(race_date, venue_no, race_no) or {}
-                previous_closing = previous.get("closing_odds") or (
-                    previous.get("odds", {}) if previous.get("odds_phase") == "closing" else {}
-                )
-                if len(previous_closing) == 120:
-                    snapshot["closing_odds"] = previous_closing
-                    snapshot["closing_fetched_at"] = previous.get("closing_fetched_at") or previous.get("fetched_at")
-                snapshot["live_odds"] = fresh_odds
-                snapshot["live_fetched_at"] = snapshot.get("fetched_at") or snapshot["background_updated_at"]
-                background_odds_cache[key] = snapshot
-                saved = provider.save_odds_snapshot(race_date, venue_no, race_no, snapshot)
-                if not saved:
-                    raise RuntimeError("更新オッズをデータベースに保存できませんでした。")
-                watch["last_success"] = snapshot["background_updated_at"]
-                watch["last_error"] = None
-                provider.record_odds_update(race_date, venue_no, race_no, source=str(snapshot.get("source", "サーバー側公開データ")), success=True, odds_count=fresh_count, observed_at=snapshot["background_updated_at"])
-                provider.save_odds_watch(race_date, venue_no, race_no, watch)
-            except Exception as exc:
-                watch["last_error"] = f"{type(exc).__name__}: {str(exc)[:600]}"
-                provider.record_odds_update(race_date, venue_no, race_no, source="サーバー側公開データ取得", success=False, error=watch["last_error"])
-                provider.save_odds_watch(race_date, venue_no, race_no, watch)
-                logger.warning("BACKGROUND_ODDS_REFRESH_FAILED venue=%s race=%s error=%s", venue_no, race_no, watch["last_error"])
-        await asyncio.sleep(300)
+        now = datetime.now(ZoneInfo("Asia/Tokyo"))
+        today = now.strftime("%Y%m%d")
+        try:
+            venue_data = await provider.get_today_venues(today, force_refresh=True)
+            audit = await asyncio.to_thread(provider.get_prediction_audit, 288, today)
+            predictions = {
+                (str(item.get("venue_code")).zfill(2), int(item.get("race_no") or 0)): item
+                for item in (audit.get("items") or [])
+                if item.get("predicted_heads") and item.get("state") in ("not_started", "waiting_result")
+            }
+            for venue_code, venue_info in (venue_data.get("venues") or {}).items():
+                try:
+                    venue_no = int(venue_code)
+                    if venue_no not in range(1, 25) or str((venue_info or {}).get("status")) == "終了":
+                        continue
+                    race_list = await provider.get_venue_races(str(venue_no), today)
+                    for race in race_list.get("races") or []:
+                        race_no = int(race.get("race_no") or 0)
+                        if race_no not in range(1, 13) or race.get("has_result"):
+                            continue
+                        prediction = predictions.get((str(venue_no).zfill(2), race_no))
+                        if not prediction:
+                            continue
+                        deadline = _parse_race_deadline(race.get("closed_at"), now.date())
+                        if deadline is None:
+                            continue
+                        seconds_left = (deadline - now).total_seconds()
+                        if seconds_left <= 0 or seconds_left > 11 * 60:
+                            continue
+                        target = 10 if 9 * 60 <= seconds_left <= 11 * 60 else (
+                            5 if 4 * 60 <= seconds_left <= 6 * 60 else None
+                        )
+                        if target is None:
+                            continue
+                        key = (today, venue_no, race_no, target)
+                        if key in captured_targets:
+                            continue
+                        heads = [int(value) for value in prediction.get("predicted_heads", [])]
+                        if not heads:
+                            continue
+                        try:
+                            snapshot = await fetch_candidate_trifecta_odds(
+                                str(venue_no), race_no, heads, timeout=12.0,
+                                allow_official=False, allow_boaters=True, full_market=True
+                            )
+                            odds = snapshot.get("odds") or {}
+                            if len(odds) < 120:
+                                raise RuntimeError(f"3連単オッズ不足: {len(odds)}/120点")
+                            captured_at = datetime.now(ZoneInfo("Asia/Tokyo")).isoformat(timespec="seconds")
+                            snapshot.update({
+                                "fetched_at": captured_at,
+                                "live_fetched_at": captured_at,
+                                "odds_phase": "live",
+                                "capture_target_minutes": target,
+                                "seconds_before_deadline": int(seconds_left),
+                                "scheduled_deadline": deadline.isoformat(timespec="seconds"),
+                                "source": str(snapshot.get("source") or "サーバー自動取得"),
+                                "server_scheduled_capture": True,
+                            })
+                            if not provider.save_odds_snapshot(today, venue_no, race_no, snapshot):
+                                raise RuntimeError("オッズスナップショット保存失敗")
+                            if not provider.save_odds_snapshot_history(today, venue_no, race_no, snapshot):
+                                raise RuntimeError("オッズ履歴保存失敗")
+                            provider.record_odds_update(
+                                today, venue_no, race_no,
+                                source=f"サーバー自動取得（締切{target}分前目標）",
+                                success=True, odds_count=len(odds), observed_at=captured_at
+                            )
+                            captured_targets.add(key)
+                        except Exception as exc:
+                            provider.record_odds_update(
+                                today, venue_no, race_no,
+                                source=f"サーバー自動取得（締切{target}分前目標）",
+                                success=False, error=f"{type(exc).__name__}: {str(exc)[:300]}"
+                            )
+                            logger.warning(
+                                "SCHEDULED_ODDS_CAPTURE_FAILED venue=%s race=%s target=%s error=%s",
+                                venue_no, race_no, target, str(exc)[:240]
+                            )
+                        await asyncio.sleep(0.8)
+                except Exception as exc:
+                    logger.warning("SCHEDULED_ODDS_VENUE_SCAN_FAILED venue=%s error=%s", venue_code, str(exc)[:240])
+        except Exception as exc:
+            logger.warning("SCHEDULED_ODDS_SCAN_FAILED error=%s", str(exc)[:300])
+        await asyncio.sleep(30)
 
 
 @app.on_event("startup")
