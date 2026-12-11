@@ -3749,28 +3749,6 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         race, trifecta_odds = await self._load(
             venue, race_no, race_date=race_date, force_refresh=force_refresh
         )
-        # Attach official racer course-by-course stats for the actual entry course.
-        # Profiles are cached for 24 hours and requests are limited to two at a time.
-        async def enrich_entry_course(boat):
-            if not boat.racer_number or not boat.course_number:
-                return
-            try:
-                profile = await self.get_official_racer_profile(boat.racer_number)
-                course = (profile.get("course") or {}).get(str(boat.course_number)) or {}
-                def as_number(value):
-                    try:
-                        return float(str(value).replace("%", "").strip())
-                    except (TypeError, ValueError):
-                        return None
-                boat.entry_course_top3_rate = as_number(course.get("top3_rate"))
-                boat.entry_course_average_st = as_number(course.get("average_st"))
-                boat.entry_course_start_order = as_number(course.get("start_order"))
-            except Exception as exc:
-                logger.info("RACER_COURSE_PROFILE_UNAVAILABLE racer=%s error=%s",
-                            boat.racer_number, type(exc).__name__)
-
-        await asyncio.gather(*(enrich_entry_course(boat) for boat in race.boats))
-
         # Prefer the already-loaded structured feed. Only request BOATERS HTML
         # when the feed is missing a whole category; a 403 opens a per-process
         # circuit breaker so the same blocked host is not hammered every scan.
@@ -3869,6 +3847,28 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 boat.weight = fallback.get("weight")
             if boat.tilt_adjustment is None:
                 boat.tilt_adjustment = fallback.get("tilt_adjustment")
+
+        # Attach official course-by-course stats after the entry course is known.
+        # Profiles are cached for 24 hours and requests are limited to two at a time.
+        async def enrich_entry_course(boat):
+            if not boat.racer_number or not boat.course_number:
+                return
+            try:
+                profile = await self.get_official_racer_profile(boat.racer_number)
+                course = (profile.get("course") or {}).get(str(boat.course_number)) or {}
+                def as_number(value):
+                    try:
+                        return float(str(value).replace("%", "").strip())
+                    except (TypeError, ValueError):
+                        return None
+                boat.entry_course_top3_rate = as_number(course.get("top3_rate"))
+                boat.entry_course_average_st = as_number(course.get("average_st"))
+                boat.entry_course_start_order = as_number(course.get("start_order"))
+            except Exception as exc:
+                logger.info("RACER_COURSE_PROFILE_UNAVAILABLE racer=%s error=%s",
+                            boat.racer_number, type(exc).__name__)
+
+        await asyncio.gather(*(enrich_entry_course(boat) for boat in race.boats))
         preview = {}
         fallback_preview_available = any(
             boat.exhibition_time is not None
