@@ -73,8 +73,10 @@ def _parse_race_deadline(value, today):
 async def _auto_prediction_worker():
     """Capture each race before its ticket deadline, then import the day's results."""
     global _auto_prediction_last_import_date
+    logger.info("AUTO_PREDICTION_WORKER_STARTED")
     while True:
         now = datetime.now(_AUTO_TZ)
+        logger.info("AUTO_PREDICTION_SCAN_STARTED date=%s", now.strftime("%Y%m%d"))
         date_key = now.strftime("%Y%m%d")
         auto_prediction_status.update({
             "running": True, "date": date_key, "last_scan_at": now.isoformat(timespec="seconds"),
@@ -224,6 +226,13 @@ async def _auto_prediction_worker():
             auto_prediction_status["errors"].append(
                 "全体スキャン：" + type(exc).__name__ + ": " + str(exc)[:180]
             )
+            logger.exception("AUTO_PREDICTION_SCAN_FAILED date=%s", date_key)
+        logger.info(
+            "AUTO_PREDICTION_SCAN_FINISHED date=%s venues=%s/%s saved=%s already_saved=%s results_fetched=%s errors=%s",
+            date_key, auto_prediction_status.get("venues_checked"), auto_prediction_status.get("venues_total"),
+            auto_prediction_status.get("predictions_saved"), auto_prediction_status.get("already_saved"),
+            auto_prediction_status.get("results_fetched"), len(auto_prediction_status.get("errors") or []),
+        )
         await asyncio.sleep(180)
 
 
@@ -231,6 +240,7 @@ async def _auto_prediction_worker():
 async def start_auto_prediction_worker():
     global _auto_prediction_task
     if _auto_prediction_task is None or _auto_prediction_task.done():
+        logger.info("AUTO_PREDICTION_WORKER_SCHEDULED")
         _auto_prediction_task = asyncio.create_task(_auto_prediction_worker())
 
 
