@@ -45,7 +45,7 @@ _auto_prediction_task = None
 _auto_prediction_last_import_date = None
 auto_prediction_status = {
     "running": False, "date": None, "last_scan_at": None,
-    "venues_checked": 0, "race_items_seen": 0, "result_races_skipped": 0,
+    "venues_checked": 0, "venues_total": 0, "race_items_seen": 0, "result_races_skipped": 0,
     "past_deadline_skipped": 0, "future_races": 0, "scheduled_races_found": 0,
     "races_checked": 0, "predictions_saved": 0, "already_saved": 0,
     "waiting_preview": 0, "unknown_schedule": 0, "race_samples": [], "venue_progress": [], "results_fetched": 0,
@@ -78,7 +78,7 @@ async def _auto_prediction_worker():
         date_key = now.strftime("%Y%m%d")
         auto_prediction_status.update({
             "running": True, "date": date_key, "last_scan_at": now.isoformat(timespec="seconds"),
-            "venues_checked": 0, "race_items_seen": 0, "result_races_skipped": 0,
+            "venues_checked": 0, "venues_total": 0, "race_items_seen": 0, "result_races_skipped": 0,
             "past_deadline_skipped": 0, "future_races": 0, "scheduled_races_found": 0,
             "races_checked": 0, "predictions_saved": 0, "already_saved": 0,
             "waiting_preview": 0, "unknown_schedule": 0, "race_samples": [], "venue_progress": [], "results_fetched": 0,
@@ -87,6 +87,11 @@ async def _auto_prediction_worker():
         try:
             venue_data = await provider.get_today_venues(date_key)
             venues = venue_data.get("venues") or {}
+            auto_prediction_status["venues_total"] = sum(
+                1 for code, info in venues.items()
+                if str(code).isdigit() and int(code) in range(1, 25)
+                and str((info or {}).get("status")) != "終了"
+            )
             for venue_code, venue_info in venues.items():
                 try:
                     venue_no = int(venue_code)
