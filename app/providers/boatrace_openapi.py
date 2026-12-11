@@ -3248,38 +3248,38 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             return match.group(1).strip() if match else None
         profile = {
             "racer_number": number,
-            "name": pick(r"##?\\s*(.+?)（"),
-            "birth_date": pick(r"生年月日\\s*(\\d{4}/\\d{2}/\\d{2})"),
-            "height_cm": pick(r"身長\\s*(\\d+)cm"),
-            "weight_kg": pick(r"体重\\s*(\\d+)kg"),
-            "blood_type": pick(r"血液型\\s*([ABO]+型)"),
-            "branch": pick(r"支部\\s*([ぁ-んァ-ン一-龥]+)"),
-            "hometown": pick(r"出身地\\s*([ぁ-んァ-ン一-龥]+)"),
-            "期": pick(r"登録期\\s*(\\d+期)"),
-            "grade": pick(r"級別\\s*(A1|A2|B1|B2)級"),
+            "name": pick(r"##?\s*(.+?)（"),
+            "birth_date": pick(r"生年月日\s*(\d{4}/\d{2}/\d{2})"),
+            "height_cm": pick(r"身長\s*(\d+)cm"),
+            "weight_kg": pick(r"体重\s*(\d+)kg"),
+            "blood_type": pick(r"血液型\s*([ABO]+型)"),
+            "branch": pick(r"支部\s*([ぁ-んァ-ン一-龥]+)"),
+            "hometown": pick(r"出身地\s*([ぁ-んァ-ン一-龥]+)"),
+            "期": pick(r"登録期\s*(\d+期)"),
+            "grade": pick(r"級別\s*(A1|A2|B1|B2)級"),
             "source": "BOAT RACE公式",
             "source_urls": list(urls.values()),
         }
-        period = pick(r"集計期間：\\s*([0-9/]+-[0-9/]+)")
+        period = pick(r"集計期間：\s*([0-9/]+-[0-9/]+)")
         def metric(label, pattern):
             value = pick(pattern)
             return value
         profile["season"] = {
             "period": period,
-            "win_rate": metric("勝率", r"勝率\\s*([0-9]+\\.[0-9]+)"),
-            "top2_rate": metric("2連対率", r"2連対率\\s*([0-9]+\\.[0-9]+)%"),
-            "top3_rate": metric("3連対率", r"3連対率\\s*([0-9]+\\.[0-9]+)%"),
-            "starts": metric("出走回数", r"出走回数\\s*(\\d+)回"),
-            "podiums": metric("優出回数", r"優出回数\\s*(\\d+)回"),
-            "wins": metric("優勝回数", r"優勝回数\\s*(\\d+)回"),
-            "average_st": metric("平均ST", r"平均スタートタイミング\\s*([0-9]+\\.[0-9]+)"),
-            "f_count": metric("F回数", r"フライング回数\\s*(\\d+)回"),
-            "ability": metric("能力指数", r"能力指数\\s*(\\d+)"),
+            "win_rate": metric("勝率", r"勝率\s*([0-9]+\.[0-9]+)"),
+            "top2_rate": metric("2連対率", r"2連対率\s*([0-9]+\.[0-9]+)%"),
+            "top3_rate": metric("3連対率", r"3連対率\s*([0-9]+\.[0-9]+)%"),
+            "starts": metric("出走回数", r"出走回数\s*(\d+)回"),
+            "podiums": metric("優出回数", r"優出回数\s*(\d+)回"),
+            "wins": metric("優勝回数", r"優勝回数\s*(\d+)回"),
+            "average_st": metric("平均ST", r"平均スタートタイミング\s*([0-9]+\.[0-9]+)"),
+            "f_count": metric("F回数", r"フライング回数\s*(\d+)回"),
+            "ability": metric("能力指数", r"能力指数\s*(\d+)"),
         }
         course_rows = {}
         for lane in range(1, 7):
-            rate = re.search(rf"(?:^|\\s){lane}\\s+([0-9]+\\.[0-9]+)%", course_text)
-            st = re.search(rf"(?:^|\\s){lane}\\s+.*?([0-9]\\.[0-9]+)\\s+(?:[0-9]\\.[0-9]+)?\\s*$", course_text)
+            rate = re.search(rf"(?:^|\s){lane}\s+([0-9]+\.[0-9]+)%", course_text)
+            st = re.search(rf"(?:^|\s){lane}\s+.*?([0-9]\.[0-9]+)\s+(?:[0-9]\.[0-9]+)?\s*$", course_text)
             course_rows[str(lane)] = {"entry_rate": rate.group(1) if rate else None}
         profile["course"] = course_rows
         if not profile["grade"]:
