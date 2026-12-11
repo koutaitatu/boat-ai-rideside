@@ -3557,7 +3557,15 @@ function renderDailyAuditDashboard(data,selectedDate){
   const title=document.createElement('strong');title.textContent=venueName+' '+item.race_no+'R';title.style.cssText='display:block;font-size:14px;color:#172033';
   const result=document.createElement('div');result.textContent=payout.combo+' ／ '+payout.payout.toLocaleString('ja-JP')+'円（'+payout.odds.toFixed(1)+'倍）'+(payout.popularity?' ／ '+payout.popularity+'番人気':' ／ 人気順位未取得');result.style.cssText='margin-top:4px;font-size:14px;font-weight:800;color:#9a4d00;overflow-wrap:anywhere';
   const tag=document.createElement('div');tag.textContent='万舟';tag.style.cssText='margin-top:5px;font-size:11px;font-weight:700;color:#9a4d00';
-  card.append(title,result,tag);manboatList.append(card);
+  const aiTag=document.createElement('div');
+  if(item.rideside_hit===true){
+   aiTag.textContent='★ KRESTIVA AI予想的中！';
+   aiTag.style.cssText='display:inline-block;margin-top:7px;padding:5px 9px;border-radius:7px;background:#dcfce7;color:#166534;font-size:12px;font-weight:900';
+  }else{
+   aiTag.textContent='AI予想では未的中';
+   aiTag.style.cssText='display:inline-block;margin-top:7px;padding:5px 9px;border-radius:7px;background:#f1f5f9;color:#64748b;font-size:11px;font-weight:700';
+  }
+  card.append(title,result,tag,aiTag);manboatList.append(card);
  });
  const manboatDetails=document.createElement('details');manboatDetails.style.cssText='margin:8px 0 14px;border:1px solid #f1d6a5;border-radius:12px;background:#fffaf0;padding:10px 12px';
  const manboatSummary=document.createElement('summary');manboatSummary.textContent='万舟レースを一覧表示（'+manboats.length+'件）';manboatSummary.style.cssText='cursor:pointer;font-weight:800;color:#9a4d00;line-height:1.5';
