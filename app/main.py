@@ -147,7 +147,7 @@ async def _auto_prediction_worker():
                             continue
                         venue_progress["preview_ready"] += 1
                         auto_prediction_status["races_checked"] += 1
-                        if provider.has_saved_prediction(date_key, str(venue_no), race_no):
+                        if await asyncio.to_thread(provider.has_saved_prediction, date_key, str(venue_no), race_no):
                             auto_prediction_status["already_saved"] += 1
                             venue_progress["already_saved"] += 1
                             continue
@@ -169,7 +169,8 @@ async def _auto_prediction_worker():
                             has_signal = bool(ranking) and ranking[0]["score"] != ranking[-1]["score"]
                             scenarios = estimate_race_scenarios(race.boats, ranking) if has_signal else None
                             heads = [row["boat"] for row in ranking[:2]] if has_signal else []
-                            saved = provider.save_race_prediction(
+                            saved = await asyncio.to_thread(
+                                provider.save_race_prediction,
                                 race, ranking, scenarios, heads=heads,
                                 feature_evidence=_build_feature_evidence(race, ranking),
                                 prediction_source="auto",
