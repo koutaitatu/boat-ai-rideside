@@ -2,7 +2,9 @@ import asyncio
 
 import pytest
 
-from app.providers.boatrace_openapi import (\n    BoatRaceOpenAPIProvider, _BoatersTableParser, _OfficialPayoutTableParser,\n)
+from app.providers.boatrace_openapi import (
+    BoatRaceOpenAPIProvider, _BoatersTableParser, _OfficialPayoutTableParser,
+)
 
 
 class _Result:
