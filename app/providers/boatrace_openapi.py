@@ -2057,6 +2057,17 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
 
         fetched = 0
         reevaluated_saved_results = 0
+        diagnostics = {
+            "pending_rows": len(rows),
+            "saved_result_present": 0,
+            "saved_result_json_invalid": 0,
+            "saved_result_order_missing": 0,
+            "saved_result_evaluation_failed": 0,
+            "archive_result_missing": 0,
+            "archive_result_invalid": 0,
+            "archive_saved": 0,
+            "archive_fetch_failed": 0,
+        }
         checked_dates = set()
         for row_date, venue_code, race_no, saved_result_json in rows:
             race_date = str(row_date or "").strip()
@@ -2077,15 +2088,23 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             # before making another upstream request. This recovers rows where the
             # result was saved successfully but its evaluation was not.
             if saved_result_json:
+                diagnostics["saved_result_present"] += 1
                 try:
                     saved_result_data = json.loads(saved_result_json)
                 except (TypeError, ValueError, json.JSONDecodeError):
                     saved_result_data = None
-                if isinstance(saved_result_data, dict) and self._evaluate_saved_prediction(
-                    race_date, str(venue_code), race_number, saved_result_data
-                ):
-                    reevaluated_saved_results += 1
-                    continue
+                    diagnostics["saved_result_json_invalid"] += 1
+                if isinstance(saved_result_data, dict):
+                    actual_from_saved = self._extract_actual_order(saved_result_data)
+                    if not actual_from_saved or len(actual_from_saved) < 3:
+                        diagnostics["saved_result_order_missing"] += 1
+                    elif self._evaluate_saved_prediction(
+                        race_date, str(venue_code), race_number, saved_result_data
+                    ):
+                        reevaluated_saved_results += 1
+                        continue
+                    else:
+                        diagnostics["saved_result_evaluation_failed"] += 1
 
             if race_date not in checked_dates:
                 checked_dates.add(race_date)
@@ -2099,6 +2118,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                         "loaded_at": monotonic(),
                     }
                 except (httpx.HTTPError, ValueError, TypeError):
+                    diagnostics["archive_fetch_failed"] += 1
                     continue
             archive = self._results_payload_cache.get(race_date, {}).get("payload") or {}
             stadiums = ((archive.get("programs") or {}).get("stadiums") or {})
@@ -2107,9 +2127,11 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             race = races.get(str(race_number)) or {}
             result = race.get("result") if isinstance(race, dict) else None
             if not isinstance(result, dict):
+                diagnostics["archive_result_missing"] += 1
                 continue
             racers = result.get("racers") or {}
             if not isinstance(racers, (dict, list)):
+                diagnostics["archive_result_invalid"] += 1
                 continue
             result_data = {
                 "result": result,
@@ -2119,10 +2141,16 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             if actual and len(actual) >= 3:
                 if self._save_race_result(race_date, str(venue_code), race_number, result_data):
                     fetched += 1
+                    diagnostics["archive_saved"] += 1
+                else:
+                    diagnostics["saved_result_evaluation_failed"] += 1
+            else:
+                diagnostics["archive_result_invalid"] += 1
         return {
             "fetched": fetched,
             "reevaluated_saved_results": reevaluated_saved_results,
             "checked_dates": len(checked_dates),
+            "diagnostics": diagnostics,
             "source": "Boatrace Open API Results v3",
             "note": "保存済み結果の再検証を先に行い、不足分は結果v3から取得しました。",
         }
