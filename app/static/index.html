@@ -92,9 +92,21 @@ body.venue-picker-open{overflow:hidden}
 .preview-time-legend i{display:inline-block;width:12px;height:12px;border-radius:3px}
 .preview-lane{font-weight:700}
 .preview-note{font-size:12px;color:#667085;line-height:1.5}
-.ai-quick-nav{position:relative;top:auto;z-index:1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;overflow:visible;padding:8px 6px;margin:0 0 10px;background:#f4f6fa;border:1px solid #dce5ef;border-radius:12px;box-shadow:0 2px 6px rgba(16,24,40,.06);box-sizing:border-box}.ai-quick-nav button{width:100%;min-width:0;max-width:100%;box-sizing:border-box;padding:10px 6px;font-size:13px;white-space:normal;line-height:1.25}#boatsSection,#previewSection,#predictionResultSection{scroll-margin-top:100px}#boatsSection summary{list-style:none}#boatsSection summary::-webkit-details-marker{display:none}#boatsSection summary:after{content:"＋";float:right;color:#175cd3;font-weight:800}#boatsSection details[open] summary:after{content:"−"}.main-tabs{position:sticky;top:0;z-index:100;background:rgba(244,246,250,.96);backdrop-filter:blur(10px);display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px;padding:9px 0;margin:0 0 10px;width:100%;max-width:100%;min-width:0;box-sizing:border-box;overflow:hidden}
+.ai-quick-nav{position:relative;top:auto;z-index:1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;overflow:visible;padding:8px 6px;margin:0 0 10px;background:#f4f6fa;border:1px solid #dce5ef;border-radius:12px;box-shadow:0 2px 6px rgba(16,24,40,.06);box-sizing:border-box}.ai-quick-nav button{width:100%;min-width:0;max-width:100%;box-sizing:border-box;padding:10px 6px;font-size:13px;white-space:normal;line-height:1.25}#boatsSection,#previewSection,#predictionResultSection{scroll-margin-top:100px}#boatsSection summary{list-style:none}#boatsSection summary::-webkit-details-marker{display:none}#boatsSection summary:after{content:"＋";float:right;color:#175cd3;font-weight:800}#boatsSection details[open] summary:after{content:"−"}.main-tabs{position:sticky;top:0;z-index:100;background:rgba(244,246,250,.96);backdrop-filter:blur(10px);display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;padding:9px 0;margin:0 0 10px;width:100%;max-width:100%;min-width:0;box-sizing:border-box;overflow:hidden}
 .main-tab{background:#e8eef8;color:#17417e;padding:11px 2px;border:1px solid #d3deee;border-radius:10px;font-size:clamp(10px,3.2vw,14px);min-width:0;width:100%;max-width:100%;box-sizing:border-box;white-space:nowrap;letter-spacing:-.04em;overflow:hidden;text-overflow:clip}
 .main-tab.active{background:#175cd3;color:#fff;border-color:#175cd3}
+.dashboard-hero{background:linear-gradient(135deg,#101827,#243958);color:#f7f0df;border:1px solid #9c7b3e;border-radius:16px;padding:17px;margin:0 0 12px;box-shadow:0 8px 22px rgba(16,24,40,.14)}
+.dashboard-hero h2{margin:0 0 5px;font-size:21px;color:#f4d58b}.dashboard-hero p{margin:0;color:#d7e0ef;font-size:13px;line-height:1.5}
+.dashboard-head{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 10px}
+.dashboard-kpis{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin:12px 0}
+.dashboard-kpi{background:#fff;border:1px solid #dce4ef;border-radius:12px;padding:13px;min-width:0}
+.dashboard-kpi small{display:block;color:#64748b;font-size:12px}.dashboard-kpi strong{display:block;color:#102a56;font-size:24px;line-height:1.25;margin-top:4px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.dashboard-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0}
+.dashboard-actions button{width:100%;min-height:48px;padding:10px 8px;white-space:normal;line-height:1.3}
+.dashboard-status{background:#f8fafc;border:1px solid #dbe3ef;border-radius:11px;padding:12px;font-size:13px;line-height:1.65;overflow-wrap:anywhere}
+.dashboard-status strong{color:#123b78}
+@media(min-width:700px){.dashboard-kpis{grid-template-columns:repeat(4,minmax(0,1fr))}.dashboard-actions{grid-template-columns:repeat(4,minmax(0,1fr))}}
+
 [data-panel][hidden]{display:none!important}
 .race-pagination{display:flex;align-items:center;justify-content:center;gap:7px;flex-wrap:wrap;margin:12px 0 4px}
 .race-pagination button{min-width:42px;padding:9px 12px}
@@ -574,7 +586,30 @@ body.venue-picker-open{overflow:hidden}
 <path d="M90 300 C55 140 175 38 350 44 C470 48 550 82 630 120" fill="none" stroke="url(#gold)" stroke-width="4" opacity=".9"/><path d="M190 92 L290 92 L245 205 L390 92 L510 92 L350 230 L510 330 L390 330 L260 245 L205 330 L100 330 L235 200 Z" fill="url(#gold)" stroke="#fff0c3" stroke-width="3"/>
 <path d="M620 183 Q655 135 720 137 Q757 139 780 175 L758 205 L706 211 L666 232 L613 219 Z" fill="url(#gold)" stroke="#fff0c3" stroke-width="3"/><path d="M700 153 Q701 111 744 104 Q786 103 798 145 L788 185 L756 201 L720 184 Z" fill="url(#gold)" stroke="#fff5d9" stroke-width="3"/><path d="M723 121 Q754 106 782 136" fill="none" stroke="#fff9e8" stroke-width="5" stroke-linecap="round"/><path d="M656 201 L625 235 L592 239" fill="none" stroke="#c99a4e" stroke-width="15" stroke-linecap="round"/>
 <path d="M500 250 Q610 208 735 211 L900 235 L955 256 L913 278 Q790 304 655 292 L540 275 Z" fill="url(#silver)" stroke="#fff" stroke-width="5"/><path d="M538 251 Q680 222 850 247" fill="none" stroke="#fff" stroke-width="4"/><path d="M545 276 Q730 314 914 279" fill="none" stroke="#71859d" stroke-width="3"/><path d="M612 287 Q485 330 365 316 M642 300 Q530 355 410 348 M700 305 Q590 371 495 366" fill="none" stroke="url(#water)" stroke-width="9" stroke-linecap="round"/><path d="M575 227 Q540 200 520 219 M558 244 Q523 228 500 243" fill="none" stroke="#f6fbff" stroke-width="5" stroke-linecap="round"/><g fill="#fff"><circle cx="523" cy="198" r="4"/><circle cx="500" cy="214" r="3"/><circle cx="482" cy="235" r="2.5"/><circle cx="545" cy="205" r="2"/></g><path d="M90 385 H910" stroke="#b58a47" stroke-width="2" opacity=".65"/><text x="500" y="435" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-size="76" font-weight="bold" letter-spacing="8" fill="url(#gold)">KRESTIVA <tspan fill="#e7edf7">AI</tspan></text></svg></div><p class="muted">全国24場・全12R対応 / ボートレース予想支援</p><details class="brand-data-details"><summary>データについて</summary><div class="brand-data-body"><div class="status">当日データは非公式APIから取得します。更新遅延・欠損があるため、必ず公式情報と照合してください。</div><p class="muted">データ提供：<a href="https://boatraceopenapi.github.io/" target="_blank" rel="noopener">Boatrace Open API（非公式）</a></p><p class="muted">当地勝率・ボート2連率も出走表から取得。選手個人のコース別成績は別途取得が必要です。</p></div></details></div>
-<nav class="main-tabs" aria-label="画面切り替え"><button type="button" class="main-tab active" data-tab="race" onclick="switchMainTab('race')">レース</button><button type="button" class="main-tab" data-tab="ai" onclick="switchMainTab('ai')">AI予想</button><button type="button" class="main-tab" data-tab="odds" onclick="switchMainTab('odds')">オッズ</button><button type="button" class="main-tab" data-tab="audit" onclick="switchMainTab('audit')">検証</button><button type="button" class="main-tab" data-tab="funds" onclick="switchMainTab(&quot;funds&quot;)">資金配分</button></nav>
+<nav class="main-tabs" aria-label="画面切り替え"><button type="button" class="main-tab active" data-tab="home" onclick="switchMainTab('home')">ホーム</button><button type="button" class="main-tab" data-tab="race" onclick="switchMainTab('race')">レース</button><button type="button" class="main-tab" data-tab="ai" onclick="switchMainTab('ai')">AI予想</button><button type="button" class="main-tab" data-tab="odds" onclick="switchMainTab('odds')">オッズ</button><button type="button" class="main-tab" data-tab="audit" onclick="switchMainTab('audit')">検証</button><button type="button" class="main-tab" data-tab="funds" onclick="switchMainTab(&quot;funds&quot;)">資金配分</button></nav>
+<section class="card" data-panel="home" id="homeDashboard">
+ <div class="dashboard-hero"><h2>KRESTIVA AI Dashboard</h2><p>全国24場・全12Rを対象に、予想・オッズ・結果の状況をまとめて確認。</p></div>
+ <div class="dashboard-head"><div><h2 style="margin:0">本日の全体状況</h2><p class="muted" id="dashboardDate" style="margin:3px 0 0">データを読み込み中…</p></div><button type="button" class="secondary" id="dashboardRefreshButton" onclick="loadHomeDashboard(true)">状況を更新</button></div>
+ <div class="dashboard-kpis">
+  <div class="dashboard-kpi"><small>全レース台帳</small><strong id="dashboardRaces">—</strong></div>
+  <div class="dashboard-kpi"><small>AI予想保存</small><strong id="dashboardPredictions">—</strong></div>
+  <div class="dashboard-kpi"><small>結果保存</small><strong id="dashboardResults">—</strong></div>
+  <div class="dashboard-kpi"><small>結果照合済み</small><strong id="dashboardEvaluated">—</strong></div>
+  <div class="dashboard-kpi"><small>オッズ保存レース</small><strong id="dashboardOdds">—</strong></div>
+  <div class="dashboard-kpi"><small>RIDE SIDE的中率</small><strong id="dashboardHitRate">—</strong></div>
+  <div class="dashboard-kpi"><small>確認した開催場</small><strong id="dashboardVenues">—</strong></div>
+  <div class="dashboard-kpi"><small>取得エラー</small><strong id="dashboardErrors">—</strong></div>
+ </div>
+ <h3 style="margin:16px 0 8px">クイックアクセス</h3>
+ <div class="dashboard-actions">
+  <button type="button" class="primary" onclick="switchMainTab('race')">レース一覧を見る</button>
+  <button type="button" class="secondary" onclick="switchMainTab('ai')">AI予想を作成</button>
+  <button type="button" class="secondary" onclick="switchMainTab('odds')">オッズを確認</button>
+  <button type="button" class="secondary" onclick="switchMainTab('audit')">検証・取得状況</button>
+  <button type="button" class="secondary" onclick="switchMainTab('funds')">資金配分を確認</button>
+ </div>
+ <div class="dashboard-status" id="dashboardStatus" aria-live="polite">自動保存状況を取得しています…</div>
+</section>
 <div class="card" data-panel="funds" hidden><h2>1レース資金配分</h2><p class="muted">1レースごとの買い目金額と払戻を記録します。</p><button type="button" onclick="saveFundRace()" style="width:100%;margin:8px 0 16px;padding:16px;font-size:18px;font-weight:800;background:#2563eb;color:#fff;border:0;border-radius:12px">このレースを保存</button><label>日付<input id="fundDate" type="date"></label><label>競艇場<select id="fundVenue"></select></label><label>レース<input id="fundRace" type="number" min="1" max="12" value="1"></label><label>合成オッズ<input id="fundOdds" type="number" step="0.01"></label><h3>KRESTIVA AI予想を反映</h3><p class="muted">AI予想タブで作成した最新の買い目を読み込み、予算に合わせて均等配分できます。金額は保存前に自由に変更できます。</p><label>このレースの予算（円）<input id="fundBudget" type="number" min="100" step="100" placeholder="例 5000"></label><div class="fund-action-buttons"><button type="button" class="secondary" onclick="importRideSideToFunds()">KRESTIVA AI予想を読み込む</button><button type="button" class="secondary" onclick="distributeFundBudget()">予算を均等配分</button></div>
 <div class="fund-action-buttons"><button type="button" class="secondary" onclick="importOddsMemoToFunds()">買い目メモを金額ごと読み込む</button></div><h3>買い目ごとの金額</h3><div id="fundOddsTimePanel" style="margin:8px 0;padding:10px 12px;border-radius:12px;background:#edf3fb;line-height:1.8" aria-live="polite"><div id="fundLiveOddsAt">KRESTIVA AI受信時刻：未取得</div><div id="fundSourceUpdatedAt">BOATERS配信元更新時刻：未確認</div><div id="fundClosingOddsAt">締切時保存時刻：未取得</div><div id="fundOddsPhase">使用中：未確認</div></div><p id="fundOddsAutoStatus" class="muted" aria-live="polite">資金配分タブを開くと30秒ごとに最新オッズを確認します。購入金額は自動変更しません。</p><div id="fundRows"></div><button type="button" class="secondary" onclick="addFundRow()">＋買い目追加</button><p>購入合計：<strong id="fundStakeTotal">0円</strong></p><label>払戻総額<input id="fundPayout" type="number" min="0" value="0"></label><label style="display:flex;align-items:center;gap:8px;margin:10px 0"><input id="fundTestRecord" type="checkbox" style="width:auto">テスト記録（実購入・回収率に含めない）</label><label style="display:flex;align-items:center;gap:8px;margin:10px 0"><input id="fundSettled" type="checkbox" style="width:auto">結果確定済み（手動精算）</label><p>このレースの収支：<strong id="fundNet">0円</strong></p><button type="button" onclick="saveFundRace()">このレースを保存</button><hr><h3>本日のトータル収支</h3><p class="muted">終了レースの結果は、レース一覧タブで約5分ごとに自動確認します（KRESTIVA AIを開いている間）。公開結果と買い目が照合できた記録のみ払戻・収支へ反映し、未公開・不明な結果は確定しません。</p><label>集計日<input id="fundSummaryDate" type="date"></label><div id="fundDailySummary"></div><div id="fundDailyRows"></div><button type="button" class="secondary" onclick="exportLocalBets()">CSV出力</button></div>
 <div class="card" data-panel="race"><h2>レース情報</h2>
@@ -1072,6 +1107,47 @@ async function autoLoadOddsWithRetry(){
     oddsAutoRetryInProgress=false;
   }
 }
+async function loadHomeDashboard(force=false){
+ const dateNode=document.getElementById('dashboardDate');
+ const statusNode=document.getElementById('dashboardStatus');
+ const refresh=document.getElementById('dashboardRefreshButton');
+ if(!statusNode)return;
+ if(refresh){refresh.disabled=true;refresh.textContent='更新中…';}
+ statusNode.textContent='全国24場の自動保存状況を確認しています…';
+ try{
+  const response=await fetch('/api/auto-prediction/status',{cache:'no-store'});
+  const data=await response.json();
+  if(!response.ok)throw new Error(data.detail||('HTTP '+response.status));
+  const daily=data.daily_database_counts||{};
+  const coverage=data.daily_data_coverage||{};
+  const set=(id,value)=>{const node=document.getElementById(id);if(node)node.textContent=value;};
+  const fmt=value=>Number.isFinite(Number(value))?Number(value).toLocaleString('ja-JP'):'—';
+  const date=data.date||daily.date||'本日';
+  if(dateNode)dateNode.textContent=date+' ／ 最終巡回 '+(data.last_scan_at||data.last_scan||'未確認');
+  set('dashboardRaces',fmt(data.race_items_seen));
+  set('dashboardPredictions',fmt(daily.predictions_saved??coverage.predictions));
+  set('dashboardResults',fmt(daily.results_saved??coverage.results));
+  set('dashboardEvaluated',fmt(daily.evaluated??coverage.evaluations));
+  set('dashboardOdds',fmt(coverage.odds_snapshots));
+  set('dashboardHitRate',daily.rideside_hit_rate==null?'—':daily.rideside_hit_rate+'%');
+  set('dashboardVenues',fmt(data.venues_checked)+' / 24');
+  const errors=Number(data.errors||0)+Number((coverage.odds_failures||[]).length||0);
+  set('dashboardErrors',fmt(errors));
+  const lines=[
+   '<strong>自動巡回：</strong>'+(data.running?'稼働中':'状態確認中'),
+   '<strong>予想：</strong>'+fmt(daily.predictions_saved??coverage.predictions)+'件（自動 '+fmt(daily.auto_predictions_saved??coverage.auto_predictions)+'件）',
+   '<strong>結果照合待ち：</strong>'+fmt(daily.awaiting_evaluation??coverage.results_without_evaluation)+'件',
+   '<strong>オッズ：</strong>T-10 成功 '+fmt(coverage.odds_t10_success)+' / '+fmt(coverage.odds_t10_attempted)+'回、T-5 成功 '+fmt(coverage.odds_t5_success)+' / '+fmt(coverage.odds_t5_attempted)+'回',
+   '<strong>最終確認：</strong>'+(data.last_result_check_at||'未確認')
+  ];
+  if(coverage.error)lines.push('<strong>監査エラー：</strong>'+String(coverage.error).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])));
+  statusNode.innerHTML=lines.join('<br>');
+ }catch(error){
+  statusNode.textContent='ダッシュボードの取得に失敗しました：'+(error?.message||String(error));
+ }finally{
+  if(refresh){refresh.disabled=false;refresh.textContent='状況を更新';}
+ }
+}
 function switchMainTab(name){
   document.querySelectorAll(".main-tab").forEach(button=>button.classList.toggle("active",button.dataset.tab===name));
   document.querySelectorAll("[data-panel]").forEach(panel=>{panel.hidden=panel.dataset.panel!==name});
@@ -1079,6 +1155,7 @@ function switchMainTab(name){
   if(fundOddsRefreshTimer){clearInterval(fundOddsRefreshTimer);fundOddsRefreshTimer=null;}
   if(name!=="ai")stopAiPreviewAutoRefresh();
   if(name==="ai")syncAiPreviewAutoRefresh();
+  if(name==="home")loadHomeDashboard();
   if(name==="odds"){
     // Automatically load the Safari snapshot on tab entry, retrying briefly
     // in case the just-opened AI tab reaches the server before persistence is visible.
