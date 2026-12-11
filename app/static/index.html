@@ -3845,6 +3845,7 @@ async function loadPredictionAudit(){
   const dateKey=selectedDate.replaceAll('-','');
   if(button){button.disabled=true;button.textContent='更新中…';}
   target.textContent='検証更新を開始しています…\\n既存の保存データは変更せず、結果の照合状況を確認します。';
+  let lastRepairStatus=null;
   try{
     const start=await fetch('/api/history/audit/summary?limit=288&race_date='+encodeURIComponent(dateKey)+'&ts='+Date.now(),{cache:'no-store'});
     const started=await start.json();
@@ -3853,6 +3854,7 @@ async function loadPredictionAudit(){
       const response=await fetch('/api/history/audit/repair/status?race_date='+encodeURIComponent(dateKey)+'&ts='+Date.now(),{cache:'no-store'});
       const status=await response.json();
       if(!response.ok)throw new Error(status.detail||'更新状況を取得できませんでした');
+      lastRepairStatus=status;
       const stage=status.stage||'starting';
       const stageLabel={starting:'開始中',boaters:'BOATERS結果を確認中',official_archive:'公式結果アーカイブを照合中',finished:'照合完了',failed:'更新エラー',not_started:'未開始'}[stage]||stage;
       target.textContent='検証更新中：'+stageLabel+'\\nBOATERS取得：'+Number(status.boaters_fetched||0)+'件（公開待ち '+Number(status.boaters_not_published||0)+'／解析不可 '+Number(status.boaters_parse_empty||0)+'／通信エラー '+Number(status.boaters_http_errors||0)+'）\\n公式結果取得：'+Number(status.official_fetched||0)+'件（結果なし '+Number(status.official_missing||0)+'／不正データ '+Number(status.official_invalid||0)+'／取得失敗 '+Number(status.official_fetch_failed||0)+'）';
@@ -3864,6 +3866,17 @@ async function loadPredictionAudit(){
     }
     target.textContent='照合が完了しました。最新の検証結果を読み込んでいます…';
     await _loadPredictionAuditSnapshot();
+    if(lastRepairStatus){
+      const details=[];
+      const add=(label,values)=>{if(Array.isArray(values)&&values.length)details.push(label+'：'+values.join('、'));};
+      add('結果ページ未公開',lastRepairStatus.boaters_not_published_samples);
+      add('開催状況により保留',lastRepairStatus.boaters_in_progress_samples);
+      add('通信エラー',lastRepairStatus.boaters_http_error_samples);
+      add('場コード未対応',lastRepairStatus.boaters_missing_slug_samples);
+      add('着順解析不可',(lastRepairStatus.boaters_parse_samples||[]).map(x=>(x.race||'対象レース')+' '+(x.reason||'')));
+      if(details.length)target.textContent+='\\n\\n取得できなかったレースの内訳\\n'+details.join('\\n');
+      else target.textContent+='\\n\\n個別の取得失敗レースはありません。';
+    }
   }catch(error){
     target.textContent='検証更新エラー：'+(error?.message||String(error));
   }finally{
