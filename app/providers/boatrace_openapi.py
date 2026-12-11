@@ -2657,7 +2657,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         """Compare saved predictions, results, evaluations and odds snapshots for one date."""
         if not self._db_available:
             return {"enabled": False, "date": race_date, "error": "database_unavailable"}
-        if not re.fullmatch(r"^\\d{8}$", str(race_date)):
+        if not re.fullmatch(r"^\d{8}$", str(race_date)):
             raise ValueError("日付はYYYYMMDD形式で指定してください。")
         try:
             datetime.strptime(str(race_date), "%Y%m%d")
