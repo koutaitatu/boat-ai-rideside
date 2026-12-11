@@ -1793,16 +1793,6 @@ def course_shadow_compare(
             ORDER BY race_date
         """).fetchall()
 
-    by_racer_course = {}
-    st_by_race = {}
-    for d, venue, rn, boat_no, racer_no, course, finish, st_raw in history:
-        try:
-            key=(str(d),str(venue).zfill(2),int(rn))
-            st_text=str(st_raw or "").strip().upper()
-            st_value=float(st_text.replace("F","")) if st_text and not st_text.startswith("F") else None
-            st_by_race.setdefault(key,[]).append((int(racer_no),int(course),st_value))
-        except (TypeError,ValueError):
-            continue
     st_ranks={}
     for key,items in st_by_race.items():
         valid=sorted((x for x in items if x[2] is not None),key=lambda x:x[2])
