@@ -772,6 +772,7 @@ async def auto_prediction_health(date: str | None = Query(default=None, pattern=
     status["worker_task_running"] = bool(_auto_prediction_task is not None and not _auto_prediction_task.done())
     status["worker_task_done"] = bool(_auto_prediction_task is not None and _auto_prediction_task.done())
     status["daily_database_counts"] = await asyncio.to_thread(_get_daily_auto_prediction_counts, race_date)
+    status["daily_data_coverage"] = await asyncio.to_thread(provider.get_daily_data_coverage, race_date)
     return status
 
 
