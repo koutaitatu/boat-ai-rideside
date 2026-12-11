@@ -2038,10 +2038,12 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 raise ValueError("日付はYYYYMMDD形式で指定してください。")
             datetime.strptime(str(race_date), "%Y%m%d")
         query = """
-            SELECT p.race_date, p.venue_code, p.race_no
+            SELECT p.race_date, p.venue_code, p.race_no, r.result_json
             FROM race_predictions p
             LEFT JOIN race_evaluations e
               ON e.race_date=p.race_date AND e.venue_code=p.venue_code AND e.race_no=p.race_no
+            LEFT JOIN race_results r
+              ON r.race_date=p.race_date AND r.venue_code=p.venue_code AND r.race_no=p.race_no
             WHERE e.race_no IS NULL
         """
         params = []
@@ -2054,8 +2056,9 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             rows = db.execute(query, params).fetchall()
 
         fetched = 0
+        reevaluated_saved_results = 0
         checked_dates = set()
-        for row_date, venue_code, race_no in rows:
+        for row_date, venue_code, race_no, saved_result_json in rows:
             race_date = str(row_date or "").strip()
             # Only request a results archive for a real calendar date in YYYYMMDD.
             # Legacy/corrupt rows must not turn into malformed upstream URLs.
@@ -2069,6 +2072,21 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 continue
             if venue_number not in range(1, 25) or race_number not in range(1, 13):
                 continue
+
+            # Repair evaluations from result payloads already persisted in the DB
+            # before making another upstream request. This recovers rows where the
+            # result was saved successfully but its evaluation was not.
+            if saved_result_json:
+                try:
+                    saved_result_data = json.loads(saved_result_json)
+                except (TypeError, ValueError, json.JSONDecodeError):
+                    saved_result_data = None
+                if isinstance(saved_result_data, dict) and self._evaluate_saved_prediction(
+                    race_date, str(venue_code), race_number, saved_result_data
+                ):
+                    reevaluated_saved_results += 1
+                    continue
+
             if race_date not in checked_dates:
                 checked_dates.add(race_date)
                 try:
@@ -2103,9 +2121,10 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     fetched += 1
         return {
             "fetched": fetched,
+            "reevaluated_saved_results": reevaluated_saved_results,
             "checked_dates": len(checked_dates),
             "source": "Boatrace Open API Results v3",
-            "note": "結果v3の programs.stadiums.races.result を読み込みました。",
+            "note": "保存済み結果の再検証を先に行い、不足分は結果v3から取得しました。",
         }
 
     def get_prediction_audit(self, limit: int = 50, race_date: str | None = None):
