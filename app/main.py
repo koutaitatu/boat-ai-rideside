@@ -1477,6 +1477,33 @@ async def prediction_audit(
     return status
 
 
+_boaters_audit_repair_status = {"running": False, "last_run": None}
+
+async def _run_boaters_audit_repair(limit: int, race_date: str | None):
+    global _boaters_audit_repair_status
+    _boaters_audit_repair_status = {
+        "running": True, "date": race_date, "limit": limit,
+        "started_at": datetime.now(_AUTO_TZ).isoformat(timespec="seconds"),
+        "last_run": None, "error": None,
+    }
+    try:
+        result = await provider.refresh_boaters_results(limit, race_date)
+        _boaters_audit_repair_status = {
+            "running": False, "date": race_date, "limit": limit,
+            "started_at": _boaters_audit_repair_status.get("started_at"),
+            "finished_at": datetime.now(_AUTO_TZ).isoformat(timespec="seconds"),
+            "last_run": result, "error": None,
+        }
+    except Exception as exc:
+        logger.exception("BOATERS_AUDIT_REPAIR_FAILED date=%s", race_date)
+        _boaters_audit_repair_status = {
+            "running": False, "date": race_date, "limit": limit,
+            "started_at": _boaters_audit_repair_status.get("started_at"),
+            "finished_at": datetime.now(_AUTO_TZ).isoformat(timespec="seconds"),
+            "last_run": None, "error": f"{type(exc).__name__}: {str(exc)[:180]}",
+        }
+
+
 @app.get("/api/history/audit/summary")
 async def prediction_audit_summary(
     background_tasks: BackgroundTasks,
@@ -1489,7 +1516,7 @@ async def prediction_audit_summary(
             datetime.strptime(race_date, "%Y%m%d")
         except ValueError as exc:
             raise HTTPException(status_code=422, detail="検証日はYYYYMMDD形式の実在日を指定してください。") from exc
-    background_tasks.add_task(provider.refresh_boaters_results, min(limit, 50), race_date)
+    background_tasks.add_task(_run_boaters_audit_repair, min(limit, 50), race_date)
     status = await asyncio.to_thread(provider.get_prediction_audit, limit, race_date)
     items = status.get("items") or []
     pending = [item for item in items if item.get("state") != "evaluated"]
@@ -1511,7 +1538,7 @@ async def prediction_audit_summary(
         "samples": sample,
         "boaters_repair": {
             "scheduled": True, "limit": min(limit, 50), "source": "BOATERS",
-            "last_run": getattr(provider, "_boaters_result_refresh_status", None),
+            "last_run": _boaters_audit_repair_status,
         },
         "note": "未評価レースだけを最大8件表示する簡易確認用APIです。BOATERSの確定結果照合をバックグラウンドで開始しました。数分後に再読み込みしてください。"
     }
