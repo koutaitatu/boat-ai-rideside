@@ -677,7 +677,7 @@ def _get_daily_auto_prediction_counts(race_date: str):
 
 
 @app.get("/api/auto-prediction/status")
-async def auto_prediction_health(date: str | None = Query(default=None, pattern=r"^\\d{8}$")):
+async def auto_prediction_health(date: str | None = Query(default=None, pattern=r"^\d{8}$")):
     race_date = date or datetime.now(_AUTO_TZ).strftime("%Y%m%d")
     try:
         datetime.strptime(race_date, "%Y%m%d")
