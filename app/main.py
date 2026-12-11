@@ -992,6 +992,27 @@ async def result_popularity(race_date: str, venue: str, race_no: int):
         raise HTTPException(status_code=502, detail=str(exc)) from exc
 
 
+@app.get("/api/result/import-gamagori-20261211", response_class=HTMLResponse)
+async def import_gamagori_20261211_result():
+    """One-time, narrowly scoped recovery page for the known completed Gamagori 12R result."""
+    page = """<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>蒲郡12R 結果登録</title><body style="font-family:system-ui;padding:24px;max-width:560px;margin:auto">
+    <h2>2026年12月11日 蒲郡12R</h2><p>3連単 <b>1-2-5</b> ／ 払戻 <b>1,440円</b> ／ 6番人気</p>
+    <button id="save" style="font-size:18px;padding:14px 20px">結果をDBに登録して再検証</button><pre id="status" style="white-space:pre-wrap"></pre>
+    <script>
+    document.getElementById('save').onclick=async function(){
+      const b=this; b.disabled=true; b.textContent='登録中…';
+      try {
+        const r=await fetch('/api/result/safari-import',{method:'POST',headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({date:'20261211',venue:7,race_no:12,combination:'1-2-5',payout:1440,popularity:6})});
+        const j=await r.json(); document.getElementById('status').textContent=JSON.stringify(j,null,2);
+        b.textContent=j.result_saved?'DB保存・再検証の受付完了':'受付済み／DB保存未確認';
+      } catch(e) { document.getElementById('status').textContent=String(e); b.disabled=false; b.textContent='もう一度登録'; }
+    };
+    </script></body></html>"""
+    return HTMLResponse(page)
+
+
 @app.post("/api/result/safari-import")
 async def import_safari_result(request: Request):
     """Accept a completed-race payout/popularity explicitly read in the user's Safari tab."""
