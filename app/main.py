@@ -1029,7 +1029,16 @@ async def import_safari_result(request: Request):
         "source": "BOATERS Safari result import",
     }
     provider._result_popularity_cache[key] = saved
+    result_saved = False
     if getattr(provider, "_db_available", False):
+        # Keep the result and evaluate the previously saved prediction.  The
+        # popularity cache alone is not enough for the audit/evaluation tables.
+        try:
+            result_saved = bool(provider._save_race_result(
+                race_date, str(venue), race_no, saved
+            ))
+        except Exception as exc:
+            logger.warning("BOATERS_SAFARI_RESULT_SAVE_FAILED: %s", type(exc).__name__)
         try:
             with provider._db_connect() as db:
                 db.execute("""
@@ -1043,8 +1052,8 @@ async def import_safari_result(request: Request):
                       "BOATERS Safari", datetime.now(ZoneInfo("Asia/Tokyo")).isoformat()))
         except Exception as exc:
             logger.warning("BOATERS_SAFARI_RESULT_CACHE_SAVE_FAILED: %s", type(exc).__name__)
-    return {"accepted": True, "saved": True, "combination": combo,
-            "payout": payout, "popularity": popularity}
+    return {"accepted": True, "saved": result_saved, "result_saved": result_saved,
+            "combination": combo, "payout": payout, "popularity": popularity}
 
 
 @app.post("/api/odds/safari-import")
