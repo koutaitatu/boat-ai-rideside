@@ -1696,8 +1696,14 @@ async def _run_boaters_audit_repair(limit: int, race_date: str | None):
         _boaters_audit_repair_status["stage"] = "official_archive"
         official_result = await provider.refresh_prediction_results_from_archive(limit, race_date=race_date)
         _boaters_audit_repair_status["official"] = official_result
-        _boaters_audit_repair_status["stage"] = "boaters"
-        boaters_result = await provider.refresh_boaters_results(min(limit, 50), race_date)
+        official_diag = official_result.get("diagnostics") or {}
+        pending_after_official = official_diag.get("pending_rows")
+        # BOATERS is a slower fallback; skip it when the official archive resolved every saved race.
+        if pending_after_official == 0:
+            boaters_result = {"fetched": 0, "evaluated": 0, "skipped": True, "reason": "official_archive_complete"}
+        else:
+            _boaters_audit_repair_status["stage"] = "boaters"
+            boaters_result = await provider.refresh_boaters_results(min(limit, 50), race_date)
         _boaters_audit_repair_status = {
             "running": False, "stage": "finished", "date": race_date,
             "started_at": started_at,
