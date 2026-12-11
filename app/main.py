@@ -1500,38 +1500,26 @@ async def prediction_audit_summary(
     limit: int = Query(default=288, ge=1, le=288),
     race_date: str | None = Query(default=None, pattern=r"^\d{8}$"),
 ):
-    """Compact audit summary; detailed race samples are intentionally omitted."""
-    global _boaters_audit_repair_task, _boaters_audit_repair_status
+    """Compact audit summary; refresh missing evaluations from official archive."""
     if race_date is not None:
         try:
             datetime.strptime(race_date, "%Y%m%d")
         except ValueError as exc:
             raise HTTPException(status_code=422, detail="検証日はYYYYMMDD形式の実在日を指定してください。") from exc
-    if _boaters_audit_repair_task is None and (
-        _boaters_audit_repair_status.get("date") != race_date
-        or (_boaters_audit_repair_status.get("last_run") is None and not _boaters_audit_repair_status.get("error"))
-    ):
-        _boaters_audit_repair_task = asyncio.create_task(
-            _run_boaters_audit_repair(min(limit, 50), race_date)
-        )
+    background_tasks.add_task(_refresh_audit_archive_background, limit, race_date)
     audit = await asyncio.to_thread(provider.get_prediction_audit, limit, race_date)
     items = audit.get("items") or []
     pending = sum(1 for item in items if item.get("state") != "evaluated")
-    repair = _boaters_audit_repair_status
-    last = repair.get("last_run") or {}
-    diagnostics = last.get("diagnostics") or {}
     return {
         "date": race_date,
         "total": len(items),
         "evaluated": len(items) - pending,
         "pending": pending,
-        "newly_fetched": last.get("fetched", 0),
-        "newly_evaluated": last.get("evaluated", 0),
-        "repair_running": bool(repair.get("running")),
-        "repair_error": repair.get("error") or (last.get("errors") or [None])[0],
-        "http_errors": diagnostics.get("http_errors", 0),
-        "message": "再取得中です。少し待ってから再読み込みしてください。" if repair.get("running") else "集計結果です。",
+        "refresh_source": "official_results_archive",
+        "refresh_scheduled": True,
+        "message": "公式結果で未検証レースを再照合中。少し待って再読み込みしてください。",
     }
+
 
 @app.get("/api/history/audit/repair/status")
 async def prediction_audit_repair_status(race_date: str | None = Query(default=None, pattern=r"^\d{8}$")):
