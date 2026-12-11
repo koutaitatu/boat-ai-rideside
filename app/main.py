@@ -1760,6 +1760,96 @@ async def _run_historical_prediction_backtest(race_date: str):
         _historical_backtest_status.update({"running": False, "error": f"{type(exc).__name__}: {str(exc)[:250]}"})
 
 
+@app.get("/api/history/course-shadow/compare")
+def course_shadow_compare(
+    race_date: str | None = Query(default=None, pattern=r"^\\d{8}$"),
+):
+    """Compare live and shadow rankings only on saved predictions with stored course evidence and official results."""
+    if race_date is not None:
+        try:
+            datetime.strptime(race_date, "%Y%m%d")
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail="日付はYYYYMMDD形式で指定してください。") from exc
+    if not getattr(provider, "_db_available", False):
+        raise HTTPException(status_code=503, detail="履歴DBに接続できません。")
+    query = """
+        SELECT p.race_date, p.venue_code, p.race_no, p.ranking_json,
+               p.feature_evidence_json, e.actual_order_json
+        FROM race_predictions p
+        JOIN race_evaluations e
+          ON p.race_date=e.race_date AND p.venue_code=e.venue_code AND p.race_no=e.race_no
+    """
+    params = ()
+    if race_date is not None:
+        query += " WHERE p.race_date=?"
+        params = (race_date,)
+    query += " ORDER BY p.race_date, CAST(p.venue_code AS INTEGER), p.race_no"
+    with provider._db_connect() as db:
+        rows = db.execute(query, params).fetchall()
+
+    totals = {
+        "date": race_date or "all",
+        "evaluated_races": 0,
+        "eligible_shadow_races": 0,
+        "excluded_missing_shadow_data": 0,
+        "current": {"head_hits": 0, "candidate_hits": 0, "rideside_hits": 0},
+        "experimental": {"head_hits": 0, "candidate_hits": 0, "rideside_hits": 0},
+    }
+    for row in rows:
+        try:
+            ranking = json.loads(row[3] or "[]")
+            evidence = json.loads(row[4] or "{}")
+            actual = json.loads(row[5] or "[]")
+            if not isinstance(actual, list) or len(actual) < 3:
+                continue
+            current_order = sorted(ranking, key=lambda item: (-float(item.get("score") or 0), int(item["boat"])))
+            experimental_order = sorted(
+                [item for item in ranking if item.get("experimental_score") is not None],
+                key=lambda item: (-float(item["experimental_score"]), int(item["boat"]))
+            )
+            if not current_order:
+                continue
+            totals["evaluated_races"] += 1
+            has_course = any(
+                isinstance(item, dict) and any(
+                    item.get("experimental_course_evidence", {}).get(key) is not None
+                    for key in ("entry_course_top3_rate", "entry_course_average_st", "entry_course_start_order")
+                )
+                for item in evidence.values()
+            )
+            if not has_course or len(experimental_order) != 6:
+                totals["excluded_missing_shadow_data"] += 1
+                continue
+            totals["eligible_shadow_races"] += 1
+            current_heads = [int(item["boat"]) for item in current_order[:2]]
+            experimental_heads = [int(item["boat"]) for item in experimental_order[:2]]
+            actual_head = int(actual[0])
+            actual_ticket = "-".join(str(int(value)) for value in actual[:3])
+            current_tickets = set(candidate_tickets(current_heads))
+            experimental_tickets = set(candidate_tickets(experimental_heads))
+            for key, heads, tickets in (
+                ("current", current_heads, current_tickets),
+                ("experimental", experimental_heads, experimental_tickets),
+            ):
+                totals[key]["head_hits"] += int(heads[0] == actual_head)
+                totals[key]["candidate_hits"] += int(actual_head in heads)
+                totals[key]["rideside_hits"] += int(actual_ticket in tickets)
+        except (TypeError, ValueError, KeyError, AttributeError):
+            totals["excluded_missing_shadow_data"] += 1
+
+    for key in ("current", "experimental"):
+        metrics = totals[key]
+        n = totals["eligible_shadow_races"]
+        metrics["head_hit_rate"] = round(metrics["head_hits"] * 100 / n, 1) if n else None
+        metrics["candidate_hit_rate"] = round(metrics["candidate_hits"] * 100 / n, 1) if n else None
+        metrics["rideside_hit_rate"] = round(metrics["rideside_hits"] * 100 / n, 1) if n else None
+    totals["note"] = (
+        "保存済み予想時点の実験用コース成績と公式結果が両方あるレースだけを比較。"
+        "コース成績が保存されていない過去レースは除外。ROIは購入額・オッズ履歴が揃わないため算出していません。"
+    )
+    return totals
+
+
 @app.post("/api/history/backtest/rebuild")
 async def start_historical_prediction_backtest(race_date: str = Query(..., pattern=r"^\d{8}$")):
     global _historical_backtest_task, _historical_backtest_status
