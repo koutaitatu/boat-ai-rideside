@@ -126,10 +126,16 @@ body.venue-picker-open{overflow:hidden}
 .dashboard-race-output{background:#fff;border:1px solid #dce4ef;border-radius:10px;padding:11px;font-size:12px;line-height:1.65;overflow-wrap:anywhere}
 .dashboard-race-boats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-top:8px}
 .dashboard-race-boat{background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:8px}
-.dashboard-racer-top{display:flex;align-items:center;gap:9px;min-width:0;margin-bottom:7px}
-.dashboard-racer-photo{width:66px;height:82px;object-fit:cover;object-position:top center;border-radius:8px;border:1px solid #d6deea;background:#e9eef6;flex:0 0 66px}
-.dashboard-racer-photo-fallback{width:66px;height:82px;display:flex;align-items:center;justify-content:center;border-radius:8px;background:#e9eef6;color:#64748b;font-size:12px;font-weight:700;flex:0 0 66px}
-.dashboard-racer-name{font-weight:800;line-height:1.4;overflow-wrap:anywhere}
+.dashboard-race-boat{background:#f8fafc;border:1px solid #dce4ef;border-radius:10px;padding:10px;min-width:0}
+.dashboard-racer-top{display:grid;grid-template-columns:72px minmax(0,1fr);align-items:center;gap:10px;min-width:0;margin-bottom:10px}
+.dashboard-racer-photo,.dashboard-racer-photo-fallback{width:72px;height:88px;object-fit:cover;object-position:top center;border-radius:9px;border:1px solid #d6deea;background:#e9eef6;display:flex;align-items:center;justify-content:center;flex:0 0 72px}
+.dashboard-racer-photo-fallback{color:#64748b;font-size:11px;font-weight:700}
+.dashboard-racer-name{font-size:14px;font-weight:800;line-height:1.55;min-width:0;overflow-wrap:break-word;word-break:normal;letter-spacing:-.02em}
+.dashboard-racer-number{display:block;font-size:11px;font-weight:600;color:#64748b;margin-top:4px;letter-spacing:0}
+.dashboard-racer-stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.dashboard-racer-stat{background:#fff;border:1px solid #e2e8f0;border-radius:7px;padding:6px;min-width:0}
+.dashboard-racer-stat small{display:block;color:#64748b;font-size:10px;line-height:1.3}
+.dashboard-racer-stat strong{display:block;color:#172b4d;font-size:12px;line-height:1.35;margin-top:2px;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
 
 @media(min-width:700px){.dashboard-race-buttons{grid-template-columns:repeat(6,minmax(0,1fr))}}
 
@@ -1308,12 +1314,21 @@ async function loadDashboardRace(venue,name,race,button){
    }else{
     const fallback=document.createElement('div');fallback.className='dashboard-racer-photo-fallback';fallback.textContent='写真なし';top.append(fallback);
    }
+   const nameWrap=document.createElement('div');
    const nameNode=document.createElement('div');nameNode.className='dashboard-racer-name';
    nameNode.textContent=(boat.boat||index+1)+'号艇 '+(boat.racer||boat.name||'選手データ未取得');
-   top.append(nameNode);
-   const details=document.createElement('div');
-   const fields=[['登録番号',reg||null],['級別',boat.racer_grade],['全国勝率',boat.racer_win_rate],['モーター2連率',boat.motor_win_rate],['展示',boat.exhibition_time],['ST',boat.start_timing]];
-   details.textContent=fields.filter(pair=>pair[1]!==null&&pair[1]!==undefined&&pair[1]!=='').map(pair=>pair[0]+' '+pair[1]).join(' ／ ')||'追加データ未取得';
+   nameWrap.append(nameNode);
+   if(reg){const numberNode=document.createElement('span');numberNode.className='dashboard-racer-number';numberNode.textContent='登録番号 '+reg;nameWrap.append(numberNode);}
+   top.append(nameWrap);
+   const details=document.createElement('div');details.className='dashboard-racer-stats';
+   const fields=[['級別',boat.racer_grade],['全国勝率',boat.racer_win_rate],['モーター2連率',boat.motor_win_rate],['展示',boat.exhibition_time],['ST',boat.start_timing]];
+   fields.filter(pair=>pair[1]!==null&&pair[1]!==undefined&&pair[1]!=='').forEach(pair=>{
+    const stat=document.createElement('div');stat.className='dashboard-racer-stat';
+    const label=document.createElement('small');label.textContent=pair[0];
+    const value=document.createElement('strong');value.textContent=pair[1];
+    stat.append(label,value);details.append(stat);
+   });
+   if(!details.children.length){const empty=document.createElement('div');empty.className='dashboard-racer-stat';empty.textContent='追加データ未取得';details.append(empty);}
    item.append(top,details);grid.append(item);
   });
   output.replaceChildren(heading,summary,note,grid);
