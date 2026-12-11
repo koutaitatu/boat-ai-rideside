@@ -1479,6 +1479,7 @@ async def prediction_audit(
 
 @app.get("/api/history/audit/summary")
 async def prediction_audit_summary(
+    background_tasks: BackgroundTasks,
     limit: int = Query(default=288, ge=1, le=288),
     race_date: str | None = Query(default=None, pattern=r"^\d{8}$"),
 ):
@@ -1488,6 +1489,7 @@ async def prediction_audit_summary(
             datetime.strptime(race_date, "%Y%m%d")
         except ValueError as exc:
             raise HTTPException(status_code=422, detail="検証日はYYYYMMDD形式の実在日を指定してください。") from exc
+    background_tasks.add_task(provider.refresh_boaters_results, min(limit, 50), race_date)
     status = await asyncio.to_thread(provider.get_prediction_audit, limit, race_date)
     items = status.get("items") or []
     pending = [item for item in items if item.get("state") != "evaluated"]
@@ -1507,7 +1509,8 @@ async def prediction_audit_summary(
         "pending_evaluations": len(pending),
         "evaluated": len(items) - len(pending),
         "samples": sample,
-        "note": "未評価レースだけを最大8件表示する簡易確認用APIです。"
+        "boaters_repair": {"scheduled": True, "limit": min(limit, 50), "source": "BOATERS"},
+        "note": "未評価レースだけを最大8件表示する簡易確認用APIです。BOATERSの確定結果照合をバックグラウンドで開始しました。数分後に再読み込みしてください。"
     }
 
 _historical_backtest_status = {"running": False, "date": None, "processed": 0, "total": 0, "result": None, "error": None}
