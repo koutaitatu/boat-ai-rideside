@@ -82,6 +82,35 @@ async def _load_payload(date):
     }
 
 
+
+def test_scheduled_result_refresh_bypasses_thirty_minute_cache():
+    provider = object.__new__(BoatRaceOpenAPIProvider)
+    provider._db_available = True
+    provider._results_payload_cache = {
+        "20261211": {"payload": {"programs": {"stadiums": {}}}, "loaded_at": 1}
+    }
+    provider._db_connect = lambda: _DB()
+    provider._extract_actual_order = lambda data: [1, 2, 3]
+    provider._save_race_result = lambda *args: True
+
+    async def load_fresh(date):
+        assert date == "20261211"
+        assert date not in provider._results_payload_cache
+        return {"programs": {"stadiums": {
+            "14": {"races": {"1": {"result": {"racers": {"1": {}, "2": {}, "3": {}}}}}}
+        }}}
+
+    provider._load_results_payload = load_fresh
+    result = asyncio.run(provider.refresh_prediction_results_from_archive(
+        limit=288, race_date="20261211"
+    ))
+
+    assert result["fetched"] == 1
+    assert result["checked_dates"] == 1
+    assert provider._results_payload_cache["20261211"]["payload"]["programs"]["stadiums"]["14"]
+
+
+
 def test_import_finished_results_rejects_future_dates():
     provider = object.__new__(BoatRaceOpenAPIProvider)
     provider._db_available = True
