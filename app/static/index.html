@@ -3855,7 +3855,7 @@ async function loadPredictionAudit(){
       if(!response.ok)throw new Error(status.detail||'更新状況を取得できませんでした');
       const stage=status.stage||'starting';
       const stageLabel={starting:'開始中',boaters:'BOATERS結果を確認中',official_archive:'公式結果アーカイブを照合中',finished:'照合完了',failed:'更新エラー',not_started:'未開始'}[stage]||stage;
-      target.textContent='検証更新中：'+stageLabel+'\\nBOATERS取得：'+Number(status.boaters_fetched||0)+'件／公式結果取得：'+Number(status.official_fetched||0)+'件';
+      target.textContent='検証更新中：'+stageLabel+'\\nBOATERS取得：'+Number(status.boaters_fetched||0)+'件（公開待ち '+Number(status.boaters_not_published||0)+'／解析不可 '+Number(status.boaters_parse_empty||0)+'／通信エラー '+Number(status.boaters_http_errors||0)+'）\\n公式結果取得：'+Number(status.official_fetched||0)+'件（結果なし '+Number(status.official_missing||0)+'／不正データ '+Number(status.official_invalid||0)+'／取得失敗 '+Number(status.official_fetch_failed||0)+'）';
       if(status.error)throw new Error(status.error);
       if(!status.running&&stage==='finished')break;
       if(!status.running&&stage==='not_started')throw new Error('サーバー側の更新処理が開始されませんでした。');
