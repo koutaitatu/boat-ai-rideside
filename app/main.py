@@ -1498,50 +1498,60 @@ async def _run_boaters_audit_repair(limit: int, race_date: str | None):
 async def prediction_audit_summary(
     background_tasks: BackgroundTasks,
     limit: int = Query(default=288, ge=1, le=288),
-    race_date: str | None = Query(default=None, pattern=r"^\d{8}$"),
+    race_date: str | None = Query(default=None, pattern=r"^\\d{8}$"),
 ):
-    """Compact diagnostic view for pending race-result evaluations."""
+    """Compact audit summary; detailed race samples are intentionally omitted."""
+    global _boaters_audit_repair_task, _boaters_audit_repair_status
     if race_date is not None:
         try:
             datetime.strptime(race_date, "%Y%m%d")
         except ValueError as exc:
             raise HTTPException(status_code=422, detail="検証日はYYYYMMDD形式の実在日を指定してください。") from exc
-    global _boaters_audit_repair_task, _boaters_audit_repair_status
-    if _boaters_audit_repair_task is None and (_boaters_audit_repair_status.get("date") != race_date or (_boaters_audit_repair_status.get("last_run") is None and not _boaters_audit_repair_status.get("error"))):
-        _boaters_audit_repair_task = asyncio.create_task(_run_boaters_audit_repair(min(limit, 50), race_date))
-    status = await asyncio.to_thread(provider.get_prediction_audit, limit, race_date)
-    items = status.get("items") or []
-    pending = [item for item in items if item.get("state") != "evaluated"]
-    sample = []
-    for item in pending[:8]:
-        sample.append({
-            "race": f'{item.get("race_date")} 場{item.get("venue_code")} {item.get("race_no")}R',
-            "state": item.get("state"),
-            "actual_order": item.get("actual_order"),
-            "result_payload_keys": item.get("result_payload_keys"),
-            "result_racers_sample": item.get("result_racers_sample"),
-            "result_payouts_trifecta": item.get("result_payouts_trifecta"),
-        })
+    if _boaters_audit_repair_task is None and (
+        _boaters_audit_repair_status.get("date") != race_date
+        or (_boaters_audit_repair_status.get("last_run") is None and not _boaters_audit_repair_status.get("error"))
+    ):
+        _boaters_audit_repair_task = asyncio.create_task(
+            _run_boaters_audit_repair(min(limit, 50), race_date)
+        )
+    audit = await asyncio.to_thread(provider.get_prediction_audit, limit, race_date)
+    items = audit.get("items") or []
+    pending = sum(1 for item in items if item.get("state") != "evaluated")
+    repair = _boaters_audit_repair_status
+    last = repair.get("last_run") or {}
+    diagnostics = last.get("diagnostics") or {}
     return {
         "date": race_date,
-        "checked_predictions": len(items),
-        "pending_evaluations": len(pending),
-        "evaluated": len(items) - len(pending),
-        "samples": sample,
-        "boaters_repair": {
-            "scheduled": True, "limit": min(limit, 50), "source": "BOATERS",
-            "last_run": dict(_boaters_audit_repair_status),
-        },
-        "note": "未評価レースだけを最大8件表示する簡易確認用APIです。BOATERSの確定結果照合をバックグラウンドで開始しました。数分後に再読み込みしてください。"
+        "total": len(items),
+        "evaluated": len(items) - pending,
+        "pending": pending,
+        "newly_fetched": last.get("fetched", 0),
+        "newly_evaluated": last.get("evaluated", 0),
+        "repair_running": bool(repair.get("running")),
+        "repair_error": repair.get("error") or (last.get("errors") or [None])[0],
+        "http_errors": diagnostics.get("http_errors", 0),
+        "message": "再取得中です。少し待ってから再読み込みしてください。" if repair.get("running") else "集計結果です。",
     }
 
 @app.get("/api/history/audit/repair/status")
-async def prediction_audit_repair_status(race_date: str | None = Query(default=None, pattern=r"^\d{8}$")):
-    """Return the latest in-process BOATERS repair job status."""
-    status = dict(_boaters_audit_repair_status)
+async def prediction_audit_repair_status(race_date: str | None = Query(default=None, pattern=r"^\\d{8}$")):
+    """Return a compact BOATERS repair status without raw diagnostics."""
+    status = _boaters_audit_repair_status
     if race_date is not None and status.get("date") not in (None, race_date):
-        return {"running": False, "date": race_date, "last_run": None, "note": "この日付の再取得履歴はありません。"}
-    return status
+        return {"date": race_date, "running": False, "finished": False, "error": None}
+    last = status.get("last_run") or {}
+    diagnostics = last.get("diagnostics") or {}
+    errors = last.get("errors") or []
+    return {
+        "date": status.get("date"),
+        "running": bool(status.get("running")),
+        "finished": bool(status.get("finished_at")),
+        "fetched": last.get("fetched", 0),
+        "evaluated": last.get("evaluated", 0),
+        "http_errors": diagnostics.get("http_errors", 0),
+        "error": status.get("error") or (errors[0] if errors else None),
+        "finished_at": status.get("finished_at"),
+    }
 
 
 _historical_backtest_status = {"running": False, "date": None, "processed": 0, "total": 0, "result": None, "error": None}
