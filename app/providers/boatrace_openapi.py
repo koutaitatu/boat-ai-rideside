@@ -25,6 +25,32 @@ logger = logging.getLogger("boat_ai.odds_storage")
 
 BASE_URL = "https://boatraceopenapi.github.io/api/v1"
 
+class _VisibleTextParser(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.parts = []
+        self.hidden = 0
+
+    def handle_starttag(self, tag, attrs):
+        if tag in {"script", "style", "noscript"}:
+            self.hidden += 1
+
+    def handle_endtag(self, tag):
+        if tag in {"script", "style", "noscript"} and self.hidden:
+            self.hidden -= 1
+        if tag in {"tr", "td", "th", "p", "br", "div", "li"}:
+            self.parts.append(" ")
+
+    def handle_data(self, data):
+        if not self.hidden:
+            value = " ".join(str(data).split())
+            if value:
+                self.parts.append(value)
+
+    def text(self):
+        return " ".join(self.parts)
+
+
 BOATERS_SLUGS = {
     1: "kiryu", 2: "toda", 3: "edogawa", 4: "heiwajima",
     5: "tamagawa", 6: "hamanako", 7: "gamagori", 8: "tokoname",
@@ -3195,6 +3221,70 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         # Race names, entries, preview and published results are already in payload.
         return {"date": today, "venue": stadium_no, "races": result, "source": "Boatrace Open API (非公式)", "results_source": "Boatrace Open API for Results v3 (非公式)", "warning": "結果データは約3時間間隔で更新されます。欠損・遅延の可能性があるため公式情報と照合してください。"}
 
+
+    async def get_official_racer_profile(self, racer_number: int):
+        """Fetch profile, season stats and course stats from BOAT RACE official pages."""
+        number = int(racer_number)
+        if not 1 <= number <= 99999:
+            raise ProviderNotConfigured("選手登録番号が不正です。")
+        base = "https://www.boatrace.jp/owpc/pc/data/racersearch"
+        urls = {
+            "season": f"{base}/season?toban={number}",
+            "course": f"{base}/course?toban={number}",
+        }
+        headers = {"User-Agent": "Mozilla/5.0 (compatible; KRESTIVA-AI/1.0)", "Accept-Language": "ja"}
+        texts = {}
+        async with httpx.AsyncClient(timeout=10.0, follow_redirects=True, headers=headers) as client:
+            for key, url in urls.items():
+                response = await client.get(url)
+                response.raise_for_status()
+                parser = _VisibleTextParser()
+                parser.feed(response.text)
+                texts[key] = parser.text()
+        season_text, course_text = texts["season"], texts["course"]
+        combined = season_text
+        def pick(pattern, source=combined):
+            match = re.search(pattern, source, re.I)
+            return match.group(1).strip() if match else None
+        profile = {
+            "racer_number": number,
+            "name": pick(r"##?\\s*(.+?)（"),
+            "birth_date": pick(r"生年月日\\s*(\\d{4}/\\d{2}/\\d{2})"),
+            "height_cm": pick(r"身長\\s*(\\d+)cm"),
+            "weight_kg": pick(r"体重\\s*(\\d+)kg"),
+            "blood_type": pick(r"血液型\\s*([ABO]+型)"),
+            "branch": pick(r"支部\\s*([ぁ-んァ-ン一-龥]+)"),
+            "hometown": pick(r"出身地\\s*([ぁ-んァ-ン一-龥]+)"),
+            "期": pick(r"登録期\\s*(\\d+期)"),
+            "grade": pick(r"級別\\s*(A1|A2|B1|B2)級"),
+            "source": "BOAT RACE公式",
+            "source_urls": list(urls.values()),
+        }
+        period = pick(r"集計期間：\\s*([0-9/]+-[0-9/]+)")
+        def metric(label, pattern):
+            value = pick(pattern)
+            return value
+        profile["season"] = {
+            "period": period,
+            "win_rate": metric("勝率", r"勝率\\s*([0-9]+\\.[0-9]+)"),
+            "top2_rate": metric("2連対率", r"2連対率\\s*([0-9]+\\.[0-9]+)%"),
+            "top3_rate": metric("3連対率", r"3連対率\\s*([0-9]+\\.[0-9]+)%"),
+            "starts": metric("出走回数", r"出走回数\\s*(\\d+)回"),
+            "podiums": metric("優出回数", r"優出回数\\s*(\\d+)回"),
+            "wins": metric("優勝回数", r"優勝回数\\s*(\\d+)回"),
+            "average_st": metric("平均ST", r"平均スタートタイミング\\s*([0-9]+\\.[0-9]+)"),
+            "f_count": metric("F回数", r"フライング回数\\s*(\\d+)回"),
+            "ability": metric("能力指数", r"能力指数\\s*(\\d+)"),
+        }
+        course_rows = {}
+        for lane in range(1, 7):
+            rate = re.search(rf"(?:^|\\s){lane}\\s+([0-9]+\\.[0-9]+)%", course_text)
+            st = re.search(rf"(?:^|\\s){lane}\\s+.*?([0-9]\\.[0-9]+)\\s+(?:[0-9]\\.[0-9]+)?\\s*$", course_text)
+            course_rows[str(lane)] = {"entry_rate": rate.group(1) if rate else None}
+        profile["course"] = course_rows
+        if not profile["grade"]:
+            profile["grade"] = None
+        return profile
 
     async def get_racer_statistics(self, racer_number: int, venue: int, race_date: str):
         """Aggregate verified historical starts from 艇愛DB's published racer-results CSV."""
