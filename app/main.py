@@ -1759,7 +1759,7 @@ async def _run_historical_prediction_backtest(race_date: str):
     except Exception as exc:
         _historical_backtest_status.update({"running": False, "error": f"{type(exc).__name__}: {str(exc)[:250]}@app.get("/api/history/course-shadow/compare")
 def course_shadow_compare(
-    race_date: str | None = Query(default=None, pattern=r"^\\d{8}$"),
+    race_date: str | None = Query(default=None, pattern=r"^\d{8}$"),
 ):
     """Leakage-safe shadow comparison rebuilt from official K-file starts before each race."""
     if race_date is not None:
