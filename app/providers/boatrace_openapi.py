@@ -1032,8 +1032,9 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         """Append every complete odds capture without overwriting earlier timestamps."""
         if not self._db_available:
             return False
-        captured_at = str(payload.get("live_fetched_at") or payload.get("closing_fetched_at") or payload.get("fetched_at") or datetime.now(ZoneInfo("Asia/Tokyo")).isoformat(timespec="seconds"))
         phase = str(payload.get("odds_phase") or "live")
+        phase_time = payload.get("closing_fetched_at") if phase == "closing" else payload.get("live_fetched_at")
+        captured_at = str(phase_time or payload.get("fetched_at") or datetime.now(ZoneInfo("Asia/Tokyo")).isoformat(timespec="seconds"))
         source = str(payload.get("source") or "unknown")
         try:
             with self._db_connect() as db:
