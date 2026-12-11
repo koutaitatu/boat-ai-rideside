@@ -1525,7 +1525,6 @@ async def prediction_audit_summary(
             raise HTTPException(status_code=422, detail="検証日はYYYYMMDD形式の実在日を指定してください。") from exc
     if _boaters_audit_repair_task is None and (
         _boaters_audit_repair_status.get("date") != race_date
-        or _boaters_audit_repair_status.get("stage") in ("finished", "failed")
         or _boaters_audit_repair_status.get("stage") is None
     ):
         _boaters_audit_repair_task = asyncio.create_task(
@@ -1547,21 +1546,23 @@ async def prediction_audit_summary(
 
 @app.get("/api/history/audit/repair/status")
 async def prediction_audit_repair_status(race_date: str | None = Query(default=None, pattern=r"^\d{8}$")):
-    """Return a compact BOATERS repair status without raw diagnostics."""
+    """Return compact status for the combined BOATERS and official archive refresh."""
     status = _boaters_audit_repair_status
     if race_date is not None and status.get("date") not in (None, race_date):
-        return {"date": race_date, "running": False, "finished": False, "error": None}
-    last = status.get("last_run") or {}
-    diagnostics = last.get("diagnostics") or {}
-    errors = last.get("errors") or []
+        return {"date": race_date, "running": False, "stage": "not_started"}
+    boaters = status.get("boaters") or {}
+    official = status.get("official") or {}
     return {
         "date": status.get("date"),
         "running": bool(status.get("running")),
-        "finished": bool(status.get("finished_at")),
-        "fetched": last.get("fetched", 0),
-        "evaluated": last.get("evaluated", 0),
-        "http_errors": diagnostics.get("http_errors", 0),
-        "error": status.get("error") or (errors[0] if errors else None),
+        "stage": status.get("stage"),
+        "boaters_fetched": boaters.get("fetched", 0),
+        "boaters_evaluated": boaters.get("evaluated", 0),
+        "boaters_http_errors": (boaters.get("diagnostics") or {}).get("http_errors", 0),
+        "official_fetched": official.get("fetched", 0),
+        "official_reevaluated": official.get("reevaluated_saved_results", 0),
+        "pending_after_refresh": (official.get("diagnostics") or {}).get("pending_rows"),
+        "error": status.get("error"),
         "finished_at": status.get("finished_at"),
     }
 
