@@ -1824,23 +1824,33 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             return False
 
 
-    async def refresh_boaters_results(self, limit: int = 50):
+    async def refresh_boaters_results(self, limit: int = 50, race_date: str | None = None):
         """Fetch saved prediction results from BOATERS and evaluate available races."""
         if not self._db_available:
             return {"fetched": 0, "evaluated": 0, "source": "BOATERS", "error": "database_unavailable"}
         max_refresh = max(1, min(int(limit), 50))
+        if race_date is not None:
+            if not re.fullmatch(r"^\d{8}$", str(race_date)):
+                raise ValueError("日付はYYYYMMDD形式で指定してください。")
+            datetime.strptime(str(race_date), "%Y%m%d")
+        query = """
+            SELECT p.race_date, p.venue_code, p.race_no
+            FROM race_predictions p
+            LEFT JOIN race_evaluations e
+              ON e.race_date=p.race_date AND e.venue_code=p.venue_code AND e.race_no=p.race_no
+            WHERE e.race_date IS NULL
+        """
+        params = []
+        if race_date is not None:
+            query += " AND p.race_date=?"
+            params.append(str(race_date))
+        query += " ORDER BY p.race_date DESC, p.venue_code, p.race_no LIMIT 200"
         with self._db_connect() as db:
-            rows = db.execute("""
-                SELECT p.race_date, p.venue_code, p.race_no
-                FROM race_predictions p
-                LEFT JOIN race_evaluations e
-                  ON e.race_date=p.race_date AND e.venue_code=p.venue_code AND e.race_no=p.race_no
-                WHERE e.race_date IS NULL
-                ORDER BY p.race_date DESC, p.venue_code, p.race_no
-                LIMIT 200
-            """).fetchall()
+            rows = db.execute(query, params).fetchall()
 
         fetched = evaluated = attempted = 0
+        diagnostics = {"attempted": 0, "result_not_published": 0, "result_pages_ok": 0,
+                       "orders_parsed": 0, "evaluated": 0}
         errors = []
         today = datetime.now(ZoneInfo("Asia/Tokyo")).strftime("%Y%m%d")
         progress_cache = {}
@@ -1868,6 +1878,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                             ):
                                 continue
                     attempted += 1
+                    diagnostics["attempted"] = attempted
                     slug = BOATERS_SLUGS.get(int(venue_code))
                     if not slug:
                         continue
@@ -1893,14 +1904,16 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                         "source": "BOATERS",
                         "source_url": url,
                     }
+                    diagnostics["orders_parsed"] += 1
                     if self._save_race_result(date_text, str(venue_code), int(race_no), result_data):
                         fetched += 1
                         if self._evaluate_saved_prediction(date_text, str(venue_code), int(race_no), result_data):
                             evaluated += 1
+                            diagnostics["evaluated"] = evaluated
                 except (httpx.HTTPError, ValueError, TypeError) as exc:
                     errors.append(f"{venue_code}-{race_no}: {type(exc).__name__}")
         return {"fetched": fetched, "evaluated": evaluated, "source": "BOATERS",
-                "errors": errors[:10]}
+                "diagnostics": diagnostics, "errors": errors[:10]}
 
     async def refresh_boaters_fund_settlements(self, race_date: str | None = None, limit: int = 50):
         """Settle pending or previously auto-settled fund records from BOATERS results."""
