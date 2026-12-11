@@ -1509,7 +1509,10 @@ async def prediction_audit_summary(
         "pending_evaluations": len(pending),
         "evaluated": len(items) - len(pending),
         "samples": sample,
-        "boaters_repair": {"scheduled": True, "limit": min(limit, 50), "source": "BOATERS"},
+        "boaters_repair": {
+            "scheduled": True, "limit": min(limit, 50), "source": "BOATERS",
+            "last_run": getattr(provider, "_boaters_result_refresh_status", None),
+        },
         "note": "未評価レースだけを最大8件表示する簡易確認用APIです。BOATERSの確定結果照合をバックグラウンドで開始しました。数分後に再読み込みしてください。"
     }
 
