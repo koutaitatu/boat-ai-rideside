@@ -3520,9 +3520,11 @@ async function refreshAutoPredictionStatus(){
  const el=document.getElementById('autoPredictionStatus');if(!el)return;
  el.textContent='サーバーの自動AI予想保存状況を確認中…';
  try{
-  const response=await fetch('/api/auto-prediction/status',{cache:'no-store'});
+  const statusDate=(document.getElementById('auditDate')?.value||localDateString()).replaceAll('-','');
+  const response=await fetch('/api/auto-prediction/status?date='+encodeURIComponent(statusDate),{cache:'no-store'});
   if(!response.ok)throw new Error('HTTP '+response.status);
   const d=await response.json();
+  const daily=d.daily_database_counts||{};
   const time=value=>value?new Date(value).toLocaleString('ja-JP',{timeZone:'Asia/Tokyo'}):'未取得';
   const errors=Array.isArray(d.errors)?d.errors:[];
   const venues=Array.isArray(d.venue_progress)?d.venue_progress:[];
@@ -3538,7 +3540,7 @@ async function refreshAutoPredictionStatus(){
   if(progressSummary)progressSummary.textContent=totalVenues>0
     ?(d.running?'巡回中：':'最終巡回：')+checkedVenues+' / '+totalVenues+' 開催場を確認'
     :'開催場情報を待っています。';
-  if(progressCounts)progressCounts.textContent='新規予想保存 '+(d.predictions_saved||0)+'件 ／ 保存済み '+(d.already_saved||0)+'件 ／ 展示待ち '+(d.waiting_preview||0)+'件 ／ 結果取得 '+(d.results_fetched||0)+'件';
+  if(progressCounts)progressCounts.textContent='今回新規 '+(d.predictions_saved||0)+'件 ／ DB保存 '+(daily.predictions_saved??'—')+'件 ／ 結果照合 '+(daily.evaluated??'—')+'件 ／ 未照合 '+(daily.awaiting_evaluation??'—')+'件';
   const lines=[
    '状態：'+(d.running?'自動AI予想を巡回中':'待機中（次回巡回待ち）'),
    '対象日：'+(d.date||'未取得'),
@@ -3550,7 +3552,11 @@ async function refreshAutoPredictionStatus(){
    '保存済みのため重複回避：'+(d.already_saved||0)+'レース',
    '展示・出走データ待ち：'+(d.waiting_preview||0)+'レース',
    '締切経過で対象外：'+(d.past_deadline_skipped||0)+'レース',
-   '結果取得・自動照合：'+(d.results_fetched||0)+'レース',
+   '今回の結果取得・自動照合：'+(d.results_fetched||0)+'レース',
+   'DB上の当日保存予想：'+(daily.predictions_saved??'未取得')+'レース（自動保存 '+(daily.auto_predictions_saved??'未取得')+'）',
+   'DB上の当日結果保存：'+(daily.results_saved??'未取得')+'レース',
+   'DB上の当日結果照合：'+(daily.evaluated??'未取得')+'レース／未照合 '+(daily.awaiting_evaluation??'未取得')+'レース',
+   '当日RIDE SIDE 3連単：'+(daily.rideside_hits??'未取得')+'件（'+(daily.rideside_hit_rate==null?'—':daily.rideside_hit_rate+'%')+'）',
    '最終結果確認：'+time(d.last_result_check_at),
    '',
    '【会場別の進捗】'
@@ -3667,6 +3673,7 @@ async function loadPredictionAudit(){
     if(!response.ok) throw new Error(data.detail||'取得に失敗しました');
     renderDailyAuditDashboard(data,selectedDate);
     const auto=data.auto_prediction_status||{};
+    const daily=data.daily_database_counts||{};
     const autoLines=[
       '',
       '【全国開催場・自動AI予想収集（直近巡回）】',
@@ -3676,6 +3683,11 @@ async function loadPredictionAudit(){
       '締切35分以内の確認レース：'+Number(auto.races_checked||0)+'件',
       'この巡回で保存したAI予想：'+Number(auto.predictions_saved||0)+'件',
       '既に予想保存済み：'+Number(auto.already_saved||0)+'件／展示情報待ち：'+Number(auto.waiting_preview||0)+'件',
+      '【指定日のDB保存・照合実績】',
+      'AI予想保存：'+(daily.predictions_saved??'未取得')+'件（自動保存 '+(daily.auto_predictions_saved??'未取得')+'件）',
+      '結果保存：'+(daily.results_saved??'未取得')+'件／結果照合：'+(daily.evaluated??'未取得')+'件',
+      '未照合：'+(daily.awaiting_evaluation??'未取得')+'件／結果保存済み未照合：'+(daily.results_without_evaluation??'未取得')+'件',
+      'RIDE SIDE 3連単：'+(daily.rideside_hits??'未取得')+'件（'+(daily.rideside_hit_rate==null?'—':daily.rideside_hit_rate+'%')+'）',
       '夜間の全場結果取込：'+(auto.daily_import||'未実行'),
       ...((auto.errors||[]).length?['自動収集の注意：'+auto.errors.slice(0,3).join(' ／ ')]:[])
     ];
