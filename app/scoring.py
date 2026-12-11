@@ -100,6 +100,29 @@ def rank_boats(boats):
             "score_percent": round(score * 100, 1),
             "score_breakdown": breakdown,
         })
+    # Shadow model: evaluate actual-entry-course evidence without changing live picks.
+    course_top3 = _percentile([getattr(b, "entry_course_top3_rate", None) for b in rows])
+    course_st = _percentile([getattr(b, "entry_course_average_st", None) for b in rows], higher_is_better=False)
+    course_start_order = _percentile([getattr(b, "entry_course_start_order", None) for b in rows], higher_is_better=False)
+    for i, item in enumerate(scored):
+        experimental = item["score"] * 0.95 + course_top3[i] * 0.025 + course_st[i] * 0.015 + course_start_order[i] * 0.01
+        item["experimental_score"] = round(experimental, 5)
+        item["experimental_score_percent"] = round(experimental * 100, 1)
+        item["experimental_course_evidence"] = {
+            "entry_course_top3_rate": getattr(rows[i], "entry_course_top3_rate", None),
+            "entry_course_average_st": getattr(rows[i], "entry_course_average_st", None),
+            "entry_course_start_order": getattr(rows[i], "entry_course_start_order", None),
+            "available": any(value is not None for value in (
+                getattr(rows[i], "entry_course_top3_rate", None),
+                getattr(rows[i], "entry_course_average_st", None),
+                getattr(rows[i], "entry_course_start_order", None),
+            )),
+            "shadow_only": True,
+        }
+    experimental_order = sorted(scored, key=lambda x: (-x["experimental_score"], x["boat"]))
+    experimental_rank = {item["boat"]: index + 1 for index, item in enumerate(experimental_order)}
+    for item in scored:
+        item["experimental_rank"] = experimental_rank[item["boat"]]
     return sorted(scored, key=lambda x: (-x["score"], x["boat"]))
 
 
