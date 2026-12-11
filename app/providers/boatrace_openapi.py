@@ -2653,6 +2653,78 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 item["state"] = "schedule_unknown"
         return status
 
+    def get_daily_data_coverage(self, race_date: str):
+        """Compare saved predictions, results, evaluations and odds snapshots for one date."""
+        if not self._db_available:
+            return {"enabled": False, "date": race_date, "error": "database_unavailable"}
+        if not re.fullmatch(r"^\\d{8}$", str(race_date)):
+            raise ValueError("日付はYYYYMMDD形式で指定してください。")
+        try:
+            datetime.strptime(str(race_date), "%Y%m%d")
+        except ValueError as exc:
+            raise ValueError("指定された日付が正しくありません。") from exc
+        try:
+            with self._db_connect() as db:
+                totals = db.execute("""
+                    SELECT
+                      (SELECT COUNT(*) FROM race_predictions WHERE race_date=?) AS predictions,
+                      (SELECT COUNT(*) FROM race_predictions WHERE race_date=? AND prediction_source='auto') AS auto_predictions,
+                      (SELECT COUNT(*) FROM race_results WHERE race_date=?) AS results,
+                      (SELECT COUNT(*) FROM race_evaluations WHERE race_date=?) AS evaluations,
+                      (SELECT COUNT(*) FROM race_odds_snapshots WHERE race_date=?) AS odds_snapshots,
+                      (SELECT COUNT(*) FROM odds_update_status WHERE race_date=? AND last_success IS NOT NULL AND COALESCE(odds_count,0)>0) AS odds_success,
+                      (SELECT COUNT(*) FROM odds_update_status WHERE race_date=?) AS odds_attempted
+                """, (race_date, race_date, race_date, race_date, race_date, race_date, race_date)).fetchone()
+                venues = db.execute("""
+                    SELECT venue_code,
+                      SUM(predictions) AS predictions,
+                      SUM(auto_predictions) AS auto_predictions,
+                      SUM(results) AS results,
+                      SUM(evaluations) AS evaluations,
+                      SUM(odds_snapshots) AS odds_snapshots,
+                      SUM(odds_success) AS odds_success,
+                      SUM(odds_attempted) AS odds_attempted
+                    FROM (
+                      SELECT venue_code, COUNT(*) predictions,
+                        SUM(CASE WHEN prediction_source='auto' THEN 1 ELSE 0 END) auto_predictions,
+                        0 results, 0 evaluations, 0 odds_snapshots, 0 odds_success, 0 odds_attempted
+                      FROM race_predictions WHERE race_date=? GROUP BY venue_code
+                      UNION ALL
+                      SELECT venue_code,0,0,COUNT(*),0,0,0,0
+                      FROM race_results WHERE race_date=? GROUP BY venue_code
+                      UNION ALL
+                      SELECT venue_code,0,0,0,COUNT(*),0,0,0
+                      FROM race_evaluations WHERE race_date=? GROUP BY venue_code
+                      UNION ALL
+                      SELECT venue_code,0,0,0,0,COUNT(*),0,0
+                      FROM race_odds_snapshots WHERE race_date=? GROUP BY venue_code
+                      UNION ALL
+                      SELECT venue_code,0,0,0,0,0,
+                        SUM(CASE WHEN last_success IS NOT NULL AND COALESCE(odds_count,0)>0 THEN 1 ELSE 0 END),
+                        COUNT(*)
+                      FROM odds_update_status WHERE race_date=? GROUP BY venue_code
+                    ) coverage GROUP BY venue_code ORDER BY venue_code
+                """, (race_date, race_date, race_date, race_date, race_date)).fetchall()
+            return {
+                "enabled": True, "date": race_date,
+                "predictions": int(totals[0] or 0), "auto_predictions": int(totals[1] or 0),
+                "results": int(totals[2] or 0), "evaluations": int(totals[3] or 0),
+                "odds_snapshots": int(totals[4] or 0), "odds_success": int(totals[5] or 0),
+                "odds_attempted": int(totals[6] or 0),
+                "predictions_without_result": max(0, int(totals[0] or 0)-int(totals[2] or 0)),
+                "results_without_prediction": max(0, int(totals[2] or 0)-int(totals[0] or 0)),
+                "results_without_evaluation": max(0, int(totals[2] or 0)-int(totals[3] or 0)),
+                "venues": [
+                    {"venue_code": str(row[0]), "predictions": int(row[1] or 0),
+                     "auto_predictions": int(row[2] or 0), "results": int(row[3] or 0),
+                     "evaluations": int(row[4] or 0), "odds_snapshots": int(row[5] or 0),
+                     "odds_success": int(row[6] or 0), "odds_attempted": int(row[7] or 0)}
+                    for row in venues
+                ],
+            }
+        except (sqlite3.Error, TypeError, ValueError) as exc:
+            return {"enabled": False, "date": race_date, "error": f"{type(exc).__name__}: {str(exc)[:160]}"}
+
     def get_prediction_performance(self, race_date: str | None = None):
         status = self.get_race_result_storage_status()
         status.update({"predictions_saved": 0, "manual_predictions_saved": 0, "auto_predictions_saved": 0,
