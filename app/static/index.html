@@ -2482,6 +2482,23 @@ function renderRacerPhotoGrid(boats,meetingStats=null){
     '</details></div></article>';
   }).join('');
   root.innerHTML='<div class="racer-compare-list">'+rows+'</div><p class="entry-table-note">選手名を押すとプロフィールを確認できます。詳細データではモーター・ボート・展示タイム・ST・節間成績を確認できます。</p>';
+  const gradeTargets=[...root.querySelectorAll('.racer-compare-card')];
+  const gradeJobs=gradeTargets.map(card=>{
+    const link=card.querySelector('.racer-profile-link'),badge=card.querySelector('.racer-grade-badge');
+    return {number:String(link?.getAttribute('onclick')||'').match(/openRacerProfile\((\d+)/)?.[1],badge};
+  }).filter(item=>item.number&&item.badge);
+  (async()=>{
+    for(let i=0;i<gradeJobs.length;i+=2){
+      await Promise.all(gradeJobs.slice(i,i+2).map(async item=>{
+        try{
+          const response=await fetch('/api/racer/'+encodeURIComponent(item.number)+'/profile',{cache:'no-store'});
+          if(!response.ok)return;
+          const profile=await response.json(),grade=String(profile.grade||'').toUpperCase();
+          if(/^(A1|A2|B1|B2)$/.test(grade)){item.badge.textContent=grade;item.badge.hidden=false;}
+        }catch(_){}
+      }));
+    }
+  })();
 }
 async function loadMeetingResultsForCurrentRace(boats){
  const venue=document.getElementById('venue')?.value;
