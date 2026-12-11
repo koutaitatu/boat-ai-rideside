@@ -1850,7 +1850,11 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
 
         fetched = evaluated = attempted = 0
         diagnostics = {"attempted": 0, "result_not_published": 0, "result_pages_ok": 0,
-                       "orders_parsed": 0, "evaluated": 0}
+                       "orders_parsed": 0, "parse_empty": 0, "http_errors": 0,
+                       "missing_slug": 0, "skipped_in_progress": 0, "evaluated": 0}
+        error_samples = []
+        self._boaters_result_refresh_status = {"running": True, "date": race_date, "diagnostics": diagnostics,
+                                               "errors": [], "updated_at": datetime.now(ZoneInfo("Asia/Tokyo")).isoformat()}
         errors = []
         today = datetime.now(ZoneInfo("Asia/Tokyo")).strftime("%Y%m%d")
         progress_cache = {}
@@ -1876,11 +1880,13 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                             if int(race_no) > current_race or (
                                 int(race_no) == current_race and progress in ("発売開始前", "発売中", "レース中")
                             ):
+                                diagnostics["skipped_in_progress"] += 1
                                 continue
                     attempted += 1
                     diagnostics["attempted"] = attempted
                     slug = BOATERS_SLUGS.get(int(venue_code))
                     if not slug:
+                        diagnostics["missing_slug"] += 1
                         continue
                     if len(date_text) != 8:
                         continue
@@ -1895,6 +1901,11 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     parser.feed(response.text)
                     order = parser.finish_order()
                     if not order:
+                        diagnostics["parse_empty"] += 1
+                        if len(error_samples) < 8:
+                            error_samples.append({"race": f"{date_text}-{venue_code}-{race_no}R",
+                                                  "reason": "result_page_loaded_but_finish_order_not_found",
+                                                  "table_rows": parser.rows[:8]})
                         continue
                     result_data = {
                         "racers": {
@@ -1910,10 +1921,17 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                         if self._evaluate_saved_prediction(date_text, str(venue_code), int(race_no), result_data):
                             evaluated += 1
                             diagnostics["evaluated"] = evaluated
+                except httpx.HTTPStatusError as exc:
+                    diagnostics["http_errors"] += 1
+                    errors.append(f"{venue_code}-{race_no}: HTTP {exc.response.status_code}")
                 except (httpx.HTTPError, ValueError, TypeError) as exc:
+                    diagnostics["http_errors"] += 1
                     errors.append(f"{venue_code}-{race_no}: {type(exc).__name__}")
-        return {"fetched": fetched, "evaluated": evaluated, "source": "BOATERS",
-                "diagnostics": diagnostics, "errors": errors[:10]}
+        result = {"fetched": fetched, "evaluated": evaluated, "source": "BOATERS",
+                  "diagnostics": diagnostics, "errors": errors[:10], "parse_samples": error_samples}
+        self._boaters_result_refresh_status = {"running": False, "date": race_date, **result,
+                                               "updated_at": datetime.now(ZoneInfo("Asia/Tokyo")).isoformat()}
+        return result
 
     async def refresh_boaters_fund_settlements(self, race_date: str | None = None, limit: int = 50):
         """Settle pending or previously auto-settled fund records from BOATERS results."""
