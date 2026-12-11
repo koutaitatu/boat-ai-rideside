@@ -276,6 +276,7 @@ body.venue-picker-open{overflow:hidden}
  #oddsMemoPanel .odds-memo-remove:after{content:"×";font-size:22px;font-weight:500}
 }
 
+.racer-grade-badge{display:inline-block;margin-top:4px;padding:2px 7px;border-radius:6px;background:#eaf1fb;color:#2458a6;font-size:11px;font-weight:800;line-height:1.5}
 .racer-photo-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
 .racer-photo-card{min-width:0;overflow:hidden;border:1px solid var(--border,#d8dee8);border-radius:12px;background:var(--card,#fff);text-align:center}
 .racer-photo-lane{display:block;padding:4px 6px;font-weight:800;font-size:13px}
@@ -2399,6 +2400,8 @@ function renderRacerPhotoGrid(boats,meetingStats=null){
    const lane=Math.max(1,Math.min(6,Number(b.boat)||1));
    const number=String(b.racer_number||'').replace(/\D/g,'');
    const name=esc(b.racer||'選手名未取得');
+   const gradeRaw=String(b.racer_grade??b.grade??b.classification??'').trim().toUpperCase();
+   const grade=/^(A1|A2|B1|B2)$/.test(gradeRaw)?gradeRaw:'級別未取得';
    const photo=number.length===4?'https://www.boatrace.jp/racerphoto/'+encodeURIComponent(number)+'.jpg':'';
    const portrait=photo
     ?'<img class="racer-compare-photo" src="'+photo+'" alt="'+name+' 選手写真" loading="lazy" referrerpolicy="no-referrer" onerror="this.hidden=true;this.nextElementSibling.hidden=false"><span class="racer-compare-photo racer-compare-photo-fallback" hidden>'+lane+'</span>'
@@ -2421,7 +2424,7 @@ function renderRacerPhotoGrid(boats,meetingStats=null){
    return '<article class="racer-compare-card">'+
     '<div class="racer-compare-lane"><span style="background:'+laneColors[lane-1]+';color:'+laneText[lane-1]+'">'+lane+'</span></div>'+
     '<div class="racer-compare-content"><div class="racer-compare-main">'+
-     '<div class="racer-compare-person">'+portrait+'<div class="racer-compare-name"><strong>'+name+'</strong><small>登録 '+(number||'—')+'</small></div></div>'+
+     '<div class="racer-compare-person">'+portrait+'<div class="racer-compare-name"><strong>'+name+'</strong><small>登録 '+(number||'—')+'</small><small class="racer-grade-badge">'+grade+'</small></div></div>'+
      '<div class="racer-compare-rates"><div class="racer-compare-rate"><small>全国勝率</small><strong>'+fmt(b.racer_win_rate)+'</strong></div><div class="racer-compare-rate"><small>当地勝率</small><strong>'+fmt(b.local_win_rate)+'</strong></div></div>'+
     '</div><details class="racer-compare-details"><summary>詳細データ・節間成績を見る</summary>'+
      '<div class="racer-detail-grid">'+
