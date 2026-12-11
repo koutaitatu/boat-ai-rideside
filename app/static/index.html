@@ -136,6 +136,21 @@ body.venue-picker-open{overflow:hidden}
 .dashboard-racer-stat{background:#fff;border:1px solid #e2e8f0;border-radius:7px;padding:6px;min-width:0}
 .dashboard-racer-stat small{display:block;color:#64748b;font-size:10px;line-height:1.3}
 .dashboard-racer-stat strong{display:block;color:#172b4d;font-size:12px;line-height:1.35;margin-top:2px;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.dashboard-racer-profile{position:fixed;inset:0;z-index:10050;background:rgba(9,18,34,.62);display:flex;align-items:flex-end;justify-content:center;padding:12px}
+.dashboard-racer-profile[hidden]{display:none}
+.dashboard-racer-profile-panel{background:#fff;border-radius:18px 18px 12px 12px;width:min(100%,620px);max-height:88vh;overflow:auto;padding:16px;box-shadow:0 12px 40px rgba(0,0,0,.25)}
+.dashboard-racer-profile-head{display:flex;justify-content:space-between;align-items:center;gap:10px;position:sticky;top:-16px;background:#fff;padding:4px 0 10px;z-index:1}
+.dashboard-racer-profile-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:10px 0}
+.dashboard-racer-profile-stat{border:1px solid #dce4ef;border-radius:9px;padding:9px;background:#f8fafc}
+.dashboard-racer-profile-stat small{display:block;color:#64748b;font-size:11px}
+.dashboard-racer-profile-stat strong{display:block;font-size:15px;margin-top:3px}
+.dashboard-racer-profile-table{width:100%;border-collapse:collapse;font-size:12px}
+.dashboard-racer-profile-table th,.dashboard-racer-profile-table td{padding:7px 5px;border-bottom:1px solid #e2e8f0;text-align:center}
+.dashboard-racer-profile-table th{color:#64748b}
+.dashboard-racer-profile-note{font-size:11px;color:#64748b;line-height:1.5;margin-top:10px}
+.dashboard-race-boat{cursor:pointer}
+.dashboard-race-boat:focus{outline:2px solid #175cd3;outline-offset:2px}
+
 
 @media(min-width:700px){.dashboard-race-buttons{grid-template-columns:repeat(6,minmax(0,1fr))}}
 
@@ -652,6 +667,12 @@ body.venue-picker-open{overflow:hidden}
   <div class="dashboard-head"><strong id="dashboardRaceVenueTitle">開催場のレース一覧</strong><button type="button" class="secondary" onclick="document.getElementById('dashboardRaceDetail').hidden=true">閉じる</button></div>
   <div class="dashboard-race-buttons" id="dashboardRaceButtons"></div>
   <div class="dashboard-race-output" id="dashboardRaceOutput" aria-live="polite">レースを選択してください。</div>
+  <div class="dashboard-racer-profile" id="dashboardRacerProfile" hidden>
+   <div class="dashboard-racer-profile-panel" role="dialog" aria-modal="true" aria-labelledby="dashboardRacerProfileTitle">
+    <div class="dashboard-racer-profile-head"><strong id="dashboardRacerProfileTitle">選手プロフィール</strong><button type="button" class="secondary" onclick="closeDashboardRacerProfile()">閉じる</button></div>
+    <div id="dashboardRacerProfileContent">選手データを取得しています…</div>
+   </div>
+  </div>
  </section>
  <div class="dashboard-status" id="dashboardStatus" aria-live="polite">自動保存状況を取得しています…</div>
 </section>
@@ -1329,10 +1350,69 @@ async function loadDashboardRace(venue,name,race,button){
     stat.append(label,value);details.append(stat);
    });
    if(!details.children.length){const empty=document.createElement('div');empty.className='dashboard-racer-stat';empty.textContent='追加データ未取得';details.append(empty);}
-   item.append(top,details);grid.append(item);
+   item.append(top,details);
+   item.tabIndex=0;item.setAttribute('role','button');item.setAttribute('aria-label',(boat.racer||boat.name||'選手')+'の詳細プロフィールを表示');
+   item.addEventListener('click',()=>openDashboardRacerProfile(boat,name,venue,date));
+   item.addEventListener('keydown',event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();openDashboardRacerProfile(boat,name,venue,date);}});
+   grid.append(item);
   });
   output.replaceChildren(heading,summary,note,grid);
  }catch(error){output.textContent=name+' '+race+'Rのデータ取得に失敗しました：'+(error?.message||String(error));}
+}
+function closeDashboardRacerProfile(){
+ const modal=document.getElementById('dashboardRacerProfile');if(modal)modal.hidden=true;
+}
+function addProfileMetric(parent,label,value){
+ const card=document.createElement('div');card.className='dashboard-racer-profile-stat';
+ const title=document.createElement('small');title.textContent=label;
+ const val=document.createElement('strong');val.textContent=value===null||value===undefined||value===''?'データなし':String(value);
+ card.append(title,val);parent.append(card);
+}
+async function openDashboardRacerProfile(boat,venueName,venue,date){
+ const reg=Number(boat.racer_number||boat.registration_number||0);
+ const modal=document.getElementById('dashboardRacerProfile');
+ const content=document.getElementById('dashboardRacerProfileContent');
+ const title=document.getElementById('dashboardRacerProfileTitle');
+ if(!modal||!content||!title)return;
+ title.textContent=(boat.racer||boat.name||'選手')+'｜詳細プロフィール';
+ modal.hidden=false;content.textContent='公式プロフィール・過去成績を取得しています…';
+ if(!Number.isInteger(reg)||reg<=0){content.textContent='選手登録番号がないため、プロフィールを特定できません。';return;}
+ try{
+  const [profileResponse,statsResponse]=await Promise.all([
+   fetch('/api/racer/'+reg+'/profile',{cache:'no-store'}),
+   fetch('/api/racer/'+reg+'/statistics?venue='+venue+'&date='+date,{cache:'no-store'})
+  ]);
+  const profileData=await profileResponse.json();const statsData=await statsResponse.json();
+  const root=document.createElement('div');
+  const intro=document.createElement('p');intro.textContent='登録番号 '+reg+' ／ '+venueName+'での出走を含む成績';root.append(intro);
+  if(profileResponse.ok){
+   const profileGrid=document.createElement('div');profileGrid.className='dashboard-racer-profile-grid';
+   const season=profileData.season||{};
+   [['級別',profileData.grade],['支部',profileData.branch],['出身地',profileData.hometown],['登録期',profileData.期],['身長',profileData.height_cm?profileData.height_cm+'cm':null],['体重',profileData.weight_kg?profileData.weight_kg+'kg':null],['今期勝率',season.win_rate],['今期2連対率',season.top2_rate],['今期3連対率',season.top3_rate],['平均ST',season.average_st],['出走回数',season.starts],['優勝回数',season.wins]].forEach(pair=>addProfileMetric(profileGrid,pair[0],pair[1]));
+   root.append(profileGrid);
+   if(season.period){const period=document.createElement('p');period.className='dashboard-racer-profile-note';period.textContent='今期集計期間：'+season.period;root.append(period);}
+  }else{const p=document.createElement('p');p.textContent='公式プロフィール：'+(profileData.detail||'取得できませんでした');root.append(p);}
+  if(statsResponse.ok){
+   const heading=document.createElement('h4');heading.textContent='過去成績';root.append(heading);
+   const statsGrid=document.createElement('div');statsGrid.className='dashboard-racer-profile-grid';
+   const groups=[['直近10走',statsData.recent10],['直近6か月',statsData.recent6m],['当地・直近6か月',statsData.local_6m]];
+   groups.forEach(([label,data])=>{if(!data)return;addProfileMetric(statsGrid,label+' 勝率',data.win_rate);addProfileMetric(statsGrid,label+' 2連対率',data.top2_rate);addProfileMetric(statsGrid,label+' 3連対率',data.top3_rate);addProfileMetric(statsGrid,label+' 出走数',data.starts);});
+   root.append(statsGrid);
+   const courseHeading=document.createElement('h4');courseHeading.textContent='コース別成績（直近6か月）';root.append(courseHeading);
+   const table=document.createElement('table');table.className='dashboard-racer-profile-table';
+   const thead=document.createElement('thead');const trh=document.createElement('tr');
+   ['コース','出走','勝率','2連対率','3連対率'].forEach(label=>{const th=document.createElement('th');th.textContent=label;trh.append(th);});thead.append(trh);table.append(thead);
+   const tbody=document.createElement('tbody');
+   Object.entries(statsData.lane_6m||{}).forEach(([lane,data])=>{const tr=document.createElement('tr');[lane+'コース',data.starts,data.win_rate,data.top2_rate,data.top3_rate].forEach(value=>{const td=document.createElement('td');td.textContent=value===null||value===undefined?'—':String(value);tr.append(td);});tbody.append(tr);});
+   table.append(tbody);root.append(table);
+   const recentHeading=document.createElement('h4');recentHeading.textContent='直近10走の結果';root.append(recentHeading);
+   const recent=document.createElement('div');recent.className='dashboard-racer-profile-note';
+   recent.textContent=(statsData.recent10_results||[]).map(row=>row.date+'｜'+row.venue+'場 '+row.lane+'コース｜'+row.place+'着').join('\n')||'直近成績データなし';
+   recent.style.whiteSpace='pre-line';root.append(recent);
+   const source=document.createElement('p');source.className='dashboard-racer-profile-note';source.textContent='成績出典：'+(statsData.source||'取得元情報なし')+'。'+(statsData.note||'');root.append(source);
+  }else{const p=document.createElement('p');p.textContent='過去成績：'+(statsData.detail||'取得できませんでした');root.append(p);}
+  content.replaceChildren(root);
+ }catch(error){content.textContent='プロフィール取得に失敗しました：'+(error?.message||String(error));}
 }
 function switchMainTab(name){
   document.querySelectorAll(".main-tab").forEach(button=>button.classList.toggle("active",button.dataset.tab===name));
