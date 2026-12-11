@@ -18,7 +18,7 @@ from .models import AnalyzeRequest, Race, Boat
 from .rideside import candidate_tickets, rideside_tickets, right_axis
 from .odds import combined_odds, priced_tickets
 from .scoring import rank_boats, estimate_race_scenarios
-from .providers.boatrace_openapi import BoatRaceOpenAPIProvider
+from .providers.boatrace_openapi import BoatRaceOpenAPIProvider, BOAT_RACE_VENUE_NAMES
 from .providers.boatrace_odds import fetch_candidate_trifecta_odds
 from .providers.base import ProviderNotConfigured
 
@@ -94,8 +94,12 @@ async def _auto_prediction_worker():
             venue_data = await provider.get_today_venues(date_key)
             venues = venue_data.get("venues") or {}
             auto_prediction_status["venue_inventory"] = [
-                {"venue": int(code), "name": str((info or {}).get("name") or (info or {}).get("venue_name") or f"場{code}"),
-                 "status": str((info or {}).get("status") or "状態不明")}
+                {"venue": int(code), "name": BOAT_RACE_VENUE_NAMES.get(int(code), f"場{code}"),
+                 "status": str((info or {}).get("status") or "状態不明"),
+                 "race_count": int((info or {}).get("race_count") or 0),
+                 "result_count": int((info or {}).get("result_count") or 0),
+                 "current_race": (info or {}).get("current_race"),
+                 "current_deadline": (info or {}).get("current_deadline")}
                 for code, info in venues.items() if str(code).isdigit() and int(code) in range(1, 25)
             ]
             auto_prediction_status["venues_total"] = sum(
