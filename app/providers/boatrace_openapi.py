@@ -2206,13 +2206,31 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     diagnostics["saved_result_evaluation_failed"] += 1
             else:
                 diagnostics["archive_result_invalid"] += 1
+
+        # The public results feed can lag or omit individual races. Use the
+        # existing BOATERS result-page parser as a fallback for predictions
+        # that are still unevaluated after the archive pass.
+        fallback = {"fetched": 0, "evaluated": 0, "source": "BOATERS",
+                    "diagnostics": {}, "errors": []}
+        if race_date is not None and (diagnostics["archive_result_missing"]
+                                      or diagnostics["archive_result_invalid"]
+                                      or diagnostics["archive_fetch_failed"]):
+            try:
+                fallback = await self.refresh_boaters_results(
+                    limit=min(50, max(1, diagnostics["pending_rows"])),
+                    race_date=str(race_date),
+                )
+            except (httpx.HTTPError, ValueError, TypeError) as exc:
+                fallback = {"fetched": 0, "evaluated": 0, "source": "BOATERS",
+                            "diagnostics": {}, "errors": [type(exc).__name__]}
         return {
-            "fetched": fetched,
+            "fetched": fetched + int(fallback.get("fetched") or 0),
             "reevaluated_saved_results": reevaluated_saved_results,
             "checked_dates": len(checked_dates),
             "diagnostics": diagnostics,
-            "source": "Boatrace Open API Results v3",
-            "note": "保存済み結果の再検証を先に行い、不足分は結果v3から取得しました。",
+            "fallback": fallback,
+            "source": "Boatrace Open API Results v1 + BOATERS fallback",
+            "note": "保存済み結果を再検証し、公式アーカイブにないレースはBOATERSの結果ページで補完します。",
         }
 
     def get_prediction_audit(self, limit: int = 50, race_date: str | None = None):
