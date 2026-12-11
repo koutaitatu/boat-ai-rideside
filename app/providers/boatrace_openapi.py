@@ -930,6 +930,19 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     )
                 """)
                 db.execute("""
+                    CREATE TABLE IF NOT EXISTS race_odds_snapshot_history (
+                        id BIGSERIAL PRIMARY KEY,
+                        race_date TEXT NOT NULL,
+                        venue_code TEXT NOT NULL,
+                        race_no INTEGER NOT NULL,
+                        captured_at TEXT NOT NULL,
+                        odds_phase TEXT NOT NULL,
+                        payload_json TEXT NOT NULL,
+                        source TEXT NOT NULL
+                    )
+                """)
+                db.execute("CREATE INDEX IF NOT EXISTS idx_odds_history_race_time ON race_odds_snapshot_history(race_date, venue_code, race_no, captured_at)")
+                db.execute("""
                     CREATE TABLE IF NOT EXISTS race_popularity_api_usage (
                         request_date TEXT PRIMARY KEY,
                         request_count INTEGER NOT NULL DEFAULT 0,
@@ -1014,6 +1027,26 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 self._db_error = f"{type(exc).__name__}: {message[:500]}"
         else:
             self._db_error = None
+
+    def save_odds_snapshot_history(self, race_date: str, venue: int, race_no: int, payload: dict):
+        """Append every complete odds capture without overwriting earlier timestamps."""
+        if not self._db_available:
+            return False
+        captured_at = str(payload.get("live_fetched_at") or payload.get("closing_fetched_at") or payload.get("fetched_at") or datetime.now(ZoneInfo("Asia/Tokyo")).isoformat(timespec="seconds"))
+        phase = str(payload.get("odds_phase") or "live")
+        source = str(payload.get("source") or "unknown")
+        try:
+            with self._db_connect() as db:
+                db.execute("""
+                    INSERT INTO race_odds_snapshot_history
+                    (race_date, venue_code, race_no, captured_at, odds_phase, payload_json, source)
+                    VALUES (?, ?, ?, ?, ?, ?, ?)
+                """, (race_date, f"{venue:02d}", race_no, captured_at, phase,
+                      json.dumps(payload, ensure_ascii=False), source))
+            return True
+        except Exception as exc:
+            logger.warning("ODDS_SNAPSHOT_HISTORY_SAVE_FAILED: %s", str(exc)[:240])
+            return False
 
     def save_odds_snapshot(self, race_date: str, venue: int, race_no: int, payload: dict):
         """Persist a verified odds snapshot so it can be reused after process restarts."""
