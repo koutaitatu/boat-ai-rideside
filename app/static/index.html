@@ -3713,7 +3713,7 @@ async function loadAllTimePredictionPerformance(){
    '※的中率は照合済みレースのみを分母にしています。仮想回収率・実購入収支とは別指標です。',
    '※少数レースの競艇場・艇番別成績は参考値です。'
   ];
-  el.textContent=lines.join('\\n');
+  el.textContent=lines.join('\n');
  }catch(error){el.textContent='累計分析を取得できません：'+(error?.message||String(error));}
 }
 async function rebuildHistoricalBacktest(){
