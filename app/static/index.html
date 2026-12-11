@@ -3821,7 +3821,7 @@ async function loadPredictionAudit(){
   const target=document.getElementById('predictionAuditStatus');
   const button=document.getElementById('auditRefreshButton');
   const selectedDate=document.getElementById('auditDate')?.value||localDateString();
-  if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(selectedDate)){
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(selectedDate)){
     target.textContent='検証対象日を選択してください。';
     return;
   }
