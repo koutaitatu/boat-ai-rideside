@@ -51,7 +51,7 @@ auto_prediction_status = {
     "future_races": 0, "scheduled_races_found": 0, "missing_deadline_races": 0,
     "races_checked": 0, "predictions_saved": 0, "already_saved": 0,
     "waiting_preview": 0, "unknown_schedule": 0, "race_samples": [], "venue_progress": [], "results_fetched": 0,
-    "last_result_check_at": None, "errors": [], "daily_import": "未実行",
+    "last_result_check_at": None, "errors": [], "daily_import": "未実行", "venue_inventory": [],
 }
 
 
@@ -88,11 +88,16 @@ async def _auto_prediction_worker():
             "future_races": 0, "scheduled_races_found": 0, "missing_deadline_races": 0,
             "races_checked": 0, "predictions_saved": 0, "already_saved": 0,
             "waiting_preview": 0, "unknown_schedule": 0, "race_samples": [], "venue_progress": [], "results_fetched": 0,
-            "last_result_check_at": None, "errors": [],
+            "last_result_check_at": None, "errors": [], "venue_inventory": [],
         })
         try:
             venue_data = await provider.get_today_venues(date_key)
             venues = venue_data.get("venues") or {}
+            auto_prediction_status["venue_inventory"] = [
+                {"venue": int(code), "name": str((info or {}).get("name") or (info or {}).get("venue_name") or f"場{code}"),
+                 "status": str((info or {}).get("status") or "状態不明")}
+                for code, info in venues.items() if str(code).isdigit() and int(code) in range(1, 25)
+            ]
             auto_prediction_status["venues_total"] = sum(
                 1 for code in venues if str(code).isdigit() and int(code) in range(1, 25)
             )
