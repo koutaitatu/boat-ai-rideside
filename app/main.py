@@ -1253,6 +1253,44 @@ async def import_safari_odds(request: Request):
             "persistence": "database" if snapshot_saved and history_saved else "partial_or_memory_only"}
 
 
+@app.get("/api/odds/history/coverage")
+def odds_history_coverage(race_date: str = Query(..., pattern=r"^\\d{8}$")):
+    """Report immutable odds capture coverage for a date; no odds are inferred."""
+    try:
+        datetime.strptime(race_date, "%Y%m%d")
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail="日付が正しくありません。") from exc
+    if not getattr(provider, "_db_available", False):
+        raise HTTPException(status_code=503, detail="履歴DBに接続できません。")
+    try:
+        with provider._db_connect() as db:
+            row = db.execute("""
+                SELECT COUNT(*), COUNT(DISTINCT venue_code || '-' || race_no),
+                       MIN(captured_at), MAX(captured_at)
+                FROM race_odds_snapshot_history WHERE race_date=?
+            """, (race_date,)).fetchone()
+            samples = db.execute("""
+                SELECT venue_code, race_no, COUNT(*), MIN(captured_at), MAX(captured_at)
+                FROM race_odds_snapshot_history WHERE race_date=?
+                GROUP BY venue_code, race_no ORDER BY venue_code, race_no LIMIT 30
+            """, (race_date,)).fetchall()
+        return {
+            "date": race_date,
+            "capture_count": int(row[0] or 0),
+            "races_with_captures": int(row[1] or 0),
+            "first_capture_at": row[2],
+            "last_capture_at": row[3],
+            "samples": [
+                {"venue": item[0], "race_no": item[1], "captures": item[2],
+                 "first_at": item[3], "last_at": item[4]}
+                for item in samples
+            ],
+            "note": "取得時刻の履歴のみを集計しています。5分前・10分前の判定には締切時刻との照合が必要です。"
+        }
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"履歴集計に失敗: {type(exc).__name__}") from exc
+
+
 @app.get("/api/odds/safari-import/{venue}/{race_no}")
 def get_safari_imported_odds(
     venue: str,
