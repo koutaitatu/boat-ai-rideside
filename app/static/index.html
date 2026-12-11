@@ -2417,7 +2417,8 @@ async function openRacerProfile(racerNumber,racerName){
    const meta=document.getElementById('racerOfficialMeta');
    const fields=[['級別',official.grade],['登録期',official.期],['支部',official.branch],['出身地',official.hometown],['生年月日',official.birth_date],['身長',official.height_cm?official.height_cm+'cm':null],['体重',official.weight_kg?official.weight_kg+'kg':null],['血液型',official.blood_type],['期別集計期間',season.period],['期別勝率',season.win_rate],['期別2連対率',season.top2_rate?season.top2_rate+'%':null],['期別3連対率',season.top3_rate?season.top3_rate+'%':null],['出走回数',season.starts?season.starts+'回':null],['優出／優勝',season.podiums!=null?season.podiums+'回／'+(season.wins??'—')+'回':null],['平均ST',season.average_st],['能力指数',season.ability]];
    meta.innerHTML='<div class="racer-profile-grade">'+(official.grade||'級別未取得')+'</div><div class="racer-profile-grid">'+fields.filter(([k,v])=>v!=null&&v!=='').map(([k,v])=>stat(k,String(v))).join('')+'</div>';
-   const courseRows=Object.entries(official.course||{}).map(([lane,v])=>'<div class="racer-profile-stat"><small>'+lane+'コース</small><strong>3連対 '+(v.top3_rate?String(v.top3_rate)+'%':'—')+'</strong><small>進入 '+(v.entry_rate?String(v.entry_rate)+'%':'—')+' ／ 平均ST '+(v.average_st||'—')+' ／ ST順 '+(v.start_order||'—')+'</small></div>').join('');
+   const cleanRate=value=>{const raw=String(value??'').trim().replace(/%+$/,'');return raw?raw+'%':'—';};
+   const courseRows=Object.entries(official.course||{}).map(([lane,v])=>'<div class="racer-profile-stat"><small>'+lane+'コース</small><strong>3連対 '+cleanRate(v.top3_rate)+'</strong><small>進入 '+cleanRate(v.entry_rate)+' ／ 平均ST '+(v.average_st||'—')+' ／ ST順 '+(v.start_order||'—')+'</small></div>').join('');
    if(courseRows)meta.insertAdjacentHTML('beforeend','<h3>コース別成績（公式）</h3><div class="racer-profile-grid">'+courseRows+'</div>');
    document.getElementById('racerProfileStatus').textContent='BOAT RACE公式プロフィール・コース別成績を取得しました。';
   }
