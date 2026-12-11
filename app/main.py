@@ -739,6 +739,9 @@ def rank(
         "local_entry_rates": sum(1 for boat in req.boats if boat.local_top2_rate is not None or boat.local_top3_rate is not None),
         "motor_entry_rates": sum(1 for boat in req.boats if boat.motor_top2_rate is not None or boat.motor_top3_rate is not None),
         "boat_entry_rates": sum(1 for boat in req.boats if boat.boat_top2_rate is not None or boat.boat_top3_rate is not None),
+        "entry_course_top3_rate": sum(1 for boat in req.boats if boat.entry_course_top3_rate is not None),
+        "entry_course_average_st": sum(1 for boat in req.boats if boat.entry_course_average_st is not None),
+        "entry_course_start_order": sum(1 for boat in req.boats if boat.entry_course_start_order is not None),
         "total_boats": 6,
     }
     coverage_note = (
@@ -752,6 +755,13 @@ def rank(
         "recommended_heads": recommended_heads,
         "selection_limit": count,
         "data_coverage": coverage,
+        "experimental_course_ranking": [
+            {"rank": row["experimental_rank"], "boat": row["boat"],
+             "score": row["experimental_score"], "score_percent": row["experimental_score_percent"],
+             "evidence": row["experimental_course_evidence"]}
+            for row in sorted(ranking, key=lambda item: item["experimental_rank"])
+        ],
+        "experimental_course_note": "公式の実進入コース別3連対率・平均ST・スタート順を使った検証専用順位です。現行の買い目選定には未使用です。",
         "note": note + " " + coverage_note
     }
 
