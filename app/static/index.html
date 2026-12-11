@@ -3874,10 +3874,11 @@ async function _loadPredictionAuditSnapshot(){
     }
     const compact=document.createElement('div');compact.style.cssText='display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:10px';
     [['保存予想',String(data.predictions_saved??0)+'件'],['結果照合',String(data.evaluated_races??0)+'件'],['3連単的中',String(data.rideside_hits??0)+'件'],['的中率',(data.rideside_hit_rate==null?'—':data.rideside_hit_rate+'%')]].forEach(([label,value])=>{const box=document.createElement('div');box.style.cssText='padding:10px;border:1px solid #dbe3ef;border-radius:10px;background:#fff';const x=document.createElement('div');x.textContent=label;x.style.cssText='font-size:12px;color:#64748b;font-weight:700';const y=document.createElement('strong');y.textContent=value;y.style.cssText='display:block;font-size:18px;color:#172033;margin-top:3px';box.append(x,y);compact.append(box)});
-    const detail=document.createElement('details');detail.style.cssText='border:1px solid #dbe3ef;border-radius:10px;padding:10px;background:#fff';
-    const summary=document.createElement('summary');summary.textContent='詳しい収集状況・レース別データを表示';summary.style.cssText='cursor:pointer;font-weight:800;color:#1e3a5f;line-height:1.5';
-    const full=document.createElement('pre');full.textContent=lines.join('\n');full.style.cssText='white-space:pre-wrap;overflow-wrap:anywhere;font:12px/1.6 -apple-system,BlinkMacSystemFont,sans-serif;margin:10px 0 0;color:#172033;background:transparent;padding:0;border:0';
-    detail.open=false;detail.append(summary,full);target.replaceChildren(compact,detail);
+    const detailWrap=document.createElement('div');detailWrap.style.cssText='margin-top:8px';
+    const detailButton=document.createElement('button');detailButton.type='button';detailButton.textContent='詳細データを表示';detailButton.style.cssText='border:0;border-radius:9px;padding:9px 12px;background:#e8eef8;color:#244477;font-size:13px;font-weight:800';
+    const full=document.createElement('pre');full.textContent=lines.join('\n');full.hidden=true;full.style.cssText='white-space:pre-wrap;overflow-wrap:anywhere;font:12px/1.6 -apple-system,BlinkMacSystemFont,sans-serif;margin:10px 0 0;color:#172033;background:#f8fafc;padding:10px;border:1px solid #dbe3ef;border-radius:10px;max-height:360px;overflow:auto';
+    detailButton.addEventListener('click',()=>{full.hidden=!full.hidden;detailButton.textContent=full.hidden?'詳細データを表示':'詳細データを閉じる';});
+    detailWrap.append(detailButton,full);target.replaceChildren(compact,detailWrap);
   }catch(e){target.textContent='検証状況を取得できませんでした：'+e.message;}
 }
 async function loadPredictionAudit(){
