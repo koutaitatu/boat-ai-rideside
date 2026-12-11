@@ -1793,29 +1793,21 @@ def course_shadow_compare(
             ORDER BY race_date
         """).fetchall()
 
-    st_ranks={}
-    for key,items in st_by_race.items():
-        valid=sorted((x for x in items if x[2] is not None),key=lambda x:x[2])
-        for rank,(racer_no,course,st_value) in enumerate(valid,1):
-            st_ranks[(key[0],key[1],key[2],racer_no,course)]=rank
-
-    for d, venue, rn, boat_no, racer_no, course, finish, st_raw in history:
+    st_by_race={}
+    for d,venue,rn,boat_no,racer_no,course,finish,st_raw in history:
         try:
-            racer_no=int(racer_no); course=int(course)
-            key=(racer_no,course)
             st_text=str(st_raw or "").strip().upper()
             st_value=float(st_text) if st_text and not st_text.startswith("F") else None
-            place=int(finish) if str(finish).isdigit() else None
-            race_key=(str(d),str(venue).zfill(2),int(rn),racer_no,course)
-            item=by_racer_course.setdefault(key,{"starts":0,"top3":0,"st":[],"st_rank":[]})
-            item["starts"]+=1
-            item["top3"]+=int(place is not None and place<=3)
             if st_value is not None:
-                item["st"].append(st_value)
-            if race_key in st_ranks:
-                item["st_rank"].append(st_ranks[race_key])
+                key=(str(d),str(venue).zfill(2),int(rn))
+                st_by_race.setdefault(key,[]).append((int(racer_no),int(course),st_value))
         except (TypeError,ValueError):
             continue
+    st_ranks={}
+    for key,items in st_by_race.items():
+        valid=sorted(items,key=lambda x:x[2])
+        for rank,(racer_no,course,st_value) in enumerate(valid,1):
+            st_ranks[(key[0],key[1],key[2],racer_no,course)]=rank
 
     totals={
         "date":race_date or "all","evaluated_races":0,"eligible_shadow_races":0,
