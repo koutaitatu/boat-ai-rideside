@@ -793,6 +793,8 @@ body.venue-picker-open{overflow:hidden}
   <pre id="historicalBacktestStatus" style="white-space:pre-wrap;overflow-wrap:anywhere;margin-top:10px">未保存レースの参考再計算はまだ実行していません。</pre>
   <button type="button" class="secondary" onclick="loadAllTimePredictionPerformance()" style="margin:8px 0">累計・過去保存データを分析</button>
   <pre id="allTimePredictionPerformance" style="white-space:pre-wrap;overflow-wrap:anywhere;margin-top:10px;background:#f8fafc;color:#172033;border:1px solid #dbe3ef;line-height:1.65;padding:12px">累計分析はまだ実行していません。</pre>
+  <button type="button" class="secondary" onclick="loadCourseShadowComparison()" style="margin:8px 0">現行AI vs 実験AIを比較</button>
+  <pre id="courseShadowComparison" style="white-space:pre-wrap;overflow-wrap:anywhere;margin-top:10px;background:#f8fafc;color:#172033;border:1px solid #dbe3ef;line-height:1.65;padding:12px">比較はまだ実行していません。検証対象日を指定して実行してください。</pre>
   <div id="dailyAuditDashboard" style="margin-top:14px"></div>
   <pre id="predictionAuditStatus" style="white-space:pre-wrap;overflow-wrap:anywhere;margin-top:12px;background:#f8fafc;color:#172033;border:1px solid #dbe3ef;line-height:1.65">日付を選んで「指定日の検証状況を更新」を押してください。</pre>
   <div style="margin-top:18px;padding:14px;border:1px solid #cbd8ea;border-radius:14px;background:#f7faff">
@@ -4179,6 +4181,42 @@ async function loadAllTimePredictionPerformance(){
   ];
   el.textContent=lines.join('\n');
  }catch(error){el.textContent='累計分析を取得できません：'+(error?.message||String(error));}
+}
+async function loadCourseShadowComparison(){
+ const el=document.getElementById('courseShadowComparison');
+ if(!el)return;
+ const selectedDate=document.getElementById('auditDate')?.value||'';
+ if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(selectedDate)){
+  el.textContent='検証対象日を選択してください。';return;
+ }
+ const dateKey=selectedDate.replaceAll('-','');
+ el.textContent='対象日前の公式Kファイル履歴だけを使って、現行AIと実験AIを同じレースで比較中…';
+ try{
+  const response=await fetch('/api/history/course-shadow/compare?race_date='+encodeURIComponent(dateKey),{cache:'no-store'});
+  const data=await response.json();
+  if(!response.ok)throw new Error(data.detail||'比較データを取得できませんでした');
+  const pct=v=>v==null?'—':Number(v).toFixed(1)+'%';
+  const cur=data.current||{},exp=data.experimental||{};
+  const delta=(key)=>cur[key+'_hit_rate']==null||exp[key+'_hit_rate']==null?'—':(exp[key+'_hit_rate']-cur[key+'_hit_rate']>0?'+':'')+(exp[key+'_hit_rate']-cur[key+'_hit_rate']).toFixed(1)+'pt';
+  const lines=[
+   '【'+selectedDate+' 現行AI vs 実験AI】',
+   '保存予想・結果の評価対象：'+Number(data.evaluated_races||0)+'レース',
+   '同条件で比較できたレース：'+Number(data.eligible_shadow_races||0)+'レース',
+   '過去の進入コース別データ不足で除外：'+Number(data.excluded_missing_historical_course_data||0)+'レース',
+   '',
+   '項目　　　現行AI　　　実験AI　　　差',
+   '頭1位的中　'+pct(cur.head_hit_rate)+'　'+pct(exp.head_hit_rate)+'　'+delta('head'),
+   '頭候補内　 '+pct(cur.candidate_hit_rate)+'　'+pct(exp.candidate_hit_rate)+'　'+delta('candidate'),
+   'RIDE SIDE　'+pct(cur.rideside_hit_rate)+'　'+pct(exp.rideside_hit_rate)+'　'+delta('rideside'),
+   '',
+   '【比較条件】',
+   data.method||'対象レースより前の公式Kファイル履歴を使用。',
+   data.note||'同じ保存済み6艇データで比較。',
+   '※実験AIはシャドー検証のみ。現行AIの予想・買い目・保存成績は変更していません。',
+   '※対象日前の進入コース別データが3走未満のレースは比較対象外です。'
+  ];
+  el.textContent=lines.join('\\n');
+ }catch(error){el.textContent='比較エラー：'+(error?.message||String(error));}
 }
 async function rebuildHistoricalBacktest(){
   const el=document.getElementById('historicalBacktestStatus');
