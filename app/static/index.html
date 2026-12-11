@@ -148,6 +148,9 @@ body.venue-picker-open{overflow:hidden}
 .dashboard-racer-profile-table th,.dashboard-racer-profile-table td{padding:7px 5px;border-bottom:1px solid #e2e8f0;text-align:center}
 .dashboard-racer-profile-table th{color:#64748b}
 .dashboard-racer-profile-note{font-size:11px;color:#64748b;line-height:1.5;margin-top:10px}
+.dashboard-racer-retry-wrap{position:sticky;bottom:-16px;background:linear-gradient(180deg,rgba(255,255,255,.88),#fff 24%);padding:14px 0 4px;margin-top:8px}
+.dashboard-racer-retry-wrap button{width:100%;min-height:48px;font-weight:800}
+
 .dashboard-race-boat{cursor:pointer}
 .dashboard-race-boat:focus{outline:2px solid #175cd3;outline-offset:2px}
 
@@ -1422,7 +1425,7 @@ async function openDashboardRacerProfile(boat,venueName,venue,date){
    if(statsData.source){const source=document.createElement('p');source.className='dashboard-racer-profile-note';source.textContent=statsData.source;root.append(source);}
    const retry=document.createElement('button');retry.type='button';retry.className='secondary';retry.textContent='過去成績を再取得';
    retry.addEventListener('click',()=>openDashboardRacerProfile(boat,venueName,venue,date));
-   root.append(retry);
+   const retryWrap=document.createElement('div');retryWrap.className='dashboard-racer-retry-wrap';retryWrap.append(retry);root.append(retryWrap);
   }else{
    const p=document.createElement('p');p.textContent='過去成績：取得できる記録がありません。未取得データは補完していません。';root.append(p);
    const retry=document.createElement('button');retry.type='button';retry.className='secondary';retry.textContent='過去成績を再取得';retry.addEventListener('click',()=>openDashboardRacerProfile(boat,venueName,venue,date));root.append(retry);
