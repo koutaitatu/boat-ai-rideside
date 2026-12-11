@@ -29,7 +29,7 @@ class _DB:
     def execute(self, sql, params=()):
         if "FROM race_predictions" in sql:
             return _Result([
-                ("14", 1, "[1]", '["1-2-3"]'),
+                ("20261211", "14", 1, None),
             ])
         if "FROM fund_records" in sql:
             # No real-purchase record exists in this test fixture.
