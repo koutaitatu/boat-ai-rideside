@@ -10,6 +10,7 @@ import os
 import secrets
 import re
 import time
+import unicodedata
 from datetime import datetime
 from time import perf_counter
 from zoneinfo import ZoneInfo
@@ -303,6 +304,7 @@ def _build_feature_evidence(race, ranking):
     return {
         str(boat.boat): {
             "racer": boat.racer,
+            "racer_number": boat.racer_number,
             "overall_rank": positions.get(int(boat.boat)),
             "score": scores.get(int(boat.boat)),
             "experimental_rank": experimental_positions.get(int(boat.boat)),
@@ -1965,6 +1967,21 @@ def course_shadow_compare(
             FROM official_k_results
             ORDER BY race_date
         """).fetchall()
+        name_rows = db.execute("""
+            SELECT racer_name, racer_number
+            FROM official_k_results
+            WHERE racer_name IS NOT NULL AND racer_name <> ''
+            GROUP BY racer_name, racer_number
+        """).fetchall()
+
+    # Existing prediction snapshots did not store racer_number. Recover it only
+    # when the saved racer name maps to exactly one official number in K history.
+    name_to_numbers={}
+    for racer_name,racer_number in name_rows:
+        normalized=re.sub(r"\\s+","",unicodedata.normalize("NFKC",str(racer_name or "")))
+        if normalized:
+            name_to_numbers.setdefault(normalized,set()).add(int(racer_number))
+    unique_name_to_number={name:next(iter(numbers)) for name,numbers in name_to_numbers.items() if len(numbers)==1}
 
     st_by_race={}
     for d,venue,rn,boat_no,racer_no,course,finish,st_raw in history:
@@ -1986,6 +2003,7 @@ def course_shadow_compare(
         "date":race_date or "all","evaluated_races":0,"eligible_shadow_races":0,
         "excluded_missing_historical_course_data":0,
         "missing_boat_reasons":{"missing_official_racer_id":0,"missing_saved_entry_course":0,"prior_starts_below_3":0},
+        "racer_number_sources":{"saved_prediction_snapshot":0,"unique_official_name_match":0,"same_day_official_k":0},
         "missing_boat_samples":[],
         "current":{"head_hits":0,"candidate_hits":0,"rideside_hits":0},
         "experimental":{"head_hits":0,"candidate_hits":0,"rideside_hits":0},
@@ -2035,7 +2053,19 @@ def course_shadow_compare(
             for boat_no in range(1,7):
                 ev=evidence.get(str(boat_no)) or {}
                 features=dict(ev.get("features") or {})
-                racer_no=target_rows.get(boat_no)
+                racer_no=features.get("racer_number") or ev.get("racer_number")
+                racer_source="saved_prediction_snapshot" if racer_no else None
+                if not racer_no:
+                    normalized_name=re.sub(r"\\s+","",unicodedata.normalize("NFKC",str(ev.get("racer") or "")))
+                    racer_no=unique_name_to_number.get(normalized_name)
+                    if racer_no:
+                        racer_source="unique_official_name_match"
+                if not racer_no:
+                    racer_no=target_rows.get(boat_no)
+                    if racer_no:
+                        racer_source="same_day_official_k"
+                if racer_source:
+                    totals["racer_number_sources"][racer_source]+=1
                 course=features.get("course_number")
                 reason=None
                 starts=0
