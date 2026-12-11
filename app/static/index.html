@@ -2737,6 +2737,12 @@ function updateAiCreateProgress(percent,label,detail){
  if(number)number.textContent=value+'%';
  if(title)title.textContent=label||'AI予想を処理中';
  if(note)note.textContent=detail||'';
+ // Mirror the same real progress value on the AI-create button itself.
+ const createButton=document.getElementById('createAiPredictionButton');
+ if(createButton&&createButton.disabled){
+  createButton.textContent=value>0?'AI予想中 '+value+'%':(String(label||'').includes('失敗')?'エラー':'確認してください');
+  createButton.setAttribute('aria-label',(label||'AI予想を処理中')+' '+value+'%');
+ }
 }
 async function analyzeCore(skipDataRefresh=false){
  const mode=document.getElementById('headMode').value;
