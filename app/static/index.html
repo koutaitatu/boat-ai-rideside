@@ -3523,7 +3523,7 @@ function renderDailyAuditDashboard(data,selectedDate){
   groups.set(key,row);
  });
  const heading=document.createElement('h3');heading.textContent='競艇場別成績';heading.style.margin='8px 0';root.append(heading);
- const table=document.createElement('div');table.style.cssText='display:block;width:100%;max-width:100%;overflow-x:auto;overflow-y:hidden;-webkit-overflow-scrolling:touch;touch-action:pan-x;border:1px solid #dbe3ef;border-radius:12px';
+ const table=document.createElement('div');table.style.cssText='display:block;width:100%;max-width:100%;overflow-x:auto;overflow-y:visible;-webkit-overflow-scrolling:touch;touch-action:auto;overscroll-behavior-x:contain;border:1px solid #dbe3ef;border-radius:12px';
  const tbl=document.createElement('table');tbl.style.cssText='width:max-content;min-width:720px;border-collapse:collapse;font-size:13px;white-space:nowrap';
  const thead=document.createElement('thead'),trh=document.createElement('tr');
  ['競艇場','照合','頭1位','頭候補','3連単的中率','実結果オッズ平均'].forEach(label=>{const th=document.createElement('th');th.textContent=label;th.style.cssText='padding:9px 7px;background:#eef2f7;text-align:center';trh.append(th)});
