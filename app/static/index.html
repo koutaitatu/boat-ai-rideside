@@ -276,6 +276,7 @@ body.venue-picker-open{overflow:hidden}
  #oddsMemoPanel .odds-memo-remove:after{content:"×";font-size:22px;font-weight:500}
 }
 
+.racer-profile-grade{display:inline-block;margin:2px 0 12px;padding:7px 14px;border-radius:8px;background:#80643b;color:white;font-size:18px;font-weight:900;letter-spacing:.04em}.racer-profile-source{display:block;margin:16px 0 4px;padding:13px;border-radius:12px;background:#edf3fc;color:#2057a5;text-align:center;text-decoration:none;font-weight:800}
 .racer-profile-link{display:inline;padding:0;border:0;background:transparent;color:#17243a;font:inherit;font-weight:800;text-align:left;text-decoration:underline;text-decoration-color:#9bb5d8;text-underline-offset:3px;cursor:pointer}
 .racer-profile-modal{position:fixed;inset:0;z-index:10050;background:rgba(15,23,42,.58);display:flex;align-items:flex-end;justify-content:center;padding:12px}
 .racer-profile-panel{width:min(100%,560px);max-height:78vh;overflow:auto;background:#fff;border-radius:20px 20px 14px 14px;padding:18px 18px calc(22px + env(safe-area-inset-bottom));box-shadow:0 16px 48px rgba(0,0,0,.25)}
@@ -2407,7 +2408,8 @@ async function openRacerProfile(racerNumber,racerName){
  const body=document.getElementById('racerProfileBody'),pct=v=>v==null||v===''?'—':Number(v).toFixed(1)+'%';
  const stat=(label,value)=>'<div class="racer-profile-stat"><small>'+label+'</small><strong>'+value+'</strong></div>';
  const grade=String(racer.racer_grade||racer.grade||racer.classification||'').toUpperCase();
- body.innerHTML='<div class="racer-profile-grid">'+stat('級別',/^(A1|A2|B1|B2)$/.test(grade)?grade:'未取得')+stat('全国勝率',pct(racer.racer_win_rate))+stat('当地勝率',pct(racer.local_win_rate))+stat('全国2連率',pct(racer.national_top2_rate))+stat('全国3連率',pct(racer.national_top3_rate))+stat('当地2連率',pct(racer.local_top2_rate))+stat('当地3連率',pct(racer.local_top3_rate))+stat('モーター2連率',pct(racer.motor_top2_rate??racer.motor_win_rate))+stat('ボート2連率',pct(racer.boat_top2_rate??racer.boat_win_rate))+'</div><p class="racer-profile-note" id="racerProfileStatus">過去成績を確認しています…</p><div id="racerProfileHistory"></div>';
+ const gradeLabel=/^(A1|A2|B1|B2)$/.test(grade)?grade:'級別確認中';
+ body.innerHTML='<div class="racer-profile-grade">'+gradeLabel+'</div><div class="racer-profile-grid">'+stat('全国勝率',pct(racer.racer_win_rate))+stat('当地勝率',pct(racer.local_win_rate))+stat('全国2連率',pct(racer.national_top2_rate))+stat('全国3連率',pct(racer.national_top3_rate))+stat('当地2連率',pct(racer.local_top2_rate))+stat('当地3連率',pct(racer.local_top3_rate))+stat('モーター2連率',pct(racer.motor_top2_rate??racer.motor_win_rate))+stat('ボート2連率',pct(racer.boat_top2_rate??racer.boat_win_rate))+'</div><p class="racer-profile-note" id="racerProfileStatus">公式プロフィール成績を確認しています…</p><div id="racerProfileHistory"></div><a class="racer-profile-source" href="https://boaters-boatrace.com/racer/'+encodeURIComponent(racerNumber)+'" target="_blank" rel="noopener">BOATERSの選手プロフィールを開く ↗</a>';
  try{
   const response=await fetch('/api/racer/'+encodeURIComponent(racerNumber)+'/statistics?venue='+encodeURIComponent(venue)+'&date='+encodeURIComponent(date),{cache:'no-store'});
   const data=await response.json();if(!response.ok)throw new Error(data.detail||'過去成績は現在取得できません。');
