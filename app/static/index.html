@@ -674,6 +674,11 @@ body.venue-picker-open{overflow:hidden}
  <div id="autoProgressCounts" class="muted" style="margin-top:5px">予想保存・結果照合の件数を表示します。</div>
  <button type="button" class="secondary" onclick="refreshAutoPredictionStatus()" style="margin-top:10px">進捗を更新</button>
 </div>
+<div class="card" id="aiCreateProgress" data-panel="ai" hidden style="margin:10px 0;padding:14px;border:1px solid #d5e1f2;border-radius:14px;background:#f7f9fc" aria-live="polite">
+ <div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><strong id="aiCreateProgressLabel">AI予想を準備中</strong><strong id="aiCreateProgressPercent" style="font-size:22px;color:#175cd3;font-variant-numeric:tabular-nums">0%</strong></div>
+ <div style="height:10px;background:#e2e8f0;border-radius:99px;overflow:hidden;margin:10px 0"><div id="aiCreateProgressBar" style="height:100%;width:0%;background:#2860d5;border-radius:99px;transition:width .2s"></div></div>
+ <small id="aiCreateProgressDetail" class="muted">処理を開始します…</small>
+</div>
 <div class="actions ai-create-actions" data-panel="ai"><button type="button" class="secondary" onclick="loadLive(75000,true)">当日データを取得・最新に更新</button><button type="button" id="createAiPredictionButton" class="ai-create-button" onclick="analyze()">KRESTIVA AI予想を作成</button><button type="button" class="secondary" onclick="showAll()">頭ごとの14点を確認</button></div>
 <div class="card" id="predictionResultSection" data-panel="ai"><div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap"><h2 style="margin:0">結果</h2><div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="secondary" onclick="switchMainTab('odds')" style="padding:10px 14px;min-height:44px;white-space:nowrap">オッズ画面へ →</button><button type="button" class="secondary" onclick="switchMainTab('funds')" style="padding:10px 14px;min-height:44px;white-space:nowrap">資金配分へ →</button></div></div><pre id="result">ここに結果が表示されます。</pre></div>
 </div>
@@ -2719,24 +2724,53 @@ function renderAnalysis(data){
  const fundButton=document.createElement('button');fundButton.type='button';fundButton.className='primary';const oddsFresh=isCurrentOddsFresh();const oddsComplete=Number(data.missing_odds_count??data.candidate_count??0)===0;const allEvidenceComplete=Number(data.evidence_coverage?.exhibition??0)===6&&Number(data.evidence_coverage?.start_timing??0)===6;fundButton.textContent=!oddsFresh?'最新オッズ未確認：資金配分ロック中':!oddsComplete?'未取得オッズあり：資金配分ロック中':!allEvidenceComplete?'展示・STデータ不足：資金配分ロック中':'資金配分に反映する';fundButton.disabled=!oddsFresh||!oddsComplete||!allEvidenceComplete;fundButton.dataset.fundImport='true';fundButton.style.cssText='width:100%;margin:18px 0;padding:16px;font-size:1.05rem';fundButton.onclick=()=>{if(!isCurrentOddsFresh()||!oddsComplete||!allEvidenceComplete){alert('最新120点のオッズ、買い目全点のオッズ、展示タイム・有効ST各6艇分を確認してから資金配分してください。');return}switchMainTab('funds');importRideSideToFunds()};root.append(fundButton);
  const details=document.createElement('details');details.className='result-detail';const summary=document.createElement('summary');summary.textContent='詳細データ（JSON）を表示';const pre=document.createElement('pre');pre.textContent=JSON.stringify(data,null,2);details.append(summary,pre);root.append(details);
 }
+function updateAiCreateProgress(percent,label,detail){
+ const panel=document.getElementById('aiCreateProgress');
+ if(!panel)return;
+ panel.hidden=false;
+ const value=Math.max(0,Math.min(100,Math.round(Number(percent)||0)));
+ const bar=document.getElementById('aiCreateProgressBar');
+ const number=document.getElementById('aiCreateProgressPercent');
+ const title=document.getElementById('aiCreateProgressLabel');
+ const note=document.getElementById('aiCreateProgressDetail');
+ if(bar)bar.style.width=value+'%';
+ if(number)number.textContent=value+'%';
+ if(title)title.textContent=label||'AI予想を処理中';
+ if(note)note.textContent=detail||'';
+}
 async function analyzeCore(skipDataRefresh=false){
-const mode=document.getElementById('headMode').value;
-const namedNow=raceData().boats.filter(b=>String(b.racer||'').trim()).length;
-// If the six entrants are already loaded, do not block analysis on a second live-data request.
-// Missing optional statistics remain visible as missing and are not fabricated.
-if(!skipDataRefresh&&namedNow!==6){
- const ready=await ensureRaceDataLoaded(true);
- if(!ready)return;
+ const mode=document.getElementById('headMode').value;
+ const namedNow=raceData().boats.filter(b=>String(b.racer||'').trim()).length;
+ updateAiCreateProgress(10,'出走表・成績データを確認中',namedNow+'/6艇の選手データを確認しています');
+ // If the six entrants are already loaded, do not block analysis on a second live-data request.
+ // Missing optional statistics remain visible as missing and are not fabricated.
+ if(!skipDataRefresh&&namedNow!==6){
+  const ready=await ensureRaceDataLoaded(true);
+  if(!ready)return false;
+ }
+ const currentNamed=raceData().boats.filter(b=>String(b.racer||'').trim()).length;
+ updateAiCreateProgress(35,'出走表データの確認完了',currentNamed+'/6艇を確認しました');
+ if(mode==='auto'){
+  updateAiCreateProgress(50,'AIが頭候補を選定中','6艇の成績・展示・STを比較しています');
+  try{await chooseAiHeads()}catch(e){throw e}
+ }
+ // Odds are optional for ranking. Fetch them in the background so the AI result appears first.
+ if(document.getElementById('oddsMode').value==='auto'&&!isCurrentOddsFresh()&&!oddsFetchInProgress){
+  document.getElementById('oddsStatus').textContent='AI分析を優先しています。最新オッズはバックグラウンドで取得します。';
+  loadOdds(true).catch(()=>{});
+ }
+ const selected=getHeads();
+ if(!selected.length){document.getElementById('result').textContent='頭候補を1艇以上選んでください。';return false}
+ updateAiCreateProgress(70,'AI予想を計算中','選定した頭候補 '+selected.join('・')+'号艇で分析しています');
+ const body={race:raceData(),heads:selected,odds:getOdds(),target_combined_odds:Number(document.getElementById('target').value||2)};
+ const r=await fetch('/api/analyze',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+ const data=await r.json();
+ if(!r.ok)throw new Error(data.detail||'AI分析APIでエラーが発生しました');
+ updateAiCreateProgress(90,'予想結果を画面に反映中','AI分析結果を表示しています');
+ renderAnalysis(data);
+ updateAiCreateProgress(100,'AI予想が完了しました','結果画面へ自動移動します');
+ return true;
 }
-if(mode==='auto'){try{await chooseAiHeads()}catch(e){return}}
-// Odds are optional for ranking. Fetch them in the background so the AI result appears first.
-if(document.getElementById('oddsMode').value==='auto'&&!isCurrentOddsFresh()&&!oddsFetchInProgress){
- document.getElementById('oddsStatus').textContent='AI分析を優先しています。最新オッズはバックグラウンドで取得します。';
- loadOdds(true).catch(()=>{});
-}
-const selected=getHeads();
-if(!selected.length){document.getElementById('result').textContent='頭候補を1艇以上選んでください。';return}
-const body={race:raceData(),heads:selected,odds:getOdds(),target_combined_odds:Number(document.getElementById('target').value||2)};try{const r=await fetch('/api/analyze',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});const data=await r.json();renderAnalysis(data)}catch(e){document.getElementById('result').textContent='APIに接続できません。サーバー起動を確認してください。 '+e}}
 
 async function analyze(){
  const button=document.getElementById('createAiPredictionButton');
@@ -2745,8 +2779,19 @@ async function analyze(){
  if(button){button.disabled=true;button.classList.add('is-loading');button.textContent='データ確認・AI分析中…';button.setAttribute('aria-busy','true')}
  const result=document.getElementById('result');
  if(result){result.className='result-loading';const named=raceData().boats.filter(b=>String(b.racer||'').trim()).length;result.textContent=named===6?'6艇の読み込み済みデータでAI分析を開始します…':'出走表を確認しています…';}
- try{await analyzeCore()}
- catch(error){if(result)result.textContent='AI分析でエラーが発生しました：'+String(error)}
+ updateAiCreateProgress(2,'AI予想を開始','処理状況を確認しています');
+ try{
+  const completed=await analyzeCore();
+  if(completed){
+   switchMainTab('ai');
+   setTimeout(()=>document.getElementById('predictionResultSection')?.scrollIntoView({behavior:'smooth',block:'start'}),120);
+  }else{
+   updateAiCreateProgress(0,'AI予想を中断しました','必要なデータまたは頭候補が不足しています。内容を確認してください。');
+  }
+ }catch(error){
+  if(result)result.textContent='AI分析でエラーが発生しました：'+String(error);
+  updateAiCreateProgress(0,'AI予想に失敗しました',error?.message||String(error));
+ }
  finally{if(button){button.disabled=false;button.classList.remove('is-loading');button.textContent=original;button.removeAttribute('aria-busy')}}
 }
 
