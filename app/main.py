@@ -1254,7 +1254,7 @@ async def import_safari_odds(request: Request):
 
 
 @app.get("/api/odds/history/coverage")
-def odds_history_coverage(race_date: str = Query(..., pattern=r"^\\d{8}$")):
+def odds_history_coverage(race_date: str = Query(..., pattern=r"^\d{8}$")):
     """Report immutable odds capture coverage for a date; no odds are inferred."""
     try:
         datetime.strptime(race_date, "%Y%m%d")
