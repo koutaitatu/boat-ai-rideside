@@ -706,6 +706,67 @@ async def auto_prediction_health(date: str | None = Query(default=None, pattern=
 def health():
     return {"status": "ok", "live_data": "unofficial_feed", "odds": "automatic_and_manual"}
 
+@app.get("/api/course-shadow/check/{venue}/{race_no}")
+async def course_shadow_check(
+    venue: str,
+    race_no: int,
+    date: str | None = Query(default=None, pattern=r"^\\d{8}$"),
+):
+    """Fetch one real race and report official entry-course evidence without saving a prediction."""
+    try:
+        bundle = await provider.get_race_bundle(
+            venue, race_no, race_date=date, force_refresh=True
+        )
+        race = Race.model_validate(bundle["race"])
+        ranking = rank_boats(race.boats)
+        evidence = []
+        for boat in race.boats:
+            evidence.append({
+                "boat": boat.boat,
+                "racer": boat.racer,
+                "racer_number": boat.racer_number,
+                "entry_course": boat.course_number,
+                "entry_course_top3_rate": boat.entry_course_top3_rate,
+                "entry_course_average_st": boat.entry_course_average_st,
+                "entry_course_start_order": boat.entry_course_start_order,
+                "available": any(value is not None for value in (
+                    boat.entry_course_top3_rate,
+                    boat.entry_course_average_st,
+                    boat.entry_course_start_order,
+                )),
+            })
+        return {
+            "status": "ok",
+            "date": race.race_date,
+            "venue": race.venue,
+            "race_no": race.race_no,
+            "course_evidence_coverage": {
+                "boats_with_any_course_data": sum(1 for row in evidence if row["available"]),
+                "boats_total": 6,
+                "top3_rate_count": sum(1 for row in evidence if row["entry_course_top3_rate"] is not None),
+                "average_st_count": sum(1 for row in evidence if row["entry_course_average_st"] is not None),
+                "start_order_count": sum(1 for row in evidence if row["entry_course_start_order"] is not None),
+            },
+            "boats": evidence,
+            "current_ranking": [
+                {"rank": row["rank"], "boat": row["boat"], "score_percent": row.get("score_percent")}
+                for row in sorted(ranking, key=lambda item: item["rank"])
+            ],
+            "experimental_ranking": [
+                {"rank": row["experimental_rank"], "boat": row["boat"],
+                 "score_percent": row["experimental_score_percent"]}
+                for row in sorted(ranking, key=lambda item: item["experimental_rank"])
+            ],
+            "shadow_only": True,
+            "prediction_saved": False,
+            "note": "実レース情報を取得して比較する診断専用APIです。通常予想の順位・保存データは変更しません。",
+        }
+    except ProviderNotConfigured as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    except (KeyError, TypeError, ValueError) as exc:
+        raise HTTPException(status_code=502, detail=f"レース診断データを作成できません: {type(exc).__name__}") from exc
+
+
 @app.post("/api/rank")
 def rank(
     req: Race,
