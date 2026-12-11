@@ -27,7 +27,11 @@ class _DB:
         return False
 
     def execute(self, sql, params=()):
-        if "FROM race_predictions" in sql:
+        if "SELECT venue_code, race_no, heads_json, predicted_tickets_json" in sql:
+            return _Result([
+                ("14", 1, "[1]", '["1-2-3"]'),
+            ])
+        if "SELECT p.race_date" in sql:
             return _Result([
                 ("20261211", "14", 1, None),
             ])
