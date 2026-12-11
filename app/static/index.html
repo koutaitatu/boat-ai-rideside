@@ -116,6 +116,18 @@ body.venue-picker-open{overflow:hidden}
 .dashboard-venue strong{display:block;color:#123b78;font-size:13px}
 .dashboard-venue small{display:block;color:#64748b;overflow-wrap:anywhere}
 .dashboard-section-title{font-size:16px;margin:18px 0 8px}
+.dashboard-venue{cursor:pointer;transition:border-color .15s,box-shadow .15s}
+.dashboard-venue:focus{outline:2px solid #175cd3;outline-offset:2px}
+.dashboard-venue:after{content:'タップして1R〜12R';display:block;color:#175cd3;font-size:10px;font-weight:700;margin-top:5px}
+.dashboard-race-detail{margin-top:12px;border:1px solid #cbd8eb;border-radius:12px;background:#f8fafc;padding:12px}
+.dashboard-race-buttons{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;margin:9px 0}
+.dashboard-race-buttons button{padding:10px 4px;min-height:42px;font-weight:700}
+.dashboard-race-buttons button.active{background:#175cd3;color:white}
+.dashboard-race-output{background:#fff;border:1px solid #dce4ef;border-radius:10px;padding:11px;font-size:12px;line-height:1.65;overflow-wrap:anywhere}
+.dashboard-race-boats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-top:8px}
+.dashboard-race-boat{background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:8px}
+@media(min-width:700px){.dashboard-race-buttons{grid-template-columns:repeat(6,minmax(0,1fr))}}
+
 
 @media(min-width:700px){.dashboard-kpis{grid-template-columns:repeat(4,minmax(0,1fr))}.dashboard-actions{grid-template-columns:repeat(4,minmax(0,1fr))}}
 
@@ -623,7 +635,13 @@ body.venue-picker-open{overflow:hidden}
  <h3 class="dashboard-section-title">全レース進捗</h3>
  <div class="dashboard-progress-list" id="dashboardProgress"><div class="dashboard-progress-item">全レース台帳の状況を取得しています…</div></div>
  <h3 class="dashboard-section-title">全国24場の開催状況</h3>
+ <p class="muted" style="font-size:12px;margin:0 0 8px">開催場をタップすると、その場の1R〜12Rを確認できます。</p>
  <div class="dashboard-venue-grid" id="dashboardVenueGrid"></div>
+ <section class="dashboard-race-detail" id="dashboardRaceDetail" hidden>
+  <div class="dashboard-head"><strong id="dashboardRaceVenueTitle">開催場のレース一覧</strong><button type="button" class="secondary" onclick="document.getElementById('dashboardRaceDetail').hidden=true">閉じる</button></div>
+  <div class="dashboard-race-buttons" id="dashboardRaceButtons"></div>
+  <div class="dashboard-race-output" id="dashboardRaceOutput" aria-live="polite">レースを選択してください。</div>
+ </section>
  <div class="dashboard-status" id="dashboardStatus" aria-live="polite">自動保存状況を取得しています…</div>
 </section>
 <div class="card" data-panel="funds" hidden><h2>1レース資金配分</h2><p class="muted">1レースごとの買い目金額と払戻を記録します。</p><button type="button" onclick="saveFundRace()" style="width:100%;margin:8px 0 16px;padding:16px;font-size:18px;font-weight:800;background:#2563eb;color:#fff;border:0;border-radius:12px">このレースを保存</button><label>日付<input id="fundDate" type="date"></label><label>競艇場<select id="fundVenue"></select></label><label>レース<input id="fundRace" type="number" min="1" max="12" value="1"></label><label>合成オッズ<input id="fundOdds" type="number" step="0.01"></label><h3>KRESTIVA AI予想を反映</h3><p class="muted">AI予想タブで作成した最新の買い目を読み込み、予算に合わせて均等配分できます。金額は保存前に自由に変更できます。</p><label>このレースの予算（円）<input id="fundBudget" type="number" min="100" step="100" placeholder="例 5000"></label><div class="fund-action-buttons"><button type="button" class="secondary" onclick="importRideSideToFunds()">KRESTIVA AI予想を読み込む</button><button type="button" class="secondary" onclick="distributeFundBudget()">予算を均等配分</button></div>
@@ -1209,7 +1227,11 @@ async function loadHomeDashboard(force=false){
     const detail=document.createElement('small');
     const inventoryDetail=inventory?('番組 '+Number(inventory.race_count||0)+'R／結果 '+Number(inventory.result_count||0)+'R'+(inventory.current_race?'／次 '+inventory.current_race+'R '+(inventory.current_deadline||''):'／次の締切なし')):'';
     detail.textContent=row?('確認 '+Number(row.races||0)+'R／展示 '+Number(row.preview_ready||0)+'／新規予想 '+Number(row.saved||0)+'／保存済 '+Number(row.already_saved||0)+'／結果 '+Number(row.result_skipped||0)):(inventoryDetail|| (samples.length?'台帳 '+samples.length+'R':'この巡回では未確認'));
-    card.append(title,detail);venueGrid.append(card);
+    card.append(title,detail);
+    card.tabIndex=0;card.setAttribute('role','button');card.setAttribute('aria-label',name+'の1Rから12Rを表示');
+    card.addEventListener('click',()=>openDashboardVenue(code,name));
+    card.addEventListener('keydown',event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();openDashboardVenue(code,name);}});
+    venueGrid.append(card);
    }
   }
   const lines=[
@@ -1226,6 +1248,57 @@ async function loadHomeDashboard(force=false){
  }finally{
   if(refresh){refresh.disabled=false;refresh.textContent='状況を更新';}
  }
+}
+let dashboardSelectedVenue=0;
+let dashboardSelectedRace=0;
+async function openDashboardVenue(venue,name){
+ dashboardSelectedVenue=venue;dashboardSelectedRace=0;
+ const panel=document.getElementById('dashboardRaceDetail');
+ const title=document.getElementById('dashboardRaceVenueTitle');
+ const buttons=document.getElementById('dashboardRaceButtons');
+ const output=document.getElementById('dashboardRaceOutput');
+ if(!panel||!buttons||!output)return;
+ title.textContent=String(venue).padStart(2,'0')+' '+name+'｜全12レース';
+ buttons.replaceChildren();
+ for(let race=1;race<=12;race++){
+  const button=document.createElement('button');button.type='button';button.className='secondary';button.textContent=race+'R';
+  button.addEventListener('click',()=>loadDashboardRace(venue,name,race,button));
+  buttons.append(button);
+ }
+ panel.hidden=false;
+ output.textContent='確認したいレース番号を選択してください。';
+ panel.scrollIntoView({behavior:'smooth',block:'start'});
+}
+async function loadDashboardRace(venue,name,race,button){
+ const output=document.getElementById('dashboardRaceOutput');
+ const buttons=document.querySelectorAll('#dashboardRaceButtons button');
+ buttons.forEach(item=>item.classList.toggle('active',item===button));
+ output.textContent=name+' '+race+'Rの出走データを取得しています…';
+ const date=new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Tokyo'}).replaceAll('-','');
+ try{
+  const response=await fetch('/api/live/'+venue+'/'+race+'?date='+date,{cache:'no-store'});
+  const data=await response.json();
+  if(!response.ok)throw new Error(data.detail||('HTTP '+response.status));
+  const raceData=data.race||data;
+  const boats=Array.isArray(raceData.boats)?raceData.boats:[];
+  const odds=data.trifecta_odds||{};
+  const oddsCount=Object.keys(odds).filter(key=>Number(odds[key])>0).length;
+  const heading=document.createElement('strong');heading.textContent=name+' '+race+'R';
+  const summary=document.createElement('div');
+  summary.textContent='出走データ '+boats.length+'/6艇 ／ オッズ '+oddsCount+'/120点';
+  const note=document.createElement('div');note.className='dashboard-progress-meta';
+  note.textContent='この画面は現在の出走表・オッズ取得結果を表示します。保存済みAI予想と確定結果は、各専用タブの検証画面で確認してください。未取得データは補完せず、そのまま表示します。';
+  const grid=document.createElement('div');grid.className='dashboard-race-boats';
+  boats.forEach((boat,index)=>{
+   const item=document.createElement('div');item.className='dashboard-race-boat';
+   const nameNode=document.createElement('strong');nameNode.textContent=(boat.boat||index+1)+'号艇 '+(boat.racer||boat.name||'選手データ未取得');
+   const details=document.createElement('div');
+   const fields=[['級別',boat.racer_grade],['全国勝率',boat.racer_win_rate],['モーター2連率',boat.motor_win_rate],['展示',boat.exhibition_time],['ST',boat.start_timing]];
+   details.textContent=fields.filter(pair=>pair[1]!==null&&pair[1]!==undefined&&pair[1]!=='').map(pair=>pair[0]+' '+pair[1]).join(' ／ ')||'追加データ未取得';
+   item.append(nameNode,details);grid.append(item);
+  });
+  output.replaceChildren(heading,summary,note,grid);
+ }catch(error){output.textContent=name+' '+race+'Rのデータ取得に失敗しました：'+(error?.message||String(error));}
 }
 function switchMainTab(name){
   document.querySelectorAll(".main-tab").forEach(button=>button.classList.toggle("active",button.dataset.tab===name));
