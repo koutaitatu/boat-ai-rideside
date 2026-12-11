@@ -1207,7 +1207,8 @@ async function loadHomeDashboard(force=false){
     const card=document.createElement('div');card.className='dashboard-venue';
     const title=document.createElement('strong');title.textContent=String(code).padStart(2,'0')+' '+name+' · '+state;
     const detail=document.createElement('small');
-    detail.textContent=row?('確認 '+Number(row.races||0)+'R／展示 '+Number(row.preview_ready||0)+'／新規予想 '+Number(row.saved||0)+'／保存済 '+Number(row.already_saved||0)+'／結果 '+Number(row.result_skipped||0)):(samples.length?'台帳 '+samples.length+'R':inventory?'開催情報あり・レース一覧未取得':'この巡回では未確認');
+    const inventoryDetail=inventory?('番組 '+Number(inventory.race_count||0)+'R／結果 '+Number(inventory.result_count||0)+'R'+(inventory.current_race?'／次 '+inventory.current_race+'R '+(inventory.current_deadline||''):'／次の締切なし')):'';
+    detail.textContent=row?('確認 '+Number(row.races||0)+'R／展示 '+Number(row.preview_ready||0)+'／新規予想 '+Number(row.saved||0)+'／保存済 '+Number(row.already_saved||0)+'／結果 '+Number(row.result_skipped||0)):(inventoryDetail|| (samples.length?'台帳 '+samples.length+'R':'この巡回では未確認'));
     card.append(title,detail);venueGrid.append(card);
    }
   }
