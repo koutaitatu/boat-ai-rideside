@@ -710,7 +710,7 @@ def health():
 async def course_shadow_check(
     venue: str,
     race_no: int,
-    date: str | None = Query(default=None, pattern=r"^\\d{8}$"),
+    date: str | None = Query(default=None, pattern=r"^\d{8}$"),
 ):
     """Fetch one real race and report official entry-course evidence without saving a prediction."""
     try:
@@ -749,8 +749,8 @@ async def course_shadow_check(
             },
             "boats": evidence,
             "current_ranking": [
-                {"rank": row["rank"], "boat": row["boat"], "score_percent": row.get("score_percent")}
-                for row in sorted(ranking, key=lambda item: item["rank"])
+                {"rank": index + 1, "boat": row["boat"], "score_percent": row.get("score_percent")}
+                for index, row in enumerate(sorted(ranking, key=lambda item: (-item["score"], item["boat"])))
             ],
             "experimental_ranking": [
                 {"rank": row["experimental_rank"], "boat": row["boat"],
