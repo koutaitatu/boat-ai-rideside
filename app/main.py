@@ -1907,8 +1907,6 @@ def course_shadow_compare(
     return totals
 
 
-als
-
 
 @app.post("/api/history/backtest/rebuild")
 async def start_historical_prediction_backtest(race_date: str = Query(..., pattern=r"^\d{8}$")):
