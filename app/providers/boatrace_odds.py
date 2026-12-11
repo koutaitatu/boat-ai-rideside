@@ -42,6 +42,10 @@ _ROWS = [
 ]
 TRIFECTA_ORDER = [combo for row in _ROWS for combo in row]
 
+# BOATERS may block cloud-hosted requests with HTTP 403. Once blocked,
+# stop retrying the same host for this process and continue to public snapshots.
+_BOATERS_ODDS_BLOCKED = False
+
 
 class _BoatersOddsTableParser(HTMLParser):
     """Collect numeric cells from BOATERS odds tables without mixing other page metrics."""
@@ -542,6 +546,11 @@ async def _fetch_boaters_odds(
     full_market: bool = False,
 ) -> dict | None:
     """Fetch trifecta odds from BOATERS' dedicated odds page."""
+    global _BOATERS_ODDS_BLOCKED
+    if _BOATERS_ODDS_BLOCKED:
+        if diagnostics is not None:
+            diagnostics.append({"source": "BOATERS 3連単", "status": "skipped", "detail": "以前HTTP 403で拒否されたため、同一プロセス内の再アクセスを停止"})
+        return None
     slug = BOATERS_RACE_SLUGS.get(stadium_no)
     if not slug:
         return None
@@ -562,6 +571,8 @@ async def _fetch_boaters_odds(
                 if diagnostics is not None:
                     diagnostics.append({"source": "BOATERS 3連単", "status": "no_data", "detail": "対象ページなし（未開催・未公開の可能性）"})
                 return None
+            if response.status_code == 403:
+                _BOATERS_ODDS_BLOCKED = True
             response.raise_for_status()
             result = parse_boaters_odds_html(response.text, stadium_no, race_no, heads, full_market=full_market)
     except (httpx.HTTPError, ValueError) as exc:
