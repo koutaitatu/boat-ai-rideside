@@ -2,7 +2,7 @@ import asyncio
 
 import pytest
 
-from app.providers.boatrace_openapi import BoatRaceOpenAPIProvider, _BoatersTableParser
+from app.providers.boatrace_openapi import (\n    BoatRaceOpenAPIProvider, _BoatersTableParser, _OfficialPayoutTableParser,\n)
 
 
 class _Result:
@@ -143,3 +143,36 @@ def test_boaters_parser_extracts_trifecta_order_and_dividend():
         "payout_per_100": 23570,
         "popularity": 65,
     }
+
+
+def test_official_payout_page_parser_maps_venue_and_race_to_trifecta():
+    html = """
+    <table>
+      <tr>
+        <th></th>
+        <th colspan="3"><img alt="Image: 蒲郡"></th>
+        <th colspan="3"><img alt="Image: 下関"></th>
+      </tr>
+      <tr>
+        <td>11R</td>
+        <td>1 4 5</td><td>¥3,030</td><td>9</td>
+        <td>20:07</td><td></td><td></td>
+      </tr>
+      <tr>
+        <td>12R</td>
+        <td>20:45</td><td></td><td></td>
+        <td>20:38</td><td></td><td></td>
+      </tr>
+    </table>
+    """
+    parser = _OfficialPayoutTableParser(["蒲郡", "下関"])
+    parser.feed(html)
+    results = parser.results()
+
+    assert results[("蒲郡", 11)] == {
+        "combination": "1-4-5",
+        "payout": 3030,
+        "popularity": 9,
+    }
+    assert ("蒲郡", 12) not in results
+    assert ("下関", 11) not in results
