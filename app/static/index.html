@@ -110,6 +110,22 @@ body.venue-picker-open{overflow:hidden}
 .brand-card{background:radial-gradient(ellipse at 50% 0%,#263653 0%,#101827 58%,#080d18 100%);border:1px solid #9c7b3e;color:#f7f0df;overflow:hidden;text-align:center;padding:10px 12px 14px;box-shadow:0 12px 32px rgba(9,16,30,.18)}.brand-lockup{display:flex;flex-direction:column;align-items:center;gap:0;width:100%}.brand-mark{width:100%;max-width:100%;height:auto;display:block;filter:drop-shadow(0 5px 12px rgba(218,180,100,.18))}.brand-card .muted{color:#d4dbea}.brand-card .status{background:rgba(255,255,255,.08);border-color:rgba(218,190,130,.3);color:#f1e6cd}.brand-card a{color:#e9cf91}
 
 
+
+/* Venue-level accordion for compact audit navigation */
+.audit-venue-list{display:grid;gap:8px;margin:8px 0 12px}
+.audit-venue-group{border:1px solid #cfd9e8;border-radius:12px;background:#fff;overflow:hidden}
+.audit-venue-summary{display:grid;grid-template-columns:minmax(75px,1fr) auto auto 14px;align-items:center;gap:8px;min-height:48px;padding:9px 12px;cursor:pointer;list-style:none;background:#f7f9fc}
+.audit-venue-summary::-webkit-details-marker{display:none}
+.audit-venue-title{font-size:15px;color:#172033}
+.audit-venue-count{font-size:12px;color:#64748b;white-space:nowrap}
+.audit-venue-result{font-size:12px;font-weight:800;color:#176b3a;white-space:nowrap}
+.audit-venue-chevron{font-size:20px;color:#64748b;transition:transform .15s}
+.audit-venue-group[open]>.audit-venue-summary .audit-venue-chevron{transform:rotate(90deg)}
+.audit-race-list-nested{padding:7px;background:#f8fafc;border-top:1px solid #e5eaf1;gap:5px}
+.audit-race-list-nested .audit-race-summary{min-height:38px;padding:6px 8px}
+.audit-race-list-nested .audit-race-title{font-size:12px}
+@media(max-width:360px){.audit-venue-summary{grid-template-columns:minmax(60px,1fr) auto auto 12px;gap:5px;padding:8px}.audit-venue-title{font-size:14px}.audit-venue-count,.audit-venue-result{font-size:11px}}
+
 /* Compact daily verification list */
 .audit-race-list{display:grid;gap:5px;margin:8px 0 12px}
 .audit-race-row{border:1px solid #dce3ed;border-radius:10px;background:#fff;overflow:hidden}
@@ -3454,29 +3470,48 @@ function renderDailyAuditDashboard(data,selectedDate){
   card.append(title,result,tag);manboatList.append(card);
  });
  root.append(manboatList);
- const detailHeading=document.createElement('h3');detailHeading.textContent='全レースの照合状況';detailHeading.style.margin='14px 0 8px';root.append(detailHeading);
- const list=document.createElement('div');list.className='audit-race-list';
+ const detailHeading=document.createElement('h3');detailHeading.textContent='競艇場別・全レース照合状況';detailHeading.style.margin='14px 0 8px';root.append(detailHeading);
+ const list=document.createElement('div');list.className='audit-venue-list';
+ const venueGroups=new Map();
  items.sort((a,b)=>Number(a.venue_code)-Number(b.venue_code)||Number(a.race_no)-Number(b.race_no)).forEach(item=>{
-  const payout=actualTrifecta(item);
-  const statusText=item.state==='evaluated'?(item.rideside_hit===true?'3連単的中':'照合済み・不的中'):(item.state==='not_started'?'開催前':item.state==='waiting_result'?'結果待ち':item.state==='result_saved_waiting'?'照合待ち':'未確定');
-  const hit=item.state==='evaluated'&&item.rideside_hit===true;
-  const row=document.createElement('details');row.className='audit-race-row'+(hit?' is-hit':'');
-  const summary=document.createElement('summary');summary.className='audit-race-summary';
-  const title=document.createElement('strong');title.className='audit-race-title';title.textContent=(venueMap[Number(item.venue_code)]||('場'+item.venue_code))+' '+item.race_no+'R';
-  const heads=document.createElement('span');heads.className='audit-race-heads';heads.textContent='頭 '+(Array.isArray(item.predicted_heads)?item.predicted_heads.join(','):'—');
-  const status=document.createElement('span');status.className='audit-race-status '+(hit?'hit':item.state==='evaluated'?'miss':'pending');status.textContent=statusText;
-  const chevron=document.createElement('span');chevron.className='audit-race-chevron';chevron.textContent='›';
-  summary.append(title,heads,status,chevron);row.append(summary);
-  const body=document.createElement('div');body.className='audit-race-detail';
-  const actual=document.createElement('div');actual.textContent='実着：'+(item.actual_order?item.actual_order.join('-'):'結果待ち');
-  const payoutLine=document.createElement('div');payoutLine.textContent=payout?'3連単：'+payout.combo+' ／ '+payout.odds.toFixed(1)+'倍（'+payout.payout.toLocaleString('ja-JP')+'円/100円）'+(payout.popularity?' ／ '+payout.popularity+'番人気':' ／ 人気順位未取得'):'払戻：未取得';
-  body.append(actual,payoutLine);
-  if(payout&&!payout.popularity){
-   const popularityButton=document.createElement('button');popularityButton.type='button';popularityButton.textContent='BOATERSで人気順位を確認';popularityButton.className='audit-popularity-button';
-   popularityButton.addEventListener('click',()=>{const date=String(item.race_date||selectedDate).replaceAll('-','');const slugMap={1:'kiryu',2:'toda',3:'edogawa',4:'heiwajima',5:'tamagawa',6:'hamanako',7:'gamagori',8:'tokoname',9:'tsu',10:'mikuni',11:'biwako',12:'suminoe',13:'amagasaki',14:'naruto',15:'marugame',16:'kojima',17:'miyajima',18:'tokuyama',19:'shimonoseki',20:'wakamatsu',21:'ashiya',22:'fukuoka',23:'karatsu',24:'omura'};const slug=slugMap[Number(item.venue_code)];if(!slug){alert('競艇場を特定できません。');return;}const url='https://boaters-boatrace.com/race/'+slug+'/'+date.slice(0,4)+'-'+date.slice(4,6)+'-'+date.slice(6,8)+'/'+Number(item.race_no)+'R/race-result';window.location.href=url;});
-   body.append(popularityButton);
-  }
-  row.append(body);list.append(row);
+  const key=String(item.venue_code);
+  if(!venueGroups.has(key))venueGroups.set(key,[]);
+  venueGroups.get(key).push(item);
+ });
+ venueGroups.forEach((venueItems,venueCode)=>{
+  const venueGroup=document.createElement('details');venueGroup.className='audit-venue-group';
+  const venueSummary=document.createElement('summary');venueSummary.className='audit-venue-summary';
+  const venueTitle=document.createElement('strong');venueTitle.className='audit-venue-title';venueTitle.textContent=venueMap[Number(venueCode)]||('場'+venueCode);
+  const venueCount=document.createElement('span');venueCount.className='audit-venue-count';venueCount.textContent=venueItems.length+'レース';
+  const venueHits=venueItems.filter(x=>x.state==='evaluated'&&x.rideside_hit===true).length;
+  const venueEvaluated=venueItems.filter(x=>x.state==='evaluated').length;
+  const venueResult=document.createElement('span');venueResult.className='audit-venue-result';venueResult.textContent=venueEvaluated?('的中 '+venueHits+'/'+venueEvaluated):'結果待ち';
+  const venueChevron=document.createElement('span');venueChevron.className='audit-venue-chevron';venueChevron.textContent='›';
+  venueSummary.append(venueTitle,venueCount,venueResult,venueChevron);venueGroup.append(venueSummary);
+  const raceList=document.createElement('div');raceList.className='audit-race-list audit-race-list-nested';
+  venueItems.forEach(item=>{
+   const payout=actualTrifecta(item);
+   const statusText=item.state==='evaluated'?(item.rideside_hit===true?'3連単的中':'照合済み・不的中'):(item.state==='not_started'?'開催前':item.state==='waiting_result'?'結果待ち':item.state==='result_saved_waiting'?'照合待ち':'未確定');
+   const hit=item.state==='evaluated'&&item.rideside_hit===true;
+   const row=document.createElement('details');row.className='audit-race-row'+(hit?' is-hit':'');
+   const summary=document.createElement('summary');summary.className='audit-race-summary';
+   const title=document.createElement('strong');title.className='audit-race-title';title.textContent=item.race_no+'R';
+   const heads=document.createElement('span');heads.className='audit-race-heads';heads.textContent='頭 '+(Array.isArray(item.predicted_heads)?item.predicted_heads.join(','):'—');
+   const status=document.createElement('span');status.className='audit-race-status '+(hit?'hit':item.state==='evaluated'?'miss':'pending');status.textContent=statusText;
+   const chevron=document.createElement('span');chevron.className='audit-race-chevron';chevron.textContent='›';
+   summary.append(title,heads,status,chevron);row.append(summary);
+   const body=document.createElement('div');body.className='audit-race-detail';
+   const actual=document.createElement('div');actual.textContent='実着：'+(item.actual_order?item.actual_order.join('-'):'結果待ち');
+   const payoutLine=document.createElement('div');payoutLine.textContent=payout?'3連単：'+payout.combo+' ／ '+payout.odds.toFixed(1)+'倍（'+payout.payout.toLocaleString('ja-JP')+'円/100円）'+(payout.popularity?' ／ '+payout.popularity+'番人気':' ／ 人気順位未取得'):'払戻：未取得';
+   body.append(actual,payoutLine);
+   if(payout&&!payout.popularity){
+    const popularityButton=document.createElement('button');popularityButton.type='button';popularityButton.textContent='BOATERSで人気順位を確認';popularityButton.className='audit-popularity-button';
+    popularityButton.addEventListener('click',()=>{const date=String(item.race_date||selectedDate).replaceAll('-','');const slugMap={1:'kiryu',2:'toda',3:'edogawa',4:'heiwajima',5:'tamagawa',6:'hamanako',7:'gamagori',8:'tokoname',9:'tsu',10:'mikuni',11:'biwako',12:'suminoe',13:'amagasaki',14:'naruto',15:'marugame',16:'kojima',17:'miyajima',18:'tokuyama',19:'shimonoseki',20:'wakamatsu',21:'ashiya',22:'fukuoka',23:'karatsu',24:'omura'};const slug=slugMap[Number(item.venue_code)];if(!slug){alert('競艇場を特定できません。');return;}const url='https://boaters-boatrace.com/race/'+slug+'/'+date.slice(0,4)+'-'+date.slice(4,6)+'-'+date.slice(6,8)+'/'+Number(item.race_no)+'R/race-result';window.location.href=url;});
+    body.append(popularityButton);
+   }
+   row.append(body);raceList.append(row);
+  });
+  venueGroup.append(raceList);list.append(venueGroup);
  });
  root.append(list);
  const note=document.createElement('p');note.textContent='集計対象：'+selectedDate+'。的中率は結果照合済みのレースだけを分母にしています。実購入の回収率とは別のAI予想成績です。';note.style.cssText='font-size:12px;color:#64748b;margin:10px 0';root.append(note);
