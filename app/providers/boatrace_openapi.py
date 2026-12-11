@@ -3139,7 +3139,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     "name": racer.get("name") or "データ未取得",
                     "racer_number": racer.get("number"),
                     "racer_number": racer.get("number"),
-                    "grade": racer.get("rank_number_source") or racer.get("rank_number") or "",
+                    "grade": next((str(racer.get(key) or "").strip().upper() for key in ("grade", "racer_grade", "class", "classification", "rank") if str(racer.get(key) or "").strip().upper() in {"A1", "A2", "B1", "B2"}), ""),
                     "birthplace": racer.get("birthplace_number_source") or "",
                 })
             preview = race_data.get("preview") or {}
