@@ -1191,18 +1191,22 @@ async function loadHomeDashboard(force=false){
   if(venueGrid){
    venueGrid.replaceChildren();
    const byVenue=new Map(venueRows.map(row=>[Number(row.venue),row]));
+   const inventoryByVenue=new Map((Array.isArray(data.venue_inventory)?data.venue_inventory:[]).map(row=>[Number(row.venue),row]));
    const samplesByVenue=new Map();
    raceSamples.forEach(row=>{const key=Number(row.venue);if(!samplesByVenue.has(key))samplesByVenue.set(key,[]);samplesByVenue.get(key).push(row);});
    for(let code=1;code<=24;code++){
     const row=byVenue.get(code);
     const samples=samplesByVenue.get(code)||[];
-    const name=row?.name||('場'+code);
-    const ended=samples.length>0&&samples.every(x=>x.has_result||x.classification==='締切経過'||x.classification==='結果取得済み');
-    const state=!row&&!samples.length?'未確認':ended?'終了・結果確認':Number(row?.past_deadline||0)>0?'巡回確認済み・締切経過あり':'巡回確認済み';
+    const inventory=inventoryByVenue.get(code);
+    const name=inventory?.name||row?.name||('場'+code);
+    const venueStatus=inventory?.status||'情報なし';
+    const allResults=samples.length>0&&samples.every(x=>x.has_result);
+    const allPast=samples.length>0&&samples.every(x=>x.has_result||x.classification==='締切経過');
+    const state=venueStatus==='終了'?(allResults?'終了・結果確認済み':allPast?'終了・締切経過':'終了・一部確認'):venueStatus==='開催中'?'開催中':venueStatus==='未開催'?'未開催':!inventory?'未確認':venueStatus;
     const card=document.createElement('div');card.className='dashboard-venue';
     const title=document.createElement('strong');title.textContent=String(code).padStart(2,'0')+' '+name+' · '+state;
     const detail=document.createElement('small');
-    detail.textContent=row?('確認 '+Number(row.races||0)+'R／展示 '+Number(row.preview_ready||0)+'／新規予想 '+Number(row.saved||0)+'／保存済 '+Number(row.already_saved||0)+'／結果 '+Number(row.result_skipped||0)):(samples.length?'台帳 '+samples.length+'R':'この巡回では未確認');
+    detail.textContent=row?('確認 '+Number(row.races||0)+'R／展示 '+Number(row.preview_ready||0)+'／新規予想 '+Number(row.saved||0)+'／保存済 '+Number(row.already_saved||0)+'／結果 '+Number(row.result_skipped||0)):(samples.length?'台帳 '+samples.length+'R':inventory?'開催情報あり・レース一覧未取得':'この巡回では未確認');
     card.append(title,detail);venueGrid.append(card);
    }
   }
