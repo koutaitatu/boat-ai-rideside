@@ -708,6 +708,8 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         self._result_popularity_rate_limited_until = 0.0
         self._result_popularity_cache = {}
         self._racer_stats_cache = {}
+        self._official_racer_profile_cache = {}
+        self._official_racer_profile_semaphore = asyncio.Semaphore(2)
         self._history_fetch_lock = asyncio.Lock()
         self._history_last_fetch = 0.0
         self._history_rate_limited_until = 0.0
@@ -3225,6 +3227,9 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
     async def get_official_racer_profile(self, racer_number: int):
         """Fetch profile, season stats and course stats from BOAT RACE official pages."""
         number = int(racer_number)
+        cached = self._official_racer_profile_cache.get(number)
+        if cached and (datetime.now(ZoneInfo("Asia/Tokyo")) - cached["saved_at"]).total_seconds() < 86400:
+            return cached["data"]
         if not 1 <= number <= 99999:
             raise ProviderNotConfigured("選手登録番号が不正です。")
         base = "https://www.boatrace.jp/owpc/pc/data/racersearch"
@@ -3234,13 +3239,14 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         }
         headers = {"User-Agent": "Mozilla/5.0 (compatible; KRESTIVA-AI/1.0)", "Accept-Language": "ja"}
         texts = {}
-        async with httpx.AsyncClient(timeout=10.0, follow_redirects=True, headers=headers) as client:
-            for key, url in urls.items():
-                response = await client.get(url)
-                response.raise_for_status()
-                parser = _VisibleTextParser()
-                parser.feed(response.text)
-                texts[key] = parser.text()
+        async with self._official_racer_profile_semaphore:
+            async with httpx.AsyncClient(timeout=10.0, follow_redirects=True, headers=headers) as client:
+                for key, url in urls.items():
+                    response = await client.get(url)
+                    response.raise_for_status()
+                    parser = _VisibleTextParser()
+                    parser.feed(response.text)
+                    texts[key] = parser.text()
         season_text, course_text = texts["season"], texts["course"]
         combined = season_text
         def pick(pattern, source=combined):
@@ -3306,6 +3312,9 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         profile["course"] = course_rows
         if not profile["grade"]:
             profile["grade"] = None
+        self._official_racer_profile_cache[number] = {
+            "saved_at": datetime.now(ZoneInfo("Asia/Tokyo")), "data": profile
+        }
         return profile
 
     async def get_racer_statistics(self, racer_number: int, venue: int, race_date: str):
@@ -3740,6 +3749,28 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         race, trifecta_odds = await self._load(
             venue, race_no, race_date=race_date, force_refresh=force_refresh
         )
+        # Attach official racer course-by-course stats for the actual entry course.
+        # Profiles are cached for 24 hours and requests are limited to two at a time.
+        async def enrich_entry_course(boat):
+            if not boat.racer_number or not boat.course_number:
+                return
+            try:
+                profile = await self.get_official_racer_profile(boat.racer_number)
+                course = (profile.get("course") or {}).get(str(boat.course_number)) or {}
+                def as_number(value):
+                    try:
+                        return float(str(value).replace("%", "").strip())
+                    except (TypeError, ValueError):
+                        return None
+                boat.entry_course_top3_rate = as_number(course.get("top3_rate"))
+                boat.entry_course_average_st = as_number(course.get("average_st"))
+                boat.entry_course_start_order = as_number(course.get("start_order"))
+            except Exception as exc:
+                logger.info("RACER_COURSE_PROFILE_UNAVAILABLE racer=%s error=%s",
+                            boat.racer_number, type(exc).__name__)
+
+        await asyncio.gather(*(enrich_entry_course(boat) for boat in race.boats))
+
         # Prefer the already-loaded structured feed. Only request BOATERS HTML
         # when the feed is missing a whole category; a 403 opens a per-process
         # circuit breaker so the same blocked host is not hammered every scan.
