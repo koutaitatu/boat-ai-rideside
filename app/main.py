@@ -694,6 +694,8 @@ async def auto_prediction_health(date: str | None = Query(default=None, pattern=
     except ValueError as exc:
         raise HTTPException(status_code=422, detail="日付はYYYYMMDD形式の実在日を指定してください。") from exc
     status = dict(auto_prediction_status)
+    status["worker_task_running"] = bool(_auto_prediction_task is not None and not _auto_prediction_task.done())
+    status["worker_task_done"] = bool(_auto_prediction_task is not None and _auto_prediction_task.done())
     status["daily_database_counts"] = await asyncio.to_thread(_get_daily_auto_prediction_counts, race_date)
     return status
 
