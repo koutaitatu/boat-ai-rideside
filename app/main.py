@@ -1476,6 +1476,40 @@ async def prediction_audit(
     }
     return status
 
+
+@app.get("/api/history/audit/summary")
+async def prediction_audit_summary(
+    limit: int = Query(default=288, ge=1, le=288),
+    race_date: str | None = Query(default=None, pattern=r"^\\d{8}$"),
+):
+    """Compact diagnostic view for pending race-result evaluations."""
+    if race_date is not None:
+        try:
+            datetime.strptime(race_date, "%Y%m%d")
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail="検証日はYYYYMMDD形式の実在日を指定してください。") from exc
+    status = await asyncio.to_thread(provider.get_prediction_audit, limit, race_date)
+    items = status.get("items") or []
+    pending = [item for item in items if item.get("state") != "evaluated"]
+    sample = []
+    for item in pending[:8]:
+        sample.append({
+            "race": f'{item.get("race_date")} 場{item.get("venue_code")} {item.get("race_no")}R',
+            "state": item.get("state"),
+            "actual_order": item.get("actual_order"),
+            "result_payload_keys": item.get("result_payload_keys"),
+            "result_racers_sample": item.get("result_racers_sample"),
+            "result_payouts_trifecta": item.get("result_payouts_trifecta"),
+        })
+    return {
+        "date": race_date,
+        "checked_predictions": len(items),
+        "pending_evaluations": len(pending),
+        "evaluated": len(items) - len(pending),
+        "samples": sample,
+        "note": "未評価レースだけを最大8件表示する簡易確認用APIです。"
+    }
+
 _historical_backtest_status = {"running": False, "date": None, "processed": 0, "total": 0, "result": None, "error": None}
 _historical_backtest_task = None
 
