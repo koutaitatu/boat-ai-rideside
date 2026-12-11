@@ -1804,7 +1804,11 @@ def course_shadow_compare(
                 continue
             current_order = sorted(ranking, key=lambda item: (-float(item.get("score") or 0), int(item["boat"])))
             experimental_order = sorted(
-                [item for item in ranking if item.get("experimental_score") is not None],
+                [
+                    {"boat": int(boat_no), "experimental_score": item.get("experimental_score")}
+                    for boat_no, item in evidence.items()
+                    if isinstance(item, dict) and item.get("experimental_score") is not None
+                ],
                 key=lambda item: (-float(item["experimental_score"]), int(item["boat"]))
             )
             if not current_order:
