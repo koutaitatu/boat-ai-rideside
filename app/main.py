@@ -772,7 +772,15 @@ async def auto_prediction_health(date: str | None = Query(default=None, pattern=
     status["worker_task_running"] = bool(_auto_prediction_task is not None and not _auto_prediction_task.done())
     status["worker_task_done"] = bool(_auto_prediction_task is not None and _auto_prediction_task.done())
     status["daily_database_counts"] = await asyncio.to_thread(_get_daily_auto_prediction_counts, race_date)
-    status["daily_data_coverage"] = await asyncio.to_thread(provider.get_daily_data_coverage, race_date)
+    try:
+        coverage_reader = getattr(provider, "get_daily_data_coverage", None)
+        if callable(coverage_reader):
+            status["daily_data_coverage"] = await asyncio.to_thread(coverage_reader, race_date)
+        else:
+            status["daily_data_coverage"] = {"enabled": False, "date": race_date, "error": "coverage_method_not_deployed"}
+    except Exception as exc:
+        logger.exception("AUTO_PREDICTION_COVERAGE_FAILED date=%s", race_date)
+        status["daily_data_coverage"] = {"enabled": False, "date": race_date, "error": f"{type(exc).__name__}: {str(exc)[:160]}"}
     return status
 
 
