@@ -51,6 +51,90 @@ class _VisibleTextParser(HTMLParser):
         return " ".join(self.parts)
 
 
+class _OfficialPayoutTableParser(HTMLParser):
+    """Extract official BOATRACE payout combinations from the public daily payout table."""
+    def __init__(self, venue_names):
+        super().__init__()
+        self.venue_names = set(venue_names)
+        self.tables = []
+        self.table = None
+        self.row = None
+        self.cell = None
+
+    def handle_starttag(self, tag, attrs):
+        attrs = dict(attrs)
+        if tag == "table":
+            self.table = {"rows": []}
+        elif tag == "tr" and self.table is not None:
+            self.row = []
+        elif tag in ("td", "th") and self.row is not None:
+            self.cell = []
+        elif tag == "img" and self.cell is not None:
+            alt = str(attrs.get("alt") or "").replace("Image:", "").strip()
+            if alt:
+                self.cell.append(alt)
+
+    def handle_data(self, data):
+        if self.cell is not None and data:
+            self.cell.append(data)
+
+    def handle_endtag(self, tag):
+        if tag in ("td", "th") and self.cell is not None and self.row is not None:
+            self.row.append(" ".join("".join(self.cell).split()))
+            self.cell = None
+        elif tag == "tr" and self.row is not None and self.table is not None:
+            if self.row:
+                self.table["rows"].append(self.row)
+            self.row = None
+        elif tag == "table" and self.table is not None:
+            self.tables.append(self.table)
+            self.table = None
+
+    def results(self):
+        output = {}
+        combo_pattern = re.compile(r"(?<![0-9])([1-6])\s+([1-6])\s+([1-6])(?![0-9])")
+        payout_pattern = re.compile(r"[¥￥]\s*([0-9,]+)")
+        for table in self.tables:
+            venues = []
+            for row in table["rows"]:
+                for cell in row:
+                    normalized = cell.replace("ボートレース", "").strip()
+                    for venue in self.venue_names:
+                        if venue in normalized and venue not in venues:
+                            venues.append(venue)
+            if not venues:
+                continue
+            for row in table["rows"]:
+                if not row:
+                    continue
+                race_match = re.fullmatch(r"\s*(1[0-2]|[1-9])R\s*", row[0])
+                if not race_match:
+                    continue
+                race_no = int(race_match.group(1))
+                for index, venue in enumerate(venues):
+                    base = 1 + index * 3
+                    if len(row) <= base + 1:
+                        continue
+                    combo_match = combo_pattern.search(row[base])
+                    payout_match = payout_pattern.search(row[base + 1])
+                    if not combo_match or not payout_match:
+                        continue
+                    order = [int(combo_match.group(i)) for i in (1, 2, 3)]
+                    if len(set(order)) != 3:
+                        continue
+                    popularity = None
+                    if len(row) > base + 2:
+                        pop_match = re.search(r"\d+", row[base + 2])
+                        if pop_match:
+                            popularity = int(pop_match.group(0))
+                    output[(venue, race_no)] = {
+                        "combination": "-".join(map(str, order)),
+                        "payout": int(payout_match.group(1).replace(",", "")),
+                        "popularity": popularity,
+                    }
+        return output
+
+
 BOATERS_SLUGS = {
     1: "kiryu", 2: "toda", 3: "edogawa", 4: "heiwajima",
     5: "tamagawa", 6: "hamanako", 7: "gamagori", 8: "tokoname",
@@ -2150,6 +2234,9 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             "archive_fetch_failed": 0,
         }
         checked_dates = set()
+        payout_results_by_date = {}
+        payout_page_diagnostics = {"pages_fetched": 0, "results_imported": 0, "fetch_errors": []}
+        pending_payout_rows = []
         for row_date, venue_code, race_no, saved_result_json in rows:
             race_date = str(row_date or "").strip()
             # Only request a results archive for a real calendar date in YYYYMMDD.
@@ -2209,6 +2296,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             result = race.get("result") if isinstance(race, dict) else None
             if not isinstance(result, dict):
                 diagnostics["archive_result_missing"] += 1
+                pending_payout_rows.append((race_date, str(venue_code), race_number))
                 continue
             racers = result.get("racers") or {}
             if not isinstance(racers, (dict, list)):
@@ -2227,6 +2315,51 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     diagnostics["saved_result_evaluation_failed"] += 1
             else:
                 diagnostics["archive_result_invalid"] += 1
+                pending_payout_rows.append((race_date, str(venue_code), race_number))
+
+        # The official daily payout page may publish a winning trifecta before
+        # the unofficial JSON archive catches up. The ordered combination is
+        # sufficient to evaluate the first three places.
+        if pending_payout_rows:
+            for pending_date in sorted({item[0] for item in pending_payout_rows}):
+                try:
+                    async with httpx.AsyncClient(timeout=15.0, follow_redirects=True,
+                                                 headers={"User-Agent": "Mozilla/5.0"}) as client:
+                        response = await client.get(
+                            f"https://www.boatrace.jp/owpc/pc/race/pay?hd={pending_date}"
+                        )
+                        response.raise_for_status()
+                    payout_parser = _OfficialPayoutTableParser(BOAT_RACE_VENUE_NAMES.values())
+                    payout_parser.feed(response.text)
+                    payout_results_by_date[pending_date] = payout_parser.results()
+                    payout_page_diagnostics["pages_fetched"] += 1
+                except (httpx.HTTPError, ValueError, TypeError) as exc:
+                    payout_page_diagnostics["fetch_errors"].append(
+                        f"{pending_date}: {type(exc).__name__}"
+                    )
+                    payout_results_by_date[pending_date] = {}
+
+            for pending_date, venue_code, race_number in pending_payout_rows:
+                venue_name = BOAT_RACE_VENUE_NAMES.get(int(venue_code))
+                payout = (payout_results_by_date.get(pending_date) or {}).get((venue_name, race_number))
+                if not payout:
+                    continue
+                result_data = {
+                    "result": {
+                        "payouts": {
+                            "trifecta": [{
+                                "combination": payout["combination"],
+                                "payout": payout["payout"],
+                                "popularity": payout.get("popularity"),
+                            }]
+                        }
+                    },
+                    "source": "BOATRACE official daily payout page",
+                    "source_url": f"https://www.boatrace.jp/owpc/pc/race/pay?hd={pending_date}",
+                }
+                if self._save_race_result(pending_date, venue_code, race_number, result_data):
+                    fetched += 1
+                    payout_page_diagnostics["results_imported"] += 1
 
         # The public results feed can lag or omit individual races. Use the
         # existing BOATERS result-page parser as a fallback for predictions
@@ -2249,8 +2382,9 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             "reevaluated_saved_results": reevaluated_saved_results,
             "checked_dates": len(checked_dates),
             "diagnostics": diagnostics,
+            "official_payout_page": payout_page_diagnostics,
             "fallback": fallback,
-            "source": "Boatrace Open API Results v1 + BOATERS fallback",
+            "source": "Boatrace Open API Results v1 + BOATRACE official payout page + BOATERS fallback",
             "note": "保存済み結果を再検証し、公式アーカイブにないレースはBOATERSの結果ページで補完します。",
         }
 
