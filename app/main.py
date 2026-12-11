@@ -1608,10 +1608,9 @@ async def prediction_audit_summary(
             datetime.strptime(race_date, "%Y%m%d")
         except ValueError as exc:
             raise HTTPException(status_code=422, detail="検証日はYYYYMMDD形式の実在日を指定してください。") from exc
-    if _boaters_audit_repair_task is None and (
-        _boaters_audit_repair_status.get("date") != race_date
-        or _boaters_audit_repair_status.get("stage") is None
-    ):
+    # Every explicit refresh request starts a new repair when no task is active.
+    # Previously a completed same-day run left stage="finished", preventing retries.
+    if _boaters_audit_repair_task is None and not _boaters_audit_repair_status.get("running"):
         _boaters_audit_repair_task = asyncio.create_task(
             _run_boaters_audit_repair(limit, race_date)
         )
