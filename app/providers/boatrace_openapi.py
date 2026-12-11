@@ -919,6 +919,20 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     )
                 """)
                 db.execute("""
+                    CREATE TABLE IF NOT EXISTS odds_capture_attempts (
+                        id BIGSERIAL PRIMARY KEY,
+                        race_date TEXT NOT NULL,
+                        venue_code TEXT NOT NULL,
+                        race_no INTEGER NOT NULL,
+                        attempted_at TEXT NOT NULL,
+                        succeeded BOOLEAN NOT NULL DEFAULT FALSE,
+                        source TEXT NOT NULL DEFAULT '',
+                        error TEXT,
+                        odds_count INTEGER NOT NULL DEFAULT 0
+                    )
+                """)
+                db.execute("CREATE INDEX IF NOT EXISTS idx_odds_capture_attempts_date ON odds_capture_attempts(race_date, venue_code, race_no)")
+                db.execute("""
                     CREATE TABLE IF NOT EXISTS race_odds_snapshots (
                         race_date TEXT NOT NULL,
                         venue_code TEXT NOT NULL,
@@ -1154,6 +1168,11 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     last_success=CASE WHEN excluded.last_success IS NOT NULL THEN excluded.last_success ELSE odds_update_status.last_success END,
                     source=excluded.source, error=excluded.error, odds_count=excluded.odds_count
                 """, (race_date, f"{venue:02d}", race_no, stamp, stamp if success else None, source, error, int(odds_count)))
+                db.execute("""
+                    INSERT INTO odds_capture_attempts
+                    (race_date, venue_code, race_no, attempted_at, succeeded, source, error, odds_count)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                """, (race_date, f"{venue:02d}", race_no, stamp, bool(success), source, error, int(odds_count)))
             return True
         except Exception as exc:
             logger.warning("ODDS_UPDATE_STATUS_SAVE_FAILED: %s", str(exc)[:240])
