@@ -1985,6 +1985,8 @@ def course_shadow_compare(
     totals={
         "date":race_date or "all","evaluated_races":0,"eligible_shadow_races":0,
         "excluded_missing_historical_course_data":0,
+        "missing_boat_reasons":{"missing_official_racer_id":0,"missing_saved_entry_course":0,"prior_starts_below_3":0},
+        "missing_boat_samples":[],
         "current":{"head_hits":0,"candidate_hits":0,"rideside_hits":0},
         "experimental":{"head_hits":0,"candidate_hits":0,"rideside_hits":0},
     }
@@ -2035,12 +2037,27 @@ def course_shadow_compare(
                 features=dict(ev.get("features") or {})
                 racer_no=target_rows.get(boat_no)
                 course=features.get("course_number")
-                if racer_no is None or course is None:
+                reason=None
+                starts=0
+                if racer_no is None:
+                    reason="missing_official_racer_id"
+                elif course is None:
+                    reason="missing_saved_entry_course"
+                else:
+                    stats=prior_course_stats.get((racer_no,int(course)))
+                    starts=int(stats["starts"]) if stats else 0
+                    if starts<3:
+                        reason="prior_starts_below_3"
+                if reason:
                     missing.append(boat_no)
-                    continue
-                stats=prior_course_stats.get((racer_no,int(course)))
-                if not stats or stats["starts"]<3:
-                    missing.append(boat_no)
+                    totals["missing_boat_reasons"][reason]+=1
+                    if len(totals["missing_boat_samples"])<60:
+                        totals["missing_boat_samples"].append({
+                            "race_date":str(d),"venue_code":str(venue).zfill(2),
+                            "race_no":int(rn),"boat_no":boat_no,
+                            "racer_number":racer_no,"entry_course":course,
+                            "prior_starts":starts,"reason":reason,
+                        })
                     continue
                 n=stats["starts"]
                 features.update({
@@ -2075,6 +2092,7 @@ def course_shadow_compare(
         metrics["candidate_hit_rate"]=round(metrics["candidate_hits"]*100/n,1) if n else None
         metrics["rideside_hit_rate"]=round(metrics["rideside_hits"]*100/n,1) if n else None
     totals["minimum_prior_starts_per_racer_course"]=3
+    totals["missing_boat_sample_limit"]=60
     totals["method"]="公式Kファイルの対象レース開催日前データのみ。進入コース別3走以上を条件に、3連対率・平均ST・平均ST順位を再計算。"
     totals["note"]="現行AIと実験AIは同じ保存済み6艇データで比較。過去の実STは対象レースの予想入力には使用せず、対象日より前の履歴集計にのみ使用。"
     return totals
