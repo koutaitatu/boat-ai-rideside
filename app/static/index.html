@@ -3559,7 +3559,9 @@ function renderDailyAuditDashboard(data,selectedDate){
   const tag=document.createElement('div');tag.textContent='万舟';tag.style.cssText='margin-top:5px;font-size:11px;font-weight:700;color:#9a4d00';
   card.append(title,result,tag);manboatList.append(card);
  });
- root.append(manboatList);
+ const manboatDetails=document.createElement('details');manboatDetails.style.cssText='margin:8px 0 14px;border:1px solid #f1d6a5;border-radius:12px;background:#fffaf0;padding:10px 12px';
+ const manboatSummary=document.createElement('summary');manboatSummary.textContent='万舟レースを一覧表示（'+manboats.length+'件）';manboatSummary.style.cssText='cursor:pointer;font-weight:800;color:#9a4d00;line-height:1.5';
+ manboatDetails.append(manboatSummary,manboatList);root.append(manboatDetails);
  const pendingItems=items.filter(item=>item.state!=='evaluated'&&item.state!=='not_started');
  const pendingHeading=document.createElement('h3');pendingHeading.textContent='未照合レース一覧（'+pendingItems.length+'件）';pendingHeading.style.margin='16px 0 8px';root.append(pendingHeading);
  const pendingNote=document.createElement('p');pendingNote.textContent='結果待ち・結果未取得・保存済み照合待ちを分けて表示します。開催前のレースは除外しています。未照合は不的中として扱いません。';pendingNote.style.cssText='font-size:12px;color:#64748b;line-height:1.5;margin:0 0 8px';root.append(pendingNote);
@@ -3853,7 +3855,12 @@ async function _loadPredictionAuditSnapshot(){
         lines.push('  └ '+boatNo+'号艇'+(row.racer?' '+row.racer:'')+'｜順位 '+(row.overall_rank??'—')+'位／展示 '+(v.exhibition_time??'—')+'／ST '+(v.start_timing??'—')+'／選手 '+(v.racer_win_rate??'—')+'／当地 '+(v.local_win_rate??'—')+'／モーター '+(v.motor_win_rate??'—')+'／コース '+(v.course_win_rate??'—'));
       }
     }
-    target.textContent=lines.join('\n');
+    const compact=document.createElement('div');compact.style.cssText='display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:10px';
+    [['保存予想',String(data.predictions_saved??0)+'件'],['結果照合',String(data.evaluated_races??0)+'件'],['3連単的中',String(data.rideside_hits??0)+'件'],['的中率',(data.rideside_hit_rate==null?'—':data.rideside_hit_rate+'%')]].forEach(([label,value])=>{const box=document.createElement('div');box.style.cssText='padding:10px;border:1px solid #dbe3ef;border-radius:10px;background:#fff';const x=document.createElement('div');x.textContent=label;x.style.cssText='font-size:12px;color:#64748b;font-weight:700';const y=document.createElement('strong');y.textContent=value;y.style.cssText='display:block;font-size:18px;color:#172033;margin-top:3px';box.append(x,y);compact.append(box)});
+    const detail=document.createElement('details');detail.style.cssText='border:1px solid #dbe3ef;border-radius:10px;padding:10px;background:#fff';
+    const summary=document.createElement('summary');summary.textContent='詳しい収集状況・レース別データを表示';summary.style.cssText='cursor:pointer;font-weight:800;color:#1e3a5f;line-height:1.5';
+    const full=document.createElement('pre');full.textContent=lines.join('\\n');full.style.cssText='white-space:pre-wrap;overflow-wrap:anywhere;font:12px/1.6 -apple-system,BlinkMacSystemFont,sans-serif;margin:10px 0 0;color:#172033;background:transparent;padding:0;border:0';
+    detail.append(summary,full);target.replaceChildren(compact,detail);
   }catch(e){target.textContent='検証状況を取得できませんでした：'+e.message;}
 }
 async function loadPredictionAudit(){
