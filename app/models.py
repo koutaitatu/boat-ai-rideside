@@ -22,6 +22,9 @@ class Boat(BaseModel):
     exhibition_time: Optional[float] = Field(default=None, gt=0)
     start_timing: Optional[float] = None
     course_number: Optional[int] = Field(default=None, ge=1, le=6)
+    entry_course_top3_rate: Optional[float] = Field(default=None, ge=0, le=100)
+    entry_course_average_st: Optional[float] = Field(default=None, gt=0)
+    entry_course_start_order: Optional[float] = Field(default=None, gt=0)
     weight: Optional[float] = Field(default=None, gt=0)
     weight_adjustment: Optional[float] = None
     tilt_adjustment: Optional[float] = None
