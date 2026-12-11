@@ -783,6 +783,12 @@ body.venue-picker-open{overflow:hidden}
   <p class="muted">日付を指定すると、全国24場・最大288レース分の保存済みAI予想を対象に、公式結果アーカイブを自動取得して照合します。全期間の集計とは分けて表示します。予想が事前保存されていないレースは的中率の対象外です。</p>
   <label>検証対象日<input id="auditDate" type="date"></label>
   <button type="button" id="auditRefreshButton" onclick="loadPredictionAudit()">指定日の検証状況を更新</button>
+  <div id="auditProgressPanel" style="display:none;margin:12px 0;padding:13px;border:1px solid #cbd8ea;border-radius:12px;background:#f7faff" role="status" aria-live="polite">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><strong id="auditProgressLabel">検証更新中</strong><strong id="auditProgressPercent" style="font-size:20px;font-variant-numeric:tabular-nums">0%</strong></div>
+    <div style="height:12px;background:#e2e8f0;border-radius:99px;overflow:hidden;margin:9px 0"><div id="auditProgressBar" style="height:100%;width:0%;background:#2563eb;border-radius:99px;transition:width .3s"></div></div>
+    <div id="auditProgressDetail" style="font-size:12px;color:#64748b;line-height:1.5">処理を開始しています。</div>
+    <div style="font-size:10px;color:#94a3b8;margin-top:5px">※工程の進み具合を示す目安です。レース件数の完了率ではありません。</div>
+  </div>
   <button type="button" class="secondary" onclick="rebuildHistoricalBacktest()">未保存レースを参考再計算</button>
   <pre id="historicalBacktestStatus" style="white-space:pre-wrap;overflow-wrap:anywhere;margin-top:10px">未保存レースの参考再計算はまだ実行していません。</pre>
   <button type="button" class="secondary" onclick="loadAllTimePredictionPerformance()" style="margin:8px 0">累計・過去保存データを分析</button>
@@ -4327,7 +4333,20 @@ async function loadPredictionAudit(){
     return;
   }
   const dateKey=selectedDate.replaceAll('-','');
+  const progressPanel=document.getElementById('auditProgressPanel');
+  const progressLabel=document.getElementById('auditProgressLabel');
+  const progressPercent=document.getElementById('auditProgressPercent');
+  const progressBar=document.getElementById('auditProgressBar');
+  const progressDetail=document.getElementById('auditProgressDetail');
+  const updateProgress=(percent,label,detail)=>{
+    if(progressPanel)progressPanel.style.display='block';
+    if(progressLabel)progressLabel.textContent=label;
+    if(progressPercent)progressPercent.textContent=percent+'%';
+    if(progressBar)progressBar.style.width=percent+'%';
+    if(progressDetail)progressDetail.textContent=detail;
+  };
   if(button){button.disabled=true;button.textContent='更新中…';}
+  updateProgress(5,'検証更新を開始中','既存の保存データは変更せず、結果の照合状況を確認します。');
   target.textContent='検証更新を開始しています…\\n既存の保存データは変更せず、結果の照合状況を確認します。';
   let lastRepairStatus=null;
   try{
@@ -4341,6 +4360,9 @@ async function loadPredictionAudit(){
       lastRepairStatus=status;
       const stage=status.stage||'starting';
       const stageLabel={starting:'開始中',boaters:'BOATERS結果を確認中',official_archive:'公式結果アーカイブを照合中',finished:'照合完了',failed:'更新エラー',not_started:'未開始'}[stage]||stage;
+      const phasePercent=stage==='starting'?10:stage==='official_archive'?45:stage==='boaters'?80:stage==='finished'?95:stage==='failed'?10:10;
+      const phaseDetail='BOATERS取得 '+Number(status.boaters_fetched||0)+'件 ／ 公式結果取得 '+Number(status.official_fetched||0)+'件 ／ 払戻ページ '+Number(status.official_payout_pages_fetched||0)+'ページ';
+      updateProgress(phasePercent,'検証更新中：'+stageLabel,phaseDetail);
       target.textContent='検証更新中：'+stageLabel+'\\nBOATERS取得：'+Number(status.boaters_fetched||0)+'件（公開待ち '+Number(status.boaters_not_published||0)+'／解析不可 '+Number(status.boaters_parse_empty||0)+'／通信エラー '+Number(status.boaters_http_errors||0)+'）\\n公式結果取得：'+Number(status.official_fetched||0)+'件（結果なし '+Number(status.official_missing||0)+'／不正データ '+Number(status.official_invalid||0)+'／取得失敗 '+Number(status.official_fetch_failed||0)+'）\\n公式払戻ページ：'+Number(status.official_payout_results_imported||0)+'件取り込み（取得ページ '+Number(status.official_payout_pages_fetched||0)+'）';
       if(status.error)throw new Error(status.error);
       if(!status.running&&stage==='finished')break;
@@ -4348,8 +4370,10 @@ async function loadPredictionAudit(){
       if(attempt===179)throw new Error('更新に時間がかかっています。サーバー側の処理状況を確認してください。');
       await new Promise(resolve=>setTimeout(resolve,2000));
     }
+    updateProgress(98,'照合完了・集計中','最新の検証結果を読み込んでいます。');
     target.textContent='照合が完了しました。最新の検証結果を読み込んでいます…';
     await _loadPredictionAuditSnapshot();
+    updateProgress(100,'更新完了','指定日の検証結果を読み込みました。');
     if(lastRepairStatus){
       const details=[];
       const add=(label,values)=>{if(Array.isArray(values)&&values.length)details.push(label+'：'+values.join('、'));};
@@ -4362,6 +4386,8 @@ async function loadPredictionAudit(){
       else target.textContent+='\\n\\n個別の取得失敗レースはありません。';
     }
   }catch(error){
+    updateProgress(100,'更新エラー','処理を完了できませんでした。詳細は下のメッセージを確認してください。');
+    if(progressBar)progressBar.style.background='#dc2626';
     target.textContent='検証更新エラー：'+(error?.message||String(error));
   }finally{
     if(button){button.disabled=false;button.textContent='指定日の検証状況を更新';}
