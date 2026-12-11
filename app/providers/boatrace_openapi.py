@@ -3276,11 +3276,33 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             "f_count": metric("F回数", r"フライング回数\s*(\d+)回"),
             "ability": metric("能力指数", r"能力指数\s*(\d+)"),
         }
+        def parse_course_section(title, next_titles, suffix_pattern):
+            start = course_text.find(title)
+            if start < 0:
+                return {}
+            start += len(title)
+            ends = [course_text.find(next_title, start) for next_title in next_titles]
+            ends = [pos for pos in ends if pos >= 0]
+            section = course_text[start:min(ends)] if ends else course_text[start:]
+            found = {}
+            for match in re.finditer(r"(?<!\\d)([1-6])\\s+(" + suffix_pattern + r")", section):
+                found[match.group(1)] = match.group(2)
+            return found
+
+        next_course_titles = ["コース別3連対率", "コース別平均スタートタイミング", "コース別スタート順"]
+        entry_rates = parse_course_section("コース別進入率", next_course_titles, r"[0-9]+(?:\\.[0-9]+)?%")
+        top3_rates = parse_course_section("コース別3連対率", ["コース別平均スタートタイミング", "コース別スタート順"], r"[0-9]+(?:\\.[0-9]+)?%")
+        average_st = parse_course_section("コース別平均スタートタイミング", ["コース別スタート順"], r"[0-9]+(?:\\.[0-9]+)?")
+        start_orders = parse_course_section("コース別スタート順", [], r"[0-9]+(?:\\.[0-9]+)?")
         course_rows = {}
         for lane in range(1, 7):
-            rate = re.search(rf"(?:^|\s){lane}\s+([0-9]+\.[0-9]+)%", course_text)
-            st = re.search(rf"(?:^|\s){lane}\s+.*?([0-9]\.[0-9]+)\s+(?:[0-9]\.[0-9]+)?\s*$", course_text)
-            course_rows[str(lane)] = {"entry_rate": rate.group(1) if rate else None}
+            key = str(lane)
+            course_rows[key] = {
+                "entry_rate": entry_rates.get(key),
+                "top3_rate": top3_rates.get(key),
+                "average_st": average_st.get(key),
+                "start_order": start_orders.get(key),
+            }
         profile["course"] = course_rows
         if not profile["grade"]:
             profile["grade"] = None
