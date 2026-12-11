@@ -2325,7 +2325,15 @@ async def racer_statistics(racer_number: int, venue: int = Query(ge=1, le=24), d
     try:
         return await provider.get_racer_statistics(racer_number, venue, race_date)
     except ProviderNotConfigured as exc:
-        raise HTTPException(status_code=502, detail=str(exc)) from exc
+        message = str(exc)
+        limited = "アクセス制限中" in message
+        return {
+            "status": "rate_limited" if limited else "unavailable",
+            "available": False,
+            "detail": message,
+            "retry_after_seconds": 60 if limited else None,
+            "source": "公式Kファイル・保存済み履歴を優先確認。未取得分は外部提供元の制限解除後に再取得します。",
+        }
 
 @app.get("/api/venue/{venue}/race/{race_no}/statistics")
 async def venue_race_statistics(venue: str, race_no: int):
