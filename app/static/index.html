@@ -3487,15 +3487,8 @@ async function analyzeCore(skipDataRefresh=false){
   const trace=typeof data.traceback==='string'&&data.traceback?data.traceback.split('\\n').slice(-12).join('\\n'):'';
   throw new Error('HTTP '+r.status+'：'+(serverDetail||data.detail||'AI分析APIでエラーが発生しました')+(trace?'\\nサーバー発生箇所：\\n'+trace:''));
  }
- // Attach BOATERS AI scenario data as a separate reference, never as a fabricated KRESTIVA probability.
- aiAnalysisPhase='BOATERS AI参考データ取得';
- try{
-  const selectedDate=(document.getElementById('raceDate')?.value||localDateString()).replaceAll('-','');
-  const selectedVenue=Number(document.getElementById('venue')?.value||0);
-  const selectedRace=Number(document.getElementById('race')?.value||0);
-  const externalResponse=await fetch('/api/boaters-ai/'+selectedVenue+'/'+selectedRace+'?race_date='+encodeURIComponent(selectedDate),{cache:'no-store'});
-  if(externalResponse.ok)data.boaters_ai=await externalResponse.json();
- }catch(_boatersAiReadError){data.boaters_ai={available:false,note:'BOATERS AIデータを取得できませんでした。'};}
+ // BOATERS snapshot is returned by /api/analyze from the same DB read used by escape checks.
+ // Avoid a second network request and duplicate database lookup after the main prediction.
  aiAnalysisPhase='予想結果の画面描画';
  updateAiCreateProgress(90,'予想結果を画面に反映中','AI分析結果を表示しています');
  renderAnalysis(data);
