@@ -26,6 +26,8 @@ from .providers.base import ProviderNotConfigured
 
 logger = logging.getLogger("boat_ai.race_data")
 
+BASE = Path(__file__).resolve().parent
+app = FastAPI(title="KRESTIVA AI", version="1.0.0")
 @app.exception_handler(Exception)
 async def log_unhandled_api_exception(request, exc):
     """Log the traceback and return a JSON diagnostic instead of opaque HTML 500."""
@@ -43,8 +45,6 @@ async def log_unhandled_api_exception(request, exc):
         },
     )
 
-BASE = Path(__file__).resolve().parent
-app = FastAPI(title="KRESTIVA AI", version="1.0.0")
 app.add_middleware(CORSMiddleware, allow_origins=["https://boaters-boatrace.com", "https://www.boaters-boatrace.com"], allow_methods=["POST", "GET", "OPTIONS"], allow_headers=["Content-Type"])
 app.mount("/static", StaticFiles(directory=BASE / "static"), name="static")
 provider = BoatRaceOpenAPIProvider()
