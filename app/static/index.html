@@ -3242,6 +3242,25 @@ function renderAnalysis(data){
   stakePanel.append(sixList);
   const sixOdds=document.createElement('p');sixOdds.className='muted';sixOdds.textContent='6点だけの合成オッズ：'+(stake.six_ticket_combined_odds==null?'算出不可':Number(stake.six_ticket_combined_odds).toFixed(2)+'倍')+'。順位はAI相対スコア順で、的中確率ではありません。';stakePanel.append(sixOdds);
  }
+ const insideTop=inside?.top_tickets||[];
+ const insideTopTitle=document.createElement('h4');insideTopTitle.textContent='イン逃げ想定トップ6（1号艇1着固定）';stakePanel.append(insideTopTitle);
+ const insideTopStatus=document.createElement('p');insideTopStatus.className='muted';
+ insideTopStatus.textContent=(inside?.candidate?'イン逃げ条件クリア':'イン逃げ条件未達／データ不足')+'。'+(inside?.top_six_note||'1号艇1着固定の参考ランキングです。');stakePanel.append(insideTopStatus);
+ if(insideTop.length){
+  const insideTopList=document.createElement('div');insideTopList.className='ticket-list';
+  insideTop.forEach(item=>{
+   const row=document.createElement('div');row.className='ticket-item';
+   const odd=item.odds==null?'オッズ未取得':Number(item.odds).toFixed(1)+'倍';
+   row.innerHTML='<strong>'+escHtml(item.rank+'位 '+item.ticket)+'</strong><span>'+escHtml(odd)+'</span>';
+   insideTopList.append(row);
+  });
+  stakePanel.append(insideTopList);
+ }else{
+  const empty=document.createElement('p');empty.className='muted';empty.textContent='イン逃げ想定の買い目を作成できませんでした。';stakePanel.append(empty);
+ }
+ const insideTopOdds=document.createElement('p');insideTopOdds.className='muted';
+ insideTopOdds.textContent='イン逃げトップ6の合成オッズ：'+(inside?.top_six_combined_odds==null?'全6点のオッズ取得後に算出':Number(inside.top_six_combined_odds).toFixed(2)+'倍')+'。厚張りトップ6とは別枠で、資金配分には自動反映しません。';
+ stakePanel.append(insideTopOdds);
  const stakeNote=document.createElement('p');stakeNote.className='muted';stakeNote.textContent='28点全体の合成オッズが1.50倍以下なら、AI買い目優先順位トップ6を選択。6点合計5,000円（上位2点各900円、残り4点各800円）。展示/ST各6艇と全点オッズが必要です。順位は的中確率ではありません。';stakePanel.append(stakeNote);root.append(stakePanel);
  const evidence=Array.isArray(data.head_evidence)?data.head_evidence:[];
  if(evidence.length){
