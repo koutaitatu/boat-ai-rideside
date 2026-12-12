@@ -1278,14 +1278,58 @@ def analyze(req: AnalyzeRequest):
         else None
     )
     inside_course_win_starts = int(inside_boat.entry_course_win_starts or 0) if inside_boat is not None else 0
+
+    # Use the actual BOATERS AI 展開予想 "1が逃げ" probability for this exact race.
+    # Historical course win rate remains supplementary evidence, not a substitute.
+    boaters_snapshot = None
+    boaters_escape_event = None
+    race_date_key = str(req.race.race_date or "").replace("-", "").replace("/", "")
+    try:
+        venue_key = int(req.race.venue)
+    except (TypeError, ValueError):
+        venue_key = 0
+    if re.fullmatch(r"\\d{8}", race_date_key) and venue_key in range(1, 25):
+        boaters_snapshot = _load_boaters_ai_snapshot(race_date_key, venue_key, req.race.race_no)
+    if boaters_snapshot:
+        boaters_escape_event = next(
+            (event for event in (boaters_snapshot.get("events") or [])
+             if int(event.get("boat") or 0) == 1 and "逃げ" in str(event.get("method") or "")),
+            None,
+        )
+    boaters_escape_probability = (
+        float(boaters_escape_event["probability"])
+        if boaters_escape_event and boaters_escape_event.get("probability") is not None else None
+    )
+    boaters_escape_venue_average = (
+        float(boaters_escape_event["venue_average"])
+        if boaters_escape_event and boaters_escape_event.get("venue_average") is not None else None
+    )
+    boaters_escape_available = (
+        boaters_escape_probability is not None and boaters_escape_venue_average is not None
+    )
     inside_escape_checks = {
         "ai_top_two": ranking_position.get(1) is not None and ranking_position.get(1) <= 2,
-        "course_win_rate_50_plus": inside_course_win_rate is not None and inside_course_win_starts >= 3 and inside_course_win_rate >= 50,
+        "boaters_escape_at_or_above_venue_average": (
+            boaters_escape_available and boaters_escape_probability >= boaters_escape_venue_average
+        ),
         "exhibition_top_three": exhibition_rank.get(1) is not None and exhibition_rank.get(1) <= 3,
         "st_top_three": st_rank.get(1) is not None and st_rank.get(1) <= 3,
     }
+    if all(inside_escape_checks.values()):
+        inside_escape_label = "イン逃げ候補"
+    elif not boaters_escape_available:
+        inside_escape_label = "BOATERS逃げ確率未取得"
+    elif not inside_escape_checks["boaters_escape_at_or_above_venue_average"]:
+        inside_escape_label = "BOATERS逃げ確率が場平均未満"
+    else:
+        inside_escape_label = "イン逃げ条件未達"
     inside_escape_signal = {
         "candidate": all(inside_escape_checks.values()),
+        "boaters_available": boaters_escape_available,
+        "boaters_escape_probability": boaters_escape_probability,
+        "boaters_escape_venue_average": boaters_escape_venue_average,
+        "boaters_source": boaters_snapshot.get("source") if boaters_snapshot else None,
+        "boaters_captured_at": boaters_snapshot.get("captured_at") if boaters_snapshot else None,
         "course_win_rate_available": inside_course_win_rate is not None and inside_course_win_starts >= 3,
         "course_win_rate_starts": inside_course_win_starts,
         "checks": inside_escape_checks,
@@ -1294,8 +1338,8 @@ def analyze(req: AnalyzeRequest):
         "overall_rank": ranking_position.get(1),
         "exhibition_rank": exhibition_rank.get(1),
         "start_rank": st_rank.get(1),
-        "label": "イン逃げ候補" if all(inside_escape_checks.values()) else ("1コース実績データ不足" if inside_course_win_rate is None or inside_course_win_starts < 3 else "イン逃げ条件未達"),
-        "note": "過去183日間の公式Kファイル等の実績から集計した1コース1着率を使用。3走未満はデータ不足として扱います。1号艇AI順位2位以内・1コース勝率50%以上・展示3位以内・有効ST3位以内。厚張り判定とは独立した参考指標です。",
+        "label": inside_escape_label,
+        "note": "BOATERS AI展開予想の「1号艇が逃げる確率」を場平均と比較し、AI順位2位以内・展示3位以内・有効ST3位以内と合わせて判定します。公式Kファイル等の1コース勝率は補助情報として表示し、BOATERS確率の代用にはしません。BOATERSデータ未取得時は判定保留です。",
     }
     # Independent 1号艇逃げシナリオ: rank its own 1-head RIDE SIDE ticket set.
     inside_escape_candidates = candidate_tickets([1])
@@ -1378,7 +1422,7 @@ def analyze(req: AnalyzeRequest):
         "a_rank": unified_a,
         "cover": unified_cover,
         "candidate_count": len(unified_sorted),
-        "note": "通常AIの頭・2着・3着評価を40:30:30で統合し、イン逃げ条件を満たす場合は1号艇頭に小幅な補正。順位は相対評価で的中確率ではありません。オッズ未取得の買い目も順位には残し、オッズ欄に未取得と表示します。",
+        "note": "通常AIの頭・2着・3着評価を40:30:30で統合し、BOATERS AIの1号艇逃げ確率が場平均以上で他条件も満たす場合は1号艇頭に小幅な補正。順位は相対評価で的中確率ではありません。オッズ未取得の買い目も順位には残し、オッズ欄に未取得と表示します。",
     }
     six_ranked = [
         row for row in ticket_priority
