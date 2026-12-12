@@ -3116,6 +3116,14 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             parsed_rows = len(parser.rows)
             finish_order = parser.finish_order()
             trifecta = parser.trifecta_payout()
+            # A confirmed 3連単 combination itself encodes the exact top-three
+            # finish order. If the mobile result page omits a semantic result
+            # table, safely recover 1st-3rd from that same BOATERS payout row.
+            if not finish_order and trifecta:
+                combo_parts = str(trifecta.get("combination") or "").split("-")
+                if (len(combo_parts) == 3 and all(part in {"1","2","3","4","5","6"} for part in combo_parts)
+                        and len(set(combo_parts)) == 3):
+                    finish_order = [int(part) for part in combo_parts]
             if not trifecta:
                 visible_text = " ".join(" ".join(parser.text_parts).split())
                 marker = visible_text.find("3連単")
