@@ -1762,6 +1762,49 @@ async function showRaceResult(race){
   const progressTrack=document.createElement('div');progressTrack.style.cssText='height:12px;background:#e5eaf3;border-radius:99px;overflow:hidden';
   const progressBar=document.createElement('div');progressBar.style.cssText='height:100%;width:0%;background:#2d5bd1;border-radius:99px;transition:width .35s ease';
   progressTrack.append(progressBar);progressWrap.append(progressLabel,progressTrack);
+  const safariImportBox=document.createElement('div');
+  safariImportBox.style.cssText='border:1px solid #cbd5e1;border-radius:12px;padding:12px;margin:12px 0;background:#f8fafc';
+  const safariImportTitle=document.createElement('strong');
+  safariImportTitle.textContent='Safariで確認したBOATERS確定結果を保存';
+  const safariImportHelp=document.createElement('p');
+  safariImportHelp.className='muted';
+  safariImportHelp.textContent='BOATERS結果ページをSafariで開き、3連単の組番・払戻（円）・人気順位を入力してください。サーバーから直接取得できない場合も、この方法で保存して28点照合できます。';
+  const safariFields=document.createElement('div');
+  safariFields.style.cssText='display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin:8px 0';
+  const makeSafariField=(label,placeholder,inputMode)=>{
+    const wrap=document.createElement('label');wrap.style.cssText='display:block;font-size:12px;font-weight:700';
+    const caption=document.createElement('span');caption.textContent=label;caption.style.display='block';
+    const input=document.createElement('input');input.type='text';input.inputMode=inputMode;input.placeholder=placeholder;
+    input.style.cssText='box-sizing:border-box;width:100%;min-width:0;padding:10px 6px;border:1px solid #cbd5e1;border-radius:8px;font-size:16px;background:white';
+    wrap.append(caption,input);safariFields.append(wrap);return input;
+  };
+  const safariComboInput=makeSafariField('3連単組番','1-2-3','text');
+  const safariPayoutInput=makeSafariField('払戻（円）','61780','numeric');
+  const safariPopularityInput=makeSafariField('人気順位','68','numeric');
+  const safariSaveButton=document.createElement('button');safariSaveButton.type='button';safariSaveButton.className='primary';
+  safariSaveButton.textContent='Safari確認結果を保存して照合';safariSaveButton.style.cssText='width:100%;padding:12px;font-weight:800';
+  const safariImportStatus=document.createElement('div');safariImportStatus.className='muted';safariImportStatus.setAttribute('aria-live','polite');
+  safariSaveButton.addEventListener('click',async()=>{
+    const combo=safariComboInput.value.trim().replace(/[－−]/g,'-').replace(/\s/g,'');
+    const payout=Number(safariPayoutInput.value.replace(/[,，円\s]/g,''));
+    const popularity=Number(safariPopularityInput.value.replace(/[^0-9]/g,''));
+    if(!/^[1-6]-[1-6]-[1-6]$/.test(combo)||new Set(combo.split('-')).size!==3||!Number.isInteger(payout)||payout<=0||!Number.isInteger(popularity)||popularity<1||popularity>120){
+      safariImportStatus.textContent='組番・払戻・人気順位を正しく入力してください。';return;
+    }
+    safariSaveButton.disabled=true;safariSaveButton.textContent='保存中…';
+    try{
+      const body={date:selectedRaceDate(),venue:Number(document.getElementById('venue').value),race_no:Number(race.race_no),combination:combo,payout,popularity};
+      const saveRes=await fetch('/api/result/safari-import',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+      const saveData=await saveRes.json();if(!saveRes.ok)throw new Error(saveData.detail||'Safari結果の保存に失敗しました');
+      if(!saveData.accepted)throw new Error('Safari結果を受け付けられませんでした');
+      safariImportStatus.textContent='Safari結果を受け付けました。保存先を確認して28点照合を開始します。';
+      receiveButton.click();
+    }catch(error){
+      safariImportStatus.textContent='保存できませんでした：'+error.message;
+      safariSaveButton.disabled=false;safariSaveButton.textContent='Safari確認結果を保存して照合';
+    }
+  });
+  safariImportBox.append(safariImportTitle,safariImportHelp,safariFields,safariSaveButton,safariImportStatus);
   const receiveStatus=document.createElement('div');receiveStatus.className='muted';receiveStatus.setAttribute('aria-live','polite');
   receiveButton.addEventListener('click',async()=>{
     receiveButton.disabled=true;receiveButton.textContent='結果を取得中…';progressWrap.style.display='block';receiveStatus.textContent='BOATERSの確定着順・公式払戻・28点照合を確認しています。';
@@ -1799,7 +1842,7 @@ async function showRaceResult(race){
       }
     }catch(error){clearInterval(progressTimer);progressLabel.textContent='取得失敗';progressBar.style.width='100%';receiveStatus.textContent='取得できませんでした：'+error.message+'｜未確定のままです。';receiveButton.disabled=false;receiveButton.textContent='BOATERS結果を再取得';}
   });
-  panel.append(receiveButton,progressWrap,receiveStatus);
+  panel.append(safariImportBox,receiveButton,progressWrap,receiveStatus);
   const payoutBox=document.createElement('div');payoutBox.style.marginTop='10px';payoutBox.textContent='3連単払戻・人気を確認しています…';panel.append(payoutBox);
   const source=document.createElement('p');source.className='muted';source.textContent='出典：BOATERS結果ページ（取得確認後に表示）';panel.append(source);
   const card=document.querySelector('.daily-race[data-race="'+race.race_no+'"]');
