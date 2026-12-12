@@ -117,6 +117,10 @@ def test_fund_record_endpoint_rejects_unknown_record_type(monkeypatch):
 
 def test_analyze_combines_standard_and_inside_escape_ticket_strings(monkeypatch):
     monkeypatch.setattr(main_module.provider, "save_race_prediction", lambda *args, **kwargs: None)
+    monkeypatch.setattr(main_module, "_load_boaters_ai_snapshot", lambda *args: {
+        "source": "BOATERS test", "captured_at": "2026-12-12T14:00:00+09:00",
+        "events": [{"boat": 1, "method": "逃げ", "probability": 72.0, "venue_average": 65.0}]
+    })
     boats = []
     for boat in range(1, 7):
         boats.append({
