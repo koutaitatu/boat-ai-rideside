@@ -3613,6 +3613,37 @@ function renderAnalysis(data){
  const kpis=document.createElement('div');kpis.className='result-summary';
  const metrics=[['頭候補',(Array.isArray(data.heads)?data.heads:[]).map(x=>x+'号艇').join('・')||'—'],['買い目',(data.candidate_count??0)+'点'],['オッズ取得',(data.priced_ticket_count??0)+' / '+(data.candidate_count??0)+'点'],['合成オッズ',data.combined_odds==null?'算出不可':Number(data.combined_odds).toFixed(2)+'倍']];
  metrics.forEach(([label,value])=>{const box=document.createElement('div');box.className='result-kpi';box.innerHTML='<small>'+escHtml(label)+'</small><strong>'+escHtml(value)+'</strong>';kpis.append(box)});root.append(kpis);
+ // AI head-to-head: compare the live ranking with the existing shadow-only
+ // experimental course-evidence ranking from the same six-boat analysis.
+ const duelRows=Array.isArray(data.boat_ranking)?data.boat_ranking:[];
+ if(duelRows.length===6&&duelRows.every(row=>Number.isFinite(Number(row.experimental_score))&&Number.isFinite(Number(row.experimental_rank)))){
+  const duel=document.createElement('section');duel.className='head-evidence';duel.style.marginTop='14px';
+  const duelTitle=document.createElement('h3');duelTitle.textContent='AI予想対決｜現行AI vs コース情報モデル';duel.append(duelTitle);
+  const currentOrder=duelRows.slice().sort((a,b)=>Number(a.score)-Number(b.score)).reverse();
+  const experimentalOrder=duelRows.slice().sort((a,b)=>Number(a.experimental_rank)-Number(b.experimental_rank));
+  const currentTop=currentOrder.slice(0,3).map(x=>Number(x.boat));
+  const experimentalTop=experimentalOrder.slice(0,3).map(x=>Number(x.boat));
+  const overlap=currentTop.filter(x=>experimentalTop.includes(x)).length;
+  const summary=document.createElement('p');summary.className='muted';
+  summary.textContent='同じ6艇データを使い、現行AIの総合順位と、実進入コース別データを加えた検証用順位を比較します。上位3艇の一致 '+overlap+'/3艇。';duel.append(summary);
+  const columns=document.createElement('div');columns.style.cssText='display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px';
+  const makeColumn=(title,rows,experimental)=>{
+   const card=document.createElement('div');card.style.cssText='border:1px solid #dbe3ef;border-radius:10px;padding:10px;min-width:0;background:#fff';
+   const heading=document.createElement('strong');heading.textContent=title;card.append(heading);
+   rows.forEach((row,index)=>{
+    const line=document.createElement('p');line.style.cssText='margin:8px 0 0;font-size:13px;line-height:1.45';
+    const score=experimental?Number(row.experimental_score_percent):Number(row.score_percent);
+    line.textContent=(index+1)+'位 '+row.boat+'号艇｜'+(Number.isFinite(score)?score.toFixed(1)+'点':'—');
+    card.append(line);
+   });
+   return card;
+  };
+  columns.append(makeColumn('現行AI（本番順位）',currentOrder,false),makeColumn('コース情報モデル（検証用）',experimentalOrder,true));duel.append(columns);
+  const note=document.createElement('p');note.className='muted';note.style.marginTop='10px';
+  note.textContent='注意：右側は検証専用のシャドーモデルで、現時点では実績勝負の結果ではありません。的中率・回収率が優れていると確認できるまでは、本番の買い目や資金配分には反映しません。';duel.append(note);
+  root.append(duel);
+ }
+
  const missingOdds=Number(data.missing_odds_count??Math.max(0,Number(data.candidate_count||0)-Number(data.priced_ticket_count||0)));
  if(missingOdds>0){
   const refreshPanel=document.createElement('section');refreshPanel.className='ai-odds-refresh-action';
