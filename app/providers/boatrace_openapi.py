@@ -2946,7 +2946,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             return {"enabled": False, "date": race_date, "error": f"{type(exc).__name__}: {str(exc)[:160]}"}
 
     def get_ai_duel_performance(self):
-        """Compare saved live and shadow rankings against confirmed finish orders."""
+        """Compare live and shadow rankings against confirmed results, with recent sample windows."""
         result = {
             "enabled": bool(self._db_available), "evaluated_races": 0,
             "current": {"head_hits": 0, "head_hit_rate": None, "winner_in_top3": 0,
@@ -2955,21 +2955,24 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             "course_model": {"head_hits": 0, "head_hit_rate": None, "winner_in_top3": 0,
                              "winner_in_top3_rate": None, "exact_top3_order": 0,
                              "exact_top3_order_rate": None},
+            "sample_windows": [],
             "excluded_missing_model_data": 0,
-            "note": "照合済みレースのみ集計。コース情報モデルは順位比較専用で、買い目・回収率は未算出です。",
+            "note": "照合済みレースのみ集計。直近サンプルは日付・場・レース順の最新分。順位比較専用で、買い目・回収率は未算出です。",
         }
         if not self._db_available:
             return result
         try:
             with self._db_connect() as db:
                 rows = db.execute("""
-                    SELECT p.ranking_json, e.actual_order_json
+                    SELECT p.race_date, p.venue_code, p.race_no,
+                           p.ranking_json, e.actual_order_json
                     FROM race_predictions p
                     JOIN race_evaluations e
                       ON e.race_date=p.race_date AND e.venue_code=p.venue_code AND e.race_no=p.race_no
                     ORDER BY p.race_date,p.venue_code,p.race_no
                 """).fetchall()
-            for ranking_json, actual_json in rows:
+            valid = []
+            for race_date, venue_code, race_no, ranking_json, actual_json in rows:
                 try:
                     ranking = json.loads(ranking_json or "[]")
                     actual = [int(x) for x in json.loads(actual_json or "[]")]
@@ -2988,24 +2991,47 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 except (TypeError, ValueError, KeyError, json.JSONDecodeError):
                     result["excluded_missing_model_data"] += 1
                     continue
-                result["evaluated_races"] += 1
-                winner = actual[0]
-                for key, order in (("current", current_order), ("course_model", course_order)):
-                    if order[0] == winner:
-                        result[key]["head_hits"] += 1
-                    if winner in order[:3]:
-                        result[key]["winner_in_top3"] += 1
-                    if order[:3] == actual[:3]:
-                        result[key]["exact_top3_order"] += 1
-            n = result["evaluated_races"]
-            for key in ("current", "course_model"):
-                for count_key, rate_key in (
-                    ("head_hits", "head_hit_rate"),
-                    ("winner_in_top3", "winner_in_top3_rate"),
-                    ("exact_top3_order", "exact_top3_order_rate"),
-                ):
-                    count = result[key][count_key]
-                    result[key][rate_key] = round(count / n * 100, 1) if n else None
+                valid.append((current_order, course_order, actual[:3]))
+            def summarize(sample):
+                n = len(sample)
+                values = {}
+                for key, order_index in (("current", 0), ("course_model", 1)):
+                    head = top3 = exact = 0
+                    for item in sample:
+                        order, actual = item[order_index], item[2]
+                        head += int(order[0] == actual[0])
+                        top3 += int(actual[0] in order[:3])
+                        exact += int(order[:3] == actual[:3])
+                    values[key] = {
+                        "head_hits": head, "head_hit_rate": round(head / n * 100, 1) if n else None,
+                        "winner_in_top3": top3, "winner_in_top3_rate": round(top3 / n * 100, 1) if n else None,
+                        "exact_top3_order": exact, "exact_top3_order_rate": round(exact / n * 100, 1) if n else None,
+                    }
+                values["races"] = n
+                values["head_rate_gap_pp"] = round(
+                    (values["course_model"]["head_hit_rate"] or 0) -
+                    (values["current"]["head_hit_rate"] or 0), 1
+                ) if n else None
+                values["top3_rate_gap_pp"] = round(
+                    (values["course_model"]["winner_in_top3_rate"] or 0) -
+                    (values["current"]["winner_in_top3_rate"] or 0), 1
+                ) if n else None
+                return values
+            overall = summarize(valid)
+            result["evaluated_races"] = len(valid)
+            result["current"] = overall["current"]
+            result["course_model"] = overall["course_model"]
+            for size in (30, 100, 300):
+                sample = valid[-size:]
+                result["sample_windows"].append({
+                    "label": f"直近{size}レース", "requested_races": size,
+                    **summarize(sample),
+                    "enough_samples": len(sample) == size,
+                })
+            result["sample_windows"].append({
+                "label": "全期間", "requested_races": len(valid),
+                **overall, "enough_samples": len(valid) >= 30,
+            })
             return result
         except (sqlite3.Error, TypeError, ValueError) as exc:
             return {**result, "enabled": False, "error": f"{type(exc).__name__}: {str(exc)[:160]}"}
