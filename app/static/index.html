@@ -1695,6 +1695,71 @@ body .wrap .dashboard-racer-stat strong{color:#fff!important;font-size:15px!impo
  body .wrap .racer-compare-rates{grid-template-columns:repeat(2,minmax(0,1fr))!important}
 }
 
+
+
+/* Fix compressed ticket columns and clipped lane badges in the iPhone memo. */
+#oddsMemoPanel .odds-memo-table-head,
+#oddsMemoPanel .odds-memo-table-row{
+ width:100%!important;max-width:100%!important;
+ box-sizing:border-box!important;
+}
+#oddsMemoPanel .odds-memo-table-row>*,
+#oddsMemoPanel .odds-memo-table-head>*{min-width:0!important}
+#oddsMemoPanel .odds-memo-ticket{
+ display:flex!important;align-items:center!important;justify-content:center!important;
+ gap:3px!important;overflow:visible!important;white-space:nowrap!important;
+ min-width:0!important;
+}
+#oddsMemoPanel .odds-memo-ticket .odds-memo-lane{
+ flex:0 0 23px!important;width:23px!important;min-width:23px!important;
+ box-sizing:border-box!important;padding:5px 0!important;
+ border-radius:6px!important;font-size:13px!important;line-height:1.25!important;
+}
+#oddsMemoPanel .odds-memo-remove{
+ display:flex!important;align-items:center!important;justify-content:center!important;
+ overflow:hidden!important;font-size:0!important;line-height:1!important;
+}
+#oddsMemoPanel .odds-memo-remove:after{
+ content:"×"!important;font-size:24px!important;font-weight:500!important;
+}
+@media(max-width:560px){
+ #oddsMemoPanel .odds-memo-table-head,
+ #oddsMemoPanel .odds-memo-table-row{
+  grid-template-columns:minmax(108px,1.35fr) 48px minmax(60px,.85fr) minmax(68px,.9fr) 30px!important;
+  gap:3px!important;padding-left:4px!important;padding-right:4px!important;
+ }
+ #oddsMemoPanel .odds-memo-table-head{font-size:10px!important;line-height:1.2!important}
+ #oddsMemoPanel .odds-memo-ticket{gap:2px!important}
+ #oddsMemoPanel .odds-memo-ticket .odds-memo-lane{
+  flex-basis:22px!important;width:22px!important;min-width:22px!important;
+  font-size:12px!important;
+ }
+ #oddsMemoPanel .odds-memo-odd{font-size:11px!important;white-space:nowrap!important}
+ #oddsMemoPanel .odds-memo-amount input{
+  width:100%!important;min-width:0!important;box-sizing:border-box!important;
+  padding:8px 2px!important;font-size:13px!important;text-align:center!important;
+ }
+ #oddsMemoPanel .odds-memo-payout{
+  font-size:11px!important;line-height:1.3!important;white-space:normal!important;
+  overflow-wrap:anywhere!important;
+ }
+ #oddsMemoPanel .odds-memo-profit{font-size:10px!important}
+ #oddsMemoPanel .odds-memo-remove{
+  width:30px!important;min-width:30px!important;height:38px!important;
+  padding:0!important;border-radius:10px!important;
+ }
+}
+@media(max-width:370px){
+ #oddsMemoPanel .odds-memo-table-head,
+ #oddsMemoPanel .odds-memo-table-row{
+  grid-template-columns:minmax(100px,1.25fr) 44px minmax(54px,.8fr) minmax(62px,.85fr) 28px!important;
+  gap:2px!important;
+ }
+ #oddsMemoPanel .odds-memo-ticket .odds-memo-lane{
+  flex-basis:20px!important;width:20px!important;min-width:20px!important;
+ }
+}
+
 </style></head>
 <body><div id="appBootOverlay" role="status" aria-live="polite"><div class="boot-card"><div class="boot-mark">KRESTIVA AI</div><div class="boot-spinner" aria-hidden="true"></div><div id="appBootMessage" class="boot-message">画面を準備しています。レース情報を読み込んでいます…</div></div></div><div id="bootDiagnostic" hidden aria-hidden="true"></div><div class="wrap">
 <div class="card brand-card"><div class="brand-lockup" aria-label="KRESTIVA AI"><svg class="brand-mark" viewBox="0 0 1000 470" role="img" aria-label="KRESTIVA AI 横長ロゴ。ゴールドのKと競艇ボート">
