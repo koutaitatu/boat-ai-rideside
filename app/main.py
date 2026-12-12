@@ -1019,7 +1019,6 @@ async def _fetch_and_save_boaters_ai_snapshot(race_date, venue, race_no):
             "source_url": url,
             "captured_at": datetime.now(_AUTO_TZ).isoformat(timespec="seconds"),
         }
-        _boaters_ai_snapshots[f"{race_date}:{int(venue)}:{int(race_no)}"] = snapshot
         if not _ensure_boaters_ai_storage():
             _boaters_ai_fetch_status["last_error"] = "DB unavailable"
             return {"saved": False, "reason": "db_unavailable"}
@@ -1031,6 +1030,7 @@ async def _fetch_and_save_boaters_ai_snapshot(race_date, venue, race_no):
                 snapshot_json=excluded.snapshot_json, captured_at=excluded.captured_at""",
                 (race_date, str(int(venue)), int(race_no),
                  json.dumps(snapshot, ensure_ascii=False), snapshot["captured_at"]))
+        _boaters_ai_snapshots[f"{race_date}:{int(venue)}:{int(race_no)}"] = snapshot
         _boaters_ai_fetch_status["saved"] += 1
         _boaters_ai_fetch_status["last_error"] = None
         return {"saved": True, "event_count": len(events)}
@@ -1171,7 +1171,7 @@ def get_boaters_ai_snapshot(venue: int, race_no: int, race_date: str):
         raise HTTPException(status_code=422, detail="日付・競艇場・レース番号が正しくありません。")
     snapshot = _load_boaters_ai_snapshot(race_date, venue, race_no)
     if not snapshot:
-        return {"available": False, "note": "BOATERS AI展開予想は未受信です。BOATERSの「連対率・展開」画面でSafari連携を実行してください。"}
+        return {"available": False, "note": "締切14分前を目安にサーバーがBOATERS AI展開予想を自動取得します。公開前・取得制限中は未受信のまま表示されます。"}
     comparison = _boaters_ai_result_comparison(race_date, venue, race_no, snapshot)
     return {"available": True, **snapshot, "result_comparison": comparison}
 
