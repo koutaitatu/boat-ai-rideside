@@ -2095,18 +2095,18 @@ async def import_safari_odds(request: Request):
     previous_closing_fetched_at = previous_snapshot.get("closing_fetched_at") or (
         previous_snapshot.get("fetched_at") if previous_closing_odds else None
     )
+    previous_live_scratched = previous_snapshot.get("live_scratched_boats", previous_snapshot.get("scratched_boats", []) if previous_live_odds else [])
+    previous_closing_scratched = previous_snapshot.get("closing_scratched_boats", previous_snapshot.get("scratched_boats", []) if previous_closing_odds else [])
     if odds_phase == "closing":
-        closing_odds = clean_odds
-        closing_fetched_at = captured_at
-        live_odds = previous_live_odds
-        live_fetched_at = previous_live_fetched_at
+        closing_odds, closing_scratched_boats, closing_fetched_at = clean_odds, scratched_boats, captured_at
+        live_odds, live_scratched_boats, live_fetched_at = previous_live_odds, previous_live_scratched, previous_live_fetched_at
     else:
-        live_odds = clean_odds
-        live_fetched_at = captured_at
-        closing_odds = previous_closing_odds
-        closing_fetched_at = previous_closing_fetched_at
-    has_closing_snapshot = bool(closing_odds) and len(closing_odds) == 120
+        live_odds, live_scratched_boats, live_fetched_at = clean_odds, scratched_boats, captured_at
+        closing_odds, closing_scratched_boats, closing_fetched_at = previous_closing_odds, previous_closing_scratched, previous_closing_fetched_at
+    closing_expected = 120 - sum(1 for a in range(1,7) for b in range(1,7) if b != a for c in range(1,7) if c not in (a,b) and ({a,b,c} & set(closing_scratched_boats)))
+    has_closing_snapshot = bool(closing_odds) and len(closing_odds) == closing_expected and bool(closing_fetched_at)
     effective_odds = closing_odds if has_closing_snapshot else live_odds
+    effective_scratched_boats = closing_scratched_boats if has_closing_snapshot else live_scratched_boats
     effective_phase = "closing" if has_closing_snapshot else "live"
     effective_fetched_at = closing_fetched_at if has_closing_snapshot else live_fetched_at
     # BOATERS pages do not always expose a provider-side update clock. In that
@@ -2121,7 +2121,9 @@ async def import_safari_odds(request: Request):
         "race_odds_time_kind": race_odds_time_kind,
         "candidate_count": len(effective_odds), "official_total_count": 120,
         "priced_ticket_count": len(effective_odds), "missing_odds_count": 0,
-        "scratched_boats": scratched_boats,
+        "scratched_boats": effective_scratched_boats,
+        "live_scratched_boats": live_scratched_boats,
+        "closing_scratched_boats": closing_scratched_boats,
         "odds": effective_odds,
         "live_odds": live_odds, "live_fetched_at": live_fetched_at,
         "closing_odds": closing_odds, "closing_fetched_at": closing_fetched_at,
