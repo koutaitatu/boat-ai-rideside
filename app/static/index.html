@@ -4100,6 +4100,17 @@ function renderDailyAuditDashboard(data,selectedDate){
  const featureHeading=document.createElement('h3');featureHeading.textContent='AI予想の弱点分析';featureHeading.style.margin='16px 0 8px';root.append(featureHeading);
  const featurePanel=document.createElement('div');featurePanel.style.cssText='padding:12px;border:1px solid #dbe3ef;border-radius:12px;background:#f8fafc;margin-bottom:14px';
  const featureLines=typeof featureSignalLines==='function'?featureSignalLines(items):['分析関数を利用できません。'];
+ const missedHeadItems=items.filter(item=>item.state==='evaluated'&&item.head_candidate_hit===false&&Array.isArray(item.actual_order)&&item.actual_order.length>0);
+ const missedWinnerCounts={};
+ missedHeadItems.forEach(item=>{const winner=String(item.actual_order[0]);missedWinnerCounts[winner]=(missedWinnerCounts[winner]||0)+1;});
+ featureLines.push('','【全場・頭候補を外したレース】','頭候補外で1着になったレース：'+missedHeadItems.length+'件');
+ const missedWinnerSummary=Object.entries(missedWinnerCounts).sort((a,b)=>b[1]-a[1]).map(([boat,count])=>boat+'号艇 '+count+'回');
+ featureLines.push('実際の1着艇：'+(missedWinnerSummary.length?missedWinnerSummary.join('／'):'まだありません'));
+ missedHeadItems.forEach(item=>{
+  const venueName=venueNames[Number(item.venue_code)]||('場'+item.venue_code);
+  const combo=item.actual_order.slice(0,3).join('-');
+  featureLines.push(venueName+' '+item.race_no+'R｜頭候補 '+(item.predicted_heads||[]).join(',')+'号艇｜実際の1着 '+item.actual_order[0]+'号艇｜3連単 '+combo);
+ });
  const featureDetails=document.createElement('details');featureDetails.style.cssText='width:100%';
  const featureSummary=document.createElement('summary');featureSummary.textContent='分析内容を表示・非表示';featureSummary.style.cssText='cursor:pointer;font-weight:800;color:#1e3a5f;padding:4px 2px;line-height:1.5';
  const featureText=document.createElement('pre');featureText.textContent=featureLines.join('\n');featureText.style.cssText='white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.65 -apple-system,BlinkMacSystemFont,sans-serif;background:transparent;color:#172033;margin:10px 0 0;padding:0;border:0';
