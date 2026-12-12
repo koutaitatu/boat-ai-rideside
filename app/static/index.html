@@ -3190,7 +3190,7 @@ function renderAnalysis(data){
  const stakeHeading=document.createElement('h3');stakeHeading.textContent='厚張りベット自動判定';stakePanel.append(stakeHeading);
  const stakeStatus=document.createElement('div');stakeStatus.className='result-status '+(stake.tier==='S'?'good':stake.tier==='見送り'?'bad':'');stakeStatus.textContent=(stake.tier==='S'?'Sランク｜厚張り候補':stake.tier==='A'?'Aランク｜通常ベット候補':stake.tier==='見送り'?'見送り候補':'判定保留')+'：'+(stake.reason||'判定材料がありません。');stakePanel.append(stakeStatus);
  const stakeChecks=document.createElement('div');stakeChecks.style.cssText='display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin:9px 0';
- [['買い目オッズ全点',stake.all_odds_complete],['展示・ST各6艇',stake.evidence_complete],['頭候補AI上位2艇',stake.selected_heads_top_two],['AI1位艇の展示/ST上位2位',stake.top_head_live_support]].forEach(([label,ok])=>{const item=document.createElement('div');item.style.cssText='padding:9px;border:1px solid #dbe3ef;border-radius:9px;background:#f8fafc;font-size:12px';item.textContent=(ok?'✓ ':'× ')+label;stakeChecks.append(item)});
+ [['買い目オッズ全点',stake.all_odds_complete,true],['展示・ST各6艇',stake.evidence_complete,true],['頭候補AI上位2艇',stake.selected_heads_top_two,true],['参考：AI1位艇の展示/ST上位2位',stake.top_head_live_support,false]].forEach(([label,ok,required])=>{const item=document.createElement('div');item.style.cssText='padding:9px;border:1px solid #dbe3ef;border-radius:9px;background:#f8fafc;font-size:12px';item.textContent=(required?(ok?'✓ ':'× '):'参考：')+label.replace(/^参考：/,'');stakeChecks.append(item)});
  stakePanel.append(stakeChecks);
  if(stake.tier==='S'&&Array.isArray(stake.stake_tickets)){
   const sixTitle=document.createElement('h4');sixTitle.textContent='厚張り対象トップ6（合計5,000円）';stakePanel.append(sixTitle);
