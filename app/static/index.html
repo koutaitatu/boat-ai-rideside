@@ -2842,7 +2842,7 @@ function addUnifiedGroupToMemo(groupKey){
  if(!rows.length){alert('この区分に追加できる買い目がありません。');return}
  const merged=new Map(currentOddsMemo().map(item=>[item.ticket,item]));
  rows.forEach(item=>{
-  const ticket=String(item.ticket||'').replace(/\\s/g,'');
+  const ticket=String(item.ticket||'').replace(/\s/g,'');
   if(!/^([1-6])-([1-6])-([1-6])$/.test(ticket))return;
   const odd=Number(item.odds),old=merged.get(ticket);
   merged.set(ticket,{...old,ticket,odds:Number.isFinite(odd)&&odd>0?odd:(old?.odds??null),source:'KRESTIVA AI '+groupKey});
@@ -3617,7 +3617,7 @@ async function importRideSideToFunds(unifiedSelection=null){
  const selectedUnified=Array.isArray(unifiedSelection)?unifiedSelection:(unifiedSelection&&Array.isArray(unifiedGroups[unifiedSelection])?unifiedGroups[unifiedSelection]:null);
  const verifiedOdds=oddsCheck.all_odds&&typeof oddsCheck.all_odds==='object'?oddsCheck.all_odds:(oddsCheck.odds&&typeof oddsCheck.odds==='object'?oddsCheck.odds:{});
  const rows=selectedUnified
-  ? selectedUnified.filter(item=>item.ticket&&Number(verifiedOdds[item.ticket]??item.odds)>0).map(item=>({...item,odds:Number(verifiedOdds[item.ticket]??item.odds)}))
+  ? selectedUnified.filter(item=>item.ticket&&Number(verifiedOdds[item.ticket])>0).map(item=>({...item,odds:Number(verifiedOdds[item.ticket])}))
   : (useSixPointPreset?presetRows:(priced.length?priced:candidates));
  if(selectedUnified&&rows.length!==selectedUnified.length){alert('選択した区分のオッズが全点確認できません。未確認の買い目があるため資金配分への反映を中止しました。');return}
  const unique=[...new Map(rows.map(x=>{const ticket=ticketText(x);return [ticket,{ticket,odd:typeof x==="object"?(x.odds??x.odd??x.price):null,amount:useSixPointPreset?Number(x.stake_yen):null}]})).values()].filter(x=>x.ticket);
@@ -3644,6 +3644,7 @@ async function importRideSideToFunds(unifiedSelection=null){
  document.getElementById("fundRace").value=String(raceValue);
  document.getElementById("fundDate").value=selectedDate;
  updateFundTotals();
+ if(selectedUnified)switchMainTab('funds');
 }
 function importOddsMemoToFunds(){
  const rows=currentOddsMemo();
