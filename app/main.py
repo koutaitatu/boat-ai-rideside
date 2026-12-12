@@ -1003,8 +1003,8 @@ async def _fetch_and_save_boaters_ai_snapshot(race_date, venue, race_no):
         response.raise_for_status()
         parser = _BoatersTableParser()
         parser.feed(response.text or "")
-        page_text = re.sub(r"\\s+", " ", " ".join(parser.text_parts))
-        pattern = re.compile(r"([1-6])\\s*が\\s*[「『]([^」』]+)[」』]\\s*の確率\\s*今レース\\s*(\\d+(?:\\.\\d+)?)\\s*%\\s*場平均\\s*(\\d+(?:\\.\\d+)?)\\s*%")
+        page_text = re.sub(r"\s+", " ", " ".join(parser.text_parts))
+        pattern = re.compile(r"([1-6])\s*が\s*[「『]([^」』]+)[」』]\s*の確率\s*今レース\s*(\d+(?:\.\d+)?)\s*%\s*場平均\s*(\d+(?:\.\d+)?)\s*%")
         events = [
             {"boat": int(m.group(1)), "method": m.group(2).strip(),
              "probability": round(float(m.group(3)), 1), "venue_average": round(float(m.group(4)), 1)}
