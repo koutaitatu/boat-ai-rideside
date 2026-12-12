@@ -1,6 +1,6 @@
 (function(){
   try {
-    var BOOKMARKLET_VERSION="v28";
+    var BOOKMARKLET_VERSION="v29";
     var path=location.pathname;
     var resultMatch=path.match(/^\/race\/([^/]+)\/(\d{4})-(\d{2})-(\d{2})\/(\d{1,2})R\/race-result\/?$/);
     if(resultMatch){
@@ -170,9 +170,12 @@
             if(order[i].split("-").indexOf(String(labelledBoat))<0){cellFailure="組合せ"+order[i]+"と欠場艇表示"+labelledBoat+"が一致しません";return;}
             missing.push(order[i]);return;
           }
-          var only=raw.match(/^\s*(\d+(?:\.\d+)?)\s*$/);
-          if(!only){cellFailure="組合せ"+order[i]+"の表示を一意に読めません / DOM表示="+raw.replace(/\\s+/g," ").slice(0,120);return;}
-          var value=Number(only[1]);if(!Number.isFinite(value)||value<1){cellFailure="オッズ不正";return;}
+          // A Chakra cell may contain a lane label plus its odds, e.g. "4\\n2662.0".
+          // Use the final numeric token as the odds instead of rejecting the whole cell.
+          var numericTokens=raw.match(/\\d+(?:\\.\\d+)?/g)||[];
+          if(!numericTokens.length){cellFailure="組合せ"+order[i]+"のオッズ数値がありません / DOM表示="+raw.replace(/\\s+/g," ").slice(0,120);return;}
+          var value=Number(numericTokens[numericTokens.length-1]);
+          if(!Number.isFinite(value)||value<1){cellFailure="組合せ"+order[i]+"のオッズ不正 / DOM表示="+raw.replace(/\\s+/g," ").slice(0,120);return;}
           odds[order[i]]=value;
         });
         if(!cellFailure){
