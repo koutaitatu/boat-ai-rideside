@@ -1,6 +1,6 @@
 (function(){
   try {
-    var BOOKMARKLET_VERSION="v25";
+    var BOOKMARKLET_VERSION="v26";
     var path=location.pathname;
     var resultMatch=path.match(/^\/race\/([^/]+)\/(\d{4})-(\d{2})-(\d{2})\/(\d{1,2})R\/race-result\/?$/);
     if(resultMatch){
@@ -176,10 +176,16 @@
           odds[order[i]]=value;
         });
         if(!cellFailure){
-          var scratched=[1,2,3,4,5,6].filter(function(boat){return order.every(function(ticket,i){return ticket.split("-").indexOf(String(boat))<0||missing.indexOf(ticket)>=0;});});
-          var expectedMissing=order.filter(function(ticket){return ticket.split("-").some(function(lane){return scratched.indexOf(Number(lane))>=0;});});
-          if(expectedMissing.length!==missing.length||expectedMissing.some(function(ticket){return missing.indexOf(ticket)<0;}))cellFailure="欠場表示と120通りの組合せが一致しません";
-          else{Object.defineProperty(odds,"__scratched_boats",{value:scratched,enumerable:false});return odds;}
+          if(missing.length===120){
+            cellFailure="120セルすべてが欠場表示で数値オッズが0点です。欠場艇を特定できないため送信を停止しました。";
+          }else{
+            var scratched=[1,2,3,4,5,6].filter(function(boat){return order.every(function(ticket,i){return ticket.split("-").indexOf(String(boat))<0||missing.indexOf(ticket)>=0;});});
+            var expectedMissing=order.filter(function(ticket){return ticket.split("-").some(function(lane){return scratched.indexOf(Number(lane))>=0;});});
+            var activeBoats=[1,2,3,4,5,6].filter(function(boat){return scratched.indexOf(boat)<0;});
+            if(activeBoats.length<3)cellFailure="欠場判定後の出走艇が3艇未満です。表示構造を再確認してください";
+            else if(expectedMissing.length!==missing.length||expectedMissing.some(function(ticket){return missing.indexOf(ticket)<0;}))cellFailure="欠場表示と120通りの組合せが一致しません";
+            else{Object.defineProperty(odds,"__scratched_boats",{value:scratched,enumerable:false});return odds;}
+          }
         }
         if(quiet)throw new Error(cellFailure||"BOATERS欠場オッズを解析できません");
       }
