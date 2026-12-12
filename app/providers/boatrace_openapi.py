@@ -3144,8 +3144,8 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             result["sample_windows"].append({"label": "全期間", "requested_races": len(valid), **overall, "enough_samples": len(valid)>=30})
 
             def allocate(tickets, odds):
-                # 28 x 100-yen minimum; distribute the remaining 2,200 yen
-                # in inverse proportion to observed odds, rounded down to 100-yen units.
+                # Keep at least 100 yen per ticket; distribute the remaining budget
+                # in inverse proportion to observed odds, rounded to 100-yen units.
                 weights = [1.0 / float(odds[t]) for t in tickets]
                 total_weight = sum(weights)
                 extra_units = 50 - len(tickets)
@@ -3179,8 +3179,8 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     stats["roi"] = round(stats["payout"]/stats["stake"]*100,1) if stats["stake"] else None
                     stats["torigami_rate"] = round(stats["torigami"]/n*100,1) if n else None
                 if target == "odds_simulation":
-                    sim["used_t5"] = sum(1 for row in rows if row[4] == 5)
-                    sim["used_t10"] = sum(1 for row in rows if row[4] == 10)
+                    sim["used_t5"] = sum(1 for row in rows if row[5] == 5)
+                    sim["used_t10"] = sum(1 for row in rows if row[5] == 10)
 
             official = result["ticket_simulation"]
             official["evaluated_races"] = len(official_sim_rows)
