@@ -3068,6 +3068,7 @@ def course_shadow_compare(
         "rank_change_samples":[],
         "current":{"head_hits":0,"candidate_hits":0,"rideside_hits":0},
         "experimental":{"head_hits":0,"candidate_hits":0,"rideside_hits":0},
+        "focused_model":{"six_ticket_hits":0},
         "ranking_diagnostics":{
             "races_with_any_rank_change":0,
             "first_place_changed":0,
@@ -3174,6 +3175,14 @@ def course_shadow_compare(
             experimental_candidate_hit=actual_head in experimental_heads
             current_rideside_hit=actual_ticket in set(candidate_tickets(current_heads))
             experimental_rideside_hit=actual_ticket in set(candidate_tickets(experimental_heads))
+            # Third shadow model: top six trifecta combinations from the experimental
+            # course ranking, using the same deterministic ordering as cumulative simulation.
+            experimental_tickets=candidate_tickets(experimental_heads)
+            focused_tickets=sorted(
+                experimental_tickets,
+                key=lambda ticket: tuple(experimental_order_boats.index(int(part)) for part in ticket.split("-"))
+            )[:6]
+            focused_six_ticket_hit=actual_ticket in set(focused_tickets)
             diag=totals["ranking_diagnostics"]
             diag["races_with_any_rank_change"]+=int(current_order!=experimental_order_boats)
             diag["first_place_changed"]+=int(current_order[0]!=experimental_order_boats[0])
@@ -3226,6 +3235,7 @@ def course_shadow_compare(
                 totals[key]["head_hits"]+=int(heads[0]==actual_head)
                 totals[key]["candidate_hits"]+=int(actual_head in heads)
                 totals[key]["rideside_hits"]+=int(actual_ticket in set(candidate_tickets(heads)))
+            totals["focused_model"]["six_ticket_hits"]+=int(focused_six_ticket_hit)
             totals["eligible_shadow_races"]+=1
         except (TypeError,ValueError,KeyError,AttributeError):
             totals["excluded_missing_historical_course_data"]+=1
@@ -3236,6 +3246,9 @@ def course_shadow_compare(
         metrics["head_hit_rate"]=round(metrics["head_hits"]*100/n,1) if n else None
         metrics["candidate_hit_rate"]=round(metrics["candidate_hits"]*100/n,1) if n else None
         metrics["rideside_hit_rate"]=round(metrics["rideside_hits"]*100/n,1) if n else None
+    focused=totals["focused_model"]
+    focused["six_ticket_hit_rate"]=round(focused["six_ticket_hits"]*100/n,1) if n else None
+    focused["races"]=n
     totals["ranking_diagnostics"]["rank_change_rate"]=round(
         totals["ranking_diagnostics"]["races_with_any_rank_change"]*100/n,1
     ) if n else None
