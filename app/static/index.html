@@ -781,8 +781,12 @@ body.venue-picker-open{overflow:hidden}
 <section class="card" data-panel="audit" style="margin:20px 0;padding:18px">
   <h2>AI予想・結果 自動検証</h2>
   <p class="muted">日付を指定すると、全国24場・最大288レース分の保存済みAI予想を対象に、公式結果アーカイブを自動取得して照合します。全期間の集計とは分けて表示します。予想が事前保存されていないレースは的中率の対象外です。</p>
-  <label>検証対象日<input id="auditDate" type="date"></label>
-  <button type="button" id="auditRefreshButton" onclick="loadPredictionAudit()">指定日の検証状況を更新</button>
+  <div style="display:grid;grid-template-columns:1fr;gap:8px;margin:10px 0">
+    <button type="button" id="auditTodayButton" onclick="runTodayPredictionAudit()" style="min-height:48px;background:#245bd2;color:#fff;font-weight:800">今日の全レースを照合</button>
+  </div>
+  <label>過去日・指定日の照合<input id="auditDate" type="date"></label>
+  <button type="button" id="auditRefreshButton" onclick="loadPredictionAudit()">選択した日の全レースを照合</button>
+  <p class="muted" style="font-size:12px;margin:6px 0 10px">通常は「今日の全レースを照合」を押してください。過去の結果を確認するときだけ日付を変更します。</p>
   <div id="auditProgressPanel" style="display:none;margin:12px 0;padding:13px;border:1px solid #cbd8ea;border-radius:12px;background:#f7faff" role="status" aria-live="polite">
     <div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><strong id="auditProgressLabel">検証更新中</strong><strong id="auditProgressPercent" style="font-size:20px;font-variant-numeric:tabular-nums">0%</strong></div>
     <div style="height:12px;background:#e2e8f0;border-radius:99px;overflow:hidden;margin:9px 0"><div id="auditProgressBar" style="height:100%;width:0%;background:#2563eb;border-radius:99px;transition:width .3s"></div></div>
@@ -4531,6 +4535,11 @@ async function _loadPredictionAuditSnapshot(){
     target.replaceChildren(compact);
   }catch(e){target.textContent='検証状況を取得できませんでした：'+e.message;}
 }
+async function runTodayPredictionAudit(){
+  const dateInput=document.getElementById('auditDate');
+  if(dateInput)dateInput.value=localDateString();
+  await loadPredictionAudit();
+}
 async function loadPredictionAudit(){
   const target=document.getElementById('predictionAuditStatus');
   const button=document.getElementById('auditRefreshButton');
@@ -4600,7 +4609,7 @@ async function loadPredictionAudit(){
     if(button){button.disabled=false;button.textContent='指定日の検証状況を更新';}
   }
 }
-document.getElementById('raceDate').value=localDateString();
+document.getElementById('raceDate').value=localDateString();if(document.getElementById('auditDate')&&!document.getElementById('auditDate').value)document.getElementById('auditDate').value=localDateString();
 const startupParams=new URLSearchParams(window.location.search);
 const startupTab=startupParams.get('tab');
 const startupDate=startupParams.get('date');
