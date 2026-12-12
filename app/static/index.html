@@ -2014,6 +2014,7 @@ async function loadVenueRaces(){
   const list=document.getElementById('dailyRaceList');
   const venueName=venueNames[Number(venue)]||('場コード'+venue);
   status.textContent=venueName+'のレース情報を取得中…';
+  status.setAttribute('aria-busy','true');
   let refreshError=null;
   try{
     const cacheKey=venue+':'+date;
@@ -2062,8 +2063,9 @@ async function loadVenueRaces(){
       }finally{clearTimeout(timeoutId)}
     }
     if(requestId!==raceLoadRequestId || venue!==document.getElementById('venue').value || date!==selectedRaceDate()) return;
-    if(!data.races?.length){status.textContent='本日の出走表はまだ公開されていません。';return}
+    if(!data.races?.length){status.textContent='本日の出走表はまだ公開されていません。';status.setAttribute('aria-busy','false');return}
     status.textContent=venueName+'（場コード'+venue+'）／ '+data.date+' ／ '+data.races.length+'レース ／ '+data.source+(refreshError?' ／ 最新取得に失敗したため保存済み一覧を表示中':(data.fromLocalCache?' ／ 保存済み一覧を表示中':'（非公式・前日は公開データが残っていない場合があります）'));
+    status.setAttribute('aria-busy','false');
     const selectedRaceNo=Number(document.getElementById('race').value)||1;
     const orderedRaces=[...data.races].sort((a,b)=>{
       const aNo=Number(a.race_no),bNo=Number(b.race_no);
@@ -2115,6 +2117,7 @@ async function loadVenueRaces(){
       if(parsed&&Array.isArray(parsed.races)&&parsed.races.length)savedText=' 保存済みのレース一覧が端末にあります。';
     }catch(_){}
     status.textContent=venueName+'のレース一覧を取得できませんでした：'+(error.name==='AbortError'?'通信が90秒でタイムアウトしました':error.message)+'。'+savedText+' 通信が戻ったら「更新」を押してください。';
+    status.setAttribute('aria-busy','false');
   }
 }
 
