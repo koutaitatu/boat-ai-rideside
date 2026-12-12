@@ -2110,6 +2110,30 @@ async def import_safari_odds(request: Request):
     if age < -30 or age > 90:
         raise HTTPException(status_code=409, detail="取得したオッズが古すぎます。BOATERS画面を更新して再取得してください。")
     captured_at = captured_dt.isoformat(timespec="seconds")
+    # Classify Safari captures against the official scheduled deadline. Only
+    # label captures inside the same windows used by the server odds worker.
+    capture_target_minutes = None
+    seconds_before_deadline = None
+    scheduled_deadline = None
+    try:
+        venue_races = await provider.get_venue_races(str(venue), race_date)
+        matching_race = next(
+            (item for item in (venue_races.get("races") or [])
+             if int(item.get("race_no") or 0) == race_no),
+            None,
+        )
+        if matching_race:
+            deadline_dt = _parse_race_deadline(matching_race.get("closed_at"), captured_dt.date())
+            if deadline_dt:
+                seconds_before_deadline = int(round((deadline_dt - captured_dt).total_seconds()))
+                scheduled_deadline = deadline_dt.isoformat(timespec="seconds")
+                if 8 * 60 <= seconds_before_deadline <= 12 * 60:
+                    capture_target_minutes = 10
+                elif 3 * 60 <= seconds_before_deadline <= 7 * 60:
+                    capture_target_minutes = 5
+    except Exception as exc:
+        logger.warning("SAFARI_ODDS_DEADLINE_LOOKUP_FAILED venue=%s race=%s date=%s error=%s",
+                       venue, race_no, race_date, str(exc)[:180])
     odds_phase = "closing" if payload.get("odds_phase") == "closing" else "live"
     odds_updated_raw = payload.get("odds_updated_at")
     odds_updated_at = None
@@ -2162,6 +2186,10 @@ async def import_safari_odds(request: Request):
         "fetched_at": effective_fetched_at, "race_odds_at": effective_race_odds_at,
         "odds_phase": effective_phase, "source": requested_source,
         "race_odds_time_kind": race_odds_time_kind,
+        "capture_target_minutes": capture_target_minutes,
+        "seconds_before_deadline": seconds_before_deadline,
+        "scheduled_deadline": scheduled_deadline,
+        "capture_classification_source": "official_race_schedule" if capture_target_minutes else "outside_target_window_or_schedule_unavailable",
         "candidate_count": len(effective_odds), "official_total_count": 120,
         "priced_ticket_count": len(effective_odds), "missing_odds_count": 0,
         "scratched_boats": effective_scratched_boats,
@@ -2212,10 +2240,12 @@ async def import_safari_odds(request: Request):
     # bookmarklet timers that continue sending identical snapshots.
     previous_phase_odds = previous_closing_odds if odds_phase == "closing" else previous_live_odds
     previous_phase_scratched = previous_closing_scratched if odds_phase == "closing" else previous_live_scratched
+    previous_target = int(previous_snapshot.get("capture_target_minutes") or 0)
     duplicate_snapshot = (
         bool(previous_phase_odds)
         and previous_phase_odds == clean_odds
         and sorted(previous_phase_scratched or []) == scratched_boats
+        and (not capture_target_minutes or previous_target == capture_target_minutes)
     )
     if duplicate_snapshot:
         history_saved = True
