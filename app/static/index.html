@@ -676,8 +676,18 @@ body.venue-picker-open{overflow:hidden}
  #fundRows .fund-row label{font-size:10px!important}
  #fundRows .fund-return-estimate{font-size:11px!important}
 }
+
+/* First-paint loading screen for Safari tabs opened by the BOATERS bookmarklet. */
+#appBootOverlay{position:fixed;inset:0;z-index:2147483000;display:flex;align-items:center;justify-content:center;padding:24px;background:#f4f6fa;opacity:1;transition:opacity .25s ease;}
+#appBootOverlay.done{opacity:0;pointer-events:none}
+#appBootOverlay .boot-card{width:min(100%,420px);padding:26px 22px;border:1px solid #d9e2ef;border-radius:18px;background:#fff;box-shadow:0 12px 34px rgba(16,24,40,.12);text-align:center;color:#172033}
+#appBootOverlay .boot-mark{font-family:Georgia,serif;font-size:25px;font-weight:800;letter-spacing:.08em;color:#9b7437}
+#appBootOverlay .boot-spinner{width:34px;height:34px;margin:20px auto 14px;border:4px solid #dce5f3;border-top-color:#175cd3;border-radius:50%;animation:krestivaBootSpin .8s linear infinite}
+#appBootOverlay .boot-message{font-size:14px;line-height:1.6;color:#526078}
+@keyframes krestivaBootSpin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){#appBootOverlay .boot-spinner{animation:none}}
 </style></head>
-<body><div id="bootDiagnostic" hidden aria-hidden="true"></div><div class="wrap">
+<body><div id="appBootOverlay" role="status" aria-live="polite"><div class="boot-card"><div class="boot-mark">KRESTIVA AI</div><div class="boot-spinner" aria-hidden="true"></div><div id="appBootMessage" class="boot-message">画面を準備しています。レース情報を読み込んでいます…</div></div></div><div id="bootDiagnostic" hidden aria-hidden="true"></div><div class="wrap">
 <div class="card brand-card"><div class="brand-lockup" aria-label="KRESTIVA AI"><svg class="brand-mark" viewBox="0 0 1000 470" role="img" aria-label="KRESTIVA AI 横長ロゴ。ゴールドのKと競艇ボート">
 <defs><linearGradient id="gold" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff2c8"/><stop offset=".3" stop-color="#e7bd65"/><stop offset=".62" stop-color="#b78032"/><stop offset=".82" stop-color="#f9e5a8"/><stop offset="1" stop-color="#98652b"/></linearGradient><linearGradient id="silver" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff"/><stop offset=".48" stop-color="#dce6f2"/><stop offset="1" stop-color="#71869f"/></linearGradient><linearGradient id="water" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".45" stop-color="#eaf4ff"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient></defs>
 <path d="M90 300 C55 140 175 38 350 44 C470 48 550 82 630 120" fill="none" stroke="url(#gold)" stroke-width="4" opacity=".9"/><path d="M190 92 L290 92 L245 205 L390 92 L510 92 L350 230 L510 330 L390 330 L260 245 L205 330 L100 330 L235 200 Z" fill="url(#gold)" stroke="#fff0c3" stroke-width="3"/>
@@ -991,7 +1001,20 @@ try{
   };
   window.addEventListener('error',event=>showBootMessage('画面エラー：'+(event.message||'JavaScript error'),true));
   window.addEventListener('unhandledrejection',event=>showBootMessage('読み込みエラー：'+String(event.reason?.message||event.reason||'unknown'),true));
-  window.addEventListener('load',()=>{document.getElementById('bootDiagnostic')?.remove();});
+  window.__krestivaFinishBoot=(message)=>{
+    const overlay=document.getElementById('appBootOverlay');
+    const label=document.getElementById('appBootMessage');
+    if(message&&label)label.textContent=message;
+    if(overlay&&!overlay.dataset.finished){
+      overlay.dataset.finished='1';
+      overlay.classList.add('done');
+      setTimeout(()=>overlay.remove(),320);
+    }
+  };
+  window.addEventListener('load',()=>{
+    const label=document.getElementById('appBootMessage');
+    if(label)label.textContent='画面を表示しました。レース情報を確認しています…';
+  },{once:true});
   window.__boatAiBootMessage=showBootMessage;
 })();
 
@@ -5236,6 +5259,8 @@ const officialKEndInput=document.getElementById('officialKEndDate');
 if(officialKEndInput)officialKEndInput.value=officialKEndDefault.getFullYear()+'-'+String(officialKEndDefault.getMonth()+1).padStart(2,'0')+'-'+String(officialKEndDefault.getDate()).padStart(2,'0');
 loadOfficialKHistoryStatus();
 window.__boatAiBootMessage?.("画面準備完了。レース情報を取得しています…");
+// Never leave a Safari background tab on a blank loading layer indefinitely.
+setTimeout(()=>window.__krestivaFinishBoot?.("表示に時間がかかっています。画面は利用できます。必要なら更新してください。"),15000);
 (async()=>{
  try{
   // Set the handoff before loading data, so every request uses the requested venue/date.
@@ -5244,9 +5269,11 @@ window.__boatAiBootMessage?.("画面準備完了。レース情報を取得し�
   // Re-apply only the UI selection after loading; do not trigger another venue fetch.
   if(hasStartupRace)applyStartupHandoff();
   switchMainTab(startupInitialTab);
+  window.__krestivaFinishBoot?.("準備完了。KRESTIVA AIを表示しています。");
  }catch(error){
   window.__boatAiBootMessage?.("レース一覧の読み込みエラー："+(error.message||error),true);
   switchMainTab(startupInitialTab);
+  window.__krestivaFinishBoot?.("画面を表示しました。レース情報は後から再読み込みできます。");
  }
 })();
 const bulkStatus=document.getElementById("bulkResultsStatus");
