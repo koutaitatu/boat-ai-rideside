@@ -2960,6 +2960,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 "evaluated_races": 0, "excluded_missing_tickets_or_payout": 0,
                 "current": {"hits": 0, "hit_rate": None, "stake": 0, "payout": 0, "net": 0, "roi": None, "torigami": 0, "torigami_rate": None},
                 "course_model": {"hits": 0, "hit_rate": None, "stake": 0, "payout": 0, "net": 0, "roi": None, "torigami": 0, "torigami_rate": None},
+                "focused_model": {"hits": 0, "hit_rate": None, "stake": 0, "payout": 0, "net": 0, "roi": None, "torigami": 0, "torigami_rate": None},
             },
             "odds_simulation": {
                 "enabled": True, "budget_per_race": 5000, "ticket_count": 28,
@@ -2969,6 +2970,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 "diagnostics": {"history_rows": 0, "history_races": 0, "explicit_t5": 0, "explicit_t10": 0, "inferred_t5": 0, "inferred_t10": 0, "unclassified": 0, "outside_window": 0, "invalid_odds_payload": 0, "valid_snapshots": 0, "races_without_snapshot": 0, "insufficient_ticket_odds": 0, "missing_ticket_sets": 0},
                 "current": {"hits": 0, "hit_rate": None, "stake": 0, "payout": 0, "net": 0, "roi": None, "torigami": 0, "torigami_rate": None},
                 "course_model": {"hits": 0, "hit_rate": None, "stake": 0, "payout": 0, "net": 0, "roi": None, "torigami": 0, "torigami_rate": None},
+                "focused_model": {"hits": 0, "hit_rate": None, "stake": 0, "payout": 0, "net": 0, "roi": None, "torigami": 0, "torigami_rate": None},
             },
             "excluded_missing_model_data": 0,
             "note": "順位比較は照合済みレース。旧シミュレーションは公式払戻、オッズシミュレーションは保存済み締切前オッズを使う理論値です。実購入結果ではありません。",
@@ -3083,8 +3085,12 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     current_tickets = sorted(set(str(x) for x in json.loads(tickets_json or "[]")))
                     course_tickets = candidate_tickets(course_order[:2])
                     payout_info = self._extract_trifecta_payout(json.loads(result_json or "{}")) if result_json else None
-                    if len(current_tickets) == 28 and len(course_tickets) == 28 and payout_info:
-                        official_sim_rows.append((current_tickets, course_tickets, payout_info["combination"], int(payout_info["payout_per_100"])))
+                    focused_tickets = sorted(
+                        course_tickets,
+                        key=lambda ticket: tuple(course_order.index(int(part)) for part in ticket.split("-"))
+                    )[:6]
+                    if len(current_tickets) == 28 and len(course_tickets) == 28 and len(focused_tickets) == 6 and payout_info:
+                        official_sim_rows.append((current_tickets, course_tickets, focused_tickets, payout_info["combination"], int(payout_info["payout_per_100"])))
                 except (TypeError, ValueError, KeyError, json.JSONDecodeError):
                     pass
                 odds_key = (str(race_date), str(venue_code).strip().zfill(2), int(race_no))
@@ -3100,7 +3106,11 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                             diag["insufficient_ticket_odds"] += 1
                             result["odds_simulation"]["excluded_missing_odds"] += 1
                         else:
-                            odds_sim_rows.append((current_tickets, course_tickets, "-".join(map(str, actual[:3])), snapshot["odds"], snapshot["target"]))
+                            focused_tickets = sorted(
+                                course_tickets,
+                                key=lambda ticket: tuple(course_order.index(int(part)) for part in ticket.split("-"))
+                            )[:6]
+                            odds_sim_rows.append((current_tickets, course_tickets, focused_tickets, "-".join(map(str, actual[:3])), snapshot["odds"], snapshot["target"]))
                     except (TypeError, ValueError, KeyError, json.JSONDecodeError):
                         result["odds_simulation"]["excluded_missing_odds"] += 1
                 else:
@@ -3138,7 +3148,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 # in inverse proportion to observed odds, rounded down to 100-yen units.
                 weights = [1.0 / float(odds[t]) for t in tickets]
                 total_weight = sum(weights)
-                extra_units = 22
+                extra_units = 50 - len(tickets)
                 raw = [extra_units * w / total_weight for w in weights]
                 units = [1 + int(value) for value in raw]
                 remainder = 50 - sum(units)
@@ -3150,10 +3160,10 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             def simulate(rows, target):
                 sim = result[target]
                 sim["evaluated_races"] = len(rows)
-                for model_key, index in (("current", 0), ("course_model", 1)):
+                for model_key, index in (("current", 0), ("course_model", 1), ("focused_model", 2)):
                     stats = sim[model_key]
-                    for current_tickets, course_tickets, winning_ticket, odds, phase in rows:
-                        tickets = current_tickets if index == 0 else course_tickets
+                    for current_tickets, course_tickets, focused_tickets, winning_ticket, odds, phase in rows:
+                        tickets = (current_tickets, course_tickets, focused_tickets)[index]
                         stakes = allocate(tickets, odds)
                         total_stake = sum(stakes.values())
                         stats["stake"] += total_stake
@@ -3174,12 +3184,12 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
 
             official = result["ticket_simulation"]
             official["evaluated_races"] = len(official_sim_rows)
-            for model_key, index in (("current",0),("course_model",1)):
+            for model_key, index in (("current",0),("course_model",1),("focused_model",2)):
                 stats = official[model_key]
-                for ct, mt, winning, payout100 in official_sim_rows:
-                    tickets = ct if index == 0 else mt
-                    units = 50 // 28
-                    extra = 50 % 28
+                for ct, mt, ft, winning, payout100 in official_sim_rows:
+                    tickets = (ct, mt, ft)[index]
+                    units = 50 // len(tickets)
+                    extra = 50 % len(tickets)
                     ordered = sorted(tickets)
                     stake_units = units + (1 if ordered.index(winning) < extra else 0) if winning in tickets else 0
                     stats["stake"] += 5000
