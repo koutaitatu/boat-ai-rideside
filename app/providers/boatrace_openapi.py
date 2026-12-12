@@ -1809,6 +1809,75 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         except (sqlite3.Error, TypeError, ValueError, KeyError):
             return False
 
+    def get_simulation_5000_performance(self):
+        """Aggregate saved, result-confirmed 5,000-yen / 28-ticket simulations only."""
+        result = {"enabled": bool(self._db_available), "budget_per_race": 5000,
+                  "allocation_rule": "28点に100円単位で均等配分",
+                  "simulated_races": 0, "hits": 0, "misses": 0,
+                  "stake": 0, "payout": 0, "net": 0, "roi": None, "hit_rate": None,
+                  "evaluated_without_simulation": 0, "predictions_without_result": 0,
+                  "venue_stats": [], "month_stats": []}
+        if not self._db_available:
+            return result
+        try:
+            with self._db_connect() as db:
+                totals = db.execute("""
+                    SELECT COUNT(*),
+                           SUM(CASE WHEN e.race_date IS NULL THEN 1 ELSE 0 END)
+                    FROM race_predictions p
+                    LEFT JOIN race_evaluations e
+                      ON e.race_date=p.race_date AND e.venue_code=p.venue_code AND e.race_no=p.race_no
+                """).fetchone()
+                rows = db.execute("""
+                    SELECT p.race_date,p.venue_code,p.race_no,r.result_json
+                    FROM race_predictions p
+                    JOIN race_evaluations e
+                      ON e.race_date=p.race_date AND e.venue_code=p.venue_code AND e.race_no=p.race_no
+                    LEFT JOIN race_results r
+                      ON r.race_date=p.race_date AND r.venue_code=p.venue_code AND r.race_no=p.race_no
+                    ORDER BY p.race_date,p.venue_code,p.race_no
+                """).fetchall()
+            result["predictions_saved"] = int(totals[0] or 0)
+            result["predictions_without_result"] = int(totals[1] or 0)
+            venues, months = {}, {}
+            for race_date, venue, race_no, result_json in rows:
+                try:
+                    payload = json.loads(result_json or "{}") if result_json else {}
+                    simulation = payload.get("simulation_5000") if isinstance(payload, dict) else None
+                except (TypeError, ValueError, json.JSONDecodeError):
+                    simulation = None
+                if not isinstance(simulation, dict) or int(simulation.get("budget") or 0) != 5000 or int(simulation.get("ticket_count") or 0) != 28:
+                    result["evaluated_without_simulation"] += 1
+                    continue
+                stake = 5000
+                payout = max(0, int(simulation.get("payout") or 0))
+                hit = bool(simulation.get("hit"))
+                result["simulated_races"] += 1
+                result["hits"] += int(hit)
+                result["misses"] += int(not hit)
+                result["stake"] += stake
+                result["payout"] += payout
+                for collection, key, label in ((venues, str(venue), "venue_code"), (months, str(race_date)[:6], "month")):
+                    bucket = collection.setdefault(key, {label: key, "races": 0, "hits": 0, "misses": 0, "stake": 0, "payout": 0})
+                    bucket["races"] += 1
+                    bucket["hits"] += int(hit)
+                    bucket["misses"] += int(not hit)
+                    bucket["stake"] += stake
+                    bucket["payout"] += payout
+            result["net"] = result["payout"] - result["stake"]
+            result["roi"] = round(result["payout"] / result["stake"] * 100, 1) if result["stake"] else None
+            result["hit_rate"] = round(result["hits"] / result["simulated_races"] * 100, 1) if result["simulated_races"] else None
+            for bucket in list(venues.values()) + list(months.values()):
+                bucket["net"] = bucket["payout"] - bucket["stake"]
+                bucket["roi"] = round(bucket["payout"] / bucket["stake"] * 100, 1) if bucket["stake"] else None
+                bucket["hit_rate"] = round(bucket["hits"] / bucket["races"] * 100, 1) if bucket["races"] else None
+            result["venue_stats"] = sorted(venues.values(), key=lambda x: int(x["venue_code"]))
+            result["month_stats"] = sorted(months.values(), key=lambda x: x["month"], reverse=True)
+        except (sqlite3.Error, TypeError, ValueError) as exc:
+            result["enabled"] = False
+            result["error"] = f"{type(exc).__name__}: {str(exc)[:180]}"
+        return result
+
     def get_fund_performance(self):
         """Aggregate only explicitly saved purchase amounts and published payouts."""
         result = {"enabled": bool(self._db_available), "records": 0, "test_records": 0, "settled_records": 0, "pending_records": 0, "stake": 0, "payout": 0,
