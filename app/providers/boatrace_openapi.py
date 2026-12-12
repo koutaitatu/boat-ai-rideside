@@ -2945,6 +2945,71 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         except (sqlite3.Error, TypeError, ValueError) as exc:
             return {"enabled": False, "date": race_date, "error": f"{type(exc).__name__}: {str(exc)[:160]}"}
 
+    def get_ai_duel_performance(self):
+        """Compare saved live and shadow rankings against confirmed finish orders."""
+        result = {
+            "enabled": bool(self._db_available), "evaluated_races": 0,
+            "current": {"head_hits": 0, "head_hit_rate": None, "winner_in_top3": 0,
+                        "winner_in_top3_rate": None, "exact_top3_order": 0,
+                        "exact_top3_order_rate": None},
+            "course_model": {"head_hits": 0, "head_hit_rate": None, "winner_in_top3": 0,
+                             "winner_in_top3_rate": None, "exact_top3_order": 0,
+                             "exact_top3_order_rate": None},
+            "excluded_missing_model_data": 0,
+            "note": "照合済みレースのみ集計。コース情報モデルは順位比較専用で、買い目・回収率は未算出です。",
+        }
+        if not self._db_available:
+            return result
+        try:
+            with self._db_connect() as db:
+                rows = db.execute("""
+                    SELECT p.ranking_json, e.actual_order_json
+                    FROM race_predictions p
+                    JOIN race_evaluations e
+                      ON e.race_date=p.race_date AND e.venue_code=p.venue_code AND e.race_no=p.race_no
+                    ORDER BY p.race_date,p.venue_code,p.race_no
+                """).fetchall()
+            for ranking_json, actual_json in rows:
+                try:
+                    ranking = json.loads(ranking_json or "[]")
+                    actual = [int(x) for x in json.loads(actual_json or "[]")]
+                    if not isinstance(ranking, list) or len(ranking) != 6 or len(actual) < 3:
+                        result["excluded_missing_model_data"] += 1
+                        continue
+                    current_order = [int(x["boat"]) for x in sorted(
+                        ranking, key=lambda x: (-float(x.get("score", 0)), int(x["boat"]))
+                    )]
+                    course_order = [int(x["boat"]) for x in sorted(
+                        ranking, key=lambda x: (int(x["experimental_rank"]), int(x["boat"]))
+                    )]
+                    if len(set(current_order)) != 6 or len(set(course_order)) != 6 or len(set(actual[:3])) != 3:
+                        result["excluded_missing_model_data"] += 1
+                        continue
+                except (TypeError, ValueError, KeyError, json.JSONDecodeError):
+                    result["excluded_missing_model_data"] += 1
+                    continue
+                result["evaluated_races"] += 1
+                winner = actual[0]
+                for key, order in (("current", current_order), ("course_model", course_order)):
+                    if order[0] == winner:
+                        result[key]["head_hits"] += 1
+                    if winner in order[:3]:
+                        result[key]["winner_in_top3"] += 1
+                    if order[:3] == actual[:3]:
+                        result[key]["exact_top3_order"] += 1
+            n = result["evaluated_races"]
+            for key in ("current", "course_model"):
+                for count_key, rate_key in (
+                    ("head_hits", "head_hit_rate"),
+                    ("winner_in_top3", "winner_in_top3_rate"),
+                    ("exact_top3_order", "exact_top3_order_rate"),
+                ):
+                    count = result[key][count_key]
+                    result[key][rate_key] = round(count / n * 100, 1) if n else None
+            return result
+        except (sqlite3.Error, TypeError, ValueError) as exc:
+            return {**result, "enabled": False, "error": f"{type(exc).__name__}: {str(exc)[:160]}"}
+
     def get_prediction_performance(self, race_date: str | None = None):
         status = self.get_race_result_storage_status()
         status.update({"predictions_saved": 0, "manual_predictions_saved": 0, "auto_predictions_saved": 0,
