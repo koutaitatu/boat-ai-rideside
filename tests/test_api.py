@@ -113,3 +113,34 @@ def test_fund_record_endpoint_rejects_unknown_record_type(monkeypatch):
         "recordType": "maybe"
     })
     assert response.status_code == 422
+
+
+def test_analyze_combines_standard_and_inside_escape_ticket_strings(monkeypatch):
+    monkeypatch.setattr(main_module.provider, "save_race_prediction", lambda *args, **kwargs: None)
+    boats = []
+    for boat in range(1, 7):
+        boats.append({
+            "boat": boat,
+            "racer": f"選手{boat}",
+            "racer_win_rate": 7.0 - boat * 0.5,
+            "local_win_rate": 6.0 - boat * 0.4,
+            "motor_win_rate": 40.0 + boat,
+            "boat_win_rate": 35.0 + boat,
+            "course_win_rate": 60.0 - boat * 5,
+            "exhibition_time": 6.65 + boat * 0.01,
+            "start_timing": 0.08 + boat * 0.01,
+            "course_number": boat,
+        })
+    response = client.post("/api/analyze", json={
+        "race": {"venue": "17", "race_no": 6, "race_date": "2026-12-12", "boats": boats},
+        "heads": [1, 5],
+        "odds": {},
+    })
+    assert response.status_code == 200
+    data = response.json()
+    unified = data["unified_ticket_ranking"]
+    assert len(unified["top_six"]) == 6
+    assert len(unified["a_rank"]) <= 6
+    assert len(unified["cover"]) <= 6
+    assert all(isinstance(row["ticket"], str) for row in unified["top_six"])
+    assert any("イン逃げ" in row["sources"] for row in unified["top_six"] + unified["a_rank"] + unified["cover"])
