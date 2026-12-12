@@ -4467,18 +4467,21 @@ async function _loadPredictionAuditSnapshot(){
       '',
       ...featureSignalLines(data.items||[]),
       '',
-      '【場15・頭候補を外したレースの確認】',
-      ...((data.items||[]).filter(item=>String(item.venue_code)==='15'&&item.state==='evaluated'&&item.head_candidate_hit===false).map(item=>{
-        const top=(item.predicted_ranking||[]).slice(0,3).map(row=>row.boat+'号艇').join('・')||'順位データなし';
-        const winner=item.actual_order&&item.actual_order.length?item.actual_order[0]+'号艇':'不明';
-        return item.race_date+' '+item.race_no+'R｜候補 '+(item.predicted_heads||[]).join(',')+'｜AI上位 '+top+'｜実際の1着 '+winner;
-      }).length
-        ? (data.items||[]).filter(item=>String(item.venue_code)==='15'&&item.state==='evaluated'&&item.head_candidate_hit===false).map(item=>{
-            const top=(item.predicted_ranking||[]).slice(0,3).map(row=>row.boat+'号艇').join('・')||'順位データなし';
-            const winner=item.actual_order&&item.actual_order.length?item.actual_order[0]+'号艇':'不明';
-            return item.race_date+' '+item.race_no+'R｜候補 '+(item.predicted_heads||[]).join(',')+'｜AI上位 '+top+'｜実際の1着 '+winner;
-          })
-        : ['表示対象の外れレースはありません（直近取得分）。']),
+      '【全場・頭候補を外したレースの分析】',
+      ...(()=>{
+        const misses=(data.items||[]).filter(item=>item.state==='evaluated'&&item.head_candidate_hit===false&&item.actual_order&&item.actual_order.length);
+        const byWinner={};
+        misses.forEach(item=>{const winner=String(item.actual_order[0]);byWinner[winner]=(byWinner[winner]||0)+1;});
+        const summary=Object.entries(byWinner).sort((a,b)=>Number(b[1])-Number(a[1])).map(([boat,count])=>boat+'号艇が1着 '+count+'回');
+        const details=misses.map(item=>{
+          const top=(item.predicted_ranking||[]).slice(0,3).map(row=>row.boat+'号艇').join('・')||'順位データなし';
+          const winner=item.actual_order[0]+'号艇';
+          return item.race_date+' 場'+item.venue_code+' '+item.race_no+'R｜頭候補 '+(item.predicted_heads||[]).join(',')+'号艇｜AI上位 '+top+'｜実際の1着 '+winner+'｜3連単 '+(item.actual_order||[]).slice(0,3).join('-');
+        });
+        return ['頭候補外で1着になったレース：'+misses.length+'件',
+          ...(summary.length?['1着艇の内訳：'+summary.join('／')]:['1着艇の内訳：まだありません']),
+          ...(details.length?details:['対象レースはありません（照合済みデータ内）'])];
+      })(),
       '',
       '【レース別の状態】'
     ];
