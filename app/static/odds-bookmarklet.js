@@ -1,5 +1,6 @@
 (function(){
   try {
+    var BOOKMARKLET_VERSION="v23";
     var path=location.pathname;
     var resultMatch=path.match(/^\/race\/([^/]+)\/(\d{4})-(\d{2})-(\d{2})\/(\d{1,2})R\/race-result\/?$/);
     if(resultMatch){
@@ -289,7 +290,7 @@
         return (i+1)+":"+x.value+" | "+chain.join(" > ");
       }).join("\n");
       if(quiet)throw new Error("再取得ページから120点を抽出できません（BOATERSの画面構成または読み込みを確認してください）");
-      var report="BOATERS DOM診断 v21\nURL="+location.href+"\ntable="+tables.length+" tr="+allRows+" td/th="+allCells+" 数字要素="+leafNumbers.length+"\n数字button="+numericButtons.length+"\n【数字要素の親】\n"+parentSummary+"\n【数字buttonの親別件数】\n"+buttonGroups+"\n【数字buttonの順番】\n"+sequenceLines.join("\n")+"\n【先頭12個の親階層】\n"+ancestry;
+      var report="BOATERS DOM診断 "+BOOKMARKLET_VERSION+"\nURL="+location.href+"\ntable="+tables.length+" tr="+allRows+" td/th="+allCells+" 数字要素="+leafNumbers.length+"\n数字button="+numericButtons.length+"\n【数字要素の親】\n"+parentSummary+"\n【数字buttonの親別件数】\n"+buttonGroups+"\n【数字buttonの順番】\n"+sequenceLines.join("\n")+"\n【先頭12個の親階層】\n"+ancestry;
       var panel=document.createElement("textarea");panel.value=report;panel.setAttribute("readonly","readonly");
       panel.style.cssText="position:fixed;z-index:2147483647;inset:8px;width:calc(100% - 32px);height:70vh;background:#111;color:#fff;border:2px solid #fbbf24;border-radius:12px;padding:12px;font:12px monospace;white-space:pre;overflow:auto";
       // Always show diagnostics on the live BOATERS tab, even when parsing a detached freshDoc.
@@ -362,7 +363,7 @@
         var todayTokyo=new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Tokyo",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date()).replace(/-/g,"");
         var historical=String(payload.date)!==todayTokyo;
         var watch=result.server_watch_registered?"監視登録済み":(historical?"過去データ保存・自動監視対象外":"監視登録失敗");
-        badge.textContent="KRESTIVA AI："+count+"/120点受理・"+getOddsUpdateLabel(sourceDoc)+"・送信 "+new Date().toLocaleTimeString()+"・"+status+"・"+watch;
+        badge.textContent="KRESTIVA AI："+count+"/120点受理・欠場艇："+(scratchedBoats.length?scratchedBoats.join(","):"なし")+"・"+getOddsUpdateLabel(sourceDoc)+"・送信 "+new Date().toLocaleTimeString()+"・"+status+"・"+watch;
         if(!result.snapshot_persisted||(!result.server_watch_registered&&!historical))throw new Error(status+" / "+watch);
       });
     }
@@ -441,7 +442,7 @@
         sendCurrent(document).then(function(){
       window.__boatAiOddsTimer=setInterval(function(){pollFreshPage();},30000);
       badge.textContent="KRESTIVA AI：120/120点送信・DB保存確認済み。現在のBOATERSタブに留まります。";
-      alert("最新120/120点を送信・保存しました。別タブは開きません。");
+      alert("KRESTIVA AI "+BOOKMARKLET_VERSION+"\nオッズを送信・保存しました。\n欠場艇："+((extract(document).__scratched_boats||[]).join(",")||"なし")+"\n別タブは開きません。");
     }).catch(function(e){
       badge.textContent="KRESTIVA AI：送信開始できません "+e.message;
       alert("オッズ取込失敗："+e.message);
