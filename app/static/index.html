@@ -1216,7 +1216,7 @@ let fundOddsFetchInProgress=false;
 let fundOddsRetryCount=0;
 let fundOddsRetryTimer=null;
 function scheduleFundOddsRetry(reason=''){
- if(fundOddsRetryTimer||fundOddsFetchInProgress)return;
+ if(fundOddsRetryTimer)return;
  if(fundOddsRetryCount>=3){
   setFundOddsAutoStatus('自動再取得を3回試しましたが、120点そろいません。30秒後に再確認します。'+(reason?'（'+reason+'）':''),'warn');
   return;
