@@ -1704,6 +1704,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     VALUES (?, ?, ?, ?, ?, ?)
                     ON CONFLICT(race_date, venue_code, race_no) DO UPDATE SET
                         result_json=excluded.result_json,
+                        source=excluded.source,
                         collected_at=excluded.collected_at
                 """, (race_date, str(venue_code), int(race_no), serialized,
                       str(result_data.get("source") or "unknown"), collected_at))
