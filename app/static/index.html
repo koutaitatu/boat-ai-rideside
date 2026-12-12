@@ -970,6 +970,7 @@ let oddsRefreshTimer=null;
 let currentOfficialProgress=null;
 let oddsFetchInProgress=false;
 let currentOddsFresh=false;
+let fundVerificationMode=false;
 let currentOddsCapturedAt=null;
 function formatOddsTimestamp(value){
  const date=value?new Date(value):null;
@@ -3591,16 +3592,27 @@ async function importRideSideToFunds(unifiedSelection=null){
    const oddsResponse=await fetch('/api/odds/safari-import/'+venuePath+'/'+raceValue+'?'+params.toString(),{cache:'no-store'});
    const oddsCheck=await oddsResponse.json();
    const age=Number(oddsCheck.age_seconds);
-   if(!oddsResponse.ok || !oddsCheck.available || oddsCheck.freshness!=='fresh' || Number(oddsCheck.official_total_count)!==120 || !Number.isFinite(age) || age>180 || Number(oddsCheck.missing_odds_count)>0){
-     currentOddsFresh=false;currentOddsCapturedAt=null;setOddsCapturedAt(null,'最新オッズ未確認');
-     const reason=oddsCheck.warning||oddsCheck.detail||('確認点数 '+(oddsCheck.official_total_count??0)+'/120点・経過 '+(Number.isFinite(age)?age+'秒':'不明'));
+   const closingSnapshot=oddsCheck.odds_phase==='closing'||oddsCheck.freshness==='closing';
+   const oddsMap=oddsCheck.all_odds&&typeof oddsCheck.all_odds==='object'?oddsCheck.all_odds:(oddsCheck.odds&&typeof oddsCheck.odds==='object'?oddsCheck.odds:{});
+   const completeCount=Object.keys(oddsMap).filter(ticket=>/^([1-6])-([1-6])-([1-6])$/.test(ticket)&&new Set(ticket.split('-')).size===3&&Number.isFinite(Number(oddsMap[ticket]))&&Number(oddsMap[ticket])>=1).length;
+   const completeSnapshot=oddsResponse.ok&&oddsCheck.available&&Number(oddsCheck.official_total_count)===120&&completeCount===120&&Number(oddsCheck.missing_odds_count||0)===0;
+   const liveFresh=completeSnapshot&&oddsCheck.freshness==='fresh'&&Number.isFinite(age)&&age>=0&&age<=180;
+   if(!liveFresh&&!(completeSnapshot&&closingSnapshot)){
+     currentOddsFresh=false;currentOddsCapturedAt=null;fundVerificationMode=false;setOddsCapturedAt(null,'最新オッズ未確認');
+     const reason=oddsCheck.warning||oddsCheck.detail||('確認点数 '+(oddsCheck.official_total_count??completeCount)+'/120点・経過 '+(Number.isFinite(age)?age+'秒':'不明'));
      const dateDebug='\n指定日：'+(oddsCheck.requested_date||dateKey)+'／サーバー日付：'+(oddsCheck.server_date||'未返却');
-     alert('資金配分への反映を停止しました。最新120点の再確認が必要です。'+reason+dateDebug+' BOATERSで画面上部の日付・競艇場・レースを資金配分画面と一致させ、「オッズ取込」を実行してください。');
+     alert('資金配分への反映を停止しました。最新120点または完全な締切スナップショットが必要です。'+reason+dateDebug+' BOATERSで同じ日付・競艇場・レースの120点を取得してください。');
      return;
    }
-   currentOddsFresh=true;
+   currentOddsFresh=liveFresh;
+   fundVerificationMode=!liveFresh&&closingSnapshot;
    currentOddsCapturedAt=oddsCheck.captured_at||oddsCheck.fetched_at;
-   setOddsCapturedAt(currentOddsCapturedAt,'サーバー再確認済み');
+   setOddsCapturedAt(currentOddsCapturedAt,fundVerificationMode?'締切オッズ検証専用':'サーバー再確認済み');
+   if(fundVerificationMode){
+     const testToggle=document.getElementById('fundTestRecord');
+     if(testToggle)testToggle.checked=true;
+     setFundOddsAutoStatus('締切時オッズ120/120点を読み込みました。検証専用として記録します。実購入・投票用の最新オッズではありません。','warn');
+   }
  }catch(oddsCheckError){
    currentOddsFresh=false;currentOddsCapturedAt=null;setOddsCapturedAt(null,'確認失敗');
    alert('サーバーで最新120点を再確認できませんでした。通信状態を確認してBOATERSから再取得してください。'+(oddsCheckError?.message||String(oddsCheckError)));
@@ -3892,13 +3904,13 @@ async function saveFundRace(){
  const key=date+"-"+venue+"-"+race,list=readFund();
  const prediction=lastRideSideFundData&&String(lastRideSideFundData.venue)===String(venue).padStart(2,'0')&&Number(lastRideSideFundData.race_no)===race?lastRideSideFundData:null;
  const settled=Boolean(document.getElementById("fundSettled")?.checked);
- const recordType=document.getElementById("fundTestRecord")?.checked?'test':'real';
+ const recordType=(fundVerificationMode||document.getElementById("fundTestRecord")?.checked)?'test':'real';
  const entry={key,date,venue,venueName:venueNames[venue],race,odds,stake,payout,tickets,heads:prediction?.heads||[],settled,recordType};
  const idx=list.findIndex(x=>x.key===key);if(idx>=0){if(!confirm("同じレースの記録を上書きしますか？"))return;list[idx]=entry}else list.push(entry);
  localStorage.setItem("boatAiFundRaces",JSON.stringify(list));
  if(document.getElementById("fundSettled"))document.getElementById("fundSettled").checked=false;
  if(document.getElementById("fundTestRecord"))document.getElementById("fundTestRecord").checked=false;
- const ledger=readLocalBets(),record={key,date,venue,venueName:venueNames[venue],race,odds,stake,payout,settled,recordType,note:recordType==='test'?"テスト記録":"資金配分タブから保存"};
+ const ledger=readLocalBets(),record={key,date,venue,venueName:venueNames[venue],race,odds,stake,payout,settled,recordType,note:fundVerificationMode?"締切時オッズによる検証記録":(recordType==='test'?"テスト記録":"資金配分タブから保存")};
  const li=ledger.findIndex(x=>x.key===key);if(li>=0)ledger[li]=record;else ledger.push(record);
  localStorage.setItem(LOCAL_BET_KEY,JSON.stringify(ledger));renderFundDaily();renderLocalBetSummary();
  try{await syncFundRecord(entry);await loadFundPerformance();alert("端末とSupabaseに購入記録を保存しました。")}
