@@ -1071,6 +1071,164 @@ async def result_popularity(race_date: str, venue: str, race_no: int):
         raise HTTPException(status_code=502, detail=str(exc)) from exc
 
 
+@app.post("/api/result/receive/{race_date}/{venue}/{race_no}")
+async def receive_boaters_result(race_date: str, venue: str, race_no: int):
+    """Force-refresh BOATERS, save the confirmed result, compare 28 tickets and settle records."""
+    try:
+        datetime.strptime(race_date, "%Y%m%d")
+        venue_no, number = int(venue), int(race_no)
+    except (TypeError, ValueError):
+        raise HTTPException(status_code=422, detail="日付・競艇場・レース番号が正しくありません。")
+    if venue_no not in range(1, 25) or number not in range(1, 13):
+        raise HTTPException(status_code=422, detail="競艇場またはレース番号が範囲外です。")
+
+    key = (race_date, venue_no, number)
+    # Explicit receive means re-check the source, not merely reuse an old in-memory/cache result.
+    provider._result_popularity_cache.pop(key, None)
+    if getattr(provider, "_db_available", False):
+        try:
+            with provider._db_connect() as db:
+                db.execute(
+                    "DELETE FROM race_popularity_cache WHERE race_date=? AND venue_code=? AND race_no=?",
+                    (race_date, str(venue_no), number),
+                )
+        except Exception:
+            logger.exception("BOATERS_RESULT_CACHE_INVALIDATION_FAILED")
+
+    try:
+        payload = await provider.get_result_popularity(race_date, str(venue_no), number)
+    except ProviderNotConfigured as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+    entries = ((payload.get("payouts") or {}).get("trifecta") or []) if isinstance(payload, dict) else []
+    trifecta = next((x for x in entries if isinstance(x, dict)), None)
+    finish = payload.get("finish_order") if isinstance(payload, dict) else None
+    received_at = datetime.now(_AUTO_TZ).isoformat(timespec="seconds")
+    if not isinstance(finish, list) or len(finish) < 3 or not trifecta:
+        return {
+            "confirmed": False, "status": "pending", "source": "BOATERS",
+            "received_at": received_at, "finish_order": finish or None,
+            "payout": None, "ticket_count": 0, "expected_ticket_count": 28,
+            "message": payload.get("warning") or "BOATERSの確定着順・3連単払戻が揃っていません。未確定のまま保存対象外です。",
+            "source_url": payload.get("source_url"),
+        }
+
+    actual_order = [int(x) for x in finish[:3]]
+    winning = "-".join(map(str, actual_order))
+    combo = str(trifecta.get("combination") or "").replace("－", "-").replace("−", "-").replace(" ", "")
+    try:
+        dividend = int(trifecta.get("payout"))
+    except (TypeError, ValueError):
+        dividend = 0
+    if combo != winning or dividend <= 0:
+        return {
+            "confirmed": False, "status": "pending", "source": "BOATERS",
+            "received_at": received_at, "finish_order": actual_order,
+            "winning_combination": combo or None, "payout_per_100": dividend or None,
+            "expected_ticket_count": 28,
+            "message": "着順と3連単払戻の組番が一致しないか、払戻金が未確定です。未確定のままにしました。",
+            "source_url": payload.get("source_url"),
+        }
+
+    result_data = {
+        "racers": {str(lane): {"entry_number": lane, "place_number": rank}
+                   for rank, lane in enumerate(actual_order, start=1)},
+        "finish_order": actual_order,
+        "payouts": {"trifecta": [trifecta]},
+        "source": "BOATERS result page",
+        "source_url": payload.get("source_url"),
+        "received_at": received_at,
+    }
+    result_saved = bool(provider._save_race_result(race_date, str(venue_no), number, result_data))
+    if not result_saved:
+        raise HTTPException(status_code=503, detail="BOATERS結果をSupabaseへ保存できませんでした。照合・精算は未確定です。")
+
+    prediction_tickets = []
+    fund_record = None
+    try:
+        with provider._db_connect() as db:
+            pred = db.execute(
+                "SELECT predicted_tickets_json FROM race_predictions WHERE race_date=? AND venue_code=? AND race_no=?",
+                (race_date, str(venue_no), number),
+            ).fetchone()
+            if pred:
+                prediction_tickets = json.loads(pred[0] or "[]")
+            fund_record = db.execute(
+                "SELECT stake,tickets_json,record_type FROM fund_records WHERE record_key=?",
+                (f"{race_date}-{venue_no}-{number}",),
+            ).fetchone()
+    except Exception:
+        logger.exception("BOATERS_RESULT_TICKET_LOOKUP_FAILED")
+
+    def _ticket_text(item):
+        raw = item.get("ticket") if isinstance(item, dict) else item
+        return str(raw or "").replace("－", "-").replace("−", "-").replace(" ", "")
+
+    normalized_tickets = [_ticket_text(x) for x in prediction_tickets]
+    normalized_tickets = [x for x in normalized_tickets if re.fullmatch(r"[1-6]-[1-6]-[1-6]", x)]
+    ticket_count = len(set(normalized_tickets))
+    simulated = None
+    if ticket_count == 28:
+        # A 5,000-yen test budget, distributed in 100-yen units as evenly as possible.
+        ordered = list(dict.fromkeys(normalized_tickets))
+        base_units, extra_units = divmod(5000 // 100, len(ordered))
+        stake_by_ticket = {t: (base_units + (1 if i < extra_units else 0)) * 100
+                           for i, t in enumerate(ordered)}
+        hit_stake = stake_by_ticket.get(winning, 0)
+        simulated_payout = (dividend * hit_stake // 100) if hit_stake else 0
+        simulated = {
+            "ticket_count": ticket_count, "budget": 5000,
+            "winning_ticket_stake": hit_stake, "payout": simulated_payout,
+            "net": simulated_payout - 5000,
+            "roi": round(simulated_payout / 5000 * 100, 1),
+            "hit": bool(hit_stake),
+            "allocation_rule": "28点に100円単位で均等配分（合計5,000円）",
+        }
+
+    actual_settlement = None
+    if fund_record:
+        try:
+            actual_stake = int(fund_record[0] or 0)
+            saved_tickets = json.loads(fund_record[1] or "[]")
+            record_type = str(fund_record[2] or "real")
+            matching_amount = sum(
+                max(0, int(item.get("amount") or 0))
+                for item in saved_tickets
+                if isinstance(item, dict) and _ticket_text(item) == winning
+            )
+            actual_payout = dividend * matching_amount // 100
+            settlement_source = "BOATERS"
+            with provider._db_connect() as db:
+                db.execute("""
+                    UPDATE fund_records
+                    SET payout=?,actual_order_json=?,settlement_source=?,settled=1,updated_at=?
+                    WHERE record_key=?
+                """, (actual_payout, json.dumps(actual_order), settlement_source,
+                      received_at, f"{race_date}-{venue_no}-{number}"))
+            actual_settlement = {
+                "record_type": record_type, "stake": actual_stake,
+                "winning_ticket_stake": matching_amount, "payout": actual_payout,
+                "net": actual_payout - actual_stake,
+                "roi": round(actual_payout / actual_stake * 100, 1) if actual_stake else None,
+                "settled": True,
+            }
+        except Exception:
+            logger.exception("BOATERS_FUND_SETTLEMENT_FAILED")
+            actual_settlement = {"settled": False, "message": "購入記録の自動精算に失敗しました。結果は保存済みです。"}
+
+    return {
+        "confirmed": True, "status": "confirmed", "source": "BOATERS",
+        "received_at": received_at, "finish_order": actual_order,
+        "winning_combination": winning, "payout_per_100": dividend,
+        "popularity": trifecta.get("popularity"),
+        "result_saved": result_saved, "prediction_evaluated": True,
+        "ticket_count": ticket_count, "expected_ticket_count": 28,
+        "ticket_count_match": ticket_count == 28,
+        "simulation_5000": simulated, "actual_settlement": actual_settlement,
+        "source_url": payload.get("source_url"),
+    }
+
+
 @app.get("/api/result/import-gamagori-20261211", response_class=HTMLResponse)
 async def import_gamagori_20261211_result():
     """One-time, narrowly scoped recovery page for the known completed Gamagori 12R result."""
