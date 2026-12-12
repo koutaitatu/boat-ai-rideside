@@ -1067,6 +1067,104 @@ body .wrap #homeDashboard .dashboard-progress-head span{
  color:#e8f1ff!important;
 }
 
+
+/* KRESTIVA PRO GLOBAL FINISH v5 — unify all eight app screens */
+:root{--kc-gold:#d9bb78}
+body .wrap .card,
+body .wrap [class*="analysis-"],
+body .wrap [class*="fund-"]:not(input):not(button),
+body .wrap [class*="audit-"]:not(input):not(button),
+body .wrap [class*="odds-"]:not(input):not(button),
+body .wrap [class*="result-"]:not(input):not(button){
+ color:var(--kc-text);
+}
+body .wrap .analysis-chart-card,
+body .wrap .racer-compare-card,
+body .wrap .racer-profile-panel,
+body .wrap #fundRaceInfoPanel,
+body .wrap #fundReturnSummary,
+body .wrap #oddsMovementPanel,
+body .wrap #auditProgressPanel,
+body .wrap #dailyAuditDashboard,
+body .wrap #predictionAuditStatus,
+body .wrap #fundPerformanceStatus{
+ background:linear-gradient(145deg,#172a43,#101d30)!important;
+ color:#e8f1ff!important;border:1px solid #344e6c!important;
+ border-radius:14px!important;
+}
+body .wrap #fundRaceInfoPanel *,
+body .wrap #fundReturnSummary *,
+body .wrap #oddsMovementPanel *,
+body .wrap #auditProgressPanel *,
+body .wrap #dailyAuditDashboard *,
+body .wrap #predictionAuditStatus *,
+body .wrap #fundPerformanceStatus *{color:inherit}
+body .wrap [style*="background:#fff"],
+body .wrap [style*="background: #fff"],
+body .wrap [style*="background:#f8"],
+body .wrap [style*="background: #f8"],
+body .wrap [style*="background:#f7"],
+body .wrap [style*="background: #f7"],
+body .wrap [style*="background:#f1f5"],
+body .wrap [style*="background: #f1f5"],
+body .wrap [style*="background:#eaf1"],
+body .wrap [style*="background: #eaf1"]{
+ background:linear-gradient(145deg,#172a43,#101d30)!important;
+ color:#e8f1ff!important;border-color:#344e6c!important;
+}
+body .wrap [style*="background:#f8"] *,
+body .wrap [style*="background: #f8"] *,
+body .wrap [style*="background:#f7"] *,
+body .wrap [style*="background: #f7"] *,
+body .wrap [style*="background:#f1f5"] *,
+body .wrap [style*="background: #f1f5"] *,
+body .wrap [style*="background:#eaf1"] *,
+body .wrap [style*="background: #eaf1"] *{color:inherit}
+body .wrap [style*="color:#172033"],
+body .wrap [style*="color: #172033"],
+body .wrap [style*="color:#173b83"],
+body .wrap [style*="color: #173b83"],
+body .wrap [style*="color:#1e293b"]{color:#e8f1ff!important}
+body .wrap [style*="border:1px solid #d"],
+body .wrap [style*="border: 1px solid #d"]{border-color:#344e6c!important}
+body .wrap .analysis-chart-grid{gap:12px}
+body .wrap .analysis-chart-card{padding:14px;min-width:0}
+body .wrap .analysis-chart-card h3,
+body .wrap .analysis-chart-card h4,
+body .wrap .analysis-chart-card strong{color:#edf4ff!important}
+body .wrap .analysis-chart-card p,
+body .wrap .analysis-chart-card small{color:#a9bdd6!important}
+body .wrap .stats-table,body .wrap .preview-table,
+body .wrap .odds-board-table{background:#101d30;color:#e8f1ff}
+body .wrap .stats-table th,body .wrap .stats-table td,
+body .wrap .preview-table th,body .wrap .preview-table td{border-color:#304966}
+body .wrap .odds-board-row{background:#14263e;color:#e8f1ff}
+body .wrap .odds-board-row:nth-child(even){background:#101d30}
+body .wrap .odds-value,body .wrap .odds-rank{color:#dceaff}
+body .wrap .fund-action-buttons button,
+body .wrap #fundRows button,
+body .wrap #oddsAutoActions button,
+body .wrap #auditProgressPanel button{min-height:42px}
+body .wrap .fund-action-buttons{gap:8px}
+body .wrap #fundRows input,
+body .wrap #fundRows select,
+body .wrap #fundBudget,
+body .wrap #fundPayout,
+body .wrap #betRace,
+body .wrap #betOdds{background:#0b1728!important;color:#edf4ff!important}
+body .wrap .venue-mode-card,
+body .wrap #venueModeSummary{background:linear-gradient(135deg,#17345a,#10213a)!important;color:#fff!important;border:1px solid #4774aa!important;border-radius:16px!important}
+body .wrap .venue-mode-card *{color:inherit}
+body .wrap .main-tab{white-space:normal}
+body .wrap section[id],body .wrap .card{scroll-margin-top:76px}
+@media(max-width:560px){
+ body .wrap .analysis-chart-card{padding:11px}
+ body .wrap .fund-action-buttons{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+ body .wrap .fund-action-buttons button{width:100%;min-width:0;font-size:12px}
+ body .wrap .odds-board{overflow-x:auto}
+ body .wrap .analysis-chart-grid{grid-template-columns:1fr}
+}
+
 </style></head>
 <body><div id="appBootOverlay" role="status" aria-live="polite"><div class="boot-card"><div class="boot-mark">KRESTIVA AI</div><div class="boot-spinner" aria-hidden="true"></div><div id="appBootMessage" class="boot-message">画面を準備しています。レース情報を読み込んでいます…</div></div></div><div id="bootDiagnostic" hidden aria-hidden="true"></div><div class="wrap">
 <div class="card brand-card"><div class="brand-lockup" aria-label="KRESTIVA AI"><svg class="brand-mark" viewBox="0 0 1000 470" role="img" aria-label="KRESTIVA AI 横長ロゴ。ゴールドのKと競艇ボート">
