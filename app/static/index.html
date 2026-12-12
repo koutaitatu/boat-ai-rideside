@@ -805,13 +805,17 @@ body.venue-picker-open{overflow:hidden}
  .krestia-hero .krestia-mini{height:230px;max-height:230px}
 }
 
-/* Keep the fixed memo launcher clear of the final report notes on iPhone. */
+/* Mobile: place the memo launcher in normal document flow so it never covers report metrics or notes. */
 @media(max-width:600px){
- body{padding-bottom:calc(128px + env(safe-area-inset-bottom))!important}
- .wrap{padding-bottom:calc(36px + env(safe-area-inset-bottom))}
+ body{padding-bottom:calc(32px + env(safe-area-inset-bottom))!important}
+ .wrap{padding-bottom:calc(18px + env(safe-area-inset-bottom))}
  .odds-memo-fab{
-  right:12px!important;
-  bottom:calc(14px + env(safe-area-inset-bottom))!important;
+  position:relative!important;
+  right:auto!important;bottom:auto!important;
+  display:flex!important;
+  width:max-content!important;
+  margin:14px 0 12px auto!important;
+  height:44px!important;
  }
 }
 </style></head>
