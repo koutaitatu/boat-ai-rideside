@@ -1209,8 +1209,6 @@ def get_boaters_ai_snapshot(venue: int, race_no: int, race_date: str):
 def analyze(req: AnalyzeRequest):
     ranking = rank_boats(req.race.boats)
     scenarios = estimate_race_scenarios(req.race.boats, ranking)
-    provider.save_race_prediction(req.race, ranking, scenarios, heads=req.heads,
-                                 feature_evidence=_build_feature_evidence(req.race, ranking))
     candidates = candidate_tickets(req.heads)
     priced = priced_tickets(candidates, req.odds)
     total = round(combined_odds(priced), 4) if priced else None
@@ -1510,6 +1508,10 @@ def analyze(req: AnalyzeRequest):
         "priced_ticket_count": len(priced),
         "combined_odds": total,
         "low_odds_stake_signal": stake_signal,
+        "boaters_ai": ({"available": True, **boaters_snapshot} if boaters_snapshot else {
+            "available": False,
+            "note": "BOATERS AIデータは未保存です。公開・取得状況を確認してください。",
+        }),
         "unified_ticket_ranking": unified_ranking,
         "target_combined_odds": req.target_combined_odds,
         "target_reached": total is not None and total >= req.target_combined_odds,
