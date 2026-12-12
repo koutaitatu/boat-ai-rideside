@@ -2565,7 +2565,8 @@ async function loadOdds(skipHeadSelection=false){
   // Full-market odds contain all 120 combinations, so odds retrieval must not
   // depend on AI head selection. Keep chosen heads when present; otherwise use all six.
   aiAnalysisPhase='頭候補・オッズ確認';
-  const selected=getHeads();
+  aiAnalysisPhase='頭候補・オッズ確認';
+ const selected=getHeads();
   if(!selected.length)selected=[1,2,3,4,5,6];
   const watchVenue=Number(document.getElementById('venue').value);
   const watchRace=Number(document.getElementById('race').value);
@@ -3389,12 +3390,14 @@ async function analyzeCore(skipDataRefresh=false){
  // If the six entrants are already loaded, do not block analysis on a second live-data request.
  // Missing optional statistics remain visible as missing and are not fabricated.
  if(!skipDataRefresh&&namedNow!==6){
+  aiAnalysisPhase='出走表・成績データ取得';
   const ready=await ensureRaceDataLoaded(true);
   if(!ready)return false;
  }
  const currentNamed=raceData().boats.filter(b=>String(b.racer||'').trim()).length;
  updateAiCreateProgress(35,'出走表データの確認完了',currentNamed+'/6艇を確認しました');
  if(mode==='auto'){
+  aiAnalysisPhase='AI頭候補選定';
   updateAiCreateProgress(50,'AIが頭候補を選定中','6艇の成績・展示・STを比較しています');
   try{await chooseAiHeads()}catch(e){throw e}
  }
@@ -3407,10 +3410,12 @@ async function analyzeCore(skipDataRefresh=false){
  if(!selected.length){document.getElementById('result').textContent='頭候補を1艇以上選んでください。';return false}
  updateAiCreateProgress(70,'AI予想を計算中','選定した頭候補 '+selected.join('・')+'号艇で分析しています');
  const body={race:raceData(),heads:selected,odds:getOdds(),target_combined_odds:Number(document.getElementById('target').value||2)};
+ aiAnalysisPhase='サーバーAI分析API通信';
  const r=await fetch('/api/analyze',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
  const data=await r.json();
  if(!r.ok)throw new Error(data.detail||'AI分析APIでエラーが発生しました');
  // Attach BOATERS AI scenario data as a separate reference, never as a fabricated KRESTIVA probability.
+ aiAnalysisPhase='BOATERS AI参考データ取得';
  try{
   const selectedDate=(document.getElementById('raceDate')?.value||localDateString()).replaceAll('-','');
   const selectedVenue=Number(document.getElementById('venue')?.value||0);
@@ -3418,6 +3423,7 @@ async function analyzeCore(skipDataRefresh=false){
   const externalResponse=await fetch('/api/boaters-ai/'+selectedVenue+'/'+selectedRace+'?race_date='+encodeURIComponent(selectedDate),{cache:'no-store'});
   if(externalResponse.ok)data.boaters_ai=await externalResponse.json();
  }catch(_boatersAiReadError){data.boaters_ai={available:false,note:'BOATERS AIデータを取得できませんでした。'};}
+ aiAnalysisPhase='予想結果の画面描画';
  updateAiCreateProgress(90,'予想結果を画面に反映中','AI分析結果を表示しています');
  renderAnalysis(data);
  updateAiCreateProgress(100,'AI予想が完了しました','結果画面へ自動移動します');
@@ -3431,6 +3437,7 @@ async function analyze(){
  if(button){button.disabled=true;button.classList.add('is-loading');button.textContent='データ確認・AI分析中…';button.setAttribute('aria-busy','true')}
  const result=document.getElementById('result');
  if(result){result.className='result-loading';const named=raceData().boats.filter(b=>String(b.racer||'').trim()).length;result.textContent=named===6?'6艇の読み込み済みデータでAI分析を開始します…':'出走表を確認しています…';}
+ aiAnalysisPhase='開始処理';
  updateAiCreateProgress(2,'AI予想を開始','処理状況を確認しています');
  try{
   const completed=await analyzeCore();
@@ -3441,8 +3448,10 @@ async function analyze(){
    updateAiCreateProgress(0,'AI予想を中断しました','必要なデータまたは頭候補が不足しています。内容を確認してください。');
   }
  }catch(error){
-  if(result)result.textContent='AI分析でエラーが発生しました：'+String(error);
-  updateAiCreateProgress(0,'AI予想に失敗しました',error?.message||String(error));
+  console.error('[KRESTIVA AI] failed phase='+aiAnalysisPhase,error);
+  const detail='失敗箇所：'+aiAnalysisPhase+' ／ '+(error?.name||'Error')+'：'+(error?.message||String(error));
+  if(result)result.textContent='AI分析でエラーが発生しました：'+detail;
+  updateAiCreateProgress(0,'AI予想に失敗しました',detail);
  }
  finally{if(button){button.disabled=false;button.classList.remove('is-loading');button.textContent=original;button.removeAttribute('aria-busy')}}
 }
