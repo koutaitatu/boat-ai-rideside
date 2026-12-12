@@ -2207,11 +2207,25 @@ async def import_safari_odds(request: Request):
         snapshot_saved = bool(await asyncio.to_thread(
             provider.save_odds_snapshot, race_date, venue, race_no, snapshot_record
         ))
-    history_saved = bool(await asyncio.to_thread(
-        provider.save_odds_snapshot_history, race_date, venue, race_no, snapshot_record
-    ))
+    # Persist a history point only when the complete odds set or scratches
+    # actually changes. This server-side guard also protects against old Safari
+    # bookmarklet timers that continue sending identical snapshots.
+    previous_phase_odds = previous_closing_odds if odds_phase == "closing" else previous_live_odds
+    previous_phase_scratched = previous_closing_scratched if odds_phase == "closing" else previous_live_scratched
+    duplicate_snapshot = (
+        bool(previous_phase_odds)
+        and previous_phase_odds == clean_odds
+        and sorted(previous_phase_scratched or []) == scratched_boats
+    )
+    if duplicate_snapshot:
+        history_saved = True
+    else:
+        history_saved = bool(await asyncio.to_thread(
+            provider.save_odds_snapshot_history, race_date, venue, race_no, snapshot_record
+        ))
     return {"accepted": True, "venue": venue, "race_no": race_no,
             "date": race_date, "priced_ticket_count": len(clean_odds), "fetched_at": now,
+            "duplicate_snapshot_skipped": duplicate_snapshot,
             "odds_phase": effective_phase, "odds_updated_at": effective_race_odds_at,
             "server_watch_registered": watch_persisted,
             "server_watch_interval_seconds": 300 if watch_persisted else None,
