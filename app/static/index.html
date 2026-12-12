@@ -1754,7 +1754,7 @@ async function showRaceResult(race){
   const panel=document.createElement('section');panel.className='racer-stats-panel';panel.id='raceResult-'+race.race_no;
   const title=document.createElement('strong');title.textContent=race.race_no+'R レース結果';panel.append(title);
   const order=document.createElement('p');order.style.fontWeight='700';
-  order.textContent=race.actual_order&&race.actual_order.length>=3?'着順：'+race.actual_order.join(' - ')+'（艇番）':'着順データを確認中…';
+  order.textContent='BOATERSの着順を取得中…';
   panel.append(order);
   const payoutBox=document.createElement('div');payoutBox.style.marginTop='10px';payoutBox.textContent='3連単払戻・人気を取得中…';panel.append(payoutBox);
   const source=document.createElement('p');source.className='muted';source.textContent='出典：BOATERS結果ページ（取得確認後に表示）';panel.append(source);
