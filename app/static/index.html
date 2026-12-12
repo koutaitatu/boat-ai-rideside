@@ -3869,6 +3869,7 @@ async function importRideSideToFunds(unifiedSelection=null){
  document.getElementById("fundRace").value=String(raceValue);
  document.getElementById("fundDate").value=selectedDate;
  updateFundTotals();
+ fundAutoTorigamiEnabled=false;
  fundAutoTorigamiPending=true;
  runAutoFundTorigami();
  if(selectedUnified)switchMainTab('funds');
@@ -3891,6 +3892,8 @@ function importOddsMemoToFunds(options={}){
  document.getElementById('fundOdds').value=combined?combined.toFixed(2):'';
  document.getElementById('fundBudget').value=amountTotal?String(amountTotal):'';
  updateFundTotals();
+ fundAutoTorigamiEnabled=false;
+ fundAutoTorigamiPending=Boolean(amountTotal);
  // Refresh against the exact date/venue/race. If the server quote is stale or
  // unavailable, refreshFundOdds preserves the memo's captured odds and labels
  // them unverified instead of treating them as live betting odds.
@@ -3956,8 +3959,15 @@ function distributeFundPayoutEvenly(){
  alert("払戻見込みを均等化する配分を設定しました。\n購入合計："+total.toLocaleString()+"円\n払戻見込みの幅："+Math.round(min).toLocaleString()+"〜"+Math.round(max).toLocaleString()+"円\n各買い目100円以上。金額を確認して保存してください。");
 }
 let fundAutoTorigamiPending=false;
+let fundAutoTorigamiEnabled=false;
+let fundAutoTorigamiRaceKey=null;
+function currentFundAutoRaceKey(){
+ return [document.getElementById('fundDate')?.value||'',document.getElementById('fundVenue')?.value||'',document.getElementById('fundRace')?.value||''].join('|');
+}
 function runAutoFundTorigami(){
- if(!fundAutoTorigamiPending)return false;
+ const raceKey=currentFundAutoRaceKey();
+ if(fundAutoTorigamiEnabled&&fundAutoTorigamiRaceKey!==raceKey)fundAutoTorigamiEnabled=false;
+ if(!fundAutoTorigamiPending&&!fundAutoTorigamiEnabled)return false;
  const rows=[...document.querySelectorAll("#fundRows .fund-row")];
  const budget=Math.floor((Number(document.getElementById("fundBudget")?.value)||0)/100)*100;
  if(!rows.length||budget<=0)return false;
@@ -3971,7 +3981,10 @@ function runAutoFundTorigami(){
   return false;
  }
  fundAutoTorigamiPending=false;
- return distributeFundAvoidTorigami({automatic:true});
+ fundAutoTorigamiEnabled=true;
+ fundAutoTorigamiRaceKey=raceKey;
+ const applied=distributeFundAvoidTorigami({automatic:true});
+ return applied;
 }
 function distributeFundAvoidTorigami(options={}){
  const automatic=Boolean(options.automatic);
@@ -4217,9 +4230,9 @@ async function refreshFundOdds(){
    const combined=document.getElementById('fundOdds');
    if(combined)combined.value=complete?(1/current.reduce((sum,x)=>sum+1/Number(x.odds),0)).toFixed(2):'';
    updateFundTotals();
-   if(!closing)runAutoFundTorigami();
+   const autoReallocated=!closing?runAutoFundTorigami():false;
    const label=closing?'締切時オッズ':'最新オッズ';
-   setFundOddsAutoStatus(label+'反映済み：'+count+'/120点（'+coverage+'%）｜買い目 '+(current.length-missing.length)+'/'+current.length+'点更新'+(missing.length?'｜未取得 '+missing.join('、'):'')+'｜購入金額は変更していません。',missing.length?'warn':'good');
+   setFundOddsAutoStatus(label+'反映済み：'+count+'/120点（'+coverage+'%）｜買い目 '+(current.length-missing.length)+'/'+current.length+'点更新'+(missing.length?'｜未取得 '+missing.join('、'):'')+(autoReallocated?'｜予算 '+Math.floor((Number(document.getElementById('fundBudget')?.value)||0)/100)*100+'円で自動再配分済み':'｜購入金額は変更していません。'),missing.length?'warn':'good');
    if(count<120)scheduleFundOddsRetry(count+'/120点取得');else fundOddsRetryCount=0;
    return true;
  }catch(error){
