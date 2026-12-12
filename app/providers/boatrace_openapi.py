@@ -1706,7 +1706,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                         result_json=excluded.result_json,
                         collected_at=excluded.collected_at
                 """, (race_date, str(venue_code), int(race_no), serialized,
-                      "Boatrace Open API (非公式)", collected_at))
+                      str(result_data.get("source") or "unknown"), collected_at))
             self._evaluate_saved_prediction(race_date, venue_code, race_no, result_data)
             return True
         except (sqlite3.Error, TypeError, ValueError):
