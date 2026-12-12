@@ -2966,6 +2966,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 "allocation_rule": "28点に各100円を確保し、残額を逆オッズ比で100円単位配分。締切5分前を優先し、なければ10分前。",
                 "preferred_phase": "締切5分前", "fallback_phase": "締切10分前",
                 "evaluated_races": 0, "used_t5": 0, "used_t10": 0, "excluded_missing_odds": 0,
+                "diagnostics": {"history_rows": 0, "history_races": 0, "explicit_t5": 0, "explicit_t10": 0, "inferred_t5": 0, "inferred_t10": 0, "unclassified": 0, "outside_window": 0, "invalid_odds_payload": 0, "valid_snapshots": 0, "races_without_snapshot": 0, "insufficient_ticket_odds": 0, "missing_ticket_sets": 0},
                 "current": {"hits": 0, "hit_rate": None, "stake": 0, "payout": 0, "net": 0, "roi": None, "torigami": 0, "torigami_rate": None},
                 "course_model": {"hits": 0, "hit_rate": None, "stake": 0, "payout": 0, "net": 0, "roi": None, "torigami": 0, "torigami_rate": None},
             },
@@ -2993,11 +2994,15 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     ORDER BY race_date,venue_code,race_no,captured_at DESC,id DESC
                 """).fetchall()
             odds_by_race = {}
+            diag = result["odds_simulation"]["diagnostics"]
+            diag["history_rows"] = len(odds_rows)
+            diag["history_races"] = len({(str(row[0]), str(row[1]).strip().zfill(2), int(row[2])) for row in odds_rows})
             for race_date, venue_code, race_no, captured_at, payload_json in odds_rows:
                 key = (str(race_date), str(venue_code).strip().zfill(2), int(race_no))
                 try:
                     payload = json.loads(payload_json or "{}")
                     target = int(payload.get("capture_target_minutes") or 0)
+                    explicit_target = target in (5, 10)
                     # Backward-compatible classification: older snapshots may
                     # have the capture timestamp and scheduled deadline without
                     # an explicit target label.
@@ -3025,8 +3030,19 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                                 target = 10
                             elif 3 * 60 <= seconds_left <= 7 * 60:
                                 target = 5
+                    if target == 5:
+                        diag["explicit_t5" if explicit_target else "inferred_t5"] += 1
+                    elif target == 10:
+                        diag["explicit_t10" if explicit_target else "inferred_t10"] += 1
+                    else:
+                        diag["unclassified"] += 1
+                        if payload.get("seconds_before_deadline") is not None or payload.get("scheduled_deadline"):
+                            diag["outside_window"] += 1
                     odds = payload.get("odds") or payload.get("live_odds") or {}
-                    if target not in (5, 10) or not isinstance(odds, dict):
+                    if target not in (5, 10):
+                        continue
+                    if not isinstance(odds, dict):
+                        diag["invalid_odds_payload"] += 1
                         continue
                     clean = {}
                     for ticket, value in odds.items():
@@ -3037,7 +3053,9 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                         if re.fullmatch(r"[1-6]-[1-6]-[1-6]", str(ticket)) and odd >= 1 and odd < float("inf"):
                             clean[str(ticket)] = odd
                     if len(clean) < 28:
+                        diag["invalid_odds_payload"] += 1
                         continue
+                    diag["valid_snapshots"] += 1
                     entry = {"target": target, "captured_at": str(captured_at), "odds": clean}
                     previous = odds_by_race.get(key)
                     if previous is None or (target == 5 and previous["target"] != 5):
@@ -3075,13 +3093,18 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     try:
                         current_tickets = sorted(set(str(x) for x in json.loads(tickets_json or "[]")))
                         course_tickets = candidate_tickets(course_order[:2])
-                        if len(current_tickets) == 28 and len(course_tickets) == 28 and all(t in snapshot["odds"] for t in set(current_tickets) | set(course_tickets)):
-                            odds_sim_rows.append((current_tickets, course_tickets, "-".join(map(str, actual[:3])), snapshot["odds"], snapshot["target"]))
-                        else:
+                        if len(current_tickets) != 28 or len(course_tickets) != 28:
+                            diag["missing_ticket_sets"] += 1
                             result["odds_simulation"]["excluded_missing_odds"] += 1
+                        elif not all(t in snapshot["odds"] for t in set(current_tickets) | set(course_tickets)):
+                            diag["insufficient_ticket_odds"] += 1
+                            result["odds_simulation"]["excluded_missing_odds"] += 1
+                        else:
+                            odds_sim_rows.append((current_tickets, course_tickets, "-".join(map(str, actual[:3])), snapshot["odds"], snapshot["target"]))
                     except (TypeError, ValueError, KeyError, json.JSONDecodeError):
                         result["odds_simulation"]["excluded_missing_odds"] += 1
                 else:
+                    diag["races_without_snapshot"] += 1
                     result["odds_simulation"]["excluded_missing_odds"] += 1
 
             def summarize(sample):
