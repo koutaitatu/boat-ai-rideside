@@ -54,6 +54,30 @@
       .catch(function(error){alert("結果の送信に失敗しました："+error.message);});
       return;
     }
+    var aiDataMatch=path.match(/^\/race\/([^/]+)\/(\d{4})-(\d{2})-(\d{2})\/(\d{1,2})R\/data\/?$/);
+    if(aiDataMatch){
+      var aiVenueMap={"kiryu":1,"toda":2,"edogawa":3,"heiwajima":4,"tamagawa":5,"hamanako":6,"gamagori":7,"tokoname":8,"tsu":9,"mikuni":10,"biwako":11,"suminoe":12,"amagasaki":13,"naruto":14,"marugame":15,"kojima":16,"miyajima":17,"tokuyama":18,"shimonoseki":19,"wakamatsu":20,"ashiya":21,"fukuoka":22,"karatsu":23,"omura":24};
+      var aiVenue=aiVenueMap[aiDataMatch[1]];
+      if(!aiVenue){alert("BOATERSのAI展開画面から競艇場を特定できません。");return;}
+      var aiDate=aiDataMatch[2]+aiDataMatch[3]+aiDataMatch[4],aiRace=Number(aiDataMatch[5]);
+      var aiText=(document.body.innerText||"").replace(/\s+/g," ");
+      var aiPattern=/([1-6])\s*が\s*[「『]([^」』]+)[」』]\s*の確率\s*今レース\s*(\d+(?:\.\d+)?)\s*%\s*場平均\s*(\d+(?:\.\d+)?)\s*%/g;
+      var aiEvents=[],aiMatch;
+      while((aiMatch=aiPattern.exec(aiText))!==null){
+        aiEvents.push({boat:Number(aiMatch[1]),method:aiMatch[2].trim(),probability:Number(aiMatch[3]),venue_average:Number(aiMatch[4])});
+      }
+      if(!aiEvents.length){
+        alert("AI展開予想の「今レース」「場平均」の確率を読み取れませんでした。BOATERSの「連対率・展開」タブでAI展開予想が表示されているか確認してください。");
+        return;
+      }
+      fetch("https://boat-ai-rideside.onrender.com/api/boaters-ai/safari-import",{
+        method:"POST",mode:"cors",headers:{"Content-Type":"text/plain;charset=UTF-8"},
+        body:JSON.stringify({date:aiDate,venue:aiVenue,race_no:aiRace,events:aiEvents,source_url:location.href})
+      }).then(async function(response){var body={};try{body=await response.json();}catch(e){}if(!response.ok)throw new Error("サーバーHTTP "+response.status+(body.detail?"："+body.detail:""));return body;})
+      .then(function(data){if(!data.accepted)throw new Error("サーバーがAI確率を受理しませんでした");alert("BOATERS AI展開予想をKRESTIVA AIへ送信しました。\n"+aiEvents.map(function(x){return x.boat+"号艇 "+x.method+" "+x.probability+"%";}).join(" ／ "));})
+      .catch(function(error){alert("BOATERS AI確率の送信に失敗しました："+error.message);});
+      return;
+    }
     var isBoaters=/^\/race\/[^/]+\/\d{4}-\d{2}-\d{2}\/\d{1,2}R\/odds\/?$/.test(path);
     var isOfficial=/odds3t/.test(path);
     if(!isBoaters&&!isOfficial){alert("BOATERSの3連単オッズ画面、またはBOAT RACE公式3連単オッズ画面を開いて実行してください。");return;}
