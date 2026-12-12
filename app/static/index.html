@@ -4064,7 +4064,7 @@ function renderDailyAuditDashboard(data,selectedDate){
  const progressTitle=document.createElement('strong');progressTitle.textContent='自動取得・保存状況';progressTitle.style.cssText='display:block;font-size:14px;color:#1e3a5f;margin-bottom:8px';progressPanel.append(progressTitle);
  const progressStatus=document.createElement('div');progressStatus.textContent='サーバー状況を確認中…';progressStatus.style.cssText='font-size:12px;color:#64748b;margin-bottom:9px';progressPanel.append(progressStatus);
  const progressRows=document.createElement('div');progressRows.style.cssText='display:grid;gap:9px';
- const addProgressRow=(label,count,percent)=>{const wrap=document.createElement('div');const top=document.createElement('div');top.style.cssText='display:flex;justify-content:space-between;gap:8px;font-size:12px;color:#334155;margin-bottom:4px';const name=document.createElement('strong');name.textContent=label;const value=document.createElement('span');value.textContent=count+' ／ '+(percent===null?'—':percent+'%');top.append(name,value);const track=document.createElement('div');track.style.cssText='height:7px;border-radius:999px;background:#e2e8f0;overflow:hidden';const bar=document.createElement('div');bar.style.cssText='height:100%;width:'+(percent===null?0:percent)+'%;border-radius:999px;background:#315dcc';track.append(bar);wrap.append(top,track);progressRows.append(wrap)};
+ const addProgressRow=(label,count,percent)=>{const wrap=document.createElement('div');const top=document.createElement('div');top.style.cssText='display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12px;color:#334155;margin-bottom:4px;min-width:0';const name=document.createElement('strong');name.textContent=label;name.style.cssText='min-width:0;overflow-wrap:anywhere';const value=document.createElement('span');value.textContent=count+' ／ '+(percent===null?'—':percent+'%');value.style.cssText='flex:0 0 auto;white-space:nowrap;text-align:right;font-variant-numeric:tabular-nums';top.append(name,value);const track=document.createElement('div');track.style.cssText='height:7px;border-radius:999px;background:#e2e8f0;overflow:hidden';const bar=document.createElement('div');bar.style.cssText='height:100%;width:'+(percent===null?0:percent)+'%;border-radius:999px;background:#315dcc';track.append(bar);wrap.append(top,track);progressRows.append(wrap)};
  addProgressRow('AI予想の保存','—',null);addProgressRow('結果データの保存','—',null);addProgressRow('結果照合','—',null);progressPanel.append(progressRows);
  const oddsStatusLine=document.createElement('div');oddsStatusLine.style.cssText='font-size:11px;color:#64748b;margin-top:9px';oddsStatusLine.textContent='オッズ保存：確認中';progressPanel.append(oddsStatusLine);root.append(progressPanel);
  (async()=>{try{
@@ -4077,13 +4077,20 @@ function renderDailyAuditDashboard(data,selectedDate){
   const evaluations=Number(daily.evaluated??coverage.evaluations??evaluated.length)||0;
   const ratio=(n,d)=>d>0?Math.max(0,Math.min(100,Math.round(n/d*100))):null;
   const rows=progressRows.children;
-  const update=(index,count,pct)=>{const row=rows[index];if(!row)return;row.querySelector('span').textContent=count+' ／ '+(pct===null?'—':pct+'%');row.querySelector('div div').style.width=(pct===null?0:pct)+'%'};
+  const update=(index,count,pct)=>{const row=rows[index];if(!row)return;const value=row.querySelector('span');value.textContent=count+' ／ '+(pct===null?'—':pct+'%');value.style.cssText='flex:0 0 auto;white-space:nowrap;text-align:right;font-variant-numeric:tabular-nums';row.querySelector('div div').style.width=(pct===null?0:pct)+'%'};
   update(0,predictions+'件',ratio(predictions,Number(status.race_items_seen)||predictions));
   update(1,results+'件',ratio(results,predictions));
   update(2,evaluations+'件',ratio(evaluations,results||predictions));
   const last=status.last_scan_at?new Date(status.last_scan_at).toLocaleString('ja-JP',{timeZone:'Asia/Tokyo'}):'最終巡回時刻未取得';
   progressStatus.textContent=(status.running?'自動巡回中':'最終巡回：'+last)+' ／ 開催場 '+(status.venues_checked??'—')+'/24';
-  oddsStatusLine.textContent='オッズ保存：'+Number(coverage.odds_snapshots||0)+'件 ／ 未照合：'+Number(daily.awaiting_evaluation??Math.max(0,predictions-evaluations))+'件';
+  oddsStatusLine.textContent='オッズ保存：'+Number(coverage.odds_snapshots||0)+'レース ／ T-10分 '+Number(coverage.odds_t10_success||0)+'/'+Number(coverage.odds_t10_attempted||0)+'件 ／ T-5分 '+Number(coverage.odds_t5_success||0)+'/'+Number(coverage.odds_t5_attempted||0)+'件 ／ 未照合 '+Number(daily.awaiting_evaluation??Math.max(0,predictions-evaluations))+'件';
+  if(Array.isArray(coverage.odds_failures)&&coverage.odds_failures.length){
+   const failureDetails=document.createElement('details');failureDetails.style.cssText='margin-top:8px;font-size:11px;color:#64748b';
+   const failureSummary=document.createElement('summary');failureSummary.textContent='オッズ取得の失敗内容（直近'+coverage.odds_failures.length+'件）';failureSummary.style.cssText='cursor:pointer;font-weight:700';
+   const failureList=document.createElement('div');failureList.style.cssText='display:grid;gap:5px;margin-top:6px';
+   coverage.odds_failures.forEach(failure=>{const line=document.createElement('div');line.style.cssText='overflow-wrap:anywhere;padding:6px 8px;border-radius:8px;background:#fff1f2;color:#9f1239';line.textContent='場'+String(failure.venue_code||'').padStart(2,'0')+' '+failure.race_no+'R｜'+(failure.source||'取得')+'｜'+(failure.error||'原因不明')+'｜'+(failure.odds_count||0)+'/120点';failureList.append(line)});
+   failureDetails.append(failureSummary,failureList);progressPanel.append(failureDetails);
+  }
  }catch(error){progressStatus.textContent='自動取得状況を取得できませんでした（'+error.message+'）。予想・照合の集計表示は利用できます。';}})();
  const venueMap=venueNames;
  const groups=new Map();
@@ -4101,12 +4108,14 @@ function renderDailyAuditDashboard(data,selectedDate){
  const jackpotRaces=payoutVerified.filter(x=>x.payout>=10000);
  const jackpotRate=payoutVerified.length?(jackpotRaces.length/payoutVerified.length*100).toFixed(1)+'%':'—';
  const jackpotAverage=jackpotRaces.length?Math.round(jackpotRaces.reduce((sum,x)=>sum+x.payout,0)/jackpotRaces.length).toLocaleString('ja-JP')+'円':'—';
- const settledWithTickets=evaluated.map(item=>({item,payout:actualTrifecta(item),tickets:Array.isArray(item.predicted_tickets)?item.predicted_tickets:[]})).filter(x=>x.payout&&x.tickets.length>0);
- const simulatedStake=settledWithTickets.reduce((sum,x)=>sum+x.tickets.length*100,0);
- const simulatedReturn=settledWithTickets.reduce((sum,x)=>sum+(x.item.rideside_hit===true?x.payout.payout:0),0);
+ const settledWithTickets=evaluated.map(item=>({item,payout:actualTrifecta(item),tickets:Array.isArray(item.predicted_tickets)?item.predicted_tickets:[]})).filter(x=>x.payout&&x.tickets.length>0&&x.tickets.length<=50);
+ const SIMULATED_RACE_BUDGET=5000, SIMULATED_UNIT=100;
+ const stakeUnitsForRace=tickets=>{const units=Math.floor(SIMULATED_RACE_BUDGET/SIMULATED_UNIT),base=Math.floor(units/tickets.length),remainder=units%tickets.length;return tickets.map((ticket,index)=>(base+(index<remainder?1:0))*SIMULATED_UNIT)};
+ const simulatedStake=settledWithTickets.length*SIMULATED_RACE_BUDGET;
+ const simulatedReturn=settledWithTickets.reduce((sum,x)=>{if(x.item.rideside_hit!==true)return sum;const ticketIndex=x.tickets.findIndex(ticket=>String(ticket).replace(/[－−]/g,'-').replace(/\\s/g,'')===x.payout.combo);if(ticketIndex<0)return sum;const allocated=stakeUnitsForRace(x.tickets)[ticketIndex];return sum+x.payout.payout*(allocated/SIMULATED_UNIT)},0);
  const simulatedRoi=simulatedStake?(simulatedReturn/simulatedStake*100).toFixed(1)+'%':'—';
  const jackpotAiHits=settledWithTickets.filter(x=>x.payout.payout>=10000&&x.item.rideside_hit===true).length;
- [['万舟件数',jackpotRaces.length+'件'],['万舟率',jackpotRate+'（'+jackpotRaces.length+'/'+payoutVerified.length+'件）'],['万舟平均払戻',jackpotAverage],['AI万舟的中',jackpotAiHits+'件'],['仮想回収率',simulatedRoi],['仮想購入額',''+(simulatedStake?simulatedStake.toLocaleString('ja-JP')+'円':'—')]].forEach(([label,value])=>{
+ [['万舟件数',jackpotRaces.length+'件'],['万舟率',jackpotRate+'（'+jackpotRaces.length+'/'+payoutVerified.length+'件）'],['万舟平均払戻',jackpotAverage],['AI万舟的中',jackpotAiHits+'件'],['仮想回収率（1R5,000円）',simulatedRoi],['仮想購入額（1R5,000円固定）',''+(simulatedStake?simulatedStake.toLocaleString('ja-JP')+'円':'—')]].forEach(([label,value])=>{
   const box=document.createElement('div');box.style.cssText='padding:12px;border:1px solid #f1d6a5;border-radius:12px;background:#fffaf0;min-width:0';
   const small=document.createElement('div');small.textContent=label;small.style.cssText='font-size:12px;color:#9a5b13;font-weight:700';
   const strong=document.createElement('div');strong.textContent=value;strong.style.cssText='font-size:19px;font-weight:800;color:#78350f;margin-top:5px;overflow-wrap:anywhere';
