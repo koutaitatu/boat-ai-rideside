@@ -3407,6 +3407,19 @@ function renderAnalysis(data){
    row.append(left,right);externalList.append(row);
   });
   externalPanel.append(externalList);
+  const metrics=boatersAi.metrics;
+  if(Array.isArray(metrics?.boats)&&metrics.boats.length){
+   const metricsTitle=document.createElement('h4');metricsTitle.textContent='BOATERS AI3連対率・着順率（'+String(metrics.period||'集計期間不明')+'）';externalPanel.append(metricsTitle);
+   const metricsTable=document.createElement('div');metricsTable.className='ticket-list';
+   const metricLabels=[['ai_top3','AI3連対率'],['top3','3連対率'],['first','1着率'],['second','2着率'],['third','3着率']];
+   metrics.boats.forEach(item=>{
+    const row=document.createElement('div');row.className='ticket-item';
+    const left=document.createElement('strong');left.textContent=Number(item.boat)+'号艇';
+    const right=document.createElement('span');right.textContent=metricLabels.filter(([key])=>item[key]!=null).map(([key,label])=>label+' '+Number(item[key]).toFixed(1)+'%').join(' ／ ');
+    row.append(left,right);metricsTable.append(row);
+   });
+   externalPanel.append(metricsTable);
+  }
   const captured=document.createElement('p');captured.className='muted';captured.textContent='取得時刻：'+(boatersAi.captured_at||'不明')+' ／ データ元：BOATERS'+(boatersAi.persisted===false?' ／ DB保存未確認':' ／ 保存済み');externalPanel.append(captured);
   const comparison=boatersAi.result_comparison;
   const comparisonBox=document.createElement('div');comparisonBox.className='result-status '+(comparison?.available?(comparison.winner_match?'good':'bad'):'');
