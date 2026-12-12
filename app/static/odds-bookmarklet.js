@@ -103,11 +103,12 @@
       if(!/^\d{8}$/.test(date||"")||!venue||!raceNo){alert("公式画面のURLから日付・競艇場・レース番号を読み取れません。");return;}
     }
     var krestivaUrl="https://boat-ai-rideside.onrender.com/?tab=odds&date="+encodeURIComponent(date.slice(0,4)+"-"+date.slice(4,6)+"-"+date.slice(6,8))+"&venue="+encodeURIComponent(venue)+"&race="+encodeURIComponent(raceNo);
-    // Open a blank tab synchronously during the bookmarklet tap so Safari allows
-    // the tab; navigate it only after all 120 odds have been accepted and saved.
+    // Safari must receive the blank tab synchronously from the bookmarklet tap.
+    // Navigate it immediately; the KRESTIVA page retries the Safari snapshot while
+    // this BOATERS tab finishes posting the 120 odds.
     var krestivaAutoTab=window.__krestivaAutoTab||null;
     var krestivaTabNavigated=false;
-    function openKrestivaAfterSave(){
+    function openKrestivaImmediately(){
       if(krestivaTabNavigated)return true;
       if(!krestivaAutoTab||krestivaAutoTab.closed)return false;
       try{
@@ -117,6 +118,7 @@
         return true;
       }catch(navigationError){return false;}
     }
+    var krestivaOpenedImmediately=openKrestivaImmediately();
     var order=[];
     for(var first=1;first<=6;first++)for(var second=1;second<=6;second++)if(second!==first)
       for(var third=1;third<=6;third++)if(third!==first&&third!==second)order.push(first+"-"+second+"-"+third);
@@ -406,7 +408,7 @@
 
         sendCurrent(document).then(function(){
       window.__boatAiOddsTimer=setInterval(function(){pollFreshPage();},30000);
-      if(openKrestivaAfterSave()){
+      if(openKrestivaImmediately()){
         appLink.textContent="KRESTIVA AIを別タブで自動で開きました";
         appLink.style.background="#16a34a";
         appLink.style.color="#ffffff";
