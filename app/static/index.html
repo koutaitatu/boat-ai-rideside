@@ -5434,17 +5434,20 @@ async function loadPredictionAudit(){
     const start=await fetch('/api/history/audit/summary?limit=288&race_date='+encodeURIComponent(dateKey)+'&ts='+Date.now(),{cache:'no-store'});
     const started=await start.json();
     if(!start.ok)throw new Error(started.detail||'検証更新を開始できませんでした');
-    for(let attempt=0;attempt<180;attempt++){
+    for(let attempt=0;attempt<900;attempt++){
       const response=await fetch('/api/history/audit/repair/status?race_date='+encodeURIComponent(dateKey)+'&ts='+Date.now(),{cache:'no-store'});
       const status=await response.json();
       if(!response.ok)throw new Error(status.detail||'更新状況を取得できませんでした');
       lastRepairStatus=status;
       const stage=status.stage||'starting';
       const stageLabel={starting:'開始中',boaters:'BOATERS結果を確認中',official_archive:'公式結果アーカイブを照合中',finished:'照合完了',failed:'更新エラー',not_started:'未開始'}[stage]||stage;
-      const phasePercent=stage==='starting'?10:stage==='official_archive'?45:stage==='boaters'?80:stage==='finished'?95:stage==='failed'?10:10;
-      const phaseDetail='BOATERS取得 '+Number(status.boaters_fetched||0)+'件 ／ 公式結果取得 '+Number(status.official_fetched||0)+'件 ／ 払戻ページ '+Number(status.official_payout_pages_fetched||0)+'ページ';
+      const processed=Number(status.boaters_processed||0);
+      const total=Number(status.boaters_total||0);
+      const innerPercent=Number(status.boaters_progress_percent||0);
+      const phasePercent=stage==='starting'?10:stage==='boaters'?Math.min(94,10+Math.round(innerPercent*.84)):stage==='official_archive'?45:stage==='finished'?95:stage==='failed'?10:10;
+      const phaseDetail='BOATERS確認 '+processed+'/'+total+'件（'+innerPercent+'%）'+(status.boaters_current_race?' ／ '+status.boaters_current_race:'')+' ／ 結果取得 '+Number(status.boaters_fetched||0)+'件';
       updateProgress(phasePercent,'検証更新中：'+stageLabel,phaseDetail);
-      target.textContent='検証更新中：'+stageLabel+'\\nBOATERS取得：'+Number(status.boaters_fetched||0)+'件（公開待ち '+Number(status.boaters_not_published||0)+'／解析不可 '+Number(status.boaters_parse_empty||0)+'／通信エラー '+Number(status.boaters_http_errors||0)+'）\\n公式結果取得：'+Number(status.official_fetched||0)+'件（結果なし '+Number(status.official_missing||0)+'／不正データ '+Number(status.official_invalid||0)+'／取得失敗 '+Number(status.official_fetch_failed||0)+'）\\n公式払戻ページ：'+Number(status.official_payout_results_imported||0)+'件取り込み（取得ページ '+Number(status.official_payout_pages_fetched||0)+'）';
+      target.textContent='検証更新中：'+stageLabel+'\\nBOATERS確認：'+processed+'/'+total+'件（'+innerPercent+'%）'+(status.boaters_current_race?' ／ '+status.boaters_current_race:'')+'\\n取得成功：'+Number(status.boaters_fetched||0)+'件／照合成功：'+Number(status.boaters_evaluated||0)+'件\\n公開待ち：'+Number(status.boaters_not_published||0)+'件／解析不可：'+Number(status.boaters_parse_empty||0)+'件／通信エラー：'+Number(status.boaters_http_errors||0)+'件';
       if(status.error)throw new Error(status.error);
       if(!status.running&&stage==='finished')break;
       if(!status.running&&stage==='not_started')throw new Error('サーバー側の更新処理が開始されませんでした。');
