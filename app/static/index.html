@@ -1213,6 +1213,20 @@ let oddsBoardSort='normal';
 let oddsAutoRefreshTimer=null;
 let fundOddsRefreshTimer=null;
 let fundOddsFetchInProgress=false;
+let fundOddsRetryCount=0;
+let fundOddsRetryTimer=null;
+function scheduleFundOddsRetry(reason=''){
+ if(fundOddsRetryTimer||fundOddsFetchInProgress)return;
+ if(fundOddsRetryCount>=3){
+  setFundOddsAutoStatus('自動再取得を3回試しましたが、120点そろいません。30秒後に再確認します。'+(reason?'（'+reason+'）':''),'warn');
+  return;
+ }
+ fundOddsRetryCount++;
+ const attempt=fundOddsRetryCount;
+ setFundOddsAutoStatus('オッズ不足 '+attempt+'/3回目の自動再取得を予約しました。4秒後に再確認します。','warn');
+ fundOddsRetryTimer=setTimeout(()=>{fundOddsRetryTimer=null;refreshFundOdds();},4000);
+}
+
 let oddsAutoRetryInProgress=false;
 async function autoLoadOddsWithRetry(){
   if(oddsAutoRetryInProgress)return;
@@ -3964,6 +3978,7 @@ function setFundOddsAutoStatus(message,kind='info'){
 }
 async function refreshFundOdds(){
  if(fundOddsFetchInProgress)return false;
+ if(fundOddsRetryCount>=3)fundOddsRetryCount=0;
  const dateValue=document.getElementById('fundDate')?.value||'';
  const venueValue=Number(document.getElementById('fundVenue')?.value||0);
  const raceValue=Number(document.getElementById('fundRace')?.value||0);
@@ -4023,6 +4038,8 @@ async function refreshFundOdds(){
      setFundOddsAutoStatus((closing||historical)
        ?(completedToday?'終了済みレース：公開結果を確認しました。検証・収支確認モードです。':'終了・過去レースの検証モード：締切時オッズの保存データは'+(closing?'確認できません':'未取得です')+'。')+'買い目に保存済みのオッズと金額は保持しています。取得点数 '+count+'/120点。投票には使用できません。'
        :'最新オッズ確認不可：買い目に保存済みのオッズは保持しています（検証用）。取得点数 '+count+'/120点。投票前はBOATERSで120点を再取得してください。','warn');
+     if(count<120)scheduleFundOddsRetry(count+'/120点取得');
+     else fundOddsRetryCount=0;
      return false;
    }
    if(usableClosing){
@@ -4041,6 +4058,7 @@ async function refreshFundOdds(){
      if(combined)combined.value=complete?(1/current.reduce((sum,x)=>sum+1/Number(x.odds),0)).toFixed(2):'';
      updateFundTotals();
      setFundOddsAutoStatus('締切時オッズ反映済み：120/120点｜検証・収支確認用（投票用の最新オッズではありません）'+(missing.length?'｜未取得 '+missing.join('、'):'')+'｜購入金額は変更していません。',missing.length?'warn':'good');
+     fundOddsRetryCount=0;
      return true;
    }
    setFundOddsTimes(data,closing?'closing':'live');
@@ -4062,7 +4080,8 @@ async function refreshFundOdds(){
    if(combined)combined.value=complete?(1/current.reduce((sum,x)=>sum+1/Number(x.odds),0)).toFixed(2):'';
    updateFundTotals();
    const label=closing?'締切時オッズ':'最新オッズ';
-   setFundOddsAutoStatus(label+'反映済み：120/120点｜買い目 '+(current.length-missing.length)+'/'+current.length+'点更新'+(missing.length?'｜未取得 '+missing.join('、'):'')+'｜購入金額は変更していません。',missing.length?'warn':'good');
+   setFundOddsAutoStatus(label+'反映済み：'+count+'/120点（'+coverage+'%）｜買い目 '+(current.length-missing.length)+'/'+current.length+'点更新'+(missing.length?'｜未取得 '+missing.join('、'):'')+'｜購入金額は変更していません。',missing.length?'warn':'good');
+   if(count<120)scheduleFundOddsRetry(count+'/120点取得');else fundOddsRetryCount=0;
    return true;
  }catch(error){
    setFundOddsAutoStatus('オッズ自動更新に失敗：'+(error?.message||String(error))+'。既存値は変更していません。','warn');
