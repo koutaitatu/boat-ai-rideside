@@ -829,51 +829,7 @@ body.venue-picker-open{overflow:hidden}
 </section>
 <section class="card" data-panel="analysis" hidden><div class="dashboard-hero"><h2>KRESTIVA AI 分析</h2><p>保存済み予想と結果照合データから、AIの成績を数字で確認します。</p></div><div class="dashboard-head"><div><h2 style="margin:0">全期間の成績</h2><p class="muted" style="margin:3px 0 0">結果照合済みレースのみを的中率の分母にします。</p></div><button type="button" class="secondary" id="aiAnalysisRefresh" onclick="loadAiAnalysis()">成績を更新</button></div><div class="dashboard-kpis"><div class="dashboard-kpi"><small>AI予想保存</small><strong id="analysisPredictions">—</strong></div><div class="dashboard-kpi"><small>結果照合</small><strong id="analysisEvaluated">—</strong></div><div class="dashboard-kpi"><small>頭候補内的中率</small><strong id="analysisCandidateRate">—</strong></div><div class="dashboard-kpi"><small>RIDE SIDE 3連単的中率</small><strong id="analysisRideRate">—</strong></div></div><h3>成績グラフ</h3><div class="analysis-chart-grid"><section class="analysis-chart-card"><h3>競艇場別 RIDE SIDE的中率</h3><p class="muted">照合件数で3段階に分離。的中率だけで順位を誤認しない表示です。</p><h4>30レース以上｜比較的安定した評価</h4><div id="analysisVenueStrongChart" class="analysis-bars"></div><h4>10〜29レース｜暫定ランキング</h4><div id="analysisVenueMidChart" class="analysis-bars"></div><h4>10レース未満｜参考値（順位評価から分離）</h4><div id="analysisVenueSmallChart" class="analysis-bars"></div></section><section class="analysis-chart-card"><h3>頭候補・艇番別的中率</h3><p class="muted">その艇が頭候補に選ばれたレースを分母に集計。</p><div id="analysisBoatChart" class="analysis-bars"></div></section><section class="analysis-chart-card"><h3>合成オッズ区分別 RIDE SIDE的中率</h3><p class="muted">保存された合成オッズ区分ごとの照合成績です。</p><div id="analysisOddsChart" class="analysis-bars"></div></section></div><h3>AI仮想検証（1レース5,000円・28点均等配分）</h3><p class="muted">保存済みAI予想とBOATERS確定結果の両方があるレースだけを対象に、既存の5,000円シミュレーションを集計します。実購入記録とは完全に別集計です。</p><div class="dashboard-kpis"><div class="dashboard-kpi"><small>仮想検証レース</small><strong id="analysisSimRaces">—</strong></div><div class="dashboard-kpi"><small>的中／不的中</small><strong id="analysisSimHits">—</strong></div><div class="dashboard-kpi"><small>仮想購入総額</small><strong id="analysisSimStake">—</strong></div><div class="dashboard-kpi"><small>仮想払戻総額</small><strong id="analysisSimPayout">—</strong></div><div class="dashboard-kpi"><small>仮想収支</small><strong id="analysisSimNet">—</strong></div><div class="dashboard-kpi"><small>仮想回収率</small><strong id="analysisSimRoi">—</strong></div><div class="dashboard-kpi"><small>仮想的中率</small><strong id="analysisSimHitRate">—</strong></div><div class="dashboard-kpi"><small>結果未取得</small><strong id="analysisSimPending">—</strong></div></div><div class="analysis-chart-grid"><section class="analysis-chart-card"><h3>競艇場別・仮想回収率</h3><pre id="analysisSimVenue" style="white-space:pre-wrap;overflow-wrap:anywhere"></pre></section><section class="analysis-chart-card"><h3>月別・仮想成績</h3><pre id="analysisSimMonthly" style="white-space:pre-wrap;overflow-wrap:anywhere"></pre></section></div><p class="muted">※保存済みの28点均等配分シミュレーションです。5分前／10分前オッズを使った資金配分検証とは別物です。買い目28点または確定結果が欠けたレースは検証対象外です。</p><h3>実購入の収支・回収率</h3><p class="muted">結果確定済みの実購入記録だけを集計。テスト記録・未精算レースは除外します。</p><div class="dashboard-kpis"><div class="dashboard-kpi"><small>精算済み実購入</small><strong id="analysisFundSettled">—</strong></div><div class="dashboard-kpi"><small>購入総額</small><strong id="analysisFundStake">—</strong></div><div class="dashboard-kpi"><small>払戻総額</small><strong id="analysisFundPayout">—</strong></div><div class="dashboard-kpi"><small>実購入回収率</small><strong id="analysisFundRoi">—</strong></div></div><div class="analysis-chart-grid"><section class="analysis-chart-card"><h3>競艇場別・実購入回収率</h3><pre id="analysisFundVenue" style="white-space:pre-wrap;overflow-wrap:anywhere"></pre></section><section class="analysis-chart-card"><h3>月別・AI精度と実購入収支</h3><pre id="analysisMonthlyReport" style="white-space:pre-wrap;overflow-wrap:anywhere"></pre></section></div><h3>成績の内訳</h3><pre id="aiAnalysisDetails" style="white-space:pre-wrap;overflow-wrap:anywhere;background:#f8fafc;color:#172033;border:1px solid #dbe3ef;line-height:1.65;padding:12px">「成績を更新」を押すと、保存済みデータを集計します。</pre><p class="muted">注意：これは保存済み予想の検証成績です。実購入の回収率・収支とは別です。少数レースの成績は参考値として確認してください。</p><button type="button" class="secondary" onclick="switchMainTab(&quot;audit&quot;)">詳細検証・AI比較へ</button></section>
 <section class="card" data-panel="home" id="homeDashboard">
- <div class="dashboard-hero krestia-hero"><div class="krestia-hero-copy"><h2>KRESTIVA AI Dashboard</h2><p>全国24場・全12Rを対象に、予想・オッズ・結果の状況をまとめて確認。</p><span class="krestia-greeting">クレスティア「今日も一緒に確認しましょう！」</span></div><svg class="krestia-mini" viewBox="0 0 360 540" role="img" aria-label="クレスティアと相棒ロボット" xmlns="http://www.w3.org/2000/svg">
-<defs>
- <linearGradient id="kmHair" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#f5bd72"/><stop offset=".48" stop-color="#a85a39"/><stop offset="1" stop-color="#572b36"/></linearGradient>
- <linearGradient id="kmDress" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#354e9b"/><stop offset="1" stop-color="#101b48"/></linearGradient>
- <linearGradient id="kmGold" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#fff1b4"/><stop offset=".5" stop-color="#e4ad42"/><stop offset="1" stop-color="#9c6427"/></linearGradient>
- <linearGradient id="kmSkin" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#ffe0c6"/><stop offset="1" stop-color="#efb69b"/></linearGradient>
-</defs>
-<!-- hair silhouette and ribbon -->
-<path d="M85 190C38 125 65 42 143 35c-2-31 47-40 70-13 71-15 117 42 93 108 31 53 13 134-20 169l-24-76-137 8-30 88c-45-31-65-82-52-129z" fill="url(#kmHair)" stroke="#f1c16c" stroke-width="5"/>
-<path d="M112 62Q45 8 34 67l50 18-40 39q75 9 93-38z" fill="#263e86" stroke="url(#kmGold)" stroke-width="7"/>
-<path d="M64 52Q95 8 133 37L93 78z" fill="#e5ad48" stroke="#fff0b7" stroke-width="4"/>
-<!-- face -->
-<path d="M101 116q4-58 83-68 88 4 91 83l-11 102q-13 77-86 80-74-5-84-83z" fill="url(#kmSkin)" stroke="#9b583e" stroke-width="5"/>
-<path d="M92 139q-15-75 69-108 84-26 123 52-39-17-65-48-28 45-112 62l-13 74z" fill="url(#kmHair)"/>
-<path d="M112 134q34-32 64-11M204 121q35-20 57 9" fill="none" stroke="#693b36" stroke-width="8" stroke-linecap="round"/>
-<ellipse cx="151" cy="166" rx="14" ry="20" fill="#fff"/><ellipse cx="226" cy="166" rx="14" ry="20" fill="#fff"/>
-<ellipse cx="154" cy="171" rx="8" ry="13" fill="#5263b0"/><ellipse cx="229" cy="171" rx="8" ry="13" fill="#5263b0"/>
-<circle cx="157" cy="165" r="4" fill="#fff"/><circle cx="232" cy="165" r="4" fill="#fff"/>
-<path d="M173 222q22 20 44-2" fill="none" stroke="#b85d64" stroke-width="6" stroke-linecap="round"/>
-<ellipse cx="117" cy="204" rx="16" ry="8" fill="#f49c9b" opacity=".55"/><ellipse cx="254" cy="204" rx="16" ry="8" fill="#f49c9b" opacity=".55"/>
-<!-- headset -->
-<path d="M87 171Q57 45 176 34q117-4 139 112" fill="none" stroke="url(#kmGold)" stroke-width="13"/>
-<rect x="68" y="145" width="35" height="65" rx="16" fill="#172b5e" stroke="url(#kmGold)" stroke-width="7"/>
-<rect x="278" y="135" width="35" height="65" rx="16" fill="#172b5e" stroke="url(#kmGold)" stroke-width="7"/>
-<path d="M86 215q-5 35 30 37" fill="none" stroke="#e8bd66" stroke-width="5"/>
-<!-- body and sailor jacket -->
-<path d="M131 291l-42 47 28 145q60 37 126 0l28-145-42-47-49 33z" fill="#fff0dc" stroke="#e4b65d" stroke-width="6"/>
-<path d="M132 292l-34 39 39 61 42-49 42 49 39-61-34-39-47 32z" fill="url(#kmDress)" stroke="url(#kmGold)" stroke-width="6"/>
-<path d="M176 323l-20 42 23 31 23-31-20-42" fill="#fff4dc"/>
-<path d="M179 391l-18 26 18 20 18-20z" fill="url(#kmGold)"/>
-<path d="M117 363l-24 95 38 18 20-87M240 363l24 95-38 18-20-87" fill="#263d84" stroke="url(#kmGold)" stroke-width="7"/>
-<path d="M122 478q56 28 112 0l-8 40H130z" fill="#1b2d68" stroke="#e5b34f" stroke-width="6"/>
-<!-- small K badge -->
-<circle cx="180" cy="462" r="17" fill="url(#kmGold)"/><text x="180" y="469" text-anchor="middle" font-size="22" font-family="Georgia" font-weight="bold" fill="#17264e">K</text>
-<!-- robot companion -->
-<g transform="translate(255 300)">
- <path d="M22 4v-20m0 0q-14-17-25-4" fill="none" stroke="#e9bd63" stroke-width="6" stroke-linecap="round"/>
- <rect x="-8" y="0" width="103" height="91" rx="30" fill="#f8fbff" stroke="url(#kmGold)" stroke-width="7"/>
- <rect x="8" y="18" width="71" height="43" rx="18" fill="#17294d"/>
- <path d="M28 38q8-13 16 0m13 0q8-13 16 0" fill="none" stroke="#75d9ff" stroke-width="6" stroke-linecap="round"/>
- <path d="M5 91l-16 20m96-20 17 20" fill="none" stroke="#e9bd63" stroke-width="10" stroke-linecap="round"/>
- <text x="43" y="83" text-anchor="middle" font-size="17" font-weight="bold" fill="#d9a744">K</text>
-</g>
-<path d="M288 257l9-19 9 19 19 9-19 9-9 19-9-19-19-9z" fill="#f4d27a"/>
-</svg></div>
+ <div class="dashboard-hero krestia-hero"><div class="krestia-hero-copy"><h2>KRESTIVA AI Dashboard</h2><p>全国24場・全12Rを対象に、予想・オッズ・結果の状況をまとめて確認。</p><span class="krestia-greeting">クレスティア「今日も一緒に確認しましょう！」</span></div><img class="krestia-mini" src="/static/03AEEE12-AB23-4401-8810-A4AEF4702F77.png" alt="KRESTIVA AI公式ナビゲーター・クレスティアと相棒ロボット" loading="eager"></div>
  <div class="dashboard-head"><div><h2 style="margin:0">本日の全体状況</h2><p class="muted" id="dashboardDate" style="margin:3px 0 0">データを読み込み中…</p></div><button type="button" class="secondary" id="dashboardRefreshButton" onclick="loadHomeDashboard(true)">状況を更新</button></div>
  <div class="dashboard-kpis">
   <div class="dashboard-kpi"><small>全レース台帳</small><strong id="dashboardRaces">—</strong></div>
