@@ -6,6 +6,7 @@ from fastapi.staticfiles import StaticFiles
 from pathlib import Path
 import json
 import logging
+import traceback
 import os
 import secrets
 import sqlite3
@@ -41,6 +42,7 @@ async def log_unhandled_api_exception(request, exc):
             "detail": "サーバー内部エラー",
             "error_type": type(exc).__name__,
             "error": str(exc)[:500],
+            "traceback": traceback.format_exc()[-5000:],
             "path": request.url.path,
         },
     )
