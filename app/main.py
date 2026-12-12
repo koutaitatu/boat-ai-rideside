@@ -3065,6 +3065,7 @@ def course_shadow_compare(
         "racer_number_sources":{"saved_prediction_snapshot":0,"unique_official_name_match":0,"same_day_official_k":0},
         "entry_course_sources":{"saved_prediction_snapshot":0,"same_day_official_k":0},
         "missing_boat_samples":[],
+        "rank_change_samples":[],
         "current":{"head_hits":0,"candidate_hits":0,"rideside_hits":0},
         "experimental":{"head_hits":0,"candidate_hits":0,"rideside_hits":0},
         "ranking_diagnostics":{
@@ -3183,6 +3184,44 @@ def course_shadow_compare(
             diag["experimental_only_candidate_hit"]+=int(experimental_candidate_hit and not current_candidate_hit)
             diag["current_only_rideside_hit"]+=int(current_rideside_hit and not experimental_rideside_hit)
             diag["experimental_only_rideside_hit"]+=int(experimental_rideside_hit and not current_rideside_hit)
+            if current_order!=experimental_order_boats and len(totals["rank_change_samples"])<60:
+                current_rank_by_boat={boat_no:index+1 for index,boat_no in enumerate(current_order)}
+                experimental_rank_by_boat={boat_no:index+1 for index,boat_no in enumerate(experimental_order_boats)}
+                actual_rank_by_boat={int(boat_no):index+1 for index,boat_no in enumerate(actual)}
+                evidence_by_boat={int(x["boat"]):x for x in experimental}
+                boat_changes=[]
+                for boat_no in range(1,7):
+                    item=evidence_by_boat[boat_no]
+                    course_evidence=item.get("experimental_course_evidence") or {}
+                    boat_changes.append({
+                        "boat_no":boat_no,
+                        "current_rank":current_rank_by_boat[boat_no],
+                        "experimental_rank":experimental_rank_by_boat[boat_no],
+                        "rank_delta":current_rank_by_boat[boat_no]-experimental_rank_by_boat[boat_no],
+                        "actual_finish":actual_rank_by_boat.get(boat_no),
+                        "entry_course_top3_rate":course_evidence.get("entry_course_top3_rate"),
+                        "entry_course_average_st":course_evidence.get("entry_course_average_st"),
+                        "entry_course_start_order":course_evidence.get("entry_course_start_order"),
+                        "experimental_score":item.get("experimental_score"),
+                        "base_score":item.get("score")
+                    })
+                totals["rank_change_samples"].append({
+                    "race_date":str(d),
+                    "venue_code":str(venue).zfill(2),
+                    "race_no":int(rn),
+                    "actual_order":[int(x) for x in actual[:3]],
+                    "current_order":current_order,
+                    "experimental_order":experimental_order_boats,
+                    "first_place_changed":current_order[0]!=experimental_order_boats[0],
+                    "top_two_members_changed":set(current_heads)!=set(experimental_heads),
+                    "current_head_hit":current_head_hit,
+                    "experimental_head_hit":experimental_head_hit,
+                    "current_candidate_hit":current_candidate_hit,
+                    "experimental_candidate_hit":experimental_candidate_hit,
+                    "current_rideside_hit":current_rideside_hit,
+                    "experimental_rideside_hit":experimental_rideside_hit,
+                    "boats":boat_changes
+                })
             for key,heads in (("current",current_heads),("experimental",experimental_heads)):
                 totals[key]["head_hits"]+=int(heads[0]==actual_head)
                 totals[key]["candidate_hits"]+=int(actual_head in heads)
