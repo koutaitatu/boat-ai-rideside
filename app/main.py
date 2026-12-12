@@ -238,6 +238,22 @@ async def _auto_prediction_worker():
                         f"場{venue_code}：{type(exc).__name__}: {str(exc)[:140]}"
                     )
 
+            # Reconcile any result payloads already saved before requesting more BOATERS pages.
+            # This repairs evaluations left pending after a restart or a transient DB/API failure.
+            try:
+                reconciliation = await asyncio.to_thread(
+                    provider.reconcile_saved_evaluations, date_key, 300
+                )
+                auto_prediction_status["saved_result_reconciliation"] = reconciliation
+            except Exception as exc:
+                auto_prediction_status["saved_result_reconciliation"] = {
+                    "error": f"{type(exc).__name__}: {str(exc)[:180]}"
+                }
+                logger.warning(
+                    "AUTO_SAVED_RESULT_RECONCILIATION_FAILED date=%s error=%s",
+                    date_key, str(exc)[:240]
+                )
+
             # Poll BOATERS only. Missing, blocked, or unparseable pages remain pending.
             try:
                 result_refresh = await provider.refresh_boaters_results(
