@@ -3411,9 +3411,22 @@ async function analyzeCore(skipDataRefresh=false){
  updateAiCreateProgress(70,'AI予想を計算中','選定した頭候補 '+selected.join('・')+'号艇で分析しています');
  const body={race:raceData(),heads:selected,odds:getOdds(),target_combined_odds:Number(document.getElementById('target').value||2)};
  aiAnalysisPhase='サーバーAI分析API通信';
- const r=await fetch('/api/analyze',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
- const data=await r.json();
- if(!r.ok)throw new Error(data.detail||'AI分析APIでエラーが発生しました');
+ let r;
+ try{
+  r=await fetch('/api/analyze',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),cache:'no-store'});
+ }catch(networkError){
+  aiAnalysisPhase='サーバーAI分析API接続';
+  throw new Error('APIへの通信に失敗しました：'+(networkError?.message||String(networkError)));
+ }
+ aiAnalysisPhase='サーバーAI分析API応答の解析';
+ const responseText=await r.text();
+ let data;
+ try{data=JSON.parse(responseText);}
+ catch(parseError){
+  const excerpt=String(responseText||'').replace(/\\s+/g,' ').slice(0,240);
+  throw new Error('API応答がJSONではありません（HTTP '+r.status+'）。応答：'+(excerpt||'本文なし'));
+ }
+ if(!r.ok)throw new Error('HTTP '+r.status+'：'+(data.detail||'AI分析APIでエラーが発生しました'));
  // Attach BOATERS AI scenario data as a separate reference, never as a fabricated KRESTIVA probability.
  aiAnalysisPhase='BOATERS AI参考データ取得';
  try{
