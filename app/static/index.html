@@ -2167,7 +2167,8 @@ async function changeHeadMode(){
   checks.forEach(x=>x.disabled=mode==='auto');
   if(mode==='manual'){stopAiPreviewAutoRefresh();document.getElementById('headStatus').textContent='手動選択モードです。好きな艇を選んでください。';return}
   try{
-    const ready=await ensureRaceDataLoaded(true);
+    aiAnalysisPhase='出走表・成績データ取得';
+   const ready=await ensureRaceDataLoaded(true);
     if(!ready){checks.forEach(x=>x.disabled=false);return}
     const selected=await chooseAiHeads();
     if(mode==='assist')checks.forEach(x=>x.disabled=false)
@@ -2563,6 +2564,7 @@ async function loadOdds(skipHeadSelection=false){
   currentOddsFresh=false;currentOddsCapturedAt=null;setOddsCapturedAt(null,'取得中');
   // Full-market odds contain all 120 combinations, so odds retrieval must not
   // depend on AI head selection. Keep chosen heads when present; otherwise use all six.
+  aiAnalysisPhase='頭候補・オッズ確認';
   const selected=getHeads();
   if(!selected.length)selected=[1,2,3,4,5,6];
   const watchVenue=Number(document.getElementById('venue').value);
@@ -3378,7 +3380,9 @@ function updateAiCreateProgress(percent,label,detail){
   createButton.setAttribute('aria-label',(label||'AI予想を処理中')+' '+value+'%');
  }
 }
+let aiAnalysisPhase='待機';
 async function analyzeCore(skipDataRefresh=false){
+  aiAnalysisPhase='レースデータ確認';
  const mode=document.getElementById('headMode').value;
  const namedNow=raceData().boats.filter(b=>String(b.racer||'').trim()).length;
  updateAiCreateProgress(10,'出走表・成績データを確認中',namedNow+'/6艇の選手データを確認しています');
