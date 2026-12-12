@@ -5568,9 +5568,12 @@ async function loadCourseShadowComparison(){
     '公式払戻・5,000円／28点：比較 '+Number(official.evaluated_races||0)+'レース',
     simRow('現行AI',official.current||{},Number(official.evaluated_races||0)),
     simRow('実験AI（コース情報モデル）',official.course_model||{},Number(official.evaluated_races||0)),
-    '締切前オッズ・5,000円／28点：比較 '+Number(odds.evaluated_races||0)+'レース（T-5分 '+Number(odds.used_t5||0)+'／T-10分 '+Number(odds.used_t10||0)+'）',
+    simRow('改善実験AI（上位6点）',official.focused_model||{},Number(official.evaluated_races||0)),
+    '締切前オッズ・5,000円：比較 '+Number(odds.evaluated_races||0)+'レース（T-5分 '+Number(odds.used_t5||0)+'／T-10分 '+Number(odds.used_t10||0)+'）',
     simRow('現行AI',odds.current||{},Number(odds.evaluated_races||0)),
     simRow('実験AI（コース情報モデル）',odds.course_model||{},Number(odds.evaluated_races||0)),
+    simRow('改善実験AI（上位6点）',odds.focused_model||{},Number(odds.evaluated_races||0)),
+    '改善実験AIはコース情報モデルの順位順で上位6点を選択。',
     '配分：'+(odds.allocation_rule||official.allocation_rule||'保存済みの比較条件を使用'),
     '※公式払戻シミュレーションと締切前オッズシミュレーションは理論値です。実購入の収支ではありません。'
    );
