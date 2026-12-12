@@ -60,22 +60,27 @@
       var aiVenue=aiVenueMap[aiDataMatch[1]];
       if(!aiVenue){alert("BOATERSのAI展開画面から競艇場を特定できません。");return;}
       var aiDate=aiDataMatch[2]+aiDataMatch[3]+aiDataMatch[4],aiRace=Number(aiDataMatch[5]);
-      var aiText=(document.body.innerText||"").replace(/\s+/g," ");
-      var aiPattern=/([1-6])\s*が\s*[「『]([^」』]+)[」』]\s*の確率\s*今レース\s*(\d+(?:\.\d+)?)\s*%\s*場平均\s*(\d+(?:\.\d+)?)\s*%/g;
-      var aiEvents=[],aiMatch;
-      while((aiMatch=aiPattern.exec(aiText))!==null){
-        aiEvents.push({boat:Number(aiMatch[1]),method:aiMatch[2].trim(),probability:Number(aiMatch[3]),venue_average:Number(aiMatch[4])});
+      if(window.__boatAiEscapeTimer){clearInterval(window.__boatAiEscapeTimer);window.__boatAiEscapeTimer=null;if(window.__boatAiEscapeBadge)window.__boatAiEscapeBadge.remove();alert("BOATERS AI自動送信を停止しました。");return;}
+      var badge=document.createElement("div");badge.id="boatAiEscapeAutoBadge";badge.style.cssText="position:fixed;z-index:2147483647;top:12px;left:10px;right:10px;padding:12px 14px;border-radius:12px;background:#123b66;color:white;font:600 13px -apple-system,sans-serif;box-shadow:0 3px 14px #0005";
+      (document.body||document.documentElement).appendChild(badge);window.__boatAiEscapeBadge=badge;
+      var lastSignature="",busy=false,success=false;
+      function readAndSend(){
+        if(busy||success)return;
+        var aiText=(document.body.innerText||"").replace(/\s+/g," ");
+        var aiPattern=/([1-6])\s*が\s*[「『]([^」』]+)[」』]\s*の確率\s*今レース\s*(\d+(?:\.\d+)?)\s*%\s*場平均\s*(\d+(?:\.\d+)?)\s*%/g;
+        var aiEvents=[],aiMatch;
+        while((aiMatch=aiPattern.exec(aiText))!==null)aiEvents.push({boat:Number(aiMatch[1]),method:aiMatch[2].trim(),probability:Number(aiMatch[3]),venue_average:Number(aiMatch[4])});
+        if(!aiEvents.length){badge.textContent="BOATERS AI待機中：展開予想の「今レース・場平均」を確認中（30秒ごと）";return;}
+        var signature=JSON.stringify(aiEvents);if(signature===lastSignature){badge.textContent="BOATERS AI送信済み："+aiEvents.length+"項目";return;}
+        busy=true;badge.textContent="BOATERS AI取得・KRESTIVA AIへ送信中…";
+        fetch("https://boat-ai-rideside.onrender.com/api/boaters-ai/safari-import",{method:"POST",mode:"cors",headers:{"Content-Type":"text/plain;charset=UTF-8"},body:JSON.stringify({date:aiDate,venue:aiVenue,race_no:aiRace,events:aiEvents,source_url:location.href})})
+          .then(async function(response){var body={};try{body=await response.json();}catch(e){}if(!response.ok)throw new Error("サーバーHTTP "+response.status+(body.detail?"："+body.detail:""));return body;})
+          .then(function(data){if(!data.accepted)throw new Error("サーバーがAI確率を受理しませんでした");lastSignature=signature;success=true;badge.textContent="✓ KRESTIVA AIへ保存済み："+aiEvents.map(function(x){return x.boat+"号艇 "+x.method+" "+x.probability+"%";}).join(" ／ ");})
+          .catch(function(error){badge.textContent="送信エラー："+error.message+"。30秒後に再試行します。";})
+          .finally(function(){busy=false;});
       }
-      if(!aiEvents.length){
-        alert("AI展開予想の「今レース」「場平均」の確率を読み取れませんでした。BOATERSの「連対率・展開」タブでAI展開予想が表示されているか確認してください。");
-        return;
-      }
-      fetch("https://boat-ai-rideside.onrender.com/api/boaters-ai/safari-import",{
-        method:"POST",mode:"cors",headers:{"Content-Type":"text/plain;charset=UTF-8"},
-        body:JSON.stringify({date:aiDate,venue:aiVenue,race_no:aiRace,events:aiEvents,source_url:location.href})
-      }).then(async function(response){var body={};try{body=await response.json();}catch(e){}if(!response.ok)throw new Error("サーバーHTTP "+response.status+(body.detail?"："+body.detail:""));return body;})
-      .then(function(data){if(!data.accepted)throw new Error("サーバーがAI確率を受理しませんでした");alert("BOATERS AI展開予想をKRESTIVA AIへ送信しました。\n"+aiEvents.map(function(x){return x.boat+"号艇 "+x.method+" "+x.probability+"%";}).join(" ／ "));})
-      .catch(function(error){alert("BOATERS AI確率の送信に失敗しました："+error.message);});
+      readAndSend();window.__boatAiEscapeTimer=setInterval(readAndSend,30000);
+      alert("BOATERS AI自動送信を開始しました。公開されるまで30秒ごとに確認し、KRESTIVA AIへ保存します。ページを開いたままにしてください。停止する場合は同じお気に入りをもう一度実行してください。");
       return;
     }
     var isBoaters=/^\/race\/[^/]+\/\d{4}-\d{2}-\d{2}\/\d{1,2}R\/odds\/?$/.test(path);
