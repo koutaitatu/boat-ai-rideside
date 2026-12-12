@@ -1756,6 +1756,37 @@ async function showRaceResult(race){
   const order=document.createElement('p');order.style.fontWeight='700';
   order.textContent='BOATERSの着順を取得中…';
   panel.append(order);
+  const receiveButton=document.createElement('button');receiveButton.type='button';receiveButton.className='primary';receiveButton.textContent='BOATERS結果を受信';receiveButton.style.cssText='width:100%;margin:8px 0;padding:13px;font-weight:800';
+  const receiveStatus=document.createElement('div');receiveStatus.className='muted';receiveStatus.setAttribute('aria-live','polite');
+  receiveButton.addEventListener('click',async()=>{
+    receiveButton.disabled=true;receiveButton.textContent='BOATERS結果を取得中…';receiveStatus.textContent='確定着順・公式払戻・28点照合を確認しています。';
+    try{
+      const date=selectedRaceDate(),venue=document.getElementById('venue').value;
+      const res=await fetch('/api/result/receive/'+date+'/'+encodeURIComponent(venue)+'/'+race.race_no,{method:'POST'});
+      const data=await res.json();if(!res.ok)throw new Error(data.detail||'受信に失敗しました');
+      receiveStatus.textContent=JSON.stringify(data,null,2);
+      if(data.confirmed){
+        order.textContent='着順：'+data.finish_order.join(' - ')+'（BOATERS確定）';
+        payoutBox.textContent='3連単 '+data.winning_combination+' ／ 公式払戻 '+Number(data.payout_per_100).toLocaleString('ja-JP')+'円／100円';
+        source.textContent='出典：BOATERS｜取得日時 '+data.received_at;
+        if(data.simulation_5000){
+          const sim=data.simulation_5000;
+          const line=document.createElement('p');line.style.fontWeight='800';
+          line.textContent='28点・5,000円検証：'+(sim.hit?'的中':'不的中')+'｜払戻 '+sim.payout.toLocaleString('ja-JP')+'円｜収支 '+(sim.net>=0?'+':'')+sim.net.toLocaleString('ja-JP')+'円｜回収率 '+sim.roi+'%';
+          panel.append(line);
+        }else{
+          const line=document.createElement('p');line.textContent='28点の保存買い目が未確認（取得点数 '+data.ticket_count+'点）。5,000円検証は未確定です。';panel.append(line);
+        }
+        if(data.actual_settlement?.settled){
+          const line=document.createElement('p');line.textContent='実購入精算：購入 '+data.actual_settlement.stake.toLocaleString('ja-JP')+'円／払戻 '+data.actual_settlement.payout.toLocaleString('ja-JP')+'円／収支 '+(data.actual_settlement.net>=0?'+':'')+data.actual_settlement.net.toLocaleString('ja-JP')+'円／回収率 '+data.actual_settlement.roi+'%';panel.append(line);
+        }
+      }else{
+        receiveStatus.textContent=data.message+'｜未確定のまま保存していません。';
+        receiveButton.disabled=false;receiveButton.textContent='BOATERS結果を再取得';
+      }
+    }catch(error){receiveStatus.textContent='取得できませんでした：'+error.message+'｜未確定のままです。';receiveButton.disabled=false;receiveButton.textContent='BOATERS結果を再取得';}
+  });
+  panel.append(receiveButton,receiveStatus);
   const payoutBox=document.createElement('div');payoutBox.style.marginTop='10px';payoutBox.textContent='3連単払戻・人気を取得中…';panel.append(payoutBox);
   const source=document.createElement('p');source.className='muted';source.textContent='出典：BOATERS結果ページ（取得確認後に表示）';panel.append(source);
   const card=document.querySelector('.daily-race[data-race="'+race.race_no+'"]');
