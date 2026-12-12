@@ -1175,9 +1175,15 @@ async def receive_boaters_result(race_date: str, venue: str, race_no: int):
                 saved_payload = json.loads(saved[0] or "{}")
                 saved_entries = ((saved_payload.get("payouts") or {}).get("trifecta") or [])
                 saved_finish = saved_payload.get("finish_order")
-                if isinstance(saved_finish, list) and len(saved_finish) >= 3 and any(
-                    isinstance(x, dict) for x in saved_entries
-                ):
+                saved_trifecta = next((x for x in saved_entries if isinstance(x, dict)), None)
+                # Safari imports store the confirmed trifecta combination rather
+                # than a separate finish_order array. The combination itself is
+                # the official 1st-2nd-3rd order and can safely restore it.
+                if (not isinstance(saved_finish, list) or len(saved_finish) < 3) and saved_trifecta:
+                    saved_combo = str(saved_trifecta.get("combination") or "").replace("－", "-").replace("−", "-").replace(" ", "")
+                    if re.fullmatch(r"[1-6]-[1-6]-[1-6]", saved_combo) and len(set(saved_combo.split("-"))) == 3:
+                        saved_finish = [int(x) for x in saved_combo.split("-")]
+                if isinstance(saved_finish, list) and len(saved_finish) >= 3 and saved_trifecta:
                     payload = saved_payload
                     entries = saved_entries
                     finish = saved_finish
