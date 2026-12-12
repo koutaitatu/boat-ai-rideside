@@ -3426,7 +3426,10 @@ async function analyzeCore(skipDataRefresh=false){
   const excerpt=String(responseText||'').replace(/\\s+/g,' ').slice(0,240);
   throw new Error('API応答がJSONではありません（HTTP '+r.status+'）。応答：'+(excerpt||'本文なし'));
  }
- if(!r.ok)throw new Error('HTTP '+r.status+'：'+(data.detail||'AI分析APIでエラーが発生しました'));
+ if(!r.ok){
+  const serverDetail=[data.error_type,data.error].filter(Boolean).join('：');
+  throw new Error('HTTP '+r.status+'：'+(serverDetail||data.detail||'AI分析APIでエラーが発生しました'));
+ }
  // Attach BOATERS AI scenario data as a separate reference, never as a fabricated KRESTIVA probability.
  aiAnalysisPhase='BOATERS AI参考データ取得';
  try{
