@@ -91,9 +91,9 @@
           rows.slice(headerIndex+1).forEach(function(row){
             var cells=Array.prototype.slice.call(row.querySelectorAll("td,th,[role='cell'],[role='gridcell']"));
             if(cells.length<3)return;
-            var boatMatch=(cells[0].innerText||cells[0].textContent||"").trim().match(/^[1-6]$/);
+            var boatMatch=(cells[0].innerText||cells[0].textContent||"").trim().match(/^([1-6])(?:\s|$)/);
             if(!boatMatch)return;
-            var item={boat:Number(boatMatch[0])};
+            var item={boat:Number(boatMatch[1])};
             Object.keys(indexes).forEach(function(key){
               var cell=cells[indexes[key]];
               if(!cell)return;
