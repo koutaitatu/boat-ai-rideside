@@ -5551,6 +5551,32 @@ async function loadCourseShadowComparison(){
   const pct=v=>v==null?'—':Number(v).toFixed(1)+'%';
   const cur=data.current||{},exp=data.experimental||{};
   const delta=(key)=>cur[key+'_hit_rate']==null||exp[key+'_hit_rate']==null?'—':(exp[key+'_hit_rate']-cur[key+'_hit_rate']>0?'+':'')+(exp[key+'_hit_rate']-cur[key+'_hit_rate']).toFixed(1)+'pt';
+  // Append the existing all-time AI duel simulations to this date-specific
+  // shadow report. Keep their population clearly separated from the selected date.
+  const duelLines=[];
+  try{
+   const duelResponse=await fetch('/api/verification/ai-duel',{cache:'no-store'});
+   const duel=await duelResponse.json();
+   if(!duelResponse.ok||duel.enabled===false)throw new Error(duel.error||'累計対決データを取得できません');
+   const yen=v=>'¥'+Number(v||0).toLocaleString('ja-JP');
+   const simRow=(label,v,n)=>label+'：的中 '+Number(v?.hits||0)+'/'+n+'（'+pct(v?.hit_rate)+'）／購入 '+yen(v?.stake)+'／払戻 '+yen(v?.payout)+'／収支 '+(Number(v?.net)>=0?'+':'')+yen(v?.net)+'／回収率 '+pct(v?.roi)+'／トリガミ '+Number(v?.torigami||0)+'件';
+   const official=duel.ticket_simulation||{};
+   const odds=duel.odds_simulation||{};
+   duelLines.push(
+    '',
+    '【累計・買い目収支比較（全期間／選択日とは別集計）】',
+    '公式払戻・5,000円／28点：比較 '+Number(official.evaluated_races||0)+'レース',
+    simRow('現行AI',official.current||{},Number(official.evaluated_races||0)),
+    simRow('実験AI（コース情報モデル）',official.course_model||{},Number(official.evaluated_races||0)),
+    '締切前オッズ・5,000円／28点：比較 '+Number(odds.evaluated_races||0)+'レース（T-5分 '+Number(odds.used_t5||0)+'／T-10分 '+Number(odds.used_t10||0)+'）',
+    simRow('現行AI',odds.current||{},Number(odds.evaluated_races||0)),
+    simRow('実験AI（コース情報モデル）',odds.course_model||{},Number(odds.evaluated_races||0)),
+    '配分：'+(odds.allocation_rule||official.allocation_rule||'保存済みの比較条件を使用'),
+    '※公式払戻シミュレーションと締切前オッズシミュレーションは理論値です。実購入の収支ではありません。'
+   );
+  }catch(duelError){
+   duelLines.push('','【累計・買い目収支比較】取得できません：'+(duelError?.message||String(duelError)));
+  }
   const lines=[
    '【'+selectedDate+' 現行AI vs 実験AI】',
    '保存予想・結果の評価対象：'+Number(data.evaluated_races||0)+'レース',
@@ -5587,6 +5613,7 @@ async function loadCourseShadowComparison(){
    '',
    '【順位変動レース一覧】（最大60レース）',
    ...(data.rank_change_samples||[]).map(x=>'場'+x.venue_code+' '+x.race_no+'R：現行 '+x.current_order.join('-')+' → 実験 '+x.experimental_order.join('-')+'／結果 '+x.actual_order.join('-')+'／'+(x.first_place_changed?'1位変更':'1位同じ')+'／'+(x.top_two_members_changed?'上位2艇変更':'上位2艇同じ')),
+   ...duelLines,
    '',
    '【比較条件】',
    data.method||'対象レースより前の公式Kファイル履歴を使用。',
