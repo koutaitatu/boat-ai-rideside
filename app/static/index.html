@@ -4004,6 +4004,7 @@ async function refreshFundOdds(){
     }
    });
    const count=Object.keys(valid).length;
+   const coverage=Math.round(count/120*100);
    const closing=data.odds_phase==='closing'||data.freshness==='closing';
    let historical=data.historical===true||data.freshness==='historical';
    const age=Number(data.age_seconds);
@@ -4085,6 +4086,7 @@ async function refreshFundOdds(){
    return true;
  }catch(error){
    setFundOddsAutoStatus('オッズ自動更新に失敗：'+(error?.message||String(error))+'。既存値は変更していません。','warn');
+   scheduleFundOddsRetry(error?.message||String(error));
    return false;
  }finally{
    fundOddsFetchInProgress=false;
