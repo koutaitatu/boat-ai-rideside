@@ -38,17 +38,26 @@ async def _run_finished_results_import(date):
     try:
         target = date or datetime.now(_AUTO_TZ).strftime("%Y%m%d")
         provider._finished_results_import_status.update({
-            "running": True, "percent": 5, "stage": "BOATERS結果取得",
-            "message": "BOATERSの確定結果だけを確認しています。"
+            "running": True, "percent": 5, "stage": "保存済み結果の照合",
+            "message": "DBに保存済みの確定結果を、競艇場コードを統一して予想と照合しています。"
+        })
+        reconciliation = await asyncio.to_thread(
+            provider.reconcile_saved_evaluations, target, 300
+        )
+        provider._finished_results_import_status.update({
+            "running": True, "percent": 35, "stage": "BOATERS結果取得",
+            "message": "未照合・未取得の確定結果をBOATERSで確認しています。",
+            "saved_result_reconciliation": reconciliation
         })
         result = await provider.refresh_boaters_results(limit=50, race_date=target)
+        result["saved_result_reconciliation"] = reconciliation
         provider._finished_results_import_status.update({
             "running": False, "percent": 100, "stage": "完了",
-            "message": "BOATERS結果の確認が完了しました。未取得分は未確定のままです。",
+            "message": "保存済み結果の再照合とBOATERS結果の確認が完了しました。未取得分は未確定のままです。",
             "result": result, "error": None, "source": "BOATERS"
         })
     except Exception as exc:
-        provider._finished_results_import_status.update({"running": False, "stage": "エラー", "message": "BOATERS結果の取得・保存に失敗しました。", "error": str(exc)[:300]})
+        provider._finished_results_import_status.update({"running": False, "percent": 100, "stage": "エラー", "message": "結果の再照合・取得に失敗しました。", "error": str(exc)[:300]})
 
 
 _AUTO_TZ = ZoneInfo("Asia/Tokyo")
