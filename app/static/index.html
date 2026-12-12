@@ -1491,7 +1491,7 @@ function switchMainTab(name){
     if(fundSignalNode){
       if(fundSignal&&String(lastRideSideFundData.venue).padStart(2,"0")===selectedVenue.padStart(2,"0")&&String(lastRideSideFundData.race_date||selectedDate).replaceAll("-","")===selectedDate.replaceAll("-","").replaceAll("-","")&&Number(lastRideSideFundData.race_no)===Number(selectedRace)){
         const label=fundSignal.tier==="S"?"Sランク｜厚張り候補":fundSignal.tier==="A"?"Aランク｜通常ベット候補":fundSignal.tier==="見送り"?"見送り候補":"判定保留";
-        fundSignalNode.textContent="厚張り判定："+label+"。"+(fundSignal.reason||"")+(fundSignal.budget_policy||"");
+        fundSignalNode.textContent="厚張り判定："+label+"。"+(fundSignal.reason||"")+(fundSignal.budget_policy||"")+(fundSignal.tier==="S"?" 対象："+(fundSignal.stake_tickets||[]).map(x=>x.ticket).join("／"):"");
         fundSignalNode.style.borderColor=fundSignal.tier==="S"?"#86c99e":fundSignal.tier==="見送り"?"#efb2b2":"#dbe3ef";
       }else{
         fundSignalNode.textContent="現在選択中のレースとAI予想が一致していません。レース画面で同じ日付・競艇場・レースのAI予想を作成してください。";
@@ -3192,7 +3192,14 @@ function renderAnalysis(data){
  const stakeChecks=document.createElement('div');stakeChecks.style.cssText='display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin:9px 0';
  [['買い目オッズ全点',stake.all_odds_complete],['展示・ST各6艇',stake.evidence_complete],['頭候補AI上位2艇',stake.selected_heads_top_two],['AI1位艇の展示/ST上位2位',stake.top_head_live_support]].forEach(([label,ok])=>{const item=document.createElement('div');item.style.cssText='padding:9px;border:1px solid #dbe3ef;border-radius:9px;background:#f8fafc;font-size:12px';item.textContent=(ok?'✓ ':'× ')+label;stakeChecks.append(item)});
  stakePanel.append(stakeChecks);
- const stakeNote=document.createElement('p');stakeNote.className='muted';stakeNote.textContent='Sランクは全条件を満たしたレースのみ。Aランクは通常扱い、保留・見送りは厚張りしません。暫定スコアは的中確率ではありません。基準予算は1レース5,000円で、判定だけを理由に自動増額しません。';stakePanel.append(stakeNote);root.append(stakePanel);
+ if(stake.tier==='S'&&Array.isArray(stake.stake_tickets)){
+  const sixTitle=document.createElement('h4');sixTitle.textContent='厚張り対象トップ6（合計5,000円）';stakePanel.append(sixTitle);
+  const sixList=document.createElement('div');sixList.className='ticket-list';
+  stake.stake_tickets.forEach(item=>{const row=document.createElement('div');row.className='ticket-item';row.innerHTML='<strong>'+escHtml(item.rank+'位 '+item.ticket)+'</strong><span>'+Number(item.odds).toFixed(1)+'倍<br><small>'+Number(item.stake_yen).toLocaleString('ja-JP')+'円</small></span>';sixList.append(row)});
+  stakePanel.append(sixList);
+  const sixOdds=document.createElement('p');sixOdds.className='muted';sixOdds.textContent='6点だけの合成オッズ：'+(stake.six_ticket_combined_odds==null?'算出不可':Number(stake.six_ticket_combined_odds).toFixed(2)+'倍')+'。順位はAI相対スコア順で、的中確率ではありません。';stakePanel.append(sixOdds);
+ }
+ const stakeNote=document.createElement('p');stakeNote.className='muted';stakeNote.textContent='28点全体の合成オッズが1.50倍以下なら、AI買い目優先順位トップ6を選択。6点合計5,000円（上位2点各900円、残り4点各800円）。展示/ST各6艇と全点オッズが必要です。順位は的中確率ではありません。';stakePanel.append(stakeNote);root.append(stakePanel);
  const evidence=Array.isArray(data.head_evidence)?data.head_evidence:[];
  if(evidence.length){
   const panel=document.createElement('section');panel.className='head-evidence';
