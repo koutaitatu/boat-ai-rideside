@@ -113,6 +113,10 @@ body.venue-picker-open{overflow:hidden}
 .dashboard-progress-meta{font-size:11px;color:#64748b;line-height:1.5}
 .dashboard-venue-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin-top:10px}
 .dashboard-venue{border:1px solid #dce4ef;border-radius:9px;padding:9px;background:#fff;font-size:12px;line-height:1.5;min-width:0}
+.dashboard-venue.is-active{background:linear-gradient(145deg,#ecfdf3 0%,#f5fff8 100%);border:2px solid #16a34a;box-shadow:0 0 0 2px rgba(22,163,74,.12),0 4px 12px rgba(22,163,74,.10)}
+.dashboard-venue.is-active:before{content:"● 開催中";display:inline-flex;align-items:center;margin:-1px 0 6px;padding:3px 8px;border-radius:999px;background:#16a34a;color:#fff;font-size:10px;font-weight:900;letter-spacing:.03em}
+.dashboard-venue.is-active strong{color:#166534}
+.dashboard-venue.is-active small{color:#3f6650}
 .dashboard-venue strong{display:block;color:#123b78;font-size:13px}
 .dashboard-venue small{display:block;color:#64748b;overflow-wrap:anywhere}
 .dashboard-section-title{font-size:16px;margin:18px 0 8px}
@@ -1290,7 +1294,7 @@ async function loadHomeDashboard(force=false){
     const allResults=samples.length>0&&samples.every(x=>x.has_result);
     const allPast=samples.length>0&&samples.every(x=>x.has_result||x.classification==='締切経過');
     const state=venueStatus==='終了'?(allResults?'終了・結果確認済み':allPast?'終了・締切経過':'終了・一部確認'):venueStatus==='開催中'?'開催中':venueStatus==='未開催'?'未開催':!inventory?'未確認':venueStatus;
-    const card=document.createElement('div');card.className='dashboard-venue';
+    const card=document.createElement('div');card.className='dashboard-venue'+(venueStatus==='開催中'?' is-active':'');
     const title=document.createElement('strong');title.textContent=String(code).padStart(2,'0')+' '+name+' · '+state;
     const detail=document.createElement('small');
     const inventoryDetail=inventory?('番組 '+Number(inventory.race_count||0)+'R／結果 '+Number(inventory.result_count||0)+'R'+(inventory.current_race?'／次 '+inventory.current_race+'R '+(inventory.current_deadline||''):'／次の締切なし')):'';
