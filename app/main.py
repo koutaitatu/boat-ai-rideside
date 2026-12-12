@@ -353,7 +353,8 @@ def _build_feature_evidence(race, ranking):
         "local_top2_rate", "local_top3_rate",
         "motor_top2_rate", "motor_top3_rate",
         "boat_top2_rate", "boat_top3_rate",
-        "course_win_rate", "exhibition_time", "start_timing", "course_number",
+        "course_win_rate", "entry_course_win_rate", "entry_course_win_starts",
+        "exhibition_time", "start_timing", "course_number",
         "weight", "weight_adjustment", "tilt_adjustment",
         "entry_course_top3_rate", "entry_course_average_st", "entry_course_start_order",
     )
@@ -1272,27 +1273,29 @@ def analyze(req: AnalyzeRequest):
     # Independent inside-escape signal; informational only, never a gate for the six-ticket S tier.
     inside_boat = by_boat.get(1)
     inside_course_win_rate = (
-        float(inside_boat.course_win_rate)
-        if inside_boat is not None and inside_boat.course_win_rate is not None and float(inside_boat.course_win_rate) > 0
+        float(inside_boat.entry_course_win_rate)
+        if inside_boat is not None and inside_boat.entry_course_win_rate is not None
         else None
     )
+    inside_course_win_starts = int(inside_boat.entry_course_win_starts or 0) if inside_boat is not None else 0
     inside_escape_checks = {
         "ai_top_two": ranking_position.get(1) is not None and ranking_position.get(1) <= 2,
-        "course_win_rate_50_plus": inside_course_win_rate is not None and inside_course_win_rate >= 50,
+        "course_win_rate_50_plus": inside_course_win_rate is not None and inside_course_win_starts >= 3 and inside_course_win_rate >= 50,
         "exhibition_top_three": exhibition_rank.get(1) is not None and exhibition_rank.get(1) <= 3,
         "st_top_three": st_rank.get(1) is not None and st_rank.get(1) <= 3,
     }
     inside_escape_signal = {
         "candidate": all(inside_escape_checks.values()),
-        "course_win_rate_available": inside_course_win_rate is not None,
+        "course_win_rate_available": inside_course_win_rate is not None and inside_course_win_starts >= 3,
+        "course_win_rate_starts": inside_course_win_starts,
         "checks": inside_escape_checks,
         "boat": 1,
         "course_win_rate": inside_course_win_rate,
         "overall_rank": ranking_position.get(1),
         "exhibition_rank": exhibition_rank.get(1),
         "start_rank": st_rank.get(1),
-        "label": "イン逃げ候補" if all(inside_escape_checks.values()) else ("コース勝率データ未取得" if inside_course_win_rate is None else "イン逃げ条件未達"),
-        "note": "1号艇AI順位2位以内・コース勝率50%以上・展示3位以内・有効ST3位以内。コース勝率が未取得の場合は0%とみなさず、データ不足として扱います。厚張り判定とは独立した参考指標です。",
+        "label": "イン逃げ候補" if all(inside_escape_checks.values()) else ("1コース実績データ不足" if inside_course_win_rate is None or inside_course_win_starts < 3 else "イン逃げ条件未達"),
+        "note": "過去183日間の公式Kファイル等の実績から集計した1コース1着率を使用。3走未満はデータ不足として扱います。1号艇AI順位2位以内・1コース勝率50%以上・展示3位以内・有効ST3位以内。厚張り判定とは独立した参考指標です。",
     }
     # Independent 1号艇逃げシナリオ: rank its own 1-head RIDE SIDE ticket set.
     inside_escape_candidates = candidate_tickets([1])
