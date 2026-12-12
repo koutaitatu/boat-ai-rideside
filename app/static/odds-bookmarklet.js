@@ -420,15 +420,8 @@
 
         sendCurrent(document).then(function(){
       window.__boatAiOddsTimer=setInterval(function(){pollFreshPage();},30000);
-      if(openKrestivaImmediately()){
-        appLink.textContent="KRESTIVA AIを別タブで自動で開きました";
-        appLink.style.background="#16a34a";
-        appLink.style.color="#ffffff";
-        badge.textContent="KRESTIVA AI：120/120点送信・DB保存確認済み。別タブを開きました。";
-        alert("最新120/120点を送信・保存しました。KRESTIVA AIを別タブで自動的に開きました。BOATERSタブは残しておいてください。30秒ごとの更新はBOATERSタブが動作中の場合のみ続きます。");
-      }else{
-        alert("最新120/120点を送信しました。Safariが自動タブを許可しなかったため、画面上部の黄色い「KRESTIVA AIを別タブで開く」ボタンを押してください。");
-      }
+      badge.textContent="KRESTIVA AI：120/120点送信・DB保存確認済み。現在のBOATERSタブに留まります。";
+      alert("最新120/120点を送信・保存しました。別タブは開きません。");
     }).catch(function(e){
       badge.textContent="KRESTIVA AI：送信開始できません "+e.message;
       alert("オッズ取込失敗："+e.message);
