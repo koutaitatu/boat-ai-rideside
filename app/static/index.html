@@ -1757,7 +1757,7 @@ async function showRaceResult(race){
   order.textContent=race.actual_order&&race.actual_order.length>=3?'着順：'+race.actual_order.join(' - ')+'（艇番）':'着順データを確認中…';
   panel.append(order);
   const payoutBox=document.createElement('div');payoutBox.style.marginTop='10px';payoutBox.textContent='3連単払戻・人気を取得中…';panel.append(payoutBox);
-  const source=document.createElement('p');source.className='muted';source.append('出典：');const sourceLink=document.createElement('a');sourceLink.href='https://boatrace-db.jp/';sourceLink.target='_blank';sourceLink.rel='noopener';sourceLink.textContent='艇愛ボートレースDB';source.append(sourceLink,'（公式競走成績ファイル由来）');panel.append(source);
+  const source=document.createElement('p');source.className='muted';source.textContent='出典：BOATERS結果ページ（取得確認後に表示）';panel.append(source);
   const card=document.querySelector('.daily-race[data-race="'+race.race_no+'"]');
   card.append(panel);panel.scrollIntoView({behavior:'smooth',block:'nearest'});
   try{
@@ -1795,9 +1795,16 @@ async function showRaceResult(race){
     }else{
       payoutBox.textContent='3連単の払戻・人気データは見つかりませんでした。データ更新後に再確認してください。';
     }
-    if(!race.actual_order&&data.result?.finish){
-      const finish=[...data.result.finish].sort((a,b)=>(a.place||99)-(b.place||99)).map(x=>x.lane).filter(Boolean);
-      if(finish.length>=3)order.textContent='着順：'+finish.join(' - ')+'（艇番）';
+    const boatersOrder=Array.isArray(data.finish_order)?data.finish_order:[];
+    if(boatersOrder.length>=3){
+      order.textContent='着順：'+boatersOrder.join(' - ')+'（BOATERS取得）';
+    }else if(!race.actual_order){
+      order.textContent='BOATERSの着順は未取得です。他の取得元で補完していません。';
+    }
+    source.textContent='出典：'+(data.source||'BOATERS結果ページ')+(data.warning?'｜'+data.warning:'');
+    if(data.source_url){
+      source.textContent+=' ';
+      const link=document.createElement('a');link.href=data.source_url;link.target='_blank';link.rel='noopener';link.textContent='BOATERSを開く';source.append(link);
     }
     const details=document.createElement('details');const summary=document.createElement('summary');summary.textContent='取得した結果データを表示';details.append(summary);
     const pre=document.createElement('pre');pre.style.whiteSpace='pre-wrap';pre.style.overflowWrap='anywhere';pre.style.fontSize='12px';pre.textContent=JSON.stringify(data,null,2);details.append(pre);panel.append(details);
