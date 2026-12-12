@@ -1290,11 +1290,11 @@ def analyze(req: AnalyzeRequest):
     inside_escape_priority.sort(key=lambda item: (-item["priority_score"], item["ticket"]))
     inside_escape_top_six = [
         {**row, "rank": index + 1}
-        for index, row in enumerate([row for row in inside_escape_priority if row["odds_available"]][:6])
+        for index, row in enumerate(inside_escape_priority[:6])
     ]
     inside_escape_combined = (
         round(combined_odds({row["ticket"]: row["odds"] for row in inside_escape_top_six}), 4)
-        if len(inside_escape_top_six) == 6 else None
+        if len(inside_escape_top_six) == 6 and all(row["odds_available"] for row in inside_escape_top_six) else None
     )
     inside_escape_signal.update({
         "top_tickets": inside_escape_top_six,
