@@ -2805,8 +2805,10 @@ async function loadOdds(skipHeadSelection=false){
       try{
         const phaseResponse=await fetch('/api/odds/safari-import/'+venue+'/'+raceNo+'?'+params.toString(),{cache:'no-store'});
         const phaseData=await phaseResponse.json();
-        const phaseCount=Object.keys(phaseData.all_odds||phaseData.odds||{}).length;
-        if(phaseResponse.ok&&phaseData.available&&(phaseData.odds_phase==='closing'||phaseData.freshness==='closing')&&phaseCount===120){
+        const phaseOdds=phaseData.all_odds||phaseData.odds||{};
+        const phaseCount=Object.keys(phaseOdds).length;
+        const phaseExpected=expectedTrifectaCount(phaseData.scratched_boats);
+        if(phaseResponse.ok&&phaseData.available&&(phaseData.odds_phase==='closing'||phaseData.freshness==='closing')&&phaseCount===phaseExpected){
           data=phaseData;
           currentOddsFresh=false;
           currentOddsCapturedAt=phaseData.captured_at||phaseData.fetched_at||null;
@@ -3851,13 +3853,14 @@ async function importRideSideToFunds(unifiedSelection=null){
    const closingSnapshot=oddsCheck.odds_phase==='closing'||oddsCheck.freshness==='closing';
    const oddsMap=oddsCheck.all_odds&&typeof oddsCheck.all_odds==='object'?oddsCheck.all_odds:(oddsCheck.odds&&typeof oddsCheck.odds==='object'?oddsCheck.odds:{});
    const completeCount=Object.keys(oddsMap).filter(ticket=>/^([1-6])-([1-6])-([1-6])$/.test(ticket)&&new Set(ticket.split('-')).size===3&&Number.isFinite(Number(oddsMap[ticket]))&&Number(oddsMap[ticket])>=1).length;
-   const completeSnapshot=oddsResponse.ok&&oddsCheck.available&&Number(oddsCheck.official_total_count)===120&&completeCount===120&&Number(oddsCheck.missing_odds_count||0)===0;
+   const expectedCount=expectedTrifectaCount(oddsCheck.scratched_boats);
+    const completeSnapshot=oddsResponse.ok&&oddsCheck.available&&completeCount===expectedCount&&Number(oddsCheck.missing_odds_count||0)===0;
    const liveFresh=completeSnapshot&&oddsCheck.freshness==='fresh'&&Number.isFinite(age)&&age>=0&&age<=180;
    if(!liveFresh&&!(completeSnapshot&&closingSnapshot)){
      currentOddsFresh=false;currentOddsCapturedAt=null;fundVerificationMode=false;setOddsCapturedAt(null,'最新オッズ未確認');
-     const reason=oddsCheck.warning||oddsCheck.detail||('確認点数 '+(oddsCheck.official_total_count??completeCount)+'/120点・経過 '+(Number.isFinite(age)?age+'秒':'不明'));
+     const reason=oddsCheck.warning||oddsCheck.detail||('確認点数 '+completeCount+'/'+expectedCount+'点・経過 '+(Number.isFinite(age)?age+'秒':'不明'));
      const dateDebug='\n指定日：'+(oddsCheck.requested_date||dateKey)+'／サーバー日付：'+(oddsCheck.server_date||'未返却');
-     alert('資金配分への反映を停止しました。最新120点または完全な締切スナップショットが必要です。'+reason+dateDebug+' BOATERSで同じ日付・競艇場・レースの120点を取得してください。');
+     alert('資金配分への反映を停止しました。欠場艇を除いた全有効オッズ、または完全な締切スナップショットが必要です。'+reason+dateDebug+' BOATERSで同じ日付・競艇場・レースのオッズを再取得してください。');
      return;
    }
    currentOddsFresh=liveFresh;
@@ -3867,7 +3870,7 @@ async function importRideSideToFunds(unifiedSelection=null){
    if(fundVerificationMode){
      const testToggle=document.getElementById('fundTestRecord');
      if(testToggle)testToggle.checked=true;
-     setFundOddsAutoStatus('締切時オッズ120/120点を読み込みました。検証専用として記録します。実購入・投票用の最新オッズではありません。','warn');
+     setFundOddsAutoStatus('締切時オッズ'+completeCount+'/'+expectedCount+'点を読み込みました。検証専用として記録します。実購入・投票用の最新オッズではありません。','warn');
    }
  }catch(oddsCheckError){
    currentOddsFresh=false;currentOddsCapturedAt=null;setOddsCapturedAt(null,'確認失敗');
@@ -4168,6 +4171,12 @@ function setFundOddsTimes(data={},phase='unknown'){
    current.style.color=review?'#b45309':phase==='live'?'#16734b':'var(--muted,#68758a)';
  }
 }
+function expectedTrifectaCount(scratchedBoats=[]){
+ const scratched=new Set((Array.isArray(scratchedBoats)?scratchedBoats:[]).map(Number).filter(n=>Number.isInteger(n)&&n>=1&&n<=6));
+ let count=0;
+ for(let a=1;a<=6;a++)for(let b=1;b<=6;b++)for(let c=1;c<=6;c++)if(a!==b&&a!==c&&b!==c&&!scratched.has(a)&&!scratched.has(b)&&!scratched.has(c))count++;
+ return count;
+}
 function normalizeFundTicket(value){
  const digits=String(value??'').normalize('NFKC').replace(/[^1-6]/g,'');
  return digits.length===3?digits.split('').join('-'):'';
@@ -4206,12 +4215,13 @@ async function refreshFundOdds(){
     }
    });
    const count=Object.keys(valid).length;
-   const coverage=Math.round(count/120*100);
+   const expectedCount=expectedTrifectaCount(data.scratched_boats);
+   const coverage=expectedCount?Math.round(count/expectedCount*100):0;
    const closing=data.odds_phase==='closing'||data.freshness==='closing';
    let historical=data.historical===true||data.freshness==='historical';
    const age=Number(data.age_seconds);
-   const usableClosing=closing&&Boolean(data.available)&&count===120;
-   const fresh=!closing&&Boolean(data.available)&&data.freshness==='fresh'&&count===120&&Number.isFinite(age)&&age>=0&&age<=180;
+   const usableClosing=closing&&Boolean(data.available)&&count===expectedCount;
+   const fresh=!closing&&Boolean(data.available)&&data.freshness==='fresh'&&count===expectedCount&&Number.isFinite(age)&&age>=0&&age<=180;
    // Finished races may only have a stored closing snapshot. It is valid for
    // review/settlement display, never as a live betting quote.
    if(!response.ok||(!fresh&&!usableClosing)){
@@ -4242,7 +4252,7 @@ async function refreshFundOdds(){
      setFundOddsAutoStatus((closing||historical)
        ?(completedToday?'終了済みレース：公開結果を確認しました。検証・収支確認モードです。':'終了・過去レースの検証モード：締切時オッズの保存データは'+(closing?'確認できません':'未取得です')+'。')+'買い目に保存済みのオッズと金額は保持しています。取得状況 '+count+'/120点（'+coverage+'%）。投票には使用できません。'
        :'最新オッズ確認不可：買い目に保存済みのオッズは保持しています（検証用）。取得状況 '+count+'/120点（'+coverage+'%）。投票前はBOATERSで120点を再取得してください。','warn');
-     if(count<120)scheduleFundOddsRetry(count+'/120点取得');
+     if(count<expectedCount)scheduleFundOddsRetry(count+'/'+expectedCount+'点取得');
      else fundOddsRetryCount=0;
      return false;
    }
@@ -4262,7 +4272,7 @@ async function refreshFundOdds(){
      const combined=document.getElementById('fundOdds');
      if(combined)combined.value=complete?(1/current.reduce((sum,x)=>sum+1/Number(x.odds),0)).toFixed(2):'';
      updateFundTotals();
-     setFundOddsAutoStatus('締切時オッズ反映済み：120/120点｜検証・収支確認用（投票用の最新オッズではありません）'+(missing.length?'｜未取得 '+missing.join('、'):'')+'｜購入金額は変更していません。',missing.length?'warn':'good');
+     setFundOddsAutoStatus('締切時オッズ反映済み：'+count+'/'+expectedCount+'点｜検証・収支確認用（投票用の最新オッズではありません）'+(missing.length?'｜未取得 '+missing.join('、'):'')+'｜購入金額は変更していません。',missing.length?'warn':'good');
      fundOddsRetryCount=0;
      return true;
    }
