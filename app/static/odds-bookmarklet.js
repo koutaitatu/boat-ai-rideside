@@ -343,6 +343,29 @@
         return Promise.reject(e);
       }
     }
+    function oddsDomDiagnostics(doc){
+      var d=doc||document;
+      function numeric(el){var raw=(el.textContent||el.getAttribute("data-odds")||"").replace(/,/g,"").replace(/倍/g,"").trim();return /^\\d+(?:\\.\\d+)?$/.test(raw)&&Number(raw)>=1;}
+      var direct=d.querySelectorAll("td.oddsPoint,[class*='odds-point'],[data-odds]").length;
+      var buttons=Array.prototype.slice.call(d.querySelectorAll("button")).filter(numeric).length;
+      var leaves=Array.prototype.slice.call(d.querySelectorAll("body *")).filter(function(el){return el.children.length===0&&numeric(el);}).length;
+      var tables=Array.prototype.slice.call(d.querySelectorAll("table"));
+      var tableCounts=tables.map(function(t){return Array.prototype.slice.call(t.querySelectorAll("td")).filter(numeric).length;});
+      var rows=d.querySelectorAll("tr").length;
+      var bodyText=(d.body&&d.body.innerText)||"";
+      var snippet=bodyText.split(/\\n/).map(function(x){return x.trim();}).filter(function(x){return /締切時オッズ|オッズ更新時刻|合成オッズ/.test(x);}).slice(0,8).join(" / ");
+      return {direct:direct,buttons:buttons,leaves:leaves,rows:rows,tables:tables.length,tableCounts:tableCounts,bodyLength:bodyText.length,snippet:snippet};
+    }
+    function showOddsDiagnostics(info){
+      var panel=document.getElementById("boatAiOddsDiagnosticPanel");
+      if(panel)panel.remove();
+      panel=document.createElement("div");panel.id="boatAiOddsDiagnosticPanel";
+      panel.style.cssText="position:fixed;z-index:2147483647;inset:12px;background:#111;color:#fff;border:2px solid #fbbf24;border-radius:14px;padding:16px;overflow:auto;font:14px -apple-system,sans-serif;white-space:pre-wrap";
+      var report="KRESTIVA AI オッズ読取診断\\n"+"URL: "+location.href+"\\n"+"直接オッズ要素: "+info.direct+"\\n"+"数字ボタン: "+info.buttons+"\\n"+"数字の末端要素: "+info.leaves+"\\n"+"テーブル数: "+info.tables+" / 行数: "+info.rows+"\\n"+"テーブル別数字セル: "+info.tableCounts.join(", ")+"\\n"+"本文文字数: "+info.bodyLength+"\\n"+"画面ラベル: "+(info.snippet||"見つかりません")+"\\n\\nこの画面をスクリーンショットで送ってください。";
+      var pre=document.createElement("pre");pre.textContent=report;panel.appendChild(pre);
+      var close=document.createElement("button");close.textContent="閉じる";close.style.cssText="padding:12px 24px;margin-top:12px;font-size:16px";close.onclick=function(){panel.remove();};panel.appendChild(close);
+      (document.body||document.documentElement).appendChild(panel);
+    }
     function pollFreshPage(onSuccess,onFailure){
       if(pollBusy){if(onFailure)onFailure(new Error("最新オッズ取得処理が実行中です"));return;}
       pollBusy=true;
@@ -362,7 +385,12 @@
         try{
           var odds=extract(document);
           if(Object.keys(odds).length!==120){
-            if(Date.now()-started>10000)finish("KRESTIVA AI：表示中の画面から120点を確認できません。オッズ表を表示してください。",true,new Error("表示中の画面で120点を確認できませんでした"));
+            var diag=oddsDomDiagnostics(document);
+            badge.textContent="KRESTIVA AI：120点の読み取り待機中（直接"+diag.direct+"・ボタン"+diag.buttons+"・末端"+diag.leaves+"・表"+diag.tables+"）";
+            if(Date.now()-started>10000){
+              finish("KRESTIVA AI：120点を確認できません。読み取り診断を表示します。",true,new Error("表示中の画面で120点を確認できませんでした"));
+              showOddsDiagnostics(diag);
+            }
             return;
           }
           var sig=signature(odds);
