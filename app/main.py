@@ -1236,6 +1236,19 @@ async def receive_boaters_result(race_date: str, venue: str, race_no: int):
             logger.exception("BOATERS_FUND_SETTLEMENT_FAILED")
             actual_settlement = {"settled": False, "message": "購入記録の自動精算に失敗しました。結果は保存済みです。"}
 
+    # Persist the 5,000-yen simulation alongside the BOATERS source payload and receive timestamp.
+    try:
+        result_data["simulation_5000"] = simulated
+        with provider._db_connect() as db:
+            db.execute("""
+                UPDATE race_results
+                SET result_json=?,source=?,collected_at=?
+                WHERE race_date=? AND venue_code=? AND race_no=?
+            """, (json.dumps(result_data, ensure_ascii=False, sort_keys=True),
+                  "BOATERS result page", received_at, race_date, str(venue_no), number))
+    except Exception:
+        logger.exception("BOATERS_RESULT_AUDIT_METADATA_SAVE_FAILED")
+
     return {
         "confirmed": True, "status": "confirmed", "source": "BOATERS",
         "received_at": received_at, "finish_order": actual_order,
