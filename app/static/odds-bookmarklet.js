@@ -157,6 +157,25 @@
     }
     function extract(doc,quiet){
       var odds={};
+      var boatersCells=Array.prototype.slice.call(doc.querySelectorAll("div.chakra-stack.css-130bjmo"));
+      if(boatersCells.length===120){
+        var missing=[],cellFailure=null;
+        boatersCells.forEach(function(cell,i){
+          var raw=(cell.innerText||cell.textContent||"").replace(/,/g,"").replace(/倍/g,"").trim();
+          if(/欠場/.test(raw)){missing.push(order[i]);return;}
+          var only=raw.match(/^\s*(\d+(?:\.\d+)?)\s*$/);
+          if(!only){cellFailure="組合せ"+order[i]+"の表示を一意に読めません";return;}
+          var value=Number(only[1]);if(!Number.isFinite(value)||value<1){cellFailure="オッズ不正";return;}
+          odds[order[i]]=value;
+        });
+        if(!cellFailure){
+          var scratched=[1,2,3,4,5,6].filter(function(boat){return order.every(function(ticket,i){return ticket.split("-").indexOf(String(boat))<0||missing.indexOf(ticket)>=0;});});
+          var expectedMissing=order.filter(function(ticket){return ticket.split("-").some(function(lane){return scratched.indexOf(Number(lane))>=0;});});
+          if(expectedMissing.length!==missing.length||expectedMissing.some(function(ticket){return missing.indexOf(ticket)<0;}))cellFailure="欠場表示と120通りの組合せが一致しません";
+          else{Object.defineProperty(odds,"__scratched_boats",{value:scratched,enumerable:false});return odds;}
+        }
+        if(quiet)throw new Error(cellFailure||"BOATERS欠場オッズを解析できません");
+      }
       var direct=Array.prototype.slice.call(doc.querySelectorAll("td.oddsPoint,[class*='odds-point'],[data-odds]"));
       var directValues=direct.map(function(el){var v=Number((el.textContent||el.getAttribute("data-odds")||"").replace(/,/g,"").replace(/倍/g,"").trim());return v;}).filter(function(v){return Number.isFinite(v)&&v>=1;});
       if(directValues.length===120){
@@ -330,7 +349,8 @@
         }
       }
       var oddsPhase=isClosing?"closing":"live";
-      var payload={date:date,venue:venue,race_no:raceNo,odds:odds,source:source,captured_at:capturedAt,odds_updated_at:oddsUpdatedAt,odds_phase:oddsPhase};
+      var scratchedBoats=odds.__scratched_boats||[];
+      var payload={date:date,venue:venue,race_no:raceNo,odds:odds,scratched_boats:scratchedBoats,source:source,captured_at:capturedAt,odds_updated_at:oddsUpdatedAt,odds_phase:oddsPhase};
       return fetch("https://boat-ai-rideside.onrender.com/api/odds/safari-import",{
         method:"POST",mode:"cors",headers:{"Content-Type":"text/plain;charset=UTF-8"},body:JSON.stringify(payload)
       }).then(function(response){
@@ -361,7 +381,7 @@
     function sendCurrent(doc){
       try{
         var odds=extract(doc||document);
-        if(Object.keys(odds).length!==120)throw new Error("取得点数が120点ではありません");
+        if(!Object.keys(odds).length)throw new Error("数値オッズがありません");
         var sig=signature(odds);
         return send(odds,"BOATERS Safariリアルタイム連携",doc||document).then(function(){
           lastSentSignature=sig;
@@ -390,8 +410,8 @@
         if(finished)return;
         try{
           var odds=extract(document);
-          if(Object.keys(odds).length!==120){
-            if(Date.now()-started>10000)finish("KRESTIVA AI：表示中の画面から120点を確認できません。オッズ表を表示してください。",true,new Error("表示中の画面で120点を確認できませんでした"));
+          if(!Object.keys(odds).length){
+            if(Date.now()-started>10000)finish("KRESTIVA AI：表示中の画面から有効オッズを確認できません。オッズ表を表示してください。",true,new Error("表示中の画面で有効オッズを確認できませんでした"));
             return;
           }
           var sig=signature(odds);
