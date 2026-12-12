@@ -1,6 +1,6 @@
 (function(){
   try {
-    var BOOKMARKLET_VERSION="v26";
+    var BOOKMARKLET_VERSION="v27";
     var path=location.pathname;
     var resultMatch=path.match(/^\/race\/([^/]+)\/(\d{4})-(\d{2})-(\d{2})\/(\d{1,2})R\/race-result\/?$/);
     if(resultMatch){
@@ -187,7 +187,7 @@
             else{Object.defineProperty(odds,"__scratched_boats",{value:scratched,enumerable:false});return odds;}
           }
         }
-        if(quiet)throw new Error(cellFailure||"BOATERS欠場オッズを解析できません");
+        throw new Error(cellFailure||"BOATERSの120個の表示セルをオッズとして確定できません。誤取得防止のため他の要素からの代替読取も停止しました。");
       }
       var direct=Array.prototype.slice.call(doc.querySelectorAll("td.oddsPoint,[class*='odds-point'],[data-odds]"));
       var directValues=direct.map(function(el){var v=Number((el.textContent||el.getAttribute("data-odds")||"").replace(/,/g,"").replace(/倍/g,"").trim());return v;}).filter(function(v){return Number.isFinite(v)&&v>=1;});
