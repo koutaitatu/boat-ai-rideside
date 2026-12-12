@@ -2163,6 +2163,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         missing_slug_samples = []
         self._boaters_result_refresh_status = {"running": True, "date": race_date, "diagnostics": diagnostics,
                                                "errors": [], "processed": 0, "total": len(rows),
+                                               "fetched": 0, "evaluated": 0,
                                                "current_race": None, "progress_percent": 0,
                                                "updated_at": datetime.now(ZoneInfo("Asia/Tokyo")).isoformat()}
         errors = []
@@ -2241,9 +2242,11 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     diagnostics["orders_parsed"] += 1
                     if self._save_race_result(date_text, str(venue_code), int(race_no), result_data):
                         fetched += 1
+                        self._boaters_result_refresh_status["fetched"] = fetched
                         if self._evaluate_saved_prediction(date_text, str(venue_code), int(race_no), result_data):
                             evaluated += 1
                             diagnostics["evaluated"] = evaluated
+                            self._boaters_result_refresh_status["evaluated"] = evaluated
                 except httpx.HTTPStatusError as exc:
                     diagnostics["http_errors"] += 1
                     detail = f"{date_text}-{venue_code}-{race_no}R: HTTP {exc.response.status_code}"
