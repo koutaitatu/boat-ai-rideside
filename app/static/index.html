@@ -227,6 +227,10 @@ body.venue-picker-open{overflow:hidden}
 .odds-memo-help-body[hidden]{display:none}
 /* AI prediction to memo action */
 .ai-memo-action{display:none;position:fixed;left:12px;right:136px;bottom:calc(72px + env(safe-area-inset-bottom));z-index:8500;gap:0;align-items:center;flex-wrap:nowrap;margin:0;padding:5px;border:1px solid #b9cdf7;border-radius:14px;background:#fff;box-shadow:0 3px 14px #14284a2b}
+.ai-odds-refresh-action{display:block;position:relative;width:100%;margin:14px 0;padding:12px;border:1px solid #b9cdf7;border-radius:14px;background:#f4f7fd;box-shadow:none}
+.ai-odds-refresh-action button{display:block;width:100%;min-height:48px;padding:13px 14px;border:0;border-radius:11px;background:#175cd3;color:#fff;font-size:15px;font-weight:800;white-space:normal}
+.ai-odds-refresh-action button:disabled{opacity:.65}
+.ai-odds-refresh-action small{display:block;margin-top:8px;color:#475569;font-size:12px;line-height:1.5;text-align:center}
 .ai-memo-action.has-selection{display:flex}
 .ai-memo-action button{flex:1;min-width:0;width:100%;min-height:44px;background:#2563eb;color:#fff;padding:11px 8px;font-size:13px;line-height:1.2;font-weight:800;border-radius:10px;white-space:nowrap}
 .ai-memo-action button:disabled{opacity:.45}
@@ -3219,7 +3223,7 @@ function renderAnalysis(data){
  metrics.forEach(([label,value])=>{const box=document.createElement('div');box.className='result-kpi';box.innerHTML='<small>'+escHtml(label)+'</small><strong>'+escHtml(value)+'</strong>';kpis.append(box)});root.append(kpis);
  const missingOdds=Number(data.missing_odds_count??Math.max(0,Number(data.candidate_count||0)-Number(data.priced_ticket_count||0)));
  if(missingOdds>0){
-  const refreshPanel=document.createElement('section');refreshPanel.className='ai-memo-action';
+  const refreshPanel=document.createElement('section');refreshPanel.className='ai-odds-refresh-action';
   const refreshButton=document.createElement('button');refreshButton.type='button';
   refreshButton.textContent='オッズを再取得して予想を更新';
   refreshButton.style.background='#175cd3';refreshButton.style.color='#fff';
