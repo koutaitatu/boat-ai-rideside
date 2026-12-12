@@ -3113,6 +3113,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             parser = _BoatersTableParser()
             parser.feed(response.text)
             parsed_rows = len(parser.rows)
+            finish_order = parser.finish_order()
             trifecta = parser.trifecta_payout()
             if not trifecta:
                 visible_text = " ".join(" ".join(parser.text_parts).split())
@@ -3124,8 +3125,9 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 )
                 return {
                     "date": race_date, "stadium_number": stadium_no, "number": number,
-                    "payouts": {"trifecta": []}, "source": "BOATERS result page",
-                    "warning": f"BOATERSページには接続できましたが3連単行を解析できません（HTTP {http_status} / HTML {html_length}文字 / 表 {parsed_rows}行）。DBへの代替アクセスは行っていません。",
+                    "payouts": {"trifecta": []}, "finish_order": finish_order,
+                    "source": "BOATERS result page",
+                    "warning": f"BOATERSページには接続できましたが3連単行を解析できません（HTTP {http_status} / HTML {html_length}文字 / 表 {parsed_rows}行）。他のDBへの代替アクセスは行っていません。",
                     "source_url": final_url,
                     "diagnostics": {"http_status": http_status, "html_length": html_length,
                                     "table_rows": parsed_rows, "has_trifecta_label": marker >= 0},
@@ -3140,6 +3142,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             payload = {
                 "date": race_date, "stadium_number": stadium_no, "number": number,
                 "payouts": {"trifecta": [entry]},
+                "finish_order": finish_order,
                 "source": "BOATERS result page", "source_url": boaters_url,
             }
             if trifecta.get("popularity") is None:
