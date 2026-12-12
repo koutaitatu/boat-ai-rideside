@@ -3741,10 +3741,11 @@ async function importRideSideToFunds(unifiedSelection=null){
  const venueValue=String(d.venue).padStart(2,'0');
  const raceValue=Number(d.race_no);
  const aiDate=String(d.race_date||document.getElementById('raceDate')?.value||'');
+ const aiDateKey=aiDate.replaceAll('-','');
  const currentVenue=String(document.getElementById('venue')?.value||'').padStart(2,'0');
  const currentRace=Number(document.getElementById('race')?.value||0);
  const currentDate=document.getElementById('raceDate')?.value||'';
- if((aiDate&&aiDate!==selectedDate) || (currentVenue&&currentVenue!==venueValue) || (currentRace&&currentRace!==raceValue) || (currentDate&&currentDate!==selectedDate)){
+ if((aiDateKey&&aiDateKey!==dateKey) || (currentVenue&&currentVenue!==venueValue) || (currentRace&&currentRace!==raceValue) || (currentDate&&currentDate.replaceAll('-','')!==dateKey)){
    alert('AI予想と資金配分の日付・競艇場・レースが一致していません。AI予想日：'+(aiDate||'不明')+'／資金配分日：'+selectedDate+'。レースタブで同じ日付・場・レースを選び、AI予想を作り直してください。');return;
  }
  const headsToCheck=Array.isArray(d.heads)&&d.heads.length?d.heads:getHeads();
@@ -3798,6 +3799,18 @@ async function importRideSideToFunds(unifiedSelection=null){
  if(selectedUnified&&rows.length!==selectedUnified.length){alert('選択した区分のオッズが全点確認できません。未確認の買い目があるため資金配分への反映を中止しました。');return}
  const unique=[...new Map(rows.map(x=>{const ticket=ticketText(x);return [ticket,{ticket,odd:typeof x==="object"?(x.odds??x.odd??x.price):null,amount:useSixPointPreset?Number(x.stake_yen):null}]})).values()].filter(x=>x.ticket);
  if(!unique.length){alert("KRESTIVA AIの買い目がありません。頭候補を選んで予想を作成してください。");return}
+ // Keep the AI-selected tickets in the per-race memo as well as the funding
+ // rows, so the memo badge and the funding import stay in sync.
+ const memoMerged=new Map(currentOddsMemo().map(item=>[item.ticket,item]));
+ unique.forEach(item=>{
+   const old=memoMerged.get(item.ticket)||{};
+   const odd=Number(item.odd);
+   memoMerged.set(item.ticket,{...old,ticket:item.ticket,
+     odds:Number.isFinite(odd)&&odd>0?odd:(old.odds??null),
+     amount:Number(item.amount)>0?Number(item.amount):(Number(old.amount)||0),
+     source:'KRESTIVA AI予想'});
+ });
+ saveCurrentOddsMemo([...memoMerged.values()]);
  if(selectedUnified){
   const budget=5000,each=Math.floor(budget/unique.length/100)*100;let remainder=budget-each*unique.length;
   unique.forEach((item,index)=>{item.amount=each+(index===0?remainder:0)});
