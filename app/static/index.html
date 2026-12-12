@@ -4125,6 +4125,22 @@ function renderDailyAuditDashboard(data,selectedDate){
  const featureText=document.createElement('pre');featureText.textContent=featureLines.join('\n');featureText.style.cssText='white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.65 -apple-system,BlinkMacSystemFont,sans-serif;background:transparent;color:#172033;margin:10px 0 0;padding:0;border:0';
  featureDetails.append(featureSummary,featureText);featurePanel.append(featureDetails);
  const featureNote=document.createElement('p');featureNote.textContent='照合済みレースに保存された6艇の予想時点データを比較します。展示タイム・STなどの入力が不足する場合は集計対象外です。少数データは参考値であり、AIの重みは自動変更しません。';featureNote.style.cssText='font-size:12px;color:#64748b;line-height:1.5;margin:10px 0 0';featurePanel.append(featureNote);root.append(featurePanel);
+ const aiHitRows=evaluated.map(item=>({item,payout:actualTrifecta(item)})).filter(x=>x.item.rideside_hit===true);
+ const hitHeading=document.createElement('h3');hitHeading.textContent='AI予想 的中一覧';hitHeading.style.margin='16px 0 8px';root.append(hitHeading);
+ const hitNote=document.createElement('p');hitNote.textContent='3連単の買い目が実際の確定結果と一致したレースです。';hitNote.style.cssText='font-size:12px;color:#64748b;margin:0 0 8px';root.append(hitNote);
+ const hitDetails=document.createElement('details');hitDetails.open=true;hitDetails.style.cssText='margin:8px 0 14px;border:1px solid #bbebcc;border-radius:12px;background:#f0fdf4;padding:10px 12px';
+ const hitSummary=document.createElement('summary');hitSummary.textContent='的中したレースを表示（'+aiHitRows.length+'件）';hitSummary.style.cssText='cursor:pointer;font-weight:800;color:#166534;line-height:1.5';
+ const hitList=document.createElement('div');hitList.style.cssText='display:grid;gap:7px;margin-top:10px';
+ if(!aiHitRows.length){const empty=document.createElement('div');empty.textContent='この日のAI予想的中はまだありません。';empty.style.cssText='padding:11px;border-radius:9px;background:#fff;color:#64748b;font-size:13px';hitList.append(empty);}
+ aiHitRows.sort((a,b)=>String(a.item.race_date||'').localeCompare(String(b.item.race_date||''))||Number(a.item.venue_code)-Number(b.item.venue_code)||Number(a.item.race_no)-Number(b.item.race_no)).forEach(({item,payout})=>{
+  const card=document.createElement('div');card.style.cssText='padding:10px 11px;border:1px solid #bbebcc;border-radius:10px;background:#fff';
+  const title=document.createElement('strong');title.textContent=(venueMap[Number(item.venue_code)]||('場'+item.venue_code))+' '+item.race_no+'R';title.style.cssText='display:block;font-size:14px;color:#172033';
+  const combo=document.createElement('div');combo.textContent='確定：'+(payout?.combo||(Array.isArray(item.actual_order)?item.actual_order.slice(0,3).join('-'):'着順未取得'));combo.style.cssText='margin-top:4px;font-size:14px;font-weight:800;color:#166534';
+  const payoutLine=document.createElement('div');payoutLine.textContent=payout?'公式払戻 '+payout.payout.toLocaleString('ja-JP')+'円（'+payout.odds.toFixed(1)+'倍）':'公式払戻データ未取得';payoutLine.style.cssText='margin-top:3px;font-size:12px;color:#475569';
+  const heads=document.createElement('div');heads.textContent='AI頭候補：'+(Array.isArray(item.predicted_heads)?item.predicted_heads.join('・')+'号艇':'未記録');heads.style.cssText='margin-top:3px;font-size:12px;color:#64748b';
+  card.append(title,combo,payoutLine,heads);hitList.append(card);
+ });
+ hitDetails.append(hitSummary,hitList);root.append(hitDetails);
  const manboats=evaluated.map(item=>({item,payout:actualTrifecta(item)})).filter(x=>x.payout&&x.payout.payout>=10000).sort((a,b)=>b.payout.payout-a.payout.payout);
  const manboatHeading=document.createElement('h3');manboatHeading.textContent='万舟一覧';manboatHeading.style.margin='16px 0 8px';root.append(manboatHeading);
  const manboatNote=document.createElement('p');manboatNote.textContent='照合済みレースのうち、3連単払戻金が10,000円以上の結果を表示します。';manboatNote.style.cssText='font-size:12px;color:#64748b;margin:0 0 8px';root.append(manboatNote);
