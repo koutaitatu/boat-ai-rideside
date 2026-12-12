@@ -955,6 +955,61 @@ def rank(
         "note": note + " " + coverage_note
     }
 
+_boaters_ai_snapshots = {}
+
+@app.post("/api/boaters-ai/safari-import")
+async def import_boaters_ai_snapshot(request: Request):
+    """Receive visible BOATERS AI展開予想 values from the user's Safari bookmarklet."""
+    try:
+        raw = await request.body()
+        payload = json.loads(raw.decode("utf-8"))
+        race_date = str(payload.get("date") or "")
+        venue = int(payload.get("venue") or 0)
+        race_no = int(payload.get("race_no") or 0)
+        if not re.fullmatch(r"\\d{8}", race_date) or venue not in range(1, 25) or race_no not in range(1, 13):
+            raise ValueError("日付・競艇場・レース番号が正しくありません。")
+        events = payload.get("events")
+        if not isinstance(events, list) or not events or len(events) > 12:
+            raise ValueError("AI展開予想の決まり手データが見つかりません。")
+        clean_events = []
+        for item in events:
+            if not isinstance(item, dict):
+                continue
+            boat = int(item.get("boat") or 0)
+            method = str(item.get("method") or "").strip()
+            probability = float(item.get("probability"))
+            average = item.get("venue_average")
+            average = float(average) if average is not None else None
+            if boat not in range(1, 7) or not method or not 0 <= probability <= 100:
+                continue
+            if average is not None and not 0 <= average <= 100:
+                continue
+            clean_events.append({"boat": boat, "method": method, "probability": round(probability, 1),
+                                 "venue_average": round(average, 1) if average is not None else None})
+        if not clean_events:
+            raise ValueError("有効なAI展開予想データがありません。")
+        snapshot = {
+            "date": race_date, "venue": venue, "race_no": race_no,
+            "events": clean_events, "source": "BOATERS Safari連携",
+            "source_url": str(payload.get("source_url") or "")[:500],
+            "captured_at": datetime.now(_AUTO_TZ).isoformat(timespec="seconds"),
+        }
+        _boaters_ai_snapshots[f"{race_date}:{venue}:{race_no}"] = snapshot
+        return {"accepted": True, "event_count": len(clean_events), "captured_at": snapshot["captured_at"]}
+    except (ValueError, TypeError, KeyError, json.JSONDecodeError) as exc:
+        raise HTTPException(status_code=422, detail=str(exc) or "BOATERS AIデータを解析できません。") from exc
+
+
+@app.get("/api/boaters-ai/{venue}/{race_no}")
+def get_boaters_ai_snapshot(venue: int, race_no: int, race_date: str):
+    if venue not in range(1, 25) or race_no not in range(1, 13) or not re.fullmatch(r"\\d{8}", race_date or ""):
+        raise HTTPException(status_code=422, detail="日付・競艇場・レース番号が正しくありません。")
+    snapshot = _boaters_ai_snapshots.get(f"{race_date}:{venue}:{race_no}")
+    if not snapshot:
+        return {"available": False, "note": "BOATERS AI展開予想は未受信です。BOATERSの「連対率・展開」画面でSafari連携を実行してください。"}
+    return {"available": True, **snapshot}
+
+
 @app.post("/api/analyze")
 def analyze(req: AnalyzeRequest):
     ranking = rank_boats(req.race.boats)
