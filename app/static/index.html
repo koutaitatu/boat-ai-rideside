@@ -3261,6 +3261,26 @@ function renderAnalysis(data){
  const insideTopOdds=document.createElement('p');insideTopOdds.className='muted';
  insideTopOdds.textContent='イン逃げトップ6の合成オッズ：'+(inside?.top_six_combined_odds==null?'全6点のオッズ取得後に算出':Number(inside.top_six_combined_odds).toFixed(2)+'倍')+'。厚張りトップ6とは別枠で、資金配分には自動反映しません。';
  stakePanel.append(insideTopOdds);
+ const unified=data.unified_ticket_ranking||{};
+ const unifiedTitle=document.createElement('h4');unifiedTitle.textContent='KRESTIVA AI 総合買い目ランキング';stakePanel.append(unifiedTitle);
+ const unifiedNote=document.createElement('p');unifiedNote.className='muted';unifiedNote.textContent=unified.note||'通常AIとイン逃げ評価を組み合わせた順位です。';stakePanel.append(unifiedNote);
+ const renderUnifiedGroup=(title,items,grade)=>{
+  const heading=document.createElement('h4');heading.textContent=title;stakePanel.append(heading);
+  if(!Array.isArray(items)||!items.length){const empty=document.createElement('p');empty.className='muted';empty.textContent='該当する買い目はありません。';stakePanel.append(empty);return}
+  const list=document.createElement('div');list.className='ticket-list';
+  items.forEach(item=>{
+   const row=document.createElement('div');row.className='ticket-item';
+   const source=Array.isArray(item.sources)?item.sources.join('＋'):'AI統合';
+   const left=document.createElement('strong');left.textContent=item.rank+'位 '+item.ticket+' ／ '+source;
+   const right=document.createElement('span');right.textContent=(item.odds==null?'オッズ未取得':Number(item.odds).toFixed(1)+'倍')+' ／ '+grade;
+   row.append(left,right);list.append(row);
+  });
+  stakePanel.append(list);
+ };
+ renderUnifiedGroup('本線トップ6',unified.top_six,'本線');
+ renderUnifiedGroup('Aランク（7〜12位）',unified.a_rank,'Aランク');
+ renderUnifiedGroup('抑え（13〜18位）',unified.cover,'抑え');
+ const unifiedCount=document.createElement('p');unifiedCount.className='muted';unifiedCount.textContent='統合候補 '+Number(unified.candidate_count||0)+'点。オッズ未取得の買い目は順位のみ表示し、資金配分には反映しません。';stakePanel.append(unifiedCount);
  const stakeNote=document.createElement('p');stakeNote.className='muted';stakeNote.textContent='28点全体の合成オッズが1.50倍以下なら、AI買い目優先順位トップ6を選択。6点合計5,000円（上位2点各900円、残り4点各800円）。展示/ST各6艇と全点オッズが必要です。順位は的中確率ではありません。';stakePanel.append(stakeNote);root.append(stakePanel);
  const evidence=Array.isArray(data.head_evidence)?data.head_evidence:[];
  if(evidence.length){
