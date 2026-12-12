@@ -65,6 +65,47 @@
       var badge=document.createElement("div");badge.id="boatAiEscapeAutoBadge";badge.style.cssText="position:fixed;z-index:2147483647;top:12px;left:10px;right:10px;padding:12px 14px;border-radius:12px;background:#123b66;color:white;font:600 13px -apple-system,sans-serif;box-shadow:0 3px 14px #0005";
       (document.body||document.documentElement).appendChild(badge);window.__boatAiEscapeBadge=badge;
       var lastSignature="",busy=false;
+      function readBoatersMetrics(){
+        var tables=Array.prototype.slice.call(document.querySelectorAll("table,[role='table']"));
+        var output=[],period="不明";
+        var periodButtons=Array.prototype.slice.call(document.querySelectorAll("button,[role='tab']"));
+        var activePeriod=periodButtons.find(function(el){return el.getAttribute("aria-pressed")==="true"||el.getAttribute("aria-selected")==="true"||/active|selected/.test(String(el.className||""));});
+        if(activePeriod)period=(activePeriod.innerText||activePeriod.textContent||"").trim().replace(/\s+/g," ").slice(0,30);
+        tables.forEach(function(table){
+          var rows=Array.prototype.slice.call(table.querySelectorAll("tr,[role='row']"));
+          var headerIndex=-1,headers=[];
+          rows.forEach(function(row,index){
+            var cells=Array.prototype.slice.call(row.querySelectorAll("th,td,[role='columnheader'],[role='cell']"));
+            var labels=cells.map(function(cell){return (cell.innerText||cell.textContent||"").replace(/\s+/g,"").trim();});
+            if(labels.some(function(label){return /AI3連対率/.test(label);})&&labels.some(function(label){return /2着率/.test(label);})){headerIndex=index;headers=labels;}
+          });
+          if(headerIndex<0)return;
+          var indexes={};
+          headers.forEach(function(label,index){
+            if(/AI3連対率/.test(label))indexes.ai_top3=index;
+            else if(/^3連対率/.test(label))indexes.top3=index;
+            else if(/^1着率/.test(label))indexes.first=index;
+            else if(/^2着率/.test(label))indexes.second=index;
+            else if(/^3着率/.test(label))indexes.third=index;
+          });
+          rows.slice(headerIndex+1).forEach(function(row){
+            var cells=Array.prototype.slice.call(row.querySelectorAll("td,th,[role='cell'],[role='gridcell']"));
+            if(cells.length<3)return;
+            var boatMatch=(cells[0].innerText||cells[0].textContent||"").trim().match(/^[1-6]$/);
+            if(!boatMatch)return;
+            var item={boat:Number(boatMatch[0])};
+            Object.keys(indexes).forEach(function(key){
+              var cell=cells[indexes[key]];
+              if(!cell)return;
+              var match=(cell.innerText||cell.textContent||"").replace(/,/g,"").match(/(\d+(?:\.\d+)?)\s*%/);
+              if(match){var value=Number(match[1]);if(value>=0&&value<=100)item[key]=value;}
+            });
+            if(Object.keys(item).length>1)output.push(item);
+          });
+        });
+        var byBoat={};output.forEach(function(item){byBoat[item.boat]=item;});
+        return {period:period,boats:[1,2,3,4,5,6].filter(function(boat){return !!byBoat[boat];}).map(function(boat){return byBoat[boat];})};
+      }
       function readAndSend(){
         if(busy)return;
         var aiText=(document.body.innerText||"").replace(/\s+/g," ");
@@ -72,11 +113,11 @@
         var aiEvents=[],aiMatch;
         while((aiMatch=aiPattern.exec(aiText))!==null)aiEvents.push({boat:Number(aiMatch[1]),method:aiMatch[2].trim(),probability:Number(aiMatch[3]),venue_average:Number(aiMatch[4])});
         if(!aiEvents.length){badge.textContent="BOATERS AI待機中：展開予想の「今レース・場平均」を確認中（30秒ごと）";return;}
-        var signature=JSON.stringify(aiEvents);if(signature===lastSignature){badge.textContent="BOATERS AI送信済み："+aiEvents.length+"項目";return;}
+        var metrics=readBoatersMetrics();var signature=JSON.stringify({events:aiEvents,metrics:metrics});if(signature===lastSignature){badge.textContent="BOATERS AI送信済み："+aiEvents.length+"項目";return;}
         busy=true;badge.textContent="BOATERS AI取得・KRESTIVA AIへ送信中…";
-        fetch("https://boat-ai-rideside.onrender.com/api/boaters-ai/safari-import",{method:"POST",mode:"cors",headers:{"Content-Type":"text/plain;charset=UTF-8"},body:JSON.stringify({date:aiDate,venue:aiVenue,race_no:aiRace,events:aiEvents,source_url:location.href})})
+        fetch("https://boat-ai-rideside.onrender.com/api/boaters-ai/safari-import",{method:"POST",mode:"cors",headers:{"Content-Type":"text/plain;charset=UTF-8"},body:JSON.stringify({date:aiDate,venue:aiVenue,race_no:aiRace,events:aiEvents,metrics:metrics,source_url:location.href})})
           .then(async function(response){var body={};try{body=await response.json();}catch(e){}if(!response.ok)throw new Error("サーバーHTTP "+response.status+(body.detail?"："+body.detail:""));return body;})
-          .then(function(data){if(!data.accepted)throw new Error("サーバーがAI確率を受理しませんでした");lastSignature=signature;badge.textContent="✓ KRESTIVA AIへ"+(data.persisted?"DB保存済み":"受信済み（DB保存未確認）")+"："+aiEvents.map(function(x){return x.boat+"号艇 "+x.method+" "+x.probability+"%";}).join(" ／ ");})
+          .then(function(data){if(!data.accepted)throw new Error("サーバーがAI確率を受理しませんでした");lastSignature=signature;badge.textContent="✓ KRESTIVA AIへ"+(data.persisted?"DB保存済み":"受信済み（DB保存未確認）")+"："+aiEvents.length+"項目・AI3連対率等 "+(metrics.boats||[]).length+"/6艇";})
           .catch(function(error){badge.textContent="送信エラー："+error.message+"。30秒後に再試行します。";})
           .finally(function(){busy=false;});
       }
