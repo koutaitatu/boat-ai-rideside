@@ -114,6 +114,7 @@
       if(!krestivaAutoTab||krestivaAutoTab.closed)return false;
       try{
         krestivaAutoTab.location.replace(krestivaUrl);
+        try{krestivaAutoTab.focus();}catch(focusError){}
         krestivaAutoTab.opener=null;
         krestivaTabNavigated=true;
         return true;
