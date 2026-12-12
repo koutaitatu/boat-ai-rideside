@@ -5263,8 +5263,11 @@ window.__boatAiBootMessage?.("画面準備完了。レース情報を取得し�
 setTimeout(()=>window.__krestivaFinishBoot?.("表示に時間がかかっています。画面は利用できます。必要なら更新してください。"),15000);
 (async()=>{
  try{
-  // Set the handoff before loading data, so every request uses the requested venue/date.
+  // Paint the requested tab immediately. Safari may throttle background-tab work,
+  // so do not wait for network requests before rendering the KRESTIVA screen.
   if(hasStartupRace)applyStartupHandoff();
+  switchMainTab(startupInitialTab);
+  window.__krestivaFinishBoot?.("画面を先に表示しました。レース情報を読み込んでいます…");
   await refreshRaceData();
   // Re-apply only the UI selection after loading; do not trigger another venue fetch.
   if(hasStartupRace)applyStartupHandoff();
