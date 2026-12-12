@@ -2734,7 +2734,7 @@ async function loadOdds(skipHeadSelection=false){
     const venue=encodeURIComponent(document.getElementById('venue').value);
     const raceNo=encodeURIComponent(document.getElementById('race').value);
     let data=null;
-    let serverError='サーバー自動取得で120点を確認できませんでした。';
+    let serverError='サーバー自動取得で有効な3連単オッズを確認できませんでした。';
     // Prefer a complete, fresh snapshot already imported from the user's real
     // Safari/BOATERS session. This avoids waiting through cloud-hosted upstream
     // requests (BOATERS 403, official-site blocks and mirror timeouts).
@@ -2744,7 +2744,9 @@ async function loadOdds(skipHeadSelection=false){
     const closingOdds=bridgeData.odds_phase==='closing' || bridgeData.freshness==='closing';
     const bridgeAllOdds=bridgeData.all_odds&&typeof bridgeData.all_odds==='object'?bridgeData.all_odds:{};
     const bridgeCount=Object.keys(bridgeAllOdds).filter(ticket=>/^([1-6])-([1-6])-([1-6])$/.test(ticket)&&new Set(ticket.split('-')).size===3&&Number.isFinite(Number(bridgeAllOdds[ticket]))&&Number(bridgeAllOdds[ticket])>=1).length;
-    const bridgeUsable=bridgeResponse.ok&&bridgeData.available&&bridgeCount===120&&
+    const bridgeScratches=Array.isArray(bridgeData.scratched_boats)?bridgeData.scratched_boats.map(Number).filter(n=>Number.isInteger(n)&&n>=1&&n<=6):[];
+    const bridgeExpectedCount=120-Object.keys(bridgeAllOdds).filter(ticket=>/^([1-6])-([1-6])-([1-6])$/.test(ticket)&&new Set(ticket.split('-')).size===3&&ticket.split('-').some(lane=>bridgeScratches.includes(Number(lane)))).length;
+    const bridgeUsable=bridgeResponse.ok&&bridgeData.available&&bridgeCount===bridgeExpectedCount&&
       (historicalSnapshot||closingOdds||(bridgeData.freshness==='fresh'&&Number(bridgeData.age_seconds)<=180));
     if(bridgeUsable){
       data=bridgeData;
@@ -2752,7 +2754,7 @@ async function loadOdds(skipHeadSelection=false){
       currentOddsCapturedAt=bridgeData.captured_at||bridgeData.fetched_at||null;
       setOddsCapturedAt(currentOddsCapturedAt,historicalSnapshot?'過去データ・分析専用':(closingOdds?'締切時オッズ':'取得確認時刻'));
     }else{
-      serverError=bridgeData.warning||'Safari連携に新しい120点がありません。';
+      serverError=bridgeData.warning||'Safari連携に新しい有効オッズがありません。';
     }
     // Only contact slow upstream providers when Safari has no usable complete snapshot.
     // Historical dates must never use the live server feed for today's odds.
@@ -2812,10 +2814,13 @@ async function loadOdds(skipHeadSelection=false){
     // Render all 120 combinations separately from the selected RIDE SIDE tickets.
     renderOddsBoard(data.all_odds||data.odds||{});
     const lines=Object.entries(data.odds||{}).map(([ticket,odd])=>ticket+'='+odd);
-    if(!lines.length) throw new Error('対象買い目のオッズが取得できませんでした');
+    if(!lines.length&&Object.keys(data.all_odds||{}).length) lines.push(...Object.entries(data.all_odds).map(([ticket,odd])=>ticket+'='+odd));
+    if(!lines.length) throw new Error('欠場艇を除いた対象買い目のオッズが取得できませんでした');
     document.getElementById('odds').value=lines.join('\n');
     renderOddsBoard(data.odds||{});
-    const totalLine=data.official_total_count!=null?'公式オッズ取得：'+data.official_total_count+'/120点。':'公式全120点の取得数：未確認（取得元の対象買い目のみ確認）。';
+    const usableTotal=Object.keys(data.all_odds||data.odds||{}).length;
+    const scratchLabel=Array.isArray(data.scratched_boats)&&data.scratched_boats.length?'／欠場艇 '+data.scratched_boats.join('・')+'号艇':'／欠場艇なし';
+    const totalLine='有効オッズ取得：'+usableTotal+'/120点'+scratchLabel+'。';
     const ageLabel=data.age_seconds!=null&&Number.isFinite(Number(data.age_seconds))?'／BOATERS更新から '+Math.floor(Number(data.age_seconds)/60)+'分'+(Number(data.age_seconds)%60)+'秒':'';
     const freshnessLabel=data.freshness==='stale_or_unknown'?'【古い可能性あり・投票判断に使わないでください】':'';
     const sourceTime=data.race_odds_at?((data.race_odds_time_kind==='provider'?'BOATERS配信元更新 ':'BOATERS画面取得確認 ')+data.race_odds_at+'／KRESTIVA受信 '+(data.fetched_at||'不明')):'BOATERS更新時刻未確認／KRESTIVA受信 '+(data.fetched_at||'不明');
@@ -2824,7 +2829,7 @@ async function loadOdds(skipHeadSelection=false){
     if(safariImported){
       // The Safari snapshot is already validated and rendered. Monitoring is
       // registered on import; don't delay the user's result with a second API call.
-      backgroundNote='【Safari連携：受信データを表示中（'+(data.official_total_count||Object.keys(data.all_odds||data.odds||{}).length)+'/120点）】【サーバー監視：バックグラウンド登録】';
+      backgroundNote='【Safari連携：受信データを表示中（'+usableTotal+'/120通り'+scratchLabel+'）】【サーバー監視：バックグラウンド登録】';
     }else{
       try{
         const monitorResponse=await fetch('/api/odds/background-watch/'+venue+'/'+raceNo,{cache:'no-store'});
@@ -2880,7 +2885,7 @@ async function refreshOddsNow(){
   const status=document.getElementById('oddsStatus');
   if(oddsFetchInProgress)return false;
   if(button){button.disabled=true;button.textContent='確認中…';}
-  if(status)status.textContent='最新オッズを確認中です。120点と取得時刻を検証しています…';
+  if(status)status.textContent='最新オッズを確認中です。欠場艇を除いた全組合せと取得時刻を検証しています…';
   try{
     const ok=await loadOdds(true);
     if(ok&&status){
