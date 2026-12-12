@@ -2895,6 +2895,15 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 """ + date_filter_e + """
                     GROUP BY venue_code ORDER BY venue_code
                 """, date_params).fetchall()
+                monthly_rows = db.execute("""
+                    SELECT substr(race_date,1,6), COUNT(*),
+                           COALESCE(SUM(head_hit),0),
+                           COALESCE(SUM(head_candidate_hit),0),
+                           COALESCE(SUM(rideside_hit),0)
+                    FROM race_evaluations
+                    GROUP BY substr(race_date,1,6)
+                    ORDER BY substr(race_date,1,6) DESC
+                """).fetchall()
                 head_rows = db.execute("""
                     SELECT p.heads_json, e.actual_order_json
                     FROM race_predictions p
@@ -2941,6 +2950,14 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     {"boat": boat, "selected_races": values["selected"], "wins": values["wins"],
                      "hit_rate": round(values["wins"] / values["selected"] * 100, 1) if values["selected"] else None}
                     for boat, values in head_totals.items() if values["selected"]
+                ],
+                "monthly_evaluation_stats": [
+                    {"month": str(m[0]), "evaluated_races": int(m[1]),
+                     "head_hits": int(m[2]), "head_candidate_hits": int(m[3]), "rideside_hits": int(m[4]),
+                     "head_hit_rate": round(m[2] / m[1] * 100, 1) if m[1] else None,
+                     "head_candidate_hit_rate": round(m[3] / m[1] * 100, 1) if m[1] else None,
+                     "rideside_hit_rate": round(m[4] / m[1] * 100, 1) if m[1] else None}
+                    for m in monthly_rows
                 ]})
         except sqlite3.Error:
             status["enabled"] = False
