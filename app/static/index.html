@@ -3267,6 +3267,51 @@ function renderExhibitionGraphic(root){
  const ranks=document.createElement('p');ranks.className='muted';ranks.textContent='展示タイム順位：'+(order.length?order.map((b,i)=>(i+1)+'位 '+b.boat+'号艇').join(' ／ '):'未取得')+'\nST順位：'+(stOrder.length?stOrder.map((b,i)=>(i+1)+'位 '+b.boat+'号艇').join(' ／ '):'未取得');ranks.style.whiteSpace='pre-wrap';panel.append(ranks);
  root.append(panel);
 }
+let analysisOddsRecoveryInProgress=false;
+let analysisOddsRecoveryRaceKey='';
+function currentAnalysisOddsRaceKey(){
+ return [document.getElementById('raceDate')?.value||localDateString(),document.getElementById('venue')?.value||'',document.getElementById('race')?.value||''].join('|');
+}
+async function autoRecoverAnalysisOdds(manual=false){
+ const key=currentAnalysisOddsRaceKey();
+ if(analysisOddsRecoveryInProgress||(!manual&&analysisOddsRecoveryRaceKey===key))return false;
+ analysisOddsRecoveryInProgress=true;
+ analysisOddsRecoveryRaceKey=key;
+ const panel=document.querySelector('#result .ai-odds-refresh-action');
+ const button=panel?.querySelector('button');
+ const help=panel?.querySelector('small');
+ let recovered=false;
+ try{
+  const maxAttempts=4;
+  for(let attempt=1;attempt<=maxAttempts;attempt++){
+   if(currentAnalysisOddsRaceKey()!==key)break;
+   if(button){button.disabled=true;button.textContent='自動再取得中 '+attempt+'/'+maxAttempts+'…';}
+   if(help)help.textContent='不足オッズを自動確認しています（'+attempt+'/'+maxAttempts+'）。取得できたらAI予想と合成オッズを更新します。';
+   for(let wait=0;oddsFetchInProgress&&wait<12;wait++)await new Promise(resolve=>setTimeout(resolve,500));
+   if(currentAnalysisOddsRaceKey()!==key)break;
+   const ok=await loadOdds(true);
+   if(ok&&currentAnalysisOddsRaceKey()===key){
+    if(button)button.textContent='取得完了・予想を更新中…';
+    await analyzeCore(true);
+    const latest=lastRideSideFundData||{};
+    const missing=Number(latest.missing_odds_count??Math.max(0,Number(latest.candidate_count||0)-Number(latest.priced_ticket_count||0)));
+    if(missing===0){recovered=true;break;}
+   }
+   if(attempt<maxAttempts)await new Promise(resolve=>setTimeout(resolve,1800));
+  }
+  if(!recovered&&currentAnalysisOddsRaceKey()===key){
+   if(button){button.disabled=false;button.textContent='オッズを手動で再確認';}
+   if(help)help.textContent='自動再取得を4回行いましたが、必要なオッズを確認できませんでした。推測せず判定保留のままです。BOATERSで対象レースの3連単オッズを表示し、Safari連携後に再確認できます。';
+  }
+  return recovered;
+ }catch(error){
+  if(currentAnalysisOddsRaceKey()===key){
+   if(button){button.disabled=false;button.textContent='オッズを手動で再確認';}
+   if(help)help.textContent='自動再取得に失敗しました：'+(error?.message||String(error))+'。判定保留のままです。';
+  }
+  return false;
+ }finally{analysisOddsRecoveryInProgress=false;}
+}
 function renderAnalysis(data){
  data.race_date=(document.getElementById('raceDate')?.value||localDateString());
  lastRideSideFundData=data;
@@ -3284,21 +3329,13 @@ function renderAnalysis(data){
   const refreshButton=document.createElement('button');refreshButton.type='button';
   refreshButton.textContent='オッズを再取得して予想を更新';
   refreshButton.style.background='#175cd3';refreshButton.style.color='#fff';
-  refreshButton.onclick=async()=>{
-   if(oddsFetchInProgress)return;
-   refreshButton.disabled=true;refreshButton.textContent='オッズ再取得中…';
-   try{
-    const ok=await loadOdds(true);
-    if(ok){refreshButton.textContent='予想を再計算中…';await analyzeCore(true);}
-    else{refreshButton.disabled=false;refreshButton.textContent='もう一度オッズを再取得';}
-   }catch(error){
-    refreshButton.disabled=false;refreshButton.textContent='もう一度オッズを再取得';
-    refreshHelp.textContent='再取得に失敗しました：'+(error?.message||String(error))+'。BOATERSでオッズを更新してから再試行してください。';
-   }
-  };
+  refreshButton.textContent='不足オッズを自動再取得中…';
+  refreshButton.disabled=true;
+  refreshButton.onclick=()=>autoRecoverAnalysisOdds(true);
   refreshPanel.append(refreshButton);
-  const refreshHelp=document.createElement('small');refreshHelp.textContent='不足オッズを再取得し、取得できた場合はAI予想と合成オッズを再計算します。取得できない場合は推測せず判定保留のままです。';
+  const refreshHelp=document.createElement('small');refreshHelp.textContent='不足オッズを自動で最大4回確認します。取得できた場合はAI予想と合成オッズを自動更新します。';
   refreshPanel.append(refreshHelp);root.insertBefore(refreshPanel,kpis);
+  if(!analysisOddsRecoveryInProgress)autoRecoverAnalysisOdds().catch(error=>console.warn('[KRESTIVA AI] automatic odds retry failed',error));
  }
  const memoAction=document.createElement('section');memoAction.className='ai-memo-action';
  const memoButton=document.createElement('button');memoButton.type='button';memoButton.id='ridesideSelectedMemoButton';memoButton.textContent='選択した買い目をメモへ追加（'+selectedRideSideTickets.size+'点）';memoButton.disabled=selectedRideSideTickets.size===0;memoButton.onclick=()=>addAiPredictionToMemo(data,[...selectedRideSideTickets]);memoAction.append(memoButton);
