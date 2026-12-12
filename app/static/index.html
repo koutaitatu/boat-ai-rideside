@@ -3337,13 +3337,21 @@ function renderAnalysis(data){
  });
  stakePanel.append(unifiedList);
  const selectedUnified=()=>[...stakePanel.querySelectorAll('.unified-ticket-check:checked')].map(node=>node.dataset.unifiedTicket);
+ const uniqueUnifiedRows=[...new Map(unifiedRows.filter(row=>row&&row.ticket).map(row=>[row.ticket,row])).values()];
+ const allUnifiedTickets=uniqueUnifiedRows.map(row=>row.ticket);
  const actionBar=document.createElement('div');actionBar.className='unified-ticket-actions';
+ const selectAll=document.createElement('button');selectAll.type='button';selectAll.className='secondary';selectAll.textContent='全買い目を選択';
+ selectAll.onclick=()=>{const checks=[...stakePanel.querySelectorAll('.unified-ticket-check')];const allChecked=checks.length>0&&checks.every(node=>node.checked);checks.forEach(node=>{node.checked=!allChecked});selectAll.textContent=allChecked?'全買い目を選択':'選択を解除';};
+ const memoAll=document.createElement('button');memoAll.type='button';memoAll.className='primary';memoAll.textContent='全買い目をまとめてメモへ追加（'+allUnifiedTickets.length+'点）';
+ memoAll.onclick=()=>{if(!allUnifiedTickets.length){alert('追加できる買い目がありません。');return}addAiPredictionToMemo(data,allUnifiedTickets);};
+ const fundAll=document.createElement('button');fundAll.type='button';fundAll.className='primary';fundAll.textContent='全買い目を資金配分へ';
+ fundAll.onclick=()=>{if(!uniqueUnifiedRows.length){alert('追加できる買い目がありません。');return}if(uniqueUnifiedRows.some(row=>row.odds==null||!Number.isFinite(Number(row.odds))||Number(row.odds)<1)){alert('オッズ未取得の買い目があります。全買い目のオッズ取得後に資金配分へ送ってください。買い目メモへの追加は可能です。');return}if(!confirm('総合買い目 '+uniqueUnifiedRows.length+'点を資金配分へ追加します。よろしいですか？'))return;importRideSideToFunds(uniqueUnifiedRows);};
  const memoSelected=document.createElement('button');memoSelected.type='button';memoSelected.className='secondary';memoSelected.textContent='選択分を買い目メモへ';
  memoSelected.onclick=()=>{const selected=selectedUnified();if(!selected.length){alert('買い目を選択してください。');return}addAiPredictionToMemo(data,selected)};
- const fundSelected=document.createElement('button');fundSelected.type='button';fundSelected.className='primary';fundSelected.textContent='選択分を資金配分へ';
- fundSelected.onclick=()=>{const selected=selectedUnified();if(!selected.length){alert('買い目を選択してください。');return}const rows=selected.map(ticket=>unifiedRows.find(row=>row.ticket===ticket)).filter(Boolean);if(rows.some(row=>row.odds==null||!Number.isFinite(Number(row.odds))||Number(row.odds)<1)){alert('選択した買い目にオッズ未取得があります。オッズ取得後に資金配分へ送ってください。');return}importRideSideToFunds(rows)};
- actionBar.append(memoSelected,fundSelected);stakePanel.append(actionBar);
- const unifiedCount=document.createElement('p');unifiedCount.className='muted';unifiedCount.textContent='本線トップ6を初期選択中。Aランク・抑えは必要な買い目だけチェックして追加できます。順位は相対評価で、的中確率ではありません。';stakePanel.append(unifiedCount);
+ const fundSelected=document.createElement('button');fundSelected.type='button';fundSelected.className='secondary';fundSelected.textContent='選択分を資金配分へ';
+ fundSelected.onclick=()=>{const selected=selectedUnified();if(!selected.length){alert('買い目を選択してください。');return}const rows=selected.map(ticket=>uniqueUnifiedRows.find(row=>row.ticket===ticket)).filter(Boolean);if(rows.some(row=>row.odds==null||!Number.isFinite(Number(row.odds))||Number(row.odds)<1)){alert('選択した買い目にオッズ未取得があります。オッズ取得後に資金配分へ送ってください。');return}importRideSideToFunds(rows)};
+ actionBar.append(selectAll,memoAll,fundAll,memoSelected,fundSelected);stakePanel.append(actionBar);
+ const unifiedCount=document.createElement('p');unifiedCount.className='muted';unifiedCount.textContent='全買い目を一括でメモへ追加できます。資金配分はオッズが全点そろった場合のみ一括追加できます。個別選択も引き続き利用できます。順位は相対評価で、的中確率ではありません。';stakePanel.append(unifiedCount);
  const stakeNote=document.createElement('p');stakeNote.className='muted';stakeNote.textContent='28点全体の合成オッズが1.50倍以下なら、AI買い目優先順位トップ6を選択。6点合計5,000円（上位2点各900円、残り4点各800円）。展示/ST各6艇と全点オッズが必要です。順位は的中確率ではありません。';stakePanel.append(stakeNote);root.append(stakePanel);
  const evidence=Array.isArray(data.head_evidence)?data.head_evidence:[];
  if(evidence.length){
