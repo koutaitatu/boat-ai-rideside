@@ -13,7 +13,7 @@ import sqlite3
 import re
 import time
 import unicodedata
-from datetime import datetime
+from datetime import datetime, timedelta
 from time import perf_counter
 from zoneinfo import ZoneInfo
 
@@ -985,15 +985,19 @@ def rank(
     }
 
 _boaters_ai_snapshots = {}
-_boaters_ai_fetch_blocked = False
-_boaters_ai_fetch_status = {"attempted": 0, "saved": 0, "not_published": 0, "blocked": False, "last_attempt_at": None, "last_error": None}
+_boaters_ai_retry_after = None
+_boaters_ai_fetch_status = {"attempted": 0, "saved": 0, "not_published": 0, "blocked": False, "retry_after": None, "last_attempt_at": None, "last_error": None}
 
 
 async def _fetch_and_save_boaters_ai_snapshot(race_date, venue, race_no):
     """Fetch the public BOATERS AI展開 page server-side and persist its visible probabilities."""
-    global _boaters_ai_fetch_blocked
-    if _boaters_ai_fetch_blocked:
-        return {"saved": False, "reason": "server_fetch_blocked"}
+    global _boaters_ai_retry_after
+    now = datetime.now(_AUTO_TZ)
+    if _boaters_ai_retry_after is not None:
+        if now < _boaters_ai_retry_after:
+            return {"saved": False, "reason": "server_fetch_cooldown"}
+        _boaters_ai_retry_after = None
+        _boaters_ai_fetch_status.update({"blocked": False, "retry_after": None})
     slug = BOATERS_SLUGS.get(int(venue))
     if not slug:
         return {"saved": False, "reason": "unknown_venue"}
@@ -1014,9 +1018,14 @@ async def _fetch_and_save_boaters_ai_snapshot(race_date, venue, race_no):
         ) as client:
             response = await client.get(url)
         if response.status_code == 403:
-            _boaters_ai_fetch_blocked = True
-            _boaters_ai_fetch_status.update({"blocked": True, "last_error": "BOATERS HTTP 403"})
-            return {"saved": False, "reason": "http_403"}
+            # Cool down after a temporary denial, then retry on a later scan.
+            _boaters_ai_retry_after = datetime.now(_AUTO_TZ) + timedelta(minutes=10)
+            _boaters_ai_fetch_status.update({
+                "blocked": True,
+                "retry_after": _boaters_ai_retry_after.isoformat(timespec="seconds"),
+                "last_error": "BOATERS HTTP 403（10分後に再試行）",
+            })
+            return {"saved": False, "reason": "http_403_cooldown"}
         if response.status_code == 404:
             _boaters_ai_fetch_status["not_published"] += 1
             return {"saved": False, "reason": "not_published"}
