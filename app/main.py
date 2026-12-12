@@ -957,6 +957,79 @@ def rank(
 
 _boaters_ai_snapshots = {}
 
+def _ensure_boaters_ai_storage():
+    if not provider._db_available:
+        return False
+    with provider._db_connect() as db:
+        db.execute("""CREATE TABLE IF NOT EXISTS boaters_ai_snapshots (
+            race_date TEXT NOT NULL, venue_code TEXT NOT NULL, race_no INTEGER NOT NULL,
+            snapshot_json TEXT NOT NULL, captured_at TEXT NOT NULL,
+            PRIMARY KEY (race_date, venue_code, race_no)
+        )""")
+    return True
+
+def _load_boaters_ai_snapshot(race_date, venue, race_no):
+    key = f"{race_date}:{venue}:{race_no}"
+    snapshot = _boaters_ai_snapshots.get(key)
+    if snapshot:
+        return snapshot
+    if not _ensure_boaters_ai_storage():
+        return None
+    with provider._db_connect() as db:
+        row = db.execute(
+            "SELECT snapshot_json FROM boaters_ai_snapshots WHERE race_date=? AND venue_code=? AND race_no=?",
+            (race_date, str(venue), int(race_no))
+        ).fetchone()
+    if not row:
+        # Older race data may use a zero-padded venue code.
+        with provider._db_connect() as db:
+            rows = db.execute(
+                "SELECT venue_code, snapshot_json FROM boaters_ai_snapshots WHERE race_date=? AND race_no=?",
+                (race_date, int(race_no))
+            ).fetchall()
+        row = next((item for item in rows if str(item[0]).strip().zfill(2) == str(venue).zfill(2)), None)
+    if not row:
+        return None
+    try:
+        snapshot = json.loads(row[0] if len(row) == 1 else row[1])
+    except (ValueError, TypeError):
+        return None
+    _boaters_ai_snapshots[key] = snapshot
+    return snapshot
+
+def _boaters_ai_result_comparison(race_date, venue, race_no, snapshot):
+    if not provider._db_available or not snapshot:
+        return None
+    try:
+        with provider._db_connect() as db:
+            rows = db.execute(
+                "SELECT venue_code, actual_order_json FROM race_evaluations WHERE race_date=? AND race_no=?",
+                (race_date, int(race_no))
+            ).fetchall()
+        wanted = str(venue).strip().zfill(2)
+        row = next((item for item in rows if str(item[0]).strip().zfill(2) == wanted), None)
+        if not row:
+            return {"available": False, "note": "確定着順の自動照合待ちです。"}
+        actual = json.loads(row[1] or "[]")
+        if not isinstance(actual, list) or not actual:
+            return {"available": False, "note": "確定着順データがまだありません。"}
+        events = snapshot.get("events") or []
+        if not events:
+            return {"available": False, "note": "比較できる展開確率がありません。"}
+        top_event = max(events, key=lambda item: float(item.get("probability") or 0))
+        actual_winner = int(actual[0])
+        predicted_boat = int(top_event.get("boat") or 0)
+        return {
+            "available": True, "actual_order": actual,
+            "predicted_boat": predicted_boat, "predicted_method": top_event.get("method"),
+            "predicted_probability": float(top_event.get("probability") or 0),
+            "winner_match": predicted_boat == actual_winner,
+            "actual_winner": actual_winner,
+            "note": "最高確率イベントの艇と実際の1着艇を比較。決まり手そのものの一致判定ではありません。"
+        }
+    except (sqlite3.Error, ValueError, TypeError, KeyError, IndexError):
+        return {"available": False, "note": "確定結果との照合データを読み取れませんでした。"}
+
 @app.post("/api/boaters-ai/safari-import")
 async def import_boaters_ai_snapshot(request: Request):
     """Receive visible BOATERS AI展開予想 values from the user's Safari bookmarklet."""
@@ -995,7 +1068,15 @@ async def import_boaters_ai_snapshot(request: Request):
             "captured_at": datetime.now(_AUTO_TZ).isoformat(timespec="seconds"),
         }
         _boaters_ai_snapshots[f"{race_date}:{venue}:{race_no}"] = snapshot
-        return {"accepted": True, "event_count": len(clean_events), "captured_at": snapshot["captured_at"]}
+        if _ensure_boaters_ai_storage():
+            with provider._db_connect() as db:
+                db.execute("""INSERT INTO boaters_ai_snapshots
+                    (race_date, venue_code, race_no, snapshot_json, captured_at)
+                    VALUES (?, ?, ?, ?, ?)
+                    ON CONFLICT(race_date, venue_code, race_no) DO UPDATE SET
+                    snapshot_json=excluded.snapshot_json, captured_at=excluded.captured_at""",
+                    (race_date, str(venue), race_no, json.dumps(snapshot, ensure_ascii=False), snapshot["captured_at"]))
+        return {"accepted": True, "event_count": len(clean_events), "captured_at": snapshot["captured_at"], "persisted": bool(provider._db_available)}
     except (ValueError, TypeError, KeyError, json.JSONDecodeError) as exc:
         raise HTTPException(status_code=422, detail=str(exc) or "BOATERS AIデータを解析できません。") from exc
 
@@ -1004,10 +1085,11 @@ async def import_boaters_ai_snapshot(request: Request):
 def get_boaters_ai_snapshot(venue: int, race_no: int, race_date: str):
     if venue not in range(1, 25) or race_no not in range(1, 13) or not re.fullmatch(r"\d{8}", race_date or ""):
         raise HTTPException(status_code=422, detail="日付・競艇場・レース番号が正しくありません。")
-    snapshot = _boaters_ai_snapshots.get(f"{race_date}:{venue}:{race_no}")
+    snapshot = _load_boaters_ai_snapshot(race_date, venue, race_no)
     if not snapshot:
         return {"available": False, "note": "BOATERS AI展開予想は未受信です。BOATERSの「連対率・展開」画面でSafari連携を実行してください。"}
-    return {"available": True, **snapshot}
+    comparison = _boaters_ai_result_comparison(race_date, venue, race_no, snapshot)
+    return {"available": True, **snapshot, "result_comparison": comparison}
 
 
 @app.post("/api/analyze")
