@@ -3017,7 +3017,7 @@ def course_shadow_compare(
     for d,venue,rn,boat_no,racer_no,course,finish,st_raw in history:
         try:
             race_key=(str(d),str(venue).zfill(2),int(rn))
-            target_race_rows.setdefault(race_key,{})[int(boat_no)]=(int(racer_no),int(course))
+            target_race_rows.setdefault(race_key,{})[int(boat_no)]=(int(racer_no), int(course) if course is not None else None)
             st_text=str(st_raw or "").strip().upper()
             st_value=float(st_text) if st_text and not st_text.startswith("F") else None
             if st_value is not None:
@@ -3032,9 +3032,6 @@ def course_shadow_compare(
 
     # Build strictly-prior course aggregates once per target date, not once per saved race.
     # This keeps the comparison leakage-safe while avoiding repeated full-history scans.
-    history_by_date={}
-    for item in history:
-        history_by_date.setdefault(str(item[0]),[]).append(item)
     prior_stats_by_target_date={}
     def prior_course_stats_for(target_date):
         target_date=str(target_date)
@@ -3101,10 +3098,6 @@ def course_shadow_compare(
                     racer_no=unique_name_to_number.get(normalized_name)
                     if racer_no:
                         racer_source="unique_official_name_match"
-                if not racer_no:
-                    racer_no=target_rows.get(boat_no)
-                    if racer_no:
-                        racer_source="same_day_official_k"
                 if racer_source:
                     totals["racer_number_sources"][racer_source]+=1
                 course=features.get("course_number")
@@ -3113,8 +3106,7 @@ def course_shadow_compare(
                     target_racer_no,target_course_no=target_entry
                     if racer_no is None:
                         racer_no=target_racer_no
-                        racer_source="same_day_official_k"
-                        totals["racer_number_sources"][racer_source]+=1
+                        totals["racer_number_sources"]["same_day_official_k"]+=1
                     if course is None:
                         course=target_course_no
                         totals["entry_course_sources"]["same_day_official_k"]+=1
