@@ -172,8 +172,8 @@
           }
           // A Chakra cell may contain a lane label plus its odds, e.g. "4\\n2662.0".
           // Use the final numeric token as the odds instead of rejecting the whole cell.
-          var numericTokens=raw.match(/\\d+(?:\\.\\d+)?/g)||[];
-          if(!numericTokens.length){cellFailure="組合せ"+order[i]+"のオッズ数値がありません / DOM表示="+raw.replace(/\\s+/g," ").slice(0,120);return;}
+          var numericTokens=raw.match(/\d+(?:\.\d+)?/g)||[];
+          if(!numericTokens.length){cellFailure="組合せ"+order[i]+"のオッズ数値がありません / DOM表示="+raw.replace(/\s+/g," ").slice(0,120);return;}
           var value=Number(numericTokens[numericTokens.length-1]);
           if(!Number.isFinite(value)||value<1){cellFailure="組合せ"+order[i]+"のオッズ不正 / DOM表示="+raw.replace(/\\s+/g," ").slice(0,120);return;}
           odds[order[i]]=value;
