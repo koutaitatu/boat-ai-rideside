@@ -3013,13 +3013,15 @@ def course_shadow_compare(
     unique_name_to_number={name:next(iter(numbers)) for name,numbers in name_to_numbers.items() if len(numbers)==1}
 
     st_by_race={}
+    target_race_rows={}
     for d,venue,rn,boat_no,racer_no,course,finish,st_raw in history:
         try:
+            race_key=(str(d),str(venue).zfill(2),int(rn))
+            target_race_rows.setdefault(race_key,{})[int(boat_no)]=(int(racer_no),int(course))
             st_text=str(st_raw or "").strip().upper()
             st_value=float(st_text) if st_text and not st_text.startswith("F") else None
             if st_value is not None:
-                key=(str(d),str(venue).zfill(2),int(rn))
-                st_by_race.setdefault(key,[]).append((int(racer_no),int(course),st_value))
+                st_by_race.setdefault(race_key,[]).append((int(racer_no),int(course),st_value))
         except (TypeError,ValueError):
             continue
     st_ranks={}
@@ -3028,11 +3030,43 @@ def course_shadow_compare(
         for rank,(racer_no,course,st_value) in enumerate(valid,1):
             st_ranks[(key[0],key[1],key[2],racer_no,course)]=rank
 
+    # Build strictly-prior course aggregates once per target date, not once per saved race.
+    # This keeps the comparison leakage-safe while avoiding repeated full-history scans.
+    history_by_date={}
+    for item in history:
+        history_by_date.setdefault(str(item[0]),[]).append(item)
+    prior_stats_by_target_date={}
+    def prior_course_stats_for(target_date):
+        target_date=str(target_date)
+        if target_date in prior_stats_by_target_date:
+            return prior_stats_by_target_date[target_date]
+        stats_by_racer_course={}
+        for hist_date,venue_code,race_no,boat_no,racer_no,course_no,finish,start_raw in history:
+            if str(hist_date)>=target_date:
+                continue
+            try:
+                key=(int(racer_no),int(course_no))
+                item=stats_by_racer_course.setdefault(key,{"starts":0,"top3":0,"st":[],"st_rank":[]})
+                item["starts"]+=1
+                place=int(finish) if str(finish).isdigit() else None
+                item["top3"]+=int(place is not None and place<=3)
+                st_text=str(start_raw or "").strip().upper()
+                if st_text and not st_text.startswith("F"):
+                    item["st"].append(float(st_text))
+                rank_key=(str(hist_date),str(venue_code).zfill(2),int(race_no),int(racer_no),int(course_no))
+                if rank_key in st_ranks:
+                    item["st_rank"].append(st_ranks[rank_key])
+            except (TypeError,ValueError):
+                continue
+        prior_stats_by_target_date[target_date]=stats_by_racer_course
+        return stats_by_racer_course
+
     totals={
         "date":race_date or "all","evaluated_races":0,"eligible_shadow_races":0,
         "excluded_missing_historical_course_data":0,
         "missing_boat_reasons":{"missing_official_racer_id":0,"missing_saved_entry_course":0,"prior_starts_below_3":0},
         "racer_number_sources":{"saved_prediction_snapshot":0,"unique_official_name_match":0,"same_day_official_k":0},
+        "entry_course_sources":{"saved_prediction_snapshot":0,"same_day_official_k":0},
         "missing_boat_samples":[],
         "current":{"head_hits":0,"candidate_hits":0,"rideside_hits":0},
         "experimental":{"head_hits":0,"candidate_hits":0,"rideside_hits":0},
@@ -3052,31 +3086,9 @@ def course_shadow_compare(
 
             # Racer numbers are read from this race's official K file only as IDs;
             # all performance metrics below come strictly from earlier dates.
-            target_rows={}
-            for h in history:
-                hd,hv,hr,hb,hid,hc,*_=h
-                if str(hd)==str(d) and str(hv).zfill(2)==str(venue).zfill(2) and int(hr)==int(rn):
-                    target_rows[int(hb)]=int(hid)
-            # Rebuild each racer's course statistics using strictly earlier dates.
-            # Never reuse the all-history aggregate for a historical target race.
-            prior_course_stats={}
-            for hd,hv,hr,hb,hid,hc,hfinish,hst in history:
-                if str(hd)>=str(d):
-                    continue
-                try:
-                    key=(int(hid),int(hc))
-                    item=prior_course_stats.setdefault(key,{"starts":0,"top3":0,"st":[],"st_rank":[]})
-                    item["starts"]+=1
-                    place=int(hfinish) if str(hfinish).isdigit() else None
-                    item["top3"]+=int(place is not None and place<=3)
-                    st_text=str(hst or "").strip().upper()
-                    if st_text and not st_text.startswith("F"):
-                        item["st"].append(float(st_text))
-                    rank_key=(str(hd),str(hv).zfill(2),int(hr),int(hid),int(hc))
-                    if rank_key in st_ranks:
-                        item["st_rank"].append(st_ranks[rank_key])
-                except (TypeError,ValueError):
-                    continue
+            target_rows=target_race_rows.get((str(d),str(venue).zfill(2),int(rn)),{})
+            # Only prior-date official starts contribute performance metrics.
+            prior_course_stats=prior_course_stats_for(d)
             boats=[]
             missing=[]
             for boat_no in range(1,7):
@@ -3096,6 +3108,20 @@ def course_shadow_compare(
                 if racer_source:
                     totals["racer_number_sources"][racer_source]+=1
                 course=features.get("course_number")
+                target_entry=target_rows.get(boat_no)
+                if target_entry:
+                    target_racer_no,target_course_no=target_entry
+                    if racer_no is None:
+                        racer_no=target_racer_no
+                        racer_source="same_day_official_k"
+                        totals["racer_number_sources"][racer_source]+=1
+                    if course is None:
+                        course=target_course_no
+                        totals["entry_course_sources"]["same_day_official_k"]+=1
+                    else:
+                        totals["entry_course_sources"]["saved_prediction_snapshot"]+=1
+                elif course is not None:
+                    totals["entry_course_sources"]["saved_prediction_snapshot"]+=1
                 reason=None
                 starts=0
                 if racer_no is None:
