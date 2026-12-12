@@ -1997,6 +1997,7 @@ async def import_safari_odds(request: Request):
         race_no = int(payload.get("race_no"))
         race_date = str(payload.get("date", ""))
         raw_odds = payload.get("odds")
+        raw_scratched = payload.get("scratched_boats", [])
         requested_source = str(payload.get("source") or "BOAT RACE公式画面（Safari連携）")
     except (UnicodeDecodeError, json.JSONDecodeError, TypeError, ValueError, AttributeError) as exc:
         raise HTTPException(status_code=400, detail="Safari連携データの形式が正しくありません。") from exc
@@ -2013,6 +2014,18 @@ async def import_safari_odds(request: Request):
         raise HTTPException(status_code=409, detail="未来日のオッズは取り込めません。")
     if not isinstance(raw_odds, dict) or not raw_odds or len(raw_odds) > 120:
         raise HTTPException(status_code=422, detail="3連単オッズが見つかりません。")
+    if (not isinstance(raw_scratched, list) or len(raw_scratched) > 5
+            or any(type(value) is not int or value not in range(1, 7) for value in raw_scratched)
+            or len(set(raw_scratched)) != len(raw_scratched)):
+        raise HTTPException(status_code=422, detail="欠場艇情報が正しくありません。")
+    scratched_boats = sorted(raw_scratched)
+    scratched_set = set(scratched_boats)
+    expected_tickets = {
+        f"{first}-{second}-{third}"
+        for first in range(1, 7) for second in range(1, 7) if second != first
+        for third in range(1, 7) if third not in (first, second)
+        if not ({first, second, third} & scratched_set)
+    }
     clean_odds = {}
     for ticket, value in raw_odds.items():
         if not isinstance(ticket, str) or not re.fullmatch(r"[1-6]-[1-6]-[1-6]", ticket):
@@ -2027,10 +2040,10 @@ async def import_safari_odds(request: Request):
             clean_odds[ticket] = odd
     if not clean_odds:
         raise HTTPException(status_code=422, detail="有効な数値オッズがありません。")
-    if len(clean_odds) != 120:
+    if set(clean_odds) != expected_tickets:
         raise HTTPException(
             status_code=422,
-            detail=f"3連単オッズは120点すべて必要です。受信：{len(clean_odds)}/120点。BOATERSの3連単オッズ画面を開き直して再取得してください。",
+            detail=f"欠場艇を除く有効買い目とオッズの組合せが一致しません。受信：{len(clean_odds)}点／必要：{len(expected_tickets)}点。誤った組合せを防ぐため保存を中止しました。",
         )
     allowed_sources = {
         "BOATERS Safari連携",
@@ -2106,8 +2119,9 @@ async def import_safari_odds(request: Request):
         "fetched_at": effective_fetched_at, "race_odds_at": effective_race_odds_at,
         "odds_phase": effective_phase, "source": requested_source,
         "race_odds_time_kind": race_odds_time_kind,
-        "candidate_count": 120, "official_total_count": 120,
-        "priced_ticket_count": 120, "missing_odds_count": 0,
+        "candidate_count": len(effective_odds), "official_total_count": 120,
+        "priced_ticket_count": len(effective_odds), "missing_odds_count": 0,
+        "scratched_boats": scratched_boats,
         "odds": effective_odds,
         "live_odds": live_odds, "live_fetched_at": live_fetched_at,
         "closing_odds": closing_odds, "closing_fetched_at": closing_fetched_at,
@@ -2121,7 +2135,7 @@ async def import_safari_odds(request: Request):
     # refreshes only from independent public feeds and records their freshness.
     watch = odds_watchlist.get(watch_key)
     watch_to_save = None
-    if len(clean_odds) == 120 and race_date == today:
+    if race_date == today:
         watch = {
             "heads": [1, 2, 3, 4, 5, 6],
             "created_at": time.time(),
@@ -2239,8 +2253,14 @@ def get_safari_imported_odds(
     live_odds = selected_snapshot.get("live_odds") or (
         selected_snapshot.get("odds", {}) if selected_snapshot.get("odds_phase") != "closing" else {}
     )
-    has_closing_snapshot = len(closing_odds) == 120
+    closing_scratched = selected_snapshot.get("closing_scratched_boats", selected_snapshot.get("scratched_boats", []) if closing_odds else [])
+    live_scratched = selected_snapshot.get("live_scratched_boats", selected_snapshot.get("scratched_boats", []) if live_odds else [])
+    closing_expected = 120 - sum(1 for a in range(1,7) for b in range(1,7) if b != a for c in range(1,7) if c not in (a,b) and ({a,b,c} & set(closing_scratched)))
+    live_expected = 120 - sum(1 for a in range(1,7) for b in range(1,7) if b != a for c in range(1,7) if c not in (a,b) and ({a,b,c} & set(live_scratched)))
+    has_closing_snapshot = bool(closing_odds) and len(closing_odds) == closing_expected and bool(selected_snapshot.get("closing_fetched_at") or selected_snapshot.get("fetched_at"))
     odds_data = closing_odds if has_closing_snapshot else live_odds
+    scratched_boats = closing_scratched if has_closing_snapshot else live_scratched
+    expected_count = closing_expected if has_closing_snapshot else live_expected
     odds_phase = "closing" if has_closing_snapshot else "live"
     fetched_at = (
         selected_snapshot.get("closing_fetched_at") or selected_snapshot.get("fetched_at")
@@ -2274,7 +2294,7 @@ def get_safari_imported_odds(
     except (TypeError, ValueError):
         captured_age_seconds = None
     source_fresh = source_age_raw is not None and -30 <= source_age_raw <= 180
-    if len(odds_data) != 120 or (not historical and odds_phase != "closing" and not source_fresh):
+    if len(odds_data) != expected_count or (not historical and odds_phase != "closing" and not source_fresh):
         return {"available": False, "stale": True, "age_seconds": age_seconds,
                 "source_age_seconds": age_seconds, "captured_age_seconds": captured_age_seconds,
                 "priced_ticket_count": 0, "official_total_count": len(odds_data),
@@ -2282,7 +2302,7 @@ def get_safari_imported_odds(
                 "requested_date": selected_date, "server_date": today,
                 "warning": "BOATERS配信元の更新時刻から180秒超、または更新時刻不明です。受信時刻が新しくても資金配分には使用できません。"}
 
-    candidates = candidate_tickets(heads)
+    candidates = [ticket for ticket in candidate_tickets(heads) if not (set(map(int, ticket.split("-"))) & set(scratched_boats))]
     selected = {ticket: odds_data[ticket] for ticket in candidates if ticket in odds_data}
     if not selected:
         return {"available": False, "source": "Safari連携", "odds": {}}
@@ -2307,7 +2327,8 @@ def get_safari_imported_odds(
         "odds_phase": odds_phase,
         "source": str((snapshot or persisted or {}).get("source") or "Safari連携（取得元未記録）"),
         "candidate_count": len(candidates),
-        "official_total_count": len(odds_data),
+        "official_total_count": 120,
+        "scratched_boats": scratched_boats,
         "priced_ticket_count": len(selected),
         "missing_odds_count": len(candidates) - len(selected),
         "odds": selected,
