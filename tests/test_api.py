@@ -127,6 +127,8 @@ def test_analyze_combines_standard_and_inside_escape_ticket_strings(monkeypatch)
             "motor_win_rate": 40.0 + boat,
             "boat_win_rate": 35.0 + boat,
             "course_win_rate": 60.0 - boat * 5,
+            "entry_course_win_rate": 65.0 if boat == 1 else None,
+            "entry_course_win_starts": 12 if boat == 1 else None,
             "exhibition_time": 6.65 + boat * 0.01,
             "start_timing": 0.08 + boat * 0.01,
             "course_number": boat,
