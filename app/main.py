@@ -1171,6 +1171,23 @@ async def receive_boaters_result(race_date: str, venue: str, race_no: int):
                         "ORDER BY collected_at DESC LIMIT 1",
                         (race_date, venue_no, number),
                     ).fetchone()
+                # Safari result import also writes the popularity cache. Read it
+                # as a second durable source in case race_results has not synced.
+                if not saved:
+                    cached_row = db.execute(
+                        "SELECT payload_json, source FROM race_popularity_cache "
+                        "WHERE race_date=? AND venue_code=? AND race_no=?",
+                        (race_date, str(venue_no), number),
+                    ).fetchone()
+                    if not cached_row:
+                        cached_row = db.execute(
+                            "SELECT payload_json, source FROM race_popularity_cache "
+                            "WHERE race_date=? AND CAST(venue_code AS INTEGER)=? AND race_no=? "
+                            "ORDER BY collected_at DESC LIMIT 1",
+                            (race_date, venue_no, number),
+                        ).fetchone()
+                    if cached_row:
+                        saved = cached_row
             if saved and "boaters" in str(saved[1] or "").lower():
                 saved_payload = json.loads(saved[0] or "{}")
                 saved_entries = ((saved_payload.get("payouts") or {}).get("trifecta") or [])
