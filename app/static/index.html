@@ -739,12 +739,12 @@ body.venue-picker-open{overflow:hidden}
 <details style="margin:10px 0"><summary>取得できない場合の手動設定・Safari連携</summary>
 <p class="muted">Safari連携を最新オッズ取得の基本手段として使用します。サーバー自動取得は補助機能です。サーバーからBOATERSへ接続できない場合でも、Safariで120点を送信できます。</p>
 <p class="muted">Safariのお気に入り「オッズ取込」のURL欄に、下のコードを登録してください。コード欄を長押しして「すべて選択」→「コピー」できます。</p>
-<textarea id="oddsBookmarkletCode" rows="3" readonly style="width:100%;box-sizing:border-box;padding:10px;border:2px solid #2563eb;border-radius:10px;font:12px monospace;user-select:text;-webkit-user-select:text" onclick="this.select()">javascript:(()=>{let s=document.createElement('script');s.src='https://boat-ai-rideside.onrender.com/static/odds-bookmarklet.js?v=34';document.head.appendChild(s)})()</textarea>
+<textarea id="oddsBookmarkletCode" rows="3" readonly style="width:100%;box-sizing:border-box;padding:10px;border:2px solid #2563eb;border-radius:10px;font:12px monospace;user-select:text;-webkit-user-select:text" onclick="this.select()">javascript:(()=>{let s=document.createElement('script');s.src='https://boat-ai-rideside.onrender.com/static/odds-bookmarklet.js?v=35';document.head.appendChild(s)})()</textarea>
 <div class="actions"><button class="secondary" onclick="importOddsFromClipboard()">クリップボードから取り込む</button></div>
 <p class="muted" id="bookmarkletStatus">コード欄を長押ししてコピーしてください。</p>
 <label for="odds">手動入力（通常は不要）</label>
 <textarea id="odds" rows="4" style="width:100%;box-sizing:border-box;padding:10px;border:1px solid #ccd5e2;border-radius:8px;font:14px monospace" placeholder="4-5-1=8.2&#10;4-6-2=12.5"></textarea></details>
-<div class="actions" id="oddsAutoActions"><button class="secondary" onclick="openOfficialOddsPage()">BOATERSを開く</button><button class="secondary" id="checkLatestOddsButton" onclick="refreshOddsNow()">受信した最新120点を反映</button><button class="secondary" onclick="clearOdds()">オッズ入力をクリア</button></div><p class="muted">最新オッズを取り込む手順：①「BOATERSを開く」で選択中の日付・競艇場・レースの3連単オッズ画面を開きます。②Safariのお気に入り「オッズ取込」を実行して120点を送信します。③KRESTIVA AIを別タブで開くと、保存済み120点を自動で確認して反映します。自動確認は最大4回行います。反映ボタンは自動確認に失敗した場合だけ使用してください。サーバー自動取得は補助機能で、失敗してもSafari連携で受信した最新120点は別に確認します。取得失敗・180秒超過・更新時刻不明のデータは資金配分に使用しません。投票直前にはBOATERSの表示を再確認してください。</p>
+<div class="actions" id="oddsAutoActions"><button class="secondary" onclick="openOfficialOddsPage()">BOATERSを開く</button><button class="secondary" id="checkLatestOddsButton" onclick="refreshOddsNow()">受信した最新120点を反映</button><button class="secondary" onclick="clearOdds()">オッズ入力をクリア</button></div><p class="muted">最新オッズを取り込む手順：①「BOATERSを開く」で選択中の日付・競艇場・レースの3連単オッズ画面を開きます。②Safariのお気に入り「オッズ取込」を実行して120点を送信します。③KRESTIVA AIを別タブで開くと、保存済み120点を自動で確認して反映します。BOATERSの「連対率・展開」タブで同じお気に入りを実行すると、AI展開予想（逃げ・差し・まくり等の今レース確率）も送信できます。自動確認は最大4回行います。反映ボタンは自動確認に失敗した場合だけ使用してください。サーバー自動取得は補助機能で、失敗してもSafari連携で受信した最新120点は別に確認します。取得失敗・180秒超過・更新時刻不明のデータは資金配分に使用しません。投票直前にはBOATERSの表示を再確認してください。</p>
 <p class="muted" id="oddsStatus">自動取得モードです。必要なら手動入力に切り替えられます。</p>
 <p class="muted" id="oddsCapturedAt" style="margin:6px 0 10px;padding:9px 12px;background:#eef3fb;border-radius:9px;color:#234675;font-weight:700">取得時刻：未取得</p>
 <section id="oddsBoard" class="odds-board" hidden>
@@ -3170,6 +3170,22 @@ function renderAnalysis(data){
  const memoButton=document.createElement('button');memoButton.type='button';memoButton.textContent='買い目メモに追加（'+(data.candidate_count??0)+'点）';memoButton.onclick=()=>addAiPredictionToMemo(data);memoAction.append(memoButton);
  const memoHelp=document.createElement('small');memoHelp.textContent='このAI予想の買い目・取得済みオッズを、右下の買い目メモにまとめて保存します。購入金額は資金配分で設定してください。';memoAction.append(memoHelp);root.append(memoAction);
  renderExhibitionGraphic(root);
+ const boatersAi=data.boaters_ai;
+ if(boatersAi?.available&&Array.isArray(boatersAi.events)&&boatersAi.events.length){
+  const externalPanel=document.createElement('section');externalPanel.className='head-evidence';
+  const externalTitle=document.createElement('h3');externalTitle.textContent='BOATERS AI展開予想（外部参考データ）';externalPanel.append(externalTitle);
+  const externalNote=document.createElement('p');externalNote.className='muted';externalNote.textContent='Safari連携で受信した「今レース」の決まり手確率です。場平均との比較も表示します。現段階ではKRESTIVA AIの順位・買い目スコアには混ぜず、別指標として検証します。';externalPanel.append(externalNote);
+  const externalList=document.createElement('div');externalList.className='ticket-list';
+  boatersAi.events.forEach(item=>{
+   const row=document.createElement('div');row.className='ticket-item';
+   const left=document.createElement('strong');left.textContent=Number(item.boat)+'号艇 '+String(item.method||'');
+   const right=document.createElement('span');right.textContent=Number(item.probability).toFixed(1)+'%'+(item.venue_average==null?'':' ／ 場平均 '+Number(item.venue_average).toFixed(1)+'%');
+   row.append(left,right);externalList.append(row);
+  });
+  externalPanel.append(externalList);
+  const captured=document.createElement('p');captured.className='muted';captured.textContent='取得時刻：'+(boatersAi.captured_at||'不明')+' ／ データ元：BOATERS';externalPanel.append(captured);
+  root.append(externalPanel);
+ }
  const scoringRows=Array.isArray(data.boat_ranking)?data.boat_ranking:[];
  if(scoringRows.some(row=>row.score_breakdown)){
   const details=document.createElement('details');details.className='result-detail';
@@ -3326,6 +3342,14 @@ async function analyzeCore(skipDataRefresh=false){
  const r=await fetch('/api/analyze',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
  const data=await r.json();
  if(!r.ok)throw new Error(data.detail||'AI分析APIでエラーが発生しました');
+ // Attach BOATERS AI scenario data as a separate reference, never as a fabricated KRESTIVA probability.
+ try{
+  const selectedDate=(document.getElementById('raceDate')?.value||localDateString()).replaceAll('-','');
+  const selectedVenue=Number(document.getElementById('venue')?.value||0);
+  const selectedRace=Number(document.getElementById('race')?.value||0);
+  const externalResponse=await fetch('/api/boaters-ai/'+selectedVenue+'/'+selectedRace+'?race_date='+encodeURIComponent(selectedDate),{cache:'no-store'});
+  if(externalResponse.ok)data.boaters_ai=await externalResponse.json();
+ }catch(_boatersAiReadError){data.boaters_ai={available:false,note:'BOATERS AIデータを取得できませんでした。'};}
  updateAiCreateProgress(90,'予想結果を画面に反映中','AI分析結果を表示しています');
  renderAnalysis(data);
  updateAiCreateProgress(100,'AI予想が完了しました','結果画面へ自動移動します');
@@ -3357,7 +3381,7 @@ async function analyze(){
 
 async function showAll(){let out=[];for(let h of getHeads()){const r=await fetch('/api/rideside/'+h);const d=await r.json();out.push(`頭${h} / 軸${d.axis.join(',')} / ${d.count}点\n${d.tickets.join('\n')}`)}document.getElementById('result').textContent=out.join('\n\n')}
 
-const ODDS_BOOKMARKLET = "javascript:(()=>{let s=document.createElement('script');s.src='https://boat-ai-rideside.onrender.com/static/odds-bookmarklet.js?v=34';document.head.appendChild(s)})()";
+const ODDS_BOOKMARKLET = "javascript:(()=>{let s=document.createElement('script');s.src='https://boat-ai-rideside.onrender.com/static/odds-bookmarklet.js?v=35';document.head.appendChild(s)})()";
 function copyOddsBookmarklet(){
   const status=document.getElementById('bookmarkletStatus');
   const old=document.getElementById('oddsBookmarkletFallback');if(old)old.remove();
