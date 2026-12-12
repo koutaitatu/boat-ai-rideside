@@ -4112,7 +4112,7 @@ function renderDailyAuditDashboard(data,selectedDate){
  const SIMULATED_RACE_BUDGET=5000, SIMULATED_UNIT=100;
  const stakeUnitsForRace=tickets=>{const units=Math.floor(SIMULATED_RACE_BUDGET/SIMULATED_UNIT),base=Math.floor(units/tickets.length),remainder=units%tickets.length;return tickets.map((ticket,index)=>(base+(index<remainder?1:0))*SIMULATED_UNIT)};
  const simulatedStake=settledWithTickets.length*SIMULATED_RACE_BUDGET;
- const simulatedReturn=settledWithTickets.reduce((sum,x)=>{if(x.item.rideside_hit!==true)return sum;const ticketIndex=x.tickets.findIndex(ticket=>String(ticket).replace(/[－−]/g,'-').replace(/\\s/g,'')===x.payout.combo);if(ticketIndex<0)return sum;const allocated=stakeUnitsForRace(x.tickets)[ticketIndex];return sum+x.payout.payout*(allocated/SIMULATED_UNIT)},0);
+ const simulatedReturn=settledWithTickets.reduce((sum,x)=>{if(x.item.rideside_hit!==true)return sum;const ticketIndex=x.tickets.findIndex(ticket=>String(ticket).replace(/[－−]/g,'-')===x.payout.combo);if(ticketIndex<0)return sum;const allocated=stakeUnitsForRace(x.tickets)[ticketIndex];return sum+x.payout.payout*(allocated/SIMULATED_UNIT)},0);
  const simulatedRoi=simulatedStake?(simulatedReturn/simulatedStake*100).toFixed(1)+'%':'—';
  const jackpotAiHits=settledWithTickets.filter(x=>x.payout.payout>=10000&&x.item.rideside_hit===true).length;
  [['万舟件数',jackpotRaces.length+'件'],['万舟率',jackpotRate+'（'+jackpotRaces.length+'/'+payoutVerified.length+'件）'],['万舟平均払戻',jackpotAverage],['AI万舟的中',jackpotAiHits+'件'],['仮想回収率（1R5,000円）',simulatedRoi],['仮想購入額（1R5,000円固定）',''+(simulatedStake?simulatedStake.toLocaleString('ja-JP')+'円':'—')]].forEach(([label,value])=>{
@@ -4129,6 +4129,7 @@ function renderDailyAuditDashboard(data,selectedDate){
   groups.set(key,row);
  });
  const heading=document.createElement('h3');heading.textContent='競艇場別成績';heading.style.margin='8px 0';heading.id='auditVenueStats';root.append(heading);
+ const venueStatsNote=document.createElement('p');venueStatsNote.className='muted';venueStatsNote.style.cssText='font-size:11px;margin:0 0 8px';venueStatsNote.textContent='ここに表示される場数は、結果照合済みデータがある競艇場の数です。自動巡回の開催場数（例：11/24）とは別の集計です。';root.append(venueStatsNote);
  const table=document.createElement('div');table.style.cssText='display:block;width:100%;max-width:100%;overflow-x:auto;overflow-y:visible;-webkit-overflow-scrolling:touch;touch-action:auto;overscroll-behavior-x:contain;border:1px solid #dbe3ef;border-radius:12px';
  const tbl=document.createElement('table');tbl.style.cssText='width:max-content;min-width:720px;border-collapse:collapse;font-size:13px;white-space:nowrap';
  const thead=document.createElement('thead'),trh=document.createElement('tr');
