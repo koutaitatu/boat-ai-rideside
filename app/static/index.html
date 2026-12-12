@@ -3460,13 +3460,24 @@ async function importRideSideToFunds(){
    return;
  }
  const priced=normalizeTicketRows(d.priced_candidates),candidates=normalizeTicketRows(d.rideside_candidates);
- const rows=priced.length?priced:candidates;
- const unique=[...new Map(rows.map(x=>{const ticket=ticketText(x);return [ticket,{ticket,odd:typeof x==="object"?(x.odds??x.odd??x.price):null}]})).values()].filter(x=>x.ticket);
+ const stakeSignal=d.low_odds_stake_signal||{};
+ // Use the six-ticket preset only when the server confirms S-tier and the exact 5,000-yen allocation.
+ const presetRows=Array.isArray(stakeSignal.stake_tickets)?stakeSignal.stake_tickets:[];
+ const presetTotal=presetRows.reduce((sum,item)=>sum+(Number(item.stake_yen)||0),0);
+ const useSixPointPreset=stakeSignal.tier==="S"&&presetRows.length===6&&presetTotal===5000
+   &&presetRows.every(item=>item.ticket&&Number.isFinite(Number(item.odds))&&Number(item.odds)>=1&&Number(item.stake_yen)>0);
+ const rows=useSixPointPreset?presetRows:(priced.length?priced:candidates);
+ const unique=[...new Map(rows.map(x=>{const ticket=ticketText(x);return [ticket,{ticket,odd:typeof x==="object"?(x.odds??x.odd??x.price):null,amount:useSixPointPreset?Number(x.stake_yen):null}]})).values()].filter(x=>x.ticket);
  if(!unique.length){alert("KRESTIVA AIの買い目がありません。頭候補を選んで予想を作成してください。");return}
  document.getElementById("fundRows").innerHTML="";
  if(document.getElementById("fundSettled"))document.getElementById("fundSettled").checked=false;
- unique.forEach(x=>addFundRow(x.ticket,"",x.odd));
- if(d.combined_odds!=null)document.getElementById("fundOdds").value=Number(d.combined_odds).toFixed(2);
+ unique.forEach(x=>addFundRow(x.ticket,useSixPointPreset?x.amount:"",x.odd));
+ if(useSixPointPreset){
+   document.getElementById("fundBudget").value="5000";
+   document.getElementById("fundOdds").value=Number(stakeSignal.six_ticket_combined_odds).toFixed(2);
+   const signalNode=document.getElementById("fundStakeSignal");
+   if(signalNode)signalNode.textContent="Sランク条件を満たしたため、AI優先順位トップ6を6点・合計5,000円（900/900/800/800/800/800円）で自動反映しました。保存前に買い目・オッズ・金額を確認してください。";
+ }else if(d.combined_odds!=null)document.getElementById("fundOdds").value=Number(d.combined_odds).toFixed(2);
  document.getElementById("fundVenue").value=venueValue;
  document.getElementById("fundRace").value=String(raceValue);
  document.getElementById("fundDate").value=selectedDate;
