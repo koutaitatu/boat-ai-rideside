@@ -2537,7 +2537,7 @@ async def _run_boaters_audit_repair(limit: int, race_date: str | None):
     try:
         # BOATERS is the sole accepted source for result verification.
         # If its page is blocked, unpublished, or cannot be parsed, leave the race pending.
-        boaters_result = await provider.refresh_boaters_results(min(limit, 50), race_date)
+        boaters_result = await provider.refresh_boaters_results(min(limit, 200), race_date)
         _boaters_audit_repair_status = {
             "running": False, "stage": "finished", "date": race_date,
             "started_at": started_at,
@@ -2597,17 +2597,28 @@ async def prediction_audit_repair_status(race_date: str | None = Query(default=N
     if race_date is not None and status.get("date") not in (None, race_date):
         return {"date": race_date, "running": False, "stage": "not_started"}
     boaters = status.get("boaters") or {}
+    if status.get("running"):
+        live_boaters = getattr(provider, "_boaters_result_refresh_status", {}) or {}
+        if live_boaters.get("date") in (None, status.get("date")):
+            boaters = live_boaters
     official = status.get("official") or {}
+    diagnostics = boaters.get("diagnostics") or {}
     return {
         "date": status.get("date"),
         "running": bool(status.get("running")),
         "stage": status.get("stage"),
+        "boaters_processed": boaters.get("processed", diagnostics.get("attempted", 0)),
+        "boaters_total": boaters.get("total", 0),
+        "boaters_progress_percent": boaters.get("progress_percent", 0),
+        "boaters_current_race": boaters.get("current_race"),
+        "boaters_attempted": diagnostics.get("attempted", 0),
+        "boaters_orders_parsed": diagnostics.get("orders_parsed", 0),
         "boaters_fetched": boaters.get("fetched", 0),
         "boaters_evaluated": boaters.get("evaluated", 0),
-        "boaters_http_errors": (boaters.get("diagnostics") or {}).get("http_errors", 0),
-        "boaters_not_published": (boaters.get("diagnostics") or {}).get("result_not_published", 0),
-        "boaters_parse_empty": (boaters.get("diagnostics") or {}).get("parse_empty", 0),
-        "boaters_pages_ok": (boaters.get("diagnostics") or {}).get("result_pages_ok", 0),
+        "boaters_http_errors": diagnostics.get("http_errors", 0),
+        "boaters_not_published": diagnostics.get("result_not_published", 0),
+        "boaters_parse_empty": diagnostics.get("parse_empty", 0),
+        "boaters_pages_ok": diagnostics.get("result_pages_ok", 0),
         "boaters_parse_samples": boaters.get("parse_samples", [])[:5],
         "boaters_not_published_samples": boaters.get("not_published_samples", [])[:10],
         "boaters_in_progress_samples": boaters.get("in_progress_samples", [])[:10],
