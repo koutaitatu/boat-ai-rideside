@@ -739,8 +739,9 @@ async def _background_odds_worker():
                         seconds_left = (deadline - now).total_seconds()
                         if seconds_left <= 0 or seconds_left > 11 * 60:
                             continue
-                        # Wider capture windows reduce missed targets during the sequential 24-venue scan.
-                        # T-10 backup: 8-12 minutes; T-5 priority: 3-7 minutes.
+                        # Capture a T-10 backup first, then replace it with the preferred
+                        # T-5 snapshot when that window is reached. If T-5 fails, the
+                        # previously persisted T-10 snapshot remains available.
                         target = 10 if 8 * 60 <= seconds_left <= 12 * 60 else (
                             5 if 3 * 60 <= seconds_left <= 7 * 60 else None
                         )
@@ -758,8 +759,21 @@ async def _background_odds_worker():
                                 allow_official=False, allow_boaters=True, full_market=True
                             )
                             odds = snapshot.get("odds") or {}
-                            if len(odds) < 120:
-                                raise RuntimeError(f"3連単オッズ不足: {len(odds)}/120点")
+                            scratched = {
+                                int(value) for value in (snapshot.get("scratched_boats") or [])
+                                if str(value).isdigit() and 1 <= int(value) <= 6
+                            }
+                            expected_count = sum(
+                                1 for a in range(1, 7) for b in range(1, 7)
+                                for c in range(1, 7)
+                                if a != b and a != c and b != c
+                                and not ({a, b, c} & scratched)
+                            )
+                            if len(odds) != expected_count:
+                                raise RuntimeError(
+                                    f"3連単オッズ不足: {len(odds)}/{expected_count}点"
+                                    + (f"（欠場艇 {','.join(map(str, sorted(scratched)))}）" if scratched else "")
+                                )
                             captured_at = datetime.now(ZoneInfo("Asia/Tokyo")).isoformat(timespec="seconds")
                             snapshot.update({
                                 "fetched_at": captured_at,
