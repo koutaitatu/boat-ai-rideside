@@ -105,8 +105,7 @@
     var krestivaUrl="https://boat-ai-rideside.onrender.com/?tab=odds&date="+encodeURIComponent(date.slice(0,4)+"-"+date.slice(4,6)+"-"+date.slice(6,8))+"&venue="+encodeURIComponent(venue)+"&race="+encodeURIComponent(raceNo);
     // Open a blank tab synchronously during the bookmarklet tap so Safari allows
     // the tab; navigate it only after all 120 odds have been accepted and saved.
-    var krestivaAutoTab=null;
-    try{krestivaAutoTab=window.open("about:blank","_blank");}catch(openError){}
+    var krestivaAutoTab=window.__krestivaAutoTab||null;
     var krestivaTabNavigated=false;
     function openKrestivaAfterSave(){
       if(krestivaTabNavigated)return true;
