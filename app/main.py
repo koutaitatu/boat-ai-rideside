@@ -219,33 +219,32 @@ async def _auto_prediction_worker():
                         f"場{venue_code}：{type(exc).__name__}: {str(exc)[:140]}"
                     )
 
-            # Poll the official results archive every scan cycle. As soon as a
-            # saved pre-race prediction has a published finish order, _save_race_result
-            # stores it and evaluates that exact saved prediction automatically.
+            # Poll BOATERS only. Missing, blocked, or unparseable pages remain pending.
             try:
-                result_refresh = await provider.refresh_prediction_results_from_archive(
-                    limit=288, race_date=date_key
+                result_refresh = await provider.refresh_boaters_results(
+                    limit=50, race_date=date_key
                 )
                 auto_prediction_status["results_fetched"] = int(result_refresh.get("fetched") or 0)
-                auto_prediction_status["result_reevaluated_saved"] = int(result_refresh.get("reevaluated_saved_results") or 0)
+                auto_prediction_status["result_reevaluated_saved"] = int(result_refresh.get("evaluated") or 0)
                 auto_prediction_status["result_check_diagnostics"] = result_refresh.get("diagnostics") or {}
                 auto_prediction_status["last_result_check_at"] = datetime.now(_AUTO_TZ).isoformat(timespec="seconds")
+                auto_prediction_status["result_source"] = "BOATERS_ONLY"
             except Exception as exc:
                 auto_prediction_status["errors"].append(
-                    "確定結果の自動照合：" + type(exc).__name__ + ": " + str(exc)[:140]
+                    "BOATERS確定結果の自動照合：" + type(exc).__name__ + ": " + str(exc)[:140]
                 )
 
-            # One final all-venue results import late in the evening; the
-            # import evaluates only predictions already saved before each race.
+            # The late-evening pass also uses BOATERS only; it never imports an archive fallback.
             if now.hour == 23 and now.minute >= 50 and _auto_prediction_last_import_date != date_key:
                 try:
-                    await provider.import_finished_results(date_key)
-                    auto_prediction_status["daily_import"] = "完了"
+                    final_refresh = await provider.refresh_boaters_results(limit=50, race_date=date_key)
+                    auto_prediction_status["daily_import"] = "BOATERS確認完了"
+                    auto_prediction_status["daily_result_fetched"] = int(final_refresh.get("fetched") or 0)
                     _auto_prediction_last_import_date = date_key
                 except Exception as exc:
                     auto_prediction_status["daily_import"] = "エラー：" + str(exc)[:180]
                     auto_prediction_status["errors"].append(
-                        "当日結果の一括取込：" + type(exc).__name__ + ": " + str(exc)[:140]
+                        "BOATERS結果の最終確認：" + type(exc).__name__ + ": " + str(exc)[:140]
                     )
         except Exception as exc:
             auto_prediction_status["errors"].append(
@@ -1813,18 +1812,6 @@ async def save_fund_record(request: Request):
         raise HTTPException(status_code=503, detail="購入記録をSupabaseへ保存できませんでした。DB接続を確認してください。")
     return {"saved": True, "record_key": f"{race_date}-{venue}-{race_no}", "performance": provider.get_fund_performance()}
 
-async def _refresh_audit_archive_background(limit: int, race_date: str | None):
-    """Refresh official results after returning the audit response."""
-    try:
-        result = await provider.refresh_prediction_results_from_archive(limit, race_date=race_date)
-        logger.info(
-            "PREDICTION_AUDIT_ARCHIVE_REFRESH_COMPLETED fetched=%s date=%s",
-            result.get("fetched", 0), race_date or "all"
-        )
-    except Exception:
-        logger.exception("PREDICTION_AUDIT_ARCHIVE_REFRESH_FAILED")
-
-
 @app.get("/api/history/audit")
 async def prediction_audit(
     background_tasks: BackgroundTasks,
@@ -1853,18 +1840,10 @@ async def prediction_audit(
             detail=f"検証状況を集計できませんでした：{type(exc).__name__}: {str(exc)[:180]}",
         ) from exc
 
-    # Refresh the selected date asynchronously after returning the saved rows.
-    # This prevents slow upstream archive calls from causing a Render 502.
-    background_tasks.add_task(_refresh_audit_archive_background, limit, race_date)
-    status["archive_refresh"] = {
-        "scheduled": True,
-        "fetched": None,
-        "source": "Boatrace Open API Results v3",
-        "note": "結果取得はバックグラウンドで実行します。反映後に再読み込みしてください。",
-    }
-    refresh_limit = min(limit, 20) if race_date is None else 0
-    if refresh_limit > 0:
-        background_tasks.add_task(provider.refresh_boaters_results, refresh_limit)
+    # Trigger only the BOATERS result refresh; never import results from a substitute archive.
+    refresh_limit = min(limit, 50)
+    background_tasks.add_task(provider.refresh_boaters_results, refresh_limit, race_date)
+    status["archive_refresh"] = None
     status["auto_prediction_status"] = dict(auto_prediction_status)
     status["daily_database_counts"] = await asyncio.to_thread(
         _get_daily_auto_prediction_counts,
@@ -1873,11 +1852,7 @@ async def prediction_audit(
     status["boaters_refresh"] = {
         "source": "BOATERS",
         "scheduled": refresh_limit,
-        "note": (
-            "指定日の過去検証では公式Results v3アーカイブだけを対象にし、他の日付を混ぜません。"
-            if race_date is not None else
-            "保存済み検証結果を先に表示し、開催前のレースを除外し、終了したレースの結果をバックグラウンドで更新します。"
-        ),
+        "note": "BOATERSで確定結果を確認します。未公開・取得不能・解析不能のレースは未確定のまま残します。",
     }
     return status
 
