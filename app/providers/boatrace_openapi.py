@@ -2998,6 +2998,33 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 try:
                     payload = json.loads(payload_json or "{}")
                     target = int(payload.get("capture_target_minutes") or 0)
+                    # Backward-compatible classification: older snapshots may
+                    # have the capture timestamp and scheduled deadline without
+                    # an explicit target label.
+                    if target not in (5, 10):
+                        seconds_left = payload.get("seconds_before_deadline")
+                        try:
+                            seconds_left = int(float(seconds_left)) if seconds_left is not None else None
+                        except (TypeError, ValueError):
+                            seconds_left = None
+                        if seconds_left is None and payload.get("scheduled_deadline"):
+                            try:
+                                deadline_dt = datetime.fromisoformat(
+                                    str(payload["scheduled_deadline"]).replace("Z", "+00:00")
+                                )
+                                captured_dt = datetime.fromisoformat(str(captured_at).replace("Z", "+00:00"))
+                                if deadline_dt.tzinfo is None:
+                                    deadline_dt = deadline_dt.replace(tzinfo=ZoneInfo("Asia/Tokyo"))
+                                if captured_dt.tzinfo is None:
+                                    captured_dt = captured_dt.replace(tzinfo=ZoneInfo("Asia/Tokyo"))
+                                seconds_left = int((deadline_dt - captured_dt).total_seconds())
+                            except (TypeError, ValueError):
+                                seconds_left = None
+                        if seconds_left is not None:
+                            if 8 * 60 <= seconds_left <= 12 * 60:
+                                target = 10
+                            elif 3 * 60 <= seconds_left <= 7 * 60:
+                                target = 5
                     odds = payload.get("odds") or payload.get("live_odds") or {}
                     if target not in (5, 10) or not isinstance(odds, dict):
                         continue
