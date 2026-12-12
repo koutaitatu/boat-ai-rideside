@@ -36,9 +36,19 @@ _finished_results_import_task = None
 
 async def _run_finished_results_import(date):
     try:
-        await provider.import_finished_results(date)
+        target = date or datetime.now(_AUTO_TZ).strftime("%Y%m%d")
+        provider._finished_results_import_status.update({
+            "running": True, "percent": 5, "stage": "BOATERS結果取得",
+            "message": "BOATERSの確定結果だけを確認しています。"
+        })
+        result = await provider.refresh_boaters_results(limit=50, race_date=target)
+        provider._finished_results_import_status.update({
+            "running": False, "percent": 100, "stage": "完了",
+            "message": "BOATERS結果の確認が完了しました。未取得分は未確定のままです。",
+            "result": result, "error": None, "source": "BOATERS"
+        })
     except Exception as exc:
-        provider._finished_results_import_status.update({"running": False, "stage": "エラー", "message": "結果の取得・保存に失敗しました。", "error": str(exc)[:300]})
+        provider._finished_results_import_status.update({"running": False, "stage": "エラー", "message": "BOATERS結果の取得・保存に失敗しました。", "error": str(exc)[:300]})
 
 
 _AUTO_TZ = ZoneInfo("Asia/Tokyo")
