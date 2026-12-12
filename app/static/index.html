@@ -2086,6 +2086,75 @@ body .wrap .result-status.bad{
  body .wrap .head-evidence .unified-ticket-odds{font-size:14px!important}
 }
 
+
+/* KRESTIVA AI readability patch: preserve behavior, improve contrast and mobile layout */
+body .wrap .head-evidence [style*="background:#fff"],
+body .wrap .head-evidence [style*="background:#f8fafc"],
+body .wrap [style*="background:#fff"],
+body .wrap [style*="background:#f8fafc"]{
+ color:#17304d!important;
+}
+body .wrap .head-evidence [style*="background:#fff"] *,
+body .wrap .head-evidence [style*="background:#f8fafc"] *,
+body .wrap [style*="background:#fff"] *,
+body .wrap [style*="background:#f8fafc"] *{
+ color:inherit;
+}
+body .wrap [style*="background:#fff"] .muted,
+body .wrap [style*="background:#f8fafc"] .muted{
+ color:#53677f!important;
+}
+body .wrap .head-evidence h3,
+body .wrap .analysis-chart-card h3{
+ color:#f2f6fc!important;
+ font-weight:800!important;
+ line-height:1.4!important;
+}
+body .wrap .head-evidence p,
+body .wrap .analysis-chart-card p{
+ line-height:1.7!important;
+}
+body .wrap .head-evidence .result-status{
+ font-weight:800!important;
+ line-height:1.65!important;
+}
+body .wrap .exhibition-graphic svg{
+ display:block;width:100%;max-width:100%;height:auto;overflow:visible;
+}
+body .wrap .exhibition-graphic{
+ overflow:hidden!important;
+}
+@media(max-width:600px){
+ body{padding:10px!important}
+ body .wrap{width:100%;max-width:100%;min-width:0}
+ body .wrap .card,
+ body .wrap .head-evidence,
+ body .wrap .analysis-chart-card{
+  box-sizing:border-box;min-width:0;max-width:100%;
+ }
+ body .wrap .head-evidence{padding:14px!important}
+ body .wrap .head-evidence [style*="grid-template-columns:repeat(2"]{
+  grid-template-columns:repeat(2,minmax(0,1fr))!important;
+ }
+ body .wrap .head-evidence [style*="background:#fff"],
+ body .wrap .head-evidence [style*="background:#f8fafc"]{
+  font-size:13px!important;line-height:1.5!important;overflow-wrap:anywhere;
+ }
+ body .wrap .analysis-chart-grid{
+  grid-template-columns:minmax(0,1fr)!important;gap:12px!important;
+ }
+ body .wrap .analysis-chart-card{padding:14px!important}
+ body .wrap .exhibition-graphic svg text{font-size:12px}
+ body .wrap .head-evidence .muted,
+ body .wrap .analysis-chart-card .muted{
+  font-size:13px!important;line-height:1.65!important;color:#c4d2e2!important;
+ }
+ body .wrap .head-evidence [style*="background:#fff"] .muted,
+ body .wrap .head-evidence [style*="background:#f8fafc"] .muted{
+  color:#53677f!important;
+ }
+}
+
 </style></head>
 <body><div id="appBootOverlay" role="status" aria-live="polite"><div class="boot-card"><div class="boot-mark">KRESTIVA AI</div><div class="boot-spinner" aria-hidden="true"></div><div id="appBootMessage" class="boot-message">画面を準備しています。レース情報を読み込んでいます…</div></div></div><div id="bootDiagnostic" hidden aria-hidden="true"></div><div class="wrap">
 <div class="card brand-card"><div class="brand-lockup" aria-label="KRESTIVA AI"><svg class="brand-mark" viewBox="0 0 1000 470" role="img" aria-label="KRESTIVA AI 横長ロゴ。ゴールドのKと競艇ボート">
