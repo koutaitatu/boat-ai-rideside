@@ -2623,6 +2623,10 @@ def race_result_storage_status():
 def prediction_performance():
     return provider.get_prediction_performance()
 
+@app.get("/api/verification/ai-duel")
+def ai_duel_performance():
+    return provider.get_ai_duel_performance()
+
 @app.get("/api/verification/simulation-5000")
 def simulation_5000_performance():
     return provider.get_simulation_5000_performance()
