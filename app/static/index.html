@@ -783,7 +783,7 @@ body.venue-picker-open{overflow:hidden}
 <details style="margin:10px 0"><summary>取得できない場合の手動設定・Safari連携</summary>
 <p class="muted">Safari連携を最新オッズ取得の基本手段として使用します。サーバー自動取得は補助機能です。サーバーからBOATERSへ接続できない場合でも、Safariで120点を送信できます。</p>
 <p class="muted">Safariのお気に入り「オッズ取込」のURL欄に、下のコードを登録してください。コード欄を長押しして「すべて選択」→「コピー」できます。</p>
-<textarea id="oddsBookmarkletCode" rows="3" readonly style="width:100%;box-sizing:border-box;padding:10px;border:2px solid #2563eb;border-radius:10px;font:12px monospace;user-select:text;-webkit-user-select:text" onclick="this.select()">javascript:(()=>{let path=location.pathname,m={kiryu:1,toda:2,edogawa:3,heiwajima:4,tamagawa:5,hamanako:6,gamagori:7,tokoname:8,tsu:9,mikuni:10,biwako:11,suminoe:12,amagasaki:13,naruto:14,marugame:15,kojima:16,miyajima:17,tokuyama:18,shimonoseki:19,wakamatsu:20,ashiya:21,fukuoka:22,karatsu:23,omura:24},a=path.match(/^\/race\/([^/]+)\/(\d{4}-\d{2}-\d{2})\/(\d{1,2})R\/(data|odds)\/?$/);if(!a||!m[a[1]]){alert('BOATERSの「連対率・展開」または「3連単オッズ」画面で実行してください');return}if(a[4]==='odds'&&new URLSearchParams(location.search).get('odds-content')!=='3rentan'){alert('BOATERSのオッズ画面で「3連単」を選択してから実行してください');return}let s=document.createElement('script');s.src='https://boat-ai-rideside.onrender.com/static/odds-bookmarklet.js?v=39';if(a[4]==='odds'){let u='https://boat-ai-rideside.onrender.com/?tab=odds&date='+encodeURIComponent(a[2])+'&venue='+m[a[1]]+'&race='+Number(a[3]);let w=window.open(u,'_blank');if(w)window.__krestivaAutoTab=w;else alert('KRESTIVA AIを別タブで開けませんでした。送信後に手動でKRESTIVA AIへ戻ってください')}document.head.appendChild(s)})()</textarea>
+<textarea id="oddsBookmarkletCode" rows="3" readonly style="width:100%;box-sizing:border-box;padding:10px;border:2px solid #2563eb;border-radius:10px;font:12px monospace;user-select:text;-webkit-user-select:text" onclick="this.select()">javascript:(()=>{let path=location.pathname,m={kiryu:1,toda:2,edogawa:3,heiwajima:4,tamagawa:5,hamanako:6,gamagori:7,tokoname:8,tsu:9,mikuni:10,biwako:11,suminoe:12,amagasaki:13,naruto:14,marugame:15,kojima:16,miyajima:17,tokuyama:18,shimonoseki:19,wakamatsu:20,ashiya:21,fukuoka:22,karatsu:23,omura:24},a=path.match(/^\/race\/([^/]+)\/(\d{4}-\d{2}-\d{2})\/(\d{1,2})R\/(data|odds)\/?$/);if(!a||!m[a[1]]){alert('BOATERSの「連対率・展開」または「3連単オッズ」画面で実行してください');return}if(a[4]==='odds'&&new URLSearchParams(location.search).get('odds-content')!=='3rentan'){alert('BOATERSのオッズ画面で「3連単」を選択してから実行してください');return}let tab=a[4]==='data'?'ai':'odds',u='https://boat-ai-rideside.onrender.com/?tab='+tab+'&date='+encodeURIComponent(a[2])+'&venue='+m[a[1]]+'&race='+Number(a[3]),w=window.open(u,'_blank');if(w)window.__krestivaAutoTab=w;else alert('KRESTIVA AIを別タブで開けませんでした。Safariのポップアップ設定を確認してください。');let s=document.createElement('script');s.src='https://boat-ai-rideside.onrender.com/static/odds-bookmarklet.js?v=40';document.head.appendChild(s)})()</textarea>
 <div class="actions"><button class="secondary" onclick="importOddsFromClipboard()">クリップボードから取り込む</button></div>
 <p class="muted" id="bookmarkletStatus">コード欄を長押ししてコピーしてください。</p>
 <label for="odds">手動入力（通常は不要）</label>
@@ -950,10 +950,10 @@ body.venue-picker-open{overflow:hidden}
       const label=String(venue).padStart(2,'0')+'｜'+names[venue];
       const vd=document.getElementById('venueDisplay'),vl=document.getElementById('venueLabel');
       if(vd)vd.textContent=label;if(vl)vl.textContent='選択中：'+label;
-      document.querySelectorAll('.main-tab').forEach(b=>b.classList.toggle('active',b.dataset.tab===(tab==='odds'?'odds':'race')));
-      document.querySelectorAll('[data-panel]').forEach(panel=>panel.hidden=panel.dataset.panel!==(tab==='odds'?'odds':'race'));
+      document.querySelectorAll('.main-tab').forEach(b=>b.classList.toggle('active',b.dataset.tab===(tab==='odds'?'odds':tab==='ai'?'ai':'race')));
+      document.querySelectorAll('[data-panel]').forEach(panel=>panel.hidden=panel.dataset.panel!==(tab==='odds'?'odds':tab==='ai'?'ai':'race'));
       if(typeof window.selectRace==='function')window.selectRace(race);
-      if(typeof window.switchMainTab==='function')window.switchMainTab(tab==='odds'?'odds':'race');
+      if(typeof window.switchMainTab==='function')window.switchMainTab(tab==='odds'?'odds':tab==='ai'?'ai':'race');
       if(typeof window.persistSelectedRaceState==='function')window.persistSelectedRaceState();
     };
     apply();
@@ -962,7 +962,7 @@ body.venue-picker-open{overflow:hidden}
         apply();
         if(typeof window.updateVenueLabel==='function')window.updateVenueLabel();
         if(typeof window.selectRaceAndLoad==='function')window.selectRaceAndLoad(race,tab==='odds'?'odds':'boats');
-        if(typeof window.switchMainTab==='function')window.switchMainTab(tab==='odds'?'odds':'race');
+        if(typeof window.switchMainTab==='function')window.switchMainTab(tab==='odds'?'odds':tab==='ai'?'ai':'race');
       }catch(error){console.error('URL handoff apply failed',error);}
     },250),{once:true});
   }catch(error){console.error('URL handoff bootstrap failed',error);}
@@ -3669,7 +3669,7 @@ async function analyze(){
 
 async function showAll(){let out=[];for(let h of getHeads()){const r=await fetch('/api/rideside/'+h);const d=await r.json();out.push(`頭${h} / 軸${d.axis.join(',')} / ${d.count}点\n${d.tickets.join('\n')}`)}document.getElementById('result').textContent=out.join('\n\n')}
 
-const ODDS_BOOKMARKLET = "javascript:(()=>{let path=location.pathname,m={kiryu:1,toda:2,edogawa:3,heiwajima:4,tamagawa:5,hamanako:6,gamagori:7,tokoname:8,tsu:9,mikuni:10,biwako:11,suminoe:12,amagasaki:13,naruto:14,marugame:15,kojima:16,miyajima:17,tokuyama:18,shimonoseki:19,wakamatsu:20,ashiya:21,fukuoka:22,karatsu:23,omura:24},a=path.match(/^\\/race\\/([^/]+)\\/(\\d{4}-\\d{2}-\\d{2})\\/(\\d{1,2})R\\/(data|odds)\\/?$/);if(!a||!m[a[1]]){alert('BOATERSの「連対率・展開」または「3連単オッズ」画面で実行してください');return}if(a[4]==='odds'&&new URLSearchParams(location.search).get('odds-content')!=='3rentan'){alert('BOATERSのオッズ画面で「3連単」を選択してから実行してください');return}let s=document.createElement('script');s.src='https://boat-ai-rideside.onrender.com/static/odds-bookmarklet.js?v=39';if(a[4]==='odds'){let u='https://boat-ai-rideside.onrender.com/?tab=odds&date='+encodeURIComponent(a[2])+'&venue='+m[a[1]]+'&race='+Number(a[3]);let w=window.open(u,'_blank');if(w)window.__krestivaAutoTab=w;else alert('KRESTIVA AIを別タブで開けませんでした。送信後に手動でKRESTIVA AIへ戻ってください')}document.head.appendChild(s)})()";
+const ODDS_BOOKMARKLET = "javascript:(()=>{let path=location.pathname,m={kiryu:1,toda:2,edogawa:3,heiwajima:4,tamagawa:5,hamanako:6,gamagori:7,tokoname:8,tsu:9,mikuni:10,biwako:11,suminoe:12,amagasaki:13,naruto:14,marugame:15,kojima:16,miyajima:17,tokuyama:18,shimonoseki:19,wakamatsu:20,ashiya:21,fukuoka:22,karatsu:23,omura:24},a=path.match(\/^\\\/race\\\/([^\/]+)\\\/(\\d{4}-\\d{2}-\\d{2})\\\/(\\d{1,2})R\\\/(data|odds)\\\/?$\/);if(!a||!m[a[1]]){alert('BOATERSの「連対率・展開」または「3連単オッズ」画面で実行してください');return}if(a[4]==='odds'&&new URLSearchParams(location.search).get('odds-content')!=='3rentan'){alert('BOATERSのオッズ画面で「3連単」を選択してから実行してください');return}let tab=a[4]==='data'?'ai':'odds',u='https:\/\/boat-ai-rideside.onrender.com\/?tab='+tab+'&date='+encodeURIComponent(a[2])+'&venue='+m[a[1]]+'&race='+Number(a[3]),w=window.open(u,'_blank');if(w)window.__krestivaAutoTab=w;else alert('KRESTIVA AIを別タブで開けませんでした。Safariのポップアップ設定を確認してください。');let s=document.createElement('script');s.src='https:\/\/boat-ai-rideside.onrender.com\/static\/odds-bookmarklet.js?v=40';document.head.appendChild(s)})()";
 function copyOddsBookmarklet(){
   const status=document.getElementById('bookmarkletStatus');
   const old=document.getElementById('oddsBookmarkletFallback');if(old)old.remove();
@@ -5214,7 +5214,7 @@ const startupVenue=Number(startupParams.get('venue'));
 const startupRace=Number(startupParams.get('race'));
 const hasStartupRace=!!startupDate&&startupDate.length===10&&startupDate[4]==='-'&&startupDate[7]==='-'&&Number.isInteger(Number(startupDate.slice(0,4)))&&Number(startupDate.slice(5,7))>=1&&Number(startupDate.slice(5,7))<=12&&Number(startupDate.slice(8,10))>=1&&Number(startupDate.slice(8,10))<=31&&startupVenue>=1&&startupVenue<=24&&startupRace>=1&&startupRace<=12;
 // Only a complete BOATERS race handoff may open directly on the odds tab.
-const startupInitialTab=hasStartupRace?(startupTab==='odds'?'odds':'race'):'home';
+const startupInitialTab=hasStartupRace?(startupTab==='odds'?'odds':startupTab==='ai'?'ai':'race'):'home';
 // A valid handoff URL always wins over a previous localStorage selection.
 if(!hasStartupRace)restoreSelectedRaceState();
 function applyStartupHandoff(){
