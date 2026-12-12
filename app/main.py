@@ -650,8 +650,10 @@ async def _background_odds_worker():
                         seconds_left = (deadline - now).total_seconds()
                         if seconds_left <= 0 or seconds_left > 11 * 60:
                             continue
-                        target = 10 if 9 * 60 <= seconds_left <= 11 * 60 else (
-                            5 if 4 * 60 <= seconds_left <= 6 * 60 else None
+                        # Wider capture windows reduce missed targets during the sequential 24-venue scan.
+                        # T-10 backup: 8-12 minutes; T-5 priority: 3-7 minutes.
+                        target = 10 if 8 * 60 <= seconds_left <= 12 * 60 else (
+                            5 if 3 * 60 <= seconds_left <= 7 * 60 else None
                         )
                         if target is None:
                             continue
