@@ -783,7 +783,7 @@ body.venue-picker-open{overflow:hidden}
 <details style="margin:10px 0"><summary>取得できない場合の手動設定・Safari連携</summary>
 <p class="muted">Safari連携を最新オッズ取得の基本手段として使用します。サーバー自動取得は補助機能です。サーバーからBOATERSへ接続できない場合でも、Safariで120点を送信できます。</p>
 <p class="muted">Safariのお気に入り「オッズ取込」のURL欄に、下のコードを登録してください。コード欄を長押しして「すべて選択」→「コピー」できます。</p>
-<textarea id="oddsBookmarkletCode" rows="3" readonly style="width:100%;box-sizing:border-box;padding:10px;border:2px solid #2563eb;border-radius:10px;font:12px monospace;user-select:text;-webkit-user-select:text" onclick="this.select()">javascript:(()=>{let p=location.pathname.match(/^\/race\/([^/]+)\/(\d{4}-\d{2}-\d{2})\/(\d{1,2})R\/odds\/?$/);let m={kiryu:1,toda:2,edogawa:3,heiwajima:4,tamagawa:5,hamanako:6,gamagori:7,tokoname:8,tsu:9,mikuni:10,biwako:11,suminoe:12,amagasaki:13,naruto:14,marugame:15,kojima:16,miyajima:17,tokuyama:18,shimonoseki:19,wakamatsu:20,ashiya:21,fukuoka:22,karatsu:23,omura:24};let v=p&&m[p[1]];if(!p||!v){alert('BOATERSの3連単オッズ画面を開いて実行してください');return}let u='https://boat-ai-rideside.onrender.com/?tab=odds&date='+encodeURIComponent(p[2])+'&venue='+v+'&race='+Number(p[3]);let w=window.open(u,'_blank');window.__krestivaAutoTab=w;let s=document.createElement('script');s.src='https://boat-ai-rideside.onrender.com/static/odds-bookmarklet.js?v=38';document.head.appendChild(s)})()</textarea>
+<textarea id="oddsBookmarkletCode" rows="3" readonly style="width:100%;box-sizing:border-box;padding:10px;border:2px solid #2563eb;border-radius:10px;font:12px monospace;user-select:text;-webkit-user-select:text" onclick="this.select()">javascript:(()=>{let path=location.pathname,m={kiryu:1,toda:2,edogawa:3,heiwajima:4,tamagawa:5,hamanako:6,gamagori:7,tokoname:8,tsu:9,mikuni:10,biwako:11,suminoe:12,amagasaki:13,naruto:14,marugame:15,kojima:16,miyajima:17,tokuyama:18,shimonoseki:19,wakamatsu:20,ashiya:21,fukuoka:22,karatsu:23,omura:24},a=path.match(/^\/race\/([^/]+)\/(\d{4}-\d{2}-\d{2})\/(\d{1,2})R\/(data|odds)\/?$/);if(!a||!m[a[1]]){alert('BOATERSの「連対率・展開」または「3連単オッズ」画面で実行してください');return}if(a[4]==='odds'&&new URLSearchParams(location.search).get('odds-content')!=='3rentan'){alert('BOATERSのオッズ画面で「3連単」を選択してから実行してください');return}let s=document.createElement('script');s.src='https://boat-ai-rideside.onrender.com/static/odds-bookmarklet.js?v=39';if(a[4]==='odds'){let u='https://boat-ai-rideside.onrender.com/?tab=odds&date='+encodeURIComponent(a[2])+'&venue='+m[a[1]]+'&race='+Number(a[3]);let w=window.open(u,'_blank');if(w)window.__krestivaAutoTab=w;else alert('KRESTIVA AIを別タブで開けませんでした。送信後に手動でKRESTIVA AIへ戻ってください')}document.head.appendChild(s)})()</textarea>
 <div class="actions"><button class="secondary" onclick="importOddsFromClipboard()">クリップボードから取り込む</button></div>
 <p class="muted" id="bookmarkletStatus">コード欄を長押ししてコピーしてください。</p>
 <label for="odds">手動入力（通常は不要）</label>
@@ -2601,10 +2601,12 @@ function openBoatersAiScenarioPage(){
     return;
   }
   const url='https://boaters-boatrace.com/race/'+slugMap[venue]+'/'+dateValue+'/'+raceNo+'R/data';
-  // iOS Safari may leave a newly opened window at about:blank when a popup
-  // is triggered from an async/deferred UI context. Navigate the current tab
-  // directly; Safari's Back button returns to KRESTIVA AI.
-  window.location.assign(url);
+  const opened=window.open(url,'_blank');
+  if(!opened){
+    const link=document.createElement('a');link.href=url;link.target='_blank';link.rel='noopener';link.textContent='BOATERS連対率・展開を開く';
+    const status=document.getElementById('currentRaceDate');
+    if(status){status.textContent='ポップアップがブロックされました。下のリンクをタップしてください。';status.appendChild(document.createTextNode(' '));status.appendChild(link);}
+  }
 }
 function openOfficialOddsPage(){
   const status=document.getElementById('oddsStatus');
@@ -2626,10 +2628,10 @@ function openOfficialOddsPage(){
     }
     const slugMap={1:"kiryu",2:"toda",3:"edogawa",4:"heiwajima",5:"tamagawa",6:"hamanako",7:"gamagori",8:"tokoname",9:"tsu",10:"mikuni",11:"biwako",12:"suminoe",13:"amagasaki",14:"naruto",15:"marugame",16:"kojima",17:"miyajima",18:"tokuyama",19:"shimonoseki",20:"wakamatsu",21:"ashiya",22:"fukuoka",23:"karatsu",24:"omura"};
     const url='https://boaters-boatrace.com/race/'+slugMap[Number(venue)]+'/'+dateValue+'/'+raceNo+'R/odds?odds-content=3rentan';
-    status.textContent='BOATERSの3連単オッズ画面へ移動します。Safariの戻るボタンでKRESTIVA AIに戻れます。';
-    // Avoid hidden target=_blank clicks: on iPhone Safari these can create
-    // an about:blank tab instead of navigating to the requested BOATERS URL.
-    window.location.assign(url);
+    status.innerHTML='移動先：'+dateValue+' / '+venue+' / '+raceNo+'R<br><a href="'+url+'" target="_blank" rel="noopener" style="display:inline-block;margin-top:8px;padding:10px 14px;background:#e8eef9;border-radius:8px;font-weight:700">BOATERSの3連単オッズを開く</a><br><small style="word-break:break-all">'+url+'</small>';
+    const link=document.createElement('a');
+    link.href=url;link.target='_blank';link.rel='noopener';link.style.display='none';
+    document.body.appendChild(link);link.click();link.remove();
   }catch(error){
     status.textContent='公式画面を開けませんでした：'+(error?.message||String(error));
   }
