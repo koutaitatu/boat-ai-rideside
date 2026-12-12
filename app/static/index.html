@@ -226,12 +226,12 @@ body.venue-picker-open{overflow:hidden}
 .odds-memo-help-body h4+p{margin-top:0}
 .odds-memo-help-body[hidden]{display:none}
 /* AI prediction to memo action */
-.ai-memo-action{display:none;position:fixed;left:12px;right:12px;bottom:62px;z-index:8500;gap:9px;align-items:center;flex-wrap:wrap;margin:0;padding:10px;border:1px solid #b9cdf7;border-radius:16px;background:#fff;box-shadow:0 5px 22px #14284a35}
+.ai-memo-action{display:none;position:fixed;left:12px;right:136px;bottom:calc(72px + env(safe-area-inset-bottom));z-index:8500;gap:0;align-items:center;flex-wrap:nowrap;margin:0;padding:5px;border:1px solid #b9cdf7;border-radius:14px;background:#fff;box-shadow:0 3px 14px #14284a2b}
 .ai-memo-action.has-selection{display:flex}
-.ai-memo-action button{flex:1;min-width:0;width:100%;background:#2563eb;color:#fff;padding:15px 12px;font-size:15px;font-weight:800;border-radius:12px}
+.ai-memo-action button{flex:1;min-width:0;width:100%;min-height:44px;background:#2563eb;color:#fff;padding:11px 8px;font-size:13px;line-height:1.2;font-weight:800;border-radius:10px;white-space:nowrap}
 .ai-memo-action button:disabled{opacity:.45}
-.ai-memo-action small{display:block;width:100%;color:#475569;font-size:11px;line-height:1.35;text-align:center}
-@media(min-width:700px){.ai-memo-action{left:auto;right:24px;bottom:24px;width:360px}}
+.ai-memo-action small{display:none!important}
+@media(min-width:700px){.ai-memo-action{left:auto;right:150px;bottom:24px;width:320px}}
 .odds-memo-source{font-size:10px;color:#2563eb;background:#eaf1ff;border-radius:5px;padding:3px 5px;white-space:nowrap}
 .odds-memo-item{grid-template-columns:minmax(0,1fr) auto auto auto}
 /* BOATERS-like trifecta odds board and ticket memo */
@@ -2819,7 +2819,7 @@ function updateRideSideSelectionUI(){
  const button=document.getElementById('ridesideSelectedMemoButton');
  const count=selectedRideSideTickets.size;
  if(action)action.classList.toggle('has-selection',count>0);
- if(button){button.textContent='選択した'+count+'点を買い目メモへ追加';button.disabled=count===0;}
+ if(button){button.textContent='選択 '+count+'点｜メモへ追加';button.disabled=count===0;button.setAttribute('aria-label','選択した'+count+'点を買い目メモへ追加');}
  const help=document.getElementById('ridesideSelectionHelp');
  if(help)help.textContent=count+'点選択中。画面下の青いボタンから追加できます。';
 }
