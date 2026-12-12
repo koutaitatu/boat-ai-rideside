@@ -1288,7 +1288,7 @@ def analyze(req: AnalyzeRequest):
         venue_key = int(req.race.venue)
     except (TypeError, ValueError):
         venue_key = 0
-    if re.fullmatch(r"\\d{8}", race_date_key) and venue_key in range(1, 25):
+    if re.fullmatch(r"\d{8}", race_date_key) and venue_key in range(1, 25):
         boaters_snapshot = _load_boaters_ai_snapshot(race_date_key, venue_key, req.race.race_no)
     if boaters_snapshot:
         boaters_escape_event = next(
