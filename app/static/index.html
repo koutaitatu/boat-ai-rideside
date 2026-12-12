@@ -4152,20 +4152,36 @@ function renderDailyAuditDashboard(data,selectedDate){
  const pendingItems=items.filter(item=>item.state!=='evaluated'&&item.state!=='not_started');
  const pendingHeading=document.createElement('h3');pendingHeading.textContent='未照合レース一覧（'+pendingItems.length+'件）';pendingHeading.style.margin='16px 0 8px';root.append(pendingHeading);
  const pendingNote=document.createElement('p');pendingNote.textContent='結果待ち・結果未取得・保存済み照合待ちを分けて表示します。開催前のレースは除外しています。未照合は不的中として扱いません。';pendingNote.style.cssText='font-size:12px;color:#64748b;line-height:1.5;margin:0 0 8px';root.append(pendingNote);
- const pendingList=document.createElement('div');pendingList.style.cssText='display:grid;gap:7px;margin-bottom:12px';
- const pendingStateLabel={waiting_result:'結果待ち（結果データ未保存）',result_unavailable:'結果未取得（公開データ待ち）',result_saved_waiting:'結果保存済み・照合待ち',result_unrecognized:'結果データ確認中',race_status_unknown:'開催状況確認中',schedule_unknown:'開催時刻未取得',on_sale:'発売中',in_race:'レース中'};
- if(!pendingItems.length){const empty=document.createElement('div');empty.textContent='未照合レースはありません。';empty.style.cssText='padding:12px;border:1px solid #bbdfc7;border-radius:10px;background:#f0fdf4;color:#166534;font-size:13px';pendingList.append(empty);}
- pendingItems.forEach(item=>{
-  const card=document.createElement('div');card.style.cssText='display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center;padding:11px 12px;border:1px solid #dbe3ef;border-radius:11px;background:#f8fafc';
-  const left=document.createElement('div');left.style.cssText='min-width:0';
-  const title=document.createElement('strong');title.textContent=(venueMap[Number(item.venue_code)]||('場'+item.venue_code))+' '+item.race_no+'R';title.style.cssText='display:block;font-size:14px;color:#172033';
-  const detail=document.createElement('div');detail.textContent='頭候補 '+(Array.isArray(item.predicted_heads)?item.predicted_heads.join(','):'—')+'号艇';detail.style.cssText='margin-top:3px;font-size:12px;color:#64748b';
-  const source=document.createElement('div');source.textContent=item.actual_order&&item.actual_order.length?'実着順取得済み：'+item.actual_order.join('-')+' ／ 照合待ち':'実着順：未取得'+(item.result_source?' ／ 保存元 '+item.result_source:'');source.style.cssText='margin-top:3px;font-size:11px;color:#64748b;overflow-wrap:anywhere';
-  left.append(title,detail,source);
-  const state=document.createElement('span');state.textContent=pendingStateLabel[item.state]||item.state||'未確定';state.style.cssText='font-size:12px;font-weight:800;color:'+(item.state==='result_saved_waiting'?'#9a5b13':'#b45309')+';text-align:right;max-width:145px;overflow-wrap:anywhere';
-  card.append(left,state);pendingList.append(card);
- });
- root.append(pendingList);
+ const pendingDetails=document.createElement('details');
+ pendingDetails.style.cssText='margin:8px 0 12px;border:1px solid #dbe3ef;border-radius:12px;background:#f8fafc;padding:10px 12px';
+ const pendingSummary=document.createElement('summary');
+ pendingSummary.textContent='未照合レースを表示（'+pendingItems.length+'件）';
+ pendingSummary.style.cssText='cursor:pointer;font-weight:800;color:#244477;line-height:1.5';
+ const pendingList=document.createElement('div');pendingList.style.cssText='display:grid;gap:7px;margin:10px 0 4px';
+ const pendingStateLabel={waiting_result:'結果待ち',result_unavailable:'結果未取得',result_saved_waiting:'保存済み・照合待ち',result_unrecognized:'結果確認中',race_status_unknown:'開催状況確認中',schedule_unknown:'時刻未取得',on_sale:'発売中',in_race:'レース中'};
+ let pendingShown=0;
+ const renderPendingBatch=()=>{
+  const batch=pendingItems.slice(pendingShown,pendingShown+10);
+  batch.forEach(item=>{
+   const card=document.createElement('div');card.style.cssText='display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center;padding:9px 10px;border:1px solid #dbe3ef;border-radius:10px;background:#fff';
+   const left=document.createElement('div');left.style.cssText='min-width:0';
+   const title=document.createElement('strong');title.textContent=(venueMap[Number(item.venue_code)]||('場'+item.venue_code))+' '+item.race_no+'R';title.style.cssText='display:block;font-size:13px;color:#172033';
+   const detail=document.createElement('div');detail.textContent='頭候補 '+(Array.isArray(item.predicted_heads)?item.predicted_heads.join(','):'—')+'号艇';detail.style.cssText='margin-top:2px;font-size:11px;color:#64748b';
+   const source=document.createElement('div');source.textContent=item.actual_order&&item.actual_order.length?'実着順取得済み：'+item.actual_order.join('-')+' ／ 照合待ち':'実着順：未取得'+(item.result_source?' ／ '+item.result_source:'');source.style.cssText='margin-top:2px;font-size:10px;color:#64748b;overflow-wrap:anywhere';
+   left.append(title,detail,source);
+   const state=document.createElement('span');state.textContent=pendingStateLabel[item.state]||item.state||'未確定';state.style.cssText='font-size:11px;font-weight:800;color:'+(item.state==='result_saved_waiting'?'#9a5b13':'#b45309')+';text-align:right;max-width:112px;overflow-wrap:anywhere';
+   card.append(left,state);pendingList.append(card);
+  });
+  pendingShown+=batch.length;
+  morePendingButton.textContent='さらに10件表示（残り'+(pendingItems.length-pendingShown)+'件）';
+  morePendingButton.hidden=pendingShown>=pendingItems.length;
+ };
+ const morePendingButton=document.createElement('button');morePendingButton.type='button';morePendingButton.style.cssText='width:100%;margin-top:8px;padding:11px;border:1px solid #cbd5e1;border-radius:9px;background:#e8eef8;color:#244477;font-weight:800';
+ morePendingButton.addEventListener('click',renderPendingBatch);
+ if(!pendingItems.length){const empty=document.createElement('div');empty.textContent='未照合レースはありません。';empty.style.cssText='padding:12px;border:1px solid #bbdfc7;border-radius:10px;background:#f0fdf4;color:#166534;font-size:13px';pendingList.append(empty);morePendingButton.hidden=true;}
+ else renderPendingBatch();
+ pendingDetails.append(pendingSummary,pendingList,morePendingButton);
+ root.append(pendingDetails);
  const detailHeading=document.createElement('h3');detailHeading.textContent='競艇場別・全レース照合状況';detailHeading.style.margin='14px 0 8px';root.append(detailHeading);
  const list=document.createElement('div');list.className='audit-venue-list';
  const venueGroups=new Map();
