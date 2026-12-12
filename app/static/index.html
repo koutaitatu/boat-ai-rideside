@@ -1754,18 +1754,30 @@ async function showRaceResult(race){
   const panel=document.createElement('section');panel.className='racer-stats-panel';panel.id='raceResult-'+race.race_no;
   const title=document.createElement('strong');title.textContent=race.race_no+'R レース結果';panel.append(title);
   const order=document.createElement('p');order.style.fontWeight='700';
-  order.textContent='BOATERSの着順を取得中…';
+  order.textContent='着順データを確認しています…';
   panel.append(order);
   const receiveButton=document.createElement('button');receiveButton.type='button';receiveButton.className='primary';receiveButton.textContent='BOATERS結果を受信';receiveButton.style.cssText='width:100%;margin:8px 0;padding:13px;font-weight:800';
+  const progressWrap=document.createElement('div');progressWrap.style.cssText='display:none;margin:10px 0 14px';
+  const progressLabel=document.createElement('div');progressLabel.style.cssText='font-weight:800;margin-bottom:6px';progressLabel.textContent='取得準備中 0%';
+  const progressTrack=document.createElement('div');progressTrack.style.cssText='height:12px;background:#e5eaf3;border-radius:99px;overflow:hidden';
+  const progressBar=document.createElement('div');progressBar.style.cssText='height:100%;width:0%;background:#2d5bd1;border-radius:99px;transition:width .35s ease';
+  progressTrack.append(progressBar);progressWrap.append(progressLabel,progressTrack);
   const receiveStatus=document.createElement('div');receiveStatus.className='muted';receiveStatus.setAttribute('aria-live','polite');
   receiveButton.addEventListener('click',async()=>{
-    receiveButton.disabled=true;receiveButton.textContent='BOATERS結果を取得中…';receiveStatus.textContent='確定着順・公式払戻・28点照合を確認しています。';
+    receiveButton.disabled=true;receiveButton.textContent='結果を取得中…';progressWrap.style.display='block';receiveStatus.textContent='BOATERSの確定着順・公式払戻・28点照合を確認しています。';
+    let progress=3;progressBar.style.width=progress+'%';progressLabel.textContent='BOATERSへ接続中 '+progress+'%';
+    const progressTimer=setInterval(()=>{
+      progress=Math.min(90,progress+(progress<25?4:progress<55?2:progress<78?1:0.35));
+      progressBar.style.width=progress+'%';
+      progressLabel.textContent=(progress<25?'BOATERSへ接続中':progress<55?'確定着順・払戻を確認中':progress<78?'28点の買い目を照合中':'保存内容を確認中')+' '+Math.floor(progress)+'%';
+    },450);
     try{
       const date=selectedRaceDate(),venue=document.getElementById('venue').value;
       const res=await fetch('/api/result/receive/'+date+'/'+encodeURIComponent(venue)+'/'+race.race_no,{method:'POST'});
       const data=await res.json();if(!res.ok)throw new Error(data.detail||'受信に失敗しました');
-      receiveStatus.textContent=JSON.stringify(data,null,2);
+      clearInterval(progressTimer);progress=100;progressBar.style.width='100%';progressLabel.textContent=data.confirmed?'取得完了 100%':'確認終了 100%';
       if(data.confirmed){
+        receiveStatus.textContent='BOATERSの確定結果を受信・保存しました。取得日時：'+data.received_at;
         order.textContent='着順：'+data.finish_order.join(' - ')+'（BOATERS確定）';
         payoutBox.textContent='3連単 '+data.winning_combination+' ／ 公式払戻 '+Number(data.payout_per_100).toLocaleString('ja-JP')+'円／100円';
         source.textContent='出典：BOATERS｜取得日時 '+data.received_at;
@@ -1784,10 +1796,10 @@ async function showRaceResult(race){
         receiveStatus.textContent=data.message+'｜未確定のまま保存していません。';
         receiveButton.disabled=false;receiveButton.textContent='BOATERS結果を再取得';
       }
-    }catch(error){receiveStatus.textContent='取得できませんでした：'+error.message+'｜未確定のままです。';receiveButton.disabled=false;receiveButton.textContent='BOATERS結果を再取得';}
+    }catch(error){clearInterval(progressTimer);progressLabel.textContent='取得失敗';progressBar.style.width='100%';receiveStatus.textContent='取得できませんでした：'+error.message+'｜未確定のままです。';receiveButton.disabled=false;receiveButton.textContent='BOATERS結果を再取得';}
   });
-  panel.append(receiveButton,receiveStatus);
-  const payoutBox=document.createElement('div');payoutBox.style.marginTop='10px';payoutBox.textContent='3連単払戻・人気を取得中…';panel.append(payoutBox);
+  panel.append(receiveButton,progressWrap,receiveStatus);
+  const payoutBox=document.createElement('div');payoutBox.style.marginTop='10px';payoutBox.textContent='3連単払戻・人気を確認しています…';panel.append(payoutBox);
   const source=document.createElement('p');source.className='muted';source.textContent='出典：BOATERS結果ページ（取得確認後に表示）';panel.append(source);
   const card=document.querySelector('.daily-race[data-race="'+race.race_no+'"]');
   card.append(panel);panel.scrollIntoView({behavior:'smooth',block:'nearest'});
@@ -1829,8 +1841,10 @@ async function showRaceResult(race){
     const boatersOrder=Array.isArray(data.finish_order)?data.finish_order:[];
     if(boatersOrder.length>=3){
       order.textContent='着順：'+boatersOrder.join(' - ')+'（BOATERS取得）';
-    }else if(!race.actual_order){
-      order.textContent='BOATERSの着順は未取得です。他の取得元で補完していません。';
+    }else if(race.actual_order){
+      order.textContent='着順：'+race.actual_order+'（保存済み結果）';
+    }else{
+      order.textContent='着順データ未取得（BOATERSで確認できていません）';
     }
     source.textContent='出典：'+(data.source||'BOATERS結果ページ')+(data.warning?'｜'+data.warning:'');
     if(data.source_url){
