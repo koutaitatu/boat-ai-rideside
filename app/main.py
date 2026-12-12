@@ -876,7 +876,7 @@ def home():
     index_file = BASE / "static" / "index.html"
     if not index_file.is_file():
         return HTMLResponse("<h1>KRESTIVA AI</h1><p>index.html が見つかりません。</p>", status_code=500)
-    return HTMLResponse(content=index_file.read_text(encoding="utf-8"))
+    return HTMLResponse(content=index_file.read_text(encoding="utf-8"), headers={"Cache-Control": "no-store, no-cache, must-revalidate, max-age=0", "Pragma": "no-cache", "Expires": "0"})
 
 @app.get("/diagnostic", response_class=HTMLResponse)
 def diagnostic():
