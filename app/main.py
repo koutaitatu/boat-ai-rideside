@@ -1397,6 +1397,7 @@ async def import_safari_result(request: Request):
     key = (race_date, venue, race_no)
     saved = {
         "date": race_date, "stadium_number": venue, "number": race_no,
+        "finish_order": [int(x) for x in combo.split("-")],
         "payouts": {"trifecta": [{
             "combination": combo, "payout": payout, "popularity": popularity
         }]},
