@@ -3915,7 +3915,7 @@ function distributeFundPayoutEvenly(){
  const returns=items.map((x,i)=>allocations[i]*100*x.odds);
  const min=Math.min(...returns),max=Math.max(...returns);
  const total=allocations.reduce((a,b)=>a+b,0)*100;
- alert("払戻見込みを均等化する配分を設定しました。\\n購入合計："+total.toLocaleString()+"円\\n払戻見込みの幅："+Math.round(min).toLocaleString()+"〜"+Math.round(max).toLocaleString()+"円\\n各買い目100円以上。金額を確認して保存してください。");
+ alert("払戻見込みを均等化する配分を設定しました。\n購入合計："+total.toLocaleString()+"円\n払戻見込みの幅："+Math.round(min).toLocaleString()+"〜"+Math.round(max).toLocaleString()+"円\n各買い目100円以上。金額を確認して保存してください。");
 }
 function distributeFundAvoidTorigami(){
  const budget=Math.floor((Number(document.getElementById("fundBudget").value)||0)/100)*100;
@@ -3928,7 +3928,7 @@ function distributeFundAvoidTorigami(){
  const minimum=items.map(x=>Math.max(1,Math.ceil((budget/x.odds)/100)));
  const required=minimum.reduce((a,b)=>a+b,0)*100;
  if(required>budget){
-  alert("この買い目数・オッズでは、全買い目の払戻見込みを購入合計以上にする配分はできません。\\n最低必要額："+required.toLocaleString()+"円\\n予算："+budget.toLocaleString()+"円\\n不足："+(required-budget).toLocaleString()+"円\\n買い目を絞るか、予算を見直してください。金額は変更していません。");
+  alert("この買い目数・オッズでは、全買い目の払戻見込みを購入合計以上にする配分はできません。\n最低必要額："+required.toLocaleString()+"円\n予算："+budget.toLocaleString()+"円\n不足："+(required-budget).toLocaleString()+"円\n買い目を絞るか、予算を見直してください。金額は変更していません。");
   return;
  }
  if(!confirm("全買い目の払戻見込みが購入合計"+budget.toLocaleString()+"円以上になる最低額を確保し、残額で払戻見込みの差を小さくします。実際の的中・利益を保証するものではありません。現在の金額は上書きします。実行しますか？"))return;
@@ -3946,7 +3946,7 @@ function distributeFundAvoidTorigami(){
  updateFundTotals();
  const returns=allocation.map((n,i)=>n*100*items[i].odds);
  const min=Math.min(...returns),max=Math.max(...returns);
- alert("配分を設定しました。\\n購入合計："+budget.toLocaleString()+"円\\n各買い目の払戻見込み："+Math.round(min).toLocaleString()+"〜"+Math.round(max).toLocaleString()+"円\\n全点が購入合計以上になる計算です。オッズ変動や実際の払戻差により結果は変わります。");
+ alert("配分を設定しました。\n購入合計："+budget.toLocaleString()+"円\n各買い目の払戻見込み："+Math.round(min).toLocaleString()+"〜"+Math.round(max).toLocaleString()+"円\n全点が購入合計以上になる計算です。オッズ変動や実際の払戻差により結果は変わります。");
 }
 function addFundRow(ticket,amount,odd){
  const row=document.createElement("div");row.className="fund-row";
