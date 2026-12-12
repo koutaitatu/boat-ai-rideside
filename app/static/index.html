@@ -5487,10 +5487,21 @@ async function loadAiAnalysisFunds(predictionData){
   if(monthlyEl)monthlyEl.textContent='月別レポートを取得できません。';
  }
 }
+const _analysisCache=window._krestivaAnalysisCache||(window._krestivaAnalysisCache={});
+function _analysisProgress(el,label,detail){
+ if(!el)return {finish(){},stop(){}};
+ el.innerHTML='<div style="font-weight:700;display:flex;justify-content:space-between;gap:8px"><span>'+label+'</span><span data-pct>0%</span></div><div style="height:10px;background:#e2e8f0;border-radius:99px;overflow:hidden;margin:8px 0"><div data-bar style="height:100%;width:0%;background:#2563eb;border-radius:99px;transition:width .35s"></div></div><div data-detail style="font-size:12px;color:#64748b">'+detail+'</div><div style="font-size:10px;color:#94a3b8;margin-top:4px">※処理工程の目安表示です。実際の完了件数とは異なります。</div>';
+ const pct=el.querySelector('[data-pct]'),bar=el.querySelector('[data-bar]'),msg=el.querySelector('[data-detail]');
+ const stages=[12,24,38,52,67,79,89,95];let n=0;
+ const timer=setInterval(()=>{n=Math.min(n+1,stages.length);const v=stages[n-1]||95;pct.textContent=v+'%';bar.style.width=v+'%';msg.textContent=['DBへ接続','保存予想を集計','照合結果を集計','競艇場別に集計','頭候補別に集計','オッズ区分を集計','月別データを整理','表示データを整形'][n-1]||detail;},650);
+ return {finish(){clearInterval(timer);pct.textContent='100%';bar.style.width='100%';msg.textContent='読み込み完了';},stop(){clearInterval(timer);}};
+}
 async function loadAllTimePredictionPerformance(){
  const el=document.getElementById('allTimePredictionPerformance');
  if(!el)return;
- el.textContent='過去に保存された全レースの成績を集計中…';
+ const cached=_analysisCache.allTime;
+ if(cached&&Date.now()-cached.at<60000){el.textContent=cached.text;return;}
+ const progress=_analysisProgress(el,'累計分析を読み込み中','過去に保存された全レースを集計しています…');
  try{
   const response=await fetch('/api/history/performance',{cache:'no-store'});
   const data=await response.json();
@@ -5517,8 +5528,10 @@ async function loadAllTimePredictionPerformance(){
    '※的中率は照合済みレースのみを分母にしています。仮想回収率・実購入収支とは別指標です。',
    '※少数レースの競艇場・艇番別成績は参考値です。'
   ];
+  progress.finish();
   el.textContent=lines.join('\n');
- }catch(error){el.textContent='累計分析を取得できません：'+(error?.message||String(error));}
+  _analysisCache.allTime={at:Date.now(),text:el.textContent};
+ }catch(error){progress.stop();el.textContent='累計分析を取得できません：'+(error?.message||String(error));}
 }
 async function loadCourseShadowComparison(){
  const el=document.getElementById('courseShadowComparison');
@@ -5528,7 +5541,9 @@ async function loadCourseShadowComparison(){
   el.textContent='検証対象日を選択してください。';return;
  }
  const dateKey=selectedDate.replaceAll('-','');
- el.textContent='対象日前の公式Kファイル履歴だけを使って、現行AIと実験AIを同じレースで比較中…';
+ const cacheKey='shadow:'+dateKey,cached=_analysisCache[cacheKey];
+ if(cached&&Date.now()-cached.at<60000){el.textContent=cached.text;return;}
+ const progress=_analysisProgress(el,'現行AI vs 実験AIを比較中','対象日前の公式Kファイル履歴を読み込んでいます…');
  try{
   const response=await fetch('/api/history/course-shadow/compare?race_date='+encodeURIComponent(dateKey),{cache:'no-store'});
   const data=await response.json();
@@ -5566,8 +5581,10 @@ async function loadCourseShadowComparison(){
    '※実験AIはシャドー検証のみ。現行AIの予想・買い目・保存成績は変更していません。',
    '※対象日前の進入コース別データが3走未満のレースは比較対象外です。'
   ];
+  progress.finish();
   el.textContent=lines.join('\n');
- }catch(error){el.textContent='比較エラー：'+(error?.message||String(error));}
+  _analysisCache[cacheKey]={at:Date.now(),text:el.textContent};
+ }catch(error){progress.stop();el.textContent='比較エラー：'+(error?.message||String(error));}
 }
 async function rebuildHistoricalBacktest(){
   const el=document.getElementById('historicalBacktestStatus');
