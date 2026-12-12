@@ -805,6 +805,32 @@ body.venue-picker-open{overflow:hidden}
  .krestia-hero .krestia-mini{height:230px;max-height:230px}
 }
 
+
+/* 2026-12: loading clarity and final mobile touch polish */
+.dashboard-progress-fill{transition:width .22s ease;min-width:0}
+.dashboard-progress-track{position:relative}
+button,.main-tab,.race-tab,.venue-open,.venue-tile{-webkit-tap-highlight-color:rgba(23,92,211,.14);touch-action:manipulation}
+button:focus-visible,.main-tab:focus-visible,.race-tab:focus-visible,.venue-open:focus-visible,.venue-tile:focus-visible{outline:3px solid #93c5fd;outline-offset:2px}
+button:disabled{opacity:.62;cursor:wait}
+.status[aria-live],#dailyRaceStatus,#bulkResultsStatus{overflow-wrap:anywhere;line-height:1.55}
+#dailyRaceStatus[aria-busy="true"]{display:flex;align-items:center;gap:9px}
+#dailyRaceStatus[aria-busy="true"]::before{content:"";width:15px;height:15px;flex:0 0 15px;border:2px solid #cbd8eb;border-top-color:#175cd3;border-radius:50%;animation:krestivaLoadSpin .75s linear infinite}
+@keyframes krestivaLoadSpin{to{transform:rotate(360deg)}}
+@media(max-width:600px){
+ body{padding-left:12px;padding-right:12px}
+ .card{padding:14px;border-radius:13px}
+ button{min-height:44px}
+ .dashboard-kpi{padding:12px 10px}
+ .dashboard-kpi strong{font-size:clamp(20px,6vw,25px)}
+ .dashboard-progress-head{font-size:13px}
+ .dashboard-progress-meta{font-size:12px}
+ .race-actions{gap:6px;padding:9px}
+ .race-actions button{min-height:44px;font-size:12px}
+}
+@media(prefers-reduced-motion:reduce){
+ *,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
+}
+
 /* Mobile memo launcher: fixed edge tab, revealed by a left swipe. */
 @media(max-width:600px){
  body{padding-bottom:calc(90px + env(safe-area-inset-bottom))!important}
