@@ -2946,7 +2946,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             return {"enabled": False, "date": race_date, "error": f"{type(exc).__name__}: {str(exc)[:160]}"}
 
     def get_ai_duel_performance(self):
-        """Compare live and shadow rankings against confirmed results, with recent sample windows."""
+        """Compare saved live and shadow rankings, plus a matched 5,000-yen ticket simulation."""
         result = {
             "enabled": bool(self._db_available), "evaluated_races": 0,
             "current": {"head_hits": 0, "head_hit_rate": None, "winner_in_top3": 0,
@@ -2955,9 +2955,17 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             "course_model": {"head_hits": 0, "head_hit_rate": None, "winner_in_top3": 0,
                              "winner_in_top3_rate": None, "exact_top3_order": 0,
                              "exact_top3_order_rate": None},
-            "sample_windows": [],
+            "sample_windows": [], "ticket_simulation": {
+                "enabled": True, "budget_per_race": 5000, "ticket_count": 28,
+                "allocation_rule": "両モデルとも28点・合計5,000円。100円単位で均等配分（22点×200円、6点×100円）。",
+                "evaluated_races": 0, "excluded_missing_tickets_or_payout": 0,
+                "current": {"hits": 0, "hit_rate": None, "stake": 0, "payout": 0, "net": 0,
+                            "roi": None, "torigami": 0, "torigami_rate": None},
+                "course_model": {"hits": 0, "hit_rate": None, "stake": 0, "payout": 0, "net": 0,
+                                 "roi": None, "torigami": 0, "torigami_rate": None},
+            },
             "excluded_missing_model_data": 0,
-            "note": "照合済みレースのみ集計。直近サンプルは日付・場・レース順の最新分。順位比較専用で、買い目・回収率は未算出です。",
+            "note": "順位比較は照合済みレース。買い目比較は両モデルの28点と公式3連単払戻が確認できたレースのみ。過去の締切オッズではなく公式払戻を使う理論シミュレーションです。",
         }
         if not self._db_available:
             return result
@@ -2965,14 +2973,17 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             with self._db_connect() as db:
                 rows = db.execute("""
                     SELECT p.race_date, p.venue_code, p.race_no,
-                           p.ranking_json, e.actual_order_json
+                           p.ranking_json, p.predicted_tickets_json, e.actual_order_json, r.result_json
                     FROM race_predictions p
                     JOIN race_evaluations e
                       ON e.race_date=p.race_date AND e.venue_code=p.venue_code AND e.race_no=p.race_no
+                    LEFT JOIN race_results r
+                      ON r.race_date=p.race_date AND r.venue_code=p.venue_code AND r.race_no=p.race_no
                     ORDER BY p.race_date,p.venue_code,p.race_no
                 """).fetchall()
             valid = []
-            for race_date, venue_code, race_no, ranking_json, actual_json in rows:
+            sim_rows = []
+            for race_date, venue_code, race_no, ranking_json, tickets_json, actual_json, result_json in rows:
                 try:
                     ranking = json.loads(ranking_json or "[]")
                     actual = [int(x) for x in json.loads(actual_json or "[]")]
@@ -2992,6 +3003,20 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     result["excluded_missing_model_data"] += 1
                     continue
                 valid.append((current_order, course_order, actual[:3]))
+                try:
+                    current_tickets = json.loads(tickets_json or "[]")
+                    current_tickets = sorted(set(str(x) for x in current_tickets))
+                    course_tickets = candidate_tickets(course_order[:2])
+                    payload = json.loads(result_json or "{}") if result_json else {}
+                    payout_info = self._extract_trifecta_payout(payload)
+                    if len(current_tickets) != 28 or len(course_tickets) != 28 or not payout_info:
+                        result["ticket_simulation"]["excluded_missing_tickets_or_payout"] += 1
+                        continue
+                    winning_ticket = payout_info["combination"]
+                    payout_per_100 = int(payout_info["payout_per_100"])
+                    sim_rows.append((current_tickets, course_tickets, winning_ticket, payout_per_100))
+                except (TypeError, ValueError, KeyError, json.JSONDecodeError):
+                    result["ticket_simulation"]["excluded_missing_tickets_or_payout"] += 1
             def summarize(sample):
                 n = len(sample)
                 values = {}
@@ -3025,13 +3050,33 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 sample = valid[-size:]
                 result["sample_windows"].append({
                     "label": f"直近{size}レース", "requested_races": size,
-                    **summarize(sample),
-                    "enough_samples": len(sample) == size,
+                    **summarize(sample), "enough_samples": len(sample) == size,
                 })
             result["sample_windows"].append({
                 "label": "全期間", "requested_races": len(valid),
                 **overall, "enough_samples": len(valid) >= 30,
             })
+            sim = result["ticket_simulation"]
+            sim["evaluated_races"] = len(sim_rows)
+            for model_key, ticket_index in (("current", 0), ("course_model", 1)):
+                model = sim[model_key]
+                for current_tickets, course_tickets, winning_ticket, payout_per_100 in sim_rows:
+                    tickets = current_tickets if ticket_index == 0 else course_tickets
+                    ticket_list = sorted(tickets)
+                    units = 5000 // 100
+                    base, extra = divmod(units, 28)
+                    stake_units = base + (1 if ticket_list.index(winning_ticket) < extra else 0) if winning_ticket in tickets else 0
+                    model["stake"] += 5000
+                    if winning_ticket in tickets:
+                        model["hits"] += 1
+                        model["payout"] += payout_per_100 * stake_units
+                        if payout_per_100 * stake_units < 5000:
+                            model["torigami"] += 1
+                n = sim["evaluated_races"]
+                model["net"] = model["payout"] - model["stake"]
+                model["hit_rate"] = round(model["hits"] / n * 100, 1) if n else None
+                model["roi"] = round(model["payout"] / model["stake"] * 100, 1) if model["stake"] else None
+                model["torigami_rate"] = round(model["torigami"] / n * 100, 1) if n else None
             return result
         except (sqlite3.Error, TypeError, ValueError) as exc:
             return {**result, "enabled": False, "error": f"{type(exc).__name__}: {str(exc)[:160]}"}
