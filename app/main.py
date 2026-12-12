@@ -2191,6 +2191,77 @@ async def import_safari_odds(request: Request):
             "persistence": "database" if snapshot_saved and history_saved else "partial_or_memory_only"}
 
 
+@app.get("/api/odds/history/{venue}/{race_no}")
+def odds_history_analysis(
+    venue: str,
+    race_no: int,
+    race_date: str = Query(..., pattern=r"^\\d{8}$"),
+):
+    """Return recorded odds snapshots and adjacent-snapshot movement; never infer missing odds."""
+    try:
+        venue_no = int(venue)
+        datetime.strptime(race_date, "%Y%m%d")
+    except (TypeError, ValueError) as exc:
+        raise HTTPException(status_code=422, detail="日付または競艇場コードが正しくありません。") from exc
+    if venue_no not in range(1, 25) or race_no not in range(1, 13):
+        raise HTTPException(status_code=422, detail="競艇場またはレース番号が正しくありません。")
+    if not getattr(provider, "_db_available", False):
+        raise HTTPException(status_code=503, detail="履歴DBに接続できません。")
+    try:
+        with provider._db_connect() as db:
+            rows = db.execute("""
+                SELECT captured_at, odds_phase, payload_json, source
+                FROM race_odds_snapshot_history
+                WHERE race_date=? AND venue_code=? AND race_no=?
+                ORDER BY captured_at ASC, id ASC
+            """, (race_date, f"{venue_no:02d}", race_no)).fetchall()
+        snapshots = []
+        previous = None
+        for row in rows:
+            payload = json.loads(row[2] or "{}")
+            odds = payload.get("odds") or payload.get("live_odds") or {}
+            clean = {}
+            if isinstance(odds, dict):
+                for ticket, value in odds.items():
+                    try:
+                        odd = float(value)
+                    except (TypeError, ValueError):
+                        continue
+                    if re.fullmatch(r"[1-6]-[1-6]-[1-6]", str(ticket)) and odd >= 1:
+                        clean[str(ticket)] = odd
+            changes = []
+            if previous is not None:
+                for ticket in set(previous).intersection(clean):
+                    before, after = previous[ticket], clean[ticket]
+                    if before > 0 and after != before:
+                        changes.append({
+                            "ticket": ticket, "before": before, "after": after,
+                            "change_pct": round((after / before - 1) * 100, 1),
+                        })
+            snapshots.append({
+                "captured_at": row[0],
+                "phase": row[1],
+                "capture_target_minutes": payload.get("capture_target_minutes"),
+                "seconds_before_deadline": payload.get("seconds_before_deadline"),
+                "source": row[3],
+                "odds_count": len(clean),
+                "changed_tickets": len(changes),
+                "largest_rises": sorted(changes, key=lambda x: x["change_pct"], reverse=True)[:5],
+                "largest_drops": sorted(changes, key=lambda x: x["change_pct"])[:5],
+            })
+            if clean:
+                previous = clean
+        return {
+            "date": race_date, "venue": f"{venue_no:02d}", "race_no": race_no,
+            "snapshot_count": len(snapshots), "snapshots": snapshots,
+            "note": "保存された実測スナップショット間の比較です。欠損オッズ・未取得時刻は補完していません。変化率は直前の保存済みスナップショットとの比較です。",
+        }
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"オッズ推移の分析に失敗: {type(exc).__name__}") from exc
+
+
 @app.get("/api/odds/history/coverage")
 def odds_history_coverage(race_date: str = Query(..., pattern=r"^\d{8}$")):
     """Report immutable odds capture coverage for a date; no odds are inferred."""
