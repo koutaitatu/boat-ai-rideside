@@ -54,8 +54,9 @@
       .catch(function(error){alert("結果の送信に失敗しました："+error.message);});
       return;
     }
-    var aiDataMatch=path.match(/^\/race\/([^/]+)\/(\d{4})-(\d{2})-(\d{2})\/(\d{1,2})R\/data\/?$/);
-    if(aiDataMatch){
+    var aiDataMatch=path.match(/^\/race\/([^/]+)\/(\d{4})-(\d{2})-(\d{2})\/(\d{1,2})R(?:\/data)?\/?$/);
+    var aiExpansionVisible=/AI展開予想/.test((document.body&&document.body.innerText)||"");
+    if(aiDataMatch&&(/\/data\/?$/.test(path)||aiExpansionVisible)){
       var aiVenueMap={"kiryu":1,"toda":2,"edogawa":3,"heiwajima":4,"tamagawa":5,"hamanako":6,"gamagori":7,"tokoname":8,"tsu":9,"mikuni":10,"biwako":11,"suminoe":12,"amagasaki":13,"naruto":14,"marugame":15,"kojima":16,"miyajima":17,"tokuyama":18,"shimonoseki":19,"wakamatsu":20,"ashiya":21,"fukuoka":22,"karatsu":23,"omura":24};
       var aiVenue=aiVenueMap[aiDataMatch[1]];
       if(!aiVenue){alert("BOATERSのAI展開画面から競艇場を特定できません。");return;}
@@ -63,9 +64,9 @@
       if(window.__boatAiEscapeTimer){clearInterval(window.__boatAiEscapeTimer);window.__boatAiEscapeTimer=null;if(window.__boatAiEscapeBadge)window.__boatAiEscapeBadge.remove();alert("BOATERS AI自動送信を停止しました。");return;}
       var badge=document.createElement("div");badge.id="boatAiEscapeAutoBadge";badge.style.cssText="position:fixed;z-index:2147483647;top:12px;left:10px;right:10px;padding:12px 14px;border-radius:12px;background:#123b66;color:white;font:600 13px -apple-system,sans-serif;box-shadow:0 3px 14px #0005";
       (document.body||document.documentElement).appendChild(badge);window.__boatAiEscapeBadge=badge;
-      var lastSignature="",busy=false,success=false;
+      var lastSignature="",busy=false;
       function readAndSend(){
-        if(busy||success)return;
+        if(busy)return;
         var aiText=(document.body.innerText||"").replace(/\s+/g," ");
         var aiPattern=/([1-6])\s*が\s*[「『]([^」』]+)[」』]\s*の確率\s*今レース\s*(\d+(?:\.\d+)?)\s*%\s*場平均\s*(\d+(?:\.\d+)?)\s*%/g;
         var aiEvents=[],aiMatch;
@@ -75,7 +76,7 @@
         busy=true;badge.textContent="BOATERS AI取得・KRESTIVA AIへ送信中…";
         fetch("https://boat-ai-rideside.onrender.com/api/boaters-ai/safari-import",{method:"POST",mode:"cors",headers:{"Content-Type":"text/plain;charset=UTF-8"},body:JSON.stringify({date:aiDate,venue:aiVenue,race_no:aiRace,events:aiEvents,source_url:location.href})})
           .then(async function(response){var body={};try{body=await response.json();}catch(e){}if(!response.ok)throw new Error("サーバーHTTP "+response.status+(body.detail?"："+body.detail:""));return body;})
-          .then(function(data){if(!data.accepted)throw new Error("サーバーがAI確率を受理しませんでした");lastSignature=signature;success=true;badge.textContent="✓ KRESTIVA AIへ保存済み："+aiEvents.map(function(x){return x.boat+"号艇 "+x.method+" "+x.probability+"%";}).join(" ／ ");})
+          .then(function(data){if(!data.accepted)throw new Error("サーバーがAI確率を受理しませんでした");lastSignature=signature;badge.textContent="✓ KRESTIVA AIへ"+(data.persisted?"DB保存済み":"受信済み（DB保存未確認）")+"："+aiEvents.map(function(x){return x.boat+"号艇 "+x.method+" "+x.probability+"%";}).join(" ／ ");})
           .catch(function(error){badge.textContent="送信エラー："+error.message+"。30秒後に再試行します。";})
           .finally(function(){busy=false;});
       }
