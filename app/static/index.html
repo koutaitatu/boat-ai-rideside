@@ -632,6 +632,19 @@ body.venue-picker-open{overflow:hidden}
  .odds-memo-fab strong{font-size:14px!important}
  .odds-memo-fab span{font-size:10px!important}
 }
+
+.unified-ticket-list{display:grid;gap:12px;margin:12px 0}
+.unified-ticket-group{border:1px solid var(--border,#d5ddeb);border-radius:13px;padding:10px;background:var(--surface,#fff)}
+.unified-ticket-group h4{margin:2px 2px 9px;font-size:15px}
+.unified-ticket-row{display:grid;grid-template-columns:24px minmax(0,1fr) auto;gap:9px;align-items:center;padding:12px 9px;border-top:1px solid var(--border,#e1e7f0);min-height:56px;box-sizing:border-box}
+.unified-ticket-check{width:20px;height:20px;accent-color:#285bd1}
+.unified-ticket-main{display:flex;flex-direction:column;gap:4px;min-width:0}
+.unified-ticket-main strong{font-size:16px;letter-spacing:.02em}
+.unified-ticket-main small{font-size:11px;color:var(--muted,#68758a);line-height:1.35}
+.unified-ticket-odds{font-size:15px;color:#2858bd;white-space:nowrap}
+.unified-ticket-actions{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin:14px 0}
+.unified-ticket-actions button{min-width:0;padding:13px 8px;font-size:13px;line-height:1.35;white-space:normal}
+@media(max-width:390px){.unified-ticket-actions{grid-template-columns:1fr}.unified-ticket-main strong{font-size:15px}}
 </style></head>
 <body><div id="bootDiagnostic" hidden aria-hidden="true"></div><div class="wrap">
 <div class="card brand-card"><div class="brand-lockup" aria-label="KRESTIVA AI"><svg class="brand-mark" viewBox="0 0 1000 470" role="img" aria-label="KRESTIVA AI 横長ロゴ。ゴールドのKと競艇ボート">
@@ -2796,10 +2809,12 @@ function setOddsSort(mode){
  const host=document.getElementById('oddsBoardRows');if(!host)return;
  host.innerHTML=rows.map((x,i)=>'<div class="odds-board-row"><span class="odds-rank">'+(i+1)+'</span><span class="odds-ticket">'+escHtml(x.ticket)+'</span><span class="odds-value">'+x.odds.toFixed(1)+'倍</span><button type="button" class="odds-add '+(memo.has(x.ticket)?'added':'')+'" onclick="addOddsTicketToMemo(\''+x.ticket+'\','+x.odds+')">'+(memo.has(x.ticket)?'追加済':'＋追加')+'</button></div>').join('');
 }
-function addAiPredictionToMemo(data){
+function addAiPredictionToMemo(data,selectedTickets=null){
+ const unified=data?.unified_ticket_ranking||{};
+ const unifiedRows=[...(unified.top_six||[]),...(unified.a_rank||[]),...(unified.cover||[])];
  const priced=normalizeTicketRows(data?.priced_candidates);
  const candidates=normalizeTicketRows(data?.rideside_candidates);
- const sourceRows=[...candidates,...priced];
+ const sourceRows=Array.isArray(selectedTickets)?selectedTickets.map(ticket=>unifiedRows.find(row=>row.ticket===ticket)).filter(Boolean):[...candidates,...priced];
  const merged=new Map(currentOddsMemo().map(item=>[item.ticket,item]));
  sourceRows.forEach(item=>{
    const ticket=ticketText(item).replace(/\\s/g,'').replace(/[‐‑‒–—−]/g,'-');
@@ -3261,53 +3276,43 @@ function renderAnalysis(data){
   const sixOdds=document.createElement('p');sixOdds.className='muted';sixOdds.textContent='6点だけの合成オッズ：'+(stake.six_ticket_combined_odds==null?'算出不可':Number(stake.six_ticket_combined_odds).toFixed(2)+'倍')+'。順位はAI相対スコア順で、的中確率ではありません。';stakePanel.append(sixOdds);
  }
  const insideTop=inside?.top_tickets||[];
- const insideTopTitle=document.createElement('h4');insideTopTitle.textContent='イン逃げ想定トップ6（1号艇1着固定）';stakePanel.append(insideTopTitle);
+ const insideDetails=document.createElement('details');insideDetails.className='result-detail';
+ const insideSummary=document.createElement('summary');insideSummary.textContent='イン逃げ単独トップ6を確認（参考ランキング）';insideDetails.append(insideSummary);
  const insideTopStatus=document.createElement('p');insideTopStatus.className='muted';
- insideTopStatus.textContent=(inside?.candidate?'イン逃げ条件クリア':'イン逃げ条件未達／データ不足')+'。'+(inside?.top_six_note||'1号艇1着固定の参考ランキングです。');stakePanel.append(insideTopStatus);
- if(insideTop.length){
-  const insideTopList=document.createElement('div');insideTopList.className='ticket-list';
-  insideTop.forEach(item=>{
-   const row=document.createElement('div');row.className='ticket-item';
-   const odd=item.odds==null?'オッズ未取得':Number(item.odds).toFixed(1)+'倍';
-   row.innerHTML='<strong>'+escHtml(item.rank+'位 '+item.ticket)+'</strong><span>'+escHtml(odd)+'</span>';
-   insideTopList.append(row);
-  });
-  stakePanel.append(insideTopList);
- }else{
-  const empty=document.createElement('p');empty.className='muted';empty.textContent='イン逃げ想定の買い目を作成できませんでした。';stakePanel.append(empty);
- }
- const insideTopOdds=document.createElement('p');insideTopOdds.className='muted';
- insideTopOdds.textContent='イン逃げトップ6の合成オッズ：'+(inside?.top_six_combined_odds==null?'全6点のオッズ取得後に算出':Number(inside.top_six_combined_odds).toFixed(2)+'倍')+'。厚張りトップ6とは別枠で、資金配分には自動反映しません。';
- stakePanel.append(insideTopOdds);
+ insideTopStatus.textContent=(inside?.candidate?'イン逃げ条件クリア':'イン逃げ条件未達／データ不足')+'。'+(inside?.top_six_note||'1号艇1着固定の参考ランキングです。');insideDetails.append(insideTopStatus);
+ if(insideTop.length){const insideTopList=document.createElement('div');insideTopList.className='ticket-list';insideTop.forEach(item=>{const row=document.createElement('div');row.className='ticket-item';const odd=item.odds==null?'オッズ未取得':Number(item.odds).toFixed(1)+'倍';row.innerHTML='<strong>'+escHtml(item.rank+'位 '+item.ticket)+'</strong><span>'+escHtml(odd)+'</span>';insideTopList.append(row)});insideDetails.append(insideTopList)}
+ else{const empty=document.createElement('p');empty.className='muted';empty.textContent='イン逃げ想定の買い目を作成できませんでした。';insideDetails.append(empty)}
+ const insideTopOdds=document.createElement('p');insideTopOdds.className='muted';insideTopOdds.textContent='イン逃げトップ6の合成オッズ：'+(inside?.top_six_combined_odds==null?'全6点のオッズ取得後に算出':Number(inside.top_six_combined_odds).toFixed(2)+'倍')+'。総合ランキングとは別の参考値です。';insideDetails.append(insideTopOdds);stakePanel.append(insideDetails);
  const unified=data.unified_ticket_ranking||{};
- const unifiedTitle=document.createElement('h4');unifiedTitle.textContent='KRESTIVA AI 総合買い目ランキング';stakePanel.append(unifiedTitle);
- const unifiedNote=document.createElement('p');unifiedNote.className='muted';unifiedNote.textContent=unified.note||'通常AIとイン逃げ評価を組み合わせた順位です。';stakePanel.append(unifiedNote);
- const renderUnifiedGroup=(title,items,grade,key)=>{
-  const section=document.createElement('section');section.className='unified-tier';
-  section.style.cssText='margin:14px 0;padding:14px;border:1px solid #d8e1ef;border-radius:16px;background:#fff';
-  const heading=document.createElement('h4');heading.textContent=title;heading.style.cssText='margin:0 0 10px;font-size:18px';section.append(heading);
-  if(!Array.isArray(items)||!items.length){const empty=document.createElement('p');empty.className='muted';empty.textContent='該当する買い目はありません。';section.append(empty);stakePanel.append(section);return}
-  const list=document.createElement('div');list.style.cssText='display:grid;grid-template-columns:1fr;gap:8px';
+ const unifiedTitle=document.createElement('h3');unifiedTitle.textContent='KRESTIVA AI 総合買い目';stakePanel.append(unifiedTitle);
+ const unifiedNote=document.createElement('p');unifiedNote.className='muted';unifiedNote.textContent='通常AIとイン逃げ評価を統合。必要な買い目を選んでメモ・資金配分へ送れます。';stakePanel.append(unifiedNote);
+ const unifiedGroups=[['本線トップ6',unified.top_six||[],'本線'],['Aランク',unified.a_rank||[],'A'],['抑え',unified.cover||[],'抑え']];
+ const unifiedRows=[...(unified.top_six||[]),...(unified.a_rank||[]),...(unified.cover||[])];
+ const unifiedList=document.createElement('div');unifiedList.className='unified-ticket-list';
+ unifiedGroups.forEach(([title,items,grade])=>{
+  const group=document.createElement('section');group.className='unified-ticket-group';
+  const heading=document.createElement('h4');heading.textContent=title+'（'+items.length+'点）';group.append(heading);
+  if(!items.length){const empty=document.createElement('p');empty.className='muted';empty.textContent='該当買い目なし';group.append(empty)}
   items.forEach(item=>{
-   const row=document.createElement('div');row.style.cssText='display:grid;grid-template-columns:42px minmax(0,1fr) auto;align-items:center;gap:8px;padding:12px;border:1px solid #e1e7f0;border-radius:12px;background:#f8faff';
-   const rank=document.createElement('span');rank.textContent=item.rank+'位';rank.style.cssText='font-size:14px;font-weight:800;color:#365b9c';
-   const detail=document.createElement('div');detail.style.cssText='min-width:0;display:flex;flex-direction:column;gap:4px';
-   const ticket=document.createElement('strong');ticket.textContent=item.ticket;ticket.style.cssText='font-size:20px;letter-spacing:.04em;line-height:1.25';
-   const source=document.createElement('small');source.textContent=(Array.isArray(item.sources)?item.sources.join(' ＋ '):'AI統合')+' ／ '+grade;source.style.cssText='font-size:12px;color:#64748b';
-   detail.append(ticket,source);
-   const odds=document.createElement('strong');odds.textContent=item.odds==null?'未取得':Number(item.odds).toFixed(1)+'倍';odds.style.cssText='font-size:17px;color:#2454b8;white-space:nowrap';
-   row.append(rank,detail,odds);list.append(row);
+   const row=document.createElement('label');row.className='unified-ticket-row';
+   const check=document.createElement('input');check.type='checkbox';check.className='unified-ticket-check';check.dataset.unifiedTicket=item.ticket;check.checked=grade==='本線';
+   const main=document.createElement('span');main.className='unified-ticket-main';
+   const ticket=document.createElement('strong');ticket.textContent=item.rank+'位　'+item.ticket;main.append(ticket);
+   const source=document.createElement('small');source.textContent=(Array.isArray(item.sources)?item.sources.join(' ＋ '):'AI統合')+' ／ '+grade;main.append(source);
+   const odd=document.createElement('strong');odd.className='unified-ticket-odds';odd.textContent=item.odds==null?'オッズ未取得':Number(item.odds).toFixed(1)+'倍';
+   row.append(check,main,odd);group.append(row);
   });
-  section.append(list);
-  const actions=document.createElement('div');actions.style.cssText='display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px';
-  const memo=document.createElement('button');memo.type='button';memo.className='secondary';memo.textContent='買い目メモへ追加';memo.style.cssText='padding:12px 8px;font-size:14px;line-height:1.35';memo.onclick=()=>addUnifiedGroupToMemo(key);
-  const funds=document.createElement('button');funds.type='button';funds.className='secondary';funds.textContent='資金配分に反映';funds.style.cssText='padding:12px 8px;font-size:14px;line-height:1.35';funds.onclick=()=>importRideSideToFunds(key);
-  actions.append(memo,funds);section.append(actions);stakePanel.append(section);
- };
- renderUnifiedGroup('本線トップ6',unified.top_six,'本線','top_six');
- renderUnifiedGroup('Aランク（7〜12位）',unified.a_rank,'Aランク','a_rank');
- renderUnifiedGroup('抑え（13〜18位）',unified.cover,'抑え','cover');
- const unifiedCount=document.createElement('p');unifiedCount.className='muted';unifiedCount.textContent='統合候補 '+Number(unified.candidate_count||0)+'点。オッズ未取得の買い目は順位のみ表示し、資金配分には反映しません。';stakePanel.append(unifiedCount);
+  unifiedList.append(group);
+ });
+ stakePanel.append(unifiedList);
+ const selectedUnified=()=>[...stakePanel.querySelectorAll('.unified-ticket-check:checked')].map(node=>node.dataset.unifiedTicket);
+ const actionBar=document.createElement('div');actionBar.className='unified-ticket-actions';
+ const memoSelected=document.createElement('button');memoSelected.type='button';memoSelected.className='secondary';memoSelected.textContent='選択分を買い目メモへ';
+ memoSelected.onclick=()=>{const selected=selectedUnified();if(!selected.length){alert('買い目を選択してください。');return}addAiPredictionToMemo(data,selected)};
+ const fundSelected=document.createElement('button');fundSelected.type='button';fundSelected.className='primary';fundSelected.textContent='選択分を資金配分へ';
+ fundSelected.onclick=()=>{const selected=selectedUnified();if(!selected.length){alert('買い目を選択してください。');return}const rows=selected.map(ticket=>unifiedRows.find(row=>row.ticket===ticket)).filter(Boolean);if(rows.some(row=>row.odds==null||!Number.isFinite(Number(row.odds))||Number(row.odds)<1)){alert('選択した買い目にオッズ未取得があります。オッズ取得後に資金配分へ送ってください。');return}importRideSideToFunds(rows)};
+ actionBar.append(memoSelected,fundSelected);stakePanel.append(actionBar);
+ const unifiedCount=document.createElement('p');unifiedCount.className='muted';unifiedCount.textContent='本線トップ6を初期選択中。Aランク・抑えは必要な買い目だけチェックして追加できます。順位は相対評価で、的中確率ではありません。';stakePanel.append(unifiedCount);
  const stakeNote=document.createElement('p');stakeNote.className='muted';stakeNote.textContent='28点全体の合成オッズが1.50倍以下なら、AI買い目優先順位トップ6を選択。6点合計5,000円（上位2点各900円、残り4点各800円）。展示/ST各6艇と全点オッズが必要です。順位は的中確率ではありません。';stakePanel.append(stakeNote);root.append(stakePanel);
  const evidence=Array.isArray(data.head_evidence)?data.head_evidence:[];
  if(evidence.length){
@@ -3563,7 +3568,7 @@ function renderLocalBetSummary(){
   el.textContent='【確定済み実績】\n'+format(settledRows)+'\n結果待ち '+pendingRows.length+'件／購入額 '+pendingStake.toLocaleString()+'円（回収率の計算から除外）\n\n【競艇場別・実購入額ベース】\n'+(venueSummary||'記録なし')+'\n\n【合成オッズ区分別】\n'+tiers.map(([name,fn])=>name+'：'+format(settledRows.filter(fn))).join('\n')+'\n\n【最近の記録】\n'+rows.slice().sort((a,b)=>b.date.localeCompare(a.date)).slice(0,10).map(x=>x.date+' '+String(x.venue).padStart(2,'0')+'｜'+(x.venueName||venueNames[x.venue]||'競艇場不明')+' '+x.race+'R｜'+x.stake.toLocaleString()+'円→'+x.payout.toLocaleString()+'円｜'+(x.settled===false?'結果待ち':'確定')+'｜'+(x.odds?x.odds+'倍':'オッズ未記録')).join('\n');
 }
 
-async function importRideSideToFunds(unifiedGroupKey=null){
+async function importRideSideToFunds(unifiedSelection=null){
  const d=lastRideSideFundData;
  if(!d){alert("先にAI予想タブでKRESTIVA AI予想を作成してください。AI予想を作成したタブと同じSafari内で開いてください。");return}
  const selectedDate=(document.getElementById('fundDate')?.value||d.race_date||document.getElementById('raceDate')?.value||localDateString());
@@ -3609,7 +3614,7 @@ async function importRideSideToFunds(unifiedGroupKey=null){
  const useSixPointPreset=stakeSignal.tier==="S"&&presetRows.length===6&&presetTotal===5000
    &&presetRows.every(item=>item.ticket&&Number.isFinite(Number(item.odds))&&Number(item.odds)>=1&&Number(item.stake_yen)>0);
  const unifiedGroups=d.unified_ticket_ranking||{};
- const selectedUnified=unifiedGroupKey&&Array.isArray(unifiedGroups[unifiedGroupKey])?unifiedGroups[unifiedGroupKey]:null;
+ const selectedUnified=Array.isArray(unifiedSelection)?unifiedSelection:(unifiedSelection&&Array.isArray(unifiedGroups[unifiedSelection])?unifiedGroups[unifiedSelection]:null);
  const verifiedOdds=oddsCheck.all_odds&&typeof oddsCheck.all_odds==='object'?oddsCheck.all_odds:(oddsCheck.odds&&typeof oddsCheck.odds==='object'?oddsCheck.odds:{});
  const rows=selectedUnified
   ? selectedUnified.filter(item=>item.ticket&&Number(verifiedOdds[item.ticket]??item.odds)>0).map(item=>({...item,odds:Number(verifiedOdds[item.ticket]??item.odds)}))
@@ -3627,7 +3632,7 @@ async function importRideSideToFunds(unifiedGroupKey=null){
  if(selectedUnified){
   document.getElementById("fundBudget").value="5000";
   const signalNode=document.getElementById("fundStakeSignal");
-  if(signalNode)signalNode.textContent="KRESTIVA AI "+(unifiedGroupKey==="top_six"?"本線トップ6":unifiedGroupKey==="a_rank"?"Aランク":"抑え")+"を資金配分へ反映しました。合計5,000円の仮配分です。金額・最新オッズを確認してから保存してください。";
+  if(signalNode)signalNode.textContent="KRESTIVA AI総合ランキングから選択した"+unique.length+"点を資金配分へ反映しました。合計5,000円の仮配分です。金額・最新オッズを確認してから保存してください。";
  }
  if(useSixPointPreset){
    document.getElementById("fundBudget").value="5000";
