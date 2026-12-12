@@ -1,6 +1,6 @@
 (function(){
   try {
-    var BOOKMARKLET_VERSION="v27";
+    var BOOKMARKLET_VERSION="v28";
     var path=location.pathname;
     var resultMatch=path.match(/^\/race\/([^/]+)\/(\d{4})-(\d{2})-(\d{2})\/(\d{1,2})R\/race-result\/?$/);
     if(resultMatch){
@@ -171,7 +171,7 @@
             missing.push(order[i]);return;
           }
           var only=raw.match(/^\s*(\d+(?:\.\d+)?)\s*$/);
-          if(!only){cellFailure="組合せ"+order[i]+"の表示を一意に読めません";return;}
+          if(!only){cellFailure="組合せ"+order[i]+"の表示を一意に読めません / DOM表示="+raw.replace(/\\s+/g," ").slice(0,120);return;}
           var value=Number(only[1]);if(!Number.isFinite(value)||value<1){cellFailure="オッズ不正";return;}
           odds[order[i]]=value;
         });
