@@ -1071,12 +1071,55 @@ def analyze(req: AnalyzeRequest):
         "note": "Only odds supplied in this request are used. Missing odds are never guessed."
     }
 
+def _load_saved_boaters_result(race_date: str, venue: str, race_no: int):
+    """Read only a previously saved BOATERS/Safari result from this app's race_results table."""
+    if not getattr(provider, "_db_available", False):
+        return None
+    try:
+        with provider._db_connect() as db:
+            row = db.execute(
+                "SELECT result_json,source,collected_at FROM race_results WHERE race_date=? AND venue_code=? AND race_no=?",
+                (str(race_date), str(venue), int(race_no)),
+            ).fetchone()
+        if not row:
+            return None
+        saved = json.loads(row[0] or "{}")
+        source = str(row[1] or saved.get("source") or "")
+        if not source.upper().startswith("BOATERS") and "BOATERS" not in source.upper():
+            return None
+        payouts = saved.get("payouts") if isinstance(saved, dict) else {}
+        trifecta = payouts.get("trifecta") if isinstance(payouts, dict) else []
+        if not isinstance(trifecta, list) or not trifecta:
+            return None
+        return {
+            "date": str(race_date), "stadium_number": int(venue), "number": int(race_no),
+            "payouts": {"trifecta": trifecta},
+            "finish_order": saved.get("finish_order"),
+            "source": source,
+            "source_url": saved.get("source_url"),
+            "received_at": saved.get("received_at") or row[2],
+            "warning": "BOATERSサーバーへの再接続は失敗しました。アプリ内に保存済みのBOATERS結果を表示しています。着順未保存の場合は未確定です。",
+            "saved_fallback": True,
+        }
+    except (sqlite3.Error, ValueError, TypeError, AttributeError):
+        logger.exception("SAVED_BOATERS_RESULT_READ_FAILED")
+        return None
+
+
 @app.get("/api/result/{race_date}/{venue}/{race_no}")
 async def result_popularity(race_date: str, venue: str, race_no: int):
-    """Return completed-race payout and popularity data from 艇愛DB."""
+    """Return live BOATERS result, or the same app's previously saved BOATERS result."""
     try:
-        return await provider.get_result_popularity(race_date, venue, race_no)
+        payload = await provider.get_result_popularity(race_date, venue, race_no)
+        entries = ((payload.get("payouts") or {}).get("trifecta") or []) if isinstance(payload, dict) else []
+        if entries:
+            return payload
+        saved = _load_saved_boaters_result(race_date, venue, race_no)
+        return saved or payload
     except ProviderNotConfigured as exc:
+        saved = _load_saved_boaters_result(race_date, venue, race_no)
+        if saved:
+            return saved
         raise HTTPException(status_code=502, detail=str(exc)) from exc
 
 
