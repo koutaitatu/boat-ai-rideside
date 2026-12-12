@@ -2154,8 +2154,10 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
 
         fetched = evaluated = attempted = 0
         diagnostics = {"attempted": 0, "result_not_published": 0, "result_pages_ok": 0,
-                       "orders_parsed": 0, "parse_empty": 0, "http_errors": 0,
-                       "missing_slug": 0, "skipped_in_progress": 0, "evaluated": 0}
+                       "orders_parsed": 0, "http_errors": 0, "missing_slug": 0,
+                       "skipped_in_progress": 0, "evaluated": 0,
+                       "result_feed_pages_ok": 0, "result_feed_orders_parsed": 0,
+                       "result_feed_missing": 0}
         error_samples = []
         not_published_samples = []
         in_progress_samples = []
@@ -2169,6 +2171,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         errors = []
         today = datetime.now(ZoneInfo("Asia/Tokyo")).strftime("%Y%m%d")
         progress_cache = {}
+        results_payload_cache = {}
         async with httpx.AsyncClient(timeout=15.0, follow_redirects=True,
                                      headers={"User-Agent": "Mozilla/5.0 (compatible; BOATAI/1.0)"}) as client:
             for row_index, (race_date, venue_code, race_no) in enumerate(rows, start=1):
@@ -2202,6 +2205,39 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                                 if len(in_progress_samples) < 20:
                                     in_progress_samples.append(f"{date_text}-{venue_code}-{race_no}R")
                                 continue
+                    # First use the maintained daily results JSON feed. This avoids
+                    # the BOATERS HTML page, which may return HTTP 403 to server requests.
+                    # It is cached once per date and only accepted when a valid finish order exists.
+                    if date_text not in results_payload_cache:
+                        try:
+                            results_payload_cache[date_text] = await self._load_results_payload(date_text)
+                        except Exception as feed_exc:
+                            logger.warning("RESULT_FEED_UNAVAILABLE date=%s error=%s",
+                                           date_text, type(feed_exc).__name__)
+                            results_payload_cache[date_text] = {}
+                    stadium_data = (
+                        ((results_payload_cache[date_text].get("programs") or {}).get("stadiums") or {})
+                        .get(str(int(venue_code))) or {}
+                    )
+                    race_data = (stadium_data.get("races") or {}).get(str(int(race_no))) or {}
+                    feed_result = race_data.get("result") if isinstance(race_data, dict) else None
+                    feed_order = self._extract_actual_order(feed_result)
+                    if not feed_order or len(feed_order) < 3:
+                        diagnostics["result_feed_missing"] += 1
+                    if feed_order and len(feed_order) >= 3:
+                        result_data = {
+                            **feed_result,
+                            "source": "Boatrace Open API result feed",
+                            "source_url": f"https://boatraceopenapi.github.io/api/v1/{date_text[:4]}/{date_text}.json",
+                        }
+                        diagnostics["result_feed_pages_ok"] = diagnostics.get("result_feed_pages_ok", 0) + 1
+                        diagnostics["result_feed_orders_parsed"] = diagnostics.get("result_feed_orders_parsed", 0) + 1
+                        if self._save_race_result(date_text, str(venue_code), int(race_no), result_data):
+                            fetched += 1
+                            evaluated += 1
+                            diagnostics["evaluated"] = evaluated
+                            self._boaters_result_refresh_status.update({"fetched": fetched, "evaluated": evaluated})
+                        continue
                     attempted += 1
                     diagnostics["attempted"] = attempted
                     slug = BOATERS_SLUGS.get(int(venue_code))
