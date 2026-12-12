@@ -5056,7 +5056,7 @@ async function loadAiAnalysis(){
    '',
    '※的中率は照合済みレースのみが対象です。実購入の回収率・収支とは別指標です。'
   ];
-  details.textContent=lines.join('\\n');
+  details.textContent=lines.join('\n');
  }catch(error){details.textContent='AI分析を取得できません：'+(error?.message||String(error));}
  finally{if(button){button.disabled=false;button.textContent='成績を更新';}}
 }
