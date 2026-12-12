@@ -1340,6 +1340,8 @@ async def receive_boaters_result(race_date: str, venue: str, race_no: int):
         "result_saved": result_saved, "prediction_evaluated": True,
         "ticket_count": ticket_count, "expected_ticket_count": 28,
         "ticket_count_match": ticket_count == 28,
+        "winning_ticket_in_prediction": winning in set(normalized_tickets),
+        "predicted_tickets": list(dict.fromkeys(normalized_tickets)),
         "simulation_5000": simulated, "actual_settlement": actual_settlement,
         "source_url": payload.get("source_url"),
     }
