@@ -1470,6 +1470,22 @@ function switchMainTab(name){
       if(document.querySelector('[data-panel="odds"]')?.hidden===false)loadOdds(true);
     },30000);
   }else if(name==="funds"){
+    // Carry the currently selected race context into the funding form on every tab entry.
+    // The race tab is the source of truth for date, venue and race number.
+    const selectedDate=document.getElementById("raceDate")?.value||localDateString();
+    const selectedVenue=String(document.getElementById("venue")?.value||"14");
+    const selectedRace=String(document.getElementById("race")?.value||"1");
+    const fundDate=document.getElementById("fundDate");
+    const fundVenue=document.getElementById("fundVenue");
+    const fundRace=document.getElementById("fundRace");
+    if(fundDate)fundDate.value=selectedDate;
+    if(fundVenue){
+      if(![...fundVenue.options].some(option=>option.value===selectedVenue)){
+        fundVenue.innerHTML=Object.keys(venueNames).map(code=>"<option value='"+code+"'>"+code.padStart(2,"0")+"｜"+venueNames[code]+"</option>").join("");
+      }
+      fundVenue.value=selectedVenue;
+    }
+    if(fundRace)fundRace.value=selectedRace;
     // Keep the funding form's odds synchronized without changing entered stakes.
     refreshFundOdds();
     fundOddsRefreshTimer=setInterval(refreshFundOdds,30000);
