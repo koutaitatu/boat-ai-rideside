@@ -2141,10 +2141,15 @@ async function changeHeadMode(){
   try{
     const ready=await ensureRaceDataLoaded(true);
     if(!ready){checks.forEach(x=>x.disabled=false);return}
-    await chooseAiHeads();
+    const selected=await chooseAiHeads();
     if(mode==='assist')checks.forEach(x=>x.disabled=false)
     syncAiPreviewAutoRefresh();
-  }catch(e){checks.forEach(x=>x.disabled=false)}
+    if(mode==='auto'&&Array.isArray(selected)&&selected.length){
+      const status=document.getElementById('headStatus');
+      if(status)status.textContent+=' AI自動選定が完了したため、予想作成を自動開始します。';
+      await analyze();
+    }
+  }catch(e){checks.forEach(x=>x.disabled=false);const status=document.getElementById('headStatus');if(status)status.textContent='AI自動選定に失敗しました：'+(e?.message||e)}
 }
 async function onAiCountChange(){
   const mode=document.getElementById('headMode').value;
