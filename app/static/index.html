@@ -805,19 +805,27 @@ body.venue-picker-open{overflow:hidden}
  .krestia-hero .krestia-mini{height:230px;max-height:230px}
 }
 
-/* Mobile: place the memo launcher in normal document flow so it never covers report metrics or notes. */
+/* Mobile memo launcher: fixed edge tab, revealed by a left swipe. */
 @media(max-width:600px){
- /* Extra scroll room lets the final report note clear Safari's floating address capsule. */
- body{padding-bottom:calc(150px + env(safe-area-inset-bottom))!important}
- .wrap{padding-bottom:calc(48px + env(safe-area-inset-bottom))}
+ body{padding-bottom:calc(90px + env(safe-area-inset-bottom))!important}
+ .wrap{padding-bottom:calc(24px + env(safe-area-inset-bottom))}
  .odds-memo-fab{
-  position:relative!important;
-  right:auto!important;bottom:auto!important;
-  display:flex!important;
-  width:max-content!important;
-  margin:14px 0 12px auto!important;
-  height:44px!important;
+  position:fixed!important;right:8px!important;
+  bottom:calc(96px + env(safe-area-inset-bottom))!important;
+  z-index:8500!important;
+  width:148px!important;min-width:148px!important;height:50px!important;
+  padding:8px 12px!important;border-radius:26px 0 0 26px!important;
+  transform:translateX(calc(100% - 30px));
+  transition:transform .24s ease!important;
+  touch-action:pan-y!important;
+  box-shadow:0 4px 16px #0004!important;
  }
+ .odds-memo-fab::before{
+  content:"‹";font-size:23px;font-weight:900;line-height:1;margin-right:3px;
+ }
+ .odds-memo-fab.revealed{transform:translateX(0)}
+ .odds-memo-fab strong{font-size:16px!important}
+ .odds-memo-fab span{font-size:12px!important}
 }
 </style></head>
 <body><div id="appBootOverlay" role="status" aria-live="polite"><div class="boot-card"><div class="boot-mark">KRESTIVA AI</div><div class="boot-spinner" aria-hidden="true"></div><div id="appBootMessage" class="boot-message">画面を準備しています。レース情報を読み込んでいます…</div></div></div><div id="bootDiagnostic" hidden aria-hidden="true"></div><div class="wrap">
@@ -1086,7 +1094,7 @@ body.venue-picker-open{overflow:hidden}
   <pre id="localBetSummary" style="white-space:pre-wrap;overflow-wrap:anywhere;margin-top:12px">記録はまだありません。</pre>
   <p class="muted">回収率＝払戻総額÷購入総額×100。合成オッズ別の成績は、記録した実購入額・払戻額を基に集計します。入力値は手入力のため、投票履歴と照合してください。記録を消すと復元できません。</p>
 </section>
-<button type="button" class="odds-memo-fab" onclick="toggleOddsMemo()" aria-label="買い目メモを開く"><strong id="oddsMemoCount">0</strong><span>買い目メモ</span></button>
+<button type="button" class="odds-memo-fab" onclick="openOddsMemoFromEdge()" aria-label="左へスワイプして買い目メモを表示、タップで開く"><strong id="oddsMemoCount">0</strong><span>買い目メモ</span></button>
 <aside id="oddsMemoPanel" class="odds-memo-panel" aria-label="買い目メモ">
   <div class="odds-memo-titlebar"><button type="button" onclick="toggleOddsMemo()" aria-label="閉じる">×</button><div><strong>買い目メモ</strong><small id="oddsMemoRace">選択中のレース</small></div><span></span></div>
   <div class="odds-memo-content">
@@ -3375,7 +3383,44 @@ function toggleOddsMemoHelp(button){
  button.setAttribute('aria-expanded',String(!expanded));
  body.hidden=expanded;
 }
-function toggleOddsMemo(){document.getElementById('oddsMemoPanel')?.classList.toggle('open');renderOddsMemo()}
+function toggleOddsMemo(){
+ const panel=document.getElementById('oddsMemoPanel');
+ if(!panel)return;
+ const opening=!panel.classList.contains('open');
+ panel.classList.toggle('open',opening);
+ if(!opening)document.getElementById('oddsMemoFab')?.classList.remove('revealed');
+ renderOddsMemo();
+}
+function openOddsMemoFromEdge(){
+ const fab=document.querySelector('.odds-memo-fab');
+ if(window.matchMedia('(max-width:600px)').matches&&fab&&!fab.classList.contains('revealed')){
+  fab.classList.add('revealed');
+  return;
+ }
+ document.getElementById('oddsMemoPanel')?.classList.add('open');
+ fab?.classList.remove('revealed');
+ renderOddsMemo();
+}
+(function initMemoEdgeSwipe(){
+ const fab=document.querySelector('.odds-memo-fab');
+ if(!fab||fab.dataset.edgeSwipeReady)return;
+ fab.dataset.edgeSwipeReady='1';
+ let startX=0,startY=0;
+ fab.addEventListener('touchstart',event=>{
+  const touch=event.touches&&event.touches[0];if(!touch)return;
+  startX=touch.clientX;startY=touch.clientY;
+ },{passive:true});
+ fab.addEventListener('touchend',event=>{
+  const touch=event.changedTouches&&event.changedTouches[0];if(!touch)return;
+  const dx=touch.clientX-startX,dy=touch.clientY-startY;
+  if(dx < -28 && Math.abs(dx)>Math.abs(dy)*1.25){
+   event.preventDefault();
+   fab.classList.add('revealed');
+  }else if(dx > 28 && Math.abs(dx)>Math.abs(dy)*1.25){
+   fab.classList.remove('revealed');
+  }
+ },{passive:false});
+})();
 function escHtml(value){return String(value??'').replace(/[&<>"]/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[ch]));}
 function normalizeTicketRows(value){
  if(Array.isArray(value)) return value;
