@@ -807,8 +807,9 @@ body.venue-picker-open{overflow:hidden}
 
 /* Mobile: place the memo launcher in normal document flow so it never covers report metrics or notes. */
 @media(max-width:600px){
- body{padding-bottom:calc(32px + env(safe-area-inset-bottom))!important}
- .wrap{padding-bottom:calc(18px + env(safe-area-inset-bottom))}
+ /* Extra scroll room lets the final report note clear Safari's floating address capsule. */
+ body{padding-bottom:calc(150px + env(safe-area-inset-bottom))!important}
+ .wrap{padding-bottom:calc(48px + env(safe-area-inset-bottom))}
  .odds-memo-fab{
   position:relative!important;
   right:auto!important;bottom:auto!important;
