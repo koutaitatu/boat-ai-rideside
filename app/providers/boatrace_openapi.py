@@ -1959,19 +1959,31 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         actual_ticket = "-".join(str(x) for x in actual[:3])
         try:
             with self._db_connect() as db:
-                row = db.execute("SELECT heads_json, predicted_tickets_json FROM race_predictions WHERE race_date=? AND venue_code=? AND race_no=?",
-                                 (race_date, str(venue), int(race_no))).fetchone()
+                row = db.execute(
+                    "SELECT venue_code, heads_json, predicted_tickets_json FROM race_predictions WHERE race_date=? AND venue_code=? AND race_no=?",
+                    (race_date, str(venue), int(race_no))
+                ).fetchone()
+                # Historical rows may use either "1" or "01" for the same venue.
+                if not row:
+                    candidates = db.execute(
+                        "SELECT venue_code, heads_json, predicted_tickets_json FROM race_predictions WHERE race_date=? AND race_no=?",
+                        (race_date, int(race_no))
+                    ).fetchall()
+                    wanted = str(venue).strip()
+                    wanted_key = wanted.zfill(2) if wanted.isdigit() else wanted
+                    row = next((item for item in candidates
+                                if (str(item[0]).strip().zfill(2) if str(item[0]).strip().isdigit()
+                                    else str(item[0]).strip()) == wanted_key), None)
                 if not row:
                     return False
-                heads = json.loads(row[0])
-                tickets = json.loads(row[1] or "[]")
-                # Older saved predictions predate predicted_tickets_json.
-                # Rebuild their exact RIDE SIDE combinations from the stored heads.
+                prediction_venue = str(row[0])
+                heads = json.loads(row[1])
+                tickets = json.loads(row[2] or "[]")
                 if not tickets and heads:
                     tickets = candidate_tickets([int(head) for head in heads])
                     db.execute(
                         "UPDATE race_predictions SET predicted_tickets_json=? WHERE race_date=? AND venue_code=? AND race_no=?",
-                        (json.dumps(tickets, ensure_ascii=False), race_date, str(venue), int(race_no))
+                        (json.dumps(tickets, ensure_ascii=False), race_date, prediction_venue, int(race_no))
                     )
                 top_head_hit = bool(heads and heads[0] == actual[0])
                 candidate_head_hit = bool(heads and actual[0] in heads)
@@ -1983,12 +1995,68 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     actual_order_json=excluded.actual_order_json, head_hit=excluded.head_hit,
                     head_candidate_hit=excluded.head_candidate_hit, rideside_hit=excluded.rideside_hit,
                     evaluated_at=excluded.evaluated_at""",
-                    (race_date, str(venue), int(race_no), json.dumps(actual),
+                    (race_date, prediction_venue, int(race_no), json.dumps(actual),
                      int(top_head_hit), int(candidate_head_hit), int(rideside_hit),
                      datetime.now(ZoneInfo("Asia/Tokyo")).isoformat()))
             return True
         except (sqlite3.Error, ValueError, TypeError):
             return False
+
+    def reconcile_saved_evaluations(self, race_date: str, limit: int = 300):
+        """Evaluate already-stored results against predictions, normalizing venue codes."""
+        if not self._db_available:
+            return {"matched": 0, "evaluated": 0, "skipped": 0, "error": "database_unavailable"}
+        if not re.fullmatch(r"\\d{8}", str(race_date)):
+            raise ValueError("日付はYYYYMMDD形式で指定してください。")
+        max_rows = max(1, min(int(limit), 1000))
+        try:
+            with self._db_connect() as db:
+                predictions = db.execute(
+                    "SELECT venue_code, race_no FROM race_predictions WHERE race_date=? ORDER BY venue_code, race_no LIMIT ?",
+                    (race_date, max_rows)
+                ).fetchall()
+                results = db.execute(
+                    "SELECT venue_code, race_no, result_json FROM race_results WHERE race_date=? ORDER BY collected_at DESC",
+                    (race_date,)
+                ).fetchall()
+                evaluated_keys = {
+                    (str(row[0]), int(row[1]))
+                    for row in db.execute(
+                        "SELECT venue_code, race_no FROM race_evaluations WHERE race_date=?",
+                        (race_date,)
+                    ).fetchall()
+                }
+            result_by_key = {}
+            for venue_code, race_no, raw_json in results:
+                raw_venue = str(venue_code).strip()
+                venue_key = raw_venue.zfill(2) if raw_venue.isdigit() else raw_venue
+                result_by_key.setdefault((venue_key, int(race_no)), raw_json)
+            matched = evaluated = skipped = 0
+            for venue_code, race_no in predictions:
+                raw_venue = str(venue_code).strip()
+                venue_key = raw_venue.zfill(2) if raw_venue.isdigit() else raw_venue
+                raw_result = result_by_key.get((venue_key, int(race_no)))
+                if raw_result is None:
+                    continue
+                matched += 1
+                if (str(venue_code), int(race_no)) in evaluated_keys:
+                    skipped += 1
+                    continue
+                try:
+                    result_data = json.loads(raw_result)
+                except (TypeError, ValueError):
+                    skipped += 1
+                    continue
+                if self._evaluate_saved_prediction(race_date, str(venue_code), int(race_no), result_data):
+                    evaluated += 1
+                else:
+                    skipped += 1
+            return {"matched": matched, "evaluated": evaluated, "skipped": skipped,
+                    "date": race_date, "source": "saved_database_results"}
+        except (sqlite3.Error, TypeError, ValueError) as exc:
+            logger.exception("SAVED_RESULT_RECONCILIATION_FAILED date=%s", race_date)
+            return {"matched": 0, "evaluated": 0, "skipped": 0,
+                    "date": race_date, "error": f"{type(exc).__name__}: {str(exc)[:160]}"}
 
 
     async def refresh_boaters_results(self, limit: int = 50, race_date: str | None = None):
