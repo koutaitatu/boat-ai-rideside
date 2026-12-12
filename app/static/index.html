@@ -3342,8 +3342,12 @@ function renderAnalysis(data){
  memoSelected.onclick=()=>{const selected=selectedUnified();if(!selected.length){alert('買い目を選択してください。');return}addAiPredictionToMemo(data,selected)};
  const fundSelected=document.createElement('button');fundSelected.type='button';fundSelected.className='primary';fundSelected.textContent='選択分を資金配分へ';
  fundSelected.onclick=()=>{const selected=selectedUnified();if(!selected.length){alert('買い目を選択してください。');return}const rows=selected.map(ticket=>unifiedRows.find(row=>row.ticket===ticket)).filter(Boolean);if(rows.some(row=>row.odds==null||!Number.isFinite(Number(row.odds))||Number(row.odds)<1)){alert('選択した買い目にオッズ未取得があります。オッズ取得後に資金配分へ送ってください。');return}importRideSideToFunds(rows)};
- actionBar.append(memoSelected,fundSelected);stakePanel.append(actionBar);
- const unifiedCount=document.createElement('p');unifiedCount.className='muted';unifiedCount.textContent='本線トップ6を初期選択中。Aランク・抑えは必要な買い目だけチェックして追加できます。順位は相対評価で、的中確率ではありません。';stakePanel.append(unifiedCount);
+ const memoAll=document.createElement('button');memoAll.type='button';memoAll.className='secondary';memoAll.textContent='全買い目をメモへ一括追加（'+unifiedRows.length+'点）';
+ memoAll.onclick=()=>{if(!unifiedRows.length){alert('追加できる買い目がありません。');return}addAiPredictionToMemo(data,unifiedRows.map(row=>row.ticket))};
+ const fundAll=document.createElement('button');fundAll.type='button';fundAll.className='primary';fundAll.textContent='全買い目を資金配分へ（'+unifiedRows.length+'点）';
+ fundAll.onclick=()=>{if(!unifiedRows.length){alert('追加できる買い目がありません。');return}if(unifiedRows.some(row=>row.odds==null||!Number.isFinite(Number(row.odds))||Number(row.odds)<1)){alert('全買い目のオッズが揃っていません。オッズ取得後に資金配分へ送ってください。');return}importRideSideToFunds(unifiedRows)};
+ actionBar.append(memoSelected,fundSelected,memoAll,fundAll);stakePanel.append(actionBar);
+ const unifiedCount=document.createElement('p');unifiedCount.className='muted';unifiedCount.textContent='本線トップ6・Aランク・抑えを一括追加できます。すでにメモにある買い目は重複せず更新されます。資金配分へ送る場合は全買い目のオッズが必要です。順位は相対評価で、的中確率ではありません。';stakePanel.append(unifiedCount);
  const stakeNote=document.createElement('p');stakeNote.className='muted';stakeNote.textContent='28点全体の合成オッズが1.50倍以下なら、AI買い目優先順位トップ6を選択。6点合計5,000円（上位2点各900円、残り4点各800円）。展示/ST各6艇と全点オッズが必要です。順位は的中確率ではありません。';stakePanel.append(stakeNote);root.append(stakePanel);
  const evidence=Array.isArray(data.head_evidence)?data.head_evidence:[];
  if(evidence.length){
