@@ -1306,7 +1306,9 @@ def analyze(req: AnalyzeRequest):
     # This is a relative AI ranking, not a probability or guarantee.
     unified_tickets = {}
     inside_ticket_set = {row["ticket"] for row in inside_escape_candidates}
-    for ticket in sorted(set(candidates) | set(inside_escape_candidates)):
+    unified_odds = {**odds_by_ticket, **inside_escape_priced}
+    regular_ticket_set = set(candidates)
+    for ticket in sorted(regular_ticket_set | inside_ticket_set):
         head, second, third = (int(part) for part in ticket.split("-"))
         head_score = score_by_boat.get(head, 0.0)
         second_score = score_by_boat.get(second, 0.0)
@@ -1317,7 +1319,7 @@ def analyze(req: AnalyzeRequest):
         if head == 1 and inside_escape_signal["candidate"]:
             unified_score *= 1.05
         source_labels = []
-        if ticket in set(candidates):
+        if ticket in regular_ticket_set:
             source_labels.append("通常AI")
         if ticket in inside_ticket_set:
             source_labels.append("イン逃げ")
@@ -1327,8 +1329,8 @@ def analyze(req: AnalyzeRequest):
             "head_score": round(head_score * 100, 1),
             "second_score": round(second_score * 100, 1),
             "third_score": round(third_score * 100, 1),
-            "odds": odds_by_ticket.get(ticket),
-            "odds_available": ticket in odds_by_ticket,
+            "odds": unified_odds.get(ticket),
+            "odds_available": ticket in unified_odds,
             "sources": source_labels,
         }
     unified_sorted = sorted(
