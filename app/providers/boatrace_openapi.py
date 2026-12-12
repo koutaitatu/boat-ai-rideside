@@ -3073,7 +3073,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                         isinstance(item, dict) and item.get("popularity", item.get("popularity_rank", item.get("ninki"))) is not None
                         for item in entries
                     )
-                    if has_rank:
+                    if has_rank and str(payload.get("source") or "").startswith("BOATERS"):
                         self._result_popularity_cache[key] = payload
                         return payload
             except (sqlite3.Error, ValueError, TypeError):
