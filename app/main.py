@@ -1191,27 +1191,38 @@ async def receive_boaters_result(race_date: str, venue: str, race_no: int):
             actual_stake = int(fund_record[0] or 0)
             saved_tickets = json.loads(fund_record[1] or "[]")
             record_type = str(fund_record[2] or "real")
-            matching_amount = sum(
-                max(0, int(item.get("amount") or 0))
-                for item in saved_tickets
-                if isinstance(item, dict) and _ticket_text(item) == winning
-            )
-            actual_payout = dividend * matching_amount // 100
-            settlement_source = "BOATERS"
-            with provider._db_connect() as db:
-                db.execute("""
-                    UPDATE fund_records
-                    SET payout=?,actual_order_json=?,settlement_source=?,settled=1,updated_at=?
-                    WHERE record_key=?
-                """, (actual_payout, json.dumps(actual_order), settlement_source,
-                      received_at, f"{race_date}-{venue_no}-{number}"))
-            actual_settlement = {
-                "record_type": record_type, "stake": actual_stake,
-                "winning_ticket_stake": matching_amount, "payout": actual_payout,
-                "net": actual_payout - actual_stake,
-                "roi": round(actual_payout / actual_stake * 100, 1) if actual_stake else None,
-                "settled": True,
+            saved_ticket_keys = {
+                _ticket_text(item) for item in saved_tickets
+                if isinstance(item, dict) and re.fullmatch(r"[1-6]-[1-6]-[1-6]", _ticket_text(item))
             }
+            if len(saved_ticket_keys) != 28:
+                actual_settlement = {
+                    "settled": False, "record_type": record_type,
+                    "stake": actual_stake, "ticket_count": len(saved_ticket_keys),
+                    "message": "購入記録の買い目が28点揃っていないため、実購入精算は未確定です。",
+                }
+            else:
+                matching_amount = sum(
+                    max(0, int(item.get("amount") or 0))
+                    for item in saved_tickets
+                    if isinstance(item, dict) and _ticket_text(item) == winning
+                )
+                actual_payout = dividend * matching_amount // 100
+                settlement_source = "BOATERS"
+                with provider._db_connect() as db:
+                    db.execute("""
+                        UPDATE fund_records
+                        SET payout=?,actual_order_json=?,settlement_source=?,settled=1,updated_at=?
+                        WHERE record_key=?
+                    """, (actual_payout, json.dumps(actual_order), settlement_source,
+                          received_at, f"{race_date}-{venue_no}-{number}"))
+                actual_settlement = {
+                    "record_type": record_type, "stake": actual_stake,
+                    "winning_ticket_stake": matching_amount, "payout": actual_payout,
+                    "net": actual_payout - actual_stake,
+                    "roi": round(actual_payout / actual_stake * 100, 1) if actual_stake else None,
+                    "settled": True, "ticket_count": len(saved_ticket_keys),
+                }
         except Exception:
             logger.exception("BOATERS_FUND_SETTLEMENT_FAILED")
             actual_settlement = {"settled": False, "message": "購入記録の自動精算に失敗しました。結果は保存済みです。"}
