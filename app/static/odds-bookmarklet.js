@@ -145,23 +145,7 @@
       if(!/^\d{8}$/.test(date||"")||!venue||!raceNo){alert("公式画面のURLから日付・競艇場・レース番号を読み取れません。");return;}
     }
     var krestivaUrl="https://boat-ai-rideside.onrender.com/?tab=odds&date="+encodeURIComponent(date.slice(0,4)+"-"+date.slice(4,6)+"-"+date.slice(6,8))+"&venue="+encodeURIComponent(venue)+"&race="+encodeURIComponent(raceNo);
-    // Safari must receive the blank tab synchronously from the bookmarklet tap.
-    // Navigate it immediately; the KRESTIVA page retries the Safari snapshot while
-    // this BOATERS tab finishes posting the 120 odds.
-    var krestivaAutoTab=window.__krestivaAutoTab||null;
-    var krestivaTabNavigated=false;
-    function openKrestivaImmediately(){
-      if(krestivaTabNavigated)return true;
-      if(!krestivaAutoTab||krestivaAutoTab.closed)return false;
-      try{
-        krestivaAutoTab.location.replace(krestivaUrl);
-        try{krestivaAutoTab.focus();}catch(focusError){}
-        krestivaAutoTab.opener=null;
-        krestivaTabNavigated=true;
-        return true;
-      }catch(navigationError){return false;}
-    }
-    var krestivaOpenedImmediately=openKrestivaImmediately();
+    // Keep the user on the current BOATERS tab; no blank tab is opened.
     var order=[];
     for(var first=1;first<=6;first++)for(var second=1;second<=6;second++)if(second!==first)
       for(var third=1;third<=6;third++)if(third!==first&&third!==second)order.push(first+"-"+second+"-"+third);
@@ -296,48 +280,33 @@
     var badge=document.createElement("div");badge.id="boatAiOddsAutoBadge";
     badge.style.cssText="position:fixed;z-index:2147483647;top:8px;left:8px;right:8px;padding:10px 12px;border-radius:10px;background:#064e3b;color:white;font:14px -apple-system,sans-serif;box-shadow:0 2px 10px #0005";
     badge.textContent="KRESTIVA AI：BOATERSオッズを解析中…";(document.body||document.documentElement).appendChild(badge);
-    var appLink=document.createElement("a");
-    appLink.href=krestivaUrl;
-    appLink.target="_blank";
-    appLink.rel="noopener";
-    appLink.textContent="KRESTIVA AIを別タブで開く（最新120点を取得してから）";
+    var appLink=document.createElement("button");
+    appLink.type="button";
+    appLink.textContent="最新120点を取得・KRESTIVA AIへ保存";
     var latestOddsPrepared=false;
     function markLatestOddsPrepared(){
       latestOddsPrepared=true;
-      appLink.textContent="最新120点保存済み・KRESTIVA AIを別タブで開く";
+      appLink.textContent="✓ 最新120点の保存完了";
       appLink.style.background="#16a34a";
       appLink.style.color="#ffffff";
-      appLink.style.pointerEvents="";
-      badge.textContent="KRESTIVA AI：最新120/120点の保存完了。緑色ボタンを押すと別タブで開きます。";
+      appLink.disabled=true;
+      badge.textContent="KRESTIVA AI：最新120/120点の保存完了。別タブは開きません。";
     }
-    appLink.addEventListener("click",function(event){
-      event.preventDefault();
-      // Stage 1: keep BOATERS in the foreground while refreshing and saving all 120 odds.
-      if(!latestOddsPrepared){
-        if(pollBusy){
-          badge.textContent="KRESTIVA AI：最新オッズを取得中です。完了までお待ちください。";
-          return;
-        }
-        appLink.textContent="最新120点を取得・保存中…";
-        appLink.style.pointerEvents="none";
-        pollFreshPage(function(){
-          markLatestOddsPrepared();
-        },function(error){
-          appLink.textContent="最新120点を取得してからKRESTIVA AIを開く";
-          appLink.style.pointerEvents="";
-          alert("最新120点を保存できませんでした："+(error&&error.message?error.message:"取得失敗")+"。BOATERS画面を確認してください。");
-        });
+    appLink.addEventListener("click",function(){
+      if(latestOddsPrepared)return;
+      if(pollBusy){
+        badge.textContent="KRESTIVA AI：最新オッズを取得中です。完了までお待ちください。";
         return;
       }
-      // Stage 2: open only after the fresh snapshot has been accepted and persisted.
-      var opened=window.open(appLink.href,"_blank");
-      if(!opened){
-        alert("別タブを開けませんでした。Safariのポップアップ設定を確認してください。");
-        return;
-      }
-      opened.opener=null;
+      appLink.textContent="最新120点を取得・保存中…";
+      appLink.disabled=true;
+      pollFreshPage(function(){markLatestOddsPrepared();},function(error){
+        appLink.textContent="最新120点を再取得・保存";
+        appLink.disabled=false;
+        alert("最新120点を保存できませんでした："+(error&&error.message?error.message:"取得失敗")+"。BOATERS画面を確認してください。");
+      });
     });
-    appLink.style.cssText="position:fixed;z-index:2147483647;top:62px;left:8px;right:8px;display:block;padding:13px 14px;border-radius:10px;background:#fbbf24;color:#111827;text-align:center;font:600 15px -apple-system,sans-serif;text-decoration:none;box-shadow:0 2px 10px #0005";
+    appLink.style.cssText="position:fixed;z-index:2147483647;top:62px;left:8px;right:8px;display:block;padding:13px 14px;border:0;border-radius:10px;background:#fbbf24;color:#111827;text-align:center;font:600 15px -apple-system,sans-serif;box-shadow:0 2px 10px #0005";
     (document.body||document.documentElement).appendChild(appLink);
     function getOddsUpdateLabel(pageDoc){
       var sourceDoc=pageDoc||document;
