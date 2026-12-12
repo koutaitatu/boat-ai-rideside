@@ -2420,7 +2420,31 @@ async def odds(
             result["missing_odds_count"] = len(candidates) - len(result["odds"])
         return result
     except ProviderNotConfigured as exc:
-        raise HTTPException(status_code=502, detail=str(exc)) from exc
+        # Missing/unpublished odds are an expected data-availability state,
+        # not an upstream gateway failure. Return a typed empty result so the
+        # client can keep the rest of KRESTIVA AI usable without showing 502.
+        logger.warning(
+            "ODDS_UNAVAILABLE venue=%s race=%s full_market=%s reason=%s",
+            venue, race_no, full_market, str(exc)[:300],
+        )
+        return JSONResponse(
+            status_code=200,
+            content={
+                "available": False,
+                "venue": venue,
+                "race_no": race_no,
+                "odds": {},
+                "all_odds": {},
+                "priced_ticket_count": 0,
+                "official_total_count": 0,
+                "candidate_count": 0,
+                "missing_odds_count": 0,
+                "retryable": True,
+                "source": None,
+                "warning": "対象レースの数値オッズを取得できませんでした。Safari連携または次回更新をお待ちください。",
+                "detail": str(exc)[:1000],
+            },
+        )
 
 @app.get("/api/rideside/{head}")
 def get_rideside(head: int):
