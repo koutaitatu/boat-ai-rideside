@@ -718,7 +718,75 @@ body.venue-picker-open{overflow:hidden}
 .settings-toggle{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:13px;border:1px solid #dce3ee;border-radius:12px;margin:9px 0;background:#f8fafc}
 .settings-toggle input{width:22px;height:22px;flex:0 0 auto}
 .settings-note{padding:12px;border-radius:12px;background:#eef3fb;color:#52627a;line-height:1.65;font-size:13px}
-@media(max-width:420px){.settings-grid{grid-template-columns:1fr}}</style></head>
+@media(max-width:420px){.settings-grid{grid-template-columns:1fr}}
+/* KRESTIVA premium dashboard layout */
+.wrap{max-width:1120px;padding:0 10px}
+.brand-card{border-radius:0 0 28px 28px;padding:16px 18px 18px;margin:0 -10px 14px;background:radial-gradient(ellipse at 50% -20%,#243b60 0%,#101d34 52%,#07101f 100%);border:1px solid #b58a47;border-top:0;box-shadow:0 10px 28px rgba(10,25,52,.2)}
+.brand-mark{max-height:145px;object-fit:contain}
+.brand-card>p{font-size:13px;letter-spacing:.03em;margin:2px 0 10px}
+.brand-data-details{max-width:340px;margin:8px auto 0;border-top:1px solid rgba(232,199,125,.4);padding-top:8px}
+.brand-data-details summary{color:#f4d58b;font-weight:800;text-align:center}
+.settings-entry{margin:10px 0 8px}
+.settings-entry button{border-radius:14px;padding:10px 16px;font-size:14px}
+.main-tabs{position:relative;top:auto;background:transparent;backdrop-filter:none;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;padding:8px 0 12px;margin-bottom:10px}
+.main-tab{display:flex;align-items:center;justify-content:center;gap:8px;min-height:48px;padding:10px 5px;border-radius:13px;font-size:14px;font-weight:800;letter-spacing:0;white-space:normal}
+.main-tab:before{font-size:18px;line-height:1}
+.main-tab:nth-child(1):before{content:"⌂"}
+.main-tab:nth-child(2):before{content:"⚑"}
+.main-tab:nth-child(3):before{content:"▣"}
+.main-tab:nth-child(4):before{content:"▥"}
+.main-tab:nth-child(5):before{content:"▤"}
+.main-tab:nth-child(6):before{content:"◉"}
+.main-tab:nth-child(7):before{content:"↗"}
+.main-tab:nth-child(8):before{content:"●"}
+#homeDashboard{padding:14px 12px;border-radius:22px}
+.krestia-hero{position:relative;display:grid;grid-template-columns:minmax(0,1fr) minmax(190px,42%);align-items:center;gap:10px;min-height:300px;padding:24px 20px;margin:0 0 16px;border:2px solid #e3bd68;border-radius:22px;overflow:hidden;background:radial-gradient(ellipse at 88% 78%,rgba(0,136,255,.28),transparent 35%),linear-gradient(130deg,#081426 0%,#172b49 55%,#09172b 100%);box-shadow:0 10px 25px rgba(8,22,44,.18)}
+.krestia-hero:after{content:"";position:absolute;inset:auto -5% 8px -5%;height:3px;background:linear-gradient(90deg,transparent,#27a9ff,#f4d58b,transparent);filter:blur(2px);opacity:.9}
+.krestia-hero-copy{position:relative;z-index:2;align-self:center}
+.krestia-hero-copy h2{font-family:Georgia,serif;font-style:italic;font-size:clamp(25px,5vw,42px);line-height:1.05;letter-spacing:.01em;margin:0 0 14px;color:#f4d58b}
+.krestia-hero-copy p{font-size:clamp(14px,2.5vw,18px);line-height:1.55;color:#f2f5fb;max-width:19em}
+.krestia-greeting{display:block;position:relative;width:fit-content;max-width:95%;margin-top:18px;padding:12px 15px;border:2px solid #e8c56f;border-radius:22px;background:rgba(7,20,39,.7);font-size:clamp(13px,2.2vw,17px);line-height:1.45;color:#fff4d6}
+.krestia-hero .krestia-mini{display:block;position:relative;z-index:1;width:100%;height:290px;object-fit:contain;object-position:center bottom;border-radius:0;background:transparent;filter:drop-shadow(0 8px 12px rgba(0,0,0,.25))}
+.dashboard-head{align-items:center;margin:4px 2px 10px}
+.dashboard-head h2{font-size:clamp(19px,3vw,25px);font-weight:900;color:#102a56}
+.dashboard-head button{border-radius:14px;padding:10px 14px}
+.dashboard-kpis{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin:12px 0}
+.dashboard-kpi{display:grid;grid-template-columns:42px minmax(0,1fr);align-items:center;column-gap:10px;min-height:72px;padding:12px 14px;border:1px solid #cbd9ef;border-radius:15px;background:linear-gradient(145deg,#fff,#f5f8ff)}
+.dashboard-kpi:before{grid-row:1/3;grid-column:1;font-size:25px;color:#163d78;text-align:center}
+.dashboard-kpi:nth-child(1):before{content:"▱"}
+.dashboard-kpi:nth-child(2):before{content:"▣"}
+.dashboard-kpi:nth-child(3):before{content:"✓"}
+.dashboard-kpi:nth-child(4):before{content:"⚑"}
+.dashboard-kpi:nth-child(5):before{content:"▥"}
+.dashboard-kpi:nth-child(6):before{content:"◎"}
+.dashboard-kpi:nth-child(7):before{content:"⌖"}
+.dashboard-kpi:nth-child(8):before{content:"!"}
+.dashboard-kpi small{grid-column:2;font-size:13px;font-weight:800;color:#1b3154}
+.dashboard-kpi strong{grid-column:2;font-size:25px;margin-top:0}
+@media(max-width:520px){
+ .wrap{padding:0 8px}
+ .brand-card{margin-left:-8px;margin-right:-8px;padding:13px 12px 15px}
+ .brand-mark{max-height:110px}
+ .main-tab{min-height:46px;font-size:13px;gap:6px}
+ #homeDashboard{padding:10px 9px}
+ .krestia-hero{grid-template-columns:minmax(0,1fr) 42%;min-height:245px;padding:16px 12px;gap:4px;border-radius:19px}
+ .krestia-hero-copy h2{font-size:clamp(22px,6vw,29px);margin-bottom:10px}
+ .krestia-hero-copy p{font-size:13px;line-height:1.48}
+ .krestia-greeting{font-size:12px;padding:9px 10px;margin-top:12px}
+ .krestia-hero .krestia-mini{height:235px;width:100%;object-fit:contain}
+ .dashboard-kpi{grid-template-columns:32px minmax(0,1fr);gap:7px;padding:10px 9px;min-height:67px}
+ .dashboard-kpi:before{font-size:21px}
+ .dashboard-kpi small{font-size:11px}
+ .dashboard-kpi strong{font-size:23px}
+}
+@media(max-width:360px){
+ .krestia-hero{grid-template-columns:minmax(0,1fr) 38%;min-height:225px;padding:13px 9px}
+ .krestia-hero .krestia-mini{height:215px}
+ .krestia-hero-copy h2{font-size:21px}
+ .krestia-hero-copy p{font-size:12px}
+ .krestia-greeting{font-size:11px}
+}
+</style></head>
 <body><div id="appBootOverlay" role="status" aria-live="polite"><div class="boot-card"><div class="boot-mark">KRESTIVA AI</div><div class="boot-spinner" aria-hidden="true"></div><div id="appBootMessage" class="boot-message">画面を準備しています。レース情報を読み込んでいます…</div></div></div><div id="bootDiagnostic" hidden aria-hidden="true"></div><div class="wrap">
 <div class="card brand-card"><div class="brand-lockup" aria-label="KRESTIVA AI"><svg class="brand-mark" viewBox="0 0 1000 470" role="img" aria-label="KRESTIVA AI 横長ロゴ。ゴールドのKと競艇ボート">
 <defs><linearGradient id="gold" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff2c8"/><stop offset=".3" stop-color="#e7bd65"/><stop offset=".62" stop-color="#b78032"/><stop offset=".82" stop-color="#f9e5a8"/><stop offset="1" stop-color="#98652b"/></linearGradient><linearGradient id="silver" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff"/><stop offset=".48" stop-color="#dce6f2"/><stop offset="1" stop-color="#71869f"/></linearGradient><linearGradient id="water" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".45" stop-color="#eaf4ff"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient></defs>
