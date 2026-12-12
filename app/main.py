@@ -1153,49 +1153,31 @@ async def receive_boaters_result(race_date: str, venue: str, race_no: int):
     entries = ((payload.get("payouts") or {}).get("trifecta") or []) if isinstance(payload, dict) else []
     finish = payload.get("finish_order") if isinstance(payload, dict) else None
 
-    # If BOATERS is unavailable or its page cannot be parsed, reuse only a
-    # previously saved BOATERS result for this exact race. Never fabricate a result.
+    # If BOATERS is unavailable or its page cannot be parsed, inspect BOTH
+    # durable stores. An older incomplete race_results row must not hide the
+    # valid Safari-imported result in race_popularity_cache.
     if (not isinstance(finish, list) or len(finish) < 3 or
             not any(isinstance(x, dict) for x in entries)) and getattr(provider, "_db_available", False):
         try:
+            candidates = []
             with provider._db_connect() as db:
-                saved = db.execute(
-                    "SELECT result_json, source FROM race_results "
-                    "WHERE race_date=? AND venue_code=? AND race_no=?",
-                    (race_date, str(venue_no), number),
-                ).fetchone()
-                if not saved:
-                    saved = db.execute(
-                        "SELECT result_json, source FROM race_results "
+                for table, column in (("race_results", "result_json"),
+                                      ("race_popularity_cache", "payload_json")):
+                    rows = db.execute(
+                        f"SELECT {column}, source FROM {table} "
                         "WHERE race_date=? AND CAST(venue_code AS INTEGER)=? AND race_no=? "
-                        "ORDER BY collected_at DESC LIMIT 1",
+                        "ORDER BY collected_at DESC LIMIT 5",
                         (race_date, venue_no, number),
-                    ).fetchone()
-                # Safari result import also writes the popularity cache. Read it
-                # as a second durable source in case race_results has not synced.
-                if not saved:
-                    cached_row = db.execute(
-                        "SELECT payload_json, source FROM race_popularity_cache "
-                        "WHERE race_date=? AND venue_code=? AND race_no=?",
-                        (race_date, str(venue_no), number),
-                    ).fetchone()
-                    if not cached_row:
-                        cached_row = db.execute(
-                            "SELECT payload_json, source FROM race_popularity_cache "
-                            "WHERE race_date=? AND CAST(venue_code AS INTEGER)=? AND race_no=? "
-                            "ORDER BY collected_at DESC LIMIT 1",
-                            (race_date, venue_no, number),
-                        ).fetchone()
-                    if cached_row:
-                        saved = cached_row
-            if saved and "boaters" in str(saved[1] or "").lower():
-                saved_payload = json.loads(saved[0] or "{}")
+                    ).fetchall()
+                    candidates.extend(rows)
+            # Prefer a complete BOATERS/Safari payload over an incomplete row.
+            for saved_json, saved_source in candidates:
+                if "boaters" not in str(saved_source or "").lower():
+                    continue
+                saved_payload = json.loads(saved_json or "{}")
                 saved_entries = ((saved_payload.get("payouts") or {}).get("trifecta") or [])
-                saved_finish = saved_payload.get("finish_order")
                 saved_trifecta = next((x for x in saved_entries if isinstance(x, dict)), None)
-                # Safari imports store the confirmed trifecta combination rather
-                # than a separate finish_order array. The combination itself is
-                # the official 1st-2nd-3rd order and can safely restore it.
+                saved_finish = saved_payload.get("finish_order")
                 if (not isinstance(saved_finish, list) or len(saved_finish) < 3) and saved_trifecta:
                     saved_combo = str(saved_trifecta.get("combination") or "").replace("－", "-").replace("−", "-").replace(" ", "")
                     if re.fullmatch(r"[1-6]-[1-6]-[1-6]", saved_combo) and len(set(saved_combo.split("-"))) == 3:
@@ -1204,11 +1186,15 @@ async def receive_boaters_result(race_date: str, venue: str, race_no: int):
                     payload = saved_payload
                     entries = saved_entries
                     finish = saved_finish
+                    # Keep the recovered finish order on the payload as well;
+                    # downstream response construction reads from this object.
+                    payload["finish_order"] = saved_finish
+                    break
         except Exception:
             logger.exception("SAVED_BOATERS_RESULT_FALLBACK_FAILED")
 
     trifecta = next((x for x in entries if isinstance(x, dict)), None)
-    finish = payload.get("finish_order") if isinstance(payload, dict) else None
+    finish = finish if isinstance(finish, list) and len(finish) >= 3 else (payload.get("finish_order") if isinstance(payload, dict) else None)
     received_at = datetime.now(_AUTO_TZ).isoformat(timespec="seconds")
     if not isinstance(finish, list) or len(finish) < 3 or not trifecta:
         return {
