@@ -3067,6 +3067,17 @@ def course_shadow_compare(
         "missing_boat_samples":[],
         "current":{"head_hits":0,"candidate_hits":0,"rideside_hits":0},
         "experimental":{"head_hits":0,"candidate_hits":0,"rideside_hits":0},
+        "ranking_diagnostics":{
+            "races_with_any_rank_change":0,
+            "first_place_changed":0,
+            "top_two_members_changed":0,
+            "current_only_head_hit":0,
+            "experimental_only_head_hit":0,
+            "current_only_candidate_hit":0,
+            "experimental_only_candidate_hit":0,
+            "current_only_rideside_hit":0,
+            "experimental_only_rideside_hit":0
+        },
     }
     for row in saved:
         try:
@@ -3150,10 +3161,28 @@ def course_shadow_compare(
                 continue
             experimental=rank_boats(boats)
             experimental_order=sorted(experimental,key=lambda x:(-float(x["experimental_score"]),int(x["boat"])))
-            current_heads=[int(x["boat"]) for x in current[:2]]
-            experimental_heads=[int(x["boat"]) for x in experimental_order[:2]]
+            current_order=[int(x["boat"]) for x in current]
+            experimental_order_boats=[int(x["boat"]) for x in experimental_order]
+            current_heads=current_order[:2]
+            experimental_heads=experimental_order_boats[:2]
             actual_head=int(actual[0])
             actual_ticket="-".join(str(int(x)) for x in actual[:3])
+            current_head_hit=current_heads[0]==actual_head
+            experimental_head_hit=experimental_heads[0]==actual_head
+            current_candidate_hit=actual_head in current_heads
+            experimental_candidate_hit=actual_head in experimental_heads
+            current_rideside_hit=actual_ticket in set(candidate_tickets(current_heads))
+            experimental_rideside_hit=actual_ticket in set(candidate_tickets(experimental_heads))
+            diag=totals["ranking_diagnostics"]
+            diag["races_with_any_rank_change"]+=int(current_order!=experimental_order_boats)
+            diag["first_place_changed"]+=int(current_order[0]!=experimental_order_boats[0])
+            diag["top_two_members_changed"]+=int(set(current_heads)!=set(experimental_heads))
+            diag["current_only_head_hit"]+=int(current_head_hit and not experimental_head_hit)
+            diag["experimental_only_head_hit"]+=int(experimental_head_hit and not current_head_hit)
+            diag["current_only_candidate_hit"]+=int(current_candidate_hit and not experimental_candidate_hit)
+            diag["experimental_only_candidate_hit"]+=int(experimental_candidate_hit and not current_candidate_hit)
+            diag["current_only_rideside_hit"]+=int(current_rideside_hit and not experimental_rideside_hit)
+            diag["experimental_only_rideside_hit"]+=int(experimental_rideside_hit and not current_rideside_hit)
             for key,heads in (("current",current_heads),("experimental",experimental_heads)):
                 totals[key]["head_hits"]+=int(heads[0]==actual_head)
                 totals[key]["candidate_hits"]+=int(actual_head in heads)
@@ -3168,6 +3197,15 @@ def course_shadow_compare(
         metrics["head_hit_rate"]=round(metrics["head_hits"]*100/n,1) if n else None
         metrics["candidate_hit_rate"]=round(metrics["candidate_hits"]*100/n,1) if n else None
         metrics["rideside_hit_rate"]=round(metrics["rideside_hits"]*100/n,1) if n else None
+    totals["ranking_diagnostics"]["rank_change_rate"]=round(
+        totals["ranking_diagnostics"]["races_with_any_rank_change"]*100/n,1
+    ) if n else None
+    totals["ranking_diagnostics"]["first_place_change_rate"]=round(
+        totals["ranking_diagnostics"]["first_place_changed"]*100/n,1
+    ) if n else None
+    totals["ranking_diagnostics"]["top_two_change_rate"]=round(
+        totals["ranking_diagnostics"]["top_two_members_changed"]*100/n,1
+    ) if n else None
     totals["minimum_prior_starts_per_racer_course"]=3
     totals["missing_boat_sample_limit"]=60
     totals["method"]="公式Kファイルの対象レース開催日前データのみ。進入コース別3走以上を条件に、3連対率・平均ST・平均ST順位を再計算。"
