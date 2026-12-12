@@ -19,6 +19,8 @@ class Boat(BaseModel):
     boat_top2_rate: Optional[float] = Field(default=None, ge=0, le=100)
     boat_top3_rate: Optional[float] = Field(default=None, ge=0, le=100)
     course_win_rate: float = Field(default=0, ge=0)
+    entry_course_win_rate: Optional[float] = Field(default=None, ge=0, le=100)
+    entry_course_win_starts: Optional[int] = Field(default=None, ge=0)
     exhibition_time: Optional[float] = Field(default=None, gt=0)
     start_timing: Optional[float] = None
     course_number: Optional[int] = Field(default=None, ge=1, le=6)
