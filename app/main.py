@@ -1717,7 +1717,7 @@ _boaters_audit_repair_status = {"running": False, "last_run": None}
 _boaters_audit_repair_task = None
 
 async def _run_boaters_audit_repair(limit: int, race_date: str | None):
-    """Try BOATERS after races finish, then use official archive for remaining results."""
+    """Refresh saved prediction results from BOATERS only; never substitute another source."""
     global _boaters_audit_repair_status, _boaters_audit_repair_task
     started_at = datetime.now(_AUTO_TZ).isoformat(timespec="seconds")
     _boaters_audit_repair_status = {
@@ -1725,29 +1725,22 @@ async def _run_boaters_audit_repair(limit: int, race_date: str | None):
         "started_at": started_at, "boaters": None, "official": None, "error": None,
     }
     try:
-        # Query the bulk official archive first; use BOATERS only to fill remaining gaps.
-        _boaters_audit_repair_status["stage"] = "official_archive"
-        official_result = await provider.refresh_prediction_results_from_archive(limit, race_date=race_date)
-        _boaters_audit_repair_status["official"] = official_result
-        official_diag = official_result.get("diagnostics") or {}
-        pending_after_official = official_diag.get("pending_rows")
-        # BOATERS is a slower fallback; skip it when the official archive resolved every saved race.
-        if pending_after_official == 0:
-            boaters_result = {"fetched": 0, "evaluated": 0, "skipped": True, "reason": "official_archive_complete"}
-        else:
-            _boaters_audit_repair_status["stage"] = "boaters"
-            boaters_result = await provider.refresh_boaters_results(min(limit, 50), race_date)
+        # BOATERS is the sole accepted source for result verification.
+        # If its page is blocked, unpublished, or cannot be parsed, leave the race pending.
+        boaters_result = await provider.refresh_boaters_results(min(limit, 50), race_date)
         _boaters_audit_repair_status = {
             "running": False, "stage": "finished", "date": race_date,
             "started_at": started_at,
             "finished_at": datetime.now(_AUTO_TZ).isoformat(timespec="seconds"),
-            "boaters": boaters_result, "official": official_result, "error": None,
+            "boaters": boaters_result, "official": None, "error": None,
+            "source_policy": "BOATERS_ONLY",
         }
     except Exception as exc:
-        logger.exception("COMBINED_AUDIT_REPAIR_FAILED date=%s", race_date)
+        logger.exception("BOATERS_AUDIT_REPAIR_FAILED date=%s", race_date)
         _boaters_audit_repair_status = {
             **_boaters_audit_repair_status, "running": False, "stage": "failed",
             "finished_at": datetime.now(_AUTO_TZ).isoformat(timespec="seconds"),
+            "source_policy": "BOATERS_ONLY",
             "error": f"{type(exc).__name__}: {str(exc)[:180]}",
         }
     finally:
@@ -1783,7 +1776,7 @@ async def prediction_audit_summary(
         "pending": pending,
         "refresh_running": bool(_boaters_audit_repair_status.get("running")),
         "refresh_stage": _boaters_audit_repair_status.get("stage", "starting"),
-        "message": "終了済みレースをBOATERSで確認し、残りを公式結果で照合します。",
+        "message": "終了済みレースをBOATERSのみで確認します。取得できないレースは未照合のまま残します。",
     }
 
 
