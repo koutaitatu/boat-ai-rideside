@@ -3386,6 +3386,21 @@ function renderAnalysis(data){
   else {const list=document.createElement('div');list.className='ticket-list';source.forEach(item=>{const ticket=ticketText(item)||'買い目';const odd=typeof item==='object'?(item.odds??item.odd??item.price):null;const div=document.createElement('button');div.type='button';div.className='ticket-item rideside-ticket-select'+(selectedRideSideTickets.has(ticket)?' selected':'');div.setAttribute('aria-pressed',selectedRideSideTickets.has(ticket)?'true':'false');div.innerHTML='<strong>'+escHtml(ticket)+'</strong><span>'+(odd==null?'—':escHtml(odd)+'倍')+'</span>';div.addEventListener('click',()=>{if(selectedRideSideTickets.has(ticket))selectedRideSideTickets.delete(ticket);else selectedRideSideTickets.add(ticket);div.classList.toggle('selected',selectedRideSideTickets.has(ticket));div.setAttribute('aria-pressed',selectedRideSideTickets.has(ticket)?'true':'false');updateRideSideSelectionUI()});list.append(div)});section.append(list)}
   root.append(section);
  });
+ const ridesideBulkRows=[...new Map(heads.flatMap(h=>{
+   const items=priced.filter(x=>ticketText(x).startsWith(h+'-'));
+   const possible=candidates.filter(x=>ticketText(x).startsWith(h+'-'));
+   return (items.length?items:possible).map(item=>[ticketText(item),{ticket:ticketText(item)}]);
+ }).filter(([ticket])=>/^([1-6])-([1-6])-([1-6])$/.test(ticket))).values()];
+ const ridesideBulkPanel=document.createElement('section');ridesideBulkPanel.className='head-evidence';
+ const ridesideBulkTitle=document.createElement('h3');ridesideBulkTitle.textContent='RIDE SIDEまとめて資金配分';ridesideBulkPanel.append(ridesideBulkTitle);
+ const ridesideBulkNote=document.createElement('p');ridesideBulkNote.className='muted';ridesideBulkNote.textContent='上の頭候補別一覧に表示された買い目をまとめて資金配分へ送れます。最新120点のオッズ確認後、合計5,000円の均等配分を仮設定します。';ridesideBulkPanel.append(ridesideBulkNote);
+ const ridesideBulkButtons=document.createElement('div');ridesideBulkButtons.className='unified-ticket-actions';
+ const ridesideAllButton=document.createElement('button');ridesideAllButton.type='button';ridesideAllButton.className='primary';ridesideAllButton.textContent='表示中のRIDE SIDE全'+ridesideBulkRows.length+'点を資金配分へ';
+ ridesideAllButton.onclick=()=>{if(!ridesideBulkRows.length){alert('資金配分へ送れる買い目がありません。');return}if(!confirm('RIDE SIDEの表示買い目 '+ridesideBulkRows.length+'点を資金配分へ送ります。最新オッズ確認後、合計5,000円の仮配分を設定します。よろしいですか？'))return;importRideSideToFunds(ridesideBulkRows);};
+ const ridesideSelectedButton=document.createElement('button');ridesideSelectedButton.type='button';ridesideSelectedButton.className='secondary';ridesideSelectedButton.textContent='選択したRIDE SIDE買い目を資金配分へ';
+ ridesideSelectedButton.onclick=()=>{const rows=ridesideBulkRows.filter(item=>selectedRideSideTickets.has(item.ticket));if(!rows.length){alert('先に頭ごとの一覧から買い目を選択してください。');return}importRideSideToFunds(rows);};
+ ridesideBulkButtons.append(ridesideAllButton,ridesideSelectedButton);ridesideBulkPanel.append(ridesideBulkButtons);
+ const ridesideBulkCount=document.createElement('p');ridesideBulkCount.className='muted';ridesideBulkCount.textContent=ridesideBulkRows.length+'点を対象。選択分だけ送ることもできます。資金配分画面で金額を確認して保存してください。';ridesideBulkPanel.append(ridesideBulkCount);root.append(ridesideBulkPanel);
  const priorityRows=Array.isArray(data.ticket_priority)?data.ticket_priority:[];
  if(priorityRows.length){
   const priorityPanel=document.createElement('section');priorityPanel.className='head-evidence';
