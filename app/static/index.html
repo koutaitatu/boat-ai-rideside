@@ -3905,7 +3905,7 @@ function setFundOddsTimes(data={},phase='unknown'){
  const closing=document.getElementById('fundClosingOddsAt');
  const current=document.getElementById('fundOddsPhase');
  if(live)live.textContent='KRESTIVA AI受信時刻：'+formatFundOddsTime(data.live_fetched_at||data.live_captured_at);
- if(closing)closing.textContent='締切時保存時刻：'+formatFundOddsTime(data.closing_fetched_at||data.closing_captured_at);
+ if(closing){const closingAt=data.closing_fetched_at||data.closing_captured_at;closing.textContent='締切時保存時刻：'+(closingAt?formatFundOddsTime(closingAt):(phase==='live'?'締切前（保存待ち）':'未取得'));}
  const source=document.getElementById('fundSourceUpdatedAt');
  if(source)source.textContent=(data.race_odds_time_kind==='provider'?'BOATERS配信元更新時刻：':'BOATERS画面取得確認時刻：')+formatFundOddsTime(data.race_odds_at);
  if(current){
