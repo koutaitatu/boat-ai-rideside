@@ -372,9 +372,9 @@
           if(Object.keys(odds).length!==120)return;
           var sig=signature(odds);
           if(!loadedAt)loadedAt=Date.now();
-          if(Date.now()-loadedAt<2500)return;
+          if(Date.now()-loadedAt<900)return;
           if(sig===lastStableSignature)stableCount++;else{lastStableSignature=sig;stableCount=1;}
-          if(stableCount<3)return;
+          if(stableCount<2)return;
           var changed=sig!==lastSentSignature;
           var changedCount=lastSentSignature?order.filter(function(ticket){return sigValue(ticket,sig)!==sigValue(ticket,lastSentSignature);}).length:0;
           if(checkTimer)clearInterval(checkTimer);
@@ -385,11 +385,11 @@
               ?"KRESTIVA AI：最新120/120点・変更"+changedCount+"点送信・"+getOddsUpdateLabel(freshDoc)+"・送信 "+new Date().toLocaleTimeString()
               :"KRESTIVA AI：最新120/120点・変更0点・"+getOddsUpdateLabel(freshDoc)+"・送信 "+new Date().toLocaleTimeString(),false);
           }).catch(function(e){finish("KRESTIVA AI：最新オッズ送信失敗 "+e.message,true,e);});
-        }catch(e){if(Date.now()-started>15000)finish("KRESTIVA AI：最新ページの解析失敗 "+e.message,true,e);}
+        }catch(e){if(Date.now()-started>8000)finish("KRESTIVA AI：最新ページの解析失敗 "+e.message,true,e);}
       }
-      frame.onload=function(){checkFreshFrame();checkTimer=setInterval(checkFreshFrame,500);};
+      frame.onload=function(){checkFreshFrame();checkTimer=setInterval(checkFreshFrame,250);};
       frame.onerror=function(){finish("KRESTIVA AI：最新ページの再取得に失敗しました",true,new Error("BOATERS最新ページの読み込みに失敗しました"));};
-      timeoutTimer=setTimeout(function(){finish("KRESTIVA AI：20秒以内に最新120点を取得できません。表示中のデータは更新扱いにしません。",true,new Error("最新120点を取得できませんでした"));},20000);
+      timeoutTimer=setTimeout(function(){finish("KRESTIVA AI：20秒以内に最新120点を取得できません。表示中のデータは更新扱いにしません。",true,new Error("最新120点を取得できませんでした"));},10000);
       try{
         var freshUrl=new URL(location.href);
         freshUrl.searchParams.set("_krestiva_refresh",String(Date.now()));
