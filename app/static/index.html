@@ -2791,15 +2791,34 @@ function readOddsMemos(){try{return JSON.parse(localStorage.getItem('krestivaOdd
 function writeOddsMemos(data){try{localStorage.setItem('krestivaOddsMemos',JSON.stringify(data))}catch(_){document.getElementById('oddsStatus').textContent+='（買い目メモを端末に保存できませんでした）'}}
 function currentOddsMemo(){
  const all=readOddsMemos(),raw=Array.isArray(all[currentOddsRaceKey()])?all[currentOddsRaceKey()]:[];
- return raw.map(item=>{
+ const unique=new Map();
+ raw.forEach(item=>{
   const ticket=String(ticketText(item)||'').replace(/\\s/g,'').replace(/[‐‑‒–—−]/g,'-');
-  if(!/^([1-6])-([1-6])-([1-6])$/.test(ticket))return null;
+  if(!/^([1-6])-([1-6])-([1-6])$/.test(ticket))return;
   const oddsRaw=typeof item==='object'?(item.odds??item.odd??item.price):null;
   const odds=Number(oddsRaw),amount=Number(item?.amount??item?.stake??0);
-  return { ...(item&&typeof item==='object'?item:{}),ticket,odds:Number.isFinite(odds)&&odds>0?odds:null,amount:Number.isFinite(amount)&&amount>0?amount:0 };
- }).filter(Boolean);
+  const normalized={ ...(item&&typeof item==='object'?item:{}),ticket,odds:Number.isFinite(odds)&&odds>0?odds:null,amount:Number.isFinite(amount)&&amount>0?amount:0 };
+  const previous=unique.get(ticket);
+  if(!previous){unique.set(ticket,normalized);return}
+  unique.set(ticket,{...previous,...normalized,
+   odds:normalized.odds??previous.odds??null,
+   amount:Math.max(Number(previous.amount)||0,Number(normalized.amount)||0),
+   source:normalized.source||previous.source
+  });
+ });
+ return [...unique.values()];
 }
-function saveCurrentOddsMemo(rows){const all=readOddsMemos();all[currentOddsRaceKey()]=rows;writeOddsMemos(all);renderOddsMemo()}
+function saveCurrentOddsMemo(rows){
+ const unique=new Map();
+ (Array.isArray(rows)?rows:[]).forEach(item=>{
+  const ticket=String(ticketText(item)||'').replace(/\\s/g,'').replace(/[‐‑‒–—−]/g,'-');
+  if(!/^([1-6])-([1-6])-([1-6])$/.test(ticket))return;
+  const previous=unique.get(ticket),odds=Number(item?.odds??item?.odd??item?.price),amount=Number(item?.amount??item?.stake??0);
+  const normalized={...(item&&typeof item==='object'?item:{}),ticket,odds:Number.isFinite(odds)&&odds>0?odds:(previous?.odds??null),amount:Math.max(Number(previous?.amount)||0,Number.isFinite(amount)&&amount>0?amount:0)};
+  unique.set(ticket,{...previous,...normalized});
+ });
+ const all=readOddsMemos();all[currentOddsRaceKey()]=[...unique.values()];writeOddsMemos(all);renderOddsMemo();
+}
 function renderOddsBoard(odds){
  const root=document.getElementById('oddsBoard');if(!root)return;
  oddsBoardRows=Object.entries(odds||{}).map(([ticket,value])=>({ticket:String(ticket),odds:Number(value)}))
