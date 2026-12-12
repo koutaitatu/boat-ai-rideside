@@ -1835,6 +1835,31 @@ async function showRaceResult(race){
           const line=document.createElement('p');line.style.fontWeight='800';
           line.textContent='28点・5,000円検証：'+(sim.hit?'的中':'不的中')+'｜払戻 '+sim.payout.toLocaleString('ja-JP')+'円｜収支 '+(sim.net>=0?'+':'')+sim.net.toLocaleString('ja-JP')+'円｜回収率 '+sim.roi+'%';
           panel.append(line);
+          const ticketDetails=document.createElement('details');
+          const ticketSummary=document.createElement('summary');
+          ticketSummary.textContent='AI予想の買い目28点を確認（'+(data.ticket_count||0)+'点）';
+          ticketDetails.append(ticketSummary);
+          const ticketList=document.createElement('ol');
+          ticketList.style.cssText='columns:2;column-gap:28px;padding-left:28px;line-height:1.9';
+          const predicted=Array.isArray(data.predicted_tickets)?data.predicted_tickets:[];
+          predicted.forEach(ticket=>{
+            const item=document.createElement('li');
+            item.textContent=ticket;
+            item.style.breakInside='avoid';
+            if(ticket===data.winning_combination){
+              item.style.fontWeight='900';item.style.color='#15803d';
+              item.textContent+=' ← 的中組番';
+            }
+            ticketList.append(item);
+          });
+          ticketDetails.append(ticketList);
+          const matchNote=document.createElement('p');
+          matchNote.style.fontWeight='800';
+          matchNote.textContent=data.winning_ticket_in_prediction
+            ?'確定組番 '+data.winning_combination+' はAI予想の買い目に含まれています。'
+            :'確定組番 '+data.winning_combination+' はAI予想の買い目28点に含まれていません。';
+          ticketDetails.append(matchNote);
+          panel.append(ticketDetails);
         }else{
           const line=document.createElement('p');line.textContent='28点の保存買い目が未確認（取得点数 '+data.ticket_count+'点）。5,000円検証は未確定です。';panel.append(line);
         }
