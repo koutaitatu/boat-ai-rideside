@@ -1,6 +1,6 @@
 (function(){
   try {
-    var BOOKMARKLET_VERSION="v24";
+    var BOOKMARKLET_VERSION="v25";
     var path=location.pathname;
     var resultMatch=path.match(/^\/race\/([^/]+)\/(\d{4})-(\d{2})-(\d{2})\/(\d{1,2})R\/race-result\/?$/);
     if(resultMatch){
@@ -296,7 +296,8 @@
         return (i+1)+":"+x.value+" | "+chain.join(" > ");
       }).join("\n");
       if(quiet)throw new Error("再取得ページから120点を抽出できません（BOATERSの画面構成または読み込みを確認してください）");
-      var stackSample=boatersCells.slice(0,24).map(function(el,i){return (i+1)+":"+((el.innerText||el.textContent||"").replace(/\\s+/g," ").trim().slice(0,60));}).join("\\n");\n      var report="BOATERS DOM診断 "+BOOKMARKLET_VERSION+"\\nURL="+location.href+"\\ntable="+tables.length+" tr="+allRows+" td/th="+allCells+" 数字要素="+leafNumbers.length+"\\n数字button="+numericButtons.length+"\\n【120セル先頭24件】\\n"+stackSample+"\\n【数字要素の親】\\n"+parentSummary+"\\n【数字buttonの親別件数】\\n"+buttonGroups+"\\n【数字buttonの順番】\\n"+sequenceLines.join("\\n")+"\\n【先頭12個の親階層】\\n"+ancestry;
+      var stackSample=boatersCells.slice(0,24).map(function(el,i){return (i+1)+":"+((el.innerText||el.textContent||"").replace(/\s+/g," ").trim().slice(0,60));}).join("\n");
+      var report="BOATERS DOM診断 "+BOOKMARKLET_VERSION+"\nURL="+location.href+"\ntable="+tables.length+" tr="+allRows+" td/th="+allCells+" 数字要素="+leafNumbers.length+"\n数字button="+numericButtons.length+"\n【120セル先頭24件】\n"+stackSample+"\n【数字要素の親】\n"+parentSummary+"\n【数字buttonの親別件数】\n"+buttonGroups+"\n【数字buttonの順番】\n"+sequenceLines.join("\n")+"\n【先頭12個の親階層】\n"+ancestry;
       var panel=document.createElement("textarea");panel.value=report;panel.setAttribute("readonly","readonly");
       panel.style.cssText="position:fixed;z-index:2147483647;inset:8px;width:calc(100% - 32px);height:70vh;background:#111;color:#fff;border:2px solid #fbbf24;border-radius:12px;padding:12px;font:12px monospace;white-space:pre;overflow:auto";
       // Always show diagnostics on the live BOATERS tab, even when parsing a detached freshDoc.
