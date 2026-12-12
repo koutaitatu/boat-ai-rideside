@@ -966,7 +966,7 @@ async def import_boaters_ai_snapshot(request: Request):
         race_date = str(payload.get("date") or "")
         venue = int(payload.get("venue") or 0)
         race_no = int(payload.get("race_no") or 0)
-        if not re.fullmatch(r"\\d{8}", race_date) or venue not in range(1, 25) or race_no not in range(1, 13):
+        if not re.fullmatch(r"\d{8}", race_date) or venue not in range(1, 25) or race_no not in range(1, 13):
             raise ValueError("日付・競艇場・レース番号が正しくありません。")
         events = payload.get("events")
         if not isinstance(events, list) or not events or len(events) > 12:
@@ -1002,7 +1002,7 @@ async def import_boaters_ai_snapshot(request: Request):
 
 @app.get("/api/boaters-ai/{venue}/{race_no}")
 def get_boaters_ai_snapshot(venue: int, race_no: int, race_date: str):
-    if venue not in range(1, 25) or race_no not in range(1, 13) or not re.fullmatch(r"\\d{8}", race_date or ""):
+    if venue not in range(1, 25) or race_no not in range(1, 13) or not re.fullmatch(r"\d{8}", race_date or ""):
         raise HTTPException(status_code=422, detail="日付・競艇場・レース番号が正しくありません。")
     snapshot = _boaters_ai_snapshots.get(f"{race_date}:{venue}:{race_no}")
     if not snapshot:
