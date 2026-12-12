@@ -656,6 +656,26 @@ body.venue-picker-open{overflow:hidden}
 .unified-ticket-actions{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin:14px 0}
 .unified-ticket-actions button{min-width:0;padding:13px 8px;font-size:13px;line-height:1.35;white-space:normal}
 @media(max-width:390px){.unified-ticket-actions{grid-template-columns:1fr}.unified-ticket-main strong{font-size:15px}}
+/* Funds screen: balanced iPhone typography and stable column sizing */
+#fundRaceInfoPanel{display:grid;gap:8px;padding:14px!important;border-radius:16px!important;line-height:1.55!important;font-size:clamp(14px,3.8vw,18px)!important;overflow-wrap:anywhere}
+#fundRaceVenue{font-size:clamp(15px,4vw,19px);font-weight:800;line-height:1.45}
+#fundRaceDeadline{font-size:clamp(16px,4.5vw,21px)!important;line-height:1.4!important;font-weight:900}
+#fundOddsTimePanel{padding:13px 14px!important;border-radius:15px!important;font-size:clamp(12px,3.4vw,15px)!important;line-height:1.7!important;overflow-wrap:anywhere}
+#fundOddsTimePanel>div{min-width:0;overflow-wrap:anywhere}
+#fundCombinedOdds{font-size:clamp(14px,4vw,18px)!important;line-height:1.55!important}
+#fundOddsAutoStatus{font-size:13px;line-height:1.65;margin:8px 2px 12px!important;overflow-wrap:anywhere}
+#fundRows .fund-row{grid-template-columns:minmax(0,1.08fr) minmax(0,.82fr) minmax(0,.82fr) minmax(0,1.18fr) 28px!important;gap:6px!important;padding:9px 7px!important;margin:8px 0!important;border-radius:12px!important;align-items:end!important}
+#fundRows .fund-row label{font-size:11px!important;line-height:1.35!important;gap:5px!important}
+#fundRows .fund-row input{font-size:14px!important;min-height:40px!important;border-radius:8px!important;padding:8px 3px!important}
+#fundRows .fund-return-estimate{font-size:clamp(11px,3vw,14px)!important;line-height:1.35!important;white-space:normal!important;overflow-wrap:anywhere!important}
+#fundRows .fund-row button{width:28px!important;height:38px!important;border-radius:8px!important}
+@media(max-width:420px){
+ #fundOddsTimePanel{font-size:12px!important}
+ #fundRows .fund-row{grid-template-columns:minmax(0,1.08fr) minmax(0,.82fr) minmax(0,.82fr) minmax(0,1.12fr) 26px!important;gap:4px!important;padding:8px 5px!important}
+ #fundRows .fund-row input{font-size:13px!important;min-height:38px!important}
+ #fundRows .fund-row label{font-size:10px!important}
+ #fundRows .fund-return-estimate{font-size:11px!important}
+}
 </style></head>
 <body><div id="bootDiagnostic" hidden aria-hidden="true"></div><div class="wrap">
 <div class="card brand-card"><div class="brand-lockup" aria-label="KRESTIVA AI"><svg class="brand-mark" viewBox="0 0 1000 470" role="img" aria-label="KRESTIVA AI 横長ロゴ。ゴールドのKと競艇ボート">
@@ -3895,6 +3915,10 @@ function setFundOddsTimes(data={},phase='unknown'){
    current.style.color=review?'#b45309':phase==='live'?'#16734b':'var(--muted,#68758a)';
  }
 }
+function normalizeFundTicket(value){
+ const digits=String(value??'').normalize('NFKC').replace(/[^1-6]/g,'');
+ return digits.length===3?digits.split('').join('-'):'';
+}
 function setFundOddsAutoStatus(message,kind='info'){
  const node=document.getElementById('fundOddsAutoStatus');
  if(!node)return;
@@ -3920,7 +3944,13 @@ async function refreshFundOdds(){
    const response=await fetch('/api/odds/safari-import/'+encodeURIComponent(venueValue)+'/'+encodeURIComponent(raceValue)+'?'+params.toString(),{cache:'no-store'});
    const data=await response.json();
    const odds=data.all_odds&&typeof data.all_odds==='object'?data.all_odds:(data.odds&&typeof data.odds==='object'?data.odds:{});
-   const valid=Object.fromEntries(Object.entries(odds).filter(([ticket,value])=>/^([1-6])-([1-6])-([1-6])$/.test(ticket)&&new Set(ticket.split('-')).size===3&&Number.isFinite(Number(value))&&Number(value)>0));
+   const valid={};
+   Object.entries(odds).forEach(([rawTicket,value])=>{
+    const ticket=normalizeFundTicket(rawTicket);
+    if(/^([1-6])-([1-6])-([1-6])$/.test(ticket)&&new Set(ticket.split('-')).size===3&&Number.isFinite(Number(value))&&Number(value)>0){
+     valid[ticket]=Number(value);
+    }
+   });
    const count=Object.keys(valid).length;
    const closing=data.odds_phase==='closing'||data.freshness==='closing';
    let historical=data.historical===true||data.freshness==='historical';
@@ -3962,7 +3992,7 @@ async function refreshFundOdds(){
      setFundOddsTimes(data,'closing');
      let missing=[];
      rows.forEach(row=>{
-       const ticket=row.querySelector('.fund-ticket')?.value.trim();
+       const ticket=normalizeFundTicket(row.querySelector('.fund-ticket')?.value);
        const input=row.querySelector('.fund-odd');
        if(!ticket||!input)return;
        if(Object.prototype.hasOwnProperty.call(valid,ticket))input.value=String(Number(valid[ticket]));
@@ -3979,7 +4009,7 @@ async function refreshFundOdds(){
    setFundOddsTimes(data,closing?'closing':'live');
    let changed=0,missing=[];
    rows.forEach(row=>{
-     const ticket=row.querySelector('.fund-ticket')?.value.trim();
+     const ticket=normalizeFundTicket(row.querySelector('.fund-ticket')?.value);
      const input=row.querySelector('.fund-odd');
      if(!ticket||!input)return;
      if(Object.prototype.hasOwnProperty.call(valid,ticket)){
