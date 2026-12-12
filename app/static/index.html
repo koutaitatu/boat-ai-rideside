@@ -3388,7 +3388,7 @@ function toggleOddsMemo(){
  if(!panel)return;
  const opening=!panel.classList.contains('open');
  panel.classList.toggle('open',opening);
- if(!opening)document.getElementById('oddsMemoFab')?.classList.remove('revealed');
+ if(!opening)document.querySelector('.odds-memo-fab')?.classList.remove('revealed');
  renderOddsMemo();
 }
 function openOddsMemoFromEdge(){
