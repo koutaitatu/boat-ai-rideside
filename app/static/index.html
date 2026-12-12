@@ -1775,7 +1775,8 @@ async function showRaceResult(race){
       const date=selectedRaceDate(),venue=document.getElementById('venue').value;
       const res=await fetch('/api/result/receive/'+date+'/'+encodeURIComponent(venue)+'/'+race.race_no,{method:'POST'});
       const data=await res.json();if(!res.ok)throw new Error(data.detail||'受信に失敗しました');
-      clearInterval(progressTimer);progress=100;progressBar.style.width='100%';progressLabel.textContent=data.confirmed?'取得完了 100%':'確認終了 100%';
+      clearInterval(progressTimer);progress=100;progressBar.style.width='100%';
+      progressLabel.textContent=data.confirmed?'取得完了 100%':'取得失敗 100%（結果未取得）';
       if(data.confirmed){
         receiveStatus.textContent='BOATERSの確定結果を受信・保存しました。取得日時：'+data.received_at;
         order.textContent='着順：'+data.finish_order.join(' - ')+'（BOATERS確定）';
