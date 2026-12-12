@@ -853,6 +853,37 @@ button:disabled{opacity:.62;cursor:wait}
  .odds-memo-fab strong{font-size:16px!important}
  .odds-memo-fab span{font-size:12px!important}
 }
+
+/* 2026-12: final mobile dashboard hierarchy and reduced scrolling */
+.dashboard-venues-details{margin-top:14px;border:1px solid #dce4ef;border-radius:12px;background:#f8fafc;padding:0 12px 12px}
+.dashboard-venues-details>summary{cursor:pointer;list-style:none;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:12px 0;margin:0!important}
+.dashboard-venues-details>summary::-webkit-details-marker{display:none}
+.dashboard-venues-details>summary:after{content:"＋";font-size:18px;font-weight:800;color:#175cd3}
+.dashboard-venues-details[open]>summary:after{content:"−"}
+@media(max-width:600px){
+ #homeDashboard{padding:12px}
+ #homeDashboard .krestia-hero{grid-template-columns:minmax(0,1fr) 82px;gap:8px;padding:10px 12px;min-height:0;margin-bottom:9px}
+ #homeDashboard .krestia-hero .krestia-mini{width:82px;height:104px;max-height:104px;object-fit:contain}
+ #homeDashboard .krestia-hero-copy h2{font-size:19px;margin-bottom:4px}
+ #homeDashboard .krestia-hero-copy p{font-size:11px;line-height:1.35}
+ #homeDashboard .krestia-greeting{font-size:10px;margin-top:5px;padding:4px 6px}
+ #homeDashboard .dashboard-head{gap:6px;margin-bottom:6px}
+ #homeDashboard .dashboard-head h2{font-size:17px!important}
+ #homeDashboard .dashboard-head button{min-height:38px;padding:7px 10px;font-size:12px}
+ #homeDashboard .dashboard-kpis{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:7px 0 9px}
+ #homeDashboard .dashboard-kpi{padding:8px 10px;border-radius:9px}
+ #homeDashboard .dashboard-kpi small{font-size:10px;line-height:1.25}
+ #homeDashboard .dashboard-kpi strong{font-size:clamp(18px,5.5vw,22px);margin-top:2px;line-height:1.2}
+ #homeDashboard h3{margin-top:10px!important;margin-bottom:6px!important;font-size:14px}
+ #homeDashboard .dashboard-actions{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:7px 0 10px}
+ #homeDashboard .dashboard-actions button{min-height:42px;padding:7px 4px;font-size:11px;line-height:1.2;border-radius:9px}
+ #homeDashboard .dashboard-progress-list{gap:5px;margin:6px 0 9px}
+ #homeDashboard .dashboard-progress-item{padding:8px;border-radius:8px}
+ #homeDashboard .dashboard-status{padding:9px;font-size:11px;line-height:1.45}
+ #homeDashboard .dashboard-section-title{font-size:14px;margin:10px 0 6px}
+ #homeDashboard .dashboard-venues-details{margin-top:9px;padding:0 9px 9px}
+ #homeDashboard .dashboard-venues-details>summary{padding:9px 0}
+}
 </style></head>
 <body><div id="appBootOverlay" role="status" aria-live="polite"><div class="boot-card"><div class="boot-mark">KRESTIVA AI</div><div class="boot-spinner" aria-hidden="true"></div><div id="appBootMessage" class="boot-message">画面を準備しています。レース情報を読み込んでいます…</div></div></div><div id="bootDiagnostic" hidden aria-hidden="true"></div><div class="wrap">
 <div class="card brand-card"><div class="brand-lockup" aria-label="KRESTIVA AI"><svg class="brand-mark" viewBox="0 0 1000 470" role="img" aria-label="KRESTIVA AI 横長ロゴ。ゴールドのKと競艇ボート">
@@ -915,9 +946,11 @@ button:disabled{opacity:.62;cursor:wait}
  </div>
  <h3 class="dashboard-section-title">全レース進捗</h3>
  <div class="dashboard-progress-list" id="dashboardProgress"><div class="dashboard-progress-item">全レース台帳の状況を取得しています…</div></div>
- <h3 class="dashboard-section-title">全国24場の開催状況</h3>
- <p class="muted" style="font-size:12px;margin:0 0 8px">開催場をタップすると、その場の1R〜12Rを確認できます。</p>
- <div class="dashboard-venue-grid" id="dashboardVenueGrid"></div>
+ <details class="dashboard-venues-details">
+  <summary class="dashboard-section-title">全国24場の開催状況 <span class="muted" style="font-size:11px;font-weight:500">（タップして展開）</span></summary>
+  <p class="muted" style="font-size:12px;margin:0 0 8px">開催場をタップすると、その場の1R〜12Rを確認できます。</p>
+  <div class="dashboard-venue-grid" id="dashboardVenueGrid"></div>
+ </details>
  <section class="dashboard-race-detail" id="dashboardRaceDetail" hidden>
   <div class="dashboard-head"><strong id="dashboardRaceVenueTitle">開催場のレース一覧</strong><button type="button" class="secondary" onclick="document.getElementById('dashboardRaceDetail').hidden=true">閉じる</button></div>
   <div class="dashboard-race-buttons" id="dashboardRaceButtons"></div>
