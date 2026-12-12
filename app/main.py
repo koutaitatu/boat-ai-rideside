@@ -1022,52 +1022,65 @@ def analyze(req: AnalyzeRequest):
         judgement = "条件クリア・最終確認へ"
         judgement_reason = "合成オッズの目標を満たしました。展示・ST・進入・直前情報を確認して最終判断してください。"
 
-    # Explicit race-level stake classification. This is a transparent checklist,
-    # not a win-probability estimate; the normal race budget is never increased automatically.
+    # Select the six highest-ranked RIDE SIDE tickets when the full-set
+    # combined odds are at or below 1.50. Priority is a relative score, not probability.
     selected_head_ranks = [ranking_position.get(h) for h in req.heads]
     evidence_complete = len(exhibition_values) == 6 and len(st_values) == 6
-    top_selected = next((h for h in req.heads if ranking_position.get(h) == 1), None)
-    top_head_evidence = next((row for row in head_evidence if row["boat"] == top_selected), None)
     selected_heads_top_two = bool(selected_head_ranks) and all(
         rank is not None and rank <= 2 for rank in selected_head_ranks
     )
-    top_head_live_support = bool(top_head_evidence) and (
-        (top_head_evidence.get("exhibition_rank") or 99) <= 2
-        and (top_head_evidence.get("start_rank") or 99) <= 2
-    )
+    six_ranked = [
+        row for row in ticket_priority
+        if row.get("odds_available") and row.get("odds") is not None
+    ][:6]
+    six_point_stakes = [900, 900, 800, 800, 800, 800]
+    stake_tickets = [
+        {
+            "rank": index + 1,
+            "ticket": row["ticket"],
+            "odds": row["odds"],
+            "priority_score": row["priority_score"],
+            "stake_yen": six_point_stakes[index],
+        }
+        for index, row in enumerate(six_ranked)
+    ]
+    six_combined = round(combined_odds({row["ticket"]: row["odds"] for row in six_ranked}), 4) if len(six_ranked) == 6 else None
     stake_signal = {
         "status": "判定保留",
         "tier": "保留",
-        "reason": "判定に必要なオッズ・展示・STデータを確認しています。",
+        "reason": "判定に必要なデータを確認しています。",
         "combined_odds": total,
+        "six_ticket_combined_odds": six_combined,
         "evidence_complete": evidence_complete,
         "selected_heads_top_two": selected_heads_top_two,
-        "top_head_live_support": top_head_live_support,
         "all_odds_complete": bool(priced) and missing_odds == 0,
+        "stake_tickets": stake_tickets,
+        "stake_ticket_count": len(stake_tickets),
         "budget_yen": 5000,
-        "budget_policy": "1レース5,000円を上限の基準とし、厚張り判定だけで予算は増額しません。",
+        "budget_policy": "6点合計5,000円。上位2点に各900円、残り4点に各800円。",
     }
     if not priced or missing_odds > 0 or total is None:
         stake_signal.update(status="判定保留", tier="保留",
-                            reason="買い目全点のオッズがそろっていません。")
+                            reason="28点すべてのオッズがそろっていません。")
     elif total < 1.0:
         stake_signal.update(status="見送り", tier="見送り",
-                            reason="合成オッズが1.0倍未満です。")
-    elif not evidence_complete:
-        stake_signal.update(status="判定保留", tier="保留",
-                            reason="展示タイム・有効STが各6艇分そろっていません。")
-    elif not selected_heads_top_two:
-        stake_signal.update(status="通常ベット対象外", tier="見送り",
-                            reason="選択した頭候補がAI総合順位の上位2艇にそろっていません。")
-    elif 1.5 <= total <= 2.0 and top_head_live_support:
-        stake_signal.update(status="厚張り候補", tier="S",
-                            reason="全点オッズ取得済み・展示/ST各6艇・選択頭候補がAI上位2艇・AI1位艇が展示/STとも上位2位以内を満たしました。")
-    elif 1.0 <= total <= 2.5:
+                            reason="28点全体の合成オッズが1.0倍未満です。")
+    elif total <= 1.5:
+        if not evidence_complete:
+            stake_signal.update(status="判定保留", tier="保留",
+                                reason="合成オッズは1.50倍以下ですが、展示タイム・有効STが各6艇分そろっていません。")
+        elif len(stake_tickets) != 6:
+            stake_signal.update(status="判定保留", tier="保留",
+                                reason="AI優先順位上位6点のオッズがそろいません。")
+        else:
+            stake_signal.update(status="6点厚張り候補", tier="S",
+                                reason="28点全体の合成オッズが1.50倍以下。AI買い目優先順位トップ6を選び、6点合計5,000円で配分します。")
+    elif total <= 2.5 and evidence_complete and selected_heads_top_two:
         stake_signal.update(status="通常ベット候補", tier="A",
-                            reason="全点オッズと展示/STはそろい、頭候補もAI上位2艇です。厚張り条件の一部を満たしていないため通常扱いです。")
+                            reason="厚張り条件外です。通常ベットとして確認してください。")
     else:
         stake_signal.update(status="見送り候補", tier="見送り",
-                            reason="合成オッズが設定した検討範囲（1.00〜2.50倍）外です。")
+                            reason="合成オッズまたは予想データが設定条件を満たしていません。")
 
     provider.save_race_prediction(
         req.race, ranking, scenarios, heads=req.heads,
