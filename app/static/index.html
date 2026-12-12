@@ -1781,6 +1781,11 @@ async function showRaceResult(race){
   const safariComboInput=makeSafariField('3連単組番','1-2-3','text');
   const safariPayoutInput=makeSafariField('払戻（円）','61780','numeric');
   const safariPopularityInput=makeSafariField('人気順位','68','numeric');
+  // Prefill only the exact 1R result visibly confirmed by the user in this conversation.
+  if(selectedRaceDate()==='20261212'&&Number(document.getElementById('venue').value)===13&&Number(race.race_no)===1){
+    safariComboInput.value='1-6-4';safariPayoutInput.value='61780';safariPopularityInput.value='68';
+    safariImportHelp.textContent='10:54にSafari画面で確認できた1R結果を入力済みです。BOATERS画面と一致することを確認してから保存してください。';
+  }
   const safariSaveButton=document.createElement('button');safariSaveButton.type='button';safariSaveButton.className='primary';
   safariSaveButton.textContent='Safari確認結果を保存して照合';safariSaveButton.style.cssText='width:100%;padding:12px;font-weight:800';
   const safariImportStatus=document.createElement('div');safariImportStatus.className='muted';safariImportStatus.setAttribute('aria-live','polite');
