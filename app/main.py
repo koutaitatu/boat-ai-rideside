@@ -920,6 +920,35 @@ async def auto_prediction_health(date: str | None = Query(default=None, pattern=
     return status
 
 
+@app.get("/api/boaters-ai/auto-status")
+async def boaters_ai_auto_status():
+    """Expose the live BOATERS AI polling worker state for diagnostics."""
+    now = datetime.now(_AUTO_TZ)
+    task = _boaters_ai_realtime_task
+    targets = []
+    for item in list(_boaters_ai_realtime_targets.values()):
+        deadline = item.get("deadline")
+        minutes = ((deadline - now).total_seconds() / 60.0) if deadline else None
+        targets.append({
+            "date": item.get("date"), "venue": item.get("venue"),
+            "race_no": item.get("race_no"),
+            "deadline": deadline.isoformat(timespec="seconds") if deadline else None,
+            "minutes_to_deadline": round(minutes, 1) if minutes is not None else None,
+            "inside_14_minute_window": bool(minutes is not None and 0 < minutes <= 14),
+        })
+    return {
+        "date": now.strftime("%Y%m%d"),
+        "server_time": now.isoformat(timespec="seconds"),
+        "worker_running": bool(task is not None and not task.done()),
+        "worker_done": bool(task is not None and task.done()),
+        "targets_registered": len(targets),
+        "targets": targets[:30],
+        "polling": dict(_boaters_ai_realtime_status),
+        "fetch": dict(_boaters_ai_fetch_status),
+        "auto_prediction_worker_running": bool(_auto_prediction_task is not None and not _auto_prediction_task.done()),
+        "note": "対象レースは全国24場スキャンで登録され、締切14分前から30秒間隔で確認されます。",
+    }
+
 @app.get("/api/health")
 def health():
     return {"status": "ok", "live_data": "unofficial_feed", "odds": "automatic_and_manual"}
