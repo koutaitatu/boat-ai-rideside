@@ -2006,7 +2006,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         """Evaluate already-stored results against predictions, normalizing venue codes."""
         if not self._db_available:
             return {"matched": 0, "evaluated": 0, "skipped": 0, "error": "database_unavailable"}
-        if not re.fullmatch(r"\\d{8}", str(race_date)):
+        if not re.fullmatch(r"\d{8}", str(race_date)):
             raise ValueError("日付はYYYYMMDD形式で指定してください。")
         max_rows = max(1, min(int(limit), 1000))
         try:
