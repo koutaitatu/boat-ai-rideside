@@ -1029,6 +1029,25 @@ def analyze(req: AnalyzeRequest):
     selected_heads_top_two = bool(selected_head_ranks) and all(
         rank is not None and rank <= 2 for rank in selected_head_ranks
     )
+    # Independent inside-escape signal; informational only, never a gate for the six-ticket S tier.
+    inside_boat = by_boat.get(1)
+    inside_escape_checks = {
+        "ai_top_two": ranking_position.get(1) is not None and ranking_position.get(1) <= 2,
+        "course_win_rate_50_plus": inside_boat is not None and inside_boat.course_win_rate is not None and inside_boat.course_win_rate >= 50,
+        "exhibition_top_three": exhibition_rank.get(1) is not None and exhibition_rank.get(1) <= 3,
+        "st_top_three": st_rank.get(1) is not None and st_rank.get(1) <= 3,
+    }
+    inside_escape_signal = {
+        "candidate": all(inside_escape_checks.values()),
+        "checks": inside_escape_checks,
+        "boat": 1,
+        "course_win_rate": inside_boat.course_win_rate if inside_boat is not None else None,
+        "overall_rank": ranking_position.get(1),
+        "exhibition_rank": exhibition_rank.get(1),
+        "start_rank": st_rank.get(1),
+        "label": "イン逃げ候補" if all(inside_escape_checks.values()) else "イン逃げ条件未達／データ不足",
+        "note": "1号艇AI順位2位以内・コース勝率50%以上・展示3位以内・有効ST3位以内。厚張り判定とは独立した参考指標です。",
+    }
     six_ranked = [
         row for row in ticket_priority
         if row.get("odds_available") and row.get("odds") is not None
@@ -1053,6 +1072,7 @@ def analyze(req: AnalyzeRequest):
         "six_ticket_combined_odds": six_combined,
         "evidence_complete": evidence_complete,
         "selected_heads_top_two": selected_heads_top_two,
+        "inside_escape": inside_escape_signal,
         "all_odds_complete": bool(priced) and missing_odds == 0,
         "stake_tickets": stake_tickets,
         "stake_ticket_count": len(stake_tickets),
