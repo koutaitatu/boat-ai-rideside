@@ -3200,7 +3200,15 @@ function renderAnalysis(data){
    row.append(left,right);externalList.append(row);
   });
   externalPanel.append(externalList);
-  const captured=document.createElement('p');captured.className='muted';captured.textContent='取得時刻：'+(boatersAi.captured_at||'不明')+' ／ データ元：BOATERS';externalPanel.append(captured);
+  const captured=document.createElement('p');captured.className='muted';captured.textContent='取得時刻：'+(boatersAi.captured_at||'不明')+' ／ データ元：BOATERS'+(boatersAi.persisted===false?' ／ DB保存未確認':' ／ 保存済み');externalPanel.append(captured);
+  const comparison=boatersAi.result_comparison;
+  const comparisonBox=document.createElement('div');comparisonBox.className='result-status '+(comparison?.available?(comparison.winner_match?'good':'bad'):'');
+  if(comparison?.available){
+   comparisonBox.textContent='確定結果との照合：'+(comparison.winner_match?'一致':'不一致')+'｜最高確率イベント '+comparison.predicted_boat+'号艇 '+String(comparison.predicted_method||'')+'（'+Number(comparison.predicted_probability).toFixed(1)+'%）／実際の1着 '+comparison.actual_winner+'号艇｜確定着順 '+comparison.actual_order.join('-')+'。'+comparison.note;
+  }else{
+   comparisonBox.textContent='確定結果との照合：'+(comparison?.note||'結果取得後に自動照合します。');
+  }
+  externalPanel.append(comparisonBox);
   root.append(externalPanel);
  }
  const scoringRows=Array.isArray(data.boat_ranking)?data.boat_ranking:[];
