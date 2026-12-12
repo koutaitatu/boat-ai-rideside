@@ -227,7 +227,7 @@ body.venue-picker-open{overflow:hidden}
 .odds-memo-help-body[hidden]{display:none}
 /* AI prediction to memo action */
 .ai-memo-action{display:none;position:fixed;left:12px;right:136px;bottom:calc(72px + env(safe-area-inset-bottom));z-index:8500;gap:0;align-items:center;flex-wrap:nowrap;margin:0;padding:5px;border:1px solid #b9cdf7;border-radius:14px;background:#fff;box-shadow:0 3px 14px #14284a2b}
-.ai-odds-refresh-action{display:block;position:relative;width:100%;margin:14px 0;padding:12px;border:1px solid #b9cdf7;border-radius:14px;background:#f4f7fd;box-shadow:none}
+.ai-odds-refresh-action{display:block!important;position:static!important;inset:auto!important;z-index:auto!important;float:none!important;clear:both;width:100%;box-sizing:border-box;margin:14px 0;padding:12px;border:1px solid #b9cdf7;border-radius:14px;background:#f4f7fd;box-shadow:none;transform:none!important}
 .ai-odds-refresh-action button{display:block;width:100%;min-height:48px;padding:13px 14px;border:0;border-radius:11px;background:#175cd3;color:#fff;font-size:15px;font-weight:800;white-space:normal}
 .ai-odds-refresh-action button:disabled{opacity:.65}
 .ai-odds-refresh-action small{display:block;margin-top:8px;color:#475569;font-size:12px;line-height:1.5;text-align:center}
@@ -3241,7 +3241,7 @@ function renderAnalysis(data){
   };
   refreshPanel.append(refreshButton);
   const refreshHelp=document.createElement('small');refreshHelp.textContent='不足オッズを再取得し、取得できた場合はAI予想と合成オッズを再計算します。取得できない場合は推測せず判定保留のままです。';
-  refreshPanel.append(refreshHelp);root.append(refreshPanel);
+  refreshPanel.append(refreshHelp);root.insertBefore(refreshPanel,kpis);
  }
  const memoAction=document.createElement('section');memoAction.className='ai-memo-action';
  const memoButton=document.createElement('button');memoButton.type='button';memoButton.id='ridesideSelectedMemoButton';memoButton.textContent='選択した買い目をメモへ追加（'+selectedRideSideTickets.size+'点）';memoButton.disabled=selectedRideSideTickets.size===0;memoButton.onclick=()=>addAiPredictionToMemo(data,[...selectedRideSideTickets]);memoAction.append(memoButton);
