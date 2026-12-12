@@ -712,8 +712,34 @@ async def _background_odds_worker():
     while True:
         now = datetime.now(ZoneInfo("Asia/Tokyo"))
         today = now.strftime("%Y%m%d")
+        scan_sleep = 300
         try:
             venue_data = await provider.get_today_venues(today, force_refresh=True)
+            # Keep the worker dormant outside the useful pre-race window. The
+            # schedule endpoint exposes the next upcoming cutoff per venue.
+            upcoming_deadlines = []
+            for info in (venue_data.get("venues") or {}).values():
+                raw_deadline = (info or {}).get("current_deadline")
+                if not raw_deadline:
+                    continue
+                parsed_deadline = _parse_race_deadline(raw_deadline, now.date())
+                if parsed_deadline and parsed_deadline > now:
+                    upcoming_deadlines.append(parsed_deadline)
+            nearest_deadline = min(upcoming_deadlines) if upcoming_deadlines else None
+            seconds_to_next = (nearest_deadline - now).total_seconds() if nearest_deadline else None
+            if seconds_to_next is None:
+                logger.info("ODDS_WORKER_IDLE date=%s reason=no_upcoming_races sleep=300s", today)
+                await asyncio.sleep(300)
+                continue
+            if seconds_to_next > 11 * 60:
+                # Wake shortly before the T-10 capture window; avoid repeatedly
+                # fetching every venue's race table during closed hours.
+                scan_sleep = min(300, max(30, int(seconds_to_next - 11 * 60)))
+                logger.info("ODDS_WORKER_IDLE date=%s next_cutoff=%s sleep=%ss",
+                            today, nearest_deadline.isoformat(timespec="minutes"), scan_sleep)
+                await asyncio.sleep(scan_sleep)
+                continue
+            scan_sleep = 30
             audit = await asyncio.to_thread(provider.get_prediction_audit, 288, today)
             predictions = {
                 (str(item.get("venue_code")).zfill(2), int(item.get("race_no") or 0)): item
@@ -724,6 +750,9 @@ async def _background_odds_worker():
                 try:
                     venue_no = int(venue_code)
                     if venue_no not in range(1, 25) or str((venue_info or {}).get("status")) == "終了":
+                        continue
+                    venue_deadline = _parse_race_deadline((venue_info or {}).get("current_deadline"), now.date())
+                    if venue_deadline is None or (venue_deadline - now).total_seconds() > 11 * 60:
                         continue
                     race_list = await provider.get_venue_races(str(venue_no), today)
                     for race in race_list.get("races") or []:
@@ -810,7 +839,7 @@ async def _background_odds_worker():
                     logger.warning("SCHEDULED_ODDS_VENUE_SCAN_FAILED venue=%s error=%s", venue_code, str(exc)[:240])
         except Exception as exc:
             logger.warning("SCHEDULED_ODDS_SCAN_FAILED error=%s", str(exc)[:300])
-        await asyncio.sleep(30)
+        await asyncio.sleep(scan_sleep)
 
 
 @app.on_event("startup")
