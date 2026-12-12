@@ -3175,9 +3175,12 @@ function renderAnalysis(data){
  }
  const stake=data.low_odds_stake_signal||{};
  const stakePanel=document.createElement('section');stakePanel.className='head-evidence';
- const stakeHeading=document.createElement('h3');stakeHeading.textContent='2倍以下・厚張り候補チェック';stakePanel.append(stakeHeading);
- const stakeStatus=document.createElement('div');stakeStatus.className='result-status '+(stake.status==='厚張り検討候補'?'good':stake.status==='見送り'?'bad':'');stakeStatus.textContent=(stake.status||'判定保留')+'：'+(stake.reason||'判定材料がありません。');stakePanel.append(stakeStatus);
- const stakeNote=document.createElement('p');stakeNote.className='muted';stakeNote.textContent='区分：1.00〜1.49倍＝慎重・低配当／1.50〜1.79倍＝厚張り検討／1.80〜2.00倍＝条件付き検討。判定には全点オッズ取得・展示／ST各6艇分・選択した頭候補が暫定総合順位上位2艇の条件も必要です。的中確率や回収を保証するものではありません。';stakePanel.append(stakeNote);root.append(stakePanel);
+ const stakeHeading=document.createElement('h3');stakeHeading.textContent='厚張りベット自動判定';stakePanel.append(stakeHeading);
+ const stakeStatus=document.createElement('div');stakeStatus.className='result-status '+(stake.tier==='S'?'good':stake.tier==='見送り'?'bad':'');stakeStatus.textContent=(stake.tier==='S'?'Sランク｜厚張り候補':stake.tier==='A'?'Aランク｜通常ベット候補':stake.tier==='見送り'?'見送り候補':'判定保留')+'：'+(stake.reason||'判定材料がありません。');stakePanel.append(stakeStatus);
+ const stakeChecks=document.createElement('div');stakeChecks.style.cssText='display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin:9px 0';
+ [['買い目オッズ全点',stake.all_odds_complete],['展示・ST各6艇',stake.evidence_complete],['頭候補AI上位2艇',stake.selected_heads_top_two],['AI1位艇の展示/ST上位2位',stake.top_head_live_support]].forEach(([label,ok])=>{const item=document.createElement('div');item.style.cssText='padding:9px;border:1px solid #dbe3ef;border-radius:9px;background:#f8fafc;font-size:12px';item.textContent=(ok?'✓ ':'× ')+label;stakeChecks.append(item)});
+ stakePanel.append(stakeChecks);
+ const stakeNote=document.createElement('p');stakeNote.className='muted';stakeNote.textContent='Sランクは全条件を満たしたレースのみ。Aランクは通常扱い、保留・見送りは厚張りしません。暫定スコアは的中確率ではありません。基準予算は1レース5,000円で、判定だけを理由に自動増額しません。';stakePanel.append(stakeNote);root.append(stakePanel);
  const evidence=Array.isArray(data.head_evidence)?data.head_evidence:[];
  if(evidence.length){
   const panel=document.createElement('section');panel.className='head-evidence';
@@ -3232,7 +3235,9 @@ function renderAnalysis(data){
    const ticket=document.createElement('strong');ticket.className='priority-ticket';ticket.textContent=item.ticket||'—';
    const score=document.createElement('small');score.className='priority-score';score.textContent='相対スコア '+Number(item.priority_score).toFixed(3);
    const odds=document.createElement('span');odds.className='priority-odds';odds.textContent=item.odds_available&&Number.isFinite(Number(item.odds))?Number(item.odds).toFixed(1)+'倍':'オッズ未取得';
-   detail.append(ticket,score);row.append(rank,detail,odds);priorityList.append(row);
+   detail.append(ticket,score);
+   if((data.low_odds_stake_signal?.tier==='S'||data.low_odds_stake_signal?.tier==='A')&&index<3){const tag=document.createElement('small');tag.textContent='重点確認';tag.style.cssText='display:inline-block;margin-left:6px;padding:2px 6px;border-radius:5px;background:#fff1cc;color:#815b00;font-weight:800';detail.append(tag)}
+   row.append(rank,detail,odds);priorityList.append(row);
   });
   priorityPanel.append(priorityList);root.append(priorityPanel);
  }
