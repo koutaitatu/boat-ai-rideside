@@ -2745,7 +2745,10 @@ async function loadOdds(skipHeadSelection=false){
     const bridgeAllOdds=bridgeData.all_odds&&typeof bridgeData.all_odds==='object'?bridgeData.all_odds:{};
     const bridgeCount=Object.keys(bridgeAllOdds).filter(ticket=>/^([1-6])-([1-6])-([1-6])$/.test(ticket)&&new Set(ticket.split('-')).size===3&&Number.isFinite(Number(bridgeAllOdds[ticket]))&&Number(bridgeAllOdds[ticket])>=1).length;
     const bridgeScratches=Array.isArray(bridgeData.scratched_boats)?bridgeData.scratched_boats.map(Number).filter(n=>Number.isInteger(n)&&n>=1&&n<=6):[];
-    const bridgeExpectedCount=120-Object.keys(bridgeAllOdds).filter(ticket=>/^([1-6])-([1-6])-([1-6])$/.test(ticket)&&new Set(ticket.split('-')).size===3&&ticket.split('-').some(lane=>bridgeScratches.includes(Number(lane)))).length;
+    let bridgeExpectedCount=0;
+    for(let a=1;a<=6;a++)for(let b=1;b<=6;b++)for(let c=1;c<=6;c++){
+      if(a!==b&&a!==c&&b!==c&&!bridgeScratches.includes(a)&&!bridgeScratches.includes(b)&&!bridgeScratches.includes(c))bridgeExpectedCount++;
+    }
     const bridgeUsable=bridgeResponse.ok&&bridgeData.available&&bridgeCount===bridgeExpectedCount&&
       (historicalSnapshot||closingOdds||(bridgeData.freshness==='fresh'&&Number(bridgeData.age_seconds)<=180));
     if(bridgeUsable){
