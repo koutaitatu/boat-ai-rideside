@@ -3338,11 +3338,13 @@ function renderAnalysis(data){
  stakePanel.append(unifiedList);
  const selectedUnified=()=>[...stakePanel.querySelectorAll('.unified-ticket-check:checked')].map(node=>node.dataset.unifiedTicket);
  const actionBar=document.createElement('div');actionBar.className='unified-ticket-actions';
+ const memoAll=document.createElement('button');memoAll.type='button';memoAll.className='primary';memoAll.textContent='総合買い目 '+unifiedRows.length+'点をまとめてメモへ追加';
+ memoAll.onclick=()=>{const tickets=[...new Set(unifiedRows.map(item=>normalizeTicketKey(item.ticket)).filter(Boolean))];if(!tickets.length){alert('追加できる買い目がありません。');return}addAiPredictionToMemo(data,tickets);};
  const memoSelected=document.createElement('button');memoSelected.type='button';memoSelected.className='secondary';memoSelected.textContent='選択分を買い目メモへ';
  memoSelected.onclick=()=>{const selected=selectedUnified();if(!selected.length){alert('買い目を選択してください。');return}addAiPredictionToMemo(data,selected)};
  const fundSelected=document.createElement('button');fundSelected.type='button';fundSelected.className='primary';fundSelected.textContent='選択分を資金配分へ';
  fundSelected.onclick=()=>{const selected=selectedUnified();if(!selected.length){alert('買い目を選択してください。');return}const rows=selected.map(ticket=>unifiedRows.find(row=>row.ticket===ticket)).filter(Boolean);if(rows.some(row=>row.odds==null||!Number.isFinite(Number(row.odds))||Number(row.odds)<1)){alert('選択した買い目にオッズ未取得があります。オッズ取得後に資金配分へ送ってください。');return}importRideSideToFunds(rows)};
- actionBar.append(memoSelected,fundSelected);stakePanel.append(actionBar);
+ actionBar.append(memoAll,memoSelected,fundSelected);stakePanel.append(actionBar);
  const unifiedCount=document.createElement('p');unifiedCount.className='muted';unifiedCount.textContent='本線トップ6を初期選択中。Aランク・抑えは必要な買い目だけチェックして追加できます。順位は相対評価で、的中確率ではありません。';stakePanel.append(unifiedCount);
  const stakeNote=document.createElement('p');stakeNote.className='muted';stakeNote.textContent='28点全体の合成オッズが1.50倍以下なら、AI買い目優先順位トップ6を選択。6点合計5,000円（上位2点各900円、残り4点各800円）。展示/ST各6艇と全点オッズが必要です。順位は的中確率ではありません。';stakePanel.append(stakeNote);root.append(stakePanel);
  const evidence=Array.isArray(data.head_evidence)?data.head_evidence:[];
@@ -3395,11 +3397,13 @@ function renderAnalysis(data){
  const ridesideBulkTitle=document.createElement('h3');ridesideBulkTitle.textContent='RIDE SIDEまとめて資金配分';ridesideBulkPanel.append(ridesideBulkTitle);
  const ridesideBulkNote=document.createElement('p');ridesideBulkNote.className='muted';ridesideBulkNote.textContent='上の頭候補別一覧に表示された買い目をまとめて資金配分へ送れます。最新120点のオッズ確認後、合計5,000円の均等配分を仮設定します。';ridesideBulkPanel.append(ridesideBulkNote);
  const ridesideBulkButtons=document.createElement('div');ridesideBulkButtons.className='unified-ticket-actions';
+ const ridesideMemoAllButton=document.createElement('button');ridesideMemoAllButton.type='button';ridesideMemoAllButton.className='secondary';ridesideMemoAllButton.textContent='RIDE SIDE全'+ridesideBulkRows.length+'点を買い目メモへ';
+ ridesideMemoAllButton.onclick=()=>{const tickets=ridesideBulkRows.map(item=>item.ticket);if(!tickets.length){alert('追加できる買い目がありません。');return}addAiPredictionToMemo(data,tickets);};
  const ridesideAllButton=document.createElement('button');ridesideAllButton.type='button';ridesideAllButton.className='primary';ridesideAllButton.textContent='表示中のRIDE SIDE全'+ridesideBulkRows.length+'点を資金配分へ';
  ridesideAllButton.onclick=()=>{if(!ridesideBulkRows.length){alert('資金配分へ送れる買い目がありません。');return}if(!confirm('RIDE SIDEの表示買い目 '+ridesideBulkRows.length+'点を資金配分へ送ります。最新オッズ確認後、合計5,000円の仮配分を設定します。よろしいですか？'))return;importRideSideToFunds(ridesideBulkRows);};
  const ridesideSelectedButton=document.createElement('button');ridesideSelectedButton.type='button';ridesideSelectedButton.className='secondary';ridesideSelectedButton.textContent='選択したRIDE SIDE買い目を資金配分へ';
  ridesideSelectedButton.onclick=()=>{const rows=ridesideBulkRows.filter(item=>selectedRideSideTickets.has(item.ticket));if(!rows.length){alert('先に頭ごとの一覧から買い目を選択してください。');return}importRideSideToFunds(rows);};
- ridesideBulkButtons.append(ridesideAllButton,ridesideSelectedButton);ridesideBulkPanel.append(ridesideBulkButtons);
+ ridesideBulkButtons.append(ridesideMemoAllButton,ridesideAllButton,ridesideSelectedButton);ridesideBulkPanel.append(ridesideBulkButtons);
  const ridesideBulkCount=document.createElement('p');ridesideBulkCount.className='muted';ridesideBulkCount.textContent=ridesideBulkRows.length+'点を対象。選択分だけ送ることもできます。資金配分画面で金額を確認して保存してください。';ridesideBulkPanel.append(ridesideBulkCount);root.append(ridesideBulkPanel);
  const priorityRows=Array.isArray(data.ticket_priority)?data.ticket_priority:[];
  if(priorityRows.length){
@@ -3418,7 +3422,9 @@ function renderAnalysis(data){
    if((data.low_odds_stake_signal?.tier==='S'||data.low_odds_stake_signal?.tier==='A')&&index<3){const tag=document.createElement('small');tag.textContent='重点確認';tag.style.cssText='display:inline-block;margin-left:6px;padding:2px 6px;border-radius:5px;background:#fff1cc;color:#815b00;font-weight:800';detail.append(tag)}
    row.append(rank,detail,odds);priorityList.append(row);
   });
-  priorityPanel.append(priorityList);root.append(priorityPanel);
+  const priorityMemoButton=document.createElement('button');priorityMemoButton.type='button';priorityMemoButton.className='secondary';priorityMemoButton.textContent='優先表示トップ'+Math.min(5,priorityRows.length)+'点を買い目メモへ追加';
+  priorityMemoButton.onclick=()=>{const tickets=priorityRows.slice(0,5).map(item=>normalizeTicketKey(item.ticket)).filter(Boolean);if(!tickets.length){alert('追加できる優先買い目がありません。');return}addAiPredictionToMemo(data,tickets);};
+  priorityPanel.append(priorityList,priorityMemoButton);root.append(priorityPanel);
  }
  const validRows=priced.map(item=>{const ticket=ticketText(item);const raw=typeof item==='object'?(item.odds??item.odd??item.price):null;const odd=Number(raw);return {ticket,odd}}).filter(x=>x.ticket&&Number.isFinite(x.odd)&&x.odd>=1);
  const reciprocalSum=validRows.reduce((sum,x)=>sum+1/x.odd,0);
