@@ -988,6 +988,28 @@ hr{border-color:var(--kc-line)}
 }
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}button{transition:none}}
 
+
+/* KRESTIVA PRO COCKPIT PATCH v2 — normalize remaining light controls */
+button.race-tab,
+button.race-tab:not(.active){
+ background:linear-gradient(180deg,#1b2e48,#14243a)!important;
+ color:#dceaff!important;
+ border:1px solid #355170!important;
+ box-shadow:inset 0 1px 0 rgba(255,255,255,.04)!important;
+}
+button.race-tab.active{
+ background:linear-gradient(180deg,#4388ff,#245ed4)!important;
+ color:#fff!important;
+ border:1px solid #6ba4ff!important;
+ box-shadow:0 5px 14px rgba(27,91,205,.34)!important;
+}
+.settings-entry button{
+ background:linear-gradient(180deg,#1b2e48,#14243a)!important;
+ color:#e5efff!important;
+ border:1px solid #355170!important;
+ box-shadow:none!important;
+}
+
 </style></head>
 <body><div id="appBootOverlay" role="status" aria-live="polite"><div class="boot-card"><div class="boot-mark">KRESTIVA AI</div><div class="boot-spinner" aria-hidden="true"></div><div id="appBootMessage" class="boot-message">画面を準備しています。レース情報を読み込んでいます…</div></div></div><div id="bootDiagnostic" hidden aria-hidden="true"></div><div class="wrap">
 <div class="card brand-card"><div class="brand-lockup" aria-label="KRESTIVA AI"><svg class="brand-mark" viewBox="0 0 1000 470" role="img" aria-label="KRESTIVA AI 横長ロゴ。ゴールドのKと競艇ボート">
