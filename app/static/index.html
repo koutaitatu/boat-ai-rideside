@@ -699,14 +699,37 @@ body.venue-picker-open{overflow:hidden}
 .analysis-bar-meta{grid-column:2/4;margin-top:-7px;color:#718096;font-size:11px}
 .analysis-empty{font-size:13px;color:#718096;padding:8px 0}
 @media(min-width:720px){.analysis-chart-grid{grid-template-columns:1fr 1fr}.analysis-chart-card:first-child{grid-column:1/-1}}
-</style></head>
+.settings-entry{display:flex;justify-content:flex-end;margin:8px 0 10px}
+.settings-entry button{display:inline-flex;align-items:center;gap:8px;border:1px solid #d7dfeb;background:#f5f7fb;color:#24436f;border-radius:12px;padding:9px 14px;font-weight:800}
+.settings-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.settings-field{padding:12px;border:1px solid #dce3ee;border-radius:12px;background:#f8fafc;min-width:0}
+.settings-field label{display:block;font-weight:800;margin-bottom:7px}
+.settings-field input,.settings-field select{width:100%;box-sizing:border-box;padding:12px;border:1px solid #cbd5e1;border-radius:9px;background:#fff;font-size:16px}
+.settings-toggle{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:13px;border:1px solid #dce3ee;border-radius:12px;margin:9px 0;background:#f8fafc}
+.settings-toggle input{width:22px;height:22px;flex:0 0 auto}
+.settings-note{padding:12px;border-radius:12px;background:#eef3fb;color:#52627a;line-height:1.65;font-size:13px}
+@media(max-width:420px){.settings-grid{grid-template-columns:1fr}}</style></head>
 <body><div id="appBootOverlay" role="status" aria-live="polite"><div class="boot-card"><div class="boot-mark">KRESTIVA AI</div><div class="boot-spinner" aria-hidden="true"></div><div id="appBootMessage" class="boot-message">画面を準備しています。レース情報を読み込んでいます…</div></div></div><div id="bootDiagnostic" hidden aria-hidden="true"></div><div class="wrap">
 <div class="card brand-card"><div class="brand-lockup" aria-label="KRESTIVA AI"><svg class="brand-mark" viewBox="0 0 1000 470" role="img" aria-label="KRESTIVA AI 横長ロゴ。ゴールドのKと競艇ボート">
 <defs><linearGradient id="gold" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff2c8"/><stop offset=".3" stop-color="#e7bd65"/><stop offset=".62" stop-color="#b78032"/><stop offset=".82" stop-color="#f9e5a8"/><stop offset="1" stop-color="#98652b"/></linearGradient><linearGradient id="silver" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff"/><stop offset=".48" stop-color="#dce6f2"/><stop offset="1" stop-color="#71869f"/></linearGradient><linearGradient id="water" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".45" stop-color="#eaf4ff"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient></defs>
 <path d="M90 300 C55 140 175 38 350 44 C470 48 550 82 630 120" fill="none" stroke="url(#gold)" stroke-width="4" opacity=".9"/><path d="M190 92 L290 92 L245 205 L390 92 L510 92 L350 230 L510 330 L390 330 L260 245 L205 330 L100 330 L235 200 Z" fill="url(#gold)" stroke="#fff0c3" stroke-width="3"/>
 <path d="M620 183 Q655 135 720 137 Q757 139 780 175 L758 205 L706 211 L666 232 L613 219 Z" fill="url(#gold)" stroke="#fff0c3" stroke-width="3"/><path d="M700 153 Q701 111 744 104 Q786 103 798 145 L788 185 L756 201 L720 184 Z" fill="url(#gold)" stroke="#fff5d9" stroke-width="3"/><path d="M723 121 Q754 106 782 136" fill="none" stroke="#fff9e8" stroke-width="5" stroke-linecap="round"/><path d="M656 201 L625 235 L592 239" fill="none" stroke="#c99a4e" stroke-width="15" stroke-linecap="round"/>
 <path d="M500 250 Q610 208 735 211 L900 235 L955 256 L913 278 Q790 304 655 292 L540 275 Z" fill="url(#silver)" stroke="#fff" stroke-width="5"/><path d="M538 251 Q680 222 850 247" fill="none" stroke="#fff" stroke-width="4"/><path d="M545 276 Q730 314 914 279" fill="none" stroke="#71859d" stroke-width="3"/><path d="M612 287 Q485 330 365 316 M642 300 Q530 355 410 348 M700 305 Q590 371 495 366" fill="none" stroke="url(#water)" stroke-width="9" stroke-linecap="round"/><path d="M575 227 Q540 200 520 219 M558 244 Q523 228 500 243" fill="none" stroke="#f6fbff" stroke-width="5" stroke-linecap="round"/><g fill="#fff"><circle cx="523" cy="198" r="4"/><circle cx="500" cy="214" r="3"/><circle cx="482" cy="235" r="2.5"/><circle cx="545" cy="205" r="2"/></g><path d="M90 385 H910" stroke="#b58a47" stroke-width="2" opacity=".65"/><text x="500" y="435" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-size="76" font-weight="bold" letter-spacing="8" fill="url(#gold)">KRESTIVA <tspan fill="#e7edf7">AI</tspan></text></svg></div><p class="muted">全国24場・全12R対応 / ボートレース予想支援</p><details class="brand-data-details"><summary>データについて</summary><div class="brand-data-body"><div class="status">当日データは非公式APIから取得します。更新遅延・欠損があるため、必ず公式情報と照合してください。</div><p class="muted">データ提供：<a href="https://boatraceopenapi.github.io/" target="_blank" rel="noopener">Boatrace Open API（非公式）</a></p><p class="muted">当地勝率・ボート2連率も出走表から取得。選手個人のコース別成績は別途取得が必要です。</p></div></details></div>
+<div class="settings-entry"><button type="button" onclick="switchMainTab('settings')" aria-label="設定を開く">⚙ 設定</button></div>
 <nav class="main-tabs" aria-label="画面切り替え"><button type="button" class="main-tab active" data-tab="home" onclick="switchMainTab('home')">ホーム</button><button type="button" class="main-tab" data-tab="race" onclick="switchMainTab('race')">レース</button><button type="button" class="main-tab" data-tab="ai" onclick="switchMainTab('ai')">AI予想</button><button type="button" class="main-tab" data-tab="odds" onclick="switchMainTab('odds')">オッズ</button><button type="button" class="main-tab" data-tab="audit" onclick="switchMainTab('audit')">検証</button><button type="button" class="main-tab" data-tab="funds" onclick="switchMainTab(&quot;funds&quot;)">資金配分</button><button type="button" class="main-tab" data-tab="analysis" onclick="switchMainTab(&quot;analysis&quot;)">AI分析</button><button type="button" class="main-tab" data-tab="venueMode" onclick="switchMainTab('venueMode')">本場モード</button></nav>
+<section class="card" data-panel="settings" hidden>
+<div class="dashboard-hero"><h2>KRESTIVA AI 設定</h2><p>よく使う予算・オッズ条件を保存できます。この端末のSafariに保存されます。</p></div>
+<h3>資金・オッズの基本設定</h3><div class="settings-grid">
+<div class="settings-field"><label for="settingRaceBudget">1レースの基本予算（円）</label><input id="settingRaceBudget" type="number" min="100" step="100" value="5000"></div>
+<div class="settings-field"><label for="settingDailyBudget">1日の予算上限（円）</label><input id="settingDailyBudget" type="number" min="0" step="1000" value="50000"></div>
+<div class="settings-field"><label for="settingCombinedTarget">合成オッズ目標</label><input id="settingCombinedTarget" type="number" min="0.1" step="0.1" value="2.0"></div>
+<div class="settings-field"><label for="settingOddsTiming">オッズ確認の目安</label><select id="settingOddsTiming"><option value="5">締切5分前（優先）</option><option value="10">締切10分前</option></select></div></div>
+<h3 style="margin-top:20px">取得・保存の設定</h3>
+<label class="settings-toggle"><span><strong>オッズの自動確認</strong><br><small class="muted">画面を開いている間の自動確認を許可する設定</small></span><input id="settingAutoOdds" type="checkbox" checked></label>
+<label class="settings-toggle"><span><strong>予想・結果の自動保存</strong><br><small class="muted">対応している画面で自動保存を使う設定</small></span><input id="settingAutoSave" type="checkbox" checked></label>
+<h3 style="margin-top:20px">AIの重み付け</h3><div class="settings-note">AIの評価ウェイトは予想ロジック側で管理されています。表示だけの数値を変更して予想に反映したように見せないため、現在は編集不可です。変更する場合は過去データで再検証してからロジックを更新します。</div>
+<div class="dashboard-actions" style="margin-top:16px"><button type="button" onclick="saveKrestivaSettings()">設定を保存</button><button type="button" class="secondary" onclick="resetKrestivaSettings()">初期値に戻す</button><button type="button" class="secondary" onclick="switchMainTab('home')">戻る</button></div>
+<p id="settingsSaveStatus" class="muted" role="status" aria-live="polite">設定はこの端末に保存されます。</p></section>
 <section class="card" data-panel="venueMode" hidden>
  <div class="dashboard-hero"><h2>KRESTIVA AI 本場モード</h2><p>現地での確認・マークシート記入に必要な情報を大きくまとめます。</p></div>
  <div style="padding:18px;border:2px solid #2d5bd1;border-radius:18px;background:linear-gradient(145deg,#173b83,#2d5bd1);color:#fff;margin-bottom:12px">
@@ -1557,6 +1580,12 @@ async function openDashboardRacerProfile(boat,venueName,venue,date){
   content.replaceChildren(root);
  }catch(error){content.textContent='プロフィール取得に失敗しました：'+(error?.message||String(error));}
 }
+const KRESTIVA_SETTINGS_KEY='krestivaUserSettingsV1';
+const KRESTIVA_DEFAULT_SETTINGS={raceBudget:5000,dailyBudget:50000,combinedTarget:2.0,oddsTiming:'5',autoOdds:true,autoSave:true};
+function readKrestivaSettings(){try{return {...KRESTIVA_DEFAULT_SETTINGS,...(JSON.parse(localStorage.getItem(KRESTIVA_SETTINGS_KEY)||'{}')||{})}}catch(_){return {...KRESTIVA_DEFAULT_SETTINGS}}}
+function loadKrestivaSettings(){const v=readKrestivaSettings();const set=(id,value)=>{const el=document.getElementById(id);if(el){if(el.type==='checkbox')el.checked=Boolean(value);else el.value=String(value)}};set('settingRaceBudget',v.raceBudget);set('settingDailyBudget',v.dailyBudget);set('settingCombinedTarget',v.combinedTarget);set('settingOddsTiming',v.oddsTiming==='10'?'10':'5');set('settingAutoOdds',v.autoOdds);set('settingAutoSave',v.autoSave)}
+function saveKrestivaSettings(){const num=(id,fallback,min)=>{const n=Number(document.getElementById(id)?.value);return Number.isFinite(n)&&n>=min?n:fallback};const value={raceBudget:Math.floor(num('settingRaceBudget',5000,100)/100)*100,dailyBudget:Math.floor(num('settingDailyBudget',50000,0)/1000)*1000,combinedTarget:num('settingCombinedTarget',2,0.1),oddsTiming:document.getElementById('settingOddsTiming')?.value==='10'?'10':'5',autoOdds:Boolean(document.getElementById('settingAutoOdds')?.checked),autoSave:Boolean(document.getElementById('settingAutoSave')?.checked)};try{localStorage.setItem(KRESTIVA_SETTINGS_KEY,JSON.stringify(value));const target=document.getElementById('target');if(target)target.value=String(value.combinedTarget);const fund=document.getElementById('fundBudget');if(fund&&!Number(fund.value))fund.value=String(value.raceBudget);const memo=document.getElementById('oddsMemoBudget');if(memo&&!Number(memo.value))memo.value=String(value.raceBudget);const status=document.getElementById('settingsSaveStatus');if(status)status.textContent='設定を保存しました。基本予算・合成オッズ目標を対応画面に反映しました。自動確認・自動保存の切替は設定値として保存されます（既存の処理動作は変更しません）。'}catch(error){const status=document.getElementById('settingsSaveStatus');if(status)status.textContent='保存できませんでした：'+(error?.message||String(error))}}
+function resetKrestivaSettings(){try{localStorage.removeItem(KRESTIVA_SETTINGS_KEY)}catch(_){}loadKrestivaSettings();const status=document.getElementById('settingsSaveStatus');if(status)status.textContent='初期値に戻しました。必要なら「設定を保存」を押してください。'}
 function switchMainTab(name){
   document.querySelectorAll(".main-tab").forEach(button=>button.classList.toggle("active",button.dataset.tab===name));
   document.querySelectorAll("[data-panel]").forEach(panel=>{panel.hidden=panel.dataset.panel!==name});
@@ -1564,6 +1593,7 @@ function switchMainTab(name){
   if(fundOddsRefreshTimer){clearInterval(fundOddsRefreshTimer);fundOddsRefreshTimer=null;}
   if(name!=="ai")stopAiPreviewAutoRefresh();
   if(name==="ai")syncAiPreviewAutoRefresh();
+  if(name==="settings")loadKrestivaSettings();
   if(name==="home")loadHomeDashboard();
   if(name==="analysis")loadAiAnalysis();
   if(name==="venueMode")syncVenueModePanel();
