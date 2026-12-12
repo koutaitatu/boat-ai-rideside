@@ -3756,9 +3756,14 @@ function importOddsMemoToFunds(){
 function distributeFundBudget(){
  const budget=Math.max(0,Math.floor(Number(document.getElementById("fundBudget").value)||0)),rows=[...document.querySelectorAll("#fundRows .fund-row")];
  if(!rows.length||!budget){alert("先にKRESTIVA AI予想を読み込み、レース予算を入力してください。");return}
- const each=Math.floor(budget/rows.length/100)*100;let remainder=budget-each*rows.length;
- rows.forEach((row,i)=>{const input=row.querySelector(".fund-amount");const extra=i===0?remainder:0;input.value=each+extra;});
+ const units=Math.floor(budget/100),baseUnits=Math.floor(units/rows.length),extraUnits=units%rows.length;
+ rows.forEach((row,i)=>{
+  const input=row.querySelector(".fund-amount");
+  input.value=(baseUnits+(i<extraUnits?1:0))*100;
+ });
+ const allocated=Math.floor(budget/100)*100,unused=budget-allocated;
  updateFundTotals();
+ if(unused>0)alert("100円単位で均等配分しました。予算のうち"+unused+"円は100円未満のため未配分です。");
 }
 function addFundRow(ticket,amount,odd){
  const row=document.createElement("div");row.className="fund-row";
