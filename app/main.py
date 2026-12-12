@@ -20,7 +20,7 @@ from .models import AnalyzeRequest, Race, Boat
 from .rideside import candidate_tickets, rideside_tickets, right_axis
 from .odds import combined_odds, priced_tickets
 from .scoring import rank_boats, estimate_race_scenarios
-from .providers.boatrace_openapi import BoatRaceOpenAPIProvider, BOAT_RACE_VENUE_NAMES
+from .providers.boatrace_openapi import BoatRaceOpenAPIProvider, BOAT_RACE_VENUE_NAMES, BOATERS_SLUGS, _BoatersTableParser
 from .providers.boatrace_odds import fetch_candidate_trifecta_odds
 from .providers.base import ProviderNotConfigured
 
@@ -73,6 +73,7 @@ auto_prediction_status = {
     "races_checked": 0, "predictions_saved": 0, "already_saved": 0,
     "waiting_preview": 0, "unknown_schedule": 0, "race_samples": [], "venue_progress": [], "results_fetched": 0,
     "last_result_check_at": None, "errors": [], "daily_import": "未実行", "venue_inventory": [],
+    "boaters_ai_auto_fetch": _boaters_ai_fetch_status if "_boaters_ai_fetch_status" in globals() else {},
 }
 
 
@@ -152,6 +153,13 @@ async def _auto_prediction_worker():
                         if race_no not in range(1, 13):
                             continue
                         deadline = _parse_race_deadline(race_item.get("closed_at"), now.date())
+                        # BOATERS AI展開予想は締切15分前公開のため、14分前を目安に取得。
+                        # 公開反映が遅れている場合は次回スキャンで再試行する。
+                        if deadline is not None and not race_item.get("has_result"):
+                            minutes_to_deadline = (deadline - now).total_seconds() / 60.0
+                            if 0 < minutes_to_deadline <= 14 and not _load_boaters_ai_snapshot(date_key, venue_no, race_no):
+                                await _fetch_and_save_boaters_ai_snapshot(date_key, venue_no, race_no)
+                                await asyncio.sleep(0.5)
                         if deadline is None:
                             auto_prediction_status["unknown_schedule"] += 1
                             auto_prediction_status["missing_deadline_races"] += 1
@@ -957,6 +965,81 @@ def rank(
     }
 
 _boaters_ai_snapshots = {}
+_boaters_ai_fetch_blocked = False
+_boaters_ai_fetch_status = {"attempted": 0, "saved": 0, "not_published": 0, "blocked": False, "last_attempt_at": None, "last_error": None}
+
+
+async def _fetch_and_save_boaters_ai_snapshot(race_date, venue, race_no):
+    """Fetch the public BOATERS AI展開 page server-side and persist its visible probabilities."""
+    global _boaters_ai_fetch_blocked
+    if _boaters_ai_fetch_blocked:
+        return {"saved": False, "reason": "server_fetch_blocked"}
+    slug = BOATERS_SLUGS.get(int(venue))
+    if not slug:
+        return {"saved": False, "reason": "unknown_venue"}
+    date_label = f"{race_date[:4]}-{race_date[4:6]}-{race_date[6:]}"
+    url = f"https://boaters-boatrace.com/race/{slug}/{date_label}/{int(race_no)}R/data"
+    _boaters_ai_fetch_status["attempted"] += 1
+    _boaters_ai_fetch_status["last_attempt_at"] = datetime.now(_AUTO_TZ).isoformat(timespec="seconds")
+    try:
+        import httpx
+        async with httpx.AsyncClient(
+            timeout=12.0, follow_redirects=True,
+            headers={
+                "User-Agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 Version/17.0 Mobile/15E148 Safari/604.1",
+                "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+                "Accept-Language": "ja,en-US;q=0.8,en;q=0.6",
+                "Referer": "https://boaters-boatrace.com/",
+            },
+        ) as client:
+            response = await client.get(url)
+        if response.status_code == 403:
+            _boaters_ai_fetch_blocked = True
+            _boaters_ai_fetch_status.update({"blocked": True, "last_error": "BOATERS HTTP 403"})
+            return {"saved": False, "reason": "http_403"}
+        if response.status_code == 404:
+            _boaters_ai_fetch_status["not_published"] += 1
+            return {"saved": False, "reason": "not_published"}
+        response.raise_for_status()
+        parser = _BoatersTableParser()
+        parser.feed(response.text or "")
+        page_text = re.sub(r"\\s+", " ", " ".join(parser.text_parts))
+        pattern = re.compile(r"([1-6])\\s*が\\s*[「『]([^」』]+)[」』]\\s*の確率\\s*今レース\\s*(\\d+(?:\\.\\d+)?)\\s*%\\s*場平均\\s*(\\d+(?:\\.\\d+)?)\\s*%")
+        events = [
+            {"boat": int(m.group(1)), "method": m.group(2).strip(),
+             "probability": round(float(m.group(3)), 1), "venue_average": round(float(m.group(4)), 1)}
+            for m in pattern.finditer(page_text)
+        ]
+        if not events:
+            _boaters_ai_fetch_status["last_error"] = "AI確率の表示をページ本文から検出できません"
+            return {"saved": False, "reason": "parse_empty"}
+        snapshot = {
+            "date": race_date, "venue": int(venue), "race_no": int(race_no),
+            "events": events, "source": "BOATERS server auto",
+            "source_url": url,
+            "captured_at": datetime.now(_AUTO_TZ).isoformat(timespec="seconds"),
+        }
+        _boaters_ai_snapshots[f"{race_date}:{int(venue)}:{int(race_no)}"] = snapshot
+        if not _ensure_boaters_ai_storage():
+            _boaters_ai_fetch_status["last_error"] = "DB unavailable"
+            return {"saved": False, "reason": "db_unavailable"}
+        with provider._db_connect() as db:
+            db.execute("""INSERT INTO boaters_ai_snapshots
+                (race_date, venue_code, race_no, snapshot_json, captured_at)
+                VALUES (?, ?, ?, ?, ?)
+                ON CONFLICT(race_date, venue_code, race_no) DO UPDATE SET
+                snapshot_json=excluded.snapshot_json, captured_at=excluded.captured_at""",
+                (race_date, str(int(venue)), int(race_no),
+                 json.dumps(snapshot, ensure_ascii=False), snapshot["captured_at"]))
+        _boaters_ai_fetch_status["saved"] += 1
+        _boaters_ai_fetch_status["last_error"] = None
+        return {"saved": True, "event_count": len(events)}
+    except Exception as exc:
+        _boaters_ai_fetch_status["last_error"] = f"{type(exc).__name__}: {str(exc)[:160]}"
+        logger.warning("BOATERS_AI_AUTO_FETCH_FAILED race=%s-%sR error=%s", venue, race_no, _boaters_ai_fetch_status["last_error"])
+        return {"saved": False, "reason": type(exc).__name__}
+
+
 
 def _ensure_boaters_ai_storage():
     if not provider._db_available:
