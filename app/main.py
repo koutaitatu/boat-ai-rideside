@@ -1143,25 +1143,47 @@ async def receive_boaters_result(race_date: str, venue: str, race_no: int):
     if venue_no not in range(1, 25) or number not in range(1, 13):
         raise HTTPException(status_code=422, detail="競艇場またはレース番号が範囲外です。")
 
-    key = (race_date, venue_no, number)
-    # Explicit receive means re-check the source, not merely reuse an old in-memory/cache result.
-    provider._result_popularity_cache.pop(key, None)
-    if getattr(provider, "_db_available", False):
-        try:
-            with provider._db_connect() as db:
-                db.execute(
-                    "DELETE FROM race_popularity_cache WHERE race_date=? AND venue_code=? AND race_no=?",
-                    (race_date, str(venue_no), number),
-                )
-        except Exception:
-            logger.exception("BOATERS_RESULT_CACHE_INVALIDATION_FAILED")
-
+    # Preserve previously confirmed results. A manual retry must not delete a good
+    # cache entry before contacting BOATERS, because BOATERS may temporarily return 403.
     try:
         payload = await provider.get_result_popularity(race_date, str(venue_no), number)
     except ProviderNotConfigured as exc:
-        raise HTTPException(status_code=502, detail=str(exc)) from exc
+        payload = {"warning": str(exc), "payouts": {"trifecta": []}}
 
     entries = ((payload.get("payouts") or {}).get("trifecta") or []) if isinstance(payload, dict) else []
+    finish = payload.get("finish_order") if isinstance(payload, dict) else None
+
+    # If BOATERS is unavailable or its page cannot be parsed, reuse only a
+    # previously saved BOATERS result for this exact race. Never fabricate a result.
+    if (not isinstance(finish, list) or len(finish) < 3 or
+            not any(isinstance(x, dict) for x in entries)) and getattr(provider, "_db_available", False):
+        try:
+            with provider._db_connect() as db:
+                saved = db.execute(
+                    "SELECT result_json, source FROM race_results "
+                    "WHERE race_date=? AND venue_code=? AND race_no=?",
+                    (race_date, str(venue_no), number),
+                ).fetchone()
+                if not saved:
+                    saved = db.execute(
+                        "SELECT result_json, source FROM race_results "
+                        "WHERE race_date=? AND CAST(venue_code AS INTEGER)=? AND race_no=? "
+                        "ORDER BY collected_at DESC LIMIT 1",
+                        (race_date, venue_no, number),
+                    ).fetchone()
+            if saved and "boaters" in str(saved[1] or "").lower():
+                saved_payload = json.loads(saved[0] or "{}")
+                saved_entries = ((saved_payload.get("payouts") or {}).get("trifecta") or [])
+                saved_finish = saved_payload.get("finish_order")
+                if isinstance(saved_finish, list) and len(saved_finish) >= 3 and any(
+                    isinstance(x, dict) for x in saved_entries
+                ):
+                    payload = saved_payload
+                    entries = saved_entries
+                    finish = saved_finish
+        except Exception:
+            logger.exception("SAVED_BOATERS_RESULT_FALLBACK_FAILED")
+
     trifecta = next((x for x in entries if isinstance(x, dict)), None)
     finish = payload.get("finish_order") if isinstance(payload, dict) else None
     received_at = datetime.now(_AUTO_TZ).isoformat(timespec="seconds")
