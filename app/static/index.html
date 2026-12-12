@@ -2853,7 +2853,7 @@ async function loadOddsMovement(){
  const venue=Number(document.getElementById('venue')?.value||0);
  const race=Number(document.getElementById('race')?.value||0);
  const date=(document.getElementById('raceDate')?.value||localDateString()).replaceAll('-','');
- if(!venue||!race||!/^\\d{8}$/.test(date)){if(status)status.textContent='日付・競艇場・レースを選択してください。';return false;}
+ if(!venue||!race||!/^d{8}$/.test(date)){if(status)status.textContent='日付・競艇場・レースを選択してください。';return false;}
  if(button){button.disabled=true;button.textContent='分析中…';}
  if(status)status.textContent='保存済みのオッズ履歴を読み込んでいます…';
  if(results)results.replaceChildren();
