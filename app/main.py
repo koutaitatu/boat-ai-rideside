@@ -1263,9 +1263,28 @@ async def import_boaters_ai_snapshot(request: Request):
                                  "venue_average": round(average, 1) if average is not None else None})
         if not clean_events:
             raise ValueError("有効なAI展開予想データがありません。")
+        raw_metrics = payload.get("metrics") or {}
+        clean_metrics = {"period": str(raw_metrics.get("period") or "不明")[:30], "boats": []}
+        for item in (raw_metrics.get("boats") or [])[:6]:
+            if not isinstance(item, dict):
+                continue
+            boat = int(item.get("boat") or 0)
+            if boat not in range(1, 7):
+                continue
+            clean_item = {"boat": boat}
+            for key in ("ai_top3", "top3", "first", "second", "third"):
+                value = item.get(key)
+                if value is None:
+                    continue
+                value = float(value)
+                if 0 <= value <= 100:
+                    clean_item[key] = round(value, 1)
+            if len(clean_item) > 1:
+                clean_metrics["boats"].append(clean_item)
         snapshot = {
             "date": race_date, "venue": venue, "race_no": race_no,
-            "events": clean_events, "source": "BOATERS Safari連携",
+            "events": clean_events, "metrics": clean_metrics,
+            "source": "BOATERS Safari連携",
             "source_url": str(payload.get("source_url") or "")[:500],
             "captured_at": datetime.now(_AUTO_TZ).isoformat(timespec="seconds"),
         }
