@@ -226,9 +226,12 @@ body.venue-picker-open{overflow:hidden}
 .odds-memo-help-body h4+p{margin-top:0}
 .odds-memo-help-body[hidden]{display:none}
 /* AI prediction to memo action */
-.ai-memo-action{display:flex;gap:9px;align-items:center;flex-wrap:wrap;margin:14px 0;padding:13px;border:1px solid #d8e3f5;border-radius:14px;background:#f4f7fd}
-.ai-memo-action button{flex:1;min-width:190px;background:#3478f6;color:#fff;padding:14px;font-weight:800}
-.ai-memo-action small{display:block;color:#65738a;font-size:11px;line-height:1.45}
+.ai-memo-action{display:none;position:fixed;left:12px;right:12px;bottom:62px;z-index:8500;gap:9px;align-items:center;flex-wrap:wrap;margin:0;padding:10px;border:1px solid #b9cdf7;border-radius:16px;background:#fff;box-shadow:0 5px 22px #14284a35}
+.ai-memo-action.has-selection{display:flex}
+.ai-memo-action button{flex:1;min-width:0;width:100%;background:#2563eb;color:#fff;padding:15px 12px;font-size:15px;font-weight:800;border-radius:12px}
+.ai-memo-action button:disabled{opacity:.45}
+.ai-memo-action small{display:block;width:100%;color:#475569;font-size:11px;line-height:1.35;text-align:center}
+@media(min-width:700px){.ai-memo-action{left:auto;right:24px;bottom:24px;width:360px}}
 .odds-memo-source{font-size:10px;color:#2563eb;background:#eaf1ff;border-radius:5px;padding:3px 5px;white-space:nowrap}
 .odds-memo-item{grid-template-columns:minmax(0,1fr) auto auto auto}
 /* BOATERS-like trifecta odds board and ticket memo */
@@ -2812,10 +2815,16 @@ function setOddsSort(mode){
 }
 let selectedRideSideTickets=new Set();
 function updateRideSideSelectionUI(){
+ const action=document.querySelector('.ai-memo-action');
  const button=document.getElementById('ridesideSelectedMemoButton');
- if(button){button.textContent='選択した買い目をメモへ追加（'+selectedRideSideTickets.size+'点）';button.disabled=selectedRideSideTickets.size===0;}
+ const count=selectedRideSideTickets.size;
+ if(action)action.classList.toggle('has-selection',count>0);
+ if(button){button.textContent='選択した'+count+'点を買い目メモへ追加';button.disabled=count===0;}
  const help=document.getElementById('ridesideSelectionHelp');
- if(help)help.textContent=selectedRideSideTickets.size+'点選択中。選択した買い目だけを買い目メモ・資金配分へ引き継げます。';
+ if(help)help.textContent=count+'点選択中。画面下の青いボタンから追加できます。';
+}
+function normalizeTicketKey(value){
+ return String(value??'').replace(/\s+/g,'').replace(/[‐‑‒–—−]/g,'-');
 }
 function addAiPredictionToMemo(data,selectedTickets=null){
  const unified=data?.unified_ticket_ranking||{};
@@ -2823,27 +2832,32 @@ function addAiPredictionToMemo(data,selectedTickets=null){
  const priced=normalizeTicketRows(data?.priced_candidates);
  const candidates=normalizeTicketRows(data?.rideside_candidates);
  const allRows=[...priced,...candidates,...unifiedRows];
- const sourceRows=Array.isArray(selectedTickets)?selectedTickets.map(ticket=>allRows.find(row=>ticketText(row).replace(/\s/g,'').replace(/[‐‑‒–—−]/g,'-')===ticket)).filter(Boolean):[...candidates,...priced];
- const merged=new Map(currentOddsMemo().map(item=>[item.ticket,item]));
+ const byTicket=new Map(allRows.map(row=>[normalizeTicketKey(ticketText(row)),row]));
+ const wanted=Array.isArray(selectedTickets)?selectedTickets.map(normalizeTicketKey):[];
+ const sourceRows=Array.isArray(selectedTickets)?wanted.map(ticket=>byTicket.get(ticket)).filter(Boolean):[...candidates,...priced];
+ if(!sourceRows.length){alert('選択した買い目を予想データから照合できませんでした。予想を更新してから、もう一度選択してください。');return}
+ const merged=new Map(currentOddsMemo().map(item=>[normalizeTicketKey(item.ticket),item]));
+ let added=0;
  sourceRows.forEach(item=>{
-   const ticket=ticketText(item).replace(/\\s/g,'').replace(/[‐‑‒–—−]/g,'-');
+   const ticket=normalizeTicketKey(ticketText(item));
    if(!/^([1-6])-([1-6])-([1-6])$/.test(ticket))return;
    const raw=typeof item==='object'?(item.odds??item.odd??item.price):null;
    const odds=raw==null?null:Number(raw);
    const old=merged.get(ticket);
    merged.set(ticket,{...old,ticket,odds:Number.isFinite(odds)&&odds>0?odds:(old?.odds??null),source:'AI予想'});
+   added++;
  });
- if(!sourceRows.length||!merged.size){alert('追加できるAI買い目がありません。');return}
- // Use the same selected-race key for both saving and opening the memo.
- const key=currentOddsRaceKey();
- const all=readOddsMemos();
+ if(!added){alert('追加対象の買い目がありません。選択を確認してください。');return}
+ const key=currentOddsRaceKey(),all=readOddsMemos();
  all[key]=[...merged.values()];
  writeOddsMemos(all);
  renderOddsMemo();
  setOddsSort(oddsBoardSort);
  document.getElementById('oddsMemoPanel')?.classList.add('open');
- const button=document.querySelector('.ai-memo-action button');
- if(button)button.textContent='買い目メモに追加済み（'+all[key].length+'点）';
+ const button=document.getElementById('ridesideSelectedMemoButton');
+ if(button)button.textContent='メモへ追加済み（'+added+'点）';
+ selectedRideSideTickets.clear();
+ updateRideSideSelectionUI();
 }
 function addUnifiedGroupToMemo(groupKey){
  const d=lastRideSideFundData||{},groups=d.unified_ticket_ranking||{};
