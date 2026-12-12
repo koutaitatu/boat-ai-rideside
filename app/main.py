@@ -2195,7 +2195,7 @@ async def import_safari_odds(request: Request):
 def odds_history_analysis(
     venue: str,
     race_no: int,
-    race_date: str = Query(..., pattern=r"^\\d{8}$"),
+    race_date: str = Query(..., pattern=r"^\d{8}$"),
 ):
     """Return recorded odds snapshots and adjacent-snapshot movement; never infer missing odds."""
     try:
