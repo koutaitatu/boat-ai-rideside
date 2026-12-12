@@ -54,6 +54,58 @@ _meeting_history_refresh_last_started = 0.0
 
 _finished_results_import_task = None
 
+# Upcoming races are cached by the normal schedule scan. A lightweight worker
+# checks only BOATERS AI pages inside the publication window, without repeatedly
+# re-fetching all 24 venue schedules.
+_boaters_ai_realtime_task = None
+_boaters_ai_realtime_targets = {}
+_boaters_ai_realtime_status = {
+    "running": False, "poll_interval_seconds": 30,
+    "checked": 0, "saved": 0, "waiting": 0,
+    "last_check_at": None, "last_error": None,
+}
+
+async def _boaters_ai_realtime_worker():
+    _boaters_ai_realtime_status["running"] = True
+    logger.info("BOATERS_AI_REALTIME_WORKER_STARTED interval=30s")
+    try:
+        while True:
+            now = datetime.now(_AUTO_TZ)
+            date_key = now.strftime("%Y%m%d")
+            # Remove stale dates and races that have passed their deadline.
+            for key, item in list(_boaters_ai_realtime_targets.items()):
+                if item.get("date") != date_key:
+                    _boaters_ai_realtime_targets.pop(key, None)
+                    continue
+                deadline = item.get("deadline")
+                if deadline is None or deadline <= now:
+                    _boaters_ai_realtime_targets.pop(key, None)
+                    continue
+                minutes_to_deadline = (deadline - now).total_seconds() / 60.0
+                if not 0 < minutes_to_deadline <= 14:
+                    continue
+                venue_no, race_no = item["venue"], item["race_no"]
+                if _load_boaters_ai_snapshot(date_key, venue_no, race_no):
+                    _boaters_ai_realtime_targets.pop(key, None)
+                    continue
+                _boaters_ai_realtime_status["checked"] += 1
+                result = await _fetch_and_save_boaters_ai_snapshot(date_key, venue_no, race_no)
+                if result.get("saved"):
+                    _boaters_ai_realtime_status["saved"] += 1
+                    _boaters_ai_realtime_targets.pop(key, None)
+                else:
+                    _boaters_ai_realtime_status["waiting"] += 1
+                    if result.get("reason") not in ("server_fetch_cooldown", "http_403_cooldown", "not_published", "parse_empty"):
+                        _boaters_ai_realtime_status["last_error"] = str(result.get("reason") or "取得失敗")
+                await asyncio.sleep(0.5)
+            _boaters_ai_realtime_status["last_check_at"] = now.isoformat(timespec="seconds")
+            await asyncio.sleep(30)
+    except asyncio.CancelledError:
+        raise
+    finally:
+        _boaters_ai_realtime_status["running"] = False
+
+
 async def _run_finished_results_import(date):
     try:
         target = date or datetime.now(_AUTO_TZ).strftime("%Y%m%d")
@@ -172,13 +224,16 @@ async def _auto_prediction_worker():
                         if race_no not in range(1, 13):
                             continue
                         deadline = _parse_race_deadline(race_item.get("closed_at"), now.date())
-                        # BOATERS AI展開予想は締切15分前公開のため、14分前を目安に取得。
-                        # 公開反映が遅れている場合は次回スキャンで再試行する。
+                        # Cache upcoming race deadlines; the dedicated BOATERS worker
+                        # checks publication availability every 30 seconds in real time.
+                        target_key = f"{date_key}:{venue_no}:{race_no}"
                         if deadline is not None and not race_item.get("has_result"):
-                            minutes_to_deadline = (deadline - now).total_seconds() / 60.0
-                            if 0 < minutes_to_deadline <= 14 and not _load_boaters_ai_snapshot(date_key, venue_no, race_no):
-                                await _fetch_and_save_boaters_ai_snapshot(date_key, venue_no, race_no)
-                                await asyncio.sleep(0.5)
+                            _boaters_ai_realtime_targets[target_key] = {
+                                "date": date_key, "venue": venue_no,
+                                "race_no": race_no, "deadline": deadline,
+                            }
+                        else:
+                            _boaters_ai_realtime_targets.pop(target_key, None)
                         if deadline is None:
                             auto_prediction_status["unknown_schedule"] += 1
                             auto_prediction_status["missing_deadline_races"] += 1
@@ -326,21 +381,26 @@ async def _auto_prediction_worker():
 @app.on_event("startup")
 async def start_auto_prediction_worker():
     global _auto_prediction_task
+    global _boaters_ai_realtime_task
     if _auto_prediction_task is None or _auto_prediction_task.done():
         logger.info("AUTO_PREDICTION_WORKER_SCHEDULED")
         _auto_prediction_task = asyncio.create_task(_auto_prediction_worker())
+    if _boaters_ai_realtime_task is None or _boaters_ai_realtime_task.done():
+        _boaters_ai_realtime_task = asyncio.create_task(_boaters_ai_realtime_worker())
 
 
 @app.on_event("shutdown")
 async def stop_auto_prediction_worker():
-    global _auto_prediction_task
-    if _auto_prediction_task and not _auto_prediction_task.done():
-        _auto_prediction_task.cancel()
-        try:
-            await _auto_prediction_task
-        except asyncio.CancelledError:
-            pass
+    global _auto_prediction_task, _boaters_ai_realtime_task
+    for task in (_auto_prediction_task, _boaters_ai_realtime_task):
+        if task and not task.done():
+            task.cancel()
+            try:
+                await task
+            except asyncio.CancelledError:
+                pass
     _auto_prediction_task = None
+    _boaters_ai_realtime_task = None
 
 
 def _build_feature_evidence(race, ranking):
