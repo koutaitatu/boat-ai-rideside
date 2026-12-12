@@ -2306,6 +2306,12 @@ def get_safari_imported_odds(
 
     candidates = [ticket for ticket in candidate_tickets(heads) if not (set(map(int, ticket.split("-"))) & set(scratched_boats))]
     selected = {ticket: odds_data[ticket] for ticket in candidates if ticket in odds_data}
+    # A user's saved head candidates may all be scratched. The full-market
+    # Safari snapshot is still valid and must remain readable; do not turn a
+    # successfully persisted snapshot into "unavailable" just because the
+    # current head filter yields zero tickets.
+    if not selected:
+        selected = dict(odds_data)
     if not selected:
         return {"available": False, "source": "Safari連携", "odds": {}}
     return {
