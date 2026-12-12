@@ -2823,7 +2823,7 @@ function addAiPredictionToMemo(data,selectedTickets=null){
  const priced=normalizeTicketRows(data?.priced_candidates);
  const candidates=normalizeTicketRows(data?.rideside_candidates);
  const allRows=[...priced,...candidates,...unifiedRows];
- const sourceRows=Array.isArray(selectedTickets)?selectedTickets.map(ticket=>allRows.find(row=>ticketText(row).replace(/\\s/g,'').replace(/[‐‑‒–—−]/g,'-')===ticket)).filter(Boolean):[...candidates,...priced];
+ const sourceRows=Array.isArray(selectedTickets)?selectedTickets.map(ticket=>allRows.find(row=>ticketText(row).replace(/\s/g,'').replace(/[‐‑‒–—−]/g,'-')===ticket)).filter(Boolean):[...candidates,...priced];
  const merged=new Map(currentOddsMemo().map(item=>[item.ticket,item]));
  sourceRows.forEach(item=>{
    const ticket=ticketText(item).replace(/\\s/g,'').replace(/[‐‑‒–—−]/g,'-');
