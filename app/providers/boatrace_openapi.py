@@ -2132,7 +2132,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         """Fetch saved prediction results from BOATERS and evaluate available races."""
         if not self._db_available:
             return {"fetched": 0, "evaluated": 0, "source": "BOATERS", "error": "database_unavailable"}
-        max_refresh = max(1, min(int(limit), 50))
+        max_refresh = max(1, min(int(limit), 200))
         if race_date is not None:
             if not re.fullmatch(r"^\d{8}$", str(race_date)):
                 raise ValueError("日付はYYYYMMDD形式で指定してください。")
@@ -2162,13 +2162,22 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         http_error_samples = []
         missing_slug_samples = []
         self._boaters_result_refresh_status = {"running": True, "date": race_date, "diagnostics": diagnostics,
-                                               "errors": [], "updated_at": datetime.now(ZoneInfo("Asia/Tokyo")).isoformat()}
+                                               "errors": [], "processed": 0, "total": len(rows),
+                                               "current_race": None, "progress_percent": 0,
+                                               "updated_at": datetime.now(ZoneInfo("Asia/Tokyo")).isoformat()}
         errors = []
         today = datetime.now(ZoneInfo("Asia/Tokyo")).strftime("%Y%m%d")
         progress_cache = {}
         async with httpx.AsyncClient(timeout=15.0, follow_redirects=True,
                                      headers={"User-Agent": "Mozilla/5.0 (compatible; BOATAI/1.0)"}) as client:
-            for race_date, venue_code, race_no in rows:
+            for row_index, (race_date, venue_code, race_no) in enumerate(rows, start=1):
+                self._boaters_result_refresh_status.update({
+                    "processed": row_index,
+                    "total": len(rows),
+                    "current_race": f"{race_date}-{venue_code}-{race_no}R",
+                    "progress_percent": int(row_index / max(1, len(rows)) * 100),
+                    "updated_at": datetime.now(ZoneInfo("Asia/Tokyo")).isoformat(),
+                })
                 if attempted >= max_refresh:
                     break
                 try:
