@@ -4056,6 +4056,35 @@ function renderDailyAuditDashboard(data,selectedDate){
   box.append(small,strong);cardWrap.append(box);
  });
  root.append(cardWrap);
+ const quickNav=document.createElement('nav');quickNav.setAttribute('aria-label','検証画面のクイック移動');quickNav.style.cssText='display:flex;gap:7px;overflow-x:auto;padding:2px 0 10px;margin:0 0 8px;-webkit-overflow-scrolling:touch';
+ const quickTargets=[['的中一覧','auditHits'],['万舟','auditJackpots'],['未照合','auditPending'],['場別照合','auditVenueStatus']];
+ quickTargets.forEach(([label,id])=>{const button=document.createElement('button');button.type='button';button.textContent=label;button.style.cssText='flex:0 0 auto;padding:9px 13px;border:1px solid #cbd5e1;border-radius:999px;background:#eef2f7;color:#244477;font-size:12px;font-weight:800';button.addEventListener('click',()=>document.getElementById(id)?.scrollIntoView({behavior:'smooth',block:'start'}));quickNav.append(button)});
+ root.append(quickNav);
+ const progressPanel=document.createElement('section');progressPanel.style.cssText='padding:12px;border:1px solid #dbe3ef;border-radius:12px;background:#f8fafc;margin:0 0 14px';
+ const progressTitle=document.createElement('strong');progressTitle.textContent='自動取得・保存状況';progressTitle.style.cssText='display:block;font-size:14px;color:#1e3a5f;margin-bottom:8px';progressPanel.append(progressTitle);
+ const progressStatus=document.createElement('div');progressStatus.textContent='サーバー状況を確認中…';progressStatus.style.cssText='font-size:12px;color:#64748b;margin-bottom:9px';progressPanel.append(progressStatus);
+ const progressRows=document.createElement('div');progressRows.style.cssText='display:grid;gap:9px';
+ const addProgressRow=(label,count,percent)=>{const wrap=document.createElement('div');const top=document.createElement('div');top.style.cssText='display:flex;justify-content:space-between;gap:8px;font-size:12px;color:#334155;margin-bottom:4px';const name=document.createElement('strong');name.textContent=label;const value=document.createElement('span');value.textContent=count+' ／ '+(percent===null?'—':percent+'%');top.append(name,value);const track=document.createElement('div');track.style.cssText='height:7px;border-radius:999px;background:#e2e8f0;overflow:hidden';const bar=document.createElement('div');bar.style.cssText='height:100%;width:'+(percent===null?0:percent)+'%;border-radius:999px;background:#315dcc';track.append(bar);wrap.append(top,track);progressRows.append(wrap)};
+ addProgressRow('AI予想の保存','—',null);addProgressRow('結果データの保存','—',null);addProgressRow('結果照合','—',null);progressPanel.append(progressRows);
+ const oddsStatusLine=document.createElement('div');oddsStatusLine.style.cssText='font-size:11px;color:#64748b;margin-top:9px';oddsStatusLine.textContent='オッズ保存：確認中';progressPanel.append(oddsStatusLine);root.append(progressPanel);
+ (async()=>{try{
+  const day=String(selectedDate||localDateString()).replaceAll('-','');
+  const response=await fetch('/api/auto-prediction/status?date='+encodeURIComponent(day),{cache:'no-store'});
+  if(!response.ok)throw new Error('HTTP '+response.status);
+  const status=await response.json(),daily=status.daily_database_counts||{},coverage=status.daily_data_coverage||{};
+  const predictions=Number(daily.predictions_saved??status.predictions_saved??savedCount)||0;
+  const results=Number(daily.results_saved??coverage.results??0)||0;
+  const evaluations=Number(daily.evaluated??coverage.evaluations??evaluated.length)||0;
+  const ratio=(n,d)=>d>0?Math.max(0,Math.min(100,Math.round(n/d*100))):null;
+  const rows=progressRows.children;
+  const update=(index,count,pct)=>{const row=rows[index];if(!row)return;row.querySelector('span').textContent=count+' ／ '+(pct===null?'—':pct+'%');row.querySelector('div div').style.width=(pct===null?0:pct)+'%'};
+  update(0,predictions+'件',ratio(predictions,Number(status.race_items_seen)||predictions));
+  update(1,results+'件',ratio(results,predictions));
+  update(2,evaluations+'件',ratio(evaluations,results||predictions));
+  const last=status.last_scan_at?new Date(status.last_scan_at).toLocaleString('ja-JP',{timeZone:'Asia/Tokyo'}):'最終巡回時刻未取得';
+  progressStatus.textContent=(status.running?'自動巡回中':'最終巡回：'+last)+' ／ 開催場 '+(status.venues_checked??'—')+'/24';
+  oddsStatusLine.textContent='オッズ保存：'+Number(coverage.odds_snapshots||0)+'件 ／ 未照合：'+Number(daily.awaiting_evaluation??Math.max(0,predictions-evaluations))+'件';
+ }catch(error){progressStatus.textContent='自動取得状況を取得できませんでした（'+error.message+'）。予想・照合の集計表示は利用できます。';}})();
  const venueMap=venueNames;
  const groups=new Map();
  const actualTrifecta=item=>{
@@ -4090,7 +4119,7 @@ function renderDailyAuditDashboard(data,selectedDate){
   const resultOdds=actualTrifecta(item);if(resultOdds)row.resultOdds.push(resultOdds.odds);
   groups.set(key,row);
  });
- const heading=document.createElement('h3');heading.textContent='競艇場別成績';heading.style.margin='8px 0';root.append(heading);
+ const heading=document.createElement('h3');heading.textContent='競艇場別成績';heading.style.margin='8px 0';heading.id='auditVenueStats';root.append(heading);
  const table=document.createElement('div');table.style.cssText='display:block;width:100%;max-width:100%;overflow-x:auto;overflow-y:visible;-webkit-overflow-scrolling:touch;touch-action:auto;overscroll-behavior-x:contain;border:1px solid #dbe3ef;border-radius:12px';
  const tbl=document.createElement('table');tbl.style.cssText='width:max-content;min-width:720px;border-collapse:collapse;font-size:13px;white-space:nowrap';
  const thead=document.createElement('thead'),trh=document.createElement('tr');
@@ -4105,7 +4134,7 @@ function renderDailyAuditDashboard(data,selectedDate){
   tbody.append(tr);
  });
  if(!groups.size){const tr=document.createElement('tr'),td=document.createElement('td');td.colSpan=6;td.textContent='この日の照合済みレースはまだありません。';td.style.cssText='padding:14px;text-align:center;color:#64748b';tr.append(td);tbody.append(tr)}
- tbl.append(tbody);table.append(tbl);root.append(table);
+ tbl.append(tbody);table.append(tbl);const venueStatsDetails=document.createElement('details');venueStatsDetails.style.cssText='margin:0 0 12px;border:1px solid #dbe3ef;border-radius:12px;background:#f8fafc;padding:9px 11px';const venueStatsSummary=document.createElement('summary');venueStatsSummary.textContent='競艇場別成績を表示（'+groups.size+'場）';venueStatsSummary.style.cssText='cursor:pointer;font-weight:800;color:#244477;padding:3px 0';venueStatsDetails.append(venueStatsSummary,table);root.append(venueStatsDetails);
  const featureHeading=document.createElement('h3');featureHeading.textContent='AI予想の弱点分析';featureHeading.style.margin='16px 0 8px';root.append(featureHeading);
  const featurePanel=document.createElement('div');featurePanel.style.cssText='padding:12px;border:1px solid #dbe3ef;border-radius:12px;background:#f8fafc;margin-bottom:14px';
  const featureLines=typeof featureSignalLines==='function'?featureSignalLines(items):['分析関数を利用できません。'];
@@ -4126,7 +4155,7 @@ function renderDailyAuditDashboard(data,selectedDate){
  featureDetails.append(featureSummary,featureText);featurePanel.append(featureDetails);
  const featureNote=document.createElement('p');featureNote.textContent='照合済みレースに保存された6艇の予想時点データを比較します。展示タイム・STなどの入力が不足する場合は集計対象外です。少数データは参考値であり、AIの重みは自動変更しません。';featureNote.style.cssText='font-size:12px;color:#64748b;line-height:1.5;margin:10px 0 0';featurePanel.append(featureNote);root.append(featurePanel);
  const aiHitRows=evaluated.map(item=>({item,payout:actualTrifecta(item)})).filter(x=>x.item.rideside_hit===true);
- const hitHeading=document.createElement('h3');hitHeading.textContent='AI予想 的中一覧';hitHeading.style.margin='16px 0 8px';root.append(hitHeading);
+ const hitHeading=document.createElement('h3');hitHeading.textContent='AI予想 的中一覧';hitHeading.style.margin='16px 0 8px';hitHeading.id='auditHits';root.append(hitHeading);
  const hitNote=document.createElement('p');hitNote.textContent='的中レースだけをまとめています。開くと10件ずつ確認できます。';hitNote.style.cssText='font-size:12px;color:#64748b;margin:0 0 8px';root.append(hitNote);
  const hitDetails=document.createElement('details');hitDetails.style.cssText='margin:8px 0 14px;border:1px solid #bbebcc;border-radius:12px;background:#f0fdf4;padding:10px 12px';
  const hitSummary=document.createElement('summary');hitSummary.textContent='的中したレースを見る　'+aiHitRows.length+'件';hitSummary.style.cssText='cursor:pointer;font-weight:800;color:#166534;line-height:1.5;padding:3px 0';
@@ -4153,7 +4182,7 @@ function renderDailyAuditDashboard(data,selectedDate){
  };
  hitDetails.append(hitSummary,hitList);root.append(hitDetails);renderHitPage();
  const manboats=evaluated.map(item=>({item,payout:actualTrifecta(item)})).filter(x=>x.payout&&x.payout.payout>=10000).sort((a,b)=>b.payout.payout-a.payout.payout);
- const manboatHeading=document.createElement('h3');manboatHeading.textContent='万舟一覧';manboatHeading.style.margin='16px 0 8px';root.append(manboatHeading);
+ const manboatHeading=document.createElement('h3');manboatHeading.textContent='万舟一覧';manboatHeading.style.margin='16px 0 8px';manboatHeading.id='auditJackpots';root.append(manboatHeading);
  const manboatNote=document.createElement('p');manboatNote.textContent='照合済みレースのうち、3連単払戻金が10,000円以上の結果を表示します。';manboatNote.style.cssText='font-size:12px;color:#64748b;margin:0 0 8px';root.append(manboatNote);
  const aiJackpots=manboats.filter(x=>x.item.rideside_hit===true);
  const allJackpotList=document.createElement('div');allJackpotList.style.cssText='display:grid;gap:7px;margin:10px 0 12px';
@@ -4186,7 +4215,7 @@ function renderDailyAuditDashboard(data,selectedDate){
  allTab.addEventListener('click',showAllJackpots);aiTab.addEventListener('click',showAiJackpots);
  tabs.append(allTab,aiTab);manboatDetails.append(manboatSummary,tabs,allPane,aiPane);root.append(manboatDetails);
  const pendingItems=items.filter(item=>item.state!=='evaluated'&&item.state!=='not_started');
- const pendingHeading=document.createElement('h3');pendingHeading.textContent='未照合レース一覧（'+pendingItems.length+'件）';pendingHeading.style.margin='16px 0 8px';root.append(pendingHeading);
+ const pendingHeading=document.createElement('h3');pendingHeading.textContent='未照合レース一覧（'+pendingItems.length+'件）';pendingHeading.style.margin='16px 0 8px';pendingHeading.id='auditPending';root.append(pendingHeading);
  const pendingNote=document.createElement('p');pendingNote.textContent='結果待ち・結果未取得・保存済み照合待ちを分けて表示します。開催前のレースは除外しています。未照合は不的中として扱いません。';pendingNote.style.cssText='font-size:12px;color:#64748b;line-height:1.5;margin:0 0 8px';root.append(pendingNote);
  const pendingDetails=document.createElement('details');
  pendingDetails.style.cssText='margin:8px 0 12px;border:1px solid #dbe3ef;border-radius:12px;background:#f8fafc;padding:10px 12px';
@@ -4195,9 +4224,11 @@ function renderDailyAuditDashboard(data,selectedDate){
  pendingSummary.style.cssText='cursor:pointer;font-weight:800;color:#244477;line-height:1.5';
  const pendingList=document.createElement('div');pendingList.style.cssText='display:grid;gap:7px;margin:10px 0 4px';
  const pendingStateLabel={waiting_result:'結果待ち',result_unavailable:'結果未取得',result_saved_waiting:'保存済み・照合待ち',result_unrecognized:'結果確認中',race_status_unknown:'開催状況確認中',schedule_unknown:'時刻未取得',on_sale:'発売中',in_race:'レース中'};
- let pendingShown=0;
+ const pendingPageSize=10;let pendingPage=0;
+ const pendingPager=document.createElement('div');pendingPager.style.cssText='display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:8px';
  const renderPendingBatch=()=>{
-  const batch=pendingItems.slice(pendingShown,pendingShown+10);
+  pendingList.replaceChildren();
+  const batch=pendingItems.slice(pendingPage*pendingPageSize,(pendingPage+1)*pendingPageSize);
   batch.forEach(item=>{
    const card=document.createElement('div');card.style.cssText='display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center;padding:9px 10px;border:1px solid #dbe3ef;border-radius:10px;background:#fff';
    const left=document.createElement('div');left.style.cssText='min-width:0';
@@ -4208,17 +4239,22 @@ function renderDailyAuditDashboard(data,selectedDate){
    const state=document.createElement('span');state.textContent=pendingStateLabel[item.state]||item.state||'未確定';state.style.cssText='font-size:11px;font-weight:800;color:'+(item.state==='result_saved_waiting'?'#9a5b13':'#b45309')+';text-align:right;max-width:112px;overflow-wrap:anywhere';
    card.append(left,state);pendingList.append(card);
   });
-  pendingShown+=batch.length;
-  morePendingButton.textContent='さらに10件表示（残り'+(pendingItems.length-pendingShown)+'件）';
-  morePendingButton.hidden=pendingShown>=pendingItems.length;
+  pendingPager.replaceChildren();
+  const totalPages=Math.max(1,Math.ceil(pendingItems.length/pendingPageSize));
+  const pageLabel=document.createElement('span');pageLabel.textContent=(pendingPage+1)+' / '+totalPages+'ページ';pageLabel.style.cssText='font-size:12px;color:#64748b';
+  const makePendingPageButton=(label,disabled,change)=>{const button=document.createElement('button');button.type='button';button.textContent=label;button.disabled=disabled;button.style.cssText='padding:8px 12px;border:1px solid #cbd5e1;border-radius:8px;background:#e8eef8;color:#244477;font-weight:800';button.addEventListener('click',()=>{change();renderPendingBatch()});return button};
+  pendingPager.append(makePendingPageButton('前へ',pendingPage===0,()=>pendingPage--),pageLabel,makePendingPageButton('次へ',pendingPage>=totalPages-1,()=>pendingPage++));
+  pendingPager.hidden=pendingItems.length<=pendingPageSize;
+  morePendingButton.hidden=true;
+  if(!pendingPager.hidden)pendingList.append(pendingPager);
  };
  const morePendingButton=document.createElement('button');morePendingButton.type='button';morePendingButton.style.cssText='width:100%;margin-top:8px;padding:11px;border:1px solid #cbd5e1;border-radius:9px;background:#e8eef8;color:#244477;font-weight:800';
  morePendingButton.addEventListener('click',renderPendingBatch);
  if(!pendingItems.length){const empty=document.createElement('div');empty.textContent='未照合レースはありません。';empty.style.cssText='padding:12px;border:1px solid #bbdfc7;border-radius:10px;background:#f0fdf4;color:#166534;font-size:13px';pendingList.append(empty);morePendingButton.hidden=true;}
  else renderPendingBatch();
- pendingDetails.append(pendingSummary,pendingList,morePendingButton);
+ pendingDetails.append(pendingSummary,pendingList);
  root.append(pendingDetails);
- const detailHeading=document.createElement('h3');detailHeading.textContent='競艇場別・全レース照合状況';detailHeading.style.margin='14px 0 8px';root.append(detailHeading);
+ const detailHeading=document.createElement('h3');detailHeading.textContent='競艇場別・全レース照合状況';detailHeading.style.margin='14px 0 8px';detailHeading.id='auditVenueStatus';root.append(detailHeading);
  const list=document.createElement('div');list.className='audit-venue-list';
  const venueGroups=new Map();
  items.sort((a,b)=>Number(a.venue_code)-Number(b.venue_code)||Number(a.race_no)-Number(b.race_no)).forEach(item=>{
