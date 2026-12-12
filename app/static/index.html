@@ -2155,6 +2155,57 @@ body .wrap .exhibition-graphic{
  }
 }
 
+
+/* KRESTIVA AI readability fix v2 — nested light cards inside dark panels */
+body .wrap .head-evidence [style*="background:#fff"],
+body .wrap .head-evidence [style*="background: #fff"],
+body .wrap .head-evidence [style*="background:#f8fafc"],
+body .wrap .head-evidence [style*="background: #f8fafc"]{
+ background:#f5f8fc!important;color:#142b46!important;border-color:#c7d5e5!important;
+}
+body .wrap .head-evidence [style*="background:#fff"] *,
+body .wrap .head-evidence [style*="background: #fff"] *,
+body .wrap .head-evidence [style*="background:#f8fafc"] *,
+body .wrap .head-evidence [style*="background: #f8fafc"] *{color:#142b46!important}
+body .wrap .head-evidence [style*="background:#fff"] strong,
+body .wrap .head-evidence [style*="background: #fff"] strong,
+body .wrap .head-evidence [style*="background:#f8fafc"] strong,
+body .wrap .head-evidence [style*="background: #f8fafc"] strong{
+ color:#102a4a!important;font-weight:850!important
+}
+body .wrap .head-evidence [style*="background:#fff"] p,
+body .wrap .head-evidence [style*="background: #fff"] p,
+body .wrap .head-evidence [style*="background:#f8fafc"] p,
+body .wrap .head-evidence [style*="background: #f8fafc"] p{
+ color:#334b66!important;line-height:1.6!important
+}
+body .wrap .head-evidence .head-evidence-card{
+ background:#f5f8fc!important;color:#142b46!important;border:1px solid #c7d5e5!important;
+ border-radius:11px!important;padding:12px!important;margin:9px 0!important
+}
+body .wrap .head-evidence .head-evidence-card strong{color:#102a4a!important;font-size:14px!important}
+body .wrap .head-evidence .head-evidence-card p{color:#334b66!important;font-size:13px!important;line-height:1.65!important}
+body .wrap .head-evidence .result-status{font-size:15px!important}
+@media(max-width:600px){
+ body .wrap .head-evidence [style*="background:#fff"],
+ body .wrap .head-evidence [style*="background: #fff"],
+ body .wrap .head-evidence [style*="background:#f8fafc"],
+ body .wrap .head-evidence [style*="background: #f8fafc"]{
+  padding:12px!important;min-width:0;overflow-wrap:anywhere
+ }
+ body .wrap .head-evidence [style*="background:#fff"] *,
+ body .wrap .head-evidence [style*="background: #fff"] *,
+ body .wrap .head-evidence [style*="background:#f8fafc"] *,
+ body .wrap .head-evidence [style*="background: #f8fafc"] *{
+  font-size:14px!important;line-height:1.55!important
+ }
+ body .wrap .head-evidence [style*="background:#fff"] strong,
+ body .wrap .head-evidence [style*="background: #fff"] strong,
+ body .wrap .head-evidence [style*="background:#f8fafc"] strong,
+ body .wrap .head-evidence [style*="background: #f8fafc"] strong{font-size:15px!important}
+ body .wrap .head-evidence .head-evidence-card{padding:12px!important}
+}
+
 </style></head>
 <body><div id="appBootOverlay" role="status" aria-live="polite"><div class="boot-card"><div class="boot-mark">KRESTIVA AI</div><div class="boot-spinner" aria-hidden="true"></div><div id="appBootMessage" class="boot-message">画面を準備しています。レース情報を読み込んでいます…</div></div></div><div id="bootDiagnostic" hidden aria-hidden="true"></div><div class="wrap">
 <div class="card brand-card"><div class="brand-lockup" aria-label="KRESTIVA AI"><svg class="brand-mark" viewBox="0 0 1000 470" role="img" aria-label="KRESTIVA AI 横長ロゴ。ゴールドのKと競艇ボート">
