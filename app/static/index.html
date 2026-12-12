@@ -707,7 +707,7 @@ body.venue-picker-open{overflow:hidden}
 <path d="M620 183 Q655 135 720 137 Q757 139 780 175 L758 205 L706 211 L666 232 L613 219 Z" fill="url(#gold)" stroke="#fff0c3" stroke-width="3"/><path d="M700 153 Q701 111 744 104 Q786 103 798 145 L788 185 L756 201 L720 184 Z" fill="url(#gold)" stroke="#fff5d9" stroke-width="3"/><path d="M723 121 Q754 106 782 136" fill="none" stroke="#fff9e8" stroke-width="5" stroke-linecap="round"/><path d="M656 201 L625 235 L592 239" fill="none" stroke="#c99a4e" stroke-width="15" stroke-linecap="round"/>
 <path d="M500 250 Q610 208 735 211 L900 235 L955 256 L913 278 Q790 304 655 292 L540 275 Z" fill="url(#silver)" stroke="#fff" stroke-width="5"/><path d="M538 251 Q680 222 850 247" fill="none" stroke="#fff" stroke-width="4"/><path d="M545 276 Q730 314 914 279" fill="none" stroke="#71859d" stroke-width="3"/><path d="M612 287 Q485 330 365 316 M642 300 Q530 355 410 348 M700 305 Q590 371 495 366" fill="none" stroke="url(#water)" stroke-width="9" stroke-linecap="round"/><path d="M575 227 Q540 200 520 219 M558 244 Q523 228 500 243" fill="none" stroke="#f6fbff" stroke-width="5" stroke-linecap="round"/><g fill="#fff"><circle cx="523" cy="198" r="4"/><circle cx="500" cy="214" r="3"/><circle cx="482" cy="235" r="2.5"/><circle cx="545" cy="205" r="2"/></g><path d="M90 385 H910" stroke="#b58a47" stroke-width="2" opacity=".65"/><text x="500" y="435" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-size="76" font-weight="bold" letter-spacing="8" fill="url(#gold)">KRESTIVA <tspan fill="#e7edf7">AI</tspan></text></svg></div><p class="muted">全国24場・全12R対応 / ボートレース予想支援</p><details class="brand-data-details"><summary>データについて</summary><div class="brand-data-body"><div class="status">当日データは非公式APIから取得します。更新遅延・欠損があるため、必ず公式情報と照合してください。</div><p class="muted">データ提供：<a href="https://boatraceopenapi.github.io/" target="_blank" rel="noopener">Boatrace Open API（非公式）</a></p><p class="muted">当地勝率・ボート2連率も出走表から取得。選手個人のコース別成績は別途取得が必要です。</p></div></details></div>
 <nav class="main-tabs" aria-label="画面切り替え"><button type="button" class="main-tab active" data-tab="home" onclick="switchMainTab('home')">ホーム</button><button type="button" class="main-tab" data-tab="race" onclick="switchMainTab('race')">レース</button><button type="button" class="main-tab" data-tab="ai" onclick="switchMainTab('ai')">AI予想</button><button type="button" class="main-tab" data-tab="odds" onclick="switchMainTab('odds')">オッズ</button><button type="button" class="main-tab" data-tab="audit" onclick="switchMainTab('audit')">検証</button><button type="button" class="main-tab" data-tab="funds" onclick="switchMainTab(&quot;funds&quot;)">資金配分</button><button type="button" class="main-tab" data-tab="analysis" onclick="switchMainTab(&quot;analysis&quot;)">AI分析</button></nav>
-<section class="card" data-panel="analysis" hidden><div class="dashboard-hero"><h2>KRESTIVA AI 分析</h2><p>保存済み予想と結果照合データから、AIの成績を数字で確認します。</p></div><div class="dashboard-head"><div><h2 style="margin:0">全期間の成績</h2><p class="muted" style="margin:3px 0 0">結果照合済みレースのみを的中率の分母にします。</p></div><button type="button" class="secondary" id="aiAnalysisRefresh" onclick="loadAiAnalysis()">成績を更新</button></div><div class="dashboard-kpis"><div class="dashboard-kpi"><small>AI予想保存</small><strong id="analysisPredictions">—</strong></div><div class="dashboard-kpi"><small>結果照合</small><strong id="analysisEvaluated">—</strong></div><div class="dashboard-kpi"><small>頭候補内的中率</small><strong id="analysisCandidateRate">—</strong></div><div class="dashboard-kpi"><small>RIDE SIDE 3連単的中率</small><strong id="analysisRideRate">—</strong></div></div><h3>成績グラフ</h3><div class="analysis-chart-grid"><section class="analysis-chart-card"><h3>競艇場別 RIDE SIDE的中率</h3><p class="muted">照合件数で3段階に分離。的中率だけで順位を誤認しない表示です。</p><h4>30レース以上｜比較的安定した評価</h4><div id="analysisVenueStrongChart" class="analysis-bars"></div><h4>10〜29レース｜暫定ランキング</h4><div id="analysisVenueMidChart" class="analysis-bars"></div><h4>10レース未満｜参考値（順位評価から分離）</h4><div id="analysisVenueSmallChart" class="analysis-bars"></div></section><section class="analysis-chart-card"><h3>頭候補・艇番別的中率</h3><p class="muted">その艇が頭候補に選ばれたレースを分母に集計。</p><div id="analysisBoatChart" class="analysis-bars"></div></section><section class="analysis-chart-card"><h3>合成オッズ区分別 RIDE SIDE的中率</h3><p class="muted">保存された合成オッズ区分ごとの照合成績です。</p><div id="analysisOddsChart" class="analysis-bars"></div></section></div><h3>成績の内訳</h3><pre id="aiAnalysisDetails" style="white-space:pre-wrap;overflow-wrap:anywhere;background:#f8fafc;color:#172033;border:1px solid #dbe3ef;line-height:1.65;padding:12px">「成績を更新」を押すと、保存済みデータを集計します。</pre><p class="muted">注意：これは保存済み予想の検証成績です。実購入の回収率・収支とは別です。少数レースの成績は参考値として確認してください。</p><button type="button" class="secondary" onclick="switchMainTab(&quot;audit&quot;)">詳細検証・AI比較へ</button></section>
+<section class="card" data-panel="analysis" hidden><div class="dashboard-hero"><h2>KRESTIVA AI 分析</h2><p>保存済み予想と結果照合データから、AIの成績を数字で確認します。</p></div><div class="dashboard-head"><div><h2 style="margin:0">全期間の成績</h2><p class="muted" style="margin:3px 0 0">結果照合済みレースのみを的中率の分母にします。</p></div><button type="button" class="secondary" id="aiAnalysisRefresh" onclick="loadAiAnalysis()">成績を更新</button></div><div class="dashboard-kpis"><div class="dashboard-kpi"><small>AI予想保存</small><strong id="analysisPredictions">—</strong></div><div class="dashboard-kpi"><small>結果照合</small><strong id="analysisEvaluated">—</strong></div><div class="dashboard-kpi"><small>頭候補内的中率</small><strong id="analysisCandidateRate">—</strong></div><div class="dashboard-kpi"><small>RIDE SIDE 3連単的中率</small><strong id="analysisRideRate">—</strong></div></div><h3>成績グラフ</h3><div class="analysis-chart-grid"><section class="analysis-chart-card"><h3>競艇場別 RIDE SIDE的中率</h3><p class="muted">照合件数で3段階に分離。的中率だけで順位を誤認しない表示です。</p><h4>30レース以上｜比較的安定した評価</h4><div id="analysisVenueStrongChart" class="analysis-bars"></div><h4>10〜29レース｜暫定ランキング</h4><div id="analysisVenueMidChart" class="analysis-bars"></div><h4>10レース未満｜参考値（順位評価から分離）</h4><div id="analysisVenueSmallChart" class="analysis-bars"></div></section><section class="analysis-chart-card"><h3>頭候補・艇番別的中率</h3><p class="muted">その艇が頭候補に選ばれたレースを分母に集計。</p><div id="analysisBoatChart" class="analysis-bars"></div></section><section class="analysis-chart-card"><h3>合成オッズ区分別 RIDE SIDE的中率</h3><p class="muted">保存された合成オッズ区分ごとの照合成績です。</p><div id="analysisOddsChart" class="analysis-bars"></div></section></div><h3>実購入の収支・回収率</h3><p class="muted">結果確定済みの実購入記録だけを集計。テスト記録・未精算レースは除外します。</p><div class="dashboard-kpis"><div class="dashboard-kpi"><small>精算済み実購入</small><strong id="analysisFundSettled">—</strong></div><div class="dashboard-kpi"><small>購入総額</small><strong id="analysisFundStake">—</strong></div><div class="dashboard-kpi"><small>払戻総額</small><strong id="analysisFundPayout">—</strong></div><div class="dashboard-kpi"><small>実購入回収率</small><strong id="analysisFundRoi">—</strong></div></div><div class="analysis-chart-grid"><section class="analysis-chart-card"><h3>競艇場別・実購入回収率</h3><pre id="analysisFundVenue" style="white-space:pre-wrap;overflow-wrap:anywhere"></pre></section><section class="analysis-chart-card"><h3>月別・AI精度と実購入収支</h3><pre id="analysisMonthlyReport" style="white-space:pre-wrap;overflow-wrap:anywhere"></pre></section></div><h3>成績の内訳</h3><pre id="aiAnalysisDetails" style="white-space:pre-wrap;overflow-wrap:anywhere;background:#f8fafc;color:#172033;border:1px solid #dbe3ef;line-height:1.65;padding:12px">「成績を更新」を押すと、保存済みデータを集計します。</pre><p class="muted">注意：これは保存済み予想の検証成績です。実購入の回収率・収支とは別です。少数レースの成績は参考値として確認してください。</p><button type="button" class="secondary" onclick="switchMainTab(&quot;audit&quot;)">詳細検証・AI比較へ</button></section>
 <section class="card" data-panel="home" id="homeDashboard">
  <div class="dashboard-hero"><h2>KRESTIVA AI Dashboard</h2><p>全国24場・全12Rを対象に、予想・オッズ・結果の状況をまとめて確認。</p></div>
  <div class="dashboard-head"><div><h2 style="margin:0">本日の全体状況</h2><p class="muted" id="dashboardDate" style="margin:3px 0 0">データを読み込み中…</p></div><button type="button" class="secondary" id="dashboardRefreshButton" onclick="loadHomeDashboard(true)">状況を更新</button></div>
@@ -5105,8 +5105,53 @@ async function loadAiAnalysis(){
   ];
   details.textContent=lines.join('\n');
   renderAiAnalysisCharts(data);
+  await loadAiAnalysisFunds(data);
  }catch(error){details.textContent='AI分析を取得できません：'+(error?.message||String(error));}
  finally{if(button){button.disabled=false;button.textContent='成績を更新';}}
+}
+async function loadAiAnalysisFunds(predictionData){
+ const set=(id,value)=>{const el=document.getElementById(id);if(el)el.textContent=value;};
+ const yen=value=>Number(value||0).toLocaleString('ja-JP')+'円';
+ const pct=value=>value==null?'—':Number(value).toFixed(1)+'%';
+ const venueNames={1:'桐生',2:'戸田',3:'江戸川',4:'平和島',5:'多摩川',6:'浜名湖',7:'蒲郡',8:'常滑',9:'津',10:'三国',11:'びわこ',12:'住之江',13:'尼崎',14:'鳴門',15:'丸亀',16:'児島',17:'宮島',18:'徳山',19:'下関',20:'若松',21:'芦屋',22:'福岡',23:'唐津',24:'大村'};
+ const venueEl=document.getElementById('analysisFundVenue');
+ const monthlyEl=document.getElementById('analysisMonthlyReport');
+ if(venueEl)venueEl.textContent='実購入の収支を集計中…';
+ if(monthlyEl)monthlyEl.textContent='月別の改善状況を集計中…';
+ try{
+  const response=await fetch('/api/funds/performance',{cache:'no-store'});
+  const fund=await response.json();
+  if(!response.ok)throw new Error(fund.detail||'実購入収支を取得できません');
+  set('analysisFundSettled',Number(fund.settled_records||0).toLocaleString('ja-JP')+'レース');
+  set('analysisFundStake',yen(fund.stake));
+  set('analysisFundPayout',yen(fund.payout));
+  set('analysisFundRoi',pct(fund.roi));
+  const venues=(fund.venue_stats||[]).slice().sort((a,b)=>(b.roi??-Infinity)-(a.roi??-Infinity));
+  if(venueEl)venueEl.textContent=venues.length?venues.map(v=>(venueNames[Number(v.venue_code)]||('場'+v.venue_code))+'：回収率 '+pct(v.roi)+'／収支 '+(Number(v.net)>=0?'+':'')+yen(v.net)+'／精算 '+v.records+'レース').join('\n'):'実購入の精算済みデータがまだありません。購入記録と確定払戻を保存すると表示されます。';
+  const aiMonths=(predictionData.monthly_evaluation_stats||[]).slice().sort((a,b)=>String(b.month).localeCompare(String(a.month)));
+  const fundMonths=(fund.month_stats||[]).slice().sort((a,b)=>String(b.month).localeCompare(String(a.month)));
+  const fm=new Map(fundMonths.map(x=>[String(x.month),x]));
+  const rows=aiMonths.map(x=>({month:String(x.month),ai:x,fund:fm.get(String(x.month))||null}));
+  if(monthlyEl){
+   if(!rows.length)monthlyEl.textContent='月別の結果照合データがまだありません。';
+   else{
+    const lines=rows.map(x=>{
+     const a=x.ai,f=x.fund;
+     return x.month.slice(0,4)+'年'+Number(x.month.slice(4,6))+'月：\n  AI RIDE SIDE '+a.rideside_hits+'/'+a.evaluated_races+'件（'+pct(a.rideside_hit_rate)+'）／頭候補 '+pct(a.head_candidate_hit_rate)+'\n  実購入 '+(f?'回収率 '+pct(f.roi)+'・収支 '+(Number(f.net)>=0?'+':'')+yen(f.net)+'・'+f.records+'レース':'精算済み記録なし');
+    });
+    const eligible=rows.filter(x=>x.fund&&Number(x.fund.records)>0);
+    let comparison='\n\n改善比較：比較できる実購入月がまだ2か月ありません。';
+    if(eligible.length>=2){
+     const newer=eligible[0],older=eligible[1],delta=Number(newer.fund.roi)-Number(older.fund.roi);
+     comparison='\n\n直近2か月の実購入回収率：'+older.month+' '+pct(older.fund.roi)+' → '+newer.month+' '+pct(newer.fund.roi)+'（'+(delta>0?'+':'')+delta.toFixed(1)+'ポイント）。'+(delta>0?'前月より上昇':delta<0?'前月より低下':'前月と同水準')+'。';
+    }
+    monthlyEl.textContent=lines.join('\n\n')+comparison+'\n\n※AI的中率と実購入回収率は別指標です。月ごとの照合件数・精算件数も合わせて判断してください。';
+   }
+  }
+ }catch(error){
+  if(venueEl)venueEl.textContent='実購入収支を取得できません：'+(error?.message||String(error));
+  if(monthlyEl)monthlyEl.textContent='月別レポートを取得できません。';
+ }
 }
 async function loadAllTimePredictionPerformance(){
  const el=document.getElementById('allTimePredictionPerformance');
