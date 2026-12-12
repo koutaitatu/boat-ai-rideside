@@ -1022,47 +1022,52 @@ def analyze(req: AnalyzeRequest):
         judgement = "条件クリア・最終確認へ"
         judgement_reason = "合成オッズの目標を満たしました。展示・ST・進入・直前情報を確認して最終判断してください。"
 
-    # A conservative, rule-based low-combined-odds signal. This is NOT a
-    # probability forecast or an instruction to increase the stake.
+    # Explicit race-level stake classification. This is a transparent checklist,
+    # not a win-probability estimate; the normal race budget is never increased automatically.
     selected_head_ranks = [ranking_position.get(h) for h in req.heads]
     evidence_complete = len(exhibition_values) == 6 and len(st_values) == 6
+    top_selected = next((h for h in req.heads if ranking_position.get(h) == 1), None)
+    top_head_evidence = next((row for row in head_evidence if row["boat"] == top_selected), None)
+    selected_heads_top_two = bool(selected_head_ranks) and all(
+        rank is not None and rank <= 2 for rank in selected_head_ranks
+    )
+    top_head_live_support = bool(top_head_evidence) and (
+        (top_head_evidence.get("exhibition_rank") or 99) <= 2
+        and (top_head_evidence.get("start_rank") or 99) <= 2
+    )
     stake_signal = {
-        "status": "厚張り対象外",
-        "reason": "合成オッズが2.0倍を超えています。",
-        "combined_odds_ceiling": 2.0,
+        "status": "判定保留",
+        "tier": "保留",
+        "reason": "判定に必要なオッズ・展示・STデータを確認しています。",
+        "combined_odds": total,
         "evidence_complete": evidence_complete,
-        "selected_heads_top_two": bool(selected_head_ranks) and all(r is not None and r <= 2 for r in selected_head_ranks),
+        "selected_heads_top_two": selected_heads_top_two,
+        "top_head_live_support": top_head_live_support,
+        "all_odds_complete": bool(priced) and missing_odds == 0,
+        "budget_yen": 5000,
+        "budget_policy": "1レース5,000円を上限の基準とし、厚張り判定だけで予算は増額しません。",
     }
-    if not priced or missing_odds > 0:
-        stake_signal.update(status="判定保留", reason="買い目のオッズが全点そろっていません。")
-    elif total is None:
-        stake_signal.update(status="判定保留", reason="合成オッズを計算できません。")
+    if not priced or missing_odds > 0 or total is None:
+        stake_signal.update(status="判定保留", tier="保留",
+                            reason="買い目全点のオッズがそろっていません。")
     elif total < 1.0:
-        stake_signal.update(status="見送り", reason="合成オッズが1.0倍未満です。全点均等購入を仮定すると払戻総額が購入総額を下回る計算です。")
-    elif total > 2.0:
-        stake_signal.update(status="厚張り対象外", reason="合成オッズが2.0倍を超えています。")
+        stake_signal.update(status="見送り", tier="見送り",
+                            reason="合成オッズが1.0倍未満です。")
     elif not evidence_complete:
-        stake_signal.update(status="厚張り慎重・データ不足", reason="展示タイムまたはSTが6艇分そろっていません。")
-    elif not stake_signal["selected_heads_top_two"]:
-        stake_signal.update(status="厚張り慎重・頭候補要確認", reason="選択した頭候補が暫定総合順位の上位2艇にそろっていません。")
-    elif total < 1.5:
-        stake_signal.update(
-            status="慎重・低配当",
-            tier="1.00〜1.49倍",
-            reason="合成オッズが1.00〜1.49倍です。低配当のため、条件を満たしても厚張り候補にはしません。",
-        )
-    elif total < 1.8:
-        stake_signal.update(
-            status="厚張り検討",
-            tier="1.50〜1.79倍",
-            reason="合成オッズが1.50〜1.79倍です。全点オッズ・展示・ST・頭候補順位の条件を満たしています。過去成績と直前確認が必要です。",
-        )
+        stake_signal.update(status="判定保留", tier="保留",
+                            reason="展示タイム・有効STが各6艇分そろっていません。")
+    elif not selected_heads_top_two:
+        stake_signal.update(status="通常ベット対象外", tier="見送り",
+                            reason="選択した頭候補がAI総合順位の上位2艇にそろっていません。")
+    elif 1.5 <= total <= 2.0 and top_head_live_support:
+        stake_signal.update(status="厚張り候補", tier="S",
+                            reason="全点オッズ取得済み・展示/ST各6艇・選択頭候補がAI上位2艇・AI1位艇が展示/STとも上位2位以内を満たしました。")
+    elif 1.0 <= total <= 2.5:
+        stake_signal.update(status="通常ベット候補", tier="A",
+                            reason="全点オッズと展示/STはそろい、頭候補もAI上位2艇です。厚張り条件の一部を満たしていないため通常扱いです。")
     else:
-        stake_signal.update(
-            status="条件付き検討",
-            tier="1.80〜2.00倍",
-            reason="合成オッズが1.80〜2.00倍です。全点オッズ・展示・ST・頭候補順位の条件を満たしています。過去成績と直前確認が必要です。",
-        )
+        stake_signal.update(status="見送り候補", tier="見送り",
+                            reason="合成オッズが設定した検討範囲（1.00〜2.50倍）外です。")
 
     provider.save_race_prediction(
         req.race, ranking, scenarios, heads=req.heads,
