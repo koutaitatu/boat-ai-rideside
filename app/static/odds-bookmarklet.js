@@ -102,6 +102,22 @@
       var p=new URLSearchParams(location.search);date=p.get("hd");venue=Number(p.get("jcd"));raceNo=Number(p.get("rno"));source="BOAT RACE公式画面（Safari連携）";
       if(!/^\d{8}$/.test(date||"")||!venue||!raceNo){alert("公式画面のURLから日付・競艇場・レース番号を読み取れません。");return;}
     }
+    var krestivaUrl="https://boat-ai-rideside.onrender.com/?tab=odds&date="+encodeURIComponent(date.slice(0,4)+"-"+date.slice(4,6)+"-"+date.slice(6,8))+"&venue="+encodeURIComponent(venue)+"&race="+encodeURIComponent(raceNo);
+    // Open a blank tab synchronously during the bookmarklet tap so Safari allows
+    // the tab; navigate it only after all 120 odds have been accepted and saved.
+    var krestivaAutoTab=null;
+    try{krestivaAutoTab=window.open("about:blank","_blank");}catch(openError){}
+    var krestivaTabNavigated=false;
+    function openKrestivaAfterSave(){
+      if(krestivaTabNavigated)return true;
+      if(!krestivaAutoTab||krestivaAutoTab.closed)return false;
+      try{
+        krestivaAutoTab.location.replace(krestivaUrl);
+        krestivaAutoTab.opener=null;
+        krestivaTabNavigated=true;
+        return true;
+      }catch(navigationError){return false;}
+    }
     var order=[];
     for(var first=1;first<=6;first++)for(var second=1;second<=6;second++)if(second!==first)
       for(var third=1;third<=6;third++)if(third!==first&&third!==second)order.push(first+"-"+second+"-"+third);
@@ -237,7 +253,7 @@
     badge.style.cssText="position:fixed;z-index:2147483647;top:8px;left:8px;right:8px;padding:10px 12px;border-radius:10px;background:#064e3b;color:white;font:14px -apple-system,sans-serif;box-shadow:0 2px 10px #0005";
     badge.textContent="KRESTIVA AI：BOATERSオッズを解析中…";(document.body||document.documentElement).appendChild(badge);
     var appLink=document.createElement("a");
-    appLink.href="https://boat-ai-rideside.onrender.com/?tab=odds&date="+encodeURIComponent(date.slice(0,4)+"-"+date.slice(4,6)+"-"+date.slice(6,8))+"&venue="+encodeURIComponent(venue)+"&race="+encodeURIComponent(raceNo);
+    appLink.href=krestivaUrl;
     appLink.target="_blank";
     appLink.rel="noopener";
     appLink.textContent="KRESTIVA AIを別タブで開く（最新120点を取得してから）";
@@ -391,7 +407,15 @@
 
         sendCurrent(document).then(function(){
       window.__boatAiOddsTimer=setInterval(function(){pollFreshPage();},30000);
-      alert("BOATERSの120点をKRESTIVA AIへ送信しました。資金配分へ移るときは「戻る」ではなく、画面上部の「KRESTIVA AIを別タブで開く」を押してください。BOATERSのタブを残したままKRESTIVA AIを別タブで開けます。30秒ごとの確認はBOATERSタブが動作している間だけです。iPhone Safariがバックグラウンドのタブを休止すると更新も止まる場合があります。Safariを閉じたりBOATERSタブを移動すると停止します。投票直前は更新時刻と公式オッズを確認してください。");
+      if(openKrestivaAfterSave()){
+        appLink.textContent="KRESTIVA AIを別タブで自動で開きました";
+        appLink.style.background="#16a34a";
+        appLink.style.color="#ffffff";
+        badge.textContent="KRESTIVA AI：120/120点送信・DB保存確認済み。別タブを開きました。";
+        alert("最新120/120点を送信・保存しました。KRESTIVA AIを別タブで自動的に開きました。BOATERSタブは残しておいてください。30秒ごとの更新はBOATERSタブが動作中の場合のみ続きます。");
+      }else{
+        alert("最新120/120点を送信しました。Safariが自動タブを許可しなかったため、画面上部の黄色い「KRESTIVA AIを別タブで開く」ボタンを押してください。");
+      }
     }).catch(function(e){
       badge.textContent="KRESTIVA AI：送信開始できません "+e.message;
       alert("オッズ取込失敗："+e.message);
