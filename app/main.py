@@ -1324,7 +1324,7 @@ def analyze(req: AnalyzeRequest):
     # Unified ticket ranking: combine all selected-head tickets with the 1-escape scenario.
     # This is a relative AI ranking, not a probability or guarantee.
     unified_tickets = {}
-    inside_ticket_set = {row["ticket"] for row in inside_escape_candidates}
+    inside_ticket_set = set(inside_escape_candidates)
     unified_odds = {**odds_by_ticket, **inside_escape_priced}
     regular_ticket_set = set(candidates)
     for ticket in sorted(regular_ticket_set | inside_ticket_set):
