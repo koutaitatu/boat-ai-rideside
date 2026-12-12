@@ -2527,7 +2527,7 @@ _boaters_audit_repair_status = {"running": False, "last_run": None}
 _boaters_audit_repair_task = None
 
 async def _run_boaters_audit_repair(limit: int, race_date: str | None):
-    """Refresh saved prediction results from BOATERS only; never substitute another source."""
+    """Refresh saved predictions from the daily result feed, then BOATERS HTML as fallback."""
     global _boaters_audit_repair_status, _boaters_audit_repair_task
     started_at = datetime.now(_AUTO_TZ).isoformat(timespec="seconds")
     _boaters_audit_repair_status = {
@@ -2535,15 +2535,15 @@ async def _run_boaters_audit_repair(limit: int, race_date: str | None):
         "started_at": started_at, "boaters": None, "official": None, "error": None,
     }
     try:
-        # BOATERS is the sole accepted source for result verification.
-        # If its page is blocked, unpublished, or cannot be parsed, leave the race pending.
+        # Prefer the maintained daily result JSON feed; fall back to BOATERS HTML.
+        # Only a parsed finish order is saved, and unavailable races remain pending.
         boaters_result = await provider.refresh_boaters_results(min(limit, 200), race_date)
         _boaters_audit_repair_status = {
             "running": False, "stage": "finished", "date": race_date,
             "started_at": started_at,
             "finished_at": datetime.now(_AUTO_TZ).isoformat(timespec="seconds"),
             "boaters": boaters_result, "official": None, "error": None,
-            "source_policy": "BOATERS_ONLY",
+            "source_policy": "RESULT_FEED_THEN_BOATERS",
         }
     except Exception as exc:
         logger.exception("BOATERS_AUDIT_REPAIR_FAILED date=%s", race_date)
