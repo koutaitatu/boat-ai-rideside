@@ -2821,6 +2821,21 @@ function addAiPredictionToMemo(data){
  const button=document.querySelector('.ai-memo-action button');
  if(button)button.textContent='買い目メモに追加済み（'+all[key].length+'点）';
 }
+function addUnifiedGroupToMemo(groupKey){
+ const d=lastRideSideFundData||{},groups=d.unified_ticket_ranking||{};
+ const rows=Array.isArray(groups[groupKey])?groups[groupKey]:[];
+ if(!rows.length){alert('この区分に追加できる買い目がありません。');return}
+ const merged=new Map(currentOddsMemo().map(item=>[item.ticket,item]));
+ rows.forEach(item=>{
+  const ticket=String(item.ticket||'').replace(/\\s/g,'');
+  if(!/^([1-6])-([1-6])-([1-6])$/.test(ticket))return;
+  const odd=Number(item.odds),old=merged.get(ticket);
+  merged.set(ticket,{...old,ticket,odds:Number.isFinite(odd)&&odd>0?odd:(old?.odds??null),source:'KRESTIVA AI '+groupKey});
+ });
+ const key=currentOddsRaceKey(),all=readOddsMemos();all[key]=[...merged.values()];writeOddsMemos(all);renderOddsMemo();
+ document.getElementById('oddsMemoPanel')?.classList.add('open');
+ alert(rows.length+'点を買い目メモへ追加しました。金額は買い目メモ側で配分できます。');
+}
 function addOddsTicketToMemo(ticket,odds){
  const rows=currentOddsMemo();
  const existing=rows.some(x=>x.ticket===ticket);
@@ -3267,22 +3282,31 @@ function renderAnalysis(data){
  const unified=data.unified_ticket_ranking||{};
  const unifiedTitle=document.createElement('h4');unifiedTitle.textContent='KRESTIVA AI 総合買い目ランキング';stakePanel.append(unifiedTitle);
  const unifiedNote=document.createElement('p');unifiedNote.className='muted';unifiedNote.textContent=unified.note||'通常AIとイン逃げ評価を組み合わせた順位です。';stakePanel.append(unifiedNote);
- const renderUnifiedGroup=(title,items,grade)=>{
-  const heading=document.createElement('h4');heading.textContent=title;stakePanel.append(heading);
-  if(!Array.isArray(items)||!items.length){const empty=document.createElement('p');empty.className='muted';empty.textContent='該当する買い目はありません。';stakePanel.append(empty);return}
-  const list=document.createElement('div');list.className='ticket-list';
+ const renderUnifiedGroup=(title,items,grade,key)=>{
+  const section=document.createElement('section');section.className='unified-tier';
+  section.style.cssText='margin:14px 0;padding:14px;border:1px solid #d8e1ef;border-radius:16px;background:#fff';
+  const heading=document.createElement('h4');heading.textContent=title;heading.style.cssText='margin:0 0 10px;font-size:18px';section.append(heading);
+  if(!Array.isArray(items)||!items.length){const empty=document.createElement('p');empty.className='muted';empty.textContent='該当する買い目はありません。';section.append(empty);stakePanel.append(section);return}
+  const list=document.createElement('div');list.style.cssText='display:grid;grid-template-columns:1fr;gap:8px';
   items.forEach(item=>{
-   const row=document.createElement('div');row.className='ticket-item';
-   const source=Array.isArray(item.sources)?item.sources.join('＋'):'AI統合';
-   const left=document.createElement('strong');left.textContent=item.rank+'位 '+item.ticket+' ／ '+source;
-   const right=document.createElement('span');right.textContent=(item.odds==null?'オッズ未取得':Number(item.odds).toFixed(1)+'倍')+' ／ '+grade;
-   row.append(left,right);list.append(row);
+   const row=document.createElement('div');row.style.cssText='display:grid;grid-template-columns:42px minmax(0,1fr) auto;align-items:center;gap:8px;padding:12px;border:1px solid #e1e7f0;border-radius:12px;background:#f8faff';
+   const rank=document.createElement('span');rank.textContent=item.rank+'位';rank.style.cssText='font-size:14px;font-weight:800;color:#365b9c';
+   const detail=document.createElement('div');detail.style.cssText='min-width:0;display:flex;flex-direction:column;gap:4px';
+   const ticket=document.createElement('strong');ticket.textContent=item.ticket;ticket.style.cssText='font-size:20px;letter-spacing:.04em;line-height:1.25';
+   const source=document.createElement('small');source.textContent=(Array.isArray(item.sources)?item.sources.join(' ＋ '):'AI統合')+' ／ '+grade;source.style.cssText='font-size:12px;color:#64748b';
+   detail.append(ticket,source);
+   const odds=document.createElement('strong');odds.textContent=item.odds==null?'未取得':Number(item.odds).toFixed(1)+'倍';odds.style.cssText='font-size:17px;color:#2454b8;white-space:nowrap';
+   row.append(rank,detail,odds);list.append(row);
   });
-  stakePanel.append(list);
+  section.append(list);
+  const actions=document.createElement('div');actions.style.cssText='display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px';
+  const memo=document.createElement('button');memo.type='button';memo.className='secondary';memo.textContent='買い目メモへ追加';memo.style.cssText='padding:12px 8px;font-size:14px;line-height:1.35';memo.onclick=()=>addUnifiedGroupToMemo(key);
+  const funds=document.createElement('button');funds.type='button';funds.className='secondary';funds.textContent='資金配分に反映';funds.style.cssText='padding:12px 8px;font-size:14px;line-height:1.35';funds.onclick=()=>importRideSideToFunds(key);
+  actions.append(memo,funds);section.append(actions);stakePanel.append(section);
  };
- renderUnifiedGroup('本線トップ6',unified.top_six,'本線');
- renderUnifiedGroup('Aランク（7〜12位）',unified.a_rank,'Aランク');
- renderUnifiedGroup('抑え（13〜18位）',unified.cover,'抑え');
+ renderUnifiedGroup('本線トップ6',unified.top_six,'本線','top_six');
+ renderUnifiedGroup('Aランク（7〜12位）',unified.a_rank,'Aランク','a_rank');
+ renderUnifiedGroup('抑え（13〜18位）',unified.cover,'抑え','cover');
  const unifiedCount=document.createElement('p');unifiedCount.className='muted';unifiedCount.textContent='統合候補 '+Number(unified.candidate_count||0)+'点。オッズ未取得の買い目は順位のみ表示し、資金配分には反映しません。';stakePanel.append(unifiedCount);
  const stakeNote=document.createElement('p');stakeNote.className='muted';stakeNote.textContent='28点全体の合成オッズが1.50倍以下なら、AI買い目優先順位トップ6を選択。6点合計5,000円（上位2点各900円、残り4点各800円）。展示/ST各6艇と全点オッズが必要です。順位は的中確率ではありません。';stakePanel.append(stakeNote);root.append(stakePanel);
  const evidence=Array.isArray(data.head_evidence)?data.head_evidence:[];
@@ -3539,7 +3563,7 @@ function renderLocalBetSummary(){
   el.textContent='【確定済み実績】\n'+format(settledRows)+'\n結果待ち '+pendingRows.length+'件／購入額 '+pendingStake.toLocaleString()+'円（回収率の計算から除外）\n\n【競艇場別・実購入額ベース】\n'+(venueSummary||'記録なし')+'\n\n【合成オッズ区分別】\n'+tiers.map(([name,fn])=>name+'：'+format(settledRows.filter(fn))).join('\n')+'\n\n【最近の記録】\n'+rows.slice().sort((a,b)=>b.date.localeCompare(a.date)).slice(0,10).map(x=>x.date+' '+String(x.venue).padStart(2,'0')+'｜'+(x.venueName||venueNames[x.venue]||'競艇場不明')+' '+x.race+'R｜'+x.stake.toLocaleString()+'円→'+x.payout.toLocaleString()+'円｜'+(x.settled===false?'結果待ち':'確定')+'｜'+(x.odds?x.odds+'倍':'オッズ未記録')).join('\n');
 }
 
-async function importRideSideToFunds(){
+async function importRideSideToFunds(unifiedGroupKey=null){
  const d=lastRideSideFundData;
  if(!d){alert("先にAI予想タブでKRESTIVA AI予想を作成してください。AI予想を作成したタブと同じSafari内で開いてください。");return}
  const selectedDate=(document.getElementById('fundDate')?.value||d.race_date||document.getElementById('raceDate')?.value||localDateString());
@@ -3584,12 +3608,27 @@ async function importRideSideToFunds(){
  const presetTotal=presetRows.reduce((sum,item)=>sum+(Number(item.stake_yen)||0),0);
  const useSixPointPreset=stakeSignal.tier==="S"&&presetRows.length===6&&presetTotal===5000
    &&presetRows.every(item=>item.ticket&&Number.isFinite(Number(item.odds))&&Number(item.odds)>=1&&Number(item.stake_yen)>0);
- const rows=useSixPointPreset?presetRows:(priced.length?priced:candidates);
+ const unifiedGroups=d.unified_ticket_ranking||{};
+ const selectedUnified=unifiedGroupKey&&Array.isArray(unifiedGroups[unifiedGroupKey])?unifiedGroups[unifiedGroupKey]:null;
+ const verifiedOdds=oddsCheck.all_odds&&typeof oddsCheck.all_odds==='object'?oddsCheck.all_odds:(oddsCheck.odds&&typeof oddsCheck.odds==='object'?oddsCheck.odds:{});
+ const rows=selectedUnified
+  ? selectedUnified.filter(item=>item.ticket&&Number(verifiedOdds[item.ticket]??item.odds)>0).map(item=>({...item,odds:Number(verifiedOdds[item.ticket]??item.odds)}))
+  : (useSixPointPreset?presetRows:(priced.length?priced:candidates));
+ if(selectedUnified&&rows.length!==selectedUnified.length){alert('選択した区分のオッズが全点確認できません。未確認の買い目があるため資金配分への反映を中止しました。');return}
  const unique=[...new Map(rows.map(x=>{const ticket=ticketText(x);return [ticket,{ticket,odd:typeof x==="object"?(x.odds??x.odd??x.price):null,amount:useSixPointPreset?Number(x.stake_yen):null}]})).values()].filter(x=>x.ticket);
  if(!unique.length){alert("KRESTIVA AIの買い目がありません。頭候補を選んで予想を作成してください。");return}
+ if(selectedUnified){
+  const budget=5000,each=Math.floor(budget/unique.length/100)*100;let remainder=budget-each*unique.length;
+  unique.forEach((item,index)=>{item.amount=each+(index===0?remainder:0)});
+ }
  document.getElementById("fundRows").innerHTML="";
  if(document.getElementById("fundSettled"))document.getElementById("fundSettled").checked=false;
- unique.forEach(x=>addFundRow(x.ticket,useSixPointPreset?x.amount:"",x.odd));
+ unique.forEach(x=>addFundRow(x.ticket,(selectedUnified||useSixPointPreset)?x.amount:"",x.odd));
+ if(selectedUnified){
+  document.getElementById("fundBudget").value="5000";
+  const signalNode=document.getElementById("fundStakeSignal");
+  if(signalNode)signalNode.textContent="KRESTIVA AI "+(unifiedGroupKey==="top_six"?"本線トップ6":unifiedGroupKey==="a_rank"?"Aランク":"抑え")+"を資金配分へ反映しました。合計5,000円の仮配分です。金額・最新オッズを確認してから保存してください。";
+ }
  if(useSixPointPreset){
    document.getElementById("fundBudget").value="5000";
    document.getElementById("fundOdds").value=Number(stakeSignal.six_ticket_combined_odds).toFixed(2);
