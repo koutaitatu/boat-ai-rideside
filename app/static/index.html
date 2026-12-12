@@ -2411,9 +2411,9 @@ async function loadLive(timeoutMs=75000,forceRefresh=false,silent=false){
     const missing=[];
     if(namedCount!==6) missing.push('選手名 '+namedCount+'/6');
     if(statsCount!==6) missing.push('成績データ '+statsCount+'/6');
-    const rateLines=raceData.boats.map(b=>{const v=boatersEntryRates[b.boat]||{};const fmt=k=>v[k]==null?'—':v[k]+'%';return b.boat+'号艇 全国 '+fmt('national_top2_rate')+'/'+fmt('national_top3_rate')+'｜当地 '+fmt('local_top2_rate')+'/'+fmt('local_top3_rate')+'｜モーター '+fmt('motor_top2_rate')+'/'+fmt('motor_top3_rate')+'｜ボート '+fmt('boat_top2_rate')+'/'+fmt('boat_top3_rate')}).join('\\n');
+    const rateLines=raceData.boats.map(b=>{const v=boatersEntryRates[b.boat]||{};const fmt=k=>v[k]==null?'—':v[k]+'%';return b.boat+'号艇 全国 '+fmt('national_top2_rate')+'/'+fmt('national_top3_rate')+'｜当地 '+fmt('local_top2_rate')+'/'+fmt('local_top3_rate')+'｜モーター '+fmt('motor_top2_rate')+'/'+fmt('motor_top3_rate')+'｜ボート '+fmt('boat_top2_rate')+'/'+fmt('boat_top3_rate')}).join('\n');
     const rateCount=Object.keys(boatersEntryRates).length;
-    if(!silent)result.textContent='取得完了：出走表6艇。選手名 '+namedCount+'/6、成績データ '+statsCount+'/6。'+(missing.length?'\\n不足：'+missing.join('・')+'。データがそろうまでAI自動選定は保留します。':'\\n6艇の選手名・成績を確認しました。')+'\\n連対率データ：'+rateCount+'/6艇\\n'+rateLines+'\\n展示タイム・STは公開後に取得します。3連単オッズは別途取得してください。\\n'+(data.warning||'');
+    if(!silent)result.textContent='取得完了：出走表6艇。選手名 '+namedCount+'/6、成績データ '+statsCount+'/6。'+(missing.length?'\n不足：'+missing.join('・')+'。データがそろうまでAI自動選定は保留します。':'\n6艇の選手名・成績を確認しました。')+'\n連対率データ：'+rateCount+'/6艇\n'+rateLines+'\n展示タイム・STは公開後に取得します。3連単オッズは別途取得してください。\n'+(data.warning||'');
   }catch(e){
     const message=e.name==='AbortError'
       ? '当日データの取得が75秒でタイムアウトしました。公開データ側の応答が遅いため、入力済みデータでAI分析を続けます。'
