@@ -1275,6 +1275,33 @@ def analyze(req: AnalyzeRequest):
         "label": "イン逃げ候補" if all(inside_escape_checks.values()) else ("コース勝率データ未取得" if inside_course_win_rate is None else "イン逃げ条件未達"),
         "note": "1号艇AI順位2位以内・コース勝率50%以上・展示3位以内・有効ST3位以内。コース勝率が未取得の場合は0%とみなさず、データ不足として扱います。厚張り判定とは独立した参考指標です。",
     }
+    # Independent 1号艇逃げシナリオ: rank its own 1-head RIDE SIDE ticket set.
+    inside_escape_candidates = candidate_tickets([1])
+    inside_escape_priced = priced_tickets(inside_escape_candidates, req.odds)
+    inside_escape_priority = []
+    for ticket in inside_escape_candidates:
+        _, second, third = (int(part) for part in ticket.split("-"))
+        inside_escape_priority.append({
+            "ticket": ticket,
+            "priority_score": round(score_by_boat.get(second, 0.0) + score_by_boat.get(third, 0.0), 5),
+            "odds": inside_escape_priced.get(ticket),
+            "odds_available": ticket in inside_escape_priced,
+        })
+    inside_escape_priority.sort(key=lambda item: (-item["priority_score"], item["ticket"]))
+    inside_escape_top_six = [
+        {**row, "rank": index + 1}
+        for index, row in enumerate([row for row in inside_escape_priority if row["odds_available"]][:6])
+    ]
+    inside_escape_combined = (
+        round(combined_odds({row["ticket"]: row["odds"] for row in inside_escape_top_six}), 4)
+        if len(inside_escape_top_six) == 6 else None
+    )
+    inside_escape_signal.update({
+        "top_tickets": inside_escape_top_six,
+        "top_ticket_count": len(inside_escape_top_six),
+        "top_six_combined_odds": inside_escape_combined,
+        "top_six_note": "1号艇1着固定の独立ランキング。2・3着艇のAIスコア合計順で、オッズ取得済みの上位6点を表示。厚張り資金配分とは別枠です。",
+    })
     six_ranked = [
         row for row in ticket_priority
         if row.get("odds_available") and row.get("odds") is not None
