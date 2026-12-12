@@ -4250,8 +4250,8 @@ async function refreshFundOdds(){
      }
      updateFundTotals();
      setFundOddsAutoStatus((closing||historical)
-       ?(completedToday?'終了済みレース：公開結果を確認しました。検証・収支確認モードです。':'終了・過去レースの検証モード：締切時オッズの保存データは'+(closing?'確認できません':'未取得です')+'。')+'買い目に保存済みのオッズと金額は保持しています。取得状況 '+count+'/120点（'+coverage+'%）。投票には使用できません。'
-       :'最新オッズ確認不可：買い目に保存済みのオッズは保持しています（検証用）。取得状況 '+count+'/120点（'+coverage+'%）。投票前はBOATERSで120点を再取得してください。','warn');
+       ?(completedToday?'終了済みレース：公開結果を確認しました。検証・収支確認モードです。':'終了・過去レースの検証モード：締切時オッズの保存データは'+(closing?'確認できません':'未取得です')+'。')+'買い目に保存済みのオッズと金額は保持しています。取得状況 '+count+'/'+expectedCount+'点（'+coverage+'%）。投票には使用できません。'
+       :'最新オッズ確認不可：買い目に保存済みのオッズは保持しています（検証用）。取得状況 '+count+'/'+expectedCount+'点（'+coverage+'%）。投票前はBOATERSの有効オッズを再取得してください。','warn');
      if(count<expectedCount)scheduleFundOddsRetry(count+'/'+expectedCount+'点取得');
      else fundOddsRetryCount=0;
      return false;
@@ -4297,8 +4297,8 @@ async function refreshFundOdds(){
    updateFundTotals();
    const autoReallocated=!closing?runAutoFundTorigami():false;
    const label=closing?'締切時オッズ':'最新オッズ';
-   setFundOddsAutoStatus(label+'反映済み：'+count+'/120点（'+coverage+'%）｜買い目 '+(current.length-missing.length)+'/'+current.length+'点更新'+(missing.length?'｜未取得 '+missing.join('、'):'')+(autoReallocated?'｜予算 '+Math.floor((Number(document.getElementById('fundBudget')?.value)||0)/100)*100+'円で自動再配分済み':'｜購入金額は変更していません。'),missing.length?'warn':'good');
-   if(count<120)scheduleFundOddsRetry(count+'/120点取得');else fundOddsRetryCount=0;
+   setFundOddsAutoStatus(label+'反映済み：'+count+'/'+expectedCount+'点（'+coverage+'%）｜買い目 '+(current.length-missing.length)+'/'+current.length+'点更新'+(missing.length?'｜未取得 '+missing.join('、'):'')+(autoReallocated?'｜予算 '+Math.floor((Number(document.getElementById('fundBudget')?.value)||0)/100)*100+'円で自動再配分済み':'｜購入金額は変更していません。'),missing.length?'warn':'good');
+   if(count<expectedCount)scheduleFundOddsRetry(count+'/'+expectedCount+'点取得');else fundOddsRetryCount=0;
    return true;
  }catch(error){
    setFundOddsAutoStatus('オッズ自動更新に失敗：'+(error?.message||String(error))+'。既存値は変更していません。','warn');
