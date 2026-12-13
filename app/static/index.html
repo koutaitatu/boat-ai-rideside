@@ -9154,8 +9154,7 @@ body .wrap .ai-head-section-title h2{
   const date=String(rawDate||'').replace(/-/g,'');
   const rawVenue=document.getElementById('historicalApifyVenue').value;
   const rawRace=document.getElementById('historicalApifyRace').value.trim();
-  const venue=Number(rawVenue);
-  const race=Number(rawRace);
+  const venue=Number(rawVenue),race=Number(rawRace);
   const tokenInput=document.getElementById('historicalApifyToken');
   const status=document.getElementById('historicalApifyStatus');
   const results=document.getElementById('historicalApifyResults');
@@ -9163,31 +9162,62 @@ body .wrap .ai-head-section-title h2{
   const list=document.getElementById('historicalApifyOdds');
   const token=tokenInput.value;
   const missing=[];
-  if(!/^\d{8}$/.test(date))missing.push('対象日');
+  if(!/^\\d{8}$/.test(date))missing.push('対象日');
   if(!rawVenue||!Number.isInteger(venue)||venue<1||venue>24)missing.push('場コード');
   if(!rawRace||!Number.isInteger(race)||race<1||race>12)missing.push('レース');
-  if(missing.length){
-   status.textContent='入力を確認してください：'+missing.join('・');return;
-  }
-  button.disabled=true;button.textContent='Apify取得中…';status.textContent='Apifyから120点を取得しています。少し待ってね。';
+  if(!token)missing.push('Apify取込用トークン');
+  if(missing.length){status.textContent='入力を確認してください：'+missing.join('・');return;}
+  button.disabled=true;button.textContent='Apify取得中…';
+  status.textContent='Apifyから3連単オッズを取得しています。少し待ってね。';
   results.hidden=true;list.replaceChildren();
   try{
-   const response=await fetch('/api/odds/apify-import',{method:'POST',cache:'no-store',headers:{'Content-Type':'application/json','x-apify-import-token':token},body:JSON.stringify({date:date,venue:venue,race_no:race})});
+   const response=await fetch('/api/odds/apify-import',{method:'POST',cache:'no-store',
+    headers:{'Content-Type':'application/json','x-apify-import-token':token},
+    body:JSON.stringify({date:date,venue:venue,race_no:race})});
    const data=await response.json();
    if(!response.ok)throw new Error(data.detail||('HTTP '+response.status));
    const odds=data.odds&&typeof data.odds==='object'?data.odds:{};
-   const entries=Object.entries(odds).filter(([ticket,value])=>/^[1-6]-[1-6]-[1-6]$/.test(ticket)&&new Set(ticket.split('-')).size===3&&Number.isFinite(Number(value))&&Number(value)>=1).sort((a,b)=>a[0].localeCompare(b[0]));
-   if(data.preview_only!==true||entries.length!==120)throw new Error('過去オッズのプレビュー120点が揃いませんでした（'+entries.length+'点）。');
-   summary.textContent=date+' ／ 場'+String(venue).padStart(2,'0')+' ／ '+race+'R ／ '+entries.length+'点取得（プレビュー専用）';
-   entries.forEach(([ticket,value])=>{
-    const cell=document.createElement('div');
-    cell.style.cssText='display:flex;justify-content:space-between;gap:8px;padding:6px 7px;border-bottom:1px solid #e5ebf3;font-size:12px;color:#203653';
-    const name=document.createElement('span');name.textContent=ticket;
-    const odd=document.createElement('strong');odd.textContent=Number(value).toFixed(1)+'倍';
-    cell.append(name,odd);list.append(cell);
-   });
-   results.hidden=false;status.textContent='取得成功。過去データの表示のみで、ライブ保存はしていません。';
-  }catch(error){status.textContent='取得できませんでした：'+error.message;}
+   const entries=Object.entries(odds).filter(([ticket,value])=>
+    /^[1-6]-[1-6]-[1-6]$/.test(ticket)&&new Set(ticket.split('-')).size===3&&
+    Number.isFinite(Number(value))&&Number(value)>=1).sort((a,b)=>a[0].localeCompare(b[0]));
+   if(data.preview_only===true){
+    if(entries.length!==120)throw new Error('過去オッズの120点が揃いませんでした（'+entries.length+'点）。');
+    summary.textContent=date+' ／ 場'+String(venue).padStart(2,'0')+' ／ '+race+'R ／ '+entries.length+'点取得（過去検証専用）';
+    entries.forEach(([ticket,value])=>{
+     const cell=document.createElement('div');
+     cell.style.cssText='display:flex;justify-content:space-between;gap:8px;padding:6px 7px;border-bottom:1px solid #e5ebf3;font-size:12px;color:#203653';
+     const name=document.createElement('span');name.textContent=ticket;
+     const odd=document.createElement('strong');odd.textContent=Number(value).toFixed(1)+'倍';
+     cell.append(name,odd);list.append(cell);
+    });
+    results.hidden=false;
+    status.textContent='取得成功。過去オッズはプレビュー表示のみです。現在の投票用オッズや資金配分には流用しません。';
+    return;
+   }
+   if(data.accepted===true&&data.date===date&&date===new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Tokyo'}).replace(/-/g,'')){
+    if(Number(data.priced_ticket_count)!==120)throw new Error('当日オッズの保存確認が120点ではありません。');
+    const dateInput=document.getElementById('raceDate');
+    const venueInput=document.getElementById('venue');
+    const raceInput=document.getElementById('race');
+    if(dateInput)dateInput.value=date.slice(0,4)+'-'+date.slice(4,6)+'-'+date.slice(6,8);
+    if(venueInput)venueInput.value=String(venue);
+    if(raceInput)raceInput.value=String(race);
+    const names={1:'桐生',2:'戸田',3:'江戸川',4:'平和島',5:'多摩川',6:'浜名湖',7:'蒲郡',8:'常滑',9:'津',10:'三国',11:'びわこ',12:'住之江',13:'尼崎',14:'鳴門',15:'丸亀',16:'児島',17:'宮島',18:'徳山',19:'下関',20:'若松',21:'芦屋',22:'福岡',23:'唐津',24:'大村'};
+    const label=String(venue).padStart(2,'0')+'｜'+names[venue];
+    const venueDisplay=document.getElementById('venueDisplay');
+    const venueLabel=document.getElementById('venueLabel');
+    if(venueDisplay)venueDisplay.textContent=label;
+    if(venueLabel)venueLabel.textContent='選択中：'+label;
+    status.textContent='当日分120点をサーバーへ保存しました。選択レースのオッズ画面へ反映しています…';
+    const loaded=await loadOdds(true);
+    if(!loaded)throw new Error('サーバー保存は受け付けましたが、画面への反映を確認できませんでした。オッズ画面の「受信した最新120点を反映」を押して再確認してください。');
+    summary.textContent=date+' ／ '+label+' ／ '+race+'R ／ '+data.priced_ticket_count+'点（当日データ）';
+    results.hidden=false;
+    status.textContent='当日オッズ120点を保存し、選択中レースのオッズ一覧へ反映しました。';
+    return;
+   }
+   throw new Error('取得結果の種類または対象日を確認できませんでした。表示・保存は行っていません。');
+  }catch(error){status.textContent='取得できませんでした：'+(error?.message||String(error));}
   finally{tokenInput.value='';button.disabled=false;button.textContent='過去オッズを取得して表示';}
  });
 })();
