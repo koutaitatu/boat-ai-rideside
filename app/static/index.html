@@ -2665,8 +2665,8 @@ body .wrap :is(button,input,select,textarea,[role="button"]):focus-visible{
 <div class="ai-quick-nav" aria-label="AI予想内の操作"><button type="button" class="secondary" onclick="openBoatersAiScenarioPage()">BOATERS連対率・展開 ↗</button><button type="button" class="secondary" onclick="document.getElementById('boatsSection').scrollIntoView({behavior:'smooth',block:'start'})">6艇データ</button><button type="button" class="secondary" onclick="document.getElementById('previewSection').scrollIntoView({behavior:'smooth',block:'start'})">展示・ST</button><button type="button" class="secondary" onclick="document.getElementById('predictionResultSection').scrollIntoView({behavior:'smooth',block:'start'})">予想結果</button><button type="button" class="secondary" onclick="openOfficialOddsPage()">BOATERSオッズを開く ↗</button><button type="button" class="secondary" id="aiQuickRefreshOddsButton" onclick="refreshOddsFromAiQuickNav()">最新オッズを反映</button><button type="button" class="ai-create-button" onclick="analyze()" style="flex:0 0 auto;min-height:40px;padding:9px 13px;white-space:nowrap">AI予想を作成</button><button type="button" class="secondary ai-memo-shortcut" onclick="openAiMemoShortcut()">▤ 買い目メモ</button></div><h2>頭候補の選び方</h2>
 <label for="headMode">選択モード</label>
 <select id="headMode" onchange="changeHeadMode()" style="width:100%;padding:12px;border:1px solid #ccd5e2;border-radius:8px;font-size:15px">
-<option value="manual" selected>手動選択（自分で選ぶ）</option>
-<option value="auto">AI自動選定</option>
+<option value="manual">手動選択（自分で選ぶ）</option>
+<option value="auto" selected>AI自動選定</option>
 <option value="assist">AI選定＋手動調整</option>
 </select>
 <div id="aiCountWrap" style="margin-top:10px">
@@ -4414,7 +4414,7 @@ async function onAiCountChange(){
   }catch(e){checks.forEach(x=>x.disabled=false)}
 }
 
-document.getElementById('aiCountWrap').style.display='none';
+document.getElementById('aiCountWrap').style.display='block';
 updateCurrentRaceBanner();
 changeOddsMode();
 function getOdds(){const out={};for(const line of document.getElementById('odds').value.split(/\n/)){const p=line.trim().split('=');if(p.length===2&&p[0].trim()&&Number(p[1])>=1)out[p[0].trim()]=Number(p[1]);}return out}
