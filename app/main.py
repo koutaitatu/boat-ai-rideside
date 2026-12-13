@@ -4163,8 +4163,8 @@ async def start_historical_prediction_backtest(race_date: str = Query(..., patte
 
 @app.get("/api/history/fund-allocation-backtest")
 def fund_allocation_historical_backtest(
-    start_date: str = Query(..., pattern=r"^\\d{8}$"),
-    end_date: str = Query(..., pattern=r"^\\d{8}$"),
+    start_date: str = Query(..., pattern=r"^\d{8}$"),
+    end_date: str = Query(..., pattern=r"^\d{8}$"),
     budget: int = Query(5000, ge=100, le=100000),
 ):
     """Compare flat and break-even-oriented allocation using saved predictions, odds snapshots and actual results.
