@@ -6049,7 +6049,8 @@ function renderAnalysis(data){
  memoSelected.onclick=()=>{const selected=selectedUnified();if(!selected.length){alert('買い目を選択してください。');return}addAiPredictionToMemo(data,selected)};
  const fundSelected=document.createElement('button');fundSelected.type='button';fundSelected.className='primary';fundSelected.textContent='選択分を資金配分へ';
  fundSelected.onclick=()=>{const selected=selectedUnified();if(!selected.length){alert('買い目を選択してください。');return}const rows=selected.map(ticket=>unifiedRows.find(row=>row.ticket===ticket)).filter(Boolean);if(rows.some(row=>row.odds==null||!Number.isFinite(Number(row.odds))||Number(row.odds)<1)){alert('選択した買い目にオッズ未取得があります。オッズ取得後に資金配分へ送ってください。');return}importRideSideToFunds(rows)};
- actionBar.append(memoAll,memoSelected,fundSelected);stakePanel.append(actionBar);
+ const fundNavigate=document.createElement('button');fundNavigate.type='button';fundNavigate.className='secondary';fundNavigate.textContent='資金配分画面へ →';fundNavigate.setAttribute('aria-label','資金配分画面へ移動');fundNavigate.onclick=()=>switchMainTab('funds');fundNavigate.style.minHeight='48px';fundNavigate.style.fontWeight='800';fundNavigate.style.border='1px solid #75a6e8';fundNavigate.style.background='linear-gradient(145deg,#203f66,#172e4c)';fundNavigate.style.color='#f1f7ff';
+ actionBar.append(memoAll,memoSelected,fundSelected,fundNavigate);stakePanel.append(actionBar);
  const openFundsButton=document.createElement('button');
  openFundsButton.type='button';
  openFundsButton.className='primary ai-open-funds-navigation';
