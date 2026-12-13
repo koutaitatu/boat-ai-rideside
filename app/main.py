@@ -2566,7 +2566,7 @@ async def stop_apify_audit_schedule_worker():
 
 @app.get("/api/odds/apify-audit/scheduled")
 def get_scheduled_apify_audit(date: str = Query(default="20261214"), venue: int = Query(default=23), race_no: int = Query(default=1)):
-    if not re.fullmatch(r"\\d{8}", str(date)) or venue not in range(1, 25) or race_no not in range(1, 13):
+    if not re.fullmatch(r"\d{8}", str(date)) or venue not in range(1, 25) or race_no not in range(1, 13):
         raise HTTPException(status_code=422, detail="日付・競艇場・レース番号が正しくありません。")
     if getattr(provider, "_db_available", False):
         try:
