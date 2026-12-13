@@ -785,7 +785,7 @@ async def _background_odds_worker():
                         try:
                             snapshot = await fetch_candidate_trifecta_odds(
                                 str(venue_no), race_no, heads, timeout=12.0,
-                                allow_official=True, allow_boaters=True, full_market=True
+                                allow_official=True, allow_boaters=False, full_market=True
                             )
                             odds = snapshot.get("odds") or {}
                             scratched = {
@@ -2594,7 +2594,7 @@ async def odds(
     """Fetch server-side odds; optionally return all 120 trifecta combinations."""
     try:
         result = await fetch_candidate_trifecta_odds(
-            venue, race_no, heads, allow_official=True, full_market=full_market
+            venue, race_no, heads, allow_official=True, allow_boaters=False, full_market=full_market
         )
         if full_market:
             all_odds = result.get("odds") or {}
