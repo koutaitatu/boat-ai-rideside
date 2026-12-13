@@ -3220,10 +3220,15 @@ async function openUpcomingRace(row){
  updateVenueLabel();
  selectRace(row.raceNo);
  switchMainTab('race');
- await refreshRaceData();
- selectRace(row.raceNo);
  const status=document.getElementById('dailyRaceStatus');
- if(status)status.textContent=row.venueName+' '+row.raceNo+'R｜締切 '+row.time+'｜締切直近一覧から移動';
+ if(status)status.textContent=row.venueName+' '+row.raceNo+'R｜締切 '+row.time+'｜締切直近一覧からAI予想へ移動';
+ try{
+  await refreshRaceData();
+ }catch(error){
+  if(status)status.textContent+='｜出走表更新に失敗：'+(error?.message||String(error));
+ }
+ selectRace(row.raceNo);
+ switchMainTab('ai');
 }
 function startUpcomingRaceRefresh(){
  if(dashboardUpcomingRefreshTimer)clearInterval(dashboardUpcomingRefreshTimer);
