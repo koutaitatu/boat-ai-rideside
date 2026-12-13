@@ -5293,22 +5293,57 @@ function memoCombinedOdds(rows=currentOddsMemo()){
 function setOddsMemoBudget(value){
  const input=document.getElementById('oddsMemoBudget');if(input)input.value=String(Math.max(0,Math.round(Number(value)||0)));
 }
-async function refreshOddsMemo(){
+let oddsMemoRefreshInProgress=false;
+async function refreshOddsMemo(auto=false){
+ const panel=document.getElementById('oddsMemoPanel');
  const button=document.getElementById('memoRefreshButton');
  const status=document.getElementById('oddsMemoUpdated');
- if(button){button.disabled=true;button.textContent='…'}
- if(status)status.textContent='オッズ更新中…';
+ if(auto&&(!panel?.classList.contains('open')||oddsMemoRefreshInProgress))return false;
+ if(oddsMemoRefreshInProgress)return false;
+ oddsMemoRefreshInProgress=true;
+ if(button&&!auto){button.disabled=true;button.textContent='…'}
+ if(status)status.textContent=auto?'オッズ自動更新中…':'オッズ更新中…';
+ const raceKey=currentOddsRaceKey();
  try{
+   // If the normal odds-tab refresh is already running, wait briefly rather
+   // than failing immediately. The memo must only apply odds for its own race.
+   let waited=0;
+   while(oddsFetchInProgress&&waited<12000){
+     await new Promise(resolve=>setTimeout(resolve,300));
+     waited+=300;
+   }
+   if(oddsFetchInProgress)throw new Error('別のオッズ取得が続いています。少し待って再度更新してください。');
    const ok=await loadOdds(true);
-   if(!ok)throw new Error('オッズを取得できませんでした');
-   const latest=Object.fromEntries(oddsBoardRows.map(x=>[x.ticket,x.odds]));
+   if(!ok)throw new Error('最新オッズを確認できませんでした。BOATERS連携の受信状況を確認してください。');
+   if(currentOddsRaceKey()!==raceKey)throw new Error('レースが切り替わったため、別レースのオッズ反映を中止しました。');
+   const latest=Object.fromEntries(oddsBoardRows.map(x=>[x.ticket,Number(x.odds)]));
    const rows=currentOddsMemo();
-   rows.forEach(row=>{if(Number(latest[row.ticket])>0)row.odds=Number(latest[row.ticket])});
+   let updatedCount=0;
+   rows.forEach(row=>{
+     const value=Number(latest[row.ticket]);
+     if(Number.isFinite(value)&&value>0){row.odds=value;updatedCount++;}
+   });
    saveCurrentOddsMemo(rows);
-   if(status)status.textContent='オッズ更新時刻 '+new Date().toLocaleTimeString('ja-JP',{hour:'2-digit',minute:'2-digit'});
- }catch(error){if(status)status.textContent='更新失敗：'+(error?.message||'再試行してください')}
- finally{if(button){button.disabled=false;button.textContent='↻'}}
+   const time=new Date().toLocaleTimeString('ja-JP',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
+   if(status)status.textContent=(auto?'自動更新 ':'更新完了 ')+time+'｜'+updatedCount+'/'+rows.length+'点を反映';
+   return true;
+ }catch(error){
+   if(status)status.textContent=(auto?'自動更新待ち：':'更新失敗：')+(error?.message||'再試行してください');
+   return false;
+ }finally{
+   oddsMemoRefreshInProgress=false;
+   if(button&&!auto){button.disabled=false;button.textContent='↻'}
+ }
 }
+// Keep the memo's displayed odds in sync while the memo is open.
+// The same 15-second cadence is used by the dedicated odds tab.
+if(!window.__krestivaMemoOddsTimer){
+ window.__krestivaMemoOddsTimer=setInterval(()=>{
+   const panel=document.getElementById('oddsMemoPanel');
+   if(panel?.classList.contains('open'))refreshOddsMemo(true);
+ },15000);
+}
+
 function openOddsMemoAllocation(){
  if(!currentOddsMemo().length){alert('先に買い目を追加してください。');return}
  const current=document.getElementById('oddsMemoBudget')?.value||'0';
