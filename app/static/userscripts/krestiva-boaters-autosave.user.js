@@ -1,5 +1,5 @@
 // ==UserScript==
-// @name         KRESTIVA AI - BOATERS 3連単連携
+// @name         KRESTIVA AI - BOATERS自動連携
 // @namespace    https://boat-ai-rideside.onrender.com/
 // @version      1.1.0
 // @description  BOATERSの3連単オッズ・AI展開・連対率を自動取得してKRESTIVA AIへ送信
