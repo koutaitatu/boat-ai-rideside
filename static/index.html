@@ -2813,8 +2813,8 @@ body .wrap :is(button,input,select,textarea,[role="button"]):focus-visible{
 <p class="muted" id="bookmarkletStatus">コード欄を長押ししてコピーしてください。</p>
 <label for="odds">手動入力（通常は不要）</label>
 <textarea id="odds" rows="4" style="width:100%;box-sizing:border-box;padding:10px;border:1px solid #ccd5e2;border-radius:8px;font:14px monospace" placeholder="4-5-1=8.2&#10;4-6-2=12.5"></textarea></details>
-<div class="actions" id="oddsAutoActions"><button class="secondary" onclick="openOfficialOddsPage()">BOATERSを開く</button><button type="button" class="secondary" data-open-boaters-scenario>BOATERS連対率・展開を開く ↗</button><button class="secondary" id="checkLatestOddsButton" onclick="refreshOddsNow()">受信した最新120点を反映</button><button class="secondary" onclick="clearOdds()">オッズ入力をクリア</button></div><p class="muted">最新オッズを取り込む手順：①「BOATERSを開く」で選択中の日付・競艇場・レースの3連単オッズ画面を開きます。②Safariのお気に入り「オッズ取込」を実行して120点を送信します。③KRESTIVA AIを別タブで開くと、保存済み120点を自動で確認して反映します。BOATERSの「連対率・展開」タブで同じお気に入りを実行すると、AI展開予想（逃げ・差し・まくり等の今レース確率）も送信できます。自動確認は最大4回行います。反映ボタンは自動確認に失敗した場合だけ使用してください。サーバー自動取得は補助機能で、失敗してもSafari連携で受信した最新120点は別に確認します。取得失敗・180秒超過・更新時刻不明のデータは資金配分に使用しません。投票直前にはBOATERSの表示を再確認してください。</p>
-<p class="muted" id="oddsStatus">自動取得モードです。必要なら手動入力に切り替えられます。</p>
+<div class="actions" id="oddsAutoActions"><button class="secondary" onclick="openOfficialOddsPage()">BOATERSを開く</button><button type="button" class="secondary" data-open-boaters-scenario>BOATERS連対率・展開を開く ↗</button><button class="secondary" id="checkLatestOddsButton" onclick="refreshOddsNow()">受信した最新120点を反映</button><button class="secondary" onclick="clearOdds()">オッズ入力をクリア</button></div><p class="muted">最新オッズの取得：まずサーバーがBOATERS・公式サイト・利用可能な公開データから自動取得し、保存済みデータを確認します。サーバーで最新データを取得できない場合は、予備手段としてSafariのお気に入り「オッズ取込」から120点を送信できます。BOATERSの「連対率・展開」タブで同じお気に入りを実行すると、AI展開予想・連対率も送信できます。Safari連携は残しておき、サーバー取得に失敗したときに使用してください。取得失敗・180秒超過・更新時刻不明のデータは資金配分に使用しません。投票直前にはBOATERSの表示を再確認してください。</p>
+<p class="muted" id="oddsStatus">サーバー自動取得を確認し、未取得の場合はSafari連携を予備手段として利用します。</p>
 <p class="muted" id="oddsCapturedAt" style="margin:6px 0 10px;padding:9px 12px;background:#eef3fb;border-radius:9px;color:#234675;font-weight:700">取得時刻：未取得</p>
 <section id="boatersConnectionCard" style="margin:10px 0 14px;padding:14px;border:1px solid #d7e0ed;border-radius:14px;background:#f8faff;color:#20324c">
  <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px">
@@ -3790,7 +3790,7 @@ function switchMainTab(name){
     // Automatically load the Safari snapshot on tab entry, retrying briefly
     // in case the just-opened AI tab reaches the server before persistence is visible.
     const oddsStatusNode=document.getElementById("oddsStatus");
-    if(oddsStatusNode)oddsStatusNode.textContent="Safari連携の最新120点を自動確認しています…";
+    if(oddsStatusNode)oddsStatusNode.textContent="サーバー自動取得・Safari連携の最新120点を確認しています…";
     setTimeout(()=>{
       if(document.querySelector('[data-panel="odds"]')?.hidden===false){
         autoLoadOddsWithRetry().catch(error=>{
@@ -5172,7 +5172,12 @@ async function loadOdds(skipHeadSelection=false){
       const serverExpected=expectedTrifectaCount(serverData.scratched_boats);
       const serverAge=Number(serverData.age_seconds);
       const serverClosing=serverData.odds_phase==='closing'||serverData.freshness==='closing';
-      const serverFresh=serverClosing||(serverData.freshness==='fresh'&&Number.isFinite(serverAge)&&serverAge>=0&&serverAge<=180);
+      const serverTimestamp=serverData.race_odds_at||serverData.fetched_at||serverData.captured_at;
+      const serverTimestampAge=serverTimestamp?Math.max(0,(Date.now()-new Date(serverTimestamp).getTime())/1000):NaN;
+      const serverFresh=serverClosing||
+        (Number.isFinite(serverAge)&&serverAge>=0&&serverAge<=180)||
+        (serverData.freshness==='fresh'&&Number.isFinite(serverTimestampAge)&&serverTimestampAge<=180)||
+        (String(serverData.source||'').includes('公式サイト')&&Number.isFinite(serverTimestampAge)&&serverTimestampAge<=180);
       if(serverResponse.ok&&serverData.available&&serverCount===serverExpected&&serverFresh){
         data={...serverData,all_odds:serverOdds,odds:serverOdds,priced_ticket_count:serverCount,candidate_count:serverCount,missing_odds_count:0};
         currentOddsFresh=!serverClosing;
