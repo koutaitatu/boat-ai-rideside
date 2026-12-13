@@ -2484,6 +2484,36 @@ body .wrap :is(button,input,select,textarea,[role="button"]):focus-visible{
 #oddsMemoPanel .odds-memo-foot button{font-size:13px!important;padding:8px 10px!important}
 #oddsMemoPanel .odds-memo-empty{font-size:12px!important;padding:18px 7px!important}
 
+
+/* Buy memo: reduce vertical bulk without shrinking touch targets or core text. */
+#oddsMemoPanel .odds-memo-content{padding:12px 12px 18px!important}
+#oddsMemoPanel .odds-memo-guide{margin-bottom:12px!important}
+#oddsMemoPanel .odds-memo-guide summary{min-height:54px!important;padding:10px 13px!important}
+#oddsMemoPanel .odds-memo-budget{padding:10px!important;margin:6px 0 14px!important;border-radius:14px!important}
+#oddsMemoPanel .odds-memo-combined{padding:2px 3px 9px!important;min-height:34px!important}
+#oddsMemoPanel .odds-memo-combined strong{font-size:19px!important}
+#oddsMemoPanel .odds-memo-budget-row{padding-top:8px!important;gap:6px!important}
+#oddsMemoPanel .odds-memo-budget-row button{min-height:44px!important;padding:8px 10px!important}
+#oddsMemoPanel .odds-memo-budget-row input{min-height:44px!important;padding:7px 9px!important;font-size:17px!important}
+#oddsMemoPanel .odds-memo-budget-row .odds-memo-dark{min-height:44px!important;padding:8px 15px!important}
+#oddsMemoPanel .odds-memo-tools{margin:0 0 8px!important;gap:6px!important;min-height:42px!important}
+#oddsMemoPanel .odds-memo-tools button{min-height:40px!important;padding:7px 11px!important}
+#oddsMemoPanel .odds-memo-tools #memoRefreshButton{min-width:40px!important;min-height:40px!important;padding:5px 9px!important}
+#oddsMemoPanel .odds-memo-table-head{padding:8px 3px!important;min-height:38px!important}
+#oddsMemoPanel .odds-memo-table-row{padding:7px 3px!important;min-height:48px!important}
+#oddsMemoPanel .odds-memo-empty{padding:14px 8px!important;min-height:64px!important;display:flex!important;align-items:center!important;justify-content:center!important}
+#oddsMemoPanel .odds-memo-foot{padding:9px 3px!important;margin-top:7px!important}
+#oddsMemoPanel .odds-memo-foot button{min-height:42px!important;padding:8px 11px!important}
+@media(max-width:420px){
+ #oddsMemoPanel .odds-memo-content{padding:10px 10px 16px!important}
+ #oddsMemoPanel .odds-memo-budget{padding:9px!important;margin-bottom:12px!important}
+ #oddsMemoPanel .odds-memo-budget-row{gap:5px!important}
+ #oddsMemoPanel .odds-memo-budget-row button{padding:7px 8px!important}
+ #oddsMemoPanel .odds-memo-budget-row .odds-memo-dark{padding:7px 11px!important}
+ #oddsMemoPanel .odds-memo-tools{gap:5px!important}
+ #oddsMemoPanel .odds-memo-tools button{padding:7px 9px!important}
+}
+
 </style></head>
 <body><div id="appBootOverlay" role="status" aria-live="polite"><div class="boot-card"><div class="boot-mark">KRESTIVA AI</div><div class="boot-spinner" aria-hidden="true"></div><div id="appBootMessage" class="boot-message">画面を準備しています。レース情報を読み込んでいます…</div></div></div><script>
 /* Independent startup failsafe: this runs before the main application script. */
