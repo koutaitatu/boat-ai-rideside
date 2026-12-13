@@ -2530,10 +2530,17 @@ async def _apify_audit_schedule_worker():
                     _APIFY_AUDIT_SCHEDULE_RACE, result.get("priced_ticket_count"))
     except Exception as exc:
         message = f"{type(exc).__name__}: {str(exc)[:300]}"
+        executed_at = datetime.now(ZoneInfo("Asia/Tokyo")).isoformat(timespec="seconds")
         _apify_audit_schedule_status.update({
-            "state": "failed", "executed_at": datetime.now(ZoneInfo("Asia/Tokyo")).isoformat(timespec="seconds"),
-            "error": message,
+            "state": "failed", "executed_at": executed_at, "error": message,
         })
+        try:
+            _save_apify_audit_run(
+                _APIFY_AUDIT_SCHEDULE_DATE, _APIFY_AUDIT_SCHEDULE_VENUE,
+                _APIFY_AUDIT_SCHEDULE_RACE, "failed", {"error": message, "preview_only": True}
+            )
+        except Exception:
+            logger.exception("SCHEDULED_APIFY_AI_AUDIT_STATUS_SAVE_FAILED")
         logger.exception("SCHEDULED_APIFY_AI_AUDIT_FAILED")
 
 
