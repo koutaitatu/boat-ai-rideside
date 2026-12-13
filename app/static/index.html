@@ -9162,7 +9162,7 @@ body .wrap .ai-head-section-title h2{
   const list=document.getElementById('historicalApifyOdds');
   const token=tokenInput.value;
   const missing=[];
-  if(!/^\\d{8}$/.test(date))missing.push('対象日');
+  if(!/^\d{8}$/.test(date))missing.push('対象日');
   if(!rawVenue||!Number.isInteger(venue)||venue<1||venue>24)missing.push('場コード');
   if(!rawRace||!Number.isInteger(race)||race<1||race>12)missing.push('レース');
   if(!token)missing.push('Apify取込用トークン');
