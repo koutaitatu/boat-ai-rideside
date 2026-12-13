@@ -2826,19 +2826,52 @@ async def _apify_today_odds_worker():
                                              "venue": venue, "race_no": race_no,
                                              "deadline": deadline.isoformat(timespec="minutes")}
                         try:
-                            result = await _execute_scheduled_apify_ai_audit(
+                            # T-14 Apify capture is a verified full market and is now
+                            # persisted through the same live snapshot/history path as T-10/T-5.
+                            snapshot = await _fetch_apify_full_trifecta_odds(
                                 _APIFY_TODAY_ODDS_DATE, venue, race_no
                             )
-                            count = int(result.get("priced_ticket_count") or 0)
-                            run_state = "completed" if count == 120 else "incomplete"
-                            _save_apify_audit_run(_APIFY_TODAY_ODDS_DATE, venue, race_no, run_state, result)
-                            status[run_state] += 1
-                            status["items"].append({
-                                "venue": venue, "race_no": race_no, "state": run_state,
-                                "odds_count": count, "executed_at": datetime.now(tz).isoformat(timespec="seconds")
+                            odds = snapshot.get("odds") or {}
+                            if len(odds) != 120:
+                                raise RuntimeError(f"3連単オッズ不足: {len(odds)}/120点")
+                            captured_at = datetime.now(tz).isoformat(timespec="seconds")
+                            snapshot.update({
+                                "fetched_at": captured_at,
+                                "live_fetched_at": captured_at,
+                                "odds_phase": "live",
+                                "capture_target_minutes": 14,
+                                "scheduled_deadline": deadline.isoformat(timespec="seconds"),
+                                "seconds_before_deadline": int((deadline - datetime.now(tz)).total_seconds()),
+                                "source": "Apify Japan Boat Racing Data",
+                                "server_scheduled_capture": True,
                             })
-                            logger.info("APIFY_TODAY_ODDS_FINISHED venue=%s race=%s count=%s",
-                                        venue, race_no, count)
+                            if not provider.save_odds_snapshot(_APIFY_TODAY_ODDS_DATE, venue, race_no, snapshot):
+                                raise RuntimeError("通常オッズスナップショット保存失敗")
+                            if not provider.save_odds_snapshot_history(_APIFY_TODAY_ODDS_DATE, venue, race_no, snapshot):
+                                raise RuntimeError("通常オッズ履歴保存失敗")
+                            provider.record_odds_update(
+                                _APIFY_TODAY_ODDS_DATE, venue, race_no,
+                                source="Apify自動取得（締切14分前）",
+                                success=True, odds_count=len(odds), observed_at=captured_at
+                            )
+                            audit_result = {
+                                "date": _APIFY_TODAY_ODDS_DATE, "venue": venue, "race_no": race_no,
+                                "priced_ticket_count": len(odds), "expected_odds_count": 120,
+                                "odds": odds, "source": snapshot["source"],
+                                "preview_only": False, "saved_to_live_odds": True,
+                                "executed_at": captured_at,
+                            }
+                            _save_apify_audit_run(
+                                _APIFY_TODAY_ODDS_DATE, venue, race_no, "completed", audit_result
+                            )
+                            status["completed"] += 1
+                            status["items"].append({
+                                "venue": venue, "race_no": race_no, "state": "completed",
+                                "odds_count": len(odds), "saved_to_live_odds": True,
+                                "source": snapshot["source"], "executed_at": captured_at
+                            })
+                            logger.info("APIFY_TODAY_ODDS_LIVE_SAVED venue=%s race=%s count=%s",
+                                        venue, race_no, len(odds))
                         except Exception as exc:
                             message = f"{venue:02d}場 {race_no}R: {type(exc).__name__}: {str(exc)[:180]}"
                             status["failed"] += 1
