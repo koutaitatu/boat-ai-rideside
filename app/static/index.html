@@ -8693,6 +8693,52 @@ body .wrap .ai-head-section-title h2{
 }
 </style>
 
+
+<style id="historical-apify-mobile-layout-v2">
+#historicalApifyPanel{
+ box-sizing:border-box!important;width:100%!important;max-width:100%!important;
+ background:#f7faff!important;color:#172b46!important;
+ border:1px solid #9bb4d3!important;padding:14px!important;overflow:hidden!important;
+}
+#historicalApifyPanel strong,
+#historicalApifyPanel p,
+#historicalApifyPanel label,
+#historicalApifyPanel #historicalApifyStatus,
+#historicalApifyPanel #historicalApifySummary{
+ color:#203653!important;opacity:1!important;-webkit-text-fill-color:#203653!important;
+}
+#historicalApifyPanel>div:first-of-type{
+ display:grid!important;grid-template-columns:minmax(0,1fr) minmax(0,1fr)!important;
+ gap:10px!important;align-items:end!important;
+}
+#historicalApifyPanel>div:first-of-type label:first-child{grid-column:1/-1!important}
+#historicalApifyPanel label{display:block!important;min-width:0!important;font-size:13px!important;font-weight:750!important}
+#historicalApifyPanel input{
+ display:block!important;box-sizing:border-box!important;width:100%!important;min-width:0!important;
+ min-height:48px!important;margin-top:5px!important;padding:10px 12px!important;
+ background:#fff!important;color:#172b46!important;-webkit-text-fill-color:#172b46!important;
+ border:1px solid #91a9c8!important;border-radius:10px!important;
+ font-size:16px!important;opacity:1!important;color-scheme:light!important;
+}
+#historicalApifyPanel input::placeholder{color:#64748b!important;-webkit-text-fill-color:#64748b!important;opacity:1!important}
+#historicalApifyPanel button{
+ box-sizing:border-box!important;width:100%!important;min-height:50px!important;
+ background:#183b65!important;color:#fff!important;-webkit-text-fill-color:#fff!important;
+ border:1px solid #183b65!important;border-radius:10px!important;font-weight:850!important;
+}
+#historicalApifyPanel button:disabled{opacity:.65!important}
+#historicalApifyPanel #historicalApifyResults{
+ box-sizing:border-box!important;width:100%!important;max-width:100%!important;
+ background:#fff!important;color:#172b46!important;
+}
+#historicalApifyPanel #historicalApifyOdds>div{min-width:0!important;overflow-wrap:anywhere!important}
+@media(max-width:380px){
+ #historicalApifyPanel{padding:11px!important}
+ #historicalApifyPanel>div:first-of-type{gap:7px!important}
+ #historicalApifyPanel input{padding:9px!important;font-size:15px!important}
+}
+</style>
+
 <script id="historical-apify-preview-ui">
 (function(){
  const button=document.getElementById('historicalApifyRun');
