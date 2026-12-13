@@ -7593,6 +7593,14 @@ async function disableKrestivaPushNotifications(){
 window.addEventListener('load',()=>{
  updateKrestivaPushUi();
  refreshAutoPredictionStatus();
- setInterval(()=>{if(document.visibilityState==='visible')refreshAutoPredictionStatus();},15000);
+ // ステータス欄が画面近くにある時だけ更新し、離れた位置のスクロールを妨げない。
+ setInterval(()=>{
+  if(document.visibilityState!=='visible')return;
+  const panel=document.getElementById('autoPredictionStatus')?.closest('section');
+  if(!panel)return;
+  const rect=panel.getBoundingClientRect();
+  const nearViewport=rect.bottom>=-window.innerHeight*0.5&&rect.top<=window.innerHeight*1.5;
+  if(nearViewport)refreshAutoPredictionStatus();
+ },60000);
 });
 </script></body></html>
