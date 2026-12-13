@@ -5493,12 +5493,19 @@ function saveCurrentOddsMemo(rows){
  const all=readOddsMemos();all[currentOddsRaceKey()]=[...unique.values()];writeOddsMemos(all);renderOddsMemo();
 }
 function syncApifyAuditRaceFields(){
- const date=(document.getElementById('raceDate')?.value||localDateString()).replaceAll('/','-');
- const venue=document.getElementById('venue')?.value||'';
- const race=document.getElementById('race')?.value||'';
  const dateNode=document.getElementById('apifyAuditDate');
  const venueNode=document.getElementById('apifyAuditVenue');
  const raceNode=document.getElementById('apifyAuditRace');
+ // One-time preparation for the requested Karatsu 1R check on 2026-12-15.
+ if(localDateString()==='2026-12-14'){
+  if(dateNode)dateNode.value='2026-12-15';
+  if(venueNode)venueNode.value='23';
+  if(raceNode)raceNode.value='1';
+  return;
+ }
+ const date=(document.getElementById('raceDate')?.value||localDateString()).replaceAll('/','-');
+ const venue=document.getElementById('venue')?.value||'';
+ const race=document.getElementById('race')?.value||'';
  if(dateNode&&/^\d{4}-\d{2}-\d{2}$/.test(date))dateNode.value=date;
  if(venueNode&&Number(venue)>=1&&Number(venue)<=24)venueNode.value=String(Number(venue));
  if(raceNode&&Number(race)>=1&&Number(race)<=12)raceNode.value=String(Number(race));
