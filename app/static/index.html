@@ -2431,6 +2431,27 @@ body .wrap :is(button,input,select,textarea,[role="button"]):focus-visible{
 .dashboard-upcoming-arrow{color:#64748b;font-size:28px;line-height:1}
 .dashboard-upcoming-empty{padding:20px 16px;color:#475569;font-size:14px;font-weight:650}
 @media(max-width:600px){.dashboard-upcoming{border-radius:16px}.dashboard-upcoming-row{gap:10px;padding:10px}.dashboard-upcoming-time{flex-basis:76px}.dashboard-upcoming-detail strong{font-size:16px}}
+
+/* High-contrast overrides for the home upcoming-races list.
+   Explicit child colors prevent global button/strong styles from washing out the time labels. */
+.dashboard-upcoming .dashboard-upcoming-time{background:#e5efff!important;color:#174ea6!important;border:1px solid #bfd3f5!important}
+.dashboard-upcoming .dashboard-upcoming-time strong{color:#174ea6!important;font-size:20px!important;font-weight:950!important;letter-spacing:.01em;text-shadow:none!important;opacity:1!important}
+.dashboard-upcoming .dashboard-upcoming-time small{color:#174ea6!important;font-size:13px!important;font-weight:900!important;opacity:1!important}
+.dashboard-upcoming .dashboard-upcoming-time.is-urgent{background:#ffe4e4!important;border:1px solid #f3b6b6!important;color:#a71919!important}
+.dashboard-upcoming .dashboard-upcoming-time.is-urgent strong,
+.dashboard-upcoming .dashboard-upcoming-time.is-urgent small{color:#a71919!important}
+.dashboard-upcoming .dashboard-upcoming-detail strong{color:#101827!important;font-weight:900!important;opacity:1!important}
+.dashboard-upcoming .dashboard-upcoming-detail small{color:#334155!important;font-weight:650!important;opacity:1!important}
+.dashboard-upcoming .dashboard-upcoming-arrow{color:#475569!important;opacity:1!important}
+.dashboard-upcoming .dashboard-upcoming-row{background:#fff!important;color:#101827!important;opacity:1!important}
+.dashboard-upcoming .dashboard-upcoming-row:focus-visible{outline:3px solid #2563eb!important;outline-offset:-3px}
+@media(max-width:600px){
+ .dashboard-upcoming .dashboard-upcoming-time{flex-basis:86px!important;min-width:86px!important}
+ .dashboard-upcoming .dashboard-upcoming-time strong{font-size:19px!important}
+ .dashboard-upcoming .dashboard-upcoming-time small{font-size:13px!important}
+ .dashboard-upcoming .dashboard-upcoming-detail strong{font-size:17px!important}
+ .dashboard-upcoming .dashboard-upcoming-detail small{font-size:13px!important}
+}
 </style></head>
 <body><div id="appBootOverlay" role="status" aria-live="polite"><div class="boot-card"><div class="boot-mark">KRESTIVA AI</div><div class="boot-spinner" aria-hidden="true"></div><div id="appBootMessage" class="boot-message">画面を準備しています。レース情報を読み込んでいます…</div></div></div><script>
 /* Independent startup failsafe: this runs before the main application script. */
