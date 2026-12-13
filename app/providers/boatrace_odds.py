@@ -577,13 +577,21 @@ async def _fetch_boaters_odds(
             result = parse_boaters_odds_html(response.text, stadium_no, race_no, heads, full_market=full_market)
     except (httpx.HTTPError, ValueError) as exc:
         if diagnostics is not None:
-            diagnostics.append({"source": "BOATERS 3連単", "status": "error", "detail": f"{type(exc).__name__}: {str(exc)[:180]}"})
+            response = getattr(exc, "response", None)
+            status = getattr(response, "status_code", None)
+            final_url = str(getattr(response, "url", "") or "")
+            content_type = (getattr(response, "headers", {}) or {}).get("content-type", "")
+            body_length = len(getattr(response, "content", b"") or b"")
+            detail = f"{type(exc).__name__}: {str(exc)[:120]}"
+            if status is not None:
+                detail += f"; HTTP={status}; body_bytes={body_length}; content_type={content_type[:60]}; final_host={httpx.URL(final_url).host if final_url else 'unknown'}"
+            diagnostics.append({"source": "BOATERS 3連単", "status": "error", "detail": detail[:240]})
         return None
     if diagnostics is not None:
         diagnostics.append({
             "source": "BOATERS 3連単",
             "status": "success" if result else "no_data",
-            "detail": f"{result['priced_ticket_count']}/{result['candidate_count']}点取得" if result else "3連単120セルを一意に確認できず",
+            "detail": f"{result['priced_ticket_count']}/{result['candidate_count']}点取得" if result else f"HTML解析後に3連単120セルを一意に特定できず（HTML bytes={len(response.content)}）",
         })
     return result
 
@@ -659,7 +667,15 @@ async def fetch_candidate_trifecta_odds(
             elif selected:
                 official_error = f"3連単オッズ不足: {len(selected)}/120点"
         except (httpx.HTTPError, ValueError) as exc:
-            official_error = f"{type(exc).__name__}: {str(exc)[:180]}"
+            response_error = getattr(exc, "response", None)
+            status = getattr(response_error, "status_code", None)
+            final_url = str(getattr(response_error, "url", "") or "")
+            content_type = (getattr(response_error, "headers", {}) or {}).get("content-type", "")
+            body_length = len(getattr(response_error, "content", b"") or b"")
+            official_error = f"{type(exc).__name__}: {str(exc)[:120]}"
+            if status is not None:
+                final_host = httpx.URL(final_url).host if final_url else "unknown"
+                official_error += f"; HTTP={status}; body_bytes={body_length}; content_type={content_type[:60]}; final_host={final_host}"
     else:
         official_error = "クラウドサーバーから公式サイトへの直接取得は行わず、公開スナップショットとSafari連携を使用します"
 
