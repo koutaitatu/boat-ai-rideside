@@ -2266,6 +2266,36 @@ def _normalize_apify_trifecta_odds(item, *, expected_date, expected_venue, expec
     return odds
 
 
+@app.get("/api/odds/apify-test", response_class=HTMLResponse, include_in_schema=False)
+async def apify_odds_test_page():
+    """Small same-origin test form; the trigger token is entered by the operator and never stored."""
+    return HTMLResponse(
+        content="""<!doctype html><html lang="ja"><meta name="viewport" content="width=device-width,initial-scale=1">
+        <title>KRESTIVA AI Apify接続テスト</title>
+        <body style="font-family:system-ui;background:#101114;color:#f5f5f5;padding:20px;max-width:620px;margin:auto">
+        <h2>Apify接続テスト</h2><p>過去日のデータを確認します。ライブオッズには保存しません。</p>
+        <label>取込用トークン<br><input id="token" type="password" autocomplete="off" style="box-sizing:border-box;width:100%;padding:13px;margin:8px 0 16px"></label>
+        <div style="display:flex;gap:10px"><label>日付<br><input id="date" value="20261213" style="padding:12px;width:130px"></label>
+        <label>場コード<br><input id="venue" type="number" value="16" style="padding:12px;width:70px"></label>
+        <label>R<br><input id="race" type="number" value="1" style="padding:12px;width:55px"></label></div>
+        <button id="run" style="margin-top:18px;padding:14px 22px;font-size:16px">接続テスト開始</button>
+        <pre id="result" style="white-space:pre-wrap;overflow-wrap:anywhere;background:#202329;padding:14px;margin-top:18px"></pre>
+        <script>
+        document.getElementById('run').addEventListener('click',async()=>{
+          const b=document.getElementById('run'),t=document.getElementById('token'),out=document.getElementById('result');
+          const secret=t.value;b.disabled=true;out.textContent='Apifyに接続中です。最大数分かかる場合があります…';
+          try{
+            const r=await fetch('/api/odds/apify-import',{method:'POST',headers:{'Content-Type':'application/json','x-apify-import-token':secret},
+              body:JSON.stringify({date:document.getElementById('date').value,venue:Number(document.getElementById('venue').value),race_no:Number(document.getElementById('race').value)})});
+            const body=await r.json();out.textContent='HTTP '+r.status+'\\n'+JSON.stringify(body,null,2);
+          }catch(e){out.textContent='通信エラー: '+e.message;}
+          finally{t.value='';b.disabled=false;}
+        });
+        </script></body></html>""",
+        headers={"Cache-Control":"no-store, max-age=0", "Pragma":"no-cache"},
+    )
+
+
 @app.post("/api/odds/apify-import")
 async def import_apify_odds(request: Request):
     """Run the configured Apify Actor, verify all 120 trifecta odds, then import today's snapshot."""
