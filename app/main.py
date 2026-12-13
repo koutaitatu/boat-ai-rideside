@@ -1287,8 +1287,8 @@ async def import_boaters_ai_snapshot(request: Request):
         if not re.fullmatch(r"\d{8}", race_date) or venue not in range(1, 25) or race_no not in range(1, 13):
             raise ValueError("日付・競艇場・レース番号が正しくありません。")
         events = payload.get("events")
-        if not isinstance(events, list) or not events or len(events) > 12:
-            raise ValueError("AI展開予想の決まり手データが見つかりません。")
+        if not isinstance(events, list) or len(events) > 12:
+            raise ValueError("AI展開予想データの形式が正しくありません。")
         clean_events = []
         for item in events:
             if not isinstance(item, dict):
@@ -1304,8 +1304,7 @@ async def import_boaters_ai_snapshot(request: Request):
                 continue
             clean_events.append({"boat": boat, "method": method, "probability": round(probability, 1),
                                  "venue_average": round(average, 1) if average is not None else None})
-        if not clean_events:
-            raise ValueError("有効なAI展開予想データがありません。")
+        # Metrics-only submissions are valid; some BOATERS pages expose rates before scenario text.
         raw_metrics = payload.get("metrics") or {}
         period = str(raw_metrics.get("period") or "不明")[:30]
         clean_metrics = {"period": period, "boats": [], "periods": {}}
@@ -1334,6 +1333,8 @@ async def import_boaters_ai_snapshot(request: Request):
                 "boats": clean_metrics["boats"],
                 "captured_at": datetime.now(_AUTO_TZ).isoformat(timespec="seconds")
             }
+        if not clean_events and not clean_metrics["boats"] and not clean_metrics["periods"]:
+            raise ValueError("有効なAI展開・連対率データがありません。")
         snapshot = {
             "date": race_date, "venue": venue, "race_no": race_no,
             "events": clean_events, "metrics": clean_metrics,
