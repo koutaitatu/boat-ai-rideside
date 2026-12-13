@@ -3927,6 +3927,15 @@ async function loadRaceStats(raceNo){
        '</tr>';
    }).join('');
    const count=Object.keys(stats).length;
+   // BOATERS Userscriptsから送信されたAI連対率・展開データを同じレース欄に表示
+   let aiSnapshot=null;
+   try{
+     const aiDate=String(date||'').replace(/-/g,'');
+     if(aiDate){
+       const aiResponse=await fetch('/api/boaters-ai/'+encodeURIComponent(venue)+'/'+encodeURIComponent(raceNo)+'?race_date='+encodeURIComponent(aiDate),{cache:'no-store'});
+       if(aiResponse.ok){const aiData=await aiResponse.json();if(aiData.available)aiSnapshot=aiData;}
+     }
+   }catch(aiError){console.warn('BOATERS AI snapshot load failed',aiError);}
    panel.innerHTML='<strong>'+raceNo+'R 連対率データ</strong>'+
      '<p class="muted">全国・当地・モーター・ボートの2連対率／3連対率</p>'+
      '<div style="overflow-x:auto"><table class="stats-table"><thead><tr><th>艇・選手</th><th>全国</th><th>当地</th><th>モーター</th><th>ボート</th></tr></thead><tbody>'+
@@ -3934,6 +3943,24 @@ async function loadRaceStats(raceNo){
      '</tbody></table></div>'+
      '<p class="muted">取得元：'+esc(data.boaters_entry_stats?.source||'BOATERS 出走表')+' ／ 取得 '+count+'/6艇'+
      (count<6?'。未取得の艇は「—」で表示しています。':'。6艇分を取得しました。')+'</p>';
+   if(aiSnapshot){
+     const metrics=aiSnapshot.metrics||{}, periods=metrics.periods||{};
+     const periodNames=Object.keys(periods);
+     const rateRows=periodNames.map(period=>{
+       const boats=periods[period]?.boats||[];
+       const byBoat=Object.fromEntries(boats.map(x=>[Number(x.boat),x]));
+       const body=[1,2,3,4,5,6].map(n=>{
+         const x=byBoat[n]||{}, f=k=>x[k]==null?'—':Number(x[k]).toFixed(1)+'%';
+         return '<tr><th>'+n+'号艇</th><td>'+f('ai_top3')+'</td><td>'+f('top3')+'</td><td>'+f('first')+'</td><td>'+f('second')+'</td><td>'+f('third')+'</td></tr>';
+       }).join('');
+       return '<h4 style="margin:12px 0 6px">'+esc(period)+'（'+boats.length+'/6艇）</h4><div style="overflow-x:auto"><table class="stats-table"><thead><tr><th>艇</th><th>AI3連対</th><th>3連対</th><th>1着</th><th>2着</th><th>3着</th></tr></thead><tbody>'+body+'</tbody></table></div>';
+     }).join('');
+     const events=aiSnapshot.events||[];
+     const eventHtml=events.length?'<h4 style="margin:12px 0 6px">AI展開確率（今レース／場平均）</h4>'+events.map(x=>'<p style="margin:4px 0">'+esc(x.boat)+'号艇 '+esc(x.method)+'：<b>'+esc(x.probability)+'%</b> ／ 場平均 '+esc(x.venue_average??'—')+'%</p>').join(''):'';
+     panel.insertAdjacentHTML('beforeend','<section style="margin-top:14px;padding:12px;border:1px solid #b8c9e2;border-radius:12px;background:#f4f7fc;color:#18304f"><strong>BOATERS Userscripts送信データ</strong><p class="muted">取得日時：'+esc(aiSnapshot.captured_at||'不明')+' ／ 保存済みスナップショット</p>'+(rateRows||'<p>連対率データはまだありません。</p>')+eventHtml+'</section>');
+   }else{
+     panel.insertAdjacentHTML('beforeend','<p class="muted" style="margin-top:12px">BOATERS Userscripts送信データ：まだ受信していません。BOATERSの「連対率・展開」ページを開いてください。</p>');
+   }
    if(count===0){
      const d=data.boaters_entry_stats?.diagnostics||{};
      const b=d.boaters||d;
