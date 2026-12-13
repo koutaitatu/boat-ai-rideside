@@ -3903,7 +3903,7 @@ function renderRaceDeadline(closedAt){
   const timeLabel=new Intl.DateTimeFormat('ja-JP',{timeZone:'Asia/Tokyo',hour:'2-digit',minute:'2-digit',hour12:false}).format(deadline);
   const update=()=>{
     const remain=deadline.getTime()-Date.now();
-    if(remain<=0){node.textContent='締切予定 '+timeLabel+' ／ 締切済み';const fundNode=document.getElementById('fundRaceDeadline');if(fundNode)fundNode.textContent='締切済み（'+timeLabel+'）';syncVenueModePanel();if(raceDeadlineTimer){clearInterval(raceDeadlineTimer);raceDeadlineTimer=null}return}
+    if(remain<=0){node.textContent='締切予定 '+timeLabel+' ／ 締切済み';const fundNode=document.getElementById('fundRaceDeadline');if(fundNode)fundNode.textContent='締切済み（'+timeLabel+'）';if(typeof updateFundCombinedOdds==='function')updateFundCombinedOdds();syncVenueModePanel();if(raceDeadlineTimer){clearInterval(raceDeadlineTimer);raceDeadlineTimer=null}return}
     const total=Math.floor(remain/1000);
     const hours=Math.floor(total/3600),minutes=Math.floor((total%3600)/60),seconds=total%60;
     const left=hours>0?'あと'+hours+'時間'+minutes+'分':minutes>0?'あと'+minutes+'分'+seconds+'秒':'あと'+seconds+'秒';
@@ -6624,13 +6624,16 @@ function addFundRow(ticket,amount,odd){
 function fundRows(){return Array.from(document.querySelectorAll("#fundRows .fund-row")).map(row=>{const amount=Number(row.querySelector(".fund-amount").value)||0,rawOdd=row.querySelector(".fund-odd").value,odd=rawOdd===""?null:Number(rawOdd);return {ticket:row.querySelector(".fund-ticket").value.trim(),amount,odds:odd,estimated_return:odd!==null&&Number.isFinite(odd)&&odd>0?Math.round(amount*odd):null}}).filter(x=>x.ticket||x.amount||x.odds!==null)}
 function updateFundCombinedOdds(){
  const node=document.getElementById("fundCombinedOdds");if(!node)return;
+ const deadlineText=document.getElementById("fundRaceDeadline")?.textContent||"";
+ const isClosed=/締切済み/.test(deadlineText);
+ const label=isClosed?"締切オッズ合成オッズ：":"最新オッズ合成オッズ：";
  const rows=fundRows().filter(row=>row.ticket);
- if(!rows.length){node.textContent="最新オッズ合成オッズ：買い目未登録";return}
+ if(!rows.length){node.textContent=label+"買い目未登録";return}
  const valid=rows.filter(row=>Number.isFinite(Number(row.odds))&&Number(row.odds)>0);
- if(valid.length!==rows.length){node.textContent="最新オッズ合成オッズ：未確定（オッズ未取得 "+(rows.length-valid.length)+"点）";node.style.color="#b45309";return}
+ if(valid.length!==rows.length){node.textContent=label+"未確定（オッズ未取得 "+(rows.length-valid.length)+"点）";node.style.color="#b45309";return}
  const inverse=valid.reduce((sum,row)=>sum+1/Number(row.odds),0);
  const combined=inverse>0?1/inverse:null;
- node.textContent="最新オッズ合成オッズ："+(combined?combined.toFixed(2)+"倍":"計算できません");
+ node.textContent=label+(combined?combined.toFixed(2)+"倍":"計算できません");
  node.style.color=combined?"#16734b":"#b45309";
 }
 function updateFundTotals(){
