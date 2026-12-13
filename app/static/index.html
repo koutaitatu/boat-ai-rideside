@@ -9182,7 +9182,7 @@ body .wrap .ai-head-section-title h2{
   if(missing.length){
    status.textContent='入力を確認してください：'+missing.join('・');return;
   }
-  button.disabled=true;button.textContent='取得中…';status.textContent='Apifyから過去オッズを取得しています…';result.hidden=true;list.replaceChildren();
+  button.disabled=true;button.classList.remove('is-success','is-error');button.classList.add('is-loading');button.textContent='取得中…';status.textContent='Apifyから過去オッズを取得しています…';result.hidden=true;list.replaceChildren();
   const progress=document.getElementById('auditApifyProgress');
   const progressText=document.getElementById('auditApifyProgressText');
   const progressBar=document.getElementById('auditApifyProgressBar');
@@ -9234,12 +9234,17 @@ body .wrap .ai-head-section-title h2{
     evaluation.hidden=false;
    }
    status.textContent=venueName+' '+race+'R｜取得成功。検証用プレビューです。DB・ライブオッズには保存していません。'+(data.cached?'（保存済み取得結果）':'');
+   button.classList.remove('is-loading','is-error');button.classList.add('is-success');button.textContent='取得完了';
   }catch(error){
+   button.classList.remove('is-loading','is-success');button.classList.add('is-error');button.textContent='取得失敗';
    status.textContent='取得失敗：'+error.message;
    if(progressText)progressText.textContent='取得失敗';
    if(progressBar){progressBar.style.width='100%';progressBar.style.background='#dc4545';}
   }
-  finally{button.disabled=false;button.textContent='検証用オッズ120点を取得';}
+  finally{
+   button.disabled=false;button.classList.remove('is-loading');
+   setTimeout(()=>{button.classList.remove('is-success','is-error');button.textContent='検証用オッズ120点を取得';},2200);
+  }
  });
 })();
 </script>
@@ -9296,5 +9301,35 @@ body .wrap .ai-head-section-title h2{
 #apifyAuditPanel input,#apifyAuditPanel select,#auditApifyOddsPanel input,#auditApifyOddsPanel select{
  background:#fff!important;color:#172033!important;-webkit-text-fill-color:#172033!important;opacity:1!important
 }
+</style>
+
+<style id="audit-apify-button-loading-contrast-v1">
+#auditApifyFetchButton,
+#auditApifyFetchButton:disabled{
+ box-sizing:border-box!important;min-height:54px!important;
+ background:#183b65!important;color:#fff!important;
+ -webkit-text-fill-color:#fff!important;opacity:1!important;
+ border:1px solid #315d8c!important;border-radius:11px!important;
+ font-size:16px!important;font-weight:900!important;
+ text-shadow:none!important;box-shadow:0 3px 9px rgba(12,35,62,.2)!important;
+}
+#auditApifyFetchButton.is-loading:disabled{
+ display:flex!important;align-items:center!important;justify-content:center!important;gap:10px!important;
+ background:#183b65!important;color:#fff!important;-webkit-text-fill-color:#fff!important;opacity:1!important;
+}
+#auditApifyFetchButton.is-loading:before{
+ content:"";display:inline-block;width:17px;height:17px;flex:0 0 17px;
+ border:3px solid rgba(255,255,255,.35);border-top-color:#fff;
+ border-radius:50%;animation:auditApifyButtonSpin .75s linear infinite;
+}
+#auditApifyFetchButton.is-success,
+#auditApifyFetchButton.is-success:disabled{
+ background:#087a50!important;border-color:#087a50!important;color:#fff!important;-webkit-text-fill-color:#fff!important;opacity:1!important;
+}
+#auditApifyFetchButton.is-error,
+#auditApifyFetchButton.is-error:disabled{
+ background:#b42318!important;border-color:#b42318!important;color:#fff!important;-webkit-text-fill-color:#fff!important;opacity:1!important;
+}
+@keyframes auditApifyButtonSpin{to{transform:rotate(360deg)}}
 </style>
 </body></html>
