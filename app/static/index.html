@@ -6927,10 +6927,20 @@ function renderFundDaily(){
    ? '<div style="margin:8px 0;padding:12px;border:1px solid '+(hitStake>0?'#86c99e':'#f0b4b0')+';border-radius:10px;background:'+(hitStake>0?'#effaf2':'#fff5f4')+'"><strong style="display:block;margin-bottom:6px;color:'+hitColor+'">'+(hitStake>0?'的中買い目':'的中買い目なし')+'</strong>'+(hitStake>0?hitTickets.map(t=>'<div style="display:flex;justify-content:space-between;gap:8px;padding:4px 0"><span>'+escHtml(t.ticket||winning)+'</span><strong>'+Number(t.amount||0).toLocaleString()+'円購入</strong></div>').join(''):'<div>購入した買い目に確定組番はありません。</div>')+'<div style="display:flex;justify-content:space-between;gap:8px;border-top:1px solid #d7e5dc;margin-top:7px;padding-top:8px"><span>的中買い目の払戻</span><strong style="color:'+hitColor+'">'+(officialDividend>0?hitPayout.toLocaleString()+'円':'未取得')+'</strong></div></div>'
    : '<div class="muted" style="padding:8px 0">結果取得後に的中買い目と払戻を表示します。</div>';
   const actualPayoutLine='<div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:10px 0;border-top:1px solid #e5e7eb"><span>実際の払戻額</span><strong>'+Number(x.payout||0).toLocaleString()+'円</strong><span>購入 '+Number(x.stake||0).toLocaleString()+'円</span><strong style="color:'+(diff>=0?'#15803d':'#b91c1c')+'">収支 '+(diff>=0?'+':'')+diff.toLocaleString()+'円</strong></div>';
-  const ticketHtml=tickets.length?tickets.map(t=>{
-   const isHit=hasResult&&String(t.ticket||'').replace(/\s/g,'')===winning;
-   return '<div style="display:flex;justify-content:space-between;gap:12px;padding:7px 8px;border-top:1px solid #e5e7eb;'+(isHit?'background:#effaf2;font-weight:800;border-radius:6px;':'')+'"><span>'+escHtml(t.ticket||"買い目不明")+(isHit?' ✓ 的中':'')+'</span><span>'+Number(t.amount||0).toLocaleString()+'円'+(t.odds?' ／ '+escHtml(t.odds)+'倍':'')+'</span></div>';
-  }).join(""):'<p class="muted">保存された買い目明細はありません。</p>';
+  const sortedTickets=[...tickets].sort((a,b)=>{
+   const amountDiff=(Number(b.amount)||0)-(Number(a.amount)||0);
+   if(amountDiff)return amountDiff;
+   const ao=Number(String(a.odds||'').replace(/[^0-9.]/g,'')),bo=Number(String(b.odds||'').replace(/[^0-9.]/g,''));
+   if(Number.isFinite(ao)&&Number.isFinite(bo)&&ao!==bo)return ao-bo;
+   if(Number.isFinite(ao)!==Number.isFinite(bo))return Number.isFinite(ao)?-1:1;
+   return String(a.ticket||'').localeCompare(String(b.ticket||''),'ja');
+  });
+  const ticketHtml=tickets.length
+   ? '<div style="display:grid;grid-template-columns:minmax(0,1fr) 76px 82px;gap:8px;padding:7px 8px;background:#eaf0f8;color:#344a65;border-radius:7px;font-size:12px;font-weight:850"><span>買い目</span><span style="text-align:right">購入額</span><span style="text-align:right">オッズ</span></div>'+sortedTickets.map(t=>{
+    const isHit=hasResult&&String(t.ticket||'').replace(/\s/g,'')===winning;
+    return '<div style="display:grid;grid-template-columns:minmax(0,1fr) 76px 82px;align-items:center;gap:8px;padding:9px 8px;border-top:1px solid #e5e7eb;'+(isHit?'background:#effaf2;font-weight:800;border-radius:6px;':'')+'"><span style="font-variant-numeric:tabular-nums">'+escHtml(t.ticket||"買い目不明")+(isHit?' ✓ 的中':'')+'</span><span style="text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums">'+Number(t.amount||0).toLocaleString()+'円</span><span style="text-align:right;white-space:nowrap;color:#285a98;font-variant-numeric:tabular-nums">'+(t.odds?escHtml(t.odds)+'倍':'—')+'</span></div>';
+   }).join("")
+   :'<p class="muted">保存された買い目明細はありません。</p>';
   return '<details style="margin:8px 0;padding:10px 12px;border:1px solid #dbe3f0;border-radius:10px"><summary style="cursor:pointer;font-weight:700">'+(isTest?'[テスト・集計外] ':'')+escHtml(name+" "+x.race+"R")+"｜購入 "+Number(x.stake||0).toLocaleString()+"円｜実払戻 "+Number(x.payout||0).toLocaleString()+"円｜"+escHtml(isTest?'テスト記録':state)+'</summary><div style="margin-top:8px">'+resultLine+hitDetail+actualPayoutLine+'<div style="font-weight:700;padding:6px 0">購入買い目・金額（的中は緑色）</div>'+ticketHtml+'</div></details>';
  }).join("");
  document.getElementById("fundDailyRows").innerHTML=details||'<p class="muted">この日の保存記録はありません。</p>';
