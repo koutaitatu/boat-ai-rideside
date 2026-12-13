@@ -9227,7 +9227,7 @@ body .wrap .ai-head-section-title h2{
     const payout=hit&&Number.isFinite(oddsValue)?Math.round(oddsValue*unit):0;
     const recovery=stake>0?payout/stake*100:0;
     const trigami=hit&&payout<stake;
-    evaluationBody.textContent='保存済みAI買い目：'+normalizedTickets.length+'点（各100円想定）\\n確定着順：'+actualTicket+'\\n的中判定：'+(hit?'的中':'不的中')+'（この1レースの的中率 '+(hit?'100.0':'0.0')+'%）\\n仮想購入額：'+stake.toLocaleString('ja-JP')+'円\\n仮想払戻：'+payout.toLocaleString('ja-JP')+'円\\n仮想回収率：'+recovery.toFixed(1)+'%\\nトリガミ：'+(trigami?'該当':'非該当')+'\\n※各買い目100円の均等購入を仮定。実際の購入・資金配分・収益ではありません。';
+    evaluationBody.textContent='保存済みAI買い目：'+normalizedTickets.length+'点（各100円想定）\n確定着順：'+actualTicket+'\n的中判定：'+(hit?'的中':'不的中')+'（この1レースの的中率 '+(hit?'100.0':'0.0')+'%）\n仮想購入額：'+stake.toLocaleString('ja-JP')+'円\n仮想払戻：'+payout.toLocaleString('ja-JP')+'円\n仮想回収率：'+recovery.toFixed(1)+'%\nトリガミ：'+(trigami?'該当':'非該当')+'\n※各買い目100円の均等購入を仮定。実際の購入・資金配分・収益ではありません。';
     evaluation.hidden=false;
    }catch(e){
     evaluationBody.textContent='照合保留：'+e.message+'。オッズ120点の取得結果は確認できます。';
