@@ -7392,57 +7392,31 @@ function renderDailyAuditDashboard(data,selectedDate){
  });
  const heading=document.createElement('h3');heading.textContent='競艇場別成績';heading.style.margin='8px 0';heading.id='auditVenueStats';root.append(heading);
  const venueStatsNote=document.createElement('p');venueStatsNote.className='muted';venueStatsNote.style.cssText='font-size:11px;margin:0 0 8px';venueStatsNote.textContent='ここに表示される場数は、結果照合済みデータがある競艇場の数です。自動巡回の開催場数（例：11/24）とは別の集計です。';root.append(venueStatsNote);
- const table=document.createElement('div');table.style.cssText='display:block;width:100%;max-width:100%;overflow-x:auto;overflow-y:visible;-webkit-overflow-scrolling:touch;touch-action:auto;overscroll-behavior-x:contain;border:1px solid #dbe3ef;border-radius:12px';
- const tbl=document.createElement('table');tbl.style.cssText='width:max-content;min-width:720px;border-collapse:collapse;font-size:13px;white-space:nowrap';
- const thead=document.createElement('thead'),trh=document.createElement('tr');
- ['競艇場','照合','頭1位','頭候補','3連単的中率','実結果オッズ平均'].forEach(label=>{const th=document.createElement('th');th.textContent=label;th.style.cssText='padding:9px 7px;background:#eef2f7;text-align:center';trh.append(th)});
- thead.append(trh);tbl.append(thead);
- const tbody=document.createElement('tbody');
+ const table=document.createElement('div');
+ table.style.cssText='display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;width:100%;max-width:100%;margin:0;border:0;background:transparent';
  [...groups.entries()].sort((a,b)=>Number(a[0])-Number(b[0])).forEach(([code,v])=>{
-  const tr=document.createElement('tr');
-  const averageResultOdds=v.resultOdds.length?(v.resultOdds.reduce((sum,x)=>sum+x,0)/v.resultOdds.length).toFixed(1)+'倍（'+v.resultOdds.length+'件）':'未取得';
-  const values=[(venueMap[Number(code)]||('場'+code)),v.races+'件',rate(v.heads,v.races),rate(v.candidates,v.races),v.hits+'件（'+rate(v.hits,v.races)+'）',averageResultOdds];
-  values.forEach(value=>{const td=document.createElement('td');td.textContent=value;td.style.cssText='padding:9px 7px;border-top:1px solid #e5eaf1;text-align:center';tr.append(td)});
-  tbody.append(tr);
+  const card=document.createElement('section');
+  card.style.cssText='min-width:0;padding:8px 9px;border:1px solid #cbd8e8;border-radius:10px;background:#ffffff;box-shadow:0 1px 2px rgba(15,35,65,.06);color:#172033';
+  const top=document.createElement('div');
+  top.style.cssText='display:flex;align-items:center;justify-content:space-between;gap:4px;padding-bottom:5px;margin-bottom:5px;border-bottom:1px solid #e2eaf4';
+  const name=document.createElement('strong');name.textContent=venueMap[Number(code)]||('場'+code);
+  name.style.cssText='font-size:14px;line-height:1.2;font-weight:850;color:#17345f;-webkit-text-fill-color:#17345f';
+  const count=document.createElement('span');count.textContent=v.races+'件照合';
+  count.style.cssText='font-size:10px;white-space:nowrap;color:#64748b;-webkit-text-fill-color:#64748b';
+  top.append(name,count);card.append(top);
+  const metrics=document.createElement('div');
+  metrics.style.cssText='display:grid;grid-template-columns:1fr 1fr;gap:4px 7px';
+  const avg=v.resultOdds.length?(v.resultOdds.reduce((sum,x)=>sum+x,0)/v.resultOdds.length).toFixed(1)+'倍':'—';
+  const rows=[['3連単',v.hits+'/'+v.races+' ('+rate(v.hits,v.races)+')'],['頭1位',rate(v.heads,v.races)],['頭候補',rate(v.candidates,v.races)],['平均オッズ',avg]];
+  rows.forEach(([label,value],i)=>{
+   const cell=document.createElement('div');cell.style.cssText='min-width:0;display:flex;flex-direction:column;gap:1px';
+   const small=document.createElement('span');small.textContent=label;small.style.cssText='font-size:10px;line-height:1.2;color:#64748b;-webkit-text-fill-color:#64748b';
+   const strong=document.createElement('strong');strong.textContent=value;strong.style.cssText='font-size:12px;line-height:1.25;font-weight:800;color:'+(i===0?'#167044':'#172033')+';-webkit-text-fill-color:'+(i===0?'#167044':'#172033')+';overflow-wrap:anywhere';
+   cell.append(small,strong);metrics.append(cell);
+  });
+  card.append(metrics);table.append(card);
  });
- if(!groups.size){const tr=document.createElement('tr'),td=document.createElement('td');td.colSpan=6;td.textContent='この日の照合済みレースはまだありません。';td.style.cssText='padding:14px;text-align:center;color:#64748b';tr.append(td);tbody.append(tr)}
- tbl.append(tbody);table.append(tbl);
- // Force readable contrast in iOS Safari, where inherited dark-theme rules washed out this table.
- table.style.setProperty('width','100%','important');
- table.style.setProperty('max-width','100%','important');
- table.style.setProperty('overflow-x','hidden','important');
- table.style.setProperty('background','#ffffff','important');
- tbl.style.setProperty('width','100%','important');
- tbl.style.setProperty('min-width','0','important');
- tbl.style.setProperty('max-width','100%','important');
- tbl.style.setProperty('table-layout','fixed','important');
- tbl.style.setProperty('border-collapse','collapse','important');
- tbl.style.setProperty('color','#172033','important');
- tbl.querySelectorAll('thead th').forEach(th=>{
-  th.style.setProperty('background','#e5edf8','important');
-  th.style.setProperty('color','#17345f','important');
-  th.style.setProperty('-webkit-text-fill-color','#17345f','important');
-  th.style.setProperty('font-size','11px','important');
-  th.style.setProperty('font-weight','800','important');
-  th.style.setProperty('line-height','1.35','important');
-  th.style.setProperty('white-space','normal','important');
-  th.style.setProperty('overflow-wrap','anywhere','important');
-  th.style.setProperty('padding','9px 4px','important');
-  th.style.setProperty('border-bottom','2px solid #b8c8dc','important');
- });
- tbl.querySelectorAll('tbody td').forEach((td,index)=>{
-  td.style.setProperty('background',index%6===0?'#f1f5fb':'#ffffff','important');
-  td.style.setProperty('color','#172033','important');
-  td.style.setProperty('-webkit-text-fill-color','#172033','important');
-  td.style.setProperty('opacity','1','important');
-  td.style.setProperty('font-size','12px','important');
-  td.style.setProperty('font-weight',index%6===0?'800':'650','important');
-  td.style.setProperty('line-height','1.4','important');
-  td.style.setProperty('white-space','normal','important');
-  td.style.setProperty('overflow-wrap','anywhere','important');
-  td.style.setProperty('padding','9px 4px','important');
-  td.style.setProperty('border-top','1px solid #dbe3ef','important');
- });
+ if(!groups.size){const empty=document.createElement('div');empty.textContent='この日の照合済みレースはまだありません。';empty.style.cssText='grid-column:1/-1;padding:14px;text-align:center;border:1px solid #dbe3ef;border-radius:10px;background:#fff;color:#64748b';table.append(empty)}
  const venueStatsDetails=document.createElement('details');venueStatsDetails.style.cssText='margin:0 0 12px;border:1px solid #dbe3ef;border-radius:12px;background:#f8fafc;padding:9px 11px';const venueStatsSummary=document.createElement('summary');venueStatsSummary.textContent='競艇場別成績を表示（'+groups.size+'場）';venueStatsSummary.style.cssText='cursor:pointer;font-weight:800;color:#244477;padding:3px 0';venueStatsDetails.append(venueStatsSummary,table);root.append(venueStatsDetails);
  const featureHeading=document.createElement('h3');featureHeading.textContent='AI予想の弱点分析';featureHeading.style.margin='16px 0 8px';root.append(featureHeading);
  const featurePanel=document.createElement('div');featurePanel.style.cssText='padding:12px;border:1px solid #dbe3ef;border-radius:12px;background:#f8fafc;margin-bottom:14px';
