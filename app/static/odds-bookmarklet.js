@@ -326,7 +326,7 @@
       appLink.style.background="#16a34a";
       appLink.style.color="#ffffff";
       appLink.disabled=true;
-      badge.textContent="KRESTIVA AI：最新120/120点の保存完了。KRESTIVA AIの別タブで確認してください。";
+      badge.textContent="KRESTIVA AI：最新120/120点の保存完了。Safariの戻るボタンでKRESTIVA AIへ戻ってください。";
     }
     appLink.addEventListener("click",function(){
       if(latestOddsPrepared)return;
@@ -465,8 +465,8 @@
 
         sendCurrent(document).then(function(){
       window.__boatAiOddsTimer=setInterval(function(){pollFreshPage();},30000);
-      badge.textContent="KRESTIVA AI：120/120点送信・DB保存確認済み。KRESTIVA AIは別タブで開いています。";
-      alert("KRESTIVA AI "+BOOKMARKLET_VERSION+"\nオッズを送信・保存しました。\n欠場艇："+((extract(document).__scratched_boats||[]).join(",")||"なし")+"\nKRESTIVA AIは別タブで開いています。このBOATERSタブもそのまま使えます。");
+      badge.textContent="KRESTIVA AI：120/120点送信・DB保存確認済み。Safariの戻るボタンでKRESTIVA AIへ戻ってください。";
+      alert("KRESTIVA AI "+BOOKMARKLET_VERSION+"\nオッズを送信・保存しました。\n欠場艇："+((extract(document).__scratched_boats||[]).join(",")||"なし")+"\n保存完了。Safariの戻るボタンでKRESTIVA AIへ戻ってください。");
     }).catch(function(e){
       badge.textContent="KRESTIVA AI：送信開始できません "+e.message;
       alert("オッズ取込失敗："+e.message);
