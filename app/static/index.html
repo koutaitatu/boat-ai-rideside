@@ -4406,15 +4406,16 @@ async function loadOddsMovement(){
   const data=await response.json();
   if(!response.ok)throw new Error(data.detail||'履歴を取得できませんでした。');
   if(!data.snapshots||!data.snapshots.length){if(status)status.textContent='このレースの保存済みオッズ履歴はまだありません。T-10分／T-5分の取得後に表示されます。';return false;}
-  if(status)status.textContent=data.snapshot_count+'回分の保存履歴を確認しました。変化率は直前の保存済みスナップショットとの比較です。';
+  if(status){status.textContent=data.snapshot_count+'回分の保存履歴を確認しました。変化率は直前の保存済みスナップショットとの比較です。';status.style.cssText='color:#e2eaf5!important;font-size:14px;font-weight:700;line-height:1.7;margin:10px 0';}
   data.snapshots.forEach((snap,index)=>{
    const card=document.createElement('div');
-   card.style.cssText='background:#fff;border:1px solid #dce4f0;border-radius:10px;padding:11px;margin-top:8px';
+   card.style.cssText='background:#ffffff;color:#172033;border:1px solid #b8c7da;border-radius:12px;padding:13px;margin-top:10px;box-shadow:0 2px 7px rgba(15,35,65,.08)';
+   card.style.color='#172033';
    const title=document.createElement('strong');
    const target=snap.capture_target_minutes?' ／ 締切'+snap.capture_target_minutes+'分前目標':(snap.seconds_before_deadline!=null?' ／ 締切'+Math.max(0,Math.round(snap.seconds_before_deadline/60))+'分前付近':'');
-   title.textContent=(index+1)+'回目 '+String(snap.captured_at||'時刻不明')+target;
+   title.textContent=(index+1)+'回目 '+String(snap.captured_at||'時刻不明')+target;title.style.cssText='display:block;color:#172033;font-size:15px;line-height:1.6;font-weight:800;overflow-wrap:anywhere';
    card.appendChild(title);
-   const meta=document.createElement('p');meta.className='muted';meta.style.margin='4px 0';
+   const meta=document.createElement('p');meta.className='muted';meta.style.cssText='margin:7px 0 10px;color:#475569!important;font-size:13px;line-height:1.65;font-weight:600';
    meta.textContent='取得 '+snap.odds_count+'点 ／ 変化した買い目 '+snap.changed_tickets+'点 ／ '+String(snap.source||'取得元不明');
    card.appendChild(meta);
    const movers=[...(snap.largest_rises||[]).slice(0,3).map(x=>({...x,kind:'上昇'})),...(snap.largest_drops||[]).slice(0,3).map(x=>({...x,kind:'下落'}))];
@@ -4422,7 +4423,7 @@ async function loadOddsMovement(){
     const list=document.createElement('div');list.style.cssText='display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px';
     movers.forEach(item=>{const tag=document.createElement('span');tag.style.cssText='font-size:12px;padding:5px 7px;border-radius:7px;background:#f1f5fb;color:#243b5b';tag.textContent=item.kind+' '+item.ticket+' '+(item.change_pct>0?'+':'')+item.change_pct+'%';list.appendChild(tag)});
     card.appendChild(list);
-   }else{const none=document.createElement('small');none.className='muted';none.textContent=index===0?'比較元がないため変化率は未計算です。':'前回取得から変化した買い目はありません。';card.appendChild(none)}
+   }else{const none=document.createElement('small');none.className='muted';none.style.cssText='display:block;color:#475569!important;font-size:13px;font-weight:600;line-height:1.6';none.textContent=index===0?'比較元がないため変化率は未計算です。':'前回取得から変化した買い目はありません。';card.appendChild(none)}
    results.appendChild(card);
   });
   return true;
