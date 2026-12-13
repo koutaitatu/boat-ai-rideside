@@ -2932,6 +2932,11 @@ body .wrap :is(button,input,select,textarea,[role="button"]):focus-visible{
       <strong id="auditApifySummary" style="display:block;margin-bottom:8px;color:#173653"></strong>
       <div id="auditApifyOdds" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;max-height:300px;overflow:auto;color:#172b46!important;opacity:1!important"></div>
     </div>
+    <div id="auditApifyEvaluation" hidden style="margin-top:12px;padding:12px;border:1px solid #b9cbe0;border-radius:10px;background:#eaf2fb;color:#173653">
+      <strong style="display:block;margin-bottom:7px">AI予想との照合（参考シミュレーション）</strong>
+      <div id="auditApifyEvaluationBody" style="font-size:13px;line-height:1.8"></div>
+      <p style="margin:7px 0 0;font-size:11px;color:#526780">均等100円／点の仮定計算です。実際の購入額・払戻・収益ではありません。AI予想と確定着順が保存されていない場合は照合できません。</p>
+    </div>
   </div>
   <h2>AI予想・結果 自動検証</h2>
   <p class="muted">日付を指定すると、全国24場・最大288レース分の保存済みAI予想を対象に、公式結果アーカイブを自動取得して照合します。全期間の集計とは分けて表示します。予想が事前保存されていないレースは的中率の対象外です。</p>
@@ -8864,7 +8869,35 @@ body .wrap .ai-head-section-title h2{
     const odd=document.createElement('strong');odd.textContent=Number(value).toFixed(1)+'倍';odd.style.cssText='color:#102c4b!important;opacity:1!important;font-weight:800;visibility:visible';
     row.append(name,odd);list.append(row);
    });
-   result.hidden=false;status.textContent='取得成功。検証用プレビューです。DB・ライブオッズには保存していません。';
+   result.hidden=false;
+   const evaluation=document.getElementById('auditApifyEvaluation');
+   const evaluationBody=document.getElementById('auditApifyEvaluationBody');
+   evaluation.hidden=true;evaluationBody.textContent='';
+   try{
+    const auditResponse=await fetch('/api/history/audit?limit=288&race_date='+date,{cache:'no-store'});
+    if(!auditResponse.ok)throw new Error('保存済みAI予想を読み込めません');
+    const auditData=await auditResponse.json();
+    const venueKey=String(venue).padStart(2,'0');
+    const item=(auditData.items||[]).find(x=>String(x.venue_code).replace(/^0+/,'')===String(venue)||String(x.venue_code).padStart(2,'0')===venueKey)&&((auditData.items||[]).find(x=>(String(x.venue_code).replace(/^0+/,'')===String(venue)||String(x.venue_code).padStart(2,'0')===venueKey)&&Number(x.race_no)===race));
+    if(!item)throw new Error('このレースの保存済みAI予想がありません');
+    const tickets=Array.isArray(item.predicted_tickets)?item.predicted_tickets:[];
+    const actual=Array.isArray(item.actual_order)?item.actual_order:[];
+    if(actual.length<3)throw new Error('確定着順がまだ保存されていません');
+    const actualTicket=actual.slice(0,3).join('-');
+    const selected=new Set(tickets.map(t=>String(typeof t==='string'?t:(t.combination||t.ticket||'')).replaceAll('－','-')));
+    const hit=selected.has(actualTicket);
+    const oddsValue=Number(odds[actualTicket]);
+    const unit=100;
+    const stake=tickets.length*unit;
+    const payout=hit&&Number.isFinite(oddsValue)?Math.round(oddsValue*unit):0;
+    const recovery=stake>0?payout/stake*100:0;
+    evaluationBody.textContent='保存済み買い目：'+tickets.length+'点（各100円想定）／ 確定着順：'+actualTicket+' ／ '+(hit?'的中':'不的中')+' ／ 仮想購入額：'+stake.toLocaleString()+'円 ／ 仮想払戻：'+payout.toLocaleString()+'円 ／ 回収率：'+recovery.toFixed(1)+'%';
+    evaluation.hidden=false;
+   }catch(e){
+    evaluationBody.textContent='照合保留：'+e.message+'。オッズ120点の取得結果は確認できます。';
+    evaluation.hidden=false;
+   }
+   status.textContent='取得成功。検証用プレビューです。DB・ライブオッズには保存していません。';
   }catch(error){status.textContent='取得失敗：'+error.message;}
   finally{tokenField.value='';button.disabled=false;button.textContent='検証用オッズ120点を取得';}
  });
