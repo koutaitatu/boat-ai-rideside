@@ -8454,7 +8454,17 @@ async function runFundAllocationBacktest(){
  const button=document.getElementById('fundBtRunButton');
  if(!start||!end||start>end){out.textContent='開始日と終了日を正しく指定してください。';return;}
  if(!Number.isInteger(budget)||budget<100||budget>100000){out.textContent='予算は100〜100,000円の範囲で指定してください。';return;}
- button.disabled=true;button.textContent='検証中…';out.textContent='保存済みの買い目・オッズ・結果を照合しています…';
+ button.disabled=true;
+ button.classList.add('is-running');
+ let btProgress=3;
+ const btStartedAt=Date.now();
+ button.textContent='検証中… '+btProgress+'%';
+ out.textContent='保存済みの買い目・オッズ・結果を照合しています…\\n進捗表示は処理時間から算出した目安です（サーバーの実処理率ではありません）。';
+ const btProgressTimer=setInterval(()=>{
+  const elapsed=Date.now()-btStartedAt;
+  btProgress=Math.min(95,3+Math.floor(elapsed/60000*92));
+  button.textContent='検証中… '+btProgress+'%';
+ },500);
  try{
   const qs=new URLSearchParams({start_date:start.replaceAll('-',''),end_date:end.replaceAll('-',''),budget:String(budget)});
   const response=await fetch('/api/history/fund-allocation-backtest?'+qs.toString(),{cache:'no-store'});
@@ -8495,7 +8505,11 @@ async function runFundAllocationBacktest(){
   ];
   out.textContent=lines.join('\n');
  }catch(error){out.textContent='検証エラー：'+(error?.message||String(error));}
- finally{button.disabled=false;button.textContent='過去データで配分検証';}
+ finally{
+  clearInterval(btProgressTimer);
+  button.disabled=false;button.classList.remove('is-running');
+  button.textContent='過去データで配分検証';
+ }
 }
 (function initFundBacktestDates(){
  const end=document.getElementById('fundBtEnd'),start=document.getElementById('fundBtStart');
@@ -9331,5 +9345,16 @@ body .wrap .ai-head-section-title h2{
  background:#b42318!important;border-color:#b42318!important;color:#fff!important;-webkit-text-fill-color:#fff!important;opacity:1!important;
 }
 @keyframes auditApifyButtonSpin{to{transform:rotate(360deg)}}
+</style>
+
+<style id="fund-backtest-percent-button-v1">
+#fundBtRunButton:disabled,#fundBtRunButton.is-running{
+ min-height:54px!important;min-width:184px!important;padding:12px 18px!important;
+ background:#245bd2!important;color:#fff!important;-webkit-text-fill-color:#fff!important;
+ opacity:1!important;font-weight:900!important;font-size:16px!important;
+ border:1px solid #6da0ff!important;border-radius:12px!important;
+ font-variant-numeric:tabular-nums!important;
+}
+#fundBtRunButton.is-running:disabled{background:#1d4fae!important;box-shadow:0 0 0 3px rgba(80,145,255,.18)!important}
 </style>
 </body></html>
