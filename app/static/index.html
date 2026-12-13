@@ -3144,8 +3144,8 @@ function renderUpcomingRaces(){
  if(!list)return;
  const now=Date.now();
  const rows=dashboardUpcomingRows
-  .map(row=>({...row,remaining:Math.ceil((row.deadlineMs-now)/60000)}))
-  .filter(row=>row.remaining>0&&row.remaining<=60)
+  .map(row=>({...row,remaining:Math.max(1,Math.ceil((row.deadlineMs-now)/60000))}))
+  .filter(row=>row.deadlineMs>now&&row.deadlineMs-now<=60*60*1000)
   .sort((a,b)=>a.deadlineMs-b.deadlineMs)
   .slice(0,10);
  if(clock)clock.textContent='全国24場・締切まで60分以内 ／ '+new Date().toLocaleTimeString('ja-JP',{hour:'2-digit',minute:'2-digit'})+'現在';
@@ -3158,7 +3158,7 @@ function renderUpcomingRaces(){
  rows.forEach(row=>{
   const item=document.createElement('button');item.type='button';item.className='dashboard-upcoming-row';
   item.setAttribute('aria-label',row.venueName+' '+row.raceNo+'R、締切 '+row.time+'。タップしてレースを開く');
-  const time=document.createElement('span');time.className='dashboard-upcoming-time'+(row.remaining<=15?' is-urgent':'');
+  const time=document.createElement('span');time.className='dashboard-upcoming-time'+(row.remaining<=15?' is-urgent':'')+(row.remaining<=5?' is-critical':'');
   const timeValue=document.createElement('strong');timeValue.textContent=row.time;
   const left=document.createElement('small');left.textContent='あと'+row.remaining+'分';
   time.append(timeValue,left);
