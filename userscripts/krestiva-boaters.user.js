@@ -3,7 +3,7 @@
 // @namespace    https://boat-ai-rideside.onrender.com/
 // @updateURL    https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/main/userscripts/krestiva-boaters.user.js
 // @downloadURL  https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/main/userscripts/krestiva-boaters.user.js
-// @version      1.7.0
+// @version      1.7.1
 // @description  BOATERS連対率の6艇完全取得・手動更新・自動再取得に対応
 // @match        https://boaters-boatrace.com/race/*/*/*R*
 // @match        https://www.boaters-boatrace.com/race/*/*/*R*
@@ -123,6 +123,11 @@
         ['ai_top3','top3','first','second','third'].forEach(function(field,index) {
           if (c.nums[index] !== undefined && c.nums[index] >= 0 && c.nums[index] <= 100) item[field] = c.nums[index];
         });
+        // BOATERS exposes 1着率 and 2着率 separately; derive top2 only when both exist.
+        if (typeof item.first === 'number' && typeof item.second === 'number') {
+          item.top2 = Math.round((item.first + item.second) * 10) / 10;
+          if (item.top2 > 100) delete item.top2;
+        }
         if (Object.keys(item).length > 1) output.push(item);
       });
     }
@@ -155,7 +160,10 @@
         [1,2,3,4,5,6].forEach(function(boat) {
           var vals = lineData[boat] || [];
           if (vals.length >= 5) {
-            output.push({boat:boat, ai_top3:vals[0], top3:vals[1], first:vals[2], second:vals[3], third:vals[4]});
+            var top2 = vals[2] + vals[3];
+            var metric = {boat:boat, ai_top3:vals[0], top3:vals[1], first:vals[2], second:vals[3], third:vals[4]};
+            if (top2 >= 0 && top2 <= 100) metric.top2 = Math.round(top2 * 10) / 10;
+            output.push(metric);
           }
         });
       }
