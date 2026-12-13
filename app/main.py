@@ -2266,6 +2266,72 @@ async def _persist_safari_odds_in_background(race_date, venue, race_no, snapshot
                          label, venue, race_no, race_date, str(result)[:240])
 
 
+def _compare_apify_odds_with_saved_prediction(race_date, venue, race_no, odds):
+    """Compare a verified 120-point Apify odds map with the saved AI tickets; read-only."""
+    base = {
+        "available": False, "saved_prediction_found": False,
+        "saved_ticket_count": 0, "matched_ticket_count": 0,
+        "missing_ticket_count": 0, "predicted_tickets": [],
+        "note": "保存済みAI予想が見つからないため、照合できません。",
+    }
+    if not getattr(provider, "_db_available", False):
+        base["note"] = "予想DBに接続できないため、照合できません。"
+        return base
+    try:
+        with provider._db_connect() as db:
+            row = db.execute(
+                "SELECT venue_code, predicted_tickets_json FROM race_predictions "
+                "WHERE race_date=? AND venue_code=? AND race_no=?",
+                (race_date, str(venue), int(race_no)),
+            ).fetchone()
+            if not row:
+                rows = db.execute(
+                    "SELECT venue_code, predicted_tickets_json FROM race_predictions "
+                    "WHERE race_date=? AND race_no=?",
+                    (race_date, int(race_no)),
+                ).fetchall()
+                wanted = str(venue).strip().zfill(2)
+                row = next((item for item in rows
+                            if str(item[0]).strip().zfill(2) == wanted), None)
+        if not row:
+            return base
+        raw_tickets = json.loads(row[1] or "[]")
+        if not isinstance(raw_tickets, list):
+            base["note"] = "保存済みAI買い目の形式が不正です。"
+            return base
+        tickets = []
+        for item in raw_tickets:
+            value = item.get("ticket") if isinstance(item, dict) else item
+            ticket = str(value or "").strip().replace("－", "-").replace("−", "-").replace(" ", "")
+            if (re.fullmatch(r"[1-6]-[1-6]-[1-6]", ticket)
+                    and len(set(ticket.split("-"))) == 3 and ticket not in tickets):
+                tickets.append(ticket)
+        if not tickets:
+            base.update({"saved_prediction_found": True, "note": "保存済みAI買い目が0点のため照合できません。"})
+            return base
+        matched = [
+            {"combination": ticket, "odds": float(odds[ticket])}
+            for ticket in tickets if ticket in odds
+        ]
+        matched.sort(key=lambda item: item["odds"])
+        missing = [ticket for ticket in tickets if ticket not in odds]
+        return {
+            "available": True, "saved_prediction_found": True,
+            "saved_ticket_count": len(tickets),
+            "matched_ticket_count": len(matched),
+            "missing_ticket_count": len(missing),
+            "predicted_tickets": matched,
+            "missing_tickets": missing,
+            "all_120_odds_verified": len(odds) == 120,
+            "note": "保存済みAI買い目をApifyの120点オッズと照合しました。オッズ取得・照合のみで、買い目や資金配分は変更していません。",
+        }
+    except (sqlite3.Error, json.JSONDecodeError, TypeError, ValueError) as exc:
+        logger.warning("APIFY_SAVED_PREDICTION_COMPARE_FAILED date=%s venue=%s race=%s error=%s",
+                       race_date, venue, race_no, type(exc).__name__)
+        base["note"] = "保存済みAI予想の照合中にエラーが発生しました。"
+        return base
+
+
 def _normalize_apify_trifecta_odds(item, *, expected_date, expected_venue, expected_race):
     """Convert JP Open Data Actor output into KRESTIVA's strict ticket->odds map."""
     if not isinstance(item, dict):
@@ -2407,6 +2473,7 @@ async def import_apify_odds(request: Request):
             "source": "Apify Japan Boat Racing Data",
             "priced_ticket_count": len(odds),
             "odds": odds,
+            "saved_prediction_comparison": _compare_apify_odds_with_saved_prediction(race_date, venue, race_no, odds),
             "sample": [{"combination": key, "odds": value} for key, value in list(odds.items())[:5]],
             "note": "過去日の120点を検証しました。過去オッズを現在のライブオッズとして保存することは避けています。",
         }
@@ -2431,7 +2498,9 @@ async def import_apify_odds(request: Request):
     tasks = BackgroundTasks()
     result = await import_safari_odds(delegated_request, tasks)
     await tasks()
-    return {**result, "source": "Apify Japan Boat Racing Data", "apify_items": 1}
+    comparison = _compare_apify_odds_with_saved_prediction(race_date, venue, race_no, odds)
+    return {**result, "source": "Apify Japan Boat Racing Data", "apify_items": 1,
+            "saved_prediction_comparison": comparison}
 
 
 @app.post("/api/odds/safari-import")
