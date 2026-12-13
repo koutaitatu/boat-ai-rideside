@@ -992,6 +992,61 @@ async def boaters_ai_auto_status():
         "note": "対象レースは全国24場スキャンで登録され、締切14分前から30秒間隔で確認されます。",
     }
 
+# Last successful heartbeat from the user's BOATERS Safari bookmarklet.
+# This reports recent bookmarklet activity, not direct browser-tab inspection.
+_safari_connection_heartbeats = {}
+
+@app.post("/api/safari/connection-heartbeat")
+async def receive_safari_connection_heartbeat(request: Request):
+    try:
+        payload = await request.json()
+        race_date = str(payload.get("date") or "")
+        venue = int(payload.get("venue") or 0)
+        race_no = int(payload.get("race_no") or 0)
+        source_type = str(payload.get("source_type") or "").strip().lower()
+    except (TypeError, ValueError, AttributeError):
+        raise HTTPException(status_code=400, detail="接続確認データの形式が正しくありません。")
+    if not re.fullmatch(r"\\d{8}", race_date) or venue not in range(1, 25) or race_no not in range(1, 13):
+        raise HTTPException(status_code=422, detail="日付・競艇場・レース番号が正しくありません。")
+    if source_type not in ("odds", "ai"):
+        raise HTTPException(status_code=422, detail="取得種別が正しくありません。")
+    now = datetime.now(ZoneInfo("Asia/Tokyo"))
+    key = f"{race_date}:{venue}:{race_no}"
+    record = _safari_connection_heartbeats.setdefault(key, {})
+    record[source_type] = {
+        "last_seen_at": now.isoformat(timespec="seconds"),
+        "source": "BOATERS Safari",
+    }
+    return {"accepted": True, "source_type": source_type, "last_seen_at": record[source_type]["last_seen_at"]}
+
+
+@app.get("/api/safari/connection-status/{venue}/{race_no}")
+def get_safari_connection_status(venue: int, race_no: int, race_date: str):
+    if venue not in range(1, 25) or race_no not in range(1, 13) or not re.fullmatch(r"\\d{8}", race_date or ""):
+        raise HTTPException(status_code=422, detail="日付・競艇場・レース番号が正しくありません。")
+    key = f"{race_date}:{venue}:{race_no}"
+    now = datetime.now(ZoneInfo("Asia/Tokyo"))
+    record = _safari_connection_heartbeats.get(key, {})
+    result = {}
+    for source_type in ("odds", "ai"):
+        item = record.get(source_type) or {}
+        raw = item.get("last_seen_at")
+        age_seconds = None
+        if raw:
+            try:
+                captured = datetime.fromisoformat(raw)
+                age_seconds = max(0, int((now - captured).total_seconds()))
+            except ValueError:
+                age_seconds = None
+        result[source_type] = {
+            "last_seen_at": raw,
+            "age_seconds": age_seconds,
+            "online": age_seconds is not None and age_seconds <= 75,
+        }
+    return {"date": race_date, "venue": venue, "race_no": race_no, "status": result,
+            "note": "75秒以内にBOATERS Safariのお気に入りから応答があったかを表示します。ブラウザタブ自体を直接検出するものではありません。"}
+
+
 @app.get("/api/health")
 def health():
     return {"status": "ok", "live_data": "unofficial_feed", "odds": "automatic_and_manual"}
