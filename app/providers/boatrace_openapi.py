@@ -144,6 +144,28 @@ BOATERS_SLUGS = {
     21: "ashiya", 22: "fukuoka", 23: "karatsu", 24: "omura",
 }
 
+def classify_odds_failure(error):
+    """Map provider errors to stable diagnostic buckets without hiding the raw message."""
+    message = str(error or "").lower()
+    if "providernotconfigured" in message or "provider not configured" in message or "未設定" in message:
+        return "provider_not_configured"
+    if "403" in message or "forbidden" in message or "アクセス拒否" in message:
+        return "http_403_forbidden"
+    if "404" in message or "not found" in message:
+        return "http_404_not_found"
+    if "timeout" in message or "timed out" in message or "時間切れ" in message:
+        return "timeout"
+    if "オッズ不足" in message or "incomplete" in message or "120点" in message:
+        return "incomplete_odds"
+    if "保存失敗" in message or "save_failed" in message:
+        return "save_failed"
+    if "parse" in message or "解析" in message or "0点" in message:
+        return "parse_or_empty"
+    if not message:
+        return "unknown"
+    return "other"
+
+
 BOAT_RACE_VENUE_NAMES = {
     1: "桐生", 2: "戸田", 3: "江戸川", 4: "平和島",
     5: "多摩川", 6: "浜名湖", 7: "蒲郡", 8: "常滑",
@@ -2915,6 +2937,14 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                       FROM odds_update_status WHERE race_date=? GROUP BY venue_code
                     ) coverage GROUP BY venue_code ORDER BY venue_code
                 """, (race_date, race_date, race_date, race_date, race_date)).fetchall()
+            failed_rows = [row for row in odds_rows if not bool(row[3]) or int(row[6] or 0) < 120]
+            failure_categories = {}
+            source_categories = {}
+            for row in failed_rows:
+                category = classify_odds_failure(row[5] or "")
+                failure_categories[category] = failure_categories.get(category, 0) + 1
+                source = str(row[4] or "source_unknown")
+                source_categories[source] = source_categories.get(source, 0) + 1
             return {
                 "enabled": True, "date": race_date,
                 "predictions": int(totals[0] or 0), "auto_predictions": int(totals[1] or 0),
@@ -2925,12 +2955,21 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 "odds_t10_success": sum(1 for row in odds_rows if "締切10分前" in str(row[4] or "") and bool(row[3]) and int(row[6] or 0) >= 120),
                 "odds_t5_attempted": sum(1 for row in odds_rows if "締切5分前" in str(row[4] or "")),
                 "odds_t5_success": sum(1 for row in odds_rows if "締切5分前" in str(row[4] or "") and row[3] and int(row[6] or 0) >= 120),
+                "odds_failure_categories": [
+                    {"category": key, "count": count}
+                    for key, count in sorted(failure_categories.items(), key=lambda item: (-item[1], item[0]))
+                ],
+                "odds_failure_sources": [
+                    {"source": key, "count": count}
+                    for key, count in sorted(source_categories.items(), key=lambda item: (-item[1], item[0]))
+                ],
                 "odds_failures": [
                     {"venue_code": str(row[0]), "race_no": int(row[1] or 0),
                      "attempted_at": row[2], "source": str(row[4] or ""),
+                     "error_category": classify_odds_failure(row[5] or ""),
                      "error": str(row[5] or "取得成功記録なし")[:240], "odds_count": int(row[6] or 0)}
-                    for row in odds_rows if not bool(row[3]) or int(row[6] or 0) < 120
-                ][:10],
+                    for row in failed_rows
+                ][:20],
                 "predictions_without_result": max(0, int(totals[0] or 0)-int(totals[2] or 0)),
                 "results_without_prediction": max(0, int(totals[2] or 0)-int(totals[0] or 0)),
                 "results_without_evaluation": max(0, int(totals[2] or 0)-int(totals[3] or 0)),
