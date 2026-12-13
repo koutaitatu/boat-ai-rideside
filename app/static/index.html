@@ -8739,6 +8739,27 @@ body .wrap .ai-head-section-title h2{
 }
 </style>
 
+
+<style id="historical-apify-mobile-layout-v2">
+#historicalApifyPanel{box-sizing:border-box;width:100%;max-width:100%;overflow:hidden}
+#historicalApifyPanel *{box-sizing:border-box}
+#historicalApifyPanel>div:first-of-type{grid-template-columns:minmax(0,1fr) minmax(0,1fr)!important;gap:8px!important}
+#historicalApifyPanel>div:first-of-type label:first-child{grid-column:1/-1}
+#historicalApifyPanel label{display:block!important;min-width:0!important;color:#243b59!important;font-size:14px!important;font-weight:800!important;line-height:1.5!important}
+#historicalApifyPanel input{display:block!important;width:100%!important;min-width:0!important;max-width:100%!important;height:48px!important;padding:9px 11px!important;border:1px solid #9aacc3!important;border-radius:10px!important;background:#fff!important;color:#142b49!important;font-size:16px!important;font-weight:650!important}
+#historicalApifyPanel input::placeholder{color:#718096!important;opacity:1!important}
+#historicalApifyPanel #historicalApifyToken{margin-top:4px}
+#historicalApifyPanel #historicalApifyRun{min-height:48px!important;white-space:normal!important;line-height:1.45!important}
+#historicalApifyPanel #historicalApifyStatus{color:#243b59!important;font-weight:700!important;overflow-wrap:anywhere!important}
+#historicalApifyPanel #historicalApifyResults{min-width:0!important}
+#historicalApifyPanel #historicalApifyOdds>div{min-width:0!important}
+@media(max-width:420px){
+ #historicalApifyPanel{padding:12px!important}
+ #historicalApifyPanel>div:first-of-type{gap:7px!important}
+ #historicalApifyPanel input{font-size:15px!important;padding:8px!important}
+}
+</style>
+
 <script id="historical-apify-preview-ui">
 (function(){
  const button=document.getElementById('historicalApifyRun');
