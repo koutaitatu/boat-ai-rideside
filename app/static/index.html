@@ -5089,19 +5089,23 @@ async function loadOddsMovement(){
 
 async function loadOdds(skipHeadSelection=false){
   if(oddsFetchInProgress) return false;
+  const status=document.getElementById('oddsStatus');
+  let oddsStage='初期化';
+  oddsFetchInProgress=true;
+  try{
+    oddsStage='取得状態の初期化';
   currentOddsFresh=false;currentOddsCapturedAt=null;setOddsCapturedAt(null,'取得中');
   // Full-market odds contain all 120 combinations, so odds retrieval must not
   // depend on AI head selection. Keep chosen heads when present; otherwise use all six.
+  oddsStage='頭候補の読み取り';
   aiAnalysisPhase='頭候補・オッズ確認';
-  aiAnalysisPhase='頭候補・オッズ確認';
- let selected=getHeads();
+  let selected=getHeads();
   if(!selected.length)selected=[1,2,3,4,5,6];
+  oddsStage='レース情報の読み取り';
   const watchVenue=Number(document.getElementById('venue').value);
   const watchRace=Number(document.getElementById('race').value);
   const watchDate=(document.getElementById('raceDate').value||localDateString()).replaceAll('-','');
   // Show progress immediately; a stalled monitor-registration request must not block odds retrieval.
-  oddsFetchInProgress=true;
-  const status=document.getElementById('oddsStatus');
   status.textContent='サーバーから3連単オッズを自動取得中...';
   // Monitoring is best-effort; register it without delaying the primary odds request.
   fetch('/api/odds/background-watch',{method:'POST',headers:{'Content-Type':'application/json'},
@@ -5111,7 +5115,7 @@ async function loadOdds(skipHeadSelection=false){
   selected.forEach(h=>params.append('heads',String(h)));
   params.set('race_date',watchDate);
   const isHistoricalOdds=watchDate<localDateString().replaceAll('-','');
-  try{
+    oddsStage='Safari保存済みオッズの確認';
     const venue=encodeURIComponent(document.getElementById('venue').value);
     const raceNo=encodeURIComponent(document.getElementById('race').value);
     let data=null;
@@ -5207,8 +5211,9 @@ async function loadOdds(skipHeadSelection=false){
     return true;
   }catch(e){
     currentOddsFresh=false;currentOddsCapturedAt=null;setOddsCapturedAt(null,'取得失敗');
-    document.getElementById('odds').value='';
-    status.textContent='最新オッズ未確認：'+e.message+' 古いオッズは消去しました。資金配分には使用できません。';
+    const oddsInput=document.getElementById('odds');
+    if(oddsInput)oddsInput.value='';
+    if(status)status.textContent='最新オッズ未確認（'+oddsStage+'）：'+(e?.message||String(e))+'。古いオッズは消去しました。資金配分には使用できません。';
     return false;
   }finally{
     oddsFetchInProgress=false;
