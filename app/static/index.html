@@ -2978,6 +2978,8 @@ body .wrap :is(button,input,select,textarea,[role="button"]):focus-visible{
   <div style="padding:9px;background:#fff;border:1px solid #dbe3ef;border-radius:9px"><small style="color:#64748b">最低／最高オッズ</small><strong id="apifyAuditRange" style="display:block;font-size:16px;color:#172033">—</strong></div>
   <div style="padding:9px;background:#fff;border:1px solid #dbe3ef;border-radius:9px"><small style="color:#64748b">平均オッズ</small><strong id="apifyAuditAverage" style="display:block;font-size:18px;color:#172033">—</strong></div>
   <div style="padding:9px;background:#fff;border:1px solid #dbe3ef;border-radius:9px"><small style="color:#64748b">確定着順の買い目</small><strong id="apifyAuditWinner" style="display:block;font-size:16px;color:#172033">未確定</strong></div>
+  <div style="padding:9px;background:#fff;border:1px solid #dbe3ef;border-radius:9px"><small style="color:#64748b">トリガミ判定（各100円想定）</small><strong id="apifyAuditTragami" style="display:block;font-size:16px;color:#172033">—</strong></div>
+  <div style="grid-column:1/-1;padding:9px;background:#fff;border:1px solid #dbe3ef;border-radius:9px"><small style="color:#64748b">仮想購入・払戻・回収率</small><strong id="apifyAuditSimulation" style="display:block;font-size:14px;color:#172033;line-height:1.6">—</strong></div>
  </div>
  <div id="apifyAuditRows" style="margin-top:9px"></div>
 </section>
@@ -5617,6 +5619,14 @@ async function runApifyAiAudit(){
   }
   const fmt=value=>Number.isFinite(Number(value))?Number(value).toFixed(1)+'倍':'—';
   const matched=Number(data.matched_count||0),total=Number(data.ai_ticket_count||0),stats=data.summary||{};
+  const winningTicket=String(data.winning_ticket||'');
+  const winningRow=(Array.isArray(data.rows)?data.rows:[]).find(item=>String(item.ticket||'')===winningTicket&&item.available);
+  const unitStake=100;
+  const virtualStake=total*unitStake;
+  const virtualPayout=winningRow?Math.round(Number(winningRow.odds)*unitStake):0;
+  const virtualHit=Boolean(winningRow);
+  const virtualRecovery=virtualStake>0?virtualPayout/virtualStake*100:0;
+  const isTragami=virtualHit&&virtualPayout<virtualStake;
   const matchPercent=total>0?Math.min(100,Math.round(matched/total*100)):0;
   if(matchProgressText)matchProgressText.textContent=total>0?matchPercent+'%（'+matched+'/'+total+'点）':'対象買い目なし';
   if(matchProgressBar){matchProgressBar.style.width=matchPercent+'%';matchProgressBar.style.background=total>0&&matched===total?'#16a36a':'#d99a24';}
@@ -5626,6 +5636,8 @@ async function runApifyAiAudit(){
   set('apifyAuditRange',stats.min_odds==null?'—':fmt(stats.min_odds)+' / '+fmt(stats.max_odds));
   set('apifyAuditAverage',stats.average_odds==null?'—':fmt(stats.average_odds));
   set('apifyAuditWinner',data.winning_ticket?(data.winning_ticket+'｜'+fmt(data.winning_ticket_odds)):'未確定');
+  set('apifyAuditTragami',data.winning_ticket?(virtualHit?(isTragami?'トリガミ':'プラス収支'):'不的中'):'結果未確定');
+  set('apifyAuditSimulation','購入 '+virtualStake.toLocaleString('ja-JP')+'円 ／ 払戻 '+virtualPayout.toLocaleString('ja-JP')+'円 ／ 回収率 '+virtualRecovery.toFixed(1)+'%');
   (Array.isArray(data.rows)?data.rows:[]).forEach(item=>{
    const row=document.createElement('div');
    row.style.cssText='display:flex;justify-content:space-between;gap:10px;padding:9px 10px;margin-top:5px;background:#fff;border:1px solid #dbe3ef;border-radius:8px;color:#172033;font-size:13px';
@@ -9093,7 +9105,6 @@ body .wrap .ai-head-section-title h2{
   if(!/^\d{8}$/.test(date))missing.push('対象日');
   if(!rawVenue||!Number.isInteger(venue)||venue<1||venue>24)missing.push('競艇場');
   if(!rawRace||!Number.isInteger(race)||race<1||race>12)missing.push('レース');
-  if(!token)missing.push('取込用トークン');
   if(missing.length){
    status.textContent='入力を確認してください：'+missing.join('・');return;
   }
@@ -9181,4 +9192,35 @@ body .wrap .ai-head-section-title h2{
  else start();
 })();
 </script>
+<style id="apify-contrast-fix">
+/* iPhone Safari: force readable text in both Apify preview panels */
+#apifyAuditPanel,#auditApifyOddsPanel{color:#172033!important;-webkit-text-fill-color:#172033!important;opacity:1!important}
+#apifyAuditPanel p,#apifyAuditPanel label,#apifyAuditPanel small,#apifyAuditPanel strong,
+#auditApifyOddsPanel p,#auditApifyOddsPanel label,#auditApifyOddsPanel small,#auditApifyOddsPanel strong,
+#apifyAuditStatus,#auditApifyStatus,#apifyAuditSummary,#auditApifySummary,
+#apifyAuditRows,#auditApifyOdds,#auditApifyEvaluation,#auditApifyEvaluationBody{
+ opacity:1!important;visibility:visible!important
+}
+#apifyAuditPanel p,#apifyAuditPanel label,#apifyAuditPanel small,#apifyAuditPanel #apifyAuditStatus,
+#auditApifyOddsPanel p,#auditApifyOddsPanel label,#auditApifyOddsPanel small,#auditApifyOddsPanel #auditApifyStatus{
+ color:#26384f!important;-webkit-text-fill-color:#26384f!important
+}
+#apifyAuditPanel #apifyAuditProgress,#apifyAuditPanel #apifyAuditProgress *,
+#auditApifyOddsPanel #auditApifyProgress,#auditApifyOddsPanel #auditApifyProgress *{
+ color:#fff!important;-webkit-text-fill-color:#fff!important;opacity:1!important;visibility:visible!important
+}
+#apifyAuditPanel #apifyAuditSummary>div,#apifyAuditPanel #apifyAuditRows>div,
+#auditApifyOddsPanel #auditApifyResult,#auditApifyOddsPanel #auditApifyEvaluation{
+ background:#fff!important;color:#172033!important;-webkit-text-fill-color:#172033!important
+}
+#apifyAuditPanel #apifyAuditSummary small,#apifyAuditPanel #apifyAuditSummary strong,
+#apifyAuditPanel #apifyAuditRows span,#apifyAuditPanel #apifyAuditRows strong,
+#auditApifyOddsPanel #auditApifySummary,#auditApifyOddsPanel #auditApifyOdds *,
+#auditApifyOddsPanel #auditApifyEvaluationBody{
+ color:#172033!important;-webkit-text-fill-color:#172033!important;opacity:1!important
+}
+#apifyAuditPanel input,#apifyAuditPanel select,#auditApifyOddsPanel input,#auditApifyOddsPanel select{
+ background:#fff!important;color:#172033!important;-webkit-text-fill-color:#172033!important;opacity:1!important
+}
+</style>
 </body></html>
