@@ -255,6 +255,34 @@ body.venue-picker-open{overflow:hidden}
 .audit-popularity-button{justify-self:start;margin-top:3px;padding:6px 9px;font-size:11px;background:#e8eef8;color:#17417e;border:1px solid #d3deee;border-radius:7px}
 @media(max-width:360px){.audit-race-summary{grid-template-columns:minmax(70px,.8fr) minmax(45px,.45fr) auto 12px;gap:4px;padding:8px 7px}.audit-race-title{font-size:12px}.audit-race-heads,.audit-race-status{font-size:10px}}
 
+/* iPhone Safari: faster taps and less vertical scrolling in verification */
+#dailyAuditDashboard{scroll-behavior:auto;scroll-padding-top:12px}
+#dailyAuditDashboard h3{margin-top:12px!important;margin-bottom:6px!important}
+#dailyAuditDashboard p{margin-top:0;margin-bottom:6px}
+#dailyAuditDashboard details>summary,
+#dailyAuditDashboard button{
+ touch-action:manipulation;
+ -webkit-tap-highlight-color:rgba(23,92,211,.14);
+}
+#dailyAuditDashboard details>summary{min-height:40px}
+#dailyAuditDashboard button{min-height:38px;transition:background-color .12s ease,transform .12s ease}
+#dailyAuditDashboard button:active{transform:scale(.985);filter:brightness(.96)}
+#dailyAuditDashboard button:disabled{opacity:.48}
+.audit-venue-list{gap:5px;margin:6px 0 9px}
+.audit-venue-summary{min-height:46px;padding:6px 7px}
+.audit-race-list-nested{padding:5px;gap:4px}
+.audit-race-list{gap:4px;margin:6px 0 9px}
+.audit-race-summary{min-height:38px;padding:6px 8px}
+.audit-race-detail{gap:4px;padding:6px 8px 8px;font-size:11px}
+#dailyAuditDashboard .audit-venue-group,
+#dailyAuditDashboard .audit-race-row{scroll-margin-top:10px}
+@media(max-width:390px){
+ #dailyAuditDashboard .audit-venue-title{font-size:12px}
+ #dailyAuditDashboard .audit-venue-count,
+ #dailyAuditDashboard .audit-venue-result{font-size:10px}
+ #dailyAuditDashboard .audit-race-summary{grid-template-columns:minmax(60px,.8fr) minmax(42px,.45fr) auto 10px;gap:4px;padding:6px}
+}
+ 
 /* Memo help guide */
 .odds-memo-guide{margin:0 0 14px;background:#fff;border:1px solid #e2e7ef;border-radius:10px;color:#252b36}
 .odds-memo-guide summary{list-style:none;cursor:pointer;padding:14px 16px;font-weight:800;display:flex;align-items:center;gap:10px}
