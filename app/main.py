@@ -704,13 +704,25 @@ safari_odds_cache: dict[tuple[str, int, int], dict] = {}
 odds_watchlist: dict[tuple[str, int, int], dict] = {}
 background_odds_cache: dict[tuple[str, int, int], dict] = {}
 odds_watch_task: asyncio.Task | None = None
+_odds_worker_status = {
+    "running": False, "started_at": None, "last_scan_at": None,
+    "last_success_at": None, "last_error": None, "scan_count": 0,
+    "attempted": 0, "saved": 0, "failed": 0, "current_race": None,
+    "last_result": None, "next_sleep_seconds": None,
+}
 
 
 async def _background_odds_worker():
     """Server-side scheduled odds captures at T-10 and T-5 for every saved prediction."""
     captured_targets: set[tuple[str, int, int, int]] = set()
+    _odds_worker_status.update({
+        "running": True, "started_at": datetime.now(ZoneInfo("Asia/Tokyo")).isoformat(timespec="seconds"),
+        "last_error": None, "current_race": None,
+    })
     while True:
         now = datetime.now(ZoneInfo("Asia/Tokyo"))
+        _odds_worker_status["last_scan_at"] = now.isoformat(timespec="seconds")
+        _odds_worker_status["scan_count"] += 1
         today = now.strftime("%Y%m%d")
         scan_sleep = 300
         try:
@@ -728,6 +740,7 @@ async def _background_odds_worker():
             nearest_deadline = min(upcoming_deadlines) if upcoming_deadlines else None
             seconds_to_next = (nearest_deadline - now).total_seconds() if nearest_deadline else None
             if seconds_to_next is None:
+                _odds_worker_status.update({"current_race": None, "next_sleep_seconds": 300})
                 logger.info("ODDS_WORKER_IDLE date=%s reason=no_upcoming_races sleep=300s", today)
                 await asyncio.sleep(300)
                 continue
@@ -735,6 +748,7 @@ async def _background_odds_worker():
                 # Wake shortly before the T-10 capture window; avoid repeatedly
                 # fetching every venue's race table during closed hours.
                 scan_sleep = min(300, max(30, int(seconds_to_next - 11 * 60)))
+                _odds_worker_status.update({"current_race": None, "next_sleep_seconds": scan_sleep})
                 logger.info("ODDS_WORKER_IDLE date=%s next_cutoff=%s sleep=%ss",
                             today, nearest_deadline.isoformat(timespec="minutes"), scan_sleep)
                 await asyncio.sleep(scan_sleep)
@@ -783,6 +797,11 @@ async def _background_odds_worker():
                         if not heads:
                             continue
                         try:
+                            _odds_worker_status["attempted"] += 1
+                            _odds_worker_status["current_race"] = {
+                                "date": today, "venue": venue_no, "race_no": race_no,
+                                "target_minutes": target, "deadline": deadline.isoformat(timespec="seconds"),
+                            }
                             snapshot = await fetch_candidate_trifecta_odds(
                                 str(venue_no), race_no, heads, timeout=12.0,
                                 allow_official=True, allow_boaters=True, full_market=True
@@ -824,7 +843,17 @@ async def _background_odds_worker():
                                 success=True, odds_count=len(odds), observed_at=captured_at
                             )
                             captured_targets.add(key)
+                            _odds_worker_status.update({
+                                "saved": _odds_worker_status["saved"] + 1,
+                                "last_success_at": captured_at, "last_error": None,
+                                "last_result": {"venue": venue_no, "race_no": race_no, "target_minutes": target,
+                                                "odds_count": len(odds), "source": snapshot.get("source")},
+                            })
                         except Exception as exc:
+                            _odds_worker_status["failed"] += 1
+                            _odds_worker_status["last_error"] = f"場{venue_no} {race_no}R T-{target}: {type(exc).__name__}: {str(exc)[:240]}"
+                            _odds_worker_status["last_result"] = {"venue": venue_no, "race_no": race_no,
+                                "target_minutes": target, "error": _odds_worker_status["last_error"]}
                             provider.record_odds_update(
                                 today, venue_no, race_no,
                                 source=f"サーバー自動取得（締切{target}分前目標）",
@@ -838,8 +867,24 @@ async def _background_odds_worker():
                 except Exception as exc:
                     logger.warning("SCHEDULED_ODDS_VENUE_SCAN_FAILED venue=%s error=%s", venue_code, str(exc)[:240])
         except Exception as exc:
+            _odds_worker_status["last_error"] = f"{type(exc).__name__}: {str(exc)[:240]}"
             logger.warning("SCHEDULED_ODDS_SCAN_FAILED error=%s", str(exc)[:300])
+        _odds_worker_status.update({"current_race": None, "next_sleep_seconds": scan_sleep})
         await asyncio.sleep(scan_sleep)
+
+
+@app.get("/api/odds/worker-status")
+def get_odds_worker_status():
+    """Expose server-side T-10/T-5 odds worker health without triggering upstream requests."""
+    task = odds_watch_task
+    return {
+        **_odds_worker_status,
+        "running": bool(task is not None and not task.done() and _odds_worker_status.get("running")),
+        "task_done": bool(task is not None and task.done()),
+        "watchlist_count": len(odds_watchlist),
+        "server_time": datetime.now(ZoneInfo("Asia/Tokyo")).isoformat(timespec="seconds"),
+        "capture_targets_minutes": [10, 5],
+    }
 
 
 @app.on_event("startup")
