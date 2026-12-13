@@ -5645,11 +5645,8 @@ async function analyzeCore(skipDataRefresh=false){
 }
 
 async function analyze(){
- // Both AI-create buttons should bring the user directly to the live progress panel.
- const progressPanel=document.getElementById('aiCreateProgressPanel');
- if(progressPanel){
-  progressPanel.scrollIntoView({behavior:'smooth',block:'start'});
- }
+ // Bring the actual percentage/progress panel into view after it is revealed.
+ const progressPanel=document.getElementById('aiCreateProgress');
  const button=document.getElementById('createAiPredictionButton');
  if(button?.disabled)return;
  const original=button?.textContent||'KRESTIVA AI予想を作成';
@@ -5658,6 +5655,7 @@ async function analyze(){
  if(result){result.className='result-loading';const named=raceData().boats.filter(b=>String(b.racer||'').trim()).length;result.textContent=named===6?'6艇の読み込み済みデータでAI分析を開始します…':'出走表を確認しています…';}
  aiAnalysisPhase='開始処理';
  updateAiCreateProgress(2,'AI予想を開始','処理状況を確認しています');
+ if(progressPanel){requestAnimationFrame(()=>progressPanel.scrollIntoView({behavior:'smooth',block:'center'}));}
  try{
   const completed=await analyzeCore();
   if(completed){
