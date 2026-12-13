@@ -2905,7 +2905,7 @@ body .wrap :is(button,input,select,textarea,[role="button"]):focus-visible{
 <p class="muted" id="bookmarkletStatus">コード欄を長押ししてコピーしてください。</p>
 <label for="odds">手動入力（通常は不要）</label>
 <textarea id="odds" rows="4" style="width:100%;box-sizing:border-box;padding:10px;border:1px solid #ccd5e2;border-radius:8px;font:14px monospace" placeholder="4-5-1=8.2&#10;4-6-2=12.5"></textarea></details>
-<div class="actions" id="oddsAutoActions"><button class="secondary" onclick="openOfficialOddsPage()">BOATERSを開く</button><button type="button" class="secondary" data-open-boaters-scenario>BOATERS連対率・展開を開く ↗</button><button class="secondary" id="checkLatestOddsButton" onclick="refreshOddsNow()">受信した最新120点を反映</button><button class="secondary" onclick="clearOdds()">オッズ入力をクリア</button></div><p class="muted">最新オッズを取り込む手順：①「BOATERSを開く」で選択中の日付・競艇場・レースの3連単オッズ画面を開きます。②Safariのお気に入り「オッズ取込」を実行して120点を送信します。③KRESTIVA AIを別タブで開くと、保存済み120点を自動で確認して反映します。BOATERSの「連対率・展開」タブで同じお気に入りを実行すると、AI展開予想（逃げ・差し・まくり等の今レース確率）も送信できます。自動確認は最大4回行います。反映ボタンは自動確認に失敗した場合だけ使用してください。サーバー自動取得は補助機能で、失敗してもSafari連携で受信した最新120点は別に確認します。取得失敗・180秒超過・更新時刻不明のデータは資金配分に使用しません。投票直前にはBOATERSの表示を再確認してください。</p>
+<div class="actions" id="oddsAutoActions"><button class="secondary" onclick="openOfficialOddsPage()">BOATERSを開く</button><button type="button" class="secondary" data-open-boaters-scenario>BOATERS連対率・展開を開く ↗</button><button class="secondary" id="checkLatestOddsButton" onclick="refreshOddsNow()">受信した最新120点を反映</button><button class="secondary" type="button" id="applyApifyOddsButton" onclick="refreshApifyOddsNow()">Apify取得オッズを再反映</button><button class="secondary" onclick="clearOdds()">オッズ入力をクリア</button></div><p class="muted">最新オッズを取り込む手順：①「BOATERSを開く」で選択中の日付・競艇場・レースの3連単オッズ画面を開きます。②Safariのお気に入り「オッズ取込」を実行して120点を送信します。③KRESTIVA AIを別タブで開くと、保存済み120点を自動で確認して反映します。BOATERSの「連対率・展開」タブで同じお気に入りを実行すると、AI展開予想（逃げ・差し・まくり等の今レース確率）も送信できます。自動確認は最大4回行います。反映ボタンは自動確認に失敗した場合だけ使用してください。サーバー自動取得は補助機能で、失敗してもSafari連携で受信した最新120点は別に確認します。取得失敗・180秒超過・更新時刻不明のデータは資金配分に使用しません。投票直前にはBOATERSの表示を再確認してください。</p>
 <p class="muted" id="oddsStatus">自動取得モードです。必要なら手動入力に切り替えられます。</p>
 
 <section id="historicalApifyPanel" style="margin:12px 0;padding:14px;border:1px solid #9bb4d3;border-radius:14px;background:#f2f6fc;color:#172b46">
@@ -5437,6 +5437,31 @@ async function refreshOddsFromAiQuickNav(){
  }finally{
   if(button)button.disabled=false;
  }
+}
+
+async function refreshApifyOddsNow(){
+  const button=document.getElementById('applyApifyOddsButton');
+  const status=document.getElementById('oddsStatus');
+  if(oddsFetchInProgress){
+    if(status)status.textContent='オッズ確認中です。完了してからもう一度押してください。';
+    return false;
+  }
+  if(button){button.disabled=true;button.textContent='Apify保存分を確認中…';}
+  if(status)status.textContent='選択中レースのApify保存済みオッズを再確認しています…';
+  try{
+    const ok=await loadOdds(true);
+    if(status){
+      status.textContent=ok
+        ?'Apifyを含む保存済み最新オッズを画面に反映しました。取得時刻と点数を確認してください。'
+        :'保存済みオッズを確認できませんでした。120点未満・古いデータ・取得時刻不明の場合は反映されません。';
+    }
+    return ok;
+  }catch(error){
+    if(status)status.textContent='Apify保存分の再反映に失敗しました：'+(error?.message||String(error))+'。資金配分には使用しないでください。';
+    return false;
+  }finally{
+    if(button){button.disabled=false;button.textContent='Apify取得オッズを再反映';}
+  }
 }
 
 async function refreshOddsNow(){
