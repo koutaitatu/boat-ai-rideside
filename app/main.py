@@ -1370,7 +1370,7 @@ async def import_boaters_ai_snapshot(request: Request):
             if boat not in range(1, 7):
                 continue
             clean_item = {"boat": boat}
-            for key in ("ai_top3", "top3", "first", "second", "third"):
+            for key in ("ai_top3", "top2", "top3", "first", "second", "third"):
                 value = item.get(key)
                 if value is None:
                     continue
