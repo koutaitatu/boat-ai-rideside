@@ -3736,7 +3736,13 @@ async function refreshBoatersConnectionStatus(){
    const expected=expectedTrifectaCount(oddsData.scratched_boats);
    if(oddsResponse.ok&&oddsData.available&&oddsCount===expected){
      const age=Number(oddsData.age_seconds);
-     setStatus(oddsNode,'● 受信済み '+oddsCount+'/'+expected+'点'+(Number.isFinite(age)?' · '+formatSafariHeartbeatAge(age):''),'#16845d');
+     const closingAt=oddsData.closing_fetched_at||((oddsData.odds_phase==='closing')?oddsData.fetched_at:null);
+     if(oddsData.odds_phase==='closing'||oddsData.freshness==='closing'||closingAt){
+       const closingTime=closingAt?new Date(closingAt).toLocaleTimeString('ja-JP',{hour:'2-digit',minute:'2-digit',second:'2-digit'}):'時刻未取得';
+       setStatus(oddsNode,'● 締切オッズ更新済み '+oddsCount+'/'+expected+'点 · '+closingTime,'#16845d');
+     }else{
+       setStatus(oddsNode,'● 受信済み '+oddsCount+'/'+expected+'点'+(Number.isFinite(age)?' · '+formatSafariHeartbeatAge(age):''),'#16845d');
+     }
    }else if(oddsData.stale){
      setStatus(oddsNode,'● 保存あり・配信時刻が古い（投票利用不可）','#c17a19');
    }else{
