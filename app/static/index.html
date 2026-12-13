@@ -2905,17 +2905,17 @@ async function autoLoadOddsWithRetry(){
   if(oddsAutoRetryInProgress)return;
   oddsAutoRetryInProgress=true;
   try{
-    for(let attempt=1;attempt<=10;attempt++){
+    for(let attempt=1;attempt<=3;attempt++){
       const status=document.getElementById("oddsStatus");
       if(status)status.textContent=attempt===1
-        ?"保存済みSafariオッズを自動確認中…"
-        :"Safari連携データを再確認中…（"+attempt+"/10）";
+        ?"Safari保存済みオッズを確認中…"
+        :"Safari連携データを再確認中…（"+attempt+"/3）";
       const ok=await loadOdds(true);
       if(ok)return;
-      if(attempt<10)await new Promise(resolve=>setTimeout(resolve,2000));
+      if(attempt<3)await new Promise(resolve=>setTimeout(resolve,500));
     }
     const status=document.getElementById("oddsStatus");
-    if(status)status.textContent+=" 自動確認を10回行いました。BOATERS側の保存完了表示を確認してください。必要な場合だけ手動ボタンで再確認できます。";
+    if(status)status.textContent+=" Safari保存データを3回確認しました。サーバー自動取得はバックグラウンドで継続します。";
   }finally{
     oddsAutoRetryInProgress=false;
   }
@@ -4436,45 +4436,10 @@ async function loadOdds(skipHeadSelection=false){
     }else{
       serverError=bridgeData.warning||'Safari連携に新しい有効オッズがありません。';
     }
-    // Only contact slow upstream providers when Safari has no usable complete snapshot.
-    // Historical dates must never use the live server feed for today's odds.
-    if(!data&&!isHistoricalOdds){
-      try{
-        const directResponse=await fetch('/api/odds/'+venue+'/'+raceNo+'?'+params.toString()+'&full_market=true',{cache:'no-store'});
-        const directData=await directResponse.json();
-        const allOdds=directData.all_odds&&typeof directData.all_odds==='object'?directData.all_odds:{};
-        const allCount=Object.keys(allOdds).filter(ticket=>/^([1-6])-([1-6])-([1-6])$/.test(ticket)&&new Set(ticket.split('-')).size===3&&Number.isFinite(Number(allOdds[ticket]))&&Number(allOdds[ticket])>=1).length;
-        if(directResponse.ok&&allCount===120){
-          const sourceIsBoaters=String(directData.source||'').includes('BOATERS 3連単オッズ');
-          const observedAt=directData.race_odds_at||(sourceIsBoaters?directData.fetched_at:null);
-          let observedAge=null;
-          if(observedAt){
-            const observedMs=Date.parse(observedAt);
-            if(Number.isFinite(observedMs))observedAge=Math.floor((Date.now()-observedMs)/1000);
-          }
-          if(observedAge!==null&&observedAge>=-30&&observedAge<=180){
-            data=directData;
-            data.official_total_count=allCount;
-            data.freshness='fresh';
-            data.age_seconds=Math.max(0,observedAge);
-            const directClosing=directData.odds_phase==='closing';
-            currentOddsFresh=!directClosing;
-            currentOddsCapturedAt=observedAt;
-            setOddsCapturedAt(currentOddsCapturedAt,directClosing?'締切時オッズ':'取得確認時刻');
-          }else{
-            serverError=observedAge===null
-              ? 'サーバーの120点は取得できましたが、配信元更新時刻を確認できません。'
-              : 'サーバーの120点は配信元更新から'+Math.max(0,observedAge)+'秒経過しています。';
-          }
-        }else{
-          serverError=directData.detail||directData.warning||('取得点数 '+allCount+'/120点');
-        }
-      }catch(directError){
-        serverError=directError?.message||String(directError);
-      }
-    }
+    // Keep the Safari return path fast: cloud providers are checked independently
+    // by the background worker and must not delay this user-facing response.
     if(!data){
-      throw new Error('サーバー自動取得：'+serverError+'／Safari連携：'+(bridgeData.warning||'対象日の新しい保存済み120点がありません。BOATERSで対象日を開き、お気に入り「オッズ取込」を実行してください。'));
+      throw new Error('Safari連携：'+(bridgeData.warning||'対象日の新しい保存済み120点がありません。BOATERSで対象日を開き、お気に入り「オッズ取込」を実行してください。')+'／サーバー自動取得はバックグラウンドで継続中です。');
     }
     // Safari import already returns the effective snapshot, including a
     // separately preserved closing snapshot. Avoid a duplicate GET on this fast path.
