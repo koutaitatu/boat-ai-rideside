@@ -2817,7 +2817,7 @@ body .wrap :is(button,input,select,textarea,[role="button"]):focus-visible{
    <span style="font-weight:700">AI展開・連対率</span><strong id="boatersAiHeartbeatStatus" style="font-size:13px;color:#64748b;text-align:right">未確認</strong>
   </div>
  </div>
- <p style="margin:9px 0 0;color:#64748b;font-size:11px;line-height:1.55">BOATERSのお気に入りが約30秒ごとに応答すると「応答中」になります。75秒以上応答がない場合は「応答停止」と表示します。ブラウザタブ自体を直接検出するものではありません。</p>
+ <p style="margin:9px 0 0;color:#64748b;font-size:11px;line-height:1.55">この欄はお気に入りの応答回数ではなく、選択中レースの保存済みデータを直接確認します。3連単オッズは有効点数、AI展開・連対率は受信済み内容を表示します。</p>
 </section>
 <section id="oddsBoard" class="odds-board" hidden>
   <div class="odds-board-head"><div><strong>3連単オッズ一覧</strong><small id="oddsBoardInfo">取得データを表示</small></div><span id="oddsBoardCount">0点</span></div>
@@ -3709,27 +3709,38 @@ async function refreshBoatersConnectionStatus(){
  const aiNode=document.getElementById('boatersAiHeartbeatStatus');
  const checkedNode=document.getElementById('boatersConnectionChecked');
  if(!oddsNode||!aiNode||!venue||!race)return;
- const setLine=(node,item)=>{
-   if(item?.online){
-     node.textContent='● 応答中 · '+formatSafariHeartbeatAge(item.age_seconds);
-     node.style.color='#16845d';
-   }else if(item?.last_seen_at){
-     node.textContent='● 応答停止 · '+formatSafariHeartbeatAge(item.age_seconds);
-     node.style.color='#c17a19';
-   }else{
-     node.textContent='● 未受信 · お気に入りを実行';
-     node.style.color='#b45309';
-   }
- };
+ const setStatus=(node,message,color)=>{node.textContent=message;node.style.color=color;};
+ setStatus(oddsNode,'確認中…','#64748b');setStatus(aiNode,'確認中…','#64748b');
  try{
-   const response=await fetch('/api/safari/connection-status/'+venue+'/'+race+'?race_date='+encodeURIComponent(date),{cache:'no-store'});
-   if(!response.ok)throw new Error('HTTP '+response.status);
-   const data=await response.json();
-   setLine(oddsNode,data.status?.odds);
-   setLine(aiNode,data.status?.ai);
-   if(checkedNode)checkedNode.textContent='確認 '+new Date().toLocaleTimeString('ja-JP',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
+   const params=new URLSearchParams({race_date:date});
+   for(let boat=1;boat<=6;boat++)params.append('heads',String(boat));
+   const [oddsResponse,aiResponse]=await Promise.all([
+     fetch('/api/odds/safari-import/'+venue+'/'+race+'?'+params.toString(),{cache:'no-store'}),
+     fetch('/api/boaters-ai/'+venue+'/'+race+'?race_date='+encodeURIComponent(date),{cache:'no-store'})
+   ]);
+   const [oddsData,aiData]=await Promise.all([oddsResponse.json(),aiResponse.json()]);
+   const oddsMap=oddsData.all_odds&&typeof oddsData.all_odds==='object'?oddsData.all_odds:(oddsData.odds&&typeof oddsData.odds==='object'?oddsData.odds:{});
+   const oddsCount=Object.keys(oddsMap).filter(ticket=>/^([1-6])-([1-6])-([1-6])$/.test(ticket)&&new Set(ticket.split('-')).size===3&&Number.isFinite(Number(oddsMap[ticket]))&&Number(oddsMap[ticket])>=1).length;
+   const expected=expectedTrifectaCount(oddsData.scratched_boats);
+   if(oddsResponse.ok&&oddsData.available&&oddsCount===expected){
+     const age=Number(oddsData.age_seconds);
+     setStatus(oddsNode,'● 受信済み '+oddsCount+'/'+expected+'点'+(Number.isFinite(age)?' · '+formatSafariHeartbeatAge(age):''),'#16845d');
+   }else if(oddsData.stale){
+     setStatus(oddsNode,'● 保存あり・配信時刻が古い（投票利用不可）','#c17a19');
+   }else{
+     setStatus(oddsNode,'● 未受信・有効オッズなし','#b45309');
+   }
+   if(aiResponse.ok&&aiData.available){
+     const eventCount=Array.isArray(aiData.events)?aiData.events.length:0;
+     const metricCount=Array.isArray(aiData.metrics?.boats)?aiData.metrics.boats.length:0;
+     const captured=aiData.captured_at?new Date(aiData.captured_at).toLocaleTimeString('ja-JP',{hour:'2-digit',minute:'2-digit'}):'';
+     setStatus(aiNode,'● 受信済み · 展開'+eventCount+'件 / 連対率'+metricCount+'艇'+(captured?' · '+captured:''),'#16845d');
+   }else{
+     setStatus(aiNode,'● 未受信・AI展開データなし','#b45309');
+   }
+   if(checkedNode)checkedNode.textContent='データ確認 '+new Date().toLocaleTimeString('ja-JP',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
  }catch(error){
-   [oddsNode,aiNode].forEach(node=>{node.textContent='状態取得エラー';node.style.color='#b91c1c';});
+   [oddsNode,aiNode].forEach(node=>setStatus(node,'データ確認エラー','#b91c1c'));
    if(checkedNode)checkedNode.textContent='確認失敗';
  }
 }
