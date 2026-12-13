@@ -4159,6 +4159,169 @@ async def start_historical_prediction_backtest(race_date: str = Query(..., patte
     return {"accepted": True, "already_running": False}
 
 
+
+
+@app.get("/api/history/fund-allocation-backtest")
+def fund_allocation_historical_backtest(
+    start_date: str = Query(..., pattern=r"^\\d{8}$"),
+    end_date: str = Query(..., pattern=r"^\\d{8}$"),
+    budget: int = Query(5000, ge=100, le=100000),
+):
+    """Compare flat and break-even-oriented allocation using saved predictions, odds snapshots and actual results.
+    Returns read-only estimates; never writes purchase records or live allocation state.
+    """
+    try:
+        start_dt = datetime.strptime(start_date, "%Y%m%d").date()
+        end_dt = datetime.strptime(end_date, "%Y%m%d").date()
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail="開始日・終了日が正しくありません。") from exc
+    if end_dt < start_dt or (end_dt - start_dt).days > 365:
+        raise HTTPException(status_code=422, detail="期間は1日以上、最大366日以内で指定してください。")
+    if not getattr(provider, "_db_available", False):
+        raise HTTPException(status_code=503, detail="履歴DBに接続できません。")
+    try:
+        with provider._db_connect() as db:
+            db.row_factory = sqlite3.Row
+            races = db.execute("""
+                SELECT p.race_date, p.venue_code, p.race_no, p.predicted_tickets_json,
+                       e.actual_order_json
+                FROM race_predictions p
+                JOIN race_evaluations e
+                  ON e.race_date=p.race_date AND e.venue_code=p.venue_code AND e.race_no=p.race_no
+                WHERE p.race_date>=? AND p.race_date<=?
+                ORDER BY p.race_date, p.venue_code, p.race_no
+            """, (start_date, end_date)).fetchall()
+        totals = {
+            "start_date": start_date, "end_date": end_date, "budget": budget,
+            "races_found": len(races), "tested": 0, "missing_odds": 0,
+            "missing_result": 0, "unallocatable": 0,
+            "flat": {"hits": 0, "stake": 0, "estimated_return": 0, "profit": 0, "tragami": 0},
+            "break_even": {"hits": 0, "stake": 0, "estimated_return": 0, "profit": 0, "tragami": 0},
+            "items": [],
+            "note": "保存済みAI予想・保存済みオッズ履歴・確定着順を使った参考試算です。払戻は保存オッズによる推定で、公式確定払戻ではありません。購入記録・通常オッズ・資金配分DBは変更しません。"
+        }
+        for row in races:
+            race_date, venue, race_no = row["race_date"], str(row["venue_code"]).zfill(2), int(row["race_no"])
+            try:
+                tickets = json.loads(row["predicted_tickets_json"] or "[]")
+                actual = json.loads(row["actual_order_json"] or "[]")
+            except (ValueError, TypeError):
+                totals["missing_result"] += 1
+                continue
+            if not isinstance(actual, list) or len(actual) < 3:
+                totals["missing_result"] += 1
+                continue
+            if isinstance(tickets, dict):
+                tickets = tickets.get("tickets") or tickets.get("items") or []
+            clean_tickets = []
+            for item in tickets if isinstance(tickets, list) else []:
+                ticket = str(item.get("ticket") or item.get("combination") or "") if isinstance(item, dict) else str(item)
+                if re.fullmatch(r"[1-6]-[1-6]-[1-6]", ticket) and ticket not in clean_tickets:
+                    clean_tickets.append(ticket)
+            if not clean_tickets:
+                totals["missing_odds"] += 1
+                continue
+            with provider._db_connect() as db:
+                snapshots = db.execute("""
+                    SELECT captured_at, odds_phase, payload_json
+                    FROM race_odds_snapshot_history
+                    WHERE race_date=? AND venue_code=? AND race_no=?
+                    ORDER BY CASE WHEN odds_phase='closing' THEN 0 ELSE 1 END,
+                             captured_at DESC, id DESC
+                """, (race_date, venue, race_no)).fetchall()
+            odds_map = {}
+            selected_capture = None
+            for snap in snapshots:
+                payload = json.loads(snap[2] or "{}")
+                candidate = payload.get("odds") or payload.get("live_odds") or {}
+                if isinstance(candidate, dict):
+                    for ticket, value in candidate.items():
+                        try:
+                            value = float(value)
+                        except (TypeError, ValueError):
+                            continue
+                        if re.fullmatch(r"[1-6]-[1-6]-[1-6]", str(ticket)) and value >= 1:
+                            odds_map[str(ticket)] = value
+                if odds_map and selected_capture is None:
+                    selected_capture = {"captured_at": snap[0], "phase": snap[1]}
+            if not odds_map or any(ticket not in odds_map for ticket in clean_tickets):
+                totals["missing_odds"] += 1
+                totals["items"].append({"date": race_date, "venue": venue, "race_no": race_no,
+                    "status": "買い目全点のオッズ不足", "tickets": len(clean_tickets),
+                    "odds_available": sum(ticket in odds_map for ticket in clean_tickets)})
+                continue
+
+            winning = "-".join(str(x) for x in actual[:3])
+            winning_odds = odds_map.get(winning)
+            is_hit = winning in clean_tickets and winning_odds is not None
+
+            # Flat baseline: spread the same fixed budget in 100-yen units.
+            unit_count = budget // 100
+            base_each = unit_count // len(clean_tickets)
+            remainder = unit_count % len(clean_tickets)
+            flat_stakes = {ticket: (base_each + (1 if idx < remainder else 0)) * 100
+                           for idx, ticket in enumerate(clean_tickets)}
+            flat_stakes = {k: v for k, v in flat_stakes.items() if v > 0}
+            flat_cost = sum(flat_stakes.values())
+            flat_return = int(round(flat_stakes.get(winning, 0) * winning_odds)) if is_hit else 0
+
+            # Maximize the minimum gross return across every predicted ticket,
+            # with 100-yen stake increments and a strict budget ceiling.
+            low, high = 0, budget * max(odds_map[t] for t in clean_tickets)
+            best = {ticket: 100 for ticket in clean_tickets}
+            while low <= high:
+                target = (low + high) // 2
+                allocation = {ticket: max(100, int((target / odds_map[ticket] + 99.999999) // 100) * 100)
+                              for ticket in clean_tickets}
+                cost = sum(allocation.values())
+                if cost <= budget:
+                    best = allocation
+                    low = target + 1
+                else:
+                    high = target - 1
+            be_cost = sum(best.values())
+            be_return = int(round(best.get(winning, 0) * winning_odds)) if is_hit else 0
+            be_floor = min(int(round(best[t] * odds_map[t])) for t in clean_tickets)
+            be_feasible = be_floor >= be_cost
+
+            for name, cost, returned, hit in (
+                ("flat", flat_cost, flat_return, is_hit),
+                ("break_even", be_cost, be_return, is_hit),
+            ):
+                bucket = totals[name]
+                bucket["stake"] += cost
+                bucket["estimated_return"] += returned
+                bucket["profit"] += returned - cost
+                if hit:
+                    bucket["hits"] += 1
+                    if returned < cost:
+                        bucket["tragami"] += 1
+            totals["tested"] += 1
+            if not be_feasible:
+                totals["unallocatable"] += 1
+            totals["items"].append({
+                "date": race_date, "venue": venue, "race_no": race_no,
+                "status": "的中" if is_hit else "不的中",
+                "ticket_count": len(clean_tickets), "winning_ticket": winning,
+                "winning_odds": winning_odds, "capture": selected_capture,
+                "flat_stake": flat_cost, "flat_return": flat_return,
+                "flat_profit": flat_return-flat_cost,
+                "break_even_stake": be_cost, "break_even_return": be_return,
+                "break_even_profit": be_return-be_cost,
+                "minimum_payout": be_floor, "break_even_feasible": be_feasible,
+            })
+        for key in ("flat", "break_even"):
+            bucket = totals[key]
+            bucket["roi"] = round(bucket["estimated_return"] / bucket["stake"] * 100, 2) if bucket["stake"] else None
+            bucket["tragami_rate"] = round(bucket["tragami"] / bucket["hits"] * 100, 2) if bucket["hits"] else None
+        return totals
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logger.exception("FUND_ALLOCATION_BACKTEST_FAILED")
+        raise HTTPException(status_code=500, detail=f"資金配分バックテストに失敗しました: {type(exc).__name__}") from exc
+
+
 @app.get("/api/history/backtest/status")
 def historical_prediction_backtest_status():
     return _historical_backtest_status
