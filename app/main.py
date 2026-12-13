@@ -1307,7 +1307,8 @@ async def import_boaters_ai_snapshot(request: Request):
         if not clean_events:
             raise ValueError("有効なAI展開予想データがありません。")
         raw_metrics = payload.get("metrics") or {}
-        clean_metrics = {"period": str(raw_metrics.get("period") or "不明")[:30], "boats": []}
+        period = str(raw_metrics.get("period") or "不明")[:30]
+        clean_metrics = {"period": period, "boats": [], "periods": {}}
         for item in (raw_metrics.get("boats") or [])[:6]:
             if not isinstance(item, dict):
                 continue
@@ -1324,6 +1325,15 @@ async def import_boaters_ai_snapshot(request: Request):
                     clean_item[key] = round(value, 1)
             if len(clean_item) > 1:
                 clean_metrics["boats"].append(clean_item)
+        # Keep each selected BOATERS period instead of overwriting prior tabs.
+        previous = _load_boaters_ai_snapshot(race_date, venue, race_no) or {}
+        previous_metrics = previous.get("metrics") or {}
+        clean_metrics["periods"] = dict(previous_metrics.get("periods") or {})
+        if clean_metrics["boats"]:
+            clean_metrics["periods"][period] = {
+                "boats": clean_metrics["boats"],
+                "captured_at": datetime.now(_AUTO_TZ).isoformat(timespec="seconds")
+            }
         snapshot = {
             "date": race_date, "venue": venue, "race_no": race_no,
             "events": clean_events, "metrics": clean_metrics,
