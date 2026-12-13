@@ -4964,6 +4964,7 @@ function openBoatersAiScenarioPage(){
     return;
   }
   const url='https://boaters-boatrace.com/race/'+slugMap[venue]+'/'+dateValue+'/'+raceNo+'R/data';
+  try{localStorage.setItem('krestivaBoatersReturnState',JSON.stringify({tab:'odds',date:dateValue,venue,race:raceNo,savedAt:Date.now()}));}catch(_){}
   window.location.assign(url);
 }
 function openOfficialOddsPage(){
@@ -5006,7 +5007,7 @@ window.addEventListener('pageshow',function(event){
   const dateNode=document.getElementById('raceDate');
   const venueNode=document.getElementById('venue');
   const raceNode=document.getElementById('race');
-  if(dateNode&&/^\\d{4}-\\d{2}-\\d{2}$/.test(String(returnState.date||'')))dateNode.value=returnState.date;
+  if(dateNode&&/^\d{4}-\d{2}-\d{2}$/.test(String(returnState.date||'')))dateNode.value=returnState.date;
   if(venueNode&&Number(returnState.venue)>=1&&Number(returnState.venue)<=24)venueNode.value=String(returnState.venue);
   if(raceNode&&Number(returnState.race)>=1&&Number(returnState.race)<=12)raceNode.value=String(returnState.race);
   if(typeof updateVenueLabel==='function')updateVenueLabel();
@@ -8376,6 +8377,7 @@ document.addEventListener('click',function(event){
   const race=Number(document.getElementById('race')?.value||0);
   const slugs={1:'kiryu',2:'toda',3:'edogawa',4:'heiwajima',5:'tamagawa',6:'hamanako',7:'gamagori',8:'tokoname',9:'tsu',10:'mikuni',11:'biwako',12:'suminoe',13:'amagasaki',14:'naruto',15:'marugame',16:'kojima',17:'miyajima',18:'tokuyama',19:'shimonoseki',20:'wakamatsu',21:'ashiya',22:'fukuoka',23:'karatsu',24:'omura'};
   if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||!slugs[venue]||race<1||race>12)throw new Error('開催日・競艇場・レース番号を確認してください。');
+  try{localStorage.setItem('krestivaBoatersReturnState',JSON.stringify({tab:'odds',date,venue,race,savedAt:Date.now()}));}catch(_){}
   window.location.href='https://boaters-boatrace.com/race/'+slugs[venue]+'/'+date+'/'+race+'R/data';
  }catch(error){
   const status=document.getElementById('currentRaceDate')||document.getElementById('oddsStatus');
