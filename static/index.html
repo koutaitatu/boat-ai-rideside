@@ -2844,6 +2844,21 @@ body .wrap :is(button,input,select,textarea,[role="button"]):focus-visible{
   </div>
   <p class="muted">買い目を押すと、右下の買い目メモに追加されます。人気順はオッズの低い順です。</p>
 </section>
+<section id="aiVirtualCheckPanel" style="margin:12px 0 14px;padding:14px;border:1px solid #c7d6e8;border-radius:14px;background:#f7faff;color:#172033">
+ <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
+  <strong style="font-size:16px;color:#172033">AI予想・仮想購入検証</strong>
+  <span id="aiVirtualCheckStatus" style="font-size:12px;color:#475569">結果照合待ち</span>
+ </div>
+ <p style="margin:6px 0 10px;color:#475569;font-size:12px;line-height:1.6">保存済みAI買い目を各100円で仮想購入した場合の検証です。確定着順と公式3連単払戻がそろった場合だけ計算します。実購入・実際の投票とは別集計です。</p>
+ <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px">
+  <div style="padding:10px;border:1px solid #dbe3ef;border-radius:10px;background:#fff"><small style="display:block;color:#64748b">AI買い目</small><strong id="aiVirtualTicketCount" style="font-size:19px;color:#172033">—</strong></div>
+  <div style="padding:10px;border:1px solid #dbe3ef;border-radius:10px;background:#fff"><small style="display:block;color:#64748b">仮想購入額（各100円）</small><strong id="aiVirtualStake" style="font-size:19px;color:#172033">—</strong></div>
+  <div style="padding:10px;border:1px solid #dbe3ef;border-radius:10px;background:#fff"><small style="display:block;color:#64748b">仮想払戻額</small><strong id="aiVirtualPayout" style="font-size:19px;color:#172033">—</strong></div>
+  <div style="padding:10px;border:1px solid #dbe3ef;border-radius:10px;background:#fff"><small style="display:block;color:#64748b">仮想回収率</small><strong id="aiVirtualRoi" style="font-size:19px;color:#172033">—</strong></div>
+ </div>
+ <div id="aiVirtualHitStatus" style="margin-top:9px;padding:10px;border-radius:9px;background:#eef2f7;color:#172033;font-weight:800">AI予想・確定結果を照合します。</div>
+ <div id="aiVirtualTorigamiStatus" style="margin-top:7px;color:#334155;font-size:13px;font-weight:700">トリガミ判定：結果照合待ち</div>
+</section>
 <section id="oddsMovementPanel" style="margin-top:14px;padding:14px;border:1px solid #d7e0ed;border-radius:14px;background:#f8faff">
  <h3 style="margin:0 0 6px;color:#f4d58b!important;font-size:19px">オッズ変動分析</h3>
  <p class="muted" style="margin:0 0 10px;color:#e2eaf5!important;opacity:1!important;line-height:1.65">保存済みのオッズ履歴を時系列で比較します。T-10分・T-5分の取得があれば取得時刻と変化率を表示します。</p>
@@ -5249,6 +5264,7 @@ async function loadOdds(skipHeadSelection=false){
     status.textContent=totalLine+' KRESTIVA AI対象：'+data.priced_ticket_count+'/'+data.candidate_count+'点。'+sourceTime+'／'+data.source+ageLabel+freshnessLabel+'。対象未取得 '+data.missing_odds_count+'点。'+backgroundNote+' '+data.warning;
     // Display the complete 120-combination market, not only the AI candidate subset.
     renderOddsBoard(data.all_odds||data.odds||{});
+    loadAiVirtualCheck().catch(()=>{});
     return true;
   }catch(e){
     currentOddsFresh=false;currentOddsCapturedAt=null;setOddsCapturedAt(null,'取得失敗');
@@ -5354,6 +5370,56 @@ function saveCurrentOddsMemo(rows){
   unique.set(ticket,{...previous,...normalized});
  });
  const all=readOddsMemos();all[currentOddsRaceKey()]=[...unique.values()];writeOddsMemos(all);renderOddsMemo();
+}
+async function loadAiVirtualCheck(){
+ const status=document.getElementById('aiVirtualCheckStatus');
+ const hitNode=document.getElementById('aiVirtualHitStatus');
+ const torigamiNode=document.getElementById('aiVirtualTorigamiStatus');
+ const set=(id,value)=>{const node=document.getElementById(id);if(node)node.textContent=value};
+ const yen=value=>Number(value||0).toLocaleString('ja-JP')+'円';
+ set('aiVirtualTicketCount','—');set('aiVirtualStake','—');set('aiVirtualPayout','—');set('aiVirtualRoi','—');
+ if(status)status.textContent='保存済みAI予想を確認中…';
+ if(hitNode)hitNode.textContent='AI予想・確定結果を照合しています。';
+ if(torigamiNode)torigamiNode.textContent='トリガミ判定：結果照合待ち';
+ try{
+  const date=(document.getElementById('raceDate')?.value||localDateString()).replaceAll('-','');
+  const venue=String(Number(document.getElementById('venue')?.value||0)).padStart(2,'0');
+  const race=Number(document.getElementById('race')?.value||0);
+  if(!/^\d{8}$/.test(date)||Number(venue)<1||Number(venue)>24||race<1||race>12)throw new Error('日付・競艇場・レースを確認してください');
+  const response=await fetch('/api/history/audit?limit=288&race_date='+encodeURIComponent(date),{cache:'no-store'});
+  const data=await response.json();
+  if(!response.ok)throw new Error(data.detail||'保存済み予想を取得できませんでした');
+  const item=(Array.isArray(data.items)?data.items:[]).find(x=>String(x.venue_code||'').padStart(2,'0')===venue&&Number(x.race_no)===race);
+  if(!item){if(status)status.textContent='このレースの保存済みAI予想はありません';if(hitNode)hitNode.textContent='AI予想未保存のため検証できません。';return false;}
+  const rawTickets=Array.isArray(item.predicted_tickets)?item.predicted_tickets:[];
+  const tickets=[...new Set(rawTickets.map(x=>String(x&&typeof x==='object'?(x.ticket||''):x||'').normalize('NFKC').replace(/[－−]/g,'-').replace(/\s/g,'')).filter(x=>/^([1-6])-([1-6])-([1-6])$/.test(x)&&new Set(x.split('-')).size===3))];
+  set('aiVirtualTicketCount',tickets.length+'点');
+  if(!tickets.length){if(status)status.textContent='保存済みAI買い目がありません';if(hitNode)hitNode.textContent='買い目データがないため検証できません。';return false;}
+  const stake=tickets.length*100;
+  set('aiVirtualStake',yen(stake));
+  const order=Array.isArray(item.actual_order)?item.actual_order.map(Number):[];
+  if(order.length<3){if(status)status.textContent='確定着順待ち';if(hitNode)hitNode.textContent='確定着順が未取得のため、払戻・回収率は計算していません。';return false;}
+  const winning=order.slice(0,3).join('-');
+  const payouts=Array.isArray(item.result_payouts_trifecta)?item.result_payouts_trifecta:[];
+  const payoutRow=payouts.find(x=>String(x?.combination||x?.ticket||'').normalize('NFKC').replace(/[－−]/g,'-').replace(/\s/g,'')===winning);
+  const officialPayout=Number(payoutRow?.payout??payoutRow?.amount??payoutRow?.refund??payoutRow?.payout_per_100);
+  if(!payoutRow||!Number.isFinite(officialPayout)||officialPayout<=0){if(status)status.textContent='公式払戻待ち';if(hitNode)hitNode.textContent='確定着順 '+winning+' は確認できましたが、公式3連単払戻が未取得のため回収率は計算していません。';return false;}
+  const hit=tickets.includes(winning);
+  const payout=hit?officialPayout:0;
+  const net=payout-stake;
+  const roi=payout/stake*100;
+  set('aiVirtualPayout',yen(payout));
+  set('aiVirtualRoi',roi.toFixed(1)+'%');
+  if(status)status.textContent='結果照合完了｜'+(item.result_source||'保存済み結果')+'｜各買い目100円';
+  if(hitNode){hitNode.textContent=(hit?'的中':'不的中')+'｜確定組番 '+winning+'｜AI買い目 '+tickets.length+'点中 '+(hit?'的中1点':'的中なし')+'｜収支 '+(net>=0?'+':'−')+yen(Math.abs(net));hitNode.style.background=hit?'#eaf7ee':'#fff1f0';hitNode.style.color=hit?'#166534':'#991b1b';}
+  const classification=net>0?'プラス':net===0?'トントン':'トリガミ';
+  if(torigamiNode){torigamiNode.textContent='トリガミ判定：'+(hit?classification:'不的中')+'｜公式払戻 '+yen(officialPayout)+'／仮想購入 '+yen(stake);torigamiNode.style.color=net<0&&hit?'#b45309':net>0?'#166534':'#334155';}
+  return true;
+ }catch(error){
+  if(status)status.textContent='検証データを取得できません：'+(error?.message||String(error));
+  if(hitNode)hitNode.textContent='未検証。結果や払戻が確認できるまで数値は表示しません。';
+  return false;
+ }
 }
 function renderOddsBoard(odds){
  const root=document.getElementById('oddsBoard');if(!root)return;
