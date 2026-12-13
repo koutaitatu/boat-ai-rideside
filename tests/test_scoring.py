@@ -73,3 +73,33 @@ def test_all_entry_sheet_rates_influence_ranking_and_top2_fallbacks():
     assert top["score_breakdown"]["boat_top3_rate"]["available"] is True
     assert top["score_breakdown"]["motor_win_rate"]["raw"] == 42.0
     assert top["score_breakdown"]["boat_win_rate"]["raw"] == 36.0
+
+def test_entry_course_shadow_evidence_never_changes_live_ranking():
+    boats = _boats()
+    baseline = rank_boats(boats)
+    baseline_order = [row["boat"] for row in baseline]
+
+    # Give the experimental model a deliberately strong signal for lane six.
+    for boat in boats:
+        boat.entry_course_top3_rate = 95.0 if boat.boat == 6 else 5.0
+        boat.entry_course_average_st = 0.05 if boat.boat == 6 else 0.25
+        boat.entry_course_start_order = 1.0 if boat.boat == 6 else 6.0
+
+    shadow = rank_boats(boats)
+    assert [row["boat"] for row in shadow] == baseline_order
+    lane_six = next(row for row in shadow if row["boat"] == 6)
+    assert lane_six["experimental_course_evidence"]["shadow_only"] is True
+    assert lane_six["experimental_course_evidence"]["available"] is True
+    assert isinstance(lane_six["experimental_rank"], int)
+
+
+def test_entry_course_shadow_marks_missing_evidence_without_inventing_values():
+    ranking = rank_boats(_boats())
+    assert all(row["experimental_course_evidence"]["shadow_only"] is True for row in ranking)
+    assert all(row["experimental_course_evidence"]["available"] is False for row in ranking)
+    assert all(
+        row["experimental_course_evidence"]["entry_course_top3_rate"] is None
+        and row["experimental_course_evidence"]["entry_course_average_st"] is None
+        and row["experimental_course_evidence"]["entry_course_start_order"] is None
+        for row in ranking
+    )
