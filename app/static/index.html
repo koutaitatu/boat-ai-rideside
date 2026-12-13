@@ -2702,6 +2702,24 @@ body .wrap :is(button,input,select,textarea,[role="button"]):focus-visible{
 #apifyAuditPanel > div[style*="grid-template-columns:1.3fr"] label{display:block!important;min-width:0!important;width:100%!important;max-width:100%!important;box-sizing:border-box!important;overflow:hidden!important}
 #apifyAuditPanel #apifyAuditDate{display:block!important;width:100%!important;max-width:100%!important;min-width:0!important;box-sizing:border-box!important;appearance:none!important;-webkit-appearance:none!important}
 
+
+/* Final iPhone Safari date input sizing: prevent native date control overflow */
+#apifyAuditPanel > div[style*="grid-template-columns:1.3fr"]{
+ grid-template-columns:minmax(0,1fr) minmax(0,1fr)!important;
+ width:100%!important;max-width:100%!important;min-width:0!important;
+}
+#apifyAuditPanel > div[style*="grid-template-columns:1.3fr"] label:first-child{
+ grid-column:1/-1!important;width:100%!important;max-width:100%!important;min-width:0!important;
+}
+#apifyAuditPanel #apifyAuditDate{
+ display:block!important;width:calc(100% - 2px)!important;
+ max-width:calc(100% - 2px)!important;min-width:0!important;
+ margin-left:1px!important;margin-right:1px!important;
+ padding-left:8px!important;padding-right:8px!important;
+ text-align:center!important;overflow:hidden!important;
+ box-sizing:border-box!important;appearance:none!important;-webkit-appearance:none!important;
+}
+
 </style></head>
 <body><div id="appBootOverlay" role="status" aria-live="polite"><div class="boot-card"><div class="boot-mark">KRESTIVA AI</div><div class="boot-spinner" aria-hidden="true"></div><div id="appBootMessage" class="boot-message">画面を準備しています。レース情報を読み込んでいます…</div></div></div><script>
 /* Independent startup failsafe: this runs before the main application script. */
