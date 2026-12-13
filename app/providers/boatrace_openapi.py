@@ -1832,7 +1832,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             return False
 
     def get_simulation_5000_performance(self):
-        """Aggregate saved, result-confirmed 5,000-yen / 28-ticket simulations only."""
+        """Calculate the saved 5,000-yen simulation from each saved prediction and confirmed result."""
         result = {"enabled": bool(self._db_available), "budget_per_race": 5000,
                   "allocation_rule": "28点に100円単位で均等配分",
                   "simulated_races": 0, "hits": 0, "misses": 0,
@@ -1851,7 +1851,8 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                       ON e.race_date=p.race_date AND e.venue_code=p.venue_code AND e.race_no=p.race_no
                 """).fetchone()
                 rows = db.execute("""
-                    SELECT p.race_date,p.venue_code,p.race_no,r.result_json
+                    SELECT p.race_date,p.venue_code,p.race_no,
+                           p.predicted_tickets_json,e.actual_order_json,r.result_json
                     FROM race_predictions p
                     JOIN race_evaluations e
                       ON e.race_date=p.race_date AND e.venue_code=p.venue_code AND e.race_no=p.race_no
@@ -1862,30 +1863,68 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             result["predictions_saved"] = int(totals[0] or 0)
             result["predictions_without_result"] = int(totals[1] or 0)
             venues, months = {}, {}
-            for race_date, venue, race_no, result_json in rows:
+            for race_date, venue, race_no, tickets_json, actual_json, result_json in rows:
                 try:
+                    raw_tickets = json.loads(tickets_json or "[]")
+                    actual = json.loads(actual_json or "[]")
                     payload = json.loads(result_json or "{}") if result_json else {}
-                    simulation = payload.get("simulation_5000") if isinstance(payload, dict) else None
                 except (TypeError, ValueError, json.JSONDecodeError):
-                    simulation = None
-                if not isinstance(simulation, dict) or int(simulation.get("budget") or 0) != 5000 or int(simulation.get("ticket_count") or 0) != 28:
                     result["evaluated_without_simulation"] += 1
                     continue
-                stake = 5000
-                payout = max(0, int(simulation.get("payout") or 0))
-                hit = bool(simulation.get("hit"))
+
+                def ticket_text(item):
+                    raw = item.get("ticket") if isinstance(item, dict) else item
+                    return str(raw or "").replace("－", "-").replace("−", "-").replace(" ", "")
+
+                tickets = list(dict.fromkeys(
+                    ticket_text(item) for item in raw_tickets
+                    if re.fullmatch(r"[1-6]-[1-6]-[1-6]", ticket_text(item))
+                    and len(set(ticket_text(item).split("-"))) == 3
+                )) if isinstance(raw_tickets, list) else []
+                if len(tickets) != 28 or not isinstance(actual, list) or len(actual) < 3:
+                    result["evaluated_without_simulation"] += 1
+                    continue
+
+                winning = "-".join(str(x) for x in actual[:3])
+                hit_index = tickets.index(winning) if winning in tickets else None
+                simulated_payout = 0
+                if hit_index is not None:
+                    published = self._extract_trifecta_payout(payload)
+                    if published and published.get("combination") == winning:
+                        units, extra = divmod(5000 // 100, len(tickets))
+                        hit_units = units + (1 if hit_index < extra else 0)
+                        simulated_payout = int(published["payout_per_100"]) * hit_units
+                    else:
+                        # Preserve older manually saved simulations when their
+                        # source result payload did not retain the payout table.
+                        old = payload.get("simulation_5000") if isinstance(payload, dict) else None
+                        if (isinstance(old, dict) and old.get("hit") is True
+                                and int(old.get("budget") or 0) == 5000
+                                and int(old.get("ticket_count") or 0) == 28):
+                            simulated_payout = max(0, int(old.get("payout") or 0))
+                        else:
+                            result["evaluated_without_simulation"] += 1
+                            continue
+
                 result["simulated_races"] += 1
-                result["hits"] += int(hit)
-                result["misses"] += int(not hit)
-                result["stake"] += stake
-                result["payout"] += payout
-                for collection, key, label in ((venues, str(venue), "venue_code"), (months, str(race_date)[:6], "month")):
-                    bucket = collection.setdefault(key, {label: key, "races": 0, "hits": 0, "misses": 0, "stake": 0, "payout": 0})
+                result["hits"] += int(hit_index is not None)
+                result["misses"] += int(hit_index is None)
+                result["stake"] += 5000
+                result["payout"] += simulated_payout
+                for collection, key, label in (
+                    (venues, str(venue), "venue_code"),
+                    (months, str(race_date)[:6], "month"),
+                ):
+                    bucket = collection.setdefault(key, {
+                        label: key, "races": 0, "hits": 0, "misses": 0,
+                        "stake": 0, "payout": 0
+                    })
                     bucket["races"] += 1
-                    bucket["hits"] += int(hit)
-                    bucket["misses"] += int(not hit)
-                    bucket["stake"] += stake
-                    bucket["payout"] += payout
+                    bucket["hits"] += int(hit_index is not None)
+                    bucket["misses"] += int(hit_index is None)
+                    bucket["stake"] += 5000
+                    bucket["payout"] += simulated_payout
+
             result["net"] = result["payout"] - result["stake"]
             result["roi"] = round(result["payout"] / result["stake"] * 100, 1) if result["stake"] else None
             result["hit_rate"] = round(result["hits"] / result["simulated_races"] * 100, 1) if result["simulated_races"] else None
