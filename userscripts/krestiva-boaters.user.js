@@ -3,7 +3,7 @@
 // @namespace    https://boat-ai-rideside.onrender.com/
 // @updateURL    https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/main/userscripts/krestiva-boaters.user.js
 // @downloadURL  https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/main/userscripts/krestiva-boaters.user.js
-// @version      1.7.1
+// @version      1.7.2
 // @description  BOATERS連対率の6艇完全取得・手動更新・自動再取得に対応
 // @match        https://boaters-boatrace.com/race/*/*/*R*
 // @match        https://www.boaters-boatrace.com/race/*/*/*R*
@@ -173,7 +173,15 @@
       if (!byBoat[item.boat]) byBoat[item.boat] = item;
       else Object.keys(item).forEach(function(k) { if (k !== 'boat') byBoat[item.boat][k] = item[k]; });
     });
-    var boats = [1,2,3,4,5,6].filter(function(b) { return !!byBoat[b]; }).map(function(b) { return byBoat[b]; });
+    var boats = [1,2,3,4,5,6].filter(function(b) { return !!byBoat[b]; }).map(function(b) {
+      var item = byBoat[b];
+      // Normalize 2連対率 for table-based and div-based BOATERS layouts.
+      if (typeof item.top2 !== 'number' && typeof item.first === 'number' && typeof item.second === 'number') {
+        var combined = Math.round((item.first + item.second) * 10) / 10;
+        if (combined >= 0 && combined <= 100) item.top2 = combined;
+      }
+      return item;
+    });
     return {period: period, boats: boats};
   }
 
