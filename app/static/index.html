@@ -8707,7 +8707,7 @@ body .wrap .ai-head-section-title h2{
   const summary=document.getElementById('historicalApifySummary');
   const list=document.getElementById('historicalApifyOdds');
   const token=tokenInput.value;
-  if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(date)||venue<1||venue>24||race<1||race>12||!token){
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||venue<1||venue>24||race<1||race>12||!token){
    status.textContent='日付・場コード・レース・取込用トークンを確認してください。';return;
   }
   button.disabled=true;button.textContent='Apify取得中…';status.textContent='Apifyから120点を取得しています。少し待ってね。';
