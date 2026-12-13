@@ -7490,24 +7490,46 @@ function renderDailyAuditDashboard(data,selectedDate){
  const venueFeatureGrid=document.createElement('div');venueFeatureGrid.style.cssText='display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px';
  for(let i=0;i<featureLines.length;i++){
   const line=String(featureLines[i]||'');
-  if(!/^場\\d{2}：/.test(line))continue;
+  if(!/^場\d{2}：/.test(line))continue;
   const extra=String(featureLines[i+1]||'');
   const code=line.match(/^場\\d{2}/)?.[0]||'競艇場';
   const caution=line.match(/【[^】]+】/)?.[0]||'';
   const card=document.createElement('section');card.style.cssText='min-width:0;padding:8px;border:1px solid #d7e1ee;border-radius:9px;background:#fff;display:grid;gap:5px';
   const title=document.createElement('strong');title.textContent=code+' '+caution;title.style.cssText='font-size:12px;line-height:1.3;color:#17345f';
-  const main=document.createElement('div');main.textContent=line.replace(/^場\\d{2}：照合 /,'照合 ').replace(/【[^】]+】/,'').replace(/／/g,' ・ ');main.style.cssText='font-size:10px;line-height:1.5;color:#26364b;overflow-wrap:anywhere';
+  const main=document.createElement('div');main.textContent=line.replace(/^場\d{2}：照合 /,'照合 ').replace(/【[^】]+】/,'').replace(/／/g,' ・ ');main.style.cssText='font-size:10px;line-height:1.5;color:#26364b;overflow-wrap:anywhere';
   const sub=document.createElement('div');sub.textContent=extra.trim();sub.style.cssText='padding-top:4px;border-top:1px solid #edf1f6;font-size:10px;line-height:1.5;color:#526176;overflow-wrap:anywhere';
   card.append(title,main,sub);venueFeatureGrid.append(card);
  }
  featureContent.append(venueFeatureGrid);
  const comparison=featureLines.filter(line=>line.startsWith('【現時点の比較】')||line.startsWith('3連単成績が')||line.startsWith('※'));
  if(comparison.length){const note=document.createElement('div');note.textContent=comparison.join('\\n');note.style.cssText='white-space:pre-wrap;padding:8px;border-radius:8px;background:#eef3f9;font-size:10px;line-height:1.5;color:#64748b';featureContent.append(note)}
- const missDetails=document.createElement('details');missDetails.style.cssText='border:1px solid #d7e1ee;border-radius:9px;background:#fff;padding:8px';
- const missSummary=document.createElement('summary');missSummary.textContent='頭候補を外したレース '+missedHeadItems.length+'件';missSummary.style.cssText='font-size:12px;font-weight:800;color:#17345f;cursor:pointer';
- const missStart=featureLines.indexOf('【全場・頭候補を外したレース】');
- const missText=document.createElement('div');missText.textContent=missStart>=0?featureLines.slice(missStart+1).filter(line=>line&&!line.startsWith('【')).join('\\n'):'';missText.style.cssText='white-space:pre-wrap;font-size:11px;line-height:1.5;color:#334155;margin-top:7px;overflow-wrap:anywhere';
- missDetails.append(missSummary,missText);featureContent.append(missDetails);
+ const missDetails=document.createElement('details');missDetails.style.cssText='border:1px solid #d7e1ee;border-radius:10px;background:#fff;padding:9px';
+ const missSummary=document.createElement('summary');missSummary.textContent='頭候補を外したレースを見る　'+missedHeadItems.length+'件';missSummary.style.cssText='font-size:13px;font-weight:850;color:#17345f;cursor:pointer;line-height:1.45';
+ const missBody=document.createElement('div');missBody.style.cssText='display:grid;gap:8px;margin-top:9px';
+ const missWinners=document.createElement('div');missWinners.style.cssText='padding:8px 9px;border-radius:8px;background:#eef3f9;font-size:11px;line-height:1.5;color:#334155';
+ missWinners.textContent='頭候補外の1着：'+missedHeadItems.length+'件 ／ 1着艇内訳 '+(missedWinnerSummary.length?missedWinnerSummary.join('・'):'なし');
+ missBody.append(missWinners);
+ const missGrid=document.createElement('div');missGrid.style.cssText='display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px';
+ const missPager=document.createElement('div');missPager.style.cssText='display:flex;grid-column:1/-1;align-items:center;justify-content:space-between;gap:8px;margin-top:2px';
+ const missPageSize=20;let missPage=0;
+ const renderMissPage=()=>{
+  missGrid.replaceChildren();
+  missedHeadItems.slice(missPage*missPageSize,(missPage+1)*missPageSize).forEach(item=>{
+   const card=document.createElement('div');card.style.cssText='min-width:0;padding:8px;border:1px solid #dbe3ef;border-radius:8px;background:#f8fafc;display:grid;gap:4px';
+   const venue=document.createElement('strong');venue.textContent=(venueNames[Number(item.venue_code)]||('場'+item.venue_code))+' '+item.race_no+'R';venue.style.cssText='font-size:12px;line-height:1.3;color:#17345f';
+   const winner=document.createElement('div');winner.textContent='実際の1着 '+item.actual_order[0]+'号艇';winner.style.cssText='font-size:12px;font-weight:850;color:#9a4d00';
+   const heads=document.createElement('div');heads.textContent='頭候補 '+(Array.isArray(item.predicted_heads)?item.predicted_heads.join('・')+'号艇':'未記録');heads.style.cssText='font-size:10px;line-height:1.35;color:#526176;overflow-wrap:anywhere';
+   const combo=document.createElement('div');combo.textContent='3連単 '+item.actual_order.slice(0,3).join('-');combo.style.cssText='font-size:11px;font-weight:800;color:#334155';
+   card.append(venue,winner,heads,combo);missGrid.append(card);
+  });
+  missPager.replaceChildren();
+  const pages=Math.max(1,Math.ceil(missedHeadItems.length/missPageSize));
+  const pageButton=(label,disabled,handler)=>{const b=document.createElement('button');b.type='button';b.textContent=label;b.disabled=disabled;b.style.cssText='padding:7px 12px;border:1px solid #d7e1ee;border-radius:8px;background:#fff;color:#17345f;font-size:11px;font-weight:750';b.addEventListener('click',handler);return b;};
+  const label=document.createElement('span');label.textContent=(missPage+1)+' / '+pages+'ページ　'+missedHeadItems.length+'件';label.style.cssText='font-size:11px;color:#64748b';
+  missPager.append(pageButton('前へ',missPage===0,()=>{missPage--;renderMissPage();}),label,pageButton('次へ',missPage>=pages-1,()=>{missPage++;renderMissPage();}));
+  missPager.hidden=missedHeadItems.length<=missPageSize;
+ };
+ renderMissPage();missBody.append(missGrid,missPager);missDetails.append(missSummary,missBody);featureContent.append(missDetails);
  featureDetails.append(featureSummary,featureContent);featurePanel.append(featureDetails);
  featurePanel.style.setProperty('background','#f8fafc','important');featurePanel.style.setProperty('color','#172033','important');featureSummary.style.setProperty('color','#17345f','important');
  const featureNote=document.createElement('p');featureNote.textContent='照合済みレースに保存された6艇の予想時点データを比較します。展示タイム・STなどの入力が不足する場合は集計対象外です。少数データは参考値であり、AIの重みは自動変更しません。';featureNote.style.cssText='font-size:12px;color:#64748b;line-height:1.5;margin:10px 0 0';featurePanel.append(featureNote);root.append(featurePanel);
@@ -8316,8 +8338,14 @@ async function loadPredictionAudit(){
       add('通信エラー',lastRepairStatus.boaters_http_error_samples);
       add('場コード未対応',lastRepairStatus.boaters_missing_slug_samples);
       add('着順解析不可',(lastRepairStatus.boaters_parse_samples||[]).map(x=>(x.race||'対象レース')+' '+(x.reason||'')));
-      if(details.length)target.textContent+='\\n\\n取得できなかったレースの内訳\\n'+details.join('\\n');
-      else target.textContent+='\\n\\n個別の取得失敗レースはありません。';
+      const note=document.createElement('div');
+      note.style.cssText='margin-top:9px;padding:9px 10px;border:1px solid '+(details.length?'#f1d6a5':'#bbdfc7')+';border-radius:9px;background:'+(details.length?'#fffaf0':'#f0fdf4')+';color:'+(details.length?'#854300':'#166534')+';font-size:12px;line-height:1.55';
+      const noteTitle=document.createElement('strong');
+      noteTitle.textContent=details.length?'結果取得時の確認事項':'結果取得エラーなし';
+      note.append(noteTitle);
+      if(details.length){const list=document.createElement('div');list.style.cssText='display:grid;gap:4px;margin-top:5px';details.forEach(line=>{const row=document.createElement('div');row.textContent=line;list.append(row)});note.append(list);}
+      else{const msg=document.createElement('div');msg.textContent='個別の取得失敗レースはありません。';msg.style.marginTop='3px';note.append(msg);}
+      target.append(note);
     }
   }catch(error){
     updateProgress(100,'更新エラー','処理を完了できませんでした。詳細は下のメッセージを確認してください。');
