@@ -2771,7 +2771,13 @@ function renderVenueTiles(){
     if(info)button.classList.add('active-day');
     if(info?.status==='終了')button.classList.add('finished');
     const day=info?.day?(String(info.day).includes('日')?String(info.day):String(info.day)+'日目'):'';
-    const status=info?String(info.status||'開催あり'):(Object.keys(venueStatusData).length?'開催なし':'確認中…');
+    const rawStatus=info?String(info.status||'開催あり'):(Object.keys(venueStatusData).length?'開催なし':'確認中…');
+    const deadlineParts=String(info?.current_deadline||'').split(':').map(Number);
+    const todayKey=selectedRaceDate();
+    const nowJst=new Date(new Date().toLocaleString('en-US',{timeZone:'Asia/Tokyo'}));
+    const deadlinePassed=deadlineParts.length===2&&deadlineParts.every(Number.isFinite)&&todayKey===localDateString().replaceAll('-','')&&
+      deadlineParts[0]*60+deadlineParts[1]<=nowJst.getHours()*60+nowJst.getMinutes();
+    const status=deadlinePassed&&rawStatus!=='終了'?'締切経過・次レース更新待ち':rawStatus;
     const grade=String(info?.grade||'').toUpperCase();
     const gradeHtml=grade?'<span class="venue-grade '+(grade==='G1'?'g1':'')+'">'+escHtml(grade)+'</span>':'';
     button.innerHTML=gradeHtml+'<span class="venue-name"></span><span class="venue-day"></span><span class="venue-status"></span><span class="venue-deadline"></span>';
@@ -2780,7 +2786,7 @@ function renderVenueTiles(){
     button.querySelector('.venue-status').textContent=status;
     const deadlineNode=button.querySelector('.venue-deadline');
     if(info?.current_deadline){
-      deadlineNode.textContent=(info.current_race?info.current_race+'R ':'')+'締切 '+info.current_deadline;
+      deadlineNode.textContent=(info.current_race?info.current_race+'R ':'')+'締切 '+info.current_deadline+(deadlinePassed?'（経過）':'');
     }else{
       deadlineNode.textContent='';
     }
@@ -2843,7 +2849,7 @@ async function refreshVenueStatuses(){
   const controller=new AbortController();
   const timeoutId=setTimeout(()=>controller.abort(),12000);
   try{
-    const response=await fetch('/api/venues/today?date='+requestedDate,{cache:'no-store',signal:controller.signal});
+    const response=await fetch('/api/venues/today?date='+requestedDate+'&refresh=true',{cache:'no-store',signal:controller.signal});
     const data=await response.json();
     if(!response.ok)throw new Error(data.detail||'開催情報を取得できません');
     if(requestedDate!==selectedRaceDate())return;
@@ -2872,7 +2878,7 @@ function startVenueAutoRefresh(){
   refreshVenueStatuses();
   venueRefreshTimer=setInterval(()=>{
     if(document.getElementById('venueModal')?.classList.contains('show'))refreshVenueStatuses();
-  },300000);
+  },60000);
 }
 function closeVenuePicker(){
   document.getElementById('venueModal').classList.remove('show');
