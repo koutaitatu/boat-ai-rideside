@@ -4249,10 +4249,40 @@ def fund_allocation_historical_backtest(
                     selected_capture = {"captured_at": snap[0], "phase": snap[1]}
                     break
             if not odds_map:
+                # Historical Apify previews are intentionally isolated from live odds.
+                # They are stored in apify_ai_audit_runs and may be used only by this
+                # read-only historical backtest when a complete 120-point map exists.
+                try:
+                    with provider._db_connect() as db:
+                        apify_row = db.execute("""
+                            SELECT status, payload_json, executed_at
+                            FROM apify_ai_audit_runs
+                            WHERE race_date=? AND venue_code=? AND race_no=?
+                        """, (race_date, venue, race_no)).fetchone()
+                    if apify_row and str(apify_row[0]) in ("completed", "incomplete"):
+                        apify_payload = json.loads(apify_row[1] or "{}")
+                        candidate = apify_payload.get("odds") if isinstance(apify_payload, dict) else None
+                        if isinstance(candidate, dict):
+                            verified = {}
+                            for ticket, value in candidate.items():
+                                try:
+                                    odd = float(value)
+                                except (TypeError, ValueError):
+                                    continue
+                                if re.fullmatch(r"[1-6]-[1-6]-[1-6]", str(ticket)) and len(set(str(ticket).split("-"))) == 3 and 1 <= odd < float("inf"):
+                                    verified[str(ticket)] = odd
+                            if len(verified) == 120:
+                                odds_map = verified
+                                selected_capture = {"captured_at": apify_row[2], "phase": "apify_historical_preview"}
+                except (sqlite3.Error, ValueError, TypeError):
+                    logger.exception("FUND_BACKTEST_APIFY_CACHE_READ_FAILED date=%s venue=%s race=%s",
+                                     race_date, venue, race_no)
+            if not odds_map or not all(ticket in odds_map for ticket in clean_tickets):
+                available_count = sum(ticket in odds_map for ticket in clean_tickets)
                 totals["missing_odds"] += 1
                 totals["items"].append({"date": race_date, "venue": venue, "race_no": race_no,
                     "status": "買い目全点のオッズ不足", "tickets": len(clean_tickets),
-                    "odds_available": sum(ticket in odds_map for ticket in clean_tickets)})
+                    "odds_available": available_count})
                 continue
 
             winning = "-".join(str(x) for x in actual[:3])
