@@ -5240,19 +5240,23 @@ async function autoRecoverAnalysisOdds(manual=false){
   const maxAttempts=4;
   for(let attempt=1;attempt<=maxAttempts;attempt++){
    if(currentAnalysisOddsRaceKey()!==key)break;
-   if(button){button.disabled=true;button.textContent='自動再取得中 '+attempt+'/'+maxAttempts+'…';}
-   if(help)help.textContent='不足オッズを自動確認しています（'+attempt+'/'+maxAttempts+'）。取得できたらAI予想と合成オッズを更新します。';
-   for(let wait=0;oddsFetchInProgress&&wait<12;wait++)await new Promise(resolve=>setTimeout(resolve,500));
+   const percent=Math.round((attempt/maxAttempts)*100);
+   if(button){button.disabled=true;button.textContent='高速再取得 '+percent+'%（'+attempt+'/'+maxAttempts+'）';}
+   if(help)help.textContent='保存済み最新オッズを確認中 '+percent+'%。取得できた時点でAI予想と合成オッズを更新します。';
+   // Do not let a previous request block the retry loop for several seconds.
+   for(let wait=0;oddsFetchInProgress&&wait<8;wait++)await new Promise(resolve=>setTimeout(resolve,250));
    if(currentAnalysisOddsRaceKey()!==key)break;
+   if(oddsFetchInProgress)break;
    const ok=await loadOdds(true);
    if(ok&&currentAnalysisOddsRaceKey()===key){
-    if(button)button.textContent='取得完了・予想を更新中…';
+    if(button)button.textContent='取得確認・予想を更新中…';
     await analyzeCore(true);
     const latest=lastRideSideFundData||{};
     const missing=Number(latest.missing_odds_count??Math.max(0,Number(latest.candidate_count||0)-Number(latest.priced_ticket_count||0)));
     if(missing===0){recovered=true;break;}
    }
-   if(attempt<maxAttempts)await new Promise(resolve=>setTimeout(resolve,1800));
+   // Short backoff: the server-side watcher continues independently.
+   if(attempt<maxAttempts)await new Promise(resolve=>setTimeout(resolve,700));
   }
   if(!recovered&&currentAnalysisOddsRaceKey()===key){
    if(button){button.disabled=false;button.textContent='オッズを手動で再確認';}
