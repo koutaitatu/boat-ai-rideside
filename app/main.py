@@ -2406,6 +2406,7 @@ async def import_apify_odds(request: Request):
             "date": race_date, "venue": venue, "race_no": race_no,
             "source": "Apify Japan Boat Racing Data",
             "priced_ticket_count": len(odds),
+            "odds": odds,
             "sample": [{"combination": key, "odds": value} for key, value in list(odds.items())[:5]],
             "note": "過去日の120点を検証しました。過去オッズを現在のライブオッズとして保存することは避けています。",
         }
