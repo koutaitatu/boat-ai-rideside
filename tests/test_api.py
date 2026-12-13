@@ -159,3 +159,15 @@ def test_analyze_combines_standard_and_inside_escape_ticket_strings(monkeypatch)
     assert len(unified["cover"]) <= 6
     assert all(isinstance(row["ticket"], str) for row in unified["top_six"])
     assert any("イン逃げ" in row["sources"] for row in unified["top_six"] + unified["a_rank"] + unified["cover"])
+
+def test_odds_failure_classifier_groups_provider_and_transport_errors():
+    from app.providers.boatrace_openapi import classify_odds_failure
+
+    assert classify_odds_failure("ProviderNotConfigured: official odds unavailable") == "provider_not_configured"
+    assert classify_odds_failure("HTTPStatusError: 403 Forbidden") == "http_403_forbidden"
+    assert classify_odds_failure("HTTPStatusError: 404 Not Found") == "http_404_not_found"
+    assert classify_odds_failure("ReadTimeout: timed out") == "timeout"
+    assert classify_odds_failure("3連単オッズ不足: 18/120点") == "incomplete_odds"
+    assert classify_odds_failure("オッズスナップショット保存失敗") == "save_failed"
+    assert classify_odds_failure("HTML解析エラー") == "parse_or_empty"
+    assert classify_odds_failure("unexpected upstream response") == "other"
