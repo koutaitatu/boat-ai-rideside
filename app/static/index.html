@@ -7502,7 +7502,7 @@ function renderDailyAuditDashboard(data,selectedDate){
  }
  featureContent.append(venueFeatureGrid);
  const comparison=featureLines.filter(line=>line.startsWith('【現時点の比較】')||line.startsWith('3連単成績が')||line.startsWith('※'));
- if(comparison.length){const note=document.createElement('div');note.textContent=comparison.join('\n');note.style.cssText='white-space:pre-wrap;padding:8px;border-radius:8px;background:#eef3f9;font-size:10px;line-height:1.5;color:#64748b';featureContent.append(note)}
+ if(comparison.length){const note=document.createElement('div');note.textContent=comparison.map(line=>String(line).replace(/\\n/g,'\n')).join('\n');note.style.cssText='white-space:pre-wrap;padding:8px;border-radius:8px;background:#eef3f9;font-size:10px;line-height:1.5;color:#64748b';featureContent.append(note)}
  const missDetails=document.createElement('details');missDetails.style.cssText='border:1px solid #d7e1ee;border-radius:10px;background:#fff;padding:9px';
  const missSummary=document.createElement('summary');missSummary.textContent='頭候補を外したレースを見る　'+missedHeadItems.length+'件';missSummary.style.cssText='font-size:13px;font-weight:850;color:#17345f;cursor:pointer;line-height:1.45';
  const missBody=document.createElement('div');missBody.style.cssText='display:grid;gap:8px;margin-top:9px';
@@ -8341,7 +8341,8 @@ async function loadPredictionAudit(){
       const note=document.createElement('div');
       note.style.cssText='margin-top:9px;padding:9px 10px;border:1px solid '+(details.length?'#f1d6a5':'#bbdfc7')+';border-radius:9px;background:'+(details.length?'#fffaf0':'#f0fdf4')+';color:'+(details.length?'#854300':'#166534')+';font-size:12px;line-height:1.55';
       const noteTitle=document.createElement('strong');
-      noteTitle.textContent=details.length?'結果取得時の確認事項':'結果取得エラーなし';noteTitle.style.cssText='display:block;font-size:12px;font-weight:850;color:'+(details.length?'#854300':'#166534')+';line-height:1.4';
+      noteTitle.textContent=details.length?'結果取得時の確認事項':'結果取得エラーなし';
+      noteTitle.style.cssText='display:block;color:'+(details.length?'#854300':'#166534')+';font-size:13px;font-weight:850;line-height:1.4';noteTitle.style.cssText='display:block;font-size:12px;font-weight:850;color:'+(details.length?'#854300':'#166534')+';line-height:1.4';
       note.append(noteTitle);
       if(details.length){const list=document.createElement('div');list.style.cssText='display:grid;gap:4px;margin-top:5px';details.forEach(line=>{const row=document.createElement('div');row.textContent=line;list.append(row)});note.append(list);}
       else{const msg=document.createElement('div');msg.textContent='個別の取得失敗レースはありません。';msg.style.cssText='margin-top:4px;font-size:12px;line-height:1.5;color:#166534';note.append(msg);}
