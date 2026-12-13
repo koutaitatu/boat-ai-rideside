@@ -2735,6 +2735,7 @@ _APIFY_TODAY_ODDS_STATUS = {
     "venues": [], "all_today_venues": True, "lead_minutes": _APIFY_TODAY_ODDS_LEAD_MINUTES,
     "scheduled": 0, "attempted": 0, "completed": 0,
     "incomplete": 0, "failed": 0, "current": None,
+    "venues_scanned": 0, "races_seen": 0, "last_venue": None,
     "last_scan_at": None, "last_error": None, "items": [],
 }
 
@@ -2786,61 +2787,81 @@ async def _apify_today_odds_worker():
                 if str(code).isdigit() and int(code) in range(1, 25)
             )
             status["venues"] = active_venues
+            status["venues_scanned"] = 0
+            status["races_seen"] = 0
             for venue in active_venues:
-                race_data = await provider.get_venue_races(str(venue), _APIFY_TODAY_ODDS_DATE)
-                for race_item in race_data.get("races") or []:
-                    try:
-                        race_no = int(race_item.get("race_no") or 0)
-                    except (TypeError, ValueError):
-                        continue
-                    if race_no not in range(1, 13):
-                        continue
-                    deadline = _parse_race_deadline(race_item.get("closed_at"), now.date())
-                    if deadline is None or deadline <= now:
-                        continue
-                    capture_at = deadline - timedelta(minutes=_APIFY_TODAY_ODDS_LEAD_MINUTES)
-                    if now < capture_at:
-                        continue
-                    key = (_APIFY_TODAY_ODDS_DATE, venue, race_no)
-                    if key in _APIFY_TODAY_ODDS_ATTEMPTED:
-                        continue
-                    prior = _apify_today_odds_existing_status(_APIFY_TODAY_ODDS_DATE, venue, race_no)
-                    if prior and prior["status"] in ("completed", "incomplete", "failed"):
-                        _APIFY_TODAY_ODDS_ATTEMPTED.add(key)
-                        continue
-                    _APIFY_TODAY_ODDS_ATTEMPTED.add(key)
-                    status["attempted"] += 1
-                    status["current"] = {"date": _APIFY_TODAY_ODDS_DATE,
-                                         "venue": venue, "race_no": race_no,
-                                         "deadline": deadline.isoformat(timespec="minutes")}
-                    try:
-                        result = await _execute_scheduled_apify_ai_audit(
-                            _APIFY_TODAY_ODDS_DATE, venue, race_no
-                        )
-                        count = int(result.get("priced_ticket_count") or 0)
-                        run_state = "completed" if count == 120 else "incomplete"
-                        _save_apify_audit_run(_APIFY_TODAY_ODDS_DATE, venue, race_no, run_state, result)
-                        status[run_state] += 1
-                        status["items"].append({
-                            "venue": venue, "race_no": race_no, "state": run_state,
-                            "odds_count": count, "executed_at": datetime.now(tz).isoformat(timespec="seconds")
-                        })
-                        logger.info("APIFY_TODAY_ODDS_FINISHED venue=%s race=%s count=%s",
-                                    venue, race_no, count)
-                    except Exception as exc:
-                        message = f"{venue:02d}場 {race_no}R: {type(exc).__name__}: {str(exc)[:180]}"
-                        status["failed"] += 1
-                        status["last_error"] = message
-                        status["items"].append({"venue": venue, "race_no": race_no,
-                                                "state": "failed", "error": message})
-                        logger.exception("APIFY_TODAY_ODDS_RACE_FAILED %s", message)
+                status["last_venue"] = venue
+                try:
+                    race_data = await asyncio.wait_for(
+                        provider.get_venue_races(str(venue), _APIFY_TODAY_ODDS_DATE),
+                        timeout=25.0,
+                    )
+                    status["venues_scanned"] += 1
+                    races = race_data.get("races") or []
+                    status["races_seen"] += len(races)
+                    for race_item in races:
                         try:
-                            _save_apify_audit_run(_APIFY_TODAY_ODDS_DATE, venue, race_no,
-                                                  "failed", {"error": message, "preview_only": True})
-                        except Exception:
-                            logger.exception("APIFY_TODAY_ODDS_FAILURE_SAVE_FAILED")
-                    status["current"] = None
-                    await asyncio.sleep(8)
+                            race_no = int(race_item.get("race_no") or 0)
+                        except (TypeError, ValueError):
+                            continue
+                        if race_no not in range(1, 13):
+                            continue
+                        deadline = _parse_race_deadline(race_item.get("closed_at"), now.date())
+                        if deadline is None or deadline <= now:
+                            continue
+                        capture_at = deadline - timedelta(minutes=_APIFY_TODAY_ODDS_LEAD_MINUTES)
+                        if now < capture_at:
+                            status["scheduled"] += 1
+                            continue
+                        key = (_APIFY_TODAY_ODDS_DATE, venue, race_no)
+                        if key in _APIFY_TODAY_ODDS_ATTEMPTED:
+                            continue
+                        prior = _apify_today_odds_existing_status(_APIFY_TODAY_ODDS_DATE, venue, race_no)
+                        if prior and prior["status"] in ("completed", "incomplete", "failed"):
+                            _APIFY_TODAY_ODDS_ATTEMPTED.add(key)
+                            continue
+                        _APIFY_TODAY_ODDS_ATTEMPTED.add(key)
+                        status["attempted"] += 1
+                        status["current"] = {"date": _APIFY_TODAY_ODDS_DATE,
+                                             "venue": venue, "race_no": race_no,
+                                             "deadline": deadline.isoformat(timespec="minutes")}
+                        try:
+                            result = await _execute_scheduled_apify_ai_audit(
+                                _APIFY_TODAY_ODDS_DATE, venue, race_no
+                            )
+                            count = int(result.get("priced_ticket_count") or 0)
+                            run_state = "completed" if count == 120 else "incomplete"
+                            _save_apify_audit_run(_APIFY_TODAY_ODDS_DATE, venue, race_no, run_state, result)
+                            status[run_state] += 1
+                            status["items"].append({
+                                "venue": venue, "race_no": race_no, "state": run_state,
+                                "odds_count": count, "executed_at": datetime.now(tz).isoformat(timespec="seconds")
+                            })
+                            logger.info("APIFY_TODAY_ODDS_FINISHED venue=%s race=%s count=%s",
+                                        venue, race_no, count)
+                        except Exception as exc:
+                            message = f"{venue:02d}場 {race_no}R: {type(exc).__name__}: {str(exc)[:180]}"
+                            status["failed"] += 1
+                            status["last_error"] = message
+                            status["items"].append({"venue": venue, "race_no": race_no,
+                                                    "state": "failed", "error": message})
+                            logger.exception("APIFY_TODAY_ODDS_RACE_FAILED %s", message)
+                            try:
+                                _save_apify_audit_run(_APIFY_TODAY_ODDS_DATE, venue, race_no,
+                                                      "failed", {"error": message, "preview_only": True})
+                            except Exception:
+                                logger.exception("APIFY_TODAY_ODDS_FAILURE_SAVE_FAILED")
+                        status["current"] = None
+                        status["last_scan_at"] = datetime.now(tz).isoformat(timespec="seconds")
+                        await asyncio.sleep(8)
+                except asyncio.CancelledError:
+                    raise
+                except Exception as exc:
+                    message = f"{venue:02d}場のレース一覧取得失敗: {type(exc).__name__}: {str(exc)[:180]}"
+                    status["last_error"] = message
+                    logger.exception("APIFY_TODAY_ODDS_VENUE_SCAN_FAILED %s", message)
+                finally:
+                    status["last_scan_at"] = datetime.now(tz).isoformat(timespec="seconds")
         except asyncio.CancelledError:
             raise
         except Exception as exc:
