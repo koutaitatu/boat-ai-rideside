@@ -4398,7 +4398,7 @@ async function loadRaceStats(raceNo){
 </style>`+
      '<strong>'+raceNo+'R 連対率データ</strong>'+
      '<p style="color:#526174!important;font-size:13px">全国・当地・モーター・ボートの2連対率／3連対率</p>'+
-     (rows||'<p style="color:#526174!important">出走表データがありません。</p>')+
+     '<details style="margin:10px 0;border:1px solid #cbd5e1;border-radius:12px;background:#fff;padding:10px"><summary style="font-weight:800;color:#172033;cursor:pointer">通常の出走率データ（全国・当地・モーター・ボート）を開く</summary>'+(rows||'<p style="color:#526174!important">出走表データがありません。</p>')+'</details>'+
      '<p style="color:#526174!important;font-size:12px">取得元：'+esc(data.boaters_entry_stats?.source||'BOATERS 出走表')+' ／ 取得 '+count+'/6艇'+
      (count<6?'。未取得の艇は「—」で表示しています。':'。6艇分を取得しました。')+'</p>';
    if(aiSnapshot){
@@ -4409,13 +4409,13 @@ async function loadRaceStats(raceNo){
        const byBoat=Object.fromEntries(boats.map(x=>[Number(x.boat),x]));
        const body=[1,2,3,4,5,6].map(n=>{
          const x=byBoat[n]||{}, f=k=>x[k]==null?'—':Number(x[k]).toFixed(1)+'%';
-         return '<article class="krestiva-rate-boat"><header><span class="krestiva-rate-lane" style="background:'+boatColors[n-1]+'!important;color:'+(n===1||n===5?'#101b2d':'#fff')+'!important">'+n+'</span><strong>BOATERS AI連対率</strong></header><div class="krestiva-rate-grid">'+[['AI3連対','ai_top3'],['3連対','top3'],['1着','first'],['2着','second'],['3着','third']].map(([label,key])=>'<div class="krestiva-rate-cell"><b>'+label+'</b><span>'+f(key)+'</span></div>').join('')+'</div></article>';
+         return '<tr><th style="padding:8px;text-align:left">'+n+'号艇</th>'+[['ai_top3'],['top3'],['first'],['second'],['third']].map(([key])=>'<td style="padding:8px;text-align:center;font-weight:800">'+f(key)+'</td>').join('')+'</tr>';
        }).join('');
-       return '<h4 style="margin:14px 0 6px;color:#172033!important">'+esc(period)+'（'+boats.length+'/6艇）</h4>'+body;
+       return '<details style="margin:10px 0;border:1px solid #cbd5e1;border-radius:12px;background:#fff;padding:10px"><summary style="font-weight:800;color:#172033;cursor:pointer">'+esc(period)+'（'+boats.length+'/6艇）・数値を見る</summary><div style="overflow-x:auto;margin-top:8px"><table style="width:100%;border-collapse:collapse;font-size:13px"><thead><tr><th>艇</th><th>AI3連</th><th>3連</th><th>1着</th><th>2着</th><th>3着</th></tr></thead><tbody>'+body+'</tbody></table></div></details>';
      }).join('');
      const events=aiSnapshot.events||[];
      const eventHtml=events.length?'<h4 style="margin:12px 0 6px">AI展開確率（今レース／場平均）</h4>'+events.map(x=>'<p style="margin:4px 0">'+esc(x.boat)+'号艇 '+esc(x.method)+'：<b>'+esc(x.probability)+'%</b> ／ 場平均 '+esc(x.venue_average??'—')+'%</p>').join(''):'';
-     panel.insertAdjacentHTML('beforeend','<section style="margin-top:14px;padding:12px;border:1px solid #b8c9e2;border-radius:12px;background:#f4f7fc;color:#18304f"><strong>BOATERS Userscripts送信データ</strong><p class="muted">取得日時：'+esc(aiSnapshot.captured_at||'不明')+' ／ 保存済みスナップショット</p>'+(rateRows||'<p>連対率データはまだありません。</p>')+eventHtml+'</section>');
+     panel.insertAdjacentHTML('beforeend','<details open style="margin-top:12px;padding:12px;border:1px solid #b8c9e2;border-radius:12px;background:#f4f7fc;color:#18304f"><summary style="font-weight:900;font-size:16px;cursor:pointer">BOATERS AI連対率（'+periodNames.length+'期間）・取得 '+(periodNames.reduce((n,p)=>n+((metrics.periods[p]?.boats||[]).length),0))+'/6艇分</summary><p class="muted" style="font-size:12px;margin:8px 0">取得日時：'+esc(aiSnapshot.captured_at||'不明')+' ／ 保存済み</p>'+(rateRows||'<p>連対率データはまだありません。</p>')+eventHtml+'</details>');
    }else{
      panel.insertAdjacentHTML('beforeend','<p class="muted" style="margin-top:12px">BOATERS Userscripts送信データ：まだ受信していません。BOATERSの「連対率・展開」ページを開いてください。</p>');
    }
