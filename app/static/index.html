@@ -2413,7 +2413,7 @@ body .wrap :is(button,input,select,textarea,[role="button"]):focus-visible{
     transition-duration:.01ms!important;scroll-behavior:auto!important;
   }
 }
-</style></head>
+\n.ai-create-actions .ai-memo-shortcut{background:#173b5e!important;border:1px solid #6e91b8!important;color:#f7fbff!important;font-weight:800!important;min-height:48px!important}\n</style></head>
 <body><div id="appBootOverlay" role="status" aria-live="polite"><div class="boot-card"><div class="boot-mark">KRESTIVA AI</div><div class="boot-spinner" aria-hidden="true"></div><div id="appBootMessage" class="boot-message">画面を準備しています。レース情報を読み込んでいます…</div></div></div><script>
 /* Independent startup failsafe: this runs before the main application script. */
 (function(){
@@ -2627,7 +2627,7 @@ body .wrap :is(button,input,select,textarea,[role="button"]):focus-visible{
  <div style="height:10px;background:#e2e8f0;border-radius:99px;overflow:hidden;margin:10px 0"><div id="aiCreateProgressBar" style="height:100%;width:0%;background:#2860d5;border-radius:99px;transition:width .2s"></div></div>
  <small id="aiCreateProgressDetail" class="muted">処理を開始します…</small>
 </div>
-<div class="actions ai-create-actions" data-panel="ai"><button type="button" class="secondary" onclick="loadLive(75000,true)">当日データを取得・最新に更新</button><button type="button" id="createAiPredictionButton" class="ai-create-button" onclick="analyze()">KRESTIVA AI予想を作成</button><button type="button" class="secondary" onclick="showAll()">頭ごとの14点を確認</button></div>
+<div class="actions ai-create-actions" data-panel="ai"><button type="button" class="secondary" onclick="loadLive(75000,true)">当日データを取得・最新に更新</button><button type="button" id="createAiPredictionButton" class="ai-create-button" onclick="analyze()">KRESTIVA AI予想を作成</button><button type="button" class="secondary" onclick="showAll()">頭ごとの14点を確認</button><button type="button" class="secondary ai-memo-shortcut" onclick="openAiMemoShortcut()">▤ 買い目メモを開く</button></div>
 <div class="card" id="predictionResultSection" data-panel="ai"><div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap"><h2 style="margin:0">結果</h2><div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="secondary" onclick="switchMainTab('odds')" style="padding:10px 14px;min-height:44px;white-space:nowrap">オッズ画面へ →</button><button type="button" class="secondary" onclick="switchMainTab('funds')" style="padding:10px 14px;min-height:44px;white-space:nowrap">資金配分へ →</button></div></div><pre id="result">ここに結果が表示されます。</pre></div>
 </div>
 
@@ -4859,6 +4859,17 @@ function updateRideSideSelectionUI(){
 }
 function normalizeTicketKey(value){
  return String(value??'').replace(/\s+/g,'').replace(/[‐‑‒–—−]/g,'-');
+}
+function openAiMemoShortcut(){
+ const selected=typeof selectedRideSideTickets!=="undefined"?[...selectedRideSideTickets]:[];
+ if(selected.length&&lastRideSideFundData){addAiPredictionToMemo(lastRideSideFundData,selected);return;}
+ const panel=document.getElementById("oddsMemoPanel");
+ if(!panel){alert("買い目メモを開けませんでした。ページを再読み込みしてください。");return;}
+ panel.classList.add("open");
+ renderOddsMemo();
+ const rows=currentOddsMemo();
+ const status=document.getElementById("oddsMemoUpdated");
+ if(status&&!rows.length)status.textContent="AI予想結果で買い目を選択し「選択した買い目をメモへ追加」を押してください。";
 }
 function addAiPredictionToMemo(data,selectedTickets=null){
  const unified=data?.unified_ticket_ranking||{};
