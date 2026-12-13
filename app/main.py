@@ -2817,9 +2817,14 @@ async def _apify_today_odds_worker():
                         if key in _APIFY_TODAY_ODDS_ATTEMPTED:
                             continue
                         prior = _apify_today_odds_existing_status(_APIFY_TODAY_ODDS_DATE, venue, race_no)
-                        if prior and prior["status"] in ("completed", "incomplete", "failed"):
-                            _APIFY_TODAY_ODDS_ATTEMPTED.add(key)
-                            continue
+                        # A previous preview-only audit must not block the first
+                        # live snapshot after deployment. Skip only when live odds
+                        # were already persisted successfully.
+                        if prior and prior["status"] == "completed":
+                            prior_payload = prior.get("payload") or {}
+                            if prior_payload.get("saved_to_live_odds") is True:
+                                _APIFY_TODAY_ODDS_ATTEMPTED.add(key)
+                                continue
                         _APIFY_TODAY_ODDS_ATTEMPTED.add(key)
                         status["attempted"] += 1
                         status["current"] = {"date": _APIFY_TODAY_ODDS_DATE,
