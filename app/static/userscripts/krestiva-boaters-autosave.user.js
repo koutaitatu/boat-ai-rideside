@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         KRESTIVA AI - BOATERS 3連単連携
 // @namespace    https://boat-ai-rideside.onrender.com/
-// @version      1.0.1
+// @version      1.0.2
 // @description  BOATERSの3連単オッズを検証し、全組合せが揃った場合だけKRESTIVA AIへ送信
 // @match        https://boaters-boatrace.com/race/*/*/*R/odds*
 // @match        https://www.boaters-boatrace.com/race/*/*/*R/odds*
@@ -16,7 +16,7 @@
   const venues = {kiryu:1,toda:2,edogawa:3,heiwajima:4,tamagawa:5,hamanako:6,gamagori:7,tokoname:8,tsu:9,mikuni:10,biwako:11,suminoe:12,amagasaki:13,naruto:14,marugame:15,kojima:16,miyajima:17,tokuyama:18,shimonoseki:19,wakamatsu:20,ashiya:21,fukuoka:22,karatsu:23,omura:24};
   const m = location.pathname.match(/^\/race\/([^/]+)\/(\d{4})-(\d{2})-(\d{2})\/(\d{1,2})R\/odds\/?$/);
   const venue = m && venues[m[1]], date = m && m[2]+m[3]+m[4], raceNo = m && Number(m[5]);
-  if (!m || !venue || new URLSearchParams(location.search).get("odds-content") !== "3rentan") return;
+  if (!m || !venue || !raceNo) return;
   const tickets = [];
   for(let a=1;a<=6;a++) for(let b=1;b<=6;b++) if(b!==a) for(let c=1;c<=6;c++) if(c!==a&&c!==b) tickets.push(a+"-"+b+"-"+c);
   const panel = document.createElement("div");
