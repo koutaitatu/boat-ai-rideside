@@ -88,7 +88,7 @@
       rowNodes.forEach(function(node) {
         var rawText = (node.innerText || node.textContent || '').replace(/\s+/g, ' ').trim();
         if (!rawText || rawText.length > 260 || !/^([1-6])\s+/.test(rawText)) return;
-        var nums = Array.from(rawText.matchAll(/(\d+(?:\\.\d+)?)\s*%/g)).map(function(m) { return Number(m[1]); });
+        var nums = Array.from(rawText.matchAll(/(\d+(?:\.\d+)?)\s*%/g)).map(function(m) { return Number(m[1]); });
         if (nums.length < 4) return;
         var boat = Number(rawText.match(/^([1-6])\s+/)[1]);
         candidates.push({boat:boat, nums:nums, node:node});
@@ -128,7 +128,7 @@
             return;
           }
           if (!activeBoat) return;
-          var vals = Array.from(line.matchAll(/(\d+(?:\\.\d+)?)\s*%/g)).map(function(m) { return Number(m[1]); });
+          var vals = Array.from(line.matchAll(/(\d+(?:\.\d+)?)\s*%/g)).map(function(m) { return Number(m[1]); });
           if (vals.length) lineData[activeBoat] = lineData[activeBoat].concat(vals);
           // Rows are sequential; a new boat number resets the current target.
           if (lineData[activeBoat].length >= 5) activeBoat = 0;
