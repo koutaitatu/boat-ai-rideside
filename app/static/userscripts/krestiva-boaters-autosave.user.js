@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         KRESTIVA AI - BOATERS 3連単連携
 // @namespace    https://boat-ai-rideside.onrender.com/
-// @version      1.0.4
+// @version      1.0.5
 // @description  BOATERSの3連単オッズを検証し、全組合せが揃った場合だけKRESTIVA AIへ送信
 // @match        https://boaters-boatrace.com/race/*/*/*R/odds*
 // @match        https://www.boaters-boatrace.com/race/*/*/*R/odds*
@@ -63,8 +63,12 @@
       }finally{clearTimeout(requestTimeout);}
       if(!res.ok||!data.accepted)throw Error(data.detail||"サーバーHTTP "+res.status);
       lastSig=sig;
-      const saved=!!data.snapshot_persisted,history=!!data.history_persisted;
-      setStatus("KRESTIVA AI："+count+"/120点受信。"+(saved&&history?"DB保存完了":saved?"オッズ保存済み・履歴未確認":"DB保存未確認"),saved&&history?"#166534":"#8a5a12");
+      if(data.persistence_queued){
+        setStatus("KRESTIVA AI："+count+"/120点をサーバー受付済み。画面を閉じてもサーバー側で保存処理を継続します","#166534");
+      }else{
+        const saved=!!data.snapshot_persisted,history=!!data.history_persisted;
+        setStatus("KRESTIVA AI："+count+"/120点受信。"+(saved&&history?"DB保存完了":saved?"オッズ保存済み・履歴未確認":"DB保存未確認"),saved&&history?"#166534":"#8a5a12");
+      }
     }catch(e){setStatus("KRESTIVA AI："+(e?.name==="AbortError"?"保存応答が60秒以内に返りません。通信／DBを確認中":"送信失敗："+e.message),"#7f1d1d");}
     finally{busy=false;}
   }
