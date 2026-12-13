@@ -4451,7 +4451,7 @@ async function loadRaceStats(raceNo){
        const byBoat=Object.fromEntries(boats.map(x=>[Number(x.boat),x]));
        const body=[1,2,3,4,5,6].map(n=>{
          const x=byBoat[n]||{}, f=k=>x[k]==null?'—':Number(x[k]).toFixed(1)+'%';
-         return '<tr><th style="padding:8px;text-align:left">'+n+'号艇</th>'+[['ai_top3'],['top3'],['first'],['second'],['third']].map(([key])=>'<td style="padding:8px;text-align:center;font-weight:800">'+f(key)+'</td>').join('')+'</tr>';
+         return '<tr><th style="padding:8px;text-align:left">'+n+'号艇</th>'+[['ai_top3'],['top2'],['top3'],['first'],['second'],['third']].map(([key])=>'<td style="padding:8px;text-align:center;font-weight:800">'+f(key)+'</td>').join('')+'</tr>';
        }).join('');
        return '<details style="margin:10px 0;border:1px solid #cbd5e1;border-radius:12px;background:#fff;padding:10px"><summary style="font-weight:800;color:#172033;cursor:pointer">'+esc(period)+'（'+boats.length+'/6艇）・数値を見る</summary><div style="overflow-x:auto;margin-top:8px"><table style="width:100%;border-collapse:collapse;font-size:13px"><thead><tr><th>艇</th><th>AI3連</th><th>3連</th><th>1着</th><th>2着</th><th>3着</th></tr></thead><tbody>'+body+'</tbody></table></div></details>';
      }).join('');
@@ -5941,9 +5941,9 @@ function renderAnalysis(data){
   externalPanel.append(externalList);
   const metrics=boatersAi.metrics;
   if(Array.isArray(metrics?.boats)&&metrics.boats.length){
-   const metricsTitle=document.createElement('h4');metricsTitle.textContent='BOATERS AI3連対率・着順率（'+String(metrics.period||'集計期間不明')+'）';externalPanel.append(metricsTitle);
+   const metricsTitle=document.createElement('h4');metricsTitle.textContent='BOATERS AI連対率・着順率（'+String(metrics.period||'集計期間不明')+'）';externalPanel.append(metricsTitle);
    const metricsTable=document.createElement('div');metricsTable.className='ticket-list';
-   const metricLabels=[['ai_top3','AI3連対率'],['top3','3連対率'],['first','1着率'],['second','2着率'],['third','3着率']];
+   const metricLabels=[['ai_top3','AI3連対率'],['top2','2連対率'],['top3','3連対率'],['first','1着率'],['second','2着率'],['third','3着率']];
    metrics.boats.forEach(item=>{
     const row=document.createElement('div');row.className='ticket-item';
     const left=document.createElement('strong');left.textContent=Number(item.boat)+'号艇';
