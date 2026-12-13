@@ -1377,6 +1377,12 @@ async def import_boaters_ai_snapshot(request: Request):
                 value = float(value)
                 if 0 <= value <= 100:
                     clean_item[key] = round(value, 1)
+            # BOATERS may provide 1着率 and 2着率 separately.
+            # Normalize 2連対率 once so every consumer sees the same metric.
+            if "top2" not in clean_item and "first" in clean_item and "second" in clean_item:
+                combined_top2 = round(clean_item["first"] + clean_item["second"], 1)
+                if 0 <= combined_top2 <= 100:
+                    clean_item["top2"] = combined_top2
             if len(clean_item) > 1:
                 clean_metrics["boats"].append(clean_item)
         # Keep each selected BOATERS period instead of overwriting prior tabs.
