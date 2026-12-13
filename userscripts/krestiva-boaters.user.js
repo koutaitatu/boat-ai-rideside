@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         KRESTIVA AI - BOATERS Auto Sync
 // @namespace    https://boat-ai-rideside.onrender.com/
-// @version      1.5.0
-// @description  BOATERSの3連単オッズと連対率だけをKRESTIVA AIへ自動連携
+// @version      1.6.0
+// @description  BOATERS連対率の6艇完全取得・手動更新・自動再取得に対応
 // @match        https://boaters-boatrace.com/race/*/*/*R*
 // @match        https://www.boaters-boatrace.com/race/*/*/*R*
 // @run-at       document-idle
@@ -174,11 +174,32 @@
     badge.style.cssText = 'position:fixed;z-index:2147483647;top:10px;left:10px;right:10px;padding:10px 12px;border-radius:10px;background:#123b66;color:#fff;font:600 13px -apple-system,sans-serif;box-shadow:0 3px 14px #0005';
     (document.body || document.documentElement).appendChild(badge);
   }
+  var refreshButton = document.getElementById('krestiva-metrics-refresh');
+  if (!refreshButton) {
+    refreshButton = document.createElement('button');
+    refreshButton.id = 'krestiva-metrics-refresh';
+    refreshButton.type = 'button';
+    refreshButton.textContent = '連対率を手動更新';
+    refreshButton.style.cssText = 'position:fixed;z-index:2147483647;top:54px;right:10px;padding:7px 11px;border:0;border-radius:8px;background:#fff;color:#123b66;font:600 12px -apple-system,sans-serif;box-shadow:0 2px 9px #0004';
+    (document.body || document.documentElement).appendChild(refreshButton);
+  }
 
   function poll() {
     if (busy) return;
     var metrics = readMetrics();
-    if (!metrics.boats.length) { badge.textContent = 'KRESTIVA AI：連対率データ表示待ち'; return; }
+    if (metrics.boats.length !== 6) {
+      badge.textContent = 'KRESTIVA AI：連対率取得待ち（' + metrics.boats.length + '/6艇）';
+      return;
+    }
+    var incomplete = metrics.boats.filter(function(item) {
+      return !['ai_top3','top3','first','second','third'].some(function(k) {
+        return typeof item[k] === 'number' && isFinite(item[k]) && item[k] >= 0 && item[k] <= 100;
+      });
+    });
+    if (incomplete.length) {
+      badge.textContent = 'KRESTIVA AI：連対率データ不足（' + incomplete.map(function(x){return x.boat;}).join(',') + '号艇）';
+      return;
+    }
     var signature = JSON.stringify(metrics);
     if (signature === last) { badge.textContent = 'KRESTIVA AI：連対率 ' + metrics.boats.length + '/6艇・変更なし'; return; }
     busy = true;
@@ -196,6 +217,7 @@
       badge.textContent = 'KRESTIVA AI：連対率送信エラー ' + err.message;
     }).finally(function() { busy = false; });
   }
+  refreshButton.addEventListener('click', function() { last = ''; poll(); });
   poll();
   window.__KRESTIVA_METRICS_TIMER__ = setInterval(poll, 30000);
 })();
