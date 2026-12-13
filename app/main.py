@@ -1006,7 +1006,7 @@ async def receive_safari_connection_heartbeat(request: Request):
         source_type = str(payload.get("source_type") or "").strip().lower()
     except (TypeError, ValueError, AttributeError):
         raise HTTPException(status_code=400, detail="接続確認データの形式が正しくありません。")
-    if not re.fullmatch(r"\\d{8}", race_date) or venue not in range(1, 25) or race_no not in range(1, 13):
+    if not re.fullmatch(r"\d{8}", race_date) or venue not in range(1, 25) or race_no not in range(1, 13):
         raise HTTPException(status_code=422, detail="日付・競艇場・レース番号が正しくありません。")
     if source_type not in ("odds", "ai"):
         raise HTTPException(status_code=422, detail="取得種別が正しくありません。")
@@ -1022,7 +1022,7 @@ async def receive_safari_connection_heartbeat(request: Request):
 
 @app.get("/api/safari/connection-status/{venue}/{race_no}")
 def get_safari_connection_status(venue: int, race_no: int, race_date: str):
-    if venue not in range(1, 25) or race_no not in range(1, 13) or not re.fullmatch(r"\\d{8}", race_date or ""):
+    if venue not in range(1, 25) or race_no not in range(1, 13) or not re.fullmatch(r"\d{8}", race_date or ""):
         raise HTTPException(status_code=422, detail="日付・競艇場・レース番号が正しくありません。")
     key = f"{race_date}:{venue}:{race_no}"
     now = datetime.now(ZoneInfo("Asia/Tokyo"))
