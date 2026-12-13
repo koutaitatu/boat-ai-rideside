@@ -23,7 +23,7 @@
   // Odds: reuse the already-tested v46 120-combination capture and sender.
   if (oddsPage) {
     var oddsScript = document.createElement('script');
-    oddsScript.src = 'https://boat-ai-rideside.onrender.com/static/odds-bookmarklet.js?v=46';
+    oddsScript.src = 'https://boat-ai-rideside.onrender.com/static/odds-bookmarklet.js?v=47';
     oddsScript.async = true;
     (document.head || document.documentElement).appendChild(oddsScript);
     return;
