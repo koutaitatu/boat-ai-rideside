@@ -2803,6 +2803,21 @@ body .wrap :is(button,input,select,textarea,[role="button"]):focus-visible{
 <div class="actions" id="oddsAutoActions"><button class="secondary" onclick="openOfficialOddsPage()">BOATERSを開く</button><button class="secondary" id="checkLatestOddsButton" onclick="refreshOddsNow()">受信した最新120点を反映</button><button class="secondary" onclick="clearOdds()">オッズ入力をクリア</button></div><p class="muted">最新オッズを取り込む手順：①「BOATERSを開く」で選択中の日付・競艇場・レースの3連単オッズ画面を開きます。②Safariのお気に入り「オッズ取込」を実行して120点を送信します。③KRESTIVA AIを別タブで開くと、保存済み120点を自動で確認して反映します。BOATERSの「連対率・展開」タブで同じお気に入りを実行すると、AI展開予想（逃げ・差し・まくり等の今レース確率）も送信できます。自動確認は最大4回行います。反映ボタンは自動確認に失敗した場合だけ使用してください。サーバー自動取得は補助機能で、失敗してもSafari連携で受信した最新120点は別に確認します。取得失敗・180秒超過・更新時刻不明のデータは資金配分に使用しません。投票直前にはBOATERSの表示を再確認してください。</p>
 <p class="muted" id="oddsStatus">自動取得モードです。必要なら手動入力に切り替えられます。</p>
 <p class="muted" id="oddsCapturedAt" style="margin:6px 0 10px;padding:9px 12px;background:#eef3fb;border-radius:9px;color:#234675;font-weight:700">取得時刻：未取得</p>
+<section id="boatersConnectionCard" style="margin:10px 0 14px;padding:14px;border:1px solid #d7e0ed;border-radius:14px;background:#f8faff;color:#20324c">
+ <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px">
+  <strong style="font-size:15px">BOATERS連携状況</strong>
+  <small id="boatersConnectionChecked" style="color:#64748b">状態確認中…</small>
+ </div>
+ <div style="display:grid;grid-template-columns:1fr;gap:8px">
+  <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px;border-radius:10px;background:#fff">
+   <span style="font-weight:700">3連単オッズ</span><strong id="boatersOddsHeartbeatStatus" style="font-size:13px;color:#64748b;text-align:right">未確認</strong>
+  </div>
+  <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px;border-radius:10px;background:#fff">
+   <span style="font-weight:700">AI展開・連対率</span><strong id="boatersAiHeartbeatStatus" style="font-size:13px;color:#64748b;text-align:right">未確認</strong>
+  </div>
+ </div>
+ <p style="margin:9px 0 0;color:#64748b;font-size:11px;line-height:1.55">BOATERSのお気に入りが約30秒ごとに応答すると「応答中」になります。75秒以上応答がない場合は「応答停止」と表示します。ブラウザタブ自体を直接検出するものではありません。</p>
+</section>
 <section id="oddsBoard" class="odds-board" hidden>
   <div class="odds-board-head"><div><strong>3連単オッズ一覧</strong><small id="oddsBoardInfo">取得データを表示</small></div><span id="oddsBoardCount">0点</span></div>
   <div class="odds-sort-tabs" role="group" aria-label="オッズ並び順">
@@ -3259,6 +3274,7 @@ document.addEventListener('keydown',event=>{if(event.key==='Escape')closeVenuePi
 let oddsBoardRows=[];
 let oddsBoardSort='normal';
 let oddsAutoRefreshTimer=null;
+let safariConnectionStatusTimer=null;
 let fundOddsRefreshTimer=null;
 let fundOddsFetchInProgress=false;
 let fundOddsRetryCount=0;
@@ -3669,11 +3685,51 @@ function readKrestivaSettings(){try{return {...KRESTIVA_DEFAULT_SETTINGS,...(JSO
 function loadKrestivaSettings(){const v=readKrestivaSettings();const set=(id,value)=>{const el=document.getElementById(id);if(el){if(el.type==='checkbox')el.checked=Boolean(value);else el.value=String(value)}};set('settingRaceBudget',v.raceBudget);set('settingDailyBudget',v.dailyBudget);set('settingCombinedTarget',v.combinedTarget);set('settingOddsTiming',v.oddsTiming==='10'?'10':'5');set('settingAutoOdds',v.autoOdds);set('settingAutoSave',v.autoSave)}
 function saveKrestivaSettings(){const num=(id,fallback,min)=>{const n=Number(document.getElementById(id)?.value);return Number.isFinite(n)&&n>=min?n:fallback};const value={raceBudget:Math.floor(num('settingRaceBudget',5000,100)/100)*100,dailyBudget:Math.floor(num('settingDailyBudget',50000,0)/1000)*1000,combinedTarget:num('settingCombinedTarget',2,0.1),oddsTiming:document.getElementById('settingOddsTiming')?.value==='10'?'10':'5',autoOdds:Boolean(document.getElementById('settingAutoOdds')?.checked),autoSave:Boolean(document.getElementById('settingAutoSave')?.checked)};try{localStorage.setItem(KRESTIVA_SETTINGS_KEY,JSON.stringify(value));const target=document.getElementById('target');if(target)target.value=String(value.combinedTarget);const fund=document.getElementById('fundBudget');if(fund&&!Number(fund.value))fund.value=String(value.raceBudget);const memo=document.getElementById('oddsMemoBudget');if(memo&&!Number(memo.value))memo.value=String(value.raceBudget);const status=document.getElementById('settingsSaveStatus');if(status)status.textContent='設定を保存しました。基本予算・合成オッズ目標を対応画面に反映しました。自動確認・自動保存の切替は設定値として保存されます（既存の処理動作は変更しません）。'}catch(error){const status=document.getElementById('settingsSaveStatus');if(status)status.textContent='保存できませんでした：'+(error?.message||String(error))}}
 function resetKrestivaSettings(){try{localStorage.removeItem(KRESTIVA_SETTINGS_KEY)}catch(_){}loadKrestivaSettings();const status=document.getElementById('settingsSaveStatus');if(status)status.textContent='初期値に戻しました。必要なら「設定を保存」を押してください。'}
+function formatSafariHeartbeatAge(seconds){
+ if(seconds==null||!Number.isFinite(Number(seconds)))return '応答履歴なし';
+ const n=Math.max(0,Math.floor(Number(seconds)));
+ if(n<60)return n+'秒前';
+ return Math.floor(n/60)+'分'+(n%60)+'秒前';
+}
+async function refreshBoatersConnectionStatus(){
+ const date=(document.getElementById('raceDate')?.value||localDateString()).replaceAll('-','');
+ const venue=Number(document.getElementById('venue')?.value||0);
+ const race=Number(document.getElementById('race')?.value||0);
+ const oddsNode=document.getElementById('boatersOddsHeartbeatStatus');
+ const aiNode=document.getElementById('boatersAiHeartbeatStatus');
+ const checkedNode=document.getElementById('boatersConnectionChecked');
+ if(!oddsNode||!aiNode||!venue||!race)return;
+ const setLine=(node,item)=>{
+   if(item?.online){
+     node.textContent='● 応答中 · '+formatSafariHeartbeatAge(item.age_seconds);
+     node.style.color='#16845d';
+   }else if(item?.last_seen_at){
+     node.textContent='● 応答停止 · '+formatSafariHeartbeatAge(item.age_seconds);
+     node.style.color='#c17a19';
+   }else{
+     node.textContent='● 未受信 · お気に入りを実行';
+     node.style.color='#b45309';
+   }
+ };
+ try{
+   const response=await fetch('/api/safari/connection-status/'+venue+'/'+race+'?race_date='+encodeURIComponent(date),{cache:'no-store'});
+   if(!response.ok)throw new Error('HTTP '+response.status);
+   const data=await response.json();
+   setLine(oddsNode,data.status?.odds);
+   setLine(aiNode,data.status?.ai);
+   if(checkedNode)checkedNode.textContent='確認 '+new Date().toLocaleTimeString('ja-JP',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
+ }catch(error){
+   [oddsNode,aiNode].forEach(node=>{node.textContent='状態取得エラー';node.style.color='#b91c1c';});
+   if(checkedNode)checkedNode.textContent='確認失敗';
+ }
+}
+
 function switchMainTab(name){
   const previousTab=switchMainTab.lastTab||null;
   document.querySelectorAll(".main-tab").forEach(button=>button.classList.toggle("active",button.dataset.tab===name));
   document.querySelectorAll("[data-panel]").forEach(panel=>{panel.hidden=panel.dataset.panel!==name});
   if(oddsAutoRefreshTimer){clearInterval(oddsAutoRefreshTimer);oddsAutoRefreshTimer=null;}
+  if(safariConnectionStatusTimer){clearInterval(safariConnectionStatusTimer);safariConnectionStatusTimer=null;}
   if(fundOddsRefreshTimer){clearInterval(fundOddsRefreshTimer);fundOddsRefreshTimer=null;}
   if(name!=="ai")stopAiPreviewAutoRefresh();
   if(name==="ai")syncAiPreviewAutoRefresh();
@@ -3683,6 +3739,8 @@ function switchMainTab(name){
   if(name==="venueMode")syncVenueModePanel();
   if(name==="scenario")loadScenarioPrediction(false);
   if(name==="odds"){
+    refreshBoatersConnectionStatus();
+    safariConnectionStatusTimer=setInterval(()=>{if(document.querySelector('[data-panel="odds"]')?.hidden===false)refreshBoatersConnectionStatus();},15000);
     // Automatically load the Safari snapshot on tab entry, retrying briefly
     // in case the just-opened AI tab reaches the server before persistence is visible.
     const oddsStatusNode=document.getElementById("oddsStatus");
