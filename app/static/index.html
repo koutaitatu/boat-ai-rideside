@@ -7492,7 +7492,7 @@ function renderDailyAuditDashboard(data,selectedDate){
   const line=String(featureLines[i]||'');
   if(!/^場\d{2}：/.test(line))continue;
   const extra=String(featureLines[i+1]||'');
-  const code=line.match(/^場\d{2}/)?.[0]||'競艇場';
+  const venueCode=line.match(/^場(\d{2})：/);const code=venueCode?(venueNames[Number(venueCode[1])]||('場'+venueCode[1])):'競艇場';
   const caution=line.match(/【[^】]+】/)?.[0]||'';
   const card=document.createElement('section');card.style.cssText='min-width:0;padding:8px;border:1px solid #d7e1ee;border-radius:9px;background:#fff;display:grid;gap:5px';
   const title=document.createElement('strong');title.textContent=code+' '+caution;title.style.cssText='font-size:12px;line-height:1.3;color:#17345f';
@@ -8341,10 +8341,10 @@ async function loadPredictionAudit(){
       const note=document.createElement('div');
       note.style.cssText='margin-top:9px;padding:9px 10px;border:1px solid '+(details.length?'#f1d6a5':'#bbdfc7')+';border-radius:9px;background:'+(details.length?'#fffaf0':'#f0fdf4')+';color:'+(details.length?'#854300':'#166534')+';font-size:12px;line-height:1.55';
       const noteTitle=document.createElement('strong');
-      noteTitle.textContent=details.length?'結果取得時の確認事項':'結果取得エラーなし';
+      noteTitle.textContent=details.length?'結果取得時の確認事項':'結果取得エラーなし';noteTitle.style.cssText='display:block;font-size:12px;font-weight:850;color:'+(details.length?'#854300':'#166534')+';line-height:1.4';
       note.append(noteTitle);
       if(details.length){const list=document.createElement('div');list.style.cssText='display:grid;gap:4px;margin-top:5px';details.forEach(line=>{const row=document.createElement('div');row.textContent=line;list.append(row)});note.append(list);}
-      else{const msg=document.createElement('div');msg.textContent='個別の取得失敗レースはありません。';msg.style.marginTop='3px';note.append(msg);}
+      else{const msg=document.createElement('div');msg.textContent='個別の取得失敗レースはありません。';msg.style.cssText='margin-top:4px;font-size:12px;line-height:1.5;color:#166534';note.append(msg);}
       target.append(note);
     }
   }catch(error){
