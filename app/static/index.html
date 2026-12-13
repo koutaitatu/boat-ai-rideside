@@ -3090,6 +3090,19 @@ body .wrap :is(button,input,select,textarea,[role="button"]):focus-visible{
   <pre id="officialKBacktestStatus" style="white-space:pre-wrap;overflow-wrap:anywhere;margin-top:12px">データ取得後に検証できます。</pre>
 </section>
 
+
+<section class="card" data-panel="audit" style="margin:20px 0;padding:18px">
+ <h2>過去オッズ × トリガミ回避 資金配分バックテスト</h2>
+ <p class="muted">保存済みAI買い目・過去オッズ履歴・確定着順を使い、均等配分とトリガミ回避配分を比較します。購入記録や通常の資金配分には保存しません。払戻は保存オッズによる推定です。</p>
+ <div class="grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px">
+  <label>開始日<input id="fundBtStart" type="date"></label>
+  <label>終了日<input id="fundBtEnd" type="date"></label>
+  <label>1レース予算（円）<input id="fundBtBudget" type="number" min="100" max="100000" step="100" value="5000"></label>
+ </div>
+ <div class="actions"><button type="button" id="fundBtRunButton" onclick="runFundAllocationBacktest()">過去データで配分検証</button></div>
+ <pre id="fundBtStatus" style="white-space:pre-wrap;overflow-wrap:anywhere;margin-top:12px;color:#172033;background:#f4f7fb;padding:12px;border-radius:10px">期間と予算を設定して検証を開始してください。</pre>
+</section>
+
 <section class="card" data-panel="audit" style="margin:20px 0;padding:18px">
   <h2>購入実績・回収率分析（Supabase保存）</h2>
   <p class="muted">資金配分で保存した実購入額と、公開結果から確定した払戻だけを集計します。予定配分や未購入分は実績に含めません。</p>
@@ -8432,7 +8445,68 @@ async function loadCourseShadowComparison(){
   _analysisCache[cacheKey]={at:Date.now(),text:el.textContent};
  }catch(error){progress.stop();el.textContent='比較エラー：'+(error?.message||String(error));if(visual)visual.innerHTML='<div style="padding:12px;border:1px solid #f87171;border-radius:12px;background:#fff1f2;color:#b91c1c;font-weight:700">比較データを取得できませんでした。詳細は下のエラー表示を確認してください。</div>';}
 }
-async function rebuildHistoricalBacktest(){
+async 
+async function runFundAllocationBacktest(){
+ const start=document.getElementById('fundBtStart')?.value||'';
+ const end=document.getElementById('fundBtEnd')?.value||'';
+ const budget=Number(document.getElementById('fundBtBudget')?.value||5000);
+ const out=document.getElementById('fundBtStatus');
+ const button=document.getElementById('fundBtRunButton');
+ if(!start||!end||start>end){out.textContent='開始日と終了日を正しく指定してください。';return;}
+ if(!Number.isInteger(budget)||budget<100||budget>100000){out.textContent='予算は100〜100,000円の範囲で指定してください。';return;}
+ button.disabled=true;button.textContent='検証中…';out.textContent='保存済みの買い目・オッズ・結果を照合しています…';
+ try{
+  const qs=new URLSearchParams({start_date:start.replaceAll('-',''),end_date:end.replaceAll('-',''),budget:String(budget)});
+  const response=await fetch('/api/history/fund-allocation-backtest?'+qs.toString(),{cache:'no-store'});
+  const data=await response.json();if(!response.ok)throw new Error(data.detail||'検証に失敗しました');
+  const yen=n=>Number(n||0).toLocaleString('ja-JP')+'円';
+  const pct=n=>n==null?'—':Number(n).toFixed(1)+'%';
+  const names={1:'桐生',2:'戸田',3:'江戸川',4:'平和島',5:'多摩川',6:'浜名湖',7:'蒲郡',8:'常滑',9:'津',10:'三国',11:'びわこ',12:'住之江',13:'尼崎',14:'鳴門',15:'丸亀',16:'児島',17:'宮島',18:'徳山',19:'下関',20:'若松',21:'芦屋',22:'福岡',23:'唐津',24:'大村'};
+  const flat=data.flat||{},be=data.break_even||{};
+  const lines=[
+   '【過去オッズ・資金配分バックテスト】',
+   '期間：'+start+' ～ '+end+' ／ 1レース予算 '+yen(data.budget),
+   '保存AI予想＋確定結果あり：'+data.races_found+'レース',
+   '検証可能：'+data.tested+'レース ／ オッズ不足：'+data.missing_odds+' ／ 結果不足：'+data.missing_result,
+   'トリガミ回避配分が予算内で成立しなかったレース：'+data.unallocatable,
+   '',
+   '【均等配分】',
+   '購入総額：'+yen(flat.stake)+' ／ 推定払戻：'+yen(flat.estimated_return),
+   '推定収支：'+yen(flat.profit)+' ／ 回収率：'+pct(flat.roi),
+   '的中：'+flat.hits+' ／ 的中時トリガミ：'+flat.tragami+'（'+pct(flat.tragami_rate)+'）',
+   '',
+   '【トリガミ回避・最低払戻均等化】',
+   '購入総額：'+yen(be.stake)+' ／ 推定払戻：'+yen(be.estimated_return),
+   '推定収支：'+yen(be.profit)+' ／ 回収率：'+pct(be.roi),
+   '的中：'+be.hits+' ／ 的中時トリガミ：'+be.tragami+'（'+pct(be.tragami_rate)+'）',
+   '',
+   '【レース別】',
+   ...(data.items||[]).map(x=>{
+    const venue=names[Number(x.venue)]||('場'+x.venue);
+    return x.date+' '+venue+' '+x.race_no+'R｜'+x.status+
+      '｜均等 '+yen(x.flat_profit)+
+      '｜回避配分 '+yen(x.break_even_profit)+
+      '｜最低払戻 '+yen(x.minimum_payout)+
+      (x.break_even_feasible?'｜予算内成立':'｜予算内で全点保証不可');
+   }),
+   '',
+   '【注意】',
+   data.note||'保存オッズを使った参考試算です。実際の確定払戻・将来の利益を保証しません。'
+  ];
+  out.textContent=lines.join('\n');
+ }catch(error){out.textContent='検証エラー：'+(error?.message||String(error));}
+ finally{button.disabled=false;button.textContent='過去データで配分検証';}
+}
+(function initFundBacktestDates(){
+ const end=document.getElementById('fundBtEnd'),start=document.getElementById('fundBtStart');
+ if(!end||!start)return;
+ const today=localDateString?localDateString():new Date().toISOString().slice(0,10);
+ end.value=today;
+ const d=new Date(today+'T12:00:00');d.setDate(d.getDate()-29);
+ start.value=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+})();
+
+function rebuildHistoricalBacktest(){
   const el=document.getElementById('historicalBacktestStatus');
   const selectedDate=document.getElementById('auditDate')?.value||'2026-12-10';
   if(!/^\d{4}-\d{2}-\d{2}$/.test(selectedDate)){el.textContent='検証対象日を選択してください。';return;}
