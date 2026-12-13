@@ -2091,8 +2091,27 @@ async def import_safari_result(request: Request):
             "combination": combo, "payout": payout, "popularity": popularity}
 
 
+async def _persist_safari_odds_in_background(race_date, venue, race_no, snapshot_record, watch_to_save, save_history):
+    """Persist an accepted Safari odds import after the HTTP response is sent."""
+    jobs = [asyncio.to_thread(provider.save_odds_snapshot, race_date, venue, race_no, snapshot_record)]
+    if watch_to_save is not None:
+        jobs.append(asyncio.to_thread(provider.save_odds_watch, race_date, venue, race_no, watch_to_save))
+    if save_history:
+        jobs.append(asyncio.to_thread(provider.save_odds_snapshot_history, race_date, venue, race_no, snapshot_record))
+    results = await asyncio.gather(*jobs, return_exceptions=True)
+    labels = ["snapshot", "watch", "history"] if watch_to_save is not None and save_history else (
+        ["snapshot", "watch"] if watch_to_save is not None else (
+            ["snapshot", "history"] if save_history else ["snapshot"]
+        )
+    )
+    for label, result in zip(labels, results):
+        if isinstance(result, BaseException) or not result:
+            logger.error("SAFARI_ODDS_BACKGROUND_PERSIST_FAILED task=%s venue=%s race=%s date=%s result=%s",
+                         label, venue, race_no, race_date, str(result)[:240])
+
+
 @app.post("/api/odds/safari-import")
-async def import_safari_odds(request: Request):
+async def import_safari_odds(request: Request, background_tasks: BackgroundTasks):
     """Accept odds explicitly extracted by the user from an official Safari page."""
     raw_body = await request.body()
     if len(raw_body) > 40000:
@@ -2297,24 +2316,7 @@ async def import_safari_odds(request: Request):
     elif watch and race_date == today:
         # Preserve only a genuine background refresh success timestamp.
         watch_to_save = watch
-    # These writes use independent DB connections. Run them concurrently in
-    # worker threads so PostgreSQL connection latency does not serialize the
-    # user's odds-import response or block the FastAPI event loop.
-    if watch_to_save is not None:
-        watch_persisted, snapshot_saved = await asyncio.gather(
-            asyncio.to_thread(provider.save_odds_watch, race_date, venue, race_no, watch_to_save),
-            asyncio.to_thread(provider.save_odds_snapshot, race_date, venue, race_no, snapshot_record),
-        )
-        watch_persisted = bool(watch_persisted)
-        snapshot_saved = bool(snapshot_saved)
-    else:
-        watch_persisted = False
-        snapshot_saved = bool(await asyncio.to_thread(
-            provider.save_odds_snapshot, race_date, venue, race_no, snapshot_record
-        ))
-    # Persist a history point only when the complete odds set or scratches
-    # actually changes. This server-side guard also protects against old Safari
-    # bookmarklet timers that continue sending identical snapshots.
+    # Determine whether this complete snapshot adds a new history point.
     previous_phase_odds = previous_closing_odds if odds_phase == "closing" else previous_live_odds
     previous_phase_scratched = previous_closing_scratched if odds_phase == "closing" else previous_live_scratched
     previous_target = int(previous_snapshot.get("capture_target_minutes") or 0)
@@ -2324,21 +2326,21 @@ async def import_safari_odds(request: Request):
         and sorted(previous_phase_scratched or []) == scratched_boats
         and (not capture_target_minutes or previous_target == capture_target_minutes)
     )
-    if duplicate_snapshot:
-        history_saved = True
-    else:
-        history_saved = bool(await asyncio.to_thread(
-            provider.save_odds_snapshot_history, race_date, venue, race_no, snapshot_record
-        ))
-    return {"accepted": True, "venue": venue, "race_no": race_no,
-            "date": race_date, "priced_ticket_count": len(clean_odds), "fetched_at": now,
+    # FastAPI sends the response first, then runs these writes on the server.
+    # This survives navigation/tab closure, but not a server process restart.
+    background_tasks.add_task(
+        _persist_safari_odds_in_background,
+        race_date, venue, race_no, snapshot_record, watch_to_save, not duplicate_snapshot,
+    )
+    return {"accepted": True, "persistence_queued": True,
+            "venue": venue, "race_no": race_no, "date": race_date,
+            "priced_ticket_count": len(clean_odds), "fetched_at": now,
             "duplicate_snapshot_skipped": duplicate_snapshot,
             "odds_phase": effective_phase, "odds_updated_at": effective_race_odds_at,
-            "server_watch_registered": watch_persisted,
-            "server_watch_interval_seconds": 300 if watch_persisted else None,
-            "snapshot_persisted": snapshot_saved,
-            "history_persisted": history_saved,
-            "persistence": "database" if snapshot_saved and history_saved else "partial_or_memory_only"}
+            "server_watch_registered": watch_to_save is not None,
+            "server_watch_interval_seconds": 300 if watch_to_save is not None else None,
+            "snapshot_persisted": False, "history_persisted": False,
+            "persistence": "queued_on_server"}
 
 
 @app.get("/api/odds/history/{venue}/{race_no}")
