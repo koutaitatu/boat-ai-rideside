@@ -712,6 +712,46 @@ _odds_worker_status = {
 }
 
 
+async def _fetch_apify_full_trifecta_odds(race_date: str, venue_no: int, race_no: int):
+    """Fetch and strictly validate one full 120-combination market from the configured Apify Actor."""
+    api_token = os.getenv("APIFY_API_TOKEN", "").strip()
+    actor_id = os.getenv("APIFY_ACTOR_ID", "").strip()
+    if not api_token or not actor_id:
+        raise RuntimeError("Apify API tokenまたはActor IDが未設定です")
+    import httpx
+    actor_input = {
+        "mode": "odds",
+        "date": f"{race_date[:4]}-{race_date[4:6]}-{race_date[6:8]}",
+        "stadium": f"{venue_no:02d}",
+        "raceNo": race_no,
+        "maxItems": 1,
+        "maxApiRequests": 5,
+    }
+    async with httpx.AsyncClient(timeout=45.0, follow_redirects=True) as client:
+        response = await client.post(
+            f"https://api.apify.com/v2/acts/{actor_id}/run-sync-get-dataset-items",
+            headers={"Authorization": f"Bearer {api_token}", "Accept": "application/json"},
+            json=actor_input,
+        )
+        response.raise_for_status()
+        dataset = response.json()
+    if not isinstance(dataset, list) or len(dataset) != 1:
+        raise RuntimeError("Apifyの返却件数が1件ではありません")
+    odds = _normalize_apify_trifecta_odds(
+        dataset[0], expected_date=race_date, expected_venue=venue_no, expected_race=race_no
+    )
+    captured_at = datetime.now(ZoneInfo("Asia/Tokyo")).isoformat(timespec="seconds")
+    return {
+        "odds": odds,
+        "scratched_boats": [],
+        "source": "Apify Japan Boat Racing Data",
+        "fetched_at": captured_at,
+        "live_fetched_at": captured_at,
+        "odds_phase": "live",
+        "apify_items": 1,
+    }
+
+
 async def _background_odds_worker():
     """Server-side scheduled odds captures at T-10 and T-5 for every saved prediction."""
     captured_targets: set[tuple[str, int, int, int]] = set()
@@ -802,10 +842,19 @@ async def _background_odds_worker():
                                 "date": today, "venue": venue_no, "race_no": race_no,
                                 "target_minutes": target, "deadline": deadline.isoformat(timespec="seconds"),
                             }
-                            snapshot = await fetch_candidate_trifecta_odds(
-                                str(venue_no), race_no, heads, timeout=12.0,
-                                allow_official=True, allow_boaters=True, full_market=True
-                            )
+                            try:
+                                # Prefer the server-side Apify source. Keep the existing
+                                # public-feed path as fallback; never label a failed fetch as fresh.
+                                snapshot = await _fetch_apify_full_trifecta_odds(today, venue_no, race_no)
+                            except Exception as apify_exc:
+                                logger.warning(
+                                    "APIFY_SCHEDULED_ODDS_FAILED venue=%s race=%s target=%s error=%s",
+                                    venue_no, race_no, target, str(apify_exc)[:220]
+                                )
+                                snapshot = await fetch_candidate_trifecta_odds(
+                                    str(venue_no), race_no, heads, timeout=12.0,
+                                    allow_official=True, allow_boaters=True, full_market=True
+                                )
                             odds = snapshot.get("odds") or {}
                             scratched = {
                                 int(value) for value in (snapshot.get("scratched_boats") or [])
