@@ -977,6 +977,19 @@ button.venue-tile.selected.active-day{background:#17396b;border-color:#5794ff}
 .venue-tile .venue-deadline{color:#ff9b8c}
 .venue-tile .venue-grade{background:#476786}
 .venue-tile .venue-grade.g1{background:#a97822}
+/* Final venue-picker state colors: override legacy dark-theme rules above */
+button.venue-tile.racing{background:linear-gradient(180deg,#123c35,#102b29)!important;border:1px solid #2f9d78!important}
+button.venue-tile.deadline-passed{background:linear-gradient(180deg,#49351c,#302817)!important;border:1px solid #d49a36!important}
+button.venue-tile.finished{background:linear-gradient(180deg,#252d3b,#1b2330)!important;border:1px solid #596579!important;opacity:.82}
+button.venue-tile.selected,button.venue-tile.selected.racing,button.venue-tile.selected.deadline-passed,button.venue-tile.selected.finished{background:linear-gradient(180deg,#1d4175,#17345e)!important;border:2px solid #68a0ff!important;color:#fff!important;box-shadow:0 0 0 2px rgba(104,160,255,.18)!important}
+.venue-tile .venue-status{display:block!important;align-self:stretch!important;background:transparent!important;color:#70d6b2!important;border-radius:0!important;padding:1px 0!important;min-height:0!important;font-size:12px!important;font-weight:800!important;line-height:1.25!important}
+.venue-tile.deadline-passed .venue-status{color:#ffd17a!important}
+.venue-tile.finished .venue-status{color:#b7c2d1!important}
+.venue-tile.selected .venue-status{color:#d8e8ff!important}
+.venue-tile .venue-day{color:#c1cede!important}
+.venue-tile.selected .venue-day{color:#e1ecff!important}
+.venue-tile .venue-deadline{color:#ff9b8d!important}
+.venue-tile.selected .venue-deadline{color:#ffd0c8!important}
 .dashboard-racer-profile-head{background:#101d30}
 .dashboard-racer-profile-stat,.racer-profile-stat,.racer-detail-cell,.racer-compare-rate{background:#172a42;border-color:#304967;color:var(--kc-text)}
 .dashboard-racer-profile-table th,.dashboard-racer-profile-table td{border-color:#30435d;color:var(--kc-text)}
