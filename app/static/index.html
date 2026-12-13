@@ -2843,6 +2843,23 @@ body .wrap :is(button,input,select,textarea,[role="button"]):focus-visible{
 <textarea id="odds" rows="4" style="width:100%;box-sizing:border-box;padding:10px;border:1px solid #ccd5e2;border-radius:8px;font:14px monospace" placeholder="4-5-1=8.2&#10;4-6-2=12.5"></textarea></details>
 <div class="actions" id="oddsAutoActions"><button class="secondary" onclick="openOfficialOddsPage()">BOATERSを開く</button><button type="button" class="secondary" data-open-boaters-scenario>BOATERS連対率・展開を開く ↗</button><button class="secondary" id="checkLatestOddsButton" onclick="refreshOddsNow()">受信した最新120点を反映</button><button class="secondary" onclick="clearOdds()">オッズ入力をクリア</button></div><p class="muted">最新オッズを取り込む手順：①「BOATERSを開く」で選択中の日付・競艇場・レースの3連単オッズ画面を開きます。②Safariのお気に入り「オッズ取込」を実行して120点を送信します。③KRESTIVA AIを別タブで開くと、保存済み120点を自動で確認して反映します。BOATERSの「連対率・展開」タブで同じお気に入りを実行すると、AI展開予想（逃げ・差し・まくり等の今レース確率）も送信できます。自動確認は最大4回行います。反映ボタンは自動確認に失敗した場合だけ使用してください。サーバー自動取得は補助機能で、失敗してもSafari連携で受信した最新120点は別に確認します。取得失敗・180秒超過・更新時刻不明のデータは資金配分に使用しません。投票直前にはBOATERSの表示を再確認してください。</p>
 <p class="muted" id="oddsStatus">自動取得モードです。必要なら手動入力に切り替えられます。</p>
+
+<section id="historicalApifyPanel" style="margin:12px 0;padding:14px;border:1px solid #9bb4d3;border-radius:14px;background:#f2f6fc;color:#172b46">
+ <strong style="font-size:15px">過去オッズ取得テスト（Apify）</strong>
+ <p style="margin:6px 0 10px;font-size:12px;color:#526780;line-height:1.6">過去日の3連単120点を本体画面で確認します。ライブオッズ・資金配分・履歴DBには保存しません。</p>
+ <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px">
+  <label>日付<input id="historicalApifyDate" type="date" value="2026-12-13"></label>
+  <label>場コード<input id="historicalApifyVenue" type="number" min="1" max="24" value="16"></label>
+  <label>レース<input id="historicalApifyRace" type="number" min="1" max="12" value="1"></label>
+ </div>
+ <label style="margin-top:8px">Apify取込用トークン<input id="historicalApifyToken" type="password" autocomplete="off" placeholder="Renderに設定した取込用トークン"></label>
+ <button type="button" class="secondary" id="historicalApifyRun" style="margin-top:9px;width:100%">過去オッズを取得して表示</button>
+ <p id="historicalApifyStatus" role="status" aria-live="polite" style="font-size:13px;line-height:1.6;margin:9px 0;color:#344b68">未実行</p>
+ <div id="historicalApifyResults" hidden style="max-height:360px;overflow:auto;background:#fff;border:1px solid #d3deeb;border-radius:9px;padding:9px">
+  <div id="historicalApifySummary" style="font-weight:800;margin-bottom:8px;color:#183b65"></div>
+  <div id="historicalApifyOdds" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px"></div>
+ </div>
+</section>
 <p class="muted" id="oddsCapturedAt" style="margin:6px 0 10px;padding:9px 12px;background:#eef3fb;border-radius:9px;color:#234675;font-weight:700">取得時刻：未取得</p>
 <section id="boatersConnectionCard" style="margin:10px 0 14px;padding:14px;border:1px solid #d7e0ed;border-radius:14px;background:#f8faff;color:#20324c">
  <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px">
@@ -8675,4 +8692,46 @@ body .wrap .ai-head-section-title h2{
  order:1!important;margin:0!important;flex:0 1 auto!important;
 }
 </style>
+
+<script id="historical-apify-preview-ui">
+(function(){
+ const button=document.getElementById('historicalApifyRun');
+ if(!button)return;
+ button.addEventListener('click',async function(){
+  const date=document.getElementById('historicalApifyDate').value;
+  const venue=Number(document.getElementById('historicalApifyVenue').value);
+  const race=Number(document.getElementById('historicalApifyRace').value);
+  const tokenInput=document.getElementById('historicalApifyToken');
+  const status=document.getElementById('historicalApifyStatus');
+  const results=document.getElementById('historicalApifyResults');
+  const summary=document.getElementById('historicalApifySummary');
+  const list=document.getElementById('historicalApifyOdds');
+  const token=tokenInput.value;
+  if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(date)||venue<1||venue>24||race<1||race>12||!token){
+   status.textContent='日付・場コード・レース・取込用トークンを確認してください。';return;
+  }
+  button.disabled=true;button.textContent='Apify取得中…';status.textContent='Apifyから120点を取得しています。少し待ってね。';
+  results.hidden=true;list.replaceChildren();
+  try{
+   const response=await fetch('/api/odds/apify-import',{method:'POST',cache:'no-store',headers:{'Content-Type':'application/json','x-apify-import-token':token},body:JSON.stringify({date:date.replaceAll('-',''),venue:venue,race_no:race})});
+   const data=await response.json();
+   if(!response.ok)throw new Error(data.detail||('HTTP '+response.status));
+   const odds=data.odds&&typeof data.odds==='object'?data.odds:{};
+   const entries=Object.entries(odds).filter(([ticket,value])=>/^[1-6]-[1-6]-[1-6]$/.test(ticket)&&new Set(ticket.split('-')).size===3&&Number.isFinite(Number(value))&&Number(value)>=1).sort((a,b)=>a[0].localeCompare(b[0]));
+   if(data.preview_only!==true||entries.length!==120)throw new Error('過去オッズのプレビュー120点が揃いませんでした（'+entries.length+'点）。');
+   summary.textContent=date+' ／ 場'+String(venue).padStart(2,'0')+' ／ '+race+'R ／ '+entries.length+'点取得（プレビュー専用）';
+   entries.forEach(([ticket,value])=>{
+    const cell=document.createElement('div');
+    cell.style.cssText='display:flex;justify-content:space-between;gap:8px;padding:6px 7px;border-bottom:1px solid #e5ebf3;font-size:12px;color:#203653';
+    const name=document.createElement('span');name.textContent=ticket;
+    const odd=document.createElement('strong');odd.textContent=Number(value).toFixed(1)+'倍';
+    cell.append(name,odd);list.append(cell);
+   });
+   results.hidden=false;status.textContent='取得成功。過去データの表示のみで、ライブ保存はしていません。';
+  }catch(error){status.textContent='取得できませんでした：'+error.message;}
+  finally{tokenInput.value='';button.disabled=false;button.textContent='過去オッズを取得して表示';}
+ });
+})();
+</script>
+
 </body></html>
