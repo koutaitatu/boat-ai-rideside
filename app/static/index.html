@@ -9357,4 +9357,69 @@ body .wrap .ai-head-section-title h2{
 }
 #fundBtRunButton.is-running:disabled{background:#1d4fae!important;box-shadow:0 0 0 3px rgba(80,145,255,.18)!important}
 </style>
+
+<!-- KRESTIVA AI original mascot: Kressun -->
+<style id="krestiva-kressun-v1">
+#kressun-dock{position:fixed;left:0;right:0;bottom:calc(5px + env(safe-area-inset-bottom));height:76px;z-index:90;pointer-events:none;overflow:hidden}
+#kressun-track{position:absolute;left:0;bottom:0;width:100%;height:66px;pointer-events:none}
+#kressun-walker{position:absolute;left:-78px;bottom:0;width:66px;height:66px;pointer-events:auto;cursor:pointer;filter:drop-shadow(0 3px 5px #07152b66);animation:kressun-walk 24s linear infinite}
+#kressun-walker svg{width:100%;height:100%;overflow:visible}
+#kressun-walker .body{transform-origin:50% 75%;animation:kressun-bob .34s ease-in-out infinite alternate}
+#kressun-walker .leg{transform-box:fill-box;transform-origin:top center;animation:kressun-step .34s ease-in-out infinite alternate}
+#kressun-walker .leg.back{animation-delay:-.17s}
+#kressun-walker .tail{transform-origin:20% 80%;animation:kressun-tail .65s ease-in-out infinite alternate}
+#kressun-walker.jumping{animation:kressun-jump .72s ease-out}
+#kressun-walker.jumping .body{animation:none}
+#kressun-toggle{position:absolute;right:10px;bottom:8px;pointer-events:auto;border:1px solid #42658b;background:#102744eF;color:#eaf4ff;border-radius:18px;padding:5px 10px;font-size:11px;font-weight:800;box-shadow:0 2px 8px #0003}
+#kressun-toggle:focus-visible,#kressun-walker:focus-visible{outline:3px solid #ffd34e;outline-offset:3px}
+#kressun-dock.is-hidden #kressun-track{display:none}
+@keyframes kressun-walk{0%{transform:translateX(-80px)}100%{transform:translateX(calc(100vw + 90px))}}
+@keyframes kressun-bob{from{transform:translateY(0)}to{transform:translateY(-3px)}}
+@keyframes kressun-step{from{transform:rotate(-18deg)}to{transform:rotate(18deg)}}
+@keyframes kressun-tail{from{transform:rotate(-8deg)}to{transform:rotate(12deg)}}
+@keyframes kressun-jump{0%{transform:translate(0,0)}45%{transform:translate(0,-42px)}100%{transform:translate(0,0)}}
+@media(prefers-reduced-motion:reduce){#kressun-walker,#kressun-walker *{animation:none!important}#kressun-walker{left:12px}}
+@media(max-width:600px){#kressun-dock{height:62px}#kressun-track{height:54px}#kressun-walker{width:54px;height:54px}#kressun-toggle{bottom:4px}}
+</style>
+<div id="kressun-dock" aria-label="KRESTIVA AI マスコット">
+ <div id="kressun-track">
+  <button id="kressun-walker" type="button" aria-label="クレスンをジャンプさせる" title="タップするとジャンプ！">
+   <svg viewBox="0 0 100 100" role="img" aria-label="黄色いオリジナルマスコット">
+    <g class="tail"><path d="M70 62 L86 53 L81 43 L96 34 L92 51 L99 55 L80 72 L72 69" fill="#ffd34e" stroke="#9b6b16" stroke-width="2.5" stroke-linejoin="round"/><path d="M84 54l7-8" stroke="#fff0a5" stroke-width="2.5" stroke-linecap="round"/></g>
+    <g class="body">
+     <path d="M29 28 Q17 5 9 10 Q5 18 22 40Z" fill="#f5c84c" stroke="#9b6b16" stroke-width="2.5"/>
+     <path d="M67 28 Q80 5 90 13 Q94 23 75 42Z" fill="#f5c84c" stroke="#9b6b16" stroke-width="2.5"/>
+     <path d="M24 57 Q18 39 31 28 Q48 16 68 30 Q82 43 76 68 Q69 88 49 88 Q27 87 24 57Z" fill="#ffd85b" stroke="#9b6b16" stroke-width="2.5"/>
+     <ellipse cx="38" cy="51" rx="5" ry="7" fill="#18304b"/><ellipse cx="63" cy="51" rx="5" ry="7" fill="#18304b"/>
+     <circle cx="39.5" cy="48.5" r="1.8" fill="#fff"/><circle cx="64.5" cy="48.5" r="1.8" fill="#fff"/>
+     <path d="M47 63q4 5 8 0" fill="none" stroke="#9b4c35" stroke-width="2.5" stroke-linecap="round"/>
+     <path d="M21 60l-7 3 7 4M77 60l7 3-7 4" fill="none" stroke="#e69c35" stroke-width="3" stroke-linecap="round"/>
+     <path d="M28 72 Q49 82 72 70 L69 82 Q49 94 31 82Z" fill="#183b65" stroke="#102846" stroke-width="1.5"/>
+     <path d="M44 79l5-5 5 5-5 5Z" fill="#ffd34e"/>
+     <path d="M35 87l-4 8M64 87l5 8" stroke="#9b6b16" stroke-width="5" stroke-linecap="round"/>
+    </g>
+    <path d="M12 18l5 2" stroke="#fff1b5" stroke-width="2" stroke-linecap="round"/>
+   </svg>
+  </button>
+ </div>
+ <button id="kressun-toggle" type="button" aria-pressed="true">クレスンを隠す</button>
+</div>
+<script id="krestiva-kressun-v1-js">
+(function(){
+ const dock=document.getElementById('kressun-dock');
+ const walker=document.getElementById('kressun-walker');
+ const toggle=document.getElementById('kressun-toggle');
+ if(!dock||!walker||!toggle||dock.dataset.ready)return;
+ dock.dataset.ready='1';
+ walker.addEventListener('click',()=>{
+  walker.classList.remove('jumping');void walker.offsetWidth;walker.classList.add('jumping');
+  window.setTimeout(()=>walker.classList.remove('jumping'),760);
+ });
+ toggle.addEventListener('click',()=>{
+  const hidden=dock.classList.toggle('is-hidden');
+  toggle.textContent=hidden?'クレスンを表示':'クレスンを隠す';
+  toggle.setAttribute('aria-pressed',String(!hidden));
+ });
+})();
+</script>
 </body></html>
