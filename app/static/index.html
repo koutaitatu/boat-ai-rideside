@@ -2951,7 +2951,7 @@ async function refreshVenueStatuses(){
   const timeoutId=setTimeout(()=>controller.abort(),20000);
   if(statusNode)statusNode.textContent='最新の開催情報を取得中…';
   try{
-    const response=await fetch('/api/venues/today?date='+requestedDate+'&refresh=true&_='+Date.now(),{cache:'no-store',signal:controller.signal});
+    const response=await fetch('/api/venues/today?date='+requestedDate,{cache:'default',signal:controller.signal});
     let data={};try{data=await response.json()}catch(_){}
     if(!response.ok)throw new Error(data.detail||('HTTP '+response.status));
     if(requestedDate!==selectedRaceDate())return;
@@ -2983,7 +2983,7 @@ function startVenueAutoRefresh(){
   refreshVenueStatuses();
   venueRefreshTimer=setInterval(()=>{
     if(document.getElementById('venueModal')?.classList.contains('show'))refreshVenueStatuses();
-  },20000);
+  },60000);
 }
 function closeVenuePicker(){
   document.getElementById('venueModal').classList.remove('show');
