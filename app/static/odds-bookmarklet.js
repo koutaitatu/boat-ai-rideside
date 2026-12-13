@@ -1,6 +1,6 @@
 (function(){
   try {
-    var BOOKMARKLET_VERSION="v46";
+    var BOOKMARKLET_VERSION="v47";
     var path=location.pathname;
     var heartbeatSentAt={};
     function sendKrestivaHeartbeat(date,venue,raceNo,sourceType){
@@ -512,7 +512,9 @@
               :"KRESTIVA AI：最新120/120点保存済み・変更0点・"+getOddsUpdateLabel(document),false);
           }).catch(function(e){finish("KRESTIVA AI：最新オッズ送信失敗 "+e.message,true,e);});
         }catch(e){
-          if(Date.now()-started>8000)finish("KRESTIVA AI：表示中の画面の解析失敗 "+e.message,true,e);
+          var elapsed=Math.floor((Date.now()-started)/1000);
+          badge.textContent="KRESTIVA AI：120点の解析待ち（"+elapsed+"秒）／"+String(e&&e.message||e).slice(0,110);
+          if(Date.now()-started>8000)finish("KRESTIVA AI：表示中の画面の解析失敗 "+String(e&&e.message||e).slice(0,140),true,e);
         }
       }
       checkCurrentPage();
