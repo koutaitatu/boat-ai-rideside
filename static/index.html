@@ -8550,4 +8550,26 @@ body .wrap .ai-head-section-title h2{
  order:1!important;margin:0!important;flex:0 1 auto!important;
 }
 </style>
+<script id="krestiva-fund-sort-placement-v2">
+(function(){
+ function placeFundSort(){
+  const heading=[...document.querySelectorAll('#fundSection h3, #fundSection h2, h3, h2')].find(el=>(el.textContent||'').trim()==='買い目ごとの金額');
+  const panel=document.getElementById('fundOddsTimePanel');
+  if(!heading||!panel)return false;
+  let bar=document.getElementById('fundSortBar');
+  if(!bar){
+   bar=document.createElement('div');bar.id='fundSortBar';
+   bar.innerHTML='<label for="fundSortOrder" style="margin:0;color:#fff;font-size:14px;font-weight:900;white-space:nowrap">↕ 買い目を並び替え</label><select id="fundSortOrder" aria-label="買い目の並び替え" style="width:auto;flex:1;max-width:230px;min-width:0;padding:10px 9px;border:1px solid #9db4d3;border-radius:9px;background:#f7faff;color:#142b49;font-size:13px;font-weight:800"><option value="original">初期順に戻す</option><option value="oddsAsc">オッズが低い順</option><option value="oddsDesc">オッズが高い順</option><option value="returnDesc">払戻見込が高い順</option><option value="returnAsc">払戻見込が低い順</option><option value="amountDesc">金額が高い順</option><option value="amountAsc">金額が低い順</option><option value="ticketAsc">買い目番号順</option></select>';
+  }
+  bar.style.cssText='display:flex;align-items:center;justify-content:space-between;gap:10px;margin:10px 0 12px;padding:11px 12px;border:1px solid #6684ad;border-radius:12px;background:#1b3150;box-shadow:0 2px 8px rgba(0,0,0,.18)';
+  const select=bar.querySelector('select');
+  if(select)select.onchange=()=>{if(typeof sortFundRows==='function')sortFundRows()};
+  heading.insertAdjacentElement('afterend',bar);
+  return true;
+ }
+ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',placeFundSort,{once:true});
+ else placeFundSort();
+ setTimeout(placeFundSort,500);
+})();
+</script>
 </body></html>
