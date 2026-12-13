@@ -837,16 +837,18 @@ async def _background_odds_worker():
                         # fetch the same T-10/T-5 window again if a complete snapshot
                         # for that target is already in history. Failed attempts remain retryable.
                         try:
-                            existing_rows = await asyncio.to_thread(
-                                lambda: provider._db_connect().__enter__().execute(
-                                    """
-                                    SELECT payload_json FROM race_odds_snapshot_history
-                                    WHERE race_date=? AND venue_code=? AND race_no=?
-                                    ORDER BY captured_at DESC, id DESC
-                                    """,
-                                    (today, f"{venue_no:02d}", race_no)
-                                ).fetchall()
-                            ) if getattr(provider, "_db_available", False) else []
+                            if getattr(provider, "_db_available", False):
+                                with provider._db_connect() as history_db:
+                                    existing_rows = history_db.execute(
+                                        """
+                                        SELECT payload_json FROM race_odds_snapshot_history
+                                        WHERE race_date=? AND venue_code=? AND race_no=?
+                                        ORDER BY captured_at DESC, id DESC
+                                        """,
+                                        (today, f"{venue_no:02d}", race_no)
+                                    ).fetchall()
+                            else:
+                                existing_rows = []
                         except Exception as history_exc:
                             logger.warning(
                                 "ODDS_DEDUPE_HISTORY_READ_FAILED venue=%s race=%s target=%s error=%s",
