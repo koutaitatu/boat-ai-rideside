@@ -2778,7 +2778,6 @@ body .wrap :is(button,input,select,textarea,[role="button"]):focus-visible{
 </div>
 <div class="ai-quick-nav" aria-label="AI予想内の操作"><button type="button" class="secondary" data-open-boaters-scenario>BOATERS連対率・展開 ↗</button><button type="button" class="secondary" onclick="document.getElementById('boatsSection').scrollIntoView({behavior:'smooth',block:'start'})">6艇データ</button><button type="button" class="secondary" onclick="document.getElementById('previewSection').scrollIntoView({behavior:'smooth',block:'start'})">展示・ST</button><button type="button" class="secondary" onclick="document.getElementById('predictionResultSection').scrollIntoView({behavior:'smooth',block:'start'})">予想結果</button><button type="button" class="secondary" onclick="openOfficialOddsPage()">BOATERSオッズを開く ↗</button><button type="button" class="secondary" id="aiQuickRefreshOddsButton" onclick="refreshOddsFromAiQuickNav()">最新オッズを反映</button><button type="button" class="ai-create-button" onclick="analyze()" style="flex:0 0 auto;min-height:40px;padding:9px 13px;white-space:nowrap">AI予想を作成</button><button type="button" class="secondary ai-memo-shortcut" onclick="openAiMemoShortcut()">▤ 買い目メモ</button></div><div class="ai-head-section-title"><h2>頭候補の選び方</h2><button type="button" class="ai-head-refresh" id="aiHeadManualRefresh" onclick="refreshAiHeadsManually()" aria-label="頭候補を手動で更新" title="最新データで再取得・再選定">↻</button></div>
 
-<button type="button" id="aiHeadManualRefreshLarge" class="secondary" onclick="refreshAiHeadsManually()" title="最新データを手動更新" aria-label="最新データを手動更新" style="width:42px;height:38px;min-height:38px;margin:0 0 8px;padding:0;font-size:21px;font-weight:800;border:1px solid #5b8fe8;border-radius:10px;background:#1c3b66;color:#f4f8ff;display:inline-flex;align-items:center;justify-content:center;vertical-align:middle">↻</button>
 <label for="headMode">選択モード</label>
 <select id="headMode" onchange="changeHeadMode()" style="width:100%;padding:12px;border:1px solid #ccd5e2;border-radius:8px;font-size:15px">
 <option value="manual">手動選択（自分で選ぶ）</option>
@@ -4597,13 +4596,11 @@ function syncHeadModeLabel(){
 
 async function refreshAiHeadsManually(){
  const button=document.getElementById('aiHeadManualRefresh');
- const largeButton=document.getElementById('aiHeadManualRefreshLarge');
- const buttons=[button,largeButton].filter(Boolean);
+ const buttons=[button].filter(Boolean);
  const status=document.getElementById('headStatus');
  const mode=document.getElementById('headMode')?.value||'auto';
  if(buttons.some(item=>item.disabled))return;
  buttons.forEach(item=>{item.disabled=true;item.classList.add('is-loading');item.style.opacity='.7';});
- if(largeButton){largeButton.textContent='…';largeButton.setAttribute('aria-label','最新データを取得中');}
  if(status)status.textContent='最新の出走表・成績・展示/STを手動で再取得しています…';
  try{
   const loaded=await loadLive(75000,true);
@@ -4623,7 +4620,6 @@ async function refreshAiHeadsManually(){
   if(status)status.textContent='手動更新に失敗しました：'+(error?.message||String(error))+'。時間をおいて再度お試しください。';
  }finally{
   buttons.forEach(item=>{item.disabled=false;item.classList.remove('is-loading');item.style.opacity='1';});
-  if(largeButton){largeButton.textContent='↻';largeButton.setAttribute('aria-label','最新データを手動更新');}
  }
 }
 
