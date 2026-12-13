@@ -672,7 +672,6 @@ async def fetch_candidate_trifecta_odds(
     fallback_sources = [
         ("Boatrace Open API（約10分更新）", _fetch_boatrace_open_api_odds),
         ("公開ミラー（配信元の定期更新）", _fetch_published_odds),
-        ("BoatraceOdds v3（約30分更新）", _fetch_lamrongol_odds),
     ]
     for source_name, fetcher in fallback_sources:
         source_diagnostics = []
