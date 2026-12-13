@@ -4441,7 +4441,9 @@ function openOfficialOddsPage(){
     }
     const slugMap={1:"kiryu",2:"toda",3:"edogawa",4:"heiwajima",5:"tamagawa",6:"hamanako",7:"gamagori",8:"tokoname",9:"tsu",10:"mikuni",11:"biwako",12:"suminoe",13:"amagasaki",14:"naruto",15:"marugame",16:"kojima",17:"miyajima",18:"tokuyama",19:"shimonoseki",20:"wakamatsu",21:"ashiya",22:"fukuoka",23:"karatsu",24:"omura"};
     const url='https://boaters-boatrace.com/race/'+slugMap[Number(venue)]+'/'+dateValue+'/'+raceNo+'R/odds?odds-content=3rentan';
-    status.textContent='同じタブでBOATERSへ移動します。お気に入り「オッズ取込」を実行したら、Safariの戻るボタンでKRESTIVA AIへ戻ってください。戻ると保存済み120点を自動確認します。';
+    // Remember the exact race and force the odds panel when Safari returns.
+    try{localStorage.setItem('krestivaBoatersReturnState',JSON.stringify({tab:'odds',date:dateValue,venue:Number(venue),race:Number(raceNo),savedAt:Date.now()}));}catch(_){}
+    status.textContent='同じタブでBOATERSへ移動します。お気に入り「オッズ取込」を実行したら、Safariの戻るボタンでオッズ画面へ戻ります。';
     window.location.assign(url);
   }catch(error){
     status.textContent='公式画面を開けませんでした：'+(error?.message||String(error));
@@ -4451,18 +4453,31 @@ function openOfficialOddsPage(){
 window.addEventListener('pageshow',function(event){
   const nav=performance.getEntriesByType?performance.getEntriesByType('navigation')[0]:null;
   if(!event.persisted&&(!nav||nav.type!=='back_forward'))return;
-  const oddsPanel=document.querySelector('[data-panel="odds"]');
-  if(!oddsPanel||oddsPanel.hidden)return;
+  let returnState=null;
+  try{returnState=JSON.parse(localStorage.getItem('krestivaBoatersReturnState')||'null');}catch(_){}
+  if(!returnState||returnState.tab!=='odds')return;
+  // Re-select the exact race, then explicitly restore the odds panel even if
+  // Safari restored the document with another panel selected.
+  const dateNode=document.getElementById('raceDate');
+  const venueNode=document.getElementById('venue');
+  const raceNode=document.getElementById('race');
+  if(dateNode&&/^\\d{4}-\\d{2}-\\d{2}$/.test(String(returnState.date||'')))dateNode.value=returnState.date;
+  if(venueNode&&Number(returnState.venue)>=1&&Number(returnState.venue)<=24)venueNode.value=String(returnState.venue);
+  if(raceNode&&Number(returnState.race)>=1&&Number(returnState.race)<=12)raceNode.value=String(returnState.race);
+  if(typeof updateVenueLabel==='function')updateVenueLabel();
+  if(typeof selectRace==='function')selectRace(Number(returnState.race)||1);
+  if(typeof updateCurrentRaceBanner==='function')updateCurrentRaceBanner();
+  if(typeof persistSelectedRaceState==='function')persistSelectedRaceState();
+  switchMainTab('odds');
   const status=document.getElementById('oddsStatus');
-  if(status)status.textContent='BOATERSから戻りました。保存済みの最新120点を確認しています…';
+  if(status)status.textContent='BOATERSから戻りました。選択レースの保存済み最新120点を確認しています…';
   setTimeout(function(){
-    if(document.querySelector('[data-panel="odds"]')?.hidden===false){
-      autoLoadOddsWithRetry().catch(function(error){
-        const node=document.getElementById('oddsStatus');
-        if(node)node.textContent='戻った後のオッズ反映に失敗しました：'+(error&&error.message?error.message:String(error));
-      });
-    }
+    autoLoadOddsWithRetry().catch(function(error){
+      const node=document.getElementById('oddsStatus');
+      if(node)node.textContent='戻った後のオッズ反映に失敗しました：'+(error&&error.message?error.message:String(error));
+    });
   },350);
+  try{localStorage.removeItem('krestivaBoatersReturnState');}catch(_){}
 });
 async function loadOddsMovement(){
  const button=document.getElementById('oddsMovementLoadButton');
