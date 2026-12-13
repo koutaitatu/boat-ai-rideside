@@ -2173,13 +2173,25 @@ async def import_safari_odds(request: Request):
     if age < -30 or age > 90:
         raise HTTPException(status_code=409, detail="取得したオッズが古すぎます。BOATERS画面を更新して再取得してください。")
     captured_at = captured_dt.isoformat(timespec="seconds")
-    # Classify Safari captures against the official scheduled deadline. Only
-    # label captures inside the same windows used by the server odds worker.
+    # Deadline metadata and the previous DB snapshot are independent reads.
+    # Fetch them concurrently to avoid serial network + database wait time.
     capture_target_minutes = None
     seconds_before_deadline = None
     scheduled_deadline = None
+    key = (race_date, venue, race_no)
+    previous_snapshot = safari_odds_cache.get(key)
     try:
-        venue_races = await provider.get_venue_races(str(venue), race_date)
+        venue_races_result, db_snapshot_result = await asyncio.gather(
+            provider.get_venue_races(str(venue), race_date),
+            asyncio.to_thread(provider.get_odds_snapshot, race_date, venue, race_no)
+                if previous_snapshot is None else asyncio.sleep(0, result=None),
+            return_exceptions=True,
+        )
+        if previous_snapshot is None and not isinstance(db_snapshot_result, BaseException):
+            previous_snapshot = db_snapshot_result or {}
+        if isinstance(venue_races_result, BaseException):
+            raise venue_races_result
+        venue_races = venue_races_result
         matching_race = next(
             (item for item in (venue_races.get("races") or [])
              if int(item.get("race_no") or 0) == race_no),
@@ -2197,6 +2209,9 @@ async def import_safari_odds(request: Request):
     except Exception as exc:
         logger.warning("SAFARI_ODDS_DEADLINE_LOOKUP_FAILED venue=%s race=%s date=%s error=%s",
                        venue, race_no, race_date, str(exc)[:180])
+        if previous_snapshot is None:
+            previous_snapshot = {}
+
     odds_phase = "closing" if payload.get("odds_phase") == "closing" else "live"
     odds_updated_raw = payload.get("odds_updated_at")
     odds_updated_at = None
@@ -2210,8 +2225,7 @@ async def import_safari_odds(request: Request):
                 odds_updated_at = odds_updated_dt.isoformat(timespec="seconds")
         except (TypeError, ValueError):
             pass
-    key = (race_date, venue, race_no)
-    previous_snapshot = safari_odds_cache.get(key) or provider.get_odds_snapshot(race_date, venue, race_no) or {}
+    previous_snapshot = previous_snapshot or {}
     previous_phase = previous_snapshot.get("odds_phase") or "live"
     previous_live_odds = previous_snapshot.get("live_odds") or (
         previous_snapshot.get("odds", {}) if previous_phase != "closing" else {}
