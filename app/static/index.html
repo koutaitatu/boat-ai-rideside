@@ -2413,7 +2413,25 @@ body .wrap :is(button,input,select,textarea,[role="button"]):focus-visible{
     transition-duration:.01ms!important;scroll-behavior:auto!important;
   }
 }
-\n.ai-create-actions .ai-memo-shortcut{background:#173b5e!important;border:1px solid #6e91b8!important;color:#f7fbff!important;font-weight:800!important;min-height:48px!important}\n</style></head>
+\n.ai-create-actions .ai-memo-shortcut{background:#173b5e!important;border:1px solid #6e91b8!important;color:#f7fbff!important;font-weight:800!important;min-height:48px!important}\n
+.dashboard-upcoming{margin:18px 0 20px;padding:0;border:1px solid #d5deea;border-radius:18px;background:#fff;color:#172033;overflow:hidden;box-shadow:0 2px 7px rgba(15,23,42,.08)}
+.dashboard-upcoming .dashboard-head{padding:16px 16px 12px;margin:0;border-bottom:1px solid #e5eaf1}
+.dashboard-upcoming h3{color:#172033!important;font-size:20px;font-weight:850}
+.dashboard-upcoming #dashboardUpcomingClock{color:#475569!important;font-size:13px}
+.dashboard-upcoming-list{display:flex;flex-direction:column}
+.dashboard-upcoming-row{display:flex;align-items:center;gap:12px;width:100%;padding:11px 13px;border:0;border-bottom:1px solid #edf0f4;border-radius:0;background:#fff!important;color:#172033!important;text-align:left;min-height:76px}
+.dashboard-upcoming-row:last-child{border-bottom:0}
+.dashboard-upcoming-time{flex:0 0 82px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:58px;padding:6px 4px;border-radius:13px;background:#edf4ff;color:#2563c9}
+.dashboard-upcoming-time strong{font-size:18px;line-height:1.2;font-weight:900;font-variant-numeric:tabular-nums}
+.dashboard-upcoming-time small{font-size:12px;font-weight:800}
+.dashboard-upcoming-time.is-urgent{background:#fff0f0;color:#bd2727}
+.dashboard-upcoming-detail{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+.dashboard-upcoming-detail strong{color:#172033!important;font-size:17px;font-weight:850}
+.dashboard-upcoming-detail small{color:#475569!important;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dashboard-upcoming-arrow{color:#64748b;font-size:28px;line-height:1}
+.dashboard-upcoming-empty{padding:20px 16px;color:#475569;font-size:14px;font-weight:650}
+@media(max-width:600px){.dashboard-upcoming{border-radius:16px}.dashboard-upcoming-row{gap:10px;padding:10px}.dashboard-upcoming-time{flex-basis:76px}.dashboard-upcoming-detail strong{font-size:16px}}
+</style></head>
 <body><div id="appBootOverlay" role="status" aria-live="polite"><div class="boot-card"><div class="boot-mark">KRESTIVA AI</div><div class="boot-spinner" aria-hidden="true"></div><div id="appBootMessage" class="boot-message">画面を準備しています。レース情報を読み込んでいます…</div></div></div><script>
 /* Independent startup failsafe: this runs before the main application script. */
 (function(){
@@ -2502,7 +2520,14 @@ body .wrap :is(button,input,select,textarea,[role="button"]):focus-visible{
   <button type="button" class="secondary" onclick="switchMainTab('odds')">オッズを確認</button>
   <button type="button" class="secondary" onclick="switchMainTab('audit')">検証・取得状況</button>
   <button type="button" class="secondary" onclick="switchMainTab('funds')">資金配分を確認</button>
- </div>
+ </div> 
+ <section class="dashboard-upcoming" aria-labelledby="dashboardUpcomingTitle">
+  <div class="dashboard-head">
+   <div><h3 id="dashboardUpcomingTitle" style="margin:0">締切直近</h3><p class="muted" id="dashboardUpcomingClock" style="margin:3px 0 0">全国24場・締切まで60分以内</p></div>
+   <button type="button" class="secondary" id="dashboardUpcomingRefresh" onclick="loadUpcomingRaces(true)">更新</button>
+  </div>
+  <div id="dashboardUpcomingList" class="dashboard-upcoming-list" aria-live="polite"><div class="dashboard-upcoming-empty">締切情報を読み込み中…</div></div>
+ </section>
  <h3 class="dashboard-section-title">全レース進捗</h3>
  <div class="dashboard-progress-list" id="dashboardProgress"><div class="dashboard-progress-item">全レース台帳の状況を取得しています…</div></div>
  <details class="dashboard-venues-details">
@@ -3087,6 +3112,103 @@ async function autoLoadOddsWithRetry(){
     oddsAutoRetryInProgress=false;
   }
 }
+let dashboardUpcomingRows=[];
+let dashboardUpcomingRefreshTimer=null;
+function renderUpcomingRaces(){
+ const list=document.getElementById('dashboardUpcomingList');
+ const clock=document.getElementById('dashboardUpcomingClock');
+ if(!list)return;
+ const now=Date.now();
+ const rows=dashboardUpcomingRows
+  .map(row=>({...row,remaining:Math.ceil((row.deadlineMs-now)/60000)}))
+  .filter(row=>row.remaining>0&&row.remaining<=60)
+  .sort((a,b)=>a.deadlineMs-b.deadlineMs)
+  .slice(0,10);
+ if(clock)clock.textContent='全国24場・締切まで60分以内 ／ '+new Date().toLocaleTimeString('ja-JP',{hour:'2-digit',minute:'2-digit'})+'現在';
+ list.replaceChildren();
+ if(!rows.length){
+  const empty=document.createElement('div');empty.className='dashboard-upcoming-empty';
+  empty.textContent='現在、60分以内に締切予定のレースはありません。';
+  list.append(empty);return;
+ }
+ rows.forEach(row=>{
+  const item=document.createElement('button');item.type='button';item.className='dashboard-upcoming-row';
+  item.setAttribute('aria-label',row.venueName+' '+row.raceNo+'R、締切 '+row.time+'。タップしてレースを開く');
+  const time=document.createElement('span');time.className='dashboard-upcoming-time'+(row.remaining<=15?' is-urgent':'');
+  const timeValue=document.createElement('strong');timeValue.textContent=row.time;
+  const left=document.createElement('small');left.textContent='あと'+row.remaining+'分';
+  time.append(timeValue,left);
+  const detail=document.createElement('span');detail.className='dashboard-upcoming-detail';
+  const title=document.createElement('strong');title.textContent=row.venueName+' '+row.raceNo+'R';
+  const subtitle=document.createElement('small');subtitle.textContent=row.title||'本日のレース';
+  detail.append(title,subtitle);
+  const arrow=document.createElement('span');arrow.className='dashboard-upcoming-arrow';arrow.textContent='›';
+  item.append(time,detail,arrow);
+  item.addEventListener('click',()=>openUpcomingRace(row));
+  list.append(item);
+ });
+}
+async function loadUpcomingRaces(force=false){
+ const list=document.getElementById('dashboardUpcomingList');
+ const refresh=document.getElementById('dashboardUpcomingRefresh');
+ if(!list)return;
+ if(refresh){refresh.disabled=true;refresh.textContent='更新中…';}
+ try{
+  const date=localDateString().replaceAll('-','');
+  const controller=new AbortController();
+  const timeoutId=setTimeout(()=>controller.abort(),18000);
+  let response;
+  try{response=await fetch('/api/venues/today?date='+date+(force?'&refresh=true':''),{cache:'no-store',signal:controller.signal});}
+  finally{clearTimeout(timeoutId);}
+  const data=await response.json();
+  if(!response.ok)throw new Error(data.detail||('HTTP '+response.status));
+  const now=Date.now();
+  const rows=[];
+  const venues=data.venues&&typeof data.venues==='object'?data.venues:{};
+  Object.entries(venues).forEach(([code,venue])=>{
+   const name=venueNames[Number(code)]||('場'+code);
+   (Array.isArray(venue.upcoming_races)?venue.upcoming_races:[]).forEach(race=>{
+    const deadlineMs=Date.parse(race.deadline||'');
+    if(!Number.isFinite(deadlineMs)||deadlineMs<=now||deadlineMs-now>60*60*1000)return;
+    const deadline=new Date(deadlineMs);
+    rows.push({venue:Number(code),venueName:name,raceNo:Number(race.race_no),deadlineMs,time:deadline.toLocaleTimeString('ja-JP',{hour:'2-digit',minute:'2-digit'}),title:String(race.title||'')});
+   });
+  });
+  dashboardUpcomingRows=rows.sort((a,b)=>a.deadlineMs-b.deadlineMs);
+  renderUpcomingRaces();
+ }catch(error){
+  const empty=document.createElement('div');empty.className='dashboard-upcoming-empty';
+  empty.textContent='締切情報を取得できませんでした。通信を確認して「更新」を押してください。';
+  list.replaceChildren(empty);
+ }finally{
+  if(refresh){refresh.disabled=false;refresh.textContent='更新';}
+ }
+}
+async function openUpcomingRace(row){
+ const date=document.getElementById('raceDate');
+ const venue=document.getElementById('venue');
+ const race=document.getElementById('race');
+ if(!date||!venue||!race)return;
+ date.value=localDateString();
+ venue.value=String(row.venue);
+ race.value=String(row.raceNo);
+ persistSelectedRaceState();
+ updateVenueLabel();
+ selectRace(row.raceNo);
+ switchMainTab('race');
+ await refreshRaceData();
+ selectRace(row.raceNo);
+ const status=document.getElementById('dailyRaceStatus');
+ if(status)status.textContent=row.venueName+' '+row.raceNo+'R｜締切 '+row.time+'｜締切直近一覧から移動';
+}
+function startUpcomingRaceRefresh(){
+ if(dashboardUpcomingRefreshTimer)clearInterval(dashboardUpcomingRefreshTimer);
+ loadUpcomingRaces(false);
+ dashboardUpcomingRefreshTimer=setInterval(()=>{
+  renderUpcomingRaces();
+  if(document.visibilityState!=='hidden'&&document.querySelector('[data-panel="home"]')?.hidden===false)loadUpcomingRaces(false);
+ },30000);
+}
 async function loadHomeDashboard(force=false){
  const dateNode=document.getElementById('dashboardDate');
  const statusNode=document.getElementById('dashboardStatus');
@@ -3201,6 +3323,7 @@ async function loadHomeDashboard(force=false){
   if(refresh){refresh.disabled=false;refresh.textContent='状況を更新';}
  }
 }
+startUpcomingRaceRefresh();
 let dashboardSelectedVenue=0;
 let dashboardSelectedRace=0;
 async function openDashboardVenue(venue,name){
