@@ -1,6 +1,6 @@
 (function(){
   try {
-    var BOOKMARKLET_VERSION="v29";
+    var BOOKMARKLET_VERSION="v30";
     var path=location.pathname;
     var resultMatch=path.match(/^\/race\/([^/]+)\/(\d{4})-(\d{2})-(\d{2})\/(\d{1,2})R\/race-result\/?$/);
     if(resultMatch){
@@ -77,7 +77,7 @@
           var headerIndex=-1,headers=[];
           rows.forEach(function(row,index){
             var cells=Array.prototype.slice.call(row.querySelectorAll("th,td,[role='columnheader'],[role='cell']"));
-            var labels=cells.map(function(cell){return (cell.innerText||cell.textContent||"").replace(/\s+/g,"").trim();});
+            var labels=cells.map(function(cell){return (cell.textContent||cell.innerText||"").replace(/\s+/g,"").trim();});
             if(labels.some(function(label){return /AI3連対率/.test(label);})&&labels.some(function(label){return /2着率/.test(label);})){headerIndex=index;headers=labels;}
           });
           if(headerIndex<0)return;
@@ -98,7 +98,7 @@
             Object.keys(indexes).forEach(function(key){
               var cell=cells[indexes[key]];
               if(!cell)return;
-              var match=(cell.innerText||cell.textContent||"").replace(/,/g,"").match(/(\d+(?:\.\d+)?)\s*%/);
+              var match=(cell.textContent||cell.innerText||"").replace(/,/g,"").match(/(\d+(?:\.\d+)?)\s*%/);
               if(match){var value=Number(match[1]);if(value>=0&&value<=100)item[key]=value;}
             });
             if(Object.keys(item).length>1)output.push(item);
@@ -162,7 +162,7 @@
       if(boatersCells.length===120){
         var missing=[],cellFailure=null;
         boatersCells.forEach(function(cell,i){
-          var raw=(cell.innerText||cell.textContent||"").replace(/,/g,"").replace(/倍/g,"").trim();
+          var raw=(cell.textContent||cell.innerText||"").replace(/,/g,"").replace(/倍/g,"").trim();
           if(/欠場/.test(raw)){
             var scratchLabel=raw.match(/^\s*([1-6])\s*(?:\n\s*)+欠場\s*$/);
             if(!scratchLabel){cellFailure="組合せ"+order[i]+"の欠場表示形式を確認できません: "+raw.replace(/\s+/g," ");return;}
@@ -346,7 +346,7 @@
     (document.body||document.documentElement).appendChild(appLink);
     function getOddsUpdateLabel(pageDoc){
       var sourceDoc=pageDoc||document;
-      var pageText=(sourceDoc.body&&sourceDoc.body.innerText)||"";
+      var pageText=(sourceDoc.body&&sourceDoc.body.textContent)||"";
       var match=pageText.match(/オッズ更新時刻\s*[：:]\s*(\d{1,2}):(\d{2})/);
       if(!match)return "BOATERS更新時刻不明";
       return "BOATERS更新 "+String(match[1]).padStart(2,"0")+":"+match[2];
@@ -355,7 +355,7 @@
       var count=Object.keys(odds).length;
       var capturedAt=new Date().toISOString();
       var sourceDoc=pageDoc||document;
-      var pageText=(sourceDoc.body&&sourceDoc.body.innerText)||"";
+      var pageText=(sourceDoc.body&&sourceDoc.body.textContent)||"";
       var isClosing=/締切時オッズ/.test(pageText);
       var timeMatch=pageText.match(/オッズ更新時刻\s*[：:]\s*(\d{1,2}):(\d{2})/);
       var oddsUpdatedAt=null;
