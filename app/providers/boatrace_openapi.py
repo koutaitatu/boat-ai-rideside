@@ -3480,15 +3480,23 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     return None
 
             scheduled_deadlines = [
-                (race_no, parse_deadline(race.get("closed_at")))
+                (race_no, race, parse_deadline(race.get("closed_at")))
                 for race_no, race in race_items
             ]
-            upcoming = [(race_no, dt) for race_no, dt in scheduled_deadlines if dt and dt >= now_jst]
+            upcoming = [(race_no, race, dt) for race_no, race, dt in scheduled_deadlines if dt and dt >= now_jst]
             if upcoming:
-                current_race, current_deadline = upcoming[0]
+                current_race, current_deadline = upcoming[0][0], upcoming[0][2]
             else:
                 # No future cutoff remains today; do not keep showing a stale past deadline.
                 current_race, current_deadline = None, None
+            upcoming_races = [
+                {
+                    "race_no": race_no,
+                    "deadline": deadline.isoformat(timespec="minutes"),
+                    "title": str(race.get("title") or title or "").strip(),
+                }
+                for race_no, race, deadline in upcoming
+            ]
             deadline_time = parse_deadline(last_race.get("closed_at"))
             # A result payload can appear before the final scheduled race deadline.
             # While the final deadline is still ahead, the venue is not finished.
@@ -3508,6 +3516,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 "title": title,
                 "current_race": current_race,
                 "current_deadline": current_deadline.strftime("%H:%M") if current_deadline else None,
+                "upcoming_races": upcoming_races,
             }
         return {"date": today, "venues": venues, "source": "Boatrace Open API (出走表・締切時刻・結果)", "warning": "最終レースの締切時刻と結果データから判定。情報が不足する場合は確認中と表示します。"}
 
