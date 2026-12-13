@@ -5094,7 +5094,7 @@ async function loadOdds(skipHeadSelection=false){
   // depend on AI head selection. Keep chosen heads when present; otherwise use all six.
   aiAnalysisPhase='頭候補・オッズ確認';
   aiAnalysisPhase='頭候補・オッズ確認';
- const selected=getHeads();
+ let selected=getHeads();
   if(!selected.length)selected=[1,2,3,4,5,6];
   const watchVenue=Number(document.getElementById('venue').value);
   const watchRace=Number(document.getElementById('race').value);
