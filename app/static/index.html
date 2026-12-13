@@ -9362,7 +9362,7 @@ body .wrap .ai-head-section-title h2{
 <style id="krestiva-kressun-v1">
 #kressun-dock{position:fixed;left:0;right:0;bottom:calc(5px + env(safe-area-inset-bottom));height:76px;z-index:90;pointer-events:none;overflow:hidden}
 #kressun-track{position:absolute;left:0;bottom:0;width:100%;height:66px;pointer-events:none}
-#kressun-walker{position:absolute;left:-78px;bottom:0;width:66px;height:66px;pointer-events:auto;cursor:pointer;filter:drop-shadow(0 3px 5px #07152b66);animation:kressun-walk 24s linear infinite}
+#kressun-walker{position:absolute;left:-88px;bottom:0;width:82px;height:72px;pointer-events:auto;cursor:pointer;filter:drop-shadow(0 3px 5px #07152b66);animation:kressun-walk 24s linear infinite}
 #kressun-walker svg{width:100%;height:100%;overflow:visible}
 #kressun-walker .body{transform-origin:50% 75%;animation:kressun-bob .34s ease-in-out infinite alternate}
 #kressun-walker .leg{transform-box:fill-box;transform-origin:top center;animation:kressun-step .34s ease-in-out infinite alternate}
@@ -9379,26 +9379,32 @@ body .wrap .ai-head-section-title h2{
 @keyframes kressun-tail{from{transform:rotate(-8deg)}to{transform:rotate(12deg)}}
 @keyframes kressun-jump{0%{transform:translate(0,0)}45%{transform:translate(0,-42px)}100%{transform:translate(0,0)}}
 @media(prefers-reduced-motion:reduce){#kressun-walker,#kressun-walker *{animation:none!important}#kressun-walker{left:12px}}
-@media(max-width:600px){#kressun-dock{height:62px}#kressun-track{height:54px}#kressun-walker{width:54px;height:54px}#kressun-toggle{bottom:4px}}
+@media(max-width:600px){#kressun-dock{height:66px}#kressun-track{height:58px}#kressun-walker{width:70px;height:62px}#kressun-toggle{bottom:4px}}
 </style>
 <div id="kressun-dock" aria-label="KRESTIVA AI マスコット">
  <div id="kressun-track">
   <button id="kressun-walker" type="button" aria-label="クレスンをジャンプさせる" title="タップするとジャンプ！">
-   <svg viewBox="0 0 100 100" role="img" aria-label="黄色いオリジナルマスコット">
-    <g class="tail"><path d="M70 62 L86 53 L81 43 L96 34 L92 51 L99 55 L80 72 L72 69" fill="#ffd34e" stroke="#9b6b16" stroke-width="2.5" stroke-linejoin="round"/><path d="M84 54l7-8" stroke="#fff0a5" stroke-width="2.5" stroke-linecap="round"/></g>
+   <svg viewBox="0 0 120 100" role="img" aria-label="KRESTIVA AIのクレスン">
+    <g class="tail"><path d="M78 66 L99 54 L92 43 L115 30 L108 52 L118 58 L91 79 L78 73Z" fill="#ffd34e" stroke="#a56d18" stroke-width="2.2" stroke-linejoin="round"/><path d="M94 57l12-12" stroke="#fff0ae" stroke-width="2.5" stroke-linecap="round"/></g>
     <g class="body">
-     <path d="M29 28 Q17 5 9 10 Q5 18 22 40Z" fill="#f5c84c" stroke="#9b6b16" stroke-width="2.5"/>
-     <path d="M67 28 Q80 5 90 13 Q94 23 75 42Z" fill="#f5c84c" stroke="#9b6b16" stroke-width="2.5"/>
-     <path d="M24 57 Q18 39 31 28 Q48 16 68 30 Q82 43 76 68 Q69 88 49 88 Q27 87 24 57Z" fill="#ffd85b" stroke="#9b6b16" stroke-width="2.5"/>
-     <ellipse cx="38" cy="51" rx="5" ry="7" fill="#18304b"/><ellipse cx="63" cy="51" rx="5" ry="7" fill="#18304b"/>
-     <circle cx="39.5" cy="48.5" r="1.8" fill="#fff"/><circle cx="64.5" cy="48.5" r="1.8" fill="#fff"/>
-     <path d="M47 63q4 5 8 0" fill="none" stroke="#9b4c35" stroke-width="2.5" stroke-linecap="round"/>
-     <path d="M21 60l-7 3 7 4M77 60l7 3-7 4" fill="none" stroke="#e69c35" stroke-width="3" stroke-linecap="round"/>
-     <path d="M28 72 Q49 82 72 70 L69 82 Q49 94 31 82Z" fill="#183b65" stroke="#102846" stroke-width="1.5"/>
-     <path d="M44 79l5-5 5 5-5 5Z" fill="#ffd34e"/>
-     <path d="M35 87l-4 8M64 87l5 8" stroke="#9b6b16" stroke-width="5" stroke-linecap="round"/>
+     <path d="M30 34 Q8 7 4 13 Q2 27 25 48Z" fill="#ffd34e" stroke="#a56d18" stroke-width="2.2"/>
+     <path d="M22 29 Q10 16 9 18 Q10 30 26 40Z" fill="#26324b"/>
+     <path d="M72 34 Q87 5 99 12 Q104 24 80 48Z" fill="#ffd34e" stroke="#a56d18" stroke-width="2.2"/>
+     <path d="M84 28 Q96 13 98 17 Q96 31 79 41Z" fill="#26324b"/>
+     <path d="M26 61 Q17 38 34 25 Q49 14 70 25 Q89 37 84 65 Q79 89 54 91 Q29 89 26 61Z" fill="#ffdc62" stroke="#a56d18" stroke-width="2.4"/>
+     <path d="M32 37 Q52 21 78 36 L75 45 Q52 34 31 47Z" fill="#173b70" stroke="#0d2448" stroke-width="2"/>
+     <path d="M43 29 Q59 21 74 29 L79 39 Q60 34 38 41Z" fill="#244e91" stroke="#f4c84d" stroke-width="2"/>
+     <path d="M52 28 Q63 22 72 28 L74 37 Q62 33 51 37Z" fill="#18365f"/>
+     <text x="63" y="35" text-anchor="middle" font-size="12" font-weight="900" fill="#ffd34e">K</text>
+     <ellipse cx="43" cy="54" rx="5.8" ry="8" fill="#38251d"/><ellipse cx="70" cy="54" rx="5.8" ry="8" fill="#38251d"/>
+     <ellipse cx="44.5" cy="51" rx="2" ry="2.5" fill="#fff"/><ellipse cx="71.5" cy="51" rx="2" ry="2.5" fill="#fff"/>
+     <path d="M54 64 Q61 70 67 62 Q69 75 59 77 Q50 75 54 64Z" fill="#e76a60"/>
+     <path d="M27 61l-8-4 3 9-7 4 12 1Z" fill="#e84d42"/>
+     <path d="M82 61l8-4-3 9 7 4-12 1Z" fill="#e84d42"/>
+     <path d="M29 76 Q55 87 82 74 L77 90 Q55 101 34 89Z" fill="#102e57" stroke="#091f3d" stroke-width="1.5"/>
+     <text x="56" y="87" text-anchor="middle" font-size="6.5" font-weight="900" fill="#fff">KRESTIVA AI</text>
+     <path d="M39 88l-4 8M72 88l5 8" stroke="#a56d18" stroke-width="5" stroke-linecap="round"/>
     </g>
-    <path d="M12 18l5 2" stroke="#fff1b5" stroke-width="2" stroke-linecap="round"/>
    </svg>
   </button>
  </div>
