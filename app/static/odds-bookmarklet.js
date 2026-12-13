@@ -463,18 +463,29 @@
       },10000);
     }
 
-        // Automatically wait for all 120 odds to be present and stable, then save immediately.
+        // Keep retrying the first automatic capture while BOATERS finishes rendering.
     badge.textContent="KRESTIVA AI：3連単120点の表示を確認中…確認でき次第、自動保存します。";
     appLink.textContent="120点を自動確認・保存中…";
     appLink.disabled=true;
-    pollFreshPage(function(){
-      if(!window.__boatAiOddsTimer)window.__boatAiOddsTimer=setInterval(function(){pollFreshPage();},30000);
-      badge.textContent="KRESTIVA AI：最新120/120点を自動保存しました。Safariの戻るボタンでオッズ画面へ戻ってください。";
-    },function(error){
-      appLink.textContent="最新120点を再取得・保存";
-      appLink.disabled=false;
-      badge.textContent="KRESTIVA AI：自動取得待機中。オッズ表の表示後に再取得できます。";
-      alert("120点を自動確認できませんでした："+(error&&error.message?error.message:"取得失敗")+"。オッズ表が表示されたら「最新120点を再取得・保存」を押してください。");
-    });
+    var initialAutoRetryStarted=Date.now();
+    function startInitialAutoPoll(){
+      pollFreshPage(function(){
+        if(!window.__boatAiOddsTimer)window.__boatAiOddsTimer=setInterval(function(){pollFreshPage();},30000);
+        badge.textContent="KRESTIVA AI：最新120/120点を自動保存しました。Safariの戻るボタンでオッズ画面へ戻ってください。";
+      },function(error){
+        if(Date.now()-initialAutoRetryStarted<60000){
+          badge.textContent="KRESTIVA AI：オッズ表の表示待ち…自動で再確認しています。";
+          appLink.textContent="120点を自動確認中…";
+          appLink.disabled=true;
+          setTimeout(startInitialAutoPoll,1000);
+          return;
+        }
+        appLink.textContent="最新120点を再取得・保存";
+        appLink.disabled=false;
+        badge.textContent="KRESTIVA AI：自動取得を一時停止。上の再取得ボタンで取得できます。";
+        alert("60秒間、自動で120点を確認できませんでした："+(error&&error.message?error.message:"取得失敗")+"。オッズ表が表示されたら「最新120点を再取得・保存」を押してください。");
+      });
+    }
+    startInitialAutoPoll();
   }catch(e){alert("オッズ取込エラー："+e.message);}
 })();
