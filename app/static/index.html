@@ -2968,11 +2968,11 @@ body .wrap :is(button,input,select,textarea,[role="button"]):focus-visible{
  </div>
  <button type="button" id="apifyAuditRunButton" class="secondary" onclick="runApifyAiAudit()" style="width:100%;margin-top:10px">Apify取得・AI買い目と照合</button>
  <p id="apifyAuditStatus" role="status" style="margin:9px 0 0;color:#475569;font-size:12px;line-height:1.6">実行するとApifyから最新の対象データを取得します。</p>
- <div id="apifyAuditProgress" hidden style="margin-top:10px;padding:10px;background:#fff;border:1px solid #dbe3ef;border-radius:9px">
-  <div style="display:flex;justify-content:space-between;gap:8px;font-size:12px;color:#334155;font-weight:750"><span>3連単オッズ受信率</span><strong id="apifyAuditOddsProgressText">0%（0/120点）</strong></div>
-  <div style="height:9px;margin-top:5px;border-radius:99px;background:#e2e8f0;overflow:hidden"><div id="apifyAuditOddsProgressBar" style="height:100%;width:0%;background:#2563a6;border-radius:99px;transition:width .25s"></div></div>
-  <div style="display:flex;justify-content:space-between;gap:8px;margin-top:10px;font-size:12px;color:#334155;font-weight:750"><span>AI買い目オッズ照合率</span><strong id="apifyAuditMatchProgressText">—</strong></div>
-  <div style="height:9px;margin-top:5px;border-radius:99px;background:#e2e8f0;overflow:hidden"><div id="apifyAuditMatchProgressBar" style="height:100%;width:0%;background:#0f8b70;border-radius:99px;transition:width .25s"></div></div>
+ <div id="apifyAuditProgress" hidden style="margin-top:10px;padding:12px;background:#10243b;border:1px solid #34516f;border-radius:12px">
+  <div style="display:flex;justify-content:space-between;gap:8px;font-size:13px;color:#fff!important;font-weight:800"><span style="color:#fff!important">3連単オッズ受信率</span><strong id="apifyAuditOddsProgressText" style="color:#fff!important">0%（0/120点）</strong></div>
+  <div style="height:10px;margin-top:6px;border-radius:99px;background:#42566e;overflow:hidden"><div id="apifyAuditOddsProgressBar" style="height:100%;width:0%;background:#16a36a;border-radius:99px;transition:width .25s"></div></div>
+  <div style="display:flex;justify-content:space-between;gap:8px;margin-top:12px;font-size:13px;color:#fff!important;font-weight:800"><span style="color:#fff!important">AI買い目オッズ照合率</span><strong id="apifyAuditMatchProgressText" style="color:#fff!important">—</strong></div>
+  <div style="height:10px;margin-top:6px;border-radius:99px;background:#42566e;overflow:hidden"><div id="apifyAuditMatchProgressBar" style="height:100%;width:0%;background:#16a36a;border-radius:99px;transition:width .25s"></div></div>
  </div>
  <div id="apifyAuditSummary" hidden style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin-top:10px">
   <div style="padding:9px;background:#fff;border:1px solid #dbe3ef;border-radius:9px"><small style="color:#64748b">AI買い目照合</small><strong id="apifyAuditMatched" style="display:block;font-size:18px;color:#172033">—</strong></div>
@@ -3021,9 +3021,9 @@ body .wrap :is(button,input,select,textarea,[role="button"]):focus-visible{
     <label style="display:block;margin-top:12px;font-size:13px;font-weight:750;color:#334b68">Apify取込用トークン<input id="auditApifyToken" type="password" autocomplete="off" placeholder="Renderに設定した取込用トークン" style="display:block;width:100%;height:48px;box-sizing:border-box;margin-top:5px;padding:8px 10px;border:1px solid #9fb2ca;border-radius:10px;background:#fff;color:#172b46;font-size:16px"></label>
     <button type="button" class="secondary" id="auditApifyFetchButton" style="width:100%;margin-top:9px">検証用オッズ120点を取得</button>
     <p id="auditApifyStatus" role="status" aria-live="polite" style="margin:9px 0 0;color:#344b68;font-size:13px;line-height:1.6">未取得</p>
-    <div id="auditApifyProgress" hidden style="margin-top:10px">
-      <div style="display:flex;justify-content:space-between;gap:8px;font-size:12px;font-weight:750;color:#334b68"><span>3連単オッズ受信率</span><strong id="auditApifyProgressText">0%（0/120点）</strong></div>
-      <div style="height:10px;margin-top:6px;border-radius:99px;background:#dbe5f1;overflow:hidden"><div id="auditApifyProgressBar" style="height:100%;width:0%;background:#2563a6;border-radius:99px;transition:width .25s"></div></div>
+    <div id="auditApifyProgress" hidden style="margin-top:10px;padding:12px;background:#10243b;border:1px solid #34516f;border-radius:12px">
+      <div style="display:flex;justify-content:space-between;gap:8px;font-size:13px;font-weight:800;color:#fff!important"><span style="color:#fff!important">3連単オッズ受信率</span><strong id="auditApifyProgressText" style="color:#fff!important">0%（0/120点）</strong></div>
+      <div style="height:10px;margin-top:7px;border-radius:99px;background:#42566e;overflow:hidden"><div id="auditApifyProgressBar" style="height:100%;width:0%;background:#16a36a;border-radius:99px;transition:width .25s"></div></div>
     </div>
     <div id="auditApifyResult" hidden style="margin-top:10px;padding:10px;background:#fff;border:1px solid #cbd8e8;border-radius:10px">
       <strong id="auditApifySummary" style="display:block;margin-bottom:8px;color:#173653"></strong>
@@ -5605,7 +5605,7 @@ async function runApifyAiAudit(){
   const receivedCount=Number(data.priced_ticket_count||0);
   const receivedPercent=Math.min(100,Math.round(receivedCount/120*100));
   if(oddsProgressText)oddsProgressText.textContent=receivedPercent+'%（'+receivedCount+'/120点）';
-  if(oddsProgressBar)oddsProgressBar.style.width=receivedPercent+'%';
+  if(oddsProgressBar){oddsProgressBar.style.width=receivedPercent+'%';oddsProgressBar.style.background=receivedCount===120?'#16a36a':'#dc4545';}
   if(Number(data.priced_ticket_count)!==120)throw new Error('120点が揃っていません（'+Number(data.priced_ticket_count||0)+'/120）。照合結果は使用しないでください。');
   if(!data.prediction_found){
    if(status)status.textContent='Apify 120/120点取得済み。ただし、このレースの保存済みAI予想がありません。オッズは保存していません。';
@@ -5615,7 +5615,7 @@ async function runApifyAiAudit(){
   const matched=Number(data.matched_count||0),total=Number(data.ai_ticket_count||0),stats=data.summary||{};
   const matchPercent=total>0?Math.min(100,Math.round(matched/total*100)):0;
   if(matchProgressText)matchProgressText.textContent=total>0?matchPercent+'%（'+matched+'/'+total+'点）':'対象買い目なし';
-  if(matchProgressBar)matchProgressBar.style.width=matchPercent+'%';
+  if(matchProgressBar){matchProgressBar.style.width=matchPercent+'%';matchProgressBar.style.background=total>0&&matched===total?'#16a36a':'#d99a24';}
   if(summary)summary.hidden=false;
   const set=(id,value)=>{const node=document.getElementById(id);if(node)node.textContent=value;};
   set('apifyAuditMatched',matched+'/'+total+'点');
@@ -5633,6 +5633,10 @@ async function runApifyAiAudit(){
   return true;
  }catch(error){
   if(status)status.textContent='照合できませんでした：'+(error?.message||String(error))+'。通常オッズ・資金配分には反映していません。';
+  if(oddsProgressText)oddsProgressText.textContent='取得・照合失敗';
+  if(oddsProgressBar){oddsProgressBar.style.width='100%';oddsProgressBar.style.background='#dc4545';}
+  if(matchProgressText)matchProgressText.textContent='照合失敗';
+  if(matchProgressBar){matchProgressBar.style.width='100%';matchProgressBar.style.background='#dc4545';}
   return false;
  }finally{
   if(tokenNode)tokenNode.value='';
@@ -9107,7 +9111,7 @@ body .wrap .ai-head-section-title h2{
    const entries=Object.entries(odds).filter(([ticket,value])=>/^[1-6]-[1-6]-[1-6]$/.test(ticket)&&new Set(ticket.split('-')).size===3&&Number.isFinite(Number(value))&&Number(value)>=1).sort((a,b)=>a[0].localeCompare(b[0]));
    const receivedPercent=Math.min(100,Math.round(entries.length/120*100));
    if(progressText)progressText.textContent=receivedPercent+'%（'+entries.length+'/120点）';
-   if(progressBar)progressBar.style.width=receivedPercent+'%';
+   if(progressBar){progressBar.style.width=receivedPercent+'%';progressBar.style.background=entries.length===120?'#16a36a':'#dc4545';}
    if(data.preview_only!==true||entries.length!==120)throw new Error('120点そろいませんでした（'+entries.length+'点）');
    summary.textContent=date.slice(0,4)+'-'+date.slice(4,6)+'-'+date.slice(6,8)+' ／ 場'+String(venue).padStart(2,'0')+' ／ '+race+'R ／ '+entries.length+'点';
    entries.forEach(([ticket,value])=>{
@@ -9146,7 +9150,11 @@ body .wrap .ai-head-section-title h2{
     evaluation.hidden=false;
    }
    status.textContent='取得成功。検証用プレビューです。DB・ライブオッズには保存していません。';
-  }catch(error){status.textContent='取得失敗：'+error.message;}
+  }catch(error){
+   status.textContent='取得失敗：'+error.message;
+   if(progressText)progressText.textContent='取得失敗';
+   if(progressBar){progressBar.style.width='100%';progressBar.style.background='#dc4545';}
+  }
   finally{tokenField.value='';button.disabled=false;button.textContent='検証用オッズ120点を取得';}
  });
 })();
