@@ -6050,6 +6050,18 @@ function renderAnalysis(data){
  const fundSelected=document.createElement('button');fundSelected.type='button';fundSelected.className='primary';fundSelected.textContent='選択分を資金配分へ';
  fundSelected.onclick=()=>{const selected=selectedUnified();if(!selected.length){alert('買い目を選択してください。');return}const rows=selected.map(ticket=>unifiedRows.find(row=>row.ticket===ticket)).filter(Boolean);if(rows.some(row=>row.odds==null||!Number.isFinite(Number(row.odds))||Number(row.odds)<1)){alert('選択した買い目にオッズ未取得があります。オッズ取得後に資金配分へ送ってください。');return}importRideSideToFunds(rows)};
  actionBar.append(memoAll,memoSelected,fundSelected);stakePanel.append(actionBar);
+ const openFundsButton=document.createElement('button');
+ openFundsButton.type='button';
+ openFundsButton.className='primary ai-open-funds-navigation';
+ openFundsButton.textContent='資金配分画面を開く ↓';
+ openFundsButton.setAttribute('aria-label','資金配分画面へ移動');
+ openFundsButton.style.cssText='display:block;width:100%;min-height:52px;margin:12px 0 4px;padding:13px 16px;font-size:16px;font-weight:850;border-radius:12px';
+ openFundsButton.onclick=()=>{
+  switchMainTab('funds');
+  const fundsPanel=document.querySelector('[data-panel="funds"]');
+  if(fundsPanel){fundsPanel.hidden=false;fundsPanel.scrollIntoView({behavior:'smooth',block:'start'});}
+ };
+ stakePanel.append(openFundsButton);
  const unifiedCount=document.createElement('p');unifiedCount.className='muted';unifiedCount.textContent='本線トップ6を初期選択中。Aランク・抑えは必要な買い目だけチェックして追加できます。順位は相対評価で、的中確率ではありません。';stakePanel.append(unifiedCount);
  const stakeNote=document.createElement('p');stakeNote.className='muted';stakeNote.textContent='28点全体の合成オッズが1.50倍以下なら、AI買い目優先順位トップ6を選択。6点合計5,000円（上位2点各900円、残り4点各800円）。展示/ST各6艇と全点オッズが必要です。順位は的中確率ではありません。';stakePanel.append(stakeNote);root.append(stakePanel);
  const evidence=Array.isArray(data.head_evidence)?data.head_evidence:[];
