@@ -2532,66 +2532,90 @@ body .wrap :is(button,input,select,textarea,[role="button"]):focus-visible{
 @media(min-width:600px){#oddsMemoItems .odds-memo-table-row.odds-memo-card{grid-template-columns:1fr 1fr 1.2fr;gap:14px 18px;padding:18px!important}#oddsMemoItems .odds-memo-card .odds-memo-ticket{grid-column:1/-1}#oddsMemoItems .odds-memo-card-payout{grid-column:auto}#oddsMemoItems .odds-memo-card .odds-memo-remove{grid-column:1/-1}}
 
 
-/* KRESTIVA memo: final iPhone card layout */
+/* KRESTIVA memo: BOATERS-style compact table rows */
 @media(max-width:600px){
- #oddsMemoPanel .odds-memo-table-head{display:none!important}
+ #oddsMemoPanel .odds-memo-table-head{
+  display:grid!important;
+  grid-template-columns:minmax(0,1.18fr) minmax(38px,.48fr) minmax(70px,.9fr) minmax(86px,1.05fr) 36px!important;
+  gap:5px!important;align-items:center!important;
+  padding:12px 4px!important;margin:0!important;
+  background:#eaf0f8!important;color:#243b5b!important;
+  border-bottom:2px solid #a9bdd8!important;
+  font-size:11px!important;line-height:1.3!important;
+  text-align:center!important;
+ }
  #oddsMemoPanel #oddsMemoItems .odds-memo-table-row.odds-memo-card{
   display:grid!important;
-  grid-template-columns:minmax(0,1fr) minmax(0,1fr)!important;
-  grid-auto-flow:row!important;
-  gap:12px 14px!important;
-  align-items:center!important;
-  width:100%!important;min-width:0!important;
-  margin:12px 0!important;padding:16px!important;
-  box-sizing:border-box!important;
-  border:1px solid #d9e2ef!important;border-radius:16px!important;
-  background:#fff!important;text-align:left!important;
+  grid-template-columns:minmax(0,1.18fr) minmax(38px,.48fr) minmax(70px,.9fr) minmax(86px,1.05fr) 36px!important;
+  grid-auto-flow:row!important;gap:5px!important;
+  align-items:center!important;width:100%!important;min-width:0!important;
+  margin:0!important;padding:9px 4px!important;box-sizing:border-box!important;
+  border:0!important;border-bottom:1px solid #dce3ed!important;
+  border-radius:0!important;background:#fff!important;
+  box-shadow:none!important;text-align:center!important;font-size:12px!important;
  }
  #oddsMemoPanel #oddsMemoItems .odds-memo-card .odds-memo-ticket{
-  grid-column:1/-1!important;display:flex!important;
+  grid-column:auto!important;display:flex!important;flex-wrap:wrap!important;
   align-items:center!important;justify-content:center!important;
-  gap:7px!important;padding:0 0 12px!important;
-  border-bottom:1px solid #e5ebf3!important;
-  white-space:normal!important;overflow:visible!important;
+  gap:3px!important;min-width:0!important;padding:0!important;
+  border:0!important;white-space:nowrap!important;overflow:visible!important;
+ }
+ #oddsMemoPanel #oddsMemoItems .odds-memo-card .odds-memo-ticket:after{
+  content:"3連単";display:block;flex-basis:100%;margin-top:3px;
+  color:#52647d;font-size:10px;font-weight:600;line-height:1.2;
+ }
+ #oddsMemoPanel #oddsMemoItems .odds-memo-card .odds-memo-lane{
+  display:inline-flex!important;align-items:center!important;justify-content:center!important;
+  min-width:19px!important;padding:4px 3px!important;
+  border-radius:4px!important;font-size:15px!important;line-height:1.15!important;
  }
  #oddsMemoPanel #oddsMemoItems .odds-memo-card .odds-memo-card-cell{
   display:flex!important;flex-direction:column!important;
-  align-items:flex-start!important;justify-content:center!important;
-  gap:7px!important;min-width:0!important;width:100%!important;
-  text-align:left!important;
+  align-items:center!important;justify-content:center!important;
+  gap:3px!important;width:100%!important;min-width:0!important;
+  padding:0!important;background:transparent!important;text-align:center!important;
+ }
+ #oddsMemoPanel #oddsMemoItems .odds-memo-cell-label{display:none!important}
+ #oddsMemoPanel #oddsMemoItems .odds-memo-card .odds-memo-odd{
+  font-size:13px!important;font-weight:800!important;
+  white-space:nowrap!important;color:#294f80!important;
  }
  #oddsMemoPanel #oddsMemoItems .odds-memo-card .odds-memo-amount{
-  align-items:flex-start!important;
+  align-items:center!important;
  }
  #oddsMemoPanel #oddsMemoItems .odds-memo-card .odds-memo-amount input{
-  width:100%!important;max-width:132px!important;min-height:48px!important;
-  box-sizing:border-box!important;padding:8px 10px!important;
-  text-align:center!important;font-size:20px!important;
+  display:block!important;width:100%!important;max-width:100%!important;min-width:0!important;
+  min-height:42px!important;box-sizing:border-box!important;
+  padding:6px 3px!important;border:1px solid #cbd8e8!important;
+  border-radius:9px!important;background:#fff!important;color:#172b49!important;
+  text-align:center!important;font-size:14px!important;font-weight:800!important;
  }
  #oddsMemoPanel #oddsMemoItems .odds-memo-card .odds-memo-card-payout{
-  grid-column:1/-1!important;display:flex!important;
-  flex-direction:row!important;align-items:center!important;
-  justify-content:space-between!important;gap:12px!important;
-  width:100%!important;box-sizing:border-box!important;
-  padding:12px!important;border-radius:12px!important;
-  background:#f1f5fa!important;
+  grid-column:auto!important;display:flex!important;flex-direction:column!important;
+  align-items:center!important;justify-content:center!important;gap:2px!important;
+  width:100%!important;min-width:0!important;padding:0!important;
+  border-radius:0!important;background:transparent!important;text-align:center!important;
  }
  #oddsMemoPanel #oddsMemoItems .odds-memo-card .odds-memo-payout{
-  display:block!important;text-align:right!important;
+  display:block!important;min-width:0!important;text-align:center!important;
   white-space:normal!important;overflow-wrap:anywhere!important;
+  font-size:13px!important;font-weight:800!important;color:#243b5b!important;
  }
  #oddsMemoPanel #oddsMemoItems .odds-memo-card .odds-memo-profit{
-  display:block!important;margin-top:4px!important;
+  display:block!important;margin-top:3px!important;font-size:12px!important;
+  line-height:1.2!important;color:#299c80!important;white-space:nowrap!important;
  }
+ #oddsMemoPanel #oddsMemoItems .odds-memo-card .odds-memo-profit.negative{color:#c43d46!important}
  #oddsMemoPanel #oddsMemoItems .odds-memo-card .odds-memo-remove{
-  grid-column:1/-1!important;justify-self:end!important;
-  display:inline-flex!important;align-items:center!important;
-  justify-content:center!important;width:auto!important;
-  min-width:76px!important;min-height:40px!important;
-  padding:8px 14px!important;white-space:nowrap!important;
-  font-size:14px!important;line-height:1.2!important;
+  grid-column:auto!important;justify-self:stretch!important;
+  display:flex!important;align-items:center!important;justify-content:center!important;
+  width:36px!important;min-width:0!important;min-height:40px!important;
+  padding:4px 2px!important;border:1px solid #d5deea!important;
+  border-radius:8px!important;background:#fff!important;color:#27364a!important;
+  font-size:11px!important;font-weight:800!important;white-space:nowrap!important;
  }
 }
+
 </style></head>
 <body><div id="appBootOverlay" role="status" aria-live="polite"><div class="boot-card"><div class="boot-mark">KRESTIVA AI</div><div class="boot-spinner" aria-hidden="true"></div><div id="appBootMessage" class="boot-message">画面を準備しています。レース情報を読み込んでいます…</div></div></div><script>
 /* Independent startup failsafe: this runs before the main application script. */
