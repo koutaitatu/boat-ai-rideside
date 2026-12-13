@@ -2536,7 +2536,7 @@ body .wrap :is(button,input,select,textarea,[role="button"]):focus-visible{
 @media(max-width:600px){
  #oddsMemoPanel .odds-memo-table-head{
   display:grid!important;
-  grid-template-columns:minmax(0,1.18fr) minmax(38px,.48fr) minmax(70px,.9fr) minmax(86px,1.05fr) 36px!important;
+  grid-template-columns:minmax(0,1.05fr) minmax(58px,.72fr) minmax(68px,.95fr) minmax(82px,1.05fr) 34px!important;
   gap:5px!important;align-items:center!important;
   padding:12px 4px!important;margin:0!important;
   background:#eaf0f8!important;color:#243b5b!important;
@@ -2546,7 +2546,7 @@ body .wrap :is(button,input,select,textarea,[role="button"]):focus-visible{
  }
  #oddsMemoPanel #oddsMemoItems .odds-memo-table-row.odds-memo-card{
   display:grid!important;
-  grid-template-columns:minmax(0,1.18fr) minmax(38px,.48fr) minmax(70px,.9fr) minmax(86px,1.05fr) 36px!important;
+  grid-template-columns:minmax(0,1.05fr) minmax(58px,.72fr) minmax(68px,.95fr) minmax(82px,1.05fr) 34px!important;
   grid-auto-flow:row!important;gap:5px!important;
   align-items:center!important;width:100%!important;min-width:0!important;
   margin:0!important;padding:9px 4px!important;box-sizing:border-box!important;
@@ -2555,18 +2555,19 @@ body .wrap :is(button,input,select,textarea,[role="button"]):focus-visible{
   box-shadow:none!important;text-align:center!important;font-size:12px!important;
  }
  #oddsMemoPanel #oddsMemoItems .odds-memo-card .odds-memo-ticket{
-  grid-column:auto!important;display:flex!important;flex-wrap:wrap!important;
+  grid-column:auto!important;display:flex!important;flex-wrap:nowrap!important;
   align-items:center!important;justify-content:center!important;
-  gap:3px!important;min-width:0!important;padding:0!important;
+  gap:2px!important;min-width:0!important;padding:0!important;
   border:0!important;white-space:nowrap!important;overflow:visible!important;
  }
+ #oddsMemoPanel #oddsMemoItems .odds-memo-card .odds-memo-ticket:after{content:none!important;display:none!important;}
  #oddsMemoPanel #oddsMemoItems .odds-memo-card .odds-memo-ticket:after{
   content:"3連単";display:block;flex-basis:100%;margin-top:3px;
   color:#52647d;font-size:10px;font-weight:600;line-height:1.2;
  }
  #oddsMemoPanel #oddsMemoItems .odds-memo-card .odds-memo-lane{
   display:inline-flex!important;align-items:center!important;justify-content:center!important;
-  min-width:19px!important;padding:4px 3px!important;
+  min-width:18px!important;padding:4px 2px!important;
   border-radius:4px!important;font-size:15px!important;line-height:1.15!important;
  }
  #oddsMemoPanel #oddsMemoItems .odds-memo-card .odds-memo-card-cell{
