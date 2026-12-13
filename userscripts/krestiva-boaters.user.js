@@ -41,14 +41,14 @@
     var periodLabels = ['直近10走','直近6ヶ月','当地','今期','SG/G1〜3','全国'];
     var periodButtons = Array.prototype.slice.call(document.querySelectorAll('button,[role="tab"],[role="button"]'));
     var active = periodButtons.find(function(el) {
-      var label = (el.innerText || el.textContent || '').replace(/\\s+/g, ' ').trim();
+      var label = (el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim();
       if (!periodLabels.some(function(x) { return label.indexOf(x) >= 0; })) return false;
       var cls = String(el.className || '');
       if (el.getAttribute('aria-pressed') === 'true' || el.getAttribute('aria-selected') === 'true' ||
-          /(^|\\s)(active|selected)(\\s|$)/i.test(cls)) return true;
+          /(^|\s)(active|selected)(\s|$)/i.test(cls)) return true;
       try {
         var st = window.getComputedStyle(el);
-        var bg = st.backgroundColor.match(/rgba?\\((\\d+),\\s*(\\d+),\\s*(\\d+)/);
+        var bg = st.backgroundColor.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/);
         if (bg) {
           var brightness = (Number(bg[1]) * 299 + Number(bg[2]) * 587 + Number(bg[3]) * 114) / 1000;
           return brightness < 125;
@@ -57,7 +57,7 @@
       return false;
     });
     if (active) {
-      var activeLabel = (active.innerText || active.textContent || '').replace(/\\s+/g, ' ').trim();
+      var activeLabel = (active.innerText || active.textContent || '').replace(/\s+/g, ' ').trim();
       period = periodLabels.find(function(x) { return activeLabel.indexOf(x) >= 0; }) || activeLabel.slice(0, 30);
     }
     function norm(v) { return String(v || '').replace(/[\s　]/g, '').replace(/[％]/g, '%').replace(/[Ａ-Ｚａ-ｚ０-９]/g, function(ch) { return String.fromCharCode(ch.charCodeAt(0) - 0xFEE0); }); }
