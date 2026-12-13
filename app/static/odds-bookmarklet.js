@@ -1,6 +1,6 @@
 (function(){
   try {
-    var BOOKMARKLET_VERSION="v47";
+    var BOOKMARKLET_VERSION="v48";
     var path=location.pathname;
     var heartbeatSentAt={};
     function sendKrestivaHeartbeat(date,venue,raceNo,sourceType){
