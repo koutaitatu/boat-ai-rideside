@@ -7492,7 +7492,7 @@ function renderDailyAuditDashboard(data,selectedDate){
   const line=String(featureLines[i]||'');
   if(!/^場\d{2}：/.test(line))continue;
   const extra=String(featureLines[i+1]||'');
-  const code=line.match(/^場\\d{2}/)?.[0]||'競艇場';
+  const code=line.match(/^場\d{2}/)?.[0]||'競艇場';
   const caution=line.match(/【[^】]+】/)?.[0]||'';
   const card=document.createElement('section');card.style.cssText='min-width:0;padding:8px;border:1px solid #d7e1ee;border-radius:9px;background:#fff;display:grid;gap:5px';
   const title=document.createElement('strong');title.textContent=code+' '+caution;title.style.cssText='font-size:12px;line-height:1.3;color:#17345f';
@@ -7502,7 +7502,7 @@ function renderDailyAuditDashboard(data,selectedDate){
  }
  featureContent.append(venueFeatureGrid);
  const comparison=featureLines.filter(line=>line.startsWith('【現時点の比較】')||line.startsWith('3連単成績が')||line.startsWith('※'));
- if(comparison.length){const note=document.createElement('div');note.textContent=comparison.join('\\n');note.style.cssText='white-space:pre-wrap;padding:8px;border-radius:8px;background:#eef3f9;font-size:10px;line-height:1.5;color:#64748b';featureContent.append(note)}
+ if(comparison.length){const note=document.createElement('div');note.textContent=comparison.join('\n');note.style.cssText='white-space:pre-wrap;padding:8px;border-radius:8px;background:#eef3f9;font-size:10px;line-height:1.5;color:#64748b';featureContent.append(note)}
  const missDetails=document.createElement('details');missDetails.style.cssText='border:1px solid #d7e1ee;border-radius:10px;background:#fff;padding:9px';
  const missSummary=document.createElement('summary');missSummary.textContent='頭候補を外したレースを見る　'+missedHeadItems.length+'件';missSummary.style.cssText='font-size:13px;font-weight:850;color:#17345f;cursor:pointer;line-height:1.45';
  const missBody=document.createElement('div');missBody.style.cssText='display:grid;gap:8px;margin-top:9px';
