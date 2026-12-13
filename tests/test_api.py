@@ -171,3 +171,48 @@ def test_odds_failure_classifier_groups_provider_and_transport_errors():
     assert classify_odds_failure("オッズスナップショット保存失敗") == "save_failed"
     assert classify_odds_failure("HTML解析エラー") == "parse_or_empty"
     assert classify_odds_failure("unexpected upstream response") == "other"
+
+
+def test_apify_odds_normalizer_accepts_exact_120_combinations():
+    rows = [
+        {"combination": f"{a}-{b}-{d}", "odds": 10.5}
+        for a in range(1, 7)
+        for b in range(1, 7) if b != a
+        for d in range(1, 7) if d not in (a, b)
+    ]
+    item = {
+        "raceDate": "2026-12-13",
+        "stadiumCode": "16",
+        "raceNo": 1,
+        "trifectaOdds": rows,
+    }
+    odds = main_module._normalize_apify_trifecta_odds(
+        item, expected_date="20261213", expected_venue=16, expected_race=1
+    )
+    assert len(odds) == 120
+    assert odds["3-1-2"] == 10.5
+
+
+def test_apify_odds_normalizer_rejects_incomplete_or_mismatched_data():
+    item = {
+        "raceDate": "2026-12-13",
+        "stadiumCode": "16",
+        "raceNo": 1,
+        "trifectaOdds": [{"combination": "1-2-3", "odds": 12.3}],
+    }
+    from fastapi import HTTPException
+    import pytest
+    with pytest.raises(HTTPException) as exc:
+        main_module._normalize_apify_trifecta_odds(
+            item, expected_date="20261213", expected_venue=16, expected_race=1
+        )
+    assert exc.value.status_code == 502
+    assert "1/120" in exc.value.detail
+
+
+def test_apify_import_endpoint_requires_private_trigger_token(monkeypatch):
+    monkeypatch.delenv("APIFY_IMPORT_TRIGGER_TOKEN", raising=False)
+    response = client.post("/api/odds/apify-import", json={
+        "date": "20261213", "venue": 16, "race_no": 1
+    })
+    assert response.status_code == 403
