@@ -833,6 +833,40 @@ async def _background_odds_worker():
                         key = (today, venue_no, race_no, target)
                         if key in captured_targets:
                             continue
+                        # Persisted dedupe: after a restart or repeated scan, do not
+                        # fetch the same T-10/T-5 window again if a complete snapshot
+                        # for that target is already in history. Failed attempts remain retryable.
+                        try:
+                            existing_rows = await asyncio.to_thread(
+                                lambda: provider._db_connect().__enter__().execute(
+                                    """
+                                    SELECT payload_json FROM race_odds_snapshot_history
+                                    WHERE race_date=? AND venue_code=? AND race_no=?
+                                    ORDER BY captured_at DESC, id DESC
+                                    """,
+                                    (today, f"{venue_no:02d}", race_no)
+                                ).fetchall()
+                            ) if getattr(provider, "_db_available", False) else []
+                        except Exception as history_exc:
+                            logger.warning(
+                                "ODDS_DEDUPE_HISTORY_READ_FAILED venue=%s race=%s target=%s error=%s",
+                                venue_no, race_no, target, str(history_exc)[:180]
+                            )
+                            existing_rows = []
+                        already_saved_target = False
+                        for existing_row in existing_rows:
+                            try:
+                                existing_payload = json.loads(existing_row[0] or "{}")
+                                existing_target = existing_payload.get("capture_target_minutes")
+                                existing_odds = existing_payload.get("odds") or existing_payload.get("live_odds") or {}
+                                if str(existing_target) == str(target) and isinstance(existing_odds, dict) and len(existing_odds) >= 120:
+                                    already_saved_target = True
+                                    break
+                            except (TypeError, ValueError, IndexError):
+                                continue
+                        if already_saved_target:
+                            captured_targets.add(key)
+                            continue
                         heads = [int(value) for value in prediction.get("predicted_heads", [])]
                         if not heads:
                             continue
