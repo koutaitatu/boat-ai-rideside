@@ -1,7 +1,17 @@
 (function(){
   try {
-    var BOOKMARKLET_VERSION="v45";
+    var BOOKMARKLET_VERSION="v46";
     var path=location.pathname;
+    var heartbeatSentAt={};
+    function sendKrestivaHeartbeat(date,venue,raceNo,sourceType){
+      var key=sourceType+":"+date+":"+venue+":"+raceNo,now=Date.now();
+      if(heartbeatSentAt[key]&&now-heartbeatSentAt[key]<20000)return;
+      heartbeatSentAt[key]=now;
+      fetch("https://boat-ai-rideside.onrender.com/api/safari/connection-heartbeat",{
+        method:"POST",mode:"cors",headers:{"Content-Type":"text/plain;charset=UTF-8"},
+        body:JSON.stringify({date:date,venue:venue,race_no:raceNo,source_type:sourceType})
+      }).catch(function(){});
+    }
     var resultMatch=path.match(/^\/race\/([^/]+)\/(\d{4})-(\d{2})-(\d{2})\/(\d{1,2})R\/race-result\/?$/);
     if(resultMatch){
       var resultVenueMap={"kiryu":1,"toda":2,"edogawa":3,"heiwajima":4,"tamagawa":5,"hamanako":6,"gamagori":7,"tokoname":8,"tsu":9,"mikuni":10,"biwako":11,"suminoe":12,"amagasaki":13,"naruto":14,"marugame":15,"kojima":16,"miyajima":17,"tokuyama":18,"shimonoseki":19,"wakamatsu":20,"ashiya":21,"fukuoka":22,"karatsu":23,"omura":24};
@@ -132,6 +142,7 @@
       }
       function readAndSend(){
         if(busy)return;
+        sendKrestivaHeartbeat(aiDate,aiVenue,aiRace,"ai");
         var aiText=(document.body.innerText||"").replace(/\s+/g," ");
         var aiPattern=/([1-6])\s*が\s*[「『]([^」』]+)[」』]\s*の確率\s*今レース\s*(\d+(?:\.\d+)?)\s*%\s*場平均\s*(\d+(?:\.\d+)?)\s*%/g;
         var aiEvents=[],aiMatch;
@@ -438,6 +449,7 @@
     }
     function pollFreshPage(onSuccess,onFailure){
       if(pollBusy){if(onFailure)onFailure(new Error("最新オッズ取得処理が実行中です"));return;}
+      sendKrestivaHeartbeat(date,venue,raceNo,"odds");
       pollBusy=true;
       badge.textContent="KRESTIVA AI：表示中のBOATERS画面から最新120点を確認中…";
       var started=Date.now(),checkTimer=null,finished=false,lastStableSignature="",stableCount=0;
