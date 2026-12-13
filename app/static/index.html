@@ -3940,6 +3940,7 @@ function switchMainTab(name){
   if(name==="scenario")loadScenarioPrediction(false);
   if(name==="odds"){
     syncApifyAuditRaceFields();
+    loadScheduledApifyAuditStatus();
     refreshBoatersConnectionStatus();
     safariConnectionStatusTimer=setInterval(()=>{if(document.querySelector('[data-panel="odds"]')?.hidden===false)refreshBoatersConnectionStatus();},15000);
     // Automatically load the Safari snapshot on tab entry, retrying briefly
@@ -5492,6 +5493,56 @@ function saveCurrentOddsMemo(rows){
  });
  const all=readOddsMemos();all[currentOddsRaceKey()]=[...unique.values()];writeOddsMemos(all);renderOddsMemo();
 }
+async function loadScheduledApifyAuditStatus(){
+ const status=document.getElementById('apifyAuditStatus');
+ const summary=document.getElementById('apifyAuditSummary');
+ const rowsNode=document.getElementById('apifyAuditRows');
+ if(!status)return;
+ try{
+  const response=await fetch('/api/odds/apify-audit/scheduled?date=20261214&venue=23&race_no=1',{cache:'no-store'});
+  if(!response.ok)throw new Error('自動取得状況を確認できません');
+  const data=await response.json();
+  const result=data.result||{};
+  if(data.state==='waiting'||data.state==='scheduled'){
+   status.textContent='サーバー自動取得を待機中です。12/14 08:30に唐津1Rを取得します。';
+   return;
+  }
+  if(data.state==='running'){
+   status.textContent='サーバーがApifyから唐津1Rの120点を取得中です…';
+   return;
+  }
+  if(data.state==='completed'||data.state==='incomplete'){
+   status.textContent='自動取得 '+(data.executed_at||'')+' ／ Apify '+Number(result.priced_ticket_count||0)+'/120点'
+    +(result.prediction_found?' ／ AI買い目 '+Number(result.matched_count||0)+'/'+Number(result.ai_ticket_count||0)+'点照合':' ／ 保存済みAI予想なし');
+   if(summary)summary.hidden=false;
+   const set=(id,value)=>{const node=document.getElementById(id);if(node)node.textContent=value;};
+   const fmt=v=>Number.isFinite(Number(v))?Number(v).toFixed(1)+'倍':'—';
+   set('apifyAuditMatched',Number(result.matched_count||0)+'/'+Number(result.ai_ticket_count||0)+'点');
+   set('apifyAuditRange',result.summary?.min_odds==null?'—':fmt(result.summary.min_odds)+' / '+fmt(result.summary.max_odds));
+   set('apifyAuditAverage',result.summary?.average_odds==null?'—':fmt(result.summary.average_odds));
+   set('apifyAuditWinner',result.winning_ticket?(result.winning_ticket+'｜'+fmt(result.winning_ticket_odds)):'未確定');
+   if(rowsNode){
+    rowsNode.replaceChildren();
+    (result.rows||[]).forEach(item=>{
+     const row=document.createElement('div');
+     row.style.cssText='display:flex;justify-content:space-between;gap:8px;padding:7px 9px;border-bottom:1px solid #dbe3ef;color:#172033;background:#fff';
+     const ticket=document.createElement('span');ticket.textContent=item.ticket;
+     const odd=document.createElement('strong');odd.textContent=item.available?fmt(item.odds):'未取得';
+     row.append(ticket,odd);rowsNode.append(row);
+    });
+   }
+   return;
+  }
+  if(data.state==='failed'){
+   status.textContent='自動取得失敗：'+(data.error||result.error||'詳細はサーバーログを確認してください');
+   return;
+  }
+  status.textContent='自動取得状況：'+String(data.state||'未確認');
+ }catch(error){
+  status.textContent='自動取得状況を読み込めません：'+(error?.message||String(error));
+ }
+}
+
 function syncApifyAuditRaceFields(){
  const dateNode=document.getElementById('apifyAuditDate');
  const venueNode=document.getElementById('apifyAuditVenue');
