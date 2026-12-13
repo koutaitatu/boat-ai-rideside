@@ -7499,13 +7499,12 @@ setTimeout(()=>window.__krestivaFinishBoot?.("表示に時間がかかってい�
   switchMainTab(startupInitialTab);
   window.__krestivaFinishBoot?.("画面を先に表示しました。レース情報を読み込んでいます…");
   await refreshRaceData();
-  // Re-apply only the UI selection after loading; do not trigger another venue fetch.
+  // Keep the tab the user may have opened while race data was loading.
+  // Only re-apply an explicit BOATERS handoff; never force the app back to Home.
   if(hasStartupRace)applyStartupHandoff();
-  switchMainTab(startupInitialTab);
   window.__krestivaFinishBoot?.("準備完了。KRESTIVA AIを表示しています。");
  }catch(error){
   window.__boatAiBootMessage?.("レース一覧の読み込みエラー："+(error.message||error),true);
-  switchMainTab(startupInitialTab);
   window.__krestivaFinishBoot?.("画面を表示しました。レース情報は後から再読み込みできます。");
  }
 })();
