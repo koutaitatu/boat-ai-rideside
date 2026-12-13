@@ -2764,7 +2764,7 @@ body .wrap :is(button,input,select,textarea,[role="button"]):focus-visible{
 <option value="1">1R</option><option value="2">2R</option><option value="3">3R</option><option value="4">4R</option><option value="5">5R</option><option value="6">6R</option><option value="7">7R</option><option value="8">8R</option><option value="9">9R</option><option value="10">10R</option><option value="11">11R</option><option value="12">12R</option>
 </select>
 </div>
-<div class="ai-quick-nav" aria-label="AI予想内の操作"><button type="button" class="secondary" onclick="openBoatersAiScenarioPage()">BOATERS連対率・展開 ↗</button><button type="button" class="secondary" onclick="document.getElementById('boatsSection').scrollIntoView({behavior:'smooth',block:'start'})">6艇データ</button><button type="button" class="secondary" onclick="document.getElementById('previewSection').scrollIntoView({behavior:'smooth',block:'start'})">展示・ST</button><button type="button" class="secondary" onclick="document.getElementById('predictionResultSection').scrollIntoView({behavior:'smooth',block:'start'})">予想結果</button><button type="button" class="secondary" onclick="openOfficialOddsPage()">BOATERSオッズを開く ↗</button><button type="button" class="secondary" id="aiQuickRefreshOddsButton" onclick="refreshOddsFromAiQuickNav()">最新オッズを反映</button><button type="button" class="ai-create-button" onclick="analyze()" style="flex:0 0 auto;min-height:40px;padding:9px 13px;white-space:nowrap">AI予想を作成</button><button type="button" class="secondary ai-memo-shortcut" onclick="openAiMemoShortcut()">▤ 買い目メモ</button></div><h2>頭候補の選び方</h2>
+<div class="ai-quick-nav" aria-label="AI予想内の操作"><button type="button" class="secondary" onclick="openBoatersAiScenarioPage()">BOATERS連対率・展開 ↗</button><button type="button" class="secondary" onclick="document.getElementById('boatsSection').scrollIntoView({behavior:'smooth',block:'start'})">6艇データ</button><button type="button" class="secondary" onclick="document.getElementById('previewSection').scrollIntoView({behavior:'smooth',block:'start'})">展示・ST</button><button type="button" class="secondary" onclick="document.getElementById('predictionResultSection').scrollIntoView({behavior:'smooth',block:'start'})">予想結果</button><button type="button" class="secondary" onclick="openOfficialOddsPage()">BOATERSオッズを開く ↗</button><button type="button" class="secondary" id="aiQuickRefreshOddsButton" onclick="refreshOddsFromAiQuickNav()">最新オッズを反映</button><button type="button" class="ai-create-button" onclick="analyze()" style="flex:0 0 auto;min-height:40px;padding:9px 13px;white-space:nowrap">AI予想を作成</button><button type="button" class="secondary ai-memo-shortcut" onclick="openAiMemoShortcut()">▤ 買い目メモ</button></div><div class="ai-head-section-title"><h2>頭候補の選び方</h2><button type="button" class="ai-head-refresh" id="aiHeadManualRefresh" onclick="refreshAiHeadsManually()" aria-label="頭候補を手動で更新" title="最新データで再取得・再選定">↻</button></div>
 <label for="headMode">選択モード</label>
 <select id="headMode" onchange="changeHeadMode()" style="width:100%;padding:12px;border:1px solid #ccd5e2;border-radius:8px;font-size:15px">
 <option value="manual">手動選択（自分で選ぶ）</option>
@@ -4560,7 +4560,35 @@ function syncHeadModeLabel(){
     status.textContent=labels[mode]||labels.auto;
   }
 }
-async function changeHeadMode(){
+
+async function refreshAiHeadsManually(){
+ const button=document.getElementById('aiHeadManualRefresh');
+ const status=document.getElementById('headStatus');
+ const mode=document.getElementById('headMode')?.value||'auto';
+ if(button?.disabled)return;
+ if(button){button.disabled=true;button.classList.add('is-loading');button.textContent='↻';}
+ if(status)status.textContent='最新の出走表・成績・展示/STを手動で再取得しています…';
+ try{
+  const loaded=await loadLive(75000,true);
+  if(!loaded)throw new Error('最新データを取得できませんでした。通信状態を確認して再度お試しください。');
+  if(mode==='manual'){
+   if(status)status.textContent='データを更新しました。手動で頭候補を選択してください。';
+  }else{
+   const selected=await chooseAiHeads();
+   if(!Array.isArray(selected)||!selected.length)throw new Error('比較可能なデータが不足しているため、頭候補を更新できませんでした。');
+   if(mode==='assist'){
+    document.querySelectorAll('#heads input').forEach(input=>input.disabled=false);
+   }
+   if(status)status.textContent='最新データで頭候補を更新しました：'+selected.map(n=>n+'号艇').join('・')+'。必要に応じて「AI予想を作成」を押してください。';
+  }
+  syncAiPreviewAutoRefresh();
+ }catch(error){
+  if(status)status.textContent='手動更新に失敗しました：'+(error?.message||String(error))+'。時間をおいて再度お試しください。';
+ }finally{
+  if(button){button.disabled=false;button.classList.remove('is-loading');button.textContent='↻';}
+ }
+}
+\nasync function changeHeadMode(){
   const mode=document.getElementById('headMode').value;
   const checks=heads.querySelectorAll('input');
   syncHeadModeLabel();
@@ -8254,7 +8282,7 @@ window.addEventListener('load',()=>{
  },60000);
 });
 </script><script src="/static/scenario.js?v=4"></script>
-<style id="krestiva-memo-readability-v2">
+<style id="krestiva-ai-head-refresh-style">.ai-head-section-title{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 10px}.ai-head-section-title h2{margin:0}.ai-head-refresh{width:38px;height:38px;min-width:38px;padding:0;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;background:#263f66;color:#fff;border:1px solid #6d8fbd;font-size:23px;font-weight:800;line-height:1;box-shadow:0 2px 7px rgba(0,0,0,.18);touch-action:manipulation}.ai-head-refresh:disabled{opacity:.55}.ai-head-refresh.is-loading{animation:krestivaHeadSpin .8s linear infinite}@keyframes krestivaHeadSpin{to{transform:rotate(360deg)}}</style>\n<style id="krestiva-memo-readability-v2">
 /* Buy memo: compact spacing and stronger contrast on iPhone. */
 #oddsMemoPanel .odds-memo-content{padding:10px 10px max(18px,env(safe-area-inset-bottom))!important}
 #oddsMemoPanel .odds-memo-budget{padding:11px!important;margin:6px 0 12px!important;border-radius:14px!important}
