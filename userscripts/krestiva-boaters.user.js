@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         KRESTIVA AI - BOATERS Auto Sync
 // @namespace    https://boat-ai-rideside.onrender.com/
-// @version      1.2.0
+// @version      1.3.0
 // @description  BOATERSの3連単オッズと連対率だけをKRESTIVA AIへ自動連携
 // @match        https://boaters-boatrace.com/race/*/*/*R*
 // @match        https://www.boaters-boatrace.com/race/*/*/*R*
@@ -106,6 +106,40 @@
         });
         if (Object.keys(item).length > 1) output.push(item);
       });
+    }
+    // Final fallback: parse the visible BOATERS statistics section as rendered text.
+    // This handles layouts where the six lane rows are CSS grid/flex divs, not table rows.
+    if (output.length < 6) {
+      var bodyText = (document.body && (document.body.innerText || document.body.textContent)) || '';
+      bodyText = bodyText.replace(/\\r/g, '');
+      var sectionStart = bodyText.indexOf('AI3連対率・枠別勝率');
+      if (sectionStart >= 0) {
+        var section = bodyText.slice(sectionStart);
+        var sectionEnd = section.indexOf('AI3連対率の着順別表示');
+        if (sectionEnd >= 0) section = section.slice(0, sectionEnd);
+        var lines = section.split(/\\n+/).map(function(x) { return x.trim(); }).filter(Boolean);
+        var activeBoat = 0, lineData = {};
+        lines.forEach(function(line) {
+          if (/^[1-6]$/.test(line)) {
+            var n = Number(line);
+            // Only begin a row when a racer name follows, avoiding headings/buttons.
+            activeBoat = n;
+            if (!lineData[n]) lineData[n] = [];
+            return;
+          }
+          if (!activeBoat) return;
+          var vals = Array.from(line.matchAll(/(\\d+(?:\\.\\d+)?)\\s*%/g)).map(function(m) { return Number(m[1]); });
+          if (vals.length) lineData[activeBoat] = lineData[activeBoat].concat(vals);
+          // Rows are sequential; a new boat number resets the current target.
+          if (lineData[activeBoat].length >= 5) activeBoat = 0;
+        });
+        [1,2,3,4,5,6].forEach(function(boat) {
+          var vals = lineData[boat] || [];
+          if (vals.length >= 5) {
+            output.push({boat:boat, ai_top3:vals[0], top3:vals[1], first:vals[2], second:vals[3], third:vals[4]});
+          }
+        });
+      }
     }
     var byBoat = {};
     output.forEach(function(item) {
