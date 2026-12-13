@@ -7306,12 +7306,13 @@ function featureSignalLines(items){
  const venues=Object.entries(venueRows).sort((a,b)=>a[0].localeCompare(b[0]));
  if(!venues.length)lines.push('照合済みレースがありません。');
  for(const [venue,v] of venues){
-  const caution=v.races<10?'【少数・参考】':v.races<30?'【傾向確認中】':'【比較可能】';
-  lines.push('場'+venue+'：照合 '+v.races+'件 '+caution+'／頭1位 '+v.head1+'/'+v.races+'（'+pct(v.head1,v.races)+'）／頭候補内 '+v.headCandidate+'/'+v.races+'（'+pct(v.headCandidate,v.races)+'）／3連単 '+v.rideside+'/'+v.races+'（'+pct(v.rideside,v.races)+'）');
+  const venueName=venueNames[Number(venue)]||('場'+venue);
+  const caution=v.races<10?'【データ不足・参考】':v.races<30?'【参考値】':'【傾向確認中】';
+  lines.push(venueName+'：照合 '+v.races+'件 '+caution+'／頭1位 '+v.head1+'/'+v.races+'（'+pct(v.head1,v.races)+'）／頭候補内 '+v.headCandidate+'/'+v.races+'（'+pct(v.headCandidate,v.races)+'）／3連単 '+v.rideside+'/'+v.races+'（'+pct(v.rideside,v.races)+'）');
   lines.push('  展示上位2艇 '+v.exHits+'/'+v.exN+'（'+pct(v.exHits,v.exN)+'）／ST上位2艇 '+v.stHits+'/'+v.stN+'（'+pct(v.stHits,v.stN)+'）／展示・ST両方 '+v.bothHits+'/'+v.bothN+'（'+pct(v.bothHits,v.bothN)+'）');
  }
  const usable=venues.filter(([,v])=>v.races>=10).sort((a,b)=>(a[1].rideside/a[1].races)-(b[1].rideside/b[1].races));
- if(usable.length){const weak=usable[0],strong=[...usable].sort((a,b)=>(b[1].rideside/b[1].races)-(a[1].rideside/a[1].races))[0];lines.push('','【現時点の比較】','3連単成績が低い場：場'+weak[0]+'（'+weak[1].rideside+'/'+weak[1].races+'件・'+pct(weak[1].rideside,weak[1].races)+'）','3連単成績が高い場：場'+strong[0]+'（'+strong[1].rideside+'/'+strong[1].races+'件・'+pct(strong[1].rideside,strong[1].races)+'）','※10件以上の場だけを暫定比較。30件未満は参考値として扱います。');}
+ if(usable.length){const weak=usable[0],strong=[...usable].sort((a,b)=>(b[1].rideside/b[1].races)-(a[1].rideside/a[1].races))[0];const weakName=venueNames[Number(weak[0])]||('場'+weak[0]);const strongName=venueNames[Number(strong[0])]||('場'+strong[0]);lines.push('','【現時点の比較】','3連単成績が低い場：'+weakName+'（'+weak[1].rideside+'/'+weak[1].races+'件・'+pct(weak[1].rideside,weak[1].races)+'）','3連単成績が高い場：'+strongName+'（'+strong[1].rideside+'/'+strong[1].races+'件・'+pct(strong[1].rideside,strong[1].races)+'）','※10件以上の場だけを暫定比較。30件未満は参考値として扱います。');}
  lines.push('※展示STは予想保存時の入力値を使用し、F値・負数は除外。上位2艇は各項目で個別に順位付けしています。','※場別の数値は過去照合分の記述統計で、的中確率の保証やAIスコア重みの自動変更には使いません。');
  return lines;
 }
@@ -7373,7 +7374,9 @@ function renderDailyAuditDashboard(data,selectedDate){
   update(2,evaluations+'件',ratio(evaluations,results||predictions));
   const last=status.last_scan_at?new Date(status.last_scan_at).toLocaleString('ja-JP',{timeZone:'Asia/Tokyo'}):'最終巡回時刻未取得';
   progressStatus.textContent=(status.running?'自動巡回中':'最終巡回：'+last)+' ／ 開催場 '+(status.venues_checked??'—')+'/24';
-  oddsStatusLine.textContent='オッズ保存：'+Number(coverage.odds_snapshots||0)+'レース ／ T-10分 '+Number(coverage.odds_t10_success||0)+'/'+Number(coverage.odds_t10_attempted||0)+'件 ／ T-5分 '+Number(coverage.odds_t5_success||0)+'/'+Number(coverage.odds_t5_attempted||0)+'件 ／ 未照合 '+Number(daily.awaiting_evaluation??Math.max(0,predictions-evaluations))+'件';
+  const t10Success=Number(coverage.odds_t10_success||0),t10Attempt=Number(coverage.odds_t10_attempted||0),t5Success=Number(coverage.odds_t5_success||0),t5Attempt=Number(coverage.odds_t5_attempted||0);
+  oddsStatusLine.textContent='オッズ保存：'+Number(coverage.odds_snapshots||0)+'レース ／ T-10分 '+t10Success+'/'+t10Attempt+'件 ／ T-5分 '+t5Success+'/'+t5Attempt+'件 ／ 未照合 '+Number(daily.awaiting_evaluation??Math.max(0,predictions-evaluations))+'件';
+  if((t10Attempt+t5Attempt)>0&&(t10Success+t5Success)===0){const warning=document.createElement('div');warning.textContent='T-10分・T-5分のオッズ取得成功が0件です。保存件数30レースとは別に、締切前取得の失敗原因を確認してください。';warning.style.cssText='margin-top:7px;padding:8px 10px;border-radius:8px;background:#fff7ed;color:#9a3412;font-size:12px;font-weight:750;line-height:1.55';progressPanel.append(warning);}
   if(Array.isArray(coverage.odds_failures)&&coverage.odds_failures.length){
    const failureDetails=document.createElement('details');failureDetails.style.cssText='margin-top:8px;font-size:11px;color:#64748b';
    const failureSummary=document.createElement('summary');failureSummary.textContent='オッズ取得の失敗内容（直近'+coverage.odds_failures.length+'件）';failureSummary.style.cssText='cursor:pointer;font-weight:700';
