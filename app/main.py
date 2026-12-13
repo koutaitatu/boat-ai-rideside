@@ -3554,28 +3554,67 @@ def odds_history_coverage(race_date: str = Query(..., pattern=r"^\d{8}$")):
         raise HTTPException(status_code=503, detail="履歴DBに接続できません。")
     try:
         with provider._db_connect() as db:
-            row = db.execute("""
-                SELECT COUNT(*), COUNT(DISTINCT venue_code || '-' || race_no),
-                       MIN(captured_at), MAX(captured_at)
-                FROM race_odds_snapshot_history WHERE race_date=?
-            """, (race_date,)).fetchone()
-            samples = db.execute("""
-                SELECT venue_code, race_no, COUNT(*), MIN(captured_at), MAX(captured_at)
-                FROM race_odds_snapshot_history WHERE race_date=?
-                GROUP BY venue_code, race_no ORDER BY venue_code, race_no LIMIT 30
+            rows = db.execute("""
+                SELECT venue_code, race_no, captured_at, source, payload_json
+                FROM race_odds_snapshot_history
+                WHERE race_date=?
+                ORDER BY venue_code, race_no, captured_at, id
             """, (race_date,)).fetchall()
+        by_race = {}
+        target_counts = {10: 0, 5: 0, "other": 0}
+        source_counts = {}
+        for item in rows:
+            venue_code, race_no, captured_at, source, payload_json = item
+            try:
+                payload = json.loads(payload_json or "{}")
+            except (TypeError, ValueError):
+                payload = {}
+            target = payload.get("capture_target_minutes")
+            if str(target) in ("10", "5"):
+                target = int(target)
+                target_counts[target] += 1
+            else:
+                target = None
+                target_counts["other"] += 1
+            source_name = str(source or payload.get("source") or "unknown")
+            source_counts[source_name] = source_counts.get(source_name, 0) + 1
+            key = (str(venue_code), int(race_no))
+            entry = by_race.setdefault(key, {
+                "venue": str(venue_code), "race_no": int(race_no),
+                "captures": 0, "first_at": captured_at, "last_at": captured_at,
+                "t10_captures": 0, "t5_captures": 0, "other_captures": 0,
+                "capture_details": []
+            })
+            entry["captures"] += 1
+            entry["last_at"] = captured_at
+            if target == 10:
+                entry["t10_captures"] += 1
+            elif target == 5:
+                entry["t5_captures"] += 1
+            else:
+                entry["other_captures"] += 1
+            if len(entry["capture_details"]) < 12:
+                entry["capture_details"].append({
+                    "captured_at": captured_at, "target_minutes": target,
+                    "source": source_name,
+                    "odds_count": len(payload.get("odds") or payload.get("live_odds") or {})
+                })
+        race_samples = list(by_race.values())[:30]
         return {
             "date": race_date,
-            "capture_count": int(row[0] or 0),
-            "races_with_captures": int(row[1] or 0),
-            "first_capture_at": row[2],
-            "last_capture_at": row[3],
-            "samples": [
-                {"venue": item[0], "race_no": item[1], "captures": item[2],
-                 "first_at": item[3], "last_at": item[4]}
-                for item in samples
-            ],
-            "note": "取得時刻の履歴のみを集計しています。5分前・10分前の判定には締切時刻との照合が必要です。"
+            "capture_count": len(rows),
+            "races_with_captures": len(by_race),
+            "first_capture_at": rows[0][2] if rows else None,
+            "last_capture_at": rows[-1][2] if rows else None,
+            "target_capture_counts": {
+                "t10": target_counts[10], "t5": target_counts[5],
+                "unclassified": target_counts["other"]
+            },
+            "races_with_t10": sum(1 for value in by_race.values() if value["t10_captures"] > 0),
+            "races_with_t5": sum(1 for value in by_race.values() if value["t5_captures"] > 0),
+            "sources": source_counts,
+            "samples": race_samples,
+            "note": "T-10/T-5は保存payloadのcapture_target_minutesを基準に集計しています。過去のラベルなし履歴はunclassifiedに分類し、推測で補完しません。"
         }
     except Exception as exc:
         raise HTTPException(status_code=500, detail=f"履歴集計に失敗: {type(exc).__name__}") from exc
