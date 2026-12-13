@@ -80,10 +80,10 @@
         function metricKey(label){
           var x=norm(label);
           if(/AI.*3連対率|AI3連対率/.test(x))return "ai_top3";
-          if(/^(?:全国|当地|モーター|ボート)?3連対率$/.test(x)||/^3連率$/.test(x))return "top3";
-          if(/^(?:全国|当地)?1着率$/.test(x))return "first";
-          if(/^(?:全国|当地)?2着率$/.test(x))return "second";
-          if(/^(?:全国|当地)?3着率$/.test(x))return "third";
+          if(/^(?:全国|当地|モーター|ボート)?3連対率/.test(x)||/^3連率/.test(x))return "top3";
+          if(/^(?:全国|当地)?1着率/.test(x))return "first";
+          if(/^(?:全国|当地)?2着率/.test(x))return "second";
+          if(/^(?:全国|当地)?3着率/.test(x))return "third";
           return null;
         }
         tables.forEach(function(table){
