@@ -14,6 +14,15 @@ def test_health_reports_manual_odds():
     assert response.json()["odds"] == "automatic_and_manual"
 
 
+def test_odds_worker_status_is_read_only_and_reports_capture_counters():
+    response = client.get("/api/odds/worker-status")
+    assert response.status_code == 200
+    data = response.json()
+    assert data["capture_targets_minutes"] == [10, 5]
+    assert {"attempted", "saved", "failed", "watchlist_count", "server_time"} <= data.keys()
+    assert isinstance(data["running"], bool)
+
+
 def test_rideside_endpoint_returns_fourteen_tickets():
     response = client.get("/api/rideside/4")
     assert response.status_code == 200
