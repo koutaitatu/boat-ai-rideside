@@ -3750,9 +3750,9 @@ async function refreshBoatersConnectionStatus(){
    }
    if(aiResponse.ok&&aiData.available){
      const eventCount=Array.isArray(aiData.events)?aiData.events.length:0;
-     const metricCount=Array.isArray(aiData.metrics?.boats)?aiData.metrics.boats.length:0;
+     const metricCount=Array.isArray(aiData.metrics?.boats)?aiData.metrics.boats.filter(item=>item&&item.top2!=null).length:0;
      const captured=aiData.captured_at?new Date(aiData.captured_at).toLocaleTimeString('ja-JP',{hour:'2-digit',minute:'2-digit'}):'';
-     setStatus(aiNode,'● 受信済み · 展開'+eventCount+'件 / 連対率'+metricCount+'艇'+(captured?' · '+captured:''),'#16845d');
+     setStatus(aiNode,'● 受信済み · 展開'+eventCount+'件 / 2連対率'+metricCount+'艇'+(captured?' · '+captured:''),'#16845d');
    }else{
      setStatus(aiNode,'● 未受信・AI展開データなし','#b45309');
    }
