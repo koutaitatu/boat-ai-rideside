@@ -2411,6 +2411,171 @@ async def apify_odds_test_page():
     )
 
 
+
+# One-time server-side Apify audit schedule for the requested Karatsu 1R.
+_APIFY_AUDIT_SCHEDULE_DATE = "20261214"
+_APIFY_AUDIT_SCHEDULE_TIME = "08:30"
+_APIFY_AUDIT_SCHEDULE_VENUE = 23
+_APIFY_AUDIT_SCHEDULE_RACE = 1
+_apify_audit_schedule_task = None
+_apify_audit_schedule_status = {
+    "state": "scheduled", "date": _APIFY_AUDIT_SCHEDULE_DATE,
+    "venue": _APIFY_AUDIT_SCHEDULE_VENUE, "race_no": _APIFY_AUDIT_SCHEDULE_RACE,
+    "scheduled_at": "2026-12-14T08:30:00+09:00", "executed_at": None,
+    "error": None, "result": None,
+}
+
+
+def _save_apify_audit_run(race_date: str, venue: int, race_no: int, status: str, payload: dict):
+    """Persist the isolated Apify audit report; never touches live odds or purchase tables."""
+    if not getattr(provider, "_db_available", False):
+        raise RuntimeError("永続DBが利用できません")
+    with provider._db_connect() as db:
+        db.execute("""
+            CREATE TABLE IF NOT EXISTS apify_ai_audit_runs (
+                race_date TEXT NOT NULL, venue_code TEXT NOT NULL, race_no INTEGER NOT NULL,
+                status TEXT NOT NULL, payload_json TEXT NOT NULL, executed_at TEXT NOT NULL,
+                PRIMARY KEY (race_date, venue_code, race_no)
+            )
+        """)
+        db.execute("""
+            INSERT INTO apify_ai_audit_runs
+            (race_date, venue_code, race_no, status, payload_json, executed_at)
+            VALUES (?, ?, ?, ?, ?, ?)
+            ON CONFLICT (race_date, venue_code, race_no) DO UPDATE SET
+            status=excluded.status, payload_json=excluded.payload_json, executed_at=excluded.executed_at
+        """, (race_date, f"{venue:02d}", race_no, status,
+              json.dumps(payload, ensure_ascii=False), datetime.now(ZoneInfo("Asia/Tokyo")).isoformat(timespec="seconds")))
+
+
+async def _execute_scheduled_apify_ai_audit(race_date: str, venue: int, race_no: int):
+    api_token = os.getenv("APIFY_API_TOKEN", "").strip()
+    if not api_token:
+        raise RuntimeError("RenderのAPIFY_API_TOKENが未設定です")
+    actor_id = os.getenv("APIFY_ACTOR_ID", "jpopendata~japan-boat-race").strip()
+    actor_input = {
+        "mode": "odds", "date": f"{race_date[:4]}-{race_date[4:6]}-{race_date[6:8]}",
+        "stadium": f"{venue:02d}", "raceNo": race_no, "maxItems": 1, "maxApiRequests": 5,
+    }
+    import httpx
+    async with httpx.AsyncClient(timeout=240.0, follow_redirects=True) as client:
+        response = await client.post(
+            f"https://api.apify.com/v2/acts/{actor_id}/run-sync-get-dataset-items",
+            headers={"Authorization": f"Bearer {api_token}", "Accept": "application/json"},
+            json=actor_input,
+        )
+        response.raise_for_status()
+        dataset = response.json()
+    if not isinstance(dataset, list) or len(dataset) != 1:
+        raise RuntimeError("Apifyの返却件数が1件ではありません")
+    odds = _normalize_apify_trifecta_odds(
+        dataset[0], expected_date=race_date, expected_venue=venue, expected_race=race_no
+    )
+    audit = await asyncio.to_thread(provider.get_prediction_audit, 288, race_date)
+    prediction = next((
+        item for item in (audit.get("items") or [])
+        if str(item.get("venue_code") or "").zfill(2) == f"{venue:02d}"
+        and int(item.get("race_no") or 0) == race_no
+    ), None)
+    tickets = []
+    if prediction:
+        for raw in (prediction.get("predicted_tickets") or []):
+            value = raw.get("ticket") if isinstance(raw, dict) else raw
+            ticket = str(value or "").replace("－", "-").replace("−", "-").replace(" ", "")
+            if re.fullmatch(r"[1-6]-[1-6]-[1-6]", ticket) and len(set(ticket.split("-"))) == 3 and ticket not in tickets:
+                tickets.append(ticket)
+    rows = [{"ticket": t, "odds": odds.get(t), "available": t in odds} for t in tickets]
+    available = [x["odds"] for x in rows if x["available"]]
+    actual = prediction.get("actual_order") if prediction else None
+    winner = "-".join(str(int(x)) for x in actual[:3]) if isinstance(actual, list) and len(actual) >= 3 else None
+    return {
+        "date": race_date, "venue": venue, "race_no": race_no,
+        "priced_ticket_count": len(odds), "expected_odds_count": 120,
+        "prediction_found": bool(prediction), "ai_ticket_count": len(tickets),
+        "matched_count": len(available), "missing_count": len(tickets) - len(available),
+        "rows": rows, "summary": {
+            "min_odds": min(available) if available else None,
+            "max_odds": max(available) if available else None,
+            "average_odds": round(sum(available) / len(available), 2) if available else None,
+        },
+        "winning_ticket": winner, "winning_ticket_odds": odds.get(winner) if winner else None,
+        "preview_only": True, "saved_to_live_odds": False,
+        "note": "自動取得したApify 120点と保存済みAI買い目の照合結果。通常オッズ・資金配分・購入記録には反映していません。",
+    }
+
+
+async def _apify_audit_schedule_worker():
+    target = datetime(2026, 12, 14, 8, 30, tzinfo=ZoneInfo("Asia/Tokyo"))
+    now = datetime.now(ZoneInfo("Asia/Tokyo"))
+    if now.date() != target.date():
+        _apify_audit_schedule_status.update({"state": "not_scheduled_today", "error": "対象日を過ぎています"})
+        return
+    if now < target:
+        _apify_audit_schedule_status["state"] = "waiting"
+        await asyncio.sleep((target - now).total_seconds())
+    if _apify_audit_schedule_status.get("state") == "completed":
+        return
+    _apify_audit_schedule_status.update({"state": "running", "error": None})
+    try:
+        result = await _execute_scheduled_apify_ai_audit(
+            _APIFY_AUDIT_SCHEDULE_DATE, _APIFY_AUDIT_SCHEDULE_VENUE, _APIFY_AUDIT_SCHEDULE_RACE
+        )
+        run_state = "completed" if result.get("priced_ticket_count") == 120 else "incomplete"
+        executed_at = datetime.now(ZoneInfo("Asia/Tokyo")).isoformat(timespec="seconds")
+        _save_apify_audit_run(_APIFY_AUDIT_SCHEDULE_DATE, _APIFY_AUDIT_SCHEDULE_VENUE,
+                              _APIFY_AUDIT_SCHEDULE_RACE, run_state, result)
+        _apify_audit_schedule_status.update({"state": run_state, "executed_at": executed_at, "result": result})
+        logger.info("SCHEDULED_APIFY_AI_AUDIT_FINISHED date=%s venue=%s race=%s count=%s",
+                    _APIFY_AUDIT_SCHEDULE_DATE, _APIFY_AUDIT_SCHEDULE_VENUE,
+                    _APIFY_AUDIT_SCHEDULE_RACE, result.get("priced_ticket_count"))
+    except Exception as exc:
+        message = f"{type(exc).__name__}: {str(exc)[:300]}"
+        _apify_audit_schedule_status.update({
+            "state": "failed", "executed_at": datetime.now(ZoneInfo("Asia/Tokyo")).isoformat(timespec="seconds"),
+            "error": message,
+        })
+        logger.exception("SCHEDULED_APIFY_AI_AUDIT_FAILED")
+
+
+@app.on_event("startup")
+async def start_apify_audit_schedule_worker():
+    global _apify_audit_schedule_task
+    today = datetime.now(ZoneInfo("Asia/Tokyo")).strftime("%Y%m%d")
+    if today == _APIFY_AUDIT_SCHEDULE_DATE and (_apify_audit_schedule_task is None or _apify_audit_schedule_task.done()):
+        _apify_audit_schedule_task = asyncio.create_task(_apify_audit_schedule_worker())
+
+
+@app.on_event("shutdown")
+async def stop_apify_audit_schedule_worker():
+    global _apify_audit_schedule_task
+    if _apify_audit_schedule_task and not _apify_audit_schedule_task.done():
+        _apify_audit_schedule_task.cancel()
+        try:
+            await _apify_audit_schedule_task
+        except asyncio.CancelledError:
+            pass
+    _apify_audit_schedule_task = None
+
+
+@app.get("/api/odds/apify-audit/scheduled")
+def get_scheduled_apify_audit(date: str = Query(default="20261214"), venue: int = Query(default=23), race_no: int = Query(default=1)):
+    if not re.fullmatch(r"\\d{8}", str(date)) or venue not in range(1, 25) or race_no not in range(1, 13):
+        raise HTTPException(status_code=422, detail="日付・競艇場・レース番号が正しくありません。")
+    if getattr(provider, "_db_available", False):
+        try:
+            with provider._db_connect() as db:
+                db.row_factory = sqlite3.Row
+                row = db.execute(
+                    "SELECT status, payload_json, executed_at FROM apify_ai_audit_runs WHERE race_date=? AND venue_code=? AND race_no=?",
+                    (date, f"{venue:02d}", race_no),
+                ).fetchone()
+            if row:
+                return {"state": row["status"], "date": date, "venue": venue, "race_no": race_no,
+                        "executed_at": row["executed_at"], "result": json.loads(row["payload_json"])}
+        except Exception:
+            pass
+    return _apify_audit_schedule_status
+
 @app.post("/api/odds/apify-audit")
 async def audit_apify_odds(request: Request):
     """Fetch Apify's 120 trifecta odds and compare them with saved AI tickets without saving odds."""
