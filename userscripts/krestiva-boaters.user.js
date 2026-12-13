@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         KRESTIVA AI - BOATERS Auto Sync
 // @namespace    https://boat-ai-rideside.onrender.com/
-// @version      1.1.0
+// @version      1.2.0
 // @description  BOATERSの3連単オッズと連対率だけをKRESTIVA AIへ自動連携
 // @match        https://boaters-boatrace.com/race/*/*/*R*
 // @match        https://www.boaters-boatrace.com/race/*/*/*R*
@@ -16,7 +16,7 @@
 
   var path = location.pathname;
   var oddsPage = /\/odds\/?$/.test(path);
-  var raceMatch = path.match(/^\/race\/([^/]+)\/(\d{4})-(\d{2})-(\d{2})\/(\d{1,2})R\/?$/);
+  var raceMatch = path.match(/\/([^/]+)\/(\d{4})-(\d{2})-(\d{2})\/(\d{1,2})R(?:\/|$)/);
 
   // Odds: reuse the already-tested v46 120-combination capture and sender.
   if (oddsPage) {
@@ -80,6 +80,33 @@
         if (Object.keys(item).length > 1) output.push(item);
       });
     });
+    // BOATERS may render this statistics grid with divs instead of table/tr elements.
+    // Fallback: read compact visible row containers containing boat number and percentage cells.
+    if (output.length < 6) {
+      var rowNodes = Array.prototype.slice.call(document.querySelectorAll('tr,[role="row"],li,section,article,div'));
+      var candidates = [];
+      rowNodes.forEach(function(node) {
+        var rawText = (node.innerText || node.textContent || '').replace(/\\s+/g, ' ').trim();
+        if (!rawText || rawText.length > 260 || !/^([1-6])\\s+/.test(rawText)) return;
+        var nums = Array.from(rawText.matchAll(/(\\d+(?:\\.\\d+)?)\\s*%/g)).map(function(m) { return Number(m[1]); });
+        if (nums.length < 4) return;
+        var boat = Number(rawText.match(/^([1-6])\\s+/)[1]);
+        candidates.push({boat:boat, nums:nums, node:node});
+      });
+      // Prefer the most compact matching row for each boat to avoid parent/container duplicates.
+      var best = {};
+      candidates.forEach(function(c) {
+        if (!best[c.boat] || c.node.querySelectorAll('*').length < best[c.boat].node.querySelectorAll('*').length) best[c.boat] = c;
+      });
+      Object.keys(best).forEach(function(key) {
+        var c = best[key], item = {boat:c.boat};
+        // Column order on BOATERS: AI3連対率, 3連対率, 1着率, 2着率, 3着率.
+        ['ai_top3','top3','first','second','third'].forEach(function(field,index) {
+          if (c.nums[index] !== undefined && c.nums[index] >= 0 && c.nums[index] <= 100) item[field] = c.nums[index];
+        });
+        if (Object.keys(item).length > 1) output.push(item);
+      });
+    }
     var byBoat = {};
     output.forEach(function(item) {
       if (!byBoat[item.boat]) byBoat[item.boat] = item;
