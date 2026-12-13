@@ -3323,7 +3323,7 @@ function switchMainTab(name){
     },0);
     oddsAutoRefreshTimer=setInterval(()=>{
       if(document.querySelector('[data-panel="odds"]')?.hidden===false)loadOdds(true);
-    },30000);
+    },15000);
   }else if(name==="funds"){
     // Carry the currently selected race context into the funding form on every tab entry.
     // The race tab is the source of truth for date, venue and race number.
