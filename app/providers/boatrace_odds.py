@@ -621,7 +621,13 @@ async def fetch_candidate_trifecta_odds(
             stadium_no, race_no, heads, min(timeout, 8.0), boaters_diagnostics, full_market=full_market
         )
         if boaters_result and boaters_result.get("odds"):
-            return boaters_result
+            if not full_market or len(boaters_result["odds"]) == 120:
+                return boaters_result
+            boaters_diagnostics.append({
+                "source": "BOATERS 3連単",
+                "status": "incomplete",
+                "detail": f"120点中{len(boaters_result['odds'])}点のため全市場データとして不採用",
+            })
     else:
         boaters_diagnostics.append({"source": "BOATERS 3連単", "status": "skipped", "detail": "サーバー側バックグラウンド監視ではSafariセッションを使えないため、BOATERSへの直接アクセスを省略"})
 
@@ -635,8 +641,10 @@ async def fetch_candidate_trifecta_odds(
                 response.raise_for_status()
                 all_odds = parse_trifecta_odds_html(response.text)
             selected = {ticket: all_odds[ticket] for ticket in candidates if ticket in all_odds}
-            if selected:
+            if selected and (not full_market or len(selected) == 120):
                 fetched_at = now.isoformat(timespec="seconds")
+            elif selected:
+                official_error = f"3連単オッズ不足: {len(selected)}/120点"
                 return {
                     "venue": f"{stadium_no:02d}",
                     "race_no": race_no,
@@ -681,6 +689,11 @@ async def fetch_candidate_trifecta_odds(
                 f"{source_name}: {item.get('status')} {item.get('detail', '')}"
             )
         if fallback and fallback.get("odds"):
+            if full_market and len(fallback["odds"]) != 120:
+                fallback_diagnostics.append(
+                    f"{source_name}: 不完全な全市場データ {len(fallback['odds'])}/120点のため不採用"
+                )
+                continue
             fallback["official_source_error"] = official_error
             fallback["warning"] = (
                 str(fallback.get("warning") or "")
