@@ -2656,6 +2656,46 @@ body .wrap :is(button,input,select,textarea,[role="button"]):focus-visible{
  }
 }
 
+
+/* Apify AI audit panel: restore readable light card over dark cockpit theme */
+#apifyAuditPanel{
+ background:#f8faff!important;color:#172033!important;border:1px solid #b9cbe2!important;
+ box-shadow:0 2px 8px rgba(15,23,42,.12)!important;
+}
+#apifyAuditPanel :is(strong,b,h1,h2,h3,p,label,small,span,div){
+ color:#172033!important;-webkit-text-fill-color:#172033!important;opacity:1!important;
+}
+#apifyAuditPanel p{color:#475569!important;-webkit-text-fill-color:#475569!important;line-height:1.65!important}
+#apifyAuditPanel label{color:#334155!important;-webkit-text-fill-color:#334155!important;font-weight:750!important}
+#apifyAuditPanel input{
+ display:block!important;box-sizing:border-box!important;width:100%!important;min-width:0!important;
+ min-height:48px!important;padding:10px 11px!important;margin-top:5px!important;
+ background:#fff!important;color:#172033!important;-webkit-text-fill-color:#172033!important;
+ border:1px solid #aab9cc!important;border-radius:10px!important;font-size:16px!important;
+}
+#apifyAuditPanel input::placeholder{color:#64748b!important;-webkit-text-fill-color:#64748b!important;opacity:1!important}
+#apifyAuditPanel > div[style*="grid-template-columns:1.3fr"]{
+ display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:8px!important;
+}
+#apifyAuditPanel > div[style*="grid-template-columns:1.3fr"] label:first-child{grid-column:1/-1!important}
+#apifyAuditPanel button{
+ width:100%!important;min-height:50px!important;margin-top:10px!important;
+ background:linear-gradient(180deg,#245f9e,#173f6b)!important;color:#fff!important;
+ -webkit-text-fill-color:#fff!important;border:1px solid #174875!important;border-radius:11px!important;
+ font-weight:800!important;white-space:normal!important;line-height:1.4!important;
+}
+#apifyAuditPanel #apifyAuditStatus{color:#334155!important;-webkit-text-fill-color:#334155!important;font-weight:700!important}
+#apifyAuditPanel #apifyAuditSummary > div{
+ min-width:0!important;background:#fff!important;border:1px solid #dbe3ef!important;border-radius:10px!important;
+}
+#apifyAuditPanel #apifyAuditSummary small{color:#64748b!important;-webkit-text-fill-color:#64748b!important}
+#apifyAuditPanel #apifyAuditRows{color:#172033!important}
+@media(max-width:420px){
+ #apifyAuditPanel{padding:12px!important}
+ #apifyAuditPanel > div[style*="grid-template-columns:1.3fr"]{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+ #apifyAuditPanel input{font-size:16px!important;padding:9px!important}
+}
+
 </style></head>
 <body><div id="appBootOverlay" role="status" aria-live="polite"><div class="boot-card"><div class="boot-mark">KRESTIVA AI</div><div class="boot-spinner" aria-hidden="true"></div><div id="appBootMessage" class="boot-message">画面を準備しています。レース情報を読み込んでいます…</div></div></div><script>
 /* Independent startup failsafe: this runs before the main application script. */
