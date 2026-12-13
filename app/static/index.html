@@ -5643,6 +5643,11 @@ async function analyzeCore(skipDataRefresh=false){
 }
 
 async function analyze(){
+ // Both AI-create buttons should bring the user directly to the live progress panel.
+ const progressPanel=document.getElementById('aiCreateProgressPanel');
+ if(progressPanel){
+  progressPanel.scrollIntoView({behavior:'smooth',block:'start'});
+ }
  const button=document.getElementById('createAiPredictionButton');
  if(button?.disabled)return;
  const original=button?.textContent||'KRESTIVA AI予想を作成';
