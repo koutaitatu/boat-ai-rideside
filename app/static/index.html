@@ -3357,6 +3357,7 @@ function loadKrestivaSettings(){const v=readKrestivaSettings();const set=(id,val
 function saveKrestivaSettings(){const num=(id,fallback,min)=>{const n=Number(document.getElementById(id)?.value);return Number.isFinite(n)&&n>=min?n:fallback};const value={raceBudget:Math.floor(num('settingRaceBudget',5000,100)/100)*100,dailyBudget:Math.floor(num('settingDailyBudget',50000,0)/1000)*1000,combinedTarget:num('settingCombinedTarget',2,0.1),oddsTiming:document.getElementById('settingOddsTiming')?.value==='10'?'10':'5',autoOdds:Boolean(document.getElementById('settingAutoOdds')?.checked),autoSave:Boolean(document.getElementById('settingAutoSave')?.checked)};try{localStorage.setItem(KRESTIVA_SETTINGS_KEY,JSON.stringify(value));const target=document.getElementById('target');if(target)target.value=String(value.combinedTarget);const fund=document.getElementById('fundBudget');if(fund&&!Number(fund.value))fund.value=String(value.raceBudget);const memo=document.getElementById('oddsMemoBudget');if(memo&&!Number(memo.value))memo.value=String(value.raceBudget);const status=document.getElementById('settingsSaveStatus');if(status)status.textContent='設定を保存しました。基本予算・合成オッズ目標を対応画面に反映しました。自動確認・自動保存の切替は設定値として保存されます（既存の処理動作は変更しません）。'}catch(error){const status=document.getElementById('settingsSaveStatus');if(status)status.textContent='保存できませんでした：'+(error?.message||String(error))}}
 function resetKrestivaSettings(){try{localStorage.removeItem(KRESTIVA_SETTINGS_KEY)}catch(_){}loadKrestivaSettings();const status=document.getElementById('settingsSaveStatus');if(status)status.textContent='初期値に戻しました。必要なら「設定を保存」を押してください。'}
 function switchMainTab(name){
+  const previousTab=switchMainTab.lastTab||null;
   document.querySelectorAll(".main-tab").forEach(button=>button.classList.toggle("active",button.dataset.tab===name));
   document.querySelectorAll("[data-panel]").forEach(panel=>{panel.hidden=panel.dataset.panel!==name});
   if(oddsAutoRefreshTimer){clearInterval(oddsAutoRefreshTimer);oddsAutoRefreshTimer=null;}
@@ -3434,6 +3435,36 @@ function switchMainTab(name){
     fundOddsRefreshTimer=setInterval(refreshFundOdds,30000);
   }
   window.scrollTo({top:0,behavior:"smooth"});
+  switchMainTab.lastTab=name;
+  // When returning from the odds screen, automatically fetch the just-imported
+  // Safari/BOATERS snapshot and reflect it in the AI screen.
+  if(name==="ai"&&previousTab==="odds"){
+    setTimeout(()=>{
+      if(document.querySelector('[data-panel="ai"]')?.hidden===false){
+        autoRefreshOddsOnAiEntry().catch(error=>{
+          const button=document.getElementById("aiQuickRefreshOddsButton");
+          if(button)button.textContent="オッズ未取得・再確認";
+          const status=document.getElementById("oddsStatus");
+          if(status)status.textContent="AI画面へ戻った後の自動反映に失敗しました："+(error?.message||String(error))+"。オッズを確認してから使用してください。";
+        });
+      }
+    },80);
+  }
+}
+switchMainTab.lastTab=null;
+async function autoRefreshOddsOnAiEntry(){
+ const button=document.getElementById("aiQuickRefreshOddsButton");
+ if(button){button.disabled=true;button.textContent="最新オッズ自動反映中…";}
+ const status=document.getElementById("oddsStatus");
+ if(status)status.textContent="オッズ画面から戻りました。Safariで受信した最新オッズを自動確認しています…";
+ try{
+  const ok=await autoLoadOddsWithRetry();
+  if(button)button.textContent=ok?"最新オッズ反映済み ✓":"オッズ未取得・再確認";
+  if(status&&!ok)status.textContent="最新オッズを自動確認しましたが、有効な受信データがありません。BOATERSで対象レースのオッズを再取得してください。";
+  return ok;
+ }finally{
+  if(button)button.disabled=false;
+ }
 }
 let racePage=1;
 const racesPerPage=3;
