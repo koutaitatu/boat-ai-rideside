@@ -2289,6 +2289,7 @@ def odds_history_analysis(
                 ORDER BY captured_at ASC, id ASC
             """, (race_date, f"{venue_no:02d}", race_no)).fetchall()
         snapshots = []
+        phase_odds = {}
         previous = None
         for row in rows:
             payload = json.loads(row[2] or "{}")
@@ -2311,10 +2312,15 @@ def odds_history_analysis(
                             "ticket": ticket, "before": before, "after": after,
                             "change_pct": round((after / before - 1) * 100, 1),
                         })
+            target_minutes = payload.get("capture_target_minutes")
+            if target_minutes in (10, 5) and clean:
+                phase_odds[int(target_minutes)] = {
+                    "captured_at": row[0], "source": row[3], "odds": clean,
+                }
             snapshots.append({
                 "captured_at": row[0],
                 "phase": row[1],
-                "capture_target_minutes": payload.get("capture_target_minutes"),
+                "capture_target_minutes": target_minutes,
                 "seconds_before_deadline": payload.get("seconds_before_deadline"),
                 "source": row[3],
                 "odds_count": len(clean),
@@ -2324,10 +2330,30 @@ def odds_history_analysis(
             })
             if clean:
                 previous = clean
+        t10 = phase_odds.get(10)
+        t5 = phase_odds.get(5)
+        t10_to_t5 = None
+        if t10 and t5:
+            movement = []
+            for ticket in set(t10["odds"]).intersection(t5["odds"]):
+                before, after = t10["odds"][ticket], t5["odds"][ticket]
+                if before > 0:
+                    movement.append({
+                        "ticket": ticket, "t10_odds": before, "t5_odds": after,
+                        "change_pct": round((after / before - 1) * 100, 1),
+                    })
+            t10_to_t5 = {
+                "t10_captured_at": t10["captured_at"], "t5_captured_at": t5["captured_at"],
+                "t10_source": t10["source"], "t5_source": t5["source"],
+                "compared_ticket_count": len(movement),
+                "largest_rises": sorted(movement, key=lambda x: x["change_pct"], reverse=True)[:5],
+                "largest_drops": sorted(movement, key=lambda x: x["change_pct"])[:5],
+            }
         return {
             "date": race_date, "venue": f"{venue_no:02d}", "race_no": race_no,
             "snapshot_count": len(snapshots), "snapshots": snapshots,
-            "note": "保存された実測スナップショット間の比較です。欠損オッズ・未取得時刻は補完していません。変化率は直前の保存済みスナップショットとの比較です。",
+            "t10_to_t5": t10_to_t5,
+            "note": "保存された実測スナップショット間の比較です。T-10分とT-5分の両方がある場合は同一買い目の変化率も比較します。欠損オッズ・未取得時刻は補完していません。",
         }
     except HTTPException:
         raise
