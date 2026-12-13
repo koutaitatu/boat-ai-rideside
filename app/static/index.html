@@ -2362,6 +2362,23 @@ section[data-panel="analysis"] .analysis-chart-card .muted{
 }
 </style></head>
 <body><div id="appBootOverlay" role="status" aria-live="polite"><div class="boot-card"><div class="boot-mark">KRESTIVA AI</div><div class="boot-spinner" aria-hidden="true"></div><div id="appBootMessage" class="boot-message">画面を準備しています。レース情報を読み込んでいます…</div></div></div><script>
+/* Independent startup failsafe: this runs before the main application script. */
+(function(){
+  var released=false;
+  function releaseBoot(){
+    if(released)return;
+    var overlay=document.getElementById('appBootOverlay');
+    if(!overlay)return;
+    released=true;
+    var label=document.getElementById('appBootMessage');
+    if(label)label.textContent='起動処理に時間がかかっています。画面を表示します…';
+    overlay.classList.add('done');
+    setTimeout(function(){if(overlay.parentNode)overlay.parentNode.removeChild(overlay);},350);
+  }
+  window.addEventListener('load',function(){setTimeout(releaseBoot,10000);},{once:true});
+  setTimeout(releaseBoot,15000);
+})();
+</script><script>
 /* Independent boot failsafe: the app must remain usable if startup data requests stall. */
 (function(){
   var fallbackTimer=setTimeout(function(){
