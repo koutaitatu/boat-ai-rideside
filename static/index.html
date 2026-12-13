@@ -2859,6 +2859,29 @@ body .wrap :is(button,input,select,textarea,[role="button"]):focus-visible{
  <div id="aiVirtualHitStatus" style="margin-top:9px;padding:10px;border-radius:9px;background:#eef2f7;color:#172033;font-weight:800">AI予想・確定結果を照合します。</div>
  <div id="aiVirtualTorigamiStatus" style="margin-top:7px;color:#334155;font-size:13px;font-weight:700">トリガミ判定：結果照合待ち</div>
 </section>
+<section id="apifyAuditPanel" style="margin:12px 0 14px;padding:14px;border:1px solid #b9cbe2;border-radius:14px;background:#f8faff;color:#172033">
+ <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
+  <strong style="font-size:16px;color:#172033">Apify 120点・AI買い目照合</strong>
+  <span style="font-size:11px;color:#64748b">検証専用／保存なし</span>
+ </div>
+ <p style="margin:6px 0 10px;color:#475569;font-size:12px;line-height:1.6">Apifyの3連単120点を取得し、このレースの保存済みAI買い目と照合します。通常オッズ・資金配分・購入記録には反映しません。</p>
+ <label for="apifyAuditToken" style="display:block;margin:8px 0 4px;font-size:12px;font-weight:700;color:#334155">Apify照合用トークン</label>
+ <input id="apifyAuditToken" type="password" autocomplete="off" placeholder="実行時のみ入力（保存しません）" style="box-sizing:border-box;width:100%;padding:11px;border:1px solid #cbd5e1;border-radius:9px;background:#fff;color:#172033">
+ <div style="display:grid;grid-template-columns:1.3fr 1fr .7fr;gap:7px;margin-top:9px">
+  <label style="font-size:11px;color:#475569">日付<input id="apifyAuditDate" type="date" style="display:block;box-sizing:border-box;width:100%;min-width:0;padding:10px 5px;margin-top:4px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;color:#172033"></label>
+  <label style="font-size:11px;color:#475569">競艇場<input id="apifyAuditVenue" type="number" min="1" max="24" inputmode="numeric" style="display:block;box-sizing:border-box;width:100%;min-width:0;padding:10px 5px;margin-top:4px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;color:#172033"></label>
+  <label style="font-size:11px;color:#475569">R<input id="apifyAuditRace" type="number" min="1" max="12" inputmode="numeric" style="display:block;box-sizing:border-box;width:100%;min-width:0;padding:10px 5px;margin-top:4px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;color:#172033"></label>
+ </div>
+ <button type="button" id="apifyAuditRunButton" class="secondary" onclick="runApifyAiAudit()" style="width:100%;margin-top:10px">Apify取得・AI買い目と照合</button>
+ <p id="apifyAuditStatus" role="status" style="margin:9px 0 0;color:#475569;font-size:12px;line-height:1.6">実行するとApifyから最新の対象データを取得します。</p>
+ <div id="apifyAuditSummary" hidden style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin-top:10px">
+  <div style="padding:9px;background:#fff;border:1px solid #dbe3ef;border-radius:9px"><small style="color:#64748b">AI買い目照合</small><strong id="apifyAuditMatched" style="display:block;font-size:18px;color:#172033">—</strong></div>
+  <div style="padding:9px;background:#fff;border:1px solid #dbe3ef;border-radius:9px"><small style="color:#64748b">最低／最高オッズ</small><strong id="apifyAuditRange" style="display:block;font-size:16px;color:#172033">—</strong></div>
+  <div style="padding:9px;background:#fff;border:1px solid #dbe3ef;border-radius:9px"><small style="color:#64748b">平均オッズ</small><strong id="apifyAuditAverage" style="display:block;font-size:18px;color:#172033">—</strong></div>
+  <div style="padding:9px;background:#fff;border:1px solid #dbe3ef;border-radius:9px"><small style="color:#64748b">確定着順の買い目</small><strong id="apifyAuditWinner" style="display:block;font-size:16px;color:#172033">未確定</strong></div>
+ </div>
+ <div id="apifyAuditRows" style="margin-top:9px"></div>
+</section>
 <section id="oddsMovementPanel" style="margin-top:14px;padding:14px;border:1px solid #d7e0ed;border-radius:14px;background:#f8faff">
  <h3 style="margin:0 0 6px;color:#f4d58b!important;font-size:19px">オッズ変動分析</h3>
  <p class="muted" style="margin:0 0 10px;color:#e2eaf5!important;opacity:1!important;line-height:1.65">保存済みのオッズ履歴を時系列で比較します。T-10分・T-5分の取得があれば取得時刻と変化率を表示します。</p>
@@ -5419,6 +5442,67 @@ async function loadAiVirtualCheck(){
   if(status)status.textContent='検証データを取得できません：'+(error?.message||String(error));
   if(hitNode)hitNode.textContent='未検証。結果や払戻が確認できるまで数値は表示しません。';
   return false;
+ }
+}
+function syncApifyAuditRaceFields(){
+ const date=(document.getElementById('raceDate')?.value||localDateString()).replaceAll('/','-');
+ const venue=document.getElementById('venue')?.value||'';
+ const race=document.getElementById('race')?.value||'';
+ const dateNode=document.getElementById('apifyAuditDate');
+ const venueNode=document.getElementById('apifyAuditVenue');
+ const raceNode=document.getElementById('apifyAuditRace');
+ if(dateNode&&/^\d{4}-\d{2}-\d{2}$/.test(date))dateNode.value=date;
+ if(venueNode&&Number(venue)>=1&&Number(venue)<=24)venueNode.value=String(Number(venue));
+ if(raceNode&&Number(race)>=1&&Number(race)<=12)raceNode.value=String(Number(race));
+}
+async function runApifyAiAudit(){
+ const button=document.getElementById('apifyAuditRunButton');
+ const status=document.getElementById('apifyAuditStatus');
+ const tokenNode=document.getElementById('apifyAuditToken');
+ const summary=document.getElementById('apifyAuditSummary');
+ const rowsNode=document.getElementById('apifyAuditRows');
+ const token=String(tokenNode?.value||'').trim();
+ const date=String(document.getElementById('apifyAuditDate')?.value||'').replaceAll('-','');
+ const venue=Number(document.getElementById('apifyAuditVenue')?.value||0);
+ const race=Number(document.getElementById('apifyAuditRace')?.value||0);
+ if(!token){if(status)status.textContent='Apify照合用トークンを入力してください。';return false;}
+ if(!/^\d{8}$/.test(date)||venue<1||venue>24||race<1||race>12){if(status)status.textContent='日付・競艇場・レース番号を確認してください。';return false;}
+ if(button){button.disabled=true;button.textContent='Apify取得中…';}
+ if(summary)summary.hidden=true;
+ if(rowsNode)rowsNode.replaceChildren();
+ if(status)status.textContent='Apifyから120点を取得しています。数分かかる場合があります…';
+ try{
+  const response=await fetch('/api/odds/apify-audit',{method:'POST',headers:{'Content-Type':'application/json','x-apify-import-token':token},body:JSON.stringify({date,venue,race_no:race}),cache:'no-store'});
+  const data=await response.json();
+  if(!response.ok)throw new Error(data.detail||'Apify照合に失敗しました。');
+  if(Number(data.priced_ticket_count)!==120)throw new Error('120点が揃っていません（'+Number(data.priced_ticket_count||0)+'/120）。照合結果は使用しないでください。');
+  if(!data.prediction_found){
+   if(status)status.textContent='Apify 120/120点取得済み。ただし、このレースの保存済みAI予想がありません。オッズは保存していません。';
+   return false;
+  }
+  const fmt=value=>Number.isFinite(Number(value))?Number(value).toFixed(1)+'倍':'—';
+  const matched=Number(data.matched_count||0),total=Number(data.ai_ticket_count||0),stats=data.summary||{};
+  if(summary)summary.hidden=false;
+  const set=(id,value)=>{const node=document.getElementById(id);if(node)node.textContent=value;};
+  set('apifyAuditMatched',matched+'/'+total+'点');
+  set('apifyAuditRange',stats.min_odds==null?'—':fmt(stats.min_odds)+' / '+fmt(stats.max_odds));
+  set('apifyAuditAverage',stats.average_odds==null?'—':fmt(stats.average_odds));
+  set('apifyAuditWinner',data.winning_ticket?(data.winning_ticket+'｜'+fmt(data.winning_ticket_odds)):'未確定');
+  (Array.isArray(data.rows)?data.rows:[]).forEach(item=>{
+   const row=document.createElement('div');
+   row.style.cssText='display:flex;justify-content:space-between;gap:10px;padding:9px 10px;margin-top:5px;background:#fff;border:1px solid #dbe3ef;border-radius:8px;color:#172033;font-size:13px';
+   const ticket=document.createElement('strong');ticket.textContent=String(item.ticket||'');
+   const odd=document.createElement('span');odd.style.fontWeight='800';odd.textContent=item.available?fmt(item.odds):'未取得';
+   row.append(ticket,odd);rowsNode?.append(row);
+  });
+  if(status)status.textContent='照合完了｜Apify '+data.priced_ticket_count+'/120点｜AI買い目 '+matched+'/'+total+'点にオッズあり｜平均 '+fmt(stats.average_odds)+'。'+(data.missing_count?'未取得 '+data.missing_count+'点。':'')+'通常オッズ・資金配分への保存なし。';
+  return true;
+ }catch(error){
+  if(status)status.textContent='照合できませんでした：'+(error?.message||String(error))+'。通常オッズ・資金配分には反映していません。';
+  return false;
+ }finally{
+  if(tokenNode)tokenNode.value='';
+  if(button){button.disabled=false;button.textContent='Apify取得・AI買い目と照合';}
  }
 }
 function renderOddsBoard(odds){
