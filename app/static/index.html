@@ -3196,7 +3196,7 @@ function bindVenuePickerInteractions(){
    venue.value=code;
    const targetRace=Number(info?.current_race)||Number(race.value)||1;
    race.value=String(targetRace);
-   closeVenuePicker();updateVenueLabel();selectRaceAndLoad(targetRace,'boats');
+   closeVenuePicker();updateVenueLabel();selectRaceAndLoad(targetRace,'odds');
   }
  },false);
  modal.addEventListener('click',event=>{if(event.target===modal)closeVenuePicker()});
