@@ -513,8 +513,20 @@
           }).catch(function(e){finish("KRESTIVA AI：最新オッズ送信失敗 "+e.message,true,e);});
         }catch(e){
           var elapsed=Math.floor((Date.now()-started)/1000);
-          badge.textContent="KRESTIVA AI：120点の解析待ち（"+elapsed+"秒）／"+String(e&&e.message||e).slice(0,110);
-          if(Date.now()-started>8000)finish("KRESTIVA AI：表示中の画面の解析失敗 "+String(e&&e.message||e).slice(0,140),true,e);
+          var numericButtons=Array.prototype.filter.call(document.querySelectorAll("button"),function(x){
+            return /^\\d+(?:\\.\\d+)?$/.test((x.textContent||"").replace(/,/g,"").replace(/倍/g,"").trim());
+          }).length;
+          var numericLeaves=Array.prototype.filter.call(document.querySelectorAll("body *"),function(x){
+            if(x.children.length)return false;
+            var t=(x.textContent||"").replace(/,/g,"").replace(/倍/g,"").trim();
+            return /^\\d+(?:\\.\\d+)?$/.test(t)&&Number(t)>=1;
+          }).length;
+          var detail="DOM診断 Chakra="+document.querySelectorAll("div.chakra-stack.css-130bjmo").length+
+            " / 数字button="+numericButtons+" / 数字leaf="+numericLeaves+
+            " / table="+document.querySelectorAll("table").length+" / td="+document.querySelectorAll("td").length;
+          var reason=String(e&&e.message||e).slice(0,85);
+          badge.textContent="KRESTIVA AI：120点解析失敗（"+elapsed+"秒）／"+reason+"／"+detail;
+          if(Date.now()-started>8000)finish("KRESTIVA AI：オッズ表を解析できません："+reason+"／"+detail,true,new Error(reason+"／"+detail));
         }
       }
       checkCurrentPage();
@@ -534,17 +546,7 @@
         if(!window.__boatAiOddsTimer)window.__boatAiOddsTimer=setInterval(function(){pollFreshPage();},30000);
         badge.textContent="KRESTIVA AI：最新120/120点を自動保存しました。Safariの戻るボタンでオッズ画面へ戻ってください。";
       },function(error){
-        // Show one live DOM diagnostic after the first failed attempt.
-        // Do not create diagnostic textareas repeatedly inside the 180ms polling loop.
-        if(!document.getElementById("krestiva-odds-diagnostic")){
-          try{extract(document,false);}catch(diagnosticError){}
-          var panels=document.querySelectorAll("textarea");
-          if(panels.length){
-            var panel=panels[panels.length-1];
-            panel.id="krestiva-odds-diagnostic";
-          }
-        }
-        var reason=String(error&&error.message||"取得失敗").slice(0,150);
+        var reason=String(error&&error.message||"取得失敗").slice(0,220);
         if(Date.now()-initialAutoRetryStarted<60000){
           badge.textContent="KRESTIVA AI：120点を取得できません。原因："+reason+"／自動再確認中";
           appLink.textContent="取得診断を確認・再試行中…";
