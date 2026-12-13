@@ -5157,10 +5157,33 @@ async function loadOdds(skipHeadSelection=false){
     }else{
       serverError=bridgeData.warning||'Safari連携に新しい有効オッズがありません。';
     }
-    // Keep the Safari return path fast: cloud providers are checked independently
-    // by the background worker and must not delay this user-facing response.
+    // Dual-source retrieval: prefer a complete fresh server snapshot when
+    // Safari has no usable import. Keep the Safari bridge as a supported fallback.
+    if(!data&&!isHistoricalOdds){
+      oddsStage='サーバーからの直接取得';
+      status.textContent='Safari保存データなし。サーバーから最新3連単オッズを直接取得しています…';
+      const serverParams=new URLSearchParams();
+      [1,2,3,4,5,6].forEach(h=>serverParams.append('heads',String(h)));
+      serverParams.set('full_market','true');
+      const serverResponse=await fetch('/api/odds/'+venue+'/'+raceNo+'?'+serverParams.toString(),{cache:'no-store'});
+      const serverData=await serverResponse.json();
+      const serverOdds=serverData.all_odds&&typeof serverData.all_odds==='object'?serverData.all_odds:(serverData.odds&&typeof serverData.odds==='object'?serverData.odds:{});
+      const serverCount=Object.keys(serverOdds).filter(ticket=>/^([1-6])-([1-6])-([1-6])$/.test(ticket)&&new Set(ticket.split('-')).size===3&&Number.isFinite(Number(serverOdds[ticket]))&&Number(serverOdds[ticket])>=1).length;
+      const serverExpected=expectedTrifectaCount(serverData.scratched_boats);
+      const serverAge=Number(serverData.age_seconds);
+      const serverClosing=serverData.odds_phase==='closing'||serverData.freshness==='closing';
+      const serverFresh=serverClosing||(serverData.freshness==='fresh'&&Number.isFinite(serverAge)&&serverAge>=0&&serverAge<=180);
+      if(serverResponse.ok&&serverData.available&&serverCount===serverExpected&&serverFresh){
+        data={...serverData,all_odds:serverOdds,odds:serverOdds,priced_ticket_count:serverCount,candidate_count:serverCount,missing_odds_count:0};
+        currentOddsFresh=!serverClosing;
+        currentOddsCapturedAt=serverData.fetched_at||serverData.captured_at||null;
+        setOddsCapturedAt(currentOddsCapturedAt,serverClosing?'締切時オッズ':'サーバー直接取得');
+      }else{
+        serverError=serverData.warning||serverData.detail||('サーバー取得点数 '+serverCount+'/'+serverExpected+'点、鮮度 '+(serverData.freshness||'不明'));
+      }
+    }
     if(!data){
-      throw new Error('Safari連携：'+(bridgeData.warning||'対象日の新しい保存済み120点がありません。BOATERSで対象日を開き、お気に入り「オッズ取込」を実行してください。')+'／サーバー自動取得はバックグラウンドで継続中です。');
+      throw new Error('サーバー自動取得・Safari連携の両方で有効な最新オッズを確認できませんでした。サーバー側理由：'+serverError+'。Safari連携は引き続き利用できます。');
     }
     // Safari import already returns the effective snapshot, including a
     // separately preserved closing snapshot. Avoid a duplicate GET on this fast path.
