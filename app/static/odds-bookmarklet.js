@@ -1,6 +1,6 @@
 (function(){
   try {
-    var BOOKMARKLET_VERSION="v30";
+    var BOOKMARKLET_VERSION="v31";
     var path=location.pathname;
     var resultMatch=path.match(/^\/race\/([^/]+)\/(\d{4})-(\d{2})-(\d{2})\/(\d{1,2})R\/race-result\/?$/);
     if(resultMatch){
@@ -457,19 +457,24 @@
         }
       }
       checkCurrentPage();
-      if(!finished)checkTimer=setInterval(checkCurrentPage,250);
+      if(!finished)checkTimer=setInterval(checkCurrentPage,180);
       setTimeout(function(){
         if(!finished)finish("KRESTIVA AI：10秒以内に最新120点を確認できません。オッズ表を表示してください。",true,new Error("最新120点を確認できませんでした"));
       },10000);
     }
 
-        sendCurrent(document).then(function(){
-      window.__boatAiOddsTimer=setInterval(function(){pollFreshPage();},30000);
-      badge.textContent="KRESTIVA AI：120/120点送信・DB保存確認済み。Safariの戻るボタンでKRESTIVA AIへ戻ってください。";
-      alert("KRESTIVA AI "+BOOKMARKLET_VERSION+"\nオッズを送信・保存しました。\n欠場艇："+((extract(document).__scratched_boats||[]).join(",")||"なし")+"\n保存完了。Safariの戻るボタンでKRESTIVA AIへ戻ってください。");
-    }).catch(function(e){
-      badge.textContent="KRESTIVA AI：送信開始できません "+e.message;
-      alert("オッズ取込失敗："+e.message);
+        // Automatically wait for all 120 odds to be present and stable, then save immediately.
+    badge.textContent="KRESTIVA AI：3連単120点の表示を確認中…確認でき次第、自動保存します。";
+    appLink.textContent="120点を自動確認・保存中…";
+    appLink.disabled=true;
+    pollFreshPage(function(){
+      if(!window.__boatAiOddsTimer)window.__boatAiOddsTimer=setInterval(function(){pollFreshPage();},30000);
+      badge.textContent="KRESTIVA AI：最新120/120点を自動保存しました。Safariの戻るボタンでオッズ画面へ戻ってください。";
+    },function(error){
+      appLink.textContent="最新120点を再取得・保存";
+      appLink.disabled=false;
+      badge.textContent="KRESTIVA AI：自動取得待機中。オッズ表の表示後に再取得できます。";
+      alert("120点を自動確認できませんでした："+(error&&error.message?error.message:"取得失敗")+"。オッズ表が表示されたら「最新120点を再取得・保存」を押してください。");
     });
   }catch(e){alert("オッズ取込エラー："+e.message);}
 })();
