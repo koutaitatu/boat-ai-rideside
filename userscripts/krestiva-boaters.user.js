@@ -1,36 +1,123 @@
 // ==UserScript==
 // @name         KRESTIVA AI - BOATERS Auto Sync
 // @namespace    https://boat-ai-rideside.onrender.com/
-// @version      1.0.1
-// @description  BOATERSの3連単オッズ・AI展開予想・連対率をKRESTIVA AIへ自動連携
-// @match        https://boaters-boatrace.com/race/*/*/*R/odds*
-// @match        https://www.boaters-boatrace.com/race/*/*/*R/odds*
-// @match        https://boaters-boatrace.com/race/*/*/*R/data*
-// @match        https://www.boaters-boatrace.com/race/*/*/*R/data*
+// @version      1.1.0
+// @description  BOATERSの3連単オッズと連対率だけをKRESTIVA AIへ自動連携
+// @match        https://boaters-boatrace.com/race/*/*/*R*
+// @match        https://www.boaters-boatrace.com/race/*/*/*R*
 // @run-at       document-idle
 // @grant        none
 // ==/UserScript==
 
 (function () {
   'use strict';
-
-  // Prevent duplicate injection if the page or extension runs the script again.
   if (window.__KRESTIVA_BOATERS_USERSCRIPT_LOADED__) return;
   window.__KRESTIVA_BOATERS_USERSCRIPT_LOADED__ = true;
 
-  // Set the marker before loading the existing v46 integration code.
-  // This keeps the bookmarklet and Userscript on the same maintained logic.
-  window.__KRESTIVA_USERSCRIPT__ = true;
+  var path = location.pathname;
+  var oddsPage = /\\/odds\\/?$/.test(path);
+  var raceMatch = path.match(/^\\/race\\/([^/]+)\\/(\\d{4})-(\\d{2})-(\\d{2})\\/(\\d{1,2})R\\/?$/);
 
-  var script = document.createElement('script');
-  script.src = 'https://boat-ai-rideside.onrender.com/static/odds-bookmarklet.js?v=46';
-  script.async = true;
-  script.onload = function () {
-    console.info('[KRESTIVA AI] BOATERS連携 v46 を起動しました。');
-  };
-  script.onerror = function () {
-    window.__KRESTIVA_BOATERS_USERSCRIPT_LOADED__ = false;
-    console.error('[KRESTIVA AI] 連携スクリプトを読み込めません。通信またはRenderの状態を確認してください。');
-  };
-  (document.head || document.documentElement).appendChild(script);
+  // Odds: reuse the already-tested v46 120-combination capture and sender.
+  if (oddsPage) {
+    var oddsScript = document.createElement('script');
+    oddsScript.src = 'https://boat-ai-rideside.onrender.com/static/odds-bookmarklet.js?v=46';
+    oddsScript.async = true;
+    (document.head || document.documentElement).appendChild(oddsScript);
+    return;
+  }
+
+  // Metrics only: do not read or submit AI展開予想 events.
+  if (!raceMatch) return;
+  var venueMap = {kiryu:1,toda:2,edogawa:3,heiwajima:4,tamagawa:5,hamanako:6,gamagori:7,tokoname:8,tsu:9,mikuni:10,biwako:11,suminoe:12,amagasaki:13,naruto:14,marugame:15,kojima:16,miyajima:17,tokuyama:18,shimonoseki:19,wakamatsu:20,ashiya:21,fukuoka:22,karatsu:23,omura:24};
+  var venue = venueMap[raceMatch[1]];
+  var date = raceMatch[2] + raceMatch[3] + raceMatch[4];
+  var raceNo = Number(raceMatch[5]);
+  if (!venue) return;
+
+  function readMetrics() {
+    var tables = Array.prototype.slice.call(document.querySelectorAll('table,[role="table"]'));
+    var output = [], period = '不明';
+    var active = Array.prototype.slice.call(document.querySelectorAll('button,[role="tab"]')).find(function(el) {
+      return el.getAttribute('aria-pressed') === 'true' || el.getAttribute('aria-selected') === 'true' ||
+        /(^|\\s)(active|selected)(\\s|$)/i.test(String(el.className || ''));
+    });
+    if (active) period = (active.innerText || active.textContent || '').trim().replace(/\\s+/g, ' ').slice(0, 30);
+    function norm(v) { return String(v || '').replace(/[\\s　]/g, '').replace(/[％]/g, '%').replace(/[Ａ-Ｚａ-ｚ０-９]/g, function(ch) { return String.fromCharCode(ch.charCodeAt(0) - 0xFEE0); }); }
+    function key(label) {
+      var x = norm(label);
+      if (/^(?:全国|当地|モーター|ボート)?3連対率/.test(x) || /^3連率/.test(x)) return 'top3';
+      if (/^(?:全国|当地)?1着率/.test(x)) return 'first';
+      if (/^(?:全国|当地)?2着率/.test(x)) return 'second';
+      if (/^(?:全国|当地)?3着率/.test(x)) return 'third';
+      return null;
+    }
+    tables.forEach(function(table) {
+      var rows = Array.prototype.slice.call(table.querySelectorAll('tr,[role="row"]'));
+      var header = -1, columns = {};
+      rows.forEach(function(row, index) {
+        var cells = Array.prototype.slice.call(row.querySelectorAll('th,td,[role="columnheader"],[role="cell"]'));
+        var found = {};
+        cells.forEach(function(cell, col) { var k = key(cell.textContent || cell.innerText || ''); if (k) found[k] = col; });
+        if (Object.keys(found).length) { header = index; columns = found; }
+      });
+      if (header < 0) return;
+      rows.slice(header + 1).forEach(function(row) {
+        var cells = Array.prototype.slice.call(row.querySelectorAll('td,th,[role="cell"],[role="gridcell"]'));
+        var boat = null;
+        for (var i = 0; i < Math.min(3, cells.length); i++) {
+          var m = norm(cells[i].innerText || cells[i].textContent || '').match(/^([1-6])(?:号艇)?$/);
+          if (m) { boat = Number(m[1]); break; }
+        }
+        if (!boat) return;
+        var item = {boat: boat};
+        Object.keys(columns).forEach(function(k) {
+          var cell = cells[columns[k]];
+          if (!cell) return;
+          var m = norm(cell.textContent || cell.innerText || '').replace(/,/g, '').match(/(\\d+(?:\\.\\d+)?)%?/);
+          if (m && Number(m[1]) >= 0 && Number(m[1]) <= 100) item[k] = Number(m[1]);
+        });
+        if (Object.keys(item).length > 1) output.push(item);
+      });
+    });
+    var byBoat = {};
+    output.forEach(function(item) {
+      if (!byBoat[item.boat]) byBoat[item.boat] = item;
+      else Object.keys(item).forEach(function(k) { if (k !== 'boat') byBoat[item.boat][k] = item[k]; });
+    });
+    var boats = [1,2,3,4,5,6].filter(function(b) { return !!byBoat[b]; }).map(function(b) { return byBoat[b]; });
+    return {period: period, boats: boats};
+  }
+
+  var last = '', busy = false, badge = document.getElementById('krestiva-metrics-userscript');
+  if (!badge) {
+    badge = document.createElement('div');
+    badge.id = 'krestiva-metrics-userscript';
+    badge.style.cssText = 'position:fixed;z-index:2147483647;top:10px;left:10px;right:10px;padding:10px 12px;border-radius:10px;background:#123b66;color:#fff;font:600 13px -apple-system,sans-serif;box-shadow:0 3px 14px #0005';
+    (document.body || document.documentElement).appendChild(badge);
+  }
+
+  function poll() {
+    if (busy) return;
+    var metrics = readMetrics();
+    if (!metrics.boats.length) { badge.textContent = 'KRESTIVA AI：連対率データ表示待ち'; return; }
+    var signature = JSON.stringify(metrics);
+    if (signature === last) { badge.textContent = 'KRESTIVA AI：連対率 ' + metrics.boats.length + '/6艇・変更なし'; return; }
+    busy = true;
+    badge.textContent = 'KRESTIVA AI：連対率を送信中…';
+    fetch('https://boat-ai-rideside.onrender.com/api/boaters-ai/safari-import', {
+      method: 'POST', mode: 'cors', headers: {'Content-Type':'text/plain;charset=UTF-8'},
+      body: JSON.stringify({date:date, venue:venue, race_no:raceNo, events:[], metrics:metrics, source_url:location.href})
+    }).then(function(res) {
+      return res.json().then(function(body) { if (!res.ok) throw new Error(body.detail || ('HTTP ' + res.status)); return body; });
+    }).then(function(body) {
+      if (!body.accepted) throw new Error('サーバー未受理');
+      last = signature;
+      badge.textContent = '✓ KRESTIVA AI：連対率 ' + metrics.boats.length + '/6艇を保存' + (body.persisted ? '・DB保存済み' : '・DB保存未確認');
+    }).catch(function(err) {
+      badge.textContent = 'KRESTIVA AI：連対率送信エラー ' + err.message;
+    }).finally(function() { busy = false; });
+  }
+  poll();
+  window.__KRESTIVA_METRICS_TIMER__ = setInterval(poll, 30000);
 })();
