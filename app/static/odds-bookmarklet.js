@@ -489,7 +489,7 @@
       function checkCurrentPage(){
         if(finished)return;
         try{
-          var odds=extract(document);
+          var odds=extract(document,true);
           if(!Object.keys(odds).length){
             if(Date.now()-started>10000)finish("KRESTIVA AI：表示中の画面から有効オッズを確認できません。オッズ表を表示してください。",true,new Error("表示中の画面で有効オッズを確認できませんでした"));
             return;
@@ -534,11 +534,22 @@
         if(!window.__boatAiOddsTimer)window.__boatAiOddsTimer=setInterval(function(){pollFreshPage();},30000);
         badge.textContent="KRESTIVA AI：最新120/120点を自動保存しました。Safariの戻るボタンでオッズ画面へ戻ってください。";
       },function(error){
+        // Show one live DOM diagnostic after the first failed attempt.
+        // Do not create diagnostic textareas repeatedly inside the 180ms polling loop.
+        if(!document.getElementById("krestiva-odds-diagnostic")){
+          try{extract(document,false);}catch(diagnosticError){}
+          var panels=document.querySelectorAll("textarea");
+          if(panels.length){
+            var panel=panels[panels.length-1];
+            panel.id="krestiva-odds-diagnostic";
+          }
+        }
+        var reason=String(error&&error.message||"取得失敗").slice(0,150);
         if(Date.now()-initialAutoRetryStarted<60000){
-          badge.textContent="KRESTIVA AI：オッズ表の表示待ち…自動で再確認しています。";
-          appLink.textContent="120点を自動確認中…";
+          badge.textContent="KRESTIVA AI：120点を取得できません。原因："+reason+"／自動再確認中";
+          appLink.textContent="取得診断を確認・再試行中…";
           appLink.disabled=true;
-          setTimeout(startInitialAutoPoll,1000);
+          setTimeout(startInitialAutoPoll,5000);
           return;
         }
         appLink.textContent="最新120点を再取得・保存";
