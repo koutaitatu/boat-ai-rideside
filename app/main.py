@@ -2499,6 +2499,7 @@ async def _execute_scheduled_apify_ai_audit(race_date: str, venue: int, race_no:
             "average_odds": round(sum(available) / len(available), 2) if available else None,
         },
         "winning_ticket": winner, "winning_ticket_odds": odds.get(winner) if winner else None,
+        "odds": odds,
         "preview_only": True, "saved_to_live_odds": False,
         "note": "自動取得したApify 120点と保存済みAI買い目の照合結果。通常オッズ・資金配分・購入記録には反映していません。",
     }
@@ -2599,6 +2600,85 @@ def get_scheduled_apify_audit(date: str = Query(default="20261214"), venue: int 
         except Exception:
             pass
     return _apify_audit_schedule_status
+
+
+_APIFY_AUTO_PREVIEW_LOCKS = {}
+_APIFY_AUTO_PREVIEW_DAILY_COUNT = {}
+
+
+@app.post("/api/odds/apify-auto-preview")
+async def auto_preview_apify_odds(request: Request):
+    """Server-side, deduplicated preview for both Apify panels; never writes live odds."""
+    try:
+        body = await request.json()
+        race_date = str(body.get("date") or "").replace("-", "")
+        venue = int(body.get("venue"))
+        race_no = int(body.get("race_no"))
+        datetime.strptime(race_date, "%Y%m%d")
+    except (ValueError, TypeError, AttributeError):
+        raise HTTPException(status_code=400, detail="日付・競艇場・レース番号を指定してください。")
+    today = datetime.now(ZoneInfo("Asia/Tokyo")).date()
+    target_date = datetime.strptime(race_date, "%Y%m%d").date()
+    if venue not in range(1, 25) or race_no not in range(1, 13):
+        raise HTTPException(status_code=422, detail="競艇場またはレース番号が正しくありません。")
+    if target_date > today or (today - target_date).days > 31:
+        raise HTTPException(status_code=422, detail="自動検証は本日から過去31日以内の日付を指定してください。")
+    if not os.getenv("APIFY_API_TOKEN", "").strip():
+        raise HTTPException(status_code=503, detail="RenderのAPIFY_API_TOKENが未設定です。")
+
+    key = (race_date, venue, race_no)
+    if getattr(provider, "_db_available", False):
+        try:
+            with provider._db_connect() as db:
+                db.row_factory = sqlite3.Row
+                row = db.execute(
+                    "SELECT status, payload_json, executed_at FROM apify_ai_audit_runs WHERE race_date=? AND venue_code=? AND race_no=?",
+                    (race_date, f"{venue:02d}", race_no),
+                ).fetchone()
+            if row and row["status"] in ("completed", "incomplete"):
+                cached = json.loads(row["payload_json"])
+                if isinstance(cached, dict) and isinstance(cached.get("odds"), dict):
+                    return {**cached, "cached": True, "executed_at": row["executed_at"]}
+        except Exception:
+            logger.exception("APIFY_AUTO_PREVIEW_CACHE_READ_FAILED")
+
+    lock = _APIFY_AUTO_PREVIEW_LOCKS.setdefault(key, asyncio.Lock())
+    async with lock:
+        if getattr(provider, "_db_available", False):
+            try:
+                with provider._db_connect() as db:
+                    db.row_factory = sqlite3.Row
+                    row = db.execute(
+                        "SELECT status, payload_json, executed_at FROM apify_ai_audit_runs WHERE race_date=? AND venue_code=? AND race_no=?",
+                        (race_date, f"{venue:02d}", race_no),
+                    ).fetchone()
+                if row and row["status"] in ("completed", "incomplete"):
+                    cached = json.loads(row["payload_json"])
+                    if isinstance(cached, dict) and isinstance(cached.get("odds"), dict):
+                        return {**cached, "cached": True, "executed_at": row["executed_at"]}
+            except Exception:
+                logger.exception("APIFY_AUTO_PREVIEW_CACHE_RECHECK_FAILED")
+
+        day_key = today.strftime("%Y%m%d")
+        used = _APIFY_AUTO_PREVIEW_DAILY_COUNT.get(day_key, 0)
+        if used >= 24:
+            raise HTTPException(status_code=429, detail="本日の自動Apify取得上限（24レース）に達しました。")
+        _APIFY_AUTO_PREVIEW_DAILY_COUNT[day_key] = used + 1
+        try:
+            result = await _execute_scheduled_apify_ai_audit(race_date, venue, race_no)
+            state = "completed" if result.get("priced_ticket_count") == 120 else "incomplete"
+            _save_apify_audit_run(race_date, venue, race_no, state, result)
+            logger.info("APIFY_AUTO_PREVIEW_FINISHED date=%s venue=%s race=%s count=%s",
+                        race_date, venue, race_no, result.get("priced_ticket_count"))
+            return {**result, "cached": False}
+        except HTTPException:
+            _APIFY_AUTO_PREVIEW_DAILY_COUNT[day_key] = max(0, _APIFY_AUTO_PREVIEW_DAILY_COUNT.get(day_key, 1) - 1)
+            raise
+        except Exception as exc:
+            _APIFY_AUTO_PREVIEW_DAILY_COUNT[day_key] = max(0, _APIFY_AUTO_PREVIEW_DAILY_COUNT.get(day_key, 1) - 1)
+            logger.exception("APIFY_AUTO_PREVIEW_FAILED date=%s venue=%s race=%s", race_date, venue, race_no)
+            raise HTTPException(status_code=502, detail=f"Apify自動取得に失敗しました: {type(exc).__name__}") from exc
+
 
 @app.post("/api/odds/apify-audit")
 async def audit_apify_odds(request: Request):
