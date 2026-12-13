@@ -990,6 +990,14 @@ button.venue-tile.selected,button.venue-tile.selected.racing,button.venue-tile.s
 .venue-tile.selected .venue-day{color:#e1ecff!important}
 .venue-tile .venue-deadline{color:#ff9b8d!important}
 .venue-tile.selected .venue-deadline{color:#ffd0c8!important}
+/* Mobile venue cards: prevent status/deadline collisions */
+button.venue-tile{min-height:124px!important;height:124px!important;padding:10px 5px 9px!important;gap:4px!important;justify-content:space-evenly!important}
+.venue-tile .venue-name,.venue-tile .venue-day,.venue-tile .venue-status,.venue-tile .venue-deadline{display:block!important;position:static!important;flex:0 0 auto!important;width:100%!important;min-height:0!important;margin:0!important;padding:0!important;text-align:center!important;line-height:1.25!important;white-space:normal!important;overflow-wrap:anywhere!important}
+.venue-tile .venue-name{font-size:16px!important;line-height:1.2!important}
+.venue-tile .venue-day{font-size:12px!important}
+.venue-tile .venue-status{font-size:11px!important;font-weight:800!important;background:none!important;border:0!important;border-radius:0!important}
+.venue-tile .venue-deadline{font-size:12px!important;font-weight:900!important;line-height:1.2!important}
+@media(max-width:380px){button.venue-tile{height:120px!important;min-height:120px!important}.venue-tile .venue-name{font-size:14px!important}.venue-tile .venue-day,.venue-tile .venue-deadline{font-size:11px!important}}
 .dashboard-racer-profile-head{background:#101d30}
 .dashboard-racer-profile-stat,.racer-profile-stat,.racer-detail-cell,.racer-compare-rate{background:#172a42;border-color:#304967;color:var(--kc-text)}
 .dashboard-racer-profile-table th,.dashboard-racer-profile-table td{border-color:#30435d;color:var(--kc-text)}
@@ -2795,7 +2803,7 @@ function renderVenueTiles(){
     const nowJst=new Date(new Date().toLocaleString('en-US',{timeZone:'Asia/Tokyo'}));
     const deadlinePassed=deadlineParts.length===2&&deadlineParts.every(Number.isFinite)&&todayKey===localDateString().replaceAll('-','')&&
       deadlineParts[0]*60+deadlineParts[1]<=nowJst.getHours()*60+nowJst.getMinutes();
-    const status=deadlinePassed&&rawStatus!=='終了'?'次レース更新待ち':rawStatus;
+    const status=deadlinePassed&&rawStatus!=='終了'?'締切経過':rawStatus;
     if(info)button.classList.add('active-day');
     if(rawStatus==='終了')button.classList.add('finished');
     else if(deadlinePassed)button.classList.add('deadline-passed');
@@ -2809,7 +2817,7 @@ function renderVenueTiles(){
     statusNode.textContent=status;
     const deadlineNode=button.querySelector('.venue-deadline');
     if(info?.current_deadline){
-      deadlineNode.textContent=(info.current_race?info.current_race+'R ':'')+'締切 '+info.current_deadline+(deadlinePassed?'（経過）':'');
+      deadlineNode.textContent=(info.current_race?info.current_race+'R ':'')+'締切 '+info.current_deadline;
     }else{
       deadlineNode.textContent='';
     }
