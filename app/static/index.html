@@ -2779,7 +2779,7 @@ body .wrap :is(button,input,select,textarea,[role="button"]):focus-visible{
 </div>
 <p class="muted">AIは6艇の暫定スコアを比較し、指定した数の上位艇を提案します。手動モードでは自由に選択できます。</p>
 <div class="grid" id="heads"></div>
-<p class="muted" id="headStatus">手動選択モードです。</p>
+<p class="muted" id="headStatus">AI自動選定モードです。上位2艇を選定します。</p>
 <div id="scenarioStatus" class="card" style="margin-top:12px;background:#f7f9fc"><strong>展開確率（AI参考推定）</strong><p class="muted">AI自動選定を実行すると、1号艇の逃げと2〜6号艇のまくりシナリオを表示します。</p></div>
 </div>
 <div class="card" id="racerPhotoSection" data-panel="ai"><h2>出走表・選手データ</h2><p class="muted">出走選手の写真・勝率・モーター・展示データ</p><div id="racerPhotoGrid" class="racer-photo-grid"><p class="muted">出走表を取得すると6艇を一覧表示します。</p></div></div>
@@ -3732,7 +3732,7 @@ function switchMainTab(name){
   if(safariConnectionStatusTimer){clearInterval(safariConnectionStatusTimer);safariConnectionStatusTimer=null;}
   if(fundOddsRefreshTimer){clearInterval(fundOddsRefreshTimer);fundOddsRefreshTimer=null;}
   if(name!=="ai")stopAiPreviewAutoRefresh();
-  if(name==="ai")syncAiPreviewAutoRefresh();
+  if(name==="ai"){syncHeadModeLabel();syncAiPreviewAutoRefresh();}
   if(name==="settings")loadKrestivaSettings();
   if(name==="home")loadHomeDashboard();
   if(name==="analysis")loadAiAnalysis();
@@ -4547,12 +4547,25 @@ async function ensureRaceDataLoaded(forceRefresh=false){
  }
  return true;
 }
+function syncHeadModeLabel(){
+  const mode=document.getElementById('headMode')?.value||'auto';
+  const count=document.getElementById('aiCount')?.value||'2';
+  const status=document.getElementById('headStatus');
+  const checks=document.querySelectorAll('#heads input');
+  const wrap=document.getElementById('aiCountWrap');
+  if(wrap)wrap.style.display=mode==='manual'?'none':'block';
+  checks.forEach(input=>{input.disabled=mode==='auto';});
+  if(status){
+    const labels={manual:'手動選択モード：自分で頭候補を選びます。',auto:'AI自動選定モード：上位'+count+'艇をAIが選定します。',assist:'AI選定＋手動調整モード：上位'+count+'艇を提案し、手動で変更できます。'};
+    status.textContent=labels[mode]||labels.auto;
+  }
+}
 async function changeHeadMode(){
   const mode=document.getElementById('headMode').value;
   const checks=heads.querySelectorAll('input');
-  document.getElementById('aiCountWrap').style.display=mode==='manual'?'none':'block';
+  syncHeadModeLabel();
   checks.forEach(x=>x.disabled=mode==='auto');
-  if(mode==='manual'){stopAiPreviewAutoRefresh();document.getElementById('headStatus').textContent='手動選択モードです。好きな艇を選んでください。';return}
+  if(mode==='manual'){stopAiPreviewAutoRefresh();return}
   try{
     aiAnalysisPhase='出走表・成績データ取得';
    const ready=await ensureRaceDataLoaded(true);
