@@ -1074,6 +1074,29 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         source = str(payload.get("source") or "unknown")
         try:
             with self._db_connect() as db:
+                # Idempotency guard: keep at most one complete scheduled snapshot
+                # for each T-14/T-10/T-5 target per race.
+                target = payload.get("capture_target_minutes")
+                odds = payload.get("odds") or payload.get("live_odds") or {}
+                if target is not None and isinstance(odds, dict) and len(odds) >= 120:
+                    existing_rows = db.execute("""
+                        SELECT payload_json FROM race_odds_snapshot_history
+                        WHERE race_date=? AND venue_code=? AND race_no=? AND odds_phase=?
+                        ORDER BY captured_at DESC
+                    """, (race_date, f"{venue:02d}", race_no, phase)).fetchall()
+                    for existing_row in existing_rows:
+                        try:
+                            existing_payload = json.loads(existing_row[0] or "{}")
+                            existing_odds = existing_payload.get("odds") or existing_payload.get("live_odds") or {}
+                            if (str(existing_payload.get("capture_target_minutes")) == str(target)
+                                    and isinstance(existing_odds, dict) and len(existing_odds) >= 120):
+                                logger.info(
+                                    "ODDS_HISTORY_DUPLICATE_TARGET_SKIPPED date=%s venue=%s race=%s target=%s",
+                                    race_date, venue, race_no, target
+                                )
+                                return True
+                        except (TypeError, ValueError, IndexError):
+                            continue
                 db.execute("""
                     INSERT INTO race_odds_snapshot_history
                     (race_date, venue_code, race_no, captured_at, odds_phase, payload_json, source)
