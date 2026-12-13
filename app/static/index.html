@@ -4403,7 +4403,10 @@ async function loadRaceStats(raceNo){
      (count<6?'。未取得の艇は「—」で表示しています。':'。6艇分を取得しました。')+'</p>';
    if(aiSnapshot){
      const metrics=aiSnapshot.metrics||{}, periods=metrics.periods||{};
-     const periodNames=Object.keys(periods);
+     const knownPeriods=['直近10走','直近6ヶ月','当地','今期','SG/G1〜3','全国'];
+     const allPeriodNames=Object.keys(periods);
+     const periodNames=allPeriodNames.filter(p=>p!=='不明'&&p!=='期間未判定');
+     if(!periodNames.length) periodNames.push(...allPeriodNames);
      const rateRows=periodNames.map(period=>{
        const boats=periods[period]?.boats||[];
        const byBoat=Object.fromEntries(boats.map(x=>[Number(x.boat),x]));
