@@ -3764,8 +3764,9 @@ async function refreshBoatersConnectionStatus(){
    }
    if(checkedNode)checkedNode.textContent='データ確認 '+new Date().toLocaleTimeString('ja-JP',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
  }catch(error){
-   [oddsNode,aiNode].forEach(node=>setStatus(node,'データ確認エラー','#b91c1c'));
-   if(checkedNode)checkedNode.textContent='確認失敗';
+   const detail=String(error?.message||error||'不明なエラー').replace(/\\s+/g,' ').slice(0,110);
+   [oddsNode,aiNode].forEach(node=>setStatus(node,'確認エラー：'+detail,'#b91c1c'));
+   if(checkedNode)checkedNode.textContent='確認失敗（詳細表示）';
  }
 }
 
