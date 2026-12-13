@@ -5274,6 +5274,34 @@ function renderAnalysis(data){
  if(insideTop.length){const insideTopList=document.createElement('div');insideTopList.className='ticket-list';insideTop.forEach(item=>{const row=document.createElement('div');row.className='ticket-item';const odd=item.odds==null?'オッズ未取得':Number(item.odds).toFixed(1)+'倍';row.innerHTML='<strong>'+escHtml(item.rank+'位 '+item.ticket)+'</strong><span>'+escHtml(odd)+'</span>';insideTopList.append(row)});insideDetails.append(insideTopList)}
  else{const empty=document.createElement('p');empty.className='muted';empty.textContent='イン逃げ想定の買い目を作成できませんでした。';insideDetails.append(empty)}
  const insideTopOdds=document.createElement('p');insideTopOdds.className='muted';insideTopOdds.textContent='イン逃げトップ6の合成オッズ：'+(inside?.top_six_combined_odds==null?'全6点のオッズ取得後に算出':Number(inside.top_six_combined_odds).toFixed(2)+'倍')+'。総合ランキングとは別の参考値です。';insideDetails.append(insideTopOdds);stakePanel.append(insideDetails);
+ const sashi=data.sashi_scenario||null;
+ if(sashi?.candidate){
+  const sashiDetails=document.createElement('details');sashiDetails.className='result-detail';sashiDetails.open=true;
+  const sashiSummary=document.createElement('summary');sashiSummary.textContent='差しシナリオ・ベスト6（参考ランキング）';sashiDetails.append(sashiSummary);
+  const sashiInfo=document.createElement('p');sashiInfo.className='muted';
+  sashiInfo.textContent=Number(sashi.boat)+'号艇の差し '+Number(sashi.probability).toFixed(1)+'% ／ 場平均 '+(sashi.venue_average==null?'未取得':Number(sashi.venue_average).toFixed(1)+'%')+' ／ 1号艇逃げ '+(sashi.escape_probability==null?'未取得':Number(sashi.escape_probability).toFixed(1)+'%')+'。差し確率が逃げ確率以上かつ場平均以上のときだけ表示します。';
+  sashiDetails.append(sashiInfo);
+  const sashiList=document.createElement('div');sashiList.className='ticket-list';
+  (Array.isArray(sashi.top_tickets)?sashi.top_tickets:[]).forEach(item=>{
+   const row=document.createElement('div');row.className='ticket-item';
+   const left=document.createElement('strong');left.textContent=String(item.rank)+'位 '+String(item.ticket);
+   const right=document.createElement('span');right.textContent=item.odds==null?'オッズ未取得':Number(item.odds).toFixed(1)+'倍';
+   row.append(left,right);sashiList.append(row);
+  });
+  if(!sashi.top_tickets?.length){const empty=document.createElement('p');empty.className='muted';empty.textContent='差しシナリオの買い目を作成できませんでした。';sashiList.append(empty)}
+  sashiDetails.append(sashiList);
+  const sashiOdds=document.createElement('p');sashiOdds.className='muted';sashiOdds.textContent='差しベスト6の合成オッズ：'+(sashi.top_six_combined_odds==null?'全6点のオッズ取得後に算出':Number(sashi.top_six_combined_odds).toFixed(2)+'倍')+'。順位は2・3着艇のAI評価合計による相対順位で、的中確率ではありません。';
+  sashiDetails.append(sashiOdds);
+  if(Array.isArray(sashi.top_tickets)&&sashi.top_tickets.length){
+   const sashiMemo=document.createElement('button');sashiMemo.type='button';sashiMemo.className='secondary';sashiMemo.textContent='差しベスト6を買い目メモへ追加';
+   sashiMemo.onclick=()=>addAiPredictionToMemo(data,sashi.top_tickets.map(item=>item.ticket));
+   sashiDetails.append(sashiMemo);
+  }
+  stakePanel.append(sashiDetails);
+ }else{
+  const sashiNote=document.createElement('p');sashiNote.className='muted';sashiNote.textContent='差しベスト6：今回は非表示（差し確率が逃げ確率または場平均を上回っていない、もしくはBOATERSデータ未取得）。';
+  stakePanel.append(sashiNote);
+ }
  const unified=data.unified_ticket_ranking||{};
  const unifiedTitle=document.createElement('h3');unifiedTitle.textContent='KRESTIVA AI 総合買い目';stakePanel.append(unifiedTitle);
  const unifiedNote=document.createElement('p');unifiedNote.className='muted';unifiedNote.textContent='通常AIとイン逃げ評価を統合。必要な買い目を選んでメモ・資金配分へ送れます。';stakePanel.append(unifiedNote);
