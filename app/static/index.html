@@ -8995,9 +8995,12 @@ body .wrap .ai-head-section-title h2{
  const button=document.getElementById('historicalApifyRun');
  if(!button)return;
  button.addEventListener('click',async function(){
-  const date=document.getElementById('historicalApifyDate').value;
-  const venue=Number(document.getElementById('historicalApifyVenue').value);
-  const race=Number(document.getElementById('historicalApifyRace').value);
+  const rawDate=document.getElementById('historicalApifyDate').value;
+  const date=String(rawDate||'').replace(/-/g,'');
+  const rawVenue=document.getElementById('historicalApifyVenue').value;
+  const rawRace=document.getElementById('historicalApifyRace').value.trim();
+  const venue=Number(rawVenue);
+  const race=Number(rawRace);
   const tokenInput=document.getElementById('historicalApifyToken');
   const status=document.getElementById('historicalApifyStatus');
   const results=document.getElementById('historicalApifyResults');
