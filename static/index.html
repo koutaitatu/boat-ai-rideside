@@ -3823,6 +3823,7 @@ function switchMainTab(name){
   if(name==="venueMode")syncVenueModePanel();
   if(name==="scenario")loadScenarioPrediction(false);
   if(name==="odds"){
+    syncApifyAuditRaceFields();
     refreshBoatersConnectionStatus();
     safariConnectionStatusTimer=setInterval(()=>{if(document.querySelector('[data-panel="odds"]')?.hidden===false)refreshBoatersConnectionStatus();},15000);
     // Automatically load the Safari snapshot on tab entry, retrying briefly
