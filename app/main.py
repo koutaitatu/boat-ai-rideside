@@ -2722,17 +2722,17 @@ async def stop_apify_backtest_batch_worker():
     _APIFY_BACKTEST_BATCH_TASK = None
 
 
-# Morning odds capture for Karatsu (23) and Tokuyama (18), 2026-12-14.
+# Automatic odds capture for every venue holding races today, 2026-12-14.
 # Capture each race once, 14 minutes before its scheduled deadline, into the
 # isolated Apify audit table only. This does not write live odds or purchase records.
 _APIFY_TODAY_ODDS_DATE = "20261214"
-_APIFY_TODAY_VENUES = (23, 18)
+_APIFY_TODAY_VENUES = tuple(range(1, 25))
 _APIFY_TODAY_ODDS_LEAD_MINUTES = 14
 _APIFY_TODAY_ODDS_TASK = None
 _APIFY_TODAY_ODDS_ATTEMPTED = set()
 _APIFY_TODAY_ODDS_STATUS = {
     "state": "pending", "date": _APIFY_TODAY_ODDS_DATE,
-    "venues": [23, 18], "lead_minutes": _APIFY_TODAY_ODDS_LEAD_MINUTES,
+    "venues": [], "all_today_venues": True, "lead_minutes": _APIFY_TODAY_ODDS_LEAD_MINUTES,
     "scheduled": 0, "attempted": 0, "completed": 0,
     "incomplete": 0, "failed": 0, "current": None,
     "last_scan_at": None, "last_error": None, "items": [],
@@ -2781,10 +2781,12 @@ async def _apify_today_odds_worker():
         try:
             venue_data = await provider.get_today_venues(_APIFY_TODAY_ODDS_DATE)
             venues = venue_data.get("venues") or {}
-            for venue in _APIFY_TODAY_VENUES:
-                venue_info = venues.get(str(venue)) or venues.get(f"{venue:02d}")
-                if not venue_info:
-                    continue
+            active_venues = sorted(
+                int(code) for code in venues
+                if str(code).isdigit() and int(code) in range(1, 25)
+            )
+            status["venues"] = active_venues
+            for venue in active_venues:
                 race_data = await provider.get_venue_races(str(venue), _APIFY_TODAY_ODDS_DATE)
                 for race_item in race_data.get("races") or []:
                     try:
