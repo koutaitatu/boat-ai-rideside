@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         KRESTIVA AI - BOATERS Auto Sync
 // @namespace    https://boat-ai-rideside.onrender.com/
-// @version      1.4.0
+// @version      1.5.0
 // @description  BOATERSの3連単オッズと連対率だけをKRESTIVA AIへ自動連携
 // @match        https://boaters-boatrace.com/race/*/*/*R*
 // @match        https://www.boaters-boatrace.com/race/*/*/*R*
