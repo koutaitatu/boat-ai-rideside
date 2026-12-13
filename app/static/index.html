@@ -2487,7 +2487,7 @@ section[data-panel="analysis"] .analysis-chart-card .muted{
 <div class="card" id="dailyRaceCard" data-panel="race"><div class="race-list-head"><h2 id="dailyRaceTitle">本日のレース一覧</h2><div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="secondary" onclick="refreshRaceData()">更新</button><button type="button" class="secondary" id="importFinishedResultsButton" onclick="importFinishedResults()">終了結果を全場保存</button></div></div><p class="muted" id="bulkResultsStatus" aria-live="polite">終了したレースの結果を全場まとめて保存し、過去の予想を検証できます。</p><div class="race-date-controls" style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;margin:10px 0;align-items:end"><div style="grid-column:1/-1;min-width:0"><label for="raceDate">表示日</label><input id="raceDate" type="date" onchange="onRaceDateChange()" style="width:100%;min-width:0;box-sizing:border-box"></div><button type="button" class="secondary" style="width:100%;min-width:0" onclick="setRaceDate(0)">当日</button><button type="button" class="secondary" style="width:100%;min-width:0" onclick="setRaceDate(-1)">前日</button></div><p class="muted" id="dailyRaceStatus">当日のレース情報を自動取得します。</p><div id="venueFinishSummary" class="status" style="margin:8px 0" aria-live="polite">開催状況を公式進行情報から確認します。</div><div id="dailyRaceList"></div><div id="racePagination" class="race-pagination" aria-label="レース一覧ページ"></div></div>
 <div class="card" id="historicalStatsCard" data-panel="race"><h2>出走データ・2連対率／3連対率</h2><p class="muted" id="historicalStatsStatus">レース一覧の「連対率・展開」から、選択したレースの出走データを取得します。過去成績データベースの数値とは区別して表示します。</p><div id="historicalStatsTable"></div><p class="muted">取得元：BOATERS連携API（各レースの取得結果に、実際の取得元・取得件数を表示）。艇愛ボートレースDBは参考リンクであり、この欄の取得元としては扱いません。 <a href="https://boatrace-db.jp/" target="_blank" rel="noopener">艇愛ボートレースDBを開く</a></p></div>
 <div id="venueModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="venueModalTitle" >
-<div class="venue-modal"><div class="modal-head"><h2 id="venueModalTitle">競艇場を選択</h2><button type="button" class="modal-close" aria-label="閉じる">×</button></div><div class="venue-filter" role="group" aria-label="開催場の絞り込み"><button type="button" class="active" data-venue-filter="active" >開催中 <span id="venueActiveCount">(0)</span></button><button type="button" data-venue-filter="today" >本日開催 <span id="venueTodayCount">(0)</span></button><button type="button" data-venue-filter="all" >すべて (24)</button></div><p class="muted venue-help">全国24場から選択してください</p><div id="venueGrid" class="venue-grid"></div></div></div>
+<div class="venue-modal"><div class="modal-head"><h2 id="venueModalTitle">競艇場を選択</h2><button type="button" class="modal-close" aria-label="閉じる">×</button></div><div class="venue-filter" role="group" aria-label="開催場の絞り込み"><button type="button" class="active" data-venue-filter="active" >開催中 <span id="venueActiveCount">(0)</span></button><button type="button" data-venue-filter="today" >本日開催 <span id="venueTodayCount">(0)</span></button><button type="button" data-venue-filter="all" >すべて (24)</button></div><p class="muted venue-help">全国24場から選択してください</p><p id="venueRefreshStatus" role="status" aria-live="polite" style="margin:8px 14px;color:#52627a;font-size:13px">開催情報を確認します…</p><div id="venueGrid" class="venue-grid"></div></div></div>
 <div class="card" data-panel="ai">
 <div class="krestia-ai-note"><span aria-hidden="true">♡</span><span><strong>クレスティア</strong>：展示・ST・選手データを確認して、予想のポイントをわかりやすく案内します。</span></div>
 <div id="currentRaceBanner" role="status" aria-live="polite" style="position:relative;top:auto;z-index:1;margin:0 0 14px;padding:15px 16px;border:2px solid #2d5bd1;border-radius:16px;background:linear-gradient(135deg,#173b83,#2d5bd1);color:#fff;box-shadow:0 5px 16px rgba(20,55,120,.2)">
@@ -2946,14 +2946,17 @@ async function refreshVenueStatuses(){
   if(venueRefreshInFlight)return;
   venueRefreshInFlight=true;
   const requestedDate=selectedRaceDate();
+  const statusNode=document.getElementById('venueRefreshStatus');
   const controller=new AbortController();
-  const timeoutId=setTimeout(()=>controller.abort(),12000);
+  const timeoutId=setTimeout(()=>controller.abort(),20000);
+  if(statusNode)statusNode.textContent='最新の開催情報を取得中…';
   try{
-    const response=await fetch('/api/venues/today?date='+requestedDate+'&refresh=true',{cache:'no-store',signal:controller.signal});
-    const data=await response.json();
-    if(!response.ok)throw new Error(data.detail||'開催情報を取得できません');
+    const response=await fetch('/api/venues/today?date='+requestedDate+'&refresh=true&_='+Date.now(),{cache:'no-store',signal:controller.signal});
+    let data={};try{data=await response.json()}catch(_){}
+    if(!response.ok)throw new Error(data.detail||('HTTP '+response.status));
     if(requestedDate!==selectedRaceDate())return;
-    venueStatusData=data.venues||{};
+    if(!data.venues||typeof data.venues!=='object')throw new Error('開催情報の形式が正しくありません');
+    venueStatusData=data.venues;
     venueStatusSavedDate=String(data.date||requestedDate);
     try{localStorage.setItem(VENUE_STATUS_CACHE_KEY,JSON.stringify({date:venueStatusSavedDate,venues:venueStatusData,savedAt:Date.now()}))}catch(_){}
     const entries=Object.keys(venueNames);
@@ -2964,9 +2967,11 @@ async function refreshVenueStatuses(){
     document.getElementById('venueModalTitle').textContent='競艇場を選択'+dateLabel;
     document.querySelectorAll('[data-venue-filter]').forEach(button=>button.classList.toggle('active',button.dataset.venueFilter===venueFilter));
     renderVenueTiles();
+    if(statusNode)statusNode.textContent='最新情報に更新済み：'+todayCount+'場／開催中 '+activeCount+'場';
   }catch(error){
     const hasSaved=Object.keys(venueStatusData).length>0;
-    document.getElementById('venueModalTitle').textContent=hasSaved?'競艇場を選択（保存済み開催情報）':'競艇場を選択（開催情報の取得に時間がかかっています）';
+    document.getElementById('venueModalTitle').textContent=hasSaved?'競艇場を選択（保存済み情報・更新失敗）':'競艇場を選択（最新情報を取得できません）';
+    if(statusNode)statusNode.textContent='最新情報の更新に失敗：'+(error?.name==='AbortError'?'通信タイムアウト':error.message)+'。保存済み情報を表示しています。';
     renderVenueTiles();
   }finally{
     clearTimeout(timeoutId);
@@ -2978,7 +2983,7 @@ function startVenueAutoRefresh(){
   refreshVenueStatuses();
   venueRefreshTimer=setInterval(()=>{
     if(document.getElementById('venueModal')?.classList.contains('show'))refreshVenueStatuses();
-  },60000);
+  },20000);
 }
 function closeVenuePicker(){
   document.getElementById('venueModal').classList.remove('show');
