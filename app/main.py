@@ -1526,6 +1526,58 @@ def analyze(req: AnalyzeRequest):
         "top_six_combined_odds": inside_escape_combined,
         "top_six_note": "1号艇1着固定の独立ランキング。2・3着艇のAIスコア合計順で、オッズ取得済みの上位6点を表示。厚張り資金配分とは別枠です。",
     })
+    # Independent BOATERS "差し" scenario: show a separate six-ticket list
+    # only when the leading sashi event is at least as likely as 1号艇逃げ
+    # and is not below the venue average. This remains a reference ranking.
+    sashi_event = None
+    if boaters_snapshot:
+        sashi_events = [
+            event for event in (boaters_snapshot.get("events") or [])
+            if 2 <= int(event.get("boat") or 0) <= 6
+            and "差し" in str(event.get("method") or "")
+        ]
+        if sashi_events:
+            sashi_event = max(sashi_events, key=lambda event: float(event.get("probability") or 0))
+    sashi_boat = int(sashi_event.get("boat")) if sashi_event else None
+    sashi_probability = float(sashi_event.get("probability")) if sashi_event and sashi_event.get("probability") is not None else None
+    sashi_venue_average = float(sashi_event.get("venue_average")) if sashi_event and sashi_event.get("venue_average") is not None else None
+    sashi_escape_probability = boaters_escape_probability
+    sashi_candidate = bool(
+        sashi_boat is not None and sashi_probability is not None
+        and (sashi_escape_probability is None or sashi_probability >= sashi_escape_probability)
+        and (sashi_venue_average is None or sashi_probability >= sashi_venue_average)
+    )
+    sashi_top_six = []
+    sashi_combined = None
+    if sashi_candidate:
+        sashi_candidates = candidate_tickets([sashi_boat])
+        sashi_priced = priced_tickets(sashi_candidates, req.odds)
+        sashi_priority = []
+        for ticket in sashi_candidates:
+            _, second, third = (int(part) for part in ticket.split("-"))
+            sashi_priority.append({
+                "ticket": ticket,
+                "priority_score": round(score_by_boat.get(second, 0.0) + score_by_boat.get(third, 0.0), 5),
+                "odds": sashi_priced.get(ticket),
+                "odds_available": ticket in sashi_priced,
+            })
+        sashi_priority.sort(key=lambda item: (-item["priority_score"], item["ticket"]))
+        sashi_top_six = [
+            {**row, "rank": index + 1}
+            for index, row in enumerate(sashi_priority[:6])
+        ]
+        if len(sashi_top_six) == 6 and all(row["odds_available"] for row in sashi_top_six):
+            sashi_combined = round(combined_odds({row["ticket"]: row["odds"] for row in sashi_top_six}), 4)
+    sashi_scenario = {
+        "candidate": sashi_candidate,
+        "boat": sashi_boat,
+        "probability": sashi_probability,
+        "venue_average": sashi_venue_average,
+        "escape_probability": sashi_escape_probability,
+        "top_tickets": sashi_top_six,
+        "top_six_combined_odds": sashi_combined,
+        "note": "BOATERSの差し確率が逃げ確率以上かつ場平均以上の場合に表示。差し艇1着固定、2・3着はKRESTIVA AI艇評価の合計順。通常AI・厚張り判定とは別の参考ランキングです。",
+    }
     # Unified ticket ranking: combine all selected-head tickets with the 1-escape scenario.
     # This is a relative AI ranking, not a probability or guarantee.
     unified_tickets = {}
@@ -1659,6 +1711,7 @@ def analyze(req: AnalyzeRequest):
         "priced_ticket_count": len(priced),
         "combined_odds": total,
         "low_odds_stake_signal": stake_signal,
+        "sashi_scenario": sashi_scenario,
         "boaters_ai": ({"available": True, **boaters_snapshot} if boaters_snapshot else {
             "available": False,
             "note": "BOATERS AIデータは未保存です。公開・取得状況を確認してください。",
