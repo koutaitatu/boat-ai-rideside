@@ -2696,6 +2696,12 @@ body .wrap :is(button,input,select,textarea,[role="button"]):focus-visible{
  #apifyAuditPanel input{font-size:16px!important;padding:9px!important}
 }
 
+
+/* Apify audit iPhone date field overflow correction */
+#apifyAuditPanel > div[style*="grid-template-columns:1.3fr"]{width:100%!important;min-width:0!important;box-sizing:border-box!important}
+#apifyAuditPanel > div[style*="grid-template-columns:1.3fr"] label{display:block!important;min-width:0!important;width:100%!important;max-width:100%!important;box-sizing:border-box!important;overflow:hidden!important}
+#apifyAuditPanel #apifyAuditDate{display:block!important;width:100%!important;max-width:100%!important;min-width:0!important;box-sizing:border-box!important;appearance:none!important;-webkit-appearance:none!important}
+
 </style></head>
 <body><div id="appBootOverlay" role="status" aria-live="polite"><div class="boot-card"><div class="boot-mark">KRESTIVA AI</div><div class="boot-spinner" aria-hidden="true"></div><div id="appBootMessage" class="boot-message">画面を準備しています。レース情報を読み込んでいます…</div></div></div><script>
 /* Independent startup failsafe: this runs before the main application script. */
