@@ -643,8 +643,6 @@ async def fetch_candidate_trifecta_odds(
             selected = {ticket: all_odds[ticket] for ticket in candidates if ticket in all_odds}
             if selected and (not full_market or len(selected) == 120):
                 fetched_at = now.isoformat(timespec="seconds")
-            elif selected:
-                official_error = f"3連単オッズ不足: {len(selected)}/120点"
                 return {
                     "venue": f"{stadium_no:02d}",
                     "race_no": race_no,
@@ -658,6 +656,8 @@ async def fetch_candidate_trifecta_odds(
                     "odds": selected,
                     "warning": "公式ページから取得した時点のオッズです。投票直前にも公式画面で確認してください。",
                 }
+            elif selected:
+                official_error = f"3連単オッズ不足: {len(selected)}/120点"
         except (httpx.HTTPError, ValueError) as exc:
             official_error = f"{type(exc).__name__}: {str(exc)[:180]}"
     else:
