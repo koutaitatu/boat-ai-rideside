@@ -2217,6 +2217,143 @@ async def _persist_safari_odds_in_background(race_date, venue, race_no, snapshot
                          label, venue, race_no, race_date, str(result)[:240])
 
 
+def _normalize_apify_trifecta_odds(item, *, expected_date, expected_venue, expected_race):
+    """Convert JP Open Data Actor output into KRESTIVA's strict ticket->odds map."""
+    if not isinstance(item, dict):
+        raise HTTPException(status_code=502, detail="Apifyの出力形式が不正です。")
+    date_value = str(item.get("raceDate") or item.get("date") or "")
+    date_value = date_value.replace("-", "")
+    venue_value = str(item.get("stadiumCode") or item.get("stadium") or "")
+    race_value = item.get("raceNo") or item.get("race_no")
+    try:
+        venue_number = int(venue_value)
+        race_number = int(race_value)
+    except (TypeError, ValueError):
+        raise HTTPException(status_code=502, detail="Apify出力の場・レース番号を確認できません。")
+    if date_value != expected_date or venue_number != expected_venue or race_number != expected_race:
+        raise HTTPException(status_code=409, detail="Apify出力の日付・場・レース番号が指定内容と一致しません。")
+    raw = item.get("trifectaOdds")
+    if not isinstance(raw, list):
+        raise HTTPException(status_code=502, detail="Apify出力にtrifectaOdds配列がありません。")
+    odds = {}
+    for row in raw:
+        if not isinstance(row, dict):
+            continue
+        combination = str(row.get("combination") or "").strip().replace(" ", "-")
+        value = row.get("odds")
+        if not re.fullmatch(r"[1-6]-[1-6]-[1-6]", combination):
+            continue
+        if len(set(combination.split("-"))) != 3:
+            continue
+        try:
+            number = float(value)
+        except (TypeError, ValueError):
+            continue
+        if number >= 1.0 and number < float("inf"):
+            if combination in odds:
+                raise HTTPException(status_code=502, detail="Apify出力に重複した買い目があります。")
+            odds[combination] = number
+    expected = {
+        f"{a}-{b}-{d}" for a in range(1, 7)
+        for b in range(1, 7) if b != a
+        for d in range(1, 7) if d not in (a, b)
+    }
+    if set(odds) != expected:
+        raise HTTPException(
+            status_code=502,
+            detail=f"Apifyの3連単オッズが120点揃っていません（{len(odds)}/120）。保存しませんでした。",
+        )
+    return odds
+
+
+@app.post("/api/odds/apify-import")
+async def import_apify_odds(request: Request):
+    """Run the configured Apify Actor, verify all 120 trifecta odds, then import today's snapshot."""
+    trigger_secret = os.getenv("APIFY_IMPORT_TRIGGER_TOKEN", "").strip()
+    supplied_secret = request.headers.get("x-apify-import-token", "")
+    if not trigger_secret or not secrets.compare_digest(supplied_secret, trigger_secret):
+        raise HTTPException(status_code=403, detail="Apify取込用トークンが未設定、または一致しません。")
+    api_token = os.getenv("APIFY_API_TOKEN", "").strip()
+    if not api_token:
+        raise HTTPException(status_code=503, detail="RenderにAPIFY_API_TOKENを設定してください。")
+    try:
+        body = await request.json()
+        race_date = str(body.get("date") or datetime.now(ZoneInfo("Asia/Tokyo")).strftime("%Y%m%d")).replace("-", "")
+        venue = int(body.get("venue"))
+        race_no = int(body.get("race_no"))
+    except (ValueError, TypeError, AttributeError):
+        raise HTTPException(status_code=400, detail="date・venue・race_noを指定してください。")
+    if not re.fullmatch(r"\d{8}", race_date) or venue not in range(1, 25) or race_no not in range(1, 13):
+        raise HTTPException(status_code=422, detail="日付・競艇場・レース番号が正しくありません。")
+    try:
+        datetime.strptime(race_date, "%Y%m%d")
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail="日付が正しくありません。") from exc
+
+    actor_id = os.getenv("APIFY_ACTOR_ID", "jpopendata~japan-boat-race").strip()
+    actor_input = {
+        "mode": "odds",
+        "date": f"{race_date[:4]}-{race_date[4:6]}-{race_date[6:]}",
+        "stadium": f"{venue:02d}",
+        "raceNo": race_no,
+        "maxItems": 1,
+        "maxApiRequests": 5,
+    }
+    try:
+        import httpx
+        async with httpx.AsyncClient(timeout=240.0, follow_redirects=True) as client:
+            response = await client.post(
+                f"https://api.apify.com/v2/acts/{actor_id}/run-sync-get-dataset-items",
+                headers={"Authorization": f"Bearer {api_token}", "Accept": "application/json"},
+                json=actor_input,
+            )
+            response.raise_for_status()
+            dataset = response.json()
+    except Exception as exc:
+        logger.warning("APIFY_ODDS_FETCH_FAILED actor=%s date=%s venue=%s race=%s error=%s",
+                       actor_id, race_date, venue, race_no, str(exc)[:300])
+        raise HTTPException(status_code=502, detail=f"Apify取得に失敗しました: {type(exc).__name__}") from exc
+    if not isinstance(dataset, list) or len(dataset) != 1:
+        raise HTTPException(status_code=502, detail=f"Apifyの返却件数が1件ではありません（{len(dataset) if isinstance(dataset, list) else '不正形式'}）。")
+    odds = _normalize_apify_trifecta_odds(
+        dataset[0], expected_date=race_date, expected_venue=venue, expected_race=race_no
+    )
+    now_dt = datetime.now(ZoneInfo("Asia/Tokyo"))
+    today = now_dt.strftime("%Y%m%d")
+    if race_date != today:
+        return {
+            "accepted": True, "preview_only": True, "saved": False,
+            "reason": "historical_odds_not_used_as_live_snapshot",
+            "date": race_date, "venue": venue, "race_no": race_no,
+            "source": "Apify Japan Boat Racing Data",
+            "priced_ticket_count": len(odds),
+            "sample": [{"combination": key, "odds": value} for key, value in list(odds.items())[:5]],
+            "note": "過去日の120点を検証しました。過去オッズを現在のライブオッズとして保存することは避けています。",
+        }
+
+    import_body = {
+        "venue": venue, "race_no": race_no, "date": race_date,
+        "odds": odds, "scratched_boats": [],
+        "source": "Apify Japan Boat Racing Data",
+        "captured_at": now_dt.isoformat(timespec="seconds"),
+        "odds_phase": "live",
+    }
+    raw = json.dumps(import_body, ensure_ascii=False).encode("utf-8")
+    async def receive():
+        return {"type": "http.request", "body": raw, "more_body": False}
+    delegated_request = Request({
+        "type": "http", "http_version": "1.1", "method": "POST",
+        "scheme": "http", "path": "/api/odds/safari-import",
+        "raw_path": b"/api/odds/safari-import", "query_string": b"",
+        "headers": [(b"content-type", b"application/json")],
+        "server": ("localhost", 80), "client": ("localhost", 1),
+    }, receive)
+    tasks = BackgroundTasks()
+    result = await import_safari_odds(delegated_request, tasks)
+    await tasks()
+    return {**result, "source": "Apify Japan Boat Racing Data", "apify_items": 1}
+
+
 @app.post("/api/odds/safari-import")
 async def import_safari_odds(request: Request, background_tasks: BackgroundTasks):
     """Accept odds explicitly extracted by the user from an official Safari page."""
@@ -2280,6 +2417,7 @@ async def import_safari_odds(request: Request, background_tasks: BackgroundTasks
     allowed_sources = {
         "BOATERS Safari連携",
         "BOAT RACE公式画面（Safari連携）",
+        "Apify Japan Boat Racing Data",
     }
     if requested_source not in allowed_sources:
         raise HTTPException(status_code=422, detail="未対応のオッズ取得元です。")
