@@ -8841,8 +8841,13 @@ body .wrap .ai-head-section-title h2{
   const summary=document.getElementById('auditApifySummary');
   const list=document.getElementById('auditApifyOdds');
   const token=tokenField.value;
-  if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||venue<1||venue>24||race<1||race>12||!token){
-   status.textContent='日付・場コード・レース・取込用トークンを確認してください。';return;
+  const missing=[];
+  if(!/^\d{8}$/.test(date))missing.push('対象日');
+  if(!rawVenue||!Number.isInteger(venue)||venue<1||venue>24)missing.push('競艇場');
+  if(!rawRace||!Number.isInteger(race)||race<1||race>12)missing.push('レース');
+  if(!token)missing.push('取込用トークン');
+  if(missing.length){
+   status.textContent='入力を確認してください：'+missing.join('・');return;
   }
   button.disabled=true;button.textContent='取得中…';status.textContent='Apifyから過去オッズを取得しています…';result.hidden=true;list.replaceChildren();
   try{
