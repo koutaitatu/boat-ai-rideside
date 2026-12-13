@@ -4248,7 +4248,7 @@ def fund_allocation_historical_backtest(
                     odds_map = candidate_map
                     selected_capture = {"captured_at": snap[0], "phase": snap[1]}
                     break
-            if not odds_map:
+            if not all(ticket in odds_map for ticket in clean_tickets):
                 # Historical Apify previews are intentionally isolated from live odds.
                 # They are stored in apify_ai_audit_runs and may be used only by this
                 # read-only historical backtest when a complete 120-point map exists.
