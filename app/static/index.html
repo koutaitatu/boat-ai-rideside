@@ -3927,7 +3927,7 @@ async function loadRaceStats(raceNo){
        ['モーター',fmt(st.motor_top2_rate),fmt(st.motor_top3_rate)],
        ['ボート',fmt(st.boat_top2_rate),fmt(st.boat_top3_rate)]
      ];
-     return '<article class="krestiva-rate-boat"><header><span class="krestiva-rate-lane" style="background:'+boatColors[Number(b.boat)-1]+'!important;color:'+(Number(b.boat)===1||Number(b.boat)===5?'#101b2d':'#fff')+'!important'">'+b.boat+'</span><strong>'+name+'</strong></header><div class="krestiva-rate-grid">'+cells.map(c=>'<div class="krestiva-rate-cell"><b>'+c[0]+'</b><span><small>2連</small>'+c[1]+'</span><span><small>3連</small>'+c[2]+'</span></div>').join('')+'</div></article>';
+     return '<article class="krestiva-rate-boat"><header><span class="krestiva-rate-lane" style="background:'+boatColors[Number(b.boat)-1]+'!important;color:'+(Number(b.boat)===1||Number(b.boat)===5?'#101b2d':'#fff')+'!important">'+b.boat+'</span><strong>'+name+'</strong></header><div class="krestiva-rate-grid">'+cells.map(c=>'<div class="krestiva-rate-cell"><b>'+c[0]+'</b><span><small>2連</small>'+c[1]+'</span><span><small>3連</small>'+c[2]+'</span></div>').join('')+'</div></article>';
    }).join('');
    const count=Object.keys(stats).length;
    // BOATERS Userscriptsから送信されたAI連対率・展開データを同じレース欄に表示
@@ -3953,7 +3953,7 @@ async function loadRaceStats(raceNo){
        const byBoat=Object.fromEntries(boats.map(x=>[Number(x.boat),x]));
        const body=[1,2,3,4,5,6].map(n=>{
          const x=byBoat[n]||{}, f=k=>x[k]==null?'—':Number(x[k]).toFixed(1)+'%';
-         return '<article class="krestiva-rate-boat"><header><span class="krestiva-rate-lane" style="background:'+boatColors[n-1]+'!important;color:'+(n===1||n===5?'#101b2d':'#fff')+'!important'">'+n+'</span><strong>BOATERS AI連対率</strong></header><div class="krestiva-rate-grid">'+[['AI3連対','ai_top3'],['3連対','top3'],['1着','first'],['2着','second'],['3着','third']].map(([label,key])=>'<div class="krestiva-rate-cell"><b>'+label+'</b><span>'+f(key)+'</span></div>').join('')+'</div></article>';
+         return '<article class="krestiva-rate-boat"><header><span class="krestiva-rate-lane" style="background:'+boatColors[n-1]+'!important;color:'+(n===1||n===5?'#101b2d':'#fff')+'!important">'+n+'</span><strong>BOATERS AI連対率</strong></header><div class="krestiva-rate-grid">'+[['AI3連対','ai_top3'],['3連対','top3'],['1着','first'],['2着','second'],['3着','third']].map(([label,key])=>'<div class="krestiva-rate-cell"><b>'+label+'</b><span>'+f(key)+'</span></div>').join('')+'</div></article>';
        }).join('');
        return '<h4 style="margin:14px 0 6px;color:#172033!important">'+esc(period)+'（'+boats.length+'/6艇）</h4>'+body;
      }).join('');
