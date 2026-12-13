@@ -2799,13 +2799,13 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         return status
 
     async def _load_official_race_progress(self, race_date: str):
-        """Fetch official venue progress once per date and cache briefly."""
+        """Fetch official venue progress once per date; refresh the live sales state every 30 seconds."""
         cached = self._official_index_cache.get(race_date)
-        if cached and monotonic() - cached["loaded_at"] < 120:
+        if cached and monotonic() - cached["loaded_at"] < 30:
             return cached["venues"]
         async with self._official_index_lock:
             cached = self._official_index_cache.get(race_date)
-            if cached and monotonic() - cached["loaded_at"] < 120:
+            if cached and monotonic() - cached["loaded_at"] < 30:
                 return cached["venues"]
             url = f"https://www.boatrace.jp/owpc/pc/race/index?hd={race_date}"
             headers = {
