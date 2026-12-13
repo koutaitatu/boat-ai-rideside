@@ -4191,6 +4191,33 @@ def fund_allocation_historical_backtest(
                 WHERE p.race_date>=? AND p.race_date<=?
                 ORDER BY p.race_date, p.venue_code, p.race_no
             """, (start_date, end_date)).fetchall()
+            # Batch-load all candidate odds in two range queries instead of opening
+            # a new DB connection for every race (N+1 query/connection pattern).
+            snapshot_rows = db.execute("""
+                SELECT race_date, venue_code, race_no, captured_at, odds_phase, payload_json
+                FROM race_odds_snapshot_history
+                WHERE race_date>=? AND race_date<=?
+                ORDER BY race_date, venue_code, race_no,
+                         CASE WHEN odds_phase='closing' THEN 0 ELSE 1 END,
+                         captured_at DESC, id DESC
+            """, (start_date, end_date)).fetchall()
+            apify_rows = db.execute("""
+                SELECT race_date, venue_code, race_no, status, payload_json, executed_at
+                FROM apify_ai_audit_runs
+                WHERE race_date>=? AND race_date<=?
+                  AND status IN ('completed','incomplete')
+            """, (start_date, end_date)).fetchall()
+        snapshot_by_race = {}
+        for snap in snapshot_rows:
+            key = (str(snap["race_date"]), str(snap["venue_code"]).zfill(2), int(snap["race_no"]))
+            snapshot_by_race.setdefault(key, []).append(
+                (snap["captured_at"], snap["odds_phase"], snap["payload_json"])
+            )
+        apify_by_race = {
+            (str(item["race_date"]), str(item["venue_code"]).zfill(2), int(item["race_no"])):
+                (item["status"], item["payload_json"], item["executed_at"])
+            for item in apify_rows
+        }
         totals = {
             "start_date": start_date, "end_date": end_date, "budget": budget,
             "races_found": len(races), "tested": 0, "missing_odds": 0,
@@ -4221,14 +4248,8 @@ def fund_allocation_historical_backtest(
             if not clean_tickets:
                 totals["missing_odds"] += 1
                 continue
-            with provider._db_connect() as db:
-                snapshots = db.execute("""
-                    SELECT captured_at, odds_phase, payload_json
-                    FROM race_odds_snapshot_history
-                    WHERE race_date=? AND venue_code=? AND race_no=?
-                    ORDER BY CASE WHEN odds_phase='closing' THEN 0 ELSE 1 END,
-                             captured_at DESC, id DESC
-                """, (race_date, venue, race_no)).fetchall()
+            race_key = (str(race_date), venue, race_no)
+            snapshots = snapshot_by_race.get(race_key, [])
             odds_map = {}
             selected_capture = None
             # Use one actual capture only; never combine odds from different timestamps.
@@ -4253,12 +4274,7 @@ def fund_allocation_historical_backtest(
                 # They are stored in apify_ai_audit_runs and may be used only by this
                 # read-only historical backtest when a complete 120-point map exists.
                 try:
-                    with provider._db_connect() as db:
-                        apify_row = db.execute("""
-                            SELECT status, payload_json, executed_at
-                            FROM apify_ai_audit_runs
-                            WHERE race_date=? AND venue_code=? AND race_no=?
-                        """, (race_date, venue, race_no)).fetchone()
+                    apify_row = apify_by_race.get(race_key)
                     if apify_row and str(apify_row[0]) in ("completed", "incomplete"):
                         apify_payload = json.loads(apify_row[1] or "{}")
                         candidate = apify_payload.get("odds") if isinstance(apify_payload, dict) else None
