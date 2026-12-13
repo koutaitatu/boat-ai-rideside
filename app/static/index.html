@@ -5289,7 +5289,7 @@ function renderAnalysis(data){
  if(sashi?.candidate){
   const sashiDetails=document.createElement('details');sashiDetails.className='result-detail';sashiDetails.open=true;
   const sashiSummary=document.createElement('summary');sashiSummary.textContent='差しシナリオ・ベスト6（参考ランキング）';sashiDetails.append(sashiSummary);
-  const sashiInfo=document.createElement('p');sashiInfo.className='muted';
+  const sashiInfo=document.createElement('p');sashiInfo.className='muted';sashiInfo.style.cssText='color:#334155!important;opacity:1!important;font-size:14px!important;font-weight:600!important;line-height:1.7!important;margin:12px 0 16px!important';
   sashiInfo.textContent=Number(sashi.boat)+'号艇の差し '+Number(sashi.probability).toFixed(1)+'% ／ 場平均 '+(sashi.venue_average==null?'未取得':Number(sashi.venue_average).toFixed(1)+'%')+' ／ 1号艇逃げ '+(sashi.escape_probability==null?'未取得':Number(sashi.escape_probability).toFixed(1)+'%')+'。差し確率が逃げ確率以上かつ場平均以上のときだけ表示します。';
   sashiDetails.append(sashiInfo);
   const sashiList=document.createElement('div');sashiList.className='ticket-list';
@@ -5301,7 +5301,7 @@ function renderAnalysis(data){
   });
   if(!sashi.top_tickets?.length){const empty=document.createElement('p');empty.className='muted';empty.textContent='差しシナリオの買い目を作成できませんでした。';sashiList.append(empty)}
   sashiDetails.append(sashiList);
-  const sashiOdds=document.createElement('p');sashiOdds.className='muted';sashiOdds.textContent='差しベスト6の合成オッズ：'+(sashi.top_six_combined_odds==null?'全6点のオッズ取得後に算出':Number(sashi.top_six_combined_odds).toFixed(2)+'倍')+'。順位は2・3着艇のAI評価合計による相対順位で、的中確率ではありません。';
+  const sashiOdds=document.createElement('p');sashiOdds.className='muted';sashiOdds.style.cssText='color:#334155!important;opacity:1!important;font-size:14px!important;font-weight:600!important;line-height:1.7!important;margin:14px 0!important';sashiOdds.textContent='差しベスト6の合成オッズ：'+(sashi.top_six_combined_odds==null?'全6点のオッズ取得後に算出':Number(sashi.top_six_combined_odds).toFixed(2)+'倍')+'。順位は2・3着艇のAI評価合計による相対順位で、的中確率ではありません。';
   sashiDetails.append(sashiOdds);
   if(Array.isArray(sashi.top_tickets)&&sashi.top_tickets.length){
    const sashiMemo=document.createElement('button');sashiMemo.type='button';sashiMemo.className='secondary';sashiMemo.textContent='差しベスト6を買い目メモへ追加';
