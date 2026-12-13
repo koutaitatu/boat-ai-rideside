@@ -225,20 +225,20 @@ body.venue-picker-open{overflow:hidden}
 
 
 
-/* Venue-level accordion for compact audit navigation */
-.audit-venue-list{display:grid;gap:8px;margin:8px 0 12px}
-.audit-venue-group{border:1px solid #cfd9e8;border-radius:12px;background:#fff;overflow:hidden}
-.audit-venue-summary{display:grid;grid-template-columns:minmax(75px,1fr) auto auto 14px;align-items:center;gap:8px;min-height:48px;padding:9px 12px;cursor:pointer;list-style:none;background:#f7f9fc}
+/* Screenshot-friendly venue verification: 2 columns, compact but readable */
+.audit-venue-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:8px 0 12px}
+.audit-venue-group{min-width:0;border:1px solid #cfd9e8;border-radius:10px;background:#fff;overflow:hidden}
+.audit-venue-summary{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"title chevron" "count result";align-items:center;column-gap:5px;row-gap:2px;min-height:52px;padding:7px 8px;cursor:pointer;list-style:none;background:#f7f9fc}
 .audit-venue-summary::-webkit-details-marker{display:none}
-.audit-venue-title{font-size:15px;color:#172033}
-.audit-venue-count{font-size:12px;color:#64748b;white-space:nowrap}
-.audit-venue-result{font-size:12px;font-weight:800;color:#176b3a;white-space:nowrap}
-.audit-venue-chevron{font-size:20px;color:#64748b;transition:transform .15s}
+.audit-venue-title{grid-area:title;min-width:0;font-size:14px;line-height:1.25;color:#172033;overflow-wrap:anywhere}
+.audit-venue-count{grid-area:count;font-size:11px;color:#64748b;white-space:nowrap}
+.audit-venue-result{grid-area:result;font-size:11px;font-weight:800;color:#176b3a;white-space:nowrap;text-align:right}
+.audit-venue-chevron{grid-area:chevron;justify-self:end;font-size:16px;line-height:1;color:#64748b;transition:transform .15s}
 .audit-venue-group[open]>.audit-venue-summary .audit-venue-chevron{transform:rotate(90deg)}
-.audit-race-list-nested{padding:7px;background:#f8fafc;border-top:1px solid #e5eaf1;gap:5px}
+.audit-race-list-nested{grid-column:1/-1;padding:7px;background:#f8fafc;border-top:1px solid #e5eaf1;gap:5px}
 .audit-race-list-nested .audit-race-summary{min-height:38px;padding:6px 8px}
 .audit-race-list-nested .audit-race-title{font-size:12px}
-@media(max-width:360px){.audit-venue-summary{grid-template-columns:minmax(60px,1fr) auto auto 12px;gap:5px;padding:8px}.audit-venue-title{font-size:14px}.audit-venue-count,.audit-venue-result{font-size:11px}}
+@media(max-width:360px){.audit-venue-summary{padding:6px;column-gap:3px}.audit-venue-title{font-size:13px}.audit-venue-count,.audit-venue-result{font-size:10px}}
 
 /* Compact daily verification list */
 .audit-race-list{display:grid;gap:5px;margin:8px 0 12px}
