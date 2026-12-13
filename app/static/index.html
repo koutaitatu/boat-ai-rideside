@@ -7406,7 +7406,44 @@ function renderDailyAuditDashboard(data,selectedDate){
   tbody.append(tr);
  });
  if(!groups.size){const tr=document.createElement('tr'),td=document.createElement('td');td.colSpan=6;td.textContent='この日の照合済みレースはまだありません。';td.style.cssText='padding:14px;text-align:center;color:#64748b';tr.append(td);tbody.append(tr)}
- tbl.append(tbody);table.append(tbl);const venueStatsDetails=document.createElement('details');venueStatsDetails.style.cssText='margin:0 0 12px;border:1px solid #dbe3ef;border-radius:12px;background:#f8fafc;padding:9px 11px';const venueStatsSummary=document.createElement('summary');venueStatsSummary.textContent='競艇場別成績を表示（'+groups.size+'場）';venueStatsSummary.style.cssText='cursor:pointer;font-weight:800;color:#244477;padding:3px 0';venueStatsDetails.append(venueStatsSummary,table);root.append(venueStatsDetails);
+ tbl.append(tbody);table.append(tbl);
+ // Force readable contrast in iOS Safari, where inherited dark-theme rules washed out this table.
+ table.style.setProperty('width','100%','important');
+ table.style.setProperty('max-width','100%','important');
+ table.style.setProperty('overflow-x','hidden','important');
+ table.style.setProperty('background','#ffffff','important');
+ tbl.style.setProperty('width','100%','important');
+ tbl.style.setProperty('min-width','0','important');
+ tbl.style.setProperty('max-width','100%','important');
+ tbl.style.setProperty('table-layout','fixed','important');
+ tbl.style.setProperty('border-collapse','collapse','important');
+ tbl.style.setProperty('color','#172033','important');
+ tbl.querySelectorAll('thead th').forEach(th=>{
+  th.style.setProperty('background','#e5edf8','important');
+  th.style.setProperty('color','#17345f','important');
+  th.style.setProperty('-webkit-text-fill-color','#17345f','important');
+  th.style.setProperty('font-size','11px','important');
+  th.style.setProperty('font-weight','800','important');
+  th.style.setProperty('line-height','1.35','important');
+  th.style.setProperty('white-space','normal','important');
+  th.style.setProperty('overflow-wrap','anywhere','important');
+  th.style.setProperty('padding','9px 4px','important');
+  th.style.setProperty('border-bottom','2px solid #b8c8dc','important');
+ });
+ tbl.querySelectorAll('tbody td').forEach((td,index)=>{
+  td.style.setProperty('background',index%6===0?'#f1f5fb':'#ffffff','important');
+  td.style.setProperty('color','#172033','important');
+  td.style.setProperty('-webkit-text-fill-color','#172033','important');
+  td.style.setProperty('opacity','1','important');
+  td.style.setProperty('font-size','12px','important');
+  td.style.setProperty('font-weight',index%6===0?'800':'650','important');
+  td.style.setProperty('line-height','1.4','important');
+  td.style.setProperty('white-space','normal','important');
+  td.style.setProperty('overflow-wrap','anywhere','important');
+  td.style.setProperty('padding','9px 4px','important');
+  td.style.setProperty('border-top','1px solid #dbe3ef','important');
+ });
+ const venueStatsDetails=document.createElement('details');venueStatsDetails.style.cssText='margin:0 0 12px;border:1px solid #dbe3ef;border-radius:12px;background:#f8fafc;padding:9px 11px';const venueStatsSummary=document.createElement('summary');venueStatsSummary.textContent='競艇場別成績を表示（'+groups.size+'場）';venueStatsSummary.style.cssText='cursor:pointer;font-weight:800;color:#244477;padding:3px 0';venueStatsDetails.append(venueStatsSummary,table);root.append(venueStatsDetails);
  const featureHeading=document.createElement('h3');featureHeading.textContent='AI予想の弱点分析';featureHeading.style.margin='16px 0 8px';root.append(featureHeading);
  const featurePanel=document.createElement('div');featurePanel.style.cssText='padding:12px;border:1px solid #dbe3ef;border-radius:12px;background:#f8fafc;margin-bottom:14px';
  const featureLines=typeof featureSignalLines==='function'?featureSignalLines(items):['分析関数を利用できません。'];
