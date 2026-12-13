@@ -8459,7 +8459,7 @@ async function runFundAllocationBacktest(){
  let btProgress=3;
  const btStartedAt=Date.now();
  button.textContent='検証中… '+btProgress+'%';
- out.textContent='保存済みの買い目・オッズ・結果を照合しています…\\n進捗表示は処理時間から算出した目安です（サーバーの実処理率ではありません）。';
+ out.textContent='保存済みの買い目・オッズ・結果を照合しています…\n進捗表示は処理時間から算出した目安です（サーバーの実処理率ではありません）。';
  const btProgressTimer=setInterval(()=>{
   const elapsed=Date.now()-btStartedAt;
   btProgress=Math.min(95,3+Math.floor(elapsed/60000*92));
