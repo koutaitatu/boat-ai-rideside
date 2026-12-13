@@ -4667,25 +4667,12 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 logger.info("RACER_COURSE_PROFILE_UNAVAILABLE racer=%s error=%s",
                             boat.racer_number, type(exc).__name__)
 
-        await asyncio.gather(*(enrich_entry_course(boat) for boat in race.boats))
-
-        # First-lane win rate for boat 1, derived from verified historical starts.
-        # This is distinct from course top-3 rate and local venue win rate.
-        inside_boat = next((boat for boat in race.boats if boat.boat == 1), None)
-        if inside_boat and inside_boat.racer_number:
-            try:
-                target_date = (race_date or datetime.now(ZoneInfo("Asia/Tokyo")).strftime("%Y%m%d")).replace("-", "").replace("/", "")
-                history_stats = await self.get_racer_statistics(inside_boat.racer_number, int(venue), target_date)
-                lane_one_stats = (history_stats.get("lane_6m") or {}).get("1") or {}
-                starts = int(lane_one_stats.get("starts") or 0)
-                win_rate = lane_one_stats.get("win_rate")
-                inside_boat.entry_course_win_starts = starts
-                if starts >= 3 and win_rate is not None:
-                    inside_boat.entry_course_win_rate = float(win_rate)
-                else:
-                    logger.info("INSIDE_COURSE_WIN_RATE_INSUFFICIENT racer=%s starts=%s", inside_boat.racer_number, starts)
-            except Exception as exc:
-                logger.info("INSIDE_COURSE_WIN_RATE_UNAVAILABLE racer=%s error=%s", inside_boat.racer_number, type(exc).__name__)
+        # Keep the interactive live-race request fast on mobile.
+        # Official racer profile pages and historical-stat aggregation are
+        # optional enrichments; they can trigger many serial network requests
+        # and make the entire six-boat bundle exceed the client timeout.
+        # Leave these optional course-specific fields unset here. They can be
+        # populated by the dedicated statistics workflow/cache instead.
 
         preview = {}
         fallback_preview_available = any(
