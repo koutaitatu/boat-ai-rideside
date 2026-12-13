@@ -8445,7 +8445,7 @@ async function loadCourseShadowComparison(){
   _analysisCache[cacheKey]={at:Date.now(),text:el.textContent};
  }catch(error){progress.stop();el.textContent='比較エラー：'+(error?.message||String(error));if(visual)visual.innerHTML='<div style="padding:12px;border:1px solid #f87171;border-radius:12px;background:#fff1f2;color:#b91c1c;font-weight:700">比較データを取得できませんでした。詳細は下のエラー表示を確認してください。</div>';}
 }
-async 
+
 async function runFundAllocationBacktest(){
  const start=document.getElementById('fundBtStart')?.value||'';
  const end=document.getElementById('fundBtEnd')?.value||'';
