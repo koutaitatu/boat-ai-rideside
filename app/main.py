@@ -2510,6 +2510,23 @@ async def _apify_audit_schedule_worker():
     if now.date() != target.date():
         _apify_audit_schedule_status.update({"state": "not_scheduled_today", "error": "対象日を過ぎています"})
         return
+    # Avoid duplicate Apify charges if Render restarts after the scheduled run.
+    if getattr(provider, "_db_available", False):
+        try:
+            with provider._db_connect() as db:
+                db.row_factory = sqlite3.Row
+                prior = db.execute(
+                    "SELECT status, payload_json, executed_at FROM apify_ai_audit_runs WHERE race_date=? AND venue_code=? AND race_no=?",
+                    (_APIFY_AUDIT_SCHEDULE_DATE, f"{_APIFY_AUDIT_SCHEDULE_VENUE:02d}", _APIFY_AUDIT_SCHEDULE_RACE),
+                ).fetchone()
+            if prior and prior["status"] in ("completed", "incomplete"):
+                _apify_audit_schedule_status.update({
+                    "state": prior["status"], "executed_at": prior["executed_at"],
+                    "result": json.loads(prior["payload_json"]), "error": None,
+                })
+                return
+        except Exception:
+            pass
     if now < target:
         _apify_audit_schedule_status["state"] = "waiting"
         await asyncio.sleep((target - now).total_seconds())
