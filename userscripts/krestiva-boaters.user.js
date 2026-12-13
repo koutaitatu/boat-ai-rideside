@@ -15,8 +15,8 @@
   window.__KRESTIVA_BOATERS_USERSCRIPT_LOADED__ = true;
 
   var path = location.pathname;
-  var oddsPage = /\\/odds\\/?$/.test(path);
-  var raceMatch = path.match(/^\\/race\\/([^/]+)\\/(\\d{4})-(\\d{2})-(\\d{2})\\/(\\d{1,2})R\\/?$/);
+  var oddsPage = /\/odds\/?$/.test(path);
+  var raceMatch = path.match(/^\/race\/([^/]+)\/(\d{4})-(\d{2})-(\d{2})\/(\d{1,2})R\/?$/);
 
   // Odds: reuse the already-tested v46 120-combination capture and sender.
   if (oddsPage) {
@@ -40,10 +40,10 @@
     var output = [], period = '不明';
     var active = Array.prototype.slice.call(document.querySelectorAll('button,[role="tab"]')).find(function(el) {
       return el.getAttribute('aria-pressed') === 'true' || el.getAttribute('aria-selected') === 'true' ||
-        /(^|\\s)(active|selected)(\\s|$)/i.test(String(el.className || ''));
+        /(^|\s)(active|selected)(\s|$)/i.test(String(el.className || ''));
     });
-    if (active) period = (active.innerText || active.textContent || '').trim().replace(/\\s+/g, ' ').slice(0, 30);
-    function norm(v) { return String(v || '').replace(/[\\s　]/g, '').replace(/[％]/g, '%').replace(/[Ａ-Ｚａ-ｚ０-９]/g, function(ch) { return String.fromCharCode(ch.charCodeAt(0) - 0xFEE0); }); }
+    if (active) period = (active.innerText || active.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 30);
+    function norm(v) { return String(v || '').replace(/[\s　]/g, '').replace(/[％]/g, '%').replace(/[Ａ-Ｚａ-ｚ０-９]/g, function(ch) { return String.fromCharCode(ch.charCodeAt(0) - 0xFEE0); }); }
     function key(label) {
       var x = norm(label);
       if (/^(?:全国|当地|モーター|ボート)?3連対率/.test(x) || /^3連率/.test(x)) return 'top3';
@@ -74,7 +74,7 @@
         Object.keys(columns).forEach(function(k) {
           var cell = cells[columns[k]];
           if (!cell) return;
-          var m = norm(cell.textContent || cell.innerText || '').replace(/,/g, '').match(/(\\d+(?:\\.\\d+)?)%?/);
+          var m = norm(cell.textContent || cell.innerText || '').replace(/,/g, '').match(/(\d+(?:\.\d+)?)%?/);
           if (m && Number(m[1]) >= 0 && Number(m[1]) <= 100) item[k] = Number(m[1]);
         });
         if (Object.keys(item).length > 1) output.push(item);
