@@ -3082,7 +3082,7 @@ body .wrap :is(button,input,select,textarea,[role="button"]):focus-visible{
   <pre id="officialKUploadStatus" style="white-space:pre-wrap;overflow-wrap:anywhere;margin-top:10px">ファイルを選択すると、ここに取り込み結果が表示されます。</pre>
   <div style="margin:14px 0 8px;background:#e8eef8;border-radius:999px;height:14px;overflow:hidden"><div id="officialKProgressBar" style="height:100%;width:0%;background:#175cd3;transition:width .25s"></div></div>
   <div id="officialKProgressLabel" style="font-weight:800;color:#17417e;margin-bottom:8px">進捗：未開始</div>
-  <div class="actions"><button type="button" id="officialKStartButton" onclick="startOfficialKImport()">過去データ取得を開始</button><button type="button" class="secondary" onclick="refreshOfficialKStatus()">取得状況を更新</button></div>
+  <div class="actions"><button type="button" id="officialKStartButton" onclick="startOfficialKImport()">過去データ取得を開始</button><button type="button" class="secondary" id="officialKRefreshButton" onclick="refreshOfficialKStatus()">取得状況を更新</button></div>
   <pre id="officialKStatus" style="white-space:pre-wrap;overflow-wrap:anywhere;margin-top:12px">取得状況を確認してください。</pre>
   <h3>過去レース簡易バックテスト</h3>
   <p class="muted">公式Kファイルの展示タイムを使い、最速艇・上位2艇の頭候補とRIDE SIDE買い目を検証します。本番STはレース開始後の情報なので予測入力には使いません。過去の勝率スナップショット・オッズは別途必要です。</p>
@@ -7461,37 +7461,57 @@ function officialKErrorMessage(value){
  return String(value);
 }
 async function refreshOfficialKStatus(){
- const target=document.getElementById('officialKStatus');if(!target)return null;
+ const target=document.getElementById('officialKStatus');
+ if(!target)return null;
+ const button=document.getElementById('officialKRefreshButton');
+ const label=document.getElementById('officialKProgressLabel');
+ const bar=document.getElementById('officialKProgressBar');
+ if(button){button.disabled=true;button.textContent='更新中…'}
+ if(label)label.textContent='取得状況をサーバーに確認しています…';
+ target.textContent='取得状況を更新しています。しばらくお待ちください…';
+ const controller=new AbortController();
+ const timeout=setTimeout(()=>controller.abort(),15000);
  try{
-  const response=await fetch('/api/history/official-k/status',{cache:'no-store'});
-  const data=await response.json();
-  if(!response.ok)throw new Error(officialKErrorMessage(data.detail||data));
+  const response=await fetch('/api/history/official-k/status?ts='+Date.now(),{cache:'no-store',headers:{'Accept':'application/json'},signal:controller.signal});
+  const raw=await response.text();
+  let data;
+  try{data=JSON.parse(raw)}catch(_){throw new Error('サーバー応答をJSONとして読み取れません（HTTP '+response.status+'）。')}
+  if(!response.ok)throw new Error('HTTP '+response.status+'：'+officialKErrorMessage(data.detail||data));
   const processed=Number(data.processed||0),total=Number(data.total||0);
   const percent=total>0?Math.max(0,Math.min(100,Math.round(processed/total*100))):0;
-  const bar=document.getElementById('officialKProgressBar');
-  const label=document.getElementById('officialKProgressLabel');
   if(bar)bar.style.width=percent+'%';
-  if(label)label.textContent=total>0?'進捗：'+percent+'%（'+processed+' / '+total+'日）':(data.running?'取得準備中…':'進捗：未開始');
+  if(label)label.textContent=total>0?'進捗：'+percent+'%（'+processed+' / '+total+'日）':(data.running?'取得準備中…':'進捗：未実行');
+  const daily=(data.daily_files||[]).map(item=>{
+   const note=String(item.note||'');
+   const source=note.includes('BoatraceOpenAPI')?'代替API':(note.includes('手動アップロード')?'手動取込':'公式K');
+   const status=item.status==='complete'?'完了':item.status==='blocked'?'取得不可':item.status==='incomplete'?'一部未完了':item.status;
+   return String(item.date||'').replace(/^(\\d{4})(\\d{2})(\\d{2})$/,'$1-$2-$3')+'：'+status+'／'+Number(item.records||0)+'艇／'+source;
+  });
   target.textContent=[
+   '最終更新：'+new Date().toLocaleString('ja-JP'),
    '状態：'+(data.running?'取得中':'待機中'),
-   '進捗：'+(total>0?percent+'%（'+processed+' / '+total+'日）':'—（未実行）'),
-   '最終処理日：'+(data.last_date||'—'),
-   '正常取得：'+(data.completed_files??0)+'日分',
-   '代替API取得：'+(data.fallback_completed_files??data.fallback_days??0)+'日分',
-   '403等で取得不可：'+(data.blocked_files??data.blocked_days??0)+'日分',
-   '保存レコード：'+(data.stored_result_rows??0)+'艇分',
+   '進捗：'+(total>0?percent+'%（'+processed+' / '+total+'日）':'未実行'),
+   '保存日数：'+(data.completed_files??0)+'日（正常・完了）',
+   'うち代替API：'+(data.fallback_completed_files??data.fallback_days??0)+'日',
+   '取得不可：'+(data.blocked_files??data.blocked_days??0)+'日',
+   '保存レコード：'+(data.stored_result_rows??0).toLocaleString('ja-JP')+'艇分',
    '保存先：'+(data.storage_backend||'不明'),
-   '対象期間：'+(data.first_completed_date||'—')+' ～ '+(data.last_completed_date||'—'),
+   '保存期間：'+(data.first_completed_date||'—')+' ～ '+(data.last_completed_date||'—'),
    'エラー：'+(data.error?officialKErrorMessage(data.error):data.storage_error?officialKErrorMessage(data.storage_error):'なし'),
    '',
-   '【日付別の保存状況（直近60日）】',
-   ...((data.daily_files||[]).map(item=>item.date+'：'+item.status+'／'+item.records+'艇分'+(item.note?'／'+item.note:''))),
-   '',
-   '【日付・競艇場別の6艇データ品質】',
-   ...((data.daily_quality||[]).map(item=>item.date+' 場'+item.venue_code+'：対象'+item.races_seen+'R／6艇そろい '+item.six_boats+'R／展示・着順完備 '+item.valid_six_boat_races+'R／不足 '+item.incomplete_races+'R'))
-  ].join('\n');
+   '【日付別状況（直近60日）】',
+   ...daily
+  ].join('\\n');
   return data;
- }catch(error){target.textContent='取得状況エラー：'+officialKErrorMessage(error.message);return null}
+ }catch(error){
+  const message=error.name==='AbortError'?'応答が15秒以内にありません。通信またはサーバーを確認してください。':officialKErrorMessage(error.message);
+  target.textContent='取得状況の更新に失敗しました：'+message;
+  if(label)label.textContent='更新失敗：'+message;
+  return null;
+ }finally{
+  clearTimeout(timeout);
+  if(button){button.disabled=false;button.textContent='取得状況を更新'}
+ }
 }
 async function startOfficialKImport(){
  const target=document.getElementById('officialKStatus');
