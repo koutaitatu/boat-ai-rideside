@@ -4588,7 +4588,8 @@ async function refreshAiHeadsManually(){
   if(button){button.disabled=false;button.classList.remove('is-loading');button.textContent='↻';}
  }
 }
-\nasync function changeHeadMode(){
+
+async function changeHeadMode(){
   const mode=document.getElementById('headMode').value;
   const checks=heads.querySelectorAll('input');
   syncHeadModeLabel();
