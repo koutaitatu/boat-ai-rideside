@@ -4231,9 +4231,11 @@ def fund_allocation_historical_backtest(
                 """, (race_date, venue, race_no)).fetchall()
             odds_map = {}
             selected_capture = None
+            # Use one actual capture only; never combine odds from different timestamps.
             for snap in snapshots:
                 payload = json.loads(snap[2] or "{}")
                 candidate = payload.get("odds") or payload.get("live_odds") or {}
+                candidate_map = {}
                 if isinstance(candidate, dict):
                     for ticket, value in candidate.items():
                         try:
@@ -4241,10 +4243,12 @@ def fund_allocation_historical_backtest(
                         except (TypeError, ValueError):
                             continue
                         if re.fullmatch(r"[1-6]-[1-6]-[1-6]", str(ticket)) and value >= 1:
-                            odds_map[str(ticket)] = value
-                if odds_map and selected_capture is None:
+                            candidate_map[str(ticket)] = value
+                if all(ticket in candidate_map for ticket in clean_tickets):
+                    odds_map = candidate_map
                     selected_capture = {"captured_at": snap[0], "phase": snap[1]}
-            if not odds_map or any(ticket not in odds_map for ticket in clean_tickets):
+                    break
+            if not odds_map:
                 totals["missing_odds"] += 1
                 totals["items"].append({"date": race_date, "venue": venue, "race_no": race_no,
                     "status": "買い目全点のオッズ不足", "tickets": len(clean_tickets),
@@ -4267,22 +4271,24 @@ def fund_allocation_historical_backtest(
 
             # Maximize the minimum gross return across every predicted ticket,
             # with 100-yen stake increments and a strict budget ceiling.
+            minimum_all_ticket_budget = len(clean_tickets) * 100
             low, high = 0, budget * max(odds_map[t] for t in clean_tickets)
             best = {ticket: 100 for ticket in clean_tickets}
-            while low <= high:
-                target = (low + high) // 2
-                allocation = {ticket: max(100, int((target / odds_map[ticket] + 99.999999) // 100) * 100)
-                              for ticket in clean_tickets}
-                cost = sum(allocation.values())
-                if cost <= budget:
-                    best = allocation
-                    low = target + 1
-                else:
-                    high = target - 1
+            if minimum_all_ticket_budget <= budget:
+                while low <= high:
+                    target = (low + high) // 2
+                    allocation = {ticket: max(100, int((target / odds_map[ticket] + 99.999999) // 100) * 100)
+                                  for ticket in clean_tickets}
+                    cost = sum(allocation.values())
+                    if cost <= budget:
+                        best = allocation
+                        low = target + 1
+                    else:
+                        high = target - 1
             be_cost = sum(best.values())
             be_return = int(round(best.get(winning, 0) * winning_odds)) if is_hit else 0
             be_floor = min(int(round(best[t] * odds_map[t])) for t in clean_tickets)
-            be_feasible = be_floor >= be_cost
+            be_feasible = minimum_all_ticket_budget <= budget and be_floor >= be_cost and be_cost <= budget
 
             for name, cost, returned, hit in (
                 ("flat", flat_cost, flat_return, is_hit),
