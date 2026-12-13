@@ -2918,12 +2918,12 @@ body .wrap :is(button,input,select,textarea,[role="button"]):focus-visible{
   <div id="auditApifyOddsPanel" style="margin:12px 0 18px;padding:14px;border:1px solid #8ea9ca;border-radius:14px;background:#f2f6fc;color:#172b46">
     <h3 style="margin:0 0 6px;color:#173653!important;font-size:17px">過去オッズ取得（Apify・検証用）</h3>
     <p style="margin:0 0 10px;color:#526780;font-size:12px;line-height:1.6">指定した過去レースの3連単120点を取得し、検証画面で確認します。ライブオッズ・資金配分・通常のオッズ履歴DBには保存しません。</p>
-    <div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px">
-      <label style="grid-column:1/-1;min-width:0">対象日<input id="auditApifyDate" type="date" value="2026-12-13" style="width:100%;height:48px;box-sizing:border-box;min-width:0"></label>
-      <label style="min-width:0">場コード<input id="auditApifyVenue" type="number" min="1" max="24" value="16" style="width:100%;height:48px;box-sizing:border-box;min-width:0"></label>
-      <label style="min-width:0">レース<input id="auditApifyRace" type="number" min="1" max="12" value="1" style="width:100%;height:48px;box-sizing:border-box;min-width:0"></label>
+    <div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;align-items:end">
+      <label style="grid-column:1/-1;min-width:0;font-size:13px;font-weight:750;color:#334b68">対象日<input id="auditApifyDate" type="date" value="2026-12-13" style="display:block;width:100%;height:48px;box-sizing:border-box;min-width:0;margin-top:5px;padding:8px 10px;border:1px solid #9fb2ca;border-radius:10px;background:#fff;color:#172b46;font-size:16px"></label>
+      <label style="min-width:0;font-size:13px;font-weight:750;color:#334b68">場コード<input id="auditApifyVenue" type="number" min="1" max="24" value="16" style="display:block;width:100%;height:48px;box-sizing:border-box;min-width:0;margin-top:5px;padding:8px 10px;border:1px solid #9fb2ca;border-radius:10px;background:#fff;color:#172b46;font-size:16px"></label>
+      <label style="min-width:0;font-size:13px;font-weight:750;color:#334b68">レース<input id="auditApifyRace" type="number" min="1" max="12" value="1" style="display:block;width:100%;height:48px;box-sizing:border-box;min-width:0;margin-top:5px;padding:8px 10px;border:1px solid #9fb2ca;border-radius:10px;background:#fff;color:#172b46;font-size:16px"></label>
     </div>
-    <label style="display:block;margin-top:9px">Apify取込用トークン<input id="auditApifyToken" type="password" autocomplete="off" placeholder="Renderに設定した取込用トークン" style="width:100%;height:48px;box-sizing:border-box"></label>
+    <label style="display:block;margin-top:12px;font-size:13px;font-weight:750;color:#334b68">Apify取込用トークン<input id="auditApifyToken" type="password" autocomplete="off" placeholder="Renderに設定した取込用トークン" style="display:block;width:100%;height:48px;box-sizing:border-box;margin-top:5px;padding:8px 10px;border:1px solid #9fb2ca;border-radius:10px;background:#fff;color:#172b46;font-size:16px"></label>
     <button type="button" class="secondary" id="auditApifyFetchButton" style="width:100%;margin-top:9px">検証用オッズ120点を取得</button>
     <p id="auditApifyStatus" role="status" aria-live="polite" style="margin:9px 0 0;color:#344b68;font-size:13px;line-height:1.6">未取得</p>
     <div id="auditApifyResult" hidden style="margin-top:10px;padding:10px;background:#fff;border:1px solid #cbd8e8;border-radius:10px">
@@ -8790,13 +8790,18 @@ body .wrap .ai-head-section-title h2{
   const summary=document.getElementById('historicalApifySummary');
   const list=document.getElementById('historicalApifyOdds');
   const token=tokenInput.value;
-  if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||venue<1||venue>24||race<1||race>12||!token){
-   status.textContent='日付・場コード・レース・取込用トークンを確認してください。';return;
+  const missing=[];
+  if(!/^\d{8}$/.test(date))missing.push('対象日');
+  if(!rawVenue||!Number.isInteger(venue)||venue<1||venue>24)missing.push('場コード');
+  if(!rawRace||!Number.isInteger(race)||race<1||race>12)missing.push('レース');
+  if(!token)missing.push('取込用トークン');
+  if(missing.length){
+   status.textContent='入力を確認してください：'+missing.join('・');return;
   }
   button.disabled=true;button.textContent='Apify取得中…';status.textContent='Apifyから120点を取得しています。少し待ってね。';
   results.hidden=true;list.replaceChildren();
   try{
-   const response=await fetch('/api/odds/apify-import',{method:'POST',cache:'no-store',headers:{'Content-Type':'application/json','x-apify-import-token':token},body:JSON.stringify({date:date.replaceAll('-',''),venue:venue,race_no:race})});
+   const response=await fetch('/api/odds/apify-import',{method:'POST',cache:'no-store',headers:{'Content-Type':'application/json','x-apify-import-token':token},body:JSON.stringify({date:date,venue:venue,race_no:race})});
    const data=await response.json();
    if(!response.ok)throw new Error(data.detail||('HTTP '+response.status));
    const odds=data.odds&&typeof data.odds==='object'?data.odds:{};
@@ -8822,9 +8827,12 @@ body .wrap .ai-head-section-title h2{
  const button=document.getElementById('auditApifyFetchButton');
  if(!button)return;
  button.addEventListener('click',async function(){
-  const date=document.getElementById('auditApifyDate').value;
-  const venue=Number(document.getElementById('auditApifyVenue').value);
-  const race=Number(document.getElementById('auditApifyRace').value);
+  const rawDate=document.getElementById('auditApifyDate').value;
+  const date=String(rawDate||'').replace(/[^0-9]/g,'');
+  const rawVenue=document.getElementById('auditApifyVenue').value.trim();
+  const rawRace=document.getElementById('auditApifyRace').value.trim();
+  const venue=Number(rawVenue);
+  const race=Number(rawRace);
   const tokenField=document.getElementById('auditApifyToken');
   const status=document.getElementById('auditApifyStatus');
   const result=document.getElementById('auditApifyResult');
