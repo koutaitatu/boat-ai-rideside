@@ -10177,33 +10177,16 @@ body .wrap .ai-head-section-title h2{
 })();
 </script>
 <script id="krestiva-ai-head-refresh-tap-v2">
-(function(){
-  function bindHeadRefreshTap(){
-    const button=document.getElementById('aiHeadManualRefresh');
-    if(!button||button.dataset.tapBound==='1')return;
-    button.dataset.tapBound='1';
-    button.addEventListener('click',function(event){
-      event.preventDefault();
-      event.stopPropagation();
-      if(typeof window.refreshAiHeadsManually==='function'){
-        window.refreshAiHeadsManually();
-      }else{
-        const status=document.getElementById('headStatus');
-        if(status)status.textContent='更新機能を読み込めません。ページを再読み込みしてください。';
-      }
-    });
+window.krestivaRefreshAiHeadsTap=function(event){
+  if(event){event.preventDefault();event.stopPropagation();}
+  const status=document.getElementById('headStatus');
+  if(status)status.textContent='最新データを再取得しています…';
+  if(typeof window.refreshAiHeadsManually==='function'){
+    window.refreshAiHeadsManually();
+  }else if(status){
+    status.textContent='更新機能を読み込めません。ページを再読み込みしてください。';
   }
-  window.krestivaRefreshAiHeadsTap=function(event){
-    if(event){event.preventDefault();event.stopPropagation();}
-    const status=document.getElementById('headStatus');
-    if(status)status.textContent='最新データを再取得しています…';
-    bindHeadRefreshTap();
-    if(typeof window.refreshAiHeadsManually==='function')window.refreshAiHeadsManually();
-    else if(status)status.textContent='更新機能を読み込めません。ページを再読み込みしてください。';
-  };
-  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',bindHeadRefreshTap,{once:true});
-  else bindHeadRefreshTap();
-})();
+};
 </script>
 <style id="krestiva-ai-head-refresh-tap-style-v2">
 body .wrap .ai-head-section-title{position:relative;z-index:5;pointer-events:auto}
