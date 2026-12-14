@@ -2795,6 +2795,49 @@ html body #racerProfileModal .racer-profile-source {
 }
 </style>
 
+
+<style id="krestiva-deadline-drawer-v1">
+/* Floating, retractable race deadline drawer for mobile and desktop. */
+#krestivaDeadlineDock{
+ position:fixed;right:0;top:34%;z-index:10040;display:flex;align-items:center;
+ pointer-events:none;max-width:calc(100vw - 12px);
+}
+#krestivaDeadlineToggle{
+ pointer-events:auto;width:42px;min-height:112px;padding:10px 7px;
+ border:1px solid #76aaff;border-right:0;border-radius:16px 0 0 16px;
+ background:linear-gradient(180deg,#347cf0,#1d4fae);color:#fff;
+ box-shadow:0 6px 20px rgba(0,0,0,.28);font-size:13px;font-weight:900;
+ display:flex;align-items:center;justify-content:center;gap:7px;flex-direction:column;
+ touch-action:manipulation;
+}
+#krestivaDeadlineToggle .deadline-chevron{font-size:20px;line-height:1}
+#krestivaDeadlineToggle .deadline-tab-label{writing-mode:vertical-rl;letter-spacing:.12em}
+#krestivaDeadlinePanel{
+ pointer-events:auto;display:none;width:min(310px,calc(100vw - 58px));
+ margin-right:0;padding:15px;border:1px solid #5478a9;border-right:0;
+ border-radius:16px 0 0 16px;background:linear-gradient(155deg,#142a46,#0d1b2e);
+ color:#edf4ff;box-shadow:0 8px 28px rgba(0,0,0,.35);
+}
+#krestivaDeadlineDock.open #krestivaDeadlinePanel{display:block}
+#krestivaDeadlineDock.open #krestivaDeadlineToggle{min-height:84px}
+#krestivaDeadlinePanel .deadline-drawer-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px}
+#krestivaDeadlinePanel .deadline-drawer-head strong{font-size:15px;color:#f3d58d}
+#krestivaDeadlinePanel .deadline-drawer-close{width:32px;height:32px;padding:0;border-radius:9px;background:#263e5e;color:#fff;border:1px solid #54708f;font-size:19px}
+#krestivaDeadlinePanel .deadline-drawer-race{font-size:14px;color:#d8e7fb;font-weight:800;margin-bottom:7px}
+#krestivaDeadlinePanel .deadline-drawer-time{font-size:clamp(19px,5vw,25px);font-weight:950;line-height:1.35;color:#fff;overflow-wrap:anywhere}
+#krestivaDeadlinePanel .deadline-drawer-left{margin-top:5px;font-size:16px;font-weight:900;color:#ffd27b;line-height:1.45}
+#krestivaDeadlinePanel .deadline-drawer-date{margin-top:7px;font-size:11px;color:#a9bdd6;line-height:1.5}
+@media(max-width:420px){
+ #krestivaDeadlineDock{top:31%}
+ #krestivaDeadlineToggle{width:38px;min-height:100px;padding:8px 5px}
+ #krestivaDeadlinePanel{width:min(286px,calc(100vw - 50px));padding:12px}
+}
+@media(prefers-reduced-motion:no-preference){
+ #krestivaDeadlinePanel{animation:deadlineDrawerIn .16s ease-out}
+ @keyframes deadlineDrawerIn{from{transform:translateX(12px);opacity:.65}to{transform:translateX(0);opacity:1}}
+}
+</style>
+
 </head>
 <body><div id="appBootOverlay" role="status" aria-live="polite"><div class="boot-card"><div class="boot-mark">KRESTIVA AI</div><div class="boot-spinner" aria-hidden="true"></div><div id="appBootMessage" class="boot-message">画面を準備しています。レース情報を読み込んでいます…</div></div></div><script>
 /* Independent startup failsafe: this runs before the main application script. */
@@ -2942,6 +2985,19 @@ html body #racerProfileModal .racer-profile-source {
 <select id="aiRaceQuickSelect" aria-label="AI予想のレース番号" onchange="selectRace(this.value)" style="width:100%;margin-top:4px;padding:10px 12px;border:1px solid rgba(255,255,255,.55);border-radius:10px;background:#fff;color:#173b83;font-size:16px;font-weight:800">
 <option value="1">1R</option><option value="2">2R</option><option value="3">3R</option><option value="4">4R</option><option value="5">5R</option><option value="6">6R</option><option value="7">7R</option><option value="8">8R</option><option value="9">9R</option><option value="10">10R</option><option value="11">11R</option><option value="12">12R</option>
 </select>
+
+</div>
+<div id="krestivaDeadlineDock" aria-label="締切カウントダウン">
+ <section id="krestivaDeadlinePanel" aria-live="polite">
+  <div class="deadline-drawer-head"><strong>レース締切カウントダウン</strong><button type="button" class="deadline-drawer-close" onclick="toggleDeadlineDrawer(false)" aria-label="閉じる">×</button></div>
+  <div class="deadline-drawer-race" id="deadlineDrawerRace">選択中レースを確認中</div>
+  <div class="deadline-drawer-time" id="deadlineDrawerTime">締切時刻を取得中…</div>
+  <div class="deadline-drawer-left" id="deadlineDrawerLeft">残り時間を計算中…</div>
+  <div class="deadline-drawer-date" id="deadlineDrawerDate">開催日を確認中</div>
+ </section>
+ <button type="button" id="krestivaDeadlineToggle" onclick="toggleDeadlineDrawer()" aria-expanded="false" aria-controls="krestivaDeadlinePanel">
+  <span class="deadline-chevron">‹</span><span class="deadline-tab-label">締切</span>
+ </button>
 </div>
 <div class="ai-quick-nav" aria-label="AI予想内の操作"><button type="button" class="secondary" data-open-boaters-scenario>BOATERS連対率・展開 ↗</button><button type="button" class="secondary" onclick="document.getElementById('boatsSection').scrollIntoView({behavior:'smooth',block:'start'})">6艇データ</button><button type="button" class="secondary" onclick="document.getElementById('previewSection').scrollIntoView({behavior:'smooth',block:'start'})">展示・ST</button><button type="button" class="secondary" onclick="document.getElementById('predictionResultSection').scrollIntoView({behavior:'smooth',block:'start'})">予想結果</button><button type="button" class="secondary" onclick="openOfficialOddsPage()">BOATERSオッズを開く ↗</button><button type="button" class="secondary" id="aiQuickRefreshOddsButton" onclick="refreshOddsFromAiQuickNav()">最新オッズを反映</button><button type="button" class="ai-create-button" onclick="analyze()" style="flex:0 0 auto;min-height:40px;padding:9px 13px;white-space:nowrap">AI予想を作成</button><button type="button" class="secondary ai-memo-shortcut" onclick="openAiMemoShortcut()">▤ 買い目メモ</button></div><div class="ai-head-section-title" style="display:flex;align-items:center;justify-content:flex-start;gap:14px"><button type="button" class="ai-head-refresh" id="aiHeadManualRefresh" onclick="refreshAiHeadsManually()" aria-label="頭候補を手動で更新" title="最新データで再取得・再選定" style="order:0;flex:0 0 48px;margin:0">↻</button><h2 style="order:1;margin:0">頭候補の選び方</h2></div>
 
@@ -4156,26 +4212,51 @@ function updateRacePagination(){
   for(let page=1;page<=pageCount;page++){const b=document.createElement("button");b.type="button";b.textContent=String(page);b.className=page===racePage?"":"secondary";b.setAttribute("aria-label",page+"ページ");b.addEventListener("click",()=>goRacePage(page));nav.append(b)}
 }
 function goRacePage(page){racePage=page;updateRacePagination();document.getElementById("dailyRaceCard").scrollIntoView({behavior:"smooth",block:"start"})}
+
+function toggleDeadlineDrawer(force){
+ const dock=document.getElementById('krestivaDeadlineDock');
+ const toggle=document.getElementById('krestivaDeadlineToggle');
+ if(!dock||!toggle)return;
+ const open=typeof force==='boolean'?force:!dock.classList.contains('open');
+ dock.classList.toggle('open',open);
+ toggle.setAttribute('aria-expanded',String(open));
+ const chevron=toggle.querySelector('.deadline-chevron');
+ if(chevron)chevron.textContent=open?'›':'‹';
+}
+function updateDeadlineDrawer(left,timeLabel,closed){
+ const race=document.getElementById('deadlineDrawerRace');
+ const time=document.getElementById('deadlineDrawerTime');
+ const remain=document.getElementById('deadlineDrawerLeft');
+ const date=document.getElementById('deadlineDrawerDate');
+ if(!race||!time||!remain||!date)return;
+ const venue=(document.getElementById('currentRaceVenue')?.textContent||'').trim();
+ const raceDate=(document.getElementById('currentRaceDate')?.textContent||'').trim();
+ race.textContent=venue||'選択中レース';
+ date.textContent=raceDate;
+ time.textContent=closed?'締切済み':(timeLabel?'締切 '+timeLabel:'締切時刻を取得中…');
+ remain.textContent=closed?'このレースの投票締切を過ぎています':(left||'残り時間を確認中…');
+}
 let raceDeadlineTimer=null;
 function renderRaceDeadline(closedAt){
   const node=document.getElementById('currentRaceDeadline');
   if(raceDeadlineTimer){clearInterval(raceDeadlineTimer);raceDeadlineTimer=null}
   if(!node)return;
-  if(!closedAt){aiPreviewDeadlineMs=null;node.textContent='締切時刻：未取得';const fundNode=document.getElementById('fundRaceDeadline');if(fundNode)fundNode.textContent='締切まで：締切時刻を取得中';return}
+  if(!closedAt){aiPreviewDeadlineMs=null;node.textContent='締切時刻：未取得';updateDeadlineDrawer('締切時刻を取得できていません','',false);const fundNode=document.getElementById('fundRaceDeadline');if(fundNode)fundNode.textContent='締切まで：締切時刻を取得中';return}
   let raw=String(closedAt).trim();
   if (/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}/.test(raw))raw=raw.replace(' ','T');
   if (!/(Z|[+-]\d{2}:?\d{2})$/.test(raw))raw+='+09:00';
   const deadline=new Date(raw);
-  if(Number.isNaN(deadline.getTime())){aiPreviewDeadlineMs=null;node.textContent='締切時刻：未取得';return}
+  if(Number.isNaN(deadline.getTime())){aiPreviewDeadlineMs=null;node.textContent='締切時刻：未取得';updateDeadlineDrawer('締切時刻を取得できていません','',false);return}
   aiPreviewDeadlineMs=deadline.getTime();
   const timeLabel=new Intl.DateTimeFormat('ja-JP',{timeZone:'Asia/Tokyo',hour:'2-digit',minute:'2-digit',hour12:false}).format(deadline);
   const update=()=>{
     const remain=deadline.getTime()-Date.now();
-    if(remain<=0){node.textContent='締切予定 '+timeLabel+' ／ 締切済み';const fundNode=document.getElementById('fundRaceDeadline');if(fundNode)fundNode.textContent='締切済み（'+timeLabel+'）';if(typeof updateFundCombinedOdds==='function')updateFundCombinedOdds();syncVenueModePanel();if(raceDeadlineTimer){clearInterval(raceDeadlineTimer);raceDeadlineTimer=null}return}
+    if(remain<=0){node.textContent='締切予定 '+timeLabel+' ／ 締切済み';updateDeadlineDrawer('',timeLabel,true);const fundNode=document.getElementById('fundRaceDeadline');if(fundNode)fundNode.textContent='締切済み（'+timeLabel+'）';if(typeof updateFundCombinedOdds==='function')updateFundCombinedOdds();syncVenueModePanel();if(raceDeadlineTimer){clearInterval(raceDeadlineTimer);raceDeadlineTimer=null}return}
     const total=Math.floor(remain/1000);
     const hours=Math.floor(total/3600),minutes=Math.floor((total%3600)/60),seconds=total%60;
     const left=hours>0?'あと'+hours+'時間'+minutes+'分':minutes>0?'あと'+minutes+'分'+seconds+'秒':'あと'+seconds+'秒';
     node.textContent='締切予定 '+timeLabel+' ／ '+left;
+    updateDeadlineDrawer(left,timeLabel,false);
     const fundNode=document.getElementById('fundRaceDeadline');if(fundNode)fundNode.textContent='締切まで：'+left+'（'+timeLabel+'）';
     syncVenueModePanel();
   };
