@@ -3,8 +3,8 @@
 // @namespace    https://boat-ai-rideside.onrender.com/
 // @updateURL    https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/main/userscripts/krestiva-boaters.user.js
 // @downloadURL  https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/main/userscripts/krestiva-boaters.user.js
-// @version      1.7.2
-// @description  BOATERS連対率の6艇完全取得・手動更新・自動再取得に対応
+// @version      1.8.0
+// @description  BOATERS締切後の1回自動再読み込み・締切オッズ120点保存・連対率連携
 // @match        https://boaters-boatrace.com/race/*/*/*R*
 // @match        https://www.boaters-boatrace.com/race/*/*/*R*
 // @run-at       document-idle
@@ -22,8 +22,80 @@
 
   // Odds: reuse the already-tested v46 120-combination capture and sender.
   if (oddsPage) {
+    // BOATERS changes to its "締切時オッズ" view after the deadline, but may
+    // require one page reload. sessionStorage guarantees at most one reload per race/tab.
+    var reloadKey = 'krestiva-boaters-closing-reload:' + path;
+    var pageText = (document.body && (document.body.innerText || document.body.textContent)) || '';
+    var hasClosingLabel = /締切時オッズ/.test(pageText);
+    var reloadBadge = document.getElementById('krestiva-closing-reload-status');
+    if (!reloadBadge) {
+      reloadBadge = document.createElement('div');
+      reloadBadge.id = 'krestiva-closing-reload-status';
+      reloadBadge.style.cssText = 'position:fixed;z-index:2147483646;top:58px;left:10px;right:10px;padding:8px 11px;border-radius:10px;background:#173657;color:#fff;font:600 12px -apple-system,sans-serif;box-shadow:0 3px 12px #0004';
+      (document.body || document.documentElement).appendChild(reloadBadge);
+    }
+    function tokyoDateNow() {
+      return new Intl.DateTimeFormat('en-CA', {timeZone:'Asia/Tokyo',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date()).replace(/-/g,'');
+    }
+    function armDeadlineReload() {
+      if (hasClosingLabel) {
+        try { sessionStorage.removeItem(reloadKey); } catch (_) {}
+        reloadBadge.textContent = 'BOATERS：締切時オッズ表示を確認。120点を自動取得します。';
+        return;
+      }
+      var alreadyReloaded = false;
+      try { alreadyReloaded = sessionStorage.getItem(reloadKey) === 'reloaded'; } catch (_) {}
+      if (alreadyReloaded) {
+        reloadBadge.textContent = 'BOATERS：締切後の自動再読み込みは実行済み。締切時表示を確認中です。';
+        return;
+      }
+      if (!raceMatch || tokyoDateNow() !== (raceMatch[2] + raceMatch[3] + raceMatch[4])) {
+        reloadBadge.textContent = 'BOATERS：当日レースの締切時刻を確認できないため、自動再読み込みは待機中です。';
+        return;
+      }
+      var deadlineMatch = pageText.match(/締切\s*(\d{1,2}):(\d{2})/);
+      if (!deadlineMatch) {
+        reloadBadge.textContent = 'BOATERS：締切時刻を読み取れません。自動再読み込みは未設定です。';
+        return;
+      }
+      var hh = Number(deadlineMatch[1]), mm = Number(deadlineMatch[2]);
+      if (hh > 23 || mm > 59) return;
+      var dateText = raceMatch[2] + '-' + raceMatch[3] + '-' + raceMatch[4];
+      var deadlineMs = Date.parse(dateText + 'T' + String(hh).padStart(2,'0') + ':' + String(mm).padStart(2,'0') + ':00+09:00');
+      if (!Number.isFinite(deadlineMs)) return;
+      var reloadAt = deadlineMs + 2500;
+      var reloadStarted = false;
+      function checkDeadlineAndReload() {
+        if (reloadStarted) return;
+        var currentText = (document.body && (document.body.innerText || document.body.textContent)) || '';
+        if (/締切時オッズ/.test(currentText)) {
+          try { sessionStorage.removeItem(reloadKey); } catch (_) {}
+          reloadBadge.textContent = 'BOATERS：締切時オッズ表示を確認しました。';
+          return;
+        }
+        var remaining = reloadAt - Date.now();
+        if (remaining > 0) {
+          reloadBadge.textContent = 'BOATERS：締切後の自動再読み込みを予約中（締切 ' + String(hh).padStart(2,'0') + ':' + String(mm).padStart(2,'0') + '）';
+          return;
+        }
+        reloadStarted = true;
+        try { sessionStorage.setItem(reloadKey, 'reloaded'); } catch (_) {}
+        reloadBadge.textContent = 'BOATERS：締切後の1回自動再読み込みを実行します…';
+        setTimeout(function() { location.reload(); }, 150);
+      }
+      reloadBadge.textContent = 'BOATERS：締切 ' + String(hh).padStart(2,'0') + ':' + String(mm).padStart(2,'0') + ' の2.5秒後に1回だけ再読み込みします。';
+      var delay = Math.max(0, reloadAt - Date.now());
+      window.setTimeout(checkDeadlineAndReload, delay);
+      // iOS Safari may throttle timers in a background tab; check again when it becomes active.
+      document.addEventListener('visibilitychange', function() {
+        if (!document.hidden) checkDeadlineAndReload();
+      });
+      window.addEventListener('pageshow', checkDeadlineAndReload);
+    }
+    armDeadlineReload();
+
     var oddsScript = document.createElement('script');
-    oddsScript.src = 'https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/main/app/static/odds-bookmarklet.js?v=49';
+    oddsScript.src = 'https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/main/app/static/odds-bookmarklet.js?v=50';
     oddsScript.async = true;
     (document.head || document.documentElement).appendChild(oddsScript);
     return;
