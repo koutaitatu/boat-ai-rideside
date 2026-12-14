@@ -2838,6 +2838,45 @@ html body #racerProfileModal .racer-profile-source {
 }
 </style>
 
+
+<style id="krestiva-deadline-drawer-usability-v2">
+/* Make the deadline display live in the retractable tab, not the crowded race banner. */
+#currentRaceBanner #currentRaceDeadline{display:none!important}
+#krestivaDeadlineDock{top:38%!important;z-index:10040!important}
+#krestivaDeadlineToggle{
+ min-height:118px!important;width:44px!important;
+ border-radius:16px 0 0 16px!important;
+ box-shadow:0 6px 22px rgba(0,0,0,.34)!important;
+}
+#krestivaDeadlinePanel{
+ width:min(330px,calc(100vw - 54px))!important;
+ padding:17px 16px!important;
+ border-radius:18px 0 0 18px!important;
+}
+#krestivaDeadlinePanel .deadline-drawer-head strong{font-size:16px!important}
+#krestivaDeadlinePanel .deadline-drawer-race{font-size:16px!important;line-height:1.45!important}
+#krestivaDeadlinePanel .deadline-drawer-time{
+ display:inline-block!important;margin-top:5px!important;
+ padding:8px 12px!important;border-radius:10px!important;
+ background:#e8f1ff!important;color:#173b83!important;
+ font-size:22px!important;font-weight:950!important;
+}
+#krestivaDeadlinePanel .deadline-drawer-left{
+ margin-top:10px!important;padding:13px 10px!important;
+ border:1px solid #608de0!important;border-radius:13px!important;
+ background:linear-gradient(135deg,#1d4b9a,#2868d5)!important;
+ color:#fff!important;text-align:center!important;
+ font-size:clamp(20px,5.4vw,27px)!important;font-weight:950!important;
+ font-variant-numeric:tabular-nums!important;
+}
+#krestivaDeadlinePanel .deadline-drawer-date{font-size:12px!important;margin-top:10px!important}
+@media(max-width:420px){
+ #krestivaDeadlineDock{top:35%!important}
+ #krestivaDeadlineToggle{width:40px!important;min-height:108px!important}
+ #krestivaDeadlinePanel{width:min(300px,calc(100vw - 50px))!important;padding:14px 12px!important}
+}
+</style>
+
 </head>
 <body><div id="appBootOverlay" role="status" aria-live="polite"><div class="boot-card"><div class="boot-mark">KRESTIVA AI</div><div class="boot-spinner" aria-hidden="true"></div><div id="appBootMessage" class="boot-message">画面を準備しています。レース情報を読み込んでいます…</div></div></div><script>
 /* Independent startup failsafe: this runs before the main application script. */
@@ -9711,4 +9750,33 @@ body .wrap .ai-head-section-title h2{
  });
 })();
 </script>
+
+<script id="krestiva-deadline-drawer-usability-v2">
+(function(){
+ const dock=document.getElementById('krestivaDeadlineDock');
+ const toggle=document.getElementById('krestivaDeadlineToggle');
+ if(!dock||!toggle||dock.dataset.swipeReady)return;
+ dock.dataset.swipeReady='1';
+ let startX=0,startY=0;
+ dock.addEventListener('touchstart',event=>{
+  const t=event.touches&&event.touches[0];if(!t)return;
+  startX=t.clientX;startY=t.clientY;
+ },{passive:true});
+ dock.addEventListener('touchend',event=>{
+  const t=event.changedTouches&&event.changedTouches[0];if(!t)return;
+  const dx=t.clientX-startX,dy=t.clientY-startY;
+  if(Math.abs(dx)<26||Math.abs(dx)<Math.abs(dy)*1.2)return;
+  if(dx<0)toggleDeadlineDrawer(true);
+  else if(dock.classList.contains('open'))toggleDeadlineDrawer(false);
+ },{passive:true});
+ if(typeof updateDeadlineDrawer==='function'){
+  const race=document.getElementById('currentRaceVenue')?.textContent||'';
+  const date=document.getElementById('currentRaceDate')?.textContent||'';
+  const raw=document.getElementById('currentRaceDeadline')?.textContent||'';
+  const match=raw.match(/締切予定\s*(\d{2}:\d{2})\s*／\s*(.+)/);
+  updateDeadlineDrawer(match?match[2]:raw,match?match[1]:'',/締切済み/.test(raw));
+ }
+})();
+</script>
+
 </body></html>
