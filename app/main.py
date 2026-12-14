@@ -3729,7 +3729,7 @@ async def import_safari_odds(request: Request, background_tasks: BackgroundTasks
 def safari_odds_persistence_status_endpoint(
     venue: int,
     race_no: int,
-    race_date: str = Query(..., pattern=r"^\\d{8}$"),
+    race_date: str = Query(..., pattern=r"^\d{8}$"),
 ):
     """Report server receipt and DB persistence as separate states for the latest Safari import."""
     if venue not in range(1, 25) or race_no not in range(1, 13):
