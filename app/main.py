@@ -2955,8 +2955,8 @@ def get_apify_backtest_batch_status():
 
 @app.post("/api/odds/apify-backtest-batch/start")
 async def start_apify_backtest_batch(
-    start_date: str = Query(_APIFY_BACKTEST_BATCH_START, pattern=r"^\\d{8}$"),
-    end_date: str = Query(_APIFY_BACKTEST_BATCH_END, pattern=r"^\\d{8}$"),
+    start_date: str = Query(_APIFY_BACKTEST_BATCH_START, pattern=r"^\d{8}$"),
+    end_date: str = Query(_APIFY_BACKTEST_BATCH_END, pattern=r"^\d{8}$"),
     max_races: int = Query(_APIFY_BACKTEST_BATCH_DAILY_LIMIT, ge=1, le=24),
 ):
     """Start one bounded, resumable batch; never exceeds 24 Apify race requests."""
