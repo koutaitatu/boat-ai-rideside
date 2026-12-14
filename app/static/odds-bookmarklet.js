@@ -215,7 +215,7 @@
       }).filter(function(x){return x.value!==null;});
     }
     function extract(doc,quiet){
-      var odds={};
+      var odds={},chakraCellFailure=null;
       var boatersCells=Array.prototype.slice.call(doc.querySelectorAll("div.chakra-stack.css-130bjmo"));
       if(boatersCells.length===120){
         var missing=[],cellFailure=null;
@@ -252,7 +252,7 @@
         // present in the accessible table/leaf DOM. Do not fail early: let the
         // independently validated 120-value and 30-row parsers below try.
         // Every fallback still requires a complete, exact count before sending.
-        if(cellFailure) odds.__chakraFailure = cellFailure;
+        if(cellFailure) chakraCellFailure = cellFailure;
       }
       var direct=Array.prototype.slice.call(doc.querySelectorAll("td.oddsPoint,[class*='odds-point'],[data-odds]"));
       var directValues=direct.map(function(el){var v=Number((el.textContent||el.getAttribute("data-odds")||"").replace(/,/g,"").replace(/倍/g,"").trim());return v;}).filter(function(v){return Number.isFinite(v)&&v>=1;});
@@ -366,7 +366,7 @@
         for(var depth=0;node&&depth<5;depth++,node=node.parentElement)chain.push(classLabel(node));
         return (i+1)+":"+x.value+" | "+chain.join(" > ");
       }).join("\n");
-      if(quiet)throw new Error("再取得ページから完全な120点を抽出できません（BOATERSの画面構成または読み込みを確認してください）"+(boatersCells.length===120&&boatersCells.some(function(el){return !(el.textContent||el.innerText||"").match(/\\d/);})?"。Chakraセルに数値のない箇所があります":""));
+      if(quiet)throw new Error("再取得ページから完全な120点を抽出できません（BOATERSの画面構成または読み込みを確認してください）"+(chakraCellFailure?"。"+chakraCellFailure:""));
       var stackSample=boatersCells.slice(0,24).map(function(el,i){return (i+1)+":"+((el.innerText||el.textContent||"").replace(/\s+/g," ").trim().slice(0,60));}).join("\n");
       var report="BOATERS DOM診断 "+BOOKMARKLET_VERSION+"\nURL="+location.href+"\ntable="+tables.length+" tr="+allRows+" td/th="+allCells+" 数字要素="+leafNumbers.length+"\n数字button="+numericButtons.length+"\n【120セル先頭24件】\n"+stackSample+"\n【数字要素の親】\n"+parentSummary+"\n【数字buttonの親別件数】\n"+buttonGroups+"\n【数字buttonの順番】\n"+sequenceLines.join("\n")+"\n【先頭12個の親階層】\n"+ancestry;
       var panel=document.createElement("textarea");panel.value=report;panel.setAttribute("readonly","readonly");
