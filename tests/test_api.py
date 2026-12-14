@@ -216,3 +216,34 @@ def test_apify_import_endpoint_requires_private_trigger_token(monkeypatch):
         "date": "20261213", "venue": 16, "race_no": 1
     })
     assert response.status_code == 403
+
+
+def test_boaters_escape_adjustment_rewards_above_average_and_penalizes_below():
+    ranking = [
+        {"boat": 1, "score": 0.50, "score_percent": 50.0},
+        {"boat": 2, "score": 0.54, "score_percent": 54.0},
+    ]
+    above, above_meta = main_module._apply_boaters_escape_adjustment(
+        ranking, {"probability": 80, "venue_average": 60}
+    )
+    assert above_meta["applied"] is True
+    assert above_meta["score_adjustment"] == 0.03
+    assert above[0]["boat"] == 1
+    assert above[1]["score"] == 0.54
+    assert above[0]["base_score"] == 0.50
+
+    below, below_meta = main_module._apply_boaters_escape_adjustment(
+        ranking, {"probability": 40, "venue_average": 60}
+    )
+    assert below_meta["score_adjustment"] == -0.03
+    assert below[0]["boat"] == 2
+    assert below[1]["score"] == 0.47
+
+
+def test_boaters_escape_adjustment_is_disabled_when_data_is_missing():
+    ranking = [{"boat": 1, "score": 0.50, "score_percent": 50.0}]
+    adjusted, metadata = main_module._apply_boaters_escape_adjustment(ranking, None)
+    assert metadata["applied"] is False
+    assert metadata["score_adjustment"] == 0.0
+    assert adjusted[0]["score"] == 0.50
+    assert "補正なし" in metadata["note"]
