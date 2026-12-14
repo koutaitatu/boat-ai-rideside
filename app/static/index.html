@@ -6031,6 +6031,24 @@ async function loadOddsSourceComparison(){
   const data=await response.json();
   if(!response.ok)throw new Error(data.detail||'取得元比較に失敗しました。');
   const comp=data.latest_odds_comparison;
+  const checkpoints=data.checkpoints||{};
+  const checkpointBox=document.createElement('div');
+  checkpointBox.style.cssText='display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin-bottom:10px';
+  [
+   ['前夜Apify',checkpoints.previous_night_apify],
+   ['当日BOATERS',checkpoints.same_day_boaters],
+   ['T-10',checkpoints.t10],
+   ['T-5',checkpoints.t5]
+  ].forEach(([label,item])=>{
+   const card=document.createElement('div');card.style.cssText='padding:9px;background:#fff;border:1px solid #d5dfec;border-radius:9px;min-width:0';
+   const small=document.createElement('small');small.textContent=label;small.style.cssText='display:block;color:#64748b';
+   const strong=document.createElement('strong');strong.textContent=item?.latest?(item.latest.odds_count+' / 120点'):(Array.isArray(item)&&item.length?item.length+'件保存':'未保存');
+   strong.style.cssText='display:block;margin-top:4px;color:#172b46;font-size:15px';
+   const time=document.createElement('small');time.textContent=item?.latest?.captured_at||(Array.isArray(item)&&item.length?item[item.length-1].captured_at:'');
+   time.style.cssText='display:block;margin-top:3px;color:#64748b;font-size:10px;overflow-wrap:anywhere';
+   card.append(small,strong,time);checkpointBox.appendChild(card);
+  });
+  results.appendChild(checkpointBox);
   if(!comp?.available){
    if(status)status.textContent=comp?.note||'比較できる履歴がまだありません。';
    return false;
