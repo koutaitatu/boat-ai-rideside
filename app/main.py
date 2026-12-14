@@ -3034,6 +3034,17 @@ _APIFY_AUTO_PREVIEW_LOCKS = {}
 _APIFY_AUTO_PREVIEW_DAILY_COUNT = {}
 
 
+def _apify_audit_cache_is_fresh(executed_at: str, max_age_seconds: int = 180) -> bool:
+    try:
+        captured = datetime.fromisoformat(str(executed_at))
+        if captured.tzinfo is None:
+            captured = captured.replace(tzinfo=ZoneInfo("Asia/Tokyo"))
+        age = (datetime.now(ZoneInfo("Asia/Tokyo")) - captured).total_seconds()
+        return -30 <= age <= max_age_seconds
+    except (TypeError, ValueError):
+        return False
+
+
 @app.post("/api/odds/apify-auto-preview")
 async def auto_preview_apify_odds(request: Request):
     """Server-side, deduplicated preview for both Apify panels; never writes live odds."""
@@ -3063,7 +3074,7 @@ async def auto_preview_apify_odds(request: Request):
                     "SELECT status, payload_json, executed_at FROM apify_ai_audit_runs WHERE race_date=? AND venue_code=? AND race_no=?",
                     (race_date, f"{venue:02d}", race_no),
                 ).fetchone()
-            if row and row["status"] in ("completed", "incomplete"):
+            if row and row["status"] in ("completed", "incomplete") and _apify_audit_cache_is_fresh(row["executed_at"]):
                 cached = json.loads(row["payload_json"])
                 if isinstance(cached, dict) and isinstance(cached.get("odds"), dict):
                     return {**cached, "cached": True, "executed_at": row["executed_at"], "fetched_at": row["executed_at"]}
@@ -3080,7 +3091,7 @@ async def auto_preview_apify_odds(request: Request):
                         "SELECT status, payload_json, executed_at FROM apify_ai_audit_runs WHERE race_date=? AND venue_code=? AND race_no=?",
                         (race_date, f"{venue:02d}", race_no),
                     ).fetchone()
-                if row and row["status"] in ("completed", "incomplete"):
+                if row and row["status"] in ("completed", "incomplete") and _apify_audit_cache_is_fresh(row["executed_at"]):
                     cached = json.loads(row["payload_json"])
                     if isinstance(cached, dict) and isinstance(cached.get("odds"), dict):
                         return {**cached, "cached": True, "executed_at": row["executed_at"]}
