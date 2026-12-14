@@ -2876,8 +2876,9 @@ body .wrap :is(button,input,select,textarea,[role="button"]):focus-visible{
   <span style="font-size:11px;color:#64748b">検証専用／保存なし</span>
  </div>
  <p style="margin:6px 0 10px;color:#475569;font-size:12px;line-height:1.6">Apifyの3連単120点を取得し、このレースの保存済みAI買い目と照合します。通常オッズ・資金配分・購入記録には反映しません。</p>
- <label for="apifyAuditToken" style="display:block;margin:8px 0 4px;font-size:12px;font-weight:700;color:#334155">Apify照合用トークン</label>
- <input id="apifyAuditToken" type="password" autocomplete="off" placeholder="実行時のみ入力（保存しません）" style="box-sizing:border-box;width:100%;padding:11px;border:1px solid #cbd5e1;border-radius:9px;background:#fff;color:#172033">
+ <label for="apifyAuditToken" style="display:block;margin:8px 0 4px;font-size:12px;font-weight:700;color:#334155">Apify照合用トークン（初回のみ）</label>
+ <input id="apifyAuditToken" type="password" autocomplete="off" placeholder="初回だけ入力" style="box-sizing:border-box;width:100%;padding:11px;border:1px solid #cbd5e1;border-radius:9px;background:#fff;color:#172033">
+ <label style="display:flex;align-items:center;gap:8px;margin:8px 0;font-size:12px;color:#475569"><input id="apifyAuditRememberToken" type="checkbox" style="width:auto">このiPhoneにトークンを保存する（次回から入力不要）</label>
  <div style="display:grid;grid-template-columns:1.3fr 1fr .7fr;gap:7px;margin-top:9px">
   <label style="font-size:11px;color:#475569">日付<input id="apifyAuditDate" type="date" style="display:block;box-sizing:border-box;width:100%;min-width:0;padding:10px 5px;margin-top:4px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;color:#172033"></label>
   <label style="font-size:11px;color:#475569">開催場<select id="apifyAuditVenue" aria-label="開催場を選択" style="display:block;box-sizing:border-box;width:100%;min-width:0;padding:10px 5px;margin-top:4px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;color:#172033"><option value="1">01｜桐生</option><option value="2">02｜戸田</option><option value="3">03｜江戸川</option><option value="4">04｜平和島</option><option value="5">05｜多摩川</option><option value="6">06｜浜名湖</option><option value="7">07｜蒲郡</option><option value="8">08｜常滑</option><option value="9">09｜津</option><option value="10">10｜三国</option><option value="11">11｜びわこ</option><option value="12">12｜住之江</option><option value="13">13｜尼崎</option><option value="14">14｜鳴門</option><option value="15">15｜丸亀</option><option value="16">16｜児島</option><option value="17">17｜宮島</option><option value="18">18｜徳山</option><option value="19">19｜下関</option><option value="20">20｜若松</option><option value="21">21｜芦屋</option><option value="22">22｜福岡</option><option value="23">23｜唐津</option><option value="24">24｜大村</option></select></label>
@@ -5520,13 +5521,37 @@ async function loadApifyDailyOdds(){
  }catch(error){if(status)status.textContent='取得失敗：'+(error?.message||String(error));}
  finally{if(button){button.disabled=false;button.textContent='今日の取得データをまとめて取得';}}
 }
+const APIFY_AUDIT_TOKEN_STORAGE_KEY='krestivaApifyAuditTokenV1';
+function restoreApifyAuditToken(){
+ const tokenNode=document.getElementById('apifyAuditToken');
+ const remember=document.getElementById('apifyAuditRememberToken');
+ if(!tokenNode||!remember)return;
+ try{const saved=localStorage.getItem(APIFY_AUDIT_TOKEN_STORAGE_KEY)||'';if(saved){tokenNode.value=saved;remember.checked=true;}}catch(_){}
+}
+function bindApifyAuditTokenPreference(){
+ const tokenNode=document.getElementById('apifyAuditToken');
+ const remember=document.getElementById('apifyAuditRememberToken');
+ if(!tokenNode||!remember||remember.dataset.bound==='1')return;
+ remember.dataset.bound='1';
+ remember.addEventListener('change',()=>{
+  try{if(remember.checked&&tokenNode.value.trim())localStorage.setItem(APIFY_AUDIT_TOKEN_STORAGE_KEY,tokenNode.value.trim());else if(!remember.checked)localStorage.removeItem(APIFY_AUDIT_TOKEN_STORAGE_KEY);}catch(_){}
+ });
+ tokenNode.addEventListener('input',()=>{
+  try{if(remember.checked&&tokenNode.value.trim())localStorage.setItem(APIFY_AUDIT_TOKEN_STORAGE_KEY,tokenNode.value.trim());}catch(_){}
+ });
+}
+restoreApifyAuditToken();
+bindApifyAuditTokenPreference();
 async function runApifyAiAudit(){
  const button=document.getElementById('apifyAuditRunButton');
  const status=document.getElementById('apifyAuditStatus');
  const tokenNode=document.getElementById('apifyAuditToken');
+ const remember=document.getElementById('apifyAuditRememberToken');
  const summary=document.getElementById('apifyAuditSummary');
  const rowsNode=document.getElementById('apifyAuditRows');
  const token=String(tokenNode?.value||'').trim();
+ if(remember?.checked&&token){try{localStorage.setItem(APIFY_AUDIT_TOKEN_STORAGE_KEY,token);}catch(_){}}
+ if(!remember?.checked){try{localStorage.removeItem(APIFY_AUDIT_TOKEN_STORAGE_KEY);}catch(_){} }
  const date=String(document.getElementById('apifyAuditDate')?.value||'').replaceAll('-','');
  const venue=Number(document.getElementById('apifyAuditVenue')?.value||0);
  const race=Number(document.getElementById('apifyAuditRace')?.value||0);
