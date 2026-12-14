@@ -5165,32 +5165,61 @@ function openOfficialOddsPage(){
     status.textContent='公式画面を開けませんでした：'+(error?.message||String(error));
   }
 }
-// When Safari returns from BOATERS with Back, refresh the saved Safari import.
+// Safari Back: restore the visible page first; avoid rebuilding the already-restored odds UI.
 window.addEventListener('pageshow',function(event){
   const nav=performance.getEntriesByType?performance.getEntriesByType('navigation')[0]:null;
   if(!event.persisted&&(!nav||nav.type!=='back_forward'))return;
   let returnState=null;
   try{returnState=JSON.parse(localStorage.getItem('krestivaBoatersReturnState')||'null');}catch(_){}
   if(!returnState||returnState.tab!=='odds')return;
-  // Re-select the exact race, then explicitly restore the odds panel even if
-  // Safari restored the document with another panel selected.
+
   const dateNode=document.getElementById('raceDate');
   const venueNode=document.getElementById('venue');
   const raceNode=document.getElementById('race');
-  if(dateNode&&/^\d{4}-\d{2}-\d{2}$/.test(String(returnState.date||'')))dateNode.value=returnState.date;
-  if(venueNode&&Number(returnState.venue)>=1&&Number(returnState.venue)<=24)venueNode.value=String(returnState.venue);
-  if(raceNode&&Number(returnState.race)>=1&&Number(returnState.race)<=12)raceNode.value=String(returnState.race);
-  if(typeof updateVenueLabel==='function')updateVenueLabel();
-  const alreadySelected=dateNode?.value===returnState.date&&venueNode?.value===String(returnState.venue)&&raceNode?.value===String(returnState.race);
-  if(!alreadySelected&&typeof selectRace==='function')selectRace(Number(returnState.race)||1);
-  if(typeof updateCurrentRaceBanner==='function')updateCurrentRaceBanner();
-  if(typeof persistSelectedRaceState==='function')persistSelectedRaceState();
-  // SafariのBFCache復帰時は画面を先に戻し、API更新を描画後へ遅延する。
-  switchMainTab('odds',{fastRestore:true});
+  const targetDate=String(returnState.date||'');
+  const targetVenue=String(Number(returnState.venue));
+  const targetRace=String(Number(returnState.race));
+  const valid=/^\\d{4}-\\d{2}-\\d{2}$/.test(targetDate)&&Number(returnState.venue)>=1&&Number(returnState.venue)<=24&&Number(returnState.race)>=1&&Number(returnState.race)<=12;
+  if(!valid){try{localStorage.removeItem('krestivaBoatersReturnState');}catch(_){}return;}
+
+  const dateChanged=!!dateNode&&dateNode.value!==targetDate;
+  const venueChanged=!!venueNode&&venueNode.value!==targetVenue;
+  const raceChanged=!!raceNode&&raceNode.value!==targetRace;
+  if(dateChanged&&dateNode)dateNode.value=targetDate;
+  if(venueChanged&&venueNode)venueNode.value=targetVenue;
+  if(raceChanged&&raceNode)raceNode.value=targetRace;
+
+  // updateVenueLabel() calls loadVenueRaces() and rebuilds all venue tiles.
+  // Run it only when the venue actually changed; normal Back navigation skips it.
+  if(venueChanged&&typeof updateVenueLabel==='function')updateVenueLabel();
+  else if((dateChanged||raceChanged)&&typeof updateCurrentRaceBanner==='function')updateCurrentRaceBanner();
+  if((dateChanged||venueChanged||raceChanged)&&typeof persistSelectedRaceState==='function')persistSelectedRaceState();
+  if(raceChanged&&typeof selectRace==='function')selectRace(Number(returnState.race));
+
+  const oddsPanel=document.querySelector('[data-panel="odds"]');
+  const oddsAlreadyVisible=!!oddsPanel&&!oddsPanel.hidden;
+  // BFCache normally restores the odds panel exactly as it was. Do not call
+  // switchMainTab() in that case: it starts timers, syncs Apify and scans tabs.
+  if(!oddsAlreadyVisible)switchMainTab('odds',{fastRestore:true});
+
   const status=document.getElementById('oddsStatus');
-  if(status)status.textContent='BOATERSから戻りました。選択レースの保存済み最新120点を確認しています…';
-  // switchMainTab('odds') already starts the retry loop; avoid a duplicate request.
+  if(status)status.textContent='BOATERSから戻りました。保存済みの最新オッズを確認しています…';
   try{localStorage.removeItem('krestivaBoatersReturnState');}catch(_){}
+
+  // Only refresh the odds snapshot after the restored frame has painted.
+  // The normal tab-entry retry loop is retained when we had to switch panels.
+  if(oddsAlreadyVisible){
+    setTimeout(()=>{
+      if(document.querySelector('[data-panel="odds"]')?.hidden===false){
+        if(typeof loadOdds==='function'&&!oddsFetchInProgress){
+          Promise.resolve(loadOdds(true)).catch(error=>{
+            const node=document.getElementById('oddsStatus');
+            if(node)node.textContent='最新オッズの再確認に失敗しました：'+(error?.message||String(error));
+          });
+        }
+      }
+    },250);
+  }
 });
 async function loadOddsMovement(){
  const button=document.getElementById('oddsMovementLoadButton');
