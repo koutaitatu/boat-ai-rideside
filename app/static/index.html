@@ -3059,6 +3059,71 @@ html body #racerProfileModal .racer-profile-source {
 }
 </style>
 
+
+<style id="krestiva-deadline-ultra-compact-v6">
+/* Two-row compact status strip for busy race-side use. */
+#krestivaDeadlineDock.open{
+ position:fixed!important;top:auto!important;left:8px!important;right:8px!important;
+ bottom:calc(env(safe-area-inset-bottom,0px) + 7px)!important;
+ z-index:14000!important;width:auto!important;max-width:none!important;
+ pointer-events:none!important;
+}
+#krestivaDeadlineDock.open #krestivaDeadlinePanel{
+ display:grid!important;grid-template-columns:minmax(0,1fr) auto!important;
+ grid-template-rows:30px 42px!important;gap:5px 8px!important;
+ align-items:center!important;box-sizing:border-box!important;
+ width:100%!important;max-width:560px!important;height:auto!important;
+ min-height:0!important;max-height:none!important;overflow:visible!important;
+ margin:0 auto!important;padding:8px 10px!important;
+ border:1px solid #5879a8!important;border-radius:14px!important;
+ background:linear-gradient(155deg,#172f4d,#0b192b)!important;
+ box-shadow:0 7px 22px rgba(0,0,0,.4)!important;pointer-events:auto!important;
+}
+#krestivaDeadlineDock.open #krestivaDeadlinePanel .deadline-drawer-head{
+ grid-column:1/-1!important;grid-row:1!important;
+ display:flex!important;align-items:center!important;justify-content:flex-end!important;
+ height:30px!important;min-height:0!important;margin:0!important;padding:0!important;
+}
+#krestivaDeadlineDock.open #krestivaDeadlinePanel .deadline-drawer-head strong{display:none!important}
+#krestivaDeadlineDock.open #krestivaDeadlinePanel .deadline-drawer-close{
+ width:30px!important;height:30px!important;min-width:30px!important;
+ padding:0!important;border-radius:9px!important;font-size:19px!important;line-height:1!important;
+}
+#krestivaDeadlineDock.open #krestivaDeadlinePanel .deadline-drawer-race{
+ grid-column:1!important;grid-row:1!important;justify-self:start!important;
+ align-self:center!important;margin:0!important;padding:0!important;
+ font-size:14px!important;line-height:1.2!important;white-space:nowrap!important;
+}
+#krestivaDeadlineDock.open #krestivaDeadlinePanel .deadline-drawer-time{
+ grid-column:1!important;grid-row:2!important;justify-self:start!important;
+ display:block!important;margin:0!important;padding:5px 8px!important;
+ border-radius:8px!important;background:#e8f1ff!important;color:#173b83!important;
+ font-size:13px!important;line-height:1.2!important;font-weight:950!important;
+ white-space:nowrap!important;
+}
+#krestivaDeadlineDock.open #krestivaDeadlinePanel .deadline-drawer-left{
+ grid-column:2!important;grid-row:2!important;justify-self:stretch!important;
+ align-self:stretch!important;display:flex!important;align-items:center!important;
+ justify-content:center!important;margin:0!important;padding:5px 8px!important;
+ min-width:0!important;border-radius:9px!important;
+ font-size:clamp(17px,4.6vw,21px)!important;line-height:1.1!important;
+ white-space:nowrap!important;text-align:center!important;font-weight:950!important;
+}
+#krestivaDeadlineDock.open #krestivaDeadlinePanel .deadline-drawer-date{display:none!important}
+#krestivaDeadlineDock.open #krestivaDeadlineToggle{display:none!important}
+@media(max-width:420px){
+ #krestivaDeadlineDock.open{left:6px!important;right:6px!important;bottom:calc(env(safe-area-inset-bottom,0px) + 6px)!important}
+ #krestivaDeadlineDock.open #krestivaDeadlinePanel{
+  grid-template-rows:27px 39px!important;gap:4px 6px!important;padding:7px 8px!important;
+ }
+ #krestivaDeadlineDock.open #krestivaDeadlinePanel .deadline-drawer-head{height:27px!important}
+ #krestivaDeadlineDock.open #krestivaDeadlinePanel .deadline-drawer-close{width:27px!important;height:27px!important;min-width:27px!important}
+ #krestivaDeadlineDock.open #krestivaDeadlinePanel .deadline-drawer-race{font-size:13px!important}
+ #krestivaDeadlineDock.open #krestivaDeadlinePanel .deadline-drawer-time{font-size:12px!important;padding:5px 6px!important}
+ #krestivaDeadlineDock.open #krestivaDeadlinePanel .deadline-drawer-left{font-size:18px!important;padding:5px 5px!important}
+}
+</style>
+
 </head>
 <body><div id="appBootOverlay" role="status" aria-live="polite"><div class="boot-card"><div class="boot-mark">KRESTIVA AI</div><div class="boot-spinner" aria-hidden="true"></div><div id="appBootMessage" class="boot-message">画面を準備しています。レース情報を読み込んでいます…</div></div></div><script>
 /* Independent startup failsafe: this runs before the main application script. */
