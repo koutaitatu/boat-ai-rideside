@@ -193,6 +193,51 @@ def test_apify_odds_normalizer_accepts_exact_120_combinations():
     assert odds["3-1-2"] == 10.5
 
 
+def test_apify_odds_normalizer_collapses_identical_duplicate_rows():
+    rows = [
+        {"combination": f"{a}-{b}-{d}", "odds": 10.5}
+        for a in range(1, 7)
+        for b in range(1, 7) if b != a
+        for d in range(1, 7) if d not in (a, b)
+    ]
+    rows.append({"combination": "3-1-2", "odds": 10.5})
+    item = {
+        "raceDate": "2026-12-13",
+        "stadiumCode": "16",
+        "raceNo": 1,
+        "trifectaOdds": rows,
+    }
+    odds = main_module._normalize_apify_trifecta_odds(
+        item, expected_date="20261213", expected_venue=16, expected_race=1
+    )
+    assert len(odds) == 120
+    assert odds["3-1-2"] == 10.5
+
+
+def test_apify_odds_normalizer_rejects_conflicting_duplicate_rows():
+    rows = [
+        {"combination": f"{a}-{b}-{d}", "odds": 10.5}
+        for a in range(1, 7)
+        for b in range(1, 7) if b != a
+        for d in range(1, 7) if d not in (a, b)
+    ]
+    rows.append({"combination": "3-1-2", "odds": 11.2})
+    item = {
+        "raceDate": "2026-12-13",
+        "stadiumCode": "16",
+        "raceNo": 1,
+        "trifectaOdds": rows,
+    }
+    from fastapi import HTTPException
+    import pytest
+    with pytest.raises(HTTPException) as exc:
+        main_module._normalize_apify_trifecta_odds(
+            item, expected_date="20261213", expected_venue=16, expected_race=1
+        )
+    assert exc.value.status_code == 502
+    assert "オッズが一致しません" in exc.value.detail
+
+
 def test_apify_odds_normalizer_rejects_incomplete_or_mismatched_data():
     item = {
         "raceDate": "2026-12-13",
