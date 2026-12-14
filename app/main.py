@@ -1,4 +1,4 @@
-from fastapi import BackgroundTasks, FastAPI, HTTPException, Query, Request, Header, UploadFile, File
+from fastapi import BackgroundTasks, FastAPI, HTTPException, Query, Request, Header, UploadFile, File, Depends
 from fastapi.middleware.cors import CORSMiddleware
 import asyncio
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
@@ -29,6 +29,17 @@ logger = logging.getLogger("boat_ai.race_data")
 
 BASE = Path(__file__).resolve().parent
 app = FastAPI(title="KRESTIVA AI", version="1.0.0")
+_admin_basic = __import__("fastapi.security", fromlist=["HTTPBasic"]).HTTPBasic()
+
+
+def _require_admin(credentials=Depends(_admin_basic)):
+    expected = os.getenv("KRESTIVA_ADMIN_PASSWORD", "").strip()
+    valid_user = secrets.compare_digest(str(credentials.username).encode("utf-8"), b"admin")
+    valid_password = bool(expected) and secrets.compare_digest(str(credentials.password).encode("utf-8"), expected.encode("utf-8"))
+    if not (valid_user and valid_password):
+        raise HTTPException(status_code=401, detail="管理者認証が必要です。", headers={"WWW-Authenticate": "Basic"})
+    return True
+
 @app.exception_handler(Exception)
 async def log_unhandled_api_exception(request, exc):
     """Log the traceback and return a JSON diagnostic instead of opaque HTML 500."""
@@ -1045,6 +1056,12 @@ def home():
     if not index_file.is_file():
         return HTMLResponse("<h1>KRESTIVA AI</h1><p>index.html が見つかりません。</p>", status_code=500)
     return HTMLResponse(content=index_file.read_text(encoding="utf-8"), headers={"Cache-Control": "no-store, no-cache, must-revalidate, max-age=0", "Pragma": "no-cache", "Expires": "0"})
+
+@app.get("/admin", response_class=HTMLResponse)
+def admin_panel(_admin=Depends(_require_admin)):
+    html = """<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>KRESTIVA AI 管理者</title><style>body{font-family:-apple-system,BlinkMacSystemFont,sans-serif;background:#f4f6fa;color:#172033;margin:0;padding:18px}.wrap{max-width:760px;margin:auto}.card{background:#fff;border:1px solid #e1e7ef;border-radius:14px;padding:16px;margin:12px 0}h1{font-size:23px}.muted{color:#667085;font-size:13px}button,a.btn{display:inline-block;background:#175cd3;color:white;border:0;border-radius:9px;padding:11px 14px;text-decoration:none;font-weight:700;margin:4px}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#101828;color:#e6edf7;padding:12px;border-radius:9px;font-size:12px}</style><div class="wrap"><h1>🔐 KRESTIVA AI 管理者パネル</h1><p class="muted">管理者認証済み。状態確認専用ページです。</p><div class="card"><h2>システム状態</h2><div id="health">確認中…</div><button onclick="refresh()">状態を更新</button><a class="btn" href="/">ホームへ戻る</a></div><div class="card"><h2>関連管理画面</h2><p><a href="/docs">API・処理確認（Swagger）</a></p><p><a href="/api/odds/apify-backtest-batch/status">Apifyバックテスト状態</a></p><p><a href="/api/preview-monitor/status">直前情報モニター状態</a></p><p><a href="/api/health">ヘルスチェック</a></p></div><div class="card"><h2>設定について</h2><p class="muted">Renderの環境変数 KRESTIVA_ADMIN_PASSWORD に管理者パスワードを設定してください。未設定の場合はログインできません。</p><p class="muted">この画面は確認専用で、取得開始・停止や料金設定の変更は実行しません。</p></div></div><script>async function refresh(){const el=document.getElementById('health');el.textContent='確認中…';try{const r=await fetch('/api/health',{cache:'no-store'});const d=await r.json();const p=document.createElement('pre');p.textContent=JSON.stringify(d,null,2);el.replaceChildren(p);}catch(e){el.textContent='取得失敗: '+e.message;}}refresh();</script></html>"""
+    return HTMLResponse(content=html, headers={"Cache-Control": "no-store"})
+
 
 @app.get("/diagnostic", response_class=HTMLResponse)
 def diagnostic():
