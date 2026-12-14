@@ -5240,6 +5240,8 @@ async function loadOdds(skipHeadSelection=false){
       // The Safari snapshot is already validated and rendered. Monitoring is
       // registered on import; don't delay the user's result with a second API call.
       backgroundNote='【BOATERS Userscript受信：表示中（'+usableTotal+'/120通り'+scratchLabel+'）】';
+    }else if(String(data.source||'').includes('Apify')){
+      backgroundNote='【Apify自動取得：検証用DBに保存／BOATERS Userscript未受信】';
     }else{
       try{
         const monitorResponse=await fetch('/api/odds/background-watch/'+venue+'/'+raceNo,{cache:'no-store'});
