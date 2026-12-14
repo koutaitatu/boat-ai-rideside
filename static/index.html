@@ -7106,7 +7106,7 @@ async function analyzeFundTorigamiHistory(){
   const cleanTicket=rows.map(x=>({...x,ticket:normalizeFundTicket(x.ticket)}));
   const yen=n=>Math.round(n).toLocaleString('ja-JP')+'円';
   const makePhase=(label,snapshot)=>{
-   if(!snapshot)return {label,missing:true};
+   if(!snapshot)return {label,noSnapshot:true,missingCount:0};
    const odds=snapshot.odds&&typeof snapshot.odds==='object'?snapshot.odds:{};
    const details=cleanTicket.map(item=>{
     const odd=Number(odds[item.ticket]);
@@ -7117,7 +7117,7 @@ async function analyzeFundTorigamiHistory(){
    const missing=details.filter(x=>x.odd===null).length;
    const torigami=details.filter(x=>x.torigami===true).length;
    const minRequired=missing?null:details.reduce((sum,x)=>sum+Math.max(1,Math.ceil(totalStake/(x.odd*100)))*100,0);
-   return {label,snapshot,details,missing,torigami,minRequired,allClear:!missing&&torigami===0};
+   return {label,snapshot,details,missingCount:missing,torigami,minRequired,allClear:missing===0&&torigami===0};
   };
   const phasesResult=[makePhase('T-10分',t10),makePhase('T-5分',t5)];
   if(!panel)return false;
@@ -7126,13 +7126,13 @@ async function analyzeFundTorigamiHistory(){
   const note=document.createElement('p');note.textContent='購入合計 '+yen(totalStake)+'。各買い目が的中した場合の払戻見込みを、保存された実測オッズで照合します。';note.style.cssText='margin:0 0 10px;font-size:13px;color:#475569';panel.appendChild(note);
   phasesResult.forEach(result=>{
    const card=document.createElement('section');card.style.cssText='margin:9px 0;padding:11px;border:1px solid #cbd5e1;border-radius:9px;background:#fff';
-   const title=document.createElement('strong');title.textContent=result.label+'：'+(result.missing?'未取得':(result.allClear?'入力金額ではトリガミなし':'トリガミ候補 '+result.torigami+'点'));title.style.cssText='display:block;color:'+(result.missing||!result.allClear?'#a16207':'#16734b')+';font-size:14px';card.appendChild(title);
-   if(result.missing){
+   const title=document.createElement('strong');title.textContent=result.label+'：'+(result.noSnapshot?'未取得':(result.allClear?'入力金額ではトリガミなし':'トリガミ候補 '+result.torigami+'点'));title.style.cssText='display:block;color:'+(result.missing||!result.allClear?'#a16207':'#16734b')+';font-size:14px';card.appendChild(title);
+   if(result.noSnapshot){
     const msg=document.createElement('p');msg.textContent='この時刻のスナップショットが保存されていません。';msg.style.cssText='margin:5px 0;color:#475569;font-size:13px';card.appendChild(msg);
    }else{
     const meta=document.createElement('p');meta.textContent='取得時刻：'+String(result.snapshot.captured_at||'不明')+' ／ 取得点数：'+String(result.snapshot.odds_count||0)+'点';meta.style.cssText='margin:4px 0 8px;color:#475569;font-size:12px';card.appendChild(meta);
-    if(result.missing){
-     const msg=document.createElement('p');msg.textContent='買い目のうち '+result.missing+' 点は当時のオッズがありません。未取得分は判定していません。';msg.style.cssText='margin:5px 0;color:#a16207;font-size:13px';card.appendChild(msg);
+    if(result.missingCount){
+     const msg=document.createElement('p');msg.textContent='買い目のうち '+result.missingCount+' 点は当時のオッズがありません。未取得分は判定していません。';msg.style.cssText='margin:5px 0;color:#a16207;font-size:13px';card.appendChild(msg);
     }
     result.details.forEach(item=>{
      const line=document.createElement('div');line.style.cssText='display:flex;justify-content:space-between;gap:8px;padding:6px 0;border-top:1px solid #e2e8f0;font-size:12px;flex-wrap:wrap';
