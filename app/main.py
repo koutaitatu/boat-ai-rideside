@@ -737,6 +737,7 @@ async def _fetch_apify_full_trifecta_odds(race_date: str, venue_no: int, race_no
         async with httpx.AsyncClient(timeout=httpx.Timeout(240.0, connect=20.0), follow_redirects=True) as client:
             apify_response = await client.post(
                 f"https://api.apify.com/v2/acts/{actor_id}/run-sync-get-dataset-items",
+                params={"maxTotalChargeUsd": "0.01"},
                 headers={"Authorization": f"Bearer {api_token}", "Accept": "application/json"},
                 json=actor_input,
             )
@@ -2639,6 +2640,7 @@ async def _execute_scheduled_apify_ai_audit(race_date: str, venue: int, race_no:
     async with httpx.AsyncClient(timeout=240.0, follow_redirects=True) as client:
         response = await client.post(
             f"https://api.apify.com/v2/acts/{actor_id}/run-sync-get-dataset-items",
+                params={"maxTotalChargeUsd": "0.01"},
             headers={"Authorization": f"Bearer {api_token}", "Accept": "application/json"},
             json=actor_input,
         )
@@ -3336,6 +3338,7 @@ async def audit_apify_odds(request: Request):
         async with httpx.AsyncClient(timeout=240.0, follow_redirects=True) as client:
             response = await client.post(
                 f"https://api.apify.com/v2/acts/{actor_id}/run-sync-get-dataset-items",
+                params={"maxTotalChargeUsd": "0.01"},
                 headers={"Authorization": f"Bearer {api_token}", "Accept": "application/json"},
                 json=actor_input,
             )
@@ -3457,6 +3460,7 @@ async def import_apify_odds(request: Request):
         async with httpx.AsyncClient(timeout=240.0, follow_redirects=True) as client:
             response = await client.post(
                 f"https://api.apify.com/v2/acts/{actor_id}/run-sync-get-dataset-items",
+                params={"maxTotalChargeUsd": "0.01"},
                 headers={"Authorization": f"Bearer {api_token}", "Accept": "application/json"},
                 json=actor_input,
             )
