@@ -7818,9 +7818,13 @@ function addFundRow(ticket,amount,odd){
 function fundRows(){return Array.from(document.querySelectorAll("#fundRows .fund-row")).map(row=>{const amount=Number(row.querySelector(".fund-amount").value)||0,rawOdd=row.querySelector(".fund-odd").value,odd=rawOdd===""?null:Number(rawOdd);return {ticket:row.querySelector(".fund-ticket").value.trim(),amount,odds:odd,estimated_return:odd!==null&&Number.isFinite(odd)&&odd>0?Math.round(amount*odd):null}}).filter(x=>x.ticket||x.amount||x.odds!==null)}
 function updateFundCombinedOdds(){
  const node=document.getElementById("fundCombinedOdds");if(!node)return;
- const deadlineText=document.getElementById("fundRaceDeadline")?.textContent||"";
- const isClosed=/締切済み/.test(deadlineText);
- const label=isClosed?"締切オッズ合成オッズ：":"最新オッズ合成オッズ：";
+ // The countdown reaching zero does not prove that a complete closing snapshot was saved.
+ // Only the API-confirmed closing/review phase may label the combined odds as closing odds.
+ const phaseText=document.getElementById("fundOddsPhase")?.textContent||"";
+ const closingTimeText=document.getElementById("fundClosingOddsAt")?.textContent||"";
+ const hasSavedClosingSnapshot=/検証・収支確認/.test(phaseText)&&
+   !/未取得|保存待ち/.test(closingTimeText)&&/締切時保存時刻：/.test(closingTimeText);
+ const label=hasSavedClosingSnapshot?"締切時保存オッズ合成オッズ：":"最新オッズ合成オッズ：";
  const rows=fundRows().filter(row=>row.ticket);
  if(!rows.length){node.textContent=label+"買い目未登録";return}
  const valid=rows.filter(row=>Number.isFinite(Number(row.odds))&&Number(row.odds)>0);
