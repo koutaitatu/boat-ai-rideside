@@ -1,6 +1,6 @@
 (function(){
   try {
-    var BOOKMARKLET_VERSION="v49";
+    var BOOKMARKLET_VERSION="v50";
     var path=location.pathname;
     var heartbeatSentAt={};
     function sendKrestivaHeartbeat(date,venue,raceNo,sourceType){
@@ -445,6 +445,12 @@
     var lastSentSignature="";
     var lastSentPhase="";
     var pollBusy=false;
+    function stopClosingAutoPoll(){
+      if(window.__boatAiOddsTimer){
+        clearInterval(window.__boatAiOddsTimer);
+        window.__boatAiOddsTimer=null;
+      }
+    }
     function signature(odds){
       return order.map(function(ticket){return ticket+"="+odds[ticket];}).join("|");
     }
@@ -510,16 +516,20 @@
           var changed=oddsChanged||phaseChanged;
           var changedCount=lastSentSignature?order.filter(function(ticket){return sigValue(ticket,sig)!==sigValue(ticket,lastSentSignature);}).length:0;
           if(!changed){
-            finish("KRESTIVA AI：オッズ・締切区分ともに変化なし。重複保存を停止中・"+getOddsUpdateLabel(document),false);
+            if(phase==="closing")stopClosingAutoPoll();
+            finish(phase==="closing"
+              ?"KRESTIVA AI：締切時オッズ120点を確認済み。自動取得を停止しました。"
+              :"KRESTIVA AI：オッズ・締切区分ともに変化なし。重複保存を停止中・"+getOddsUpdateLabel(document),false);
             return;
           }
           badge.textContent="KRESTIVA AI："+(phaseChanged&&!oddsChanged?"締切区分の変更を含む最新120点を保存中…":"表示中の最新120点を保存中…");
           send(odds,"BOATERS Safari表示画面",document).then(function(){
             lastSentSignature=sig;
             lastSentPhase=phase;
-            finish(changed
-              ?"KRESTIVA AI：最新120/120点保存済み・変更"+changedCount+"点・"+getOddsUpdateLabel(document)
-              :"KRESTIVA AI：最新120/120点保存済み・変更0点・"+getOddsUpdateLabel(document),false);
+            if(phase==="closing")stopClosingAutoPoll();
+            finish(phase==="closing"
+              ?"KRESTIVA AI：締切時オッズ120/120点を保存済み。自動取得を停止しました。"
+              :"KRESTIVA AI：最新120/120点保存済み・変更"+changedCount+"点・"+getOddsUpdateLabel(document),false);
           }).catch(function(e){finish("KRESTIVA AI：最新オッズ送信失敗 "+e.message,true,e);});
         }catch(e){
           var elapsed=Math.floor((Date.now()-started)/1000);
@@ -553,8 +563,12 @@
     var initialAutoRetryStarted=Date.now();
     function startInitialAutoPoll(){
       pollFreshPage(function(){
-        if(!window.__boatAiOddsTimer)window.__boatAiOddsTimer=setInterval(function(){pollFreshPage();},30000);
-        badge.textContent="KRESTIVA AI：最新120/120点を自動保存しました。Safariの戻るボタンでオッズ画面へ戻ってください。";
+        var closingNow=/締切時オッズ/.test((document.body&&document.body.textContent)||"");
+        if(closingNow)stopClosingAutoPoll();
+        else if(!window.__boatAiOddsTimer)window.__boatAiOddsTimer=setInterval(function(){pollFreshPage();},30000);
+        badge.textContent=closingNow
+          ?"KRESTIVA AI：締切時オッズ120/120点を自動保存しました。自動取得を停止しました。"
+          :"KRESTIVA AI：最新120/120点を自動保存しました。Safariの戻るボタンでオッズ画面へ戻ってください。";
       },function(error){
         var reason=String(error&&error.message||"取得失敗").slice(0,220);
         if(Date.now()-initialAutoRetryStarted<60000){
