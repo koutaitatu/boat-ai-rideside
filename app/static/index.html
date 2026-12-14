@@ -5853,11 +5853,35 @@ async function loadOddsMovement(){
  finally{if(button){button.disabled=false;button.textContent='選択中レースのオッズ推移を分析';}}
 }
 
+function renderOddsFetchProgress(state,detail=''){
+ const status=document.getElementById('oddsStatus');
+ if(!status)return;
+ let panel=document.getElementById('oddsFetchProgress');
+ if(!panel){
+  panel=document.createElement('div');panel.id='oddsFetchProgress';
+  panel.style.cssText='display:none;margin:10px 0;padding:12px;border:1px solid #cbd8ea;border-radius:12px;background:#f4f7fc;color:#183451';
+  status.parentNode.insertBefore(panel,status);
+ }
+ if(state==='loading'){
+  panel.style.display='block';
+  panel.innerHTML='<div style="display:flex;align-items:center;gap:12px"><div style="flex:1;min-width:0"><div style="display:flex;justify-content:space-between;gap:8px;font-weight:800;font-size:14px"><span>3連単オッズ取得中</span><span>取得確認中</span></div><div style="height:10px;margin-top:8px;background:#dce5f1;border-radius:99px;overflow:hidden"><div style="height:100%;width:35%;background:#3478df;border-radius:99px;animation:oddsFetchIndeterminate 1.2s ease-in-out infinite alternate"></div></div><div style="font-size:12px;margin-top:6px;color:#52677f">'+detail+'</div></div><div style="width:58px;height:58px;flex:0 0 58px;border-radius:50%;border:5px solid #cbd8ea;border-top-color:#3478df;display:grid;place-items:center;animation:oddsFetchSpin 1s linear infinite"><span style="font-size:10px;font-weight:800;animation:oddsFetchSpin 1s linear infinite reverse">取得中</span></div></div>';
+ }else{
+  const ok=state==='success',pct=ok?100:0;
+  panel.style.display='block';
+  panel.innerHTML='<div style="display:flex;align-items:center;gap:12px"><div style="flex:1"><div style="font-weight:800;font-size:14px">'+(ok?'取得完了':'取得失敗')+'</div><div style="height:10px;margin-top:8px;background:#dce5f1;border-radius:99px;overflow:hidden"><div style="height:100%;width:'+pct+'%;background:'+(ok?'#169b62':'#d14a4a')+';border-radius:99px"></div></div><div style="font-size:12px;margin-top:6px;color:#52677f">'+detail+'</div></div><div style="width:58px;height:58px;flex:0 0 58px;border-radius:50%;border:5px solid '+(ok?'#169b62':'#d14a4a')+';display:grid;place-items:center;font-weight:900;font-size:15px">'+(ok?'100%':'!')+'</div></div>';
+ }
+}
+if(!document.getElementById('oddsFetchProgressAnimations')){
+ const style=document.createElement('style');style.id='oddsFetchProgressAnimations';
+ style.textContent='@keyframes oddsFetchSpin{to{transform:rotate(360deg)}}@keyframes oddsFetchIndeterminate{from{transform:translateX(-35%)}to{transform:translateX(185%)}}';
+ document.head.appendChild(style);
+}
 async function loadOdds(skipHeadSelection=false){
   if(oddsFetchInProgress) return false;
   const status=document.getElementById('oddsStatus');
   let oddsStage='初期化';
   oddsFetchInProgress=true;
+  renderOddsFetchProgress('loading','Safari連携の保存データを確認しています。');
   try{
     oddsStage='取得状態の初期化';
   currentOddsFresh=false;currentOddsCapturedAt=null;setOddsCapturedAt(null,'取得中');
@@ -5882,6 +5906,7 @@ async function loadOdds(skipHeadSelection=false){
   params.set('race_date',watchDate);
   const isHistoricalOdds=watchDate<localDateString().replaceAll('-','');
     oddsStage='Safari保存済みオッズの確認';
+    renderOddsFetchProgress('loading','保存済みの120点データを照合中…');
     const venue=encodeURIComponent(document.getElementById('venue').value);
     const raceNo=encodeURIComponent(document.getElementById('race').value);
     let data=null;
@@ -5981,6 +6006,7 @@ async function loadOdds(skipHeadSelection=false){
         backgroundNote+='【締切前自動取得ワーカー：'+workerLabel+'／'+workerCounts+workerError+'】';
       }
     }catch(_workerStatusError){backgroundNote+='【締切前自動取得ワーカー状態：未確認】';}
+    renderOddsFetchProgress('success','有効オッズ '+usableTotal+' / '+bridgeExpectedCount+'点を確認しました。');
     status.textContent=totalLine+' KRESTIVA AI対象：'+data.priced_ticket_count+'/'+data.candidate_count+'点。'+sourceTime+'／'+data.source+ageLabel+freshnessLabel+'。対象未取得 '+data.missing_odds_count+'点。'+backgroundNote+' '+data.warning;
     // Display the complete 120-combination market, not only the AI candidate subset.
     renderOddsBoard(data.all_odds||data.odds||{});
@@ -5989,6 +6015,7 @@ async function loadOdds(skipHeadSelection=false){
     currentOddsFresh=false;currentOddsCapturedAt=null;setOddsCapturedAt(null,'取得失敗');
     const oddsInput=document.getElementById('odds');
     if(oddsInput)oddsInput.value='';
+    renderOddsFetchProgress('error','オッズデータを確認できませんでした。再取得してください。');
     if(status)status.textContent='最新オッズ未確認（'+oddsStage+'）：'+(e?.message||String(e))+'。古いオッズは消去しました。資金配分には使用できません。';
     return false;
   }finally{
