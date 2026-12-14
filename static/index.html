@@ -5247,15 +5247,23 @@ async function loadOdds(skipHeadSelection=false){
     const totalLine='有効オッズ取得：'+usableTotal+'/120点'+scratchLabel+'。';
     const ageLabel=data.age_seconds!=null&&Number.isFinite(Number(data.age_seconds))?'／更新から '+Math.floor(Number(data.age_seconds)/60)+'分'+(Number(data.age_seconds)%60)+'秒':'';
     const freshnessLabel=data.freshness==='stale_or_unknown'?'【古い可能性あり・投票判断に使わないでください】':'';
-    const sourceTime=String(data.source||'').includes('Apify')?'Apify取得 '+(data.fetched_at||'時刻不明'):data.race_odds_at?((data.race_odds_time_kind==='provider'?'BOATERS配信元更新 ':'BOATERS画面取得確認 ')+data.race_odds_at+'／KRESTIVA受信 '+(data.fetched_at||'不明')):'BOATERS更新時刻未確認／KRESTIVA受信 '+(data.fetched_at||'不明');
+    const sourceText=String(data.source||'').trim();
+    const isApifySource=/apify/i.test(sourceText);
+    const safariImported=sourceText==='BOATERS Safari連携';
+    const sourceTime=isApifySource
+      ?'取得元：Apify／取得時刻 '+(data.fetched_at||'不明')+'／KRESTIVA受信 '+(data.fetched_at||'不明')
+      :safariImported
+        ?'取得元：BOATERS Userscript／配信元更新 '+(data.race_odds_at||'時刻不明')+'／KRESTIVA受信 '+(data.fetched_at||'不明')
+        :data.race_odds_at
+          ?'取得元：'+(sourceText||'BOATERS')+'／'+(data.race_odds_time_kind==='provider'?'配信元更新 ':'画面取得確認 ')+data.race_odds_at+'／KRESTIVA受信 '+(data.fetched_at||'不明')
+          :'取得元：'+(sourceText||'未特定')+'／更新時刻未確認／KRESTIVA受信 '+(data.fetched_at||'不明');
     let backgroundNote='';
-    const safariImported=String(data.source||'').trim()==='BOATERS Safari連携';
     if(safariImported){
       // The Safari snapshot is already validated and rendered. Monitoring is
       // registered on import; don't delay the user's result with a second API call.
       backgroundNote='【BOATERS Userscript受信：表示中（'+usableTotal+'/120通り'+scratchLabel+'）】';
-    }else if(String(data.source||'').includes('Apify')){
-      backgroundNote='【Apify自動取得：検証用DBに保存／BOATERS Userscript未受信】';
+    }else if(isApifySource){
+      backgroundNote='【Apify自動取得：検証用DBから反映／BOATERS Userscript未受信】';
     }else{
       try{
         const monitorResponse=await fetch('/api/odds/background-watch/'+venue+'/'+raceNo,{cache:'no-store'});
@@ -5276,7 +5284,8 @@ async function loadOdds(skipHeadSelection=false){
         }
       }catch(_monitorError){backgroundNote='【サーバー監視状態を取得できません】';}
     }
-    status.textContent=totalLine+' KRESTIVA AI対象：'+data.priced_ticket_count+'/'+data.candidate_count+'点。'+sourceTime+'／'+data.source+ageLabel+freshnessLabel+'。対象未取得 '+data.missing_odds_count+'点。'+backgroundNote+' '+data.warning;
+    const sourceBadge=isApifySource?'取得元：Apify':safariImported?'取得元：BOATERS Userscript':'取得元：'+(sourceText||'未特定');
+    status.textContent=sourceBadge+'。'+totalLine+' KRESTIVA AI対象：'+data.priced_ticket_count+'/'+data.candidate_count+'点。'+sourceTime+ageLabel+freshnessLabel+'。対象未取得 '+data.missing_odds_count+'点。'+backgroundNote+' '+data.warning;
     // Display the complete 120-combination market, not only the AI candidate subset.
     renderOddsBoard(data.all_odds||data.odds||{});
     loadAiVirtualCheck().catch(()=>{});
