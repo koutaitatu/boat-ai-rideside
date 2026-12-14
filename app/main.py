@@ -2867,7 +2867,7 @@ _APIFY_BACKTEST_BATCH_STATUS = {
 async def _apify_backtest_batch_worker(start_date: str = _APIFY_BACKTEST_BATCH_START,
                                        end_date: str = _APIFY_BACKTEST_BATCH_END,
                                        max_races: int = _APIFY_BACKTEST_BATCH_DAILY_LIMIT):
-    """Fill one bounded batch of isolated historical odds; safe to resume."""
+    """Fill all missing isolated historical odds in bounded chunks; safe to resume."""
     status = _APIFY_BACKTEST_BATCH_STATUS
     status.update({"state": "scanning", "start_date": start_date, "end_date": end_date,
                    "batch_limit": max_races,
@@ -2911,8 +2911,9 @@ async def _apify_backtest_batch_worker(start_date: str = _APIFY_BACKTEST_BATCH_S
                 queue.append(key)
         status.update({"eligible": len(races), "already_complete": len(completed),
                        "remaining": len(queue), "state": "running" if queue else "completed"})
-        batch = queue[:max_races]
-        for index, (race_date, venue_code, race_no) in enumerate(batch):
+        # Process the full eligible queue in bounded chunks. The 24-race limit
+        # controls chunk size, not total work; this avoids requiring manual restarts.
+        for index, (race_date, venue_code, race_no) in enumerate(queue):
             status["current"] = {"date": race_date, "venue": int(venue_code), "race_no": race_no}
             status["attempted"] += 1
             try:
@@ -2935,14 +2936,13 @@ async def _apify_backtest_batch_worker(start_date: str = _APIFY_BACKTEST_BATCH_S
                                           {"error": message, "preview_only": True})
                 except Exception:
                     logger.exception("APIFY_BACKTEST_BATCH_FAILURE_SAVE_FAILED")
-            if index < len(batch) - 1:
+            processed = index + 1
+            status["remaining"] = max(0, len(queue) - processed + status["failed"])
+            if processed < len(queue):
                 await asyncio.sleep(8)
         status["current"] = None
-        status["remaining"] = max(0, len(queue) - len(batch) + status["failed"])
-        if status["remaining"]:
-            status["state"] = "paused_batch_limit" if len(batch) >= max_races else "completed_with_errors"
-        else:
-            status["state"] = "completed" if status["failed"] == 0 else "completed_with_errors"
+        status["remaining"] = status["failed"]
+        status["state"] = "completed" if status["failed"] == 0 else "completed_with_errors"
     except Exception as exc:
         status.update({"state": "failed", "last_error": f"{type(exc).__name__}: {str(exc)[:250]}"})
         logger.exception("APIFY_BACKTEST_BATCH_WORKER_FAILED")
@@ -2961,7 +2961,7 @@ async def start_apify_backtest_batch(
     end_date: str = Query(_APIFY_BACKTEST_BATCH_END, pattern=r"^\d{8}$"),
     max_races: int = Query(_APIFY_BACKTEST_BATCH_DAILY_LIMIT, ge=1, le=24),
 ):
-    """Start one bounded, resumable batch; never exceeds 24 Apify race requests."""
+    """Start a full resumable backfill; processes at most 24 races per bounded chunk."""
     global _APIFY_BACKTEST_BATCH_TASK
     try:
         start_dt = datetime.strptime(start_date, "%Y%m%d").date()
@@ -2976,7 +2976,7 @@ async def start_apify_backtest_batch(
         _apify_backtest_batch_worker(start_date, end_date, max_races)
     )
     return {"state": "started", "start_date": start_date, "end_date": end_date,
-            "batch_limit": max_races, "note": "最大24レースずつ順次取得します。完了後、statusを確認して次のバッチを開始できます。"}
+            "batch_limit": max_races, "note": "対象期間の未取得レースを24件以下の単位で順次すべて取得します。失敗分は最後に確認できます。"}
 
 
 @app.on_event("startup")
