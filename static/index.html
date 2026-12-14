@@ -5159,8 +5159,17 @@ function openOfficialOddsPage(){
     const url='https://boaters-boatrace.com/race/'+slugMap[Number(venue)]+'/'+dateValue+'/'+raceNo+'R/odds?odds-content=3rentan';
     // Remember the exact race and force the odds panel when Safari returns.
     try{localStorage.setItem('krestivaBoatersReturnState',JSON.stringify({tab:'odds',date:dateValue,venue:Number(venue),race:Number(raceNo),savedAt:Date.now()}));}catch(_){}
-    status.textContent='同じタブでBOATERSへ移動します。お気に入り「オッズ取込」を実行したら、Safariの戻るボタンでオッズ画面へ戻ります。';
-    window.location.assign(url);
+    // Open BOATERS in a separate Safari tab so KRESTIVA remains alive in
+    // the original tab. This avoids a full navigation/reconnect on Safari Back,
+    // which can expose a transient Render 502 when the origin is restarting.
+    status.textContent='BOATERSを別タブで開きます。お気に入り「オッズ取込」の後、タブ一覧からKRESTIVA AIへ戻ってください。';
+    const boatersTab=window.open(url,'_blank');
+    if(boatersTab){
+      try{boatersTab.opener=null;}catch(_){}
+    }else{
+      status.textContent='新しいタブを開けませんでした。同じタブでBOATERSを開きます。';
+      window.location.assign(url);
+    }
   }catch(error){
     status.textContent='公式画面を開けませんでした：'+(error?.message||String(error));
   }
