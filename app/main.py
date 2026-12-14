@@ -2992,7 +2992,7 @@ async def _apify_backtest_batch_worker(start_date: str = _APIFY_BACKTEST_BATCH_S
             key = (str(race["race_date"]), str(race["venue_code"]).zfill(2), int(race["race_no"]))
             if key not in completed:
                 queue.append(key)
-        status.update({"eligible": len(races), "already_complete": len(completed),
+        status.update({"eligible": len(races), "already_complete": already_complete_count,
                        "remaining": len(queue), "state": "running" if queue else "completed"})
         _persist_apify_backtest_batch_status()
         # Process the full eligible queue in bounded chunks. The 24-race limit
@@ -3103,11 +3103,13 @@ def preview_apify_backtest_batch(
                     completed.add((str(row["race_date"]), str(row["venue_code"]).zfill(2), int(row["race_no"])))
             except (TypeError, ValueError):
                 continue
-        queue = []
-        for race in races:
-            key = (str(race["race_date"]), str(race["venue_code"]).zfill(2), int(race["race_no"]))
-            if key not in completed:
-                queue.append(key)
+        eligible_keys = [
+            (str(race["race_date"]), str(race["venue_code"]).zfill(2), int(race["race_no"]))
+            for race in races
+        ]
+        eligible_set = set(eligible_keys)
+        already_complete_count = len(eligible_set & completed)
+        queue = [key for key in eligible_keys if key not in completed]
         by_venue = {}
         for _, venue_code, _ in queue:
             by_venue[venue_code] = by_venue.get(venue_code, 0) + 1
