@@ -7915,6 +7915,7 @@ async function refreshFundOdds(){
   if(panel)panel.textContent='オッズ変更履歴：このレースの前回取得値を待っています。';
  }
  const dateKey=dateValue.replaceAll('-','');
+ loadFundOddsSourceComparison(dateKey,venueValue,raceValue);
  const params=new URLSearchParams({race_date:dateKey});
  for(let boat=1;boat<=6;boat++)params.append('heads',String(boat));
  fundOddsFetchInProgress=true;
