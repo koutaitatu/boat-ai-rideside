@@ -10157,4 +10157,23 @@ body .wrap .ai-head-section-title h2{
 })();
 </script>
 
+<script id="krestiva-deadline-default-collapsed-v1">
+(function(){
+ function keepDeadlineDrawerCollapsed(){
+  const dock=document.getElementById('krestivaDeadlineDock');
+  const toggle=document.getElementById('krestivaDeadlineToggle');
+  if(!dock||!toggle)return;
+  dock.classList.remove('open');
+  toggle.setAttribute('aria-expanded','false');
+  const chevron=toggle.querySelector('.deadline-chevron');
+  if(chevron)chevron.textContent='‹';
+ }
+ if(document.readyState==='loading'){
+  document.addEventListener('DOMContentLoaded',keepDeadlineDrawerCollapsed,{once:true});
+ }else{
+  keepDeadlineDrawerCollapsed();
+ }
+ window.addEventListener('pageshow',keepDeadlineDrawerCollapsed);
+})();
+</script>
 </body></html>
