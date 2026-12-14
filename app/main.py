@@ -4940,6 +4940,48 @@ async def start_historical_prediction_backtest(race_date: str = Query(..., patte
 
 
 
+def _add_ticket_selection_comparison(bucket_data, selected, odds_map, winning, budget):
+    """Evaluate one explicitly selected ticket set with flat and break-even allocation."""
+    count = len(selected)
+    hit = winning in selected and winning in odds_map
+    winning_odds = odds_map.get(winning)
+    units = budget // 100
+    base_each, remainder = divmod(units, count)
+    flat = {ticket: (base_each + (1 if index < remainder else 0)) * 100
+            for index, ticket in enumerate(selected)}
+    flat = {ticket: stake for ticket, stake in flat.items() if stake > 0}
+    flat_cost = sum(flat.values())
+    flat_return = int(round(flat.get(winning, 0) * winning_odds)) if hit else 0
+
+    allocation = {ticket: 100 for ticket in selected}
+    if count * 100 <= budget:
+        low, high = 0, budget * max(odds_map[ticket] for ticket in selected)
+        while low <= high:
+            target = (low + high) // 2
+            candidate = {
+                ticket: max(100, int((target / odds_map[ticket] + 99.999999) // 100) * 100)
+                for ticket in selected
+            }
+            if sum(candidate.values()) <= budget:
+                allocation = candidate
+                low = target + 1
+            else:
+                high = target - 1
+    be_cost = sum(allocation.values())
+    be_return = int(round(allocation.get(winning, 0) * winning_odds)) if hit else 0
+    for method, cost, returned in (("flat", flat_cost, flat_return),
+                                   ("break_even", be_cost, be_return)):
+        bucket = bucket_data[method]
+        bucket["races"] += 1
+        bucket["stake"] += cost
+        bucket["estimated_return"] += returned
+        bucket["profit"] += returned - cost
+        if hit:
+            bucket["hits"] += 1
+            if returned < cost:
+                bucket["tragami"] += 1
+
+
 def _add_ticket_count_comparison(comparison, tickets, odds_map, winning, budget):
     """Compare ordered prefixes of the saved ticket list at 14/18/28 points."""
     for count in (14, 18, 28):
@@ -5013,7 +5055,7 @@ def fund_allocation_historical_backtest(
             db.row_factory = sqlite3.Row
             races = db.execute("""
                 SELECT p.race_date, p.venue_code, p.race_no, p.predicted_tickets_json,
-                       e.actual_order_json
+                       p.ranking_json, e.actual_order_json
                 FROM race_predictions p
                 JOIN race_evaluations e
                   ON e.race_date=p.race_date AND e.venue_code=p.venue_code AND e.race_no=p.race_no
@@ -5055,12 +5097,14 @@ def fund_allocation_historical_backtest(
             "break_even": {"hits": 0, "stake": 0, "estimated_return": 0, "profit": 0, "tragami": 0},
             "items": [],
             "point_comparison": {str(n): {"excluded": 0, "flat": {"races": 0, "hits": 0, "stake": 0, "estimated_return": 0, "profit": 0, "tragami": 0}, "break_even": {"races": 0, "hits": 0, "stake": 0, "estimated_return": 0, "profit": 0, "tragami": 0}} for n in (14, 18, 28)},
+            "selection_comparison": {"14_ai_ranked": {"excluded": 0, "flat": {"races": 0, "hits": 0, "stake": 0, "estimated_return": 0, "profit": 0, "tragami": 0}, "break_even": {"races": 0, "hits": 0, "stake": 0, "estimated_return": 0, "profit": 0, "tragami": 0}}},
             "note": "保存済みAI予想・保存済みオッズ履歴・確定着順を使った参考試算です。払戻は保存オッズによる推定で、公式確定払戻ではありません。購入記録・通常オッズ・資金配分DBは変更しません。"
         }
         for row in races:
             race_date, venue, race_no = row["race_date"], str(row["venue_code"]).zfill(2), int(row["race_no"])
             try:
                 tickets = json.loads(row["predicted_tickets_json"] or "[]")
+                ranking = json.loads(row["ranking_json"] or "[]")
                 actual = json.loads(row["actual_order_json"] or "[]")
             except (ValueError, TypeError):
                 totals["missing_result"] += 1
@@ -5135,6 +5179,29 @@ def fund_allocation_historical_backtest(
             winning_odds = odds_map.get(winning)
             is_hit = winning in clean_tickets and winning_odds is not None
             _add_ticket_count_comparison(totals["point_comparison"], clean_tickets, odds_map, winning, budget)
+            # Reproduce the live RIDE SIDE ticket priority: 2nd/3rd boat score sum.
+            score_by_boat = {}
+            for ranked_boat in ranking if isinstance(ranking, list) else []:
+                if isinstance(ranked_boat, dict):
+                    try:
+                        score_by_boat[int(ranked_boat["boat"])] = float(ranked_boat["score"])
+                    except (KeyError, TypeError, ValueError):
+                        continue
+            if len(clean_tickets) >= 14 and len(score_by_boat) >= 6:
+                ai_ranked_14 = sorted(
+                    clean_tickets,
+                    key=lambda ticket: (
+                        -(score_by_boat.get(int(ticket.split("-")[1]), 0.0)
+                          + score_by_boat.get(int(ticket.split("-")[2]), 0.0)),
+                        tuple(int(part) for part in ticket.split("-")),
+                    ),
+                )[:14]
+                _add_ticket_selection_comparison(
+                    totals["selection_comparison"]["14_ai_ranked"],
+                    ai_ranked_14, odds_map, winning, budget
+                )
+            else:
+                totals["selection_comparison"]["14_ai_ranked"]["excluded"] += 1
 
             # Flat baseline: spread the same fixed budget in 100-yen units.
             unit_count = budget // 100
@@ -5202,6 +5269,12 @@ def fund_allocation_historical_backtest(
                 bucket = count_data[method]
                 bucket["roi"] = round(bucket["estimated_return"] / bucket["stake"] * 100, 2) if bucket["stake"] else None
                 bucket["tragami_rate"] = round(bucket["tragami"] / bucket["hits"] * 100, 2) if bucket["hits"] else None
+        for count_data in totals["selection_comparison"].values():
+            for method in ("flat", "break_even"):
+                bucket = count_data[method]
+                bucket["roi"] = round(bucket["estimated_return"] / bucket["stake"] * 100, 2) if bucket["stake"] else None
+                bucket["tragami_rate"] = round(bucket["tragami"] / bucket["hits"] * 100, 2) if bucket["hits"] else None
+        totals["selection_comparison_note"] = "14_ai_rankedは保存済みAI艇スコアを使い、各RIDE SIDE買い目の2着・3着スコア合計が高い順に14点を選択。的中確率ではなく、既存のライブ画面ticket_priorityと同じ相対順位です。"
         totals["point_comparison_note"] = "14点・18点・28点は保存済み買い目の並び順の先頭N点を使用。各点数で均等配分とトリガミ回避型を比較します。必要点数に満たないレースはexcludedに計上します。"
         return totals
     except HTTPException:
