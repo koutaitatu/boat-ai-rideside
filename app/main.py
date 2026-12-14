@@ -738,7 +738,7 @@ async def _fetch_apify_full_trifecta_odds(race_date: str, venue_no: int, race_no
     actor_input = {
         "mode": "odds",
         "date": f"{race_date[:4]}-{race_date[4:6]}-{race_date[6:]}",
-        "stadium": f"{venue:02d}",
+        "stadium": f"{venue_no:02d}",
         "raceNo": race_no,
     }
     apify_stage = "actor_request"
@@ -761,7 +761,7 @@ async def _fetch_apify_full_trifecta_odds(race_date: str, venue_no: int, race_no
         request_id = upstream.headers.get("x-apify-request-id") or upstream.headers.get("x-request-id") or "不明"
         logger.warning(
             "APIFY_ODDS_HTTP_ERROR actor=%s date=%s venue=%s race=%s status=%s request_id=%s body=%s",
-            actor_id, race_date, venue, race_no, upstream.status_code, request_id, upstream_text[:500],
+            actor_id, race_date, venue_no, race_no, upstream.status_code, request_id, upstream_text[:500],
         )
         raise HTTPException(
             status_code=502,
@@ -769,18 +769,18 @@ async def _fetch_apify_full_trifecta_odds(race_date: str, venue_no: int, race_no
         ) from exc
     except httpx.TimeoutException as exc:
         logger.warning("APIFY_ODDS_TIMEOUT actor=%s date=%s venue=%s race=%s error=%s",
-                       actor_id, race_date, venue, race_no, type(exc).__name__)
+                       actor_id, race_date, venue_no, race_no, type(exc).__name__)
         raise HTTPException(status_code=504, detail=f"Apifyタイムアウト（段階: {apify_stage} / 240秒）。Actorの実行時間または応答待ちを確認してください。") from exc
     except Exception as exc:
         logger.exception("APIFY_ODDS_FETCH_FAILED actor=%s date=%s venue=%s race=%s stage=%s",
-                         actor_id, race_date, venue, race_no, apify_stage)
+                         actor_id, race_date, venue_no, race_no, apify_stage)
         raise HTTPException(status_code=502, detail=f"Apify取得エラー（段階: {apify_stage} / {type(exc).__name__}: {str(exc)[:500]}）") from exc
     if not isinstance(dataset, list) or len(dataset) != 1:
         actual_count = len(dataset) if isinstance(dataset, list) else "配列ではない"
         run_id = apify_response.headers.get("x-apify-run-id", "不明") if apify_response else "不明"
         dataset_id = apify_response.headers.get("x-apify-dataset-id", "不明") if apify_response else "不明"
         logger.warning("APIFY_ODDS_DATASET_SHAPE actor=%s date=%s venue=%s race=%s count=%s run_id=%s dataset_id=%s",
-                       actor_id, race_date, venue, race_no, actual_count, run_id, dataset_id)
+                       actor_id, race_date, venue_no, race_no, actual_count, run_id, dataset_id)
         raise HTTPException(
             status_code=502,
             detail=f"Apify返却データ不正（段階: dataset_validation / 期待: 1件 / 実際: {actual_count} / Run ID: {run_id} / Dataset ID: {dataset_id}）。Actor入力と対象レースの公開状況を確認してください。",
