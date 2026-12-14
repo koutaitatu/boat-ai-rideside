@@ -3424,7 +3424,7 @@ html body #racerProfileModal .racer-profile-source {
 <p class="muted" id="bookmarkletStatus">コード欄を長押ししてコピーしてください。</p>
 <label for="odds">手動入力（通常は不要）</label>
 <textarea id="odds" rows="4" style="width:100%;box-sizing:border-box;padding:10px;border:1px solid #ccd5e2;border-radius:8px;font:14px monospace" placeholder="4-5-1=8.2&#10;4-6-2=12.5"></textarea></details>
-<div class="actions" id="oddsAutoActions"><button class="secondary" onclick="openOfficialOddsPage()">BOATERSを開く</button><button type="button" class="secondary" data-open-boaters-scenario>BOATERS連対率・展開を開く ↗</button><button class="secondary" id="checkLatestOddsButton" onclick="refreshOddsNow()">受信した最新120点を反映</button><button class="secondary" type="button" id="applyApifyOddsButton" onclick="refreshApifyOddsNow()">Apify取得オッズを再反映</button><button class="secondary" onclick="clearOdds()">オッズ入力をクリア</button></div><p class="muted">最新オッズを取り込む手順：①「BOATERSを開く」で選択中の日付・競艇場・レースの3連単オッズ画面を開きます。②Safariのお気に入り「オッズ取込」を実行して120点を送信します。③KRESTIVA AIを別タブで開くと、保存済み120点を自動で確認して反映します。BOATERSの「連対率・展開」タブで同じお気に入りを実行すると、AI展開予想（逃げ・差し・まくり等の今レース確率）も送信できます。自動確認は最大4回行います。反映ボタンは自動確認に失敗した場合だけ使用してください。サーバー自動取得は補助機能で、失敗してもSafari連携で受信した最新120点は別に確認します。取得失敗・180秒超過・更新時刻不明のデータは資金配分に使用しません。投票直前にはBOATERSの表示を再確認してください。</p>
+<div class="actions" id="oddsAutoActions"><button class="secondary" onclick="openOfficialOddsPage()">BOATERSを開く</button><button type="button" class="secondary" data-open-boaters-scenario>BOATERS連対率・展開を開く ↗</button><button class="secondary" id="checkLatestOddsButton" onclick="refreshOddsNow()">受信した最新120点を反映</button><button class="secondary" type="button" id="applyApifyOddsButton" onclick="refreshApifyOddsNow()">Apify取得オッズを再反映</button><button class="secondary" onclick="clearOdds()">オッズ入力をクリア</button></div><p class="muted">最新オッズを取り込む手順：①「BOATERSを開く」で専用タブを開きます（2回目以降は同じタブを再利用）。②Safariのお気に入り「オッズ取込」を実行して120点を送信します。③KRESTIVA AIのタブに戻ると、保存済み120点を自動で確認して反映します。BOATERSの「連対率・展開」タブで同じお気に入りを実行すると、AI展開予想（逃げ・差し・まくり等の今レース確率）も送信できます。自動確認は最大4回行います。反映ボタンは自動確認に失敗した場合だけ使用してください。サーバー自動取得は補助機能で、失敗してもSafari連携で受信した最新120点は別に確認します。取得失敗・180秒超過・更新時刻不明のデータは資金配分に使用しません。投票直前にはBOATERSの表示を再確認してください。</p>
 <p class="muted" id="oddsStatus">自動取得モードです。必要なら手動入力に切り替えられます。</p>
 
 <section id="historicalApifyPanel" style="margin:12px 0;padding:14px;border:1px solid #9bb4d3;border-radius:14px;background:#f2f6fc;color:#172b46">
@@ -3758,6 +3758,7 @@ try{
 const boats=document.getElementById('boats'), heads=document.getElementById('heads');
 const racerNumbers={};
 let oddsRefreshTimer=null;
+let raceDeadlineFinalCaptureKey='';
 let currentOfficialProgress=null;
 let oddsFetchInProgress=false;
 let currentOddsFresh=false;
@@ -4000,7 +4001,7 @@ let fundOddsFetchInProgress=false;
 let fundOddsRetryCount=0;
 let fundOddsRetryTimer=null;
 function scheduleFundOddsRetry(reason=''){
- if(fundOddsRetryTimer)return;
+ if(fundOddsRetryTimer||isFundRaceDeadlineReached())return;
  if(fundOddsRetryCount>=3){
   setFundOddsAutoStatus('自動再取得を3回試しましたが、120点そろいません。30秒後に再確認します。'+(reason?'（'+reason+'）':''),'warn');
   return;
@@ -4012,12 +4013,54 @@ function scheduleFundOddsRetry(reason=''){
 }
 
 let oddsAutoRetryInProgress=false;
+function raceDeadlineMsFor(dateValue,venueValue,raceValue){
+ const date=String(dateValue||'').replaceAll('-','');
+ const venue=Number(venueValue||0),race=Number(raceValue||0);
+ if(date.length!==8||!venue||!race)return null;
+ const raceList=typeof venueRaceCache!=='undefined'?venueRaceCache.get(String(venue)+':'+date):null;
+ const item=raceList?.races?.find(row=>Number(row.race_no)===race);
+ const raw=String(item?.closed_at||'').trim();
+ if(raw){
+  let normalized=raw;
+  if(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}/.test(normalized))normalized=normalized.replace(' ','T');
+  if(!/(Z|[+-]\d{2}:?\d{2})$/.test(normalized))normalized+='+09:00';
+  const parsed=Date.parse(normalized);
+  if(Number.isFinite(parsed))return parsed;
+ }
+ const selectedDate=(document.getElementById('raceDate')?.value||localDateString()).replaceAll('-','');
+ const selectedVenue=Number(document.getElementById('venue')?.value||0);
+ const selectedRace=Number(document.getElementById('race')?.value||0);
+ if(date===selectedDate&&venue===selectedVenue&&race===selectedRace&&aiPreviewDeadlineMs!=null&&Number.isFinite(Number(aiPreviewDeadlineMs)))return Number(aiPreviewDeadlineMs);
+ return null;
+}
+function isSelectedRaceDeadlineReached(){
+ const ms=raceDeadlineMsFor(document.getElementById('raceDate')?.value,document.getElementById('venue')?.value,document.getElementById('race')?.value);
+ return Number.isFinite(ms)&&Date.now()>=ms;
+}
+function isFundRaceDeadlineReached(){
+ const ms=raceDeadlineMsFor(document.getElementById('fundDate')?.value,document.getElementById('fundVenue')?.value,document.getElementById('fundRace')?.value);
+ return Number.isFinite(ms)&&Date.now()>=ms;
+}
+function stopRaceOddsAutoRefresh(message='締切時刻に到達したため、自動取得を停止しました。'){
+ if(oddsRefreshTimer){clearInterval(oddsRefreshTimer);oddsRefreshTimer=null;}
+ if(oddsAutoRefreshTimer){clearInterval(oddsAutoRefreshTimer);oddsAutoRefreshTimer=null;}
+ if(fundOddsRefreshTimer){clearInterval(fundOddsRefreshTimer);fundOddsRefreshTimer=null;}
+ if(fundOddsRetryTimer){clearTimeout(fundOddsRetryTimer);fundOddsRetryTimer=null;}
+ const oddsStatus=document.getElementById('oddsStatus');
+ if(oddsStatus)oddsStatus.textContent=message;
+ const fundStatus=document.getElementById('fundOddsAutoStatus');
+ if(fundStatus)fundStatus.textContent=message;
+}
 async function autoLoadOddsWithRetry(){
   if(oddsAutoRetryInProgress)return false;
   oddsAutoRetryInProgress=true;
   try{
     // Allow a short server-side persistence delay after the Safari import.
     for(let attempt=1;attempt<=10;attempt++){
+      if(isSelectedRaceDeadlineReached()){
+        stopRaceOddsAutoRefresh('締切時刻に到達したため、自動再取得を停止しました。締切後のオッズは投票用に使用しません。');
+        return false;
+      }
       const status=document.getElementById("oddsStatus");
       if(status)status.textContent=attempt===1
         ?"Safari保存済みオッズを確認中…"
@@ -4506,9 +4549,16 @@ function switchMainTab(name){
         });
       }
     },0);
-    oddsAutoRefreshTimer=setInterval(()=>{
-      if(document.querySelector('[data-panel="odds"]')?.hidden===false)loadOdds(true);
-    },15000);
+    if(!isSelectedRaceDeadlineReached()){
+      oddsAutoRefreshTimer=setInterval(()=>{
+        if(document.querySelector('[data-panel="odds"]')?.hidden!==false)return;
+        if(isSelectedRaceDeadlineReached()){
+          stopRaceOddsAutoRefresh('締切時刻に到達したため、オッズの自動取得を停止しました。');
+          return;
+        }
+        loadOdds(true);
+      },15000);
+    }else stopRaceOddsAutoRefresh('締切済みのため、オッズの自動取得は停止中です。');
   }else if(name==="funds"){
     // Carry the currently selected race context into the funding form on every tab entry.
     // The race tab is the source of truth for date, venue and race number.
@@ -4556,7 +4606,14 @@ function switchMainTab(name){
     }
     // Keep the funding form's odds synchronized without changing entered stakes.
     refreshFundOdds();
-    fundOddsRefreshTimer=setInterval(refreshFundOdds,30000);
+    if(!isFundRaceDeadlineReached())fundOddsRefreshTimer=setInterval(()=>{
+      if(isFundRaceDeadlineReached()){
+        stopRaceOddsAutoRefresh('締切時刻に到達したため、資金配分のオッズ自動取得を停止しました。');
+        return;
+      }
+      refreshFundOdds();
+    },30000);
+    else stopRaceOddsAutoRefresh('締切済みのため、資金配分のオッズ自動取得は停止中です。');
   }
   window.scrollTo({top:0,behavior:"smooth"});
   switchMainTab.lastTab=name;
@@ -4664,7 +4721,21 @@ function renderRaceDeadline(closedAt){
   const timeLabel=new Intl.DateTimeFormat('ja-JP',{timeZone:'Asia/Tokyo',hour:'2-digit',minute:'2-digit',hour12:false}).format(deadline);
   const update=()=>{
     const remain=deadline.getTime()-Date.now();
-    if(remain<=0){node.textContent='締切予定 '+timeLabel+' ／ 締切済み';updateDeadlineDrawer('',timeLabel,true);const fundNode=document.getElementById('fundRaceDeadline');if(fundNode)fundNode.textContent='締切済み（'+timeLabel+'）';if(typeof updateFundCombinedOdds==='function')updateFundCombinedOdds();syncVenueModePanel();if(raceDeadlineTimer){clearInterval(raceDeadlineTimer);raceDeadlineTimer=null}return}
+    if(remain<=0){
+      node.textContent='締切予定 '+timeLabel+' ／ 締切済み';
+      updateDeadlineDrawer('',timeLabel,true);
+      const fundNode=document.getElementById('fundRaceDeadline');if(fundNode)fundNode.textContent='締切済み（'+timeLabel+'）';
+      if(typeof updateFundCombinedOdds==='function')updateFundCombinedOdds();
+      syncVenueModePanel();
+      stopRaceOddsAutoRefresh('締切時刻に到達しました。自動取得を停止し、締切時オッズの最終確認を行います。');
+      const finalCaptureKey=(document.getElementById('raceDate')?.value||'')+'-'+(document.getElementById('venue')?.value||'')+'-'+(document.getElementById('race')?.value||'');
+      if(raceDeadlineFinalCaptureKey!==finalCaptureKey&&typeof refreshFundOdds==='function'){
+        raceDeadlineFinalCaptureKey=finalCaptureKey;
+        refreshFundOdds();
+      }
+      if(raceDeadlineTimer){clearInterval(raceDeadlineTimer);raceDeadlineTimer=null}
+      return;
+    }
     const total=Math.floor(remain/1000);
     const hours=Math.floor(total/3600),minutes=Math.floor((total%3600)/60),seconds=total%60;
     const left=hours>0?'あと'+hours+'時間'+minutes+'分':minutes>0?'あと'+minutes+'分'+seconds+'秒':'あと'+seconds+'秒';
@@ -5720,12 +5791,16 @@ function syncAiPreviewAutoRefresh(){
 function syncOddsAutoRefresh(){
   if(oddsRefreshTimer){clearInterval(oddsRefreshTimer);oddsRefreshTimer=null}
   // Poll only the selected race while the official index says betting is open.
-  if(document.getElementById('oddsMode').value==='auto'){
+  if(document.getElementById('oddsMode').value==='auto'&&!isSelectedRaceDeadlineReached()){
     oddsRefreshTimer=setInterval(()=>{
-      if(currentOfficialProgress==='発売中'&&!oddsFetchInProgress){
-        loadOdds(true);
+      if(isSelectedRaceDeadlineReached()){
+        stopRaceOddsAutoRefresh('締切時刻に到達したため、オッズの自動取得を停止しました。');
+        return;
       }
+      if(currentOfficialProgress==='発売中'&&!oddsFetchInProgress)loadOdds(true);
     },60000);
+  }else if(isSelectedRaceDeadlineReached()){
+    stopRaceOddsAutoRefresh('締切済みのため、オッズの自動取得は停止中です。');
   }
 }
 function changeOddsMode(){
@@ -5758,8 +5833,9 @@ function openBoatersAiScenarioPage(){
     return;
   }
   const url='https://boaters-boatrace.com/race/'+slugMap[venue]+'/'+dateValue+'/'+raceNo+'R/data';
-  try{localStorage.setItem('krestivaBoatersReturnState',JSON.stringify({tab:'odds',date:dateValue,venue,race:raceNo,savedAt:Date.now()}));}catch(_){}
-  window.location.assign(url);
+  const opened=window.open(url,'krestivaBoatersOddsTab');
+  if(opened){try{opened.focus()}catch(_){}}
+  else alert('BOATERS専用タブを開けませんでした。Safariのポップアップ設定を確認してください。');
 }
 function openOfficialOddsPage(){
   const status=document.getElementById('oddsStatus');
@@ -5781,10 +5857,10 @@ function openOfficialOddsPage(){
     }
     const slugMap={1:"kiryu",2:"toda",3:"edogawa",4:"heiwajima",5:"tamagawa",6:"hamanako",7:"gamagori",8:"tokoname",9:"tsu",10:"mikuni",11:"biwako",12:"suminoe",13:"amagasaki",14:"naruto",15:"marugame",16:"kojima",17:"miyajima",18:"tokuyama",19:"shimonoseki",20:"wakamatsu",21:"ashiya",22:"fukuoka",23:"karatsu",24:"omura"};
     const url='https://boaters-boatrace.com/race/'+slugMap[Number(venue)]+'/'+dateValue+'/'+raceNo+'R/odds?odds-content=3rentan';
-    // Remember the exact race and force the odds panel when Safari returns.
-    try{localStorage.setItem('krestivaBoatersReturnState',JSON.stringify({tab:'odds',date:dateValue,venue:Number(venue),race:Number(raceNo),savedAt:Date.now()}));}catch(_){}
-    status.textContent='同じタブでBOATERSへ移動します。お気に入り「オッズ取込」を実行したら、Safariの戻るボタンでオッズ画面へ戻ります。';
-    window.location.assign(url);
+    status.textContent='BOATERS専用タブを開きます。すでに開いている場合は同じタブを再利用します。お気に入り「オッズ取込」で送信したら、KRESTIVA AIのタブに戻ってください。';
+    const opened=window.open(url,'krestivaBoatersOddsTab');
+    if(opened){try{opened.focus()}catch(_){}}
+    else status.textContent='BOATERS専用タブを開けませんでした。Safariのポップアップ設定を確認してください。';
   }catch(error){
     status.textContent='公式画面を開けませんでした：'+(error?.message||String(error));
   }
@@ -7345,7 +7421,7 @@ async function analyze(){
 
 async function showAll(){let out=[];for(let h of getHeads()){const r=await fetch('/api/rideside/'+h);const d=await r.json();out.push(`頭${h} / 軸${d.axis.join(',')} / ${d.count}点\n${d.tickets.join('\n')}`)}document.getElementById('result').textContent=out.join('\n\n')}
 
-const ODDS_BOOKMARKLET = "javascript:(()=>{let path=location.pathname,m={kiryu:1,toda:2,edogawa:3,heiwajima:4,tamagawa:5,hamanako:6,gamagori:7,tokoname:8,tsu:9,mikuni:10,biwako:11,suminoe:12,amagasaki:13,naruto:14,marugame:15,kojima:16,miyajima:17,tokuyama:18,shimonoseki:19,wakamatsu:20,ashiya:21,fukuoka:22,karatsu:23,omura:24},a=path.match(/^\\/race\\/([^/]+)\\/(\\d{4}-\\d{2}-\\d{2})\\/(\\d{1,2})R\\/(data|odds)\\/?$/);if(!a||!m[a[1]]){alert('BOATERSの「連対率・展開」または「3連単オッズ」画面で実行してください');return}if(a[4]==='odds'&&new URLSearchParams(location.search).get('odds-content')!=='3rentan'){alert('BOATERSのオッズ画面で「3連単」を選択してから実行してください');return}let tab=a[4]==='data'?'ai':'odds',u='https://boat-ai-rideside.onrender.com/?tab='+tab+'&date='+encodeURIComponent(a[2])+'&venue='+m[a[1]]+'&race='+Number(a[3]),w=window.open(u,'_blank');if(w){window.__krestivaAutoTab=w;try{w.focus()}catch(e){}}else alert('KRESTIVA AIを別タブで開けませんでした。Safariのポップアップ設定を確認してください。');let s=document.createElement('script');s.src='https://boat-ai-rideside.onrender.com/static/odds-bookmarklet.js?v=48';document.head.appendChild(s)})()";
+const ODDS_BOOKMARKLET = "javascript:(()=>{let path=location.pathname,m={kiryu:1,toda:2,edogawa:3,heiwajima:4,tamagawa:5,hamanako:6,gamagori:7,tokoname:8,tsu:9,mikuni:10,biwako:11,suminoe:12,amagasaki:13,naruto:14,marugame:15,kojima:16,miyajima:17,tokuyama:18,shimonoseki:19,wakamatsu:20,ashiya:21,fukuoka:22,karatsu:23,omura:24},a=path.match(/^\\/race\\/([^/]+)\\/(\\d{4}-\\d{2}-\\d{2})\\/(\\d{1,2})R\\/(data|odds)\\/?$/);if(!a||!m[a[1]]){alert('BOATERSの「連対率・展開」または「3連単オッズ」画面で実行してください');return}if(a[4]==='odds'&&new URLSearchParams(location.search).get('odds-content')!=='3rentan'){alert('BOATERSのオッズ画面で「3連単」を選択してから実行してください');return}let tab=a[4]==='data'?'ai':'odds',u='https://boat-ai-rideside.onrender.com/?tab='+tab+'&date='+encodeURIComponent(a[2])+'&venue='+m[a[1]]+'&race='+Number(a[3]),w=window.open(u,'krestivaAiMainTab');if(w){window.__krestivaAutoTab=w;try{w.focus()}catch(e){}}else alert('KRESTIVA AIを別タブで開けませんでした。Safariのポップアップ設定を確認してください。');let s=document.createElement('script');s.src='https://boat-ai-rideside.onrender.com/static/odds-bookmarklet.js?v=48';document.head.appendChild(s)})()";
 function copyOddsBookmarklet(){
   const status=document.getElementById('bookmarkletStatus');
   const old=document.getElementById('oddsBookmarkletFallback');if(old)old.remove();
@@ -8013,7 +8089,8 @@ async function refreshFundOdds(){
      setFundOddsAutoStatus((closing||historical)
        ?(completedToday?'終了済みレース：公開結果を確認しました。検証・収支確認モードです。':'終了・過去レースの検証モード：締切時オッズの保存データは'+(closing?'確認できません':'未取得です')+'。')+'買い目に保存済みのオッズと金額は保持しています。取得状況 '+count+'/'+expectedCount+'点（'+coverage+'%）。投票には使用できません。'
        :'最新オッズ確認不可：買い目に保存済みのオッズは保持しています（検証用）。取得状況 '+count+'/'+expectedCount+'点（'+coverage+'%）。投票前はBOATERSの有効オッズを再取得してください。','warn');
-     if(count<expectedCount)scheduleFundOddsRetry(count+'/'+expectedCount+'点取得');
+     if(closing||isFundRaceDeadlineReached())stopRaceOddsAutoRefresh(closing?'締切時オッズの配信を確認しました。自動取得・再取得を停止しました。':'締切時刻に到達したため、自動取得を停止しました。');
+     if(count<expectedCount&&!closing&&!isFundRaceDeadlineReached())scheduleFundOddsRetry(count+'/'+expectedCount+'点取得');
      else fundOddsRetryCount=0;
      return false;
    }
@@ -8041,6 +8118,7 @@ async function refreshFundOdds(){
      updateFundTotals();
      setFundOddsAutoStatus('締切時オッズ反映済み：'+count+'/'+expectedCount+'点｜検証・収支確認用（投票用の最新オッズではありません）'+(missing.length?'｜未取得 '+missing.join('、'):'')+'｜購入金額は変更していません。',missing.length?'warn':'good');
      fundOddsRetryCount=0;
+     stopRaceOddsAutoRefresh('締切時オッズを確認しました。以後の自動取得・再取得を停止しました。');
      return true;
    }
    currentOddsFresh=true;
@@ -8071,7 +8149,7 @@ async function refreshFundOdds(){
    const label=closing?'締切時オッズ':'最新オッズ';
    showFundOddsChanges(changedRows,label,data.fetched_at||data.closing_fetched_at||'');
    setFundOddsAutoStatus(label+'反映済み：'+count+'/'+expectedCount+'点（'+coverage+'%）｜買い目 '+(current.length-missing.length)+'/'+current.length+'点更新'+(missing.length?'｜未取得 '+missing.join('、'):'')+(autoReallocated?'｜予算 '+Math.floor((Number(document.getElementById('fundBudget')?.value)||0)/100)*100+'円で自動再配分済み':'｜購入金額は変更していません。'),missing.length?'warn':'good');
-   if(count<expectedCount)scheduleFundOddsRetry(count+'/'+expectedCount+'点取得');else fundOddsRetryCount=0;
+   if(count<expectedCount&&!isFundRaceDeadlineReached())scheduleFundOddsRetry(count+'/'+expectedCount+'点取得');else {fundOddsRetryCount=0;if(isFundRaceDeadlineReached()&&fundOddsRetryTimer){clearTimeout(fundOddsRetryTimer);fundOddsRetryTimer=null;}}
    return true;
  }catch(error){
    setFundOddsAutoStatus('オッズ自動更新に失敗：'+(error?.message||String(error))+'。既存値は変更していません。','warn');
