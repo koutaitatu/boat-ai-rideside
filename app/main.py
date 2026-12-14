@@ -2943,7 +2943,7 @@ async def _apify_backtest_batch_worker(start_date: str = _APIFY_BACKTEST_BATCH_S
         with provider._db_connect() as db:
             db.row_factory = sqlite3.Row
             races = db.execute("""
-                SELECT p.race_date, p.venue_code, p.race_no
+                SELECT DISTINCT p.race_date, p.venue_code, p.race_no
                 FROM race_predictions p
                 JOIN race_evaluations e
                   ON e.race_date=p.race_date AND e.venue_code=p.venue_code AND e.race_no=p.race_no
@@ -3061,7 +3061,7 @@ def preview_apify_backtest_batch(
         with provider._db_connect() as db:
             db.row_factory = sqlite3.Row
             races = db.execute("""
-                SELECT p.race_date, p.venue_code, p.race_no
+                SELECT DISTINCT p.race_date, p.venue_code, p.race_no
                 FROM race_predictions p
                 JOIN race_evaluations e
                   ON e.race_date=p.race_date AND e.venue_code=p.venue_code AND e.race_no=p.race_no
