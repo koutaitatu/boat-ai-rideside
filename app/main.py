@@ -2367,7 +2367,42 @@ async def import_safari_result(request: Request):
 
 
 async def _persist_safari_odds_in_background(race_date, venue, race_no, snapshot_record, watch_to_save, save_history):
-    """Persist an accepted Safari odds import after the HTTP response is sent."""
+    """Enrich schedule metadata and persist an accepted Safari odds import after the HTTP response."""
+    # Schedule lookup is not on the user's upload-response critical path.
+    if not snapshot_record.get("scheduled_deadline"):
+        try:
+            schedule_key = (race_date, venue)
+            cached_schedule = _safari_venue_races_cache.get(schedule_key)
+            if cached_schedule and cached_schedule.get("expires_at", 0) > time.time():
+                venue_races = cached_schedule["data"]
+            else:
+                venue_races = await provider.get_venue_races(str(venue), race_date)
+                _safari_venue_races_cache[schedule_key] = {
+                    "data": venue_races, "expires_at": time.time() + 300,
+                }
+            captured_raw = snapshot_record.get("fetched_at")
+            captured_dt = datetime.fromisoformat(str(captured_raw).replace("Z", "+00:00"))
+            if captured_dt.tzinfo is None:
+                captured_dt = captured_dt.replace(tzinfo=ZoneInfo("Asia/Tokyo"))
+            matching_race = next(
+                (item for item in (venue_races.get("races") or [])
+                 if int(item.get("race_no") or 0) == int(race_no)),
+                None,
+            )
+            if matching_race:
+                deadline_dt = _parse_race_deadline(matching_race.get("closed_at"), captured_dt.date())
+                if deadline_dt:
+                    seconds_before_deadline = int(round((deadline_dt - captured_dt).total_seconds()))
+                    snapshot_record["seconds_before_deadline"] = seconds_before_deadline
+                    snapshot_record["scheduled_deadline"] = deadline_dt.isoformat(timespec="seconds")
+                    snapshot_record["capture_target_minutes"] = (
+                        10 if 8 * 60 <= seconds_before_deadline <= 12 * 60 else
+                        5 if 3 * 60 <= seconds_before_deadline <= 7 * 60 else None
+                    )
+                    snapshot_record["capture_classification_source"] = "official_race_schedule"
+        except Exception as exc:
+            logger.warning("SAFARI_ODDS_BACKGROUND_SCHEDULE_LOOKUP_FAILED venue=%s race=%s date=%s error=%s",
+                           venue, race_no, race_date, str(exc)[:180])
     jobs = [asyncio.to_thread(provider.save_odds_snapshot, race_date, venue, race_no, snapshot_record)]
     if watch_to_save is not None:
         jobs.append(asyncio.to_thread(provider.save_odds_watch, race_date, venue, race_no, watch_to_save))
@@ -3515,39 +3550,33 @@ async def import_safari_odds(request: Request, background_tasks: BackgroundTasks
     try:
         schedule_key = (race_date, venue)
         cached_schedule = _safari_venue_races_cache.get(schedule_key)
-        if cached_schedule and cached_schedule.get("expires_at", 0) > time.time():
-            schedule_request = asyncio.sleep(0, result=cached_schedule["data"])
-        else:
-            _safari_venue_races_cache.pop(schedule_key, None)
-            schedule_request = provider.get_venue_races(str(venue), race_date)
-        venue_races_result, db_snapshot_result = await asyncio.gather(
-            schedule_request,
-            asyncio.to_thread(provider.get_odds_snapshot, race_date, venue, race_no)
-                if previous_snapshot is None else asyncio.sleep(0, result=None),
-            return_exceptions=True,
+        venue_races = (
+            cached_schedule["data"]
+            if cached_schedule and cached_schedule.get("expires_at", 0) > time.time()
+            else None
         )
+        if cached_schedule and cached_schedule.get("expires_at", 0) <= time.time():
+            _safari_venue_races_cache.pop(schedule_key, None)
+        db_snapshot_result = await asyncio.to_thread(
+            provider.get_odds_snapshot, race_date, venue, race_no
+        ) if previous_snapshot is None else None
         if previous_snapshot is None and not isinstance(db_snapshot_result, BaseException):
             previous_snapshot = db_snapshot_result or {}
-        if isinstance(venue_races_result, BaseException):
-            raise venue_races_result
-        venue_races = venue_races_result
-        _safari_venue_races_cache[schedule_key] = {
-            "data": venue_races, "expires_at": time.time() + 300,
-        }
-        matching_race = next(
-            (item for item in (venue_races.get("races") or [])
-             if int(item.get("race_no") or 0) == race_no),
-            None,
-        )
-        if matching_race:
-            deadline_dt = _parse_race_deadline(matching_race.get("closed_at"), captured_dt.date())
-            if deadline_dt:
-                seconds_before_deadline = int(round((deadline_dt - captured_dt).total_seconds()))
-                scheduled_deadline = deadline_dt.isoformat(timespec="seconds")
-                if 8 * 60 <= seconds_before_deadline <= 12 * 60:
-                    capture_target_minutes = 10
-                elif 3 * 60 <= seconds_before_deadline <= 7 * 60:
-                    capture_target_minutes = 5
+        if venue_races is not None:
+            matching_race = next(
+                (item for item in (venue_races.get("races") or [])
+                 if int(item.get("race_no") or 0) == race_no),
+                None,
+            )
+            if matching_race:
+                deadline_dt = _parse_race_deadline(matching_race.get("closed_at"), captured_dt.date())
+                if deadline_dt:
+                    seconds_before_deadline = int(round((deadline_dt - captured_dt).total_seconds()))
+                    scheduled_deadline = deadline_dt.isoformat(timespec="seconds")
+                    if 8 * 60 <= seconds_before_deadline <= 12 * 60:
+                        capture_target_minutes = 10
+                    elif 3 * 60 <= seconds_before_deadline <= 7 * 60:
+                        capture_target_minutes = 5
     except Exception as exc:
         logger.warning("SAFARI_ODDS_DEADLINE_LOOKUP_FAILED venue=%s race=%s date=%s error=%s",
                        venue, race_no, race_date, str(exc)[:180])
