@@ -1766,6 +1766,14 @@ def analyze(req: AnalyzeRequest):
     selected_heads_top_two = bool(selected_head_ranks) and all(
         rank is not None and rank <= 2 for rank in selected_head_ranks
     )
+    st_numeric_count = sum(
+        1 for b in req.race.boats
+        if b.start_timing is not None and math.isfinite(float(b.start_timing))
+    )
+    st_f_boats = sorted(
+        b.boat for b in req.race.boats
+        if b.start_timing is not None and math.isfinite(float(b.start_timing)) and b.start_timing < 0
+    )
     # Independent inside-escape signal; informational only, never a gate for the six-ticket S tier.
     inside_boat = by_boat.get(1)
     inside_course_win_rate = (
@@ -1788,6 +1796,19 @@ def analyze(req: AnalyzeRequest):
     boaters_escape_available = (
         boaters_escape_probability is not None and boaters_escape_venue_average is not None
     )
+    escape_strong_margin = (
+        boaters_escape_available
+        and boaters_escape_probability >= boaters_escape_venue_average + 15.0
+        and boaters_escape_probability >= boaters_escape_venue_average * 1.30
+    )
+    escape_f_exception = bool(
+        escape_strong_margin
+        and ranking_position.get(1) is not None and ranking_position.get(1) <= 2
+        and exhibition_rank.get(1) is not None and exhibition_rank.get(1) <= 3
+        and len(exhibition_values) == 6
+        and st_numeric_count == 6
+        and bool(st_f_boats)
+    )
     inside_escape_checks = {
         "ai_top_two": ranking_position.get(1) is not None and ranking_position.get(1) <= 2,
         "boaters_escape_at_or_above_venue_average": (
@@ -1795,6 +1816,8 @@ def analyze(req: AnalyzeRequest):
         ),
         "exhibition_top_three": exhibition_rank.get(1) is not None and exhibition_rank.get(1) <= 3,
         "st_top_three": st_rank.get(1) is not None and st_rank.get(1) <= 3,
+        "strong_escape_margin": bool(escape_strong_margin),
+        "f_exception_eligible": escape_f_exception,
     }
     if all(inside_escape_checks.values()):
         inside_escape_label = "イン逃げ候補"
@@ -1820,7 +1843,12 @@ def analyze(req: AnalyzeRequest):
         "exhibition_rank": exhibition_rank.get(1),
         "start_rank": st_rank.get(1),
         "label": inside_escape_label,
-        "note": "BOATERS AI展開予想の「1号艇が逃げる確率」を場平均と比較し、AI順位2位以内・展示3位以内・有効ST3位以内と合わせて判定します。公式Kファイル等の1コース勝率は補助情報として表示し、BOATERS確率の代用にはしません。BOATERSデータ未取得時は判定保留です。",
+        "strong_escape_margin": bool(escape_strong_margin),
+        "escape_margin_points": round(boaters_escape_probability - boaters_escape_venue_average, 1) if boaters_escape_available else None,
+        "escape_average_multiple": round(boaters_escape_probability / boaters_escape_venue_average, 2) if boaters_escape_available and boaters_escape_venue_average > 0 else None,
+        "f_exception_eligible": escape_f_exception,
+        "f_boats": st_f_boats,
+        "note": "通常はAI順位2位以内・場平均以上の逃げ確率・展示3位以内・有効ST3位以内で判定。例外は逃げ確率が場平均+15ポイント以上かつ1.30倍以上、1号艇AI順位2位以内、展示全6艇と1号艇展示3位以内、ST数値が全6艇取得済みでF艇がある場合に限り、Fを理由とする厚張り保留を解除します。ST未取得は例外対象外です。",
     }
     # Independent 1号艇逃げシナリオ: rank its own 1-head RIDE SIDE ticket set.
     inside_escape_candidates = candidate_tickets([1])
@@ -1957,10 +1985,18 @@ def analyze(req: AnalyzeRequest):
         "candidate_count": len(unified_sorted),
         "note": "通常AIの頭・2着・3着評価を40:30:30で統合し、BOATERS AIの1号艇逃げ確率が場平均以上で他条件も満たす場合は1号艇頭に小幅な補正。順位は相対評価で的中確率ではありません。オッズ未取得の買い目も順位には残し、オッズ欄に未取得と表示します。",
     }
-    six_ranked = [
-        row for row in ticket_priority
-        if row.get("odds_available") and row.get("odds") is not None
-    ][:6]
+    six_ranked = (
+        [
+            row for row in inside_escape_top_six
+            if row.get("odds_available") and row.get("odds") is not None
+        ][:6]
+        if escape_f_exception else
+        [
+            row for row in ticket_priority
+            if row.get("odds_available") and row.get("odds") is not None
+        ][:6]
+    )
+    stake_evidence_complete = evidence_complete or escape_f_exception
     six_point_stakes = [900, 900, 800, 800, 800, 800]
     stake_tickets = [
         {
@@ -1979,7 +2015,9 @@ def analyze(req: AnalyzeRequest):
         "reason": "判定に必要なデータを確認しています。",
         "combined_odds": total,
         "six_ticket_combined_odds": six_combined,
-        "evidence_complete": evidence_complete,
+        "evidence_complete": stake_evidence_complete,
+        "standard_evidence_complete": evidence_complete,
+        "escape_f_exception": escape_f_exception,
         "selected_heads_top_two": selected_heads_top_two,
         "inside_escape": inside_escape_signal,
         "all_odds_complete": bool(priced) and missing_odds == 0,
@@ -1995,9 +2033,9 @@ def analyze(req: AnalyzeRequest):
         stake_signal.update(status="見送り", tier="見送り",
                             reason="28点全体の合成オッズが1.0倍未満です。")
     elif total <= 1.5:
-        if not evidence_complete:
+        if not stake_evidence_complete:
             stake_signal.update(status="判定保留", tier="保留",
-                                reason="合成オッズは1.50倍以下ですが、展示タイム・有効STが各6艇分そろっていません。")
+                                reason="合成オッズは1.50倍以下ですが、展示6艇・有効ST6艇、または強力なイン逃げF例外の条件を満たしていません。")
         elif not selected_heads_top_two:
             stake_signal.update(status="見送り候補", tier="見送り",
                                 reason="頭候補の順位がAI上位2艇で確認できません。低い合成オッズだけを理由に6点厚張りには進みません。")
@@ -2006,7 +2044,8 @@ def analyze(req: AnalyzeRequest):
                                 reason="AI優先順位上位6点のオッズがそろいません。")
         else:
             stake_signal.update(status="6点厚張り候補", tier="S",
-                                reason="28点全体の合成オッズが1.50倍以下で、展示・ST各6艇分と頭候補AI上位2艇を確認。AI買い目優先順位トップ6を候補表示します。購入はオッズ・展開を最終確認してください。")
+                                reason=("強力なイン逃げ例外：場平均+15ポイント以上かつ1.30倍以上。1号艇AI上位2位・展示全6艇・ST数値全6艇を確認。F艇 "+ "・".join(str(x)+"号艇" for x in st_f_boats) + "を警告し、1号艇頭のAI上位6点を候補表示します。") if escape_f_exception else
+                                "28点全体の合成オッズが1.50倍以下で、展示・有効ST各6艇分と頭候補AI上位2艇を確認。AI買い目優先順位トップ6を候補表示します。購入はオッズ・展開を最終確認してください。")
     elif total <= 2.5 and evidence_complete and selected_heads_top_two:
         stake_signal.update(status="通常ベット候補", tier="A",
                             reason="厚張り条件外です。通常ベットとして確認してください。")
