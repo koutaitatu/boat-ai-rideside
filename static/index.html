@@ -4029,8 +4029,8 @@ function updateCurrentRaceBanner(){
 }
 function selectRace(number){
   const raceNo=Math.max(1,Math.min(12,Number(number)||1));
-  if(typeof syncApifyAuditSelection==='function')syncApifyAuditSelection();
   document.getElementById('race').value=String(raceNo);
+  if(typeof syncApifyAuditSelection==='function')syncApifyAuditSelection();
   persistSelectedRaceState();
   document.querySelectorAll('.race-tab').forEach(btn=>btn.classList.toggle('active',Number(btn.dataset.race)===raceNo));
   updateCurrentRaceBanner();
