@@ -4122,6 +4122,18 @@ def odds_source_comparison(
                 WHERE race_date=? AND venue_code=? AND race_no=?
                 ORDER BY captured_at ASC, id ASC
             """, (race_date, f"{venue:02d}", race_no)).fetchall()
+            # The previous-night scheduled Apify audit historically lived only
+            # in apify_ai_audit_runs (preview-only), not in odds snapshot history.
+            audit_row = None
+            try:
+                audit_row = db.execute("""
+                    SELECT payload_json, executed_at, status
+                    FROM apify_ai_audit_runs
+                    WHERE race_date=? AND venue_code=? AND race_no=?
+                    ORDER BY executed_at DESC LIMIT 1
+                """, (race_date, f"{venue:02d}", race_no)).fetchone()
+            except Exception:
+                logger.info("ODDS_COMPARE_APIFY_AUDIT_TABLE_UNAVAILABLE")
         grouped = {"Apify": [], "BOATERS": []}
         for captured_at, source, payload_json in rows:
             try:
@@ -4170,6 +4182,42 @@ def odds_source_comparison(
                 "seconds_before_deadline": payload.get("seconds_before_deadline"),
                 "odds": clean,
             })
+        # Fall back to the exact prior-night Apify audit if it was not copied
+        # into the normal history table. Never treat same-day audit data as night data.
+        if audit_row:
+            try:
+                audit_payload = json.loads(audit_row[0] or "{}")
+                audit_stamp = datetime.fromisoformat(str(audit_row[1]).replace("Z", "+00:00"))
+                if audit_stamp.tzinfo is None:
+                    audit_stamp = audit_stamp.replace(tzinfo=ZoneInfo("Asia/Tokyo"))
+                audit_stamp = audit_stamp.astimezone(ZoneInfo("Asia/Tokyo"))
+                race_day = datetime.strptime(race_date, "%Y%m%d").date()
+                audit_odds = audit_payload.get("odds") if isinstance(audit_payload, dict) else None
+                if (audit_stamp.date() < race_day and isinstance(audit_odds, dict)
+                        and len(audit_odds) == 120
+                        and not any(item["captured_at"] == audit_stamp.isoformat(timespec="seconds")
+                                    for item in grouped["Apify"])):
+                    clean_audit = {}
+                    for ticket, value in audit_odds.items():
+                        if not re.fullmatch(r"[1-6]-[1-6]-[1-6]", str(ticket)) or len(set(str(ticket).split("-"))) != 3:
+                            continue
+                        try:
+                            odd = float(value)
+                        except (TypeError, ValueError):
+                            continue
+                        if 1 <= odd < float("inf"):
+                            clean_audit[str(ticket)] = odd
+                    if len(clean_audit) == 120:
+                        grouped["Apify"].append({
+                            "captured_at": audit_stamp.isoformat(timespec="seconds"),
+                            "odds_count": 120, "phase": "night_audit",
+                            "target_minutes": None, "seconds_before_deadline": None,
+                            "odds": clean_audit,
+                        })
+                        grouped["Apify"].sort(key=lambda item: item["captured_at"])
+            except (TypeError, ValueError, KeyError):
+                logger.warning("ODDS_COMPARE_APIFY_AUDIT_PARSE_FAILED date=%s venue=%s race=%s",
+                               race_date, venue, race_no)
         result = {}
         for source_key, items in grouped.items():
             first = items[0] if items else None
