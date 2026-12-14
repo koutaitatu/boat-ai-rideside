@@ -9477,6 +9477,32 @@ async function runFundAllocationBacktest(){
   const pct=n=>n==null?'—':Number(n).toFixed(1)+'%';
   const names={1:'桐生',2:'戸田',3:'江戸川',4:'平和島',5:'多摩川',6:'浜名湖',7:'蒲郡',8:'常滑',9:'津',10:'三国',11:'びわこ',12:'住之江',13:'尼崎',14:'鳴門',15:'丸亀',16:'児島',17:'宮島',18:'徳山',19:'下関',20:'若松',21:'芦屋',22:'福岡',23:'唐津',24:'大村'};
   const flat=data.flat||{},be=data.break_even||{};
+  const comparisonLabels={
+   point:{'14':'14点','18':'18点','28':'28点'},
+   head:{top_ai_head_rideside14:'AI頭1位固定',top2_exhibition_st_odds_rideside14:'AI上位2艇＋展示ST＋オッズ',course1_vs_ai_head_rideside14:'1コース vs AI頭'},
+   selection:{current_first14:'現行先頭14点',ai_priority:'AI優先14点',odds_adjusted:'オッズ調整14点'},
+   weight:{ai40_odds60:'AI40%：オッズ60%',ai50_odds50:'AI50%：オッズ50%',ai60_odds40:'AI60%：オッズ40%'}
+  };
+  const rankLines=(title,source,labels,kind='standard')=>{
+   const rows=Object.entries(source||{}).map(([key,value])=>({key,label:labels[key]||key,value,be:value?.break_even||{},flat:value?.flat||{}}))
+    .sort((a,b)=>(Number(b.be.roi)||-1)-(Number(a.be.roi)||-1));
+   if(!rows.length)return [];
+   return [title,...rows.map((row,index)=>{
+    const b=row.be, f=row.flat;
+    const extra=kind==='head'?'｜頭的中率 '+pct(b.head_hit_rate):'';
+    const count=kind==='point'?'｜除外 '+Number(row.value.excluded||0):'';
+    return (index+1)+'. '+row.label+'｜回避ROI '+pct(b.roi)+'｜均等ROI '+pct(f.roi)+
+      '｜対象 '+Number(b.races||0)+'R｜的中 '+Number(b.hits||0)+
+      '｜トリガミ '+Number(b.tragami||0)+'（'+pct(b.tragami_rate)+'）'+extra+count;
+   }), ''];
+  };
+  const comparisonLines=[
+   ...rankLines('【点数別ランキング：回避配分ROI順】',data.point_comparison,comparisonLabels.point,'point'),
+   ...rankLines('【頭候補方式ランキング：回避配分ROI順】',data.head_axis_comparison,comparisonLabels.head,'head'),
+   ...rankLines('【14点の選び方ランキング：回避配分ROI順】',data.selection_comparison,comparisonLabels.selection),
+   ...rankLines('【AI・オッズ重みランキング：回避配分ROI順】',data.weight_comparison,comparisonLabels.weight)
+  ];
+
   const lines=[
    '【過去オッズ・資金配分バックテスト】',
    '期間：'+start+' ～ '+end+' ／ 1レース予算 '+yen(data.budget),
@@ -9484,7 +9510,7 @@ async function runFundAllocationBacktest(){
    '検証可能：'+data.tested+'レース ／ オッズ不足：'+data.missing_odds+' ／ 結果不足：'+data.missing_result,
    'トリガミ回避配分が予算内で成立しなかったレース：'+data.unallocatable,
    '',
-   '【均等配分】',
+   ...comparisonLines,\n   '【均等配分】',
    '購入総額：'+yen(flat.stake)+' ／ 推定払戻：'+yen(flat.estimated_return),
    '推定収支：'+yen(flat.profit)+' ／ 回収率：'+pct(flat.roi),
    '的中：'+flat.hits+' ／ 的中時トリガミ：'+flat.tragami+'（'+pct(flat.tragami_rate)+'）',
