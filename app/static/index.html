@@ -6379,6 +6379,13 @@ function openAiMemoShortcut(){
  const status=document.getElementById("oddsMemoUpdated");
  if(status&&!rows.length)status.textContent="AI予想結果で買い目を選択し「選択した買い目をメモへ追加」を押してください。";
 }
+function verifiedMemoOddsTimestamp(ticket,odds){
+ const boardRow=Array.isArray(oddsBoardRows)?oddsBoardRows.find(row=>row.ticket===ticket):null;
+ const boardOdds=Number(boardRow?.odds),memoOdds=Number(odds);
+ if(typeof currentOddsFresh==='undefined'||currentOddsFresh!==true||!currentOddsCapturedAt||!Number.isFinite(Date.parse(currentOddsCapturedAt)))return null;
+ if(!Number.isFinite(boardOdds)||boardOdds<=0||!Number.isFinite(memoOdds)||memoOdds<=0||Math.abs(boardOdds-memoOdds)>=0.000001)return null;
+ return currentOddsCapturedAt;
+}
 function addAiPredictionToMemo(data,selectedTickets=null){
  const unified=data?.unified_ticket_ranking||{};
  const unifiedRows=[...(unified.top_six||[]),...(unified.a_rank||[]),...(unified.cover||[])];
@@ -6397,7 +6404,7 @@ function addAiPredictionToMemo(data,selectedTickets=null){
    const raw=typeof item==='object'?(item.odds??item.odd??item.price):null;
    const odds=raw==null?null:Number(raw);
    const old=merged.get(ticket);
-   merged.set(ticket,{...old,ticket,odds:Number.isFinite(odds)&&odds>0?odds:(old?.odds??null),source:'AI予想'});
+   const memoOdds=Number.isFinite(odds)&&odds>0?odds:(old?.odds??null);const capturedAt=verifiedMemoOddsTimestamp(ticket,memoOdds);merged.set(ticket,{...old,ticket,odds:memoOdds,oddsCapturedAt:capturedAt||old?.oddsCapturedAt||null,source:'AI予想'});
    added++;
  });
  if(!added){alert('追加対象の買い目がありません。選択を確認してください。');return}
@@ -6421,7 +6428,7 @@ function addUnifiedGroupToMemo(groupKey){
   const ticket=String(item.ticket||'').replace(/\s/g,'');
   if(!/^([1-6])-([1-6])-([1-6])$/.test(ticket))return;
   const odd=Number(item.odds),old=merged.get(ticket);
-  merged.set(ticket,{...old,ticket,odds:Number.isFinite(odd)&&odd>0?odd:(old?.odds??null),source:'KRESTIVA AI '+groupKey});
+  const memoOdds=Number.isFinite(odd)&&odd>0?odd:(old?.odds??null);const capturedAt=verifiedMemoOddsTimestamp(ticket,memoOdds);merged.set(ticket,{...old,ticket,odds:memoOdds,oddsCapturedAt:capturedAt||old?.oddsCapturedAt||null,source:'KRESTIVA AI '+groupKey});
  });
  const key=currentOddsRaceKey(),all=readOddsMemos();all[key]=[...merged.values()];writeOddsMemos(all);renderOddsMemo();
  document.getElementById('oddsMemoPanel')?.classList.add('open');
@@ -6434,7 +6441,7 @@ function addOddsTicketToMemo(ticket,odds){
  // removes it from the memo and returns the button to the add state.
  const next=existing
    ? rows.filter(x=>x.ticket!==ticket)
-   : [...rows,{ticket,odds:Number(odds)}];
+   : [...rows,{ticket,odds:Number(odds),oddsCapturedAt:verifiedMemoOddsTimestamp(ticket,Number(odds))}];
  saveCurrentOddsMemo(next);
  setOddsSort(oddsBoardSort);
 }
