@@ -433,12 +433,13 @@
         return response.json();
       }).then(function(result){
         if(!result.accepted)throw new Error("サーバーが受理しませんでした");
-        var status=result.snapshot_persisted?"DB保存済み":"DB保存失敗（メモリのみ）";
+        var receipt="サーバー受付済み";
+        var persistence=result.persistence_queued?"DB保存処理中":"保存状態確認待ち";
         var todayTokyo=new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Tokyo",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date()).replace(/-/g,"");
         var historical=String(payload.date)!==todayTokyo;
-        var watch=result.server_watch_registered?"監視登録済み":(historical?"過去データ保存・自動監視対象外":"監視登録失敗");
-        badge.textContent="KRESTIVA AI："+count+"/120点受理・欠場艇："+(scratchedBoats.length?scratchedBoats.join(","):"なし")+"・"+getOddsUpdateLabel(sourceDoc)+"・送信 "+new Date().toLocaleTimeString()+"・"+status+"・"+watch;
-        if(!result.snapshot_persisted||(!result.server_watch_registered&&!historical))throw new Error(status+" / "+watch);
+        var watch=result.server_watch_registered?"サーバー監視登録済み":(historical?"過去データ・自動監視対象外":"サーバー監視登録待ち");
+        badge.textContent="KRESTIVA AI："+count+"/120点・"+receipt+"・"+persistence+"・"+getOddsUpdateLabel(sourceDoc)+"・"+watch;
+        if(!result.persistence_queued)throw new Error("サーバー受付後の保存処理状態を確認できません。");
       });
     }
     var lastSentSignature="";
