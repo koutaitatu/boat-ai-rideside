@@ -1884,7 +1884,7 @@ def analyze(req: AnalyzeRequest):
     if boaters_snapshot:
         sashi_events = [
             event for event in (boaters_snapshot.get("events") or [])
-            if 2 <= int(event.get("boat") or 0) <= 6
+            if int(event.get("boat") or 0) == 2
             and "差し" in str(event.get("method") or "")
         ]
         if sashi_events:
@@ -1894,9 +1894,24 @@ def analyze(req: AnalyzeRequest):
     sashi_venue_average = float(sashi_event.get("venue_average")) if sashi_event and sashi_event.get("venue_average") is not None else None
     sashi_escape_probability = boaters_escape_probability
     sashi_candidate = bool(
-        sashi_boat is not None and sashi_probability is not None
+        sashi_boat == 2 and sashi_probability is not None
         and (sashi_escape_probability is None or sashi_probability >= sashi_escape_probability)
         and (sashi_venue_average is None or sashi_probability >= sashi_venue_average)
+    )
+    sashi_strong_margin = bool(
+        sashi_boat == 2 and sashi_probability is not None and sashi_venue_average is not None
+        and sashi_probability >= sashi_venue_average + 15.0
+        and sashi_probability >= sashi_venue_average * 1.30
+        and (sashi_escape_probability is None or sashi_probability >= sashi_escape_probability)
+    )
+    sashi_f_exception = bool(
+        sashi_strong_margin
+        and ranking_position.get(2) is not None and ranking_position.get(2) <= 2
+        and exhibition_rank.get(2) is not None and exhibition_rank.get(2) <= 3
+        and len(exhibition_values) == 6
+        and st_numeric_count == 6
+        and bool(st_f_boats)
+        and 2 not in st_f_boats
     )
     sashi_top_six = []
     sashi_combined = None
@@ -1927,7 +1942,10 @@ def analyze(req: AnalyzeRequest):
         "escape_probability": sashi_escape_probability,
         "top_tickets": sashi_top_six,
         "top_six_combined_odds": sashi_combined,
-        "note": "BOATERSの差し確率が逃げ確率以上かつ場平均以上の場合に表示。差し艇1着固定、2・3着はKRESTIVA AI艇評価の合計順。通常AI・厚張り判定とは別の参考ランキングです。",
+        "strong_margin": sashi_strong_margin,
+        "f_exception_eligible": sashi_f_exception,
+        "f_boats": st_f_boats,
+        "note": "2号艇のBOATERS差し確率が1号艇逃げ確率以上かつ場平均以上の場合に参考表示。強力例外は場平均+15ポイント以上かつ1.30倍以上、2号艇AI上位2位・展示上位3位、展示全6艇・ST数値全6艇、2号艇自身にFなしの場合。差し艇1着固定の6点を別枠表示します。",
     }
     # Unified ticket ranking: combine all selected-head tickets with the 1-escape scenario.
     # This is a relative AI ranking, not a probability or guarantee.
@@ -1985,18 +2003,20 @@ def analyze(req: AnalyzeRequest):
         "candidate_count": len(unified_sorted),
         "note": "通常AIの頭・2着・3着評価を40:30:30で統合し、BOATERS AIの1号艇逃げ確率が場平均以上で他条件も満たす場合は1号艇頭に小幅な補正。順位は相対評価で的中確率ではありません。オッズ未取得の買い目も順位には残し、オッズ欄に未取得と表示します。",
     }
-    six_ranked = (
-        [
-            row for row in inside_escape_top_six
-            if row.get("odds_available") and row.get("odds") is not None
-        ][:6]
-        if escape_f_exception else
-        [
-            row for row in ticket_priority
-            if row.get("odds_available") and row.get("odds") is not None
-        ][:6]
+    f_exception_scenario = (
+        "inside" if escape_f_exception and (
+            not sashi_f_exception
+            or (boaters_escape_probability - boaters_escape_venue_average) / max(boaters_escape_venue_average, 0.01)
+            >= (sashi_probability - sashi_venue_average) / max(sashi_venue_average, 0.01)
+        ) else "sashi" if sashi_f_exception else None
     )
-    stake_evidence_complete = evidence_complete or escape_f_exception
+    f_exception_tickets = inside_escape_top_six if f_exception_scenario == "inside" else sashi_top_six if f_exception_scenario == "sashi" else []
+    six_ranked = (
+        [row for row in f_exception_tickets if row.get("odds_available") and row.get("odds") is not None][:6]
+        if f_exception_scenario else
+        [row for row in ticket_priority if row.get("odds_available") and row.get("odds") is not None][:6]
+    )
+    stake_evidence_complete = evidence_complete or bool(f_exception_scenario)
     six_point_stakes = [900, 900, 800, 800, 800, 800]
     stake_tickets = [
         {
@@ -2018,6 +2038,8 @@ def analyze(req: AnalyzeRequest):
         "evidence_complete": stake_evidence_complete,
         "standard_evidence_complete": evidence_complete,
         "escape_f_exception": escape_f_exception,
+        "sashi_f_exception": sashi_f_exception,
+        "f_exception_scenario": f_exception_scenario,
         "selected_heads_top_two": selected_heads_top_two,
         "inside_escape": inside_escape_signal,
         "all_odds_complete": bool(priced) and missing_odds == 0,
@@ -2044,8 +2066,8 @@ def analyze(req: AnalyzeRequest):
                                 reason="AI優先順位上位6点のオッズがそろいません。")
         else:
             stake_signal.update(status="6点厚張り候補", tier="S",
-                                reason=("強力なイン逃げ例外：場平均+15ポイント以上かつ1.30倍以上。1号艇AI上位2位・展示全6艇・ST数値全6艇を確認。F艇 "+ "・".join(str(x)+"号艇" for x in st_f_boats) + "を警告し、1号艇頭のAI上位6点を候補表示します。") if escape_f_exception else
-                                "28点全体の合成オッズが1.50倍以下で、展示・有効ST各6艇分と頭候補AI上位2艇を確認。AI買い目優先順位トップ6を候補表示します。購入はオッズ・展開を最終確認してください。")
+                                reason=(("強力な"+("イン逃げ" if f_exception_scenario=="inside" else "2号艇差し")+"例外：場平均+15ポイント以上かつ1.30倍以上。対象艇AI上位2位・展示上位3位・展示全6艇・ST数値全6艇を確認。F艇 "+ "・".join(str(x)+"号艇" for x in st_f_boats) + "を警告し、対象シナリオのAI上位6点を候補表示します。") if f_exception_scenario else
+                                "28点全体の合成オッズが1.50倍以下で、展示・有効ST各6艇分と頭候補AI上位2艇を確認。AI買い目優先順位トップ6を候補表示します。購入はオッズ・展開を最終確認してください。"))
     elif total <= 2.5 and evidence_complete and selected_heads_top_two:
         stake_signal.update(status="通常ベット候補", tier="A",
                             reason="厚張り条件外です。通常ベットとして確認してください。")
