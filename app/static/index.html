@@ -7807,7 +7807,7 @@ async function refreshFundOddsAcquisitionStatus(dateKey,venueValue,raceValue,saf
  const received=safariData?.available
   ?'BOATERS画面取得：受信済み '+(safariData?.priced_ticket_count||safariData?.official_total_count||0)+'/120点・'+phase+'（'+formatFundOddsTime(captured)+'）'
   :'BOATERS画面取得：このレースの有効な受信データなし';
- panel.textContent=received+'\\nサーバー保存：保存履歴を確認中…\\nサーバー独立監視：状態を確認中…（BOATERS画面の自動取得ではありません）';
+ panel.textContent=received+'\nサーバー保存：保存履歴を確認中…\nサーバー独立監視：状態を確認中…（BOATERS画面の自動取得ではありません）';
  const requests=[
   fetch('/api/odds/history/'+encodeURIComponent(venueValue)+'/'+encodeURIComponent(raceValue)+'?race_date='+encodeURIComponent(dateKey),{cache:'no-store'}).then(async response=>{const data=await response.json();if(!response.ok)throw new Error(data.detail||('HTTP '+response.status));return data;}),
   dateKey===new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Tokyo'}).replaceAll('-','')
@@ -7836,7 +7836,7 @@ async function refreshFundOddsAcquisitionStatus(dateKey,venueValue,raceValue,saf
    if(watch.update_error)monitor+='・直近エラー '+String(watch.update_error).slice(0,100);
   }else monitor='サーバー独立監視：未登録';
  }else if(watchResult.status==='rejected')monitor='サーバー独立監視：状態確認エラー '+String(watchResult.reason?.message||watchResult.reason||'');
- panel.textContent=received+'\\n'+saved+'\\n'+monitor;
+ panel.textContent=received+'\n'+saved+'\n'+monitor;
  panel.style.whiteSpace='pre-line';
 }
 async function checkFundOddsAccuracy(){
