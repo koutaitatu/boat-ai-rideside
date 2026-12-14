@@ -6451,19 +6451,30 @@ function openPurchasePrecheck(){
  const missing=rows.filter(row=>!(Number(row&&row.odds)>0&&Number.isFinite(Number(row&&row.odds)))).length;
  const malformed=rows.filter(row=>!/^([1-6])-([1-6])-([1-6])$/.test(String(row&&row.ticket||'').replace(/\\s/g,'').replace(/[‐‑‒–—−]/g,'-'))).length;
  const dailyLimit=Number(readKrestivaSettings().dailyBudget)||50000;
+ const capturedAt=typeof currentOddsCapturedAt!=='undefined'?currentOddsCapturedAt:null;
+ const fresh=typeof currentOddsFresh!=='undefined'&&currentOddsFresh===true;
+ const ageMinutes=capturedAt?Math.max(0,(Date.now()-new Date(capturedAt).getTime())/60000):null;
+ const freshnessKnown=Number.isFinite(ageMinutes);
+ const stale=freshnessKnown?ageMinutes>3:!fresh;
+ const staleLabel=freshnessKnown?Math.floor(ageMinutes)+'分前':'最新取得を確認できません';
+ const losingRows=rows.filter(row=>Number(row&&row.odds)>0&&Number(row&&row.amount)>0&&Number(row.odds)*Number(row.amount)<total);
  const issues=[];
  if(!rows.length)issues.push('買い目メモが空です。先にAI予想またはオッズ画面から買い目を追加してください。');
  if(missing)issues.push('オッズ未確認：'+missing+'点。最新オッズを確認してください。');
  if(malformed)issues.push('買い目形式を確認できない行：'+malformed+'点。');
  if(total>dailyLimit)issues.push('設定した1日予算上限（'+dailyLimit.toLocaleString('ja-JP')+'円）を超えています。');
  if(rows.length&&total===0)issues.push('購入金額が0円です。配分を設定してください。');
+ if(rows.length&&stale)issues.push('オッズの鮮度を確認できません（'+staleLabel+'）。締切前に最新オッズを再取得してください。');
+ if(losingRows.length)issues.push('全買い目の購入合計を下回る払戻見込みの買い目が'+losingRows.length+'点あります。トリガミ候補を確認してください。');
  const content=document.getElementById('purchasePrecheckContent');
  if(content){
   const item=(label,value)=>'<div style="display:flex;justify-content:space-between;gap:12px;border-bottom:1px solid #34506e;padding:6px 0"><span>'+label+'</span><strong>'+value+'</strong></div>';
-  content.innerHTML=item('対象レース',String(currentOddsRaceLabel()||'未選択'))+item('買い目',rows.length+'点')+item('購入合計',total.toLocaleString('ja-JP')+'円')+item('合成オッズ',combined?combined.toFixed(2)+'倍':'算出不可')+item('オッズ未確認',missing+'点')+'<div style="margin-top:12px;padding:10px;border-radius:10px;background:'+(issues.length?'#4a2b2b':'#173d38')+';color:'+(issues.length?'#ffd9d9':'#d5fff0')+'"><strong>'+(issues.length?'確認が必要です':'入力内容の基本チェックOK')+'</strong>'+(issues.length?'<ul style="margin:6px 0 0;padding-left:20px">'+issues.map(x=>'<li>'+x+'</li>').join('')+'</ul>':'<p style="margin:6px 0 0">オッズ・購入額の入力上の確認です。的中や利益を保証するものではありません。</p>')+'</div>';
+  const warnings=losingRows.length?'<div style="margin-top:10px;padding:10px;border-radius:10px;background:#4a2b2b;color:#ffd9d9"><strong>トリガミ候補</strong><ul style="margin:6px 0 0;padding-left:20px">'+losingRows.map(row=>'<li>'+String(row.ticket)+'：払戻見込み '+Math.round(Number(row.amount)*Number(row.odds)).toLocaleString('ja-JP')+'円（購入合計 '+total.toLocaleString('ja-JP')+'円）</li>').join('')+'</ul></div>':'';
+  const freshness='<div style="margin-top:10px;padding:10px;border-radius:10px;background:'+(stale?'#4a2b2b':'#173d38')+';color:'+(stale?'#ffd9d9':'#d5fff0')+'"><strong>オッズ鮮度：</strong>'+(stale?'要確認 — '+staleLabel:(freshnessKnown?staleLabel+'前に取得':'最新取得を確認済み'))+'<p style="margin:5px 0 0">締切直前にオッズが変動する場合があります。購入直前に再確認してください。</p></div>';
+  content.innerHTML=item('対象レース',String(currentOddsRaceLabel()||'未選択'))+item('買い目',rows.length+'点')+item('購入合計',total.toLocaleString('ja-JP')+'円')+item('合成オッズ',combined?combined.toFixed(2)+'倍':'算出不可')+item('オッズ未確認',missing+'点')+freshness+warnings+'<div style="margin-top:12px;padding:10px;border-radius:10px;background:'+(issues.length?'#4a2b2b':'#173d38')+';color:'+(issues.length?'#ffd9d9':'#d5fff0')+'"><strong>'+(issues.length?'確認が必要です':'入力内容の基本チェックOK')+'</strong>'+(issues.length?'<ul style="margin:6px 0 0;padding-left:20px">'+issues.map(x=>'<li>'+x+'</li>').join('')+'</ul>':'<p style="margin:6px 0 0">入力内容の基本チェックです。的中や利益を保証するものではありません。</p>')+'</div>';
  }
  const dialog=document.getElementById('purchasePrecheckDialog');
- if(dialog&&dialog.showModal)dialog.showModal();else alert(issues.length?issues.join('\n'):'入力内容の基本チェックOK。オッズと購入額を最終確認してください。');
+ if(dialog&&dialog.showModal)dialog.showModal();else alert(issues.length?issues.join('\\n'):'入力内容の基本チェックOK。オッズと購入額を最終確認してください。');
 }
 function memoTotalStake(rows=currentOddsMemo()){return rows.reduce((sum,row)=>sum+Math.max(0,Number(row.amount)||0),0)}
 function memoCombinedOdds(rows=currentOddsMemo()){
