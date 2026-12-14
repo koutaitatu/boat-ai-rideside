@@ -2992,7 +2992,7 @@ async def _apify_backtest_batch_worker(start_date: str = _APIFY_BACKTEST_BATCH_S
             key = (str(race["race_date"]), str(race["venue_code"]).zfill(2), int(race["race_no"]))
             if key not in completed:
                 queue.append(key)
-        status.update({"eligible": len(races), "already_complete": already_complete_count,
+        status.update({"eligible": len(races), "already_complete": len(completed),
                        "remaining": len(queue), "state": "running" if queue else "completed"})
         _persist_apify_backtest_batch_status()
         # Process the full eligible queue in bounded chunks. The 24-race limit
@@ -3115,7 +3115,7 @@ def preview_apify_backtest_batch(
             by_venue[venue_code] = by_venue.get(venue_code, 0) + 1
         return {
             "state": "preview_ready", "start_date": start_date, "end_date": end_date,
-            "eligible": len(races), "already_complete": len(completed),
+            "eligible": len(races), "already_complete": already_complete_count,
             "remaining": len(queue), "remaining_by_venue": by_venue,
             "preview_only": True, "apify_calls": 0,
             "note": "件数確認のみ。Apify取得・オッズ保存・買い目変更は行っていません。",
