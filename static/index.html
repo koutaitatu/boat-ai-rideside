@@ -3840,7 +3840,7 @@ function switchMainTab(name){
     // Automatically load the Safari snapshot on tab entry, retrying briefly
     // in case the just-opened AI tab reaches the server before persistence is visible.
     const oddsStatusNode=document.getElementById("oddsStatus");
-    if(oddsStatusNode)oddsStatusNode.textContent="サーバー自動取得・Safari連携の最新120点を確認しています…";
+    if(oddsStatusNode)oddsStatusNode.textContent="BOATERS Userscript受信を確認中。未受信ならApifyから自動取得します…";
     setTimeout(()=>{
       if(document.querySelector('[data-panel="odds"]')?.hidden===false){
         autoLoadOddsWithRetry().catch(error=>{
@@ -5199,63 +5199,28 @@ async function loadOdds(skipHeadSelection=false){
     }
     const bridgeUsable=bridgeResponse.ok&&bridgeData.available&&bridgeCount===bridgeExpectedCount&&
       (historicalSnapshot||closingOdds||(bridgeData.freshness==='fresh'&&Number(bridgeData.age_seconds)<=180));
-    if(bridgeUsable){
-      data=bridgeData;
-      currentOddsFresh=!historicalSnapshot&&!closingOdds;
-      currentOddsCapturedAt=bridgeData.captured_at||bridgeData.fetched_at||null;
-      setOddsCapturedAt(currentOddsCapturedAt,historicalSnapshot?'過去データ・分析専用':(closingOdds?'締切時オッズ':'取得確認時刻'));
+    const boatersUserscriptActive=bridgeUsable&&!historicalSnapshot&&String(bridgeData.source||'').trim()==='BOATERS Safari連携';
+    if(isHistoricalOdds&&bridgeUsable&&historicalSnapshot){
+      data=bridgeData;currentOddsFresh=false;currentOddsCapturedAt=bridgeData.captured_at||bridgeData.fetched_at||null;
+      setOddsCapturedAt(currentOddsCapturedAt,'過去データ・分析専用');
+    }else if(boatersUserscriptActive){
+      // Fresh BOATERS Userscript data wins; Apify is not called in this mode.
+      data=bridgeData;currentOddsFresh=!closingOdds;currentOddsCapturedAt=bridgeData.captured_at||bridgeData.fetched_at||null;
+      setOddsCapturedAt(currentOddsCapturedAt,closingOdds?'締切時オッズ':'BOATERS Userscript');
+    }else if(!isHistoricalOdds){
+      // No fresh BOATERS Userscript snapshot: never navigate to BOATERS or scrape it server-side.
+      oddsStage='Apify自動取得';
+      status.textContent='BOATERS Userscript未受信。Apifyから3連単120点を自動取得しています…';
+      const apifyResponse=await fetch('/api/odds/apify-auto-preview',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({date:watchDate,venue:watchVenue,race_no:watchRace}),cache:'no-store'});
+      const apifyData=await apifyResponse.json();
+      const apifyOdds=apifyData.odds&&typeof apifyData.odds==='object'?apifyData.odds:{};
+      const apifyCount=Object.keys(apifyOdds).filter(ticket=>/^([1-6])-([1-6])-([1-6])$/.test(ticket)&&new Set(ticket.split('-')).size===3&&Number.isFinite(Number(apifyOdds[ticket]))&&Number(apifyOdds[ticket])>=1).length;
+      if(!apifyResponse.ok||apifyCount!==120)throw new Error(apifyData.detail||('Apify取得点数 '+apifyCount+'/120点。Userscriptも未受信です。'));
+      const captured=apifyData.fetched_at||apifyData.executed_at||new Date().toISOString();
+      data={...apifyData,all_odds:apifyOdds,odds:apifyOdds,priced_ticket_count:120,candidate_count:120,missing_odds_count:0,freshness:'fresh',fetched_at:captured,captured_at:captured,source:'Apify Japan Boat Racing Data'};
+      currentOddsFresh=true;currentOddsCapturedAt=captured;setOddsCapturedAt(captured,'Apify自動取得');
     }else{
-      serverError=bridgeData.warning||'Safari連携に新しい有効オッズがありません。';
-    }
-    // Dual-source retrieval: prefer a complete fresh server snapshot when
-    // Safari has no usable import. Keep the Safari bridge as a supported fallback.
-    if(!data&&!isHistoricalOdds){
-      oddsStage='サーバーからの直接取得';
-      status.textContent='Safari保存データなし。サーバーから最新3連単オッズを直接取得しています…';
-      const serverParams=new URLSearchParams();
-      [1,2,3,4,5,6].forEach(h=>serverParams.append('heads',String(h)));
-      serverParams.set('full_market','true');
-      const serverResponse=await fetch('/api/odds/'+venue+'/'+raceNo+'?'+serverParams.toString(),{cache:'no-store'});
-      const serverData=await serverResponse.json();
-      const serverOdds=serverData.all_odds&&typeof serverData.all_odds==='object'?serverData.all_odds:(serverData.odds&&typeof serverData.odds==='object'?serverData.odds:{});
-      const serverCount=Object.keys(serverOdds).filter(ticket=>/^([1-6])-([1-6])-([1-6])$/.test(ticket)&&new Set(ticket.split('-')).size===3&&Number.isFinite(Number(serverOdds[ticket]))&&Number(serverOdds[ticket])>=1).length;
-      const serverExpected=expectedTrifectaCount(serverData.scratched_boats);
-      const serverAge=Number(serverData.age_seconds);
-      const serverClosing=serverData.odds_phase==='closing'||serverData.freshness==='closing';
-      const serverTimestamp=serverData.race_odds_at||serverData.fetched_at||serverData.captured_at;
-      const serverTimestampAge=serverTimestamp?Math.max(0,(Date.now()-new Date(serverTimestamp).getTime())/1000):NaN;
-      const serverFresh=serverClosing||
-        (Number.isFinite(serverAge)&&serverAge>=0&&serverAge<=180)||
-        (serverData.freshness==='fresh'&&Number.isFinite(serverTimestampAge)&&serverTimestampAge<=180)||
-        (String(serverData.source||'').includes('公式サイト')&&Number.isFinite(serverTimestampAge)&&serverTimestampAge<=180);
-      if(serverResponse.ok&&serverData.available&&serverCount===serverExpected&&serverFresh){
-        data={...serverData,all_odds:serverOdds,odds:serverOdds,priced_ticket_count:serverCount,candidate_count:serverCount,missing_odds_count:0};
-        currentOddsFresh=!serverClosing;
-        currentOddsCapturedAt=serverData.fetched_at||serverData.captured_at||null;
-        setOddsCapturedAt(currentOddsCapturedAt,serverClosing?'締切時オッズ':'サーバー直接取得');
-      }else{
-        serverError=serverData.warning||serverData.detail||('サーバー取得点数 '+serverCount+'/'+serverExpected+'点、鮮度 '+(serverData.freshness||'不明'));
-      }
-    }
-    if(!data){
-      throw new Error('サーバー自動取得・Safari連携の両方で有効な最新オッズを確認できませんでした。サーバー側理由：'+serverError+'。Safari連携は引き続き利用できます。');
-    }
-    // Safari import already returns the effective snapshot, including a
-    // separately preserved closing snapshot. Avoid a duplicate GET on this fast path.
-    if(!isHistoricalOdds&&!String(data.source||'').includes('Safari')){
-      try{
-        const phaseResponse=await fetch('/api/odds/safari-import/'+venue+'/'+raceNo+'?'+params.toString(),{cache:'no-store'});
-        const phaseData=await phaseResponse.json();
-        const phaseOdds=phaseData.all_odds||phaseData.odds||{};
-        const phaseCount=Object.keys(phaseOdds).length;
-        const phaseExpected=expectedTrifectaCount(phaseData.scratched_boats);
-        if(phaseResponse.ok&&phaseData.available&&(phaseData.odds_phase==='closing'||phaseData.freshness==='closing')&&phaseCount===phaseExpected){
-          data=phaseData;
-          currentOddsFresh=false;
-          currentOddsCapturedAt=phaseData.captured_at||phaseData.fetched_at||null;
-          setOddsCapturedAt(currentOddsCapturedAt,'締切時オッズ');
-        }
-      }catch(_closingSnapshotError){}
+      throw new Error(bridgeData.warning||'過去日の保存済みオッズがありません。');
     }
     // Render all 120 combinations separately from the selected RIDE SIDE tickets.
     renderOddsBoard(data.all_odds||data.odds||{});
@@ -5267,15 +5232,15 @@ async function loadOdds(skipHeadSelection=false){
     const usableTotal=Object.keys(data.all_odds||data.odds||{}).length;
     const scratchLabel=Array.isArray(data.scratched_boats)&&data.scratched_boats.length?'／欠場艇 '+data.scratched_boats.join('・')+'号艇':'／欠場艇なし';
     const totalLine='有効オッズ取得：'+usableTotal+'/120点'+scratchLabel+'。';
-    const ageLabel=data.age_seconds!=null&&Number.isFinite(Number(data.age_seconds))?'／BOATERS更新から '+Math.floor(Number(data.age_seconds)/60)+'分'+(Number(data.age_seconds)%60)+'秒':'';
+    const ageLabel=data.age_seconds!=null&&Number.isFinite(Number(data.age_seconds))?'／更新から '+Math.floor(Number(data.age_seconds)/60)+'分'+(Number(data.age_seconds)%60)+'秒':'';
     const freshnessLabel=data.freshness==='stale_or_unknown'?'【古い可能性あり・投票判断に使わないでください】':'';
-    const sourceTime=data.race_odds_at?((data.race_odds_time_kind==='provider'?'BOATERS配信元更新 ':'BOATERS画面取得確認 ')+data.race_odds_at+'／KRESTIVA受信 '+(data.fetched_at||'不明')):'BOATERS更新時刻未確認／KRESTIVA受信 '+(data.fetched_at||'不明');
+    const sourceTime=String(data.source||'').includes('Apify')?'Apify取得 '+(data.fetched_at||'時刻不明'):data.race_odds_at?((data.race_odds_time_kind==='provider'?'BOATERS配信元更新 ':'BOATERS画面取得確認 ')+data.race_odds_at+'／KRESTIVA受信 '+(data.fetched_at||'不明')):'BOATERS更新時刻未確認／KRESTIVA受信 '+(data.fetched_at||'不明');
     let backgroundNote='';
-    const safariImported=String(data.source||'').includes('Safari');
+    const safariImported=String(data.source||'').trim()==='BOATERS Safari連携';
     if(safariImported){
       // The Safari snapshot is already validated and rendered. Monitoring is
       // registered on import; don't delay the user's result with a second API call.
-      backgroundNote='【Safari連携：受信データを表示中（'+usableTotal+'/120通り'+scratchLabel+'）】【サーバー監視：バックグラウンド登録】';
+      backgroundNote='【BOATERS Userscript受信：表示中（'+usableTotal+'/120通り'+scratchLabel+'）】';
     }else{
       try{
         const monitorResponse=await fetch('/api/odds/background-watch/'+venue+'/'+raceNo,{cache:'no-store'});
