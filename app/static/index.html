@@ -6463,8 +6463,9 @@ function openTorigamiTicketInFunds(ticket){
   else{const status=document.getElementById('fundStakeSignal');if(status)status.textContent=ticket+' は現在の資金配分欄にありません。買い目メモから確認してください。';}
  },180);
 }
-function openPurchasePrecheck(){
- const rows=Array.isArray(currentOddsMemo())?currentOddsMemo():[];
+async function openPurchasePrecheck(){
+ let rows=Array.isArray(currentOddsMemo())?currentOddsMemo():[];
+ if(rows.length){await refreshOddsMemo(false);rows=Array.isArray(currentOddsMemo())?currentOddsMemo():[];}
  const total=memoTotalStake(rows);
  const combined=memoCombinedOdds(rows);
  const missing=rows.filter(row=>!(Number(row&&row.odds)>0&&Number.isFinite(Number(row&&row.odds)))).length;
@@ -6526,13 +6527,14 @@ async function refreshOddsMemo(auto=false){
    if(oddsFetchInProgress)throw new Error('別のオッズ取得が続いています。少し待って再度更新してください。');
    const ok=await loadOdds(true);
    if(!ok)throw new Error('最新オッズを確認できませんでした。BOATERS連携の受信状況を確認してください。');
+   if(!currentOddsFresh||!currentOddsCapturedAt||!Number.isFinite(Date.parse(currentOddsCapturedAt)))throw new Error('最新オッズの取得時刻を確認できません。');
    if(currentOddsRaceKey()!==raceKey)throw new Error('レースが切り替わったため、別レースのオッズ反映を中止しました。');
    const latest=Object.fromEntries(oddsBoardRows.map(x=>[x.ticket,Number(x.odds)]));
    const rows=currentOddsMemo();
    let updatedCount=0;
    rows.forEach(row=>{
      const value=Number(latest[row.ticket]);
-     if(Number.isFinite(value)&&value>0){row.odds=value;row.oddsCapturedAt=currentOddsCapturedAt||new Date().toISOString();updatedCount++;}
+     if(Number.isFinite(value)&&value>0){row.odds=value;row.oddsCapturedAt=currentOddsCapturedAt;updatedCount++;}
    });
    saveCurrentOddsMemo(rows);
    const time=new Date().toLocaleTimeString('ja-JP',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
