@@ -4940,13 +4940,38 @@ async def start_historical_prediction_backtest(race_date: str = Query(..., patte
 
 
 
-def _add_ticket_count_comparison(comparison, tickets, odds_map, winning, budget):
-    """Compare ordered prefixes of the saved ticket list at 14/18/28 points."""
+def _add_ticket_count_comparison(comparison, tickets, odds_map, winning, budget, ranking=None):
+    """Compare 14/18/28 RIDE SIDE tickets, prioritizing the primary head and ranked support boats."""
+    score_by_boat = {}
+    rank_by_boat = {}
+    for index, row in enumerate(ranking or []):
+        if not isinstance(row, dict):
+            continue
+        try:
+            boat = int(row.get("boat"))
+            score_by_boat[boat] = float(row.get("score") or 0)
+            rank_by_boat[boat] = index
+        except (TypeError, ValueError):
+            continue
+
+    # Keep the leading predicted head's complete 14-ticket RIDE SIDE pattern first.
+    # Within each head, prefer higher-ranked second/third boats. Fall back to the
+    # persisted order only when historical ranking data is unavailable.
+    ordered_tickets = list(tickets)
+    if rank_by_boat:
+        ordered_tickets.sort(key=lambda ticket: (
+            rank_by_boat.get(int(ticket.split("-")[0]), 999),
+            -(score_by_boat.get(int(ticket.split("-")[1]), 0)
+              + score_by_boat.get(int(ticket.split("-")[2]), 0)),
+            rank_by_boat.get(int(ticket.split("-")[1]), 999),
+            rank_by_boat.get(int(ticket.split("-")[2]), 999),
+            tuple(map(int, ticket.split("-"))),
+        ))
     for count in (14, 18, 28):
-        if len(tickets) < count:
+        if len(ordered_tickets) < count:
             comparison[str(count)]["excluded"] += 1
             continue
-        selected = tickets[:count]
+        selected = ordered_tickets[:count]
         hit = winning in selected and winning in odds_map
         winning_odds = odds_map.get(winning)
         unit_count = budget // 100
@@ -5134,7 +5159,7 @@ def fund_allocation_historical_backtest(
             winning = "-".join(str(x) for x in actual[:3])
             winning_odds = odds_map.get(winning)
             is_hit = winning in clean_tickets and winning_odds is not None
-            _add_ticket_count_comparison(totals["point_comparison"], clean_tickets, odds_map, winning, budget)
+            _add_ticket_count_comparison(totals["point_comparison"], clean_tickets, odds_map, winning, budget, ranking=ranking)
 
             # Flat baseline: spread the same fixed budget in 100-yen units.
             unit_count = budget // 100
@@ -5202,7 +5227,7 @@ def fund_allocation_historical_backtest(
                 bucket = count_data[method]
                 bucket["roi"] = round(bucket["estimated_return"] / bucket["stake"] * 100, 2) if bucket["stake"] else None
                 bucket["tragami_rate"] = round(bucket["tragami"] / bucket["hits"] * 100, 2) if bucket["hits"] else None
-        totals["point_comparison_note"] = "14点・18点・28点は保存済み買い目の並び順の先頭N点を使用。各点数で均等配分とトリガミ回避型を比較します。必要点数に満たないレースはexcludedに計上します。"
+        totals["point_comparison_note"] = "14点は保存済み予想の最上位頭候補によるRIDE SIDE 14点。18点はその14点に次順位頭候補の優先度上位4点を追加。28点は2頭候補の全点。各点数で均等配分とトリガミ回避型を比較します。順位データがない場合は保存順を使用します。"
         return totals
     except HTTPException:
         raise
