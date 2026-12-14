@@ -5879,7 +5879,7 @@ async def live(
 
 @app.get("/api/history/fund-allocation-backtest/diagnostics")
 def fund_allocation_backtest_odds_diagnostics(
-    start_date: str = Query(..., pattern=r"^\\d{8}$"),
+    start_date: str = Query(..., pattern=r"^\d{8}$"),
     end_date: str = Query(..., pattern=r"^\\d{8}$"),
 ):
     """Read-only explanation of missing odds coverage for saved prediction/result races."""
