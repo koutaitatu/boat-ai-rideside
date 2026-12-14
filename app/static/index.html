@@ -4228,6 +4228,7 @@ async function loadHomeDashboard(force=false){
   const response=await fetch('/api/auto-prediction/status',{cache:'no-store',signal:controller.signal});
   const data=await response.json();
   if(!response.ok)throw new Error(data.detail||('HTTP '+response.status));
+  if(typeof loadDataConfidence==="function")loadDataConfidence();
   const daily=data.daily_database_counts||{};
   const coverage=data.daily_data_coverage||{};
   const set=(id,value)=>{const node=document.getElementById(id);if(node)node.textContent=value;};
@@ -7928,8 +7929,13 @@ async function loadDataConfidence(){
 }
 async function loadHeadConfidence(){
  const node=document.getElementById('headConfidenceStatus');if(!node)return;
- const start=document.getElementById('headConfidenceStart')?.value;
- const end=document.getElementById('headConfidenceEnd')?.value;
+ const startInput=document.getElementById('headConfidenceStart');
+ const endInput=document.getElementById('headConfidenceEnd');
+ const toLocalDate=d=>{const y=d.getFullYear(),m=String(d.getMonth()+1).padStart(2,'0'),day=String(d.getDate()).padStart(2,'0');return y+'-'+m+'-'+day;};
+ if(startInput&&!startInput.value){const d=new Date();d.setDate(d.getDate()-90);startInput.value=toLocalDate(d);}
+ if(endInput&&!endInput.value)endInput.value=toLocalDate(new Date());
+ const start=startInput?.value;
+ const end=endInput?.value;
  if(!start||!end){node.textContent='開始日と終了日を指定してください。';return;}
  node.textContent='保存済み予想と確定結果を照合しています…';
  try{
@@ -7977,6 +7983,12 @@ function updateFundTotals(){
  document.getElementById("fundStakeTotal").textContent=s.toLocaleString()+"円";
  document.getElementById("fundNet").textContent=(p-s>=0?"+":"")+(p-s).toLocaleString()+"円";
  const summaryRows=items.filter(x=>x.ticket);
+ const lossNode=document.getElementById("fundWorstLoss");
+ if(lossNode)lossNode.textContent="全買い目不的中時の損失："+s.toLocaleString("ja-JP")+"円";
+ const budgetNode=document.getElementById("fundBudgetRisk");
+ const raceBudget=Number(document.getElementById("fundBudget")?.value||document.getElementById("settingRaceBudget")?.value||0);
+ const overBudget=raceBudget>0&&s>raceBudget;
+ if(budgetNode){budgetNode.textContent=raceBudget>0?"設定予算："+raceBudget.toLocaleString("ja-JP")+"円 ／ "+(overBudget?"予算超過："+(s-raceBudget).toLocaleString("ja-JP")+"円":"予算内"):"設定予算：未設定";}
  const valid=summaryRows.filter(x=>Number.isFinite(Number(x.odds))&&Number(x.odds)>0&&x.amount>0);
  const minNode=document.getElementById("fundReturnMin"),maxNode=document.getElementById("fundReturnMax"),gapNode=document.getElementById("fundReturnGap"),statusNode=document.getElementById("fundReturnStatus");
  if(minNode&&maxNode&&gapNode&&statusNode){
@@ -7992,12 +8004,6 @@ function updateFundTotals(){
    minNode.textContent="最低払戻見込み："+minReturn.toLocaleString("ja-JP")+"円";
    maxNode.textContent="最高払戻見込み："+maxReturn.toLocaleString("ja-JP")+"円";
    gapNode.textContent="最低払戻と購入合計の差額："+(difference>=0?"+":"")+difference.toLocaleString("ja-JP")+"円";
-   const lossNode=document.getElementById("fundWorstLoss");
-   if(lossNode)lossNode.textContent="全買い目不的中時の損失："+s.toLocaleString("ja-JP")+"円";
-   const budgetNode=document.getElementById("fundBudgetRisk");
-   const raceBudget=Number(document.getElementById("fundBudget")?.value||document.getElementById("settingRaceBudget")?.value||0);
-   const overBudget=raceBudget>0&&s>raceBudget;
-   if(budgetNode){budgetNode.textContent=raceBudget>0?"設定予算："+raceBudget.toLocaleString("ja-JP")+"円 ／ "+(overBudget?"予算超過："+(s-raceBudget).toLocaleString("ja-JP")+"円":"予算内"):"設定予算：未設定";}
    statusNode.textContent=overBudget?"設定した1レース予算を超えています。購入前に金額を見直してください。":difference>=0?"入力オッズ上は、どの買い目が的中しても購入合計以上の払戻見込みです。":"入力オッズ上は、的中した買い目によってトリガミになる可能性があります。";
    statusNode.style.color=overBudget?"#b91c1c":difference>=0?"#16734b":"#b45309";
   }
