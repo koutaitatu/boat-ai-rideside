@@ -2859,6 +2859,17 @@ body .wrap :is(button,input,select,textarea,[role="button"]):focus-visible{
  <div id="aiVirtualHitStatus" style="margin-top:9px;padding:10px;border-radius:9px;background:#eef2f7;color:#172033;font-weight:800">AI予想・確定結果を照合します。</div>
  <div id="aiVirtualTorigamiStatus" style="margin-top:7px;color:#334155;font-size:13px;font-weight:700">トリガミ判定：結果照合待ち</div>
 </section>
+<section id="apifyDailyPanel" style="margin:12px 0 14px;padding:14px;border:1px solid #9bb8dc;border-radius:14px;background:#f5f8ff;color:#172033">
+ <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap"><strong style="font-size:16px;color:#172033">今日の取得オッズまとめ</strong><span id="apifyDailyDateLabel" style="font-size:12px;color:#64748b">本日分</span></div>
+ <p style="margin:6px 0 10px;color:#475569;font-size:12px;line-height:1.6">Apifyで今日取得・保存された検証用オッズをまとめて読み込みます。ライブオッズ・通常オッズ履歴・購入記録は変更しません。</p>
+ <button type="button" id="apifyDailyLoadButton" class="secondary" onclick="loadApifyDailyOdds()" style="width:100%;margin-top:4px">今日の取得データをまとめて取得</button>
+ <div id="apifyDailyProgress" hidden style="margin-top:12px">
+  <div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><strong style="font-size:12px">120点完全取得率</strong><strong id="apifyDailyPercent" style="font-size:22px;color:#175cd3;font-variant-numeric:tabular-nums">0%</strong></div>
+  <div style="height:10px;background:#dce6f4;border-radius:999px;overflow:hidden;margin:7px 0"><div id="apifyDailyBar" style="height:100%;width:0%;background:#2463d3;border-radius:999px;transition:width .2s"></div></div>
+  <div id="apifyDailyCounts" style="font-size:12px;color:#475569;line-height:1.7"></div><div id="apifyDailySourceRates" style="font-size:12px;color:#475569;line-height:1.7;margin-top:3px"></div>
+ </div>
+ <div id="apifyDailyStatus" role="status" style="margin-top:9px;color:#475569;font-size:12px;line-height:1.6">ボタンを押すと今日保存された取得データを集計します。</div><div id="apifyDailyRows" style="margin-top:9px"></div>
+</section>
 <section id="apifyAuditPanel" style="margin:12px 0 14px;padding:14px;border:1px solid #b9cbe2;border-radius:14px;background:#f8faff;color:#172033">
  <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
   <strong style="font-size:16px;color:#172033">Apify 120点・AI買い目照合</strong>
@@ -5455,6 +5466,40 @@ function syncApifyAuditRaceFields(){
  if(dateNode&&/^\d{4}-\d{2}-\d{2}$/.test(date))dateNode.value=date;
  if(venueNode&&Number(venue)>=1&&Number(venue)<=24)venueNode.value=String(Number(venue));
  if(raceNode&&Number(race)>=1&&Number(race)<=12)raceNode.value=String(Number(race));
+}
+async function loadApifyDailyOdds(){
+ const button=document.getElementById('apifyDailyLoadButton'),status=document.getElementById('apifyDailyStatus'),rows=document.getElementById('apifyDailyRows');
+ const progress=document.getElementById('apifyDailyProgress');
+ const today=new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Tokyo'}).replaceAll('-','');
+ const dateLabel=document.getElementById('apifyDailyDateLabel');
+ if(dateLabel)dateLabel.textContent=today.slice(0,4)+'/'+today.slice(4,6)+'/'+today.slice(6,8);
+ if(button){button.disabled=true;button.textContent='取得データを集計中…';}
+ if(status)status.textContent='今日保存されたApify取得データを読み込んでいます…';
+ if(rows)rows.replaceChildren();
+ try{
+  const response=await fetch('/api/odds/apify-audit/daily?date='+encodeURIComponent(today),{cache:'no-store'});
+  const data=await response.json();if(!response.ok)throw new Error(data.detail||'集計データを読み込めませんでした。');
+  const items=Array.isArray(data.items)?data.items:[],total=Number(data.total_races||0),complete=Number(data.complete_races||0),pct=Math.max(0,Math.min(100,Number(data.complete_rate_percent||0)));
+  if(progress)progress.hidden=false;
+  const p=document.getElementById('apifyDailyPercent'),bar=document.getElementById('apifyDailyBar');if(p)p.textContent=pct.toFixed(1)+'%';if(bar)bar.style.width=pct+'%';
+  const counts=document.getElementById('apifyDailyCounts');if(counts)counts.textContent='保存レース '+total+'件｜120点完全 '+complete+'件｜不完全 '+Number(data.incomplete_races||0)+'件｜失敗 '+Number(data.failed_races||0)+'件｜全体オッズ受信率 '+Number(data.odds_receive_rate_percent||0).toFixed(1)+'%';
+  const sources=document.getElementById('apifyDailySourceRates');if(sources)sources.textContent='取得元：'+(data.source_rates||[]).map(x=>x.source+' '+Number(x.complete_rate_percent||0).toFixed(1)+'%（'+x.complete_races+'/'+x.total_races+'件）').join(' ／ ');
+  if(!items.length){if(status)status.textContent='今日保存されたApify取得データはまだありません。単レース取得後、もう一度読み込んでください。';return;}
+  if(status)status.textContent='読み込み完了｜'+items.length+'レース分。各レースの取得オッズを表示しています。';
+  const venueNames=['','桐生','戸田','江戸川','平和島','多摩川','浜名湖','蒲郡','常滑','津','三国','びわこ','住之江','尼崎','鳴門','丸亀','児島','宮島','徳山','下関','若松','芦屋','福岡','唐津','大村'];
+  items.forEach(item=>{
+   const card=document.createElement('div');card.style.cssText='padding:10px;margin-top:7px;border:1px solid #dbe3ef;border-radius:9px;background:#fff;color:#172033';
+   const top=document.createElement('div');top.style.cssText='display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:13px;font-weight:800';
+   const name=document.createElement('span');name.textContent=(venueNames[Number(item.venue)]||('場'+item.venue))+' '+item.race_no+'R';
+   const count=Number(item.priced_ticket_count||0),rate=document.createElement('span');rate.textContent=count+'/120点（'+(count/120*100).toFixed(1)+'%）';rate.style.color=count===120?'#16803c':'#b45309';top.append(name,rate);card.append(top);
+   const meta=document.createElement('div');meta.style.cssText='margin-top:4px;color:#64748b;font-size:11px';meta.textContent=(item.source||'Apify')+'｜'+(item.executed_at||'取得時刻不明')+'｜'+(item.status==='completed'?'完全取得':item.status==='failed'?'取得失敗':'不足あり');card.append(meta);
+   const odds=item.odds&&typeof item.odds==='object'?item.odds:{},keys=Object.keys(odds);
+   if(keys.length){const detail=document.createElement('details');detail.style.marginTop='7px';const summary=document.createElement('summary');summary.textContent='3連単オッズを表示（'+keys.length+'点）';summary.style.cssText='font-size:12px;color:#245bd2;font-weight:700';const grid=document.createElement('div');grid.style.cssText='display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin-top:7px';
+    keys.sort((a,b)=>a.localeCompare(b)).forEach(ticket=>{const cell=document.createElement('div');cell.style.cssText='padding:5px 3px;background:#f1f5f9;border-radius:5px;text-align:center;font-size:11px;color:#172033';cell.textContent=ticket+' '+Number(odds[ticket]).toFixed(1)+'倍';grid.append(cell);});detail.append(summary,grid);card.append(detail);}
+   rows?.append(card);
+  });
+ }catch(error){if(status)status.textContent='取得失敗：'+(error?.message||String(error));}
+ finally{if(button){button.disabled=false;button.textContent='今日の取得データをまとめて取得';}}
 }
 async function runApifyAiAudit(){
  const button=document.getElementById('apifyAuditRunButton');
