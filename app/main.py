@@ -292,7 +292,9 @@ async def _auto_prediction_worker():
                                 auto_prediction_status["waiting_preview"] += 1
                                 venue_progress["waiting_preview"] += 1
                                 continue
-                            ranking = rank_boats(race.boats)
+                            base_ranking = rank_boats(race.boats)
+                            _, escape_event = _boaters_escape_snapshot_for_race(race)
+                            ranking, _ = _apply_boaters_escape_adjustment(base_ranking, escape_event)
                             has_signal = bool(ranking) and ranking[0]["score"] != ranking[-1]["score"]
                             scenarios = estimate_race_scenarios(race.boats, ranking) if has_signal else None
                             heads = [row["boat"] for row in ranking[:2]] if has_signal else []
@@ -619,7 +621,9 @@ async def _preview_monitor_worker():
                             key = (date_key, venue_no, race_no)
                             if _preview_monitor_signatures.get(key) == signature:
                                 continue
-                            ranking = rank_boats(boats)
+                            base_ranking = rank_boats(boats)
+                            _, escape_event = _boaters_escape_snapshot_for_race(race)
+                            ranking, _ = _apply_boaters_escape_adjustment(base_ranking, escape_event)
                             has_signal = bool(ranking) and ranking[0]["score"] != ranking[-1]["score"]
                             scenarios = estimate_race_scenarios(boats, ranking) if has_signal else None
                             heads = [row["boat"] for row in ranking[:2]] if has_signal else []
