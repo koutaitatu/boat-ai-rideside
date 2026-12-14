@@ -5225,6 +5225,16 @@ def fund_allocation_historical_backtest(
                 if top_ai_head is not None:
                     _head_axis_metrics("top_ai_head_rideside14", top_ai_head)
 
+                def _rank_pair(values):
+                    order = sorted(range(len(values)), key=lambda i: values[i], reverse=True)
+                    ranks = [0.0] * len(values)
+                    if len(order) == 1:
+                        ranks[order[0]] = 1.0
+                    else:
+                        for pos, idx in enumerate(order):
+                            ranks[idx] = 1.0 - pos / (len(order) - 1)
+                    return ranks
+
                 # For the top-two candidate, combine AI rank, exhibition, ST and
                 # average inverse odds across each candidate head's 14-ticket pattern.
                 top_two = [int(item["boat"]) for item in ranking_rows[:2]
@@ -5242,15 +5252,6 @@ def fund_allocation_historical_backtest(
                     mean_inverse_odds = sum(1.0 / odd for odd in available_odds) / len(available_odds)
                     candidate_rows.append((head, ai_score, exhibition, st, mean_inverse_odds))
                 if len(candidate_rows) == 2:
-                    def _rank_pair(values):
-                        order = sorted(range(len(values)), key=lambda i: values[i], reverse=True)
-                        ranks = [0.0] * len(values)
-                        if len(order) == 1:
-                            ranks[order[0]] = 1.0
-                        else:
-                            for pos, idx in enumerate(order):
-                                ranks[idx] = 1.0 - pos / (len(order) - 1)
-                        return ranks
                     ai_r = _rank_pair([x[1] for x in candidate_rows])
                     ex_r = _rank_pair([x[2] for x in candidate_rows])
                     st_r = _rank_pair([x[3] for x in candidate_rows])
