@@ -3384,7 +3384,7 @@ html body #racerProfileModal .racer-profile-source {
 <div id="currentRaceDate" style="font-size:13px;opacity:.9;margin-top:3px">開催日を確認中</div>
 <div id="currentRaceDeadline" style="font-size:15px;font-weight:800;margin-top:8px">締切時刻を取得中…</div>
 <label for="aiRaceQuickSelect" style="display:block;margin-top:10px;font-size:12px;font-weight:700;color:#fff">この画面でレースを切替</label>
-<select id="aiRaceQuickSelect" aria-label="AI予想のレース番号" onchange="selectRace(this.value)" style="width:100%;margin-top:4px;padding:10px 12px;border:1px solid rgba(255,255,255,.55);border-radius:10px;background:#fff;color:#173b83;font-size:16px;font-weight:800">
+<select id="aiRaceQuickSelect" aria-label="AI予想のレース番号" onchange="selectAiRaceQuickAndLoad(this.value)" style="width:100%;margin-top:4px;padding:10px 12px;border:1px solid rgba(255,255,255,.55);border-radius:10px;background:#fff;color:#173b83;font-size:16px;font-weight:800">
 <option value="1">1R</option><option value="2">2R</option><option value="3">3R</option><option value="4">4R</option><option value="5">5R</option><option value="6">6R</option><option value="7">7R</option><option value="8">8R</option><option value="9">9R</option><option value="10">10R</option><option value="11">11R</option><option value="12">12R</option>
 </select>
 
@@ -5346,7 +5346,24 @@ async function loadRaceStats(raceNo){
    panel.append(retry);
  }
 }
-async function selectRaceAndLoad(number,mode){
+async async function selectAiRaceQuickAndLoad(value){
+  const raceNo=Number(value);
+  if(!Number.isInteger(raceNo)||raceNo<1||raceNo>12)return;
+  selectRace(raceNo);
+  persistSelectedRaceState();
+  const status=document.getElementById('headStatus');
+  if(status)status.textContent='レース切替：最新の出走表・選手データ・展示/STを自動取得しています…';
+  const result=document.getElementById('result');
+  if(result)result.textContent='最新レースデータを取得しています…';
+  const loaded=await loadLive(75000,true,true);
+  if(loaded){
+    if(status)status.textContent='最新データを取得しました。頭候補は手動で選択できます。';
+  }else{
+    if(status)status.textContent='自動更新に失敗しました。前回データを保持しています。更新ボタンから再試行できます。';
+    if(result)result.textContent='最新データを取得できませんでした。前回データを保持しています。';
+  }
+}
+function selectRaceAndLoad(number,mode){
   selectRace(number);
   if(mode==='odds') switchMainTab('odds');
   else switchMainTab('ai');
