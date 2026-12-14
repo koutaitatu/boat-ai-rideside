@@ -7884,7 +7884,7 @@ async function loadFundOddsSourceComparison(dateKey,venueValue,raceValue){
   const apify=data.sources?.Apify||{};
   const boaters=data.sources?.BOATERS||{};
   const fmt=item=>item?.captured_at?new Date(item.captured_at).toLocaleTimeString('ja-JP',{hour:'2-digit',minute:'2-digit',second:'2-digit'}):'未取得';
-  const detail=(name,item)=>name+'：'+fmt(item?.first_complete)+'（完全'+(item?.first_complete?.odds_count||0)+'/120点・'+(item?.capture_count||0)+'件）';
+  const detail=(name,item)=>{const shot=item?.first_complete;const phase=shot?.phase==='closing'?'締切時':'通常';const target=shot?.target_minutes?'・T-'+shot.target_minutes+'分目標':'';return name+'：'+fmt(shot)+'（完全'+(shot?.odds_count||0)+'/120点・'+phase+target+'・'+(item?.capture_count||0)+'件）';};
   let winner='両方の完全な保存データがそろうと先着を判定します。';
   if(data.first_complete_source&&data.first_capture_gap_seconds!==null){
    winner='先に完全保存：'+data.first_complete_source+'（もう一方より'+data.first_capture_gap_seconds+'秒早い）';
