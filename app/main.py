@@ -3041,8 +3041,8 @@ async def _apify_backtest_batch_worker(start_date: str = _APIFY_BACKTEST_BATCH_S
 
 @app.get("/api/odds/apify-backtest-batch/preview")
 def preview_apify_backtest_batch(
-    start_date: str = Query(_APIFY_BACKTEST_BATCH_START, pattern=r"^\\d{8}$"),
-    end_date: str = Query(_APIFY_BACKTEST_BATCH_END, pattern=r"^\\d{8}$"),
+    start_date: str = Query(_APIFY_BACKTEST_BATCH_START, pattern=r"^\d{8}$"),
+    end_date: str = Query(_APIFY_BACKTEST_BATCH_END, pattern=r"^\d{8}$"),
 ):
     """Read-only estimate of eligible historical races; never calls Apify."""
     try:
