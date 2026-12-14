@@ -6141,7 +6141,7 @@ function dedupeOddsMemoRows(rows){
   if(!/^([1-6])-([1-6])-([1-6])$/.test(ticket))return;
   const oddsRaw=item&&typeof item==='object'?(item.odds??item.odd??item.price):null;
   const odds=Number(oddsRaw),amount=Number(item?.amount??item?.stake??0),previous=unique.get(ticket);
-  const normalized={...(item&&typeof item==='object'?item:{}),ticket,odds:Number.isFinite(odds)&&odds>0?odds:(previous?.odds??null),amount:Math.max(Number(previous?.amount)||0,Number.isFinite(amount)&&amount>0?amount:0)};
+  const normalized={...(item&&typeof item==='object'?item:{}),ticket,odds:Number.isFinite(odds)&&odds>0?odds:(previous?.odds??null),amount:Math.max(Number(previous?.amount)||0,Number.isFinite(amount)&&amount>0?amount:0),oddsCapturedAt:(item&&item.oddsCapturedAt)||(previous&&previous.oddsCapturedAt)||(typeof currentOddsFresh!=='undefined'&&currentOddsFresh&&typeof currentOddsCapturedAt!=='undefined'?currentOddsCapturedAt:null)};
   unique.set(ticket,{...previous,...normalized});
  });
  return [...unique.values()];
@@ -6444,6 +6444,15 @@ function clearOddsMemo(){
  saveCurrentOddsMemo([]);setOddsSort(oddsBoardSort);
 }
 let oddsMemoSort='ticket';
+function openTorigamiTicketInFunds(ticket){
+ switchMainTab('funds');
+ setTimeout(()=>{
+  const rows=[...document.querySelectorAll('#fundRows .fund-row')];
+  const target=rows.find(row=>row.querySelector('.fund-ticket')?.value.trim()===ticket);
+  if(target){target.scrollIntoView({behavior:'smooth',block:'center'});target.style.outline='3px solid #f0c96b';setTimeout(()=>target.style.outline='',2200);}
+  else{const status=document.getElementById('fundStakeSignal');if(status)status.textContent=ticket+' は現在の資金配分欄にありません。買い目メモから確認してください。';}
+ },180);
+}
 function openPurchasePrecheck(){
  const rows=Array.isArray(currentOddsMemo())?currentOddsMemo():[];
  const total=memoTotalStake(rows);
@@ -6451,12 +6460,12 @@ function openPurchasePrecheck(){
  const missing=rows.filter(row=>!(Number(row&&row.odds)>0&&Number.isFinite(Number(row&&row.odds)))).length;
  const malformed=rows.filter(row=>!/^([1-6])-([1-6])-([1-6])$/.test(String(row&&row.ticket||'').replace(/\\s/g,'').replace(/[‐‑‒–—−]/g,'-'))).length;
  const dailyLimit=Number(readKrestivaSettings().dailyBudget)||50000;
- const capturedAt=typeof currentOddsCapturedAt!=='undefined'?currentOddsCapturedAt:null;
- const fresh=typeof currentOddsFresh!=='undefined'&&currentOddsFresh===true;
- const ageMinutes=capturedAt?Math.max(0,(Date.now()-new Date(capturedAt).getTime())/60000):null;
+ const rowTimes=rows.map(row=>row.oddsCapturedAt?Date.parse(row.oddsCapturedAt):NaN).filter(Number.isFinite);
+ const oldestAt=rowTimes.length?Math.min(...rowTimes):NaN;
+ const ageMinutes=Number.isFinite(oldestAt)?Math.max(0,(Date.now()-oldestAt)/60000):null;
  const freshnessKnown=Number.isFinite(ageMinutes);
- const stale=freshnessKnown?ageMinutes>3:!fresh;
- const staleLabel=freshnessKnown?Math.floor(ageMinutes)+'分前':'最新取得を確認できません';
+ const stale=freshnessKnown?ageMinutes>3:true;
+ const staleLabel=freshnessKnown?Math.floor(ageMinutes)+'分前':'買い目メモに取得時刻がありません';
  const losingRows=rows.filter(row=>Number(row&&row.odds)>0&&Number(row&&row.amount)>0&&Number(row.odds)*Number(row.amount)<total);
  const issues=[];
  if(!rows.length)issues.push('買い目メモが空です。先にAI予想またはオッズ画面から買い目を追加してください。');
@@ -6513,7 +6522,7 @@ async function refreshOddsMemo(auto=false){
    let updatedCount=0;
    rows.forEach(row=>{
      const value=Number(latest[row.ticket]);
-     if(Number.isFinite(value)&&value>0){row.odds=value;updatedCount++;}
+     if(Number.isFinite(value)&&value>0){row.odds=value;row.oddsCapturedAt=currentOddsCapturedAt||new Date().toISOString();updatedCount++;}
    });
    saveCurrentOddsMemo(rows);
    const time=new Date().toLocaleTimeString('ja-JP',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
