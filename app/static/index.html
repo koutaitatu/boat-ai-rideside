@@ -5346,7 +5346,7 @@ async function loadRaceStats(raceNo){
    panel.append(retry);
  }
 }
-async async function selectAiRaceQuickAndLoad(value){
+async function selectAiRaceQuickAndLoad(value){
   const raceNo=Number(value);
   if(!Number.isInteger(raceNo)||raceNo<1||raceNo>12)return;
   selectRace(raceNo);
@@ -5363,7 +5363,7 @@ async async function selectAiRaceQuickAndLoad(value){
     if(result)result.textContent='最新データを取得できませんでした。前回データを保持しています。';
   }
 }
-function selectRaceAndLoad(number,mode){
+async function selectRaceAndLoad(number,mode){
   selectRace(number);
   if(mode==='odds') switchMainTab('odds');
   else switchMainTab('ai');
