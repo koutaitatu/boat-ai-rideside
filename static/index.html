@@ -9139,3 +9139,53 @@ body .wrap .ai-head-section-title h2{
  document.addEventListener('keydown',e=>{if(e.key==='Escape')closeKrestivaSearch();if(e.key==='Enter'&&document.activeElement===el('krestivaSearchInput'))runKrestivaSearch()});
 })();
 </script>
+
+
+<script>
+/* Ensure the search launcher is a direct child of BODY and above all app layers. */
+(function(){
+ function mountKrestivaSearchLauncher(){
+  var panel=document.getElementById('krestivaGlobalSearchPanel');
+  if(!panel)return;
+  var button=document.querySelector('.krestiva-search-fab');
+  if(!button){
+   button=document.createElement('button');
+   button.type='button';button.className='krestiva-search-fab';
+   button.setAttribute('aria-label','アプリ内検索を開く');
+   button.innerHTML='<span aria-hidden="true">⌕</span><span>検索</span>';
+   button.addEventListener('click',function(){if(typeof window.openKrestivaSearch==='function')window.openKrestivaSearch();else panel.classList.add('open')});
+  }
+  document.body.appendChild(button);
+  button.style.setProperty('position','fixed','important');
+  button.style.setProperty('left','0','important');
+  button.style.setProperty('right','auto','important');
+  button.style.setProperty('top','55vh','important');
+  button.style.setProperty('bottom','auto','important');
+  button.style.setProperty('z-index','2147483000','important');
+  button.style.setProperty('display','flex','important');
+  button.style.setProperty('visibility','visible','important');
+  button.style.setProperty('opacity','1','important');
+  button.style.setProperty('pointer-events','auto','important');
+  button.style.setProperty('width','46px','important');
+  button.style.setProperty('min-width','46px','important');
+  button.style.setProperty('height','58px','important');
+  button.style.setProperty('padding','6px 4px','important');
+  button.style.setProperty('flex-direction','column','important');
+  button.style.setProperty('align-items','center','important');
+  button.style.setProperty('justify-content','center','important');
+  button.style.setProperty('gap','2px','important');
+  button.style.setProperty('border-radius','0 14px 14px 0','important');
+  button.style.setProperty('background','#245bd6','important');
+  button.style.setProperty('color','#fff','important');
+  button.style.setProperty('font-size','11px','important');
+  button.style.setProperty('box-shadow','0 3px 12px #0006','important');
+  button.style.setProperty('border','1px solid #7eafff','important');
+  button.style.setProperty('transform','none','important');
+  panel.style.setProperty('z-index','2147483001','important');
+ }
+ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',mountKrestivaSearchLauncher,{once:true});
+ else mountKrestivaSearchLauncher();
+ window.addEventListener('load',mountKrestivaSearchLauncher,{once:true});
+ setTimeout(mountKrestivaSearchLauncher,1200);
+})();
+</script>
