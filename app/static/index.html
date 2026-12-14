@@ -6494,7 +6494,7 @@ async function openPurchasePrecheck(){
   content.innerHTML=item('対象レース',String(currentOddsRaceLabel()||'未選択'))+item('買い目',rows.length+'点')+item('購入合計',total.toLocaleString('ja-JP')+'円')+item('合成オッズ',combined?combined.toFixed(2)+'倍':'算出不可')+item('オッズ未確認',missing+'点')+freshness+warnings+'<div style="margin-top:12px;padding:10px;border-radius:10px;background:'+(issues.length?'#4a2b2b':'#173d38')+';color:'+(issues.length?'#ffd9d9':'#d5fff0')+'"><strong>'+(issues.length?'確認が必要です':'入力内容の基本チェックOK')+'</strong>'+(issues.length?'<ul style="margin:6px 0 0;padding-left:20px">'+issues.map(x=>'<li>'+x+'</li>').join('')+'</ul>':'<p style="margin:6px 0 0">入力内容の基本チェックです。的中や利益を保証するものではありません。</p>')+'</div>';
  }
  const dialog=document.getElementById('purchasePrecheckDialog');
- if(dialog&&dialog.showModal)dialog.showModal();else alert(issues.length?issues.join('\\n'):'入力内容の基本チェックOK。オッズと購入額を最終確認してください。');
+ if(dialog&&dialog.showModal)dialog.showModal();else alert(issues.length?issues.join('\n'):'入力内容の基本チェックOK。オッズと購入額を最終確認してください。');
 }
 function memoTotalStake(rows=currentOddsMemo()){return rows.reduce((sum,row)=>sum+Math.max(0,Number(row.amount)||0),0)}
 function memoCombinedOdds(rows=currentOddsMemo()){
@@ -7302,8 +7302,8 @@ async function analyzeCore(skipDataRefresh=false){
  }
  if(!r.ok){
   const serverDetail=[data.error_type,data.error].filter(Boolean).join('：');
-  const trace=typeof data.traceback==='string'&&data.traceback?data.traceback.split('\\n').slice(-12).join('\\n'):'';
-  throw new Error('HTTP '+r.status+'：'+(serverDetail||data.detail||'AI分析APIでエラーが発生しました')+(trace?'\\nサーバー発生箇所：\\n'+trace:''));
+  const trace=typeof data.traceback==='string'&&data.traceback?data.traceback.split('\n').slice(-12).join('\n'):'';
+  throw new Error('HTTP '+r.status+'：'+(serverDetail||data.detail||'AI分析APIでエラーが発生しました')+(trace?'\nサーバー発生箇所：\n'+trace:''));
  }
  // BOATERS snapshot is returned by /api/analyze from the same DB read used by escape checks.
  // Avoid a second network request and duplicate database lookup after the main prediction.
@@ -7361,7 +7361,7 @@ async function importOddsFromClipboard(){
   const status=document.getElementById('bookmarkletStatus');
   try{
     const text=await navigator.clipboard.readText();
-    const lines=text.split(/\\r?\\n/).map(x=>x.trim()).filter(x=>/^([1-6]-){2}[1-6]=[0-9]+(?:\\.[0-9]+)?$/.test(x));
+    const lines=text.split(/\\r?\n/).map(x=>x.trim()).filter(x=>/^([1-6]-){2}[1-6]=[0-9]+(?:\\.[0-9]+)?$/.test(x));
     if(!lines.length) throw new Error('クリップボードに3連単オッズがありません。公式画面でブックマークレットを実行してください。');
     document.getElementById('odds').value=lines.join('\n');
     const importedOdds=Object.fromEntries(lines.map(line=>{const [ticket,value]=line.split('=');return [ticket,Number(value)]}));
@@ -7865,7 +7865,7 @@ function showFundOddsChanges(changes,phase,sourceTime){
   const deltaText=delta===null?'':('（'+(delta>0?'+':'')+delta.toFixed(1)+'%）');
   return item.ticket+'：'+item.previous.toFixed(1)+'倍 → '+item.current.toFixed(1)+'倍 '+deltaText;
  });
- panel.textContent='【'+phase+'で変化した買い目 '+changes.length+'点】'+(sourceTime?' 取得 '+sourceTime:'')+'\\n'+lines.join('\\n')+(changes.length>20?'\\nほか '+(changes.length-20)+'点':'');
+ panel.textContent='【'+phase+'で変化した買い目 '+changes.length+'点】'+(sourceTime?' 取得 '+sourceTime:'')+'\n'+lines.join('\n')+(changes.length>20?'\nほか '+(changes.length-20)+'点':'');
  panel.style.whiteSpace='pre-line';
 }
 async function refreshFundOdds(){
@@ -8304,7 +8304,7 @@ async function refreshOfficialKStatus(){
    '',
    '【日付別状況（直近60日）】',
    ...daily
-  ].join('\\n');
+  ].join('\n');
   return data;
  }catch(error){
   const message=error.name==='AbortError'?'応答が15秒以内にありません。通信またはサーバーを確認してください。':officialKErrorMessage(error.message);
@@ -8363,7 +8363,7 @@ async function uploadOfficialKFiles(){
    '成功：'+data.succeeded+'ファイル',
    '失敗：'+data.failed+'ファイル',
    ...(data.results||[]).map(item=>item.filename+'：'+(item.error||item.records+'艇分を保存（'+item.date+'）'))
-  ].join('\\n');
+  ].join('\n');
   await refreshOfficialKStatus();
  }catch(error){target.textContent='アップロードエラー：'+officialKErrorMessage(error.message)}
  finally{if(button)button.disabled=false}
@@ -8645,7 +8645,7 @@ function renderDailyAuditDashboard(data,selectedDate){
  }
  featureContent.append(venueFeatureGrid);
  const comparison=featureLines.filter(line=>line.startsWith('【現時点の比較】')||line.startsWith('3連単成績が')||line.startsWith('※'));
- if(comparison.length){const note=document.createElement('div');note.textContent=comparison.map(line=>String(line).replace(/\\n/g,'\n')).join('\n');note.style.cssText='white-space:pre-wrap;padding:8px;border-radius:8px;background:#eef3f9;font-size:10px;line-height:1.5;color:#64748b';featureContent.append(note)}
+ if(comparison.length){const note=document.createElement('div');note.textContent=comparison.map(line=>String(line).replace(/\n/g,'\n')).join('\n');note.style.cssText='white-space:pre-wrap;padding:8px;border-radius:8px;background:#eef3f9;font-size:10px;line-height:1.5;color:#64748b';featureContent.append(note)}
  const missDetails=document.createElement('details');missDetails.style.cssText='border:1px solid #d7e1ee;border-radius:10px;background:#fff;padding:9px';
  const missSummary=document.createElement('summary');missSummary.textContent='頭候補を外したレースを見る　'+missedHeadItems.length+'件';missSummary.style.cssText='font-size:13px;font-weight:850;color:#17345f;cursor:pointer;line-height:1.45';
  const missBody=document.createElement('div');missBody.style.cssText='display:grid;gap:8px;margin-top:9px';
@@ -9518,7 +9518,7 @@ async function loadPredictionAudit(){
   };
   if(button){button.disabled=true;button.textContent='更新中…';}
   updateProgress(5,'検証更新を開始中','既存の保存データは変更せず、結果の照合状況を確認します。');
-  target.textContent='検証更新を開始しています…\\n既存の保存データは変更せず、結果の照合状況を確認します。';
+  target.textContent='検証更新を開始しています…\n既存の保存データは変更せず、結果の照合状況を確認します。';
   let lastRepairStatus=null;
   try{
     const start=await fetch('/api/history/audit/summary?limit=288&race_date='+encodeURIComponent(dateKey)+'&ts='+Date.now(),{cache:'no-store'});
@@ -9537,7 +9537,7 @@ async function loadPredictionAudit(){
       const phasePercent=stage==='starting'?10:stage==='boaters'?Math.min(94,10+Math.round(innerPercent*.84)):stage==='official_archive'?45:stage==='finished'?95:stage==='failed'?10:10;
       const phaseDetail='BOATERS確認 '+processed+'/'+total+'件（'+innerPercent+'%）'+(status.boaters_current_race?' ／ '+status.boaters_current_race:'')+' ／ 結果取得 '+Number(status.boaters_fetched||0)+'件';
       updateProgress(phasePercent,'検証更新中：'+stageLabel,phaseDetail);
-      target.textContent='検証更新中：'+stageLabel+'\\nBOATERS確認：'+processed+'/'+total+'件（'+innerPercent+'%）'+(status.boaters_current_race?' ／ '+status.boaters_current_race:'')+'\\n取得成功：'+Number(status.boaters_fetched||0)+'件／照合成功：'+Number(status.boaters_evaluated||0)+'件\\n公開待ち：'+Number(status.boaters_not_published||0)+'件／解析不可：'+Number(status.boaters_parse_empty||0)+'件／通信エラー：'+Number(status.boaters_http_errors||0)+'件';
+      target.textContent='検証更新中：'+stageLabel+'\nBOATERS確認：'+processed+'/'+total+'件（'+innerPercent+'%）'+(status.boaters_current_race?' ／ '+status.boaters_current_race:'')+'\n取得成功：'+Number(status.boaters_fetched||0)+'件／照合成功：'+Number(status.boaters_evaluated||0)+'件\n公開待ち：'+Number(status.boaters_not_published||0)+'件／解析不可：'+Number(status.boaters_parse_empty||0)+'件／通信エラー：'+Number(status.boaters_http_errors||0)+'件';
       if(status.error)throw new Error(status.error);
       if(!status.running&&stage==='finished')break;
       if(!status.running&&stage==='not_started')throw new Error('サーバー側の更新処理が開始されませんでした。');
@@ -10033,7 +10033,7 @@ body .wrap .ai-head-section-title h2{
     return;
    }
    throw new Error('取得結果の種類または対象日を確認できませんでした。表示・保存は行っていません。');
-  }catch(error){status.textContent='取得できませんでした：\\n'+(error?.message||String(error))+'\\n入力した日付・場・レースはそのままです。';}
+  }catch(error){status.textContent='取得できませんでした：\n'+(error?.message||String(error))+'\n入力した日付・場・レースはそのままです。';}
   finally{if(tokenInput&&tokenInput.value){try{sessionStorage.setItem(TOKEN_SESSION_KEY,tokenInput.value);}catch(_){}}button.disabled=false;button.textContent='過去オッズを取得して表示';}
  });
 })();
