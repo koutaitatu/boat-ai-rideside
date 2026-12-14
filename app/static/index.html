@@ -3531,6 +3531,13 @@ html body #racerProfileModal .racer-profile-source {
  <p id="oddsMovementStatus" class="muted" role="status" style="margin:9px 0 0;color:#e2eaf5!important;opacity:1!important;line-height:1.6">レースを選択して分析ボタンを押してください。</p>
  <div id="oddsMovementResults" style="margin-top:10px"></div>
 </section>
+<section id="oddsSourceComparePanel" style="margin-top:12px;padding:14px;border:1px solid #9bb4d3;border-radius:14px;background:#f2f6fc;color:#172b46">
+ <h3 style="margin:0 0 6px;color:#172b46;font-size:17px">夜間Apify vs 当日BOATERS照合</h3>
+ <p style="margin:0 0 10px;color:#526780;font-size:12px;line-height:1.6">同じ日付・開催場・レースのDB保存済み最新120点を買い目ごとに比較します。受信受付だけでDB保存が終わっていないデータは比較しません。</p>
+ <button type="button" class="secondary" id="oddsSourceCompareButton" onclick="loadOddsSourceComparison()" style="width:100%">夜間オッズとリアルタイムオッズを照合</button>
+ <p id="oddsSourceCompareStatus" role="status" style="margin:9px 0 0;color:#475569;font-size:13px;line-height:1.6">日付・開催場・レースを選択して照合してください。</p>
+ <div id="oddsSourceCompareResults" style="margin-top:10px"></div>
+</section>
 
 </div>
 <div class="card" data-panel="ai" id="autoProgressCard" style="margin:12px 0;padding:14px">
@@ -6005,6 +6012,63 @@ async function loadOddsMovement(){
   return true;
  }catch(error){if(status)status.textContent='分析に失敗しました：'+(error?.message||String(error));return false}
  finally{if(button){button.disabled=false;button.textContent='選択中レースのオッズ推移を分析';}}
+}
+
+ 
+async function loadOddsSourceComparison(){
+ const button=document.getElementById('oddsSourceCompareButton');
+ const status=document.getElementById('oddsSourceCompareStatus');
+ const results=document.getElementById('oddsSourceCompareResults');
+ const venue=Number(document.getElementById('venue')?.value||0);
+ const race=Number(document.getElementById('race')?.value||0);
+ const date=(document.getElementById('raceDate')?.value||localDateString()).replaceAll('-','');
+ if(!venue||!race||date.length!==8){if(status)status.textContent='日付・競艇場・レースを選択してください。';return false;}
+ if(button){button.disabled=true;button.textContent='照合中…';}
+ if(status)status.textContent='DBに保存されたApifyとBOATERSの最新オッズを確認しています…';
+ if(results)results.replaceChildren();
+ try{
+  const response=await fetch('/api/odds/source-comparison/'+venue+'/'+race+'?race_date='+encodeURIComponent(date),{cache:'no-store'});
+  const data=await response.json();
+  if(!response.ok)throw new Error(data.detail||'取得元比較に失敗しました。');
+  const comp=data.latest_odds_comparison;
+  if(!comp?.available){
+   if(status)status.textContent=comp?.note||'比較できる履歴がまだありません。';
+   return false;
+  }
+  if(status)status.textContent='Apify '+comp.apify_count+'/120点 と BOATERS '+comp.boaters_count+'/120点。共通 '+comp.matched_count+'点、変動 '+comp.changed_count+'点。';
+  const summary=document.createElement('div');
+  summary.style.cssText='display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px';
+  [
+   ['夜間Apify',comp.apify_count+' / 120点'],
+   ['当日BOATERS',comp.boaters_count+' / 120点'],
+   ['同一買い目',comp.matched_count+'点'],
+   ['変動あり',comp.changed_count+'点']
+  ].forEach(([label,value])=>{
+   const card=document.createElement('div');card.style.cssText='padding:10px;background:#fff;border:1px solid #d5dfec;border-radius:9px';
+   const small=document.createElement('small');small.textContent=label;small.style.color='#64748b';
+   const strong=document.createElement('strong');strong.textContent=value;strong.style.cssText='display:block;margin-top:4px;color:#172b46;font-size:17px';
+   card.append(small,strong);summary.appendChild(card);
+  });
+  results.appendChild(summary);
+  const times=document.createElement('p');times.style.cssText='font-size:11px;color:#526780;line-height:1.6;overflow-wrap:anywhere';
+  times.textContent='Apify: '+(comp.apify_captured_at||'時刻不明')+' ／ BOATERS: '+(comp.boaters_captured_at||'時刻不明');
+  results.appendChild(times);
+  const movers=[...(comp.largest_rises||[]).slice(0,5).map(x=>({...x,kind:'上昇'})),...(comp.largest_drops||[]).slice(0,5).map(x=>({...x,kind:'下落'}))];
+  if(movers.length){
+   const list=document.createElement('div');list.style.cssText='display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px';
+   movers.forEach(item=>{
+    const card=document.createElement('div');card.style.cssText='padding:8px;background:#fff;border:1px solid #d5dfec;border-radius:8px;color:#172b46;font-size:12px';
+    const head=document.createElement('strong');head.textContent=item.kind+' '+item.ticket;head.style.display='block';
+    const detail=document.createElement('span');detail.textContent='Apify '+Number(item.apify_odds).toFixed(1)+' → BOATERS '+Number(item.boaters_odds).toFixed(1)+' ('+(item.change_pct>0?'+':'')+item.change_pct+'%)';
+    card.append(head,detail);list.appendChild(card);
+   });
+   results.appendChild(list);
+  }else{
+   const none=document.createElement('p');none.textContent='共通する買い目にオッズ変動はありません。';none.style.color='#475569';results.appendChild(none);
+  }
+  return true;
+ }catch(error){if(status)status.textContent='照合に失敗しました：'+(error?.message||String(error));return false}
+ finally{if(button){button.disabled=false;button.textContent='夜間オッズとリアルタイムオッズを照合';}}
 }
 
 function renderOddsFetchProgress(state,detail=''){
