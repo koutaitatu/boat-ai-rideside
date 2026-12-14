@@ -2895,12 +2895,35 @@ async def _apify_backtest_batch_worker(start_date: str = _APIFY_BACKTEST_BATCH_S
                 FROM apify_ai_audit_runs
                 WHERE race_date>=? AND race_date<=?
             """, (start_date, end_date)).fetchall()
+            # Existing odds from BOATERS/Safari/Apify live capture also count as
+            # completed. Do not spend Apify credits fetching a race that already
+            # has a complete saved snapshot, regardless of its original source.
+            snapshot_rows = db.execute("""
+                SELECT race_date, venue_code, race_no, payload_json
+                FROM race_odds_snapshot_history
+                WHERE race_date>=? AND race_date<=?
+            """, (start_date, end_date)).fetchall()
         completed = set()
         for row in saved_rows:
             try:
                 payload = json.loads(row["payload_json"] or "{}")
                 odds = payload.get("odds") if isinstance(payload, dict) else None
                 if row["status"] == "completed" and isinstance(odds, dict) and len(odds) == 120:
+                    completed.add((str(row["race_date"]), str(row["venue_code"]).zfill(2), int(row["race_no"])))
+            except (TypeError, ValueError):
+                continue
+        for row in snapshot_rows:
+            try:
+                payload = json.loads(row["payload_json"] or "{}")
+                odds = payload.get("odds") or payload.get("live_odds") or payload.get("closing_odds") or {}
+                scratched = payload.get("scratched_boats") or payload.get("live_scratched_boats") or payload.get("closing_scratched_boats") or []
+                if not isinstance(odds, dict):
+                    continue
+                expected = 120 - sum(
+                    1 for a in range(1, 7) for b in range(1, 7) if b != a
+                    for c in range(1, 7) if c not in (a, b) and ({a, b, c} & set(scratched))
+                )
+                if expected > 0 and len(odds) >= expected:
                     completed.add((str(row["race_date"]), str(row["venue_code"]).zfill(2), int(row["race_no"])))
             except (TypeError, ValueError):
                 continue
