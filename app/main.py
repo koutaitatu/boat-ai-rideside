@@ -1819,7 +1819,13 @@ def analyze(req: AnalyzeRequest):
         "strong_escape_margin": bool(escape_strong_margin),
         "f_exception_eligible": escape_f_exception,
     }
-    if all(inside_escape_checks.values()):
+    # Keep the ordinary escape signal independent from the stricter F exception.
+    # Strong-margin/F checks are additional exception evidence, not normal gates.
+    inside_escape_candidate = all(inside_escape_checks[key] for key in (
+        "ai_top_two", "boaters_escape_at_or_above_venue_average",
+        "exhibition_top_three", "st_top_three",
+    ))
+    if inside_escape_candidate:
         inside_escape_label = "イン逃げ候補"
     elif not boaters_escape_available:
         inside_escape_label = "BOATERS逃げ確率未取得"
@@ -1828,7 +1834,7 @@ def analyze(req: AnalyzeRequest):
     else:
         inside_escape_label = "イン逃げ条件未達"
     inside_escape_signal = {
-        "candidate": all(inside_escape_checks.values()),
+        "candidate": inside_escape_candidate,
         "boaters_available": boaters_escape_available,
         "boaters_escape_probability": boaters_escape_probability,
         "boaters_escape_venue_average": boaters_escape_venue_average,
@@ -1902,7 +1908,8 @@ def analyze(req: AnalyzeRequest):
         sashi_boat == 2 and sashi_probability is not None and sashi_venue_average is not None
         and sashi_probability >= sashi_venue_average + 15.0
         and sashi_probability >= sashi_venue_average * 1.30
-        and (sashi_escape_probability is None or sashi_probability >= sashi_escape_probability)
+        and sashi_escape_probability is not None
+        and sashi_probability >= sashi_escape_probability
     )
     sashi_f_exception = bool(
         sashi_strong_margin
