@@ -705,6 +705,8 @@ async def stop_preview_monitor_worker():
 # The server-side BOATERS HTML fetch is attempted independently; Safari import remains the fallback.
 
 safari_odds_cache: dict[tuple[str, int, int], dict] = {}
+# Reuse the same venue/day race schedule across consecutive 10m/5m Safari captures.
+_safari_venue_races_cache: dict[tuple[str, int], dict] = {}
 odds_watchlist: dict[tuple[str, int, int], dict] = {}
 background_odds_cache: dict[tuple[str, int, int], dict] = {}
 odds_watch_task: asyncio.Task | None = None
@@ -3511,8 +3513,15 @@ async def import_safari_odds(request: Request, background_tasks: BackgroundTasks
     key = (race_date, venue, race_no)
     previous_snapshot = safari_odds_cache.get(key)
     try:
+        schedule_key = (race_date, venue)
+        cached_schedule = _safari_venue_races_cache.get(schedule_key)
+        if cached_schedule and cached_schedule.get("expires_at", 0) > time.time():
+            schedule_request = asyncio.sleep(0, result=cached_schedule["data"])
+        else:
+            _safari_venue_races_cache.pop(schedule_key, None)
+            schedule_request = provider.get_venue_races(str(venue), race_date)
         venue_races_result, db_snapshot_result = await asyncio.gather(
-            provider.get_venue_races(str(venue), race_date),
+            schedule_request,
             asyncio.to_thread(provider.get_odds_snapshot, race_date, venue, race_no)
                 if previous_snapshot is None else asyncio.sleep(0, result=None),
             return_exceptions=True,
@@ -3522,6 +3531,9 @@ async def import_safari_odds(request: Request, background_tasks: BackgroundTasks
         if isinstance(venue_races_result, BaseException):
             raise venue_races_result
         venue_races = venue_races_result
+        _safari_venue_races_cache[schedule_key] = {
+            "data": venue_races, "expires_at": time.time() + 300,
+        }
         matching_race = next(
             (item for item in (venue_races.get("races") or [])
              if int(item.get("race_no") or 0) == race_no),
