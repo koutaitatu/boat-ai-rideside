@@ -2881,15 +2881,58 @@ _APIFY_BACKTEST_BATCH_STATUS = {
 }
 
 
+def _persist_apify_backtest_batch_status():
+    """Persist the batch checkpoint so a Render restart cannot erase progress."""
+    if not getattr(provider, "_db_available", False):
+        return
+    try:
+        payload = json.dumps(_APIFY_BACKTEST_BATCH_STATUS, ensure_ascii=False)
+        updated = datetime.now(ZoneInfo("Asia/Tokyo")).isoformat(timespec="seconds")
+        with provider._db_connect() as db:
+            db.execute("""CREATE TABLE IF NOT EXISTS apify_backtest_batch_state (
+                state_id INTEGER PRIMARY KEY, status_json TEXT NOT NULL, updated_at TEXT NOT NULL
+            )""")
+            db.execute("DELETE FROM apify_backtest_batch_state WHERE state_id=1")
+            db.execute("INSERT INTO apify_backtest_batch_state (state_id,status_json,updated_at) VALUES (1,?,?)", (payload, updated))
+    except Exception:
+        logger.exception("APIFY_BACKTEST_BATCH_CHECKPOINT_SAVE_FAILED")
+
+
+def _restore_apify_backtest_batch_status():
+    """Restore the last durable checkpoint after process startup."""
+    if not getattr(provider, "_db_available", False):
+        return False
+    try:
+        with provider._db_connect() as db:
+            db.execute("""CREATE TABLE IF NOT EXISTS apify_backtest_batch_state (
+                state_id INTEGER PRIMARY KEY, status_json TEXT NOT NULL, updated_at TEXT NOT NULL
+            )""")
+            row = db.execute("SELECT status_json FROM apify_backtest_batch_state WHERE state_id=1").fetchone()
+        if not row:
+            return False
+        saved = json.loads(row["status_json"] if hasattr(row, "keys") else row[0])
+        if not isinstance(saved, dict):
+            return False
+        _APIFY_BACKTEST_BATCH_STATUS.update(saved)
+        return True
+    except Exception:
+        logger.exception("APIFY_BACKTEST_BATCH_CHECKPOINT_RESTORE_FAILED")
+        return False
+
+
 async def _apify_backtest_batch_worker(start_date: str = _APIFY_BACKTEST_BATCH_START,
                                        end_date: str = _APIFY_BACKTEST_BATCH_END,
-                                       max_races: int = _APIFY_BACKTEST_BATCH_DAILY_LIMIT):
-    """Fill all missing isolated historical odds in bounded chunks; safe to resume."""
+                                       max_races: int = _APIFY_BACKTEST_BATCH_DAILY_LIMIT,
+                                       resume_existing: bool = False):
+    """Fill missing isolated historical odds; durable checkpoints allow restart recovery."""
     status = _APIFY_BACKTEST_BATCH_STATUS
+    if not resume_existing:
+        status.update({"attempted": 0, "saved": 0, "failed": 0})
     status.update({"state": "scanning", "start_date": start_date, "end_date": end_date,
                    "batch_limit": max_races,
                    "started_at": datetime.now(ZoneInfo("Asia/Tokyo")).isoformat(timespec="seconds"),
-                   "last_error": None, "current": None, "attempted": 0, "saved": 0, "failed": 0})
+                   "last_error": None, "current": None})
+    _persist_apify_backtest_batch_status()
     if not os.getenv("APIFY_API_TOKEN", "").strip():
         status.update({"state": "blocked", "last_error": "RenderのAPIFY_API_TOKENが未設定です"})
         return
@@ -2951,11 +2994,13 @@ async def _apify_backtest_batch_worker(start_date: str = _APIFY_BACKTEST_BATCH_S
                 queue.append(key)
         status.update({"eligible": len(races), "already_complete": len(completed),
                        "remaining": len(queue), "state": "running" if queue else "completed"})
+        _persist_apify_backtest_batch_status()
         # Process the full eligible queue in bounded chunks. The 24-race limit
         # controls chunk size, not total work; this avoids requiring manual restarts.
         for index, (race_date, venue_code, race_no) in enumerate(queue):
             status["current"] = {"date": race_date, "venue": int(venue_code), "race_no": race_no}
             status["attempted"] += 1
+            _persist_apify_backtest_batch_status()
             try:
                 result = await _execute_scheduled_apify_ai_audit(race_date, int(venue_code), race_no)
                 count = int(result.get("priced_ticket_count") or 0)
@@ -2978,16 +3023,20 @@ async def _apify_backtest_batch_worker(start_date: str = _APIFY_BACKTEST_BATCH_S
                     logger.exception("APIFY_BACKTEST_BATCH_FAILURE_SAVE_FAILED")
             processed = index + 1
             status["remaining"] = max(0, len(queue) - processed + status["failed"])
+            _persist_apify_backtest_batch_status()
             if processed < len(queue):
                 await asyncio.sleep(8)
         status["current"] = None
         status["remaining"] = status["failed"]
         status["state"] = "completed" if status["failed"] == 0 else "completed_with_errors"
+        _persist_apify_backtest_batch_status()
     except Exception as exc:
         status.update({"state": "failed", "last_error": f"{type(exc).__name__}: {str(exc)[:250]}"})
+        _persist_apify_backtest_batch_status()
         logger.exception("APIFY_BACKTEST_BATCH_WORKER_FAILED")
     finally:
         status["finished_at"] = datetime.now(ZoneInfo("Asia/Tokyo")).isoformat(timespec="seconds")
+        _persist_apify_backtest_batch_status()
 
 
 @app.get("/api/odds/apify-backtest-batch/status")
@@ -3022,12 +3071,23 @@ async def start_apify_backtest_batch(
 @app.on_event("startup")
 async def start_apify_backtest_batch_worker():
     global _APIFY_BACKTEST_BATCH_TASK
-    # Never spend Apify credits on an implicit deployment restart.
-    # Enable automatic batches only with an explicit Render environment flag.
-    auto_start = os.getenv("APIFY_BACKTEST_AUTO_START", "").strip().lower() in {"1", "true", "yes"}
-    if not auto_start:
-        logger.info("APIFY_BACKTEST_AUTO_START_DISABLED")
+    restored = _restore_apify_backtest_batch_status()
+    previous_state = _APIFY_BACKTEST_BATCH_STATUS.get("state")
+    if restored and previous_state in {"scanning", "running"}:
+        # Rebuild the queue from durable prediction/result rows and completed audit
+        # records. Already completed races are skipped; unfinished races resume.
+        start_date = _APIFY_BACKTEST_BATCH_STATUS.get("start_date") or _APIFY_BACKTEST_BATCH_START
+        end_date = _APIFY_BACKTEST_BATCH_STATUS.get("end_date") or _APIFY_BACKTEST_BATCH_END
+        max_races = int(_APIFY_BACKTEST_BATCH_STATUS.get("batch_limit") or _APIFY_BACKTEST_BATCH_DAILY_LIMIT)
+        logger.info("APIFY_BACKTEST_BATCH_AUTO_RESUME start=%s end=%s", start_date, end_date)
+        _APIFY_BACKTEST_BATCH_TASK = asyncio.create_task(
+            _apify_backtest_batch_worker(start_date, end_date, max_races, resume_existing=True)
+        )
         return
+    # New batches still require an explicit start request; deployment alone
+    # must never initiate a new paid Apify run.
+    logger.info("APIFY_BACKTEST_BATCH_NO_INTERRUPTED_RUN_TO_RESUME")
+    return
     if _APIFY_BACKTEST_BATCH_TASK is None or _APIFY_BACKTEST_BATCH_TASK.done():
         _APIFY_BACKTEST_BATCH_TASK = asyncio.create_task(_apify_backtest_batch_worker())
 
