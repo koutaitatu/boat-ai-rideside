@@ -5029,6 +5029,124 @@ def _add_ticket_count_comparison(comparison, tickets, odds_map, winning, budget)
                     bucket["tragami"] += 1
 
 
+
+@app.get("/api/diagnostics/data-confidence")
+def data_confidence_status():
+    """Read-only health summary for data persistence and acquisition workers."""
+    storage = provider.get_history_storage_status()
+    apify_today = dict(_APIFY_TODAY_ODDS_STATUS)
+    backfill = dict(_APIFY_BACKTEST_BATCH_STATUS)
+    boaters = dict(_boaters_ai_realtime_status)
+    warnings = []
+    if not storage.get("enabled"):
+        warnings.append("履歴DBに接続できません。予想・結果・オッズの保存状態を確認してください。")
+    elif storage.get("persistence") != "managed":
+        warnings.append("保存先が一時DBです。再起動・再デプロイで履歴が失われる可能性があります。")
+    if apify_today.get("state") == "blocked":
+        warnings.append("当日Apify取得が停止状態です。")
+    if apify_today.get("last_error"):
+        warnings.append("当日Apify取得にエラーがあります。")
+    if boaters.get("last_error"):
+        warnings.append("BOATERS AI自動取得にエラーがあります。")
+    return {
+        "checked_at": datetime.now(ZoneInfo("Asia/Tokyo")).isoformat(timespec="seconds"),
+        "database": {
+            "enabled": bool(storage.get("enabled")),
+            "backend": storage.get("backend"),
+            "persistence": storage.get("persistence"),
+            "connection_error": storage.get("connection_error"),
+        },
+        "apify_today": {key: apify_today.get(key) for key in
+                        ("state", "attempted", "completed", "incomplete", "failed", "last_scan_at", "last_error")},
+        "apify_backfill": {key: backfill.get(key) for key in
+                           ("state", "start_date", "end_date", "eligible", "already_complete", "remaining",
+                            "attempted", "saved", "failed", "current", "last_error")},
+        "boaters_ai": {key: boaters.get(key) for key in
+                       ("running", "checked", "saved", "waiting", "last_check_at", "last_error")},
+        "warnings": warnings,
+        "note": "取得元の応答・DB保存状態の診断です。個別レースの展示/ST/オッズの鮮度を保証するものではありません。",
+    }
+
+
+@app.get("/api/history/head-confidence")
+def head_confidence_history(
+    start_date: str = Query(..., pattern=r"^\\d{8}$"),
+    end_date: str = Query(..., pattern=r"^\\d{8}$"),
+):
+    """Read-only historical accuracy for saved first-head and selected head candidates."""
+    try:
+        start_dt = datetime.strptime(start_date, "%Y%m%d").date()
+        end_dt = datetime.strptime(end_date, "%Y%m%d").date()
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail="開始日・終了日が正しくありません。") from exc
+    if end_dt < start_dt or (end_dt - start_dt).days > 365:
+        raise HTTPException(status_code=422, detail="期間は1日以上、最大366日以内で指定してください。")
+    if not getattr(provider, "_db_available", False):
+        raise HTTPException(status_code=503, detail="履歴DBに接続できません。")
+    try:
+        with provider._db_connect() as db:
+            rows = db.execute("""
+                SELECT p.race_date, p.venue_code, p.heads_json, p.ranking_json,
+                       e.actual_order_json
+                FROM race_predictions p
+                JOIN race_evaluations e
+                  ON e.race_date=p.race_date AND e.venue_code=p.venue_code AND e.race_no=p.race_no
+                WHERE p.race_date>=? AND p.race_date<=?
+                ORDER BY p.race_date, p.venue_code
+            """, (start_date, end_date)).fetchall()
+        evaluated = 0
+        top_head_hits = 0
+        candidate_hits = 0
+        by_head = {str(n): {"selected": 0, "first_hits": 0} for n in range(1, 7)}
+        by_venue = {}
+        for row in rows:
+            try:
+                heads = json.loads(row[2] or "[]")
+                actual = json.loads(row[4] or "[]")
+                if isinstance(actual, dict):
+                    actual = actual.get("order") or actual.get("actual_order") or actual.get("lanes") or []
+                if isinstance(actual, str):
+                    actual = re.findall(r"[1-6]", actual)
+                actual_first = int(actual[0]) if actual else None
+                heads = [int(x) for x in heads if str(x).isdigit() and int(x) in range(1, 7)]
+            except (TypeError, ValueError, json.JSONDecodeError, IndexError):
+                continue
+            if actual_first not in range(1, 7) or not heads:
+                continue
+            evaluated += 1
+            top_head_hits += int(heads[0] == actual_first)
+            candidate_hits += int(actual_first in heads)
+            venue = str(row[1]).zfill(2)
+            bucket = by_venue.setdefault(venue, {"races": 0, "top_head_hits": 0, "candidate_hits": 0})
+            bucket["races"] += 1
+            bucket["top_head_hits"] += int(heads[0] == actual_first)
+            bucket["candidate_hits"] += int(actual_first in heads)
+            for head in set(heads):
+                by_head[str(head)]["selected"] += 1
+                by_head[str(head)]["first_hits"] += int(head == actual_first)
+        for item in by_venue.values():
+            n = item["races"]
+            item["top_head_hit_rate"] = round(item["top_head_hits"] / n * 100, 1) if n else None
+            item["candidate_hit_rate"] = round(item["candidate_hits"] / n * 100, 1) if n else None
+        for item in by_head.values():
+            n = item["selected"]
+            item["first_hit_rate"] = round(item["first_hits"] / n * 100, 1) if n else None
+        return {
+            "start_date": start_date, "end_date": end_date, "evaluated_races": evaluated,
+            "top_head_hits": top_head_hits,
+            "top_head_hit_rate": round(top_head_hits / evaluated * 100, 1) if evaluated else None,
+            "candidate_hits": candidate_hits,
+            "candidate_hit_rate": round(candidate_hits / evaluated * 100, 1) if evaluated else None,
+            "by_head": by_head, "by_venue": by_venue,
+            "note": "保存済み予想の先頭頭候補と選択頭候補を確定1着と比較した実績です。将来の的中確率を保証するものではありません。",
+        }
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logger.exception("HEAD_CONFIDENCE_HISTORY_FAILED")
+        raise HTTPException(status_code=500, detail=f"頭候補の履歴集計に失敗しました: {type(exc).__name__}") from exc
+
+
 @app.get("/api/history/fund-allocation-backtest")
 def fund_allocation_historical_backtest(
     start_date: str = Query(..., pattern=r"^\d{8}$"),
