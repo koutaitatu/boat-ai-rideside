@@ -1978,12 +1978,15 @@ def analyze(req: AnalyzeRequest):
         if not evidence_complete:
             stake_signal.update(status="判定保留", tier="保留",
                                 reason="合成オッズは1.50倍以下ですが、展示タイム・有効STが各6艇分そろっていません。")
+        elif not selected_heads_top_two:
+            stake_signal.update(status="見送り候補", tier="見送り",
+                                reason="頭候補の順位がAI上位2艇で確認できません。低い合成オッズだけを理由に6点厚張りには進みません。")
         elif len(stake_tickets) != 6:
             stake_signal.update(status="判定保留", tier="保留",
                                 reason="AI優先順位上位6点のオッズがそろいません。")
         else:
             stake_signal.update(status="6点厚張り候補", tier="S",
-                                reason="28点全体の合成オッズが1.50倍以下。AI買い目優先順位トップ6を選び、6点合計5,000円で配分します。")
+                                reason="28点全体の合成オッズが1.50倍以下で、展示・ST各6艇分と頭候補AI上位2艇を確認。AI買い目優先順位トップ6を候補表示します。購入はオッズ・展開を最終確認してください。")
     elif total <= 2.5 and evidence_complete and selected_heads_top_two:
         stake_signal.update(status="通常ベット候補", tier="A",
                             reason="厚張り条件外です。通常ベットとして確認してください。")
