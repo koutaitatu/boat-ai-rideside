@@ -7947,13 +7947,19 @@ async function refreshFundOdds(){
      currentOddsFresh=false;
      setFundOddsTimes(data,'closing');
      let missing=[];
+     const changedRows=[];
      rows.forEach(row=>{
        const ticket=normalizeFundTicket(row.querySelector('.fund-ticket')?.value);
        const input=row.querySelector('.fund-odd');
        if(!ticket||!input)return;
-       if(Object.prototype.hasOwnProperty.call(valid,ticket))input.value=String(Number(valid[ticket]));
-       else missing.push(ticket);
+       if(Object.prototype.hasOwnProperty.call(valid,ticket)){
+         const next=Number(valid[ticket]);
+         const previous=Number(input.value);
+         if(Number.isFinite(previous)&&previous>0&&previous!==next)changedRows.push({ticket,previous,current:next});
+         input.value=String(next);
+       }else missing.push(ticket);
      });
+     showFundOddsChanges(changedRows,'締切時オッズ',data.fetched_at||data.closing_fetched_at||'');
      const current=fundRows().filter(x=>x.ticket);
      const complete=current.length>0&&current.every(x=>Number.isFinite(Number(x.odds))&&Number(x.odds)>0);
      const combined=document.getElementById('fundOdds');
