@@ -3344,7 +3344,7 @@ html body #racerProfileModal .racer-profile-source {
  <div class="dashboard-status" id="dashboardStatus" aria-live="polite">自動保存状況を取得しています…</div>
 </section>
 <div class="card" data-panel="funds" hidden><h2>1レース資金配分</h2><p class="muted">1レースごとの買い目金額と払戻を記録します。</p><button type="button" onclick="saveFundRace()" style="width:100%;margin:8px 0 16px;padding:16px;font-size:18px;font-weight:800;background:#2563eb;color:#fff;border:0;border-radius:12px">このレースを保存</button><label>日付<input id="fundDate" type="date"></label><label>競艇場<select id="fundVenue"></select></label><label>レース<input id="fundRace" type="number" min="1" max="12" value="1"></label><label>合成オッズ<input id="fundOdds" type="number" step="0.01"></label><h3>KRESTIVA AI予想を反映</h3><p class="muted">AI予想タブで作成した最新の買い目を読み込み、予算に合わせて均等配分できます。金額は保存前に自由に変更できます。</p><label>このレースの予算（円）<input id="fundBudget" type="number" min="100" step="100" placeholder="例 5000"></label><div id="fundStakeSignal" class="dashboard-status" style="margin:8px 0" aria-live="polite">AI予想を読み込むと厚張り判定が表示されます。</div><div class="fund-action-buttons"><button type="button" class="secondary" onclick="importRideSideToFunds()">KRESTIVA AI予想を読み込む</button><button type="button" class="secondary" onclick="distributeFundBudget()">予算を均等配分</button><button type="button" class="secondary" onclick="distributeFundPayoutEvenly()">払戻見込みを均等化</button><button type="button" class="secondary" onclick="distributeFundAvoidTorigami()">トリガミ回避を優先</button></div>
-<div class="fund-action-buttons"><button type="button" class="secondary" onclick="importOddsMemoToFunds()">買い目メモを金額ごと読み込む</button></div><div id="fundRaceInfoPanel" style="margin:8px 0 12px;padding:14px;border-radius:12px;background:#eaf1ff;border:1px solid #c8d7f5;color:#173b83;font-weight:800;line-height:1.7"><div id="fundRaceVenue">会場・レース：未選択</div><div id="fundRaceDeadline" style="font-size:20px">締切まで：未取得</div></div><h3>買い目ごとの金額</h3><div id="fundSortBar" style="display:flex!important;visibility:visible!important;position:relative;z-index:5;align-items:center;justify-content:space-between;gap:10px;margin:10px 0 12px;padding:11px 12px;border:1px solid #6684ad;border-radius:12px;background:#1b3150;box-shadow:0 2px 8px rgba(0,0,0,.18);min-height:48px;box-sizing:border-box"><label for="fundSortOrder" style="margin:0;color:#fff;font-size:14px;font-weight:900;white-space:nowrap">↕ 買い目を並び替え</label><select id="fundSortOrder" onchange="sortFundRows()" aria-label="買い目の並び替え" style="width:auto;flex:1;max-width:230px;min-width:0;padding:10px 9px;border:1px solid #9db4d3;border-radius:9px;background:#f7faff;color:#142b49;font-size:13px;font-weight:800"><option value="original">初期順に戻す</option><option value="oddsAsc">オッズが低い順</option><option value="oddsDesc">オッズが高い順</option><option value="returnDesc">払戻見込が高い順</option><option value="returnAsc">払戻見込が低い順</option><option value="amountDesc">金額が高い順</option><option value="amountAsc">金額が低い順</option><option value="ticketAsc">買い目番号順</option></select></div><div id="fundOddsTimePanel" style="margin:8px 0;padding:10px 12px;border-radius:12px;background:#edf3fb;line-height:1.8" aria-live="polite"><div id="fundLiveOddsAt">KRESTIVA AI受信時刻：未取得</div><div id="fundSourceUpdatedAt">BOATERS配信元更新時刻：未確認</div><div id="fundClosingOddsAt">締切時保存時刻：未取得</div><div id="fundOddsPhase">使用中：未確認</div><div id="fundCombinedOdds" style="margin-top:8px;padding-top:8px;border-top:1px solid #cbd5e1;font-weight:800;font-size:18px;color:#174a8b">最新オッズ合成オッズ：未計算</div></div><p id="fundOddsAutoStatus" class="muted" aria-live="polite">資金配分タブを開くと30秒ごとに最新オッズを確認します。購入金額は自動変更しません。</p><div id="fundRows"></div><button type="button" class="secondary" onclick="addFundRow()">＋買い目追加</button><p>購入合計：<strong id="fundStakeTotal">0円</strong></p><div id="fundReturnSummary" role="status" aria-live="polite" style="margin:10px 0 14px;padding:14px;border:1px solid #cbd5e1;border-radius:12px;background:#f1f6fd;line-height:1.8"><strong>払戻見込みの確認</strong><div id="fundReturnMin">最低払戻見込み：未計算</div><div id="fundReturnMax">最高払戻見込み：未計算</div><div id="fundReturnGap">最低払戻との差額：未計算</div><div id="fundReturnStatus" style="font-weight:800">買い目と金額を入力してください。</div><small style="display:block;color:#64748b;margin-top:6px">※現在入力されているオッズによる概算です。的中や実際の払戻・利益を保証しません。</small></div><label>払戻総額<input id="fundPayout" type="number" min="0" value="0"></label><label style="display:flex;align-items:center;gap:8px;margin:10px 0"><input id="fundTestRecord" type="checkbox" style="width:auto">テスト記録（実購入・回収率に含めない）</label><label style="display:flex;align-items:center;gap:8px;margin:10px 0"><input id="fundSettled" type="checkbox" style="width:auto">結果確定済み（手動精算）</label><p>このレースの収支：<strong id="fundNet">0円</strong></p><button type="button" onclick="saveFundRace()">このレースを保存</button><hr><h3>本日のトータル収支</h3><p class="muted">終了レースの結果は、レース一覧タブで約5分ごとに自動確認します（KRESTIVA AIを開いている間）。公開結果と買い目が照合できた記録のみ払戻・収支へ反映し、未公開・不明な結果は確定しません。</p><label>集計日<input id="fundSummaryDate" type="date"></label><div id="fundDailySummary"></div><div id="fundDailyRows"></div><button type="button" class="secondary" onclick="exportLocalBets()">CSV出力</button></div>
+<div class="fund-action-buttons"><button type="button" class="secondary" onclick="importOddsMemoToFunds()">買い目メモを金額ごと読み込む</button></div><div id="fundRaceInfoPanel" style="margin:8px 0 12px;padding:14px;border-radius:12px;background:#eaf1ff;border:1px solid #c8d7f5;color:#173b83;font-weight:800;line-height:1.7"><div id="fundRaceVenue">会場・レース：未選択</div><div id="fundRaceDeadline" style="font-size:20px">締切まで：未取得</div></div><h3>買い目ごとの金額</h3><div id="fundSortBar" style="display:flex!important;visibility:visible!important;position:relative;z-index:5;align-items:center;justify-content:space-between;gap:10px;margin:10px 0 12px;padding:11px 12px;border:1px solid #6684ad;border-radius:12px;background:#1b3150;box-shadow:0 2px 8px rgba(0,0,0,.18);min-height:48px;box-sizing:border-box"><label for="fundSortOrder" style="margin:0;color:#fff;font-size:14px;font-weight:900;white-space:nowrap">↕ 買い目を並び替え</label><select id="fundSortOrder" onchange="sortFundRows()" aria-label="買い目の並び替え" style="width:auto;flex:1;max-width:230px;min-width:0;padding:10px 9px;border:1px solid #9db4d3;border-radius:9px;background:#f7faff;color:#142b49;font-size:13px;font-weight:800"><option value="original">初期順に戻す</option><option value="oddsAsc">オッズが低い順</option><option value="oddsDesc">オッズが高い順</option><option value="returnDesc">払戻見込が高い順</option><option value="returnAsc">払戻見込が低い順</option><option value="amountDesc">金額が高い順</option><option value="amountAsc">金額が低い順</option><option value="ticketAsc">買い目番号順</option></select></div><div id="fundOddsTimePanel" style="margin:8px 0;padding:10px 12px;border-radius:12px;background:#edf3fb;line-height:1.8" aria-live="polite"><div id="fundLiveOddsAt">KRESTIVA AI受信時刻：未取得</div><div id="fundSourceUpdatedAt">BOATERS配信元更新時刻：未確認</div><div id="fundClosingOddsAt">締切時保存時刻：未取得</div><div id="fundOddsPhase">使用中：未確認</div><div id="fundCombinedOdds" style="margin-top:8px;padding-top:8px;border-top:1px solid #cbd5e1;font-weight:800;font-size:18px;color:#174a8b">最新オッズ合成オッズ：未計算</div></div><p id="fundOddsAutoStatus" class="muted" aria-live="polite">資金配分タブを開くと30秒ごとに最新オッズを確認します。購入金額は自動変更しません。</p><button type="button" class="secondary" id="fundOddsAccuracyButton" onclick="checkFundOddsAccuracy()" style="width:100%;margin:4px 0 8px">締切オッズと取得精度を照合</button><div id="fundOddsAccuracyResult" class="muted" role="status" aria-live="polite" style="padding:10px 12px;border:1px solid #dbe3ef;border-radius:10px;margin:6px 0 12px;line-height:1.7">締切時オッズが保存されているレースで、T-10分・T-5分の取得値を取得元別に比較します。</div><div id="fundRows"></div><button type="button" class="secondary" onclick="addFundRow()">＋買い目追加</button><p>購入合計：<strong id="fundStakeTotal">0円</strong></p><div id="fundReturnSummary" role="status" aria-live="polite" style="margin:10px 0 14px;padding:14px;border:1px solid #cbd5e1;border-radius:12px;background:#f1f6fd;line-height:1.8"><strong>払戻見込みの確認</strong><div id="fundReturnMin">最低払戻見込み：未計算</div><div id="fundReturnMax">最高払戻見込み：未計算</div><div id="fundReturnGap">最低払戻との差額：未計算</div><div id="fundReturnStatus" style="font-weight:800">買い目と金額を入力してください。</div><small style="display:block;color:#64748b;margin-top:6px">※現在入力されているオッズによる概算です。的中や実際の払戻・利益を保証しません。</small></div><label>払戻総額<input id="fundPayout" type="number" min="0" value="0"></label><label style="display:flex;align-items:center;gap:8px;margin:10px 0"><input id="fundTestRecord" type="checkbox" style="width:auto">テスト記録（実購入・回収率に含めない）</label><label style="display:flex;align-items:center;gap:8px;margin:10px 0"><input id="fundSettled" type="checkbox" style="width:auto">結果確定済み（手動精算）</label><p>このレースの収支：<strong id="fundNet">0円</strong></p><button type="button" onclick="saveFundRace()">このレースを保存</button><hr><h3>本日のトータル収支</h3><p class="muted">終了レースの結果は、レース一覧タブで約5分ごとに自動確認します（KRESTIVA AIを開いている間）。公開結果と買い目が照合できた記録のみ払戻・収支へ反映し、未公開・不明な結果は確定しません。</p><label>集計日<input id="fundSummaryDate" type="date"></label><div id="fundDailySummary"></div><div id="fundDailyRows"></div><button type="button" class="secondary" onclick="exportLocalBets()">CSV出力</button></div>
 <div class="card" data-panel="race"><h2>レース情報</h2>
 <div class="grid">
 <div style="grid-column:span 2"><label>競艇場（コード・名称）</label>
@@ -7795,6 +7795,61 @@ function setFundOddsAutoStatus(message,kind='info'){
  if(!node)return;
  node.textContent=message;
  node.style.color=kind==='good'?'#16734b':kind==='warn'?'#b45309':'var(--muted,#68758a)';
+}
+async function checkFundOddsAccuracy(){
+ const button=document.getElementById('fundOddsAccuracyButton');
+ const output=document.getElementById('fundOddsAccuracyResult');
+ const dateValue=document.getElementById('fundDate')?.value||'';
+ const venue=Number(document.getElementById('fundVenue')?.value||0);
+ const race=Number(document.getElementById('fundRace')?.value||0);
+ if(!dateValue||venue<1||venue>24||race<1||race>12){
+  if(output)output.textContent='日付・競艇場・レースを選択してください。';
+  return;
+ }
+ const date=dateValue.replaceAll('-','');
+ if(button){button.disabled=true;button.textContent='照合中…'}
+ if(output)output.textContent='保存済み履歴と締切時オッズを照合しています…';
+ try{
+  const params=new URLSearchParams({race_date:date});
+  for(let boat=1;boat<=6;boat++)params.append('heads',String(boat));
+  const base='/api/odds/safari-import/'+encodeURIComponent(venue)+'/'+encodeURIComponent(race);
+  const [historyResponse,closingResponse]=await Promise.all([
+   fetch('/api/odds/history/'+encodeURIComponent(venue)+'/'+encodeURIComponent(race)+'?race_date='+encodeURIComponent(date),{cache:'no-store'}),
+   fetch(base+'?'+params.toString(),{cache:'no-store'})
+  ]);
+  const history=await historyResponse.json();
+  const closing=await closingResponse.json();
+  if(!historyResponse.ok)throw new Error(history.detail||'取得履歴を読み込めません');
+  if(!closingResponse.ok)throw new Error(closing.detail||'締切オッズを読み込めません');
+  const finalOdds=closing.all_odds&&typeof closing.all_odds==='object'?closing.all_odds:(closing.odds||{});
+  const expected=expectedTrifectaCount(closing.scratched_boats||[]);
+  if(closing.odds_phase!=='closing'||Object.keys(finalOdds).length!==expected){
+   throw new Error('完全な締切時オッズがありません。現在の保存状態：'+(closing.odds_phase||'不明')+'／'+Object.keys(finalOdds).length+'/'+expected+'点。締切後の保存データが必要です。');
+  }
+  const phases=history.torigami_snapshots||{};
+  const candidates=[
+   {label:'締切10分前',target:phases.t10},
+   {label:'締切5分前',target:phases.t5}
+  ];
+  const reports=[];
+  candidates.forEach(item=>{
+   const snap=item.target;
+   if(!snap||!snap.odds){reports.push(item.label+'：保存データなし');return;}
+   const common=Object.keys(snap.odds).filter(ticket=>Number.isFinite(Number(finalOdds[ticket]))&&Number(finalOdds[ticket])>0&&Number(snap.odds[ticket])>0);
+   if(!common.length){reports.push(item.label+'：締切時と共通する買い目なし');return;}
+   const errors=common.map(ticket=>Math.abs(Number(snap.odds[ticket])-Number(finalOdds[ticket]))/Number(finalOdds[ticket])*100);
+   const mae=errors.reduce((a,b)=>a+b,0)/errors.length;
+   const within10=errors.filter(value=>value<=10).length/errors.length*100;
+   reports.push(item.label+'｜'+(snap.source||'取得元不明')+'\n比較 '+common.length+'点／平均絶対誤差 '+mae.toFixed(1)+'%／誤差10%以内 '+within10.toFixed(1)+'%\n取得 '+(snap.captured_at||'時刻不明'));
+  });
+  const finalSource=closing.source||'取得元不明';
+  const finalAt=closing.closing_fetched_at||closing.fetched_at||'時刻不明';
+  output.textContent='【締切時データ】'+finalSource+'／'+finalAt+'／'+Object.keys(finalOdds).length+'点\n'+reports.join('\n\n')+'\n\n※同一レース・同一組番の保存値を締切時スナップショットと比較した実測値です。平均絶対誤差が小さいほど締切値に近い結果です。締切時データが完全でない場合は比較しません。';
+ }catch(error){
+  if(output)output.textContent='照合できません：'+(error?.message||String(error));
+ }finally{
+  if(button){button.disabled=false;button.textContent='締切オッズと取得精度を照合'}
+ }
 }
 async function refreshFundOdds(){
  if(fundOddsFetchInProgress)return false;
