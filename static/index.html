@@ -2813,7 +2813,7 @@ body .wrap :is(button,input,select,textarea,[role="button"]):focus-visible{
 <p class="muted" id="bookmarkletStatus">コード欄を長押ししてコピーしてください。</p>
 <label for="odds">手動入力（通常は不要）</label>
 <textarea id="odds" rows="4" style="width:100%;box-sizing:border-box;padding:10px;border:1px solid #ccd5e2;border-radius:8px;font:14px monospace" placeholder="4-5-1=8.2&#10;4-6-2=12.5"></textarea></details>
-<div class="actions" id="oddsAutoActions"><button class="secondary" onclick="openOfficialOddsPage()">BOATERSを開く</button><button type="button" class="secondary" data-open-boaters-scenario>BOATERS連対率・展開を開く ↗</button><button class="secondary" id="checkLatestOddsButton" onclick="refreshOddsNow()">受信した最新120点を反映</button><button class="secondary" onclick="clearOdds()">オッズ入力をクリア</button></div><p class="muted">最新オッズの取得：まずサーバーがBOATERS・公式サイト・利用可能な公開データから自動取得し、保存済みデータを確認します。サーバーで最新データを取得できない場合は、予備手段としてSafariのお気に入り「オッズ取込」から120点を送信できます。BOATERSの「連対率・展開」タブで同じお気に入りを実行すると、AI展開予想・連対率も送信できます。Safari連携は残しておき、サーバー取得に失敗したときに使用してください。取得失敗・180秒超過・更新時刻不明のデータは資金配分に使用しません。投票直前にはBOATERSの表示を再確認してください。</p>
+<div class="actions" id="oddsAutoActions"><button class="secondary" onclick="openOfficialOddsPage()">BOATERSを開く</button><button type="button" class="secondary" data-open-boaters-scenario>BOATERS連対率・展開を開く ↗</button><button class="secondary" id="checkLatestOddsButton" onclick="refreshOddsNow()">受信した最新120点を反映</button><button class="secondary" onclick="clearOdds()">オッズ入力をクリア</button></div><p class="muted">オッズの自動取得：①BOATERS Userscriptから最新120点を受信している場合はBOATERSのオッズを優先し、Apifyは実行しません。②Userscriptの新しいデータがない場合は、BOATERS画面へ移動せずApifyから3連単120点を取得します。取得中は処理が終わるまでお待ちください。成功時は取得元・取得時刻・点数を表示し、120点そろわない場合や取得時刻を確認できない場合は資金配分をロックします。Safariのお気に入り「オッズ取込」とBOATERS連携は予備手段として引き続き利用できます。投票直前には必ず最新オッズを再確認してください。</p>
 <p class="muted" id="oddsStatus">サーバー自動取得を確認し、未取得の場合はSafari連携を予備手段として利用します。</p>
 <p class="muted" id="oddsCapturedAt" style="margin:6px 0 10px;padding:9px 12px;background:#eef3fb;border-radius:9px;color:#234675;font-weight:700">取得時刻：未取得</p>
 <section id="boatersConnectionCard" style="margin:10px 0 14px;padding:14px;border:1px solid #d7e0ed;border-radius:14px;background:#f8faff;color:#20324c">
@@ -3853,8 +3853,8 @@ function switchMainTab(name){
       }
     },0);
     oddsAutoRefreshTimer=setInterval(()=>{
-      if(document.querySelector('[data-panel="odds"]')?.hidden===false)loadOdds(true);
-    },15000);
+      if(document.querySelector('[data-panel="odds"]')?.hidden===false&&!oddsFetchInProgress)loadOdds(true);
+    },60000);
   }else if(name==="funds"){
     // Carry the currently selected race context into the funding form on every tab entry.
     // The race tab is the source of truth for date, venue and race number.
