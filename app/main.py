@@ -5470,7 +5470,8 @@ def fund_allocation_historical_backtest(
             # with 100-yen stake increments and a strict budget ceiling.
             minimum_all_ticket_budget = len(clean_tickets) * 100
             low, high = 0, budget * max(odds_map[t] for t in clean_tickets)
-            best = {ticket: 100 for ticket in clean_tickets}
+            # Do not fabricate a minimum-stake allocation when it exceeds the budget.
+            best = {}
             if minimum_all_ticket_budget <= budget:
                 while low <= high:
                     target = (low + high) // 2
@@ -5484,13 +5485,17 @@ def fund_allocation_historical_backtest(
                         high = target - 1
             be_cost = sum(best.values())
             be_return = int(round(best.get(winning, 0) * winning_odds)) if is_hit else 0
-            be_floor = min(int(round(best[t] * odds_map[t])) for t in clean_tickets)
+            be_floor = (min(int(round(best[t] * odds_map[t])) for t in clean_tickets)
+                        if best else 0)
             be_feasible = minimum_all_ticket_budget <= budget and be_floor >= be_cost and be_cost <= budget
 
             for name, cost, returned, hit in (
                 ("flat", flat_cost, flat_return, is_hit),
                 ("break_even", be_cost, be_return, is_hit),
             ):
+                # Exclude infeasible break-even allocations from ROI/hit denominators.
+                if name == "break_even" and not be_feasible:
+                    continue
                 bucket = totals[name]
                 bucket["stake"] += cost
                 bucket["estimated_return"] += returned
