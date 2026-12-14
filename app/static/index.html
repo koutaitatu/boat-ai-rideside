@@ -4139,14 +4139,14 @@ async function loadHomeDashboard(force=false){
  const statusNode=document.getElementById('dashboardStatus');
  const refresh=document.getElementById('dashboardRefreshButton');
  if(!statusNode)return;
- if(refresh){refresh.disabled=true;refresh.textContent='更新中…';}
+ // Prevent startup refresh and manual refresh from racing each other.
+ if(refresh?.dataset.loading==='1')return;
+ if(refresh){refresh.dataset.loading='1';refresh.disabled=true;refresh.textContent='更新中…';}
  statusNode.textContent='全国24場の自動保存状況を確認しています…';
+ const controller=new AbortController();
+ const timeoutId=setTimeout(()=>controller.abort(),20000);
  try{
-  const controller=new AbortController();
-  const timeoutId=setTimeout(()=>controller.abort(),15000);
-  let response;
-  try{response=await fetch('/api/auto-prediction/status',{cache:'no-store',signal:controller.signal});}
-  finally{clearTimeout(timeoutId)}
+  const response=await fetch('/api/auto-prediction/status',{cache:'no-store',signal:controller.signal});
   const data=await response.json();
   if(!response.ok)throw new Error(data.detail||('HTTP '+response.status));
   const daily=data.daily_database_counts||{};
@@ -4252,7 +4252,8 @@ async function loadHomeDashboard(force=false){
   if(dateNode)dateNode.textContent='状況を取得できませんでした';
   statusNode.textContent='ダッシュボードの取得に失敗しました：'+message;
  }finally{
-  if(refresh){refresh.disabled=false;refresh.textContent='状況を更新';}
+  clearTimeout(timeoutId);
+  if(refresh){refresh.dataset.loading='';refresh.disabled=false;refresh.textContent='状況を更新';}
  }
 }
 startUpcomingRaceRefresh();
