@@ -3928,7 +3928,10 @@ function bindVenuePickerInteractions(){
    switchMainTab('odds');
    const oddsPanel=document.querySelector('[data-panel="odds"]');
    if(oddsPanel)oddsPanel.scrollIntoView({behavior:'smooth',block:'start'});
-   loadLive().then(()=>loadOdds()).catch(error=>{
+   loadLive(75000,true,true).then(loaded=>{
+    if(!loaded)throw new Error('最新レースデータを取得できませんでした');
+    return loadOdds();
+   }).catch(error=>{
     const status=document.getElementById('oddsStatus');
     if(status)status.textContent='レース情報・オッズの取得に失敗しました：'+(error?.message||String(error));
    });
@@ -3953,7 +3956,7 @@ function restoreSelectedRaceState(){try{const state=JSON.parse(localStorage.getI
 function localDateString(offsetDays=0){const d=new Date();d.setDate(d.getDate()+offsetDays);return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')}
 function selectedRaceDate(){return (document.getElementById('raceDate')?.value||localDateString()).replaceAll('-','')}
 function setRaceDate(offsetDays){document.getElementById('raceDate').value=localDateString(offsetDays);onRaceDateChange()}
-function onRaceDateChange(){const v=document.getElementById('raceDate').value;persistSelectedRaceState();document.getElementById('dailyRaceTitle').textContent=v===localDateString()?'本日のレース一覧':v===localDateString(-1)?'前日のレース一覧':v+'のレース一覧';updateCurrentRaceBanner();racePage=1;refreshRaceData()}
+function onRaceDateChange(){const v=document.getElementById('raceDate').value;persistSelectedRaceState();document.getElementById('dailyRaceTitle').textContent=v===localDateString()?'本日のレース一覧':v===localDateString(-1)?'前日のレース一覧':v+'のレース一覧';updateCurrentRaceBanner();racePage=1;refreshRaceData().then(async()=>{if(document.querySelector('[data-panel="ai"]')?.hidden===false){const status=document.getElementById('headStatus');if(status)status.textContent='開催日変更：最新データを取得しています…';const loaded=await loadLive(75000,true,true);if(status)status.textContent=loaded?'最新データを取得しました。手動で頭候補を選択できます。':'取得失敗：前回データを保持しています。';}})}
 async function refreshRaceData(){await loadVenueRaces()}
 let venueRefreshTimer=null;
 let venueRefreshInFlight=false;
@@ -5373,7 +5376,15 @@ async function selectRaceAndLoad(number,mode){
     if(loaded&&document.getElementById('headMode').value!=='manual') await chooseAiHeads();
     return;
   }
-  await loadLive();
+  // A race-tab move must bypass the stale 10-minute cache and refresh the selected race.
+  const status=document.getElementById('headStatus');
+  if(status)status.textContent='レース切替を検知：最新の出走表・選手データ・展示/STを自動取得しています…';
+  const loaded=await loadLive(75000,true,true);
+  if(!loaded){
+    if(status)status.textContent='自動更新に失敗しました。前回データを保持しています。更新ボタンから再試行できます。';
+    return;
+  }
+  if(status)status.textContent='最新データを取得しました。手動で頭候補を選択できます。';
   if(mode==='odds'){await loadOdds();return}
 }
 
