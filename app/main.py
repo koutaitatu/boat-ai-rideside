@@ -2638,6 +2638,66 @@ def get_scheduled_apify_audit(date: str = Query(default="20261214"), venue: int 
     return _apify_audit_schedule_status
 
 
+@app.get("/api/odds/apify-audit/daily")
+def get_daily_apify_audit(date: str = Query(default=None, pattern=r"^\\d{8}$")):
+    """Return isolated Apify audit captures for a date with exact 120-point coverage rates."""
+    race_date = date or datetime.now(ZoneInfo("Asia/Tokyo")).strftime("%Y%m%d")
+    if not re.fullmatch(r"\\d{8}", race_date):
+        raise HTTPException(status_code=422, detail="日付はYYYYMMDDで指定してください。")
+    if not getattr(provider, "_db_available", False):
+        raise HTTPException(status_code=503, detail="検証用DBに接続できません。")
+    try:
+        with provider._db_connect() as db:
+            db.row_factory = sqlite3.Row
+            db.execute("""CREATE TABLE IF NOT EXISTS apify_ai_audit_runs (
+                race_date TEXT NOT NULL, venue_code TEXT NOT NULL, race_no INTEGER NOT NULL,
+                status TEXT NOT NULL, payload_json TEXT NOT NULL, executed_at TEXT NOT NULL,
+                PRIMARY KEY (race_date, venue_code, race_no)
+            )""")
+            rows = db.execute(
+                "SELECT venue_code, race_no, status, payload_json, executed_at FROM apify_ai_audit_runs WHERE race_date=? ORDER BY CAST(venue_code AS INTEGER), race_no",
+                (race_date,),
+            ).fetchall()
+    except Exception as exc:
+        logger.warning("APIFY_DAILY_AUDIT_READ_FAILED date=%s error=%s", race_date, type(exc).__name__)
+        raise HTTPException(status_code=503, detail="今日の検証用オッズを読み込めませんでした。") from exc
+    items, source_stats = [], {}
+    complete = incomplete = failed = total_priced = 0
+    for row in rows:
+        try:
+            payload = json.loads(row["payload_json"] or "{}")
+        except (TypeError, ValueError):
+            payload = {}
+        odds = payload.get("odds") if isinstance(payload.get("odds"), dict) else {}
+        priced = max(0, min(120, int(payload.get("priced_ticket_count") or len(odds))))
+        status = str(row["status"] or "incomplete")
+        if status == "completed" and priced == 120:
+            complete += 1
+        elif status == "failed":
+            failed += 1
+        else:
+            incomplete += 1
+        total_priced += priced
+        source = str(payload.get("source") or "Apify")
+        stat = source_stats.setdefault(source, {"source": source, "total_races": 0, "complete_races": 0})
+        stat["total_races"] += 1
+        if status == "completed" and priced == 120:
+            stat["complete_races"] += 1
+        items.append({"date": race_date, "venue": int(row["venue_code"]), "race_no": int(row["race_no"]),
+                      "status": status, "priced_ticket_count": priced, "expected_odds_count": 120,
+                      "source": source, "executed_at": row["executed_at"], "odds": odds})
+    total = len(items)
+    return {
+        "date": race_date, "total_races": total, "complete_races": complete,
+        "incomplete_races": incomplete, "failed_races": failed,
+        "complete_rate_percent": round(complete / total * 100, 1) if total else 0.0,
+        "odds_receive_rate_percent": round(total_priced / (total * 120) * 100, 1) if total else 0.0,
+        "source_rates": [{**value, "complete_rate_percent": round(value["complete_races"] / value["total_races"] * 100, 1) if value["total_races"] else 0.0}
+                         for value in source_stats.values()],
+        "items": items, "isolated_verification_data": True, "live_odds_modified": False,
+    }
+
+
 # Background fill for historical backtests. This only processes races that already
 # have both a saved AI prediction and a confirmed evaluation in the requested window.
 _APIFY_BACKTEST_BATCH_START = "20261115"
@@ -3112,7 +3172,7 @@ async def audit_apify_odds(request: Request):
         and int(item.get("race_no") or 0) == race_no
     ), None)
     if not prediction:
-        return {
+        result = {
             "accepted": True, "saved": False, "preview_only": True,
             "date": race_date, "venue": venue, "race_no": race_no,
             "source": "Apify Japan Boat Racing Data",
@@ -3121,7 +3181,13 @@ async def audit_apify_odds(request: Request):
             "missing_count": 0, "rows": [],
             "summary": {"min_odds": None, "max_odds": None, "average_odds": None},
             "note": "120点の取得を確認しました。このレースの保存済みAI予想はありません。オッズは保存していません。",
+            "odds": odds,
         }
+        try:
+            _save_apify_audit_run(race_date, venue, race_no, "completed", result)
+        except Exception as exc:
+            logger.warning("APIFY_MANUAL_AUDIT_SAVE_FAILED date=%s venue=%s race=%s error=%s", race_date, venue, race_no, type(exc).__name__)
+        return result
 
     raw_tickets = prediction.get("predicted_tickets") or []
     tickets = []
@@ -3137,7 +3203,7 @@ async def audit_apify_odds(request: Request):
     available = [row["odds"] for row in rows if row["available"]]
     actual_order = prediction.get("actual_order")
     winning_ticket = "-".join(str(int(x)) for x in actual_order[:3]) if isinstance(actual_order, list) and len(actual_order) >= 3 else None
-    return {
+    result = {
         "accepted": True, "saved": False, "preview_only": True,
         "date": race_date, "venue": venue, "race_no": race_no,
         "source": "Apify Japan Boat Racing Data",
@@ -3153,7 +3219,13 @@ async def audit_apify_odds(request: Request):
         "winning_ticket": winning_ticket,
         "winning_ticket_odds": odds.get(winning_ticket) if winning_ticket else None,
         "note": "Apifyの120点と保存済みAI買い目を照合しました。結果・ライブオッズ・資金配分・通常オッズDBへの保存は行っていません。",
+        "odds": odds,
     }
+    try:
+        _save_apify_audit_run(race_date, venue, race_no, "completed", result)
+    except Exception as exc:
+        logger.warning("APIFY_MANUAL_AUDIT_SAVE_FAILED date=%s venue=%s race=%s error=%s", race_date, venue, race_no, type(exc).__name__)
+    return result
 
 
 @app.post("/api/odds/apify-import")
