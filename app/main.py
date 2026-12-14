@@ -5067,12 +5067,13 @@ def fund_allocation_historical_backtest(
                 for weight in ("ai40_odds60", "ai50_odds50", "ai60_odds40")
             },
             "head_axis_comparison": {
-                "top_ai_head_rideside14": {
-                    "flat": {"races": 0, "hits": 0, "head_hits": 0, "stake": 0,
-                             "estimated_return": 0, "profit": 0, "tragami": 0},
-                    "break_even": {"races": 0, "hits": 0, "head_hits": 0, "stake": 0,
-                                   "estimated_return": 0, "profit": 0, "tragami": 0}
+                mode: {
+                    method: {"races": 0, "hits": 0, "head_hits": 0, "stake": 0,
+                             "estimated_return": 0, "profit": 0, "tragami": 0}
+                    for method in ("flat", "break_even")
                 }
+                for mode in ("top_ai_head_rideside14", "top2_exhibition_st_odds_rideside14",
+                             "course1_vs_ai_head_rideside14")
             },
             "point_comparison": {str(n): {"excluded": 0, "flat": {"races": 0, "hits": 0, "stake": 0, "estimated_return": 0, "profit": 0, "tragami": 0}, "break_even": {"races": 0, "hits": 0, "stake": 0, "estimated_return": 0, "profit": 0, "tragami": 0}} for n in (14, 18, 28)},
             "note": "保存済みAI予想・保存済みオッズ履歴・確定着順を使った参考試算です。払戻は保存オッズによる推定で、公式確定払戻ではありません。購入記録・通常オッズ・資金配分DBは変更しません。"
@@ -5157,42 +5158,58 @@ def fund_allocation_historical_backtest(
             is_hit = winning in clean_tickets and winning_odds is not None
             _add_ticket_count_comparison(totals["point_comparison"], clean_tickets, odds_map, winning, budget)
 
-            # Head-axis RIDE SIDE experiment: lock the first-ranked prediction-time
-            # head, then generate its exact 14-ticket right-axis pattern.
-            # Actual result is used only after selection to score the backtest.
+            # Head-selection experiments. Candidate selection uses prediction-time
+            # ranking evidence and captured odds only; actual order is evaluation-only.
             if isinstance(ranking_rows, list) and ranking_rows:
-                try:
-                    top_head = int(ranking_rows[0].get("boat"))
-                    axis_tickets = rideside_tickets(top_head)
-                except (AttributeError, TypeError, ValueError):
-                    axis_tickets = []
-                    top_head = None
-                if len(axis_tickets) == 14 and all(ticket in odds_map for ticket in axis_tickets):
+                rank_by_boat = {}
+                for item in ranking_rows:
+                    if not isinstance(item, dict):
+                        continue
+                    try:
+                        boat_no = int(item.get("boat"))
+                        rank_by_boat[boat_no] = item
+                    except (TypeError, ValueError):
+                        continue
+
+                def _raw_component(item, key):
+                    value = (item.get("score_breakdown") or {}).get(key, {}).get("percentile")
+                    try:
+                        return float(value)
+                    except (TypeError, ValueError):
+                        return None
+
+                def _head_axis_metrics(mode_key, selected_head):
+                    try:
+                        axis_tickets = rideside_tickets(int(selected_head))
+                    except (TypeError, ValueError):
+                        return
+                    if len(axis_tickets) != 14 or not all(ticket in odds_map for ticket in axis_tickets):
+                        return
                     axis_hit = winning in axis_tickets
-                    axis_head_hit = bool(actual and int(actual[0]) == top_head)
+                    axis_head_hit = bool(actual and int(actual[0]) == int(selected_head))
                     each_units, remainder_units = divmod(budget // 100, 14)
-                    axis_flat = {ticket: (each_units + (1 if i < remainder_units else 0)) * 100
-                                 for i, ticket in enumerate(axis_tickets)}
-                    axis_flat_cost = sum(axis_flat.values())
-                    axis_flat_return = int(round(axis_flat.get(winning, 0) * odds_map[winning])) if axis_hit else 0
+                    flat_alloc = {ticket: (each_units + (1 if i < remainder_units else 0)) * 100
+                                  for i, ticket in enumerate(axis_tickets)}
+                    flat_cost = sum(flat_alloc.values())
+                    flat_return = int(round(flat_alloc.get(winning, 0) * odds_map[winning])) if axis_hit else 0
                     low, high = 0, budget * max(odds_map[t] for t in axis_tickets)
-                    axis_be = {ticket: 100 for ticket in axis_tickets}
+                    be_alloc = {ticket: 100 for ticket in axis_tickets}
                     while low <= high:
                         target = (low + high) // 2
                         candidate = {ticket: max(100, int((target / odds_map[ticket] + 99.999999) // 100) * 100)
                                      for ticket in axis_tickets}
                         if sum(candidate.values()) <= budget:
-                            axis_be = candidate
+                            be_alloc = candidate
                             low = target + 1
                         else:
                             high = target - 1
-                    axis_be_cost = sum(axis_be.values())
-                    axis_be_return = int(round(axis_be.get(winning, 0) * odds_map[winning])) if axis_hit else 0
+                    be_cost = sum(be_alloc.values())
+                    be_return = int(round(be_alloc.get(winning, 0) * odds_map[winning])) if axis_hit else 0
                     for method, cost, returned in (
-                        ("flat", axis_flat_cost, axis_flat_return),
-                        ("break_even", axis_be_cost, axis_be_return),
+                        ("flat", flat_cost, flat_return),
+                        ("break_even", be_cost, be_return),
                     ):
-                        bucket = totals["head_axis_comparison"]["top_ai_head_rideside14"][method]
+                        bucket = totals["head_axis_comparison"][mode_key][method]
                         bucket["races"] += 1
                         bucket["stake"] += cost
                         bucket["estimated_return"] += returned
@@ -5202,6 +5219,84 @@ def fund_allocation_historical_backtest(
                             bucket["hits"] += 1
                             if returned < cost:
                                 bucket["tragami"] += 1
+
+                # Baseline: current AI rank #1 as the fixed head.
+                top_ai_head = int(ranking_rows[0].get("boat")) if ranking_rows[0].get("boat") is not None else None
+                if top_ai_head is not None:
+                    _head_axis_metrics("top_ai_head_rideside14", top_ai_head)
+
+                def _rank_pair(values):
+                    order = sorted(range(len(values)), key=lambda i: values[i], reverse=True)
+                    ranks = [0.0] * len(values)
+                    if len(order) == 1:
+                        ranks[order[0]] = 1.0
+                    else:
+                        for pos, idx in enumerate(order):
+                            ranks[idx] = 1.0 - pos / (len(order) - 1)
+                    return ranks
+
+                # For the top-two candidate, combine AI rank, exhibition, ST and
+                # average inverse odds across each candidate head's 14-ticket pattern.
+                top_two = [int(item["boat"]) for item in ranking_rows[:2]
+                           if isinstance(item, dict) and item.get("boat") is not None]
+                candidate_rows = []
+                for head in top_two:
+                    item = rank_by_boat.get(head, {})
+                    exhibition = _raw_component(item, "exhibition_time")
+                    st = _raw_component(item, "start_timing")
+                    tickets = rideside_tickets(head)
+                    available_odds = [odds_map[t] for t in tickets if t in odds_map]
+                    if len(available_odds) != 14 or exhibition is None or st is None:
+                        continue
+                    ai_score = float(item.get("score", item.get("score_percent", 0)) or 0)
+                    mean_inverse_odds = sum(1.0 / odd for odd in available_odds) / len(available_odds)
+                    candidate_rows.append((head, ai_score, exhibition, st, mean_inverse_odds))
+                if len(candidate_rows) == 2:
+                    ai_r = _rank_pair([x[1] for x in candidate_rows])
+                    ex_r = _rank_pair([x[2] for x in candidate_rows])
+                    st_r = _rank_pair([x[3] for x in candidate_rows])
+                    odds_r = _rank_pair([x[4] for x in candidate_rows])
+                    combo = [
+                        (candidate_rows[i][0],
+                         0.40 * ai_r[i] + 0.25 * ex_r[i] + 0.15 * st_r[i] + 0.20 * odds_r[i])
+                        for i in range(2)
+                    ]
+                    selected_head = sorted(combo, key=lambda x: (-x[1], x[0]))[0][0]
+                    _head_axis_metrics("top2_exhibition_st_odds_rideside14", selected_head)
+
+                # Compare 1-course escape with the top AI head using AI/exhibition/ST
+                # evidence and captured head-pattern odds. Require complete odds
+                # for both alternatives to avoid choosing from partial markets.
+                course_candidates = set(top_two + [1])
+                course_rows = []
+                for head in sorted(course_candidates):
+                    item = rank_by_boat.get(head, {})
+                    exhibition = _raw_component(item, "exhibition_time")
+                    st = _raw_component(item, "start_timing")
+                    tickets = rideside_tickets(head)
+                    available_odds = [odds_map[t] for t in tickets if t in odds_map]
+                    if len(available_odds) != 14 or exhibition is None or st is None:
+                        continue
+                    ai_score = float(item.get("score", item.get("score_percent", 0)) or 0)
+                    course = _raw_component(item, "course_win_rate")
+                    if course is None:
+                        course = 0.5
+                    mean_inverse_odds = sum(1.0 / odd for odd in available_odds) / len(available_odds)
+                    course_rows.append((head, ai_score, exhibition, st, course, mean_inverse_odds))
+                if len(course_rows) == len(course_candidates):
+                    ai_r = _rank_pair([x[1] for x in course_rows])
+                    ex_r = _rank_pair([x[2] for x in course_rows])
+                    st_r = _rank_pair([x[3] for x in course_rows])
+                    course_r = _rank_pair([x[4] for x in course_rows])
+                    odds_r = _rank_pair([x[5] for x in course_rows])
+                    combo = [
+                        (course_rows[i][0],
+                         0.30 * ai_r[i] + 0.20 * ex_r[i] + 0.10 * st_r[i]
+                         + 0.20 * course_r[i] + 0.20 * odds_r[i])
+                        for i in range(len(course_rows))
+                    ]
+                    selected_head = sorted(combo, key=lambda x: (-x[1], x[0]))[0][0]
+                    _head_axis_metrics("course1_vs_ai_head_rideside14", selected_head)
 
             # Selection experiment: compare the same 14-ticket budget using only
             # prediction-time boat scores and the captured odds (never race results).
@@ -5394,7 +5489,7 @@ def fund_allocation_historical_backtest(
                 bucket["roi"] = round(bucket["estimated_return"] / bucket["stake"] * 100, 2) if bucket["stake"] else None
                 bucket["tragami_rate"] = round(bucket["tragami"] / bucket["hits"] * 100, 2) if bucket["hits"] else None
                 bucket["head_hit_rate"] = round(bucket["head_hits"] / bucket["races"] * 100, 2) if bucket["races"] else None
-        totals["head_axis_comparison_note"] = "予想ランキング1位の艇を1着固定し、app/rideside.pyのRIDE SIDE右隣2艇軸14点を生成。2着・3着の組合せはRIDE SIDE規則に従います。オッズが14点すべて揃ったレースのみ対象。確定着順は買い目選定に使いません。"
+        totals["head_axis_comparison_note"] = "top_ai_headはAI順位1位固定。top2_exhibition_st_oddsはAI上位2艇からAI40%・展示25%・ST15%・平均逆オッズ20%で頭を選定。course1_vs_ai_headは1号艇とAI上位2艇をAI30%・展示20%・ST10%・コース適性20%・平均逆オッズ20%で比較。各候補のRIDE SIDE14点すべてのオッズがあるレースのみ対象。確定着順は選定に使用しません。"
         for weight_data in totals["weight_comparison"].values():
             for method in ("flat", "break_even"):
                 bucket = weight_data[method]
