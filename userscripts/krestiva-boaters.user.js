@@ -3,7 +3,7 @@
 // @namespace    https://boat-ai-rideside.onrender.com/
 // @updateURL    https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/main/userscripts/krestiva-boaters.user.js
 // @downloadURL  https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/main/userscripts/krestiva-boaters.user.js
-// @version      1.8.0
+// @version      1.8.1
 // @description  BOATERS締切後の1回自動再読み込み・締切オッズ120点保存・連対率連携
 // @match        https://boaters-boatrace.com/race/*/*/*R*
 // @match        https://www.boaters-boatrace.com/race/*/*/*R*
@@ -95,7 +95,7 @@
     armDeadlineReload();
 
     var oddsScript = document.createElement('script');
-    oddsScript.src = 'https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/main/app/static/odds-bookmarklet.js?v=50';
+    oddsScript.src = 'https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/main/app/static/odds-bookmarklet.js?v=51';
     oddsScript.async = true;
     (document.head || document.documentElement).appendChild(oddsScript);
     return;
