@@ -2628,7 +2628,68 @@ body .wrap :is(button,input,select,textarea,[role="button"]):focus-visible{
  }
 }
 
-</style></head>
+</style>
+<style id="krestiva-racer-profile-contrast-fix-v4">
+/* Place the profile contrast rules in HEAD so the browser always applies them. */
+html body #racerProfileModal,
+html body #dashboardRacerProfile { color-scheme:light!important; }
+html body #racerProfileModal .racer-profile-panel,
+html body #dashboardRacerProfile .dashboard-racer-profile-panel {
+  background:#f7faff!important; color:#142b49!important;
+  border:1px solid #b8c9df!important; opacity:1!important; filter:none!important;
+}
+html body #racerProfileModal .racer-profile-head,
+html body #dashboardRacerProfile .dashboard-racer-profile-head {
+  background:#f7faff!important; color:#142b49!important;
+  border-bottom:1px solid #cbd8e8!important;
+}
+html body #racerProfileModal #racerProfileTitle,
+html body #racerProfileModal #racerProfileSub,
+html body #dashboardRacerProfile #dashboardRacerProfileTitle {
+  color:#142b49!important; -webkit-text-fill-color:#142b49!important;
+  opacity:1!important; text-shadow:none!important;
+}
+html body #racerProfileModal #racerProfileBody,
+html body #racerProfileModal #racerProfileHistory,
+html body #racerProfileModal #racerOfficialMeta,
+html body #dashboardRacerProfile #dashboardRacerProfileContent {
+  background:#f7faff!important; color:#243b59!important; opacity:1!important;
+}
+html body #racerProfileModal .racer-profile-stat,
+html body #dashboardRacerProfile .dashboard-racer-profile-stat {
+  background:#fff!important; border:1px solid #c7d5e6!important;
+  box-shadow:0 1px 3px rgba(20,43,73,.08)!important;
+  color:#142b49!important; opacity:1!important;
+}
+html body #racerProfileModal .racer-profile-stat small,
+html body #dashboardRacerProfile .dashboard-racer-profile-stat small {
+  color:#526782!important; -webkit-text-fill-color:#526782!important;
+  opacity:1!important; font-size:13px!important; font-weight:800!important;
+}
+html body #racerProfileModal .racer-profile-stat strong,
+html body #dashboardRacerProfile .dashboard-racer-profile-stat strong {
+  color:#142b49!important; -webkit-text-fill-color:#142b49!important;
+  opacity:1!important; font-size:21px!important; font-weight:900!important;
+}
+html body #racerProfileModal .racer-profile-note,
+html body #racerProfileModal .racer-profile-history,
+html body #racerProfileModal #racerProfileBody h3,
+html body #dashboardRacerProfile .dashboard-racer-profile-note {
+  color:#344b68!important; -webkit-text-fill-color:#344b68!important; opacity:1!important;
+}
+html body #racerProfileModal .racer-profile-close,
+html body #dashboardRacerProfile .dashboard-racer-profile-head button {
+  background:#e4edf8!important; color:#18314f!important;
+  -webkit-text-fill-color:#18314f!important; border:1px solid #a9bbd2!important;
+  opacity:1!important;
+}
+html body #racerProfileModal .racer-profile-source {
+  background:#eaf1f9!important; color:#2057a5!important;
+  -webkit-text-fill-color:#2057a5!important;
+}
+</style>
+
+</head>
 <body><div id="appBootOverlay" role="status" aria-live="polite"><div class="boot-card"><div class="boot-mark">KRESTIVA AI</div><div class="boot-spinner" aria-hidden="true"></div><div id="appBootMessage" class="boot-message">画面を準備しています。レース情報を読み込んでいます…</div></div></div><script>
 /* Independent startup failsafe: this runs before the main application script. */
 (function(){
@@ -8855,153 +8916,4 @@ body .wrap .ai-head-section-title h2{
 })();
 </script>
 
-<style id="krestiva-racer-profile-contrast-fix-v1">
-/* Racer profile modal: force readable foreground/background in the dark theme. */
-body .dashboard-racer-profile .dashboard-racer-profile-panel{
- background:#f7faff!important;color:#142b49!important;border:1px solid #b8c9df!important;
-}
-body .dashboard-racer-profile .dashboard-racer-profile-head{
- background:#f7faff!important;color:#142b49!important;border-bottom:1px solid #d6e0ed!important;
-}
-body .dashboard-racer-profile #dashboardRacerProfileTitle,
-body .dashboard-racer-profile .dashboard-racer-profile-head strong{
- color:#142b49!important;-webkit-text-fill-color:#142b49!important;opacity:1!important;
-}
-body .dashboard-racer-profile .dashboard-racer-profile-stat{
- background:#fff!important;border:1px solid #d4dfec!important;color:#142b49!important;
-}
-body .dashboard-racer-profile .dashboard-racer-profile-stat small{
- color:#526782!important;-webkit-text-fill-color:#526782!important;opacity:1!important;font-weight:750!important;
-}
-body .dashboard-racer-profile .dashboard-racer-profile-stat strong{
- color:#142b49!important;-webkit-text-fill-color:#142b49!important;opacity:1!important;font-weight:900!important;
-}
-body .dashboard-racer-profile #dashboardRacerProfileContent,
-body .dashboard-racer-profile #dashboardRacerProfileContent p,
-body .dashboard-racer-profile #dashboardRacerProfileContent h4,
-body .dashboard-racer-profile .dashboard-racer-profile-note{
- color:#344b68!important;-webkit-text-fill-color:#344b68!important;opacity:1!important;
-}
-body .dashboard-racer-profile .dashboard-racer-profile-table th,
-body .dashboard-racer-profile .dashboard-racer-profile-table td{
- color:#203653!important;-webkit-text-fill-color:#203653!important;border-color:#d4dfec!important;
-}
-body .dashboard-racer-profile .dashboard-racer-profile-table th{background:#eaf1f9!important}
-body .dashboard-racer-profile .dashboard-racer-profile-head button{
- background:#e7edf6!important;color:#18314f!important;border:1px solid #a9bbd2!important;
-}
-</style>
 
-
-<style id="krestiva-racer-profile-contrast-fix-v2">
-/* Fix the actual racerProfileModal (not the dashboard profile dialog). */
-html body #racerProfileModal .racer-profile-panel{
- background:#f7faff!important;color:#142b49!important;border:1px solid #b8c9df!important;
-}
-html body #racerProfileModal .racer-profile-head{
- background:#f7faff!important;border-bottom:1px solid #d6e0ed!important;
-}
-html body #racerProfileModal #racerProfileTitle{
- color:#142b49!important;-webkit-text-fill-color:#142b49!important;opacity:1!important;
-}
-html body #racerProfileModal #racerProfileSub{
- color:#526782!important;-webkit-text-fill-color:#526782!important;opacity:1!important;
-}
-html body #racerProfileModal .racer-profile-stat{
- background:#fff!important;border:1px solid #d4dfec!important;color:#142b49!important;
-}
-html body #racerProfileModal .racer-profile-stat small{
- color:#526782!important;-webkit-text-fill-color:#526782!important;opacity:1!important;font-weight:750!important;
-}
-html body #racerProfileModal .racer-profile-stat strong{
- color:#142b49!important;-webkit-text-fill-color:#142b49!important;opacity:1!important;font-weight:900!important;
-}
-html body #racerProfileModal .racer-profile-note,
-html body #racerProfileModal #racerProfileBody,
-html body #racerProfileModal #racerProfileBody p,
-html body #racerProfileModal #racerProfileBody h3{
- color:#344b68!important;-webkit-text-fill-color:#344b68!important;opacity:1!important;
-}
-html body #racerProfileModal .racer-profile-source{
- background:#eaf1f9!important;color:#2057a5!important;-webkit-text-fill-color:#2057a5!important;
-}
-html body #racerProfileModal .racer-profile-close{
- background:#e7edf6!important;color:#18314f!important;-webkit-text-fill-color:#18314f!important;border:1px solid #a9bbd2!important;
-}
-</style>
-
-</body></html>
-
-<style id="krestiva-racer-profile-contrast-fix-v3">
-/* Final high-contrast override for both racer profile dialogs on iPhone. */
-html body #racerProfileModal .racer-profile-panel,
-html body #dashboardRacerProfile .dashboard-racer-profile-panel {
-  background:#f7faff!important;
-  color:#142b49!important;
-  opacity:1!important;
-  filter:none!important;
-}
-html body #racerProfileModal .racer-profile-head,
-html body #dashboardRacerProfile .dashboard-racer-profile-head {
-  background:#f7faff!important;
-  color:#142b49!important;
-  border-bottom:1px solid #cbd8e8!important;
-  opacity:1!important;
-}
-html body #racerProfileModal #racerProfileTitle,
-html body #racerProfileModal #racerProfileSub,
-html body #dashboardRacerProfile #dashboardRacerProfileTitle {
-  color:#142b49!important;
-  -webkit-text-fill-color:#142b49!important;
-  opacity:1!important;
-  text-shadow:none!important;
-}
-html body #racerProfileModal #racerProfileBody,
-html body #racerProfileModal #racerProfileHistory,
-html body #racerProfileModal #racerOfficialMeta,
-html body #dashboardRacerProfile #dashboardRacerProfileContent {
-  background:#f7faff!important;
-  color:#243b59!important;
-  opacity:1!important;
-}
-html body #racerProfileModal .racer-profile-stat,
-html body #dashboardRacerProfile .dashboard-racer-profile-stat {
-  background:#ffffff!important;
-  border:1px solid #c7d5e6!important;
-  box-shadow:0 1px 3px rgba(20,43,73,.08)!important;
-  color:#142b49!important;
-  opacity:1!important;
-}
-html body #racerProfileModal .racer-profile-stat small,
-html body #dashboardRacerProfile .dashboard-racer-profile-stat small {
-  color:#526782!important;
-  -webkit-text-fill-color:#526782!important;
-  opacity:1!important;
-  font-size:13px!important;
-  font-weight:800!important;
-}
-html body #racerProfileModal .racer-profile-stat strong,
-html body #dashboardRacerProfile .dashboard-racer-profile-stat strong {
-  color:#142b49!important;
-  -webkit-text-fill-color:#142b49!important;
-  opacity:1!important;
-  font-size:21px!important;
-  font-weight:900!important;
-}
-html body #racerProfileModal .racer-profile-note,
-html body #racerProfileModal .racer-profile-history,
-html body #racerProfileModal #racerProfileBody h3,
-html body #dashboardRacerProfile .dashboard-racer-profile-note {
-  color:#344b68!important;
-  -webkit-text-fill-color:#344b68!important;
-  opacity:1!important;
-}
-html body #racerProfileModal .racer-profile-close,
-html body #dashboardRacerProfile .dashboard-racer-profile-head button {
-  background:#e4edf8!important;
-  color:#18314f!important;
-  -webkit-text-fill-color:#18314f!important;
-  border:1px solid #a9bbd2!important;
-  opacity:1!important;
-}
-</style>
