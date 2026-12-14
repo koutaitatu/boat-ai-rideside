@@ -705,6 +705,7 @@ async def stop_preview_monitor_worker():
 # The server-side BOATERS HTML fetch is attempted independently; Safari import remains the fallback.
 
 safari_odds_cache: dict[tuple[str, int, int], dict] = {}
+safari_odds_persistence_status: dict[tuple[str, int, int], dict] = {}
 # Reuse the same venue/day race schedule across consecutive 10m/5m Safari captures.
 _safari_venue_races_cache: dict[tuple[str, int], dict] = {}
 odds_watchlist: dict[tuple[str, int, int], dict] = {}
@@ -2368,6 +2369,18 @@ async def import_safari_result(request: Request):
 
 async def _persist_safari_odds_in_background(race_date, venue, race_no, snapshot_record, watch_to_save, save_history):
     """Enrich schedule metadata and persist an accepted Safari odds import after the HTTP response."""
+    status_key = (race_date, venue, race_no)
+    status = safari_odds_persistence_status.setdefault(status_key, {})
+    status.update({
+        "status": "saving",
+        "received_at": snapshot_record.get("fetched_at"),
+        "phase": snapshot_record.get("odds_phase", "live"),
+        "odds_count": snapshot_record.get("priced_ticket_count", 0),
+        "started_at": datetime.now(ZoneInfo("Asia/Tokyo")).isoformat(timespec="seconds"),
+        "snapshot_saved": False, "history_saved": False,
+        "watch_registered": watch_to_save is not None,
+        "error": None,
+    })
     # Schedule lookup is not on the user's upload-response critical path.
     if not snapshot_record.get("scheduled_deadline"):
         try:
@@ -2414,10 +2427,21 @@ async def _persist_safari_odds_in_background(race_date, venue, race_no, snapshot
             ["snapshot", "history"] if save_history else ["snapshot"]
         )
     )
+    outcomes = {}
     for label, result in zip(labels, results):
-        if isinstance(result, BaseException) or not result:
+        ok = not isinstance(result, BaseException) and bool(result)
+        outcomes[label] = ok
+        if not ok:
             logger.error("SAFARI_ODDS_BACKGROUND_PERSIST_FAILED task=%s venue=%s race=%s date=%s result=%s",
                          label, venue, race_no, race_date, str(result)[:240])
+    status.update({
+        "status": "saved" if outcomes.get("snapshot", False) and (not save_history or outcomes.get("history", False)) else "failed",
+        "snapshot_saved": outcomes.get("snapshot", False),
+        "history_saved": outcomes.get("history", False) if save_history else None,
+        "watch_registered": outcomes.get("watch", False) if watch_to_save is not None else False,
+        "completed_at": datetime.now(ZoneInfo("Asia/Tokyo")).isoformat(timespec="seconds"),
+        "error": None if outcomes.get("snapshot", False) and (not save_history or outcomes.get("history", False)) else "DBへの保存処理の一部が失敗しました。",
+    })
 
 
 def _compare_apify_odds_with_saved_prediction(race_date, venue, race_no, odds):
@@ -3678,6 +3702,13 @@ async def import_safari_odds(request: Request, background_tasks: BackgroundTasks
         and sorted(previous_phase_scratched or []) == scratched_boats
         and (not capture_target_minutes or previous_target == capture_target_minutes)
     )
+    # Report server receipt separately from the asynchronous database write.
+    safari_odds_persistence_status[key] = {
+        "status": "queued", "received_at": now, "phase": effective_phase,
+        "odds_count": len(clean_odds), "snapshot_saved": False,
+        "history_saved": False, "watch_registered": False,
+        "queued_at": now, "error": None,
+    }
     # FastAPI sends the response first, then runs these writes on the server.
     # This survives navigation/tab closure, but not a server process restart.
     background_tasks.add_task(
@@ -3693,6 +3724,37 @@ async def import_safari_odds(request: Request, background_tasks: BackgroundTasks
             "server_watch_interval_seconds": 300 if watch_to_save is not None else None,
             "snapshot_persisted": False, "history_persisted": False,
             "persistence": "queued_on_server"}
+
+@app.get("/api/odds/safari-persistence-status/{venue}/{race_no}")
+def safari_odds_persistence_status_endpoint(
+    venue: int,
+    race_no: int,
+    race_date: str = Query(..., pattern=r"^\\d{8}$"),
+):
+    """Report server receipt and DB persistence as separate states for the latest Safari import."""
+    if venue not in range(1, 25) or race_no not in range(1, 13):
+        raise HTTPException(status_code=422, detail="競艇場またはレース番号が正しくありません。")
+    try:
+        datetime.strptime(race_date, "%Y%m%d")
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail="日付が正しくありません。") from exc
+    key = (race_date, venue, race_no)
+    status = safari_odds_persistence_status.get(key)
+    if status:
+        return {"available": True, **status}
+    snapshot = provider.get_odds_snapshot(race_date, venue, race_no) if getattr(provider, "_db_available", False) else None
+    if snapshot:
+        phase = snapshot.get("odds_phase") or "live"
+        count = len(snapshot.get("closing_odds" if phase == "closing" else "live_odds") or snapshot.get("odds") or {})
+        return {
+            "available": True, "status": "saved", "received_at": snapshot.get("fetched_at"),
+            "phase": phase, "odds_count": count, "snapshot_saved": True,
+            "history_saved": None, "watch_registered": False,
+            "note": "DBに保存済みのスナップショットを確認しました（今回の受付処理の状態履歴はありません）。",
+        }
+    return {"available": False, "status": "not_received", "snapshot_saved": False,
+            "history_saved": False, "watch_registered": False, "odds_count": 0}
+
 
 
 @app.get("/api/odds/history/{venue}/{race_no}")
