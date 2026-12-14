@@ -772,8 +772,8 @@ body.venue-picker-open{overflow:hidden}
 .analysis-bar-meta{grid-column:2/4;margin-top:-7px;color:#718096;font-size:11px}
 .analysis-empty{font-size:13px;color:#718096;padding:8px 0}
 @media(min-width:720px){.analysis-chart-grid{grid-template-columns:1fr 1fr}.analysis-chart-card:first-child{grid-column:1/-1}}
-.settings-entry{display:flex;justify-content:flex-end;margin:8px 0 10px}
-.settings-entry button{display:inline-flex;align-items:center;gap:8px;border:1px solid #d7dfeb;background:#f5f7fb;color:#24436f;border-radius:12px;padding:9px 14px;font-weight:800}
+.settings-entry{display:flex;justify-content:flex-end;align-items:center;gap:8px;margin:8px 0 10px}
+.settings-entry button{display:inline-flex;align-items:center;gap:8px;border:1px solid #d7dfeb;background:#f5f7fb;color:#24436f;border-radius:12px;padding:9px 14px;font-weight:800}.settings-entry .home-shortcut{background:linear-gradient(180deg,#1b2e48,#14243a)!important;color:#e8f1ff!important;border-color:#48688e!important}
 .settings-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 .settings-field{padding:12px;border:1px solid #dce3ee;border-radius:12px;background:#f8fafc;min-width:0}
 .settings-field label{display:block;font-weight:800;margin-bottom:7px}
@@ -790,7 +790,7 @@ body.venue-picker-open{overflow:hidden}
 .brand-data-details{max-width:340px;margin:8px auto 0;border-top:1px solid rgba(232,199,125,.4);padding-top:8px}
 .brand-data-details summary{color:#f4d58b;font-weight:800;text-align:center}
 .settings-entry{margin:10px 0 8px}
-.settings-entry button{border-radius:14px;padding:10px 16px;font-size:14px}
+.settings-entry button{border-radius:14px;padding:10px 16px;font-size:14px}.settings-entry .home-shortcut{min-width:104px}
 .main-tabs{position:relative;top:auto;background:transparent;backdrop-filter:none;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;padding:8px 0 12px;margin-bottom:10px}
 .main-tab{display:flex;align-items:center;justify-content:center;gap:8px;min-height:48px;padding:10px 5px;border-radius:13px;font-size:14px;font-weight:800;letter-spacing:0;white-space:normal}
 .main-tab:before{font-size:18px;line-height:1}
@@ -3262,7 +3262,7 @@ html body #racerProfileModal .racer-profile-source {
 <path d="M90 300 C55 140 175 38 350 44 C470 48 550 82 630 120" fill="none" stroke="url(#gold)" stroke-width="4" opacity=".9"/><path d="M190 92 L290 92 L245 205 L390 92 L510 92 L350 230 L510 330 L390 330 L260 245 L205 330 L100 330 L235 200 Z" fill="url(#gold)" stroke="#fff0c3" stroke-width="3"/>
 <path d="M620 183 Q655 135 720 137 Q757 139 780 175 L758 205 L706 211 L666 232 L613 219 Z" fill="url(#gold)" stroke="#fff0c3" stroke-width="3"/><path d="M700 153 Q701 111 744 104 Q786 103 798 145 L788 185 L756 201 L720 184 Z" fill="url(#gold)" stroke="#fff5d9" stroke-width="3"/><path d="M723 121 Q754 106 782 136" fill="none" stroke="#fff9e8" stroke-width="5" stroke-linecap="round"/><path d="M656 201 L625 235 L592 239" fill="none" stroke="#c99a4e" stroke-width="15" stroke-linecap="round"/>
 <path d="M500 250 Q610 208 735 211 L900 235 L955 256 L913 278 Q790 304 655 292 L540 275 Z" fill="url(#silver)" stroke="#fff" stroke-width="5"/><path d="M538 251 Q680 222 850 247" fill="none" stroke="#fff" stroke-width="4"/><path d="M545 276 Q730 314 914 279" fill="none" stroke="#71859d" stroke-width="3"/><path d="M612 287 Q485 330 365 316 M642 300 Q530 355 410 348 M700 305 Q590 371 495 366" fill="none" stroke="url(#water)" stroke-width="9" stroke-linecap="round"/><path d="M575 227 Q540 200 520 219 M558 244 Q523 228 500 243" fill="none" stroke="#f6fbff" stroke-width="5" stroke-linecap="round"/><g fill="#fff"><circle cx="523" cy="198" r="4"/><circle cx="500" cy="214" r="3"/><circle cx="482" cy="235" r="2.5"/><circle cx="545" cy="205" r="2"/></g><path d="M90 385 H910" stroke="#b58a47" stroke-width="2" opacity=".65"/><text x="500" y="435" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-size="76" font-weight="bold" letter-spacing="8" fill="url(#gold)">KRESTIVA <tspan fill="#e7edf7">AI</tspan></text></svg></div><p class="muted">全国24場・全12R対応 / ボートレース予想支援</p><details class="brand-data-details"><summary>データについて</summary><div class="brand-data-body"><div class="status">当日データは非公式APIから取得します。更新遅延・欠損があるため、必ず公式情報と照合してください。</div><p class="muted">データ提供：<a href="https://boatraceopenapi.github.io/" target="_blank" rel="noopener">Boatrace Open API（非公式）</a></p><p class="muted">当地勝率・ボート2連率も出走表から取得。選手個人のコース別成績は別途取得が必要です。</p></div></details></div>
-<div class="settings-entry"><button type="button" onclick="switchMainTab('settings')" aria-label="設定を開く">⚙ 設定</button></div>
+<div class="settings-entry"><button type="button" class="home-shortcut" onclick="switchMainTab('home')" aria-label="ホームへ戻る">⌂ ホーム</button><button type="button" onclick="switchMainTab('settings')" aria-label="設定を開く">⚙ 設定</button></div>
 <nav class="main-tabs" aria-label="画面切り替え"><button type="button" class="main-tab active" data-tab="home" onclick="switchMainTab('home')">ホーム</button><button type="button" class="main-tab" data-tab="race" onclick="switchMainTab('race')">レース</button><button type="button" class="main-tab" data-tab="audit" onclick="switchMainTab('audit')">検証</button><button type="button" class="main-tab" data-tab="odds" onclick="switchMainTab('odds')">オッズ</button><button type="button" class="main-tab" data-tab="ai" onclick="switchMainTab('ai')">AI予想</button><button type="button" class="main-tab" data-tab="funds" onclick="switchMainTab(&quot;funds&quot;)">資金配分</button><button type="button" class="main-tab" data-tab="analysis" onclick="switchMainTab(&quot;analysis&quot;)">AI分析</button><button type="button" class="main-tab" data-tab="scenario" onclick="switchMainTab('scenario')">展開予想</button><button type="button" class="main-tab" data-tab="venueMode" onclick="switchMainTab('venueMode')">本場モード</button></nav>
 <section class="card" data-panel="settings" hidden>
 <div class="dashboard-hero"><h2>KRESTIVA AI 設定</h2><p>よく使う予算・オッズ条件を保存できます。この端末のSafariに保存されます。</p></div>
@@ -10078,72 +10078,6 @@ body .wrap .ai-head-section-title h2{
 }
 #fundBtRunButton.is-running:disabled{background:#1d4fae!important;box-shadow:0 0 0 3px rgba(80,145,255,.18)!important}
 </style>
-
-<!-- KRESTIVA AI original mascot: Kressun -->
-<style id="krestiva-kressun-v1">
-#kressun-dock{position:fixed;left:8px;right:0;bottom:calc(5px + env(safe-area-inset-bottom));height:76px;z-index:90;pointer-events:none;overflow:visible}
-#kressun-track{position:absolute;left:0;bottom:0;width:88px;height:66px;pointer-events:none}
-#kressun-walker{position:absolute;left:10px;bottom:0;width:76px;height:68px;pointer-events:auto;cursor:default;filter:drop-shadow(0 3px 5px #07152b66);animation:none!important;transform:none!important}
-#kressun-walker svg{width:100%;height:100%;overflow:visible}
-#kressun-walker .body,#kressun-walker .leg,#kressun-walker .tail{animation:none!important;transform:none!important}
-#kressun-walker.jumping{animation:none!important}
-#kressun-toggle{position:absolute;right:10px;bottom:8px;pointer-events:auto;border:1px solid #42658b;background:#102744eF;color:#eaf4ff;border-radius:18px;padding:5px 10px;font-size:11px;font-weight:800;box-shadow:0 2px 8px #0003}
-#kressun-toggle:focus-visible,#kressun-walker:focus-visible{outline:3px solid #ffd34e;outline-offset:3px}
-#kressun-dock.is-hidden #kressun-track{display:none}
-@keyframes kressun-walk{0%{transform:translateX(-80px)}100%{transform:translateX(calc(100vw + 90px))}}
-@keyframes kressun-bob{from{transform:translateY(0)}to{transform:translateY(-3px)}}
-@keyframes kressun-step{from{transform:rotate(-18deg)}to{transform:rotate(18deg)}}
-@keyframes kressun-tail{from{transform:rotate(-8deg)}to{transform:rotate(12deg)}}
-@keyframes kressun-jump{0%{transform:translate(0,0)}45%{transform:translate(0,-42px)}100%{transform:translate(0,0)}}
-@media(prefers-reduced-motion:reduce){#kressun-walker,#kressun-walker *{animation:none!important}#kressun-walker{left:12px}}
-@media(max-width:600px){#kressun-dock{height:66px}#kressun-track{height:58px;width:78px}#kressun-walker{left:0;width:70px;height:62px}#kressun-toggle{bottom:4px}}
-</style>
-<div id="kressun-dock" aria-label="KRESTIVA AI マスコット">
- <div id="kressun-track">
-  <button id="kressun-walker" type="button" aria-label="クレスンをジャンプさせる" title="タップするとジャンプ！">
-   <svg viewBox="0 0 120 100" role="img" aria-label="KRESTIVA AIのクレスン">
-    <g class="tail"><path d="M78 66 L99 54 L92 43 L115 30 L108 52 L118 58 L91 79 L78 73Z" fill="#ffd34e" stroke="#a56d18" stroke-width="2.2" stroke-linejoin="round"/><path d="M94 57l12-12" stroke="#fff0ae" stroke-width="2.5" stroke-linecap="round"/></g>
-    <g class="body">
-     <path d="M30 34 Q8 7 4 13 Q2 27 25 48Z" fill="#ffd34e" stroke="#a56d18" stroke-width="2.2"/>
-     <path d="M22 29 Q10 16 9 18 Q10 30 26 40Z" fill="#26324b"/>
-     <path d="M72 34 Q87 5 99 12 Q104 24 80 48Z" fill="#ffd34e" stroke="#a56d18" stroke-width="2.2"/>
-     <path d="M84 28 Q96 13 98 17 Q96 31 79 41Z" fill="#26324b"/>
-     <path d="M26 61 Q17 38 34 25 Q49 14 70 25 Q89 37 84 65 Q79 89 54 91 Q29 89 26 61Z" fill="#ffdc62" stroke="#a56d18" stroke-width="2.4"/>
-     <path d="M32 37 Q52 21 78 36 L75 45 Q52 34 31 47Z" fill="#173b70" stroke="#0d2448" stroke-width="2"/>
-     <path d="M43 29 Q59 21 74 29 L79 39 Q60 34 38 41Z" fill="#244e91" stroke="#f4c84d" stroke-width="2"/>
-     <path d="M52 28 Q63 22 72 28 L74 37 Q62 33 51 37Z" fill="#18365f"/>
-     <text x="63" y="35" text-anchor="middle" font-size="12" font-weight="900" fill="#ffd34e">K</text>
-     <ellipse cx="43" cy="54" rx="5.8" ry="8" fill="#38251d"/><ellipse cx="70" cy="54" rx="5.8" ry="8" fill="#38251d"/>
-     <ellipse cx="44.5" cy="51" rx="2" ry="2.5" fill="#fff"/><ellipse cx="71.5" cy="51" rx="2" ry="2.5" fill="#fff"/>
-     <path d="M54 64 Q61 70 67 62 Q69 75 59 77 Q50 75 54 64Z" fill="#e76a60"/>
-     <path d="M27 61l-8-4 3 9-7 4 12 1Z" fill="#e84d42"/>
-     <path d="M82 61l8-4-3 9 7 4-12 1Z" fill="#e84d42"/>
-     <path d="M29 76 Q55 87 82 74 L77 90 Q55 101 34 89Z" fill="#102e57" stroke="#091f3d" stroke-width="1.5"/>
-     <text x="56" y="87" text-anchor="middle" font-size="6.5" font-weight="900" fill="#fff">KRESTIVA AI</text>
-     <path d="M39 88l-4 8M72 88l5 8" stroke="#a56d18" stroke-width="5" stroke-linecap="round"/>
-    </g>
-   </svg>
-  </button>
- </div>
- <button id="kressun-toggle" type="button" aria-pressed="true">クレスンを隠す</button>
-</div>
-<script id="krestiva-kressun-v1-js">
-(function(){
- const dock=document.getElementById('kressun-dock');
- const walker=document.getElementById('kressun-walker');
- const toggle=document.getElementById('kressun-toggle');
- if(!dock||!walker||!toggle||dock.dataset.ready)return;
- dock.dataset.ready='1';
- walker.disabled=true;
- walker.setAttribute('aria-label','KRESTIVA AIのクレスン（固定表示）');
- walker.removeAttribute('title');
- toggle.addEventListener('click',()=>{
-  const hidden=dock.classList.toggle('is-hidden');
-  toggle.textContent=hidden?'クレスンを表示':'クレスンを隠す';
-  toggle.setAttribute('aria-pressed',String(!hidden));
- });
-})();
-</script>
 
 <script id="krestiva-deadline-drawer-usability-v2">
 (function(){
