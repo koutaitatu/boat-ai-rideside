@@ -3850,7 +3850,10 @@ function switchMainTab(name){
   if(name==="venueMode")syncVenueModePanel();
   if(name==="scenario")loadScenarioPrediction(false);
   if(name==="odds"){
+    // Always copy the current race selector into the Apify audit form when opening Odds.
+    syncApifyAuditSelection();
     syncApifyAuditRaceFields();
+    syncApifyAuditSelection();
     refreshBoatersConnectionStatus();
     safariConnectionStatusTimer=setInterval(()=>{if(document.querySelector('[data-panel="odds"]')?.hidden===false)refreshBoatersConnectionStatus();},15000);
     // Automatically load the Safari snapshot on tab entry, retrying briefly
@@ -5543,6 +5546,9 @@ function bindApifyAuditTokenPreference(){
 restoreApifyAuditToken();
 bindApifyAuditTokenPreference();
 async function runApifyAiAudit(){
+ // Refresh the target from the main race selector immediately before an audit.
+ syncApifyAuditSelection();
+ syncApifyAuditRaceFields();
  const button=document.getElementById('apifyAuditRunButton');
  const status=document.getElementById('apifyAuditStatus');
  const tokenNode=document.getElementById('apifyAuditToken');
