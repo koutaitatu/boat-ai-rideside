@@ -3743,6 +3743,16 @@ def odds_history_analysis(
             "date": race_date, "venue": f"{venue_no:02d}", "race_no": race_no,
             "snapshot_count": len(snapshots), "snapshots": snapshots,
             "t10_to_t5": t10_to_t5,
+            "torigami_snapshots": {
+                "t10": ({
+                    "captured_at": t10["captured_at"], "source": t10["source"],
+                    "odds_count": len(t10["odds"]), "odds": t10["odds"]
+                } if t10 else None),
+                "t5": ({
+                    "captured_at": t5["captured_at"], "source": t5["source"],
+                    "odds_count": len(t5["odds"]), "odds": t5["odds"]
+                } if t5 else None),
+            },
             "note": "保存された実測スナップショット間の比較です。T-10分とT-5分の両方がある場合は同一買い目の変化率も比較します。欠損オッズ・未取得時刻は補完していません。",
         }
     except HTTPException:
