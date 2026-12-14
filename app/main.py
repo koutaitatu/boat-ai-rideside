@@ -3143,14 +3143,15 @@ async def audit_apify_odds(request: Request):
     except ValueError as exc:
         raise HTTPException(status_code=422, detail="日付が正しくありません。") from exc
 
-    actor_id = os.getenv("APIFY_ACTOR_ID", "jpopendata~japan-boat-race").strip()
+    # Canonical Actor ID from https://apify.com/jpopendata/japan-boatrace.
+    # Do not use an overridden legacy ID: it points to a non-existent/different actor.
+    actor_id = "jpopendata~japan-boatrace"
+    # Keep this payload identical to the Actor documented single-race odds input.
     actor_input = {
         "mode": "odds",
         "date": f"{race_date[:4]}-{race_date[4:6]}-{race_date[6:]}",
         "stadium": f"{venue:02d}",
         "raceNo": race_no,
-        "maxItems": 1,
-        "maxApiRequests": 5,
     }
     try:
         import httpx
