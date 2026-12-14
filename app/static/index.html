@@ -3758,6 +3758,7 @@ try{
 const boats=document.getElementById('boats'), heads=document.getElementById('heads');
 const racerNumbers={};
 let oddsRefreshTimer=null;
+let raceDeadlineFinalCaptureRequested=false;
 let currentOfficialProgress=null;
 let oddsFetchInProgress=false;
 let currentOddsFresh=false;
@@ -4021,15 +4022,15 @@ function raceDeadlineMsFor(dateValue,venueValue,raceValue){
  const raw=String(item?.closed_at||'').trim();
  if(raw){
   let normalized=raw;
-  if(/^\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}/.test(normalized))normalized=normalized.replace(' ','T');
-  if(!/(Z|[+-]\\d{2}:?\\d{2})$/.test(normalized))normalized+='+09:00';
+  if(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}/.test(normalized))normalized=normalized.replace(' ','T');
+  if(!/(Z|[+-]\d{2}:?\d{2})$/.test(normalized))normalized+='+09:00';
   const parsed=Date.parse(normalized);
   if(Number.isFinite(parsed))return parsed;
  }
  const selectedDate=(document.getElementById('raceDate')?.value||localDateString()).replaceAll('-','');
  const selectedVenue=Number(document.getElementById('venue')?.value||0);
  const selectedRace=Number(document.getElementById('race')?.value||0);
- if(date===selectedDate&&venue===selectedVenue&&race===selectedRace&&Number.isFinite(Number(aiPreviewDeadlineMs)))return Number(aiPreviewDeadlineMs);
+ if(date===selectedDate&&venue===selectedVenue&&race===selectedRace&&aiPreviewDeadlineMs!=null&&Number.isFinite(Number(aiPreviewDeadlineMs)))return Number(aiPreviewDeadlineMs);
  return null;
 }
 function isSelectedRaceDeadlineReached(){
@@ -8089,8 +8090,9 @@ async function refreshFundOdds(){
      setFundOddsAutoStatus((closing||historical)
        ?(completedToday?'終了済みレース：公開結果を確認しました。検証・収支確認モードです。':'終了・過去レースの検証モード：締切時オッズの保存データは'+(closing?'確認できません':'未取得です')+'。')+'買い目に保存済みのオッズと金額は保持しています。取得状況 '+count+'/'+expectedCount+'点（'+coverage+'%）。投票には使用できません。'
        :'最新オッズ確認不可：買い目に保存済みのオッズは保持しています（検証用）。取得状況 '+count+'/'+expectedCount+'点（'+coverage+'%）。投票前はBOATERSの有効オッズを再取得してください。','warn');
+     if(closing||isFundRaceDeadlineReached())stopRaceOddsAutoRefresh(closing?'締切時オッズの配信を確認しました。自動取得・再取得を停止しました。':'締切時刻に到達したため、自動取得を停止しました。');
      if(count<expectedCount&&!closing&&!isFundRaceDeadlineReached())scheduleFundOddsRetry(count+'/'+expectedCount+'点取得');
-     else {fundOddsRetryCount=0;if(closing||isFundRaceDeadlineReached()){if(fundOddsRefreshTimer){clearInterval(fundOddsRefreshTimer);fundOddsRefreshTimer=null;}if(fundOddsRetryTimer){clearTimeout(fundOddsRetryTimer);fundOddsRetryTimer=null;}}}
+     else fundOddsRetryCount=0;
      return false;
    }
    if(usableClosing){
