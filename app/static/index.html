@@ -7877,9 +7877,20 @@ async function loadFundOddsSourceComparison(dateKey,venueValue,raceValue){
  fundSourceCompareRequestKey=requestKey;
  fundSourceCompareInProgress=true;
  try{
-  const response=await fetch('/api/odds/source-comparison/'+encodeURIComponent(venueValue)+'/'+encodeURIComponent(raceValue)+'?race_date='+encodeURIComponent(dateKey),{cache:'no-store'});
-  const data=await response.json();
-  if(!response.ok)throw new Error(data.detail||('HTTP '+response.status));
+  const url='/api/odds/source-comparison/'+encodeURIComponent(venueValue)+'/'+encodeURIComponent(raceValue)+'?race_date='+encodeURIComponent(dateKey);
+  let data=null;
+  // Safari import is acknowledged before its background DB write finishes.
+  // Retry an empty comparison briefly so the just-saved history can appear.
+  for(let attempt=0;attempt<4;attempt++){
+   const response=await fetch(url,{cache:'no-store'});
+   data=await response.json();
+   if(!response.ok)throw new Error(data.detail||('HTTP '+response.status));
+   if(fundSourceCompareRequestKey!==requestKey)return;
+   const apifyCount=Number(data.sources?.Apify?.capture_count)||0;
+   const boatersCount=Number(data.sources?.BOATERS?.capture_count)||0;
+   if(apifyCount>0||boatersCount>0||attempt===3)break;
+   await new Promise(resolve=>setTimeout(resolve,[700,1200,1800][attempt]));
+  }
   if(fundSourceCompareRequestKey!==requestKey)return;
   const apify=data.sources?.Apify||{};
   const boaters=data.sources?.BOATERS||{};
