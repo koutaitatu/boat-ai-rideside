@@ -5070,8 +5070,8 @@ def data_confidence_status():
 
 @app.get("/api/history/head-confidence")
 def head_confidence_history(
-    start_date: str = Query(..., pattern=r"^\\d{8}$"),
-    end_date: str = Query(..., pattern=r"^\\d{8}$"),
+    start_date: str = Query(..., pattern=r"^\d{8}$"),
+    end_date: str = Query(..., pattern=r"^\d{8}$"),
 ):
     """Read-only historical accuracy for saved first-head and selected head candidates."""
     try:
