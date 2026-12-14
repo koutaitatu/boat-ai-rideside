@@ -1272,6 +1272,62 @@ async def course_shadow_check(
         raise HTTPException(status_code=502, detail=f"レース診断データを作成できません: {type(exc).__name__}") from exc
 
 
+def _boaters_escape_snapshot_for_race(race):
+    """Load this exact race's saved BOATERS escape event; never substitute venue averages."""
+    race_date = str(getattr(race, "race_date", None) or "").replace("-", "").replace("/", "")
+    try:
+        venue = int(race.venue)
+    except (TypeError, ValueError):
+        return None, None
+    if not re.fullmatch(r"\d{8}", race_date) or venue not in range(1, 25):
+        return None, None
+    snapshot = _load_boaters_ai_snapshot(race_date, venue, race.race_no)
+    if not snapshot:
+        return None, None
+    event = next(
+        (item for item in (snapshot.get("events") or [])
+         if int(item.get("boat") or 0) == 1 and "逃げ" in str(item.get("method") or "")),
+        None,
+    )
+    return snapshot, event
+
+
+def _apply_boaters_escape_adjustment(ranking, escape_event):
+    """Apply a deliberately small, auditable score adjustment when both BOATERS values exist."""
+    rows = [dict(row) for row in ranking]
+    probability = average = None
+    if escape_event:
+        try:
+            probability = float(escape_event.get("probability"))
+            average = float(escape_event.get("venue_average"))
+            if not (0 <= probability <= 100 and 0 <= average <= 100):
+                probability = average = None
+        except (TypeError, ValueError):
+            probability = average = None
+    difference = probability - average if probability is not None and average is not None else None
+    adjustment = max(-0.06, min(0.06, difference * 0.0015)) if difference is not None else 0.0
+    for row in rows:
+        base_score = float(row.get("base_score", row.get("score", 0.5)))
+        row["base_score"] = round(base_score, 5)
+        row["boaters_adjustment"] = round(adjustment if int(row.get("boat", 0)) == 1 else 0.0, 5)
+        row["score"] = round(max(0.0, min(1.0, base_score + row["boaters_adjustment"])), 5)
+        row["score_percent"] = round(row["score"] * 100, 1)
+    rows.sort(key=lambda row: (-row["score"], row["boat"]))
+    return rows, {
+        "applied": difference is not None,
+        "boat": 1,
+        "escape_probability": probability,
+        "venue_average": average,
+        "difference_points": round(difference, 1) if difference is not None else None,
+        "score_adjustment": round(adjustment, 5),
+        "note": (
+            "BOATERS逃げ確率と場平均の差を1号艇の総合スコアに小幅反映（最大±6点）。"
+            if difference is not None else
+            "BOATERS逃げ確率または場平均が未取得のため補正なし。従来AIスコアを使用。"
+        ),
+    }
+
+
 @app.post("/api/rank")
 def rank(
     req: Race,
@@ -1279,7 +1335,9 @@ def rank(
     count: int = Query(default=2, ge=1, le=6),
 ):
     """Return the provisional ranking immediately; persist its audit record after responding."""
-    ranking = rank_boats(req.boats)
+    base_ranking = rank_boats(req.boats)
+    snapshot, escape_event = _boaters_escape_snapshot_for_race(req)
+    ranking, boaters_adjustment = _apply_boaters_escape_adjustment(base_ranking, escape_event)
     # Never break a complete score tie by lane number and present it as an AI pick.
     # A flat ranking means the submitted metrics contain no usable separation.
     has_signal = bool(ranking) and (ranking[0]["score"] != ranking[-1]["score"])
@@ -1318,6 +1376,7 @@ def rank(
     return {
         "boat_ranking": ranking,
         "scenario_probabilities": scenarios,
+        "boaters_escape_adjustment": boaters_adjustment,
         "recommended_heads": recommended_heads,
         "selection_limit": count,
         "data_coverage": coverage,
@@ -1590,7 +1649,9 @@ def get_boaters_ai_snapshot(venue: int, race_no: int, race_date: str):
 
 @app.post("/api/analyze")
 def analyze(req: AnalyzeRequest):
-    ranking = rank_boats(req.race.boats)
+    base_ranking = rank_boats(req.race.boats)
+    boaters_snapshot, boaters_escape_event = _boaters_escape_snapshot_for_race(req.race)
+    ranking, boaters_adjustment = _apply_boaters_escape_adjustment(base_ranking, boaters_escape_event)
     scenarios = estimate_race_scenarios(req.race.boats, ranking)
     candidates = candidate_tickets(req.heads)
     priced = priced_tickets(candidates, req.odds)
@@ -1671,21 +1732,6 @@ def analyze(req: AnalyzeRequest):
 
     # Use the actual BOATERS AI 展開予想 "1が逃げ" probability for this exact race.
     # Historical course win rate remains supplementary evidence, not a substitute.
-    boaters_snapshot = None
-    boaters_escape_event = None
-    race_date_key = str(req.race.race_date or "").replace("-", "").replace("/", "")
-    try:
-        venue_key = int(req.race.venue)
-    except (TypeError, ValueError):
-        venue_key = 0
-    if re.fullmatch(r"\d{8}", race_date_key) and venue_key in range(1, 25):
-        boaters_snapshot = _load_boaters_ai_snapshot(race_date_key, venue_key, req.race.race_no)
-    if boaters_snapshot:
-        boaters_escape_event = next(
-            (event for event in (boaters_snapshot.get("events") or [])
-             if int(event.get("boat") or 0) == 1 and "逃げ" in str(event.get("method") or "")),
-            None,
-        )
     boaters_escape_probability = (
         float(boaters_escape_event["probability"])
         if boaters_escape_event and boaters_escape_event.get("probability") is not None else None
@@ -1944,6 +1990,7 @@ def analyze(req: AnalyzeRequest):
         "combined_odds": total,
         "low_odds_stake_signal": stake_signal,
         "sashi_scenario": sashi_scenario,
+        "boaters_escape_adjustment": boaters_adjustment,
         "boaters_ai": ({"available": True, **boaters_snapshot} if boaters_snapshot else {
             "available": False,
             "note": "BOATERS AIデータは未保存です。公開・取得状況を確認してください。",
