@@ -4179,8 +4179,16 @@ def odds_source_comparison(
                 "first_complete": ({k:v for k,v in first.items() if k != "odds"} if first else None),
                 "latest_complete": ({k:v for k,v in latest.items() if k != "odds"} if latest else None),
             }
-        apify_latest = grouped["Apify"][-1] if grouped["Apify"] else None
-        boaters_latest = grouped["BOATERS"][-1] if grouped["BOATERS"] else None
+        race_day_iso = datetime.strptime(race_date, "%Y%m%d").date().isoformat()
+        # Keep the prior-night snapshot distinct from any same-day Apify refresh.
+        apify_night_items = [item for item in grouped["Apify"] if item["captured_at"][:10] < race_day_iso]
+        boaters_day_items = [item for item in grouped["BOATERS"] if item["captured_at"][:10] == race_day_iso]
+        apify_latest = apify_night_items[-1] if apify_night_items else None
+        boaters_latest = boaters_day_items[-1] if boaters_day_items else None
+        t10_items = [item for source_items in grouped.values() for item in source_items
+                     if item.get("target_minutes") == 10 and item["captured_at"][:10] == race_day_iso]
+        t5_items = [item for source_items in grouped.values() for item in source_items
+                    if item.get("target_minutes") == 5 and item["captured_at"][:10] == race_day_iso]
         comparison = None
         if apify_latest and boaters_latest:
             apify_odds, boaters_odds = apify_latest["odds"], boaters_latest["odds"]
@@ -4225,8 +4233,24 @@ def odds_source_comparison(
             "sources": result, "first_complete_source": winner,
             "first_capture_gap_seconds": delta_seconds,
             "latest_odds_comparison": comparison,
-            "comparison_basis": "同一レースでDBに保存された各取得元の最新完全スナップショット同士を買い目単位で比較。取得目標時刻とは区別。",
-            "note": "保存済みの実測履歴だけを比較します。受付のみでDB未保存のデータや取得記録がない取得元は比較に含めず、推測で補完しません。",
+            "checkpoints": {
+                "previous_night_apify": {
+                    "capture_count": len(apify_night_items),
+                    "latest": ({k:v for k,v in apify_latest.items() if k != "odds"} if apify_latest else None),
+                },
+                "same_day_boaters": {
+                    "capture_count": len(boaters_day_items),
+                    "latest": ({k:v for k,v in boaters_latest.items() if k != "odds"} if boaters_latest else None),
+                },
+                "t10": [{"source": source, "captured_at": item["captured_at"], "odds_count": item["odds_count"]}
+                        for source, items in grouped.items() for item in items
+                        if item.get("target_minutes") == 10 and item["captured_at"][:10] == race_day_iso],
+                "t5": [{"source": source, "captured_at": item["captured_at"], "odds_count": item["odds_count"]}
+                       for source, items in grouped.items() for item in items
+                       if item.get("target_minutes") == 5 and item["captured_at"][:10] == race_day_iso],
+            },
+            "comparison_basis": "前夜Apifyは対象日の00:00より前に保存された完全スナップショット、当日BOATERSは対象日内の最新完全スナップショット。T-10/T-5は保存済みのcapture_target_minutesで別集計。",
+            "note": "前夜Apifyがない場合は当日Apifyで代用しません。T-10/T-5は実際に保存された完全スナップショットのみを表示します。受付のみでDB未保存のデータは比較しません。",
         }
     except HTTPException:
         raise
