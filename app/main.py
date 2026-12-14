@@ -5060,6 +5060,12 @@ def fund_allocation_historical_backtest(
                        for method in ("flat", "break_even")}
                 for mode in ("current_first14", "ai_priority", "odds_adjusted")
             },
+            "weight_comparison": {
+                weight: {method: {"races": 0, "hits": 0, "stake": 0, "estimated_return": 0,
+                                  "profit": 0, "tragami": 0}
+                         for method in ("flat", "break_even")}
+                for weight in ("ai40_odds60", "ai50_odds50", "ai60_odds40")
+            },
             "point_comparison": {str(n): {"excluded": 0, "flat": {"races": 0, "hits": 0, "stake": 0, "estimated_return": 0, "profit": 0, "tragami": 0}, "break_even": {"races": 0, "hits": 0, "stake": 0, "estimated_return": 0, "profit": 0, "tragami": 0}} for n in (14, 18, 28)},
             "note": "保存済みAI予想・保存済みオッズ履歴・確定着順を使った参考試算です。払戻は保存オッズによる推定で、公式確定払戻ではありません。購入記録・通常オッズ・資金配分DBは変更しません。"
         }
@@ -5168,6 +5174,66 @@ def fund_allocation_historical_backtest(
                         "odds_adjusted": [x[0] for x in sorted(scored, key=lambda x: (-(x[1] / (x[2] ** 0.5)), x[0]))[:14]],
                     }
                     selections["current_first14"] = clean_tickets[:14]
+
+                    # Weight sweep: normalize AI ticket scores and inverse odds to
+                    # within-race percentile ranks before combining them. This keeps
+                    # unlike scales comparable and uses no result/outcome information.
+                    def _percentile_rank(values, higher_is_better=True):
+                        order = sorted(range(len(values)),
+                                       key=lambda i: values[i],
+                                       reverse=higher_is_better)
+                        ranks = [0.0] * len(values)
+                        if len(order) <= 1:
+                            return [1.0] * len(values)
+                        for pos, idx in enumerate(order):
+                            ranks[idx] = 1.0 - pos / (len(order) - 1)
+                        return ranks
+
+                    ai_ranks = _percentile_rank([x[1] for x in scored], True)
+                    odds_ranks = _percentile_rank([1.0 / x[2] for x in scored], True)
+                    for ai_weight, odds_weight, weight_key in (
+                        (0.40, 0.60, "ai40_odds60"),
+                        (0.50, 0.50, "ai50_odds50"),
+                        (0.60, 0.40, "ai60_odds40"),
+                    ):
+                        combined = [
+                            (scored[i][0], ai_weight * ai_ranks[i] + odds_weight * odds_ranks[i])
+                            for i in range(len(scored))
+                        ]
+                        selected = [x[0] for x in sorted(combined, key=lambda x: (-x[1], x[0]))[:14]]
+                        selected_hit = winning in selected and winning in odds_map
+                        each_units, remainder_units = divmod(budget // 100, 14)
+                        flat_alloc = {ticket: (each_units + (1 if i < remainder_units else 0)) * 100
+                                      for i, ticket in enumerate(selected)}
+                        flat_cost = sum(flat_alloc.values())
+                        flat_return = int(round(flat_alloc.get(winning, 0) * winning_odds)) if selected_hit else 0
+                        low, high = 0, budget * max(odds_map[t] for t in selected)
+                        be_alloc = {ticket: 100 for ticket in selected}
+                        while low <= high:
+                            target = (low + high) // 2
+                            candidate = {ticket: max(100, int((target / odds_map[ticket] + 99.999999) // 100) * 100)
+                                         for ticket in selected}
+                            if sum(candidate.values()) <= budget:
+                                be_alloc = candidate
+                                low = target + 1
+                            else:
+                                high = target - 1
+                        be_cost = sum(be_alloc.values())
+                        be_return = int(round(be_alloc.get(winning, 0) * winning_odds)) if selected_hit else 0
+                        for method, cost, returned in (
+                            ("flat", flat_cost, flat_return),
+                            ("break_even", be_cost, be_return),
+                        ):
+                            bucket = totals["weight_comparison"][weight_key][method]
+                            bucket["races"] += 1
+                            bucket["stake"] += cost
+                            bucket["estimated_return"] += returned
+                            bucket["profit"] += returned - cost
+                            if selected_hit:
+                                bucket["hits"] += 1
+                                if returned < cost:
+                                    bucket["tragami"] += 1
+
                     for mode, selected in selections.items():
                         selected_hit = winning in selected and winning in odds_map
                         each_units, remainder_units = divmod(budget // 100, 14)
@@ -5268,6 +5334,12 @@ def fund_allocation_historical_backtest(
                 bucket = mode_data[method]
                 bucket["roi"] = round(bucket["estimated_return"] / bucket["stake"] * 100, 2) if bucket["stake"] else None
                 bucket["tragami_rate"] = round(bucket["tragami"] / bucket["hits"] * 100, 2) if bucket["hits"] else None
+        for weight_data in totals["weight_comparison"].values():
+            for method in ("flat", "break_even"):
+                bucket = weight_data[method]
+                bucket["roi"] = round(bucket["estimated_return"] / bucket["stake"] * 100, 2) if bucket["stake"] else None
+                bucket["tragami_rate"] = round(bucket["tragami"] / bucket["hits"] * 100, 2) if bucket["hits"] else None
+        totals["weight_comparison_note"] = "AI艇スコアと逆オッズのレース内パーセンタイル順位を合成。AI40%:オッズ60%、AI50%:オッズ50%、AI60%:オッズ40%。同じ保存済み予想・オッズを使用し、確定着順は選定に使用しません。"
         totals["selection_comparison_note"] = "14点の選び方比較。AI優先は予想時の艇スコアを40:30:30（1着:2着:3着）で評価。オッズ調整は同スコアを√オッズで割った順位。現行先頭14点も併記。選定に確定着順は使用しません。"
         for count_data in totals["point_comparison"].values():
             for method in ("flat", "break_even"):
