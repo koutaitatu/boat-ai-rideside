@@ -5306,11 +5306,9 @@ async function loadOdds(skipHeadSelection=false){
           const fullOdds=monitor.odds&&typeof monitor.odds==='object'?monitor.odds:{};
           const fullOddsCount=Object.keys(fullOdds).filter(ticket=>/^([1-6])-([1-6])-([1-6])$/.test(ticket)&&Number.isFinite(Number(fullOdds[ticket]))&&Number(fullOdds[ticket])>0).length;
           const fullOddsFresh=monitor.freshness==='fresh'&&Number(monitor.age_seconds)<=180&&fullOddsCount===120;
-          if(fullOddsFresh&&data.odds_phase!=='closing'){
-            renderOddsBoard(fullOdds);
-            const boardInfo=document.getElementById('oddsBoardInfo');
-            if(boardInfo)boardInfo.textContent=currentOddsRaceLabel()+'｜BOATERS最新120点';
-          }
+          // Background-watch is status-only. It must never replace the selected
+          // source's odds: only an explicitly received BOATERS Userscript snapshot
+          // may supply BOATERS odds. In particular, do not overwrite Apify results.
           const attempt=monitor.last_attempt?'／自動更新最終試行 '+monitor.last_attempt:'／自動更新試行時刻なし';
           const success=monitor.last_success?'／自動更新最終成功 '+monitor.last_success:'／サーバー側の新規更新成功なし';
           const error=monitor.update_error||monitor.last_error;
