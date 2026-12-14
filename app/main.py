@@ -5948,20 +5948,49 @@ def fund_allocation_backtest_odds_diagnostics(
         "ticket_mismatch": {"label": "保存オッズと予想買い目が不一致", "count": 0, "samples": []},
         "covered": {"label": "予想買い目分のオッズあり", "count": 0, "samples": []},
     }
-    source_totals = {"snapshot_rows": len(snapshots), "apify_rows": len(audits),
-                     "apify_completed_120": 0, "apify_incomplete": 0, "apify_failed": 0}
+    race_keys = {
+        (str(race["race_date"]), str(race["venue_code"]).zfill(2), int(race["race_no"]))
+        for race in races
+    }
+    source_totals = {
+        "snapshot_rows": len(snapshots), "apify_rows": len(audits),
+        "apify_completed_120": 0, "apify_incomplete": 0, "apify_failed": 0,
+        "apify_races_matching_prediction_results": 0,
+        "apify_matching_completed_120": 0, "apify_matching_incomplete": 0,
+        "apify_matching_failed": 0,
+        "apify_unmatched_prediction_results": 0,
+        "apify_unmatched_completed_120": 0,
+    }
     for audit in audits:
         try:
             payload = json.loads(audit["payload_json"] or "{}")
         except (TypeError, ValueError):
             payload = {}
         odds = valid_odds_map(payload.get("odds") if isinstance(payload, dict) else None)
-        if audit["status"] == "completed" and len(odds) == 120:
+        complete_120 = audit["status"] == "completed" and len(odds) == 120
+        if complete_120:
             source_totals["apify_completed_120"] += 1
         elif audit["status"] == "failed":
             source_totals["apify_failed"] += 1
         else:
             source_totals["apify_incomplete"] += 1
+
+        audit_key = (
+            str(audit["race_date"]), str(audit["venue_code"]).zfill(2),
+            int(audit["race_no"]),
+        )
+        if audit_key in race_keys:
+            source_totals["apify_races_matching_prediction_results"] += 1
+            if complete_120:
+                source_totals["apify_matching_completed_120"] += 1
+            elif audit["status"] == "failed":
+                source_totals["apify_matching_failed"] += 1
+            else:
+                source_totals["apify_matching_incomplete"] += 1
+        else:
+            source_totals["apify_unmatched_prediction_results"] += 1
+            if complete_120:
+                source_totals["apify_unmatched_completed_120"] += 1
 
     for race in races:
         key = (str(race["race_date"]), str(race["venue_code"]).zfill(2), int(race["race_no"]))
