@@ -3124,6 +3124,46 @@ html body #racerProfileModal .racer-profile-source {
 }
 </style>
 
+
+<style id="krestiva-deadline-fixed-height-v7">
+/* Hard cap the open deadline strip height on small iPhone screens. */
+#krestivaDeadlineDock.open #krestivaDeadlinePanel{
+ display:grid!important;
+ box-sizing:border-box!important;
+ height:94px!important;min-height:94px!important;max-height:94px!important;
+ padding:7px 9px!important;
+ grid-template-columns:minmax(0,1fr) auto!important;
+ grid-template-rows:27px 39px!important;
+ gap:4px 7px!important;
+ overflow:hidden!important;
+}
+#krestivaDeadlineDock.open #krestivaDeadlinePanel .deadline-drawer-head{
+ height:27px!important;min-height:27px!important;max-height:27px!important;
+}
+#krestivaDeadlineDock.open #krestivaDeadlinePanel .deadline-drawer-race,
+#krestivaDeadlineDock.open #krestivaDeadlinePanel .deadline-drawer-time,
+#krestivaDeadlineDock.open #krestivaDeadlinePanel .deadline-drawer-left{
+ min-height:0!important;max-height:39px!important;
+}
+#krestivaDeadlineDock.open #krestivaDeadlinePanel .deadline-drawer-left{
+ padding:4px 6px!important;font-size:clamp(16px,4.4vw,20px)!important;
+}
+@media(max-width:420px){
+ #krestivaDeadlineDock.open #krestivaDeadlinePanel{
+  height:88px!important;min-height:88px!important;max-height:88px!important;
+  padding:6px 8px!important;grid-template-rows:25px 37px!important;gap:4px 6px!important;
+ }
+ #krestivaDeadlineDock.open #krestivaDeadlinePanel .deadline-drawer-head{
+  height:25px!important;min-height:25px!important;max-height:25px!important;
+ }
+ #krestivaDeadlineDock.open #krestivaDeadlinePanel .deadline-drawer-race,
+ #krestivaDeadlineDock.open #krestivaDeadlinePanel .deadline-drawer-time,
+ #krestivaDeadlineDock.open #krestivaDeadlinePanel .deadline-drawer-left{
+  max-height:37px!important;
+ }
+}
+</style>
+
 </head>
 <body><div id="appBootOverlay" role="status" aria-live="polite"><div class="boot-card"><div class="boot-mark">KRESTIVA AI</div><div class="boot-spinner" aria-hidden="true"></div><div id="appBootMessage" class="boot-message">画面を準備しています。レース情報を読み込んでいます…</div></div></div><script>
 /* Independent startup failsafe: this runs before the main application script. */
