@@ -3406,8 +3406,8 @@ html body #racerProfileModal .racer-profile-source {
 
 <label for="headMode">選択モード</label>
 <select id="headMode" onchange="changeHeadMode()" style="width:100%;padding:12px;border:1px solid #ccd5e2;border-radius:8px;font-size:15px">
-<option value="manual">手動選択（自分で選ぶ）</option>
-<option value="auto" selected>AI自動選定</option>
+<option value="manual" selected>手動選択（自分で選ぶ）</option>
+<option value="auto">AI自動選定</option>
 <option value="assist">AI選定＋手動調整</option>
 </select>
 <div id="aiCountWrap" style="margin-top:10px">
@@ -3418,7 +3418,7 @@ html body #racerProfileModal .racer-profile-source {
 </div>
 <p class="muted">AIは6艇の暫定スコアを比較し、指定した数の上位艇を提案します。手動モードでは自由に選択できます。</p>
 <div class="grid" id="heads"></div>
-<p class="muted" id="headStatus">AI自動選定モードです。上位2艇を選定します。</p>
+<p class="muted" id="headStatus">手動選択モードです。最新データを更新後、自分で頭候補を選んでください。</p>
 <div id="scenarioStatus" class="card" style="margin-top:12px;background:#f7f9fc"><strong>展開確率（AI参考推定）</strong><p class="muted">AI自動選定を実行すると、1号艇の逃げと2〜6号艇のまくりシナリオを表示します。</p></div>
 </div>
 <div class="card" id="racerPhotoSection" data-panel="ai"><h2>出走表・選手データ</h2><p class="muted">出走選手の写真・勝率・モーター・展示データ</p><div id="racerPhotoGrid" class="racer-photo-grid"><p class="muted">出走表を取得すると6艇を一覧表示します。</p></div></div>
@@ -5352,16 +5352,18 @@ async function selectRaceAndLoad(number,mode){
   if(targetNode) targetNode.scrollIntoView({behavior:'smooth',block:mode==='odds'?'center':'start'});
   const result=document.getElementById('result');
   if(mode==='ai'){
-    document.getElementById('headMode').value='auto';
-    result.textContent='レース情報を取得しています（最大75秒）。取得後にAI分析します…';
+    // Keep the user's default manual head-selection mode when opening AI predictions.
+    const headMode=document.getElementById('headMode');
+    if(headMode)headMode.value='manual';
+    syncHeadModeLabel();
+    result.textContent='レース情報を取得しています（最大75秒）。取得後に手動で頭候補を選べます。';
     const loaded=await loadLive(75000,true);
     if(!loaded){
-      document.getElementById('headStatus').textContent='データ未取得のためAI選定を停止しました。通信状態を確認して「当日データを取得」を再実行してください。';
+      document.getElementById('headStatus').textContent='データ未取得です。「当日データを取得・最新に更新」または頭候補横の更新ボタンを押してください。';
       result.scrollIntoView({behavior:'smooth',block:'start'});
       return;
     }
-    // Re-rank from the just-refreshed six-boat preview without a second upstream request.
-    await chooseAiHeads();
+    document.getElementById('headStatus').textContent='最新データを取得しました。手動で頭候補を選んでください。';
     result.scrollIntoView({behavior:'smooth',block:'start'});
     return;
   }
@@ -5445,7 +5447,7 @@ async function ensureRaceDataLoaded(forceRefresh=false){
  return true;
 }
 function syncHeadModeLabel(){
-  const mode=document.getElementById('headMode')?.value||'auto';
+  const mode=document.getElementById('headMode')?.value||'manual';
   const count=document.getElementById('aiCount')?.value||'2';
   const status=document.getElementById('headStatus');
   const checks=document.querySelectorAll('#heads input');
