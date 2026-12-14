@@ -3386,7 +3386,7 @@ html body #racerProfileModal .racer-profile-source {
   <span class="deadline-chevron">‹</span><span class="deadline-tab-label">締切</span><span class="deadline-tab-time" id="deadlineDrawerTabTime">--:--</span>
  </button>
 </div>
-<div class="ai-quick-nav" aria-label="AI予想内の操作"><button type="button" class="secondary" data-open-boaters-scenario>BOATERS連対率・展開 ↗</button><button type="button" class="secondary" onclick="document.getElementById('boatsSection').scrollIntoView({behavior:'smooth',block:'start'})">6艇データ</button><button type="button" class="secondary" onclick="document.getElementById('previewSection').scrollIntoView({behavior:'smooth',block:'start'})">展示・ST</button><button type="button" class="secondary" onclick="document.getElementById('predictionResultSection').scrollIntoView({behavior:'smooth',block:'start'})">予想結果</button><button type="button" class="secondary" onclick="openOfficialOddsPage()">BOATERSオッズを開く ↗</button><button type="button" class="secondary" id="aiQuickRefreshOddsButton" onclick="refreshOddsFromAiQuickNav()">最新オッズを反映</button><button type="button" class="ai-create-button" onclick="analyze()" style="flex:0 0 auto;min-height:40px;padding:9px 13px;white-space:nowrap">AI予想を作成</button><button type="button" class="secondary ai-memo-shortcut" onclick="openAiMemoShortcut()">▤ 買い目メモ</button></div><div class="ai-head-section-title" style="display:flex;align-items:center;justify-content:flex-start;gap:14px"><button type="button" class="ai-head-refresh" id="aiHeadManualRefresh" onclick="refreshAiHeadsManually()" aria-label="頭候補を手動で更新" title="最新データで再取得・再選定" style="order:0;flex:0 0 48px;margin:0">↻</button><h2 style="order:1;margin:0">頭候補の選び方</h2></div>
+<div class="ai-quick-nav" aria-label="AI予想内の操作"><button type="button" class="secondary" data-open-boaters-scenario>BOATERS連対率・展開 ↗</button><button type="button" class="secondary" onclick="document.getElementById('boatsSection').scrollIntoView({behavior:'smooth',block:'start'})">6艇データ</button><button type="button" class="secondary" onclick="document.getElementById('previewSection').scrollIntoView({behavior:'smooth',block:'start'})">展示・ST</button><button type="button" class="secondary" onclick="document.getElementById('predictionResultSection').scrollIntoView({behavior:'smooth',block:'start'})">予想結果</button><button type="button" class="secondary" onclick="openOfficialOddsPage()">BOATERSオッズを開く ↗</button><button type="button" class="secondary" id="aiQuickRefreshOddsButton" onclick="refreshOddsFromAiQuickNav()">最新オッズを反映</button><button type="button" class="ai-create-button" onclick="analyze()" style="flex:0 0 auto;min-height:40px;padding:9px 13px;white-space:nowrap">AI予想を作成</button><button type="button" class="secondary ai-memo-shortcut" onclick="openAiMemoShortcut()">▤ 買い目メモ</button></div><div class="ai-head-section-title" style="display:flex;align-items:center;justify-content:flex-start;gap:14px"><button type="button" class="ai-head-refresh" id="aiHeadManualRefresh" onclick="window.krestivaRefreshAiHeadsTap(event)" aria-label="頭候補を手動で更新" title="最新データで再取得・再選定" style="order:0;flex:0 0 48px;margin:0;position:relative;z-index:50;pointer-events:auto;touch-action:manipulation">↻</button><h2 style="order:1;margin:0">頭候補の選び方</h2></div>
 
 <label for="headMode">選択モード</label>
 <select id="headMode" onchange="changeHeadMode()" style="width:100%;padding:12px;border:1px solid #ccd5e2;border-radius:8px;font-size:15px">
@@ -10176,4 +10176,40 @@ body .wrap .ai-head-section-title h2{
  window.addEventListener('pageshow',keepDeadlineDrawerCollapsed);
 })();
 </script>
+<script id="krestiva-ai-head-refresh-tap-v2">
+(function(){
+  function bindHeadRefreshTap(){
+    const button=document.getElementById('aiHeadManualRefresh');
+    if(!button||button.dataset.tapBound==='1')return;
+    button.dataset.tapBound='1';
+    button.addEventListener('click',function(event){
+      event.preventDefault();
+      event.stopPropagation();
+      if(typeof window.refreshAiHeadsManually==='function'){
+        window.refreshAiHeadsManually();
+      }else{
+        const status=document.getElementById('headStatus');
+        if(status)status.textContent='更新機能を読み込めません。ページを再読み込みしてください。';
+      }
+    });
+  }
+  window.krestivaRefreshAiHeadsTap=function(event){
+    if(event){event.preventDefault();event.stopPropagation();}
+    const status=document.getElementById('headStatus');
+    if(status)status.textContent='最新データを再取得しています…';
+    bindHeadRefreshTap();
+    if(typeof window.refreshAiHeadsManually==='function')window.refreshAiHeadsManually();
+    else if(status)status.textContent='更新機能を読み込めません。ページを再読み込みしてください。';
+  };
+  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',bindHeadRefreshTap,{once:true});
+  else bindHeadRefreshTap();
+})();
+</script>
+<style id="krestiva-ai-head-refresh-tap-style-v2">
+body .wrap .ai-head-section-title{position:relative;z-index:5;pointer-events:auto}
+body .wrap .ai-head-section-title #aiHeadManualRefresh{
+ position:relative!important;z-index:50!important;pointer-events:auto!important;
+ touch-action:manipulation!important;-webkit-tap-highlight-color:rgba(75,140,255,.35)!important;
+}
+</style>
 </body></html>
