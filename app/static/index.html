@@ -6954,6 +6954,41 @@ async function loadMeetingResultsForCurrentRace(boats){
  }catch(_){return {available:false,racers:{},checked:true}}
 }
 
+function renderRaceRiskPanel(root,data){
+ const race=raceData(),boats=Array.isArray(race.boats)?race.boats:[];
+ const ranking=Array.isArray(data?.boat_ranking)?data.boat_ranking:[];
+ const coverage=data?.evidence_coverage||{};
+ const missingOdds=Number(data?.missing_odds_count??Math.max(0,Number(data?.candidate_count||0)-Number(data?.priced_ticket_count||0)));
+ const validTime=boats.filter(b=>b.exhibition_time!=null&&Number.isFinite(Number(b.exhibition_time))).length;
+ const validSt=boats.filter(b=>b.start_timing!=null&&Number.isFinite(Number(b.start_timing))).length;
+ const inside=data?.low_odds_stake_signal?.inside_escape||null;
+ const sashi=data?.sashi_scenario||null;
+ const headRank=ranking.length?Math.min(...ranking.map(x=>Number(x.rank??999)).filter(Number.isFinite)):null;
+ const reasons=[];
+ if(validTime<6)reasons.push('展示タイム '+validTime+'/6艇');
+ if(validSt<6)reasons.push('ST '+validSt+'/6艇');
+ if(missingOdds>0)reasons.push('未取得オッズ '+missingOdds+'点');
+ if(inside&&!inside.candidate)reasons.push('イン逃げ条件未達');
+ if(sashi?.candidate)reasons.push('差しシナリオあり');
+ if(headRank!=null&&headRank>2)reasons.push('頭候補の順位を要確認');
+ const dataComplete=validTime===6&&validSt===6&&missingOdds===0;
+ let level='判定保留',tone='pending',summary='必要データが揃っていないため、危険度を確定しません。';
+ if(dataComplete){
+  const signals=(inside&&!inside.candidate?1:0)+(sashi?.candidate?1:0)+(headRank!=null&&headRank>2?1:0);
+  if(signals>=2){level='高注意';tone='high';summary='展開上の注意サインが複数あります。無理な購入は避けてください。';}
+  else if(signals===1){level='注意';tone='medium';summary='注意サインがあります。頭候補と買い目を再確認してください。';}
+  else{level='低注意';tone='low';summary='取得済みデータ上の注意サインは少なめです。的中を保証する判定ではありません。';}
+ }
+ const panel=document.createElement('section');panel.className='head-evidence race-risk-panel';
+ panel.style.cssText='margin:12px 0;padding:14px;border:1px solid '+(tone==='high'?'#e4a1a1':tone==='medium'?'#e8cf8a':'#cbd5e1')+';border-radius:12px;background:var(--card-bg,rgba(127,127,127,.06))';
+ const heading=document.createElement('h3');heading.textContent='AIレース危険度判定';panel.append(heading);
+ const status=document.createElement('div');status.className='result-status '+(tone==='high'?'bad':tone==='low'?'good':'');status.textContent=level+'｜'+summary;panel.append(status);
+ const detail=document.createElement('p');detail.className='muted';detail.textContent='データ確認：展示 '+validTime+'/6艇・ST '+validSt+'/6艇・オッズ不足 '+missingOdds+'点';panel.append(detail);
+ const note=document.createElement('p');note.className='muted';note.textContent=reasons.length?'注意材料：'+reasons.join(' ／ '):'追加の注意材料は検出されていません。';
+ panel.append(note);
+ const disclaimer=document.createElement('small');disclaimer.className='muted';disclaimer.textContent='参考判定です。過去の検証で予測性能が確認された確率ではありません。データ不足時は判定保留とし、資金配分の可否を自動変更しません。';panel.append(disclaimer);
+ root.append(panel);
+}
 function renderExhibitionGraphic(root){
  const race=raceData(),boats=Array.isArray(race.boats)?race.boats:[];
  const panel=document.createElement('section');panel.className='head-evidence exhibition-graphic';
@@ -7039,6 +7074,8 @@ function renderAnalysis(data){
  const status=data.race_judgement?.status||'判定保留';
  const statusClass=status.includes('条件クリア')?'good':status.includes('見送り')?'bad':'';
  const statusBox=document.createElement('div');statusBox.className='result-status '+statusClass;statusBox.textContent=status+'：'+(data.race_judgement?.reason||'');root.append(statusBox);
+ // Render the AI race risk panel in the served app bundle, directly below the judgement banner.
+ try{renderRaceRiskPanel(root,data)}catch(error){console.warn('[KRESTIVA AI] race risk panel render failed',error);const fallback=document.createElement('section');fallback.className='head-evidence race-risk-panel';fallback.innerHTML='<h3>AIレース危険度判定</h3><p>表示処理でエラーが発生しました。詳細を確認してください。</p>';root.append(fallback);}
  const kpis=document.createElement('div');kpis.className='result-summary';
  const metrics=[['頭候補',(Array.isArray(data.heads)?data.heads:[]).map(x=>x+'号艇').join('・')||'—'],['買い目',(data.candidate_count??0)+'点'],['オッズ取得',(data.priced_ticket_count??0)+' / '+(data.candidate_count??0)+'点'],['合成オッズ',data.combined_odds==null?'算出不可':Number(data.combined_odds).toFixed(2)+'倍']];
  metrics.forEach(([label,value])=>{const box=document.createElement('div');box.className='result-kpi';box.innerHTML='<small>'+escHtml(label)+'</small><strong>'+escHtml(value)+'</strong>';kpis.append(box)});root.append(kpis);
