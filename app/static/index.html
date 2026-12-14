@@ -6980,8 +6980,8 @@ function renderRaceRiskPanel(root,data){
   else{level='低注意';tone='low';summary='取得済みデータ上の注意サインは少なめです。的中を保証する判定ではありません。';}
  }
  const panel=document.createElement('section');panel.className='head-evidence race-risk-panel';
- panel.style.cssText='margin:12px 0;padding:14px;border:1px solid '+(tone==='high'?'#e4a1a1':tone==='medium'?'#e8cf8a':'#cbd5e1')+';border-radius:12px;background:var(--card-bg,rgba(127,127,127,.06))';
- const heading=document.createElement('h3');heading.textContent='AIレース危険度判定';panel.append(heading);
+ panel.style.cssText='margin:6px 0 10px;padding:10px 12px;border:1px solid '+(tone==='high'?'#e4a1a1':tone==='medium'?'#e8cf8a':'#cbd5e1')+';border-radius:12px;background:var(--card-bg,rgba(127,127,127,.06))';
+ const heading=document.createElement('h3');heading.textContent='AIレース危険度判定';heading.style.margin='0 0 6px';panel.append(heading);
  const status=document.createElement('div');status.className='result-status '+(tone==='high'?'bad':tone==='low'?'good':'');status.textContent=level+'｜'+summary;panel.append(status);
  const detail=document.createElement('p');detail.className='muted';detail.textContent='データ確認：展示 '+validTime+'/6艇・ST '+validSt+'/6艇・オッズ不足 '+missingOdds+'点';panel.append(detail);
  const note=document.createElement('p');note.className='muted';note.textContent=reasons.length?'注意材料：'+reasons.join(' ／ '):'追加の注意材料は検出されていません。';
@@ -7071,11 +7071,12 @@ function renderAnalysis(data){
  lastRideSideFundData=data;
  try{localStorage.setItem(LAST_RIDE_SIDE_FUND_KEY,JSON.stringify(data));}catch(_savePredictionError){}
  const root=document.getElementById('result');root.className='result-view';root.innerHTML='';
+ // Render the AI race risk panel in the served app bundle, directly below the judgement banner.
+ try{renderRaceRiskPanel(root,data)}catch(error){console.warn('[KRESTIVA AI] race risk panel render failed',error);const fallback=document.createElement('section');fallback.className='head-evidence race-risk-panel';fallback.innerHTML='<h3>AIレース危険度判定</h3><p>表示処理でエラーが発生しました。詳細を確認してください。</p>';root.append(fallback);}
  const status=data.race_judgement?.status||'判定保留';
  const statusClass=status.includes('条件クリア')?'good':status.includes('見送り')?'bad':'';
  const statusBox=document.createElement('div');statusBox.className='result-status '+statusClass;statusBox.textContent=status+'：'+(data.race_judgement?.reason||'');root.append(statusBox);
- // Render the AI race risk panel in the served app bundle, directly below the judgement banner.
- try{renderRaceRiskPanel(root,data)}catch(error){console.warn('[KRESTIVA AI] race risk panel render failed',error);const fallback=document.createElement('section');fallback.className='head-evidence race-risk-panel';fallback.innerHTML='<h3>AIレース危険度判定</h3><p>表示処理でエラーが発生しました。詳細を確認してください。</p>';root.append(fallback);}
+
  const kpis=document.createElement('div');kpis.className='result-summary';
  const metrics=[['頭候補',(Array.isArray(data.heads)?data.heads:[]).map(x=>x+'号艇').join('・')||'—'],['買い目',(data.candidate_count??0)+'点'],['オッズ取得',(data.priced_ticket_count??0)+' / '+(data.candidate_count??0)+'点'],['合成オッズ',data.combined_odds==null?'算出不可':Number(data.combined_odds).toFixed(2)+'倍']];
  metrics.forEach(([label,value])=>{const box=document.createElement('div');box.className='result-kpi';box.innerHTML='<small>'+escHtml(label)+'</small><strong>'+escHtml(value)+'</strong>';kpis.append(box)});root.append(kpis);

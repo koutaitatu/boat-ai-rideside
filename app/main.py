@@ -2982,7 +2982,12 @@ async def start_apify_backtest_batch(
 @app.on_event("startup")
 async def start_apify_backtest_batch_worker():
     global _APIFY_BACKTEST_BATCH_TASK
-    # Run the first bounded batch automatically after deployment.
+    # Never spend Apify credits on an implicit deployment restart.
+    # Enable automatic batches only with an explicit Render environment flag.
+    auto_start = os.getenv("APIFY_BACKTEST_AUTO_START", "").strip().lower() in {"1", "true", "yes"}
+    if not auto_start:
+        logger.info("APIFY_BACKTEST_AUTO_START_DISABLED")
+        return
     if _APIFY_BACKTEST_BATCH_TASK is None or _APIFY_BACKTEST_BATCH_TASK.done():
         _APIFY_BACKTEST_BATCH_TASK = asyncio.create_task(_apify_backtest_batch_worker())
 
