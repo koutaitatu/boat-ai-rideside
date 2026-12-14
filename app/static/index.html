@@ -7105,8 +7105,10 @@ function renderRaceRiskPanel(root,data){
  const ranking=Array.isArray(data?.boat_ranking)?data.boat_ranking:[];
  const coverage=data?.evidence_coverage||{};
  const missingOdds=Number(data?.missing_odds_count??Math.max(0,Number(data?.candidate_count||0)-Number(data?.priced_ticket_count||0)));
- const validTime=boats.filter(b=>b.exhibition_time!=null&&Number.isFinite(Number(b.exhibition_time))).length;
- const validSt=boats.filter(b=>b.start_timing!=null&&Number.isFinite(Number(b.start_timing))).length;
+ const validTime=Number(coverage.exhibition??0);
+ const validSt=Number(coverage.start_timing??0);
+ const missingTimeBoats=Array.isArray(coverage.exhibition_missing_boats)?coverage.exhibition_missing_boats:[];
+ const missingStBoats=Array.isArray(coverage.start_timing_missing_boats)?coverage.start_timing_missing_boats:[];
  const inside=data?.low_odds_stake_signal?.inside_escape||null;
  const sashi=data?.sashi_scenario||null;
  const headRank=ranking.length?Math.min(...ranking.map(x=>Number(x.rank??999)).filter(Number.isFinite)):null;
@@ -7129,7 +7131,14 @@ function renderRaceRiskPanel(root,data){
  panel.style.cssText='margin:6px 0 10px;padding:10px 12px;border:1px solid '+(tone==='high'?'#e4a1a1':tone==='medium'?'#e8cf8a':'#cbd5e1')+';border-radius:12px;background:var(--card-bg,rgba(127,127,127,.06))';
  const heading=document.createElement('h3');heading.textContent='AIレース危険度判定';heading.style.margin='0 0 6px';panel.append(heading);
  const status=document.createElement('div');status.className='result-status '+(tone==='high'?'bad':tone==='low'?'good':'');status.textContent=level+'｜'+summary;panel.append(status);
- const detail=document.createElement('p');detail.className='muted';detail.textContent='データ確認：展示 '+validTime+'/6艇・ST '+validSt+'/6艇・オッズ不足 '+missingOdds+'点';panel.append(detail);
+ const detail=document.createElement('p');detail.className='muted';detail.textContent='有効データ確認：展示 '+validTime+'/6艇・有効ST '+validSt+'/6艇・オッズ不足 '+missingOdds+'点';panel.append(detail);
+ if(missingTimeBoats.length||missingStBoats.length){
+  const missing=document.createElement('p');missing.className='muted';
+  const parts=[];
+  if(missingTimeBoats.length)parts.push('展示未取得：'+missingTimeBoats.map(x=>x+'号艇').join('・'));
+  if(missingStBoats.length)parts.push('有効ST不足：'+missingStBoats.map(x=>x+'号艇').join('・'));
+  missing.textContent=parts.join(' ／ ');panel.append(missing);
+ }
  const note=document.createElement('p');note.className='muted';note.textContent=reasons.length?'注意材料：'+reasons.join(' ／ '):'追加の注意材料は検出されていません。';
  panel.append(note);
  const disclaimer=document.createElement('small');disclaimer.className='muted';disclaimer.textContent='参考判定です。過去の検証で予測性能が確認された確率ではありません。データ不足時は判定保留とし、資金配分の可否を自動変更しません。';panel.append(disclaimer);
