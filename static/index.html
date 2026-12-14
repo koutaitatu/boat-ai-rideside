@@ -6303,6 +6303,8 @@ function renderAnalysis(data){
  const status=data.race_judgement?.status||'判定保留';
  const statusClass=status.includes('条件クリア')?'good':status.includes('見送り')?'bad':'';
  const statusBox=document.createElement('div');statusBox.className='result-status '+statusClass;statusBox.textContent=status+'：'+(data.race_judgement?.reason||'');root.append(statusBox);
+ // Keep the risk panel immediately below the judgement banner so it is visible without scrolling.
+ try{renderRaceRiskPanel(root,data)}catch(error){console.warn('[KRESTIVA AI] race risk panel render failed',error);const fallback=document.createElement('section');fallback.className='head-evidence race-risk-panel';fallback.innerHTML='<h3>AIレース危険度判定</h3><p>表示処理でエラーが発生しました。詳細を確認してください。</p>';root.append(fallback);}
  const kpis=document.createElement('div');kpis.className='result-summary';
  const metrics=[['頭候補',(Array.isArray(data.heads)?data.heads:[]).map(x=>x+'号艇').join('・')||'—'],['買い目',(data.candidate_count??0)+'点'],['オッズ取得',(data.priced_ticket_count??0)+' / '+(data.candidate_count??0)+'点'],['合成オッズ',data.combined_odds==null?'算出不可':Number(data.combined_odds).toFixed(2)+'倍']];
  metrics.forEach(([label,value])=>{const box=document.createElement('div');box.className='result-kpi';box.innerHTML='<small>'+escHtml(label)+'</small><strong>'+escHtml(value)+'</strong>';kpis.append(box)});root.append(kpis);
@@ -6355,7 +6357,6 @@ function renderAnalysis(data){
  const memoButton=document.createElement('button');memoButton.type='button';memoButton.id='ridesideSelectedMemoButton';memoButton.textContent='選択した買い目をメモへ追加（'+selectedRideSideTickets.size+'点）';memoButton.disabled=selectedRideSideTickets.size===0;memoButton.onclick=()=>addAiPredictionToMemo(data,[...selectedRideSideTickets]);memoAction.append(memoButton);
  const memoHelp=document.createElement('small');memoHelp.id='ridesideSelectionHelp';memoHelp.textContent='買い目をタップして選択できます。選択した買い目だけを買い目メモ・資金配分へ引き継げます。';memoAction.append(memoHelp);root.append(memoAction);
  renderExhibitionGraphic(root);
- renderRaceRiskPanel(root,data);
  const boatersAi=data.boaters_ai;
  if(boatersAi?.available&&Array.isArray(boatersAi.events)&&boatersAi.events.length){
   const externalPanel=document.createElement('section');externalPanel.className='head-evidence';
