@@ -228,9 +228,13 @@ def test_boaters_escape_adjustment_rewards_above_average_and_penalizes_below():
     )
     assert above_meta["applied"] is True
     assert above_meta["score_adjustment"] == 0.03
-    assert above[0]["boat"] == 1
-    assert above[1]["score"] == 0.54
-    assert above[0]["base_score"] == 0.50
+    # Ranking is sorted by adjusted score: boat 2 remains ahead at 0.54,
+    # while boat 1 receives the +0.03 BOATERS escape adjustment (0.53).
+    assert above[0]["boat"] == 2
+    assert above[0]["score"] == 0.54
+    assert above[1]["boat"] == 1
+    assert above[1]["score"] == 0.53
+    assert above[1]["base_score"] == 0.50
 
     below, below_meta = main_module._apply_boaters_escape_adjustment(
         ranking, {"probability": 40, "venue_average": 60}
