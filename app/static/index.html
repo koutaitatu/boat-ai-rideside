@@ -9215,6 +9215,11 @@ body .wrap .ai-head-section-title h2{
  if(!button)return;
  const dateInput=document.getElementById('historicalApifyDate');
  if(dateInput&&typeof localDateString==='function')dateInput.value=localDateString();
+ // Keep the import token only for this Safari tab session: survives reloads, not a new session.
+ const tokenInput=document.getElementById('historicalApifyToken');
+ const TOKEN_SESSION_KEY='krestivaApifyImportTokenSessionV1';
+ try{if(tokenInput)tokenInput.value=sessionStorage.getItem(TOKEN_SESSION_KEY)||'';}catch(_){}
+ if(tokenInput)tokenInput.addEventListener('input',function(){try{if(tokenInput.value)sessionStorage.setItem(TOKEN_SESSION_KEY,tokenInput.value);else sessionStorage.removeItem(TOKEN_SESSION_KEY);}catch(_){}});
  const mainVenue=document.getElementById('venue')?.value||'';
  const mainRace=document.getElementById('race')?.value||'';
  const historicalVenue=document.getElementById('historicalApifyVenue');
@@ -9290,7 +9295,7 @@ body .wrap .ai-head-section-title h2{
    }
    throw new Error('取得結果の種類または対象日を確認できませんでした。表示・保存は行っていません。');
   }catch(error){status.textContent='取得できませんでした：\\n'+(error?.message||String(error))+'\\n入力した日付・場・レースはそのままです。';}
-  finally{tokenInput.value='';button.disabled=false;button.textContent='過去オッズを取得して表示';}
+  finally{if(tokenInput&&tokenInput.value){try{sessionStorage.setItem(TOKEN_SESSION_KEY,tokenInput.value);}catch(_){}}button.disabled=false;button.textContent='過去オッズを取得して表示';}
  });
 })();
 </script>
