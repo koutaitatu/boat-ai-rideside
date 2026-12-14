@@ -5038,7 +5038,7 @@ def fund_allocation_historical_backtest(
             db.row_factory = sqlite3.Row
             races = db.execute("""
                 SELECT p.race_date, p.venue_code, p.race_no, p.predicted_tickets_json,
-                       e.actual_order_json
+                       p.ranking_json, e.actual_order_json
                 FROM race_predictions p
                 JOIN race_evaluations e
                   ON e.race_date=p.race_date AND e.venue_code=p.venue_code AND e.race_no=p.race_no
@@ -5086,6 +5086,7 @@ def fund_allocation_historical_backtest(
             race_date, venue, race_no = row["race_date"], str(row["venue_code"]).zfill(2), int(row["race_no"])
             try:
                 tickets = json.loads(row["predicted_tickets_json"] or "[]")
+                ranking = json.loads(row["ranking_json"] or "[]")
                 actual = json.loads(row["actual_order_json"] or "[]")
             except (ValueError, TypeError):
                 totals["missing_result"] += 1
