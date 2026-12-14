@@ -433,14 +433,13 @@
         return response.json();
       }).then(function(result){
         if(!result.accepted)throw new Error("サーバーが受理しませんでした");
-        var queued=result.persistence_queued===true;
+        var receipt="サーバー受付済み";
+        var persistence=result.persistence_queued?"DB保存処理中":"保存状態確認待ち";
         var todayTokyo=new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Tokyo",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date()).replace(/-/g,"");
         var historical=String(payload.date)!==todayTokyo;
-        var watch=result.server_watch_registered?"独立フィード監視登録済み（約5分ごと）":(historical?"過去データ・自動監視対象外":"独立フィード監視未登録");
-        var phaseLabel=result.odds_phase==="closing"?"締切時オッズ":"通常オッズ";
-        badge.textContent="KRESTIVA AI："+count+"/120点受信・BOATERS画面取得済み（"+phaseLabel+"）／サーバー受付："+(queued?"保存キュー登録済み":"未確認")+"／DB保存："+(result.snapshot_persisted?"完了":queued?"サーバー処理中":"未確認")+"／サーバー監視："+watch+"。監視はBOATERS画面取得ではありません。";
-        if(!queued)throw new Error("サーバーの保存キューに登録されませんでした");
-        if(!result.server_watch_registered&&!historical)badge.style.background="#92400e";
+        var watch=result.server_watch_registered?"サーバー監視登録済み":(historical?"過去データ・自動監視対象外":"サーバー監視登録待ち");
+        badge.textContent="KRESTIVA AI："+count+"/120点・"+receipt+"・"+persistence+"・"+getOddsUpdateLabel(sourceDoc)+"・"+watch;
+        if(!result.persistence_queued)throw new Error("サーバー受付後の保存処理状態を確認できません。");
       });
     }
     var lastSentSignature="";
