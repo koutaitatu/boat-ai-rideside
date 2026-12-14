@@ -6067,7 +6067,20 @@ async function loadOddsSourceComparison(){
    const none=document.createElement('p');none.textContent='共通する買い目にオッズ変動はありません。';none.style.color='#475569';results.appendChild(none);
   }
   return true;
- }catch(error){if(status)status.textContent='照合に失敗しました：'+(error?.message||String(error));return false}
+ }catch(error){
+  let message=error?.message||String(error);
+  try{
+   const parsed=JSON.parse(message);
+   if(Array.isArray(parsed))message=parsed.map(item=>{
+    const loc=Array.isArray(item?.loc)?item.loc.filter(x=>x!=='query'&&x!=='path'&&x!=='body').join(' → '):'';
+    return (loc?loc+'：':'')+(item?.msg||JSON.stringify(item));
+   }).join(' ／ ');
+   else if(parsed&&typeof parsed==='object')message=parsed.detail||parsed.message||JSON.stringify(parsed);
+  }catch(_){}
+  if(message==='[object Object]')message='サーバーから詳細不明のエラーが返りました。Renderログを確認してください。';
+  if(status)status.textContent='照合に失敗しました：'+message;
+  return false;
+ }
  finally{if(button){button.disabled=false;button.textContent='夜間オッズとリアルタイムオッズを照合';}}
 }
 
