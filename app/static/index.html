@@ -4194,7 +4194,7 @@ async function loadHomeDashboard(force=false){
     const numerator=Math.max(0,Number(row.value)||0);
     const percent=denominator>0?Math.min(100,Math.max(0,numerator/denominator*100)):0;
     const count=document.createElement('span');
-    count.textContent=fmt(numerator)+' / '+fmt(denominator)+'件（'+percent.toFixed(1)+'%）';
+    count.textContent=fmt(numerator)+' / '+fmt(denominator)+'件　｜　'+percent.toFixed(1)+'%';
     head.append(label,count);
     const track=document.createElement('div');track.className='dashboard-progress-track';
     track.setAttribute('role','progressbar');
