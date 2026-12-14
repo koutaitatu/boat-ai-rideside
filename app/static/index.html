@@ -7427,7 +7427,7 @@ async function importRideSideToFunds(unifiedSelection=null){
  const headsToCheck=Array.isArray(d.heads)&&d.heads.length?d.heads:getHeads();
  if(!headsToCheck.length){alert('予想の頭候補が確認できません。AI予想を作り直してください。');return}
  try{
-   loadFundOddsSourceComparison(dateKey,venueValue,raceValue);\n const params=new URLSearchParams({race_date:dateKey});
+   const params=new URLSearchParams({race_date:dateKey});
    headsToCheck.forEach(h=>params.append('heads',String(h)));
    const venuePath=encodeURIComponent(Number(venueValue));
    const oddsResponse=await fetch('/api/odds/safari-import/'+venuePath+'/'+raceValue+'?'+params.toString(),{cache:'no-store'});
@@ -7891,7 +7891,7 @@ async function loadFundOddsSourceComparison(dateKey,venueValue,raceValue){
   }else if(data.first_complete_source){
    winner='現在の先着：'+data.first_complete_source+'。もう一方の完全データ待ちです。';
   }
-  panel.textContent='【同一レース・取得速度比較】\\n'+detail('Apify',apify.first_complete)+'\\n'+detail('BOATERS',boaters.first_complete)+'\\n'+winner+'\\n'+(data.comparison_basis||'')+'\\n※履歴に保存された取得時刻で比較。未取得データは推測しません。';
+  panel.textContent='【同一レース・取得速度比較】\n'+detail('Apify',apify.first_complete)+'\n'+detail('BOATERS',boaters.first_complete)+'\n'+winner+'\n'+(data.comparison_basis||'')+'\n※履歴に保存された取得時刻で比較。未取得データは推測しません。';
   panel.style.whiteSpace='pre-line';
  }catch(error){
   if(fundSourceCompareRequestKey===requestKey)panel.textContent='Apify／BOATERS速度比較：'+(error?.message||String(error));
