@@ -3433,7 +3433,7 @@ async function refreshVenueStatuses(){
   try{
     const response=await fetch('/api/venues/today?date='+requestedDate,{cache:'default',signal:controller.signal});
     let data={};try{data=await response.json()}catch(_){}
-    if(!response.ok)throw new Error(data.detail||('HTTP '+response.status));
+    if(!response.ok)throw new Error('HTTP '+response.status+'：'+(data.detail||'サーバーから詳細エラーが返りませんでした。'));
     if(requestedDate!==selectedRaceDate())return;
     if(!data.venues||typeof data.venues!=='object')throw new Error('開催情報の形式が正しくありません');
     venueStatusData=data.venues;
@@ -9289,7 +9289,7 @@ body .wrap .ai-head-section-title h2{
     return;
    }
    throw new Error('取得結果の種類または対象日を確認できませんでした。表示・保存は行っていません。');
-  }catch(error){status.textContent='取得できませんでした：'+(error?.message||String(error));}
+  }catch(error){status.textContent='取得できませんでした：\\n'+(error?.message||String(error))+'\\n入力した日付・場・レースはそのままです。';}
   finally{tokenInput.value='';button.disabled=false;button.textContent='過去オッズを取得して表示';}
  });
 })();
