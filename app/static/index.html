@@ -3758,7 +3758,7 @@ try{
 const boats=document.getElementById('boats'), heads=document.getElementById('heads');
 const racerNumbers={};
 let oddsRefreshTimer=null;
-let raceDeadlineFinalCaptureRequested=false;
+let raceDeadlineFinalCaptureKey='';
 let currentOfficialProgress=null;
 let oddsFetchInProgress=false;
 let currentOddsFresh=false;
@@ -4719,7 +4719,6 @@ function renderRaceDeadline(closedAt){
   if(Number.isNaN(deadline.getTime())){aiPreviewDeadlineMs=null;node.textContent='締切時刻：未取得';updateDeadlineDrawer('締切時刻を取得できていません','',false);return}
   aiPreviewDeadlineMs=deadline.getTime();
   const timeLabel=new Intl.DateTimeFormat('ja-JP',{timeZone:'Asia/Tokyo',hour:'2-digit',minute:'2-digit',hour12:false}).format(deadline);
-  raceDeadlineFinalCaptureRequested=false;
   const update=()=>{
     const remain=deadline.getTime()-Date.now();
     if(remain<=0){
@@ -4729,8 +4728,9 @@ function renderRaceDeadline(closedAt){
       if(typeof updateFundCombinedOdds==='function')updateFundCombinedOdds();
       syncVenueModePanel();
       stopRaceOddsAutoRefresh('締切時刻に到達しました。自動取得を停止し、締切時オッズの最終確認を行います。');
-      if(!raceDeadlineFinalCaptureRequested&&typeof refreshFundOdds==='function'){
-        raceDeadlineFinalCaptureRequested=true;
+      const finalCaptureKey=(document.getElementById('raceDate')?.value||'')+'-'+(document.getElementById('venue')?.value||'')+'-'+(document.getElementById('race')?.value||'');
+      if(raceDeadlineFinalCaptureKey!==finalCaptureKey&&typeof refreshFundOdds==='function'){
+        raceDeadlineFinalCaptureKey=finalCaptureKey;
         refreshFundOdds();
       }
       if(raceDeadlineTimer){clearInterval(raceDeadlineTimer);raceDeadlineTimer=null}
@@ -5833,7 +5833,6 @@ function openBoatersAiScenarioPage(){
     return;
   }
   const url='https://boaters-boatrace.com/race/'+slugMap[venue]+'/'+dateValue+'/'+raceNo+'R/data';
-  try{localStorage.setItem('krestivaBoatersReturnState',JSON.stringify({tab:'odds',date:dateValue,venue,race:raceNo,savedAt:Date.now()}));}catch(_){}
   const opened=window.open(url,'krestivaBoatersOddsTab');
   if(opened){try{opened.focus()}catch(_){}}
   else alert('BOATERS専用タブを開けませんでした。Safariのポップアップ設定を確認してください。');
