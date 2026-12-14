@@ -4103,7 +4103,7 @@ def odds_history_analysis(
 def odds_source_comparison(
     venue: int,
     race_no: int,
-    race_date: str = Query(..., pattern=r"^\\d{8}$"),
+    race_date: str = Query(..., pattern=r"^\d{8}$"),
 ):
     """Compare the latest complete persisted Apify and BOATERS 3T odds snapshots."""
     if venue not in range(1, 25) or race_no not in range(1, 13):
