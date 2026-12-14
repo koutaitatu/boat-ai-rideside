@@ -3802,6 +3802,94 @@ def odds_history_analysis(
         raise HTTPException(status_code=500, detail=f"オッズ推移の分析に失敗: {type(exc).__name__}") from exc
 
 
+@app.get("/api/odds/source-comparison/{venue}/{race_no}")
+def odds_source_comparison(
+    venue: int,
+    race_no: int,
+    race_date: str = Query(..., pattern=r"^\d{8}$"),
+):
+    """Compare the first complete persisted odds capture from Apify and BOATERS for one race."""
+    if venue not in range(1, 25) or race_no not in range(1, 13):
+        raise HTTPException(status_code=422, detail="競艇場またはレース番号が正しくありません。")
+    try:
+        datetime.strptime(race_date, "%Y%m%d")
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail="日付が正しくありません。") from exc
+    if not getattr(provider, "_db_available", False):
+        raise HTTPException(status_code=503, detail="履歴DBに接続できません。")
+    try:
+        with provider._db_connect() as db:
+            rows = db.execute("""
+                SELECT captured_at, source, payload_json
+                FROM race_odds_snapshot_history
+                WHERE race_date=? AND venue_code=? AND race_no=?
+                ORDER BY captured_at ASC, id ASC
+            """, (race_date, f"{venue:02d}", race_no)).fetchall()
+        grouped = {"Apify": [], "BOATERS": []}
+        for captured_at, source, payload_json in rows:
+            try:
+                payload = json.loads(payload_json or "{}")
+            except (TypeError, ValueError):
+                continue
+            source_text = " ".join(str(value or "") for value in (source, payload.get("source")))
+            if "apify" in source_text.lower():
+                source_key = "Apify"
+            elif "boaters" in source_text.lower() or "safari" in source_text.lower():
+                source_key = "BOATERS"
+            else:
+                continue
+            odds = payload.get("odds") or payload.get("live_odds") or payload.get("closing_odds") or {}
+            scratched = payload.get("scratched_boats") or payload.get("live_scratched_boats") or payload.get("closing_scratched_boats") or []
+            expected = 120 - sum(
+                1 for a in range(1, 7) for b in range(1, 7) if b != a
+                for c in range(1, 7) if c not in (a, b) and ({a, b, c} & set(scratched))
+            )
+            if not isinstance(odds, dict) or len(odds) != expected:
+                continue
+            try:
+                stamp = datetime.fromisoformat(str(captured_at).replace("Z", "+00:00"))
+                if stamp.tzinfo is None:
+                    stamp = stamp.replace(tzinfo=ZoneInfo("Asia/Tokyo"))
+                stamp = stamp.astimezone(ZoneInfo("Asia/Tokyo"))
+            except (TypeError, ValueError):
+                continue
+            grouped[source_key].append({
+                "captured_at": stamp.isoformat(timespec="seconds"),
+                "odds_count": len(odds),
+                "phase": str(payload.get("odds_phase") or "live"),
+                "target_minutes": payload.get("capture_target_minutes"),
+                "seconds_before_deadline": payload.get("seconds_before_deadline"),
+            })
+        result = {}
+        for source_key, items in grouped.items():
+            result[source_key] = {
+                "capture_count": len(items),
+                "first_complete": items[0] if items else None,
+                "latest_complete": items[-1] if items else None,
+            }
+        firsts = [
+            (source_key, datetime.fromisoformat(value["first_complete"]["captured_at"]))
+            for source_key, value in result.items() if value["first_complete"]
+        ]
+        firsts.sort(key=lambda item: item[1])
+        winner = firsts[0][0] if firsts else None
+        delta_seconds = None
+        if len(firsts) == 2:
+            delta_seconds = round(abs((firsts[1][1] - firsts[0][1]).total_seconds()), 1)
+        return {
+            "date": race_date, "venue": venue, "race_no": race_no,
+            "sources": result, "first_complete_source": winner,
+            "first_capture_gap_seconds": delta_seconds,
+            "comparison_basis": "同一レースでDBに保存された完全な3連単オッズの最初の取得時刻。T-10/T-5等の取得目標時刻とは区別。",
+            "note": "保存済みの実測履歴だけを比較します。取得記録がない取得元は未取得とし、推測で補完しません。"
+        }
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logger.exception("ODDS_SOURCE_COMPARISON_FAILED date=%s venue=%s race=%s", race_date, venue, race_no)
+        raise HTTPException(status_code=500, detail=f"取得元比較に失敗: {type(exc).__name__}") from exc
+
+
 @app.get("/api/odds/history/coverage")
 def odds_history_coverage(race_date: str = Query(..., pattern=r"^\d{8}$")):
     """Report immutable odds capture coverage for a date; no odds are inferred."""
