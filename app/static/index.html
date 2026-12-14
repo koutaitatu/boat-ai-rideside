@@ -737,6 +737,20 @@ body.venue-picker-open{overflow:hidden}
 #fundOddsTimePanel>div{min-width:0;overflow-wrap:anywhere}
 #fundCombinedOdds{font-size:clamp(14px,4vw,18px)!important;line-height:1.55!important}
 #fundOddsAutoStatus{font-size:13px;line-height:1.65;margin:8px 2px 12px!important;overflow-wrap:anywhere}
+#fundDeadlineSticky{
+ position:fixed!important;left:12px!important;right:72px!important;
+ bottom:calc(12px + env(safe-area-inset-bottom))!important;z-index:8400!important;
+ display:none;min-height:48px;padding:9px 12px!important;box-sizing:border-box;
+ border:1px solid #6b91c5!important;border-radius:14px!important;
+ background:linear-gradient(110deg,#173657,#10243b)!important;
+ color:#f1f6ff!important;box-shadow:0 5px 18px rgba(0,0,0,.35)!important;
+ text-align:left!important;font-size:13px!important;font-weight:850!important;
+ line-height:1.35!important;white-space:normal!important;
+}
+#fundDeadlineSticky strong{color:#ffd27b!important;font-size:16px!important}
+#fundDeadlineSticky.deadline-urgent{border-color:#d69b45!important}
+#fundDeadlineSticky.deadline-critical{border-color:#e36b6b!important;background:linear-gradient(110deg,#552b32,#321d2a)!important}
+#fundDeadlineSticky.deadline-closed{opacity:.8}
 #fundRows .fund-row{grid-template-columns:minmax(0,1.08fr) minmax(0,.82fr) minmax(0,.82fr) minmax(0,1.18fr) 28px!important;gap:6px!important;padding:9px 7px!important;margin:8px 0!important;border-radius:12px!important;align-items:end!important}
 #fundRows .fund-row label{font-size:11px!important;line-height:1.35!important;gap:5px!important}
 #fundRows .fund-row input{font-size:14px!important;min-height:40px!important;border-radius:8px!important;padding:8px 3px!important}
@@ -3387,6 +3401,7 @@ html body #racerProfileModal .racer-profile-source {
   <span class="deadline-chevron">‹</span><span class="deadline-tab-label">締切</span><span class="deadline-tab-time" id="deadlineDrawerTabTime">--:--</span>
  </button>
 </div>
+<button type="button" id="fundDeadlineSticky" aria-live="polite" onclick="toggleDeadlineDrawer(true)" style="display:none">締切時刻を確認中…</button>
 <div class="ai-quick-nav" aria-label="AI予想内の操作"><button type="button" class="secondary" data-open-boaters-scenario>BOATERS連対率・展開 ↗</button><button type="button" class="secondary" onclick="document.getElementById('boatsSection').scrollIntoView({behavior:'smooth',block:'start'})">6艇データ</button><button type="button" class="secondary" onclick="document.getElementById('previewSection').scrollIntoView({behavior:'smooth',block:'start'})">展示・ST</button><button type="button" class="secondary" onclick="document.getElementById('predictionResultSection').scrollIntoView({behavior:'smooth',block:'start'})">予想結果</button><button type="button" class="secondary" onclick="openOfficialOddsPage()">BOATERSオッズを開く ↗</button><button type="button" class="secondary" id="aiQuickRefreshOddsButton" onclick="refreshOddsFromAiQuickNav()">最新オッズを反映</button><button type="button" class="ai-create-button" onclick="analyze()" style="flex:0 0 auto;min-height:40px;padding:9px 13px;white-space:nowrap">AI予想を作成</button><button type="button" class="secondary ai-memo-shortcut" onclick="openAiMemoShortcut()">▤ 買い目メモ</button></div><div class="ai-head-section-title" style="display:flex;align-items:center;justify-content:flex-start;gap:14px"><button type="button" class="ai-head-refresh" id="aiHeadManualRefresh" onclick="window.krestivaRefreshAiHeadsTap(event)" aria-label="頭候補を手動で更新" title="最新データで再取得・再選定" style="order:0;flex:0 0 48px;margin:0;position:relative;z-index:50;pointer-events:auto;touch-action:manipulation">↻</button><h2 style="order:1;margin:0">頭候補の選び方</h2></div>
 
 <label for="headMode">選択モード</label>
@@ -4522,6 +4537,8 @@ function switchMainTab(name){
   const previousTab=switchMainTab.lastTab||null;
   document.querySelectorAll(".main-tab").forEach(button=>button.classList.toggle("active",button.dataset.tab===name));
   document.querySelectorAll("[data-panel]").forEach(panel=>{panel.hidden=panel.dataset.panel!==name});
+  const fundDeadlineSticky=document.getElementById('fundDeadlineSticky');
+  if(fundDeadlineSticky)fundDeadlineSticky.style.display=name==='funds'?'block':'none';
   if(oddsAutoRefreshTimer){clearInterval(oddsAutoRefreshTimer);oddsAutoRefreshTimer=null;}
   if(safariConnectionStatusTimer){clearInterval(safariConnectionStatusTimer);safariConnectionStatusTimer=null;}
   if(fundOddsRefreshTimer){clearInterval(fundOddsRefreshTimer);fundOddsRefreshTimer=null;}
@@ -4684,6 +4701,7 @@ function updateDeadlineDrawer(left,timeLabel,closed){
  const dock=document.getElementById('krestivaDeadlineDock');
  const tabTime=document.getElementById('deadlineDrawerTabTime');
  const toggle=document.getElementById('krestivaDeadlineToggle');
+ const fundSticky=document.getElementById('fundDeadlineSticky');
  if(!race||!time||!remain||!date)return;
  const venue=(document.getElementById('currentRaceVenue')?.textContent||'').trim();
  const raceDate=(document.getElementById('currentRaceDate')?.textContent||'').trim();
@@ -4703,6 +4721,13 @@ function updateDeadlineDrawer(left,timeLabel,closed){
   state=seconds<=300?'critical':seconds<=900?'urgent':'normal';
  }
  if(tabTime)tabTime.textContent=glance;
+ if(fundSticky){
+  fundSticky.innerHTML=closed
+   ?'締切済み｜'+(timeLabel?'締切 '+timeLabel:'')
+   :(timeLabel?'締切 '+timeLabel+'　':'締切時刻未取得　')+'<strong>'+(seconds===null?'残り --:--':glance)+'</strong>';
+  fundSticky.classList.remove('deadline-urgent','deadline-critical','deadline-closed');
+  if(state==='urgent'||state==='critical'||state==='closed')fundSticky.classList.add('deadline-'+state);
+ }
  if(dock){dock.classList.remove('deadline-urgent','deadline-critical','deadline-closed','deadline-unavailable');if(state!=='normal')dock.classList.add('deadline-'+state);}
  if(toggle)toggle.setAttribute('aria-label',closed?'締切済み':seconds===null?'締切時刻未取得':'締切まで '+glance);
 }
