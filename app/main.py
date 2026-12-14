@@ -5066,6 +5066,14 @@ def fund_allocation_historical_backtest(
                          for method in ("flat", "break_even")}
                 for weight in ("ai40_odds60", "ai50_odds50", "ai60_odds40")
             },
+            "head_axis_comparison": {
+                "top_ai_head_rideside14": {
+                    "flat": {"races": 0, "hits": 0, "head_hits": 0, "stake": 0,
+                             "estimated_return": 0, "profit": 0, "tragami": 0},
+                    "break_even": {"races": 0, "hits": 0, "head_hits": 0, "stake": 0,
+                                   "estimated_return": 0, "profit": 0, "tragami": 0}
+                }
+            },
             "point_comparison": {str(n): {"excluded": 0, "flat": {"races": 0, "hits": 0, "stake": 0, "estimated_return": 0, "profit": 0, "tragami": 0}, "break_even": {"races": 0, "hits": 0, "stake": 0, "estimated_return": 0, "profit": 0, "tragami": 0}} for n in (14, 18, 28)},
             "note": "保存済みAI予想・保存済みオッズ履歴・確定着順を使った参考試算です。払戻は保存オッズによる推定で、公式確定払戻ではありません。購入記録・通常オッズ・資金配分DBは変更しません。"
         }
@@ -5148,6 +5156,52 @@ def fund_allocation_historical_backtest(
             winning_odds = odds_map.get(winning)
             is_hit = winning in clean_tickets and winning_odds is not None
             _add_ticket_count_comparison(totals["point_comparison"], clean_tickets, odds_map, winning, budget)
+
+            # Head-axis RIDE SIDE experiment: lock the first-ranked prediction-time
+            # head, then generate its exact 14-ticket right-axis pattern.
+            # Actual result is used only after selection to score the backtest.
+            if isinstance(ranking_rows, list) and ranking_rows:
+                try:
+                    top_head = int(ranking_rows[0].get("boat"))
+                    axis_tickets = rideside_tickets(top_head)
+                except (AttributeError, TypeError, ValueError):
+                    axis_tickets = []
+                    top_head = None
+                if len(axis_tickets) == 14 and all(ticket in odds_map for ticket in axis_tickets):
+                    axis_hit = winning in axis_tickets
+                    axis_head_hit = bool(actual and int(actual[0]) == top_head)
+                    each_units, remainder_units = divmod(budget // 100, 14)
+                    axis_flat = {ticket: (each_units + (1 if i < remainder_units else 0)) * 100
+                                 for i, ticket in enumerate(axis_tickets)}
+                    axis_flat_cost = sum(axis_flat.values())
+                    axis_flat_return = int(round(axis_flat.get(winning, 0) * odds_map[winning])) if axis_hit else 0
+                    low, high = 0, budget * max(odds_map[t] for t in axis_tickets)
+                    axis_be = {ticket: 100 for ticket in axis_tickets}
+                    while low <= high:
+                        target = (low + high) // 2
+                        candidate = {ticket: max(100, int((target / odds_map[ticket] + 99.999999) // 100) * 100)
+                                     for ticket in axis_tickets}
+                        if sum(candidate.values()) <= budget:
+                            axis_be = candidate
+                            low = target + 1
+                        else:
+                            high = target - 1
+                    axis_be_cost = sum(axis_be.values())
+                    axis_be_return = int(round(axis_be.get(winning, 0) * odds_map[winning])) if axis_hit else 0
+                    for method, cost, returned in (
+                        ("flat", axis_flat_cost, axis_flat_return),
+                        ("break_even", axis_be_cost, axis_be_return),
+                    ):
+                        bucket = totals["head_axis_comparison"]["top_ai_head_rideside14"][method]
+                        bucket["races"] += 1
+                        bucket["stake"] += cost
+                        bucket["estimated_return"] += returned
+                        bucket["profit"] += returned - cost
+                        bucket["head_hits"] += int(axis_head_hit)
+                        if axis_hit:
+                            bucket["hits"] += 1
+                            if returned < cost:
+                                bucket["tragami"] += 1
 
             # Selection experiment: compare the same 14-ticket budget using only
             # prediction-time boat scores and the captured odds (never race results).
@@ -5334,6 +5388,13 @@ def fund_allocation_historical_backtest(
                 bucket = mode_data[method]
                 bucket["roi"] = round(bucket["estimated_return"] / bucket["stake"] * 100, 2) if bucket["stake"] else None
                 bucket["tragami_rate"] = round(bucket["tragami"] / bucket["hits"] * 100, 2) if bucket["hits"] else None
+        for axis_data in totals["head_axis_comparison"].values():
+            for method in ("flat", "break_even"):
+                bucket = axis_data[method]
+                bucket["roi"] = round(bucket["estimated_return"] / bucket["stake"] * 100, 2) if bucket["stake"] else None
+                bucket["tragami_rate"] = round(bucket["tragami"] / bucket["hits"] * 100, 2) if bucket["hits"] else None
+                bucket["head_hit_rate"] = round(bucket["head_hits"] / bucket["races"] * 100, 2) if bucket["races"] else None
+        totals["head_axis_comparison_note"] = "予想ランキング1位の艇を1着固定し、app/rideside.pyのRIDE SIDE右隣2艇軸14点を生成。2着・3着の組合せはRIDE SIDE規則に従います。オッズが14点すべて揃ったレースのみ対象。確定着順は買い目選定に使いません。"
         for weight_data in totals["weight_comparison"].values():
             for method in ("flat", "break_even"):
                 bucket = weight_data[method]
