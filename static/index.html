@@ -3169,6 +3169,7 @@ function setVenueFilter(filter){
 })();
 function updateVenueLabel(){
   const code=Number(document.getElementById('venue').value);
+  if(typeof syncApifyAuditSelection==='function')syncApifyAuditSelection();
   persistSelectedRaceState();
   const label=String(code).padStart(2,'0')+'｜'+(venueNames[code]||'');
   document.getElementById('venueLabel').textContent='選択中：'+label;
@@ -3299,7 +3300,7 @@ function restoreSelectedRaceState(){try{const state=JSON.parse(localStorage.getI
 function localDateString(offsetDays=0){const d=new Date();d.setDate(d.getDate()+offsetDays);return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')}
 function selectedRaceDate(){return (document.getElementById('raceDate')?.value||localDateString()).replaceAll('-','')}
 function setRaceDate(offsetDays){document.getElementById('raceDate').value=localDateString(offsetDays);onRaceDateChange()}
-function onRaceDateChange(){const v=document.getElementById('raceDate').value;persistSelectedRaceState();document.getElementById('dailyRaceTitle').textContent=v===localDateString()?'本日のレース一覧':v===localDateString(-1)?'前日のレース一覧':v+'のレース一覧';updateCurrentRaceBanner();racePage=1;refreshRaceData()}
+function onRaceDateChange(){const v=document.getElementById('raceDate').value;if(typeof syncApifyAuditSelection==='function')syncApifyAuditSelection();persistSelectedRaceState();document.getElementById('dailyRaceTitle').textContent=v===localDateString()?'本日のレース一覧':v===localDateString(-1)?'前日のレース一覧':v+'のレース一覧';updateCurrentRaceBanner();racePage=1;refreshRaceData()}
 async function refreshRaceData(){await loadVenueRaces()}
 let venueRefreshTimer=null;
 let venueRefreshInFlight=false;
@@ -4027,6 +4028,7 @@ function updateCurrentRaceBanner(){
 }
 function selectRace(number){
   const raceNo=Math.max(1,Math.min(12,Number(number)||1));
+  if(typeof syncApifyAuditSelection==='function')syncApifyAuditSelection();
   document.getElementById('race').value=String(raceNo);
   persistSelectedRaceState();
   document.querySelectorAll('.race-tab').forEach(btn=>btn.classList.toggle('active',Number(btn.dataset.race)===raceNo));
@@ -8517,6 +8519,7 @@ function applyStartupHandoff(){
  updateCurrentRaceBanner();
  renderOddsMemo();
  persistSelectedRaceState();
+ if(typeof syncApifyAuditSelection==='function')syncApifyAuditSelection();
 }
 if(hasStartupRace)applyStartupHandoff();
 const officialKEndDefault=new Date();officialKEndDefault.setDate(officialKEndDefault.getDate()-1);
