@@ -5164,6 +5164,27 @@ async function loadOddsMovement(){
  finally{if(button){button.disabled=false;button.textContent='選択中レースのオッズ推移を分析';}}
 }
 
+function readRaceOddsSnapshot(key){
+ try{
+  const all=JSON.parse(localStorage.getItem('krestivaRaceOddsSnapshots')||'{}');
+  const item=all&&typeof all==='object'?all[key]:null;
+  if(!item||!item.odds||typeof item.odds!=='object')return null;
+  const count=Object.keys(item.odds).filter(ticket=>/^([1-6])-([1-6])-([1-6])$/.test(ticket)&&new Set(ticket.split('-')).size===3&&Number.isFinite(Number(item.odds[ticket]))&&Number(item.odds[ticket])>=1).length;
+  return count===120?item:null;
+ }catch(_){return null}
+}
+function saveRaceOddsSnapshot(key,data){
+ try{
+  const odds=data.all_odds||data.odds||{};
+  const count=Object.keys(odds).filter(ticket=>/^([1-6])-([1-6])-([1-6])$/.test(ticket)&&new Set(ticket.split('-')).size===3&&Number.isFinite(Number(odds[ticket]))&&Number(odds[ticket])>=1).length;
+  if(count!==120)return;
+  const all=JSON.parse(localStorage.getItem('krestivaRaceOddsSnapshots')||'{}');
+  all[key]={odds,source:data.source||'取得元不明',captured_at:data.captured_at||data.fetched_at||new Date().toISOString(),saved_at:new Date().toISOString()};
+  const keys=Object.keys(all);
+  keys.slice(0,Math.max(0,keys.length-48)).forEach(k=>delete all[k]);
+  localStorage.setItem('krestivaRaceOddsSnapshots',JSON.stringify(all));
+ }catch(_){}
+}
 async function loadOdds(skipHeadSelection=false){
   if(oddsFetchInProgress) return false;
   const status=document.getElementById('oddsStatus');
@@ -5220,6 +5241,11 @@ async function loadOdds(skipHeadSelection=false){
       // Fresh BOATERS Userscript data wins; Apify is not called in this mode.
       data=bridgeData;currentOddsFresh=!closingOdds;currentOddsCapturedAt=bridgeData.captured_at||bridgeData.fetched_at||null;
       setOddsCapturedAt(currentOddsCapturedAt,closingOdds?'締切時オッズ':'BOATERS Userscript');
+    }else if(!isHistoricalOdds&&aiPreviewDeadlineMs&&Date.now()>=aiPreviewDeadlineMs){
+      const saved=readRaceOddsSnapshot(currentOddsRaceKey());
+      if(!saved)throw new Error('このレースは締切済みです。締切前に取得した120点の保存データがありません。');
+      data={all_odds:saved.odds,odds:saved.odds,priced_ticket_count:120,candidate_count:120,missing_odds_count:0,freshness:'closing',fetched_at:saved.captured_at,captured_at:saved.captured_at,source:saved.source,odds_phase:'closing',warning:'締切後の保存済みスナップショットです。検証専用で投票・資金配分には使用できません。'};
+      currentOddsFresh=false;currentOddsCapturedAt=saved.captured_at;setOddsCapturedAt(saved.captured_at,'締切後・保存データ／検証専用');
     }else if(!isHistoricalOdds){
       // No fresh BOATERS Userscript snapshot: never navigate to BOATERS or scrape it server-side.
       oddsStage='Apify自動取得';
@@ -5235,6 +5261,8 @@ async function loadOdds(skipHeadSelection=false){
     }else{
       throw new Error(bridgeData.warning||'過去日の保存済みオッズがありません。');
     }
+    // Keep a per-race 120-point snapshot so returning to AI after deadline does not erase it.
+    if(data.freshness!=='closing'&&data.freshness!=='historical')saveRaceOddsSnapshot(currentOddsRaceKey(),data);
     // Render all 120 combinations separately from the selected RIDE SIDE tickets.
     renderOddsBoard(data.all_odds||data.odds||{});
     const lines=Object.entries(data.odds||{}).map(([ticket,odd])=>ticket+'='+odd);
