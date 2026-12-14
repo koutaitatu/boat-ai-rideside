@@ -4103,9 +4103,9 @@ def odds_history_analysis(
 def odds_source_comparison(
     venue: int,
     race_no: int,
-    race_date: str = Query(..., pattern=r"^\d{8}$"),
+    race_date: str = Query(..., pattern=r"^\\d{8}$"),
 ):
-    """Compare the first complete persisted odds capture from Apify and BOATERS for one race."""
+    """Compare the latest complete persisted Apify and BOATERS 3T odds snapshots."""
     if venue not in range(1, 25) or race_no not in range(1, 13):
         raise HTTPException(status_code=422, detail="競艇場またはレース番号が正しくありません。")
     try:
@@ -4141,7 +4141,19 @@ def odds_source_comparison(
                 1 for a in range(1, 7) for b in range(1, 7) if b != a
                 for c in range(1, 7) if c not in (a, b) and ({a, b, c} & set(scratched))
             )
-            if not isinstance(odds, dict) or len(odds) != expected:
+            if not isinstance(odds, dict):
+                continue
+            clean = {}
+            for ticket, value in odds.items():
+                if not re.fullmatch(r"[1-6]-[1-6]-[1-6]", str(ticket)):
+                    continue
+                try:
+                    odd = float(value)
+                except (TypeError, ValueError):
+                    continue
+                if len(set(str(ticket).split("-"))) == 3 and 1 <= odd < float("inf"):
+                    clean[str(ticket)] = odd
+            if len(clean) != expected:
                 continue
             try:
                 stamp = datetime.fromisoformat(str(captured_at).replace("Z", "+00:00"))
@@ -4152,17 +4164,54 @@ def odds_source_comparison(
                 continue
             grouped[source_key].append({
                 "captured_at": stamp.isoformat(timespec="seconds"),
-                "odds_count": len(odds),
+                "odds_count": len(clean),
                 "phase": str(payload.get("odds_phase") or "live"),
                 "target_minutes": payload.get("capture_target_minutes"),
                 "seconds_before_deadline": payload.get("seconds_before_deadline"),
+                "odds": clean,
             })
         result = {}
         for source_key, items in grouped.items():
+            first = items[0] if items else None
+            latest = items[-1] if items else None
             result[source_key] = {
                 "capture_count": len(items),
-                "first_complete": items[0] if items else None,
-                "latest_complete": items[-1] if items else None,
+                "first_complete": ({k:v for k,v in first.items() if k != "odds"} if first else None),
+                "latest_complete": ({k:v for k,v in latest.items() if k != "odds"} if latest else None),
+            }
+        apify_latest = grouped["Apify"][-1] if grouped["Apify"] else None
+        boaters_latest = grouped["BOATERS"][-1] if grouped["BOATERS"] else None
+        comparison = None
+        if apify_latest and boaters_latest:
+            apify_odds, boaters_odds = apify_latest["odds"], boaters_latest["odds"]
+            common = sorted(set(apify_odds) & set(boaters_odds))
+            movements = [{
+                "ticket": ticket,
+                "apify_odds": apify_odds[ticket],
+                "boaters_odds": boaters_odds[ticket],
+                "change_pct": round((boaters_odds[ticket] / apify_odds[ticket] - 1) * 100, 1),
+                "difference": round(boaters_odds[ticket] - apify_odds[ticket], 1),
+            } for ticket in common if apify_odds[ticket] > 0]
+            changed = [item for item in movements if item["difference"] != 0]
+            comparison = {
+                "available": True,
+                "basis": "各取得元で最後にDB保存された完全なオッズ120点同士の比較",
+                "apify_captured_at": apify_latest["captured_at"],
+                "boaters_captured_at": boaters_latest["captured_at"],
+                "apify_count": len(apify_odds),
+                "boaters_count": len(boaters_odds),
+                "matched_count": len(common),
+                "missing_from_apify": sorted(set(boaters_odds) - set(apify_odds)),
+                "missing_from_boaters": sorted(set(apify_odds) - set(boaters_odds)),
+                "changed_count": len(changed),
+                "largest_rises": sorted(changed, key=lambda x: x["change_pct"], reverse=True)[:10],
+                "largest_drops": sorted(changed, key=lambda x: x["change_pct"])[:10],
+            }
+        else:
+            comparison = {
+                "available": False,
+                "missing_source": "Apify" if not apify_latest else "BOATERS",
+                "note": "比較にはApifyとBOATERSの両方の完全な120点履歴が必要です。受付済みでもDB履歴保存前の場合は、保存完了後に再実行してください。",
             }
         firsts = [
             (source_key, datetime.fromisoformat(value["first_complete"]["captured_at"]))
@@ -4170,15 +4219,14 @@ def odds_source_comparison(
         ]
         firsts.sort(key=lambda item: item[1])
         winner = firsts[0][0] if firsts else None
-        delta_seconds = None
-        if len(firsts) == 2:
-            delta_seconds = round(abs((firsts[1][1] - firsts[0][1]).total_seconds()), 1)
+        delta_seconds = round(abs((firsts[1][1] - firsts[0][1]).total_seconds()), 1) if len(firsts) == 2 else None
         return {
             "date": race_date, "venue": venue, "race_no": race_no,
             "sources": result, "first_complete_source": winner,
             "first_capture_gap_seconds": delta_seconds,
-            "comparison_basis": "同一レースでDBに保存された完全な3連単オッズの最初の取得時刻。T-10/T-5等の取得目標時刻とは区別。",
-            "note": "保存済みの実測履歴だけを比較します。取得記録がない取得元は未取得とし、推測で補完しません。"
+            "latest_odds_comparison": comparison,
+            "comparison_basis": "同一レースでDBに保存された各取得元の最新完全スナップショット同士を買い目単位で比較。取得目標時刻とは区別。",
+            "note": "保存済みの実測履歴だけを比較します。受付のみでDB未保存のデータや取得記録がない取得元は比較に含めず、推測で補完しません。",
         }
     except HTTPException:
         raise
