@@ -1724,10 +1724,29 @@ def analyze(req: AnalyzeRequest):
             "start_rank": st_rank.get(h),
             "course_number": boat.course_number,
         })
+    exhibition_missing_boats = sorted(
+        b.boat for b in req.race.boats
+        if b.exhibition_time is None or not math.isfinite(float(b.exhibition_time))
+    )
+    st_missing_boats = sorted(
+        b.boat for b in req.race.boats
+        if b.start_timing is None or not math.isfinite(float(b.start_timing)) or b.start_timing < 0
+    )
+    st_f_boats = sorted(
+        b.boat for b in req.race.boats
+        if b.start_timing is not None and math.isfinite(float(b.start_timing)) and b.start_timing < 0
+    )
     evidence_coverage = {
         "exhibition": len(exhibition_values),
         "start_timing": len(st_values),
         "total_boats": 6,
+        "exhibition_missing_boats": exhibition_missing_boats,
+        "start_timing_missing_boats": st_missing_boats,
+        "start_timing_f_boats": st_f_boats,
+        "start_timing_numeric": sum(
+            1 for b in req.race.boats
+            if b.start_timing is not None and math.isfinite(float(b.start_timing))
+        ),
     }
     if not priced or missing_odds > 0:
         judgement = "判定保留"
