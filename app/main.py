@@ -2562,7 +2562,17 @@ def _normalize_apify_trifecta_odds(item, *, expected_date, expected_venue, expec
             continue
         if number >= 1.0 and number < float("inf"):
             if combination in odds:
-                raise HTTPException(status_code=502, detail="Apify出力に重複した買い目があります。")
+                # Some Actor datasets repeat an identical ticket row. It is safe
+                # to collapse exact duplicates, but never guess when odds conflict.
+                if odds[combination] == number:
+                    continue
+                raise HTTPException(
+                    status_code=502,
+                    detail=(
+                        f"Apify出力で同じ買い目のオッズが一致しません（{combination}: "
+                        f"{odds[combination]} と {number}）。安全のため保存しませんでした。"
+                    ),
+                )
             odds[combination] = number
     expected = {
         f"{a}-{b}-{d}" for a in range(1, 7)
