@@ -3896,7 +3896,8 @@ async function refreshBoatersConnectionStatus(){
  }
 }
 
-function switchMainTab(name){
+function switchMainTab(name,options){
+  const fastRestore=Boolean(options&&options.fastRestore);
   const previousTab=switchMainTab.lastTab||null;
   document.querySelectorAll(".main-tab").forEach(button=>button.classList.toggle("active",button.dataset.tab===name));
   document.querySelectorAll("[data-panel]").forEach(panel=>{panel.hidden=panel.dataset.panel!==name});
@@ -3911,27 +3912,26 @@ function switchMainTab(name){
   if(name==="venueMode")syncVenueModePanel();
   if(name==="scenario")loadScenarioPrediction(false);
   if(name==="odds"){
-    // Always copy the current race selector into the Apify audit form when opening Odds.
-    syncApifyAuditSelection();
-    syncApifyAuditRaceFields();
-    syncApifyAuditSelection();
-    refreshBoatersConnectionStatus();
-    safariConnectionStatusTimer=setInterval(()=>{if(document.querySelector('[data-panel="odds"]')?.hidden===false)refreshBoatersConnectionStatus();},15000);
-    // Automatically load the Safari snapshot on tab entry, retrying briefly
-    // in case the just-opened AI tab reaches the server before persistence is visible.
-    const oddsStatusNode=document.getElementById("oddsStatus");
-    if(oddsStatusNode)oddsStatusNode.textContent="BOATERS Userscript受信を確認中。未受信ならApifyから自動取得します…";
-    setTimeout(()=>{
-      if(document.querySelector('[data-panel="odds"]')?.hidden===false){
-        autoLoadOddsWithRetry().catch(error=>{
-          const node=document.getElementById("oddsStatus");
-          if(node)node.textContent="自動取得に失敗しました："+(error?.message||String(error));
-        });
-      }
-    },0);
-    oddsAutoRefreshTimer=setInterval(()=>{
-      if(document.querySelector('[data-panel="odds"]')?.hidden===false&&!oddsFetchInProgress)loadOdds(true);
-    },60000);
+    const startOddsRefresh=()=>{
+      if(document.querySelector('[data-panel="odds"]')?.hidden!==false)return;
+      // Safariの戻る操作では、まず保持済み画面を表示してから通信を再開する。
+      syncApifyAuditSelection();
+      syncApifyAuditRaceFields();
+      syncApifyAuditSelection();
+      refreshBoatersConnectionStatus();
+      safariConnectionStatusTimer=setInterval(()=>{if(document.querySelector('[data-panel="odds"]')?.hidden===false)refreshBoatersConnectionStatus();},15000);
+      const oddsStatusNode=document.getElementById("oddsStatus");
+      if(oddsStatusNode)oddsStatusNode.textContent="BOATERS Userscript受信を確認中。未受信ならApifyから自動取得します…";
+      autoLoadOddsWithRetry().catch(error=>{
+        const node=document.getElementById("oddsStatus");
+        if(node)node.textContent="自動取得に失敗しました："+(error?.message||String(error));
+      });
+      oddsAutoRefreshTimer=setInterval(()=>{
+        if(document.querySelector('[data-panel="odds"]')?.hidden===false&&!oddsFetchInProgress)loadOdds(true);
+      },60000);
+    };
+    if(fastRestore)setTimeout(startOddsRefresh,650);
+    else startOddsRefresh();
   }else if(name==="funds"){
     // Carry the currently selected race context into the funding form on every tab entry.
     // The race tab is the source of truth for date, venue and race number.
@@ -3981,7 +3981,7 @@ function switchMainTab(name){
     refreshFundOdds();
     fundOddsRefreshTimer=setInterval(refreshFundOdds,30000);
   }
-  window.scrollTo({top:0,behavior:"smooth"});
+  if(!fastRestore)window.scrollTo({top:0,behavior:"smooth"});
   switchMainTab.lastTab=name;
   // When returning from the odds screen, automatically fetch the just-imported
   // Safari/BOATERS snapshot and reflect it in the AI screen.
@@ -5181,10 +5181,12 @@ window.addEventListener('pageshow',function(event){
   if(venueNode&&Number(returnState.venue)>=1&&Number(returnState.venue)<=24)venueNode.value=String(returnState.venue);
   if(raceNode&&Number(returnState.race)>=1&&Number(returnState.race)<=12)raceNode.value=String(returnState.race);
   if(typeof updateVenueLabel==='function')updateVenueLabel();
-  if(typeof selectRace==='function')selectRace(Number(returnState.race)||1);
+  const alreadySelected=dateNode?.value===returnState.date&&venueNode?.value===String(returnState.venue)&&raceNode?.value===String(returnState.race);
+  if(!alreadySelected&&typeof selectRace==='function')selectRace(Number(returnState.race)||1);
   if(typeof updateCurrentRaceBanner==='function')updateCurrentRaceBanner();
   if(typeof persistSelectedRaceState==='function')persistSelectedRaceState();
-  switchMainTab('odds');
+  // SafariのBFCache復帰時は画面を先に戻し、API更新を描画後へ遅延する。
+  switchMainTab('odds',{fastRestore:true});
   const status=document.getElementById('oddsStatus');
   if(status)status.textContent='BOATERSから戻りました。選択レースの保存済み最新120点を確認しています…';
   // switchMainTab('odds') already starts the retry loop; avoid a duplicate request.
