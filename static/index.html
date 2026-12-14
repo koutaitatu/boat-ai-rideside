@@ -3375,6 +3375,9 @@ async function autoLoadOddsWithRetry(){
         :"保存反映を待って再確認中…（"+attempt+"/10）";
       const ok=await loadOdds(true);
       if(ok)return true;
+      // Apify already performed the fallback attempt; do not launch repeated Actor runs
+      // through the Safari persistence retry loop when the Userscript is absent.
+      if((status?.textContent||'').includes('Apify自動取得'))return false;
       if(attempt<10)await new Promise(resolve=>setTimeout(resolve,attempt<=3?500:1000));
     }
     const status=document.getElementById("oddsStatus");
