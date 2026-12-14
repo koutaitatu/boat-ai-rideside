@@ -3563,7 +3563,12 @@ function startUpcomingRaceRefresh(){
   if(document.visibilityState!=='hidden'&&document.querySelector('[data-panel="home"]')?.hidden===false)loadUpcomingRaces(false);
  },30000);
 }
+let dashboardLoading=false;
+let dashboardLastLoadedAt=0;
 async function loadHomeDashboard(force=false){
+ if(dashboardLoading)return;
+ if(!force&&Date.now()-dashboardLastLoadedAt<8000)return;
+ dashboardLoading=true;
  const dateNode=document.getElementById('dashboardDate');
  const statusNode=document.getElementById('dashboardStatus');
  const refresh=document.getElementById('dashboardRefreshButton');
@@ -3619,11 +3624,18 @@ async function loadHomeDashboard(force=false){
     const item=document.createElement('div');item.className='dashboard-progress-item';
     const head=document.createElement('div');head.className='dashboard-progress-head';
     const label=document.createElement('span');label.textContent=row.label;
-    const count=document.createElement('span');count.textContent=fmt(row.value)+'件';
+    const denominator=Math.max(0,Number(row.max)||0);
+    const numerator=Math.max(0,Number(row.value)||0);
+    const percent=denominator>0?Math.min(100,Math.max(0,numerator/denominator*100)):0;
+    const count=document.createElement('span');
+    count.textContent=fmt(numerator)+' / '+fmt(denominator)+'件（'+percent.toFixed(1)+'%）';
     head.append(label,count);
     const track=document.createElement('div');track.className='dashboard-progress-track';
+    track.setAttribute('role','progressbar');
+    track.setAttribute('aria-valuemin','0');track.setAttribute('aria-valuemax','100');
+    track.setAttribute('aria-valuenow',percent.toFixed(1));
     const fill=document.createElement('div');fill.className='dashboard-progress-fill';
-    fill.style.width=Math.min(100,Math.max(0,row.value/row.max*100))+'%';track.append(fill);
+    fill.style.width=percent.toFixed(1)+'%';track.append(fill);
     const meta=document.createElement('div');meta.className='dashboard-progress-meta';meta.textContent=row.detail;
     item.append(head,track,meta);progressNode.append(item);
    });
@@ -3674,6 +3686,8 @@ async function loadHomeDashboard(force=false){
   if(dateNode)dateNode.textContent='状況を取得できませんでした';
   statusNode.textContent='ダッシュボードの取得に失敗しました：'+message;
  }finally{
+  dashboardLoading=false;
+  dashboardLastLoadedAt=Date.now();
   if(refresh){refresh.disabled=false;refresh.textContent='状況を更新';}
  }
 }
