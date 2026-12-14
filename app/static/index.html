@@ -10377,4 +10377,41 @@ body .wrap .ai-head-section-title #aiHeadManualRefresh{
  touch-action:manipulation!important;-webkit-tap-highlight-color:rgba(75,140,255,.35)!important;
 }
 </style>
+
+<style id="fund-deadline-memo-style-v1">
+/* Match the fund-screen deadline card to the KRESTIVA memo PRO navy styling. */
+#fundRaceInfoPanel{
+  display:grid!important;gap:9px!important;
+  padding:14px!important;margin:10px 0 14px!important;
+  border:1px solid #5478a9!important;border-radius:16px!important;
+  background:linear-gradient(155deg,#142a46,#0d1b2e)!important;
+  color:#edf4ff!important;
+  box-shadow:0 7px 20px rgba(4,16,34,.22)!important;
+}
+#fundRaceInfoPanel:before{
+  content:"レース締切カウントダウン";
+  display:block;padding:0 0 8px;
+  border-bottom:1px solid rgba(183,204,231,.28);
+  color:#f3d58d;font-size:14px;font-weight:900;letter-spacing:.02em;
+}
+#fundRaceVenue{
+  color:#e5efff!important;font-size:clamp(15px,4vw,18px)!important;
+  font-weight:850!important;line-height:1.45!important;
+}
+#fundRaceDeadline{
+  display:block!important;box-sizing:border-box;width:100%;
+  padding:12px 13px!important;margin-top:1px;
+  border:1px solid #5478a9!important;border-radius:11px!important;
+  background:linear-gradient(135deg,#263f66,#1b3150)!important;
+  color:#f4d58b!important;
+  font-size:clamp(19px,5vw,24px)!important;
+  font-weight:950!important;line-height:1.35!important;
+  font-variant-numeric:tabular-nums!important;
+  overflow-wrap:anywhere!important;
+}
+@media(max-width:390px){
+ #fundRaceInfoPanel{padding:12px!important;gap:8px!important}
+ #fundRaceDeadline{font-size:19px!important;padding:11px!important}
+}
+</style>
 </body></html>
