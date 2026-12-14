@@ -1391,7 +1391,7 @@ def rank(
             for row in sorted(ranking, key=lambda item: item["experimental_rank"])
         ],
         "experimental_course_note": "公式の実進入コース別3連対率・平均ST・スタート順を使った検証専用順位です。現行の買い目選定には未使用です。",
-        "note": note + " " + coverage_note
+        "note": note + " " + coverage_note + " " + boaters_adjustment["note"]
     }
 
 _boaters_ai_snapshots = {}
