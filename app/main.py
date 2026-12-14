@@ -3039,6 +3039,90 @@ async def _apify_backtest_batch_worker(start_date: str = _APIFY_BACKTEST_BATCH_S
         _persist_apify_backtest_batch_status()
 
 
+@app.get("/api/odds/apify-backtest-batch/preview")
+def preview_apify_backtest_batch(
+    start_date: str = Query(_APIFY_BACKTEST_BATCH_START, pattern=r"^\\d{8}$"),
+    end_date: str = Query(_APIFY_BACKTEST_BATCH_END, pattern=r"^\\d{8}$"),
+):
+    """Read-only estimate of eligible historical races; never calls Apify."""
+    try:
+        start_dt = datetime.strptime(start_date, "%Y%m%d").date()
+        end_dt = datetime.strptime(end_date, "%Y%m%d").date()
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail="日付はYYYYMMDDで指定してください。") from exc
+    if end_dt < start_dt or (end_dt - start_dt).days > 365:
+        raise HTTPException(status_code=422, detail="期間は1日以上、最大366日以内で指定してください。")
+    if not getattr(provider, "_db_available", False):
+        return {"state": "blocked", "reason": "永続DBに接続できません",
+                "start_date": start_date, "end_date": end_date,
+                "eligible": None, "already_complete": None, "remaining": None,
+                "preview_only": True, "apify_calls": 0}
+    try:
+        with provider._db_connect() as db:
+            db.row_factory = sqlite3.Row
+            races = db.execute("""
+                SELECT p.race_date, p.venue_code, p.race_no
+                FROM race_predictions p
+                JOIN race_evaluations e
+                  ON e.race_date=p.race_date AND e.venue_code=p.venue_code AND e.race_no=p.race_no
+                WHERE p.race_date>=? AND p.race_date<=?
+                ORDER BY p.race_date, p.venue_code, p.race_no
+            """, (start_date, end_date)).fetchall()
+            saved_rows = db.execute("""
+                SELECT race_date, venue_code, race_no, status, payload_json
+                FROM apify_ai_audit_runs
+                WHERE race_date>=? AND race_date<=?
+            """, (start_date, end_date)).fetchall()
+            snapshot_rows = db.execute("""
+                SELECT race_date, venue_code, race_no, payload_json
+                FROM race_odds_snapshot_history
+                WHERE race_date>=? AND race_date<=?
+            """, (start_date, end_date)).fetchall()
+        completed = set()
+        for row in saved_rows:
+            try:
+                payload = json.loads(row["payload_json"] or "{}")
+                odds = payload.get("odds") if isinstance(payload, dict) else None
+                if row["status"] == "completed" and isinstance(odds, dict) and len(odds) == 120:
+                    completed.add((str(row["race_date"]), str(row["venue_code"]).zfill(2), int(row["race_no"])))
+            except (TypeError, ValueError):
+                continue
+        for row in snapshot_rows:
+            try:
+                payload = json.loads(row["payload_json"] or "{}")
+                odds = payload.get("odds") or payload.get("live_odds") or payload.get("closing_odds") or {}
+                scratched = payload.get("scratched_boats") or payload.get("live_scratched_boats") or payload.get("closing_scratched_boats") or []
+                if not isinstance(odds, dict):
+                    continue
+                scratched_set = {int(x) for x in scratched}
+                expected = 120 - sum(
+                    1 for a in range(1, 7) for b in range(1, 7) if b != a
+                    for c in range(1, 7) if c not in (a, b) and ({a, b, c} & scratched_set)
+                )
+                if expected > 0 and len(odds) >= expected:
+                    completed.add((str(row["race_date"]), str(row["venue_code"]).zfill(2), int(row["race_no"])))
+            except (TypeError, ValueError):
+                continue
+        queue = []
+        for race in races:
+            key = (str(race["race_date"]), str(race["venue_code"]).zfill(2), int(race["race_no"]))
+            if key not in completed:
+                queue.append(key)
+        by_venue = {}
+        for _, venue_code, _ in queue:
+            by_venue[venue_code] = by_venue.get(venue_code, 0) + 1
+        return {
+            "state": "preview_ready", "start_date": start_date, "end_date": end_date,
+            "eligible": len(races), "already_complete": len(completed),
+            "remaining": len(queue), "remaining_by_venue": by_venue,
+            "preview_only": True, "apify_calls": 0,
+            "note": "件数確認のみ。Apify取得・オッズ保存・買い目変更は行っていません。",
+        }
+    except Exception as exc:
+        logger.exception("APIFY_BACKTEST_BATCH_PREVIEW_FAILED")
+        raise HTTPException(status_code=500, detail=f"対象件数の確認に失敗しました: {type(exc).__name__}") from exc
+
+
 @app.get("/api/odds/apify-backtest-batch/status")
 def get_apify_backtest_batch_status():
     return dict(_APIFY_BACKTEST_BATCH_STATUS)
