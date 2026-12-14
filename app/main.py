@@ -2536,6 +2536,7 @@ async def _execute_scheduled_apify_ai_audit(race_date: str, venue: int, race_no:
         },
         "winning_ticket": winner, "winning_ticket_odds": odds.get(winner) if winner else None,
         "odds": odds,
+        "fetched_at": datetime.now(ZoneInfo("Asia/Tokyo")).isoformat(timespec="seconds"),
         "preview_only": True, "saved_to_live_odds": False,
         "note": "自動取得したApify 120点と保存済みAI買い目の照合結果。通常オッズ・資金配分・購入記録には反映していません。",
     }
@@ -3065,7 +3066,7 @@ async def auto_preview_apify_odds(request: Request):
             if row and row["status"] in ("completed", "incomplete"):
                 cached = json.loads(row["payload_json"])
                 if isinstance(cached, dict) and isinstance(cached.get("odds"), dict):
-                    return {**cached, "cached": True, "executed_at": row["executed_at"]}
+                    return {**cached, "cached": True, "executed_at": row["executed_at"], "fetched_at": row["executed_at"]}
         except Exception:
             logger.exception("APIFY_AUTO_PREVIEW_CACHE_READ_FAILED")
 
@@ -3097,7 +3098,7 @@ async def auto_preview_apify_odds(request: Request):
             _save_apify_audit_run(race_date, venue, race_no, state, result)
             logger.info("APIFY_AUTO_PREVIEW_FINISHED date=%s venue=%s race=%s count=%s",
                         race_date, venue, race_no, result.get("priced_ticket_count"))
-            return {**result, "cached": False}
+            return {**result, "cached": False, "executed_at": datetime.now(ZoneInfo("Asia/Tokyo")).isoformat(timespec="seconds")}
         except HTTPException:
             _APIFY_AUTO_PREVIEW_DAILY_COUNT[day_key] = max(0, _APIFY_AUTO_PREVIEW_DAILY_COUNT.get(day_key, 1) - 1)
             raise
