@@ -5168,12 +5168,7 @@ async function loadOdds(skipHeadSelection=false){
   const watchVenue=Number(document.getElementById('venue').value);
   const watchRace=Number(document.getElementById('race').value);
   const watchDate=(document.getElementById('raceDate').value||localDateString()).replaceAll('-','');
-  // Show progress immediately; a stalled monitor-registration request must not block odds retrieval.
-  status.textContent='サーバーから3連単オッズを自動取得中...';
-  // Monitoring is best-effort; register it without delaying the primary odds request.
-  fetch('/api/odds/background-watch',{method:'POST',headers:{'Content-Type':'application/json'},
-    body:JSON.stringify({date:watchDate,venue:watchVenue,race_no:watchRace,heads:selected})
-  }).catch(()=>{});
+  status.textContent='取得元を確認しています…';
   const params=new URLSearchParams();
   selected.forEach(h=>params.append('heads',String(h)));
   params.set('race_date',watchDate);
@@ -5204,6 +5199,10 @@ async function loadOdds(skipHeadSelection=false){
       data=bridgeData;currentOddsFresh=false;currentOddsCapturedAt=bridgeData.captured_at||bridgeData.fetched_at||null;
       setOddsCapturedAt(currentOddsCapturedAt,'過去データ・分析専用');
     }else if(boatersUserscriptActive){
+      // Only the Userscript source enables BOATERS server-side follow-up monitoring.
+      fetch('/api/odds/background-watch',{method:'POST',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({date:watchDate,venue:watchVenue,race_no:watchRace,heads:selected})
+      }).catch(()=>{});
       // Fresh BOATERS Userscript data wins; Apify is not called in this mode.
       data=bridgeData;currentOddsFresh=!closingOdds;currentOddsCapturedAt=bridgeData.captured_at||bridgeData.fetched_at||null;
       setOddsCapturedAt(currentOddsCapturedAt,closingOdds?'締切時オッズ':'BOATERS Userscript');
