@@ -5875,3 +5875,155 @@ async def live(
         return {"race": race.model_dump(), "trifecta_odds": {}}
     except ProviderNotConfigured as exc:
         raise HTTPException(status_code=501, detail=str(exc))
+
+
+@app.get("/api/history/fund-allocation-backtest/diagnostics")
+def fund_allocation_backtest_odds_diagnostics(
+    start_date: str = Query(..., pattern=r"^\\d{8}$"),
+    end_date: str = Query(..., pattern=r"^\\d{8}$"),
+):
+    """Read-only explanation of missing odds coverage for saved prediction/result races."""
+    try:
+        start_dt = datetime.strptime(start_date, "%Y%m%d").date()
+        end_dt = datetime.strptime(end_date, "%Y%m%d").date()
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail="開始日・終了日が正しくありません。") from exc
+    if end_dt < start_dt or (end_dt - start_dt).days > 365:
+        raise HTTPException(status_code=422, detail="期間は1日以上、最大366日以内で指定してください。")
+    if not getattr(provider, "_db_available", False):
+        raise HTTPException(status_code=503, detail="履歴DBに接続できません。")
+
+    try:
+        with provider._db_connect() as db:
+            db.row_factory = sqlite3.Row
+            races = db.execute("""
+                SELECT p.race_date, p.venue_code, p.race_no, p.predicted_tickets_json
+                FROM race_predictions p
+                JOIN race_evaluations e
+                  ON e.race_date=p.race_date AND e.venue_code=p.venue_code AND e.race_no=p.race_no
+                WHERE p.race_date>=? AND p.race_date<=?
+                ORDER BY p.race_date, p.venue_code, p.race_no
+            """, (start_date, end_date)).fetchall()
+            snapshots = db.execute("""
+                SELECT race_date, venue_code, race_no, captured_at, odds_phase, payload_json
+                FROM race_odds_snapshot_history
+                WHERE race_date>=? AND race_date<=?
+                ORDER BY race_date, venue_code, race_no, captured_at DESC, id DESC
+            """, (start_date, end_date)).fetchall()
+            audits = db.execute("""
+                SELECT race_date, venue_code, race_no, status, payload_json, executed_at
+                FROM apify_ai_audit_runs
+                WHERE race_date>=? AND race_date<=?
+            """, (start_date, end_date)).fetchall()
+    except Exception as exc:
+        logger.exception("FUND_BACKTEST_ODDS_DIAGNOSTICS_READ_FAILED")
+        raise HTTPException(status_code=503, detail="検証用オッズ履歴を読み込めませんでした。") from exc
+
+    def valid_odds_map(raw):
+        result = {}
+        if not isinstance(raw, dict):
+            return result
+        for ticket, value in raw.items():
+            try:
+                odd = float(value)
+            except (TypeError, ValueError):
+                continue
+            if re.fullmatch(r"[1-6]-[1-6]-[1-6]", str(ticket)) and len(set(str(ticket).split("-"))) == 3 and 1 <= odd < float("inf"):
+                result[str(ticket)] = odd
+        return result
+
+    snapshots_by_race = {}
+    for item in snapshots:
+        key = (str(item["race_date"]), str(item["venue_code"]).zfill(2), int(item["race_no"]))
+        snapshots_by_race.setdefault(key, []).append(item)
+    audits_by_race = {
+        (str(item["race_date"]), str(item["venue_code"]).zfill(2), int(item["race_no"])): item
+        for item in audits
+    }
+
+    categories = {
+        "no_saved_odds": {"label": "保存オッズなし", "count": 0, "samples": []},
+        "partial_snapshot": {"label": "BOATERS等の保存オッズが不足", "count": 0, "samples": []},
+        "partial_apify": {"label": "Apify保存オッズが120点未満", "count": 0, "samples": []},
+        "ticket_mismatch": {"label": "保存オッズと予想買い目が不一致", "count": 0, "samples": []},
+        "covered": {"label": "予想買い目分のオッズあり", "count": 0, "samples": []},
+    }
+    source_totals = {"snapshot_rows": len(snapshots), "apify_rows": len(audits),
+                     "apify_completed_120": 0, "apify_incomplete": 0, "apify_failed": 0}
+    for audit in audits:
+        try:
+            payload = json.loads(audit["payload_json"] or "{}")
+        except (TypeError, ValueError):
+            payload = {}
+        odds = valid_odds_map(payload.get("odds") if isinstance(payload, dict) else None)
+        if audit["status"] == "completed" and len(odds) == 120:
+            source_totals["apify_completed_120"] += 1
+        elif audit["status"] == "failed":
+            source_totals["apify_failed"] += 1
+        else:
+            source_totals["apify_incomplete"] += 1
+
+    for race in races:
+        key = (str(race["race_date"]), str(race["venue_code"]).zfill(2), int(race["race_no"]))
+        try:
+            tickets_raw = json.loads(race["predicted_tickets_json"] or "[]")
+        except (TypeError, ValueError):
+            tickets_raw = []
+        if isinstance(tickets_raw, dict):
+            tickets_raw = tickets_raw.get("tickets") or tickets_raw.get("items") or []
+        tickets = []
+        for item in tickets_raw if isinstance(tickets_raw, list) else []:
+            ticket = str(item.get("ticket") or item.get("combination") or "") if isinstance(item, dict) else str(item)
+            if re.fullmatch(r"[1-6]-[1-6]-[1-6]", ticket) and len(set(ticket.split("-"))) == 3 and ticket not in tickets:
+                tickets.append(ticket)
+
+        snapshot_maps = []
+        for snap in snapshots_by_race.get(key, []):
+            try:
+                payload = json.loads(snap["payload_json"] or "{}")
+            except (TypeError, ValueError):
+                payload = {}
+            snapshot_maps.append(valid_odds_map((payload.get("odds") or payload.get("live_odds")) if isinstance(payload, dict) else None))
+        audit = audits_by_race.get(key)
+        audit_map = {}
+        audit_status = None
+        if audit:
+            audit_status = str(audit["status"])
+            try:
+                payload = json.loads(audit["payload_json"] or "{}")
+            except (TypeError, ValueError):
+                payload = {}
+            audit_map = valid_odds_map(payload.get("odds") if isinstance(payload, dict) else None)
+
+        snapshot_coverage = max((sum(ticket in odds for ticket in tickets) for odds in snapshot_maps), default=0)
+        apify_coverage = sum(ticket in audit_map for ticket in tickets)
+        required = len(tickets)
+        has_any_source = bool(snapshot_maps) or bool(audit)
+        if required and (snapshot_coverage == required or apify_coverage == required):
+            category = "covered"
+        elif not has_any_source:
+            category = "no_saved_odds"
+        elif snapshot_coverage or apify_coverage:
+            category = "partial_snapshot" if snapshot_coverage >= apify_coverage else "partial_apify"
+        else:
+            category = "ticket_mismatch"
+        bucket = categories[category]
+        bucket["count"] += 1
+        if len(bucket["samples"]) < 12:
+            bucket["samples"].append({
+                "date": key[0], "venue": int(key[1]), "race_no": key[2],
+                "required_ticket_count": required,
+                "snapshot_count": len(snapshot_maps),
+                "snapshot_max_matching_tickets": snapshot_coverage,
+                "apify_status": audit_status,
+                "apify_matching_tickets": apify_coverage,
+            })
+
+    return {
+        "start_date": start_date, "end_date": end_date,
+        "prediction_result_races": len(races),
+        "categories": categories,
+        "source_totals": source_totals,
+        "read_only": True,
+        "note": "原因別の件数と各分類の最大12レースの例です。通常オッズ・ライブオッズ・購入記録・資金配分は変更しません。",
+    }
