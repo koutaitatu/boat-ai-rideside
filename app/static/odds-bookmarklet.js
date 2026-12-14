@@ -442,6 +442,7 @@
       });
     }
     var lastSentSignature="";
+    var lastSentPhase="";
     var pollBusy=false;
     function signature(odds){
       return order.map(function(ticket){return ticket+"="+odds[ticket];}).join("|");
@@ -458,12 +459,15 @@
         var odds=extract(doc||document);
         if(!Object.keys(odds).length)throw new Error("数値オッズがありません");
         var sig=signature(odds);
-        if(sig===lastSentSignature){
-          badge.textContent="KRESTIVA AI：オッズ変動なし。重複保存を停止中・"+getOddsUpdateLabel(doc||document);
+        var pageText=((doc||document).body&&(doc||document).body.textContent)||"";
+        var phase=/締切時オッズ/.test(pageText)?"closing":"live";
+        if(sig===lastSentSignature&&phase===lastSentPhase){
+          badge.textContent="KRESTIVA AI：オッズ・締切区分ともに変化なし。重複保存を停止中・"+getOddsUpdateLabel(doc||document);
           return Promise.resolve(false);
         }
         return send(odds,"BOATERS Safariリアルタイム連携",doc||document).then(function(){
           lastSentSignature=sig;
+          lastSentPhase=phase;
           badge.textContent="KRESTIVA AI："+Object.keys(odds).length+"/120点送信済み・"+getOddsUpdateLabel(doc||document)+"・送信 "+new Date().toLocaleTimeString();
         });
       }catch(e){
@@ -498,15 +502,20 @@
           if(sig===lastStableSignature)stableCount++;else{lastStableSignature=sig;stableCount=1;}
           if(stableCount<2)return;
           if(checkTimer)clearInterval(checkTimer);
-          var changed=sig!==lastSentSignature;
+          var pageText=(document.body&&document.body.textContent)||"";
+          var phase=/締切時オッズ/.test(pageText)?"closing":"live";
+          var oddsChanged=sig!==lastSentSignature;
+          var phaseChanged=phase!==lastSentPhase;
+          var changed=oddsChanged||phaseChanged;
           var changedCount=lastSentSignature?order.filter(function(ticket){return sigValue(ticket,sig)!==sigValue(ticket,lastSentSignature);}).length:0;
           if(!changed){
-            finish("KRESTIVA AI：オッズ変動なし。重複保存を停止中・"+getOddsUpdateLabel(document),false);
+            finish("KRESTIVA AI：オッズ・締切区分ともに変化なし。重複保存を停止中・"+getOddsUpdateLabel(document),false);
             return;
           }
-          badge.textContent="KRESTIVA AI：表示中の最新120点を保存中…";
+          badge.textContent="KRESTIVA AI："+(phaseChanged&&!oddsChanged?"締切区分の変更を含む最新120点を保存中…":"表示中の最新120点を保存中…");
           send(odds,"BOATERS Safari表示画面",document).then(function(){
             lastSentSignature=sig;
+            lastSentPhase=phase;
             finish(changed
               ?"KRESTIVA AI：最新120/120点保存済み・変更"+changedCount+"点・"+getOddsUpdateLabel(document)
               :"KRESTIVA AI：最新120/120点保存済み・変更0点・"+getOddsUpdateLabel(document),false);
