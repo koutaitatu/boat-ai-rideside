@@ -433,12 +433,14 @@
         return response.json();
       }).then(function(result){
         if(!result.accepted)throw new Error("サーバーが受理しませんでした");
-        var status=result.snapshot_persisted?"DB保存済み":"DB保存失敗（メモリのみ）";
+        var queued=result.persistence_queued===true;
         var todayTokyo=new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Tokyo",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date()).replace(/-/g,"");
         var historical=String(payload.date)!==todayTokyo;
-        var watch=result.server_watch_registered?"監視登録済み":(historical?"過去データ保存・自動監視対象外":"監視登録失敗");
-        badge.textContent="KRESTIVA AI："+count+"/120点受理・欠場艇："+(scratchedBoats.length?scratchedBoats.join(","):"なし")+"・"+getOddsUpdateLabel(sourceDoc)+"・送信 "+new Date().toLocaleTimeString()+"・"+status+"・"+watch;
-        if(!result.snapshot_persisted||(!result.server_watch_registered&&!historical))throw new Error(status+" / "+watch);
+        var watch=result.server_watch_registered?"独立フィード監視登録済み（約5分ごと）":(historical?"過去データ・自動監視対象外":"独立フィード監視未登録");
+        var phaseLabel=result.odds_phase==="closing"?"締切時オッズ":"通常オッズ";
+        badge.textContent="KRESTIVA AI："+count+"/120点受信・BOATERS画面取得済み（"+phaseLabel+"）／サーバー受付："+(queued?"保存キュー登録済み":"未確認")+"／DB保存："+(result.snapshot_persisted?"完了":queued?"サーバー処理中":"未確認")+"／サーバー監視："+watch+"。監視はBOATERS画面取得ではありません。";
+        if(!queued)throw new Error("サーバーの保存キューに登録されませんでした");
+        if(!result.server_watch_registered&&!historical)badge.style.background="#92400e";
       });
     }
     var lastSentSignature="";
