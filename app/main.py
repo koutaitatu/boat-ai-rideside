@@ -397,7 +397,8 @@ async def stop_auto_prediction_worker():
     for task in (_auto_prediction_task, _boaters_ai_realtime_task):
         if task and not task.done():
             task.cancel()
-            try:                await task
+            try:
+                await task
             except asyncio.CancelledError:
                 pass
     _auto_prediction_task = None
@@ -796,7 +797,8 @@ async def _background_odds_worker():
         "last_error": None, "current_race": None,
     })
     while True:
-        now = datetime.now(ZoneInfo("Asia/Tokyo"))        _odds_worker_status["last_scan_at"] = now.isoformat(timespec="seconds")
+        now = datetime.now(ZoneInfo("Asia/Tokyo"))
+        _odds_worker_status["last_scan_at"] = now.isoformat(timespec="seconds")
         _odds_worker_status["scan_count"] += 1
         today = now.strftime("%Y%m%d")
         scan_sleep = 300
@@ -1195,7 +1197,8 @@ def get_safari_connection_status(venue: int, race_no: int, race_date: str):
     result = {}
     for source_type in ("odds", "ai"):
         item = record.get(source_type) or {}
-        raw = item.get("last_seen_at")        age_seconds = None
+        raw = item.get("last_seen_at")
+        age_seconds = None
         if raw:
             try:
                 captured = datetime.fromisoformat(raw)
@@ -1594,7 +1597,8 @@ async def import_boaters_ai_snapshot(request: Request):
                 continue
             clean_item = {"boat": boat}
             for key in ("ai_top3", "top2", "top3", "first", "second", "third"):
-                value = item.get(key)                if value is None:
+                value = item.get(key)
+                if value is None:
                     continue
                 value = float(value)
                 if 0 <= value <= 100:
@@ -1993,7 +1997,8 @@ def analyze(req: AnalyzeRequest):
         "combined_odds": total,
         "low_odds_stake_signal": stake_signal,
         "sashi_scenario": sashi_scenario,
-        "boaters_escape_adjustment": boaters_adjustment,        "boaters_ai": ({"available": True, **boaters_snapshot} if boaters_snapshot else {
+        "boaters_escape_adjustment": boaters_adjustment,
+        "boaters_ai": ({"available": True, **boaters_snapshot} if boaters_snapshot else {
             "available": False,
             "note": "BOATERS AIデータは未保存です。公開・取得状況を確認してください。",
         }),
@@ -2392,7 +2397,8 @@ async def _persist_safari_odds_in_background(race_date, venue, race_no, snapshot
             captured_dt = datetime.fromisoformat(str(captured_raw).replace("Z", "+00:00"))
             if captured_dt.tzinfo is None:
                 captured_dt = captured_dt.replace(tzinfo=ZoneInfo("Asia/Tokyo"))
-            matching_race = next(                (item for item in (venue_races.get("races") or [])
+            matching_race = next(
+                (item for item in (venue_races.get("races") or [])
                  if int(item.get("race_no") or 0) == int(race_no)),
                 None,
             )
@@ -2791,7 +2797,8 @@ def get_daily_apify_audit(date: str = Query(default=None, pattern=r"^\d{8}$")):
         raise HTTPException(status_code=503, detail="検証用DBに接続できません。")
     try:
         with provider._db_connect() as db:
-            db.row_factory = sqlite3.Row            db.execute("""CREATE TABLE IF NOT EXISTS apify_ai_audit_runs (
+            db.row_factory = sqlite3.Row
+            db.execute("""CREATE TABLE IF NOT EXISTS apify_ai_audit_runs (
                 race_date TEXT NOT NULL, venue_code TEXT NOT NULL, race_no INTEGER NOT NULL,
                 status TEXT NOT NULL, payload_json TEXT NOT NULL, executed_at TEXT NOT NULL,
                 PRIMARY KEY (race_date, venue_code, race_no)
@@ -3190,7 +3197,8 @@ def _apify_audit_cache_is_fresh(executed_at: str, max_age_seconds: int = 180) ->
 async def auto_preview_apify_odds(request: Request):
     """Server-side, deduplicated preview for both Apify panels; never writes live odds."""
     try:
-        body = await request.json()        race_date = str(body.get("date") or "").replace("-", "")
+        body = await request.json()
+        race_date = str(body.get("date") or "").replace("-", "")
         venue = int(body.get("venue"))
         race_no = int(body.get("race_no"))
         datetime.strptime(race_date, "%Y%m%d")
@@ -3589,7 +3597,8 @@ async def import_safari_odds(request: Request, background_tasks: BackgroundTasks
                 if deadline_dt:
                     seconds_before_deadline = int(round((deadline_dt - captured_dt).total_seconds()))
                     scheduled_deadline = deadline_dt.isoformat(timespec="seconds")
-                    if 8 * 60 <= seconds_before_deadline <= 12 * 60:                        capture_target_minutes = 10
+                    if 8 * 60 <= seconds_before_deadline <= 12 * 60:
+                        capture_target_minutes = 10
                     elif 3 * 60 <= seconds_before_deadline <= 7 * 60:
                         capture_target_minutes = 5
     except Exception as exc:
@@ -3988,7 +3997,8 @@ def odds_history_coverage(race_date: str = Query(..., pattern=r"^\d{8}$")):
             entry["captures"] += 1
             entry["last_at"] = captured_at
             if target == 10:
-                entry["t10_captures"] += 1            elif target == 5:
+                entry["t10_captures"] += 1
+            elif target == 5:
                 entry["t5_captures"] += 1
             else:
                 entry["other_captures"] += 1
@@ -4387,7 +4397,8 @@ async def prediction_audit(
 _boaters_audit_repair_status = {"running": False, "last_run": None}
 _boaters_audit_repair_task = None
 
-async def _run_boaters_audit_repair(limit: int, race_date: str | None):    """Refresh saved predictions from the daily result feed, then BOATERS HTML as fallback."""
+async def _run_boaters_audit_repair(limit: int, race_date: str | None):
+    """Refresh saved predictions from the daily result feed, then BOATERS HTML as fallback."""
     global _boaters_audit_repair_status, _boaters_audit_repair_task
     started_at = datetime.now(_AUTO_TZ).isoformat(timespec="seconds")
     _boaters_audit_repair_status = {
@@ -4786,7 +4797,8 @@ def course_shadow_compare(
                 if reason:
                     missing.append(boat_no)
                     totals["missing_boat_reasons"][reason]+=1
-                    if len(totals["missing_boat_samples"])<60:                        totals["missing_boat_samples"].append({
+                    if len(totals["missing_boat_samples"])<60:
+                        totals["missing_boat_samples"].append({
                             "race_date":str(d),"venue_code":str(venue).zfill(2),
                             "race_no":int(rn),"boat_no":boat_no,
                             "racer_number":racer_no,"entry_course":course,
