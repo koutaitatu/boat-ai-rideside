@@ -9766,9 +9766,9 @@ body .wrap .ai-head-section-title h2{
   const t=event.changedTouches&&event.changedTouches[0];if(!t)return;
   const dx=t.clientX-startX,dy=t.clientY-startY;
   if(Math.abs(dx)<26||Math.abs(dx)<Math.abs(dy)*1.2)return;
-  if(dx<0)toggleDeadlineDrawer(true);
-  else if(dock.classList.contains('open'))toggleDeadlineDrawer(false);
- },{passive:true});
+  if(dx<0){event.preventDefault();toggleDeadlineDrawer(true);}
+  else if(dock.classList.contains('open')){event.preventDefault();toggleDeadlineDrawer(false);}
+ },{passive:false});
  if(typeof updateDeadlineDrawer==='function'){
   const race=document.getElementById('currentRaceVenue')?.textContent||'';
   const date=document.getElementById('currentRaceDate')?.textContent||'';
