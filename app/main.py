@@ -2639,10 +2639,10 @@ def get_scheduled_apify_audit(date: str = Query(default="20261214"), venue: int 
 
 
 @app.get("/api/odds/apify-audit/daily")
-def get_daily_apify_audit(date: str = Query(default=None, pattern=r"^\\d{8}$")):
+def get_daily_apify_audit(date: str = Query(default=None, pattern=r"^\d{8}$")):
     """Return isolated Apify audit captures for a date with exact 120-point coverage rates."""
     race_date = date or datetime.now(ZoneInfo("Asia/Tokyo")).strftime("%Y%m%d")
-    if not re.fullmatch(r"\\d{8}", race_date):
+    if not re.fullmatch(r"\d{8}", race_date):
         raise HTTPException(status_code=422, detail="日付はYYYYMMDDで指定してください。")
     if not getattr(provider, "_db_available", False):
         raise HTTPException(status_code=503, detail="検証用DBに接続できません。")
