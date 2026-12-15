@@ -1001,6 +1001,22 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     rideside_hit INTEGER NOT NULL DEFAULT 0,
                     evaluated_at TEXT NOT NULL,
                     PRIMARY KEY (race_date, venue_code, race_no))""")
+                db.execute("""CREATE TABLE IF NOT EXISTS race_scenario_predictions (
+                    race_date TEXT NOT NULL, venue_code TEXT NOT NULL, race_no INTEGER NOT NULL,
+                    scenario_key TEXT NOT NULL, scenario_label TEXT NOT NULL,
+                    head_boat INTEGER NOT NULL, score REAL,
+                    tickets_json TEXT NOT NULL, prediction_source TEXT NOT NULL DEFAULT 'auto',
+                    saved_at TEXT NOT NULL,
+                    PRIMARY KEY (race_date, venue_code, race_no, scenario_key))""")
+                db.execute("""CREATE TABLE IF NOT EXISTS race_scenario_evaluations (
+                    race_date TEXT NOT NULL, venue_code TEXT NOT NULL, race_no INTEGER NOT NULL,
+                    scenario_key TEXT NOT NULL, actual_order_json TEXT NOT NULL,
+                    actual_decision_method TEXT, ticket_hit INTEGER NOT NULL DEFAULT 0,
+                    method_match INTEGER, payout_per_100 INTEGER,
+                    evaluated_at TEXT NOT NULL,
+                    PRIMARY KEY (race_date, venue_code, race_no, scenario_key))""")
+                db.execute("CREATE INDEX IF NOT EXISTS idx_scenario_predictions_date ON race_scenario_predictions(race_date, venue_code, race_no)")
+                db.execute("CREATE INDEX IF NOT EXISTS idx_scenario_evaluations_date ON race_scenario_evaluations(race_date, scenario_key)")
                 db.execute("""CREATE TABLE IF NOT EXISTS fund_records (
                     record_key TEXT PRIMARY KEY,
                     race_date TEXT NOT NULL,
@@ -1754,6 +1770,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 """, (race_date, str(venue_code), int(race_no), serialized,
                       str(result_data.get("source") or "unknown"), collected_at))
             self._evaluate_saved_prediction(race_date, venue_code, race_no, result_data)
+            self._evaluate_saved_scenarios(race_date, venue_code, race_no, result_data)
             return True
         except (sqlite3.Error, TypeError, ValueError):
             return False
@@ -1815,6 +1832,190 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             return True
         except (sqlite3.Error, TypeError, ValueError, KeyError):
             return False
+
+
+    @staticmethod
+    def _scenario_decision_method(data):
+        """Read an explicitly supplied official decision-method field; never infer it."""
+        if not isinstance(data, dict):
+            return None
+        result = data.get("result") if isinstance(data.get("result"), dict) else data
+        for key in ("decision_method", "kimarite", "winning_method", "race_kimarite", "決まり手"):
+            value = result.get(key) if isinstance(result, dict) else None
+            if isinstance(value, dict):
+                value = value.get("name") or value.get("label") or value.get("value")
+            if value not in (None, ""):
+                return str(value).strip()
+        return None
+
+    @staticmethod
+    def _scenario_method_matches(scenario_key, actual_method):
+        if not actual_method:
+            return None
+        normalized = str(actual_method).replace(" ", "").replace("　", "")
+        aliases = {
+            "escape": ("逃げ", "イン逃げ"),
+            "sashi": ("差し", "抜き差し"),
+            "makuri": ("まくり",),
+            "makuri_sashi": ("まくり差し", "捲り差し"),
+        }
+        return int(any(alias in normalized for alias in aliases.get(scenario_key, ())))
+
+    def save_scenario_predictions(self, race, scenarios, ranking, prediction_source="auto"):
+        """Persist four independent six-ticket scenario forecasts at pre-deadline time."""
+        if not self._db_available or not isinstance(scenarios, dict) or not ranking:
+            return False
+        race_date = str(getattr(race, "race_date", "") or "")
+        if not re.fullmatch(r"\d{8}", race_date):
+            return False
+        venue = str(getattr(race, "venue", ""))
+        race_no = int(getattr(race, "race_no", 0))
+        ranked_boats = [int(row.get("boat")) for row in ranking if row.get("boat") in range(1, 7)]
+        scenario_defs = []
+        escape_score = float(scenarios.get("escape") or 0)
+        scenario_defs.append(("escape", "逃げ", 1, escape_score))
+        for key, label in (("sashi", "差し"), ("makuri", "まくり"), ("makuri_sashi", "まくり差し")):
+            candidates = scenarios.get(key) or []
+            if isinstance(candidates, dict):
+                candidates = [{"boat": boat, "probability": score} for boat, score in candidates.items()]
+            valid = [x for x in candidates if isinstance(x, dict) and str(x.get("boat", "")).isdigit() and int(x["boat"]) in range(2,7)]
+            if valid:
+                best = max(valid, key=lambda x: float(x.get("probability") or 0))
+                scenario_defs.append((key, label, int(best["boat"]), float(best.get("probability") or 0)))
+            else:
+                fallback = next((boat for boat in ranked_boats if boat != 1), None)
+                if fallback is not None:
+                    scenario_defs.append((key, label, fallback, 0.0))
+        if len(scenario_defs) != 4:
+            return False
+        saved_at = datetime.now(ZoneInfo("Asia/Tokyo")).isoformat(timespec="seconds")
+        try:
+            with self._db_connect() as db:
+                for key, label, head, score in scenario_defs:
+                    tickets = candidate_tickets([head])[:6]
+                    db.execute("""INSERT INTO race_scenario_predictions
+                        (race_date,venue_code,race_no,scenario_key,scenario_label,head_boat,score,tickets_json,prediction_source,saved_at)
+                        VALUES (?,?,?,?,?,?,?,?,?,?)
+                        ON CONFLICT(race_date,venue_code,race_no,scenario_key) DO UPDATE SET
+                        scenario_label=excluded.scenario_label,head_boat=excluded.head_boat,
+                        score=excluded.score,tickets_json=excluded.tickets_json,
+                        prediction_source=excluded.prediction_source,saved_at=excluded.saved_at""",
+                        (race_date, venue, race_no, key, label, head, score,
+                         json.dumps(tickets, ensure_ascii=False),
+                         prediction_source if prediction_source in ("auto","manual") else "legacy", saved_at))
+            return True
+        except (sqlite3.Error, TypeError, ValueError):
+            logger.exception("SCENARIO_PREDICTION_SAVE_FAILED date=%s venue=%s race=%s", race_date, venue, race_no)
+            return False
+
+    def _evaluate_saved_scenarios(self, race_date, venue, race_no, result_data):
+        actual = self._extract_actual_order(result_data)
+        if not actual or len(actual) < 3:
+            return 0
+        actual_ticket = "-".join(str(x) for x in actual[:3])
+        decision_method = self._scenario_decision_method(result_data)
+        payout = self._extract_trifecta_payout(result_data)
+        payout_per_100 = payout.get("payout_per_100") if payout else None
+        evaluated_at = datetime.now(ZoneInfo("Asia/Tokyo")).isoformat(timespec="seconds")
+        try:
+            with self._db_connect() as db:
+                rows = db.execute("""SELECT scenario_key,tickets_json FROM race_scenario_predictions
+                    WHERE race_date=? AND venue_code=? AND race_no=?""",
+                    (str(race_date), str(venue), int(race_no))).fetchall()
+                count = 0
+                for key, raw_tickets in rows:
+                    tickets = json.loads(raw_tickets or "[]")
+                    hit = int(actual_ticket in set(tickets))
+                    method_match = self._scenario_method_matches(key, decision_method)
+                    db.execute("""INSERT INTO race_scenario_evaluations
+                        (race_date,venue_code,race_no,scenario_key,actual_order_json,actual_decision_method,
+                         ticket_hit,method_match,payout_per_100,evaluated_at)
+                        VALUES (?,?,?,?,?,?,?,?,?,?)
+                        ON CONFLICT(race_date,venue_code,race_no,scenario_key) DO UPDATE SET
+                        actual_order_json=excluded.actual_order_json,
+                        actual_decision_method=excluded.actual_decision_method,
+                        ticket_hit=excluded.ticket_hit,method_match=excluded.method_match,
+                        payout_per_100=excluded.payout_per_100,evaluated_at=excluded.evaluated_at""",
+                        (str(race_date), str(venue), int(race_no), key, json.dumps(actual),
+                         decision_method, hit, method_match, payout_per_100, evaluated_at))
+                    count += 1
+                return count
+        except (sqlite3.Error, TypeError, ValueError):
+            logger.exception("SCENARIO_EVALUATION_FAILED date=%s venue=%s race=%s", race_date, venue, race_no)
+            return 0
+
+    def get_scenario_performance(self, race_date=None):
+        """Six tickets at 100 yen each: simulation ROI from official trifecta dividend."""
+        result = {"enabled": bool(self._db_available), "date": race_date, "scenarios": [],
+                  "evaluated_races": 0, "note": "各展開6点×各100円の参考シミュレーション。決まり手未取得は一致率の分母から除外。"}
+        if not self._db_available:
+            return result
+        params = []
+        where = ""
+        if race_date:
+            where = "WHERE e.race_date=?"
+            params.append(str(race_date))
+        try:
+            with self._db_connect() as db:
+                rows = db.execute(f"""SELECT p.scenario_key,p.scenario_label,
+                    COUNT(e.race_no),SUM(e.ticket_hit),
+                    SUM(CASE WHEN e.method_match IS NOT NULL THEN 1 ELSE 0 END),
+                    SUM(CASE WHEN e.method_match=1 THEN 1 ELSE 0 END),
+                    SUM(CASE WHEN e.ticket_hit=1 THEN COALESCE(e.payout_per_100,0) ELSE 0 END)
+                    FROM race_scenario_predictions p JOIN race_scenario_evaluations e
+                    ON e.race_date=p.race_date AND e.venue_code=p.venue_code
+                    AND e.race_no=p.race_no AND e.scenario_key=p.scenario_key
+                    {where} GROUP BY p.scenario_key,p.scenario_label
+                    ORDER BY CASE p.scenario_key WHEN 'escape' THEN 1 WHEN 'sashi' THEN 2 WHEN 'makuri' THEN 3 ELSE 4 END""", params).fetchall()
+                for key,label,count,hits,method_count,method_hits,payout_sum in rows:
+                    count=int(count or 0);hits=int(hits or 0);method_count=int(method_count or 0);method_hits=int(method_hits or 0)
+                    stake=count*600;payout_sum=int(payout_sum or 0)
+                    result["scenarios"].append({
+                        "key":key,"label":label,"races":count,"ticket_hits":hits,
+                        "hit_rate":round(hits/count*100,1) if count else None,
+                        "method_samples":method_count,"method_matches":method_hits,
+                        "method_match_rate":round(method_hits/method_count*100,1) if method_count else None,
+                        "simulated_stake":stake,"simulated_payout":payout_sum,
+                        "roi":round(payout_sum/stake*100,1) if stake else None
+                    })
+                result["evaluated_races"] = int(db.execute(
+                    f"SELECT COUNT(DISTINCT e.race_date||'-'||e.venue_code||'-'||e.race_no) FROM race_scenario_evaluations e {where}",
+                    params).fetchone()[0] or 0)
+            return result
+        except sqlite3.Error as exc:
+            return {**result,"enabled":False,"error":f"{type(exc).__name__}: {str(exc)[:180]}"}
+
+    def get_scenario_history(self, race_date=None, limit=200):
+        if not self._db_available:
+            return {"enabled":False,"races":[]}
+        params=[];where=""
+        if race_date:
+            where="WHERE p.race_date=?";params.append(str(race_date))
+        params.append(max(1,min(int(limit),500)))
+        try:
+            with self._db_connect() as db:
+                rows=db.execute(f"""SELECT p.race_date,p.venue_code,p.race_no,
+                    p.scenario_key,p.scenario_label,p.head_boat,p.score,p.tickets_json,p.saved_at,
+                    e.actual_order_json,e.actual_decision_method,e.ticket_hit,e.method_match,e.payout_per_100
+                    FROM race_scenario_predictions p LEFT JOIN race_scenario_evaluations e
+                    ON e.race_date=p.race_date AND e.venue_code=p.venue_code
+                    AND e.race_no=p.race_no AND e.scenario_key=p.scenario_key
+                    {where} ORDER BY p.race_date DESC,p.venue_code,p.race_no,
+                    CASE p.scenario_key WHEN 'escape' THEN 1 WHEN 'sashi' THEN 2 WHEN 'makuri' THEN 3 ELSE 4 END
+                    LIMIT ?""",params).fetchall()
+            races={}
+            for row in rows:
+                date,venue,rno,key,label,head,score,tickets,saved,actual,method,hit,match,payout=row
+                ident=(date,venue,rno)
+                item=races.setdefault(ident,{"date":date,"venue":venue,"race_no":rno,"scenarios":[]})
+                item["scenarios"].append({"key":key,"label":label,"head":head,"score":score,
+                    "tickets":json.loads(tickets or "[]"),"saved_at":saved,
+                    "actual_order":json.loads(actual) if actual else None,
+                    "actual_decision_method":method,"ticket_hit":None if hit is None else bool(hit),
+                    "method_match":None if match is None else bool(match),"payout_per_100":payout})
+            return {"enabled":True,"races":list(races.values())}
+        except (sqlite3.Error,TypeError,ValueError) as exc:
+            return {"enabled":False,"races":[],"error":f"{type(exc).__name__}: {str(exc)[:180]}"}
 
     def save_fund_record(self, record):
         """Persist an explicitly entered purchase record and its published settlement."""
@@ -2200,6 +2401,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 except (TypeError, ValueError):
                     skipped += 1
                     continue
+                self._evaluate_saved_scenarios(race_date, str(venue_code), int(race_no), result_data)
                 if self._evaluate_saved_prediction(race_date, str(venue_code), int(race_no), result_data):
                     evaluated += 1
                 else:
