@@ -3286,6 +3286,21 @@ html body #racerProfileModal .racer-profile-source {
 #krestivaGoogleEmbeddedSearch .gs-title,#krestivaGoogleEmbeddedSearch .gs-title *{color:#2457ce!important;font-size:16px!important;line-height:1.4!important}
 #krestivaGoogleEmbeddedSearch .gs-snippet{color:#475569!important;font-size:13px!important;line-height:1.55!important}
 #krestivaGoogleEmbeddedSearch .gsc-input-box{border-radius:10px!important;min-height:42px!important}
+/* Override app-wide dark input themes inside Google's injected search widget. */
+#krestivaGoogleEmbeddedSearch table.gsc-input{background:#fff!important}
+#krestivaGoogleEmbeddedSearch td.gsc-input{background:#fff!important}
+#krestivaGoogleEmbeddedSearch input.gsc-input,
+#krestivaGoogleEmbeddedSearch input.gsc-input:focus{
+ background:#fff!important;background-color:#fff!important;
+ color:#172033!important;-webkit-text-fill-color:#172033!important;
+ font-size:16px!important;font-weight:500!important;
+ height:42px!important;line-height:42px!important;
+ box-shadow:none!important;opacity:1!important;
+}
+#krestivaGoogleEmbeddedSearch .gsc-input-box{background:#fff!important;border:1px solid #cbd5e1!important}
+#krestivaGoogleEmbeddedSearch .gsc-input-box table{background:#fff!important}
+#krestivaGoogleEmbeddedSearch .gsc-input-box input::placeholder{color:#64748b!important;opacity:1!important}
+#krestivaGoogleEmbeddedSearch .gsc-control-cse{color:#172033!important}
 #krestivaGoogleEmbeddedSearch .gsc-search-button-v2{border-radius:10px!important;background:#285bd4!important;border-color:#285bd4!important;padding:10px 14px!important}
 #krestivaGoogleEmbeddedSearch .gsc-webResult.gsc-result{border-color:#dbe3ed!important}
 #krestivaGoogleEmbeddedSearch .gsc-results-wrapper-overlay{position:static!important;width:100%!important;height:auto!important;max-height:none!important;box-shadow:none!important}
