@@ -10499,7 +10499,11 @@ document.addEventListener('click',function(event){
   const slugs={1:'kiryu',2:'toda',3:'edogawa',4:'heiwajima',5:'tamagawa',6:'hamanako',7:'gamagori',8:'tokoname',9:'tsu',10:'mikuni',11:'biwako',12:'suminoe',13:'amagasaki',14:'naruto',15:'marugame',16:'kojima',17:'miyajima',18:'tokuyama',19:'shimonoseki',20:'wakamatsu',21:'ashiya',22:'fukuoka',23:'karatsu',24:'omura'};
   if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||!slugs[venue]||race<1||race>12)throw new Error('開催日・競艇場・レース番号を確認してください。');
   try{localStorage.setItem('krestivaBoatersReturnState',JSON.stringify({tab:'odds',date,venue,race,savedAt:Date.now()}));}catch(_){}
-  window.location.href='https://boaters-boatrace.com/race/'+slugs[venue]+'/'+date+'/'+race+'R/data';
+  const url='https://boaters-boatrace.com/race/'+slugs[venue]+'/'+date+'/'+race+'R/data';
+  // Keep KRESTIVA AI alive in its original Safari tab; reuse one dedicated BOATERS tab.
+  const opened=window.open(url,'krestivaBoatersScenarioTab');
+  if(opened){try{opened.focus()}catch(_){}}
+  else throw new Error('BOATERS専用タブを開けませんでした。Safariのポップアップ設定を確認してください。');
  }catch(error){
   const status=document.getElementById('currentRaceDate')||document.getElementById('oddsStatus');
   if(status)status.textContent='BOATERSを開けません：'+error.message;
