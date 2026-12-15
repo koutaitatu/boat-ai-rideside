@@ -4931,5 +4931,36 @@ function toggleScenarioScreenshotMode(){
 #scenarioEvalPanel.screenshot-mode #scenarioEvalRanking .dashboard-kpi p{font-size:9px!important;line-height:1.35!important;margin:3px 0 0!important}
 #scenarioEvalPanel.screenshot-mode #scenarioEvalPanel h4,
 #scenarioEvalPanel.screenshot-mode h4{font-size:12px!important;margin:5px 0!important}
+
+/* iPhone Safari first-paint alignment guard */
+html,body{width:100%;max-width:100%;overflow-x:clip!important}
+body{box-sizing:border-box}
+.wrap{width:100%;max-width:1080px;min-width:0;box-sizing:border-box;margin-left:auto;margin-right:auto}
+.wrap *{box-sizing:border-box}
+@supports not (overflow:clip){html,body{overflow-x:hidden!important}}
+@media(max-width:600px){
+ body{padding-left:10px!important;padding-right:10px!important}
+ .wrap{width:100%!important;max-width:100%!important;margin-left:0!important;margin-right:0!important}
+ .brand-card{max-width:calc(100% + 16px)}
+}
 </style>
+
+<script>
+/* Prevent Safari restoring a stale horizontal offset on initial app launch. */
+(function(){
+ function alignInitialViewport(){
+  if(window.__krestivaInitialViewportAligned)return;
+  window.__krestivaInitialViewportAligned=true;
+  try{if('scrollRestoration' in history)history.scrollRestoration='manual';}catch(_){}
+  requestAnimationFrame(function(){
+   window.scrollTo({left:0,top:0,behavior:'instant'});
+   document.documentElement.scrollLeft=0;
+   document.body.scrollLeft=0;
+  });
+ }
+ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',alignInitialViewport,{once:true});
+ else alignInitialViewport();
+ window.addEventListener('pageshow',function(event){if(!event.persisted)return;requestAnimationFrame(function(){window.scrollTo({left:0,top:0,behavior:'instant'});});});
+})();
+</script>
 </body></html>
