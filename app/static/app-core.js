@@ -5186,9 +5186,10 @@ async function refreshOfficialKStatus(){
   try{data=JSON.parse(raw)}catch(_){throw new Error('サーバー応答をJSONとして読み取れません（HTTP '+response.status+'）。')}
   if(!response.ok)throw new Error('HTTP '+response.status+'：'+officialKErrorMessage(data.detail||data));
   const processed=Number(data.processed||0),total=Number(data.total||0);
-  const percent=total>0?Math.max(0,Math.min(100,Math.round(processed/total*100))):0;
-  if(bar)bar.style.width=percent+'%';
-  if(label)label.textContent=total>0?'進捗：'+percent+'%（'+processed+' / '+total+'日）':(data.running?'取得準備中…':'進捗：未実行');
+  const percent=total>0?Math.max(0,Math.min(100,Number.isFinite(Number(data.progress_percent))?Number(data.progress_percent):Math.round(processed/total*100))):0;
+  const remaining=total>0?Math.max(0,total-processed):0;
+  if(bar){bar.style.width=percent+'%';bar.setAttribute('aria-valuenow',String(percent));}
+  if(label)label.textContent=total>0?'進捗：'+percent+'%（'+processed+' / '+total+'日・残り'+remaining+'日）':(data.running?'取得準備中…':'進捗：未実行');
   const daily=(data.daily_files||[]).map(item=>{
    const note=String(item.note||'');
    const source=note.includes('BoatraceOpenAPI')?'代替API':(note.includes('手動アップロード')?'手動取込':'公式K');
@@ -5198,7 +5199,8 @@ async function refreshOfficialKStatus(){
   target.textContent=[
    '最終更新：'+new Date().toLocaleString('ja-JP'),
    '状態：'+(data.running?'取得中':'待機中'),
-   '進捗：'+(total>0?percent+'%（'+processed+' / '+total+'日）':'未実行'),
+   '進捗：'+(total>0?percent+'%（'+processed+' / '+total+'日・残り'+remaining+'日）':'未実行'),
+   '処理済み日数：'+(total>0?processed+'日':'—'),
    '保存日数：'+(data.completed_files??0)+'日（正常・完了）',
    'うち代替API：'+(data.fallback_completed_files??data.fallback_days??0)+'日',
    '取得不可：'+(data.blocked_files??data.blocked_days??0)+'日',
