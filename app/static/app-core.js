@@ -6722,6 +6722,28 @@ async function disableKrestivaPushNotifications(){
     await updateKrestivaPushUi();
   }catch(error){if(status)status.textContent='通知停止に失敗しました：'+(error.message||error);}
 }
+
+window.addEventListener('load',()=>{
+ const bindAuditButton=(id,fn,statusId,label)=>{
+  const button=document.getElementById(id);
+  if(!button||button.dataset.auditBound==='1')return;
+  button.dataset.auditBound='1';
+  button.addEventListener('click',async(event)=>{
+   event.preventDefault();
+   const status=document.getElementById(statusId);
+   if(status)status.textContent=label+'を開始しています…';
+   button.disabled=true;
+   const original=button.textContent;
+   button.textContent=label+'…';
+   try{await fn();}
+   catch(error){if(status)status.textContent='エラー：'+(error?.message||String(error));}
+   finally{button.disabled=false;button.textContent=original;}
+  },{passive:false});
+ };
+ bindAuditButton('historicalBacktestRunButton',rebuildHistoricalBacktest,'historicalBacktestStatus','参考再計算');
+ bindAuditButton('allTimePerformanceRunButton',loadAllTimePredictionPerformance,'allTimePredictionPerformance','累計分析');
+ bindAuditButton('courseShadowCompareButton',loadCourseShadowComparison,'courseShadowComparison','AI比較');
+});
 window.addEventListener('load',()=>{
  updateKrestivaPushUi();
  refreshAutoPredictionStatus();
