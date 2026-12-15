@@ -6706,7 +6706,7 @@ async def _run_saved_payout_backfill():
                    ORDER BY race_date""",
                 (cutoff, today_key),
             ).fetchall()
-        dates = [str(row[0]) for row in date_rows if row and re.fullmatch(r"\\d{8}", str(row[0] or ""))]
+        dates = [str(row[0]) for row in date_rows if row and re.fullmatch(r"\d{8}", str(row[0] or ""))]
         status.update({"dates_total": len(dates), "dates_done": 0})
         for date_key in dates:
             status["current_date"] = date_key
