@@ -1079,7 +1079,7 @@ def home():
     index_file = BASE / "static" / "index.html"
     if not index_file.is_file():
         return HTMLResponse("<h1>KRESTIVA AI</h1><p>index.html が見つかりません。</p>", status_code=500)
-    return HTMLResponse(content=index_file.read_text(encoding="utf-8"), headers={"Cache-Control": "public, max-age=60, stale-while-revalidate=300"})
+    return HTMLResponse(content=index_file.read_text(encoding="utf-8"), headers={"Cache-Control": "no-store, no-cache, must-revalidate, max-age=0", "Pragma": "no-cache", "Expires": "0"})
 
 @app.get("/admin", response_class=HTMLResponse)
 def admin_panel(_admin=Depends(_require_admin)):
