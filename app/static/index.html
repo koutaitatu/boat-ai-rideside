@@ -7092,36 +7092,48 @@ function sortOddsMemo(mode){
  renderOddsMemo();
 }
 function renderOddsMemo(){
- const raw=currentOddsMemo();
- const rows=Array.isArray(raw)?raw.slice():[];
- const panel=document.getElementById('oddsMemoItems');
+ const rows=currentOddsMemo();
+ let panel=document.getElementById('oddsMemoItems');
+ const content=document.querySelector('#oddsMemoPanel .odds-memo-content');
+ if(!panel&&content){panel=document.createElement('div');panel.id='oddsMemoItems';content.appendChild(panel);}
  const count=document.getElementById('oddsMemoCount');
  const total=document.getElementById('oddsMemoTotal');
  const label=document.getElementById('oddsMemoRace');
  const budgetInput=document.getElementById('oddsMemoBudget');
  const stake=memoTotalStake(rows),combined=memoCombinedOdds(rows);
+ const sorted=rows.slice().sort((a,b)=>oddsMemoSort==='odds'?(Number(a?.odds)||Infinity)-(Number(b?.odds)||Infinity):String(a?.ticket||'').localeCompare(String(b?.ticket||'')));
+ const laneBg=['#f1f1f1','#222','#c9433e','#3477c8','#f7e34c','#439f88'];
+ const laneFg=['#222','#fff','#fff','#fff','#222','#fff'];
+ let html='';
+ if(!sorted.length){
+  html='<div class="odds-memo-empty">このレースの買い目はまだありません。AI予想またはサイコロから追加してください。</div>';
+ }else{
+  html=sorted.map((x,index)=>{
+   try{
+    const ticket=String(x?.ticket??ticketText(x)??'').replace(/\s/g,'').replace(/[‐‑‒–—−]/g,'-');
+    const parts=ticket.split('-');
+    if(!/^([1-6])-([1-6])-([1-6])$/.test(ticket))return '<div class="odds-memo-table-row"><div class="odds-memo-ticket">'+escHtml(ticket||('データ '+(index+1)))+'</div><div class="odds-memo-odd">—</div><div class="odds-memo-amount">—</div><div class="odds-memo-payout">組番を確認してください</div><button type="button" class="odds-memo-remove" onclick="removeOddsTicketFromMemo(\''+ticket+'\')">削除</button></div>';
+    const amount=Math.max(0,Number(x?.amount)||0),odd=Number(x?.odds),payout=Number.isFinite(odd)&&odd>0?Math.round(amount*odd):null,profit=payout==null?null:payout-stake;
+    const lanes=parts.map(n=>'<span class="odds-memo-lane" style="background:'+laneBg[Number(n)-1]+';color:'+laneFg[Number(n)-1]+'">'+n+'</span>').join(' − ');
+    return '<article class="odds-memo-table-row odds-memo-card"><div class="odds-memo-ticket">'+lanes+'</div><div class="odds-memo-card-cell"><span class="odds-memo-cell-label">オッズ</span><strong class="odds-memo-odd">'+(Number.isFinite(odd)&&odd>0?odd.toFixed(1)+'倍':'—')+'</strong></div><div class="odds-memo-card-cell odds-memo-amount"><span class="odds-memo-cell-label">購入金額</span><input type="number" min="0" step="100" value="'+amount+'" aria-label="'+escHtml(ticket)+'の購入金額" onchange="changeOddsMemoAmount(\''+ticket+'\',this.value)"></div><div class="odds-memo-card-cell odds-memo-card-payout"><span class="odds-memo-cell-label">想定払戻・収支</span><strong class="odds-memo-payout">'+(payout==null?'—':payout.toLocaleString()+'円')+(profit==null?'':'<span class="odds-memo-profit '+(profit<0?'negative':'')+'">'+(profit>0?'+':'')+profit.toLocaleString()+'円</span>')+'</strong></div><button type="button" class="odds-memo-remove" aria-label="'+escHtml(ticket)+'を削除" onclick="removeOddsTicketFromMemo(\''+ticket+'\')">削除 ×</button></article>';
+   }catch(error){return '<div class="odds-memo-table-row"><strong>表示エラー '+(index+1)+'</strong><span>'+escHtml(error?.message||String(error))+'</span></div>'}
+  }).join('');
+ }
+ if(panel){
+  panel.innerHTML=html;
+  panel.dataset.savedCount=String(rows.length);
+  panel.dataset.renderedCount=String(panel.querySelectorAll('.odds-memo-card').length);
+ }
  if(count)count.textContent=String(rows.length);
  if(total)total.textContent=rows.length+'点｜合計 '+stake.toLocaleString()+'円';
  if(label)label.textContent=currentOddsRaceLabel();
  if(budgetInput&&document.activeElement!==budgetInput)budgetInput.value=String(stake);
  const combinedNode=document.getElementById('oddsMemoCombined');if(combinedNode)combinedNode.textContent=combined?combined.toFixed(2)+'倍':'—';
- const updated=document.getElementById('oddsMemoUpdated');if(updated)updated.textContent='合計 '+stake.toLocaleString()+'円';
- const sorted=rows.slice().sort((a,b)=>oddsMemoSort==='odds'?(Number(a?.odds)||Infinity)-(Number(b?.odds)||Infinity):String(a?.ticket||'').localeCompare(String(b?.ticket||'')));
- const laneBg=['#f1f1f1','#222','#c9433e','#3477c8','#f7e34c','#439f88'];
- const laneFg=['#222','#fff','#fff','#fff','#222','#fff'];
- if(!panel)return;
- if(!sorted.length){panel.innerHTML='<div class="odds-memo-empty">AI予想またはオッズ一覧から買い目を追加してください。</div>';return}
- const html=sorted.map((x,index)=>{
-  try{
-   const ticket=String(x?.ticket??ticketText(x)??'').replace(/\\s/g,'').replace(/[‐‑‒–—−]/g,'-');
-   const parts=ticket.split('-');
-   if(!/^([1-6])-([1-6])-([1-6])$/.test(ticket))return '<div class="odds-memo-table-row"><div class="odds-memo-ticket">'+escHtml(ticket||('データ '+(index+1)))+'</div><div class="odds-memo-odd">—</div><div class="odds-memo-amount">—</div><div class="odds-memo-payout">組番を確認してください</div><button type="button" class="odds-memo-remove" onclick="removeOddsTicketFromMemo(\''+ticket+'\')">削除</button></div>';
-   const amount=Math.max(0,Number(x?.amount)||0),odd=Number(x?.odds),payout=Number.isFinite(odd)&&odd>0?Math.round(amount*odd):null,profit=payout==null?null:payout-stake;
-   const lanes=parts.map(n=>'<span class="odds-memo-lane" style="background:'+laneBg[Number(n)-1]+';color:'+laneFg[Number(n)-1]+'">'+n+'</span>').join(' − ');
-   return '<article class="odds-memo-table-row odds-memo-card"><div class="odds-memo-ticket">'+lanes+'</div><div class="odds-memo-card-cell"><span class="odds-memo-cell-label">オッズ</span><strong class="odds-memo-odd">'+(Number.isFinite(odd)&&odd>0?odd.toFixed(1)+'倍':'—')+'</strong></div><div class="odds-memo-card-cell odds-memo-amount"><span class="odds-memo-cell-label">購入金額</span><input type="number" min="0" step="100" value="'+amount+'" aria-label="'+escHtml(ticket)+'の購入金額" onchange="changeOddsMemoAmount(\''+ticket+'\',this.value)"></div><div class="odds-memo-card-cell odds-memo-card-payout"><span class="odds-memo-cell-label">想定払戻・収支</span><strong class="odds-memo-payout">'+(payout==null?'—':payout.toLocaleString()+'円')+(profit==null?'':'<span class="odds-memo-profit '+(profit<0?'negative':'')+'">'+(profit>0?'+':'')+profit.toLocaleString()+'円</span>')+'</strong></div><button type="button" class="odds-memo-remove" aria-label="'+escHtml(ticket)+'を削除" onclick="removeOddsTicketFromMemo(\''+ticket+'\')">削除 ×</button></article>';
-  }catch(error){return '<div class="odds-memo-table-row"><strong>表示エラー '+(index+1)+'</strong><span>'+escHtml(error?.message||String(error))+'</span></div>'}
- }).join('');
- panel.innerHTML=html;
+ const updated=document.getElementById('oddsMemoUpdated');
+ if(updated)updated.textContent=panel?'表示 '+(panel.dataset.renderedCount||'0')+' / 保存 '+rows.length+' 点｜合計 '+stake.toLocaleString()+'円':'一覧欄を作成できません';
+ if(panel&&rows.length&&Number(panel.dataset.renderedCount)!==rows.length){
+  panel.innerHTML='<div class="odds-memo-empty" style="color:#b42318">買い目の表示に失敗しました。再読み込みしてください。（保存 '+rows.length+'点 / 表示 '+panel.querySelectorAll('.odds-memo-card').length+'点）</div>';
+ }
 }
 
 function toggleOddsMemoHelp(button){
