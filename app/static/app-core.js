@@ -5279,7 +5279,8 @@ async function runOfficialKBacktest(){
  const target=document.getElementById('officialKBacktestStatus');if(!target)return;
  target.textContent='過去データを集計中…';
  try{
-  const response=await fetch('/api/history/official-k/backtest?days=90',{cache:'no-store'}),data=await response.json();
+  const days=Math.max(1,Math.min(183,Number(document.getElementById('officialKBacktestDays')?.value||90)));
+  const response=await fetch('/api/history/official-k/backtest?days='+encodeURIComponent(days),{cache:'no-store'}),data=await response.json();
   if(!response.ok)throw new Error(data.detail||'検証に失敗しました');
   const pct=v=>v==null?'未算出':v+'%';
   const wilson=(hits,n)=>{
