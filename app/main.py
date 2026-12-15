@@ -2051,9 +2051,11 @@ def analyze(req: AnalyzeRequest):
                 venue_average = float(event.get("venue_average")) if event.get("venue_average") is not None else None
             except (TypeError, ValueError):
                 probability = venue_average = None
+        # The AI ranking itself is the source of truth for head candidacy.
+        # req.heads may be a separate/manual ticket selection and must not hide
+        # a scenario when this boat is actually in the AI's top two.
         ai_head_candidate = bool(
-            target_boat in req.heads
-            and ranking_position.get(target_boat) is not None
+            ranking_position.get(target_boat) is not None
             and ranking_position.get(target_boat) <= 2
         )
         candidate = bool(ai_head_candidate and probability is not None)
