@@ -3686,6 +3686,17 @@ img,video,canvas,svg{max-width:100%}
  <button type="button" onclick="document.getElementById('fundAllocationBacktestPanel')?.scrollIntoView({behavior:'smooth',block:'start'})" style="min-width:0;padding:10px 4px;font-size:12px;line-height:1.3">③ 回収率</button>
 </div>
 <section class="card" data-panel="audit" style="margin:20px 0;padding:18px">
+<div class="card" id="fundAllocationPeriodComparison" style="margin:20px 0;padding:18px;border:2px solid #438cff;background:linear-gradient(145deg,#192e49,#122238);border-radius:16px">
+    <h2>前半・後半の成績比較（読み取り専用）</h2>
+    <p class="muted">保存済みAI予想・保存オッズ・確定着順がそろった検証可能レースを日付順に並べ、対象件数がほぼ同じになるよう前半・後半に分割します。購入記録・通常オッズ・資金配分DBは変更しません。</p>
+    <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin:10px 0">
+      <label>開始日<input id="fundPeriodStartDate" type="date" value="2026-06-16"></label>
+      <label>終了日<input id="fundPeriodEndDate" type="date" value="2026-12-15"></label>
+    </div>
+    <label>1レース予算（円）<input id="fundPeriodBudget" type="number" min="100" max="100000" step="100" value="5000"></label>
+    <button type="button" id="fundPeriodCompareButton" onclick="runFundAllocationPeriodComparison()" style="margin-top:10px">前半・後半を比較する</button>
+    <pre id="fundPeriodCompareResult" role="status" aria-live="polite" style="white-space:pre-wrap;overflow-wrap:anywhere;margin-top:12px;background:#f8fafc;color:#172033;border:1px solid #dbe3ef;line-height:1.7;padding:14px">期間を確認して「前半・後半を比較する」を押してください。</pre>
+  </div>
 <section id="scenarioEvalPanel" class="analysis-chart-card" style="margin:16px 0;border:1px solid #7b91ad;padding:14px;border-radius:14px">
  <div id="scenarioEvalHeader" style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
   <div><h3 style="margin:0">展開別・6点買い目の自動検証</h3><p id="scenarioEvalHelp" class="muted" style="margin:5px 0">逃げ・差し・まくり・まくり差しを独立保存。各6点×100円の参考シミュレーションです。</p></div>
@@ -3734,17 +3745,7 @@ img,video,canvas,svg{max-width:100%}
       <p style="margin:7px 0 0;font-size:11px;color:#526780">均等100円／点の仮定計算です。実際の購入額・払戻・収益ではありません。AI予想と確定着順が保存されていない場合は照合できません。</p>
     </div>
   </div>
-  <div class="card" id="fundAllocationPeriodComparison" style="margin:20px 0;padding:18px;border:2px solid #438cff;background:linear-gradient(145deg,#192e49,#122238);border-radius:16px">
-    <h2>前半・後半の成績比較（読み取り専用）</h2>
-    <p class="muted">保存済みAI予想・保存オッズ・確定着順がそろった検証可能レースを日付順に並べ、対象件数がほぼ同じになるよう前半・後半に分割します。購入記録・通常オッズ・資金配分DBは変更しません。</p>
-    <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin:10px 0">
-      <label>開始日<input id="fundPeriodStartDate" type="date" value="2026-06-16"></label>
-      <label>終了日<input id="fundPeriodEndDate" type="date" value="2026-12-15"></label>
-    </div>
-    <label>1レース予算（円）<input id="fundPeriodBudget" type="number" min="100" max="100000" step="100" value="5000"></label>
-    <button type="button" id="fundPeriodCompareButton" onclick="runFundAllocationPeriodComparison()" style="margin-top:10px">前半・後半を比較する</button>
-    <pre id="fundPeriodCompareResult" role="status" aria-live="polite" style="white-space:pre-wrap;overflow-wrap:anywhere;margin-top:12px;background:#f8fafc;color:#172033;border:1px solid #dbe3ef;line-height:1.7;padding:14px">期間を確認して「前半・後半を比較する」を押してください。</pre>
-  </div>
+  
   <h2>AI予想・結果 自動検証</h2>
   <p class="muted">日付を指定すると、全国24場・最大288レース分の保存済みAI予想を対象に、公式結果アーカイブを自動取得して照合します。全期間の集計とは分けて表示します。予想が事前保存されていないレースは的中率の対象外です。</p>
   <div style="display:grid;grid-template-columns:1fr;gap:8px;margin:10px 0">
