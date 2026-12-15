@@ -6818,8 +6818,7 @@ function addSelectedRideSideTicketsToMemo(){
    if(!previous)added++;
    byTicket.set(ticket,{...(previous||{}),ticket,odds:previous?.odds??null,amount:Number(previous?.amount)||0,source:previous?.source||'RIDE SIDE選択'});
   });
-  all[key]=[...byTicket.values()];
-  localStorage.setItem('krestivaOddsMemos',JSON.stringify(all));
+  saveCurrentOddsMemo([...byTicket.values()]);
   renderOddsMemo();
   document.getElementById('oddsMemoPanel')?.classList.add('open');
   const status=document.getElementById('oddsMemoUpdated');
@@ -6886,9 +6885,7 @@ function addAiPredictionToMemo(data,selectedTickets=null){
   if(!old)added++;
   merged.set(ticket,{...old,...(typeof item==='object'?item:{}),ticket,odds:memoOdds,amount:Number(old?.amount)||0,oddsCapturedAt:capturedAt||old?.oddsCapturedAt||null,source:'AI予想'});
  });
- const key=currentOddsRaceKey(),all=readOddsMemos();
- all[key]=[...merged.values()];
- writeOddsMemos(all);
+ saveCurrentOddsMemo([...merged.values()]);
  renderOddsMemo();
  setOddsSort(oddsBoardSort);
  document.getElementById('oddsMemoPanel')?.classList.add('open');
@@ -6910,7 +6907,7 @@ function addUnifiedGroupToMemo(groupKey){
   const odd=Number(item.odds),old=merged.get(ticket);
   const memoOdds=Number.isFinite(odd)&&odd>0?odd:(old?.odds??null);const capturedAt=verifiedMemoOddsTimestamp(ticket,memoOdds);merged.set(ticket,{...old,ticket,odds:memoOdds,oddsCapturedAt:capturedAt||old?.oddsCapturedAt||null,source:'KRESTIVA AI '+groupKey});
  });
- const key=currentOddsRaceKey(),all=readOddsMemos();all[key]=[...merged.values()];writeOddsMemos(all);renderOddsMemo();
+ saveCurrentOddsMemo([...merged.values()]);renderOddsMemo();
  document.getElementById('oddsMemoPanel')?.classList.add('open');
  alert(rows.length+'点を買い目メモへ追加しました。金額は買い目メモ側で配分できます。');
 }
@@ -11223,28 +11220,13 @@ window.krestivaDiceRoll=function(){try{if(tickets.length)return;const n=Number(e
 window.krestivaDiceReset=function(){picks=[];tickets=[];window.krestivaDiceTickets=[];window.krestivaDicePicks=[];const list=el("diceBoxTicketsMain");if(list)list.innerHTML="";const summary=el("diceBoxSummaryMain");if(summary)summary.textContent="サイコロを振って艇を選ぼう。";const memo=el("diceAddMemoMain");if(memo)memo.disabled=true;render();};
 const reset=el("diceBoxPanel");if(reset){const b=reset.querySelector("button.secondary[onclick=\"resetMainDiceBoxes()\"]");if(b)b.onclick=window.krestivaDiceReset;}
 const mode=el("diceRollModeMain");if(mode)mode.addEventListener("change",window.krestivaDiceReset);const count=el("diceBoatCountMain");if(count)count.addEventListener("change",window.krestivaDiceReset);
+const addCanonicalDiceMemo=window.addMainDiceBoxesToMemo;
 function addDiceTicketsDirectlyToMemo(){
- const source=Array.isArray(window.krestivaDiceTickets)?window.krestivaDiceTickets:[];
+ if(typeof addCanonicalDiceMemo==="function"){addCanonicalDiceMemo();return;}
  const status=el("diceBoxSummaryMain");
- if(!source.length){if(status)status.textContent="先にサイコロを振ってBOXを完成させてね。";return;}
- const key=typeof currentOddsRaceKey==="function"?currentOddsRaceKey():"";
- if(!key){if(status)status.textContent="レース情報を確認できません。";return;}
- let all=typeof readOddsMemos==="function"?readOddsMemos():{};
- const existing=Array.isArray(all[key])?all[key].slice():[];
- const seen=new Set(existing.map(item=>String(item?.ticket||"").replace(/\\s/g,"")));
- let added=0;
- source.forEach(item=>{
-  const ticket=String(Array.isArray(item)?item.join("-"):(item?.ticket||item||"")).replace(/\\s/g,"");
-  if(!/^([1-6])-([1-6])-([1-6])$/.test(ticket)||new Set(ticket.split("-")).size!==3||seen.has(ticket))return;
-  seen.add(ticket);existing.push({ticket,odds:null,amount:0,source:"dice-box"});added++;
- });
- all[key]=existing;
- if(typeof writeOddsMemos==="function")writeOddsMemos(all);
- if(typeof renderOddsMemo==="function")renderOddsMemo();
- const panel=el("oddsMemoPanel");if(panel)panel.classList.add("open");
- if(status)status.textContent=added?"📝 買い目メモに "+added+" 点追加しました！（合計 "+existing.length+" 点・オッズ未取得）": "この買い目はすでにメモに登録済みです（合計 "+existing.length+" 点）。";
+ if(status)status.textContent="買い目メモ機能を読み込めません。ページを再読み込みしてください。";
 }
-window.addMainDiceBoxesToMemo=addDiceTicketsDirectlyToMemo;
+window.krestivaDiceAddMemo=addDiceTicketsDirectlyToMemo;
 const add=el("diceAddMemoMain");
 if(add){add.onclick=function(event){if(event){event.preventDefault();event.stopPropagation();}addDiceTicketsDirectlyToMemo();};}
 if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",render,{once:true});else render();
