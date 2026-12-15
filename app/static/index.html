@@ -3676,10 +3676,10 @@ body.krestiva-search-open #krestivaSearchLauncher,body.krestiva-search-open #kre
 </div>
 
 <section class="card" data-panel="audit" style="margin:20px 0;padding:18px">
-<section class="analysis-chart-card" style="margin:16px 0;border:1px solid #7b91ad;padding:14px;border-radius:14px">
- <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
-  <div><h3 style="margin:0">展開別・6点買い目の自動検証</h3><p class="muted" style="margin:5px 0">逃げ・差し・まくり・まくり差しを独立保存。各6点×100円の参考シミュレーションです。</p></div>
-  <button type="button" class="secondary" onclick="loadScenarioEvaluation()">展開成績を更新</button>
+<section id="scenarioEvalPanel" class="analysis-chart-card" style="margin:16px 0;border:1px solid #7b91ad;padding:14px;border-radius:14px">
+ <div id="scenarioEvalHeader" style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
+  <div><h3 style="margin:0">展開別・6点買い目の自動検証</h3><p id="scenarioEvalHelp" class="muted" style="margin:5px 0">逃げ・差し・まくり・まくり差しを独立保存。各6点×100円の参考シミュレーションです。</p></div>
+  <div style="display:flex;gap:7px;flex-wrap:wrap"><button type="button" class="secondary" onclick="loadScenarioEvaluation()">展開成績を更新</button><button id="scenarioScreenshotToggle" type="button" onclick="toggleScenarioScreenshotMode()" style="background:#d5a83d;color:#172b46;font-weight:850">📸 スクショ用表示</button></div>
  </div>
  <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:10px 0">
   <label for="scenarioEvalDate">日付（空欄＝全期間）</label><input id="scenarioEvalDate" type="date" style="max-width:170px">
@@ -3689,7 +3689,7 @@ body.krestiva-search-open #krestivaSearchLauncher,body.krestiva-search-open #kre
  <div id="scenarioEvalSummary" class="analysis-chart-grid"></div>
  <h4>展開別ランキング（10レース以上）</h4>
  <div id="scenarioEvalRanking" class="analysis-chart-grid"></div>
- <h4>レース単位の比較履歴</h4>
+ <h4 id="scenarioEvalHistoryTitle">レース単位の比較履歴</h4>
  <div id="scenarioEvalHistory" style="overflow:auto">履歴を読み込み中…</div>
 </section>
   <div id="auditApifyOddsPanel" style="margin:12px 0 18px;padding:14px;border:1px solid #8ea9ca;border-radius:14px;background:#f2f6fc;color:#172b46">
@@ -11442,5 +11442,48 @@ body .wrap #scenarioEvalRanking .dashboard-kpi p{
  line-height:1.65!important;
  margin:8px 0 0!important;
 }
+
+/* One-tap screenshot layout for scenario performance */
+#scenarioEvalPanel.screenshot-mode{padding:10px!important;border:0!important;background:#0c192b!important}
+#scenarioEvalPanel.screenshot-mode #scenarioEvalHelp,
+#scenarioEvalPanel.screenshot-mode #scenarioEvalDate,
+#scenarioEvalPanel.screenshot-mode label[for="scenarioEvalDate"],
+#scenarioEvalPanel.screenshot-mode #scenarioEvalDate+button,
+#scenarioEvalPanel.screenshot-mode #scenarioEvalHistory,
+#scenarioEvalPanel.screenshot-mode #scenarioEvalHistoryTitle{display:none!important}
+#scenarioEvalPanel.screenshot-mode #scenarioEvalHeader{align-items:center!important;margin-bottom:8px}
+#scenarioEvalPanel.screenshot-mode #scenarioEvalHeader h3{font-size:18px!important;color:#f6d98d!important}
+#scenarioEvalPanel.screenshot-mode #scenarioEvalSummary,
+#scenarioEvalPanel.screenshot-mode #scenarioEvalRanking{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:8px!important;margin:8px 0!important}
+#scenarioEvalPanel.screenshot-mode #scenarioEvalSummary .dashboard-kpi,
+#scenarioEvalPanel.screenshot-mode #scenarioEvalRanking .dashboard-kpi{
+ display:block!important;min-width:0!important;width:100%!important;max-width:100%!important;
+ box-sizing:border-box!important;padding:10px!important;border-radius:12px!important;
+ background:linear-gradient(145deg,#23466b,#142b46)!important;border:1px solid #6c8eb5!important;
+}
+#scenarioEvalPanel.screenshot-mode #scenarioEvalSummary .dashboard-kpi:before,
+#scenarioEvalPanel.screenshot-mode #scenarioEvalRanking .dashboard-kpi:before{display:none!important;content:none!important}
+#scenarioEvalPanel.screenshot-mode #scenarioEvalSummary .dashboard-kpi small,
+#scenarioEvalPanel.screenshot-mode #scenarioEvalRanking .dashboard-kpi small{display:block!important;font-size:12px!important;line-height:1.35!important}
+#scenarioEvalPanel.screenshot-mode #scenarioEvalSummary .dashboard-kpi strong,
+#scenarioEvalPanel.screenshot-mode #scenarioEvalRanking .dashboard-kpi strong{display:block!important;font-size:clamp(20px,6vw,27px)!important;line-height:1.2!important;margin:5px 0!important}
+#scenarioEvalPanel.screenshot-mode #scenarioEvalSummary .dashboard-kpi p,
+#scenarioEvalPanel.screenshot-mode #scenarioEvalRanking .dashboard-kpi p{display:block!important;font-size:11px!important;line-height:1.5!important;margin:5px 0 0!important;overflow-wrap:anywhere!important}
+#scenarioEvalPanel.screenshot-mode #scenarioEvalRanking{margin-top:4px!important}
+#scenarioEvalPanel.screenshot-mode #scenarioEvalRankingTitle{font-size:13px!important}
+@media(max-width:350px){
+ #scenarioEvalPanel.screenshot-mode #scenarioEvalSummary,
+ #scenarioEvalPanel.screenshot-mode #scenarioEvalRanking{grid-template-columns:1fr!important}
+}
 </style>
+<script>
+function toggleScenarioScreenshotMode(){
+ const panel=document.getElementById("scenarioEvalPanel");
+ const button=document.getElementById("scenarioScreenshotToggle");
+ if(!panel||!button)return;
+ const enabled=panel.classList.toggle("screenshot-mode");
+ button.textContent=enabled?"↩ 通常表示に戻す":"📸 スクショ用表示";
+ if(enabled){panel.scrollIntoView({behavior:"smooth",block:"start"});}
+}
+</script>
 </body></html>
