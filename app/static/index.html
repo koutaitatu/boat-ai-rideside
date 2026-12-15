@@ -3932,6 +3932,8 @@ let fundVerificationMode=false;
 let currentOddsCapturedAt=null;
 // Must be initialized before startup calls such as changeOddsMode()/loadOdds().
 let aiAnalysisPhase='待機';
+// Initialize selection state before any AI result renderer can run.
+let selectedRideSideTickets=new Set();
 function formatOddsTimestamp(value){
  const date=value?new Date(value):null;
  if(!date||!Number.isFinite(date.getTime()))return '確認できません';
@@ -6788,7 +6790,6 @@ function setOddsSort(mode){
  const host=document.getElementById('oddsBoardRows');if(!host)return;
  host.innerHTML=rows.map((x,i)=>'<div class="odds-board-row"><span class="odds-rank">'+(i+1)+'</span><span class="odds-ticket">'+escHtml(x.ticket)+(x.previousOdds!==null?'<small style="display:block;font-size:10px;color:#8ea6c5;font-weight:500">速報 '+x.previousOdds.toFixed(1)+'倍 → 最終 '+x.odds.toFixed(1)+'倍</small>':'')+'</span><span class="odds-value">'+x.odds.toFixed(1)+'倍</span><button type="button" class="odds-add '+(memo.has(x.ticket)?'added':'')+'" onclick="addOddsTicketToMemo(\''+x.ticket+'\','+x.odds+')">'+(memo.has(x.ticket)?'追加済':'＋追加')+'</button></div>').join('');
 }
-let selectedRideSideTickets=new Set();
 function updateRideSideSelectionUI(){
  const action=document.querySelector('.ai-memo-action');
  const button=document.getElementById('ridesideSelectedMemoButton');
