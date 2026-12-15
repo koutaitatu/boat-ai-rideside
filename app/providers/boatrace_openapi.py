@@ -3688,6 +3688,23 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                         odds_by_race[key] = entry
                 except (TypeError, ValueError, json.JSONDecodeError):
                     continue
+            def select_balanced_six(course_order):
+                # Select three highest-ranked RIDE SIDE tickets for each of the
+                # two experimental head candidates. Interleave them so a fixed
+                # budget's rounding remainder is split across both head choices.
+                per_head = []
+                for head in course_order[:2]:
+                    head_tickets = candidate_tickets([head])
+                    head_tickets.sort(
+                        key=lambda ticket: tuple(course_order.index(int(part)) for part in ticket.split("-"))
+                    )
+                    per_head.append(head_tickets[:3])
+                if any(len(items) != 3 for items in per_head):
+                    return []
+                return [per_head[0][0], per_head[1][0],
+                        per_head[0][1], per_head[1][1],
+                        per_head[0][2], per_head[1][2]]
+
             valid, official_sim_rows, odds_sim_rows = [], [], []
             for race_date, venue_code, race_no, ranking_json, tickets_json, actual_json, result_json in rows:
                 try:
@@ -3709,10 +3726,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     current_tickets = sorted(set(str(x) for x in json.loads(tickets_json or "[]")))
                     course_tickets = candidate_tickets(course_order[:2])
                     payout_info = self._extract_trifecta_payout(json.loads(result_json or "{}")) if result_json else None
-                    focused_tickets = sorted(
-                        course_tickets,
-                        key=lambda ticket: tuple(course_order.index(int(part)) for part in ticket.split("-"))
-                    )[:6]
+                    focused_tickets = select_balanced_six(course_order)
                     if len(current_tickets) == 28 and len(course_tickets) == 28 and len(focused_tickets) == 6 and payout_info:
                         official_sim_rows.append((current_tickets, course_tickets, focused_tickets, payout_info["combination"], int(payout_info["payout_per_100"])))
                 except (TypeError, ValueError, KeyError, json.JSONDecodeError):
@@ -3814,7 +3828,9 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     tickets = (ct, mt, ft)[index]
                     units = 50 // len(tickets)
                     extra = 50 % len(tickets)
-                    ordered = sorted(tickets)
+                    # Preserve the interleaved priority order for the 6-point
+                    # model so the two head candidates receive one rounding unit each.
+                    ordered = list(tickets) if model_key == "focused_model" else sorted(tickets)
                     stake_units = units + (1 if ordered.index(winning) < extra else 0) if winning in tickets else 0
                     stats["stake"] += 5000
                     if winning in tickets:
@@ -6791,10 +6807,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     current_tickets = sorted(set(str(x) for x in json.loads(tickets_json or "[]")))
                     course_tickets = candidate_tickets(course_order[:2])
                     payout_info = self._extract_trifecta_payout(json.loads(result_json or "{}")) if result_json else None
-                    focused_tickets = sorted(
-                        course_tickets,
-                        key=lambda ticket: tuple(course_order.index(int(part)) for part in ticket.split("-"))
-                    )[:6]
+                    focused_tickets = select_balanced_six(course_order)
                     if len(current_tickets) == 28 and len(course_tickets) == 28 and len(focused_tickets) == 6 and payout_info:
                         official_sim_rows.append((current_tickets, course_tickets, focused_tickets, payout_info["combination"], int(payout_info["payout_per_100"])))
                 except (TypeError, ValueError, KeyError, json.JSONDecodeError):
