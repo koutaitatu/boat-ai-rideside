@@ -5275,6 +5275,36 @@ async function uploadOfficialKFiles(){
  }catch(error){target.textContent='アップロードエラー：'+officialKErrorMessage(error.message)}
  finally{if(button)button.disabled=false}
 }
+async function runCombinedHistoricalAudit(){
+ const days=Math.max(1,Math.min(183,Number(document.getElementById('officialKBacktestDays')?.value||183)));
+ const end=new Date();end.setDate(end.getDate()-1);
+ const start=new Date(end);start.setDate(start.getDate()-days+1);
+ const fmt=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+ const startValue=fmt(start),endValue=fmt(end);
+ const headStart=document.getElementById('headConfidenceStart');
+ const headEnd=document.getElementById('headConfidenceEnd');
+ const fundStart=document.getElementById('fundBtStart');
+ const fundEnd=document.getElementById('fundBtEnd');
+ if(headStart)headStart.value=startValue;
+ if(headEnd)headEnd.value=endValue;
+ if(fundStart)fundStart.value=startValue;
+ if(fundEnd)fundEnd.value=endValue;
+ const status=document.getElementById('combinedHistoricalAuditStatus');
+ const button=document.getElementById('combinedHistoricalAuditButton');
+ if(button){button.disabled=true;button.textContent='総合検証中…';}
+ if(status)status.textContent='同じ期間で3種類の検証を順番に実行します。画面を閉じずにお待ちください。';
+ try{
+  await runOfficialKBacktest();
+  await loadHeadConfidence();
+  await runFundAllocationBacktest();
+  if(status)status.textContent='3種類の検証処理が終了しました。各結果欄を確認してください。データ不足・オッズ不足の項目は各欄に表示されます。';
+ }catch(error){
+  if(status)status.textContent='総合検証でエラーが発生しました：'+(error?.message||String(error));
+ }finally{
+  if(button){button.disabled=false;button.textContent='3種類をまとめて検証';}
+ }
+}
+
 async function runOfficialKBacktest(){
  const target=document.getElementById('officialKBacktestStatus');if(!target)return;
  target.textContent='過去データを集計中…';
