@@ -875,6 +875,18 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     )
                 """)
                 db.execute("""
+                    CREATE TABLE IF NOT EXISTS official_k_import_jobs (
+                        job_id INTEGER PRIMARY KEY,
+                        days INTEGER NOT NULL,
+                        end_date TEXT NOT NULL,
+                        retry_missing INTEGER NOT NULL DEFAULT 0,
+                        state TEXT NOT NULL,
+                        started_at TEXT NOT NULL,
+                        updated_at TEXT NOT NULL,
+                        last_error TEXT
+                    )
+                """)
+                db.execute("""
                     CREATE TABLE IF NOT EXISTS official_k_results (
                         race_date TEXT NOT NULL,
                         venue_code TEXT NOT NULL,
@@ -1416,8 +1428,57 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             ]
         }
 
+    def save_official_k_import_job(self, days: int, end_date: str, retry_missing: bool, state: str, error: str | None = None):
+        """Persist the import request so it can be resumed after a web-process restart."""
+        if not self._db_available:
+            raise ProviderNotConfigured("公式データの保存先DBが利用できません。")
+        stamp = datetime.now(ZoneInfo("Asia/Tokyo")).isoformat(timespec="seconds")
+        with self._db_connect() as db:
+            db.execute("""
+                INSERT INTO official_k_import_jobs
+                (job_id, days, end_date, retry_missing, state, started_at, updated_at, last_error)
+                VALUES (1, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(job_id) DO UPDATE SET
+                    days=excluded.days, end_date=excluded.end_date,
+                    retry_missing=excluded.retry_missing, state=excluded.state,
+                    started_at=CASE WHEN excluded.state='queued' THEN excluded.started_at ELSE official_k_import_jobs.started_at END,
+                    updated_at=excluded.updated_at, last_error=excluded.last_error
+            """, (int(days), end_date, int(bool(retry_missing)), state, stamp, stamp, error))
+
+    def get_official_k_import_job(self):
+        if not self._db_available:
+            return None
+        try:
+            with self._db_connect() as db:
+                row = db.execute("""
+                    SELECT days, end_date, retry_missing, state, started_at, updated_at, last_error
+                    FROM official_k_import_jobs WHERE job_id=1
+                """).fetchone()
+            if not row:
+                return None
+            return {
+                "days": int(row[0]), "end_date": str(row[1]),
+                "retry_missing": bool(row[2]), "state": str(row[3]),
+                "started_at": str(row[4]), "updated_at": str(row[5]),
+                "last_error": row[6],
+            }
+        except Exception as exc:
+            logger.warning("OFFICIAL_K_IMPORT_JOB_READ_FAILED error=%s", str(exc)[:180])
+            return None
+
     def get_official_k_import_status(self):
         status = dict(self._official_k_import_status)
+        job = self.get_official_k_import_job()
+        if job:
+            status["persistent_job"] = job
+            if job["state"] in ("queued", "running") and not status.get("running"):
+                status["running"] = True
+                status["resume_pending"] = True
+            elif job["state"] == "completed":
+                status["job_state"] = "completed"
+            elif job["state"] == "failed":
+                status["job_state"] = "failed"
+
         status["storage_enabled"] = self._db_available
         status["storage_backend"] = self._db_backend if self._db_available else "unavailable"
         if self._db_available:
@@ -1533,6 +1594,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         start = end - timedelta(days=int(days) - 1)
         async with self._official_k_import_lock:
             self._official_k_import_status = {"running": True, "processed": 0, "total": int(days), "last_date": None, "error": None, "fallback_days": 0, "fallback_rows": 0, "blocked_days": 0}
+            self.save_official_k_import_job(int(days), end.strftime("%Y%m%d"), retry_missing, "running")
             try:
                 async with httpx.AsyncClient(timeout=25.0, follow_redirects=True) as client:
                     async def get_with_retry(url, headers=None, attempts=3):
@@ -1720,6 +1782,11 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                             break
             finally:
                 self._official_k_import_status["running"] = False
+            final_error = self._official_k_import_status.get("error")
+            self.save_official_k_import_job(
+                int(days), end.strftime("%Y%m%d"), retry_missing,
+                "failed" if final_error else "completed", final_error
+            )
         return self.get_official_k_import_status()
 
     def _load_official_k_history_rows(self, racer_number: int):
