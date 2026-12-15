@@ -2212,6 +2212,45 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             result["races_with_evidence"] = len({(r[0],r[1],r[2]) for r in rows})
             result["evaluation_rows"] = len(rows)
             result["scenario_keys"] = sorted(raw_scenario_keys)
+            # Legacy-safe fallback: build the guaranteed head-boat grouping
+            # directly from scenario prediction/evaluation rows when the
+            # optional race_predictions feature snapshot is absent.
+            if not result["conditions"] and rows:
+                fallback_rows = db.execute("""
+                    SELECT p.scenario_key,p.scenario_label,p.head_boat,
+                           e.ticket_hit,e.payout_per_100
+                    FROM race_scenario_predictions p
+                    JOIN race_scenario_evaluations e
+                      ON e.race_date=p.race_date AND e.venue_code=p.venue_code
+                     AND e.race_no=p.race_no AND e.scenario_key=p.scenario_key
+                    WHERE (? IS NULL OR p.race_date=?)
+                    ORDER BY p.scenario_key,p.head_boat
+                """, (str(race_date) if race_date else None, str(race_date) if race_date else None)).fetchall()
+                fallback = {}
+                fallback_labels = {}
+                for key, label, head_boat, hit, payout in fallback_rows:
+                    scenario = aliases.get(str(key or "").strip(), str(key or "").strip().lower())
+                    head_label = f"{int(head_boat)}号艇" if head_boat is not None else "頭候補未取得"
+                    item = fallback.setdefault((head_label, scenario), {"races":0,"hits":0,"payout":0})
+                    item["races"] += 1
+                    item["hits"] += int(hit or 0)
+                    item["payout"] += int(payout or 0) if hit else 0
+                    fallback_labels[scenario] = labels.get(scenario) or str(label or key or "名称未設定")
+                fallback_groups = {}
+                for (head_label, scenario), item in fallback.items():
+                    fallback_groups.setdefault(head_label, []).append((scenario, item))
+                for head_label, entries in sorted(fallback_groups.items()):
+                    scenario_stats = []
+                    for scenario, item in sorted(entries, key=lambda pair: ["escape","sashi","makuri","makuri_sashi"].index(pair[0]) if pair[0] in ["escape","sashi","makuri","makuri_sashi"] else 99):
+                        n = item["races"]
+                        stake = n * 600
+                        paid = item["payout"]
+                        scenario_stats.append({"key":scenario,"label":fallback_labels.get(scenario,scenario),
+                            "races":n,"hits":item["hits"],
+                            "hit_rate":round(item["hits"]/n*100,1) if n else None,
+                            "roi":round(paid/stake*100,1) if stake else None,
+                            "stake":stake,"payout":paid,"net":paid-stake})
+                    result["conditions"].append({"title":"展開の頭候補艇番","value":head_label,"scenarios":scenario_stats})
             result["condition_groups"] = len(result["conditions"])
             return result
         except (sqlite3.Error, TypeError, ValueError) as exc:
