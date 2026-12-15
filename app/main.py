@@ -319,7 +319,7 @@ async def _auto_prediction_worker():
                             if saved:
                                 scenario_saved = await asyncio.to_thread(
                                     provider.save_scenario_predictions, race, scenarios, ranking,
-                                    prediction_source="auto",
+                                    prediction_source="auto", race_date=date_key,
                                 )
                                 if not scenario_saved:
                                     auto_prediction_status["errors"].append(
@@ -651,6 +651,10 @@ async def _preview_monitor_worker():
                                 feature_evidence=_build_feature_evidence(race, ranking),
                                 prediction_source="auto"):
                                 raise RuntimeError("予想のDB保存に失敗（DB接続・保存処理を確認してください）")
+                            await asyncio.to_thread(
+                                provider.save_scenario_predictions, race, scenarios, ranking,
+                                prediction_source="auto", race_date=date_key,
+                            )
                             previous_heads = _preview_monitor_heads.get(key)
                             _preview_monitor_signatures[key] = signature
                             _preview_monitor_heads[key] = heads
@@ -1388,7 +1392,8 @@ def rank(
         feature_evidence=_build_feature_evidence(req, ranking)
     )
     background_tasks.add_task(
-        provider.save_scenario_predictions, req, scenarios, ranking, prediction_source="manual"
+        provider.save_scenario_predictions, req, scenarios, ranking, prediction_source="manual",
+        race_date=req.race.race_date
     )
     coverage = {
         "exhibition": sum(1 for boat in req.boats if boat.exhibition_time is not None),
