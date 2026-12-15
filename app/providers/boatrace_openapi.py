@@ -2045,6 +2045,48 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         except (sqlite3.Error,TypeError,ValueError) as exc:
             return {"enabled":False,"races":[],"error":f"{type(exc).__name__}: {str(exc)[:180]}"}
 
+    def get_pending_scenario_races(self, race_date=None, limit=100):
+        """List races with saved scenario predictions but one or more missing evaluations."""
+        if not self._db_available:
+            return {"enabled": False, "races": [], "error": "database_unavailable"}
+        where = "WHERE p.race_date=?" if race_date else ""
+        params = [str(race_date)] if race_date else []
+        params.append(max(1, min(int(limit), 500)))
+        try:
+            with self._db_connect() as db:
+                rows = db.execute(f"""
+                    SELECT p.race_date, p.venue_code, p.race_no,
+                           COUNT(*) AS prediction_rows,
+                           SUM(CASE WHEN e.scenario_key IS NULL THEN 1 ELSE 0 END) AS pending_rows,
+                           GROUP_CONCAT(CASE WHEN e.scenario_key IS NULL THEN p.scenario_key END) AS pending_keys,
+                           MAX(CASE WHEN r.race_no IS NOT NULL THEN 1 ELSE 0 END) AS result_saved
+                    FROM race_scenario_predictions p
+                    LEFT JOIN race_scenario_evaluations e
+                      ON e.race_date=p.race_date AND e.venue_code=p.venue_code
+                     AND e.race_no=p.race_no AND e.scenario_key=p.scenario_key
+                    LEFT JOIN race_results r
+                      ON r.race_date=p.race_date AND r.venue_code=p.venue_code
+                     AND r.race_no=p.race_no
+                    {where}
+                    GROUP BY p.race_date,p.venue_code,p.race_no
+                    HAVING SUM(CASE WHEN e.scenario_key IS NULL THEN 1 ELSE 0 END)>0
+                    ORDER BY p.race_date DESC,p.venue_code,p.race_no
+                    LIMIT ?
+                """, params).fetchall()
+            races = []
+            for date, venue, race_no, prediction_rows, pending_rows, pending_keys, result_saved in rows:
+                races.append({
+                    "date": str(date), "venue": str(venue), "race_no": int(race_no),
+                    "prediction_rows": int(prediction_rows or 0),
+                    "pending_rows": int(pending_rows or 0),
+                    "pending_scenarios": [x for x in str(pending_keys or "").split(",") if x],
+                    "result_saved": bool(result_saved),
+                })
+            return {"enabled": True, "races": races}
+        except sqlite3.Error as exc:
+            logger.exception("PENDING_SCENARIO_RACES_FAILED")
+            return {"enabled": False, "races": [], "error": f"{type(exc).__name__}: {str(exc)[:180]}"}
+
     def save_fund_record(self, record):
         """Persist an explicitly entered purchase record and its published settlement."""
         if not self._db_available:
