@@ -6378,6 +6378,18 @@ async function runFundAllocationBacktest(){
    ...rankLines('【14点の選び方ランキング：回避配分ROI順】',data.selection_comparison,comparisonLabels.selection),
    ...rankLines('【AI・オッズ重みランキング：回避配分ROI順】',data.weight_comparison,comparisonLabels.weight)
   ];
+  const segmentTitles={venue:'場別',head:'AI頭候補別',average_odds:'平均買い目オッズ帯別',exhibition_rank:'AI1位艇の展示評価別'};
+  const segmentLines=['【条件別ROI診断：保存済み買い目全点・回避配分】',
+   ...Object.entries(data.segment_analysis||{}).flatMap(([kind,rows])=>{
+    const sorted=(rows||[]).slice().sort((x,y)=>(Number(y.roi)||-1)-(Number(x.roi)||-1));
+    return [segmentTitles[kind]||kind,...sorted.map(x=>
+      x.label+'｜ROI '+pct(x.roi)+'｜対象 '+x.races+'R｜的中 '+x.hits+'｜収支 '+yen(x.profit)+
+      (x.sample_reliable?'':'｜サンプル少')
+    )];
+   }),
+   '※同じ全買い目・回避配分方式で分類。30R未満は参考値。ROI100%未満は過去データ上の損失区分であり、将来の除外条件を保証しません。',
+   ''
+  ];
 
   const lines=[
    '【過去オッズ・資金配分バックテスト】',
@@ -6387,6 +6399,7 @@ async function runFundAllocationBacktest(){
    'トリガミ回避配分が予算内で成立しなかったレース：'+data.unallocatable,
    '',
    ...comparisonLines,
+   ...segmentLines,
    '【均等配分】',
    '購入総額：'+yen(flat.stake)+' ／ 推定払戻：'+yen(flat.estimated_return),
    '推定収支：'+yen(flat.profit)+' ／ 回収率：'+pct(flat.roi),
