@@ -10970,10 +10970,10 @@ body .wrap .ai-head-section-title #aiHeadManualRefresh{
  function collectMemo(){try{const all=safeParse(localStorage.getItem('krestivaOddsMemos')||'{}')||{};Object.entries(all).forEach(([key,rows])=>(Array.isArray(rows)?rows:[]).forEach(row=>addItem('memo','買い目メモ '+(row.ticket||''),key+' / '+(row.odds?'オッズ '+row.odds:''),flatten(row))))}catch(_){}}
  function collectSaved(){try{const v=safeParse(localStorage.getItem('krestivaLastRideSidePredictionV1')||'null');if(v)addItem('prediction','直近のRIDE SIDE予想',(v.date||'')+' '+(venueNames[Number(v.venue)]||v.venue||'')+' '+(v.race_no||'')+'R',flatten(v),{date:v.date,venue:v.venue,race:v.race_no})}catch(_){}}
  function collectPage(){const node=document.querySelector('main')||document.body;const t=String(node?.innerText||'').slice(0,45000);if(t)addItem('page','現在表示中の画面','画面内の表示テキスト',t)}
- async function collectAudit(){
+ async function collectAudit(signal){
   try{
-   /* Search recent saved predictions across dates, not only the currently selected day. */
-   const res=await fetch('/api/history/audit?limit=288',{cache:'no-store'});
+   /* Keep the history lookup small and abort it if it takes too long. */
+   const res=await fetch('/api/history/audit?limit=60',{cache:'no-store',signal});
    if(!res.ok)throw new Error('履歴取得失敗');
    const data=await res.json();
    (Array.isArray(data.items)?data.items:[]).forEach(x=>{
@@ -10987,12 +10987,29 @@ body .wrap .ai-head-section-title #aiHeadManualRefresh{
     if(x.state==='evaluated'||x.actual_order||x.result||x.result_payload_keys)
      addItem('result','レース結果・照合｜'+name+' '+race+'R',detail,body,{date,venue,race});
    });
-  }catch(_){el('krestivaSearchStatus').textContent='保存履歴の取得に失敗しました。買い目メモは検索できます。'}
+   return true;
+  }catch(_){return false}
  }
  function esc(v){return String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
  function openResult(x){if(x.date&&x.venue&&x.race){const date=String(x.date).length===8?String(x.date).slice(0,4)+'-'+String(x.date).slice(4,6)+'-'+String(x.date).slice(6,8):x.date;const d=el('raceDate'),v=el('venue'),r=el('race');if(d)d.value=date;if(v)v.value=String(x.venue);if(r)r.value=String(x.race);if(typeof updateVenueLabel==='function')updateVenueLabel();if(typeof selectRace==='function')selectRace(Number(x.race));}closeKrestivaSearch();window.scrollTo({top:0,behavior:'smooth'})}
  function render(found){const target=el('krestivaSearchResults');if(!target)return;if(!found.length){target.innerHTML='<div class="krestiva-search-empty">一致するデータが見つかりませんでした。<br>別の言葉でも試してみてね。</div>';return}target.innerHTML=found.slice(0,60).map((x,i)=>'<button type="button" class="krestiva-search-result" data-i="'+i+'"><strong>'+esc(x.title)+'</strong><small>'+esc(x.detail)+'</small><small>'+esc(x.body.slice(0,220))+'</small></button>').join('');target.querySelectorAll('[data-i]').forEach((b,i)=>b.addEventListener('click',()=>openResult(found[i])))}
- async function runKrestivaSearch(){const q=String(el('krestivaSearchInput')?.value||'').trim();if(!q)return;el('krestivaSearchStatus').textContent='検索中…';el('krestivaSearchResults').innerHTML='';items=[];collectMemo();collectSaved();await collectAudit();const needle=norm(q),found=items.filter(x=>(scope==='all'||x.type===scope)&&norm(x.title+' '+x.detail+' '+x.body).includes(needle));el('krestivaSearchStatus').textContent=found.length+'件見つかりました（最大60件表示）';render(found)}
+ async function runKrestivaSearch(){
+  const q=String(el('krestivaSearchInput')?.value||'').trim();if(!q)return;
+  const status=el('krestivaSearchStatus'),results=el('krestivaSearchResults');
+  items=[];collectMemo();collectSaved();
+  const needle=norm(q);
+  const matches=()=>items.filter(x=>(scope==='all'||x.type===scope)&&norm(x.title+' '+x.detail+' '+x.body).includes(needle));
+  let found=matches();
+  status.textContent=found.length+'件（端末内データ）';render(found);
+  const controller=new AbortController();
+  const timer=setTimeout(()=>controller.abort(),4500);
+  status.textContent=found.length+'件（端末内）・保存履歴を確認中…';
+  const ok=await collectAudit(controller.signal);
+  clearTimeout(timer);
+  found=matches();
+  status.textContent=found.length+'件見つかりました（直近60件の保存履歴＋端末内データ）'+(ok?'':' ※履歴取得は時間切れ。端末内データを表示');
+  render(found);
+ }
  window.openKrestivaSearch=openKrestivaSearch;window.closeKrestivaSearch=closeKrestivaSearch;window.setKrestivaSearchScope=setKrestivaSearchScope;window.runKrestivaSearch=runKrestivaSearch;
  document.addEventListener('keydown',e=>{if(e.key==='Escape')closeKrestivaSearch();if(e.key==='Enter'&&document.activeElement===el('krestivaSearchInput'))runKrestivaSearch()});
 })();
