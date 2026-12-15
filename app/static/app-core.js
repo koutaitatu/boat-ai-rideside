@@ -496,6 +496,17 @@ async function loadHomeDashboard(force=false){
  const statusNode=document.getElementById('dashboardStatus');
  const refresh=document.getElementById('dashboardRefreshButton');
  if(!statusNode)return;
+ // Show the last successful dashboard snapshot immediately while fresh data loads.
+ const cacheKey='krestivaHomeDashboardCacheV1';
+ const todayKey=localDateString().replaceAll('-','');
+ try{
+  const cached=JSON.parse(localStorage.getItem(cacheKey)||'null');
+  if(cached&&cached.date===todayKey&&Date.now()-Number(cached.savedAt||0)<10*60*1000){
+   if(dateNode&&cached.dateText)dateNode.textContent=cached.dateText+'（保存済み・更新中）';
+   Object.entries(cached.kpis||{}).forEach(([id,value])=>{const node=document.getElementById(id);if(node)node.textContent=value;});
+   if(cached.statusHTML)statusNode.innerHTML=cached.statusHTML;
+  }
+ }catch(_){}
  // Prevent startup refresh and manual refresh from racing each other.
  if(refresh?.dataset.loading==='1')return;
  if(refresh){refresh.dataset.loading='1';refresh.disabled=true;refresh.textContent='更新中…';}
@@ -506,7 +517,8 @@ async function loadHomeDashboard(force=false){
   const response=await fetch('/api/auto-prediction/status',{cache:'no-store',signal:controller.signal});
   const data=await response.json();
   if(!response.ok)throw new Error(data.detail||('HTTP '+response.status));
-  if(typeof loadDataConfidence==="function")loadDataConfidence();
+  // Detailed DB/Apify diagnostics are intentionally not fetched on home startup.
+  // They remain available from the dedicated diagnostics view.
   const daily=data.daily_database_counts||{};
   const coverage=data.daily_data_coverage||{};
   const set=(id,value)=>{const node=document.getElementById(id);if(node)node.textContent=value;};
@@ -605,6 +617,11 @@ async function loadHomeDashboard(force=false){
   ];
   if(coverage.error)lines.push('<strong>監査エラー：</strong>'+String(coverage.error).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])));
   statusNode.innerHTML=lines.join('<br>');
+  try{
+   const kpis={};
+   ['dashboardRaces','dashboardPredictions','dashboardResults','dashboardEvaluated','dashboardOdds','dashboardHitRate','dashboardVenues','dashboardErrors'].forEach(id=>{const node=document.getElementById(id);if(node)kpis[id]=node.textContent;});
+   localStorage.setItem(cacheKey,JSON.stringify({date:todayKey,savedAt:Date.now(),dateText:dateNode?.textContent||'',kpis,statusHTML:statusNode.innerHTML}));
+  }catch(_){}
  }catch(error){
   const message=error?.name==='AbortError'?'応答が15秒以内にありません。時間をおいて「状況を更新」を押してください。':(error?.message||String(error));
   if(dateNode)dateNode.textContent='状況を取得できませんでした';
@@ -614,7 +631,10 @@ async function loadHomeDashboard(force=false){
   if(refresh){refresh.dataset.loading='';refresh.disabled=false;refresh.textContent='状況を更新';}
  }
 }
-startUpcomingRaceRefresh();
+// Avoid competing with the first dashboard request during mobile Safari startup.
+setTimeout(()=>{
+ if(document.visibilityState!=='hidden'&&document.querySelector('[data-panel="home"]')?.hidden===false)startUpcomingRaceRefresh();
+},2500);
 let dashboardSelectedVenue=0;
 let dashboardSelectedRace=0;
 async function openDashboardVenue(venue,name){
