@@ -4963,4 +4963,46 @@ body{box-sizing:border-box}
  window.addEventListener('pageshow',function(event){if(!event.persisted)return;requestAnimationFrame(function(){window.scrollTo({left:0,top:0,behavior:'instant'});});});
 })();
 </script>
+<script id="krestiva-audit-click-delegation-v1">
+(function(){
+ if(window.__krestivaAuditClickDelegationV1)return;
+ window.__krestivaAuditClickDelegationV1=true;
+ const actions={
+  historicalBacktestRunButton:{status:'historicalBacktestStatus',label:'参考再計算',get:()=>window.rebuildHistoricalBacktest||(typeof rebuildHistoricalBacktest==='function'?rebuildHistoricalBacktest:null)},
+  allTimePerformanceRunButton:{status:'allTimePredictionPerformance',label:'累計分析',get:()=>window.loadAllTimePredictionPerformance||(typeof loadAllTimePredictionPerformance==='function'?loadAllTimePredictionPerformance:null)},
+  courseShadowCompareButton:{status:'courseShadowComparison',label:'AI比較',get:()=>window.loadCourseShadowComparison}
+ };
+ document.addEventListener('click',function(event){
+  const target=event.target;
+  if(!target||typeof target.closest!=='function')return;
+  const button=target.closest('#historicalBacktestRunButton,#allTimePerformanceRunButton,#courseShadowCompareButton');
+  if(!button)return;
+  const action=actions[button.id];
+  if(!action)return;
+  event.preventDefault();
+  event.stopPropagation();
+  if(event.stopImmediatePropagation)event.stopImmediatePropagation();
+  const status=document.getElementById(action.status);
+  const original=button.textContent;
+  if(status)status.textContent=action.label+'のクリックを検知しました。処理関数を確認しています…';
+  const fn=action.get();
+  if(typeof fn!=='function'){
+   const message='ボタンの反応は検知しましたが、処理関数が読み込まれていません。ページのJavaScriptエラーを確認する必要があります。';
+   if(status)status.textContent=message;
+   button.textContent='関数未読込';
+   setTimeout(()=>{button.textContent=original;},2500);
+   return;
+  }
+  button.disabled=true;
+  button.textContent=action.label+'中…';
+  if(status)status.textContent=action.label+'を開始しました。サーバー応答を待っています…';
+  Promise.resolve().then(()=>fn.call(window)).catch(error=>{
+   if(status)status.textContent='処理エラー：'+(error&&error.message?error.message:String(error));
+  }).finally(()=>{
+   button.disabled=false;
+   button.textContent=original;
+  });
+ },true);
+})();
+</script>
 </body></html>
