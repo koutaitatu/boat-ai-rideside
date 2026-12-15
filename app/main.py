@@ -5989,7 +5989,7 @@ def fund_allocation_historical_backtest(
             "races_found": len(races), "tested": 0, "missing_odds": 0,
             "missing_result": 0, "unallocatable": 0,
             "flat": {"hits": 0, "stake": 0, "estimated_return": 0, "profit": 0, "tragami": 0},
-            "break_even": {"hits": 0, "stake": 0, "estimated_return": 0, "profit": 0, "tragami": 0},
+            "break_even": {"races": 0, "hits": 0, "stake": 0, "estimated_return": 0, "profit": 0, "tragami": 0, "excluded_unallocatable": 0},
             "items": [],
             "selection_comparison": {
                 mode: {method: {"races": 0, "hits": 0, "stake": 0, "estimated_return": 0,
@@ -6015,7 +6015,7 @@ def fund_allocation_historical_backtest(
             "point_comparison": {str(n): {"excluded": 0, "flat": {"races": 0, "hits": 0, "stake": 0, "estimated_return": 0, "profit": 0, "tragami": 0}, "break_even": {"races": 0, "hits": 0, "stake": 0, "estimated_return": 0, "profit": 0, "tragami": 0}} for n in (14, 18, 28)},
             "note": "保存済みAI予想・保存済みオッズ履歴・確定着順を使った参考試算です。払戻は保存オッズによる推定で、公式確定払戻ではありません。購入記録・通常オッズ・資金配分DBは変更しません。"
         }
-        segment_buckets = {kind: {} for kind in ("venue", "head", "average_odds", "exhibition_rank")}
+        segment_buckets = {kind: {} for kind in ("venue", "head", "winning_odds", "exhibition_rank")}
         def _add_backtest_segment(kind, label, cost, returned, hit):
             bucket = segment_buckets[kind].setdefault(label, {
                 "races": 0, "hits": 0, "stake": 0, "estimated_return": 0, "profit": 0
@@ -6403,38 +6403,56 @@ def fund_allocation_historical_backtest(
                 "13":"尼崎","14":"鳴門","15":"丸亀","16":"児島","17":"宮島","18":"徳山",
                 "19":"下関","20":"若松","21":"芦屋","22":"福岡","23":"唐津","24":"大村"
             }
-            _add_backtest_segment("venue", venue + " " + venue_names.get(venue, "場"), be_cost, be_return, is_hit)
+            # Condition diagnostics use the same fixed-budget flat allocation for every race.
+            # This keeps all groups comparable and avoids counting over-budget allocations.
+            _add_backtest_segment("venue", venue + " " + venue_names.get(venue, "場"), flat_cost, flat_return, is_hit)
             if isinstance(ranking_rows, list) and ranking_rows:
                 top_item = ranking_rows[0] if isinstance(ranking_rows[0], dict) else {}
                 top_boat = top_item.get("boat")
                 if top_boat is not None:
-                    _add_backtest_segment("head", str(int(top_boat)) + "号艇頭", be_cost, be_return, is_hit)
+                    _add_backtest_segment("head", str(int(top_boat)) + "号艇頭", flat_cost, flat_return, is_hit)
                 exhibition_pct = ((top_item.get("score_breakdown") or {}).get("exhibition_time") or {}).get("percentile")
                 try:
                     exhibition_pct = float(exhibition_pct)
                     exhibition_band = "上位（70%以上）" if exhibition_pct >= .70 else ("中位（40〜70%）" if exhibition_pct >= .40 else "下位（40%未満）")
-                    _add_backtest_segment("exhibition_rank", exhibition_band, be_cost, be_return, is_hit)
+                    _add_backtest_segment("exhibition_rank", exhibition_band, flat_cost, flat_return, is_hit)
                 except (TypeError, ValueError):
-                    _add_backtest_segment("exhibition_rank", "展示順位データなし", be_cost, be_return, is_hit)
-            avg_odds = sum(odds_map[t] for t in clean_tickets) / len(clean_tickets)
-            odds_band = "10倍未満" if avg_odds < 10 else ("10〜30倍" if avg_odds < 30 else "30倍以上")
-            _add_backtest_segment("average_odds", odds_band, be_cost, be_return, is_hit)
+                    _add_backtest_segment("exhibition_rank", "展示順位データなし", flat_cost, flat_return, is_hit)
+            if winning_odds is None:
+                odds_band = "決着オッズ不明"
+            elif winning_odds < 10:
+                odds_band = "10倍未満"
+            elif winning_odds < 30:
+                odds_band = "10〜30倍"
+            elif winning_odds < 100:
+                odds_band = "30〜100倍"
+            else:
+                odds_band = "100倍以上"
+            _add_backtest_segment("winning_odds", odds_band, flat_cost, flat_return, is_hit)
 
-            for name, cost, returned, hit in (
-                ("flat", flat_cost, flat_return, is_hit),
-                ("break_even", be_cost, be_return, is_hit),
-            ):
-                bucket = totals[name]
-                bucket["stake"] += cost
-                bucket["estimated_return"] += returned
-                bucket["profit"] += returned - cost
-                if hit:
-                    bucket["hits"] += 1
-                    if returned < cost:
-                        bucket["tragami"] += 1
-            totals["tested"] += 1
-            if not be_feasible:
+            flat_bucket = totals["flat"]
+            flat_bucket["stake"] += flat_cost
+            flat_bucket["estimated_return"] += flat_return
+            flat_bucket["profit"] += flat_return - flat_cost
+            if is_hit:
+                flat_bucket["hits"] += 1
+                if flat_return < flat_cost:
+                    flat_bucket["tragami"] += 1
+
+            if be_feasible:
+                be_bucket = totals["break_even"]
+                be_bucket["races"] += 1
+                be_bucket["stake"] += be_cost
+                be_bucket["estimated_return"] += be_return
+                be_bucket["profit"] += be_return - be_cost
+                if is_hit:
+                    be_bucket["hits"] += 1
+                    if be_return < be_cost:
+                        be_bucket["tragami"] += 1
+            else:
                 totals["unallocatable"] += 1
+                totals["break_even"]["excluded_unallocatable"] += 1
+            totals["tested"] += 1
             totals["items"].append({
                 "date": race_date, "venue": venue, "race_no": race_no,
                 "status": "的中" if is_hit else "不的中",
@@ -6442,8 +6460,9 @@ def fund_allocation_historical_backtest(
                 "winning_odds": winning_odds, "capture": selected_capture,
                 "flat_stake": flat_cost, "flat_return": flat_return,
                 "flat_profit": flat_return-flat_cost,
-                "break_even_stake": be_cost, "break_even_return": be_return,
-                "break_even_profit": be_return-be_cost,
+                "break_even_stake": be_cost if be_feasible else None,
+                "break_even_return": be_return if be_feasible else None,
+                "break_even_profit": be_return-be_cost if be_feasible else None,
                 "minimum_payout": be_floor, "break_even_feasible": be_feasible,
             })
         for key in ("flat", "break_even"):
@@ -6486,7 +6505,7 @@ def fund_allocation_historical_backtest(
             totals["segment_analysis"][kind] = sorted(
                 finished, key=lambda item: (item["roi"] is None, -(item["roi"] or 0), -item["races"])
             )
-        totals["segment_analysis_note"] = "場別・頭候補別・平均買い目オッズ帯別・AI1位艇の展示順位別の診断。保存済み買い目全点と同じトリガミ回避配分で分類。30レース未満は参考値。展示順位は予想時の保存スコアpercentileを使用。"
+        totals["segment_analysis_note"] = "場別・頭候補別・決着3連単オッズ帯別・AI1位艇の展示順位別の診断。全条件で1レース予算内の均等配分を使用。決着オッズ帯は結果確定後の分類で、事前予測条件ではありません。30レース未満は参考値。展示順位は予想時の保存スコアpercentileを使用。"
         return totals
     except HTTPException:
         raise
