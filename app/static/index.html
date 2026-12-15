@@ -10508,9 +10508,13 @@ document.addEventListener('click',function(event){
   try{localStorage.setItem('krestivaBoatersReturnState',JSON.stringify({tab:'odds',date,venue,race,savedAt:Date.now()}));}catch(_){}
   const url='https://boaters-boatrace.com/race/'+slugs[venue]+'/'+date+'/'+race+'R/data';
   // Keep KRESTIVA AI alive in its original Safari tab; reuse one dedicated BOATERS tab.
-  const opened=window.open(url,'krestivaBoatersScenarioTab');
-  if(opened){try{opened.focus()}catch(_){}}
-  else throw new Error('BOATERS専用タブを開けませんでした。Safariのポップアップ設定を確認してください。');
+  const opened=window.open(url,'_blank');
+  if(opened){try{opened.opener=null;}catch(_){} }
+  else {
+   // iOS Safari can reject a named reusable window. Fall back to a real user-activated link.
+   const link=document.createElement('a');link.href=url;link.target='_blank';link.rel='noopener noreferrer';link.style.display='none';
+   document.body.appendChild(link);link.click();link.remove();
+  }
  }catch(error){
   const status=document.getElementById('currentRaceDate')||document.getElementById('oddsStatus');
   if(status)status.textContent='BOATERSを開けません：'+error.message;
