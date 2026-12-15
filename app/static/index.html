@@ -3434,7 +3434,7 @@ body.krestiva-search-open #krestivaSearchLauncher,body.krestiva-search-open #kre
    <button type="button" class="secondary" id="dashboardUpcomingRefresh" onclick="loadUpcomingRaces(true)">更新</button>
   </div>
   <div class="dashboard-boaters-launch">
-   <button type="button" class="primary" id="openNextBoatersRaceButton" onclick="openNextBoatersRace()" disabled>次のBOATERSレースを開く</button>
+   <button type="button" class="primary" id="openNextBoatersRaceButton" onclick="openNextBoatersRace()" disabled>次の締切レースをこの画面で表示</button>
    <p id="openNextBoatersRaceStatus" class="muted" role="status" aria-live="polite">締切情報を読み込み中…</p>
   </div>
   <div id="dashboardUpcomingList" class="dashboard-upcoming-list" aria-live="polite"><div class="dashboard-upcoming-empty">締切情報を読み込み中…</div></div>
@@ -4254,26 +4254,27 @@ function renderUpcomingRaces(){
   list.append(item);
  });
 }
-function openNextBoatersRace(){
+async function openNextBoatersRace(){
  const now=Date.now();
  const row=dashboardUpcomingRows.filter(x=>x.deadlineMs>now&&x.deadlineMs-now<=60*60*1000).sort((a,b)=>a.deadlineMs-b.deadlineMs)[0];
  const status=document.getElementById('openNextBoatersRaceStatus');
  const button=document.getElementById('openNextBoatersRaceButton');
  if(!row){if(status)status.textContent='対象レースがありません。「締切直近」の更新を押してください。';if(button)button.disabled=true;return;}
- const dateValue=localDateString();
- const slugMap={1:'kiryu',2:'toda',3:'edogawa',4:'heiwajima',5:'tamagawa',6:'hamanako',7:'gamagori',8:'tokoname',9:'tsu',10:'mikuni',11:'biwako',12:'suminoe',13:'amagasaki',14:'naruto',15:'marugame',16:'kojima',17:'miyajima',18:'tokuyama',19:'shimonoseki',20:'wakamatsu',21:'ashiya',22:'fukuoka',23:'karatsu',24:'omura'};
- const slug=slugMap[Number(row.venue)];
- if(!slug){if(status)status.textContent='BOATERSの競艇場URLを特定できません。';return;}
- const date=dateValue;
- const url='https://boaters-boatrace.com/race/'+slug+'/'+date+'/'+Number(row.raceNo)+'R/odds?odds-content=3rentan';
- const dateInput=document.getElementById('raceDate'),venueInput=document.getElementById('venue'),raceInput=document.getElementById('race');
- if(dateInput)dateInput.value=date;
- if(venueInput)venueInput.value=String(row.venue);
- if(raceInput)raceInput.value=String(row.raceNo);
- persistSelectedRaceState();updateVenueLabel();
- const opened=window.open(url,'krestivaBoatersOddsTab');
- if(opened){try{opened.focus()}catch(_){}if(status)status.textContent=row.venueName+' '+row.raceNo+'RのBOATERS 3連単オッズを開きました。Safariのお気に入り「オッズ取込」を実行するとKRESTIVA AIへ送信されます。';}
- else if(status)status.textContent='Safariが新規タブを開けませんでした。ポップアップ設定を確認してください。';
+ if(status)status.textContent=row.venueName+' '+row.raceNo+'Rをこの画面に読み込んでいます…';
+ if(button){button.disabled=true;button.textContent='レース切替中…';}
+ try{
+  const dateInput=document.getElementById('raceDate'),venueInput=document.getElementById('venue'),raceInput=document.getElementById('race');
+  if(dateInput)dateInput.value=localDateString();
+  if(venueInput)venueInput.value=String(row.venue);
+  if(raceInput)raceInput.value=String(row.raceNo);
+  persistSelectedRaceState();updateVenueLabel();
+  await selectRaceAndLoad(row.raceNo,'ai');
+  if(status)status.textContent=row.venueName+' '+row.raceNo+'Rに切替えました。このAI予想画面のまま表示しています。';
+ }catch(error){
+  if(status)status.textContent='レース切替に失敗しました：'+(error?.message||String(error));
+ }finally{
+  if(button){button.disabled=false;button.textContent='次の締切レースをこの画面で表示';}
+ }
 }
 async function loadUpcomingRaces(force=false){
  const list=document.getElementById('dashboardUpcomingList');
@@ -4321,17 +4322,10 @@ async function openUpcomingRace(row){
  race.value=String(row.raceNo);
  persistSelectedRaceState();
  updateVenueLabel();
- selectRace(row.raceNo);
- switchMainTab('race');
- const status=document.getElementById('dailyRaceStatus');
- if(status)status.textContent=row.venueName+' '+row.raceNo+'R｜締切 '+row.time+'｜締切直近一覧からAI予想へ移動';
- try{
-  await refreshRaceData();
- }catch(error){
-  if(status)status.textContent+='｜出走表更新に失敗：'+(error?.message||String(error));
- }
- selectRace(row.raceNo);
- switchMainTab('ai');
+ const status=document.getElementById('headStatus');
+ if(status)status.textContent=row.venueName+' '+row.raceNo+'Rを読み込んでいます…';
+ await selectRaceAndLoad(row.raceNo,'ai');
+ if(status)status.textContent=row.venueName+' '+row.raceNo+'Rに切替えました。AI予想画面を維持しています。';
 }
 function startUpcomingRaceRefresh(){
  if(dashboardUpcomingRefreshTimer)clearInterval(dashboardUpcomingRefreshTimer);
