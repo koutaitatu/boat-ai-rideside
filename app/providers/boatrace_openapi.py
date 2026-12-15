@@ -2104,8 +2104,8 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         try:
             with self._db_connect() as db:
                 rows = db.execute(f"""
-                    SELECT e.race_date,e.venue_code,e.race_no,e.scenario_key,e.ticket_hit,
-                           e.payout_per_100,p.head_boat,r.feature_evidence_json,r.combined_odds
+                    SELECT e.race_date,e.venue_code,e.race_no,e.scenario_key,p.scenario_label,
+                           e.ticket_hit,e.payout_per_100,p.head_boat,r.feature_evidence_json,r.combined_odds
                     FROM race_scenario_evaluations e
                     JOIN race_scenario_predictions p ON p.race_date=e.race_date
                      AND p.venue_code=e.venue_code AND p.race_no=e.race_no
@@ -2116,13 +2116,20 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     ORDER BY e.race_date,e.venue_code,e.race_no,e.scenario_key
                 """, params).fetchall()
             labels = {"escape":"逃げ", "sashi":"差し", "makuri":"まくり", "makuri_sashi":"まくり差し"}
+            aliases = {"逃げ":"escape", "差し":"sashi", "まくり":"makuri", "まくり差し":"makuri_sashi"}
             buckets = {}
+            scenario_labels = {}
+            raw_scenario_keys = set()
             def add(group, scenario, hit, payout):
                 item = buckets.setdefault((group, scenario), {"races":0,"hits":0,"payout":0})
                 item["races"] += 1
                 item["hits"] += int(hit or 0)
                 item["payout"] += int(payout or 0) if hit else 0
-            for race_date_value, venue, race_no, scenario, hit, payout, head, raw_evidence, combined_odds in rows:
+            for race_date_value, venue, race_no, raw_scenario, scenario_label, hit, payout, head, raw_evidence, combined_odds in rows:
+                raw_key = str(raw_scenario or "").strip()
+                raw_scenario_keys.add(raw_key or "(empty)")
+                scenario = aliases.get(raw_key, raw_key.lower())
+                scenario_labels[scenario] = labels.get(scenario) or str(scenario_label or raw_key or "名称未設定")
                 try:
                     evidence = json.loads(raw_evidence or "{}")
                 except (TypeError, ValueError):
@@ -2174,18 +2181,22 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 values = sorted({value for (t,value),_ in buckets.items() if t == title})
                 for value in values:
                     scenarios = []
-                    for key in ("escape","sashi","makuri","makuri_sashi"):
+                    keys = ["escape","sashi","makuri","makuri_sashi"]
+                    keys.extend(sorted({key for (t,v),key in buckets if t == title and v == value and key not in keys}))
+                    for key in keys:
                         item = buckets.get(((title,value),key))
                         if not item:
                             continue
                         n=item["races"]; stake=n*600; paid=item["payout"]
-                        scenarios.append({"key":key,"label":labels.get(key,key),"races":n,
+                        scenarios.append({"key":key,"label":scenario_labels.get(key,labels.get(key,key)),"races":n,
                             "hits":item["hits"],"hit_rate":round(item["hits"]/n*100,1) if n else None,
                             "roi":round(paid/stake*100,1) if stake else None,"stake":stake,"payout":paid,"net":paid-stake})
                     if scenarios:
                         result["conditions"].append({"title":title,"value":value,"scenarios":scenarios})
             result["races_with_evidence"] = len({(r[0],r[1],r[2]) for r in rows})
             result["evaluation_rows"] = len(rows)
+            result["scenario_keys"] = sorted(raw_scenario_keys)
+            result["condition_groups"] = len(result["conditions"])
             return result
         except (sqlite3.Error, TypeError, ValueError) as exc:
             logger.exception("SCENARIO_CONDITION_ANALYSIS_FAILED")
