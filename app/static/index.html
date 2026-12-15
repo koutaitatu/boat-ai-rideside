@@ -2749,7 +2749,7 @@ body .wrap :is(button,input,select,textarea,[role="button"]):focus-visible{
 #scenarioEvalSummary .dashboard-kpi{background:#203d5e!important;border:1px solid #54749a!important;color:#fff!important}
 #scenarioEvalSummary .dashboard-kpi small,#scenarioEvalSummary .dashboard-kpi p{color:#e1edfb!important}
 #scenarioEvalSummary .dashboard-kpi strong{color:#fff!important}
-</style>
+.confidence-dashboard{border:1px solid #334861;border-radius:14px;padding:13px;background:rgba(8,20,39,.32);color:var(--text,#e8eef8)}.confidence-topline{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:12px}.confidence-topline small,.confidence-metric small,.confidence-metric span,.confidence-footnote{color:#aebdd1;font-size:11px}.confidence-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.confidence-metric{padding:10px;border:1px solid #344a65;border-radius:10px;background:rgba(28,48,75,.55);min-width:0}.confidence-metric small,.confidence-metric span{display:block}.confidence-metric strong{display:block;font-size:18px;overflow-wrap:anywhere;color:#f4f7fc}.confidence-sub{margin-top:13px;padding-top:10px;border-top:1px solid #34465d;font-size:12px}.confidence-venues{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:8px}.confidence-venue{padding:7px 3px;text-align:center;border-radius:8px;background:#243b58;color:#eef4fc;font-weight:700}.confidence-venue small{display:block;font-size:10px;color:#b9c8da;font-weight:400}.confidence-venue.live{background:#174b43}.confidence-venue.finished{background:#39465a}.confidence-warnings{padding-left:18px;color:#ffd49b;line-height:1.7}.confidence-ok{color:#8ce0b5}.confidence-footnote{line-height:1.6;margin:12px 0 0}.confidence-sub summary{cursor:pointer;font-weight:700}.confidence-sub ul{padding-left:18px;line-height:1.65;overflow-wrap:anywhere}@media(min-width:560px){.confidence-metrics{grid-template-columns:repeat(3,minmax(0,1fr))}.confidence-venues{grid-template-columns:repeat(4,minmax(0,1fr))}}</style>
 <style id="krestiva-racer-profile-contrast-fix-live-v1">
 /* Applied to the actual FastAPI-served app/static/index.html. */
 html body #racerProfileModal { color-scheme:light!important; }
@@ -3418,7 +3418,7 @@ body.krestiva-search-open #krestivaSearchLauncher,body.krestiva-search-open #kre
    <div><h3 style="margin:0">データ取得・保存の信頼度</h3><p class="muted" style="margin:4px 0 0">DB接続、履歴保存先、Apify・BOATERSの取得状態を確認します。</p></div>
    <button type="button" class="secondary" onclick="loadDataConfidence()">信頼度を更新</button>
   </div>
-  <div id="dataConfidenceStatus" role="status" aria-live="polite" style="margin-top:10px;padding:12px;border:1px solid #dbe3ef;border-radius:10px">診断情報を読み込んでください。</div>
+  <div id="dataConfidenceStatus" class="confidence-dashboard" role="status" aria-live="polite">診断情報を読み込んでください。</div>
  </section>
  <h3 style="margin:16px 0 8px">クイックアクセス</h3>
  <div class="dashboard-actions">
@@ -4338,7 +4338,7 @@ async function loadHomeDashboard(force=false){
   set('dashboardResults',fmt(daily.results_saved??coverage.results));
   set('dashboardEvaluated',fmt(daily.evaluated??coverage.evaluations));
   set('dashboardOdds',fmt(coverage.odds_snapshots));
-  set('dashboardHitRate',daily.rideside_hit_rate==null?'—':daily.rideside_hit_rate+'%');
+  set('dashboardHitRate',daily.rideside_hit_rate==null?'—':daily.rideside_hit_rate+'% ('+fmt(daily.rideside_hits??0)+'/'+fmt(daily.evaluated??0)+')');
   set('dashboardVenues',fmt(data.venues_checked)+' / 24');
   const errors=Number(data.errors||0)+Number((coverage.odds_failures||[]).length||0);
   set('dashboardErrors',fmt(errors));
@@ -8103,24 +8103,32 @@ function fundRows(){return Array.from(document.querySelectorAll("#fundRows .fund
 
 async function loadDataConfidence(){
  const node=document.getElementById('dataConfidenceStatus');if(!node)return;
- node.textContent='DB・取得ワーカーの状態を確認しています…';
+ node.textContent='DB・Apify・BOATERS・開催場の状態を確認しています…';
  try{
-  const response=await fetch('/api/diagnostics/data-confidence',{cache:'no-store'});
-  const data=await response.json();if(!response.ok)throw new Error(data.detail||('HTTP '+response.status));
-  const db=data.database||{},today=data.apify_today||{},backfill=data.apify_backfill||{},boaters=data.boaters_ai||{};
-  const lines=[
-   '確認時刻：'+(data.checked_at||'不明'),
-   '履歴DB：'+(db.enabled?'接続中':'未接続')+' ／ '+(db.backend||'不明')+' ／ 保存先 '+(db.persistence||'不明'),
-   '当日Apify：'+(today.state||'不明')+'（成功 '+(today.completed??0)+'・失敗 '+(today.failed??0)+'）',
-   '過去オッズ補完：'+(backfill.state||'不明')+'（保存 '+(backfill.saved??0)+'・残り '+(backfill.remaining??'未集計')+'）',
-   'BOATERS AI：'+(boaters.running?'稼働中':'待機中')+'（取得 '+(boaters.checked??0)+'・保存 '+(boaters.saved??0)+'）'
-  ];
-  if(Array.isArray(data.warnings)&&data.warnings.length)lines.push('注意：\n・'+data.warnings.join('\n・'));
-  else lines.push('システム側の重大な警告はありません。');
-  lines.push(data.note||'');
-  node.textContent=lines.join('\n');
-  node.style.borderColor=(data.warnings||[]).length?'#d97706':'#16a34a';
- }catch(error){node.textContent='診断に失敗しました：'+(error.message||String(error));node.style.borderColor='#dc2626';}
+  const [hr,ar]=await Promise.all([fetch('/api/diagnostics/data-confidence',{cache:'no-store'}),fetch('/api/auto-prediction/status',{cache:'no-store'})]);
+  const d=await hr.json();if(!hr.ok)throw Error(d.detail||'診断APIエラー');
+  const a=ar.ok?await ar.json():{},db=d.database||{},t=d.apify_today||{},b=d.apify_backfill||{},w=d.boaters_ai||{},cov=a.daily_data_coverage||{},inv=Array.isArray(a.venue_inventory)?a.venue_inventory:[];
+  const warnings=[...(d.warnings||[])];
+  if(Number(b.remaining||0)>0)warnings.push('過去オッズ補完が未完了：残り '+b.remaining+' レース');
+  if(Number(b.failed||0)>0)warnings.push('過去オッズ取得失敗：'+b.failed+' 件');
+  if(Number(t.failed||0)>0)warnings.push('当日Apify取得失敗：'+t.failed+' 件');
+  if(Number(w.checked||0)>0&&Number(w.saved||0)===0)warnings.push('BOATERS AIは取得試行がありますが保存成功は0件です');
+  if(cov.error)warnings.push('予想・結果・オッズ監査エラー：'+cov.error);
+  const esc=x=>String(x??'—').replace(/[&<>"']/g,z=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[z]));
+  const m=(l,v,sub)=>'<div class="confidence-metric"><small>'+esc(l)+'</small><strong>'+esc(v)+'</strong><span>'+esc(sub||'')+'</span></div>';
+  const hit=Number(a.daily_database_counts?.rideside_hits||0),n=Number(a.daily_database_counts?.evaluated||0);
+  const metrics=[
+   m('履歴DB',db.enabled?'接続中':'未接続',(db.backend||'不明')+' / '+(db.persistence||'保存先不明')),
+   m('開催場巡回',Number(a.venues_checked||0)+' / '+(Number(a.venues_total)||24)+'場',a.running?'自動巡回中':'最終巡回'),
+   m('過去オッズ保存',String(b.saved??0)+'件','残り '+String(b.remaining??'未集計')+' / 失敗 '+String(b.failed??0)),
+   m('当日Apify',String(t.completed??0)+'件','状態 '+String(t.state||'不明')+' / 失敗 '+String(t.failed??0)),
+   m('BOATERS AI',String(w.saved??0)+'件','取得試行 '+String(w.checked??0)+' / 待機 '+String(w.waiting??0)),
+   m('RIDE SIDE照合',n?(hit/n*100).toFixed(1)+'%':'—',hit+' 的中 / '+n+' 照合済み')
+  ].join('');
+  const errors=[...(t.last_error?['当日Apify：'+t.last_error]:[]),...(b.last_error?['過去オッズ：'+b.last_error]:[]),...(w.last_error?['BOATERS AI：'+w.last_error]:[]),...(cov.error?['紐付け監査：'+cov.error]:[]),...(cov.odds_failures||[]).slice(0,5).map(x=>'場'+x.venue_code+' '+x.race_no+'R：'+(x.error||'取得失敗')+' ('+(x.odds_count||0)+'/120点)')];
+  const venue=inv.length?'<div class="confidence-venues">'+inv.map(v=>'<span class="confidence-venue '+(v.status==='終了'?'finished':v.status==='開催中'?'live':'')+'">'+esc(v.name||'場'+v.venue)+'<small>'+esc(v.status||'状態不明')+'</small></span>').join('')+'</div>':'<p>開催場一覧はまだ取得できていません。</p>';
+  node.innerHTML='<div class="confidence-topline"><b>'+(warnings.length?'確認が必要な項目があります':'取得・保存状態を確認しました')+'</b><small>確認 '+esc(d.checked_at||'時刻不明')+'</small></div><div class="confidence-metrics">'+metrics+'</div><section class="confidence-sub"><b>全国開催場の確認状況</b>'+venue+'</section><section class="confidence-sub"><b>未完了・注意事項</b>'+(warnings.length?'<ul class="confidence-warnings">'+warnings.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul>':'<p class="confidence-ok">現在、診断上の未完了警告はありません。</p>')+'</section><details class="confidence-sub"><summary>取得エラーの詳細（'+errors.length+'件）</summary>'+(errors.length?'<ul>'+errors.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul>':'<p>直近のエラー詳細はありません。</p>')+'</details><p class="confidence-footnote">'+esc(d.note||'個別レースの展示・ST・オッズの鮮度を保証するものではありません。')+'</p>';
+ }catch(err){node.textContent='診断に失敗しました：'+(err.message||err);}
 }
 async function loadHeadConfidence(){
  const node=document.getElementById('headConfidenceStatus');if(!node)return;
