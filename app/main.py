@@ -1376,6 +1376,54 @@ def rank(
     base_ranking = rank_boats(req.boats)
     snapshot, escape_event = _boaters_escape_snapshot_for_race(req)
     ranking, boaters_adjustment = _apply_boaters_escape_adjustment(base_ranking, escape_event)
+    # Apply the BOATERS sashi signal only if the AI's initial shortlist already
+    # includes boat 2. External data must not promote boat 2 into the shortlist.
+    initial_heads = [row["boat"] for row in ranking[:count]]
+    sashi_event = next(
+        (item for item in ((snapshot or {}).get("events") or [])
+         if int(item.get("boat") or 0) == 2
+         and "差し" in str(item.get("method") or "")
+         and "まくり差し" not in str(item.get("method") or "")),
+        None,
+    ) if 2 in initial_heads else None
+    sashi_probability = sashi_average = None
+    if sashi_event:
+        try:
+            sashi_probability = float(sashi_event.get("probability"))
+            sashi_average = float(sashi_event.get("venue_average"))
+            if not (0 <= sashi_probability <= 100 and 0 <= sashi_average <= 100):
+                sashi_probability = sashi_average = None
+        except (TypeError, ValueError):
+            sashi_probability = sashi_average = None
+    sashi_difference = (
+        sashi_probability - sashi_average
+        if sashi_probability is not None and sashi_average is not None else None
+    )
+    sashi_adjustment = (
+        max(-0.06, min(0.06, sashi_difference * 0.0015))
+        if sashi_difference is not None else 0.0
+    )
+    if sashi_difference is not None:
+        for row in ranking:
+            base_score = float(row.get("score", 0.5))
+            row["boaters_sashi_adjustment"] = round(sashi_adjustment if int(row.get("boat", 0)) == 2 else 0.0, 5)
+            row["score"] = round(max(0.0, min(1.0, base_score + row["boaters_sashi_adjustment"])), 5)
+            row["score_percent"] = round(row["score"] * 100, 1)
+        ranking.sort(key=lambda row: (-row["score"], row["boat"]))
+    boaters_sashi_adjustment = {
+        "applied": sashi_difference is not None,
+        "condition_met": 2 in initial_heads,
+        "boat": 2,
+        "sashi_probability": sashi_probability,
+        "venue_average": sashi_average,
+        "difference_points": round(sashi_difference, 1) if sashi_difference is not None else None,
+        "score_adjustment": round(sashi_adjustment, 5),
+        "note": (
+            "AIの初期候補に2号艇が含まれたため、同一レースのBOATERS差し確率と場平均の差を2号艇の順位に小幅反映（最大±6点）。"
+            if sashi_difference is not None else
+            "AIの初期候補に2号艇が含まれない、または同一レースの差し確率・場平均が未取得のため補正なし。"
+        ),
+    }
     # Never break a complete score tie by lane number and present it as an AI pick.
     # A flat ranking means the submitted metrics contain no usable separation.
     has_signal = bool(ranking) and (ranking[0]["score"] != ranking[-1]["score"])
@@ -1419,6 +1467,7 @@ def rank(
         "boat_ranking": ranking,
         "scenario_probabilities": scenarios,
         "boaters_escape_adjustment": boaters_adjustment,
+        "boaters_sashi_adjustment": boaters_sashi_adjustment,
         "recommended_heads": recommended_heads,
         "selection_limit": count,
         "data_coverage": coverage,
