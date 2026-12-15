@@ -9745,12 +9745,26 @@ async function loadScenarioEvaluation(){
    const scenarioNames={escape:'逃げ',sashi:'差し',makuri:'まくり',makuri_sashi:'まくり差し'};
    const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
    pendingNode.innerHTML=!pdata.enabled?'未照合一覧を取得できません：'+esc(pdata.error||'DB利用不可'):
-    pending.length?'<strong>未照合レース '+pending.length+'件</strong><ul style="margin:6px 0 0;padding-left:20px">'+pending.map(r=>'<li>'+esc(r.date)+'｜'+esc(venueNames[Number(r.venue)]||r.venue)+' '+esc(r.race_no)+'R：'+esc((r.pending_scenarios||[]).map(k=>scenarioNames[k]||k).join('・'))+'（'+(r.result_saved?'結果データ保存済み・再照合候補':'結果データ未保存')+'）</li>').join('')+'</ul>':
+    pending.length?'<strong>未照合レース '+pending.length+'件</strong><ul style="margin:6px 0 0;padding-left:20px">'+pending.map(r=>'<li>'+esc(r.date)+'｜'+esc(venueNames[Number(r.venue)]||r.venue)+' '+esc(r.race_no)+'R：'+esc((r.pending_scenarios||[]).map(k=>scenarioNames[k]||k).join('・'))+'（'+(r.result_saved?'結果データ保存済み・再照合候補':'結果データ未保存')+'）</li>').join('')+'</ul><button type="button" class="secondary" style="margin-top:10px" onclick="reconcilePendingScenarioRaces()">保存済み結果で未照合を再照合</button>':
     '未照合レースはありません。全ての保存展開が照合済みです。';
   }
  }catch(error){
   if(status)status.textContent='展開別データを取得できません：'+String(error.message||error);
   if(history)history.textContent='履歴を読み込めませんでした。';
+ }
+}
+
+async function reconcilePendingScenarioRaces(){
+ const node=document.getElementById('scenarioEvalPending');
+ if(node)node.insertAdjacentHTML('beforeend','<p>保存済み結果を使って再照合中…</p>');
+ try{
+  const response=await fetch('/api/scenario-evaluation/reconcile-pending',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});
+  const data=await response.json();
+  if(!response.ok||data.enabled===false)throw new Error(data.error||'再照合に失敗しました');
+  if(node)node.insertAdjacentHTML('beforeend','<p><strong>再照合完了：</strong>'+Number(data.processed_races||0)+'レース／'+Number(data.evaluated_rows||0)+'展開を更新。スキップ '+Number(data.skipped||0)+'件。</p>');
+  await loadScenarioEvaluation();
+ }catch(error){
+  if(node)node.insertAdjacentHTML('beforeend','<p>再照合エラー：'+String(error.message||error)+'</p>');
  }
 }
 
