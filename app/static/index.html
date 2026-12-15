@@ -3747,7 +3747,7 @@ img,video,canvas,svg{max-width:100%}
   <pre id="historicalBacktestStatus" style="white-space:pre-wrap;overflow-wrap:anywhere;margin-top:10px">未保存レースの参考再計算はまだ実行していません。</pre>
   <button type="button" class="secondary" onclick="loadAllTimePredictionPerformance()" style="margin:8px 0">累計・過去保存データを分析</button>
   <pre id="allTimePredictionPerformance" style="white-space:pre-wrap;overflow-wrap:anywhere;margin-top:10px;background:#f8fafc;color:#172033;border:1px solid #dbe3ef;line-height:1.65;padding:12px">累計分析はまだ実行していません。</pre>
-  <button type="button" class="secondary" onclick="loadCourseShadowComparison()" style="margin:8px 0">現行AI vs 実験AIを比較</button>
+  <button type="button" id="courseShadowCompareButton" class="secondary" onclick="window.loadCourseShadowComparison()" style="margin:8px 0;min-height:48px;touch-action:manipulation">現行AI vs 実験AIを比較</button>
   <div id="courseShadowComparisonVisual" style="margin-top:12px"></div>
   <h3 style="margin:12px 0 6px;color:#f4d58b!important;font-size:16px;font-weight:800">詳細データ・順位変動診断（必要なときにスクショ）</h3>
   <pre id="courseShadowComparison" style="white-space:pre-wrap;overflow-wrap:anywhere;margin-top:10px;background:#f8fafc;color:#172033;border:1px solid #dbe3ef;line-height:1.65;padding:12px">比較はまだ実行していません。検証対象日を指定して実行してください。</pre>
