@@ -6068,6 +6068,12 @@ async function loadAiAnalysisFunds(predictionData){
  set('analysisSimRoi',pct(sim.roi));
  set('analysisSimHitRate',pct(sim.hit_rate));
  set('analysisSimPending',Number(sim.predictions_without_result||0).toLocaleString('ja-JP')+'レース');
+ const splitEl=document.getElementById('analysisSimPeriodSplit');
+ if(splitEl){
+  const split=sim.period_split||{};
+  const line=v=>v? v.label+'：'+v.start_date+'〜'+v.end_date+'／'+v.races+'レース／回収率 '+pct(v.roi)+'／収支 '+(Number(v.net)>=0?'+':'')+yen(v.net)+'／的中 '+v.hits+'/'+v.races:'データ不足';
+  splitEl.textContent=line(split.early)+'\\n'+line(split.late)+'\\n\\n'+(sim.period_split_note||'');
+ }
  const simVenues=(sim.venue_stats||[]).slice().sort((a,b)=>(b.roi??-Infinity)-(a.roi??-Infinity));
  if(simVenueEl)simVenueEl.textContent=simVenues.length?simVenues.map(v=>(venueNames[Number(v.venue_code)]||('場'+v.venue_code))+'：回収率 '+pct(v.roi)+'／収支 '+(Number(v.net)>=0?'+':'')+yen(v.net)+'／的中 '+v.hits+'/'+v.races).join('\n'):'対象レースがまだありません。';
  const simMonths=(sim.month_stats||[]).slice().sort((a,b)=>String(b.month).localeCompare(String(a.month)));
