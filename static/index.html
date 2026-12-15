@@ -3005,6 +3005,17 @@ html body #racerProfileModal .racer-profile-source {
 </div>
 
 <section class="card" data-panel="audit" style="margin:20px 0;padding:18px">
+  <section class="card" data-panel="audit" id="fundAllocationPeriodComparison" style="margin:20px 0;padding:18px">
+    <h2>前半・後半の成績比較（読み取り専用）</h2>
+    <p class="muted">保存済みAI予想・保存オッズ・確定着順がそろった検証可能レースを日付順に並べ、対象件数がほぼ同じになるよう前半・後半に分割します。購入記録・通常オッズ・資金配分DBは変更しません。</p>
+    <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin:10px 0">
+      <label>開始日<input id="fundPeriodStartDate" type="date" value="2026-06-16"></label>
+      <label>終了日<input id="fundPeriodEndDate" type="date" value="2026-12-15"></label>
+    </div>
+    <label>1レース予算（円）<input id="fundPeriodBudget" type="number" min="100" max="100000" step="100" value="5000"></label>
+    <button type="button" id="fundPeriodCompareButton" onclick="runFundAllocationPeriodComparison()" style="margin-top:10px">前半・後半を比較する</button>
+    <pre id="fundPeriodCompareResult" role="status" aria-live="polite" style="white-space:pre-wrap;overflow-wrap:anywhere;margin-top:12px;background:#f8fafc;color:#172033;border:1px solid #dbe3ef;line-height:1.7;padding:14px">期間を確認して「前半・後半を比較する」を押してください。</pre>
+  </section>
   <h2>AI予想・結果 自動検証</h2>
   <p class="muted">日付を指定すると、全国24場・最大288レース分の保存済みAI予想を対象に、公式結果アーカイブを自動取得して照合します。全期間の集計とは分けて表示します。予想が事前保存されていないレースは的中率の対象外です。</p>
   <div style="display:grid;grid-template-columns:1fr;gap:8px;margin:10px 0">
