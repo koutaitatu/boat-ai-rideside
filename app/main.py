@@ -5440,7 +5440,7 @@ def course_shadow_compare(
     # when the saved racer name maps to exactly one official number in K history.
     name_to_numbers={}
     for racer_name,racer_number in name_rows:
-        normalized=re.sub(r"\\s+","",unicodedata.normalize("NFKC",str(racer_name or "")))
+        normalized=re.sub(r"\s+","",unicodedata.normalize("NFKC",str(racer_name or "")))
         if normalized:
             name_to_numbers.setdefault(normalized,set()).add(int(racer_number))
     unique_name_to_number={name:next(iter(numbers)) for name,numbers in name_to_numbers.items() if len(numbers)==1}
