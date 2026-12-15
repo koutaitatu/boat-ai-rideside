@@ -1387,6 +1387,9 @@ def rank(
         provider.save_race_prediction, req, ranking, scenarios, heads=recommended_heads,
         feature_evidence=_build_feature_evidence(req, ranking)
     )
+    background_tasks.add_task(
+        provider.save_scenario_predictions, req, scenarios, ranking, prediction_source="manual"
+    )
     coverage = {
         "exhibition": sum(1 for boat in req.boats if boat.exhibition_time is not None),
         "start_timing": sum(1 for boat in req.boats if boat.start_timing is not None and boat.start_timing >= 0),
