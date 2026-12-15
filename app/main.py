@@ -5041,6 +5041,44 @@ async def save_fund_record(request: Request):
         raise HTTPException(status_code=503, detail="購入記録をSupabaseへ保存できませんでした。DB接続を確認してください。")
     return {"saved": True, "record_key": f"{race_date}-{venue}-{race_no}", "performance": provider.get_fund_performance()}
 
+@app.get("/api/web-search")
+async def web_search(q: str = Query(..., min_length=1, max_length=200), count: int = Query(default=8, ge=1, le=10)):
+    """Search the public web via Brave and return a small, safe result payload."""
+    import urllib.parse
+    import urllib.request
+    api_key = os.getenv("BRAVE_SEARCH_API_KEY", "").strip()
+    if not api_key:
+        raise HTTPException(status_code=503, detail="ウェブ検索APIキーが未設定です。管理者がBRAVE_SEARCH_API_KEYを設定してください。")
+    query = q.strip()
+    if not query:
+        raise HTTPException(status_code=422, detail="検索語を入力してください。")
+    params = urllib.parse.urlencode({"q": query, "count": count, "country": "JP", "search_lang": "jp"})
+    request = urllib.request.Request(
+        "https://api.search.brave.com/res/v1/web/search?" + params,
+        headers={"Accept": "application/json", "X-Subscription-Token": api_key, "User-Agent": "KRESTIVA-AI/1.0"},
+    )
+    def _fetch():
+        with urllib.request.urlopen(request, timeout=8) as response:
+            return json.loads(response.read().decode("utf-8"))
+    try:
+        payload = await asyncio.to_thread(_fetch)
+    except Exception as exc:
+        logger.warning("WEB_SEARCH_PROVIDER_FAILED type=%s error=%s", type(exc).__name__, str(exc)[:200])
+        raise HTTPException(status_code=502, detail="ウェブ検索サービスに接続できませんでした。時間をおいて再試行してください。") from exc
+    web = payload.get("web") if isinstance(payload, dict) else {}
+    results = []
+    for item in (web or {}).get("results", [])[:count]:
+        url = str(item.get("url") or "")
+        if not url.startswith(("https://", "http://")):
+            continue
+        results.append({
+            "title": str(item.get("title") or "ページを開く")[:240],
+            "url": url[:2000],
+            "description": str(item.get("description") or "")[:700],
+            "source": str(item.get("profile", {}).get("long_name") or urllib.parse.urlparse(url).netloc)[:120],
+        })
+    return {"query": query, "results": results, "provider": "Brave Search"}
+    
 @app.get("/api/history/audit")
 async def prediction_audit(
     background_tasks: BackgroundTasks,
