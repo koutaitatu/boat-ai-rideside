@@ -5043,19 +5043,22 @@ async def save_fund_record(request: Request):
 
 @app.get("/api/web-search")
 async def web_search(q: str = Query(..., min_length=1, max_length=200), count: int = Query(default=8, ge=1, le=10)):
-    """Search the public web via Brave and return a small, safe result payload."""
-    import urllib.parse
+    """Search the public web via Tavily and return a small, safe result payload."""
     import urllib.request
-    api_key = os.getenv("BRAVE_SEARCH_API_KEY", "").strip()
+    api_key = os.getenv("TAVILY_API_KEY", "").strip()
     if not api_key:
-        raise HTTPException(status_code=503, detail="ウェブ検索APIキーが未設定です。管理者がBRAVE_SEARCH_API_KEYを設定してください。")
+        raise HTTPException(status_code=503, detail="ウェブ検索APIキーが未設定です。管理者がTAVILY_API_KEYを設定してください。")
     query = q.strip()
     if not query:
         raise HTTPException(status_code=422, detail="検索語を入力してください。")
-    params = urllib.parse.urlencode({"q": query, "count": count, "country": "JP", "search_lang": "ja"})
     request = urllib.request.Request(
-        "https://api.search.brave.com/res/v1/web/search?" + params,
-        headers={"Accept": "application/json", "X-Subscription-Token": api_key, "User-Agent": "KRESTIVA-AI/1.0"},
+        "https://api.tavily.com/search",
+        data=json.dumps({
+            "api_key": api_key, "query": query, "search_depth": "basic",
+            "max_results": count, "topic": "general",
+        }).encode("utf-8"),
+        headers={"Accept": "application/json", "Content-Type": "application/json", "User-Agent": "KRESTIVA-AI/1.0"},
+        method="POST",
     )
     def _fetch():
         with urllib.request.urlopen(request, timeout=8) as response:
@@ -5065,19 +5068,18 @@ async def web_search(q: str = Query(..., min_length=1, max_length=200), count: i
     except Exception as exc:
         logger.warning("WEB_SEARCH_PROVIDER_FAILED type=%s error=%s", type(exc).__name__, str(exc)[:200])
         raise HTTPException(status_code=502, detail="ウェブ検索サービスに接続できませんでした。時間をおいて再試行してください。") from exc
-    web = payload.get("web") if isinstance(payload, dict) else {}
     results = []
-    for item in (web or {}).get("results", [])[:count]:
+    for item in (payload.get("results") or [])[:count] if isinstance(payload, dict) else []:
         url = str(item.get("url") or "")
         if not url.startswith(("https://", "http://")):
             continue
         results.append({
             "title": str(item.get("title") or "ページを開く")[:240],
             "url": url[:2000],
-            "description": str(item.get("description") or "")[:700],
-            "source": str(item.get("profile", {}).get("long_name") or urllib.parse.urlparse(url).netloc)[:120],
+            "description": str(item.get("content") or "")[:700],
+            "source": __import__("urllib.parse", fromlist=["urlparse"]).urlparse(url).netloc[:120],
         })
-    return {"query": query, "results": results, "provider": "Brave Search"}
+    return {"query": query, "results": results, "provider": "Tavily"}
     
 @app.get("/api/history/audit")
 async def prediction_audit(
