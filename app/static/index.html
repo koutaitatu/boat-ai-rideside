@@ -4228,8 +4228,9 @@ async function autoLoadOddsWithRetry(){
   if(oddsAutoRetryInProgress)return false;
   oddsAutoRetryInProgress=true;
   try{
-    // Allow a short server-side persistence delay after the Safari import.
-    for(let attempt=1;attempt<=10;attempt++){
+    // Keep the return-to-app path responsive: one immediate check plus two
+    // short retries for the Safari import persistence race.
+    for(let attempt=1;attempt<=3;attempt++){
       if(isSelectedRaceDeadlineReached()){
         stopRaceOddsAutoRefresh('締切時刻に到達したため、自動再取得を停止しました。締切後のオッズは投票用に使用しません。');
         return false;
@@ -4237,13 +4238,13 @@ async function autoLoadOddsWithRetry(){
       const status=document.getElementById("oddsStatus");
       if(status)status.textContent=attempt===1
         ?"Safari保存済みオッズを確認中…"
-        :"保存反映を待って再確認中…（"+attempt+"/10）";
+        :"保存反映を待って再確認中…（"+attempt+"/3）";
       const ok=await loadOdds(true);
       if(ok)return true;
-      if(attempt<10)await new Promise(resolve=>setTimeout(resolve,attempt<=3?500:1000));
+      if(attempt<3)await new Promise(resolve=>setTimeout(resolve,attempt===1?350:650));
     }
     const status=document.getElementById("oddsStatus");
-    if(status)status.textContent="保存済みオッズを10回確認しましたが、まだ反映されていません。少し待ってから「受信した最新120点を反映」を押してください。";
+    if(status)status.textContent="最新データがまだ届いていません。BOATERSの送信完了後に「受信した最新120点を反映」を押してください。";
     return false;
   }finally{
     oddsAutoRetryInProgress=false;
@@ -4730,9 +4731,15 @@ function switchMainTab(name){
   if(name==="scenario")loadScenarioPrediction(false);
   if(name==="odds"){
     syncApifyAuditRaceFields();
-    loadScheduledApifyAuditStatus();
-    refreshBoatersConnectionStatus();
-    safariConnectionStatusTimer=setInterval(()=>{if(document.querySelector('[data-panel="odds"]')?.hidden===false)refreshBoatersConnectionStatus();},15000);
+    // Do not block the BOATERS return path with secondary status panels.
+    // Load those diagnostics after the odds snapshot has had a head start.
+    setTimeout(()=>{
+      if(document.querySelector('[data-panel="odds"]')?.hidden===false){
+        loadScheduledApifyAuditStatus();
+        refreshBoatersConnectionStatus();
+      }
+    },1200);
+    safariConnectionStatusTimer=setInterval(()=>{if(document.querySelector('[data-panel="odds"]')?.hidden===false)refreshBoatersConnectionStatus();},30000);
     // Automatically load the Safari snapshot on tab entry, retrying briefly
     // in case the just-opened AI tab reaches the server before persistence is visible.
     const oddsStatusNode=document.getElementById("oddsStatus");
