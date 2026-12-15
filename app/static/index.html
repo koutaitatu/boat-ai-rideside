@@ -5053,6 +5053,24 @@ async function runFundAllocationPeriodComparison(){
   if(!response.ok)throw new Error(typeof data.detail==='string'?data.detail:JSON.stringify(data.detail||data));
   const split=data.period_comparison;
   if(!split)throw new Error('APIに前半・後半の比較結果がありません。サーバーのデプロイ状況を確認してください。');
+  const coverage=data.data_coverage||{};
+  const coverageLines=[
+   '【データ収録状況】',
+   '予想・結果の保存：'+Number(coverage.prediction_result_races||0)+'レース（'+(coverage.prediction_result_start_date||'—')+' ～ '+(coverage.prediction_result_end_date||'—')+'）',
+   'オッズまでそろった検証可能データ：'+Number(coverage.testable_races||split.total_tested_races||0)+'レース（'+(coverage.testable_start_date||'—')+' ～ '+(coverage.testable_end_date||'—')+'）',
+   '月別：',
+   ...(Array.isArray(coverage.monthly)?coverage.monthly.map(row=>
+    '・'+String(row.month||'').slice(0,4)+'年'+String(row.month||'').slice(4,6)+'月：予想・結果 '+Number(row.prediction_result_races||0)+'／検証可能 '+Number(row.testable_races||0)+'／オッズ不足等 '+Number(row.not_testable_races||0)+'（検証率 '+Number(row.testable_rate||0).toFixed(1)+'%）'
+   ):['・月別データなし']),
+   ''
+  ];
+  const requestedStart=compact(start),requestedEnd=compact(end);
+  const actualStart=String(coverage.testable_start_date||'');
+  const actualEnd=String(coverage.testable_end_date||'');
+  const coverageWarning=(Number(coverage.testable_races||0)>0&&
+   (actualStart>requestedStart||actualEnd<requestedEnd))
+   ?'【注意】指定期間の全日付に検証可能データがあるわけではありません。下記の前半・後半比較は、実際にオッズまでそろったレースが存在する期間だけの比較です。月別件数を確認してください。'
+   :'【確認】検証可能データの収録範囲を月別に表示しています。';
   const period=(label,item)=>[
    '＝＝＝＝ '+label+' ＝＝＝＝',
    '対象期間：'+(item.start_date||'—')+' ～ '+(item.end_date||'—'),
@@ -5065,6 +5083,9 @@ async function runFundAllocationPeriodComparison(){
    '【前半・後半 比較結果】',
    '全期間：'+data.start_date+' ～ '+data.end_date+'／検証可能 '+Number(split.total_tested_races||0)+'レース',
    '分割方法：'+split.split_rule,
+   '',
+   ...coverageLines,
+   coverageWarning,
    '',
    ...period('前半',split.first_half),
    ...period('後半',split.second_half),
