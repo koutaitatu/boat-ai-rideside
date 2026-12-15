@@ -6809,6 +6809,34 @@ function updateRideSideSelectionUI(){
 function normalizeTicketKey(value){
  return String(value??'').replace(/\s+/g,'').replace(/[‐‑‒–—−]/g,'-');
 }
+function addSelectedRideSideTicketsToMemo(){
+ const tickets=[...selectedRideSideTickets].map(normalizeTicketKey).filter(ticket=>/^([1-6])-([1-6])-([1-6])$/.test(ticket));
+ if(!tickets.length){alert('先に買い目をタップして選択してください。');return;}
+ try{
+  const all=readOddsMemos();
+  const key=currentOddsRaceKey();
+  const existing=Array.isArray(all[key])?all[key]:[];
+  const byTicket=new Map(existing.map(row=>[normalizeTicketKey(ticketText(row)),row]));
+  let added=0;
+  tickets.forEach(ticket=>{
+   const previous=byTicket.get(ticket);
+   if(!previous)added++;
+   byTicket.set(ticket,{...(previous||{}),ticket,odds:previous?.odds??null,amount:Number(previous?.amount)||0,source:previous?.source||'RIDE SIDE選択'});
+  });
+  all[key]=[...byTicket.values()];
+  localStorage.setItem('krestivaOddsMemos',JSON.stringify(all));
+  renderOddsMemo();
+  document.getElementById('oddsMemoPanel')?.classList.add('open');
+  const status=document.getElementById('oddsMemoUpdated');
+  if(status)status.textContent='選択した '+tickets.length+' 点を保存しました（新規 '+added+' 点）。';
+  selectedRideSideTickets.clear();
+  updateRideSideSelectionUI();
+ }catch(error){
+  const message='買い目メモへの保存に失敗しました：'+(error?.message||String(error));
+  const status=document.getElementById('oddsMemoUpdated')||document.getElementById('oddsStatus');
+  if(status)status.textContent=message;else alert(message);
+ }
+}
 function openAiMemoShortcut(){
  const selected=typeof selectedRideSideTickets!=="undefined"?[...selectedRideSideTickets]:[];
  if(selected.length&&lastRideSideFundData){addAiPredictionToMemo(lastRideSideFundData,selected);return;}
@@ -7491,7 +7519,7 @@ function renderAnalysis(data){
   if(!analysisOddsRecoveryInProgress)autoRecoverAnalysisOdds().catch(error=>console.warn('[KRESTIVA AI] automatic odds retry failed',error));
  }
  const memoAction=document.createElement('section');memoAction.className='ai-memo-action';
- const memoButton=document.createElement('button');memoButton.type='button';memoButton.id='ridesideSelectedMemoButton';memoButton.textContent='選択した買い目をメモへ追加（'+selectedRideSideTickets.size+'点）';memoButton.disabled=selectedRideSideTickets.size===0;memoButton.onclick=()=>addAiPredictionToMemo(data,[...selectedRideSideTickets]);memoAction.append(memoButton);
+ const memoButton=document.createElement('button');memoButton.type='button';memoButton.id='ridesideSelectedMemoButton';memoButton.textContent='選択した買い目をメモへ追加（'+selectedRideSideTickets.size+'点）';memoButton.disabled=selectedRideSideTickets.size===0;memoButton.onclick=()=>addSelectedRideSideTicketsToMemo();memoAction.append(memoButton);
  const memoHelp=document.createElement('small');memoHelp.id='ridesideSelectionHelp';memoHelp.textContent='買い目をタップして選択できます。選択した買い目だけを買い目メモ・資金配分へ引き継げます。';memoAction.append(memoHelp);root.append(memoAction);
  renderExhibitionGraphic(root);
  const boatersAi=data.boaters_ai;
