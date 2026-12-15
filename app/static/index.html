@@ -3679,7 +3679,10 @@ body.krestiva-search-open #krestivaSearchLauncher,body.krestiva-search-open #kre
 <section id="scenarioEvalPanel" class="analysis-chart-card" style="margin:16px 0;border:1px solid #7b91ad;padding:14px;border-radius:14px">
  <div id="scenarioEvalHeader" style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
   <div><h3 style="margin:0">展開別・6点買い目の自動検証</h3><p id="scenarioEvalHelp" class="muted" style="margin:5px 0">逃げ・差し・まくり・まくり差しを独立保存。各6点×100円の参考シミュレーションです。</p></div>
-  <div style="display:flex;gap:7px;flex-wrap:wrap"><button type="button" class="secondary" onclick="loadScenarioEvaluation()">展開成績を更新</button><button id="scenarioScreenshotToggle" type="button" onclick="toggleScenarioScreenshotMode()" style="background:#d5a83d;color:#172b46;font-weight:850">📸 スクショ用表示</button><button id="scenarioConditionScreenshotToggle" type="button" onclick="toggleScenarioConditionCaptureMode()" style="background:#8fc7e8;color:#10243d;font-weight:850">📸 条件分析だけ</button></div>
+  <div style="display:flex;gap:7px;flex-wrap:wrap"><button type="button" class="secondary" onclick="loadScenarioEvaluation()">展開成績を更新</button><button id="scenarioScreenshotToggle" type="button" onclick="toggleScenarioScreenshotMode()" style="background:#d5a83d;color:#172b46;font-weight:850">📸 スクショ用表示</button></div>
+ </div>
+ <div id="scenarioConditionCaptureBar" style="display:flex;gap:8px;flex-wrap:wrap;margin:10px 0">
+  <button id="scenarioConditionScreenshotToggle" type="button" onclick="toggleScenarioConditionCaptureMode()" style="display:block;width:100%;min-height:52px;background:#8fc7e8;color:#10243d;border:2px solid #d7edff;border-radius:12px;font-size:17px;font-weight:900;box-shadow:0 3px 0 #315678">📸 条件分析だけスクショ（新機能）</button>
  </div>
  <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:10px 0">
   <label for="scenarioEvalDate">日付（空欄＝全期間）</label><input id="scenarioEvalDate" type="date" style="max-width:170px">
