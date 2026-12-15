@@ -6830,25 +6830,39 @@ function verifiedMemoOddsTimestamp(ticket,odds){
 function addAiPredictionToMemo(data,selectedTickets=null){
  const unified=data?.unified_ticket_ranking||{};
  const unifiedRows=[...(unified.top_six||[]),...(unified.a_rank||[]),...(unified.cover||[])];
- const priced=normalizeTicketRows(data?.priced_candidates);
- const candidates=normalizeTicketRows(data?.rideside_candidates);
- const allRows=[...priced,...candidates,...unifiedRows];
- const byTicket=new Map(allRows.map(row=>[normalizeTicketKey(ticketText(row)),row]));
+ const allRows=[
+  ...normalizeTicketRows(data?.priced_candidates),
+  ...normalizeTicketRows(data?.rideside_candidates),
+  ...unifiedRows
+ ];
+ const byTicket=new Map();
+ allRows.forEach(row=>{
+  const ticket=normalizeTicketKey(ticketText(row));
+  if(/^([1-6])-([1-6])-([1-6])$/.test(ticket)&&!byTicket.has(ticket))byTicket.set(ticket,row);
+ });
  const wanted=Array.isArray(selectedTickets)?selectedTickets.map(normalizeTicketKey):[];
- const sourceRows=Array.isArray(selectedTickets)?wanted.map(ticket=>byTicket.get(ticket)).filter(Boolean):[...candidates,...priced];
- if(!sourceRows.length){alert('選択した買い目を予想データから照合できませんでした。予想を更新してから、もう一度選択してください。');return}
+ // Selection state can outlive a rerender; preserve the selected ticket itself
+ // even if the refreshed prediction payload no longer contains its row.
+ const sourceRows=Array.isArray(selectedTickets)
+  ? wanted.filter(ticket=>/^([1-6])-([1-6])-([1-6])$/.test(ticket)).map(ticket=>byTicket.get(ticket)||{ticket})
+  : allRows;
+ const validRows=sourceRows.map(item=>({item,ticket:normalizeTicketKey(ticketText(item))}))
+  .filter(entry=>/^([1-6])-([1-6])-([1-6])$/.test(entry.ticket));
+ if(!validRows.length){
+  alert('追加できる三連単の買い目がありません。買い目を選択してから、もう一度お試しください。');
+  return;
+ }
  const merged=new Map(currentOddsMemo().map(item=>[normalizeTicketKey(item.ticket),item]));
  let added=0;
- sourceRows.forEach(item=>{
-   const ticket=normalizeTicketKey(ticketText(item));
-   if(!/^([1-6])-([1-6])-([1-6])$/.test(ticket))return;
-   const raw=typeof item==='object'?(item.odds??item.odd??item.price):null;
-   const odds=raw==null?null:Number(raw);
-   const old=merged.get(ticket);
-   const memoOdds=Number.isFinite(odds)&&odds>0?odds:(old?.odds??null);const capturedAt=verifiedMemoOddsTimestamp(ticket,memoOdds);merged.set(ticket,{...old,ticket,odds:memoOdds,oddsCapturedAt:capturedAt||old?.oddsCapturedAt||null,source:'AI予想'});
-   added++;
+ validRows.forEach(({item,ticket})=>{
+  const raw=typeof item==='object'?(item.odds??item.odd??item.price):null;
+  const odds=raw==null?null:Number(raw);
+  const old=merged.get(ticket);
+  const memoOdds=Number.isFinite(odds)&&odds>0?odds:(old?.odds??null);
+  const capturedAt=verifiedMemoOddsTimestamp(ticket,memoOdds);
+  if(!old)added++;
+  merged.set(ticket,{...old,...(typeof item==='object'?item:{}),ticket,odds:memoOdds,amount:Number(old?.amount)||0,oddsCapturedAt:capturedAt||old?.oddsCapturedAt||null,source:'AI予想'});
  });
- if(!added){alert('追加対象の買い目がありません。選択を確認してください。');return}
  const key=currentOddsRaceKey(),all=readOddsMemos();
  all[key]=[...merged.values()];
  writeOddsMemos(all);
@@ -6856,9 +6870,11 @@ function addAiPredictionToMemo(data,selectedTickets=null){
  setOddsSort(oddsBoardSort);
  document.getElementById('oddsMemoPanel')?.classList.add('open');
  const button=document.getElementById('ridesideSelectedMemoButton');
- if(button)button.textContent='メモへ追加済み（'+added+'点）';
+ if(button)button.textContent='メモへ追加済み（'+validRows.length+'点）';
  selectedRideSideTickets.clear();
  updateRideSideSelectionUI();
+ const status=document.getElementById('oddsMemoUpdated');
+ if(status)status.textContent='AI予想から '+validRows.length+'点を買い目メモに保存しました。';
 }
 function addUnifiedGroupToMemo(groupKey){
  const d=lastRideSideFundData||{},groups=d.unified_ticket_ranking||{};
