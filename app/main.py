@@ -6506,6 +6506,60 @@ def fund_allocation_historical_backtest(
                 finished, key=lambda item: (item["roi"] is None, -(item["roi"] or 0), -item["races"])
             )
         totals["segment_analysis_note"] = "場別・頭候補別・決着3連単オッズ帯別・AI1位艇の展示順位別の診断。全条件で1レース予算内の均等配分を使用。決着オッズ帯は結果確定後の分類で、事前予測条件ではありません。30レース未満は参考値。展示順位は予想時の保存スコアpercentileを使用。"
+
+        # Chronological half-split comparison. Only races with complete saved odds
+        # and confirmed results reach the tested-item shape below. This is a
+        # read-only derivative of the same rows; no purchase/allocation tables are touched.
+        tested_items = sorted(
+            [item for item in totals["items"] if "flat_stake" in item and "flat_return" in item],
+            key=lambda item: (str(item.get("date") or ""), str(item.get("venue") or ""), int(item.get("race_no") or 0)),
+        )
+        split_at = (len(tested_items) + 1) // 2
+
+        def _period_method_summary(period_items, method):
+            if method == "flat":
+                rows_for_method = period_items
+                stake_key, return_key = "flat_stake", "flat_return"
+            else:
+                rows_for_method = [item for item in period_items if item.get("break_even_stake") is not None]
+                stake_key, return_key = "break_even_stake", "break_even_return"
+            races_n = len(rows_for_method)
+            hits_n = sum(1 for item in rows_for_method if item.get("status") == "的中")
+            stake_n = sum(int(item.get(stake_key) or 0) for item in rows_for_method)
+            return_n = sum(int(item.get(return_key) or 0) for item in rows_for_method)
+            torigami_n = sum(
+                1 for item in rows_for_method
+                if item.get("status") == "的中"
+                and int(item.get(return_key) or 0) < int(item.get(stake_key) or 0)
+            )
+            return {
+                "races": races_n,
+                "hits": hits_n,
+                "hit_rate": round(hits_n / races_n * 100, 2) if races_n else None,
+                "stake": stake_n,
+                "estimated_return": return_n,
+                "profit": return_n - stake_n,
+                "roi": round(return_n / stake_n * 100, 2) if stake_n else None,
+                "torigami": torigami_n,
+                "torigami_rate": round(torigami_n / hits_n * 100, 2) if hits_n else None,
+            }
+
+        def _period_summary(period_items):
+            dates = [str(item.get("date")) for item in period_items if item.get("date")]
+            return {
+                "start_date": min(dates) if dates else None,
+                "end_date": max(dates) if dates else None,
+                "races": len(period_items),
+                "flat": _period_method_summary(period_items, "flat"),
+                "break_even": _period_method_summary(period_items, "break_even"),
+            }
+
+        totals["period_comparison"] = {
+            "split_rule": "検証可能レースを日付・場コード・R順に並べ、件数がほぼ同数になる位置で前半・後半に分割。同一日が境界になる場合は同日内で件数を調整。",
+            "total_tested_races": len(tested_items),
+            "first_half": _period_summary(tested_items[:split_at]),
+            "second_half": _period_summary(tested_items[split_at:]),
+        }
         return totals
     except HTTPException:
         raise
