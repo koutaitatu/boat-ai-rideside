@@ -807,7 +807,9 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         self._official_index_cache = {}
         self._official_index_lock = asyncio.Lock()
         self._results_payload_cache = {}
-        self._results_payload_lock = asyncio.Lock()
+        # Separate locks allow different dates to download concurrently while
+        # still coalescing duplicate requests for the same date.
+        self._results_payload_locks = {}
         self._finished_results_import_status = {"running": False, "percent": 0, "stage": "待機中", "message": "", "result": None, "error": None}
         self._result_popularity_lock = asyncio.Lock()
         self._result_popularity_last_fetch = 0.0
@@ -4303,34 +4305,41 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
 
 
     async def _load_results_payload(self, race_date: str):
-        """Load the historical results feed (finish order and payouts), cached per date."""
+        """Load one daily results feed, deduplicating same-date requests only."""
         cached = self._results_payload_cache.get(race_date)
         if cached and monotonic() - cached["loaded_at"] < 1800:
             return cached["payload"]
-        async with self._results_payload_lock:
+
+        lock = self._results_payload_locks.setdefault(race_date, asyncio.Lock())
+        async with lock:
             cached = self._results_payload_cache.get(race_date)
             if cached and monotonic() - cached["loaded_at"] < 1800:
                 return cached["payload"]
-            # Use the maintained successor API (v1), which refreshes throughout
-            # the day and publishes result.racers/place_number and payouts[].amount.
+
             url = f"https://boatraceopenapi.github.io/api/v1/{race_date[:4]}/{race_date}.json"
             try:
                 async with httpx.AsyncClient(timeout=self.timeout, follow_redirects=True) as client:
                     response = await client.get(url)
                     if response.status_code == 404:
-                        payload = {"results": []}
+                        payload = {"programs": {"stadiums": {}}}
                     else:
                         response.raise_for_status()
                         payload = response.json()
-                # Results v3 uses the same programs/stadiums/races hierarchy
-                # as the current API; it does not expose a top-level "results" list.
                 if not isinstance(payload, dict) or not isinstance(
                     (payload.get("programs") or {}).get("stadiums"), dict
                 ):
                     payload = {"programs": {"stadiums": {}}}
             except (httpx.HTTPError, ValueError):
-                payload = {"results": []}
-            self._results_payload_cache[race_date] = {"payload": payload, "loaded_at": monotonic()}
+                payload = {"programs": {"stadiums": {}}}
+
+            self._results_payload_cache[race_date] = {
+                "payload": payload, "loaded_at": monotonic()
+            }
+            # Keep the small per-date lock map bounded to the recent working set.
+            if len(self._results_payload_locks) > 45:
+                for old_date in list(self._results_payload_locks):
+                    if old_date not in self._results_payload_cache:
+                        self._results_payload_locks.pop(old_date, None)
             return payload
 
     def save_venue_race_results(self, race_date: str, venue: str, races: list[dict]):
