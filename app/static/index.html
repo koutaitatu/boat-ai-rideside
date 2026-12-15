@@ -3679,7 +3679,7 @@ body.krestiva-search-open #krestivaSearchLauncher,body.krestiva-search-open #kre
 <section id="scenarioEvalPanel" class="analysis-chart-card" style="margin:16px 0;border:1px solid #7b91ad;padding:14px;border-radius:14px">
  <div id="scenarioEvalHeader" style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
   <div><h3 style="margin:0">展開別・6点買い目の自動検証</h3><p id="scenarioEvalHelp" class="muted" style="margin:5px 0">逃げ・差し・まくり・まくり差しを独立保存。各6点×100円の参考シミュレーションです。</p></div>
-  <div style="display:flex;gap:7px;flex-wrap:wrap"><button type="button" class="secondary" onclick="loadScenarioEvaluation()">展開成績を更新</button><button id="scenarioScreenshotToggle" type="button" onclick="toggleScenarioScreenshotMode()" style="background:#d5a83d;color:#172b46;font-weight:850">📸 スクショ用表示</button></div>
+  <div style="display:flex;gap:7px;flex-wrap:wrap"><button type="button" class="secondary" onclick="loadScenarioEvaluation()">展開成績を更新</button><button id="scenarioScreenshotToggle" type="button" onclick="toggleScenarioScreenshotMode()" style="background:#d5a83d;color:#172b46;font-weight:850">📸 スクショ用表示</button><button id="scenarioConditionScreenshotToggle" type="button" onclick="toggleScenarioConditionCaptureMode()" style="background:#8fc7e8;color:#10243d;font-weight:850">📸 条件分析だけ</button></div>
  </div>
  <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:10px 0">
   <label for="scenarioEvalDate">日付（空欄＝全期間）</label><input id="scenarioEvalDate" type="date" style="max-width:170px">
@@ -11515,7 +11515,42 @@ body .wrap #scenarioEvalRanking .dashboard-kpi p{
  #scenarioEvalPanel.screenshot-mode #scenarioEvalRanking{grid-template-columns:1fr!important}
 }
 </style>
+<style id="scenario-condition-capture-mode">
+#scenarioEvalPanel.condition-capture-mode{background:#0b1a2d!important;border:0!important;padding:8px!important;margin:0!important}
+#scenarioEvalPanel.condition-capture-mode #scenarioEvalHelp,
+#scenarioEvalPanel.condition-capture-mode #scenarioEvalHeader>div:last-child,
+#scenarioEvalPanel.condition-capture-mode #scenarioEvalDate,
+#scenarioEvalPanel.condition-capture-mode label[for="scenarioEvalDate"],
+#scenarioEvalPanel.condition-capture-mode #scenarioEvalDate+button,
+#scenarioEvalPanel.condition-capture-mode #scenarioEvalStatus,
+#scenarioEvalPanel.condition-capture-mode #scenarioEvalPending,
+#scenarioEvalPanel.condition-capture-mode #scenarioEvalSummary,
+#scenarioEvalPanel.condition-capture-mode #scenarioEvalRanking,
+#scenarioEvalPanel.condition-capture-mode #scenarioEvalHistory,
+#scenarioEvalPanel.condition-capture-mode #scenarioEvalHistoryTitle{display:none!important}
+#scenarioEvalPanel.condition-capture-mode #scenarioEvalHeader{display:block!important;margin:0 0 10px!important}
+#scenarioEvalPanel.condition-capture-mode #scenarioEvalHeader h3{font-size:20px!important;color:#f6d98d!important}
+#scenarioEvalPanel.condition-capture-mode #scenarioConditionAnalysis{display:block!important;border:0!important;padding:0!important;margin:0!important}
+#scenarioEvalPanel.condition-capture-mode #scenarioConditionAnalysis>div{break-inside:avoid;page-break-inside:avoid;margin:12px 0!important;padding:14px!important;background:#1b3552!important;border:1px solid #7894b4!important;border-radius:12px!important}
+#scenarioEvalPanel.condition-capture-mode #scenarioConditionAnalysis>div>div{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:8px!important}
+#scenarioEvalPanel.condition-capture-mode #scenarioConditionAnalysis>div>div>div{padding:10px!important;min-width:0!important;font-size:14px!important;line-height:1.55!important;overflow-wrap:anywhere!important}
+#scenarioEvalPanel.condition-capture-mode #scenarioConditionAnalysis>p{font-size:12px!important;line-height:1.6!important}
+@media(max-width:380px){#scenarioEvalPanel.condition-capture-mode #scenarioConditionAnalysis>div>div{grid-template-columns:1fr!important}}
+</style>
 <script>
+function toggleScenarioConditionCaptureMode(){
+ const panel=document.getElementById("scenarioEvalPanel");
+ const button=document.getElementById("scenarioConditionScreenshotToggle");
+ const normalButton=document.getElementById("scenarioScreenshotToggle");
+ if(!panel||!button)return;
+ const enabled=panel.classList.toggle("condition-capture-mode");
+ button.textContent=enabled?"↩ 通常表示に戻す":"📸 条件分析だけ";
+ if(enabled){
+  panel.classList.remove("screenshot-mode");
+  if(normalButton)normalButton.textContent="📸 スクショ用表示";
+  panel.scrollIntoView({behavior:"smooth",block:"start"});
+ }
+}
 function toggleScenarioScreenshotMode(){
  const panel=document.getElementById("scenarioEvalPanel");
  const button=document.getElementById("scenarioScreenshotToggle");
