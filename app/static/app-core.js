@@ -6378,8 +6378,8 @@ async function runFundAllocationBacktest(){
    ...rankLines('【14点の選び方ランキング：回避配分ROI順】',data.selection_comparison,comparisonLabels.selection),
    ...rankLines('【AI・オッズ重みランキング：回避配分ROI順】',data.weight_comparison,comparisonLabels.weight)
   ];
-  const segmentTitles={venue:'場別',head:'AI頭候補別',average_odds:'平均買い目オッズ帯別',exhibition_rank:'AI1位艇の展示評価別'};
-  const segmentLines=['【条件別ROI診断：保存済み買い目全点・回避配分】',
+  const segmentTitles={venue:'場別',head:'AI頭候補別',winning_odds:'決着3連単オッズ帯別（結果分類）',exhibition_rank:'AI1位艇の展示評価別'};
+  const segmentLines=['【条件別ROI診断：1レース予算内・均等配分】',
    ...Object.entries(data.segment_analysis||{}).flatMap(([kind,rows])=>{
     const sorted=(rows||[]).slice().sort((x,y)=>(Number(y.roi)||-1)-(Number(x.roi)||-1));
     return [segmentTitles[kind]||kind,...sorted.map(x=>
@@ -6406,6 +6406,7 @@ async function runFundAllocationBacktest(){
    '的中：'+flat.hits+' ／ 的中時トリガミ：'+flat.tragami+'（'+pct(flat.tragami_rate)+'）',
    '',
    '【トリガミ回避・最低払戻均等化】',
+   '対象：'+Number(be.races||0)+'レース ／ 予算超過で除外：'+Number(be.excluded_unallocatable||data.unallocatable||0)+'レース',
    '購入総額：'+yen(be.stake)+' ／ 推定払戻：'+yen(be.estimated_return),
    '推定収支：'+yen(be.profit)+' ／ 回収率：'+pct(be.roi),
    '的中：'+be.hits+' ／ 的中時トリガミ：'+be.tragami+'（'+pct(be.tragami_rate)+'）',
@@ -6415,7 +6416,7 @@ async function runFundAllocationBacktest(){
     const venue=names[Number(x.venue)]||('場'+x.venue);
     return x.date+' '+venue+' '+x.race_no+'R｜'+x.status+
       '｜均等 '+yen(x.flat_profit)+
-      '｜回避配分 '+yen(x.break_even_profit)+
+      '｜回避配分 '+(x.break_even_profit==null?'対象外':yen(x.break_even_profit))+
       '｜最低払戻 '+yen(x.minimum_payout)+
       (x.break_even_feasible?'｜予算内成立':'｜予算内で全点保証不可');
    }),
