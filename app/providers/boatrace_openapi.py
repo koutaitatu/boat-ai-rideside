@@ -2122,6 +2122,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             buckets = {}
             scenario_labels = {}
             raw_scenario_keys = set()
+            feature_races = {"展示タイム": set(), "ST": set(), "選手勝率": set(), "進入コース": set(), "合成オッズ": set()}
             def add(group, scenario, hit, payout):
                 item = buckets.setdefault((group, scenario), {"races":0,"hits":0,"payout":0})
                 item["races"] += 1
@@ -2162,7 +2163,18 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     except (TypeError, ValueError):
                         continue
                     boats.append((boat_num, features))
+                race_identity = (race_date_value, venue, race_no)
                 head_info = next((f for b,f in boats if b == int(head)), {})
+                if any(f.get("exhibition_time") is not None for _, f in boats):
+                    feature_races["展示タイム"].add(race_identity)
+                if any(f.get("start_timing") is not None for _, f in boats):
+                    feature_races["ST"].add(race_identity)
+                if any(f.get("racer_win_rate") is not None for _, f in boats):
+                    feature_races["選手勝率"].add(race_identity)
+                if any(f.get("course_number") is not None for _, f in boats):
+                    feature_races["進入コース"].add(race_identity)
+                if combined_odds is not None:
+                    feature_races["合成オッズ"].add(race_identity)
                 head_exh = head_info.get("exhibition_time")
                 head_st = head_info.get("start_timing")
                 valid_exh = sorted((float(f.get("exhibition_time")), b) for b,f in boats if f.get("exhibition_time") is not None)
@@ -2211,6 +2223,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                         result["conditions"].append({"title":title,"value":value,"scenarios":scenarios})
             result["races_with_evidence"] = len({(r[0],r[1],r[2]) for r in rows})
             result["evaluation_rows"] = len(rows)
+            result["feature_coverage"] = {name: len(races) for name, races in feature_races.items()}
             result["scenario_keys"] = sorted(raw_scenario_keys)
             # Legacy-safe fallback: build the guaranteed head-boat grouping
             # directly from scenario prediction/evaluation rows when the
