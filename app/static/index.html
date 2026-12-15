@@ -8119,7 +8119,7 @@ async function loadDataConfidence(){
   const hit=Number(a.daily_database_counts?.rideside_hits||0),n=Number(a.daily_database_counts?.evaluated||0);
   const metrics=[
    m('履歴DB',db.enabled?'接続中':'未接続',(db.backend||'不明')+' / '+(db.persistence||'保存先不明')),
-   m('本日開催場の巡回',Number(a.venues_checked||0)+' / '+(Number(a.venues_total)||0)+'場','全国24場中 '+(Number(a.venues_total)||0)+'場に開催情報あり・'+(a.running?'自動巡回中':'最終巡回')),
+   m('本日開催場の巡回',progressRows.length+' / '+inv.length+'場','全国24場中 '+inv.length+'場に開催情報あり・'+(a.running?'自動巡回中':'最終巡回')),
    m('過去オッズ保存',String(b.saved??0)+'件','残り '+String(b.remaining??'未集計')+' / 失敗 '+String(b.failed??0)),
    m('当日Apify',String(t.completed??0)+'件','状態 '+String(t.state||'不明')+' / 失敗 '+String(t.failed??0)),
    m('BOATERS AI',String(w.saved??0)+'件','取得試行 '+String(w.checked??0)+' / 待機 '+String(w.waiting??0)),
