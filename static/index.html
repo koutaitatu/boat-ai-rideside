@@ -2712,7 +2712,9 @@ html body #racerProfileModal .racer-profile-source {
 </style>
 
 </head>
-<body><div id="appBootOverlay" role="status" aria-live="polite"><div class="boot-card"><div class="boot-mark">KRESTIVA AI</div><div class="boot-spinner" aria-hidden="true"></div><div id="appBootMessage" class="boot-message">画面を準備しています。レース情報を読み込んでいます…</div></div></div><script>
+<body>
+<button id="krestivaSearchFixedButton" type="button" onclick="if(typeof openKrestivaSearch==='function'){openKrestivaSearch()}else{document.getElementById('krestivaGlobalSearchPanel')?.classList.add('open')}" aria-label="アプリ内検索を開く" style="position:fixed!important;left:0!important;top:55vh!important;right:auto!important;bottom:auto!important;z-index:2147483647!important;display:flex!important;visibility:visible!important;opacity:1!important;pointer-events:auto!important;transform:translateY(-50%)!important;width:56px!important;height:82px!important;min-width:56px!important;margin:0!important;padding:6px 3px!important;box-sizing:border-box!important;flex-direction:column!important;align-items:center!important;justify-content:center!important;gap:5px!important;border:2px solid #a9c8ff!important;border-left:0!important;border-radius:0 16px 16px 0!important;background:#173d83!important;color:#fff!important;box-shadow:0 4px 16px #0009!important;font-size:12px!important;font-weight:900!important;line-height:1.2!important;touch-action:manipulation!important"><span aria-hidden="true" style="display:block!important;color:#fff!important;font-size:22px!important">⌕</span><span style="display:block!important;color:#fff!important;font-size:12px!important">検索</span></button>
+<div id="appBootOverlay" role="status" aria-live="polite"><div class="boot-card"><div class="boot-mark">KRESTIVA AI</div><div class="boot-spinner" aria-hidden="true"></div><div id="appBootMessage" class="boot-message">画面を準備しています。レース情報を読み込んでいます…</div></div></div><script>
 /* Independent startup failsafe: this runs before the main application script. */
 (function(){
   var released=false;
@@ -3098,7 +3100,7 @@ html body #racerProfileModal .racer-profile-source {
  </div>
 </aside>
 <button type="button" class="odds-memo-fab" onclick="openOddsMemoFromEdge()" aria-label="左へスワイプして買い目メモを表示、タップで開く"><strong id="oddsMemoCount">0</strong><span>買い目メモ</span></button>
-<button type="button" class="krestiva-search-fab" onclick="openKrestivaSearch()" aria-label="アプリ内検索を開く"><span aria-hidden="true">⌕</span><span>検索</span></button>
+
 <aside id="oddsMemoPanel" class="odds-memo-panel" aria-label="買い目メモ">
   <div class="odds-memo-titlebar"><button type="button" onclick="toggleOddsMemo()" aria-label="閉じる">×</button><div><strong>買い目メモ</strong><small id="oddsMemoRace">選択中のレース</small></div><span></span></div>
   <div class="odds-memo-content">
@@ -9185,57 +9187,4 @@ html body button.krestiva-search-fab span{display:block!important;color:#fff!imp
 })();
 </script>
 
-<script id="krestiva-search-launcher-root-fix-v2">
-(function(){
- var selector='button.krestiva-search-fab';
- function mountSearchLauncher(){
-  if(!document.body)return;
-  var btn=document.querySelector(selector);
-  if(!btn){
-   btn=document.createElement('button');
-   btn.type='button';btn.className='krestiva-search-fab';
-   btn.setAttribute('aria-label','アプリ内検索を開く');
-   btn.innerHTML='<span aria-hidden="true">⌕</span><span>検索</span>';
-   btn.addEventListener('click',function(){
-    if(typeof window.openKrestivaSearch==='function')window.openKrestivaSearch();
-    else {var panel=document.getElementById('krestivaGlobalSearchPanel');if(panel)panel.classList.add('open');}
-   });
-  }
-  /* Keep the launcher as a direct BODY child, outside app wrappers and clipping contexts. */
-  if(btn.parentNode!==document.body)document.body.appendChild(btn);
-  var styles={
-   position:'fixed',left:'0px',right:'auto',top:'55vh',bottom:'auto',
-   width:'52px',minWidth:'52px',maxWidth:'52px',height:'76px',
-   margin:'0',padding:'6px 4px',boxSizing:'border-box',
-   display:'flex',visibility:'visible',opacity:'1',pointerEvents:'auto',
-   transform:'translateY(-50%)',zIndex:'2147483647',
-   flexDirection:'column',alignItems:'center',justifyContent:'center',gap:'4px',
-   border:'1px solid #9fc0ff',borderLeft:'0',borderRadius:'0 15px 15px 0',
-   background:'#173d83',color:'#fff',boxShadow:'0 3px 14px #0008',
-   fontSize:'12px',fontWeight:'900',lineHeight:'1.2',
-   touchAction:'manipulation',cursor:'pointer'
-  };
-  Object.keys(styles).forEach(function(k){
-   btn.style.setProperty(k.replace(/[A-Z]/g,function(m){return '-'+m.toLowerCase()}),styles[k],'important');
-  });
-  Array.prototype.forEach.call(btn.children,function(child){
-   child.style.setProperty('display','block','important');
-   child.style.setProperty('color','#fff','important');
-   child.style.setProperty('font-size','12px','important');
-   child.style.setProperty('line-height','1.2','important');
-   child.style.setProperty('white-space','nowrap','important');
-  });
- }
- function start(){
-  mountSearchLauncher();
-  [300,1000,2500].forEach(function(ms){setTimeout(mountSearchLauncher,ms)});
-  if(document.body&&!window.__krestivaSearchMountObserver){
-   window.__krestivaSearchMountObserver=new MutationObserver(function(){mountSearchLauncher()});
-   window.__krestivaSearchMountObserver.observe(document.body,{childList:true,subtree:true});
-  }
- }
- if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',start,{once:true});
- else start();
- window.addEventListener('pageshow',start);
-})();
-</script>
+
