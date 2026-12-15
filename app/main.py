@@ -317,6 +317,14 @@ async def _auto_prediction_worker():
                                 prediction_source="auto",
                             )
                             if saved:
+                                scenario_saved = await asyncio.to_thread(
+                                    provider.save_scenario_predictions, race, scenarios, ranking,
+                                    prediction_source="auto",
+                                )
+                                if not scenario_saved:
+                                    auto_prediction_status["errors"].append(
+                                        f"場{venue_no} {race_no}R：展開別予想の保存に失敗"
+                                    )
                                 auto_prediction_status["predictions_saved"] += 1
                                 venue_progress["saved"] += 1
                             else:
@@ -4839,6 +4847,28 @@ def race_result_storage_status():
 @app.get("/api/history/performance")
 def prediction_performance():
     return provider.get_prediction_performance()
+
+@app.get("/api/scenario-evaluation/summary")
+def scenario_evaluation_summary(date: str | None = Query(default=None, pattern=r"^\\d{8}$")):
+    if date:
+        try:
+            datetime.strptime(date, "%Y%m%d")
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail="日付はYYYYMMDD形式で指定してください。") from exc
+    return provider.get_scenario_performance(date)
+
+
+@app.get("/api/scenario-evaluation/history")
+def scenario_evaluation_history(
+    date: str | None = Query(default=None, pattern=r"^\\d{8}$"),
+    limit: int = Query(default=200, ge=1, le=500),
+):
+    if date:
+        try:
+            datetime.strptime(date, "%Y%m%d")
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail="日付はYYYYMMDD形式で指定してください。") from exc
+    return provider.get_scenario_history(date, limit)
 
 @app.get("/api/verification/ai-duel")
 def ai_duel_performance():
