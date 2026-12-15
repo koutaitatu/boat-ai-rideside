@@ -2104,11 +2104,12 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         try:
             with self._db_connect() as db:
                 rows = db.execute(f"""
-                    SELECT e.race_date,e.venue_code,e.race_no,e.scenario_key,p.scenario_label,
+                    SELECT e.race_date,e.venue_code,e.race_no,e.scenario_key,
+                           COALESCE(p.scenario_label,e.scenario_key) AS scenario_label,
                            e.ticket_hit,e.payout_per_100,p.head_boat,r.feature_evidence_json,r.combined_odds,
                            r.ranking_json
                     FROM race_scenario_evaluations e
-                    JOIN race_scenario_predictions p ON p.race_date=e.race_date
+                    LEFT JOIN race_scenario_predictions p ON p.race_date=e.race_date
                      AND p.venue_code=e.venue_code AND p.race_no=e.race_no
                      AND p.scenario_key=e.scenario_key
                     LEFT JOIN race_predictions r ON r.race_date=e.race_date
