@@ -1972,10 +1972,12 @@ def analyze(req: AnalyzeRequest):
         and ranking_position.get(2) is not None
         and ranking_position.get(2) <= 2
     )
+    # User rule: when AI selects boat 2 as a head candidate, show the
+    # independent sashi scenario. Do not suppress it by comparing sashi
+    # probability with boat 1's escape probability or the venue average.
     sashi_candidate = bool(
         sashi_ai_head_candidate
         and sashi_boat == 2 and sashi_probability is not None
-        and (sashi_venue_average is None or sashi_probability >= sashi_venue_average)
     )
     sashi_strong_margin = bool(
         sashi_boat == 2 and sashi_probability is not None and sashi_venue_average is not None
