@@ -94,7 +94,7 @@
     armDeadlineReload();
 
     var oddsScript = document.createElement('script');
-    oddsScript.src = 'https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/main/app/static/odds-bookmarklet.js?v=52';
+    oddsScript.src = 'https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/main/app/static/odds-bookmarklet.js?v=53';
     oddsScript.async = true;
     (document.head || document.documentElement).appendChild(oddsScript);
     return;
