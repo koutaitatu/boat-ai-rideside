@@ -6708,26 +6708,37 @@ async def _run_saved_payout_backfill():
             ).fetchall()
         dates = [str(row[0]) for row in date_rows if row and re.fullmatch(r"\d{8}", str(row[0] or ""))]
         status.update({"dates_total": len(dates), "dates_done": 0})
-        for date_key in dates:
-            status["current_date"] = date_key
-            try:
-                summary = await provider.import_finished_results(date_key)
-                status["saved_races"] += int(summary.get("saved_races") or 0)
-                status["evaluated_predictions"] += int(summary.get("evaluated_predictions") or 0)
-                status["last_date_result"] = {
-                    "date": date_key,
-                    "saved_races": int(summary.get("saved_races") or 0),
-                    "evaluated_predictions": int(summary.get("evaluated_predictions") or 0),
-                    "skipped_or_unavailable": int(summary.get("skipped_or_unavailable") or 0),
-                }
-            except Exception as exc:
-                status["errors"].append({
-                    "date": date_key,
-                    "error": f"{type(exc).__name__}: {str(exc)[:220]}",
-                })
-                logger.exception("SAVED_PAYOUT_BACKFILL_FAILED date=%s", date_key)
-            status["dates_done"] += 1
-            await asyncio.sleep(0)
+        semaphore = asyncio.Semaphore(3)
+        active_dates = set()
+
+        async def process_date(date_key):
+            async with semaphore:
+                active_dates.add(date_key)
+                status["current_date"] = ", ".join(sorted(active_dates))
+                try:
+                    summary = await provider.import_finished_results(date_key)
+                    status["saved_races"] += int(summary.get("saved_races") or 0)
+                    status["evaluated_predictions"] += int(summary.get("evaluated_predictions") or 0)
+                    status["last_date_result"] = {
+                        "date": date_key,
+                        "saved_races": int(summary.get("saved_races") or 0),
+                        "evaluated_predictions": int(summary.get("evaluated_predictions") or 0),
+                        "skipped_or_unavailable": int(summary.get("skipped_or_unavailable") or 0),
+                    }
+                except Exception as exc:
+                    status["errors"].append({
+                        "date": date_key,
+                        "error": f"{type(exc).__name__}: {str(exc)[:220]}",
+                    })
+                    logger.exception("SAVED_PAYOUT_BACKFILL_FAILED date=%s", date_key)
+                finally:
+                    active_dates.discard(date_key)
+                    status["dates_done"] += 1
+                    status["current_date"] = ", ".join(sorted(active_dates)) or None
+
+        # Three daily archive downloads can run together. Each date still uses
+        # one atomic DB save, and failures remain isolated to that date.
+        await asyncio.gather(*(process_date(date_key) for date_key in dates))
         status["running"] = False
         status["current_date"] = None
         status["finished_at"] = datetime.now(_AUTO_TZ).isoformat(timespec="seconds")
