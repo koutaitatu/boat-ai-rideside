@@ -10904,7 +10904,7 @@ body .wrap .ai-head-section-title #aiHeadManualRefresh{
   <div class="krestiva-search-filters" id="krestivaSearchFilters">
    <button type="button" class="active" data-scope="all" onclick="setKrestivaSearchScope('all',this)">すべて</button><button type="button" data-scope="prediction" onclick="setKrestivaSearchScope('prediction',this)">過去予想</button><button type="button" data-scope="result" onclick="setKrestivaSearchScope('result',this)">レース結果</button><button type="button" data-scope="racer" onclick="setKrestivaSearchScope('racer',this)">選手データ</button><button type="button" data-scope="memo" onclick="setKrestivaSearchScope('memo',this)">買い目メモ</button>
   </div>
-  <p class="krestiva-search-hint">保存済み予想・選択中の日付の照合履歴・端末内の買い目メモ・現在表示中の画面を検索します。未保存の過去データは検索対象になりません。</p>
+  <p class="krestiva-search-hint">保存済み予想・結果照合履歴（直近288件）・端末内の買い目メモを検索します。未保存の過去データや選手名簿全体は検索対象になりません。</p>
   <div id="krestivaSearchStatus" class="krestiva-search-hint">検索したい言葉を入力してください。</div><div id="krestivaSearchResults"></div>
  </div>
 </aside>
@@ -10922,11 +10922,29 @@ body .wrap .ai-head-section-title #aiHeadManualRefresh{
  function collectMemo(){try{const all=safeParse(localStorage.getItem('krestivaOddsMemos')||'{}')||{};Object.entries(all).forEach(([key,rows])=>(Array.isArray(rows)?rows:[]).forEach(row=>addItem('memo','買い目メモ '+(row.ticket||''),key+' / '+(row.odds?'オッズ '+row.odds:''),flatten(row))))}catch(_){}}
  function collectSaved(){try{const v=safeParse(localStorage.getItem('krestivaLastRideSidePredictionV1')||'null');if(v)addItem('prediction','直近のRIDE SIDE予想',(v.date||'')+' '+(venueNames[Number(v.venue)]||v.venue||'')+' '+(v.race_no||'')+'R',flatten(v),{date:v.date,venue:v.venue,race:v.race_no})}catch(_){}}
  function collectPage(){const node=document.querySelector('main')||document.body;const t=String(node?.innerText||'').slice(0,45000);if(t)addItem('page','現在表示中の画面','画面内の表示テキスト',t)}
- async function collectAudit(){const date=String(typeof selectedRaceDate==='function'?selectedRaceDate():'').replaceAll('-','');if(!/^\\d{8}$/.test(date))return;try{const res=await fetch('/api/history/audit?limit=288&race_date='+encodeURIComponent(date),{cache:'no-store'});if(!res.ok)throw new Error('履歴取得失敗');const data=await res.json();(Array.isArray(data.items)?data.items:[]).forEach(x=>{const venue=Number(String(x.venue_code??x.venue??'').padStart(2,'0')),race=Number(x.race_no??x.race??0),name=venueNames[venue]||'競艇場'+venue,detail=date+' '+name+' '+race+'R';addItem('prediction','保存済み予想｜'+name+' '+race+'R',detail,flatten(x),{date,venue,race});if(x.state==='evaluated'||x.result||x.actual_order)addItem('result','レース結果｜'+name+' '+race+'R',detail,flatten(x),{date,venue,race})})}catch(_){el('krestivaSearchStatus').textContent='履歴の取得に失敗しました。端末内データは検索できます。'}}
+ async function collectAudit(){
+  try{
+   /* Search recent saved predictions across dates, not only the currently selected day. */
+   const res=await fetch('/api/history/audit?limit=288',{cache:'no-store'});
+   if(!res.ok)throw new Error('履歴取得失敗');
+   const data=await res.json();
+   (Array.isArray(data.items)?data.items:[]).forEach(x=>{
+    const date=String(x.race_date||x.date||'');
+    const venue=Number(String(x.venue_code??x.venue??'').padStart(2,'0'));
+    const race=Number(x.race_no??x.race??0);
+    const name=venueNames[venue]||'競艇場'+venue;
+    const detail=(date?date+' ':'')+name+' '+race+'R';
+    const body=flatten(x)+' '+name+' '+(x.actual_order||'')+' '+(x.predicted_heads||'');
+    addItem('prediction','保存済み予想｜'+name+' '+race+'R',detail,body,{date,venue,race});
+    if(x.state==='evaluated'||x.actual_order||x.result||x.result_payload_keys)
+     addItem('result','レース結果・照合｜'+name+' '+race+'R',detail,body,{date,venue,race});
+   });
+  }catch(_){el('krestivaSearchStatus').textContent='保存履歴の取得に失敗しました。買い目メモは検索できます。'}
+ }
  function esc(v){return String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
  function openResult(x){if(x.date&&x.venue&&x.race){const date=String(x.date).length===8?String(x.date).slice(0,4)+'-'+String(x.date).slice(4,6)+'-'+String(x.date).slice(6,8):x.date;const d=el('raceDate'),v=el('venue'),r=el('race');if(d)d.value=date;if(v)v.value=String(x.venue);if(r)r.value=String(x.race);if(typeof updateVenueLabel==='function')updateVenueLabel();if(typeof selectRace==='function')selectRace(Number(x.race));}closeKrestivaSearch();window.scrollTo({top:0,behavior:'smooth'})}
  function render(found){const target=el('krestivaSearchResults');if(!target)return;if(!found.length){target.innerHTML='<div class="krestiva-search-empty">一致するデータが見つかりませんでした。<br>別の言葉でも試してみてね。</div>';return}target.innerHTML=found.slice(0,60).map((x,i)=>'<button type="button" class="krestiva-search-result" data-i="'+i+'"><strong>'+esc(x.title)+'</strong><small>'+esc(x.detail)+'</small><small>'+esc(x.body.slice(0,220))+'</small></button>').join('');target.querySelectorAll('[data-i]').forEach((b,i)=>b.addEventListener('click',()=>openResult(found[i])))}
- async function runKrestivaSearch(){const q=String(el('krestivaSearchInput')?.value||'').trim();if(!q)return;el('krestivaSearchStatus').textContent='検索中…';el('krestivaSearchResults').innerHTML='';items=[];collectMemo();collectSaved();collectPage();await collectAudit();const needle=norm(q),found=items.filter(x=>(scope==='all'||x.type===scope)&&norm(x.title+' '+x.detail+' '+x.body).includes(needle));el('krestivaSearchStatus').textContent=found.length+'件見つかりました（最大60件表示）';render(found)}
+ async function runKrestivaSearch(){const q=String(el('krestivaSearchInput')?.value||'').trim();if(!q)return;el('krestivaSearchStatus').textContent='検索中…';el('krestivaSearchResults').innerHTML='';items=[];collectMemo();collectSaved();await collectAudit();const needle=norm(q),found=items.filter(x=>(scope==='all'||x.type===scope)&&norm(x.title+' '+x.detail+' '+x.body).includes(needle));el('krestivaSearchStatus').textContent=found.length+'件見つかりました（最大60件表示）';render(found)}
  window.openKrestivaSearch=openKrestivaSearch;window.closeKrestivaSearch=closeKrestivaSearch;window.setKrestivaSearchScope=setKrestivaSearchScope;window.runKrestivaSearch=runKrestivaSearch;
  document.addEventListener('keydown',e=>{if(e.key==='Escape')closeKrestivaSearch();if(e.key==='Enter'&&document.activeElement===el('krestivaSearchInput'))runKrestivaSearch()});
 })();
