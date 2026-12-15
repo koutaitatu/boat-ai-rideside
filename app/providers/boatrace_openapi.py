@@ -2216,16 +2216,17 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             # directly from scenario prediction/evaluation rows when the
             # optional race_predictions feature snapshot is absent.
             if not result["conditions"] and rows:
-                fallback_rows = db.execute("""
-                    SELECT p.scenario_key,p.scenario_label,p.head_boat,
-                           e.ticket_hit,e.payout_per_100
-                    FROM race_scenario_predictions p
-                    JOIN race_scenario_evaluations e
-                      ON e.race_date=p.race_date AND e.venue_code=p.venue_code
-                     AND e.race_no=p.race_no AND e.scenario_key=p.scenario_key
-                    WHERE (? IS NULL OR p.race_date=?)
-                    ORDER BY p.scenario_key,p.head_boat
-                """, (str(race_date) if race_date else None, str(race_date) if race_date else None)).fetchall()
+                with self._db_connect() as fallback_db:
+                    fallback_rows = fallback_db.execute("""
+                        SELECT p.scenario_key,p.scenario_label,p.head_boat,
+                               e.ticket_hit,e.payout_per_100
+                        FROM race_scenario_predictions p
+                        JOIN race_scenario_evaluations e
+                          ON e.race_date=p.race_date AND e.venue_code=p.venue_code
+                         AND e.race_no=p.race_no AND e.scenario_key=p.scenario_key
+                        WHERE (? IS NULL OR p.race_date=?)
+                        ORDER BY p.scenario_key,p.head_boat
+                    """, (str(race_date) if race_date else None, str(race_date) if race_date else None)).fetchall()
                 fallback = {}
                 fallback_labels = {}
                 for key, label, head_boat, hit, payout in fallback_rows:
