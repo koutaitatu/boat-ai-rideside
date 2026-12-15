@@ -65,6 +65,7 @@ app.add_middleware(CORSMiddleware, allow_origins=["https://boaters-boatrace.com"
 app.add_middleware(GZipMiddleware, minimum_size=1000, compresslevel=5)
 app.mount("/static", StaticFiles(directory=BASE / "static"), name="static")
 provider = BoatRaceOpenAPIProvider()
+_official_k_import_resume_task = None
 _meeting_history_refresh_last_started = 0.0
 
 _finished_results_import_task = None
@@ -422,6 +423,24 @@ async def _auto_prediction_worker():
 async def start_auto_prediction_worker():
     global _auto_prediction_task
     global _boaters_ai_realtime_task
+    global _official_k_import_resume_task
+    # Recover a queued/running official K import after a Render process restart.
+    try:
+        import_job = provider.get_official_k_import_job()
+        if import_job and import_job.get("state") in ("queued", "running"):
+            if _official_k_import_resume_task is None or _official_k_import_resume_task.done():
+                logger.info(
+                    "OFFICIAL_K_IMPORT_RESUME_SCHEDULED days=%s end_date=%s",
+                    import_job.get("days"), import_job.get("end_date")
+                )
+                _official_k_import_resume_task = asyncio.create_task(
+                    provider.import_official_k_history(
+                        import_job["days"], import_job["end_date"],
+                        import_job.get("retry_missing", False)
+                    )
+                )
+    except Exception as exc:
+        logger.exception("OFFICIAL_K_IMPORT_RESUME_CHECK_FAILED error=%s", type(exc).__name__)
     if _auto_prediction_task is None or _auto_prediction_task.done():
         logger.info("AUTO_PREDICTION_WORKER_SCHEDULED")
         _auto_prediction_task = asyncio.create_task(_auto_prediction_worker())
@@ -6572,8 +6591,13 @@ async def start_official_k_history_import(
     status = provider.get_official_k_import_status()
     if status.get("running"):
         raise HTTPException(status_code=409, detail="公式Kファイルの取り込みは既に実行中です。")
-    background_tasks.add_task(provider.import_official_k_history, days, end_date)
-    return {"accepted": True, "days": days, "end_date": end_date, "message": "公式Kファイルの取り込みをバックグラウンドで開始します。進捗は /api/history/official-k/status で確認できます。", "note": "1日分ずつ順番に取得し、リクエスト間隔は2秒以上です。初回183日分は数分かかります。"}
+    resolved_end = end_date or (datetime.now(_AUTO_TZ).date() - timedelta(days=1)).strftime("%Y%m%d")
+    try:
+        provider.save_official_k_import_job(days, resolved_end, False, "queued")
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail=f"取得ジョブをDBに保存できません: {type(exc).__name__}") from exc
+    background_tasks.add_task(provider.import_official_k_history, days, resolved_end)
+    return {"accepted": True, "days": days, "end_date": resolved_end, "message": "公式Kファイルの取り込みをサーバー側バックグラウンドで開始します。Safariを閉じても継続し、Render再起動時は保存済み日付をスキップして再開します。", "note": "1日分ずつ順番に取得し、進捗はPostgreSQLに保存されます。"}
 
 
 @app.get("/api/race/{venue}/{race_no}/statistics")
