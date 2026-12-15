@@ -6494,7 +6494,7 @@ function renderAnalysis(data){
   }
   stakePanel.append(sashiDetails);
  }else{
-  const sashiNote=document.createElement('p');sashiNote.className='muted';sashiNote.textContent='差しベスト6：今回は非表示（差し確率が逃げ確率または場平均を上回っていない、もしくはBOATERSデータ未取得）。';
+  const sashiNote=document.createElement('p');sashiNote.className='muted';sashiNote.textContent='差しベスト6：今回は非表示（AI頭候補に2号艇が含まれていない、またはBOATERS差しデータ未取得）。';
   stakePanel.append(sashiNote);
  }
  const unified=data.unified_ticket_ranking||{};
