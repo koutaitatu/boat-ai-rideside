@@ -2058,7 +2058,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     SELECT p.race_date, p.venue_code, p.race_no,
                            COUNT(*) AS prediction_rows,
                            SUM(CASE WHEN e.scenario_key IS NULL THEN 1 ELSE 0 END) AS pending_rows,
-                           GROUP_CONCAT(CASE WHEN e.scenario_key IS NULL THEN p.scenario_key END) AS pending_keys,
+                           STRING_AGG(CASE WHEN e.scenario_key IS NULL THEN p.scenario_key::text END, ',' ORDER BY p.scenario_key::text) AS pending_keys,
                            MAX(CASE WHEN r.race_no IS NOT NULL THEN 1 ELSE 0 END) AS result_saved
                     FROM race_scenario_predictions p
                     LEFT JOIN race_scenario_evaluations e
