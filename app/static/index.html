@@ -6322,12 +6322,12 @@ async function loadOdds(skipHeadSelection=false){
       }catch(_closingSnapshotError){}
     }
     // Render all 120 combinations separately from the selected RIDE SIDE tickets.
-    renderOddsBoard(data.all_odds||data.odds||{});
+    renderOddsBoard(data.all_odds||data.odds||{},data);
     const lines=Object.entries(data.odds||{}).map(([ticket,odd])=>ticket+'='+odd);
     if(!lines.length&&Object.keys(data.all_odds||{}).length) lines.push(...Object.entries(data.all_odds).map(([ticket,odd])=>ticket+'='+odd));
     if(!lines.length) throw new Error('欠場艇を除いた対象買い目のオッズが取得できませんでした');
     document.getElementById('odds').value=lines.join('\n');
-    renderOddsBoard(data.odds||{});
+    renderOddsBoard(data.odds||{},data);
     const usableTotal=Object.keys(data.all_odds||data.odds||{}).length;
     const scratchLabel=Array.isArray(data.scratched_boats)&&data.scratched_boats.length?'／欠場艇 '+data.scratched_boats.join('・')+'号艇':'／欠場艇なし';
     const totalLine='有効オッズ取得：'+usableTotal+'/120点'+scratchLabel+'。';
@@ -6696,13 +6696,20 @@ async function runApifyAiAudit(){
   if(button){button.disabled=false;button.textContent='Apify取得・AI買い目と照合';}
  }
 }
-function renderOddsBoard(odds){
+function renderOddsBoard(odds,metadata){
  const root=document.getElementById('oddsBoard');if(!root)return;
  oddsBoardRows=Object.entries(odds||{}).map(([ticket,value])=>({ticket:String(ticket),odds:Number(value)}))
   .filter(x=>/^([1-6])-([1-6])-([1-6])$/.test(x.ticket)&&Number.isFinite(x.odds)&&x.odds>0);
  root.hidden=!oddsBoardRows.length;
  const info=document.getElementById('oddsBoardInfo');
- if(info)info.textContent=currentOddsRaceLabel()+'｜取得オッズ';
+ if(info){
+  const meta=metadata&&typeof metadata==='object'?metadata:{};
+  const isClosing=meta.odds_phase==='closing'||meta.freshness==='closing'||!!meta.closing_fetched_at;
+  const capturedAt=meta.captured_at||meta.fetched_at||meta.closing_fetched_at||null;
+  const capturedLabel=capturedAt?new Date(capturedAt).toLocaleString('ja-JP',{month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit'}):'取得時刻不明';
+  const providerAt=meta.race_odds_at?('｜配信元更新 '+meta.race_odds_at):'';
+  info.textContent=currentOddsRaceLabel()+'｜'+(isClosing?'締切オッズ':'通常オッズ')+'｜取得 '+capturedLabel+providerAt;
+ }
  const count=document.getElementById('oddsBoardCount');if(count)count.textContent=oddsBoardRows.length+'点';
  setOddsSort(oddsBoardSort);
 }
