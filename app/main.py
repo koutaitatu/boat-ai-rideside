@@ -1393,7 +1393,7 @@ def rank(
     )
     background_tasks.add_task(
         provider.save_scenario_predictions, req, scenarios, ranking, prediction_source="manual",
-        race_date=req.race.race_date
+        race_date=req.race_date
     )
     coverage = {
         "exhibition": sum(1 for boat in req.boats if boat.exhibition_time is not None),
