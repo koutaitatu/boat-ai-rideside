@@ -2030,6 +2030,65 @@ def analyze(req: AnalyzeRequest):
         "f_boats": st_f_boats,
         "note": "2号艇のBOATERS差し確率が1号艇逃げ確率以上かつ場平均以上の場合に参考表示。強力例外は場平均+15ポイント以上かつ1.30倍以上、2号艇AI上位2位・展示上位3位、展示全6艇・ST数値全6艇、2号艇自身にFなしの場合。差し艇1着固定の6点を別枠表示します。",
     }
+    def build_boaters_head_scenario(target_boat, method_key, exclude_method=None):
+        events = []
+        if boaters_snapshot:
+            for event in (boaters_snapshot.get("events") or []):
+                method = str(event.get("method") or "")
+                if int(event.get("boat") or 0) != target_boat:
+                    continue
+                if method_key not in method:
+                    continue
+                if exclude_method and exclude_method in method:
+                    continue
+                events.append(event)
+        event = max(events, key=lambda item: float(item.get("probability") or 0)) if events else None
+        probability = None
+        venue_average = None
+        if event:
+            try:
+                probability = float(event.get("probability")) if event.get("probability") is not None else None
+                venue_average = float(event.get("venue_average")) if event.get("venue_average") is not None else None
+            except (TypeError, ValueError):
+                probability = venue_average = None
+        ai_head_candidate = bool(
+            target_boat in req.heads
+            and ranking_position.get(target_boat) is not None
+            and ranking_position.get(target_boat) <= 2
+        )
+        candidate = bool(ai_head_candidate and probability is not None)
+        top_tickets = []
+        combined = None
+        if candidate:
+            candidates_for_head = candidate_tickets([target_boat])
+            priced_for_head = priced_tickets(candidates_for_head, req.odds)
+            priority = []
+            for ticket in candidates_for_head:
+                _, second, third = (int(part) for part in ticket.split("-"))
+                priority.append({
+                    "ticket": ticket,
+                    "priority_score": round(score_by_boat.get(second, 0.0) + score_by_boat.get(third, 0.0), 5),
+                    "odds": priced_for_head.get(ticket),
+                    "odds_available": ticket in priced_for_head,
+                })
+            priority.sort(key=lambda item: (-item["priority_score"], item["ticket"]))
+            top_tickets = [{**row, "rank": index + 1} for index, row in enumerate(priority[:6])]
+            if len(top_tickets) == 6 and all(row["odds_available"] for row in top_tickets):
+                combined = round(combined_odds({row["ticket"]: row["odds"] for row in top_tickets}), 4)
+        return {
+            "candidate": candidate,
+            "ai_head_candidate": ai_head_candidate,
+            "boat": target_boat,
+            "method": method_key,
+            "probability": probability,
+            "venue_average": venue_average,
+            "top_tickets": top_tickets,
+            "top_six_combined_odds": combined,
+            "note": "AI頭候補に対象艇が選ばれ、BOATERSの該当展開確率が取得できた場合に表示する独立参考ランキングです。順位は2・3着艇のAI評価合計による相対順位で、的中確率ではありません。",
+        }
+
+    makuri_sashi_scenario = build_boaters_head_scenario(3, "まくり差し")
+    makuri_scenario = build_boaters_head_scenario(4, "まくり", exclude_method="まくり差し")
     # Unified ticket ranking: combine all selected-head tickets with the 1-escape scenario.
     # This is a relative AI ranking, not a probability or guarantee.
     unified_tickets = {}
@@ -2182,6 +2241,8 @@ def analyze(req: AnalyzeRequest):
         "combined_odds": total,
         "low_odds_stake_signal": stake_signal,
         "sashi_scenario": sashi_scenario,
+        "makuri_sashi_scenario": makuri_sashi_scenario,
+        "makuri_scenario": makuri_scenario,
         "boaters_escape_adjustment": boaters_adjustment,
         "boaters_ai": ({"available": True, **boaters_snapshot} if boaters_snapshot else {
             "available": False,
