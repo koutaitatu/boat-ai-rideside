@@ -2824,6 +2824,11 @@ html body #racerProfileModal .racer-profile-source {
 }
 </style>
 
+<style id="krestiva-home-deadline-dock-hide-v1">
+/* The home dashboard already contains the full upcoming-race list.
+   Hide the floating deadline tab there so it cannot cover race names or arrows. */
+body:has(#homeDashboard:not([hidden])) #krestivaDeadlineDock{display:none!important}
+</style>
 
 <style id="krestiva-deadline-drawer-v1">
 /* Floating, retractable race deadline drawer for mobile and desktop. */
