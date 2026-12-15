@@ -418,7 +418,9 @@
       var capturedAt=new Date().toISOString();
       var sourceDoc=pageDoc||document;
       var pageText=(sourceDoc.body&&sourceDoc.body.textContent)||"";
-      var isClosing=/締切時オッズ/.test(pageText);
+      var captureStage="";
+      try{captureStage=sessionStorage.getItem("krestiva-boaters-capture-stage:"+location.pathname)||"";}catch(e){}
+      var isClosing=captureStage==="final"?true:(captureStage==="first"?false:/締切時オッズ/.test(pageText));
       var timeMatch=pageText.match(/オッズ更新時刻\s*[：:]\s*(\d{1,2}):(\d{2})/);
       var oddsUpdatedAt=null;
       if(timeMatch){
