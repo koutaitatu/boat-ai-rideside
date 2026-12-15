@@ -6698,17 +6698,28 @@ async function runApifyAiAudit(){
 }
 function renderOddsBoard(odds,metadata){
  const root=document.getElementById('oddsBoard');if(!root)return;
- oddsBoardRows=Object.entries(odds||{}).map(([ticket,value])=>({ticket:String(ticket),odds:Number(value)}))
+ const meta=metadata&&typeof metadata==='object'?metadata:{};
+ const liveMap=meta.live_all_odds&&typeof meta.live_all_odds==='object'?meta.live_all_odds:{};
+ const closingMap=meta.closing_all_odds&&typeof meta.closing_all_odds==='object'?meta.closing_all_odds:{};
+ const hasComparison=Object.keys(liveMap).length>0&&Object.keys(closingMap).length>0;
+ oddsBoardRows=Object.entries(odds||{}).map(([ticket,value])=>({ticket:String(ticket),odds:Number(value),previousOdds:hasComparison&&Number.isFinite(Number(liveMap[ticket]))?Number(liveMap[ticket]):null}))
   .filter(x=>/^([1-6])-([1-6])-([1-6])$/.test(x.ticket)&&Number.isFinite(x.odds)&&x.odds>0);
  root.hidden=!oddsBoardRows.length;
  const info=document.getElementById('oddsBoardInfo');
  if(info){
-  const meta=metadata&&typeof metadata==='object'?metadata:{};
   const isClosing=meta.odds_phase==='closing'||meta.freshness==='closing'||!!meta.closing_fetched_at;
   const capturedAt=meta.captured_at||meta.fetched_at||meta.closing_fetched_at||null;
   const capturedLabel=capturedAt?new Date(capturedAt).toLocaleString('ja-JP',{month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit'}):'取得時刻不明';
   const providerAt=meta.race_odds_at?('｜配信元更新 '+meta.race_odds_at):'';
-  info.textContent=currentOddsRaceLabel()+'｜'+(isClosing?'締切オッズ':'通常オッズ')+'｜取得 '+capturedLabel+providerAt;
+  let compareLabel='';
+  if(hasComparison){
+   const common=Object.keys(liveMap).filter(ticket=>Number.isFinite(Number(liveMap[ticket]))&&Number.isFinite(Number(closingMap[ticket])));
+   const changed=common.filter(ticket=>Number(liveMap[ticket])!==Number(closingMap[ticket])).length;
+   const firstAt=meta.live_fetched_at?new Date(meta.live_fetched_at).toLocaleTimeString('ja-JP',{hour:'2-digit',minute:'2-digit'}):'1回目';
+   const finalAt=meta.closing_fetched_at?new Date(meta.closing_fetched_at).toLocaleTimeString('ja-JP',{hour:'2-digit',minute:'2-digit'}):'5分後';
+   compareLabel='｜速報 '+firstAt+' → 最終 '+finalAt+'｜変動 '+changed+'/'+common.length+'点';
+  }
+  info.textContent=currentOddsRaceLabel()+'｜'+(isClosing?'締切最終オッズ':'締切速報オッズ')+'｜取得 '+capturedLabel+providerAt+compareLabel;
  }
  const count=document.getElementById('oddsBoardCount');if(count)count.textContent=oddsBoardRows.length+'点';
  setOddsSort(oddsBoardSort);
@@ -6722,7 +6733,7 @@ function setOddsSort(mode){
  else rows.sort((a,b)=>a.ticket.localeCompare(b.ticket));
  const memo=new Set(currentOddsMemo().map(x=>x.ticket));
  const host=document.getElementById('oddsBoardRows');if(!host)return;
- host.innerHTML=rows.map((x,i)=>'<div class="odds-board-row"><span class="odds-rank">'+(i+1)+'</span><span class="odds-ticket">'+escHtml(x.ticket)+'</span><span class="odds-value">'+x.odds.toFixed(1)+'倍</span><button type="button" class="odds-add '+(memo.has(x.ticket)?'added':'')+'" onclick="addOddsTicketToMemo(\''+x.ticket+'\','+x.odds+')">'+(memo.has(x.ticket)?'追加済':'＋追加')+'</button></div>').join('');
+ host.innerHTML=rows.map((x,i)=>'<div class="odds-board-row"><span class="odds-rank">'+(i+1)+'</span><span class="odds-ticket">'+escHtml(x.ticket)+(x.previousOdds!==null?'<small style="display:block;font-size:10px;color:#8ea6c5;font-weight:500">速報 '+x.previousOdds.toFixed(1)+'倍 → 最終 '+x.odds.toFixed(1)+'倍</small>':'')+'</span><span class="odds-value">'+x.odds.toFixed(1)+'倍</span><button type="button" class="odds-add '+(memo.has(x.ticket)?'added':'')+'" onclick="addOddsTicketToMemo(\''+x.ticket+'\','+x.odds+')">'+(memo.has(x.ticket)?'追加済':'＋追加')+'</button></div>').join('');
 }
 let selectedRideSideTickets=new Set();
 function updateRideSideSelectionUI(){
