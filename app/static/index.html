@@ -9392,9 +9392,10 @@ async function loadScenarioEvaluation(){
  if(history)history.textContent='履歴を読み込み中…';
  try{
   const qs=dateValue?'?date='+encodeURIComponent(dateValue.replaceAll('-','')):'';
+  const historyQs=dateValue?'?date='+encodeURIComponent(dateValue.replaceAll('-',''))+'&limit=200':'?limit=200';
   const [sr,hr]=await Promise.all([
    fetch('/api/scenario-evaluation/summary'+qs,{cache:'no-store'}),
-   fetch('/api/scenario-evaluation/history'+qs+'&limit=200',{cache:'no-store'})
+   fetch('/api/scenario-evaluation/history'+historyQs,{cache:'no-store'})
   ]);
   const [data,hdata]=await Promise.all([sr.json(),hr.json()]);
   if(!sr.ok||data.enabled===false)throw new Error(data.error||'展開別成績を取得できません');
