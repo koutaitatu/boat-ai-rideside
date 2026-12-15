@@ -2474,6 +2474,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             result["predictions_saved"] = int(totals[0] or 0)
             result["predictions_without_result"] = int(totals[1] or 0)
             venues, months = {}, {}
+            split_records = []
             for race_date, venue, race_no, tickets_json, actual_json, result_json in rows:
                 try:
                     raw_tickets = json.loads(tickets_json or "[]")
@@ -2518,6 +2519,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                             continue
 
                 result["simulated_races"] += 1
+                split_records.append({"date": str(race_date), "hit": int(hit_index is not None), "stake": 5000, "payout": simulated_payout})
                 result["hits"] += int(hit_index is not None)
                 result["misses"] += int(hit_index is None)
                 result["stake"] += 5000
@@ -2536,6 +2538,27 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     bucket["stake"] += 5000
                     bucket["payout"] += simulated_payout
 
+            # Chronological holdout check: split eligible, simulated races into two equal-sized groups.
+            ordered_split = sorted(split_records, key=lambda item: item["date"])
+            midpoint = (len(ordered_split) + 1) // 2
+            split_groups = {"early": ordered_split[:midpoint], "late": ordered_split[midpoint:]}
+            result["period_split"] = {}
+            for period_key, period_rows in split_groups.items():
+                period_stake = sum(item["stake"] for item in period_rows)
+                period_payout = sum(item["payout"] for item in period_rows)
+                period_hits = sum(item["hit"] for item in period_rows)
+                result["period_split"][period_key] = {
+                    "label": "前半" if period_key == "early" else "後半",
+                    "start_date": period_rows[0]["date"] if period_rows else None,
+                    "end_date": period_rows[-1]["date"] if period_rows else None,
+                    "races": len(period_rows), "hits": period_hits,
+                    "misses": len(period_rows) - period_hits,
+                    "stake": period_stake, "payout": period_payout,
+                    "net": period_payout - period_stake,
+                    "roi": round(period_payout / period_stake * 100, 1) if period_stake else None,
+                    "hit_rate": round(period_hits / len(period_rows) * 100, 1) if period_rows else None,
+                }
+            result["period_split_note"] = "対象条件を満たした検証レースを日付順に並べ、件数がほぼ同数になるよう前半・後半に分割。別期間での再現性確認用であり、将来成績を保証しません。"
             result["net"] = result["payout"] - result["stake"]
             result["roi"] = round(result["payout"] / result["stake"] * 100, 1) if result["stake"] else None
             result["hit_rate"] = round(result["hits"] / result["simulated_races"] * 100, 1) if result["simulated_races"] else None
