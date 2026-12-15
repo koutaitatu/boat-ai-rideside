@@ -3680,6 +3680,11 @@ img,video,canvas,svg{max-width:100%}
 <div class="card" id="predictionResultSection" data-panel="ai"><div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap"><h2 style="margin:0">結果</h2><div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="secondary" onclick="switchMainTab('odds')" style="padding:10px 14px;min-height:44px;white-space:nowrap">オッズ画面へ →</button><button type="button" class="secondary" onclick="switchMainTab('funds')" style="padding:10px 14px;min-height:44px;white-space:nowrap">資金配分へ →</button></div></div><pre id="result">ここに結果が表示されます。</pre></div>
 </div>
 
+<div id="auditQuickNav" style="position:sticky;top:64px;z-index:30;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;padding:9px;margin:10px 0;background:#10233b;border:1px solid #45617f;border-radius:12px;box-shadow:0 5px 16px rgba(0,0,0,.22)">
+ <button type="button" onclick="document.getElementById('officialKBacktestPanel')?.scrollIntoView({behavior:'smooth',block:'start'})" style="min-width:0;padding:10px 4px;font-size:12px;line-height:1.3">① K・RIDE SIDE</button>
+ <button type="button" onclick="document.getElementById('headConfidencePanel')?.scrollIntoView({behavior:'smooth',block:'start'})" style="min-width:0;padding:10px 4px;font-size:12px;line-height:1.3">② 頭候補</button>
+ <button type="button" onclick="document.getElementById('fundAllocationBacktestPanel')?.scrollIntoView({behavior:'smooth',block:'start'})" style="min-width:0;padding:10px 4px;font-size:12px;line-height:1.3">③ 回収率</button>
+</div>
 <section class="card" data-panel="audit" style="margin:20px 0;padding:18px">
 <section id="scenarioEvalPanel" class="analysis-chart-card" style="margin:16px 0;border:1px solid #7b91ad;padding:14px;border-radius:14px">
  <div id="scenarioEvalHeader" style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
@@ -3777,7 +3782,7 @@ img,video,canvas,svg{max-width:100%}
   <div id="officialKProgressLabel" style="font-weight:800;color:#17417e;margin-bottom:8px">進捗：未開始</div>
   <div class="actions"><button type="button" id="officialKStartButton" onclick="startOfficialKImport()">過去データ取得を開始</button><button type="button" class="secondary" id="officialKRefreshButton" onclick="refreshOfficialKStatus()">取得状況を更新</button></div>
   <pre id="officialKStatus" style="white-space:pre-wrap;overflow-wrap:anywhere;margin-top:12px">取得状況を確認してください。</pre>
-  <h3>過去レース簡易バックテスト</h3>
+  <h3 id="officialKBacktestPanel" style="scroll-margin-top:125px">① 過去レース簡易バックテスト</h3>
   <p class="muted">公式Kファイルの展示タイムを使い、最速艇・上位2艇の頭候補とRIDE SIDE買い目を検証します。本番STはレース開始後の情報なので予測入力には使いません。過去の勝率スナップショット・オッズは別途必要です。</p>
   <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;align-items:end"><label>検証期間（日数）<input id="officialKBacktestDays" type="number" min="1" max="183" step="1" value="90" inputmode="numeric"></label><button type="button" class="secondary" onclick="runOfficialKBacktest()">指定期間を検証</button></div>
   <p class="muted">1〜183日を指定できます。90日・183日など、取得済みの公式Kファイルがある期間で検証してください。</p>
@@ -3787,7 +3792,7 @@ img,video,canvas,svg{max-width:100%}
 </section>
 
 
-<section class="card" id="headConfidencePanel" data-panel="audit" style="margin:16px 0">
+<section class="card" id="headConfidencePanel" data-panel="audit" style="margin:16px 0;scroll-margin-top:125px">
  <h2>頭候補の信頼度検証</h2>
  <p class="muted">保存済みAI予想の先頭頭候補・選択頭候補を、確定した1着と比較します。結果未確定レースは含みません。</p>
  <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px">
@@ -3798,7 +3803,7 @@ img,video,canvas,svg{max-width:100%}
  <pre id="headConfidenceStatus" style="white-space:pre-wrap;overflow-wrap:anywhere;margin-top:12px;background:#f4f7fb;color:#172033;padding:12px;border-radius:10px">期間を指定して集計してください。</pre>
 </section>
 <section class="card" data-panel="audit" style="margin:20px 0;padding:18px">
- <h2>過去オッズ × トリガミ回避 資金配分バックテスト</h2>
+ <h2 id="fundAllocationBacktestPanel" style="scroll-margin-top:125px">③ 過去オッズ × トリガミ回避 資金配分バックテスト</h2>
  <p class="muted">保存済みAI買い目・過去オッズ履歴・確定着順を使い、均等配分とトリガミ回避配分を比較します。購入記録や通常の資金配分には保存しません。払戻は保存オッズによる推定です。</p>
  <div class="grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px">
   <label>開始日<input id="fundBtStart" type="date"></label>
