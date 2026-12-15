@@ -3930,6 +3930,8 @@ let oddsFetchInProgress=false;
 let currentOddsFresh=false;
 let fundVerificationMode=false;
 let currentOddsCapturedAt=null;
+// Must be initialized before startup calls such as changeOddsMode()/loadOdds().
+let aiAnalysisPhase='待機';
 function formatOddsTimestamp(value){
  const date=value?new Date(value):null;
  if(!date||!Number.isFinite(date.getTime()))return '確認できません';
@@ -7733,7 +7735,6 @@ function updateAiCreateProgress(percent,label,detail){
   createButton.setAttribute('aria-label',(label||'AI予想を処理中')+' '+value+'%');
  }
 }
-let aiAnalysisPhase='待機';
 async function analyzeCore(skipDataRefresh=false){
   aiAnalysisPhase='レースデータ確認';
  const mode=document.getElementById('headMode').value;
