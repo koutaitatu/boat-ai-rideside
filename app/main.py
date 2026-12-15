@@ -5540,7 +5540,7 @@ def course_shadow_compare(
                 racer_no=features.get("racer_number") or ev.get("racer_number")
                 racer_source="saved_prediction_snapshot" if racer_no else None
                 if not racer_no:
-                    normalized_name=re.sub(r"\\s+","",unicodedata.normalize("NFKC",str(ev.get("racer") or "")))
+                    normalized_name=re.sub(r"\s+","",unicodedata.normalize("NFKC",str(ev.get("racer") or "")))
                     racer_no=unique_name_to_number.get(normalized_name)
                     if racer_no:
                         racer_source="unique_official_name_match"
