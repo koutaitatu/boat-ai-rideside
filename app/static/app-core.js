@@ -6151,7 +6151,7 @@ window.loadCourseShadowComparison = async function(){
  const dateInput=document.getElementById('auditDate');
  let selectedDate=(dateInput?.value||'').trim();
  if(!selectedDate){selectedDate='2026-12-15';if(dateInput)dateInput.value=selectedDate;}
- if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(selectedDate)){
+ if(!/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(selectedDate)){
   const message='検証対象日を選択してください。上の「過去日・指定日の照合」の日付欄を確認してください。';
   el.textContent=message;
   if(visual)visual.innerHTML='<div role="alert" style="padding:12px;border:1px solid #f59e0b;border-radius:12px;background:#fffbeb;color:#92400e;font-weight:700">'+message+'</div>';
