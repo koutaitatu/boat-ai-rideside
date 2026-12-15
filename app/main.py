@@ -5052,7 +5052,7 @@ async def web_search(q: str = Query(..., min_length=1, max_length=200), count: i
     query = q.strip()
     if not query:
         raise HTTPException(status_code=422, detail="検索語を入力してください。")
-    params = urllib.parse.urlencode({"q": query, "count": count, "country": "JP", "search_lang": "jp"})
+    params = urllib.parse.urlencode({"q": query, "count": count, "country": "JP", "search_lang": "ja"})
     request = urllib.request.Request(
         "https://api.search.brave.com/res/v1/web/search?" + params,
         headers={"Accept": "application/json", "X-Subscription-Token": api_key, "User-Agent": "KRESTIVA-AI/1.0"},
