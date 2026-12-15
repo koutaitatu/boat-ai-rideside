@@ -6748,51 +6748,35 @@ function initMainDiceButton(){mainDiceRolling=false;renderMainDiceBoxes();}
 if(document.readyState==='loading'){document.addEventListener('DOMContentLoaded',initMainDiceButton,{once:true});}else{initMainDiceButton();}
 function addMainDiceBoxesToMemo(){
  const status=document.getElementById('diceBoxSummaryMain');
- const setStatus=message=>{if(status)status.textContent=message;};
+ const say=message=>{if(status)status.textContent=message;};
  try{
-  const fromWindow=Array.isArray(window.krestivaDiceTickets)?window.krestivaDiceTickets:[];
-  const fromState=Array.isArray(mainDiceTickets)?mainDiceTickets:[];
-  const source=fromWindow.length?fromWindow:fromState;
+  const source=Array.isArray(window.krestivaDiceTickets)&&window.krestivaDiceTickets.length
+   ?window.krestivaDiceTickets
+   :(Array.isArray(mainDiceTickets)?mainDiceTickets:[]);
   const tickets=[...new Set(source.map(item=>{
-   const raw=typeof item==='string'?item:(item?.ticket??item?.combination??'');
-   return String(raw).replace(/\s+/g,'').replace(/[‐‑‒–—−]/g,'-');
+   const value=typeof item==='string'?item:(item?.ticket??item?.combination??item?.bet??'');
+   return String(value).normalize('NFKC').replace(/\s+/g,'').replace(/[‐‑‒–—−]/g,'-');
   }).filter(ticket=>/^([1-6])-([1-6])-([1-6])$/.test(ticket)))];
-  if(!tickets.length){
-   setStatus('保存できません：サイコロの結果が見つかりません。BOXを完成させてから追加してください。');
-   return false;
-  }
-  const key=currentOddsRaceKey();
-  if(!key||! /^\d{8}-\d{1,2}-\d{1,2}$/.test(key)){
-   setStatus('保存できません：日付・競艇場・レース番号を確認してください。');
-   return false;
-  }
-  const all=readOddsMemos();
-  const existing=Array.isArray(all[key])?all[key]:[];
-  const merged=new Map(existing.map(item=>[String(ticketText(item)).replace(/\s+/g,''),item]));
-  let added=0;
-  tickets.forEach(ticket=>{
-   if(!merged.has(ticket))added++;
-   const old=merged.get(ticket)||{};
-   merged.set(ticket,{...old,ticket,odds:old.odds??null,amount:Number(old.amount)||0,source:'dice-box'});
-  });
-  all[key]=[...merged.values()];
-  localStorage.setItem('krestivaOddsMemos',JSON.stringify(all));
-  const verifiedAll=JSON.parse(localStorage.getItem('krestivaOddsMemos')||'{}');
-  const verified=Array.isArray(verifiedAll[key])?verifiedAll[key]:[];
-  const validSaved=verified.filter(item=>/^([1-6])-([1-6])-([1-6])$/.test(String(ticketText(item)).replace(/\s+/g,'')));
-  if(validSaved.length!==merged.size){
-   setStatus('保存確認エラー：追加 '+added+'点／保存 '+validSaved.length+'点。データを確認してください。');
-   return false;
-  }
+  if(!tickets.length){say('追加できません：サイコロの買い目が0点です。BOXを完成させてください。');return false;}
+  const before=currentOddsMemo();
+  const beforeSet=new Set(before.map(row=>String(row.ticket)));
+  const merged=[...before,...tickets.filter(ticket=>!beforeSet.has(ticket)).map(ticket=>({ticket,odds:null,amount:0,source:'dice-box'}))];
+  saveCurrentOddsMemo(merged);
+  const after=currentOddsMemo();
+  const savedSet=new Set(after.map(row=>String(row.ticket)));
+  const missing=tickets.filter(ticket=>!savedSet.has(ticket));
   const panel=document.getElementById('oddsMemoPanel');
   if(panel)panel.classList.add('open');
   renderOddsMemo();
-  const visible=panel?.querySelectorAll('#oddsMemoItems .odds-memo-card').length||0;
-  setStatus('保存確認OK：新規 '+added+'点／保存 '+validSaved.length+'点／画面表示 '+visible+'点');
-  if(visible!==validSaved.length)setStatus('保存は完了しましたが表示が不一致です：保存 '+validSaved.length+'点／表示 '+visible+'点');
+  const visible=panel?.querySelectorAll('#oddsMemoItems .odds-memo-table-row').length??0;
+  if(missing.length){
+   say('保存失敗：'+missing.length+'点が保存先で確認できません。対象レース '+currentOddsRaceKey());
+   return false;
+  }
+  say('買い目メモへ追加完了：'+tickets.length+'点／このレース合計 '+after.length+'点／表示 '+visible+'点');
   return true;
  }catch(error){
-  setStatus('メモ保存エラー：'+(error?.message||String(error)));
+  say('追加エラー：'+String(error?.message||error));
   return false;
  }
 }
