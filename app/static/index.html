@@ -11408,5 +11408,39 @@ function addKrestivaDiceBoxesToMemo(){if(!krestivaDiceBoxResults.length)return;l
   -webkit-text-fill-color:#173d69!important;
   font-weight:900!important;
 }
+
+/* Scenario evaluation KPI cards: override global two-column KPI layout. */
+body .wrap #scenarioEvalSummary .dashboard-kpi,
+body .wrap #scenarioEvalRanking .dashboard-kpi{
+ display:block!important;
+ width:100%!important;
+ min-width:0!important;
+ max-width:100%!important;
+ box-sizing:border-box!important;
+ padding:14px!important;
+ overflow-wrap:anywhere!important;
+}
+body .wrap #scenarioEvalSummary .dashboard-kpi:before,
+body .wrap #scenarioEvalRanking .dashboard-kpi:before{content:none!important;display:none!important}
+body .wrap #scenarioEvalSummary .dashboard-kpi small,
+body .wrap #scenarioEvalRanking .dashboard-kpi small,
+body .wrap #scenarioEvalSummary .dashboard-kpi strong,
+body .wrap #scenarioEvalRanking .dashboard-kpi strong,
+body .wrap #scenarioEvalSummary .dashboard-kpi p,
+body .wrap #scenarioEvalRanking .dashboard-kpi p{
+ display:block!important;
+ width:100%!important;
+ max-width:100%!important;
+ min-width:0!important;
+ box-sizing:border-box!important;
+ grid-column:auto!important;
+ overflow-wrap:anywhere!important;
+ word-break:normal!important;
+}
+body .wrap #scenarioEvalSummary .dashboard-kpi p,
+body .wrap #scenarioEvalRanking .dashboard-kpi p{
+ line-height:1.65!important;
+ margin:8px 0 0!important;
+}
 </style>
 </body></html>
