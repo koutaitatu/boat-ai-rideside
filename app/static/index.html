@@ -3734,6 +3734,17 @@ img,video,canvas,svg{max-width:100%}
       <p style="margin:7px 0 0;font-size:11px;color:#526780">均等100円／点の仮定計算です。実際の購入額・払戻・収益ではありません。AI予想と確定着順が保存されていない場合は照合できません。</p>
     </div>
   </div>
+  <div class="card" id="fundAllocationPeriodComparison" style="margin:20px 0;padding:18px;border:2px solid #438cff;background:linear-gradient(145deg,#192e49,#122238);border-radius:16px">
+    <h2>前半・後半の成績比較（読み取り専用）</h2>
+    <p class="muted">保存済みAI予想・保存オッズ・確定着順がそろった検証可能レースを日付順に並べ、対象件数がほぼ同じになるよう前半・後半に分割します。購入記録・通常オッズ・資金配分DBは変更しません。</p>
+    <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin:10px 0">
+      <label>開始日<input id="fundPeriodStartDate" type="date" value="2026-06-16"></label>
+      <label>終了日<input id="fundPeriodEndDate" type="date" value="2026-12-15"></label>
+    </div>
+    <label>1レース予算（円）<input id="fundPeriodBudget" type="number" min="100" max="100000" step="100" value="5000"></label>
+    <button type="button" id="fundPeriodCompareButton" onclick="runFundAllocationPeriodComparison()" style="margin-top:10px">前半・後半を比較する</button>
+    <pre id="fundPeriodCompareResult" role="status" aria-live="polite" style="white-space:pre-wrap;overflow-wrap:anywhere;margin-top:12px;background:#f8fafc;color:#172033;border:1px solid #dbe3ef;line-height:1.7;padding:14px">期間を確認して「前半・後半を比較する」を押してください。</pre>
+  </div>
   <h2>AI予想・結果 自動検証</h2>
   <p class="muted">日付を指定すると、全国24場・最大288レース分の保存済みAI予想を対象に、公式結果アーカイブを自動取得して照合します。全期間の集計とは分けて表示します。予想が事前保存されていないレースは的中率の対象外です。</p>
   <div style="display:grid;grid-template-columns:1fr;gap:8px;margin:10px 0">
@@ -5012,5 +5023,58 @@ body{box-sizing:border-box}
   });
  },true);
 })();
+</script>
+<script>
+async function runFundAllocationPeriodComparison(){
+ const start=document.getElementById('fundPeriodStartDate')?.value||'';
+ const end=document.getElementById('fundPeriodEndDate')?.value||'';
+ const budget=Number(document.getElementById('fundPeriodBudget')?.value||5000);
+ const target=document.getElementById('fundPeriodCompareResult');
+ const button=document.getElementById('fundPeriodCompareButton');
+ if(!target)return;
+ if(!start||!end||end<start){target.textContent='開始日と終了日を正しく指定してください。';return;}
+ if(!Number.isInteger(budget)||budget<100||budget>100000){target.textContent='1レース予算は100〜100,000円で指定してください。';return;}
+ const compact=value=>value.replaceAll('-','');
+ const yen=value=>Number(value||0).toLocaleString('ja-JP')+'円';
+ const pct=value=>value==null?'—':Number(value).toFixed(1)+'%';
+ const methodLines=(label,data)=>[
+  '【'+label+'】',
+  '対象：'+Number(data?.races||0)+'レース／的中 '+Number(data?.hits||0)+'（'+pct(data?.hit_rate)+'）',
+  '購入 '+yen(data?.stake)+'／推定払戻 '+yen(data?.estimated_return)+'／収支 '+(Number(data?.profit||0)>=0?'+':'')+yen(data?.profit),
+  '回収率 '+pct(data?.roi)+'／トリガミ '+Number(data?.torigami||0)+'件（'+pct(data?.torigami_rate)+'）'
+ ];
+ if(button)button.disabled=true;
+ target.textContent='保存済みデータを読み取り専用で集計しています…';
+ try{
+  const url='/api/history/fund-allocation-backtest?'+new URLSearchParams({start_date:compact(start),end_date:compact(end),budget:String(budget)});
+  const response=await fetch(url,{cache:'no-store'});
+  const data=await response.json();
+  if(!response.ok)throw new Error(typeof data.detail==='string'?data.detail:JSON.stringify(data.detail||data));
+  const split=data.period_comparison;
+  if(!split)throw new Error('APIに前半・後半の比較結果がありません。サーバーのデプロイ状況を確認してください。');
+  const period=(label,item)=>[
+   '＝＝＝＝ '+label+' ＝＝＝＝',
+   '対象期間：'+(item.start_date||'—')+' ～ '+(item.end_date||'—'),
+   '検証可能レース：'+Number(item.races||0)+'レース',
+   ...methodLines('均等配分',item.flat),
+   ...methodLines('トリガミ回避配分',item.break_even),
+   ''
+  ];
+  target.textContent=[
+   '【前半・後半 比較結果】',
+   '全期間：'+data.start_date+' ～ '+data.end_date+'／検証可能 '+Number(split.total_tested_races||0)+'レース',
+   '分割方法：'+split.split_rule,
+   '',
+   ...period('前半',split.first_half),
+   ...period('後半',split.second_half),
+   '※払戻は保存オッズによる推定値です。公式確定払戻・実購入実績ではありません。',
+   '※購入記録・通常オッズ・資金配分DBへの書き込みは行っていません。'
+  ].join('\n');
+ }catch(error){
+  target.textContent='比較エラー：'+(error?.message||String(error));
+ }finally{
+  if(button)button.disabled=false;
+ }
+}
 </script>
 </body></html>
