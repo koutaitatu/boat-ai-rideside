@@ -10478,25 +10478,26 @@ if(hasStartupRace)applyStartupHandoff();
 const officialKEndDefault=new Date();officialKEndDefault.setDate(officialKEndDefault.getDate()-1);
 const officialKEndInput=document.getElementById('officialKEndDate');
 if(officialKEndInput)officialKEndInput.value=officialKEndDefault.getFullYear()+'-'+String(officialKEndDefault.getMonth()+1).padStart(2,'0')+'-'+String(officialKEndDefault.getDate()).padStart(2,'0');
-loadOfficialKHistoryStatus();
-window.__boatAiBootMessage?.("画面準備完了。レース情報を取得しています…");
-// Never leave a Safari background tab on a blank loading layer indefinitely.
-setTimeout(()=>window.__krestivaFinishBoot?.("表示に時間がかかっています。画面は利用できます。必要なら更新してください。"),15000);
+window.__boatAiBootMessage?.("画面を準備しています…");
+// Render the app shell first. Network-dependent startup tasks must never hold
+// the splash screen open; they continue after the first visible frame.
 (async()=>{
  try{
-  // Paint the requested tab immediately. Safari may throttle background-tab work,
-  // so do not wait for network requests before rendering the KRESTIVA screen.
   if(hasStartupRace)applyStartupHandoff();
   switchMainTab(startupInitialTab);
-  window.__krestivaFinishBoot?.("画面を先に表示しました。レース情報を読み込んでいます…");
-  await refreshRaceData();
-  // Keep the tab the user may have opened while race data was loading.
-  // Only re-apply an explicit BOATERS handoff; never force the app back to Home.
-  if(hasStartupRace)applyStartupHandoff();
-  window.__krestivaFinishBoot?.("準備完了。KRESTIVA AIを表示しています。");
+  requestAnimationFrame(()=>window.__krestivaFinishBoot?.("画面を表示しました。レース情報はバックグラウンドで更新しています…"));
+  // Defer secondary requests until after the first paint on mobile Safari.
+  setTimeout(()=>{
+   loadOfficialKHistoryStatus();
+  },900);
+  setTimeout(()=>{
+   refreshRaceData().catch(error=>{
+    window.__boatAiBootMessage?.("レース一覧の更新に失敗しました："+(error.message||error),true);
+   });
+  },250);
  }catch(error){
-  window.__boatAiBootMessage?.("レース一覧の読み込みエラー："+(error.message||error),true);
-  window.__krestivaFinishBoot?.("画面を表示しました。レース情報は後から再読み込みできます。");
+  window.__boatAiBootMessage?.("画面の初期化エラー："+(error.message||error),true);
+  window.__krestivaFinishBoot?.("画面を表示しました。必要な情報は後から更新できます。");
  }
 })();
 const bulkStatus=document.getElementById("bulkResultsStatus");
