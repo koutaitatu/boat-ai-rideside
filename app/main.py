@@ -419,14 +419,11 @@ async def _auto_prediction_worker():
         await asyncio.sleep(180)
 
 
-@app.on_event("startup")
-async def start_auto_prediction_worker():
-    global _auto_prediction_task
-    global _boaters_ai_realtime_task
+async def _resume_official_k_import_in_background():
+    """Check persistent import state off the event loop after the web app is ready."""
     global _official_k_import_resume_task
-    # Recover a queued/running official K import after a Render process restart.
     try:
-        import_job = provider.get_official_k_import_job()
+        import_job = await asyncio.to_thread(provider.get_official_k_import_job)
         if import_job and import_job.get("state") in ("queued", "running"):
             if _official_k_import_resume_task is None or _official_k_import_resume_task.done():
                 logger.info(
@@ -441,6 +438,14 @@ async def start_auto_prediction_worker():
                 )
     except Exception as exc:
         logger.exception("OFFICIAL_K_IMPORT_RESUME_CHECK_FAILED error=%s", type(exc).__name__)
+
+
+@app.on_event("startup")
+async def start_auto_prediction_worker():
+    global _auto_prediction_task
+    global _boaters_ai_realtime_task
+    # Never block ASGI startup on a synchronous database read or history import.
+    asyncio.create_task(_resume_official_k_import_in_background())
     if _auto_prediction_task is None or _auto_prediction_task.done():
         logger.info("AUTO_PREDICTION_WORKER_SCHEDULED")
         _auto_prediction_task = asyncio.create_task(_auto_prediction_worker())
