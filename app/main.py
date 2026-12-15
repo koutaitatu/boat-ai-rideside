@@ -5494,7 +5494,7 @@ def course_shadow_compare(
         "rank_change_samples":[],
         "current":{"head_hits":0,"candidate_hits":0,"rideside_hits":0},
         "experimental":{"head_hits":0,"candidate_hits":0,"rideside_hits":0},
-        "focused_model":{"six_ticket_hits":0},
+        "focused_model":{"six_ticket_hits":0,"head1_wins":0,"head1_six_hits":0,"head2_wins":0,"head2_six_hits":0},
         "ranking_diagnostics":{
             "races_with_any_rank_change":0,
             "first_place_changed":0,
@@ -5601,14 +5601,30 @@ def course_shadow_compare(
             experimental_candidate_hit=actual_head in experimental_heads
             current_rideside_hit=actual_ticket in set(candidate_tickets(current_heads))
             experimental_rideside_hit=actual_ticket in set(candidate_tickets(experimental_heads))
-            # Third shadow model: top six trifecta combinations from the experimental
-            # course ranking, using the same deterministic ordering as cumulative simulation.
-            experimental_tickets=candidate_tickets(experimental_heads)
-            focused_tickets=sorted(
-                experimental_tickets,
-                key=lambda ticket: tuple(experimental_order_boats.index(int(part)) for part in ticket.split("-"))
-            )[:6]
+            # Shadow 6-ticket strategy: retain both experimental head candidates.
+            # Select the top three RIDE SIDE combinations for each head, then
+            # interleave them so the fixed-budget rounding remainder is split.
+            focused_by_head=[]
+            for head in experimental_heads:
+                head_tickets=candidate_tickets([head])
+                head_tickets.sort(
+                    key=lambda ticket: tuple(experimental_order_boats.index(int(part)) for part in ticket.split("-"))
+                )
+                focused_by_head.append(head_tickets[:3])
+            focused_tickets=(
+                [focused_by_head[0][0],focused_by_head[1][0],
+                 focused_by_head[0][1],focused_by_head[1][1],
+                 focused_by_head[0][2],focused_by_head[1][2]]
+                if len(focused_by_head)==2 and all(len(items)==3 for items in focused_by_head)
+                else []
+            )
             focused_six_ticket_hit=actual_ticket in set(focused_tickets)
+            if actual_head==experimental_heads[0]:
+                totals["focused_model"]["head1_wins"]+=1
+                totals["focused_model"]["head1_six_hits"]+=int(focused_six_ticket_hit)
+            elif actual_head==experimental_heads[1]:
+                totals["focused_model"]["head2_wins"]+=1
+                totals["focused_model"]["head2_six_hits"]+=int(focused_six_ticket_hit)
             diag=totals["ranking_diagnostics"]
             diag["races_with_any_rank_change"]+=int(current_order!=experimental_order_boats)
             diag["first_place_changed"]+=int(current_order[0]!=experimental_order_boats[0])
@@ -5674,6 +5690,8 @@ def course_shadow_compare(
         metrics["rideside_hit_rate"]=round(metrics["rideside_hits"]*100/n,1) if n else None
     focused=totals["focused_model"]
     focused["six_ticket_hit_rate"]=round(focused["six_ticket_hits"]*100/n,1) if n else None
+    focused["head1_conditional_six_hit_rate"]=round(focused["head1_six_hits"]*100/focused["head1_wins"],1) if focused["head1_wins"] else None
+    focused["head2_conditional_six_hit_rate"]=round(focused["head2_six_hits"]*100/focused["head2_wins"],1) if focused["head2_wins"] else None
     focused["races"]=n
     totals["ranking_diagnostics"]["rank_change_rate"]=round(
         totals["ranking_diagnostics"]["races_with_any_rank_change"]*100/n,1
