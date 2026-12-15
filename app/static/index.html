@@ -3687,6 +3687,7 @@ body.krestiva-search-open #krestivaSearchLauncher,body.krestiva-search-open #kre
  </div>
  <p id="scenarioEvalStatus" class="muted" aria-live="polite">展開別の保存・照合データを読み込みます。</p>
  <div id="scenarioEvalPending" class="muted" style="margin:8px 0;padding:10px;border:1px solid #7b91ad;border-radius:10px">未照合レースを確認中…</div>
+ <div id="scenarioConditionAnalysis" style="margin:12px 0;padding:12px;border:1px solid #7b91ad;border-radius:12px"><h4 style="margin:0 0 8px">条件別・展開成績分析</h4><p class="muted">予想保存時点の展示・ST・1号艇勝率・合成オッズで比較します。</p>条件別データを読み込み中…</div>
  <div id="scenarioEvalSummary" class="analysis-chart-grid"></div>
  <h4>展開別ランキング（10レース以上）</h4>
  <div id="scenarioEvalRanking" class="analysis-chart-grid"></div>
@@ -9714,12 +9715,13 @@ async function loadScenarioEvaluation(){
  try{
   const qs=dateValue?'?date='+encodeURIComponent(dateValue.replaceAll('-','')):'';
   const historyQs=dateValue?'?date='+encodeURIComponent(dateValue.replaceAll('-',''))+'&limit=500':'?limit=500';
-  const [sr,hr,pr]=await Promise.all([
+  const [sr,hr,pr,cr]=await Promise.all([
    fetch('/api/scenario-evaluation/summary'+qs,{cache:'no-store'}),
    fetch('/api/scenario-evaluation/history'+historyQs,{cache:'no-store'}),
-   fetch('/api/scenario-evaluation/pending'+qs,{cache:'no-store'})
+   fetch('/api/scenario-evaluation/pending'+qs,{cache:'no-store'}),
+   fetch('/api/scenario-evaluation/conditions'+qs,{cache:'no-store'})
   ]);
-  const [data,hdata,pdata]=await Promise.all([sr.json(),hr.json(),pr.json()]);
+  const [data,hdata,pdata,cdata]=await Promise.all([sr.json(),hr.json(),pr.json(),cr.json()]);
   if(!sr.ok||data.enabled===false)throw new Error(data.error||'展開別成績を取得できません');
   const pct=v=>v==null?'—':Number(v).toFixed(1)+'%';
   const cards=(data.scenarios||[]).map(v=>{const net=Number(v.simulated_payout||0)-Number(v.simulated_stake||0);return '<div class="dashboard-kpi" style="min-width:0"><small>'+v.label+'</small><strong>'+pct(v.hit_rate)+'</strong><p style="margin:5px 0 0;font-size:11px">6点的中 '+v.ticket_hits+'/'+v.races+'件 ・ 決まり手一致 '+(v.method_samples?pct(v.method_match_rate):'未取得')+'<br>参考回収率 '+pct(v.roi)+'<br>投資 '+Number(v.simulated_stake||0).toLocaleString('ja-JP')+'円 ・ 払戻 '+Number(v.simulated_payout||0).toLocaleString('ja-JP')+'円<br>収支 '+(net>0?'+':'')+net.toLocaleString('ja-JP')+'円</p></div>'}).join('');
@@ -9747,6 +9749,15 @@ async function loadScenarioEvaluation(){
    pendingNode.innerHTML=!pdata.enabled?'未照合一覧を取得できません：'+esc(pdata.error||'DB利用不可'):
     pending.length?'<strong>未照合レース '+pending.length+'件</strong><ul style="margin:6px 0 0;padding-left:20px">'+pending.map(r=>'<li>'+esc(r.date)+'｜'+esc(venueNames[Number(r.venue)]||r.venue)+' '+esc(r.race_no)+'R：'+esc((r.pending_scenarios||[]).map(k=>scenarioNames[k]||k).join('・'))+'（'+(r.result_saved?'結果データ保存済み・再照合候補':'結果データ未保存')+'）</li>').join('')+'</ul><button type="button" class="secondary" style="margin-top:10px" onclick="reconcilePendingScenarioRaces()">保存済み結果で未照合を再照合</button>':
     '未照合レースはありません。全ての保存展開が照合済みです。';
+  }
+  const conditionNode=document.getElementById('scenarioConditionAnalysis');
+  if(conditionNode){
+   if(!cdata.enabled){conditionNode.innerHTML='<h4>条件別・展開成績分析</h4><p>分析データを取得できません：'+String(cdata.error||'DB利用不可')+'</p>';}
+   else{
+    const escText=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    const blocks=(cdata.conditions||[]).map(group=>'<div style="margin:10px 0;padding:10px;background:rgba(80,120,160,.12);border-radius:10px"><strong>'+escText(group.title)+'：'+escText(group.value)+'</strong><div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-top:7px">'+group.scenarios.map(v=>'<div style="padding:8px;background:rgba(40,75,110,.5);border-radius:8px;min-width:0"><b>'+escText(v.label)+'</b><br><strong>'+v.hit_rate+'%</strong> 的中率<br><span style="font-size:12px">回収 '+v.roi+'%<br>'+v.hits+'/'+v.races+'件<br>収支 '+Number(v.net).toLocaleString('ja-JP')+'円</span></div>').join('')+'</div></div>').join('');
+    conditionNode.innerHTML='<h4 style="margin:0 0 6px">条件別・展開成績分析</h4><p class="muted">対象 '+Number(cdata.races_with_evidence||0)+'レース／展開記録 '+Number(cdata.evaluation_rows||0)+'件。予想保存時点の特徴量で分類した参考集計です。</p>'+(blocks||'<p>条件別に比較できる保存データがまだありません。</p>');
+   }
   }
  }catch(error){
   if(status)status.textContent='展開別データを取得できません：'+String(error.message||error);
