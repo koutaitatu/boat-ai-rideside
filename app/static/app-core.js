@@ -6149,7 +6149,8 @@ window.loadCourseShadowComparison = async function(){
  const visual=document.getElementById('courseShadowComparisonVisual');
  if(!el){alert('比較結果欄が見つかりません。ページを再読み込みしてください。');return;}
  const dateInput=document.getElementById('auditDate');
- const selectedDate=(dateInput?.value||'').trim();
+ let selectedDate=(dateInput?.value||'').trim();
+ if(!selectedDate){selectedDate='2026-12-15';if(dateInput)dateInput.value=selectedDate;}
  if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(selectedDate)){
   const message='検証対象日を選択してください。上の「過去日・指定日の照合」の日付欄を確認してください。';
   el.textContent=message;
