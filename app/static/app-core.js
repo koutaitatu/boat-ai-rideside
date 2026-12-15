@@ -499,14 +499,18 @@ async function loadHomeDashboard(force=false){
  // Show the last successful dashboard snapshot immediately while fresh data loads.
  const cacheKey='krestivaHomeDashboardCacheV1';
  const todayKey=localDateString().replaceAll('-','');
+ let cachedDashboard=null;
  try{
-  const cached=JSON.parse(localStorage.getItem(cacheKey)||'null');
-  if(cached&&cached.date===todayKey&&Date.now()-Number(cached.savedAt||0)<10*60*1000){
-   if(dateNode&&cached.dateText)dateNode.textContent=cached.dateText+'（保存済み・更新中）';
-   Object.entries(cached.kpis||{}).forEach(([id,value])=>{const node=document.getElementById(id);if(node)node.textContent=value;});
-   if(cached.statusHTML)statusNode.innerHTML=cached.statusHTML;
-  }
- }catch(_){}
+  cachedDashboard=JSON.parse(localStorage.getItem(cacheKey)||'null');
+  if(cachedDashboard&&cachedDashboard.date===todayKey&&Date.now()-Number(cachedDashboard.savedAt||0)<10*60*1000){
+   if(dateNode&&cachedDashboard.dateText)dateNode.textContent=cachedDashboard.dateText+'（保存済み）';
+   Object.entries(cachedDashboard.kpis||{}).forEach(([id,value])=>{const node=document.getElementById(id);if(node)node.textContent=value;});
+   if(cachedDashboard.statusHTML)statusNode.innerHTML=cachedDashboard.statusHTML;
+  }else cachedDashboard=null;
+ }catch(_){cachedDashboard=null;}
+ // On tab return, reuse a fresh same-day snapshot for 60 seconds.
+ // The explicit refresh button still forces a live request.
+ if(!force&&cachedDashboard&&Date.now()-Number(cachedDashboard.savedAt||0)<60000)return;
  // Prevent startup refresh and manual refresh from racing each other.
  if(refresh?.dataset.loading==='1')return;
  if(refresh){refresh.dataset.loading='1';refresh.disabled=true;refresh.textContent='更新中…';}
@@ -960,7 +964,7 @@ function switchMainTab(name){
     },30000);
     else stopRaceOddsAutoRefresh('締切済みのため、資金配分のオッズ自動取得は停止中です。');
   }
-  window.scrollTo({top:0,behavior:"smooth"});
+  if(previousTab!==name)window.scrollTo({top:0,behavior:"instant"});
   switchMainTab.lastTab=name;
   // When returning from the odds screen, automatically fetch the just-imported
   // Safari/BOATERS snapshot and reflect it in the AI screen.
