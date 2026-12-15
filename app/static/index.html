@@ -3332,7 +3332,8 @@ img,video,canvas,svg{max-width:100%}
 </div>
 <button id="krestivaSearchRevealTab" type="button" onclick="showKrestivaSearchTab()" aria-label="検索タブを表示" style="display:none;position:fixed!important;left:0!important;top:78vh!important;z-index:2147483647!important;width:22px!important;height:54px!important;padding:0!important;border:1px solid #a9c8ff!important;border-left:0!important;border-radius:0 12px 12px 0!important;background:#173d83!important;color:#fff!important;transform:translateY(-50%)!important;font-size:15px!important">⌕</button>
 <div id="appBootOverlay" role="status" aria-live="polite"><div class="boot-card"><div class="boot-mark">KRESTIVA AI</div><div class="boot-spinner" aria-hidden="true"></div><div id="appBootMessage" class="boot-message">画面を準備しています。レース情報を読み込んでいます…</div></div></div><script>
-/* Independent startup failsafe: this runs before the main application script. */
+/* Fast first paint: reveal the already-rendered app shell as soon as parsing completes.
+   Network refreshes continue in the background and must not hold the splash screen. */
 (function(){
   var released=false;
   function releaseBoot(){
@@ -3340,25 +3341,20 @@ img,video,canvas,svg{max-width:100%}
     var overlay=document.getElementById('appBootOverlay');
     if(!overlay)return;
     released=true;
-    var label=document.getElementById('appBootMessage');
-    if(label)label.textContent='起動処理に時間がかかっています。画面を表示します…';
     overlay.classList.add('done');
-    setTimeout(function(){if(overlay.parentNode)overlay.parentNode.removeChild(overlay);},350);
+    setTimeout(function(){if(overlay.parentNode)overlay.remove();},300);
   }
-  window.addEventListener('load',function(){setTimeout(releaseBoot,10000);},{once:true});
-  setTimeout(releaseBoot,15000);
+  document.addEventListener('DOMContentLoaded',function(){setTimeout(releaseBoot,250);},{once:true});
+  window.addEventListener('load',function(){setTimeout(releaseBoot,500);},{once:true});
+  setTimeout(releaseBoot,5000);
 })();
 </script><script>
-/* Independent boot failsafe: the app must remain usable if startup data requests stall. */
+/* Last-resort guard: a slow API must never keep the startup cover visible. */
 (function(){
   var fallbackTimer=setTimeout(function(){
     var overlay=document.getElementById('appBootOverlay');
-    if(overlay){
-      var label=document.getElementById('appBootMessage');
-      if(label)label.textContent='データ取得に時間がかかっています。画面を表示します。';
-      overlay.remove();
-    }
-  },10000);
+    if(overlay)overlay.remove();
+  },3500);
   window.addEventListener('pagehide',function(){clearTimeout(fallbackTimer);},{once:true});
 })();
 </script><div id="bootDiagnostic" hidden aria-hidden="true"></div><div class="wrap">
