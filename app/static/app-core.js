@@ -6144,18 +6144,24 @@ function renderCourseShadowComparisonCards(data,duel,date){
  html+='<div style="text-align:center;color:#64748b;font-size:11px;margin:8px 0">詳細な順位変動・不足原因は下の「詳細データ」を確認してください。</div>';
  host.innerHTML=html;
 }
-async function loadCourseShadowComparison(){
+window.loadCourseShadowComparison = async function(){
  const el=document.getElementById('courseShadowComparison');
- if(!el)return;
- const selectedDate=document.getElementById('auditDate')?.value||'';
- if(!/^\d{4}-\d{2}-\d{2}$/.test(selectedDate)){
-  el.textContent='検証対象日を選択してください。';return;
+ const visual=document.getElementById('courseShadowComparisonVisual');
+ if(!el){alert('比較結果欄が見つかりません。ページを再読み込みしてください。');return;}
+ const dateInput=document.getElementById('auditDate');
+ const selectedDate=(dateInput?.value||'').trim();
+ if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(selectedDate)){
+  const message='検証対象日を選択してください。上の「過去日・指定日の照合」の日付欄を確認してください。';
+  el.textContent=message;
+  if(visual)visual.innerHTML='<div role="alert" style="padding:12px;border:1px solid #f59e0b;border-radius:12px;background:#fffbeb;color:#92400e;font-weight:700">'+message+'</div>';
+  return;
  }
+ el.textContent='比較を開始しました。サーバーからデータを取得しています…';
+ if(visual)visual.innerHTML='<div role="status" style="padding:12px;border:1px solid #93c5fd;border-radius:12px;background:#eff6ff;color:#1d4ed8;font-weight:700">'+selectedDate+' の現行AI・実験AIを比較しています…</div>';
  const dateKey=selectedDate.replaceAll('-','');
  const cacheKey='shadow:'+dateKey,cached=_analysisCache[cacheKey];
  if(cached&&Date.now()-cached.at<60000){el.textContent=cached.text;return;}
- const visual=document.getElementById('courseShadowComparisonVisual');
- if(visual)visual.innerHTML='<div style="padding:12px;border:1px solid #93c5fd;border-radius:12px;background:#eff6ff;color:#1d4ed8;font-weight:700">比較データを読み込んでいます…</div>';
+ if(visual)visual.innerHTML='<div role="status" style="padding:12px;border:1px solid #93c5fd;border-radius:12px;background:#eff6ff;color:#1d4ed8;font-weight:700">比較データを読み込んでいます…</div>';
  const progress=_analysisProgress(el,'現行AI vs 実験AIを比較中','対象日前の公式Kファイル履歴を読み込んでいます…');
  try{
   const response=await fetch('/api/history/course-shadow/compare?race_date='+encodeURIComponent(dateKey),{cache:'no-store'});
