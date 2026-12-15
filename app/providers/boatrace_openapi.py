@@ -2105,7 +2105,8 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             with self._db_connect() as db:
                 rows = db.execute(f"""
                     SELECT e.race_date,e.venue_code,e.race_no,e.scenario_key,p.scenario_label,
-                           e.ticket_hit,e.payout_per_100,p.head_boat,r.feature_evidence_json,r.combined_odds
+                           e.ticket_hit,e.payout_per_100,p.head_boat,r.feature_evidence_json,r.combined_odds,
+                           r.ranking_json
                     FROM race_scenario_evaluations e
                     JOIN race_scenario_predictions p ON p.race_date=e.race_date
                      AND p.venue_code=e.venue_code AND p.race_no=e.race_no
@@ -2125,7 +2126,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 item["races"] += 1
                 item["hits"] += int(hit or 0)
                 item["payout"] += int(payout or 0) if hit else 0
-            for race_date_value, venue, race_no, raw_scenario, scenario_label, hit, payout, head, raw_evidence, combined_odds in rows:
+            for race_date_value, venue, race_no, raw_scenario, scenario_label, hit, payout, head, raw_evidence, combined_odds, raw_ranking in rows:
                 raw_key = str(raw_scenario or "").strip()
                 raw_scenario_keys.add(raw_key or "(empty)")
                 scenario = aliases.get(raw_key, raw_key.lower())
@@ -2136,6 +2137,20 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     evidence = {}
                 if not isinstance(evidence, dict):
                     evidence = {}
+                try:
+                    ranking_rows = json.loads(raw_ranking or "[]")
+                except (TypeError, ValueError):
+                    ranking_rows = []
+                if not isinstance(ranking_rows, list):
+                    ranking_rows = []
+                overall_rank = next((idx + 1 for idx, row in enumerate(ranking_rows)
+                                     if isinstance(row, dict) and str(row.get("boat")) == str(head)), None)
+                # Scenario prediction rows always retain their selected head boat,
+                # even when older prediction snapshots lack raw feature evidence.
+                add(("展開の頭候補艇番", f"{int(head)}号艇" if head is not None else "未取得"),
+                    scenario, hit, payout)
+                if overall_rank is not None:
+                    add(("頭候補のAI総合順位", f"{overall_rank}位"), scenario, hit, payout)
                 boats = []
                 for boat_no, info in evidence.items():
                     if not isinstance(info, dict):
@@ -2176,7 +2191,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 ]
                 for title, value in groups:
                     add((title, value), scenario, hit, payout)
-            ordered = ["頭候補の展示順位", "頭候補の有効ST順位", "1号艇の選手勝率", "1号艇の進入コース", "保存済み合成オッズ"]
+            ordered = ["展開の頭候補艇番", "頭候補のAI総合順位", "頭候補の展示順位", "頭候補の有効ST順位", "1号艇の選手勝率", "1号艇の進入コース", "保存済み合成オッズ"]
             for title in ordered:
                 values = sorted({value for (t,value),_ in buckets.items() if t == title})
                 for value in values:
