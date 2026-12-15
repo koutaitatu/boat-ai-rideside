@@ -6746,7 +6746,26 @@ function rollMainDiceBoxes(){if(mainDiceTickets.length)return;const count=Number
 window.rollMainDiceBoxes=rollMainDiceBoxes;window.krestivaDiceRoll=rollMainDiceBoxes;
 function initMainDiceButton(){mainDiceRolling=false;renderMainDiceBoxes();}
 if(document.readyState==='loading'){document.addEventListener('DOMContentLoaded',initMainDiceButton,{once:true});}else{initMainDiceButton();}
-function addMainDiceBoxesToMemo(){const source=Array.isArray(window.krestivaDiceTickets)&&window.krestivaDiceTickets.length?window.krestivaDiceTickets:mainDiceTickets;if(!source||!source.length){const a=document.getElementById('diceBoxSummaryMain');if(a)a.textContent='先にサイコロを振ってBOXを完成させてね。';return;}const before=currentOddsMemo();const seen=new Set(before.map(x=>String(x.ticket||'').replace(/\\s/g,'')));const merged=before.slice();let added=0;source.forEach(x=>{const ticket=String(Array.isArray(x)?x.join('-'):(x.ticket||x||'')).replace(/\\s/g,'');if(!/^[1-6](?:-[1-6]){2,3}$/.test(ticket)||new Set(ticket.split('-')).size!==ticket.split('-').length||seen.has(ticket))return;seen.add(ticket);merged.push({ticket,odds:null,amount:0,source:'dice-box'});added++;});saveCurrentOddsMemo(merged);const total=currentOddsMemo().length;const a=document.getElementById('diceBoxSummaryMain');if(a)a.textContent=added?'📝 買い目メモに '+added+' 点追加しました！（合計 '+total+' 点・オッズ未取得）': 'この買い目はすでにメモに登録済みです（合計 '+total+' 点）。';const panel=document.getElementById('oddsMemoPanel');if(panel){panel.classList.add('open');if(typeof renderOddsMemo==='function')renderOddsMemo();}}
+function addMainDiceBoxesToMemo(){
+ const source=Array.isArray(window.krestivaDiceTickets)&&window.krestivaDiceTickets.length?window.krestivaDiceTickets:mainDiceTickets;
+ const status=document.getElementById('diceBoxSummaryMain');
+ if(!Array.isArray(source)||!source.length){if(status)status.textContent='先にサイコロを振ってBOXを完成させてね。';return;}
+ const panel=document.getElementById('oddsMemoPanel');
+ if(panel)panel.classList.add('open');
+ const before=currentOddsMemo(),seen=new Set(before.map(x=>String(x.ticket||'').replace(/\s+/g,'')));
+ const merged=before.slice();let added=0,invalid=0;
+ source.forEach(item=>{
+  const ticket=String(Array.isArray(item)?item.join('-'):(item?.ticket||item||'')).replace(/\s+/g,'').replace(/[‐‑‒–—−]/g,'-');
+  if(!/^([1-6])-([1-6])-([1-6])$/.test(ticket)||new Set(ticket.split('-')).size!==3){invalid++;return;}
+  if(seen.has(ticket))return;
+  seen.add(ticket);merged.push({ticket,odds:null,amount:0,source:'dice-box'});added++;
+ });
+ saveCurrentOddsMemo(merged);
+ if(typeof renderOddsMemo==='function')renderOddsMemo();
+ const total=currentOddsMemo().length;
+ if(status)status.textContent=added?'📝 買い目メモに '+added+' 点追加しました！（合計 '+total+' 点）':invalid?'買い目形式を確認できません。BOXを作り直してください。':'この買い目はすでにメモに登録済みです（合計 '+total+' 点）。';
+ if(panel)panel.classList.add('open');
+}
 function showDiceBoxTickets(){
  let all=[];diceBoxValues.forEach((g,i)=>{[[g[0],g[1],g[2]],[g[0],g[2],g[1]],[g[1],g[0],g[2]],[g[1],g[2],g[0]],[g[2],g[0],g[1]],[g[2],g[1],g[0]]].forEach(p=>all.push({ticket:p.join("-"),box:i+1}));});
  let unique=Array.from(new Map(all.map(x=>[x.ticket,x])).values());let a=document.getElementById("diceBoxSummary");if(a)a.textContent="🎉 4 BOX完成！ "+unique.length+"通り（重複 "+(all.length-unique.length)+"通りを整理）｜各100円なら "+(unique.length*100).toLocaleString("ja-JP")+"円";
@@ -7093,13 +7112,18 @@ function sortOddsMemo(mode){
 }
 function renderOddsMemo(){
  const rows=currentOddsMemo();
- let panel=document.getElementById('oddsMemoItems');
- const content=document.querySelector('#oddsMemoPanel .odds-memo-content');
- if(!panel&&content){panel=document.createElement('div');panel.id='oddsMemoItems';content.appendChild(panel);}
- const count=document.getElementById('oddsMemoCount');
- const total=document.getElementById('oddsMemoTotal');
- const label=document.getElementById('oddsMemoRace');
- const budgetInput=document.getElementById('oddsMemoBudget');
+ const memoRoot=document.getElementById('oddsMemoPanel');
+ let panel=memoRoot?.querySelector('#oddsMemoItems');
+ const content=memoRoot?.querySelector('.odds-memo-content');
+ if(!panel&&content){
+  panel=document.createElement('div');panel.id='oddsMemoItems';
+  const foot=content.querySelector('.odds-memo-foot');
+  if(foot)content.insertBefore(panel,foot);else content.appendChild(panel);
+ }
+ const count=memoRoot?.querySelector('#oddsMemoCount')||document.getElementById('oddsMemoCount');
+ const total=memoRoot?.querySelector('#oddsMemoTotal')||document.getElementById('oddsMemoTotal');
+ const label=memoRoot?.querySelector('#oddsMemoRace')||document.getElementById('oddsMemoRace');
+ const budgetInput=memoRoot?.querySelector('#oddsMemoBudget')||document.getElementById('oddsMemoBudget');
  const stake=memoTotalStake(rows),combined=memoCombinedOdds(rows);
  const sorted=rows.slice().sort((a,b)=>oddsMemoSort==='odds'?(Number(a?.odds)||Infinity)-(Number(b?.odds)||Infinity):String(a?.ticket||'').localeCompare(String(b?.ticket||'')));
  const laneBg=['#f1f1f1','#222','#c9433e','#3477c8','#f7e34c','#439f88'];
