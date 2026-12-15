@@ -3315,6 +3315,15 @@ body:has(#homeDashboard:not([hidden])) #krestivaDeadlineDock{display:none!import
 body.krestiva-search-open #krestivaSearchFixedButton{display:none!important;visibility:hidden!important;pointer-events:none!important}
 body.krestiva-search-open #krestivaSearchLauncher,body.krestiva-search-open #krestivaSearchRevealTab{display:none!important;visibility:hidden!important;pointer-events:none!important}
 </style>
+<style id="krestiva-mobile-width-optimization">
+html,body{width:100%;max-width:100%;overflow-x:clip}
+body{position:relative}
+#app,.wrap,main,.card,[data-panel],#scenarioEvalPanel{min-width:0;max-width:100%}
+img,video,canvas,svg{max-width:100%}
+@supports not (overflow:clip){html,body{overflow-x:hidden}}
+/* Keep intentional table scrollers usable inside the page. */
+.entry-table-wrap,.odds-board,[style*="overflow-x:auto"]{max-width:100%;overscroll-behavior-x:contain}
+</style>
 </head>
 <body>
 <div id="krestivaSearchLauncher" style="position:fixed!important;left:0!important;top:78vh!important;z-index:2147483647!important;display:flex!important;align-items:flex-start!important;gap:0!important;transform:translateY(-50%)!important">
@@ -10490,11 +10499,17 @@ window.__boatAiBootMessage?.("画面を準備しています…");
   setTimeout(()=>{
    loadOfficialKHistoryStatus();
   },900);
-  setTimeout(()=>{
+  const startRaceRefresh=()=>{
    refreshRaceData().catch(error=>{
     window.__boatAiBootMessage?.("レース一覧の更新に失敗しました："+(error.message||error),true);
    });
-  },250);
+  };
+  // Give mobile Safari time to paint and settle the first screen before network work.
+  if("requestIdleCallback" in window){
+   requestIdleCallback(startRaceRefresh,{timeout:1400});
+  }else{
+   setTimeout(startRaceRefresh,900);
+  }
  }catch(error){
   window.__boatAiBootMessage?.("画面の初期化エラー："+(error.message||error),true);
   window.__krestivaFinishBoot?.("画面を表示しました。必要な情報は後から更新できます。");
