@@ -3284,7 +3284,11 @@ body.krestiva-search-open #krestivaSearchFixedButton{display:none!important;visi
 </style>
 </head>
 <body>
-<button id="krestivaSearchFixedButton" type="button" onclick="if(typeof openKrestivaSearch==='function'){openKrestivaSearch()}" aria-label="アプリ内検索を開く" style="position:fixed!important;left:0!important;top:78vh!important;right:auto!important;bottom:auto!important;z-index:2147483647!important;display:flex!important;visibility:visible!important;opacity:1!important;pointer-events:auto!important;transform:translateY(-50%)!important;width:56px!important;height:82px!important;margin:0!important;padding:6px 3px!important;box-sizing:border-box!important;flex-direction:column!important;align-items:center!important;justify-content:center!important;gap:5px!important;border:2px solid #a9c8ff!important;border-left:0!important;border-radius:0 16px 16px 0!important;background:#173d83!important;color:#fff!important;box-shadow:0 4px 16px #0009!important;font-size:12px!important;font-weight:900!important;line-height:1.2!important;touch-action:manipulation!important"><span aria-hidden="true" style="display:block!important;color:#fff!important;font-size:22px!important">⌕</span><span style="display:block!important;color:#fff!important;font-size:12px!important">検索</span></button>
+<div id="krestivaSearchLauncher" style="position:fixed!important;left:0!important;top:78vh!important;z-index:2147483647!important;display:flex!important;align-items:flex-start!important;gap:0!important;transform:translateY(-50%)!important">
+<button id="krestivaSearchFixedButton" type="button" onclick="openKrestivaSearch()" aria-label="検索を開く" style="position:relative!important;left:auto!important;top:auto!important;z-index:1!important;display:flex!important;visibility:visible!important;opacity:1!important;pointer-events:auto!important;width:56px!important;height:82px!important;margin:0!important;padding:6px 3px!important;box-sizing:border-box!important;flex-direction:column!important;align-items:center!important;justify-content:center!important;gap:5px!important;border:2px solid #a9c8ff!important;border-left:0!important;border-radius:0 16px 16px 0!important;background:#173d83!important;color:#fff!important;box-shadow:0 4px 16px #0009!important;font-size:12px!important;font-weight:900!important;line-height:1.2!important;touch-action:manipulation!important"><span aria-hidden="true" style="display:block!important;color:#fff!important;font-size:22px!important">⌕</span><span style="display:block!important;color:#fff!important;font-size:12px!important">検索</span></button>
+<button type="button" onclick="event.stopPropagation();hideKrestivaSearchTab()" aria-label="検索タブを隠す" style="position:absolute!important;right:-8px!important;top:-9px!important;z-index:2!important;width:23px!important;height:23px!important;min-height:23px!important;padding:0!important;border:1px solid #fff!important;border-radius:50%!important;background:#d84b55!important;color:#fff!important;font-size:15px!important;font-weight:900!important;line-height:20px!important">×</button>
+</div>
+<button id="krestivaSearchRevealTab" type="button" onclick="showKrestivaSearchTab()" aria-label="検索タブを表示" style="display:none;position:fixed!important;left:0!important;top:78vh!important;z-index:2147483647!important;width:22px!important;height:54px!important;padding:0!important;border:1px solid #a9c8ff!important;border-left:0!important;border-radius:0 12px 12px 0!important;background:#173d83!important;color:#fff!important;transform:translateY(-50%)!important;font-size:15px!important">⌕</button>
 <div id="appBootOverlay" role="status" aria-live="polite"><div class="boot-card"><div class="boot-mark">KRESTIVA AI</div><div class="boot-spinner" aria-hidden="true"></div><div id="appBootMessage" class="boot-message">画面を準備しています。レース情報を読み込んでいます…</div></div></div><script>
 /* Independent startup failsafe: this runs before the main application script. */
 (function(){
@@ -10900,20 +10904,39 @@ body .wrap .ai-head-section-title #aiHeadManualRefresh{
 <aside id="krestivaGlobalSearchPanel" class="krestiva-search-panel" aria-label="KRESTIVA AI アプリ内検索">
  <div class="krestiva-search-head"><button type="button" onclick="closeKrestivaSearch()" aria-label="閉じる">×</button><strong>⌕ KRESTIVA AI 検索</strong><span></span></div>
  <div class="krestiva-search-body">
+  <div class="krestiva-search-filters" id="krestivaSearchModeTabs" style="margin-bottom:8px">
+   <button type="button" class="active" id="krestivaAppSearchTab" onclick="setKrestivaSearchMode('app',this)">アプリ内検索</button>
+   <button type="button" id="krestivaGoogleSearchTab" onclick="setKrestivaSearchMode('google',this)">Google検索</button>
+  </div>
+  <section id="krestivaAppSearchMode">
   <div class="krestiva-search-inputrow"><input id="krestivaSearchInput" type="search" enterkeyhint="search" placeholder="選手名・競艇場・レース番号・買い目…" autocomplete="off"><button type="button" onclick="runKrestivaSearch()">検索</button></div>
   <div class="krestiva-search-filters" id="krestivaSearchFilters">
    <button type="button" class="active" data-scope="all" onclick="setKrestivaSearchScope('all',this)">すべて</button><button type="button" data-scope="prediction" onclick="setKrestivaSearchScope('prediction',this)">過去予想</button><button type="button" data-scope="result" onclick="setKrestivaSearchScope('result',this)">レース結果</button><button type="button" data-scope="racer" onclick="setKrestivaSearchScope('racer',this)">選手データ</button><button type="button" data-scope="memo" onclick="setKrestivaSearchScope('memo',this)">買い目メモ</button>
   </div>
   <p class="krestiva-search-hint">保存済み予想・結果照合履歴（直近288件）・端末内の買い目メモを検索します。未保存の過去データや選手名簿全体は検索対象になりません。</p>
   <div id="krestivaSearchStatus" class="krestiva-search-hint">検索したい言葉を入力してください。</div><div id="krestivaSearchResults"></div>
+  </section>
+  <section id="krestivaGoogleSearchMode" style="display:none">
+   <p class="krestiva-search-hint">Googleでウェブ全体を検索します。Googleの仕様上、検索結果は別タブで開きます。</p>
+   <form class="krestiva-search-inputrow" onsubmit="event.preventDefault();runKrestivaGoogleSearch()">
+    <input id="krestivaGoogleSearchInput" type="search" placeholder="ウェブ全体を検索…" enterkeyhint="search" autocomplete="off">
+    <button type="submit">Google検索</button>
+   </form>
+   <p class="krestiva-search-hint">検索結果はGoogleのページで確認できます。KRESTIVA AIにはいつでも戻れます。</p>
+  </section>
  </div>
 </aside>
 <script>
 (function(){
  const venueNames={1:'桐生',2:'戸田',3:'江戸川',4:'平和島',5:'多摩川',6:'浜名湖',7:'蒲郡',8:'常滑',9:'津',10:'三国',11:'びわこ',12:'住之江',13:'尼崎',14:'鳴門',15:'丸亀',16:'児島',17:'宮島',18:'徳山',19:'下関',20:'若松',21:'芦屋',22:'福岡',23:'唐津',24:'大村'};
  let scope='all',items=[];const el=id=>document.getElementById(id);
+ window.hideKrestivaSearchTab=function(){el('krestivaSearchLauncher').style.display='none';el('krestivaSearchRevealTab').style.display='block';try{localStorage.setItem('krestivaSearchTabHidden','1')}catch(_){}};
+ window.showKrestivaSearchTab=function(){el('krestivaSearchLauncher').style.display='flex';el('krestivaSearchRevealTab').style.display='none';try{localStorage.removeItem('krestivaSearchTabHidden')}catch(_){}};
+ window.setKrestivaSearchMode=function(mode,button){const app=mode==='app';el('krestivaAppSearchMode').style.display=app?'block':'none';el('krestivaGoogleSearchMode').style.display=app?'none':'block';el('krestivaAppSearchTab').classList.toggle('active',app);el('krestivaGoogleSearchTab').classList.toggle('active',!app);if(!app)setTimeout(()=>el('krestivaGoogleSearchInput')?.focus(),60)};
+ window.runKrestivaGoogleSearch=function(){const q=String(el('krestivaGoogleSearchInput')?.value||'').trim();if(!q)return;window.open('https://www.google.com/search?q='+encodeURIComponent(q),'_blank','noopener,noreferrer')};
+ try{if(localStorage.getItem('krestivaSearchTabHidden')==='1'){document.addEventListener('DOMContentLoaded',()=>window.hideKrestivaSearchTab(),{once:true});}}catch(_){}
  const norm=v=>String(v??'').normalize('NFKC').toLowerCase().replace(/[\\s　]/g,'');
- function openKrestivaSearch(){el('krestivaGlobalSearchPanel')?.classList.add('open');document.body.classList.add('krestiva-search-open');setTimeout(()=>el('krestivaSearchInput')?.focus(),80)}
+ function openKrestivaSearch(){el('krestivaGlobalSearchPanel')?.classList.add('open');document.body.classList.add('krestiva-search-open');setKrestivaSearchMode('app');setTimeout(()=>el('krestivaSearchInput')?.focus(),80)}
  function closeKrestivaSearch(){el('krestivaGlobalSearchPanel')?.classList.remove('open');document.body.classList.remove('krestiva-search-open')}
  function setKrestivaSearchScope(value,button){scope=value;document.querySelectorAll('#krestivaSearchFilters button').forEach(x=>x.classList.toggle('active',x===button));if(el('krestivaSearchInput')?.value.trim())runKrestivaSearch()}
  function addItem(type,title,detail,body,meta={}){items.push({type,title:String(title||type),detail:String(detail||''),body:String(body||''),...meta})}
