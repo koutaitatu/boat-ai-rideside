@@ -9185,41 +9185,57 @@ html body button.krestiva-search-fab span{display:block!important;color:#fff!imp
 })();
 </script>
 
-<script id="krestiva-search-launcher-root-fix-v1">
+<script id="krestiva-search-launcher-root-fix-v2">
 (function(){
+ var selector='button.krestiva-search-fab';
  function mountSearchLauncher(){
-  var btn=document.querySelector('button.krestiva-search-fab');
+  if(!document.body)return;
+  var btn=document.querySelector(selector);
   if(!btn){
    btn=document.createElement('button');
    btn.type='button';btn.className='krestiva-search-fab';
    btn.setAttribute('aria-label','アプリ内検索を開く');
    btn.innerHTML='<span aria-hidden="true">⌕</span><span>検索</span>';
-   btn.addEventListener('click',function(){if(typeof window.openKrestivaSearch==='function')window.openKrestivaSearch();});
+   btn.addEventListener('click',function(){
+    if(typeof window.openKrestivaSearch==='function')window.openKrestivaSearch();
+    else {var panel=document.getElementById('krestivaGlobalSearchPanel');if(panel)panel.classList.add('open');}
+   });
   }
-  /* Move the launcher out of dashboard wrappers and their stacking/overflow contexts. */
-  if(btn.parentNode!==document.documentElement)document.documentElement.appendChild(btn);
+  /* Keep the launcher as a direct BODY child, outside app wrappers and clipping contexts. */
+  if(btn.parentNode!==document.body)document.body.appendChild(btn);
   var styles={
    position:'fixed',left:'0px',right:'auto',top:'55vh',bottom:'auto',
-   width:'48px',minWidth:'48px',maxWidth:'48px',height:'72px',
+   width:'52px',minWidth:'52px',maxWidth:'52px',height:'76px',
    margin:'0',padding:'6px 4px',boxSizing:'border-box',
    display:'flex',visibility:'visible',opacity:'1',pointerEvents:'auto',
    transform:'translateY(-50%)',zIndex:'2147483647',
-   flexDirection:'column',alignItems:'center',justifyContent:'center',gap:'3px',
-   border:'1px solid #7eafff',borderLeft:'0',borderRadius:'0 15px 15px 0',
-   background:'#245bd6',color:'#fff',boxShadow:'0 3px 12px #0006',
-   fontSize:'11px',fontWeight:'800',lineHeight:'1.2',
+   flexDirection:'column',alignItems:'center',justifyContent:'center',gap:'4px',
+   border:'1px solid #9fc0ff',borderLeft:'0',borderRadius:'0 15px 15px 0',
+   background:'#173d83',color:'#fff',boxShadow:'0 3px 14px #0008',
+   fontSize:'12px',fontWeight:'900',lineHeight:'1.2',
    touchAction:'manipulation',cursor:'pointer'
   };
-  Object.keys(styles).forEach(function(k){btn.style.setProperty(k.replace(/[A-Z]/g,function(m){return '-'+m.toLowerCase()}),styles[k],'important')});
+  Object.keys(styles).forEach(function(k){
+   btn.style.setProperty(k.replace(/[A-Z]/g,function(m){return '-'+m.toLowerCase()}),styles[k],'important');
+  });
   Array.prototype.forEach.call(btn.children,function(child){
    child.style.setProperty('display','block','important');
    child.style.setProperty('color','#fff','important');
-   child.style.setProperty('font-size','11px','important');
+   child.style.setProperty('font-size','12px','important');
    child.style.setProperty('line-height','1.2','important');
    child.style.setProperty('white-space','nowrap','important');
   });
  }
- if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',mountSearchLauncher,{once:true});
- else mountSearchLauncher();
+ function start(){
+  mountSearchLauncher();
+  [300,1000,2500].forEach(function(ms){setTimeout(mountSearchLauncher,ms)});
+  if(document.body&&!window.__krestivaSearchMountObserver){
+   window.__krestivaSearchMountObserver=new MutationObserver(function(){mountSearchLauncher()});
+   window.__krestivaSearchMountObserver.observe(document.body,{childList:true,subtree:true});
+  }
+ }
+ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',start,{once:true});
+ else start();
+ window.addEventListener('pageshow',start);
 })();
 </script>
