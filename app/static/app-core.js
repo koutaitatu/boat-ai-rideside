@@ -6139,8 +6139,8 @@ function renderCourseShadowComparisonCards(data,duel,date){
  const focusedDailyCard='<section style="border:1px solid #15803d;border-radius:15px;padding:14px;background:#f0fdf4;min-width:0;box-sizing:border-box"><div style="font-weight:850;color:#15803d;font-size:17px;line-height:1.4;margin-bottom:6px">改善実験AI｜6点分散型</div><div style="font-size:11px;color:#475569;margin-bottom:9px">緑｜実験AIの上位2頭から各3点。両方の頭候補をカバー</div><div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px">'+metric('6点・3連単的中',pct(focusedDaily.six_ticket_hit_rate),String(focusedDaily.six_ticket_hits||0)+'件')+metric('対象レース',String(focusedDaily.races??dailyN)+'レース')+metric('1位頭が勝った時',pct(focusedDaily.head1_conditional_six_hit_rate),String(focusedDaily.head1_six_hits||0)+'/'+String(focusedDaily.head1_wins||0)+'件')+metric('2位頭が勝った時',pct(focusedDaily.head2_conditional_six_hit_rate),String(focusedDaily.head2_six_hits||0)+'/'+String(focusedDaily.head2_wins||0)+'件')+'</div></section>';
  const official=duel?.ticket_simulation||{}, odds=duel?.odds_simulation||{};
  const sampleN=Number(official.evaluated_races||0);
- const modelCard=(label,color,bg,v,sub)=>'<section style="border:1px solid '+color+';border-radius:14px;padding:11px;background:'+bg+';min-width:0"><div style="font-weight:800;color:'+color+';font-size:14px;margin-bottom:8px">'+label+'</div><div style="font-size:11px;color:#64748b;margin-bottom:7px">'+sub+'</div><div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px">'+metric('的中',String(v?.hits||0)+'/'+sampleN,pct(v?.hit_rate))+metric('回収率',pct(v?.roi))+metric('収支',signedYen(v?.net))+metric('トリガミ',String(v?.torigami||0)+'件',pct(v?.torigami_rate))+'</div></section>';
- let html='<section style="border:2px solid #16a34a;border-radius:17px;padding:12px;background:linear-gradient(145deg,#f0fdf4,#fff);margin:10px 0 14px"><div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px"><div><div style="font-size:19px;font-weight:900;color:#0f172a">📸 スクショおすすめ｜3モデル比較</div><div style="font-size:12px;color:#475569">このカード全体が比較結果の保存ポイントです</div></div><span style="background:#dcfce7;color:#166534;padding:5px 9px;border-radius:99px;font-size:11px;font-weight:800">保存推奨</span></div><div style="font-size:14px;font-weight:800;color:#0f172a!important;margin:0 0 8px">累計・公式払戻シミュレーション｜'+sampleN+'レース</div><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:8px">'+modelCard('現行AI','#2563eb','#eff6ff',official.current,'青｜28点')+modelCard('実験AI','#7c3aed','#f5f3ff',official.course_model,'紫｜28点')+modelCard('改善実験AI','#15803d','#f0fdf4',official.focused_model,'緑｜上位2頭から各3点')+'</div><div style="font-size:11px;color:#64748b;margin-top:9px">※全期間の理論シミュレーション。実購入成績ではありません。</div></section>';
+ const modelCard=(label,color,bg,v,sub)=>'<section style="border:1px solid '+color+';border-radius:14px;padding:11px;background:'+bg+';min-width:0"><div style="font-weight:800;color:'+color+';font-size:14px;margin-bottom:8px">'+label+'</div><div style="font-size:11px;color:#64748b;margin-bottom:7px">'+sub+'</div><div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px">'+metric('的中',sampleN?String(v?.hits||0)+'/'+sampleN:'未集計',sampleN?pct(v?.hit_rate):'公式払戻データ待ち')+metric('回収率',pct(v?.roi))+metric('購入総額',yen(v?.stake))+metric('払戻総額',yen(v?.payout))+metric('収支',signedYen(v?.net))+metric('トリガミ',String(v?.torigami||0)+'件',pct(v?.torigami_rate))+'</div></section>';
+ let html='<section style="border:2px solid #16a34a;border-radius:17px;padding:12px;background:linear-gradient(145deg,#f0fdf4,#fff);margin:10px 0 14px"><div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px"><div><div style="font-size:19px;font-weight:900;color:#0f172a">📸 スクショおすすめ｜3モデル比較</div><div style="font-size:12px;color:#475569">このカード全体が比較結果の保存ポイントです</div></div><span style="background:#dcfce7;color:#166534;padding:5px 9px;border-radius:99px;font-size:11px;font-weight:800">保存推奨</span></div><div style="font-size:14px;font-weight:800;color:#0f172a!important;margin:0 0 8px">累計・公式払戻シミュレーション｜'+sampleN+'レース</div><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:8px">'+modelCard('現行AI','#2563eb','#eff6ff',official.current,'青｜28点')+modelCard('実験AI','#7c3aed','#f5f3ff',official.course_model,'紫｜28点')+modelCard('改善実験AI','#15803d','#f0fdf4',official.focused_model,'緑｜上位2頭から各3点')+'</div><div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px"><button id="savedPayoutBackfillButton" type="button" onclick="startSavedPayoutBackfill()" style="border:0;border-radius:10px;background:#175cd3;color:#fff;padding:11px 14px;font-weight:800">公式払戻データを一括補完（直近30日）</button><span style="font-size:11px;color:#475569">対象日ごとに結果・3連単払戻を再取得します。</span></div><div style="font-size:11px;color:#64748b;margin-top:9px">※各レース5,000円の理論配分。実購入成績ではありません。払戻未取得レースは集計対象外です。</div></section>';
  const oddsN=Number(odds.evaluated_races||0);
  if(!oddsN){
   html+='<section style="border:1px solid #f87171;border-radius:13px;background:#fff1f2;padding:12px;margin:10px 0"><div style="font-weight:900;color:#b91c1c">⚠ 締切前オッズ比較｜データ不足</div><div style="font-size:13px;color:#7f1d1d;margin-top:5px">比較対象 '+oddsN+'レース｜T-5分 '+Number(odds.used_t5||0)+'件／T-10分 '+Number(odds.used_t10||0)+'件</div><div style="font-size:12px;color:#7f1d1d;margin-top:4px">この欄はオッズ保存が始まるまでスクショ対象外です。</div></section>';
@@ -6150,6 +6150,39 @@ function renderCourseShadowComparisonCards(data,duel,date){
  html+='<section style="border:2px solid #60a5fa;border-radius:16px;padding:12px;background:#eff6ff;margin:10px 0"><div style="font-size:18px;font-weight:900;color:#1d4ed8;margin-bottom:4px">📅 選択日レポート｜'+date+'</div><div style="font-size:12px;color:#475569;margin-bottom:9px">この日だけの比較結果。累計成績とは別集計です。</div><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:12px;align-items:stretch">'+dailyCard('現行AI','#2563eb','#eff6ff',current)+dailyCard('実験AI','#7c3aed','#f5f3ff',experimental)+focusedDailyCard+'</div><div style="margin-top:9px;font-size:12px;color:#475569">保存予想・結果評価 '+Number(data.evaluated_races||0)+'件／同条件比較 '+dailyN+'件／履歴不足除外 '+Number(data.excluded_missing_historical_course_data||0)+'件</div></section>';
  html+='<div style="text-align:center;color:#64748b;font-size:11px;margin:8px 0">詳細な順位変動・不足原因は下の「詳細データ」を確認してください。</div>';
  host.innerHTML=html;
+}
+async function startSavedPayoutBackfill(){
+ const visual=document.getElementById('courseShadowComparisonVisual');
+ const button=document.getElementById('savedPayoutBackfillButton');
+ if(button){button.disabled=true;button.textContent='払戻データを補完中…';}
+ if(visual)visual.insertAdjacentHTML('afterbegin','<div id="savedPayoutBackfillStatus" role="status" style="padding:12px;margin:8px 0;border:1px solid #93c5fd;border-radius:12px;background:#eff6ff;color:#1d4ed8;font-weight:700">保存済み予想の日付を確認しています…</div>');
+ const statusEl=()=>document.getElementById('savedPayoutBackfillStatus');
+ try{
+  const started=await fetch('/api/results/backfill-saved-payouts',{method:'POST',cache:'no-store'});
+  const startData=await started.json();
+  if(!started.ok)throw new Error(startData.detail||'払戻補完を開始できませんでした');
+  const poll=async()=>{
+   const response=await fetch('/api/results/backfill-saved-payouts/status',{cache:'no-store'});
+   const data=await response.json();
+   if(!response.ok)throw new Error(data.detail||'進捗を取得できません');
+   const el=statusEl();
+   if(el){
+    const progress=Number(data.dates_total||0)?Math.round(Number(data.dates_done||0)/Number(data.dates_total)*100):0;
+    el.textContent=data.running
+     ?'払戻補完中 '+progress+'%｜日付 '+Number(data.dates_done||0)+'/'+Number(data.dates_total||0)+'｜処理日 '+(data.current_date||'準備中')+'｜保存 '+Number(data.saved_races||0)+'レース'
+     :'払戻補完完了｜処理日 '+Number(data.dates_done||0)+'/'+Number(data.dates_total||0)+'｜結果保存 '+Number(data.saved_races||0)+'レース｜予想照合 '+Number(data.evaluated_predictions||0)+'レース｜エラー '+(data.errors||[]).length+'件'+(data.error?'｜'+data.error:'');
+   }
+   if(data.running){window.setTimeout(poll,2500);return;}
+   if(button){button.disabled=false;button.textContent='公式払戻データを再補完';}
+   if(data.error)throw new Error(data.error);
+   await loadCourseShadowComparison();
+  };
+  await poll();
+ }catch(error){
+  const el=statusEl();
+  if(el)el.textContent='払戻補完エラー：'+(error?.message||String(error));
+  if(button){button.disabled=false;button.textContent='公式払戻データを再試行';}
+ }
 }
 async function loadCourseShadowComparison(){
  const el=document.getElementById('courseShadowComparison');
