@@ -3744,10 +3744,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                             diag["insufficient_ticket_odds"] += 1
                             result["odds_simulation"]["excluded_missing_odds"] += 1
                         else:
-                            focused_tickets = sorted(
-                                course_tickets,
-                                key=lambda ticket: tuple(course_order.index(int(part)) for part in ticket.split("-"))
-                            )[:6]
+                            focused_tickets = select_balanced_six(course_order)
                             odds_sim_rows.append((current_tickets, course_tickets, focused_tickets, "-".join(map(str, actual[:3])), snapshot["odds"], snapshot["target"]))
                     except (TypeError, ValueError, KeyError, json.JSONDecodeError):
                         result["odds_simulation"]["excluded_missing_odds"] += 1
