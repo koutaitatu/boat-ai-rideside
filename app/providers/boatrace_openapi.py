@@ -1478,6 +1478,25 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 status["job_state"] = "completed"
             elif job["state"] == "failed":
                 status["job_state"] = "failed"
+            # Rebuild progress from durable per-day records after a process restart.
+            # Existing records are intentionally skipped by the importer, so they count.
+            try:
+                job_end = datetime.strptime(job["end_date"], "%Y%m%d").date()
+                job_start = job_end - timedelta(days=job["days"] - 1)
+                with self._db_connect() as db:
+                    persisted = db.execute(
+                        "SELECT COUNT(*) FROM official_k_files WHERE file_date BETWEEN ? AND ?",
+                        (job_start.strftime("%Y%m%d"), job_end.strftime("%Y%m%d"))
+                    ).fetchone()
+                persisted_processed = min(job["days"], int(persisted[0] or 0))
+                status["processed"] = max(int(status.get("processed") or 0), persisted_processed)
+                status["total"] = job["days"]
+                status["progress_percent"] = min(100, round(status["processed"] / job["days"] * 100)) if job["days"] else 0
+                status["remaining_days"] = max(0, job["days"] - status["processed"])
+                status["progress_range_start"] = job_start.strftime("%Y%m%d")
+                status["progress_range_end"] = job_end.strftime("%Y%m%d")
+            except Exception as exc:
+                logger.warning("OFFICIAL_K_IMPORT_PROGRESS_REBUILD_FAILED error=%s", str(exc)[:180])
 
         status["storage_enabled"] = self._db_available
         status["storage_backend"] = self._db_backend if self._db_available else "unavailable"
