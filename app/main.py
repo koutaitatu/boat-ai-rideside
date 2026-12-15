@@ -5002,6 +5002,16 @@ def scenario_evaluation_summary(date: str | None = Query(default=None, pattern=r
     return provider.get_scenario_performance(date)
 
 
+@app.get("/api/scenario-evaluation/conditions")
+def scenario_evaluation_conditions(date: str | None = Query(default=None, pattern=r"^\\d{8}$")):
+    if date:
+        try:
+            datetime.strptime(date, "%Y%m%d")
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail="日付はYYYYMMDD形式で指定してください。") from exc
+    return provider.get_scenario_condition_analysis(date)
+
+
 @app.get("/api/scenario-evaluation/pending")
 def scenario_evaluation_pending(date: str | None = Query(default=None, pattern=r"^\\d{8}$")):
     if date:
