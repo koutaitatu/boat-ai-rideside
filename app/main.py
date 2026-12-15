@@ -4810,6 +4810,8 @@ def get_safari_imported_odds(
         "available": True,
         "live_fetched_at": selected_snapshot.get("live_fetched_at") or (selected_snapshot.get("fetched_at") if selected_snapshot.get("odds_phase") != "closing" else None),
         "closing_fetched_at": (selected_snapshot.get("closing_fetched_at") or selected_snapshot.get("fetched_at")) if has_closing_snapshot else None,
+        "live_all_odds": live_odds,
+        "closing_all_odds": closing_odds,
         "venue": f"{stadium_no:02d}",
         "race_no": race_no,
         "date": selected_date,
