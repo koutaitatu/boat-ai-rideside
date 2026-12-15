@@ -2714,12 +2714,12 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
 
 
     async def refresh_boaters_results(self, limit: int = 50, race_date: str | None = None):
-        """Fetch saved prediction results from BOATERS and evaluate available races."""
+        """Fetch saved prediction results with bounded concurrency and cached daily feeds."""
         if not self._db_available:
             return {"fetched": 0, "evaluated": 0, "source": "BOATERS", "error": "database_unavailable"}
         max_refresh = max(1, min(int(limit), 200))
         if race_date is not None:
-            if not re.fullmatch(r"^\d{8}$", str(race_date)):
+            if not re.fullmatch(r"\\d{8}", str(race_date)):
                 raise ValueError("日付はYYYYMMDD形式で指定してください。")
             datetime.strptime(str(race_date), "%Y%m%d")
         query = """
@@ -2737,7 +2737,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         with self._db_connect() as db:
             rows = db.execute(query, params).fetchall()
 
-        fetched = evaluated = attempted = 0
+        fetched = evaluated = attempted = processed = 0
         diagnostics = {"attempted": 0, "result_not_published": 0, "result_pages_ok": 0,
                        "orders_parsed": 0, "http_errors": 0, "missing_slug": 0,
                        "skipped_in_progress": 0, "evaluated": 0,
@@ -2755,131 +2755,151 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                                                "updated_at": datetime.now(ZoneInfo("Asia/Tokyo")).isoformat()}
         errors = []
         today = datetime.now(ZoneInfo("Asia/Tokyo")).strftime("%Y%m%d")
+        date_keys = sorted({str(row[0]) for row in rows if str(row[0]) <= today})
         progress_cache = {}
-        results_payload_cache = {}
+        if today in date_keys:
+            try:
+                progress_cache[today] = await self._load_official_race_progress(today)
+            except (httpx.HTTPError, ValueError, TypeError):
+                progress_cache[today] = {}
+
+        # Load each daily result feed once before processing races. This avoids
+        # duplicate concurrent downloads for the same date.
+        async def load_daily_payload(date_text):
+            try:
+                return await self._load_results_payload(date_text)
+            except Exception as feed_exc:
+                logger.warning("RESULT_FEED_UNAVAILABLE date=%s error=%s",
+                               date_text, type(feed_exc).__name__)
+                return {}
+        payload_values = await asyncio.gather(*(load_daily_payload(key) for key in date_keys))
+        results_payload_cache = dict(zip(date_keys, payload_values))
+
+        semaphore = asyncio.Semaphore(5)
+        attempt_lock = asyncio.Lock()
+        progress_lock = asyncio.Lock()
         async with httpx.AsyncClient(timeout=15.0, follow_redirects=True,
+                                     limits=httpx.Limits(max_connections=10, max_keepalive_connections=5),
                                      headers={"User-Agent": "Mozilla/5.0 (compatible; BOATAI/1.0)"}) as client:
-            for row_index, (race_date, venue_code, race_no) in enumerate(rows, start=1):
-                self._boaters_result_refresh_status.update({
-                    "processed": row_index,
-                    "total": len(rows),
-                    "current_race": f"{race_date}-{venue_code}-{race_no}R",
-                    "progress_percent": int(row_index / max(1, len(rows)) * 100),
-                    "updated_at": datetime.now(ZoneInfo("Asia/Tokyo")).isoformat(),
-                })
-                if attempted >= max_refresh:
-                    break
-                try:
-                    date_text = str(race_date)
-                    if date_text > today:
-                        continue
-                    if date_text == today:
-                        if date_text not in progress_cache:
-                            try:
-                                progress_cache[date_text] = await self._load_official_race_progress(date_text)
-                            except (httpx.HTTPError, ValueError, TypeError):
-                                progress_cache[date_text] = {}
-                        venue_progress = progress_cache[date_text].get(str(venue_code))
-                        if venue_progress:
-                            current_race = int(venue_progress["current_race"])
-                            progress = venue_progress.get("progress")
-                            if int(race_no) > current_race or (
-                                int(race_no) == current_race and progress in ("発売開始前", "発売中", "レース中")
-                            ):
-                                diagnostics["skipped_in_progress"] += 1
-                                if len(in_progress_samples) < 20:
-                                    in_progress_samples.append(f"{date_text}-{venue_code}-{race_no}R")
-                                continue
-                    # First use the maintained daily results JSON feed. This avoids
-                    # the BOATERS HTML page, which may return HTTP 403 to server requests.
-                    # It is cached once per date and only accepted when a valid finish order exists.
-                    if date_text not in results_payload_cache:
-                        try:
-                            results_payload_cache[date_text] = await self._load_results_payload(date_text)
-                        except Exception as feed_exc:
-                            logger.warning("RESULT_FEED_UNAVAILABLE date=%s error=%s",
-                                           date_text, type(feed_exc).__name__)
-                            results_payload_cache[date_text] = {}
-                    stadium_data = (
-                        ((results_payload_cache[date_text].get("programs") or {}).get("stadiums") or {})
-                        .get(str(int(venue_code))) or {}
-                    )
-                    race_data = (stadium_data.get("races") or {}).get(str(int(race_no))) or {}
-                    feed_result = race_data.get("result") if isinstance(race_data, dict) else None
-                    feed_order = self._extract_actual_order(feed_result)
-                    if not feed_order or len(feed_order) < 3:
-                        diagnostics["result_feed_missing"] += 1
-                    if feed_order and len(feed_order) >= 3:
+            async def process_row(row):
+                nonlocal fetched, evaluated, attempted, processed
+                race_date_value, venue_code, race_no = row
+                date_text = str(race_date_value)
+                race_label = f"{date_text}-{venue_code}-{race_no}R"
+                async with semaphore:
+                    try:
+                        if date_text > today:
+                            return
+                        if date_text == today:
+                            venue_progress = progress_cache.get(date_text, {}).get(str(venue_code))
+                            if venue_progress:
+                                current_race = int(venue_progress["current_race"])
+                                progress = venue_progress.get("progress")
+                                if int(race_no) > current_race or (
+                                    int(race_no) == current_race and progress in ("発売開始前", "発売中", "レース中")
+                                ):
+                                    diagnostics["skipped_in_progress"] += 1
+                                    if len(in_progress_samples) < 20:
+                                        in_progress_samples.append(race_label)
+                                    return
+
+                        payload = results_payload_cache.get(date_text) or {}
+                        stadium_data = (((payload.get("programs") or {}).get("stadiums") or {})
+                                        .get(str(int(venue_code))) or {})
+                        race_data = (stadium_data.get("races") or {}).get(str(int(race_no))) or {}
+                        feed_result = race_data.get("result") if isinstance(race_data, dict) else None
+                        feed_order = self._extract_actual_order(feed_result)
+                        if not feed_order or len(feed_order) < 3:
+                            diagnostics["result_feed_missing"] += 1
+                        if feed_order and len(feed_order) >= 3:
+                            result_data = {
+                                **feed_result,
+                                "source": "Boatrace Open API result feed",
+                                "source_url": f"https://boatraceopenapi.github.io/api/v1/{date_text[:4]}/{date_text}.json",
+                            }
+                            diagnostics["result_feed_pages_ok"] += 1
+                            diagnostics["result_feed_orders_parsed"] += 1
+                            if self._save_race_result(date_text, str(venue_code), int(race_no), result_data):
+                                fetched += 1
+                                evaluated += 1
+                                diagnostics["evaluated"] = evaluated
+                                self._boaters_result_refresh_status.update({"fetched": fetched, "evaluated": evaluated})
+                            return
+
+                        async with attempt_lock:
+                            if attempted >= max_refresh:
+                                return
+                            attempted += 1
+                            diagnostics["attempted"] = attempted
+
+                        slug = BOATERS_SLUGS.get(int(venue_code))
+                        if not slug:
+                            diagnostics["missing_slug"] += 1
+                            if len(missing_slug_samples) < 20:
+                                missing_slug_samples.append(race_label)
+                            return
+                        if len(date_text) != 8:
+                            return
+                        url = f"https://boaters-boatrace.com/race/{slug}/{date_text[:4]}-{date_text[4:6]}-{date_text[6:]}/{int(race_no)}R/race-result"
+                        response = await client.get(url)
+                        if response.status_code == 404:
+                            diagnostics["result_not_published"] += 1
+                            if len(not_published_samples) < 20:
+                                not_published_samples.append(race_label)
+                            return
+                        response.raise_for_status()
+                        diagnostics["result_pages_ok"] += 1
+                        parser = _BoatersTableParser()
+                        parser.feed(response.text)
+                        order = parser.finish_order()
+                        if not order:
+                            diagnostics["parse_empty"] = diagnostics.get("parse_empty", 0) + 1
+                            if len(error_samples) < 8:
+                                error_samples.append({"race": race_label,
+                                                      "reason": "result_page_loaded_but_finish_order_not_found",
+                                                      "table_rows": parser.rows[:8]})
+                            return
                         result_data = {
-                            **feed_result,
-                            "source": "Boatrace Open API result feed",
-                            "source_url": f"https://boatraceopenapi.github.io/api/v1/{date_text[:4]}/{date_text}.json",
+                            "racers": {
+                                str(lane): {"entry_number": lane, "place_number": rank}
+                                for rank, lane in enumerate(order, start=1)
+                            },
+                            "source": "BOATERS",
+                            "source_url": url,
                         }
-                        diagnostics["result_feed_pages_ok"] = diagnostics.get("result_feed_pages_ok", 0) + 1
-                        diagnostics["result_feed_orders_parsed"] = diagnostics.get("result_feed_orders_parsed", 0) + 1
+                        diagnostics["orders_parsed"] += 1
                         if self._save_race_result(date_text, str(venue_code), int(race_no), result_data):
                             fetched += 1
-                            evaluated += 1
-                            diagnostics["evaluated"] = evaluated
-                            self._boaters_result_refresh_status.update({"fetched": fetched, "evaluated": evaluated})
-                        continue
-                    attempted += 1
-                    diagnostics["attempted"] = attempted
-                    slug = BOATERS_SLUGS.get(int(venue_code))
-                    if not slug:
-                        diagnostics["missing_slug"] += 1
-                        if len(missing_slug_samples) < 20:
-                            missing_slug_samples.append(f"{date_text}-{venue_code}-{race_no}R")
-                        continue
-                    if len(date_text) != 8:
-                        continue
-                    url = f"https://boaters-boatrace.com/race/{slug}/{date_text[:4]}-{date_text[4:6]}-{date_text[6:]}/{int(race_no)}R/race-result"
-                    response = await client.get(url)
-                    if response.status_code == 404:
-                        diagnostics["result_not_published"] += 1
-                        if len(not_published_samples) < 20:
-                            not_published_samples.append(f"{date_text}-{venue_code}-{race_no}R")
-                        continue
-                    response.raise_for_status()
-                    diagnostics["result_pages_ok"] += 1
-                    parser = _BoatersTableParser()
-                    parser.feed(response.text)
-                    order = parser.finish_order()
-                    if not order:
-                        diagnostics["parse_empty"] += 1
-                        if len(error_samples) < 8:
-                            error_samples.append({"race": f"{date_text}-{venue_code}-{race_no}R",
-                                                  "reason": "result_page_loaded_but_finish_order_not_found",
-                                                  "table_rows": parser.rows[:8]})
-                        continue
-                    result_data = {
-                        "racers": {
-                            str(lane): {"entry_number": lane, "place_number": rank}
-                            for rank, lane in enumerate(order, start=1)
-                        },
-                        "source": "BOATERS",
-                        "source_url": url,
-                    }
-                    diagnostics["orders_parsed"] += 1
-                    if self._save_race_result(date_text, str(venue_code), int(race_no), result_data):
-                        fetched += 1
-                        self._boaters_result_refresh_status["fetched"] = fetched
-                        if self._evaluate_saved_prediction(date_text, str(venue_code), int(race_no), result_data):
-                            evaluated += 1
-                            diagnostics["evaluated"] = evaluated
-                            self._boaters_result_refresh_status["evaluated"] = evaluated
-                except httpx.HTTPStatusError as exc:
-                    diagnostics["http_errors"] += 1
-                    detail = f"{date_text}-{venue_code}-{race_no}R: HTTP {exc.response.status_code}"
-                    errors.append(detail)
-                    if len(http_error_samples) < 20:
-                        http_error_samples.append(detail)
-                except (httpx.HTTPError, ValueError, TypeError) as exc:
-                    diagnostics["http_errors"] += 1
-                    detail = f"{date_text}-{venue_code}-{race_no}R: {type(exc).__name__}"
-                    errors.append(detail)
-                    if len(http_error_samples) < 20:
-                        http_error_samples.append(detail)
+                            self._boaters_result_refresh_status["fetched"] = fetched
+                            if self._evaluate_saved_prediction(date_text, str(venue_code), int(race_no), result_data):
+                                evaluated += 1
+                                diagnostics["evaluated"] = evaluated
+                                self._boaters_result_refresh_status["evaluated"] = evaluated
+                    except httpx.HTTPStatusError as exc:
+                        diagnostics["http_errors"] += 1
+                        detail = f"{race_label}: HTTP {exc.response.status_code}"
+                        errors.append(detail)
+                        if len(http_error_samples) < 20:
+                            http_error_samples.append(detail)
+                    except (httpx.HTTPError, ValueError, TypeError) as exc:
+                        diagnostics["http_errors"] += 1
+                        detail = f"{race_label}: {type(exc).__name__}"
+                        errors.append(detail)
+                        if len(http_error_samples) < 20:
+                            http_error_samples.append(detail)
+                    finally:
+                        async with progress_lock:
+                            processed += 1
+                            self._boaters_result_refresh_status.update({
+                                "processed": processed,
+                                "total": len(rows),
+                                "current_race": race_label,
+                                "progress_percent": int(processed / max(1, len(rows)) * 100),
+                                "updated_at": datetime.now(ZoneInfo("Asia/Tokyo")).isoformat(),
+                            })
+
+            await asyncio.gather(*(process_row(row) for row in rows))
+
         result = {"fetched": fetched, "evaluated": evaluated, "source": "BOATERS",
                   "diagnostics": diagnostics, "errors": errors[:10], "parse_samples": error_samples,
                   "not_published_samples": not_published_samples,
@@ -2887,6 +2907,8 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                   "http_error_samples": http_error_samples,
                   "missing_slug_samples": missing_slug_samples}
         self._boaters_result_refresh_status = {"running": False, "date": race_date, **result,
+                                               "processed": processed, "total": len(rows),
+                                               "progress_percent": 100,
                                                "updated_at": datetime.now(ZoneInfo("Asia/Tokyo")).isoformat()}
         return result
 
