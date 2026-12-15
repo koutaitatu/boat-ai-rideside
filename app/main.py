@@ -1915,9 +1915,17 @@ def analyze(req: AnalyzeRequest):
     sashi_probability = float(sashi_event.get("probability")) if sashi_event and sashi_event.get("probability") is not None else None
     sashi_venue_average = float(sashi_event.get("venue_average")) if sashi_event and sashi_event.get("venue_average") is not None else None
     sashi_escape_probability = boaters_escape_probability
+    # Only surface the BOATERS sashi ticket set when boat 2 is actually
+    # among the selected heads and is independently ranked in the AI top two.
+    # The BOATERS rate is a supporting scenario signal, not a global score boost.
+    sashi_ai_head_candidate = bool(
+        2 in req.heads
+        and ranking_position.get(2) is not None
+        and ranking_position.get(2) <= 2
+    )
     sashi_candidate = bool(
-        sashi_boat == 2 and sashi_probability is not None
-        and (sashi_escape_probability is None or sashi_probability >= sashi_escape_probability)
+        sashi_ai_head_candidate
+        and sashi_boat == 2 and sashi_probability is not None
         and (sashi_venue_average is None or sashi_probability >= sashi_venue_average)
     )
     sashi_strong_margin = bool(
@@ -1959,6 +1967,7 @@ def analyze(req: AnalyzeRequest):
             sashi_combined = round(combined_odds({row["ticket"]: row["odds"] for row in sashi_top_six}), 4)
     sashi_scenario = {
         "candidate": sashi_candidate,
+        "ai_head_candidate": sashi_ai_head_candidate,
         "boat": sashi_boat,
         "probability": sashi_probability,
         "venue_average": sashi_venue_average,
