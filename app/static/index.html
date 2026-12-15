@@ -3278,6 +3278,17 @@ html body #racerProfileModal .racer-profile-source {
 
 
 
+/* Google Programmable Search Engine embedded results */
+#krestivaGoogleEmbeddedSearch{width:100%;min-height:180px;overflow:visible;background:#f5f6f9;color:#172033}
+#krestivaGoogleEmbeddedSearch .gsc-control-cse{padding:0!important;border:0!important;background:transparent!important;font-family:inherit!important}
+#krestivaGoogleEmbeddedSearch .gsc-control-cse .gsc-table-result{font-family:inherit!important}
+#krestivaGoogleEmbeddedSearch .gsc-result{border-bottom:1px solid #dbe3ed!important;padding:12px 4px!important}
+#krestivaGoogleEmbeddedSearch .gs-title,#krestivaGoogleEmbeddedSearch .gs-title *{color:#2457ce!important;font-size:16px!important;line-height:1.4!important}
+#krestivaGoogleEmbeddedSearch .gs-snippet{color:#475569!important;font-size:13px!important;line-height:1.55!important}
+#krestivaGoogleEmbeddedSearch .gsc-input-box{border-radius:10px!important;min-height:42px!important}
+#krestivaGoogleEmbeddedSearch .gsc-search-button-v2{border-radius:10px!important;background:#285bd4!important;border-color:#285bd4!important;padding:10px 14px!important}
+#krestivaGoogleEmbeddedSearch .gsc-webResult.gsc-result{border-color:#dbe3ed!important}
+#krestivaGoogleEmbeddedSearch .gsc-results-wrapper-overlay{position:static!important;width:100%!important;height:auto!important;max-height:none!important;box-shadow:none!important}
 /* Keep the edge launcher clear of the home navigation and hide it while search is open. */
 #krestivaSearchFixedButton{top:78vh!important;z-index:9000!important}
 body.krestiva-search-open #krestivaSearchFixedButton{display:none!important;visibility:hidden!important;pointer-events:none!important}
@@ -10918,12 +10929,10 @@ body .wrap .ai-head-section-title #aiHeadManualRefresh{
   <div id="krestivaSearchStatus" class="krestiva-search-hint">検索したい言葉を入力してください。</div><div id="krestivaSearchResults"></div>
   </section>
   <section id="krestivaGoogleSearchMode" style="display:none">
-   <p class="krestiva-search-hint">Googleでウェブ全体を検索します。Googleの仕様上、検索結果は別タブで開きます。</p>
-   <form class="krestiva-search-inputrow" onsubmit="event.preventDefault();runKrestivaGoogleSearch()">
-    <input id="krestivaGoogleSearchInput" type="search" placeholder="ウェブ全体を検索…" enterkeyhint="search" autocomplete="off">
-    <button type="submit">Google検索</button>
-   </form>
-   <p class="krestiva-search-hint">検索結果はGoogleのページで確認できます。KRESTIVA AIにはいつでも戻れます。</p>
+   <p class="krestiva-search-hint">Googleの検索結果をこの画面内に表示します。結果をタップすると元のウェブページを開けます。</p>
+   <div id="krestivaGoogleEmbeddedSearch" class="krestiva-google-embedded">
+    <div class="gcse-search"></div>
+   </div>
   </section>
  </div>
 </aside>
@@ -10934,7 +10943,7 @@ body .wrap .ai-head-section-title #aiHeadManualRefresh{
  window.hideKrestivaSearchTab=function(){el('krestivaSearchLauncher').style.display='none';el('krestivaSearchRevealTab').style.display='block';try{localStorage.setItem('krestivaSearchTabHidden','1')}catch(_){}};
  window.showKrestivaSearchTab=function(){el('krestivaSearchLauncher').style.display='flex';el('krestivaSearchRevealTab').style.display='none';try{localStorage.removeItem('krestivaSearchTabHidden')}catch(_){}};
  window.setKrestivaSearchMode=function(mode,button){const app=mode==='app';el('krestivaAppSearchMode').style.display=app?'block':'none';el('krestivaGoogleSearchMode').style.display=app?'none':'block';el('krestivaAppSearchTab').classList.toggle('active',app);el('krestivaGoogleSearchTab').classList.toggle('active',!app);if(!app)setTimeout(()=>el('krestivaGoogleSearchInput')?.focus(),60)};
- window.runKrestivaGoogleSearch=function(){const q=String(el('krestivaGoogleSearchInput')?.value||'').trim();if(!q)return;window.open('https://www.google.com/search?q='+encodeURIComponent(q),'_blank','noopener,noreferrer')};
+ window.runKrestivaGoogleSearch=function(){const input=document.querySelector('#krestivaGoogleEmbeddedSearch input.gsc-input');const button=document.querySelector('#krestivaGoogleEmbeddedSearch button.gsc-search-button');if(input){input.focus();if(button)button.click();}};
  try{if(localStorage.getItem('krestivaSearchTabHidden')==='1'){document.addEventListener('DOMContentLoaded',()=>window.hideKrestivaSearchTab(),{once:true});}}catch(_){}
  const norm=v=>String(v??'').normalize('NFKC').toLowerCase().replace(/[\\s　]/g,'');
  function openKrestivaSearch(){el('krestivaGlobalSearchPanel')?.classList.add('open');document.body.classList.add('krestiva-search-open');setKrestivaSearchMode('app');setTimeout(()=>el('krestivaSearchInput')?.focus(),80)}
@@ -10973,4 +10982,5 @@ body .wrap .ai-head-section-title #aiHeadManualRefresh{
  document.addEventListener('keydown',e=>{if(e.key==='Escape')closeKrestivaSearch();if(e.key==='Enter'&&document.activeElement===el('krestivaSearchInput'))runKrestivaSearch()});
 })();
 </script>
+<script async src="https://cse.google.com/cse.js?cx=60faac3ad400842a0"></script>
 </body></html>
