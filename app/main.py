@@ -5012,6 +5012,11 @@ def scenario_evaluation_pending(date: str | None = Query(default=None, pattern=r
     return provider.get_pending_scenario_races(date, 100)
 
 
+@app.post("/api/scenario-evaluation/reconcile-pending")
+def scenario_evaluation_reconcile_pending():
+    return provider.reconcile_pending_scenario_races(100)
+
+
 @app.get("/api/scenario-evaluation/history")
 def scenario_evaluation_history(
     date: str | None = Query(default=None, pattern=r"^\d{8}$"),
