@@ -5997,7 +5997,7 @@ async function loadAiAnalysis(){
      const sim=duel.ticket_simulation||{}, n=Number(sim.evaluated_races||0);
      const yen=v=>'¥'+Number(v||0).toLocaleString('ja-JP');
      const model=(label,v)=>'<div style="border:1px solid #dbe3ef;border-radius:10px;padding:10px"><strong>'+label+'</strong><p>的中：'+Number(v.hits||0)+'/'+n+'（'+pct(v.hit_rate)+'）</p><p>購入：'+yen(v.stake)+'</p><p>払戻：'+yen(v.payout)+'</p><p>収支：'+yen(v.net)+'</p><p>回収率：'+pct(v.roi)+'</p><p>トリガミ：'+Number(v.torigami||0)+'件（'+pct(v.torigami_rate)+'）</p></div>';
-     simPanel.innerHTML='<h4>5,000円｜3モデル買い目シミュレーション</h4><p><strong>比較対象 '+n+' レース</strong>（買い目と公式3連単払戻が揃ったレース）</p><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:8px">'+model('現行AI・28点',sim.current||{})+model('実験AI・28点',sim.course_model||{})+model('改善実験AI・上位6点',sim.focused_model||{})+'</div><p class="muted">'+(sim.allocation_rule||'')+' 改善実験AIはコース情報モデルの順位順で上位6点に絞り、5,000円を6点に配分します。除外：'+Number(sim.excluded_missing_tickets_or_payout||0)+'レース。公式払戻を使った理論比較であり、締切オッズや実購入結果ではありません。</p>';
+     simPanel.innerHTML='<h4>5,000円｜3モデル買い目シミュレーション</h4><p><strong>比較対象 '+n+' レース</strong>（買い目と公式3連単払戻が揃ったレース）</p><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:8px">'+model('現行AI・28点',sim.current||{})+model('実験AI・28点',sim.course_model||{})+model('改善実験AI・上位6点',sim.focused_model||{})+'</div><p class="muted">'+(sim.allocation_rule||'')+' 改善実験AIは実験AIの上位2頭からRIDE SIDE各3点を選び、合計6点に5,000円を配分します。除外：'+Number(sim.excluded_missing_tickets_or_payout||0)+'レース。公式払戻を使った理論比較であり、締切オッズや実購入結果ではありません。</p>';
     }
 
     const oddsPanel=document.getElementById('aiDuelOddsSimulation');
