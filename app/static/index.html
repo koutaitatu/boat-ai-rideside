@@ -3877,6 +3877,8 @@ body.krestiva-search-open #krestivaSearchLauncher,body.krestiva-search-open #kre
 })();
 </script>
 <script>
+// Memo sort state must exist before startup code can call renderOddsMemo().
+let oddsMemoSort='ticket';
 // Declare AI/race state before any startup handlers can reference it.
 let boatersEntryRates={};
 let aiPreviewLastSignature='';
@@ -6965,7 +6967,7 @@ function clearOddsMemo(){
  if(!confirm('このレースの買い目メモをすべて削除しますか？'))return;
  saveCurrentOddsMemo([]);setOddsSort(oddsBoardSort);
 }
-let oddsMemoSort='ticket';
+
 function openTorigamiTicketInFunds(ticket){
  switchMainTab('funds');
  setTimeout(()=>{
