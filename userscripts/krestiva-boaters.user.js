@@ -63,7 +63,7 @@
       var dateText = raceMatch[2] + '-' + raceMatch[3] + '-' + raceMatch[4];
       var deadlineMs = Date.parse(dateText + 'T' + String(hh).padStart(2,'0') + ':' + String(mm).padStart(2,'0') + ':00+09:00');
       if (!Number.isFinite(deadlineMs)) return;
-      var reloadAt = deadlineMs + 2500;
+      var reloadAt = deadlineMs + 60000;
       var reloadStarted = false;
       function checkDeadlineAndReload() {
         if (reloadStarted) return;
@@ -83,7 +83,7 @@
         reloadBadge.textContent = 'BOATERS：締切後の1回自動再読み込みを実行します…';
         setTimeout(function() { location.reload(); }, 150);
       }
-      reloadBadge.textContent = 'BOATERS：締切 ' + String(hh).padStart(2,'0') + ':' + String(mm).padStart(2,'0') + ' の2.5秒後に1回だけ再読み込みします。';
+      reloadBadge.textContent = 'BOATERS：締切 ' + String(hh).padStart(2,'0') + ':' + String(mm).padStart(2,'0') + ' の約1分後に1回だけ再読み込みします。';
       var delay = Math.max(0, reloadAt - Date.now());
       window.setTimeout(checkDeadlineAndReload, delay);
       // iOS Safari may throttle timers in a background tab; check again when it becomes active.
