@@ -7042,6 +7042,15 @@ if(!window.__krestivaMemoOddsTimer){
  },15000);
 }
 
+// iOS Safari can restore a stale memo DOM from the back-forward cache.
+// Rebuild the list from localStorage whenever the page is restored or returns to foreground.
+if(!window.__krestivaMemoRestoreHooks){
+ window.__krestivaMemoRestoreHooks=true;
+ window.addEventListener('pageshow',()=>setTimeout(()=>{try{renderOddsMemo();}catch(error){const status=document.getElementById('oddsMemoUpdated');if(status)status.textContent='買い目メモの再表示に失敗しました：'+(error?.message||String(error));}},0));
+ document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')setTimeout(()=>{try{renderOddsMemo();}catch(_){}},0);});
+ window.addEventListener('focus',()=>setTimeout(()=>{try{renderOddsMemo();}catch(_){}},0));
+}
+
 function openOddsMemoAllocation(){
  if(!currentOddsMemo().length){alert('先に買い目を追加してください。');return}
  const current=document.getElementById('oddsMemoBudget')?.value||'0';
