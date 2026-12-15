@@ -176,12 +176,12 @@
         busy=true;badge.textContent="BOATERS AI取得・KRESTIVA AIへ送信中…";
         fetch("https://boat-ai-rideside.onrender.com/api/boaters-ai/safari-import",{method:"POST",mode:"cors",headers:{"Content-Type":"text/plain;charset=UTF-8"},body:JSON.stringify({date:aiDate,venue:aiVenue,race_no:aiRace,events:aiEvents,metrics:metrics,source_url:location.href})})
           .then(async function(response){var body={};try{body=await response.json();}catch(e){}if(!response.ok)throw new Error("サーバーHTTP "+response.status+(body.detail?"："+body.detail:""));return body;})
-          .then(function(data){if(!data.accepted)throw new Error("サーバーがAI確率を受理しませんでした");lastSignature=signature;var fc=metrics.field_counts||{};badge.textContent="✓ KRESTIVA AIへ"+(data.persisted?"DB保存済み":"受信済み（DB保存未確認）")+"："+aiEvents.length+"項目・連対率 "+(metrics.boats||[]).length+"/6艇（AI3連対 "+(fc.ai_top3||0)+"・2連対 "+(fc.top2||0)+"・3連対 "+(fc.top3||0)+"・1着 "+(fc.first||0)+"・2着 "+(fc.second||0)+"・3着 "+(fc.third||0)+"）";})
+          .then(function(data){if(!data.accepted)throw new Error("サーバーがAI確率を受理しませんでした");lastSignature=signature;var fc=metrics.field_counts||{};badge.textContent="✓ KRESTIVA AIへ"+(data.persisted?"DB保存済み":"受信済み（DB保存未確認）")+"："+aiEvents.length+"項目・連対率 "+(metrics.boats||[]).length+"/6艇（AI3連対 "+(fc.ai_top3||0)+"・2連対 "+(fc.top2||0)+"・3連対 "+(fc.top3||0)+"・1着 "+(fc.first||0)+"・2着 "+(fc.second||0)+"・3着 "+(fc.third||0)+"）";if(window.__boatAiEscapeTimer){clearInterval(window.__boatAiEscapeTimer);window.__boatAiEscapeTimer=null;}var returnTab=window.__krestivaAutoTab;if(returnTab&&!returnTab.closed){var target="https://boat-ai-rideside.onrender.com/?tab=ai&date="+encodeURIComponent(aiDataMatch[2]+"-"+aiDataMatch[3]+"-"+aiDataMatch[4])+"&venue="+aiVenue+"&race="+aiRace;try{returnTab.location.replace(target);returnTab.focus();}catch(navError){badge.textContent+=" ／ KRESTIVA AIタブを開けませんでした";}}})
           .catch(function(error){badge.textContent="送信エラー："+error.message+"。30秒後に再試行します。";})
           .finally(function(){busy=false;});
       }
       readAndSend();window.__boatAiEscapeTimer=setInterval(readAndSend,30000);
-      alert("BOATERS AI自動送信を開始しました。公開されるまで30秒ごとに確認し、KRESTIVA AIへ保存します。ページを開いたままにしてください。停止する場合は同じお気に入りをもう一度実行してください。");
+      badge.textContent="BOATERS AIデータを確認中。取得・送信が完了するとKRESTIVA AIを自動で開きます。";
       return;
     }
     var isBoaters=/^\/race\/[^/]+\/\d{4}-\d{2}-\d{2}\/\d{1,2}R\/odds\/?$/.test(path);
