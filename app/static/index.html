@@ -3362,7 +3362,7 @@ body.krestiva-search-open #krestivaSearchLauncher,body.krestiva-search-open #kre
 <label for="diceBoatCountMain" style="display:block;color:#172b40;font-weight:800;margin:12px 0 6px">BOXの種類（サイコロで選ぶ艇数）</label>
 <select id="diceBoatCountMain" onchange="resetMainDiceBoxes()" style="width:100%;padding:12px;border:1px solid #9aacc3;border-radius:10px;background:#fff;color:#172b40;font-size:16px;font-weight:700"><option value="3">3個（3艇BOX・6点）</option><option value="4">4個（4艇BOX・24点）</option></select>
 <div id="diceCurrentBoxMain" style="margin:14px 0;padding:18px;background:#17304e;color:#fff;border:1px solid #52708f;border-radius:16px;text-align:center"><strong id="diceCurrentBoxTitleMain" style="display:block;font-size:18px">3艇BOX</strong><div id="diceBoxGridMain" style="display:flex;justify-content:center;gap:10px;margin:16px 0;min-height:76px"></div><div id="diceCurrentBoxResultMain" style="color:#d7e5f5;font-weight:800">まだサイコロを振っていません</div></div>
-<div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="primary" id="rollDiceBoxesMain" onclick="window.rollMainDiceBoxes()" style="flex:1;min-width:180px">🎲 BOX 1 を振る！</button><button type="button" class="secondary" onclick="resetMainDiceBoxes()">最初から</button></div>
+<div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="primary" id="rollDiceBoxesMain" onclick="return window.rollMainDiceBoxes()" style="flex:1;min-width:180px">🎲 BOX 1 を振る！</button><button type="button" class="secondary" onclick="resetMainDiceBoxes()">最初から</button></div>
 <div id="diceBoxSummaryMain" role="status" aria-live="polite" style="margin-top:12px;padding:14px;background:#17304e;color:#fff;border:1px solid #365779;border-radius:12px;font-weight:800;line-height:1.6">4 BOXを振って買い目を作ろう。</div>
 <div id="diceBoxTicketsMain" style="margin-top:10px"></div>
 <button type="button" class="primary" id="diceAddMemoMain" onclick="addMainDiceBoxesToMemo()" disabled style="width:100%;margin-top:10px">📝 買い目メモに追加</button>
@@ -6751,22 +6751,22 @@ function rollMainDiceBoxes(){
   if(!host)throw new Error('サイコロ表示欄が見つかりません');
   mainDiceRolling=true;if(button){button.disabled=true;button.textContent='🎲 ころころ…';}
   if(summary)summary.textContent=mode==='single'?'🎲 サイコロを振っています…':'🎲 抽選中…';
-  let ticks=0;const timer=setInterval(()=>{
+  let ticks=0;mainDiceRollTimer=setInterval(()=>{
    try{
     if(mode==='single'){const face=1+Math.floor(Math.random()*6);host.innerHTML='<div style="width:86px;height:92px;margin:auto;display:grid;place-items:center;border-radius:18px;background:#fff;color:#19385e;font-size:48px;font-weight:900;box-shadow:0 5px 0 #b4c2d4">'+face+'</div><div style="text-align:center;color:#fff;font-weight:900">'+(mainDiceBoxValues.length+1)+' / '+count+' 個目</div>';}
     else{host.innerHTML=Array.from({length:count},()=>'<div style="width:60px;height:66px;display:grid;place-items:center;border-radius:14px;background:#fff;color:#19385e;font-size:34px;font-weight:900">'+(1+Math.floor(Math.random()*6))+'</div>').join('');}
-    if(++ticks<14)return;clearInterval(timer);
+    if(++ticks<14)return;clearInterval(mainDiceRollTimer);mainDiceRollTimer=null;
     if(mode==='single'){let boat;do{boat=1+Math.floor(Math.random()*6);}while(mainDiceBoxValues.includes(boat));mainDiceBoxValues.push(boat);}else{mainDiceBoxValues=krestivaShuffleBoats(count);}
     mainDiceRolling=false;
     if(mainDiceBoxValues.length>=count){finishMainDiceBox();}
     else{if(summary)summary.textContent='🎲 '+mainDiceBoxValues.length+'個目確定！次は'+(mainDiceBoxValues.length+1)+'個目を振ろう。';renderMainDiceBoxes();}
-   }catch(err){clearInterval(timer);mainDiceRolling=false;if(button){button.disabled=false;button.textContent='🎲 もう一度振る';}if(summary)summary.textContent='サイコロ処理エラー：'+(err?.message||err);}
+   }catch(err){if(mainDiceRollTimer){clearInterval(mainDiceRollTimer);mainDiceRollTimer=null;}mainDiceRolling=false;if(button){button.disabled=false;button.textContent='🎲 もう一度振る';}if(summary)summary.textContent='サイコロ処理エラー：'+(err?.message||err);}
   },90);
  }catch(err){mainDiceRolling=false;const summary=document.getElementById('diceBoxSummaryMain');if(summary)summary.textContent='サイコロを開始できません：'+(err?.message||err);const button=document.getElementById('rollDiceBoxesMain');if(button){button.disabled=false;button.textContent='🎲 サイコロを振る！';}}
 }
 window.rollMainDiceBoxes=rollMainDiceBoxes;
 document.addEventListener('DOMContentLoaded',()=>{renderMainDiceBoxes();const summary=document.getElementById('diceBoxSummaryMain');if(summary&&summary.textContent.includes('4 BOXを振って'))summary.textContent='サイコロを振って艇を選ぼう。';});
-document.addEventListener('DOMContentLoaded',()=>{mainDiceRolling=false;renderMainDiceBoxes();});
+document.addEventListener('DOMContentLoaded',()=>{mainDiceRolling=false;if(mainDiceRollTimer){clearInterval(mainDiceRollTimer);mainDiceRollTimer=null;}renderMainDiceBoxes();const b=document.getElementById('rollDiceBoxesMain');if(b){b.disabled=false;b.addEventListener('click',()=>{if(typeof window.rollMainDiceBoxes==='function')window.rollMainDiceBoxes();});}});
 function addMainDiceBoxesToMemo(){if(!mainDiceTickets.length){const a=document.getElementById('diceBoxSummaryMain');if(a)a.textContent='先にサイコロを振ってBOXを完成させてね。';return;}const before=currentOddsMemo();const seen=new Set(before.map(x=>String(x.ticket||'')));const merged=before.slice();let added=0;mainDiceTickets.forEach(x=>{const ticket=String(x.ticket||'').replace(/\\s/g,'');if(!/^[1-6]-[1-6]-[1-6]$/.test(ticket)||seen.has(ticket))return;seen.add(ticket);merged.push({ticket,odds:null,amount:0,source:'dice-box'});added++;});saveCurrentOddsMemo(merged);const total=currentOddsMemo().length;const a=document.getElementById('diceBoxSummaryMain');if(a)a.textContent=added?'📝 買い目メモに '+added+' 点追加しました！（合計 '+total+' 点・オッズ未取得）': 'この買い目はすでにメモに登録済みです（合計 '+total+' 点）。';}
 function showDiceBoxTickets(){
  let all=[];diceBoxValues.forEach((g,i)=>{[[g[0],g[1],g[2]],[g[0],g[2],g[1]],[g[1],g[0],g[2]],[g[1],g[2],g[0]],[g[2],g[0],g[1]],[g[2],g[1],g[0]]].forEach(p=>all.push({ticket:p.join("-"),box:i+1}));});
