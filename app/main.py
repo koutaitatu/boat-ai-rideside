@@ -4852,7 +4852,7 @@ def prediction_performance():
     return provider.get_prediction_performance()
 
 @app.get("/api/scenario-evaluation/summary")
-def scenario_evaluation_summary(date: str | None = Query(default=None, pattern=r"^\\d{8}$")):
+def scenario_evaluation_summary(date: str | None = Query(default=None, pattern=r"^\d{8}$")):
     if date:
         try:
             datetime.strptime(date, "%Y%m%d")
@@ -4863,7 +4863,7 @@ def scenario_evaluation_summary(date: str | None = Query(default=None, pattern=r
 
 @app.get("/api/scenario-evaluation/history")
 def scenario_evaluation_history(
-    date: str | None = Query(default=None, pattern=r"^\\d{8}$"),
+    date: str | None = Query(default=None, pattern=r"^\d{8}$"),
     limit: int = Query(default=200, ge=1, le=500),
 ):
     if date:
