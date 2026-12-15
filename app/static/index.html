@@ -3743,11 +3743,11 @@ img,video,canvas,svg{max-width:100%}
     <div id="auditProgressDetail" style="font-size:14px;color:#d4e0f0;line-height:1.7">処理を開始しています。</div>
     <div style="font-size:12px;color:#aebfd4;margin-top:8px;line-height:1.6">※工程の進み具合を示す目安です。レース件数の完了率ではありません。</div>
   </div>
-  <button type="button" class="secondary" onclick="rebuildHistoricalBacktest()">未保存レースを参考再計算</button>
+  <button type="button" id="historicalBacktestRunButton" class="secondary" style="touch-action:manipulation;min-height:48px">未保存レースを参考再計算</button>
   <pre id="historicalBacktestStatus" style="white-space:pre-wrap;overflow-wrap:anywhere;margin-top:10px">未保存レースの参考再計算はまだ実行していません。</pre>
-  <button type="button" class="secondary" onclick="loadAllTimePredictionPerformance()" style="margin:8px 0">累計・過去保存データを分析</button>
+  <button type="button" id="allTimePerformanceRunButton" class="secondary" style="margin:8px 0;touch-action:manipulation;min-height:48px">累計・過去保存データを分析</button>
   <pre id="allTimePredictionPerformance" style="white-space:pre-wrap;overflow-wrap:anywhere;margin-top:10px;background:#f8fafc;color:#172033;border:1px solid #dbe3ef;line-height:1.65;padding:12px">累計分析はまだ実行していません。</pre>
-  <button type="button" id="courseShadowCompareButton" class="secondary" onclick="window.loadCourseShadowComparison()" style="margin:8px 0;min-height:48px;touch-action:manipulation">現行AI vs 実験AIを比較</button>
+  <button type="button" id="courseShadowCompareButton" class="secondary" style="margin:8px 0;min-height:48px;touch-action:manipulation">現行AI vs 実験AIを比較</button>
   <div id="courseShadowComparisonVisual" style="margin-top:12px"></div>
   <h3 style="margin:12px 0 6px;color:#f4d58b!important;font-size:16px;font-weight:800">詳細データ・順位変動診断（必要なときにスクショ）</h3>
   <pre id="courseShadowComparison" style="white-space:pre-wrap;overflow-wrap:anywhere;margin-top:10px;background:#f8fafc;color:#172033;border:1px solid #dbe3ef;line-height:1.65;padding:12px">比較はまだ実行していません。検証対象日を指定して実行してください。</pre>
