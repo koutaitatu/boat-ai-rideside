@@ -11486,4 +11486,41 @@ function toggleScenarioScreenshotMode(){
  if(enabled){panel.scrollIntoView({behavior:"smooth",block:"start"});}
 }
 </script>
+
+<style id="scenario-kpi-mobile-final-fix">
+/* Force each scenario KPI to use one full-width content column. */
+#scenarioEvalSummary .dashboard-kpi,
+#scenarioEvalRanking .dashboard-kpi{
+ display:grid!important;
+ grid-template-columns:minmax(0,1fr)!important;
+ grid-auto-flow:row!important;
+ align-items:start!important;
+ width:100%!important;
+ min-width:0!important;
+ max-width:100%!important;
+ box-sizing:border-box!important;
+ overflow:visible!important;
+}
+#scenarioEvalSummary .dashboard-kpi:before,
+#scenarioEvalRanking .dashboard-kpi:before{display:none!important;content:none!important}
+#scenarioEvalSummary .dashboard-kpi small,
+#scenarioEvalSummary .dashboard-kpi strong,
+#scenarioEvalSummary .dashboard-kpi p,
+#scenarioEvalRanking .dashboard-kpi small,
+#scenarioEvalRanking .dashboard-kpi strong,
+#scenarioEvalRanking .dashboard-kpi p{
+ grid-column:1/-1!important;
+ grid-row:auto!important;
+ display:block!important;
+ width:100%!important;
+ min-width:0!important;
+ max-width:100%!important;
+ box-sizing:border-box!important;
+ white-space:normal!important;
+ word-break:normal!important;
+ overflow-wrap:anywhere!important;
+}
+#scenarioEvalSummary .dashboard-kpi p,
+#scenarioEvalRanking .dashboard-kpi p{line-height:1.65!important;margin:8px 0 0!important}
+</style>
 </body></html>
