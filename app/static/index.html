@@ -9720,7 +9720,7 @@ async function loadScenarioEvaluation(){
   const [data,hdata]=await Promise.all([sr.json(),hr.json()]);
   if(!sr.ok||data.enabled===false)throw new Error(data.error||'展開別成績を取得できません');
   const pct=v=>v==null?'—':Number(v).toFixed(1)+'%';
-  const cards=(data.scenarios||[]).map(v=>{const net=Number(v.simulated_payout||0)-Number(v.simulated_stake||0);return '<div class="dashboard-kpi" style="min-width:0"><small>'+v.label+'</small><strong>'+pct(v.hit_rate)+'</strong><p style="margin:5px 0 0;font-size:12px">6点的中 '+v.ticket_hits+'/'+v.races+'件<br>決まり手一致 '+(v.method_samples?pct(v.method_match_rate)+'（'+v.method_matches+'/'+v.method_samples+'）':'未取得')+'<br>参考回収率 '+pct(v.roi)+'<br>仮想投資 '+Number(v.simulated_stake||0).toLocaleString('ja-JP')+'円<br>仮想払戻 '+Number(v.simulated_payout||0).toLocaleString('ja-JP')+'円<br>仮想収支 '+(net>0?'+':'')+net.toLocaleString('ja-JP')+'円</p></div>'}).join('');
+  const cards=(data.scenarios||[]).map(v=>{const net=Number(v.simulated_payout||0)-Number(v.simulated_stake||0);return '<div class="dashboard-kpi" style="min-width:0"><small>'+v.label+'</small><strong>'+pct(v.hit_rate)+'</strong><p style="margin:5px 0 0;font-size:11px">6点的中 '+v.ticket_hits+'/'+v.races+'件 ・ 決まり手一致 '+(v.method_samples?pct(v.method_match_rate):'未取得')+'<br>参考回収率 '+pct(v.roi)+'<br>投資 '+Number(v.simulated_stake||0).toLocaleString('ja-JP')+'円 ・ 払戻 '+Number(v.simulated_payout||0).toLocaleString('ja-JP')+'円<br>収支 '+(net>0?'+':'')+net.toLocaleString('ja-JP')+'円</p></div>'}).join('');
   if(summary)summary.innerHTML=cards||'<p>まだ展開別の結果照合データがありません。</p>';
   const ranking=(data.scenarios||[]).filter(v=>Number(v.races)>=10&&v.roi!=null).slice().sort((a,b)=>Number(b.roi)-Number(a.roi));
   const rankingNode=document.getElementById('scenarioEvalRanking');
@@ -11522,5 +11522,31 @@ function toggleScenarioScreenshotMode(){
 }
 #scenarioEvalSummary .dashboard-kpi p,
 #scenarioEvalRanking .dashboard-kpi p{line-height:1.65!important;margin:8px 0 0!important}
+
+/* Compact capture layout: keep title, four scenarios and ranking in a short block. */
+#scenarioEvalPanel.screenshot-mode{scroll-margin-top:8px!important;padding:8px!important;margin:8px 0!important}
+#scenarioEvalPanel.screenshot-mode #scenarioEvalHeader{display:flex!important;gap:5px!important;margin:0 0 5px!important;align-items:center!important}
+#scenarioEvalPanel.screenshot-mode #scenarioEvalHeader h3{font-size:15px!important;line-height:1.25!important;margin:0!important}
+#scenarioEvalPanel.screenshot-mode #scenarioEvalHeader>div:last-child{gap:4px!important}
+#scenarioEvalPanel.screenshot-mode #scenarioEvalHeader button{min-height:34px!important;padding:5px 8px!important;font-size:11px!important}
+#scenarioEvalPanel.screenshot-mode #scenarioEvalHelp,
+#scenarioEvalPanel.screenshot-mode #scenarioEvalDate,
+#scenarioEvalPanel.screenshot-mode label[for="scenarioEvalDate"],
+#scenarioEvalPanel.screenshot-mode #scenarioEvalDate+button,
+#scenarioEvalPanel.screenshot-mode #scenarioEvalStatus,
+#scenarioEvalPanel.screenshot-mode #scenarioEvalHistory,
+#scenarioEvalPanel.screenshot-mode #scenarioEvalHistoryTitle{display:none!important}
+#scenarioEvalPanel.screenshot-mode #scenarioEvalSummary,
+#scenarioEvalPanel.screenshot-mode #scenarioEvalRanking{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:6px!important;margin:5px 0 8px!important}
+#scenarioEvalPanel.screenshot-mode #scenarioEvalSummary .dashboard-kpi,
+#scenarioEvalPanel.screenshot-mode #scenarioEvalRanking .dashboard-kpi{padding:8px!important;border-radius:9px!important}
+#scenarioEvalPanel.screenshot-mode #scenarioEvalSummary .dashboard-kpi small,
+#scenarioEvalPanel.screenshot-mode #scenarioEvalRanking .dashboard-kpi small{font-size:10px!important;line-height:1.2!important}
+#scenarioEvalPanel.screenshot-mode #scenarioEvalSummary .dashboard-kpi strong,
+#scenarioEvalPanel.screenshot-mode #scenarioEvalRanking .dashboard-kpi strong{font-size:20px!important;line-height:1.1!important;margin:3px 0!important}
+#scenarioEvalPanel.screenshot-mode #scenarioEvalSummary .dashboard-kpi p,
+#scenarioEvalPanel.screenshot-mode #scenarioEvalRanking .dashboard-kpi p{font-size:9px!important;line-height:1.35!important;margin:3px 0 0!important}
+#scenarioEvalPanel.screenshot-mode #scenarioEvalPanel h4,
+#scenarioEvalPanel.screenshot-mode h4{font-size:12px!important;margin:5px 0!important}
 </style>
 </body></html>
