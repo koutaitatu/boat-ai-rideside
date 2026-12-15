@@ -2734,6 +2734,21 @@ body .wrap :is(button,input,select,textarea,[role="button"]):focus-visible{
  box-sizing:border-box!important;appearance:none!important;-webkit-appearance:none!important;
 }
 
+
+/* Scenario history: high-contrast cards for dark and light device themes */
+.scenario-race{margin:10px 0;padding:12px;border:1px solid #7892b5;border-radius:13px;background:#142b47!important;color:#f4f8ff!important}
+.scenario-race summary{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;color:#f8fbff!important;font-size:15px;line-height:1.6;cursor:pointer}
+.scenario-race summary span{color:#d4e4f8!important;font-size:13px}
+.scenario-ticket-card{margin:12px 0 4px;padding:13px;border:1px solid #54749a;border-radius:11px;background:#203d5e!important;color:#f5f8ff!important;font-size:14px;line-height:1.75;overflow-wrap:anywhere}
+.scenario-ticket-card strong,.scenario-ticket-card b{color:#fff!important}
+.scenario-ticket-card p{margin:7px 0;color:#e5effb!important}
+.scenario-ticket-head{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.scenario-ticket-result{display:inline-block;padding:3px 9px;border-radius:999px;font-size:12px;font-weight:800;background:#405b7b;color:#fff!important}
+.scenario-ticket-result.is-hit{background:#176b4b}.scenario-ticket-result.is-miss{background:#713b45}.scenario-ticket-result.is-pending{background:#405b7b}
+#scenarioEvalStatus{color:#dce9f8!important;font-size:14px;line-height:1.7}
+#scenarioEvalSummary .dashboard-kpi{background:#203d5e!important;border:1px solid #54749a!important;color:#fff!important}
+#scenarioEvalSummary .dashboard-kpi small,#scenarioEvalSummary .dashboard-kpi p{color:#e1edfb!important}
+#scenarioEvalSummary .dashboard-kpi strong{color:#fff!important}
 </style>
 <style id="krestiva-racer-profile-contrast-fix-live-v1">
 /* Applied to the actual FastAPI-served app/static/index.html. */
@@ -9407,8 +9422,9 @@ async function loadScenarioEvaluation(){
    if(!races.length){history.textContent='保存済みの展開別予想はまだありません。締切前に予想が保存されると、ここに履歴が追加されます。';}
    else{
     const esc=v=>String(v??'—').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-    history.innerHTML=races.map(r=>'<details style="border-bottom:1px solid #dbe3ef;padding:8px 2px"><summary><strong>'+esc(r.date)+'｜場'+esc(r.venue)+' '+esc(r.race_no)+'R</strong>｜'+r.scenarios.length+'展開保存</summary>'+
-     r.scenarios.map(v=>'<div style="padding:8px;margin:6px 0;background:#f8fafc;border-radius:8px;color:#172033"><strong>'+esc(v.label)+'｜頭 '+esc(v.head)+'号艇</strong>｜6点 '+(v.ticket_hit===null?'結果待ち':v.ticket_hit?'的中':'不的中')+'<br>買い目：'+esc((v.tickets||[]).join(' / '))+'<br>実着順：'+esc((v.actual_order||[]).join('-')||'未取得')+'｜決まり手：'+esc(v.actual_decision_method||'未取得')+'｜決まり手一致：'+(v.method_match===null?'未取得':v.method_match?'一致':'不一致')+'</div>').join('')+'</details>').join('');
+    const venueNames={1:'桐生',2:'戸田',3:'江戸川',4:'平和島',5:'多摩川',6:'浜名湖',7:'蒲郡',8:'常滑',9:'津',10:'三国',11:'びわこ',12:'住之江',13:'尼崎',14:'鳴門',15:'丸亀',16:'児島',17:'宮島',18:'徳山',19:'下関',20:'若松',21:'芦屋',22:'福岡',23:'唐津',24:'大村'};
+    history.innerHTML=races.map(r=>'<details class="scenario-race"><summary><strong>'+esc(r.date)+'｜'+esc(venueNames[Number(r.venue)]||('場コード '+r.venue))+' '+esc(r.race_no)+'R</strong><span>'+r.scenarios.length+'展開保存</span></summary>'+
+     r.scenarios.map(v=>'<div class="scenario-ticket-card"><div class="scenario-ticket-head"><strong>'+esc(v.label)+'｜頭 '+esc(v.head)+'号艇</strong><span class="scenario-ticket-result '+(v.ticket_hit===true?'is-hit':v.ticket_hit===false?'is-miss':'is-pending')+'">'+(v.ticket_hit===null?'結果待ち':v.ticket_hit?'的中':'不的中')+'</span></div><p><b>買い目（6点）</b><br>'+esc((v.tickets||[]).join(' / '))+'</p><p><b>実着順：</b>'+esc((v.actual_order||[]).join('-')||'未取得')+'　<b>決まり手：</b>'+esc(v.actual_decision_method||'未取得')+'</p><p><b>決まり手一致：</b>'+(v.method_match===null?'未取得':v.method_match?'一致':'不一致')+'</p></div>').join('')+'</details>').join('');
    }
   }
   if(status)status.textContent='展開別予想を保存したレース '+races.length+'件／結果照合済み '+Number(data.evaluated_races||0)+'レース。回収率は各展開6点×100円の参考シミュレーションです。';
