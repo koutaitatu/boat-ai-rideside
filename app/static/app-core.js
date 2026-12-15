@@ -1,4 +1,11 @@
 
+// Initialize audit cache before any startup callback can access it.
+var _analysisCache = window._krestivaAnalysisCache || (window._krestivaAnalysisCache = Object.create(null));
+// Expose audit handlers immediately; declarations are hoisted in this classic script.
+window.loadAllTimePredictionPerformance = loadAllTimePredictionPerformance;
+window.rebuildHistoricalBacktest = rebuildHistoricalBacktest;
+window.loadCourseShadowComparison = loadCourseShadowComparison;
+
 // Memo sort state must exist before startup code can call renderOddsMemo().
 let oddsMemoSort='ticket';
 // Declare AI/race state before any startup handlers can reference it.
@@ -6072,7 +6079,7 @@ async function loadAiAnalysisFunds(predictionData){
   if(monthlyEl)monthlyEl.textContent='月別レポートを取得できません。';
  }
 }
-const _analysisCache=window._krestivaAnalysisCache||(window._krestivaAnalysisCache={});
+
 function _analysisProgress(el,label,detail){
  if(!el)return {finish(){},stop(){}};
  el.innerHTML='<div style="font-weight:700;display:flex;justify-content:space-between;gap:8px"><span>'+label+'</span><span data-pct>0%</span></div><div style="height:10px;background:#e2e8f0;border-radius:99px;overflow:hidden;margin:8px 0"><div data-bar style="height:100%;width:0%;background:#2563eb;border-radius:99px;transition:width .35s"></div></div><div data-detail style="font-size:12px;color:#64748b">'+detail+'</div><div style="font-size:10px;color:#94a3b8;margin-top:4px">※処理工程の目安表示です。実際の完了件数とは異なります。</div>';
@@ -6144,7 +6151,7 @@ function renderCourseShadowComparisonCards(data,duel,date){
  html+='<div style="text-align:center;color:#64748b;font-size:11px;margin:8px 0">詳細な順位変動・不足原因は下の「詳細データ」を確認してください。</div>';
  host.innerHTML=html;
 }
-window.loadCourseShadowComparison = async function(){
+async function loadCourseShadowComparison(){
  const el=document.getElementById('courseShadowComparison');
  const visual=document.getElementById('courseShadowComparisonVisual');
  if(!el){alert('比較結果欄が見つかりません。ページを再読み込みしてください。');return;}
