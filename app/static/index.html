@@ -11160,4 +11160,34 @@ const mode=el("diceRollModeMain");if(mode)mode.addEventListener("change",window.
 if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",render,{once:true});else render();
 })();
 </script>
+
+<style id="krestiva-dice-contrast-fix">
+/* サイコロ画面だけ、暗い共通スタイルに負けない配色へ */
+#diceBoxPanel #diceBoxGridMain > div {
+  background: #ffffff !important;
+  color: #17304e !important;
+  border: 2px solid #c5d3e4 !important;
+  box-shadow: 0 4px 0 #aabbd0 !important;
+  text-shadow: none !important;
+  opacity: 1 !important;
+}
+#diceBoxPanel #diceBoxTicketsMain > div > div {
+  background: #ffffff !important;
+  color: #172b40 !important;
+  border: 1px solid #9aafc8 !important;
+  text-shadow: none !important;
+  opacity: 1 !important;
+}
+#diceBoxPanel #rollDiceBoxesMain:disabled {
+  background: #dce9fb !important;
+  color: #17304e !important;
+  border: 1px solid #8da9cf !important;
+  opacity: 1 !important;
+  text-shadow: none !important;
+}
+#diceBoxPanel #diceAddMemoMain {
+  color: #ffffff !important;
+  text-shadow: none !important;
+}
+</style>
 </body></html>
