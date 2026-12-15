@@ -1,5 +1,6 @@
 from fastapi import BackgroundTasks, FastAPI, HTTPException, Query, Request, Header, UploadFile, File, Depends
 from fastapi.middleware.cors import CORSMiddleware
+from starlette.middleware.gzip import GZipMiddleware
 import asyncio
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
@@ -60,6 +61,8 @@ async def log_unhandled_api_exception(request, exc):
     )
 
 app.add_middleware(CORSMiddleware, allow_origins=["https://boaters-boatrace.com", "https://www.boaters-boatrace.com"], allow_methods=["POST", "GET", "OPTIONS"], allow_headers=["Content-Type"])
+# Compress large HTML/JSON responses to reduce transfer size on mobile Safari.
+app.add_middleware(GZipMiddleware, minimum_size=1000, compresslevel=5)
 app.mount("/static", StaticFiles(directory=BASE / "static"), name="static")
 provider = BoatRaceOpenAPIProvider()
 _meeting_history_refresh_last_started = 0.0
@@ -1076,7 +1079,7 @@ def home():
     index_file = BASE / "static" / "index.html"
     if not index_file.is_file():
         return HTMLResponse("<h1>KRESTIVA AI</h1><p>index.html が見つかりません。</p>", status_code=500)
-    return HTMLResponse(content=index_file.read_text(encoding="utf-8"), headers={"Cache-Control": "no-store, no-cache, must-revalidate, max-age=0", "Pragma": "no-cache", "Expires": "0"})
+    return HTMLResponse(content=index_file.read_text(encoding="utf-8"), headers={"Cache-Control": "public, max-age=60, stale-while-revalidate=300"})
 
 @app.get("/admin", response_class=HTMLResponse)
 def admin_panel(_admin=Depends(_require_admin)):
