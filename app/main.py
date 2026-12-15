@@ -6554,6 +6554,51 @@ def fund_allocation_historical_backtest(
                 "break_even": _period_method_summary(period_items, "break_even"),
             }
 
+        # Monthly coverage diagnostics: distinguish prediction/result records from
+        # races that actually qualify for the odds-based backtest.
+        monthly_coverage = {}
+        prediction_result_dates = []
+        for row in races:
+            race_date_value = str(row["race_date"] or "")
+            if len(race_date_value) < 6:
+                continue
+            month_key = race_date_value[:6]
+            prediction_result_dates.append(race_date_value)
+            month = monthly_coverage.setdefault(month_key, {
+                "prediction_result_races": 0, "testable_races": 0,
+                "not_testable_races": 0
+            })
+            month["prediction_result_races"] += 1
+        for item in tested_items:
+            date_value = str(item.get("date") or "")
+            if len(date_value) < 6:
+                continue
+            month = monthly_coverage.setdefault(date_value[:6], {
+                "prediction_result_races": 0, "testable_races": 0,
+                "not_testable_races": 0
+            })
+            month["testable_races"] += 1
+        for month in monthly_coverage.values():
+            month["not_testable_races"] = max(
+                0, month["prediction_result_races"] - month["testable_races"]
+            )
+            month["testable_rate"] = round(
+                month["testable_races"] / month["prediction_result_races"] * 100, 1
+            ) if month["prediction_result_races"] else 0
+        tested_dates = [str(item.get("date") or "") for item in tested_items if item.get("date")]
+        totals["data_coverage"] = {
+            "prediction_result_races": len(races),
+            "prediction_result_start_date": min(prediction_result_dates) if prediction_result_dates else None,
+            "prediction_result_end_date": max(prediction_result_dates) if prediction_result_dates else None,
+            "testable_races": len(tested_items),
+            "testable_start_date": min(tested_dates) if tested_dates else None,
+            "testable_end_date": max(tested_dates) if tested_dates else None,
+            "monthly": [
+                {"month": month_key, **monthly_coverage[month_key]}
+                for month_key in sorted(monthly_coverage)
+            ],
+            "note": "予想・結果の保存件数と、保存買い目分のオッズがそろい収支試算できる件数を分けて表示しています。"
+        }
         totals["period_comparison"] = {
             "split_rule": "検証可能レースを日付・場コード・R順に並べ、件数がほぼ同数になる位置で前半・後半に分割。同一日が境界になる場合は同日内で件数を調整。",
             "total_tested_races": len(tested_items),
