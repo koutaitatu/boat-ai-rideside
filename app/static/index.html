@@ -3370,7 +3370,7 @@ body.krestiva-search-open #krestivaSearchLauncher,body.krestiva-search-open #kre
 <div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="primary" id="rollDiceBoxesMain" onclick="window.krestivaDiceRoll();return false;" style="flex:1;min-width:180px">🎲 サイコロを振る！</button><button type="button" class="secondary" onclick="window.krestivaDiceReset();return false;">最初から</button></div>
 <div id="diceBoxSummaryMain" role="status" aria-live="polite" style="margin-top:12px;padding:14px;background:#17304e;color:#fff;border:1px solid #365779;border-radius:12px;font-weight:800;line-height:1.6">サイコロを振って艇を選ぼう。</div>
 <div id="diceBoxTicketsMain" style="margin-top:10px"></div>
-<button type="button" class="primary" id="diceAddMemoMain" onclick="addMainDiceBoxesToMemo()" disabled style="width:100%;margin-top:10px">📝 買い目メモに追加</button>
+<button type="button" class="primary" id="diceAddMemoMain" onclick="window.krestivaAddDiceTicketsToMemo()" disabled style="width:100%;margin-top:10px">📝 買い目メモに追加</button>
 <p style="font-size:12px;color:#405875;line-height:1.6;margin:10px 0 0">各BOXは異なる艇番で構成。BOX間の重複買い目は整理してからメモに追加します。</p>
 </section>
 <section class="card" data-panel="virtualRace" id="virtualRacePanel" hidden style="margin:14px 0;padding:16px;background:#f1f6fd;color:#172b40;border-radius:16px">
@@ -6748,41 +6748,56 @@ function initMainDiceButton(){mainDiceRolling=false;renderMainDiceBoxes();}
 if(document.readyState==='loading'){document.addEventListener('DOMContentLoaded',initMainDiceButton,{once:true});}else{initMainDiceButton();}
 function addMainDiceBoxesToMemo(){
  const status=document.getElementById('diceBoxSummaryMain');
- const source=Array.isArray(mainDiceTickets)?mainDiceTickets:[];
- if(!source.length){if(status)status.textContent='先にサイコロを振ってBOXを完成させてね。';return;}
- const tickets=[...new Set(source.map(item=>String(item?.ticket||'').replace(/\s+/g,'').replace(/[‐‑‒–—−]/g,'-')).filter(ticket=>/^([1-6])-([1-6])-([1-6])$/.test(ticket)))];
- if(!tickets.length){if(status)status.textContent='買い目を作れませんでした。サイコロをもう一度振ってください。';return;}
- const key=currentOddsRaceKey();
- const all=readOddsMemos();
- const existing=Array.isArray(all[key])?all[key]:[];
- const byTicket=new Map(existing.map(item=>[ticketText(item),item]));
- let added=0;
- tickets.forEach(ticket=>{
-  if(!byTicket.has(ticket))added++;
-  const old=byTicket.get(ticket)||{};
-  byTicket.set(ticket,{...old,ticket,odds:old.odds??null,amount:Number(old.amount)||0,source:'dice-box'});
- });
- all[key]=[...byTicket.values()];
- writeOddsMemos(all);
- const saved=readOddsMemos();
- const verified=Array.isArray(saved[key])?saved[key]:[];
- const panel=document.getElementById('oddsMemoPanel');
- const content=panel?.querySelector('.odds-memo-content');
- let list=panel?.querySelector('#oddsMemoItems');
- if(!list&&content){
-  list=document.createElement('div');
-  list.id='oddsMemoItems';
-  const foot=content.querySelector('.odds-memo-foot');
-  if(foot)content.insertBefore(list,foot);else content.appendChild(list);
+ const setStatus=message=>{if(status)status.textContent=message;};
+ try{
+  const fromWindow=Array.isArray(window.krestivaDiceTickets)?window.krestivaDiceTickets:[];
+  const fromState=Array.isArray(mainDiceTickets)?mainDiceTickets:[];
+  const source=fromWindow.length?fromWindow:fromState;
+  const tickets=[...new Set(source.map(item=>{
+   const raw=typeof item==='string'?item:(item?.ticket??item?.combination??'');
+   return String(raw).replace(/\s+/g,'').replace(/[‐‑‒–—−]/g,'-');
+  }).filter(ticket=>/^([1-6])-([1-6])-([1-6])$/.test(ticket)))];
+  if(!tickets.length){
+   setStatus('保存できません：サイコロの結果が見つかりません。BOXを完成させてから追加してください。');
+   return false;
+  }
+  const key=currentOddsRaceKey();
+  if(!key||! /^\d{8}-\d{1,2}-\d{1,2}$/.test(key)){
+   setStatus('保存できません：日付・競艇場・レース番号を確認してください。');
+   return false;
+  }
+  const all=readOddsMemos();
+  const existing=Array.isArray(all[key])?all[key]:[];
+  const merged=new Map(existing.map(item=>[String(ticketText(item)).replace(/\s+/g,''),item]));
+  let added=0;
+  tickets.forEach(ticket=>{
+   if(!merged.has(ticket))added++;
+   const old=merged.get(ticket)||{};
+   merged.set(ticket,{...old,ticket,odds:old.odds??null,amount:Number(old.amount)||0,source:'dice-box'});
+  });
+  all[key]=[...merged.values()];
+  localStorage.setItem('krestivaOddsMemos',JSON.stringify(all));
+  const verifiedAll=JSON.parse(localStorage.getItem('krestivaOddsMemos')||'{}');
+  const verified=Array.isArray(verifiedAll[key])?verifiedAll[key]:[];
+  const validSaved=verified.filter(item=>/^([1-6])-([1-6])-([1-6])$/.test(String(ticketText(item)).replace(/\s+/g,'')));
+  if(validSaved.length!==merged.size){
+   setStatus('保存確認エラー：追加 '+added+'点／保存 '+validSaved.length+'点。データを確認してください。');
+   return false;
+  }
+  const panel=document.getElementById('oddsMemoPanel');
+  if(panel)panel.classList.add('open');
+  renderOddsMemo();
+  const visible=panel?.querySelectorAll('#oddsMemoItems .odds-memo-card').length||0;
+  setStatus('保存確認OK：新規 '+added+'点／保存 '+validSaved.length+'点／画面表示 '+visible+'点');
+  if(visible!==validSaved.length)setStatus('保存は完了しましたが表示が不一致です：保存 '+validSaved.length+'点／表示 '+visible+'点');
+  return true;
+ }catch(error){
+  setStatus('メモ保存エラー：'+(error?.message||String(error)));
+  return false;
  }
- if(panel)panel.classList.add('open');
- renderOddsMemo();
- const visibleList=panel?.querySelector('#oddsMemoItems');
- const shown=visibleList?.querySelectorAll('.odds-memo-card').length||0;
- if(status)status.textContent='メモ保存確認：追加 '+added+'点／保存 '+verified.length+'点／表示 '+shown+'点';
- if(verified.length!==shown&&status)status.textContent+='（表示が一致しません。保存データは保持しています）';
 }
 window.addMainDiceBoxesToMemo=addMainDiceBoxesToMemo;
+window.krestivaAddDiceTicketsToMemo=addMainDiceBoxesToMemo;
 function showDiceBoxTickets(){
  let all=[];diceBoxValues.forEach((g,i)=>{[[g[0],g[1],g[2]],[g[0],g[2],g[1]],[g[1],g[0],g[2]],[g[1],g[2],g[0]],[g[2],g[0],g[1]],[g[2],g[1],g[0]]].forEach(p=>all.push({ticket:p.join("-"),box:i+1}));});
  let unique=Array.from(new Map(all.map(x=>[x.ticket,x])).values());let a=document.getElementById("diceBoxSummary");if(a)a.textContent="🎉 4 BOX完成！ "+unique.length+"通り（重複 "+(all.length-unique.length)+"通りを整理）｜各100円なら "+(unique.length*100).toLocaleString("ja-JP")+"円";
