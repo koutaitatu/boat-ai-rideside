@@ -69,6 +69,13 @@ _meeting_history_refresh_last_started = 0.0
 
 _finished_results_import_task = None
 
+_saved_payout_backfill_task = None
+_saved_payout_backfill_status = {
+    "running": False, "dates_total": 0, "dates_done": 0,
+    "current_date": None, "saved_races": 0, "evaluated_predictions": 0,
+    "errors": [], "started_at": None, "finished_at": None, "error": None,
+}
+
 # Upcoming races are cached by the normal schedule scan. A lightweight worker
 # checks only BOATERS AI pages inside the publication window, without repeatedly
 # re-fetching all 24 venue schedules.
@@ -6679,6 +6686,81 @@ async def start_import_finished_race_results(date: str | None = None):
 async def finished_race_results_import_status():
     """Return progress for the current all-venue results import."""
     return provider._finished_results_import_status
+
+
+async def _run_saved_payout_backfill():
+    """Refresh published results and trifecta payouts for every recent saved-prediction date."""
+    global _saved_payout_backfill_status
+    status = _saved_payout_backfill_status
+    status.update({"running": True, "current_date": None, "errors": [], "error": None})
+    try:
+        if not getattr(provider, "_db_available", False):
+            raise ProviderNotConfigured("履歴DBに接続できません。")
+        today = datetime.now(_AUTO_TZ).date()
+        cutoff = (today - timedelta(days=30)).strftime("%Y%m%d")
+        today_key = today.strftime("%Y%m%d")
+        with provider._db_connect() as db:
+            date_rows = db.execute(
+                """SELECT DISTINCT race_date FROM race_predictions
+                   WHERE race_date >= ? AND race_date <= ?
+                   ORDER BY race_date""",
+                (cutoff, today_key),
+            ).fetchall()
+        dates = [str(row[0]) for row in date_rows if row and re.fullmatch(r"\\d{8}", str(row[0] or ""))]
+        status.update({"dates_total": len(dates), "dates_done": 0})
+        for date_key in dates:
+            status["current_date"] = date_key
+            try:
+                summary = await provider.import_finished_results(date_key)
+                status["saved_races"] += int(summary.get("saved_races") or 0)
+                status["evaluated_predictions"] += int(summary.get("evaluated_predictions") or 0)
+                status["last_date_result"] = {
+                    "date": date_key,
+                    "saved_races": int(summary.get("saved_races") or 0),
+                    "evaluated_predictions": int(summary.get("evaluated_predictions") or 0),
+                    "skipped_or_unavailable": int(summary.get("skipped_or_unavailable") or 0),
+                }
+            except Exception as exc:
+                status["errors"].append({
+                    "date": date_key,
+                    "error": f"{type(exc).__name__}: {str(exc)[:220]}",
+                })
+                logger.exception("SAVED_PAYOUT_BACKFILL_FAILED date=%s", date_key)
+            status["dates_done"] += 1
+            await asyncio.sleep(0)
+        status["running"] = False
+        status["current_date"] = None
+        status["finished_at"] = datetime.now(_AUTO_TZ).isoformat(timespec="seconds")
+    except Exception as exc:
+        status.update({
+            "running": False, "current_date": None,
+            "error": f"{type(exc).__name__}: {str(exc)[:300]}",
+            "finished_at": datetime.now(_AUTO_TZ).isoformat(timespec="seconds"),
+        })
+        logger.exception("SAVED_PAYOUT_BACKFILL_ABORTED")
+
+
+@app.post("/api/results/backfill-saved-payouts")
+async def start_saved_payout_backfill():
+    """Refresh recent saved prediction dates so all three models can use published trifecta payouts."""
+    global _saved_payout_backfill_task, _saved_payout_backfill_status
+    if _saved_payout_backfill_task and not _saved_payout_backfill_task.done():
+        return {"started": True, "already_running": True, "status": _saved_payout_backfill_status}
+    if _finished_results_import_task and not _finished_results_import_task.done():
+        raise HTTPException(status_code=409, detail="通常の結果一括取得が実行中です。完了後に再実行してください。")
+    _saved_payout_backfill_status = {
+        "running": True, "dates_total": 0, "dates_done": 0,
+        "current_date": None, "saved_races": 0, "evaluated_predictions": 0,
+        "errors": [], "started_at": datetime.now(_AUTO_TZ).isoformat(timespec="seconds"),
+        "finished_at": None, "error": None,
+    }
+    _saved_payout_backfill_task = asyncio.create_task(_run_saved_payout_backfill())
+    return {"started": True, "already_running": False}
+
+
+@app.get("/api/results/backfill-saved-payouts/status")
+async def saved_payout_backfill_status():
+    return _saved_payout_backfill_status
 
 
 @app.get("/api/venue/{venue}/races/today")
