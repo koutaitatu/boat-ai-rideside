@@ -2045,6 +2045,54 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         except (sqlite3.Error,TypeError,ValueError) as exc:
             return {"enabled":False,"races":[],"error":f"{type(exc).__name__}: {str(exc)[:180]}"}
 
+    def reconcile_pending_scenario_races(self, limit=100):
+        """Re-evaluate scenario predictions for races whose results are already stored."""
+        if not self._db_available:
+            return {"enabled": False, "processed_races": 0, "evaluated_rows": 0, "error": "database_unavailable"}
+        max_rows = max(1, min(int(limit), 200))
+        try:
+            with self._db_connect() as db:
+                rows = db.execute("""
+                    SELECT p.race_date, p.venue_code, p.race_no, r.result_json,
+                           COUNT(*) AS prediction_rows,
+                           SUM(CASE WHEN e.scenario_key IS NULL THEN 1 ELSE 0 END) AS pending_rows
+                    FROM race_scenario_predictions p
+                    JOIN race_results r
+                      ON r.race_date=p.race_date AND r.venue_code=p.venue_code
+                     AND r.race_no=p.race_no
+                    LEFT JOIN race_scenario_evaluations e
+                      ON e.race_date=p.race_date AND e.venue_code=p.venue_code
+                     AND e.race_no=p.race_no AND e.scenario_key=p.scenario_key
+                    GROUP BY p.race_date,p.venue_code,p.race_no,r.result_json
+                    HAVING SUM(CASE WHEN e.scenario_key IS NULL THEN 1 ELSE 0 END)>0
+                    ORDER BY p.race_date DESC,p.venue_code,p.race_no
+                    LIMIT ?
+                """, (max_rows,)).fetchall()
+            processed = evaluated = skipped = 0
+            details = []
+            for race_date, venue, race_no, raw_result, prediction_rows, pending_rows in rows:
+                try:
+                    result_data = json.loads(raw_result or "{}")
+                except (TypeError, ValueError):
+                    skipped += 1
+                    continue
+                count = self._evaluate_saved_scenarios(str(race_date), str(venue), int(race_no), result_data)
+                if count:
+                    processed += 1
+                    evaluated += count
+                    details.append({"date": str(race_date), "venue": str(venue),
+                                    "race_no": int(race_no), "evaluated_rows": int(count)})
+                else:
+                    skipped += 1
+            return {"enabled": True, "processed_races": processed,
+                    "evaluated_rows": evaluated, "skipped": skipped, "races": details,
+                    "source": "saved_database_results"}
+        except (sqlite3.Error, TypeError, ValueError) as exc:
+            logger.exception("PENDING_SCENARIO_RECONCILIATION_FAILED")
+            return {"enabled": False, "processed_races": processed if "processed" in locals() else 0,
+                    "evaluated_rows": evaluated if "evaluated" in locals() else 0,
+                    "error": f"{type(exc).__name__}: {str(exc)[:180]}"}
+
     def get_pending_scenario_races(self, race_date=None, limit=100):
         """List races with saved scenario predictions but one or more missing evaluations."""
         if not self._db_available:
