@@ -6497,6 +6497,33 @@ function renderAnalysis(data){
   const sashiNote=document.createElement('p');sashiNote.className='muted';sashiNote.textContent='差しベスト6：今回は非表示（AI頭候補に2号艇が含まれていない、またはBOATERS差しデータ未取得）。';
   stakePanel.append(sashiNote);
  }
+ const renderExternalHeadScenario=(scenario,title,methodLabel,boatNo)=>{
+  if(!scenario)return;
+  const details=document.createElement('details');details.className='result-detail';details.open=true;
+  const summary=document.createElement('summary');summary.textContent=title+'・ベスト6（参考ランキング）';details.append(summary);
+  const info=document.createElement('p');info.className='muted';info.style.cssText='color:#334155!important;opacity:1!important;font-size:14px!important;font-weight:600!important;line-height:1.7!important;margin:12px 0 16px!important';
+  info.textContent=boatNo+'号艇の'+methodLabel+' '+(scenario.probability==null?'確率未取得':Number(scenario.probability).toFixed(1)+'%')+' ／ 場平均 '+(scenario.venue_average==null?'未取得':Number(scenario.venue_average).toFixed(1)+'%')+'。AI頭候補に'+boatNo+'号艇が選ばれ、BOATERSデータが取得できた場合に表示します。';
+  details.append(info);
+  const list=document.createElement('div');list.className='ticket-list';
+  (Array.isArray(scenario.top_tickets)?scenario.top_tickets:[]).forEach(item=>{
+   const row=document.createElement('div');row.className='ticket-item';
+   const left=document.createElement('strong');left.textContent=String(item.rank)+'位 '+String(item.ticket);
+   const right=document.createElement('span');right.textContent=item.odds==null?'オッズ未取得':Number(item.odds).toFixed(1)+'倍';
+   row.append(left,right);list.append(row);
+  });
+  if(!scenario.top_tickets?.length){const empty=document.createElement('p');empty.className='muted';empty.textContent=methodLabel+'の買い目を作成できませんでした。';list.append(empty)}
+  details.append(list);
+  const odds=document.createElement('p');odds.className='muted';odds.style.cssText='color:#334155!important;opacity:1!important;font-size:14px!important;font-weight:600!important;line-height:1.7!important;margin:14px 0!important';
+  odds.textContent=methodLabel+'ベスト6の合成オッズ：'+(scenario.top_six_combined_odds==null?'全6点のオッズ取得後に算出':Number(scenario.top_six_combined_odds).toFixed(2)+'倍')+'。順位は2・3着艇のAI評価合計による相対順位で、的中確率ではありません。';
+  details.append(odds);
+  if(Array.isArray(scenario.top_tickets)&&scenario.top_tickets.length){
+   const memo=document.createElement('button');memo.type='button';memo.className='secondary';memo.textContent=methodLabel+'ベスト6を買い目メモへ追加';
+   memo.onclick=()=>addAiPredictionToMemo(data,scenario.top_tickets.map(item=>item.ticket));details.append(memo);
+  }
+  stakePanel.append(details);
+ };
+ renderExternalHeadScenario(data.makuri_sashi_scenario,'まくり差しシナリオ','まくり差し',3);
+ renderExternalHeadScenario(data.makuri_scenario,'まくりシナリオ','まくり',4);
  const unified=data.unified_ticket_ranking||{};
  const unifiedTitle=document.createElement('h3');unifiedTitle.textContent='KRESTIVA AI 総合買い目';stakePanel.append(unifiedTitle);
  const unifiedNote=document.createElement('p');unifiedNote.className='muted';unifiedNote.textContent='通常AIとイン逃げ評価を統合。必要な買い目を選んでメモ・資金配分へ送れます。';stakePanel.append(unifiedNote);
