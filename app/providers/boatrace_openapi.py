@@ -1861,11 +1861,11 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         }
         return int(any(alias in normalized for alias in aliases.get(scenario_key, ())))
 
-    def save_scenario_predictions(self, race, scenarios, ranking, prediction_source="auto"):
+    def save_scenario_predictions(self, race, scenarios, ranking, prediction_source="auto", race_date=None):
         """Persist four independent six-ticket scenario forecasts at pre-deadline time."""
         if not self._db_available or not isinstance(scenarios, dict) or not ranking:
             return False
-        race_date = str(getattr(race, "race_date", "") or "")
+        race_date = str(race_date or getattr(race, "race_date", "") or "")
         if not re.fullmatch(r"\d{8}", race_date):
             return False
         venue = str(getattr(race, "venue", ""))
