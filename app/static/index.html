@@ -2749,7 +2749,7 @@ body .wrap :is(button,input,select,textarea,[role="button"]):focus-visible{
 #scenarioEvalSummary .dashboard-kpi{background:#203d5e!important;border:1px solid #54749a!important;color:#fff!important}
 #scenarioEvalSummary .dashboard-kpi small,#scenarioEvalSummary .dashboard-kpi p{color:#e1edfb!important}
 #scenarioEvalSummary .dashboard-kpi strong{color:#fff!important}
-.confidence-dashboard{border:1px solid #334861;border-radius:14px;padding:13px;background:rgba(8,20,39,.32);color:var(--text,#e8eef8)}.confidence-topline{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:12px}.confidence-topline small,.confidence-metric small,.confidence-metric span,.confidence-footnote{color:#aebdd1;font-size:11px}.confidence-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.confidence-metric{padding:10px;border:1px solid #344a65;border-radius:10px;background:rgba(28,48,75,.55);min-width:0}.confidence-metric small,.confidence-metric span{display:block}.confidence-metric strong{display:block;font-size:18px;overflow-wrap:anywhere;color:#f4f7fc}.confidence-sub{margin-top:13px;padding-top:10px;border-top:1px solid #34465d;font-size:12px}.confidence-venues{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:8px}.confidence-venue{padding:7px 3px;text-align:center;border-radius:8px;background:#243b58;color:#eef4fc;font-weight:700}.confidence-venue small{display:block;font-size:10px;color:#b9c8da;font-weight:400}.confidence-venue.live{background:#174b43}.confidence-venue.finished{background:#39465a}.confidence-warnings{padding-left:18px;color:#ffd49b;line-height:1.7}.confidence-ok{color:#8ce0b5}.confidence-footnote{line-height:1.6;margin:12px 0 0}.confidence-sub summary{cursor:pointer;font-weight:700}.confidence-sub ul{padding-left:18px;line-height:1.65;overflow-wrap:anywhere}@media(min-width:560px){.confidence-metrics{grid-template-columns:repeat(3,minmax(0,1fr))}.confidence-venues{grid-template-columns:repeat(4,minmax(0,1fr))}}.confidence-venue.not-scanned{opacity:.55;border:1px dashed #63758b;background:#17263b}.confidence-venue.scanned{border:1px solid #4ca98c}.confidence-venue .confidence-scan{font-weight:700}.confidence-muted{color:#aebdd1;font-size:11px;margin:8px 0 0}</style>
+.confidence-dashboard{border:1px solid #334861;border-radius:14px;padding:13px;background:rgba(8,20,39,.32);color:var(--text,#e8eef8)}.confidence-topline{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:12px}.confidence-topline small,.confidence-metric small,.confidence-metric span,.confidence-footnote{color:#aebdd1;font-size:11px}.confidence-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.confidence-metric{padding:10px;border:1px solid #344a65;border-radius:10px;background:rgba(28,48,75,.55);min-width:0}.confidence-metric small,.confidence-metric span{display:block}.confidence-metric strong{display:block;font-size:18px;overflow-wrap:anywhere;color:#f4f7fc}.confidence-sub{margin-top:13px;padding-top:10px;border-top:1px solid #34465d;font-size:12px}.confidence-venues{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:8px}.confidence-venue{padding:7px 3px;text-align:center;border-radius:8px;background:#243b58;color:#eef4fc;font-weight:700}.confidence-venue small{display:block;font-size:10px;color:#b9c8da;font-weight:400}.confidence-venue.live{background:#174b43}.confidence-venue.finished{background:#39465a}.confidence-warnings{padding-left:18px;color:#ffd49b;line-height:1.7}.confidence-ok{color:#8ce0b5}.confidence-footnote{line-height:1.6;margin:12px 0 0}.confidence-sub summary{cursor:pointer;font-weight:700}.confidence-sub ul{padding-left:18px;line-height:1.65;overflow-wrap:anywhere}@media(min-width:560px){.confidence-metrics{grid-template-columns:repeat(3,minmax(0,1fr))}.confidence-venues{grid-template-columns:repeat(4,minmax(0,1fr))}}.confidence-venue.not-scanned{opacity:.55;border:1px dashed #63758b;background:#17263b}.confidence-venue.scanned{border:1px solid #4ca98c}.confidence-venue .confidence-scan{font-weight:700}.confidence-muted{color:#aebdd1;font-size:11px;margin:8px 0 0}.dashboard-boaters-launch{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:8px 0 12px;padding:10px;border:1px solid #49688c;border-radius:12px;background:rgba(29,54,84,.55)}.dashboard-boaters-launch button{min-height:44px}.dashboard-boaters-launch p{margin:0;flex:1 1 180px;font-size:12px;line-height:1.5}.dashboard-boaters-launch button:disabled{opacity:.5;cursor:not-allowed}</style>
 <style id="krestiva-racer-profile-contrast-fix-live-v1">
 /* Applied to the actual FastAPI-served app/static/index.html. */
 html body #racerProfileModal { color-scheme:light!important; }
@@ -3432,6 +3432,10 @@ body.krestiva-search-open #krestivaSearchLauncher,body.krestiva-search-open #kre
   <div class="dashboard-head">
    <div><h3 id="dashboardUpcomingTitle" style="margin:0">締切直近</h3><p class="muted" id="dashboardUpcomingClock" style="margin:3px 0 0">全国24場・締切まで60分以内</p></div>
    <button type="button" class="secondary" id="dashboardUpcomingRefresh" onclick="loadUpcomingRaces(true)">更新</button>
+  </div>
+  <div class="dashboard-boaters-launch">
+   <button type="button" class="primary" id="openNextBoatersRaceButton" onclick="openNextBoatersRace()" disabled>次のBOATERSレースを開く</button>
+   <p id="openNextBoatersRaceStatus" class="muted" role="status" aria-live="polite">締切情報を読み込み中…</p>
   </div>
   <div id="dashboardUpcomingList" class="dashboard-upcoming-list" aria-live="polite"><div class="dashboard-upcoming-empty">締切情報を読み込み中…</div></div>
  </section>
@@ -4222,6 +4226,11 @@ function renderUpcomingRaces(){
   .sort((a,b)=>a.deadlineMs-b.deadlineMs)
   .slice(0,10);
  if(clock)clock.textContent='全国24場・締切まで60分以内 ／ '+new Date().toLocaleTimeString('ja-JP',{hour:'2-digit',minute:'2-digit'})+'現在';
+ const launch=document.getElementById('openNextBoatersRaceButton');
+ const launchStatus=document.getElementById('openNextBoatersRaceStatus');
+ const nextTarget=rows.find(row=>row.deadlineMs>Date.now());
+ if(launch)launch.disabled=!nextTarget;
+ if(launchStatus)launchStatus.textContent=nextTarget?'次の対象：'+nextTarget.venueName+' '+nextTarget.raceNo+'R ／ 締切 '+nextTarget.time+'（あと'+nextTarget.remaining+'分）':'現在、60分以内の対象レースはありません。';
  list.replaceChildren();
  if(!rows.length){
   const empty=document.createElement('div');empty.className='dashboard-upcoming-empty';
@@ -4244,6 +4253,27 @@ function renderUpcomingRaces(){
   item.addEventListener('click',()=>openUpcomingRace(row));
   list.append(item);
  });
+}
+function openNextBoatersRace(){
+ const now=Date.now();
+ const row=dashboardUpcomingRows.filter(x=>x.deadlineMs>now&&x.deadlineMs-now<=60*60*1000).sort((a,b)=>a.deadlineMs-b.deadlineMs)[0];
+ const status=document.getElementById('openNextBoatersRaceStatus');
+ const button=document.getElementById('openNextBoatersRaceButton');
+ if(!row){if(status)status.textContent='対象レースがありません。「締切直近」の更新を押してください。';if(button)button.disabled=true;return;}
+ const dateValue=localDateString();
+ const slugMap={1:'kiryu',2:'toda',3:'edogawa',4:'heiwajima',5:'tamagawa',6:'hamanako',7:'gamagori',8:'tokoname',9:'tsu',10:'mikuni',11:'biwako',12:'suminoe',13:'amagasaki',14:'naruto',15:'marugame',16:'kojima',17:'miyajima',18:'tokuyama',19:'shimonoseki',20:'wakamatsu',21:'ashiya',22:'fukuoka',23:'karatsu',24:'omura'};
+ const slug=slugMap[Number(row.venue)];
+ if(!slug){if(status)status.textContent='BOATERSの競艇場URLを特定できません。';return;}
+ const date=dateValue;
+ const url='https://boaters-boatrace.com/race/'+slug+'/'+date+'/'+Number(row.raceNo)+'R/odds?odds-content=3rentan';
+ const dateInput=document.getElementById('raceDate'),venueInput=document.getElementById('venue'),raceInput=document.getElementById('race');
+ if(dateInput)dateInput.value=date;
+ if(venueInput)venueInput.value=String(row.venue);
+ if(raceInput)raceInput.value=String(row.raceNo);
+ persistSelectedRaceState();updateVenueLabel();
+ const opened=window.open(url,'krestivaBoatersOddsTab');
+ if(opened){try{opened.focus()}catch(_){}if(status)status.textContent=row.venueName+' '+row.raceNo+'RのBOATERS 3連単オッズを開きました。Safariのお気に入り「オッズ取込」を実行するとKRESTIVA AIへ送信されます。';}
+ else if(status)status.textContent='Safariが新規タブを開けませんでした。ポップアップ設定を確認してください。';
 }
 async function loadUpcomingRaces(force=false){
  const list=document.getElementById('dashboardUpcomingList');
