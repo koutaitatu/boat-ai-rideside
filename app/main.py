@@ -156,6 +156,7 @@ auto_prediction_status = {
     "races_checked": 0, "predictions_saved": 0, "already_saved": 0,
     "waiting_preview": 0, "unknown_schedule": 0, "race_samples": [], "venue_progress": [], "results_fetched": 0,
     "last_result_check_at": None, "errors": [], "daily_import": "未実行", "venue_inventory": [],
+    "last_completed_venue_progress": [], "last_completed_venues_checked": 0, "last_completed_scan_at": None,
     "boaters_ai_auto_fetch": _boaters_ai_fetch_status if "_boaters_ai_fetch_status" in globals() else {},
 }
 
@@ -391,6 +392,13 @@ async def _auto_prediction_worker():
                 "全体スキャン：" + type(exc).__name__ + ": " + str(exc)[:180]
             )
             logger.exception("AUTO_PREDICTION_SCAN_FAILED date=%s", date_key)
+        # Preserve the last useful scan while the next 3-minute cycle initializes.
+        # A transient empty in-progress list must not make every venue look unscanned.
+        completed_progress = list(auto_prediction_status.get("venue_progress") or [])
+        if completed_progress:
+            auto_prediction_status["last_completed_venue_progress"] = completed_progress
+            auto_prediction_status["last_completed_venues_checked"] = int(auto_prediction_status.get("venues_checked") or 0)
+            auto_prediction_status["last_completed_scan_at"] = auto_prediction_status.get("last_scan_at")
         logger.info(
             "AUTO_PREDICTION_SCAN_FINISHED date=%s venues=%s/%s saved=%s already_saved=%s results_fetched=%s errors=%s",
             date_key, auto_prediction_status.get("venues_checked"), auto_prediction_status.get("venues_total"),
