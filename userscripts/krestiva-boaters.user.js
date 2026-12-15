@@ -3,7 +3,7 @@
 // @namespace    https://boat-ai-rideside.onrender.com/
 // @updateURL    https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/main/userscripts/krestiva-boaters.user.js
 // @downloadURL  https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/main/userscripts/krestiva-boaters.user.js
-// @version      1.10.0
+// @version      1.10.1
 // @description  BOATERS締切後の1回自動再読み込み・締切オッズ120点保存・連対率連携
 // @match        https://boaters-boatrace.com/race/*/*/*R*
 // @match        https://www.boaters-boatrace.com/race/*/*/*R*
@@ -307,6 +307,16 @@
     }).finally(function() { busy = false; });
   }
   refreshButton.addEventListener('click', function() { last = ''; poll(); });
-  poll();
-  window.__KRESTIVA_METRICS_TIMER__ = setInterval(poll, 30000);
+  // The combined autosave userscript already sends both AI expansion and metrics.
+  // Wait briefly for it to initialize so this legacy metrics-only script does not
+  // issue a duplicate request or show a second "sending" banner.
+  window.setTimeout(function() {
+    if (window.__KRESTIVA_BOATERS_AI_USERSCRIPT__) {
+      badge.textContent = 'KRESTIVA AI：統合Userscriptが連対率・展開データを送信します';
+      refreshButton.style.display = 'none';
+      return;
+    }
+    poll();
+    window.__KRESTIVA_METRICS_TIMER__ = setInterval(poll, 30000);
+  }, 1200);
 })();
