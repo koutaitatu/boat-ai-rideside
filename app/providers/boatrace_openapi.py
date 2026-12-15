@@ -1978,9 +1978,37 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                         "simulated_stake":stake,"simulated_payout":payout_sum,
                         "roi":round(payout_sum/stake*100,1) if stake else None
                     })
-                result["evaluated_races"] = int(db.execute(
-                    f"SELECT COUNT(DISTINCT e.race_date||'-'||e.venue_code||'-'||e.race_no) FROM race_scenario_evaluations e {where}",
+                # Count saved predictions, matched evaluations and orphan evaluations
+                # independently. The history endpoint is row-limited (4 scenario rows
+                # per race), so its grouped length must never be presented as total saves.
+                pred_where = "WHERE p.race_date=?" if race_date else ""
+                pred_params = [str(race_date)] if race_date else []
+                result["prediction_rows"] = int(db.execute(
+                    f"SELECT COUNT(*) FROM race_scenario_predictions p {pred_where}",
+                    pred_params).fetchone()[0] or 0)
+                result["prediction_races"] = int(db.execute(
+                    f"SELECT COUNT(DISTINCT p.race_date||'-'||p.venue_code||'-'||p.race_no) FROM race_scenario_predictions p {pred_where}",
+                    pred_params).fetchone()[0] or 0)
+                result["evaluation_rows"] = int(db.execute(
+                    f"SELECT COUNT(*) FROM race_scenario_evaluations e {where}",
                     params).fetchone()[0] or 0)
+                matched_where = "WHERE e.race_date=?" if race_date else ""
+                matched_params = [str(race_date)] if race_date else []
+                result["evaluated_races"] = int(db.execute(
+                    f"""SELECT COUNT(DISTINCT e.race_date||'-'||e.venue_code||'-'||e.race_no)
+                    FROM race_scenario_evaluations e
+                    JOIN race_scenario_predictions p
+                    ON p.race_date=e.race_date AND p.venue_code=e.venue_code
+                    AND p.race_no=e.race_no AND p.scenario_key=e.scenario_key
+                    {matched_where}""",
+                    matched_params).fetchone()[0] or 0)
+                result["orphan_evaluation_rows"] = int(db.execute(
+                    f"""SELECT COUNT(*) FROM race_scenario_evaluations e
+                    LEFT JOIN race_scenario_predictions p
+                    ON p.race_date=e.race_date AND p.venue_code=e.venue_code
+                    AND p.race_no=e.race_no AND p.scenario_key=e.scenario_key
+                    {("WHERE e.race_date=? AND p.scenario_key IS NULL" if race_date else "WHERE p.scenario_key IS NULL")}""",
+                    ([str(race_date)] if race_date else [])).fetchone()[0] or 0)
             return result
         except sqlite3.Error as exc:
             return {**result,"enabled":False,"error":f"{type(exc).__name__}: {str(exc)[:180]}"}
