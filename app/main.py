@@ -6015,6 +6015,17 @@ def fund_allocation_historical_backtest(
             "point_comparison": {str(n): {"excluded": 0, "flat": {"races": 0, "hits": 0, "stake": 0, "estimated_return": 0, "profit": 0, "tragami": 0}, "break_even": {"races": 0, "hits": 0, "stake": 0, "estimated_return": 0, "profit": 0, "tragami": 0}} for n in (14, 18, 28)},
             "note": "保存済みAI予想・保存済みオッズ履歴・確定着順を使った参考試算です。払戻は保存オッズによる推定で、公式確定払戻ではありません。購入記録・通常オッズ・資金配分DBは変更しません。"
         }
+        segment_buckets = {kind: {} for kind in ("venue", "head", "average_odds", "exhibition_rank")}
+        def _add_backtest_segment(kind, label, cost, returned, hit):
+            bucket = segment_buckets[kind].setdefault(label, {
+                "races": 0, "hits": 0, "stake": 0, "estimated_return": 0, "profit": 0
+            })
+            bucket["races"] += 1
+            bucket["hits"] += int(bool(hit))
+            bucket["stake"] += int(cost)
+            bucket["estimated_return"] += int(returned)
+            bucket["profit"] += int(returned) - int(cost)
+
         for row in races:
             race_date, venue, race_no = row["race_date"], str(row["venue_code"]).zfill(2), int(row["race_no"])
             try:
@@ -6385,6 +6396,30 @@ def fund_allocation_historical_backtest(
             be_floor = min(int(round(best[t] * odds_map[t])) for t in clean_tickets)
             be_feasible = minimum_all_ticket_budget <= budget and be_floor >= be_cost and be_cost <= budget
 
+            # Group the same saved-ticket break-even result for diagnostic comparisons.
+            venue_names = {
+                "01":"桐生","02":"戸田","03":"江戸川","04":"平和島","05":"多摩川","06":"浜名湖",
+                "07":"蒲郡","08":"常滑","09":"津","10":"三国","11":"びわこ","12":"住之江",
+                "13":"尼崎","14":"鳴門","15":"丸亀","16":"児島","17":"宮島","18":"徳山",
+                "19":"下関","20":"若松","21":"芦屋","22":"福岡","23":"唐津","24":"大村"
+            }
+            _add_backtest_segment("venue", venue + " " + venue_names.get(venue, "場"), be_cost, be_return, is_hit)
+            if isinstance(ranking_rows, list) and ranking_rows:
+                top_item = ranking_rows[0] if isinstance(ranking_rows[0], dict) else {}
+                top_boat = top_item.get("boat")
+                if top_boat is not None:
+                    _add_backtest_segment("head", str(int(top_boat)) + "号艇頭", be_cost, be_return, is_hit)
+                exhibition_pct = ((top_item.get("score_breakdown") or {}).get("exhibition_time") or {}).get("percentile")
+                try:
+                    exhibition_pct = float(exhibition_pct)
+                    exhibition_band = "上位（70%以上）" if exhibition_pct >= .70 else ("中位（40〜70%）" if exhibition_pct >= .40 else "下位（40%未満）")
+                    _add_backtest_segment("exhibition_rank", exhibition_band, be_cost, be_return, is_hit)
+                except (TypeError, ValueError):
+                    _add_backtest_segment("exhibition_rank", "展示順位データなし", be_cost, be_return, is_hit)
+            avg_odds = sum(odds_map[t] for t in clean_tickets) / len(clean_tickets)
+            odds_band = "10倍未満" if avg_odds < 10 else ("10〜30倍" if avg_odds < 30 else "30倍以上")
+            _add_backtest_segment("average_odds", odds_band, be_cost, be_return, is_hit)
+
             for name, cost, returned, hit in (
                 ("flat", flat_cost, flat_return, is_hit),
                 ("break_even", be_cost, be_return, is_hit),
@@ -6440,6 +6475,18 @@ def fund_allocation_historical_backtest(
                 bucket["roi"] = round(bucket["estimated_return"] / bucket["stake"] * 100, 2) if bucket["stake"] else None
                 bucket["tragami_rate"] = round(bucket["tragami"] / bucket["hits"] * 100, 2) if bucket["hits"] else None
         totals["point_comparison_note"] = "14点・18点・28点は保存済み買い目の並び順の先頭N点を使用。各点数で均等配分とトリガミ回避型を比較します。必要点数に満たないレースはexcludedに計上します。"
+        totals["segment_analysis"] = {}
+        for kind, groups in segment_buckets.items():
+            finished = []
+            for label, bucket in groups.items():
+                bucket["roi"] = round(bucket["estimated_return"] / bucket["stake"] * 100, 2) if bucket["stake"] else None
+                bucket["hit_rate"] = round(bucket["hits"] / bucket["races"] * 100, 2) if bucket["races"] else None
+                bucket["sample_reliable"] = bucket["races"] >= 30
+                finished.append({"label": label, **bucket})
+            totals["segment_analysis"][kind] = sorted(
+                finished, key=lambda item: (item["roi"] is None, -(item["roi"] or 0), -item["races"])
+            )
+        totals["segment_analysis_note"] = "場別・頭候補別・平均買い目オッズ帯別・AI1位艇の展示順位別の診断。保存済み買い目全点と同じトリガミ回避配分で分類。30レース未満は参考値。展示順位は予想時の保存スコアpercentileを使用。"
         return totals
     except HTTPException:
         raise
