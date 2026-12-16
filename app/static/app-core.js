@@ -3085,8 +3085,9 @@ function verifiedMemoOddsTimestamp(ticket,odds){
 function addAiPredictionToMemo(data,selectedTickets=null){
  const memoDateRaw=String(data?.race_date||document.getElementById('raceDate')?.value||localDateString()).slice(0,10);
  const memoDate=/^\\d{8}$/.test(memoDateRaw)?memoDateRaw.slice(0,4)+'-'+memoDateRaw.slice(4,6)+'-'+memoDateRaw.slice(6,8):memoDateRaw;
- const memoVenue=Number(data?.venue??(document.getElementById('venue')?.value||0));
- const memoRace=Number(data?.race_no??(document.getElementById('race')?.value||0));
+ const rawVenue=Number(data?.venue),rawRace=Number(data?.race_no);
+ const memoVenue=Number.isInteger(rawVenue)&&rawVenue>=1&&rawVenue<=24?rawVenue:(Number(document.getElementById('venue')?.value)||Number(data?.venue_code)||Number(data?.venue_id)||0);
+ const memoRace=Number.isInteger(rawRace)&&rawRace>=1&&rawRace<=12?rawRace:(Number(document.getElementById('race')?.value)||Number(data?.race)||0);
  if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(memoDate)||memoVenue<1||memoVenue>24||memoRace<1||memoRace>12){
   alert('AI予想の日付・競艇場・レース番号を特定できません。AI予想を再作成してください。');return;
  }
@@ -3721,7 +3722,10 @@ async function autoRecoverAnalysisOdds(manual=false){
  }finally{analysisOddsRecoveryInProgress=false;}
 }
 function renderAnalysis(data){
+ // Attach the selected race context explicitly; the analysis API payload may omit it.
  data.race_date=(document.getElementById('raceDate')?.value||localDateString());
+ data.venue=Number(document.getElementById('venue')?.value)||Number(data.venue_code)||Number(data.venue_id)||0;
+ data.race_no=Number(document.getElementById('race')?.value)||Number(data.race_no)||Number(data.race)||0;
  lastRideSideFundData=data;
  try{localStorage.setItem(LAST_RIDE_SIDE_FUND_KEY,JSON.stringify(data));}catch(_savePredictionError){}
  const root=document.getElementById('result');root.className='result-view';root.innerHTML='';
