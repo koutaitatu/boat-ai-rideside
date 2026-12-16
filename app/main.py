@@ -678,10 +678,15 @@ async def _send_web_push_notification(payload):
                 ttl=1800,
             )
         except WebPushException as exc:
-            status_code = getattr(getattr(exc, "response", None), "status_code", None)
+            response = getattr(exc, "response", None)
+            status_code = getattr(response, "status_code", None)
+            response_text = str(getattr(response, "text", "") or "")[:500]
             if status_code in (404, 410):
                 _delete_web_push_subscription(endpoint)
-            logger.warning("WEB_PUSH_DELIVERY_FAILED status=%s", status_code)
+            logger.warning(
+                "WEB_PUSH_DELIVERY_FAILED status=%s response=%s",
+                status_code, response_text.replace("\\n", " ")[:500],
+            )
         except Exception as exc:
             logger.warning("WEB_PUSH_DELIVERY_FAILED error=%s: %s", type(exc).__name__, str(exc)[:180])
 
