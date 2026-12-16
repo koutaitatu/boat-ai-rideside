@@ -2294,6 +2294,42 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         params = [str(race_date)] if race_date else []
         try:
             with self._db_connect() as db:
+                # Backfill scenario-specific composite odds from the latest saved live
+                # snapshot, so existing captures become usable without another scrape.
+                missing_odds = db.execute("""
+                    SELECT p.race_date,p.venue_code,p.race_no,p.scenario_key,p.tickets_json,h.payload_json
+                    FROM race_scenario_predictions p
+                    JOIN race_odds_snapshot_history h
+                      ON h.id=(SELECT h2.id FROM race_odds_snapshot_history h2
+                               WHERE h2.race_date=p.race_date AND h2.venue_code=p.venue_code
+                                 AND h2.race_no=p.race_no AND h2.odds_phase='live'
+                               ORDER BY h2.captured_at DESC,h2.id DESC LIMIT 1)
+                    WHERE p.combined_odds IS NULL
+                """).fetchall()
+                for od_date,od_venue,od_race,od_key,raw_tickets,raw_payload in missing_odds:
+                    try:
+                        payload=json.loads(raw_payload or "{}")
+                        market=payload.get("odds") or payload.get("live_odds") or {}
+                        tickets=json.loads(raw_tickets or "[]")
+                        inverse_sum=0.0
+                        complete=bool(tickets)
+                        for ticket in tickets:
+                            raw_value=market.get(str(ticket)) if isinstance(market,dict) else None
+                            if isinstance(raw_value,dict):
+                                raw_value=raw_value.get("odds") or raw_value.get("value")
+                            value=float(str(raw_value).replace(",","")) if raw_value not in (None,"") else 0.0
+                            if value<=0:
+                                complete=False
+                                break
+                            inverse_sum+=1.0/value
+                        combined=round(1.0/inverse_sum,3) if complete and inverse_sum>0 else None
+                        if combined is not None:
+                            db.execute("""
+                                UPDATE race_scenario_predictions SET combined_odds=?
+                                WHERE race_date=? AND venue_code=? AND race_no=? AND scenario_key=?
+                            """,(combined,od_date,od_venue,od_race,od_key))
+                    except (TypeError,ValueError,ZeroDivisionError,json.JSONDecodeError):
+                        continue
                 rows = db.execute(f"""
                     SELECT e.race_date,e.venue_code,e.race_no,e.scenario_key,
                            COALESCE(p.scenario_label,e.scenario_key) AS scenario_label,
