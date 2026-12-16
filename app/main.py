@@ -1192,11 +1192,13 @@ async def _background_odds_worker():
                                 "date": today, "venue": venue_no, "race_no": race_no,
                                 "target_minutes": target, "deadline": deadline.isoformat(timespec="seconds"),
                             }
-                            # Automatic scheduled captures use BOATERS/official sources only.
-                            # Apify remains available for explicit manual and historical diagnostics.
+                            # Cloud-hosted scheduled captures must not call BOATERS directly:
+                            # it returns HTTP 403 from this server and has no Safari session.
+                            # Use the official site and existing public mirrors; keep Apify
+                            # disabled for automatic jobs to avoid unexpected charges.
                             snapshot = await fetch_candidate_trifecta_odds(
                                 str(venue_no), race_no, heads, timeout=12.0,
-                                allow_official=True, allow_boaters=True, full_market=True
+                                allow_official=True, allow_boaters=False, full_market=True
                             )
                             odds = snapshot.get("odds") or {}
                             scratched = {
@@ -1277,7 +1279,7 @@ def get_odds_worker_status():
         "server_time": datetime.now(ZoneInfo("Asia/Tokyo")).isoformat(timespec="seconds"),
         "capture_targets_minutes": [10, 5],
         "apify_auto_enabled": _APIFY_AUTO_ENABLED,
-        "automatic_source_policy": "BOATERS/公式のみ（Apify自動取得停止中）" if not _APIFY_AUTO_ENABLED else "Apify有効",
+        "automatic_source_policy": "公式/公開ミラーのみ（BOATERSクラウド直アクセス停止・Apify自動取得停止中）" if not _APIFY_AUTO_ENABLED else "公式/公開ミラーのみ（BOATERSクラウド直アクセス停止・Apify有効）",
     }
 
 
