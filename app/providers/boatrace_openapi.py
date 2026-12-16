@@ -626,6 +626,20 @@ class _OfficialRaceIndexParser(HTMLParser):
             self._row_links = []
 
 
+def _postgres_hybrid_row(cursor):
+    """Return rows supporting both positional and named-column indexing."""
+    column_names = [column.name for column in cursor.description]
+    class HybridRow(tuple):
+        def __getitem__(self, key):
+            if isinstance(key, str):
+                try:
+                    key = column_names.index(key)
+                except ValueError:
+                    raise KeyError(key) from None
+            return super().__getitem__(key)
+    return lambda values: HybridRow(values)
+
+
 class _DatabaseConnection:
     """Small SQLite/PostgreSQL compatibility layer for the app's simple SQL."""
     def __init__(self, connection, postgres=False):
@@ -648,18 +662,7 @@ class _DatabaseConnection:
         if self.postgres:
             # Match sqlite3.Row semantics used throughout the provider:
             # support both row[0] and row["column"] on pooled PostgreSQL rows.
-            def hybrid_row(cursor):
-                column_names = [column.name for column in cursor.description]
-                class HybridRow(tuple):
-                    def __getitem__(self, key):
-                        if isinstance(key, str):
-                            try:
-                                key = column_names.index(key)
-                            except ValueError:
-                                raise KeyError(key) from None
-                        return super().__getitem__(key)
-                return lambda values: HybridRow(values)
-            self.connection.row_factory = hybrid_row
+            self.connection.row_factory = _postgres_hybrid_row
         else:
             self.connection.row_factory = value
 
@@ -835,12 +838,10 @@ class _PooledDatabaseConnection:
     def __enter__(self):
         self.manager = self.pool.connection()
         connection = self.manager.__enter__()
-        # psycopg connections are reused by the pool. A previous caller may
-        # have selected dict_row for named-column access; reset each checkout
-        # to tuple_row so positional fetchone()[0] and tuple unpacking remain
-        # compatible with the SQLite code paths.
-        from psycopg.rows import tuple_row
-        connection.row_factory = tuple_row
+        # Always use a row type compatible with both SQLite access styles.
+        # Some code paths do not explicitly set db.row_factory, so configuring
+        # only in the setter is insufficient for pooled PostgreSQL connections.
+        connection.row_factory = _postgres_hybrid_row
         self.db = _DatabaseConnection(connection, postgres=True)
         return self.db
 
