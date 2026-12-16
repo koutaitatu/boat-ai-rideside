@@ -8,6 +8,7 @@ import math
 import os
 import re
 import sqlite3
+import copy
 from datetime import datetime, timedelta
 from pathlib import Path
 from time import monotonic
@@ -3728,7 +3729,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             "note": "保存済み結果を再検証し、公式アーカイブにないレースはBOATERSの結果ページで補完します。",
         }
 
-    def get_prediction_audit(self, limit: int = 50, race_date: str | None = None):
+    def _get_prediction_audit_uncached(self, limit: int = 50, race_date: str | None = None):
         """Return recent predictions, optionally scoped to a single race date."""
         status = self.get_prediction_performance(race_date=race_date)
         status["items"] = []
@@ -3837,6 +3838,30 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         except (sqlite3.Error, ValueError, TypeError):
             status["audit_error"] = "検証データの読み込みに失敗しました"
         return status
+
+    def get_prediction_audit(self, limit: int = 50, race_date: str | None = None):
+        """Return a short-lived cached audit snapshot to avoid repeated full-history scans."""
+        cache_key = (max(1, min(int(limit), 288)), str(race_date) if race_date is not None else None)
+        now = monotonic()
+        cache = getattr(self, "_prediction_audit_cache", None)
+        if cache is None:
+            cache = {}
+            self._prediction_audit_cache = cache
+            self._prediction_audit_cache_lock = __import__("threading").RLock()
+        lock = self._prediction_audit_cache_lock
+        with lock:
+            cached = cache.get(cache_key)
+            if cached and now - cached[0] < 12:
+                return copy.deepcopy(cached[1])
+        result = self._get_prediction_audit_uncached(limit, race_date)
+        with lock:
+            cache[cache_key] = (monotonic(), copy.deepcopy(result))
+            # Keep memory bounded across many date filters.
+            if len(cache) > 24:
+                oldest = sorted(cache, key=lambda key: cache[key][0])[:len(cache) - 24]
+                for key in oldest:
+                    cache.pop(key, None)
+        return result
 
     async def _load_official_race_progress(self, race_date: str):
         """Fetch official venue progress once per date; refresh the live sales state every 30 seconds."""
