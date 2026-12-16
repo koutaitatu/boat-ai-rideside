@@ -4577,7 +4577,9 @@ window.importOddsMemoToFunds=importOddsMemoToFunds;
 function distributeFundBudget(){
  const budget=Math.max(0,Math.floor(Number(document.getElementById("fundBudget").value)||0)),rows=[...document.querySelectorAll("#fundRows .fund-row")];
  if(!rows.length||!budget){alert("先にKRESTIVA AI予想を読み込み、レース予算を入力してください。");return}
- const units=Math.floor(budget/100),baseUnits=Math.floor(units/rows.length),extraUnits=units%rows.length;
+ const units=Math.floor(budget/100);
+ if(units<rows.length){alert("均等配分には最低でも1点100円、合計"+(rows.length*100).toLocaleString()+"円が必要です。金額は変更していません。");return}
+ const baseUnits=Math.floor(units/rows.length),extraUnits=units%rows.length;
  rows.forEach((row,i)=>{
   const input=row.querySelector(".fund-amount");
   input.value=(baseUnits+(i<extraUnits?1:0))*100;
@@ -5303,7 +5305,13 @@ async function syncFundRecord(entry){
 }
 async function saveFundRace(){
  const date=document.getElementById("fundDate").value,venue=Number(document.getElementById("fundVenue").value),race=Number(document.getElementById("fundRace").value),tickets=fundRows(),stake=tickets.reduce((a,x)=>a+x.amount,0),payout=Number(document.getElementById("fundPayout").value)||0,odds=Number(document.getElementById("fundOdds").value)||null;
- if(!date||race<1||race>12||!stake||tickets.some(x=>!x.ticket)){alert("日付・レース・買い目・実購入金額を入力してください");return}
+ const ticketPattern=/^[1-6]-[1-6]-[1-6]$/;
+ const ticketKeys=tickets.map(x=>String(x.ticket||"").replace(/\\s/g,""));
+ const invalidTickets=tickets.some((x,i)=>!ticketPattern.test(ticketKeys[i])||new Set(ticketKeys[i].split("-")).size!==3||!Number.isFinite(Number(x.amount))||x.amount<100||x.amount%100!==0||(x.odds!==null&&(!Number.isFinite(Number(x.odds))||Number(x.odds)<=0)));
+ const duplicateTickets=new Set(ticketKeys).size!==ticketKeys.length;
+ if(!date||venue<1||venue>24||race<1||race>12||!tickets.length||!stake||invalidTickets||duplicateTickets){
+  alert("保存できません。開催日・競艇場・レース、重複のない三連単買い目、各点100円以上・100円単位の購入金額を確認してください。");return;
+ }
  const key=date+"-"+venue+"-"+race,list=readFund();
  const prediction=lastRideSideFundData&&String(lastRideSideFundData.venue)===String(venue).padStart(2,'0')&&Number(lastRideSideFundData.race_no)===race?lastRideSideFundData:null;
  const settled=Boolean(document.getElementById("fundSettled")?.checked);
