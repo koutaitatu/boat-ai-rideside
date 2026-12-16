@@ -63,7 +63,7 @@ function render(d){
 }
 async function load(){
  const raw=$("date").value.replaceAll("-","");
- if(!/^\\d{8}$/.test(raw)){ $("status").textContent="日付を選択してください。";return; }
+ if(!/^\d{8}$/.test(raw)){ $("status").textContent="日付を選択してください。";return; }
  $("status").textContent="条件別データを読み込み中…";
  $("load").disabled=true;
  try{
