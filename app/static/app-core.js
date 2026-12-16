@@ -876,7 +876,12 @@ function switchMainTab(name){
   if(fundOddsRefreshTimer){clearInterval(fundOddsRefreshTimer);fundOddsRefreshTimer=null;}
   if(name!=="ai")stopAiPreviewAutoRefresh();
   if(name==="ai"){syncHeadModeLabel();syncAiPreviewAutoRefresh();}
-  if(name==="settings")loadKrestivaSettings();
+  if(name==="settings"){
+    loadKrestivaSettings();
+    // Refresh push status on every settings-tab entry, after the panel is visible.
+    ensureKrestivaPushPanel();
+    updateKrestivaPushUi();
+  }
   if(name==="home")loadHomeDashboard();
   if(name==="analysis")loadAiAnalysis();
   if(name==="audit")loadScenarioEvaluation();
