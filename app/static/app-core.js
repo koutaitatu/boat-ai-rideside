@@ -4366,6 +4366,7 @@ async function importRideSideToFunds(unifiedSelection=null){
    alert('AI予想と資金配分の日付・競艇場・レースが一致していません。AI予想日：'+(aiDate||'不明')+'／資金配分日：'+selectedDate+'。レースタブで同じ日付・場・レースを選び、AI予想を作り直してください。');return false;
  }
  const headsToCheck=Array.isArray(d.heads)&&d.heads.length?d.heads:getHeads();
+ let oddsCheck=null;
  if(!headsToCheck.length){alert('予想の頭候補が確認できません。AI予想を作り直してください。');return}
  try{
    const params=new URLSearchParams({race_date:dateKey});
@@ -4380,7 +4381,7 @@ async function importRideSideToFunds(unifiedSelection=null){
    }finally{
     clearTimeout(oddsTimeout);
    }
-   const oddsCheck=await oddsResponse.json();
+   oddsCheck=await oddsResponse.json();
    const age=Number(oddsCheck.age_seconds);
    const closingSnapshot=oddsCheck.odds_phase==='closing'||oddsCheck.freshness==='closing';
    const oddsMap=oddsCheck.all_odds&&typeof oddsCheck.all_odds==='object'?oddsCheck.all_odds:(oddsCheck.odds&&typeof oddsCheck.odds==='object'?oddsCheck.odds:{});
