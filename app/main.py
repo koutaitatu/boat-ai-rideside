@@ -34,6 +34,98 @@ _APIFY_AUTO_ENABLED = os.getenv("KRESTIVA_ENABLE_APIFY_AUTO", "false").strip().l
 
 BASE = Path(__file__).resolve().parent
 app = FastAPI(title="KRESTIVA AI", version="1.0.0")
+
+# Lightweight runtime observability. This is intentionally in-memory only:
+# it never reads or writes race, ticket, bankroll, or user data.
+_RUNTIME_SAMPLE_LIMIT = 120
+_RUNTIME_SLOW_REQUEST_SECONDS = 1.0
+_RUNTIME_EVENT_LOOP_INTERVAL_SECONDS = 5.0
+_RUNTIME_EVENT_LOOP_LAG_WARNING_SECONDS = 0.25
+_runtime_request_durations = deque(maxlen=_RUNTIME_SAMPLE_LIMIT)
+_runtime_event_loop_lags = deque(maxlen=_RUNTIME_SAMPLE_LIMIT)
+_runtime_metrics = {
+    "requests_total": 0,
+    "slow_requests_total": 0,
+    "last_request_at": None,
+    "last_slow_request": None,
+    "event_loop_last_lag_ms": None,
+    "event_loop_max_lag_ms": 0.0,
+    "event_loop_lag_warnings": 0,
+    "monitor_started_at": None,
+}
+_runtime_monitor_task = None
+
+
+def _runtime_diagnostics_snapshot():
+    request_samples = list(_runtime_request_durations)
+    lag_samples = list(_runtime_event_loop_lags)
+    return {
+        **_runtime_metrics,
+        "request_samples": len(request_samples),
+        "request_avg_ms": round(sum(request_samples) / len(request_samples) * 1000, 1) if request_samples else None,
+        "request_max_ms": round(max(request_samples) * 1000, 1) if request_samples else None,
+        "event_loop_samples": len(lag_samples),
+        "event_loop_avg_lag_ms": round(sum(lag_samples) / len(lag_samples) * 1000, 1) if lag_samples else None,
+        "event_loop_max_lag_ms": round(max(lag_samples) * 1000, 1) if lag_samples else None,
+        "thresholds": {
+            "slow_request_ms": int(_RUNTIME_SLOW_REQUEST_SECONDS * 1000),
+            "event_loop_lag_warning_ms": int(_RUNTIME_EVENT_LOOP_LAG_WARNING_SECONDS * 1000),
+            "event_loop_sample_interval_seconds": _RUNTIME_EVENT_LOOP_INTERVAL_SECONDS,
+        },
+    }
+
+
+@app.middleware("http")
+async def record_runtime_request(request, call_next):
+    started = perf_counter()
+    try:
+        response = await call_next(request)
+        return response
+    finally:
+        elapsed = perf_counter() - started
+        _runtime_metrics["requests_total"] += 1
+        _runtime_metrics["last_request_at"] = datetime.now(ZoneInfo("Asia/Tokyo")).isoformat(timespec="seconds")
+        _runtime_request_durations.append(elapsed)
+        if elapsed >= _RUNTIME_SLOW_REQUEST_SECONDS:
+            _runtime_metrics["slow_requests_total"] += 1
+            _runtime_metrics["last_slow_request"] = {
+                "method": request.method,
+                "path": request.url.path,
+                "duration_ms": round(elapsed * 1000, 1),
+                "at": _runtime_metrics["last_request_at"],
+            }
+            logger.warning(
+                "SLOW_API_REQUEST method=%s path=%s duration_ms=%.1f",
+                request.method, request.url.path, elapsed * 1000,
+            )
+
+
+async def _runtime_event_loop_monitor():
+    """Measure event-loop scheduling delay without touching application data."""
+    loop = asyncio.get_running_loop()
+    expected = loop.time() + _RUNTIME_EVENT_LOOP_INTERVAL_SECONDS
+    _runtime_metrics["monitor_started_at"] = datetime.now(ZoneInfo("Asia/Tokyo")).isoformat(timespec="seconds")
+    logger.info("RUNTIME_EVENT_LOOP_MONITOR_STARTED interval=%ss", _RUNTIME_EVENT_LOOP_INTERVAL_SECONDS)
+    try:
+        while True:
+            await asyncio.sleep(_RUNTIME_EVENT_LOOP_INTERVAL_SECONDS)
+            now = loop.time()
+            lag = max(0.0, now - expected)
+            _runtime_event_loop_lags.append(lag)
+            lag_ms = round(lag * 1000, 1)
+            _runtime_metrics["event_loop_last_lag_ms"] = lag_ms
+            _runtime_metrics["event_loop_max_lag_ms"] = max(
+                float(_runtime_metrics["event_loop_max_lag_ms"]), lag_ms
+            )
+            if lag >= _RUNTIME_EVENT_LOOP_LAG_WARNING_SECONDS:
+                _runtime_metrics["event_loop_lag_warnings"] += 1
+                logger.warning("EVENT_LOOP_LAG lag_ms=%.1f interval_seconds=%s",
+                               lag_ms, _RUNTIME_EVENT_LOOP_INTERVAL_SECONDS)
+            expected = now + _RUNTIME_EVENT_LOOP_INTERVAL_SECONDS
+    except asyncio.CancelledError:
+        raise
+
+
 _admin_basic = __import__("fastapi.security", fromlist=["HTTPBasic"]).HTTPBasic()
 
 
@@ -447,6 +539,10 @@ async def _resume_official_k_import_in_background():
 async def start_auto_prediction_worker():
     global _auto_prediction_task
     global _boaters_ai_realtime_task
+    global _runtime_monitor_task
+    # Keep runtime diagnostics independent from race-data workers.
+    if _runtime_monitor_task is None or _runtime_monitor_task.done():
+        _runtime_monitor_task = asyncio.create_task(_runtime_event_loop_monitor())
     # Never block ASGI startup on a synchronous database read or history import.
     asyncio.create_task(_resume_official_k_import_in_background())
     if _auto_prediction_task is None or _auto_prediction_task.done():
@@ -458,8 +554,8 @@ async def start_auto_prediction_worker():
 
 @app.on_event("shutdown")
 async def stop_auto_prediction_worker():
-    global _auto_prediction_task, _boaters_ai_realtime_task
-    for task in (_auto_prediction_task, _boaters_ai_realtime_task):
+    global _auto_prediction_task, _boaters_ai_realtime_task, _runtime_monitor_task
+    for task in (_auto_prediction_task, _boaters_ai_realtime_task, _runtime_monitor_task):
         if task and not task.done():
             task.cancel()
             try:
@@ -468,6 +564,7 @@ async def stop_auto_prediction_worker():
                 pass
     _auto_prediction_task = None
     _boaters_ai_realtime_task = None
+    _runtime_monitor_task = None
 
 
 def _build_feature_evidence(race, ranking):
@@ -1500,6 +1597,7 @@ async def health():
         "status": "ok",
         "live_data": "unofficial_feed",
         "odds": "automatic_and_manual",
+        "runtime": _runtime_diagnostics_snapshot(),
         "database": {
             "available": bool(provider._db_available),
             "backend": provider._db_backend,
