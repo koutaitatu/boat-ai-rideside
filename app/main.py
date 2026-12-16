@@ -524,8 +524,44 @@ def _init_web_push_storage():
 
 
 def _get_web_push_config():
-    return (os.getenv("VAPID_PUBLIC_KEY", "").strip(),
-            os.getenv("VAPID_PRIVATE_KEY", "").strip())
+    """Return VAPID keys in the PEM format expected by pywebpush.
+
+    Render secrets may be stored as PEM or as the standard base64url-encoded
+    32-byte VAPID private key. Normalize in memory only; never log key material.
+    """
+    public_key = os.getenv("VAPID_PUBLIC_KEY", "").strip()
+    private_key = os.getenv("VAPID_PRIVATE_KEY", "").strip()
+    if not public_key or not private_key:
+        return public_key, private_key
+    if "BEGIN" in private_key and "PRIVATE KEY" in private_key:
+        return public_key, private_key
+
+    import base64
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric import ec
+
+    raw_private = private_key.strip().replace("\\n", "")
+    raw_private += "=" * (-len(raw_private) % 4)
+    private_bytes = base64.urlsafe_b64decode(raw_private.encode("ascii"))
+    if len(private_bytes) != 32:
+        raise ValueError("VAPID_PRIVATE_KEY must be PEM or a 32-byte base64url P-256 private key")
+    private_number = int.from_bytes(private_bytes, "big")
+    private_obj = ec.derive_private_key(private_number, ec.SECP256R1())
+    derived_public = private_obj.public_key().public_bytes(
+        serialization.Encoding.X962,
+        serialization.PublicFormat.UncompressedPoint,
+    )
+    normalized_public = public_key.strip()
+    normalized_public += "=" * (-len(normalized_public) % 4)
+    configured_public = base64.urlsafe_b64decode(normalized_public.encode("ascii"))
+    if configured_public != derived_public:
+        raise ValueError("VAPID public/private keys do not match")
+    pem = private_obj.private_bytes(
+        serialization.Encoding.PEM,
+        serialization.PrivateFormat.PKCS8,
+        serialization.NoEncryption(),
+    )
+    return public_key, pem.decode("ascii")
 
 
 def _save_web_push_subscription(subscription):
