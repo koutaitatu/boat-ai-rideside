@@ -2792,14 +2792,16 @@ async function persistCurrentFundMemoToServer(){
  if(!date||venue<1||venue>24||race<1||race>12)return false;
  const rows=fundRows().filter(row=>/^([1-6])-([1-6])-([1-6])$/.test(row.ticket));
  const combined=Number(document.getElementById('fundOdds')?.value||0)||null;
- await persistOddsMemoRaceToServer(date.replaceAll('-','')+'-'+venue+'-'+race,rows,combined);
+ const raceKey=date.replaceAll('-','')+'-'+venue+'-'+race;
+ writeOddsMemoRace(raceKey,rows);
+ await persistOddsMemoRaceToServer(raceKey,rows,combined);
  return true;
 }
 
 function dedupeOddsMemoRows(rows){
  const unique=new Map();
  (Array.isArray(rows)?rows:[]).forEach(item=>{
-  const ticket=String(ticketText(item)||'').replace(/\\s/g,'').replace(/[‐‑‒–—−]/g,'-');
+  const ticket=String(ticketText(item)||'').replace(/\s/g,'').replace(/[‐‑‒–—−]/g,'-');
   if(!/^([1-6])-([1-6])-([1-6])$/.test(ticket))return;
   const oddsRaw=item&&typeof item==='object'?(item.odds??item.odd??item.price):null;
   const odds=Number(oddsRaw),amount=Number(item?.amount??item?.stake??0),previous=unique.get(ticket);
@@ -2813,7 +2815,7 @@ function currentOddsMemo(){
  const all=readOddsMemos(),raw=Array.isArray(all[currentOddsRaceKey()])?all[currentOddsRaceKey()]:[];
  const unique=new Map();
  raw.forEach(item=>{
-  const ticket=String(ticketText(item)||'').replace(/\\s/g,'').replace(/[‐‑‒–—−]/g,'-');
+  const ticket=String(ticketText(item)||'').replace(/\s/g,'').replace(/[‐‑‒–—−]/g,'-');
   if(!/^([1-6])-([1-6])-([1-6])$/.test(ticket))return;
   const oddsRaw=typeof item==='object'?(item.odds??item.odd??item.price):null;
   const odds=Number(oddsRaw),amount=Number(item?.amount??item?.stake??0);
@@ -2831,7 +2833,7 @@ function currentOddsMemo(){
 function saveCurrentOddsMemo(rows){
  const unique=new Map();
  (Array.isArray(rows)?rows:[]).forEach(item=>{
-  const ticket=String(ticketText(item)||'').replace(/\\s/g,'').replace(/[‐‑‒–—−]/g,'-');
+  const ticket=String(ticketText(item)||'').replace(/\s/g,'').replace(/[‐‑‒–—−]/g,'-');
   if(!/^([1-6])-([1-6])-([1-6])$/.test(ticket))return;
   const previous=unique.get(ticket),odds=Number(item?.odds??item?.odd??item?.price),amount=Number(item?.amount??item?.stake??0);
   const boardRow=Array.isArray(oddsBoardRows)?oddsBoardRows.find(x=>x.ticket===ticket):null;
@@ -3339,7 +3341,7 @@ async function openPurchasePrecheck(){
  const total=memoTotalStake(rows);
  const combined=memoCombinedOdds(rows);
  const missing=rows.filter(row=>!(Number(row&&row.odds)>0&&Number.isFinite(Number(row&&row.odds)))).length;
- const malformed=rows.filter(row=>!/^([1-6])-([1-6])-([1-6])$/.test(String(row&&row.ticket||'').replace(/\\s/g,'').replace(/[‐‑‒–—−]/g,'-'))).length;
+ const malformed=rows.filter(row=>!/^([1-6])-([1-6])-([1-6])$/.test(String(row&&row.ticket||'').replace(/\s/g,'').replace(/[‐‑‒–—−]/g,'-'))).length;
  const dailyLimit=Number(readKrestivaSettings().dailyBudget)||50000;
  const rowTimes=rows.map(row=>row.oddsCapturedAt?Date.parse(row.oddsCapturedAt):NaN).filter(Number.isFinite);
  const oldestAt=rowTimes.length?Math.min(...rowTimes):NaN;
@@ -4241,7 +4243,7 @@ async function analyzeCore(skipDataRefresh=false){
  let data;
  try{data=JSON.parse(responseText);}
  catch(parseError){
-  const excerpt=String(responseText||'').replace(/\\s+/g,' ').slice(0,240);
+  const excerpt=String(responseText||'').replace(/\s+/g,' ').slice(0,240);
   throw new Error('API応答がJSONではありません（HTTP '+r.status+'）。応答：'+(excerpt||'本文なし'));
  }
  if(!r.ok){
@@ -5819,7 +5821,7 @@ function renderDailyAuditDashboard(data,selectedDate){
  const actualTrifecta=item=>{
   const combo=Array.isArray(item.actual_order)&&item.actual_order.length>=3?item.actual_order.slice(0,3).join('-'):'';
   const payouts=Array.isArray(item.result_payouts_trifecta)?item.result_payouts_trifecta:[];
-  const found=payouts.find(x=>String(x?.combination||'').replace(/[－−]/g,'-').replace(/\\s/g,'')===combo);
+  const found=payouts.find(x=>String(x?.combination||'').replace(/[－−]/g,'-').replace(/\s/g,'')===combo);
   if(!found)return null;
   const yen=Number(found.payout??found.amount??found.refund??found.payout_per_100);
   if(!Number.isFinite(yen)||yen<0)return null;
