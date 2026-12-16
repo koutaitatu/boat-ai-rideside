@@ -4769,15 +4769,22 @@ async function refreshFundServerPersistenceStatus(dateKey,venueValue,raceValue){
    not_received:'BOATERS受信記録なし'
   };
   const phase=data.phase==='closing'?'締切時オッズ':'通常オッズ';
+  const count=Number(data.odds_count)||0;
   const detail=(data.snapshot_saved?'スナップショット保存済み':data.status==='saving'?'スナップショット保存中':data.status==='queued'?'スナップショット保存待ち':'スナップショット未保存')
    +'／履歴 '+(data.history_saved===true?'保存済み':data.history_saved===false?(data.status==='queued'||data.status==='saving'?'保存待ち':'未保存'):'状態不明')
-   +'／'+(Number(data.odds_count)||0)+'点／'+phase;
-  node.textContent='サーバー保存状態：'+(labels[data.status]||'状態不明')+'（受付 '+stamp(data.received_at)+'）｜'+detail+(data.error?'｜'+data.error:'');
-  node.style.color=data.status==='saved'?'#16734b':data.status==='failed'?'#b45309':'inherit';
-  if((data.status==='queued'||data.status==='saving')&&fundPersistencePollAttempts<12){
+   +'／'+count+'点／'+phase;
+  const complete=data.status==='saved'&&data.snapshot_saved===true&&data.history_saved===true;
+  node.textContent='サーバー保存状態：'+(labels[data.status]||'状態不明')+'（受付 '+stamp(data.received_at)+'）｜'+detail
+   +(complete?'｜✓ DB・履歴とも保存完了':data.error?'｜'+data.error:'');
+  node.style.color=complete?'#16734b':data.status==='failed'?'#b91c1c':(data.status==='queued'||data.status==='saving')?'#b45309':'#b91c1c';
+  if((data.status==='queued'||data.status==='saving')&&fundPersistencePollAttempts<30){
    fundPersistencePollAttempts++;
-   fundPersistencePollTimer=setTimeout(()=>{fundPersistencePollTimer=null;refreshFundServerPersistenceStatus(dateKey,venueValue,raceValue);},800);
+   fundPersistencePollTimer=setTimeout(()=>{fundPersistencePollTimer=null;refreshFundServerPersistenceStatus(dateKey,venueValue,raceValue);},1000);
   }else{
+   if(data.status==='queued'||data.status==='saving'){
+    node.textContent+='｜保存確認が長引いています。少し待って再確認してください。';
+    node.style.color='#b45309';
+   }
    fundPersistencePollAttempts=0;
   }
  }catch(error){
