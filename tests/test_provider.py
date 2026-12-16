@@ -204,3 +204,12 @@ def test_boaters_preview_has_unique_routes_for_all_24_venues():
     assert len(set(BOATERS_SLUGS.values())) == 24
     assert BOATERS_SLUGS[20] == "wakamatsu"
     assert BOATERS_SLUGS[24] == "omura"
+
+
+def test_complete_combined_odds_requires_every_ticket_and_uses_reciprocal_sum():
+    from app.providers.boatrace_openapi import _complete_combined_odds
+
+    tickets = ["1-2-3", "1-3-2"]
+    assert _complete_combined_odds(tickets, {"1-2-3": 2.0, "1-3-2": 4.0}) == pytest.approx(1.3333)
+    assert _complete_combined_odds(tickets, {"1-2-3": 2.0}) is None
+    assert _complete_combined_odds(tickets, {"1-2-3": 0.8, "1-3-2": 4.0}) is None
