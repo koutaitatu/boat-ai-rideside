@@ -4509,6 +4509,10 @@ async function importRideSideToFunds(unifiedSelection=null){
  document.getElementById("fundRace").value=String(raceValue);
  document.getElementById("fundDate").value=selectedDate;
  updateFundTotals();
+ persistCurrentFundMemoToServer().catch(error=>{
+  const memoStatus=document.getElementById('fundStakeSignal');
+  if(memoStatus)memoStatus.textContent='AI買い目は画面に反映済みですが、サーバー保存に失敗しました：'+(error?.message||String(error));
+ });
  // Preserve the AI preset/manual amounts after odds refresh; reallocation is user-triggered only.
  fundAutoTorigamiEnabled=false;
  fundAutoTorigamiPending=false;
@@ -5308,7 +5312,7 @@ async function saveFundRace(){
  const idx=list.findIndex(x=>x.key===key);if(idx>=0){if(!confirm("同じレースの記録を上書きしますか？"))return;list[idx]=entry}else list.push(entry);
  localStorage.setItem("boatAiFundRaces",JSON.stringify(list));
  try{await persistCurrentFundMemoToServer();}
- catch(error){alert("購入記録は端末に保存しましたが、買い目・金額のサーバー同期に失敗しました："+(error?.message||String(error)));return;}
+ catch(error){const syncStatus=document.getElementById('fundStakeSignal');if(syncStatus)syncStatus.textContent='注意：買い目メモのサーバー同期に失敗しました。購入記録の保存は続行します。'+(error?.message||String(error));}
  if(document.getElementById("fundSettled"))document.getElementById("fundSettled").checked=false;
  if(document.getElementById("fundTestRecord"))document.getElementById("fundTestRecord").checked=false;
  const ledger=readLocalBets(),record={key,date,venue,venueName:venueNames[venue],race,odds,stake,payout,settled,recordType,note:fundVerificationMode?"締切時オッズによる検証記録":(recordType==='test'?"テスト記録":"資金配分タブから保存")};
