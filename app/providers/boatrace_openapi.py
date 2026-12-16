@@ -813,6 +813,23 @@ def aggregate_racer_history(rows: list[dict], racer_number: int, venue: int, rac
     }
 
 
+class _PooledDatabaseConnection:
+    """Borrow a PostgreSQL connection from the process-wide pool for one unit of work."""
+    def __init__(self, pool):
+        self.pool = pool
+        self.manager = None
+        self.db = None
+
+    def __enter__(self):
+        self.manager = self.pool.connection()
+        connection = self.manager.__enter__()
+        self.db = _DatabaseConnection(connection, postgres=True)
+        return self.db
+
+    def __exit__(self, exc_type, exc, tb):
+        return self.manager.__exit__(exc_type, exc, tb)
+
+
 class BoatRaceOpenAPIProvider(RaceDataProvider):
     """Unofficial public feed with a short in-process cache."""
 
@@ -850,20 +867,31 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         self._db_error = None
         self._db_path = os.getenv("BOAT_AI_DB_PATH", "/tmp/boat_ai.sqlite3")
         self._db_backend = "PostgreSQL" if self._database_url else "SQLite"
+        self._db_pool = None
+        if self._database_url:
+            try:
+                from psycopg_pool import ConnectionPool
+                url = self._database_url
+                if "sslmode=" not in url:
+                    url += ("&" if "?" in url else "?") + "sslmode=require"
+                # Reuse warm connections instead of opening a new TLS/Postgres
+                # connection for every API request and background task.
+                self._db_pool = ConnectionPool(
+                    conninfo=url, min_size=1, max_size=6, timeout=5,
+                    kwargs={"connect_timeout": 5, "prepare_threshold": None},
+                    open=True,
+                )
+            except Exception as exc:
+                message = str(exc).replace(self._database_url, "[DATABASE_URL]")
+                self._db_error = f"{type(exc).__name__}: {message[:500]}"
+                self._db_pool = None
         self._init_history_db()
 
     def _db_connect(self):
         if self._database_url:
-            try:
-                import psycopg
-                url = self._database_url
-                if "sslmode=" not in url:
-                    url += ("&" if "?" in url else "?") + "sslmode=require"
-                return _DatabaseConnection(psycopg.connect(url, connect_timeout=8), postgres=True)
-            except Exception as exc:
-                message = str(exc).replace(self._database_url, "[DATABASE_URL]")
-                self._db_error = f"{type(exc).__name__}: {message[:500]}"
-                raise sqlite3.OperationalError(str(exc)) from exc
+            if self._db_pool is None:
+                raise sqlite3.OperationalError(self._db_error or "PostgreSQL connection pool is unavailable")
+            return _PooledDatabaseConnection(self._db_pool)
         return _DatabaseConnection(sqlite3.connect(self._db_path), postgres=False)
 
 
