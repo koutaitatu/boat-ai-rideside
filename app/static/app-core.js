@@ -2730,7 +2730,8 @@ function readOddsMemos(){
    const key=sessionStorage.key(i);
    if(!key||!key.startsWith('krestivaOddsMemoRace:'))continue;
    const raceKey=key.slice('krestivaOddsMemoRace:'.length);
-   if(!Array.isArray(all[raceKey]))try{all[raceKey]=JSON.parse(sessionStorage.getItem(key)||'[]')}catch(_){}
+   // Newest session fallback must override an older localStorage copy.
+   try{all[raceKey]=JSON.parse(sessionStorage.getItem(key)||'[]')}catch(_){}
   }
  }catch(_){}
  return all;
@@ -2799,7 +2800,18 @@ function saveCurrentOddsMemo(rows){
   const normalized={...(item&&typeof item==='object'?item:{}),ticket,odds:Number.isFinite(odds)&&odds>0?odds:(previous?.odds??null),amount:Math.max(Number(previous?.amount)||0,Number.isFinite(amount)&&amount>0?amount:0),oddsCapturedAt:verifiedFresh?currentOddsCapturedAt:(item?.oddsCapturedAt||previous?.oddsCapturedAt||null)};
   unique.set(ticket,{...previous,...normalized});
  });
- const all=readOddsMemos();all[currentOddsRaceKey()]=[...unique.values()];writeOddsMemos(all);renderOddsMemo();
+ const raceKey=currentOddsRaceKey();
+ const saved=writeOddsMemoRace(raceKey,[...unique.values()]);
+ const check=readOddsMemos();
+ const verified=Array.isArray(check[raceKey])?dedupeOddsMemoRows(check[raceKey]):[];
+ if(verified.length!==unique.size){
+  throw new Error('保存後の読み戻し点数が一致しません（保存 '+unique.size+'点／確認 '+verified.length+'点）');
+ }
+ if(saved.warning){
+  const status=document.getElementById('oddsMemoUpdated')||document.getElementById('oddsStatus');
+  if(status)status.textContent=saved.warning;
+ }
+ renderOddsMemo();
 }
 async function loadScheduledApifyAuditStatus(){
  const status=document.getElementById('apifyAuditStatus');
@@ -2986,6 +2998,16 @@ window.rollMainDiceBoxes=rollMainDiceBoxes;window.krestivaDiceRoll=rollMainDiceB
 function initMainDiceButton(){mainDiceRolling=false;bindDiceRaceSelector();renderMainDiceBoxes();}
 if(document.readyState==='loading'){document.addEventListener('DOMContentLoaded',initMainDiceButton,{once:true});}else{initMainDiceButton();}
 function addMainDiceBoxesToMemo(){
+ // Lock memo target to the race selected in the dice panel before saving.
+ const diceDate=document.getElementById('diceRaceDate')?.value;
+ const diceVenue=document.getElementById('diceVenueSelect')?.value;
+ const diceRace=document.getElementById('diceRaceSelect')?.value;
+ if(diceDate&&/^\d{4}-\d{2}-\d{2}$/.test(diceDate)&&diceVenue&&diceRace){
+  const mainDate=document.getElementById('raceDate'),mainVenue=document.getElementById('venue'),mainRace=document.getElementById('race');
+  if(mainDate)mainDate.value=diceDate;
+  if(mainVenue)mainVenue.value=diceVenue;
+  if(mainRace)mainRace.value=diceRace;
+ }
  const status=document.getElementById('diceBoxSummaryMain');
  const say=message=>{if(status)status.textContent=message;};
  try{
