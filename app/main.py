@@ -1288,7 +1288,7 @@ def get_safari_connection_status(venue: int, race_no: int, race_date: str):
 
 
 @app.get("/api/health")
-def health():
+async def health():
     return {"status": "ok", "live_data": "unofficial_feed", "odds": "automatic_and_manual"}
 
 @app.get("/api/course-shadow/check/{venue}/{race_no}")
