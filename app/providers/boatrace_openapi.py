@@ -2319,6 +2319,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             aliases = {"逃げ":"escape", "差し":"sashi", "まくり":"makuri", "まくり差し":"makuri_sashi"}
             buckets = {}
             period_buckets = {}
+            overall_buckets = {}
             scenario_labels = {}
             raw_scenario_keys = set()
             feature_races = {"展示タイム": set(), "ST": set(), "選手勝率": set(), "進入コース": set(), "合成オッズ": set()}
@@ -2350,6 +2351,10 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 # even when older prediction snapshots lack raw feature evidence.
                 add(("展開の頭候補艇番", f"{int(head)}号艇" if head is not None else "未取得"),
                     scenario, hit, payout)
+                overall_item = overall_buckets.setdefault(scenario, {"races": 0, "hits": 0, "payout": 0})
+                overall_item["races"] += 1
+                overall_item["hits"] += int(hit or 0)
+                overall_item["payout"] += int(payout or 0) if hit else 0
                 month_key = str(race_date_value or "")[:6]
                 if len(month_key) == 6 and month_key.isdigit():
                     period_item = period_buckets.setdefault((month_key, scenario), {"races": 0, "hits": 0, "payout": 0})
@@ -2434,6 +2439,17 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             result["evaluation_rows"] = len(rows)
             result["feature_coverage"] = {name: len(races) for name, races in feature_races.items()}
             result["scenario_keys"] = sorted(raw_scenario_keys)
+            result["scenario_overall"] = []
+            for scenario, item in sorted(overall_buckets.items()):
+                n = item["races"]
+                stake = n * 600
+                result["scenario_overall"].append({
+                    "key": scenario, "label": scenario_labels.get(scenario, labels.get(scenario, scenario)),
+                    "races": n, "hits": item["hits"],
+                    "hit_rate": round(item["hits"] / n * 100, 1) if n else None,
+                    "roi": round(item["payout"] / stake * 100, 1) if stake else None,
+                    "stake": stake, "payout": item["payout"], "net": item["payout"] - stake
+                })
             result["monthly_comparison"] = []
             for (month_key, scenario), item in sorted(period_buckets.items()):
                 n = item["races"]
