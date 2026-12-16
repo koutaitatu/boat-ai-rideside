@@ -2297,6 +2297,45 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     "evaluated_rows": evaluated if "evaluated" in locals() else 0,
                     "error": f"{type(exc).__name__}: {str(exc)[:180]}"}
 
+    def get_scenario_data_coverage(self):
+        """Read-only coverage audit for saved scenario predictions, evaluations and feature snapshots."""
+        result = {"enabled": bool(self._db_available), "tables": [], "monthly": []}
+        if not self._db_available:
+            result["error"] = "database_unavailable"
+            return result
+        try:
+            with self._db_connect() as db:
+                for table in ("race_scenario_predictions", "race_scenario_evaluations", "race_predictions"):
+                    row = db.execute(
+                        f"SELECT COUNT(*), MIN(race_date), MAX(race_date), COUNT(DISTINCT SUBSTR(race_date,1,6)) FROM {table}"
+                    ).fetchone()
+                    result["tables"].append({
+                        "table": table, "rows": int(row[0] or 0),
+                        "first_date": row[1], "last_date": row[2],
+                        "months": int(row[3] or 0)
+                    })
+                    month_rows = db.execute(
+                        f"SELECT SUBSTR(race_date,1,6), COUNT(*) FROM {table} "
+                        "GROUP BY SUBSTR(race_date,1,6) ORDER BY SUBSTR(race_date,1,6)"
+                    ).fetchall()
+                    for month, count in month_rows:
+                        result["monthly"].append({
+                            "table": table, "month": str(month or ""),
+                            "rows": int(count or 0)
+                        })
+                evidence = db.execute(
+                    "SELECT COUNT(*), MIN(race_date), MAX(race_date) FROM race_predictions "
+                    "WHERE feature_evidence_json IS NOT NULL AND feature_evidence_json NOT IN ('', '{}')"
+                ).fetchone()
+                result["feature_evidence"] = {
+                    "rows": int(evidence[0] or 0),
+                    "first_date": evidence[1], "last_date": evidence[2]
+                }
+            return result
+        except (sqlite3.Error, TypeError, ValueError) as exc:
+            return {"enabled": False, "tables": [], "monthly": [],
+                    "error": f"{type(exc).__name__}: {str(exc)[:180]}"}
+
     def get_scenario_condition_analysis(self, race_date=None):
         """Retrospective scenario performance grouped only by saved pre-race evidence."""
         result = {"enabled": bool(self._db_available), "date": race_date, "conditions": [],
