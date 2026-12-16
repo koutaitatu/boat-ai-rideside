@@ -2320,6 +2320,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             buckets = {}
             composite_buckets = {}
             period_buckets = {}
+            monthly_composite_buckets = {}
             overall_buckets = {}
             scenario_labels = {}
             raw_scenario_keys = set()
@@ -2427,6 +2428,14 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     composite_item["races"] += 1
                     composite_item["hits"] += int(hit or 0)
                     composite_item["payout"] += int(payout or 0) if hit else 0
+                    if len(month_key) == 6 and month_key.isdigit():
+                        monthly_key = (month_key, composite_value, scenario)
+                        monthly_item = monthly_composite_buckets.setdefault(
+                            monthly_key, {"races": 0, "hits": 0, "payout": 0}
+                        )
+                        monthly_item["races"] += 1
+                        monthly_item["hits"] += int(hit or 0)
+                        monthly_item["payout"] += int(payout or 0) if hit else 0
             ordered = ["展開の頭候補艇番", "頭候補のAI総合順位", "頭候補の展示順位", "頭候補の有効ST順位", "1号艇の選手勝率", "1号艇の進入コース", "保存済み合成オッズ", "複合条件（展示×ST×合成オッズ）"]
             for title in ordered:
                 values = sorted({value for (t,value),_ in buckets.items() if t == title})
@@ -2477,6 +2486,19 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 stake = n * 600
                 result["monthly_comparison"].append({
                     "month": month_key, "key": scenario,
+                    "label": scenario_labels.get(scenario, labels.get(scenario, scenario)),
+                    "races": n, "hits": item["hits"],
+                    "hit_rate": round(item["hits"] / n * 100, 1) if n else None,
+                    "roi": round(item["payout"] / stake * 100, 1) if stake else None,
+                    "net": item["payout"] - stake
+                })
+            result["monthly_composite_comparison"] = []
+            for (month_key, condition_value, scenario), item in sorted(monthly_composite_buckets.items()):
+                n = item["races"]
+                stake = n * 600
+                result["monthly_composite_comparison"].append({
+                    "month": month_key, "condition": condition_value,
+                    "key": scenario,
                     "label": scenario_labels.get(scenario, labels.get(scenario, scenario)),
                     "races": n, "hits": item["hits"],
                     "hit_rate": round(item["hits"] / n * 100, 1) if n else None,
