@@ -1069,6 +1069,17 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     updated_at TEXT NOT NULL
                 )""")
                 db.execute("CREATE INDEX IF NOT EXISTS idx_fund_records_date ON fund_records(race_date, venue_code)")
+                db.execute("""CREATE TABLE IF NOT EXISTS fund_memos (
+                    record_key TEXT PRIMARY KEY,
+                    race_date TEXT NOT NULL,
+                    venue_code TEXT NOT NULL,
+                    race_no INTEGER NOT NULL,
+                    tickets_json TEXT NOT NULL DEFAULT '[]',
+                    combined_odds REAL,
+                    total_stake INTEGER NOT NULL DEFAULT 0,
+                    updated_at TEXT NOT NULL
+                )""")
+                db.execute("CREATE INDEX IF NOT EXISTS idx_fund_memos_date ON fund_memos(race_date, venue_code)")
                 if self._db_backend == "PostgreSQL":
                     db.execute("ALTER TABLE fund_records ADD COLUMN IF NOT EXISTS settled INTEGER NOT NULL DEFAULT 0")
                     db.execute("ALTER TABLE fund_records ADD COLUMN IF NOT EXISTS record_type TEXT NOT NULL DEFAULT 'real'")
@@ -2596,6 +2607,75 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         except sqlite3.Error as exc:
             logger.exception("PENDING_SCENARIO_RACES_FAILED")
             return {"enabled": False, "races": [], "error": f"{type(exc).__name__}: {str(exc)[:180]}"}
+
+    def save_fund_memo(self, memo):
+        """Persist race-scoped memo tickets and amounts independently of browser storage."""
+        if not self._db_available:
+            return False
+        try:
+            race_date = str(memo.get("date") or "").replace("-", "")
+            venue = int(memo.get("venue"))
+            race_no = int(memo.get("race"))
+            tickets = memo.get("tickets") if isinstance(memo.get("tickets"), list) else []
+            if len(race_date) != 8 or not race_date.isdigit() or venue not in range(1, 25) or race_no not in range(1, 13):
+                return False
+            normalized, seen, total = [], set(), 0
+            for item in tickets:
+                if not isinstance(item, dict):
+                    continue
+                ticket = str(item.get("ticket") or "").replace("－", "-").replace("−", "-").replace(" ", "")
+                if not re.fullmatch(r"[1-6]-[1-6]-[1-6]", ticket) or len(set(ticket.split("-"))) != 3 or ticket in seen:
+                    continue
+                seen.add(ticket)
+                try:
+                    amount = int(item.get("amount") or 0)
+                    odds = float(item.get("odds")) if item.get("odds") not in (None, "") else None
+                except (TypeError, ValueError):
+                    return False
+                if amount < 0 or amount % 100 != 0 or (odds is not None and (not math.isfinite(odds) or odds <= 0)):
+                    return False
+                total += amount
+                normalized.append({"ticket": ticket, "amount": amount, "odds": odds,
+                    "source": str(item.get("source") or "fund-memo")[:40],
+                    "oddsCapturedAt": item.get("oddsCapturedAt")})
+            combined = memo.get("combinedOdds")
+            combined = float(combined) if combined not in (None, "") else None
+            if combined is not None and (not math.isfinite(combined) or combined <= 0):
+                return False
+            key = f"{race_date}-{venue}-{race_no}"
+            updated_at = datetime.now(ZoneInfo("Asia/Tokyo")).isoformat(timespec="seconds")
+            with self._db_connect() as db:
+                db.execute("""INSERT INTO fund_memos
+                    (record_key,race_date,venue_code,race_no,tickets_json,combined_odds,total_stake,updated_at)
+                    VALUES (?,?,?,?,?,?,?,?)
+                    ON CONFLICT(record_key) DO UPDATE SET
+                    tickets_json=excluded.tickets_json,combined_odds=excluded.combined_odds,
+                    total_stake=excluded.total_stake,updated_at=excluded.updated_at""",
+                    (key, race_date, str(venue), race_no, json.dumps(normalized, ensure_ascii=False),
+                     combined, total, updated_at))
+            return True
+        except (sqlite3.Error, TypeError, ValueError, KeyError):
+            return False
+
+    def get_fund_memo(self, race_date, venue, race_no):
+        """Read a previously saved race-scoped memo from the persistent database."""
+        if not self._db_available:
+            return None
+        try:
+            date_key = str(race_date or "").replace("-", "")
+            venue_no, race_number = int(venue), int(race_no)
+            if len(date_key) != 8 or not date_key.isdigit() or venue_no not in range(1, 25) or race_number not in range(1, 13):
+                return None
+            key = f"{date_key}-{venue_no}-{race_number}"
+            with self._db_connect() as db:
+                row = db.execute("SELECT tickets_json,combined_odds,total_stake,updated_at FROM fund_memos WHERE record_key=?", (key,)).fetchone()
+            if not row:
+                return None
+            return {"date": date_key, "venue": venue_no, "race": race_number,
+                "tickets": json.loads(row[0] or "[]"), "combinedOdds": row[1],
+                "totalStake": int(row[2] or 0), "updatedAt": row[3]}
+        except (sqlite3.Error, TypeError, ValueError, KeyError):
+            return None
 
     def save_fund_record(self, record):
         """Persist an explicitly entered purchase record and its published settlement."""
