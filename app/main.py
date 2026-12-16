@@ -5404,7 +5404,7 @@ def scenario_evaluation_summary(date: str | None = Query(default=None, pattern=r
     return provider.get_scenario_performance(date)
 
 
-@app.get("/api/scenario-evaluation/conditions")
+@app.get("/api/scenario-evaluation/data-coverage")\ndef scenario_evaluation_data_coverage():\n    return provider.get_scenario_data_coverage()\n\n\n@app.get("/api/scenario-evaluation/conditions")
 def scenario_evaluation_conditions(date: str | None = Query(default=None, pattern=r"^\d{8}$")):
     if date:
         try:
