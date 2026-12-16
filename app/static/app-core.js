@@ -4743,12 +4743,16 @@ async function loadFundOddsSourceComparison(dateKey,venueValue,raceValue){
  }finally{fundSourceCompareInProgress=false;}
 }
 let fundPersistenceStatusKey='';
+let fundPersistencePollAttempts=0;
+let fundPersistencePollTimer=null;
 async function refreshFundServerPersistenceStatus(dateKey,venueValue,raceValue){
  const node=document.getElementById('fundServerPersistenceStatus');
  if(!node)return;
  const key=dateKey+'-'+venueValue+'-'+raceValue;
  if(fundPersistenceStatusKey!==key){
+  if(fundPersistencePollTimer){clearTimeout(fundPersistencePollTimer);fundPersistencePollTimer=null;}
   fundPersistenceStatusKey=key;
+  fundPersistencePollAttempts=0;
   node.textContent='サーバー保存状態：確認中…';
  }
  try{
@@ -4770,6 +4774,12 @@ async function refreshFundServerPersistenceStatus(dateKey,venueValue,raceValue){
    +'／'+(Number(data.odds_count)||0)+'点／'+phase;
   node.textContent='サーバー保存状態：'+(labels[data.status]||'状態不明')+'（受付 '+stamp(data.received_at)+'）｜'+detail+(data.error?'｜'+data.error:'');
   node.style.color=data.status==='saved'?'#16734b':data.status==='failed'?'#b45309':'inherit';
+  if((data.status==='queued'||data.status==='saving')&&fundPersistencePollAttempts<12){
+   fundPersistencePollAttempts++;
+   fundPersistencePollTimer=setTimeout(()=>{fundPersistencePollTimer=null;refreshFundServerPersistenceStatus(dateKey,venueValue,raceValue);},800);
+  }else{
+   fundPersistencePollAttempts=0;
+  }
  }catch(error){
   if(fundPersistenceStatusKey===key)node.textContent='サーバー保存状態：確認できません（'+(error?.message||String(error))+'）';
  }
