@@ -3084,11 +3084,11 @@ function verifiedMemoOddsTimestamp(ticket,odds){
 }
 function addAiPredictionToMemo(data,selectedTickets=null){
  const memoDateRaw=String(data?.race_date||document.getElementById('raceDate')?.value||localDateString()).slice(0,10);
- const memoDate=/^\\d{8}$/.test(memoDateRaw)?memoDateRaw.slice(0,4)+'-'+memoDateRaw.slice(4,6)+'-'+memoDateRaw.slice(6,8):memoDateRaw;
+ const memoDate=/^\d{8}$/.test(memoDateRaw)?memoDateRaw.slice(0,4)+'-'+memoDateRaw.slice(4,6)+'-'+memoDateRaw.slice(6,8):memoDateRaw;
  const rawVenue=Number(data?.venue),rawRace=Number(data?.race_no);
  const memoVenue=Number.isInteger(rawVenue)&&rawVenue>=1&&rawVenue<=24?rawVenue:(Number(document.getElementById('venue')?.value)||Number(data?.venue_code)||Number(data?.venue_id)||0);
  const memoRace=Number.isInteger(rawRace)&&rawRace>=1&&rawRace<=12?rawRace:(Number(document.getElementById('race')?.value)||Number(data?.race)||0);
- if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(memoDate)||memoVenue<1||memoVenue>24||memoRace<1||memoRace>12){
+ if(!/^\d{4}-\d{2}-\d{2}$/.test(memoDate)||memoVenue<1||memoVenue>24||memoRace<1||memoRace>12){
   alert('AI予想の日付・競艇場・レース番号を特定できません。AI予想を再作成してください。');return;
  }
  const dateField=document.getElementById('raceDate'),venueField=document.getElementById('venue'),raceField=document.getElementById('race');
@@ -4141,7 +4141,7 @@ async function analyze(){
 
 async function showAll(){let out=[];for(let h of getHeads()){const r=await fetch('/api/rideside/'+h);const d=await r.json();out.push(`頭${h} / 軸${d.axis.join(',')} / ${d.count}点\n${d.tickets.join('\n')}`)}document.getElementById('result').textContent=out.join('\n\n')}
 
-const ODDS_BOOKMARKLET = "javascript:(()=>{let path=location.pathname,m={kiryu:1,toda:2,edogawa:3,heiwajima:4,tamagawa:5,hamanako:6,gamagori:7,tokoname:8,tsu:9,mikuni:10,biwako:11,suminoe:12,amagasaki:13,naruto:14,marugame:15,kojima:16,miyajima:17,tokuyama:18,shimonoseki:19,wakamatsu:20,ashiya:21,fukuoka:22,karatsu:23,omura:24},a=path.match(/^\\/race\\/([^/]+)\\/(\\d{4}-\\d{2}-\\d{2})\\/(\\d{1,2})R\\/(data|odds)\\/?$/);if(!a||!m[a[1]]){alert('BOATERSの「連対率・展開」または「3連単オッズ」画面で実行してください');return}if(a[4]==='odds'&&new URLSearchParams(location.search).get('odds-content')!=='3rentan'){alert('BOATERSのオッズ画面で「3連単」を選択してから実行してください');return}let tab=a[4]==='data'?'ai':'odds',u='https://boat-ai-rideside.onrender.com/?tab='+tab+'&date='+encodeURIComponent(a[2])+'&venue='+m[a[1]]+'&race='+Number(a[3]),w=window.open(a[4]==='data'?'about:blank':u,'krestivaAiMainTab');if(w){window.__krestivaAutoTab=w;try{w.focus()}catch(e){}}else alert('KRESTIVA AI用のタブを開けませんでした。Safariのポップアップ設定を確認してください。');let s=document.createElement('script');s.src='https://boat-ai-rideside.onrender.com/static/odds-bookmarklet.js?v=53';document.head.appendChild(s)})()";
+const ODDS_BOOKMARKLET = "javascript:(()=>{let path=location.pathname,m={kiryu:1,toda:2,edogawa:3,heiwajima:4,tamagawa:5,hamanako:6,gamagori:7,tokoname:8,tsu:9,mikuni:10,biwako:11,suminoe:12,amagasaki:13,naruto:14,marugame:15,kojima:16,miyajima:17,tokuyama:18,shimonoseki:19,wakamatsu:20,ashiya:21,fukuoka:22,karatsu:23,omura:24},a=path.match(/^\\/race\\/([^/]+)\\/(\d{4}-\d{2}-\d{2})\\/(\d{1,2})R\\/(data|odds)\\/?$/);if(!a||!m[a[1]]){alert('BOATERSの「連対率・展開」または「3連単オッズ」画面で実行してください');return}if(a[4]==='odds'&&new URLSearchParams(location.search).get('odds-content')!=='3rentan'){alert('BOATERSのオッズ画面で「3連単」を選択してから実行してください');return}let tab=a[4]==='data'?'ai':'odds',u='https://boat-ai-rideside.onrender.com/?tab='+tab+'&date='+encodeURIComponent(a[2])+'&venue='+m[a[1]]+'&race='+Number(a[3]),w=window.open(a[4]==='data'?'about:blank':u,'krestivaAiMainTab');if(w){window.__krestivaAutoTab=w;try{w.focus()}catch(e){}}else alert('KRESTIVA AI用のタブを開けませんでした。Safariのポップアップ設定を確認してください。');let s=document.createElement('script');s.src='https://boat-ai-rideside.onrender.com/static/odds-bookmarklet.js?v=53';document.head.appendChild(s)})()";
 function copyOddsBookmarklet(){
   const status=document.getElementById('bookmarkletStatus');
   const old=document.getElementById('oddsBookmarkletFallback');if(old)old.remove();
@@ -5324,7 +5324,7 @@ async function refreshOfficialKStatus(){
    const note=String(item.note||'');
    const source=note.includes('BoatraceOpenAPI')?'代替API':(note.includes('手動アップロード')?'手動取込':'公式K');
    const status=item.status==='complete'?'完了':item.status==='blocked'?'取得不可':item.status==='incomplete'?'一部未完了':item.status;
-   return String(item.date||'').replace(/^(\\d{4})(\\d{2})(\\d{2})$/,'$1-$2-$3')+'：'+status+'／'+Number(item.records||0)+'艇／'+source;
+   return String(item.date||'').replace(/^(\d{4})(\d{2})(\d{2})$/,'$1-$2-$3')+'：'+status+'／'+Number(item.records||0)+'艇／'+source;
   });
   target.textContent=[
    '最終更新：'+new Date().toLocaleString('ja-JP'),
