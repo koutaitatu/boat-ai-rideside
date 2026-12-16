@@ -5885,7 +5885,8 @@ async function loadScenarioEvaluation(){
  if(history)history.textContent='履歴を読み込み中…';
  try{
   const qs=dateValue?'?date='+encodeURIComponent(dateValue.replaceAll('-','')):'';
-  const historyQs=dateValue?'?date='+encodeURIComponent(dateValue.replaceAll('-',''))+'&limit=500':'?limit=500';
+  const normalizedDate=dateValue.replace(/[\/-]/g,'');
+  const historyQs=dateValue?'?date='+encodeURIComponent(normalizedDate)+'&limit=125':'?limit=125';
   const requests=[
    ['/api/scenario-evaluation/summary'+qs,'summary'],
    ['/api/scenario-evaluation/history'+historyQs,'history'],
@@ -5925,10 +5926,10 @@ async function loadScenarioEvaluation(){
      r.scenarios.map(v=>'<div class="scenario-ticket-card"><div class="scenario-ticket-head"><strong>'+esc(v.label)+'｜頭 '+esc(v.head)+'号艇</strong><span class="scenario-ticket-result '+(v.ticket_hit===true?'is-hit':v.ticket_hit===false?'is-miss':'is-pending')+'">'+(v.ticket_hit===null?'結果待ち':v.ticket_hit?'的中':'不的中')+'</span></div><p><b>買い目（6点）</b><br>'+esc((v.tickets||[]).join(' / '))+'</p><p><b>実着順：</b>'+esc((v.actual_order||[]).join('-')||'未取得')+'　<b>決まり手：</b>'+esc(v.actual_decision_method||'未取得')+'</p><p><b>決まり手一致：</b>'+(v.method_match===null?'未取得':v.method_match?'一致':'不一致')+'</p></div>').join('')+'</details>').join('');
    }
   }
-  if(status)status.textContent='全保存予想 '+Number(data.prediction_races??races.length)+'レース（展開記録 '+Number(data.prediction_rows||0)+'件）／結果照合 '+Number(data.evaluated_races||0)+'レース（照合記録 '+Number(data.evaluation_rows||0)+'件）。孤立した照合記録 '+Number(data.orphan_evaluation_rows||0)+'件。履歴表示は最大125レースです。回収率は各展開6点×100円の参考シミュレーションです。';
+  if(status)status.innerHTML='<div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><strong>展開別データの読み込み完了</strong><b style="font-size:18px;color:#8fc7e8">100%</b></div><div role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100" style="height:9px;margin-top:8px;border-radius:99px;background:rgba(150,170,195,.25);overflow:hidden"><div style="height:100%;width:100%;background:linear-gradient(90deg,#58a6ff,#8fc7e8);border-radius:99px"></div></div><small style="display:block;margin-top:5px">4/4項目完了</small><p style="margin:9px 0 0">全保存予想 '+Number(data.prediction_races??races.length)+'レース（展開記録 '+Number(data.prediction_rows||0)+'件）／結果照合 '+Number(data.evaluated_races||0)+'レース（照合記録 '+Number(data.evaluation_rows||0)+'件）。孤立した照合記録 '+Number(data.orphan_evaluation_rows||0)+'件。履歴表示は最大125レースです。回収率は各展開6点×100円の参考シミュレーションです。</p>';
   const pendingNode=document.getElementById('scenarioEvalPending');
   if(pendingNode){
-   const pending=pdata.races||[];
+   const pending=(pdata.races||[]).filter(r=>!normalizedDate||String(r.date||'').replace(/[\/-]/g,'')===normalizedDate);
    const venueNames={1:'桐生',2:'戸田',3:'江戸川',4:'平和島',5:'多摩川',6:'浜名湖',7:'蒲郡',8:'常滑',9:'津',10:'三国',11:'びわこ',12:'住之江',13:'尼崎',14:'鳴門',15:'丸亀',16:'児島',17:'宮島',18:'徳山',19:'下関',20:'若松',21:'芦屋',22:'福岡',23:'唐津',24:'大村'};
    const scenarioNames={escape:'逃げ',sashi:'差し',makuri:'まくり',makuri_sashi:'まくり差し'};
    const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
