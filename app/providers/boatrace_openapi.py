@@ -3094,7 +3094,6 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                                      timeout=httpx.Timeout(6.0, connect=2.5),
                                      limits=httpx.Limits(max_connections=6, max_keepalive_connections=3),
                                      follow_redirects=True,
-                                     limits=httpx.Limits(max_connections=10, max_keepalive_connections=5),
                                      headers={"User-Agent": "Mozilla/5.0 (compatible; BOATAI/1.0)"}) as client:
             async def process_row(row):
                 nonlocal fetched, evaluated, attempted, processed
