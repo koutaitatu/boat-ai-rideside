@@ -3083,19 +3083,8 @@ function verifiedMemoOddsTimestamp(ticket,odds){
  return currentOddsCapturedAt;
 }
 function addAiPredictionToMemo(data,selectedTickets=null){
- const memoDateRaw=String(data?.race_date||document.getElementById('raceDate')?.value||localDateString()).slice(0,10);
- const memoDate=/^\d{8}$/.test(memoDateRaw)?memoDateRaw.slice(0,4)+'-'+memoDateRaw.slice(4,6)+'-'+memoDateRaw.slice(6,8):memoDateRaw;
- const rawVenue=Number(data?.venue),rawRace=Number(data?.race_no);
- const memoVenue=Number.isInteger(rawVenue)&&rawVenue>=1&&rawVenue<=24?rawVenue:(Number(document.getElementById('venue')?.value)||Number(data?.venue_code)||Number(data?.venue_id)||0);
- const memoRace=Number.isInteger(rawRace)&&rawRace>=1&&rawRace<=12?rawRace:(Number(document.getElementById('race')?.value)||Number(data?.race)||0);
- if(!/^\d{4}-\d{2}-\d{2}$/.test(memoDate)||memoVenue<1||memoVenue>24||memoRace<1||memoRace>12){
-  alert('AI予想の日付・競艇場・レース番号を特定できません。AI予想を再作成してください。');return;
- }
- const dateField=document.getElementById('raceDate'),venueField=document.getElementById('venue'),raceField=document.getElementById('race');
- if(dateField)dateField.value=memoDate;
- if(venueField)venueField.value=String(memoVenue);
- if(raceField)raceField.value=String(memoRace);
- const memoKey=memoDate.replaceAll('-','')+'-'+memoVenue+'-'+memoRace;
+ const memoKey=currentOddsRaceKey();
+ const [memoDate,memoVenue,memoRace]=memoKey.split('-');
  const unified=data?.unified_ticket_ranking||{};
  const allRows=[...normalizeTicketRows(data?.priced_candidates),...normalizeTicketRows(data?.rideside_candidates),...(unified.top_six||[]),...(unified.a_rank||[]),...(unified.cover||[])];
  const byTicket=new Map();
