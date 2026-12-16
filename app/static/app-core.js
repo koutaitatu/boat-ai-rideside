@@ -4535,6 +4535,14 @@ async function importOddsMemoToFunds(options={}){
    if(status)status.textContent='サーバー読込に失敗。端末保存を確認します…';
   }
   const localRows=Array.isArray(all[raceKey])?all[raceKey]:[];
+  if(!remote&&localRows.length){
+   try{
+    await persistOddsMemoRaceToServer(raceKey,localRows,memoCombinedOdds(localRows));
+    if(status)status.textContent='端末メモ '+localRows.length+'点をサーバーへ移行しました。読み込み中…';
+   }catch(syncError){
+    if(status)status.textContent='サーバー移行は未完了ですが、端末メモから読み込みます：'+(syncError?.message||String(syncError));
+   }
+  }
   const sourceRows=remote&&Array.isArray(remote.tickets)?remote.tickets:localRows;
   const rows=dedupeOddsMemoRows(sourceRows)
    .filter(row=>row&&/^([1-6])-([1-6])-([1-6])$/.test(String(row.ticket||'')));
@@ -4741,7 +4749,12 @@ function addFundRow(ticket,amount,odd){
  const value=document.createElement("strong");value.className="fund-return-estimate";value.style.cssText="font-size:12px;color:var(--text,#172033);white-space:nowrap;overflow:hidden;text-overflow:clip";value.textContent="—";estimate.append(estimateLabel,value);
  const d=document.createElement("button");d.type="button";d.className="secondary";d.textContent="×";d.setAttribute("aria-label","この買い目を削除");d.title="削除";d.onclick=()=>{row.remove();updateFundTotals();persistCurrentFundMemoToServer().catch(error=>{const status=document.getElementById('fundStakeSignal');if(status)status.textContent='メモ同期エラー：'+(error?.message||String(error));})};d.style.cssText="min-width:0;width:32px;height:34px;padding:0;font-size:18px;line-height:1;border-radius:7px;align-self:end";
  row.append(t.box,a.box,o.box,estimate,d);document.getElementById("fundRows").append(row);
- [t.input,o.input].forEach(input=>input.oninput=updateFundTotals);
+ [t.input,o.input].forEach(input=>{
+  input.oninput=updateFundTotals;
+  input.addEventListener("change",()=>persistCurrentFundMemoToServer().catch(error=>{
+   const status=document.getElementById('fundStakeSignal');if(status)status.textContent='買い目・オッズのサーバー同期エラー：'+(error?.message||String(error));
+  }));
+ });
  a.input.oninput=updateFundTotals;
  a.input.addEventListener("change",()=>{const n=Number(a.input.value);if(Number.isFinite(n)&&n>=0)a.input.value=String(Math.round(n/100)*100);updateFundTotals();persistCurrentFundMemoToServer().catch(error=>{const status=document.getElementById('fundStakeSignal');if(status)status.textContent='金額のサーバー同期エラー：'+(error?.message||String(error));})});
  updateFundTotals();
