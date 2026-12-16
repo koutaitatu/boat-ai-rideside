@@ -3017,6 +3017,11 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     "date": race_date, "error": f"{type(exc).__name__}: {str(exc)[:160]}"}
 
 
+    def _fetch_pending_result_rows(self, query: str, params: list):
+        """Run the pending-result DB read outside the async event loop."""
+        with self._db_connect() as db:
+            return db.execute(query, params).fetchall()
+
     async def refresh_boaters_results(self, limit: int = 50, race_date: str | None = None):
         """Fetch saved prediction results with bounded concurrency and cached daily feeds."""
         if not self._db_available:
@@ -3039,8 +3044,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             params.append(str(race_date))
         query += " ORDER BY p.race_date DESC, p.venue_code, p.race_no LIMIT ?"
         params.append(max_refresh)
-        with self._db_connect() as db:
-            rows = db.execute(query, params).fetchall()
+        rows = await asyncio.to_thread(self._fetch_pending_result_rows, query, params)
 
         fetched = evaluated = attempted = processed = 0
         diagnostics = {"attempted": 0, "result_not_published": 0, "result_pages_ok": 0,
@@ -3085,7 +3089,11 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         semaphore = asyncio.Semaphore(5)
         attempt_lock = asyncio.Lock()
         progress_lock = asyncio.Lock()
-        async with httpx.AsyncClient(timeout=15.0, follow_redirects=True,
+        boaters_blocked = asyncio.Event()
+        async with httpx.AsyncClient(
+                                     timeout=httpx.Timeout(6.0, connect=2.5),
+                                     limits=httpx.Limits(max_connections=6, max_keepalive_connections=3),
+                                     follow_redirects=True,
                                      limits=httpx.Limits(max_connections=10, max_keepalive_connections=5),
                                      headers={"User-Agent": "Mozilla/5.0 (compatible; BOATAI/1.0)"}) as client:
             async def process_row(row):
@@ -3126,7 +3134,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                             }
                             diagnostics["result_feed_pages_ok"] += 1
                             diagnostics["result_feed_orders_parsed"] += 1
-                            if self._save_race_result(date_text, str(venue_code), int(race_no), result_data):
+                            if await asyncio.to_thread(self._save_race_result, date_text, str(venue_code), int(race_no), result_data):
                                 fetched += 1
                                 evaluated += 1
                                 diagnostics["evaluated"] = evaluated
@@ -3146,6 +3154,8 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                                 missing_slug_samples.append(race_label)
                             return
                         if len(date_text) != 8:
+                            return
+                        if boaters_blocked.is_set():
                             return
                         url = f"https://boaters-boatrace.com/race/{slug}/{date_text[:4]}-{date_text[4:6]}-{date_text[6:]}/{int(race_no)}R/race-result"
                         response = await client.get(url)
@@ -3175,15 +3185,18 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                             "source_url": url,
                         }
                         diagnostics["orders_parsed"] += 1
-                        if self._save_race_result(date_text, str(venue_code), int(race_no), result_data):
+                        if await asyncio.to_thread(self._save_race_result, date_text, str(venue_code), int(race_no), result_data):
                             fetched += 1
                             self._boaters_result_refresh_status["fetched"] = fetched
-                            if self._evaluate_saved_prediction(date_text, str(venue_code), int(race_no), result_data):
+                            if await asyncio.to_thread(self._evaluate_saved_prediction, date_text, str(venue_code), int(race_no), result_data):
                                 evaluated += 1
                                 diagnostics["evaluated"] = evaluated
                                 self._boaters_result_refresh_status["evaluated"] = evaluated
                     except httpx.HTTPStatusError as exc:
                         diagnostics["http_errors"] += 1
+                        if exc.response.status_code == 403:
+                            boaters_blocked.set()
+                            diagnostics["boaters_blocked_403"] = 1
                         detail = f"{race_label}: HTTP {exc.response.status_code}"
                         errors.append(detail)
                         if len(http_error_samples) < 20:
