@@ -7699,7 +7699,8 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         cached = self._results_payload_cache.get(race_date)
         if cached and monotonic() - cached["loaded_at"] < 1800:
             return cached["payload"]
-        async with self._results_payload_lock:
+        lock = self._results_payload_locks.setdefault(race_date, asyncio.Lock())
+        async with lock:
             cached = self._results_payload_cache.get(race_date)
             if cached and monotonic() - cached["loaded_at"] < 1800:
                 return cached["payload"]
