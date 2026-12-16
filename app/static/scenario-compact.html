@@ -19,11 +19,36 @@ h2{font-size:17px;margin:0 0 10px;color:var(--gold)}h3{font-size:14px;margin:16p
 .good{color:#8ee0ae;font-weight:800}.bad{color:#ff9b9b}.muted{color:var(--muted)}.condition{white-space:normal;min-width:180px;max-width:360px;text-align:left;line-height:1.45}
 .note{font-size:12px;color:var(--muted);line-height:1.6}.status{padding:12px;background:#0d1b2d;border-radius:10px;color:var(--muted)}
 @media(max-width:520px){main{padding:14px 10px 30px}.kpis{grid-template-columns:repeat(3,minmax(0,1fr))}.kpi strong{font-size:16px}.card{padding:11px}h1{font-size:19px}}
+/* iPhone screenshot mode */
+.capture-mode main{padding:8px 8px 18px}
+.capture-mode .sub,.capture-mode .controls label,.capture-mode .controls input,
+.capture-mode .card>p.note,.capture-mode>p.note{display:none!important}
+.capture-mode .controls{margin:6px 0}
+.capture-mode .card{margin:7px 0;padding:9px;border-radius:10px}
+.capture-mode h1{font-size:17px;margin:2px 0}
+.capture-mode h2{font-size:15px;margin-bottom:6px}
+.capture-mode h3{font-size:12px;margin:9px 0 4px}
+.capture-mode .kpi{padding:7px}
+.capture-mode .kpi small{font-size:10px}
+.capture-mode .kpi strong{font-size:15px}
+.capture-mode .status{padding:8px;font-size:12px}
+.capture-mode .table-wrap{overflow:visible}
+.capture-mode table{min-width:0;width:100%;table-layout:fixed;font-size:10px}
+.capture-mode th,.capture-mode td{padding:5px 3px;white-space:normal;overflow-wrap:anywhere}
+.capture-mode th:first-child,.capture-mode td:first-child{width:27%}
+.capture-mode th:nth-child(2),.capture-mode td:nth-child(2){width:12%}
+.capture-mode th:nth-child(3),.capture-mode td:nth-child(3){width:10%}
+.capture-mode th:nth-child(4),.capture-mode td:nth-child(4){width:14%}
+.capture-mode th:nth-child(5),.capture-mode td:nth-child(5){width:15%}
+.capture-mode th:nth-child(6),.capture-mode td:nth-child(6){width:22%}
+#capture{background:#3b668f;min-height:42px}
+@media print{.controls{display:none!important}body{background:#fff;color:#111}.card{break-inside:avoid}}
+
 </style>
 </head>
 <body><main>
 <div class="top"><div><h1>KRESTIVA AI｜条件別分析</h1><p class="sub">長いJSONを表に変換した簡易表示。データの読み取り専用です。</p></div></div>
-<div class="controls"><label for="date">対象日</label><input id="date" type="date" value="2026-12-16"><button id="load">指定日を分析</button><button id="all">全期間を分析</button></div>
+<div class="controls"><label for="date">対象日</label><input id="date" type="date" value="2026-12-16"><button id="load">指定日を分析</button><button id="all">全期間を分析</button><button id="capture" type="button" aria-pressed="false">スクショ用表示</button></div>
 <div id="status" class="status">12月16日の条件別データを読み込みます。</div>
 <section class="card"><h2>データ概要</h2><div id="kpis" class="kpis"></div><p id="coverage" class="note"></p></section>
 <section class="card"><h2>1着候補の艇番別</h2><p class="note">艇番ごとに展開別の対象数・的中数・的中率・回収率・損益を表示。</p><div id="boats"></div></section>
@@ -93,6 +118,11 @@ async function load(){
  }catch(e){$("status").textContent="取得できませんでした："+e.message;}
  finally{$("load").disabled=false;$("all").disabled=false;}
 }
+$("capture").addEventListener("click",()=>{
+ const active=document.body.classList.toggle("capture-mode");
+ $("capture").textContent=active?"通常表示に戻す":"スクショ用表示";
+ $("capture").setAttribute("aria-pressed",String(active));
+});
 $("load").addEventListener("click",load);
 $("all").addEventListener("click",()=>{$("date").value="";load();});
 load();
