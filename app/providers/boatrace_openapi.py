@@ -23,6 +23,26 @@ from .official_k_archive import extract_official_k_lzh, parse_official_k_text
 
 logger = logging.getLogger("boat_ai.odds_storage")
 
+
+def _complete_combined_odds(tickets, odds):
+    """Return combined odds only when every saved ticket has a valid live price."""
+    if not isinstance(tickets, list) or not tickets or not isinstance(odds, dict):
+        return None
+    prices = []
+    for ticket in tickets:
+        value = odds.get(str(ticket))
+        try:
+            price = float(value)
+        except (TypeError, ValueError):
+            return None
+        if not (price >= 1.0 and price < float("inf")):
+            return None
+        prices.append(price)
+    inverse_sum = sum(1.0 / value for value in prices)
+    return round(1.0 / inverse_sum, 4) if inverse_sum > 0 else None
+
+
+
 BASE_URL = "https://boatraceopenapi.github.io/api/v1"
 
 class _VisibleTextParser(HTMLParser):
@@ -1154,6 +1174,35 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     payload_json=excluded.payload_json, source=excluded.source,
                     collected_at=excluded.collected_at
                 """, (race_date, f"{venue:02d}", race_no, json.dumps(payload, ensure_ascii=False), source, collected_at))
+                # Join the latest complete odds snapshot back to the saved AI ticket set.
+                prediction = db.execute("""
+                    SELECT predicted_tickets_json, feature_evidence_json
+                    FROM race_predictions
+                    WHERE race_date=? AND venue_code=? AND race_no=?
+                """, (race_date, f"{venue:02d}", race_no)).fetchone()
+                if prediction:
+                    try:
+                        tickets = json.loads(prediction[0] or "[]")
+                        evidence = json.loads(prediction[1] or "{}")
+                    except (TypeError, ValueError):
+                        tickets, evidence = [], {}
+                    odds = payload.get("odds") or payload.get("live_odds") or {}
+                    total = _complete_combined_odds(tickets, odds)
+                    if total is not None:
+                        evidence = evidence if isinstance(evidence, dict) else {}
+                        evidence["odds_snapshot"] = {
+                            "combined_odds": total,
+                            "ticket_count": len(tickets),
+                            "source": source,
+                            "captured_at": str(payload.get("live_fetched_at") or payload.get("fetched_at") or collected_at),
+                            "phase": str(payload.get("odds_phase") or "live"),
+                        }
+                        db.execute("""
+                            UPDATE race_predictions
+                            SET combined_odds=?, feature_evidence_json=?
+                            WHERE race_date=? AND venue_code=? AND race_no=?
+                        """, (total, json.dumps(evidence, ensure_ascii=False),
+                              race_date, f"{venue:02d}", race_no))
             return True
         except Exception as exc:
             logger.warning("ODDS_SNAPSHOT_SAVE_FAILED: %s", str(exc)[:240])
@@ -1903,6 +1952,29 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         saved_at = datetime.now(ZoneInfo("Asia/Tokyo")).isoformat()
         try:
             with self._db_connect() as db:
+                if combined_odds is None:
+                    snapshot_row = db.execute("""
+                        SELECT payload_json, source, collected_at FROM race_odds_snapshots
+                        WHERE race_date=? AND venue_code=? AND race_no=?
+                    """, (race_date, f"{int(race.venue):02d}", int(race.race_no))).fetchone()
+                    if snapshot_row:
+                        try:
+                            snapshot_payload = json.loads(snapshot_row[0] or "{}")
+                            snapshot_odds = snapshot_payload.get("odds") or snapshot_payload.get("live_odds") or {}
+                            combined_odds = _complete_combined_odds(tickets, snapshot_odds)
+                            if combined_odds is not None:
+                                evidence = feature_evidence if isinstance(feature_evidence, dict) else {}
+                                evidence = dict(evidence)
+                                evidence["odds_snapshot"] = {
+                                    "combined_odds": combined_odds,
+                                    "ticket_count": len(tickets),
+                                    "source": str(snapshot_row[1] or "unknown"),
+                                    "captured_at": str(snapshot_payload.get("live_fetched_at") or snapshot_payload.get("fetched_at") or snapshot_row[2]),
+                                    "phase": str(snapshot_payload.get("odds_phase") or "live"),
+                                }
+                                feature_evidence = evidence
+                        except (TypeError, ValueError, AttributeError):
+                            pass
                 db.execute("""INSERT INTO race_predictions
                     (race_date, venue_code, race_no, heads_json, ranking_json, scenarios_json, predicted_tickets_json, combined_odds, stake_tier, feature_evidence_json, prediction_source, saved_at)
                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
