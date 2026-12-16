@@ -6787,7 +6787,7 @@ function ensureKrestivaPushPanel(){
   if(hero)hero.insertAdjacentElement('afterend',panel);else settings.insertBefore(panel,settings.firstChild);
   return true;
 }
-async function updateKrestivaPushUi(){
+function updateKrestivaPushUi(){
   ensureKrestivaPushPanel();
   const status=document.getElementById('pushNotificationStatus');
   const enable=document.getElementById('enablePushNotifications');
@@ -6797,27 +6797,20 @@ async function updateKrestivaPushUi(){
     status.textContent='このブラウザはプッシュ通知に対応していません。iPhoneではホーム画面に追加して起動してください。';
     enable.disabled=true;disable.hidden=true;return;
   }
-  status.textContent='通知状態を確認しています…';
-  try{
-    const reg=await Promise.race([
-      navigator.serviceWorker.getRegistration('/'),
-      new Promise((_,reject)=>setTimeout(()=>reject(new Error('通知状態の確認がタイムアウトしました。画面を再読み込みしてください。')),8000))
-    ]);
-    if(!reg)throw new Error('通知サービスの準備ができていません。「通知を再登録」を押してください。');
-    const sub=await Promise.race([
-      reg.pushManager.getSubscription(),
-      new Promise((_,reject)=>setTimeout(()=>reject(new Error('通知登録の確認がタイムアウトしました。')),8000))
-    ]);
-    if(sub){
-      status.textContent=Notification.permission==='granted'?'✅ この端末の通知登録は完了しています。テスト通知で確認できます。':'通知登録があります。iPhoneの通知許可を確認してください。';
-      enable.hidden=false;disable.hidden=false;
-    }else{
-      status.textContent='通知は未登録です。「通知を再登録」を押してください。';
-      enable.hidden=false;disable.hidden=true;
-    }
-  }catch(error){
-    status.textContent='通知状態：'+(error.message||error);
+  // Do not block the settings UI on iOS Safari's sometimes-stalled
+  // getRegistration()/getSubscription() promises. A successful server
+  // registration writes this marker, and the test-push endpoint verifies it.
+  let registered=false;
+  try{registered=localStorage.getItem(KRESTIVA_PUSH_KEY)==='1';}catch(_){}
+  if(registered&&('Notification'in window)&&Notification.permission==='granted'){
+    status.textContent='✅ この端末は通知登録済みです。テスト通知の到達も確認できます。';
     enable.hidden=false;disable.hidden=false;
+  }else if(registered){
+    status.textContent='通知登録情報があります。iPhoneの通知許可を確認してください。';
+    enable.hidden=false;disable.hidden=false;
+  }else{
+    status.textContent='通知状態を確認できません。まず「通知を再登録」を押してください。';
+    enable.hidden=false;disable.hidden=true;
   }
 }
 async function enableKrestivaPushNotifications(){
