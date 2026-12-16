@@ -5648,7 +5648,10 @@ async def prediction_audit(
 
     # Trigger only the BOATERS result refresh; never import results from a substitute archive.
     refresh_limit = min(limit, 50)
-    # Avoid launching overlapping result refreshes on every repeated audit poll.\n    # The summary/repair endpoint handles explicit refreshes; this endpoint\n    # performs a lightweight refresh at most once per minute.\n    global _audit_refresh_last_started\n    if perf_counter() - _audit_refresh_last_started >= 60:\n        _audit_refresh_last_started = perf_counter()\n        background_tasks.add_task(provider.refresh_boaters_results, refresh_limit, race_date)
+    # Avoid launching overlapping result refreshes on every repeated audit poll.
+    # The summary/repair endpoint handles explicit refreshes; this endpoint
+    # performs a lightweight refresh at most once per minute.
+    global _audit_refresh_last_started\n    if perf_counter() - _audit_refresh_last_started >= 60:\n        _audit_refresh_last_started = perf_counter()\n        background_tasks.add_task(provider.refresh_boaters_results, refresh_limit, race_date)
     status["archive_refresh"] = None
     status["auto_prediction_status"] = dict(auto_prediction_status)
     status["daily_database_counts"] = await asyncio.to_thread(
