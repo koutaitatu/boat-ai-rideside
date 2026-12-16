@@ -618,7 +618,28 @@ async def _send_web_push_notification(payload):
     try:
         public_key, private_key = _get_web_push_config()
     except Exception as exc:
-        logger.warning("WEB_PUSH_CONFIG_INVALID error=%s: %s", type(exc).__name__, str(exc)[:180])
+        raw_key = os.getenv("VAPID_PRIVATE_KEY", "")
+        compact_key = "".join(raw_key.split()).strip("\\\"'")
+        try:
+            import base64
+            probe = compact_key + ("=" * (-len(compact_key) % 4))
+            decoded_len = len(base64.urlsafe_b64decode(probe.encode("ascii")))
+            base64_ok = True
+        except Exception:
+            decoded_len = None
+            base64_ok = False
+        key_format = (
+            "pem" if "-----BEGIN" in raw_key and "PRIVATE KEY-----" in raw_key
+            else "json_jwk" if raw_key.lstrip().startswith("{")
+            else "base64url_candidate" if base64_ok
+            else "unknown"
+        )
+        logger.warning(
+            "WEB_PUSH_CONFIG_INVALID error=%s format=%s chars=%s decoded_bytes=%s has_literal_newline=%s has_whitespace=%s",
+            type(exc).__name__, key_format, len(raw_key), decoded_len,
+            "\\\\n" in raw_key or "\\n" in raw_key,
+            any(ch.isspace() for ch in raw_key),
+        )
         return
     if not public_key or not private_key or not provider._db_available:
         return
