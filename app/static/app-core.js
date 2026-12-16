@@ -4733,11 +4733,11 @@ function addFundRow(ticket,amount,odd){
  const estimate=document.createElement("div");estimate.style.cssText="display:flex;flex-direction:column;justify-content:flex-end;gap:5px;min-width:0;font-size:10px;line-height:1.2;color:var(--muted,#68758a);text-align:center";
  const estimateLabel=document.createElement("span");estimateLabel.textContent="払戻見込";
  const value=document.createElement("strong");value.className="fund-return-estimate";value.style.cssText="font-size:12px;color:var(--text,#172033);white-space:nowrap;overflow:hidden;text-overflow:clip";value.textContent="—";estimate.append(estimateLabel,value);
- const d=document.createElement("button");d.type="button";d.className="secondary";d.textContent="×";d.setAttribute("aria-label","この買い目を削除");d.title="削除";d.onclick=()=>{row.remove();updateFundTotals()};d.style.cssText="min-width:0;width:32px;height:34px;padding:0;font-size:18px;line-height:1;border-radius:7px;align-self:end";
+ const d=document.createElement("button");d.type="button";d.className="secondary";d.textContent="×";d.setAttribute("aria-label","この買い目を削除");d.title="削除";d.onclick=()=>{row.remove();updateFundTotals();persistCurrentFundMemoToServer().catch(error=>{const status=document.getElementById('fundStakeSignal');if(status)status.textContent='メモ同期エラー：'+(error?.message||String(error));})};d.style.cssText="min-width:0;width:32px;height:34px;padding:0;font-size:18px;line-height:1;border-radius:7px;align-self:end";
  row.append(t.box,a.box,o.box,estimate,d);document.getElementById("fundRows").append(row);
  [t.input,o.input].forEach(input=>input.oninput=updateFundTotals);
  a.input.oninput=updateFundTotals;
- a.input.addEventListener("change",()=>{const n=Number(a.input.value);if(Number.isFinite(n)&&n>=0)a.input.value=String(Math.round(n/100)*100);updateFundTotals()});
+ a.input.addEventListener("change",()=>{const n=Number(a.input.value);if(Number.isFinite(n)&&n>=0)a.input.value=String(Math.round(n/100)*100);updateFundTotals();persistCurrentFundMemoToServer().catch(error=>{const status=document.getElementById('fundStakeSignal');if(status)status.textContent='金額のサーバー同期エラー：'+(error?.message||String(error));})});
  updateFundTotals();
 }
 function fundRows(){return Array.from(document.querySelectorAll("#fundRows .fund-row")).map(row=>{const amount=Number(row.querySelector(".fund-amount").value)||0,rawOdd=row.querySelector(".fund-odd").value,odd=rawOdd===""?null:Number(rawOdd);return {ticket:row.querySelector(".fund-ticket").value.trim(),amount,odds:odd,estimated_return:odd!==null&&Number.isFinite(odd)&&odd>0?Math.round(amount*odd):null}}).filter(x=>x.ticket||x.amount||x.odds!==null)}
