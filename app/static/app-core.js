@@ -4207,6 +4207,42 @@ function renderLocalBetSummary(){
   el.textContent='【確定済み実績】\n'+format(settledRows)+'\n結果待ち '+pendingRows.length+'件／購入額 '+pendingStake.toLocaleString()+'円（回収率の計算から除外）\n\n【競艇場別・実購入額ベース】\n'+(venueSummary||'記録なし')+'\n\n【合成オッズ区分別】\n'+tiers.map(([name,fn])=>name+'：'+format(settledRows.filter(fn))).join('\n')+'\n\n【最近の記録】\n'+rows.slice().sort((a,b)=>b.date.localeCompare(a.date)).slice(0,10).map(x=>x.date+' '+String(x.venue).padStart(2,'0')+'｜'+(x.venueName||venueNames[x.venue]||'競艇場不明')+' '+x.race+'R｜'+x.stake.toLocaleString()+'円→'+x.payout.toLocaleString()+'円｜'+(x.settled===false?'結果待ち':'確定')+'｜'+(x.odds?x.odds+'倍':'オッズ未記録')).join('\n');
 }
 
+async function applySelectedAiTicketsToFunds(){
+ const status=document.getElementById('fundSelectedAiStatus');
+ const d=lastRideSideFundData;
+ if(!d){if(status)status.textContent='先にAI予想を作成してください。';alert('先にAI予想を作成してください。');return;}
+ const checks=[...document.querySelectorAll('.unified-ticket-check:checked')];
+ const selectedTickets=[...new Set(checks.map(node=>normalizeTicketKey(node.dataset.unifiedTicket)).filter(ticket=>/^([1-6])-([1-6])-([1-6])$/.test(ticket)))];
+ if(!selectedTickets.length){if(status)status.textContent='AI予想画面で反映したい買い目にチェックを入れてください。';alert('AI予想画面で買い目を選択してください。');return;}
+ const groups=d.unified_ticket_ranking||{};
+ const all=[...(groups.top_six||[]),...(groups.a_rank||[]),...(groups.cover||[])];
+ const selectedRows=selectedTickets.map(ticket=>all.find(row=>normalizeTicketKey(row.ticket)===ticket)).filter(Boolean);
+ if(selectedRows.length!==selectedTickets.length){alert('選択した買い目の一部を予想データから確認できません。AI予想を再作成してください。');return;}
+ const existing=fundRows().filter(row=>/^([1-6])-([1-6])-([1-6])$/.test(row.ticket));
+ const existingByTicket=new Map(existing.map(row=>[row.ticket,row]));
+ const merged=[...new Map([...existing.map(row=>[row.ticket,{ticket:row.ticket,odds:row.odds}]),...selectedRows.map(row=>[normalizeTicketKey(row.ticket),row])]).values()];
+ if(status)status.textContent='選択 '+selectedRows.length+'点を確認中です。既存の金額は保持します…';
+ await importRideSideToFunds(merged);
+ // The importer creates the verified list; restore amounts already entered by the user.
+ const rows=[...document.querySelectorAll('#fundRows .fund-row')];
+ rows.forEach(row=>{
+  const ticket=row.querySelector('.fund-ticket')?.value.trim();
+  const old=existingByTicket.get(ticket);
+  if(old&&Number(old.amount)>0){
+   const amount=row.querySelector('.fund-amount');if(amount)amount.value=String(old.amount);
+  }
+ });
+ const total=fundRows().reduce((sum,row)=>sum+(Number(row.amount)||0),0);
+ const budget=document.getElementById('fundBudget');if(budget&&total>0)budget.value=String(total);
+ updateFundTotals();
+ if(status)status.textContent='反映完了：選択した '+selectedRows.length+'点を資金配分に反映しました。既存の購入金額は保持しています。下の「反映した買い目の入力欄へ移動」で確認できます。';
+}
+function jumpToAppliedFundRows(){
+ const target=document.getElementById('fundRows');
+ if(!target){alert('資金配分の買い目欄が見つかりません。');return;}
+ target.scrollIntoView({behavior:'smooth',block:'center'});
+ target.querySelector('.fund-row input')?.focus({preventScroll:true});
+}
 async function importRideSideToFunds(unifiedSelection=null){
  const d=lastRideSideFundData;
  if(!d){alert("先にAI予想タブでKRESTIVA AI予想を作成してください。AI予想を作成したタブと同じSafari内で開いてください。");return}
