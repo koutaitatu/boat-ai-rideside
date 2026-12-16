@@ -69,7 +69,7 @@ function table(rows,firstLabel){
  rows.map(r=>'<tr><td>'+esc(r.label)+'</td><td>'+fmt(r.races)+'</td><td>'+fmt(r.hits)+'</td><td>'+pct(r.hit_rate)+'</td><td class="'+(num(r.roi)>=100?'good':'bad')+'">'+pct(r.roi)+'</td><td class="'+(num(r.net)>=0?'good':'bad')+'">'+(num(r.net)>0?'+':'')+fmt(r.net)+'円</td></tr>').join('')+
  '</tbody></table></div>';
 }
-function render(d){
+function render(d, monthlyData=d){
  const boatGroups=Array.isArray(d.conditions)?d.conditions:[];
  const total=d.races_with_evidence??d.evaluated_races??"—";
  $("kpis").innerHTML='<div class="kpi"><small>評価対象</small><strong>'+esc(total)+'</strong></div><div class="kpi"><small>評価行数</small><strong>'+esc(d.evaluation_rows??"—")+'</strong></div><div class="kpi"><small>条件グループ</small><strong>'+boatGroups.length+'</strong></div>';
@@ -89,7 +89,7 @@ function render(d){
  $("complex").innerHTML=Object.entries(grouped).map(([condition,rows])=>
   '<h3 class="condition">'+esc(condition)+'</h3>'+table(rows,"展開")
  ).join('')||'<p class="muted">複合条件データなし（展示・ST・合成オッズの3項目がそろったレースがありません）</p>';
- const monthly=Array.isArray(d.monthly_composite_comparison)?d.monthly_composite_comparison:[];
+ const monthly=Array.isArray(monthlyData.monthly_composite_comparison)?monthlyData.monthly_composite_comparison:[];
  const monthGroups={};
  monthly.forEach(g=>{
   const rawMonth=String(g.month||"");
@@ -112,9 +112,18 @@ async function load(){
  $("load").disabled=true;$("all").disabled=true;
  try{
   const endpoint="/api/scenario-evaluation/conditions"+(raw?"?date="+raw:"");
-  const res=await fetch(endpoint,{cache:"no-store"});
-  const data=await res.json();if(!res.ok)throw new Error(data.detail||"HTTP "+res.status);
-  render(data);
+  const requests=[fetch(endpoint,{cache:"no-store"})];
+  // 月別比較は指定日の絞り込みを使わず、全期間データから独立集計する。
+  if(raw) requests.push(fetch("/api/scenario-evaluation/conditions",{cache:"no-store"}));
+  const responses=await Promise.all(requests);
+  const data=await responses[0].json();if(!responses[0].ok)throw new Error(data.detail||"HTTP "+responses[0].status);
+  let monthlyData=data;
+  if(raw){
+    monthlyData=await responses[1].json();
+    if(!responses[1].ok)throw new Error(monthlyData.detail||"月別比較 HTTP "+responses[1].status);
+  }
+  render(data,monthlyData);
+  if(raw) $("status").textContent += "｜月別比較は全期間データから集計";
  }catch(e){$("status").textContent="取得できませんでした："+e.message;}
  finally{$("load").disabled=false;$("all").disabled=false;}
 }
