@@ -5359,7 +5359,7 @@ def fund_performance():
 @app.get("/api/funds/memo/{race_date}/{venue}/{race_no}")
 def get_fund_memo(race_date: str, venue: int, race_no: int):
     normalized_date = str(race_date or "").replace("-", "")
-    if not re.fullmatch(r"\\d{8}", normalized_date):
+    if not re.fullmatch(r"\d{8}", normalized_date):
         raise HTTPException(status_code=422, detail="日付はYYYYMMDDまたはYYYY-MM-DD形式で指定してください。")
     try:
         datetime.strptime(normalized_date, "%Y%m%d")
@@ -5376,7 +5376,7 @@ def get_fund_memo(race_date: str, venue: int, race_no: int):
 @app.put("/api/funds/memo/{race_date}/{venue}/{race_no}")
 async def put_fund_memo(race_date: str, venue: int, race_no: int, request: Request):
     normalized_date = str(race_date or "").replace("-", "")
-    if not re.fullmatch(r"\\d{8}", normalized_date):
+    if not re.fullmatch(r"\d{8}", normalized_date):
         raise HTTPException(status_code=422, detail="日付はYYYYMMDDまたはYYYY-MM-DD形式で指定してください。")
     try:
         datetime.strptime(normalized_date, "%Y%m%d")
