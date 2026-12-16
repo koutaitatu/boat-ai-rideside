@@ -524,39 +524,67 @@ def _init_web_push_storage():
 
 
 def _get_web_push_config():
-    """Return VAPID keys in the PEM format expected by pywebpush.
-
-    Render secrets may be stored as PEM or as the standard base64url-encoded
-    32-byte VAPID private key. Normalize in memory only; never log key material.
-    """
+    """Normalize supported VAPID private-key encodings for pywebpush."""
     public_key = os.getenv("VAPID_PUBLIC_KEY", "").strip()
     private_key = os.getenv("VAPID_PRIVATE_KEY", "").strip()
     if not public_key or not private_key:
         return public_key, private_key
-    private_key = private_key.replace("\\\\n", "\\n").replace("\\n", "\n")
-    if "BEGIN" in private_key and "PRIVATE KEY" in private_key:
-        return public_key, private_key
 
     import base64
+    import re
     from cryptography.hazmat.primitives import serialization
     from cryptography.hazmat.primitives.asymmetric import ec
 
-    raw_private = private_key.strip().replace("\\n", "")
-    raw_private += "=" * (-len(raw_private) % 4)
-    private_bytes = base64.urlsafe_b64decode(raw_private.encode("ascii"))
-    if len(private_bytes) != 32:
-        raise ValueError("VAPID_PRIVATE_KEY must be PEM or a 32-byte base64url P-256 private key")
-    private_number = int.from_bytes(private_bytes, "big")
-    private_obj = ec.derive_private_key(private_number, ec.SECP256R1())
+    # Remove optional surrounding quotes and normalize escaped PEM newlines.
+    if len(private_key) >= 2 and private_key[0] == private_key[-1] and private_key[0] in ("'", '"'):
+        private_key = private_key[1:-1].strip()
+    private_key = private_key.replace("\\\\r\\\\n", "\\n").replace("\\\\n", "\\n")
+    private_key = private_key.replace("\\r\\n", "\\n").replace("\\n", "\n").strip()
+
+    private_obj = None
+    if "-----BEGIN" in private_key and "PRIVATE KEY-----" in private_key:
+        private_obj = serialization.load_pem_private_key(
+            private_key.encode("utf-8"), password=None
+        )
+    else:
+        # Accept raw 32-byte base64url VAPID keys, as well as base64-encoded
+        # DER/PKCS8 keys used by some deployment tools.
+        compact = re.sub(r"\\s+", "", private_key)
+        compact += "=" * (-len(compact) % 4)
+        try:
+            decoded = base64.urlsafe_b64decode(compact.encode("ascii"))
+        except Exception as exc:
+            raise ValueError("VAPID_PRIVATE_KEY is not valid PEM/base64url") from exc
+        if len(decoded) == 32:
+            private_obj = ec.derive_private_key(
+                int.from_bytes(decoded, "big"), ec.SECP256R1()
+            )
+        else:
+            try:
+                private_obj = serialization.load_der_private_key(decoded, password=None)
+            except Exception as exc:
+                raise ValueError(
+                    "VAPID_PRIVATE_KEY must be PEM, raw 32-byte base64url, or base64 DER"
+                ) from exc
+
+    if not isinstance(private_obj, ec.EllipticCurvePrivateKey) or not isinstance(
+        private_obj.curve, ec.SECP256R1
+    ):
+        raise ValueError("VAPID_PRIVATE_KEY must use the P-256 curve")
+
     derived_public = private_obj.public_key().public_bytes(
         serialization.Encoding.X962,
         serialization.PublicFormat.UncompressedPoint,
     )
-    normalized_public = public_key.strip()
+    normalized_public = re.sub(r"\\s+", "", public_key)
     normalized_public += "=" * (-len(normalized_public) % 4)
-    configured_public = base64.urlsafe_b64decode(normalized_public.encode("ascii"))
+    try:
+        configured_public = base64.urlsafe_b64decode(normalized_public.encode("ascii"))
+    except Exception as exc:
+        raise ValueError("VAPID_PUBLIC_KEY is not valid base64url") from exc
     if configured_public != derived_public:
         raise ValueError("VAPID public/private keys do not match")
+
     pem = private_obj.private_bytes(
         serialization.Encoding.PEM,
         serialization.PrivateFormat.PKCS8,
