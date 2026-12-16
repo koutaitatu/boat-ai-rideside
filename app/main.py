@@ -5663,7 +5663,9 @@ async def prediction_audit(
     return status
 
 
-_audit_refresh_last_started = 0.0\n\n_boaters_audit_repair_status = {"running": False, "last_run": None}
+_audit_refresh_last_started = 0.0
+
+_boaters_audit_repair_status = {"running": False, "last_run": None}
 _boaters_audit_repair_task = None
 
 async def _run_boaters_audit_repair(limit: int, race_date: str | None):
