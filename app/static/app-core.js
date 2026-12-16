@@ -3903,14 +3903,16 @@ function renderAnalysis(data){
  });
  stakePanel.append(unifiedList);
  const selectedUnified=()=>[...stakePanel.querySelectorAll('.unified-ticket-check:checked')].map(node=>node.dataset.unifiedTicket);
- const actionBar=document.createElement('div');actionBar.className='unified-ticket-actions';
- const memoAll=document.createElement('button');memoAll.type='button';memoAll.className='primary';memoAll.textContent='総合買い目 '+unifiedRows.length+'点をまとめてメモへ追加';
- memoAll.onclick=()=>{const tickets=[...new Set(unifiedRows.map(item=>normalizeTicketKey(item.ticket)).filter(Boolean))];if(!tickets.length){alert('追加できる買い目がありません。');return}addAiPredictionToMemo(data,tickets);};
- const memoSelected=document.createElement('button');memoSelected.type='button';memoSelected.className='secondary';memoSelected.textContent='選択分を買い目メモへ';
- memoSelected.onclick=()=>{const selected=selectedUnified();if(!selected.length){alert('買い目を選択してください。');return}addAiPredictionToMemo(data,selected)};
- const fundSelected=document.createElement('button');fundSelected.type='button';fundSelected.className='primary';fundSelected.textContent='選択分を資金配分へ';
- fundSelected.onclick=()=>{const selected=selectedUnified();if(!selected.length){alert('買い目を選択してください。');return}const rows=selected.map(ticket=>unifiedRows.find(row=>row.ticket===ticket)).filter(Boolean);if(rows.some(row=>row.odds==null||!Number.isFinite(Number(row.odds))||Number(row.odds)<1)){alert('選択した買い目にオッズ未取得があります。オッズ取得後に資金配分へ送ってください。');return}importRideSideToFunds(rows)};
- const fundNavigate=document.createElement('button');fundNavigate.type='button';fundNavigate.className='secondary';fundNavigate.textContent='資金配分画面へ →';fundNavigate.setAttribute('aria-label','資金配分画面へ移動');fundNavigate.onclick=()=>switchMainTab('funds');fundNavigate.style.minHeight='48px';fundNavigate.style.fontWeight='800';fundNavigate.style.border='1px solid #75a6e8';fundNavigate.style.background='linear-gradient(145deg,#203f66,#172e4c)';fundNavigate.style.color='#f1f7ff';
+ const actionBar=document.createElement('div');actionBar.className='unified-ticket-actions';actionBar.style.cssText='position:relative;z-index:30;pointer-events:auto;isolation:isolate;touch-action:manipulation';
+ const bindAiAction=(button,action)=>{button.type='button';button.style.cssText+=';position:relative;z-index:31;pointer-events:auto;touch-action:manipulation;min-height:48px;cursor:pointer';button.addEventListener('click',event=>{event.preventDefault();event.stopPropagation();try{action()}catch(error){console.error('[KRESTIVA AI] action failed',error);alert('操作に失敗しました：'+(error?.message||String(error)));}})};
+ const memoAll=document.createElement('button');memoAll.className='primary';memoAll.textContent='総合買い目 '+unifiedRows.length+'点をまとめてメモへ追加';
+ bindAiAction(memoAll,()=>{const tickets=[...new Set(unifiedRows.map(item=>normalizeTicketKey(item.ticket)).filter(Boolean))];if(!tickets.length){alert('追加できる買い目がありません。');return}addAiPredictionToMemo(data,tickets)});
+ const memoSelected=document.createElement('button');memoSelected.className='secondary';memoSelected.textContent='選択分を買い目メモへ';
+ bindAiAction(memoSelected,()=>{const selected=selectedUnified();if(!selected.length){alert('買い目を選択してください。');return}addAiPredictionToMemo(data,selected)});
+ const fundSelected=document.createElement('button');fundSelected.className='primary';fundSelected.textContent='選択分を資金配分へ';
+ bindAiAction(fundSelected,()=>{const selected=selectedUnified();if(!selected.length){alert('買い目を選択してください。');return}const rows=selected.map(ticket=>unifiedRows.find(row=>normalizeTicketKey(row.ticket)===normalizeTicketKey(ticket))).filter(Boolean);if(rows.some(row=>row.odds==null||!Number.isFinite(Number(row.odds))||Number(row.odds)<1)){alert('選択した買い目にオッズ未取得があります。オッズ取得後に資金配分へ送ってください。');return}importRideSideToFunds(rows)});
+ const fundNavigate=document.createElement('button');fundNavigate.className='secondary';fundNavigate.textContent='資金配分画面へ →';fundNavigate.setAttribute('aria-label','資金配分画面へ移動');fundNavigate.style.minHeight='48px';fundNavigate.style.fontWeight='800';fundNavigate.style.border='1px solid #75a6e8';fundNavigate.style.background='linear-gradient(145deg,#203f66,#172e4c)';fundNavigate.style.color='#f1f7ff';
+ bindAiAction(fundNavigate,()=>switchMainTab('funds'));
  actionBar.append(memoAll,memoSelected,fundSelected,fundNavigate);stakePanel.append(actionBar);
  const openFundsButton=document.createElement('button');
  openFundsButton.type='button';
@@ -3918,11 +3920,8 @@ function renderAnalysis(data){
  openFundsButton.textContent='資金配分画面を開く ↓';
  openFundsButton.setAttribute('aria-label','資金配分画面へ移動');
  openFundsButton.style.cssText='display:block;width:100%;min-height:52px;margin:12px 0 4px;padding:13px 16px;font-size:16px;font-weight:850;border-radius:12px';
- openFundsButton.onclick=()=>{
-  switchMainTab('funds');
-  const fundsPanel=document.querySelector('[data-panel="funds"]');
-  if(fundsPanel){fundsPanel.hidden=false;fundsPanel.scrollIntoView({behavior:'smooth',block:'start'});}
- };
+ openFundsButton.style.position='relative';openFundsButton.style.zIndex='30';openFundsButton.style.pointerEvents='auto';openFundsButton.style.touchAction='manipulation';
+ openFundsButton.addEventListener('click',event=>{event.preventDefault();event.stopPropagation();try{switchMainTab('funds');const fundsPanel=document.querySelector('[data-panel="funds"]');if(fundsPanel){fundsPanel.hidden=false;fundsPanel.scrollIntoView({behavior:'smooth',block:'start'});}}catch(error){console.error('[KRESTIVA AI] funds navigation failed',error);alert('資金配分画面を開けません：'+(error?.message||String(error)));}});
  stakePanel.append(openFundsButton);
  const unifiedCount=document.createElement('p');unifiedCount.className='muted';unifiedCount.textContent='本線トップ6を初期選択中。Aランク・抑えは必要な買い目だけチェックして追加できます。順位は相対評価で、的中確率ではありません。';stakePanel.append(unifiedCount);
  const stakeNote=document.createElement('p');stakeNote.className='muted';stakeNote.textContent='28点全体の合成オッズが1.50倍以下なら、AI買い目優先順位トップ6を選択。6点合計5,000円（上位2点各900円、残り4点各800円）。展示/ST各6艇と全点オッズが必要です。順位は的中確率ではありません。';stakePanel.append(stakeNote);root.append(stakePanel);
