@@ -2318,6 +2318,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             labels = {"escape":"逃げ", "sashi":"差し", "makuri":"まくり", "makuri_sashi":"まくり差し"}
             aliases = {"逃げ":"escape", "差し":"sashi", "まくり":"makuri", "まくり差し":"makuri_sashi"}
             buckets = {}
+            period_buckets = {}
             scenario_labels = {}
             raw_scenario_keys = set()
             feature_races = {"展示タイム": set(), "ST": set(), "選手勝率": set(), "進入コース": set(), "合成オッズ": set()}
@@ -2349,6 +2350,12 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 # even when older prediction snapshots lack raw feature evidence.
                 add(("展開の頭候補艇番", f"{int(head)}号艇" if head is not None else "未取得"),
                     scenario, hit, payout)
+                month_key = str(race_date_value or "")[:6]
+                if len(month_key) == 6 and month_key.isdigit():
+                    period_item = period_buckets.setdefault((month_key, scenario), {"races": 0, "hits": 0, "payout": 0})
+                    period_item["races"] += 1
+                    period_item["hits"] += int(hit or 0)
+                    period_item["payout"] += int(payout or 0) if hit else 0
                 if overall_rank is not None:
                     add(("頭候補のAI総合順位", f"{overall_rank}位"), scenario, hit, payout)
                 boats = []
@@ -2402,7 +2409,11 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 ]
                 for title, value in groups:
                     add((title, value), scenario, hit, payout)
-            ordered = ["展開の頭候補艇番", "頭候補のAI総合順位", "頭候補の展示順位", "頭候補の有効ST順位", "1号艇の選手勝率", "1号艇の進入コース", "保存済み合成オッズ"]
+                exh_band = "上位2位" if exh_rank is not None and exh_rank <= 2 else ("3位以下" if exh_rank is not None else "未取得")
+                st_band = "上位2位" if st_rank is not None and st_rank <= 2 else ("3位以下" if st_rank is not None else "未取得")
+                odds_band_short = "1.50未満" if odds is not None and odds < 1.5 else ("1.50〜2.00" if odds is not None and odds <= 2 else ("2.00超" if odds is not None else "未取得"))
+                add(("複合条件（展示×ST×合成オッズ）", f"展示{exh_band}・ST{st_band}・合成{odds_band_short}"), scenario, hit, payout)
+            ordered = ["展開の頭候補艇番", "頭候補のAI総合順位", "頭候補の展示順位", "頭候補の有効ST順位", "1号艇の選手勝率", "1号艇の進入コース", "保存済み合成オッズ", "複合条件（展示×ST×合成オッズ）"]
             for title in ordered:
                 values = sorted({value for (t,value),_ in buckets.items() if t == title})
                 for value in values:
@@ -2423,6 +2434,18 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             result["evaluation_rows"] = len(rows)
             result["feature_coverage"] = {name: len(races) for name, races in feature_races.items()}
             result["scenario_keys"] = sorted(raw_scenario_keys)
+            result["monthly_comparison"] = []
+            for (month_key, scenario), item in sorted(period_buckets.items()):
+                n = item["races"]
+                stake = n * 600
+                result["monthly_comparison"].append({
+                    "month": month_key, "key": scenario,
+                    "label": scenario_labels.get(scenario, labels.get(scenario, scenario)),
+                    "races": n, "hits": item["hits"],
+                    "hit_rate": round(item["hits"] / n * 100, 1) if n else None,
+                    "roi": round(item["payout"] / stake * 100, 1) if stake else None,
+                    "net": item["payout"] - stake
+                })
             # Legacy-safe fallback: build the guaranteed head-boat grouping
             # directly from scenario prediction/evaluation rows when the
             # optional race_predictions feature snapshot is absent.
