@@ -5306,7 +5306,7 @@ async function syncFundRecord(entry){
 async function saveFundRace(){
  const date=document.getElementById("fundDate").value,venue=Number(document.getElementById("fundVenue").value),race=Number(document.getElementById("fundRace").value),tickets=fundRows(),stake=tickets.reduce((a,x)=>a+x.amount,0),payout=Number(document.getElementById("fundPayout").value)||0,odds=Number(document.getElementById("fundOdds").value)||null;
  const ticketPattern=/^[1-6]-[1-6]-[1-6]$/;
- const ticketKeys=tickets.map(x=>String(x.ticket||"").replace(/\\s/g,""));
+ const ticketKeys=tickets.map(x=>String(x.ticket||"").replace(/\s/g,""));
  const invalidTickets=tickets.some((x,i)=>!ticketPattern.test(ticketKeys[i])||new Set(ticketKeys[i].split("-")).size!==3||!Number.isFinite(Number(x.amount))||x.amount<100||x.amount%100!==0||(x.odds!==null&&(!Number.isFinite(Number(x.odds))||Number(x.odds)<=0)));
  const duplicateTickets=new Set(ticketKeys).size!==ticketKeys.length;
  if(!date||venue<1||venue>24||race<1||race>12||!tickets.length||!stake||invalidTickets||duplicateTickets){
