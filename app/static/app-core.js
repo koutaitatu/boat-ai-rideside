@@ -3087,8 +3087,8 @@ function addAiPredictionToMemo(data,selectedTickets=null){
  const setStatus=message=>{const node=statusNode();if(node)node.textContent=message;};
  const normalizeDate=value=>{
   const raw=String(value||'').trim().replaceAll('/','-');
-  if(/^\\d{8}$/.test(raw))return raw;
-  if(/^\\d{4}-\\d{2}-\\d{2}$/.test(raw))return raw.replaceAll('-','');
+  if(/^\d{8}$/.test(raw))return raw;
+  if(/^\d{4}-\d{2}-\d{2}$/.test(raw))return raw.replaceAll('-','');
   return '';
  };
  // Some AI result render paths persist the race context in the page controls,
