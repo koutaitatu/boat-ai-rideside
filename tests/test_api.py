@@ -8,10 +8,19 @@ client = TestClient(app)
 
 
 def test_health_reports_manual_odds():
+    # The first request is recorded after its response; the second can observe it.
+    client.get("/api/health")
     response = client.get("/api/health")
     assert response.status_code == 200
-    assert response.json()["status"] == "ok"
-    assert response.json()["odds"] == "automatic_and_manual"
+    data = response.json()
+    assert data["status"] == "ok"
+    assert data["odds"] == "automatic_and_manual"
+    runtime = data["runtime"]
+    assert runtime["requests_total"] >= 1
+    assert runtime["request_samples"] >= 1
+    assert runtime["thresholds"]["slow_request_ms"] == 1000
+    assert runtime["thresholds"]["event_loop_lag_warning_ms"] == 250
+    assert runtime["thresholds"]["event_loop_sample_interval_seconds"] == 5
 
 
 def test_odds_worker_status_is_read_only_and_reports_capture_counters():
