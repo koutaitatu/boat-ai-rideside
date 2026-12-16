@@ -3933,9 +3933,13 @@ img,video,canvas,svg{max-width:100%}
   }catch(error){console.error('URL handoff bootstrap failed',error);}
 })();
 </script>
-<script src="/static/app-core.js?v=29"></script><script>
+<script src="/static/app-core.js?v=30"></script><script>
 (function(){
- async function checkFundPersistence(){
+ let completedKey='';
+ let activeKey='';
+ let inFlight=false;
+ let timer=null;
+ async function checkFundPersistence(force=false){
   const panel=document.querySelector('[data-panel="funds"]');
   if(!panel||panel.hidden)return;
   const date=(document.getElementById('fundDate')?.value||'').replaceAll('-','');
@@ -3943,42 +3947,53 @@ img,video,canvas,svg{max-width:100%}
   const race=Number(document.getElementById('fundRace')?.value||0);
   const node=document.getElementById('fundServerPersistenceStatus');
   if(!node||!date||venue<1||venue>24||race<1||race>12)return;
+  const key=date+'-'+venue+'-'+race;
+  if(inFlight&&activeKey===key)return;
+  if(!force&&completedKey===key)return;
+  if(activeKey!==key){completedKey='';node.dataset.statusComplete='0';}
+  activeKey=key;inFlight=true;
   node.textContent='サーバー保存状態：サーバーへ照会中…';
   try{
    const url='/api/odds/safari-persistence-status/'+venue+'/'+race+'?race_date='+encodeURIComponent(date)+'&_='+Date.now();
    const response=await fetch(url,{cache:'no-store',headers:{'Accept':'application/json'}});
    const data=await response.json();
    if(!response.ok)throw new Error(data.detail||('HTTP '+response.status));
+   if(activeKey!==key)return;
    const time=data.completed_at?new Date(data.completed_at).toLocaleTimeString('ja-JP'):'';
    if(data.status==='saved'&&data.snapshot_saved===true&&data.history_saved===true){
     node.textContent='サーバー保存状態：✓ DB・履歴とも保存完了｜'+(data.odds_count||0)+'点｜'+(time?'完了 '+time:'');
     node.style.color='#86efac';node.style.borderColor='#16a34a';
+    node.dataset.statusComplete='1';completedKey=key;
    }else if(data.status==='failed'){
     node.textContent='サーバー保存状態：保存失敗｜'+(data.error||'詳細不明');
     node.style.color='#fecaca';node.style.borderColor='#dc2626';
+    node.dataset.statusComplete='1';completedKey=key;
    }else if(data.status==='queued'||data.status==='saving'){
     node.textContent='サーバー保存状態：'+(data.status==='queued'?'保存待ち':'保存処理中');
-    node.style.color='#fde68a';
+    node.style.color='#fde68a';node.dataset.statusComplete='0';
+    if(timer)clearTimeout(timer);
+    timer=setTimeout(()=>{timer=null;checkFundPersistence(true);},1500);
    }else{
     node.textContent='サーバー保存状態：'+(data.status||'状態不明')+'｜スナップショット '+(data.snapshot_saved?'保存済み':'未保存')+'／履歴 '+(data.history_saved?'保存済み':'未保存');
-    node.style.color='#fff';
+    node.style.color='#fff';node.dataset.statusComplete='1';completedKey=key;
    }
   }catch(error){
-   node.textContent='サーバー保存状態：照会エラー｜'+(error?.message||String(error));
-   node.style.color='#fecaca';
-  }
+   if(activeKey===key){
+    node.textContent='サーバー保存状態：照会エラー｜'+(error?.message||String(error));
+    node.style.color='#fecaca';node.dataset.statusComplete='1';completedKey=key;
+   }
+  }finally{if(activeKey===key)inFlight=false;}
  }
  let scheduled=false;
- function scheduleCheck(){
+ function scheduleCheck(force=false){
   if(scheduled)return;scheduled=true;
-  setTimeout(()=>{scheduled=false;checkFundPersistence();},350);
+  setTimeout(()=>{scheduled=false;checkFundPersistence(force);},350);
  }
- const observer=new MutationObserver(scheduleCheck);
+ const observer=new MutationObserver(()=>scheduleCheck(false));
  observer.observe(document.documentElement,{subtree:true,attributes:true,attributeFilter:['hidden']});
- ['fundDate','fundVenue','fundRace'].forEach(id=>document.getElementById(id)?.addEventListener('change',scheduleCheck));
- window.addEventListener('load',scheduleCheck,{once:true});
- setInterval(()=>{if(document.visibilityState==='visible')scheduleCheck();},5000);
- setTimeout(scheduleCheck,1200);
+ ['fundDate','fundVenue','fundRace'].forEach(id=>document.getElementById(id)?.addEventListener('change',()=>{completedKey='';scheduleCheck(true);}));
+ window.addEventListener('load',()=>scheduleCheck(true),{once:true});
+ setTimeout(()=>scheduleCheck(true),1200);
 })();
 </script>
 <script src="/static/scenario.js?v=5"></script>
