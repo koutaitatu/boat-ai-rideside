@@ -3152,9 +3152,17 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 }
             result_by_key = {}
             for venue_code, race_no, raw_json in results:
-                raw_venue = str(venue_code).strip()
+                # Ignore malformed legacy/header rows without aborting the
+                # reconciliation of every other valid race for this date.
+                try:
+                    race_number = int(race_no)
+                except (TypeError, ValueError):
+                    continue
+                raw_venue = str(venue_code or "").strip()
+                if not raw_venue:
+                    continue
                 venue_key = raw_venue.zfill(2) if raw_venue.isdigit() else raw_venue
-                result_by_key.setdefault((venue_key, int(race_no)), raw_json)
+                result_by_key.setdefault((venue_key, race_number), raw_json)
             matched = evaluated = skipped = 0
             for venue_code, race_no in predictions:
                 raw_venue = str(venue_code).strip()
