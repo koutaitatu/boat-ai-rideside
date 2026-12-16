@@ -5034,7 +5034,7 @@ def scenario_evaluation_summary(date: str | None = Query(default=None, pattern=r
 
 
 @app.get("/api/scenario-evaluation/conditions")
-def scenario_evaluation_conditions(date: str | None = Query(default=None, pattern=r"^\\d{8}$")):
+def scenario_evaluation_conditions(date: str | None = Query(default=None, pattern=r"^\d{8}$")):
     if date:
         try:
             datetime.strptime(date, "%Y%m%d")
@@ -5044,7 +5044,7 @@ def scenario_evaluation_conditions(date: str | None = Query(default=None, patter
 
 
 @app.get("/api/scenario-evaluation/pending")
-def scenario_evaluation_pending(date: str | None = Query(default=None, pattern=r"^\\d{8}$")):
+def scenario_evaluation_pending(date: str | None = Query(default=None, pattern=r"^\d{8}$")):
     if date:
         try:
             datetime.strptime(date, "%Y%m%d")
