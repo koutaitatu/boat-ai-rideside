@@ -5886,13 +5886,28 @@ async function loadScenarioEvaluation(){
  try{
   const qs=dateValue?'?date='+encodeURIComponent(dateValue.replaceAll('-','')):'';
   const historyQs=dateValue?'?date='+encodeURIComponent(dateValue.replaceAll('-',''))+'&limit=500':'?limit=500';
-  const [sr,hr,pr,cr]=await Promise.all([
-   fetch('/api/scenario-evaluation/summary'+qs,{cache:'no-store'}),
-   fetch('/api/scenario-evaluation/history'+historyQs,{cache:'no-store'}),
-   fetch('/api/scenario-evaluation/pending'+qs,{cache:'no-store'}),
-   fetch('/api/scenario-evaluation/conditions'+qs,{cache:'no-store'})
-  ]);
-  const [data,hdata,pdata,cdata]=await Promise.all([sr.json(),hr.json(),pr.json(),cr.json()]);
+  const requests=[
+   ['/api/scenario-evaluation/summary'+qs,'summary'],
+   ['/api/scenario-evaluation/history'+historyQs,'history'],
+   ['/api/scenario-evaluation/pending'+qs,'pending'],
+   ['/api/scenario-evaluation/conditions'+qs,'conditions']
+  ];
+  let completed=0;
+  const paintProgress=(message)=>{
+   const percent=Math.round(completed/requests.length*100);
+   if(status)status.innerHTML='<div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><strong>'+message+'</strong><b style="font-size:18px;color:#8fc7e8">'+percent+'%</b></div><div role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="'+percent+'" style="height:9px;margin-top:8px;border-radius:99px;background:rgba(150,170,195,.25);overflow:hidden"><div style="height:100%;width:'+percent+'%;background:linear-gradient(90deg,#58a6ff,#8fc7e8);border-radius:99px;transition:width .2s"></div></div><small style="display:block;margin-top:5px">'+completed+'/'+requests.length+'項目完了</small>';
+  };
+  paintProgress('展開別データを読み込み中…');
+  const results=await Promise.all(requests.map(async ([url,key])=>{
+   const response=await fetch(url,{cache:'default'});
+   const data=await response.json();
+   if(!response.ok)throw new Error(data.detail||key+'の取得に失敗しました');
+   completed++;
+   paintProgress('展開別データを読み込み中…');
+   return data;
+  }));
+  const [data,hdata,pdata,cdata]=results;
+
   if(!sr.ok||data.enabled===false)throw new Error(data.error||'展開別成績を取得できません');
   const pct=v=>v==null?'—':Number(v).toFixed(1)+'%';
   const cards=(data.scenarios||[]).map(v=>{const net=Number(v.simulated_payout||0)-Number(v.simulated_stake||0);return '<div class="dashboard-kpi" style="min-width:0"><small>'+v.label+'</small><strong>'+pct(v.hit_rate)+'</strong><p style="margin:5px 0 0;font-size:11px">6点的中 '+v.ticket_hits+'/'+v.races+'件 ・ 決まり手一致 '+(v.method_samples?pct(v.method_match_rate):'未取得')+'<br>参考回収率 '+pct(v.roi)+'<br>投資 '+Number(v.simulated_stake||0).toLocaleString('ja-JP')+'円 ・ 払戻 '+Number(v.simulated_payout||0).toLocaleString('ja-JP')+'円<br>収支 '+(net>0?'+':'')+net.toLocaleString('ja-JP')+'円</p></div>'}).join('');
