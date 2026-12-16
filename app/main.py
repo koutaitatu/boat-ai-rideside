@@ -863,6 +863,28 @@ async def _preview_monitor_worker():
                             has_signal = bool(ranking) and ranking[0]["score"] != ranking[-1]["score"]
                             scenarios = estimate_race_scenarios(boats, ranking) if has_signal else None
                             heads = [row["boat"] for row in ranking[:2]] if has_signal else []
+
+                            # Compare against the persisted prediction BEFORE overwriting it.
+                            # In-memory-only comparison would forget the previous heads after a
+                            # Render restart and could send false "changed" notifications.
+                            previous_heads = None
+                            prediction_existed = False
+                            if provider._db_available:
+                                try:
+                                    with provider._db_connect() as db:
+                                        saved_row = db.execute(
+                                            "SELECT heads_json FROM race_predictions WHERE race_date=? AND venue_code=? AND race_no=?",
+                                            (date_key, str(venue_no), race_no),
+                                        ).fetchone()
+                                    if saved_row:
+                                        prediction_existed = True
+                                        previous_heads = json.loads(saved_row[0] or "[]")
+                                except Exception as compare_exc:
+                                    logger.warning(
+                                        "PREVIEW_NOTIFICATION_COMPARE_FAILED date=%s venue=%s race=%s error=%s",
+                                        date_key, venue_no, race_no, str(compare_exc)[:160],
+                                    )
+
                             if not provider.save_race_prediction(race, ranking, scenarios, heads=heads,
                                 feature_evidence=_build_feature_evidence(race, ranking),
                                 prediction_source="auto"):
@@ -871,18 +893,29 @@ async def _preview_monitor_worker():
                                 provider.save_scenario_predictions, race, scenarios, ranking,
                                 prediction_source="auto", race_date=date_key,
                             )
-                            previous_heads = _preview_monitor_heads.get(key)
                             _preview_monitor_signatures[key] = signature
                             _preview_monitor_heads[key] = heads
-                            if previous_heads != heads and heads:
-                                venue_label = str(venue_info.get("name") or venue_info.get("venue_name") or f"場{venue_no}")
+
+                            # Notify only when an existing saved prediction's head candidates
+                            # actually change. Include the official venue name in title and body.
+                            if prediction_existed and previous_heads and heads and previous_heads != heads:
+                                venue_label = str(
+                                    venue_info.get("name")
+                                    or venue_info.get("venue_name")
+                                    or BOAT_RACE_VENUE_NAMES.get(venue_no)
+                                    or BOAT_RACE_VENUE_NAMES.get(str(venue_no))
+                                    or f"場{venue_no}"
+                                )
+                                old_label = "・".join(f"{h}号艇" for h in previous_heads)
+                                new_label = "・".join(f"{h}号艇" for h in heads)
                                 await _send_web_push_notification({
-                                    "title": "KRESTIVA AI｜展示反映予想",
-                                    "body": f"{venue_label} {race_no}R：頭候補 " + "・".join(f"{h}号艇" for h in heads),
+                                    "title": f"KRESTIVA AI｜{venue_label} {race_no}R 頭候補変更",
+                                    "body": f"展示反映で変更：{old_label} → {new_label}",
                                     "url": f"/?venue={venue_no}&race={race_no}&date={date_key}",
-                                    "tag": f"krestiva-{date_key}-{venue_no}-{race_no}",
+                                    "tag": f"krestiva-{date_key}-{venue_no}-{race_no}-heads",
                                     "date": date_key, "venue": venue_no, "race": race_no,
-                                    "heads": heads,
+                                    "venue_name": venue_label,
+                                    "previous_heads": previous_heads, "heads": heads,
                                 })
                             scan["predictions_updated"] += 1
                             preview_monitor_status["current_predictions_saved"] = scan["predictions_updated"]
