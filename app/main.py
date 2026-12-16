@@ -1167,6 +1167,35 @@ async def _fetch_apify_full_trifecta_odds(race_date: str, venue_no: int, race_no
 async def _background_odds_worker():
     """Server-side scheduled odds captures at T-10 and T-5 for every saved prediction."""
     captured_targets: set[tuple[str, int, int, int]] = set()
+
+    def _read_existing_odds_history(today_value, venue_value, race_value):
+        if not getattr(provider, "_db_available", False):
+            return []
+        with provider._db_connect() as history_db:
+            return history_db.execute(
+                """SELECT payload_json FROM race_odds_snapshot_history
+                   WHERE race_date=? AND venue_code=? AND race_no=?
+                   ORDER BY captured_at DESC, id DESC""",
+                (today_value, f"{venue_value:02d}", race_value)
+            ).fetchall()
+
+    def _save_scheduled_odds(today_value, venue_value, race_value, snapshot_value, target_value, odds_count_value, captured_value):
+        if not provider.save_odds_snapshot(today_value, venue_value, race_value, snapshot_value):
+            raise RuntimeError("オッズスナップショット保存失敗")
+        if not provider.save_odds_snapshot_history(today_value, venue_value, race_value, snapshot_value):
+            raise RuntimeError("オッズ履歴保存失敗")
+        provider.record_odds_update(
+            today_value, venue_value, race_value,
+            source=f"サーバー自動取得（締切{target_value}分前目標）",
+            success=True, odds_count=odds_count_value, observed_at=captured_value
+        )
+
+    def _record_scheduled_odds_failure(today_value, venue_value, race_value, target_value, error_value):
+        provider.record_odds_update(
+            today_value, venue_value, race_value,
+            source=f"サーバー自動取得（締切{target_value}分前目標）",
+            success=False, error=error_value
+        )
     _odds_worker_status.update({
         "running": True, "started_at": datetime.now(ZoneInfo("Asia/Tokyo")).isoformat(timespec="seconds"),
         "last_error": None, "current_race": None,
@@ -1249,18 +1278,9 @@ async def _background_odds_worker():
                         # fetch the same T-10/T-5 window again if a complete snapshot
                         # for that target is already in history. Failed attempts remain retryable.
                         try:
-                            if getattr(provider, "_db_available", False):
-                                with provider._db_connect() as history_db:
-                                    existing_rows = history_db.execute(
-                                        """
-                                        SELECT payload_json FROM race_odds_snapshot_history
-                                        WHERE race_date=? AND venue_code=? AND race_no=?
-                                        ORDER BY captured_at DESC, id DESC
-                                        """,
-                                        (today, f"{venue_no:02d}", race_no)
-                                    ).fetchall()
-                            else:
-                                existing_rows = []
+                            existing_rows = await asyncio.to_thread(
+                                _read_existing_odds_history, today, venue_no, race_no
+                            )
                         except Exception as history_exc:
                             logger.warning(
                                 "ODDS_DEDUPE_HISTORY_READ_FAILED venue=%s race=%s target=%s error=%s",
@@ -1325,14 +1345,9 @@ async def _background_odds_worker():
                                 "source": str(snapshot.get("source") or "サーバー自動取得"),
                                 "server_scheduled_capture": True,
                             })
-                            if not provider.save_odds_snapshot(today, venue_no, race_no, snapshot):
-                                raise RuntimeError("オッズスナップショット保存失敗")
-                            if not provider.save_odds_snapshot_history(today, venue_no, race_no, snapshot):
-                                raise RuntimeError("オッズ履歴保存失敗")
-                            provider.record_odds_update(
-                                today, venue_no, race_no,
-                                source=f"サーバー自動取得（締切{target}分前目標）",
-                                success=True, odds_count=len(odds), observed_at=captured_at
+                            await asyncio.to_thread(
+                                _save_scheduled_odds, today, venue_no, race_no,
+                                snapshot, target, len(odds), captured_at
                             )
                             captured_targets.add(key)
                             _odds_worker_status.update({
@@ -1346,10 +1361,9 @@ async def _background_odds_worker():
                             _odds_worker_status["last_error"] = f"場{venue_no} {race_no}R T-{target}: {type(exc).__name__}: {str(exc)[:240]}"
                             _odds_worker_status["last_result"] = {"venue": venue_no, "race_no": race_no,
                                 "target_minutes": target, "error": _odds_worker_status["last_error"]}
-                            provider.record_odds_update(
-                                today, venue_no, race_no,
-                                source=f"サーバー自動取得（締切{target}分前目標）",
-                                success=False, error=f"{type(exc).__name__}: {str(exc)[:300]}"
+                            await asyncio.to_thread(
+                                _record_scheduled_odds_failure, today, venue_no, race_no,
+                                target, f"{type(exc).__name__}: {str(exc)[:300]}"
                             )
                             logger.warning(
                                 "SCHEDULED_ODDS_CAPTURE_FAILED venue=%s race=%s target=%s error=%s",
@@ -1385,7 +1399,8 @@ def get_odds_worker_status():
 async def start_background_odds_worker():
     global odds_watch_task
     today = datetime.now(ZoneInfo("Asia/Tokyo")).strftime("%Y%m%d")
-    for saved in provider.load_odds_watches(today):
+    saved_watches = await asyncio.to_thread(provider.load_odds_watches, today)
+    for saved in saved_watches:
         key = (today, saved["venue"], saved["race_no"])
         odds_watchlist[key] = {k: saved[k] for k in ("heads", "created_at", "last_success", "last_error")}
     if odds_watch_task is None or odds_watch_task.done():
