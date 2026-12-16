@@ -6782,7 +6782,7 @@ function ensureKrestivaPushPanel(){
   const panel=document.createElement('section');
   panel.id='krestivaPushSettings';
   panel.style.cssText='margin:18px 0;padding:16px;border:2px solid #315d8c;border-radius:15px;background:#f2f7ff;color:#172b40';
-  panel.innerHTML='<h3 style="margin:0 0 8px;color:#17385e;font-size:19px">🔔 プッシュ通知設定</h3><p style="margin:0 0 12px;color:#405875;font-size:13px;line-height:1.65">展示反映後にAIの頭候補が変わったとき、この端末へ通知します。キー更新後は「通知を再登録」を押してください。</p><div id="pushNotificationStatus" role="status" aria-live="polite" style="padding:11px;margin:0 0 12px;border-radius:10px;background:#fff;border:1px solid #c7d6e8;color:#203653;font-size:13px;line-height:1.6">通知状態を確認しています…</div><div style="display:flex;flex-wrap:wrap;gap:8px"><button type="button" id="enablePushNotifications" onclick="enableKrestivaPushNotifications()" style="flex:1;min-width:150px;background:#1d4f91;color:#fff;border:0;border-radius:10px;padding:12px;font-weight:800">🔄 通知を再登録</button><button type="button" id="disablePushNotifications" onclick="disableKrestivaPushNotifications()" style="flex:1;min-width:130px;background:#e8eef6;color:#17385e;border:1px solid #a9bdd6;border-radius:10px;padding:12px;font-weight:800">通知を停止</button></div>';
+  panel.innerHTML='<h3 style="margin:0 0 8px;color:#17385e;font-size:19px">🔔 プッシュ通知設定</h3><p style="margin:0 0 12px;color:#405875;font-size:13px;line-height:1.65">展示反映後にAIの頭候補が変わったとき、この端末へ通知します。キー更新後は「通知を再登録」を押してください。</p><div id="pushNotificationStatus" role="status" aria-live="polite" style="padding:11px;margin:0 0 12px;border-radius:10px;background:#fff;border:1px solid #c7d6e8;color:#203653;font-size:13px;line-height:1.6">通知状態を確認しています…</div><div style="display:flex;flex-wrap:wrap;gap:8px"><button type="button" id="enablePushNotifications" onclick="enableKrestivaPushNotifications()" style="flex:1;min-width:150px;background:#1d4f91;color:#fff;border:0;border-radius:10px;padding:12px;font-weight:800">🔄 通知を再登録</button><button type="button" id="testPushNotifications" onclick="testKrestivaPushNotification()" style="flex:1;min-width:150px;background:#16804a;color:#fff;border:0;border-radius:10px;padding:12px;font-weight:800">📨 テスト通知を送信</button><button type="button" id="disablePushNotifications" onclick="disableKrestivaPushNotifications()" style="flex:1;min-width:130px;background:#e8eef6;color:#17385e;border:1px solid #a9bdd6;border-radius:10px;padding:12px;font-weight:800">通知を停止</button></div>';
   const hero=settings.querySelector('.dashboard-hero');
   if(hero)hero.insertAdjacentElement('afterend',panel);else settings.insertBefore(panel,settings.firstChild);
   return true;
@@ -6843,6 +6843,29 @@ async function enableKrestivaPushNotifications(){
     if(status)status.textContent='再登録エラー：'+(error.message||String(error));
   }finally{button.disabled=false;button.textContent='🔄 通知を再登録';}
 }
+async function testKrestivaPushNotification(){
+  const status=document.getElementById('pushNotificationStatus');
+  const button=document.getElementById('testPushNotifications');
+  try{
+    if(!('serviceWorker'in navigator)||!('PushManager'in window))throw new Error('この端末はプッシュ通知に対応していません。');
+    if(Notification.permission!=='granted')throw new Error('先に通知を許可して「通知を再登録」を押してください。');
+    const registration=await navigator.serviceWorker.getRegistration('/');
+    const subscription=await registration?.pushManager.getSubscription();
+    if(!subscription)throw new Error('この端末は未登録です。「通知を再登録」を押してください。');
+    if(button){button.disabled=true;button.textContent='送信中…';}
+    if(status)status.textContent='テスト通知をサーバーへ送信しています…';
+    const response=await fetch('/api/push/test',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({endpoint:subscription.endpoint}),cache:'no-store'});
+    const data=await response.json().catch(()=>({}));
+    if(!response.ok)throw new Error(data.detail||'テスト通知の送信に失敗しました。');
+    if(status)status.textContent='✅ '+(data.message||'テスト通知を送信しました。iPhoneの通知センターを確認してください。');
+  }catch(error){
+    if(status)status.textContent='❌ テスト通知エラー：'+(error?.message||String(error));
+  }finally{
+    if(button){button.disabled=false;button.textContent='📨 テスト通知を送信';}
+  }
+}
+window.testKrestivaPushNotification=testKrestivaPushNotification;
+
 async function disableKrestivaPushNotifications(){
   const status=document.getElementById('pushNotificationStatus');
   try{
