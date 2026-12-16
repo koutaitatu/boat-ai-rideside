@@ -823,6 +823,12 @@ class _PooledDatabaseConnection:
     def __enter__(self):
         self.manager = self.pool.connection()
         connection = self.manager.__enter__()
+        # psycopg connections are reused by the pool. A previous caller may
+        # have selected dict_row for named-column access; reset each checkout
+        # to tuple_row so positional fetchone()[0] and tuple unpacking remain
+        # compatible with the SQLite code paths.
+        from psycopg.rows import tuple_row
+        connection.row_factory = tuple_row
         self.db = _DatabaseConnection(connection, postgres=True)
         return self.db
 
