@@ -3037,7 +3037,8 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         if race_date is not None:
             query += " AND p.race_date=?"
             params.append(str(race_date))
-        query += " ORDER BY p.race_date DESC, p.venue_code, p.race_no LIMIT 200"
+        query += " ORDER BY p.race_date DESC, p.venue_code, p.race_no LIMIT ?"
+        params.append(max_refresh)
         with self._db_connect() as db:
             rows = db.execute(query, params).fetchall()
 
