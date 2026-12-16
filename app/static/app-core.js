@@ -6926,9 +6926,12 @@ ensureKrestivaPushPanel();
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',bind,{once:true});
  else bind();
 })();
-window.addEventListener('load',()=>{
+const initKrestivaAppAfterLoad=()=>{
+ // app-core.js may be injected after window.load on iOS; initialize immediately then.
  updateKrestivaPushUi();
  refreshAutoPredictionStatus();
+ if(window.__krestivaStatusTimerStarted)return;
+ window.__krestivaStatusTimerStarted=true;
  // ステータス欄が画面近くにある時だけ更新し、離れた位置のスクロールを妨げない。
  setInterval(()=>{
   if(document.visibilityState!=='visible')return;
@@ -6938,4 +6941,6 @@ window.addEventListener('load',()=>{
   const nearViewport=rect.bottom>=-window.innerHeight*0.5&&rect.top<=window.innerHeight*1.5;
   if(nearViewport)refreshAutoPredictionStatus();
  },60000);
-});
+};
+if(document.readyState==='complete')initKrestivaAppAfterLoad();
+else window.addEventListener('load',initKrestivaAppAfterLoad,{once:true});
