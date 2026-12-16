@@ -4555,17 +4555,37 @@ def safari_odds_persistence_status_endpoint(
         raise HTTPException(status_code=422, detail="日付が正しくありません。") from exc
     key = (race_date, venue, race_no)
     status = safari_odds_persistence_status.get(key)
-    if status:
-        return {"available": True, **status}
     snapshot = provider.get_odds_snapshot(race_date, venue, race_no) if getattr(provider, "_db_available", False) else None
+    # Verify history in the database itself. In-memory status can be missing or stale
+    # when requests are served by different Render instances.
+    history_count = None
+    if getattr(provider, "_db_available", False):
+        try:
+            with provider._db_connect() as db:
+                row = db.execute(
+                    "SELECT COUNT(*) FROM race_odds_snapshot_history WHERE race_date=? AND venue_code=? AND race_no=?",
+                    (race_date, f"{venue:02d}", race_no),
+                ).fetchone()
+            history_count = int(row[0] or 0) if row else 0
+        except Exception as exc:
+            logger.warning("SAFARI_ODDS_HISTORY_STATUS_LOOKUP_FAILED date=%s venue=%s race=%s error=%s",
+                           race_date, venue, race_no, str(exc)[:180])
+    if status:
+        result = {"available": True, **status}
+        if history_count is not None and history_count > 0:
+            result["history_saved"] = True
+            result["history_record_count"] = history_count
+        return result
     if snapshot:
         phase = snapshot.get("odds_phase") or "live"
         count = len(snapshot.get("closing_odds" if phase == "closing" else "live_odds") or snapshot.get("odds") or {})
         return {
             "available": True, "status": "saved", "received_at": snapshot.get("fetched_at"),
             "phase": phase, "odds_count": count, "snapshot_saved": True,
-            "history_saved": None, "watch_registered": False,
-            "note": "DBに保存済みのスナップショットを確認しました（今回の受付処理の状態履歴はありません）。",
+            "history_saved": history_count > 0 if history_count is not None else None,
+            "history_record_count": history_count,
+            "watch_registered": False,
+            "note": "DBのスナップショットと履歴テーブルを直接確認しました。",
         }
     return {"available": False, "status": "not_received", "snapshot_saved": False,
             "history_saved": False, "watch_registered": False, "odds_count": 0}
