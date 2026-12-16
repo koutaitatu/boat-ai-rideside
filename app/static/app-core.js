@@ -6937,3 +6937,18 @@ const initKrestivaAppAfterLoad=()=>{
 };
 if(document.readyState==='complete')initKrestivaAppAfterLoad();
 else window.addEventListener('load',initKrestivaAppAfterLoad,{once:true});
+
+// Settings content is rendered lazily after the initial page load on iPhone.
+// Watch for its insertion and then replace the placeholder status immediately.
+if('MutationObserver'in window){
+ const pushSettingsObserver=new MutationObserver(()=>{
+  const panel=document.querySelector('[data-panel="settings"]');
+  if(panel){
+   ensureKrestivaPushPanel();
+   updateKrestivaPushUi();
+   if(document.getElementById('krestivaPushSettings'))pushSettingsObserver.disconnect();
+  }
+ });
+ pushSettingsObserver.observe(document.documentElement,{childList:true,subtree:true});
+}
+
