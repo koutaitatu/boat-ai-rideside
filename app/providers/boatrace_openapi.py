@@ -646,8 +646,20 @@ class _DatabaseConnection:
     @row_factory.setter
     def row_factory(self, value):
         if self.postgres:
-            from psycopg.rows import dict_row
-            self.connection.row_factory = dict_row
+            # Match sqlite3.Row semantics used throughout the provider:
+            # support both row[0] and row["column"] on pooled PostgreSQL rows.
+            def hybrid_row(cursor):
+                column_names = [column.name for column in cursor.description]
+                class HybridRow(tuple):
+                    def __getitem__(self, key):
+                        if isinstance(key, str):
+                            try:
+                                key = column_names.index(key)
+                            except ValueError:
+                                raise KeyError(key) from None
+                        return super().__getitem__(key)
+                return lambda values: HybridRow(values)
+            self.connection.row_factory = hybrid_row
         else:
             self.connection.row_factory = value
 
