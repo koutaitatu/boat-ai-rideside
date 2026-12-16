@@ -3091,9 +3091,12 @@ function addAiPredictionToMemo(data,selectedTickets=null){
   if(/^\\d{4}-\\d{2}-\\d{2}$/.test(raw))return raw.replaceAll('-','');
   return '';
  };
- const aiDate=normalizeDate(data?.race_date||data?.date);
- const aiVenue=Number(data?.venue);
- const aiRace=Number(data?.race_no??data?.race);
+ // Some AI result render paths persist the race context in the page controls,
+ // while the result payload itself may omit race_date/date. Prefer explicit
+ // payload values, then fall back to the currently selected race controls.
+ const aiDate=normalizeDate(data?.race_date||data?.date||document.getElementById('raceDate')?.value||selectedRaceDate?.()||localDateString());
+ const aiVenue=Number(data?.venue??document.getElementById('venue')?.value);
+ const aiRace=Number(data?.race_no??data?.race??document.getElementById('race')?.value);
  if(!aiDate||!Number.isInteger(aiVenue)||aiVenue<1||aiVenue>24||!Number.isInteger(aiRace)||aiRace<1||aiRace>12){
   setStatus('保存中止：AI予想の日付・競艇場・レース番号を確認できません。AI予想を作り直してください。');
   alert('AI予想のレース情報が不足しているため、メモへ保存できません。');
