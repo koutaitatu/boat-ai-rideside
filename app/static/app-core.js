@@ -3086,8 +3086,8 @@ function addAiPredictionToMemo(data,selectedTickets=null){
  // Always save the AI result under the race that produced it, not whichever
  // race happens to be selected after a delayed render or iOS Safari restore.
  const memoDate=String(data?.race_date||document.getElementById('raceDate')?.value||localDateString()).slice(0,10);
- const memoVenue=Number(data?.venue??document.getElementById('venue')?.value||0);
- const memoRace=Number(data?.race_no??document.getElementById('race')?.value||0);
+ const memoVenue=Number(data?.venue??(document.getElementById('venue')?.value||0));
+ const memoRace=Number(data?.race_no??(document.getElementById('race')?.value||0));
  if(/^\d{4}-\d{2}-\d{2}$/.test(memoDate)&&memoVenue>=1&&memoVenue<=24&&memoRace>=1&&memoRace<=12){
   const dateField=document.getElementById('raceDate'),venueField=document.getElementById('venue'),raceField=document.getElementById('race');
   if(dateField)dateField.value=memoDate;
