@@ -723,6 +723,69 @@ async def web_push_unsubscribe(request: Request):
     return {"enabled": False}
 
 
+@app.post("/api/push/test")
+async def web_push_test(request: Request):
+    """Send a real test push to the requesting device only."""
+    body = await request.json()
+    endpoint = str((body or {}).get("endpoint") or "").strip()
+    if not endpoint.startswith("https://"):
+        raise HTTPException(status_code=400, detail="この端末の通知登録情報が見つかりません。先に通知を再登録してください。")
+    try:
+        public_key, private_key = _get_web_push_config()
+    except Exception as exc:
+        logger.warning("WEB_PUSH_TEST_CONFIG_INVALID error=%s: %s", type(exc).__name__, str(exc)[:160])
+        raise HTTPException(status_code=503, detail="VAPIDキーを読み込めません。RenderのVAPID設定を確認してください。") from exc
+    if not public_key or not private_key:
+        raise HTTPException(status_code=503, detail="VAPIDキーが未設定です。")
+    if not provider._db_available:
+        raise HTTPException(status_code=503, detail="通知登録データベースに接続できません。")
+    try:
+        from pywebpush import webpush, WebPushException
+        from py_vapid import Vapid
+        from cryptography.hazmat.primitives import serialization
+        private_obj = serialization.load_pem_private_key(private_key.encode("utf-8"), password=None)
+        vapid_key = Vapid(private_key=private_obj)
+        with provider._db_connect() as db:
+            row = db.execute(
+                "SELECT subscription_json FROM web_push_subscriptions WHERE endpoint=?",
+                (endpoint,),
+            ).fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail="この端末はサーバーに登録されていません。「通知を再登録」を押してください。")
+        subscription = json.loads(row[0])
+        payload = {
+            "title": "KRESTIVA AI テスト通知",
+            "body": "テスト通知が届きました。プッシュ通知は正常に動作しています。",
+            "tag": "krestiva-test-" + str(int(time.time())),
+            "url": "/",
+        }
+        await asyncio.to_thread(
+            webpush,
+            subscription_info=subscription,
+            data=json.dumps(payload, ensure_ascii=False),
+            vapid_private_key=vapid_key,
+            vapid_claims={"sub": os.getenv("VAPID_SUBJECT", "https://boat-ai-rideside.onrender.com")},
+            ttl=300,
+        )
+        logger.info("WEB_PUSH_TEST_SENT")
+        return {"sent": True, "message": "テスト通知を送信しました。iPhoneの通知センターを確認してください。"}
+    except HTTPException:
+        raise
+    except ImportError as exc:
+        logger.exception("WEB_PUSH_TEST_DEPENDENCY_MISSING")
+        raise HTTPException(status_code=503, detail="通知送信ライブラリが見つかりません。") from exc
+    except Exception as exc:
+        response = getattr(exc, "response", None)
+        status_code = getattr(response, "status_code", None)
+        logger.warning("WEB_PUSH_TEST_FAILED status=%s error=%s: %s", status_code, type(exc).__name__, str(exc)[:180])
+        detail = "通知送信に失敗しました"
+        if status_code:
+            detail += "（Pushサービス HTTP " + str(status_code) + "）"
+        elif isinstance(exc, ValueError):
+            detail += "。VAPID秘密鍵の形式または公開鍵との組み合わせを確認してください"
+        raise HTTPException(status_code=502, detail=detail) from exc
+
+
 # Server-side preview monitor: runs independently of the iPhone/Safari tab.
 _preview_monitor_task = None
 _preview_monitor_signatures = {}
