@@ -29,6 +29,9 @@ from .providers.base import ProviderNotConfigured
 
 logger = logging.getLogger("boat_ai.race_data")
 
+# Apify automatic jobs are paused by default. Manual/diagnostic Apify endpoints remain available.
+_APIFY_AUTO_ENABLED = os.getenv("KRESTIVA_ENABLE_APIFY_AUTO", "false").strip().lower() in ("1", "true", "yes", "on")
+
 BASE = Path(__file__).resolve().parent
 app = FastAPI(title="KRESTIVA AI", version="1.0.0")
 _admin_basic = __import__("fastapi.security", fromlist=["HTTPBasic"]).HTTPBasic()
@@ -1189,19 +1192,12 @@ async def _background_odds_worker():
                                 "date": today, "venue": venue_no, "race_no": race_no,
                                 "target_minutes": target, "deadline": deadline.isoformat(timespec="seconds"),
                             }
-                            try:
-                                # Prefer the server-side Apify source. Keep the existing
-                                # public-feed path as fallback; never label a failed fetch as fresh.
-                                snapshot = await _fetch_apify_full_trifecta_odds(today, venue_no, race_no)
-                            except Exception as apify_exc:
-                                logger.warning(
-                                    "APIFY_SCHEDULED_ODDS_FAILED venue=%s race=%s target=%s error=%s",
-                                    venue_no, race_no, target, str(apify_exc)[:220]
-                                )
-                                snapshot = await fetch_candidate_trifecta_odds(
-                                    str(venue_no), race_no, heads, timeout=12.0,
-                                    allow_official=True, allow_boaters=True, full_market=True
-                                )
+                            # Automatic scheduled captures use BOATERS/official sources only.
+                            # Apify remains available for explicit manual and historical diagnostics.
+                            snapshot = await fetch_candidate_trifecta_odds(
+                                str(venue_no), race_no, heads, timeout=12.0,
+                                allow_official=True, allow_boaters=True, full_market=True
+                            )
                             odds = snapshot.get("odds") or {}
                             scratched = {
                                 int(value) for value in (snapshot.get("scratched_boats") or [])
@@ -1280,6 +1276,8 @@ def get_odds_worker_status():
         "watchlist_count": len(odds_watchlist),
         "server_time": datetime.now(ZoneInfo("Asia/Tokyo")).isoformat(timespec="seconds"),
         "capture_targets_minutes": [10, 5],
+        "apify_auto_enabled": _APIFY_AUTO_ENABLED,
+        "automatic_source_policy": "BOATERS/公式のみ（Apify自動取得停止中）" if not _APIFY_AUTO_ENABLED else "Apify有効",
     }
 
 
@@ -3268,7 +3266,7 @@ async def _apify_audit_schedule_worker():
 async def start_apify_audit_schedule_worker():
     global _apify_audit_schedule_task
     today = datetime.now(ZoneInfo("Asia/Tokyo")).strftime("%Y%m%d")
-    if today == _APIFY_AUDIT_SCHEDULE_DATE and (_apify_audit_schedule_task is None or _apify_audit_schedule_task.done()):
+    if _APIFY_AUTO_ENABLED and today == _APIFY_AUDIT_SCHEDULE_DATE and (_apify_audit_schedule_task is None or _apify_audit_schedule_task.done()):
         _apify_audit_schedule_task = asyncio.create_task(_apify_audit_schedule_worker())
 
 
@@ -3882,7 +3880,7 @@ def get_apify_today_venues_status():
 @app.on_event("startup")
 async def start_apify_today_venues_worker():
     global _APIFY_TODAY_ODDS_TASK
-    if datetime.now(ZoneInfo("Asia/Tokyo")).strftime("%Y%m%d") == _APIFY_TODAY_ODDS_DATE:
+    if _APIFY_AUTO_ENABLED and datetime.now(ZoneInfo("Asia/Tokyo")).strftime("%Y%m%d") == _APIFY_TODAY_ODDS_DATE:
         if _APIFY_TODAY_ODDS_TASK is None or _APIFY_TODAY_ODDS_TASK.done():
             _APIFY_TODAY_ODDS_TASK = asyncio.create_task(_apify_today_odds_worker())
 
@@ -3972,8 +3970,10 @@ def get_apify_nightly_odds_status():
 @app.on_event("startup")
 async def start_apify_nightly_odds_worker():
     global _APIFY_NIGHTLY_ODDS_TASK
-    if _APIFY_NIGHTLY_ODDS_TASK is None or _APIFY_NIGHTLY_ODDS_TASK.done():
+    if _APIFY_AUTO_ENABLED and (_APIFY_NIGHTLY_ODDS_TASK is None or _APIFY_NIGHTLY_ODDS_TASK.done()):
         _APIFY_NIGHTLY_ODDS_TASK = asyncio.create_task(_apify_nightly_odds_worker())
+    else:
+        _APIFY_NIGHTLY_ODDS_STATUS.update({"state": "paused", "last_error": "自動Apify取得は停止中（KRESTIVA_ENABLE_APIFY_AUTO=false）"})
 
 @app.on_event("shutdown")
 async def stop_apify_nightly_odds_worker():
