@@ -2758,6 +2758,44 @@ function writeOddsMemoRace(raceKey,rows){
   }
  }
 }
+async function persistOddsMemoRaceToServer(raceKey,rows,combinedOdds=null){
+ const parts=String(raceKey||'').split('-');
+ if(parts.length!==3)throw new Error('保存対象のレースキーが正しくありません。');
+ const [date,venue,race]=parts;
+ const tickets=dedupeOddsMemoRows(rows).map(item=>({
+  ticket:normalizeTicketKey(ticketText(item)),
+  amount:Math.max(0,Number(item?.amount)||0),
+  odds:Number.isFinite(Number(item?.odds))&&Number(item.odds)>0?Number(item.odds):null,
+  source:String(item?.source||'買い目メモ'),
+  oddsCapturedAt:item?.oddsCapturedAt||null
+ }));
+ const response=await fetch('/api/funds/memo/'+encodeURIComponent(date)+'/'+encodeURIComponent(venue)+'/'+encodeURIComponent(race),{
+  method:'PUT',headers:{'Content-Type':'application/json'},cache:'no-store',
+  body:JSON.stringify({tickets,combinedOdds})
+ });
+ const data=await response.json().catch(()=>({}));
+ if(!response.ok||data.saved!==true)throw new Error(data.detail||'サーバーへの買い目メモ保存に失敗しました。');
+ if(!Array.isArray(data.tickets)||data.tickets.length!==tickets.length)throw new Error('サーバー保存後の点数確認に失敗しました。');
+ return data;
+}
+async function loadOddsMemoRaceFromServer(date,venue,race){
+ const dateKey=String(date||'').replaceAll('-','');
+ const response=await fetch('/api/funds/memo/'+encodeURIComponent(dateKey)+'/'+encodeURIComponent(venue)+'/'+encodeURIComponent(race),{cache:'no-store'});
+ const data=await response.json().catch(()=>({}));
+ if(!response.ok)throw new Error(data.detail||'サーバーから買い目メモを読み込めませんでした。');
+ return data.found?data:null;
+}
+async function persistCurrentFundMemoToServer(){
+ const date=document.getElementById('fundDate')?.value||'';
+ const venue=Number(document.getElementById('fundVenue')?.value||0);
+ const race=Number(document.getElementById('fundRace')?.value||0);
+ if(!date||venue<1||venue>24||race<1||race>12)return false;
+ const rows=fundRows().filter(row=>/^([1-6])-([1-6])-([1-6])$/.test(row.ticket));
+ const combined=Number(document.getElementById('fundOdds')?.value||0)||null;
+ await persistOddsMemoRaceToServer(date.replaceAll('-','')+'-'+venue+'-'+race,rows,combined);
+ return true;
+}
+
 function dedupeOddsMemoRows(rows){
  const unique=new Map();
  (Array.isArray(rows)?rows:[]).forEach(item=>{
@@ -2804,6 +2842,9 @@ function saveCurrentOddsMemo(rows){
  });
  const raceKey=currentOddsRaceKey();
  const saved=writeOddsMemoRace(raceKey,[...unique.values()]);
+ persistOddsMemoRaceToServer(raceKey,[...unique.values()],memoCombinedOdds([...unique.values()]))
+  .then(()=>{const status=document.getElementById('oddsMemoUpdated')||document.getElementById('oddsStatus');if(status)status.textContent='端末・サーバー保存確認済み：'+unique.size+'点';})
+  .catch(error=>{const status=document.getElementById('oddsMemoUpdated')||document.getElementById('oddsStatus');if(status)status.textContent='端末保存済み／サーバー同期待ち：'+(error?.message||String(error));});
  const check=readOddsMemos();
  const verified=Array.isArray(check[raceKey])?dedupeOddsMemoRows(check[raceKey]):[];
  if(verified.length!==unique.size){
@@ -3233,7 +3274,13 @@ function addAiPredictionToMemo(data,selectedTickets=null){
   if(button)button.textContent='メモへ追加済み（'+wanted.length+'点）';
   selectedRideSideTickets.clear();
   updateRideSideSelectionUI();
-  setStatus((storageResult.warning?'一時保存確認済み：':'保存確認済み：')+saved.length+'点（今回 '+wanted.length+'点追加）｜'+aiDate+' '+(venueNames[String(aiVenue)]||venueNames[aiVenue]||'競艇場')+' '+aiRace+'R'+(storageResult.warning?'｜'+storageResult.warning:''));
+  const localMessage=(storageResult.warning?'端末一時保存：':'端末保存：')+saved.length+'点。サーバー保存を確認中…';
+  setStatus(localMessage);
+  persistOddsMemoRaceToServer(memoKey,next,null).then(()=>{
+   setStatus('保存確認済み：'+saved.length+'点（今回 '+wanted.length+'点追加）｜サーバーにも恒久保存済み｜'+aiDate+' '+(venueNames[String(aiVenue)]||venueNames[aiVenue]||'競艇場')+' '+aiRace+'R');
+  }).catch(error=>{
+   setStatus('端末には保存済みですが、サーバー保存に失敗：'+(error?.message||String(error))+'。ページを閉じずに再試行してください。');
+  });
   return true;
  }catch(error){
   const message='メモ保存エラー：'+(error?.message||String(error));
@@ -4462,13 +4509,13 @@ async function importRideSideToFunds(unifiedSelection=null){
  document.getElementById("fundRace").value=String(raceValue);
  document.getElementById("fundDate").value=selectedDate;
  updateFundTotals();
+ // Preserve the AI preset/manual amounts after odds refresh; reallocation is user-triggered only.
  fundAutoTorigamiEnabled=false;
- fundAutoTorigamiPending=true;
- runAutoFundTorigami();
+ fundAutoTorigamiPending=false;
  if(selectedUnified)switchMainTab('funds');
  return true;
 }
-function importOddsMemoToFunds(options={}){
+async function importOddsMemoToFunds(options={}){
  const silent=Boolean(options&&options.silent);
  const status=document.getElementById('fundStakeSignal');
  try{
@@ -4479,7 +4526,13 @@ function importOddsMemoToFunds(options={}){
   const race=Number(document.getElementById('fundRace')?.value||document.getElementById('race')?.value||1);
   const raceKey=String(dated).replaceAll('-','')+'-'+venue+'-'+race;
   const all=readOddsMemos();
-  const rows=dedupeOddsMemoRows(Array.isArray(all[raceKey])?all[raceKey]:[])
+  let remote=null;
+  try{remote=await loadOddsMemoRaceFromServer(dated,venue,race);}catch(error){
+   if(status)status.textContent='サーバー読込に失敗。端末保存を確認します…';
+  }
+  const localRows=Array.isArray(all[raceKey])?all[raceKey]:[];
+  const sourceRows=remote&&Array.isArray(remote.tickets)?remote.tickets:localRows;
+  const rows=dedupeOddsMemoRows(sourceRows)
    .filter(row=>row&&/^([1-6])-([1-6])-([1-6])$/.test(String(row.ticket||'')));
   if(!rows.length){
    if(status)status.textContent='このレースの買い目メモがありません（'+raceKey+'）。開催日・場・レースを確認してください。';
@@ -4501,8 +4554,9 @@ function importOddsMemoToFunds(options={}){
   if(oddsInput)oddsInput.value=combined?combined.toFixed(2):'';
   if(budgetInput)budgetInput.value=amountTotal?String(amountTotal):'';
   updateFundTotals();
+  // Importing a saved allocation must never trigger automatic reallocation.
   fundAutoTorigamiEnabled=false;
-  fundAutoTorigamiPending=Boolean(amountTotal);
+  fundAutoTorigamiPending=false;
   if(status)status.textContent='読み込み完了：'+rows.length+'点／合計 '+amountTotal.toLocaleString()+'円（'+raceKey+'）。';
   if(typeof refreshFundOdds==='function')Promise.resolve(refreshFundOdds()).catch(error=>{
    if(status)status.textContent+=' オッズ更新失敗：'+(error?.message||String(error));
@@ -5253,6 +5307,8 @@ async function saveFundRace(){
  const entry={key,date,venue,venueName:venueNames[venue],race,odds,stake,payout,tickets,heads:prediction?.heads||[],settled,recordType};
  const idx=list.findIndex(x=>x.key===key);if(idx>=0){if(!confirm("同じレースの記録を上書きしますか？"))return;list[idx]=entry}else list.push(entry);
  localStorage.setItem("boatAiFundRaces",JSON.stringify(list));
+ try{await persistCurrentFundMemoToServer();}
+ catch(error){alert("購入記録は端末に保存しましたが、買い目・金額のサーバー同期に失敗しました："+(error?.message||String(error)));return;}
  if(document.getElementById("fundSettled"))document.getElementById("fundSettled").checked=false;
  if(document.getElementById("fundTestRecord"))document.getElementById("fundTestRecord").checked=false;
  const ledger=readLocalBets(),record={key,date,venue,venueName:venueNames[venue],race,odds,stake,payout,settled,recordType,note:fundVerificationMode?"締切時オッズによる検証記録":(recordType==='test'?"テスト記録":"資金配分タブから保存")};
