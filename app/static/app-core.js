@@ -6775,28 +6775,42 @@ function urlBase64ToUint8Array(value){
   const raw=atob((value+padding).replace(/-/g,'+').replace(/_/g,'/'));
   return Uint8Array.from(raw,c=>c.charCodeAt(0));
 }
+function ensureKrestivaPushPanel(){
+  const settings=document.querySelector('[data-panel="settings"]');
+  if(!settings)return false;
+  if(document.getElementById('krestivaPushSettings'))return true;
+  const panel=document.createElement('section');
+  panel.id='krestivaPushSettings';
+  panel.style.cssText='margin:18px 0;padding:16px;border:2px solid #315d8c;border-radius:15px;background:#f2f7ff;color:#172b40';
+  panel.innerHTML='<h3 style="margin:0 0 8px;color:#17385e;font-size:19px">🔔 プッシュ通知設定</h3><p style="margin:0 0 12px;color:#405875;font-size:13px;line-height:1.65">展示反映後にAIの頭候補が変わったとき、この端末へ通知します。キー更新後は「通知を再登録」を押してください。</p><div id="pushNotificationStatus" role="status" aria-live="polite" style="padding:11px;margin:0 0 12px;border-radius:10px;background:#fff;border:1px solid #c7d6e8;color:#203653;font-size:13px;line-height:1.6">通知状態を確認しています…</div><div style="display:flex;flex-wrap:wrap;gap:8px"><button type="button" id="enablePushNotifications" onclick="enableKrestivaPushNotifications()" style="flex:1;min-width:150px;background:#1d4f91;color:#fff;border:0;border-radius:10px;padding:12px;font-weight:800">🔄 通知を再登録</button><button type="button" id="disablePushNotifications" onclick="disableKrestivaPushNotifications()" style="flex:1;min-width:130px;background:#e8eef6;color:#17385e;border:1px solid #a9bdd6;border-radius:10px;padding:12px;font-weight:800">通知を停止</button></div>';
+  const hero=settings.querySelector('.dashboard-hero');
+  if(hero)hero.insertAdjacentElement('afterend',panel);else settings.insertBefore(panel,settings.firstChild);
+  return true;
+}
 async function updateKrestivaPushUi(){
+  ensureKrestivaPushPanel();
   const status=document.getElementById('pushNotificationStatus');
   const enable=document.getElementById('enablePushNotifications');
   const disable=document.getElementById('disablePushNotifications');
   if(!status||!enable||!disable)return;
   if(!('serviceWorker'in navigator)||!('PushManager'in window)){
     status.textContent='このブラウザはプッシュ通知に対応していません。iPhoneではホーム画面に追加して起動してください。';
-    enable.disabled=true;return;
+    enable.disabled=true;disable.hidden=true;return;
   }
   try{
     const reg=await navigator.serviceWorker.register('/sw.js');
     const sub=await reg.pushManager.getSubscription();
     if(sub){
-      status.textContent=Notification.permission==='granted'?'通知は有効です。展示反映後の頭候補変更をお知らせします。':'通知登録があります。ブラウザ設定で通知を許可してください。';
-      enable.hidden=true;disable.hidden=false;
+      status.textContent=Notification.permission==='granted'?'この端末に通知登録があります。キー更新後は「通知を再登録」を押してください。':'通知登録があります。iPhoneの通知許可を確認してください。';
+      enable.hidden=false;disable.hidden=false;
     }else{
-      status.textContent='通知はまだ有効になっていません。ボタンを押して許可してください。';
+      status.textContent='通知は未登録です。「通知を再登録」を押してください。';
       enable.hidden=false;disable.hidden=true;
     }
   }catch(error){status.textContent='通知の準備に失敗しました：'+(error.message||error);}
 }
 async function enableKrestivaPushNotifications(){
+  ensureKrestivaPushPanel();
   const status=document.getElementById('pushNotificationStatus');
   const button=document.getElementById('enablePushNotifications');
   try{
@@ -6806,26 +6820,28 @@ async function enableKrestivaPushNotifications(){
     if(!window.isSecureContext)throw new Error('HTTPS接続が必要です。');
     const permission=await Notification.requestPermission();
     if(permission!=='granted')throw new Error('通知が許可されませんでした。iPhoneの設定を確認してください。');
-    button.disabled=true;
+    button.disabled=true;button.textContent='再登録中…';
     const keyResponse=await fetch('/api/push/public-key',{cache:'no-store'});
     if(!keyResponse.ok)throw new Error((await keyResponse.json()).detail||'通知サーバーの設定が未完了です。');
     const {publicKey}=await keyResponse.json();
     const registration=await navigator.serviceWorker.register('/sw.js');
     await navigator.serviceWorker.ready;
-    let subscription=await registration.pushManager.getSubscription();
-    if(!subscription)subscription=await registration.pushManager.subscribe({
-      userVisibleOnly:true,applicationServerKey:urlBase64ToUint8Array(publicKey)
-    });
-    const saved=await fetch('/api/push/subscribe',{
-      method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(subscription)
-    });
-    if(!saved.ok)throw new Error((await saved.json()).detail||'通知登録に失敗しました。');
+    const oldSubscription=await registration.pushManager.getSubscription();
+    if(oldSubscription){
+      const removed=await fetch('/api/push/subscribe',{method:'DELETE',headers:{'Content-Type':'application/json'},body:JSON.stringify({endpoint:oldSubscription.endpoint})});
+      if(!removed.ok)throw new Error('古い通知登録をサーバーから解除できませんでした。');
+      await oldSubscription.unsubscribe();
+    }
+    const subscription=await registration.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:urlBase64ToUint8Array(publicKey)});
+    const saved=await fetch('/api/push/subscribe',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(subscription)});
+    if(!saved.ok){await subscription.unsubscribe();throw new Error((await saved.json()).detail||'新しい通知登録に失敗しました。');}
     localStorage.setItem(KRESTIVA_PUSH_KEY,'1');
-    if(status)status.textContent='通知を有効にしました。展示反映後の頭候補変更をお知らせします。';
+    if(status)status.textContent='✅ 新しい公開キーで通知を再登録しました。展示反映後の通知を待機しています。';
     await updateKrestivaPushUi();
+    if(status)status.textContent='✅ 新しい公開キーで通知を再登録しました。展示反映後の通知を待機しています。';
   }catch(error){
-    if(status)status.textContent=error.message||String(error);
-  }finally{button.disabled=false;}
+    if(status)status.textContent='再登録エラー：'+(error.message||String(error));
+  }finally{button.disabled=false;button.textContent='🔄 通知を再登録';}
 }
 async function disableKrestivaPushNotifications(){
   const status=document.getElementById('pushNotificationStatus');
@@ -6833,8 +6849,8 @@ async function disableKrestivaPushNotifications(){
     const registration=await navigator.serviceWorker.getRegistration('/');
     const subscription=await registration?.pushManager.getSubscription();
     if(subscription){
-      await fetch('/api/push/subscribe',{method:'DELETE',headers:{'Content-Type':'application/json'},
-        body:JSON.stringify({endpoint:subscription.endpoint})});
+      const removed=await fetch('/api/push/subscribe',{method:'DELETE',headers:{'Content-Type':'application/json'},body:JSON.stringify({endpoint:subscription.endpoint})});
+      if(!removed.ok)throw new Error('サーバー側の通知登録を解除できませんでした。');
       await subscription.unsubscribe();
     }
     localStorage.removeItem(KRESTIVA_PUSH_KEY);
