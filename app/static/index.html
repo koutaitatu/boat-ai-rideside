@@ -4865,6 +4865,19 @@ body .wrap #scenarioEvalRanking .dashboard-kpi p{
 #scenarioEvalPanel.condition-capture-mode #scenarioConditionAnalysis>div>div>div{padding:10px!important;min-width:0!important;font-size:14px!important;line-height:1.55!important;overflow-wrap:anywhere!important}
 #scenarioEvalPanel.condition-capture-mode #scenarioConditionAnalysis>p{font-size:12px!important;line-height:1.6!important}
 @media(max-width:380px){#scenarioEvalPanel.condition-capture-mode #scenarioConditionAnalysis>div>div{grid-template-columns:1fr!important}}
+/* iPhone screenshot mode: compact cards reduce scrolling. */
+#scenarioEvalPanel.condition-capture-mode{scroll-margin-top:6px!important;max-width:100%!important}
+#scenarioEvalPanel.condition-capture-mode #scenarioConditionAnalysis>div{margin:7px 0!important;padding:9px!important;border-radius:10px!important}
+#scenarioEvalPanel.condition-capture-mode #scenarioConditionAnalysis>div>strong{display:block!important;font-size:14px!important;line-height:1.35!important;margin-bottom:5px!important}
+#scenarioEvalPanel.condition-capture-mode #scenarioConditionAnalysis>div>div{gap:6px!important}
+#scenarioEvalPanel.condition-capture-mode #scenarioConditionAnalysis>div>div>div{padding:7px!important;font-size:12px!important;line-height:1.4!important;overflow-wrap:anywhere!important}
+#scenarioEvalPanel.condition-capture-mode #scenarioConditionAnalysis>div>div>div b{font-size:13px!important}
+#scenarioEvalPanel.condition-capture-mode #scenarioConditionAnalysis>div>div>div strong{font-size:16px!important}
+#scenarioEvalPanel.condition-capture-mode #scenarioConditionAnalysis>div small{font-size:10px!important;line-height:1.3!important}
+#scenarioEvalPanel.condition-capture-mode #scenarioConditionAnalysis>p{margin:5px 0!important;font-size:11px!important}
+#scenarioEvalPanel.condition-capture-mode #scenarioConditionAnalysis{overflow:visible!important}
+#scenarioEvalPanel.condition-capture-mode #scenarioConditionScreenshotToggle{position:sticky!important;top:6px!important;z-index:30!important;min-height:38px!important;padding:7px 10px!important}
+@media(max-width:430px){#scenarioEvalPanel.condition-capture-mode #scenarioConditionAnalysis>div>div{grid-template-columns:repeat(2,minmax(0,1fr))!important}}
 </style>
 <script>
 function toggleScenarioConditionCaptureMode(){
