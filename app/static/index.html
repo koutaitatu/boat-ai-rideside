@@ -3933,9 +3933,9 @@ img,video,canvas,svg{max-width:100%}
   }catch(error){console.error('URL handoff bootstrap failed',error);}
 })();
 </script>
-<script src="/static/app-core.js?v=28"></script><script>
+<script src="/static/app-core.js?v=29"></script><script>
 (function(){
- function checkFundPersistence(){
+ async function checkFundPersistence(){
   const panel=document.querySelector('[data-panel="funds"]');
   if(!panel||panel.hidden)return;
   const date=(document.getElementById('fundDate')?.value||'').replaceAll('-','');
@@ -3943,20 +3943,43 @@ img,video,canvas,svg{max-width:100%}
   const race=Number(document.getElementById('fundRace')?.value||0);
   const node=document.getElementById('fundServerPersistenceStatus');
   if(!node||!date||venue<1||venue>24||race<1||race>12)return;
-  node.textContent='サーバー保存状態：保存状況をサーバーへ照会中…';
-  if(typeof refreshFundServerPersistenceStatus==='function'){
-   refreshFundServerPersistenceStatus(date,venue,race);
-  }else{
-   node.textContent='サーバー保存状態：確認処理を読み込めません';
+  node.textContent='サーバー保存状態：サーバーへ照会中…';
+  try{
+   const url='/api/odds/safari-persistence-status/'+venue+'/'+race+'?race_date='+encodeURIComponent(date)+'&_='+Date.now();
+   const response=await fetch(url,{cache:'no-store',headers:{'Accept':'application/json'}});
+   const data=await response.json();
+   if(!response.ok)throw new Error(data.detail||('HTTP '+response.status));
+   const time=data.completed_at?new Date(data.completed_at).toLocaleTimeString('ja-JP'):'';
+   if(data.status==='saved'&&data.snapshot_saved===true&&data.history_saved===true){
+    node.textContent='サーバー保存状態：✓ DB・履歴とも保存完了｜'+(data.odds_count||0)+'点｜'+(time?'完了 '+time:'');
+    node.style.color='#86efac';node.style.borderColor='#16a34a';
+   }else if(data.status==='failed'){
+    node.textContent='サーバー保存状態：保存失敗｜'+(data.error||'詳細不明');
+    node.style.color='#fecaca';node.style.borderColor='#dc2626';
+   }else if(data.status==='queued'||data.status==='saving'){
+    node.textContent='サーバー保存状態：'+(data.status==='queued'?'保存待ち':'保存処理中');
+    node.style.color='#fde68a';
+   }else{
+    node.textContent='サーバー保存状態：'+(data.status||'状態不明')+'｜スナップショット '+(data.snapshot_saved?'保存済み':'未保存')+'／履歴 '+(data.history_saved?'保存済み':'未保存');
+    node.style.color='#fff';
+   }
+  }catch(error){
+   node.textContent='サーバー保存状態：照会エラー｜'+(error?.message||String(error));
+   node.style.color='#fecaca';
   }
  }
- const observer=new MutationObserver(checkFundPersistence);
+ let scheduled=false;
+ function scheduleCheck(){
+  if(scheduled)return;scheduled=true;
+  setTimeout(()=>{scheduled=false;checkFundPersistence();},350);
+ }
+ const observer=new MutationObserver(scheduleCheck);
  observer.observe(document.documentElement,{subtree:true,attributes:true,attributeFilter:['hidden']});
- ['fundDate','fundVenue','fundRace'].forEach(id=>document.getElementById(id)?.addEventListener('change',checkFundPersistence));
- window.addEventListener('load',()=>setTimeout(checkFundPersistence,500),{once:true});
- setTimeout(checkFundPersistence,1200);
-})();
-</script><script src="/static/scenario.js?v=5"></script>
+ ['fundDate','fundVenue','fundRace'].forEach(id=>document.getElementById(id)?.addEventListener('change',scheduleCheck));
+ window.addEventListener('load',scheduleCheck,{once:true});
+ setInterval(()=>{if(document.visibilityState==='visible')scheduleCheck();},5000);
+ setTimeout(scheduleCheck,1200);
+})();<script src="/static/scenario.js?v=5"></script>
 <style id="krestiva-ai-head-refresh-style">.ai-head-section-title{display:flex;align-items:center;justify-content:flex-start!important;gap:12px;margin:0 0 10px}.ai-head-section-title .ai-head-refresh{order:0;flex:0 0 38px}.ai-head-section-title h2{order:1}.ai-head-section-title h2{margin:0}.ai-head-refresh{width:38px;height:38px;min-width:38px;padding:0;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;background:#263f66;color:#fff;border:1px solid #6d8fbd;font-size:23px;font-weight:800;line-height:1;box-shadow:0 2px 7px rgba(0,0,0,.18);touch-action:manipulation}.ai-head-refresh:disabled{opacity:.55}.ai-head-refresh.is-loading{animation:krestivaHeadSpin .8s linear infinite}@keyframes krestivaHeadSpin{to{transform:rotate(360deg)}}</style>
 <style id="krestiva-memo-readability-v2">
 /* Buy memo: compact spacing and stronger contrast on iPhone. */
