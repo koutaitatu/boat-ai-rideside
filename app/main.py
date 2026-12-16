@@ -5356,6 +5356,51 @@ def fund_performance():
     return provider.get_fund_performance()
 
 
+@app.get("/api/funds/memo/{race_date}/{venue}/{race_no}")
+def get_fund_memo(race_date: str, venue: int, race_no: int):
+    normalized_date = str(race_date or "").replace("-", "")
+    if not re.fullmatch(r"\\d{8}", normalized_date):
+        raise HTTPException(status_code=422, detail="日付はYYYYMMDDまたはYYYY-MM-DD形式で指定してください。")
+    try:
+        datetime.strptime(normalized_date, "%Y%m%d")
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail="実在する日付を指定してください。") from exc
+    if venue not in range(1, 25) or race_no not in range(1, 13):
+        raise HTTPException(status_code=422, detail="競艇場またはレース番号が正しくありません。")
+    memo = provider.get_fund_memo(normalized_date, venue, race_no)
+    if memo is None:
+        return {"found": False, "date": normalized_date, "venue": venue, "race": race_no, "tickets": []}
+    return {"found": True, **memo}
+
+
+@app.put("/api/funds/memo/{race_date}/{venue}/{race_no}")
+async def put_fund_memo(race_date: str, venue: int, race_no: int, request: Request):
+    normalized_date = str(race_date or "").replace("-", "")
+    if not re.fullmatch(r"\\d{8}", normalized_date):
+        raise HTTPException(status_code=422, detail="日付はYYYYMMDDまたはYYYY-MM-DD形式で指定してください。")
+    try:
+        datetime.strptime(normalized_date, "%Y%m%d")
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail="実在する日付を指定してください。") from exc
+    if venue not in range(1, 25) or race_no not in range(1, 13):
+        raise HTTPException(status_code=422, detail="競艇場またはレース番号が正しくありません。")
+    try:
+        payload = await request.json()
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail="買い目メモのJSON形式が正しくありません。") from exc
+    if not isinstance(payload, dict) or not isinstance(payload.get("tickets"), list):
+        raise HTTPException(status_code=422, detail="買い目一覧が正しくありません。")
+    if len(payload["tickets"]) > 120:
+        raise HTTPException(status_code=422, detail="買い目は120点以内で指定してください。")
+    normalized = dict(payload, date=normalized_date, venue=venue, race=race_no)
+    if not provider.save_fund_memo(normalized):
+        raise HTTPException(status_code=503, detail="買い目メモをSupabaseへ保存できませんでした。")
+    saved = provider.get_fund_memo(normalized_date, venue, race_no)
+    if not saved or len(saved.get("tickets") or []) != len(payload["tickets"]):
+        raise HTTPException(status_code=503, detail="保存後の買い目メモを確認できませんでした。")
+    return {"saved": True, **saved}
+
+
 @app.post("/api/funds/records")
 async def save_fund_record(request: Request):
     try:
