@@ -8,6 +8,8 @@ window.loadCourseShadowComparison = loadCourseShadowComparison;
 
 // Memo sort state must exist before startup code can call renderOddsMemo().
 let oddsMemoSort='ticket';
+// Must be initialized before any startup or memo-import callback can create funding rows.
+let fundSortSequence=0;
 // Declare AI/race state before any startup handlers can reference it.
 let boatersEntryRates={};
 let aiPreviewLastSignature='';
@@ -4638,7 +4640,7 @@ document.getElementById("fundBudget")?.addEventListener("change",()=>{
  fundAutoTorigamiPending=true;
  runAutoFundTorigami();
 });
-let fundSortSequence=0;
+
 function sortFundRows(){
  const container=document.getElementById("fundRows");
  const mode=document.getElementById("fundSortOrder")?.value||"original";
