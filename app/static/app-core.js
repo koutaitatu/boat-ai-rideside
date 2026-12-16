@@ -937,6 +937,23 @@ function switchMainTab(name){
       fundVenue.value=selectedVenue;
     }
     if(fundRace)fundRace.value=selectedRace;
+    // Query Safari persistence independently of odds-row state and odds-fetch locks.
+    const persistenceDate=String(fundDate?.value||selectedDate).replaceAll("-","");
+    const persistenceVenue=Number(fundVenue?.value||selectedVenue);
+    const persistenceRace=Number(fundRace?.value||selectedRace);
+    refreshFundServerPersistenceStatus(persistenceDate,persistenceVenue,persistenceRace);
+    ["fundDate","fundVenue","fundRace"].forEach(id=>{
+      const field=document.getElementById(id);
+      if(field&&!field.dataset.persistenceStatusBound){
+        field.dataset.persistenceStatusBound="1";
+        field.addEventListener("change",()=>{
+          const d=String(document.getElementById("fundDate")?.value||"").replaceAll("-","");
+          const v=Number(document.getElementById("fundVenue")?.value||0);
+          const r=Number(document.getElementById("fundRace")?.value||0);
+          if(d&&v>=1&&v<=24&&r>=1&&r<=12)refreshFundServerPersistenceStatus(d,v,r);
+        });
+      }
+    });
     const fundSignalNode=document.getElementById("fundStakeSignal");
     const fundSignal=lastRideSideFundData?.low_odds_stake_signal||null;
     const aiMatchesCurrent=Boolean(lastRideSideFundData&&
