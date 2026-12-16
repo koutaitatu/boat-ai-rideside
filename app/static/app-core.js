@@ -4498,6 +4498,41 @@ function addFundRow(ticket,amount,odd){
 }
 function fundRows(){return Array.from(document.querySelectorAll("#fundRows .fund-row")).map(row=>{const amount=Number(row.querySelector(".fund-amount").value)||0,rawOdd=row.querySelector(".fund-odd").value,odd=rawOdd===""?null:Number(rawOdd);return {ticket:row.querySelector(".fund-ticket").value.trim(),amount,odds:odd,estimated_return:odd!==null&&Number.isFinite(odd)&&odd>0?Math.round(amount*odd):null}}).filter(x=>x.ticket||x.amount||x.odds!==null)}
 
+async function copyFundTicketsForTeleboat(){
+ const status=document.getElementById("fundTeleboatCopyStatus");
+ const date=document.getElementById("fundDate")?.value||"";
+ const venue=Number(document.getElementById("fundVenue")?.value||0);
+ const race=Number(document.getElementById("fundRace")?.value||0);
+ const rows=fundRows().filter(x=>x.ticket||x.amount);
+ const total=rows.reduce((sum,x)=>sum+(Number(x.amount)||0),0);
+ const venueName=(venueNames&&venueNames[venue])?venueNames[venue]:("競艇場コード"+venue);
+ const validTicket=/^[1-6]-[1-6]-[1-6]$/;
+ if(!date||venue<1||venue>24||race<1||race>12){if(status)status.textContent="日付・競艇場・レース番号を確認してください。";return;}
+ if(!rows.length||rows.some(x=>!validTicket.test(String(x.ticket||""))||!Number.isFinite(Number(x.amount))||Number(x.amount)<100||Number(x.amount)%100!==0)){
+  if(status)status.textContent="買い目形式または金額が未入力・不正です。各点100円単位で入力してください。";return;
+ }
+ const dateLabel=date.replaceAll("-","/");
+ const body=[
+  "【テレボート入力用｜KRESTIVA AI】",
+  dateLabel+" "+venueName+" "+race+"R",
+  "式別：3連単",
+  ...rows.map(x=>x.ticket+"　"+Number(x.amount).toLocaleString("ja-JP")+"円"),
+  "合計："+total.toLocaleString("ja-JP")+"円",
+  "点数："+rows.length+"点",
+  "※コピー内容をテレボートで確認し、投票確定はご自身で行ってください。"
+ ].join("\n");
+ try{
+  if(navigator.clipboard&&window.isSecureContext)await navigator.clipboard.writeText(body);
+  else{
+   const area=document.createElement("textarea");area.value=body;area.setAttribute("readonly","");
+   area.style.position="fixed";area.style.opacity="0";document.body.appendChild(area);area.select();
+   const ok=document.execCommand("copy");area.remove();if(!ok)throw new Error("コピーに失敗しました");
+  }
+  if(status)status.textContent="コピー完了："+rows.length+"点／合計 "+total.toLocaleString("ja-JP")+"円。テレボートアプリに切り替えて入力内容を確認してください。";
+ }catch(error){if(status)status.textContent="コピーできませんでした："+(error?.message||String(error))+"。Safariの共有メニューまたは手動コピーをお試しください。";}
+}
+
+
 async function loadDataConfidence(){
  const node=document.getElementById('dataConfidenceStatus');if(!node)return;
  node.textContent='DB・Apify・BOATERS・開催場の状態を確認しています…';
