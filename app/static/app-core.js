@@ -4468,33 +4468,52 @@ async function importRideSideToFunds(unifiedSelection=null){
 }
 function importOddsMemoToFunds(options={}){
  const silent=Boolean(options&&options.silent);
- const rows=currentOddsMemo().filter(row=>row&&/^([1-6])-([1-6])-([1-6])$/.test(String(row.ticket||'')));
- if(!rows.length){if(!silent)alert('現在選択中のレースの買い目メモがありません。');return false}
- const dated=(document.getElementById('raceDate')?.value||localDateString());
- const venue=Number(document.getElementById('venue')?.value||0);
- const race=Number(document.getElementById('race')?.value||0);
- const amountTotal=rows.reduce((sum,row)=>sum+(Number(row.amount)||0),0);
- document.getElementById('fundRows').innerHTML='';
- if(document.getElementById('fundSettled'))document.getElementById('fundSettled').checked=false;
- rows.forEach(row=>addFundRow(row.ticket,Number(row.amount)>0?Number(row.amount):'',row.odds??''));
- document.getElementById('fundDate').value=dated;
- document.getElementById('fundVenue').value=String(venue);
- document.getElementById('fundRace').value=String(race);
- const combined=memoCombinedOdds(rows);
- document.getElementById('fundOdds').value=combined?combined.toFixed(2):'';
- document.getElementById('fundBudget').value=amountTotal?String(amountTotal):'';
- updateFundTotals();
- fundAutoTorigamiEnabled=false;
- fundAutoTorigamiPending=Boolean(amountTotal);
- // Refresh against the exact date/venue/race. If the server quote is stale or
- // unavailable, refreshFundOdds preserves the memo's captured odds and labels
- // them unverified instead of treating them as live betting odds.
- if(typeof refreshFundOdds==='function')refreshFundOdds();
  const status=document.getElementById('fundStakeSignal');
- if(status)status.textContent='保存済み買い目メモ '+rows.length+'点を読み込みました。'+(amountTotal?'購入金額 '+amountTotal.toLocaleString()+'円も反映済み。':'金額未設定の買い目があります。予算を入力して配分してください。')+' 最新オッズを照合中です。';
- if(!silent)alert('買い目メモ '+rows.length+'点'+(amountTotal?'と購入金額 '+amountTotal.toLocaleString()+'円':'')+'を資金配分へ反映しました。最新オッズを照合します。内容を確認してから保存してください。');
- return true;
+ try{
+  // Use the funding screen's selected race, not whichever race is active
+  // in the prediction panel.
+  const dated=document.getElementById('fundDate')?.value||document.getElementById('raceDate')?.value||localDateString();
+  const venue=Number(document.getElementById('fundVenue')?.value||document.getElementById('venue')?.value||0);
+  const race=Number(document.getElementById('fundRace')?.value||document.getElementById('race')?.value||1);
+  const raceKey=String(dated).replaceAll('-','')+'-'+venue+'-'+race;
+  const all=readOddsMemos();
+  const rows=dedupeOddsMemoRows(Array.isArray(all[raceKey])?all[raceKey]:[])
+   .filter(row=>row&&/^([1-6])-([1-6])-([1-6])$/.test(String(row.ticket||'')));
+  if(!rows.length){
+   if(status)status.textContent='このレースの買い目メモがありません（'+raceKey+'）。開催日・場・レースを確認してください。';
+   if(!silent)alert('このレースの買い目メモがありません。対象：'+raceKey);
+   return false;
+  }
+  const amountTotal=rows.reduce((sum,row)=>sum+(Number(row.amount)||0),0);
+  const fundRowsNode=document.getElementById('fundRows');
+  if(!fundRowsNode)throw new Error('資金配分の買い目入力欄が見つかりません。');
+  fundRowsNode.innerHTML='';
+  if(document.getElementById('fundSettled'))document.getElementById('fundSettled').checked=false;
+  rows.forEach(row=>addFundRow(row.ticket,Number(row.amount)>0?Number(row.amount):'',row.odds??''));
+  const dateInput=document.getElementById('fundDate'),venueInput=document.getElementById('fundVenue'),raceInput=document.getElementById('fundRace');
+  if(dateInput)dateInput.value=dated;
+  if(venueInput)venueInput.value=String(venue);
+  if(raceInput)raceInput.value=String(race);
+  const combined=memoCombinedOdds(rows);
+  const oddsInput=document.getElementById('fundOdds'),budgetInput=document.getElementById('fundBudget');
+  if(oddsInput)oddsInput.value=combined?combined.toFixed(2):'';
+  if(budgetInput)budgetInput.value=amountTotal?String(amountTotal):'';
+  updateFundTotals();
+  fundAutoTorigamiEnabled=false;
+  fundAutoTorigamiPending=Boolean(amountTotal);
+  if(status)status.textContent='読み込み完了：'+rows.length+'点／合計 '+amountTotal.toLocaleString()+'円（'+raceKey+'）。';
+  if(typeof refreshFundOdds==='function')Promise.resolve(refreshFundOdds()).catch(error=>{
+   if(status)status.textContent+=' オッズ更新失敗：'+(error?.message||String(error));
+  });
+  if(!silent)alert('買い目メモ '+rows.length+'点'+(amountTotal?'と購入金額 '+amountTotal.toLocaleString()+'円':'')+'を資金配分へ読み込みました。');
+  return true;
+ }catch(error){
+  if(status)status.textContent='メモ読み込みエラー：'+(error?.message||String(error));
+  if(!silent)alert('買い目メモを読み込めませんでした：'+(error?.message||String(error)));
+  return false;
+ }
 }
+window.importOddsMemoToFunds=importOddsMemoToFunds;
 function distributeFundBudget(){
  const budget=Math.max(0,Math.floor(Number(document.getElementById("fundBudget").value)||0)),rows=[...document.querySelectorAll("#fundRows .fund-row")];
  if(!rows.length||!budget){alert("先にKRESTIVA AI予想を読み込み、レース予算を入力してください。");return}
