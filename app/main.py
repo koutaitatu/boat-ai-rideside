@@ -533,6 +533,7 @@ def _get_web_push_config():
     private_key = os.getenv("VAPID_PRIVATE_KEY", "").strip()
     if not public_key or not private_key:
         return public_key, private_key
+    private_key = private_key.replace("\\\\n", "\\n")
     if "BEGIN" in private_key and "PRIVATE KEY" in private_key:
         return public_key, private_key
 
