@@ -3083,6 +3083,17 @@ function verifiedMemoOddsTimestamp(ticket,odds){
  return currentOddsCapturedAt;
 }
 function addAiPredictionToMemo(data,selectedTickets=null){
+ // Always save the AI result under the race that produced it, not whichever
+ // race happens to be selected after a delayed render or iOS Safari restore.
+ const memoDate=String(data?.race_date||document.getElementById('raceDate')?.value||localDateString()).slice(0,10);
+ const memoVenue=Number(data?.venue??document.getElementById('venue')?.value||0);
+ const memoRace=Number(data?.race_no??document.getElementById('race')?.value||0);
+ if(/^\d{4}-\d{2}-\d{2}$/.test(memoDate)&&memoVenue>=1&&memoVenue<=24&&memoRace>=1&&memoRace<=12){
+  const dateField=document.getElementById('raceDate'),venueField=document.getElementById('venue'),raceField=document.getElementById('race');
+  if(dateField)dateField.value=memoDate;
+  if(venueField)venueField.value=String(memoVenue);
+  if(raceField)raceField.value=String(memoRace);
+ }
  const unified=data?.unified_ticket_ranking||{};
  const unifiedRows=[...(unified.top_six||[]),...(unified.a_rank||[]),...(unified.cover||[])];
  const allRows=[
@@ -3096,8 +3107,6 @@ function addAiPredictionToMemo(data,selectedTickets=null){
   if(/^([1-6])-([1-6])-([1-6])$/.test(ticket)&&!byTicket.has(ticket))byTicket.set(ticket,row);
  });
  const wanted=Array.isArray(selectedTickets)?selectedTickets.map(normalizeTicketKey):[];
- // Selection state can outlive a rerender; preserve the selected ticket itself
- // even if the refreshed prediction payload no longer contains its row.
  const sourceRows=Array.isArray(selectedTickets)
   ? wanted.filter(ticket=>/^([1-6])-([1-6])-([1-6])$/.test(ticket)).map(ticket=>byTicket.get(ticket)||{ticket})
   : allRows;
@@ -3108,26 +3117,33 @@ function addAiPredictionToMemo(data,selectedTickets=null){
   return;
  }
  const merged=new Map(currentOddsMemo().map(item=>[normalizeTicketKey(item.ticket),item]));
- let added=0;
  validRows.forEach(({item,ticket})=>{
   const raw=typeof item==='object'?(item.odds??item.odd??item.price):null;
   const odds=raw==null?null:Number(raw);
   const old=merged.get(ticket);
   const memoOdds=Number.isFinite(odds)&&odds>0?odds:(old?.odds??null);
   const capturedAt=verifiedMemoOddsTimestamp(ticket,memoOdds);
-  if(!old)added++;
   merged.set(ticket,{...old,...(typeof item==='object'?item:{}),ticket,odds:memoOdds,amount:Number(old?.amount)||0,oddsCapturedAt:capturedAt||old?.oddsCapturedAt||null,source:'AI予想'});
  });
  saveCurrentOddsMemo([...merged.values()]);
+ const savedRows=currentOddsMemo();
+ const savedTickets=new Set(savedRows.map(row=>normalizeTicketKey(row.ticket)));
+ const missing=validRows.filter(({ticket})=>!savedTickets.has(ticket));
  renderOddsMemo();
  setOddsSort(oddsBoardSort);
  document.getElementById('oddsMemoPanel')?.classList.add('open');
  const button=document.getElementById('ridesideSelectedMemoButton');
- if(button)button.textContent='メモへ追加済み（'+validRows.length+'点）';
+ if(button)button.textContent=missing.length?'メモ保存を確認できません':'メモへ追加済み（'+validRows.length+'点）';
+ if(missing.length){
+  const message='保存確認エラー：'+missing.length+'点がメモに見つかりません。ページを再読み込みせず、画面を確認してください。';
+  const status=document.getElementById('oddsMemoUpdated')||document.getElementById('oddsStatus');
+  if(status)status.textContent=message;else alert(message);
+  return;
+ }
  selectedRideSideTickets.clear();
  updateRideSideSelectionUI();
  const status=document.getElementById('oddsMemoUpdated');
- if(status)status.textContent='AI予想から '+validRows.length+'点を買い目メモに保存しました。';
+ if(status)status.textContent='保存確認済み：AI予想から '+validRows.length+'点を買い目メモに保存しました。';
 }
 function addUnifiedGroupToMemo(groupKey){
  const d=lastRideSideFundData||{},groups=d.unified_ticket_ranking||{};
