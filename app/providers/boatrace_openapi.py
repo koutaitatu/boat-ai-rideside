@@ -3073,8 +3073,10 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             try:
                 return await self._load_results_payload(date_text)
             except Exception as feed_exc:
-                logger.warning("RESULT_FEED_UNAVAILABLE date=%s error=%s",
-                               date_text, type(feed_exc).__name__)
+                logger.exception(
+                    "RESULT_FEED_UNAVAILABLE date=%s error=%s detail=%s",
+                    date_text, type(feed_exc).__name__, str(feed_exc)[:300],
+                )
                 return {}
         payload_values = await asyncio.gather(*(load_daily_payload(key) for key in date_keys))
         results_payload_cache = dict(zip(date_keys, payload_values))
