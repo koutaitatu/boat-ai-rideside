@@ -5150,21 +5150,28 @@ async def web_search(q: str = Query(..., min_length=1, max_length=200), count: i
         })
     return {"query": query, "results": results, "provider": "Tavily"}
     
+def _normalize_audit_race_date(race_date: str | None) -> str | None:
+    """Accept YYYYMMDD and YYYY-MM-DD, then normalize to YYYYMMDD."""
+    if race_date is None:
+        return None
+    normalized = str(race_date).replace("-", "")
+    try:
+        if not re.fullmatch(r"^\d{8}$", normalized):
+            raise ValueError("format")
+        datetime.strptime(normalized, "%Y%m%d")
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail="検証日はYYYYMMDDまたはYYYY-MM-DD形式の実在日を指定してください。") from exc
+    return normalized
+
 @app.get("/api/history/audit")
 async def prediction_audit(
     background_tasks: BackgroundTasks,
     limit: int = Query(default=288, ge=1, le=288),
-    race_date: str | None = Query(default=None, pattern=r"^\d{8}$"),
+    race_date: str | None = Query(default=None, pattern=r"^\d{4}-?\d{2}-?\d{2}$"),
 ):
-    # Validate the requested date, but keep this read endpoint fast: result
-    # archive requests and external race-index enrichment must not block the
-    # response. The server's automatic worker already refreshes official results
-    # every scan cycle; this request only reads the saved audit snapshot.
-    if race_date is not None:
-        try:
-            datetime.strptime(race_date, "%Y%m%d")
-        except ValueError as exc:
-            raise HTTPException(status_code=422, detail="検証日はYYYYMMDD形式の実在日を指定してください。") from exc
+    # Normalize compact API dates and native HTML date-input values.
+    race_date = _normalize_audit_race_date(race_date)
+    # Keep this read endpoint fast; external enrichment must not block it.
     try:
         # Run synchronous database aggregation outside the async event loop.
         # This keeps /api/health responsive while the audit snapshot is assembled.
@@ -5233,15 +5240,11 @@ async def _run_boaters_audit_repair(limit: int, race_date: str | None):
 async def prediction_audit_summary(
     background_tasks: BackgroundTasks,
     limit: int = Query(default=288, ge=1, le=288),
-    race_date: str | None = Query(default=None, pattern=r"^\d{8}$"),
+    race_date: str | None = Query(default=None, pattern=r"^\d{4}-?\d{2}-?\d{2}$"),
 ):
     """Return compact counts and start one combined result refresh."""
     global _boaters_audit_repair_task, _boaters_audit_repair_status
-    if race_date is not None:
-        try:
-            datetime.strptime(race_date, "%Y%m%d")
-        except ValueError as exc:
-            raise HTTPException(status_code=422, detail="検証日はYYYYMMDD形式の実在日を指定してください。") from exc
+    race_date = _normalize_audit_race_date(race_date)
     # Every explicit refresh request starts a new repair when no task is active.
     # Previously a completed same-day run left stage="finished", preventing retries.
     if _boaters_audit_repair_task is None and not _boaters_audit_repair_status.get("running"):
@@ -5263,7 +5266,8 @@ async def prediction_audit_summary(
 
 
 @app.get("/api/history/audit/repair/status")
-async def prediction_audit_repair_status(race_date: str | None = Query(default=None, pattern=r"^\d{8}$")):
+async def prediction_audit_repair_status(race_date: str | None = Query(default=None, pattern=r"^\d{4}-?\d{2}-?\d{2}$")):
+    race_date = _normalize_audit_race_date(race_date)
     """Return compact status for the combined BOATERS and official archive refresh."""
     status = _boaters_audit_repair_status
     if race_date is not None and status.get("date") not in (None, race_date):
