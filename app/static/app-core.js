@@ -2778,6 +2778,33 @@ async function persistOddsMemoRaceToServer(raceKey,rows,combinedOdds=null){
  if(!Array.isArray(data.tickets)||data.tickets.length!==tickets.length)throw new Error('サーバー保存後の点数確認に失敗しました。');
  return data;
 }
+async function migrateSessionOddsMemosToServer(){
+ const keys=[];
+ try{
+  for(let i=0;i<sessionStorage.length;i++){
+   const key=sessionStorage.key(i);
+   if(key&&key.startsWith('krestivaOddsMemoRace:'))keys.push(key);
+  }
+ }catch(_){return {migrated:0,failed:0};}
+ let migrated=0,failed=0;
+ for(const storageKey of keys){
+  const raceKey=storageKey.slice('krestivaOddsMemoRace:'.length);
+  try{
+   const rows=JSON.parse(sessionStorage.getItem(storageKey)||'[]');
+   if(!Array.isArray(rows)||!rows.length)continue;
+   await persistOddsMemoRaceToServer(raceKey,rows,memoCombinedOdds(rows));
+   migrated++;
+  }catch(error){
+   failed++;
+   console.warn('KRESTIVA_SESSION_MEMO_MIGRATION_FAILED',raceKey,error?.message||error);
+  }
+ }
+ const status=document.getElementById('oddsMemoUpdated')||document.getElementById('oddsStatus');
+ if(status&&(migrated||failed))status.textContent='一時保存メモのサーバー移行：成功 '+migrated+'件／失敗 '+failed+'件';
+ return {migrated,failed};
+}
+// Recover Safari session-only memo rows to the persistent database after a page reload.
+setTimeout(()=>migrateSessionOddsMemosToServer().catch(error=>console.warn('KRESTIVA_SESSION_MEMO_MIGRATION_FAILED',error)),1200);
 async function loadOddsMemoRaceFromServer(date,venue,race){
  const dateKey=String(date||'').replaceAll('-','');
  const response=await fetch('/api/funds/memo/'+encodeURIComponent(dateKey)+'/'+encodeURIComponent(venue)+'/'+encodeURIComponent(race),{cache:'no-store'});
