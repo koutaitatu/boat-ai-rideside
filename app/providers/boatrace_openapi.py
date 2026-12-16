@@ -2418,12 +2418,15 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 exh_band = "上位2位" if exh_rank is not None and exh_rank <= 2 else ("3位以下" if exh_rank is not None else "未取得")
                 st_band = "上位2位" if st_rank is not None and st_rank <= 2 else ("3位以下" if st_rank is not None else "未取得")
                 odds_band_short = "1.50未満" if odds is not None and odds < 1.5 else ("1.50〜2.00" if odds is not None and odds <= 2 else ("2.00超" if odds is not None else "未取得"))
-                composite_value = f"展示{exh_band}・ST{st_band}・合成{odds_band_short}"
-                add(("複合条件（展示×ST×合成オッズ）", composite_value), scenario, hit, payout)
-                composite_item = composite_buckets.setdefault((composite_value, scenario), {"races": 0, "hits": 0, "payout": 0})
-                composite_item["races"] += 1
-                composite_item["hits"] += int(hit or 0)
-                composite_item["payout"] += int(payout or 0) if hit else 0
+                # A true three-factor composite requires all three source values.
+                # Missing exhibition/ST/odds is tracked as coverage, never ranked as a betting condition.
+                if exh_rank is not None and st_rank is not None and odds is not None:
+                    composite_value = f"展示{exh_band}・ST{st_band}・合成{odds_band_short}"
+                    add(("複合条件（展示×ST×合成オッズ）", composite_value), scenario, hit, payout)
+                    composite_item = composite_buckets.setdefault((composite_value, scenario), {"races": 0, "hits": 0, "payout": 0})
+                    composite_item["races"] += 1
+                    composite_item["hits"] += int(hit or 0)
+                    composite_item["payout"] += int(payout or 0) if hit else 0
             ordered = ["展開の頭候補艇番", "頭候補のAI総合順位", "頭候補の展示順位", "頭候補の有効ST順位", "1号艇の選手勝率", "1号艇の進入コース", "保存済み合成オッズ", "複合条件（展示×ST×合成オッズ）"]
             for title in ordered:
                 values = sorted({value for (t,value),_ in buckets.items() if t == title})
