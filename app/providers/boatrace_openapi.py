@@ -1039,7 +1039,8 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     race_date TEXT NOT NULL, venue_code TEXT NOT NULL, race_no INTEGER NOT NULL,
                     scenario_key TEXT NOT NULL, scenario_label TEXT NOT NULL,
                     head_boat INTEGER NOT NULL, score REAL,
-                    tickets_json TEXT NOT NULL, prediction_source TEXT NOT NULL DEFAULT 'auto',
+                    tickets_json TEXT NOT NULL, combined_odds REAL,
+                    prediction_source TEXT NOT NULL DEFAULT 'auto',
                     saved_at TEXT NOT NULL,
                     PRIMARY KEY (race_date, venue_code, race_no, scenario_key))""")
                 db.execute("""CREATE TABLE IF NOT EXISTS race_scenario_evaluations (
@@ -1086,6 +1087,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     db.execute("ALTER TABLE race_predictions ADD COLUMN IF NOT EXISTS prediction_source TEXT NOT NULL DEFAULT 'legacy'")
                     db.execute("ALTER TABLE race_evaluations ADD COLUMN IF NOT EXISTS head_candidate_hit INTEGER NOT NULL DEFAULT 0")
                     db.execute("ALTER TABLE race_evaluations ADD COLUMN IF NOT EXISTS rideside_hit INTEGER NOT NULL DEFAULT 0")
+                    db.execute("ALTER TABLE race_scenario_predictions ADD COLUMN IF NOT EXISTS combined_odds DOUBLE PRECISION")
                 else:
                     prediction_columns = {row[1] for row in db.execute("PRAGMA table_info(race_predictions)").fetchall()}
                     evaluation_columns = {row[1] for row in db.execute("PRAGMA table_info(race_evaluations)").fetchall()}
@@ -1103,6 +1105,9 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                         db.execute("ALTER TABLE race_evaluations ADD COLUMN head_candidate_hit INTEGER NOT NULL DEFAULT 0")
                     if "rideside_hit" not in evaluation_columns:
                         db.execute("ALTER TABLE race_evaluations ADD COLUMN rideside_hit INTEGER NOT NULL DEFAULT 0")
+                    scenario_columns = {row[1] for row in db.execute("PRAGMA table_info(race_scenario_predictions)").fetchall()}
+                    if "combined_odds" not in scenario_columns:
+                        db.execute("ALTER TABLE race_scenario_predictions ADD COLUMN combined_odds REAL")
 
 
             self._db_available = True
@@ -1153,6 +1158,32 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     VALUES (?, ?, ?, ?, ?, ?, ?)
                 """, (race_date, f"{venue:02d}", race_no, captured_at, phase,
                       json.dumps(payload, ensure_ascii=False), source))
+                if phase == "live" and isinstance(odds, dict) and len(odds) >= 120:
+                    scenario_rows = db.execute("""
+                        SELECT scenario_key, tickets_json FROM race_scenario_predictions
+                        WHERE race_date=? AND venue_code=? AND race_no=?
+                    """, (race_date, f"{venue:02d}", race_no)).fetchall()
+                    for scenario_key, raw_tickets in scenario_rows:
+                        try:
+                            tickets = json.loads(raw_tickets or "[]")
+                            inverse_sum = 0.0
+                            complete = bool(tickets)
+                            for ticket in tickets:
+                                raw_value = odds.get(str(ticket))
+                                if isinstance(raw_value, dict):
+                                    raw_value = raw_value.get("odds") or raw_value.get("value")
+                                value = float(str(raw_value).replace(",", "")) if raw_value not in (None, "") else 0.0
+                                if value <= 0:
+                                    complete = False
+                                    break
+                                inverse_sum += 1.0 / value
+                            combined = round(1.0 / inverse_sum, 3) if complete and inverse_sum > 0 else None
+                            db.execute("""
+                                UPDATE race_scenario_predictions SET combined_odds=?
+                                WHERE race_date=? AND venue_code=? AND race_no=? AND scenario_key=?
+                            """, (combined, race_date, f"{venue:02d}", race_no, scenario_key))
+                        except (TypeError, ValueError, ZeroDivisionError):
+                            continue
             return True
         except Exception as exc:
             logger.warning("ODDS_SNAPSHOT_HISTORY_SAVE_FAILED: %s", str(exc)[:240])
@@ -2054,8 +2085,8 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 for key, label, head, score in scenario_defs:
                     tickets = candidate_tickets([head])[:6]
                     db.execute("""INSERT INTO race_scenario_predictions
-                        (race_date,venue_code,race_no,scenario_key,scenario_label,head_boat,score,tickets_json,prediction_source,saved_at)
-                        VALUES (?,?,?,?,?,?,?,?,?,?)
+                        (race_date,venue_code,race_no,scenario_key,scenario_label,head_boat,score,tickets_json,combined_odds,prediction_source,saved_at)
+                        VALUES (?,?,?,?,?,?,?,?,NULL,?,?)
                         ON CONFLICT(race_date,venue_code,race_no,scenario_key) DO UPDATE SET
                         scenario_label=excluded.scenario_label,head_boat=excluded.head_boat,
                         score=excluded.score,tickets_json=excluded.tickets_json,
@@ -2266,7 +2297,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 rows = db.execute(f"""
                     SELECT e.race_date,e.venue_code,e.race_no,e.scenario_key,
                            COALESCE(p.scenario_label,e.scenario_key) AS scenario_label,
-                           e.ticket_hit,e.payout_per_100,p.head_boat,r.feature_evidence_json,r.combined_odds,
+                           e.ticket_hit,e.payout_per_100,p.head_boat,r.feature_evidence_json,p.combined_odds,
                            r.ranking_json
                     FROM race_scenario_evaluations e
                     LEFT JOIN race_scenario_predictions p ON p.race_date=e.race_date
