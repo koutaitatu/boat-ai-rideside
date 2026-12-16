@@ -1371,10 +1371,16 @@ async def _background_odds_worker():
                             )
                         await asyncio.sleep(0.8)
                 except Exception as exc:
-                    logger.warning("SCHEDULED_ODDS_VENUE_SCAN_FAILED venue=%s error=%s", venue_code, str(exc)[:240])
+                    logger.exception(
+                        "SCHEDULED_ODDS_VENUE_SCAN_FAILED venue=%s error_type=%s error_repr=%r",
+                        venue_code, type(exc).__name__, exc
+                    )
         except Exception as exc:
             _odds_worker_status["last_error"] = f"{type(exc).__name__}: {str(exc)[:240]}"
-            logger.warning("SCHEDULED_ODDS_SCAN_FAILED error=%s", str(exc)[:300])
+            logger.exception(
+                "SCHEDULED_ODDS_SCAN_FAILED error_type=%s error_repr=%r",
+                type(exc).__name__, exc
+            )
         _odds_worker_status.update({"current_race": None, "next_sleep_seconds": scan_sleep})
         await asyncio.sleep(scan_sleep)
 
