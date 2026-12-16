@@ -54,11 +54,15 @@ function render(d){
   const rows=(g.scenarios||[]).map(x=>({label:method[x.key]||x.label||x.key,races:x.races,hits:x.hits,hit_rate:x.hit_rate,roi:x.roi,net:x.net}));
   return '<h3>'+esc(lane)+'</h3>'+table(rows,"展開");
  }).join('')||'<p class="muted">艇番別データなし</p>';
- const sites=Array.isArray(d.scenario_site_conditions)?d.scenario_site_conditions:[];
- $("complex").innerHTML=sites.map(g=>{
-  const rows=[{label:method[g.key]||g.label||g.key,races:g.races,hits:g.hits,hit_rate:g.hit_rate,roi:g.roi,net:g.net}];
-  return '<h3 class="condition">'+esc(g.condition||"条件")+'</h3>'+table(rows,"展開");
- }).join('')||'<p class="muted">複合条件データなし</p>';
+ const sites=Array.isArray(d.composite_conditions)?d.composite_conditions:[];
+ const grouped={};
+ sites.forEach(g=>{
+  const name=g.condition||"条件未設定";
+  (grouped[name] ||= []).push({label:g.label||method[g.key]||g.key,races:g.races,hits:g.hits,hit_rate:g.hit_rate,roi:g.roi,net:g.net});
+ });
+ $("complex").innerHTML=Object.entries(grouped).map(([condition,rows])=>
+  '<h3 class="condition">'+esc(condition)+'</h3>'+table(rows,"展開")
+ ).join('')||'<p class="muted">複合条件データなし（展示・ST・合成オッズの3項目がそろったレースがありません）</p>';
  $("status").textContent="読み込み完了｜"+(d.date||"日付不明")+"｜艇番別 "+boatGroups.length+"グループ｜複合条件 "+sites.length+"件";
 }
 async function load(){
