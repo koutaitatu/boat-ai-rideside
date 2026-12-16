@@ -6797,17 +6797,28 @@ async function updateKrestivaPushUi(){
     status.textContent='このブラウザはプッシュ通知に対応していません。iPhoneではホーム画面に追加して起動してください。';
     enable.disabled=true;disable.hidden=true;return;
   }
+  status.textContent='通知状態を確認しています…';
   try{
-    const reg=await navigator.serviceWorker.register('/sw.js');
-    const sub=await reg.pushManager.getSubscription();
+    const reg=await Promise.race([
+      navigator.serviceWorker.getRegistration('/'),
+      new Promise((_,reject)=>setTimeout(()=>reject(new Error('通知状態の確認がタイムアウトしました。画面を再読み込みしてください。')),8000))
+    ]);
+    if(!reg)throw new Error('通知サービスの準備ができていません。「通知を再登録」を押してください。');
+    const sub=await Promise.race([
+      reg.pushManager.getSubscription(),
+      new Promise((_,reject)=>setTimeout(()=>reject(new Error('通知登録の確認がタイムアウトしました。')),8000))
+    ]);
     if(sub){
-      status.textContent=Notification.permission==='granted'?'この端末に通知登録があります。キー更新後は「通知を再登録」を押してください。':'通知登録があります。iPhoneの通知許可を確認してください。';
+      status.textContent=Notification.permission==='granted'?'✅ この端末の通知登録は完了しています。テスト通知で確認できます。':'通知登録があります。iPhoneの通知許可を確認してください。';
       enable.hidden=false;disable.hidden=false;
     }else{
       status.textContent='通知は未登録です。「通知を再登録」を押してください。';
       enable.hidden=false;disable.hidden=true;
     }
-  }catch(error){status.textContent='通知の準備に失敗しました：'+(error.message||error);}
+  }catch(error){
+    status.textContent='通知状態：'+(error.message||error);
+    enable.hidden=false;disable.hidden=false;
+  }
 }
 async function enableKrestivaPushNotifications(){
   ensureKrestivaPushPanel();
@@ -6836,9 +6847,9 @@ async function enableKrestivaPushNotifications(){
     const saved=await fetch('/api/push/subscribe',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(subscription)});
     if(!saved.ok){await subscription.unsubscribe();throw new Error((await saved.json()).detail||'新しい通知登録に失敗しました。');}
     localStorage.setItem(KRESTIVA_PUSH_KEY,'1');
-    if(status)status.textContent='✅ 新しい公開キーで通知を再登録しました。展示反映後の通知を待機しています。';
-    await updateKrestivaPushUi();
-    if(status)status.textContent='✅ 新しい公開キーで通知を再登録しました。展示反映後の通知を待機しています。';
+    if(status)status.textContent='✅ 新しい公開キーで通知を再登録しました。テスト通知で確認できます。';
+    const disable=document.getElementById('disablePushNotifications');
+    if(disable)disable.hidden=false;
   }catch(error){
     if(status)status.textContent='再登録エラー：'+(error.message||String(error));
   }finally{button.disabled=false;button.textContent='🔄 通知を再登録';}
