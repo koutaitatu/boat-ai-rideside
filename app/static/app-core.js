@@ -6859,6 +6859,9 @@ async function disableKrestivaPushNotifications(){
   }catch(error){if(status)status.textContent='通知停止に失敗しました：'+(error.message||error);}
 }
 
+// Create the notification panel immediately; the settings tab itself may be hidden until selected.
+ensureKrestivaPushPanel();
+
 (()=>{
  window.rebuildHistoricalBacktest=rebuildHistoricalBacktest;
  window.loadAllTimePredictionPerformance=loadAllTimePredictionPerformance;
