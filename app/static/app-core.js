@@ -4797,6 +4797,9 @@ async function refreshFundOdds(){
  const dateValue=document.getElementById('fundDate')?.value||'';
  const venueValue=Number(document.getElementById('fundVenue')?.value||0);
  const raceValue=Number(document.getElementById('fundRace')?.value||0);
+ if(dateValue&&venueValue>=1&&venueValue<=24&&raceValue>=1&&raceValue<=12){
+  refreshFundServerPersistenceStatus(dateValue.replaceAll('-',''),venueValue,raceValue);
+ }
  const rows=[...document.querySelectorAll('#fundRows .fund-row')];
  if(!dateValue||venueValue<1||venueValue>24||raceValue<1||raceValue>12||!rows.length){
    setFundOddsAutoStatus('自動更新待機中：日付・競艇場・レースと買い目を設定してください。');
