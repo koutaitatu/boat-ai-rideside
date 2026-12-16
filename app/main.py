@@ -5392,6 +5392,25 @@ async def put_fund_memo(race_date: str, venue: int, race_no: int, request: Reque
         raise HTTPException(status_code=422, detail="買い目一覧が正しくありません。")
     if len(payload["tickets"]) > 120:
         raise HTTPException(status_code=422, detail="買い目は120点以内で指定してください。")
+    seen_tickets = set()
+    for item in payload["tickets"]:
+        if not isinstance(item, dict):
+            raise HTTPException(status_code=422, detail="買い目は組番・金額・オッズを含む形式で指定してください。")
+        ticket = str(item.get("ticket") or "").replace("－", "-").replace("−", "-").replace(" ", "")
+        if not re.fullmatch(r"[1-6]-[1-6]-[1-6]", ticket) or len(set(ticket.split("-"))) != 3:
+            raise HTTPException(status_code=422, detail=f"買い目の組番が正しくありません：{ticket or '未入力'}")
+        if ticket in seen_tickets:
+            raise HTTPException(status_code=422, detail=f"同じ買い目が重複しています：{ticket}")
+        seen_tickets.add(ticket)
+        try:
+            amount = int(item.get("amount") or 0)
+            odd = float(item.get("odds")) if item.get("odds") not in (None, "") else None
+        except (TypeError, ValueError) as exc:
+            raise HTTPException(status_code=422, detail="購入金額またはオッズが数値ではありません。") from exc
+        if amount < 0 or amount % 100 != 0:
+            raise HTTPException(status_code=422, detail="購入金額は0円または100円単位で指定してください。")
+        if odd is not None and (not math.isfinite(odd) or odd <= 0):
+            raise HTTPException(status_code=422, detail="オッズは0より大きい数値を指定してください。")
     normalized = dict(payload, date=normalized_date, venue=venue, race=race_no)
     if not provider.save_fund_memo(normalized):
         raise HTTPException(status_code=503, detail="買い目メモをSupabaseへ保存できませんでした。")
