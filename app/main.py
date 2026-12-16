@@ -645,11 +645,27 @@ async def _send_web_push_notification(payload):
         return
     try:
         from pywebpush import webpush, WebPushException
+        from py_vapid import Vapid
+        from cryptography.hazmat.primitives import serialization
+        # pywebpush passes string values to Vapid.from_string(), which expects
+        # base64url raw/DER text rather than a PEM block. Pass a parsed Vapid
+        # object so PEM keys are not misinterpreted as base64url data.
+        private_obj = serialization.load_pem_private_key(
+            private_key.encode("utf-8"), password=None
+        )
+        vapid_key = Vapid(private_key=private_obj)
     except ImportError:
-        logger.warning("WEB_PUSH_DISABLED pywebpush package is missing")
+        logger.warning("WEB_PUSH_DISABLED pywebpush/py-vapid package is missing")
         return
-    with provider._db_connect() as db:
-        rows = db.execute("SELECT endpoint, subscription_json FROM web_push_subscriptions").fetchall()
+    except Exception as exc:
+        logger.warning("WEB_PUSH_KEY_LOAD_FAILED error=%s: %s", type(exc).__name__, str(exc)[:180])
+        return
+    try:
+        with provider._db_connect() as db:
+            rows = db.execute("SELECT endpoint, subscription_json FROM web_push_subscriptions").fetchall()
+    except Exception as exc:
+        logger.warning("WEB_PUSH_DATABASE_READ_FAILED error=%s: %s", type(exc).__name__, str(exc)[:180])
+        return
     for endpoint, raw_subscription in rows:
         try:
             subscription = json.loads(raw_subscription)
@@ -657,7 +673,7 @@ async def _send_web_push_notification(payload):
                 webpush,
                 subscription_info=subscription,
                 data=json.dumps(payload, ensure_ascii=False),
-                vapid_private_key=private_key,
+                vapid_private_key=vapid_key,
                 vapid_claims={"sub": os.getenv("VAPID_SUBJECT", "https://boat-ai-rideside.onrender.com")},
                 ttl=1800,
             )
@@ -1379,7 +1395,16 @@ def get_safari_connection_status(venue: int, race_no: int, race_date: str):
 
 @app.get("/api/health")
 async def health():
-    return {"status": "ok", "live_data": "unofficial_feed", "odds": "automatic_and_manual"}
+    return {
+        "status": "ok",
+        "live_data": "unofficial_feed",
+        "odds": "automatic_and_manual",
+        "database": {
+            "available": bool(provider._db_available),
+            "backend": provider._db_backend,
+            "error": provider._db_error if not provider._db_available else None,
+        },
+    }
 
 @app.get("/api/course-shadow/check/{venue}/{race_no}")
 async def course_shadow_check(
