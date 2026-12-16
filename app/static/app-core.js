@@ -3083,50 +3083,97 @@ function verifiedMemoOddsTimestamp(ticket,odds){
  return currentOddsCapturedAt;
 }
 function addAiPredictionToMemo(data,selectedTickets=null){
- const memoKey=currentOddsRaceKey();
- const [memoDate,memoVenue,memoRace]=memoKey.split('-');
+ const statusNode=()=>document.getElementById('oddsMemoUpdated')||document.getElementById('oddsStatus');
+ const setStatus=message=>{const node=statusNode();if(node)node.textContent=message;};
+ const normalizeDate=value=>{
+  const raw=String(value||'').trim().replaceAll('/','-');
+  if(/^\\d{8}$/.test(raw))return raw;
+  if(/^\\d{4}-\\d{2}-\\d{2}$/.test(raw))return raw.replaceAll('-','');
+  return '';
+ };
+ const aiDate=normalizeDate(data?.race_date||data?.date);
+ const aiVenue=Number(data?.venue);
+ const aiRace=Number(data?.race_no??data?.race);
+ if(!aiDate||!Number.isInteger(aiVenue)||aiVenue<1||aiVenue>24||!Number.isInteger(aiRace)||aiRace<1||aiRace>12){
+  setStatus('保存中止：AI予想の日付・競艇場・レース番号を確認できません。AI予想を作り直してください。');
+  alert('AI予想のレース情報が不足しているため、メモへ保存できません。');
+  return false;
+ }
+ const memoKey=aiDate+'-'+aiVenue+'-'+aiRace;
+ // Keep the memo screen's active race key aligned with the AI result being saved.
+ const dateInput=document.getElementById('raceDate');
+ const venueInput=document.getElementById('venue');
+ const raceInput=document.getElementById('race');
+ if(dateInput)dateInput.value=aiDate.slice(0,4)+'-'+aiDate.slice(4,6)+'-'+aiDate.slice(6,8);
+ if(venueInput)venueInput.value=String(aiVenue);
+ if(raceInput)raceInput.value=String(aiRace);
  const unified=data?.unified_ticket_ranking||{};
- const allRows=[...normalizeTicketRows(data?.priced_candidates),...normalizeTicketRows(data?.rideside_candidates),...(unified.top_six||[]),...(unified.a_rank||[]),...(unified.cover||[])];
+ const allRows=[
+  ...normalizeTicketRows(data?.priced_candidates),
+  ...normalizeTicketRows(data?.rideside_candidates),
+  ...(Array.isArray(unified.top_six)?unified.top_six:[]),
+  ...(Array.isArray(unified.a_rank)?unified.a_rank:[]),
+  ...(Array.isArray(unified.cover)?unified.cover:[])
+ ];
  const byTicket=new Map();
- allRows.forEach(item=>{const ticket=normalizeTicketKey(ticketText(item));if(/^([1-6])-([1-6])-([1-6])$/.test(ticket)&&!byTicket.has(ticket))byTicket.set(ticket,item)});
- const wanted=Array.isArray(selectedTickets)?selectedTickets.map(normalizeTicketKey):[];
- const sourceRows=Array.isArray(selectedTickets)?wanted.filter(ticket=>/^([1-6])-([1-6])-([1-6])$/.test(ticket)).map(ticket=>byTicket.get(ticket)||{ticket}):allRows;
- const validRows=sourceRows.map(item=>({item,ticket:normalizeTicketKey(ticketText(item))})).filter(entry=>/^([1-6])-([1-6])-([1-6])$/.test(entry.ticket));
- if(!validRows.length){alert('追加できる三連単の買い目がありません。買い目を選択してから、もう一度お試しください。');return;}
+ allRows.forEach(item=>{
+  const ticket=normalizeTicketKey(ticketText(item));
+  if(/^([1-6])-([1-6])-([1-6])$/.test(ticket)&&!byTicket.has(ticket))byTicket.set(ticket,item);
+ });
+ const wanted=Array.isArray(selectedTickets)
+  ?[...new Set(selectedTickets.map(normalizeTicketKey).filter(ticket=>/^([1-6])-([1-6])-([1-6])$/.test(ticket)))]
+  :[...byTicket.keys()];
+ const sourceRows=wanted.map(ticket=>byTicket.get(ticket)||{ticket});
+ const validRows=sourceRows.map(item=>({item,ticket:normalizeTicketKey(ticketText(item))}))
+  .filter(entry=>/^([1-6])-([1-6])-([1-6])$/.test(entry.ticket));
+ if(!validRows.length){
+  setStatus('追加できません：保存対象の三連単買い目が0点です。');
+  alert('追加できる三連単の買い目がありません。');
+  return false;
+ }
  try{
   const all=readOddsMemos();
   const existing=Array.isArray(all[memoKey])?all[memoKey]:[];
   const merged=new Map(dedupeOddsMemoRows(existing).map(item=>[normalizeTicketKey(item.ticket),item]));
   validRows.forEach(({item,ticket})=>{
-   const raw=typeof item==='object'?(item.odds??item.odd??item.price):null,odds=raw==null?null:Number(raw),old=merged.get(ticket);
+   const raw=item&&typeof item==='object'?(item.odds??item.odd??item.price):null;
+   const odds=raw==null?null:Number(raw);
+   const old=merged.get(ticket);
    const memoOdds=Number.isFinite(odds)&&odds>0?odds:(old?.odds??null);
    const capturedAt=verifiedMemoOddsTimestamp(ticket,memoOdds);
-   merged.set(ticket,{...old,...(typeof item==='object'?item:{}),ticket,odds:memoOdds,amount:Number(old?.amount)||0,oddsCapturedAt:capturedAt||old?.oddsCapturedAt||null,source:'AI予想'});
+   merged.set(ticket,{
+    ...(old||{}),...(item&&typeof item==='object'?item:{}),ticket,
+    odds:memoOdds,amount:Number(old?.amount)||0,
+    oddsCapturedAt:capturedAt||old?.oddsCapturedAt||null,source:'AI予想'
+   });
   });
   const next=dedupeOddsMemoRows([...merged.values()]);
-  all[memoKey]=next;
-  localStorage.setItem('krestivaOddsMemos',JSON.stringify(all));
-  const stored=JSON.parse(localStorage.getItem('krestivaOddsMemos')||'{}');
-  const saved=Array.isArray(stored[memoKey])?stored[memoKey]:[];
+  const nextAll={...(all&&typeof all==='object'?all:{})};
+  nextAll[memoKey]=next;
+  writeOddsMemos(nextAll);
+  const storedAll=readOddsMemos();
+  const saved=Array.isArray(storedAll[memoKey])?dedupeOddsMemoRows(storedAll[memoKey]):[];
   const savedTickets=new Set(saved.map(item=>normalizeTicketKey(item.ticket)));
-  const missing=validRows.filter(({ticket})=>!savedTickets.has(ticket));
-  renderOddsMemo();
-  setOddsSort(oddsBoardSort);
-  document.getElementById('oddsMemoPanel')?.classList.add('open');
-  const button=document.getElementById('ridesideSelectedMemoButton');
-  if(button)button.textContent=missing.length?'メモ保存を確認できません':'メモへ追加済み（'+validRows.length+'点）';
-  const status=document.getElementById('oddsMemoUpdated')||document.getElementById('oddsStatus');
+  const missing=wanted.filter(ticket=>!savedTickets.has(ticket));
   if(missing.length){
-   if(status)status.textContent='保存エラー：'+missing.length+'点を端末内ストレージで確認できません。空き容量・Safari設定を確認してください。';
-   return;
+   setStatus('保存確認エラー：'+missing.length+'点を保存先から読み戻せません。Safariのサイトデータ・空き容量を確認してください。');
+   alert('買い目メモへの保存を確認できませんでした。画面を更新せず、状態を確認してください。');
+   return false;
   }
+  renderOddsMemo();
+  document.getElementById('oddsMemoPanel')?.classList.add('open');
+  setOddsSort(oddsBoardSort);
+  const button=document.getElementById('ridesideSelectedMemoButton');
+  if(button)button.textContent='メモへ追加済み（'+wanted.length+'点）';
   selectedRideSideTickets.clear();
   updateRideSideSelectionUI();
-  if(status)status.textContent='端末保存確認済み：'+saved.length+'点（今回 '+validRows.length+'点追加）｜'+memoDate+' '+(venueNames[memoVenue]||'競艇場')+' '+memoRace+'R';
+  setStatus('保存確認済み：'+saved.length+'点（今回 '+wanted.length+'点追加）｜'+aiDate+' '+(venueNames[String(aiVenue)]||venueNames[aiVenue]||'競艇場')+' '+aiRace+'R');
+  return true;
  }catch(error){
-  const status=document.getElementById('oddsMemoUpdated')||document.getElementById('oddsStatus');
-  const message='メモ保存に失敗しました：'+(error?.message||String(error));
-  if(status)status.textContent=message;else alert(message);
+  const message='メモ保存エラー：'+(error?.message||String(error));
+  setStatus(message);
+  alert(message);
+  return false;
  }
 }
 function addUnifiedGroupToMemo(groupKey){
