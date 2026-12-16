@@ -4811,6 +4811,9 @@ async function refreshFundOdds(){
  try{
    const response=await fetch('/api/odds/safari-import/'+encodeURIComponent(venueValue)+'/'+encodeURIComponent(raceValue)+'?'+params.toString(),{cache:'no-store'});
    const data=await response.json();
+   // Safari userscript may have POSTed the 120-point snapshot immediately before this read.
+   // Poll persistence again after the import/read request so queued/saving states are observed.
+   refreshFundServerPersistenceStatus(dateKey,venueValue,raceValue);
    const odds=data.all_odds&&typeof data.all_odds==='object'?data.all_odds:(data.odds&&typeof data.odds==='object'?data.odds:{});
    const valid={};
    Object.entries(odds).forEach(([rawTicket,value])=>{
