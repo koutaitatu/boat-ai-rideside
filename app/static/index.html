@@ -3399,6 +3399,12 @@ img,video,canvas,svg{max-width:100%}
 <p style="font-size:12px;color:#526780">※順位はランダム演出です。実際の競艇結果を予測するものではありません。</p></section>
 <section class="card" data-panel="settings" hidden>
 <div class="dashboard-hero"><h2>KRESTIVA AI 設定</h2><p>よく使う予算・オッズ条件を保存できます。この端末のSafariに保存されます。</p></div>
+<section id="krestivaPushSettings" style="margin:18px 0;padding:16px;border:2px solid #315d8c;border-radius:15px;background:#f2f7ff;color:#172b40">
+<h3 style="margin:0 0 8px;color:#17385e;font-size:19px">🔔 プッシュ通知設定</h3>
+<p style="margin:0 0 12px;color:#405875;font-size:13px;line-height:1.65">展示反映後にAIの頭候補が変わったとき、この端末へ通知します。キー更新後は「通知を再登録」を押してください。</p>
+<div id="pushNotificationStatus" role="status" aria-live="polite" style="padding:11px;margin:0 0 12px;border-radius:10px;background:#fff;border:1px solid #c7d6e8;color:#203653;font-size:13px;line-height:1.6">通知状態を確認しています…</div>
+<div style="display:flex;flex-wrap:wrap;gap:8px"><button type="button" id="enablePushNotifications" onclick="enableKrestivaPushNotifications()" style="flex:1;min-width:150px;background:#1d4f91;color:#fff;border:0;border-radius:10px;padding:12px;font-weight:800">🔄 通知を再登録</button><button type="button" id="disablePushNotifications" onclick="disableKrestivaPushNotifications()" style="flex:1;min-width:130px;background:#e8eef6;color:#17385e;border:1px solid #a9bdd6;border-radius:10px;padding:12px;font-weight:800">通知を停止</button></div>
+</section>
 <h3>資金・オッズの基本設定</h3><div class="settings-grid">
 <div class="settings-field"><label for="settingRaceBudget">1レースの基本予算（円）</label><input id="settingRaceBudget" type="number" min="100" step="100" value="5000"></div>
 <div class="settings-field"><label for="settingDailyBudget">1日の予算上限（円）</label><input id="settingDailyBudget" type="number" min="0" step="1000" value="50000"></div>
