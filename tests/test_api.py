@@ -96,6 +96,47 @@ def test_venue_progress_rejects_invalid_venue():
 
 
 
+def test_fund_memo_endpoint_saves_and_reads_race_scoped_tickets(monkeypatch):
+    saved = {}
+
+    def fake_save(memo):
+        saved.update(memo)
+        return True
+
+    def fake_get(date, venue, race):
+        if not saved:
+            return None
+        return {
+            "date": date, "venue": venue, "race": race,
+            "tickets": saved["tickets"], "combinedOdds": saved.get("combinedOdds"),
+            "totalStake": sum(int(item.get("amount") or 0) for item in saved["tickets"]),
+            "updatedAt": "2026-12-16T12:00:00+09:00",
+        }
+
+    monkeypatch.setattr(main_module.provider, "save_fund_memo", fake_save)
+    monkeypatch.setattr(main_module.provider, "get_fund_memo", fake_get)
+    payload = {"tickets": [
+        {"ticket": "1-2-3", "amount": 900, "odds": 5.3},
+        {"ticket": "1-3-2", "amount": 800, "odds": 8.2},
+    ], "combinedOdds": 3.1}
+    response = client.put("/api/funds/memo/20261216/15/11", json=payload)
+    assert response.status_code == 200
+    assert response.json()["saved"] is True
+    assert response.json()["totalStake"] == 1700
+    loaded = client.get("/api/funds/memo/2026-12-16/15/11")
+    assert loaded.status_code == 200
+    assert loaded.json()["found"] is True
+    assert loaded.json()["tickets"] == payload["tickets"]
+
+
+def test_fund_memo_endpoint_rejects_invalid_ticket_amount(monkeypatch):
+    monkeypatch.setattr(main_module.provider, "save_fund_memo", lambda memo: True)
+    response = client.put("/api/funds/memo/20261216/15/11", json={
+        "tickets": [{"ticket": "1-1-2", "amount": 150, "odds": 4.2}]
+    })
+    assert response.status_code == 503
+
+
 def test_fund_record_endpoint_preserves_test_record_type(monkeypatch):
     saved = {}
 
