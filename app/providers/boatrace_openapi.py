@@ -838,6 +838,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         self._racer_stats_cache = {}
         self._official_racer_profile_cache = {}
         self._official_racer_profile_semaphore = asyncio.Semaphore(2)
+        self._scenario_condition_cache = {}
         self._history_fetch_lock = asyncio.Lock()
         self._history_last_fetch = 0.0
         self._history_rate_limited_until = 0.0
@@ -2290,46 +2291,16 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                   "note": "予想保存時点の特徴量で分類。各展開6点×100円の参考シミュレーション。"}
         if not self._db_available:
             return result
+        cache_key = str(race_date or "__all__")
+        cached = self._scenario_condition_cache.get(cache_key)
+        if cached and monotonic() - cached[0] < 90:
+            return cached[1]
         date_filter = "WHERE e.race_date=?" if race_date else ""
         params = [str(race_date)] if race_date else []
         try:
             with self._db_connect() as db:
-                # Backfill scenario-specific composite odds from the latest saved live
-                # snapshot, so existing captures become usable without another scrape.
-                missing_odds = db.execute("""
-                    SELECT p.race_date,p.venue_code,p.race_no,p.scenario_key,p.tickets_json,h.payload_json
-                    FROM race_scenario_predictions p
-                    JOIN race_odds_snapshot_history h
-                      ON h.id=(SELECT h2.id FROM race_odds_snapshot_history h2
-                               WHERE h2.race_date=p.race_date AND h2.venue_code=p.venue_code
-                                 AND h2.race_no=p.race_no AND h2.odds_phase='live'
-                               ORDER BY h2.captured_at DESC,h2.id DESC LIMIT 1)
-                    WHERE p.combined_odds IS NULL
-                """).fetchall()
-                for od_date,od_venue,od_race,od_key,raw_tickets,raw_payload in missing_odds:
-                    try:
-                        payload=json.loads(raw_payload or "{}")
-                        market=payload.get("odds") or payload.get("live_odds") or {}
-                        tickets=json.loads(raw_tickets or "[]")
-                        inverse_sum=0.0
-                        complete=bool(tickets)
-                        for ticket in tickets:
-                            raw_value=market.get(str(ticket)) if isinstance(market,dict) else None
-                            if isinstance(raw_value,dict):
-                                raw_value=raw_value.get("odds") or raw_value.get("value")
-                            value=float(str(raw_value).replace(",","")) if raw_value not in (None,"") else 0.0
-                            if value<=0:
-                                complete=False
-                                break
-                            inverse_sum+=1.0/value
-                        combined=round(1.0/inverse_sum,3) if complete and inverse_sum>0 else None
-                        if combined is not None:
-                            db.execute("""
-                                UPDATE race_scenario_predictions SET combined_odds=?
-                                WHERE race_date=? AND venue_code=? AND race_no=? AND scenario_key=?
-                            """,(combined,od_date,od_venue,od_race,od_key))
-                    except (TypeError,ValueError,ZeroDivisionError,json.JSONDecodeError):
-                        continue
+                # Scenario odds are populated when live snapshots are saved. Never
+                # scan and backfill the full historical odds table during a page read.
                 rows = db.execute(f"""
                     SELECT e.race_date,e.venue_code,e.race_no,e.scenario_key,
                            COALESCE(p.scenario_label,e.scenario_key) AS scenario_label,
@@ -2497,6 +2468,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                             "stake":stake,"payout":paid,"net":paid-stake})
                     result["conditions"].append({"title":"展開の頭候補艇番","value":head_label,"scenarios":scenario_stats})
             result["condition_groups"] = len(result["conditions"])
+            self._scenario_condition_cache[cache_key] = (monotonic(), result)
             return result
         except (sqlite3.Error, TypeError, ValueError) as exc:
             logger.exception("SCENARIO_CONDITION_ANALYSIS_FAILED")
