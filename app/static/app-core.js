@@ -4208,7 +4208,17 @@ async function applySelectedAiTicketsToFunds(){
  const existingByTicket=new Map(existing.map(row=>[row.ticket,row]));
  const merged=[...new Map([...existing.map(row=>[row.ticket,{ticket:row.ticket,odds:row.odds}]),...selectedRows.map(row=>[normalizeTicketKey(row.ticket),row])]).values()];
  if(status)status.textContent='選択 '+selectedRows.length+'点を確認中です。既存の金額は保持します…';
- await importRideSideToFunds(merged);
+ let imported=false;
+ try{
+  imported=await importRideSideToFunds(merged);
+ }catch(error){
+  if(status)status.textContent='反映エラー：'+(error?.message||String(error));
+  return;
+ }
+ if(imported!==true){
+  if(status&&status.textContent.includes('確認中'))status.textContent='反映できませんでした。日付・競艇場・レースと最新オッズの状態を確認してください。既存の金額は変更していません。';
+  return;
+ }
  // The importer creates the verified list; restore amounts already entered by the user.
  const rows=[...document.querySelectorAll('#fundRows .fund-row')];
  rows.forEach(row=>{
@@ -4242,7 +4252,7 @@ async function importRideSideToFunds(unifiedSelection=null){
  const currentRace=Number(document.getElementById('race')?.value||0);
  const currentDate=document.getElementById('raceDate')?.value||'';
  if((aiDateKey&&aiDateKey!==dateKey) || (currentVenue&&currentVenue!==venueValue) || (currentRace&&currentRace!==raceValue) || (currentDate&&currentDate.replaceAll('-','')!==dateKey)){
-   alert('AI予想と資金配分の日付・競艇場・レースが一致していません。AI予想日：'+(aiDate||'不明')+'／資金配分日：'+selectedDate+'。レースタブで同じ日付・場・レースを選び、AI予想を作り直してください。');return;
+   alert('AI予想と資金配分の日付・競艇場・レースが一致していません。AI予想日：'+(aiDate||'不明')+'／資金配分日：'+selectedDate+'。レースタブで同じ日付・場・レースを選び、AI予想を作り直してください。');return false;
  }
  const headsToCheck=Array.isArray(d.heads)&&d.heads.length?d.heads:getHeads();
  if(!headsToCheck.length){alert('予想の頭候補が確認できません。AI予想を作り直してください。');return}
@@ -4250,7 +4260,15 @@ async function importRideSideToFunds(unifiedSelection=null){
    const params=new URLSearchParams({race_date:dateKey});
    headsToCheck.forEach(h=>params.append('heads',String(h)));
    const venuePath=encodeURIComponent(Number(venueValue));
-   const oddsResponse=await fetch('/api/odds/safari-import/'+venuePath+'/'+raceValue+'?'+params.toString(),{cache:'no-store'});
+   const oddsUrl='/api/odds/safari-import/'+venuePath+'/'+raceValue+'?'+params.toString();
+   const oddsController=new AbortController();
+   const oddsTimeout=setTimeout(()=>oddsController.abort(),15000);
+   let oddsResponse;
+   try{
+    oddsResponse=await fetch(oddsUrl,{cache:'no-store',signal:oddsController.signal});
+   }finally{
+    clearTimeout(oddsTimeout);
+   }
    const oddsCheck=await oddsResponse.json();
    const age=Number(oddsCheck.age_seconds);
    const closingSnapshot=oddsCheck.odds_phase==='closing'||oddsCheck.freshness==='closing';
@@ -4264,7 +4282,7 @@ async function importRideSideToFunds(unifiedSelection=null){
      const reason=oddsCheck.warning||oddsCheck.detail||('確認点数 '+completeCount+'/'+expectedCount+'点・経過 '+(Number.isFinite(age)?age+'秒':'不明'));
      const dateDebug='\n指定日：'+(oddsCheck.requested_date||dateKey)+'／サーバー日付：'+(oddsCheck.server_date||'未返却');
      alert('資金配分への反映を停止しました。欠場艇を除いた全有効オッズ、または完全な締切スナップショットが必要です。'+reason+dateDebug+' BOATERSで同じ日付・競艇場・レースのオッズを再取得してください。');
-     return;
+     return false;
    }
    currentOddsFresh=liveFresh;
    fundVerificationMode=!liveFresh&&closingSnapshot;
@@ -4278,7 +4296,7 @@ async function importRideSideToFunds(unifiedSelection=null){
  }catch(oddsCheckError){
    currentOddsFresh=false;currentOddsCapturedAt=null;setOddsCapturedAt(null,'確認失敗');
    alert('サーバーで最新120点を再確認できませんでした。通信状態を確認してBOATERSから再取得してください。'+(oddsCheckError?.message||String(oddsCheckError)));
-   return;
+   return false;
  }
  const priced=normalizeTicketRows(d.priced_candidates),candidates=normalizeTicketRows(d.rideside_candidates);
  const stakeSignal=d.low_odds_stake_signal||{};
@@ -4334,6 +4352,7 @@ async function importRideSideToFunds(unifiedSelection=null){
  fundAutoTorigamiPending=true;
  runAutoFundTorigami();
  if(selectedUnified)switchMainTab('funds');
+ return true;
 }
 function importOddsMemoToFunds(options={}){
  const silent=Boolean(options&&options.silent);
