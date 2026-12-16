@@ -533,7 +533,7 @@ def _get_web_push_config():
     private_key = os.getenv("VAPID_PRIVATE_KEY", "").strip()
     if not public_key or not private_key:
         return public_key, private_key
-    private_key = private_key.replace("\\\\n", "\\n")
+    private_key = private_key.replace("\\\\n", "\\n").replace("\\n", "\n")
     if "BEGIN" in private_key and "PRIVATE KEY" in private_key:
         return public_key, private_key
 
@@ -587,7 +587,11 @@ def _delete_web_push_subscription(endpoint):
 
 
 async def _send_web_push_notification(payload):
-    public_key, private_key = _get_web_push_config()
+    try:
+        public_key, private_key = _get_web_push_config()
+    except Exception as exc:
+        logger.warning("WEB_PUSH_CONFIG_INVALID error=%s: %s", type(exc).__name__, str(exc)[:180])
+        return
     if not public_key or not private_key or not provider._db_available:
         return
     try:
