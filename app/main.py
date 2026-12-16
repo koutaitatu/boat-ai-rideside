@@ -2946,6 +2946,11 @@ async def _persist_safari_odds_in_background(race_date, venue, race_no, snapshot
         "completed_at": datetime.now(ZoneInfo("Asia/Tokyo")).isoformat(timespec="seconds"),
         "error": None if outcomes.get("snapshot", False) and (not save_history or outcomes.get("history", False)) else "DBへの保存処理の一部が失敗しました。",
     })
+    logger.info(
+        "SAFARI_ODDS_PERSISTENCE_COMPLETE date=%s venue=%s race=%s status=%s odds=%s snapshot=%s history=%s watch=%s",
+        race_date, venue, race_no, status["status"], status["odds_count"],
+        status["snapshot_saved"], status["history_saved"], status["watch_registered"],
+    )
 
 
 def _compare_apify_odds_with_saved_prediction(race_date, venue, race_no, odds):
@@ -4991,6 +4996,33 @@ def get_safari_imported_odds(
         snapshot = None
     persisted = provider.get_odds_snapshot(selected_date, stadium_no, race_no) if not snapshot else None
     selected_snapshot = snapshot or persisted or {}
+    # Expose DB persistence separately from the in-memory Safari receipt.
+    persistence_status = safari_odds_persistence_status.get(key)
+    if persistence_status:
+        persistence_status = dict(persistence_status)
+    elif persisted:
+        persisted_odds = persisted.get("closing_odds") or persisted.get("live_odds") or persisted.get("odds") or {}
+        persistence_status = {
+            "status": "saved", "snapshot_saved": True, "history_saved": None,
+            "watch_registered": False, "odds_count": len(persisted_odds),
+            "received_at": persisted.get("fetched_at") or persisted.get("persisted_at"),
+            "phase": persisted.get("odds_phase") or "live",
+            "note": "DBに保存済みのスナップショットを確認しました。",
+        }
+    elif snapshot:
+        persistence_status = {
+            "status": "received_in_memory", "snapshot_saved": False,
+            "history_saved": False, "watch_registered": False,
+            "odds_count": len(snapshot.get("odds") or snapshot.get("live_odds") or {}),
+            "received_at": snapshot.get("fetched_at"),
+            "phase": snapshot.get("odds_phase") or "live",
+            "note": "サーバー受信済みですが、DB保存はまだ確認できていません。",
+        }
+    else:
+        persistence_status = {
+            "status": "not_received", "snapshot_saved": False,
+            "history_saved": False, "watch_registered": False, "odds_count": 0,
+        }
     closing_odds = selected_snapshot.get("closing_odds") or (
         selected_snapshot.get("odds", {}) if selected_snapshot.get("odds_phase") == "closing" else {}
     )
@@ -5015,6 +5047,7 @@ def get_safari_imported_odds(
         return {"available": False, "source": "Safari連携", "odds": {},
                 "live_fetched_at": selected_snapshot.get("live_fetched_at"),
                 "closing_fetched_at": selected_snapshot.get("closing_fetched_at"),
+                "persistence_status": persistence_status,
                 "requested_date": selected_date, "server_date": today}
     # For live odds, freshness must use BOATERS' update timestamp, not local receipt time.
     source_timestamp = (
@@ -5078,6 +5111,7 @@ def get_safari_imported_odds(
         "race_odds_time_kind": selected_snapshot.get("race_odds_time_kind") or ("closing" if odds_phase == "closing" else ("provider" if selected_snapshot.get("race_odds_at") else "captured")),
         "odds_phase": odds_phase,
         "source": str((snapshot or persisted or {}).get("source") or "Safari連携（取得元未記録）"),
+        "persistence_status": persistence_status,
         "candidate_count": len(candidates),
         "official_total_count": 120,
         "scratched_boats": scratched_boats,
