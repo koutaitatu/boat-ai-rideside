@@ -679,13 +679,15 @@ async def fetch_candidate_trifecta_odds(
     else:
         official_error = "クラウドサーバーから公式サイトへの直接取得は行わず、公開スナップショットとSafari連携を使用します"
 
-    # BoatraceCSV's legacy GitHub Pages HTTP feed was discontinued in 2026-11.
-    # Do not spend request time on that retired endpoint; use maintained public feeds only.
+    # BoatraceCSV continues to publish realtime odds under data/previews/od3.
+    # Its documented CSV snapshot is refreshed around every five minutes, making
+    # it the preferred server-side fallback for T-5 captures.
     fallback_diagnostics = [
         f"BOATERS 3連単: {item.get('status')} {item.get('detail', '')}"
         for item in boaters_diagnostics
     ]
     fallback_sources = [
+        ("BoatraceCSV realtime od3（約5分更新）", _fetch_boatracecsv_odds),
         ("Boatrace Open API（約10分更新）", _fetch_boatrace_open_api_odds),
         ("公開ミラー（配信元の定期更新）", _fetch_published_odds),
     ]
