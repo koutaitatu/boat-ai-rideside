@@ -7326,6 +7326,12 @@ async def finished_race_results_import_status():
     return provider._finished_results_import_status
 
 
+def _import_saved_payout_date_in_worker(date_key):
+    """Run one date's async result import on an isolated worker thread/event loop."""
+    worker_provider = BoatRaceOpenAPIProvider()
+    return asyncio.run(worker_provider.import_finished_results(date_key))
+
+
 async def _run_saved_payout_backfill():
     """Refresh published results and trifecta payouts for every recent saved-prediction date."""
     global _saved_payout_backfill_status
@@ -7346,7 +7352,10 @@ async def _run_saved_payout_backfill():
             ).fetchall()
         dates = [str(row[0]) for row in date_rows if row and re.fullmatch(r"\d{8}", str(row[0] or ""))]
         status.update({"dates_total": len(dates), "dates_done": 0})
-        semaphore = asyncio.Semaphore(3)
+        # This service runs with a small memory/CPU budget. Process one date
+        # at a time and move the full import (including JSON parsing and DB work)
+        # off the web event loop so status/health endpoints remain responsive.
+        semaphore = asyncio.Semaphore(1)
         active_dates = set()
 
         async def process_date(date_key):
@@ -7354,7 +7363,9 @@ async def _run_saved_payout_backfill():
                 active_dates.add(date_key)
                 status["current_date"] = ", ".join(sorted(active_dates))
                 try:
-                    summary = await provider.import_finished_results(date_key)
+                    summary = await asyncio.to_thread(
+                        _import_saved_payout_date_in_worker, date_key
+                    )
                     status["saved_races"] += int(summary.get("saved_races") or 0)
                     status["evaluated_predictions"] += int(summary.get("evaluated_predictions") or 0)
                     status["last_date_result"] = {
