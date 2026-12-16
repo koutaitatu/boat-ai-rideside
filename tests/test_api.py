@@ -296,3 +296,25 @@ def test_boaters_escape_adjustment_is_disabled_when_data_is_missing():
     assert metadata["score_adjustment"] == 0.0
     assert adjusted[0]["score"] == 0.50
     assert "補正なし" in metadata["note"]
+
+
+def test_scenario_analysis_date_filter_accepts_yyyymmdd(monkeypatch):
+    calls = {}
+
+    def fake_conditions(race_date=None):
+        calls["conditions"] = race_date
+        return {"enabled": True, "date": race_date, "conditions": []}
+
+    def fake_pending(race_date=None, limit=100):
+        calls["pending"] = race_date
+        return {"enabled": True, "races": []}
+
+    monkeypatch.setattr(main_module.provider, "get_scenario_condition_analysis", fake_conditions)
+    monkeypatch.setattr(main_module.provider, "get_pending_scenario_races", fake_pending)
+
+    conditions = client.get("/api/scenario-evaluation/conditions?date=20261216")
+    pending = client.get("/api/scenario-evaluation/pending?date=20261216")
+
+    assert conditions.status_code == 200
+    assert pending.status_code == 200
+    assert calls == {"conditions": "20261216", "pending": "20261216"}
