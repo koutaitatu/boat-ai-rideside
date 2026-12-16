@@ -2713,7 +2713,48 @@ function currentOddsRaceLabel(){
  const dateText=date.length===8?date.slice(0,4)+'/'+date.slice(4,6)+'/'+date.slice(6,8):date;
  return dateText+'｜'+(venueNames[venue]||('場コード'+venue))+' '+race+'R';
 }
-function readOddsMemos(){try{return JSON.parse(localStorage.getItem('krestivaOddsMemos')||'{}')}catch(_){return {}}}
+function readOddsMemos(){
+ const all={};
+ try{Object.assign(all,JSON.parse(localStorage.getItem('krestivaOddsMemos')||'{}')||{})}catch(_){}
+ // Race-scoped compact records take precedence over the legacy all-races blob.
+ try{
+  for(let i=0;i<localStorage.length;i++){
+   const key=localStorage.key(i);
+   if(!key||!key.startsWith('krestivaOddsMemoRace:'))continue;
+   const raceKey=key.slice('krestivaOddsMemoRace:'.length);
+   try{all[raceKey]=JSON.parse(localStorage.getItem(key)||'[]')}catch(_){}
+  }
+ }catch(_){}
+ try{
+  for(let i=0;i<sessionStorage.length;i++){
+   const key=sessionStorage.key(i);
+   if(!key||!key.startsWith('krestivaOddsMemoRace:'))continue;
+   const raceKey=key.slice('krestivaOddsMemoRace:'.length);
+   if(!Array.isArray(all[raceKey]))try{all[raceKey]=JSON.parse(sessionStorage.getItem(key)||'[]')}catch(_){}
+  }
+ }catch(_){}
+ return all;
+}
+function writeOddsMemoRace(raceKey,rows){
+ const compact=dedupeOddsMemoRows(rows).map(item=>({
+  ticket:ticketText(item),odds:Number.isFinite(Number(item?.odds))&&Number(item.odds)>0?Number(item.odds):null,
+  amount:Math.max(0,Number(item?.amount)||0),source:String(item?.source||'買い目メモ'),
+  oddsCapturedAt:item?.oddsCapturedAt||null
+ }));
+ const storageKey='krestivaOddsMemoRace:'+raceKey;
+ const payload=JSON.stringify(compact);
+ try{
+  localStorage.setItem(storageKey,payload);
+  return {ok:true,temporary:false,count:compact.length};
+ }catch(localError){
+  try{
+   sessionStorage.setItem(storageKey,payload);
+   return {ok:true,temporary:true,count:compact.length,warning:'端末の保存容量が不足したため、このタブを開いている間だけ一時保存しました。'};
+  }catch(sessionError){
+   throw new Error('端末の保存容量不足で保存できません（localStorage: '+(localError?.name||'error')+' / sessionStorage: '+(sessionError?.name||'error')+'）。Safariのサイトデータ容量を確認してください。');
+  }
+ }
+}
 function dedupeOddsMemoRows(rows){
  const unique=new Map();
  (Array.isArray(rows)?rows:[]).forEach(item=>{
@@ -3151,9 +3192,7 @@ function addAiPredictionToMemo(data,selectedTickets=null){
    });
   });
   const next=dedupeOddsMemoRows([...merged.values()]);
-  const nextAll={...(all&&typeof all==='object'?all:{})};
-  nextAll[memoKey]=next;
-  writeOddsMemos(nextAll);
+  const storageResult=writeOddsMemoRace(memoKey,next);
   const storedAll=readOddsMemos();
   const saved=Array.isArray(storedAll[memoKey])?dedupeOddsMemoRows(storedAll[memoKey]):[];
   const savedTickets=new Set(saved.map(item=>normalizeTicketKey(item.ticket)));
@@ -3170,7 +3209,7 @@ function addAiPredictionToMemo(data,selectedTickets=null){
   if(button)button.textContent='メモへ追加済み（'+wanted.length+'点）';
   selectedRideSideTickets.clear();
   updateRideSideSelectionUI();
-  setStatus('保存確認済み：'+saved.length+'点（今回 '+wanted.length+'点追加）｜'+aiDate+' '+(venueNames[String(aiVenue)]||venueNames[aiVenue]||'競艇場')+' '+aiRace+'R');
+  setStatus((storageResult.warning?'一時保存確認済み：':'保存確認済み：')+saved.length+'点（今回 '+wanted.length+'点追加）｜'+aiDate+' '+(venueNames[String(aiVenue)]||venueNames[aiVenue]||'競艇場')+' '+aiRace+'R'+(storageResult.warning?'｜'+storageResult.warning:''));
   return true;
  }catch(error){
   const message='メモ保存エラー：'+(error?.message||String(error));
