@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>KRESTIVA AI｜条件別分析（簡易）</title>
+<style>
+:root{color-scheme:dark;--bg:#0b1422;--card:#14243a;--line:#304660;--muted:#a9bad0;--text:#f2f6fc;--gold:#f0d18a;--blue:#82baff}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px -apple-system,BlinkMacSystemFont,"Hiragino Kaku Gothic ProN",Meiryo,sans-serif}
+main{max-width:900px;margin:auto;padding:18px 13px 40px}.top{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+h1{font-size:21px;margin:4px 0 8px}.sub{color:var(--muted);font-size:13px;margin:0 0 16px}
+.controls{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:14px 0}
+input,button{min-height:44px;border-radius:10px;border:1px solid var(--line);padding:9px 12px;font:inherit}
+input{background:#0d1b2d;color:var(--text)}button{background:#24518a;color:white;font-weight:800}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin:13px 0}
+.kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.kpi{background:#0d1b2d;border-radius:10px;padding:10px}.kpi small{display:block;color:var(--muted);font-size:11px}.kpi strong{display:block;font-size:19px;margin-top:4px}
+h2{font-size:17px;margin:0 0 10px;color:var(--gold)}h3{font-size:14px;margin:16px 0 7px;color:#dce9f8}
+.table-wrap{overflow-x:auto}table{width:100%;border-collapse:collapse;min-width:560px;font-size:13px}th,td{padding:9px 7px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}th{color:var(--muted);font-weight:700}th:first-child,td:first-child{text-align:left;white-space:normal}
+.good{color:#8ee0ae;font-weight:800}.bad{color:#ff9b9b}.muted{color:var(--muted)}.condition{white-space:normal;min-width:180px;max-width:360px;text-align:left;line-height:1.45}
+.note{font-size:12px;color:var(--muted);line-height:1.6}.status{padding:12px;background:#0d1b2d;border-radius:10px;color:var(--muted)}
+@media(max-width:520px){main{padding:14px 10px 30px}.kpis{grid-template-columns:repeat(3,minmax(0,1fr))}.kpi strong{font-size:16px}.card{padding:11px}h1{font-size:19px}}
+</style>
+</head>
+<body><main>
+<div class="top"><div><h1>KRESTIVA AI｜条件別分析</h1><p class="sub">長いJSONを表に変換した簡易表示。データの読み取り専用です。</p></div></div>
+<div class="controls"><label for="date">対象日</label><input id="date" type="date" value="2026-12-16"><button id="load">分析を表示</button></div>
+<div id="status" class="status">12月16日の条件別データを読み込みます。</div>
+<section class="card"><h2>データ概要</h2><div id="kpis" class="kpis"></div><p id="coverage" class="note"></p></section>
+<section class="card"><h2>1着候補の艇番別</h2><p class="note">艇番ごとに展開別の対象数・的中数・的中率・回収率・損益を表示。</p><div id="boats"></div></section>
+<section class="card"><h2>複合条件別</h2><p class="note">展示・ST・合成オッズなど、条件の組み合わせごとの成績。</p><div id="complex"></div></section>
+<p class="note">注意：対象数が少ない条件の高回収率は、少数の高配当的中に左右されます。これだけで本番AIの設定を変更しないでください。</p>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const method={escape:"逃げ",sashi:"差し",makuri:"まくり",makuri_sashi:"まくり差し"};
+const num=v=>Number.isFinite(Number(v))?Number(v):0;
+const fmt=v=>Math.round(num(v)).toLocaleString("ja-JP");
+const pct=v=>Number.isFinite(Number(v))?num(v).toFixed(1)+"%":"—";
+const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+function table(rows,firstLabel){
+ if(!rows.length)return '<p class="muted">該当データなし</p>';
+ return '<div class="table-wrap"><table><thead><tr><th>'+firstLabel+'</th><th>対象</th><th>的中</th><th>的中率</th><th>回収率</th><th>損益</th></tr></thead><tbody>'+
+ rows.map(r=>'<tr><td>'+esc(r.label)+'</td><td>'+fmt(r.races)+'</td><td>'+fmt(r.hits)+'</td><td>'+pct(r.hit_rate)+'</td><td class="'+(num(r.roi)>=100?'good':'bad')+'">'+pct(r.roi)+'</td><td class="'+(num(r.net)>=0?'good':'bad')+'">'+(num(r.net)>0?'+':'')+fmt(r.net)+'円</td></tr>').join('')+
+ '</tbody></table></div>';
+}
+function render(d){
+ const boatGroups=Array.isArray(d.conditions)?d.conditions:[];
+ const total=d.races_with_evidence??d.evaluated_races??"—";
+ $("kpis").innerHTML='<div class="kpi"><small>評価対象</small><strong>'+esc(total)+'</strong></div><div class="kpi"><small>評価行数</small><strong>'+esc(d.evaluation_rows??"—")+'</strong></div><div class="kpi"><small>条件グループ</small><strong>'+boatGroups.length+'</strong></div>';
+ const fc=d.feature_coverage||{};
+ $("coverage").textContent="データカバー率："+Object.entries(fc).map(([k,v])=>k+" "+v+"件").join(" ／ ");
+ $("boats").innerHTML=boatGroups.map(g=>{
+  const lane=(String(g.value||"").match(/[1-6]号艇/)||[])[0]||g.value||g.title||"艇番不明";
+  const rows=(g.scenarios||[]).map(x=>({label:method[x.key]||x.label||x.key,races:x.races,hits:x.hits,hit_rate:x.hit_rate,roi:x.roi,net:x.net}));
+  return '<h3>'+esc(lane)+'</h3>'+table(rows,"展開");
+ }).join('')||'<p class="muted">艇番別データなし</p>';
+ const sites=Array.isArray(d.scenario_site_conditions)?d.scenario_site_conditions:[];
+ $("complex").innerHTML=sites.map(g=>{
+  const rows=[{label:method[g.key]||g.label||g.key,races:g.races,hits:g.hits,hit_rate:g.hit_rate,roi:g.roi,net:g.net}];
+  return '<h3 class="condition">'+esc(g.condition||"条件")+'</h3>'+table(rows,"展開");
+ }).join('')||'<p class="muted">複合条件データなし</p>';
+ $("status").textContent="読み込み完了｜"+(d.date||"日付不明")+"｜艇番別 "+boatGroups.length+"グループ｜複合条件 "+sites.length+"件";
+}
+async function load(){
+ const raw=$("date").value.replaceAll("-","");
+ if(!/^\\d{8}$/.test(raw)){ $("status").textContent="日付を選択してください。";return; }
+ $("status").textContent="条件別データを読み込み中…";
+ $("load").disabled=true;
+ try{
+  const res=await fetch("/api/scenario-evaluation/conditions?date="+raw,{cache:"no-store"});
+  const data=await res.json();if(!res.ok)throw new Error(data.detail||"HTTP "+res.status);
+  render(data);
+ }catch(e){$("status").textContent="取得できませんでした："+e.message;}
+ finally{$("load").disabled=false;}
+}
+$("load").addEventListener("click",load);
+load();
+</script></body></html>
