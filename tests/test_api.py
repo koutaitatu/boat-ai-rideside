@@ -134,7 +134,7 @@ def test_fund_memo_endpoint_rejects_invalid_ticket_amount(monkeypatch):
     response = client.put("/api/funds/memo/20261216/15/11", json={
         "tickets": [{"ticket": "1-1-2", "amount": 150, "odds": 4.2}]
     })
-    assert response.status_code == 503
+    assert response.status_code == 422
 
 
 def test_fund_record_endpoint_preserves_test_record_type(monkeypatch):
