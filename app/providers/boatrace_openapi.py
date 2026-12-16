@@ -4609,37 +4609,85 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
 
 
     async def _load_results_payload(self, race_date: str):
-        """Load one daily results feed, deduplicating same-date requests only."""
+        """Load a daily results feed and retain diagnostics for empty or failed responses."""
         cached = self._results_payload_cache.get(race_date)
         if cached and monotonic() - cached["loaded_at"] < 1800:
+            self._results_payload_diagnostics = getattr(self, "_results_payload_diagnostics", {})
+            self._results_payload_diagnostics[race_date] = cached.get("diagnostics", {})
             return cached["payload"]
 
         lock = self._results_payload_locks.setdefault(race_date, asyncio.Lock())
         async with lock:
             cached = self._results_payload_cache.get(race_date)
             if cached and monotonic() - cached["loaded_at"] < 1800:
+                self._results_payload_diagnostics = getattr(self, "_results_payload_diagnostics", {})
+                self._results_payload_diagnostics[race_date] = cached.get("diagnostics", {})
                 return cached["payload"]
 
-            url = f"https://boatraceopenapi.github.io/api/v1/{race_date[:4]}/{race_date}.json"
+            url = f"{BASE_URL}/{race_date[:4]}/{race_date}.json"
+            payload = {"programs": {"stadiums": {}}}
+            diagnostics = {
+                "date": race_date, "url": url, "http_status": None,
+                "stadiums_count": 0, "races_count": 0, "results_count": 0,
+                "state": "fetching", "error": None,
+                "checked_at": datetime.now(ZoneInfo("Asia/Tokyo")).isoformat(),
+            }
             try:
                 async with httpx.AsyncClient(timeout=self.timeout, follow_redirects=True) as client:
                     response = await client.get(url)
+                    diagnostics["http_status"] = response.status_code
                     if response.status_code == 404:
-                        payload = {"programs": {"stadiums": {}}}
+                        diagnostics["state"] = "not_published_or_not_found"
                     else:
                         response.raise_for_status()
-                        payload = response.json()
-                if not isinstance(payload, dict) or not isinstance(
-                    (payload.get("programs") or {}).get("stadiums"), dict
-                ):
-                    payload = {"programs": {"stadiums": {}}}
-            except (httpx.HTTPError, ValueError):
-                payload = {"programs": {"stadiums": {}}}
+                        data = response.json()
+                        stadiums = ((data.get("programs") or {}).get("stadiums")
+                                    if isinstance(data, dict) else None)
+                        if not isinstance(stadiums, dict):
+                            diagnostics["state"] = "invalid_json_structure"
+                            diagnostics["error"] = "programs.stadiums が辞書形式ではありません"
+                        else:
+                            payload = data
+                            diagnostics["stadiums_count"] = len(stadiums)
+                            diagnostics["races_count"] = sum(
+                                len((stadium or {}).get("races") or {})
+                                for stadium in stadiums.values() if isinstance(stadium, dict)
+                            )
+                            diagnostics["results_count"] = sum(
+                                1 for stadium in stadiums.values() if isinstance(stadium, dict)
+                                for race in ((stadium.get("races") or {}).values())
+                                if isinstance(race, dict) and isinstance(race.get("result"), dict)
+                                and bool(race.get("result"))
+                            )
+                            diagnostics["state"] = "ok" if diagnostics["results_count"] else "empty_results"
+            except httpx.HTTPStatusError as exc:
+                diagnostics["state"] = "http_error"
+                diagnostics["error"] = f"HTTP {exc.response.status_code}"
+                logger.warning("RESULT_FEED_FETCH_FAILED date=%s status=%s url=%s",
+                               race_date, exc.response.status_code, url)
+            except httpx.HTTPError as exc:
+                diagnostics["state"] = "network_error"
+                diagnostics["error"] = f"{type(exc).__name__}: {str(exc)[:220]}"
+                logger.warning("RESULT_FEED_FETCH_FAILED date=%s error=%s url=%s",
+                               race_date, diagnostics["error"], url)
+            except (ValueError, TypeError) as exc:
+                diagnostics["state"] = "json_error"
+                diagnostics["error"] = f"{type(exc).__name__}: {str(exc)[:220]}"
+                logger.warning("RESULT_FEED_PARSE_FAILED date=%s error=%s url=%s",
+                               race_date, diagnostics["error"], url)
 
+            if diagnostics["state"] != "ok":
+                logger.warning(
+                    "RESULT_FEED_DIAGNOSTIC date=%s state=%s http=%s stadiums=%s races=%s results=%s error=%s",
+                    race_date, diagnostics["state"], diagnostics["http_status"],
+                    diagnostics["stadiums_count"], diagnostics["races_count"],
+                    diagnostics["results_count"], diagnostics["error"],
+                )
+            self._results_payload_diagnostics = getattr(self, "_results_payload_diagnostics", {})
+            self._results_payload_diagnostics[race_date] = diagnostics
             self._results_payload_cache[race_date] = {
-                "payload": payload, "loaded_at": monotonic()
+                "payload": payload, "loaded_at": monotonic(), "diagnostics": diagnostics
             }
-            # Keep the small per-date lock map bounded to the recent working set.
             if len(self._results_payload_locks) > 45:
                 for old_date in list(self._results_payload_locks):
                     if old_date not in self._results_payload_cache:
@@ -4679,7 +4727,13 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         self._finished_results_import_status = {"running": True, "percent": 5, "stage": "結果データ取得", "message": "公開結果データを取得中…", "result": None, "error": None}
         payload = await self._load_results_payload(target)
         stadiums = ((payload.get("programs") or {}).get("stadiums") or {})
-        self._finished_results_import_status.update({"percent": 20, "stage": "結果を解析", "message": "全競艇場の結果を確認中…"})
+        feed_diagnostics = getattr(self, "_results_payload_diagnostics", {}).get(target, {})
+        self._finished_results_import_status.update({
+            "feed_diagnostics": feed_diagnostics,
+            "feed_stadiums": len(stadiums),
+            "percent": 20, "stage": "結果を解析",
+            "message": "全競艇場の結果を確認中…"
+        })
         saved = evaluated = skipped = 0
         venue_counts = {}
         settlements = []
@@ -4755,7 +4809,12 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                             "trifecta": trifecta,
                         })
 
-        self._finished_results_import_status.update({"percent": 85, "stage": "データベース保存", "message": "結果・予想検証をまとめて保存中…"})
+        self._finished_results_import_status.update({
+            "feed_result_count": saved, "prediction_count": len(predictions),
+            "evaluation_count": len(evaluation_rows), "skipped_count": skipped,
+            "percent": 85, "stage": "データベース保存",
+            "message": "結果・予想検証をまとめて保存中…"
+        })
         # Persist all published results and their prediction evaluations in a
         # small number of DB operations instead of opening a connection per race.
         try:
