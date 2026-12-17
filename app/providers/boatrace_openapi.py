@@ -2993,6 +2993,44 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             result["error"] = "購入・払戻実績の集計に失敗しました"
         return result
 
+    def get_fund_record_details(self, limit=100):
+        """Return read-only details for explicitly saved purchase records."""
+        result = {"enabled": bool(self._db_available), "records": [], "count": 0}
+        if not self._db_available:
+            return result
+        try:
+            limit = max(1, min(int(limit or 100), 500))
+            with self._db_connect() as db:
+                rows = db.execute("""
+                    SELECT record_key,race_date,venue_code,race_no,stake,payout,odds,
+                           heads_json,tickets_json,actual_order_json,settlement_source,
+                           settled,record_type,updated_at
+                    FROM fund_records
+                    ORDER BY race_date DESC, venue_code, race_no DESC
+                    LIMIT ?
+                """, (limit,)).fetchall()
+            for row in rows:
+                def _json_list(value):
+                    try:
+                        parsed = json.loads(value or "[]")
+                        return parsed if isinstance(parsed, list) else []
+                    except (TypeError, ValueError):
+                        return []
+                result["records"].append({
+                    "record_key": row[0], "date": row[1], "venue": row[2],
+                    "race": int(row[3]), "stake": int(row[4] or 0),
+                    "payout": int(row[5] or 0), "odds": row[6],
+                    "heads": _json_list(row[7]), "tickets": _json_list(row[8]),
+                    "actual_order": _json_list(row[9]), "settlement_source": row[10],
+                    "settled": bool(row[11]), "record_type": row[12] or "real",
+                    "updated_at": row[13],
+                })
+            result["count"] = len(result["records"])
+        except (sqlite3.Error, TypeError, ValueError):
+            result["enabled"] = False
+            result["error"] = "購入記録の詳細取得に失敗しました"
+        return result
+
     @staticmethod
     def _extract_actual_order(data):
         """Extract finish order from v1 result racers, with trifecta payout fallback."""
