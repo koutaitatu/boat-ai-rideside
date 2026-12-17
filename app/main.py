@@ -362,12 +362,12 @@ def _backfill_virtual_allocation_from_saved_prediction(race_date, venue_no, race
 
 async def _backfill_saved_prediction_allocations_once():
     """Bounded startup sweep for older automatic predictions missing virtual memos."""
-    logger.info("VIRTUAL_ALLOCATION_SWEEP_STARTED db_available=%s", bool(getattr(provider, "_db_available", False)))
+    logger.warning("VIRTUAL_ALLOCATION_SWEEP_STARTED db_available=%s", bool(getattr(provider, "_db_available", False)))
     auto_prediction_status["virtual_allocation_sweep"] = {
         "state": "running", "started_at": datetime.now(_AUTO_TZ).isoformat(timespec="seconds")
     }
     if not getattr(provider, "_db_available", False):
-        logger.warning("VIRTUAL_ALLOCATION_SWEEP_SKIPPED database_unavailable")
+        logger.error("VIRTUAL_ALLOCATION_SWEEP_SKIPPED database_unavailable")
         return
     try:
         def load_candidates():
@@ -390,7 +390,7 @@ async def _backfill_saved_prediction_allocations_once():
                 str(row[0]), int(row[1]), int(row[2])
             )
             counts[state] = counts.get(state, 0) + 1
-        logger.info(
+        logger.warning(
             "VIRTUAL_ALLOCATION_SWEEP_FINISHED scanned=%s counts=%s",
             len(candidates), json.dumps(counts, ensure_ascii=False, sort_keys=True)
         )
@@ -737,7 +737,7 @@ async def start_auto_prediction_worker():
         _runtime_monitor_task = asyncio.create_task(_runtime_event_loop_monitor())
     # Never block ASGI startup on a synchronous database read or history import.
     asyncio.create_task(_resume_official_k_import_in_background())
-    logger.info("VIRTUAL_ALLOCATION_SWEEP_SCHEDULED")
+    logger.warning("VIRTUAL_ALLOCATION_SWEEP_SCHEDULED")
     asyncio.create_task(_backfill_saved_prediction_allocations_once())
     if _auto_prediction_task is None or _auto_prediction_task.done():
         logger.info("AUTO_PREDICTION_WORKER_SCHEDULED")
