@@ -6261,7 +6261,7 @@ def _run_course_shadow_compare_job(job_id: str, race_date: str):
 @app.post("/api/history/course-shadow/compare/start", status_code=202)
 def start_course_shadow_compare(
     background_tasks: BackgroundTasks,
-    race_date: str = Query(..., pattern=r"^\\d{8}$"),
+    race_date: str = Query(..., pattern=r"^\d{8}$"),
 ):
     try:
         datetime.strptime(race_date, "%Y%m%d")
@@ -6323,7 +6323,7 @@ def course_shadow_compare_job_status(job_id: str):
 
 @app.get("/api/history/course-shadow/compare")
 def course_shadow_compare(
-    race_date: str | None = Query(default=None, pattern=r"^\\d{8}$"),
+    race_date: str | None = Query(default=None, pattern=r"^\d{8}$"),
 ):
     # Backward-compatible synchronous endpoint; the app UI uses the background job API.
     return _compute_course_shadow_compare(race_date)
