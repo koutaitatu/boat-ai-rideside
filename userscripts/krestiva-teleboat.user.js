@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         KRESTIVA AI - テレボート入力補助
 // @namespace    https://boat-ai-rideside.onrender.com/
-// @version      0.2.2
+// @version      0.2.3
 // @description  KRESTIVA AIの3連単買い目をテレボート入力欄へ1点ずつセットする補助ツール。ベットリスト追加・投票確定は手動。
 // @match        https://spweb.brtb.jp/*
 // @run-at       document-idle
@@ -141,48 +141,30 @@
 
   function findLaneControl(cell, lane) {
     if (!cell) return null;
-    const exact = [cell, ...$$('*', cell)].filter(el =>
-      visible(el) && norm(el.innerText || el.value || el.textContent) === String(lane)
-    );
-    if (!exact.length) return null;
-    // Prefer the nearest semantic/clickable control around the exact lane label.
-    const ranked = [];
-    for (const label of exact) {
-      for (let node = label; node && node !== cell; node = node.parentElement) {
-        const role = (node.getAttribute('role') || '').toLowerCase();
-        const clickable = /^(BUTTON|A|INPUT)$/.test(node.tagName) ||
-          role === 'button' || node.hasAttribute('onclick') ||
-          node.getAttribute('tabindex') === '0';
-        let depth = 0;
-        for (let p = node; p && p !== cell; p = p.parentElement) depth++;
-        ranked.push({node, clickable, depth});
-      }
-    }
-    ranked.sort((x,y) => Number(y.clickable)-Number(x.clickable) || y.depth-x.depth);
-    return ranked[0]?.node || exact[0];
+    // Teleboat's actual controls are checkbox inputs (e.g. name=bet1, id=bet1-1).
+    const checkbox = $$('input[type="checkbox"]', cell).find(el => visible(el));
+    if (checkbox) return checkbox;
+    const label = $$('label', cell).find(el => visible(el) && norm(el.innerText) === String(lane));
+    return label || null;
   }
 
   function isSelectedControl(el, boundary) {
-    // Inspect wrappers only up to this cell; do not mistake page-level blue elements.
+    if (!el) return false;
+    if (el.matches && el.matches('input[type="checkbox"]')) return el.checked === true;
+    const checkbox = el.querySelector && el.querySelector('input[type="checkbox"]');
+    if (checkbox) return checkbox.checked === true;
     for (let node = el; node; node = node.parentElement) {
+      if (node.matches && node.matches('input[type="checkbox"]') && node.checked) return true;
       if (visible(node)) {
-        const aria = node.getAttribute('aria-pressed') || node.getAttribute('aria-selected') ||
-          node.getAttribute('data-selected');
+        const aria = node.getAttribute('aria-pressed') || node.getAttribute('aria-selected') || node.getAttribute('data-selected');
         if (aria === 'true' || aria === '1') return true;
         const cls = typeof node.className === 'string' ? node.className : '';
         if (/(^|[\s_-])(selected|active|checked|on)([\s_-]|$)/i.test(cls)) return true;
-        const bg = getComputedStyle(node).backgroundColor;
-        const m = bg.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/i);
-        if (m) {
-          const [r,g,b] = m.slice(1).map(Number);
-          if (b >= 145 && b > r * 1.15 && g >= 65 && r >= 20) return true;
-        }
       }
       if (node === boundary) break;
     }
     return false;
   }
-
   function setNativeValue(input, value) {
     const proto = input instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
     const setter = Object.getOwnPropertyDescriptor(proto, 'value')?.set;
@@ -240,7 +222,7 @@
 
       // Never toggle an already-selected button: only click if it is not blue/selected.
       if (!isSelectedControl(control, cell)) control.click();
-      await new Promise(resolve => setTimeout(resolve, 350));
+      await new Promise(resolve => setTimeout(resolve, 250));
       if (!isSelectedControl(control, cell)) {
         return status(`${col+1}着の${lane}号艇が選択色になったことを確認できません。誤入力防止のため中止しました。手動で状態を確認してください。`, true);
       }
