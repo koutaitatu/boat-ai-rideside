@@ -5624,8 +5624,13 @@ def race_result_storage_status():
     return provider.get_race_result_storage_status()
 
 @app.get("/api/history/performance")
-def prediction_performance():
-    return provider.get_prediction_performance()
+def prediction_performance(race_date: str | None = Query(default=None, pattern=r"^\\d{8}$")):
+    if race_date:
+        try:
+            datetime.strptime(race_date, "%Y%m%d")
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail="日付はYYYYMMDD形式で指定してください。") from exc
+    return provider.get_prediction_performance(race_date)
 
 @app.get("/api/scenario-evaluation/summary")
 def scenario_evaluation_summary(date: str | None = Query(default=None, pattern=r"^\d{8}$")):
