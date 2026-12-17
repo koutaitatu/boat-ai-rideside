@@ -285,6 +285,81 @@ def _parse_race_deadline(value, today):
         return None
 
 
+def _backfill_virtual_allocation_from_saved_prediction(race_date, venue_no, race_no):
+    """Create virtual allocation only from contemporaneous saved pre-race evidence."""
+    if not getattr(provider, "_db_available", False):
+        return "database_unavailable"
+    if provider.get_fund_memo(race_date, venue_no, race_no):
+        return "memo_exists"
+    try:
+        with provider._db_connect() as db:
+            row = db.execute(
+                """SELECT ranking_json, heads_json, feature_evidence_json, saved_at, prediction_source
+                   FROM race_predictions WHERE race_date=? AND venue_code=? AND race_no=?""",
+                (str(race_date), str(venue_no), int(race_no))
+            ).fetchone()
+        if not row or str(row[4] or "") != "auto":
+            return "no_auto_prediction"
+        ranking, heads, evidence = json.loads(row[0] or "[]"), json.loads(row[1] or "[]"), json.loads(row[2] or "{}")
+        saved_at = datetime.fromisoformat(str(row[3]).replace("Z", "+00:00"))
+        if saved_at.tzinfo is None:
+            saved_at = saved_at.replace(tzinfo=_AUTO_TZ)
+        snapshot = _load_boaters_ai_snapshot(race_date, venue_no, race_no)
+        if not snapshot:
+            return "no_boaters_snapshot"
+        captured_raw = snapshot.get("captured_at") or snapshot.get("capturedAt")
+        if not captured_raw:
+            return "snapshot_time_missing"
+        captured_at = datetime.fromisoformat(str(captured_raw).replace("Z", "+00:00"))
+        if captured_at.tzinfo is None:
+            captured_at = captured_at.replace(tzinfo=_AUTO_TZ)
+        if captured_at > saved_at:
+            return "snapshot_after_prediction"
+        if not isinstance(ranking, list) or len(ranking) != 6 or not isinstance(evidence, dict):
+            return "prediction_evidence_incomplete"
+        scores = {int(x["boat"]): float(x["score"]) for x in ranking}
+        features = {int(k): (v.get("features") or {}) for k, v in evidence.items()
+                    if str(k).isdigit() and isinstance(v, dict)}
+        if len(scores) != 6 or len(features) != 6:
+            return "feature_evidence_incomplete"
+        ex = sorted([(b, float(v["exhibition_time"])) for b, v in features.items()
+                     if v.get("exhibition_time") is not None], key=lambda x: x[1])
+        st = sorted([(b, float(v["start_timing"])) for b, v in features.items()
+                     if v.get("start_timing") is not None and float(v["start_timing"]) >= 0], key=lambda x: x[1])
+        if len(ex) != 6 or len(st) != 6:
+            return "exhibition_or_st_incomplete"
+        ex_rank = {b: i+1 for i, (b, _) in enumerate(ex)}
+        st_rank = {b: i+1 for i, (b, _) in enumerate(st)}
+        event = next((e for e in (snapshot.get("events") or [])
+                      if int(e.get("boat") or 0) == 1 and "逃げ" in str(e.get("method") or "")), None)
+        if not event or event.get("probability") is None or event.get("venue_average") is None:
+            return "escape_signal_missing"
+        escape_ok = (1 in {int(x) for x in heads} and ex_rank.get(1, 99) <= 3
+                     and st_rank.get(1, 99) <= 3
+                     and float(event["probability"]) >= float(event["venue_average"]))
+        candidates = set(candidate_tickets(heads)) | set(candidate_tickets([1]))
+        ranked = []
+        for ticket in candidates:
+            h, s, t = (int(part) for part in ticket.split("-"))
+            score = .40*scores.get(h, 0) + .30*scores.get(s, 0) + .30*scores.get(t, 0)
+            if h == 1 and escape_ok:
+                score *= 1.05
+            ranked.append((ticket, score))
+        ranked.sort(key=lambda x: (-x[1], x[0]))
+        selected = [ticket for ticket, _ in ranked[:18]]
+        if len(selected) != 18:
+            return "not_18_candidates"
+        units, extra = divmod(50, 18)
+        memo = {"date": race_date, "venue": venue_no, "race": race_no, "combinedOdds": None,
+                "tickets": [{"ticket": ticket, "amount": (units + (1 if i < extra else 0))*100,
+                             "odds": None, "source": "auto-unified-18-fixed-5000"}
+                            for i, ticket in enumerate(selected)]}
+        return "saved" if provider.save_fund_memo(memo) else "memo_save_failed"
+    except Exception:
+        logger.exception("VIRTUAL_ALLOCATION_BACKFILL_FAILED date=%s venue=%s race=%s", race_date, venue_no, race_no)
+        return "backfill_error"
+
+
 async def _auto_prediction_worker():
     """Capture each race before its ticket deadline, then import the day's results."""
     global _auto_prediction_last_import_date
@@ -383,7 +458,14 @@ async def _auto_prediction_worker():
                         # Completed, past-deadline, and unknown-deadline races are
                         # retained in the all-races audit, but never backfilled as
                         # pre-race predictions (prevents look-ahead leakage).
-                        if race_item.get("has_result") or deadline is None or deadline <= now:
+                        if race_item.get("has_result"):
+                            backfill_state = await asyncio.to_thread(
+                                _backfill_virtual_allocation_from_saved_prediction, date_key, venue_no, race_no
+                            )
+                            counters = auto_prediction_status.setdefault("virtual_allocation_backfill", {})
+                            counters[backfill_state] = counters.get(backfill_state, 0) + 1
+                            continue
+                        if deadline is None or deadline <= now:
                             continue
                         auto_prediction_status["scheduled_races_found"] += 1
                         # Scan every remaining race today, not only the next 35 minutes.
