@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         KRESTIVA AI - テレボート入力補助
 // @namespace    https://boat-ai-rideside.onrender.com/
-// @version      0.3.7
+// @version      0.3.8
 // @description  KRESTIVA AIの3連単買い目をテレボート入力欄へ1点ずつセットする補助ツール。ベットリスト追加・投票確定は手動。
 // @match        https://spweb.brtb.jp/*
 // @run-at       document-idle
@@ -22,7 +22,7 @@
   const panel = document.createElement('section');
   panel.id = 'krestiva-teleboat-helper';
   panel.innerHTML = `
-    <header><strong>KRESTIVA AI ⇄ テレボート <span id="kt-version" style="display:inline-block;margin-left:5px;padding:2px 6px;border-radius:6px;background:#e8eef8;color:#17417e;font-size:11px;font-weight:700">v0.3.7</span></strong><button type="button" id="kt-close" aria-label="閉じる">×</button></header>
+    <header><strong>KRESTIVA AI ⇄ テレボート <span id="kt-version" style="display:inline-block;margin-left:5px;padding:2px 6px;border-radius:6px;background:#e8eef8;color:#17417e;font-size:11px;font-weight:700">v0.3.8</span></strong><button type="button" id="kt-close" aria-label="閉じる">×</button></header>
     <p class="kt-note">買い目を貼り付けて、1点ずつ入力欄へセットします。追加・投票は自分で確認して操作してください。</p>
     <textarea id="kt-input" rows="5" placeholder="1-2-3,100\n1-3-2,200\n4-5-6,100"></textarea>
     <div class="kt-actions"><button type="button" id="kt-load">買い目を読み込む</button><button type="button" id="kt-next">この1点をセット</button></div><button type="button" id="kt-confirm" style="width:100%;margin-top:7px;background:#16804a" disabled>追加ボタンが見つからない場合は手動確認</button>
@@ -101,58 +101,131 @@
   }
 
   function diagnoseSelectionTable() {
-    const tables = $$('table').filter(visible);
-    const lines = ['表示中table数=' + tables.length];
-    tables.forEach((table, ti) => {
+    const lines = [];
+    const tables = $$('table');
+    let visibleTableCount = 0;
+    for (let ti = 0; ti < tables.length; ti++) {
+      const table = tables[ti];
+      if (!visible(table)) continue;
+      visibleTableCount++;
+    }
+    lines.push('表示中table数=' + visibleTableCount);
+
+    for (let ti = 0; ti < tables.length; ti++) {
+      const table = tables[ti];
+      if (!visible(table)) continue;
       const rows = $$('tr', table);
-      const header = rows.find(row => { const t = norm(row.innerText); return t.includes('1着') && t.includes('2着') && t.includes('3着'); });
-      if (!header) return;
-      const cells = Array.from(header.cells || []);
-      const indexes = ['1着','2着','3着'].map(label => cells.findIndex(cell => norm(cell.innerText).includes(label)));
-      lines.push('候補table#' + ti + ': rows=' + rows.length + ', headerCells=' + cells.length + ', indexes=' + indexes.join('/'));
-      const dataRows = rows.filter(row => row !== header && row.cells && row.cells.length);
-      const first = dataRows.find(row => norm(row.cells[0] && row.cells[0].innerText).startsWith('1'));
-      if (!first) { lines.push('1号艇行なし'); return; }
-      lines.push('1号艇行: cells=' + first.cells.length + ', row=' + norm(first.innerText).slice(0,100));
-      indexes.forEach((col, pos) => {
-        const cell = first.cells[col];
-        if (!cell) { lines.push((pos+1) + '着: cellなし'); return; }
-        const elements = [cell].concat($$('*', cell)).filter(visible).slice(0,10);
-        lines.push((pos+1) + '着cell: ' + cell.outerHTML.slice(0,350));
-        elements.forEach((el, ei) => {
-          const cs = getComputedStyle(el);
-          lines.push(' el' + ei + ' ' + el.tagName + ' role=' + el.getAttribute('role') + ' aria=' + el.getAttribute('aria-pressed') + ' class=' + String(el.className || '').slice(0,55) + ' bg=' + cs.backgroundColor + ' text=' + norm(el.innerText || el.value).slice(0,20));
-        });
-      });
-    });
-    // Inspect Teleboat's real add-to-list controls without clicking anything.
-    const addText = norm('ベットリストに追加して入力を続ける');
-    const addRelated = $$('*').filter(visible).filter(el => {
+      let header = null;
+      for (let ri = 0; ri < rows.length; ri++) {
+        const rowText = norm(rows[ri].innerText || rows[ri].textContent);
+        if (rowText.includes('1着') && rowText.includes('2着') && rowText.includes('3着')) {
+          header = rows[ri];
+          break;
+        }
+      }
+      if (!header) continue;
+
+      const headerCells = Array.from(header.cells || []);
+      const labels = ['1着', '2着', '3着'];
+      const indexes = [];
+      for (let pi = 0; pi < labels.length; pi++) {
+        let found = -1;
+        for (let ci = 0; ci < headerCells.length; ci++) {
+          if (norm(headerCells[ci].innerText || headerCells[ci].textContent).includes(labels[pi])) {
+            found = ci;
+            break;
+          }
+        }
+        indexes.push(found);
+      }
+      lines.push('候補table#' + ti + ': rows=' + rows.length + ', headerCells=' + headerCells.length + ', indexes=' + indexes.join('/'));
+
+      let first = null;
+      for (let ri = 0; ri < rows.length; ri++) {
+        const row = rows[ri];
+        if (row === header || !row.cells || !row.cells.length) continue;
+        if (norm(row.cells[0].innerText || row.cells[0].textContent).startsWith('1')) {
+          first = row;
+          break;
+        }
+      }
+      if (first) {
+        lines.push('1号艇行: cells=' + first.cells.length + ', row=' + norm(first.innerText || first.textContent).slice(0,100));
+        for (let pos = 0; pos < indexes.length; pos++) {
+          const cell = indexes[pos] >= 0 ? first.cells[indexes[pos]] : null;
+          if (!cell) {
+            lines.push((pos + 1) + '着: cellなし');
+            continue;
+          }
+          lines.push((pos + 1) + '着cell: ' + String(cell.outerHTML || '').slice(0,350));
+          const descendants = $$('*', cell);
+          let shown = 0;
+          for (let ei = -1; ei < descendants.length && shown < 10; ei++) {
+            const el = ei < 0 ? cell : descendants[ei];
+            if (!visible(el)) continue;
+            let bg = '';
+            try { bg = getComputedStyle(el).backgroundColor; } catch (error) {}
+            lines.push(' el' + shown + ' ' + el.tagName + ' role=' + (el.getAttribute('role') || '') +
+              ' aria=' + (el.getAttribute('aria-pressed') || '') +
+              ' class=' + String(el.className || '').slice(0,55) +
+              ' bg=' + bg + ' text=' + norm(el.innerText || el.value || el.textContent).slice(0,20));
+            shown++;
+          }
+        }
+      } else {
+        lines.push('1号艇行なし');
+      }
+    }
+
+    const addRelated = [];
+    const allElements = $$('*');
+    for (let i = 0; i < allElements.length; i++) {
+      const el = allElements[i];
+      if (!visible(el)) continue;
       const own = norm(el.innerText || el.textContent || el.value || '');
-      return own.includes('ベットリストに追加') || own.includes('入力を続ける');
-    });
+      if (own.includes('ベットリストに追加') || own.includes('入力を続ける')) addRelated.push(el);
+    }
+
     lines.push('--- 選択状態・購入金額の確認（読み取りのみ）---');
-    ['bet1','bet2','bet3'].forEach(name => {
-      const checked = $$('input[type="checkbox"][name="' + name + '"]').filter(visible);
-      lines.push(name + ': 表示=' + checked.length + ' / checked=' + checked.filter(el => el.checked).length +
-        ' / IDs=' + checked.filter(el => el.checked).map(el => el.id).join(','));
-    });
+    const names = ['bet1', 'bet2', 'bet3'];
+    for (let ni = 0; ni < names.length; ni++) {
+      const found = $$('input[type="checkbox"][name="' + names[ni] + '"]');
+      let visibleCount = 0;
+      let checkedCount = 0;
+      const ids = [];
+      for (let j = 0; j < found.length; j++) {
+        const el = found[j];
+        if (!visible(el)) continue;
+        visibleCount++;
+        if (el.checked) {
+          checkedCount++;
+          ids.push(el.id);
+        }
+      }
+      lines.push(names[ni] + ': 表示=' + visibleCount + ' / checked=' + checkedCount + ' / IDs=' + ids.join(','));
+    }
+
     const amountNow = findAmountInput();
     lines.push('購入金額input: ' + (amountNow ? '発見 value=' + JSON.stringify(amountNow.value) + ' type=' + amountNow.type + ' class=' + amountNow.className : '未発見'));
     const footerNow = $('.table-footer');
     lines.push('table-footer: ' + (footerNow ? '発見' : '未発見'));
     if (footerNow) {
-      $$('.btn', footerNow).forEach((el, i) => {
+      const footerButtons = $$('.btn', footerNow);
+      for (let i = 0; i < footerButtons.length; i++) {
+        const el = footerButtons[i];
         lines.push('footer button#' + i + ': class=' + el.className +
           ' disabled=' + !!el.disabled +
-          ' text=' + norm(el.innerText) +
-          ' html=' + el.outerHTML.slice(0,700));
-      });
+          ' text=' + norm(el.innerText || el.textContent) +
+          ' html=' + String(el.outerHTML || '').slice(0,700));
+      }
     }
+
     lines.push('--- ベットリスト追加ボタン診断（クリックなし）---');
     lines.push('関連表示要素数=' + addRelated.length);
-    addRelated.slice(0,18).forEach((el, i) => {
-      const cs = getComputedStyle(el);
+    for (let i = 0; i < addRelated.length && i < 18; i++) {
+      const el = addRelated[i];
+      let bg = '';
+      try { bg = getComputedStyle(el).backgroundColor; } catch (error) {}
       lines.push('候補' + i + ': tag=' + el.tagName +
         ' type=' + (el.getAttribute('type') || '') +
         ' role=' + (el.getAttribute('role') || '') +
@@ -160,14 +233,15 @@
         ' aria-disabled=' + (el.getAttribute('aria-disabled') || '') +
         ' class=' + String(el.className || '').slice(0,80) +
         ' text=' + norm(el.innerText || el.textContent || el.value).slice(0,100) +
-        ' bg=' + cs.backgroundColor);
+        ' bg=' + bg);
       lines.push(' html=' + String(el.outerHTML || '').slice(0,500));
-    });
+    }
     if (!addRelated.length) lines.push('追加ボタンに関連する文字を持つ表示要素なし');
+
     const box = $('#kt-debug');
     box.style.display = 'block';
     $('#kt-copy-debug').style.display = 'block';
-    box.value = lines.join('\n').slice(0,9000) || '3連単の表を特定できませんでした。';
+    box.value = lines.join('\\n').slice(0,9000) || '3連単の表を特定できませんでした。';
     status('診断のみ完了しました。入力・クリック・投票操作はしていません。');
     renderProgress();
   }
