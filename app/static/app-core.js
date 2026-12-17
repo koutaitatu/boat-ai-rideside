@@ -887,9 +887,10 @@ async function loadKrestivaAfterRaceAudit(){
   const bad=rs.find(r=>!r.ok);if(bad){let msg='HTTP '+bad.status;try{msg=(await bad.json()).detail||msg}catch(_){}throw new Error(msg)}
   const [p,s,cov,pending,funds,cond]=await Promise.all(rs.map(r=>r.json()));
   set('krPredCount',n(p.predictions_saved)+'件');set('krEvalCount',n(p.evaluated_races)+'レース');set('krHeadRate',pct(p.head_candidate_hit_rate));set('krRideRate',pct(p.rideside_hit_rate));set('krScenarioCount',n(s.evaluated_races)+'レース');
-  const pendingRows=Array.isArray(pending.races)?pending.races:[];
-  set('krPendingCount',n(pendingRows.length)+(pendingRows.length>=100?'件以上（表示上限100）':'レース'));
+  const unmatched=Math.max(0,Number(p.predictions_saved||0)-Number(p.evaluated_races||0));
+  set('krPendingCount',n(unmatched)+'件');
   set('krRealRecords',n(funds.settled_records)+'件（全期間）');set('krRealRoi',pct(funds.roi));set('krRealNet',yen(funds.net));
+  set('krPurchaseNote','購入記録：登録 '+n(funds.records)+'件／確定 '+n(funds.settled_records)+'件／未確定 '+n(funds.pending_records)+'件／テスト '+n(funds.test_records)+'件。確定記録が0件の場合、回収率・収支は算出できません。');
   const vm=new Map((p.venue_stats||[]).map(v=>[String(v.venue_code),v]));
   document.querySelectorAll('#krestivaAfterRacePanel tbody tr[data-krestiva-venue]').forEach(row=>{
    const v=vm.get(String(Number(row.dataset.krestivaVenue)));
@@ -902,7 +903,7 @@ async function loadKrestivaAfterRaceAudit(){
   set('krCoverage',cov.enabled===false?'DB未接続または取得不可':coverage.join(' ／ ')||'保存データなし');
   const lines=(cond.conditions||[]).slice(0,8).map(g=>(g.title||'条件')+' '+(g.value||'')+'：'+(g.scenarios||[]).map(x=>x.label+' '+n(x.races)+'件・的中 '+pct(x.hit_rate)+'・参考ROI '+pct(x.roi)).join(' / '));
   set('krConditions',cond.enabled===false?'条件別分析を取得できませんでした':lines.join('\n')||'条件別データなし');
-  status.textContent='更新完了。AI予想保存・結果照合・展開シミュレーション・実購入は別集計です。実購入成績は全期間。対象日：'+(date||'全期間');
+  status.textContent='更新完了。保存予想 '+n(p.predictions_saved)+'件のうち結果照合 '+n(p.evaluated_races)+'件、未照合 '+n(unmatched)+'件。結果未取得・未照合は不的中扱いにしていません。展開シミュレーション・実購入は別集計です。実購入成績は全期間。対象日：'+(date||'全期間');
  }catch(e){status.textContent='取得失敗：'+(e?.message||String(e))+'。保存データは変更していません。'}
  finally{if(button){button.disabled=false;button.textContent='データ更新'}}
 }
