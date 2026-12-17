@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         KRESTIVA AI - テレボート入力補助
 // @namespace    https://boat-ai-rideside.onrender.com/
-// @version      0.2.0
+// @version      0.2.1
 // @description  KRESTIVA AIの3連単買い目をテレボート入力欄へ1点ずつセットする補助ツール。ベットリスト追加・投票確定は手動。
 // @match        https://spweb.brtb.jp/*
 // @run-at       document-idle
@@ -108,30 +108,44 @@
 
   function findLaneControl(cell, lane) {
     if (!cell) return null;
-    const candidates = [cell, ...$$('*', cell)].filter(el =>
+    const exact = [cell, ...$$('*', cell)].filter(el =>
       visible(el) && norm(el.innerText || el.value || el.textContent) === String(lane)
     );
-    // Prefer the smallest/deepest visible element carrying the exact lane label.
-    candidates.sort((a,b) => {
-      const depth = el => { let n=0; for(let p=el;p && p!==cell;p=p.parentElement)n++; return n; };
-      return depth(b)-depth(a);
-    });
-    return candidates[0] || null;
+    if (!exact.length) return null;
+    // Prefer the nearest semantic/clickable control around the exact lane label.
+    const ranked = [];
+    for (const label of exact) {
+      for (let node = label; node && node !== cell; node = node.parentElement) {
+        const role = (node.getAttribute('role') || '').toLowerCase();
+        const clickable = /^(BUTTON|A|INPUT)$/.test(node.tagName) ||
+          role === 'button' || node.hasAttribute('onclick') ||
+          node.getAttribute('tabindex') === '0';
+        let depth = 0;
+        for (let p = node; p && p !== cell; p = p.parentElement) depth++;
+        ranked.push({node, clickable, depth});
+      }
+    }
+    ranked.sort((x,y) => Number(y.clickable)-Number(x.clickable) || y.depth-x.depth);
+    return ranked[0]?.node || exact[0];
   }
 
-  function isSelectedControl(el) {
-    // Inspect only the control and its immediate wrapper, not the page header or table.
-    for (let node = el, depth = 0; node && depth < 2; node = node.parentElement, depth++) {
-      if (!visible(node)) continue;
-      const aria = node.getAttribute('aria-pressed') || node.getAttribute('aria-selected');
-      if (aria === 'true') return true;
-      const cls = String(node.className || '');
-      if (/(^|\s)(selected|active|checked|on)(\s|$)/i.test(cls)) return true;
-      const bg = getComputedStyle(node).backgroundColor;
-      const m = bg.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/i);
-      if (!m) continue;
-      const [r,g,b] = m.slice(1).map(Number);
-      if (b > 150 && b > r * 1.18 && g > 70 && r > 20) return true;
+  function isSelectedControl(el, boundary) {
+    // Inspect wrappers only up to this cell; do not mistake page-level blue elements.
+    for (let node = el; node; node = node.parentElement) {
+      if (visible(node)) {
+        const aria = node.getAttribute('aria-pressed') || node.getAttribute('aria-selected') ||
+          node.getAttribute('data-selected');
+        if (aria === 'true' || aria === '1') return true;
+        const cls = typeof node.className === 'string' ? node.className : '';
+        if (/(^|[\s_-])(selected|active|checked|on)([\s_-]|$)/i.test(cls)) return true;
+        const bg = getComputedStyle(node).backgroundColor;
+        const m = bg.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/i);
+        if (m) {
+          const [r,g,b] = m.slice(1).map(Number);
+          if (b >= 145 && b > r * 1.15 && g >= 65 && r >= 20) return true;
+        }
+      }
+      if (node === boundary) break;
     }
     return false;
   }
@@ -192,9 +206,9 @@
       if (!control) return status(`${col+1}着の${lane}号艇ボタンを特定できません。中止しました。`, true);
 
       // Never toggle an already-selected button: only click if it is not blue/selected.
-      if (!isSelectedControl(control)) control.click();
-      await new Promise(resolve => setTimeout(resolve, 180));
-      if (!isSelectedControl(control)) {
+      if (!isSelectedControl(control, cell)) control.click();
+      await new Promise(resolve => setTimeout(resolve, 350));
+      if (!isSelectedControl(control, cell)) {
         return status(`${col+1}着の${lane}号艇が選択色になったことを確認できません。誤入力防止のため中止しました。手動で状態を確認してください。`, true);
       }
       selectedControls.push(control);
