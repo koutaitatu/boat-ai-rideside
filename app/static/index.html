@@ -3336,7 +3336,45 @@ html,body{background:radial-gradient(ellipse at 50% -15%,#12375b 0%,#07182b 42%,
 @media(max-width:650px){.kr-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.kr-real{grid-template-columns:1fr}.kr-actions{width:100%}.kr-actions>*{flex:1;min-width:0}.main-tabs{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important}.main-tab{min-width:0;padding:9px 4px!important;font-size:12px!important}}
 @media print{body *{visibility:hidden!important}.kr-after-panel,.kr-after-panel *{visibility:visible!important}.kr-after-panel{position:absolute;left:0;top:0;width:100%;background:white!important;color:#111!important}.kr-after-panel table{background:white!important;color:#111!important}.kr-after-panel th{background:#ddd!important;color:#111!important}}
 </style>
-<style id="krestiva-afterrace-mobile-fix">.kr-actions{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);width:100%;gap:8px;align-items:end}.kr-actions label{grid-column:1/-1;width:100%;min-width:0}.kr-actions input{display:block;width:100%;min-width:0;box-sizing:border-box}.kr-actions button{width:100%;min-width:0;min-height:48px;white-space:normal}.kr-data-note{color:var(--kr-muted);font-size:12px;line-height:1.6;margin:4px 0 12px;padding:10px 12px;border:1px solid #24577c;border-radius:9px;background:#0a2035}@media(min-width:651px){.kr-actions{grid-template-columns:minmax(180px,1fr) auto auto;width:auto}.kr-actions label{grid-column:auto}}</style></head>
+<style id="krestiva-afterrace-mobile-fix">.kr-actions{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);width:100%;gap:8px;align-items:end}.kr-actions label{grid-column:1/-1;width:100%;min-width:0}.kr-actions input{display:block;width:100%;min-width:0;box-sizing:border-box}.kr-actions button{width:100%;min-width:0;min-height:48px;white-space:normal}.kr-data-note{color:var(--kr-muted);font-size:12px;line-height:1.6;margin:4px 0 12px;padding:10px 12px;border:1px solid #24577c;border-radius:9px;background:#0a2035}@media(min-width:651px){.kr-actions{grid-template-columns:minmax(180px,1fr) auto auto;width:auto}.kr-actions label{grid-column:auto}}</style>
+<style id="krestiva-full-ui-v1">
+:root{color-scheme:dark;--kr-bg:#061323;--kr-panel:#102941;--kr-panel2:#0b2035;--kr-line:#24577c;--kr-text:#edf5ff;--kr-muted:#a9bfd4;--kr-blue:#087cf0}
+html,body{background:radial-gradient(ellipse at 50% -15%,#12365a 0,#07182a 48%,#040d18 100%)!important;color:var(--kr-text)!important}
+body{padding:10px!important}
+.wrap{max-width:1180px!important;width:100%!important}
+.wrap .card:not(.brand-card){background:linear-gradient(155deg,#112b44,#0b1e32)!important;border:1px solid #244c6c!important;border-radius:16px!important;color:var(--kr-text)!important;box-shadow:0 8px 24px #0003}
+.wrap h1,.wrap h2,.wrap h3,.wrap h4,.wrap strong{color:#eff6ff}
+.wrap p,.wrap label,.wrap small,.wrap .muted{color:var(--kr-muted)}
+.wrap input,.wrap select,.wrap textarea{background:#081a2c!important;color:#eff6ff!important;border:1px solid #315a7b!important;border-radius:10px!important}
+.wrap button{border-radius:10px!important}
+.kr-topbar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:9px 4px 13px;margin-bottom:8px;border-bottom:1px solid #244b6a}
+.kr-brand{display:flex;align-items:center;gap:10px;min-width:0}
+.kr-brand-mark{width:62px;height:42px;display:grid;place-items:center;color:#5ed5ed;font-size:34px;transform:skew(-18deg)}
+.kr-brand-name{font-size:clamp(19px,4.5vw,29px);font-weight:950;letter-spacing:-.04em;line-height:1.05;color:#f4f8ff}
+.kr-brand-sub{font-size:9px;letter-spacing:.12em;color:#9dbbd4;margin-top:3px}
+.kr-display{display:flex;align-items:center;gap:4px;flex-wrap:wrap;justify-content:flex-end}
+.kr-display-label{font-size:11px;color:#9eb8d0;margin-right:3px}
+.kr-display button{padding:8px 10px!important;min-height:36px;background:#102a43!important;border:1px solid #42617e!important;color:#dcecff!important;font-size:12px!important}
+.kr-display button.active{background:linear-gradient(180deg,#1688ff,#0755c7)!important;border-color:#42c5ff!important;color:white!important;box-shadow:0 0 12px #0785ff55}
+.brand-card{display:none!important}
+.main-tabs{position:sticky!important;top:0!important;z-index:1000!important;display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:5px!important;padding:8px!important;margin:0 0 12px!important;background:rgba(5,18,32,.94)!important;border:1px solid #214967!important;border-radius:14px!important;backdrop-filter:blur(14px)!important}
+.main-tab{min-height:48px!important;white-space:normal!important;line-height:1.2!important;font-size:clamp(10px,2.8vw,13px)!important;padding:8px 3px!important;background:linear-gradient(145deg,#122b44,#0d2035)!important;border:1px solid #294e6e!important;color:#d9eaff!important}
+.main-tab.active{background:linear-gradient(180deg,#087ff4,#0751bd)!important;border-color:#2ab8ff!important;color:#fff!important;box-shadow:0 4px 14px #087ff455}
+.wrap .dashboard-hero{background:linear-gradient(120deg,#102e4b,#0a1c30)!important;border:1px solid #326184!important}
+.wrap .dashboard-kpi,.wrap .dashboard-progress-item,.wrap .dashboard-venue,.wrap .dashboard-status,.wrap .daily-race{background:#0b2035!important;border-color:#2b5272!important;color:#e9f3ff!important}
+.wrap .dashboard-kpi strong{color:#f1f7ff!important}
+.wrap .dashboard-venue.is-active{background:linear-gradient(145deg,#123e39,#102b31)!important;border-color:#16a878!important}
+.wrap .daily-race-head,.wrap .preview-metric,.wrap .preview-table thead{background:#142e47!important;color:#e7f2ff!important}
+.wrap .venue-open{background:#102941!important;color:#eff6ff!important;border-color:#315979!important}
+.wrap button.secondary{background:#183651!important;color:#dcecff!important;border:1px solid #3b6282!important}
+body.kr-mode-beginner .advanced-only{display:none!important}
+body.kr-mode-beginner .muted{font-size:12px}
+body.kr-mode-detail .card{box-shadow:0 8px 26px #0004}
+@media(min-width:760px){.main-tabs{grid-template-columns:repeat(6,minmax(0,1fr))!important}.main-tab{min-height:56px!important}}
+@media(max-width:430px){.kr-topbar{align-items:flex-start;flex-direction:column}.kr-display{width:100%;justify-content:flex-start}.kr-display button{flex:1}.main-tabs{grid-template-columns:repeat(3,minmax(0,1fr))!important}.main-tab{min-height:45px!important;font-size:11px!important}}
+@media print{.kr-topbar,.main-tabs{display:none!important}html,body{background:#fff!important;color:#111!important}.wrap .card{break-inside:avoid}}
+</style>
+</head>
 <body>
 <div id="krestivaSearchLauncher" style="position:fixed!important;left:0!important;top:78vh!important;z-index:2147483647!important;display:flex!important;align-items:flex-start!important;gap:0!important;transform:translateY(-50%)!important">
 <button id="krestivaSearchFixedButton" type="button" onclick="openKrestivaSearch()" aria-label="検索を開く" style="position:relative!important;left:auto!important;top:auto!important;z-index:1!important;display:flex!important;visibility:visible!important;opacity:1!important;pointer-events:auto!important;width:56px!important;height:82px!important;margin:0!important;padding:6px 3px!important;box-sizing:border-box!important;flex-direction:column!important;align-items:center!important;justify-content:center!important;gap:5px!important;border:2px solid #a9c8ff!important;border-left:0!important;border-radius:0 16px 16px 0!important;background:#173d83!important;color:#fff!important;box-shadow:0 4px 16px #0009!important;font-size:12px!important;font-weight:900!important;line-height:1.2!important;touch-action:manipulation!important"><span aria-hidden="true" style="display:block!important;color:#fff!important;font-size:22px!important">⌕</span><span style="display:block!important;color:#fff!important;font-size:12px!important">検索</span></button>
@@ -3369,7 +3407,10 @@ html,body{background:radial-gradient(ellipse at 50% -15%,#12375b 0%,#07182b 42%,
   },3000);
   window.addEventListener('pagehide',function(){clearTimeout(fallbackTimer);},{once:true});
 })();
-</script><div id="bootDiagnostic" hidden aria-hidden="true"></div><div class="wrap">
+</script><div id="bootDiagnostic" hidden aria-hidden="true"></div><div class="wrap"><header class="kr-topbar" aria-label="KRESTIVA AI ヘッダー">
+ <div class="kr-brand"><div class="kr-brand-mark" aria-hidden="true">➤</div><div><div class="kr-brand-name">KRESTIVA AI</div><div class="kr-brand-sub">BOAT RACE AI PREDICTION SYSTEM</div></div></div>
+ <div class="kr-display" role="group" aria-label="表示モード"><span class="kr-display-label">表示モード</span><button type="button" data-kr-mode="beginner" onclick="setKrestivaDisplayMode('beginner')">初心者</button><button type="button" data-kr-mode="normal" onclick="setKrestivaDisplayMode('normal')" class="active">通常</button><button type="button" data-kr-mode="detail" onclick="setKrestivaDisplayMode('detail')">詳細分析</button></div>
+</header>
 <div class="card brand-card"><div class="brand-lockup" aria-label="KRESTIVA AI"><svg class="brand-mark" viewBox="0 0 1000 470" role="img" aria-label="KRESTIVA AI 横長ロゴ。ゴールドのKと競艇ボート">
 <defs><linearGradient id="gold" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff2c8"/><stop offset=".3" stop-color="#e7bd65"/><stop offset=".62" stop-color="#b78032"/><stop offset=".82" stop-color="#f9e5a8"/><stop offset="1" stop-color="#98652b"/></linearGradient><linearGradient id="silver" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff"/><stop offset=".48" stop-color="#dce6f2"/><stop offset="1" stop-color="#71869f"/></linearGradient><linearGradient id="water" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".45" stop-color="#eaf4ff"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient></defs>
 <path d="M90 300 C55 140 175 38 350 44 C470 48 550 82 630 120" fill="none" stroke="url(#gold)" stroke-width="4" opacity=".9"/><path d="M190 92 L290 92 L245 205 L390 92 L510 92 L350 230 L510 330 L390 330 L260 245 L205 330 L100 330 L235 200 Z" fill="url(#gold)" stroke="#fff0c3" stroke-width="3"/>
@@ -5241,5 +5282,32 @@ async function runFundAllocationPeriodComparison(){
   if(button)button.disabled=false;
  }
 }
+</script>
+
+<script id="krestiva-display-mode-v1">
+function setKrestivaDisplayMode(mode){
+ const allowed=['beginner','normal','detail'];
+ if(!allowed.includes(mode))return;
+ document.body.classList.remove('kr-mode-beginner','kr-mode-normal','kr-mode-detail');
+ document.body.classList.add('kr-mode-'+mode);
+ document.querySelectorAll('[data-kr-mode]').forEach(button=>{
+  const active=button.getAttribute('data-kr-mode')===mode;
+  button.classList.toggle('active',active);
+  button.setAttribute('aria-pressed',active?'true':'false');
+ });
+ const names={beginner:'初心者',normal:'通常',detail:'詳細分析'};
+ try{localStorage.setItem('krestivaDisplayMode',mode)}catch(_){}
+ let note=document.getElementById('krDisplayModeNote');
+ if(!note){
+  note=document.createElement('p');note.id='krDisplayModeNote';note.className='muted';
+  const nav=document.querySelector('.main-tabs');if(nav)nav.insertAdjacentElement('afterend',note);
+ }
+ if(note)note.textContent='表示モード：'+names[mode]+'（画面表示を切り替えました）';
+}
+(function(){
+ let mode='normal';try{const saved=localStorage.getItem('krestivaDisplayMode');if(['beginner','normal','detail'].includes(saved))mode=saved}catch(_){}
+ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',()=>setKrestivaDisplayMode(mode),{once:true});
+ else setKrestivaDisplayMode(mode);
+})();
 </script>
 </body></html>
