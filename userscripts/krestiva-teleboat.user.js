@@ -93,7 +93,7 @@
     const combos = new Set();
     // Teleboat renders each registered ticket as a TBODY.table-group.
     // Use querySelectorAll (not querySelector) because there are multiple rows.
-    const rows = $('tbody.table-group', block);
+    const rows = Array.from(block.querySelectorAll('tbody.table-group'));
     for (const row of rows) {
       const text = norm(row.innerText || row.textContent || '');
       const match = text.match(/3連単([1-6])-([1-6])-([1-6])/);
