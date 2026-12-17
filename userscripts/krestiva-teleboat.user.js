@@ -302,9 +302,9 @@
     // Read-only lookup: never use querySelector's single-element result as an array.
     const footerField = $('.table-footer input[type="tel"].textbox');
     if (footerField && visible(footerField)) return footerField;
-    const footerInputs = $('.table-footer input[type="tel"]').filter(visible);
+    const footerInputs = $$('.table-footer input[type="tel"]').filter(visible);
     if (footerInputs.length === 1) return footerInputs[0];
-    const labels = $('label').filter(visible);
+    const labels = $$('label').filter(visible);
     for (const label of labels) {
       if (!norm(label.innerText).includes('購入金額')) continue;
       const id = label.getAttribute('for');
@@ -319,7 +319,7 @@
       const nearby = near ? $('input', near).find(visible) : null;
       if (nearby) return nearby;
     }
-    return $('input').filter(visible).find(input => {
+    return $$('input').filter(visible).find(input => {
       const around = norm(input.parentElement?.parentElement?.innerText);
       return around.includes('購入金額');
     }) || null;
