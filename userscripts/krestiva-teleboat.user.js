@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         KRESTIVA AI - テレボート入力補助
 // @namespace    https://boat-ai-rideside.onrender.com/
-// @version      0.3.9
+// @version      0.3.10
 // @description  KRESTIVA AIの3連単買い目をテレボート入力欄へ1点ずつセットする補助ツール。ベットリスト追加・投票確定は手動。
 // @match        https://spweb.brtb.jp/*
 // @run-at       document-idle
@@ -22,7 +22,7 @@
   const panel = document.createElement('section');
   panel.id = 'krestiva-teleboat-helper';
   panel.innerHTML = `
-    <header><strong>KRESTIVA AI ⇄ テレボート <span id="kt-version" style="display:inline-block;margin-left:5px;padding:2px 6px;border-radius:6px;background:#e8eef8;color:#17417e;font-size:11px;font-weight:700">v0.3.9</span></strong><button type="button" id="kt-close" aria-label="閉じる">×</button></header>
+    <header><strong>KRESTIVA AI ⇄ テレボート <span id="kt-version" style="display:inline-block;margin-left:5px;padding:2px 6px;border-radius:6px;background:#e8eef8;color:#17417e;font-size:11px;font-weight:700">v0.3.10</span></strong><button type="button" id="kt-close" aria-label="閉じる">×</button></header>
     <p class="kt-note">買い目を貼り付けて、1点ずつ入力欄へセットします。追加・投票は自分で確認して操作してください。</p>
     <textarea id="kt-input" rows="5" placeholder="1-2-3,100\n1-3-2,200\n4-5-6,100"></textarea>
     <div class="kt-actions"><button type="button" id="kt-load">買い目を読み込む</button><button type="button" id="kt-next">この1点をセット</button></div><button type="button" id="kt-confirm" style="width:100%;margin-top:7px;background:#16804a" disabled>追加ボタンが見つからない場合は手動確認</button>
@@ -336,6 +336,28 @@
     if (!grid) return status('3連単の選択表を特定できません。入力を中止しました。', true);
 
     const ticket = state.tickets[state.index];
+
+    // Clear any selections left from the previous ticket before starting a new one.
+    // Teleboat keeps the bet1/bet2/bet3 checkbox state on the entry page after adding.
+    for (let pos = 1; pos <= 3; pos++) {
+      const selector = 'input[type="checkbox"][name="bet' + pos + '"]';
+      const current = $(selector).filter(visible);
+      for (let ci = 0; ci < current.length; ci++) {
+        const checkbox = document.querySelector(selector + '[id="' + current[ci].id + '"]');
+        if (checkbox && checkbox.checked) {
+          checkbox.click();
+          await new Promise(resolve => setTimeout(resolve, 100));
+        }
+      }
+    }
+    await new Promise(resolve => setTimeout(resolve, 300));
+    for (let pos = 1; pos <= 3; pos++) {
+      const leftovers = $('input[type="checkbox"][name="bet' + pos + '"]').filter(el => visible(el) && el.checked);
+      if (leftovers.length) {
+        return status('前の買い目の選択を解除できませんでした（bet' + pos + '）。誤登録防止のため停止しました。', true);
+      }
+    }
+
     const headerRow = grid.rows.find(row => {
       const t = norm(row.innerText);
       return t.includes('1着') && t.includes('2着') && t.includes('3着');
@@ -364,6 +386,15 @@
         return status(`${col+1}着の${lane}号艇が未選択のままです。画面状態を変更できなかったため中止しました。`, true);
       }
       selectedControls.push(control);
+    }
+
+    // Verify each position has exactly the requested lane selected and no leftovers.
+    for (let pos = 1; pos <= 3; pos++) {
+      const checked = $('input[type="checkbox"][name="bet' + pos + '"]').filter(el => visible(el) && el.checked);
+      const expectedId = 'bet' + pos + '-' + ticket.lanes[pos - 1];
+      if (checked.length !== 1 || checked[0].id !== expectedId) {
+        return status('選択内容が買い目と一致しません。' + pos + '着は' + expectedId + 'のみ選択される必要があります。追加せず停止しました。', true);
+      }
     }
 
     const amountInput = findAmountInput();
