@@ -1039,11 +1039,22 @@ function switchMainTab(name){
       },15000);
     }else stopRaceOddsAutoRefresh('締切済みのため、オッズの自動取得は停止中です。');
   }else if(name==="funds"){
-    // Carry the currently selected race context into the funding form on every tab entry.
-    // The race tab is the source of truth for date, venue and race number.
-    const selectedDate=document.getElementById("raceDate")?.value||localDateString();
-    const selectedVenue=String(document.getElementById("venue")?.value||"14");
-    const selectedRace=String(document.getElementById("race")?.value||"1");
+    // Prefer the exact race attached to the latest AI prediction.
+    const aiDateRaw=String(lastRideSideFundData?.race_date||"").replaceAll("-","");
+    const aiVenue=Number(lastRideSideFundData?.venue||0);
+    const aiRace=Number(lastRideSideFundData?.race_no||0);
+    const hasValidAiRace=/^\\d{8}$/.test(aiDateRaw)&&aiVenue>=1&&aiVenue<=24&&aiRace>=1&&aiRace<=12;
+    const selectedDate=hasValidAiRace?aiDateRaw.slice(0,4)+"-"+aiDateRaw.slice(4,6)+"-"+aiDateRaw.slice(6,8):(document.getElementById("raceDate")?.value||localDateString());
+    const selectedVenue=String(hasValidAiRace?aiVenue:(document.getElementById("venue")?.value||"14"));
+    const selectedRace=String(hasValidAiRace?aiRace:(document.getElementById("race")?.value||"1"));
+    // Keep the global race selector and the funding selector on the same race.
+    const mainDate=document.getElementById("raceDate"),mainVenue=document.getElementById("venue"),mainRace=document.getElementById("race");
+    if(mainDate)mainDate.value=selectedDate;
+    if(mainVenue)mainVenue.value=selectedVenue;
+    if(mainRace)mainRace.value=selectedRace;
+    if(typeof updateVenueLabel==="function")updateVenueLabel();
+    if(typeof selectRace==="function")selectRace(Number(selectedRace));
+    if(typeof persistSelectedRaceState==="function")persistSelectedRaceState();
     const fundDate=document.getElementById("fundDate");
     const fundVenue=document.getElementById("fundVenue");
     const fundRace=document.getElementById("fundRace");
