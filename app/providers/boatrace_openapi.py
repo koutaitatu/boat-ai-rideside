@@ -2770,9 +2770,15 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             return None
 
     def list_fund_memos(self, limit=2000):
-        """Read-only inventory of saved allocation memos, separate from purchase records."""
-        result = {"enabled": bool(self._db_available), "count": 0, "total_stake": 0,
-                  "ticket_count": 0, "memos": [], "prediction_races": 0}
+        """Read-only allocation audit with zero-stake counts and settled simulation."""
+        result = {
+            "enabled": bool(self._db_available), "count": 0, "total_stake": 0,
+            "ticket_count": 0, "positive_amount_ticket_count": 0,
+            "zero_amount_ticket_count": 0, "funded_race_count": 0,
+            "zero_stake_race_count": 0, "settled_race_count": 0,
+            "simulated_payout": 0, "simulated_net": 0, "simulated_roi": None,
+            "prediction_races": 0, "memos": []
+        }
         if not self._db_available:
             return result
         try:
@@ -2780,9 +2786,14 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             with self._db_connect() as db:
                 total = db.execute("SELECT COUNT(*) FROM fund_memos").fetchone()
                 rows = db.execute("""
-                    SELECT race_date,venue_code,race_no,tickets_json,combined_odds,total_stake,updated_at
-                    FROM fund_memos
-                    ORDER BY race_date DESC, venue_code, race_no DESC
+                    SELECT m.race_date,m.venue_code,m.race_no,m.tickets_json,m.combined_odds,
+                           m.total_stake,m.updated_at,e.actual_order_json,r.result_json
+                    FROM fund_memos m
+                    LEFT JOIN race_evaluations e
+                      ON e.race_date=m.race_date AND e.venue_code=m.venue_code AND e.race_no=m.race_no
+                    LEFT JOIN race_results r
+                      ON r.race_date=m.race_date AND r.venue_code=m.venue_code AND r.race_no=m.race_no
+                    ORDER BY m.race_date DESC,m.venue_code,m.race_no DESC
                     LIMIT ?
                 """, (limit,)).fetchall()
                 prediction_total = db.execute("""
@@ -2799,15 +2810,68 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                         tickets = []
                 except (TypeError, ValueError):
                     tickets = []
-                result["ticket_count"] += len(tickets)
-                result["total_stake"] += int(row[5] or 0)
+                stake = max(0, int(row[5] or 0))
+                positive = zero = 0
+                normalized = []
+                for item in tickets:
+                    ticket = dict(item) if isinstance(item, dict) else {"ticket": str(item)}
+                    try:
+                        amount = max(0, int(float(ticket.get("amount") or 0)))
+                    except (TypeError, ValueError):
+                        amount = 0
+                    ticket["amount"] = amount
+                    if amount > 0:
+                        positive += 1
+                    else:
+                        zero += 1
+                    normalized.append(ticket)
+                result["ticket_count"] += len(normalized)
+                result["positive_amount_ticket_count"] += positive
+                result["zero_amount_ticket_count"] += zero
+                result["total_stake"] += stake
+                if stake > 0:
+                    result["funded_race_count"] += 1
+                else:
+                    result["zero_stake_race_count"] += 1
+
+                actual = None
+                try:
+                    actual = json.loads(row[7] or "[]") if row[7] else None
+                except (TypeError, ValueError):
+                    actual = None
+                payout_payload = {}
+                try:
+                    payout_payload = json.loads(row[8] or "{}") if row[8] else {}
+                except (TypeError, ValueError):
+                    payout_payload = {}
+                payout_info = self._extract_trifecta_payout(payout_payload)
+                simulated_payout = 0
+                settled = bool(actual and isinstance(actual, list) and len(actual) >= 3 and payout_info)
+                if settled:
+                    winning = "-".join(str(x) for x in actual[:3])
+                    if payout_info.get("combination") == winning:
+                        winning_amount = sum(
+                            int(ticket.get("amount") or 0) for ticket in normalized
+                            if str(ticket.get("ticket") or ticket.get("combination") or "").replace("－", "-").replace("−", "-").replace(" ", "") == winning
+                        )
+                        simulated_payout = int(payout_info["payout_per_100"]) * (winning_amount // 100)
+                    result["settled_race_count"] += 1
+                    result["simulated_payout"] += simulated_payout
+                result["simulated_net"] += simulated_payout - stake
                 result["memos"].append({
                     "date": str(row[0]), "venue": int(row[1]), "race": int(row[2]),
-                    "ticket_count": len(tickets), "total_stake": int(row[5] or 0),
-                    "combined_odds": row[4], "updated_at": row[6], "tickets": tickets
+                    "ticket_count": len(normalized), "positive_amount_ticket_count": positive,
+                    "zero_amount_ticket_count": zero, "total_stake": stake,
+                    "combined_odds": row[4], "updated_at": row[6],
+                    "settled": settled, "simulated_payout": simulated_payout,
+                    "simulated_net": simulated_payout - stake, "tickets": normalized
                 })
+            if result["total_stake"] > 0:
+                result["simulated_roi"] = round(result["simulated_payout"] / result["total_stake"] * 100, 2)
             result["returned"] = len(result["memos"])
             result["truncated"] = result["count"] > result["returned"]
+            result["read_only"] = True
+            result["note"] = "保存済み配分メモを結果と照合した仮想検証です。実購入記録ではありません。"
             return result
         except (sqlite3.Error, TypeError, ValueError):
             logger.exception("FUND_MEMO_LIST_FAILED")
