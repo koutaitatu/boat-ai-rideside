@@ -6498,9 +6498,7 @@ async function loadAiAnalysis(){
   const duelPanel=document.getElementById('aiDuelPerformance');
   if(duelPanel){
    try{
-    compareStage='累計AI対決データを取得中';
-   const duelUrl=new URL('/api/verification/ai-duel',window.location.href);
-   const duelResponse=await fetch(duelUrl.toString(),{cache:'no-store'});
+    const duelResponse=await fetch('/api/verification/ai-duel',{cache:'no-store'});
     const duel=await duelResponse.json();
     if(!duelResponse.ok||duel.enabled===false)throw new Error(duel.error||'対決成績を取得できません');
     const rate=v=>v==null?'—':Number(v).toFixed(1)+'%';
