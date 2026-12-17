@@ -5872,7 +5872,20 @@ function addOddsTicketToMemo(ticket,odds){
  setOddsSort(oddsBoardSort);
 }
 function removeOddsTicketFromMemo(ticket){
- saveCurrentOddsMemo(currentOddsMemo().filter(x=>x.ticket!==ticket));setOddsSort(oddsBoardSort);
+ const key=currentOddsRaceKey();
+ const target=String(ticket||'').replace(/\\s/g,'').replace(/[‐‑‒–—−]/g,'-');
+ const all=readOddsMemos();
+ const rows=Array.isArray(all[key])?all[key]:[];
+ const remaining=rows.filter(item=>{
+  const value=String(ticketText(item)||'').replace(/\\s/g,'').replace(/[‐‑‒–—−]/g,'-');
+  return value!==target;
+ });
+ all[key]=remaining;
+ writeOddsMemos(all);
+ renderOddsMemo();
+ setOddsSort(oddsBoardSort);
+ const status=document.getElementById('oddsMemoUpdated');
+ if(status)status.textContent=remaining.length+'点に更新しました';
 }
 function clearOddsMemo(){
  if(!currentOddsMemo().length)return;
