@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         KRESTIVA AI - テレボート入力補助
 // @namespace    https://boat-ai-rideside.onrender.com/
-// @version      0.5.9
+// @version      0.6.0
 // @description  KRESTIVA AIの3連単買い目をテレボート入力欄へ1点ずつセットする補助ツール。ベットリスト追加・投票確定は手動。
 // @match        https://spweb.brtb.jp/*
 // @run-at       document-idle
@@ -22,7 +22,7 @@
   const panel = document.createElement('section');
   panel.id = 'krestiva-teleboat-helper';
   panel.innerHTML = `
-    <header><strong>KRESTIVA AI ⇄ テレボート <span id="kt-version" style="display:inline-block;margin-left:5px;padding:2px 6px;border-radius:6px;background:#e8eef8;color:#17417e;font-size:11px;font-weight:700">v0.5.9</span></strong><button type="button" id="kt-close" aria-label="閉じる">×</button></header>
+    <header><strong>KRESTIVA AI ⇄ テレボート <span id="kt-version" style="display:inline-block;margin-left:5px;padding:2px 6px;border-radius:6px;background:#e8eef8;color:#17417e;font-size:11px;font-weight:700">v0.6.0</span></strong><button type="button" id="kt-close" aria-label="閉じる">×</button></header>
     <p class="kt-note">買い目を貼り付け、艇番はテレボート画面で手動選択。金額のみ確認してセットします。追加・投票は手動です。</p>
     <textarea id="kt-input" rows="5" placeholder="1-2-3,100\n1-3-2,200\n4-5-6,100"></textarea>
     <div class="kt-actions"><button type="button" id="kt-load">買い目を読み込む</button><button type="button" id="kt-start">自動入力開始</button></div><button type="button" id="kt-stop" style="width:100%;margin-top:7px;background:#b42318">自動入力を停止</button>
@@ -85,34 +85,58 @@
     return '';
   }
 
+  const BET_CACHE_KEY = 'krestiva_teleboat_bet_cache_v1';
+  const VENUES = '桐生|戸田|江戸川|平和島|多摩川|浜名湖|蒲郡|常滑|津|三国|びわこ|住之江|尼崎|鳴門|丸亀|児島|宮島|徳山|下関|若松|芦屋|福岡|唐津|大村';
+
+  function extractRaceKey(text) {
+    const compact = norm(text);
+    const match = compact.match(new RegExp('(' + VENUES + ')\\d{1,2}R'));
+    return match ? match[0] : '';
+  }
+  function readBetCache() {
+    try {
+      const value = JSON.parse(localStorage.getItem(BET_CACHE_KEY) || '{}');
+      return value && typeof value === 'object' ? value : {};
+    } catch (error) { return {}; }
+  }
+  function writeBetCache(cache) {
+    try { localStorage.setItem(BET_CACHE_KEY, JSON.stringify(cache)); return true; }
+    catch (error) { return false; }
+  }
+  function captureVisibleBetList() {
+    const rows = Array.from(document.querySelectorAll('tbody.table-group'));
+    if (!rows.length) return false;
+    const cache = readBetCache();
+    let captured = 0;
+    for (const row of rows) {
+      const text = String(row.innerText || row.textContent || '');
+      const raceKey = extractRaceKey(text);
+      const match = norm(text).match(/3連単([1-6])-([1-6])-([1-6])/);
+      if (!raceKey || !match) continue;
+      if (!Array.isArray(cache[raceKey])) cache[raceKey] = [];
+      const combo = match[1] + '-' + match[2] + '-' + match[3];
+      if (!cache[raceKey].includes(combo)) cache[raceKey].push(combo);
+      captured++;
+    }
+    if (!captured) return false;
+    cache.updatedAt = new Date().toISOString();
+    return writeBetCache(cache);
+  }
   function readExistingBetCombos() {
-    const combos = new Set();
-    const rowNodes = Array.from(document.querySelectorAll('tbody.table-group'));
-    const sources = rowNodes.length
-      ? rowNodes.map(row => String(row.innerText || row.textContent || ''))
-      : [String(document.body?.innerText || document.body?.textContent || '')];
-    for (const source of sources) {
-      const text = norm(source);
-      const re = /3連単([1-6])-([1-6])-([1-6])/g;
-      let match;
-      while ((match = re.exec(text)) !== null) {
-        combos.add(match[1] + '-' + match[2] + '-' + match[3]);
-      }
+    // On the bet-list page, capture all registered combinations by race.
+    captureVisibleBetList();
+
+    // On the normal trifecta-entry page, use the previously captured cache.
+    const currentRace = extractRaceKey(document.body?.innerText || document.body?.textContent || '');
+    if (!currentRace) {
+      throw new Error('現在の場・レースを特定できません。重複防止のため停止しました。');
     }
-    // If the row selector failed but the visible bet-list page contains
-    // trifecta rows, parse the page text as a safe fallback.
-    if (!combos.size && rowNodes.length) {
-      const pageText = norm(document.body?.innerText || document.body?.textContent || '');
-      const re = /3連単([1-6])-([1-6])-([1-6])/g;
-      let match;
-      while ((match = re.exec(pageText)) !== null) {
-        combos.add(match[1] + '-' + match[2] + '-' + match[3]);
-      }
+    const cache = readBetCache();
+    const saved = cache[currentRace];
+    if (!Array.isArray(saved)) {
+      throw new Error(currentRace + ' の既存ベット情報がまだ保存されていません。最初に一度だけベットリストを開いて同期してください。');
     }
-    if (!combos.size) {
-      throw new Error('既存ベットリストの買い目を読み取れません。ベットリストを表示したまま再度お試しください。重複防止のため停止しました。');
-    }
-    return combos;
+    return new Set(saved);
   }
   function assertNoExistingDuplicates(tickets) {
     const existing = readExistingBetCombos();
@@ -484,6 +508,16 @@
         add.click();
         status((state.index+1)+'/'+state.tickets.length+'点目を追加操作。入力欄のリセットを確認中…');
         if(!await waitReset()) throw new Error('追加後の入力欄リセットを確認できません。重複防止のため停止しました。ベットリストを確認してください。');
+        // Keep the local race-specific cache in sync after Teleboat confirms the form reset.
+        const raceKey = extractRaceKey(document.body?.innerText || document.body?.textContent || '');
+        if (raceKey) {
+          const cache = readBetCache();
+          if (!Array.isArray(cache[raceKey])) cache[raceKey] = [];
+          const combo = t.lanes.join('-');
+          if (!cache[raceKey].includes(combo)) cache[raceKey].push(combo);
+          cache.updatedAt = new Date().toISOString();
+          writeBetCache(cache);
+        }
         state.index++; renderProgress();
         status(state.index+'点目まで追加完了。'+(state.index<state.tickets.length?'次の買い目へ進みます。':'全点の入力が完了しました。'));
         await sleep(450);
@@ -556,5 +590,11 @@
   });
 
   $('#kt-close').addEventListener('click', () => { panel.style.display = 'none'; launcher.style.display = 'block'; });
+  // Capture existing tickets automatically whenever the bet-list page is opened.
+  captureVisibleBetList();
+  const cacheObserver = new MutationObserver(() => {
+    if (document.querySelector('tbody.table-group')) captureVisibleBetList();
+  });
+  cacheObserver.observe(document.documentElement, { childList:true, subtree:true });
   renderProgress();
 })();
