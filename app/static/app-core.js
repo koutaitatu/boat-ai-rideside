@@ -2838,6 +2838,61 @@ function dedupeOddsMemoRows(rows){
  return [...unique.values()];
 }
 function writeOddsMemos(data){try{const normalized={...(data||{})};Object.keys(normalized).forEach(key=>{if(Array.isArray(normalized[key]))normalized[key]=dedupeOddsMemoRows(normalized[key])});localStorage.setItem('krestivaOddsMemos',JSON.stringify(normalized))}catch(_){document.getElementById('oddsStatus').textContent+='（買い目メモを端末に保存できませんでした）'}}
+function addStakeTicketsToOddsMemo(items){
+ const status=document.getElementById('oddsMemoUpdated')||document.getElementById('oddsStatus');
+ const say=message=>{if(status)status.textContent=message;};
+ try{
+  const source=Array.isArray(items)?items:[];
+  const incoming=source.map(item=>{
+   const ticket=String(item?.ticket||'').normalize('NFKC').replace(/\\s/g,'').replace(/[‐‑‒–—−]/g,'-');
+   const amount=Math.round(Number(item?.stake_yen)||0);
+   const odds=Number(item?.odds);
+   if(!/^([1-6])-([1-6])-([1-6])$/.test(ticket)||new Set(ticket.split('-')).size!==3) return null;
+   if(!Number.isFinite(amount)||amount<100||amount%100!==0) return null;
+   return {ticket,amount,odds:Number.isFinite(odds)&&odds>0?odds:null,source:'stake-top6'};
+  }).filter(Boolean);
+  if(!incoming.length||incoming.length!==source.length){
+   say('厚張りトップ6を追加できません：買い目または金額を確認してください。');
+   return false;
+  }
+  const total=incoming.reduce((sum,item)=>sum+item.amount,0);
+  if(!window.confirm('厚張り対象 '+incoming.length+'点を買い目メモに追加します。\\n合計 '+total.toLocaleString('ja-JP')+'円\\n'+incoming.map(item=>item.ticket+' '+item.amount.toLocaleString('ja-JP')+'円').join('\\n')+'\\n\\n既存メモは残し、同じ買い目は重複登録しません。よろしいですか？')){
+   say('厚張りトップ6の追加をキャンセルしました。');
+   return false;
+  }
+  const before=currentOddsMemo();
+  const merged=new Map(before.map(row=>[String(row.ticket),{...row}]));
+  let added=0,already=0;
+  incoming.forEach(item=>{
+   const previous=merged.get(item.ticket);
+   if(previous){
+    already++;
+    merged.set(item.ticket,{...previous,odds:item.odds??previous.odds??null,amount:Math.max(Number(previous.amount)||0,item.amount)});
+   }else{
+    added++;
+    merged.set(item.ticket,item);
+   }
+  });
+  saveCurrentOddsMemo([...merged.values()]);
+  const after=currentOddsMemo();
+  const afterSet=new Set(after.map(row=>String(row.ticket)));
+  const missing=incoming.filter(item=>!afterSet.has(item.ticket));
+  if(missing.length){
+   say('保存確認エラー：'+missing.map(item=>item.ticket).join('／')+' がメモに見つかりません。');
+   return false;
+  }
+  const panel=document.getElementById('oddsMemoPanel');
+  if(panel)panel.classList.add('open');
+  renderOddsMemo();
+  say('厚張りトップ6を買い目メモへ追加：新規 '+added+'点／既存 '+already+'点（重複追加なし）／合計 '+after.length+'点。資金配分は内容を確認してから反映してください。');
+  return true;
+ }catch(error){
+  say('厚張りトップ6の追加エラー：'+(error?.message||String(error)));
+  return false;
+ }
+}
+window.addStakeTicketsToOddsMemo=addStakeTicketsToOddsMemo;
+
 function currentOddsMemo(){
  const all=readOddsMemos(),raw=Array.isArray(all[currentOddsRaceKey()])?all[currentOddsRaceKey()]:[];
  const unique=new Map();
@@ -4032,6 +4087,13 @@ function renderAnalysis(data){
   stake.stake_tickets.forEach(item=>{const row=document.createElement('div');row.className='ticket-item';row.innerHTML='<strong>'+escHtml(item.rank+'位 '+item.ticket)+'</strong><span>'+Number(item.odds).toFixed(1)+'倍<br><small>'+Number(item.stake_yen).toLocaleString('ja-JP')+'円</small></span>';sixList.append(row)});
   stakePanel.append(sixList);
   const sixOdds=document.createElement('p');sixOdds.className='muted';sixOdds.textContent='6点だけの合成オッズ：'+(stake.six_ticket_combined_odds==null?'算出不可':Number(stake.six_ticket_combined_odds).toFixed(2)+'倍')+'。順位はAI相対スコア順で、的中確率ではありません。';stakePanel.append(sixOdds);
+  const sixAddButton=document.createElement('button');
+  sixAddButton.type='button';
+  sixAddButton.textContent='＋ 厚張りトップ6を買い目メモに追加（5,000円）';
+  sixAddButton.style.cssText='display:block;width:100%;margin:12px 0;padding:14px 16px;border:0;border-radius:12px;background:#2563eb;color:#fff;font-size:16px;font-weight:850;line-height:1.45;cursor:pointer';
+  sixAddButton.addEventListener('click',()=>addStakeTicketsToOddsMemo(stake.stake_tickets));
+  stakePanel.append(sixAddButton);
+
  }
  const insideTop=inside?.top_tickets||[];
  const insideDetails=document.createElement('details');insideDetails.className='result-detail';
