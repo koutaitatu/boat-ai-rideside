@@ -28,7 +28,8 @@
     <div class="kt-actions"><button type="button" id="kt-load">買い目を読み込む</button><button type="button" id="kt-next">この1点をセット</button></div><button type="button" id="kt-confirm" style="width:100%;margin-top:7px;background:#16804a" disabled>追加ボタンが見つからない場合は手動確認</button>
     <div id="kt-status" role="status">形式：1-2-3,100（1着-2着-3着,金額）</div>
     <button type="button" id="kt-diagnose" style="width:100%;margin-top:7px;background:#475467">選択欄を診断（操作しません）</button>
-    <textarea id="kt-debug" rows="7" readonly placeholder="診断結果がここに表示されます" style="display:none"></textarea>
+    <textarea id="kt-debug" rows="12" readonly placeholder="診断結果がここに表示されます" style="display:none;width:100%;box-sizing:border-box;font-size:13px;line-height:1.45;white-space:pre-wrap;overflow-wrap:anywhere;max-height:360px"></textarea>
+    <button type="button" id="kt-copy-debug" style="display:none;width:100%;margin-top:7px;background:#16804a">診断結果をコピー</button>
     <div id="kt-progress"></div>
   `;
   document.documentElement.appendChild(panel);
@@ -148,7 +149,7 @@
     const box = $('#kt-debug');
     box.style.display = 'block';
     $('#kt-copy-debug').style.display = 'block';
-    box.value = lines.join('\\n').slice(0,9000) || '3連単の表を特定できませんでした。';
+    box.value = lines.join('\n').slice(0,9000) || '3連単の表を特定できませんでした。';
     status('診断のみ完了しました。入力・クリック・投票操作はしていません。');
     renderProgress();
   }
