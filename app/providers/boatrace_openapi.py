@@ -2769,6 +2769,52 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         except (sqlite3.Error, TypeError, ValueError, KeyError):
             return None
 
+    def list_fund_memos(self, limit=2000):
+        """Read-only inventory of saved allocation memos, separate from purchase records."""
+        result = {"enabled": bool(self._db_available), "count": 0, "total_stake": 0,
+                  "ticket_count": 0, "memos": [], "prediction_races": 0}
+        if not self._db_available:
+            return result
+        try:
+            limit = max(1, min(int(limit or 2000), 5000))
+            with self._db_connect() as db:
+                total = db.execute("SELECT COUNT(*) FROM fund_memos").fetchone()
+                rows = db.execute("""
+                    SELECT race_date,venue_code,race_no,tickets_json,combined_odds,total_stake,updated_at
+                    FROM fund_memos
+                    ORDER BY race_date DESC, venue_code, race_no DESC
+                    LIMIT ?
+                """, (limit,)).fetchall()
+                prediction_total = db.execute("""
+                    SELECT COUNT(*) FROM (
+                        SELECT DISTINCT race_date,venue_code,race_no FROM race_predictions
+                    ) prediction_races
+                """).fetchone()
+            result["count"] = int(total[0] or 0) if total else 0
+            result["prediction_races"] = int(prediction_total[0] or 0) if prediction_total else 0
+            for row in rows:
+                try:
+                    tickets = json.loads(row[3] or "[]")
+                    if not isinstance(tickets, list):
+                        tickets = []
+                except (TypeError, ValueError):
+                    tickets = []
+                result["ticket_count"] += len(tickets)
+                result["total_stake"] += int(row[5] or 0)
+                result["memos"].append({
+                    "date": str(row[0]), "venue": int(row[1]), "race": int(row[2]),
+                    "ticket_count": len(tickets), "total_stake": int(row[5] or 0),
+                    "combined_odds": row[4], "updated_at": row[6], "tickets": tickets
+                })
+            result["returned"] = len(result["memos"])
+            result["truncated"] = result["count"] > result["returned"]
+            return result
+        except (sqlite3.Error, TypeError, ValueError):
+            logger.exception("FUND_MEMO_LIST_FAILED")
+            return {"enabled": False, "count": 0, "total_stake": 0,
+                    "ticket_count": 0, "prediction_races": 0, "memos": [],
+                    "error": "資金配分メモ一覧の取得に失敗しました"}
+
     def save_fund_record(self, record):
         """Persist an explicitly entered purchase record and its published settlement."""
         if not self._db_available:
