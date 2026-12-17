@@ -352,7 +352,7 @@
     }
     await new Promise(resolve => setTimeout(resolve, 300));
     for (let pos = 1; pos <= 3; pos++) {
-      const leftovers = $('input[type="checkbox"][name="bet' + pos + '"]').filter(el => visible(el) && el.checked);
+      const leftovers = $$( 'input[type="checkbox"][name="bet' + pos + '"]' ).filter(el => visible(el) && el.checked);
       if (leftovers.length) {
         return status('前の買い目の選択を解除できませんでした（bet' + pos + '）。誤登録防止のため停止しました。', true);
       }
