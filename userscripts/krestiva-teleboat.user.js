@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         KRESTIVA AI - テレボート入力補助
 // @namespace    https://boat-ai-rideside.onrender.com/
-// @version      0.5.7
+// @version      0.5.8
 // @description  KRESTIVA AIの3連単買い目をテレボート入力欄へ1点ずつセットする補助ツール。ベットリスト追加・投票確定は手動。
 // @match        https://spweb.brtb.jp/*
 // @run-at       document-idle
@@ -22,7 +22,7 @@
   const panel = document.createElement('section');
   panel.id = 'krestiva-teleboat-helper';
   panel.innerHTML = `
-    <header><strong>KRESTIVA AI ⇄ テレボート <span id="kt-version" style="display:inline-block;margin-left:5px;padding:2px 6px;border-radius:6px;background:#e8eef8;color:#17417e;font-size:11px;font-weight:700">v0.5.7</span></strong><button type="button" id="kt-close" aria-label="閉じる">×</button></header>
+    <header><strong>KRESTIVA AI ⇄ テレボート <span id="kt-version" style="display:inline-block;margin-left:5px;padding:2px 6px;border-radius:6px;background:#e8eef8;color:#17417e;font-size:11px;font-weight:700">v0.5.8</span></strong><button type="button" id="kt-close" aria-label="閉じる">×</button></header>
     <p class="kt-note">買い目を貼り付け、艇番はテレボート画面で手動選択。金額のみ確認してセットします。追加・投票は手動です。</p>
     <textarea id="kt-input" rows="5" placeholder="1-2-3,100\n1-3-2,200\n4-5-6,100"></textarea>
     <div class="kt-actions"><button type="button" id="kt-load">買い目を読み込む</button><button type="button" id="kt-start">自動入力開始</button></div><button type="button" id="kt-stop" style="width:100%;margin-top:7px;background:#b42318">自動入力を停止</button>
@@ -86,24 +86,28 @@
   }
 
   function readExistingBetCombos() {
-    const block = $('.bet-list-block');
-    if (!block) {
-      throw new Error('既存ベットリスト欄を確認できません。ベットリストを表示してから、もう一度読み込んでください。重複防止のため停止しました。');
+    // The actual Teleboat bet-list page does not have .bet-list-block.
+    // Diagnostic confirmed each registered ticket is a TBODY.table-group
+    // anywhere under the visible page's main content.
+    const main = $('.l-main') || document;
+    const rows = Array.from(main.querySelectorAll('tbody.table-group'));
+    if (!rows.length) {
+      throw new Error('既存ベットリストの明細行を確認できません。ベットリスト画面を表示してから再度お試しください。重複防止のため停止しました。');
     }
     const combos = new Set();
-    // Teleboat renders each registered ticket as a TBODY.table-group.
-    // Use querySelectorAll (not querySelector) because there are multiple rows.
-    const rows = Array.from(block.querySelectorAll('tbody.table-group'));
+    let parsedRows = 0;
     for (const row of rows) {
+      if (!visible(row)) continue;
       const text = norm(row.innerText || row.textContent || '');
+      // Actual row text: 丸亀7R17:563連単1-2-3(1ベット×100円)
       const match = text.match(/3連単([1-6])-([1-6])-([1-6])/);
-      if (match) combos.add(match[1] + '-' + match[2] + '-' + match[3]);
+      if (match) {
+        combos.add(match[1] + '-' + match[2] + '-' + match[3]);
+        parsedRows++;
+      }
     }
-    // Fail closed if the list visibly contains trifecta entries but its row
-    // structure could not be parsed; never silently skip duplicate protection.
-    const blockText = norm(block.innerText || block.textContent || '');
-    if (!rows.length && /3連単[1-6]-[1-6]-[1-6]/.test(blockText)) {
-      throw new Error('既存ベットリストの買い目を読み取れません。誤追加防止のため停止しました。');
+    if (!parsedRows) {
+      throw new Error('既存ベットリストの明細は見つかりましたが、買い目を読み取れません。重複防止のため停止しました。');
     }
     return combos;
   }
