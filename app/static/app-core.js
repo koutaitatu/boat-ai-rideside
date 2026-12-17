@@ -873,7 +873,9 @@ async function loadKrestivaAfterRaceAudit(){
  const status=document.getElementById('krAuditStatus'),button=document.getElementById('krAuditRefresh');
  const dateInput=document.getElementById('krAuditDate');
  if(!status)return;
- if(dateInput&&!dateInput.value){dateInput.value=typeof localDateString==='function'?localDateString():new Date().toISOString().slice(0,10);}
+ if(dateInput&&!dateInput.value){
+  dateInput.value=typeof localDateString==='function'?localDateString():new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Tokyo'});
+ }
  const date=(dateInput?.value||'').replaceAll('-','');
  const dateQ=date?'?date='+encodeURIComponent(date):'',raceQ=date?'?race_date='+encodeURIComponent(date):'';
  const set=(id,v)=>{const e=document.getElementById(id);if(e)e.textContent=v};
@@ -884,14 +886,23 @@ async function loadKrestivaAfterRaceAudit(){
   const rs=await Promise.all(urls.map(u=>fetch(u,{cache:'no-store'})));
   const bad=rs.find(r=>!r.ok);if(bad){let msg='HTTP '+bad.status;try{msg=(await bad.json()).detail||msg}catch(_){}throw new Error(msg)}
   const [p,s,cov,pending,funds,cond]=await Promise.all(rs.map(r=>r.json()));
-  set('krPredCount',n(p.predictions_saved)+'レース');set('krEvalCount',n(p.evaluated_races)+'レース');set('krHeadRate',pct(p.head_candidate_hit_rate));set('krRideRate',pct(p.rideside_hit_rate));set('krScenarioCount',n(s.evaluated_races)+'レース');set('krPendingCount',n((pending.races||[]).length)+'レース');
-  set('krRealRecords',n(funds.settled_records)+'件（確定）');set('krRealRoi',pct(funds.roi));set('krRealNet',yen(funds.net));
+  set('krPredCount',n(p.predictions_saved)+'件');set('krEvalCount',n(p.evaluated_races)+'レース');set('krHeadRate',pct(p.head_candidate_hit_rate));set('krRideRate',pct(p.rideside_hit_rate));set('krScenarioCount',n(s.evaluated_races)+'レース');
+  const pendingRows=Array.isArray(pending.races)?pending.races:[];
+  set('krPendingCount',n(pendingRows.length)+(pendingRows.length>=100?'件以上（表示上限100）':'レース'));
+  set('krRealRecords',n(funds.settled_records)+'件（全期間）');set('krRealRoi',pct(funds.roi));set('krRealNet',yen(funds.net));
   const vm=new Map((p.venue_stats||[]).map(v=>[String(v.venue_code),v]));
-  document.querySelectorAll('#krestivaAfterRacePanel tbody tr[data-krestiva-venue]').forEach(row=>{const v=vm.get(row.dataset.krestivaVenue);const put=(s,x)=>{const e=row.querySelector(s);if(e)e.textContent=x};if(!v){put('.kr-v-pred','—');put('.kr-v-eval','0件');put('.kr-v-hit','—');put('.kr-v-state','照合データなし');return}put('.kr-v-pred','—');put('.kr-v-eval',n(v.evaluated_races)+'件');put('.kr-v-hit',n(v.rideside_hits)+'件 / '+pct(v.rideside_hit_rate));put('.kr-v-state','照合済み')});
-  set('krCoverage',cov.enabled===false?'DB未接続または取得不可':(cov.tables||[]).map(t=>t.table+'：'+n(t.rows)+'行（'+(t.first_date||'—')+'〜'+(t.last_date||'—')+'）').join(' ／ ')||'保存データなし');
-  const lines=(cond.conditions||[]).slice(0,8).map(g=>(g.title||'条件')+' '+(g.value||'')+'：'+(g.scenarios||[]).map(x=>x.label+' '+x.races+'件・的中 '+pct(x.hit_rate)+'・参考ROI '+pct(x.roi)).join(' / '));
+  document.querySelectorAll('#krestivaAfterRacePanel tbody tr[data-krestiva-venue]').forEach(row=>{
+   const v=vm.get(String(Number(row.dataset.krestivaVenue)));
+   const put=(s,x)=>{const e=row.querySelector(s);if(e)e.textContent=x};
+   if(!v){put('.kr-v-eval','0件');put('.kr-v-hit','—');put('.kr-v-state','照合データなし');return}
+   put('.kr-v-eval',n(v.evaluated_races)+'件');put('.kr-v-hit',n(v.rideside_hits)+'件 / '+pct(v.rideside_hit_rate));put('.kr-v-state','照合済み');
+  });
+  const coverage=(cov.tables||[]).map(t=>t.table+'：'+n(t.rows)+'行（'+(t.first_date||'—')+'〜'+(t.last_date||'—')+'）');
+  if(cov.feature_evidence)coverage.push('特徴量保存：'+n(cov.feature_evidence.rows)+'件（'+(cov.feature_evidence.first_date||'—')+'〜'+(cov.feature_evidence.last_date||'—')+'）');
+  set('krCoverage',cov.enabled===false?'DB未接続または取得不可':coverage.join(' ／ ')||'保存データなし');
+  const lines=(cond.conditions||[]).slice(0,8).map(g=>(g.title||'条件')+' '+(g.value||'')+'：'+(g.scenarios||[]).map(x=>x.label+' '+n(x.races)+'件・的中 '+pct(x.hit_rate)+'・参考ROI '+pct(x.roi)).join(' / '));
   set('krConditions',cond.enabled===false?'条件別分析を取得できませんでした':lines.join('\n')||'条件別データなし');
-  status.textContent='更新完了。AI検証と実購入成績は別集計です。対象日：'+(date||'全期間');
+  status.textContent='更新完了。AI予想保存・結果照合・展開シミュレーション・実購入は別集計です。実購入成績は全期間。対象日：'+(date||'全期間');
  }catch(e){status.textContent='取得失敗：'+(e?.message||String(e))+'。保存データは変更していません。'}
  finally{if(button){button.disabled=false;button.textContent='データ更新'}}
 }
