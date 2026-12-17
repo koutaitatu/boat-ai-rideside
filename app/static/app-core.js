@@ -1043,7 +1043,7 @@ function switchMainTab(name){
     const aiDateRaw=String(lastRideSideFundData?.race_date||"").replaceAll("-","");
     const aiVenue=Number(lastRideSideFundData?.venue||0);
     const aiRace=Number(lastRideSideFundData?.race_no||0);
-    const hasValidAiRace=/^\\d{8}$/.test(aiDateRaw)&&aiVenue>=1&&aiVenue<=24&&aiRace>=1&&aiRace<=12;
+    const hasValidAiRace=/^\d{8}$/.test(aiDateRaw)&&aiVenue>=1&&aiVenue<=24&&aiRace>=1&&aiRace<=12;
     const selectedDate=hasValidAiRace?aiDateRaw.slice(0,4)+"-"+aiDateRaw.slice(4,6)+"-"+aiDateRaw.slice(6,8):(document.getElementById("raceDate")?.value||localDateString());
     const selectedVenue=String(hasValidAiRace?aiVenue:(document.getElementById("venue")?.value||"14"));
     const selectedRace=String(hasValidAiRace?aiRace:(document.getElementById("race")?.value||"1"));
