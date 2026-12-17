@@ -313,10 +313,10 @@
         if (byId && visible(byId)) return byId;
       }
       const parent = label.parentElement;
-      const nested = parent ? $('input', parent).find(visible) : null;
+      const nested = parent ? $$('input', parent).find(visible) : null;
       if (nested) return nested;
       const near = parent?.parentElement;
-      const nearby = near ? $('input', near).find(visible) : null;
+      const nearby = near ? $$('input', near).find(visible) : null;
       if (nearby) return nearby;
     }
     return $$('input').filter(visible).find(input => {
