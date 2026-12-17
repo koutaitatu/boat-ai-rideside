@@ -5023,13 +5023,15 @@ function setFundOddsTimes(data={},phase='unknown'){
  if(closing)closing.textContent='締切時保存時刻：'+(closingAt?formatFundOddsTime(closingAt):(phase==='live'?'締切前（保存待ち）':'未取得'));
  const source=document.getElementById('fundSourceUpdatedAt');
  if(source){
-  const age=Number(data.source_age_seconds??data.age_seconds);
+  const rawAge=data.source_age_seconds??data.age_seconds;
+  const age=rawAge===null||rawAge===undefined?NaN:Number(rawAge);
   const ageLabel=Number.isFinite(age)&&age>=0?'（'+(age<60?age+'秒前':Math.floor(age/60)+'分'+(age%60)+'秒前')+'）':'';
   source.textContent=(data.race_odds_time_kind==='provider'?'BOATERS配信元更新時刻：':'BOATERS画面取得確認時刻：')+formatFundOddsTime(sourceAt)+ageLabel;
  }
  if(current){
   const review=phase==='closing'||data.freshness==='closing'||data.freshness==='historical'||data.historical===true;
-  const age=Number(data.source_age_seconds??data.age_seconds);
+  const rawAge=data.source_age_seconds??data.age_seconds;
+  const age=rawAge===null||rawAge===undefined?NaN:Number(rawAge);
   const stale=!review&&(!Number.isFinite(age)||age>60);
   const expired=!review&&(!Number.isFinite(age)||age>180);
   current.textContent=review?'モード：締切後・検証専用（投票不可）':expired?'警告：最新オッズの有効性を確認できません':stale?'注意：オッズ取得から60秒以上経過':'モード：最新オッズ確認済み';
@@ -5169,17 +5171,17 @@ let fundPersistenceStatusKey='';
 let fundPersistencePollAttempts=0;
 let fundPersistencePollTimer=null;
 async function refreshFundBoatersHeartbeat(dateKey,venueValue,raceValue){
- const node=document.getElementById('fundBoatersHeartbeatAt');
+ const node=document.getElementById('fundSourceUpdatedAt');
  if(!node)return;
  try{
   const response=await fetch('/api/safari/connection-status/'+encodeURIComponent(venueValue)+'/'+encodeURIComponent(raceValue)+'?race_date='+encodeURIComponent(dateKey),{cache:'no-store'});
   const data=await response.json();
   if(!response.ok)throw new Error(data.detail||('HTTP '+response.status));
   const item=data.status?.odds||{};
-  node.textContent='BOATERS画面取得確認時刻：'+formatFundOddsTime(item.last_seen_at)+(Number.isFinite(Number(item.age_seconds))?'（'+item.age_seconds+'秒前）':'')+(item.online?'・接続確認':'・応答なし');
+  node.textContent+='\\nSafari連携応答：'+formatFundOddsTime(item.last_seen_at)+(Number.isFinite(Number(item.age_seconds))?'（'+item.age_seconds+'秒前）':'')+(item.online?'・接続確認':'・応答なし');
   node.style.color=item.online?'#16734b':'#b45309';
  }catch(error){
-  node.textContent='BOATERS画面取得確認時刻：未確認（'+(error?.message||String(error))+'）';
+  node.textContent+='\\nSafari連携応答：未確認（'+(error?.message||String(error))+'）';
   node.style.color='#b45309';
  }
 }
