@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         KRESTIVA AI - テレボート入力補助
 // @namespace    https://boat-ai-rideside.onrender.com/
-// @version      0.1.1
+// @version      0.1.2
 // @description  KRESTIVA AIの3連単買い目をテレボート入力欄へ1点ずつセットする補助ツール。ベットリスト追加・投票確定は手動。
 // @match        https://spweb.brtb.jp/*
 // @run-at       document-idle
@@ -96,11 +96,29 @@
 
   function findLaneControl(cell, lane) {
     if (!cell) return null;
-    const candidates = $$('button,input[type="button"],a,[role="button"]', cell).filter(visible);
-    const exact = candidates.find(el => norm(el.innerText || el.value) === String(lane));
-    if (exact) return exact;
-    if (norm(cell.innerText) === String(lane) && visible(cell)) return cell;
-    return candidates.find(el => norm(el.innerText || el.value).includes(String(lane))) || null;
+    const candidates = [cell, ...$$('*', cell)].filter(el =>
+      visible(el) && norm(el.innerText || el.value || el.textContent) === String(lane)
+    );
+    // Prefer the smallest/deepest visible element carrying the exact lane label.
+    candidates.sort((a,b) => {
+      const depth = el => { let n=0; for(let p=el;p && p!==cell;p=p.parentElement)n++; return n; };
+      return depth(b)-depth(a);
+    });
+    return candidates[0] || null;
+  }
+
+  function isSelectedControl(el) {
+    if (!el || !visible(el)) return false;
+    const aria = el.getAttribute('aria-pressed') || el.getAttribute('aria-selected');
+    if (aria === 'true') return true;
+    const cls = String(el.className || '');
+    if (/(^|\\s)(selected|active|checked|on)(\\s|$)/i.test(cls)) return true;
+    const bg = getComputedStyle(el).backgroundColor;
+    const m = bg.match(/rgba?\\((\\d+),\\s*(\\d+),\\s*(\\d+)/i);
+    if (!m) return false;
+    const [r,g,b] = m.slice(1).map(Number);
+    // Teleboat selected lane buttons are visibly blue; reject white/grey defaults.
+    return b > 150 && b > r * 1.18 && b > g * 0.92 && r > 20 && g > 70;
   }
 
   function setNativeValue(input, value) {
@@ -133,32 +151,49 @@
     }) || null;
   }
 
-  function setOneTicket() {
+  async function setOneTicket() {
     if (!state.tickets.length) return status('先に買い目を読み込んでください。', true);
-    if (state.index >= state.tickets.length) return status('全点の入力セットが終わりました。ベットリストを確認してください。');
+    if (state.index >= state.tickets.length) return status('全点の入力セットが終わりました。', true);
     const grid = findRaceTable();
-    if (!grid) return status('3連単の選択表を特定できません。投票画面で「3連単」を表示してください。', true);
+    if (!grid) return status('3連単の選択表を特定できません。入力を中止しました。', true);
 
     const ticket = state.tickets[state.index];
-    const dataRows = grid.rows.filter(row => row !== grid.rows.find(r => r.cells && Array.from(r.cells).some(c => norm(c.innerText).includes('1着'))));
+    const headerRow = grid.rows.find(row => {
+      const t = norm(row.innerText);
+      return t.includes('1着') && t.includes('2着') && t.includes('3着');
+    });
+    const dataRows = grid.rows.filter(row => row !== headerRow && row.cells?.length);
+    const selectedControls = [];
+
     for (let col = 0; col < 3; col++) {
       const lane = ticket.lanes[col];
-      const row = dataRows.find(r => r.cells?.length > Math.max(0, grid.indexes[col]) &&
-        norm(r.cells[0]?.innerText).match(new RegExp('^' + lane + '(?:$|[^0-9])')));
-      if (!row) return status(`${lane}号艇の行を見つけられません。入力を中止しました。`, true);
+      const row = dataRows.find(r => norm(r.cells[0]?.innerText).match(new RegExp('^' + lane + '(?:$|[^0-9])')));
+      if (!row) return status(`${col+1}着の${lane}号艇行を特定できません。何も追加せず中止しました。`, true);
       const cell = row.cells[grid.indexes[col]];
       const control = findLaneControl(cell, lane);
-      if (!control) return status(`${col+1}着の${lane}号艇ボタンを見つけられません。入力を中止しました。`, true);
-      control.click();
+      if (!control) return status(`${col+1}着の${lane}号艇ボタンを特定できません。中止しました。`, true);
+
+      // Never toggle an already-selected button: only click if it is not blue/selected.
+      if (!isSelectedControl(control)) control.click();
+      await new Promise(resolve => setTimeout(resolve, 180));
+      if (!isSelectedControl(control)) {
+        return status(`${col+1}着の${lane}号艇が選択色になったことを確認できません。誤入力防止のため中止しました。手動で状態を確認してください。`, true);
+      }
+      selectedControls.push(control);
     }
 
     const amountInput = findAmountInput();
-    if (!amountInput) return status('購入金額欄を特定できません。数字の自動入力は行いませんでした。', true);
-    const teleboatAmount = ticket.amount / 100;
+    if (!amountInput) return status('購入金額欄を特定できません。艇番選択の確認までで停止しました。', true);
+    const teleboatAmount = String(ticket.amount / 100);
     setNativeValue(amountInput, teleboatAmount);
-    status(`${state.index+1}/${state.tickets.length}点目：${ticket.lanes.join('-')}・${ticket.amount.toLocaleString('ja-JP')}円（入力値 ${teleboatAmount}）をセット操作しました。艇番が青く選択されていること、金額欄が「${teleboatAmount} 00円」になっていることを必ず目視確認してください。選択表示が違う・金額が違う場合は追加せず中止してください。`);
+    await new Promise(resolve => setTimeout(resolve, 120));
+    if (String(amountInput.value).trim() !== teleboatAmount) {
+      return status(`金額欄の値を確認できません（期待値：${teleboatAmount}）。追加せず中止してください。`, true);
+    }
+
     state.index += 1;
     renderProgress();
+    status(`${state.index}/${state.tickets.length}点目：${ticket.lanes.join('-')}・${ticket.amount.toLocaleString('ja-JP')}円。3列の選択色と金額入力値を確認しました。ベットリスト追加は手動で、追加前に画面を再確認してください。`);
   }
 
   $('#kt-load').addEventListener('click', () => {
@@ -174,7 +209,7 @@
       status(error.message, true);
     }
   });
-  $('#kt-next').addEventListener('click', setOneTicket);
+  $('#kt-next').addEventListener('click', () => { void setOneTicket(); });
   $('#kt-close').addEventListener('click', () => panel.remove());
   renderProgress();
 })();
