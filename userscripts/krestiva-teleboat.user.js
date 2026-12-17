@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         KRESTIVA AI - テレボート入力補助
 // @namespace    https://boat-ai-rideside.onrender.com/
-// @version      0.1.0
+// @version      0.1.1
 // @description  KRESTIVA AIの3連単買い目をテレボート入力欄へ1点ずつセットする補助ツール。ベットリスト追加・投票確定は手動。
 // @match        https://spweb.brtb.jp/*
 // @run-at       document-idle
@@ -68,7 +68,7 @@
       const [a,b,c] = m.slice(1,4).map(Number);
       const amount = Number(m[4]);
       if (new Set([a,b,c]).size !== 3) throw new Error(`同じ艇番が重複しています：「${row}」`);
-      if (amount < 100 || amount % 100 !== 0) throw new Error(`金額は100円単位で入力してください：「${row}」`);
+      if (amount < 100 || amount > 9999900 || amount % 100 !== 0) throw new Error(`金額は100円～9,999,900円の100円単位で入力してください：「${row}」`);
       parsed.push({ lanes:[a,b,c], amount, raw:row });
     }
     if (!parsed.length) throw new Error('買い目がありません。');
@@ -154,8 +154,9 @@
 
     const amountInput = findAmountInput();
     if (!amountInput) return status('購入金額欄を特定できません。数字の自動入力は行いませんでした。', true);
-    setNativeValue(amountInput, ticket.amount);
-    status(`${state.index+1}/${state.tickets.length}点目：${ticket.lanes.join('-')}・${ticket.amount.toLocaleString('ja-JP')}円を入力欄にセットしました。内容を確認して「ベットリストに追加して入力を続ける」を手動で押してください。`);
+    const teleboatAmount = ticket.amount / 100;
+    setNativeValue(amountInput, teleboatAmount);
+    status(`${state.index+1}/${state.tickets.length}点目：${ticket.lanes.join('-')}・${ticket.amount.toLocaleString('ja-JP')}円（入力値 ${teleboatAmount}）をセット操作しました。艇番が青く選択されていること、金額欄が「${teleboatAmount} 00円」になっていることを必ず目視確認してください。選択表示が違う・金額が違う場合は追加せず中止してください。`);
     state.index += 1;
     renderProgress();
   }
