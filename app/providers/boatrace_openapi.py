@@ -1177,8 +1177,10 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             if not self._db_error:
                 message = str(exc).replace(self._database_url, "[DATABASE_URL]")
                 self._db_error = f"{type(exc).__name__}: {message[:500]}"
+            logger.error("DATABASE_INITIALIZATION_FAILED backend=%s error=%s", self._db_backend, self._db_error)
         else:
             self._db_error = None
+            logger.info("DATABASE_INITIALIZATION_OK backend=%s", self._db_backend)
 
     def save_odds_snapshot_history(self, race_date: str, venue: int, race_no: int, payload: dict):
         """Append every complete odds capture without overwriting earlier timestamps."""
