@@ -5920,69 +5920,82 @@ def _compute_course_shadow_compare(race_date: str | None = None):
     if not getattr(provider, "_db_available", False):
         raise HTTPException(status_code=503, detail="履歴DBに接続できません。")
 
+    if not race_date:
+        raise HTTPException(status_code=422, detail="比較対象日はYYYYMMDD形式で指定してください。")
     query = """
         SELECT p.race_date,p.venue_code,p.race_no,p.ranking_json,
                p.feature_evidence_json,e.actual_order_json
         FROM race_predictions p
         JOIN race_evaluations e
           ON p.race_date=e.race_date AND p.venue_code=e.venue_code AND p.race_no=e.race_no
+        WHERE p.race_date=?
+        ORDER BY p.race_date,p.venue_code,p.race_no
     """
-    params = ()
-    if race_date:
-        query += " WHERE p.race_date=?"
-        params = (race_date,)
-    query += " ORDER BY p.race_date,p.venue_code,p.race_no"
-
     with provider._db_connect() as db:
-        saved = db.execute(query, params).fetchall()
-        # Fetch only official historical starts. The target race date is excluded
-        # per race below, so no same-day or future result can leak into features.
-        history = db.execute("""
-            SELECT race_date,venue_code,race_no,boat_no,racer_number,course_no,finish,start_timing
-            FROM official_k_results
-            ORDER BY race_date
-        """).fetchall()
+        saved = db.execute(query, (race_date,)).fetchall()
+        target_rows = db.execute("""
+            SELECT venue_code,race_no,boat_no,racer_number,course_no
+            FROM official_k_results WHERE race_date=?
+        """, (race_date,)).fetchall()
         name_rows = db.execute("""
-            SELECT racer_name, racer_number
-            FROM official_k_results
+            SELECT racer_name, racer_number FROM official_k_results
             WHERE racer_name IS NOT NULL AND racer_name <> ''
             GROUP BY racer_name, racer_number
         """).fetchall()
-
-    # Existing prediction snapshots did not store racer_number. Recover it only
-    # when the saved racer name maps to exactly one official number in K history.
+        history_cursor = db.execute("""
+            SELECT race_date,venue_code,race_no,racer_number,course_no,finish,start_timing
+            FROM official_k_results WHERE race_date < ?
+            ORDER BY race_date,venue_code,race_no
+        """, (race_date,))
+        prior_course_stats={}
+        active_key=None
+        active_rows=[]
+        def flush_prior_race(rows):
+            if not rows:
+                return
+            valid=[]
+            for idx,row in enumerate(rows):
+                st=str(row[6] or "").strip().upper()
+                if st and not st.startswith("F"):
+                    try: valid.append((idx,float(st)))
+                    except ValueError: pass
+            valid.sort(key=lambda x:x[1])
+            ranks={idx:rank for rank,(idx,_) in enumerate(valid,1)}
+            for idx,row in enumerate(rows):
+                try:
+                    racer_no=int(row[3]); course_no=int(row[4])
+                    item=prior_course_stats.setdefault((racer_no,course_no),
+                        {"starts":0,"top3":0,"st_sum":0.0,"st_count":0,"rank_sum":0.0,"rank_count":0})
+                    item["starts"]+=1
+                    place=int(row[5]) if str(row[5]).isdigit() else None
+                    item["top3"]+=int(place is not None and place<=3)
+                    st=str(row[6] or "").strip().upper()
+                    if st and not st.startswith("F"):
+                        item["st_sum"]+=float(st); item["st_count"]+=1
+                    if idx in ranks:
+                        item["rank_sum"]+=ranks[idx]; item["rank_count"]+=1
+                except (TypeError,ValueError):
+                    continue
+        for row in history_cursor:
+            key=(str(row[0]),str(row[1]).zfill(2),int(row[2]))
+            if active_key is not None and key!=active_key:
+                flush_prior_race(active_rows); active_rows=[]
+            active_key=key
+            active_rows.append(row)
+        flush_prior_race(active_rows)
     name_to_numbers={}
     for racer_name,racer_number in name_rows:
-        normalized=re.sub(r"\s+","",unicodedata.normalize("NFKC",str(racer_name or "")))
+        normalized=re.sub(r"\\s+","",unicodedata.normalize("NFKC",str(racer_name or "")))
         if normalized:
             name_to_numbers.setdefault(normalized,set()).add(int(racer_number))
     unique_name_to_number={name:next(iter(numbers)) for name,numbers in name_to_numbers.items() if len(numbers)==1}
-
-    st_by_race={}
     target_race_rows={}
-    for d,venue,rn,boat_no,racer_no,course,finish,st_raw in history:
+    for venue,rn,boat_no,racer_no,course in target_rows:
         try:
-            race_key=(str(d),str(venue).zfill(2),int(rn))
-            target_race_rows.setdefault(race_key,{})[int(boat_no)]=(int(racer_no), int(course) if course is not None else None)
-            st_text=str(st_raw or "").strip().upper()
-            st_value=float(st_text) if st_text and not st_text.startswith("F") else None
-            if st_value is not None:
-                st_by_race.setdefault(race_key,[]).append((int(racer_no),int(course),st_value))
+            key=(race_date,str(venue).zfill(2),int(rn))
+            target_race_rows.setdefault(key,{})[int(boat_no)]=(int(racer_no),int(course) if course is not None else None)
         except (TypeError,ValueError):
             continue
-    st_ranks={}
-    for key,items in st_by_race.items():
-        valid=sorted(items,key=lambda x:x[2])
-        for rank,(racer_no,course,st_value) in enumerate(valid,1):
-            st_ranks[(key[0],key[1],key[2],racer_no,course)]=rank
-
-    # Build strictly-prior course aggregates incrementally as saved races advance by date.
-    # The previous implementation rescanned the entire K-file history for every distinct
-    # target date (O(days × history)). This single forward pass keeps the same no-leakage
-    # rule while reducing work to O(history + saved races).
-    prior_stats_running={}
-    history_index=0
-
     totals={
         "date":race_date or "all","evaluated_races":0,"eligible_shadow_races":0,
         "excluded_missing_historical_course_data":0,
@@ -6009,25 +6022,6 @@ def _compute_course_shadow_compare(race_date: str | None = None):
     for row in saved:
         try:
             d,venue,rn,ranking_json,evidence_json,actual_json=row
-            target_date=str(d)
-            while history_index<len(history) and str(history[history_index][0])<target_date:
-                hist_date,hvenue,hrace,hboat,hracer,hcourse,hfinish,hstart=history[history_index]
-                history_index+=1
-                try:
-                    key=(int(hracer),int(hcourse))
-                    item=prior_stats_running.setdefault(key,{"starts":0,"top3":0,"st":[],"st_rank":[]})
-                    item["starts"]+=1
-                    place=int(hfinish) if str(hfinish).isdigit() else None
-                    item["top3"]+=int(place is not None and place<=3)
-                    st_text=str(hstart or "").strip().upper()
-                    if st_text and not st_text.startswith("F"):
-                        item["st"].append(float(st_text))
-                    rank_key=(str(hist_date),str(hvenue).zfill(2),int(hrace),int(hracer),int(hcourse))
-                    if rank_key in st_ranks:
-                        item["st_rank"].append(st_ranks[rank_key])
-                except (TypeError,ValueError):
-                    continue
-            prior_course_stats=prior_stats_running
             ranking=json.loads(ranking_json or "[]")
             evidence=json.loads(evidence_json or "{}")
             actual=json.loads(actual_json or "[]")
@@ -6097,8 +6091,8 @@ def _compute_course_shadow_compare(race_date: str | None = None):
                     "boat":boat_no,"racer":ev.get("racer") or "",
                     "racer_number":racer_no,
                     "entry_course_top3_rate":stats["top3"]*100/n,
-                    "entry_course_average_st":(sum(stats["st"])/len(stats["st"])) if stats["st"] else None,
-                    "entry_course_start_order":(sum(stats["st_rank"])/len(stats["st_rank"])) if stats["st_rank"] else None,
+                    "entry_course_average_st":(stats["st_sum"]/stats["st_count"]) if stats["st_count"] else None,
+                    "entry_course_start_order":(stats["rank_sum"]/stats["rank_count"]) if stats["rank_count"] else None,
                 })
                 boats.append(Boat(**features))
             if missing or len(boats)!=6:
