@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         KRESTIVA AI - テレボート入力補助
 // @namespace    https://boat-ai-rideside.onrender.com/
-// @version      0.2.5
+// @version      0.2.6
 // @description  KRESTIVA AIの3連単買い目をテレボート入力欄へ1点ずつセットする補助ツール。ベットリスト追加・投票確定は手動。
 // @match        https://spweb.brtb.jp/*
 // @run-at       document-idle
@@ -25,7 +25,7 @@
     <header><strong>KRESTIVA AI ⇄ テレボート</strong><button type="button" id="kt-close" aria-label="閉じる">×</button></header>
     <p class="kt-note">買い目を貼り付けて、1点ずつ入力欄へセットします。追加・投票は自分で確認して操作してください。</p>
     <textarea id="kt-input" rows="5" placeholder="1-2-3,100\n1-3-2,200\n4-5-6,100"></textarea>
-    <div class="kt-actions"><button type="button" id="kt-load">買い目を読み込む</button><button type="button" id="kt-next">この1点をセット</button></div><button type="button" id="kt-confirm" style="width:100%;margin-top:7px;background:#16804a" disabled>ベットリスト追加後に次へ</button>
+    <div class="kt-actions"><button type="button" id="kt-load">買い目を読み込む</button><button type="button" id="kt-next">この1点をセット</button></div><button type="button" id="kt-confirm" style="width:100%;margin-top:7px;background:#16804a" disabled>追加ボタンが見つからない場合は手動確認</button>
     <div id="kt-status" role="status">形式：1-2-3,100（1着-2着-3着,金額）</div>
     <button type="button" id="kt-diagnose" style="width:100%;margin-top:7px;background:#475467">選択欄を診断（操作しません）</button>
     <textarea id="kt-debug" rows="7" readonly placeholder="診断結果がここに表示されます" style="display:none"></textarea>
@@ -251,9 +251,23 @@
       return status(`金額欄の値を確認できません（期待値：${teleboatAmount}）。追加せず中止してください。`, true);
     }
 
-    state.awaitingManualAdd = true;
+    // Add only to the Teleboat bet list. Never choose the separate button that proceeds to voting.
+    const addButton = $('button, input[type="button"], input[type="submit"]').filter(visible).find(el => {
+      const label = norm(el.innerText || el.value || el.getAttribute('aria-label'));
+      return label === norm('ベットリストに追加して入力を続ける');
+    });
+    if (!addButton || addButton.disabled) {
+      return status('買い目と金額はセットしましたが、「ベットリストに追加して入力を続ける」ボタンを特定できない／無効です。追加は実行していません。画面を確認してください。', true);
+    }
+    addButton.click();
+    await new Promise(resolve => setTimeout(resolve, 900));
+    const afterError = pageSafetyError();
+    if (afterError) return status(afterError, true);
+
+    state.index += 1;
+    state.awaitingManualAdd = false;
     renderProgress();
-    status(`${state.index + 1}/${state.tickets.length}点目：${ticket.lanes.join('-')}・${ticket.amount.toLocaleString('ja-JP')}円を入力欄へセットしました。内容を目視確認し、ベットリストへの追加は手動で行ってください。追加できた後に緑の確認ボタンを押してください。`);
+    status(`${ticket.lanes.join('-')}・${ticket.amount.toLocaleString('ja-JP')}円について、ベットリスト追加ボタンを押しました。ベットリストの点数・金額を確認してください。${state.index >= state.tickets.length ? ' 全点の処理が終了しました。投票確定は手動です。' : ' 次の1点は「この1点をセット」を押してください。'}`);
   }
 
   $('#kt-load').addEventListener('click', () => {
