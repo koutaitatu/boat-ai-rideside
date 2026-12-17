@@ -4461,12 +4461,21 @@ body .wrap .ai-head-section-title h2{
     const venueLabel=document.getElementById('venueLabel');
     if(venueDisplay)venueDisplay.textContent=label;
     if(venueLabel)venueLabel.textContent='選択中：'+label;
-    status.textContent='当日分120点をサーバーへ保存しました。選択レースのオッズ画面へ反映しています…';
+    status.textContent='当日分120点をサーバーへ保存しました。対象レースを全画面へ同期し、オッズ画面へ反映しています…';
+    // Keep the odds, race hub, and funding selectors on the exact race just imported.
+    const isoDate=date.slice(0,4)+'-'+date.slice(4,6)+'-'+date.slice(6,8);
+    const syncValue=(id,value)=>{const node=document.getElementById(id);if(node)node.value=String(value);};
+    syncValue('raceDate',isoDate);syncValue('venue',venue);syncValue('race',race);
+    syncValue('fundDate',isoDate);syncValue('fundVenue',venue);syncValue('fundRace',race);
+    if(typeof selectRace==='function')selectRace(race);
+    if(typeof updateVenueLabel==='function')updateVenueLabel();
+    if(typeof updateCurrentRaceBanner==='function')updateCurrentRaceBanner();
+    if(typeof persistSelectedRaceState==='function')persistSelectedRaceState();
     const loaded=await loadOdds(true);
     if(!loaded)throw new Error('サーバー保存は受け付けましたが、画面への反映を確認できませんでした。オッズ画面の「受信した最新120点を反映」を押して再確認してください。');
     summary.textContent=date+' ／ '+label+' ／ '+race+'R ／ '+data.priced_ticket_count+'点（当日データ）';
     results.hidden=false;
-    status.textContent='当日オッズ120点を保存し、選択中レースのオッズ一覧へ反映しました。';
+    status.textContent='当日オッズ120点を保存し、レース・オッズ・資金配分の日付／場／レースを自動同期しました。';
     return;
    }
    throw new Error('取得結果の種類または対象日を確認できませんでした。表示・保存は行っていません。');
