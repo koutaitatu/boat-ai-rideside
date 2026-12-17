@@ -5014,11 +5014,15 @@ function updateFundTotals(){
   }else{
    const returns=valid.map(x=>Math.floor(x.amount*Number(x.odds)));
    const minReturn=Math.min(...returns),maxReturn=Math.max(...returns),difference=minReturn-s;
+   const blackHits=returns.filter(value=>value>s).length;
+   const breakEvenHits=returns.filter(value=>value===s).length;
+   const torigamiHits=returns.filter(value=>value>0&&value<s).length;
    minNode.textContent="最低払戻見込み："+minReturn.toLocaleString("ja-JP")+"円";
    maxNode.textContent="最高払戻見込み："+maxReturn.toLocaleString("ja-JP")+"円";
    gapNode.textContent="最低払戻と購入合計の差額："+(difference>=0?"+":"")+difference.toLocaleString("ja-JP")+"円";
-   statusNode.textContent=overBudget?"設定した1レース予算を超えています。購入前に金額を見直してください。":difference>=0?"入力オッズ上は、どの買い目が的中しても購入合計以上の払戻見込みです。":"入力オッズ上は、的中した買い目によってトリガミになる可能性があります。";
-   statusNode.style.color=overBudget?"#b91c1c":difference>=0?"#16734b":"#b45309";
+   const outcomeSummary="黒字 "+blackHits+"点／損益ゼロ "+breakEvenHits+"点／トリガミ "+torigamiHits+"点";
+   statusNode.textContent=overBudget?"設定した1レース予算を超えています。購入前に金額を見直してください。":difference>0?"入力オッズ上の全的中候補が黒字見込みです。"+outcomeSummary:difference===0?"最低払戻は購入合計と同額です。利益ゼロの可能性があります。"+outcomeSummary:"入力オッズ上、トリガミになる的中候補があります。"+outcomeSummary;
+   statusNode.style.color=overBudget?"#b91c1c":difference>0?"#16734b":difference===0?"#b45309":"#b91c1c";
   }
  }
  updateFundCombinedOdds();
