@@ -6754,10 +6754,8 @@ async function loadCourseShadowComparison(){
  const progress=_analysisProgress(el,'現行AI vs 実験AIを比較中','対象日前の公式Kファイル履歴を読み込んでいます…');
  let compareStage='比較APIのURLを準備中';
  try{
-  const compareUrl=new URL('/api/history/course-shadow/compare',window.location.href);
-  compareUrl.searchParams.set('race_date',dateKey);
   compareStage='比較APIへ接続中（対象日 '+dateKey+'）';
-  const response=await fetch(compareUrl.toString(),{cache:'no-store'});
+  const response=await fetch('/api/history/course-shadow/compare?race_date='+encodeURIComponent(dateKey),{cache:'no-store'});
   compareStage='比較APIの応答を解析中';
   const data=await response.json();
   if(!response.ok)throw new Error(data.detail||'比較データを取得できませんでした');
