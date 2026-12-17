@@ -180,7 +180,7 @@
       status('テレボートの未確定ベットリスト画面でのみ使用できます。投票画面では実行しません。', true);
       return;
     }
-    const nativeButton = $('button,a,input[type="button"],input[type="submit"],[role="button"]')
+    const nativeButton = $$('button,a,input[type="button"],input[type="submit"],[role="button"]')
       .filter(visible)
       .find(el => norm(el.innerText || el.value || el.textContent || '').includes('全削除'));
     if (!nativeButton) {
@@ -195,7 +195,7 @@
       status('開催場・レースを特定できないため削除を中止しました。', true);
       return;
     }
-    const ticketCount = $('tbody.table-group').reduce((sum, row) => {
+    const ticketCount = $$('tbody.table-group').reduce((sum, row) => {
       const t = norm(row.innerText || row.textContent || '');
       return sum + (/3連単[1-6][1-6][1-6]/.test(t) ? 1 : 0);
     }, 0);
@@ -212,7 +212,7 @@
       let cleared = false;
       while (Date.now() < deadline) {
         await sleep(250);
-        const remaining = $('tbody.table-group').some(row =>
+        const remaining = $$('tbody.table-group').some(row =>
           /3連単[1-6][1-6][1-6]/.test(norm(row.innerText || row.textContent || ''))
         );
         if (!remaining) { cleared = true; break; }
