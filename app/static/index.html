@@ -3780,9 +3780,39 @@ img,video,canvas,svg{max-width:100%}
   <pre id="allTimePredictionPerformance" style="white-space:pre-wrap;overflow-wrap:anywhere;margin-top:10px;background:#f8fafc;color:#172033;border:1px solid #dbe3ef;line-height:1.65;padding:12px">累計分析はまだ実行していません。</pre>
   <button type="button" id="courseShadowCompareButton" class="secondary" style="margin:8px 0;min-height:48px;touch-action:manipulation">現行AI vs 実験AIを比較</button>
   <div id="courseShadowComparisonVisual" style="margin-top:12px"></div>
-  <h3 style="margin:12px 0 6px;color:#f4d58b!important;font-size:16px;font-weight:800">詳細データ・順位変動診断（必要なときにスクショ）</h3>
-  <pre id="courseShadowComparison" style="white-space:pre-wrap;overflow-wrap:anywhere;margin-top:10px;background:#f8fafc;color:#172033;border:1px solid #dbe3ef;line-height:1.65;padding:12px">比較はまだ実行していません。検証対象日を指定して実行してください。</pre>
+  <div id="courseShadowCaptureTools" style="display:flex;gap:8px;flex-wrap:wrap;margin:10px 0">
+    <button type="button" id="courseShadowScreenshotButton" onclick="toggleCourseShadowScreenshotMode()" style="flex:1;min-width:180px;min-height:46px;background:#1767d2;color:#fff;font-weight:800">📸 スクショ用まとめ</button>
+  </div>
+  <details id="courseShadowDetails" style="margin:10px 0;background:#f8fafc;color:#172033;border:1px solid #cbd5e1;border-radius:12px;padding:10px 12px">
+    <summary style="cursor:pointer;font-weight:800;color:#17365f">詳細データ・順位変動診断を開く（必要なときだけ）</summary>
+    <pre id="courseShadowComparison" style="white-space:pre-wrap;overflow-wrap:anywhere;margin-top:10px;background:#f8fafc;color:#172033;border:1px solid #dbe3ef;line-height:1.55;padding:12px;font-size:13px">比較はまだ実行していません。検証対象日を指定して実行してください。</pre>
+  </details>
+  <style>
+    #courseShadowComparisonVisual.capture-mode{padding:8px;border-radius:12px;background:#0c192b}
+    #courseShadowComparisonVisual.capture-mode>*{break-inside:avoid;page-break-inside:avoid}
+    #courseShadowComparisonVisual.capture-mode [style*="padding"]{padding:9px!important}
+    #courseShadowComparisonVisual.capture-mode [style*="font-size"]{line-height:1.35!important}
+    #courseShadowDetails[hidden],#courseShadowCaptureTools[hidden]{display:none!important}
+  </style>
   <div id="dailyAuditDashboard" style="margin-top:14px"></div>
+<script>
+function toggleCourseShadowScreenshotMode(){
+ const visual=document.getElementById("courseShadowComparisonVisual");
+ const details=document.getElementById("courseShadowDetails");
+ const tools=document.getElementById("courseShadowCaptureTools");
+ const button=document.getElementById("courseShadowScreenshotButton");
+ if(!visual||!details||!button)return;
+ const enabled=button.dataset.capture!=="1";
+ button.dataset.capture=enabled?"1":"0";
+ button.textContent=enabled?"↩ 通常表示に戻す":"📸 スクショ用まとめ";
+ visual.classList.toggle("capture-mode",enabled);
+ details.open=false;
+ details.hidden=enabled;
+ if(tools)tools.style.display="flex";
+ if(enabled)visual.scrollIntoView({behavior:"smooth",block:"start"});
+}
+</script>
+
   <pre id="predictionAuditStatus" style="white-space:pre-wrap;overflow-wrap:anywhere;margin-top:12px;background:#f8fafc;color:#172033;border:1px solid #dbe3ef;line-height:1.65">日付を選んで「指定日の検証状況を更新」を押してください。</pre>
   <div style="margin-top:18px;padding:14px;border:1px solid #cbd8ea;border-radius:14px;background:#f7faff;color:#172033">
     <h3 style="margin:0 0 8px;color:#172033!important;font-size:18px;font-weight:800">全国24場・自動予想保存状況</h3>
