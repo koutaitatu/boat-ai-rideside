@@ -2844,7 +2844,7 @@ function addStakeTicketsToOddsMemo(items){
  try{
   const source=Array.isArray(items)?items:[];
   const incoming=source.map(item=>{
-   const ticket=String(item?.ticket||'').normalize('NFKC').replace(/\\s/g,'').replace(/[‐‑‒–—−]/g,'-');
+   const ticket=String(item?.ticket||'').normalize('NFKC').replace(/\s/g,'').replace(/[‐‑‒–—−]/g,'-');
    const amount=Math.round(Number(item?.stake_yen)||0);
    const odds=Number(item?.odds);
    if(!/^([1-6])-([1-6])-([1-6])$/.test(ticket)||new Set(ticket.split('-')).size!==3) return null;
@@ -2856,7 +2856,7 @@ function addStakeTicketsToOddsMemo(items){
    return false;
   }
   const total=incoming.reduce((sum,item)=>sum+item.amount,0);
-  if(!window.confirm('厚張り対象 '+incoming.length+'点を買い目メモに追加します。\\n合計 '+total.toLocaleString('ja-JP')+'円\\n'+incoming.map(item=>item.ticket+' '+item.amount.toLocaleString('ja-JP')+'円').join('\\n')+'\\n\\n既存メモは残し、同じ買い目は重複登録しません。よろしいですか？')){
+  if(!window.confirm('厚張り対象 '+incoming.length+'点を買い目メモに追加します。\n合計 '+total.toLocaleString('ja-JP')+'円\\n'+incoming.map(item=>item.ticket+' '+item.amount.toLocaleString('ja-JP')+'円').join('\\n')+'\\n\\n既存メモは残し、同じ買い目は重複登録しません。よろしいですか？')){
    say('厚張りトップ6の追加をキャンセルしました。');
    return false;
   }
