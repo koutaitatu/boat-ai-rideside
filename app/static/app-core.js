@@ -8,6 +8,10 @@ window.loadCourseShadowComparison = loadCourseShadowComparison;
 
 // Memo sort state must exist before startup code can call renderOddsMemo().
 let oddsMemoSort='ticket';
+// Funding auto-allocation flags must be initialized before startup memo imports.
+var fundAutoTorigamiPending=false;
+var fundAutoTorigamiEnabled=false;
+var fundAutoTorigamiRaceKey=null;
 // Must be initialized before any startup or memo-import callback can create funding rows.
 let fundSortSequence=0;
 // Declare AI/race state before any startup handlers can reference it.
@@ -4745,9 +4749,6 @@ function distributeFundPayoutEvenly(){
  const total=allocations.reduce((a,b)=>a+b,0)*100;
  alert("払戻見込みを均等化する配分を設定しました。\n購入合計："+total.toLocaleString()+"円\n払戻見込みの幅："+Math.round(min).toLocaleString()+"〜"+Math.round(max).toLocaleString()+"円\n各買い目100円以上。金額を確認して保存してください。");
 }
-let fundAutoTorigamiPending=false;
-let fundAutoTorigamiEnabled=false;
-let fundAutoTorigamiRaceKey=null;
 function currentFundAutoRaceKey(){
  return [document.getElementById('fundDate')?.value||'',document.getElementById('fundVenue')?.value||'',document.getElementById('fundRace')?.value||''].join('|');
 }
