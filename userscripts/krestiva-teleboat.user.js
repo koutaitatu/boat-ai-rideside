@@ -1,0 +1,179 @@
+// ==UserScript==
+// @name         KRESTIVA AI - テレボート入力補助
+// @namespace    https://boat-ai-rideside.onrender.com/
+// @version      0.1.0
+// @description  KRESTIVA AIの3連単買い目をテレボート入力欄へ1点ずつセットする補助ツール。ベットリスト追加・投票確定は手動。
+// @match        https://spweb.brtb.jp/*
+// @run-at       document-idle
+// @grant        none
+// ==/UserScript==
+
+(() => {
+  'use strict';
+  if (window.__krestivaTeleboatHelperLoaded) return;
+  window.__krestivaTeleboatHelperLoaded = true;
+
+  const state = { tickets: [], index: 0 };
+  const $ = (sel, root = document) => root.querySelector(sel);
+  const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
+  const visible = (el) => !!(el && (el.offsetWidth || el.offsetHeight || el.getClientRects().length));
+  const norm = (s) => String(s || '').replace(/[\s　]+/g, '').trim();
+
+  const panel = document.createElement('section');
+  panel.id = 'krestiva-teleboat-helper';
+  panel.innerHTML = `
+    <header><strong>KRESTIVA AI ⇄ テレボート</strong><button type="button" id="kt-close" aria-label="閉じる">×</button></header>
+    <p class="kt-note">買い目を貼り付けて、1点ずつ入力欄へセットします。追加・投票は自分で確認して操作してください。</p>
+    <textarea id="kt-input" rows="5" placeholder="1-2-3,100\n1-3-2,200\n4-5-6,100"></textarea>
+    <div class="kt-actions"><button type="button" id="kt-load">買い目を読み込む</button><button type="button" id="kt-next">次の1点をセット</button></div>
+    <div id="kt-status" role="status">形式：1-2-3,100（1着-2着-3着,金額）</div>
+    <div id="kt-progress"></div>
+  `;
+  document.documentElement.appendChild(panel);
+
+  const style = document.createElement('style');
+  style.textContent = `
+    #krestiva-teleboat-helper{position:fixed;z-index:2147483646;top:8px;right:8px;width:min(340px,calc(100vw - 16px));box-sizing:border-box;background:#fff;color:#172033;border:2px solid #175cd3;border-radius:13px;box-shadow:0 5px 24px #0004;padding:10px;font:14px/1.45 -apple-system,BlinkMacSystemFont,sans-serif}
+    #krestiva-teleboat-helper *{box-sizing:border-box}
+    #krestiva-teleboat-helper header{display:flex;justify-content:space-between;align-items:center;gap:8px;color:#17417e}
+    #krestiva-teleboat-helper header strong{font-size:14px}
+    #krestiva-teleboat-helper button{border:0;border-radius:8px;padding:9px 10px;background:#175cd3;color:#fff;font-weight:700;font-size:13px}
+    #krestiva-teleboat-helper #kt-close{background:#e8eef8;color:#17417e;font-size:20px;padding:2px 9px}
+    #krestiva-teleboat-helper textarea{display:block;width:100%;margin:8px 0;padding:9px;border:1px solid #b9c8dc;border-radius:8px;font:13px/1.4 ui-monospace,monospace;resize:vertical}
+    #krestiva-teleboat-helper .kt-actions{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+    #krestiva-teleboat-helper .kt-note{margin:7px 0;color:#526078;font-size:12px}
+    #krestiva-teleboat-helper #kt-status{margin-top:8px;padding:8px;background:#f1f5fb;border-radius:7px;font-size:12px;overflow-wrap:anywhere}
+    #krestiva-teleboat-helper #kt-progress{margin-top:6px;font-size:12px;color:#344054}
+  `;
+  document.documentElement.appendChild(style);
+
+  const status = (message, error = false) => {
+    const el = $('#kt-status');
+    el.textContent = message;
+    el.style.background = error ? '#fff0ef' : '#f1f5fb';
+    el.style.color = error ? '#a12b20' : '#344054';
+  };
+  const renderProgress = () => {
+    $('#kt-progress').textContent = state.tickets.length
+      ? `読み込み：${state.tickets.length}点 ／ 次：${Math.min(state.index + 1, state.tickets.length)}点目`
+      : '買い目はまだ読み込まれていません。';
+  };
+
+  function parseTickets(raw) {
+    const rows = raw.split(/\n|;/).map(x => x.trim()).filter(Boolean);
+    const parsed = [];
+    for (const row of rows) {
+      const m = row.match(/^([1-6])\s*[-－ー]\s*([1-6])\s*[-－ー]\s*([1-6])\s*[,，;:\s]\s*(\d{1,7})\s*(?:円)?$/);
+      if (!m) throw new Error(`形式を確認してください：「${row}」`);
+      const [a,b,c] = m.slice(1,4).map(Number);
+      const amount = Number(m[4]);
+      if (new Set([a,b,c]).size !== 3) throw new Error(`同じ艇番が重複しています：「${row}」`);
+      if (amount < 100 || amount % 100 !== 0) throw new Error(`金額は100円単位で入力してください：「${row}」`);
+      parsed.push({ lanes:[a,b,c], amount, raw:row });
+    }
+    if (!parsed.length) throw new Error('買い目がありません。');
+    return parsed;
+  }
+
+  function findRaceTable() {
+    const tables = $$('table').filter(visible);
+    for (const table of tables) {
+      const rows = $$('tr', table);
+      if (!rows.length) continue;
+      const header = rows.find(row => {
+        const t = norm(row.innerText);
+        return t.includes('1着') && t.includes('2着') && t.includes('3着');
+      });
+      if (!header) continue;
+      const cells = Array.from(header.cells || []);
+      const indexes = ['1着','2着','3着'].map(label =>
+        cells.findIndex(cell => norm(cell.innerText).includes(label))
+      );
+      if (indexes.every(i => i >= 0)) return { table, rows, indexes };
+    }
+    return null;
+  }
+
+  function findLaneControl(cell, lane) {
+    if (!cell) return null;
+    const candidates = $$('button,input[type="button"],a,[role="button"]', cell).filter(visible);
+    const exact = candidates.find(el => norm(el.innerText || el.value) === String(lane));
+    if (exact) return exact;
+    if (norm(cell.innerText) === String(lane) && visible(cell)) return cell;
+    return candidates.find(el => norm(el.innerText || el.value).includes(String(lane))) || null;
+  }
+
+  function setNativeValue(input, value) {
+    const proto = input instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+    const setter = Object.getOwnPropertyDescriptor(proto, 'value')?.set;
+    if (setter) setter.call(input, String(value)); else input.value = String(value);
+    input.dispatchEvent(new Event('input', { bubbles:true }));
+    input.dispatchEvent(new Event('change', { bubbles:true }));
+  }
+
+  function findAmountInput() {
+    const labels = $$('label').filter(visible);
+    for (const label of labels) {
+      if (!norm(label.innerText).includes('購入金額')) continue;
+      const id = label.getAttribute('for');
+      if (id) {
+        const byId = document.getElementById(id);
+        if (byId && visible(byId)) return byId;
+      }
+      const parent = label.parentElement;
+      const nested = parent ? $$('input', parent).find(visible) : null;
+      if (nested) return nested;
+      const near = parent?.parentElement;
+      const nearby = near ? $$('input', near).find(visible) : null;
+      if (nearby) return nearby;
+    }
+    return $$('input').filter(visible).find(input => {
+      const around = norm(input.parentElement?.parentElement?.innerText);
+      return around.includes('購入金額');
+    }) || null;
+  }
+
+  function setOneTicket() {
+    if (!state.tickets.length) return status('先に買い目を読み込んでください。', true);
+    if (state.index >= state.tickets.length) return status('全点の入力セットが終わりました。ベットリストを確認してください。');
+    const grid = findRaceTable();
+    if (!grid) return status('3連単の選択表を特定できません。投票画面で「3連単」を表示してください。', true);
+
+    const ticket = state.tickets[state.index];
+    const dataRows = grid.rows.filter(row => row !== grid.rows.find(r => r.cells && Array.from(r.cells).some(c => norm(c.innerText).includes('1着'))));
+    for (let col = 0; col < 3; col++) {
+      const lane = ticket.lanes[col];
+      const row = dataRows.find(r => r.cells?.length > Math.max(0, grid.indexes[col]) &&
+        norm(r.cells[0]?.innerText).match(new RegExp('^' + lane + '(?:$|[^0-9])')));
+      if (!row) return status(`${lane}号艇の行を見つけられません。入力を中止しました。`, true);
+      const cell = row.cells[grid.indexes[col]];
+      const control = findLaneControl(cell, lane);
+      if (!control) return status(`${col+1}着の${lane}号艇ボタンを見つけられません。入力を中止しました。`, true);
+      control.click();
+    }
+
+    const amountInput = findAmountInput();
+    if (!amountInput) return status('購入金額欄を特定できません。数字の自動入力は行いませんでした。', true);
+    setNativeValue(amountInput, ticket.amount);
+    status(`${state.index+1}/${state.tickets.length}点目：${ticket.lanes.join('-')}・${ticket.amount.toLocaleString('ja-JP')}円を入力欄にセットしました。内容を確認して「ベットリストに追加して入力を続ける」を手動で押してください。`);
+    state.index += 1;
+    renderProgress();
+  }
+
+  $('#kt-load').addEventListener('click', () => {
+    try {
+      state.tickets = parseTickets($('#kt-input').value);
+      state.index = 0;
+      status(`${state.tickets.length}点を読み込みました。最初の1点から入力できます。`);
+      renderProgress();
+    } catch (error) {
+      state.tickets = [];
+      state.index = 0;
+      renderProgress();
+      status(error.message, true);
+    }
+  });
+  $('#kt-next').addEventListener('click', setOneTicket);
+  $('#kt-close').addEventListener('click', () => panel.remove());
+  renderProgress();
+})();
