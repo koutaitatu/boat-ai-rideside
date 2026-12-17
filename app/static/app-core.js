@@ -6739,7 +6739,7 @@ async function loadCourseShadowComparison(){
   selectedDate=localDateString();
   if(dateInput)dateInput.value=selectedDate;
  }
- const dateMatch=selectedDate.match(/^(\\d{4})-(\\d{2})-(\\d{2})$/);
+ const dateMatch=selectedDate.match(/^(\d{4})-(\d{2})-(\d{2})$/);
  const parsedDate=dateMatch?new Date(Number(dateMatch[1]),Number(dateMatch[2])-1,Number(dateMatch[3])):null;
  if(!dateMatch||!parsedDate||parsedDate.getFullYear()!==Number(dateMatch[1])||parsedDate.getMonth()!==Number(dateMatch[2])-1||parsedDate.getDate()!==Number(dateMatch[3])){
   const message='検証対象日が正しくありません。日付欄を選び直してください。';
