@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         KRESTIVA AI - テレボート入力補助
 // @namespace    https://boat-ai-rideside.onrender.com/
-// @version      0.3.2
+// @version      0.3.3
 // @description  KRESTIVA AIの3連単買い目をテレボート入力欄へ1点ずつセットする補助ツール。ベットリスト追加・投票確定は手動。
 // @match        https://spweb.brtb.jp/*
 // @run-at       document-idle
@@ -329,10 +329,28 @@
       status('診断処理でエラーが発生しました。結果欄を確認してください。', true);
     }
   });
-  $('#kt-copy-debug').addEventListener('click', () => {
-    const box = $('#kt-debug'); box.focus(); box.select();
-    const ok = document.execCommand('copy');
-    status(ok ? '診断結果をコピーしました。' : '診断欄を長押しして全選択してください。', !ok);
+  $('#kt-copy-debug').addEventListener('click', async () => {
+    const box = $('#kt-debug');
+    const value = box.value || '';
+    if (!value) { status('コピーする診断結果がありません。先に診断してください。', true); return; }
+    try {
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+        await navigator.clipboard.writeText(value);
+        status('診断結果をクリップボードにコピーしました。');
+        return;
+      }
+    } catch (error) {
+      // iOS Safari may deny clipboard access in an embedded/userscript context.
+    }
+    try {
+      const copied = document.execCommand('copy');
+      if (copied) {
+        status('コピー処理を実行しました。メモ等に貼り付けて確認してください。');
+        return;
+      }
+    } catch (error) {}
+    window.prompt('自動コピーできませんでした。下の文字を長押しして「すべて選択」→「コピー」してください。', value);
+    status('自動コピーできないため、表示された欄から手動コピーしてください。', true);
   });
   $('#kt-confirm').addEventListener('click', () => {
     if (!state.awaitingManualAdd) return;
