@@ -782,8 +782,15 @@ async def _send_web_push_notification(payload):
             response = getattr(exc, "response", None)
             status_code = getattr(response, "status_code", None)
             response_text = str(getattr(response, "text", "") or "")[:500]
-            if status_code in (404, 410):
-                _delete_web_push_subscription(endpoint)
+            stale_vapid_subscription = status_code == 400 and "VapidPkHashMismatch" in response_text
+            if status_code in (404, 410) or stale_vapid_subscription:
+                # A VAPID public-key rotation invalidates old browser subscriptions.
+                # Remove only that stale endpoint so the same failing push is not retried forever;
+                # the browser can register again using the currently published public key.
+                await asyncio.to_thread(_delete_web_push_subscription, endpoint)
+                if stale_vapid_subscription:
+                    logger.info("WEB_PUSH_STALE_VAPID_SUBSCRIPTION_REMOVED endpoint_host=%s",
+                                httpx.URL(endpoint).host if endpoint.startswith("https://") else "unknown")
             logger.warning(
                 "WEB_PUSH_DELIVERY_FAILED status=%s response=%s",
                 status_code, response_text.replace("\\n", " ")[:500],
@@ -1207,7 +1214,10 @@ async def _background_odds_worker():
         today = now.strftime("%Y%m%d")
         scan_sleep = 300
         try:
-            venue_data = await provider.get_today_venues(today, force_refresh=True)
+            # Reuse the date-scoped feed cache during the 30-second odds scan. The upstream
+            # JSON changes only periodically; forcing a full download on every pass
+            # needlessly parses a large nationwide payload and stalls the event loop.
+            venue_data = await provider.get_today_venues(today, force_refresh=False)
             # Keep the worker dormant outside the useful pre-race window. The
             # schedule endpoint exposes the next upcoming cutoff per venue.
             upcoming_deadlines = []

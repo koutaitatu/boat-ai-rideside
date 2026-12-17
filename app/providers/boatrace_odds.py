@@ -4,6 +4,7 @@ import io
 from html.parser import HTMLParser
 import re
 from zoneinfo import ZoneInfo
+from time import monotonic
 
 import httpx
 
@@ -349,6 +350,8 @@ async def _fetch_boatrace_open_api_odds(
 
 
 ODDS_ARCHIVE_BASE_URL = "https://lamrongol.github.io/BoatraceOdds/v3"
+_LAMRONGOL_404_COOLDOWN_SECONDS = 900
+_LAMRONGOL_404_UNTIL: dict[str, float] = {}
 
 def parse_lamrongol_odds_payload(
     payload: dict,
@@ -416,6 +419,12 @@ async def _fetch_lamrongol_odds(
     # The documented v3 endpoint is date-specific (JST): /v3/YYYY/YYYYMMDD.json.
     # The today.json alias is not consistently published, so use the dated path.
     today = datetime.now(ZoneInfo("Asia/Tokyo")).strftime("%Y%m%d")
+    cooldown_until = _LAMRONGOL_404_UNTIL.get(today, 0.0)
+    if monotonic() < cooldown_until:
+        if diagnostics is not None:
+            remaining = int(cooldown_until - monotonic())
+            diagnostics.append({"source": "BoatraceOdds v3", "status": "cooldown", "detail": f"同日404のため再確認を{remaining}秒保留"})
+        return None
     url = f"{ODDS_ARCHIVE_BASE_URL}/{today[:4]}/{today}.json"
     try:
         async with httpx.AsyncClient(timeout=timeout, follow_redirects=True) as client:
@@ -423,8 +432,12 @@ async def _fetch_lamrongol_odds(
             response.raise_for_status()
             payload = response.json()
     except (httpx.HTTPError, ValueError) as exc:
+        response = getattr(exc, "response", None)
+        if getattr(response, "status_code", None) == 404:
+            _LAMRONGOL_404_UNTIL[today] = monotonic() + _LAMRONGOL_404_COOLDOWN_SECONDS
         if diagnostics is not None:
-            diagnostics.append({"source": "BoatraceOdds v3", "status": "error", "detail": str(exc)[:240]})
+            status = "not_published" if getattr(response, "status_code", None) == 404 else "error"
+            diagnostics.append({"source": "BoatraceOdds v3", "status": status, "detail": str(exc)[:240]})
         return None
     result = parse_lamrongol_odds_payload(payload, stadium_no, race_no, heads, full_market=full_market)
     if diagnostics is not None:
@@ -687,9 +700,9 @@ async def fetch_candidate_trifecta_odds(
         for item in boaters_diagnostics
     ]
     fallback_sources = [
-        ("BoatraceOdds v3公開ミラー（約30分更新）", _fetch_lamrongol_odds),
         ("Boatrace Open API（約10分更新）", _fetch_boatrace_open_api_odds),
         ("公開ミラー（配信元の定期更新）", _fetch_published_odds),
+        ("BoatraceOdds v3公開ミラー（約30分更新）", _fetch_lamrongol_odds),
     ]
     for source_name, fetcher in fallback_sources:
         source_diagnostics = []

@@ -4538,7 +4538,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     try:
                         response = await client.get(url)
                         response.raise_for_status()
-                        candidate = response.json()
+                        candidate = await asyncio.to_thread(response.json)
                         if not isinstance(candidate, dict):
                             raise ValueError("公開データの形式が正しくありません。")
                         payload = candidate
