@@ -4803,16 +4803,7 @@ async function copyFundTicketsForTeleboat(){
  if(!rows.length||rows.some(x=>!validTicket.test(String(x.ticket||""))||!Number.isFinite(Number(x.amount))||Number(x.amount)<100||Number(x.amount)%100!==0)){
   if(status)status.textContent="買い目形式または金額が未入力・不正です。各点100円単位で入力してください。";return;
  }
- const dateLabel=date.replaceAll("-","/");
- const body=[
-  "【テレボート入力用｜KRESTIVA AI】",
-  dateLabel+" "+venueName+" "+race+"R",
-  "式別：3連単",
-  ...rows.map(x=>x.ticket+"　"+Number(x.amount).toLocaleString("ja-JP")+"円"),
-  "合計："+total.toLocaleString("ja-JP")+"円",
-  "点数："+rows.length+"点",
-  "※コピー内容をテレボートで確認し、投票確定はご自身で行ってください。"
- ].join("\n");
+ const body=rows.map(x=>x.ticket+" "+String(Number(x.amount))).join("\n");
  try{
   if(navigator.clipboard&&window.isSecureContext)await navigator.clipboard.writeText(body);
   else{
