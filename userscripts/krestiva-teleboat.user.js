@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         KRESTIVA AI - テレボート入力補助
 // @namespace    https://boat-ai-rideside.onrender.com/
-// @version      0.2.3
+// @version      0.2.4
 // @description  KRESTIVA AIの3連単買い目をテレボート入力欄へ1点ずつセットする補助ツール。ベットリスト追加・投票確定は手動。
 // @match        https://spweb.brtb.jp/*
 // @run-at       document-idle
@@ -216,15 +216,18 @@
       const lane = ticket.lanes[col];
       const row = dataRows.find(r => norm(r.cells[0]?.innerText).match(new RegExp('^' + lane + '(?:$|[^0-9])')));
       if (!row) return status(`${col+1}着の${lane}号艇行を特定できません。何も追加せず中止しました。`, true);
-      const cell = row.cells[grid.indexes[col]];
-      const control = findLaneControl(cell, lane);
-      if (!control) return status(`${col+1}着の${lane}号艇ボタンを特定できません。中止しました。`, true);
+      // Use the exact checkbox identity observed in the live Teleboat DOM:
+      // name=bet1 / id=bet1-1 for 1st place, then bet2/bet3 by column.
+      const controlName = 'bet' + (col + 1);
+      const controlId = controlName + '-' + lane;
+      const control = document.querySelector('input[type="checkbox"][name="' + controlName + '"][id="' + controlId + '"]');
+      if (!control) return status(`${col+1}着の${lane}号艇チェックボックス（${controlId}）を特定できません。中止しました。`, true);
 
-      // Never toggle an already-selected button: only click if it is not blue/selected.
-      if (!isSelectedControl(control, cell)) control.click();
+      // Read the actual checkbox state; do not infer selection from background color.
+      if (!control.checked) control.click();
       await new Promise(resolve => setTimeout(resolve, 250));
-      if (!isSelectedControl(control, cell)) {
-        return status(`${col+1}着の${lane}号艇が選択色になったことを確認できません。誤入力防止のため中止しました。手動で状態を確認してください。`, true);
+      if (!control.checked) {
+        return status(`${col+1}着の${lane}号艇が未選択のままです。誤入力防止のため中止しました。`, true);
       }
       selectedControls.push(control);
     }
