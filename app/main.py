@@ -360,6 +360,46 @@ def _backfill_virtual_allocation_from_saved_prediction(race_date, venue_no, race
         return "backfill_error"
 
 
+async def _backfill_saved_prediction_allocations_once():
+    """Bounded startup sweep for older automatic predictions missing virtual memos."""
+    if not getattr(provider, "_db_available", False):
+        logger.warning("VIRTUAL_ALLOCATION_SWEEP_SKIPPED database_unavailable")
+        return
+    try:
+        def load_candidates():
+            with provider._db_connect() as db:
+                return db.execute(
+                    """SELECT DISTINCT p.race_date,p.venue_code,p.race_no
+                       FROM race_predictions p
+                       LEFT JOIN fund_memos m
+                         ON m.race_date=p.race_date AND m.venue_code=p.venue_code
+                        AND m.race_no=p.race_no
+                       WHERE p.prediction_source='auto' AND m.record_key IS NULL
+                       ORDER BY p.race_date DESC,p.venue_code,p.race_no
+                       LIMIT 120"""
+                ).fetchall()
+        candidates = await asyncio.to_thread(load_candidates)
+        counts = {}
+        for row in candidates:
+            state = await asyncio.to_thread(
+                _backfill_virtual_allocation_from_saved_prediction,
+                str(row[0]), int(row[1]), int(row[2])
+            )
+            counts[state] = counts.get(state, 0) + 1
+        logger.info(
+            "VIRTUAL_ALLOCATION_SWEEP_FINISHED scanned=%s counts=%s",
+            len(candidates), json.dumps(counts, ensure_ascii=False, sort_keys=True)
+        )
+        auto_prediction_status["virtual_allocation_sweep"] = {
+            "scanned": len(candidates), "counts": counts,
+            "finished_at": datetime.now(_AUTO_TZ).isoformat(timespec="seconds")
+        }
+    except Exception:
+        logger.exception("VIRTUAL_ALLOCATION_SWEEP_FAILED")
+
+
+
+
 async def _auto_prediction_worker():
     """Capture each race before its ticket deadline, then import the day's results."""
     global _auto_prediction_last_import_date
@@ -689,6 +729,7 @@ async def start_auto_prediction_worker():
         _runtime_monitor_task = asyncio.create_task(_runtime_event_loop_monitor())
     # Never block ASGI startup on a synchronous database read or history import.
     asyncio.create_task(_resume_official_k_import_in_background())
+    asyncio.create_task(_backfill_saved_prediction_allocations_once())
     if _auto_prediction_task is None or _auto_prediction_task.done():
         logger.info("AUTO_PREDICTION_WORKER_SCHEDULED")
         _auto_prediction_task = asyncio.create_task(_auto_prediction_worker())
