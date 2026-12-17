@@ -190,7 +190,78 @@ function renderVenueTiles(){
     const empty=document.createElement('p');empty.className='muted';empty.textContent='該当する開催場はありません。';grid.appendChild(empty);
   }
 }
-function bindVenuePickerInteractions(){
+
+let krestivaRaceFilter='all';
+function syncKrestivaRaceDate(value){
+ const input=document.getElementById('raceDate');
+ if(input&&/^\\d{4}-\\d{2}-\\d{2}$/.test(String(value||''))){input.value=value;onRaceDateChange();}
+}
+function setKrestivaRaceFilter(filter){
+ if(!['all','active','finished'].includes(filter))return;
+ krestivaRaceFilter=filter;
+ document.querySelectorAll('[data-kr-race-filter]').forEach(button=>button.classList.toggle('active',button.dataset.krRaceFilter===filter));
+ renderKrestivaRaceHub();
+}
+function selectKrestivaHubVenue(code){
+ const number=Number(code);
+ if(!venueNames[number])return;
+ const info=venueInfo(number);
+ const venue=document.getElementById('venue');
+ const race=document.getElementById('race');
+ if(!venue||!race)return;
+ venue.value=String(number);
+ const targetRace=Math.min(12,Math.max(1,Number(info?.current_race)||Number(race.value)||1));
+ race.value=String(targetRace);
+ updateVenueLabel();
+ selectRace(targetRace);
+ persistSelectedRaceState();
+ const selected=document.getElementById('krRaceSelectedVenue');
+ if(selected)selected.textContent=String(number).padStart(2,'0')+'｜'+venueNames[number];
+ renderKrestivaRaceHub();
+ refreshRaceData();
+}
+function renderKrestivaRaceHub(){
+ const grid=document.getElementById('krRaceVenueGrid');
+ if(!grid)return;
+ const selected=Number(document.getElementById('venue')?.value||0);
+ const entries=Object.entries(venueNames).sort((a,b)=>Number(a[0])-Number(b[0]));
+ const active=entries.filter(([code])=>venueIsActive(venueInfo(code))).length;
+ const hasFeed=Object.keys(venueStatusData||{}).length>0;
+ const activeNode=document.getElementById('krRaceActiveCount');
+ const statusNode=document.getElementById('krRaceStatusLabel');
+ const message=document.getElementById('krRaceHubStatus');
+ const dateMirror=document.getElementById('krRaceDateMirror');
+ const dateInput=document.getElementById('raceDate');
+ if(dateMirror&&dateInput&&dateMirror.value!==dateInput.value)dateMirror.value=dateInput.value||localDateString();
+ if(activeNode)activeNode.textContent=hasFeed?active+'場':'—';
+ if(statusNode)statusNode.textContent=hasFeed?'取得済み':'未取得';
+ if(message)message.textContent=hasFeed?'開催情報を取得しました。開催中 '+active+'場／全24場。表示日と選択場を確認してください。':'開催状況をまだ取得できていません。更新後に最新状況を表示します。';
+ const chosen=document.getElementById('krRaceSelectedVenue');
+ if(chosen)chosen.textContent=venueNames[selected]?String(selected).padStart(2,'0')+'｜'+venueNames[selected]:'未選択';
+ grid.innerHTML='';
+ entries.forEach(([code,name])=>{
+  const info=venueInfo(code);
+  const ended=!!info&&String(info.status||'').trim()==='終了';
+  const isActive=venueIsActive(info);
+  if(krestivaRaceFilter==='active'&&(!hasFeed||!isActive))return;
+  if(krestivaRaceFilter==='finished'&&(!hasFeed||!ended))return;
+  const button=document.createElement('button');
+  button.type='button';button.className='kr-race-venue';
+  if(Number(code)===selected)button.classList.add('selected');
+  if(info&&!ended)button.classList.add('is-open');
+  button.dataset.krVenue=code;
+  const status=!hasFeed?'未取得':!info?'開催なし':ended?'終了':String(info.status||'開催中');
+  const detail=info?[info.current_race?String(info.current_race)+'R':'',info.current_deadline?'締切 '+String(info.current_deadline):''].filter(Boolean).join('・'):'';
+  const title=document.createElement('span');title.className='kr-v-name';title.textContent=name;
+  const state=document.createElement('span');state.className='kr-v-status';state.textContent=status;
+  const meta=document.createElement('span');meta.className='kr-v-detail';meta.textContent=detail||'1R〜12R';
+  button.append(title,state,meta);
+  button.addEventListener('click',()=>selectKrestivaHubVenue(code));
+  grid.appendChild(button);
+ });
+ if(!grid.children.length){const empty=document.createElement('div');empty.className='kr-race-empty';empty.textContent='該当する開催場はありません。';grid.appendChild(empty);}
+}
+\nfunction bindVenuePickerInteractions(){
  const modal=document.getElementById('venueModal');
  if(!modal||modal.dataset.interactionsBound==='1')return;
  modal.dataset.interactionsBound='1';
@@ -909,7 +980,7 @@ async function loadKrestivaAfterRaceAudit(){
 }
 function switchMainTab(name){
   if(name==='dice'){bindDiceRaceSelector();}
-  if(name==='afterRace'){loadKrestivaAfterRaceAudit();}
+  if(name==='afterRace'){loadKrestivaAfterRaceAudit();}\n  if(name==='race'){renderKrestivaRaceHub();if(venueStatusSavedDate!==selectedRaceDate())refreshVenueStatuses();}
 
   const previousTab=switchMainTab.lastTab||null;
   document.querySelectorAll(".main-tab").forEach(button=>button.classList.toggle("active",button.dataset.tab===name));
