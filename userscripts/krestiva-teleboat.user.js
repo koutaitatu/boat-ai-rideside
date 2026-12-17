@@ -385,7 +385,7 @@
       addButton.disabled === true ||
       addButton.getAttribute('aria-disabled') === 'true' ||
       addButton.classList.contains('is-disabled') ||
-      addClass.split(/\\s+/).includes('disabled');
+      addClass.split(/\s+/).includes('disabled');
     if (addIsDisabled) {
       const currentAmount = amountInput.value;
       const checks = [1,2,3].map(pos => {
