@@ -3140,7 +3140,7 @@ html body #racerProfileModal .racer-profile-source {
     <div class="odds-memo-tools"><button type="button" class="active" id="memoSortTicket" onclick="sortOddsMemo('ticket')">枠番順</button><button type="button" id="memoSortOdds" onclick="sortOddsMemo('odds')">オッズ順</button><span id="oddsMemoUpdated">取得オッズを表示</span><button type="button" id="memoRefreshButton" onclick="refreshOddsMemo()" aria-label="オッズ更新">↻</button></div>
     <div class="odds-memo-table-head"><span>組番</span><span>オッズ</span><span>購入金額</span><span>想定払戻・収支</span><span></span></div>
     <div id="oddsMemoItems"><div class="odds-memo-empty">AI予想またはオッズ一覧から買い目を追加してください。</div></div>
-    <div class="odds-memo-foot"><strong id="oddsMemoTotal">0点</strong><div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end"><button type="button" class="primary" onclick="copyOddsMemoForTeleboat()">テレボート用にコピー</button><button type="button" class="secondary" onclick="clearOddsMemo()">すべての買い目を削除</button></div></div>
+    <div class="odds-memo-foot"><strong id="oddsMemoTotal">0点</strong><div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end"><button type="button" class="primary" onclick="copyOddsMemoForTeleboat()">テレボート入力用にコピー</button><button type="button" class="secondary" onclick="clearOddsMemo()">すべての買い目を削除</button></div></div>
   </div>
 </aside><div id="oddsMemoAllocationModal" class="odds-memo-allocation-backdrop" hidden><section class="odds-memo-allocation-sheet" role="dialog" aria-modal="true" aria-labelledby="oddsMemoAllocationTitle"><h2 id="oddsMemoAllocationTitle">金額設定</h2><label class="odds-memo-allocation-budget"><span>配分する金額（円）</span><input id="oddsMemoAllocationBudget" type="number" min="100" step="100" inputmode="numeric" placeholder="例：5000"></label><label class="odds-memo-allocation-option"><input type="radio" name="oddsMemoAllocation" value="equal" checked><span><strong>均等配分</strong><small>設定金額を各買い目にできるだけ均等に振り分けます。</small></span></label><label class="odds-memo-allocation-option"><input type="radio" name="oddsMemoAllocation" value="payout"><span><strong>想定払戻</strong><small>各買い目の想定払戻がなるべく同じ金額になるよう購入金額を振り分けます。オッズ未取得分は均等配分します。</small></span></label><label class="odds-memo-allocation-option"><input type="radio" name="oddsMemoAllocation" value="each"><span><strong>一括指定</strong><small>設定金額をすべての買い目の購入金額に設定します。</small></span></label><div class="odds-memo-allocation-actions"><button type="button" onclick="closeOddsMemoAllocation()">キャンセル</button><button type="button" class="odds-memo-allocation-confirm" onclick="applyOddsMemoAllocation()">選択</button></div></section></div>
 <script>
@@ -6026,7 +6026,7 @@ async function copyOddsMemoForTeleboat(){
  const valid=rows.map(row=>({ticket:normalizeTicketKey(row?.ticket||''),amount:Math.round(Number(row?.amount)||0)}))
   .filter(row=>/^([1-6])-([1-6])-([1-6])$/.test(row.ticket)&&row.amount>=100&&row.amount%100===0);
  if(!valid.length){alert('コピーできる買い目がありません。各買い目の購入金額を100円単位で設定してください。');return false;}
- const text=valid.map(row=>row.ticket+' '+row.amount).join('\\n');
+ const text=valid.map(row=>row.ticket+' '+row.amount).join('\n');
  try{
   if(navigator.clipboard&&typeof navigator.clipboard.writeText==='function'){
    await navigator.clipboard.writeText(text);
