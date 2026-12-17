@@ -4572,8 +4572,23 @@ async function importOddsMemoToFunds(options={}){
     if(status)status.textContent='サーバー移行は未完了ですが、端末メモから読み込みます：'+(syncError?.message||String(syncError));
    }
   }
-  const sourceRows=remote&&Array.isArray(remote.tickets)?remote.tickets:localRows;
-  const rows=dedupeOddsMemoRows(sourceRows)
+  // Merge server and device copies instead of letting an empty/stale server
+  // response hide a valid local memo. The local copy is the latest user-edited
+  // allocation on this device, so its amount wins for duplicate tickets.
+  const remoteRows=remote&&Array.isArray(remote.tickets)?remote.tickets:[];
+  const mergedMemo=new Map(dedupeOddsMemoRows(remoteRows).map(row=>[String(row.ticket),row]));
+  dedupeOddsMemoRows(localRows).forEach(localRow=>{
+   const key=String(localRow.ticket||'');
+   const previous=mergedMemo.get(key)||{};
+   const localAmount=Number(localRow.amount)||0;
+   const remoteAmount=Number(previous.amount)||0;
+   mergedMemo.set(key,{
+    ...previous,...localRow,
+    amount:localAmount>0?localAmount:remoteAmount,
+    odds:localRow.odds??previous.odds??null
+   });
+  });
+  const rows=[...mergedMemo.values()]
    .filter(row=>row&&/^([1-6])-([1-6])-([1-6])$/.test(String(row.ticket||'')));
   if(!rows.length){
    if(status)status.textContent='このレースの買い目メモがありません（'+raceKey+'）。開催日・場・レースを確認してください。';
