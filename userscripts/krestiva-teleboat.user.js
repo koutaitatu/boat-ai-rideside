@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         KRESTIVA AI - テレボート入力補助
 // @namespace    https://boat-ai-rideside.onrender.com/
-// @version      0.2.4
+// @version      0.2.5
 // @description  KRESTIVA AIの3連単買い目をテレボート入力欄へ1点ずつセットする補助ツール。ベットリスト追加・投票確定は手動。
 // @match        https://spweb.brtb.jp/*
 // @run-at       document-idle
@@ -32,6 +32,16 @@
     <div id="kt-progress"></div>
   `;
   document.documentElement.appendChild(panel);
+
+  // Keep a small launcher on the page so closing the panel never requires a Safari refresh.
+  const launcher = document.createElement('button');
+  launcher.id = 'kt-reopen';
+  launcher.type = 'button';
+  launcher.textContent = 'KRESTIVA AI';
+  launcher.setAttribute('aria-label', 'KRESTIVA AIパネルを開く');
+  launcher.style.cssText = 'display:none;position:fixed;z-index:2147483647;right:12px;bottom:90px;padding:12px 15px;border:0;border-radius:999px;background:#175cd3;color:#fff;font:700 14px -apple-system,BlinkMacSystemFont,sans-serif;box-shadow:0 3px 12px #0005;';
+  document.documentElement.appendChild(launcher);
+  launcher.addEventListener('click', () => { panel.style.display = 'block'; launcher.style.display = 'none'; });
 
   const style = document.createElement('style');
   style.textContent = `
@@ -272,6 +282,6 @@
       ? '全点の入力が完了しました。ベットリストと合計金額を必ず確認してください。投票確定は手動です。'
       : '前の1点を追加済みとして進めました。次は青い「この1点をセット」を押してください。');
   });
-  $('#kt-close').addEventListener('click', () => panel.remove());
+  $('#kt-close').addEventListener('click', () => { panel.style.display = 'none'; launcher.style.display = 'block'; });
   renderProgress();
 })();
