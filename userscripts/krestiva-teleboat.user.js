@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         KRESTIVA AI - テレボート入力補助
 // @namespace    https://boat-ai-rideside.onrender.com/
-// @version      0.5.5
+// @version      0.5.6
 // @description  KRESTIVA AIの3連単買い目をテレボート入力欄へ1点ずつセットする補助ツール。ベットリスト追加・投票確定は手動。
 // @match        https://spweb.brtb.jp/*
 // @run-at       document-idle
@@ -22,7 +22,7 @@
   const panel = document.createElement('section');
   panel.id = 'krestiva-teleboat-helper';
   panel.innerHTML = `
-    <header><strong>KRESTIVA AI ⇄ テレボート <span id="kt-version" style="display:inline-block;margin-left:5px;padding:2px 6px;border-radius:6px;background:#e8eef8;color:#17417e;font-size:11px;font-weight:700">v0.5.5</span></strong><button type="button" id="kt-close" aria-label="閉じる">×</button></header>
+    <header><strong>KRESTIVA AI ⇄ テレボート <span id="kt-version" style="display:inline-block;margin-left:5px;padding:2px 6px;border-radius:6px;background:#e8eef8;color:#17417e;font-size:11px;font-weight:700">v0.5.6</span></strong><button type="button" id="kt-close" aria-label="閉じる">×</button></header>
     <p class="kt-note">買い目を貼り付け、艇番はテレボート画面で手動選択。金額のみ確認してセットします。追加・投票は手動です。</p>
     <textarea id="kt-input" rows="5" placeholder="1-2-3,100\n1-3-2,200\n4-5-6,100"></textarea>
     <div class="kt-actions"><button type="button" id="kt-load">買い目を読み込む</button><button type="button" id="kt-start">自動入力開始</button></div><button type="button" id="kt-stop" style="width:100%;margin-top:7px;background:#b42318">自動入力を停止</button>
@@ -85,6 +85,30 @@
     return '';
   }
 
+  function readExistingBetCombos() {
+    const block = $('.bet-list-block');
+    if (!block || !visible(block)) return null;
+    const combos = new Set();
+    const rows = $('.bet-list-accordion-4801, tbody.table-group', block);
+    const targets = rows.length ? rows : $('tbody.table-group', block);
+    for (const row of targets) {
+      const text = norm(row.innerText || row.textContent || '');
+      const match = text.match(/([1-6])-([1-6])-([1-6])/);
+      if (match) combos.add(match[1] + '-' + match[2] + '-' + match[3]);
+    }
+    return combos;
+  }
+  function assertNoExistingDuplicates(tickets) {
+    const existing = readExistingBetCombos();
+    if (existing === null) return;
+    for (const ticket of tickets) {
+      const combo = ticket.lanes.join('-');
+      if (existing.has(combo)) {
+        throw new Error('既存ベットリストに同じ買い目「' + combo + '」があります。重複防止のため読み込み／自動入力を停止しました。');
+      }
+    }
+  }
+
   function parseTickets(raw) {
     const rows = raw.split(/\n|;/).map(x => x.trim()).filter(Boolean);
     const parsed = [];
@@ -102,6 +126,7 @@
       parsed.push({ lanes:[a,b,c], amount, raw:row });
     }
     if (!parsed.length) throw new Error('買い目がありません。');
+    assertNoExistingDuplicates(parsed);
     return parsed;
   }
 
@@ -419,6 +444,7 @@
     try {
       while(state.index<state.tickets.length && state.running) {
         const t=state.tickets[state.index];
+        assertNoExistingDuplicates([t]);
         const safety=pageSafetyError();
         if(safety) throw new Error(safety);
         if(!lanesClear()) throw new Error('前の艇番選択が残っています。誤入力防止のため停止しました。');
