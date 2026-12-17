@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         KRESTIVA AI - テレボート入力補助
 // @namespace    https://boat-ai-rideside.onrender.com/
-// @version      0.6.4
+// @version      0.6.5
 // @description  KRESTIVA AIの3連単買い目をテレボート入力欄へ1点ずつセットする補助ツール。ベットリスト追加・投票確定は手動。
 // @match        https://spweb.brtb.jp/*
 // @run-at       document-idle
@@ -22,10 +22,10 @@
   const panel = document.createElement('section');
   panel.id = 'krestiva-teleboat-helper';
   panel.innerHTML = `
-    <header><strong>KRESTIVA AI ⇄ テレボート <span id="kt-version" style="display:inline-block;margin-left:5px;padding:2px 6px;border-radius:6px;background:#e8eef8;color:#17417e;font-size:11px;font-weight:700">v0.6.4</span></strong><button type="button" id="kt-close" aria-label="閉じる">×</button></header>
+    <header><strong>KRESTIVA AI ⇄ テレボート <span id="kt-version" style="display:inline-block;margin-left:5px;padding:2px 6px;border-radius:6px;background:#e8eef8;color:#17417e;font-size:11px;font-weight:700">v0.6.5</span></strong><button type="button" id="kt-close" aria-label="閉じる">×</button></header>
     <p class="kt-note">買い目を貼り付け、艇番はテレボート画面で手動選択。金額のみ確認してセットします。追加・投票は手動です。</p>
     <textarea id="kt-input" rows="5" placeholder="1-2-3,100\n1-3-2,200\n4-5-6,100"></textarea>
-    <div class="kt-actions"><button type="button" id="kt-load">買い目を読み込む</button><button type="button" id="kt-start">自動入力開始</button></div><button type="button" id="kt-stop" style="width:100%;margin-top:7px;background:#b42318">自動入力を停止</button><button type="button" id="kt-delete-all" style="width:100%;margin-top:7px;background:#b42318">テレボートの買い目を全削除</button>
+    <div class="kt-actions"><button type="button" id="kt-load">買い目を読み込む</button><button type="button" id="kt-start">自動入力開始</button></div><button type="button" id="kt-stop" style="width:100%;margin-top:7px;background:#b42318">自動入力を停止</button><button type="button" id="kt-delete-all" style="width:100%;margin-top:7px;background:#b42318">メモを全削除</button>
     <div id="kt-status" role="status">形式：1-2-3,100（1着-2着-3着,金額）</div>
     <button type="button" id="kt-diagnose" style="width:100%;margin-top:7px;background:#475467">選択欄を診断（操作しません）</button><button type="button" id="kt-list-diagnose" style="width:100%;margin-top:7px;background:#475467">既存ベットリストを診断（操作しません）</button>
     <textarea id="kt-debug" rows="12" readonly placeholder="診断結果がここに表示されます" style="display:none;width:100%;box-sizing:border-box;font-size:13px;line-height:1.45;white-space:pre-wrap;overflow-wrap:anywhere;max-height:360px"></textarea>
@@ -644,7 +644,23 @@
   });
   $('#kt-start').addEventListener('click', () => { void runAutomatic(); });
   $('#kt-stop').addEventListener('click', () => { state.running=false; status('停止要求を受け付けました。'); renderProgress(); });
-  $('#kt-delete-all').addEventListener('click', () => { void deleteAllBetList(); });
+  $('#kt-delete-all').addEventListener('click', () => {
+    if (state.running) {
+      status('自動入力中はメモを削除できません。先に自動入力を停止してください。', true);
+      return;
+    }
+    if (!window.confirm('このポップアップのメモ欄と読み込み済み買い目を全削除します。\\nテレボートの未確定ベットリストや購入履歴は削除しません。よろしいですか？')) {
+      status('メモの削除をキャンセルしました。');
+      return;
+    }
+    $('#kt-input').value = '';
+    state.tickets = [];
+    state.index = 0;
+    state.awaitingManualAdd = false;
+    state.skippedDuplicates = [];
+    renderProgress();
+    status('このポップアップのメモ欄と読み込み済み買い目を削除しました。テレボート側は変更していません。');
+  });
   $('#kt-list-diagnose').addEventListener('click', () => { try { diagnoseExistingBetList(); } catch (error) { const box=$('#kt-debug'); box.style.display='block'; $('#kt-copy-debug').style.display='block'; box.value='診断エラー：'+String(error?.stack||error); status('診断でエラーが発生しました。',true); } });
   $('#kt-diagnose').addEventListener('click', () => {
     try { diagnoseSelectionTable(); }
