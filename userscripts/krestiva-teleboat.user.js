@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         KRESTIVA AI - テレボート入力補助
 // @namespace    https://boat-ai-rideside.onrender.com/
-// @version      0.3.11
+// @version      0.4.0
 // @description  KRESTIVA AIの3連単買い目をテレボート入力欄へ1点ずつセットする補助ツール。ベットリスト追加・投票確定は手動。
 // @match        https://spweb.brtb.jp/*
 // @run-at       document-idle
@@ -22,8 +22,8 @@
   const panel = document.createElement('section');
   panel.id = 'krestiva-teleboat-helper';
   panel.innerHTML = `
-    <header><strong>KRESTIVA AI ⇄ テレボート <span id="kt-version" style="display:inline-block;margin-left:5px;padding:2px 6px;border-radius:6px;background:#e8eef8;color:#17417e;font-size:11px;font-weight:700">v0.3.11</span></strong><button type="button" id="kt-close" aria-label="閉じる">×</button></header>
-    <p class="kt-note">買い目を貼り付けて、1点ずつ入力欄へセットします。追加・投票は自分で確認して操作してください。</p>
+    <header><strong>KRESTIVA AI ⇄ テレボート <span id="kt-version" style="display:inline-block;margin-left:5px;padding:2px 6px;border-radius:6px;background:#e8eef8;color:#17417e;font-size:11px;font-weight:700">v0.4.0</span></strong><button type="button" id="kt-close" aria-label="閉じる">×</button></header>
+    <p class="kt-note">買い目を貼り付け、艇番はテレボート画面で手動選択。金額のみ確認してセットします。追加・投票は手動です。</p>
     <textarea id="kt-input" rows="5" placeholder="1-2-3,100\n1-3-2,200\n4-5-6,100"></textarea>
     <div class="kt-actions"><button type="button" id="kt-load">買い目を読み込む</button><button type="button" id="kt-next">この1点をセット</button></div><button type="button" id="kt-confirm" style="width:100%;margin-top:7px;background:#16804a" disabled>テレボートで追加後、次の買い目へ</button>
     <div id="kt-status" role="status">形式：1-2-3,100（1着-2着-3着,金額）</div>
@@ -299,8 +299,7 @@
   }
 
   function findAmountInput() {
-    // The observed Teleboat page renders the amount field inside .table-footer
-    // without a label[for]. Prefer this exact live-page structure first.
+    // Read-only lookup: never use querySelector's single-element result as an array.
     const footerField = $('.table-footer input[type="tel"].textbox');
     if (footerField && visible(footerField)) return footerField;
     const footerInputs = $('.table-footer input[type="tel"]').filter(visible);
@@ -314,13 +313,13 @@
         if (byId && visible(byId)) return byId;
       }
       const parent = label.parentElement;
-      const nested = parent ? $$('input', parent).find(visible) : null;
+      const nested = parent ? $('input', parent).find(visible) : null;
       if (nested) return nested;
       const near = parent?.parentElement;
-      const nearby = near ? $$('input', near).find(visible) : null;
+      const nearby = near ? $('input', near).find(visible) : null;
       if (nearby) return nearby;
     }
-    return $$('input').filter(visible).find(input => {
+    return $('input').filter(visible).find(input => {
       const around = norm(input.parentElement?.parentElement?.innerText);
       return around.includes('購入金額');
     }) || null;
@@ -332,88 +331,46 @@
     if (state.awaitingManualAdd) return status('テレボート本体で前の1点を手動追加し、緑の確認ボタンを押してください。', true);
     if (!state.tickets.length) return status('先に買い目を読み込んでください。', true);
     if (state.index >= state.tickets.length) return status('全点の入力セットが終わりました。', true);
-    const grid = findRaceTable();
-    if (!grid) return status('3連単の選択表を特定できません。入力を中止しました。', true);
 
     const ticket = state.tickets[state.index];
 
-    // Clear any selections left from the previous ticket before starting a new one.
-    // Teleboat keeps the bet1/bet2/bet3 checkbox state on the entry page after adding.
+    // SAFE MODE: the script does not click, clear, or toggle any Teleboat lane checkbox.
+    // The user selects the three lanes manually; this routine only verifies them.
     for (let pos = 1; pos <= 3; pos++) {
       const selector = 'input[type="checkbox"][name="bet' + pos + '"]';
-      const current = $$(selector).filter(visible);
-      for (let ci = 0; ci < current.length; ci++) {
-        const checkbox = document.querySelector(selector + '[id="' + current[ci].id + '"]');
-        if (checkbox && checkbox.checked) {
-          checkbox.click();
-          await new Promise(resolve => setTimeout(resolve, 100));
-        }
-      }
-    }
-    await new Promise(resolve => setTimeout(resolve, 300));
-    for (let pos = 1; pos <= 3; pos++) {
-      const leftovers = $$( 'input[type="checkbox"][name="bet' + pos + '"]' ).filter(el => visible(el) && el.checked);
-      if (leftovers.length) {
-        return status('前の買い目の選択を解除できませんでした（bet' + pos + '）。誤登録防止のため停止しました。', true);
-      }
-    }
-
-    const headerRow = grid.rows.find(row => {
-      const t = norm(row.innerText);
-      return t.includes('1着') && t.includes('2着') && t.includes('3着');
-    });
-    const dataRows = grid.rows.filter(row => row !== headerRow && row.cells?.length);
-    const selectedControls = [];
-
-    for (let col = 0; col < 3; col++) {
-      const lane = ticket.lanes[col];
-      const row = dataRows.find(r => norm(r.cells[0]?.innerText).match(new RegExp('^' + lane + '(?:$|[^0-9])')));
-      if (!row) return status(`${col+1}着の${lane}号艇行を特定できません。何も追加せず中止しました。`, true);
-      // Use the exact checkbox identity observed in the live Teleboat DOM:
-      // name=bet1 / id=bet1-1 for 1st place, then bet2/bet3 by column.
-      const controlName = 'bet' + (col + 1);
-      const controlId = controlName + '-' + lane;
-      let control = document.querySelector('input[type="checkbox"][name="' + controlName + '"][id="' + controlId + '"]');
-      if (!control) return status(`${col+1}着の${lane}号艇チェックボックス（${controlId}）を特定できません。中止しました。`, true);
-
-      // Trigger the real checkbox interaction, then re-query in case React replaced the node.
-      if (!control.checked) {
-        control.click();
-        await new Promise(resolve => setTimeout(resolve, 350));
-        control = document.querySelector('input[type="checkbox"][name="' + controlName + '"][id="' + controlId + '"]');
-      }
-      if (!control || !control.checked) {
-        return status(`${col+1}着の${lane}号艇が未選択のままです。画面状態を変更できなかったため中止しました。`, true);
-      }
-      selectedControls.push(control);
-    }
-
-    // Verify each position has exactly the requested lane selected and no leftovers.
-    for (let pos = 1; pos <= 3; pos++) {
-      const checked = $('input[type="checkbox"][name="bet' + pos + '"]').filter(el => visible(el) && el.checked);
+      const checked = $$(selector).filter(el => visible(el) && el.checked);
       const expectedId = 'bet' + pos + '-' + ticket.lanes[pos - 1];
       if (checked.length !== 1 || checked[0].id !== expectedId) {
-        return status('選択内容が買い目と一致しません。' + pos + '着は' + expectedId + 'のみ選択される必要があります。追加せず停止しました。', true);
+        return status(
+          'テレボート画面で' + pos + '着の' + ticket.lanes[pos - 1] +
+          '号艇だけを手動で選択してください。現在の選択：' +
+          (checked.map(el => el.id || '(IDなし)').join(', ') || 'なし') +
+          '。この操作ではチェック欄を変更していません。',
+          true
+        );
       }
     }
 
     const amountInput = findAmountInput();
-    if (!amountInput) return status('購入金額欄を特定できません。艇番選択の確認までで停止しました。', true);
+    if (!amountInput) return status('購入金額欄を特定できません。何も変更せず停止しました。', true);
+
+    // Only set the amount after the three manually-selected lanes exactly match.
     const teleboatAmount = String(ticket.amount / 100);
     setNativeValue(amountInput, teleboatAmount);
-    await new Promise(resolve => setTimeout(resolve, 120));
-    if (String(amountInput.value).trim() !== teleboatAmount) {
-      return status(`金額欄の値を確認できません（期待値：${teleboatAmount}）。追加せず中止してください。`, true);
+    await new Promise(resolve => setTimeout(resolve, 150));
+    const refreshedAmount = findAmountInput();
+    if (!refreshedAmount || String(refreshedAmount.value).trim() !== teleboatAmount) {
+      return status('金額欄の反映を確認できません。ベットリストへ追加せず、画面を確認してください。', true);
     }
 
-    // Do not synthesize a click on Teleboat's bet-list action.
-    // Let the user perform the native site interaction, then confirm it here.
     state.awaitingManualAdd = true;
     renderProgress();
-    const addControl = $('.table-footer .btn.btn-break.btn-bold');
-    const addControlClass = addControl && typeof addControl.className === 'string' ? addControl.className : '未検出';
-    status(`${ticket.lanes.join('-')}・${ticket.amount.toLocaleString('ja-JP')}円をセットしました。艇番と金額を確認し、テレボート本体の「ベットリストに追加して入力を続ける」を手動で押してください。追加後、緑の確認ボタンを押すと次の買い目へ進みます。ボタン状態：${addControlClass}`);
-
+    status(
+      ticket.lanes.join('-') + '・' + ticket.amount.toLocaleString('ja-JP') +
+      '円を確認しました。スクリプトはチェック欄を操作していません。艇番と金額を確認し、' +
+      'テレボート本体の「ベットリストに追加して入力を続ける」を手動で押してください。' +
+      '追加後、緑の確認ボタンを押すと次の買い目へ進みます。'
+    );
   }
 
   $('#kt-load').addEventListener('click', () => {
@@ -482,7 +439,7 @@
     renderProgress();
     status(state.index >= state.tickets.length
       ? '全点の入力が完了しました。ベットリストと合計金額を必ず確認してください。投票確定は手動です。'
-      : '前の1点を追加済みとして進めました。次は青い「この1点をセット」を押してください。');
+      : '前の1点を追加済みとして進めました。次の買い目の艇番をテレボート画面で手動選択し、青い「この1点をセット」を押してください。');
   });
   $('#kt-close').addEventListener('click', () => { panel.style.display = 'none'; launcher.style.display = 'block'; });
   renderProgress();
