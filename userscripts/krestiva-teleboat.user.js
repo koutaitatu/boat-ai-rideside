@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         KRESTIVA AI - テレボート入力補助
 // @namespace    https://boat-ai-rideside.onrender.com/
-// @version      0.2.8
+// @version      0.2.9
 // @description  KRESTIVA AIの3連単買い目をテレボート入力欄へ1点ずつセットする補助ツール。ベットリスト追加・投票確定は手動。
 // @match        https://spweb.brtb.jp/*
 // @run-at       document-idle
@@ -255,7 +255,7 @@
     const addLabel = norm('ベットリストに追加して入力を続ける');
     // Teleboat may render the add control as a button, anchor, role=button,
     // or a styled element handled by a delegated click listener.
-    const addCandidates = $('button, a, input, [role="button"], [onclick], .btn, .button')
+    const addCandidates = $$('*')
       .filter(visible)
       .filter(el => {
         const label = norm(el.innerText || el.textContent || el.value || el.getAttribute('aria-label') || el.getAttribute('title'));
