@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         KRESTIVA AI - テレボート入力補助
 // @namespace    https://boat-ai-rideside.onrender.com/
-// @version      0.3.0
+// @version      0.3.1
 // @description  KRESTIVA AIの3連単買い目をテレボート入力欄へ1点ずつセットする補助ツール。ベットリスト追加・投票確定は手動。
 // @match        https://spweb.brtb.jp/*
 // @run-at       document-idle
@@ -126,7 +126,7 @@
     });
     // Inspect Teleboat's real add-to-list controls without clicking anything.
     const addText = norm('ベットリストに追加して入力を続ける');
-    const addRelated = $('*').filter(visible).filter(el => {
+    const addRelated = $$('*').filter(visible).filter(el => {
       const own = norm(el.innerText || el.textContent || el.value || '');
       return own.includes('ベットリストに追加') || own.includes('入力を続ける');
     });
@@ -147,7 +147,8 @@
     if (!addRelated.length) lines.push('追加ボタンに関連する文字を持つ表示要素なし');
     const box = $('#kt-debug');
     box.style.display = 'block';
-    box.value = lines.join('\n').slice(0,4500) || '3連単の表を特定できませんでした。';
+    $('#kt-copy-debug').style.display = 'block';
+    box.value = lines.join('\\n').slice(0,9000) || '3連単の表を特定できませんでした。';
     status('診断のみ完了しました。入力・クリック・投票操作はしていません。');
     renderProgress();
   }
@@ -317,7 +318,21 @@
     }
   });
   $('#kt-next').addEventListener('click', () => { void setOneTicket(); });
-  $('#kt-diagnose').addEventListener('click', diagnoseSelectionTable);
+  $('#kt-diagnose').addEventListener('click', () => {
+    try { diagnoseSelectionTable(); }
+    catch (error) {
+      const box = $('#kt-debug');
+      box.style.display = 'block';
+      $('#kt-copy-debug').style.display = 'block';
+      box.value = '診断処理エラー：' + String(error?.stack || error);
+      status('診断処理でエラーが発生しました。結果欄を確認してください。', true);
+    }
+  });
+  $('#kt-copy-debug').addEventListener('click', () => {
+    const box = $('#kt-debug'); box.focus(); box.select();
+    const ok = document.execCommand('copy');
+    status(ok ? '診断結果をコピーしました。' : '診断欄を長押しして全選択してください。', !ok);
+  });
   $('#kt-confirm').addEventListener('click', () => {
     if (!state.awaitingManualAdd) return;
     state.index += 1;
