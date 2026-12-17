@@ -156,13 +156,15 @@
     }
     return new Set(cache[currentRace]);
   }
-  function assertNoExistingDuplicates(tickets) {
+  function findExistingDuplicates(tickets) {
     const existing = readExistingBetCombos();
-    for (const ticket of tickets) {
-      const combo = ticket.lanes.join('-');
-      if (existing.has(combo)) {
-        throw new Error('既存ベットリストに同じ買い目「' + combo + '」があります。重複防止のため読み込み／自動入力を停止しました。');
-      }
+    return tickets.filter(ticket => existing.has(ticket.lanes.join('-')));
+  }
+  function assertNoExistingDuplicates(tickets) {
+    const duplicates = findExistingDuplicates(tickets);
+    if (duplicates.length) {
+      const combos = duplicates.map(ticket => ticket.lanes.join('-')).join(', ');
+      throw new Error('既に追加済みの買い目「' + combos + '」を検出しました。重複入力を防ぐため、この買い目だけスキップしてください。');
     }
   }
 
@@ -183,8 +185,14 @@
       parsed.push({ lanes:[a,b,c], amount, raw:row });
     }
     if (!parsed.length) throw new Error('買い目がありません。');
-    assertNoExistingDuplicates(parsed);
-    return parsed;
+    const duplicates = findExistingDuplicates(parsed);
+    const duplicateSet = new Set(duplicates.map(ticket => ticket.lanes.join('-')));
+    const fresh = parsed.filter(ticket => !duplicateSet.has(ticket.lanes.join('-')));
+    state.skippedDuplicates = duplicates.map(ticket => ticket.lanes.join('-'));
+    if (!fresh.length) {
+      throw new Error('入力した買い目はすべて追加済みです。重複分は追加しません。別の買い目を読み込んでください。');
+    }
+    return fresh;
   }
 
   function diagnoseExistingBetList() {
@@ -550,7 +558,8 @@
       state.tickets = parseTickets($('#kt-input').value);
       state.index = 0;
       state.awaitingManualAdd = false;
-      status(`${state.tickets.length}点を読み込みました。最初の1点から入力できます。`);
+      const skipped = state.skippedDuplicates || [];
+      status(`${state.tickets.length}点を読み込みました。${skipped.length ? ' 重複 ' + skipped.join(', ') + ' はスキップしました。' : ''}最初の1点から入力できます。`);
       renderProgress();
     } catch (error) {
       state.tickets = [];
