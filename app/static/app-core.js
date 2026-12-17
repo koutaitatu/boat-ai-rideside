@@ -2856,7 +2856,7 @@ function addStakeTicketsToOddsMemo(items){
    return false;
   }
   const total=incoming.reduce((sum,item)=>sum+item.amount,0);
-  if(!window.confirm('厚張り対象 '+incoming.length+'点を買い目メモに追加します。\n合計 '+total.toLocaleString('ja-JP')+'円\\n'+incoming.map(item=>item.ticket+' '+item.amount.toLocaleString('ja-JP')+'円').join('\\n')+'\\n\\n既存メモは残し、同じ買い目は重複登録しません。よろしいですか？')){
+  if(!window.confirm('厚張り対象 '+incoming.length+'点を買い目メモに追加します。\n合計 '+total.toLocaleString('ja-JP')+'円\n'+incoming.map(item=>item.ticket+' '+item.amount.toLocaleString('ja-JP')+'円').join('\n')+'\n\n既存メモは残し、同じ買い目は重複登録しません。よろしいですか？')){
    say('厚張りトップ6の追加をキャンセルしました。');
    return false;
   }
