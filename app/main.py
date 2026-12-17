@@ -5979,33 +5979,12 @@ def course_shadow_compare(
         for rank,(racer_no,course,st_value) in enumerate(valid,1):
             st_ranks[(key[0],key[1],key[2],racer_no,course)]=rank
 
-    # Build strictly-prior course aggregates once per target date, not once per saved race.
-    # This keeps the comparison leakage-safe while avoiding repeated full-history scans.
-    prior_stats_by_target_date={}
-    def prior_course_stats_for(target_date):
-        target_date=str(target_date)
-        if target_date in prior_stats_by_target_date:
-            return prior_stats_by_target_date[target_date]
-        stats_by_racer_course={}
-        for hist_date,venue_code,race_no,boat_no,racer_no,course_no,finish,start_raw in history:
-            if str(hist_date)>=target_date:
-                continue
-            try:
-                key=(int(racer_no),int(course_no))
-                item=stats_by_racer_course.setdefault(key,{"starts":0,"top3":0,"st":[],"st_rank":[]})
-                item["starts"]+=1
-                place=int(finish) if str(finish).isdigit() else None
-                item["top3"]+=int(place is not None and place<=3)
-                st_text=str(start_raw or "").strip().upper()
-                if st_text and not st_text.startswith("F"):
-                    item["st"].append(float(st_text))
-                rank_key=(str(hist_date),str(venue_code).zfill(2),int(race_no),int(racer_no),int(course_no))
-                if rank_key in st_ranks:
-                    item["st_rank"].append(st_ranks[rank_key])
-            except (TypeError,ValueError):
-                continue
-        prior_stats_by_target_date[target_date]=stats_by_racer_course
-        return stats_by_racer_course
+    # Build strictly-prior course aggregates incrementally as saved races advance by date.
+    # The previous implementation rescanned the entire K-file history for every distinct
+    # target date (O(days × history)). This single forward pass keeps the same no-leakage
+    # rule while reducing work to O(history + saved races).
+    prior_stats_running={}
+    history_index=0
 
     totals={
         "date":race_date or "all","evaluated_races":0,"eligible_shadow_races":0,
@@ -6033,6 +6012,25 @@ def course_shadow_compare(
     for row in saved:
         try:
             d,venue,rn,ranking_json,evidence_json,actual_json=row
+            target_date=str(d)
+            while history_index<len(history) and str(history[history_index][0])<target_date:
+                hist_date,hvenue,hrace,hboat,hracer,hcourse,hfinish,hstart=history[history_index]
+                history_index+=1
+                try:
+                    key=(int(hracer),int(hcourse))
+                    item=prior_stats_running.setdefault(key,{"starts":0,"top3":0,"st":[],"st_rank":[]})
+                    item["starts"]+=1
+                    place=int(hfinish) if str(hfinish).isdigit() else None
+                    item["top3"]+=int(place is not None and place<=3)
+                    st_text=str(hstart or "").strip().upper()
+                    if st_text and not st_text.startswith("F"):
+                        item["st"].append(float(st_text))
+                    rank_key=(str(hist_date),str(hvenue).zfill(2),int(hrace),int(hracer),int(hcourse))
+                    if rank_key in st_ranks:
+                        item["st_rank"].append(st_ranks[rank_key])
+                except (TypeError,ValueError):
+                    continue
+            prior_course_stats=prior_stats_running
             ranking=json.loads(ranking_json or "[]")
             evidence=json.loads(evidence_json or "{}")
             actual=json.loads(actual_json or "[]")
@@ -6047,7 +6045,6 @@ def course_shadow_compare(
             # all performance metrics below come strictly from earlier dates.
             target_rows=target_race_rows.get((str(d),str(venue).zfill(2),int(rn)),{})
             # Only prior-date official starts contribute performance metrics.
-            prior_course_stats=prior_course_stats_for(d)
             boats=[]
             missing=[]
             for boat_no in range(1,7):
