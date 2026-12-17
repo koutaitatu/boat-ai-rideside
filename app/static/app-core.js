@@ -1276,6 +1276,7 @@ async function importFinishedResults(isAutomatic=false){
     renderLocalBetSummary();
     await loadPredictionAudit();
     await loadFundPerformance();
+    await refreshVirtual5000Summary();
     if(status)status.textContent='100%｜保存完了：'+venues+'場／'+saved+'レース。予想検証 '+evaluated+'件。資金配分の自動精算 '+settled.updated+'レース（払戻 '+settled.payout.toLocaleString()+'円）。未公開・欠損 '+Number(data.skipped_or_unavailable||0)+'件は対象外。';
   }catch(error){
     if(status)status.textContent='取得できませんでした：'+(error?.message||String(error));
@@ -5484,6 +5485,48 @@ async function saveFundRace(){
  try{await syncFundRecord(entry);await loadFundPerformance();alert("端末とSupabaseに購入記録を保存しました。")}
  catch(error){alert("端末には保存しましたが、Supabase同期に失敗しました："+error.message+"。通信復旧後にもう一度保存してください。")}
 }
+async function refreshVirtual5000Summary(){
+ const box=document.getElementById('virtual5000Summary');
+ const rowsBox=document.getElementById('virtual5000VenueRows');
+ const dateNode=document.getElementById('fundSummaryDate');
+ if(!box||!dateNode)return;
+ box.textContent='仮想配分の集計を取得中…';
+ try{
+  const response=await fetch('/api/funds/memos?limit=5000',{cache:'no-store'});
+  const data=await response.json();
+  if(!response.ok||data.enabled===false)throw new Error(data.error||('HTTP '+response.status));
+  const selectedDate=String(dateNode.value||'').replaceAll('-','');
+  const memos=(data.memos||[]).filter(m=>String(m.date||'').replaceAll('-','')===selectedDate&&
+   (m.tickets||[]).some(t=>String(t.source||'')==='auto-unified-18-fixed-5000'));
+  const settled=memos.filter(m=>m.settled===true);
+  const pending=memos.filter(m=>m.settled!==true);
+  const stake=memos.reduce((sum,m)=>sum+Number(m.total_stake||0),0);
+  const payout=settled.reduce((sum,m)=>sum+Number(m.simulated_payout||0),0);
+  const net=payout-stake;
+  const hits=settled.filter(m=>Number(m.simulated_payout||0)>0).length;
+  const roi=stake>0?(payout/stake*100).toFixed(1)+'%':'—';
+  const hitRate=settled.length?(hits/settled.length*100).toFixed(1)+'%':'—';
+  const expected=memos.length*18;
+  const valid=memos.filter(m=>m.ticket_count===18&&Number(m.total_stake||0)===5000).length;
+  box.innerHTML='<strong>対象日：'+escHtml(dateNode.value||'未選択')+'</strong>'+
+   '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px">'+
+   [['仮想配分レース',memos.length+'レース'],['配分条件OK',valid+'レース'],['仮想投資合計',stake.toLocaleString()+'円'],['結果確定',settled.length+'レース'],['結果待ち',pending.length+'レース'],['的中',hits+'レース'],['的中率',hitRate],['仮想払戻',payout.toLocaleString()+'円'],['仮想収支',(net>=0?'+':'')+net.toLocaleString()+'円'],['回収率',roi]].map(([k,v])=>'<div style="padding:9px;border:1px solid #405a78;border-radius:9px"><small style="display:block;color:#aebfd5">'+k+'</small><strong>'+v+'</strong></div>').join('')+'</div>'+
+   '<p style="margin:8px 0 0;color:#aebfd5;font-size:12px">※結果待ちは不的中に含めません。結果確定レースのみ的中率を計算。配分件数は自動保存された仮想メモを基準にしています。</p>';
+  const venues={};
+  for(const m of memos){
+   const key=String(m.venue);const v=venues[key]||(venues[key]={races:0,settled:0,hits:0,stake:0,payout:0});
+   v.races++;v.stake+=Number(m.total_stake||0);
+   if(m.settled===true){v.settled++;v.payout+=Number(m.simulated_payout||0);if(Number(m.simulated_payout||0)>0)v.hits++;}
+  }
+  rowsBox.innerHTML=Object.entries(venues).sort((a,b)=>Number(a[0])-Number(b[0])).map(([code,v])=>{
+   const name=venueNames[Number(code)]||('場コード'+code);
+   const diff=v.payout-v.stake;
+   return '<div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:8px 2px;border-top:1px solid #304966"><strong>'+escHtml(name)+'</strong><span>'+v.races+'R／確定 '+v.settled+'R／的中 '+v.hits+'R</span><span>投資 '+v.stake.toLocaleString()+'円</span><strong>収支 '+(diff>=0?'+':'')+diff.toLocaleString()+'円</strong></div>';
+  }).join('')||'<p class="muted">この日の自動仮想配分はまだありません。</p>';
+ }catch(error){
+  box.textContent='仮想配分の集計を取得できませんでした：'+(error?.message||String(error));
+ }
+}
 function renderFundDaily(){
  const date=document.getElementById("fundSummaryDate").value,rows=readFund().filter(x=>x.date===date);
  const realRows=rows.filter(x=>x.recordType!=='test');
@@ -5530,7 +5573,7 @@ function renderFundDaily(){
  document.getElementById("fundDailyRows").innerHTML=details||'<p class="muted">この日の保存記録はありません。</p>';
 }
 document.getElementById("fundVenue").innerHTML=Object.keys(venueNames).map(k=>"<option value='"+k+"'>"+k.padStart(2,"0")+"｜"+venueNames[k]+"</option>").join("");document.getElementById("fundVenue").value="14";document.getElementById("fundDate").value=localDateString();
-['venue','race','raceDate'].forEach(id=>document.getElementById(id)?.addEventListener('change',()=>{currentOddsFresh=false;fundVerificationMode=false;currentOddsCapturedAt=null;setOddsCapturedAt(null,'レース変更・未取得');const b=document.querySelector('#result button[data-fund-import]');if(b){b.disabled=true;b.textContent='最新オッズ未確認：資金配分はロック中'}}));document.getElementById("fundSummaryDate").value=localDateString();addFundRow();document.getElementById("fundPayout").oninput=updateFundTotals;document.getElementById("fundSummaryDate").onchange=renderFundDaily;['fundDate','fundVenue','fundRace'].forEach(id=>document.getElementById(id)?.addEventListener('change',()=>{setFundOddsTimes({},'unknown');if(document.querySelector('[data-panel="funds"]:not([hidden])'))refreshFundOdds()}));renderFundDaily();
+['venue','race','raceDate'].forEach(id=>document.getElementById(id)?.addEventListener('change',()=>{currentOddsFresh=false;fundVerificationMode=false;currentOddsCapturedAt=null;setOddsCapturedAt(null,'レース変更・未取得');const b=document.querySelector('#result button[data-fund-import]');if(b){b.disabled=true;b.textContent='最新オッズ未確認：資金配分はロック中'}}));document.getElementById("fundSummaryDate").value=localDateString();addFundRow();document.getElementById("fundPayout").oninput=updateFundTotals;document.getElementById("fundSummaryDate").onchange=()=>{renderFundDaily();refreshVirtual5000Summary();};['fundDate','fundVenue','fundRace'].forEach(id=>document.getElementById(id)?.addEventListener('change',()=>{setFundOddsTimes({},'unknown');if(document.querySelector('[data-panel="funds"]:not([hidden])'))refreshFundOdds()}));renderFundDaily();refreshVirtual5000Summary();
 
 async function saveLocalBet(){
   const date=document.getElementById('betDate').value,venue=Number(document.getElementById('betVenue').value),race=Number(document.getElementById('betRace').value),oddsRaw=document.getElementById('betOdds').value,stake=Number(document.getElementById('betStake').value),payout=Number(document.getElementById('betPayout').value);
