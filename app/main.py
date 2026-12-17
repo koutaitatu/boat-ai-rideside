@@ -790,7 +790,7 @@ async def _send_web_push_notification(payload):
                 await asyncio.to_thread(_delete_web_push_subscription, endpoint)
                 if stale_vapid_subscription:
                     logger.info("WEB_PUSH_STALE_VAPID_SUBSCRIPTION_REMOVED endpoint_host=%s",
-                                httpx.URL(endpoint).host if endpoint.startswith("https://") else "unknown")
+                                endpoint.partition("://")[2].split("/", 1)[0] if endpoint.startswith("https://") else "unknown")
             logger.warning(
                 "WEB_PUSH_DELIVERY_FAILED status=%s response=%s",
                 status_code, response_text.replace("\\n", " ")[:500],
