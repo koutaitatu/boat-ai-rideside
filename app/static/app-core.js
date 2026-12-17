@@ -6498,7 +6498,9 @@ async function loadAiAnalysis(){
   const duelPanel=document.getElementById('aiDuelPerformance');
   if(duelPanel){
    try{
-    const duelResponse=await fetch('/api/verification/ai-duel',{cache:'no-store'});
+    compareStage='累計AI対決データを取得中';
+   const duelUrl=new URL('/api/verification/ai-duel',window.location.href);
+   const duelResponse=await fetch(duelUrl.toString(),{cache:'no-store'});
     const duel=await duelResponse.json();
     if(!duelResponse.ok||duel.enabled===false)throw new Error(duel.error||'対決成績を取得できません');
     const rate=v=>v==null?'—':Number(v).toFixed(1)+'%';
@@ -6732,12 +6734,17 @@ async function loadCourseShadowComparison(){
  const visual=document.getElementById('courseShadowComparisonVisual');
  if(!el){alert('比較結果欄が見つかりません。ページを再読み込みしてください。');return;}
  const dateInput=document.getElementById('auditDate');
- let selectedDate=(dateInput?.value||'').trim();
- if(!selectedDate){selectedDate='2026-12-15';if(dateInput)dateInput.value=selectedDate;}
- if(!/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(selectedDate)){
-  const message='検証対象日を選択してください。上の「過去日・指定日の照合」の日付欄を確認してください。';
+ let selectedDate=String(dateInput?.value||'').trim();
+ if(!selectedDate){
+  selectedDate=localDateString();
+  if(dateInput)dateInput.value=selectedDate;
+ }
+ const dateMatch=selectedDate.match(/^(\\d{4})-(\\d{2})-(\\d{2})$/);
+ const parsedDate=dateMatch?new Date(Number(dateMatch[1]),Number(dateMatch[2])-1,Number(dateMatch[3])):null;
+ if(!dateMatch||!parsedDate||parsedDate.getFullYear()!==Number(dateMatch[1])||parsedDate.getMonth()!==Number(dateMatch[2])-1||parsedDate.getDate()!==Number(dateMatch[3])){
+  const message='検証対象日が正しくありません。日付欄を選び直してください。';
   el.textContent=message;
-  if(visual)visual.innerHTML='<div role="alert" style="padding:12px;border:1px solid #f59e0b;border-radius:12px;background:#fffbeb;color:#92400e;font-weight:700">'+message+'</div>';
+  if(visual)visual.textContent=message;
   return;
  }
  el.textContent='比較を開始しました。サーバーからデータを取得しています…';
@@ -6747,8 +6754,13 @@ async function loadCourseShadowComparison(){
  if(cached&&Date.now()-cached.at<60000){el.textContent=cached.text;return;}
  if(visual)visual.innerHTML='<div role="status" style="padding:12px;border:1px solid #93c5fd;border-radius:12px;background:#eff6ff;color:#1d4ed8;font-weight:700">比較データを読み込んでいます…</div>';
  const progress=_analysisProgress(el,'現行AI vs 実験AIを比較中','対象日前の公式Kファイル履歴を読み込んでいます…');
+ let compareStage='比較APIのURLを準備中';
  try{
-  const response=await fetch('/api/history/course-shadow/compare?race_date='+encodeURIComponent(dateKey),{cache:'no-store'});
+  const compareUrl=new URL('/api/history/course-shadow/compare',window.location.href);
+  compareUrl.searchParams.set('race_date',dateKey);
+  compareStage='比較APIへ接続中（対象日 '+dateKey+'）';
+  const response=await fetch(compareUrl.toString(),{cache:'no-store'});
+  compareStage='比較APIの応答を解析中';
   const data=await response.json();
   if(!response.ok)throw new Error(data.detail||'比較データを取得できませんでした');
   const pct=v=>v==null?'—':Number(v).toFixed(1)+'%';
@@ -6833,7 +6845,12 @@ async function loadCourseShadowComparison(){
   el.textContent=lines.join('\n');
   renderCourseShadowComparisonCards(data,duelData,selectedDate);
   _analysisCache[cacheKey]={at:Date.now(),text:el.textContent};
- }catch(error){progress.stop();el.textContent='比較エラー：'+(error?.message||String(error));if(visual)visual.innerHTML='<div style="padding:12px;border:1px solid #f87171;border-radius:12px;background:#fff1f2;color:#b91c1c;font-weight:700">比較データを取得できませんでした。詳細は下のエラー表示を確認してください。</div>';}
+ }catch(error){
+  progress.stop();
+  const detail='比較エラー：'+(error?.message||String(error))+'（発生段階：'+compareStage+'）';
+  el.textContent=detail;
+  if(visual)visual.textContent=detail;
+ } 
 }
 
 async function runFundAllocationBacktest(){
