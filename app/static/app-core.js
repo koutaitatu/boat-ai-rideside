@@ -2816,6 +2816,19 @@ async function loadOddsMemoRaceFromServer(date,venue,race){
  if(!response.ok)throw new Error(data.detail||'サーバーから買い目メモを読み込めませんでした。');
  return data.found?data:null;
 }
+async function persistFundAllocationAfterDistribution(){
+ try{
+  const saved=await persistCurrentFundMemoToServer();
+  const status=document.getElementById('fundStakeSignal');
+  if(status&&saved)status.textContent='資金配分をサーバーに自動保存しました。';
+  return saved;
+ }catch(error){
+  const status=document.getElementById('fundStakeSignal');
+  if(status)status.textContent='資金配分の自動保存に失敗しました：'+(error?.message||String(error));
+  console.error('KRESTIVA_FUND_ALLOCATION_SAVE_FAILED',error);
+  return false;
+ }
+}
 async function persistCurrentFundMemoToServer(){
  const date=document.getElementById('fundDate')?.value||'';
  const venue=Number(document.getElementById('fundVenue')?.value||0);
@@ -4704,6 +4717,7 @@ function distributeFundBudget(){
  });
  const allocated=Math.floor(budget/100)*100,unused=budget-allocated;
  updateFundTotals();
+ persistFundAllocationAfterDistribution();
  if(unused>0)alert("100円単位で均等配分しました。予算のうち"+unused+"円は100円未満のため未配分です。");
 } 
 function distributeFundPayoutEvenly(){
@@ -4744,6 +4758,7 @@ function distributeFundPayoutEvenly(){
  }
  items.forEach((x,i)=>{x.amount.value=String(allocations[i]*100)});
  updateFundTotals();
+ persistFundAllocationAfterDistribution();
  const returns=items.map((x,i)=>allocations[i]*100*x.odds);
  const min=Math.min(...returns),max=Math.max(...returns);
  const total=allocations.reduce((a,b)=>a+b,0)*100;
@@ -4804,6 +4819,7 @@ function distributeFundAvoidTorigami(options={}){
  }
  items.forEach((x,i)=>{x.amount.value=String(allocation[i]*100)});
  updateFundTotals();
+ persistFundAllocationAfterDistribution();
  const returns=allocation.map((n,i)=>n*100*items[i].odds);
  const min=Math.min(...returns),max=Math.max(...returns);
  const message="購入合計："+budget.toLocaleString()+"円／払戻見込み："+Math.round(min).toLocaleString()+"〜"+Math.round(max).toLocaleString()+"円";
