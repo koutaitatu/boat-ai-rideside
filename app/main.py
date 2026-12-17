@@ -6258,6 +6258,49 @@ def _run_course_shadow_compare_job(job_id: str, race_date: str):
             logger.exception("COURSE_SHADOW_COMPARE_JOB_STATUS_SAVE_FAILED job_id=%s", job_id)
 
 
+@app.on_event("startup")
+async def resume_interrupted_course_shadow_compare_jobs():
+    """Resume queued/running comparison jobs after a Render restart."""
+    if not getattr(provider, "_db_available", False):
+        logger.warning("COURSE_SHADOW_COMPARE_RESUME_SKIPPED database_unavailable")
+        return
+    try:
+        def load_interrupted_jobs():
+            with provider._db_connect() as db:
+                db.execute("""
+                    CREATE TABLE IF NOT EXISTS course_shadow_compare_jobs (
+                        job_id TEXT PRIMARY KEY, race_date TEXT NOT NULL, status TEXT NOT NULL,
+                        created_at TEXT NOT NULL, started_at TEXT, updated_at TEXT NOT NULL,
+                        finished_at TEXT, result_json TEXT, error TEXT
+                    )
+                """)
+                rows = db.execute("""
+                    SELECT job_id, race_date FROM course_shadow_compare_jobs
+                    WHERE status IN ('queued','running')
+                    ORDER BY created_at
+                """).fetchall()
+                return rows
+        rows = await asyncio.to_thread(load_interrupted_jobs)
+        if not rows:
+            logger.info("COURSE_SHADOW_COMPARE_NO_INTERRUPTED_JOBS")
+            return
+        logger.warning("COURSE_SHADOW_COMPARE_RESUMING count=%s", len(rows))
+        for job_id, race_date in rows:
+            # Reset status first so the job remains recoverable if this process restarts again.
+            now = datetime.now(ZoneInfo("Asia/Tokyo")).isoformat(timespec="seconds")
+            def reset_job(jid=job_id, updated=now):
+                with provider._db_connect() as db:
+                    db.execute("""
+                        UPDATE course_shadow_compare_jobs
+                        SET status='queued', updated_at=?, error=NULL
+                        WHERE job_id=? AND status IN ('queued','running')
+                    """, (updated, jid))
+            await asyncio.to_thread(reset_job)
+            asyncio.create_task(asyncio.to_thread(_run_course_shadow_compare_job, job_id, race_date))
+    except Exception:
+        logger.exception("COURSE_SHADOW_COMPARE_RESUME_FAILED")
+
+
 @app.post("/api/history/course-shadow/compare/start", status_code=202)
 def start_course_shadow_compare(
     background_tasks: BackgroundTasks,
