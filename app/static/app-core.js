@@ -6754,18 +6754,31 @@ async function loadCourseShadowComparison(){
  const progress=_analysisProgress(el,'現行AI vs 実験AIを比較中','対象日前の公式Kファイル履歴を読み込んでいます…');
  let compareStage='比較APIのURLを準備中';
  try{
-  compareStage='比較APIへ接続中（対象日 '+dateKey+'）';
-  const response=await fetch('/api/history/course-shadow/compare?race_date='+encodeURIComponent(dateKey),{cache:'no-store'});
-  compareStage='比較APIの応答本文を取得中';
-  const responseText=await response.text();
-  compareStage='比較APIのJSONを解析中（HTTP '+response.status+' / '+(response.headers.get('content-type')||'content-type不明')+'）';
-  let data;
-  try{data=JSON.parse(responseText);}
-  catch(parseError){
-   const preview=String(responseText||'').slice(0,180).replace(/\\s+/g,' ');
-   throw new Error('API応答がJSONではありません。HTTP '+response.status+' / '+(response.headers.get('content-type')||'不明')+' / '+preview);
+  compareStage='比較ジョブを登録中（対象日 '+dateKey+'）';
+  const startResponse=await fetch('/api/history/course-shadow/compare/start?race_date='+encodeURIComponent(dateKey),{method:'POST',cache:'no-store'});
+  const startText=await startResponse.text();
+  let startData;
+  try{startData=JSON.parse(startText);}catch(e){throw new Error('比較ジョブ登録に失敗しました。HTTP '+startResponse.status+' / '+startText.slice(0,160));}
+  if(!startResponse.ok)throw new Error(startData.detail||'比較ジョブを開始できませんでした');
+  const jobId=startData.job_id;
+  if(!jobId)throw new Error('比較ジョブIDが返されませんでした');
+  compareStage='バックグラウンド比較を実行中';
+  let data=null,jobStatus=null;
+  for(let poll=0;poll<400;poll++){
+   await new Promise(resolve=>setTimeout(resolve,3000));
+   const statusResponse=await fetch('/api/history/course-shadow/compare/status/'+encodeURIComponent(jobId),{cache:'no-store'});
+   const statusText=await statusResponse.text();
+   try{jobStatus=JSON.parse(statusText);}catch(e){throw new Error('比較状況の取得に失敗しました。HTTP '+statusResponse.status+' / '+statusText.slice(0,160));}
+   if(!statusResponse.ok)throw new Error(jobStatus.detail||'比較状況を取得できませんでした');
+   if(jobStatus.status==='completed'){data=jobStatus.result;break;}
+   if(jobStatus.status==='failed')throw new Error(jobStatus.error||'比較処理に失敗しました');
+   if(poll%5===0){
+    const message='比較をバックグラウンド実行中… '+Math.min(99,Math.round((poll+1)/400*100))+'%';
+    el.textContent=message;
+    if(visual)visual.textContent=message;
+   }
   }
-  if(!response.ok)throw new Error(data.detail||'比較データを取得できませんでした');
+  if(!data)throw new Error('比較処理が20分以内に完了しませんでした。ジョブID：'+jobId);
   const pct=v=>v==null?'—':Number(v).toFixed(1)+'%';
   const cur=data.current||{},exp=data.experimental||{};
   const delta=(key)=>cur[key+'_hit_rate']==null||exp[key+'_hit_rate']==null?'—':(exp[key+'_hit_rate']-cur[key+'_hit_rate']>0?'+':'')+(exp[key+'_hit_rate']-cur[key+'_hit_rate']).toFixed(1)+'pt';
