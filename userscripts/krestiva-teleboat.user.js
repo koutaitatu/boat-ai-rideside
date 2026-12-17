@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         KRESTIVA AI - テレボート入力補助
 // @namespace    https://boat-ai-rideside.onrender.com/
-// @version      0.2.9
+// @version      0.3.0
 // @description  KRESTIVA AIの3連単買い目をテレボート入力欄へ1点ずつセットする補助ツール。ベットリスト追加・投票確定は手動。
 // @match        https://spweb.brtb.jp/*
 // @run-at       document-idle
@@ -124,6 +124,27 @@
         });
       });
     });
+    // Inspect Teleboat's real add-to-list controls without clicking anything.
+    const addText = norm('ベットリストに追加して入力を続ける');
+    const addRelated = $('*').filter(visible).filter(el => {
+      const own = norm(el.innerText || el.textContent || el.value || '');
+      return own.includes('ベットリストに追加') || own.includes('入力を続ける');
+    });
+    lines.push('--- ベットリスト追加ボタン診断（クリックなし）---');
+    lines.push('関連表示要素数=' + addRelated.length);
+    addRelated.slice(0,18).forEach((el, i) => {
+      const cs = getComputedStyle(el);
+      lines.push('候補' + i + ': tag=' + el.tagName +
+        ' type=' + (el.getAttribute('type') || '') +
+        ' role=' + (el.getAttribute('role') || '') +
+        ' disabled=' + String(!!el.disabled) +
+        ' aria-disabled=' + (el.getAttribute('aria-disabled') || '') +
+        ' class=' + String(el.className || '').slice(0,80) +
+        ' text=' + norm(el.innerText || el.textContent || el.value).slice(0,100) +
+        ' bg=' + cs.backgroundColor);
+      lines.push(' html=' + String(el.outerHTML || '').slice(0,500));
+    });
+    if (!addRelated.length) lines.push('追加ボタンに関連する文字を持つ表示要素なし');
     const box = $('#kt-debug');
     box.style.display = 'block';
     box.value = lines.join('\n').slice(0,4500) || '3連単の表を特定できませんでした。';
