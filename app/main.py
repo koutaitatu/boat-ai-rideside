@@ -204,7 +204,7 @@ async def _boaters_ai_realtime_worker():
                 if not 0 < minutes_to_deadline <= 14:
                     continue
                 venue_no, race_no = item["venue"], item["race_no"]
-                if _load_boaters_ai_snapshot(date_key, venue_no, race_no):
+                if await asyncio.to_thread(_load_boaters_ai_snapshot, date_key, venue_no, race_no):
                     _boaters_ai_realtime_targets.pop(key, None)
                     continue
                 _boaters_ai_realtime_status["checked"] += 1
@@ -413,7 +413,7 @@ async def _auto_prediction_worker():
                                 venue_progress["waiting_preview"] += 1
                                 continue
                             base_ranking = rank_boats(race.boats)
-                            _, escape_event = _boaters_escape_snapshot_for_race(race)
+                            _, escape_event = await asyncio.to_thread(_boaters_escape_snapshot_for_race, race)
                             ranking, _ = _apply_boaters_escape_adjustment(base_ranking, escape_event)
                             has_signal = bool(ranking) and ranking[0]["score"] != ranking[-1]["score"]
                             scenarios = estimate_race_scenarios(race.boats, ranking) if has_signal else None
@@ -762,8 +762,10 @@ async def _send_web_push_notification(payload):
         logger.warning("WEB_PUSH_KEY_LOAD_FAILED error=%s: %s", type(exc).__name__, str(exc)[:180])
         return
     try:
-        with provider._db_connect() as db:
-            rows = db.execute("SELECT endpoint, subscription_json FROM web_push_subscriptions").fetchall()
+        def _read_subscriptions():
+            with provider._db_connect() as db:
+                return db.execute("SELECT endpoint, subscription_json FROM web_push_subscriptions").fetchall()
+        rows = await asyncio.to_thread(_read_subscriptions)
     except Exception as exc:
         logger.warning("WEB_PUSH_DATABASE_READ_FAILED error=%s: %s", type(exc).__name__, str(exc)[:180])
         return
@@ -925,7 +927,7 @@ async def _preview_monitor_worker():
             "current_errors": [],
         })
         try:
-            venue_data = await provider.get_today_venues(date_key, force_refresh=True)
+            venue_data = await provider.get_today_venues(date_key, force_refresh=False)
             for venue_code, venue_info in (venue_data.get("venues") or {}).items():
                 try:
                     venue_no = int(venue_code)
@@ -945,7 +947,7 @@ async def _preview_monitor_worker():
                         preview_monitor_status["current_races_checked"] = scan["races_checked"]
                         try:
                             bundle = await provider.get_race_bundle(str(venue_no), race_no,
-                                race_date=date_key, force_refresh=True)
+                                race_date=date_key, force_refresh=False)
                             raw = bundle.get("race") if isinstance(bundle, dict) else None
                             if not isinstance(raw, dict):
                                 scan["waiting_preview"] += 1
@@ -966,7 +968,7 @@ async def _preview_monitor_worker():
                             if _preview_monitor_signatures.get(key) == signature:
                                 continue
                             base_ranking = rank_boats(boats)
-                            _, escape_event = _boaters_escape_snapshot_for_race(race)
+                            _, escape_event = await asyncio.to_thread(_boaters_escape_snapshot_for_race, race)
                             ranking, _ = _apply_boaters_escape_adjustment(base_ranking, escape_event)
                             has_signal = bool(ranking) and ranking[0]["score"] != ranking[-1]["score"]
                             scenarios = estimate_race_scenarios(boats, ranking) if has_signal else None
@@ -979,11 +981,13 @@ async def _preview_monitor_worker():
                             prediction_existed = False
                             if provider._db_available:
                                 try:
-                                    with provider._db_connect() as db:
-                                        saved_row = db.execute(
-                                            "SELECT heads_json FROM race_predictions WHERE race_date=? AND venue_code=? AND race_no=?",
-                                            (date_key, str(venue_no), race_no),
-                                        ).fetchone()
+                                    def _read_saved_heads():
+                                        with provider._db_connect() as db:
+                                            return db.execute(
+                                                "SELECT heads_json FROM race_predictions WHERE race_date=? AND venue_code=? AND race_no=?",
+                                                (date_key, str(venue_no), race_no),
+                                            ).fetchone()
+                                    saved_row = await asyncio.to_thread(_read_saved_heads)
                                     if saved_row:
                                         prediction_existed = True
                                         previous_heads = json.loads(saved_row[0] or "[]")
@@ -993,9 +997,12 @@ async def _preview_monitor_worker():
                                         date_key, venue_no, race_no, str(compare_exc)[:160],
                                     )
 
-                            if not provider.save_race_prediction(race, ranking, scenarios, heads=heads,
-                                feature_evidence=_build_feature_evidence(race, ranking),
-                                prediction_source="auto"):
+                            saved_prediction = await asyncio.to_thread(
+                                provider.save_race_prediction, race, ranking, scenarios,
+                                heads=heads, feature_evidence=_build_feature_evidence(race, ranking),
+                                prediction_source="auto",
+                            )
+                            if not saved_prediction:
                                 raise RuntimeError("予想のDB保存に失敗（DB接続・保存処理を確認してください）")
                             await asyncio.to_thread(
                                 provider.save_scenario_predictions, race, scenarios, ranking,
@@ -1063,7 +1070,7 @@ async def _preview_monitor_worker():
 async def start_preview_monitor_worker():
     global _preview_monitor_task
     try:
-        _init_web_push_storage()
+        await asyncio.to_thread(_init_web_push_storage)
     except Exception as exc:
         logger.warning("WEB_PUSH_STORAGE_INIT_FAILED error=%s", str(exc)[:180])
     if _preview_monitor_task is None or _preview_monitor_task.done():
@@ -1933,17 +1940,19 @@ async def _fetch_and_save_boaters_ai_snapshot(race_date, venue, race_no):
             "source_url": url,
             "captured_at": datetime.now(_AUTO_TZ).isoformat(timespec="seconds"),
         }
-        if not _ensure_boaters_ai_storage():
+        if not await asyncio.to_thread(_ensure_boaters_ai_storage):
             _boaters_ai_fetch_status["last_error"] = "DB unavailable"
             return {"saved": False, "reason": "db_unavailable"}
-        with provider._db_connect() as db:
-            db.execute("""INSERT INTO boaters_ai_snapshots
-                (race_date, venue_code, race_no, snapshot_json, captured_at)
-                VALUES (?, ?, ?, ?, ?)
-                ON CONFLICT(race_date, venue_code, race_no) DO UPDATE SET
-                snapshot_json=excluded.snapshot_json, captured_at=excluded.captured_at""",
-                (race_date, str(int(venue)), int(race_no),
-                 json.dumps(snapshot, ensure_ascii=False), snapshot["captured_at"]))
+        def _save_snapshot():
+            with provider._db_connect() as db:
+                db.execute("""INSERT INTO boaters_ai_snapshots
+                    (race_date, venue_code, race_no, snapshot_json, captured_at)
+                    VALUES (?, ?, ?, ?, ?)
+                    ON CONFLICT(race_date, venue_code, race_no) DO UPDATE SET
+                    snapshot_json=excluded.snapshot_json, captured_at=excluded.captured_at""",
+                    (race_date, str(int(venue)), int(race_no),
+                     json.dumps(snapshot, ensure_ascii=False), snapshot["captured_at"]))
+        await asyncio.to_thread(_save_snapshot)
         _boaters_ai_snapshots[f"{race_date}:{int(venue)}:{int(race_no)}"] = snapshot
         _boaters_ai_fetch_status["saved"] += 1
         _boaters_ai_fetch_status["last_error"] = None
