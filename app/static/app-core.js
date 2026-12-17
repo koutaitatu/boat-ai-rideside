@@ -5490,12 +5490,17 @@ async function refreshVirtual5000Summary(){
  const rowsBox=document.getElementById('virtual5000VenueRows');
  const dateNode=document.getElementById('fundSummaryDate');
  if(!box||!dateNode)return;
+ if(!dateNode.value)dateNode.value=localDateString();
  box.textContent='仮想配分の集計を取得中…';
  try{
-  const response=await fetch('/api/funds/memos?limit=5000',{cache:'no-store'});
+  const controller=new AbortController();
+  const timeout=setTimeout(()=>controller.abort(),12000);
+  let response;
+  try{response=await fetch('/api/funds/memos?limit=5000',{cache:'no-store',signal:controller.signal});}
+  finally{clearTimeout(timeout);}
   const data=await response.json();
   if(!response.ok||data.enabled===false)throw new Error(data.error||('HTTP '+response.status));
-  const selectedDate=String(dateNode.value||'').replaceAll('-','');
+  const selectedDate=String(dateNode.value||localDateString()).replaceAll('-','');
   const memos=(data.memos||[]).filter(m=>String(m.date||'').replaceAll('-','')===selectedDate&&
    (m.tickets||[]).some(t=>String(t.source||'')==='auto-unified-18-fixed-5000'));
   const settled=memos.filter(m=>m.settled===true);
@@ -5526,7 +5531,7 @@ async function refreshVirtual5000Summary(){
    return '<div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:8px 2px;border-top:1px solid #304966"><strong>'+escHtml(name)+'</strong><span>'+v.races+'R／確定 '+v.settled+'R／的中 '+v.hits+'R</span><span>投資 '+v.stake.toLocaleString()+'円</span><strong>収支 '+(diff>=0?'+':'')+diff.toLocaleString()+'円</strong></div>';
   }).join('')||'<p class="muted">この日の自動仮想配分はまだありません。</p>';
  }catch(error){
-  box.textContent='仮想配分の集計を取得できませんでした：'+(error?.message||String(error));
+  box.textContent='仮想配分の集計を取得できませんでした：'+(error?.name==='AbortError'?'通信が12秒でタイムアウトしました。更新ボタンでもう一度お試しください。':(error?.message||String(error)));
  }
 }
 function renderFundDaily(){
