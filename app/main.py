@@ -3483,7 +3483,7 @@ async def _execute_scheduled_apify_ai_audit(race_date: str, venue: int, race_no:
     api_token = os.getenv("APIFY_API_TOKEN", "").strip()
     if not api_token:
         raise RuntimeError("RenderのAPIFY_API_TOKENが未設定です")
-    actor_id = os.getenv("APIFY_ACTOR_ID", "jpopendata~japan-boat-race").strip()
+    actor_id = os.getenv("APIFY_ACTOR_ID", "jpopendata~japan-boatrace").strip()
     actor_input = {
         "mode": "odds", "date": f"{race_date[:4]}-{race_date[4:6]}-{race_date[6:8]}",
         "stadium": f"{venue:02d}", "raceNo": race_no, "maxItems": 1, "maxApiRequests": 5,
@@ -4573,7 +4573,7 @@ async def import_apify_odds(request: Request):
     except ValueError as exc:
         raise HTTPException(status_code=422, detail="日付が正しくありません。") from exc
 
-    actor_id = os.getenv("APIFY_ACTOR_ID", "jpopendata~japan-boat-race").strip()
+    actor_id = os.getenv("APIFY_ACTOR_ID", "jpopendata~japan-boatrace").strip()
     actor_input = {
         "mode": "odds",
         "date": f"{race_date[:4]}-{race_date[4:6]}-{race_date[6:]}",
