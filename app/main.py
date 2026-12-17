@@ -5499,6 +5499,13 @@ def simulation_5000_performance():
 def fund_performance():
     return provider.get_fund_performance()
 
+@app.get("/api/funds/records")
+def fund_record_details(limit: int = Query(default=100, ge=1, le=500)):
+    """Read-only details for saved purchase records, including ticket-level stakes."""
+    return provider.get_fund_record_details(limit)
+
+
+
 
 @app.get("/api/funds/memo/{race_date}/{venue}/{race_no}")
 def get_fund_memo(race_date: str, venue: int, race_no: int):
