@@ -341,7 +341,7 @@
     // Teleboat keeps the bet1/bet2/bet3 checkbox state on the entry page after adding.
     for (let pos = 1; pos <= 3; pos++) {
       const selector = 'input[type="checkbox"][name="bet' + pos + '"]';
-      const current = $(selector).filter(visible);
+      const current = $$(selector).filter(visible);
       for (let ci = 0; ci < current.length; ci++) {
         const checkbox = document.querySelector(selector + '[id="' + current[ci].id + '"]');
         if (checkbox && checkbox.checked) {
