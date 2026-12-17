@@ -432,6 +432,25 @@ async def _auto_prediction_worker():
                                 # candidates plus the independent 1-head set, ranked with the same
                                 # 40/30/30 boat-score blend and optional inside-escape bonus.
                                 score_by_boat = {int(row["boat"]): float(row["score"]) for row in ranking}
+                                exhibition_order = sorted(
+                                    [boat for boat in race.boats if boat.exhibition_time is not None],
+                                    key=lambda boat: float(boat.exhibition_time),
+                                )
+                                start_order = sorted(
+                                    [boat for boat in race.boats if boat.start_timing is not None and float(boat.start_timing) >= 0],
+                                    key=lambda boat: float(boat.start_timing),
+                                )
+                                escape_bonus_eligible = bool(
+                                    escape_event
+                                    and any(int(row["boat"]) == 1 for row in ranking[:2])
+                                    and len(exhibition_order) >= 3
+                                    and any(int(boat.boat) == 1 for boat in exhibition_order[:3])
+                                    and len(start_order) >= 3
+                                    and any(int(boat.boat) == 1 for boat in start_order[:3])
+                                    and escape_event.get("probability") is not None
+                                    and escape_event.get("venue_average") is not None
+                                    and float(escape_event["probability"]) >= float(escape_event["venue_average"])
+                                )
                                 regular_candidates = set(candidate_tickets(heads)) if heads else set()
                                 inside_candidates = set(candidate_tickets([1]))
                                 unified_candidates = regular_candidates | inside_candidates
@@ -441,7 +460,7 @@ async def _auto_prediction_worker():
                                     score = (0.40 * score_by_boat.get(head, 0.0)
                                              + 0.30 * score_by_boat.get(second, 0.0)
                                              + 0.30 * score_by_boat.get(third, 0.0))
-                                    if head == 1 and escape_event and escape_event.get("candidate"):
+                                    if head == 1 and escape_bonus_eligible:
                                         score *= 1.05
                                     ranked_allocation.append((ticket, score))
                                 ranked_allocation.sort(key=lambda item: (-item[1], item[0]))
