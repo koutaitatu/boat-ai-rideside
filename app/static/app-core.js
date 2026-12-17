@@ -6756,8 +6756,15 @@ async function loadCourseShadowComparison(){
  try{
   compareStage='比較APIへ接続中（対象日 '+dateKey+'）';
   const response=await fetch('/api/history/course-shadow/compare?race_date='+encodeURIComponent(dateKey),{cache:'no-store'});
-  compareStage='比較APIの応答を解析中';
-  const data=await response.json();
+  compareStage='比較APIの応答本文を取得中';
+  const responseText=await response.text();
+  compareStage='比較APIのJSONを解析中（HTTP '+response.status+' / '+(response.headers.get('content-type')||'content-type不明')+'）';
+  let data;
+  try{data=JSON.parse(responseText);}
+  catch(parseError){
+   const preview=String(responseText||'').slice(0,180).replace(/\\s+/g,' ');
+   throw new Error('API応答がJSONではありません。HTTP '+response.status+' / '+(response.headers.get('content-type')||'不明')+' / '+preview);
+  }
   if(!response.ok)throw new Error(data.detail||'比較データを取得できませんでした');
   const pct=v=>v==null?'—':Number(v).toFixed(1)+'%';
   const cur=data.current||{},exp=data.experimental||{};
