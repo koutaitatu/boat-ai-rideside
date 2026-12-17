@@ -5504,6 +5504,13 @@ def fund_record_details(limit: int = Query(default=100, ge=1, le=500)):
     """Read-only details for saved purchase records, including ticket-level stakes."""
     return provider.get_fund_record_details(limit)
 
+@app.get("/api/funds/memos")
+def fund_memo_inventory(limit: int = Query(default=2000, ge=1, le=5000)):
+    """Read-only inventory of saved allocation memos, separate from real purchase records."""
+    return provider.list_fund_memos(limit)
+
+
+
 
 
 
