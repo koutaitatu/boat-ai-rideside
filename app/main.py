@@ -5624,7 +5624,7 @@ def race_result_storage_status():
     return provider.get_race_result_storage_status()
 
 @app.get("/api/history/performance")
-def prediction_performance(race_date: str | None = Query(default=None, pattern=r"^\\d{8}$")):
+def prediction_performance(race_date: str | None = Query(default=None, pattern=r"^\d{8}$")):
     if race_date:
         try:
             datetime.strptime(race_date, "%Y%m%d")
