@@ -7402,6 +7402,21 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                         odds_by_race[key] = entry
                 except (TypeError, ValueError, json.JSONDecodeError):
                     continue
+            def select_balanced_six(course_order):
+                """Select three RIDE SIDE tickets for each of the top two heads."""
+                per_head = []
+                for head in course_order[:2]:
+                    head_tickets = candidate_tickets([head])
+                    head_tickets.sort(
+                        key=lambda ticket: tuple(course_order.index(int(part)) for part in ticket.split("-"))
+                    )
+                    per_head.append(head_tickets[:3])
+                if any(len(items) != 3 for items in per_head):
+                    return []
+                return [per_head[0][0], per_head[1][0],
+                        per_head[0][1], per_head[1][1],
+                        per_head[0][2], per_head[1][2]]
+
             valid, official_sim_rows, odds_sim_rows = [], [], []
             for race_date, venue_code, race_no, ranking_json, tickets_json, actual_json, result_json in rows:
                 try:
