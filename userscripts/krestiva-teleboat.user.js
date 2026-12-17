@@ -133,7 +133,7 @@
     });
     lines.push('--- 選択状態・購入金額の確認（読み取りのみ）---');
     ['bet1','bet2','bet3'].forEach(name => {
-      const checked = $('input[type="checkbox"][name="' + name + '"]').filter(visible);
+      const checked = $$('input[type="checkbox"][name="' + name + '"]').filter(visible);
       lines.push(name + ': 表示=' + checked.length + ' / checked=' + checked.filter(el => el.checked).length +
         ' / IDs=' + checked.filter(el => el.checked).map(el => el.id).join(','));
     });
@@ -142,7 +142,7 @@
     const footerNow = $('.table-footer');
     lines.push('table-footer: ' + (footerNow ? '発見' : '未発見'));
     if (footerNow) {
-      $('.btn', footerNow).forEach((el, i) => {
+      $$('.btn', footerNow).forEach((el, i) => {
         lines.push('footer button#' + i + ': class=' + el.className +
           ' disabled=' + !!el.disabled +
           ' text=' + norm(el.innerText) +
