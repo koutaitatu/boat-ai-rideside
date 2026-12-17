@@ -199,9 +199,9 @@
       const t = norm(row.innerText || row.textContent || '');
       return sum + (/3連単[1-6][1-6][1-6]/.test(t) ? 1 : 0);
     }, 0);
-    if (!window.confirm('テレボートの未確定ベットリストを全削除します。\\n対象買い目：約' + ticketCount +
+    if (!window.confirm('テレボートの未確定ベットリストを全削除します。\n対象買い目：約' + ticketCount +
       '点／対象レース：' + Array.from(raceKeys).join('、') +
-      '\\n\\n投票確定・購入履歴・KRESTIVA AIの予想や成績データは削除しません。実行しますか？')) {
+      '\n\n投票確定・購入履歴・KRESTIVA AIの予想や成績データは削除しません。実行しますか？')) {
       status('全削除をキャンセルしました。');
       return;
     }
