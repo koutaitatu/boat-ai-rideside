@@ -425,6 +425,31 @@ async def _auto_prediction_worker():
                                 prediction_source="auto",
                             )
                             if saved:
+                                # Persist a fixed 5,000 JPY virtual allocation for every
+                                # automatically predicted race using the RIDE SIDE candidates.
+                                # This is an audit simulation only; it never places a bet.
+                                allocation_tickets = candidate_tickets(heads) if heads else []
+                                if allocation_tickets:
+                                    base_units, remainder_units = divmod(50, len(allocation_tickets))
+                                    allocation_memo = {
+                                        "date": date_key, "venue": venue_no, "race": race_no,
+                                        "combinedOdds": None,
+                                        "tickets": [
+                                            {"ticket": ticket,
+                                             "amount": (base_units + (1 if index < remainder_units else 0)) * 100,
+                                             "odds": None, "source": "auto-fixed-5000"}
+                                            for index, ticket in enumerate(allocation_tickets)
+                                        ],
+                                    }
+                                    memo_saved = await asyncio.to_thread(provider.save_fund_memo, allocation_memo)
+                                    if not memo_saved:
+                                        auto_prediction_status["errors"].append(
+                                            f"場{venue_no} {race_no}R：5,000円仮想配分の保存に失敗"
+                                        )
+                                    else:
+                                        auto_prediction_status["allocations_saved"] = auto_prediction_status.get("allocations_saved", 0) + 1
+                                else:
+                                    auto_prediction_status["allocation_skipped"] = auto_prediction_status.get("allocation_skipped", 0) + 1
                                 scenario_saved = await asyncio.to_thread(
                                     provider.save_scenario_predictions, race, scenarios, ranking,
                                     prediction_source="auto", race_date=date_key,
