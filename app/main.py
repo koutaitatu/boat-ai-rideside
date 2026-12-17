@@ -428,23 +428,40 @@ async def _auto_prediction_worker():
                                 # Persist a fixed 5,000 JPY virtual allocation for every
                                 # automatically predicted race using the RIDE SIDE candidates.
                                 # This is an audit simulation only; it never places a bet.
-                                allocation_tickets = candidate_tickets(heads) if heads else []
-                                if allocation_tickets:
-                                    base_units, remainder_units = divmod(50, len(allocation_tickets))
+                                # Match the app's normal unified ranking: selected-head RIDE SIDE
+                                # candidates plus the independent 1-head set, ranked with the same
+                                # 40/30/30 boat-score blend and optional inside-escape bonus.
+                                score_by_boat = {int(row["boat"]): float(row["score"]) for row in ranking}
+                                regular_candidates = set(candidate_tickets(heads)) if heads else set()
+                                inside_candidates = set(candidate_tickets([1]))
+                                unified_candidates = regular_candidates | inside_candidates
+                                ranked_allocation = []
+                                for ticket in unified_candidates:
+                                    head, second, third = (int(part) for part in ticket.split("-"))
+                                    score = (0.40 * score_by_boat.get(head, 0.0)
+                                             + 0.30 * score_by_boat.get(second, 0.0)
+                                             + 0.30 * score_by_boat.get(third, 0.0))
+                                    if head == 1 and escape_event and escape_event.get("candidate"):
+                                        score *= 1.05
+                                    ranked_allocation.append((ticket, score))
+                                ranked_allocation.sort(key=lambda item: (-item[1], item[0]))
+                                allocation_tickets = [ticket for ticket, _ in ranked_allocation[:18]]
+                                if len(allocation_tickets) == 18:
+                                    base_units, remainder_units = divmod(50, 18)
                                     allocation_memo = {
                                         "date": date_key, "venue": venue_no, "race": race_no,
                                         "combinedOdds": None,
                                         "tickets": [
                                             {"ticket": ticket,
                                              "amount": (base_units + (1 if index < remainder_units else 0)) * 100,
-                                             "odds": None, "source": "auto-fixed-5000"}
+                                             "odds": None, "source": "auto-unified-18-fixed-5000"}
                                             for index, ticket in enumerate(allocation_tickets)
                                         ],
                                     }
                                     memo_saved = await asyncio.to_thread(provider.save_fund_memo, allocation_memo)
                                     if not memo_saved:
                                         auto_prediction_status["errors"].append(
-                                            f"場{venue_no} {race_no}R：5,000円仮想配分の保存に失敗"
+                                            f"場{venue_no} {race_no}R：18点・5,000円仮想配分の保存に失敗"
                                         )
                                     else:
                                         auto_prediction_status["allocations_saved"] = auto_prediction_status.get("allocations_saved", 0) + 1
