@@ -628,17 +628,19 @@ class _OfficialRaceIndexParser(HTMLParser):
 
 
 def _postgres_hybrid_row(cursor):
-    """Return rows supporting both positional and named-column indexing."""
-    column_names = [column.name for column in cursor.description]
-    class HybridRow(tuple):
-        def __getitem__(self, key):
-            if isinstance(key, str):
-                try:
-                    key = column_names.index(key)
-                except ValueError:
-                    raise KeyError(key) from None
-            return super().__getitem__(key)
-    return lambda values: HybridRow(values)
+    """Return rows supporting positional and named indexing, resolving columns after execution."""
+    def make_row(values):
+        column_names = [column.name for column in (cursor.description or ())]
+        class HybridRow(tuple):
+            def __getitem__(self, key):
+                if isinstance(key, str):
+                    try:
+                        key = column_names.index(key)
+                    except ValueError:
+                        raise KeyError(key) from None
+                return super().__getitem__(key)
+        return HybridRow(values)
+    return make_row
 
 
 class _DatabaseConnection:
