@@ -261,7 +261,8 @@ function renderKrestivaRaceHub(){
  });
  if(!grid.children.length){const empty=document.createElement('div');empty.className='kr-race-empty';empty.textContent='該当する開催場はありません。';grid.appendChild(empty);}
 }
-\nfunction bindVenuePickerInteractions(){
+
+function bindVenuePickerInteractions(){
  const modal=document.getElementById('venueModal');
  if(!modal||modal.dataset.interactionsBound==='1')return;
  modal.dataset.interactionsBound='1';
@@ -980,7 +981,8 @@ async function loadKrestivaAfterRaceAudit(){
 }
 function switchMainTab(name){
   if(name==='dice'){bindDiceRaceSelector();}
-  if(name==='afterRace'){loadKrestivaAfterRaceAudit();}\n  if(name==='race'){renderKrestivaRaceHub();if(venueStatusSavedDate!==selectedRaceDate())refreshVenueStatuses();}
+  if(name==='afterRace'){loadKrestivaAfterRaceAudit();}
+  if(name==='race'){renderKrestivaRaceHub();if(venueStatusSavedDate!==selectedRaceDate())refreshVenueStatuses();}
 
   const previousTab=switchMainTab.lastTab||null;
   document.querySelectorAll(".main-tab").forEach(button=>button.classList.toggle("active",button.dataset.tab===name));
