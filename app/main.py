@@ -3629,6 +3629,13 @@ def get_scheduled_apify_audit(date: str = Query(default="20261214"), venue: int 
         try:
             with provider._db_connect() as db:
                 db.row_factory = sqlite3.Row
+                db.execute("""
+                    CREATE TABLE IF NOT EXISTS apify_ai_audit_runs (
+                        race_date TEXT NOT NULL, venue_code TEXT NOT NULL, race_no INTEGER NOT NULL,
+                        status TEXT NOT NULL, payload_json TEXT NOT NULL, executed_at TEXT NOT NULL,
+                        PRIMARY KEY (race_date, venue_code, race_no)
+                    )
+                """)
                 row = db.execute(
                     "SELECT status, payload_json, executed_at FROM apify_ai_audit_runs WHERE race_date=? AND venue_code=? AND race_no=?",
                     (date, f"{venue:02d}", race_no),
@@ -4363,6 +4370,13 @@ async def auto_preview_apify_odds(request: Request):
         try:
             with provider._db_connect() as db:
                 db.row_factory = sqlite3.Row
+                db.execute("""
+                    CREATE TABLE IF NOT EXISTS apify_ai_audit_runs (
+                        race_date TEXT NOT NULL, venue_code TEXT NOT NULL, race_no INTEGER NOT NULL,
+                        status TEXT NOT NULL, payload_json TEXT NOT NULL, executed_at TEXT NOT NULL,
+                        PRIMARY KEY (race_date, venue_code, race_no)
+                    )
+                """)
                 row = db.execute(
                     "SELECT status, payload_json, executed_at FROM apify_ai_audit_runs WHERE race_date=? AND venue_code=? AND race_no=?",
                     (race_date, f"{venue:02d}", race_no),
