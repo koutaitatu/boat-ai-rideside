@@ -5910,10 +5910,7 @@ async def _run_historical_prediction_backtest(race_date: str):
         _historical_backtest_status.update({"running": False, "error": f"{type(exc).__name__}: {str(exc)[:250]}"})
 
 
-@app.get("/api/history/course-shadow/compare")
-def course_shadow_compare(
-    race_date: str | None = Query(default=None, pattern=r"^\d{8}$"),
-):
+def _compute_course_shadow_compare(race_date: str | None = None):
     """Leakage-safe shadow comparison rebuilt from official K-file starts before each race."""
     if race_date is not None:
         try:
@@ -6228,6 +6225,108 @@ def course_shadow_compare(
     totals["note"]="現行AIと実験AIは同じ保存済み6艇データで比較。過去の実STは対象レースの予想入力には使用せず、対象日より前の履歴集計にのみ使用。"
     return totals
 
+
+def _run_course_shadow_compare_job(job_id: str, race_date: str):
+    """Run the expensive shadow comparison after returning HTTP 202 to the client."""
+    now = datetime.now(ZoneInfo("Asia/Tokyo")).isoformat(timespec="seconds")
+    try:
+        with provider._db_connect() as db:
+            db.execute("""
+                UPDATE course_shadow_compare_jobs
+                SET status='running', started_at=?, updated_at=?, error=NULL
+                WHERE job_id=?
+            """, (now, now, job_id))
+        result = _compute_course_shadow_compare(race_date)
+        finished = datetime.now(ZoneInfo("Asia/Tokyo")).isoformat(timespec="seconds")
+        with provider._db_connect() as db:
+            db.execute("""
+                UPDATE course_shadow_compare_jobs
+                SET status='completed', result_json=?, finished_at=?, updated_at=?, error=NULL
+                WHERE job_id=?
+            """, (json.dumps(result, ensure_ascii=False), finished, finished, job_id))
+    except Exception as exc:
+        logger.exception("COURSE_SHADOW_COMPARE_JOB_FAILED job_id=%s", job_id)
+        failed = datetime.now(ZoneInfo("Asia/Tokyo")).isoformat(timespec="seconds")
+        try:
+            with provider._db_connect() as db:
+                db.execute("""
+                    UPDATE course_shadow_compare_jobs
+                    SET status='failed', error=?, finished_at=?, updated_at=?
+                    WHERE job_id=?
+                """, (f"{type(exc).__name__}: {str(exc)[:300]}", failed, failed, job_id))
+        except Exception:
+            logger.exception("COURSE_SHADOW_COMPARE_JOB_STATUS_SAVE_FAILED job_id=%s", job_id)
+
+
+@app.post("/api/history/course-shadow/compare/start", status_code=202)
+def start_course_shadow_compare(
+    background_tasks: BackgroundTasks,
+    race_date: str = Query(..., pattern=r"^\\d{8}$"),
+):
+    try:
+        datetime.strptime(race_date, "%Y%m%d")
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail="日付はYYYYMMDD形式で指定してください。") from exc
+    if not getattr(provider, "_db_available", False):
+        raise HTTPException(status_code=503, detail="履歴DBに接続できません。")
+    job_id = secrets.token_hex(16)
+    now = datetime.now(ZoneInfo("Asia/Tokyo")).isoformat(timespec="seconds")
+    try:
+        with provider._db_connect() as db:
+            db.execute("""
+                CREATE TABLE IF NOT EXISTS course_shadow_compare_jobs (
+                    job_id TEXT PRIMARY KEY, race_date TEXT NOT NULL, status TEXT NOT NULL,
+                    created_at TEXT NOT NULL, started_at TEXT, updated_at TEXT NOT NULL,
+                    finished_at TEXT, result_json TEXT, error TEXT
+                )
+            """)
+            # Reuse an active comparison for the same date to prevent duplicate heavy work.
+            active = db.execute("""
+                SELECT job_id, status FROM course_shadow_compare_jobs
+                WHERE race_date=? AND status IN ('queued','running')
+                ORDER BY created_at DESC LIMIT 1
+            """, (race_date,)).fetchone()
+            if active:
+                return {"job_id": active[0], "status": active[1], "race_date": race_date, "reused": True}
+            db.execute("""
+                INSERT INTO course_shadow_compare_jobs
+                (job_id,race_date,status,created_at,updated_at)
+                VALUES (?,?, 'queued', ?, ?)
+            """, (job_id, race_date, now, now))
+    except Exception as exc:
+        logger.exception("COURSE_SHADOW_COMPARE_JOB_CREATE_FAILED")
+        raise HTTPException(status_code=503, detail="比較ジョブを保存できませんでした。") from exc
+    background_tasks.add_task(_run_course_shadow_compare_job, job_id, race_date)
+    return {"job_id": job_id, "status": "queued", "race_date": race_date, "reused": False}
+
+
+@app.get("/api/history/course-shadow/compare/status/{job_id}")
+def course_shadow_compare_job_status(job_id: str):
+    if not getattr(provider, "_db_available", False):
+        raise HTTPException(status_code=503, detail="履歴DBに接続できません。")
+    try:
+        with provider._db_connect() as db:
+            row = db.execute("""
+                SELECT race_date,status,created_at,started_at,updated_at,finished_at,result_json,error
+                FROM course_shadow_compare_jobs WHERE job_id=?
+            """, (job_id,)).fetchone()
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail="比較ジョブの状態を取得できません。") from exc
+    if not row:
+        raise HTTPException(status_code=404, detail="比較ジョブが見つかりません。")
+    race_date,status,created_at,started_at,updated_at,finished_at,result_json,error = row
+    result = json.loads(result_json) if result_json else None
+    return {"job_id": job_id, "race_date": race_date, "status": status,
+            "created_at": created_at, "started_at": started_at, "updated_at": updated_at,
+            "finished_at": finished_at, "result": result, "error": error}
+
+
+@app.get("/api/history/course-shadow/compare")
+def course_shadow_compare(
+    race_date: str | None = Query(default=None, pattern=r"^\\d{8}$"),
+):
+    # Backward-compatible synchronous endpoint; the app UI uses the background job API.
+    return _compute_course_shadow_compare(race_date)
 
 
 @app.post("/api/history/backtest/rebuild")
