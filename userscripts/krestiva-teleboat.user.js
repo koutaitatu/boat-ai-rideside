@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         KRESTIVA AI - テレボート入力補助
 // @namespace    https://boat-ai-rideside.onrender.com/
-// @version      0.3.4
+// @version      0.3.5
 // @description  KRESTIVA AIの3連単買い目をテレボート入力欄へ1点ずつセットする補助ツール。ベットリスト追加・投票確定は手動。
 // @match        https://spweb.brtb.jp/*
 // @run-at       document-idle
@@ -22,7 +22,7 @@
   const panel = document.createElement('section');
   panel.id = 'krestiva-teleboat-helper';
   panel.innerHTML = `
-    <header><strong>KRESTIVA AI ⇄ テレボート <span id="kt-version" style="display:inline-block;margin-left:5px;padding:2px 6px;border-radius:6px;background:#e8eef8;color:#17417e;font-size:11px;font-weight:700">v0.3.4</span></strong><button type="button" id="kt-close" aria-label="閉じる">×</button></header>
+    <header><strong>KRESTIVA AI ⇄ テレボート <span id="kt-version" style="display:inline-block;margin-left:5px;padding:2px 6px;border-radius:6px;background:#e8eef8;color:#17417e;font-size:11px;font-weight:700">v0.3.5</span></strong><button type="button" id="kt-close" aria-label="閉じる">×</button></header>
     <p class="kt-note">買い目を貼り付けて、1点ずつ入力欄へセットします。追加・投票は自分で確認して操作してください。</p>
     <textarea id="kt-input" rows="5" placeholder="1-2-3,100\n1-3-2,200\n4-5-6,100"></textarea>
     <div class="kt-actions"><button type="button" id="kt-load">買い目を読み込む</button><button type="button" id="kt-next">この1点をセット</button></div><button type="button" id="kt-confirm" style="width:100%;margin-top:7px;background:#16804a" disabled>追加ボタンが見つからない場合は手動確認</button>
@@ -334,21 +334,33 @@
     const value = box.value || '';
     if (!value.trim()) { status('コピーする診断結果がありません。先に診断してください。', true); return; }
 
-    // First attempt: invoke Safari clipboard directly within this user click.
+    // Try the legacy iOS/Safari copy command synchronously during the tap.
+    box.style.display = 'block';
+    box.removeAttribute('readonly');
+    box.focus();
+    box.select();
+    box.setSelectionRange(0, value.length);
+    let legacyCopied = false;
+    try { legacyCopied = document.execCommand('copy'); } catch (error) {}
+    if (legacyCopied) {
+      status('コピー処理が完了しました。メモに貼り付けて確認してください。');
+      return;
+    }
+
+    // Clipboard API is available only in some Safari/userscript contexts.
     try {
-      if (navigator.clipboard && window.isSecureContext && typeof navigator.clipboard.writeText === 'function') {
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
         await navigator.clipboard.writeText(value);
-        status('クリップボードへのコピーを実行しました。メモに貼り付けて確認してください。');
+        status('クリップボードにコピーしました。メモに貼り付けて確認してください。');
         return;
       }
     } catch (error) {}
 
-    // Fallback: select the actual visible diagnostic text so iOS can show its native Copy menu.
-    box.style.display = 'block';
-    box.removeAttribute('readonly');
+    // Last-resort manual route: leave all text selected for iOS native Copy menu.
     box.focus();
-    box.setSelectionRange(0, box.value.length);
-    status('文字を選択しました。選択部分を長押しして「コピー」を押してください。', true);
+    box.select();
+    box.setSelectionRange(0, value.length);
+    status('自動コピーはSafariに拒否されました。青く選択された文字を長押しして「コピー」を押してください。', true);
   });
   $('#kt-confirm').addEventListener('click', () => {
     if (!state.awaitingManualAdd) return;
