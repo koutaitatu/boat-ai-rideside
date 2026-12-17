@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         KRESTIVA AI - テレボート入力補助
 // @namespace    https://boat-ai-rideside.onrender.com/
-// @version      0.5.1
+// @version      0.5.2
 // @description  KRESTIVA AIの3連単買い目をテレボート入力欄へ1点ずつセットする補助ツール。ベットリスト追加・投票確定は手動。
 // @match        https://spweb.brtb.jp/*
 // @run-at       document-idle
@@ -22,12 +22,12 @@
   const panel = document.createElement('section');
   panel.id = 'krestiva-teleboat-helper';
   panel.innerHTML = `
-    <header><strong>KRESTIVA AI ⇄ テレボート <span id="kt-version" style="display:inline-block;margin-left:5px;padding:2px 6px;border-radius:6px;background:#e8eef8;color:#17417e;font-size:11px;font-weight:700">v0.5.1</span></strong><button type="button" id="kt-close" aria-label="閉じる">×</button></header>
+    <header><strong>KRESTIVA AI ⇄ テレボート <span id="kt-version" style="display:inline-block;margin-left:5px;padding:2px 6px;border-radius:6px;background:#e8eef8;color:#17417e;font-size:11px;font-weight:700">v0.5.2</span></strong><button type="button" id="kt-close" aria-label="閉じる">×</button></header>
     <p class="kt-note">買い目を貼り付け、艇番はテレボート画面で手動選択。金額のみ確認してセットします。追加・投票は手動です。</p>
     <textarea id="kt-input" rows="5" placeholder="1-2-3,100\n1-3-2,200\n4-5-6,100"></textarea>
     <div class="kt-actions"><button type="button" id="kt-load">買い目を読み込む</button><button type="button" id="kt-start">自動入力開始</button></div><button type="button" id="kt-stop" style="width:100%;margin-top:7px;background:#b42318">自動入力を停止</button>
     <div id="kt-status" role="status">形式：1-2-3,100（1着-2着-3着,金額）</div>
-    <button type="button" id="kt-diagnose" style="width:100%;margin-top:7px;background:#475467">選択欄を診断（操作しません）</button>
+    <button type="button" id="kt-diagnose" style="width:100%;margin-top:7px;background:#475467">選択欄を診断（操作しません）</button><button type="button" id="kt-list-diagnose" style="width:100%;margin-top:7px;background:#475467">既存ベットリストを診断（操作しません）</button>
     <textarea id="kt-debug" rows="12" readonly placeholder="診断結果がここに表示されます" style="display:none;width:100%;box-sizing:border-box;font-size:13px;line-height:1.45;white-space:pre-wrap;overflow-wrap:anywhere;max-height:360px"></textarea>
     <button type="button" id="kt-copy-debug" style="display:none;width:100%;margin-top:7px;background:#16804a">診断結果をコピー</button>
     <div id="kt-progress"></div>
@@ -103,6 +103,51 @@
     }
     if (!parsed.length) throw new Error('買い目がありません。');
     return parsed;
+  }
+
+  function diagnoseExistingBetList() {
+    const lines = ['既存ベットリスト診断（読み取りのみ・操作なし）'];
+    const bodyText = norm(document.body?.innerText || '');
+    const ticketRe = /([1-6])-([1-6])-([1-6])/g;
+    const found = new Set();
+    let match;
+    while ((match = ticketRe.exec(bodyText)) !== null) found.add(match[0]);
+    lines.push('画面本文で見つかった3連単形式=' + (Array.from(found).join(', ') || 'なし'));
+    lines.push('ページ見出し=' + norm(document.title));
+    const candidates = [];
+    const elements = $('body *').filter(visible);
+    for (const el of elements) {
+      const t = norm(el.innerText || el.textContent || '');
+      if (!t || t.length > 650 || !/3連単/.test(t) || !/[1-6]-[1-6]-[1-6]/.test(t)) continue;
+      const combos = Array.from(t.matchAll(/([1-6]-[1-6]-[1-6])/g), m => m[1]);
+      if (!combos.length) continue;
+      const parent = el.parentElement;
+      const parentText = norm(parent?.innerText || '');
+      if (parentText.length > 900) continue;
+      candidates.push({el, text:t, combos:Array.from(new Set(combos))});
+    }
+    // Prefer compact item containers; remove nested duplicates with identical ticket sets.
+    const seen = new Set();
+    let n = 0;
+    for (const item of candidates) {
+      const key = item.combos.join(',') + '|' + item.text.slice(0,180);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const el = item.el;
+      lines.push('候補' + (++n) + ': tag=' + el.tagName +
+        ' class=' + String(el.className || '').slice(0,100) +
+        ' combos=' + item.combos.join(',') +
+        ' text=' + item.text.slice(0,220));
+      if (n >= 12) break;
+    }
+    if (!n) lines.push('ベットリスト項目らしい表示要素を特定できません。ベットリスト画面で実行したか確認してください。');
+    lines.push('※この診断は画面構造の確認用です。重複判定・入力・削除・投票操作はしていません。');
+    const box=$('#kt-debug');
+    box.style.display='block';
+    $('#kt-copy-debug').style.display='block';
+    box.value=lines.join('\\n').slice(0,9000);
+    status('既存ベットリストの診断が完了しました。読み取りのみで、何も操作していません。');
+    renderProgress();
   }
 
   function diagnoseSelectionTable() {
@@ -419,6 +464,7 @@
   });
   $('#kt-start').addEventListener('click', () => { void runAutomatic(); });
   $('#kt-stop').addEventListener('click', () => { state.running=false; status('停止要求を受け付けました。'); renderProgress(); });
+  $('#kt-list-diagnose').addEventListener('click', () => { try { diagnoseExistingBetList(); } catch (error) { const box=$('#kt-debug'); box.style.display='block'; $('#kt-copy-debug').style.display='block'; box.value='診断エラー：'+String(error?.stack||error); status('診断でエラーが発生しました。',true); } });
   $('#kt-diagnose').addEventListener('click', () => {
     try { diagnoseSelectionTable(); }
     catch (error) {
