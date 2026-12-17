@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         KRESTIVA AI - テレボート入力補助
 // @namespace    https://boat-ai-rideside.onrender.com/
-// @version      0.1.2
+// @version      0.2.0
 // @description  KRESTIVA AIの3連単買い目をテレボート入力欄へ1点ずつセットする補助ツール。ベットリスト追加・投票確定は手動。
 // @match        https://spweb.brtb.jp/*
 // @run-at       document-idle
@@ -13,7 +13,7 @@
   if (window.__krestivaTeleboatHelperLoaded) return;
   window.__krestivaTeleboatHelperLoaded = true;
 
-  const state = { tickets: [], index: 0 };
+  const state = { tickets: [], index: 0, awaitingManualAdd: false };
   const $ = (sel, root = document) => root.querySelector(sel);
   const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
   const visible = (el) => !!(el && (el.offsetWidth || el.offsetHeight || el.getClientRects().length));
@@ -25,7 +25,7 @@
     <header><strong>KRESTIVA AI ⇄ テレボート</strong><button type="button" id="kt-close" aria-label="閉じる">×</button></header>
     <p class="kt-note">買い目を貼り付けて、1点ずつ入力欄へセットします。追加・投票は自分で確認して操作してください。</p>
     <textarea id="kt-input" rows="5" placeholder="1-2-3,100\n1-3-2,200\n4-5-6,100"></textarea>
-    <div class="kt-actions"><button type="button" id="kt-load">買い目を読み込む</button><button type="button" id="kt-next">次の1点をセット</button></div>
+    <div class="kt-actions"><button type="button" id="kt-load">買い目を読み込む</button><button type="button" id="kt-next">この1点をセット</button></div><button type="button" id="kt-confirm" style="width:100%;margin-top:7px;background:#16804a" disabled>ベットリスト追加後に次へ</button>
     <div id="kt-status" role="status">形式：1-2-3,100（1着-2着-3着,金額）</div>
     <div id="kt-progress"></div>
   `;
@@ -55,9 +55,21 @@
   };
   const renderProgress = () => {
     $('#kt-progress').textContent = state.tickets.length
-      ? `読み込み：${state.tickets.length}点 ／ 次：${Math.min(state.index + 1, state.tickets.length)}点目`
+      ? `読み込み：${state.tickets.length}点 ／ 対象：${Math.min(state.index + 1, state.tickets.length)}点目${state.awaitingManualAdd ? '（ベットリスト追加の確認待ち）' : ''}`
       : '買い目はまだ読み込まれていません。';
+    $('#kt-confirm').disabled = !state.awaitingManualAdd;
   };
+
+  function pageSafetyError() {
+    const body = norm(document.body?.innerText || '');
+    if (/処理異常|再度ログイン|ログイン画面|セッション.*切れ|エラーが発生/.test(body)) {
+      return 'テレボートのエラー／ログイン画面を検知しました。自動操作を停止しました。再ログイン後にページを開き直してください。';
+    }
+    if (!body.includes('3連単') || !body.includes('購入金額')) {
+      return '3連単の通常投票画面ではないため操作を停止しました。';
+    }
+    return '';
+  }
 
   function parseTickets(raw) {
     const rows = raw.split(/\n|;/).map(x => x.trim()).filter(Boolean);
@@ -108,17 +120,18 @@
   }
 
   function isSelectedControl(el) {
-    for (let node = el, depth = 0; node && depth < 5; node = node.parentElement, depth++) {
+    // Inspect only the control and its immediate wrapper, not the page header or table.
+    for (let node = el, depth = 0; node && depth < 2; node = node.parentElement, depth++) {
       if (!visible(node)) continue;
       const aria = node.getAttribute('aria-pressed') || node.getAttribute('aria-selected');
       if (aria === 'true') return true;
       const cls = String(node.className || '');
-      if (/(^|\\s)(selected|active|checked|on)(\\s|$)/i.test(cls)) return true;
+      if (/(^|\s)(selected|active|checked|on)(\s|$)/i.test(cls)) return true;
       const bg = getComputedStyle(node).backgroundColor;
-      const m = bg.match(/rgba?\\((\\d+),\\s*(\\d+),\\s*(\\d+)/i);
+      const m = bg.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/i);
       if (!m) continue;
       const [r,g,b] = m.slice(1).map(Number);
-      if (b > 150 && b > r * 1.18 && b > g * 0.92 && r > 20 && g > 70) return true;
+      if (b > 150 && b > r * 1.18 && g > 70 && r > 20) return true;
     }
     return false;
   }
@@ -154,6 +167,9 @@
   }
 
   async function setOneTicket() {
+    const safetyError = pageSafetyError();
+    if (safetyError) return status(safetyError, true);
+    if (state.awaitingManualAdd) return status('前の1点を手動でベットリストに追加し、緑の確認ボタンを押してください。', true);
     if (!state.tickets.length) return status('先に買い目を読み込んでください。', true);
     if (state.index >= state.tickets.length) return status('全点の入力セットが終わりました。', true);
     const grid = findRaceTable();
@@ -193,25 +209,36 @@
       return status(`金額欄の値を確認できません（期待値：${teleboatAmount}）。追加せず中止してください。`, true);
     }
 
-    state.index += 1;
+    state.awaitingManualAdd = true;
     renderProgress();
-    status(`${state.index}/${state.tickets.length}点目：${ticket.lanes.join('-')}・${ticket.amount.toLocaleString('ja-JP')}円。3列の選択色と金額入力値を確認しました。ベットリスト追加は手動で、追加前に画面を再確認してください。`);
+    status(`${state.index + 1}/${state.tickets.length}点目：${ticket.lanes.join('-')}・${ticket.amount.toLocaleString('ja-JP')}円を入力欄へセットしました。内容を目視確認し、ベットリストへの追加は手動で行ってください。追加できた後に緑の確認ボタンを押してください。`);
   }
 
   $('#kt-load').addEventListener('click', () => {
     try {
       state.tickets = parseTickets($('#kt-input').value);
       state.index = 0;
+      state.awaitingManualAdd = false;
       status(`${state.tickets.length}点を読み込みました。最初の1点から入力できます。`);
       renderProgress();
     } catch (error) {
       state.tickets = [];
       state.index = 0;
+      state.awaitingManualAdd = false;
       renderProgress();
       status(error.message, true);
     }
   });
   $('#kt-next').addEventListener('click', () => { void setOneTicket(); });
+  $('#kt-confirm').addEventListener('click', () => {
+    if (!state.awaitingManualAdd) return;
+    state.index += 1;
+    state.awaitingManualAdd = false;
+    renderProgress();
+    status(state.index >= state.tickets.length
+      ? '全点の入力が完了しました。ベットリストと合計金額を必ず確認してください。投票確定は手動です。'
+      : '前の1点を追加済みとして進めました。次は青い「この1点をセット」を押してください。');
+  });
   $('#kt-close').addEventListener('click', () => panel.remove());
   renderProgress();
 })();
