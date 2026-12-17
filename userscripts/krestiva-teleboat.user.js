@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         KRESTIVA AI - テレボート入力補助
 // @namespace    https://boat-ai-rideside.onrender.com/
-// @version      0.2.1
+// @version      0.2.2
 // @description  KRESTIVA AIの3連単買い目をテレボート入力欄へ1点ずつセットする補助ツール。ベットリスト追加・投票確定は手動。
 // @match        https://spweb.brtb.jp/*
 // @run-at       document-idle
@@ -27,6 +27,8 @@
     <textarea id="kt-input" rows="5" placeholder="1-2-3,100\n1-3-2,200\n4-5-6,100"></textarea>
     <div class="kt-actions"><button type="button" id="kt-load">買い目を読み込む</button><button type="button" id="kt-next">この1点をセット</button></div><button type="button" id="kt-confirm" style="width:100%;margin-top:7px;background:#16804a" disabled>ベットリスト追加後に次へ</button>
     <div id="kt-status" role="status">形式：1-2-3,100（1着-2着-3着,金額）</div>
+    <button type="button" id="kt-diagnose" style="width:100%;margin-top:7px;background:#475467">選択欄を診断（操作しません）</button>
+    <textarea id="kt-debug" rows="7" readonly placeholder="診断結果がここに表示されます" style="display:none"></textarea>
     <div id="kt-progress"></div>
   `;
   document.documentElement.appendChild(panel);
@@ -87,6 +89,37 @@
     return parsed;
   }
 
+  function diagnoseSelectionTable() {
+    const tables = $$('table').filter(visible);
+    const lines = ['表示中table数=' + tables.length];
+    tables.forEach((table, ti) => {
+      const rows = $$('tr', table);
+      const header = rows.find(row => { const t = norm(row.innerText); return t.includes('1着') && t.includes('2着') && t.includes('3着'); });
+      if (!header) return;
+      const cells = Array.from(header.cells || []);
+      const indexes = ['1着','2着','3着'].map(label => cells.findIndex(cell => norm(cell.innerText).includes(label)));
+      lines.push('候補table#' + ti + ': rows=' + rows.length + ', headerCells=' + cells.length + ', indexes=' + indexes.join('/'));
+      const dataRows = rows.filter(row => row !== header && row.cells && row.cells.length);
+      const first = dataRows.find(row => norm(row.cells[0] && row.cells[0].innerText).startsWith('1'));
+      if (!first) { lines.push('1号艇行なし'); return; }
+      lines.push('1号艇行: cells=' + first.cells.length + ', row=' + norm(first.innerText).slice(0,100));
+      indexes.forEach((col, pos) => {
+        const cell = first.cells[col];
+        if (!cell) { lines.push((pos+1) + '着: cellなし'); return; }
+        const elements = [cell].concat($$('*', cell)).filter(visible).slice(0,10);
+        lines.push((pos+1) + '着cell: ' + cell.outerHTML.slice(0,350));
+        elements.forEach((el, ei) => {
+          const cs = getComputedStyle(el);
+          lines.push(' el' + ei + ' ' + el.tagName + ' role=' + el.getAttribute('role') + ' aria=' + el.getAttribute('aria-pressed') + ' class=' + String(el.className || '').slice(0,55) + ' bg=' + cs.backgroundColor + ' text=' + norm(el.innerText || el.value).slice(0,20));
+        });
+      });
+    });
+    const box = $('#kt-debug');
+    box.style.display = 'block';
+    box.value = lines.join('\n').slice(0,4500) || '3連単の表を特定できませんでした。';
+    status('診断のみ完了しました。入力・クリック・投票操作はしていません。');
+    renderProgress();
+  }
   function findRaceTable() {
     const tables = $$('table').filter(visible);
     for (const table of tables) {
@@ -244,6 +277,7 @@
     }
   });
   $('#kt-next').addEventListener('click', () => { void setOneTicket(); });
+  $('#kt-diagnose').addEventListener('click', diagnoseSelectionTable);
   $('#kt-confirm').addEventListener('click', () => {
     if (!state.awaitingManualAdd) return;
     state.index += 1;
