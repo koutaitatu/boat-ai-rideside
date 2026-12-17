@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         KRESTIVA AI - テレボート入力補助
 // @namespace    https://boat-ai-rideside.onrender.com/
-// @version      0.3.5
+// @version      0.3.6
 // @description  KRESTIVA AIの3連単買い目をテレボート入力欄へ1点ずつセットする補助ツール。ベットリスト追加・投票確定は手動。
 // @match        https://spweb.brtb.jp/*
 // @run-at       document-idle
@@ -22,7 +22,7 @@
   const panel = document.createElement('section');
   panel.id = 'krestiva-teleboat-helper';
   panel.innerHTML = `
-    <header><strong>KRESTIVA AI ⇄ テレボート <span id="kt-version" style="display:inline-block;margin-left:5px;padding:2px 6px;border-radius:6px;background:#e8eef8;color:#17417e;font-size:11px;font-weight:700">v0.3.5</span></strong><button type="button" id="kt-close" aria-label="閉じる">×</button></header>
+    <header><strong>KRESTIVA AI ⇄ テレボート <span id="kt-version" style="display:inline-block;margin-left:5px;padding:2px 6px;border-radius:6px;background:#e8eef8;color:#17417e;font-size:11px;font-weight:700">v0.3.6</span></strong><button type="button" id="kt-close" aria-label="閉じる">×</button></header>
     <p class="kt-note">買い目を貼り付けて、1点ずつ入力欄へセットします。追加・投票は自分で確認して操作してください。</p>
     <textarea id="kt-input" rows="5" placeholder="1-2-3,100\n1-3-2,200\n4-5-6,100"></textarea>
     <div class="kt-actions"><button type="button" id="kt-load">買い目を読み込む</button><button type="button" id="kt-next">この1点をセット</button></div><button type="button" id="kt-confirm" style="width:100%;margin-top:7px;background:#16804a" disabled>追加ボタンが見つからない場合は手動確認</button>
@@ -131,6 +131,24 @@
       const own = norm(el.innerText || el.textContent || el.value || '');
       return own.includes('ベットリストに追加') || own.includes('入力を続ける');
     });
+    lines.push('--- 選択状態・購入金額の確認（読み取りのみ）---');
+    ['bet1','bet2','bet3'].forEach(name => {
+      const checked = $('input[type="checkbox"][name="' + name + '"]').filter(visible);
+      lines.push(name + ': 表示=' + checked.length + ' / checked=' + checked.filter(el => el.checked).length +
+        ' / IDs=' + checked.filter(el => el.checked).map(el => el.id).join(','));
+    });
+    const amountNow = findAmountInput();
+    lines.push('購入金額input: ' + (amountNow ? '発見 value=' + JSON.stringify(amountNow.value) + ' type=' + amountNow.type + ' class=' + amountNow.className : '未発見'));
+    const footerNow = $('.table-footer');
+    lines.push('table-footer: ' + (footerNow ? '発見' : '未発見'));
+    if (footerNow) {
+      $('.btn', footerNow).forEach((el, i) => {
+        lines.push('footer button#' + i + ': class=' + el.className +
+          ' disabled=' + !!el.disabled +
+          ' text=' + norm(el.innerText) +
+          ' html=' + el.outerHTML.slice(0,700));
+      });
+    }
     lines.push('--- ベットリスト追加ボタン診断（クリックなし）---');
     lines.push('関連表示要素数=' + addRelated.length);
     addRelated.slice(0,18).forEach((el, i) => {
