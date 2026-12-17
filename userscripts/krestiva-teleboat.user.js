@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         KRESTIVA AI - テレボート入力補助
 // @namespace    https://boat-ai-rideside.onrender.com/
-// @version      0.2.7
+// @version      0.2.8
 // @description  KRESTIVA AIの3連単買い目をテレボート入力欄へ1点ずつセットする補助ツール。ベットリスト追加・投票確定は手動。
 // @match        https://spweb.brtb.jp/*
 // @run-at       document-idle
@@ -252,10 +252,20 @@
     }
 
     // Add only to the Teleboat bet list. Never choose the separate button that proceeds to voting.
-    const addButton = $$('button, input[type="button"], input[type="submit"]').filter(visible).find(el => {
-      const label = norm(el.innerText || el.value || el.getAttribute('aria-label'));
-      return label === norm('ベットリストに追加して入力を続ける');
-    });
+    const addLabel = norm('ベットリストに追加して入力を続ける');
+    // Teleboat may render the add control as a button, anchor, role=button,
+    // or a styled element handled by a delegated click listener.
+    const addCandidates = $('button, a, input, [role="button"], [onclick], .btn, .button')
+      .filter(visible)
+      .filter(el => {
+        const label = norm(el.innerText || el.textContent || el.value || el.getAttribute('aria-label') || el.getAttribute('title'));
+        return label === addLabel;
+      });
+    const addButton = addCandidates.find(el =>
+      !el.disabled &&
+      el.getAttribute('aria-disabled') !== 'true' &&
+      !/(^|\\s)(disabled|is-disabled)(\\s|$)/i.test(String(el.className || ''))
+    ) || null;
     if (!addButton || addButton.disabled) {
       return status('買い目と金額はセットしましたが、「ベットリストに追加して入力を続ける」ボタンを特定できない／無効です。追加は実行していません。画面を確認してください。', true);
     }
