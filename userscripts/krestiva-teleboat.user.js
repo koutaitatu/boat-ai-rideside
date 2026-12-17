@@ -108,17 +108,19 @@
   }
 
   function isSelectedControl(el) {
-    if (!el || !visible(el)) return false;
-    const aria = el.getAttribute('aria-pressed') || el.getAttribute('aria-selected');
-    if (aria === 'true') return true;
-    const cls = String(el.className || '');
-    if (/(^|\\s)(selected|active|checked|on)(\\s|$)/i.test(cls)) return true;
-    const bg = getComputedStyle(el).backgroundColor;
-    const m = bg.match(/rgba?\\((\\d+),\\s*(\\d+),\\s*(\\d+)/i);
-    if (!m) return false;
-    const [r,g,b] = m.slice(1).map(Number);
-    // Teleboat selected lane buttons are visibly blue; reject white/grey defaults.
-    return b > 150 && b > r * 1.18 && b > g * 0.92 && r > 20 && g > 70;
+    for (let node = el, depth = 0; node && depth < 5; node = node.parentElement, depth++) {
+      if (!visible(node)) continue;
+      const aria = node.getAttribute('aria-pressed') || node.getAttribute('aria-selected');
+      if (aria === 'true') return true;
+      const cls = String(node.className || '');
+      if (/(^|\\s)(selected|active|checked|on)(\\s|$)/i.test(cls)) return true;
+      const bg = getComputedStyle(node).backgroundColor;
+      const m = bg.match(/rgba?\\((\\d+),\\s*(\\d+),\\s*(\\d+)/i);
+      if (!m) continue;
+      const [r,g,b] = m.slice(1).map(Number);
+      if (b > 150 && b > r * 1.18 && b > g * 0.92 && r > 20 && g > 70) return true;
+    }
+    return false;
   }
 
   function setNativeValue(input, value) {
