@@ -6026,7 +6026,7 @@ async function copyOddsMemoForTeleboat(){
  const valid=rows.map(row=>({ticket:normalizeTicketKey(row?.ticket||''),amount:Math.round(Number(row?.amount)||0)}))
   .filter(row=>/^([1-6])-([1-6])-([1-6])$/.test(row.ticket)&&row.amount>=100&&row.amount%100===0);
  if(!valid.length){alert('コピーできる買い目がありません。各買い目の購入金額を100円単位で設定してください。');return false;}
- const text=valid.map(row=>row.ticket+','+row.amount).join('\\n');
+ const text=valid.map(row=>row.ticket+' '+row.amount).join('\\n');
  try{
   if(navigator.clipboard&&typeof navigator.clipboard.writeText==='function'){
    await navigator.clipboard.writeText(text);
