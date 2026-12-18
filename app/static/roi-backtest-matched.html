@@ -1,45 +1,42 @@
 <!doctype html>
 <html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>KRESTIVA AI | 同一レース資金配分比較</title>
+<title>KRESTIVA AI | RIDE SIDE資金配分検証</title>
 <style>
-:root{color-scheme:dark}*{box-sizing:border-box}body{margin:0;padding:16px;background:#0b1020;color:#edf2ff;font-family:-apple-system,BlinkMacSystemFont,sans-serif}main{max-width:720px;margin:auto}h1{font-size:23px}h2{font-size:19px}.panel{background:#151e32;border:1px solid #2a3856;border-radius:16px;padding:15px;margin:13px 0}p{color:#afbdd6;line-height:1.65}label{display:block;color:#afbdd6;font-size:13px;margin:10px 0 5px}input,button{width:100%;font:inherit;border-radius:10px;padding:13px;border:1px solid #3a4b6d;background:#0e172a;color:#fff}button{background:#4d7cff;border:0;font-weight:700;margin-top:14px}.grid{display:grid;grid-template-columns:1fr 1fr;gap:9px}.metric{background:#0e172a;border-radius:12px;padding:12px}.metric b{display:block;font-size:21px;margin:6px 0}.muted{font-size:12px;color:#91a1bd}table{width:100%;border-collapse:collapse;font-size:13px}td,th{text-align:right;padding:9px 4px;border-bottom:1px solid #2a3856}td:first-child,th:first-child{text-align:left}.bad{color:#ffaaaa}.good{color:#8fe0b0}@media(max-width:420px){.metric b{font-size:18px}}
+:root{color-scheme:dark}*{box-sizing:border-box}body{margin:0;padding:16px;background:#0b1020;color:#edf2ff;font-family:-apple-system,BlinkMacSystemFont,sans-serif}main{max-width:720px;margin:auto}h1{font-size:23px}h2{font-size:19px}.panel{background:#151e32;border:1px solid #2a3856;border-radius:16px;padding:15px;margin:13px 0}p{color:#afbdd6;line-height:1.65}label{display:block;color:#afbdd6;font-size:13px;margin:10px 0 5px}input,button{width:100%;font:inherit;border-radius:10px;padding:13px;border:1px solid #3a4b6d;background:#0e172a;color:#fff}button{background:#4d7cff;border:0;font-weight:700;margin-top:14px}.grid{display:grid;grid-template-columns:1fr 1fr;gap:9px}.metric{background:#0e172a;border-radius:12px;padding:12px}.metric b{display:block;font-size:20px;margin:6px 0}.muted{font-size:12px;color:#91a1bd}table{width:100%;border-collapse:collapse;font-size:13px}td,th{text-align:right;padding:9px 4px;border-bottom:1px solid #2a3856}td:first-child,th:first-child{text-align:left}.pill{display:inline-block;background:#23375e;border-radius:8px;padding:4px 8px;font-size:12px}
+@media(max-width:420px){.metric b{font-size:18px}}
 </style>
-<main><h1>KRESTIVA AI 同一レース資金配分比較</h1>
-<p>均等配分とトリガミ抑制型を、両方とも配分可能だった<strong>同じレースだけ</strong>で再集計します。全レース集計とは分けて表示します。</p>
+<main><h1>KRESTIVA AI RIDE SIDE資金配分検証</h1>
+<p><span class="pill">RIDE SIDE 14点を直接生成</span></p>
+<p>1着候補を決め、その艇の右隣2艇を軸にしたRIDE SIDE 14点で比較します。保存済み買い目の先頭14点をRIDE SIDEとして扱う検証ではありません。</p>
 <section class="panel">
 <label>開始日（YYYYMMDD）</label><input id="start" value="20261210" inputmode="numeric">
 <label>終了日（YYYYMMDD）</label><input id="end" value="20261216" inputmode="numeric">
 <label>1レース予算（円）</label><input id="budget" type="number" min="100" max="100000" step="100" value="5000">
-<button id="run">同じレースで再比較</button><p id="status" class="muted">初期設定：2026年12月10日〜16日・1レース5,000円</p>
+<button id="run">RIDE SIDEで資金配分を検証</button><p id="status" class="muted">初期設定：2026年12月10日〜16日・1レース5,000円</p>
 </section><div id="out"></div>
-<section class="panel muted">読み取り専用の過去シミュレーションです。購入記録・本番予想・ライブ資金配分は変更しません。保存オッズに基づく推定であり、公式払戻を使った実購入再現ではありません。</section></main>
+<section class="panel muted">読み取り専用の過去シミュレーションです。購入記録・本番予想・ライブ資金配分は変更しません。締切前の保存オッズによる推定で、実際の購入時オッズや利益を保証しません。</section></main>
 <script>
 const yen=n=>Number(n||0).toLocaleString('ja-JP')+'円',num=n=>Number(n||0).toLocaleString('ja-JP'),pct=n=>n==null?'—':Number(n).toFixed(2)+'%';
-function summarize(rows,method){
- const s=method==='flat'?'flat_stake':'break_even_stake',r=method==='flat'?'flat_return':'break_even_return';
- const stake=rows.reduce((a,x)=>a+Number(x[s]||0),0),ret=rows.reduce((a,x)=>a+Number(x[r]||0),0);
- const hits=rows.filter(x=>x.status==='的中').length,tragami=rows.filter(x=>x.status==='的中'&&Number(x[r]||0)<Number(x[s]||0)).length;
- return {races:rows.length,stake,ret,profit:ret-stake,roi:stake?ret/stake*100:null,hits,tragami};
-}
-function metric(title,x){return '<div class="metric"><span>'+title+'</span><b>'+pct(x.roi)+'</b><div>収支 '+yen(x.profit)+'</div><div>払戻 '+yen(x.ret)+'</div><div>投資 '+yen(x.stake)+'</div><div>的中 '+num(x.hits)+' / '+num(x.races)+'</div><div>トリガミ '+num(x.tragami)+'件</div></div>'}
+function metric(title,x){return '<div class="metric"><span>'+title+'</span><b>'+pct(x.roi)+'</b><div>収支 '+yen(x.profit)+'</div><div>払戻 '+yen(x.estimated_return)+'</div><div>投資 '+yen(x.stake)+'</div><div>的中 '+num(x.hits)+' / '+num(x.races)+'</div><div>頭的中 '+num(x.head_hits)+'</div><div>トリガミ '+num(x.tragami)+'件</div></div>'}
+function pair(mode){const x=mode||{};return '<div class="grid">'+metric('均等配分',x.flat||{})+metric('トリガミ抑制型',x.break_even||{})+'</div>'}
 document.getElementById('run').onclick=async()=>{
  const start=document.getElementById('start').value.trim(),end=document.getElementById('end').value.trim(),budget=Number(document.getElementById('budget').value),status=document.getElementById('status'),out=document.getElementById('out');
  if(!/^\\d{8}$/.test(start)||!/^\\d{8}$/.test(end)||!Number.isInteger(budget)||budget<100||budget>100000||budget%100){status.textContent='日付はYYYYMMDD、予算は100円単位で入力してください。';return}
- status.textContent='計算中…';out.innerHTML='';
+ status.textContent='RIDE SIDEを計算中…';out.innerHTML='';
  try{
   const res=await fetch('/api/history/fund-allocation-backtest?start_date='+start+'&end_date='+end+'&budget='+budget);
   const d=await res.json();if(!res.ok)throw new Error(d.detail||JSON.stringify(d));
-  const all=d.items||[],matched=all.filter(x=>x.break_even_feasible===true&&x.break_even_stake!=null);
-  const flat=summarize(matched,'flat'),be=summarize(matched,'break_even');
-  const tooMany=all.filter(x=>Number(x.ticket_count||0)*100>budget).length;
-  const floorFail=all.filter(x=>x.break_even_feasible===false&&Number(x.ticket_count||0)*100<=budget).length;
-  const flatAll=summarize(all,'flat');
-  out.innerHTML=
-   '<section class="panel"><h2>同一レース比較（公平な比較）</h2><p>共通対象：'+num(matched.length)+'レース / 全検証可能：'+num(all.length)+'レース</p><div class="grid">'+metric('均等配分・共通対象',flat)+metric('抑制型・共通対象',be)+'</div><p class="muted">両方式とも同じレース・同じ買い目集合・同じ予算で集計しています。</p></section>'+
-   '<section class="panel"><h2>配分できなかったレース</h2><div>合計：<b>'+num(all.length-matched.length)+'レース</b></div><p>最低購入額（全点100円）が予算超過：'+num(tooMany)+'レース<br>予算内でも全買い目の払戻下限が投資額に届かない：'+num(floorFail)+'レース</p><p class="muted">この2分類は重複しない条件で表示しています。</p></section>'+
-   '<section class="panel"><h2>参考：均等配分の全対象</h2><div class="grid">'+metric('均等配分・全対象',flatAll)+'</div><p class="muted">これは抑制型と対象レース数が異なるため、優劣比較には使いません。</p></section>'+
-   '<section class="panel"><h2>検証条件</h2><p>期間：'+start+'〜'+end+'<br>1レース予算：'+yen(budget)+'<br>配分単位：100円<br>共通対象：抑制型が予算内で成立したレースのみ</p><p class="muted">保存された締切オッズからの推定です。実際の購入時オッズ・公式払戻・利益を保証しません。</p></section>';
-  status.textContent='計算完了';
+  const h=d.head_axis_comparison||{};
+  const labels=[
+   ['top_ai_head_rideside14','AI順位1位を頭候補にしたRIDE SIDE'],
+   ['top2_exhibition_st_odds_rideside14','AI上位2艇から展示・ST・オッズで頭選定'],
+   ['course1_vs_ai_head_rideside14','1コース候補とAI上位2艇を比較して頭選定']
+  ];
+  let html='<section class="panel"><h2>RIDE SIDE 14点 × 資金配分</h2><p>各方式で14点すべての締切前オッズが揃ったレースだけを対象にしています。均等配分と抑制型は同一レースで比較します。</p>';
+  for(const [key,label] of labels){const x=h[key]||{};const n=(x.flat||{}).races||0;html+='<h3>'+label+'</h3><p class="muted">共通検証レース：'+num(n)+'レース</p>'+pair(x);}
+  html+='</section><section class="panel"><h2>RIDE SIDEの買い目ルール</h2><p>例：4号艇を1着候補にした場合、右隣2艇は5号艇・6号艇。</p><p><b>4-56-12356（8点）</b><br><b>4-123-56（6点）</b><br>合計14点。頭候補の選び方と資金配分を分けて検証します。</p></section>';
+  html+='<section class="panel"><h2>データ条件</h2><p>予想・結果レコード：'+num(d.races_found)+'<br>通常買い目のオッズ不足：'+num(d.missing_odds)+'<br>RIDE SIDEの各方式は、14点すべてのオッズが揃ったレースのみ集計。</p><p class="muted">'+String(d.head_axis_comparison_note||'')+'</p><p class="muted">回収率は保存オッズを用いた推定。公式確定払戻ではなく、実購入の再現ではありません。</p></section>';
+  out.innerHTML=html;status.textContent='計算完了';
  }catch(e){status.textContent='エラー：'+e.message}
 };
 </script></html>
