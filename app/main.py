@@ -8137,3 +8137,68 @@ def fund_allocation_backtest_odds_diagnostics(
         "read_only": True,
         "note": "原因別の件数と各分類の最大12レースの例です。通常オッズ・ライブオッズ・購入記録・資金配分は変更しません。",
     }
+
+
+@app.post("/api/history/course-shadow/compare/batch", status_code=202)
+async def start_course_shadow_compare_batch(
+    background_tasks: BackgroundTasks,
+    start_date: str = Query(..., pattern=r"^\\d{8}$"),
+    end_date: str = Query(..., pattern=r"^\\d{8}$"),
+):
+    """Queue a bounded date range and run comparisons sequentially to limit DB load."""
+    try:
+        start = datetime.strptime(start_date, "%Y%m%d").date()
+        end = datetime.strptime(end_date, "%Y%m%d").date()
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail="日付はYYYYMMDD形式で指定してください。") from exc
+    if end < start:
+        raise HTTPException(status_code=422, detail="終了日は開始日以降にしてください。")
+    if (end - start).days > 30:
+        raise HTTPException(status_code=422, detail="一度に指定できる期間は最大31日です。")
+    if not getattr(provider, "_db_available", False):
+        raise HTTPException(status_code=503, detail="履歴DBに接続できません。")
+
+    dates = [(start + timedelta(days=offset)).strftime("%Y%m%d")
+             for offset in range((end - start).days + 1)]
+    queued = []
+    skipped = []
+    now = datetime.now(ZoneInfo("Asia/Tokyo")).isoformat(timespec="seconds")
+    try:
+        with provider._db_connect() as db:
+            db.execute("""
+                CREATE TABLE IF NOT EXISTS course_shadow_compare_jobs (
+                    job_id TEXT PRIMARY KEY, race_date TEXT NOT NULL, status TEXT NOT NULL,
+                    created_at TEXT NOT NULL, started_at TEXT, updated_at TEXT NOT NULL,
+                    finished_at TEXT, result_json TEXT, error TEXT
+                )
+            """)
+            for day in dates:
+                existing = db.execute("""
+                    SELECT job_id,status FROM course_shadow_compare_jobs
+                    WHERE race_date=? AND status IN ('queued','running','completed')
+                    ORDER BY created_at DESC LIMIT 1
+                """, (day,)).fetchone()
+                if existing:
+                    skipped.append({"race_date": day, "job_id": existing[0], "status": existing[1]})
+                    continue
+                job_id = secrets.token_hex(16)
+                db.execute("""
+                    INSERT INTO course_shadow_compare_jobs
+                    (job_id,race_date,status,created_at,updated_at)
+                    VALUES (?,?,'queued',?,?)
+                """, (job_id, day, now, now))
+                queued.append({"race_date": day, "job_id": job_id, "status": "queued"})
+    except Exception as exc:
+        logger.exception("COURSE_SHADOW_COMPARE_BATCH_CREATE_FAILED")
+        raise HTTPException(status_code=503, detail="一括比較ジョブを保存できませんでした。") from exc
+
+    background_tasks.add_task(_run_course_shadow_compare_batch, queued)
+    return {"status": "queued" if queued else "no_new_jobs",
+            "start_date": start_date, "end_date": end_date,
+            "queued_count": len(queued), "skipped": skipped, "jobs": queued}
+
+
+def _run_course_shadow_compare_batch(jobs):
+    """Execute queued shadow comparisons one at a time to protect the database."""
+    for item in jobs:
+        _run_course_shadow_compare_job(item["job_id"], item["race_date"])
