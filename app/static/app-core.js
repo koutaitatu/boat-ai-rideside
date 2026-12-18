@@ -366,7 +366,7 @@ async function loadKrestivaVenueDetail(){
      if(statusCell)statusCell.textContent='結果照合済み';
     }
    });
-   const aiCount=document.getElementById('krRaceAiCount');if(aiCount)aiCount.textContent=received+'R';
+   if(aiCount)aiCount.textContent=received+'R';
    const resultCount=document.getElementById('krRaceEvaluatedCount');if(resultCount)resultCount.textContent=evaluatedRaces.size+'R';
    const progress=document.getElementById('krRaceProgress');if(progress)progress.textContent=Math.round(evaluatedRaces.size/Math.max(sorted.length,1)*100)+'%';
    if(status)status.textContent=name+'：出走表 '+sorted.length+'R／保存済みAI予想 '+received+'R／結果照合済み '+evaluatedRaces.size+'R。競艇の保存データを直接照合しています。';
