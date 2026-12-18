@@ -1985,7 +1985,7 @@ async function selectRaceAndLoad(number,mode){
   selectRace(number);
   if(mode==='odds') switchMainTab('odds');
   else switchMainTab('ai');
-  const target=mode==='odds'?'odds':mode==='ai'?'result':'boats';
+  const target=mode==='odds'?'odds':mode==='ai'?'result':mode==='preview'?'previewSection':'boats';
   const targetNode=document.getElementById(target);
   if(targetNode) targetNode.scrollIntoView({behavior:'smooth',block:mode==='odds'?'center':'start'});
   const result=document.getElementById('result');
