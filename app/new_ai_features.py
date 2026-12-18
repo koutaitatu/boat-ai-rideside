@@ -10,12 +10,11 @@ import math
 from typing import Any, Iterable
 
 FEATURE_DIRECTIONS = {
-    "racer_win_rate": 1, "local_win_rate": 1, "motor_win_rate": 1,
-    "boat_win_rate": 1, "national_top2_rate": 1, "national_top3_rate": 1,
-    "local_top2_rate": 1, "local_top3_rate": 1, "motor_top2_rate": 1,
-    "motor_top3_rate": 1, "boat_top2_rate": 1, "boat_top3_rate": 1,
-    "course_win_rate": 1, "exhibition_time": -1, "start_timing": -1,
-    "course_number": -1, "entry_course_top3_rate": 1,
+    "racer_win_rate": 1, "local_win_rate": 1, "motor_top2_rate": 1,
+    "boat_top2_rate": 1, "national_top2_rate": 1, "national_top3_rate": 1,
+    "local_top2_rate": 1, "local_top3_rate": 1, "motor_top3_rate": 1,
+    "boat_top3_rate": 1, "course_win_rate": 1, "exhibition_time": -1,
+    "start_timing": -1, "course_number": -1, "entry_course_top3_rate": 1,
     "entry_course_average_st": -1, "entry_course_start_order": -1,
 }
 FEATURE_NAMES = tuple(FEATURE_DIRECTIONS)
@@ -69,8 +68,18 @@ def feature_matrix(evidence: Any) -> dict[int, dict[str, float]]:
         raw[boat] = {}
         for name in FEATURE_NAMES:
             value = features.get(name)
+            # Legacy snapshots use *_win_rate aliases; newer snapshots expose
+            # the explicit equipment top-two rates. Avoid double-counting both.
+            if name == "motor_top2_rate" and value is None:
+                value = features.get("motor_win_rate")
+            if name == "boat_top2_rate" and value is None:
+                value = features.get("boat_win_rate")
             try:
                 number = float(value)
+                if name == "start_timing" and number < 0:
+                    # A negative ST is a false start (F), not an exceptionally
+                    # fast start. Map it to a severe penalty before ranking.
+                    number = 0.5 + abs(number)
                 raw[boat][name] = number if math.isfinite(number) else None
             except (TypeError, ValueError):
                 raw[boat][name] = None
