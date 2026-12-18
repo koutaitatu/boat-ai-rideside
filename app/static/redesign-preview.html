@@ -64,6 +64,30 @@
   .forecastbox{font-size:11px}
 }
 
+
+/* Compact single-line race header and clear home-section rhythm */
+@media(max-width:600px){
+  .racebar{display:flex;flex-wrap:nowrap;align-items:center;gap:5px;min-width:0;padding:1px 0 10px}
+  .racebar .tag{flex:0 0 auto;padding:7px 8px;font-size:10px}
+  .racebar h2{flex:1 1 auto;min-width:0;font-size:clamp(14px,4vw,18px);margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .racebar .cutoff{flex:0 0 auto;padding:6px 6px;font-size:10px}
+  .racecontrols{flex:0 0 auto;margin-left:0}
+  .racecontrols button,.racecontrols select{padding:6px 5px;font-size:12px}
+  .subnav{margin-top:0}
+  .analysisgrid{align-items:stretch}
+  .innercard{height:100%}
+  .forecastbox{min-height:110px}
+  .panel:has(>.engines){margin-bottom:18px}
+  #page-home{padding-bottom:14px}
+}
+@media(max-width:390px){
+  .racebar{gap:4px}
+  .racebar .tag{font-size:9px;padding:6px}
+  .racebar h2{font-size:14px}
+  .racebar .cutoff{font-size:9px;padding:6px 4px}
+  .racecontrols button,.racecontrols select{padding:6px 3px;font-size:11px}
+}
+
 </style></head>
 <body><div class="shell">
 <header class="brand"><div class="brandleft"><div class="boatlogo">🚤</div><div><h1>KRESTIVA <em>AI</em></h1><small>BOAT RACE INTELLIGENCE</small></div></div><div class="dualpill">DUAL AI SYSTEM<span>RIDE SIDE × NEW AI</span></div></header>
