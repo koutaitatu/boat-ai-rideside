@@ -228,7 +228,7 @@ async function initHome(){
   const entries=Object.entries(venuesData.venues||{}).sort((a,b)=>Number(a[0])-Number(b[0]));
   const active=entries.filter(([n,v])=>v.status==="開催中"||v.current_race);
   const display=active.length?active:entries;
-  setText("meetingSummary",display.length+"場開催中");
+  setText("meetingSummary",active.length?active.length+"場開催中":"本日開催 "+entries.length+"場");
   if(!display.length){setText("meetingSummary","本日の開催データなし");return}
   const [venueNo,info]=display[0];selectedVenue=Number(venueNo);
   const racesData=await api("/api/venue/"+selectedVenue+"/races/today?date="+currentDate);
