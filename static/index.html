@@ -9209,6 +9209,110 @@ html body button.krestiva-search-fab{
  box-shadow:0 3px 12px #0006!important;font-size:11px!important;font-weight:800!important;
 }
 html body button.krestiva-search-fab span{display:block!important;color:#fff!important;font-size:11px!important;line-height:1.2!important;white-space:nowrap!important}
+
+/* KRESTIVA LUXURY NAVY & GOLD UI — visual-only refinement */
+:root{
+ --kc-gold:#e3c27a;
+ --kc-gold-bright:#f4dda2;
+ --kc-line:#30435d;
+ --kc-line2:#49617f;
+}
+html,body{background-color:#080f1d!important}
+body{
+ background:
+  radial-gradient(ellipse at 50% -18%,rgba(45,69,103,.72) 0%,rgba(11,21,37,.96) 46%,#070d18 100%)!important;
+ padding:clamp(8px,2.5vw,18px)!important;
+}
+.wrap{max-width:1080px!important}
+.brand-card{
+ border:1px solid rgba(227,194,122,.72)!important;
+ box-shadow:0 14px 34px rgba(0,0,0,.32),inset 0 1px 0 rgba(255,255,255,.05)!important;
+}
+.main-tabs{
+ display:grid!important;
+ grid-template-columns:repeat(3,minmax(0,1fr))!important;
+ gap:6px!important;
+ padding:8px!important;
+ border:1px solid rgba(227,194,122,.28)!important;
+ background:rgba(8,15,29,.96)!important;
+ box-shadow:0 10px 28px rgba(0,0,0,.34)!important;
+}
+.main-tab{
+ min-height:43px!important;
+ border:1px solid #344a67!important;
+ background:linear-gradient(180deg,#1b2d46,#122238)!important;
+ color:#dce7f7!important;
+ border-radius:10px!important;
+ font-weight:750!important;
+}
+.main-tab.active{
+ background:linear-gradient(145deg,#f1d99b,#c59b50)!important;
+ color:#172337!important;
+ border:1px solid #fff0c7!important;
+ box-shadow:0 4px 14px rgba(197,155,80,.25)!important;
+}
+.card{
+ border:1px solid rgba(113,139,171,.25)!important;
+ background:linear-gradient(155deg,rgba(20,35,56,.98),rgba(11,22,38,.99))!important;
+ box-shadow:0 9px 24px rgba(0,0,0,.22)!important;
+}
+.dashboard-hero{
+ background:linear-gradient(125deg,#0c1728 0%,#172c49 62%,#203c5c 100%)!important;
+ border:1px solid rgba(227,194,122,.62)!important;
+ box-shadow:0 12px 28px rgba(0,0,0,.3),inset 0 1px 0 rgba(255,255,255,.05)!important;
+}
+.dashboard-hero h2,.dashboard-section-title,
+[data-panel] > h2,[data-panel] > h3{
+ color:#f0d99e!important;
+}
+.dashboard-kpi{
+ background:linear-gradient(155deg,#1b2d46,#111f33)!important;
+ border:1px solid #3b526f!important;
+ box-shadow:inset 0 1px 0 rgba(255,255,255,.035)!important;
+}
+.dashboard-kpi strong{color:#f2d99b!important}
+.dashboard-kpi small{color:#b6c5d8!important}
+.dashboard-status,.dashboard-progress-item,.dashboard-race-detail,
+.dashboard-race-output,.dashboard-race-boat,.preview-metric{
+ background:linear-gradient(150deg,#182b44,#101e31)!important;
+ border:1px solid #344b68!important;
+ color:#e7effa!important;
+}
+button.race-tab,button.race-tab:not(.active){
+ background:linear-gradient(180deg,#1b2e48,#14243a)!important;
+ color:#dceaff!important;border:1px solid #3a526f!important;
+}
+button.race-tab.active{
+ background:linear-gradient(145deg,#f1d99b,#c59b50)!important;
+ color:#172337!important;border:1px solid #fff0c7!important;
+ box-shadow:0 4px 12px rgba(197,155,80,.22)!important;
+}
+#homeDashboard .dashboard-actions button,
+.dashboard-actions button,
+.ai-create-button,#createAiPredictionButton{
+ border-radius:11px!important;
+}
+.ai-create-button,#createAiPredictionButton{
+ background:linear-gradient(145deg,#f1d99b,#bd9146)!important;
+ color:#172337!important;border:1px solid #fff0c7!important;
+ box-shadow:0 7px 18px rgba(197,155,80,.2)!important;
+}
+input,select,textarea{
+ background:#091525!important;color:#edf4ff!important;
+ border:1px solid #3a526f!important;
+}
+input:focus,select:focus,textarea:focus,button:focus-visible{
+ outline:2px solid #e3c27a!important;outline-offset:2px!important;
+}
+a{color:#e8ca86}
+@media(max-width:560px){
+ body{padding:8px!important}
+ .main-tabs{gap:5px!important;padding:6px!important}
+ .main-tab{min-height:42px!important;padding:9px 2px!important;font-size:clamp(10px,3.1vw,13px)!important}
+ .card{margin:9px 0!important;border-radius:14px!important}
+ .dashboard-kpi{padding:10px!important}
+}
+
 </style>
 <script id="krestiva-fund-sort-placement-v2">
 (function(){
