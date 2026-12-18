@@ -1094,7 +1094,8 @@ _preview_monitor_task = None
 _preview_monitor_signatures = {}
 _preview_monitor_heads = {}
 preview_monitor_status = {
-    "running": False, "last_scan_at": None, "last_scan_completed_at": None,
+    "running": False, "scan_in_progress": False, "next_scan_at": None,
+    "last_scan_at": None, "last_scan_completed_at": None,
     "venues_checked": 0, "races_checked": 0, "predictions_updated": 0,
     "waiting_preview": 0, "errors": [],
     "total_scans": 0, "total_venues_checked": 0, "total_races_checked": 0,
@@ -1105,6 +1106,8 @@ preview_monitor_status = {
 
 
 async def _preview_monitor_worker():
+    # `running` means the background worker is alive; scan_in_progress is per-cycle.
+    preview_monitor_status.update({"running": True, "scan_in_progress": False})
     while True:
         now = datetime.now(_AUTO_TZ)
         date_key = now.strftime("%Y%m%d")
@@ -1113,7 +1116,7 @@ async def _preview_monitor_worker():
             "predictions_updated": 0, "waiting_preview": 0, "errors": [],
         }
         preview_monitor_status.update({
-            "running": True,
+            "running": True, "scan_in_progress": True,
             "scan_started_at": now.isoformat(timespec="seconds"),
             "current_venues_checked": 0, "current_races_checked": 0,
             "current_predictions_saved": 0, "current_waiting_preview": 0,
@@ -1243,7 +1246,8 @@ async def _preview_monitor_worker():
         finally:
             completed_at = datetime.now(_AUTO_TZ).isoformat(timespec="seconds")
             preview_monitor_status.update({
-                "running": False,
+                "running": True, "scan_in_progress": False,
+                "next_scan_at": (datetime.now(_AUTO_TZ) + __import__("datetime").timedelta(seconds=60)).isoformat(timespec="seconds"),
                 "last_scan_at": now.isoformat(timespec="seconds"),
                 "last_scan_completed_at": completed_at,
                 "venues_checked": scan["venues_checked"],
@@ -1280,6 +1284,7 @@ async def stop_preview_monitor_worker():
         except asyncio.CancelledError:
             pass
     _preview_monitor_task = None
+    preview_monitor_status.update({"running": False, "scan_in_progress": False, "next_scan_at": None})
 
 
 # Short-lived in-memory bridge for odds copied from the user's real Safari session.
