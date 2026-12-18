@@ -6192,4 +6192,81 @@ body:has(.main-tab[data-tab="race"].active) .main-tabs{position:sticky!important
  init();
 })();
 </script>
+
+<style id="krestiva-all-tabs-ux-v1">
+/* Shared visual system for every existing functional tab. Presentation only; no feature logic is replaced. */
+:root{--krx-bg:#041326;--krx-card:#0b2036;--krx-card2:#102a45;--krx-border:#285274;--krx-text:#edf6ff;--krx-muted:#b5c9dc;--krx-accent:#087be8;--krx-cyan:#25d7ec}
+.wrap>[data-panel]:not([hidden]){box-sizing:border-box;margin:12px 0 18px!important;padding:clamp(12px,3vw,20px)!important;border:1px solid var(--krx-border)!important;border-radius:18px!important;background:linear-gradient(155deg,#0c2540 0%,#071a2e 100%)!important;color:var(--krx-text)!important;box-shadow:0 8px 24px #0003}
+.wrap>[data-panel]:not([hidden])>h1,.wrap>[data-panel]:not([hidden])>h2{font-size:clamp(20px,5vw,26px)!important;line-height:1.35!important;font-weight:900!important;color:#f4f9ff!important;margin:2px 0 12px!important}
+.wrap>[data-panel]:not([hidden]) h3{font-size:clamp(16px,4vw,19px)!important;line-height:1.4!important;color:#eaf5ff!important}
+.wrap>[data-panel]:not([hidden]) h4{font-size:15px!important;color:#dcecff!important}
+.wrap>[data-panel]:not([hidden]) p,.wrap>[data-panel]:not([hidden]) .muted{color:var(--krx-muted)!important;line-height:1.7!important}
+.wrap>[data-panel]:not([hidden]) label{display:block;min-width:0;color:#e1efff!important;font-size:14px!important;font-weight:750!important;line-height:1.5!important;margin:9px 0}
+.wrap>[data-panel]:not([hidden]) input:not([type=checkbox]):not([type=radio]):not([type=file]),.wrap>[data-panel]:not([hidden]) select,.wrap>[data-panel]:not([hidden]) textarea{box-sizing:border-box!important;max-width:100%!important;min-height:46px!important;border:1px solid #527796!important;border-radius:11px!important;background:#071a2d!important;color:#f5f9ff!important;padding:10px 12px!important;font-size:16px!important}
+.wrap>[data-panel]:not([hidden]) input::placeholder,.wrap>[data-panel]:not([hidden]) textarea::placeholder{color:#9fb5ca!important}
+.wrap>[data-panel]:not([hidden]) button{min-height:44px;max-width:100%;border-radius:11px;font-weight:800;line-height:1.35;touch-action:manipulation}
+.wrap>[data-panel]:not([hidden]) button:not(.primary):not(.main-tab){background:#153651;color:#eff7ff;border:1px solid #426783}
+.wrap>[data-panel]:not([hidden]) button.primary,.wrap>[data-panel]:not([hidden]) button:not(.secondary):not(.primary)[style*="background:#2563eb"],.wrap>[data-panel]:not([hidden]) button:not(.secondary):not(.primary)[style*="background: #2563eb"]{background:linear-gradient(135deg,#087ee9,#0753b8)!important;color:#fff!important;border:1px solid #39b9ff!important}
+.wrap>[data-panel]:not([hidden]) .grid,.wrap>[data-panel]:not([hidden]) .actions,.wrap>[data-panel]:not([hidden]) .dashboard-actions{min-width:0}
+.wrap>[data-panel]:not([hidden]) .grid{gap:10px!important}
+.wrap>[data-panel]:not([hidden]) table{max-width:100%;border-collapse:separate;border-spacing:0}
+.wrap>[data-panel]:not([hidden]) th{background:#153653!important;color:#f0f7ff!important}
+.wrap>[data-panel]:not([hidden]) td{color:#e8f2fc!important}
+.wrap>[data-panel]:not([hidden]) pre{max-width:100%;box-sizing:border-box;overflow:auto!important;white-space:pre-wrap!important;overflow-wrap:anywhere!important;border:1px solid #294c6b!important;border-radius:12px!important;background:#06182b!important;color:#e7f2ff!important;padding:12px!important;font-size:13px!important;line-height:1.65!important}
+.wrap>[data-panel]:not([hidden]) details{border:1px solid #2b506e!important;border-radius:12px!important;background:#0a2036!important;color:#e9f3ff!important;padding:10px 12px}
+.wrap>[data-panel]:not([hidden]) details>summary{cursor:pointer;font-weight:800;color:#d9edff;padding:3px 0}
+.wrap>[data-panel]:not([hidden]) hr{border:0;border-top:1px solid #2b4b68;margin:18px 0}
+.krx-tab-guide{display:flex;align-items:flex-start;gap:10px;margin:0 0 14px;padding:12px 13px;border:1px solid #376487;border-left:4px solid #16b9e8;border-radius:12px;background:linear-gradient(110deg,#102d49,#0a2036);color:#e6f4ff;font-size:13px;line-height:1.65}
+.krx-tab-guide b{display:block;color:#fff;font-size:14px;margin-bottom:2px}
+.krx-tab-guide .krx-guide-icon{font-size:20px;line-height:1.2}
+.krx-tab-guide span:last-child{min-width:0}
+body.kr-mode-beginner .krx-tab-guide{font-size:14px;padding:14px}
+body.kr-mode-beginner .krx-tab-guide b{font-size:15px}
+body.kr-mode-beginner .wrap>[data-panel]:not([hidden]) .advanced-only{display:none!important}
+body.kr-mode-beginner .wrap>[data-panel]:not([hidden]) details.krx-advanced{margin-top:12px}
+body.kr-mode-normal .wrap>[data-panel]:not([hidden]){box-shadow:0 8px 24px #0003}
+body.kr-mode-detail .wrap>[data-panel]:not([hidden]){border-color:#39749b!important;box-shadow:0 10px 28px #0005}
+body.kr-mode-detail .wrap>[data-panel]:not([hidden]) .krx-tab-guide{border-left-color:#e0b85c}
+@media(max-width:600px){
+ .wrap>[data-panel]:not([hidden]){margin:9px 0 14px!important;padding:13px 11px!important;border-radius:15px!important}
+ .wrap>[data-panel]:not([hidden])>h1,.wrap>[data-panel]:not([hidden])>h2{font-size:21px!important;margin-bottom:10px!important}
+ .wrap>[data-panel]:not([hidden]) .grid{grid-template-columns:minmax(0,1fr)!important}
+ .wrap>[data-panel]:not([hidden]) .actions{display:grid;grid-template-columns:minmax(0,1fr)!important;gap:8px}
+ .wrap>[data-panel]:not([hidden]) .actions button,.wrap>[data-panel]:not([hidden]) button{min-height:48px;font-size:14px}
+ .wrap>[data-panel]:not([hidden]) table{font-size:13px}
+ .wrap>[data-panel]:not([hidden]) th,.wrap>[data-panel]:not([hidden]) td{padding:9px 7px}
+ .wrap>[data-panel]:not([hidden]) pre{font-size:12px!important}
+}
+</style>
+<script id="krestiva-all-tabs-ux-runtime-v1">
+(function(){
+ const guides={
+  race:["🚤","レース選択","開催場とレースを選びます。開催状況・出走表・展示・STを順番に確認できます。"],
+  ai:["♧","AI予想","まず対象レースを確認し、出走データを見てから予想を作成します。予想の根拠と未取得データもここで確認できます。"],
+  odds:["▥","オッズ","最新オッズと取得時刻を確認します。取得できない場合は未取得と表示し、古い数値を最新扱いしません。"],
+  funds:["▤","資金配分","予算と買い目を確認し、購入金額を調整します。保存前に合計金額と損失見込みを確認してください。"],
+  analysis:["⌁","成績分析","的中率・回収率・収支を確認します。実購入実績と仮想シミュレーションは分けて表示します。"],
+  audit:["✓","検証・データ管理","保存済み予想と確定結果を照合します。期間や対象データを確認してから集計を実行してください。"],
+  scenario:["↗","展開予想","決まり手・展示・STなど、取得できた情報を整理します。未取得の確率は推測で補いません。"],
+  dice:["🎲","サイコロ","サイコロ機能です。予想データや実購入記録とは別の機能として利用できます。"],
+  virtualRace:["🏁","仮想レース","仮想レースでシミュレーションします。実際の舟券購入・収支とは別に扱います。"],
+  afterRace:["📊","終了後・AI改善","レース結果と保存済み予想を照合し、AIの成績や改善材料を確認します。"],
+  venueMode:["🏟","本場モード","現地で使うレース情報を確認します。購入前に公式の締切・出走表・オッズを確認してください。"],
+  settings:["⚙","設定","表示モードや通知など、アプリの動作設定を変更できます。"]
+ };
+ function install(){
+  Object.entries(guides).forEach(([key,item])=>{
+   const panel=document.querySelector('.wrap > [data-panel="'+key+'"]');
+   if(!panel||panel.querySelector(':scope > .krx-tab-guide'))return;
+   const box=document.createElement('div');box.className='krx-tab-guide';box.setAttribute('role','note');
+   const icon=document.createElement('span');icon.className='krx-guide-icon';icon.textContent=item[0];
+   const body=document.createElement('span');const title=document.createElement('b');title.textContent=item[1];
+   const desc=document.createElement('span');desc.textContent=item[2];body.append(title,desc);box.append(icon,body);
+   panel.insertBefore(box,panel.firstChild);
+  });
+ }
+ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',install,{once:true});else install();
+})();
+</script>
+
 </body></html>
