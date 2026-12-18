@@ -9451,7 +9451,7 @@ async function runFundAllocationPeriodComparison(){
  const dateValue=()=>$('raceDate')?.value||new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Tokyo'}).replaceAll('-','');
  const prettyDate=v=>{const x=String(v||'').replaceAll('-','');return x.length===8?x.slice(4,6)+'月'+x.slice(6,8)+'日':'—'};
  function renderVenues(){
-  const grid=$('krwVenueGrid');if(!grid||!window.venueNames)return;grid.replaceChildren();
+  const grid=$('krwVenueGrid');if(!grid||typeof venueNames==='undefined')return;grid.replaceChildren();
   Object.entries(venueNames).forEach(([code,name])=>{const info=typeof venueInfo==='function'?venueInfo(code):null;const b=document.createElement('button');b.type='button';b.className='krw-venue';if(Number(code)===selected)b.classList.add('is-selected');if(info&&typeof venueIsActive==='function'&&venueIsActive(info))b.classList.add('is-open');const dot=document.createElement('i');dot.className='krw-dot';const title=document.createElement('strong');title.textContent=name;const sub=document.createElement('small');sub.textContent=info?(info.status||'開催情報あり'):'未確認';b.append(dot,title,sub);b.addEventListener('click',()=>chooseVenue(Number(code)));grid.append(b);});
   const active=Object.keys(venueStatusData||{}).filter(code=>venueIsActive(venueInfo(code))).length;$('krwVenueStatus').textContent='開催情報を確認できた会場：'+Object.keys(venueStatusData||{}).length+'/24場 ／ 開催中 '+active+'場';
  }
