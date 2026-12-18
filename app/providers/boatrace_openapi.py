@@ -2037,6 +2037,49 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         except (sqlite3.Error, TypeError, ValueError):
             return False
 
+    def get_saved_race_prediction(self, race_date: str, venue_code: str, race_no: int):
+        """Return one saved race prediction for the read-only dashboard."""
+        if not self._db_available:
+            return {"available": False, "reason": "database_unavailable"}
+        if not re.fullmatch(r"\\d{8}", str(race_date or "")):
+            return {"available": False, "reason": "invalid_date"}
+        try:
+            venue = str(venue_code).strip()
+            with self._db_connect() as db:
+                row = db.execute(
+                    """SELECT race_date, venue_code, race_no, heads_json, ranking_json,
+                              prediction_source, saved_at
+                       FROM race_predictions
+                       WHERE race_date=? AND venue_code=? AND race_no=?
+                       LIMIT 1""",
+                    (str(race_date), venue, int(race_no)),
+                ).fetchone()
+                if not row and venue.isdigit():
+                    row = db.execute(
+                        """SELECT race_date, venue_code, race_no, heads_json, ranking_json,
+                                  prediction_source, saved_at
+                           FROM race_predictions
+                           WHERE race_date=? AND TRIM(venue_code) IN (?, ?) AND race_no=?
+                           ORDER BY saved_at DESC LIMIT 1""",
+                        (str(race_date), venue, venue.zfill(2), int(race_no)),
+                    ).fetchone()
+            if not row:
+                return {"available": False, "reason": "not_saved"}
+            ranking = json.loads(row[4] or "[]")
+            if not isinstance(ranking, list):
+                ranking = []
+            return {
+                "available": bool(ranking),
+                "race_date": str(row[0]), "venue": str(row[1]),
+                "race_no": int(row[2]), "heads": json.loads(row[3] or "[]"),
+                "boat_ranking": ranking, "prediction_source": str(row[5] or "legacy"),
+                "saved_at": str(row[6] or ""),
+            }
+        except (sqlite3.Error, TypeError, ValueError, json.JSONDecodeError) as exc:
+            logger.warning("SAVED_RACE_PREDICTION_READ_FAILED date=%s venue=%s race=%s error=%s",
+                           race_date, venue_code, race_no, type(exc).__name__)
+            return {"available": False, "reason": "read_error"}
+
     def save_race_prediction(self, race, ranking, scenarios, heads=None, combined_odds=None, stake_tier=None, feature_evidence=None, prediction_source="manual"):
         if not self._db_available:
             return False
