@@ -3614,6 +3614,22 @@ body{padding-bottom:calc(94px + env(safe-area-inset-bottom,0px))!important}
  .krx-brand h1{font-size:19px}.krx-dualpill{font-size:8px}
 }
 
+
+/* Final narrow-screen fit: keep all five boat-data columns visible. */
+@media(max-width:600px){
+ .krx-topnav button{font-size:9px;letter-spacing:-.035em;white-space:nowrap}
+ .krx-topnav button .ico{font-size:23px}
+ .krx-boats{min-width:0;width:100%;table-layout:fixed;font-size:11px}
+ .krx-boats th{font-size:9px;white-space:normal;line-height:1.2}
+ .krx-boats th,.krx-boats td{padding:9px 2px;overflow-wrap:anywhere}
+ .krx-boats th:nth-child(1){width:12%}
+ .krx-boats th:nth-child(2){width:26%}
+ .krx-boats th:nth-child(3){width:15%}
+ .krx-boats th:nth-child(4){width:27%}
+ .krx-boats th:nth-child(5){width:20%}
+ .krx-boats td:nth-child(2){white-space:normal;line-height:1.25;overflow-wrap:anywhere}
+ .krx-lane{width:25px;height:26px;font-size:13px}
+}
 /* iPhone readability pass: prioritize legibility over side-by-side density. */
 @media(max-width:600px){
  .krx-shell{padding:10px 9px 24px}
