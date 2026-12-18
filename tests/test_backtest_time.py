@@ -28,3 +28,4 @@ def test_missing_or_ambiguous_deadline_fails_closed():
     assert not is_pre_deadline_capture("2026-12-18T14:59:00+09:00", {})
     assert not is_pre_deadline_capture("not-a-time", {"scheduled_deadline": "2026-12-18T15:00:00+09:00"})
     assert not is_pre_deadline_capture("2026-12-18T14:59:00", {"scheduled_deadline": "2026-12-18T15:00:00+09:00"})
+    assert not is_pre_deadline_capture("2026-12-18T14:59:00", {"scheduled_deadline": "2026-12-18T15:00:00"})
