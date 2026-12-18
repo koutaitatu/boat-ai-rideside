@@ -4108,8 +4108,8 @@ body{padding-bottom:calc(94px + env(safe-area-inset-bottom,0px))!important}
   </div>
   <div id="dashboardUpcomingList" class="dashboard-upcoming-list" aria-live="polite"><div class="dashboard-upcoming-empty">締切情報を読み込み中…</div></div>
  </section>
- <h3 class="dashboard-section-title">全レース進捗</h3>
- <div class="dashboard-progress-list" id="dashboardProgress"><div class="dashboard-progress-item">全レース台帳の状況を取得しています…</div></div>
+ <details class="kr-home-more"><summary class="dashboard-section-title">全レース進捗を詳しく見る</summary>
+ <div class="dashboard-progress-list" id="dashboardProgress"><div class="dashboard-progress-item">全レース台帳の状況を取得しています…</div></div></details>
  <details class="dashboard-venues-details">
   <summary class="dashboard-section-title">全国24場の開催状況 <span class="muted" style="font-size:11px;font-weight:500">（タップして展開）</span></summary>
   <p class="muted" style="font-size:12px;margin:0 0 8px">開催場をタップすると、その場の1R〜12Rを確認できます。</p>
@@ -4593,7 +4593,7 @@ function toggleCourseShadowScreenshotMode(){
   }catch(error){console.error('URL handoff bootstrap failed',error);}
 })();
 </script>
-<script src="/static/app-core.js?v=60"></script><script>
+<script src="/static/app-core.js?v=61"></script><script>
 (function(){
  let completedKey='';
  let activeKey='';
@@ -6368,6 +6368,68 @@ body .wrap [data-panel] td{border-color:#2b4d6b!important;color:#dce9f8!importan
 @media(prefers-reduced-motion:no-preference){
  body .wrap .main-tab,body .wrap [data-panel] button{transition:background .16s ease,border-color .16s ease,transform .16s ease}
  body .wrap [data-panel] button:active{transform:scale(.985)}
+}
+</style>
+<style id="krestiva-home-cockpit-v1">
+/* Home cockpit: retain all live data and controls; presentation/visibility only */
+#krestiva-integrated-dashboard-v1>.krx-brand,
+#krestiva-integrated-dashboard-v1>.krx-topnav,
+#krestiva-integrated-dashboard-v1>.krx-panel{display:none!important}
+#krestiva-integrated-dashboard-v1{padding:0!important;margin:0 0 12px!important;background:transparent!important;border:0!important;box-shadow:none!important}
+#krestiva-integrated-dashboard-v1>.krx-summary{display:grid!important;grid-template-columns:1fr 1.35fr!important;gap:9px!important;margin:0 0 12px!important}
+#krestiva-integrated-dashboard-v1 .krx-summarycard{background:linear-gradient(145deg,#102e4c,#081d33)!important;border:1px solid #2d5d7c!important;border-radius:15px!important;padding:13px!important;box-shadow:0 8px 20px #0003!important;color:#f2f8ff!important}
+#krestiva-integrated-dashboard-v1 .krx-summarycard :is(.krx-sumlabel,.krx-sumvalue,.krx-sumstats,b){color:inherit!important}
+#krestiva-integrated-dashboard-v1 .krx-summarycard .krx-cyan{color:#41ddeb!important}
+#homeDashboard{padding:14px!important;background:linear-gradient(155deg,#102a46,#071a2d)!important;border:1px solid #2a5678!important;border-radius:19px!important;box-shadow:0 12px 28px #0004!important;color:#eff7ff!important}
+#homeDashboard .krestia-hero{display:flex!important;align-items:center!important;justify-content:space-between!important;gap:12px!important;padding:17px!important;margin:0 0 14px!important;border:1px solid #2e6a8c!important;border-radius:16px!important;background:radial-gradient(ellipse at 90% 0%,#14516c 0%,#0d2b49 48%,#0a1d33 100%)!important;overflow:hidden!important}
+#homeDashboard .krestia-hero-copy h2{color:#f5fbff!important;font-size:24px!important;letter-spacing:.045em!important;margin:0 0 5px!important}
+#homeDashboard .krestia-hero-copy p{color:#c1d9ec!important;margin:0!important;line-height:1.55!important}
+#homeDashboard .krestia-greeting{display:inline-block!important;margin-top:8px!important;color:#64e3ed!important;font-size:12px!important;font-weight:800!important}
+#homeDashboard .krestia-mini{width:82px!important;height:82px!important;object-fit:contain!important;flex:0 0 82px!important}
+#homeDashboard .dashboard-head{align-items:center!important;gap:8px!important;margin:10px 0!important}
+#homeDashboard .dashboard-head h2{font-size:18px!important;color:#f4f8ff!important}
+#homeDashboard #dashboardDate{font-size:11px!important;color:#9fb9d2!important}
+#homeDashboard .dashboard-kpis{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:8px!important;margin:10px 0 14px!important}
+#homeDashboard .dashboard-kpi{order:10!important;min-width:0!important;padding:12px 8px!important;border:1px solid #275777!important;border-radius:13px!important;background:linear-gradient(145deg,#0d2945,#071b30)!important;color:#eff7ff!important;text-align:center!important;box-shadow:0 6px 16px #0002!important}
+#homeDashboard .dashboard-kpi small{display:block!important;color:#b5cce0!important;font-size:10px!important;line-height:1.35!important;min-height:28px!important}
+#homeDashboard .dashboard-kpi strong{display:block!important;color:#40d9e8!important;font-size:21px!important;line-height:1.2!important;overflow-wrap:anywhere!important}
+#homeDashboard .dashboard-kpi:nth-child(6){order:1!important;border-color:#23b9d0!important;box-shadow:0 0 0 1px #23b9d022,0 7px 18px #0003!important}
+#homeDashboard .dashboard-kpi:nth-child(2){order:2!important}
+#homeDashboard .dashboard-kpi:nth-child(4){order:3!important}
+#homeDashboard .dashboard-kpi:nth-child(1){order:4!important}
+#homeDashboard .dashboard-kpi:nth-child(3){order:5!important}
+#homeDashboard .dashboard-kpi:nth-child(5){order:6!important}
+#homeDashboard .dashboard-kpi:nth-child(7){order:7!important}
+#homeDashboard .dashboard-kpi:nth-child(8){order:8!important}
+#homeDashboard #dataConfidencePanel{padding:12px!important;border:1px solid #315775!important;border-radius:14px!important;background:#0b2138!important;color:#eaf4ff!important}
+#homeDashboard #dataConfidencePanel h3{color:#eaf4ff!important;font-size:14px!important}
+#homeDashboard .dashboard-actions{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:8px!important}
+#homeDashboard .dashboard-actions button{min-width:0!important;min-height:46px!important;border-radius:12px!important;font-size:12px!important;font-weight:850!important;background:linear-gradient(145deg,#16436a,#102c49)!important;border:1px solid #3a6a8c!important;color:#f1f8ff!important}
+#homeDashboard .dashboard-actions button.primary{background:linear-gradient(135deg,#087fc4,#1260b8)!important;border-color:#37d9e8!important}
+#homeDashboard .dashboard-upcoming{margin:14px 0!important;padding:13px!important;border:1px solid #2a607f!important;border-radius:16px!important;background:linear-gradient(145deg,#0d2b48,#081d32)!important}
+#homeDashboard .dashboard-upcoming h3{color:#f4f9ff!important;font-size:17px!important}
+#homeDashboard .dashboard-upcoming .muted{color:#aac1d6!important}
+#homeDashboard #openNextBoatersRaceButton{width:100%!important;min-height:48px!important;border-radius:12px!important;background:linear-gradient(135deg,#087fc4,#145fc0)!important;border:1px solid #43d8e8!important;color:#fff!important;font-weight:850!important}
+#homeDashboard .dashboard-upcoming-row{background:#102f4d!important;border:1px solid #315a79!important;border-radius:12px!important;color:#f3f8ff!important;margin-top:7px!important}
+#homeDashboard .dashboard-upcoming-time strong{color:#4be0ec!important}
+#homeDashboard .kr-home-more{margin:12px 0!important;padding:12px!important;border:1px solid #2c5271!important;border-radius:13px!important;background:#0a2037!important}
+#homeDashboard .kr-home-more>summary{cursor:pointer!important;color:#d8eafb!important;font-weight:850!important}
+#homeDashboard .dashboard-venues-details{margin:10px 0!important;padding:12px!important;border:1px solid #2c5271!important;border-radius:13px!important;background:#0a2037!important}
+#homeDashboard .dashboard-section-title{color:#d8eafb!important}
+#homeDashboard .dashboard-status{color:#a9c0d5!important;font-size:11px!important}
+@media(max-width:600px){
+ #krestiva-integrated-dashboard-v1>.krx-summary{grid-template-columns:1fr 1.2fr!important}
+ #homeDashboard{padding:11px!important}
+ #homeDashboard .krestia-hero{padding:13px!important}
+ #homeDashboard .krestia-hero-copy h2{font-size:21px!important}
+ #homeDashboard .krestia-mini{width:64px!important;height:64px!important;flex-basis:64px!important}
+ #homeDashboard .dashboard-kpis{grid-template-columns:repeat(3,minmax(0,1fr))!important}
+ #homeDashboard .dashboard-kpi{padding:10px 5px!important}
+ #homeDashboard .dashboard-kpi strong{font-size:18px!important}
+ #homeDashboard .dashboard-actions{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+}
+@media(max-width:360px){
+ #homeDashboard .dashboard-kpis{grid-template-columns:repeat(2,minmax(0,1fr))!important}
 }
 </style>
 </body></html>
