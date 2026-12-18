@@ -2041,7 +2041,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         """Return one saved race prediction for the read-only dashboard."""
         if not self._db_available:
             return {"available": False, "reason": "database_unavailable"}
-        if not re.fullmatch(r"\\d{8}", str(race_date or "")):
+        if not re.fullmatch(r"\d{8}", str(race_date or "")):
             return {"available": False, "reason": "invalid_date"}
         try:
             venue = str(venue_code).strip()
@@ -3399,7 +3399,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             return {"fetched": 0, "evaluated": 0, "source": "BOATERS", "error": "database_unavailable"}
         max_refresh = max(1, min(int(limit), 200))
         if race_date is not None:
-            if not re.fullmatch(r"\\d{8}", str(race_date)):
+            if not re.fullmatch(r"\d{8}", str(race_date)):
                 raise ValueError("日付はYYYYMMDD形式で指定してください。")
             datetime.strptime(str(race_date), "%Y%m%d")
         query = """
