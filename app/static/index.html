@@ -3779,7 +3779,7 @@ body{padding-bottom:calc(94px + env(safe-area-inset-bottom,0px))!important}
 
 <section class="card kr-race-hub" data-panel="race" id="krestivaRaceHub" hidden>
  <div class="kr-reference-heading">
-  <div class="kr-reference-title"><span class="kr-reference-accent"></span><h2>レース選択</h2></div>
+  <div class="kr-reference-title"><span class="kr-reference-accent"></span><div><h2>レースを選ぶ</h2><small class="kr-race-subtitle">開催場とレースを選ぶだけで、AI予想・オッズ・買い目を確認できます。</small></div></div>
   <div class="kr-reference-controls">
    <label class="kr-reference-date"><span>開催日</span><input id="krRaceDateMirror" type="date" onchange="syncKrestivaRaceDate(this.value)"></label>
    <button type="button" class="kr-reference-action" onclick="refreshVenueStatuses();loadKrestivaVenueDetail()">↻ データ更新</button>
@@ -3801,13 +3801,8 @@ body{padding-bottom:calc(94px + env(safe-area-inset-bottom,0px))!important}
   <strong>優先表示</strong>
   <select id="krRaceSort" onchange="sortKrestivaRaceVenues(this.value)"><option value="active">開催中優先</option><option value="venue">競艇場コード順</option></select>
  </div>
- <div class="kr-reference-stats">
-  <div><span>開催場</span><strong>24場</strong></div>
-  <div><span>開催レース</span><strong id="krRaceLiveCount">—</strong></div>
-  <div><span>AI予想済み</span><strong id="krRaceAiCount">—</strong></div>
-  <div><span>結果照合済み</span><strong id="krRaceEvaluatedCount">—</strong></div>
-  <div><span>進捗</span><strong id="krRaceProgress">—</strong></div>
- </div>
+ <div class="kr-race-steps" aria-label="レース選択の手順"><div class="is-current"><b>1</b><span>開催場を選ぶ</span></div><i>›</i><div><b>2</b><span>レースを選ぶ</span></div><i>›</i><div><b>3</b><span>AI予想を見る</span></div></div>
+ <div class="kr-reference-stats"><div><span>全国の開催場</span><strong>24場</strong></div><div><span>開催レース</span><strong id="krRaceLiveCount">—</strong></div><div><span>AI予想済み</span><strong id="krRaceAiCount">—</strong></div><div><span>結果照合・進捗</span><strong id="krRaceProgress">—</strong></div></div>
  <p class="kr-reference-status" id="krRaceHubStatus" role="status">開催情報を取得しています…</p>
  <div class="kr-reference-main">
   <section class="kr-reference-venues">
@@ -6555,4 +6550,22 @@ body .wrap .krx-bottom button.active{color:#4ce0ef!important}
   outline:3px solid #43d8e8!important;
   outline-offset:-3px!important;
 }
+</style>
+
+<style id="krestiva-beginner-race-flow-v1">
+.kr-race-subtitle{display:block;margin-top:5px;color:#bfd3e6;font-size:12px;line-height:1.5;font-weight:600}
+.kr-race-steps{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:7px;margin:12px 0;padding:10px;border:1px solid #315777;border-radius:13px;background:#0b2036}
+.kr-race-steps>div{display:flex;align-items:center;justify-content:center;gap:7px;min-width:0;padding:8px 5px;border:1px solid #315777;border-radius:10px;color:#eaf4ff;font-size:12px;font-weight:800}
+.kr-race-steps>div b{display:grid;place-items:center;flex:0 0 25px;width:25px;height:25px;border-radius:50%;background:#1b547e;color:#fff;font-size:14px}
+.kr-race-steps>div.is-current{background:linear-gradient(135deg,#087fd4,#0758bd);border-color:#37d6ec}
+.kr-race-steps>div.is-current b{background:#42d9e9;color:#05243c}
+.kr-race-steps>i{font-style:normal;color:#6edbed;font-size:22px;font-weight:900}
+.kr-reference-stats{grid-template-columns:repeat(4,minmax(0,1fr))!important}
+.kr-reference-stats>div{min-height:66px;display:flex;flex-direction:column;justify-content:center}
+.kr-reference-showall{font-weight:850!important;min-height:44px}
+.kr-race-table tbody tr{cursor:pointer}
+.kr-race-table tbody tr:focus-visible{outline:2px solid #42d9e9;outline-offset:-2px}
+.kr-race-table tbody tr.selected td{background:#123c60!important}
+.kr-ai-open{min-height:48px!important;background:linear-gradient(135deg,#078be9,#075bd5)!important;border:1px solid #36d8eb!important;color:#fff!important;font-weight:900!important}
+@media(max-width:430px){.kr-race-steps{gap:4px;padding:7px}.kr-race-steps>div{flex-direction:column;gap:4px;font-size:10px;padding:7px 2px}.kr-race-steps>div b{width:23px;height:23px;flex-basis:23px}.kr-race-steps>i{font-size:17px}.kr-reference-stats span{font-size:9px!important}.kr-reference-stats strong{font-size:17px!important}}
 </style>
