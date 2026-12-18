@@ -8142,8 +8142,8 @@ def fund_allocation_backtest_odds_diagnostics(
 @app.post("/api/history/course-shadow/compare/batch", status_code=202)
 async def start_course_shadow_compare_batch(
     background_tasks: BackgroundTasks,
-    start_date: str = Query(..., pattern=r"^\d{8}$"),
-    end_date: str = Query(..., pattern=r"^\\d{8}$"),
+    start_date: str = Query(...),
+    end_date: str = Query(...),
 ):
     """Queue a bounded date range and run comparisons sequentially to limit DB load."""
     try:
