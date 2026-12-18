@@ -1851,6 +1851,14 @@ def preview_notification_performance(date: str | None = Query(default=None, patt
         except (TypeError, ValueError):
             return []
 
+    venue_names_jp = {
+        "01": "桐生", "02": "戸田", "03": "江戸川", "04": "平和島",
+        "05": "多摩川", "06": "浜名湖", "07": "蒲郡", "08": "常滑",
+        "09": "津", "10": "三国", "11": "びわこ", "12": "住之江",
+        "13": "尼崎", "14": "鳴門", "15": "丸亀", "16": "児島",
+        "17": "宮島", "18": "徳山", "19": "下関", "20": "若松",
+        "21": "芦屋", "22": "福岡", "23": "唐津", "24": "大村",
+    }
     evaluated = []
     pending = []
     for row in rows:
@@ -1864,7 +1872,7 @@ def preview_notification_performance(date: str | None = Query(default=None, patt
             actual = []
         item = {
             "date": row[0], "venue_code": row[1], "race_no": row[2],
-            "venue_name": row[3], "previous_heads": old_heads,
+            "venue_name": venue_names_jp.get(str(row[1]).strip().zfill(2), f"場{row[1]}"), "previous_heads": old_heads,
             "notified_heads": new_heads, "notified_at": row[6],
         }
         if actual:
