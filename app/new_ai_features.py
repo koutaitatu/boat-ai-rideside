@@ -83,8 +83,15 @@ def feature_matrix(evidence: Any) -> dict[int, dict[str, float]]:
                 raw[boat][name] = number if math.isfinite(number) else None
             except (TypeError, ValueError):
                 raw[boat][name] = None
+    # Require complete core observations for every boat; optional historical
+    # statistics may be absent, but null-heavy races must not become zero-vectors.
+    required = ("racer_win_rate", "motor_top2_rate", "boat_top2_rate",
+                "exhibition_time", "start_timing", "course_number")
     if set(raw) != {1, 2, 3, 4, 5, 6}:
         return {}
+    for boat in range(1, 7):
+        if any(raw[boat].get(name) is None for name in required):
+            return {}
     matrix = {boat: {} for boat in range(1, 7)}
     for name, direction in FEATURE_DIRECTIONS.items():
         values = [raw[b][name] for b in range(1, 7)]
