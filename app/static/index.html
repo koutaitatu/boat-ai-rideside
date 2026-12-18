@@ -3515,7 +3515,7 @@ body.kr-mode-detail #krDisplayModeNote{color:#f4d58b}
 html,body{background:#041326!important;color:#f4f8ff!important}
 body{padding-bottom:calc(94px + env(safe-area-inset-bottom,0px))!important}
 .wrap{max-width:1440px!important;padding-top:8px!important}
-.kr-topbar,.main-tabs,.brand-card,.settings-entry,#homeDashboard{display:none!important}
+.kr-topbar,.main-tabs,.brand-card,.settings-entry{display:none!important}
 .krx-shell{color:#f5f9ff;background:radial-gradient(ellipse at 50% -12%,#12416c 0,#061a30 38%,#041326 78%);border-radius:18px;padding:8px 10px 20px;margin:0 0 14px}
 .krx-brand{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:5px 4px 12px}
 .krx-brandleft{display:flex;align-items:center;gap:9px;min-width:0}
@@ -4324,12 +4324,12 @@ body{padding-bottom:calc(94px + env(safe-area-inset-bottom,0px))!important}
 
 
 
+<section class="card" data-panel="audit" style="margin:20px 0;padding:18px" hidden>
 <div id="auditQuickNav" style="position:relative;top:auto;z-index:1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;padding:9px;margin:10px 0;background:#10233b;border:1px solid #45617f;border-radius:12px;">
  <button type="button" onclick="document.getElementById('officialKBacktestPanel')?.scrollIntoView({behavior:'smooth',block:'start'})" style="min-width:0;padding:10px 4px;font-size:12px;line-height:1.3">① K・RIDE SIDE</button>
  <button type="button" onclick="document.getElementById('headConfidencePanel')?.scrollIntoView({behavior:'smooth',block:'start'})" style="min-width:0;padding:10px 4px;font-size:12px;line-height:1.3">② 頭候補</button>
  <button type="button" onclick="document.getElementById('fundAllocationBacktestPanel')?.scrollIntoView({behavior:'smooth',block:'start'})" style="min-width:0;padding:10px 4px;font-size:12px;line-height:1.3">③ 回収率</button>
 </div>
-<section class="card" data-panel="audit" style="margin:20px 0;padding:18px" hidden>
 <div class="card" id="fundAllocationPeriodComparison" style="margin:20px 0;padding:18px;border:2px solid #438cff;background:linear-gradient(145deg,#192e49,#122238);border-radius:16px">
     <h2>前半・後半の成績比較（読み取り専用）</h2>
     <p class="muted">保存済みAI予想・保存オッズ・確定着順がそろった検証可能レースを日付順に並べ、対象件数がほぼ同じになるよう前半・後半に分割します。購入記録・通常オッズ・資金配分DBは変更しません。</p>
@@ -4593,7 +4593,7 @@ function toggleCourseShadowScreenshotMode(){
   }catch(error){console.error('URL handoff bootstrap failed',error);}
 })();
 </script>
-<script src="/static/app-core.js?v=62"></script><script>
+<script src="/static/app-core.js?v=63"></script><script>
 (function(){
  let completedKey='';
  let activeKey='';
