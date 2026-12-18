@@ -5736,7 +5736,7 @@ def saved_race_prediction(race_date: str, venue: str, race_no: int):
 @app.get("/api/predictions/venue-status/{race_date}/{venue}")
 def venue_prediction_status(race_date: str, venue: str):
     """Return saved AI prediction and evaluated-race coverage for a boat-racing venue."""
-    if not re.fullmatch(r"\\d{8}", str(race_date or "")):
+    if not re.fullmatch(r"\d{8}", str(race_date or "")):
         raise HTTPException(status_code=422, detail="日付はYYYYMMDD形式で指定してください。")
     try:
         datetime.strptime(race_date, "%Y%m%d")
