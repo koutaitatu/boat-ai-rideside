@@ -3430,6 +3430,47 @@ body.kr-mode-detail #krDisplayModeNote{color:#f4d58b}
  .main-tab:before{font-size:18px!important}
 }
 </style>
+
+<style id="krestiva-iphone-layout-hardfix-v5">
+/* iPhone-specific deterministic layout override: defeat inherited global form/button widths. */
+@media(max-width:600px){
+ body{padding:0!important}
+ .wrap{width:100%!important;max-width:none!important;padding:0 8px 20px!important;box-sizing:border-box!important}
+ .kr-topbar{margin:0 -8px!important;padding:12px 10px!important;min-height:66px!important;gap:6px!important}
+ .kr-brand{flex:1 1 auto!important;min-width:0!important}
+ .kr-brand-name{font-size:22px!important}
+ .kr-brand-sub{font-size:8px!important;letter-spacing:.04em!important}
+ .kr-brand-mark{font-size:25px!important}
+ .kr-display{flex:0 0 auto!important;gap:3px!important}
+ .kr-display button{width:auto!important;min-width:0!important;padding:6px 5px!important;font-size:9px!important}
+ .main-tabs{margin:0 -8px 8px!important;width:calc(100% + 16px)!important;display:grid!important;grid-template-columns:repeat(7,minmax(0,1fr))!important;overflow:visible!important}
+ .main-tab{width:auto!important;min-width:0!important;max-width:none!important;flex:none!important;height:62px!important;padding:5px 0!important;font-size:clamp(8px,2.4vw,10px)!important;letter-spacing:-.08em!important;line-height:1.15!important}
+ .main-tab:before{font-size:17px!important;margin-bottom:2px!important}
+ .main-tab[data-tab="scenario"],.main-tab[data-tab="venueMode"],.main-tab[data-tab="dice"],.main-tab[data-tab="virtualRace"],.main-tab[data-tab="afterRace"]{display:none!important}
+ .kr-race-hub{margin:0!important;padding:10px 8px 14px!important;border-radius:12px!important}
+ .kr-reference-heading{display:grid!important;grid-template-columns:minmax(0,1fr) minmax(0,1.55fr)!important;grid-template-rows:auto!important;align-items:center!important;gap:8px!important;padding:5px 0 10px!important}
+ .kr-reference-title{width:auto!important;min-width:0!important;flex:none!important;display:flex!important;align-items:center!important;gap:8px!important}
+ .kr-reference-title h2{font-size:21px!important;white-space:nowrap!important;word-break:keep-all!important;writing-mode:horizontal-tb!important}
+ .kr-reference-accent{width:6px!important;height:32px!important;flex:0 0 6px!important}
+ .kr-reference-controls{grid-column:2!important;grid-row:1!important;width:auto!important;min-width:0!important;flex:none!important;display:grid!important;grid-template-columns:minmax(0,1fr) 38px!important;grid-template-rows:40px!important;gap:5px!important;align-items:stretch!important}
+ .kr-reference-date{display:block!important;min-width:0!important;width:100%!important;margin:0!important}
+ .kr-reference-date span{display:none!important}
+ .kr-reference-date input{display:block!important;width:100%!important;max-width:none!important;min-width:0!important;height:40px!important;min-height:40px!important;box-sizing:border-box!important;padding:6px 5px!important;font-size:11px!important;border-radius:8px!important}
+ .kr-reference-action{width:38px!important;min-width:38px!important;max-width:38px!important;height:40px!important;min-height:40px!important;padding:0!important;box-sizing:border-box!important;overflow:hidden!important;font-size:0!important;white-space:nowrap!important}
+ .kr-reference-action:first-of-type{grid-column:2!important;grid-row:1!important}
+ .kr-reference-action:last-of-type{display:none!important}
+ .kr-reference-action:first-of-type:after{content:"↻";font-size:21px!important}
+ .kr-reference-tabs{display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr))!important;grid-auto-flow:row!important;width:100%!important;margin:9px 0!important;overflow:hidden!important}
+ .kr-reference-tabs button{display:flex!important;width:100%!important;min-width:0!important;min-height:46px!important;align-items:center!important;justify-content:center!important;padding:7px 2px!important;font-size:clamp(9px,2.7vw,11px)!important;line-height:1.2!important;white-space:normal!important;word-break:keep-all!important}
+ .kr-reference-filterbar{display:grid!important;grid-template-columns:auto 1fr 1fr!important;gap:10px 8px!important;align-items:center!important;padding:10px!important}
+ .kr-reference-filterbar>strong:first-child{grid-column:1/-1!important}
+ .kr-reference-filterbar label{display:flex!important;align-items:center!important;gap:5px!important;white-space:nowrap!important;font-size:11px!important}
+ .kr-reference-filterbar label input{width:18px!important;height:18px!important;flex:0 0 18px!important;margin:0!important}
+ .kr-reference-filterbar>strong:nth-of-type(2){grid-column:1!important}
+ .kr-reference-filterbar select{grid-column:2/4!important;width:100%!important;max-width:none!important;min-width:0!important}
+ .kr-reference-stats{grid-template-columns:repeat(4,minmax(0,1fr))!important}
+}
+</style>
 </head>
 <body>
 <div id="krestivaSearchLauncher" style="position:fixed!important;left:0!important;top:78vh!important;z-index:2147483647!important;display:flex!important;align-items:flex-start!important;gap:0!important;transform:translateY(-50%)!important">
