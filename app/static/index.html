@@ -3471,6 +3471,12 @@ body.kr-mode-detail #krDisplayModeNote{color:#f4d58b}
  .kr-reference-stats{grid-template-columns:repeat(4,minmax(0,1fr))!important}
 }
 </style>
+
+<style id="krestiva-panel-visibility-fix-v6">
+/* Critical: component card styles must never override the native hidden state. */
+[data-panel][hidden]{display:none!important}
+[data-panel]:not([hidden]){display:block}
+</style>
 </head>
 <body>
 <div id="krestivaSearchLauncher" style="position:fixed!important;left:0!important;top:78vh!important;z-index:2147483647!important;display:flex!important;align-items:flex-start!important;gap:0!important;transform:translateY(-50%)!important">
