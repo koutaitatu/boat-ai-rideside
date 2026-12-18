@@ -4593,7 +4593,7 @@ function toggleCourseShadowScreenshotMode(){
   }catch(error){console.error('URL handoff bootstrap failed',error);}
 })();
 </script>
-<script src="/static/app-core.js?v=63"></script><script>
+<script src="/static/app-core.js?v=64"></script><script>
 (function(){
  let completedKey='';
  let activeKey='';
@@ -6428,6 +6428,17 @@ body .wrap [data-panel] td{border-color:#2b4d6b!important;color:#dce9f8!importan
 }
 @media(max-width:360px){
  #homeDashboard .dashboard-kpis{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+}
+</style>
+<style id="krestiva-home-kpi-fit-v1">
+/* iPhone KPI readability: use two wider columns and keep metric strings intact */
+#homeDashboard .dashboard-kpis{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:9px!important}
+#homeDashboard .dashboard-kpi{min-width:0!important;padding:13px 10px!important;display:flex!important;flex-direction:column!important;justify-content:space-between!important;align-items:center!important;min-height:88px!important}
+#homeDashboard .dashboard-kpi small{font-size:11px!important;line-height:1.4!important;min-height:0!important;text-align:center!important;white-space:normal!important;overflow-wrap:normal!important;word-break:keep-all!important}
+#homeDashboard .dashboard-kpi strong{font-size:clamp(15px,4.4vw,19px)!important;line-height:1.25!important;white-space:nowrap!important;overflow-wrap:normal!important;word-break:keep-all!important;letter-spacing:-.035em!important;max-width:100%!important}
+@media(max-width:360px){
+ #homeDashboard .dashboard-kpi{padding:11px 7px!important}
+ #homeDashboard .dashboard-kpi strong{font-size:14px!important;letter-spacing:-.045em!important}
 }
 </style>
 </body></html>
