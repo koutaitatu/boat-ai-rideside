@@ -277,7 +277,7 @@ function renderKrestivaRaceHub(){
   if(Number(code)===selected)button.classList.add('selected');if(info&&!ended)button.classList.add('is-open');
   const status=!hasFeed?'情報待ち':!info?'未開催':ended?'終了':String(info.status||'開催中');
   const detail=info?[info.current_race?String(info.current_race)+'R':'',info.current_deadline?'締切 '+String(info.current_deadline):''].filter(Boolean).join('・'):'1R〜12R';
-  const title=document.createElement('span');title.className='kr-v-name';title.textContent=(isActive?'● ':'○ ')+name+(krestivaVenueFavorites.has(String(code))?' ★':'');
+  const title=document.createElement('span');title.className='kr-v-name';title.textContent=name+(krestivaVenueFavorites.has(String(code))?' ★':'');
   const state=document.createElement('span');state.className='kr-v-status';state.textContent=status;
   const meta=document.createElement('span');meta.className='kr-v-detail';meta.textContent=detail;
   button.append(title,state,meta);button.addEventListener('click',()=>selectKrestivaHubVenue(code));grid.appendChild(button);
@@ -362,7 +362,7 @@ async function loadKrestivaVenueDetail(){
      received++;
      if(row){
       const badge=row.children[2]?.querySelector('.ai-grade');
-      if(badge){badge.textContent='保存';badge.classList.remove('ai-pending');badge.classList.add('ai-received');}
+      if(badge){badge.textContent='予想済';badge.classList.remove('ai-pending');badge.classList.add('ai-received');}
       const interest=row.children[3]?.querySelector('.interest');
       if(interest){
        const heads=Array.isArray(saved.heads)?saved.heads:[];
