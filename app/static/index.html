@@ -5744,8 +5744,7 @@ body:has(.main-tab[data-tab="race"].active) .main-tabs{position:sticky!important
  body:has(.main-tab[data-tab="race"].active) .main-tabs .main-tab{flex:0 0 auto!important;width:auto!important;min-width:76px!important;padding:9px 12px!important;white-space:nowrap!important}
 }
 </style>
-<style id="krestiva-mobile-header-fix-v1">
-/* iPhone: keep the race heading and controls readable without squeezing the date field. */
+<style id="krestiva-mobile-header-fix-v2">
 @media(max-width:600px){
  html,body{max-width:100%;overflow-x:hidden}
  body{padding-bottom:calc(132px + env(safe-area-inset-bottom,0px))!important}
@@ -5753,37 +5752,41 @@ body:has(.main-tab[data-tab="race"].active) .main-tabs{position:sticky!important
  .kr-topbar,.main-tabs,.settings-entry{max-width:100%;min-width:0;box-sizing:border-box}
  .kr-reference-heading{display:flex!important;flex-direction:column!important;align-items:stretch!important;gap:10px!important;width:100%!important;min-width:0!important}
  .kr-reference-title{width:100%;min-width:0}
- .kr-reference-controls{display:grid!important;grid-template-columns:minmax(0,1fr) minmax(0,1fr)!important;grid-auto-rows:auto!important;gap:8px!important;width:100%!important;min-width:0!important;flex:none!important}
- .kr-reference-date{display:block!important;grid-column:1/-1!important;width:100%!important;min-width:0!important}
+ .kr-reference-controls{display:flex!important;flex-direction:column!important;align-items:stretch!important;gap:8px!important;width:100%!important;min-width:0!important;flex:none!important}
+ .kr-reference-date{display:block!important;width:100%!important;min-width:0!important;margin:0!important}
  .kr-reference-date span{display:block!important;margin:0 0 4px!important;font-size:11px!important;color:#c8d9eb!important}
- .kr-reference-date input[type="date"]{display:block!important;width:100%!important;max-width:none!important;min-width:0!important;height:44px!important;min-height:44px!important;box-sizing:border-box!important;padding:8px 10px!important;border:1px solid #6687a8!important;border-radius:10px!important;background:#0b2036!important;color:#f4f8ff!important;color-scheme:dark!important;font-size:16px!important;line-height:1.2!important;opacity:1!important}
+ .kr-reference-date input[type="date"]{display:block!important;appearance:none!important;-webkit-appearance:none!important;width:100%!important;max-width:none!important;min-width:0!important;height:48px!important;min-height:48px!important;box-sizing:border-box!important;padding:8px 12px!important;border:1px solid #6687a8!important;border-radius:10px!important;background:#0b2036!important;color:#f4f8ff!important;color-scheme:dark!important;font-size:16px!important;line-height:1.2!important;opacity:1!important}
  .kr-reference-date input[type="date"]::-webkit-date-and-time-value{text-align:left}
- .kr-reference-action{width:100%!important;min-width:0!important;min-height:42px!important;box-sizing:border-box!important;white-space:normal!important;overflow-wrap:anywhere!important;padding:9px 7px!important;font-size:12px!important}
- .kr-reference-stats{min-width:0!important}
+ .kr-reference-action{display:block!important;width:100%!important;max-width:none!important;min-width:0!important;min-height:46px!important;box-sizing:border-box!important;white-space:nowrap!important;word-break:keep-all!important;overflow-wrap:normal!important;padding:10px 12px!important;font-size:14px!important;line-height:1.4!important;text-align:center!important}
 }
-@media(max-width:390px){
- .kr-reference-controls{grid-template-columns:minmax(0,1fr) minmax(0,1fr)!important}
- .kr-reference-action{font-size:11px!important}
- .kr-reference-stats{grid-template-columns:repeat(2,minmax(0,1fr))!important}
-}
+@media(max-width:390px){.kr-reference-action{font-size:13px!important}}
 </style>
-<script id="krestiva-race-date-mirror-sync-v1">
+<script id="krestiva-race-date-mirror-sync-v2">
 (function(){
+ function localDate(){
+  const d=new Date();
+  return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
+ }
  function syncMirrorFromMain(){
   const main=document.getElementById('raceDate');
   const mirror=document.getElementById('krRaceDateMirror');
   if(main&&mirror&&main.value)mirror.value=main.value;
+  else if(mirror&&!mirror.value)mirror.value=localDate();
  }
  window.syncKrestivaRaceDate=function(value){
   const main=document.getElementById('raceDate');
-  if(!main||!value)return;
-  main.value=value;
-  if(typeof window.onRaceDateChange==='function')window.onRaceDateChange();
-  syncMirrorFromMain();
+  if(main&&value){
+   main.value=value;
+   if(typeof window.onRaceDateChange==='function')window.onRaceDateChange();
+  }
+  const mirror=document.getElementById('krRaceDateMirror');
+  if(mirror&&value)mirror.value=value;
  };
  function init(){
-  syncMirrorFromMain();
   const main=document.getElementById('raceDate');
+  const mirror=document.getElementById('krRaceDateMirror');
+  if(main&&!main.value)main.value=localDate();
+  syncMirrorFromMain();
   if(main)main.addEventListener('change',syncMirrorFromMain);
  }
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});
