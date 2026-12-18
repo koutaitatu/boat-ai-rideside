@@ -3404,6 +3404,32 @@ body.kr-mode-detail #krDisplayModeNote{color:#f4d58b}
 @media(max-width:390px){.wrap{padding-left:7px!important;padding-right:7px!important}.kr-topbar{margin-left:-7px!important;margin-right:-7px!important;padding-left:10px!important;padding-right:10px!important}.kr-brand-sub{font-size:8px!important}.kr-display button{font-size:9px!important;padding:6px 4px!important}.main-tabs{margin-left:-7px!important;margin-right:-7px!important;width:calc(100% + 14px)!important}.main-tab{min-width:70px!important}.kr-reference-heading{grid-template-columns:1fr!important}.kr-reference-controls{justify-content:stretch!important}.kr-reference-date{flex:1!important}.kr-reference-date input{width:100%!important}.kr-reference-action{flex:0 0 auto!important}.kr-reference-stats{grid-template-columns:repeat(4,minmax(0,1fr))!important}.kr-reference-stats strong{font-size:18px!important}.kr-race-venue-grid{gap:5px!important}.kr-race-venue .kr-v-name{font-size:12px!important}}
 @media(min-width:700px){.kr-reference-main{display:grid!important;grid-template-columns:minmax(0,1fr)!important}.kr-race-venue-grid{grid-template-columns:repeat(4,minmax(0,1fr))!important}}
 </style>
+
+<style id="krestiva-reference-header-fix-v4">
+/* Fix portrait header wrapping and fit the seven primary destinations on screen. */
+.kr-reference-heading{display:flex!important;align-items:center!important;justify-content:space-between!important;flex-wrap:wrap!important;gap:10px!important}
+.kr-reference-title{flex:0 0 auto!important;min-width:max-content!important}
+.kr-reference-title h2{white-space:nowrap!important;word-break:keep-all!important;overflow-wrap:normal!important;writing-mode:horizontal-tb!important;letter-spacing:0!important}
+.kr-reference-controls{flex:1 1 250px!important;min-width:0!important;display:flex!important;align-items:center!important;justify-content:flex-end!important;flex-wrap:wrap!important}
+.kr-reference-date{flex:1 1 150px!important;min-width:0!important}
+.kr-reference-date input{width:100%!important;min-width:0!important;max-width:220px!important;box-sizing:border-box!important}
+.kr-reference-action{flex:0 1 auto!important;white-space:nowrap!important}
+.main-tabs{display:flex!important;flex-wrap:nowrap!important;overflow-x:auto!important;scrollbar-width:none!important}
+.main-tabs::-webkit-scrollbar{display:none!important}
+.main-tab{flex:1 1 0!important;min-width:0!important;width:auto!important;max-width:none!important;padding:7px 1px!important;font-size:clamp(9px,2.7vw,12px)!important;letter-spacing:-.06em!important;white-space:normal!important;word-break:keep-all!important;overflow-wrap:normal!important}
+.main-tab[data-tab="home"]{order:1!important}.main-tab[data-tab="race"]{order:2!important}.main-tab[data-tab="ai"]{order:3!important}.main-tab[data-tab="odds"]{order:4!important}.main-tab[data-tab="funds"]{order:5!important}.main-tab[data-tab="audit"]{order:6!important}.main-tab[data-tab="analysis"]{order:7!important}
+.main-tab[data-tab="scenario"],.main-tab[data-tab="venueMode"],.main-tab[data-tab="dice"],.main-tab[data-tab="virtualRace"],.main-tab[data-tab="afterRace"]{order:8!important;flex:0 0 76px!important}
+@media(max-width:430px){
+ .kr-reference-heading{align-items:flex-start!important}
+ .kr-reference-title{width:100%!important}
+ .kr-reference-controls{width:100%!important;flex:1 1 100%!important;justify-content:stretch!important}
+ .kr-reference-date{flex:1 1 145px!important}
+ .kr-reference-date input{max-width:none!important}
+ .kr-reference-action{padding:9px 7px!important;font-size:11px!important}
+ .main-tab{font-size:9px!important;padding-left:0!important;padding-right:0!important}
+ .main-tab:before{font-size:18px!important}
+}
+</style>
 </head>
 <body>
 <div id="krestivaSearchLauncher" style="position:fixed!important;left:0!important;top:78vh!important;z-index:2147483647!important;display:flex!important;align-items:flex-start!important;gap:0!important;transform:translateY(-50%)!important">
