@@ -11,6 +11,7 @@ def evidence():
         out[str(boat)] = {"features": {
             "racer_win_rate": 7 - boat,
             "motor_win_rate": 45 - boat * 3,
+            "boat_win_rate": 40 - boat * 2,
             "exhibition_time": 6.7 + boat * 0.02,
             "start_timing": 0.05 + boat * 0.01,
             "course_number": boat,
@@ -42,6 +43,11 @@ class FeatureModelTests(unittest.TestCase):
 
     def test_missing_boat_is_rejected(self):
         self.assertEqual(feature_matrix({"1": {"features": {}}}), {})
+
+    def test_missing_core_observation_rejects_entire_race(self):
+        rows = evidence()
+        del rows["4"]["features"]["exhibition_time"]
+        self.assertEqual(feature_matrix(rows), {})
 
 
 if __name__ == "__main__":
