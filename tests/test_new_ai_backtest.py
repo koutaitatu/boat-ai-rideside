@@ -3,6 +3,7 @@ import unittest
 from app.new_ai_backtest import (
     is_valid_pre_deadline_sample,
     parse_official_trifecta_payout,
+    parse_official_trifecta_payouts,
     parse_trifecta_odds,
     settle_flat_stakes,
 )
@@ -17,8 +18,20 @@ class NewAiBacktestDataTests(unittest.TestCase):
         payload = {"payouts": {"trifecta": [{"combination": "1-6-4", "amount": 22090}]}}
         self.assertEqual(parse_official_trifecta_payout(payload), ("1-6-4", 22090))
 
+    def test_parse_multiple_official_payouts_for_dead_heat(self):
+        payload = {"payouts": {"trifecta": [
+            {"combination": "1-2-3", "amount": 1200},
+            {"combination": "1-3-2", "amount": 1450},
+            {"combination": "1-1-2", "amount": 900},
+        ]}}
+        self.assertEqual(parse_official_trifecta_payouts(payload), [
+            ("1-2-3", 1200), ("1-3-2", 1450)
+        ])
+        self.assertEqual(parse_official_trifecta_payout(payload), ("1-2-3", 1200))
+
     def test_reject_missing_or_malformed_payout(self):
         self.assertEqual(parse_official_trifecta_payout({"payouts": {}}), (None, None))
+        self.assertEqual(parse_official_trifecta_payouts({"payouts": {}}), [])
 
     def test_snapshot_must_be_pre_deadline_and_after_prediction(self):
         self.assertTrue(is_valid_pre_deadline_sample(
