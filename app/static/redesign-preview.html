@@ -16,6 +16,54 @@
 .page{display:none}.page.active{display:block}.placeholder{padding:22px;border:1px dashed #315b7c;border-radius:12px;text-align:center;color:#9bb6d0;line-height:1.8}.bottom{display:none;position:fixed;z-index:20;bottom:0;left:0;right:0;background:#041326f5;border-top:1px solid #17496e;padding:7px 2px calc(7px + env(safe-area-inset-bottom));grid-template-columns:repeat(6,1fr)}.bottom button{border:0;background:transparent;color:#b5c8dc;font-size:clamp(9px,1.3vw,13px);font-weight:800;display:flex;flex-direction:column;align-items:center;gap:3px;padding:5px 1px}.bottom .ico{font-size:22px}.bottom button.active{color:#41e1f3}
 @media(max-width:600px){.shell{padding:7px 7px 20px}.brand{padding:5px 3px 12px}.boatlogo{font-size:34px}.dualpill{padding:6px 8px}.topnav{margin-bottom:10px;padding:3px}.topnav button{padding:8px 1px 7px}.summary{gap:7px;margin-bottom:9px}.summarycard{padding:10px 9px;border-radius:13px}.sumvalue{margin-left:0;font-size:clamp(16px,4.4vw,23px)}.sumstats{gap:3px;flex-wrap:wrap;justify-content:space-between}.sumstats div{font-size:10px}.sumstats b{font-size:17px;margin-left:4px}.panel{padding:9px;margin-bottom:10px;border-radius:14px}.racebar{gap:7px;padding-bottom:9px}.tag{padding:7px 9px}.racebar h2{font-size:20px}.cutoff{padding:6px 8px;font-size:11px}.racecontrols{margin-left:auto}.racecontrols button,.racecontrols select{padding:6px 7px;font-size:14px}.subnav{margin-bottom:9px}.subnav button{padding:9px 1px;font-size:10px}.analysisgrid{gap:7px;grid-template-columns:1.06fr .94fr}.innercard{padding:7px;border-radius:12px}.boats{min-width:0;font-size:10px}.boats th,.boats td{padding:7px 2px}.boats th:nth-child(2),.boats td:nth-child(2){max-width:72px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.lane{width:22px;height:23px}.probline{grid-template-columns:48px 1fr 33px;gap:4px;font-size:10px}.track{height:8px}.cardtitle{font-size:12px;gap:4px}.forecastbox{padding:7px;font-size:10px}.engines{gap:7px}.engine{padding:8px;border-radius:13px}.engine h3{font-size:13px;white-space:normal;line-height:1.2}.enginebody{grid-template-columns:1fr;gap:6px}.pickrow{padding:5px 6px;font-size:10px}.pickrow b{font-size:15px}.confidence{min-height:50px;flex-direction:row;gap:7px}.confidence strong{font-size:21px}.master{grid-template-columns:1fr auto 1fr;gap:5px;padding:8px}.masterlabel{font-size:10px}.recommend{font-size:10px;padding:6px 8px}.masterpick{font-size:25px}.masterroi{grid-column:1/-1;text-align:right}.masterroi b{display:inline;font-size:16px;margin-left:6px}.bottom{display:grid}body{padding-bottom:85px}}
 @media(max-width:360px){.analysisgrid{grid-template-columns:1fr}.boats{font-size:11px}.boats th:nth-child(2),.boats td:nth-child(2){max-width:none}.probline{grid-template-columns:60px 1fr 38px}.racebar h2{font-size:18px}.topnav button{font-size:9px}}
+
+/* Reference-image alignment refinements */
+@media(max-width:600px){
+  .brandleft{gap:8px}.boatlogo{font-size:32px;min-width:32px}
+  .brand h1{font-size:clamp(19px,5.4vw,25px);letter-spacing:0}
+  .brand small{font-size:8px;letter-spacing:.12em}
+  .dualpill{font-size:9px;line-height:1.25}
+  .summary{grid-template-columns:.86fr 1.14fr}
+  .sumlabel{font-size:11px;gap:5px}
+  .sumstats{display:grid;grid-template-columns:1fr 1fr;align-items:center}
+  .sumstats div{font-size:10px}
+  .sumstats b{display:inline-block;font-size:17px;margin-left:4px}
+  .racebar{display:grid;grid-template-columns:auto 1fr auto;gap:7px}
+  .racebar h2{font-size:19px;white-space:nowrap}
+  .racebar .cutoff{grid-column:1/2;grid-row:2;padding:6px 7px}
+  .racecontrols{grid-column:2/4;grid-row:2;justify-self:end}
+  .tag{grid-column:1/2;grid-row:1}
+  .racebar h2{grid-column:2/4;grid-row:1}
+  .analysisgrid{grid-template-columns:minmax(0,1.08fr) minmax(0,.92fr);gap:6px}
+  .innercard{padding:6px;min-width:0}
+  .cardtitle{font-size:11px;line-height:1.25;margin-bottom:7px}
+  .boats{width:100%;min-width:0;table-layout:fixed;font-size:9px}
+  .boats th,.boats td{padding:7px 1px;overflow-wrap:anywhere}
+  .boats th:nth-child(1){width:17%}.boats th:nth-child(2){width:22%}
+  .boats th:nth-child(3){width:17%}.boats th:nth-child(4){width:27%}.boats th:nth-child(5){width:17%}
+  .boats td:nth-child(2){max-width:none;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+  .lane{width:21px;height:22px}
+  .probline{grid-template-columns:43px minmax(0,1fr) 31px;gap:3px;font-size:9px}
+  .prob{margin:12px 0}
+  .forecast{margin-top:9px;padding-top:9px}
+  .forecastbox{font-size:9px;line-height:1.55;overflow-wrap:anywhere}
+  .dualheading{font-size:15px}
+  .engines{gap:6px}
+  .engine{padding:7px}
+  .engine h3{font-size:12px}
+  .pickrow{font-size:9px}
+  .pickrow b{font-size:14px}
+  .confidence{font-size:9px}
+  .master{grid-template-columns:1fr auto 1fr;gap:4px}
+  .bottom{backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}
+}
+@media(max-width:370px){
+  .analysisgrid{grid-template-columns:1fr}
+  .boats{font-size:11px}
+  .probline{grid-template-columns:58px minmax(0,1fr) 38px;font-size:11px}
+  .forecastbox{font-size:11px}
+}
+
 </style></head>
 <body><div class="shell">
 <header class="brand"><div class="brandleft"><div class="boatlogo">🚤</div><div><h1>KRESTIVA <em>AI</em></h1><small>BOAT RACE INTELLIGENCE</small></div></div><div class="dualpill">DUAL AI SYSTEM<span>RIDE SIDE × NEW AI</span></div></header>
@@ -32,7 +80,7 @@
 <div class="racebar"><span class="tag">レース分析</span><h2>開催場 — R</h2><span class="cutoff">締切 —:—</span><div class="racecontrols"><button aria-label="前のレース">‹</button><select aria-label="レース番号"><option>— R</option></select><button aria-label="次のレース">›</button></div></div>
 <div class="subnav"><button class="active" data-sub="overview">総合分析</button><button data-sub="ride">RIDE SIDE</button><button data-sub="new">NEW AI</button><button data-sub="compare">AI比較</button><button data-sub="data">データ詳細</button></div>
 <div class="analysisgrid">
-<div class="innercard"><h3 class="cardtitle">艇　選手名　展示T　モーター2連対率　評価</h3><div class="tablewrap"><table class="boats"><thead><tr><th>艇</th><th>選手名</th><th>展示T</th><th>モーター<br>2連対率</th><th>評価</th></tr></thead><tbody>
+<div class="innercard"><h3 class="cardtitle">出走データ</h3><div class="tablewrap"><table class="boats"><thead><tr><th>艇</th><th>選手名</th><th>展示T</th><th>モーター<br>2連対率</th><th>評価</th></tr></thead><tbody>
 <tr><td><span class="lane l1">1</span></td><td>—</td><td>—</td><td>—</td><td>—</td></tr><tr><td><span class="lane l2">2</span></td><td>—</td><td>—</td><td>—</td><td>—</td></tr><tr><td><span class="lane l3">3</span></td><td>—</td><td>—</td><td>—</td><td>—</td></tr><tr><td><span class="lane l4">4</span></td><td>—</td><td>—</td><td>—</td><td>—</td></tr><tr><td><span class="lane l5">5</span></td><td>—</td><td>—</td><td>—</td><td>—</td></tr><tr><td><span class="lane l6">6</span></td><td>—</td><td>—</td><td>—</td><td>—</td></tr>
 </tbody></table></div></div>
 <div class="innercard"><h3 class="cardtitle">🚤 BOATERS 展開確率 <span class="muted">ⓘ</span></h3>
