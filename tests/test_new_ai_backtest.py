@@ -62,5 +62,30 @@ class NewAiBacktestDataTests(unittest.TestCase):
         self.assertTrue(settled["hit"])
 
 
+    def test_no_bet_is_scored_with_best_ev_shadow_ticket(self):
+        from app.new_ai_backtest import evaluate_no_bet_decision
+        result = evaluate_no_bet_decision(
+            {"1-2-3": .2, "1-2-4": .1},
+            {"1-2-3": 5, "1-2-4": 20},
+            [("1-2-3", 500)],
+        )
+        self.assertEqual(result["shadow_ticket"], "1-2-4")
+        self.assertTrue(result["skip_correct"])
+        self.assertEqual(result["label"], "見送り正解")
+
+    def test_no_bet_flags_missed_profitable_shadow_ticket(self):
+        from app.new_ai_backtest import evaluate_no_bet_decision
+        result = evaluate_no_bet_decision(
+            {"1-2-3": .2}, {"1-2-3": 5}, [("1-2-3", 500)]
+        )
+        self.assertFalse(result["skip_correct"])
+        self.assertEqual(result["shadow_profit_yen"], 400)
+
+    def test_no_bet_without_priced_candidate_is_not_evaluable(self):
+        from app.new_ai_backtest import evaluate_no_bet_decision
+        result = evaluate_no_bet_decision({"1-2-3": .2}, {}, [])
+        self.assertIsNone(result["skip_correct"])
+
+
 if __name__ == "__main__":
     unittest.main()
