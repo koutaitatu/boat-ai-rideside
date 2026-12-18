@@ -227,6 +227,8 @@ function selectKrestivaHubVenue(code){
  const targetRace=Math.min(12,Math.max(1,Number(info?.current_race)||Number(race.value)||1));
  race.value=String(targetRace);updateVenueLabel();selectRace(targetRace);persistSelectedRaceState();
  renderKrestivaRaceHub();loadKrestivaVenueDetail();
+ const detail=document.getElementById('krRaceDetailCard');
+ if(detail)setTimeout(()=>detail.scrollIntoView({behavior:'smooth',block:'start'}),120);
 }
 function toggleKrestivaVenueFavorite(){
  const code=String(document.getElementById('venue')?.value||'');
