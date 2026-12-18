@@ -161,6 +161,16 @@ async def log_unhandled_api_exception(request, exc):
 app.add_middleware(CORSMiddleware, allow_origins=["https://boaters-boatrace.com", "https://www.boaters-boatrace.com"], allow_methods=["POST", "GET", "OPTIONS"], allow_headers=["Content-Type"])
 # Compress large HTML/JSON responses to reduce transfer size on mobile Safari.
 app.add_middleware(GZipMiddleware, minimum_size=1000, compresslevel=5)
+
+@app.middleware("http")
+async def revalidate_static_assets(request: Request, call_next):
+    response = await call_next(request)
+    if request.url.path.startswith("/static/"):
+        # Keep ETag/Last-Modified validation, but prevent Safari from reusing
+        # stale JS/CSS/images after a staging deployment.
+        response.headers["Cache-Control"] = "no-cache, must-revalidate, max-age=0"
+    return response
+
 app.mount("/static", StaticFiles(directory=BASE / "static"), name="static")
 provider = BoatRaceOpenAPIProvider()
 _official_k_import_resume_task = None
