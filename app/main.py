@@ -815,6 +815,12 @@ def _init_web_push_storage():
                 created_at TEXT NOT NULL
             )
         """)
+        db.execute("""
+            CREATE TABLE IF NOT EXISTS preview_head_notification_events (
+                event_key TEXT PRIMARY KEY,
+                created_at TEXT NOT NULL
+            )
+        """)
 
 
 def _get_web_push_config():
@@ -1219,15 +1225,37 @@ async def _preview_monitor_worker():
                                 )
                                 old_label = "・".join(f"{h}号艇" for h in previous_heads)
                                 new_label = "・".join(f"{h}号艇" for h in heads)
-                                await _send_web_push_notification({
-                                    "title": f"KRESTIVA AI｜{venue_label} {race_no}R 頭候補変更",
-                                    "body": f"展示反映で変更：{old_label} → {new_label}",
-                                    "url": f"/?venue={venue_no}&race={race_no}&date={date_key}",
-                                    "tag": f"krestiva-{date_key}-{venue_no}-{race_no}-heads",
-                                    "date": date_key, "venue": venue_no, "race": race_no,
-                                    "venue_name": venue_label,
-                                    "previous_heads": previous_heads, "heads": heads,
-                                })
+                                # Claim this exact transition in the shared database before sending.
+                                # The primary key prevents duplicate pushes across overlapping Render instances.
+                                event_key = "|".join((
+                                    date_key, str(venue_no), str(race_no),
+                                    ",".join(map(str, previous_heads)),
+                                    ",".join(map(str, heads)),
+                                ))
+                                def _claim_head_change_event():
+                                    with provider._db_connect() as db:
+                                        cur = db.execute(
+                                            """INSERT INTO preview_head_notification_events (event_key, created_at)
+                                               VALUES (?, ?) ON CONFLICT(event_key) DO NOTHING""",
+                                            (event_key, datetime.now(_AUTO_TZ).isoformat(timespec="seconds")),
+                                        )
+                                        return cur.rowcount == 1
+                                claimed = await asyncio.to_thread(_claim_head_change_event)
+                                if claimed:
+                                    await _send_web_push_notification({
+                                        "title": f"KRESTIVA AI｜{venue_label} {race_no}R 頭候補変更",
+                                        "body": f"展示反映で変更：{old_label} → {new_label}",
+                                        "url": f"/?venue={venue_no}&race={race_no}&date={date_key}",
+                                        "tag": f"krestiva-{date_key}-{venue_no}-{race_no}-heads",
+                                        "date": date_key, "venue": venue_no, "race": race_no,
+                                        "venue_name": venue_label,
+                                        "previous_heads": previous_heads, "heads": heads,
+                                    })
+                                else:
+                                    logger.info(
+                                        "PREVIEW_HEAD_NOTIFICATION_DUPLICATE_SUPPRESSED date=%s venue=%s race=%s old=%s new=%s",
+                                        date_key, venue_no, race_no, previous_heads, heads,
+                                    )
                             scan["predictions_updated"] += 1
                             preview_monitor_status["current_predictions_saved"] = scan["predictions_updated"]
                             await asyncio.sleep(1.2)
