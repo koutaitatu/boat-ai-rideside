@@ -124,14 +124,14 @@
 <main>
 <section class="page active" id="page-home">
 <div class="summary">
-<div class="summarycard"><div class="sumlabel"><span class="cyan">♟</span>本日の開催</div><div class="sumvalue">— 場開催中</div></div>
+<div class="summarycard"><div class="sumlabel"><span class="cyan">♟</span>本日の開催</div><div class="sumvalue" id="meetingSummary">開催情報取得中</div></div>
 <div class="summarycard"><div class="sumlabel"><span class="cyan">▥</span>本日の成績（全体）</div><div class="sumstats"><div>的中率 <b>—</b></div><div>回収率 <b class="green">—</b></div></div></div>
 </div>
 <div class="panel">
-<div class="racebar"><span class="tag">レース分析</span><h2>開催場 — R</h2><span class="cutoff">締切 —:—</span><div class="racecontrols"><button aria-label="前のレース">‹</button><select aria-label="レース番号"><option>— R</option></select><button aria-label="次のレース">›</button></div></div>
+<div class="racebar"><span class="tag">レース分析</span><h2 id="raceTitle">開催場 — R</h2><span class="cutoff" id="cutoffText">締切 —:—</span><div class="racecontrols"><button aria-label="前のレース">‹</button><select id="raceSelect" aria-label="レース番号"><option value="">— R</option></select><button aria-label="次のレース">›</button></div></div>
 <div class="subnav"><button class="active" data-sub="overview">総合分析</button><button data-sub="ride">RIDE SIDE</button><button data-sub="new">NEW AI</button><button data-sub="compare">AI比較</button><button data-sub="data">データ詳細</button></div>
 <div class="analysisgrid">
-<div class="innercard"><h3 class="cardtitle">出走データ</h3><div class="tablewrap"><table class="boats"><thead><tr><th>艇</th><th>選手名</th><th>展示T</th><th>モーター<br>2連対率</th><th>評価</th></tr></thead><tbody>
+<div class="innercard"><h3 class="cardtitle">出走データ</h3><div class="tablewrap"><table class="boats"><thead><tr><th>艇</th><th>選手名</th><th>展示T</th><th>モーター<br>2連対率</th><th>評価</th></tr></thead><tbody id="boatRows">
 <tr><td><span class="lane l1">1</span></td><td>—</td><td>—</td><td>—</td><td>—</td></tr><tr><td><span class="lane l2">2</span></td><td>—</td><td>—</td><td>—</td><td>—</td></tr><tr><td><span class="lane l3">3</span></td><td>—</td><td>—</td><td>—</td><td>—</td></tr><tr><td><span class="lane l4">4</span></td><td>—</td><td>—</td><td>—</td><td>—</td></tr><tr><td><span class="lane l5">5</span></td><td>—</td><td>—</td><td>—</td><td>—</td></tr><tr><td><span class="lane l6">6</span></td><td>—</td><td>—</td><td>—</td><td>—</td></tr>
 </tbody></table></div></div>
 <div class="innercard"><h3 class="cardtitle">🚤 BOATERS 展開確率 <span class="muted">ⓘ</span></h3>
@@ -162,4 +162,81 @@
 function showPage(name){document.querySelectorAll('.page').forEach(p=>p.classList.toggle('active',p.id==='page-'+name));document.querySelectorAll('[data-page]').forEach(b=>b.classList.toggle('active',b.dataset.page===name));window.scrollTo({top:0,behavior:'smooth'})}
 document.querySelectorAll('[data-page]').forEach(b=>b.addEventListener('click',()=>showPage(b.dataset.page)));
 document.querySelectorAll('[data-sub]').forEach(b=>b.addEventListener('click',()=>{document.querySelectorAll('[data-sub]').forEach(x=>x.classList.toggle('active',x===b));}));
+const VENUE_NAMES={1:"桐生",2:"戸田",3:"江戸川",4:"平和島",5:"多摩川",6:"浜名湖",7:"蒲郡",8:"常滑",9:"津",10:"三国",11:"びわこ",12:"住之江",13:"尼崎",14:"鳴門",15:"丸亀",16:"児島",17:"宮島",18:"徳山",19:"下関",20:"若松",21:"芦屋",22:"福岡",23:"唐津",24:"大村"};
+let selectedVenue=null, selectedRace=null, currentRaceData=null, currentDate=null;
+const $=id=>document.getElementById(id);
+async function api(path){const res=await fetch(path,{headers:{Accept:"application/json"}});if(!res.ok)throw new Error("API "+res.status);return res.json()}
+function setText(id,value){const el=$(id);if(el)el.textContent=value??"—"}
+function renderBoats(race){
+ const rows=$("boatRows");if(!rows)return;
+ rows.innerHTML=(race?.boats||[]).slice().sort((a,b)=>a.boat-b.boat).map(b=>{
+ const lane=Number(b.boat),name=b.racer||"—",ex=b.exhibition_time==null?"—":Number(b.exhibition_time).toFixed(2);
+ const motor=b.motor_top2_rate??b.motor_win_rate;
+ const motorText=motor==null||Number(motor)===0?"—":Number(motor).toFixed(1)+"%";
+ const grade=b.racer_grade||"—";
+ return '<tr><td><span class="lane l'+lane+'">'+lane+'</span></td><td>'+escapeHtml(name)+'</td><td>'+ex+'</td><td>'+motorText+'</td><td>'+escapeHtml(grade)+'</td></tr>';
+ }).join("");
+}
+function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
+function renderRaceOptions(races,preferred){
+ const sel=$("raceSelect");sel.innerHTML="";
+ (races||[]).forEach(r=>{const o=document.createElement("option");o.value=r.race_no;o.textContent=r.race_no+"R";sel.appendChild(o)});
+ if(preferred && [...sel.options].some(o=>Number(o.value)===Number(preferred)))sel.value=String(preferred);
+ else if(sel.options.length)sel.selectedIndex=0;
+ selectedRace=sel.value?Number(sel.value):null;
+}
+async function loadRace(){
+ if(!selectedVenue||!selectedRace)return;
+ try{
+  const bundle=await api("/api/live/"+selectedVenue+"/"+selectedRace+"?date="+currentDate);
+  currentRaceData=bundle.race;
+  const race=bundle.race;
+  setText("raceTitle",(VENUE_NAMES[selectedVenue]||"開催場")+" "+selectedRace+"R");
+  const deadline=bundle.closed_at||"—:—";setText("cutoffText","締切 "+String(deadline).slice(-5));
+  renderBoats(race);
+  await loadRank(race);
+  await loadBoaters();
+ }catch(e){setText("raceTitle",(VENUE_NAMES[selectedVenue]||"開催場")+" "+selectedRace+"R");}
+}
+async function loadRank(race){
+ try{
+  const result=await fetch("/api/rank?count=3",{method:"POST",headers:{"Content-Type":"application/json","Accept":"application/json"},body:JSON.stringify(race)}).then(r=>{if(!r.ok)throw new Error("rank "+r.status);return r.json()});
+  const heads=result.recommended_heads||[];
+  const note=result.note||"";
+  const box=document.querySelector(".forecastbox");
+  if(box){box.innerHTML="暫定総合順位：<strong>"+(heads.length?heads.join("・")+"号艇":"判定保留")+"</strong><br>"+escapeHtml(note)+"<br>入力データ："+(result.data_coverage?.exhibition??0)+"/6艇 展示";}
+ }catch(e){const box=document.querySelector(".forecastbox");if(box)box.textContent="AI順位はデータ不足または取得エラーのため未表示です。"}
+}
+async function loadBoaters(){
+ try{
+  const d=await api("/api/boaters-ai/"+selectedVenue+"/"+selectedRace+"?race_date="+currentDate);
+  const events=d.events||d.probabilities||[];
+  const wanted=[["逃げ","escape"],["差し","sashi"],["まくり","makuri"],["まくり差し","makuri_sashi"]];
+  const norm=s=>String(s||"").replace(/\s/g,"");
+  wanted.forEach(([label,key],i)=>{
+   const found=events.find(x=>norm(x.method||x.name||x.label).includes(label));
+   const value=found?.probability??found?.rate??null;
+   const line=document.querySelectorAll(".probline")[i];
+   if(line&&value!=null){line.querySelector("b").textContent=Number(value).toFixed(0)+"%";line.querySelector(".fill").style.width=Math.max(0,Math.min(100,Number(value)))+"%"}
+  });
+ }catch(e){}
+}
+async function initHome(){
+ try{
+  const venuesData=await api("/api/venues/today");
+  currentDate=venuesData.date;
+  const entries=Object.entries(venuesData.venues||{}).sort((a,b)=>Number(a[0])-Number(b[0]));
+  const active=entries.filter(([n,v])=>v.status==="開催中"||v.current_race);
+  const display=active.length?active:entries;
+  setText("meetingSummary",display.length+"場開催中");
+  if(!display.length){setText("meetingSummary","本日の開催データなし");return}
+  const [venueNo,info]=display[0];selectedVenue=Number(venueNo);
+  const racesData=await api("/api/venue/"+selectedVenue+"/races/today?date="+currentDate);
+  const races=racesData.races||[];
+  renderRaceOptions(races,info.current_race||races.find(x=>x.status==="開催前")?.race_no);
+  $("raceSelect").addEventListener("change",()=>{selectedRace=Number($("raceSelect").value);loadRace()});
+  await loadRace();
+ }catch(e){setText("meetingSummary","開催情報を取得できません");}
+}
+initHome();
 </script></body></html>
