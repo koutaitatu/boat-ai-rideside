@@ -3696,7 +3696,7 @@ body{padding-bottom:calc(94px + env(safe-area-inset-bottom,0px))!important}
 <section class="krx-shell" id="krestiva-integrated-dashboard-v1" data-panel="home">
  <header class="krx-brand">
   <div class="krx-brandleft"><div class="krx-logo">🚤</div><div><h1>KRESTIVA <em>AI</em></h1><small>BOAT RACE INTELLIGENCE</small></div></div>
-  <div class="krx-dualpill">DUAL AI SYSTEM<span>RIDE SIDE × COURSE MODEL</span></div>
+  <div class="krx-dualpill">DUAL AI SYSTEM<span>RIDE SIDE × NEW AI</span></div>
  </header>
  <nav class="krx-topnav" aria-label="メインメニュー">
   <button type="button" class="active" data-krx-tab="home" onclick="switchMainTab('home')"><span class="ico">⌂</span>ホーム</button>
@@ -3739,10 +3739,11 @@ body{padding-bottom:calc(94px + env(safe-area-inset-bottom,0px))!important}
   <h2 class="krx-dualheading">⚖ AI予想（2エンジン比較）</h2>
   <div class="krx-engines">
    <div class="krx-engine"><h3>🚤 RIDE SIDE <small>（現行AI）</small></h3><div class="krx-pickrows"><div class="krx-pickrow">1位 <b id="krxRide1">—</b></div><div class="krx-pickrow">2位 <b id="krxRide2">—</b></div><div class="krx-pickrow">3位 <b id="krxRide3">—</b></div></div><div class="krx-confidence" id="krxRideNote">保存済み予想がある場合に表示</div></div>
-   <div class="krx-engine new"><h3>♧ COURSE MODEL <small>（検証用）</small></h3><div class="krx-pickrows"><div class="krx-pickrow">1位 <b id="krxNew1">—</b></div><div class="krx-pickrow">2位 <b id="krxNew2">—</b></div><div class="krx-pickrow">3位 <b id="krxNew3">—</b></div></div><div class="krx-confidence" id="krxNewNote">検証用順位がある場合に表示</div></div>
+   <div class="krx-engine new"><h3>🧠 新型AI <small>（コース情報モデル・実験）</small></h3><div class="krx-pickrows"><div class="krx-pickrow">1位 <b id="krxNew1">—</b></div><div class="krx-pickrow">2位 <b id="krxNew2">—</b></div><div class="krx-pickrow">3位 <b id="krxNew3">—</b></div></div><div class="krx-confidence" id="krxNewNote">検証用順位がある場合に表示</div></div>
   </div>
   <div class="krx-master"><div class="krx-masterlabel">👑 KRESTIVA MASTER</div><div class="krx-masterstatus" id="krxMasterStatus">統合判定：未確定</div></div>
-  <p class="krx-status">※右側はコース情報モデルの検証用順位です。成績が確認されるまでは本番の買い目・資金配分には反映しません。AI順位や確率は保存済みの実データがある場合のみ表示します。</p>
+  <div class="krx-status" style="border:1px solid #247d79;border-radius:12px;padding:10px;margin-top:9px;background:#082a32"><strong style="color:#65e6d3">新型AIの改善実験：上位6点モデル</strong><br>新型AIの上位2頭を使って買い目を6点に絞る比較モデルです。通常の新型AIとは別枠で検証し、成績が十分に確認できるまでは実際の買い目・資金配分へ自動反映しません。<br><span style="color:#b9d5e8">比較成績・回収率は「成績分析 → AI比較」で確認できます。</span></div>
+  <p class="krx-status">※RIDE SIDEは現行エンジン、新型AIはコース情報モデルです。予想順位や確率は保存済みデータがある場合のみ表示します。モデルの優劣は同じレースの照合データで比較します。</p>
   <button type="button" class="krx-action" onclick="switchMainTab('ai')">選択中レースのAI予想を開く →</button>
  </section>
  <div class="krx-other"><details><summary>その他の機能 ▾</summary><div class="krx-othermenu">
