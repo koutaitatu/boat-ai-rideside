@@ -8111,9 +8111,23 @@ async def venue_races_today(
         )
         return result
     except ProviderNotConfigured as exc:
-        logger.warning("RACE_LIST_PROVIDER_ERROR venue=%s date=%s error=%s elapsed=%.2fs",
-                       venue, date or "today", str(exc), perf_counter() - started)
-        raise HTTPException(status_code=502, detail=str(exc)) from exc
+        # An unpublished daily archive is a normal waiting state, not a gateway error.
+        # Do not mark the venue as closed; the client may retry after publication.
+        logger.info("RACE_LIST_WAITING_PUBLICATION venue=%s date=%s detail=%s elapsed=%.2fs",
+                    venue, date or "today", str(exc)[:300], perf_counter() - started)
+        return JSONResponse(
+            status_code=200,
+            content={
+                "date": date or datetime.now(ZoneInfo("Asia/Tokyo")).strftime("%Y%m%d"),
+                "venue": venue,
+                "races": [],
+                "status": "waiting_for_publication",
+                "available": False,
+                "retry": True,
+                "message": "本日のレースデータは配信元で準備中です。公開後に再取得します。",
+            },
+            media_type="application/json; charset=utf-8",
+        )
     except Exception:
         logger.exception("RACE_LIST_UNEXPECTED_ERROR venue=%s date=%s elapsed=%.2fs",
                          venue, date or "today", perf_counter() - started)
