@@ -44,30 +44,39 @@ def parse_trifecta_odds(payload: Any) -> dict[str, float]:
     return result
 
 
-def parse_official_trifecta_payout(result_payload: Any) -> tuple[str | None, int | None]:
-    """Return official winning combination and payout yen per 100-yen ticket."""
+def parse_official_trifecta_payouts(result_payload: Any) -> list[tuple[str, int]]:
+    """Return every valid official trifecta payout (supports dead-heat entries)."""
     data = _json_object(result_payload)
     payouts = data.get("payouts")
     if not isinstance(payouts, dict):
-        return None, None
+        return []
     entries = payouts.get("trifecta")
-    if not isinstance(entries, list) or not entries:
-        return None, None
-    # Dead heats may produce multiple official entries; keep all handling explicit.
-    first = entries[0]
-    if not isinstance(first, dict):
-        return None, None
-    combo = str(first.get("combination") or "").strip()
-    parts = combo.split("-")
-    if len(parts) != 3 or any(p not in {"1", "2", "3", "4", "5", "6"} for p in parts):
-        return None, None
-    try:
-        amount = int(first.get("amount"))
-    except (TypeError, ValueError):
-        return None, None
-    if amount < 0:
-        return None, None
-    return combo, amount
+    if not isinstance(entries, list):
+        return []
+    result: list[tuple[str, int]] = []
+    seen: set[str] = set()
+    for entry in entries:
+        if not isinstance(entry, dict):
+            continue
+        combo = str(entry.get("combination") or "").strip()
+        parts = combo.split("-")
+        if len(parts) != 3 or any(p not in {"1", "2", "3", "4", "5", "6"} for p in parts) or len(set(parts)) != 3:
+            continue
+        try:
+            amount = int(entry.get("amount"))
+        except (TypeError, ValueError):
+            continue
+        if amount < 0 or combo in seen:
+            continue
+        seen.add(combo)
+        result.append((combo, amount))
+    return result
+
+
+def parse_official_trifecta_payout(result_payload: Any) -> tuple[str | None, int | None]:
+    """Backward-compatible first valid official trifecta payout."""
+    entries = parse_official_trifecta_payouts(result_payload)
+    return entries[0] if entries else (None, None)
 
 
 def is_valid_pre_deadline_sample(
