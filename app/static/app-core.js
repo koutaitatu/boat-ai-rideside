@@ -2060,7 +2060,7 @@ async function chooseAiHeads(){
       return [];
     }
     const ranks=(data.boat_ranking||[]).map((x,i)=>(i+1)+'位 '+x.boat+'号艇（'+x.score_percent+'点）').join(' / ');
-    status.textContent='AI選定：'+data.recommended_heads.join('・')+'号艇。評価順位：'+ranks+'。'+data.note+' 使用データ：成績 '+availableStats+'/6、全国連対率 '+(data.data_coverage?.national_entry_rates??'—')+'/6、当地 '+(data.data_coverage?.local_entry_rates??'—')+'/6、モーター '+(data.data_coverage?.motor_entry_rates??'—')+'/6、ボート '+(data.data_coverage?.boat_entry_rates??'—')+'/6、展示 '+(data.data_coverage?.exhibition??'—')+'/6、ST '+(data.data_coverage?.start_timing??'—')+'/6。';
+    status.textContent='AI選定：'+data.recommended_heads.join('・')+'号艇。評価順位：'+ranks+'。'+(data.confidence_shadow?.candidate?'【シャドー高信頼度候補】スコア差 '+data.confidence_shadow.gap.toFixed(3)+'（検証専用・購入条件には不使用）。':'シャドー判定：'+(data.confidence_shadow?.gap==null?'算出不可':'対象外（スコア差 '+data.confidence_shadow.gap.toFixed(3)+'）')+'。')+data.note+' 使用データ：成績 '+availableStats+'/6、全国連対率 '+(data.data_coverage?.national_entry_rates??'—')+'/6、当地 '+(data.data_coverage?.local_entry_rates??'—')+'/6、モーター '+(data.data_coverage?.motor_entry_rates??'—')+'/6、ボート '+(data.data_coverage?.boat_entry_rates??'—')+'/6、展示 '+(data.data_coverage?.exhibition??'—')+'/6、ST '+(data.data_coverage?.start_timing??'—')+'/6。';
     const scenario=data.scenario_probabilities,panel=document.getElementById('scenarioStatus');
     if(scenario&&panel){
       const group=(label,items)=>'<div style="margin-top:10px"><b>'+label+'</b>'+items.slice().sort((x,y)=>y.probability-x.probability).map(x=>'<p style="margin:6px 0">'+x.boat+'号艇：<b>'+x.probability+'%</b></p>').join('')+'</div>';
