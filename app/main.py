@@ -8142,7 +8142,7 @@ def fund_allocation_backtest_odds_diagnostics(
 @app.post("/api/history/course-shadow/compare/batch", status_code=202)
 async def start_course_shadow_compare_batch(
     background_tasks: BackgroundTasks,
-    start_date: str = Query(..., pattern=r"^\\d{8}$"),
+    start_date: str = Query(..., pattern=r"^\d{8}$"),
     end_date: str = Query(..., pattern=r"^\\d{8}$"),
 ):
     """Queue a bounded date range and run comparisons sequentially to limit DB load."""
@@ -8225,6 +8225,6 @@ small{color:#9fb0c6}
 <script>
 const b=document.getElementById('run'),s=document.getElementById('status');
 b.addEventListener('click',async()=>{b.disabled=true;b.textContent='登録中…';s.textContent='一括検証ジョブを登録しています。';
-try{const r=await fetch('/api/history/course-shadow/compare/batch?start_date=20261210&end_date=20261216',{method:'POST'});const j=await r.json();if(!r.ok)throw new Error(j.detail||('HTTP '+r.status));s.textContent=JSON.stringify(j,null,2)+'\\n\\n登録完了。処理はサーバー側で順番に進みます。';b.textContent='登録済み';}
+try{const r=await fetch('/api/history/course-shadow/compare/batch?start_date=20261210&end_date=20261216',{method:'POST'});const j=await r.json();if(!r.ok){const d=j.detail;throw new Error(typeof d==='string'?d:JSON.stringify(d??j));}s.textContent=JSON.stringify(j,null,2)+'\\n\\n登録完了。処理はサーバー側で順番に進みます。';b.textContent='登録済み';}
 catch(e){s.textContent='開始できませんでした：'+e.message;b.disabled=false;b.textContent='もう一度開始';}});
 </script></html>""")
