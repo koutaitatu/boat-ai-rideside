@@ -5698,6 +5698,16 @@ def scenario_evaluation_history(
             raise HTTPException(status_code=422, detail="日付はYYYYMMDD形式で指定してください。") from exc
     return provider.get_scenario_history(date, limit)
 
+@app.get("/api/predictions/saved/{race_date}/{venue}/{race_no}")
+def saved_race_prediction(race_date: str, venue: str, race_no: int):
+    """Read-only saved prediction lookup for the selected dashboard race."""
+    if not re.fullmatch(r"\\d{8}", str(race_date or "")):
+        raise HTTPException(status_code=422, detail="日付はYYYYMMDD形式で指定してください。")
+    if not venue.isdigit() or int(venue) not in range(1, 25) or race_no not in range(1, 13):
+        raise HTTPException(status_code=422, detail="競艇場またはレース番号が正しくありません。")
+    return provider.get_saved_race_prediction(race_date, venue, race_no)
+
+
 @app.get("/api/verification/ai-duel")
 def ai_duel_performance():
     return provider.get_ai_duel_performance()
