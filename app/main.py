@@ -1890,7 +1890,7 @@ def preview_notification_performance(response: Response, date: str | None = Quer
         total = len(evaluated)
         return {"hits": hits, "races": total,
                 "hit_rate": round(hits / total * 100, 1) if total else None}
-    return {
+    payload = {
         "notification_events": len(rows),
         "evaluated_events": len(evaluated),
         "awaiting_results": len(pending),
@@ -1899,7 +1899,15 @@ def preview_notification_performance(response: Response, date: str | None = Quer
         "events": evaluated[:100],
         "pending": pending[:100],
         "note": "通知履歴を確定結果と照合した集計です。未確定レースは的中率に含めません。",
+        "report_version": "unicode-escaped-v1",
     }
+    # Escape non-ASCII characters so intermediaries cannot mis-decode Japanese text.
+    return Response(
+        content=json.dumps(payload, ensure_ascii=True),
+        media_type="application/json",
+        headers={"Cache-Control": "no-store, no-cache, must-revalidate, max-age=0",
+                 "X-Krestiva-Report-Version": "unicode-escaped-v1"},
+    )
 
 
 def _get_daily_auto_prediction_counts(race_date: str):
