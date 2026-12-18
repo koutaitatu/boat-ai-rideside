@@ -1356,7 +1356,7 @@ async def _check_apify_free_budget(force: bool = False):
                 _APIFY_BUDGET_STATUS["notified"] = True
                 await _send_web_push_notification({
                     "title": "KRESTIVA AI：Apify無料枠の安全上限",
-                    "body": f"Apify利用額が\${usage:.2f}に達したため、自動取得を停止しました。追加課金を避けるため再開していません。",
+                    "body": f"Apify利用額が${usage:.2f}に達したため、自動取得を停止しました。追加課金を避けるため再開していません。",
                     "tag": "krestiva-apify-free-budget-stop",
                     "url": "/",
                 })
