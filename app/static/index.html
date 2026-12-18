@@ -3435,6 +3435,97 @@ body.kr-mode-detail #krDisplayModeNote{color:#f4d58b}
 <path d="M500 250 Q610 208 735 211 L900 235 L955 256 L913 278 Q790 304 655 292 L540 275 Z" fill="url(#silver)" stroke="#fff" stroke-width="5"/><path d="M538 251 Q680 222 850 247" fill="none" stroke="#fff" stroke-width="4"/><path d="M545 276 Q730 314 914 279" fill="none" stroke="#71859d" stroke-width="3"/><path d="M612 287 Q485 330 365 316 M642 300 Q530 355 410 348 M700 305 Q590 371 495 366" fill="none" stroke="url(#water)" stroke-width="9" stroke-linecap="round"/><path d="M575 227 Q540 200 520 219 M558 244 Q523 228 500 243" fill="none" stroke="#f6fbff" stroke-width="5" stroke-linecap="round"/><g fill="#fff"><circle cx="523" cy="198" r="4"/><circle cx="500" cy="214" r="3"/><circle cx="482" cy="235" r="2.5"/><circle cx="545" cy="205" r="2"/></g><path d="M90 385 H910" stroke="#b58a47" stroke-width="2" opacity=".65"/><text x="500" y="435" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-size="76" font-weight="bold" letter-spacing="8" fill="url(#gold)">KRESTIVA <tspan fill="#e7edf7">AI</tspan></text></svg></div><p class="muted">全国24場・全12R対応 / ボートレース予想支援</p><details class="brand-data-details"><summary>データについて</summary><div class="brand-data-body"><div class="status">当日データは非公式APIから取得します。更新遅延・欠損があるため、必ず公式情報と照合してください。</div><p class="muted">データ提供：<a href="https://boatraceopenapi.github.io/" target="_blank" rel="noopener">Boatrace Open API（非公式）</a></p><p class="muted">当地勝率・ボート2連率も出走表から取得。選手個人のコース別成績は別途取得が必要です。</p></div></details></div>
 <div class="settings-entry"><button type="button" class="home-shortcut" onclick="switchMainTab('home')" aria-label="ホームへ戻る">⌂ ホーム</button><button type="button" onclick="switchMainTab('settings')" aria-label="設定を開く">⚙ 設定</button><a href="/admin" style="display:inline-block;text-decoration:none;background:#172b40;color:#fff;border-radius:9px;padding:12px 14px;font-size:15px;font-weight:600">🔐 管理者</a></div>
 
+<section class="card kr-race-hub" data-panel="race" id="krestivaRaceHub">
+ <div class="kr-race-hub-head"><div><p class="kr-eyebrow">RACE SELECT / 24 VENUES</p><h2>レース選択｜全国24場・全レース</h2><p>開催状況を確認して、競艇場とレースを選択します。</p></div><div class="kr-race-date"><label for="krRaceDateMirror">開催日</label><input id="krRaceDateMirror" type="date" onchange="syncKrestivaRaceDate(this.value)"></div></div>
+ <div class="kr-race-summary"><div><small>全国競艇場</small><strong>24場</strong></div><div><small>対象レース</small><strong>最大288R</strong></div><div><small>開催中</small><strong id="krRaceActiveCount">確認中</strong></div><div><small>開催情報</small><strong id="krRaceStatusLabel">取得中</strong></div></div>
+ <div class="kr-race-tools"><button type="button" class="active" data-kr-race-filter="all" onclick="setKrestivaRaceFilter('all')">全24場</button><button type="button" data-kr-race-filter="active" onclick="setKrestivaRaceFilter('active')">開催中</button><button type="button" data-kr-race-filter="finished" onclick="setKrestivaRaceFilter('finished')">終了</button><button type="button" onclick="openVenuePicker()">詳細検索</button></div>
+ <p id="krRaceHubStatus" class="kr-race-hub-status" role="status">開催状況を取得しています…</p>
+ <div class="kr-race-picker-layout">
+  <div class="kr-race-venues-column">
+   <div class="kr-race-venue-grid" id="krRaceVenueGrid"><div class="kr-race-empty">全国24場の開催情報を読み込んでいます…</div></div>
+  </div>
+  <div class="kr-race-detail-column">
+   <div class="kr-race-selected"><div><small>選択中の競艇場</small><strong id="krRaceSelectedVenue">—</strong></div><button type="button" onclick="openVenuePicker()">開催場を詳しく選ぶ</button></div>
+   <div class="kr-race-quick-races">
+    <div class="kr-race-quick-head"><strong>レースを選択</strong><span>1R〜12R</span></div>
+    <div class="kr-race-quick-grid">
+     <button type="button" class="kr-race-quick-tab active" data-kr-quick-race="1" onclick="document.querySelectorAll('[data-kr-quick-race]').forEach(b=>b.classList.toggle('active',b===this));selectRaceAndLoad(1,'boats')">1R</button>
+     <button type="button" class="kr-race-quick-tab" data-kr-quick-race="2" onclick="document.querySelectorAll('[data-kr-quick-race]').forEach(b=>b.classList.toggle('active',b===this));selectRaceAndLoad(2,'boats')">2R</button>
+     <button type="button" class="kr-race-quick-tab" data-kr-quick-race="3" onclick="document.querySelectorAll('[data-kr-quick-race]').forEach(b=>b.classList.toggle('active',b===this));selectRaceAndLoad(3,'boats')">3R</button>
+     <button type="button" class="kr-race-quick-tab" data-kr-quick-race="4" onclick="document.querySelectorAll('[data-kr-quick-race]').forEach(b=>b.classList.toggle('active',b===this));selectRaceAndLoad(4,'boats')">4R</button>
+     <button type="button" class="kr-race-quick-tab" data-kr-quick-race="5" onclick="document.querySelectorAll('[data-kr-quick-race]').forEach(b=>b.classList.toggle('active',b===this));selectRaceAndLoad(5,'boats')">5R</button>
+     <button type="button" class="kr-race-quick-tab" data-kr-quick-race="6" onclick="document.querySelectorAll('[data-kr-quick-race]').forEach(b=>b.classList.toggle('active',b===this));selectRaceAndLoad(6,'boats')">6R</button>
+     <button type="button" class="kr-race-quick-tab" data-kr-quick-race="7" onclick="document.querySelectorAll('[data-kr-quick-race]').forEach(b=>b.classList.toggle('active',b===this));selectRaceAndLoad(7,'boats')">7R</button>
+     <button type="button" class="kr-race-quick-tab" data-kr-quick-race="8" onclick="document.querySelectorAll('[data-kr-quick-race]').forEach(b=>b.classList.toggle('active',b===this));selectRaceAndLoad(8,'boats')">8R</button>
+     <button type="button" class="kr-race-quick-tab" data-kr-quick-race="9" onclick="document.querySelectorAll('[data-kr-quick-race]').forEach(b=>b.classList.toggle('active',b===this));selectRaceAndLoad(9,'boats')">9R</button>
+     <button type="button" class="kr-race-quick-tab" data-kr-quick-race="10" onclick="document.querySelectorAll('[data-kr-quick-race]').forEach(b=>b.classList.toggle('active',b===this));selectRaceAndLoad(10,'boats')">10R</button>
+     <button type="button" class="kr-race-quick-tab" data-kr-quick-race="11" onclick="document.querySelectorAll('[data-kr-quick-race]').forEach(b=>b.classList.toggle('active',b===this));selectRaceAndLoad(11,'boats')">11R</button>
+     <button type="button" class="kr-race-quick-tab" data-kr-quick-race="12" onclick="document.querySelectorAll('[data-kr-quick-race]').forEach(b=>b.classList.toggle('active',b===this));selectRaceAndLoad(12,'boats')">12R</button>
+    </div>
+    <p class="kr-race-quick-note">競艇場を選ぶと、その場のレース情報に切り替わります。</p>
+   </div>
+   <div class="kr-race-quick-links"><button type="button" onclick="switchMainTab('odds')">オッズを見る</button><button type="button" onclick="switchMainTab('ai')">AI予想へ</button><button type="button" onclick="switchMainTab('funds')">資金配分へ</button></div>
+  </div>
+ </div>
+</section>
+<style id="krestiva-race-hub-v1">
+.kr-race-hub{padding:16px!important}
+.kr-race-hub-head{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap}
+.kr-race-hub-head h2{font-size:clamp(20px,4vw,27px)!important;margin:0 0 5px!important}
+.kr-race-hub-head p{margin:0;font-size:13px}
+.kr-eyebrow{font-size:10px!important;font-weight:900;letter-spacing:.16em;color:#8fc5ed!important;margin:0 0 6px}
+.kr-race-date{width:min(100%,220px)}.kr-race-date label{font-size:12px}.kr-race-date input{width:100%;padding:11px}
+.kr-race-summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;margin:14px 0}
+.kr-race-summary>div{min-width:0;padding:10px;border:1px solid #2c5576;border-radius:11px;background:linear-gradient(145deg,#173653,#102941)}
+.kr-race-summary small{display:block;color:#a9c3d9;font-size:10px}.kr-race-summary strong{display:block;color:#f3f8ff;font-size:19px;margin-top:3px;overflow-wrap:anywhere}
+.kr-race-tools{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:10px 0}
+.kr-race-tools button{padding:9px 4px!important;font-size:12px!important;background:#122b43!important;border:1px solid #345a78!important;color:#d8eaff!important}
+.kr-race-tools button.active{background:#086ed9!important;border-color:#39bfff!important;color:white!important}
+.kr-race-hub-status{font-size:12px;color:#a9c1d7!important;line-height:1.5;margin:8px 0}
+.kr-race-venue-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.kr-race-venue{min-width:0;min-height:88px;text-align:left!important;padding:10px 8px!important;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:5px;background:linear-gradient(155deg,#183752,#10263b)!important;border:1px solid #315a79!important;color:#f0f6ff!important;position:relative}
+.kr-race-venue.selected{border:2px solid #48baff!important;background:linear-gradient(155deg,#1d4a75,#15324f)!important}
+.kr-race-venue.is-open{border-color:#1b9a78!important}
+.kr-race-venue .kr-v-name{font-size:14px;font-weight:900;line-height:1.25}
+.kr-race-venue .kr-v-status{font-size:10px;color:#c5d7e8;background:#263f57;padding:3px 7px;border-radius:99px}
+.kr-race-venue.is-open .kr-v-status{background:#126b53;color:#d9fff0}
+.kr-race-venue .kr-v-detail{font-size:10px;color:#a9bfd4}
+.kr-race-empty{grid-column:1/-1;padding:18px;text-align:center;color:#9fb7ce;border:1px dashed #365a78;border-radius:10px}
+.kr-race-selected{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:12px;padding:12px;border:1px solid #315a79;border-radius:11px;background:#0b2035}
+.kr-race-selected small{display:block;color:#a9bfd4;font-size:11px}.kr-race-selected strong{color:#f2f7ff}
+.kr-race-selected button{background:#096ed8!important;border:1px solid #48baff!important}
+@media(max-width:650px){.kr-race-summary{grid-template-columns:repeat(2,minmax(0,1fr))}.kr-race-venue-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}.kr-race-venue{min-height:82px;padding:8px 6px!important}.kr-race-venue .kr-v-name{font-size:13px}}
+@media(max-width:360px){.kr-race-venue-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* KRESTIVA staging redesign: visible race selector, venue grid and quick race navigation. */
+.kr-race-hub{border:1px solid #9a7a3b!important;background:linear-gradient(155deg,#112b43 0%,#091b2d 100%)!important;box-shadow:0 14px 36px rgba(0,0,0,.22)}
+.kr-race-hub-head{padding-bottom:13px;border-bottom:1px solid rgba(201,166,91,.35)}
+.kr-race-hub-head h2{color:#f6e5b5!important}
+.kr-race-hub .kr-eyebrow{color:#d9b96c!important}
+.kr-race-picker-layout{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(245px,.75fr);gap:14px;align-items:start;margin-top:12px}
+.kr-race-venues-column,.kr-race-detail-column{min-width:0}
+.kr-race-venue-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
+.kr-race-venue{border-color:#665632!important;background:linear-gradient(155deg,#193650,#10243a)!important}
+.kr-race-venue.selected{border:2px solid #e2bd69!important;background:linear-gradient(155deg,#35506a,#1a344d)!important;box-shadow:0 0 0 2px rgba(226,189,105,.12)}
+.kr-race-venue.is-open{border-color:#37866f!important}
+.kr-race-venue .kr-v-name{color:#fff3d1}
+.kr-race-venue .kr-v-status{background:#33465b;color:#f0dfb7}
+.kr-race-quick-races{margin-top:12px;padding:13px;border:1px solid #806a3e;border-radius:13px;background:linear-gradient(145deg,#152e46,#0d2033)}
+.kr-race-quick-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;color:#f6e5b5}
+.kr-race-quick-head span{font-size:12px;color:#c4b17e}
+.kr-race-quick-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+.kr-race-quick-tab{min-height:44px;padding:9px 4px!important;border:1px solid #806a3e!important;background:#182f46!important;color:#f5e7c6!important}
+.kr-race-quick-tab.active{background:linear-gradient(135deg,#caa45a,#9b7839)!important;color:#101f30!important;border-color:#f0d58f!important}
+.kr-race-quick-note{font-size:11px;line-height:1.5;color:#a9bfd4;margin:10px 0 0}
+.kr-race-quick-links{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:9px}
+.kr-race-quick-links button{padding:10px 4px!important;font-size:11px!important;background:#132b42!important;border:1px solid #526d84!important;color:#e6edf5!important}
+.kr-race-selected{margin-top:0;background:#0b2035;border-color:#806a3e}
+.kr-race-selected strong{color:#f6e5b5}
+.kr-race-selected button{background:#a88648!important;border-color:#e2bd69!important;color:#101f30!important}
+@media(max-width:700px){.kr-race-picker-layout{grid-template-columns:1fr}.kr-race-venue-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}.kr-race-venue{min-height:82px;padding:8px 6px!important}.kr-race-detail-column{display:grid;grid-template-columns:1fr;gap:0}}
+@media(max-width:380px){.kr-race-venue-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+</style>
 
 <section class="card kr-after-panel" data-panel="afterRace" id="krestivaAfterRacePanel" hidden>
  <div class="kr-panel-head"><div><p class="kr-eyebrow">DAILY REVIEW / AI IMPROVEMENT</p><h2>終了後・AI改善</h2><p>保存済みデータを読み取り、結果照合・AI精度・展開評価・実購入成績を分けて確認します。</p></div>
@@ -3777,43 +3868,7 @@ body.kr-mode-detail #krDisplayModeNote{color:#f4d58b}
 </div>
 
 
-<section class="card kr-race-hub" data-panel="race" id="krestivaRaceHub">
- <div class="kr-race-hub-head"><div><p class="kr-eyebrow">RACE SELECT / 24 VENUES</p><h2>レース選択｜全国24場・全レース</h2><p>開催状況を確認して、競艇場とレースを選択します。</p></div><div class="kr-race-date"><label for="krRaceDateMirror">開催日</label><input id="krRaceDateMirror" type="date" onchange="syncKrestivaRaceDate(this.value)"></div></div>
- <div class="kr-race-summary"><div><small>全国競艇場</small><strong>24場</strong></div><div><small>対象レース</small><strong>最大288R</strong></div><div><small>開催中</small><strong id="krRaceActiveCount">確認中</strong></div><div><small>開催情報</small><strong id="krRaceStatusLabel">取得中</strong></div></div>
- <div class="kr-race-tools"><button type="button" class="active" data-kr-race-filter="all" onclick="setKrestivaRaceFilter('all')">全24場</button><button type="button" data-kr-race-filter="active" onclick="setKrestivaRaceFilter('active')">開催中</button><button type="button" data-kr-race-filter="finished" onclick="setKrestivaRaceFilter('finished')">終了</button><button type="button" onclick="openVenuePicker()">詳細検索</button></div>
- <p id="krRaceHubStatus" class="kr-race-hub-status" role="status">開催状況を取得しています…</p>
- <div class="kr-race-venue-grid" id="krRaceVenueGrid"><div class="kr-race-empty">全国24場の開催情報を読み込んでいます…</div></div>
- <div class="kr-race-selected"><div><small>選択中の競艇場</small><strong id="krRaceSelectedVenue">—</strong></div><button type="button" onclick="openVenuePicker()">開催場を詳しく選ぶ</button></div>
-</section>
-<style id="krestiva-race-hub-v1">
-.kr-race-hub{padding:16px!important}
-.kr-race-hub-head{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap}
-.kr-race-hub-head h2{font-size:clamp(20px,4vw,27px)!important;margin:0 0 5px!important}
-.kr-race-hub-head p{margin:0;font-size:13px}
-.kr-eyebrow{font-size:10px!important;font-weight:900;letter-spacing:.16em;color:#8fc5ed!important;margin:0 0 6px}
-.kr-race-date{width:min(100%,220px)}.kr-race-date label{font-size:12px}.kr-race-date input{width:100%;padding:11px}
-.kr-race-summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;margin:14px 0}
-.kr-race-summary>div{min-width:0;padding:10px;border:1px solid #2c5576;border-radius:11px;background:linear-gradient(145deg,#173653,#102941)}
-.kr-race-summary small{display:block;color:#a9c3d9;font-size:10px}.kr-race-summary strong{display:block;color:#f3f8ff;font-size:19px;margin-top:3px;overflow-wrap:anywhere}
-.kr-race-tools{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:10px 0}
-.kr-race-tools button{padding:9px 4px!important;font-size:12px!important;background:#122b43!important;border:1px solid #345a78!important;color:#d8eaff!important}
-.kr-race-tools button.active{background:#086ed9!important;border-color:#39bfff!important;color:white!important}
-.kr-race-hub-status{font-size:12px;color:#a9c1d7!important;line-height:1.5;margin:8px 0}
-.kr-race-venue-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
-.kr-race-venue{min-width:0;min-height:88px;text-align:left!important;padding:10px 8px!important;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:5px;background:linear-gradient(155deg,#183752,#10263b)!important;border:1px solid #315a79!important;color:#f0f6ff!important;position:relative}
-.kr-race-venue.selected{border:2px solid #48baff!important;background:linear-gradient(155deg,#1d4a75,#15324f)!important}
-.kr-race-venue.is-open{border-color:#1b9a78!important}
-.kr-race-venue .kr-v-name{font-size:14px;font-weight:900;line-height:1.25}
-.kr-race-venue .kr-v-status{font-size:10px;color:#c5d7e8;background:#263f57;padding:3px 7px;border-radius:99px}
-.kr-race-venue.is-open .kr-v-status{background:#126b53;color:#d9fff0}
-.kr-race-venue .kr-v-detail{font-size:10px;color:#a9bfd4}
-.kr-race-empty{grid-column:1/-1;padding:18px;text-align:center;color:#9fb7ce;border:1px dashed #365a78;border-radius:10px}
-.kr-race-selected{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:12px;padding:12px;border:1px solid #315a79;border-radius:11px;background:#0b2035}
-.kr-race-selected small{display:block;color:#a9bfd4;font-size:11px}.kr-race-selected strong{color:#f2f7ff}
-.kr-race-selected button{background:#096ed8!important;border:1px solid #48baff!important}
-@media(max-width:650px){.kr-race-summary{grid-template-columns:repeat(2,minmax(0,1fr))}.kr-race-venue-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}.kr-race-venue{min-height:82px;padding:8px 6px!important}.kr-race-venue .kr-v-name{font-size:13px}}
-@media(max-width:360px){.kr-race-venue-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
-</style>
+
 <div id="auditQuickNav" style="position:relative;top:auto;z-index:1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;padding:9px;margin:10px 0;background:#10233b;border:1px solid #45617f;border-radius:12px;">
  <button type="button" onclick="document.getElementById('officialKBacktestPanel')?.scrollIntoView({behavior:'smooth',block:'start'})" style="min-width:0;padding:10px 4px;font-size:12px;line-height:1.3">① K・RIDE SIDE</button>
  <button type="button" onclick="document.getElementById('headConfidencePanel')?.scrollIntoView({behavior:'smooth',block:'start'})" style="min-width:0;padding:10px 4px;font-size:12px;line-height:1.3">② 頭候補</button>
@@ -4083,7 +4138,7 @@ function toggleCourseShadowScreenshotMode(){
   }catch(error){console.error('URL handoff bootstrap failed',error);}
 })();
 </script>
-<script src="/static/app-core.js?v=53"></script><script>
+<script src="/static/app-core.js?v=54"></script><script>
 (function(){
  let completedKey='';
  let activeKey='';
