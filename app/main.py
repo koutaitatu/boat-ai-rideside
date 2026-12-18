@@ -1308,6 +1308,7 @@ _APIFY_BUDGET_STATUS = {
     "last_checked_at": None, "last_error": None, "notified": False,
 }
 _APIFY_BUDGET_CHECK_LOCK = asyncio.Lock()
+_APIFY_ACTOR_RUN_LOCK = asyncio.Lock()
 _APIFY_BUDGET_LAST_CHECK_MONOTONIC = 0.0
 
 async def _check_apify_free_budget(force: bool = False):
@@ -1376,7 +1377,6 @@ async def get_apify_budget_status():
 
 async def _fetch_apify_full_trifecta_odds(race_date: str, venue_no: int, race_no: int):
     """Fetch and strictly validate one full 120-combination market from the configured Apify Actor."""
-    await _check_apify_free_budget()
     api_token = os.getenv("APIFY_API_TOKEN", "").strip()
     # Canonical Actor ID for the configured Japan Boat Racing Data actor.
     actor_id = "jpopendata~japan-boatrace"
@@ -1391,13 +1391,17 @@ async def _fetch_apify_full_trifecta_odds(race_date: str, venue_no: int, race_no
     try:
         import httpx
         async with httpx.AsyncClient(timeout=httpx.Timeout(240.0, connect=20.0), follow_redirects=True) as client:
-            apify_response = await client.post(
-                f"https://api.apify.com/v2/acts/{actor_id}/run-sync-get-dataset-items",
-                params={"maxTotalChargeUsd": "0.01"},
-                headers={"Authorization": f"Bearer {api_token}", "Accept": "application/json"},
-                json=actor_input,
-            )
-            apify_response.raise_for_status()
+            # Serialize the full paid Actor run and refresh account usage immediately before each run.
+            # This prevents parallel requests in this process from spending against one stale snapshot.
+            async with _APIFY_ACTOR_RUN_LOCK:
+                await _check_apify_free_budget(force=True)
+                apify_response = await client.post(
+                    f"https://api.apify.com/v2/acts/{actor_id}/run-sync-get-dataset-items",
+                    params={"maxTotalChargeUsd": "0.01"},
+                    headers={"Authorization": f"Bearer {api_token}", "Accept": "application/json"},
+                    json=actor_input,
+                )
+                apify_response.raise_for_status()
             apify_stage = "parse_dataset"
             dataset = apify_response.json()
     except httpx.HTTPStatusError as exc:
