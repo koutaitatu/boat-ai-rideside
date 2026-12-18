@@ -5640,29 +5640,7 @@ html body .wrap .main-tabs .main-tab{
  padding:9px 13px!important;white-space:nowrap!important;overflow:visible!important;
  font-size:12px!important;line-height:1.2!important;
 }
-html body .wrap #krestivaRaceHub .kr-race-main-layout{
- display:grid!important;grid-template-columns:minmax(0,1fr)!important;
- grid-template-areas:"detail" "venues"!important;gap:12px!important;
- visibility:visible!important;opacity:1!important;
-}
-html body .wrap #krestivaRaceHub #krRaceDetailCard{
- display:block!important;visibility:visible!important;opacity:1!important;
- position:relative!important;grid-area:detail!important;order:0!important;
- width:100%!important;min-height:120px!important;margin:0!important;
-}
-html body .wrap #krestivaRaceHub .kr-race-venues-section{
- display:block!important;visibility:visible!important;grid-area:venues!important;
- order:1!important;width:100%!important;
-}
-html body .wrap #krestivaRaceHub .kr-race-venue-grid{
- display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;
-}
-@media(min-width:900px){
- html body .wrap #krestivaRaceHub .kr-race-main-layout{
-  grid-template-columns:minmax(0,1.05fr) minmax(0,1fr)!important;
-  grid-template-areas:"venues detail"!important;
- }
-}
+/* Race hub layout is defined once in #krestiva-layout-order-correction below. */
 </style>
 <script id="krestiva-race-detail-autoload">
 (function(){
