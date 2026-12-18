@@ -36,6 +36,9 @@ def is_pre_deadline_capture(captured_at, payload):
     deadline = _parse_datetime(payload.get("scheduled_deadline"))
     if captured is None or deadline is None:
         return False
+    # Naive timestamps have no reliable timezone context; do not infer one.
+    if captured.utcoffset() is None or deadline.utcoffset() is None:
+        return False
     try:
         return captured <= deadline
     except TypeError:
