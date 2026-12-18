@@ -5733,6 +5733,20 @@ def saved_race_prediction(race_date: str, venue: str, race_no: int):
     return provider.get_saved_race_prediction(race_date, venue, race_no)
 
 
+@app.get("/api/predictions/venue-status/{race_date}/{venue}")
+def venue_prediction_status(race_date: str, venue: str):
+    """Return saved AI prediction and evaluated-race coverage for a boat-racing venue."""
+    if not re.fullmatch(r"\d{8}", str(race_date or "")):
+        raise HTTPException(status_code=422, detail="日付はYYYYMMDD形式で指定してください。")
+    try:
+        datetime.strptime(race_date, "%Y%m%d")
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail="実在する日付を指定してください。") from exc
+    if not venue.isdigit() or int(venue) not in range(1, 25):
+        raise HTTPException(status_code=422, detail="競艇場コードは1〜24で指定してください。")
+    return provider.get_venue_prediction_status(race_date, venue)
+
+
 @app.get("/api/verification/ai-duel")
 def ai_duel_performance():
     return provider.get_ai_duel_performance()

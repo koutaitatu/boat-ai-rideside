@@ -2103,6 +2103,51 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                            race_date, venue_code, race_no, type(exc).__name__)
             return {"available": False, "reason": "read_error"}
 
+    def get_venue_prediction_status(self, race_date: str, venue_code: str):
+        """Return saved AI prediction and evaluated race numbers for one boat-racing venue."""
+        if not self._db_available:
+            return {"available": False, "reason": "database_unavailable", "saved_races": [], "evaluated_races": []}
+        if not re.fullmatch(r"\d{8}", str(race_date or "")):
+            return {"available": False, "reason": "invalid_date", "saved_races": [], "evaluated_races": []}
+        try:
+            venue = str(venue_code).strip()
+            if not venue.isdigit() or int(venue) not in range(1, 25):
+                return {"available": False, "reason": "invalid_venue", "saved_races": [], "evaluated_races": []}
+            venue_forms = sorted({venue, venue.zfill(2)})
+            with self._db_connect() as db:
+                prediction_rows = db.execute(
+                    """SELECT race_no, prediction_source, heads_json, ranking_json
+                       FROM race_predictions
+                       WHERE race_date IN (?, ?) AND TRIM(CAST(venue_code AS TEXT)) IN (?, ?)
+                       ORDER BY race_no""",
+                    (str(race_date), f"{race_date[:4]}-{race_date[4:6]}-{race_date[6:8]}", venue_forms[0], venue_forms[-1]),
+                ).fetchall()
+                evaluation_rows = db.execute(
+                    """SELECT race_no FROM race_evaluations
+                       WHERE race_date IN (?, ?) AND TRIM(CAST(venue_code AS TEXT)) IN (?, ?)
+                       ORDER BY race_no""",
+                    (str(race_date), f"{race_date[:4]}-{race_date[4:6]}-{race_date[6:8]}", venue_forms[0], venue_forms[-1]),
+                ).fetchall()
+            saved = []
+            for row in prediction_rows:
+                try:
+                    heads = json.loads(row[2] or "[]")
+                    ranking = json.loads(row[3] or "[]")
+                except (TypeError, ValueError, json.JSONDecodeError):
+                    heads, ranking = [], []
+                saved.append({
+                    "race_no": int(row[0]), "prediction_source": str(row[1] or "legacy"),
+                    "heads": heads if isinstance(heads, list) else [],
+                    "boat_ranking": ranking if isinstance(ranking, list) else [],
+                })
+            evaluated = sorted({int(row[0]) for row in evaluation_rows if row[0] is not None})
+            return {"available": True, "date": str(race_date), "venue": int(venue),
+                    "saved_count": len(saved), "evaluated_count": len(evaluated),
+                    "saved_races": saved, "evaluated_races": evaluated}
+        except Exception as exc:
+            logger.warning("VENUE_PREDICTION_STATUS_READ_FAILED date=%s venue=%s error=%s", race_date, venue_code, type(exc).__name__)
+            return {"available": False, "reason": "read_error", "saved_races": [], "evaluated_races": []}
+
     def save_race_prediction(self, race, ranking, scenarios, heads=None, combined_odds=None, stake_tier=None, feature_evidence=None, prediction_source="manual"):
         if not self._db_available:
             return False
