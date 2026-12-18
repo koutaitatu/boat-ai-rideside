@@ -4191,6 +4191,7 @@ body{padding-bottom:calc(94px + env(safe-area-inset-bottom,0px))!important}
 <p class="muted">AIは6艇の暫定スコアを比較し、指定した数の上位艇を提案します。手動モードでは自由に選択できます。</p>
 <div class="grid" id="heads"></div>
 <p class="muted" id="headStatus">手動選択モードです。最新データを更新後、自分で頭候補を選んでください。</p>
+<div id="confidenceShadowStatus" class="card" role="status" aria-live="polite" style="display:none;margin-top:10px;border:1px solid #35c6d8;background:#10283b;color:#eaf8ff"><strong>シャドー高信頼度判定（検証専用）</strong><p id="confidenceShadowMessage" style="margin:6px 0 0">AI自動選定後に判定を表示します。</p></div>
 <div id="scenarioStatus" class="card" style="margin-top:12px;background:#f7f9fc"><strong>展開確率（AI参考推定）</strong><p class="muted">AI自動選定を実行すると、1号艇の逃げと2〜6号艇のまくりシナリオを表示します。</p></div>
 </div>
 <div class="card" id="racerPhotoSection" data-panel="ai"><h2>出走表・選手データ</h2><p class="muted">出走選手の写真・勝率・モーター・展示データ</p><div id="racerPhotoGrid" class="racer-photo-grid"><p class="muted">出走表を取得すると6艇を一覧表示します。</p></div></div>
