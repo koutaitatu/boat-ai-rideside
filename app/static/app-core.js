@@ -266,39 +266,105 @@ async function loadKrestivaVenueDetail(){
  const dateNode=document.getElementById('krRaceInfoDate'),gradeNode=document.getElementById('krRaceInfoGrade');
  const waterNode=document.getElementById('krRaceInfoWater'),windNode=document.getElementById('krRaceInfoWind');
  const title=document.getElementById('krRaceListTitle');
+ const dateText=date.length===8?date.slice(0,4)+'年'+Number(date.slice(4,6))+'月'+Number(date.slice(6,8))+'日':date;
  if(status)status.textContent='レース情報を取得中…';
  if(title)title.textContent='レース一覧（'+name+'）';
- if(dateNode)dateNode.textContent=date;
+ if(dateNode)dateNode.textContent=dateText;
  const info=venueInfo(venue);
  if(gradeNode)gradeNode.textContent=info?.grade||'公式情報待ち';
  if(waterNode)waterNode.textContent=info?.status||'開催状況確認中';
  if(windNode)windNode.textContent=info?.current_deadline?'次の締切 '+info.current_deadline:'締切情報は未取得';
- if(rows)rows.innerHTML='<tr><td colspan="6">レース一覧を読み込んでいます…</td></tr>';
+ if(rows)rows.innerHTML='<tr><td colspan="5">レース一覧を読み込んでいます…</td></tr>';
  const cacheKey=venue+':'+date;
  try{
   let data=krestivaVenueDetailCache[cacheKey];
-  if(!data||Date.now()-data.savedAt>300000){
+  if(!data||Date.now()-data.savedAt>180000){
    const response=await fetch('/api/venue/'+encodeURIComponent(venue)+'/races/today?date='+date,{cache:'no-store'});
    if(!response.ok)throw new Error('HTTP '+response.status);
    data=await response.json();data.savedAt=Date.now();krestivaVenueDetailCache[cacheKey]=data;
   }
   if(venue!==String(document.getElementById('venue')?.value||'')||date!==selectedRaceDate())return;
   const races=Array.isArray(data.races)?data.races:[];
-  if(!races.length){if(rows)rows.innerHTML='<tr><td colspan="6">この日付の出走表はまだ公開されていません。</td></tr>';if(status)status.textContent='開催情報は取得できました。出走表は公開待ちです。';return;}
+  const liveCount=document.getElementById('krRaceLiveCount');
+  if(liveCount)liveCount.textContent=races.length+'R';
+  const aiCount=document.getElementById('krRaceAiCount');
+  if(aiCount)aiCount.textContent='取得中…';
+  if(!races.length){
+   if(rows)rows.innerHTML='<tr><td colspan="5">この日付の出走表はまだ公開されていません。</td></tr>';
+   if(status)status.textContent=data.warning||'この競艇場の出走表は公開待ちです。';
+   if(aiCount)aiCount.textContent='0R';
+   return;
+  }
   if(rows)rows.innerHTML='';
-  races.sort((a,b)=>Number(a.race_no)-Number(b.race_no)).forEach(r=>{
-   const tr=document.createElement('tr');const raceNo=Number(r.race_no)||1;
-   const selectedRace=Number(document.getElementById('race')?.value||1)===raceNo;if(selectedRace)tr.classList.add('selected');
-   const deadline=String(r.closed_at||'').slice(11,16)||'—';
-   const cells=[raceNo+'R',deadline,'—','—',r.status||'出走表あり','›'];
-   cells.forEach((value,index)=>{const td=document.createElement('td');if(index===2){const badge=document.createElement('span');badge.className='ai-grade';badge.textContent='未';td.append(badge)}else if(index===3){const span=document.createElement('span');span.className='interest';span.textContent='☆☆☆';td.append(span)}else td.textContent=String(value);tr.append(td)});
-   tr.addEventListener('click',()=>{selectRace(raceNo);persistSelectedRaceState();document.querySelectorAll('#krRaceDetailRows tr').forEach(x=>x.classList.remove('selected'));tr.classList.add('selected');});
-   rows.append(tr);
+  const sorted=races.slice().sort((x,y)=>Number(x.race_no)-Number(y.race_no));
+  const rowByRace=new Map();
+  sorted.forEach(r=>{
+   const tr=document.createElement('tr'),raceNo=Number(r.race_no)||1;
+   if(Number(document.getElementById('race')?.value||1)===raceNo)tr.classList.add('selected');
+   const rawClose=String(r.closed_at||'');
+   const timeMatch=rawClose.match(/(?:T|^|\s)(\d{1,2}:\d{2})/);
+   const deadline=timeMatch?timeMatch[1].padStart(5,'0'):'—';
+   const statusLabel=r.has_result?'結果確定':(r.status||'開催状況確認中');
+   const cells=[raceNo+'R',deadline,'—','—',statusLabel];
+   cells.forEach((value,index)=>{
+    const td=document.createElement('td');
+    if(index===2){const badge=document.createElement('span');badge.className='ai-grade ai-pending';badge.textContent='未';td.append(badge)}
+    else if(index===3){const span=document.createElement('span');span.className='interest';span.textContent='—';td.append(span)}
+    else td.textContent=String(value);
+    tr.append(td);
+   });
+   tr.addEventListener('click',()=>{
+    selectRace(raceNo);persistSelectedRaceState();
+    document.querySelectorAll('#krRaceDetailRows tr').forEach(x=>x.classList.remove('selected'));
+    tr.classList.add('selected');
+   });
+   rows?.append(tr);rowByRace.set(raceNo,tr);
   });
-  if(status)status.textContent=name+'の出走表 '+races.length+'レースを取得しました。AI評価・注目度は予想生成後に表示します。';
+  if(status)status.textContent=name+'の出走表 '+sorted.length+'レースを取得しました。AI予想データを照合しています。';
+  // Read the saved BOATERS AI snapshot for each race. Missing snapshots stay "未".
+  let received=0,checked=0;
+  const queue=sorted.slice();
+  const worker=async()=>{
+   while(queue.length){
+    const race=queue.shift();if(!race)break;
+    const raceNo=Number(race.race_no)||1;
+    try{
+     const response=await fetch('/api/boaters-ai/'+encodeURIComponent(venue)+'/'+raceNo+'?race_date='+date,{cache:'no-store'});
+     if(response.ok){
+      const snapshot=await response.json();
+      if(snapshot?.available){
+       received++;
+       const row=rowByRace.get(raceNo);
+       if(row){
+        const badge=row.children[2]?.querySelector('.ai-grade');
+        if(badge){
+         const label=snapshot.ai_grade||snapshot.grade||snapshot.confidence_label||'受信';
+         badge.textContent=String(label).slice(0,5);badge.classList.remove('ai-pending');badge.classList.add('ai-received');
+        }
+        const interest=row.children[3]?.querySelector('.interest');
+        if(interest){
+         const stars=Number(snapshot.attention_stars??snapshot.interest_stars);
+         const score=Number(snapshot.attention_score??snapshot.interest_score);
+         if(Number.isFinite(stars)&&stars>=1&&stars<=3)interest.textContent='★'.repeat(Math.round(stars))+'☆'.repeat(3-Math.round(stars));
+         else if(Number.isFinite(score))interest.textContent=Math.round(score)+'点';
+         else interest.textContent='受信';
+        }
+       }
+      }
+     }
+    }catch(_){}
+    checked++;
+    if(aiCount)aiCount.textContent=received+'R';
+   }
+  };
+  await Promise.all(Array.from({length:Math.min(3,queue.length)},worker));
+  const evaluated=sorted.filter(r=>r.has_result).length;
+  const resultCount=document.getElementById('krRaceEvaluatedCount');if(resultCount)resultCount.textContent=evaluated+'R';
+  const progress=document.getElementById('krRaceProgress');if(progress)progress.textContent=Math.round(evaluated/12*100)+'%';
+  if(status)status.textContent=name+'：出走表 '+sorted.length+'R／AIデータ受信 '+received+'R／結果確定 '+evaluated+'R。未受信の評価は推測表示していません。';
  }catch(error){
   if(venue!==String(document.getElementById('venue')?.value||''))return;
-  if(rows)rows.innerHTML='<tr><td colspan="6">レース一覧を取得できません：'+String(error.message||error)+'</td></tr>';
+  if(rows)rows.innerHTML='<tr><td colspan="5">レース一覧を取得できません：'+String(error.message||error)+'</td></tr>';
   if(status)status.textContent='最新情報の取得に失敗しました。更新ボタンで再試行できます。';
  }
 }
