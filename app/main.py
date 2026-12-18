@@ -1,4 +1,4 @@
-from fastapi import BackgroundTasks, FastAPI, HTTPException, Query, Request, Header, UploadFile, File, Depends
+from fastapi import BackgroundTasks, FastAPI, HTTPException, Query, Request, Response, Header, UploadFile, File, Depends
 from fastapi.middleware.cors import CORSMiddleware
 from starlette.middleware.gzip import GZipMiddleware
 import asyncio
@@ -1804,8 +1804,10 @@ def preview_monitor_health():
 
 
 @app.get("/api/preview-monitor/notification-performance")
-def preview_notification_performance(date: str | None = Query(default=None, pattern=r"^\d{8}$")):
+def preview_notification_performance(response: Response, date: str | None = Query(default=None, pattern=r"^\d{8}$")):
     """Compare notified old/new head candidates with finalized race outcomes."""
+    response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+    response.headers["Pragma"] = "no-cache"
     if not getattr(provider, "_db_available", False):
         raise HTTPException(status_code=503, detail="履歴DBに接続できません。")
     if date:
