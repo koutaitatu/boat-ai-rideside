@@ -8119,9 +8119,21 @@ async def today_venues(date: str | None = None, refresh: bool = False):
                     result.get("date"), len(result.get("venues") or {}), perf_counter() - started)
         return JSONResponse(content=result, media_type="application/json; charset=utf-8")
     except ProviderNotConfigured as exc:
-        logger.warning("VENUES_PROVIDER_ERROR date=%s error=%s elapsed=%.2fs",
-                       date or "today", str(exc), perf_counter() - started)
-        raise HTTPException(status_code=502, detail=str(exc)) from exc
+        # The daily archive is commonly published after midnight Japan time.
+        # Treat an unpublished date as a normal waiting state, not an API failure.
+        logger.info("VENUES_WAITING_PUBLICATION date=%s detail=%s elapsed=%.2fs",
+                    date or "today", str(exc), perf_counter() - started)
+        return JSONResponse(
+            content={
+                "date": date or datetime.now(ZoneInfo("Asia/Tokyo")).strftime("%Y%m%d"),
+                "venues": {},
+                "status": "waiting_for_publication",
+                "message": "本日のレースデータは配信元で準備中です。公開後に自動で再取得します。",
+                "retry": True,
+            },
+            media_type="application/json; charset=utf-8",
+            status_code=200,
+        )
     except Exception:
         logger.exception("VENUES_UNEXPECTED_ERROR date=%s elapsed=%.2fs",
                          date or "today", perf_counter() - started)
