@@ -5794,4 +5794,320 @@ body:has(.main-tab[data-tab="race"].active) .main-tabs{position:sticky!important
  window.addEventListener('load',syncMirrorFromMain,{once:true});
 })();
 </script>
+
+<style id="krestiva-integrated-dashboard-v1">
+/* Unified KRESTIVA reference dashboard. Existing functional panels remain intact and are opened by the new navigation. */
+html,body{background:#041326!important;color:#f4f8ff!important}
+body{padding-bottom:calc(94px + env(safe-area-inset-bottom,0px))!important}
+.wrap{max-width:1440px!important;padding-top:8px!important}
+.kr-topbar,.main-tabs,.brand-card,.settings-entry,#homeDashboard{display:none!important}
+.krx-shell{color:#f5f9ff;background:radial-gradient(ellipse at 50% -12%,#12416c 0,#061a30 38%,#041326 78%);border-radius:18px;padding:8px 10px 20px;margin:0 0 14px}
+.krx-brand{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:5px 4px 12px}
+.krx-brandleft{display:flex;align-items:center;gap:9px;min-width:0}
+.krx-logo{font-size:34px;line-height:1;filter:drop-shadow(0 0 12px #00bffb88)}
+.krx-brand h1{font-size:clamp(20px,5.5vw,31px);font-weight:900;font-style:italic;letter-spacing:0;margin:0;white-space:nowrap}
+.krx-brand h1 em{color:#32d9f3;font-style:italic}
+.krx-brand small{display:block;color:#b6cce1;letter-spacing:.13em;font-size:9px;margin-top:2px}
+.krx-dualpill{border:1px solid #2877a1;border-radius:17px;padding:7px 9px;text-align:center;color:#42e0f4;font-size:9px;white-space:nowrap;line-height:1.3}
+.krx-dualpill span{display:block;color:#a9c8e2;font-size:.9em}
+.krx-topnav{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));border:1px solid #1a537a;border-radius:18px;padding:4px;background:#06182ce8;margin-bottom:10px}
+.krx-topnav button{min-width:0;border:0;border-right:1px solid #163c5c;background:transparent;color:#c1d2e4;padding:8px 2px 7px;font-weight:800;font-size:clamp(9px,2.3vw,13px);display:flex;flex-direction:column;align-items:center;gap:3px}
+.krx-topnav button:last-child{border:0}
+.krx-topnav .ico{font-size:21px;line-height:1}
+.krx-topnav button.active{background:linear-gradient(145deg,#0c8df8,#0754b9);border:1px solid #24bafa;border-radius:13px;color:white;box-shadow:0 0 18px #008cff55}
+.krx-summary{display:grid;grid-template-columns:.86fr 1.14fr;gap:7px;margin-bottom:9px}
+.krx-summarycard{background:linear-gradient(120deg,#0a2946,#081c33);border:1px solid #17466b;border-radius:14px;padding:10px 9px;min-width:0}
+.krx-sumlabel{font-weight:800;font-size:11px;display:flex;align-items:center;gap:5px}
+.krx-sumvalue{font-size:clamp(17px,4.5vw,24px);font-weight:900;margin:4px 0 0}
+.krx-sumstats{display:grid;grid-template-columns:1fr 1fr;align-items:center;gap:3px;margin-top:5px}
+.krx-sumstats div{font-size:10px;white-space:nowrap}
+.krx-sumstats b{font-size:17px;margin-left:4px}
+.krx-green{color:#28d99a}.krx-cyan{color:#35d8ee}.krx-muted{color:#9db6cf}
+.krx-panel{background:linear-gradient(145deg,#071d35f5,#061a30f5);border:1px solid #174b70;border-radius:16px;padding:9px;margin-bottom:10px;box-shadow:0 8px 25px #0003}
+.krx-racebar{display:flex;align-items:center;gap:6px;min-width:0;padding:1px 0 9px}
+.krx-tag{flex:0 0 auto;background:#087ce6;border-radius:10px;padding:7px 8px;font-size:10px;font-weight:800;white-space:nowrap}
+.krx-racebar h2{flex:1 1 auto;min-width:0;font-size:clamp(15px,4.1vw,20px);margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.krx-cutoff{flex:0 0 auto;border:1px solid #27709a;border-radius:12px;padding:6px 6px;color:#ffe58a;font-size:10px;white-space:nowrap}
+.krx-racecontrols{flex:0 0 auto;display:flex;align-items:center;border:1px solid #275879;border-radius:10px;overflow:hidden;background:#0a2947}
+.krx-racecontrols select{background:#061a30;color:#fff;border:0;padding:7px 4px;font-size:12px;font-weight:800;max-width:82px}
+.krx-subnav{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));border:1px solid #1c537a;border-radius:13px;overflow:hidden;margin-bottom:9px}
+.krx-subnav button{background:#081d34;border:0;border-right:1px solid #1a3c59;color:#d2e1ef;padding:9px 2px;font-size:clamp(9px,2.4vw,12px);font-weight:800;white-space:nowrap}
+.krx-subnav button:last-child{border:0}
+.krx-subnav button.active{background:linear-gradient(135deg,#087df0,#0755b5);color:#fff;border-radius:10px}
+.krx-analysisgrid{display:grid;grid-template-columns:minmax(0,1.08fr) minmax(0,.92fr);gap:6px;align-items:stretch}
+.krx-innercard{border:1px solid #1b4c70;border-radius:13px;background:linear-gradient(145deg,#0a2743,#071b31);padding:7px;min-width:0}
+.krx-cardtitle{font-size:12px;font-weight:900;margin:0 0 8px;display:flex;align-items:center;gap:5px}
+.krx-tablewrap{overflow-x:auto}
+.krx-boats{width:100%;border-collapse:collapse;table-layout:fixed;font-size:9px}
+.krx-boats th{font-size:8px;color:#c4d6e8;background:#0b2037}
+.krx-boats th,.krx-boats td{padding:7px 1px;text-align:center;border-bottom:1px solid #173e5d;overflow-wrap:anywhere}
+.krx-boats th:nth-child(1){width:17%}.krx-boats th:nth-child(2){width:24%}.krx-boats th:nth-child(3){width:16%}.krx-boats th:nth-child(4){width:27%}.krx-boats th:nth-child(5){width:16%}
+.krx-boats td:nth-child(2){font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.krx-lane{display:inline-grid;place-items:center;width:22px;height:23px;border-radius:6px;font-weight:900;color:#111;font-size:11px}
+.krx-l1{background:#fff}.krx-l2{background:#242a31;color:#fff}.krx-l3{background:#ed4038;color:#fff}.krx-l4{background:#1688f2;color:#fff}.krx-l5{background:#f5dc35}.krx-l6{background:#18b96a;color:#fff}
+.krx-prob{margin:11px 0}
+.krx-probline{display:grid;grid-template-columns:43px minmax(0,1fr) 31px;align-items:center;gap:3px;font-weight:800;font-size:9px}
+.krx-track{height:8px;border-radius:99px;background:#163a59;overflow:hidden}
+.krx-fill{height:100%;border-radius:99px;background:linear-gradient(90deg,#078af0,#2dd5ef)}
+.krx-fill.g{background:linear-gradient(90deg,#0ac88d,#31e3aa)}.krx-fill.y{background:linear-gradient(90deg,#e6a323,#ffe05d)}.krx-fill.p{background:linear-gradient(90deg,#7953ed,#bd83ff)}
+.krx-forecast{border-top:1px solid #1b4566;margin-top:9px;padding-top:9px}
+.krx-forecastbox{background:#081d33;border:1px solid #174568;border-radius:12px;padding:7px;font-size:10px;line-height:1.55;overflow-wrap:anywhere;min-height:95px}
+.krx-forecastbox strong{color:#42e0b8}
+.krx-dualheading{font-size:15px;font-weight:900;margin:0 0 8px;display:flex;align-items:center;gap:8px}
+.krx-engines{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.krx-engine{background:linear-gradient(145deg,#09294b,#071a30);border:1.5px solid #087be6;border-radius:13px;padding:8px;min-width:0}
+.krx-engine.new{border-color:#25d9c5}
+.krx-engine h3{font-size:12px;margin:0 0 8px;line-height:1.25}
+.krx-engine h3 small{font-size:.72em;color:#b9d2e7}
+.krx-pickrows{display:grid;gap:4px}
+.krx-pickrow{display:flex;align-items:center;justify-content:space-between;background:#061b31;border-radius:8px;padding:5px 6px;font-size:10px;font-weight:800}
+.krx-pickrow b{font-size:14px}
+.krx-confidence{border:1px solid #1678bd;border-radius:10px;margin-top:6px;padding:6px;text-align:center;font-size:9px;color:#bdd5e9;min-height:45px}
+.krx-confidence strong{display:block;font-size:18px;color:#61c9ff}
+.krx-engine.new .krx-confidence strong{color:#4be8ce}
+.krx-master{margin-top:8px;border:1.5px solid #bda83d;border-radius:13px;background:linear-gradient(100deg,#242414,#101d2b 65%,#342c12);padding:8px;display:grid;grid-template-columns:1fr auto;gap:6px;align-items:center}
+.krx-masterlabel{font-weight:900;color:#ffe36d;font-size:11px}
+.krx-masterstatus{font-size:11px;text-align:right;color:#ffe57d}
+.krx-action{border:1px solid #247bb1;background:#0c4d83;color:#fff;border-radius:10px;padding:10px 12px;font-weight:800;min-height:42px}
+.krx-other{position:relative}
+.krx-other details{position:relative}
+.krx-other summary{list-style:none;cursor:pointer;color:#b9d5ed;border:1px solid #285577;border-radius:10px;padding:8px 10px;font-size:12px}
+.krx-other summary::-webkit-details-marker{display:none}
+.krx-othermenu{position:absolute;right:0;top:42px;z-index:30;min-width:190px;padding:8px;background:#071d35;border:1px solid #285577;border-radius:12px;box-shadow:0 8px 25px #0008}
+.krx-othermenu button{display:block;width:100%;text-align:left;background:transparent;color:#e7f2ff;border:0;border-bottom:1px solid #183c5b;padding:10px 8px}
+.krx-status{font-size:11px;color:#9db6cf;line-height:1.6;margin:7px 2px}
+.krx-bottom{display:none;position:fixed;z-index:1100;bottom:0;left:0;right:0;background:#041326f5;border-top:1px solid #17496e;padding:7px 2px calc(7px + env(safe-area-inset-bottom));grid-template-columns:repeat(6,1fr);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}
+.krx-bottom button{border:0;background:transparent;color:#b5c8dc;font-size:10px;font-weight:800;display:flex;flex-direction:column;align-items:center;gap:3px;padding:5px 1px}
+.krx-bottom .ico{font-size:22px}.krx-bottom button.active{color:#41e1f3}
+@media(min-width:700px){
+ .krx-shell{padding:12px 14px 25px}.krx-analysisgrid{grid-template-columns:1.08fr .92fr;gap:12px}
+ .krx-innercard{padding:12px}.krx-boats{font-size:13px}.krx-boats th{font-size:12px}
+ .krx-probline{grid-template-columns:80px 1fr 48px;font-size:13px;gap:8px}
+ .krx-forecastbox{font-size:13px;padding:12px}.krx-engine{padding:12px}.krx-engine h3{font-size:17px}
+ .krx-pickrow{font-size:13px;padding:7px 9px}.krx-pickrow b{font-size:18px}
+ .krx-bottom{display:none!important}
+}
+@media(max-width:600px){
+ .krx-bottom{display:grid}
+ .wrap{padding-bottom:calc(110px + env(safe-area-inset-bottom,0px))!important}
+}
+@media(max-width:370px){
+ .krx-analysisgrid{grid-template-columns:1fr}
+ .krx-boats{font-size:11px}.krx-boats th{font-size:10px}
+ .krx-probline{grid-template-columns:58px minmax(0,1fr) 38px;font-size:11px}
+ .krx-forecastbox{font-size:11px}
+ .krx-brand h1{font-size:19px}.krx-dualpill{font-size:8px}
+}
+</style>
+<section class="krx-shell" id="krestiva-integrated-dashboard-v1" data-panel="home">
+ <header class="krx-brand">
+  <div class="krx-brandleft"><div class="krx-logo">🚤</div><div><h1>KRESTIVA <em>AI</em></h1><small>BOAT RACE INTELLIGENCE</small></div></div>
+  <div class="krx-dualpill">DUAL AI SYSTEM<span>RIDE SIDE × COURSE MODEL</span></div>
+ </header>
+ <nav class="krx-topnav" aria-label="メインメニュー">
+  <button type="button" class="active" data-krx-tab="home" onclick="switchMainTab('home')"><span class="ico">⌂</span>ホーム</button>
+  <button type="button" data-krx-tab="race" onclick="switchMainTab('race')"><span class="ico">🚤</span>レース選択</button>
+  <button type="button" data-krx-tab="ai" onclick="switchMainTab('ai')"><span class="ico">♧</span>AI予想</button>
+  <button type="button" data-krx-tab="odds" onclick="switchMainTab('odds')"><span class="ico">▥</span>オッズ</button>
+  <button type="button" data-krx-tab="funds" onclick="switchMainTab('funds')"><span class="ico">▤</span>資金配分</button>
+  <button type="button" data-krx-tab="analysis" onclick="switchMainTab('analysis')"><span class="ico">⌁</span>成績分析</button>
+ </nav>
+ <div class="krx-summary">
+  <div class="krx-summarycard"><div class="krx-sumlabel"><span class="krx-cyan">♟</span>本日の開催</div><div class="krx-sumvalue" id="krxMeetingSummary">取得中…</div></div>
+  <div class="krx-summarycard"><div class="krx-sumlabel"><span class="krx-cyan">▥</span>本日の成績（全体）</div><div class="krx-sumstats"><div>的中率 <b id="krxHitRate">—</b></div><div>回収率 <b class="krx-green" id="krxRoi">—</b></div></div></div>
+ </div>
+ <section class="krx-panel">
+  <div class="krx-racebar"><span class="krx-tag">レース分析</span><h2 id="krxRaceTitle">開催場を選択</h2><span class="krx-cutoff" id="krxCutoff">締切 —:—</span>
+   <div class="krx-racecontrols"><select id="krxVenueSelect" aria-label="競艇場"></select><select id="krxRaceSelect" aria-label="レース番号"></select></div>
+  </div>
+  <div class="krx-subnav" aria-label="レース分析メニュー">
+   <button type="button" class="active" data-krx-sub="overview">総合分析</button>
+   <button type="button" data-krx-sub="ride" onclick="switchMainTab('ai')">RIDE SIDE</button>
+   <button type="button" data-krx-sub="new" onclick="switchMainTab('ai')">COURSE MODEL</button>
+   <button type="button" data-krx-sub="compare" onclick="switchMainTab('analysis')">AI比較</button>
+   <button type="button" data-krx-sub="data" onclick="switchMainTab('race')">データ詳細</button>
+  </div>
+  <div class="krx-analysisgrid">
+   <section class="krx-innercard"><h3 class="krx-cardtitle">出走データ</h3><div class="krx-tablewrap"><table class="krx-boats"><thead><tr><th>艇</th><th>選手名</th><th>展示T</th><th>モーター<br>2連対率</th><th>評価</th></tr></thead><tbody id="krxBoatRows">
+    <tr><td>1</td><td>—</td><td>—</td><td>—</td><td>—</td></tr><tr><td>2</td><td>—</td><td>—</td><td>—</td><td>—</td></tr><tr><td>3</td><td>—</td><td>—</td><td>—</td><td>—</td></tr><tr><td>4</td><td>—</td><td>—</td><td>—</td><td>—</td></tr><tr><td>5</td><td>—</td><td>—</td><td>—</td><td>—</td></tr><tr><td>6</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>
+   </tbody></table></div></section>
+   <section class="krx-innercard"><h3 class="krx-cardtitle">🚤 BOATERS 展開確率</h3>
+    <div class="krx-prob"><div class="krx-probline"><span>逃げ</span><div class="krx-track"><div class="krx-fill g" id="krxProbEscape" style="width:0%"></div></div><b id="krxProbEscapeText">—%</b></div></div>
+    <div class="krx-prob"><div class="krx-probline"><span>差し</span><div class="krx-track"><div class="krx-fill" id="krxProbSashi" style="width:0%"></div></div><b id="krxProbSashiText">—%</b></div></div>
+    <div class="krx-prob"><div class="krx-probline"><span>まくり</span><div class="krx-track"><div class="krx-fill y" id="krxProbMakuri" style="width:0%"></div></div><b id="krxProbMakuriText">—%</b></div></div>
+    <div class="krx-prob"><div class="krx-probline"><span>まくり差し</span><div class="krx-track"><div class="krx-fill p" id="krxProbMakuriSashi" style="width:0%"></div></div><b id="krxProbMakuriSashiText">—%</b></div></div>
+    <div class="krx-forecast"><h3 class="krx-cardtitle">♧ AI展開予測（KRESTIVA）</h3><div class="krx-forecastbox" id="krxForecast">選択中レースの実データを取得しています。未取得の情報は推測で補いません。</div></div>
+   </section>
+  </div>
+  <p class="krx-status" id="krxHomeStatus" role="status" aria-live="polite">開催・出走データを取得しています。</p>
+ </section>
+ <section class="krx-panel">
+  <h2 class="krx-dualheading">⚖ AI予想（2エンジン比較）</h2>
+  <div class="krx-engines">
+   <div class="krx-engine"><h3>🚤 RIDE SIDE <small>（現行AI）</small></h3><div class="krx-pickrows"><div class="krx-pickrow">1位 <b id="krxRide1">—</b></div><div class="krx-pickrow">2位 <b id="krxRide2">—</b></div><div class="krx-pickrow">3位 <b id="krxRide3">—</b></div></div><div class="krx-confidence" id="krxRideNote">保存済み予想がある場合に表示</div></div>
+   <div class="krx-engine new"><h3>♧ COURSE MODEL <small>（検証用）</small></h3><div class="krx-pickrows"><div class="krx-pickrow">1位 <b id="krxNew1">—</b></div><div class="krx-pickrow">2位 <b id="krxNew2">—</b></div><div class="krx-pickrow">3位 <b id="krxNew3">—</b></div></div><div class="krx-confidence" id="krxNewNote">検証用順位がある場合に表示</div></div>
+  </div>
+  <div class="krx-master"><div class="krx-masterlabel">👑 KRESTIVA MASTER</div><div class="krx-masterstatus" id="krxMasterStatus">統合判定：未確定</div></div>
+  <p class="krx-status">※右側はコース情報モデルの検証用順位です。成績が確認されるまでは本番の買い目・資金配分には反映しません。AI順位や確率は保存済みの実データがある場合のみ表示します。</p>
+  <button type="button" class="krx-action" onclick="switchMainTab('ai')">選択中レースのAI予想を開く →</button>
+ </section>
+ <div class="krx-other"><details><summary>その他の機能 ▾</summary><div class="krx-othermenu">
+  <button type="button" onclick="switchMainTab('audit')">検証・取得状況</button>
+  <button type="button" onclick="switchMainTab('scenario')">展開予想</button>
+  <button type="button" onclick="switchMainTab('dice')">🎲 サイコロ</button>
+  <button type="button" onclick="switchMainTab('virtualRace');resetVirtualRace()">仮想レース</button>
+  <button type="button" onclick="switchMainTab('afterRace')">終了後・AI改善</button>
+  <button type="button" onclick="switchMainTab('venueMode')">本場モード</button>
+  <button type="button" onclick="switchMainTab('settings')">設定</button>
+ </div></details></div>
+</section>
+<nav class="krx-bottom" aria-label="固定メニュー">
+ <button type="button" class="active" data-krx-tab="home" onclick="switchMainTab('home')"><span class="ico">⌂</span>ホーム</button>
+ <button type="button" data-krx-tab="race" onclick="switchMainTab('race')"><span class="ico">🚤</span>レース</button>
+ <button type="button" data-krx-tab="ai" onclick="switchMainTab('ai')"><span class="ico">♧</span>AI予想</button>
+ <button type="button" data-krx-tab="odds" onclick="switchMainTab('odds')"><span class="ico">▥</span>オッズ</button>
+ <button type="button" data-krx-tab="funds" onclick="switchMainTab('funds')"><span class="ico">▤</span>資金配分</button>
+ <button type="button" data-krx-tab="analysis" onclick="switchMainTab('analysis')"><span class="ico">⌁</span>成績分析</button>
+</nav>
+<script id="krestiva-integrated-dashboard-runtime-v1">
+(function(){
+ const names={1:"桐生",2:"戸田",3:"江戸川",4:"平和島",5:"多摩川",6:"浜名湖",7:"蒲郡",8:"常滑",9:"津",10:"三国",11:"びわこ",12:"住之江",13:"尼崎",14:"鳴門",15:"丸亀",16:"児島",17:"宮島",18:"徳山",19:"下関",20:"若松",21:"芦屋",22:"福岡",23:"唐津",24:"大村"};
+ const $=id=>document.getElementById(id);
+ let day="",venue=0,race=0,venueData={},raceData=null,requestToken=0;
+ const set=(id,value)=>{const el=$(id);if(el)el.textContent=value==null?"—":String(value)};
+ const esc=s=>String(s??"—").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+ async function get(url){const r=await fetch(url,{cache:"no-store",headers:{Accept:"application/json"}});if(!r.ok)throw new Error("HTTP "+r.status);return r.json()}
+ function activeVenue(info){return !!info&&(String(info.status||"").includes("開催中")||Number(info.current_race)>0&&String(info.status||"").includes("開催"))}
+ function fillVenueSelect(){
+  const s=$("krxVenueSelect");if(!s)return;s.innerHTML="";
+  Object.keys(names).forEach(k=>{const o=document.createElement("option");o.value=k;o.textContent=String(k).padStart(2,"0")+"｜"+names[k];s.append(o)});
+  if(venue)s.value=String(venue);
+ }
+ function fillRaceSelect(races,preferred){
+  const s=$("krxRaceSelect");if(!s)return;s.innerHTML="";
+  (races||[]).forEach(r=>{const o=document.createElement("option");o.value=String(r.race_no);o.textContent=r.race_no+"R";s.append(o)});
+  if(preferred&&[...s.options].some(o=>Number(o.value)===Number(preferred)))s.value=String(preferred);
+  else if(s.options.length)s.selectedIndex=0;
+  race=s.value?Number(s.value):0;
+ }
+ function renderBoats(r){
+  const body=$("krxBoatRows");if(!body)return;
+  const boats=Array.isArray(r?.boats)?r.boats.slice().sort((a,b)=>Number(a.boat)-Number(b.boat)):[];
+  if(!boats.length){body.innerHTML='<tr><td colspan="5">出走表は未公開または未取得です。</td></tr>';return}
+  body.innerHTML=boats.map(b=>{
+   const n=Number(b.boat),motor=b.motor_top2_rate??b.motor_win_rate;
+   const motorText=motor==null||Number(motor)===0?"—":Number(motor).toFixed(1)+"%";
+   const ex=b.exhibition_time==null?"—":Number(b.exhibition_time).toFixed(2);
+   const grade=b.racer_grade||b.racer_win_rate||"—";
+   return '<tr><td><span class="krx-lane krx-l'+n+'">'+n+'</span></td><td>'+esc(b.racer||b.racer_name||"—")+'</td><td>'+ex+'</td><td>'+motorText+'</td><td>'+esc(grade)+'</td></tr>';
+  }).join("");
+ }
+ function renderBoaters(data){
+  const events=data?.events||data?.probabilities||[];
+  const wanted=[["逃げ","escape"],["差し","sashi"],["まくり","makuri"],["まくり差し","makuri_sashi"]];
+  const norm=s=>String(s||"").replace(/\s/g,"");
+  wanted.forEach(([label,key],i)=>{
+   const found=events.find(x=>norm(x.method||x.name||x.label).includes(label));
+   const val=found?.probability??found?.rate??null;
+   const bar=$(["krxProbEscape","krxProbSashi","krxProbMakuri","krxProbMakuriSashi"][i]);
+   const txt=$(["krxProbEscapeText","krxProbSashiText","krxProbMakuriText","krxProbMakuriSashiText"][i]);
+   if(val!=null&&Number.isFinite(Number(val))){bar.style.width=Math.max(0,Math.min(100,Number(val)))+"%";txt.textContent=Number(val).toFixed(0)+"%";}
+   else{bar.style.width="0%";txt.textContent="—%";}
+  });
+  if(!data?.available)set("krxForecast",data?.note||"BOATERSの展開データは未受信です。未取得値は推測で補いません。");
+  else set("krxForecast","BOATERSから受信した展開データを表示しています。各決まり手の確率は取得値のみを使用しています。");
+ }
+ function renderSavedAi(){
+  let d=null;try{if(typeof lastRideSideFundData!=="undefined")d=lastRideSideFundData;}catch(_){}
+  const same=d&&Number(d.venue)===Number(venue)&&Number(d.race_no)===Number(race)&&String(d.race_date||"").replaceAll("-","")===day;
+  if(!same){["krxRide1","krxRide2","krxRide3","krxNew1","krxNew2","krxNew3"].forEach(id=>set(id,"—"));set("krxRideNote","このレースの保存済みRIDE SIDE予想はありません。");set("krxNewNote","このレースの検証用コース情報順位はありません。");set("krxMasterStatus","統合判定：未確定");return;}
+  const current=Array.isArray(d.boat_ranking)?d.boat_ranking.slice().sort((a,b)=>Number(b.score)-Number(a.score)):[];
+  const shadow=Array.isArray(d.boat_ranking)&&d.boat_ranking.every(x=>Number.isFinite(Number(x.experimental_rank)))?d.boat_ranking.slice().sort((a,b)=>Number(a.experimental_rank)-Number(b.experimental_rank)):[];
+  [0,1,2].forEach(i=>{set("krxRide"+(i+1),current[i]?.boat?current[i].boat+"号艇":"—");set("krxNew"+(i+1),shadow[i]?.boat?shadow[i].boat+"号艇":"—");});
+  set("krxRideNote",current.length?"保存済みの現行AI順位。点数は的中確率ではありません。":"RIDE SIDE順位は未保存です。");
+  set("krxNewNote",shadow.length?"コース情報モデルの検証用順位。買い目・資金配分には未使用です。":"検証用順位は未保存です。");
+  if(current.length&&shadow.length){const overlap=current.slice(0,3).filter(x=>shadow.slice(0,3).some(y=>Number(y.boat)===Number(x.boat))).length;set("krxMasterStatus","上位3艇の一致："+overlap+"/3｜統合推奨は未確定");}
+  else set("krxMasterStatus","統合判定：比較データ不足");
+ }
+ async function loadSelected(){
+  const token=++requestToken;
+  if(!venue||!race||!day)return;
+  const dateParam=day;
+  set("krxHomeStatus","出走データを取得しています…");
+  set("krxRaceTitle",names[venue]+" "+race+"R");
+  try{
+   const bundle=await get("/api/live/"+venue+"/"+race+"?date="+dateParam);
+   if(token!==requestToken)return;
+   raceData=bundle.race||null;
+   renderBoats(raceData);
+   const deadline=String(bundle.closed_at||"").match(/(\d{1,2}:\d{2})/);
+   set("krxCutoff","締切 "+(deadline?deadline[1]:"—:—"));
+   try{
+    const b=await get("/api/boaters-ai/"+venue+"/"+race+"?race_date="+dateParam);
+    if(token!==requestToken)return;renderBoaters(b);
+   }catch(_){renderBoaters(null);}
+   renderSavedAi();
+   set("krxHomeStatus",raceData?.boats?.length===6?"出走表6艇分を取得しました。AI順位は保存済みデータがある場合のみ表示します。":"出走表が未公開または一部未取得です。公式情報を確認してください。");
+  }catch(e){
+   if(token!==requestToken)return;
+   renderBoats(null);renderBoaters(null);set("krxCutoff","締切 —:—");set("krxHomeStatus","レースデータを取得できません："+e.message+"。既存のレース画面から再取得できます。");
+  }
+ }
+ async function loadVenueRaces(preferredRace){
+  if(!venue||!day)return;
+  try{
+   const data=await get("/api/venue/"+venue+"/races/today?date="+day);
+   const races=data.races||[];
+   const info=venueData[String(venue)]||{};
+   const preferred=preferredRace||info.current_race||races.find(x=>!x.has_result)?.race_no||races[0]?.race_no;
+   fillRaceSelect(races,preferred);
+   if(race){const r=races.find(x=>Number(x.race_no)===race);if(r?.closed_at){const m=String(r.closed_at).match(/(\d{1,2}:\d{2})/);if(m)set("krxCutoff","締切 "+m[1]);}}
+  }catch(e){fillRaceSelect([],null);set("krxHomeStatus","レース一覧を取得できません："+e.message);}
+ }
+ async function init(){
+  try{
+   const d=await get("/api/venues/today");
+   day=String(d.date||"").replaceAll("-","");
+   venueData=d.venues||{};
+   const active=Object.entries(venueData).filter(([k,v])=>activeVenue(v));
+   set("krxMeetingSummary",active.length+"場開催中");
+   if(!active.length)set("krxMeetingSummary","開催情報待ち");
+   const hiddenVenue=$("venue"),hiddenRace=$("race"),hiddenDate=$("raceDate");
+   venue=Number(hiddenVenue?.value)||Number(active[0]?.[0])||14;
+   if(active.length&&!active.some(([k])=>Number(k)===venue))venue=Number(active[0][0]);
+   if(hiddenDate&&day)hiddenDate.value=day.slice(0,4)+"-"+day.slice(4,6)+"-"+day.slice(6,8);
+   if(hiddenVenue)hiddenVenue.value=String(venue);
+   fillVenueSelect();
+   await loadVenueRaces(Number(hiddenRace?.value)||undefined);
+   if(!race)race=Number(hiddenRace?.value)||1;
+   if($("krxRaceSelect")?.options.length)$("krxRaceSelect").value=String(race);
+   if(hiddenRace)hiddenRace.value=String(race);
+   await loadSelected();
+  }catch(e){set("krxMeetingSummary","取得できません");set("krxHomeStatus","開催情報を取得できません："+e.message);}
+ }
+ function updateLegacySelection(){
+  const v=$("venue"),r=$("race"),d=$("raceDate");
+  if(v){v.value=String(venue);if(typeof updateVenueLabel==="function")updateVenueLabel();}
+  if(r){r.value=String(race);if(typeof selectRace==="function")selectRace(race);}
+  if(d&&day)d.value=day.slice(0,4)+"-"+day.slice(4,6)+"-"+day.slice(6,8);
+  if(typeof persistSelectedRaceState==="function")persistSelectedRaceState();
+ }
+ $("krxVenueSelect")?.addEventListener("change",async e=>{
+  venue=Number(e.target.value);race=0;updateLegacySelection();await loadVenueRaces();if(race){if($("race"))$("race").value=String(race);await loadSelected();}
+ });
+ $("krxRaceSelect")?.addEventListener("change",async e=>{
+  race=Number(e.target.value);updateLegacySelection();await loadSelected();
+ });
+ document.querySelectorAll("[data-krx-tab]").forEach(b=>b.addEventListener("click",()=>syncNav(b.dataset.krxTab)));
+ function syncNav(name){document.querySelectorAll("[data-krx-tab]").forEach(b=>b.classList.toggle("active",b.dataset.krxTab===name));}
+ const nativeSwitch=window.switchMainTab;
+ if(typeof nativeSwitch==="function"&&!nativeSwitch.__krxWrapped){
+  const wrapped=function(name){const out=nativeSwitch.apply(this,arguments);syncNav(name);return out;};
+  wrapped.__krxWrapped=true;window.switchMainTab=wrapped;
+ }
+ window.addEventListener("pageshow",()=>{if(!day)init();});
+ init();
+})();
+</script>
+
 </body></html>
