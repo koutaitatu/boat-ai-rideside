@@ -5528,4 +5528,37 @@ html body .wrap #krestivaRaceHub .kr-race-detail-actions{position:sticky;bottom:
  html body .wrap #krestivaRaceHub .kr-race-venue-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}
 }
 </style>
+
+<style id="krestiva-layout-order-correction">
+/* Correct reading order: venue list first, selected venue detail second on phones */
+html body .wrap #krestivaRaceHub .kr-race-main-layout{
+ display:grid!important;
+ grid-template-columns:minmax(0,1fr)!important;
+ grid-template-areas:"venues" "detail"!important;
+ gap:12px!important;
+ align-items:start!important;
+}
+html body .wrap #krestivaRaceHub .kr-race-venues-section{
+ grid-area:venues!important;order:0!important;display:block!important;
+ width:100%!important;min-width:0!important;
+}
+html body .wrap #krestivaRaceHub #krRaceDetailCard{
+ grid-area:detail!important;order:1!important;display:block!important;
+ width:100%!important;min-width:0!important;margin:0!important;
+}
+html body .wrap #krestivaRaceHub .kr-race-venue-grid{
+ display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;
+ gap:8px!important;
+}
+html body .wrap #krestivaRaceHub .kr-race-venue{
+ min-height:82px!important;padding:10px 7px!important;border-radius:12px!important;
+}
+html body .wrap #krestivaRaceHub .kr-race-detail-card{scroll-margin-top:62px!important}
+@media(min-width:900px){
+ html body .wrap #krestivaRaceHub .kr-race-main-layout{
+  grid-template-columns:minmax(0,1.05fr) minmax(0,1fr)!important;
+  grid-template-areas:"venues detail"!important;
+ }
+}
+</style>
 </body></html>
