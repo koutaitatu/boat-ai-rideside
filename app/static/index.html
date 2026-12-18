@@ -3802,7 +3802,7 @@ body{padding-bottom:calc(94px + env(safe-area-inset-bottom,0px))!important}
   <select id="krRaceSort" onchange="sortKrestivaRaceVenues(this.value)"><option value="active">開催中優先</option><option value="venue">競艇場コード順</option></select>
  </div>
  <div class="kr-race-steps" aria-label="レース選択の手順"><div class="is-current"><b>1</b><span>開催場を選ぶ</span></div><i>›</i><div><b>2</b><span>レースを選ぶ</span></div><i>›</i><div><b>3</b><span>AI予想を見る</span></div></div>
- <div class="kr-reference-stats"><div><span>全国の開催場</span><strong>24場</strong></div><div><span>開催レース</span><strong id="krRaceLiveCount">—</strong></div><div><span>AI予想済み</span><strong id="krRaceAiCount">—</strong></div><div><span>結果照合・進捗</span><strong id="krRaceProgress">—</strong></div></div>
+ <div class="kr-reference-stats"><div><span>全国の開催場</span><strong>24場</strong></div><div><span>開催レース</span><strong id="krRaceLiveCount">—</strong></div><div><span>AI予想済み</span><strong id="krRaceAiCount">—</strong></div><div><span>レース結果の確認状況</span><strong id="krRaceProgress">—</strong><small>公式結果と照合できた割合</small></div></div>
  <p class="kr-reference-status" id="krRaceHubStatus" role="status">開催情報を取得しています…</p>
  <div class="kr-reference-main">
   <section class="kr-reference-venues">
@@ -3810,6 +3810,7 @@ body{padding-bottom:calc(94px + env(safe-area-inset-bottom,0px))!important}
    <div class="kr-reference-legend"><span><i class="open"></i>開催中</span><span><i class="closed"></i>未開催</span><span>🌙 ナイター</span><span>☀️ デイ</span></div>
    <div class="kr-race-venue-grid" id="krRaceVenueGrid"><div class="kr-race-empty">全国24場の開催情報を読み込んでいます…</div></div>
    <button type="button" class="kr-reference-showall" id="krRaceShowAllButton" aria-expanded="false" onclick="toggleKrestivaVenueGrid()">全国24場をすべて表示　⌄</button>
+   <p class="kr-venue-tap-guide">競艇場をタップすると、その場の開催情報と1R〜12Rの一覧へ移動します。</p>
   </section>
   <section class="kr-race-detail-card" id="krRaceDetailCard">
    <div class="kr-race-detail-banner"><div><h3 id="krRaceSelectedVenue">競艇場を選択してください</h3><span id="krRaceSelectedStatus">開催情報を表示します</span></div><span class="kr-race-banner-mark">KRESTIVA AI</span></div>
@@ -6742,3 +6743,4 @@ body .wrap .krx-bottom button.active{color:#4ce0ef!important}
  #krestivaRaceHub .kr-reference-controls .kr-reference-action{min-height:48px!important}
 }
 </style>
+<style id="krestiva-beginner-guidance-v8">@media(max-width:600px){#krestivaRaceHub .kr-venue-tap-guide{margin:9px 2px 2px!important;font-size:12px!important;line-height:1.6!important;color:#b9cde0!important}#krestivaRaceHub #krRaceDetailCard{scroll-margin-top:18px!important}#krestivaRaceHub .kr-reference-stats>div small{display:block!important;margin-top:5px!important;font-size:9px!important;line-height:1.35!important;color:#9fb6cc!important}}</style>
