@@ -6628,3 +6628,72 @@ body .wrap .krx-bottom button.active{color:#4ce0ef!important}
  #krestivaRaceHub .kr-race-detail-actions button{min-height:48px!important;font-size:14px!important}
 }
 </style>
+<style id="krestiva-reference-layout-match-v3">
+/* Match the approved KRESTIVA race-selection reference: compact header, KPIs,
+   filters, venue cards, then the selected venue's race table. */
+#krestivaRaceHub{padding:14px!important;box-sizing:border-box}
+#krestivaRaceHub .kr-reference-heading{display:grid!important;grid-template-columns:minmax(0,1fr) auto!important;align-items:center!important;gap:12px!important;padding:5px 0 12px!important}
+#krestivaRaceHub .kr-reference-title{min-width:0!important}
+#krestivaRaceHub .kr-reference-title h2{font-size:23px!important}
+#krestivaRaceHub .kr-race-subtitle{max-width:360px!important}
+#krestivaRaceHub .kr-reference-controls{display:flex!important;align-items:end!important;gap:7px!important;flex-wrap:wrap!important}
+#krestivaRaceHub .kr-reference-date input{min-height:44px!important}
+#krestivaRaceHub .kr-reference-action[onclick*="window.print"]{display:none!important}
+#krestivaRaceHub .kr-reference-tabs{margin:10px 0!important}
+#krestivaRaceHub .kr-reference-tabs button{min-height:44px!important}
+#krestivaRaceHub .kr-reference-filterbar{display:flex!important;align-items:center!important;gap:12px!important;padding:10px 8px!important;background:#0b2035!important;border:1px solid #294b6a!important;border-radius:10px!important}
+#krestivaRaceHub .kr-reference-filterbar label{font-size:12px!important}
+#krestivaRaceHub .kr-race-steps{display:none!important}
+#krestivaRaceHub .kr-reference-stats{display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:8px!important;margin:12px 0!important}
+#krestivaRaceHub .kr-reference-stats>div{min-height:76px!important;display:flex!important;flex-direction:column!important;justify-content:center!important;padding:9px 7px!important;text-align:center!important}
+#krestivaRaceHub .kr-reference-stats span{font-size:10px!important;line-height:1.35!important}
+#krestivaRaceHub .kr-reference-stats strong{font-size:22px!important;line-height:1.2!important}
+#krestivaRaceHub .kr-reference-status{margin:6px 0 10px!important}
+#krestivaRaceHub .kr-reference-main{display:flex!important;flex-direction:column!important;gap:14px!important;align-items:stretch!important}
+#krestivaRaceHub .kr-reference-venues,#krestivaRaceHub .kr-race-detail-card{width:100%!important;min-width:0!important;box-sizing:border-box!important}
+#krestivaRaceHub .kr-reference-venues{padding:13px!important}
+#krestivaRaceHub .kr-reference-venues h3{font-size:19px!important;margin-bottom:9px!important}
+#krestivaRaceHub .kr-reference-legend{font-size:11px!important;gap:10px!important}
+#krestivaRaceHub .kr-race-venue-grid{display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:8px!important}
+#krestivaRaceHub .kr-race-venue{min-height:76px!important;padding:8px 4px!important}
+#krestivaRaceHub .kr-race-venue .kr-v-name{font-size:14px!important}
+#krestivaRaceHub .kr-race-venue .kr-v-status{font-size:11px!important}
+#krestivaRaceHub .kr-race-venue .kr-v-detail{font-size:10px!important;line-height:1.25!important}
+#krestivaRaceHub .kr-reference-showall{min-height:46px!important;font-size:13px!important}
+#krestivaRaceHub .kr-race-detail-banner{min-height:64px!important}
+#krestivaRaceHub .kr-race-detail-banner h3{font-size:21px!important}
+#krestivaRaceHub .kr-race-banner-mark{display:none!important}
+#krestivaRaceHub .kr-race-detail-body{padding:13px!important}
+#krestivaRaceHub .kr-race-info-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+#krestivaRaceHub .kr-race-table{min-width:520px!important;font-size:12px!important}
+#krestivaRaceHub .kr-race-table th,#krestivaRaceHub .kr-race-table td{padding:10px 6px!important}
+#krestivaRaceHub .kr-race-detail-actions{display:grid!important;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr)!important;gap:8px!important}
+#krestivaRaceHub .kr-race-detail-actions button{min-height:48px!important;font-size:13px!important}
+@media(max-width:600px){
+ #krestivaRaceHub{padding:11px 9px 16px!important}
+ #krestivaRaceHub .kr-reference-heading{grid-template-columns:minmax(0,1fr)!important;gap:9px!important}
+ #krestivaRaceHub .kr-reference-title h2{font-size:22px!important}
+ #krestivaRaceHub .kr-reference-controls{display:grid!important;grid-template-columns:minmax(0,1fr) auto!important;gap:7px!important;width:100%!important}
+ #krestivaRaceHub .kr-reference-date{grid-column:1/-1!important;width:100%!important}
+ #krestivaRaceHub .kr-reference-date input{width:100%!important;box-sizing:border-box!important;font-size:16px!important}
+ #krestivaRaceHub .kr-reference-action{min-height:44px!important;padding:8px 12px!important}
+ #krestivaRaceHub .kr-reference-tabs{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+ #krestivaRaceHub .kr-reference-tabs button{font-size:12px!important;min-height:43px!important}
+ #krestivaRaceHub .kr-reference-filterbar{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:8px!important;padding:10px!important}
+ #krestivaRaceHub .kr-reference-filterbar>strong:first-child{grid-column:1/-1!important}
+ #krestivaRaceHub .kr-reference-filterbar label{white-space:normal!important;min-height:32px!important}
+ #krestivaRaceHub .kr-reference-filterbar .kr-reference-filter-sep{display:none!important}
+ #krestivaRaceHub .kr-reference-filterbar>strong:nth-of-type(2){grid-column:1/-1!important}
+ #krestivaRaceHub .kr-reference-filterbar select{grid-column:1/-1!important;width:100%!important;min-height:42px!important}
+ #krestivaRaceHub .kr-reference-stats{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+ #krestivaRaceHub .kr-reference-stats>div{min-height:67px!important}
+ #krestivaRaceHub .kr-reference-stats strong{font-size:21px!important}
+ #krestivaRaceHub .kr-race-venue-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+ #krestivaRaceHub .kr-race-venue{min-height:82px!important;padding:9px 6px!important}
+ #krestivaRaceHub .kr-race-venue .kr-v-name{font-size:15px!important}
+ #krestivaRaceHub .kr-race-venue .kr-v-status{font-size:12px!important}
+ #krestivaRaceHub .kr-race-venue .kr-v-detail{font-size:11px!important}
+ #krestivaRaceHub .kr-race-info-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+ #krestivaRaceHub .kr-race-detail-actions{grid-template-columns:1fr!important}
+}
+</style>
