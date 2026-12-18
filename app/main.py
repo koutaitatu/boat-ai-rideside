@@ -23,6 +23,7 @@ from zoneinfo import ZoneInfo
 from .models import AnalyzeRequest, Race, Boat
 from .rideside import candidate_tickets, rideside_tickets, right_axis
 from .backtest_time import is_pre_deadline_capture
+from .confidence_shadow import build_confidence_shadow
 from .odds import combined_odds, priced_tickets
 from .scoring import rank_boats, estimate_race_scenarios
 from .providers.boatrace_openapi import BoatRaceOpenAPIProvider, BOAT_RACE_VENUE_NAMES, BOATERS_SLUGS, _BoatersTableParser
@@ -2054,6 +2055,7 @@ def rank(
     )
     return {
         "boat_ranking": ranking,
+        "confidence_shadow": build_confidence_shadow(ranking),
         "scenario_probabilities": scenarios,
         "boaters_escape_adjustment": boaters_adjustment,
         "boaters_sashi_adjustment": boaters_sashi_adjustment,
