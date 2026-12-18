@@ -1300,6 +1300,81 @@ _odds_worker_status = {
 }
 
 
+# Apify Free-plan budget guard. Keep a safety reserve and fail closed if usage cannot be verified.
+_APIFY_FREE_STOP_USD = 4.50
+_APIFY_BUDGET_STATUS = {
+    "enabled": True, "stopped": False, "stop_threshold_usd": _APIFY_FREE_STOP_USD,
+    "monthly_usage_usd": None, "monthly_limit_usd": None, "remaining_to_stop_usd": None,
+    "last_checked_at": None, "last_error": None, "notified": False,
+}
+_APIFY_BUDGET_CHECK_LOCK = asyncio.Lock()
+_APIFY_ACTOR_RUN_LOCK = asyncio.Lock()
+_APIFY_BUDGET_LAST_CHECK_MONOTONIC = 0.0
+
+async def _check_apify_free_budget(force: bool = False):
+    """Verify Apify account usage before paid Actor execution; stop at $4.50 or fail closed."""
+    global _APIFY_BUDGET_LAST_CHECK_MONOTONIC
+    if _APIFY_BUDGET_STATUS.get("stopped"):
+        raise HTTPException(status_code=429, detail="Apify無料枠の安全上限に達したため自動取得を停止しました。")
+    async with _APIFY_BUDGET_CHECK_LOCK:
+        now_mono = time.monotonic()
+        if not force and _APIFY_BUDGET_STATUS.get("monthly_usage_usd") is not None and now_mono - _APIFY_BUDGET_LAST_CHECK_MONOTONIC < 2:
+            return dict(_APIFY_BUDGET_STATUS)
+        token = os.getenv("APIFY_API_TOKEN", "").strip()
+        if not token:
+            _APIFY_BUDGET_STATUS["last_error"] = "APIFY_API_TOKEN未設定"
+            raise HTTPException(status_code=503, detail="Apify利用額を確認できないため取得を停止しました。")
+        try:
+            import httpx
+            async with httpx.AsyncClient(timeout=httpx.Timeout(12.0, connect=5.0)) as client:
+                response = await client.get(
+                    "https://api.apify.com/v2/users/me/limits",
+                    headers={"Authorization": f"Bearer {token}", "Accept": "application/json"},
+                )
+                response.raise_for_status()
+                payload = response.json().get("data") or {}
+            current = payload.get("current") or {}
+            limits = payload.get("limits") or {}
+            usage = float(current.get("monthlyUsageUsd"))
+            limit = float(limits.get("maxMonthlyUsageUsd"))
+            _APIFY_BUDGET_LAST_CHECK_MONOTONIC = time.monotonic()
+            _APIFY_BUDGET_STATUS.update({
+                "monthly_usage_usd": round(usage, 4), "monthly_limit_usd": round(limit, 4),
+                "remaining_to_stop_usd": round(max(0.0, _APIFY_FREE_STOP_USD - usage), 4),
+                "last_checked_at": datetime.now(ZoneInfo("Asia/Tokyo")).isoformat(timespec="seconds"),
+                "last_error": None,
+            })
+        except Exception as exc:
+            _APIFY_BUDGET_STATUS["last_error"] = f"{type(exc).__name__}: {str(exc)[:180]}"
+            logger.warning("APIFY_FREE_BUDGET_CHECK_FAILED error=%s", _APIFY_BUDGET_STATUS["last_error"])
+            raise HTTPException(status_code=503, detail="Apify利用額の確認に失敗したため、安全のため取得を停止しました。") from exc
+
+        if usage >= min(_APIFY_FREE_STOP_USD, limit):
+            _APIFY_BUDGET_STATUS["stopped"] = True
+            _APIFY_BUDGET_STATUS["enabled"] = False
+            _APIFY_BUDGET_STATUS["remaining_to_stop_usd"] = 0.0
+            if not _APIFY_BUDGET_STATUS.get("notified"):
+                _APIFY_BUDGET_STATUS["notified"] = True
+                await _send_web_push_notification({
+                    "title": "KRESTIVA AI：Apify無料枠の安全上限",
+                    "body": f"Apify利用額が${usage:.2f}に達したため、自動取得を停止しました。追加課金を避けるため再開していません。",
+                    "tag": "krestiva-apify-free-budget-stop",
+                    "url": "/",
+                })
+            logger.warning("APIFY_FREE_BUDGET_STOPPED usage_usd=%.4f limit_usd=%.4f", usage, limit)
+            raise HTTPException(status_code=429, detail="Apify無料枠の安全上限（$4.50）に達したため自動取得を停止しました。")
+        return dict(_APIFY_BUDGET_STATUS)
+
+
+@app.get("/api/odds/apify-budget/status")
+async def get_apify_budget_status():
+    try:
+        await _check_apify_free_budget(force=True)
+    except HTTPException:
+        pass
+    return dict(_APIFY_BUDGET_STATUS)
+
+
 async def _fetch_apify_full_trifecta_odds(race_date: str, venue_no: int, race_no: int):
     """Fetch and strictly validate one full 120-combination market from the configured Apify Actor."""
     api_token = os.getenv("APIFY_API_TOKEN", "").strip()
@@ -1316,13 +1391,17 @@ async def _fetch_apify_full_trifecta_odds(race_date: str, venue_no: int, race_no
     try:
         import httpx
         async with httpx.AsyncClient(timeout=httpx.Timeout(240.0, connect=20.0), follow_redirects=True) as client:
-            apify_response = await client.post(
-                f"https://api.apify.com/v2/acts/{actor_id}/run-sync-get-dataset-items",
-                params={"maxTotalChargeUsd": "0.01"},
-                headers={"Authorization": f"Bearer {api_token}", "Accept": "application/json"},
-                json=actor_input,
-            )
-            apify_response.raise_for_status()
+            # Serialize the full paid Actor run and refresh account usage immediately before each run.
+            # This prevents parallel requests in this process from spending against one stale snapshot.
+            async with _APIFY_ACTOR_RUN_LOCK:
+                await _check_apify_free_budget(force=True)
+                apify_response = await client.post(
+                    f"https://api.apify.com/v2/acts/{actor_id}/run-sync-get-dataset-items",
+                    params={"maxTotalChargeUsd": "0.01"},
+                    headers={"Authorization": f"Bearer {api_token}", "Accept": "application/json"},
+                    json=actor_input,
+                )
+                apify_response.raise_for_status()
             apify_stage = "parse_dataset"
             dataset = apify_response.json()
     except httpx.HTTPStatusError as exc:
