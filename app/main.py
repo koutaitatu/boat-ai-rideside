@@ -1821,11 +1821,14 @@ def preview_notification_performance(response: Response, date: str | None = Quer
                 rows = db.execute(
                     """SELECT n.race_date, n.venue_code, n.race_no, n.venue_name,
                               n.previous_heads_json, n.heads_json, n.created_at,
-                              e.actual_order_json
+                              COALESCE(e.actual_order_json, rr.result_json)
                        FROM preview_head_notification_events_v2 n
                        LEFT JOIN race_evaluations e
                          ON e.race_date=n.race_date AND e.venue_code=n.venue_code
                         AND e.race_no=n.race_no
+                       LEFT JOIN race_results rr
+                         ON rr.race_date=n.race_date AND rr.venue_code=n.venue_code
+                        AND rr.race_no=n.race_no
                        WHERE n.race_date=?
                        ORDER BY n.created_at DESC""", (date,)
                 ).fetchall()
@@ -1833,11 +1836,14 @@ def preview_notification_performance(response: Response, date: str | None = Quer
                 rows = db.execute(
                     """SELECT n.race_date, n.venue_code, n.race_no, n.venue_name,
                               n.previous_heads_json, n.heads_json, n.created_at,
-                              e.actual_order_json
+                              COALESCE(e.actual_order_json, rr.result_json)
                        FROM preview_head_notification_events_v2 n
                        LEFT JOIN race_evaluations e
                          ON e.race_date=n.race_date AND e.venue_code=n.venue_code
                         AND e.race_no=n.race_no
+                       LEFT JOIN race_results rr
+                         ON rr.race_date=n.race_date AND rr.venue_code=n.venue_code
+                        AND rr.race_no=n.race_no
                        ORDER BY n.created_at DESC LIMIT 500"""
                 ).fetchall()
     except Exception as exc:
@@ -1868,7 +1874,25 @@ def preview_notification_performance(response: Response, date: str | None = Quer
         try:
             actual = json.loads(row[7] or "[]") if row[7] else []
             if isinstance(actual, dict):
-                actual = actual.get("actual_order") or actual.get("order") or []
+                actual_order = actual.get("actual_order") or actual.get("order")
+                if actual_order:
+                    actual = actual_order
+                else:
+                    racers = actual.get("racers") or {}
+                    ranked = []
+                    if isinstance(racers, dict):
+                        for boat_key, racer in racers.items():
+                            if not isinstance(racer, dict):
+                                continue
+                            place = racer.get("place_number")
+                            boat = racer.get("entry_number") or racer.get("course_number") or boat_key
+                            try:
+                                place, boat = int(place), int(boat)
+                            except (TypeError, ValueError):
+                                continue
+                            if 1 <= place <= 6 and 1 <= boat <= 6:
+                                ranked.append((place, boat))
+                    actual = [boat for _, boat in sorted(ranked)]
             actual = [int(x) for x in actual if str(x).isdigit() and 1 <= int(x) <= 6]
         except (TypeError, ValueError):
             actual = []
