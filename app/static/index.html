@@ -5795,7 +5795,7 @@ body:has(.main-tab[data-tab="race"].active) .main-tabs{position:sticky!important
 })();
 </script>
 
-<style id="krestiva-integrated-dashboard-v1">
+<style id="krestiva-integrated-dashboard-styles-v1">
 /* Unified KRESTIVA reference dashboard. Existing functional panels remain intact and are opened by the new navigation. */
 html,body{background:#041326!important;color:#f4f8ff!important}
 body{padding-bottom:calc(94px + env(safe-area-inset-bottom,0px))!important}
@@ -6102,7 +6102,7 @@ body{padding-bottom:calc(94px + env(safe-area-inset-bottom,0px))!important}
  function syncNav(name){document.querySelectorAll("[data-krx-tab]").forEach(b=>b.classList.toggle("active",b.dataset.krxTab===name));}
  const nativeSwitch=window.switchMainTab;
  if(typeof nativeSwitch==="function"&&!nativeSwitch.__krxWrapped){
-  const wrapped=function(name){const out=nativeSwitch.apply(this,arguments);syncNav(name);return out;};
+  const wrapped=function(name){const out=nativeSwitch.apply(this,arguments);syncNav(name);if(name==="home")renderSavedAi();return out;};
   wrapped.__krxWrapped=true;window.switchMainTab=wrapped;
  }
  window.addEventListener("pageshow",()=>{if(!day)init();});
