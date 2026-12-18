@@ -3822,7 +3822,17 @@ body{padding-bottom:calc(94px + env(safe-area-inset-bottom,0px))!important}
     </div>
     <div class="kr-race-list-heading"><h4 id="krRaceListTitle">レース一覧</h4><strong>全12R</strong></div>
     <div class="kr-race-table-wrap"><table class="kr-race-table"><thead><tr><th>R</th><th>締切</th><th>AI評価</th><th>注目度</th><th>状況</th></tr></thead><tbody id="krRaceDetailRows"><tr><td colspan="5">競艇場を選択するとレース一覧を表示します。</td></tr></tbody></table></div>
-    <div class="kr-race-detail-actions"><button type="button" class="kr-ai-open" onclick="selectRaceAndLoad(Number(document.getElementById('race').value||1),'ai')">♧ 選択したレースでAI予想へ</button><button type="button" class="kr-favorite-venue" id="krFavoriteVenueButton" onclick="toggleKrestivaVenueFavorite()">☆ この場をお気に入り</button></div>
+    <div class="kr-race-next-guide">
+<strong>選んだレースをこの順番で確認</strong>
+<p>下のボタンを順番に押すと、必要な情報へ移動します。</p>
+<div class="kr-race-next-steps">
+<button type="button" onclick="selectRaceAndLoad(Number(document.getElementById('race').value||1),'boats')"><span>1</span>出走表</button>
+<button type="button" onclick="selectRaceAndLoad(Number(document.getElementById('race').value||1),'preview')"><span>2</span>展示・ST</button>
+<button type="button" onclick="selectRaceAndLoad(Number(document.getElementById('race').value||1),'ai')"><span>3</span>AI予想</button>
+<button type="button" onclick="selectRaceAndLoad(Number(document.getElementById('race').value||1),'odds')"><span>4</span>オッズ</button>
+</div>
+</div>
+<div class="kr-race-detail-actions"><button type="button" class="kr-favorite-venue" id="krFavoriteVenueButton" onclick="toggleKrestivaVenueFavorite()">☆ この場をお気に入り</button></div>
    </div>
   </section>
  </div>
@@ -6744,3 +6754,14 @@ body .wrap .krx-bottom button.active{color:#4ce0ef!important}
 }
 </style>
 <style id="krestiva-beginner-guidance-v8">@media(max-width:600px){#krestivaRaceHub .kr-venue-tap-guide{margin:9px 2px 2px!important;font-size:12px!important;line-height:1.6!important;color:#b9cde0!important}#krestivaRaceHub #krRaceDetailCard{scroll-margin-top:18px!important}#krestivaRaceHub .kr-reference-stats>div small{display:block!important;margin-top:5px!important;font-size:9px!important;line-height:1.35!important;color:#9fb6cc!important}}</style>
+
+<style id="krestiva-race-step-guide-v9">
+.kr-race-next-guide{margin:14px 0;padding:13px;border:1px solid #315879;border-radius:14px;background:#0c2035}
+.kr-race-next-guide>strong{display:block;font-size:15px;color:#f2f7ff}
+.kr-race-next-guide>p{margin:5px 0 11px;color:#afc4d9;font-size:12px;line-height:1.5}
+.kr-race-next-steps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px}
+.kr-race-next-steps button{min-width:0;min-height:62px;padding:8px 4px;border:1px solid #315b7d;border-radius:11px;background:#132e49;color:#edf6ff;font-size:12px;font-weight:800}
+.kr-race-next-steps button span{display:flex;align-items:center;justify-content:center;width:22px;height:22px;margin:0 auto 5px;border-radius:50%;background:#087acb;color:white}
+.kr-race-detail-actions{margin-top:8px}
+@media(max-width:600px){.kr-race-next-steps{grid-template-columns:repeat(2,minmax(0,1fr))}.kr-race-next-steps button{min-height:58px;font-size:13px}}
+</style>
