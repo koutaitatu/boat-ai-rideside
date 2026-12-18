@@ -2713,6 +2713,16 @@ html body #racerProfileModal .racer-profile-source {
 
 </head>
 <body>
+<section id="krestivaPushPanel" style="position:relative;z-index:5;margin:12px auto;padding:14px;max-width:900px;background:#101f38;color:#fff;border:1px solid #46658e;border-radius:14px;font-family:-apple-system,BlinkMacSystemFont,sans-serif">
+ <strong style="font-size:16px">🔔 KRESTIVA AI 通知設定</strong>
+ <p id="pushNotificationStatus" role="status" aria-live="polite" style="font-size:13px;line-height:1.5;margin:8px 0">通知機能を確認しています…</p>
+ <div style="display:flex;flex-wrap:wrap;gap:8px">
+  <button id="enablePushNotifications" type="button" onclick="enableKrestivaPushNotifications()" style="padding:10px 13px;border:0;border-radius:9px;background:#2563eb;color:#fff;font-weight:700">この端末で通知を有効にする</button>
+  <button id="testPushNotifications" type="button" onclick="testKrestivaPushNotification()" style="padding:10px 13px;border:0;border-radius:9px;background:#16845b;color:#fff;font-weight:700">この端末にテスト通知</button>
+  <button id="disablePushNotifications" type="button" onclick="disableKrestivaPushNotifications()" hidden style="padding:10px 13px;border:1px solid #9aabc2;border-radius:9px;background:#263b59;color:#fff">この端末の通知を停止</button>
+ </div>
+ <small style="display:block;margin-top:8px;color:#bdcbe0">iPhoneはホーム画面に追加したKRESTIVA AIから操作してください。</small>
+</section>
 <button id="krestivaSearchFixedButton" type="button" onclick="if(typeof openKrestivaSearch==='function'){openKrestivaSearch()}else{document.getElementById('krestivaGlobalSearchPanel')?.classList.add('open')}" aria-label="アプリ内検索を開く" style="position:fixed!important;left:0!important;top:55vh!important;right:auto!important;bottom:auto!important;z-index:2147483647!important;display:flex!important;visibility:visible!important;opacity:1!important;pointer-events:auto!important;transform:translateY(-50%)!important;width:56px!important;height:82px!important;min-width:56px!important;margin:0!important;padding:6px 3px!important;box-sizing:border-box!important;flex-direction:column!important;align-items:center!important;justify-content:center!important;gap:5px!important;border:2px solid #a9c8ff!important;border-left:0!important;border-radius:0 16px 16px 0!important;background:#173d83!important;color:#fff!important;box-shadow:0 4px 16px #0009!important;font-size:12px!important;font-weight:900!important;line-height:1.2!important;touch-action:manipulation!important"><span aria-hidden="true" style="display:block!important;color:#fff!important;font-size:22px!important">⌕</span><span style="display:block!important;color:#fff!important;font-size:12px!important">検索</span></button>
 <div id="appBootOverlay" role="status" aria-live="polite"><div class="boot-card"><div class="boot-mark">KRESTIVA AI</div><div class="boot-spinner" aria-hidden="true"></div><div id="appBootMessage" class="boot-message">画面を準備しています。レース情報を読み込んでいます…</div></div></div><script>
 /* Independent startup failsafe: this runs before the main application script. */
@@ -2832,6 +2842,20 @@ html body #racerProfileModal .racer-profile-source {
 </section>
 <div class="card" data-panel="funds" hidden><h2>1レース資金配分</h2><p class="muted">1レースごとの買い目金額と払戻を記録します。</p><button type="button" onclick="saveFundRace()" style="width:100%;margin:8px 0 16px;padding:16px;font-size:18px;font-weight:800;background:#2563eb;color:#fff;border:0;border-radius:12px">このレースを保存</button><label>日付<input id="fundDate" type="date"></label><label>競艇場<select id="fundVenue"></select></label><label>レース<input id="fundRace" type="number" min="1" max="12" value="1"></label><label>合成オッズ<input id="fundOdds" type="number" step="0.01"></label><h3>KRESTIVA AI予想を反映</h3><p class="muted">AI予想タブで作成した最新の買い目を読み込み、予算に合わせて均等配分できます。金額は保存前に自由に変更できます。</p><label>このレースの予算（円）<input id="fundBudget" type="number" min="100" step="100" placeholder="例 5000"></label><div id="fundStakeSignal" class="dashboard-status" style="margin:8px 0" aria-live="polite">AI予想を読み込むと厚張り判定が表示されます。</div><div class="fund-action-buttons"><button type="button" class="secondary" onclick="importRideSideToFunds()">KRESTIVA AI予想を読み込む</button><button type="button" class="secondary" onclick="distributeFundBudget()">予算を均等配分</button><button type="button" class="secondary" onclick="distributeFundPayoutEvenly()">払戻見込みを均等化</button><button type="button" class="secondary" onclick="distributeFundAvoidTorigami()">トリガミ回避を優先</button></div>
 <div class="fund-action-buttons"><button type="button" class="secondary" onclick="importOddsMemoToFunds()">買い目メモを金額ごと読み込む</button></div><div id="fundRaceInfoPanel" style="margin:8px 0 12px;padding:14px;border-radius:12px;background:#eaf1ff;border:1px solid #c8d7f5;color:#173b83;font-weight:800;line-height:1.7"><div id="fundRaceVenue">会場・レース：未選択</div><div id="fundRaceDeadline" style="font-size:20px">締切まで：未取得</div></div><h3>買い目ごとの金額</h3><div id="fundSortBar" style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin:10px 0 12px;padding:11px 12px;border:1px solid #6684ad;border-radius:12px;background:#1b3150;box-shadow:0 2px 8px rgba(0,0,0,.18)"><label for="fundSortOrder" style="margin:0;color:#fff;font-size:14px;font-weight:900;white-space:nowrap">↕ 買い目を並び替え</label><select id="fundSortOrder" onchange="sortFundRows()" aria-label="買い目の並び替え" style="width:auto;flex:1;max-width:230px;min-width:0;padding:10px 9px;border:1px solid #9db4d3;border-radius:9px;background:#f7faff;color:#142b49;font-size:13px;font-weight:800"><option value="original">初期順に戻す</option><option value="oddsAsc">オッズが低い順</option><option value="oddsDesc">オッズが高い順</option><option value="returnDesc">払戻見込が高い順</option><option value="returnAsc">払戻見込が低い順</option><option value="amountDesc">金額が高い順</option><option value="amountAsc">金額が低い順</option><option value="ticketAsc">買い目番号順</option></select></div><div id="fundOddsTimePanel" style="margin:8px 0;padding:10px 12px;border-radius:12px;background:#edf3fb;line-height:1.8" aria-live="polite"><div id="fundLiveOddsAt">KRESTIVA AI受信時刻：未取得</div><div id="fundSourceUpdatedAt">BOATERS配信元更新時刻：未確認</div><div id="fundClosingOddsAt">締切時保存時刻：未取得</div><div id="fundOddsPhase">使用中：未確認</div><div id="fundCombinedOdds" style="margin-top:8px;padding-top:8px;border-top:1px solid #cbd5e1;font-weight:800;font-size:18px;color:#174a8b">最新オッズ合成オッズ：未計算</div></div><p id="fundOddsAutoStatus" class="muted" aria-live="polite">資金配分タブを開くと30秒ごとに最新オッズを確認します。購入金額は自動変更しません。</p><div id="fundRows"></div><button type="button" class="secondary" onclick="addFundRow()">＋買い目追加</button><p>購入合計：<strong id="fundStakeTotal">0円</strong></p><div id="fundReturnSummary" role="status" aria-live="polite" style="margin:10px 0 14px;padding:14px;border:1px solid #cbd5e1;border-radius:12px;background:#f1f6fd;line-height:1.8"><strong>払戻見込みの確認</strong><div id="fundReturnMin">最低払戻見込み：未計算</div><div id="fundReturnMax">最高払戻見込み：未計算</div><div id="fundReturnGap">最低払戻との差額：未計算</div><div id="fundReturnStatus" style="font-weight:800">買い目と金額を入力してください。</div><small style="display:block;color:#64748b;margin-top:6px">※現在入力されているオッズによる概算です。的中や実際の払戻・利益を保証しません。</small></div><button type="button" class="secondary" id="fundTorigamiHistoryButton" onclick="analyzeFundTorigamiHistory()" style="width:100%;margin:8px 0;font-weight:800">T-10分／T-5分オッズでトリガミ検証</button><div id="fundTorigamiHistoryResult" style="display:none;margin:8px 0 14px;padding:13px;border:1px solid #9fb4cf;border-radius:12px;background:#f5f8fc;color:#172033;line-height:1.7" aria-live="polite"></div><label>払戻総額<input id="fundPayout" type="number" min="0" value="0"></label><label style="display:flex;align-items:center;gap:8px;margin:10px 0"><input id="fundTestRecord" type="checkbox" style="width:auto">テスト記録（実購入・回収率に含めない）</label><label style="display:flex;align-items:center;gap:8px;margin:10px 0"><input id="fundSettled" type="checkbox" style="width:auto">結果確定済み（手動精算）</label><p>このレースの収支：<strong id="fundNet">0円</strong></p><button type="button" onclick="saveFundRace()">このレースを保存</button><hr><h3>本日のトータル収支</h3><p class="muted">終了レースの結果は、レース一覧タブで約5分ごとに自動確認します（KRESTIVA AIを開いている間）。公開結果と買い目が照合できた記録のみ払戻・収支へ反映し、未公開・不明な結果は確定しません。</p><label>集計日<input id="fundSummaryDate" type="date"></label><div id="fundDailySummary"></div><div id="fundDailyRows"></div><button type="button" class="secondary" onclick="exportLocalBets()">CSV出力</button></div>
+
+<section class="card" id="krestivaRaceWorkspace" data-panel="race" aria-label="全国24場レース選択">
+ <div class="krw-toolbar"><div><h2>⚑ レース選択</h2><p class="muted" style="margin:4px 0 0">全国24場・全12R対応</p></div><div class="krw-toolbar-controls"><label style="margin:0">開催日<input id="krwDate" type="date" aria-label="開催日"></label><button type="button" class="secondary" id="krwRefresh" onclick="krwRefreshAll()">↻ データ更新</button></div></div>
+ <div class="krw-metrics"><div class="krw-metric"><small>全国開催場</small><strong>24場</strong></div><div class="krw-metric"><small>選択中の場</small><strong id="krwSelectedVenue">—</strong></div><div class="krw-metric"><small>公開レース</small><strong id="krwRaceCount">—</strong></div><div class="krw-metric"><small>選択レース</small><strong id="krwSelectedRace">1R</strong></div></div>
+ <div class="krw-layout">
+  <section class="krw-panel"><h3>全国24場の開催状況</h3><div class="krw-legend"><span>🟢 開催情報あり</span><span>⚪ 未確認・未開催</span><span>🌙 ナイター情報</span></div><div class="krw-venue-grid" id="krwVenueGrid"></div><p class="krw-status" id="krwVenueStatus" aria-live="polite">開催状況を読み込みます。</p></section>
+  <section class="krw-panel"><div class="krw-detail-head"><strong id="krwVenueTitle">競艇場を選択</strong><span class="krw-open-badge" id="krwVenueBadge">確認中</span></div>
+   <div class="krw-info-grid"><div class="krw-info"><small>開催日程</small><strong id="krwInfoDate">—</strong></div><div class="krw-info"><small>グレード</small><strong id="krwInfoGrade">—</strong></div><div class="krw-info"><small>現在の進行</small><strong id="krwInfoRace">—</strong></div><div class="krw-info"><small>締切情報</small><strong id="krwInfoDeadline">—</strong></div></div>
+   <h3>レース一覧 <span id="krwRaceVenueLabel"></span></h3><div class="krw-race-list" id="krwRaceList"><div class="krw-race-empty">左側から競艇場を選択してください。</div></div>
+   <div class="krw-footer-actions"><button type="button" class="secondary" onclick="openVenuePicker()">競艇場を選択</button><button type="button" id="krwGoRace" onclick="krwGoSelectedRace()">選択したレースでAI予想へ</button></div><p class="krw-status" id="krwRaceStatus" aria-live="polite">未公開・未取得の情報は推測で表示しません。</p>
+  </section>
+ </div>
+</section>
+
 <div class="card" data-panel="race"><h2>レース情報</h2>
 <div class="grid">
 <div style="grid-column:span 2"><label>競艇場（コード・名称）</label>
@@ -8975,6 +8999,23 @@ async function enableKrestivaPushNotifications(){
     if(status)status.textContent=error.message||String(error);
   }finally{button.disabled=false;}
 }
+async function testKrestivaPushNotification(){
+ const status=document.getElementById('pushNotificationStatus');
+ const button=document.getElementById('testPushNotifications');
+ try{
+  if(!('serviceWorker'in navigator)||!('PushManager'in window))throw new Error('この端末はプッシュ通知に対応していません。');
+  const registration=await navigator.serviceWorker.getRegistration('/');
+  const subscription=await registration?.pushManager.getSubscription();
+  if(!subscription)throw new Error('先に「この端末で通知を有効にする」を押してください。');
+  if(Notification.permission!=='granted')throw new Error('iPhoneの通知許可が必要です。');
+  button.disabled=true;button.textContent='送信中…';
+  const response=await fetch('/api/push/test',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({endpoint:subscription.endpoint})});
+  const data=await response.json();
+  if(!response.ok)throw new Error(data.detail||'テスト通知の送信に失敗しました。');
+  status.textContent='送信成功。iPhoneの通知センターを確認してください。';
+ }catch(error){if(status)status.textContent='テスト通知エラー：'+(error.message||String(error));}
+ finally{button.disabled=false;button.textContent='この端末にテスト通知';}
+}
 async function disableKrestivaPushNotifications(){
   const status=document.getElementById('pushNotificationStatus');
   try{
@@ -9182,6 +9223,121 @@ html body button.krestiva-search-fab{
  box-shadow:0 3px 12px #0006!important;font-size:11px!important;font-weight:800!important;
 }
 html body button.krestiva-search-fab span{display:block!important;color:#fff!important;font-size:11px!important;line-height:1.2!important;white-space:nowrap!important}
+
+/* KRESTIVA LUXURY NAVY & GOLD UI — visual-only refinement */
+:root{
+ --kc-gold:#e3c27a;
+ --kc-gold-bright:#f4dda2;
+ --kc-line:#30435d;
+ --kc-line2:#49617f;
+}
+html,body{background-color:#080f1d!important}
+body{
+ background:
+  radial-gradient(ellipse at 50% -18%,rgba(45,69,103,.72) 0%,rgba(11,21,37,.96) 46%,#070d18 100%)!important;
+ padding:clamp(8px,2.5vw,18px)!important;
+}
+.wrap{max-width:1080px!important}
+.brand-card{
+ border:1px solid rgba(227,194,122,.72)!important;
+ box-shadow:0 14px 34px rgba(0,0,0,.32),inset 0 1px 0 rgba(255,255,255,.05)!important;
+}
+.main-tabs{
+ display:grid!important;
+ grid-template-columns:repeat(3,minmax(0,1fr))!important;
+ gap:6px!important;
+ padding:8px!important;
+ border:1px solid rgba(227,194,122,.28)!important;
+ background:rgba(8,15,29,.96)!important;
+ box-shadow:0 10px 28px rgba(0,0,0,.34)!important;
+}
+.main-tab{
+ min-height:43px!important;
+ border:1px solid #344a67!important;
+ background:linear-gradient(180deg,#1b2d46,#122238)!important;
+ color:#dce7f7!important;
+ border-radius:10px!important;
+ font-weight:750!important;
+}
+.main-tab.active{
+ background:linear-gradient(145deg,#f1d99b,#c59b50)!important;
+ color:#172337!important;
+ border:1px solid #fff0c7!important;
+ box-shadow:0 4px 14px rgba(197,155,80,.25)!important;
+}
+.card{
+ border:1px solid rgba(113,139,171,.25)!important;
+ background:linear-gradient(155deg,rgba(20,35,56,.98),rgba(11,22,38,.99))!important;
+ box-shadow:0 9px 24px rgba(0,0,0,.22)!important;
+}
+.dashboard-hero{
+ background:linear-gradient(125deg,#0c1728 0%,#172c49 62%,#203c5c 100%)!important;
+ border:1px solid rgba(227,194,122,.62)!important;
+ box-shadow:0 12px 28px rgba(0,0,0,.3),inset 0 1px 0 rgba(255,255,255,.05)!important;
+}
+.dashboard-hero h2,.dashboard-section-title,
+[data-panel] > h2,[data-panel] > h3{
+ color:#f0d99e!important;
+}
+.dashboard-kpi{
+ background:linear-gradient(155deg,#1b2d46,#111f33)!important;
+ border:1px solid #3b526f!important;
+ box-shadow:inset 0 1px 0 rgba(255,255,255,.035)!important;
+}
+.dashboard-kpi strong{color:#f2d99b!important}
+.dashboard-kpi small{color:#b6c5d8!important}
+.dashboard-status,.dashboard-progress-item,.dashboard-race-detail,
+.dashboard-race-output,.dashboard-race-boat,.preview-metric{
+ background:linear-gradient(150deg,#182b44,#101e31)!important;
+ border:1px solid #344b68!important;
+ color:#e7effa!important;
+}
+button.race-tab,button.race-tab:not(.active){
+ background:linear-gradient(180deg,#1b2e48,#14243a)!important;
+ color:#dceaff!important;border:1px solid #3a526f!important;
+}
+button.race-tab.active{
+ background:linear-gradient(145deg,#f1d99b,#c59b50)!important;
+ color:#172337!important;border:1px solid #fff0c7!important;
+ box-shadow:0 4px 12px rgba(197,155,80,.22)!important;
+}
+#homeDashboard .dashboard-actions button,
+.dashboard-actions button,
+.ai-create-button,#createAiPredictionButton{
+ border-radius:11px!important;
+}
+.ai-create-button,#createAiPredictionButton{
+ background:linear-gradient(145deg,#f1d99b,#bd9146)!important;
+ color:#172337!important;border:1px solid #fff0c7!important;
+ box-shadow:0 7px 18px rgba(197,155,80,.2)!important;
+}
+input,select,textarea{
+ background:#091525!important;color:#edf4ff!important;
+ border:1px solid #3a526f!important;
+}
+input:focus,select:focus,textarea:focus,button:focus-visible{
+ outline:2px solid #e3c27a!important;outline-offset:2px!important;
+}
+a{color:#e8ca86}
+@media(max-width:560px){
+ body{padding:8px!important}
+ .main-tabs{gap:5px!important;padding:6px!important}
+ .main-tab{min-height:42px!important;padding:9px 2px!important;font-size:clamp(10px,3.1vw,13px)!important}
+ .card{margin:9px 0!important;border-radius:14px!important}
+ .dashboard-kpi{padding:10px!important}
+}
+
+
+/* KRESTIVA race-selection workspace */
+#krestivaRaceWorkspace{padding:16px!important}.krw-toolbar{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px}.krw-toolbar h2{margin:0;color:#f1d99b!important;font-size:22px}.krw-toolbar-controls{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.krw-toolbar input{max-width:190px}
+.krw-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:12px 0 16px}.krw-metric{background:linear-gradient(145deg,#192e49,#102036);border:1px solid #3b5574;border-radius:11px;padding:10px;min-width:0}.krw-metric small{display:block;color:#b9c9dc;font-size:11px}.krw-metric strong{display:block;color:#f2d99b;font-size:20px;margin-top:3px}
+.krw-layout{display:grid;grid-template-columns:minmax(0,1.04fr) minmax(0,1fr);gap:12px;align-items:stretch}.krw-panel{min-width:0;border:1px solid #354d6b;border-radius:15px;background:linear-gradient(155deg,#142740,#0e1c30);padding:12px}.krw-panel h3{margin:0 0 10px;color:#f0d99e;font-size:16px}.krw-legend{display:flex;gap:12px;flex-wrap:wrap;color:#b9c9dc;font-size:11px;margin:0 0 10px}
+.krw-venue-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px}.krw-venue{position:relative;min-width:0;min-height:72px;padding:8px 4px!important;border-radius:10px!important;background:linear-gradient(160deg,#1a304b,#12243a)!important;border:1px solid #3a5575!important;color:#edf4ff!important;box-shadow:none!important;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px}.krw-venue strong{font-size:14px;color:inherit}.krw-venue small{font-size:10px;color:#b8c8dc;line-height:1.2}.krw-venue .krw-dot{position:absolute;top:7px;left:7px;width:8px;height:8px;border-radius:50%;background:#8798ad}.krw-venue.is-open .krw-dot{background:#13d68a;box-shadow:0 0 0 3px #13d68a22}.krw-venue.is-selected{outline:2px solid #2588ff;background:linear-gradient(160deg,#174d88,#15355c)!important}.krw-venue.is-selected strong{color:#fff}
+.krw-detail-head{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px}.krw-detail-head strong{font-size:19px;color:#f1d99b}.krw-open-badge{background:#12694f;color:#c7ffe9;padding:5px 10px;border-radius:999px;font-size:11px;font-weight:800}.krw-info-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:10px 0 14px}.krw-info{background:#1a2e47;border:1px solid #304967;border-radius:8px;padding:8px;font-size:12px;min-width:0}.krw-info small{display:block;color:#aebfd3;font-size:10px;margin-bottom:3px}.krw-info strong{color:#f0f5fc;font-size:13px;overflow-wrap:anywhere}
+.krw-race-list{display:grid;gap:5px}.krw-race-row{display:grid;grid-template-columns:38px 64px 42px minmax(0,1fr) auto;align-items:center;gap:6px;padding:8px 7px;border:1px solid #2d4563;border-radius:8px;background:#152840;min-width:0}.krw-race-row strong{color:#f3f6fc}.krw-race-row small{color:#bdcadd;font-size:11px}.krw-grade{font-weight:900;text-align:center;border-radius:5px;padding:3px 2px;background:#286ab0;color:white;font-size:11px}.krw-grade.grade-a{background:#c33f64}.krw-interest{color:#f3d46e;font-size:13px;white-space:nowrap}.krw-race-row button{padding:7px 9px!important;font-size:11px!important;white-space:nowrap}.krw-race-empty{padding:20px 10px;text-align:center;color:#b8c8dc;border:1px dashed #48617f;border-radius:9px;font-size:13px}.krw-footer-actions{display:flex;gap:8px;margin-top:10px}.krw-footer-actions button{flex:1;min-width:0}.krw-status{font-size:11px;color:#aebfd3;line-height:1.5;margin-top:9px}
+@media(max-width:760px){#krestivaRaceWorkspace{padding:12px!important}.krw-layout{grid-template-columns:minmax(0,1fr)}.krw-venue-grid{grid-template-columns:repeat(4,minmax(0,1fr))}.krw-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.krw-race-row{grid-template-columns:34px 54px 36px minmax(0,1fr) auto}.krw-race-row button{padding:7px 6px!important}}
+@media(max-width:390px){.krw-venue-grid{gap:5px}.krw-venue{min-height:64px}.krw-venue strong{font-size:12px}.krw-race-row{grid-template-columns:30px 48px 32px minmax(0,1fr) auto;gap:4px;padding:7px 5px}.krw-race-row small{font-size:10px}.krw-race-row button{font-size:10px!important;padding:6px 5px!important}}
+
 </style>
 <script id="krestiva-fund-sort-placement-v2">
 (function(){
@@ -9287,3 +9443,31 @@ async function runFundAllocationPeriodComparison(){
 }
 </script>
 
+
+
+<script>
+(function(){
+ const $=id=>document.getElementById(id);let selected=14,selectedRace=1,rows=[],loading=false;
+ const dateValue=()=>$('raceDate')?.value||new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Tokyo'}).replaceAll('-','');
+ const prettyDate=v=>{const x=String(v||'').replaceAll('-','');return x.length===8?x.slice(4,6)+'月'+x.slice(6,8)+'日':'—'};
+ function renderVenues(){
+  const grid=$('krwVenueGrid');if(!grid||typeof venueNames==='undefined')return;grid.replaceChildren();
+  Object.entries(venueNames).forEach(([code,name])=>{const info=typeof venueInfo==='function'?venueInfo(code):null;const b=document.createElement('button');b.type='button';b.className='krw-venue';if(Number(code)===selected)b.classList.add('is-selected');if(info&&typeof venueIsActive==='function'&&venueIsActive(info))b.classList.add('is-open');const dot=document.createElement('i');dot.className='krw-dot';const title=document.createElement('strong');title.textContent=name;const sub=document.createElement('small');sub.textContent=info?(info.status||'開催情報あり'):'未確認';b.append(dot,title,sub);b.addEventListener('click',()=>chooseVenue(Number(code)));grid.append(b);});
+  const active=Object.keys(venueStatusData||{}).filter(code=>venueIsActive(venueInfo(code))).length;$('krwVenueStatus').textContent='開催情報を確認できた会場：'+Object.keys(venueStatusData||{}).length+'/24場 ／ 開催中 '+active+'場';
+ }
+ function chooseVenue(code){selected=code;selectedRace=1;$('venue').value=String(code);if(typeof updateVenueLabel==='function')updateVenueLabel();if(typeof selectRace==='function')selectRace(1);$('krwSelectedVenue').textContent=venueNames[code]||'—';$('krwSelectedRace').textContent='1R';renderVenues();loadRaces();}
+ function selectRowRace(no){selectedRace=Number(no)||1;if(typeof selectRace==='function')selectRace(selectedRace);$('krwSelectedRace').textContent=selectedRace+'R';document.querySelectorAll('.krw-race-row').forEach(row=>row.style.borderColor=Number(row.dataset.race)===selectedRace?'#438cff':'');}
+ async function loadRaces(){
+  if(loading)return;loading=true;const name=venueNames[selected]||('場コード'+selected),date=dateValue(),list=$('krwRaceList');$('krwVenueTitle').textContent=name+'（'+String(selected).padStart(2,'0')+'）';$('krwRaceVenueLabel').textContent='（'+name+'）';$('krwInfoDate').textContent=prettyDate(date);$('krwRaceStatus').textContent='レース情報を取得しています…';$('krwRaceCount').textContent='…';list.innerHTML='<div class="krw-race-empty">レース情報を取得しています…</div>';
+  const info=typeof venueInfo==='function'?venueInfo(selected):null;$('krwVenueBadge').textContent=info?.status||'開催状況未確認';$('krwInfoGrade').textContent=info?.grade||'—';$('krwInfoRace').textContent=info?.current_race?info.current_race+'R':'—';$('krwInfoDeadline').textContent=info?.current_deadline||'—';
+  try{const response=await fetch('/api/venue/'+selected+'/races/today?date='+encodeURIComponent(date),{cache:'no-store'});const data=await response.json();if(!response.ok)throw new Error(data.detail||('HTTP '+response.status));rows=Array.isArray(data.races)?data.races:[];$('krwRaceCount').textContent=String(rows.length);list.replaceChildren();if(!rows.length)list.innerHTML='<div class="krw-race-empty">この日の出走表はまだ公開されていません。</div>';
+   rows.sort((a,b)=>Number(a.race_no)-Number(b.race_no)).forEach(item=>{const no=Number(item.race_no),row=document.createElement('div');row.className='krw-race-row';row.dataset.race=String(no);const r=document.createElement('strong');r.textContent=no+'R';const time=document.createElement('small');time.textContent=item.closed_at?String(item.closed_at).slice(11,16):'—:—';const grade=document.createElement('span');grade.className='krw-grade'+(String(item.grade||'').toUpperCase().includes('G1')?' grade-a':'');grade.textContent=item.grade||'一般';const interest=document.createElement('small');interest.className='krw-interest';interest.textContent=item.title||'開催レース';const button=document.createElement('button');button.type='button';button.textContent='選択';button.addEventListener('click',()=>selectRowRace(no));row.append(r,time,grade,interest,button);row.addEventListener('click',event=>{if(event.target!==button)selectRowRace(no)});if(no===selectedRace)row.style.borderColor='#438cff';list.append(row);});
+   $('krwRaceStatus').textContent=(data.source||'レース情報')+' ／ '+rows.length+'レースを取得。AI評価・オッズは各専用画面で最新データを確認してください。';
+  }catch(error){rows=[];$('krwRaceCount').textContent='—';list.innerHTML='<div class="krw-race-empty">レース情報を取得できませんでした。開催前・未公開の可能性があります。<br>'+String(error.message||error)+'</div>';$('krwRaceStatus').textContent='取得エラー。既存のレース情報画面から再取得できます。';}finally{loading=false;}
+ }
+ function goRace(){$('venue').value=String(selected);if(typeof updateVenueLabel==='function')updateVenueLabel();if(typeof selectRaceAndLoad==='function')selectRaceAndLoad(selectedRace,'ai');}
+ async function refreshAll(){if(typeof refreshVenueStatuses==='function')await refreshVenueStatuses();renderVenues();await loadRaces();}
+ function init(){if(!$('krestivaRaceWorkspace'))return;selected=Number($('venue')?.value||14);selectedRace=Number($('race')?.value||1);const date=$('krwDate'),existing=$('raceDate');if(date){date.value=existing?.value||dateValue();date.addEventListener('change',()=>{if(existing){existing.value=date.value;if(typeof onRaceDateChange==='function')onRaceDateChange();}loadRaces();});}renderVenues();loadRaces();if(typeof refreshVenueStatuses==='function')refreshVenueStatuses().then(renderVenues);}
+ window.krwGoSelectedRace=goRace;window.krwRefreshAll=refreshAll;if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();
+})();
+</script>
