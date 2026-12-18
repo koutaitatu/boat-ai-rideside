@@ -8202,3 +8202,29 @@ def _run_course_shadow_compare_batch(jobs):
     """Execute queued shadow comparisons one at a time to protect the database."""
     for item in jobs:
         _run_course_shadow_compare_job(item["job_id"], item["race_date"])
+
+
+@app.get("/course-shadow-batch.html", response_class=HTMLResponse)
+def course_shadow_batch_page():
+    """Small staging-only launcher for the 2026-12-10 through 2026-12-16 shadow batch."""
+    return HTMLResponse("""<!doctype html>
+<html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>KRESTIVA AI | 複数日検証</title>
+<style>
+body{font-family:-apple-system,BlinkMacSystemFont,sans-serif;background:#101827;color:#f4f7fb;margin:0;padding:24px}
+main{max-width:560px;margin:8vh auto;background:#1b2940;border:1px solid #33445e;border-radius:20px;padding:24px}
+h1{font-size:22px}p{line-height:1.7;color:#c7d2e2}
+button{width:100%;padding:16px;border:0;border-radius:12px;background:#54d6a0;color:#10231c;font-weight:700;font-size:17px}
+#status{white-space:pre-wrap;margin-top:18px;line-height:1.7}
+small{color:#9fb0c6}
+</style>
+<main><h1>過去7日間のAI比較検証</h1>
+<p>対象：2026年12月10日〜12月16日<br>現行AIと実験AIを公式Kファイルの過去データだけで比較します。検証は1日ずつ順番に実行します。</p>
+<button id="run">7日分の検証を開始</button><div id="status" role="status"></div>
+<small>ステージング専用。本番の予想・投票処理には影響しません。</small></main>
+<script>
+const b=document.getElementById('run'),s=document.getElementById('status');
+b.addEventListener('click',async()=>{b.disabled=true;b.textContent='登録中…';s.textContent='一括検証ジョブを登録しています。';
+try{const r=await fetch('/api/history/course-shadow/compare/batch?start_date=20261210&end_date=20261216',{method:'POST'});const j=await r.json();if(!r.ok)throw new Error(j.detail||('HTTP '+r.status));s.textContent=JSON.stringify(j,null,2)+'\\n\\n登録完了。処理はサーバー側で順番に進みます。';b.textContent='登録済み';}
+catch(e){s.textContent='開始できませんでした：'+e.message;b.disabled=false;b.textContent='もう一度開始';}});
+</script></html>""")
