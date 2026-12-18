@@ -2107,7 +2107,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         """Return saved AI prediction and evaluated race numbers for one boat-racing venue."""
         if not self._db_available:
             return {"available": False, "reason": "database_unavailable", "saved_races": [], "evaluated_races": []}
-        if not re.fullmatch(r"\\d{8}", str(race_date or "")):
+        if not re.fullmatch(r"\d{8}", str(race_date or "")):
             return {"available": False, "reason": "invalid_date", "saved_races": [], "evaluated_races": []}
         try:
             venue = str(venue_code).strip()
