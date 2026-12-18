@@ -3569,13 +3569,15 @@ async def _execute_scheduled_apify_ai_audit(race_date: str, venue: int, race_no:
     }
     import httpx
     async with httpx.AsyncClient(timeout=240.0, follow_redirects=True) as client:
-        response = await client.post(
-            f"https://api.apify.com/v2/acts/{actor_id}/run-sync-get-dataset-items",
+        async with _APIFY_ACTOR_RUN_LOCK:
+            await _check_apify_free_budget(force=True)
+            response = await client.post(
+                f"https://api.apify.com/v2/acts/{actor_id}/run-sync-get-dataset-items",
                 params={"maxTotalChargeUsd": "0.01"},
-            headers={"Authorization": f"Bearer {api_token}", "Accept": "application/json"},
-            json=actor_input,
-        )
-        response.raise_for_status()
+                headers={"Authorization": f"Bearer {api_token}", "Accept": "application/json"},
+                json=actor_input,
+            )
+            response.raise_for_status()
         dataset = response.json()
     if not isinstance(dataset, list) or len(dataset) != 1:
         raise RuntimeError("Apifyの返却件数が1件ではありません")
@@ -4528,13 +4530,15 @@ async def audit_apify_odds(request: Request):
     try:
         import httpx
         async with httpx.AsyncClient(timeout=240.0, follow_redirects=True) as client:
-            response = await client.post(
-                f"https://api.apify.com/v2/acts/{actor_id}/run-sync-get-dataset-items",
-                params={"maxTotalChargeUsd": "0.01"},
-                headers={"Authorization": f"Bearer {api_token}", "Accept": "application/json"},
-                json=actor_input,
-            )
-            response.raise_for_status()
+            async with _APIFY_ACTOR_RUN_LOCK:
+                await _check_apify_free_budget(force=True)
+                response = await client.post(
+                    f"https://api.apify.com/v2/acts/{actor_id}/run-sync-get-dataset-items",
+                    params={"maxTotalChargeUsd": "0.01"},
+                    headers={"Authorization": f"Bearer {api_token}", "Accept": "application/json"},
+                    json=actor_input,
+                )
+                response.raise_for_status()
             dataset = response.json()
     except Exception as exc:
         logger.warning("APIFY_ODDS_AUDIT_FAILED actor=%s date=%s venue=%s race=%s error=%s",
