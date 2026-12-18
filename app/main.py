@@ -1804,7 +1804,7 @@ def preview_monitor_health():
 
 
 @app.get("/api/preview-monitor/notification-performance")
-def preview_notification_performance(date: str | None = Query(default=None, pattern=r"^\\d{8}$")):
+def preview_notification_performance(date: str | None = Query(default=None, pattern=r"^\d{8}$")):
     """Compare notified old/new head candidates with finalized race outcomes."""
     if not getattr(provider, "_db_available", False):
         raise HTTPException(status_code=503, detail="履歴DBに接続できません。")
