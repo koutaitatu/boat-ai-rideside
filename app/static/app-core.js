@@ -192,12 +192,17 @@ function renderVenueTiles(){
 }
 
 let krestivaRaceFilter='all';
+let krestivaRaceSort='active';
 let krestivaVenueDetailCache={};
 let krestivaVenueFavorites=new Set();
 try{krestivaVenueFavorites=new Set(JSON.parse(localStorage.getItem('krestivaVenueFavoritesV1')||'[]').map(String))}catch(_){}
 function syncKrestivaRaceDate(value){
  const input=document.getElementById('raceDate');
  if(input&&/^\\d{4}-\\d{2}-\\d{2}$/.test(String(value||''))){input.value=value;onRaceDateChange();}
+}
+function sortKrestivaRaceVenues(mode){
+ krestivaRaceSort=mode==='venue'?'venue':'active';
+ renderKrestivaRaceHub();
 }
 function setKrestivaRaceFilter(filter){
  if(!['all','active','finished','favorites'].includes(filter))return;
@@ -230,7 +235,13 @@ function updateKrestivaFavoriteButton(){
 function renderKrestivaRaceHub(){
  const grid=document.getElementById('krRaceVenueGrid');if(!grid)return;
  const selected=Number(document.getElementById('venue')?.value||0);
- const entries=Object.entries(venueNames).sort((a,b)=>Number(a[0])-Number(b[0]));
+ const entries=Object.entries(venueNames).sort((a,b)=>{
+  if(krestivaRaceSort==='active'){
+   const aa=venueIsActive(venueInfo(a[0]))?0:1,bb=venueIsActive(venueInfo(b[0]))?0:1;
+   if(aa!==bb)return aa-bb;
+  }
+  return Number(a[0])-Number(b[0]);
+ });
  const active=entries.filter(([code])=>venueIsActive(venueInfo(code))).length;
  const hasFeed=Object.keys(venueStatusData||{}).length>0;
  const activeNode=document.getElementById('krRaceActiveCount');if(activeNode)activeNode.textContent=hasFeed?active+'場':'—';
@@ -244,6 +255,11 @@ function renderKrestivaRaceHub(){
  grid.innerHTML='';
  entries.forEach(([code,name])=>{
   const info=venueInfo(code),ended=!!info&&String(info.status||'').trim()==='終了',isActive=venueIsActive(info);
+  const nightValue=info?.is_night??info?.night??info?.night_race;
+  const nightFlag=nightValue===true||nightValue===1||['true','1','night','ナイター'].includes(String(nightValue||'').toLowerCase());
+  const nightOnly=!!document.getElementById('krRaceNightOnly')?.checked,dayOnly=!!document.getElementById('krRaceDayOnly')?.checked;
+  if(nightOnly&&!nightFlag)return;
+  if(dayOnly&&nightFlag)return;
   if(krestivaRaceFilter==='active'&&(!hasFeed||!isActive))return;
   if(krestivaRaceFilter==='finished'&&(!hasFeed||!ended))return;
   if(krestivaRaceFilter==='favorites'&&!krestivaVenueFavorites.has(String(code)))return;
