@@ -2023,6 +2023,10 @@ function getHeads(){return [...heads.querySelectorAll('input:checked')].map(x=>N
 function setHeadChecks(values){heads.querySelectorAll('input').forEach(x=>{x.checked=values.includes(Number(x.value))})}
 async function chooseAiHeads(){
   const status=document.getElementById('headStatus');
+  const shadowPanel=document.getElementById('confidenceShadowStatus');
+  const shadowMessage=document.getElementById('confidenceShadowMessage');
+  if(shadowPanel)shadowPanel.style.display='block';
+  if(shadowMessage)shadowMessage.textContent='AIが判定を計算しています…';
   const current=raceData().boats;
   const named=current.filter(b=>String(b.racer||'').trim()).length;
   const rateFields=['national_top2_rate','national_top3_rate','local_top2_rate','local_top3_rate','motor_top2_rate','motor_top3_rate','boat_top2_rate','boat_top3_rate'];
@@ -2038,6 +2042,7 @@ async function chooseAiHeads(){
   if(!hasSignal){
     setHeadChecks([]);
     status.textContent='AI選定を保留：6艇の成績・展示タイム・STに比較可能な実データがありません。先に「当日データを取得・最新に更新」を実行し、取得結果を確認してください。';
+    if(shadowMessage)shadowMessage.textContent='判定保留：比較できる実データが不足しています。';
     const panel=document.getElementById('scenarioStatus');
     if(panel)panel.innerHTML='<strong>展開確率（AI参考推定）</strong><p class="muted">比較できる実データがないため算出していません。未取得値を補完・推測していません。</p>';
     return [];
@@ -2061,6 +2066,12 @@ async function chooseAiHeads(){
     }
     const ranks=(data.boat_ranking||[]).map((x,i)=>(i+1)+'位 '+x.boat+'号艇（'+x.score_percent+'点）').join(' / ');
     status.textContent='AI選定：'+data.recommended_heads.join('・')+'号艇。評価順位：'+ranks+'。'+(data.confidence_shadow?.candidate?'【シャドー高信頼度候補】スコア差 '+data.confidence_shadow.gap.toFixed(3)+'（検証専用・購入条件には不使用）。':'シャドー判定：'+(data.confidence_shadow?.gap==null?'算出不可':'対象外（スコア差 '+data.confidence_shadow.gap.toFixed(3)+'）')+'。')+data.note+' 使用データ：成績 '+availableStats+'/6、全国連対率 '+(data.data_coverage?.national_entry_rates??'—')+'/6、当地 '+(data.data_coverage?.local_entry_rates??'—')+'/6、モーター '+(data.data_coverage?.motor_entry_rates??'—')+'/6、ボート '+(data.data_coverage?.boat_entry_rates??'—')+'/6、展示 '+(data.data_coverage?.exhibition??'—')+'/6、ST '+(data.data_coverage?.start_timing??'—')+'/6。';
+    const shadow=data.confidence_shadow||{};
+    if(shadowMessage){
+      shadowMessage.textContent=shadow.candidate&&Number.isFinite(Number(shadow.gap))
+        ?'【シャドー高信頼度候補】スコア差 '+Number(shadow.gap).toFixed(3)+'。検証専用で、買い目・購入条件・資金配分には使用しません。'
+        :shadow.gap==null?'判定不可：スコア差を計算できません。':'対象外：スコア差 '+Number(shadow.gap).toFixed(3)+'（基準未満）。購入条件には使用しません。';
+    }
     const scenario=data.scenario_probabilities,panel=document.getElementById('scenarioStatus');
     if(scenario&&panel){
       const group=(label,items)=>'<div style="margin-top:10px"><b>'+label+'</b>'+items.slice().sort((x,y)=>y.probability-x.probability).map(x=>'<p style="margin:6px 0">'+x.boat+'号艇：<b>'+x.probability+'%</b></p>').join('')+'</div>';
