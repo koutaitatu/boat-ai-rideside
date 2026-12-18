@@ -3809,7 +3809,7 @@ body{padding-bottom:calc(94px + env(safe-area-inset-bottom,0px))!important}
    <h3>全国24場の開催状況</h3>
    <div class="kr-reference-legend"><span><i class="open"></i>開催中</span><span><i class="closed"></i>未開催</span><span>🌙 ナイター</span><span>☀️ デイ</span></div>
    <div class="kr-race-venue-grid" id="krRaceVenueGrid"><div class="kr-race-empty">全国24場の開催情報を読み込んでいます…</div></div>
-   <button type="button" class="kr-reference-showall" onclick="setKrestivaRaceFilter('all')">すべての競艇場（24場）を表示　⌄</button>
+   <button type="button" class="kr-reference-showall" id="krRaceShowAllButton" aria-expanded="false" onclick="toggleKrestivaVenueGrid()">全国24場をすべて表示　⌄</button>
   </section>
   <section class="kr-race-detail-card" id="krRaceDetailCard">
    <div class="kr-race-detail-banner"><div><h3 id="krRaceSelectedVenue">競艇場を選択してください</h3><span id="krRaceSelectedStatus">開催情報を表示します</span></div><span class="kr-race-banner-mark">KRESTIVA AI</span></div>
@@ -6568,4 +6568,8 @@ body .wrap .krx-bottom button.active{color:#4ce0ef!important}
 .kr-race-table tbody tr.selected td{background:#123c60!important}
 .kr-ai-open{min-height:48px!important;background:linear-gradient(135deg,#078be9,#075bd5)!important;border:1px solid #36d8eb!important;color:#fff!important;font-weight:900!important}
 @media(max-width:430px){.kr-race-steps{gap:4px;padding:7px}.kr-race-steps>div{flex-direction:column;gap:4px;font-size:10px;padding:7px 2px}.kr-race-steps>div b{width:23px;height:23px;flex-basis:23px}.kr-race-steps>i{font-size:17px}.kr-reference-stats span{font-size:9px!important}.kr-reference-stats strong{font-size:17px!important}}
+</style>
+<style id="krestiva-venue-grid-collapse-v1">
+#krRaceVenueGrid:not(.is-expanded) .kr-race-venue:nth-child(n+9){display:none!important}
+#krRaceVenueGrid.is-expanded .kr-race-venue{display:flex!important}
 </style>
