@@ -3613,6 +3613,69 @@ body{padding-bottom:calc(94px + env(safe-area-inset-bottom,0px))!important}
  .krx-forecastbox{font-size:11px}
  .krx-brand h1{font-size:19px}.krx-dualpill{font-size:8px}
 }
+
+/* iPhone readability pass: prioritize legibility over side-by-side density. */
+@media(max-width:600px){
+ .krx-shell{padding:10px 9px 24px}
+ .krx-brand{padding:8px 3px 14px;gap:7px}
+ .krx-logo{font-size:38px}
+ .krx-brand h1{font-size:clamp(23px,6.4vw,29px)}
+ .krx-brand small{font-size:10px;letter-spacing:.1em}
+ .krx-dualpill{font-size:10px;padding:8px 8px}
+ .krx-topnav{padding:4px;margin-bottom:12px}
+ .krx-topnav button{font-size:11px;padding:10px 2px;gap:5px}
+ .krx-topnav .ico{font-size:24px}
+ .krx-summary{gap:8px;margin-bottom:12px}
+ .krx-summarycard{padding:12px 10px}
+ .krx-sumlabel{font-size:12px}
+ .krx-sumvalue{font-size:23px}
+ .krx-sumstats div{font-size:11px}
+ .krx-sumstats b{font-size:18px}
+ .krx-panel{padding:11px;margin-bottom:12px}
+ .krx-racebar{flex-wrap:wrap;gap:7px;padding-bottom:11px}
+ .krx-tag{font-size:12px;padding:8px 10px}
+ .krx-racebar h2{font-size:19px;flex:1 1 42%;white-space:normal;line-height:1.2}
+ .krx-cutoff{font-size:12px;padding:8px}
+ .krx-racecontrols{margin-left:auto}
+ .krx-racecontrols select{font-size:14px;padding:9px 6px;max-width:94px}
+ .krx-subnav button{font-size:11px;padding:11px 3px;white-space:normal;line-height:1.25}
+ /* Stack the two analysis cards so the six-boat table has enough width. */
+ .krx-analysisgrid{grid-template-columns:minmax(0,1fr);gap:10px}
+ .krx-innercard{padding:11px}
+ .krx-cardtitle{font-size:16px;margin-bottom:10px}
+ .krx-tablewrap{overflow-x:auto;-webkit-overflow-scrolling:touch}
+ .krx-boats{min-width:330px;width:100%;font-size:13px;table-layout:auto}
+ .krx-boats th{font-size:11px;white-space:nowrap}
+ .krx-boats th,.krx-boats td{padding:10px 6px;overflow-wrap:normal}
+ .krx-boats th:nth-child(1){width:44px}.krx-boats th:nth-child(2){width:100px}.krx-boats th:nth-child(3){width:58px}.krx-boats th:nth-child(4){width:86px}.krx-boats th:nth-child(5){width:58px}
+ .krx-boats td:nth-child(2){white-space:nowrap;overflow:visible;text-overflow:clip}
+ .krx-lane{width:28px;height:29px;font-size:14px;border-radius:8px}
+ .krx-prob{margin:13px 0}
+ .krx-probline{grid-template-columns:72px minmax(0,1fr) 42px;gap:7px;font-size:13px}
+ .krx-track{height:10px}
+ .krx-forecast{margin-top:12px;padding-top:12px}
+ .krx-forecastbox{font-size:13px;line-height:1.65;padding:11px;min-height:90px}
+ .krx-dualheading{font-size:19px;margin-bottom:11px}
+ .krx-engines{grid-template-columns:minmax(0,1fr);gap:10px}
+ .krx-engine{padding:12px}
+ .krx-engine h3{font-size:16px}
+ .krx-pickrow{font-size:13px;padding:8px 10px}
+ .krx-pickrow b{font-size:17px}
+ .krx-confidence{font-size:12px;padding:9px;min-height:48px}
+ .krx-master{padding:11px}
+ .krx-masterlabel,.krx-masterstatus{font-size:13px}
+ .krx-status{font-size:12px;line-height:1.7}
+ .krx-action{font-size:14px;min-height:48px}
+ .krx-bottom button{font-size:11px;padding:7px 1px}
+ .krx-bottom .ico{font-size:24px}
+}
+@media(max-width:380px){
+ .krx-summary{grid-template-columns:1fr}
+ .krx-brand h1{font-size:22px}
+ .krx-dualpill{font-size:9px}
+ .krx-topnav button{font-size:10px}
+ .krx-subnav button{font-size:10px}
+}
 </style>
 <section class="krx-shell" id="krestiva-integrated-dashboard-v1" data-panel="home">
  <header class="krx-brand">
