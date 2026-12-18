@@ -1071,6 +1071,29 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                         updated_at TEXT NOT NULL
                     )
                 """)
+                if self._db_backend == "PostgreSQL":
+                    db.execute("""CREATE TABLE IF NOT EXISTS race_feature_observation_history (
+                        id BIGSERIAL PRIMARY KEY,
+                        race_date TEXT NOT NULL,
+                        venue_code TEXT NOT NULL,
+                        race_no INTEGER NOT NULL CHECK (race_no BETWEEN 1 AND 12),
+                        captured_at TIMESTAMPTZ NOT NULL,
+                        source TEXT NOT NULL,
+                        features_json JSONB NOT NULL,
+                        inserted_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+                    )""")
+                else:
+                    db.execute("""CREATE TABLE IF NOT EXISTS race_feature_observation_history (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        race_date TEXT NOT NULL,
+                        venue_code TEXT NOT NULL,
+                        race_no INTEGER NOT NULL CHECK (race_no BETWEEN 1 AND 12),
+                        captured_at TEXT NOT NULL,
+                        source TEXT NOT NULL,
+                        features_json TEXT NOT NULL,
+                        inserted_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+                    )""")
+                db.execute("CREATE INDEX IF NOT EXISTS idx_feature_observation_race_time ON race_feature_observation_history(race_date, venue_code, race_no, captured_at)")
                 db.execute("""CREATE TABLE IF NOT EXISTS race_predictions (
                     race_date TEXT NOT NULL, venue_code TEXT NOT NULL, race_no INTEGER NOT NULL,
                     heads_json TEXT NOT NULL, ranking_json TEXT NOT NULL, scenarios_json TEXT NOT NULL,
@@ -2128,9 +2151,78 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                      json.dumps(tickets, ensure_ascii=False), combined_odds, stake_tier,
                      json.dumps(feature_evidence or {}, ensure_ascii=False),
                      prediction_source if prediction_source in ("manual", "auto") else "legacy", saved_at))
+                # Store the exact six-boat feature snapshot in an append-only table.
+                # This is part of the same transaction as race_predictions, so the
+                # observation cannot exist without its corresponding saved prediction.
+                if isinstance(feature_evidence, dict) and all(str(boat) in feature_evidence for boat in range(1, 7)):
+                    features_json = json.dumps(feature_evidence, ensure_ascii=False)
+                    observation_values = (
+                        race_date, str(race.venue), int(race.race_no), saved_at,
+                        prediction_source if prediction_source in ("manual", "auto") else "legacy",
+                        features_json,
+                    )
+                    if self._db_backend == "PostgreSQL":
+                        db.execute("""INSERT INTO race_feature_observation_history
+                            (race_date, venue_code, race_no, captured_at, source, features_json)
+                            VALUES (?, ?, ?, ?, ?, CAST(? AS JSONB))""", observation_values)
+                    else:
+                        db.execute("""INSERT INTO race_feature_observation_history
+                            (race_date, venue_code, race_no, captured_at, source, features_json)
+                            VALUES (?, ?, ?, ?, ?, ?)""", observation_values)
             return True
         except (sqlite3.Error, TypeError, ValueError, KeyError):
             return False
+
+
+    def get_feature_observation_history(self, race_date=None, limit=100):
+        """Read saved pre-race six-boat feature snapshots for analysis/training."""
+        if not self._db_available:
+            return {"available": False, "count": 0, "races": 0, "items": []}
+        safe_limit = max(1, min(int(limit), 500))
+        try:
+            with self._db_connect() as db:
+                if race_date:
+                    count_row = db.execute(
+                        "SELECT COUNT(*), COUNT(DISTINCT venue_code || '-' || race_no) "
+                        "FROM race_feature_observation_history WHERE race_date=?",
+                        (str(race_date),),
+                    ).fetchone()
+                    rows = db.execute("""SELECT id, race_date, venue_code, race_no,
+                        captured_at, source, features_json, inserted_at
+                        FROM race_feature_observation_history WHERE race_date=?
+                        ORDER BY captured_at DESC, id DESC LIMIT ?""",
+                        (str(race_date), safe_limit)).fetchall()
+                else:
+                    count_row = db.execute(
+                        "SELECT COUNT(*), COUNT(DISTINCT race_date || '-' || venue_code || '-' || race_no) "
+                        "FROM race_feature_observation_history"
+                    ).fetchone()
+                    rows = db.execute("""SELECT id, race_date, venue_code, race_no,
+                        captured_at, source, features_json, inserted_at
+                        FROM race_feature_observation_history
+                        ORDER BY captured_at DESC, id DESC LIMIT ?""",
+                        (safe_limit,)).fetchall()
+            items = []
+            for row in rows:
+                payload = row[6]
+                if isinstance(payload, str):
+                    try:
+                        payload = json.loads(payload)
+                    except (TypeError, ValueError):
+                        payload = {}
+                items.append({
+                    "id": row[0], "date": row[1], "venue": row[2],
+                    "race_no": row[3], "captured_at": str(row[4]),
+                    "source": row[5], "features": payload or {},
+                    "inserted_at": str(row[7]),
+                })
+            return {
+                "available": True, "count": int(count_row[0] or 0),
+                "races": int(count_row[1] or 0), "items": items,
+            }
+        except (sqlite3.Error, TypeError, ValueError):
+            logger.exception("FEATURE_OBSERVATION_HISTORY_READ_FAILED")
+            return {"available": False, "count": 0, "races": 0, "items": []}
 
 
     @staticmethod
