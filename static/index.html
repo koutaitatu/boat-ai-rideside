@@ -2713,6 +2713,16 @@ html body #racerProfileModal .racer-profile-source {
 
 </head>
 <body>
+<section id="krestivaPushPanel" style="position:relative;z-index:5;margin:12px auto;padding:14px;max-width:900px;background:#101f38;color:#fff;border:1px solid #46658e;border-radius:14px;font-family:-apple-system,BlinkMacSystemFont,sans-serif">
+ <strong style="font-size:16px">🔔 KRESTIVA AI 通知設定</strong>
+ <p id="pushNotificationStatus" role="status" aria-live="polite" style="font-size:13px;line-height:1.5;margin:8px 0">通知機能を確認しています…</p>
+ <div style="display:flex;flex-wrap:wrap;gap:8px">
+  <button id="enablePushNotifications" type="button" onclick="enableKrestivaPushNotifications()" style="padding:10px 13px;border:0;border-radius:9px;background:#2563eb;color:#fff;font-weight:700">この端末で通知を有効にする</button>
+  <button id="testPushNotifications" type="button" onclick="testKrestivaPushNotification()" style="padding:10px 13px;border:0;border-radius:9px;background:#16845b;color:#fff;font-weight:700">この端末にテスト通知</button>
+  <button id="disablePushNotifications" type="button" onclick="disableKrestivaPushNotifications()" hidden style="padding:10px 13px;border:1px solid #9aabc2;border-radius:9px;background:#263b59;color:#fff">この端末の通知を停止</button>
+ </div>
+ <small style="display:block;margin-top:8px;color:#bdcbe0">iPhoneはホーム画面に追加したKRESTIVA AIから操作してください。</small>
+</section>
 <button id="krestivaSearchFixedButton" type="button" onclick="if(typeof openKrestivaSearch==='function'){openKrestivaSearch()}else{document.getElementById('krestivaGlobalSearchPanel')?.classList.add('open')}" aria-label="アプリ内検索を開く" style="position:fixed!important;left:0!important;top:55vh!important;right:auto!important;bottom:auto!important;z-index:2147483647!important;display:flex!important;visibility:visible!important;opacity:1!important;pointer-events:auto!important;transform:translateY(-50%)!important;width:56px!important;height:82px!important;min-width:56px!important;margin:0!important;padding:6px 3px!important;box-sizing:border-box!important;flex-direction:column!important;align-items:center!important;justify-content:center!important;gap:5px!important;border:2px solid #a9c8ff!important;border-left:0!important;border-radius:0 16px 16px 0!important;background:#173d83!important;color:#fff!important;box-shadow:0 4px 16px #0009!important;font-size:12px!important;font-weight:900!important;line-height:1.2!important;touch-action:manipulation!important"><span aria-hidden="true" style="display:block!important;color:#fff!important;font-size:22px!important">⌕</span><span style="display:block!important;color:#fff!important;font-size:12px!important">検索</span></button>
 <div id="appBootOverlay" role="status" aria-live="polite"><div class="boot-card"><div class="boot-mark">KRESTIVA AI</div><div class="boot-spinner" aria-hidden="true"></div><div id="appBootMessage" class="boot-message">画面を準備しています。レース情報を読み込んでいます…</div></div></div><script>
 /* Independent startup failsafe: this runs before the main application script. */
@@ -8974,6 +8984,23 @@ async function enableKrestivaPushNotifications(){
   }catch(error){
     if(status)status.textContent=error.message||String(error);
   }finally{button.disabled=false;}
+}
+async function testKrestivaPushNotification(){
+ const status=document.getElementById('pushNotificationStatus');
+ const button=document.getElementById('testPushNotifications');
+ try{
+  if(!('serviceWorker'in navigator)||!('PushManager'in window))throw new Error('この端末はプッシュ通知に対応していません。');
+  const registration=await navigator.serviceWorker.getRegistration('/');
+  const subscription=await registration?.pushManager.getSubscription();
+  if(!subscription)throw new Error('先に「この端末で通知を有効にする」を押してください。');
+  if(Notification.permission!=='granted')throw new Error('iPhoneの通知許可が必要です。');
+  button.disabled=true;button.textContent='送信中…';
+  const response=await fetch('/api/push/test',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({endpoint:subscription.endpoint})});
+  const data=await response.json();
+  if(!response.ok)throw new Error(data.detail||'テスト通知の送信に失敗しました。');
+  status.textContent='送信成功。iPhoneの通知センターを確認してください。';
+ }catch(error){if(status)status.textContent='テスト通知エラー：'+(error.message||String(error));}
+ finally{button.disabled=false;button.textContent='この端末にテスト通知';}
 }
 async function disableKrestivaPushNotifications(){
   const status=document.getElementById('pushNotificationStatus');
