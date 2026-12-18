@@ -259,7 +259,7 @@ function renderKrestivaRaceHub(){
  const dateMirror=document.getElementById('krRaceDateMirror'),dateInput=document.getElementById('raceDate');
  if(dateMirror&&dateInput&&dateMirror.value!==dateInput.value)dateMirror.value=dateInput.value||localDateString();
  const chosen=document.getElementById('krRaceSelectedVenue');
- if(chosen)chosen.textContent=venueNames[selected]?venueNames[selected]+'（'+String(selected).padStart(2,'0')+'）':'競艇場を選択してください';
+ if(chosen)chosen.textContent=venueNames[selected]?venueNames[selected]+'の開催情報':'競艇場を選択してください';
  grid.innerHTML='';
  grid.classList.remove('is-expanded');
  const showAllButton=document.getElementById('krRaceShowAllButton');if(showAllButton){showAllButton.textContent='全国24場をすべて表示　⌄';showAllButton.setAttribute('aria-expanded','false');}
