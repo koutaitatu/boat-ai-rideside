@@ -126,3 +126,55 @@ def settle_flat_stakes(
         "hit": winning_stake > 0,
         "roi_percent": (returned / invested * 100) if invested else None,
     }
+
+
+
+def evaluate_no_bet_decision(
+    probabilities: dict[str, float],
+    odds: dict[str, float],
+    official_payouts: list[tuple[str, int]],
+    *,
+    shadow_stake_yen: int = 100,
+) -> dict:
+    """Score a no-bet decision against a transparent one-ticket shadow bet.
+
+    The shadow ticket is the highest model-EV priced combination, regardless
+    of whether its EV is positive. A skip is ex-post 'correct' when that
+    counterfactual ¥100 ticket would not have made a profit on official payout.
+    This is a diagnostic benchmark, not proof that every possible bet was bad.
+    """
+    if shadow_stake_yen <= 0 or shadow_stake_yen % 100:
+        raise ValueError("shadow_stake_yen must be a positive multiple of 100")
+    candidates = []
+    for ticket, probability in probabilities.items():
+        try:
+            price = float(odds[ticket])
+            chance = float(probability)
+        except (KeyError, TypeError, ValueError):
+            continue
+        if price > 1 and 0 <= chance <= 1:
+            candidates.append((chance * price - 1.0, ticket))
+    if not candidates:
+        return {
+            "status": "not_evaluable",
+            "reason": "no_priced_model_candidate",
+            "shadow_ticket": None,
+            "shadow_profit_yen": None,
+            "skip_correct": None,
+        }
+    expected_value, ticket = max(candidates)
+    payout_map = dict(official_payouts)
+    payout = payout_map.get(ticket, 0)
+    returned = (shadow_stake_yen // 100) * payout
+    profit = returned - shadow_stake_yen
+    return {
+        "status": "evaluated",
+        "shadow_ticket": ticket,
+        "shadow_expected_value_percent": expected_value * 100.0,
+        "shadow_stake_yen": shadow_stake_yen,
+        "shadow_returned_yen": returned,
+        "shadow_profit_yen": profit,
+        "shadow_hit": payout > 0,
+        "skip_correct": profit <= 0,
+        "label": "見送り正解" if profit <= 0 else "見送り失敗（買えば利益）",
+    }
