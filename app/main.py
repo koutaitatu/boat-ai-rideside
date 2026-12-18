@@ -22,6 +22,7 @@ from zoneinfo import ZoneInfo
 
 from .models import AnalyzeRequest, Race, Boat
 from .rideside import candidate_tickets, rideside_tickets, right_axis
+from .backtest_time import is_pre_deadline_capture
 from .odds import combined_odds, priced_tickets
 from .scoring import rank_boats, estimate_race_scenarios
 from .providers.boatrace_openapi import BoatRaceOpenAPIProvider, BOAT_RACE_VENUE_NAMES, BOATERS_SLUGS, _BoatersTableParser
@@ -6915,7 +6916,14 @@ def fund_allocation_historical_backtest(
             selected_capture = None
             # Use one actual capture only; never combine odds from different timestamps.
             for snap in snapshots:
-                payload = json.loads(snap[2] or "{}")
+                try:
+                    payload = json.loads(snap[2] or "{}")
+                except (TypeError, ValueError):
+                    continue
+                # Strictly exclude snapshots unless their own metadata proves they
+                # were captured before the scheduled race deadline.
+                if not is_pre_deadline_capture(snap[0], payload):
+                    continue
                 candidate = payload.get("odds") or payload.get("live_odds") or {}
                 candidate_map = {}
                 if isinstance(candidate, dict):
@@ -6938,6 +6946,12 @@ def fund_allocation_historical_backtest(
                     apify_row = apify_by_race.get(race_key)
                     if apify_row and str(apify_row[0]) in ("completed", "incomplete"):
                         apify_payload = json.loads(apify_row[1] or "{}")
+                        # Audit previews are not live odds snapshots. Accept one only
+                        # if it independently carries verifiable pre-deadline metadata.
+                        if not isinstance(apify_payload, dict) or not is_pre_deadline_capture(
+                            apify_payload.get("fetched_at") or apify_row[2], apify_payload
+                        ):
+                            apify_payload = None
                         candidate = apify_payload.get("odds") if isinstance(apify_payload, dict) else None
                         if isinstance(candidate, dict):
                             verified = {}
