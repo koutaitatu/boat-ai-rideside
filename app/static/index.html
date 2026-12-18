@@ -6101,15 +6101,25 @@ body:has(.main-tab[data-tab="race"].active) .main-tabs{position:sticky!important
   if(!data?.available)set("krxForecast",data?.note||"BOATERSの展開データは未受信です。未取得値は推測で補いません。");
   else set("krxForecast","BOATERSから受信した展開データを表示しています。各決まり手の確率は取得値のみを使用しています。");
  }
- function renderSavedAi(){
-  let d=null;try{if(typeof lastRideSideFundData!=="undefined")d=lastRideSideFundData;}catch(_){}
-  const same=d&&Number(d.venue)===Number(venue)&&Number(d.race_no)===Number(race)&&String(d.race_date||"").replaceAll("-","")===day;
-  if(!same){["krxRide1","krxRide2","krxRide3","krxNew1","krxNew2","krxNew3"].forEach(id=>set(id,"—"));set("krxRideNote","このレースの保存済みRIDE SIDE予想はありません。");set("krxNewNote","このレースの検証用コース情報順位はありません。");set("krxMasterStatus","統合判定：未確定");return;}
-  const current=Array.isArray(d.boat_ranking)?d.boat_ranking.slice().sort((a,b)=>Number(b.score)-Number(a.score)):[];
-  const shadow=Array.isArray(d.boat_ranking)&&d.boat_ranking.every(x=>Number.isFinite(Number(x.experimental_rank)))?d.boat_ranking.slice().sort((a,b)=>Number(a.experimental_rank)-Number(b.experimental_rank)):[];
+ async function renderSavedAi(){
+  const clear=()=>{["krxRide1","krxRide2","krxRide3","krxNew1","krxNew2","krxNew3"].forEach(id=>set(id,"—"));};
+  let d=null;
+  try{
+   const response=await fetch("/api/predictions/saved/"+encodeURIComponent(day)+"/"+encodeURIComponent(venue)+"/"+encodeURIComponent(race),{cache:"no-store"});
+   if(response.ok){const saved=await response.json();if(saved?.available&&Array.isArray(saved.boat_ranking))d=saved;}
+  }catch(_){}
+  if(!d){
+   try{const local=typeof lastRideSideFundData!=="undefined"?lastRideSideFundData:null;
+    if(local&&Number(local.venue)===Number(venue)&&Number(local.race_no)===Number(race)&&String(local.race_date||"").replaceAll("-","")===day)d=local;
+   }catch(_){}
+  }
+  if(!d){clear();set("krxRideNote","このレースの保存済みRIDE SIDE予想はありません。");set("krxNewNote","このレースの検証用コース情報順位はありません。");set("krxMasterStatus","統合判定：未確定");return;}
+  const ranking=Array.isArray(d.boat_ranking)?d.boat_ranking:[];
+  const current=ranking.slice().sort((a,b)=>Number(b.score)-Number(a.score));
+  const shadow=ranking.every(x=>Number.isFinite(Number(x.experimental_rank)))?ranking.slice().sort((a,b)=>Number(a.experimental_rank)-Number(b.experimental_rank)):[];
   [0,1,2].forEach(i=>{set("krxRide"+(i+1),current[i]?.boat?current[i].boat+"号艇":"—");set("krxNew"+(i+1),shadow[i]?.boat?shadow[i].boat+"号艇":"—");});
-  set("krxRideNote",current.length?"保存済みの現行AI順位。点数は的中確率ではありません。":"RIDE SIDE順位は未保存です。");
-  set("krxNewNote",shadow.length?"コース情報モデルの検証用順位。買い目・資金配分には未使用です。":"検証用順位は未保存です。");
+  set("krxRideNote",current.length?"DB保存済みの現行AI順位。点数は的中確率ではありません。":"RIDE SIDE順位は未保存です。");
+  set("krxNewNote",shadow.length?"DB保存済みのコース情報モデル順位。買い目・資金配分には未使用です。":"この保存データには検証用順位がありません。");
   if(current.length&&shadow.length){const overlap=current.slice(0,3).filter(x=>shadow.slice(0,3).some(y=>Number(y.boat)===Number(x.boat))).length;set("krxMasterStatus","上位3艇の一致："+overlap+"/3｜統合推奨は未確定");}
   else set("krxMasterStatus","統合判定：比較データ不足");
  }
@@ -6130,7 +6140,7 @@ body:has(.main-tab[data-tab="race"].active) .main-tabs{position:sticky!important
     const b=await get("/api/boaters-ai/"+venue+"/"+race+"?race_date="+dateParam);
     if(token!==requestToken)return;renderBoaters(b);
    }catch(_){renderBoaters(null);}
-   renderSavedAi();
+   await renderSavedAi();
    set("krxHomeStatus",raceData?.boats?.length===6?"出走表6艇分を取得しました。AI順位は保存済みデータがある場合のみ表示します。":"出走表が未公開または一部未取得です。公式情報を確認してください。");
   }catch(e){
    if(token!==requestToken)return;
