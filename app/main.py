@@ -6597,6 +6597,214 @@ def course_shadow_compare_job_status(job_id: str):
             "finished_at": finished_at, "result": result, "error": error}
 
 
+
+def _compute_closing_odds_roi_backtest(start_date: str, end_date: str):
+    """Read-only ROI comparison: saved current tickets vs experimental top-two RIDE SIDE tickets."""
+    try:
+        start_dt = datetime.strptime(start_date, "%Y%m%d").date()
+        end_dt = datetime.strptime(end_date, "%Y%m%d").date()
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail="日付はYYYYMMDD形式で指定してください。") from exc
+    if end_dt < start_dt or (end_dt - start_dt).days > 365:
+        raise HTTPException(status_code=422, detail="期間は1日以上、最大366日以内で指定してください。")
+    if not getattr(provider, "_db_available", False):
+        raise HTTPException(status_code=503, detail="履歴DBに接続できません。")
+
+    with provider._db_connect() as db:
+        rows = db.execute("""
+            SELECT p.race_date,p.venue_code,p.race_no,p.predicted_tickets_json,
+                   p.ranking_json,r.result_json,h.payload_json,h.captured_at
+            FROM race_predictions p
+            JOIN race_results r
+              ON r.race_date=p.race_date AND r.venue_code=p.venue_code AND r.race_no=p.race_no
+            JOIN race_odds_snapshot_history h
+              ON h.race_date=p.race_date AND h.venue_code=p.venue_code AND h.race_no=p.race_no
+            WHERE p.race_date BETWEEN ? AND ? AND h.odds_phase='closing'
+              AND h.captured_at=(
+                SELECT MAX(h2.captured_at) FROM race_odds_snapshot_history h2
+                WHERE h2.race_date=p.race_date AND h2.venue_code=p.venue_code
+                  AND h2.race_no=p.race_no AND h2.odds_phase='closing'
+              )
+            ORDER BY p.race_date,p.venue_code,p.race_no
+        """, (start_date, end_date)).fetchall()
+
+    summary = {
+        "current": {"races": 0, "tickets": 0, "stake_yen": 0, "payout_yen": 0, "hits": 0},
+        "experimental": {"races": 0, "tickets": 0, "stake_yen": 0, "payout_yen": 0, "hits": 0},
+    }
+    daily = {}
+    exclusions = {
+        "incomplete_closing_odds": 0, "invalid_result": 0,
+        "invalid_current_ticket_set": 0, "invalid_ranking": 0,
+    }
+    included_races = 0
+    samples = []
+
+    for row in rows:
+        race_date, venue, race_no, tickets_raw, ranking_raw, result_raw, odds_raw, captured_at = row
+        try:
+            odds_payload = json.loads(odds_raw or "{}")
+            odds_map = odds_payload.get("closing_odds") or odds_payload.get("odds") or {}
+            if (odds_payload.get("odds_phase") != "closing"
+                    or odds_payload.get("race_odds_time_kind") != "closing"
+                    or int(odds_payload.get("priced_ticket_count") or 0) != 120
+                    or int(odds_payload.get("missing_odds_count") or 0) != 0
+                    or not isinstance(odds_map, dict) or len(odds_map) != 120):
+                exclusions["incomplete_closing_odds"] += 1
+                continue
+
+            result = json.loads(result_raw or "{}")
+            trifecta = ((result.get("payouts") or {}).get("trifecta") or [])
+            payout_item = next((item for item in trifecta if isinstance(item, dict)), None)
+            if not payout_item:
+                exclusions["invalid_result"] += 1
+                continue
+            winning = str(payout_item.get("combination") or "").replace("－", "-").replace("−", "-").replace(" ", "")
+            if not re.fullmatch(r"[1-6]-[1-6]-[1-6]", winning) or len(set(winning.split("-"))) != 3:
+                exclusions["invalid_result"] += 1
+                continue
+            payout100 = int(payout_item.get("amount") or payout_item.get("payout") or 0)
+            if payout100 <= 0:
+                exclusions["invalid_result"] += 1
+                continue
+
+            current_tickets = json.loads(tickets_raw or "[]")
+            current_tickets = list(dict.fromkeys(
+                str(item.get("ticket") if isinstance(item, dict) else item)
+                .replace("－", "-").replace("−", "-").replace(" ", "")
+                for item in current_tickets
+            ))
+            current_tickets = [ticket for ticket in current_tickets
+                               if re.fullmatch(r"[1-6]-[1-6]-[1-6]", ticket)]
+            if len(current_tickets) != 28:
+                exclusions["invalid_current_ticket_set"] += 1
+                continue
+
+            ranking = json.loads(ranking_raw or "[]")
+            if not isinstance(ranking, list) or len(ranking) != 6:
+                exclusions["invalid_ranking"] += 1
+                continue
+            experimental_order = sorted(
+                ranking,
+                key=lambda item: (-float(item.get("experimental_score") or item.get("score") or 0),
+                                  int(item["boat"]))
+            )
+            experimental_heads = [int(item["boat"]) for item in experimental_order[:2]]
+            experimental_tickets = candidate_tickets(experimental_heads)
+            if len(experimental_tickets) != 28:
+                exclusions["invalid_ranking"] += 1
+                continue
+
+            race_key = f"{race_date}-{str(venue).zfill(2)}-{int(race_no)}"
+            included_races += 1
+            day = daily.setdefault(str(race_date), {
+                "current": {"races": 0, "stake_yen": 0, "payout_yen": 0, "hits": 0},
+                "experimental": {"races": 0, "stake_yen": 0, "payout_yen": 0, "hits": 0},
+            })
+            for strategy, tickets in (("current", current_tickets), ("experimental", experimental_tickets)):
+                # Same 28-ticket set size and same 100-yen unit stake for both strategies.
+                hit = winning in tickets
+                returned = payout100 if hit else 0
+                stake = len(tickets) * 100
+                target = summary[strategy]
+                target["races"] += 1
+                target["tickets"] += len(tickets)
+                target["stake_yen"] += stake
+                target["payout_yen"] += returned
+                target["hits"] += int(hit)
+                day[strategy]["races"] += 1
+                day[strategy]["stake_yen"] += stake
+                day[strategy]["payout_yen"] += returned
+                day[strategy]["hits"] += int(hit)
+            if len(samples) < 30:
+                samples.append({
+                    "race": race_key, "winning": winning, "payout_per_100": payout100,
+                    "current_hit": winning in current_tickets,
+                    "experimental_hit": winning in experimental_tickets,
+                    "experimental_heads": experimental_heads,
+                    "closing_odds_captured_at": captured_at,
+                })
+        except (TypeError, ValueError, KeyError, AttributeError, json.JSONDecodeError):
+            exclusions["invalid_result"] += 1
+            continue
+
+    for strategy, values in summary.items():
+        stake = values["stake_yen"]
+        values["net_yen"] = values["payout_yen"] - stake
+        values["roi_percent"] = round(values["payout_yen"] * 100 / stake, 2) if stake else None
+        values["hit_rate_percent"] = round(values["hits"] * 100 / values["races"], 2) if values["races"] else None
+    for day in daily.values():
+        for values in day.values():
+            values["net_yen"] = values["payout_yen"] - values["stake_yen"]
+            values["roi_percent"] = round(values["payout_yen"] * 100 / values["stake_yen"], 2) if values["stake_yen"] else None
+            values["hit_rate_percent"] = round(values["hits"] * 100 / values["races"], 2) if values["races"] else None
+
+    return {
+        "status": "completed", "start_date": start_date, "end_date": end_date,
+        "method": "保存済み現行28点 vs 実験AI上位2艇から再生成したRIDE SIDE28点。締切オッズ120点完備・確定3連単払戻のみ。各点100円。",
+        "races_with_closing_snapshot": len(rows), "included_races": included_races,
+        "summary": summary, "daily": daily, "exclusions": exclusions,
+        "samples": samples,
+        "limitations": [
+            "払戻は確定3連単の100円あたり金額を使用。",
+            "締切オッズは投票時点の価格を保証せず、回収率は締切値を使った歴史的シミュレーション。",
+            "実験AIは保存済みranking_jsonのexperimental_scoreから頭候補を再構成。",
+            "データがそろったレースだけの比較であり、全開催レースを代表するとは限らない。",
+        ],
+    }
+
+
+@app.get("/api/history/roi-backtest")
+def closing_odds_roi_backtest(
+    start_date: str = Query(..., pattern=r"^\d{8}$"),
+    end_date: str = Query(..., pattern=r"^\d{8}$"),
+):
+    """Read-only closing-odds ROI backtest for current vs experimental RIDE SIDE."""
+    return _compute_closing_odds_roi_backtest(start_date, end_date)
+
+
+@app.get("/roi-backtest.html", response_class=HTMLResponse)
+def closing_odds_roi_backtest_page():
+    return """<!doctype html><html lang="ja"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>KRESTIVA AI 回収率検証</title>
+<style>
+:root{color-scheme:dark}*{box-sizing:border-box}body{margin:0;background:#0b1020;color:#edf2ff;font-family:-apple-system,BlinkMacSystemFont,sans-serif;padding:18px}
+main{max-width:760px;margin:auto}h1{font-size:24px;margin:8px 0}p{color:#aebbd4;line-height:1.6}
+.panel{background:#151e32;border:1px solid #2a3856;border-radius:16px;padding:16px;margin:14px 0}
+label{display:block;color:#aebbd4;font-size:13px;margin:10px 0 5px}input,button{font:inherit;border-radius:10px;padding:12px;border:1px solid #3a4b6d;background:#0e172a;color:#fff;width:100%}
+button{background:#4d7cff;border:0;font-weight:700;margin-top:14px}table{width:100%;border-collapse:collapse;font-size:14px}td,th{text-align:right;padding:10px 5px;border-bottom:1px solid #2a3856}td:first-child,th:first-child{text-align:left}
+.cards{display:grid;grid-template-columns:1fr 1fr;gap:10px}.metric{background:#0e172a;border-radius:12px;padding:12px}.metric b{display:block;font-size:22px;margin-top:6px}
+.small{font-size:12px;color:#91a1bd}.good{color:#8fe0b0}.bad{color:#ff9b9b}pre{white-space:pre-wrap;overflow-wrap:anywhere;color:#c8d5ef}
+</style><main><h1>KRESTIVA AI 回収率検証</h1>
+<p>現行AIと実験AIを、同じレース・28点・1点100円・締切オッズ・確定払戻で比較します。読み取り専用です。本番予想や買い目は変更しません。</p>
+<section class="panel"><label>開始日（YYYYMMDD）</label><input id="start" value="20261210" inputmode="numeric">
+<label>終了日（YYYYMMDD）</label><input id="end" value="20261216" inputmode="numeric">
+<button id="run">回収率を計算</button><p id="status" class="small">期間を指定して実行してください。</p></section>
+<div id="output"></div></main>
+<script>
+const yen=n=>Number(n||0).toLocaleString('ja-JP')+'円';
+const pct=n=>n==null?'—':Number(n).toFixed(2)+'%';
+document.getElementById('run').addEventListener('click',async()=>{
+ const start=document.getElementById('start').value.trim(),end=document.getElementById('end').value.trim();
+ const status=document.getElementById('status'),out=document.getElementById('output');
+ if(!/^\\d{8}$/.test(start)||!/^\\d{8}$/.test(end)){status.textContent='日付はYYYYMMDD形式で入力してください。';return;}
+ status.textContent='計算中…';out.innerHTML='';
+ try{
+  const res=await fetch('/api/history/roi-backtest?start_date='+start+'&end_date='+end);
+  const data=await res.json();if(!res.ok)throw new Error(data.detail||JSON.stringify(data));
+  const a=data.summary.current,b=data.summary.experimental;
+  const card=(name,x)=>'<div class="metric"><span>'+name+'</span><b>'+pct(x.roi_percent)+'</b><div>収支 '+yen(x.net_yen)+'</div><div>払戻 '+yen(x.payout_yen)+'</div><div>投資 '+yen(x.stake_yen)+'</div><div>的中 '+x.hits+'/'+x.races+'</div></div>';
+  let html='<section class="panel"><h2>全体比較</h2><div class="cards">'+card('現行AI',a)+card('実験AI',b)+'</div><p>対象レース：'+data.included_races+' / 締切オッズ保存レース：'+data.races_with_closing_snapshot+'</p></section>';
+  html+='<section class="panel"><h2>日別回収率</h2><table><tr><th>日付</th><th>現行</th><th>実験</th></tr>';
+  for(const [d,v] of Object.entries(data.daily))html+='<tr><td>'+d+'</td><td>'+pct(v.current.roi_percent)+'</td><td>'+pct(v.experimental.roi_percent)+'</td></tr>';
+  html+='</table></section><section class="panel"><h2>除外件数</h2><pre>'+JSON.stringify(data.exclusions,null,2)+'</pre><p class="small">'+data.limitations.join('\\n')+'</p></section>';
+  out.innerHTML=html;status.textContent='計算完了';
+ }catch(e){status.textContent='エラー：'+e.message;}
+});
+</script></html>"""
+
+
 @app.get("/api/history/course-shadow/compare")
 def course_shadow_compare(
     race_date: str | None = Query(default=None, pattern=r"^\d{8}$"),
