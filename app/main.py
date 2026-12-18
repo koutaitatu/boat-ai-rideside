@@ -1839,6 +1839,18 @@ async def health():
         },
     }
 
+@app.get("/api/admin/feature-observations")
+async def feature_observation_history(
+    race_date: str | None = Query(default=None, pattern=r"^\d{8}$"),
+    limit: int = Query(default=100, ge=1, le=500),
+    _admin=Depends(_require_admin),
+):
+    """Admin-only read access to append-only pre-race feature observations."""
+    return await asyncio.to_thread(
+        provider.get_feature_observation_history, race_date, limit
+    )
+
+
 @app.get("/api/course-shadow/check/{venue}/{race_no}")
 async def course_shadow_check(
     venue: str,
