@@ -816,6 +816,18 @@ def _init_web_push_storage():
             )
         """)
         db.execute("""
+            CREATE TABLE IF NOT EXISTS preview_head_notification_events_v2 (
+                event_key TEXT PRIMARY KEY,
+                race_date TEXT NOT NULL,
+                venue_code TEXT NOT NULL,
+                race_no INTEGER NOT NULL,
+                venue_name TEXT NOT NULL,
+                previous_heads_json TEXT NOT NULL,
+                heads_json TEXT NOT NULL,
+                created_at TEXT NOT NULL
+            )
+        """)
+        db.execute("""
             CREATE TABLE IF NOT EXISTS preview_head_notification_events (
                 event_key TEXT PRIMARY KEY,
                 created_at TEXT NOT NULL
@@ -1238,6 +1250,16 @@ async def _preview_monitor_worker():
                                             """INSERT INTO preview_head_notification_events (event_key, created_at)
                                                VALUES (?, ?) ON CONFLICT(event_key) DO NOTHING""",
                                             (event_key, datetime.now(_AUTO_TZ).isoformat(timespec="seconds")),
+                                        )
+                                        db.execute(
+                                            """INSERT INTO preview_head_notification_events_v2
+                                               (event_key, race_date, venue_code, race_no, venue_name,
+                                                previous_heads_json, heads_json, created_at)
+                                               VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                                               ON CONFLICT(event_key) DO NOTHING""",
+                                            (event_key, date_key, str(venue_no), race_no, venue_label,
+                                             json.dumps(previous_heads), json.dumps(heads),
+                                             datetime.now(_AUTO_TZ).isoformat(timespec="seconds")),
                                         )
                                         return cur.rowcount == 1
                                 claimed = await asyncio.to_thread(_claim_head_change_event)
@@ -1779,6 +1801,95 @@ def diagnostic():
 @app.get("/api/preview-monitor/status")
 def preview_monitor_health():
     return preview_monitor_status
+
+
+@app.get("/api/preview-monitor/notification-performance")
+def preview_notification_performance(date: str | None = Query(default=None, pattern=r"^\\d{8}$")):
+    """Compare notified old/new head candidates with finalized race outcomes."""
+    if not getattr(provider, "_db_available", False):
+        raise HTTPException(status_code=503, detail="履歴DBに接続できません。")
+    if date:
+        try:
+            datetime.strptime(date, "%Y%m%d")
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail="日付はYYYYMMDD形式で指定してください。") from exc
+    try:
+        with provider._db_connect() as db:
+            if date:
+                rows = db.execute(
+                    """SELECT n.race_date, n.venue_code, n.race_no, n.venue_name,
+                              n.previous_heads_json, n.heads_json, n.created_at,
+                              e.actual_order_json
+                       FROM preview_head_notification_events_v2 n
+                       LEFT JOIN race_evaluations e
+                         ON e.race_date=n.race_date AND e.venue_code=n.venue_code
+                        AND e.race_no=n.race_no
+                       WHERE n.race_date=?
+                       ORDER BY n.created_at DESC""", (date,)
+                ).fetchall()
+            else:
+                rows = db.execute(
+                    """SELECT n.race_date, n.venue_code, n.race_no, n.venue_name,
+                              n.previous_heads_json, n.heads_json, n.created_at,
+                              e.actual_order_json
+                       FROM preview_head_notification_events_v2 n
+                       LEFT JOIN race_evaluations e
+                         ON e.race_date=n.race_date AND e.venue_code=n.venue_code
+                        AND e.race_no=n.race_no
+                       ORDER BY n.created_at DESC LIMIT 500"""
+                ).fetchall()
+    except Exception as exc:
+        logger.exception("PREVIEW_NOTIFICATION_PERFORMANCE_READ_FAILED")
+        raise HTTPException(status_code=503, detail="通知履歴を読み込めませんでした。") from exc
+
+    def parse_heads(raw):
+        try:
+            value = json.loads(raw or "[]")
+            if isinstance(value, dict):
+                value = value.get("heads") or value.get("order") or []
+            return [int(x) for x in value if str(x).isdigit() and 1 <= int(x) <= 6][:2]
+        except (TypeError, ValueError):
+            return []
+
+    evaluated = []
+    pending = []
+    for row in rows:
+        old_heads, new_heads = parse_heads(row[4]), parse_heads(row[5])
+        try:
+            actual = json.loads(row[7] or "[]") if row[7] else []
+            if isinstance(actual, dict):
+                actual = actual.get("actual_order") or actual.get("order") or []
+            actual = [int(x) for x in actual if str(x).isdigit() and 1 <= int(x) <= 6]
+        except (TypeError, ValueError):
+            actual = []
+        item = {
+            "date": row[0], "venue_code": row[1], "race_no": row[2],
+            "venue_name": row[3], "previous_heads": old_heads,
+            "notified_heads": new_heads, "notified_at": row[6],
+        }
+        if actual:
+            item["actual_order"] = actual
+            item["previous_hit"] = bool(old_heads and actual[0] in old_heads)
+            item["notified_hit"] = bool(new_heads and actual[0] in new_heads)
+            evaluated.append(item)
+        else:
+            pending.append(item)
+
+    def hit_summary(key):
+        hits = sum(1 for x in evaluated if x[key])
+        total = len(evaluated)
+        return {"hits": hits, "races": total,
+                "hit_rate": round(hits / total * 100, 1) if total else None}
+    return {
+        "notification_events": len(rows),
+        "evaluated_events": len(evaluated),
+        "awaiting_results": len(pending),
+        "previous_heads": hit_summary("previous_hit"),
+        "notified_heads": hit_summary("notified_hit"),
+        "events": evaluated[:100],
+        "pending": pending[:100],
+        "note": "通知履歴を確定結果と照合した集計です。未確定レースは的中率に含めません。",
+    }
 
 
 def _get_daily_auto_prediction_counts(race_date: str):
