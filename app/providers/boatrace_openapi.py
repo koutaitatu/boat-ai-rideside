@@ -2046,23 +2046,23 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         try:
             venue = str(venue_code).strip()
             with self._db_connect() as db:
+                # Normalize legacy PostgreSQL/SQLite column representations.
+                # Older rows may store dates as YYYYMMDD or YYYY-MM-DD and venue
+                # codes as 7, "7", or "07". Compare text forms to avoid relying
+                # on implicit database casts.
+                compact_date = str(race_date)
+                dashed_date = f"{compact_date[:4]}-{compact_date[4:6]}-{compact_date[6:8]}"
+                venue_forms = sorted({venue, venue.zfill(2) if venue.isdigit() else venue})
                 row = db.execute(
                     """SELECT race_date, venue_code, race_no, heads_json, ranking_json,
                               prediction_source, saved_at
                        FROM race_predictions
-                       WHERE race_date=? AND venue_code=? AND race_no=?
-                       LIMIT 1""",
-                    (str(race_date), venue, int(race_no)),
+                       WHERE CAST(race_date AS TEXT) IN (?, ?)
+                         AND TRIM(CAST(venue_code AS TEXT)) IN (?, ?)
+                         AND CAST(race_no AS INTEGER)=?
+                       ORDER BY saved_at DESC LIMIT 1""",
+                    (compact_date, dashed_date, venue_forms[0], venue_forms[-1], int(race_no)),
                 ).fetchone()
-                if not row and venue.isdigit():
-                    row = db.execute(
-                        """SELECT race_date, venue_code, race_no, heads_json, ranking_json,
-                                  prediction_source, saved_at
-                           FROM race_predictions
-                           WHERE race_date=? AND TRIM(venue_code) IN (?, ?) AND race_no=?
-                           ORDER BY saved_at DESC LIMIT 1""",
-                        (str(race_date), venue, venue.zfill(2), int(race_no)),
-                    ).fetchone()
             if not row:
                 return {"available": False, "reason": "not_saved"}
             ranking = json.loads(row[4] or "[]")
