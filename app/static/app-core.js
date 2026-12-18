@@ -204,6 +204,14 @@ function sortKrestivaRaceVenues(mode){
  krestivaRaceSort=mode==='venue'?'venue':'active';
  renderKrestivaRaceHub();
 }
+function toggleKrestivaVenueGrid(){
+ const grid=document.getElementById('krRaceVenueGrid');
+ const button=document.getElementById('krRaceShowAllButton');
+ if(!grid||!button)return;
+ const expanded=grid.classList.toggle('is-expanded');
+ button.setAttribute('aria-expanded',expanded?'true':'false');
+ button.textContent=expanded?'開催場を8場に戻す　⌃':'全国24場をすべて表示　⌄';
+}
 function setKrestivaRaceFilter(filter){
  if(!['all','active','finished','favorites'].includes(filter))return;
  krestivaRaceFilter=filter;
@@ -253,6 +261,8 @@ function renderKrestivaRaceHub(){
  const chosen=document.getElementById('krRaceSelectedVenue');
  if(chosen)chosen.textContent=venueNames[selected]?venueNames[selected]+'（'+String(selected).padStart(2,'0')+'）':'競艇場を選択してください';
  grid.innerHTML='';
+ grid.classList.remove('is-expanded');
+ const showAllButton=document.getElementById('krRaceShowAllButton');if(showAllButton){showAllButton.textContent='全国24場をすべて表示　⌄';showAllButton.setAttribute('aria-expanded','false');}
  entries.forEach(([code,name])=>{
   const info=venueInfo(code),ended=!!info&&String(info.status||'').trim()==='終了',isActive=venueIsActive(info);
   const nightValue=info?.is_night??info?.night??info?.night_race;
