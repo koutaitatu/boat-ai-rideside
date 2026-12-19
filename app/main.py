@@ -3446,18 +3446,28 @@ async def apify_odds_test_page():
         <body style="font-family:system-ui;background:#101114;color:#f5f5f5;padding:20px;max-width:620px;margin:auto">
         <h2>Apify読み取り専用検証</h2><p>過去日の120点オッズを検証します。通常オッズ・購入記録・資金配分には保存しません。</p>
         <label>取込用トークン<br><input id="token" type="password" autocomplete="off" style="box-sizing:border-box;width:100%;padding:13px;margin:8px 0 16px"></label>
-        <div style="display:flex;gap:10px"><label>日付<br><input id="date" value="20261213" style="padding:12px;width:130px"></label>
-        <label>場コード<br><input id="venue" type="number" value="16" style="padding:12px;width:70px"></label>
-        <label>R<br><input id="race" type="number" value="1" style="padding:12px;width:55px"></label></div>
-        <button id="run" style="margin-top:18px;padding:14px 22px;font-size:16px">120点検証を開始</button>
+        <div style="display:flex;gap:10px;align-items:end;flex-wrap:wrap"><label>日付<br><input id="date" value="20261219" style="padding:12px;width:145px"></label>
+        <button id="find" style="padding:12px 16px">保存済みAI予想を探す</button></div>
+        <label style="display:block;margin-top:14px">照合するレース<br><select id="raceChoice" style="box-sizing:border-box;width:100%;padding:14px;margin-top:6px"><option value="">先に日付を指定して検索</option></select></label>
+        <button id="run" style="margin-top:18px;padding:14px 22px;font-size:16px">120点照合を開始</button>
         <pre id="result" style="white-space:pre-wrap;overflow-wrap:anywhere;background:#202329;padding:14px;margin-top:18px"></pre>
         <script>
+        document.getElementById('find').addEventListener('click',async()=>{
+          const out=document.getElementById('result'),date=document.getElementById('date').value,sel=document.getElementById('raceChoice');
+          out.textContent='保存済みAI予想を検索中…';sel.innerHTML='';
+          try{const r=await fetch('/api/odds/apify-audit/available?race_date='+encodeURIComponent(date));const body=await r.json();
+            if(!r.ok)throw new Error(body.detail||('HTTP '+r.status));
+            if(!body.races.length){sel.innerHTML='<option value="">この日付に保存済みAI予想はありません</option>';out.textContent='該当する保存済みAI予想はありません。別の日付で検索してください。';return;}
+            body.races.forEach(x=>{const o=document.createElement('option');o.value=x.venue+','+x.race_no;o.textContent='場コード '+x.venue+' / '+x.race_no+'R / AI買い目 '+x.ticket_count+'点';sel.appendChild(o);});
+            out.textContent=body.count+'レースの保存済みAI予想が見つかりました。照合するレースを選んでください。';
+          }catch(e){out.textContent='検索エラー: '+e.message;}
+        });
         document.getElementById('run').addEventListener('click',async()=>{
-          const b=document.getElementById('run'),t=document.getElementById('token'),out=document.getElementById('result');
-          const secret=t.value;b.disabled=true;out.textContent='Apifyに接続中です。最大数分かかる場合があります…';
-          try{
-            const r=await fetch('/api/odds/apify-audit',{method:'POST',headers:{'Content-Type':'application/json','x-apify-import-token':secret},
-              body:JSON.stringify({date:document.getElementById('date').value,venue:Number(document.getElementById('venue').value),race_no:Number(document.getElementById('race').value)})});
+          const b=document.getElementById('run'),t=document.getElementById('token'),out=document.getElementById('result'),sel=document.getElementById('raceChoice');
+          const secret=t.value,parts=sel.value.split(',');if(!secret||parts.length!==2){out.textContent='トークンと照合レースを選択してください。';return;}
+          b.disabled=true;out.textContent='Apifyに接続中です。最大数分かかる場合があります…';
+          try{const r=await fetch('/api/odds/apify-audit',{method:'POST',headers:{'Content-Type':'application/json','x-apify-import-token':secret},
+            body:JSON.stringify({date:document.getElementById('date').value,venue:Number(parts[0]),race_no:Number(parts[1])})});
             const body=await r.json();out.textContent='HTTP '+r.status+'\\n'+JSON.stringify(body,null,2);
           }catch(e){out.textContent='通信エラー: '+e.message;}
           finally{t.value='';b.disabled=false;}
@@ -4506,6 +4516,25 @@ async def auto_preview_apify_odds(request: Request):
             logger.exception("APIFY_AUTO_PREVIEW_FAILED date=%s venue=%s race=%s", race_date, venue, race_no)
             raise HTTPException(status_code=502, detail=f"Apify自動取得に失敗しました: {type(exc).__name__}") from exc
 
+
+@app.get("/api/odds/apify-audit/available")
+async def apify_audit_available(race_date: str = Query(..., pattern=r"^\d{8}$")):
+    """Read-only list of saved AI predictions eligible for Apify odds comparison."""
+    try:
+        datetime.strptime(race_date, "%Y%m%d")
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail="日付はYYYYMMDD形式で指定してください。") from exc
+    audit = await asyncio.to_thread(provider.get_prediction_audit, 288, race_date)
+    items = []
+    for item in audit.get("items") or []:
+        tickets = item.get("predicted_tickets") or []
+        if not tickets:
+            continue
+        venue = str(item.get("venue_code") or "").zfill(2)
+        race_no = int(item.get("race_no") or 0)
+        if venue.isdigit() and 1 <= int(venue) <= 24 and 1 <= race_no <= 12:
+            items.append({"venue": int(venue), "race_no": race_no, "ticket_count": len(tickets)})
+    return {"date": race_date, "count": len(items), "races": items}
 
 @app.post("/api/odds/apify-audit")
 async def audit_apify_odds(request: Request):
