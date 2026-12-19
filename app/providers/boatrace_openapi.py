@@ -8840,17 +8840,25 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             name_prefix = course_text.split(name_marker, 1)[0] if name_marker in course_text else ""
             name_tokens = [token.lstrip("#").strip() for token in name_prefix.split() if token.strip("#")]
             racer_name = " ".join(name_tokens[-2:]) if len(name_tokens) >= 2 else (name_tokens[-1] if name_tokens else None)
+        profile_cells = {}
+        for row in texts["course"]["rows"]:
+            if len(row) >= 2:
+                profile_cells[re.sub(r"\s+", "", row[0])] = " ".join(row[1:])
+        def profile_value(label, pattern):
+            value = profile_cells.get(label)
+            match = re.search(pattern, value, re.I) if value else None
+            return match.group(1).strip() if match else pick(pattern, source=course_text)
         profile = {
             "racer_number": number,
             "name": racer_name,
-            "birth_date": pick(r"生年月日\s*(\d{4}/\d{2}/\d{2})", source=course_text),
-            "height_cm": pick(r"身長\s*(\d+)cm", source=course_text),
-            "weight_kg": pick(r"体重\s*(\d+)kg", source=course_text),
-            "blood_type": pick(r"血液型\s*([ABO]+型)", source=course_text),
-            "branch": pick(r"支部\s*([ぁ-んァ-ン一-龥]+)", source=course_text),
-            "hometown": pick(r"出身地\s*([ぁ-んァ-ン一-龥]+)", source=course_text),
-            "期": pick(r"登録期\s*(\d+期)", source=course_text),
-            "grade": pick(r"級別\s*(A1|A2|B1|B2)級", source=course_text),
+            "birth_date": profile_value("生年月日", r"(\d{4}/\d{2}/\d{2})"),
+            "height_cm": profile_value("身長", r"(\d+)\s*cm"),
+            "weight_kg": profile_value("体重", r"(\d+)\s*kg"),
+            "blood_type": profile_value("血液型", r"([ABO]+型)"),
+            "branch": profile_value("支部", r"([ぁ-んァ-ン一-龥]+)"),
+            "hometown": profile_value("出身地", r"([ぁ-んァ-ン一-龥]+)"),
+            "期": profile_value("登録期", r"(\d+期)"),
+            "grade": profile_value("級別", r"(A1|A2|B1|B2)級"),
             "source": "BOAT RACE公式",
             "source_urls": list(urls.values()),
         }
