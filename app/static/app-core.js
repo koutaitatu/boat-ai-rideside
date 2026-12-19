@@ -248,11 +248,9 @@ function updateKrestivaFavoriteButton(){
 function renderKrestivaRaceHub(){
  const grid=document.getElementById('krRaceVenueGrid');if(!grid)return;
  const selected=Number(document.getElementById('venue')?.value||0);
- // Only show venues included in today's race program; omit non-hosting venues.
- const entries=Object.entries(venueNames).filter(([code])=>{
-  const info=venueInfo(code);
-  return !!info && Number(info.race_count||0)>0 && String(info.status||'')!=='終了';
- }).sort((a,b)=>{
+ // Keep all 24 venues selectable, including venues whose program has ended.
+ // The active/finished/favorites filters are applied below, not at the source list.
+ const entries=Object.entries(venueNames).sort((a,b)=>{
   const ia=venueInfo(a[0]),ib=venueInfo(b[0]);
   if(krestivaRaceSort==='deadline'){
    const ta=String(ia?.current_deadline||'').match(/(\d{1,2}):(\d{2})/);
@@ -289,15 +287,13 @@ function renderKrestivaRaceHub(){
  const showAllButton=document.getElementById('krRaceShowAllButton');if(showAllButton){showAllButton.textContent='全国24場をすべて表示　⌄';showAllButton.setAttribute('aria-expanded','false');}
  entries.forEach(([code,name])=>{
   const info=venueInfo(code),ended=!!info&&String(info.status||'').trim()==='終了',isActive=venueIsActive(info);
-  // Hide venues whose full day's program has finished from the live venue picker.
-  if(ended)return;
   const nightValue=info?.is_night??info?.night??info?.night_race;
   const nightFlag=nightValue===true||nightValue===1||['true','1','night','ナイター'].includes(String(nightValue||'').toLowerCase());
   const nightOnly=!!document.getElementById('krRaceNightOnly')?.checked,dayOnly=!!document.getElementById('krRaceDayOnly')?.checked;
   if(nightOnly&&!nightFlag)return;
   if(dayOnly&&nightFlag)return;
-  if(!hasFeed||!isActive)return;
-  if(krestivaRaceFilter==='finished'&&(!hasFeed||!ended))return;
+  if(krestivaRaceFilter==='active'&&(!hasFeed||!isActive))return;
+  if(krestivaRaceFilter==='finished'&&(!info||!ended))return;
   if(krestivaRaceFilter==='favorites'&&!krestivaVenueFavorites.has(String(code)))return;
   const button=document.createElement('button');button.type='button';button.className='kr-race-venue';
   if(Number(code)===selected)button.classList.add('selected');if(info&&!ended)button.classList.add('is-open');
