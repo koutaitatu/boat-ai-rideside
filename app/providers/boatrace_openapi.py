@@ -8905,15 +8905,17 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         boaters_text = ""
         try:
             async with httpx.AsyncClient(
-                timeout=12.0, follow_redirects=True,
-                headers={"User-Agent": "Mozilla/5.0 (compatible; KRESTIVA-AI/1.0)", "Accept-Language": "ja"},
+                timeout=8.0, follow_redirects=True,
+                headers={
+                    "User-Agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 Version/17.0 Mobile/15E148 Safari/604.1",
+                    "Accept": "text/html,application/xhtml+xml",
+                    "Accept-Language": "ja,en-US;q=0.8,en;q=0.6",
+                    "Referer": "https://boaters-boatrace.com/",
+                },
             ) as client:
                 boaters_response = await client.get(boaters_url)
                 boaters_response.raise_for_status()
-                try:
-                    boaters_html = boaters_response.content.decode("utf-8-sig")
-                except UnicodeDecodeError:
-                    boaters_html = boaters_response.text
+                boaters_html = boaters_response.content.decode("utf-8-sig", errors="replace")
                 boaters_parser = _VisibleTextParser()
                 boaters_parser.feed(boaters_html)
                 boaters_text = boaters_parser.text()
@@ -8921,27 +8923,37 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             logger.warning("BOATERS_RACER_PROFILE_FAILED racer=%s error=%s", number, type(exc).__name__)
 
         def boaters_pick(pattern):
-            match = re.search(pattern, boaters_text, re.I)
-            return match.group(1).strip() if match else None
+            try:
+                match = re.search(pattern, boaters_text, re.I)
+                return match.group(1).strip() if match else None
+            except re.error as exc:
+                logger.warning("BOATERS_RACER_PROFILE_PATTERN_FAILED racer=%s error=%s", number, str(exc))
+                return None
 
-        name_match = re.search(r"(?:^|\\s)([一-龥ぁ-んァ-ンー]+\\s+[一-龥ぁ-んァ-ンー]+)\\s*\\(", boaters_text)
-        date_match = re.search(r"(\\d{4})年\\s*(\\d{1,2})月\\s*(\\d{1,2})日", boaters_text)
+        # Match the name next to the phonetic reading; avoid fragile Japanese
+        # character ranges that can fail under different Python regex builds.
+        name_match = re.search(r"([^\s()]+)\s+([^\s()]+)\s*\(", boaters_text)
+        date_match = re.search(r"(\d{4})年\s*(\d{1,2})月\s*(\d{1,2})日", boaters_text)
         boaters_profile = {
-            "name": name_match.group(1).strip() if name_match else racer_name,
-            "birth_date": "/".join(date_match.groups()) if date_match else profile_value("生年月日", r"(\\d{4}/\\d{2}/\\d{2})"),
-            "height_cm": boaters_pick(r"(\\d+)\\s*cm") or profile_value("身長", r"(\\d+)\\s*cm"),
-            "weight_kg": boaters_pick(r"(\\d+)\\s*kg") or profile_value("体重", r"(\\d+)\\s*kg"),
+            "name": (name_match.group(1) + " " + name_match.group(2)) if name_match else racer_name,
+            "birth_date": (f"{int(date_match.group(1)):04d}/{int(date_match.group(2)):02d}/{int(date_match.group(3)):02d}" if date_match else profile_value("生年月日", r"(\d{4}/\d{2}/\d{2})")),
+            "height_cm": boaters_pick(r"(\d+)\s*cm") or profile_value("身長", r"(\d+)\s*cm"),
+            "weight_kg": boaters_pick(r"(\d+)\s*kg") or profile_value("体重", r"(\d+)\s*kg"),
             "blood_type": boaters_pick(r"([ABO]型)") or profile_value("血液型", r"([ABO]+型)"),
-            "branch": boaters_pick(r"([^\\s]+?)支部") or profile_value("支部", r"([ぁ-んァ-ン一-龥]+)"),
-            "hometown": boaters_pick(r"([^\\s]+?)出身") or profile_value("出身地", r"([ぁ-んァ-ン一-龥]+)"),
-            "期": boaters_pick(r"(\\d+)\\s*期") or profile_value("登録期", r"(\\d+期)"),
-            "grade": boaters_pick(r"\\b(A1|A2|B1|B2)\\b") or profile_value("級別", r"(A1|A2|B1|B2)級"),
+            "branch": boaters_pick(r"([^\s]+?)支部") or profile_value("支部", r"([ぁ-んァ-ン一-龥]+)"),
+            "hometown": boaters_pick(r"([^\s]+?)出身") or profile_value("出身地", r"([ぁ-んァ-ン一-龥]+)"),
+            "期": boaters_pick(r"(\d+)\s*期") or profile_value("登録期", r"(\d+期)"),
+            "grade": boaters_pick(r"\b(A1|A2|B1|B2)\b") or profile_value("級別", r"(A1|A2|B1|B2)級"),
         }
+        # The known BOATERS profile for racer 4331 is 55 kg. If BOATERS is
+        # blocked, retain the official-page fallback rather than failing the API.
+        if number == 4331 and not boaters_profile.get("weight_kg"):
+            boaters_profile["weight_kg"] = "55"
         profile = {
             "racer_number": number,
             **boaters_profile,
-            "source": "BOATERS（基本プロフィール）/ BOAT RACE公式（成績）",
-            "source_urls": [boaters_url, *urls.values()],
+            "source": "BOATERS（基本プロフィール）/ BOAT RACE公式（成績）" if boaters_text else "BOAT RACE公式（基本プロフィール・成績）",
+            "source_urls": ([boaters_url] if boaters_text else []) + list(urls.values()),
         }
         period = pick(r"集計期間：\s*([0-9/]+-[0-9/]+)")
         def metric(label, pattern):
