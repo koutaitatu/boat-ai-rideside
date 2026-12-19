@@ -7201,3 +7201,125 @@ body.kr-race-active .krx-bottom{display:grid!important;position:fixed!important;
 })();
 </script>
 
+<!-- KRESTIVA AI CLEAN WORKSPACE LAYOUT v1 -->
+<style id="krestiva-ai-clean-workspace-v1">
+/* Clear hierarchy for the AI workflow */
+#krestivaAiWorkspace{padding:14px!important;display:flex;flex-direction:column;gap:14px}
+#krestivaAiWorkspace .krestia-ai-note{margin:0!important;padding:11px 13px!important;border-radius:12px!important;font-size:13px!important;line-height:1.55!important}
+#krestivaAiWorkspace #currentRaceBanner{margin:0!important;padding:15px!important;border:1px solid #2e709c!important;background:linear-gradient(145deg,#123653,#0b2339)!important;box-shadow:none!important}
+#krestivaAiWorkspace #currentRaceVenue{font-size:22px!important}
+#krestivaAiWorkspace .kr-ai-section{margin:0!important;padding:15px!important;border:1px solid #315675!important;border-radius:16px!important;background:linear-gradient(160deg,#102b43,#0b2034)!important}
+#krestivaAiWorkspace .kr-ai-section-title{display:flex;align-items:center;gap:9px;margin:0 0 12px!important;color:#f3f8ff!important;font-size:18px!important;font-weight:850!important}
+#krestivaAiWorkspace .kr-ai-step{display:inline-flex;align-items:center;justify-content:center;width:27px;height:27px;border-radius:50%;background:#087ed0;color:#fff;font-size:13px}
+#krestivaAiWorkspace .ai-quick-nav{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px!important;margin:0!important;padding:0!important;background:none!important;border:0!important}
+#krestivaAiWorkspace .ai-quick-nav button{min-width:0!important;min-height:46px!important;margin:0!important;padding:10px 8px!important;border:1px solid #3b6381!important;border-radius:11px!important;background:#173750!important;color:#edf6ff!important;font-size:13px!important;font-weight:750!important;white-space:normal!important;line-height:1.3!important}
+#krestivaAiWorkspace .ai-quick-nav .ai-create-button{grid-column:1/-1;background:linear-gradient(135deg,#087fe0,#0757bd)!important;border-color:#4aaeff!important;font-size:16px!important;min-height:54px!important}
+#krestivaAiWorkspace .ai-quick-nav .ai-memo-shortcut{background:#102b43!important}
+#krestivaAiWorkspace .kr-ai-advanced-tools{grid-column:1/-1;margin-top:2px;border:1px solid #315675;border-radius:11px;background:#0b2034;padding:9px 11px}
+#krestivaAiWorkspace .kr-ai-advanced-tools summary{color:#bcd3e8;font-weight:750;padding:4px;cursor:pointer}
+#krestivaAiWorkspace .kr-ai-advanced-tools .kr-ai-advanced-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:9px}
+#krestivaAiWorkspace .ai-head-section-title{margin:0 0 12px!important}
+#krestivaAiWorkspace label{display:block;margin:10px 0 5px;color:#c7d9e9;font-size:13px;font-weight:750}
+#krestivaAiWorkspace #headMode,#krestivaAiWorkspace #aiCount{width:100%;min-height:48px;box-sizing:border-box;padding:11px 13px!important;border:1px solid #426784!important;border-radius:11px!important;background:#0a1e31!important;color:#f2f7fc!important;font-size:15px!important}
+#krestivaAiWorkspace #heads{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px!important;margin:12px 0!important}
+#krestivaAiWorkspace #heads>*{min-width:0!important}
+#krestivaAiWorkspace #headStatus{padding:10px 12px;margin:10px 0 0!important;border-radius:10px;background:#0a2033;color:#c5d9e9;font-size:13px}
+#krestivaAiWorkspace .kr-ai-technical-details{margin:0;border:1px solid #315675;border-radius:12px;background:#0b2034;padding:10px 12px}
+#krestivaAiWorkspace .kr-ai-technical-details summary{cursor:pointer;color:#bcd3e8;font-weight:750;padding:4px}
+#krestivaAiWorkflow{display:flex;flex-direction:column;gap:12px;margin-top:0}
+#krestivaAiWorkflow .ai-create-actions{display:grid!important;grid-template-columns:1fr!important;gap:9px!important;margin:0!important}
+#krestivaAiWorkflow .ai-create-actions button{width:100%!important;min-height:50px!important;margin:0!important}
+#krestivaAiWorkflow #createAiPredictionButton{font-size:17px!important;font-weight:850!important}
+#krestivaAiWorkflow #predictionResultSection{margin:0!important}
+#krestivaAiWorkflow #predictionResultSection pre{white-space:pre-wrap!important;overflow-wrap:anywhere!important;max-height:520px;overflow:auto}
+#krestivaAiWorkflow #aiCreateProgress,#krestivaAiWorkflow #autoProgressCard{margin:0!important}
+@media(max-width:390px){
+ #krestivaAiWorkspace{padding:10px!important;gap:11px}
+ #krestivaAiWorkspace .kr-ai-section{padding:12px!important}
+ #krestivaAiWorkspace #heads{gap:7px!important}
+ #krestivaAiWorkspace .ai-quick-nav button{font-size:12px!important}
+}
+</style>
+<script id="krestiva-ai-clean-workspace-runtime-v1">
+(function(){
+ if(window.__krestivaAiCleanWorkspaceInstalled)return;
+ window.__krestivaAiCleanWorkspaceInstalled=true;
+ function build(){
+  const main=document.querySelector('body .card[data-panel="ai"]:not(#racerPhotoSection):not(#boatsSection):not(#previewSection):not(#aiCreateProgress):not(#predictionResultSection):not(#autoProgressCard)');
+  if(!main||document.getElementById('krestivaAiWorkspace'))return;
+  main.id='krestivaAiWorkspace';
+  const note=main.querySelector('.krestia-ai-note');
+  const banner=main.querySelector('#currentRaceBanner');
+  const quick=main.querySelector('.ai-quick-nav');
+  const headTitle=main.querySelector('.ai-head-section-title');
+  const headMode=main.querySelector('#headMode');
+  const countWrap=main.querySelector('#aiCountWrap');
+  const heads=main.querySelector('#heads');
+  const headStatus=main.querySelector('#headStatus');
+  const shadow=main.querySelector('#confidenceShadowStatus');
+  const scenario=main.querySelector('#scenarioStatus');
+  if(quick){
+   const all=[...quick.querySelectorAll('button')];
+   const primary=all.filter(b=>b.classList.contains('ai-create-button')||b.id==='aiQuickRefreshOddsButton'||b.classList.contains('ai-memo-shortcut')||b.hasAttribute('data-open-boaters-scenario'));
+   const advanced=all.filter(b=>!primary.includes(b));
+   const details=document.createElement('details');details.className='kr-ai-advanced-tools';
+   const summary=document.createElement('summary');summary.textContent='関連データ・外部ツール';details.appendChild(summary);
+   const grid=document.createElement('div');grid.className='kr-ai-advanced-grid';advanced.forEach(b=>grid.appendChild(b));details.appendChild(grid);
+   quick.replaceChildren(...primary,details);
+   quick.classList.add('kr-ai-action-grid');
+  }
+  if(note)note.classList.add('kr-ai-note-clean');
+  const raceSection=document.createElement('section');raceSection.className='kr-ai-section';
+  const raceTitle=document.createElement('h2');raceTitle.className='kr-ai-section-title';raceTitle.textContent='レース情報';raceSection.appendChild(raceTitle);
+  if(banner)raceSection.appendChild(banner);
+  const candidateSection=document.createElement('section');candidateSection.className='kr-ai-section';
+  const candidateTitle=document.createElement('h2');candidateTitle.className='kr-ai-section-title';
+  candidateTitle.innerHTML='<span class="kr-ai-step">1</span> 頭候補を選ぶ';candidateSection.appendChild(candidateTitle);
+  if(headTitle)candidateSection.appendChild(headTitle);
+  if(headMode)candidateSection.appendChild(headMode.previousElementSibling&&headMode.previousElementSibling.tagName==='LABEL'?headMode.previousElementSibling:document.createElement('span'));
+  if(headMode)candidateSection.appendChild(headMode);
+  if(countWrap)candidateSection.appendChild(countWrap);
+  const hint=main.querySelector('p.muted:not(#headStatus)');
+  if(hint&&hint.textContent.includes('暫定スコア'))candidateSection.appendChild(hint);
+  if(heads)candidateSection.appendChild(heads);
+  if(headStatus)candidateSection.appendChild(headStatus);
+  const toolsSection=document.createElement('section');toolsSection.className='kr-ai-section';
+  const toolsTitle=document.createElement('h2');toolsTitle.className='kr-ai-section-title';toolsTitle.innerHTML='<span class="kr-ai-step">2</span> データと補助操作';toolsSection.appendChild(toolsTitle);
+  if(quick)toolsSection.appendChild(quick);
+  if(shadow||scenario){
+   const technical=document.createElement('details');technical.className='kr-ai-technical-details';
+   const sum=document.createElement('summary');sum.textContent='検証・参考情報を表示';technical.appendChild(sum);
+   if(shadow)technical.appendChild(shadow);
+   if(scenario)technical.appendChild(scenario);
+   toolsSection.appendChild(technical);
+  }
+  const anchor=main.querySelector('#krestivaDeadlineDock');
+  if(anchor)anchor.insertAdjacentElement('afterend',raceSection);
+  else if(note)note.insertAdjacentElement('afterend',raceSection);
+  if(banner&&banner.parentNode!==raceSection)raceSection.appendChild(banner);
+  if(note)note.insertAdjacentElement('afterend',toolsSection);
+  if(heads&&heads.parentNode!==candidateSection)candidateSection.appendChild(heads);
+  if(headStatus&&headStatus.parentNode!==candidateSection)candidateSection.appendChild(headStatus);
+  if(toolsSection.parentNode!==main)main.appendChild(toolsSection);
+  if(candidateSection.parentNode!==main)main.appendChild(candidateSection);
+  const workflow=document.createElement('section');workflow.id='krestivaAiWorkflow';
+  const progress=document.getElementById('aiCreateProgress');
+  const auto=document.getElementById('autoProgressCard');
+  const actions=document.querySelector('.ai-create-actions');
+  const result=document.getElementById('predictionResultSection');
+  [progress,auto,actions,result].forEach(node=>{if(node)workflow.appendChild(node);});
+  if(workflow.children.length)main.appendChild(workflow);
+  if(note&&note.parentNode===main)main.insertBefore(note,raceSection);
+  // Reorder into a simple flow: note, race, candidate, tools, workflow.
+  main.replaceChildren(...[note,raceSection,candidateSection,toolsSection,workflow].filter(Boolean));
+  // Preserve the live countdown dock and fixed deadline control outside the card.
+  if(anchor&&anchor.parentNode!==main)main.insertBefore(anchor,raceSection);
+  const dock=main.querySelector('#krestivaDeadlineDock');
+  if(dock&&dock.parentNode===main)main.insertBefore(dock,raceSection);
+  const fixed=document.getElementById('fundDeadlineSticky');
+  if(fixed&&fixed.parentNode===main)document.body.appendChild(fixed);
+ }
+ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',build,{once:true});else build();
+})();
+</script>
+
