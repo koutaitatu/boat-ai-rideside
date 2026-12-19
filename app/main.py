@@ -8384,3 +8384,144 @@ def venue_prediction_status(race_date: str, venue: str):
     if not str(venue).isdigit() or int(venue) not in range(1, 25):
         raise HTTPException(status_code=422, detail="競艇場コードは1〜24で指定してください。")
     return provider.get_venue_prediction_status(race_date, str(venue))
+
+
+# Read-only Apify audit endpoints. These never start Actor runs or import live odds.
+@app.get("/api/diagnostics/apify")
+async def diagnose_apify_connection():
+    """Read-only Apify diagnostics. Does not start an Actor run or spend Actor compute."""
+    import httpx
+
+    token = os.getenv("APIFY_API_TOKEN", "").strip()
+    configured_actor_id = os.getenv("APIFY_ACTOR_ID", "").strip()
+    actor_id = configured_actor_id or "jpopendata~japan-boatrace"
+    result = {
+        "token_configured": bool(token),
+        "actor_id_configured": bool(configured_actor_id),
+        "actor_id": actor_id,
+        "limits_http_status": None,
+        "actor_http_status": None,
+        "monthly_usage_usd": None,
+        "monthly_limit_usd": None,
+        "ok": False,
+        "read_only": True,
+        "actor_run_started": False,
+    }
+    if not token:
+        result["error"] = "APIFY_API_TOKEN is not configured"
+        return result
+
+    headers = {"Authorization": f"Bearer {token}", "Accept": "application/json"}
+    async with httpx.AsyncClient(timeout=httpx.Timeout(12.0, connect=5.0), follow_redirects=True) as client:
+        try:
+            limits_response = await client.get("https://api.apify.com/v2/users/me/limits", headers=headers)
+            result["limits_http_status"] = limits_response.status_code
+            if limits_response.is_success:
+                data = (limits_response.json() or {}).get("data") or {}
+                current = data.get("current") or {}
+                limits = data.get("limits") or {}
+                result["monthly_usage_usd"] = current.get("monthlyUsageUsd")
+                result["monthly_limit_usd"] = limits.get("maxMonthlyUsageUsd")
+        except httpx.HTTPError as exc:
+            result["limits_error"] = type(exc).__name__
+
+        try:
+            actor_response = await client.get(
+                f"https://api.apify.com/v2/acts/{actor_id}",
+                headers=headers,
+            )
+            result["actor_http_status"] = actor_response.status_code
+            result["actor_accessible"] = actor_response.is_success
+        except httpx.HTTPError as exc:
+            result["actor_error"] = type(exc).__name__
+            result["actor_accessible"] = False
+
+    result["ok"] = (
+        result["limits_http_status"] == 200
+        and result["actor_http_status"] == 200
+    )
+    return result
+
+
+@app.get("/api/odds/apify-audit/coverage")
+def get_apify_audit_coverage(date: str = Query(default=None, pattern=r"^\d{8}$")):
+    """Read-only 24-venue / 12-race audit coverage; never starts Apify runs."""
+    race_date = date or datetime.now(ZoneInfo("Asia/Tokyo")).strftime("%Y%m%d")
+    try:
+        datetime.strptime(race_date, "%Y%m%d")
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail="日付はYYYYMMDDで指定してください。") from exc
+    records = {}
+    if not getattr(provider, "_db_available", False):
+        raise HTTPException(status_code=503, detail="検証用DBに接続できません。")
+    try:
+        with provider._db_connect() as db:
+            db.row_factory = sqlite3.Row
+            rows = db.execute(
+                "SELECT venue_code, race_no, status, payload_json, executed_at FROM apify_ai_audit_runs WHERE race_date=?",
+                (race_date,),
+            ).fetchall()
+        for row in rows:
+            try:
+                payload = json.loads(row["payload_json"] or "{}")
+            except (TypeError, ValueError):
+                payload = {}
+            priced = int(payload.get("priced_ticket_count") or len(payload.get("odds") or {}))
+            summary = payload.get("summary") or {}
+            venue, race_no = int(row["venue_code"]), int(row["race_no"])
+            records[(venue, race_no)] = {
+                "status": row["status"], "priced_ticket_count": priced,
+                "prediction_found": bool(payload.get("prediction_found")),
+                "ai_ticket_count": int(payload.get("ai_ticket_count") or 0),
+                "matched_count": int(payload.get("matched_count") or 0),
+                "missing_count": int(payload.get("missing_count") or 0),
+                "combined_odds": summary.get("combined_odds"),
+                "combined_odds_status": payload.get("combined_odds_status", "not_calculated"),
+                "executed_at": row["executed_at"],
+            }
+    except Exception as exc:
+        logger.exception("APIFY_AUDIT_COVERAGE_READ_FAILED")
+        raise HTTPException(status_code=503, detail="検証状況を読み込めませんでした。") from exc
+    venues = []
+    for venue in range(1, 25):
+        races = []
+        for race_no in range(1, 13):
+            item = records.get((venue, race_no))
+            if item:
+                state = "complete" if item["status"] == "completed" and item["priced_ticket_count"] == 120 else "incomplete"
+                races.append({"race_no": race_no, "state": state, **item})
+            else:
+                races.append({"race_no": race_no, "state": "not_checked"})
+        venues.append({"venue": venue, "checked": sum(x["state"] != "not_checked" for x in races),
+                       "complete": sum(x["state"] == "complete" for x in races),
+                       "incomplete": sum(x["state"] == "incomplete" for x in races), "races": races})
+    checked = sum(v["checked"] for v in venues)
+    complete = sum(v["complete"] for v in venues)
+    return {"date": race_date, "venues_total": 24, "races_per_venue": 12,
+            "races_total": 288, "checked_races": checked, "complete_races": complete,
+            "incomplete_races": sum(v["incomplete"] for v in venues),
+            "unchecked_races": 288 - checked,
+            "coverage_percent": round(complete / 288 * 100, 1),
+            "venues": venues, "read_only": True, "actor_run_started": False,
+            "live_odds_modified": False, "funds_allocation_modified": False}
+
+
+@app.get("/api/odds/apify-audit/available")
+async def apify_audit_available(race_date: str = Query(..., pattern=r"^\d{8}$")):
+    """Read-only list of saved AI predictions eligible for Apify odds comparison."""
+    try:
+        datetime.strptime(race_date, "%Y%m%d")
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail="日付はYYYYMMDD形式で指定してください。") from exc
+    audit = await asyncio.to_thread(provider.get_prediction_audit, 288, race_date)
+    items = []
+    for item in audit.get("items") or []:
+        tickets = item.get("predicted_tickets") or []
+        if not tickets:
+            continue
+        venue = str(item.get("venue_code") or "").zfill(2)
+        race_no = int(item.get("race_no") or 0)
+        if venue.isdigit() and 1 <= int(venue) <= 24 and 1 <= race_no <= 12:
+            items.append({"venue": int(venue), "race_no": race_no, "ticket_count": len(tickets)})
+    return {"date": race_date, "count": len(items), "races": items}
+
