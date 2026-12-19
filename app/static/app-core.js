@@ -307,8 +307,11 @@ function renderKrestivaRaceHub(){
   const raceMeta=document.createElement('span');raceMeta.className='kr-iphone-race-meta';
   raceMeta.innerHTML='次のレース <b>'+(info?.current_race?String(info.current_race)+'R':'—')+'</b>';
   const state=document.createElement('span');state.className='kr-v-status';state.textContent=status;
-  const meta=document.createElement('span');meta.className='kr-v-detail';meta.textContent=detail;
-  button.append(title,mode,raceMeta,meta);button.addEventListener('click',()=>selectKrestivaHubVenue(code));grid.appendChild(button);
+  const meta=document.createElement('span');meta.className='kr-v-detail';meta.textContent=info?.current_deadline?String(info.current_deadline):'—:—';
+   const countdown=document.createElement('span');countdown.className='kr-iphone-countdown';
+   const rawDeadline=String(info?.current_deadline||'').match(/(\\d{1,2}):(\\d{2})/);
+   if(rawDeadline){const target=new Date();target.setHours(Number(rawDeadline[1]),Number(rawDeadline[2]),0,0);const mins=Math.max(0,Math.ceil((target.getTime()-Date.now())/60000));countdown.textContent=mins>=60?'あと'+Math.floor(mins/60)+'時間'+(mins%60)+'分':'あと'+mins+'分';}else{countdown.textContent='残り時間 —';}
+   button.append(title,mode,raceMeta,meta,countdown);button.addEventListener('click',()=>selectKrestivaHubVenue(code));grid.appendChild(button);
  });
  if(!grid.children.length){const empty=document.createElement('div');empty.className='kr-race-empty';empty.textContent=krestivaRaceFilter==='favorites'?'お気に入りの競艇場はまだありません。':'該当する開催場はありません。';grid.appendChild(empty);}
  updateKrestivaFavoriteButton();
@@ -1172,6 +1175,7 @@ async function loadKrestivaAfterRaceAudit(){
  finally{if(button){button.disabled=false;button.textContent='データ更新'}}
 }
 function switchMainTab(name){
+  document.body.classList.toggle('kr-race-active',name==='race');
   if(name==='dice'){bindDiceRaceSelector();}
   if(name==='afterRace'){loadKrestivaAfterRaceAudit();}
   if(name==='race'){renderKrestivaRaceHub();loadKrestivaVenueDetail();if(venueStatusSavedDate!==selectedRaceDate())refreshVenueStatuses();}
