@@ -6,6 +6,7 @@ from collections import deque
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pathlib import Path
+from pydantic import ValidationError
 import json
 import math
 import logging
@@ -2116,8 +2117,10 @@ async def course_shadow_check(
         )
         race = Race.model_validate(bundle["race"])
         race.race_date = date
-    except ProviderNotConfigured as live_error:
-        # Finished races may no longer be present in the pre-race feed.
+    except (ProviderNotConfigured, ValidationError) as live_error:
+        # Finished races may no longer be present in the pre-race feed, and some
+        # historical feed payloads fail Race validation. In either case, rebuild
+        # the six entrants from the already-imported official K-file rows.
         # Rebuild the six entrants from the already-imported official K-file rows.
         if not date or not provider._db_available:
             raise live_error
