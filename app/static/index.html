@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8"><meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate"><meta http-equiv="Pragma" content="no-cache"><meta http-equiv="Expires" content="0"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="KRESTIVA AI">
-<meta name="theme-color" content="#07182b"><link rel="manifest" href="/static/manifest.json?v=9">
+<meta name="theme-color" content="#07182b"><link rel="manifest" href="/static/manifest.json?v=10">
 <title>KRESTIVA AI</title>
 <style>
 :root{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#172033;background:#f4f6fa}
@@ -2963,6 +2963,54 @@ html body #racerPhotoSection #racerPhotoGrid .racer-compare-rate strong{
   html body #racerPhotoSection #racerPhotoGrid .racer-compare-rates{
     grid-template-columns:repeat(2,minmax(0,1fr))!important;
   }
+}
+
+
+/* KRESTIVA AI: readable light cards inside AI panel — contrast repair v1 */
+body .wrap [data-panel="ai"] :is(
+  .ai-duel-card,.head-evidence-card,.stake-check-item,
+  [style*="background:#fff"],[style*="background: #fff"],
+  [style*="background:white"],[style*="background: white"],
+  [style*="background-color:#fff"],[style*="background-color: #fff"],
+  [style*="background-color:white"],[style*="background-color: white"]
+){
+  color:#142b45!important;
+  -webkit-text-fill-color:#142b45!important;
+  opacity:1!important;
+}
+body .wrap [data-panel="ai"] :is(
+  .ai-duel-card,.head-evidence-card,.stake-check-item,
+  [style*="background:#fff"],[style*="background: #fff"],
+  [style*="background:white"],[style*="background: white"],
+  [style*="background-color:#fff"],[style*="background-color: #fff"],
+  [style*="background-color:white"],[style*="background-color: white"]
+) *{
+  color:#243b55!important;
+  -webkit-text-fill-color:#243b55!important;
+  opacity:1!important;
+  text-shadow:none!important;
+}
+body .wrap [data-panel="ai"] :is(
+  .ai-duel-card,.head-evidence-card,.stake-check-item,
+  [style*="background:#fff"],[style*="background: #fff"],
+  [style*="background:white"],[style*="background: white"],
+  [style*="background-color:#fff"],[style*="background-color: #fff"],
+  [style*="background-color:white"],[style*="background-color: white"]
+) :is(h1,h2,h3,h4,strong,b){
+  color:#102a46!important;
+  -webkit-text-fill-color:#102a46!important;
+  font-weight:900!important;
+}
+body .wrap [data-panel="ai"] :is(
+  .ai-duel-card,.head-evidence-card,.stake-check-item,
+  [style*="background:#fff"],[style*="background: #fff"],
+  [style*="background:white"],[style*="background: white"],
+  [style*="background-color:#fff"],[style*="background-color: #fff"],
+  [style*="background-color:white"],[style*="background-color: white"]
+) :is(p,small,span,label,li){
+  color:#334b66!important;
+  -webkit-text-fill-color:#334b66!important;
+  opacity:1!important;
 }
 
 </style>
