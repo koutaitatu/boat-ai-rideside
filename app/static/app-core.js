@@ -81,7 +81,7 @@ for(let i=1;i<=6;i++){
   boats.insertAdjacentHTML('beforeend',`<div class="boat compact-boat"><b class="compact-boat-title">${i}号艇</b><div class="compact-boat-fields"><div class="compact-field full"><label>選手名</label><input id="name${i}" value=""></div><div class="compact-field"><label>展示進入コース</label><input id="p${i}" type="number" min="1" max="6" step="1" placeholder="未取得"></div><div class="compact-field"><label>全国勝率</label><input id="r${i}" type="number" step=".01" value="0"></div><div class="compact-field"><label>当地勝率</label><input id="l${i}" type="number" step=".01" value="0"></div><div class="compact-field"><label>モーター2連率</label><input id="m${i}" type="number" step=".01" value="0"></div><div class="compact-field"><label>ボート2連率</label><input id="b${i}" type="number" step=".01" value="0"></div><div class="compact-field"><label>選手コース勝率</label><input id="c${i}" type="number" step=".01" value="0"></div><div class="compact-field"><label>展示タイム</label><input id="e${i}" type="number" step=".001" placeholder="未取得"></div><div class="compact-field"><label>展示ST</label><input id="s${i}" type="number" step=".01" placeholder="未取得"></div></div></div>`);
 }
 const venueNames={1:'桐生',2:'戸田',3:'江戸川',4:'平和島',5:'多摩川',6:'浜名湖',7:'蒲郡',8:'常滑',9:'津',10:'三国',11:'びわこ',12:'住之江',13:'尼崎',14:'鳴門',15:'丸亀',16:'児島',17:'宮島',18:'徳山',19:'下関',20:'若松',21:'芦屋',22:'福岡',23:'唐津',24:'大村'};
-const VENUE_STATUS_CACHE_KEY='boatAiVenueStatuses:v1';
+const VENUE_STATUS_CACHE_KEY='boatAiVenueStatuses:v2';
 let venueStatusData={};
 let venueStatusSavedDate='';
 try{
@@ -313,13 +313,31 @@ function renderKrestivaRaceHub(){
   const state=document.createElement('span');state.className='kr-v-status';state.textContent=status;
   const meta=document.createElement('span');meta.className='kr-v-detail';meta.textContent=info?.current_deadline?String(info.current_deadline):'—:—';
    const countdown=document.createElement('span');countdown.className='kr-iphone-countdown';
-   const rawDeadline=String(info?.current_deadline||'').match(/(\\d{1,2}):(\\d{2})/);
-   if(rawDeadline){const target=new Date();target.setHours(Number(rawDeadline[1]),Number(rawDeadline[2]),0,0);const mins=Math.max(0,Math.ceil((target.getTime()-Date.now())/60000));countdown.textContent=mins>=60?'あと'+Math.floor(mins/60)+'時間'+(mins%60)+'分':'あと'+mins+'分';}else{countdown.textContent='残り時間 —';}
+   countdown.dataset.deadline=String(info?.current_deadline||'');
+   countdown.dataset.racedate=selectedRaceDate();
+   countdown.textContent='残り時間 —';
    button.append(title,mode,raceMeta,meta,countdown);button.addEventListener('click',()=>selectKrestivaHubVenue(code));grid.appendChild(button);
  });
  if(!grid.children.length){const empty=document.createElement('div');empty.className='kr-race-empty';empty.textContent=krestivaRaceFilter==='favorites'?'お気に入りの競艇場はまだありません。':'該当する開催場はありません。';grid.appendChild(empty);}
  updateKrestivaFavoriteButton();
+ updateKrestivaCountdowns();
 }
+let krestivaCountdownTimer=null;
+function updateKrestivaCountdowns(){
+ const now=Date.now();
+ document.querySelectorAll('#krRaceVenueGrid .kr-iphone-countdown').forEach(node=>{
+  const match=String(node.dataset.deadline||'').match(/^(\d{1,2}):(\d{2})$/);
+  const date=String(node.dataset.racedate||'');
+  if(!match||!/^\d{8}$/.test(date)){node.textContent='残り時間 —';return;}
+  const target=new Date(Number(date.slice(0,4)),Number(date.slice(4,6))-1,Number(date.slice(6,8)),Number(match[1]),Number(match[2]),0,0).getTime();
+  const diff=target-now;
+  if(diff<=0){node.textContent='締切時刻';node.classList.add('is-expired');return;}
+  node.classList.remove('is-expired');
+  const totalSeconds=Math.floor(diff/1000),hours=Math.floor(totalSeconds/3600),minutes=Math.floor((totalSeconds%3600)/60),seconds=totalSeconds%60;
+  node.textContent=hours>0?'あと'+hours+'時間'+String(minutes).padStart(2,'0')+'分':minutes>0?'あと'+minutes+'分'+String(seconds).padStart(2,'0')+'秒':'あと'+seconds+'秒';
+ });
+}
+if(!krestivaCountdownTimer)krestivaCountdownTimer=setInterval(updateKrestivaCountdowns,1000);
 async function loadKrestivaVenueDetail(){
  const venue=String(document.getElementById('venue')?.value||'14');
  const date=selectedRaceDate(),name=venueNames[Number(venue)]||'競艇場';
@@ -527,7 +545,7 @@ async function refreshVenueStatuses(){
   const timeoutId=setTimeout(()=>controller.abort(),20000);
   if(statusNode)statusNode.textContent='最新の開催情報を取得中…';
   try{
-    const response=await fetch('/api/venues/today?date='+requestedDate,{cache:'default',signal:controller.signal});
+    const response=await fetch('/api/venues/today?date='+requestedDate+'&refresh=true',{cache:'no-store',signal:controller.signal});
     let data={};try{data=await response.json()}catch(_){}
     if(!response.ok)throw new Error('HTTP '+response.status+'：'+(data.detail||'サーバーから詳細エラーが返りませんでした。'));
     if(requestedDate!==selectedRaceDate())return;
