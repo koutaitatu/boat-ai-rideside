@@ -5610,6 +5610,22 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 "start_order": start_orders.get(key),
             }
         profile["course"] = course_rows
+        parsed_course_values = sum(
+            1 for row in course_rows.values()
+            for key in ("entry_rate", "top3_rate", "average_st", "start_order")
+            if row.get(key) is not None
+        )
+        if parsed_course_values == 0:
+            logger.warning(
+                "RACER_COURSE_PROFILE_EMPTY racer=%s course_text_length=%s headings=%s",
+                number, len(course_text),
+                {title: title in course_text for title in next_course_titles + ["コース別進入率"]},
+            )
+            raise ProviderNotConfigured("公式プロフィールからコース別データを解析できませんでした。")
+        logger.info(
+            "RACER_COURSE_PROFILE_READY racer=%s parsed_values=%s",
+            number, parsed_course_values,
+        )
         if not profile["grade"]:
             profile["grade"] = None
         self._official_racer_profile_cache[number] = {
@@ -8743,6 +8759,22 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 "start_order": start_orders.get(key),
             }
         profile["course"] = course_rows
+        parsed_course_values = sum(
+            1 for row in course_rows.values()
+            for key in ("entry_rate", "top3_rate", "average_st", "start_order")
+            if row.get(key) is not None
+        )
+        if parsed_course_values == 0:
+            logger.warning(
+                "RACER_COURSE_PROFILE_EMPTY racer=%s course_text_length=%s headings=%s",
+                number, len(course_text),
+                {title: title in course_text for title in next_course_titles + ["コース別進入率"]},
+            )
+            raise ProviderNotConfigured("公式プロフィールからコース別データを解析できませんでした。")
+        logger.info(
+            "RACER_COURSE_PROFILE_READY racer=%s parsed_values=%s",
+            number, parsed_course_values,
+        )
         if not profile["grade"]:
             profile["grade"] = None
         self._official_racer_profile_cache[number] = {
