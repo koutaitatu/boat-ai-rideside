@@ -3095,6 +3095,48 @@ body .wrap :is(.muted,.help-text,.preview-note,.entry-table-note){opacity:1!impo
  body .wrap .head-evidence :is(button,a){min-height:42px}
 }
 
+
+/* KRESTIVA AI v87 — fix the actual pale-on-white cards captured in the full-page PDF */
+body .wrap :is(div,section,article,li)[style*="background:#fff"],
+body .wrap :is(div,section,article,li)[style*="background: #fff"],
+body .wrap :is(div,section,article,li)[style*="background:#ffffff"],
+body .wrap :is(div,section,article,li)[style*="background: #ffffff"],
+body .wrap :is(div,section,article,li)[style*="background-color:#fff"],
+body .wrap :is(div,section,article,li)[style*="background-color: #fff"],
+body .wrap :is(div,section,article,li)[style*="background-color:#ffffff"],
+body .wrap :is(div,section,article,li)[style*="background-color: #ffffff"],
+body .wrap :is(div,section,article,li)[style*="background:rgb(255"],
+body .wrap :is(div,section,article,li)[style*="background: rgb(255"],
+body .wrap :is(div,section,article,li)[style*="background-color:rgb(255"],
+body .wrap :is(div,section,article,li)[style*="background-color: rgb(255"]{
+ background:#f7faff!important;color:#172b45!important;border-color:#b8c9dc!important;
+ opacity:1!important;text-shadow:none!important;
+}
+body .wrap :is(div,section,article,li)[style*="background:#fff"] *,
+body .wrap :is(div,section,article,li)[style*="background: #fff"] *,
+body .wrap :is(div,section,article,li)[style*="background:#ffffff"] *,
+body .wrap :is(div,section,article,li)[style*="background: #ffffff"] *,
+body .wrap :is(div,section,article,li)[style*="background-color:#fff"] *,
+body .wrap :is(div,section,article,li)[style*="background-color: #fff"] *,
+body .wrap :is(div,section,article,li)[style*="background-color:#ffffff"] *,
+body .wrap :is(div,section,article,li)[style*="background-color: #ffffff"] *,
+body .wrap :is(div,section,article,li)[style*="background:rgb(255"] *,
+body .wrap :is(div,section,article,li)[style*="background: rgb(255"] *,
+body .wrap :is(div,section,article,li)[style*="background-color:rgb(255"] *,
+body .wrap :is(div,section,article,li)[style*="background-color: rgb(255"] *{
+ color:#172b45!important;-webkit-text-fill-color:#172b45!important;
+ opacity:1!important;text-shadow:none!important;
+}
+body .wrap :is(.boaters-outcome-card,.boaters-scenario-card,.boaters-probability-card,.external-scenario-card,.scenario-probability-card,.stake-check-item,.head-evidence-card,.unified-ticket-row,.priority-compact-row){
+ background:#f7faff!important;color:#172b45!important;border:1px solid #b8c9dc!important;
+}
+body .wrap :is(.boaters-outcome-card,.boaters-scenario-card,.boaters-probability-card,.external-scenario-card,.scenario-probability-card,.stake-check-item,.head-evidence-card,.unified-ticket-row,.priority-compact-row) *{
+ color:#172b45!important;-webkit-text-fill-color:#172b45!important;opacity:1!important;
+}
+body .wrap :is(.boaters-outcome-card,.boaters-scenario-card,.boaters-probability-card,.external-scenario-card,.scenario-probability-card,.stake-check-item,.head-evidence-card,.unified-ticket-row,.priority-compact-row) :is(small,.muted,p){
+ color:#405875!important;-webkit-text-fill-color:#405875!important;
+}
+
 </style>
 <style id="krestiva-racer-profile-contrast-fix-live-v1">
 /* Applied to the actual FastAPI-served app/static/index.html. */
@@ -5110,7 +5152,7 @@ function toggleCourseShadowScreenshotMode(){
   }catch(error){console.error('URL handoff bootstrap failed',error);}
 })();
 </script>
-<script src="/static/app-core.js?v=86"></script><script>
+<script src="/static/app-core.js?v=87"></script><script>
 (function(){
  let completedKey='';
  let activeKey='';
