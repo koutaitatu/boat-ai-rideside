@@ -4,6 +4,8 @@
 // @version      0.6.6
 // @description  KRESTIVA AIの3連単買い目をテレボート入力欄へ1点ずつセットする補助ツール。ベットリスト追加・投票確定は手動。
 // @match        https://spweb.brtb.jp/*
+// @updateURL    https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/main/userscripts/krestiva-teleboat.user.js
+// @downloadURL  https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/main/userscripts/krestiva-teleboat.user.js
 // @run-at       document-idle
 // @grant        none
 // ==/UserScript==
