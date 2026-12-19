@@ -6128,6 +6128,28 @@ def save_model_race_prediction(payload: ModelRacePredictionPayload):
 @app.get("/api/verification/model-comparison")
 def model_race_comparison(date: str | None = Query(default=None, pattern=r"^\d{8}$"),
                           limit: int = Query(default=500, ge=1, le=2000)):
+    # Read-only storage diagnostic: inspect the exact DB used by this staging app.
+    if date:
+        diagnostic = {"date": date, "backend": getattr(provider, "_db_backend", "unknown"),
+                      "available": getattr(provider, "_db_available", None), "tables": {}}
+        try:
+            with provider._db_connect() as db:
+                for table in ("race_predictions", "race_evaluations", "race_results",
+                              "race_scenario_predictions", "race_scenario_evaluations",
+                              "model_race_predictions"):
+                    try:
+                        row = db.execute(f"SELECT COUNT(*) FROM {table} WHERE race_date=?", (date,)).fetchone()
+                        diagnostic["tables"][table] = {"exists": True, "count": int(row[0] or 0)}
+                    except Exception as exc:
+                        diagnostic["tables"][table] = {"exists": False, "error": type(exc).__name__}
+                try:
+                    rows = db.execute("SELECT model_key, COUNT(*) FROM model_race_predictions WHERE race_date=? GROUP BY model_key", (date,)).fetchall()
+                    diagnostic["model_keys"] = {str(row[0]): int(row[1]) for row in rows}
+                except Exception:
+                    diagnostic["model_keys"] = {}
+        except Exception as exc:
+            diagnostic["database_error"] = type(exc).__name__
+        print("MODEL_STORAGE_DIAGNOSTIC " + __import__("json").dumps(diagnostic, ensure_ascii=False))
     return provider.get_model_race_comparison(date,limit)
 
 @app.get("/api/verification/ai-duel")
