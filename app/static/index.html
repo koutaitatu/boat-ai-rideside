@@ -3019,6 +3019,82 @@ body .wrap [data-panel="ai"] :is(
   opacity:1!important;
 }
 
+
+/* KRESTIVA AI GLOBAL LEGIBILITY v86 — normalize every light data surface on iPhone */
+:root{--kc-readable-text:#172b45;--kc-readable-muted:#405875;--kc-readable-line:#c5d2e1}
+body .wrap :is(.ai-duel-card,.stake-check-item,.head-evidence-card,.unified-ticket-group,.unified-ticket-row,.result-status,.priority-compact-row,.stats-cell,.dashboard-race-boat,.dashboard-racer-stat,.racer-stats-panel,.analysis-chart-card,.preview-metric,.odds-board-row,.odds-board-head,.odds-empty,.data-summary-card,.audit-card,.evidence-card){
+ opacity:1!important;text-shadow:none!important;
+}
+body .wrap :is(.ai-duel-card,.stake-check-item,.head-evidence-card,.unified-ticket-group,.unified-ticket-row,.result-status,.priority-compact-row,.stats-cell,.dashboard-race-boat,.dashboard-racer-stat,.racer-stats-panel,.analysis-chart-card,.preview-metric,.odds-board-row,.odds-board-head,.data-summary-card,.audit-card,.evidence-card) :is(h1,h2,h3,h4,strong,b,label,span,p,small,li,dt,dd,div){
+ opacity:1!important;text-shadow:none!important;
+}
+body .wrap .head-evidence .head-evidence-card,
+body .wrap .head-evidence .stake-check-item,
+body .wrap .head-evidence .unified-ticket-group,
+body .wrap .head-evidence .unified-ticket-row,
+body .wrap .head-evidence .priority-compact-row,
+body .wrap .head-evidence .result-status{
+ background:#f7faff!important;color:#172b45!important;border:1px solid #b8c9dc!important;
+}
+body .wrap .head-evidence .head-evidence-card :is(h1,h2,h3,h4,strong,b,span,p,small,label,li,div),
+body .wrap .head-evidence .stake-check-item :is(h1,h2,h3,h4,strong,b,span,p,small,label,li,div),
+body .wrap .head-evidence .unified-ticket-group :is(h1,h2,h3,h4,strong,b,span,p,small,label,li,div),
+body .wrap .head-evidence .unified-ticket-row :is(h1,h2,h3,h4,strong,b,span,p,small,label,li,div),
+body .wrap .head-evidence .priority-compact-row :is(h1,h2,h3,h4,strong,b,span,p,small,label,li,div){
+ color:#172b45!important;-webkit-text-fill-color:#172b45!important;
+}
+body .wrap .head-evidence .head-evidence-card :is(p,small,.muted),
+body .wrap .head-evidence .stake-check-item :is(p,small,.muted),
+body .wrap .head-evidence .unified-ticket-group :is(p,small,.muted),
+body .wrap .head-evidence .unified-ticket-row :is(p,small,.muted){
+ color:#405875!important;-webkit-text-fill-color:#405875!important;
+}
+body .wrap .head-evidence .result-detail,
+body .wrap .head-evidence .result-detail[open]{
+ background:#142a43!important;color:#f1f6ff!important;border:1px solid #54708f!important;
+}
+body .wrap .head-evidence .result-detail :is(h1,h2,h3,h4,strong,b,span,p,small,label,li,div){
+ color:#eaf2ff!important;-webkit-text-fill-color:#eaf2ff!important;
+}
+body .wrap .head-evidence .result-detail summary{color:#8fdcff!important;-webkit-text-fill-color:#8fdcff!important}
+body .wrap .head-evidence .result-status,
+body .wrap .head-evidence .result-status *{color:#8f1722!important;-webkit-text-fill-color:#8f1722!important}
+body .wrap .head-evidence .priority-compact-row .priority-odds{color:#1456a0!important;-webkit-text-fill-color:#1456a0!important}
+body .wrap :is(.racer-stats-panel,.stats-cell,.dashboard-race-boat,.dashboard-racer-stat,.analysis-chart-card,.preview-metric){
+ background:#f7faff!important;color:#172b45!important;border:1px solid #c5d2e1!important;
+}
+body .wrap :is(.racer-stats-panel,.stats-cell,.dashboard-race-boat,.dashboard-racer-stat,.analysis-chart-card,.preview-metric) :is(h1,h2,h3,h4,strong,b,span,p,small,label,th,td){
+ color:#172b45!important;-webkit-text-fill-color:#172b45!important;
+}
+body .wrap :is(.racer-stats-panel,.stats-cell,.dashboard-race-boat,.dashboard-racer-stat,.analysis-chart-card,.preview-metric) :is(p,small,label,.muted){
+ color:#405875!important;-webkit-text-fill-color:#405875!important;
+}
+body .wrap .entry-table-wrap,body .wrap .entry-table{background:#fff!important;color:#172b45!important}
+body .wrap .entry-table :is(th,td,strong,small,span){color:#263b55!important;-webkit-text-fill-color:#263b55!important}
+body .wrap .entry-table .entry-best{background:#ffe0e5!important;color:#9d1f3a!important}
+body .wrap .entry-table .entry-second{background:#fff0bd!important;color:#765300!important}
+/* Inline light surfaces: dark ink is mandatory; preserve controls and lane-color badges. */
+body .wrap [style*="background:#fff"],body .wrap [style*="background: #fff"],
+body .wrap [style*="background-color:#fff"],body .wrap [style*="background-color: #fff"],
+body .wrap [style*="background:#f"],body .wrap [style*="background: #f"],
+body .wrap [style*="background-color:#f"],body .wrap [style*="background-color: #f"]{
+ color:#172b45!important;border-color:#c5d2e1!important;
+}
+body .wrap [style*="background:#fff"] :is(h1,h2,h3,h4,strong,b,p,small,span,label,div,li),
+body .wrap [style*="background: #fff"] :is(h1,h2,h3,h4,strong,b,p,small,span,label,div,li),
+body .wrap [style*="background-color:#fff"] :is(h1,h2,h3,h4,strong,b,p,small,span,label,div,li),
+body .wrap [style*="background-color: #fff"] :is(h1,h2,h3,h4,strong,b,p,small,span,label,div,li){
+ color:#172b45!important;-webkit-text-fill-color:#172b45!important;opacity:1!important;
+}
+body .wrap :is(input,select,textarea,button){-webkit-text-fill-color:currentColor}
+body .wrap :is(.lane-1,.lane-2,.lane-3,.lane-4,.lane-5,.lane-6,.entry-lane,.preview-lane){-webkit-text-fill-color:currentColor!important}
+body .wrap :is(.muted,.help-text,.preview-note,.entry-table-note){opacity:1!important}
+@media(max-width:600px){
+ body .wrap :is(.head-evidence-card,.stake-check-item,.unified-ticket-group,.unified-ticket-row,.priority-compact-row,.stats-cell,.dashboard-race-boat,.dashboard-racer-stat,.analysis-chart-card){font-size:14px!important;line-height:1.55!important}
+ body .wrap :is(.head-evidence-card p,.stake-check-item p,.unified-ticket-row small,.priority-compact-row small){font-size:12px!important;line-height:1.5!important}
+ body .wrap .head-evidence :is(button,a){min-height:42px}
+}
+
 </style>
 <style id="krestiva-racer-profile-contrast-fix-live-v1">
 /* Applied to the actual FastAPI-served app/static/index.html. */
@@ -5034,7 +5110,7 @@ function toggleCourseShadowScreenshotMode(){
   }catch(error){console.error('URL handoff bootstrap failed',error);}
 })();
 </script>
-<script src="/static/app-core.js?v=85"></script><script>
+<script src="/static/app-core.js?v=86"></script><script>
 (function(){
  let completedKey='';
  let activeKey='';
