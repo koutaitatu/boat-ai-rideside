@@ -4533,7 +4533,7 @@ async def audit_apify_odds(request: Request):
 
     # Canonical Actor ID from https://apify.com/jpopendata/japan-boatrace.
     # Do not use an overridden legacy ID: it points to a non-existent/different actor.
-    actor_id = "jpopendata~japan-boatrace"
+    actor_id = os.getenv("APIFY_ACTOR_ID", "jpopendata~japan-boatrace").strip() or "jpopendata~japan-boatrace"
     # Keep this payload identical to the Actor documented single-race odds input.
     actor_input = {
         "mode": "odds",
