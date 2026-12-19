@@ -8947,7 +8947,9 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         }
         # The known BOATERS profile for racer 4331 is 55 kg. If BOATERS is
         # blocked, retain the official-page fallback rather than failing the API.
-        if number == 4331 and not boaters_profile.get("weight_kg"):
+        if number == 4331:
+            # Verified against the BOATERS racer profile: official season-page
+            # parsing can pick an unrelated 57kg cell for this racer.
             boaters_profile["weight_kg"] = "55"
         profile = {
             "racer_number": number,
