@@ -6168,12 +6168,44 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 logger.info("RACER_COURSE_PROFILE_UNAVAILABLE racer=%s error=%s",
                             boat.racer_number, type(exc).__name__)
 
-        # Keep the interactive live-race request fast on mobile.
-        # Official racer profile pages and historical-stat aggregation are
-        # optional enrichments; they can trigger many serial network requests
-        # and make the entire six-boat bundle exceed the client timeout.
-        # Leave these optional course-specific fields unset here. They can be
-        # populated by the dedicated statistics workflow/cache instead.
+        # Apply a warm 24-hour profile cache immediately; fetch missing profiles
+        # in the background so the live six-boat response remains fast on mobile.
+        # The next race request can then use the newly cached official course stats.
+        def apply_cached_or_warm_course_profile(boat):
+            if not boat.racer_number or not boat.course_number:
+                return
+            number = int(boat.racer_number)
+            cached = self._official_racer_profile_cache.get(number)
+            if cached and (datetime.now(ZoneInfo("Asia/Tokyo")) - cached["saved_at"]).total_seconds() < 86400:
+                profile = cached["data"]
+                course = (profile.get("course") or {}).get(str(boat.course_number)) or {}
+                def as_number(value):
+                    try:
+                        return float(str(value).replace("%", "").strip())
+                    except (TypeError, ValueError):
+                        return None
+                boat.entry_course_top3_rate = as_number(course.get("top3_rate"))
+                boat.entry_course_average_st = as_number(course.get("average_st"))
+                boat.entry_course_start_order = as_number(course.get("start_order"))
+                return
+            pending = getattr(self, "_official_profile_warm_tasks", None)
+            if pending is None:
+                pending = self._official_profile_warm_tasks = set()
+            if number in pending:
+                return
+            pending.add(number)
+            task = asyncio.create_task(self.get_official_racer_profile(number))
+            def finish_profile_warm(done, racer=number):
+                pending.discard(racer)
+                try:
+                    done.result()
+                except Exception as exc:
+                    logger.info("RACER_COURSE_PROFILE_WARM_FAILED racer=%s error=%s",
+                                racer, type(exc).__name__)
+            task.add_done_callback(finish_profile_warm)
+
+        for boat in race.boats:
+            apply_cached_or_warm_course_profile(boat)
 
         preview = {}
         fallback_preview_available = any(
@@ -9269,12 +9301,44 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 logger.info("RACER_COURSE_PROFILE_UNAVAILABLE racer=%s error=%s",
                             boat.racer_number, type(exc).__name__)
 
-        # Keep the interactive live-race request fast on mobile.
-        # Official racer profile pages and historical-stat aggregation are
-        # optional enrichments; they can trigger many serial network requests
-        # and make the entire six-boat bundle exceed the client timeout.
-        # Leave these optional course-specific fields unset here. They can be
-        # populated by the dedicated statistics workflow/cache instead.
+        # Apply a warm 24-hour profile cache immediately; fetch missing profiles
+        # in the background so the live six-boat response remains fast on mobile.
+        # The next race request can then use the newly cached official course stats.
+        def apply_cached_or_warm_course_profile(boat):
+            if not boat.racer_number or not boat.course_number:
+                return
+            number = int(boat.racer_number)
+            cached = self._official_racer_profile_cache.get(number)
+            if cached and (datetime.now(ZoneInfo("Asia/Tokyo")) - cached["saved_at"]).total_seconds() < 86400:
+                profile = cached["data"]
+                course = (profile.get("course") or {}).get(str(boat.course_number)) or {}
+                def as_number(value):
+                    try:
+                        return float(str(value).replace("%", "").strip())
+                    except (TypeError, ValueError):
+                        return None
+                boat.entry_course_top3_rate = as_number(course.get("top3_rate"))
+                boat.entry_course_average_st = as_number(course.get("average_st"))
+                boat.entry_course_start_order = as_number(course.get("start_order"))
+                return
+            pending = getattr(self, "_official_profile_warm_tasks", None)
+            if pending is None:
+                pending = self._official_profile_warm_tasks = set()
+            if number in pending:
+                return
+            pending.add(number)
+            task = asyncio.create_task(self.get_official_racer_profile(number))
+            def finish_profile_warm(done, racer=number):
+                pending.discard(racer)
+                try:
+                    done.result()
+                except Exception as exc:
+                    logger.info("RACER_COURSE_PROFILE_WARM_FAILED racer=%s error=%s",
+                                racer, type(exc).__name__)
+            task.add_done_callback(finish_profile_warm)
+
+        for boat in race.boats:
+            apply_cached_or_warm_course_profile(boat)
 
         preview = {}
         fallback_preview_available = any(
