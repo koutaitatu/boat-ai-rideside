@@ -4634,6 +4634,7 @@ async def audit_apify_odds(request: Request):
     available = [row["odds"] for row in rows if row["available"]]
     actual_order = prediction.get("actual_order")
     winning_ticket = "-".join(str(int(x)) for x in actual_order[:3]) if isinstance(actual_order, list) and len(actual_order) >= 3 else None
+    combined_value = round(combined_odds({row["ticket"]: row["odds"] for row in rows if row["available"]}), 4) if available and len(available) == len(tickets) else None
     result = {
         "accepted": True, "saved": False, "preview_only": True,
         "date": race_date, "venue": venue, "race_no": race_no,
@@ -4646,8 +4647,11 @@ async def audit_apify_odds(request: Request):
             "min_odds": min(available) if available else None,
             "max_odds": max(available) if available else None,
             "average_odds": round(sum(available) / len(available), 2) if available else None,
-            "combined_odds": round(combined_odds({row["ticket"]: row["odds"] for row in rows if row["available"]}), 4) if available and len(available) == len(tickets) else None,
+            "combined_odds": combined_value,
         },
+        "combined_odds_status": ("below_1_no_bet" if combined_value is not None and combined_value < 1 else "review_required" if combined_value is not None else "not_calculated"),
+        "funds_allocation_eligible": False,
+        "funds_allocation_note": "プレビュー検証中のため資金配分には使用できません。別途、展示・ST・締切直前オッズ・リスク条件の確認が必要です。",
         "winning_ticket": winning_ticket,
         "winning_ticket_odds": odds.get(winning_ticket) if winning_ticket else None,
         "note": "Apifyの120点と保存済みAI買い目を照合しました。全AI買い目の合成オッズも算出しています。結果・ライブオッズ・資金配分・通常オッズDBへの保存は行っていません。",
