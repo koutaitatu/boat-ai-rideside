@@ -9010,10 +9010,28 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             profile["season"].get(key) is not None
             for key in ("win_rate", "top2_rate", "top3_rate", "starts", "podiums", "wins", "average_st", "f_count", "ability")
         )
-        logger.info(
-            "RACER_SEASON_PROFILE_PARSED racer=%s parsed_values=%s period=%s",
-            number, season_metric_count, period,
+        season_no_history = (
+            season_metric_count == 0
+            and (
+                "集計期間内にデータがない場合" in season_text
+                or "データがありません" in season_text
+                or "該当するデータがありません" in season_text
+            )
         )
+        if season_metric_count == 0:
+            profile["season"]["data_status"] = "no_history" if season_no_history else "unparsed"
+            logger.log(
+                logging.INFO if season_no_history else logging.WARNING,
+                "RACER_SEASON_PROFILE_%s racer=%s period=%s text_length=%s sample=%r",
+                "NO_HISTORY" if season_no_history else "UNPARSED",
+                number, period, len(season_text), season_text[:700],
+            )
+        else:
+            profile["season"]["data_status"] = "available"
+            logger.info(
+                "RACER_SEASON_PROFILE_PARSED racer=%s parsed_values=%s period=%s",
+                number, season_metric_count, period,
+            )
         def parse_course_section(title, next_titles, suffix_pattern):
             import unicodedata
             normalized = unicodedata.normalize("NFKC", course_text)
