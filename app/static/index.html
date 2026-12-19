@@ -5034,7 +5034,7 @@ function toggleCourseShadowScreenshotMode(){
   }catch(error){console.error('URL handoff bootstrap failed',error);}
 })();
 </script>
-<script src="/static/app-core.js?v=82"></script><script>
+<script src="/static/app-core.js?v=83"></script><script>
 (function(){
  let completedKey='';
  let activeKey='';
@@ -8813,6 +8813,58 @@ body .wrap .head-evidence :is(.ai-duel-card,.head-evidence-card,.stake-check-ite
   color:#17304d!important;
 }
 body .wrap .head-evidence :is(.ai-duel-card,.head-evidence-card,.stake-check-item) *{
+  color:#17304d!important;
+  -webkit-text-fill-color:#17304d!important;
+  opacity:1!important;
+}
+
+/* v83: high-contrast AI prediction result details on iPhone */
+body .wrap .head-evidence .result-detail,
+body .wrap .head-evidence .result-detail[open]{
+  display:block!important;
+  margin:12px 0!important;
+  padding:13px!important;
+  border:1px solid #54708f!important;
+  border-radius:12px!important;
+  background:#142a43!important;
+  color:#eef5ff!important;
+  opacity:1!important;
+}
+body .wrap .head-evidence .result-detail summary{
+  color:#8fdcff!important;
+  -webkit-text-fill-color:#8fdcff!important;
+  font-size:15px!important;
+  font-weight:900!important;
+  opacity:1!important;
+}
+body .wrap .head-evidence .result-detail p,
+body .wrap .head-evidence .result-detail small,
+body .wrap .head-evidence .result-detail div,
+body .wrap .head-evidence .result-detail span,
+body .wrap .head-evidence .result-detail strong{
+  color:#e3edfb!important;
+  -webkit-text-fill-color:#e3edfb!important;
+  opacity:1!important;
+  text-shadow:none!important;
+}
+body .wrap .head-evidence [style*="background:#f8fafc"],
+body .wrap .head-evidence [style*="background: #f8fafc"],
+body .wrap .head-evidence [style*="background:#fff"],
+body .wrap .head-evidence [style*="background: #fff"]{
+  background:#18334f!important;
+  color:#eef5ff!important;
+  border-color:#54708f!important;
+}
+body .wrap .head-evidence [style*="background:#f8fafc"] *,
+body .wrap .head-evidence [style*="background: #f8fafc"] *,
+body .wrap .head-evidence [style*="background:#fff"] *,
+body .wrap .head-evidence [style*="background: #fff"] *{
+  color:#e3edfb!important;
+  -webkit-text-fill-color:#e3edfb!important;
+  opacity:1!important;
+}
+body .wrap .head-evidence .stake-check-item{
+  background:#f5f8fc!important;
   color:#17304d!important;
   -webkit-text-fill-color:#17304d!important;
   opacity:1!important;
