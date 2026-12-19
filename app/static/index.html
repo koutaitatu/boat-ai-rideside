@@ -3849,7 +3849,7 @@ a{color:#6bdcf4}
 <section class="card kr-race-hub" data-panel="race" id="krestivaRaceHub" hidden>
  <div class="kr-iphone-race-header">
   <div class="kr-iphone-brand"><span class="kr-iphone-crown">♛</span><div><b>KRESTIVA AI</b><small>BOAT RACE AI ANALYSIS</small></div><span class="kr-iphone-bell">♧</span></div>
-  <div class="kr-iphone-date"><span>▦</span><b id="krIphoneTodayLabel">本日の開催</b><strong id="krIphoneVenueCount">開催：—場</strong></div>
+  <div class="kr-iphone-date"><span>▦</span><b id="krIphoneTodayLabel">本日の開催</b><strong id="krIphoneVenueCount">開催中：—場</strong></div><div id="krIphoneUpdatedAt" class="kr-iphone-updated-at">開催情報を取得中…</div>
   <div class="kr-iphone-controls">
    <div class="kr-iphone-segment"><button type="button" id="krIphoneActiveFilter" class="active" onclick="setKrestivaRaceFilter('active')">開催中（—）</button><button type="button" id="krIphoneAllFilter" onclick="setKrestivaRaceFilter('all')">すべての場</button></div>
    <label class="kr-iphone-sort"><select id="krIphoneSort" aria-label="並び順" onchange="sortKrestivaRaceVenues(this.value)"><option value="deadline" selected>締切が早い順</option><option value="active">開催中優先</option><option value="venue">競艇場コード順</option></select></label>
@@ -6964,4 +6964,10 @@ body.kr-race-active .krx-bottom{display:grid!important;position:fixed!important;
  #krestivaRaceHub #krRaceVenueGrid>.kr-race-venue .kr-iphone-countdown{grid-area:countdown!important;justify-self:end!important}
 }
 
+
+.kr-iphone-updated-at{font-size:11px;color:#9fb8cf;text-align:right;padding:5px 8px 0}
+.kr-iphone-countdown.is-warning{background:#60451b!important;border-color:#e4ad43!important;color:#fff0c2!important}
+.kr-iphone-countdown.is-urgent{background:#762b3b!important;border-color:#ff557d!important;color:#fff!important;animation:krUrgentPulse 1.2s ease-in-out infinite alternate}
+.kr-iphone-countdown.is-expired{background:#303b49!important;border-color:#6c7b8b!important;color:#c4d0dc!important}
+@keyframes krUrgentPulse{from{filter:brightness(1)}to{filter:brightness(1.25)}}
 </style>
