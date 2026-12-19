@@ -5599,17 +5599,17 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             section = normalized[start:min(ends)] if ends else normalized[start:]
             found = {}
             row_pattern = re.compile(
-                r"(?<![0-9])([1-6])\\s*(?:\\||｜)?\\s*(" + suffix_pattern + r")"
+                r"(?<![0-9])([1-6])\s*(?:\||｜)?\s*(" + suffix_pattern + r")"
             )
             for match in row_pattern.finditer(section):
                 found[match.group(1)] = match.group(2)
             return found
 
         next_course_titles = ["コース別3連対率", "コース別平均スタートタイミング", "コース別スタート順"]
-        entry_rates = parse_course_section("コース別進入率", next_course_titles, r"[0-9]+(?:\\.[0-9]+)?%")
-        top3_rates = parse_course_section("コース別3連対率", ["コース別平均スタートタイミング", "コース別スタート順"], r"[0-9]+(?:\\.[0-9]+)?%")
-        average_st = parse_course_section("コース別平均スタートタイミング", ["コース別スタート順"], r"[0-9]+(?:\\.[0-9]+)?")
-        start_orders = parse_course_section("コース別スタート順", [], r"[0-9]+(?:\\.[0-9]+)?")
+        entry_rates = parse_course_section("コース別進入率", next_course_titles, r"[0-9]+(?:\.[0-9]+)?%")
+        top3_rates = parse_course_section("コース別3連対率", ["コース別平均スタートタイミング", "コース別スタート順"], r"[0-9]+(?:\.[0-9]+)?%")
+        average_st = parse_course_section("コース別平均スタートタイミング", ["コース別スタート順"], r"[0-9]+(?:\.[0-9]+)?")
+        start_orders = parse_course_section("コース別スタート順", [], r"[0-9]+(?:\.[0-9]+)?")
         course_rows = {}
         for lane in range(1, 7):
             key = str(lane)
