@@ -460,6 +460,12 @@ body.venue-picker-open{overflow:hidden}
 #boats .compact-field input{width:100%;min-width:0;box-sizing:border-box;height:43px;min-height:43px;padding:7px 9px!important;font-size:16px!important;border-radius:9px}
 @media(max-width:380px){#boats .compact-boat{padding:8px!important}#boats .compact-boat-fields{gap:6px}#boats .compact-field label{font-size:11px}#boats .compact-field input{height:40px;min-height:40px;font-size:15px!important;padding:6px 7px!important}}
 
+/* Numeric editor contrast fix: readable labels and values on KRESTIVA dark theme. */
+#boats .compact-boat{background:linear-gradient(145deg,#102d49,#0b2035)!important;border:1px solid #426783!important;color:#f3f8ff!important}
+#boats .compact-boat-title,#boats .compact-boat-title *,#boats .compact-field label{color:#e7f2ff!important;-webkit-text-fill-color:#e7f2ff!important;opacity:1!important}
+#boats .compact-field input{background:#071a2d!important;color:#fff!important;-webkit-text-fill-color:#fff!important;border:1px solid #527796!important;caret-color:#fff!important}
+#boats .compact-field input::placeholder{color:#9fb8d0!important;-webkit-text-fill-color:#9fb8d0!important;opacity:1!important}
+
 /* Mobile numeric editor: one boat per row, compact but easy to tap */
 @media(max-width:560px){
  #boats.grid{grid-template-columns:minmax(0,1fr)!important;gap:9px!important}
@@ -5028,7 +5034,7 @@ function toggleCourseShadowScreenshotMode(){
   }catch(error){console.error('URL handoff bootstrap failed',error);}
 })();
 </script>
-<script src="/static/app-core.js?v=80"></script><script>
+<script src="/static/app-core.js?v=81"></script><script>
 (function(){
  let completedKey='';
  let activeKey='';
