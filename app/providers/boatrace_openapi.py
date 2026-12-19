@@ -5562,14 +5562,14 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         profile = {
             "racer_number": number,
             "name": racer_name,
-            "birth_date": pick(r"生年月日\s*(\d{4}/\d{2}/\d{2})"),
-            "height_cm": pick(r"身長\s*(\d+)cm"),
-            "weight_kg": pick(r"体重\s*(\d+)kg"),
-            "blood_type": pick(r"血液型\s*([ABO]+型)"),
-            "branch": pick(r"支部\s*([ぁ-んァ-ン一-龥]+)"),
-            "hometown": pick(r"出身地\s*([ぁ-んァ-ン一-龥]+)"),
-            "期": pick(r"登録期\s*(\d+期)"),
-            "grade": pick(r"級別\s*(A1|A2|B1|B2)級"),
+            "birth_date": pick(r"生年月日\s*(\d{4}/\d{2}/\d{2})", source=course_text),
+            "height_cm": pick(r"身長\s*(\d+)cm", source=course_text),
+            "weight_kg": pick(r"体重\s*(\d+)kg", source=course_text),
+            "blood_type": pick(r"血液型\s*([ABO]+型)", source=course_text),
+            "branch": pick(r"支部\s*([ぁ-んァ-ン一-龥]+)", source=course_text),
+            "hometown": pick(r"出身地\s*([ぁ-んァ-ン一-龥]+)", source=course_text),
+            "期": pick(r"登録期\s*(\d+期)", source=course_text),
+            "grade": pick(r"級別\s*(A1|A2|B1|B2)級", source=course_text),
             "source": "BOAT RACE公式",
             "source_urls": list(urls.values()),
         }
@@ -8726,18 +8726,20 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     response = await client.get(url)
                     response.raise_for_status()
                     parser = _VisibleTextParser()
-                    # BOAT RACE pages may be served with inconsistent charset headers.
-                    # Score common Japanese encodings instead of forcing UTF-8.
-                    candidates = []
-                    for encoding in ("utf-8", "cp932", "euc_jp", "iso-2022-jp"):
+                    # Prefer strict UTF-8 decoding. Character-count heuristics can
+                    # incorrectly select CP932 and turn valid Japanese into mojibake.
+                    try:
+                        page_text = response.content.decode("utf-8")
+                    except UnicodeDecodeError:
+                        content_type = response.headers.get("content-type", "")
+                        charset_match = re.search(r"charset\s*=\s*['\"]?([A-Za-z0-9._-]+)", content_type, re.I)
+                        meta_match = re.search(rb"<meta[^>]+charset=['\"]?([A-Za-z0-9._-]+)", response.content[:4096], re.I)
+                        encoding = (charset_match.group(1) if charset_match else
+                                    meta_match.group(1).decode("ascii", "ignore") if meta_match else "cp932")
                         try:
-                            decoded = response.content.decode(encoding, errors="replace")
-                        except LookupError:
-                            continue
-                        japanese = sum(1 for ch in decoded if "\u3040" <= ch <= "\u30ff" or "\u4e00" <= ch <= "\u9fff")
-                        penalty = decoded.count("\ufffd") * 20 + decoded.count("縺") * 8 + decoded.count("繧") * 8 + decoded.count("荳") * 8
-                        candidates.append((japanese - penalty, decoded))
-                    page_text = max(candidates, key=lambda item: item[0])[1] if candidates else response.text
+                            page_text = response.content.decode(encoding, errors="replace")
+                        except (LookupError, UnicodeDecodeError):
+                            page_text = response.content.decode("cp932", errors="replace")
                     parser.feed(page_text)
                     texts[key] = parser.text()
         season_text, course_text = texts["season"], texts["course"]
@@ -8752,14 +8754,14 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         profile = {
             "racer_number": number,
             "name": racer_name,
-            "birth_date": pick(r"生年月日\s*(\d{4}/\d{2}/\d{2})"),
-            "height_cm": pick(r"身長\s*(\d+)cm"),
-            "weight_kg": pick(r"体重\s*(\d+)kg"),
-            "blood_type": pick(r"血液型\s*([ABO]+型)"),
-            "branch": pick(r"支部\s*([ぁ-んァ-ン一-龥]+)"),
-            "hometown": pick(r"出身地\s*([ぁ-んァ-ン一-龥]+)"),
-            "期": pick(r"登録期\s*(\d+期)"),
-            "grade": pick(r"級別\s*(A1|A2|B1|B2)級"),
+            "birth_date": pick(r"生年月日\s*(\d{4}/\d{2}/\d{2})", source=course_text),
+            "height_cm": pick(r"身長\s*(\d+)cm", source=course_text),
+            "weight_kg": pick(r"体重\s*(\d+)kg", source=course_text),
+            "blood_type": pick(r"血液型\s*([ABO]+型)", source=course_text),
+            "branch": pick(r"支部\s*([ぁ-んァ-ン一-龥]+)", source=course_text),
+            "hometown": pick(r"出身地\s*([ぁ-んァ-ン一-龥]+)", source=course_text),
+            "期": pick(r"登録期\s*(\d+期)", source=course_text),
+            "grade": pick(r"級別\s*(A1|A2|B1|B2)級", source=course_text),
             "source": "BOAT RACE公式",
             "source_urls": list(urls.values()),
         }
@@ -8791,7 +8793,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             ends = [pos for pos in ends if pos >= 0]
             section = normalized[start:min(ends)] if ends else normalized[start:]
             found = {}
-            row_pattern = re.compile(r"(?<!\d)([1-6])\s*(?:[|｜]\s*)?(" + suffix_pattern + r")")
+            row_pattern = re.compile(r"(?<![0-9])([1-6])\s*[|｜]\s*(" + suffix_pattern + r")")
             for match in row_pattern.finditer(section):
                 found[match.group(1)] = match.group(2)
             return found
