@@ -6027,6 +6027,34 @@ def scenario_evaluation_history(
             raise HTTPException(status_code=422, detail="日付はYYYYMMDD形式で指定してください。") from exc
     return provider.get_scenario_history(date, limit)
 
+class ModelRacePredictionPayload(__import__("pydantic").BaseModel):
+    race_date: str
+    venue_code: str
+    race_no: int
+    model_key: str
+    heads: list
+    ranking: list
+    tickets: list
+    combined_odds: float | None = None
+    source_label: str = ""
+
+@app.post("/api/verification/model-prediction")
+def save_model_race_prediction(payload: ModelRacePredictionPayload):
+    if not re.fullmatch(r"\\d{8}", payload.race_date) or payload.model_key not in ("new_ai","legacy_ai","rideside"):
+        raise HTTPException(status_code=422, detail="日付またはモデル識別子が不正です。")
+    saved = provider.save_model_race_prediction(
+        payload.race_date,payload.venue_code,payload.race_no,payload.model_key,
+        payload.heads,payload.ranking,payload.tickets,payload.combined_odds,payload.source_label)
+    if not saved:
+        raise HTTPException(status_code=503, detail="モデル予想を独立保存できませんでした。")
+    return {"saved":True,"model_key":payload.model_key,"race_date":payload.race_date,
+            "venue_code":payload.venue_code,"race_no":payload.race_no}
+
+@app.get("/api/verification/model-comparison")
+def model_race_comparison(date: str | None = Query(default=None, pattern=r"^\\d{8}$"),
+                          limit: int = Query(default=500, ge=1, le=2000)):
+    return provider.get_model_race_comparison(date,limit)
+
 @app.get("/api/verification/ai-duel")
 def ai_duel_performance():
     return provider.get_ai_duel_performance()
