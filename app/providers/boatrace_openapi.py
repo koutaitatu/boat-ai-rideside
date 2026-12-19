@@ -5552,9 +5552,12 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         def pick(pattern, source=combined):
             match = re.search(pattern, source, re.I)
             return match.group(1).strip() if match else None
+        # The visible-text parser removes heading markers; the official course page
+        # exposes the racer name immediately before （コース別成績）.
+        racer_name_match = re.search(r"^\s*(.+?)\s*（コース別成績）", course_text)
         profile = {
             "racer_number": number,
-            "name": pick(r"##?\s*(.+?)（"),
+            "name": racer_name_match.group(1).strip() if racer_name_match else None,
             "birth_date": pick(r"生年月日\s*(\d{4}/\d{2}/\d{2})"),
             "height_cm": pick(r"身長\s*(\d+)cm"),
             "weight_kg": pick(r"体重\s*(\d+)kg"),
