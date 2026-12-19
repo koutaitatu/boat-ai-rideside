@@ -4637,24 +4637,32 @@ function renderAnalysis(data){
  const ridesideBulkButtons=document.createElement('div');ridesideBulkButtons.className='unified-ticket-actions';
  const ridesideMemoAllButton=document.createElement('button');ridesideMemoAllButton.type='button';ridesideMemoAllButton.className='secondary';ridesideMemoAllButton.textContent='RIDE SIDE全'+ridesideBulkRows.length+'点を買い目メモへ';
  ridesideMemoAllButton.onclick=()=>{const tickets=ridesideBulkRows.map(item=>item.ticket);if(!tickets.length){alert('追加できる買い目がありません。');return}addAiPredictionToMemo(data,tickets);};
- const ridesideAllButton=document.createElement('button');ridesideAllButton.type='button';ridesideAllButton.className='primary';ridesideAllButton.textContent='表示中のRIDE SIDE全'+ridesideBulkRows.length+'点を資金配分へ';
- ridesideAllButton.onclick=()=>{if(!ridesideBulkRows.length){alert('資金配分へ送れる買い目がありません。');return}if(!confirm('RIDE SIDEの表示買い目 '+ridesideBulkRows.length+'点を資金配分へ送ります。最新オッズ確認後、合計5,000円の仮配分を設定します。よろしいですか？'))return;importRideSideToFunds(ridesideBulkRows);};
- const ridesideSelectedButton=document.createElement('button');ridesideSelectedButton.type='button';ridesideSelectedButton.className='secondary';ridesideSelectedButton.textContent='選択したRIDE SIDE買い目を資金配分へ';
+ const ridesideMemoSelectedButton=document.createElement('button');ridesideMemoSelectedButton.type='button';ridesideMemoSelectedButton.className='secondary';ridesideMemoSelectedButton.textContent='選択分を買い目メモへ';
+ ridesideMemoSelectedButton.onclick=()=>{const tickets=ridesideBulkRows.filter(item=>selectedRideSideTickets.has(item.ticket)).map(item=>item.ticket);if(!tickets.length){alert('先にRIDE SIDEの買い目を選択してください。');return}addAiPredictionToMemo(data,tickets);};
+ const ridesideAllButton=document.createElement('button');ridesideAllButton.type='button';ridesideAllButton.className='primary';ridesideAllButton.textContent='RIDE SIDE全'+ridesideBulkRows.length+'点を資金配分へ';
+ ridesideAllButton.onclick=()=>{if(!ridesideBulkRows.length){alert('資金配分へ送れる買い目がありません。');return}if(!confirm('RIDE SIDEの買い目 '+ridesideBulkRows.length+'点を資金配分へ送ります。最新オッズ確認後、仮配分を設定します。よろしいですか？'))return;importRideSideToFunds(ridesideBulkRows);};
+ const ridesideSelectedButton=document.createElement('button');ridesideSelectedButton.type='button';ridesideSelectedButton.className='primary';ridesideSelectedButton.textContent='選択したRIDE SIDE買い目を資金配分へ';
  ridesideSelectedButton.onclick=()=>{const rows=ridesideBulkRows.filter(item=>selectedRideSideTickets.has(item.ticket));if(!rows.length){alert('先に頭ごとの一覧から買い目を選択してください。');return}importRideSideToFunds(rows);};
- ridesideBulkButtons.append(ridesideMemoAllButton,ridesideAllButton,ridesideSelectedButton);ridesideBulkPanel.append(ridesideBulkButtons);
- const ridesideBulkCount=document.createElement('p');ridesideBulkCount.className='muted';ridesideBulkCount.textContent=ridesideBulkRows.length+'点を対象。選択分だけ送ることもできます。資金配分画面で金額を確認して保存してください。';ridesideBulkPanel.append(ridesideBulkCount);root.append(ridesideBulkPanel);
- const priorityRows=Array.isArray(data.ticket_priority)?data.ticket_priority:[];
+ const ridesideFundsNavigate=document.createElement('button');ridesideFundsNavigate.type='button';ridesideFundsNavigate.className='secondary';ridesideFundsNavigate.textContent='資金配分画面へ →';ridesideFundsNavigate.onclick=()=>switchMainTab('funds');
+ ridesideBulkButtons.style.cssText='display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0;position:relative;z-index:30;pointer-events:auto';
+ [ridesideMemoAllButton,ridesideMemoSelectedButton,ridesideAllButton,ridesideSelectedButton,ridesideFundsNavigate].forEach(button=>{button.style.cssText+=';min-height:48px;padding:11px 9px;white-space:normal;line-height:1.35;font-weight:800;position:relative;z-index:31;pointer-events:auto;touch-action:manipulation'});
+ ridesideBulkButtons.append(ridesideMemoAllButton,ridesideMemoSelectedButton,ridesideAllButton,ridesideSelectedButton,ridesideFundsNavigate);ridesideBulkPanel.append(ridesideBulkButtons);
+ const ridesideBulkCount=document.createElement('p');ridesideBulkCount.className='muted';ridesideBulkCount.textContent=ridesideBulkRows.length+'点を対象。各買い目をタップして選択できます。メモ追加・資金配分への反映後、金額とオッズを確認してください。';ridesideBulkPanel.append(ridesideBulkCount);root.append(ridesideBulkPanel);
+ const suppliedPriorityRows=Array.isArray(data.ticket_priority)?data.ticket_priority:[];
+ const prioritySource=suppliedPriorityRows.length?suppliedPriorityRows:(priced.length?priced:candidates);
+ const priorityRows=[...prioritySource].map(item=>({ ...item,ticket:ticketText(item),priority_score:Number(item.priority_score??item.score??item.rank_score) })).filter(item=>/^([1-6])-([1-6])-([1-6])$/.test(item.ticket));
+ if(priorityRows.some(item=>Number.isFinite(item.priority_score)))priorityRows.sort((a,b)=>(Number(b.priority_score)||0)-(Number(a.priority_score)||0));
  if(priorityRows.length){
   const priorityPanel=document.createElement('section');priorityPanel.className='head-evidence';
   const priorityTitle=document.createElement('h3');priorityTitle.textContent='RIDE SIDE 買い目優先表示';priorityPanel.append(priorityTitle);
-  const priorityNote=document.createElement('p');priorityNote.className='muted priority-note-compact';priorityNote.textContent='艇の暫定スコア順です。的中率ではありません。全買い目は上の一覧で確認できます。';priorityPanel.append(priorityNote);
+  const priorityNote=document.createElement('p');priorityNote.className='muted priority-note-compact';priorityNote.textContent=suppliedPriorityRows.length?'AIの買い目優先順位です。的中率ではありません。全買い目は上の一覧で確認できます。':'優先順位データが未返却のため、RIDE SIDE候補を表示しています。順位・的中率を示すものではありません。';priorityPanel.append(priorityNote);
   const priorityList=document.createElement('div');priorityList.className='priority-compact-list';
   priorityRows.slice(0,5).forEach((item,index)=>{
    const row=document.createElement('div');row.className='priority-compact-row';
    const rank=document.createElement('span');rank.className='priority-rank';rank.textContent=(index+1)+'位';
    const detail=document.createElement('div');detail.className='priority-detail';
    const ticket=document.createElement('strong');ticket.className='priority-ticket';ticket.textContent=item.ticket||'—';
-   const score=document.createElement('small');score.className='priority-score';score.textContent='相対スコア '+Number(item.priority_score).toFixed(3);
+   const score=document.createElement('small');score.className='priority-score';score.textContent=Number.isFinite(item.priority_score)?'相対スコア '+item.priority_score.toFixed(3):(suppliedPriorityRows.length?'優先評価':'RIDE SIDE候補');
    const odds=document.createElement('span');odds.className='priority-odds';odds.textContent=item.odds_available&&Number.isFinite(Number(item.odds))?Number(item.odds).toFixed(1)+'倍':'オッズ未取得';
    detail.append(ticket,score);
    if((data.low_odds_stake_signal?.tier==='S'||data.low_odds_stake_signal?.tier==='A')&&index<3){const tag=document.createElement('small');tag.textContent='重点確認';tag.style.cssText='display:inline-block;margin-left:6px;padding:2px 6px;border-radius:5px;background:#fff1cc;color:#815b00;font-weight:800';detail.append(tag)}
