@@ -262,6 +262,12 @@ function renderKrestivaRaceHub(){
   return Number(a[0])-Number(b[0]);
  });
  const active=entries.filter(([code])=>venueIsActive(venueInfo(code))).length;
+ const activeLabel=document.getElementById('krIphoneActiveFilter');if(activeLabel)activeLabel.textContent='開催中（'+active+'）';
+ const allLabel=document.getElementById('krIphoneAllFilter');if(allLabel)allLabel.classList.toggle('active',krestivaRaceFilter==='all');
+ if(activeLabel)activeLabel.classList.toggle('active',krestivaRaceFilter==='active');
+ const countLabel=document.getElementById('krIphoneVenueCount');if(countLabel)countLabel.textContent='開催：'+active+'場';
+ const todayLabel=document.getElementById('krIphoneTodayLabel');if(todayLabel){const d=selectedRaceDate();todayLabel.textContent=d&&d.length===8?d.slice(4,6)+'月'+d.slice(6,8)+'日 本日の開催':'本日の開催';}
+ const visualSort=document.getElementById('krIphoneSort');if(visualSort)visualSort.value=krestivaRaceSort;
  const hasFeed=Object.keys(venueStatusData||{}).length>0;
  const activeNode=document.getElementById('krRaceActiveCount');if(activeNode)activeNode.textContent=hasFeed?active+'場':'—';
  const statusNode=document.getElementById('krRaceStatusLabel');if(statusNode)statusNode.textContent=hasFeed?'取得済み':'未取得';
@@ -296,9 +302,13 @@ function renderKrestivaRaceHub(){
   const mode=document.createElement('span');mode.className='kr-v-mode';
   const isNight=nightValue===true||nightValue===1||['true','1','night','ナイター'].includes(String(nightValue??'').toLowerCase());
   mode.textContent=nightKnown?(isNight?'🌙 ナイター':'☀️ デイ'):'時間帯未確認';
+  button.classList.toggle('nighttime',isNight);
+  button.classList.toggle('daytime',nightKnown&&!isNight);
+  const raceMeta=document.createElement('span');raceMeta.className='kr-iphone-race-meta';
+  raceMeta.innerHTML='次のレース <b>'+(info?.current_race?String(info.current_race)+'R':'—')+'</b>';
   const state=document.createElement('span');state.className='kr-v-status';state.textContent=status;
   const meta=document.createElement('span');meta.className='kr-v-detail';meta.textContent=detail;
-  button.append(title,mode,state,meta);button.addEventListener('click',()=>selectKrestivaHubVenue(code));grid.appendChild(button);
+  button.append(title,mode,raceMeta,meta);button.addEventListener('click',()=>selectKrestivaHubVenue(code));grid.appendChild(button);
  });
  if(!grid.children.length){const empty=document.createElement('div');empty.className='kr-race-empty';empty.textContent=krestivaRaceFilter==='favorites'?'お気に入りの競艇場はまだありません。':'該当する開催場はありません。';grid.appendChild(empty);}
  updateKrestivaFavoriteButton();
