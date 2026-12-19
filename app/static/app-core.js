@@ -77,27 +77,30 @@ function setOddsCapturedAt(value,label='取得確認時刻'){
 }
 function isCurrentOddsFresh(){const t=currentOddsCapturedAt?Date.parse(currentOddsCapturedAt):NaN;return currentOddsFresh&&Number.isFinite(t)&&(Date.now()-t)>=-30000&&(Date.now()-t)<=180000;}
 for(let i=1;i<=6;i++){
-  heads.insertAdjacentHTML('beforeend',`<label class="boat"><input type="checkbox" value="${i}"> ${i}号艇を頭候補</label>`);
+  heads.insertAdjacentHTML('beforeend',`<label class="boat kr-head-choice boat-${i}"><input type="checkbox" value="${i}"><span class="kr-head-number">${i}号艇</span><span class="kr-head-caption">頭候補</span></label>`);
   boats.insertAdjacentHTML('beforeend',`<div class="boat compact-boat"><b class="compact-boat-title">${i}号艇</b><div class="compact-boat-fields"><div class="compact-field full"><label>選手名</label><input id="name${i}" value=""></div><div class="compact-field"><label>展示進入コース</label><input id="p${i}" type="number" min="1" max="6" step="1" placeholder="未取得"></div><div class="compact-field"><label>全国勝率</label><input id="r${i}" type="number" step=".01" value="0"></div><div class="compact-field"><label>当地勝率</label><input id="l${i}" type="number" step=".01" value="0"></div><div class="compact-field"><label>モーター2連率</label><input id="m${i}" type="number" step=".01" value="0"></div><div class="compact-field"><label>ボート2連率</label><input id="b${i}" type="number" step=".01" value="0"></div><div class="compact-field"><label>選手コース勝率</label><input id="c${i}" type="number" step=".01" value="0"></div><div class="compact-field"><label>展示タイム</label><input id="e${i}" type="number" step=".001" placeholder="未取得"></div><div class="compact-field"><label>展示ST</label><input id="s${i}" type="number" step=".01" placeholder="未取得"></div></div></div>`);
 }
 const venueNames={1:'桐生',2:'戸田',3:'江戸川',4:'平和島',5:'多摩川',6:'浜名湖',7:'蒲郡',8:'常滑',9:'津',10:'三国',11:'びわこ',12:'住之江',13:'尼崎',14:'鳴門',15:'丸亀',16:'児島',17:'宮島',18:'徳山',19:'下関',20:'若松',21:'芦屋',22:'福岡',23:'唐津',24:'大村'};
-const VENUE_STATUS_CACHE_KEY='boatAiVenueStatuses:v1';
+const VENUE_STATUS_CACHE_KEY='boatAiVenueStatuses:v2';
 let venueStatusData={};
 let venueStatusSavedDate='';
+let venueStatusCacheSavedAt=0;
 try{
   const saved=JSON.parse(localStorage.getItem(VENUE_STATUS_CACHE_KEY)||'null');
   if(saved&&saved.venues&&typeof saved.venues==='object'){
     venueStatusData=saved.venues;
     venueStatusSavedDate=String(saved.date||'');
+    venueStatusCacheSavedAt=Number(saved.savedAt)||0;
   }
 }catch(_){}
 if(venueStatusSavedDate&&venueStatusSavedDate!==selectedRaceDate()){
   venueStatusData={};
   venueStatusSavedDate='';
+  venueStatusCacheSavedAt=0;
 }
 let venueFilter='active';
 function venueInfo(code){return venueStatusData[String(code)]||null}
-function venueIsActive(info){return !!info && String(info.status||'').trim()!=='終了'}
+function venueIsActive(info){return !!info && String(info.status||'').trim()==='開催中'}
 function setVenueFilter(filter){
   venueFilter=filter;
   document.querySelectorAll('[data-venue-filter]').forEach(button=>button.classList.toggle('active',button.dataset.venueFilter===filter));
@@ -190,6 +193,299 @@ function renderVenueTiles(){
     const empty=document.createElement('p');empty.className='muted';empty.textContent='該当する開催場はありません。';grid.appendChild(empty);
   }
 }
+
+let krestivaRaceFilter='all';
+let krestivaRaceSort='deadline';
+let krestivaVenueDetailCache={};
+let krestivaVenueFavorites=new Set();
+try{krestivaVenueFavorites=new Set(JSON.parse(localStorage.getItem('krestivaVenueFavoritesV1')||'[]').map(String))}catch(_){}
+function syncKrestivaRaceDate(value){
+ const input=document.getElementById('raceDate');
+ if(input&&/^\d{4}-\d{2}-\d{2}$/.test(String(value||''))){input.value=value;onRaceDateChange();}
+}
+function sortKrestivaRaceVenues(mode){
+ krestivaRaceSort=mode==='venue'?'venue':mode==='active'?'active':'deadline';
+ renderKrestivaRaceHub();
+}
+function toggleKrestivaVenueGrid(){
+ const grid=document.getElementById('krRaceVenueGrid');
+ const button=document.getElementById('krRaceShowAllButton');
+ if(!grid||!button)return;
+ const expanded=grid.classList.toggle('is-expanded');
+ button.setAttribute('aria-expanded',expanded?'true':'false');
+ button.textContent=expanded?'開催場を8場に戻す　⌃':'全国24場をすべて表示　⌄';
+}
+function setKrestivaRaceFilter(filter){
+ if(!['all','active','finished','favorites'].includes(filter))return;
+ krestivaRaceFilter=filter;
+ document.querySelectorAll('[data-kr-race-filter]').forEach(button=>button.classList.toggle('active',button.dataset.krRaceFilter===filter));
+ const only=document.getElementById('krRaceOnlyActive');if(only)only.checked=filter==='active';
+ renderKrestivaRaceHub();
+}
+function selectKrestivaHubVenue(code){
+ const number=Number(code);if(!venueNames[number])return;
+ const info=venueInfo(number),venue=document.getElementById('venue'),race=document.getElementById('race');
+ if(!venue||!race)return;
+ venue.value=String(number);
+ const targetRace=Math.min(12,Math.max(1,Number(info?.current_race)||Number(race.value)||1));
+ race.value=String(targetRace);updateVenueLabel();selectRace(targetRace);persistSelectedRaceState();
+ renderKrestivaRaceHub();loadKrestivaVenueDetail();
+ const detail=document.getElementById('krRaceDetailCard');
+ if(detail)setTimeout(()=>detail.scrollIntoView({behavior:'smooth',block:'start'}),120);
+}
+function toggleKrestivaVenueFavorite(){
+ const code=String(document.getElementById('venue')?.value||'');
+ if(!code)return;
+ if(krestivaVenueFavorites.has(code))krestivaVenueFavorites.delete(code);else krestivaVenueFavorites.add(code);
+ try{localStorage.setItem('krestivaVenueFavoritesV1',JSON.stringify([...krestivaVenueFavorites]))}catch(_){}
+ renderKrestivaRaceHub();updateKrestivaFavoriteButton();
+}
+function updateKrestivaFavoriteButton(){
+ const button=document.getElementById('krFavoriteVenueButton');if(!button)return;
+ const code=String(document.getElementById('venue')?.value||'');
+ const saved=krestivaVenueFavorites.has(code);button.textContent=saved?'★ お気に入り登録済み':'☆ お気に入り';
+}
+function renderKrestivaRaceHub(){
+ const grid=document.getElementById('krRaceVenueGrid');if(!grid)return;
+ const selected=Number(document.getElementById('venue')?.value||0);
+ // Only show venues included in today's race program; omit non-hosting venues.
+ const entries=Object.entries(venueNames).filter(([code])=>{
+  const info=venueInfo(code);
+  return !!info && Number(info.race_count||0)>0 && String(info.status||'')!=='終了';
+ }).sort((a,b)=>{
+  const ia=venueInfo(a[0]),ib=venueInfo(b[0]);
+  if(krestivaRaceSort==='deadline'){
+   const ta=String(ia?.current_deadline||'').match(/(\d{1,2}):(\d{2})/);
+   const tb=String(ib?.current_deadline||'').match(/(\d{1,2}):(\d{2})/);
+   const ma=ta?Number(ta[1])*60+Number(ta[2]):Infinity;
+   const mb=tb?Number(tb[1])*60+Number(tb[2]):Infinity;
+   if(ma!==mb)return ma-mb;
+   const aa=venueIsActive(ia)?0:1,bb=venueIsActive(ib)?0:1;
+   if(aa!==bb)return aa-bb;
+  }else if(krestivaRaceSort==='active'){
+   const aa=venueIsActive(ia)?0:1,bb=venueIsActive(ib)?0:1;
+   if(aa!==bb)return aa-bb;
+  }
+  return Number(a[0])-Number(b[0]);
+ });
+ const active=entries.filter(([code])=>venueIsActive(venueInfo(code))).length;
+ const activeLabel=document.getElementById('krIphoneActiveFilter');if(activeLabel)activeLabel.textContent='開催中（'+active+'）';
+ const allLabel=document.getElementById('krIphoneAllFilter');if(allLabel)allLabel.classList.toggle('active',krestivaRaceFilter==='all');
+ if(activeLabel)activeLabel.classList.toggle('active',krestivaRaceFilter==='active');
+ const countLabel=document.getElementById('krIphoneVenueCount');if(countLabel)countLabel.textContent='開催中：'+active+'場';
+ const todayLabel=document.getElementById('krIphoneTodayLabel');if(todayLabel){const d=selectedRaceDate();todayLabel.textContent=d&&d.length===8?d.slice(4,6)+'月'+d.slice(6,8)+'日 本日の開催':'本日の開催';}
+ const visualSort=document.getElementById('krIphoneSort');if(visualSort)visualSort.value=krestivaRaceSort;
+ const hasFeed=Object.keys(venueStatusData||{}).length>0;
+ const activeNode=document.getElementById('krRaceActiveCount');if(activeNode)activeNode.textContent=hasFeed?active+'場':'—';
+ const statusNode=document.getElementById('krRaceStatusLabel');if(statusNode)statusNode.textContent=hasFeed?'取得済み':'未取得';
+ const message=document.getElementById('krRaceHubStatus');
+ if(message)message.textContent=hasFeed?'開催情報を取得しました。開催中 '+active+'場／全24場。競艇場を選ぶと開催情報とレース一覧が切り替わります。':'開催状況を取得しています。取得できない場合は保存済み情報を表示します。';
+ const dateMirror=document.getElementById('krRaceDateMirror'),dateInput=document.getElementById('raceDate');
+ if(dateMirror&&dateInput&&dateMirror.value!==dateInput.value)dateMirror.value=dateInput.value||localDateString();
+ const chosen=document.getElementById('krRaceSelectedVenue');
+ if(chosen)chosen.textContent=venueNames[selected]?venueNames[selected]+'の開催情報':'競艇場を選択してください';
+ grid.innerHTML='';
+ grid.classList.remove('is-expanded');
+ const showAllButton=document.getElementById('krRaceShowAllButton');if(showAllButton){showAllButton.textContent='全国24場をすべて表示　⌄';showAllButton.setAttribute('aria-expanded','false');}
+ entries.forEach(([code,name])=>{
+  const info=venueInfo(code),ended=!!info&&String(info.status||'').trim()==='終了',isActive=venueIsActive(info);
+  // Hide venues whose full day's program has finished from the live venue picker.
+  if(ended)return;
+  const nightValue=info?.is_night??info?.night??info?.night_race;
+  const nightFlag=nightValue===true||nightValue===1||['true','1','night','ナイター'].includes(String(nightValue||'').toLowerCase());
+  const nightOnly=!!document.getElementById('krRaceNightOnly')?.checked,dayOnly=!!document.getElementById('krRaceDayOnly')?.checked;
+  if(nightOnly&&!nightFlag)return;
+  if(dayOnly&&nightFlag)return;
+  if(!hasFeed||!isActive)return;
+  if(krestivaRaceFilter==='finished'&&(!hasFeed||!ended))return;
+  if(krestivaRaceFilter==='favorites'&&!krestivaVenueFavorites.has(String(code)))return;
+  const button=document.createElement('button');button.type='button';button.className='kr-race-venue';
+  if(Number(code)===selected)button.classList.add('selected');if(info&&!ended)button.classList.add('is-open');
+  const status=!hasFeed?'情報待ち':!info?'未開催':ended?'終了':String(info.status||'開催中');
+  const detail=info?[info.current_race?String(info.current_race)+'R':'',info.current_deadline?'締切 '+String(info.current_deadline):''].filter(Boolean).join('・'):'1R〜12R';
+  const title=document.createElement('span');title.className='kr-v-name';
+  title.textContent=name+(krestivaVenueFavorites.has(String(code))?' ★':'');
+  const nightKnown=nightValue===true||nightValue===false||nightValue===1||nightValue===0||['true','false','1','0','night','day','ナイター','デイ'].includes(String(nightValue??'').toLowerCase());
+  const mode=document.createElement('span');mode.className='kr-v-mode';
+  const isNight=nightValue===true||nightValue===1||['true','1','night','ナイター'].includes(String(nightValue??'').toLowerCase());
+  mode.textContent=nightKnown?(isNight?'🌙 ナイター':'☀️ デイ'):'時間帯未確認';
+  button.classList.toggle('nighttime',isNight);
+  button.classList.toggle('daytime',nightKnown&&!isNight);
+  const raceMeta=document.createElement('span');raceMeta.className='kr-iphone-race-meta';
+  raceMeta.innerHTML='次のレース <b>'+(info?.current_race?String(info.current_race)+'R':'—')+'</b>';
+  const state=document.createElement('span');state.className='kr-v-status';state.textContent=status;
+  const meta=document.createElement('span');meta.className='kr-v-detail';meta.textContent=info?.current_deadline?String(info.current_deadline):'—:—';
+   const countdown=document.createElement('span');countdown.className='kr-iphone-countdown';
+   countdown.dataset.deadline=String(info?.current_deadline||'');
+   countdown.dataset.racedate=selectedRaceDate();
+   countdown.textContent='残り時間 —';
+   button.append(title,mode,raceMeta,meta,countdown);button.addEventListener('click',()=>selectKrestivaHubVenue(code));grid.appendChild(button);
+ });
+ if(!grid.children.length){const empty=document.createElement('div');empty.className='kr-race-empty';empty.textContent=krestivaRaceFilter==='favorites'?'お気に入りの競艇場はまだありません。':'該当する開催場はありません。';grid.appendChild(empty);}
+ updateKrestivaFavoriteButton();
+ updateKrestivaCountdowns();
+}
+let krestivaCountdownTimer=null;
+function updateKrestivaCountdowns(){
+ const now=Date.now();
+ document.querySelectorAll('#krRaceVenueGrid .kr-iphone-countdown').forEach(node=>{
+  const match=String(node.dataset.deadline||'').match(/^(\d{1,2}):(\d{2})$/);
+  const date=String(node.dataset.racedate||'');
+  if(!match||!/^\d{8}$/.test(date)){node.textContent='残り時間 —';node.classList.remove('is-warning','is-urgent');return;}
+  const target=new Date(Number(date.slice(0,4)),Number(date.slice(4,6))-1,Number(date.slice(6,8)),Number(match[1]),Number(match[2]),0,0).getTime();
+  const diff=target-now;
+  if(diff<=0){node.textContent='締切時刻';node.classList.add('is-expired');node.classList.remove('is-warning','is-urgent');return;}
+  node.classList.remove('is-expired');
+  const totalSeconds=Math.floor(diff/1000),hours=Math.floor(totalSeconds/3600),minutes=Math.floor((totalSeconds%3600)/60),seconds=totalSeconds%60;
+  node.classList.toggle('is-critical',diff<=60*1000);
+  node.classList.toggle('is-urgent',diff>60*1000&&diff<=5*60*1000);
+  node.classList.toggle('is-warning',diff>5*60*1000&&diff<=10*60*1000);
+  node.textContent=hours>0?'あと'+hours+'時間'+String(minutes).padStart(2,'0')+'分':minutes>0?'あと'+minutes+'分'+String(seconds).padStart(2,'0')+'秒':'あと'+seconds+'秒';
+ });
+}
+if(!krestivaCountdownTimer)krestivaCountdownTimer=setInterval(updateKrestivaCountdowns,1000);
+async function loadKrestivaVenueDetail(){
+ const venue=String(document.getElementById('venue')?.value||'14');
+ const date=selectedRaceDate(),name=venueNames[Number(venue)]||'競艇場';
+ const status=document.getElementById('krRaceSelectedStatus'),rows=document.getElementById('krRaceDetailRows');
+ const dateNode=document.getElementById('krRaceInfoDate'),gradeNode=document.getElementById('krRaceInfoGrade');
+ const waterNode=document.getElementById('krRaceInfoWater'),windNode=document.getElementById('krRaceInfoWind');
+ const title=document.getElementById('krRaceListTitle');
+ const dateText=date.length===8?date.slice(0,4)+'年'+Number(date.slice(4,6))+'月'+Number(date.slice(6,8))+'日':date;
+ if(status)status.textContent='レース情報を取得中…';
+ if(title)title.textContent='レース一覧（'+name+'）';
+ if(dateNode)dateNode.textContent=dateText;
+ const info=venueInfo(venue);
+ if(gradeNode)gradeNode.textContent=info?.grade||'公式情報待ち';
+ if(waterNode)waterNode.textContent=info?.status||'開催状況確認中';
+ if(windNode)windNode.textContent=info?.current_deadline?'次の締切 '+info.current_deadline:'締切情報は未取得';
+ if(rows)rows.innerHTML='<tr><td colspan="6">レース一覧を読み込んでいます…</td></tr>';
+ const cacheKey=venue+':'+date;
+ try{
+  let data=krestivaVenueDetailCache[cacheKey];
+  if(!data||Date.now()-data.savedAt>180000){
+   const response=await fetch('/api/venue/'+encodeURIComponent(venue)+'/races/today?date='+date,{cache:'no-store'});
+   if(!response.ok)throw new Error('HTTP '+response.status);
+   data=await response.json();data.savedAt=Date.now();krestivaVenueDetailCache[cacheKey]=data;
+  }
+  if(venue!==String(document.getElementById('venue')?.value||'')||date!==selectedRaceDate())return;
+  const races=Array.isArray(data.races)?data.races:[];
+  const liveCount=document.getElementById('krRaceLiveCount');
+  if(liveCount)liveCount.textContent=races.length+'R';
+  const aiCount=document.getElementById('krRaceAiCount');
+  if(aiCount)aiCount.textContent='取得中…';
+  if(!races.length){
+   if(rows)rows.innerHTML='<tr><td colspan="6">この日付の出走表はまだ公開されていません。</td></tr>';
+   if(status)status.textContent=data.warning||'この競艇場の出走表は公開待ちです。';
+   if(aiCount)aiCount.textContent='0R';
+   return;
+  }
+  if(rows)rows.innerHTML='';
+  const nowMs=Date.now(),todayKey=localDateString().replaceAll('-','');
+  const visibleRaces=races.filter(r=>{
+   if(r.has_result||String(r.status||'').trim()==='結果確定')return false;
+   const close=Date.parse(String(r.closed_at||''));
+   if(date<=todayKey&&Number.isFinite(close)&&close<nowMs)return false;
+   return true;
+  });
+  const sorted=visibleRaces.slice().sort((x,y)=>Number(x.race_no)-Number(y.race_no));
+  const rowByRace=new Map();
+  if(!sorted.length){
+   if(rows)rows.innerHTML='<tr><td colspan="6">本日の未開催・締切前レースはありません。</td></tr>';
+   if(status)status.textContent='この日の開催は終了しました。';
+   if(liveCount)liveCount.textContent='0R';
+   if(aiCount)aiCount.textContent='0R';
+   return;
+  }
+  if(liveCount)liveCount.textContent=sorted.length+'R';
+  sorted.forEach(r=>{
+   const tr=document.createElement('tr'),raceNo=Number(r.race_no)||1;
+   if(Number(document.getElementById('race')?.value||1)===raceNo)tr.classList.add('selected');
+   const rawClose=String(r.closed_at||'');
+   const timeMatch=rawClose.match(/(?:T|^|\s)(\d{1,2}:\d{2})/);
+   const deadline=timeMatch?timeMatch[1].padStart(5,'0'):'—';
+   const rawStatus=String(r.status||'').trim();
+   const statusLabel=r.has_result?'結果確定':(/開催時刻確認中|開催状況確認中|状況確認中|時刻未取得/.test(rawStatus)?'進行情報未取得':(rawStatus||'進行情報未取得'));
+   const cells=[raceNo+'R',deadline,'—','—',statusLabel,'未検証'];
+   cells.forEach((value,index)=>{
+    const td=document.createElement('td');
+    if(index===2){const badge=document.createElement('span');badge.className='ai-grade ai-pending';badge.textContent='未';td.append(badge)}
+    else if(index===3){const span=document.createElement('span');span.className='interest';span.textContent='—';td.append(span)}
+    else if(index===5){const badge=document.createElement('span');badge.className='kr-odds-verdict kr-odds-unchecked';badge.textContent='未検証';td.append(badge)}
+    else td.textContent=String(value);
+    tr.append(td);
+   });
+   tr.addEventListener('click',()=>{
+    selectRace(raceNo);persistSelectedRaceState();
+    document.querySelectorAll('#krRaceDetailRows tr').forEach(x=>x.classList.remove('selected'));
+    tr.classList.add('selected');
+   });
+   rows?.append(tr);rowByRace.set(raceNo,tr);
+  });
+  if(status)status.textContent=name+'の出走表 '+sorted.length+'レースを取得しました。AI予想データを照合しています。';
+  // Read the saved BOATERS AI snapshot for each race. Missing snapshots stay "未".
+  let received=0;
+   const statusResponse=await fetch('/api/predictions/venue-status/'+date+'/'+encodeURIComponent(venue),{cache:'no-store'});
+   if(!statusResponse.ok)throw new Error('AI予想保存状況 HTTP '+statusResponse.status);
+   const savedStatus=await statusResponse.json();
+   const savedByRace=new Map((Array.isArray(savedStatus.saved_races)?savedStatus.saved_races:[]).map(item=>[Number(item.race_no),item]));
+   const evaluatedRaces=new Set(Array.isArray(savedStatus.evaluated_races)?savedStatus.evaluated_races.map(Number):[]);
+   // Read isolated Apify audit verdicts; this endpoint never changes live odds or bankroll data.
+   const apifyAuditResponse=await fetch('/api/odds/apify-audit/daily?date='+encodeURIComponent(date),{cache:'no-store'});
+   const apifyAuditData=apifyAuditResponse.ok?await apifyAuditResponse.json():{items:[]};
+   const apifyAuditByRace=new Map((Array.isArray(apifyAuditData.items)?apifyAuditData.items:[])
+    .filter(item=>Number(item.venue)===Number(venue))
+    .map(item=>[Number(item.race_no),item]));
+   sorted.forEach(race=>{
+    const raceNo=Number(race.race_no)||1;
+    const saved=savedByRace.get(raceNo);
+    const row=rowByRace.get(raceNo);
+    const apifyAudit=apifyAuditByRace.get(raceNo);
+    if(row&&apifyAudit){
+     const verdictCell=row.children[5],verdict=verdictCell?.querySelector('.kr-odds-verdict');
+     const combined=Number(apifyAudit.combined_odds);
+     const verdictStatus=apifyAudit.combined_odds_status|| (Number.isFinite(combined)&&combined>0?(combined<1?'below_1_no_bet':'review_required'):'not_calculated');
+     if(verdict){
+      if(verdictStatus==='below_1_no_bet'){verdict.textContent='見送り '+combined.toFixed(2);verdict.className='kr-odds-verdict kr-odds-no-bet';}
+      else if(verdictStatus==='review_required'){verdict.textContent='要確認 '+(Number.isFinite(combined)?combined.toFixed(2):'');verdict.className='kr-odds-verdict kr-odds-review';}
+      else if(verdictStatus==='not_calculated'){verdict.textContent='未計算';verdict.className='kr-odds-verdict kr-odds-review';}
+      else {verdict.textContent='未検証';}
+     }
+    }
+    if(saved){
+     received++;
+     if(row){
+      const badge=row.children[2]?.querySelector('.ai-grade');
+      if(badge){badge.textContent='予想済';badge.classList.remove('ai-pending');badge.classList.add('ai-received');}
+      const interest=row.children[3]?.querySelector('.interest');
+      if(interest){
+       const heads=Array.isArray(saved.heads)?saved.heads:[];
+       const top=saved.boat_ranking?.[0]?.boat;
+       interest.textContent=heads.length?'頭 '+heads.join('・'):(top?'1位 '+top+'号艇':'予想あり');
+      }
+     }
+    }
+    if(row&&evaluatedRaces.has(raceNo)){
+     const statusCell=row.children[4];
+     if(statusCell)statusCell.textContent='結果照合済み';
+    }
+   });
+   if(aiCount)aiCount.textContent=received+'R';
+   const resultCount=document.getElementById('krRaceEvaluatedCount');if(resultCount)resultCount.textContent=evaluatedRaces.size+'R';
+   const progress=document.getElementById('krRaceProgress');if(progress)progress.textContent=Math.round(evaluatedRaces.size/Math.max(sorted.length,1)*100)+'%';
+   if(status)status.textContent=name+'：出走表 '+sorted.length+'R／保存済みAI予想 '+received+'R／結果照合済み '+evaluatedRaces.size+'R。競艇の保存データを直接照合しています。';
+  }catch(error){
+  if(venue!==String(document.getElementById('venue')?.value||''))return;
+  if(rows)rows.innerHTML='<tr><td colspan="6">レース一覧を取得できません：'+String(error.message||error)+'</td></tr>';
+  if(status)status.textContent='最新情報の取得に失敗しました。更新ボタンで再試行できます。';
+ }
+}
+
+if(!document.getElementById('krOddsVerdictStyles')){
+ const style=document.createElement('style');style.id='krOddsVerdictStyles';
+ style.textContent='.kr-odds-verdict{display:inline-block;padding:5px 7px;border-radius:8px;font-size:10px;font-weight:800;white-space:nowrap}.kr-odds-unchecked{background:#26384b;color:#c6d5e4}.kr-odds-no-bet{background:#54272b;color:#ffc3c7}.kr-odds-review{background:#51421f;color:#ffe0a3}';
+ document.head.appendChild(style);
+}
 function bindVenuePickerInteractions(){
  const modal=document.getElementById('venueModal');
  if(!modal||modal.dataset.interactionsBound==='1')return;
@@ -256,14 +552,19 @@ async function refreshVenueStatuses(){
   const timeoutId=setTimeout(()=>controller.abort(),20000);
   if(statusNode)statusNode.textContent='最新の開催情報を取得中…';
   try{
-    const response=await fetch('/api/venues/today?date='+requestedDate,{cache:'default',signal:controller.signal});
+    const response=await fetch('/api/venues/today?date='+requestedDate+'&refresh=true',{cache:'no-store',signal:controller.signal});
     let data={};try{data=await response.json()}catch(_){}
     if(!response.ok)throw new Error('HTTP '+response.status+'：'+(data.detail||'サーバーから詳細エラーが返りませんでした。'));
     if(requestedDate!==selectedRaceDate())return;
     if(!data.venues||typeof data.venues!=='object')throw new Error('開催情報の形式が正しくありません');
     venueStatusData=data.venues;
     venueStatusSavedDate=String(data.date||requestedDate);
-    try{localStorage.setItem(VENUE_STATUS_CACHE_KEY,JSON.stringify({date:venueStatusSavedDate,venues:venueStatusData,savedAt:Date.now()}))}catch(_){}
+    venueStatusCacheSavedAt=Date.now();
+    const refreshedAt=new Date();
+    const refreshedLabel=document.getElementById('krIphoneUpdatedAt');
+    if(refreshedLabel)refreshedLabel.textContent='開催情報 更新 '+refreshedAt.toLocaleTimeString('ja-JP',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
+    try{localStorage.setItem(VENUE_STATUS_CACHE_KEY,JSON.stringify({date:venueStatusSavedDate,venues:venueStatusData,savedAt:venueStatusCacheSavedAt}))}catch(_){}
+    renderKrestivaRaceHub();
     const entries=Object.keys(venueNames);
     const activeCount=entries.filter(code=>venueIsActive(venueInfo(code))).length;
     const todayCount=entries.filter(code=>!!venueInfo(code)).length;
@@ -869,8 +1170,68 @@ async function refreshBoatersConnectionStatus(){
  }
 }
 
+async function loadKrestivaAfterRaceAudit(){
+ const status=document.getElementById('krAuditStatus'),button=document.getElementById('krAuditRefresh');
+ const dateInput=document.getElementById('krAuditDate');
+ if(!status)return;
+ if(dateInput&&!dateInput.value){
+  dateInput.value=typeof localDateString==='function'?localDateString():new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Tokyo'});
+ }
+ const date=(dateInput?.value||'').replaceAll('-','');
+ const dateQ=date?'?date='+encodeURIComponent(date):'',raceQ=date?'?race_date='+encodeURIComponent(date):'';
+ const set=(id,v)=>{const e=document.getElementById(id);if(e)e.textContent=v};
+ const n=v=>Number(v||0).toLocaleString('ja-JP'),pct=v=>v==null?'—':Number(v).toFixed(1)+'%',yen=v=>v==null?'—':(Number(v)<0?'−':'')+'¥'+Math.abs(Number(v)).toLocaleString('ja-JP');
+ if(button){button.disabled=true;button.textContent='取得中…'}status.textContent='保存済みデータを読み込み中（読み取り専用）…';
+ try{
+  const urls=['/api/history/performance'+raceQ,'/api/scenario-evaluation/summary'+dateQ,'/api/scenario-evaluation/data-coverage','/api/scenario-evaluation/pending'+dateQ,'/api/funds/performance','/api/scenario-evaluation/conditions'+dateQ];
+  const rs=await Promise.all(urls.map(u=>fetch(u,{cache:'no-store'})));
+  const bad=rs.find(r=>!r.ok);if(bad){let msg='HTTP '+bad.status;try{msg=(await bad.json()).detail||msg}catch(_){}throw new Error(msg)}
+  const [p,s,cov,pending,funds,cond]=await Promise.all(rs.map(r=>r.json()));
+  set('krPredCount',n(p.predictions_saved)+'件');set('krEvalCount',n(p.evaluated_races)+'レース');set('krHeadRate',pct(p.head_candidate_hit_rate));set('krRideRate',pct(p.rideside_hit_rate));set('krScenarioCount',n(s.evaluated_races)+'レース');
+  const unmatched=Math.max(0,Number(p.predictions_saved||0)-Number(p.evaluated_races||0));
+  set('krPendingCount',n(unmatched)+'件');
+  set('krRealRecords',n(funds.settled_records)+'件（全期間）');set('krRealRoi',pct(funds.roi));set('krRealNet',yen(funds.net));
+  set('krPurchaseNote','購入記録：登録 '+n(funds.records)+'件／確定 '+n(funds.settled_records)+'件／未確定 '+n(funds.pending_records)+'件／テスト '+n(funds.test_records)+'件。確定記録が0件の場合、回収率・収支は算出できません。');
+  const vm=new Map((p.venue_stats||[]).map(v=>[String(v.venue_code),v]));
+  document.querySelectorAll('#krestivaAfterRacePanel tbody tr[data-krestiva-venue]').forEach(row=>{
+   const v=vm.get(String(Number(row.dataset.krestivaVenue)));
+   const put=(s,x)=>{const e=row.querySelector(s);if(e)e.textContent=x};
+   if(!v){put('.kr-v-eval','0件');put('.kr-v-hit','—');put('.kr-v-state','照合データなし');return}
+   put('.kr-v-eval',n(v.evaluated_races)+'件');put('.kr-v-hit',n(v.rideside_hits)+'件 / '+pct(v.rideside_hit_rate));put('.kr-v-state','照合済み');
+  });
+  const coverage=(cov.tables||[]).map(t=>t.table+'：'+n(t.rows)+'行（'+(t.first_date||'—')+'〜'+(t.last_date||'—')+'）');
+  if(cov.feature_evidence)coverage.push('特徴量保存：'+n(cov.feature_evidence.rows)+'件（'+(cov.feature_evidence.first_date||'—')+'〜'+(cov.feature_evidence.last_date||'—')+'）');
+  set('krCoverage',cov.enabled===false?'DB未接続または取得不可':coverage.join(' ／ ')||'保存データなし');
+  const lines=(cond.conditions||[]).slice(0,8).map(g=>(g.title||'条件')+' '+(g.value||'')+'：'+(g.scenarios||[]).map(x=>x.label+' '+n(x.races)+'件・的中 '+pct(x.hit_rate)+'・参考ROI '+pct(x.roi)).join(' / '));
+  set('krConditions',cond.enabled===false?'条件別分析を取得できませんでした':lines.join('\n')||'条件別データなし');
+  status.textContent='更新完了。保存予想 '+n(p.predictions_saved)+'件のうち結果照合 '+n(p.evaluated_races)+'件、未照合 '+n(unmatched)+'件。結果未取得・未照合は不的中扱いにしていません。展開シミュレーション・実購入は別集計です。実購入成績は全期間。対象日：'+(date||'全期間');
+ }catch(e){status.textContent='取得失敗：'+(e?.message||String(e))+'。保存データは変更していません。'}
+ finally{if(button){button.disabled=false;button.textContent='データ更新'}}
+}
 function switchMainTab(name){
+  if(name==='funds'){
+    const input=document.getElementById('fundDate');
+    const today=localDateString();
+    const raceDate=document.getElementById('raceDate')?.value||'';
+    if(input&&!input.dataset.userEdited&&(!input.value||(input.value!==today&&(!raceDate||raceDate===today))))input.value=today;
+    if(input&&!input.dataset.todayDefaultBound){input.dataset.todayDefaultBound='1';input.addEventListener('change',()=>{input.dataset.userEdited='1';});}
+  }
+  document.body.classList.toggle('kr-race-active',name==='race');
   if(name==='dice'){bindDiceRaceSelector();}
+  if(name==='afterRace'){loadKrestivaAfterRaceAudit();}
+  if(name==='race'){
+    renderKrestivaRaceHub();
+    loadKrestivaVenueDetail();
+    const hasTodayCache=venueStatusSavedDate===selectedRaceDate()&&Object.keys(venueStatusData||{}).length>0;
+    const updatedLabel=document.getElementById('krIphoneUpdatedAt');
+    if(hasTodayCache){
+      if(updatedLabel)updatedLabel.textContent='保存済み情報 '+(venueStatusCacheSavedAt?new Date(venueStatusCacheSavedAt).toLocaleTimeString('ja-JP',{hour:'2-digit',minute:'2-digit'}):'を表示中');
+      if(!venueStatusCacheSavedAt||Date.now()-venueStatusCacheSavedAt>90000)refreshVenueStatuses();
+    }else{
+      if(updatedLabel)updatedLabel.textContent='開催情報を取得中…';
+      refreshVenueStatuses();
+    }
+  }
 
   const previousTab=switchMainTab.lastTab||null;
   document.querySelectorAll(".main-tab").forEach(button=>button.classList.toggle("active",button.dataset.tab===name));
@@ -927,11 +1288,22 @@ function switchMainTab(name){
       },15000);
     }else stopRaceOddsAutoRefresh('締切済みのため、オッズの自動取得は停止中です。');
   }else if(name==="funds"){
-    // Carry the currently selected race context into the funding form on every tab entry.
-    // The race tab is the source of truth for date, venue and race number.
-    const selectedDate=document.getElementById("raceDate")?.value||localDateString();
-    const selectedVenue=String(document.getElementById("venue")?.value||"14");
-    const selectedRace=String(document.getElementById("race")?.value||"1");
+    // Prefer the exact race attached to the latest AI prediction.
+    const aiDateRaw=String(lastRideSideFundData?.race_date||"").replaceAll("-","");
+    const aiVenue=Number(lastRideSideFundData?.venue||0);
+    const aiRace=Number(lastRideSideFundData?.race_no||0);
+    const hasValidAiRace=/^\d{8}$/.test(aiDateRaw)&&aiVenue>=1&&aiVenue<=24&&aiRace>=1&&aiRace<=12;
+    const selectedDate=hasValidAiRace?aiDateRaw.slice(0,4)+"-"+aiDateRaw.slice(4,6)+"-"+aiDateRaw.slice(6,8):(document.getElementById("raceDate")?.value||localDateString());
+    const selectedVenue=String(hasValidAiRace?aiVenue:(document.getElementById("venue")?.value||"14"));
+    const selectedRace=String(hasValidAiRace?aiRace:(document.getElementById("race")?.value||"1"));
+    // Keep the global race selector and the funding selector on the same race.
+    const mainDate=document.getElementById("raceDate"),mainVenue=document.getElementById("venue"),mainRace=document.getElementById("race");
+    if(mainDate)mainDate.value=selectedDate;
+    if(mainVenue)mainVenue.value=selectedVenue;
+    if(mainRace)mainRace.value=selectedRace;
+    if(typeof updateVenueLabel==="function")updateVenueLabel();
+    if(typeof selectRace==="function")selectRace(Number(selectedRace));
+    if(typeof persistSelectedRaceState==="function")persistSelectedRaceState();
     const fundDate=document.getElementById("fundDate");
     const fundVenue=document.getElementById("fundVenue");
     const fundRace=document.getElementById("fundRace");
@@ -1193,6 +1565,7 @@ function selectRace(number){
 }
 let raceLoadRequestId=0;
 const venueRaceCache=new Map();
+let raceProgressRefreshTimer=null;
 async function refreshRaceProgress(){
   const venue=document.getElementById('venue')?.value;
   const date=selectedRaceDate();
@@ -1385,6 +1758,13 @@ async function loadVenueRaces(){
     selectRace(Number(document.getElementById('race').value||1));
     updateRacePagination();
     await refreshRaceProgress();
+    // Keep official live progress fresh while the race list is open, even
+    // when the initial request arrives before the official index is updated.
+    if(!raceProgressRefreshTimer){
+      raceProgressRefreshTimer=setInterval(()=>{
+        if(document.visibilityState==='visible')refreshRaceProgress();
+      },30000);
+    }
   }catch(error){
     if(requestId!==raceLoadRequestId) return;
     let savedText='';
@@ -1735,7 +2115,7 @@ async function selectRaceAndLoad(number,mode){
   selectRace(number);
   if(mode==='odds') switchMainTab('odds');
   else switchMainTab('ai');
-  const target=mode==='odds'?'odds':mode==='ai'?'result':'boats';
+  const target=mode==='odds'?'odds':mode==='ai'?'result':mode==='preview'?'previewSection':'boats';
   const targetNode=document.getElementById(target);
   if(targetNode) targetNode.scrollIntoView({behavior:'smooth',block:mode==='odds'?'center':'start'});
   const result=document.getElementById('result');
@@ -1777,6 +2157,10 @@ function getHeads(){return [...heads.querySelectorAll('input:checked')].map(x=>N
 function setHeadChecks(values){heads.querySelectorAll('input').forEach(x=>{x.checked=values.includes(Number(x.value))})}
 async function chooseAiHeads(){
   const status=document.getElementById('headStatus');
+  const shadowPanel=document.getElementById('confidenceShadowStatus');
+  const shadowMessage=document.getElementById('confidenceShadowMessage');
+  if(shadowPanel)shadowPanel.style.display='block';
+  if(shadowMessage)shadowMessage.textContent='AIが判定を計算しています…';
   const current=raceData().boats;
   const named=current.filter(b=>String(b.racer||'').trim()).length;
   const rateFields=['national_top2_rate','national_top3_rate','local_top2_rate','local_top3_rate','motor_top2_rate','motor_top3_rate','boat_top2_rate','boat_top3_rate'];
@@ -1792,6 +2176,7 @@ async function chooseAiHeads(){
   if(!hasSignal){
     setHeadChecks([]);
     status.textContent='AI選定を保留：6艇の成績・展示タイム・STに比較可能な実データがありません。先に「当日データを取得・最新に更新」を実行し、取得結果を確認してください。';
+    if(shadowMessage)shadowMessage.textContent='判定保留：比較できる実データが不足しています。';
     const panel=document.getElementById('scenarioStatus');
     if(panel)panel.innerHTML='<strong>展開確率（AI参考推定）</strong><p class="muted">比較できる実データがないため算出していません。未取得値を補完・推測していません。</p>';
     return [];
@@ -1814,7 +2199,13 @@ async function chooseAiHeads(){
       return [];
     }
     const ranks=(data.boat_ranking||[]).map((x,i)=>(i+1)+'位 '+x.boat+'号艇（'+x.score_percent+'点）').join(' / ');
-    status.textContent='AI選定：'+data.recommended_heads.join('・')+'号艇。評価順位：'+ranks+'。'+data.note+' 使用データ：成績 '+availableStats+'/6、全国連対率 '+(data.data_coverage?.national_entry_rates??'—')+'/6、当地 '+(data.data_coverage?.local_entry_rates??'—')+'/6、モーター '+(data.data_coverage?.motor_entry_rates??'—')+'/6、ボート '+(data.data_coverage?.boat_entry_rates??'—')+'/6、展示 '+(data.data_coverage?.exhibition??'—')+'/6、ST '+(data.data_coverage?.start_timing??'—')+'/6。';
+    status.textContent='AI選定：'+data.recommended_heads.join('・')+'号艇。評価順位：'+ranks+'。'+(data.confidence_shadow?.candidate?'【シャドー高信頼度候補】スコア差 '+data.confidence_shadow.gap.toFixed(3)+'（検証専用・購入条件には不使用）。':'シャドー判定：'+(data.confidence_shadow?.gap==null?'算出不可':'対象外（スコア差 '+data.confidence_shadow.gap.toFixed(3)+'）')+'。')+data.note+' 使用データ：成績 '+availableStats+'/6、全国連対率 '+(data.data_coverage?.national_entry_rates??'—')+'/6、当地 '+(data.data_coverage?.local_entry_rates??'—')+'/6、モーター '+(data.data_coverage?.motor_entry_rates??'—')+'/6、ボート '+(data.data_coverage?.boat_entry_rates??'—')+'/6、展示 '+(data.data_coverage?.exhibition??'—')+'/6、ST '+(data.data_coverage?.start_timing??'—')+'/6。';
+    const shadow=data.confidence_shadow||{};
+    if(shadowMessage){
+      shadowMessage.textContent=shadow.candidate&&Number.isFinite(Number(shadow.gap))
+        ?'【シャドー高信頼度候補】スコア差 '+Number(shadow.gap).toFixed(3)+'。検証専用で、買い目・購入条件・資金配分には使用しません。'
+        :shadow.gap==null?'判定不可：スコア差を計算できません。':'対象外：スコア差 '+Number(shadow.gap).toFixed(3)+'（基準未満）。購入条件には使用しません。';
+    }
     const scenario=data.scenario_probabilities,panel=document.getElementById('scenarioStatus');
     if(scenario&&panel){
       const group=(label,items)=>'<div style="margin-top:10px"><b>'+label+'</b>'+items.slice().sort((x,y)=>y.probability-x.probability).map(x=>'<p style="margin:6px 0">'+x.boat+'号艇：<b>'+x.probability+'%</b></p>').join('')+'</div>';
