@@ -334,7 +334,8 @@ function updateKrestivaCountdowns(){
   if(diff<=0){node.textContent='締切時刻';node.classList.add('is-expired');node.classList.remove('is-warning','is-urgent');return;}
   node.classList.remove('is-expired');
   const totalSeconds=Math.floor(diff/1000),hours=Math.floor(totalSeconds/3600),minutes=Math.floor((totalSeconds%3600)/60),seconds=totalSeconds%60;
-  node.classList.toggle('is-urgent',diff<=5*60*1000);
+  node.classList.toggle('is-critical',diff<=60*1000);
+  node.classList.toggle('is-urgent',diff>60*1000&&diff<=5*60*1000);
   node.classList.toggle('is-warning',diff>5*60*1000&&diff<=10*60*1000);
   node.textContent=hours>0?'あと'+hours+'時間'+String(minutes).padStart(2,'0')+'分':minutes>0?'あと'+minutes+'分'+String(seconds).padStart(2,'0')+'秒':'あと'+seconds+'秒';
 }
