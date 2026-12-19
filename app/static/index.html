@@ -4676,6 +4676,13 @@ a{color:#6bdcf4}
   <strong id="aiNightlyModelTitle" style="color:#fff">新AI｜コース情報モデル</strong>
   <p id="aiNightlyModelDescription" style="margin:7px 0;color:#d5e3f2;font-size:13px;line-height:1.7">新AIの予想順位・頭候補・買い目を、確定結果と照合する対象です。独立した保存件数が揃うまでは成績を未確定として扱います。</p>
   <div id="aiNightlyModelMetrics" style="font-size:13px;color:#e7f0fa;line-height:1.8">正式なモデル別成績：データ分離・照合準備中</div>
+  <div class="ai-night-kpis" aria-label="モデル成績">
+   <div><small>対象レース</small><strong>—</strong></div><div><small>頭候補的中率</small><strong>—</strong></div><div><small>3連単的中率</small><strong>—</strong></div><div><small>回収率</small><strong>—</strong></div>
+  </div>
+ </div>
+ <div class="ai-night-schedule" role="status">
+  <div><strong>🌙 夜間自動検証</strong><span class="ai-night-state">未稼働</span></div>
+  <p>次回実行：スケジュール設定後に表示</p>
  </div>
  <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px">
   <button type="button" onclick="runTodayPredictionAudit()" style="min-height:46px;background:#1767c5;color:#fff;font-weight:850">今日の結果を照合</button>
@@ -7538,6 +7545,26 @@ function selectAiNightlyModel(model){
 #aiNightlyCompare .ai-night-tab{background:#203d5d!important;color:#f4f8ff!important;-webkit-text-fill-color:#f4f8ff!important;border-color:#557392!important}
 #aiNightlyCompare .ai-night-tab.active{background:#0874d1!important;color:#fff!important;-webkit-text-fill-color:#fff!important;border-color:#8bc7ff!important}
 #aiNightlyCompare button:not(.ai-night-tab){color:#fff!important;-webkit-text-fill-color:#fff!important;opacity:1!important}
+</style>
+
+
+<style id="ai-nightly-mobile-layout-v3">
+#aiNightlyCompare{padding:16px!important;border-radius:18px!important}
+#aiNightlyCompare #aiNightlyTabs{gap:7px!important}
+#aiNightlyCompare .ai-night-tab{min-height:56px!important;font-size:14px!important;line-height:1.25!important;border-radius:12px!important;padding:8px 4px!important}
+#aiNightlyCompare #aiNightlyModelPanel{padding:14px!important}
+#aiNightlyCompare #aiNightlyModelTitle{display:block;font-size:17px!important;line-height:1.45!important}
+#aiNightlyCompare #aiNightlyModelDescription{font-size:14px!important;line-height:1.8!important}
+#aiNightlyCompare .ai-night-kpis{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:12px}
+#aiNightlyCompare .ai-night-kpis>div{padding:11px 9px;border:1px solid #41698d;border-radius:11px;background:#0c2440;text-align:center}
+#aiNightlyCompare .ai-night-kpis small{display:block;color:#d4e4f5!important;font-size:12px;font-weight:700}
+#aiNightlyCompare .ai-night-kpis strong{display:block;color:#fff!important;font-size:22px;margin-top:4px}
+#aiNightlyCompare .ai-night-schedule{margin-top:10px;padding:12px;border:1px solid #41698d;border-radius:12px;background:#0b2038}
+#aiNightlyCompare .ai-night-schedule>div{display:flex;justify-content:space-between;align-items:center;gap:8px}
+#aiNightlyCompare .ai-night-schedule strong{color:#fff!important;font-size:15px}
+#aiNightlyCompare .ai-night-schedule p{margin:6px 0 0;color:#d7e6f5!important;font-size:13px}
+#aiNightlyCompare .ai-night-state{padding:4px 9px;border-radius:99px;background:#5a3d18;color:#ffe0a1!important;font-size:12px;font-weight:850}
+@media(max-width:390px){#aiNightlyCompare .ai-night-tab{font-size:12px!important}}
 </style>
 
 </body></html>
