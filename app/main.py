@@ -2183,7 +2183,11 @@ async def course_shadow_check(
                         return None
                 boat.entry_course_top3_rate = number(course.get("top3_rate"))
                 boat.entry_course_average_st = number(course.get("average_st"))
-                boat.entry_course_start_order = number(course.get("start_order"))
+                parsed_start_order = number(course.get("start_order"))
+                # Zero is not a valid official course start-order statistic.
+                boat.entry_course_start_order = parsed_start_order if parsed_start_order and parsed_start_order > 0 else None
+                if profile.get("name"):
+                    boat.racer = str(profile["name"])
             except Exception as profile_error:
                 logger.info("COURSE_SHADOW_HISTORY_PROFILE_FAILED racer=%s error=%s",
                             boat.racer_number, type(profile_error).__name__)
