@@ -6040,7 +6040,7 @@ class ModelRacePredictionPayload(__import__("pydantic").BaseModel):
 
 @app.post("/api/verification/model-prediction")
 def save_model_race_prediction(payload: ModelRacePredictionPayload):
-    if not re.fullmatch(r"\\d{8}", payload.race_date) or payload.model_key not in ("new_ai","legacy_ai","rideside"):
+    if not re.fullmatch(r"\d{8}", payload.race_date) or payload.model_key not in ("new_ai","legacy_ai","rideside"):
         raise HTTPException(status_code=422, detail="日付またはモデル識別子が不正です。")
     saved = provider.save_model_race_prediction(
         payload.race_date,payload.venue_code,payload.race_no,payload.model_key,
