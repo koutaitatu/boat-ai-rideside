@@ -5617,6 +5617,8 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         top3_rates = parse_course_section("コース別3連対率", ["コース別平均スタートタイミング", "コース別スタート順"], r"[0-9]+(?:\.[0-9]+)?%")
         average_st = parse_course_section("コース別平均スタートタイミング", ["コース別スタート順"], r"[0-9]+(?:\.[0-9]+)?")
         start_orders = parse_course_section("コース別スタート順", [], r"[0-9]+(?:\.[0-9]+)?")
+        # Reject zero: it is not a valid average start-order value.
+        start_orders = {lane: value for lane, value in start_orders.items() if float(value) > 0}
         # Zero is not a valid average start order; never expose it as real data.
         start_orders = {lane: value for lane, value in start_orders.items() if float(value) > 0}
         course_rows = {}
@@ -8799,6 +8801,8 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         top3_rates = parse_course_section("コース別3連対率", ["コース別平均スタートタイミング", "コース別スタート順"], r"[0-9]+(?:\.[0-9]+)?%")
         average_st = parse_course_section("コース別平均スタートタイミング", ["コース別スタート順"], r"[0-9]+(?:\.[0-9]+)?")
         start_orders = parse_course_section("コース別スタート順", [], r"[0-9]+(?:\.[0-9]+)?")
+        # Reject zero: it is not a valid average start-order value.
+        start_orders = {lane: value for lane, value in start_orders.items() if float(value) > 0}
         course_rows = {}
         for lane in range(1, 7):
             key = str(lane)
