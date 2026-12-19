@@ -8971,21 +8971,49 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             "source_urls": ([boaters_url] if boaters_text else []) + list(urls.values()),
         }
         period = pick(r"集計期間：\s*([0-9/]+-[0-9/]+)")
+        import unicodedata
+        season_compact = re.sub(r"\s+", "", unicodedata.normalize("NFKC", season_text))
         def metric(label, pattern):
             value = pick(pattern)
-            return value
+            if value is not None:
+                return value
+            # Official HTML layouts vary by season; tolerate omitted units,
+            # full-width punctuation and whitespace in the visible-text parser.
+            compact_label = re.sub(r"\s+", "", unicodedata.normalize("NFKC", label))
+            match = re.search(
+                re.escape(compact_label) + r"[:：]?([0-9]+(?:\.[0-9]+)?)",
+                season_compact,
+            )
+            if match:
+                return match.group(1)
+            for row in texts["season"]["rows"]:
+                cells = [re.sub(r"\s+", "", unicodedata.normalize("NFKC", str(cell or ""))) for cell in row]
+                for index, cell in enumerate(cells):
+                    if cell == compact_label and index + 1 < len(cells):
+                        match = re.search(r"([0-9]+(?:\.[0-9]+)?)", cells[index + 1])
+                        if match:
+                            return match.group(1)
+            return None
         profile["season"] = {
             "period": period,
             "win_rate": metric("勝率", r"勝率\s*([0-9]+\.[0-9]+)"),
-            "top2_rate": metric("2連対率", r"2連対率\s*([0-9]+\.[0-9]+)%"),
-            "top3_rate": metric("3連対率", r"3連対率\s*([0-9]+\.[0-9]+)%"),
-            "starts": metric("出走回数", r"出走回数\s*(\d+)回"),
-            "podiums": metric("優出回数", r"優出回数\s*(\d+)回"),
-            "wins": metric("優勝回数", r"優勝回数\s*(\d+)回"),
-            "average_st": metric("平均ST", r"平均スタートタイミング\s*([0-9]+\.[0-9]+)"),
-            "f_count": metric("F回数", r"フライング回数\s*(\d+)回"),
+            "top2_rate": metric("2連対率", r"2連対率\s*([0-9]+\.[0-9]+)%?"),
+            "top3_rate": metric("3連対率", r"3連対率\s*([0-9]+\.[0-9]+)%?"),
+            "starts": metric("出走回数", r"出走回数\s*(\d+)\s*回?"),
+            "podiums": metric("優出回数", r"優出回数\s*(\d+)\s*回?"),
+            "wins": metric("優勝回数", r"優勝回数\s*(\d+)\s*回?"),
+            "average_st": metric("平均スタートタイミング", r"平均スタートタイミング\s*([0-9]+\.[0-9]+)"),
+            "f_count": metric("フライング回数", r"フライング回数\s*(\d+)\s*回?"),
             "ability": metric("能力指数", r"能力指数\s*(\d+)"),
         }
+        season_metric_count = sum(
+            profile["season"].get(key) is not None
+            for key in ("win_rate", "top2_rate", "top3_rate", "starts", "podiums", "wins", "average_st", "f_count", "ability")
+        )
+        logger.info(
+            "RACER_SEASON_PROFILE_PARSED racer=%s parsed_values=%s period=%s",
+            number, season_metric_count, period,
+        )
         def parse_course_section(title, next_titles, suffix_pattern):
             import unicodedata
             normalized = unicodedata.normalize("NFKC", course_text)
