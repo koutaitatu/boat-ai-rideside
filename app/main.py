@@ -8361,3 +8361,26 @@ def fund_allocation_backtest_odds_diagnostics(
         "read_only": True,
         "note": "原因別の件数と各分類の最大12レースの例です。通常オッズ・ライブオッズ・購入記録・資金配分は変更しません。",
     }
+
+
+# Read-only KRESTIVA dashboard endpoints (production-safe).
+@app.get("/api/predictions/saved/{race_date}/{venue}/{race_no}")
+def saved_race_prediction(race_date: str, venue: str, race_no: int):
+    if not re.fullmatch(r"\\d{8}", str(race_date or "")):
+        raise HTTPException(status_code=422, detail="日付はYYYYMMDD形式で指定してください。")
+    if not str(venue).isdigit() or int(venue) not in range(1, 25) or race_no not in range(1, 13):
+        raise HTTPException(status_code=422, detail="競艇場またはレース番号が正しくありません。")
+    return provider.get_saved_race_prediction(race_date, str(venue), race_no)
+
+
+@app.get("/api/predictions/venue-status/{race_date}/{venue}")
+def venue_prediction_status(race_date: str, venue: str):
+    if not re.fullmatch(r"\\d{8}", str(race_date or "")):
+        raise HTTPException(status_code=422, detail="日付はYYYYMMDD形式で指定してください。")
+    try:
+        datetime.strptime(race_date, "%Y%m%d")
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail="実在する日付を指定してください。") from exc
+    if not str(venue).isdigit() or int(venue) not in range(1, 25):
+        raise HTTPException(status_code=422, detail="競艇場コードは1〜24で指定してください。")
+    return provider.get_venue_prediction_status(race_date, str(venue))
