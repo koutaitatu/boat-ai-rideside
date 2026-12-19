@@ -404,7 +404,8 @@ async function loadKrestivaVenueDetail(){
    const rawClose=String(r.closed_at||'');
    const timeMatch=rawClose.match(/(?:T|^|\s)(\d{1,2}:\d{2})/);
    const deadline=timeMatch?timeMatch[1].padStart(5,'0'):'—';
-   const statusLabel=r.has_result?'結果確定':(r.status||'開催状況確認中');
+   const rawStatus=String(r.status||'').trim();
+   const statusLabel=r.has_result?'結果確定':(/開催時刻確認中|開催状況確認中|状況確認中|時刻未取得/.test(rawStatus)?'進行情報未取得':(rawStatus||'進行情報未取得'));
    const cells=[raceNo+'R',deadline,'—','—',statusLabel,'未検証'];
    cells.forEach((value,index)=>{
     const td=document.createElement('td');
