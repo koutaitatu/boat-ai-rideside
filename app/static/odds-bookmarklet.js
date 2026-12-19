@@ -1,6 +1,6 @@
 (function(){
   try {
-    var BOOKMARKLET_VERSION="v53";
+    var BOOKMARKLET_VERSION="v54";
     var path=location.pathname;
     var heartbeatSentAt={};
     function sendKrestivaHeartbeat(date,venue,raceNo,sourceType){
@@ -522,10 +522,16 @@
           var changed=oddsChanged||phaseChanged;
           var changedCount=lastSentSignature?order.filter(function(ticket){return sigValue(ticket,sig)!==sigValue(ticket,lastSentSignature);}).length:0;
           if(!changed){
-            if(phase==="closing")stopClosingAutoPoll();
-            finish(phase==="closing"
-              ?"KRESTIVA AI：締切時オッズ120点を確認済み。自動取得を停止しました。"
-              :"KRESTIVA AI：オッズ・締切区分ともに変化なし。重複保存を停止中・"+getOddsUpdateLabel(document),false);
+            // A local signature is not proof that the server has the snapshot.
+            // Re-send a complete 120-point set and wait for server persistence
+            // before showing a success state.
+            badge.textContent="KRESTIVA AI：表示内容に変化なし。サーバー保存状態を再確認中…";
+            send(odds,"BOATERS Safari再確認",document).then(function(){
+              if(phase==="closing")stopClosingAutoPoll();
+              finish(phase==="closing"
+                ?"KRESTIVA AI：締切時オッズ120/120点を再確認・保存しました。"
+                :"KRESTIVA AI：120/120点をサーバー再確認・保存しました（変動なし）・"+getOddsUpdateLabel(document),false);
+            }).catch(function(e){finish("KRESTIVA AI：120点は確認できましたが、サーバー保存を確認できません："+e.message,true,e);});
             return;
           }
           badge.textContent="KRESTIVA AI："+(phaseChanged&&!oddsChanged?"締切区分の変更を含む最新120点を保存中…":"表示中の最新120点を保存中…");
