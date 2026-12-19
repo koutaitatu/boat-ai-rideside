@@ -5217,7 +5217,7 @@ function toggleCourseShadowScreenshotMode(){
   }catch(error){console.error('URL handoff bootstrap failed',error);}
 })();
 </script>
-<script src="/static/app-core.js?v=92"></script><script>
+<script src="/static/app-core.js?v=93"></script><script>
 (function(){
  let completedKey='';
  let activeKey='';
@@ -7612,6 +7612,44 @@ async function selectAiNightlyModel(model){
 #aiNightlyCompare .ai-night-schedule p{color:#e2edf8!important;-webkit-text-fill-color:#e2edf8!important}
 #aiNightlyCompare .ai-night-schedule .ai-night-state{background:#5a3d18!important;color:#ffe4ae!important;-webkit-text-fill-color:#ffe4ae!important}
 </style>
+
+<script id="krestiva-ai-nightly-buttons-fix-v2">
+(function(){
+  const status=()=>document.getElementById('aiNightlyCompareStatus');
+  const dateKey=()=>new Date().getFullYear()+'-'+String(new Date().getMonth()+1).padStart(2,'0')+'-'+String(new Date().getDate()).padStart(2,'0');
+  window.runTodayPredictionAudit=async function(){
+    const s=status(); if(s)s.textContent='今日の保存済み予想と確定結果を照合しています…';
+    const buttons=document.querySelectorAll('#aiNightlyCompare button[onclick*="runTodayPredictionAudit"]');
+    buttons.forEach(b=>b.disabled=true);
+    try{
+      const response=await fetch('/api/history/audit/summary?limit=288&race_date='+encodeURIComponent(dateKey()),{cache:'no-store'});
+      const data=await response.json();
+      if(!response.ok)throw new Error(data.detail||('API '+response.status));
+      if(s)s.textContent='今日の照合を開始しました。対象 '+Number(data.total||0)+'件／照合済み '+Number(data.evaluated||0)+'件／未照合 '+Number(data.pending||0)+'件。BOATERS結果の取得中は少し待って「保存済み成績を更新」を押してください。';
+      await window.loadPredictionAudit();
+    }catch(e){if(s)s.textContent='照合エラー：'+(e.message||String(e));}
+    finally{buttons.forEach(b=>b.disabled=false);}
+  };
+  window.loadPredictionAudit=async function(){
+    const s=status();
+    try{
+      const [auditRes,modelRes,nightRes]=await Promise.all([
+        fetch('/api/history/audit?limit=288&race_date='+encodeURIComponent(dateKey()),{cache:'no-store'}),
+        fetch('/api/verification/model-comparison?limit=2000',{cache:'no-store'}),
+        fetch('/api/verification/nightly-status',{cache:'no-store'})
+      ]);
+      const audit=await auditRes.json(),models=await modelRes.json(),night=await nightRes.json();
+      if(!auditRes.ok)throw new Error(audit.detail||('照合API '+auditRes.status));
+      if(!modelRes.ok)throw new Error('モデル比較API '+modelRes.status);
+      if(typeof window.selectAiNightlyModel==='function')await window.selectAiNightlyModel(document.querySelector('#aiNightlyTabs .active')?.dataset.model||'new');
+      const state=document.getElementById('aiNightState'),detail=document.getElementById('aiNightScheduleDetail');
+      if(state)state.textContent=night.last_run_date?'集計済み':'毎日02:30';
+      if(detail)detail.textContent=night.last_run_at?'最終集計：'+night.last_run_at+' ／ 同一レース '+Number(night.same_race_count||0)+'件':'毎日02:30（日本時間）に集計予定。初回実行待ち。';
+      if(s)s.textContent='更新完了：今日の予想 '+Number(audit.total||0)+'件／結果照合 '+Number(audit.evaluated||0)+'件。3モデル同一レース '+Number(models.same_race_count||0)+'件。';
+    }catch(e){if(s)s.textContent='更新できませんでした：'+(e.message||String(e));}
+  };
+})();
+</script>
 </html>
 
 <style id="krestiva-home-upcoming-contrast-v2">
