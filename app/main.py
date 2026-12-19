@@ -4646,10 +4646,11 @@ async def audit_apify_odds(request: Request):
             "min_odds": min(available) if available else None,
             "max_odds": max(available) if available else None,
             "average_odds": round(sum(available) / len(available), 2) if available else None,
+            "combined_odds": round(combined_odds({row["ticket"]: row["odds"] for row in rows if row["available"]}), 4) if available and len(available) == len(tickets) else None,
         },
         "winning_ticket": winning_ticket,
         "winning_ticket_odds": odds.get(winning_ticket) if winning_ticket else None,
-        "note": "Apifyの120点と保存済みAI買い目を照合しました。結果・ライブオッズ・資金配分・通常オッズDBへの保存は行っていません。",
+        "note": "Apifyの120点と保存済みAI買い目を照合しました。全AI買い目の合成オッズも算出しています。結果・ライブオッズ・資金配分・通常オッズDBへの保存は行っていません。",
         "odds": odds,
     }
     try:
