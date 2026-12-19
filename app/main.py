@@ -6126,7 +6126,7 @@ def save_model_race_prediction(payload: ModelRacePredictionPayload):
             "venue_code":payload.venue_code,"race_no":payload.race_no}
 
 @app.get("/api/verification/model-comparison")
-def model_race_comparison(date: str | None = Query(default=None, pattern=r"^\\d{8}$"),
+def model_race_comparison(date: str | None = Query(default=None, pattern=r"^\d{8}$"),
                           limit: int = Query(default=500, ge=1, le=2000)):
     return provider.get_model_race_comparison(date,limit)
 
