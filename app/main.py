@@ -8012,7 +8012,14 @@ async def venue_meeting_results(venue: str, date: str, racers: str):
 @app.get("/api/racer/{racer_number}/profile")
 async def racer_official_profile(racer_number: int):
     try:
-        return await provider.get_official_racer_profile(racer_number)
+        profile = await provider.get_official_racer_profile(racer_number)
+        # ASCII-escaped JSON avoids downstream clients mis-decoding Japanese
+        # response bytes; JSON.parse restores the original Unicode strings.
+        return Response(
+            content=json.dumps(profile, ensure_ascii=True, separators=(",", ":")),
+            media_type="application/json",
+            headers={"Cache-Control": "no-store"},
+        )
     except ProviderNotConfigured as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
     except Exception as exc:
