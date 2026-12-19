@@ -8722,16 +8722,21 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     response = await client.get(url)
                     response.raise_for_status()
                     parser = _VisibleTextParser()
-                    parser.feed(response.text)
+                    page_text = response.content.decode("utf-8", errors="replace")
+                    parser.feed(page_text)
                     texts[key] = parser.text()
         season_text, course_text = texts["season"], texts["course"]
         combined = season_text
         def pick(pattern, source=combined):
             match = re.search(pattern, source, re.I)
             return match.group(1).strip() if match else None
+        name_marker = "（コース別成績）"
+        name_prefix = course_text.split(name_marker, 1)[0] if name_marker in course_text else ""
+        name_tokens = [token.lstrip("#").strip() for token in name_prefix.split() if token.strip("#")]
+        racer_name = " ".join(name_tokens[-2:]) if len(name_tokens) >= 2 else (name_tokens[-1] if name_tokens else None)
         profile = {
             "racer_number": number,
-            "name": pick(r"##?\s*(.+?)（"),
+            "name": racer_name,
             "birth_date": pick(r"生年月日\s*(\d{4}/\d{2}/\d{2})"),
             "height_cm": pick(r"身長\s*(\d+)cm"),
             "weight_kg": pick(r"体重\s*(\d+)kg"),
@@ -8768,7 +8773,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             ends = [pos for pos in ends if pos >= 0]
             section = course_text[start:min(ends)] if ends else course_text[start:]
             found = {}
-            for match in re.finditer(r"(?<!\d)([1-6])\s*\|?\s*(" + suffix_pattern + r")", section):
+            for match in re.finditer(r"(?<!\d)([1-6])\s*\|\s*(" + suffix_pattern + r")", section):
                 found[match.group(1)] = match.group(2)
             return found
 
