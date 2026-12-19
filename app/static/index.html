@@ -5034,7 +5034,7 @@ function toggleCourseShadowScreenshotMode(){
   }catch(error){console.error('URL handoff bootstrap failed',error);}
 })();
 </script>
-<script src="/static/app-core.js?v=83"></script><script>
+<script src="/static/app-core.js?v=84"></script><script>
 (function(){
  let completedKey='';
  let activeKey='';
@@ -8868,5 +8868,41 @@ body .wrap .head-evidence .stake-check-item{
   color:#17304d!important;
   -webkit-text-fill-color:#17304d!important;
   opacity:1!important;
+}
+
+/* v84: force readable text on AI action buttons and warning banners (iOS Safari) */
+body .wrap .head-evidence .unified-ticket-actions button.secondary,
+body .wrap .head-evidence .unified-ticket-actions button.secondary:visited{
+  background:#1d426b!important;
+  background-image:none!important;
+  color:#ffffff!important;
+  -webkit-text-fill-color:#ffffff!important;
+  border:1px solid #70a9e8!important;
+  opacity:1!important;
+  text-shadow:none!important;
+  font-weight:900!important;
+}
+body .wrap .head-evidence .unified-ticket-actions button.secondary:disabled{
+  background:#263c56!important;
+  color:#d8e4f2!important;
+  -webkit-text-fill-color:#d8e4f2!important;
+  opacity:1!important;
+}
+body .wrap .head-evidence .result-status,
+body .wrap .head-evidence .result-status.bad{
+  background:#fde9e8!important;
+  color:#8f1722!important;
+  -webkit-text-fill-color:#8f1722!important;
+  border:1px solid #e7a2a5!important;
+  opacity:1!important;
+  text-shadow:none!important;
+  font-weight:850!important;
+}
+body .wrap .head-evidence .result-status *,
+body .wrap .head-evidence .result-status.bad *{
+  color:#8f1722!important;
+  -webkit-text-fill-color:#8f1722!important;
+  opacity:1!important;
+  text-shadow:none!important;
 }
 </style>
