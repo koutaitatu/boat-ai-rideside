@@ -2109,12 +2109,81 @@ async def course_shadow_check(
     date: str | None = Query(default=None, pattern=r"^\d{8}$"),
 ):
     """Fetch one real race and report official entry-course evidence without saving a prediction."""
+    source = "Boatrace Open API"
     try:
         bundle = await provider.get_race_bundle(
             venue, race_no, race_date=date, force_refresh=True
         )
         race = Race.model_validate(bundle["race"])
-        ranking = rank_boats(race.boats)
+        race.race_date = date
+    except ProviderNotConfigured as live_error:
+        # Finished races may no longer be present in the pre-race feed.
+        # Rebuild the six entrants from the already-imported official K-file rows.
+        if not date or not provider._db_available:
+            raise live_error
+        try:
+            with provider._db_connect() as db:
+                rows = db.execute("""
+                    SELECT boat_no, racer_number, racer_name, course_no,
+                           exhibition_time, start_timing
+                    FROM official_k_results
+                    WHERE race_date IN (?, ?)
+                      AND venue_code IN (?, ?)
+                      AND race_no=?
+                    ORDER BY boat_no
+                """, (
+                    date, f"{date[:4]}-{date[4:6]}-{date[6:]}",
+                    str(int(venue)), str(int(venue)).zfill(2), int(race_no),
+                )).fetchall()
+        except Exception as db_error:
+            raise HTTPException(status_code=502, detail=f"保存済み公式Kデータの読込に失敗: {type(db_error).__name__}") from db_error
+        by_boat = {int(row[0]): row for row in rows if row[0] is not None}
+        if set(by_boat) != set(range(1, 7)):
+            raise HTTPException(
+                status_code=404,
+                detail={
+                    "message": "開催終了後の出走表を通常フィードから取得できず、保存済み公式Kデータも6艇分揃っていません。",
+                    "date": date, "venue": int(venue), "race_no": int(race_no),
+                    "stored_boats": sorted(by_boat),
+                    "original_error": str(live_error),
+                },
+            )
+        boats = []
+        for boat_no in range(1, 7):
+            row = by_boat[boat_no]
+            try:
+                exhibition = float(row[4]) if row[4] is not None else None
+            except (TypeError, ValueError):
+                exhibition = None
+            boats.append(Boat(
+                boat=boat_no,
+                racer_number=int(row[1]) if row[1] is not None else None,
+                racer=str(row[2] or ""),
+                course_number=int(row[3]) if row[3] is not None else boat_no,
+                exhibition_time=exhibition,
+                start_timing=None,
+            ))
+        race = Race(venue=str(int(venue)), race_no=int(race_no), race_date=date, boats=boats)
+        source = "保存済み公式Kファイル"
+        async def attach_course_profile(boat):
+            if not boat.racer_number or not boat.course_number:
+                return
+            try:
+                profile = await provider.get_official_racer_profile(boat.racer_number)
+                course = (profile.get("course") or {}).get(str(boat.course_number)) or {}
+                def number(value):
+                    try:
+                        return float(str(value).replace("%", "").strip())
+                    except (TypeError, ValueError):
+                        return None
+                boat.entry_course_top3_rate = number(course.get("top3_rate"))
+                boat.entry_course_average_st = number(course.get("average_st"))
+                boat.entry_course_start_order = number(course.get("start_order"))
+            except Exception as profile_error:
+                logger.info("COURSE_SHADOW_HISTORY_PROFILE_FAILED racer=%s error=%s",
+                            boat.racer_number, type(profile_error).__name__)
+        await asyncio.gather(*(attach_course_profile(boat) for boat in race.boats))
+    ranking = rank_boats(race.boats)
         evidence = []
         for boat in race.boats:
             evidence.append({
@@ -2136,6 +2205,7 @@ async def course_shadow_check(
             "date": race.race_date,
             "venue": race.venue,
             "race_no": race.race_no,
+            "source": source,
             "course_evidence_coverage": {
                 "boats_with_any_course_data": sum(1 for row in evidence if row["available"]),
                 "boats_total": 6,
