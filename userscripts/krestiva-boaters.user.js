@@ -3,7 +3,7 @@
 // @namespace    https://krestiva-ai-staging.onrender.com/
 // @updateURL    https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/feature/krestiva-unified-ui/userscripts/krestiva-boaters.user.js
 // @downloadURL  https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/feature/krestiva-unified-ui/userscripts/krestiva-boaters.user.js
-// @version      1.10.1
+// @version      1.10.2
 // @description  BOATERS締切後の1回自動再読み込み・締切オッズ120点保存・連対率連携
 // @match        https://boaters-boatrace.com/race/*/*/*R*
 // @match        https://www.boaters-boatrace.com/race/*/*/*R*
@@ -20,7 +20,7 @@
   var oddsPage = /\/odds\/?$/.test(path);
   var raceMatch = path.match(/\/([^/]+)\/(\d{4})-(\d{2})-(\d{2})\/(\d{1,2})R(?:\/|$)/);
 
-  // Odds: load the canonical v52 120-combination capture and sender.
+  // Odds: load the canonical v53 120-combination capture and sender.
   if (oddsPage) {
     // BOATERS changes to its "締切時オッズ" view after the deadline, but may
     // require one page reload. sessionStorage guarantees at most one reload per race/tab.
@@ -94,7 +94,7 @@
     armDeadlineReload();
 
     var oddsScript = document.createElement('script');
-    oddsScript.src = 'https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/feature/krestiva-unified-ui/app/static/odds-bookmarklet.js?v=53';
+    oddsScript.src = 'https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/feature/krestiva-unified-ui/app/static/odds-bookmarklet.js?v=54';
     oddsScript.async = true;
     (document.head || document.documentElement).appendChild(oddsScript);
     return;
