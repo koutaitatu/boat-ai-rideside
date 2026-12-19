@@ -114,7 +114,7 @@
     // Appending to an old cache leaves removed tickets marked as duplicates,
     // which can incorrectly reduce a newly pasted batch to only a few points.
     const raceKeys = new Set();
-    const raceRe = new RegExp('(' + VENUES + ')\\\\d{1,2}R', 'g');
+    const raceRe = new RegExp('(' + VENUES + ')\\d{1,2}R', 'g');
     let pageRace;
     while ((pageRace = raceRe.exec(pageText)) !== null) raceKeys.add(pageRace[0]);
     let raceKey = '';
