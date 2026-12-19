@@ -255,6 +255,12 @@ async def _run_finished_results_import(date):
 _AUTO_TZ = ZoneInfo("Asia/Tokyo")
 _auto_prediction_task = None
 _auto_prediction_last_import_date = None
+_model_nightly_audit_task = None
+_model_nightly_audit_status = {
+    "enabled": True, "running": False, "last_run_at": None,
+    "last_run_date": None, "next_run_local": "毎日 02:30 JST",
+    "same_race_count": 0, "models": {}, "note": "保存済みの独立モデル予想と確定結果を毎晩集計します。"
+}
 auto_prediction_status = {
     "running": False, "date": None, "last_scan_at": None,
     "venues_checked": 0, "venues_total": 0, "closed_venues_included": 0,
@@ -267,6 +273,37 @@ auto_prediction_status = {
     "last_completed_venue_progress": [], "last_completed_venues_checked": 0, "last_completed_scan_at": None,
     "boaters_ai_auto_fetch": _boaters_ai_fetch_status if "_boaters_ai_fetch_status" in globals() else {},
 }
+
+
+async def _model_nightly_audit_worker():
+    """Nightly refresh of same-race model metrics; never fabricates missing predictions/results."""
+    while True:
+        try:
+            now = datetime.now(_AUTO_TZ)
+            if now.hour == 2 and now.minute >= 30 and _model_nightly_audit_status.get("last_run_date") != now.strftime("%Y%m%d"):
+                _model_nightly_audit_status["running"] = True
+                result = await asyncio.to_thread(provider.get_model_race_comparison, None, 2000)
+                _model_nightly_audit_status.update({
+                    "running": False, "last_run_at": datetime.now(_AUTO_TZ).isoformat(timespec="seconds"),
+                    "last_run_date": now.strftime("%Y%m%d"),
+                    "same_race_count": int(result.get("same_race_count") or 0),
+                    "models": result.get("models") or {},
+                    "available": bool(result.get("available")),
+                    "error": result.get("error"),
+                })
+                logger.info("MODEL_NIGHTLY_AUDIT_COMPLETED date=%s same_races=%s",
+                            now.strftime("%Y%m%d"), _model_nightly_audit_status["same_race_count"])
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:
+            _model_nightly_audit_status.update({"running": False, "error": f"{type(exc).__name__}: {str(exc)[:180]}"})
+            logger.exception("MODEL_NIGHTLY_AUDIT_FAILED")
+        await asyncio.sleep(60)
+
+
+@app.get("/api/verification/nightly-status")
+def model_nightly_audit_status():
+    return dict(_model_nightly_audit_status)
 
 
 def _parse_race_deadline(value, today):
@@ -731,6 +768,9 @@ async def _resume_official_k_import_in_background():
 @app.on_event("startup")
 async def start_auto_prediction_worker():
     global _auto_prediction_task
+    global _model_nightly_audit_task
+    if _model_nightly_audit_task is None or _model_nightly_audit_task.done():
+        _model_nightly_audit_task = asyncio.create_task(_model_nightly_audit_worker())
     global _boaters_ai_realtime_task
     global _runtime_monitor_task
     # Keep runtime diagnostics independent from race-data workers.
@@ -749,8 +789,8 @@ async def start_auto_prediction_worker():
 
 @app.on_event("shutdown")
 async def stop_auto_prediction_worker():
-    global _auto_prediction_task, _boaters_ai_realtime_task, _runtime_monitor_task
-    for task in (_auto_prediction_task, _boaters_ai_realtime_task, _runtime_monitor_task):
+    global _auto_prediction_task, _boaters_ai_realtime_task, _runtime_monitor_task, _model_nightly_audit_task
+    for task in (_auto_prediction_task, _boaters_ai_realtime_task, _runtime_monitor_task, _model_nightly_audit_task):
         if task and not task.done():
             task.cancel()
             try:
@@ -760,6 +800,7 @@ async def stop_auto_prediction_worker():
     _auto_prediction_task = None
     _boaters_ai_realtime_task = None
     _runtime_monitor_task = None
+    _model_nightly_audit_task = None
 
 
 def _build_feature_evidence(race, ranking):
