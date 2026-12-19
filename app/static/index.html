@@ -7323,3 +7323,48 @@ body.kr-race-active .krx-bottom{display:grid!important;position:fixed!important;
 })();
 </script>
 
+<!-- KRESTIVA COMPACT HEAD CANDIDATES v2 -->
+<style id="krestiva-compact-head-candidates-v2">
+/* Compact head-candidate picker: keep six boats visible without oversized tiles. */
+#krestivaAiWorkspace #heads{
+ display:grid!important;
+ grid-template-columns:repeat(2,minmax(0,1fr))!important;
+ gap:8px!important;
+ margin:10px 0!important;
+}
+#krestivaAiWorkspace #heads>*{
+ box-sizing:border-box!important;
+ min-width:0!important;
+ min-height:76px!important;
+ height:auto!important;
+ padding:9px 10px!important;
+ border-radius:12px!important;
+ display:flex!important;
+ align-items:center!important;
+ justify-content:flex-start!important;
+ gap:9px!important;
+ text-align:left!important;
+ font-size:13px!important;
+ line-height:1.25!important;
+}
+#krestivaAiWorkspace #heads img,
+#krestivaAiWorkspace #heads svg{
+ width:38px!important;
+ height:38px!important;
+ min-width:38px!important;
+ max-width:38px!important;
+ max-height:38px!important;
+ object-fit:contain!important;
+ border-radius:8px!important;
+}
+#krestivaAiWorkspace #heads strong,
+#krestivaAiWorkspace #heads b{font-size:14px!important}
+#krestivaAiWorkspace #heads input{width:18px!important;height:18px!important;flex:0 0 18px!important}
+#krestivaAiWorkspace #heads>*:only-child{grid-column:1/-1}
+@media(max-width:360px){
+ #krestivaAiWorkspace #heads{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:6px!important}
+ #krestivaAiWorkspace #heads>*{min-height:68px!important;padding:7px!important;font-size:12px!important}
+ #krestivaAiWorkspace #heads img,#krestivaAiWorkspace #heads svg{width:32px!important;height:32px!important;min-width:32px!important}
+}
+</style>
+
