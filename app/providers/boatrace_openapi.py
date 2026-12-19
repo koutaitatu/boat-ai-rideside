@@ -5591,6 +5591,17 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         # use the broad and user-friendly label "開催前".
         now_jst = datetime.now(ZoneInfo("Asia/Tokyo"))
         selected_day = datetime.strptime(today, "%Y%m%d").date()
+        # The official BOAT RACE race index provides the live venue progress
+        # (発売開始前／発売中／レース中／終了). Fetch it once per date;
+        # _load_official_race_progress caches the response for 30 seconds.
+        official_venue_progress = {}
+        if selected_day == now_jst.date():
+            try:
+                official_venue_progress = await self._load_official_race_progress(today)
+            except (httpx.HTTPError, ValueError, TypeError, AttributeError) as exc:
+                logger.warning("OFFICIAL_RACE_PROGRESS_UNAVAILABLE date=%s venue=%s error=%s",
+                               today, stadium_no, type(exc).__name__)
+        venue_progress = official_venue_progress.get(str(stadium_no))
         for race in result:
             if race.get("has_result"):
                 race["status"] = "結果確定"
@@ -5611,7 +5622,27 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                         close_dt = datetime.combine(selected_day, datetime.strptime(closed[-5:], "%H:%M").time(), tzinfo=ZoneInfo("Asia/Tokyo"))
                 except ValueError:
                     close_dt = None
-                race["status"] = ("開催前" if now_jst < close_dt else "開催状況確認中") if close_dt else "開催時刻確認中"
+                race["status"] = ("開催前" if now_jst < close_dt else "進行情報未取得") if close_dt else "進行情報未取得"
+
+            # Prefer the official index state whenever it is available. Its
+            # current race number lets us distinguish future races from the
+            # active race and races already passed at this venue.
+            if venue_progress:
+                current_race = int(venue_progress.get("current_race") or 0)
+                official_state = str(venue_progress.get("progress") or "")
+                race["official_current_race"] = current_race or None
+                race["official_progress"] = official_state or None
+                if current_race and int(race["race_no"]) > current_race:
+                    race["status"] = "開催前"
+                elif current_race and int(race["race_no"]) < current_race:
+                    race["status"] = "結果待ち"
+                elif current_race and int(race["race_no"]) == current_race:
+                    race["status"] = {
+                        "発売開始前": "発売開始前",
+                        "発売中": "発売中",
+                        "レース中": "レース中",
+                        "終了": "結果待ち",
+                    }.get(official_state, "進行情報未取得")
 
         # Keep the race-list response independent from optional upstream feeds.
         # The official progress page can return 403/502 from hosted servers, and
