@@ -8366,7 +8366,7 @@ def fund_allocation_backtest_odds_diagnostics(
 # Read-only KRESTIVA dashboard endpoints (production-safe).
 @app.get("/api/predictions/saved/{race_date}/{venue}/{race_no}")
 def saved_race_prediction(race_date: str, venue: str, race_no: int):
-    if not re.fullmatch(r"\\d{8}", str(race_date or "")):
+    if not re.fullmatch(r"\d{8}", str(race_date or "")):
         raise HTTPException(status_code=422, detail="日付はYYYYMMDD形式で指定してください。")
     if not str(venue).isdigit() or int(venue) not in range(1, 25) or race_no not in range(1, 13):
         raise HTTPException(status_code=422, detail="競艇場またはレース番号が正しくありません。")
@@ -8375,7 +8375,7 @@ def saved_race_prediction(race_date: str, venue: str, race_no: int):
 
 @app.get("/api/predictions/venue-status/{race_date}/{venue}")
 def venue_prediction_status(race_date: str, venue: str):
-    if not re.fullmatch(r"\\d{8}", str(race_date or "")):
+    if not re.fullmatch(r"\d{8}", str(race_date or "")):
         raise HTTPException(status_code=422, detail="日付はYYYYMMDD形式で指定してください。")
     try:
         datetime.strptime(race_date, "%Y%m%d")
