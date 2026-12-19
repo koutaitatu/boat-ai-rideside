@@ -265,7 +265,7 @@ function renderKrestivaRaceHub(){
  const activeLabel=document.getElementById('krIphoneActiveFilter');if(activeLabel)activeLabel.textContent='開催中（'+active+'）';
  const allLabel=document.getElementById('krIphoneAllFilter');if(allLabel)allLabel.classList.toggle('active',krestivaRaceFilter==='all');
  if(activeLabel)activeLabel.classList.toggle('active',krestivaRaceFilter==='active');
- const countLabel=document.getElementById('krIphoneVenueCount');if(countLabel)countLabel.textContent='開催：'+active+'場';
+ const countLabel=document.getElementById('krIphoneVenueCount');if(countLabel)countLabel.textContent='開催中：'+active+'場';
  const todayLabel=document.getElementById('krIphoneTodayLabel');if(todayLabel){const d=selectedRaceDate();todayLabel.textContent=d&&d.length===8?d.slice(4,6)+'月'+d.slice(6,8)+'日 本日の開催':'本日の開催';}
  const visualSort=document.getElementById('krIphoneSort');if(visualSort)visualSort.value=krestivaRaceSort;
  const hasFeed=Object.keys(venueStatusData||{}).length>0;
