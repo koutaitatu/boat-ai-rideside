@@ -2854,6 +2854,117 @@ body .wrap :is(button,input,select,textarea,[role="button"]):focus-visible{
   .dashboard-racer-stat strong{font-size:16px!important}
 }
 
+
+
+/* KRESTIVA entry panel actual DOM repair v9.
+   The live entry renderer is inside #racerPhotoGrid; make its list occupy the
+   complete panel width before laying out each racer card. */
+html body #racerPhotoSection{
+  display:block!important;
+  width:100%!important;
+  max-width:100%!important;
+  min-width:0!important;
+  box-sizing:border-box!important;
+}
+html body #racerPhotoSection > h2,
+html body #racerPhotoSection > p,
+html body #racerPhotoSection > #racerPhotoGrid{
+  display:block!important;
+  width:100%!important;
+  max-width:100%!important;
+  min-width:0!important;
+  box-sizing:border-box!important;
+}
+html body #racerPhotoSection #racerPhotoGrid{
+  display:block!important;
+  grid-template-columns:minmax(0,1fr)!important;
+  column-count:1!important;
+  width:100%!important;
+  max-width:100%!important;
+  min-width:0!important;
+  overflow:visible!important;
+}
+html body #racerPhotoSection #racerPhotoGrid > *,
+html body #racerPhotoSection #racerPhotoGrid .racer-compare-list,
+html body #racerPhotoSection #racerPhotoGrid .racer-compare-card{
+  width:100%!important;
+  max-width:100%!important;
+  min-width:0!important;
+  box-sizing:border-box!important;
+}
+html body #racerPhotoSection #racerPhotoGrid .racer-compare-list{
+  display:grid!important;
+  grid-template-columns:minmax(0,1fr)!important;
+  gap:10px!important;
+}
+html body #racerPhotoSection #racerPhotoGrid .racer-compare-card{
+  display:grid!important;
+  grid-template-columns:38px minmax(0,1fr)!important;
+  align-items:start!important;
+  gap:10px!important;
+  padding:11px!important;
+  overflow:visible!important;
+}
+html body #racerPhotoSection #racerPhotoGrid .racer-compare-content,
+html body #racerPhotoSection #racerPhotoGrid .racer-compare-main,
+html body #racerPhotoSection #racerPhotoGrid .racer-compare-person,
+html body #racerPhotoSection #racerPhotoGrid .racer-compare-rates{
+  min-width:0!important;
+  width:100%!important;
+  box-sizing:border-box!important;
+}
+html body #racerPhotoSection #racerPhotoGrid .racer-compare-main{
+  display:grid!important;
+  grid-template-columns:minmax(0,1fr) minmax(0,1fr)!important;
+  gap:9px!important;
+  align-items:center!important;
+}
+html body #racerPhotoSection #racerPhotoGrid .racer-compare-person{
+  display:flex!important;
+  flex-direction:row!important;
+  align-items:center!important;
+  gap:8px!important;
+}
+html body #racerPhotoSection #racerPhotoGrid .racer-compare-name,
+html body #racerPhotoSection #racerPhotoGrid .racer-compare-name strong{
+  writing-mode:horizontal-tb!important;
+  text-orientation:mixed!important;
+  word-break:keep-all!important;
+  overflow-wrap:break-word!important;
+  white-space:normal!important;
+}
+html body #racerPhotoSection #racerPhotoGrid .racer-compare-rates{
+  display:grid!important;
+  grid-template-columns:repeat(2,minmax(0,1fr))!important;
+  gap:6px!important;
+}
+html body #racerPhotoSection #racerPhotoGrid .racer-compare-rate{
+  min-width:0!important;
+  width:100%!important;
+  box-sizing:border-box!important;
+}
+html body #racerPhotoSection #racerPhotoGrid .racer-compare-rate small{
+  writing-mode:horizontal-tb!important;
+  text-orientation:mixed!important;
+  white-space:normal!important;
+  word-break:keep-all!important;
+  overflow-wrap:normal!important;
+}
+html body #racerPhotoSection #racerPhotoGrid .racer-compare-rate strong{
+  white-space:nowrap!important;
+  overflow-wrap:normal!important;
+  word-break:normal!important;
+}
+@media(max-width:600px){
+  html body #racerPhotoSection #racerPhotoGrid .racer-compare-main{
+    grid-template-columns:minmax(0,1fr)!important;
+    gap:8px!important;
+  }
+  html body #racerPhotoSection #racerPhotoGrid .racer-compare-rates{
+    grid-template-columns:repeat(2,minmax(0,1fr))!important;
+  }
+}
+
 </style>
 <style id="krestiva-racer-profile-contrast-fix-live-v1">
 /* Applied to the actual FastAPI-served app/static/index.html. */
