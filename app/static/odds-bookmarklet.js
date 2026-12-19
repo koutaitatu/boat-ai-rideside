@@ -413,6 +413,21 @@
       if(!match)return "BOATERS更新時刻不明";
       return "BOATERS更新 "+String(match[1]).padStart(2,"0")+":"+match[2];
     }
+    function verifyServerPersistence(maxAttempts){
+      var attempt=0;
+      function check(){
+        attempt++;
+        var url="https://krestiva-ai-staging.onrender.com/api/odds/safari-persistence-status/"+venue+"/"+raceNo+"?race_date="+encodeURIComponent(date);
+        return fetch(url,{method:"GET",mode:"cors",cache:"no-store"})
+          .then(function(response){if(!response.ok)throw new Error("保存確認HTTP "+response.status);return response.json();})
+          .then(function(status){
+            if(status&&status.snapshot_saved===true&&Number(status.odds_count||0)>=1)return status;
+            if(attempt>=maxAttempts)throw new Error("サーバーDBへの保存完了を確認できません（"+(status&&status.status||"状態不明")+"）");
+            return new Promise(function(resolve){setTimeout(resolve,1200);}).then(check);
+          });
+      }
+      return check();
+    }
     function send(odds,label,pageDoc){
       var count=Object.keys(odds).length;
       var capturedAt=new Date().toISOString();
@@ -439,13 +454,15 @@
         return response.json();
       }).then(function(result){
         if(!result.accepted)throw new Error("サーバーが受理しませんでした");
-        var receipt="サーバー受付済み";
-        var persistence=result.persistence_queued?"DB保存処理中":"保存状態確認待ち";
-        var todayTokyo=new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Tokyo",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date()).replace(/-/g,"");
-        var historical=String(payload.date)!==todayTokyo;
-        var watch=result.server_watch_registered?"サーバー監視登録済み":(historical?"過去データ・自動監視対象外":"サーバー監視登録待ち");
-        badge.textContent="KRESTIVA AI："+count+"/120点・"+receipt+"・"+persistence+"・"+getOddsUpdateLabel(sourceDoc)+"・"+watch;
         if(!result.persistence_queued)throw new Error("サーバー受付後の保存処理状態を確認できません。");
+        badge.textContent="KRESTIVA AI："+count+"/120点・サーバーDB保存確認中…";
+        return verifyServerPersistence(10).then(function(status){
+          var todayTokyo=new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Tokyo",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date()).replace(/-/g,"");
+          var historical=String(payload.date)!==todayTokyo;
+          var watch=result.server_watch_registered?"サーバー監視登録済み":(historical?"過去データ・自動監視対象外":"サーバー監視登録待ち");
+          badge.textContent="KRESTIVA AI："+count+"/120点・DB保存確認済み・"+getOddsUpdateLabel(sourceDoc)+"・"+watch;
+          return status;
+        });
       });
     }
     var lastSentSignature="";
