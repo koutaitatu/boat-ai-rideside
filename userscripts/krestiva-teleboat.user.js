@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         KRESTIVA AI - テレボート入力補助
 // @namespace    https://boat-ai-rideside.onrender.com/
-// @version      0.6.5
+// @version      0.6.6
 // @description  KRESTIVA AIの3連単買い目をテレボート入力欄へ1点ずつセットする補助ツール。ベットリスト追加・投票確定は手動。
 // @match        https://spweb.brtb.jp/*
 // @run-at       document-idle
@@ -22,7 +22,7 @@
   const panel = document.createElement('section');
   panel.id = 'krestiva-teleboat-helper';
   panel.innerHTML = `
-    <header><strong>KRESTIVA AI ⇄ テレボート <span id="kt-version" style="display:inline-block;margin-left:5px;padding:2px 6px;border-radius:6px;background:#e8eef8;color:#17417e;font-size:11px;font-weight:700">v0.6.5</span></strong><button type="button" id="kt-close" aria-label="閉じる">×</button></header>
+    <header><strong>KRESTIVA AI ⇄ テレボート <span id="kt-version" style="display:inline-block;margin-left:5px;padding:2px 6px;border-radius:6px;background:#e8eef8;color:#17417e;font-size:11px;font-weight:700">v0.6.6</span></strong><button type="button" id="kt-close" aria-label="閉じる">×</button></header>
     <p class="kt-note">買い目を貼り付け、艇番はテレボート画面で手動選択。金額のみ確認してセットします。追加・投票は手動です。</p>
     <textarea id="kt-input" rows="5" placeholder="1-2-3,100\n1-3-2,200\n4-5-6,100"></textarea>
     <div class="kt-actions"><button type="button" id="kt-load">買い目を読み込む</button><button type="button" id="kt-start">自動入力開始</button></div><button type="button" id="kt-stop" style="width:100%;margin-top:7px;background:#b42318">自動入力を停止</button><button type="button" id="kt-delete-all" style="width:100%;margin-top:7px;background:#b42318">メモを全削除</button>
@@ -110,24 +110,36 @@
       /購入金額/.test(pageText) && /全削除/.test(pageText);
     if (!isBetListPage) return false;
     const cache = readBetCache();
-    // Rows present: capture registered tickets. No rows on the confirmed
-    // bet-list page: save an explicit empty snapshot for the current race.
+    // Rebuild the cache from the current visible bet-list snapshot.
+    // Appending to an old cache leaves removed tickets marked as duplicates,
+    // which can incorrectly reduce a newly pasted batch to only a few points.
+    const raceKeys = new Set();
+    const raceRe = new RegExp('(' + VENUES + ')\\\\d{1,2}R', 'g');
+    let pageRace;
+    while ((pageRace = raceRe.exec(pageText)) !== null) raceKeys.add(pageRace[0]);
     let raceKey = '';
     for (const row of rows) {
-      const text = String(row.innerText || row.textContent || '');
-      raceKey = extractRaceKey(text) || raceKey;
-      const match = norm(text).match(/3連単([1-6])-([1-6])-([1-6])/);
-      if (!match) continue;
-      const rowRace = extractRaceKey(text) || raceKey;
-      if (!rowRace) continue;
-      if (!Array.isArray(cache[rowRace])) cache[rowRace] = [];
+      const rowText = String(row.innerText || row.textContent || '');
+      const rowRace = extractRaceKey(rowText);
+      if (rowRace) { raceKeys.add(rowRace); raceKey = rowRace; }
+    }
+    if (!raceKeys.size) return false;
+    // Replace, rather than append, each race's registered tickets.
+    for (const key of raceKeys) {
+      cache[key] = [];
+      cache[key + '__synced'] = true;
+    }
+    const singleRace = raceKeys.size === 1 ? Array.from(raceKeys)[0] : '';
+    raceKey = '';
+    for (const row of rows) {
+      const rowText = String(row.innerText || row.textContent || '');
+      const rowRace = extractRaceKey(rowText) || singleRace || raceKey;
+      if (rowRace) raceKey = rowRace;
+      const match = norm(rowText).match(/3連単([1-6])-([1-6])-([1-6])/);
+      if (!match || !rowRace || !raceKeys.has(rowRace)) continue;
       const combo = match[1] + '-' + match[2] + '-' + match[3];
       if (!cache[rowRace].includes(combo)) cache[rowRace].push(combo);
     }
-    if (!raceKey) raceKey = extractRaceKey(pageText);
-    if (!raceKey) return false;
-    if (!Array.isArray(cache[raceKey])) cache[raceKey] = [];
-    cache[raceKey + '__synced'] = true;
     cache.updatedAt = new Date().toISOString();
     return writeBetCache(cache);
   }
@@ -632,7 +644,8 @@
       state.index = 0;
       state.awaitingManualAdd = false;
       const skipped = state.skippedDuplicates || [];
-      status(`${state.tickets.length}点を読み込みました。${skipped.length ? ' 重複 ' + skipped.join(', ') + ' はスキップしました。' : ''}最初の1点から入力できます。`);
+      const inputCount = $('#kt-input').value.split(/\\n|;/).map(x => x.trim()).filter(Boolean).length;
+      status(`入力 ${inputCount}点／読み込み ${state.tickets.length}点。${skipped.length ? ' 既存リストとの重複 ' + skipped.length + '点（' + skipped.join(', ') + '）を除外しました。' : ''}最初の1点から入力できます。`);
       renderProgress();
     } catch (error) {
       state.tickets = [];
