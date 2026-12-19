@@ -4676,7 +4676,7 @@ function toggleCourseShadowScreenshotMode(){
   }catch(error){console.error('URL handoff bootstrap failed',error);}
 })();
 </script>
-<script src="/static/app-core.js?v=69"></script><script>
+<script src="/static/app-core.js?v=70"></script><script>
 (function(){
  let completedKey='';
  let activeKey='';
@@ -7449,4 +7449,99 @@ body.kr-race-active .krx-bottom{display:grid!important;position:fixed!important;
  #krestivaAiWorkspace #heads .kr-head-caption{font-size:13px!important}
 }
 </style>
+
+<!-- KRESTIVA AI RESULTS WORKSPACE POLISH v1 -->
+<style id="krestiva-ai-results-workspace-v1">
+#krestivaAiWorkflow{gap:12px!important}
+#krestivaAiWorkflow .ai-create-actions{
+ display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:9px!important;
+ margin:0!important;padding:0!important;align-items:stretch!important
+}
+#krestivaAiWorkflow .ai-create-actions button{
+ box-sizing:border-box!important;min-width:0!important;min-height:48px!important;height:auto!important;
+ margin:0!important;padding:11px 12px!important;border-radius:12px!important;
+ font-size:14px!important;font-weight:750!important;line-height:1.35!important;white-space:normal!important
+}
+#krestivaAiWorkflow #createAiPredictionButton{
+ grid-column:1/-1!important;min-height:58px!important;font-size:16px!important;font-weight:850!important;
+ letter-spacing:.01em!important;box-shadow:0 5px 14px rgba(0,90,190,.2)!important
+}
+#krestivaAiWorkflow .ai-create-actions button:first-child{grid-column:1/-1!important;background:#173a56!important}
+#krestivaAiWorkflow .ai-create-actions button:last-child{grid-column:1/-1!important}
+#krestivaAiWorkflow #aiCreateProgress,
+#krestivaAiWorkflow #autoProgressCard,
+#krestivaAiWorkflow #predictionResultSection{
+ box-sizing:border-box!important;width:100%!important;margin:0!important;padding:14px!important;
+ border:1px solid #345875!important;border-radius:15px!important;background:linear-gradient(155deg,#142f49,#0d2338)!important;
+ color:#edf5ff!important
+}
+#krestivaAiWorkflow #aiCreateProgress strong:first-child,
+#krestivaAiWorkflow #autoProgressCard strong:first-child{font-size:15px!important;font-weight:800!important}
+#krestivaAiWorkflow #aiCreateProgressPercent,
+#krestivaAiWorkflow #autoProgressPercent{font-size:20px!important}
+#krestivaAiWorkflow #aiCreateProgressDetail,
+#krestivaAiWorkflow #autoProgressSummary,
+#krestivaAiWorkflow #autoProgressCounts{font-size:13px!important;line-height:1.5!important;color:#b9cde0!important}
+#krestivaAiWorkflow #predictionResultSection h2{font-size:18px!important;margin:0!important}
+#krestivaAiWorkflow #predictionResultSection>div:first-child{display:flex!important;align-items:center!important;justify-content:space-between!important;gap:9px!important}
+#krestivaAiWorkflow #predictionResultSection>div:first-child>div{display:flex!important;gap:7px!important;flex-wrap:wrap!important}
+#krestivaAiWorkflow #predictionResultSection button{
+ min-height:42px!important;padding:9px 11px!important;border-radius:10px!important;font-size:13px!important;line-height:1.3!important
+}
+#krestivaAiWorkflow #predictionResultSection pre{
+ box-sizing:border-box!important;width:100%!important;min-height:72px!important;margin:12px 0 0!important;
+ padding:13px!important;border:1px solid #355875!important;border-radius:12px!important;
+ background:#081b2d!important;color:#e8f2ff!important;font-size:13px!important;line-height:1.6!important;
+ white-space:pre-wrap!important;overflow-wrap:anywhere!important;overflow-x:auto!important
+}
+#krestivaAiWorkflow .kr-ai-auto-details{margin:0!important;border:1px solid #315675!important;border-radius:13px!important;background:#0b2034!important;padding:0 12px!important}
+#krestivaAiWorkflow .kr-ai-auto-details>summary{padding:13px 2px!important;color:#c7d9eb!important;font-size:14px!important;font-weight:750!important;cursor:pointer!important;list-style:none!important}
+#krestivaAiWorkflow .kr-ai-auto-details>summary::-webkit-details-marker{display:none!important}
+#krestivaAiWorkflow .kr-ai-auto-details>summary:before{content:"＋";display:inline-block;margin-right:8px;color:#54c9e6}
+#krestivaAiWorkflow .kr-ai-auto-details[open]>summary:before{content:"−"}
+#krestivaAiWorkflow .kr-ai-auto-details #autoProgressCard{padding:8px 0 12px!important;border:0!important;background:transparent!important}
+@media(max-width:390px){
+ #krestivaAiWorkflow .ai-create-actions{gap:7px!important}
+ #krestivaAiWorkflow .ai-create-actions button{font-size:13px!important;padding:10px!important}
+ #krestivaAiWorkflow #createAiPredictionButton{font-size:15px!important}
+ #krestivaAiWorkflow #predictionResultSection>div:first-child{align-items:flex-start!important;flex-direction:column!important}
+}
+</style>
+<script id="krestiva-ai-results-workspace-runtime-v1">
+(function(){
+ function arrange(){
+  const workflow=document.getElementById('krestivaAiWorkflow');
+  if(!workflow||workflow.dataset.resultsPolished==='1')return;
+  const actions=workflow.querySelector('.ai-create-actions');
+  const progress=workflow.querySelector('#aiCreateProgress');
+  const auto=workflow.querySelector('#autoProgressCard');
+  const result=workflow.querySelector('#predictionResultSection');
+  if(!actions||!result)return;
+  // Keep the three actions in a deliberate order: create, refresh, ticket preview.
+  const create=actions.querySelector('#createAiPredictionButton');
+  const buttons=[...actions.querySelectorAll('button')];
+  if(create){
+   const ordered=[create,...buttons.filter(b=>b!==create)];
+   ordered.forEach(b=>actions.appendChild(b));
+  }
+  let details=workflow.querySelector('.kr-ai-auto-details');
+  if(auto&&!details){
+   details=document.createElement('details');
+   details.className='kr-ai-auto-details';
+   const summary=document.createElement('summary');
+   summary.textContent='全国開催場の自動巡回状況';
+   details.appendChild(summary);
+   auto.parentNode.insertBefore(details,auto);
+   details.appendChild(auto);
+  }
+  [actions,progress,result,details].filter(Boolean).forEach(node=>workflow.appendChild(node));
+  workflow.dataset.resultsPolished='1';
+ }
+ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',()=>requestAnimationFrame(arrange),{once:true});
+ else requestAnimationFrame(arrange);
+ const observer=new MutationObserver(arrange);
+ observer.observe(document.documentElement,{childList:true,subtree:true});
+ setTimeout(()=>observer.disconnect(),10000);
+})();
+</script>
 
