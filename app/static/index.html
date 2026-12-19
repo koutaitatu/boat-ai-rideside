@@ -4684,8 +4684,12 @@ a{color:#6bdcf4}
   <div><strong>🌙 夜間自動検証</strong><span class="ai-night-state" id="aiNightState">毎日02:30</span></div>
   <p id="aiNightScheduleDetail">毎日02:30（日本時間）に保存済みデータを自動集計します。</p>
  </div>
+ <div style="margin-top:12px;padding:11px;border:1px solid #41698d;border-radius:12px;background:#0b2038">
+  <label for="aiAuditDate" style="display:block;margin-bottom:7px;color:#e4effb;font-weight:800">照合する日付</label>
+  <input id="aiAuditDate" type="date" style="width:100%;min-height:46px;padding:9px 12px;border:1px solid #6486a8;border-radius:10px;background:#f5f8fc;color:#10243b;font-size:16px;font-weight:700">
+ </div>
  <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px">
-  <button type="button" onclick="runTodayPredictionAudit()" style="min-height:46px;background:#1767c5;color:#fff;font-weight:850">今日の結果を照合</button>
+  <button type="button" onclick="runTodayPredictionAudit()" style="min-height:46px;background:#1767c5;color:#fff;font-weight:850">選択日の結果を照合</button>
   <button type="button" onclick="loadPredictionAudit()" style="min-height:46px;background:#254766;color:#fff;font-weight:850">保存済み成績を更新</button>
  </div>
  <p id="aiNightlyCompareStatus" role="status" style="margin:10px 0 0;color:#c7d8eb;font-size:12px;line-height:1.65">現在は既存の予想・結果照合機能に接続。夜間の自動実行と3モデル独立保存は、バックエンド対応が必要です。</p>
@@ -5217,7 +5221,7 @@ function toggleCourseShadowScreenshotMode(){
   }catch(error){console.error('URL handoff bootstrap failed',error);}
 })();
 </script>
-<script src="/static/app-core.js?v=93"></script><script>
+<script src="/static/app-core.js?v=94"></script><script>
 (function(){
  let completedKey='';
  let activeKey='';
@@ -7613,29 +7617,39 @@ async function selectAiNightlyModel(model){
 #aiNightlyCompare .ai-night-schedule .ai-night-state{background:#5a3d18!important;color:#ffe4ae!important;-webkit-text-fill-color:#ffe4ae!important}
 </style>
 
-<script id="krestiva-ai-nightly-buttons-fix-v2">
+<script id="krestiva-ai-nightly-buttons-fix-v3">
 (function(){
   const status=()=>document.getElementById('aiNightlyCompareStatus');
-  const dateKey=()=>new Date().getFullYear()+'-'+String(new Date().getMonth()+1).padStart(2,'0')+'-'+String(new Date().getDate()).padStart(2,'0');
+  const selectedDate=()=>document.getElementById('aiAuditDate')?.value||'';
+  const dateValid=()=>/^\\d{4}-\\d{2}-\\d{2}$/.test(selectedDate())&&!Number.isNaN(Date.parse(selectedDate()+'T00:00:00'));
+  function setDefaultDate(){
+    const input=document.getElementById('aiAuditDate');
+    if(input&&!input.value){const d=new Date();input.value=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
+  }
   window.runTodayPredictionAudit=async function(){
-    const s=status(); if(s)s.textContent='今日の保存済み予想と確定結果を照合しています…';
+    setDefaultDate();
+    if(!dateValid()){if(status())status().textContent='照合する日付を選択してください。';return;}
+    const date=selectedDate(),s=status();
+    if(s)s.textContent=date+' の保存済み予想と確定結果を照合しています…';
     const buttons=document.querySelectorAll('#aiNightlyCompare button[onclick*="runTodayPredictionAudit"]');
     buttons.forEach(b=>b.disabled=true);
     try{
-      const response=await fetch('/api/history/audit/summary?limit=288&race_date='+encodeURIComponent(dateKey()),{cache:'no-store'});
+      const response=await fetch('/api/history/audit/summary?limit=288&race_date='+encodeURIComponent(date),{cache:'no-store'});
       const data=await response.json();
       if(!response.ok)throw new Error(data.detail||('API '+response.status));
-      if(s)s.textContent='今日の照合を開始しました。対象 '+Number(data.total||0)+'件／照合済み '+Number(data.evaluated||0)+'件／未照合 '+Number(data.pending||0)+'件。BOATERS結果の取得中は少し待って「保存済み成績を更新」を押してください。';
+      if(s)s.textContent=date+' の照合を開始しました。対象 '+Number(data.total||0)+'件／照合済み '+Number(data.evaluated||0)+'件／未照合 '+Number(data.pending||0)+'件。結果取得後に成績を更新してください。';
       await window.loadPredictionAudit();
     }catch(e){if(s)s.textContent='照合エラー：'+(e.message||String(e));}
     finally{buttons.forEach(b=>b.disabled=false);}
   };
   window.loadPredictionAudit=async function(){
-    const s=status();
+    setDefaultDate();
+    if(!dateValid()){if(status())status().textContent='照合する日付を選択してください。';return;}
+    const date=selectedDate(),s=status();
     try{
       const [auditRes,modelRes,nightRes]=await Promise.all([
-        fetch('/api/history/audit?limit=288&race_date='+encodeURIComponent(dateKey()),{cache:'no-store'}),
-        fetch('/api/verification/model-comparison?limit=2000',{cache:'no-store'}),
+        fetch('/api/history/audit?limit=288&race_date='+encodeURIComponent(date),{cache:'no-store'}),
+        fetch('/api/verification/model-comparison?limit=2000&date='+date.replaceAll('-',''),{cache:'no-store'}),
         fetch('/api/verification/nightly-status',{cache:'no-store'})
       ]);
       const audit=await auditRes.json(),models=await modelRes.json(),night=await nightRes.json();
@@ -7645,9 +7659,10 @@ async function selectAiNightlyModel(model){
       const state=document.getElementById('aiNightState'),detail=document.getElementById('aiNightScheduleDetail');
       if(state)state.textContent=night.last_run_date?'集計済み':'毎日02:30';
       if(detail)detail.textContent=night.last_run_at?'最終集計：'+night.last_run_at+' ／ 同一レース '+Number(night.same_race_count||0)+'件':'毎日02:30（日本時間）に集計予定。初回実行待ち。';
-      if(s)s.textContent='更新完了：今日の予想 '+Number(audit.total||0)+'件／結果照合 '+Number(audit.evaluated||0)+'件。3モデル同一レース '+Number(models.same_race_count||0)+'件。';
+      if(s)s.textContent=date+' の更新完了：保存予想 '+Number(audit.total||0)+'件／結果照合 '+Number(audit.evaluated||0)+'件。選択日の3モデル同一レース '+Number(models.same_race_count||0)+'件。';
     }catch(e){if(s)s.textContent='更新できませんでした：'+(e.message||String(e));}
   };
+  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',setDefaultDate,{once:true});else setDefaultDate();
 })();
 </script>
 </html>
