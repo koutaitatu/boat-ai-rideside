@@ -8800,7 +8800,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     response.raise_for_status()
                     parser = _RacerProfileHTMLParser()
                     content_type = response.headers.get("content-type", "")
-                    charset_match = re.search(r"charset\\s*=\\s*['\\"]?([A-Za-z0-9._-]+)", content_type, re.I)
+                    charset_match = re.search(r"charset\s*=\s*['\\"]?([A-Za-z0-9._-]+)", content_type, re.I)
                     meta_match = re.search(rb"<meta[^>]+charset=['\\"]?([A-Za-z0-9._-]+)", response.content[:4096], re.I)
                     declared = (
                         charset_match.group(1) if charset_match else
@@ -8819,7 +8819,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             match = re.search(pattern, source, re.I)
             return match.group(1).strip() if match else None
         heading = texts["course"]["heading"]
-        heading_match = re.search(r"([一-龥ぁ-んァ-ンー]+\\s+[一-龥ぁ-んァ-ンー]+)\\s*（コース別成績）", heading)
+        heading_match = re.search(r"([一-龥ぁ-んァ-ンー]+\s+[一-龥ぁ-んァ-ンー]+)\s*（コース別成績）", heading)
         racer_name = heading_match.group(1).strip() if heading_match else None
         if not racer_name:
             name_marker = "（コース別成績）"
