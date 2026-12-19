@@ -7043,3 +7043,87 @@ body.kr-race-active .krx-bottom{display:grid!important;position:fixed!important;
 }
 </style>
 
+
+
+<!-- KRESTIVA RACE DETAIL SUBTABS v1 -->
+<style id="krestiva-race-detail-subtabs-v1">
+#krRaceDetailSubtabs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;padding:8px;margin:0 0 12px;border:1px solid #315675;border-radius:14px;background:#0b2035}
+#krRaceDetailSubtabs button{min-width:0;min-height:48px;padding:8px 3px;border:1px solid #315675;border-radius:10px;background:#142f49;color:#eaf4ff;font-size:12px;font-weight:800;line-height:1.25;white-space:normal}
+#krRaceDetailSubtabs button[aria-selected="true"]{background:linear-gradient(135deg,#087cff,#0754bd);border-color:#51baff;color:#fff;box-shadow:0 0 0 2px #168cff33}
+#racerPhotoSection h2{color:#f4f8ff!important}
+#racerPhotoSection .muted{color:#b5c9dd!important}
+@media(max-width:390px){#krRaceDetailSubtabs{gap:4px;padding:6px}#krRaceDetailSubtabs button{font-size:11px;min-height:46px;padding:7px 2px}}
+</style>
+<script id="krestiva-race-detail-subtabs-runtime-v1">
+(function(){
+ if(window.__krestivaRaceDetailSubtabsInstalled)return;
+ window.__krestivaRaceDetailSubtabsInstalled=true;
+ const originalSwitch=window.switchMainTab;
+ const originalSelect=window.selectRaceAndLoad;
+ let currentView='ai';
+ function installNav(){
+  if(document.getElementById('krRaceDetailSubtabs'))return;
+  const firstAi=document.querySelector('[data-panel="ai"]');
+  if(!firstAi)return;
+  const nav=document.createElement('nav');
+  nav.id='krRaceDetailSubtabs';nav.dataset.panel='ai';
+  nav.setAttribute('aria-label','レース詳細');
+  const items=[['entry','出走表'],['ai','AI予想'],['preview','直前情報'],['odds','オッズ'],['result','結果']];
+  items.forEach(([key,label])=>{
+   const b=document.createElement('button');b.type='button';b.textContent=label;
+   b.dataset.view=key;b.setAttribute('aria-selected',key==='ai'?'true':'false');
+   b.addEventListener('click',()=>{
+    const race=Number(document.getElementById('race')?.value||1);
+    if(key==='odds'){window.switchMainTab('odds');return;}
+    if(key==='result'){window.switchMainTab('afterRace');return;}
+    window.selectRaceAndLoad(race,key==='entry'?'boats':key);
+   });
+   nav.appendChild(b);
+  });
+  firstAi.parentNode.insertBefore(nav,firstAi);
+ }
+ function applyView(view){
+  currentView=view;installNav();
+  const entryIds=new Set(['racerPhotoSection','boatsSection']);
+  document.querySelectorAll('[data-panel="ai"]').forEach(panel=>{
+   if(panel.id==='krRaceDetailSubtabs'){panel.hidden=false;return;}
+   if(view==='entry')panel.hidden=!entryIds.has(panel.id);
+   else if(view==='preview')panel.hidden=panel.id!=='previewSection';
+   else panel.hidden=entryIds.has(panel.id)||panel.id==='previewSection';
+  });
+  document.querySelectorAll('#krRaceDetailSubtabs button').forEach(b=>{
+   b.setAttribute('aria-selected',b.dataset.view===view?'true':'false');
+  });
+  const entry=document.getElementById('racerPhotoSection');
+  if(view==='entry'&&entry){
+   const h=entry.querySelector('h2');if(h)h.textContent='出走表｜選手データ';
+   const p=entry.querySelector('.muted');if(p)p.textContent='出走選手の情報を確認できます。詳細な数値は下の「数値データ」を開いてください。';
+   entry.scrollIntoView({behavior:'smooth',block:'start'});
+  }else if(view==='preview'){
+   document.getElementById('previewSection')?.scrollIntoView({behavior:'smooth',block:'start'});
+  }else if(view==='ai'){
+   document.getElementById('krRaceDetailSubtabs')?.scrollIntoView({behavior:'smooth',block:'start'});
+  }
+ }
+ window.krestivaSetRaceDetailView=applyView;
+ if(typeof originalSwitch==='function'){
+  window.switchMainTab=function(name){
+   const result=originalSwitch.apply(this,arguments);
+   if(name==='ai'){installNav();applyView('ai');}
+   return result;
+  };
+ }
+ if(typeof originalSelect==='function'){
+  window.selectRaceAndLoad=async function(number,mode){
+   const result=await originalSelect.apply(this,arguments);
+   if(mode==='boats')applyView('entry');
+   else if(mode==='preview')applyView('preview');
+   else if(mode==='ai')applyView('ai');
+   return result;
+  };
+ }
+ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',installNav,{once:true});
+ else installNav();
+})();
+</script>
+
