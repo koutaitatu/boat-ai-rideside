@@ -4919,6 +4919,27 @@ a{color:#6bdcf4}
 
 
 <section class="card" data-panel="audit" style="margin:20px 0;padding:18px" hidden>
+
+<section id="aiNightlyCompare" class="analysis-chart-card" style="margin:14px 0;padding:14px;border:1px solid #52779c;border-radius:15px;background:#10243b;color:#f4f8ff">
+ <h2 style="margin:0 0 6px;color:#fff">🌙 AI検証センター｜毎晩の比較</h2>
+ <p style="margin:0 0 12px;color:#c7d8eb;font-size:13px;line-height:1.65">同じレース・同じ確定結果で比較するための入口です。未保存の予想や参考再計算は正式な事前予想の成績に混ぜません。</p>
+ <div id="aiNightlyTabs" role="tablist" aria-label="AIモデル比較" style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:10px 0">
+  <button type="button" class="ai-night-tab active" data-model="new" onclick="selectAiNightlyModel('new')" aria-selected="true">新AI</button>
+  <button type="button" class="ai-night-tab" data-model="legacy" onclick="selectAiNightlyModel('legacy')" aria-selected="false">従来AI</button>
+  <button type="button" class="ai-night-tab" data-model="ride" onclick="selectAiNightlyModel('ride')" aria-selected="false">RIDE SIDE</button>
+  <button type="button" class="ai-night-tab" data-model="compare" onclick="selectAiNightlyModel('compare')" aria-selected="false">3者比較</button>
+ </div>
+ <div id="aiNightlyModelPanel" style="padding:12px;border:1px solid #456584;border-radius:12px;background:#172f4b;color:#f4f8ff">
+  <strong id="aiNightlyModelTitle" style="color:#fff">新AI｜コース情報モデル</strong>
+  <p id="aiNightlyModelDescription" style="margin:7px 0;color:#d5e3f2;font-size:13px;line-height:1.7">新AIの予想順位・頭候補・買い目を、確定結果と照合する対象です。独立した保存件数が揃うまでは成績を未確定として扱います。</p>
+  <div id="aiNightlyModelMetrics" style="font-size:13px;color:#e7f0fa;line-height:1.8">正式なモデル別成績：データ分離・照合準備中</div>
+ </div>
+ <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px">
+  <button type="button" onclick="runTodayPredictionAudit()" style="min-height:46px;background:#1767c5;color:#fff;font-weight:850">今日の結果を照合</button>
+  <button type="button" onclick="loadPredictionAudit()" style="min-height:46px;background:#254766;color:#fff;font-weight:850">保存済み成績を更新</button>
+ </div>
+ <p id="aiNightlyCompareStatus" role="status" style="margin:10px 0 0;color:#c7d8eb;font-size:12px;line-height:1.65">現在は既存の予想・結果照合機能に接続。夜間の自動実行と3モデル独立保存は、バックエンド対応が必要です。</p>
+</section>
 <div id="auditQuickNav" style="position:relative;top:auto;z-index:1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;padding:9px;margin:10px 0;background:#10233b;border:1px solid #45617f;border-radius:12px;">
  <button type="button" onclick="document.getElementById('officialKBacktestPanel')?.scrollIntoView({behavior:'smooth',block:'start'})" style="min-width:0;padding:10px 4px;font-size:12px;line-height:1.3">① K・RIDE SIDE</button>
  <button type="button" onclick="document.getElementById('headConfidencePanel')?.scrollIntoView({behavior:'smooth',block:'start'})" style="min-width:0;padding:10px 4px;font-size:12px;line-height:1.3">② 頭候補</button>
@@ -5187,7 +5208,7 @@ function toggleCourseShadowScreenshotMode(){
   }catch(error){console.error('URL handoff bootstrap failed',error);}
 })();
 </script>
-<script src="/static/app-core.js?v=89"></script><script>
+<script src="/static/app-core.js?v=90"></script><script>
 (function(){
  let completedKey='';
  let activeKey='';
@@ -7478,6 +7499,27 @@ body .wrap .krx-bottom button.active{color:#4ce0ef!important}
 .kr-odds-advanced>summary{color:#eaf4ff!important;-webkit-text-fill-color:#eaf4ff!important;opacity:1!important}
 .kr-odds-advanced-body{color:#eaf4ff!important}
 </style>
+
+<style id="ai-nightly-compare-v1">
+#aiNightlyCompare .ai-night-tab{min-width:0;min-height:44px;padding:8px 3px;border:1px solid #557392;border-radius:9px;background:#203d5d;color:#e8f2ff;font-size:12px;font-weight:850}
+#aiNightlyCompare .ai-night-tab.active{background:#0874d1;border-color:#8bc7ff;color:#fff;box-shadow:inset 0 -3px #7bdcff}
+@media(max-width:420px){#aiNightlyCompare .ai-night-tab{font-size:11px}}
+</style>
+<script id="ai-nightly-compare-script-v1">
+function selectAiNightlyModel(model){
+ const cfg={
+  new:['新AI｜コース情報モデル','新AIの予想順位・頭候補・買い目を、確定結果と照合する対象です。独立した保存件数が揃うまでは成績を未確定として扱います。','正式なモデル別成績：データ分離・照合準備中'],
+  legacy:['従来AI｜既存予想モデル','従来AIの保存済み予想を基準に比較します。新AIと同じレース・同じ結果が揃ったものだけを比較対象にします。','正式なモデル別成績：保存元の識別・照合準備中'],
+  ride:['RIDE SIDE｜現行方式','RIDE SIDE方式の頭候補精度、3連単的中率、点数・オッズ条件を別枠で評価します。','既存のRIDE SIDE照合集計は成績分析・検証画面で確認できます'],
+  compare:['3者比較｜同一レース限定','3モデルすべての予想と確定結果が揃ったレースだけで比較します。欠損モデルを推測で補わず、母数と対象期間を併記します。','3者同時比較：独立した予想保存が揃うまで未算出']
+ };
+ const v=cfg[model]||cfg.new;
+ document.querySelectorAll('#aiNightlyTabs .ai-night-tab').forEach(b=>{const active=b.dataset.model===model;b.classList.toggle('active',active);b.setAttribute('aria-selected',String(active))});
+ const title=document.getElementById('aiNightlyModelTitle'),desc=document.getElementById('aiNightlyModelDescription'),metrics=document.getElementById('aiNightlyModelMetrics');
+ if(title)title.textContent=v[0];if(desc)desc.textContent=v[1];if(metrics)metrics.textContent=v[2];
+}
+</script>
+
 </body></html>
 
 <style id="krestiva-home-upcoming-contrast-v2">
