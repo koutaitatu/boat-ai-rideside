@@ -3692,6 +3692,28 @@ body.kr-mode-detail #krDisplayModeNote{color:#f4d58b}
 /* Critical: component card styles must never override the native hidden state. */
 [data-panel][hidden]{display:none!important}
 </style>
+
+<style id="krestiva-risk-status-readable-v3">
+/* Force readable contrast for every nested status element on iPhone Safari. */
+#predictionResultSection .race-risk-panel .result-status,
+#predictionResultSection .race-risk-panel .result-status *,
+#result .race-risk-panel .result-status,
+#result .race-risk-panel .result-status *{
+  background-color:#fff1b8!important;
+  color:#493000!important;
+  -webkit-text-fill-color:#493000!important;
+  opacity:1!important;
+  text-shadow:none!important;
+  font-weight:800!important;
+}
+#predictionResultSection .race-risk-panel .result-status,
+#result .race-risk-panel .result-status{
+  border:2px solid #c89b28!important;
+  font-size:15px!important;
+  line-height:1.75!important;
+  padding:14px!important;
+}
+</style>
 </head>
 <body>
 <div id="krestivaSearchLauncher" style="position:fixed!important;left:0!important;top:78vh!important;z-index:2147483647!important;display:flex!important;align-items:flex-start!important;gap:0!important;transform:translateY(-50%)!important">
