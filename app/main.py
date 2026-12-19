@@ -673,13 +673,13 @@ async def _auto_prediction_worker():
             # Poll BOATERS only. Missing, blocked, or unparseable pages remain pending.
             try:
                 result_refresh = await provider.refresh_boaters_results(
-                    limit=50, race_date=date_key
+                    limit=50, race_date=date_key, free_only=True
                 )
                 auto_prediction_status["results_fetched"] = int(result_refresh.get("fetched") or 0)
                 auto_prediction_status["result_reevaluated_saved"] = int(result_refresh.get("evaluated") or 0)
                 auto_prediction_status["result_check_diagnostics"] = result_refresh.get("diagnostics") or {}
                 auto_prediction_status["last_result_check_at"] = datetime.now(_AUTO_TZ).isoformat(timespec="seconds")
-                auto_prediction_status["result_source"] = "BOATERS_ONLY"
+                auto_prediction_status["result_source"] = "Boatrace Open API（無料公開フィードのみ）"
             except Exception as exc:
                 auto_prediction_status["errors"].append(
                     "BOATERS確定結果の自動照合：" + type(exc).__name__ + ": " + str(exc)[:140]
@@ -688,7 +688,7 @@ async def _auto_prediction_worker():
             # The late-evening pass also uses BOATERS only; it never imports an archive fallback.
             if now.hour == 23 and now.minute >= 50 and _auto_prediction_last_import_date != date_key:
                 try:
-                    final_refresh = await provider.refresh_boaters_results(limit=50, race_date=date_key)
+                    final_refresh = await provider.refresh_boaters_results(limit=50, race_date=date_key, free_only=True)
                     auto_prediction_status["daily_import"] = "BOATERS確認完了"
                     auto_prediction_status["daily_result_fetched"] = int(final_refresh.get("fetched") or 0)
                     _auto_prediction_last_import_date = date_key
