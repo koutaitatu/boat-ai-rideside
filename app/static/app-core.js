@@ -276,6 +276,8 @@ function renderKrestivaRaceHub(){
  const showAllButton=document.getElementById('krRaceShowAllButton');if(showAllButton){showAllButton.textContent='全国24場をすべて表示　⌄';showAllButton.setAttribute('aria-expanded','false');}
  entries.forEach(([code,name])=>{
   const info=venueInfo(code),ended=!!info&&String(info.status||'').trim()==='終了',isActive=venueIsActive(info);
+  // Hide venues whose full day's program has finished from the live venue picker.
+  if(ended)return;
   const nightValue=info?.is_night??info?.night??info?.night_race;
   const nightFlag=nightValue===true||nightValue===1||['true','1','night','ナイター'].includes(String(nightValue||'').toLowerCase());
   const nightOnly=!!document.getElementById('krRaceNightOnly')?.checked,dayOnly=!!document.getElementById('krRaceDayOnly')?.checked;
@@ -338,8 +340,23 @@ async function loadKrestivaVenueDetail(){
    return;
   }
   if(rows)rows.innerHTML='';
-  const sorted=races.slice().sort((x,y)=>Number(x.race_no)-Number(y.race_no));
+  const nowMs=Date.now(),todayKey=localDateString().replaceAll('-','');
+  const visibleRaces=races.filter(r=>{
+   if(r.has_result||String(r.status||'').trim()==='結果確定')return false;
+   const close=Date.parse(String(r.closed_at||''));
+   if(date<=todayKey&&Number.isFinite(close)&&close<nowMs)return false;
+   return true;
+  });
+  const sorted=visibleRaces.slice().sort((x,y)=>Number(x.race_no)-Number(y.race_no));
   const rowByRace=new Map();
+  if(!sorted.length){
+   if(rows)rows.innerHTML='<tr><td colspan="6">本日の未開催・締切前レースはありません。</td></tr>';
+   if(status)status.textContent='この日の開催は終了しました。';
+   if(liveCount)liveCount.textContent='0R';
+   if(aiCount)aiCount.textContent='0R';
+   return;
+  }
+  if(liveCount)liveCount.textContent=sorted.length+'R';
   sorted.forEach(r=>{
    const tr=document.createElement('tr'),raceNo=Number(r.race_no)||1;
    if(Number(document.getElementById('race')?.value||1)===raceNo)tr.classList.add('selected');
