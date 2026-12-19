@@ -8588,4 +8588,39 @@ body .wrap{padding-bottom:calc(96px + env(safe-area-inset-bottom))!important}
   #virtual5000Summary[role="status"]{min-height:0!important}
   .card[data-panel="funds"] hr{margin:13px 0!important}
 }
+
+/* KRESTIVA AI: compact mobile ticket cards — shorter scroll, same selections */
+@media(max-width:600px){
+  body .wrap .head-evidence .head-evidence-card{
+    padding:8px 10px!important;
+    margin:5px 0!important;
+    border-radius:9px!important;
+  }
+  body .wrap .head-evidence .head-evidence-card p{
+    margin:3px 0!important;
+    line-height:1.35!important;
+  }
+  body .wrap .head-evidence .head-evidence-card strong{
+    line-height:1.25!important;
+  }
+  body .wrap .head-evidence input[type="checkbox"],
+  body .wrap #result input[type="checkbox"]{
+    width:21px!important;height:21px!important;
+    min-width:21px!important;min-height:21px!important;
+    padding:0!important;margin:0 6px 0 0!important;
+    vertical-align:middle!important;
+  }
+  body .wrap .head-evidence .unified-ticket-list{gap:6px!important;margin:7px 0!important}
+  body .wrap .head-evidence .unified-ticket-group{padding:7px!important;border-radius:10px!important}
+  body .wrap .head-evidence .unified-ticket-group h4{font-size:14px!important;margin:1px 2px 5px!important}
+  body .wrap .head-evidence .unified-ticket-row{
+    grid-template-columns:22px minmax(0,1fr) auto!important;
+    gap:6px!important;padding:6px 5px!important;min-height:40px!important;
+  }
+  body .wrap .head-evidence .unified-ticket-check{width:19px!important;height:19px!important}
+  body .wrap .head-evidence .unified-ticket-main{gap:1px!important}
+  body .wrap .head-evidence .unified-ticket-main strong{font-size:15px!important;line-height:1.2!important}
+  body .wrap .head-evidence .unified-ticket-main small{font-size:10px!important;line-height:1.2!important}
+  body .wrap .head-evidence .unified-ticket-odds{font-size:13px!important}
+}
 </style>
