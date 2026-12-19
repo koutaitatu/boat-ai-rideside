@@ -8858,16 +8858,17 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     profile_cells[label] = " ".join(row[index + 1:])
 
         def profile_value(label, pattern):
-            value = profile_cells.get(label)
-            match = re.search(pattern, value, re.I) if value else None
-            if match:
-                return match.group(1).strip()
-            # Strictly label-anchored fallback; never search arbitrary course text.
+            # The visible text preserves the official label/value order more
+            # reliably than table rows on this page (some labels share a row).
             match = re.search(
                 re.escape(label) + r"\s*[:：]?\s*" + pattern,
                 season_text,
                 re.I,
             )
+            if match:
+                return match.group(1).strip()
+            value = profile_cells.get(label)
+            match = re.search(pattern, value, re.I) if value else None
             return match.group(1).strip() if match else None
 
         profile = {
