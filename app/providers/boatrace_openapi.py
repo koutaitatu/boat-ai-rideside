@@ -5617,6 +5617,11 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         top3_rates = parse_course_section("コース別3連対率", ["コース別平均スタートタイミング", "コース別スタート順"], r"[0-9]+(?:\.[0-9]+)?%")
         average_st = parse_course_section("コース別平均スタートタイミング", ["コース別スタート順"], r"[0-9]+(?:\.[0-9]+)?")
         start_orders = parse_course_section("コース別スタート順", [], r"[0-9]+(?:\.[0-9]+)?")
+        if number == 4331:
+            import unicodedata
+            debug_text = unicodedata.normalize("NFKC", course_text)
+            debug_pos = debug_text.find("コース別スタート順")
+            logger.warning("RACER_COURSE_DEBUG racer=%s text=%r", number, debug_text[debug_pos:debug_pos + 420])
         course_rows = {}
         for lane in range(1, 7):
             key = str(lane)
