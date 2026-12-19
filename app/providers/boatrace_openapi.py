@@ -2210,7 +2210,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         """Persist one independently generated model forecast for fair same-race comparison."""
         if not self._db_available or model_key not in ("new_ai", "legacy_ai", "rideside"):
             return False
-        if not re.fullmatch(r"\\d{8}", str(race_date)) or not str(venue_code).isdigit() or int(race_no) not in range(1, 13):
+        if not re.fullmatch(r"\d{8}", str(race_date)) or not str(venue_code).isdigit() or int(race_no) not in range(1, 13):
             return False
         if not isinstance(heads, list) or not isinstance(ranking, list) or not isinstance(tickets, list):
             return False
@@ -2250,7 +2250,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             params = []
             where = ""
             if race_date:
-                if not re.fullmatch(r"\\d{8}", str(race_date)):
+                if not re.fullmatch(r"\d{8}", str(race_date)):
                     return {**empty, "error": "invalid_date"}
                 where = " AND p.race_date=?"
                 params.append(str(race_date))
@@ -3617,7 +3617,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             return {"fetched": 0, "evaluated": 0, "source": "BOATERS", "error": "database_unavailable"}
         max_refresh = max(1, min(int(limit), 200))
         if race_date is not None:
-            if not re.fullmatch(r"\\d{8}", str(race_date)):
+            if not re.fullmatch(r"\d{8}", str(race_date)):
                 raise ValueError("日付はYYYYMMDD形式で指定してください。")
             datetime.strptime(str(race_date), "%Y%m%d")
         query = """
