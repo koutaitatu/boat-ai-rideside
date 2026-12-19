@@ -6931,4 +6931,37 @@ body.kr-race-active #krestivaRaceHub .kr-reference-showall{display:block!importa
 body.kr-race-active #krestivaRaceHub .kr-race-detail-card{margin-top:14px!important;width:100%!important}
 body.kr-race-active .krx-bottom{display:grid!important;position:fixed!important;left:0!important;right:0!important;bottom:0!important;z-index:9999!important}
 
+
+/* Hard override: force the actual venue grid to one full-width column on iPhone */
+@media(max-width:600px){
+ #krestivaRaceHub #krRaceVenueGrid,
+ #krestivaRaceHub #krRaceVenueGrid.kr-race-venue-grid,
+ #krRaceVenueGrid.kr-race-venue-grid{
+  display:grid!important;
+  grid-template-columns:minmax(0,1fr)!important;
+  grid-auto-flow:row!important;
+  width:100%!important;
+  min-width:0!important;
+  gap:9px!important;
+ }
+ #krestivaRaceHub #krRaceVenueGrid>.kr-race-venue,
+ #krRaceVenueGrid>.kr-race-venue{
+  display:grid!important;
+  float:none!important;
+  width:100%!important;
+  max-width:100%!important;
+  min-width:0!important;
+  box-sizing:border-box!important;
+  grid-template-columns:minmax(0,1fr) auto auto!important;
+  grid-template-areas:"name mode deadline" "race countdown countdown"!important;
+  grid-template-rows:auto auto!important;
+  overflow:hidden!important;
+ }
+ #krestivaRaceHub #krRaceVenueGrid>.kr-race-venue .kr-v-name{grid-area:name!important;min-width:0!important;font-size:19px!important}
+ #krestivaRaceHub #krRaceVenueGrid>.kr-race-venue .kr-v-mode{grid-area:mode!important}
+ #krestivaRaceHub #krRaceVenueGrid>.kr-race-venue .kr-v-detail{grid-area:deadline!important}
+ #krestivaRaceHub #krRaceVenueGrid>.kr-race-venue .kr-iphone-race-meta{grid-area:race!important}
+ #krestivaRaceHub #krRaceVenueGrid>.kr-race-venue .kr-iphone-countdown{grid-area:countdown!important;justify-self:end!important}
+}
+
 </style>
