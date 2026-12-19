@@ -5217,7 +5217,7 @@ function toggleCourseShadowScreenshotMode(){
   }catch(error){console.error('URL handoff bootstrap failed',error);}
 })();
 </script>
-<script src="/static/app-core.js?v=90"></script><script>
+<script src="/static/app-core.js?v=91"></script><script>
 (function(){
  let completedKey='';
  let activeKey='';
@@ -7515,18 +7515,39 @@ body .wrap .krx-bottom button.active{color:#4ce0ef!important}
 @media(max-width:420px){#aiNightlyCompare .ai-night-tab{font-size:11px}}
 </style>
 <script id="ai-nightly-compare-script-v1">
-function selectAiNightlyModel(model){
+async function selectAiNightlyModel(model){
  const cfg={
-  new:['新AI｜コース情報モデル','新AIの予想順位・頭候補・買い目を、確定結果と照合する対象です。独立した保存件数が揃うまでは成績を未確定として扱います。','正式なモデル別成績：データ分離・照合準備中'],
-  legacy:['従来AI｜既存予想モデル','従来AIの保存済み予想を基準に比較します。新AIと同じレース・同じ結果が揃ったものだけを比較対象にします。','正式なモデル別成績：保存元の識別・照合準備中'],
-  ride:['RIDE SIDE｜現行方式','RIDE SIDE方式の頭候補精度、3連単的中率、点数・オッズ条件を別枠で評価します。','既存のRIDE SIDE照合集計は成績分析・検証画面で確認できます'],
-  compare:['3者比較｜同一レース限定','3モデルすべての予想と確定結果が揃ったレースだけで比較します。欠損モデルを推測で補わず、母数と対象期間を併記します。','3者同時比較：独立した予想保存が揃うまで未算出']
+  new:['新AI｜コース情報モデル','新AIの独立保存予想を確定結果と照合します。実データが揃うまでは未算出です。','新AI：独立保存データを確認中','new_ai'],
+  legacy:['従来AI｜既存予想モデル','従来AIの独立保存予想を基準に比較します。','従来AI：独立保存データを確認中','legacy_ai'],
+  ride:['RIDE SIDE｜現行方式','RIDE SIDE方式の頭候補・買い目を同一レースの確定結果で評価します。','RIDE SIDE：独立保存データを確認中','rideside'],
+  compare:['3者比較｜同一レース限定','3モデルすべての予想と確定結果が揃ったレースだけで比較します。','3者同時比較：同一レースの実データのみ集計','compare']
  };
  const v=cfg[model]||cfg.new;
  document.querySelectorAll('#aiNightlyTabs .ai-night-tab').forEach(b=>{const active=b.dataset.model===model;b.classList.toggle('active',active);b.setAttribute('aria-selected',String(active))});
  const title=document.getElementById('aiNightlyModelTitle'),desc=document.getElementById('aiNightlyModelDescription'),metrics=document.getElementById('aiNightlyModelMetrics');
- if(title)title.textContent=v[0];if(desc)desc.textContent=v[1];if(metrics)metrics.textContent=v[2];
+ if(title)title.textContent=v[0];if(desc)desc.textContent=v[1];if(metrics)metrics.textContent='集計データを読み込み中…';
+ const cards=document.querySelectorAll('#aiNightlyModelPanel .ai-night-kpis>div strong');
+ try{
+  const response=await fetch('/api/verification/model-comparison?limit=2000',{cache:'no-store'});
+  if(!response.ok)throw new Error('API '+response.status);
+  const data=await response.json();
+  const same=Number(data.same_race_count||0);
+  if(model==='compare'){
+   if(cards.length===4){cards[0].textContent=String(same);cards[1].textContent='—';cards[2].textContent='—';cards[3].textContent='—';}
+   if(metrics)metrics.textContent='3モデル同時に予想・結果が揃ったレース：'+same+'件（同一レース限定）';
+  }else{
+   const st=(data.models||{})[v[3]]||{},n=Number(st.evaluated||0);
+   if(cards.length===4){cards[0].textContent=String(n);cards[1].textContent=st.head_candidate_hit_rate==null?'—':st.head_candidate_hit_rate+'%';cards[2].textContent=st.ticket_hit_rate==null?'—':st.ticket_hit_rate+'%';cards[3].textContent='—';}
+   if(metrics)metrics.textContent='保存済み '+Number(st.saved||0)+'件 ／ 結果照合 '+n+'件。回収率は買い目別の払戻・購入条件の整備後に表示します。';
+  }
+  const status=document.getElementById('aiNightlyCompareStatus');
+  if(status)status.textContent=data.available?'独立モデル保存APIに接続済み。夜間自動実行は別途スケジュール設定が必要です。':'データベース未接続のため、成績は未算出です。';
+ }catch(error){
+  if(metrics)metrics.textContent='集計APIに接続できませんでした。再読み込みしてください。';
+  if(cards.length===4)cards.forEach(x=>x.textContent='—');
+ }
 }
+
 </script>
 
 
