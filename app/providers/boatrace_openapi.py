@@ -8201,8 +8201,13 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 venue_status = "結果待ち"
             else:
                 venue_status = "開催状況確認中"
+            title_text = str(title or "")
+            explicit_night = any(token in title_text.lower() for token in ("ナイター", "night"))
+            is_night = explicit_night or bool(deadline_time and deadline_time.hour >= 18)
             venues[str(venue_no)] = {
                 "status": venue_status,
+                "is_night": is_night,
+                "session_type": "night" if is_night else "day",
                 "race_count": len(race_items),
                 "result_count": result_count,
                 "day": str(day_label) if day_label else "",
