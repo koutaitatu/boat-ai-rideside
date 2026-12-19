@@ -8831,22 +8831,45 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         def pick(pattern, source=combined):
             match = re.search(pattern, source, re.I)
             return match.group(1).strip() if match else None
-        heading = texts["course"]["heading"]
-        heading_match = re.search(r"([一-龥ぁ-んァ-ンー]+\s+[一-龥ぁ-んァ-ンー]+)\s*（コース別成績）", heading)
+        # The season page contains the canonical racer name and basic profile.
+        # Do not fall back to broad matches on the course page: course tables can
+        # contain unrelated numeric values (which previously produced 57kg).
+        season_heading = texts["season"]["heading"]
+        heading_match = re.search(
+            r"([一-龥ぁ-んァ-ンー]+\s+[一-龥ぁ-んァ-ンー]+)\s*（期別成績）",
+            season_heading,
+        )
         racer_name = heading_match.group(1).strip() if heading_match else None
         if not racer_name:
-            name_marker = "（コース別成績）"
-            name_prefix = course_text.split(name_marker, 1)[0] if name_marker in course_text else ""
-            name_tokens = [token.lstrip("#").strip() for token in name_prefix.split() if token.strip("#")]
-            racer_name = " ".join(name_tokens[-2:]) if len(name_tokens) >= 2 else (name_tokens[-1] if name_tokens else None)
+            name_match = re.search(
+                r"([一-龥ぁ-んァ-ンー]+\s+[一-龥ぁ-んァ-ンー]+)\s*（期別成績）",
+                season_text,
+            )
+            racer_name = name_match.group(1).strip() if name_match else None
+
+        # Read each label and its adjacent value from season-page table rows.
+        # Keep a text fallback, but scope it strictly to the season page.
         profile_cells = {}
-        for row in texts["course"]["rows"]:
-            if len(row) >= 2:
-                profile_cells[re.sub(r"\s+", "", row[0])] = " ".join(row[1:])
+        for row in texts["season"]["rows"]:
+            cells = [re.sub(r"\s+", "", str(cell or "")) for cell in row]
+            for index, cell in enumerate(cells[:-1]):
+                label = re.sub(r"\s+", "", cell)
+                if label in {"生年月日", "身長", "体重", "血液型", "支部", "出身地", "登録期", "級別"}:
+                    profile_cells[label] = " ".join(row[index + 1:])
+
         def profile_value(label, pattern):
             value = profile_cells.get(label)
             match = re.search(pattern, value, re.I) if value else None
-            return match.group(1).strip() if match else pick(pattern, source=course_text)
+            if match:
+                return match.group(1).strip()
+            # Strictly label-anchored fallback; never search arbitrary course text.
+            match = re.search(
+                re.escape(label) + r"\s*[:：]?\s*" + pattern,
+                season_text,
+                re.I,
+            )
+            return match.group(1).strip() if match else None
+
         profile = {
             "racer_number": number,
             "name": racer_name,
