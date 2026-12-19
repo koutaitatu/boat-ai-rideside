@@ -8806,25 +8806,24 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                         charset_match.group(1) if charset_match else
                         meta_match.group(1).decode("ascii", "ignore") if meta_match else None
                     )
-                    # Choose the decode that preserves natural Japanese text.
-                    from charset_normalizer import from_bytes
-                    candidates = []
-                    for encoding in [declared, "utf-8", "cp932", "shift_jis", "euc_jp"]:
-                        if not encoding:
-                            continue
-                        try:
-                            candidates.append((encoding, response.content.decode(encoding)))
-                        except (LookupError, UnicodeDecodeError):
-                            pass
-                    detected = from_bytes(response.content).best()
-                    if detected is not None:
-                        candidates.append((detected.encoding, str(detected)))
-                    def japanese_quality(value):
-                        kana = sum(1 for ch in value if '\u3040' <= ch <= '\u30ff')
-                        kanji = sum(1 for ch in value if '\u4e00' <= ch <= '\u9fff')
-                        halfwidth = sum(1 for ch in value if '\uff61' <= ch <= '\uff9f')
-                        return kana * 4 + kanji - halfwidth * 5 - value.count('\ufffd') * 30
-                    page_text = max(candidates, key=lambda item: japanese_quality(item[1]))[1] if candidates else response.content.decode("utf-8", errors="replace")
+                    # BOAT RACE official pages are UTF-8. Prefer strict UTF-8;
+                    # heuristic charset scoring can mistake mojibake for valid Japanese.
+                    try:
+                        page_text = response.content.decode("utf-8-sig")
+                    except UnicodeDecodeError:
+                        encodings = []
+                        if declared:
+                            encodings.append(declared)
+                        encodings.extend(["cp932", "shift_jis", "euc_jp"])
+                        page_text = None
+                        for encoding in encodings:
+                            try:
+                                page_text = response.content.decode(encoding)
+                                break
+                            except (LookupError, UnicodeDecodeError):
+                                continue
+                        if page_text is None:
+                            page_text = response.content.decode("utf-8", errors="replace")
                     parser.feed(page_text)
                     texts[key] = {"text": parser.text(), "heading": parser.headings(), "rows": parser.rows}
         season_text, course_text = texts["season"]["text"], texts["course"]["text"]
