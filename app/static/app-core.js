@@ -97,7 +97,7 @@ if(venueStatusSavedDate&&venueStatusSavedDate!==selectedRaceDate()){
 }
 let venueFilter='active';
 function venueInfo(code){return venueStatusData[String(code)]||null}
-function venueIsActive(info){return !!info && String(info.status||'').trim()!=='終了'}
+function venueIsActive(info){return !!info && String(info.status||'').trim()==='開催中'}
 function setVenueFilter(filter){
   venueFilter=filter;
   document.querySelectorAll('[data-venue-filter]').forEach(button=>button.classList.toggle('active',button.dataset.venueFilter===filter));
