@@ -302,7 +302,7 @@ async function loadKrestivaVenueDetail(){
  if(gradeNode)gradeNode.textContent=info?.grade||'公式情報待ち';
  if(waterNode)waterNode.textContent=info?.status||'開催状況確認中';
  if(windNode)windNode.textContent=info?.current_deadline?'次の締切 '+info.current_deadline:'締切情報は未取得';
- if(rows)rows.innerHTML='<tr><td colspan="5">レース一覧を読み込んでいます…</td></tr>';
+ if(rows)rows.innerHTML='<tr><td colspan="6">レース一覧を読み込んでいます…</td></tr>';
  const cacheKey=venue+':'+date;
  try{
   let data=krestivaVenueDetailCache[cacheKey];
@@ -318,7 +318,7 @@ async function loadKrestivaVenueDetail(){
   const aiCount=document.getElementById('krRaceAiCount');
   if(aiCount)aiCount.textContent='取得中…';
   if(!races.length){
-   if(rows)rows.innerHTML='<tr><td colspan="5">この日付の出走表はまだ公開されていません。</td></tr>';
+   if(rows)rows.innerHTML='<tr><td colspan="6">この日付の出走表はまだ公開されていません。</td></tr>';
    if(status)status.textContent=data.warning||'この競艇場の出走表は公開待ちです。';
    if(aiCount)aiCount.textContent='0R';
    return;
@@ -333,11 +333,12 @@ async function loadKrestivaVenueDetail(){
    const timeMatch=rawClose.match(/(?:T|^|\s)(\d{1,2}:\d{2})/);
    const deadline=timeMatch?timeMatch[1].padStart(5,'0'):'—';
    const statusLabel=r.has_result?'結果確定':(r.status||'開催状況確認中');
-   const cells=[raceNo+'R',deadline,'—','—',statusLabel];
+   const cells=[raceNo+'R',deadline,'—','—',statusLabel,'未検証'];
    cells.forEach((value,index)=>{
     const td=document.createElement('td');
     if(index===2){const badge=document.createElement('span');badge.className='ai-grade ai-pending';badge.textContent='未';td.append(badge)}
     else if(index===3){const span=document.createElement('span');span.className='interest';span.textContent='—';td.append(span)}
+    else if(index===5){const badge=document.createElement('span');badge.className='kr-odds-verdict kr-odds-unchecked';badge.textContent='未検証';td.append(badge)}
     else td.textContent=String(value);
     tr.append(td);
    });
@@ -356,10 +357,28 @@ async function loadKrestivaVenueDetail(){
    const savedStatus=await statusResponse.json();
    const savedByRace=new Map((Array.isArray(savedStatus.saved_races)?savedStatus.saved_races:[]).map(item=>[Number(item.race_no),item]));
    const evaluatedRaces=new Set(Array.isArray(savedStatus.evaluated_races)?savedStatus.evaluated_races.map(Number):[]);
+   // Read isolated Apify audit verdicts; this endpoint never changes live odds or bankroll data.
+   const apifyAuditResponse=await fetch('/api/odds/apify-audit/daily?date='+encodeURIComponent(date),{cache:'no-store'});
+   const apifyAuditData=apifyAuditResponse.ok?await apifyAuditResponse.json():{items:[]};
+   const apifyAuditByRace=new Map((Array.isArray(apifyAuditData.items)?apifyAuditData.items:[])
+    .filter(item=>Number(item.venue)===Number(venue))
+    .map(item=>[Number(item.race_no),item]));
    sorted.forEach(race=>{
     const raceNo=Number(race.race_no)||1;
     const saved=savedByRace.get(raceNo);
     const row=rowByRace.get(raceNo);
+    const apifyAudit=apifyAuditByRace.get(raceNo);
+    if(row&&apifyAudit){
+     const verdictCell=row.children[5],verdict=verdictCell?.querySelector('.kr-odds-verdict');
+     const combined=Number(apifyAudit.combined_odds);
+     const verdictStatus=apifyAudit.combined_odds_status|| (Number.isFinite(combined)&&combined>0?(combined<1?'below_1_no_bet':'review_required'):'not_calculated');
+     if(verdict){
+      if(verdictStatus==='below_1_no_bet'){verdict.textContent='見送り '+combined.toFixed(2);verdict.className='kr-odds-verdict kr-odds-no-bet';}
+      else if(verdictStatus==='review_required'){verdict.textContent='要確認 '+(Number.isFinite(combined)?combined.toFixed(2):'');verdict.className='kr-odds-verdict kr-odds-review';}
+      else if(verdictStatus==='not_calculated'){verdict.textContent='未計算';verdict.className='kr-odds-verdict kr-odds-review';}
+      else {verdict.textContent='未検証';}
+     }
+    }
     if(saved){
      received++;
      if(row){
@@ -384,11 +403,16 @@ async function loadKrestivaVenueDetail(){
    if(status)status.textContent=name+'：出走表 '+sorted.length+'R／保存済みAI予想 '+received+'R／結果照合済み '+evaluatedRaces.size+'R。競艇の保存データを直接照合しています。';
   }catch(error){
   if(venue!==String(document.getElementById('venue')?.value||''))return;
-  if(rows)rows.innerHTML='<tr><td colspan="5">レース一覧を取得できません：'+String(error.message||error)+'</td></tr>';
+  if(rows)rows.innerHTML='<tr><td colspan="6">レース一覧を取得できません：'+String(error.message||error)+'</td></tr>';
   if(status)status.textContent='最新情報の取得に失敗しました。更新ボタンで再試行できます。';
  }
 }
 
+if(!document.getElementById('krOddsVerdictStyles')){
+ const style=document.createElement('style');style.id='krOddsVerdictStyles';
+ style.textContent='.kr-odds-verdict{display:inline-block;padding:5px 7px;border-radius:8px;font-size:10px;font-weight:800;white-space:nowrap}.kr-odds-unchecked{background:#26384b;color:#c6d5e4}.kr-odds-no-bet{background:#54272b;color:#ffc3c7}.kr-odds-review{background:#51421f;color:#ffe0a3}';
+ document.head.appendChild(style);
+}
 function bindVenuePickerInteractions(){
  const modal=document.getElementById('venueModal');
  if(!modal||modal.dataset.interactionsBound==='1')return;
