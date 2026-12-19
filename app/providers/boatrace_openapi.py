@@ -6777,8 +6777,8 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     "date": race_date, "error": f"{type(exc).__name__}: {str(exc)[:160]}"}
 
 
-    async def refresh_boaters_results(self, limit: int = 50, race_date: str | None = None):
-        """Fetch saved prediction results from BOATERS and evaluate available races."""
+    async def refresh_boaters_results(self, limit: int = 50, race_date: str | None = None, free_only: bool = False):
+        """Refresh saved prediction results from the public feed; optionally disable BOATERS fallback."""
         if not self._db_available:
             return {"fetched": 0, "evaluated": 0, "source": "BOATERS", "error": "database_unavailable"}
         max_refresh = max(1, min(int(limit), 200))
@@ -6837,7 +6837,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     date_text = str(race_date)
                     if date_text > today:
                         continue
-                    if date_text == today:
+                    if date_text == today and not free_only:
                         if date_text not in progress_cache:
                             try:
                                 progress_cache[date_text] = await self._load_official_race_progress(date_text)
@@ -6886,6 +6886,11 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                             evaluated += 1
                             diagnostics["evaluated"] = evaluated
                             self._boaters_result_refresh_status.update({"fetched": fetched, "evaluated": evaluated})
+                        continue
+                    if free_only:
+                        attempted += 1
+                        diagnostics["attempted"] = attempted
+                        # Keep missing public-feed results pending; never scrape BOATERS in free mode.
                         continue
                     attempted += 1
                     diagnostics["attempted"] = attempted
@@ -6944,7 +6949,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     errors.append(detail)
                     if len(http_error_samples) < 20:
                         http_error_samples.append(detail)
-        result = {"fetched": fetched, "evaluated": evaluated, "source": "BOATERS",
+        result = {"fetched": fetched, "evaluated": evaluated, "source": "Boatrace Open API" if free_only else "BOATERS + public feed",
                   "diagnostics": diagnostics, "errors": errors[:10], "parse_samples": error_samples,
                   "not_published_samples": not_published_samples,
                   "in_progress_samples": in_progress_samples,
