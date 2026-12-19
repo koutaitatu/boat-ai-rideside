@@ -1316,7 +1316,7 @@ async def _fetch_apify_full_trifecta_odds(race_date: str, venue_no: int, race_no
     """Fetch and strictly validate one full 120-combination market from the configured Apify Actor."""
     api_token = os.getenv("APIFY_API_TOKEN", "").strip()
     # Canonical Actor ID for the configured Japan Boat Racing Data actor.
-    actor_id = os.getenv("APIFY_ACTOR_ID", "jpopendata~japan-boatrace").strip() or "jpopendata~japan-boatrace" or "jpopendata~japan-boatrace"
+    actor_id = os.getenv("APIFY_ACTOR_ID", "jpopendata~japan-boatrace").strip() or "jpopendata~japan-boatrace"
     actor_input = {
         "mode": "odds",
         "date": f"{race_date[:4]}-{race_date[4:6]}-{race_date[6:]}",
@@ -3508,7 +3508,7 @@ async def _execute_scheduled_apify_ai_audit(race_date: str, venue: int, race_no:
     api_token = os.getenv("APIFY_API_TOKEN", "").strip()
     if not api_token:
         raise RuntimeError("RenderのAPIFY_API_TOKENが未設定です")
-    actor_id = os.getenv("APIFY_ACTOR_ID", "jpopendata~japan-boatrace").strip()
+    actor_id = os.getenv("APIFY_ACTOR_ID", "jpopendata~japan-boatrace").strip() or "jpopendata~japan-boatrace"
     actor_input = {
         "mode": "odds", "date": f"{race_date[:4]}-{race_date[4:6]}-{race_date[6:8]}",
         "stadium": f"{venue:02d}", "raceNo": race_no, "maxItems": 1, "maxApiRequests": 5,
@@ -4654,7 +4654,7 @@ async def import_apify_odds(request: Request):
     except ValueError as exc:
         raise HTTPException(status_code=422, detail="日付が正しくありません。") from exc
 
-    actor_id = os.getenv("APIFY_ACTOR_ID", "jpopendata~japan-boatrace").strip()
+    actor_id = os.getenv("APIFY_ACTOR_ID", "jpopendata~japan-boatrace").strip() or "jpopendata~japan-boatrace"
     actor_input = {
         "mode": "odds",
         "date": f"{race_date[:4]}-{race_date[4:6]}-{race_date[6:]}",
