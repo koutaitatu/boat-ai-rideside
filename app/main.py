@@ -4521,7 +4521,7 @@ async def auto_preview_apify_odds(request: Request):
 
 
 @app.get("/api/odds/apify-audit/coverage")
-def get_apify_audit_coverage(date: str = Query(default=None, pattern=r"^\\d{8}$")):
+def get_apify_audit_coverage(date: str = Query(default=None, pattern=r"^\d{8}$")):
     """Read-only 24-venue / 12-race audit coverage; never starts Apify runs."""
     race_date = date or datetime.now(ZoneInfo("Asia/Tokyo")).strftime("%Y%m%d")
     try:
