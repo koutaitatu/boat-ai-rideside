@@ -338,7 +338,7 @@ function updateKrestivaCountdowns(){
   node.classList.toggle('is-urgent',diff>60*1000&&diff<=5*60*1000);
   node.classList.toggle('is-warning',diff>5*60*1000&&diff<=10*60*1000);
   node.textContent=hours>0?'あと'+hours+'時間'+String(minutes).padStart(2,'0')+'分':minutes>0?'あと'+minutes+'分'+String(seconds).padStart(2,'0')+'秒':'あと'+seconds+'秒';
-}
+ });
 }
 if(!krestivaCountdownTimer)krestivaCountdownTimer=setInterval(updateKrestivaCountdowns,1000);
 async function loadKrestivaVenueDetail(){
