@@ -5034,7 +5034,7 @@ function toggleCourseShadowScreenshotMode(){
   }catch(error){console.error('URL handoff bootstrap failed',error);}
 })();
 </script>
-<script src="/static/app-core.js?v=84"></script><script>
+<script src="/static/app-core.js?v=85"></script><script>
 (function(){
  let completedKey='';
  let activeKey='';
@@ -8903,6 +8903,44 @@ body .wrap .head-evidence .result-status.bad *{
   color:#8f1722!important;
   -webkit-text-fill-color:#8f1722!important;
   opacity:1!important;
+  text-shadow:none!important;
+}
+
+/* v85: readable RIDE SIDE priority ranking cards and audit disclosure */
+body .wrap .head-evidence .priority-compact-row{
+  background:#f5f8fc!important;
+  border:1px solid #b9cadd!important;
+  color:#17304d!important;
+  opacity:1!important;
+  text-shadow:none!important;
+}
+body .wrap .head-evidence .priority-compact-row .priority-rank,
+body .wrap .head-evidence .priority-compact-row .priority-ticket,
+body .wrap .head-evidence .priority-compact-row .priority-score,
+body .wrap .head-evidence .priority-compact-row .priority-odds{
+  color:#17304d!important;
+  -webkit-text-fill-color:#17304d!important;
+  opacity:1!important;
+  text-shadow:none!important;
+}
+body .wrap .head-evidence .priority-compact-row .priority-ticket{
+  font-weight:950!important;
+}
+body .wrap .head-evidence .priority-compact-row .priority-score{
+  color:#425a76!important;
+  -webkit-text-fill-color:#425a76!important;
+  font-weight:800!important;
+}
+body .wrap .head-evidence .priority-compact-row .priority-odds{
+  color:#1456a0!important;
+  -webkit-text-fill-color:#1456a0!important;
+  font-weight:900!important;
+}
+body .wrap .head-evidence .result-audit summary{
+  color:#8fdcff!important;
+  -webkit-text-fill-color:#8fdcff!important;
+  opacity:1!important;
+  font-weight:900!important;
   text-shadow:none!important;
 }
 </style>
