@@ -1,0 +1,242 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#041326"><title>KRESTIVA AI | Dashboard Preview</title>
+<style>
+:root{color-scheme:dark;--bg:#041326;--panel:#081e36;--panel2:#0b2948;--line:#17496e;--blue:#087ff0;--cyan:#35d8ee;--teal:#23d9c4;--green:#28d99a;--gold:#ffdb55;--muted:#9db6cf;--white:#f5f9ff}
+*{box-sizing:border-box}html{background:var(--bg)}body{margin:0;color:var(--white);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:radial-gradient(ellipse at 50% -12%,#12416c 0,#061a30 38%,#041326 78%);padding-bottom:88px}
+.shell{max-width:1440px;margin:auto;padding:12px 14px 30px}.brand{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 8px 17px}.brandleft{display:flex;align-items:center;gap:13px;min-width:0}.boatlogo{font-size:48px;line-height:1;color:#26d9f4;filter:drop-shadow(0 0 12px #00bffb88)}.brand h1{font-size:clamp(22px,3.5vw,38px);font-weight:900;font-style:italic;letter-spacing:.02em;margin:0;white-space:nowrap}.brand h1 em{color:#32d9f3;font-style:italic}.brand small{display:block;color:#b6cce1;letter-spacing:.17em;font-size:clamp(9px,1.3vw,15px);margin-top:2px}.dualpill{border:1px solid #2877a1;border-radius:17px;padding:8px 15px;text-align:center;color:#42e0f4;font-size:clamp(10px,1.4vw,16px);white-space:nowrap;line-height:1.35}.dualpill span{display:block;color:#a9c8e2;font-size:.86em}
+.topnav{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));border:1px solid #1a537a;border-radius:18px;padding:5px;background:#06182ce8;margin-bottom:17px}.topnav button{min-width:0;border:0;border-right:1px solid #163c5c;background:transparent;color:#c1d2e4;padding:11px 3px 9px;font-weight:800;font-size:clamp(10px,1.55vw,18px);display:flex;flex-direction:column;align-items:center;gap:3px}.topnav button:last-child{border:0}.topnav .ico{font-size:clamp(18px,2.7vw,30px);line-height:1}.topnav button.active{background:linear-gradient(145deg,#0c8df8,#0754b9);border:1px solid #24bafa;border-radius:13px;color:white;box-shadow:0 0 18px #008cff77}
+.summary{display:grid;grid-template-columns:.82fr 1.18fr;gap:14px;margin-bottom:16px}.summarycard{background:linear-gradient(120deg,#0a2946,#081c33);border:1px solid #17466b;border-radius:17px;padding:15px 18px;min-width:0}.sumlabel{font-weight:800;font-size:clamp(12px,1.7vw,19px);display:flex;align-items:center;gap:9px}.sumvalue{font-size:clamp(20px,2.7vw,31px);font-weight:900;margin:6px 0 0 30px}.sumstats{display:flex;align-items:center;justify-content:space-around;gap:10px;margin-top:7px}.sumstats div{font-size:clamp(11px,1.55vw,18px);white-space:nowrap}.sumstats b{font-size:clamp(19px,2.5vw,29px);margin-left:12px}.green{color:var(--green)}.cyan{color:var(--cyan)}.gold{color:var(--gold)}.muted{color:var(--muted)}
+.panel{background:linear-gradient(145deg,#071d35f5,#061a30f5);border:1px solid #174b70;border-radius:19px;padding:15px;margin-bottom:15px;box-shadow:0 8px 25px #0003}.racebar{display:flex;align-items:center;gap:13px;flex-wrap:wrap;padding:1px 4px 13px}.tag{background:#087ce6;border-radius:10px;padding:10px 18px;font-size:clamp(12px,1.6vw,18px);font-weight:800;white-space:nowrap}.racebar h2{font-size:clamp(22px,3.5vw,38px);margin:0 4px;white-space:nowrap}.cutoff{border:1px solid #27709a;border-radius:13px;padding:8px 15px;color:#ffe58a;font-size:clamp(12px,1.6vw,18px);white-space:nowrap}.racecontrols{margin-left:auto;display:flex;align-items:center;border:1px solid #275879;border-radius:12px;overflow:hidden;background:#0a2947}.racecontrols button,.racecontrols select{background:transparent;color:#fff;border:0;padding:9px 13px;font-size:clamp(14px,2vw,23px);font-weight:800}.racecontrols select{background:#061a30}.subnav{display:grid;grid-template-columns:repeat(5,1fr);gap:0;border:1px solid #1c537a;border-radius:13px;overflow:hidden;margin-bottom:14px}.subnav button{background:#081d34;border:0;border-right:1px solid #1a3c59;color:#d2e1ef;padding:11px 3px;font-size:clamp(10px,1.55vw,18px);font-weight:800;white-space:nowrap}.subnav button:last-child{border:0}.subnav button.active{background:linear-gradient(135deg,#087df0,#0755b5);color:#fff;border-radius:10px;box-shadow:0 0 17px #007dff66}
+.analysisgrid{display:grid;grid-template-columns:1.12fr .98fr;gap:13px}.innercard{border:1px solid #1b4c70;border-radius:16px;background:linear-gradient(145deg,#0a2743,#071b31);padding:11px;min-width:0}.tablewrap{overflow-x:auto}.boats{width:100%;border-collapse:collapse;min-width:350px;font-size:clamp(10px,1.5vw,17px)}.boats th{font-size:.88em;color:#c4d6e8;background:#0b2037}.boats th,.boats td{padding:8px 5px;text-align:center;border-bottom:1px solid #173e5d}.boats td:nth-child(2){font-weight:800}.lane{display:inline-grid;place-items:center;width:clamp(23px,3.5vw,38px);height:clamp(23px,3.5vw,38px);border-radius:6px;font-weight:900;color:#111;font-size:1.1em}.l1{background:#fff}.l2{background:#242a31;color:#fff}.l3{background:#ed4038;color:#fff}.l4{background:#1688f2;color:#fff}.l5{background:#f5dc35}.l6{background:#18b96a;color:#fff}
+.cardtitle{font-size:clamp(14px,1.9vw,21px);font-weight:900;margin:0 0 10px;display:flex;align-items:center;gap:8px}.prob{margin:10px 0}.probline{display:grid;grid-template-columns:80px 1fr 55px;align-items:center;gap:8px;font-weight:800;font-size:clamp(11px,1.6vw,18px)}.track{height:10px;border-radius:99px;background:#163a59;overflow:hidden}.fill{height:100%;border-radius:99px;background:linear-gradient(90deg,#078af0,#2dd5ef)}.fill.g{background:linear-gradient(90deg,#0ac88d,#31e3aa)}.fill.y{background:linear-gradient(90deg,#e6a323,#ffe05d)}.fill.p{background:linear-gradient(90deg,#7953ed,#bd83ff)}.forecast{border-top:1px solid #1b4566;margin-top:12px;padding-top:12px}.forecastbox{background:#081d33;border:1px solid #174568;border-radius:12px;padding:11px;font-size:clamp(11px,1.5vw,16px);line-height:1.65}.forecastbox strong{color:var(--green);font-size:1.2em}
+.dualheading{font-size:clamp(16px,2.2vw,25px);font-weight:900;margin:0 0 12px;display:flex;align-items:center;gap:10px}.engines{display:grid;grid-template-columns:1fr 1fr;gap:15px}.engine{background:linear-gradient(145deg,#09294b,#071a30);border:1.5px solid #087be6;border-radius:17px;padding:12px;box-shadow:inset 0 0 18px #078bff16;min-width:0}.engine.new{border-color:#25d9c5;box-shadow:inset 0 0 20px #16e0c516,0 0 10px #18d4c522}.engine h3{font-size:clamp(15px,2.3vw,25px);margin:0 0 9px;white-space:nowrap}.engine h3 small{font-size:.65em;color:#b9d2e7}.enginebody{display:grid;grid-template-columns:1fr minmax(80px,.48fr);gap:8px}.pickrows{display:grid;gap:5px}.pickrow{display:flex;align-items:center;justify-content:space-between;background:#061b31;border-radius:8px;padding:6px 9px;font-size:clamp(11px,1.6vw,18px);font-weight:800}.pickrow b{font-size:1.28em;letter-spacing:.04em}.confidence{border:1px solid #1678bd;border-radius:12px;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;padding:5px;font-size:clamp(10px,1.35vw,15px)}.new .confidence{border-color:#19b9a9}.confidence strong{font-size:clamp(23px,3.4vw,38px);color:#61c9ff}.new .confidence strong{color:#4be8ce}.master{margin-top:14px;border:1.5px solid #d5b941;border-radius:15px;background:linear-gradient(100deg,#242414,#101d2b 65%,#342c12);padding:10px 13px;display:grid;grid-template-columns:1.35fr auto 1fr .8fr;gap:10px;align-items:center;box-shadow:0 0 14px #f4c83b28}.masterlabel{font-weight:900;color:#ffe36d;font-size:clamp(12px,1.8vw,20px)}.recommend{background:#f4d94e;color:#211b05;border-radius:30px;padding:7px 12px;font-weight:900;font-size:clamp(11px,1.5vw,17px);text-align:center}.masterpick{text-align:center;font-size:clamp(23px,3.8vw,43px);font-weight:1000;white-space:nowrap}.masterroi{text-align:center;color:#ffe57d;font-size:clamp(10px,1.3vw,15px)}.masterroi b{display:block;font-size:clamp(19px,2.8vw,31px)}
+.page{display:none}.page.active{display:block}.placeholder{padding:22px;border:1px dashed #315b7c;border-radius:12px;text-align:center;color:#9bb6d0;line-height:1.8}.bottom{display:none;position:fixed;z-index:20;bottom:0;left:0;right:0;background:#041326f5;border-top:1px solid #17496e;padding:7px 2px calc(7px + env(safe-area-inset-bottom));grid-template-columns:repeat(6,1fr)}.bottom button{border:0;background:transparent;color:#b5c8dc;font-size:clamp(9px,1.3vw,13px);font-weight:800;display:flex;flex-direction:column;align-items:center;gap:3px;padding:5px 1px}.bottom .ico{font-size:22px}.bottom button.active{color:#41e1f3}
+@media(max-width:600px){.shell{padding:7px 7px 20px}.brand{padding:5px 3px 12px}.boatlogo{font-size:34px}.dualpill{padding:6px 8px}.topnav{margin-bottom:10px;padding:3px}.topnav button{padding:8px 1px 7px}.summary{gap:7px;margin-bottom:9px}.summarycard{padding:10px 9px;border-radius:13px}.sumvalue{margin-left:0;font-size:clamp(16px,4.4vw,23px)}.sumstats{gap:3px;flex-wrap:wrap;justify-content:space-between}.sumstats div{font-size:10px}.sumstats b{font-size:17px;margin-left:4px}.panel{padding:9px;margin-bottom:10px;border-radius:14px}.racebar{gap:7px;padding-bottom:9px}.tag{padding:7px 9px}.racebar h2{font-size:20px}.cutoff{padding:6px 8px;font-size:11px}.racecontrols{margin-left:auto}.racecontrols button,.racecontrols select{padding:6px 7px;font-size:14px}.subnav{margin-bottom:9px}.subnav button{padding:9px 1px;font-size:10px}.analysisgrid{gap:7px;grid-template-columns:1.06fr .94fr}.innercard{padding:7px;border-radius:12px}.boats{min-width:0;font-size:10px}.boats th,.boats td{padding:7px 2px}.boats th:nth-child(2),.boats td:nth-child(2){max-width:72px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.lane{width:22px;height:23px}.probline{grid-template-columns:48px 1fr 33px;gap:4px;font-size:10px}.track{height:8px}.cardtitle{font-size:12px;gap:4px}.forecastbox{padding:7px;font-size:10px}.engines{gap:7px}.engine{padding:8px;border-radius:13px}.engine h3{font-size:13px;white-space:normal;line-height:1.2}.enginebody{grid-template-columns:1fr;gap:6px}.pickrow{padding:5px 6px;font-size:10px}.pickrow b{font-size:15px}.confidence{min-height:50px;flex-direction:row;gap:7px}.confidence strong{font-size:21px}.master{grid-template-columns:1fr auto 1fr;gap:5px;padding:8px}.masterlabel{font-size:10px}.recommend{font-size:10px;padding:6px 8px}.masterpick{font-size:25px}.masterroi{grid-column:1/-1;text-align:right}.masterroi b{display:inline;font-size:16px;margin-left:6px}.bottom{display:grid}body{padding-bottom:85px}}
+@media(max-width:360px){.analysisgrid{grid-template-columns:1fr}.boats{font-size:11px}.boats th:nth-child(2),.boats td:nth-child(2){max-width:none}.probline{grid-template-columns:60px 1fr 38px}.racebar h2{font-size:18px}.topnav button{font-size:9px}}
+
+/* Reference-image alignment refinements */
+@media(max-width:600px){
+  .brandleft{gap:8px}.boatlogo{font-size:32px;min-width:32px}
+  .brand h1{font-size:clamp(19px,5.4vw,25px);letter-spacing:0}
+  .brand small{font-size:8px;letter-spacing:.12em}
+  .dualpill{font-size:9px;line-height:1.25}
+  .summary{grid-template-columns:.86fr 1.14fr}
+  .sumlabel{font-size:11px;gap:5px}
+  .sumstats{display:grid;grid-template-columns:1fr 1fr;align-items:center}
+  .sumstats div{font-size:10px}
+  .sumstats b{display:inline-block;font-size:17px;margin-left:4px}
+  .racebar{display:grid;grid-template-columns:auto 1fr auto;gap:7px}
+  .racebar h2{font-size:19px;white-space:nowrap}
+  .racebar .cutoff{grid-column:1/2;grid-row:2;padding:6px 7px}
+  .racecontrols{grid-column:2/4;grid-row:2;justify-self:end}
+  .tag{grid-column:1/2;grid-row:1}
+  .racebar h2{grid-column:2/4;grid-row:1}
+  .analysisgrid{grid-template-columns:minmax(0,1.08fr) minmax(0,.92fr);gap:6px}
+  .innercard{padding:6px;min-width:0}
+  .cardtitle{font-size:11px;line-height:1.25;margin-bottom:7px}
+  .boats{width:100%;min-width:0;table-layout:fixed;font-size:9px}
+  .boats th,.boats td{padding:7px 1px;overflow-wrap:anywhere}
+  .boats th:nth-child(1){width:17%}.boats th:nth-child(2){width:22%}
+  .boats th:nth-child(3){width:17%}.boats th:nth-child(4){width:27%}.boats th:nth-child(5){width:17%}
+  .boats td:nth-child(2){max-width:none;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+  .lane{width:21px;height:22px}
+  .probline{grid-template-columns:43px minmax(0,1fr) 31px;gap:3px;font-size:9px}
+  .prob{margin:12px 0}
+  .forecast{margin-top:9px;padding-top:9px}
+  .forecastbox{font-size:9px;line-height:1.55;overflow-wrap:anywhere}
+  .dualheading{font-size:15px}
+  .engines{gap:6px}
+  .engine{padding:7px}
+  .engine h3{font-size:12px}
+  .pickrow{font-size:9px}
+  .pickrow b{font-size:14px}
+  .confidence{font-size:9px}
+  .master{grid-template-columns:1fr auto 1fr;gap:4px}
+  .bottom{backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}
+}
+@media(max-width:370px){
+  .analysisgrid{grid-template-columns:1fr}
+  .boats{font-size:11px}
+  .probline{grid-template-columns:58px minmax(0,1fr) 38px;font-size:11px}
+  .forecastbox{font-size:11px}
+}
+
+
+/* Compact single-line race header and clear home-section rhythm */
+@media(max-width:600px){
+  .racebar{display:flex;flex-wrap:nowrap;align-items:center;gap:5px;min-width:0;padding:1px 0 10px}
+  .racebar .tag{flex:0 0 auto;padding:7px 8px;font-size:10px}
+  .racebar h2{flex:1 1 auto;min-width:0;font-size:clamp(14px,4vw,18px);margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .racebar .cutoff{flex:0 0 auto;padding:6px 6px;font-size:10px}
+  .racecontrols{flex:0 0 auto;margin-left:0}
+  .racecontrols button,.racecontrols select{padding:6px 5px;font-size:12px}
+  .subnav{margin-top:0}
+  .analysisgrid{align-items:stretch}
+  .innercard{height:100%}
+  .forecastbox{min-height:110px}
+  .panel:has(>.engines){margin-bottom:18px}
+  #page-home{padding-bottom:14px}
+}
+@media(max-width:390px){
+  .racebar{gap:4px}
+  .racebar .tag{font-size:9px;padding:6px}
+  .racebar h2{font-size:14px}
+  .racebar .cutoff{font-size:9px;padding:6px 4px}
+  .racecontrols button,.racecontrols select{padding:6px 3px;font-size:11px}
+}
+
+
+/* Reduce vertical height on phone so dual-engine comparison enters the first viewport */
+@media(max-width:600px){
+  .shell{padding-top:5px}
+  .brand{padding-top:3px;padding-bottom:8px}
+  .topnav{margin-bottom:7px}
+  .summary{margin-bottom:7px}
+  .summarycard{padding-top:8px;padding-bottom:8px}
+  .sumvalue{margin-top:3px}
+  .sumstats{margin-top:3px}
+  .panel{padding:7px;margin-bottom:7px}
+  .racebar{padding-bottom:7px}
+  .subnav{margin-bottom:7px}
+  .innercard{padding:5px}
+  .boats th,.boats td{padding-top:5px;padding-bottom:5px}
+  .prob{margin:8px 0}
+  .forecast{margin-top:7px;padding-top:7px}
+  .forecastbox{padding:7px;min-height:0}
+  #page-home>.panel:nth-of-type(2){margin-top:7px}
+  .dualheading{margin-bottom:8px}
+  .engines{gap:6px}
+  .engine{padding:7px}
+  .pickrows{gap:4px}
+  .pickrow{padding-top:4px;padding-bottom:4px}
+  .master{margin-top:8px;padding:7px}
+}
+
+</style></head>
+<body><div class="shell">
+<header class="brand"><div class="brandleft"><div class="boatlogo">🚤</div><div><h1>KRESTIVA <em>AI</em></h1><small>BOAT RACE INTELLIGENCE</small></div></div><div class="dualpill">DUAL AI SYSTEM<span>RIDE SIDE × NEW AI</span></div></header>
+<nav class="topnav" id="topnav">
+<button class="active" data-page="home"><span class="ico">⌂</span>ホーム</button><button data-page="race"><span class="ico">🚤</span>レース選択</button><button data-page="ai"><span class="ico">♧</span>AI予想</button><button data-page="odds"><span class="ico">▥</span>オッズ</button><button data-page="funds"><span class="ico">▤</span>資金配分</button><button data-page="analysis"><span class="ico">⌁</span>成績分析</button>
+</nav>
+<main>
+<section class="page active" id="page-home">
+<div class="summary">
+<div class="summarycard"><div class="sumlabel"><span class="cyan">♟</span>本日の開催</div><div class="sumvalue" id="meetingSummary">開催情報取得中</div></div>
+<div class="summarycard"><div class="sumlabel"><span class="cyan">▥</span>本日の成績（全体）</div><div class="sumstats"><div>的中率 <b>—</b></div><div>回収率 <b class="green">—</b></div></div></div>
+</div>
+<div class="panel">
+<div class="racebar"><span class="tag">レース分析</span><h2 id="raceTitle">開催場 — R</h2><span class="cutoff" id="cutoffText">締切 —:—</span><div class="racecontrols"><button aria-label="前のレース">‹</button><select id="raceSelect" aria-label="レース番号"><option value="">— R</option></select><button aria-label="次のレース">›</button></div></div>
+<div class="subnav"><button class="active" data-sub="overview">総合分析</button><button data-sub="ride">RIDE SIDE</button><button data-sub="new">NEW AI</button><button data-sub="compare">AI比較</button><button data-sub="data">データ詳細</button></div>
+<div class="analysisgrid">
+<div class="innercard"><h3 class="cardtitle">出走データ</h3><div class="tablewrap"><table class="boats"><thead><tr><th>艇</th><th>選手名</th><th>展示T</th><th>モーター<br>2連対率</th><th>評価</th></tr></thead><tbody id="boatRows">
+<tr><td><span class="lane l1">1</span></td><td>—</td><td>—</td><td>—</td><td>—</td></tr><tr><td><span class="lane l2">2</span></td><td>—</td><td>—</td><td>—</td><td>—</td></tr><tr><td><span class="lane l3">3</span></td><td>—</td><td>—</td><td>—</td><td>—</td></tr><tr><td><span class="lane l4">4</span></td><td>—</td><td>—</td><td>—</td><td>—</td></tr><tr><td><span class="lane l5">5</span></td><td>—</td><td>—</td><td>—</td><td>—</td></tr><tr><td><span class="lane l6">6</span></td><td>—</td><td>—</td><td>—</td><td>—</td></tr>
+</tbody></table></div></div>
+<div class="innercard"><h3 class="cardtitle">🚤 BOATERS 展開確率 <span class="muted">ⓘ</span></h3>
+<div class="prob"><div class="probline"><span>逃げ</span><div class="track"><div class="fill g" style="width:0%"></div></div><b>—%</b></div></div>
+<div class="prob"><div class="probline"><span>差し</span><div class="track"><div class="fill" style="width:0%"></div></div><b>—%</b></div></div>
+<div class="prob"><div class="probline"><span>まくり</span><div class="track"><div class="fill y" style="width:0%"></div></div><b>—%</b></div></div>
+<div class="prob"><div class="probline"><span>まくり差し</span><div class="track"><div class="fill p" style="width:0%"></div></div><b>—%</b></div></div>
+<div class="forecast"><h3 class="cardtitle">♧ AI展開予測（KRESTIVA）</h3><div class="forecastbox">本命展開：<strong>データ取得後に表示</strong><br>選手・展示・モーター・STを総合評価。<br>取得できない情報は推測で補いません。</div></div>
+</div></div>
+</div>
+<div class="panel"><h2 class="dualheading">⚖ AI予想（2エンジン比較）</h2>
+<div class="engines">
+<div class="engine"><h3>🚤 RIDE SIDE <small>（既存AI）</small></h3><div class="enginebody"><div class="pickrows"><div class="pickrow">👑 本命 <b>—</b></div><div class="pickrow">対抗 <b>—</b></div><div class="pickrow">穴 <b>—</b></div></div><div class="confidence">3連単<br>予測確率<strong>—%</strong></div></div></div>
+<div class="engine new"><h3>♧ NEW AI <small>（総合学習型）</small></h3><div class="enginebody"><div class="pickrows"><div class="pickrow">👑 本命 <b>—</b></div><div class="pickrow">対抗 <b>—</b></div><div class="pickrow">穴 <b>—</b></div></div><div class="confidence">3連単<br>予測確率<strong>—%</strong></div></div></div>
+</div>
+<div class="master"><div class="masterlabel">👑 KRESTIVA MASTER <small>（総合判断）</small></div><div class="recommend">推奨</div><div class="masterpick">— — —</div><div class="masterroi">期待回収率<b>—%</b></div></div>
+<p class="muted" style="font-size:10px;margin:9px 2px 0">※実データ・検証結果が揃うまで、予想・確率・期待回収率は表示しません。</p>
+</div>
+</section>
+<section class="page" id="page-race"><div class="panel"><h2 class="dualheading">レース選択</h2><div class="placeholder">全国24場・開催レース一覧を既存APIから接続して表示します。<br>場・日付・1R〜12Rの選択</div></div></section>
+<section class="page" id="page-ai"><div class="panel"><h2 class="dualheading">AI予想・2エンジン比較</h2><div class="engines"><div class="engine"><h3>RIDE SIDE（既存AI）</h3><div class="placeholder">既存AIの予想結果・根拠</div></div><div class="engine new"><h3>NEW AI（総合学習型）</h3><div class="placeholder">独立モデルの予想結果・根拠</div></div></div><div class="master" style="margin-top:14px"><div class="masterlabel">KRESTIVA MASTER</div><div class="recommend">検証中</div><div class="masterpick">— — —</div><div class="masterroi">期待回収率<b>—%</b></div></div></div></section>
+<section class="page" id="page-odds"><div class="panel"><h2 class="dualheading">オッズ一覧</h2><div class="placeholder">3連単120通りのオッズ<br>BOATERS / Apifyの取得元・更新時刻・欠損状況を表示<br>古いオッズや120点未取得時は警告</div></div></section>
+<section class="page" id="page-funds"><div class="panel"><h2 class="dualheading">資金配分</h2><div class="placeholder">買い目・投票金額・合計金額・予算チェック<br>最新オッズと120点取得確認ができた場合のみ配分を有効化</div></div></section>
+<section class="page" id="page-analysis"><div class="panel"><h2 class="dualheading">成績分析</h2><div class="placeholder">RIDE SIDE / NEW AI別に、的中率・回収率・収支・検証レース数を比較<br>競艇場別・展開別・展示順位別・期間別の成績を表示<br>確定結果だけを集計</div></div></section>
+</main></div>
+<div class="bottom" id="bottomnav"><button class="active" data-page="home"><span class="ico">⌂</span>ホーム</button><button data-page="race"><span class="ico">🚤</span>レース</button><button data-page="ai"><span class="ico">♧</span>AI予想</button><button data-page="odds"><span class="ico">▥</span>オッズ</button><button data-page="funds"><span class="ico">▤</span>資金配分</button><button data-page="analysis"><span class="ico">⌁</span>成績分析</button></div>
+<script>
+function showPage(name){document.querySelectorAll('.page').forEach(p=>p.classList.toggle('active',p.id==='page-'+name));document.querySelectorAll('[data-page]').forEach(b=>b.classList.toggle('active',b.dataset.page===name));window.scrollTo({top:0,behavior:'smooth'})}
+document.querySelectorAll('[data-page]').forEach(b=>b.addEventListener('click',()=>showPage(b.dataset.page)));
+document.querySelectorAll('[data-sub]').forEach(b=>b.addEventListener('click',()=>{document.querySelectorAll('[data-sub]').forEach(x=>x.classList.toggle('active',x===b));}));
+const VENUE_NAMES={1:"桐生",2:"戸田",3:"江戸川",4:"平和島",5:"多摩川",6:"浜名湖",7:"蒲郡",8:"常滑",9:"津",10:"三国",11:"びわこ",12:"住之江",13:"尼崎",14:"鳴門",15:"丸亀",16:"児島",17:"宮島",18:"徳山",19:"下関",20:"若松",21:"芦屋",22:"福岡",23:"唐津",24:"大村"};
+let selectedVenue=null, selectedRace=null, currentRaceData=null, currentDate=null;
+const $=id=>document.getElementById(id);
+async function api(path){const res=await fetch(path,{headers:{Accept:"application/json"}});if(!res.ok)throw new Error("API "+res.status);return res.json()}
+function setText(id,value){const el=$(id);if(el)el.textContent=value??"—"}
+function renderBoats(race){
+ const rows=$("boatRows");if(!rows)return;
+ rows.innerHTML=(race?.boats||[]).slice().sort((a,b)=>a.boat-b.boat).map(b=>{
+ const lane=Number(b.boat),name=b.racer||"—",ex=b.exhibition_time==null?"—":Number(b.exhibition_time).toFixed(2);
+ const motor=b.motor_top2_rate??b.motor_win_rate;
+ const motorText=motor==null||Number(motor)===0?"—":Number(motor).toFixed(1)+"%";
+ const grade=b.racer_grade||"—";
+ return '<tr><td><span class="lane l'+lane+'">'+lane+'</span></td><td>'+escapeHtml(name)+'</td><td>'+ex+'</td><td>'+motorText+'</td><td>'+escapeHtml(grade)+'</td></tr>';
+ }).join("");
+}
+function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
+function renderRaceOptions(races,preferred){
+ const sel=$("raceSelect");sel.innerHTML="";
+ (races||[]).forEach(r=>{const o=document.createElement("option");o.value=r.race_no;o.textContent=r.race_no+"R";sel.appendChild(o)});
+ if(preferred && [...sel.options].some(o=>Number(o.value)===Number(preferred)))sel.value=String(preferred);
+ else if(sel.options.length)sel.selectedIndex=0;
+ selectedRace=sel.value?Number(sel.value):null;
+}
+async function loadRace(){
+ if(!selectedVenue||!selectedRace)return;
+ try{
+  const bundle=await api("/api/live/"+selectedVenue+"/"+selectedRace+"?date="+currentDate);
+  currentRaceData=bundle.race;
+  const race=bundle.race;
+  setText("raceTitle",(VENUE_NAMES[selectedVenue]||"開催場")+" "+selectedRace+"R");
+  const deadline=bundle.closed_at||"—:—";setText("cutoffText","締切 "+String(deadline).slice(-5));
+  renderBoats(race);
+  await loadRank(race);
+  await loadBoaters();
+ }catch(e){setText("raceTitle",(VENUE_NAMES[selectedVenue]||"開催場")+" "+selectedRace+"R");}
+}
+async function loadRank(race){
+ try{
+  const result=await fetch("/api/rank?count=3",{method:"POST",headers:{"Content-Type":"application/json","Accept":"application/json"},body:JSON.stringify(race)}).then(r=>{if(!r.ok)throw new Error("rank "+r.status);return r.json()});
+  const heads=result.recommended_heads||[];
+  const note=result.note||"";
+  const box=document.querySelector(".forecastbox");
+  if(box){box.innerHTML="暫定総合順位：<strong>"+(heads.length?heads.join("・")+"号艇":"判定保留")+"</strong><br>"+escapeHtml(note)+"<br>入力データ："+(result.data_coverage?.exhibition??0)+"/6艇 展示";}
+ }catch(e){const box=document.querySelector(".forecastbox");if(box)box.textContent="AI順位はデータ不足または取得エラーのため未表示です。"}
+}
+async function loadBoaters(){
+ try{
+  const d=await api("/api/boaters-ai/"+selectedVenue+"/"+selectedRace+"?race_date="+currentDate);
+  const events=d.events||d.probabilities||[];
+  const wanted=[["逃げ","escape"],["差し","sashi"],["まくり","makuri"],["まくり差し","makuri_sashi"]];
+  const norm=s=>String(s||"").replace(/\s/g,"");
+  wanted.forEach(([label,key],i)=>{
+   const found=events.find(x=>norm(x.method||x.name||x.label).includes(label));
+   const value=found?.probability??found?.rate??null;
+   const line=document.querySelectorAll(".probline")[i];
+   if(line&&value!=null){line.querySelector("b").textContent=Number(value).toFixed(0)+"%";line.querySelector(".fill").style.width=Math.max(0,Math.min(100,Number(value)))+"%"}
+  });
+ }catch(e){}
+}
+async function initHome(){
+ try{
+  const venuesData=await api("/api/venues/today");
+  currentDate=venuesData.date;
+  const entries=Object.entries(venuesData.venues||{}).sort((a,b)=>Number(a[0])-Number(b[0]));
+  const active=entries.filter(([n,v])=>v.status==="開催中"||v.current_race);
+  const display=active.length?active:entries;
+  setText("meetingSummary",active.length?active.length+"場開催中":"本日開催 "+entries.length+"場");
+  if(!display.length){setText("meetingSummary","本日の開催データなし");return}
+  const [venueNo,info]=display[0];selectedVenue=Number(venueNo);
+  const racesData=await api("/api/venue/"+selectedVenue+"/races/today?date="+currentDate);
+  const races=racesData.races||[];
+  renderRaceOptions(races,info.current_race||races.find(x=>x.status==="開催前")?.race_no);
+  $("raceSelect").addEventListener("change",()=>{selectedRace=Number($("raceSelect").value);loadRace()});
+  await loadRace();
+ }catch(e){setText("meetingSummary","開催情報を取得できません");}
+}
+initHome();
+</script></body></html>

@@ -22,6 +22,8 @@ from zoneinfo import ZoneInfo
 
 from .models import AnalyzeRequest, Race, Boat
 from .rideside import candidate_tickets, rideside_tickets, right_axis
+from .backtest_time import is_pre_deadline_capture
+from .confidence_shadow import build_confidence_shadow
 from .odds import combined_odds, priced_tickets
 from .scoring import rank_boats, estimate_race_scenarios
 from .providers.boatrace_openapi import BoatRaceOpenAPIProvider, BOAT_RACE_VENUE_NAMES, BOATERS_SLUGS, _BoatersTableParser
@@ -159,6 +161,16 @@ async def log_unhandled_api_exception(request, exc):
 app.add_middleware(CORSMiddleware, allow_origins=["https://boaters-boatrace.com", "https://www.boaters-boatrace.com"], allow_methods=["POST", "GET", "OPTIONS"], allow_headers=["Content-Type"])
 # Compress large HTML/JSON responses to reduce transfer size on mobile Safari.
 app.add_middleware(GZipMiddleware, minimum_size=1000, compresslevel=5)
+
+@app.middleware("http")
+async def revalidate_static_assets(request: Request, call_next):
+    response = await call_next(request)
+    if request.url.path.startswith("/static/"):
+        # Keep ETag/Last-Modified validation, but prevent Safari from reusing
+        # stale JS/CSS/images after a staging deployment.
+        response.headers["Cache-Control"] = "no-cache, must-revalidate, max-age=0"
+    return response
+
 app.mount("/static", StaticFiles(directory=BASE / "static"), name="static")
 provider = BoatRaceOpenAPIProvider()
 _official_k_import_resume_task = None
@@ -661,13 +673,13 @@ async def _auto_prediction_worker():
             # Poll BOATERS only. Missing, blocked, or unparseable pages remain pending.
             try:
                 result_refresh = await provider.refresh_boaters_results(
-                    limit=50, race_date=date_key
+                    limit=50, race_date=date_key, free_only=True
                 )
                 auto_prediction_status["results_fetched"] = int(result_refresh.get("fetched") or 0)
                 auto_prediction_status["result_reevaluated_saved"] = int(result_refresh.get("evaluated") or 0)
                 auto_prediction_status["result_check_diagnostics"] = result_refresh.get("diagnostics") or {}
                 auto_prediction_status["last_result_check_at"] = datetime.now(_AUTO_TZ).isoformat(timespec="seconds")
-                auto_prediction_status["result_source"] = "BOATERS_ONLY"
+                auto_prediction_status["result_source"] = "Boatrace Open API（無料公開フィードのみ）"
             except Exception as exc:
                 auto_prediction_status["errors"].append(
                     "BOATERS確定結果の自動照合：" + type(exc).__name__ + ": " + str(exc)[:140]
@@ -676,7 +688,7 @@ async def _auto_prediction_worker():
             # The late-evening pass also uses BOATERS only; it never imports an archive fallback.
             if now.hour == 23 and now.minute >= 50 and _auto_prediction_last_import_date != date_key:
                 try:
-                    final_refresh = await provider.refresh_boaters_results(limit=50, race_date=date_key)
+                    final_refresh = await provider.refresh_boaters_results(limit=50, race_date=date_key, free_only=True)
                     auto_prediction_status["daily_import"] = "BOATERS確認完了"
                     auto_prediction_status["daily_result_fetched"] = int(final_refresh.get("fetched") or 0)
                     _auto_prediction_last_import_date = date_key
@@ -1434,7 +1446,7 @@ async def _fetch_apify_full_trifecta_odds(race_date: str, venue_no: int, race_no
     """Fetch and strictly validate one full 120-combination market from the configured Apify Actor."""
     api_token = os.getenv("APIFY_API_TOKEN", "").strip()
     # Canonical Actor ID for the configured Japan Boat Racing Data actor.
-    actor_id = "jpopendata~japan-boatrace"
+    actor_id = os.getenv("APIFY_ACTOR_ID", "jpopendata~japan-boatrace").strip() or "jpopendata~japan-boatrace"
     actor_input = {
         "mode": "odds",
         "date": f"{race_date[:4]}-{race_date[4:6]}-{race_date[6:]}",
@@ -2102,6 +2114,18 @@ async def health():
         },
     }
 
+@app.get("/api/admin/feature-observations")
+async def feature_observation_history(
+    race_date: str | None = Query(default=None, pattern=r"^\d{8}$"),
+    limit: int = Query(default=100, ge=1, le=500),
+    _admin=Depends(_require_admin),
+):
+    """Admin-only read access to append-only pre-race feature observations."""
+    return await asyncio.to_thread(
+        provider.get_feature_observation_history, race_date, limit
+    )
+
+
 @app.get("/api/course-shadow/check/{venue}/{race_no}")
 async def course_shadow_check(
     venue: str,
@@ -2318,6 +2342,7 @@ def rank(
     )
     return {
         "boat_ranking": ranking,
+        "confidence_shadow": build_confidence_shadow(ranking),
         "scenario_probabilities": scenarios,
         "boaters_escape_adjustment": boaters_adjustment,
         "boaters_sashi_adjustment": boaters_sashi_adjustment,
@@ -3682,22 +3707,32 @@ async def apify_odds_test_page():
     """Small same-origin test form; the trigger token is entered by the operator and never stored."""
     return HTMLResponse(
         content="""<!doctype html><html lang="ja"><meta name="viewport" content="width=device-width,initial-scale=1">
-        <title>KRESTIVA AI Apify接続テスト</title>
+        <title>KRESTIVA AI Apify読み取り専用検証</title>
         <body style="font-family:system-ui;background:#101114;color:#f5f5f5;padding:20px;max-width:620px;margin:auto">
-        <h2>Apify接続テスト</h2><p>過去日のデータを確認します。ライブオッズには保存しません。</p>
+        <h2>Apify読み取り専用検証</h2><p>過去日の120点オッズを検証します。通常オッズ・購入記録・資金配分には保存しません。</p>
         <label>取込用トークン<br><input id="token" type="password" autocomplete="off" style="box-sizing:border-box;width:100%;padding:13px;margin:8px 0 16px"></label>
-        <div style="display:flex;gap:10px"><label>日付<br><input id="date" value="20261213" style="padding:12px;width:130px"></label>
-        <label>場コード<br><input id="venue" type="number" value="16" style="padding:12px;width:70px"></label>
-        <label>R<br><input id="race" type="number" value="1" style="padding:12px;width:55px"></label></div>
-        <button id="run" style="margin-top:18px;padding:14px 22px;font-size:16px">接続テスト開始</button>
+        <div style="display:flex;gap:10px;align-items:end;flex-wrap:wrap"><label>日付<br><input id="date" value="20261219" style="padding:12px;width:145px"></label>
+        <button id="find" style="padding:12px 16px">保存済みAI予想を探す</button></div>
+        <label style="display:block;margin-top:14px">照合するレース<br><select id="raceChoice" style="box-sizing:border-box;width:100%;padding:14px;margin-top:6px"><option value="">先に日付を指定して検索</option></select></label>
+        <button id="run" style="margin-top:18px;padding:14px 22px;font-size:16px">120点照合を開始</button>
         <pre id="result" style="white-space:pre-wrap;overflow-wrap:anywhere;background:#202329;padding:14px;margin-top:18px"></pre>
         <script>
+        document.getElementById('find').addEventListener('click',async()=>{
+          const out=document.getElementById('result'),date=document.getElementById('date').value,sel=document.getElementById('raceChoice');
+          out.textContent='保存済みAI予想を検索中…';sel.innerHTML='';
+          try{const r=await fetch('/api/odds/apify-audit/available?race_date='+encodeURIComponent(date));const body=await r.json();
+            if(!r.ok)throw new Error(body.detail||('HTTP '+r.status));
+            if(!body.races.length){sel.innerHTML='<option value="">この日付に保存済みAI予想はありません</option>';out.textContent='該当する保存済みAI予想はありません。別の日付で検索してください。';return;}
+            body.races.forEach(x=>{const o=document.createElement('option');o.value=x.venue+','+x.race_no;o.textContent='場コード '+x.venue+' / '+x.race_no+'R / AI買い目 '+x.ticket_count+'点';sel.appendChild(o);});
+            out.textContent=body.count+'レースの保存済みAI予想が見つかりました。照合するレースを選んでください。';
+          }catch(e){out.textContent='検索エラー: '+e.message;}
+        });
         document.getElementById('run').addEventListener('click',async()=>{
-          const b=document.getElementById('run'),t=document.getElementById('token'),out=document.getElementById('result');
-          const secret=t.value;b.disabled=true;out.textContent='Apifyに接続中です。最大数分かかる場合があります…';
-          try{
-            const r=await fetch('/api/odds/apify-import',{method:'POST',headers:{'Content-Type':'application/json','x-apify-import-token':secret},
-              body:JSON.stringify({date:document.getElementById('date').value,venue:Number(document.getElementById('venue').value),race_no:Number(document.getElementById('race').value)})});
+          const b=document.getElementById('run'),t=document.getElementById('token'),out=document.getElementById('result'),sel=document.getElementById('raceChoice');
+          const secret=t.value,parts=sel.value.split(',');if(!secret||parts.length!==2){out.textContent='トークンと照合レースを選択してください。';return;}
+          b.disabled=true;out.textContent='Apifyに接続中です。最大数分かかる場合があります…';
+          try{const r=await fetch('/api/odds/apify-audit',{method:'POST',headers:{'Content-Type':'application/json','x-apify-import-token':secret},
+            body:JSON.stringify({date:document.getElementById('date').value,venue:Number(parts[0]),race_no:Number(parts[1])})});
             const body=await r.json();out.textContent='HTTP '+r.status+'\\n'+JSON.stringify(body,null,2);
           }catch(e){out.textContent='通信エラー: '+e.message;}
           finally{t.value='';b.disabled=false;}
@@ -3748,7 +3783,7 @@ async def _execute_scheduled_apify_ai_audit(race_date: str, venue: int, race_no:
     api_token = os.getenv("APIFY_API_TOKEN", "").strip()
     if not api_token:
         raise RuntimeError("RenderのAPIFY_API_TOKENが未設定です")
-    actor_id = os.getenv("APIFY_ACTOR_ID", "jpopendata~japan-boat-race").strip()
+    actor_id = os.getenv("APIFY_ACTOR_ID", "jpopendata~japan-boatrace").strip() or "jpopendata~japan-boatrace"
     actor_input = {
         "mode": "odds", "date": f"{race_date[:4]}-{race_date[4:6]}-{race_date[6:8]}",
         "stadium": f"{venue:02d}", "raceNo": race_no, "maxItems": 1, "maxApiRequests": 5,
@@ -3896,6 +3931,13 @@ def get_scheduled_apify_audit(date: str = Query(default="20261214"), venue: int 
         try:
             with provider._db_connect() as db:
                 db.row_factory = sqlite3.Row
+                db.execute("""
+                    CREATE TABLE IF NOT EXISTS apify_ai_audit_runs (
+                        race_date TEXT NOT NULL, venue_code TEXT NOT NULL, race_no INTEGER NOT NULL,
+                        status TEXT NOT NULL, payload_json TEXT NOT NULL, executed_at TEXT NOT NULL,
+                        PRIMARY KEY (race_date, venue_code, race_no)
+                    )
+                """)
                 row = db.execute(
                     "SELECT status, payload_json, executed_at FROM apify_ai_audit_runs WHERE race_date=? AND venue_code=? AND race_no=?",
                     (date, f"{venue:02d}", race_no),
@@ -3955,7 +3997,10 @@ def get_daily_apify_audit(date: str = Query(default=None, pattern=r"^\d{8}$")):
             stat["complete_races"] += 1
         items.append({"date": race_date, "venue": int(row["venue_code"]), "race_no": int(row["race_no"]),
                       "status": status, "priced_ticket_count": priced, "expected_odds_count": 120,
-                      "source": source, "executed_at": row["executed_at"], "odds": odds})
+                      "source": source, "executed_at": row["executed_at"], "odds": odds,
+                      "combined_odds": (payload.get("summary") or {}).get("combined_odds"),
+                      "combined_odds_status": payload.get("combined_odds_status", "not_calculated"),
+                      "funds_allocation_eligible": False})
     total = len(items)
     return {
         "date": race_date, "total_races": total, "complete_races": complete,
@@ -3980,6 +4025,7 @@ _APIFY_BACKTEST_BATCH_STATUS = {
     "already_complete": 0, "remaining": None, "batch_limit": _APIFY_BACKTEST_BATCH_DAILY_LIMIT,
     "attempted": 0, "saved": 0, "failed": 0, "current": None,
     "last_error": None, "started_at": None, "finished_at": None,
+    "daily_run_date": None, "daily_used": 0,
 }
 
 
@@ -4028,6 +4074,14 @@ async def _apify_backtest_batch_worker(start_date: str = _APIFY_BACKTEST_BATCH_S
                                        resume_existing: bool = False):
     """Fill missing isolated historical odds; durable checkpoints allow restart recovery."""
     status = _APIFY_BACKTEST_BATCH_STATUS
+    today_key = datetime.now(ZoneInfo("Asia/Tokyo")).strftime("%Y%m%d")
+    if status.get("daily_run_date") != today_key:
+        status["daily_run_date"] = today_key
+        status["daily_used"] = 0
+    if int(status.get("daily_used") or 0) >= max_races:
+        status.update({"state": "paused_daily_limit", "last_error": "本日のApify取得上限に達しました。翌日また再開できます。"})
+        _persist_apify_backtest_batch_status()
+        return
     if not resume_existing:
         status.update({"attempted": 0, "saved": 0, "failed": 0})
     status.update({"state": "scanning", "start_date": start_date, "end_date": end_date,
@@ -4099,9 +4153,12 @@ async def _apify_backtest_batch_worker(start_date: str = _APIFY_BACKTEST_BATCH_S
         _persist_apify_backtest_batch_status()
         # Process the full eligible queue in bounded chunks. The 24-race limit
         # controls chunk size, not total work; this avoids requiring manual restarts.
-        for index, (race_date, venue_code, race_no) in enumerate(queue):
+        daily_remaining = max(0, max_races - int(status.get("daily_used") or 0))
+        batch_queue = queue[:daily_remaining]
+        for index, (race_date, venue_code, race_no) in enumerate(batch_queue):
             status["current"] = {"date": race_date, "venue": int(venue_code), "race_no": race_no}
             status["attempted"] += 1
+            status["daily_used"] = int(status.get("daily_used") or 0) + 1
             _persist_apify_backtest_batch_status()
             try:
                 result = await _execute_scheduled_apify_ai_audit(race_date, int(venue_code), race_no)
@@ -4126,11 +4183,15 @@ async def _apify_backtest_batch_worker(start_date: str = _APIFY_BACKTEST_BATCH_S
             processed = index + 1
             status["remaining"] = max(0, len(queue) - processed + status["failed"])
             _persist_apify_backtest_batch_status()
-            if processed < len(queue):
+            if processed < len(batch_queue):
                 await asyncio.sleep(8)
         status["current"] = None
-        status["remaining"] = status["failed"]
-        status["state"] = "completed" if status["failed"] == 0 else "completed_with_errors"
+        status["remaining"] = max(0, len(queue) - len(batch_queue))
+        if status["remaining"] > 0 and int(status.get("daily_used") or 0) >= max_races:
+            status["state"] = "paused_daily_limit"
+            status["last_error"] = "本日の取得上限24レースに達しました。翌日に再開してください。"
+        else:
+            status["state"] = "completed" if status["failed"] == 0 else "completed_with_errors"
         _persist_apify_backtest_batch_status()
     except Exception as exc:
         status.update({"state": "failed", "last_error": f"{type(exc).__name__}: {str(exc)[:250]}"})
@@ -4247,6 +4308,12 @@ async def start_apify_backtest_batch(
         raise HTTPException(status_code=422, detail="日付はYYYYMMDDで指定してください。") from exc
     if end_dt < start_dt or (end_dt - start_dt).days > 365:
         raise HTTPException(status_code=422, detail="期間は1日以上、最大366日以内で指定してください。")
+    today_key = datetime.now(ZoneInfo("Asia/Tokyo")).strftime("%Y%m%d")
+    if _APIFY_BACKTEST_BATCH_STATUS.get("daily_run_date") != today_key:
+        _APIFY_BACKTEST_BATCH_STATUS["daily_run_date"] = today_key
+        _APIFY_BACKTEST_BATCH_STATUS["daily_used"] = 0
+    if int(_APIFY_BACKTEST_BATCH_STATUS.get("daily_used") or 0) >= max_races:
+        raise HTTPException(status_code=429, detail="本日のApify取得上限に達しました。翌日に再開してください。")
     if _APIFY_BACKTEST_BATCH_TASK and not _APIFY_BACKTEST_BATCH_TASK.done():
         return {"state": "already_running", **_APIFY_BACKTEST_BATCH_STATUS}
     _APIFY_BACKTEST_BATCH_TASK = asyncio.create_task(
@@ -4605,6 +4672,62 @@ def _apify_audit_cache_is_fresh(executed_at: str, max_age_seconds: int = 180) ->
         return False
 
 
+@app.get("/api/diagnostics/apify")
+async def diagnose_apify_connection():
+    """Read-only Apify diagnostics. Does not start an Actor run or spend Actor compute."""
+    import httpx
+
+    token = os.getenv("APIFY_API_TOKEN", "").strip()
+    configured_actor_id = os.getenv("APIFY_ACTOR_ID", "").strip()
+    actor_id = configured_actor_id or "jpopendata~japan-boatrace"
+    result = {
+        "token_configured": bool(token),
+        "actor_id_configured": bool(configured_actor_id),
+        "actor_id": actor_id,
+        "limits_http_status": None,
+        "actor_http_status": None,
+        "monthly_usage_usd": None,
+        "monthly_limit_usd": None,
+        "ok": False,
+        "read_only": True,
+        "actor_run_started": False,
+    }
+    if not token:
+        result["error"] = "APIFY_API_TOKEN is not configured"
+        return result
+
+    headers = {"Authorization": f"Bearer {token}", "Accept": "application/json"}
+    async with httpx.AsyncClient(timeout=httpx.Timeout(12.0, connect=5.0), follow_redirects=True) as client:
+        try:
+            limits_response = await client.get("https://api.apify.com/v2/users/me/limits", headers=headers)
+            result["limits_http_status"] = limits_response.status_code
+            if limits_response.is_success:
+                data = (limits_response.json() or {}).get("data") or {}
+                current = data.get("current") or {}
+                limits = data.get("limits") or {}
+                result["monthly_usage_usd"] = current.get("monthlyUsageUsd")
+                result["monthly_limit_usd"] = limits.get("maxMonthlyUsageUsd")
+        except httpx.HTTPError as exc:
+            result["limits_error"] = type(exc).__name__
+
+        try:
+            actor_response = await client.get(
+                f"https://api.apify.com/v2/acts/{actor_id}",
+                headers=headers,
+            )
+            result["actor_http_status"] = actor_response.status_code
+            result["actor_accessible"] = actor_response.is_success
+        except httpx.HTTPError as exc:
+            result["actor_error"] = type(exc).__name__
+            result["actor_accessible"] = False
+
+    result["ok"] = (
+        result["limits_http_status"] == 200
+        and result["actor_http_status"] == 200
+    )
+    return result
+
+
 @app.post("/api/odds/apify-auto-preview")
 async def auto_preview_apify_odds(request: Request):
     """Server-side, deduplicated preview for both Apify panels; never writes live odds."""
@@ -4630,6 +4753,13 @@ async def auto_preview_apify_odds(request: Request):
         try:
             with provider._db_connect() as db:
                 db.row_factory = sqlite3.Row
+                db.execute("""
+                    CREATE TABLE IF NOT EXISTS apify_ai_audit_runs (
+                        race_date TEXT NOT NULL, venue_code TEXT NOT NULL, race_no INTEGER NOT NULL,
+                        status TEXT NOT NULL, payload_json TEXT NOT NULL, executed_at TEXT NOT NULL,
+                        PRIMARY KEY (race_date, venue_code, race_no)
+                    )
+                """)
                 row = db.execute(
                     "SELECT status, payload_json, executed_at FROM apify_ai_audit_runs WHERE race_date=? AND venue_code=? AND race_no=?",
                     (race_date, f"{venue:02d}", race_no),
@@ -4679,6 +4809,88 @@ async def auto_preview_apify_odds(request: Request):
             raise HTTPException(status_code=502, detail=f"Apify自動取得に失敗しました: {type(exc).__name__}") from exc
 
 
+@app.get("/api/odds/apify-audit/coverage")
+def get_apify_audit_coverage(date: str = Query(default=None, pattern=r"^\d{8}$")):
+    """Read-only 24-venue / 12-race audit coverage; never starts Apify runs."""
+    race_date = date or datetime.now(ZoneInfo("Asia/Tokyo")).strftime("%Y%m%d")
+    try:
+        datetime.strptime(race_date, "%Y%m%d")
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail="日付はYYYYMMDDで指定してください。") from exc
+    records = {}
+    if not getattr(provider, "_db_available", False):
+        raise HTTPException(status_code=503, detail="検証用DBに接続できません。")
+    try:
+        with provider._db_connect() as db:
+            db.row_factory = sqlite3.Row
+            rows = db.execute(
+                "SELECT venue_code, race_no, status, payload_json, executed_at FROM apify_ai_audit_runs WHERE race_date=?",
+                (race_date,),
+            ).fetchall()
+        for row in rows:
+            try:
+                payload = json.loads(row["payload_json"] or "{}")
+            except (TypeError, ValueError):
+                payload = {}
+            priced = int(payload.get("priced_ticket_count") or len(payload.get("odds") or {}))
+            summary = payload.get("summary") or {}
+            venue, race_no = int(row["venue_code"]), int(row["race_no"])
+            records[(venue, race_no)] = {
+                "status": row["status"], "priced_ticket_count": priced,
+                "prediction_found": bool(payload.get("prediction_found")),
+                "ai_ticket_count": int(payload.get("ai_ticket_count") or 0),
+                "matched_count": int(payload.get("matched_count") or 0),
+                "missing_count": int(payload.get("missing_count") or 0),
+                "combined_odds": summary.get("combined_odds"),
+                "combined_odds_status": payload.get("combined_odds_status", "not_calculated"),
+                "executed_at": row["executed_at"],
+            }
+    except Exception as exc:
+        logger.exception("APIFY_AUDIT_COVERAGE_READ_FAILED")
+        raise HTTPException(status_code=503, detail="検証状況を読み込めませんでした。") from exc
+    venues = []
+    for venue in range(1, 25):
+        races = []
+        for race_no in range(1, 13):
+            item = records.get((venue, race_no))
+            if item:
+                state = "complete" if item["status"] == "completed" and item["priced_ticket_count"] == 120 else "incomplete"
+                races.append({"race_no": race_no, "state": state, **item})
+            else:
+                races.append({"race_no": race_no, "state": "not_checked"})
+        venues.append({"venue": venue, "checked": sum(x["state"] != "not_checked" for x in races),
+                       "complete": sum(x["state"] == "complete" for x in races),
+                       "incomplete": sum(x["state"] == "incomplete" for x in races), "races": races})
+    checked = sum(v["checked"] for v in venues)
+    complete = sum(v["complete"] for v in venues)
+    return {"date": race_date, "venues_total": 24, "races_per_venue": 12,
+            "races_total": 288, "checked_races": checked, "complete_races": complete,
+            "incomplete_races": sum(v["incomplete"] for v in venues),
+            "unchecked_races": 288 - checked,
+            "coverage_percent": round(complete / 288 * 100, 1),
+            "venues": venues, "read_only": True, "actor_run_started": False,
+            "live_odds_modified": False, "funds_allocation_modified": False}
+
+
+@app.get("/api/odds/apify-audit/available")
+async def apify_audit_available(race_date: str = Query(..., pattern=r"^\d{8}$")):
+    """Read-only list of saved AI predictions eligible for Apify odds comparison."""
+    try:
+        datetime.strptime(race_date, "%Y%m%d")
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail="日付はYYYYMMDD形式で指定してください。") from exc
+    audit = await asyncio.to_thread(provider.get_prediction_audit, 288, race_date)
+    items = []
+    for item in audit.get("items") or []:
+        tickets = item.get("predicted_tickets") or []
+        if not tickets:
+            continue
+        venue = str(item.get("venue_code") or "").zfill(2)
+        race_no = int(item.get("race_no") or 0)
+        if venue.isdigit() and 1 <= int(venue) <= 24 and 1 <= race_no <= 12:
+            items.append({"venue": int(venue), "race_no": race_no, "ticket_count": len(tickets)})
+    return {"date": race_date, "count": len(items), "races": items}
+
 @app.post("/api/odds/apify-audit")
 async def audit_apify_odds(request: Request):
     """Fetch Apify's 120 trifecta odds and compare them with saved AI tickets without saving odds."""
@@ -4705,7 +4917,7 @@ async def audit_apify_odds(request: Request):
 
     # Canonical Actor ID from https://apify.com/jpopendata/japan-boatrace.
     # Do not use an overridden legacy ID: it points to a non-existent/different actor.
-    actor_id = "jpopendata~japan-boatrace"
+    actor_id = os.getenv("APIFY_ACTOR_ID", "jpopendata~japan-boatrace").strip() or "jpopendata~japan-boatrace"
     # Keep this payload identical to the Actor documented single-race odds input.
     actor_input = {
         "mode": "odds",
@@ -4779,6 +4991,7 @@ async def audit_apify_odds(request: Request):
     available = [row["odds"] for row in rows if row["available"]]
     actual_order = prediction.get("actual_order")
     winning_ticket = "-".join(str(int(x)) for x in actual_order[:3]) if isinstance(actual_order, list) and len(actual_order) >= 3 else None
+    combined_value = round(combined_odds({row["ticket"]: row["odds"] for row in rows if row["available"]}), 4) if available and len(available) == len(tickets) else None
     result = {
         "accepted": True, "saved": False, "preview_only": True,
         "date": race_date, "venue": venue, "race_no": race_no,
@@ -4791,10 +5004,14 @@ async def audit_apify_odds(request: Request):
             "min_odds": min(available) if available else None,
             "max_odds": max(available) if available else None,
             "average_odds": round(sum(available) / len(available), 2) if available else None,
+            "combined_odds": combined_value,
         },
+        "combined_odds_status": ("below_1_no_bet" if combined_value is not None and combined_value < 1 else "review_required" if combined_value is not None else "not_calculated"),
+        "funds_allocation_eligible": False,
+        "funds_allocation_note": "プレビュー検証中のため資金配分には使用できません。別途、展示・ST・締切直前オッズ・リスク条件の確認が必要です。",
         "winning_ticket": winning_ticket,
         "winning_ticket_odds": odds.get(winning_ticket) if winning_ticket else None,
-        "note": "Apifyの120点と保存済みAI買い目を照合しました。結果・ライブオッズ・資金配分・通常オッズDBへの保存は行っていません。",
+        "note": "Apifyの120点と保存済みAI買い目を照合しました。全AI買い目の合成オッズも算出しています。結果・ライブオッズ・資金配分・通常オッズDBへの保存は行っていません。",
         "odds": odds,
     }
     try:
@@ -4828,7 +5045,7 @@ async def import_apify_odds(request: Request):
     except ValueError as exc:
         raise HTTPException(status_code=422, detail="日付が正しくありません。") from exc
 
-    actor_id = os.getenv("APIFY_ACTOR_ID", "jpopendata~japan-boat-race").strip()
+    actor_id = os.getenv("APIFY_ACTOR_ID", "jpopendata~japan-boatrace").strip() or "jpopendata~japan-boatrace"
     actor_input = {
         "mode": "odds",
         "date": f"{race_date[:4]}-{race_date[4:6]}-{race_date[6:]}",
@@ -5893,8 +6110,13 @@ def race_result_storage_status():
     return provider.get_race_result_storage_status()
 
 @app.get("/api/history/performance")
-def prediction_performance():
-    return provider.get_prediction_performance()
+def prediction_performance(race_date: str | None = Query(default=None, pattern=r"^\d{8}$")):
+    if race_date:
+        try:
+            datetime.strptime(race_date, "%Y%m%d")
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail="日付はYYYYMMDD形式で指定してください。") from exc
+    return provider.get_prediction_performance(race_date)
 
 @app.get("/api/scenario-evaluation/summary")
 def scenario_evaluation_summary(date: str | None = Query(default=None, pattern=r"^\d{8}$")):
@@ -5947,6 +6169,30 @@ def scenario_evaluation_history(
         except ValueError as exc:
             raise HTTPException(status_code=422, detail="日付はYYYYMMDD形式で指定してください。") from exc
     return provider.get_scenario_history(date, limit)
+
+@app.get("/api/predictions/saved/{race_date}/{venue}/{race_no}")
+def saved_race_prediction(race_date: str, venue: str, race_no: int):
+    """Read-only saved prediction lookup for the selected dashboard race."""
+    if not re.fullmatch(r"\d{8}", str(race_date or "")):
+        raise HTTPException(status_code=422, detail="日付はYYYYMMDD形式で指定してください。")
+    if not venue.isdigit() or int(venue) not in range(1, 25) or race_no not in range(1, 13):
+        raise HTTPException(status_code=422, detail="競艇場またはレース番号が正しくありません。")
+    return provider.get_saved_race_prediction(race_date, venue, race_no)
+
+
+@app.get("/api/predictions/venue-status/{race_date}/{venue}")
+def venue_prediction_status(race_date: str, venue: str):
+    """Return saved AI prediction and evaluated-race coverage for a boat-racing venue."""
+    if not re.fullmatch(r"\d{8}", str(race_date or "")):
+        raise HTTPException(status_code=422, detail="日付はYYYYMMDD形式で指定してください。")
+    try:
+        datetime.strptime(race_date, "%Y%m%d")
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail="実在する日付を指定してください。") from exc
+    if not venue.isdigit() or int(venue) not in range(1, 25):
+        raise HTTPException(status_code=422, detail="競艇場コードは1〜24で指定してください。")
+    return provider.get_venue_prediction_status(race_date, venue)
+
 
 @app.get("/api/verification/ai-duel")
 def ai_duel_performance():
@@ -6834,6 +7080,222 @@ def course_shadow_compare_job_status(job_id: str):
             "finished_at": finished_at, "result": result, "error": error}
 
 
+
+def _compute_closing_odds_roi_backtest(start_date: str, end_date: str):
+    """Read-only ROI comparison: saved current tickets vs experimental top-two RIDE SIDE tickets."""
+    try:
+        start_dt = datetime.strptime(start_date, "%Y%m%d").date()
+        end_dt = datetime.strptime(end_date, "%Y%m%d").date()
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail="日付はYYYYMMDD形式で指定してください。") from exc
+    if end_dt < start_dt or (end_dt - start_dt).days > 365:
+        raise HTTPException(status_code=422, detail="期間は1日以上、最大366日以内で指定してください。")
+    if not getattr(provider, "_db_available", False):
+        raise HTTPException(status_code=503, detail="履歴DBに接続できません。")
+
+    with provider._db_connect() as db:
+        rows = db.execute("""
+            SELECT p.race_date,p.venue_code,p.race_no,p.predicted_tickets_json,
+                   p.ranking_json,r.result_json,h.payload_json,h.captured_at
+            FROM race_predictions p
+            JOIN race_results r
+              ON r.race_date=p.race_date AND r.venue_code=p.venue_code AND r.race_no=p.race_no
+            JOIN race_odds_snapshot_history h
+              ON h.race_date=p.race_date AND h.venue_code=p.venue_code AND h.race_no=p.race_no
+            WHERE p.race_date BETWEEN ? AND ? AND h.odds_phase='closing'
+              AND h.captured_at=(
+                SELECT MAX(h2.captured_at) FROM race_odds_snapshot_history h2
+                WHERE h2.race_date=p.race_date AND h2.venue_code=p.venue_code
+                  AND h2.race_no=p.race_no AND h2.odds_phase='closing'
+              )
+            ORDER BY p.race_date,p.venue_code,p.race_no
+        """, (start_date, end_date)).fetchall()
+
+    summary = {
+        "current": {"races": 0, "tickets": 0, "stake_yen": 0, "payout_yen": 0, "hits": 0},
+        "experimental": {"races": 0, "tickets": 0, "stake_yen": 0, "payout_yen": 0, "hits": 0},
+    }
+    daily = {}
+    exclusions = {
+        "incomplete_closing_odds": 0, "invalid_result": 0,
+        "invalid_current_ticket_set": 0, "invalid_ranking": 0,
+    }
+    included_races = 0
+    samples = []
+
+    for row in rows:
+        race_date, venue, race_no, tickets_raw, ranking_raw, result_raw, odds_raw, captured_at = row
+        try:
+            odds_payload = json.loads(odds_raw or "{}")
+            odds_map = odds_payload.get("closing_odds") or odds_payload.get("odds") or {}
+            if (odds_payload.get("odds_phase") != "closing"
+                    or odds_payload.get("race_odds_time_kind") != "closing"
+                    or int(odds_payload.get("priced_ticket_count") or 0) != 120
+                    or int(odds_payload.get("missing_odds_count") or 0) != 0
+                    or not isinstance(odds_map, dict) or len(odds_map) != 120):
+                exclusions["incomplete_closing_odds"] += 1
+                continue
+
+            result = json.loads(result_raw or "{}")
+            trifecta = ((result.get("payouts") or {}).get("trifecta") or [])
+            payout_item = next((item for item in trifecta if isinstance(item, dict)), None)
+            if not payout_item:
+                exclusions["invalid_result"] += 1
+                continue
+            winning = str(payout_item.get("combination") or "").replace("－", "-").replace("−", "-").replace(" ", "")
+            if not re.fullmatch(r"[1-6]-[1-6]-[1-6]", winning) or len(set(winning.split("-"))) != 3:
+                exclusions["invalid_result"] += 1
+                continue
+            payout100 = int(payout_item.get("amount") or payout_item.get("payout") or 0)
+            if payout100 <= 0:
+                exclusions["invalid_result"] += 1
+                continue
+
+            current_tickets = json.loads(tickets_raw or "[]")
+            current_tickets = list(dict.fromkeys(
+                str(item.get("ticket") if isinstance(item, dict) else item)
+                .replace("－", "-").replace("−", "-").replace(" ", "")
+                for item in current_tickets
+            ))
+            current_tickets = [ticket for ticket in current_tickets
+                               if re.fullmatch(r"[1-6]-[1-6]-[1-6]", ticket)]
+            if len(current_tickets) != 28:
+                exclusions["invalid_current_ticket_set"] += 1
+                continue
+
+            ranking = json.loads(ranking_raw or "[]")
+            if not isinstance(ranking, list) or len(ranking) != 6:
+                exclusions["invalid_ranking"] += 1
+                continue
+            experimental_order = sorted(
+                ranking,
+                key=lambda item: (-float(item.get("experimental_score") or item.get("score") or 0),
+                                  int(item["boat"]))
+            )
+            experimental_heads = [int(item["boat"]) for item in experimental_order[:2]]
+            experimental_tickets = candidate_tickets(experimental_heads)
+            if len(experimental_tickets) != 28:
+                exclusions["invalid_ranking"] += 1
+                continue
+
+            race_key = f"{race_date}-{str(venue).zfill(2)}-{int(race_no)}"
+            included_races += 1
+            day = daily.setdefault(str(race_date), {
+                "current": {"races": 0, "stake_yen": 0, "payout_yen": 0, "hits": 0},
+                "experimental": {"races": 0, "stake_yen": 0, "payout_yen": 0, "hits": 0},
+            })
+            for strategy, tickets in (("current", current_tickets), ("experimental", experimental_tickets)):
+                # Same 28-ticket set size and same 100-yen unit stake for both strategies.
+                hit = winning in tickets
+                returned = payout100 if hit else 0
+                stake = len(tickets) * 100
+                target = summary[strategy]
+                target["races"] += 1
+                target["tickets"] += len(tickets)
+                target["stake_yen"] += stake
+                target["payout_yen"] += returned
+                target["hits"] += int(hit)
+                day[strategy]["races"] += 1
+                day[strategy]["stake_yen"] += stake
+                day[strategy]["payout_yen"] += returned
+                day[strategy]["hits"] += int(hit)
+            if len(samples) < 30:
+                samples.append({
+                    "race": race_key, "winning": winning, "payout_per_100": payout100,
+                    "current_hit": winning in current_tickets,
+                    "experimental_hit": winning in experimental_tickets,
+                    "experimental_heads": experimental_heads,
+                    "closing_odds_captured_at": captured_at,
+                })
+        except (TypeError, ValueError, KeyError, AttributeError, json.JSONDecodeError):
+            exclusions["invalid_result"] += 1
+            continue
+
+    for strategy, values in summary.items():
+        stake = values["stake_yen"]
+        values["net_yen"] = values["payout_yen"] - stake
+        values["roi_percent"] = round(values["payout_yen"] * 100 / stake, 2) if stake else None
+        values["hit_rate_percent"] = round(values["hits"] * 100 / values["races"], 2) if values["races"] else None
+    for day in daily.values():
+        for values in day.values():
+            values["net_yen"] = values["payout_yen"] - values["stake_yen"]
+            values["roi_percent"] = round(values["payout_yen"] * 100 / values["stake_yen"], 2) if values["stake_yen"] else None
+            values["hit_rate_percent"] = round(values["hits"] * 100 / values["races"], 2) if values["races"] else None
+
+    return {
+        "status": "completed", "start_date": start_date, "end_date": end_date,
+        "method": "保存済み現行28点 vs 実験AI上位2艇から再生成したRIDE SIDE28点。締切オッズ120点完備・確定3連単払戻のみ。各点100円。",
+        "races_with_closing_snapshot": len(rows), "included_races": included_races,
+        "summary": summary, "daily": daily, "exclusions": exclusions,
+        "samples": samples,
+        "limitations": [
+            "払戻は確定3連単の100円あたり金額を使用。",
+            "締切オッズは投票時点の価格を保証せず、回収率は締切値を使った歴史的シミュレーション。",
+            "実験AIは保存済みranking_jsonのexperimental_scoreから頭候補を再構成。",
+            "データがそろったレースだけの比較であり、全開催レースを代表するとは限らない。",
+        ],
+    }
+
+
+@app.get("/api/history/roi-backtest")
+def closing_odds_roi_backtest(
+    start_date: str = Query(..., pattern=r"^\d{8}$"),
+    end_date: str = Query(..., pattern=r"^\d{8}$"),
+):
+    """Read-only closing-odds ROI backtest for current vs experimental RIDE SIDE."""
+    return _compute_closing_odds_roi_backtest(start_date, end_date)
+
+
+@app.get("/roi-backtest.html", response_class=HTMLResponse)
+def closing_odds_roi_backtest_page():
+    """Mobile-first fund allocation backtest page; read-only and staging-safe."""
+    return """<!doctype html><html lang="ja"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>KRESTIVA AI 資金配分検証</title>
+<style>
+:root{color-scheme:dark}*{box-sizing:border-box}body{margin:0;background:#0b1020;color:#edf2ff;font-family:-apple-system,BlinkMacSystemFont,sans-serif;padding:16px}
+main{max-width:760px;margin:auto}h1{font-size:23px;margin:8px 0}p{color:#aebbd4;line-height:1.65}
+.panel{background:#151e32;border:1px solid #2a3856;border-radius:16px;padding:15px;margin:13px 0}
+label{display:block;color:#aebbd4;font-size:13px;margin:10px 0 5px}input,button{font:inherit;border-radius:10px;padding:13px;border:1px solid #3a4b6d;background:#0e172a;color:#fff;width:100%}
+button{background:#4d7cff;border:0;font-weight:700;margin-top:14px;font-size:16px}.grid{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+.metric{background:#0e172a;border-radius:12px;padding:12px;min-width:0}.metric b{display:block;font-size:21px;margin:6px 0}.muted{font-size:12px;color:#91a1bd}
+table{width:100%;border-collapse:collapse;font-size:13px}td,th{text-align:right;padding:9px 4px;border-bottom:1px solid #2a3856}td:first-child,th:first-child{text-align:left}
+.good{color:#8fe0b0}.bad{color:#ff9b9b}pre{white-space:pre-wrap;overflow-wrap:anywhere;color:#c8d5ef;font-size:12px}
+@media(max-width:420px){.grid{grid-template-columns:1fr 1fr}.metric b{font-size:19px}}
+</style><main><h1>KRESTIVA AI 資金配分検証</h1>
+<p>1レース予算を決め、買い目14点の均等配分とトリガミ抑制型配分を比較します。AI優先・オッズ調整・現行買い目の選び方も検証します。</p>
+<section class="panel"><label>開始日（YYYYMMDD）</label><input id="start" value="20261210" inputmode="numeric">
+<label>終了日（YYYYMMDD）</label><input id="end" value="20261216" inputmode="numeric">
+<label>1レース予算（円）</label><input id="budget" type="number" min="100" max="100000" step="100" value="5000" inputmode="numeric">
+<button id="run">資金配分を検証</button><p id="status" class="muted">初期設定は1レース5,000円です。</p></section>
+<div id="output"></div>
+<section class="panel muted">読み取り専用の過去シミュレーションです。購入記録・本番予想・ライブ資金配分は変更しません。保存オッズが不足するレースは検証対象外になります。</section></main>
+<script>
+const yen=n=>Number(n||0).toLocaleString('ja-JP')+'円';
+const pct=n=>n==null?'—':Number(n).toFixed(2)+'%';
+const safe=n=>Number(n||0).toLocaleString('ja-JP');
+const card=(name,x)=>'<div class="metric"><span>'+name+'</span><b>'+pct(x.roi)+'</b><div>収支 '+yen(x.profit)+'</div><div>払戻 '+yen(x.estimated_return)+'</div><div>投資 '+yen(x.stake)+'</div><div>的中 '+safe(x.hits)+' / '+safe(x.races)+'</div><div>トリガミ '+safe(x.tragami)+'件</div></div>';
+document.getElementById('run').addEventListener('click',async()=>{
+ const start=document.getElementById('start').value.trim(),end=document.getElementById('end').value.trim(),budget=Number(document.getElementById('budget').value);
+ const status=document.getElementById('status'),out=document.getElementById('output');
+ if(!/^\d{8}$/.test(start)||!/^\d{8}$/.test(end)||!Number.isInteger(budget)||budget<100||budget>100000||budget%100){status.textContent='日付はYYYYMMDD、予算は100円単位・100〜100,000円で入力してください。';return;}
+ status.textContent='資金配分を計算中…';out.innerHTML='';
+ try{
+  const res=await fetch('/api/history/fund-allocation-backtest?start_date='+start+'&end_date='+end+'&budget='+budget);
+  const d=await res.json();if(!res.ok)throw new Error(d.detail||JSON.stringify(d));
+  let html='<section class="panel"><h2>資金配分比較</h2><div class="grid">'+card('均等配分',d.flat)+card('トリガミ抑制型',d.break_even)+'</div><p>検証可能レース：'+safe(d.tested)+' / 保存予想レース：'+safe(d.races_found)+'<br>オッズ不足：'+safe(d.missing_odds)+' / 配分不可：'+safe(d.unallocatable)+'</p></section>';
+  html+='<section class="panel"><h2>買い目の選び方 × 資金配分</h2><table><tr><th>方式</th><th>配分</th><th>回収率</th><th>収支</th></tr>';
+  const labels={current_first14:'現行先頭14点',ai_priority:'AI優先14点',odds_adjusted:'オッズ調整14点'};
+  for(const [key,label] of Object.entries(labels)){const pair=d.selection_comparison[key]||{};for(const method of ['flat','break_even']){const x=pair[method]||{};html+='<tr><td>'+label+'</td><td>'+(method==='flat'?'均等':'抑制型')+'</td><td>'+pct(x.roi)+'</td><td>'+yen(x.profit)+'</td></tr>';}}
+  html+='</table></section><section class="panel"><h2>買い目点数の比較</h2><table><tr><th>点数</th><th>均等 回収率</th><th>抑制型 回収率</th><th>除外</th></tr>';
+  for(const n of ['14','18','28']){const x=d.point_comparison[n]||{};html+='<tr><td>'+n+'点</td><td>'+pct((x.flat||{}).roi)+'</td><td>'+pct((x.break_even||{}).roi)+'</td><td>'+safe(x.excluded)+'</td></tr>';}
+  html+='</table></section><section class="panel"><h2>検証上の注意</h2><p>'+String(d.note||'')+'</p><p class="muted">トリガミ抑制型は各買い目の払戻下限を予算内で均す試算で、的中や利益を保証するものではありません。締切前の保存オッズを使った推定です。</p></section>';
+  out.innerHTML=html;status.textContent='計算完了';
+ }catch(e){status.textContent='エラー：'+e.message;}
+});
+</script></html>"""
+
+
 @app.get("/api/history/course-shadow/compare")
 def course_shadow_compare(
     race_date: str | None = Query(default=None, pattern=r"^\d{8}$"),
@@ -7155,7 +7617,14 @@ def fund_allocation_historical_backtest(
             selected_capture = None
             # Use one actual capture only; never combine odds from different timestamps.
             for snap in snapshots:
-                payload = json.loads(snap[2] or "{}")
+                try:
+                    payload = json.loads(snap[2] or "{}")
+                except (TypeError, ValueError):
+                    continue
+                # Strictly exclude snapshots unless their own metadata proves they
+                # were captured before the scheduled race deadline.
+                if not is_pre_deadline_capture(snap[0], payload):
+                    continue
                 candidate = payload.get("odds") or payload.get("live_odds") or {}
                 candidate_map = {}
                 if isinstance(candidate, dict):
@@ -7178,6 +7647,12 @@ def fund_allocation_historical_backtest(
                     apify_row = apify_by_race.get(race_key)
                     if apify_row and str(apify_row[0]) in ("completed", "incomplete"):
                         apify_payload = json.loads(apify_row[1] or "{}")
+                        # Audit previews are not live odds snapshots. Accept one only
+                        # if it independently carries verifiable pre-deadline metadata.
+                        if not isinstance(apify_payload, dict) or not is_pre_deadline_capture(
+                            apify_payload.get("fetched_at") or apify_row[2], apify_payload
+                        ):
+                            apify_payload = None
                         candidate = apify_payload.get("odds") if isinstance(apify_payload, dict) else None
                         if isinstance(candidate, dict):
                             verified = {}
@@ -8097,9 +8572,23 @@ async def venue_races_today(
         )
         return result
     except ProviderNotConfigured as exc:
-        logger.warning("RACE_LIST_PROVIDER_ERROR venue=%s date=%s error=%s elapsed=%.2fs",
-                       venue, date or "today", str(exc), perf_counter() - started)
-        raise HTTPException(status_code=502, detail=str(exc)) from exc
+        # An unpublished daily archive is a normal waiting state, not a gateway error.
+        # Do not mark the venue as closed; the client may retry after publication.
+        logger.info("RACE_LIST_WAITING_PUBLICATION venue=%s date=%s detail=%s elapsed=%.2fs",
+                    venue, date or "today", str(exc)[:300], perf_counter() - started)
+        return JSONResponse(
+            status_code=200,
+            content={
+                "date": date or datetime.now(ZoneInfo("Asia/Tokyo")).strftime("%Y%m%d"),
+                "venue": venue,
+                "races": [],
+                "status": "waiting_for_publication",
+                "available": False,
+                "retry": True,
+                "message": "本日のレースデータは配信元で準備中です。公開後に再取得します。",
+            },
+            media_type="application/json; charset=utf-8",
+        )
     except Exception:
         logger.exception("RACE_LIST_UNEXPECTED_ERROR venue=%s date=%s elapsed=%.2fs",
                          venue, date or "today", perf_counter() - started)
@@ -8115,9 +8604,21 @@ async def today_venues(date: str | None = None, refresh: bool = False):
                     result.get("date"), len(result.get("venues") or {}), perf_counter() - started)
         return JSONResponse(content=result, media_type="application/json; charset=utf-8")
     except ProviderNotConfigured as exc:
-        logger.warning("VENUES_PROVIDER_ERROR date=%s error=%s elapsed=%.2fs",
-                       date or "today", str(exc), perf_counter() - started)
-        raise HTTPException(status_code=502, detail=str(exc)) from exc
+        # The daily archive is commonly published after midnight Japan time.
+        # Treat an unpublished date as a normal waiting state, not an API failure.
+        logger.info("VENUES_WAITING_PUBLICATION date=%s detail=%s elapsed=%.2fs",
+                    date or "today", str(exc), perf_counter() - started)
+        return JSONResponse(
+            content={
+                "date": date or datetime.now(ZoneInfo("Asia/Tokyo")).strftime("%Y%m%d"),
+                "venues": {},
+                "status": "waiting_for_publication",
+                "message": "本日のレースデータは配信元で準備中です。公開後に自動で再取得します。",
+                "retry": True,
+            },
+            media_type="application/json; charset=utf-8",
+            status_code=200,
+        )
     except Exception:
         logger.exception("VENUES_UNEXPECTED_ERROR date=%s elapsed=%.2fs",
                          date or "today", perf_counter() - started)
@@ -8361,3 +8862,94 @@ def fund_allocation_backtest_odds_diagnostics(
         "read_only": True,
         "note": "原因別の件数と各分類の最大12レースの例です。通常オッズ・ライブオッズ・購入記録・資金配分は変更しません。",
     }
+
+
+@app.post("/api/history/course-shadow/compare/batch", status_code=202)
+async def start_course_shadow_compare_batch(
+    background_tasks: BackgroundTasks,
+    start_date: str = Query(...),
+    end_date: str = Query(...),
+):
+    """Queue a bounded date range and run comparisons sequentially to limit DB load."""
+    try:
+        start = datetime.strptime(start_date, "%Y%m%d").date()
+        end = datetime.strptime(end_date, "%Y%m%d").date()
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail="日付はYYYYMMDD形式で指定してください。") from exc
+    if end < start:
+        raise HTTPException(status_code=422, detail="終了日は開始日以降にしてください。")
+    if (end - start).days > 30:
+        raise HTTPException(status_code=422, detail="一度に指定できる期間は最大31日です。")
+    if not getattr(provider, "_db_available", False):
+        raise HTTPException(status_code=503, detail="履歴DBに接続できません。")
+
+    dates = [(start + timedelta(days=offset)).strftime("%Y%m%d")
+             for offset in range((end - start).days + 1)]
+    queued = []
+    skipped = []
+    now = datetime.now(ZoneInfo("Asia/Tokyo")).isoformat(timespec="seconds")
+    try:
+        with provider._db_connect() as db:
+            db.execute("""
+                CREATE TABLE IF NOT EXISTS course_shadow_compare_jobs (
+                    job_id TEXT PRIMARY KEY, race_date TEXT NOT NULL, status TEXT NOT NULL,
+                    created_at TEXT NOT NULL, started_at TEXT, updated_at TEXT NOT NULL,
+                    finished_at TEXT, result_json TEXT, error TEXT
+                )
+            """)
+            for day in dates:
+                existing = db.execute("""
+                    SELECT job_id,status FROM course_shadow_compare_jobs
+                    WHERE race_date=? AND status IN ('queued','running','completed')
+                    ORDER BY created_at DESC LIMIT 1
+                """, (day,)).fetchone()
+                if existing:
+                    skipped.append({"race_date": day, "job_id": existing[0], "status": existing[1]})
+                    continue
+                job_id = secrets.token_hex(16)
+                db.execute("""
+                    INSERT INTO course_shadow_compare_jobs
+                    (job_id,race_date,status,created_at,updated_at)
+                    VALUES (?,?,'queued',?,?)
+                """, (job_id, day, now, now))
+                queued.append({"race_date": day, "job_id": job_id, "status": "queued"})
+    except Exception as exc:
+        logger.exception("COURSE_SHADOW_COMPARE_BATCH_CREATE_FAILED")
+        raise HTTPException(status_code=503, detail="一括比較ジョブを保存できませんでした。") from exc
+
+    background_tasks.add_task(_run_course_shadow_compare_batch, queued)
+    return {"status": "queued" if queued else "no_new_jobs",
+            "start_date": start_date, "end_date": end_date,
+            "queued_count": len(queued), "skipped": skipped, "jobs": queued}
+
+
+def _run_course_shadow_compare_batch(jobs):
+    """Execute queued shadow comparisons one at a time to protect the database."""
+    for item in jobs:
+        _run_course_shadow_compare_job(item["job_id"], item["race_date"])
+
+
+@app.get("/course-shadow-batch.html", response_class=HTMLResponse)
+def course_shadow_batch_page():
+    """Small staging-only launcher for the 2026-12-10 through 2026-12-16 shadow batch."""
+    return HTMLResponse("""<!doctype html>
+<html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>KRESTIVA AI | 複数日検証</title>
+<style>
+body{font-family:-apple-system,BlinkMacSystemFont,sans-serif;background:#101827;color:#f4f7fb;margin:0;padding:24px}
+main{max-width:560px;margin:8vh auto;background:#1b2940;border:1px solid #33445e;border-radius:20px;padding:24px}
+h1{font-size:22px}p{line-height:1.7;color:#c7d2e2}
+button{width:100%;padding:16px;border:0;border-radius:12px;background:#54d6a0;color:#10231c;font-weight:700;font-size:17px}
+#status{white-space:pre-wrap;margin-top:18px;line-height:1.7}
+small{color:#9fb0c6}
+</style>
+<main><h1>過去7日間のAI比較検証</h1>
+<p>対象：2026年12月10日〜12月16日<br>現行AIと実験AIを公式Kファイルの過去データだけで比較します。検証は1日ずつ順番に実行します。</p>
+<button id="run">7日分の検証を開始</button><div id="status" role="status"></div>
+<small>ステージング専用。本番の予想・投票処理には影響しません。</small></main>
+<script>
+const b=document.getElementById('run'),s=document.getElementById('status');
+b.addEventListener('click',async()=>{b.disabled=true;b.textContent='登録中…';s.textContent='一括検証ジョブを登録しています。';
+try{const r=await fetch('/api/history/course-shadow/compare/batch?start_date=20261210&end_date=20261216',{method:'POST'});const j=await r.json();if(!r.ok){const d=j.detail;throw new Error(typeof d==='string'?d:JSON.stringify(d??j));}s.textContent=JSON.stringify(j,null,2)+'\\n\\n登録完了。処理はサーバー側で順番に進みます。';b.textContent='登録済み';}
+catch(e){s.textContent='開始できませんでした：'+e.message;b.disabled=false;b.textContent='もう一度開始';}});
+</script></html>""")

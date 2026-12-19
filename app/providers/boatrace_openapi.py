@@ -1071,6 +1071,29 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                         updated_at TEXT NOT NULL
                     )
                 """)
+                if self._db_backend == "PostgreSQL":
+                    db.execute("""CREATE TABLE IF NOT EXISTS race_feature_observation_history (
+                        id BIGSERIAL PRIMARY KEY,
+                        race_date TEXT NOT NULL,
+                        venue_code TEXT NOT NULL,
+                        race_no INTEGER NOT NULL CHECK (race_no BETWEEN 1 AND 12),
+                        captured_at TIMESTAMPTZ NOT NULL,
+                        source TEXT NOT NULL,
+                        features_json JSONB NOT NULL,
+                        inserted_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+                    )""")
+                else:
+                    db.execute("""CREATE TABLE IF NOT EXISTS race_feature_observation_history (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        race_date TEXT NOT NULL,
+                        venue_code TEXT NOT NULL,
+                        race_no INTEGER NOT NULL CHECK (race_no BETWEEN 1 AND 12),
+                        captured_at TEXT NOT NULL,
+                        source TEXT NOT NULL,
+                        features_json TEXT NOT NULL,
+                        inserted_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+                    )""")
+                db.execute("CREATE INDEX IF NOT EXISTS idx_feature_observation_race_time ON race_feature_observation_history(race_date, venue_code, race_no, captured_at)")
                 db.execute("""CREATE TABLE IF NOT EXISTS race_predictions (
                     race_date TEXT NOT NULL, venue_code TEXT NOT NULL, race_no INTEGER NOT NULL,
                     heads_json TEXT NOT NULL, ranking_json TEXT NOT NULL, scenarios_json TEXT NOT NULL,
@@ -2037,6 +2060,94 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         except (sqlite3.Error, TypeError, ValueError):
             return False
 
+    def get_saved_race_prediction(self, race_date: str, venue_code: str, race_no: int):
+        """Return one saved race prediction for the read-only dashboard."""
+        if not self._db_available:
+            return {"available": False, "reason": "database_unavailable"}
+        if not re.fullmatch(r"\d{8}", str(race_date or "")):
+            return {"available": False, "reason": "invalid_date"}
+        try:
+            venue = str(venue_code).strip()
+            with self._db_connect() as db:
+                # Normalize legacy PostgreSQL/SQLite column representations.
+                # Older rows may store dates as YYYYMMDD or YYYY-MM-DD and venue
+                # codes as 7, "7", or "07". Compare text forms to avoid relying
+                # on implicit database casts.
+                compact_date = str(race_date)
+                dashed_date = f"{compact_date[:4]}-{compact_date[4:6]}-{compact_date[6:8]}"
+                venue_forms = sorted({venue, venue.zfill(2) if venue.isdigit() else venue})
+                row = db.execute(
+                    """SELECT race_date, venue_code, race_no, heads_json, ranking_json,
+                              prediction_source, saved_at
+                       FROM race_predictions
+                       WHERE CAST(race_date AS TEXT) IN (?, ?)
+                         AND TRIM(CAST(venue_code AS TEXT)) IN (?, ?)
+                         AND CAST(race_no AS INTEGER)=?
+                       ORDER BY saved_at DESC LIMIT 1""",
+                    (compact_date, dashed_date, venue_forms[0], venue_forms[-1], int(race_no)),
+                ).fetchone()
+            if not row:
+                return {"available": False, "reason": "not_saved"}
+            ranking = json.loads(row[4] or "[]")
+            if not isinstance(ranking, list):
+                ranking = []
+            return {
+                "available": bool(ranking),
+                "race_date": str(row[0]), "venue": str(row[1]),
+                "race_no": int(row[2]), "heads": json.loads(row[3] or "[]"),
+                "boat_ranking": ranking, "prediction_source": str(row[5] or "legacy"),
+                "saved_at": str(row[6] or ""),
+            }
+        except (sqlite3.Error, TypeError, ValueError, json.JSONDecodeError) as exc:
+            logger.warning("SAVED_RACE_PREDICTION_READ_FAILED date=%s venue=%s race=%s error=%s",
+                           race_date, venue_code, race_no, type(exc).__name__)
+            return {"available": False, "reason": "read_error"}
+
+    def get_venue_prediction_status(self, race_date: str, venue_code: str):
+        """Return saved AI prediction and evaluated race numbers for one boat-racing venue."""
+        if not self._db_available:
+            return {"available": False, "reason": "database_unavailable", "saved_races": [], "evaluated_races": []}
+        if not re.fullmatch(r"\d{8}", str(race_date or "")):
+            return {"available": False, "reason": "invalid_date", "saved_races": [], "evaluated_races": []}
+        try:
+            venue = str(venue_code).strip()
+            if not venue.isdigit() or int(venue) not in range(1, 25):
+                return {"available": False, "reason": "invalid_venue", "saved_races": [], "evaluated_races": []}
+            venue_forms = sorted({venue, venue.zfill(2)})
+            with self._db_connect() as db:
+                prediction_rows = db.execute(
+                    """SELECT race_no, prediction_source, heads_json, ranking_json
+                       FROM race_predictions
+                       WHERE race_date IN (?, ?) AND TRIM(CAST(venue_code AS TEXT)) IN (?, ?)
+                       ORDER BY race_no""",
+                    (str(race_date), f"{race_date[:4]}-{race_date[4:6]}-{race_date[6:8]}", venue_forms[0], venue_forms[-1]),
+                ).fetchall()
+                evaluation_rows = db.execute(
+                    """SELECT race_no FROM race_evaluations
+                       WHERE race_date IN (?, ?) AND TRIM(CAST(venue_code AS TEXT)) IN (?, ?)
+                       ORDER BY race_no""",
+                    (str(race_date), f"{race_date[:4]}-{race_date[4:6]}-{race_date[6:8]}", venue_forms[0], venue_forms[-1]),
+                ).fetchall()
+            saved = []
+            for row in prediction_rows:
+                try:
+                    heads = json.loads(row[2] or "[]")
+                    ranking = json.loads(row[3] or "[]")
+                except (TypeError, ValueError, json.JSONDecodeError):
+                    heads, ranking = [], []
+                saved.append({
+                    "race_no": int(row[0]), "prediction_source": str(row[1] or "legacy"),
+                    "heads": heads if isinstance(heads, list) else [],
+                    "boat_ranking": ranking if isinstance(ranking, list) else [],
+                })
+            evaluated = sorted({int(row[0]) for row in evaluation_rows if row[0] is not None})
+            return {"available": True, "date": str(race_date), "venue": int(venue),
+                    "saved_count": len(saved), "evaluated_count": len(evaluated),
+                    "saved_races": saved, "evaluated_races": evaluated}
+        except Exception as exc:
+            logger.warning("VENUE_PREDICTION_STATUS_READ_FAILED date=%s venue=%s error=%s", race_date, venue_code, type(exc).__name__)
+            return {"available": False, "reason": "read_error", "saved_races": [], "evaluated_races": []}
+
     def save_race_prediction(self, race, ranking, scenarios, heads=None, combined_odds=None, stake_tier=None, feature_evidence=None, prediction_source="manual"):
         if not self._db_available:
             return False
@@ -2085,9 +2196,78 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                      json.dumps(tickets, ensure_ascii=False), combined_odds, stake_tier,
                      json.dumps(feature_evidence or {}, ensure_ascii=False),
                      prediction_source if prediction_source in ("manual", "auto") else "legacy", saved_at))
+                # Store the exact six-boat feature snapshot in an append-only table.
+                # This is part of the same transaction as race_predictions, so the
+                # observation cannot exist without its corresponding saved prediction.
+                if isinstance(feature_evidence, dict) and all(str(boat) in feature_evidence for boat in range(1, 7)):
+                    features_json = json.dumps(feature_evidence, ensure_ascii=False)
+                    observation_values = (
+                        race_date, str(race.venue), int(race.race_no), saved_at,
+                        prediction_source if prediction_source in ("manual", "auto") else "legacy",
+                        features_json,
+                    )
+                    if self._db_backend == "PostgreSQL":
+                        db.execute("""INSERT INTO race_feature_observation_history
+                            (race_date, venue_code, race_no, captured_at, source, features_json)
+                            VALUES (?, ?, ?, ?, ?, CAST(? AS JSONB))""", observation_values)
+                    else:
+                        db.execute("""INSERT INTO race_feature_observation_history
+                            (race_date, venue_code, race_no, captured_at, source, features_json)
+                            VALUES (?, ?, ?, ?, ?, ?)""", observation_values)
             return True
         except (sqlite3.Error, TypeError, ValueError, KeyError):
             return False
+
+
+    def get_feature_observation_history(self, race_date=None, limit=100):
+        """Read saved pre-race six-boat feature snapshots for analysis/training."""
+        if not self._db_available:
+            return {"available": False, "count": 0, "races": 0, "items": []}
+        safe_limit = max(1, min(int(limit), 500))
+        try:
+            with self._db_connect() as db:
+                if race_date:
+                    count_row = db.execute(
+                        "SELECT COUNT(*), COUNT(DISTINCT venue_code || '-' || race_no) "
+                        "FROM race_feature_observation_history WHERE race_date=?",
+                        (str(race_date),),
+                    ).fetchone()
+                    rows = db.execute("""SELECT id, race_date, venue_code, race_no,
+                        captured_at, source, features_json, inserted_at
+                        FROM race_feature_observation_history WHERE race_date=?
+                        ORDER BY captured_at DESC, id DESC LIMIT ?""",
+                        (str(race_date), safe_limit)).fetchall()
+                else:
+                    count_row = db.execute(
+                        "SELECT COUNT(*), COUNT(DISTINCT race_date || '-' || venue_code || '-' || race_no) "
+                        "FROM race_feature_observation_history"
+                    ).fetchone()
+                    rows = db.execute("""SELECT id, race_date, venue_code, race_no,
+                        captured_at, source, features_json, inserted_at
+                        FROM race_feature_observation_history
+                        ORDER BY captured_at DESC, id DESC LIMIT ?""",
+                        (safe_limit,)).fetchall()
+            items = []
+            for row in rows:
+                payload = row[6]
+                if isinstance(payload, str):
+                    try:
+                        payload = json.loads(payload)
+                    except (TypeError, ValueError):
+                        payload = {}
+                items.append({
+                    "id": row[0], "date": row[1], "venue": row[2],
+                    "race_no": row[3], "captured_at": str(row[4]),
+                    "source": row[5], "features": payload or {},
+                    "inserted_at": str(row[7]),
+                })
+            return {
+                "available": True, "count": int(count_row[0] or 0),
+                "races": int(count_row[1] or 0), "items": items,
+            }
+        except (sqlite3.Error, TypeError, ValueError):
+            logger.exception("FEATURE_OBSERVATION_HISTORY_READ_FAILED")
+            return {"available": False, "count": 0, "races": 0, "items": []}
 
 
     @staticmethod
@@ -3356,7 +3536,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             return {"fetched": 0, "evaluated": 0, "source": "BOATERS", "error": "database_unavailable"}
         max_refresh = max(1, min(int(limit), 200))
         if race_date is not None:
-            if not re.fullmatch(r"\\d{8}", str(race_date)):
+            if not re.fullmatch(r"\d{8}", str(race_date)):
                 raise ValueError("日付はYYYYMMDD形式で指定してください。")
             datetime.strptime(str(race_date), "%Y%m%d")
         query = """
@@ -4846,8 +5026,12 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 venue_status = "結果待ち"
             else:
                 venue_status = "開催状況確認中"
+            # Determine session type from final scheduled cutoff in Japan time.
+            is_night = bool(deadline_time and deadline_time.hour >= 17)
             venues[str(venue_no)] = {
                 "status": venue_status,
+                "is_night": is_night,
+                "session_type": "night" if is_night else "day",
                 "race_count": len(race_items),
                 "result_count": result_count,
                 "day": str(day_label) if day_label else "",
@@ -6597,8 +6781,8 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     "date": race_date, "error": f"{type(exc).__name__}: {str(exc)[:160]}"}
 
 
-    async def refresh_boaters_results(self, limit: int = 50, race_date: str | None = None):
-        """Fetch saved prediction results from BOATERS and evaluate available races."""
+    async def refresh_boaters_results(self, limit: int = 50, race_date: str | None = None, free_only: bool = False):
+        """Refresh saved prediction results from the public feed; optionally disable BOATERS fallback."""
         if not self._db_available:
             return {"fetched": 0, "evaluated": 0, "source": "BOATERS", "error": "database_unavailable"}
         max_refresh = max(1, min(int(limit), 200))
@@ -6657,7 +6841,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     date_text = str(race_date)
                     if date_text > today:
                         continue
-                    if date_text == today:
+                    if date_text == today and not free_only:
                         if date_text not in progress_cache:
                             try:
                                 progress_cache[date_text] = await self._load_official_race_progress(date_text)
@@ -6706,6 +6890,11 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                             evaluated += 1
                             diagnostics["evaluated"] = evaluated
                             self._boaters_result_refresh_status.update({"fetched": fetched, "evaluated": evaluated})
+                        continue
+                    if free_only:
+                        attempted += 1
+                        diagnostics["attempted"] = attempted
+                        # Keep missing public-feed results pending; never scrape BOATERS in free mode.
                         continue
                     attempted += 1
                     diagnostics["attempted"] = attempted
@@ -6764,7 +6953,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     errors.append(detail)
                     if len(http_error_samples) < 20:
                         http_error_samples.append(detail)
-        result = {"fetched": fetched, "evaluated": evaluated, "source": "BOATERS",
+        result = {"fetched": fetched, "evaluated": evaluated, "source": "Boatrace Open API" if free_only else "BOATERS + public feed",
                   "diagnostics": diagnostics, "errors": errors[:10], "parse_samples": error_samples,
                   "not_published_samples": not_published_samples,
                   "in_progress_samples": in_progress_samples,
@@ -8012,8 +8201,13 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 venue_status = "結果待ち"
             else:
                 venue_status = "開催状況確認中"
+            title_text = str(title or "")
+            explicit_night = any(token in title_text.lower() for token in ("ナイター", "night"))
+            is_night = explicit_night or bool(deadline_time and deadline_time.hour >= 18)
             venues[str(venue_no)] = {
                 "status": venue_status,
+                "is_night": is_night,
+                "session_type": "night" if is_night else "day",
                 "race_count": len(race_items),
                 "result_count": result_count,
                 "day": str(day_label) if day_label else "",
