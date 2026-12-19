@@ -7127,3 +7127,77 @@ body.kr-race-active .krx-bottom{display:grid!important;position:fixed!important;
 })();
 </script>
 
+<!-- KRESTIVA ENTRY PANEL PHYSICAL MOVE v2 -->
+<style id="krestiva-entry-panel-physical-move-v2">
+#krEntryTabPanel{display:block;margin:0 0 14px}
+#krEntryTabPanel[hidden]{display:none!important}
+#krEntryTabPanel #racerPhotoSection,#krEntryTabPanel #boatsSection{display:block!important}
+</style>
+<script id="krestiva-entry-panel-physical-move-runtime-v2">
+(function(){
+ function setup(){
+  const photo=document.getElementById('racerPhotoSection');
+  const boats=document.getElementById('boatsSection');
+  if(!photo||!boats)return false;
+  let panel=document.getElementById('krEntryTabPanel');
+  if(!panel){
+   panel=document.createElement('section');
+   panel.id='krEntryTabPanel';
+   panel.dataset.panel='ai';
+   panel.hidden=true;
+   panel.className='kr-entry-tab-panel';
+   panel.setAttribute('aria-label','出走表');
+   photo.parentNode.insertBefore(panel,photo);
+  }
+  panel.append(photo,boats);
+  photo.removeAttribute('data-panel');
+  boats.removeAttribute('data-panel');
+  photo.hidden=false;boats.hidden=false;
+  const nav=document.getElementById('krRaceDetailSubtabs');
+  if(nav&&nav.parentNode!==panel.parentNode)panel.parentNode.insertBefore(nav,panel);
+  return true;
+ }
+ function setView(view){
+  setup();
+  const panel=document.getElementById('krEntryTabPanel');
+  const nav=document.getElementById('krRaceDetailSubtabs');
+  const preview=document.getElementById('previewSection');
+  const entry=view==='entry';
+  if(panel)panel.hidden=!entry;
+  if(nav)nav.hidden=false;
+  document.querySelectorAll('[data-panel="ai"]').forEach(node=>{
+   if(node===panel||node===nav)return;
+   if(node===preview)node.hidden=view!=='preview';
+   else node.hidden=view!=='ai';
+  });
+  document.querySelectorAll('#krRaceDetailSubtabs button').forEach(button=>{
+   button.setAttribute('aria-selected',button.dataset.view===view?'true':'false');
+  });
+  if(entry)panel?.scrollIntoView({behavior:'smooth',block:'start'});
+  else if(view==='preview')preview?.scrollIntoView({behavior:'smooth',block:'start'});
+  else if(view==='ai')nav?.scrollIntoView({behavior:'smooth',block:'start'});
+ }
+ const prevSwitch=window.switchMainTab;
+ if(typeof prevSwitch==='function'){
+  window.switchMainTab=function(name){
+   const result=prevSwitch.apply(this,arguments);
+   if(name==='ai'){setup();setView('ai');}
+   return result;
+  };
+ }
+ const prevSelect=window.selectRaceAndLoad;
+ if(typeof prevSelect==='function'){
+  window.selectRaceAndLoad=async function(number,mode){
+   const result=await prevSelect.apply(this,arguments);
+   if(mode==='boats')setView('entry');
+   else if(mode==='preview')setView('preview');
+   else if(mode==='ai')setView('ai');
+   return result;
+  };
+ }
+ window.krestivaSetRaceDetailView=setView;
+ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',setup,{once:true});
+ else setup();
+})();
+</script>
+
