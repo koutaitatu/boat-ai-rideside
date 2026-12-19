@@ -2749,7 +2749,112 @@ body .wrap :is(button,input,select,textarea,[role="button"]):focus-visible{
 #scenarioEvalSummary .dashboard-kpi{background:#203d5e!important;border:1px solid #54749a!important;color:#fff!important}
 #scenarioEvalSummary .dashboard-kpi small,#scenarioEvalSummary .dashboard-kpi p{color:#e1edfb!important}
 #scenarioEvalSummary .dashboard-kpi strong{color:#fff!important}
-.confidence-dashboard{border:1px solid #334861;border-radius:14px;padding:13px;background:rgba(8,20,39,.32);color:var(--text,#e8eef8)}.confidence-topline{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:12px}.confidence-topline small,.confidence-metric small,.confidence-metric span,.confidence-footnote{color:#aebdd1;font-size:11px}.confidence-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.confidence-metric{padding:10px;border:1px solid #344a65;border-radius:10px;background:rgba(28,48,75,.55);min-width:0}.confidence-metric small,.confidence-metric span{display:block}.confidence-metric strong{display:block;font-size:18px;overflow-wrap:anywhere;color:#f4f7fc}.confidence-sub{margin-top:13px;padding-top:10px;border-top:1px solid #34465d;font-size:12px}.confidence-venues{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:8px}.confidence-venue{padding:7px 3px;text-align:center;border-radius:8px;background:#243b58;color:#eef4fc;font-weight:700}.confidence-venue small{display:block;font-size:10px;color:#b9c8da;font-weight:400}.confidence-venue.live{background:#174b43}.confidence-venue.finished{background:#39465a}.confidence-warnings{padding-left:18px;color:#ffd49b;line-height:1.7}.confidence-ok{color:#8ce0b5}.confidence-footnote{line-height:1.6;margin:12px 0 0}.confidence-sub summary{cursor:pointer;font-weight:700}.confidence-sub ul{padding-left:18px;line-height:1.65;overflow-wrap:anywhere}@media(min-width:560px){.confidence-metrics{grid-template-columns:repeat(3,minmax(0,1fr))}.confidence-venues{grid-template-columns:repeat(4,minmax(0,1fr))}}.confidence-venue.not-scanned{opacity:.55;border:1px dashed #63758b;background:#17263b}.confidence-venue.scanned{border:1px solid #4ca98c}.confidence-venue .confidence-scan{font-weight:700}.confidence-muted{color:#aebdd1;font-size:11px;margin:8px 0 0}.dashboard-boaters-launch{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:8px 0 12px;padding:10px;border:1px solid #49688c;border-radius:12px;background:rgba(29,54,84,.55)}.dashboard-boaters-launch button{min-height:44px}.dashboard-boaters-launch p{margin:0;flex:1 1 180px;font-size:12px;line-height:1.5}.dashboard-boaters-launch button:disabled{opacity:.5;cursor:not-allowed}.krestiva-die{will-change:transform}@keyframes krestivaDiceRoll{0%{transform:translateY(0) rotate(0deg)}25%{transform:translateY(-9px) rotate(95deg)}50%{transform:translateY(2px) rotate(190deg)}75%{transform:translateY(-6px) rotate(275deg)}100%{transform:translateY(0) rotate(360deg)}}</style>
+.confidence-dashboard{border:1px solid #334861;border-radius:14px;padding:13px;background:rgba(8,20,39,.32);color:var(--text,#e8eef8)}.confidence-topline{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:12px}.confidence-topline small,.confidence-metric small,.confidence-metric span,.confidence-footnote{color:#aebdd1;font-size:11px}.confidence-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.confidence-metric{padding:10px;border:1px solid #344a65;border-radius:10px;background:rgba(28,48,75,.55);min-width:0}.confidence-metric small,.confidence-metric span{display:block}.confidence-metric strong{display:block;font-size:18px;overflow-wrap:anywhere;color:#f4f7fc}.confidence-sub{margin-top:13px;padding-top:10px;border-top:1px solid #34465d;font-size:12px}.confidence-venues{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:8px}.confidence-venue{padding:7px 3px;text-align:center;border-radius:8px;background:#243b58;color:#eef4fc;font-weight:700}.confidence-venue small{display:block;font-size:10px;color:#b9c8da;font-weight:400}.confidence-venue.live{background:#174b43}.confidence-venue.finished{background:#39465a}.confidence-warnings{padding-left:18px;color:#ffd49b;line-height:1.7}.confidence-ok{color:#8ce0b5}.confidence-footnote{line-height:1.6;margin:12px 0 0}.confidence-sub summary{cursor:pointer;font-weight:700}.confidence-sub ul{padding-left:18px;line-height:1.65;overflow-wrap:anywhere}@media(min-width:560px){.confidence-metrics{grid-template-columns:repeat(3,minmax(0,1fr))}.confidence-venues{grid-template-columns:repeat(4,minmax(0,1fr))}}.confidence-venue.not-scanned{opacity:.55;border:1px dashed #63758b;background:#17263b}.confidence-venue.scanned{border:1px solid #4ca98c}.confidence-venue .confidence-scan{font-weight:700}.confidence-muted{color:#aebdd1;font-size:11px;margin:8px 0 0}.dashboard-boaters-launch{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:8px 0 12px;padding:10px;border:1px solid #49688c;border-radius:12px;background:rgba(29,54,84,.55)}.dashboard-boaters-launch button{min-height:44px}.dashboard-boaters-launch p{margin:0;flex:1 1 180px;font-size:12px;line-height:1.5}.dashboard-boaters-launch button:disabled{opacity:.5;cursor:not-allowed}.krestiva-die{will-change:transform}@keyframes krestivaDiceRoll{0%{transform:translateY(0) rotate(0deg)}25%{transform:translateY(-9px) rotate(95deg)}50%{transform:translateY(2px) rotate(190deg)}75%{transform:translateY(-6px) rotate(275deg)}100%{transform:translateY(0) rotate(360deg)}}
+
+/* KRESTIVA iPhone racer-card repair v8 — restore readable horizontal layout */
+.dashboard-race-boats{
+  display:grid!important;
+  grid-template-columns:minmax(0,1fr)!important;
+  gap:10px!important;
+  width:100%!important;
+  min-width:0!important;
+}
+.dashboard-race-boat{
+  display:block!important;
+  width:100%!important;
+  max-width:100%!important;
+  min-width:0!important;
+  box-sizing:border-box!important;
+  overflow:hidden!important;
+}
+.dashboard-race-boat *,
+.dashboard-racer-top *,
+.dashboard-racer-stats *,
+.dashboard-racer-stat *{
+  writing-mode:horizontal-tb!important;
+  text-orientation:mixed!important;
+  word-break:normal!important;
+}
+.dashboard-racer-top{
+  display:grid!important;
+  grid-template-columns:64px minmax(0,1fr)!important;
+  align-items:center!important;
+  gap:10px!important;
+  width:100%!important;
+  min-width:0!important;
+  box-sizing:border-box!important;
+}
+.dashboard-racer-photo,
+.dashboard-racer-photo-fallback{
+  width:64px!important;
+  height:76px!important;
+  min-width:64px!important;
+  max-width:64px!important;
+  flex:0 0 64px!important;
+  object-fit:cover!important;
+}
+.dashboard-racer-name{
+  min-width:0!important;
+  width:100%!important;
+  white-space:normal!important;
+  overflow-wrap:break-word!important;
+  word-break:keep-all!important;
+  line-height:1.45!important;
+  font-size:14px!important;
+}
+.dashboard-racer-stats{
+  display:grid!important;
+  grid-template-columns:repeat(2,minmax(0,1fr))!important;
+  gap:7px!important;
+  width:100%!important;
+  min-width:0!important;
+  margin-top:9px!important;
+}
+.dashboard-racer-stat{
+  display:flex!important;
+  flex-direction:column!important;
+  align-items:center!important;
+  justify-content:center!important;
+  width:100%!important;
+  min-width:0!important;
+  min-height:62px!important;
+  padding:8px 6px!important;
+  box-sizing:border-box!important;
+  text-align:center!important;
+  overflow:hidden!important;
+}
+.dashboard-racer-stat small{
+  display:block!important;
+  width:100%!important;
+  white-space:normal!important;
+  overflow-wrap:normal!important;
+  word-break:keep-all!important;
+  font-size:11px!important;
+  line-height:1.35!important;
+  text-align:center!important;
+}
+.dashboard-racer-stat strong{
+  display:block!important;
+  max-width:100%!important;
+  white-space:nowrap!important;
+  overflow-wrap:normal!important;
+  font-size:17px!important;
+  line-height:1.25!important;
+  font-variant-numeric:tabular-nums!important;
+}
+@media(max-width:560px){
+  .dashboard-race-boats{grid-template-columns:minmax(0,1fr)!important}
+  .dashboard-race-boat{padding:11px!important}
+  .dashboard-racer-top{grid-template-columns:58px minmax(0,1fr)!important;gap:9px!important}
+  .dashboard-racer-photo,.dashboard-racer-photo-fallback{
+    width:58px!important;height:70px!important;min-width:58px!important;max-width:58px!important;flex-basis:58px!important;
+  }
+  .dashboard-racer-stats{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+  .dashboard-racer-stat small{font-size:10px!important}
+  .dashboard-racer-stat strong{font-size:16px!important}
+}
+
+</style>
 <style id="krestiva-racer-profile-contrast-fix-live-v1">
 /* Applied to the actual FastAPI-served app/static/index.html. */
 html body #racerProfileModal { color-scheme:light!important; }
