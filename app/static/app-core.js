@@ -198,7 +198,7 @@ let krestivaVenueFavorites=new Set();
 try{krestivaVenueFavorites=new Set(JSON.parse(localStorage.getItem('krestivaVenueFavoritesV1')||'[]').map(String))}catch(_){}
 function syncKrestivaRaceDate(value){
  const input=document.getElementById('raceDate');
- if(input&&/^\\d{4}-\\d{2}-\\d{2}$/.test(String(value||''))){input.value=value;onRaceDateChange();}
+ if(input&&/^\d{4}-\d{2}-\d{2}$/.test(String(value||''))){input.value=value;onRaceDateChange();}
 }
 function sortKrestivaRaceVenues(mode){
  krestivaRaceSort=mode==='venue'?'venue':mode==='active'?'active':'deadline';
@@ -252,8 +252,8 @@ function renderKrestivaRaceHub(){
  }).sort((a,b)=>{
   const ia=venueInfo(a[0]),ib=venueInfo(b[0]);
   if(krestivaRaceSort==='deadline'){
-   const ta=String(ia?.current_deadline||'').match(/(\\d{1,2}):(\\d{2})/);
-   const tb=String(ib?.current_deadline||'').match(/(\\d{1,2}):(\\d{2})/);
+   const ta=String(ia?.current_deadline||'').match(/(\d{1,2}):(\d{2})/);
+   const tb=String(ib?.current_deadline||'').match(/(\d{1,2}):(\d{2})/);
    const ma=ta?Number(ta[1])*60+Number(ta[2]):Infinity;
    const mb=tb?Number(tb[1])*60+Number(tb[2]):Infinity;
    if(ma!==mb)return ma-mb;
@@ -328,14 +328,16 @@ function updateKrestivaCountdowns(){
  document.querySelectorAll('#krRaceVenueGrid .kr-iphone-countdown').forEach(node=>{
   const match=String(node.dataset.deadline||'').match(/^(\d{1,2}):(\d{2})$/);
   const date=String(node.dataset.racedate||'');
-  if(!match||!/^\d{8}$/.test(date)){node.textContent='残り時間 —';return;}
+  if(!match||!/^\d{8}$/.test(date)){node.textContent='残り時間 —';node.classList.remove('is-warning','is-urgent');return;}
   const target=new Date(Number(date.slice(0,4)),Number(date.slice(4,6))-1,Number(date.slice(6,8)),Number(match[1]),Number(match[2]),0,0).getTime();
   const diff=target-now;
-  if(diff<=0){node.textContent='締切時刻';node.classList.add('is-expired');return;}
+  if(diff<=0){node.textContent='締切時刻';node.classList.add('is-expired');node.classList.remove('is-warning','is-urgent');return;}
   node.classList.remove('is-expired');
   const totalSeconds=Math.floor(diff/1000),hours=Math.floor(totalSeconds/3600),minutes=Math.floor((totalSeconds%3600)/60),seconds=totalSeconds%60;
+  node.classList.toggle('is-urgent',diff<=5*60*1000);
+  node.classList.toggle('is-warning',diff>5*60*1000&&diff<=10*60*1000);
   node.textContent=hours>0?'あと'+hours+'時間'+String(minutes).padStart(2,'0')+'分':minutes>0?'あと'+minutes+'分'+String(seconds).padStart(2,'0')+'秒':'あと'+seconds+'秒';
- });
+}
 }
 if(!krestivaCountdownTimer)krestivaCountdownTimer=setInterval(updateKrestivaCountdowns,1000);
 async function loadKrestivaVenueDetail(){
@@ -552,6 +554,9 @@ async function refreshVenueStatuses(){
     if(!data.venues||typeof data.venues!=='object')throw new Error('開催情報の形式が正しくありません');
     venueStatusData=data.venues;
     venueStatusSavedDate=String(data.date||requestedDate);
+    const refreshedAt=new Date();
+    const refreshedLabel=document.getElementById('krIphoneUpdatedAt');
+    if(refreshedLabel)refreshedLabel.textContent='開催情報 更新 '+refreshedAt.toLocaleTimeString('ja-JP',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
     try{localStorage.setItem(VENUE_STATUS_CACHE_KEY,JSON.stringify({date:venueStatusSavedDate,venues:venueStatusData,savedAt:Date.now()}))}catch(_){}
     const entries=Object.keys(venueNames);
     const activeCount=entries.filter(code=>venueIsActive(venueInfo(code))).length;
