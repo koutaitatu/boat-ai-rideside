@@ -81,6 +81,70 @@ class _VisibleTextParser(HTMLParser):
         return " ".join(self.parts)
 
 
+class _RacerProfileHTMLParser(HTMLParser):
+    """Preserve BOATRACE profile headings and table-cell boundaries."""
+    def __init__(self):
+        super().__init__()
+        self.parts, self.rows = [], []
+        self.row = self.cell = None
+        self.heading_parts = []
+        self.heading_depth = 0
+        self.hidden = 0
+
+    def _append(self, value):
+        value = " ".join(str(value or "").split())
+        if value:
+            self.parts.append(value)
+            if self.cell is not None:
+                self.cell.append(value)
+            if self.heading_depth:
+                self.heading_parts.append(value)
+
+    def handle_starttag(self, tag, attrs):
+        attrs = dict(attrs)
+        if tag in {"script", "style", "noscript"}:
+            self.hidden += 1
+            return
+        if self.hidden:
+            return
+        if tag in {"h1", "h2", "h3", "h4"}:
+            self.heading_depth += 1
+        if tag == "tr":
+            self.row = []
+        elif tag in {"td", "th"} and self.row is not None:
+            self.cell = []
+        elif tag == "img":
+            self._append(attrs.get("alt") or attrs.get("title") or "")
+
+    def handle_data(self, data):
+        if not self.hidden:
+            self._append(data)
+
+    def handle_endtag(self, tag):
+        if tag in {"script", "style", "noscript"}:
+            self.hidden = max(0, self.hidden - 1)
+            return
+        if self.hidden:
+            return
+        if tag in {"td", "th"} and self.cell is not None and self.row is not None:
+            self.row.append(" ".join(" ".join(self.cell).split()))
+            self.cell = None
+        elif tag == "tr" and self.row is not None:
+            if self.row:
+                self.rows.append(self.row)
+            self.row = None
+        elif tag in {"h1", "h2", "h3", "h4"} and self.heading_depth:
+            self.heading_depth -= 1
+        if tag in {"tr", "td", "th", "p", "br", "div", "li", "dt", "dd", "section"}:
+            self.parts.append(" ")
+
+    def text(self):
+        return " ".join(" ".join(self.parts).split())
+
+    def headings(self):
+        return " ".join(" ".join(self.heading_parts).split())
+
+
 class _OfficialPayoutTableParser(HTMLParser):
     """Extract official BOATRACE payout combinations from the public daily payout table."""
     def __init__(self, venue_names):
@@ -8734,32 +8798,34 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 for key, url in urls.items():
                     response = await client.get(url)
                     response.raise_for_status()
-                    parser = _VisibleTextParser()
-                    # Prefer strict UTF-8 decoding. Character-count heuristics can
-                    # incorrectly select CP932 and turn valid Japanese into mojibake.
+                    parser = _RacerProfileHTMLParser()
+                    content_type = response.headers.get("content-type", "")
+                    charset_match = re.search(r"charset\\s*=\\s*['\\"]?([A-Za-z0-9._-]+)", content_type, re.I)
+                    meta_match = re.search(rb"<meta[^>]+charset=['\\"]?([A-Za-z0-9._-]+)", response.content[:4096], re.I)
+                    declared = (
+                        charset_match.group(1) if charset_match else
+                        meta_match.group(1).decode("ascii", "ignore") if meta_match else None
+                    )
                     try:
-                        page_text = response.content.decode("utf-8")
-                    except UnicodeDecodeError:
-                        content_type = response.headers.get("content-type", "")
-                        charset_match = re.search(r"charset\s*=\s*['\"]?([A-Za-z0-9._-]+)", content_type, re.I)
-                        meta_match = re.search(rb"<meta[^>]+charset=['\"]?([A-Za-z0-9._-]+)", response.content[:4096], re.I)
-                        encoding = (charset_match.group(1) if charset_match else
-                                    meta_match.group(1).decode("ascii", "ignore") if meta_match else "cp932")
-                        try:
-                            page_text = response.content.decode(encoding, errors="replace")
-                        except (LookupError, UnicodeDecodeError):
-                            page_text = response.content.decode("cp932", errors="replace")
+                        page_text = response.content.decode(declared or "utf-8")
+                    except (LookupError, UnicodeDecodeError):
+                        fallback = "cp932" if not declared or declared.lower() in {"utf-8", "utf8"} else "utf-8"
+                        page_text = response.content.decode(fallback, errors="replace")
                     parser.feed(page_text)
-                    texts[key] = parser.text()
-        season_text, course_text = texts["season"], texts["course"]
+                    texts[key] = {"text": parser.text(), "heading": parser.headings(), "rows": parser.rows}
+        season_text, course_text = texts["season"]["text"], texts["course"]["text"]
         combined = season_text
         def pick(pattern, source=combined):
             match = re.search(pattern, source, re.I)
             return match.group(1).strip() if match else None
-        name_marker = "（コース別成績）"
-        name_prefix = course_text.split(name_marker, 1)[0] if name_marker in course_text else ""
-        name_tokens = [token.lstrip("#").strip() for token in name_prefix.split() if token.strip("#")]
-        racer_name = " ".join(name_tokens[-2:]) if len(name_tokens) >= 2 else (name_tokens[-1] if name_tokens else None)
+        heading = texts["course"]["heading"]
+        heading_match = re.search(r"([一-龥ぁ-んァ-ンー]+\\s+[一-龥ぁ-んァ-ンー]+)\\s*（コース別成績）", heading)
+        racer_name = heading_match.group(1).strip() if heading_match else None
+        if not racer_name:
+            name_marker = "（コース別成績）"
+            name_prefix = course_text.split(name_marker, 1)[0] if name_marker in course_text else ""
+            name_tokens = [token.lstrip("#").strip() for token in name_prefix.split() if token.strip("#")]
+            racer_name = " ".join(name_tokens[-2:]) if len(name_tokens) >= 2 else (name_tokens[-1] if name_tokens else None)
         profile = {
             "racer_number": number,
             "name": racer_name,
