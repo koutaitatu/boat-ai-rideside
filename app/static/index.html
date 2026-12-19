@@ -7567,7 +7567,25 @@ function selectAiNightlyModel(model){
 @media(max-width:390px){#aiNightlyCompare .ai-night-tab{font-size:12px!important}}
 </style>
 
-</body></html>
+</body><style id="ai-nightly-contrast-v4">
+/* Force readable labels/values against inherited muted dashboard styles. */
+#aiNightlyCompare .ai-night-kpis>div,
+#aiNightlyCompare .ai-night-kpis>div>small,
+#aiNightlyCompare .ai-night-kpis>div>strong,
+#aiNightlyCompare .ai-night-schedule,
+#aiNightlyCompare .ai-night-schedule strong,
+#aiNightlyCompare .ai-night-schedule span,
+#aiNightlyCompare .ai-night-schedule p{
+ opacity:1!important;visibility:visible!important;filter:none!important;text-shadow:none!important
+}
+#aiNightlyCompare .ai-night-kpis>div>small{color:#e4effb!important;-webkit-text-fill-color:#e4effb!important;font-size:13px!important;font-weight:800!important}
+#aiNightlyCompare .ai-night-kpis>div>strong{color:#ffffff!important;-webkit-text-fill-color:#ffffff!important;font-size:24px!important;font-weight:900!important}
+#aiNightlyCompare .ai-night-schedule{background:#102a45!important;border-color:#52789c!important}
+#aiNightlyCompare .ai-night-schedule strong{color:#ffffff!important;-webkit-text-fill-color:#ffffff!important}
+#aiNightlyCompare .ai-night-schedule p{color:#e2edf8!important;-webkit-text-fill-color:#e2edf8!important}
+#aiNightlyCompare .ai-night-schedule .ai-night-state{background:#5a3d18!important;color:#ffe4ae!important;-webkit-text-fill-color:#ffe4ae!important}
+</style>
+</html>
 
 <style id="krestiva-home-upcoming-contrast-v2">
 /* Final mobile contrast fix for the dark KRESTIVA home theme. */
