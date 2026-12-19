@@ -1,7 +1,9 @@
 // ==UserScript==
 // @name         KRESTIVA AI - BOATERS自動連携
-// @namespace    https://boat-ai-rideside.onrender.com/
-// @version      1.1.0
+// @namespace    https://krestiva-ai-staging.onrender.com/
+// @version      1.2.0
+// @updateURL    https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/feature/krestiva-unified-ui/app/static/userscripts/krestiva-boaters-autosave.user.js
+// @downloadURL  https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/feature/krestiva-unified-ui/app/static/userscripts/krestiva-boaters-autosave.user.js
 // @description  BOATERSの3連単オッズ・AI展開・連対率を自動取得してKRESTIVA AIへ送信
 // @match        https://boaters-boatrace.com/race/*
 // @match        https://www.boaters-boatrace.com/race/*
@@ -12,7 +14,7 @@
   "use strict";
   if (window.__KRESTIVA_BOATERS_USERSCRIPT__) return;
   window.__KRESTIVA_BOATERS_USERSCRIPT__ = true;
-  const API = "https://boat-ai-rideside.onrender.com/api/odds/safari-import";
+  const API = "https://krestiva-ai-staging.onrender.com/api/odds/safari-import";
   const venues = {kiryu:1,toda:2,edogawa:3,heiwajima:4,tamagawa:5,hamanako:6,gamagori:7,tokoname:8,tsu:9,mikuni:10,biwako:11,suminoe:12,amagasaki:13,naruto:14,marugame:15,kojima:16,miyajima:17,tokuyama:18,shimonoseki:19,wakamatsu:20,ashiya:21,fukuoka:22,karatsu:23,omura:24};
   const m = location.pathname.match(/^\/race\/([^/]+)\/(\d{4})-(\d{2})-(\d{2})\/(\d{1,2})R\/odds\/?$/);
   const venue = m && venues[m[1]], date = m && m[2]+m[3]+m[4], raceNo = m && Number(m[5]);
@@ -91,7 +93,7 @@
   const venue = venueMap[match[1]], date = match[2]+match[3]+match[4], raceNo = Number(match[5]);
   if (!venue || !raceNo) return;
   window.__KRESTIVA_BOATERS_AI_USERSCRIPT__ = true;
-  const API = "https://boat-ai-rideside.onrender.com/api/boaters-ai/safari-import";
+  const API = "https://krestiva-ai-staging.onrender.com/api/boaters-ai/safari-import";
   const badge = document.createElement("div");
   badge.id = "krestivaBoatersAiUserscriptBadge";
   badge.style.cssText = "position:fixed;z-index:2147483647;top:58px;left:8px;right:8px;padding:10px 12px;border-radius:11px;background:#123b66;color:#fff;font:600 12px/1.5 -apple-system,sans-serif;box-shadow:0 2px 10px #0005;pointer-events:none;white-space:normal";
