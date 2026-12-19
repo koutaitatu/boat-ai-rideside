@@ -4680,9 +4680,9 @@ a{color:#6bdcf4}
    <div><small>対象レース</small><strong>—</strong></div><div><small>頭候補的中率</small><strong>—</strong></div><div><small>3連単的中率</small><strong>—</strong></div><div><small>回収率</small><strong>—</strong></div>
   </div>
  </div>
- <div class="ai-night-schedule" role="status">
-  <div><strong>🌙 夜間自動検証</strong><span class="ai-night-state">未稼働</span></div>
-  <p>次回実行：スケジュール設定後に表示</p>
+ <div class="ai-night-schedule" id="aiNightSchedule" role="status">
+  <div><strong>🌙 夜間自動検証</strong><span class="ai-night-state" id="aiNightState">毎日02:30</span></div>
+  <p id="aiNightScheduleDetail">毎日02:30（日本時間）に保存済みデータを自動集計します。</p>
  </div>
  <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px">
   <button type="button" onclick="runTodayPredictionAudit()" style="min-height:46px;background:#1767c5;color:#fff;font-weight:850">今日の結果を照合</button>
@@ -5217,7 +5217,7 @@ function toggleCourseShadowScreenshotMode(){
   }catch(error){console.error('URL handoff bootstrap failed',error);}
 })();
 </script>
-<script src="/static/app-core.js?v=91"></script><script>
+<script src="/static/app-core.js?v=92"></script><script>
 (function(){
  let completedKey='';
  let activeKey='';
@@ -7541,7 +7541,13 @@ async function selectAiNightlyModel(model){
    if(metrics)metrics.textContent='保存済み '+Number(st.saved||0)+'件 ／ 結果照合 '+n+'件。回収率は買い目別の払戻・購入条件の整備後に表示します。';
   }
   const status=document.getElementById('aiNightlyCompareStatus');
-  if(status)status.textContent=data.available?'独立モデル保存APIに接続済み。夜間自動実行は別途スケジュール設定が必要です。':'データベース未接続のため、成績は未算出です。';
+  if(status)status.textContent=data.available?'独立モデル保存・比較APIに接続済み。未保存のモデル予想は補完しません。':'データベース未接続のため、成績は未算出です。';
+  try{
+   const nightly=await fetch('/api/verification/nightly-status',{cache:'no-store'}).then(r=>r.ok?r.json():null);
+   const state=document.getElementById('aiNightState'),detail=document.getElementById('aiNightScheduleDetail');
+   if(state)state.textContent=nightly?.last_run_date?'稼働中':'毎日02:30';
+   if(detail)detail.textContent=nightly?.last_run_at?'最終集計：'+nightly.last_run_at+' ／ 同一レース '+Number(nightly.same_race_count||0)+'件':'毎日02:30（日本時間）に保存済み予想と確定結果を集計。初回実行待ち。';
+  }catch(_e){}
  }catch(error){
   if(metrics)metrics.textContent='集計APIに接続できませんでした。再読み込みしてください。';
   if(cards.length===4)cards.forEach(x=>x.textContent='—');
