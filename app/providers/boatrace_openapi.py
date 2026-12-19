@@ -1152,6 +1152,15 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     feature_evidence_json TEXT NOT NULL DEFAULT '{}',
                     prediction_source TEXT NOT NULL DEFAULT 'legacy',
                     saved_at TEXT NOT NULL, PRIMARY KEY (race_date, venue_code, race_no))""")
+                db.execute("""CREATE TABLE IF NOT EXISTS model_race_predictions (
+                    race_date TEXT NOT NULL, venue_code TEXT NOT NULL, race_no INTEGER NOT NULL,
+                    model_key TEXT NOT NULL, heads_json TEXT NOT NULL DEFAULT '[]',
+                    ranking_json TEXT NOT NULL DEFAULT '[]', tickets_json TEXT NOT NULL DEFAULT '[]',
+                    combined_odds REAL, source_label TEXT NOT NULL DEFAULT '',
+                    saved_at TEXT NOT NULL,
+                    PRIMARY KEY (race_date, venue_code, race_no, model_key)
+                )""")
+                db.execute("CREATE INDEX IF NOT EXISTS idx_model_race_predictions_date ON model_race_predictions(race_date, model_key, venue_code)")
                 db.execute("""CREATE TABLE IF NOT EXISTS race_evaluations (
                     race_date TEXT NOT NULL, venue_code TEXT NOT NULL, race_no INTEGER NOT NULL,
                     actual_order_json TEXT NOT NULL, head_hit INTEGER NOT NULL,
@@ -2196,6 +2205,98 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         except Exception as exc:
             logger.warning("VENUE_PREDICTION_STATUS_READ_FAILED date=%s venue=%s error=%s", race_date, venue_code, type(exc).__name__)
             return {"available": False, "reason": "read_error", "saved_races": [], "evaluated_races": []}
+
+    def save_model_race_prediction(self, race_date, venue_code, race_no, model_key, heads, ranking, tickets, combined_odds=None, source_label=""):
+        """Persist one independently generated model forecast for fair same-race comparison."""
+        if not self._db_available or model_key not in ("new_ai", "legacy_ai", "rideside"):
+            return False
+        if not re.fullmatch(r"\\d{8}", str(race_date)) or not str(venue_code).isdigit() or int(race_no) not in range(1, 13):
+            return False
+        if not isinstance(heads, list) or not isinstance(ranking, list) or not isinstance(tickets, list):
+            return False
+        valid_heads = [int(x) for x in heads if str(x).isdigit() and int(x) in range(1, 7)]
+        valid_tickets = []
+        for item in tickets:
+            raw = item.get("ticket") if isinstance(item, dict) else item
+            value = str(raw or "").replace("－", "-").replace("−", "-").replace(" ", "")
+            if re.fullmatch(r"[1-6]-[1-6]-[1-6]", value):
+                valid_tickets.append(value)
+        if not valid_heads or not ranking:
+            return False
+        saved_at = datetime.now(ZoneInfo("Asia/Tokyo")).isoformat(timespec="seconds")
+        try:
+            with self._db_connect() as db:
+                db.execute("""INSERT INTO model_race_predictions
+                    (race_date,venue_code,race_no,model_key,heads_json,ranking_json,tickets_json,combined_odds,source_label,saved_at)
+                    VALUES (?,?,?,?,?,?,?,?,?,?)
+                    ON CONFLICT(race_date,venue_code,race_no,model_key) DO UPDATE SET
+                    heads_json=excluded.heads_json,ranking_json=excluded.ranking_json,
+                    tickets_json=excluded.tickets_json,combined_odds=excluded.combined_odds,
+                    source_label=excluded.source_label,saved_at=excluded.saved_at""",
+                    (str(race_date),str(int(venue_code)),int(race_no),model_key,
+                     json.dumps(valid_heads),json.dumps(ranking,ensure_ascii=False),
+                     json.dumps(sorted(set(valid_tickets))),combined_odds,str(source_label)[:80],saved_at))
+            return True
+        except Exception:
+            logger.exception("MODEL_RACE_PREDICTION_SAVE_FAILED model=%s", model_key)
+            return False
+
+    def get_model_race_comparison(self, race_date=None, limit=500):
+        """Compare only independently saved model forecasts joined to official saved results."""
+        empty = {"available": False, "models": {}, "same_race_count": 0, "evaluated_count": 0}
+        if not self._db_available:
+            return empty
+        try:
+            params = []
+            where = ""
+            if race_date:
+                if not re.fullmatch(r"\\d{8}", str(race_date)):
+                    return {**empty, "error": "invalid_date"}
+                where = " AND p.race_date=?"
+                params.append(str(race_date))
+            with self._db_connect() as db:
+                rows = db.execute("""SELECT p.race_date,p.venue_code,p.race_no,p.model_key,
+                    p.heads_json,p.ranking_json,p.tickets_json,p.combined_odds,
+                    r.result_json,p.saved_at
+                    FROM model_race_predictions p
+                    JOIN race_results r ON r.race_date=p.race_date
+                      AND r.venue_code=p.venue_code AND r.race_no=p.race_no
+                    WHERE 1=1""" + where + " ORDER BY p.race_date DESC LIMIT ?",
+                    tuple(params+[max(1,min(int(limit),2000))])).fetchall()
+                by_model = {k: {"saved":0,"evaluated":0,"head_hits":0,"candidate_hits":0,"ticket_hits":0,"payout":0,"stake":0} for k in ("new_ai","legacy_ai","rideside")}
+                races = {}
+                for row in rows:
+                    date,venue,rno,key,heads_raw,ranking_raw,tickets_raw,odds,result_raw,saved_at = row
+                    if key not in by_model: continue
+                    stat=by_model[key];stat["saved"]+=1;stat["evaluated"]+=1
+                    try:
+                        heads=json.loads(heads_raw or "[]"); ranking=json.loads(ranking_raw or "[]"); tickets=json.loads(tickets_raw or "[]")
+                        result=json.loads(result_raw or "{}")
+                        order=result.get("finish_order") or result.get("actual_order") or result.get("order") or []
+                        if not order and isinstance(result.get("racers"),dict):
+                            order=sorted([(int(v.get("place_number") or 99),int(k)) for k,v in result["racers"].items()],key=lambda x:x[0])
+                            order=[x[1] for x in order]
+                        if order and isinstance(order[0],list): order=[x[0] for x in order]
+                        order=[int(x) for x in order if str(x).isdigit()]
+                        if not order: stat["evaluated"]-=1;continue
+                        stat["head_hits"]+=int(bool(heads) and int(order[0])==int(heads[0]))
+                        stat["candidate_hits"]+=int(int(order[0]) in [int(x) for x in heads])
+                        winning="-".join(map(str,order[:3]))
+                        stat["ticket_hits"]+=int(winning in set(tickets))
+                        races.setdefault((date,venue,rno),set()).add(key)
+                    except Exception:
+                        stat["evaluated"]-=1
+                for stat in by_model.values():
+                    n=stat["evaluated"]
+                    stat["head_hit_rate"]=round(stat["head_hits"]/n*100,1) if n else None
+                    stat["head_candidate_hit_rate"]=round(stat["candidate_hits"]/n*100,1) if n else None
+                    stat["ticket_hit_rate"]=round(stat["ticket_hits"]/n*100,1) if n else None
+                same=sum(1 for models in races.values() if {"new_ai","legacy_ai","rideside"}.issubset(models))
+                return {"available":True,"models":by_model,"same_race_count":same,
+                        "evaluated_count":len(races),"date":race_date,"note":"独立保存済みモデル予想と保存済み確定結果の照合。未保存モデルは補完しません。"}
+        except Exception as exc:
+            logger.exception("MODEL_RACE_COMPARISON_FAILED")
+            return {**empty,"error":type(exc).__name__}
 
     def save_race_prediction(self, race, ranking, scenarios, heads=None, combined_odds=None, stake_tier=None, feature_evidence=None, prediction_source="manual"):
         if not self._db_available:
