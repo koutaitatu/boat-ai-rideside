@@ -56,6 +56,14 @@ class _VisibleTextParser(HTMLParser):
     def handle_starttag(self, tag, attrs):
         if tag in {"script", "style", "noscript"}:
             self.hidden += 1
+        elif tag == "img" and not self.hidden:
+            # BOATRACE renders course lane numbers as image assets on some pages.
+            # HTMLParser.handle_data() cannot see those labels, so preserve alt/title
+            # text as real tokens for the course-stat row parser.
+            attrs = dict(attrs)
+            label = str(attrs.get("alt") or attrs.get("title") or "").strip()
+            if label:
+                self.parts.extend((" ", label, " "))
 
     def handle_endtag(self, tag):
         if tag in {"script", "style", "noscript"} and self.hidden:
