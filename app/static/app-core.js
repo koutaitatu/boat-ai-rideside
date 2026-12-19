@@ -192,7 +192,7 @@ function renderVenueTiles(){
 }
 
 let krestivaRaceFilter='all';
-let krestivaRaceSort='active';
+let krestivaRaceSort='deadline';
 let krestivaVenueDetailCache={};
 let krestivaVenueFavorites=new Set();
 try{krestivaVenueFavorites=new Set(JSON.parse(localStorage.getItem('krestivaVenueFavoritesV1')||'[]').map(String))}catch(_){}
@@ -201,7 +201,7 @@ function syncKrestivaRaceDate(value){
  if(input&&/^\\d{4}-\\d{2}-\\d{2}$/.test(String(value||''))){input.value=value;onRaceDateChange();}
 }
 function sortKrestivaRaceVenues(mode){
- krestivaRaceSort=mode==='venue'?'venue':'active';
+ krestivaRaceSort=mode==='venue'?'venue':mode==='active'?'active':'deadline';
  renderKrestivaRaceHub();
 }
 function toggleKrestivaVenueGrid(){
@@ -246,8 +246,17 @@ function renderKrestivaRaceHub(){
  const grid=document.getElementById('krRaceVenueGrid');if(!grid)return;
  const selected=Number(document.getElementById('venue')?.value||0);
  const entries=Object.entries(venueNames).sort((a,b)=>{
-  if(krestivaRaceSort==='active'){
-   const aa=venueIsActive(venueInfo(a[0]))?0:1,bb=venueIsActive(venueInfo(b[0]))?0:1;
+  const ia=venueInfo(a[0]),ib=venueInfo(b[0]);
+  if(krestivaRaceSort==='deadline'){
+   const ta=String(ia?.current_deadline||'').match(/(\\d{1,2}):(\\d{2})/);
+   const tb=String(ib?.current_deadline||'').match(/(\\d{1,2}):(\\d{2})/);
+   const ma=ta?Number(ta[1])*60+Number(ta[2]):Infinity;
+   const mb=tb?Number(tb[1])*60+Number(tb[2]):Infinity;
+   if(ma!==mb)return ma-mb;
+   const aa=venueIsActive(ia)?0:1,bb=venueIsActive(ib)?0:1;
+   if(aa!==bb)return aa-bb;
+  }else if(krestivaRaceSort==='active'){
+   const aa=venueIsActive(ia)?0:1,bb=venueIsActive(ib)?0:1;
    if(aa!==bb)return aa-bb;
   }
   return Number(a[0])-Number(b[0]);
@@ -279,10 +288,15 @@ function renderKrestivaRaceHub(){
   if(Number(code)===selected)button.classList.add('selected');if(info&&!ended)button.classList.add('is-open');
   const status=!hasFeed?'情報待ち':!info?'未開催':ended?'終了':String(info.status||'開催中');
   const detail=info?[info.current_race?String(info.current_race)+'R':'',info.current_deadline?'締切 '+String(info.current_deadline):''].filter(Boolean).join('・'):'1R〜12R';
-  const title=document.createElement('span');title.className='kr-v-name';title.textContent=name+(krestivaVenueFavorites.has(String(code))?' ★':'');
+  const title=document.createElement('span');title.className='kr-v-name';
+  title.textContent=name+(krestivaVenueFavorites.has(String(code))?' ★':'');
+  const nightKnown=nightValue===true||nightValue===false||nightValue===1||nightValue===0||['true','false','1','0','night','day','ナイター','デイ'].includes(String(nightValue??'').toLowerCase());
+  const mode=document.createElement('span');mode.className='kr-v-mode';
+  const isNight=nightValue===true||nightValue===1||['true','1','night','ナイター'].includes(String(nightValue??'').toLowerCase());
+  mode.textContent=nightKnown?(isNight?'🌙 ナイター':'☀️ デイ'):'時間帯未確認';
   const state=document.createElement('span');state.className='kr-v-status';state.textContent=status;
   const meta=document.createElement('span');meta.className='kr-v-detail';meta.textContent=detail;
-  button.append(title,state,meta);button.addEventListener('click',()=>selectKrestivaHubVenue(code));grid.appendChild(button);
+  button.append(title,mode,state,meta);button.addEventListener('click',()=>selectKrestivaHubVenue(code));grid.appendChild(button);
  });
  if(!grid.children.length){const empty=document.createElement('div');empty.className='kr-race-empty';empty.textContent=krestivaRaceFilter==='favorites'?'お気に入りの競艇場はまだありません。':'該当する開催場はありません。';grid.appendChild(empty);}
  updateKrestivaFavoriteButton();
