@@ -5026,8 +5026,12 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 venue_status = "結果待ち"
             else:
                 venue_status = "開催状況確認中"
+            # Determine session type from final scheduled cutoff in Japan time.
+            is_night = bool(deadline_time and deadline_time.hour >= 17)
             venues[str(venue_no)] = {
                 "status": venue_status,
+                "is_night": is_night,
+                "session_type": "night" if is_night else "day",
                 "race_count": len(race_items),
                 "result_count": result_count,
                 "day": str(day_label) if day_label else "",
