@@ -7763,7 +7763,13 @@ body.kr-race-active .krx-bottom{display:grid!important;position:fixed!important;
    const all=[...quick.querySelectorAll('button')];
    // Keep only shortcuts here. The main AI-create action exists once in the workflow below.
    const duplicateCreate=all.filter(b=>b.classList.contains('ai-create-button'));
-   const primary=all.filter(b=>!duplicateCreate.includes(b)&&(b.id==='aiQuickRefreshOddsButton'||b.classList.contains('ai-memo-shortcut')||b.hasAttribute('data-open-boaters-scenario')));
+   const scenarioShortcut=all.find(b=>b.hasAttribute('data-open-boaters-scenario'));
+   const refreshShortcut=all.find(b=>b.id==='aiQuickRefreshOddsButton');
+   const memoShortcut=all.find(b=>b.classList.contains('ai-memo-shortcut'));
+   const officialOddsShortcut=all.find(b=>(b.getAttribute('onclick')||'').includes('openOfficialOddsPage'));
+   // Keep the frequently used BOATERS odds link in the main two-column
+   // action grid, opposite the memo shortcut, instead of hiding it in details.
+   const primary=[scenarioShortcut,refreshShortcut,memoShortcut,officialOddsShortcut].filter(Boolean);
    const advanced=all.filter(b=>!primary.includes(b)&&!duplicateCreate.includes(b));
    const details=document.createElement('details');details.className='kr-ai-advanced-tools';
    const summary=document.createElement('summary');summary.textContent='関連データ・外部ツール';details.appendChild(summary);
