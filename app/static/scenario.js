@@ -77,5 +77,47 @@ const style=document.createElement("style");
 style.textContent='.scenario-race-banner{display:flex;flex-direction:column;gap:5px;padding:15px;border-radius:14px;background:linear-gradient(135deg,#173b83,#2d5bd1);color:#fff;margin:12px 0}.scenario-race-banner strong{font-size:21px}.scenario-section{margin:18px 0;padding:15px;border:1px solid #d7e0ec;border-radius:15px;background:#fff;color:#172033}.scenario-section h3{margin:0 0 10px;color:#172033}.scenario-events{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.scenario-event{display:flex;justify-content:space-between;gap:8px;align-items:center;padding:13px;border-radius:11px;background:#edf3fa;color:#172033}.scenario-event b{font-size:18px;color:#173b83}.scenario-event small{display:block;font-size:11px;color:#475569;text-align:right}.scenario-metrics-title{grid-column:1/-1;margin:14px 0 2px;color:#172033}.scenario-comparison{grid-column:1/-1;padding:12px;border-radius:10px;background:#eaf2ff;color:#173b83;font-weight:750;line-height:1.7}.scenario-boats{display:grid;grid-template-columns:1fr;gap:8px}.scenario-boat{display:flex;gap:12px;align-items:center;padding:11px;border:1px solid #dce4ee;border-radius:12px;background:#f8fafc;color:#172033}.scenario-lane{display:flex;flex:0 0 42px;width:42px;height:42px;align-items:center;justify-content:center;border-radius:9px;font-weight:900;font-size:20px}.scenario-boat-main{display:flex;flex-direction:column;gap:4px;min-width:0}.scenario-boat-main strong{font-size:16px}.scenario-boat-main small{font-size:13px;color:#334155;line-height:1.5}.scenario-summary{padding:13px;border-radius:11px;background:#edf3fa;color:#172033;line-height:1.8;font-weight:650}.scenario-empty{grid-column:1/-1;padding:14px;border-radius:11px;background:#f1f5f9;color:#475569;line-height:1.7}.scenario-footnote{font-size:12px;line-height:1.7}';
 style.textContent += ".scenario-boat{background:#f8fafc!important;color:#172033!important}.scenario-boat-main,.scenario-boat-main strong,.scenario-boat-main small{color:#172033!important;opacity:1!important;text-shadow:none!important}.scenario-boat-main strong{font-size:17px!important;font-weight:850!important}.scenario-boat-main small{font-size:14px!important;font-weight:650!important;line-height:1.65!important}.scenario-lane{font-weight:950!important;font-size:21px!important;opacity:1!important;text-shadow:none!important;border:1px solid #cbd5e1!important}.scenario-section h3,.scenario-section p,.scenario-summary{color:#172033!important;opacity:1!important}.scenario-empty{color:#334155!important;background:#eef2f7!important;font-weight:650!important}";
 style.textContent += ".lane-number-1,.lane-number-5{color:#172033!important}.scenario-lane:not(.lane-number-1):not(.lane-number-5){color:#fff!important}.scenario-lane{font-weight:950!important;text-shadow:none!important;opacity:1!important}";
+
+/* krestiva-scenario-contrast-v2: high-contrast, mobile-readable 展開予想 */
+style.textContent += `
+.scenario-panel{color:#edf5ff!important}
+.scenario-panel .dashboard-hero h2,
+.scenario-panel .dashboard-hero p,
+.scenario-panel .scenario-race-banner,
+.scenario-panel #scenarioStatus{color:#f4f8ff!important;opacity:1!important}
+.scenario-panel #scenarioStatus{font-size:15px!important;line-height:1.75!important;font-weight:650!important}
+.scenario-panel .scenario-section{background:#f8fbff!important;color:#172b46!important;border:1px solid #b9cbe0!important;box-shadow:0 3px 12px rgba(0,0,0,.16)!important}
+.scenario-panel .scenario-section h3,
+.scenario-panel .scenario-section h4,
+.scenario-panel .scenario-section p,
+.scenario-panel .scenario-section .muted{color:#172b46!important;-webkit-text-fill-color:#172b46!important;opacity:1!important;text-shadow:none!important}
+.scenario-panel .scenario-section p{font-size:15px!important;line-height:1.75!important}
+.scenario-panel .scenario-events{grid-template-columns:minmax(0,1fr)!important;gap:9px!important}
+.scenario-panel .scenario-event{background:#e8f0fa!important;color:#172b46!important;border:1px solid #c4d3e4!important;min-width:0!important;align-items:flex-start!important;flex-wrap:wrap!important}
+.scenario-panel .scenario-event strong,
+.scenario-panel .scenario-event span{color:#172b46!important;-webkit-text-fill-color:#172b46!important;font-size:15px!important;font-weight:800!important;line-height:1.6!important;opacity:1!important}
+.scenario-panel .scenario-event b{color:#123f7a!important;-webkit-text-fill-color:#123f7a!important;font-size:21px!important;font-weight:900!important}
+.scenario-panel .scenario-event small{color:#405570!important;-webkit-text-fill-color:#405570!important;font-size:13px!important;font-weight:700!important;opacity:1!important}
+.scenario-panel .scenario-metrics-title{color:#123f7a!important;-webkit-text-fill-color:#123f7a!important;font-size:16px!important;line-height:1.5!important}
+.scenario-panel .scenario-comparison{background:#e1efff!important;color:#12345b!important;border:1px solid #a9c8ec!important;font-size:14px!important;line-height:1.8!important}
+.scenario-panel .scenario-empty{background:#eaf0f7!important;color:#334b67!important;-webkit-text-fill-color:#334b67!important;border:1px dashed #aabbd0!important;font-size:14px!important;line-height:1.8!important;font-weight:700!important}
+.scenario-panel .scenario-boat{background:#f8fbff!important;color:#172b46!important;border:1px solid #c4d3e4!important;min-width:0!important}
+.scenario-panel .scenario-boat-main strong{color:#172b46!important;-webkit-text-fill-color:#172b46!important;font-size:17px!important;font-weight:900!important}
+.scenario-panel .scenario-boat-main small{color:#344b66!important;-webkit-text-fill-color:#344b66!important;font-size:14px!important;font-weight:700!important;line-height:1.7!important;opacity:1!important}
+.scenario-panel .scenario-summary{background:#e8f0fa!important;color:#172b46!important;border:1px solid #c4d3e4!important;font-size:15px!important;line-height:1.8!important}
+.scenario-panel .scenario-refresh-button,
+.scenario-panel button{min-height:46px!important;font-size:15px!important;font-weight:800!important}
+.scenario-panel button:disabled{opacity:1!important;color:#405570!important;-webkit-text-fill-color:#405570!important;background:#e1e9f2!important}
+@media(max-width:600px){
+ .scenario-panel .scenario-section{padding:13px!important;margin:13px 0!important}
+ .scenario-panel .scenario-events{grid-template-columns:minmax(0,1fr)!important}
+ .scenario-panel .scenario-event{padding:12px!important}
+ .scenario-panel .scenario-event b{font-size:22px!important}
+ .scenario-panel .scenario-boat{padding:12px!important}
+ .scenario-panel .scenario-race-banner strong{font-size:19px!important}
+ .scenario-panel .scenario-section p{font-size:14px!important}
+}
+`;
+
 document.head.append(style);
 })();
