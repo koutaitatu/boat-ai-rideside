@@ -7785,3 +7785,89 @@ body.kr-race-active .krx-bottom{display:grid!important;position:fixed!important;
  #krestivaAiWorkspace #heads .kr-head-number{height:46px!important;font-size:16px!important}
 }
 </style>
+
+
+<!-- KRESTIVA FINAL MOBILE POLISH BATCH v1 -->
+<style id="krestiva-final-mobile-polish-batch-v1">
+/* 1) Shared mobile rhythm: reduce oversized controls and vertical whitespace. */
+@media(max-width:600px){
+ body .wrap .card[data-panel="odds"]{padding:12px!important;margin:9px 0!important;border-radius:15px!important}
+ body .wrap .card[data-panel="odds"] h2{font-size:17px!important;line-height:1.35!important;margin:0 0 9px!important}
+ body .wrap .card[data-panel="odds"] p,
+ body .wrap .card[data-panel="odds"] .muted{font-size:12px!important;line-height:1.55!important;margin:7px 0!important}
+ body .wrap .card[data-panel="odds"] label{font-size:13px!important;line-height:1.35!important}
+ body .wrap .card[data-panel="odds"] select,
+ body .wrap .card[data-panel="odds"] input{min-height:42px!important;padding:8px 10px!important;font-size:14px!important}
+ body .wrap .card[data-panel="odds"] button{min-height:44px!important;padding:9px 12px!important;font-size:13px!important;line-height:1.3!important}
+ body .wrap .card[data-panel="odds"] button.primary{min-height:48px!important;font-size:15px!important;margin:7px 0 10px!important}
+ body .wrap .card[data-panel="odds"] details{margin:8px 0!important}
+ body .wrap .card[data-panel="odds"] details>summary{padding:10px 11px!important;font-size:13px!important;line-height:1.4!important}
+}
+
+/* 2) Odds diagnostics: compact cards, retain clear touch targets and readable contrast. */
+#boatersConnectionCard,#historicalApifyPanel,#apifyAuditPanel,
+#oddsMovementPanel,#oddsSourceComparePanel{
+ box-sizing:border-box!important;width:100%!important;max-width:100%!important;
+ border-radius:13px!important;padding:11px!important;margin:8px 0!important;
+}
+#boatersConnectionCard strong,#historicalApifyPanel strong,#apifyAuditPanel strong{font-size:14px!important;line-height:1.4!important}
+#boatersConnectionCard p,#historicalApifyPanel p,#apifyAuditPanel p{font-size:11px!important;line-height:1.5!important;margin:5px 0!important}
+#historicalApifyPanel label,#apifyAuditPanel label{font-size:12px!important;line-height:1.35!important}
+#historicalApifyPanel input,#historicalApifyPanel select,
+#apifyAuditPanel input,#apifyAuditPanel select{min-height:42px!important;padding:8px 9px!important;font-size:14px!important}
+#historicalApifyPanel button,#apifyAuditPanel button{min-height:43px!important;padding:8px 10px!important;font-size:13px!important}
+.kr-odds-advanced{margin:7px 0!important;border-radius:11px!important}
+.kr-odds-advanced>summary{min-height:42px!important;padding:9px 11px!important;font-size:12px!important}
+.kr-odds-advanced>.kr-odds-advanced-body{padding:0 8px 8px!important}
+
+/* 3) Exhibition / ST cards: force a dark, high-contrast palette even when inline styles created pale cards. */
+#previewSection{color:#eaf3ff!important}
+#previewSection h2,#previewSection h3,#previewSection h4,
+#previewSection p,#previewSection label,#previewSection small,
+#previewSection strong,#previewSection span{color:#e5effb!important;-webkit-text-fill-color:#e5effb!important;opacity:1!important}
+#previewSection .muted,#previewSection .preview-note{color:#b8cbe0!important;-webkit-text-fill-color:#b8cbe0!important}
+#previewSection>div:not(#previewWeather):not(#previewStart){color:#eaf3ff!important}
+#previewWeather,#previewStart{
+ box-sizing:border-box!important;width:100%!important;max-width:100%!important;
+ color:#eaf3ff!important;background:transparent!important
+}
+#previewWeather>div,#previewStart>div,
+#previewWeather [style*="background:#fff"],#previewStart [style*="background:#fff"],
+#previewWeather [style*="background: white"],#previewStart [style*="background: white"],
+#previewWeather [style*="background: rgb(255"],#previewStart [style*="background: rgb(255"]{
+ background:#102a42!important;color:#eaf3ff!important;border-color:#365b79!important;
+}
+#previewSection table{width:100%!important;border-collapse:separate!important;border-spacing:0!important;font-size:12px!important}
+#previewSection th{background:#244361!important;color:#f4f8ff!important;-webkit-text-fill-color:#f4f8ff!important;padding:9px 6px!important}
+#previewSection td{background:#142f49!important;color:#eaf3ff!important;-webkit-text-fill-color:#eaf3ff!important;padding:9px 6px!important;border-color:#365674!important}
+#previewSection [style*="color:#fff"],#previewSection [style*="color: white"],
+#previewSection [style*="color: #fff"],#previewSection [style*="color: rgb(255"]{
+ color:#eaf3ff!important;-webkit-text-fill-color:#eaf3ff!important
+}
+#previewSection [style*="background:#fff"],#previewSection [style*="background: #fff"],
+#previewSection [style*="background:white"],#previewSection [style*="background: white"]{
+ background:#102a42!important;border:1px solid #365b79!important
+}
+
+/* 4) Race and racer information: slightly tighter cards, keep data hierarchy. */
+#racerPhotoSection .racer-compare-list{gap:8px!important}
+#racerPhotoSection .racer-compare-card{padding:9px!important;border-radius:13px!important}
+#racerPhotoSection .racer-compare-details{margin-top:6px!important}
+#racerPhotoSection .racer-compare-details summary{padding:8px 9px!important;font-size:12px!important}
+#krestivaAiWorkspace .kr-ai-section{padding:12px!important;margin:0!important}
+#krestivaAiWorkspace .kr-ai-section-title{font-size:16px!important}
+#krestivaAiWorkflow{gap:8px!important}
+#krestivaAiWorkflow .ai-create-actions{gap:7px!important}
+#krestivaAiWorkflow .ai-create-actions button{min-height:43px!important;padding:9px 11px!important;font-size:13px!important}
+#krestivaAiWorkflow .ai-create-actions #createAiPredictionButton{min-height:50px!important;font-size:15px!important}
+#krestivaAiWorkflow #aiCreateProgress,#krestivaAiWorkflow #autoProgressCard,#krestivaAiWorkflow #predictionResultSection{padding:11px!important}
+#krestivaAiWorkflow #predictionResultSection pre{max-height:260px!important}
+
+/* 5) Bottom navigation safe space and compact page tail. */
+body{scroll-padding-bottom:100px}
+body .wrap{padding-bottom:calc(96px + env(safe-area-inset-bottom))!important}
+@media(max-width:600px){
+ #krestivaAiWorkspace,#previewSection{margin-bottom:8px!important}
+ #previewSection .preview-note{font-size:11px!important;line-height:1.5!important}
+}
+</style>
