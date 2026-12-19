@@ -3137,6 +3137,41 @@ body .wrap :is(.boaters-outcome-card,.boaters-scenario-card,.boaters-probability
  color:#405875!important;-webkit-text-fill-color:#405875!important;
 }
 
+
+/* KRESTIVA AI v89 — verification analytics charts: force readable ink on iOS */
+body .wrap .analysis-chart-card,
+body .wrap .analysis-chart-card *{
+ opacity:1!important;text-shadow:none!important;
+}
+body .wrap .analysis-chart-card{
+ background:#f7faff!important;color:#172b45!important;
+ border:1px solid #b8c9dc!important;
+}
+body .wrap .analysis-chart-card :is(h2,h3,h4,strong,b){
+ color:#142b49!important;-webkit-text-fill-color:#142b49!important;
+}
+body .wrap .analysis-chart-card :is(p,small,.muted){
+ color:#405875!important;-webkit-text-fill-color:#405875!important;
+}
+body .wrap .analysis-chart-card .analysis-bar-name{
+ color:#243b59!important;-webkit-text-fill-color:#243b59!important;
+ font-size:13px!important;font-weight:850!important;
+}
+body .wrap .analysis-chart-card .analysis-bar-value{
+ color:#142b49!important;-webkit-text-fill-color:#142b49!important;
+ font-size:13px!important;font-weight:950!important;
+}
+body .wrap .analysis-chart-card .analysis-bar-meta{
+ color:#405875!important;-webkit-text-fill-color:#405875!important;
+ font-size:11px!important;font-weight:700!important;line-height:1.45!important;
+}
+body .wrap .analysis-chart-card .analysis-empty{
+ color:#405875!important;-webkit-text-fill-color:#405875!important;
+ font-size:13px!important;font-weight:700!important;
+}
+body .wrap .analysis-chart-card .analysis-bar-track{background:#e1e8f2!important}
+body .wrap .analysis-chart-card .analysis-bar-fill{background:linear-gradient(90deg,#1d4ed8,#60a5fa)!important}
+
 </style>
 <style id="krestiva-racer-profile-contrast-fix-live-v1">
 /* Applied to the actual FastAPI-served app/static/index.html. */
@@ -5152,7 +5187,7 @@ function toggleCourseShadowScreenshotMode(){
   }catch(error){console.error('URL handoff bootstrap failed',error);}
 })();
 </script>
-<script src="/static/app-core.js?v=88"></script><script>
+<script src="/static/app-core.js?v=89"></script><script>
 (function(){
  let completedKey='';
  let activeKey='';
