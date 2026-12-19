@@ -3730,7 +3730,10 @@ def get_daily_apify_audit(date: str = Query(default=None, pattern=r"^\d{8}$")):
             stat["complete_races"] += 1
         items.append({"date": race_date, "venue": int(row["venue_code"]), "race_no": int(row["race_no"]),
                       "status": status, "priced_ticket_count": priced, "expected_odds_count": 120,
-                      "source": source, "executed_at": row["executed_at"], "odds": odds})
+                      "source": source, "executed_at": row["executed_at"], "odds": odds,
+                      "combined_odds": (payload.get("summary") or {}).get("combined_odds"),
+                      "combined_odds_status": payload.get("combined_odds_status", "not_calculated"),
+                      "funds_allocation_eligible": False})
     total = len(items)
     return {
         "date": race_date, "total_races": total, "complete_races": complete,
