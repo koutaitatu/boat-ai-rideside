@@ -9565,3 +9565,20 @@ async function runFundAllocationPeriodComparison(){
   observer.observe(document.documentElement,{childList:true,subtree:true});
 })();
 </script>
+
+
+<style id="krestiva-mobile-daily-race-table-v2">
+@media(max-width:600px){
+#dailyRaceList{min-width:0!important}
+#dailyRaceList .krestiva-daily-table-scroll{display:block!important;width:100%!important;max-width:100%!important;overflow-x:auto!important;overflow-y:hidden!important;-webkit-overflow-scrolling:touch!important;overscroll-behavior-x:contain!important;border:1px solid #365674!important;border-radius:12px!important;scrollbar-width:thin}
+#dailyRaceList .krestiva-daily-table-scroll table{width:max-content!important;min-width:700px!important;table-layout:auto!important;border-collapse:separate!important;border-spacing:0!important;font-size:15px!important}
+#dailyRaceList .krestiva-daily-table-scroll th,#dailyRaceList .krestiva-daily-table-scroll td{min-width:76px!important;padding:13px 12px!important;font-size:14px!important;line-height:1.5!important;white-space:nowrap!important;word-break:keep-all!important;vertical-align:middle!important}
+#dailyRaceList .krestiva-daily-table-scroll th{font-weight:800!important}
+#dailyRaceList .krestiva-daily-table-scroll td:first-child,#dailyRaceList .krestiva-daily-table-scroll th:first-child{min-width:52px!important;font-weight:800!important}
+#dailyRaceList .krestiva-daily-table-scroll button{min-height:42px!important;padding:9px 12px!important;font-size:14px!important;white-space:nowrap!important}
+}
+</style>
+<script id="krestiva-mobile-daily-race-table-v2-script">
+(function(){function wrap(){document.querySelectorAll('#dailyRaceList table').forEach(function(t){if(t.parentElement&&t.parentElement.classList.contains('krestiva-daily-table-scroll'))return;var w=document.createElement('div');w.className='krestiva-daily-table-scroll';w.setAttribute('role','region');w.setAttribute('aria-label','レース一覧。左右にスワイプして全項目を確認できます');w.tabIndex=0;t.parentNode.insertBefore(w,t);w.appendChild(t);});}if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',wrap,{once:true});else wrap();if(window.MutationObserver)new MutationObserver(wrap).observe(document.documentElement,{childList:true,subtree:true});})();
+</script>
+
