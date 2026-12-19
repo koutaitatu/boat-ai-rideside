@@ -1565,6 +1565,7 @@ function selectRace(number){
 }
 let raceLoadRequestId=0;
 const venueRaceCache=new Map();
+let raceProgressRefreshTimer=null;
 async function refreshRaceProgress(){
   const venue=document.getElementById('venue')?.value;
   const date=selectedRaceDate();
@@ -1757,6 +1758,13 @@ async function loadVenueRaces(){
     selectRace(Number(document.getElementById('race').value||1));
     updateRacePagination();
     await refreshRaceProgress();
+    // Keep official live progress fresh while the race list is open, even
+    // when the initial request arrives before the official index is updated.
+    if(!raceProgressRefreshTimer){
+      raceProgressRefreshTimer=setInterval(()=>{
+        if(document.visibilityState==='visible')refreshRaceProgress();
+      },30000);
+    }
   }catch(error){
     if(requestId!==raceLoadRequestId) return;
     let savedText='';
