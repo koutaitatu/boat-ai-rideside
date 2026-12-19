@@ -8765,15 +8765,19 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             "ability": metric("能力指数", r"能力指数\s*(\d+)"),
         }
         def parse_course_section(title, next_titles, suffix_pattern):
-            start = course_text.find(title)
+            import unicodedata
+            normalized = unicodedata.normalize("NFKC", course_text)
+            normalized_title = unicodedata.normalize("NFKC", title)
+            start = normalized.find(normalized_title)
             if start < 0:
                 return {}
-            start += len(title)
-            ends = [course_text.find(next_title, start) for next_title in next_titles]
+            start += len(normalized_title)
+            ends = [normalized.find(unicodedata.normalize("NFKC", item), start) for item in next_titles]
             ends = [pos for pos in ends if pos >= 0]
-            section = course_text[start:min(ends)] if ends else course_text[start:]
+            section = normalized[start:min(ends)] if ends else normalized[start:]
             found = {}
-            for match in re.finditer(r"(?<!\d)([1-6])\s*\|\s*(" + suffix_pattern + r")", section):
+            row_pattern = re.compile(r"(?<!\d)([1-6])\s*[|｜]\s*(" + suffix_pattern + r")")
+            for match in row_pattern.finditer(section):
                 found[match.group(1)] = match.group(2)
             return found
 
