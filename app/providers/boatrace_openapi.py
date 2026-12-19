@@ -8776,7 +8776,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             ends = [pos for pos in ends if pos >= 0]
             section = normalized[start:min(ends)] if ends else normalized[start:]
             found = {}
-            row_pattern = re.compile(r"(?<!\d)([1-6])\s*[|｜]\s*(" + suffix_pattern + r")")
+            row_pattern = re.compile(r"(?<!\d)([1-6])\s*(?:[|｜]\s*)?(" + suffix_pattern + r")")
             for match in row_pattern.finditer(section):
                 found[match.group(1)] = match.group(2)
             return found
