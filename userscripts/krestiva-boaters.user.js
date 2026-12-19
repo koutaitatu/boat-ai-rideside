@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         KRESTIVA AI - BOATERS Auto Sync
-// @namespace    https://boat-ai-rideside.onrender.com/
-// @updateURL    https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/main/userscripts/krestiva-boaters.user.js
-// @downloadURL  https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/main/userscripts/krestiva-boaters.user.js
+// @namespace    https://krestiva-ai-staging.onrender.com/
+// @updateURL    https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/feature/krestiva-unified-ui/userscripts/krestiva-boaters.user.js
+// @downloadURL  https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/feature/krestiva-unified-ui/userscripts/krestiva-boaters.user.js
 // @version      1.10.1
 // @description  BOATERS締切後の1回自動再読み込み・締切オッズ120点保存・連対率連携
 // @match        https://boaters-boatrace.com/race/*/*/*R*
@@ -94,7 +94,7 @@
     armDeadlineReload();
 
     var oddsScript = document.createElement('script');
-    oddsScript.src = 'https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/main/app/static/odds-bookmarklet.js?v=53';
+    oddsScript.src = 'https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/feature/krestiva-unified-ui/app/static/odds-bookmarklet.js?v=53';
     oddsScript.async = true;
     (document.head || document.documentElement).appendChild(oddsScript);
     return;
@@ -293,7 +293,7 @@
     if (signature === last) { badge.textContent = 'KRESTIVA AI：連対率 ' + metrics.boats.length + '/6艇・変更なし'; return; }
     busy = true;
     badge.textContent = 'KRESTIVA AI：連対率を送信中…';
-    fetch('https://boat-ai-rideside.onrender.com/api/boaters-ai/safari-import', {
+    fetch('https://krestiva-ai-staging.onrender.com/api/boaters-ai/safari-import', {
       method: 'POST', mode: 'cors', headers: {'Content-Type':'text/plain;charset=UTF-8'},
       body: JSON.stringify({date:date, venue:venue, race_no:raceNo, events:[], metrics:metrics, source_url:location.href})
     }).then(function(res) {
