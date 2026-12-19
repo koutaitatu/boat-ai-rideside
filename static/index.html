@@ -9471,3 +9471,97 @@ async function runFundAllocationPeriodComparison(){
  window.krwGoSelectedRace=goRace;window.krwRefreshAll=refreshAll;if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();
 })();
 </script>
+
+<style id="krestiva-mobile-race-readability-v1">
+/* Mobile race-list readability: keep columns legible instead of crushing them. */
+@media(max-width:600px){
+  #dailyRaceCard table,
+  #dashboardRaceDetail table,
+  #homeDashboard table,
+  #krestivaRaceWorkspace table{
+    min-width:760px!important;
+    width:760px!important;
+    table-layout:auto!important;
+    font-size:14px!important;
+  }
+  #dailyRaceCard th,#dailyRaceCard td,
+  #dashboardRaceDetail th,#dashboardRaceDetail td,
+  #homeDashboard th,#homeDashboard td,
+  #krestivaRaceWorkspace th,#krestivaRaceWorkspace td{
+    padding:11px 10px!important;
+    line-height:1.45!important;
+    white-space:nowrap!important;
+    word-break:keep-all!important;
+  }
+  .krestiva-table-scroll{
+    width:100%!important;max-width:100%!important;overflow-x:auto!important;
+    overflow-y:hidden!important;-webkit-overflow-scrolling:touch!important;
+    overscroll-behavior-x:contain!important;border-radius:10px!important;
+  }
+  #dashboardRaceDetail{padding:14px!important}
+  #dashboardRaceOutput{font-size:15px!important;line-height:1.8!important;padding:14px!important}
+  #dashboardRaceButtons{grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:8px!important}
+  #dashboardRaceButtons button{min-height:48px!important;font-size:15px!important}
+  .dashboard-race-boats{grid-template-columns:minmax(0,1fr)!important;gap:10px!important}
+  .dashboard-race-boat{padding:13px!important}
+  .dashboard-racer-name{font-size:16px!important}
+  .dashboard-racer-stat small{font-size:12px!important}
+  .dashboard-racer-stat strong{font-size:15px!important}
+  .krw-race-row{
+    grid-template-columns:42px 64px minmax(0,1fr)!important;
+    gap:8px!important;padding:12px!important;min-height:68px!important;
+  }
+  .krw-race-row .krw-grade{grid-column:1;grid-row:2}
+  .krw-race-row .krw-interest{grid-column:2/4;white-space:normal!important;font-size:14px!important}
+  .krw-race-row button{grid-column:3;grid-row:1;justify-self:end;min-width:74px!important;min-height:42px!important;font-size:14px!important}
+  .krw-race-row small{font-size:13px!important}
+}
+/* A clear, high-contrast all-venues action. */
+#venueModal .venue-filter button[data-venue-filter="all"]{
+  min-height:48px!important;padding:10px 16px!important;font-size:15px!important;
+  font-weight:900!important;border:2px solid #28b9d5!important;
+  background:linear-gradient(135deg,#123b59,#0d2942)!important;color:#eaf8ff!important;
+}
+#venueModal .venue-filter button[data-venue-filter="all"].active{
+  background:linear-gradient(135deg,#19c7d9,#348cff)!important;color:#071d31!important;
+}
+#venueModal .venue-filter{display:flex!important;gap:8px!important;flex-wrap:wrap!important}
+#venueModal .venue-filter button{flex:1 1 105px!important;min-width:0!important}
+#venueModal .venue-grid{max-height:min(62vh,620px)!important;overflow-y:auto!important;-webkit-overflow-scrolling:touch!important}
+</style>
+<script id="krestiva-venue-all-tap-fix-v1">
+(function(){
+  function showAllVenues(){
+    if(typeof window.openVenuePicker==='function')window.openVenuePicker();
+    const modal=document.getElementById('venueModal');
+    if(modal)modal.classList.add('show');
+    document.body.classList.add('venue-picker-open');
+    if(typeof window.setVenueFilter==='function')window.setVenueFilter('all');
+    const all=modal?.querySelector('[data-venue-filter="all"]');
+    if(all){all.classList.add('active');all.setAttribute('aria-pressed','true');}
+    const status=document.getElementById('venueRefreshStatus');
+    if(status&&!status.textContent)status.textContent='全国24場を表示しています。';
+  }
+  document.addEventListener('click',function(event){
+    const control=event.target.closest('button,a,summary,[role="button"]');
+    if(!control)return;
+    const label=(control.innerText||control.textContent||'').replace(/[\s　▼⌄⌄]+/g,'');
+    if(label.includes('全国24場をすべて表示')||label.includes('全国24場すべて表示')||label==='全場を表示'){
+      event.preventDefault();event.stopPropagation();showAllVenues();
+    }
+  },true);
+  function wrapRaceTables(){
+    document.querySelectorAll('#dailyRaceCard table,#dashboardRaceDetail table,#homeDashboard table,#krestivaRaceWorkspace table').forEach(table=>{
+      if(table.parentElement?.classList.contains('krestiva-table-scroll'))return;
+      const wrapper=document.createElement('div');wrapper.className='krestiva-table-scroll';
+      table.parentNode.insertBefore(wrapper,table);wrapper.appendChild(table);
+      wrapper.setAttribute('role','region');wrapper.setAttribute('aria-label','レース一覧。左右にスワイプして全項目を確認できます');
+      wrapper.tabIndex=0;
+    });
+  }
+  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',wrapRaceTables,{once:true});
+  else wrapRaceTables();
+  const observer=new MutationObserver(wrapRaceTables);
+  observer.observe(document.documentElement,{childList:true,subtree:true});
+})();
+</script>
