@@ -4227,13 +4227,29 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                         # Official index markup varies slightly between venues/days.
                         # Normalize whitespace and accept both "1R以降" and "1R ～" forms.
                         normalized = re.sub(r"\s+", "", text)
+                        # Official markup varies: the race number can appear
+                        # before OR after the progress label (e.g. "10R 発売中"
+                        # and "発売中 10R"). Accept both orders.
+                        race_number = progress_label = None
                         match = re.search(r"(\d{1,2})R(?:以降|~|〜|～)?(発売開始前|発売中|レース中|終了)", normalized)
-                        if not match:
-                            match = re.search(r"(\d{1,2})R(?:以降|~|〜|～)?(発売開始前|発売中|レース中|終了)", text)
                         if match:
+                            race_number, progress_label = match.group(1), match.group(2)
+                        else:
+                            match = re.search(r"(発売開始前|発売中|レース中|終了)(\d{1,2})R", normalized)
+                            if match:
+                                progress_label, race_number = match.group(1), match.group(2)
+                        if not race_number:
+                            match = re.search(r"(\d{1,2})R(?:以降|~|〜|～)?(発売開始前|発売中|レース中|終了)", text)
+                            if match:
+                                race_number, progress_label = match.group(1), match.group(2)
+                            else:
+                                match = re.search(r"(発売開始前|発売中|レース中|終了)\s*(\d{1,2})R", text)
+                                if match:
+                                    progress_label, race_number = match.group(1), match.group(2)
+                        if race_number and progress_label:
                             venues[str(venue_no)] = {
-                                "current_race": int(match.group(1)),
-                                "progress": match.group(2),
+                                "current_race": int(race_number),
+                                "progress": progress_label,
                                 "row_text": text[:240],
                             }
             self._official_index_cache[race_date] = {"loaded_at": monotonic(), "venues": venues}
