@@ -1203,6 +1203,13 @@ async function loadKrestivaAfterRaceAudit(){
  finally{if(button){button.disabled=false;button.textContent='データ更新'}}
 }
 function switchMainTab(name){
+  if(name==='funds'){
+    const input=document.getElementById('fundDate');
+    const today=localDateString();
+    const raceDate=document.getElementById('raceDate')?.value||'';
+    if(input&&!input.dataset.userEdited&&(!input.value||(input.value!==today&&(!raceDate||raceDate===today))))input.value=today;
+    if(input&&!input.dataset.todayDefaultBound){input.dataset.todayDefaultBound='1';input.addEventListener('change',()=>{input.dataset.userEdited='1';});}
+  }
   document.body.classList.toggle('kr-race-active',name==='race');
   if(name==='dice'){bindDiceRaceSelector();}
   if(name==='afterRace'){loadKrestivaAfterRaceAudit();}
