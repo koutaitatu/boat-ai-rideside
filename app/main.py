@@ -2184,49 +2184,49 @@ async def course_shadow_check(
                             boat.racer_number, type(profile_error).__name__)
         await asyncio.gather(*(attach_course_profile(boat) for boat in race.boats))
     ranking = rank_boats(race.boats)
-        evidence = []
-        for boat in race.boats:
-            evidence.append({
-                "boat": boat.boat,
-                "racer": boat.racer,
-                "racer_number": boat.racer_number,
-                "entry_course": boat.course_number,
-                "entry_course_top3_rate": boat.entry_course_top3_rate,
-                "entry_course_average_st": boat.entry_course_average_st,
-                "entry_course_start_order": boat.entry_course_start_order,
-                "available": any(value is not None for value in (
-                    boat.entry_course_top3_rate,
-                    boat.entry_course_average_st,
-                    boat.entry_course_start_order,
-                )),
-            })
-        return {
-            "status": "ok",
-            "date": race.race_date,
-            "venue": race.venue,
-            "race_no": race.race_no,
-            "source": source,
-            "course_evidence_coverage": {
-                "boats_with_any_course_data": sum(1 for row in evidence if row["available"]),
-                "boats_total": 6,
-                "top3_rate_count": sum(1 for row in evidence if row["entry_course_top3_rate"] is not None),
-                "average_st_count": sum(1 for row in evidence if row["entry_course_average_st"] is not None),
-                "start_order_count": sum(1 for row in evidence if row["entry_course_start_order"] is not None),
-            },
-            "boats": evidence,
-            "current_ranking": [
-                {"rank": index + 1, "boat": row["boat"], "score_percent": row.get("score_percent")}
-                for index, row in enumerate(sorted(ranking, key=lambda item: (-item["score"], item["boat"])))
-            ],
-            "experimental_ranking": [
-                {"rank": row["experimental_rank"], "boat": row["boat"],
-                 "score_percent": row["experimental_score_percent"]}
-                for row in sorted(ranking, key=lambda item: item["experimental_rank"])
-            ],
-            "shadow_only": True,
-            "prediction_saved": False,
-            "note": "実レース情報を取得して比較する診断専用APIです。通常予想の順位・保存データは変更しません。",
-        }
+    evidence = []
+    for boat in race.boats:
+        evidence.append({
+            "boat": boat.boat,
+            "racer": boat.racer,
+            "racer_number": boat.racer_number,
+            "entry_course": boat.course_number,
+            "entry_course_top3_rate": boat.entry_course_top3_rate,
+            "entry_course_average_st": boat.entry_course_average_st,
+            "entry_course_start_order": boat.entry_course_start_order,
+            "available": any(value is not None for value in (
+                boat.entry_course_top3_rate,
+                boat.entry_course_average_st,
+                boat.entry_course_start_order,
+            )),
+        })
+    return {
+        "status": "ok",
+        "date": race.race_date,
+        "venue": race.venue,
+        "race_no": race.race_no,
+        "source": source,
+        "course_evidence_coverage": {
+            "boats_with_any_course_data": sum(1 for row in evidence if row["available"]),
+            "boats_total": 6,
+            "top3_rate_count": sum(1 for row in evidence if row["entry_course_top3_rate"] is not None),
+            "average_st_count": sum(1 for row in evidence if row["entry_course_average_st"] is not None),
+            "start_order_count": sum(1 for row in evidence if row["entry_course_start_order"] is not None),
+        },
+        "boats": evidence,
+        "current_ranking": [
+            {"rank": index + 1, "boat": row["boat"], "score_percent": row.get("score_percent")}
+            for index, row in enumerate(sorted(ranking, key=lambda item: (-item["score"], item["boat"])))
+        ],
+        "experimental_ranking": [
+            {"rank": row["experimental_rank"], "boat": row["boat"],
+             "score_percent": row["experimental_score_percent"]}
+            for row in sorted(ranking, key=lambda item: item["experimental_rank"])
+        ],
+        "shadow_only": True,
+        "prediction_saved": False,
+        "note": "実レース情報を取得して比較する診断専用APIです。通常予想の順位・保存データは変更しません。",
+    }
     except ProviderNotConfigured as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
     except (KeyError, TypeError, ValueError) as exc:
