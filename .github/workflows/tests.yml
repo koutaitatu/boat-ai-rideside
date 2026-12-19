@@ -1,7 +1,7 @@
 name: Tests
 on:
   push:
-    branches: [main]
+    branches: [main, staging/krestiva-integrated-ui]
   pull_request:
     branches: [main]
 jobs:

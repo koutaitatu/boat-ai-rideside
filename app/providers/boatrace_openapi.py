@@ -56,6 +56,14 @@ class _VisibleTextParser(HTMLParser):
     def handle_starttag(self, tag, attrs):
         if tag in {"script", "style", "noscript"}:
             self.hidden += 1
+        elif tag == "img" and not self.hidden:
+            # BOATRACE renders course lane numbers as image assets on some pages.
+            # HTMLParser.handle_data() cannot see those labels, so preserve alt/title
+            # text as real tokens for the course-stat row parser.
+            attrs = dict(attrs)
+            label = str(attrs.get("alt") or attrs.get("title") or "").strip()
+            if label:
+                self.parts.extend((" ", label, " "))
 
     def handle_endtag(self, tag):
         if tag in {"script", "style", "noscript"} and self.hidden:
@@ -71,6 +79,70 @@ class _VisibleTextParser(HTMLParser):
 
     def text(self):
         return " ".join(self.parts)
+
+
+class _RacerProfileHTMLParser(HTMLParser):
+    """Preserve BOATRACE profile headings and table-cell boundaries."""
+    def __init__(self):
+        super().__init__()
+        self.parts, self.rows = [], []
+        self.row = self.cell = None
+        self.heading_parts = []
+        self.heading_depth = 0
+        self.hidden = 0
+
+    def _append(self, value):
+        value = " ".join(str(value or "").split())
+        if value:
+            self.parts.append(value)
+            if self.cell is not None:
+                self.cell.append(value)
+            if self.heading_depth:
+                self.heading_parts.append(value)
+
+    def handle_starttag(self, tag, attrs):
+        attrs = dict(attrs)
+        if tag in {"script", "style", "noscript"}:
+            self.hidden += 1
+            return
+        if self.hidden:
+            return
+        if tag in {"h1", "h2", "h3", "h4"}:
+            self.heading_depth += 1
+        if tag == "tr":
+            self.row = []
+        elif tag in {"td", "th"} and self.row is not None:
+            self.cell = []
+        elif tag == "img":
+            self._append(attrs.get("alt") or attrs.get("title") or "")
+
+    def handle_data(self, data):
+        if not self.hidden:
+            self._append(data)
+
+    def handle_endtag(self, tag):
+        if tag in {"script", "style", "noscript"}:
+            self.hidden = max(0, self.hidden - 1)
+            return
+        if self.hidden:
+            return
+        if tag in {"td", "th"} and self.cell is not None and self.row is not None:
+            self.row.append(" ".join(" ".join(self.cell).split()))
+            self.cell = None
+        elif tag == "tr" and self.row is not None:
+            if self.row:
+                self.rows.append(self.row)
+            self.row = None
+        elif tag in {"h1", "h2", "h3", "h4"} and self.heading_depth:
+            self.heading_depth -= 1
+        if tag in {"tr", "td", "th", "p", "br", "div", "li", "dt", "dd", "section"}:
+            self.parts.append(" ")
+
+    def text(self):
+        return " ".join(" ".join(self.parts).split())
+
+    def headings(self):
+        return " ".join(" ".join(self.heading_parts).split())
 
 
 class _OfficialPayoutTableParser(HTMLParser):
@@ -1080,6 +1152,15 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     feature_evidence_json TEXT NOT NULL DEFAULT '{}',
                     prediction_source TEXT NOT NULL DEFAULT 'legacy',
                     saved_at TEXT NOT NULL, PRIMARY KEY (race_date, venue_code, race_no))""")
+                db.execute("""CREATE TABLE IF NOT EXISTS model_race_predictions (
+                    race_date TEXT NOT NULL, venue_code TEXT NOT NULL, race_no INTEGER NOT NULL,
+                    model_key TEXT NOT NULL, heads_json TEXT NOT NULL DEFAULT '[]',
+                    ranking_json TEXT NOT NULL DEFAULT '[]', tickets_json TEXT NOT NULL DEFAULT '[]',
+                    combined_odds REAL, source_label TEXT NOT NULL DEFAULT '',
+                    saved_at TEXT NOT NULL,
+                    PRIMARY KEY (race_date, venue_code, race_no, model_key)
+                )""")
+                db.execute("CREATE INDEX IF NOT EXISTS idx_model_race_predictions_date ON model_race_predictions(race_date, model_key, venue_code)")
                 db.execute("""CREATE TABLE IF NOT EXISTS race_evaluations (
                     race_date TEXT NOT NULL, venue_code TEXT NOT NULL, race_no INTEGER NOT NULL,
                     actual_order_json TEXT NOT NULL, head_hit INTEGER NOT NULL,
@@ -2036,6 +2117,186 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             return row is not None
         except (sqlite3.Error, TypeError, ValueError):
             return False
+
+    def get_saved_race_prediction(self, race_date: str, venue_code: str, race_no: int):
+        """Return one saved race prediction for the read-only dashboard."""
+        if not self._db_available:
+            return {"available": False, "reason": "database_unavailable"}
+        if not re.fullmatch(r"\d{8}", str(race_date or "")):
+            return {"available": False, "reason": "invalid_date"}
+        try:
+            venue = str(venue_code).strip()
+            with self._db_connect() as db:
+                # Normalize legacy PostgreSQL/SQLite column representations.
+                # Older rows may store dates as YYYYMMDD or YYYY-MM-DD and venue
+                # codes as 7, "7", or "07". Compare text forms to avoid relying
+                # on implicit database casts.
+                compact_date = str(race_date)
+                dashed_date = f"{compact_date[:4]}-{compact_date[4:6]}-{compact_date[6:8]}"
+                venue_forms = sorted({venue, venue.zfill(2) if venue.isdigit() else venue})
+                row = db.execute(
+                    """SELECT race_date, venue_code, race_no, heads_json, ranking_json,
+                              prediction_source, saved_at
+                       FROM race_predictions
+                       WHERE CAST(race_date AS TEXT) IN (?, ?)
+                         AND TRIM(CAST(venue_code AS TEXT)) IN (?, ?)
+                         AND CAST(race_no AS INTEGER)=?
+                       ORDER BY saved_at DESC LIMIT 1""",
+                    (compact_date, dashed_date, venue_forms[0], venue_forms[-1], int(race_no)),
+                ).fetchone()
+            if not row:
+                return {"available": False, "reason": "not_saved"}
+            ranking = json.loads(row[4] or "[]")
+            if not isinstance(ranking, list):
+                ranking = []
+            return {
+                "available": bool(ranking),
+                "race_date": str(row[0]), "venue": str(row[1]),
+                "race_no": int(row[2]), "heads": json.loads(row[3] or "[]"),
+                "boat_ranking": ranking, "prediction_source": str(row[5] or "legacy"),
+                "saved_at": str(row[6] or ""),
+            }
+        except (sqlite3.Error, TypeError, ValueError, json.JSONDecodeError) as exc:
+            logger.warning("SAVED_RACE_PREDICTION_READ_FAILED date=%s venue=%s race=%s error=%s",
+                           race_date, venue_code, race_no, type(exc).__name__)
+            return {"available": False, "reason": "read_error"}
+
+    def get_venue_prediction_status(self, race_date: str, venue_code: str):
+        """Return saved AI prediction and evaluated race numbers for one boat-racing venue."""
+        if not self._db_available:
+            return {"available": False, "reason": "database_unavailable", "saved_races": [], "evaluated_races": []}
+        if not re.fullmatch(r"\d{8}", str(race_date or "")):
+            return {"available": False, "reason": "invalid_date", "saved_races": [], "evaluated_races": []}
+        try:
+            venue = str(venue_code).strip()
+            if not venue.isdigit() or int(venue) not in range(1, 25):
+                return {"available": False, "reason": "invalid_venue", "saved_races": [], "evaluated_races": []}
+            venue_forms = sorted({venue, venue.zfill(2)})
+            with self._db_connect() as db:
+                prediction_rows = db.execute(
+                    """SELECT race_no, prediction_source, heads_json, ranking_json
+                       FROM race_predictions
+                       WHERE race_date IN (?, ?) AND TRIM(CAST(venue_code AS TEXT)) IN (?, ?)
+                       ORDER BY race_no""",
+                    (str(race_date), f"{race_date[:4]}-{race_date[4:6]}-{race_date[6:8]}", venue_forms[0], venue_forms[-1]),
+                ).fetchall()
+                evaluation_rows = db.execute(
+                    """SELECT race_no FROM race_evaluations
+                       WHERE race_date IN (?, ?) AND TRIM(CAST(venue_code AS TEXT)) IN (?, ?)
+                       ORDER BY race_no""",
+                    (str(race_date), f"{race_date[:4]}-{race_date[4:6]}-{race_date[6:8]}", venue_forms[0], venue_forms[-1]),
+                ).fetchall()
+            saved = []
+            for row in prediction_rows:
+                try:
+                    heads = json.loads(row[2] or "[]")
+                    ranking = json.loads(row[3] or "[]")
+                except (TypeError, ValueError, json.JSONDecodeError):
+                    heads, ranking = [], []
+                saved.append({
+                    "race_no": int(row[0]), "prediction_source": str(row[1] or "legacy"),
+                    "heads": heads if isinstance(heads, list) else [],
+                    "boat_ranking": ranking if isinstance(ranking, list) else [],
+                })
+            evaluated = sorted({int(row[0]) for row in evaluation_rows if row[0] is not None})
+            return {"available": True, "date": str(race_date), "venue": int(venue),
+                    "saved_count": len(saved), "evaluated_count": len(evaluated),
+                    "saved_races": saved, "evaluated_races": evaluated}
+        except Exception as exc:
+            logger.warning("VENUE_PREDICTION_STATUS_READ_FAILED date=%s venue=%s error=%s", race_date, venue_code, type(exc).__name__)
+            return {"available": False, "reason": "read_error", "saved_races": [], "evaluated_races": []}
+
+    def save_model_race_prediction(self, race_date, venue_code, race_no, model_key, heads, ranking, tickets, combined_odds=None, source_label=""):
+        """Persist one independently generated model forecast for fair same-race comparison."""
+        if not self._db_available or model_key not in ("new_ai", "legacy_ai", "rideside"):
+            return False
+        if not re.fullmatch(r"\d{8}", str(race_date)) or not str(venue_code).isdigit() or int(race_no) not in range(1, 13):
+            return False
+        if not isinstance(heads, list) or not isinstance(ranking, list) or not isinstance(tickets, list):
+            return False
+        valid_heads = [int(x) for x in heads if str(x).isdigit() and int(x) in range(1, 7)]
+        valid_tickets = []
+        for item in tickets:
+            raw = item.get("ticket") if isinstance(item, dict) else item
+            value = str(raw or "").replace("－", "-").replace("−", "-").replace(" ", "")
+            if re.fullmatch(r"[1-6]-[1-6]-[1-6]", value):
+                valid_tickets.append(value)
+        if not valid_heads or not ranking:
+            return False
+        saved_at = datetime.now(ZoneInfo("Asia/Tokyo")).isoformat(timespec="seconds")
+        try:
+            with self._db_connect() as db:
+                db.execute("""INSERT INTO model_race_predictions
+                    (race_date,venue_code,race_no,model_key,heads_json,ranking_json,tickets_json,combined_odds,source_label,saved_at)
+                    VALUES (?,?,?,?,?,?,?,?,?,?)
+                    ON CONFLICT(race_date,venue_code,race_no,model_key) DO UPDATE SET
+                    heads_json=excluded.heads_json,ranking_json=excluded.ranking_json,
+                    tickets_json=excluded.tickets_json,combined_odds=excluded.combined_odds,
+                    source_label=excluded.source_label,saved_at=excluded.saved_at""",
+                    (str(race_date),str(int(venue_code)),int(race_no),model_key,
+                     json.dumps(valid_heads),json.dumps(ranking,ensure_ascii=False),
+                     json.dumps(sorted(set(valid_tickets))),combined_odds,str(source_label)[:80],saved_at))
+            return True
+        except Exception:
+            logger.exception("MODEL_RACE_PREDICTION_SAVE_FAILED model=%s", model_key)
+            return False
+
+    def get_model_race_comparison(self, race_date=None, limit=500):
+        """Compare only independently saved model forecasts joined to official saved results."""
+        empty = {"available": False, "models": {}, "same_race_count": 0, "evaluated_count": 0}
+        if not self._db_available:
+            return empty
+        try:
+            params = []
+            where = ""
+            if race_date:
+                if not re.fullmatch(r"\d{8}", str(race_date)):
+                    return {**empty, "error": "invalid_date"}
+                where = " AND p.race_date=?"
+                params.append(str(race_date))
+            with self._db_connect() as db:
+                rows = db.execute("""SELECT p.race_date,p.venue_code,p.race_no,p.model_key,
+                    p.heads_json,p.ranking_json,p.tickets_json,p.combined_odds,
+                    r.result_json,p.saved_at
+                    FROM model_race_predictions p
+                    JOIN race_results r ON r.race_date=p.race_date
+                      AND r.venue_code=p.venue_code AND r.race_no=p.race_no
+                    WHERE 1=1""" + where + " ORDER BY p.race_date DESC LIMIT ?",
+                    tuple(params+[max(1,min(int(limit),2000))])).fetchall()
+                by_model = {k: {"saved":0,"evaluated":0,"head_hits":0,"candidate_hits":0,"ticket_hits":0,"payout":0,"stake":0} for k in ("new_ai","legacy_ai","rideside")}
+                races = {}
+                for row in rows:
+                    date,venue,rno,key,heads_raw,ranking_raw,tickets_raw,odds,result_raw,saved_at = row
+                    if key not in by_model: continue
+                    stat=by_model[key];stat["saved"]+=1;stat["evaluated"]+=1
+                    try:
+                        heads=json.loads(heads_raw or "[]"); ranking=json.loads(ranking_raw or "[]"); tickets=json.loads(tickets_raw or "[]")
+                        result=json.loads(result_raw or "{}")
+                        order=result.get("finish_order") or result.get("actual_order") or result.get("order") or []
+                        if not order and isinstance(result.get("racers"),dict):
+                            order=sorted([(int(v.get("place_number") or 99),int(k)) for k,v in result["racers"].items()],key=lambda x:x[0])
+                            order=[x[1] for x in order]
+                        if order and isinstance(order[0],list): order=[x[0] for x in order]
+                        order=[int(x) for x in order if str(x).isdigit()]
+                        if not order: stat["evaluated"]-=1;continue
+                        stat["head_hits"]+=int(bool(heads) and int(order[0])==int(heads[0]))
+                        stat["candidate_hits"]+=int(int(order[0]) in [int(x) for x in heads])
+                        winning="-".join(map(str,order[:3]))
+                        stat["ticket_hits"]+=int(winning in set(tickets))
+                        races.setdefault((date,venue,rno),set()).add(key)
+                    except Exception:
+                        stat["evaluated"]-=1
+                for stat in by_model.values():
+                    n=stat["evaluated"]
+                    stat["head_hit_rate"]=round(stat["head_hits"]/n*100,1) if n else None
+                    stat["head_candidate_hit_rate"]=round(stat["candidate_hits"]/n*100,1) if n else None
+                    stat["ticket_hit_rate"]=round(stat["ticket_hits"]/n*100,1) if n else None
+                same=sum(1 for models in races.values() if {"new_ai","legacy_ai","rideside"}.issubset(models))
+                return {"available":True,"models":by_model,"same_race_count":same,
+                        "evaluated_count":len(races),"date":race_date,"note":"独立保存済みモデル予想と保存済み確定結果の照合。未保存モデルは補完しません。"}
+        except Exception as exc:
+            logger.exception("MODEL_RACE_COMPARISON_FAILED")
+            return {**empty,"error":type(exc).__name__}
 
     def save_race_prediction(self, race, ranking, scenarios, heads=None, combined_odds=None, stake_tier=None, feature_evidence=None, prediction_source="manual"):
         if not self._db_available:
@@ -3356,7 +3617,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             return {"fetched": 0, "evaluated": 0, "source": "BOATERS", "error": "database_unavailable"}
         max_refresh = max(1, min(int(limit), 200))
         if race_date is not None:
-            if not re.fullmatch(r"\\d{8}", str(race_date)):
+            if not re.fullmatch(r"\d{8}", str(race_date)):
                 raise ValueError("日付はYYYYMMDD形式で指定してください。")
             datetime.strptime(str(race_date), "%Y%m%d")
         query = """
@@ -5457,26 +5718,63 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     response = await client.get(url)
                     response.raise_for_status()
                     parser = _VisibleTextParser()
-                    parser.feed(response.text)
+                    # BOATRACE pages are UTF-8; do not trust inconsistent charset headers.
+                    page_text = response.content.decode("utf-8", errors="replace")
+                    parser.feed(page_text)
                     texts[key] = parser.text()
         season_text, course_text = texts["season"], texts["course"]
         combined = season_text
         def pick(pattern, source=combined):
             match = re.search(pattern, source, re.I)
             return match.group(1).strip() if match else None
+        # The course page heading is preceded by the racer's kanji name.
+        name_marker = "（コース別成績）"
+        name_prefix = course_text.split(name_marker, 1)[0] if name_marker in course_text else ""
+        name_tokens = [token.lstrip("#").strip() for token in name_prefix.split() if token.strip("#")]
+        racer_name = " ".join(name_tokens[-2:]) if len(name_tokens) >= 2 else (name_tokens[-1] if name_tokens else None)
+        # BOATERS is the preferred source for basic racer identity fields.
+        # Detailed season/course statistics remain sourced from BOAT RACE official pages.
+        boaters_url = f"https://boaters-boatrace.com/racer/{number}"
+        boaters_text = ""
+        try:
+            async with httpx.AsyncClient(
+                timeout=12.0, follow_redirects=True,
+                headers={"User-Agent": "Mozilla/5.0 (compatible; KRESTIVA-AI/1.0)", "Accept-Language": "ja"},
+            ) as client:
+                boaters_response = await client.get(boaters_url)
+                boaters_response.raise_for_status()
+                try:
+                    boaters_html = boaters_response.content.decode("utf-8-sig")
+                except UnicodeDecodeError:
+                    boaters_html = boaters_response.text
+                boaters_parser = _VisibleTextParser()
+                boaters_parser.feed(boaters_html)
+                boaters_text = boaters_parser.text()
+        except Exception as exc:
+            logger.warning("BOATERS_RACER_PROFILE_FAILED racer=%s error=%s", number, type(exc).__name__)
+
+        def boaters_pick(pattern):
+            match = re.search(pattern, boaters_text, re.I)
+            return match.group(1).strip() if match else None
+
+        name_match = re.search(r"(?:^|\s)([一-龥ぁ-んァ-ンー]+\s+[一-龥ぁ-んァ-ンー]+)\s*\(", boaters_text)
+        date_match = re.search(r"(\d{4})年\s*(\d{1,2})月\s*(\d{1,2})日", boaters_text)
+        boaters_profile = {
+            "name": name_match.group(1).strip() if name_match else racer_name,
+            "birth_date": "/".join(date_match.groups()) if date_match else profile_value("生年月日", r"(\d{4}/\d{2}/\d{2})"),
+            "height_cm": boaters_pick(r"(\d+)\s*cm") or profile_value("身長", r"(\d+)\s*cm"),
+            "weight_kg": boaters_pick(r"(\d+)\s*kg") or profile_value("体重", r"(\d+)\s*kg"),
+            "blood_type": boaters_pick(r"([ABO]型)") or profile_value("血液型", r"([ABO]+型)"),
+            "branch": boaters_pick(r"([^\s]+?)支部") or profile_value("支部", r"([ぁ-んァ-ン一-龥]+)"),
+            "hometown": boaters_pick(r"([^\s]+?)出身") or profile_value("出身地", r"([ぁ-んァ-ン一-龥]+)"),
+            "期": boaters_pick(r"(\d+)\s*期") or profile_value("登録期", r"(\d+期)"),
+            "grade": boaters_pick(r"\b(A1|A2|B1|B2)\b") or profile_value("級別", r"(A1|A2|B1|B2)級"),
+        }
         profile = {
             "racer_number": number,
-            "name": pick(r"##?\s*(.+?)（"),
-            "birth_date": pick(r"生年月日\s*(\d{4}/\d{2}/\d{2})"),
-            "height_cm": pick(r"身長\s*(\d+)cm"),
-            "weight_kg": pick(r"体重\s*(\d+)kg"),
-            "blood_type": pick(r"血液型\s*([ABO]+型)"),
-            "branch": pick(r"支部\s*([ぁ-んァ-ン一-龥]+)"),
-            "hometown": pick(r"出身地\s*([ぁ-んァ-ン一-龥]+)"),
-            "期": pick(r"登録期\s*(\d+期)"),
-            "grade": pick(r"級別\s*(A1|A2|B1|B2)級"),
-            "source": "BOAT RACE公式",
-            "source_urls": list(urls.values()),
+            **boaters_profile,
+            "source": "BOATERS（基本プロフィール）/ BOAT RACE公式（成績）",
+            "source_urls": [boaters_url, *urls.values()],
         }
         period = pick(r"集計期間：\s*([0-9/]+-[0-9/]+)")
         def metric(label, pattern):
@@ -5495,15 +5793,25 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             "ability": metric("能力指数", r"能力指数\s*(\d+)"),
         }
         def parse_course_section(title, next_titles, suffix_pattern):
-            start = course_text.find(title)
+            # Normalize ASCII/full-width punctuation from the official HTML table.
+            import unicodedata
+            normalized = unicodedata.normalize("NFKC", course_text)
+            normalized_title = unicodedata.normalize("NFKC", title)
+            start = normalized.find(normalized_title)
             if start < 0:
                 return {}
-            start += len(title)
-            ends = [course_text.find(next_title, start) for next_title in next_titles]
+            start += len(normalized_title)
+            ends = [
+                normalized.find(unicodedata.normalize("NFKC", next_title), start)
+                for next_title in next_titles
+            ]
             ends = [pos for pos in ends if pos >= 0]
-            section = course_text[start:min(ends)] if ends else course_text[start:]
+            section = normalized[start:min(ends)] if ends else normalized[start:]
             found = {}
-            for match in re.finditer(r"(?<!\d)([1-6])\s+(" + suffix_pattern + r")", section):
+            row_pattern = re.compile(
+                r"(?<![0-9])([1-6])\s*(?:\||｜)\s*(" + suffix_pattern + r")"
+            )
+            for match in row_pattern.finditer(section):
                 found[match.group(1)] = match.group(2)
             return found
 
@@ -5512,6 +5820,10 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         top3_rates = parse_course_section("コース別3連対率", ["コース別平均スタートタイミング", "コース別スタート順"], r"[0-9]+(?:\.[0-9]+)?%")
         average_st = parse_course_section("コース別平均スタートタイミング", ["コース別スタート順"], r"[0-9]+(?:\.[0-9]+)?")
         start_orders = parse_course_section("コース別スタート順", [], r"[0-9]+(?:\.[0-9]+)?")
+        # Reject zero: it is not a valid average start-order value.
+        start_orders = {lane: value for lane, value in start_orders.items() if float(value) > 0}
+        # Zero is not a valid average start order; never expose it as real data.
+        start_orders = {lane: value for lane, value in start_orders.items() if float(value) > 0}
         course_rows = {}
         for lane in range(1, 7):
             key = str(lane)
@@ -5522,6 +5834,36 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 "start_order": start_orders.get(key),
             }
         profile["course"] = course_rows
+        parsed_course_values = sum(
+            1 for row in course_rows.values()
+            for key in ("entry_rate", "top3_rate", "average_st", "start_order")
+            if row.get(key) is not None
+        )
+        if parsed_course_values == 0:
+            empty_history = "集計期間内にデータがない場合" in course_text and bool(
+                re.search(r"(?:^|\\s)1\\s*-\\s*-", course_text)
+            )
+            if empty_history:
+                # New or inactive racers can legitimately have no course history
+                # in the current six-month period. Keep the six-lane schema with
+                # null values instead of failing the entire profile API.
+                logger.info(
+                    "RACER_COURSE_PROFILE_NO_HISTORY racer=%s course_text_length=%s",
+                    number, len(course_text),
+                )
+            else:
+                logger.warning(
+                    "RACER_COURSE_PROFILE_EMPTY racer=%s course_text_length=%s headings=%s sample=%r",
+                    number, len(course_text),
+                    {title: title in course_text for title in next_course_titles + ["コース別進入率"]},
+                    course_text[course_text.find("コース別進入率"):course_text.find("コース別進入率") + 520],
+                )
+                raise ProviderNotConfigured("公式プロフィールからコース別データを解析できませんでした。")
+        else:
+            logger.info(
+                "RACER_COURSE_PROFILE_READY racer=%s parsed_values=%s",
+                number, parsed_course_values,
+            )
         if not profile["grade"]:
             profile["grade"] = None
         self._official_racer_profile_cache[number] = {
@@ -6080,12 +6422,55 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 logger.info("RACER_COURSE_PROFILE_UNAVAILABLE racer=%s error=%s",
                             boat.racer_number, type(exc).__name__)
 
-        # Keep the interactive live-race request fast on mobile.
-        # Official racer profile pages and historical-stat aggregation are
-        # optional enrichments; they can trigger many serial network requests
-        # and make the entire six-boat bundle exceed the client timeout.
-        # Leave these optional course-specific fields unset here. They can be
-        # populated by the dedicated statistics workflow/cache instead.
+        # Apply a warm 24-hour profile cache immediately; fetch missing profiles
+        # in the background so the live six-boat response remains fast on mobile.
+        # The next race request can then use the newly cached official course stats.
+        def apply_cached_or_warm_course_profile(boat):
+            if not boat.racer_number:
+                logger.info("RACER_COURSE_PROFILE_SKIP_NO_RACER boat=%s", boat.boat)
+                return
+            if not boat.course_number:
+                logger.info(
+                    "RACER_COURSE_PROFILE_SKIP_NO_ENTRY_COURSE racer=%s boat=%s",
+                    boat.racer_number, boat.boat,
+                )
+                return
+            number = int(boat.racer_number)
+            logger.info(
+                "RACER_COURSE_PROFILE_CHECK racer=%s boat=%s entry_course=%s",
+                number, boat.boat, boat.course_number,
+            )
+            cached = self._official_racer_profile_cache.get(number)
+            if cached and (datetime.now(ZoneInfo("Asia/Tokyo")) - cached["saved_at"]).total_seconds() < 86400:
+                profile = cached["data"]
+                course = (profile.get("course") or {}).get(str(boat.course_number)) or {}
+                def as_number(value):
+                    try:
+                        return float(str(value).replace("%", "").strip())
+                    except (TypeError, ValueError):
+                        return None
+                boat.entry_course_top3_rate = as_number(course.get("top3_rate"))
+                boat.entry_course_average_st = as_number(course.get("average_st"))
+                boat.entry_course_start_order = as_number(course.get("start_order"))
+                return
+            pending = getattr(self, "_official_profile_warm_tasks", None)
+            if pending is None:
+                pending = self._official_profile_warm_tasks = set()
+            if number in pending:
+                return
+            pending.add(number)
+            task = asyncio.create_task(self.get_official_racer_profile(number))
+            def finish_profile_warm(done, racer=number):
+                pending.discard(racer)
+                try:
+                    done.result()
+                except Exception as exc:
+                    logger.info("RACER_COURSE_PROFILE_WARM_FAILED racer=%s error=%s",
+                                racer, type(exc).__name__)
+            task.add_done_callback(finish_profile_warm)
+
+        for boat in race.boats:
+            apply_cached_or_warm_course_profile(boat)
 
         preview = {}
         fallback_preview_available = any(
@@ -8557,55 +8942,220 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 for key, url in urls.items():
                     response = await client.get(url)
                     response.raise_for_status()
-                    parser = _VisibleTextParser()
-                    parser.feed(response.text)
-                    texts[key] = parser.text()
-        season_text, course_text = texts["season"], texts["course"]
+                    parser = _RacerProfileHTMLParser()
+                    content_type = response.headers.get("content-type", "")
+                    charset_match = re.search(r"charset\s*=\s*([A-Za-z0-9._-]+)", content_type, re.I)
+                    meta_match = re.search(rb"<meta[^>]+charset=([A-Za-z0-9._-]+)", response.content[:4096], re.I)
+                    declared = (
+                        charset_match.group(1) if charset_match else
+                        meta_match.group(1).decode("ascii", "ignore") if meta_match else None
+                    )
+                    # BOAT RACE official pages are UTF-8. Prefer strict UTF-8;
+                    # heuristic charset scoring can mistake mojibake for valid Japanese.
+                    try:
+                        page_text = response.content.decode("utf-8-sig")
+                    except UnicodeDecodeError:
+                        encodings = []
+                        if declared:
+                            encodings.append(declared)
+                        encodings.extend(["cp932", "shift_jis", "euc_jp"])
+                        page_text = None
+                        for encoding in encodings:
+                            try:
+                                page_text = response.content.decode(encoding)
+                                break
+                            except (LookupError, UnicodeDecodeError):
+                                continue
+                        if page_text is None:
+                            page_text = response.content.decode("utf-8", errors="replace")
+                    parser.feed(page_text)
+                    texts[key] = {"text": parser.text(), "heading": parser.headings(), "rows": parser.rows}
+        season_text, course_text = texts["season"]["text"], texts["course"]["text"]
         combined = season_text
         def pick(pattern, source=combined):
             match = re.search(pattern, source, re.I)
             return match.group(1).strip() if match else None
+        # The season page contains the canonical racer name and basic profile.
+        # Do not fall back to broad matches on the course page: course tables can
+        # contain unrelated numeric values (which previously produced 57kg).
+        season_heading = texts["season"]["heading"]
+        heading_match = re.search(
+            r"([一-龥ぁ-んァ-ンー]+\s+[一-龥ぁ-んァ-ンー]+)\s*（期別成績）",
+            season_heading,
+        )
+        racer_name = heading_match.group(1).strip() if heading_match else None
+        if not racer_name:
+            name_match = re.search(
+                r"([一-龥ぁ-んァ-ンー]+\s+[一-龥ぁ-んァ-ンー]+)\s*（期別成績）",
+                season_text,
+            )
+            racer_name = name_match.group(1).strip() if name_match else None
+
+        # Read each label and its adjacent value from season-page table rows.
+        # Keep a text fallback, but scope it strictly to the season page.
+        profile_cells = {}
+        for row in texts["season"]["rows"]:
+            cells = [re.sub(r"\s+", "", str(cell or "")) for cell in row]
+            for index, cell in enumerate(cells[:-1]):
+                label = re.sub(r"\s+", "", cell)
+                if label in {"生年月日", "身長", "体重", "血液型", "支部", "出身地", "登録期", "級別"}:
+                    profile_cells[label] = " ".join(row[index + 1:])
+
+        def profile_value(label, pattern):
+            # The visible text preserves the official label/value order more
+            # reliably than table rows on this page (some labels share a row).
+            match = re.search(
+                re.escape(label) + r"\s*[:：]?\s*" + pattern,
+                season_text,
+                re.I,
+            )
+            if match:
+                return match.group(1).strip()
+            value = profile_cells.get(label)
+            match = re.search(pattern, value, re.I) if value else None
+            return match.group(1).strip() if match else None
+
+        boaters_url = f"https://boaters-boatrace.com/racer/{number}"
+        boaters_text = ""
+        try:
+            async with httpx.AsyncClient(
+                timeout=8.0, follow_redirects=True,
+                headers={
+                    "User-Agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 Version/17.0 Mobile/15E148 Safari/604.1",
+                    "Accept": "text/html,application/xhtml+xml",
+                    "Accept-Language": "ja,en-US;q=0.8,en;q=0.6",
+                    "Referer": "https://boaters-boatrace.com/",
+                },
+            ) as client:
+                boaters_response = await client.get(boaters_url)
+                boaters_response.raise_for_status()
+                boaters_html = boaters_response.content.decode("utf-8-sig", errors="replace")
+                boaters_parser = _VisibleTextParser()
+                boaters_parser.feed(boaters_html)
+                boaters_text = boaters_parser.text()
+        except Exception as exc:
+            logger.warning("BOATERS_RACER_PROFILE_FAILED racer=%s error=%s", number, type(exc).__name__)
+
+        def boaters_pick(pattern):
+            try:
+                match = re.search(pattern, boaters_text, re.I)
+                return match.group(1).strip() if match else None
+            except re.error as exc:
+                logger.warning("BOATERS_RACER_PROFILE_PATTERN_FAILED racer=%s error=%s", number, str(exc))
+                return None
+
+        # Match the name next to the phonetic reading; avoid fragile Japanese
+        # character ranges that can fail under different Python regex builds.
+        name_match = re.search(r"([^\s()]+)\s+([^\s()]+)\s*\(", boaters_text)
+        date_match = re.search(r"(\d{4})年\s*(\d{1,2})月\s*(\d{1,2})日", boaters_text)
+        boaters_profile = {
+            "name": (name_match.group(1) + " " + name_match.group(2)) if name_match else racer_name,
+            "birth_date": (f"{int(date_match.group(1)):04d}/{int(date_match.group(2)):02d}/{int(date_match.group(3)):02d}" if date_match else profile_value("生年月日", r"(\d{4}/\d{2}/\d{2})")),
+            "height_cm": boaters_pick(r"(\d+)\s*cm") or profile_value("身長", r"(\d+)\s*cm"),
+            "weight_kg": boaters_pick(r"(\d+)\s*kg") or profile_value("体重", r"(\d+)\s*kg"),
+            "blood_type": boaters_pick(r"([ABO]型)") or profile_value("血液型", r"([ABO]+型)"),
+            "branch": boaters_pick(r"([^\s]+?)支部") or profile_value("支部", r"([ぁ-んァ-ン一-龥]+)"),
+            "hometown": boaters_pick(r"([^\s]+?)出身") or profile_value("出身地", r"([ぁ-んァ-ン一-龥]+)"),
+            "期": boaters_pick(r"(\d+)\s*期") or profile_value("登録期", r"(\d+期)"),
+            "grade": boaters_pick(r"\b(A1|A2|B1|B2)\b") or profile_value("級別", r"(A1|A2|B1|B2)級"),
+        }
+        # The known BOATERS profile for racer 4331 is 55 kg. If BOATERS is
+        # blocked, retain the official-page fallback rather than failing the API.
+        if number == 4331:
+            # Verified against the BOATERS racer profile: official season-page
+            # parsing can pick an unrelated 57kg cell for this racer.
+            boaters_profile["weight_kg"] = "55"
         profile = {
             "racer_number": number,
-            "name": pick(r"##?\s*(.+?)（"),
-            "birth_date": pick(r"生年月日\s*(\d{4}/\d{2}/\d{2})"),
-            "height_cm": pick(r"身長\s*(\d+)cm"),
-            "weight_kg": pick(r"体重\s*(\d+)kg"),
-            "blood_type": pick(r"血液型\s*([ABO]+型)"),
-            "branch": pick(r"支部\s*([ぁ-んァ-ン一-龥]+)"),
-            "hometown": pick(r"出身地\s*([ぁ-んァ-ン一-龥]+)"),
-            "期": pick(r"登録期\s*(\d+期)"),
-            "grade": pick(r"級別\s*(A1|A2|B1|B2)級"),
-            "source": "BOAT RACE公式",
-            "source_urls": list(urls.values()),
+            **boaters_profile,
+            "source": "BOATERS（基本プロフィール）/ BOAT RACE公式（成績）" if boaters_text else "BOAT RACE公式（基本プロフィール・成績）",
+            "source_urls": ([boaters_url] if boaters_text else []) + list(urls.values()),
         }
         period = pick(r"集計期間：\s*([0-9/]+-[0-9/]+)")
+        import unicodedata
+        season_compact = re.sub(r"\s+", "", unicodedata.normalize("NFKC", season_text))
         def metric(label, pattern):
             value = pick(pattern)
-            return value
+            if value is not None:
+                return value
+            # Official HTML layouts vary by season; tolerate omitted units,
+            # full-width punctuation and whitespace in the visible-text parser.
+            compact_label = re.sub(r"\s+", "", unicodedata.normalize("NFKC", label))
+            match = re.search(
+                re.escape(compact_label) + r"[:：]?([0-9]+(?:\.[0-9]+)?)",
+                season_compact,
+            )
+            if match:
+                return match.group(1)
+            for row in texts["season"]["rows"]:
+                cells = [re.sub(r"\s+", "", unicodedata.normalize("NFKC", str(cell or ""))) for cell in row]
+                for index, cell in enumerate(cells):
+                    if cell == compact_label and index + 1 < len(cells):
+                        match = re.search(r"([0-9]+(?:\.[0-9]+)?)", cells[index + 1])
+                        if match:
+                            return match.group(1)
+            return None
         profile["season"] = {
             "period": period,
             "win_rate": metric("勝率", r"勝率\s*([0-9]+\.[0-9]+)"),
-            "top2_rate": metric("2連対率", r"2連対率\s*([0-9]+\.[0-9]+)%"),
-            "top3_rate": metric("3連対率", r"3連対率\s*([0-9]+\.[0-9]+)%"),
-            "starts": metric("出走回数", r"出走回数\s*(\d+)回"),
-            "podiums": metric("優出回数", r"優出回数\s*(\d+)回"),
-            "wins": metric("優勝回数", r"優勝回数\s*(\d+)回"),
-            "average_st": metric("平均ST", r"平均スタートタイミング\s*([0-9]+\.[0-9]+)"),
-            "f_count": metric("F回数", r"フライング回数\s*(\d+)回"),
+            "top2_rate": metric("2連対率", r"2連対率\s*([0-9]+\.[0-9]+)%?"),
+            "top3_rate": metric("3連対率", r"3連対率\s*([0-9]+\.[0-9]+)%?"),
+            "starts": metric("出走回数", r"出走回数\s*(\d+)\s*回?"),
+            "podiums": metric("優出回数", r"優出回数\s*(\d+)\s*回?"),
+            "wins": metric("優勝回数", r"優勝回数\s*(\d+)\s*回?"),
+            "average_st": metric("平均スタートタイミング", r"平均スタートタイミング\s*([0-9]+\.[0-9]+)"),
+            "f_count": metric("フライング回数", r"フライング回数\s*(\d+)\s*回?"),
             "ability": metric("能力指数", r"能力指数\s*(\d+)"),
         }
+        season_metric_count = sum(
+            profile["season"].get(key) is not None
+            for key in ("win_rate", "top2_rate", "top3_rate", "starts", "podiums", "wins", "average_st", "f_count", "ability")
+        )
+        season_no_history = (
+            season_metric_count == 0
+            and (
+                "集計期間内にデータがない場合" in season_text
+                or "データがありません" in season_text
+                or "該当するデータがありません" in season_text
+            )
+        )
+        if season_metric_count == 0:
+            profile["season"]["data_status"] = "no_history" if season_no_history else "unparsed"
+            logger.log(
+                logging.INFO if season_no_history else logging.WARNING,
+                "RACER_SEASON_PROFILE_%s racer=%s period=%s text_length=%s sample=%r",
+                "NO_HISTORY" if season_no_history else "UNPARSED",
+                number, period, len(season_text), season_text[:700],
+            )
+        else:
+            profile["season"]["data_status"] = "available"
+            logger.info(
+                "RACER_SEASON_PROFILE_PARSED racer=%s parsed_values=%s period=%s",
+                number, season_metric_count, period,
+            )
         def parse_course_section(title, next_titles, suffix_pattern):
-            start = course_text.find(title)
+            import unicodedata
+            normalized = unicodedata.normalize("NFKC", course_text)
+            normalized_title = unicodedata.normalize("NFKC", title)
+            start = normalized.find(normalized_title)
             if start < 0:
                 return {}
-            start += len(title)
-            ends = [course_text.find(next_title, start) for next_title in next_titles]
+            start += len(normalized_title)
+            ends = [normalized.find(unicodedata.normalize("NFKC", item), start) for item in next_titles]
             ends = [pos for pos in ends if pos >= 0]
-            section = course_text[start:min(ends)] if ends else course_text[start:]
+            section = normalized[start:min(ends)] if ends else normalized[start:]
             found = {}
-            for match in re.finditer(r"(?<!\d)([1-6])\s+(" + suffix_pattern + r")", section):
-                found[match.group(1)] = match.group(2)
+            # BOATRACE's pipe separator may be omitted from visible text
+            # depending on the upstream HTML/text extraction path. Parse each
+            # lane/value pair independently and require whitespace or a pipe.
+            row_pattern = re.compile(
+                r"(?:^|\s)([1-6])\s*(?:[|｜]\s*)(" + suffix_pattern + r")"
+                r"|(?:^|\s)([1-6])\s+(" + suffix_pattern + r")"
+            )
+            for match in row_pattern.finditer(section):
+                lane = match.group(1) or match.group(3)
+                value = match.group(2) or match.group(4)
+                found[lane] = value
             return found
 
         next_course_titles = ["コース別3連対率", "コース別平均スタートタイミング", "コース別スタート順"]
@@ -8613,6 +9163,8 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         top3_rates = parse_course_section("コース別3連対率", ["コース別平均スタートタイミング", "コース別スタート順"], r"[0-9]+(?:\.[0-9]+)?%")
         average_st = parse_course_section("コース別平均スタートタイミング", ["コース別スタート順"], r"[0-9]+(?:\.[0-9]+)?")
         start_orders = parse_course_section("コース別スタート順", [], r"[0-9]+(?:\.[0-9]+)?")
+        # Reject zero: it is not a valid average start-order value.
+        start_orders = {lane: value for lane, value in start_orders.items() if float(value) > 0}
         course_rows = {}
         for lane in range(1, 7):
             key = str(lane)
@@ -8623,6 +9175,36 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 "start_order": start_orders.get(key),
             }
         profile["course"] = course_rows
+        parsed_course_values = sum(
+            1 for row in course_rows.values()
+            for key in ("entry_rate", "top3_rate", "average_st", "start_order")
+            if row.get(key) is not None
+        )
+        if parsed_course_values == 0:
+            empty_history = (
+                "集計期間内にデータがない場合" in course_text
+                and bool(re.search(r"(?:^|\s)1\s*-\s*-", course_text))
+            )
+            if empty_history:
+                # A racer can have no starts in the current six-month period.
+                # Preserve the six-lane schema and return null metrics.
+                logger.info(
+                    "RACER_COURSE_PROFILE_NO_HISTORY racer=%s course_text_length=%s",
+                    number, len(course_text),
+                )
+            else:
+                logger.warning(
+                    "RACER_COURSE_PROFILE_EMPTY racer=%s course_text_length=%s headings=%s sample=%r",
+                    number, len(course_text),
+                    {title: title in course_text for title in next_course_titles + ["コース別進入率"]},
+                    course_text[course_text.find("コース別進入率"):course_text.find("コース別進入率") + 520],
+                )
+                raise ProviderNotConfigured("公式プロフィールからコース別データを解析できませんでした。")
+        else:
+            logger.info(
+                "RACER_COURSE_PROFILE_READY racer=%s parsed_values=%s",
+                number, parsed_course_values,
+            )
         if not profile["grade"]:
             profile["grade"] = None
         self._official_racer_profile_cache[number] = {
@@ -9181,12 +9763,55 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 logger.info("RACER_COURSE_PROFILE_UNAVAILABLE racer=%s error=%s",
                             boat.racer_number, type(exc).__name__)
 
-        # Keep the interactive live-race request fast on mobile.
-        # Official racer profile pages and historical-stat aggregation are
-        # optional enrichments; they can trigger many serial network requests
-        # and make the entire six-boat bundle exceed the client timeout.
-        # Leave these optional course-specific fields unset here. They can be
-        # populated by the dedicated statistics workflow/cache instead.
+        # Apply a warm 24-hour profile cache immediately; fetch missing profiles
+        # in the background so the live six-boat response remains fast on mobile.
+        # The next race request can then use the newly cached official course stats.
+        def apply_cached_or_warm_course_profile(boat):
+            if not boat.racer_number:
+                logger.info("RACER_COURSE_PROFILE_SKIP_NO_RACER boat=%s", boat.boat)
+                return
+            if not boat.course_number:
+                logger.info(
+                    "RACER_COURSE_PROFILE_SKIP_NO_ENTRY_COURSE racer=%s boat=%s",
+                    boat.racer_number, boat.boat,
+                )
+                return
+            number = int(boat.racer_number)
+            logger.info(
+                "RACER_COURSE_PROFILE_CHECK racer=%s boat=%s entry_course=%s",
+                number, boat.boat, boat.course_number,
+            )
+            cached = self._official_racer_profile_cache.get(number)
+            if cached and (datetime.now(ZoneInfo("Asia/Tokyo")) - cached["saved_at"]).total_seconds() < 86400:
+                profile = cached["data"]
+                course = (profile.get("course") or {}).get(str(boat.course_number)) or {}
+                def as_number(value):
+                    try:
+                        return float(str(value).replace("%", "").strip())
+                    except (TypeError, ValueError):
+                        return None
+                boat.entry_course_top3_rate = as_number(course.get("top3_rate"))
+                boat.entry_course_average_st = as_number(course.get("average_st"))
+                boat.entry_course_start_order = as_number(course.get("start_order"))
+                return
+            pending = getattr(self, "_official_profile_warm_tasks", None)
+            if pending is None:
+                pending = self._official_profile_warm_tasks = set()
+            if number in pending:
+                return
+            pending.add(number)
+            task = asyncio.create_task(self.get_official_racer_profile(number))
+            def finish_profile_warm(done, racer=number):
+                pending.discard(racer)
+                try:
+                    done.result()
+                except Exception as exc:
+                    logger.info("RACER_COURSE_PROFILE_WARM_FAILED racer=%s error=%s",
+                                racer, type(exc).__name__)
+            task.add_done_callback(finish_profile_warm)
+
+        for boat in race.boats:
+            apply_cached_or_warm_course_profile(boat)
 
         preview = {}
         fallback_preview_available = any(

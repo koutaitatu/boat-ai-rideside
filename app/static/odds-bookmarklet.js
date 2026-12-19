@@ -1,13 +1,13 @@
 (function(){
   try {
-    var BOOKMARKLET_VERSION="v52";
+    var BOOKMARKLET_VERSION="v54";
     var path=location.pathname;
     var heartbeatSentAt={};
     function sendKrestivaHeartbeat(date,venue,raceNo,sourceType){
       var key=sourceType+":"+date+":"+venue+":"+raceNo,now=Date.now();
       if(heartbeatSentAt[key]&&now-heartbeatSentAt[key]<20000)return;
       heartbeatSentAt[key]=now;
-      fetch("https://boat-ai-rideside.onrender.com/api/safari/connection-heartbeat",{
+      fetch("https://krestiva-ai-staging.onrender.com/api/safari/connection-heartbeat",{
         method:"POST",mode:"cors",headers:{"Content-Type":"text/plain;charset=UTF-8"},
         body:JSON.stringify({date:date,venue:venue,race_no:raceNo,source_type:sourceType})
       }).catch(function(){});
@@ -57,7 +57,7 @@
       }
       if(!resultRow){alert("BOATERSの3連単払戻行を読み取れませんでした。ページを一番上から再読み込みして、払戻金一覧が表示された状態でもう一度実行してください。");return;}
       if(!resultRow.popularity){alert("3連単の払戻金は読み取れましたが、人気順位のセルを特定できませんでした。");return;}
-      fetch("https://boat-ai-rideside.onrender.com/api/result/safari-import",{
+      fetch("https://krestiva-ai-staging.onrender.com/api/result/safari-import",{
         method:"POST",mode:"cors",headers:{"Content-Type":"text/plain;charset=UTF-8"},
         body:JSON.stringify({date:resultDate,venue:resultVenue,race_no:resultRace,combination:resultRow.combination,payout:resultRow.payout,popularity:resultRow.popularity,source_url:location.href})
       }).then(async function(response){var body={};try{body=await response.json();}catch(e){}if(!response.ok)throw new Error("サーバーHTTP "+response.status+(body.detail?"："+body.detail:""));return body;})
@@ -174,9 +174,9 @@
         if(!aiEvents.length){badge.textContent="BOATERS AI待機中：展開予想の「今レース・場平均」を確認中（30秒ごと）";return;}
         var metrics=readBoatersMetrics();var signature=JSON.stringify({events:aiEvents,metrics:metrics});if(signature===lastSignature){badge.textContent="BOATERS AI送信済み："+aiEvents.length+"項目";return;}
         busy=true;badge.textContent="BOATERS AI取得・KRESTIVA AIへ送信中…";
-        fetch("https://boat-ai-rideside.onrender.com/api/boaters-ai/safari-import",{method:"POST",mode:"cors",headers:{"Content-Type":"text/plain;charset=UTF-8"},body:JSON.stringify({date:aiDate,venue:aiVenue,race_no:aiRace,events:aiEvents,metrics:metrics,source_url:location.href})})
+        fetch("https://krestiva-ai-staging.onrender.com/api/boaters-ai/safari-import",{method:"POST",mode:"cors",headers:{"Content-Type":"text/plain;charset=UTF-8"},body:JSON.stringify({date:aiDate,venue:aiVenue,race_no:aiRace,events:aiEvents,metrics:metrics,source_url:location.href})})
           .then(async function(response){var body={};try{body=await response.json();}catch(e){}if(!response.ok)throw new Error("サーバーHTTP "+response.status+(body.detail?"："+body.detail:""));return body;})
-          .then(function(data){if(!data.accepted)throw new Error("サーバーがAI確率を受理しませんでした");lastSignature=signature;var fc=metrics.field_counts||{};badge.textContent="✓ KRESTIVA AIへ"+(data.persisted?"DB保存済み":"受信済み（DB保存未確認）")+"："+aiEvents.length+"項目・連対率 "+(metrics.boats||[]).length+"/6艇（AI3連対 "+(fc.ai_top3||0)+"・2連対 "+(fc.top2||0)+"・3連対 "+(fc.top3||0)+"・1着 "+(fc.first||0)+"・2着 "+(fc.second||0)+"・3着 "+(fc.third||0)+"）";if(window.__boatAiEscapeTimer){clearInterval(window.__boatAiEscapeTimer);window.__boatAiEscapeTimer=null;}var returnTab=window.__krestivaAutoTab;if(returnTab&&!returnTab.closed){var target="https://boat-ai-rideside.onrender.com/?tab=ai&date="+encodeURIComponent(aiDataMatch[2]+"-"+aiDataMatch[3]+"-"+aiDataMatch[4])+"&venue="+aiVenue+"&race="+aiRace;try{returnTab.location.replace(target);returnTab.focus();}catch(navError){badge.textContent+=" ／ KRESTIVA AIタブを開けませんでした";}}})
+          .then(function(data){if(!data.accepted)throw new Error("サーバーがAI確率を受理しませんでした");lastSignature=signature;var fc=metrics.field_counts||{};badge.textContent="✓ KRESTIVA AIへ"+(data.persisted?"DB保存済み":"受信済み（DB保存未確認）")+"："+aiEvents.length+"項目・連対率 "+(metrics.boats||[]).length+"/6艇（AI3連対 "+(fc.ai_top3||0)+"・2連対 "+(fc.top2||0)+"・3連対 "+(fc.top3||0)+"・1着 "+(fc.first||0)+"・2着 "+(fc.second||0)+"・3着 "+(fc.third||0)+"）";if(window.__boatAiEscapeTimer){clearInterval(window.__boatAiEscapeTimer);window.__boatAiEscapeTimer=null;}var returnTab=window.__krestivaAutoTab;if(returnTab&&!returnTab.closed){var target="https://krestiva-ai-staging.onrender.com/?tab=ai&date="+encodeURIComponent(aiDataMatch[2]+"-"+aiDataMatch[3]+"-"+aiDataMatch[4])+"&venue="+aiVenue+"&race="+aiRace;try{returnTab.location.replace(target);returnTab.focus();}catch(navError){badge.textContent+=" ／ KRESTIVA AIタブを開けませんでした";}}})
           .catch(function(error){badge.textContent="送信エラー："+error.message+"。30秒後に再試行します。";})
           .finally(function(){busy=false;});
       }
@@ -203,7 +203,7 @@
       var p=new URLSearchParams(location.search);date=p.get("hd");venue=Number(p.get("jcd"));raceNo=Number(p.get("rno"));source="BOAT RACE公式画面（Safari連携）";
       if(!/^\d{8}$/.test(date||"")||!venue||!raceNo){alert("公式画面のURLから日付・競艇場・レース番号を読み取れません。");return;}
     }
-    var krestivaUrl="https://boat-ai-rideside.onrender.com/?tab=odds&date="+encodeURIComponent(date.slice(0,4)+"-"+date.slice(4,6)+"-"+date.slice(6,8))+"&venue="+encodeURIComponent(venue)+"&race="+encodeURIComponent(raceNo);
+    var krestivaUrl="https://krestiva-ai-staging.onrender.com/?tab=odds&date="+encodeURIComponent(date.slice(0,4)+"-"+date.slice(4,6)+"-"+date.slice(6,8))+"&venue="+encodeURIComponent(venue)+"&race="+encodeURIComponent(raceNo);
     // Keep the user on the current BOATERS tab; no blank tab is opened.
     var order=[];
     for(var first=1;first<=6;first++)for(var second=1;second<=6;second++)if(second!==first)
@@ -413,6 +413,21 @@
       if(!match)return "BOATERS更新時刻不明";
       return "BOATERS更新 "+String(match[1]).padStart(2,"0")+":"+match[2];
     }
+    function verifyServerPersistence(maxAttempts){
+      var attempt=0;
+      function check(){
+        attempt++;
+        var url="https://krestiva-ai-staging.onrender.com/api/odds/safari-persistence-status/"+venue+"/"+raceNo+"?race_date="+encodeURIComponent(date);
+        return fetch(url,{method:"GET",mode:"cors",cache:"no-store"})
+          .then(function(response){if(!response.ok)throw new Error("保存確認HTTP "+response.status);return response.json();})
+          .then(function(status){
+            if(status&&status.snapshot_saved===true&&Number(status.odds_count||0)>=1)return status;
+            if(attempt>=maxAttempts)throw new Error("サーバーDBへの保存完了を確認できません（"+(status&&status.status||"状態不明")+"）");
+            return new Promise(function(resolve){setTimeout(resolve,1200);}).then(check);
+          });
+      }
+      return check();
+    }
     function send(odds,label,pageDoc){
       var count=Object.keys(odds).length;
       var capturedAt=new Date().toISOString();
@@ -432,20 +447,22 @@
       var oddsPhase=isClosing?"closing":"live";
       var scratchedBoats=odds.__scratched_boats||[];
       var payload={date:date,venue:venue,race_no:raceNo,odds:odds,scratched_boats:scratchedBoats,source:source,captured_at:capturedAt,odds_updated_at:oddsUpdatedAt,odds_phase:oddsPhase};
-      return fetch("https://boat-ai-rideside.onrender.com/api/odds/safari-import",{
+      return fetch("https://krestiva-ai-staging.onrender.com/api/odds/safari-import",{
         method:"POST",mode:"cors",headers:{"Content-Type":"text/plain;charset=UTF-8"},body:JSON.stringify(payload)
       }).then(function(response){
         if(!response.ok)throw new Error("サーバーHTTP "+response.status);
         return response.json();
       }).then(function(result){
         if(!result.accepted)throw new Error("サーバーが受理しませんでした");
-        var receipt="サーバー受付済み";
-        var persistence=result.persistence_queued?"DB保存処理中":"保存状態確認待ち";
-        var todayTokyo=new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Tokyo",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date()).replace(/-/g,"");
-        var historical=String(payload.date)!==todayTokyo;
-        var watch=result.server_watch_registered?"サーバー監視登録済み":(historical?"過去データ・自動監視対象外":"サーバー監視登録待ち");
-        badge.textContent="KRESTIVA AI："+count+"/120点・"+receipt+"・"+persistence+"・"+getOddsUpdateLabel(sourceDoc)+"・"+watch;
         if(!result.persistence_queued)throw new Error("サーバー受付後の保存処理状態を確認できません。");
+        badge.textContent="KRESTIVA AI："+count+"/120点・サーバーDB保存確認中…";
+        return verifyServerPersistence(10).then(function(status){
+          var todayTokyo=new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Tokyo",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date()).replace(/-/g,"");
+          var historical=String(payload.date)!==todayTokyo;
+          var watch=result.server_watch_registered?"サーバー監視登録済み":(historical?"過去データ・自動監視対象外":"サーバー監視登録待ち");
+          badge.textContent="KRESTIVA AI："+count+"/120点・DB保存確認済み・"+getOddsUpdateLabel(sourceDoc)+"・"+watch;
+          return status;
+        });
       });
     }
     var lastSentSignature="";
@@ -522,10 +539,16 @@
           var changed=oddsChanged||phaseChanged;
           var changedCount=lastSentSignature?order.filter(function(ticket){return sigValue(ticket,sig)!==sigValue(ticket,lastSentSignature);}).length:0;
           if(!changed){
-            if(phase==="closing")stopClosingAutoPoll();
-            finish(phase==="closing"
-              ?"KRESTIVA AI：締切時オッズ120点を確認済み。自動取得を停止しました。"
-              :"KRESTIVA AI：オッズ・締切区分ともに変化なし。重複保存を停止中・"+getOddsUpdateLabel(document),false);
+            // A local signature is not proof that the server has the snapshot.
+            // Re-send a complete 120-point set and wait for server persistence
+            // before showing a success state.
+            badge.textContent="KRESTIVA AI：表示内容に変化なし。サーバー保存状態を再確認中…";
+            send(odds,"BOATERS Safari再確認",document).then(function(){
+              if(phase==="closing")stopClosingAutoPoll();
+              finish(phase==="closing"
+                ?"KRESTIVA AI：締切時オッズ120/120点を再確認・保存しました。"
+                :"KRESTIVA AI：120/120点をサーバー再確認・保存しました（変動なし）・"+getOddsUpdateLabel(document),false);
+            }).catch(function(e){finish("KRESTIVA AI：120点は確認できましたが、サーバー保存を確認できません："+e.message,true,e);});
             return;
           }
           badge.textContent="KRESTIVA AI："+(phaseChanged&&!oddsChanged?"締切区分の変更を含む最新120点を保存中…":"表示中の最新120点を保存中…");
