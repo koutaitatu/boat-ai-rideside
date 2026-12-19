@@ -584,6 +584,44 @@ async def _auto_prediction_worker():
                             _, escape_event = await asyncio.to_thread(_boaters_escape_snapshot_for_race, race)
                             ranking, _ = _apply_boaters_escape_adjustment(base_ranking, escape_event)
                             has_signal = bool(ranking) and ranking[0]["score"] != ranking[-1]["score"]
+                            if has_signal and len(base_ranking) == 6 and len(ranking) == 6:
+                                # The scheduled worker is the primary source of daily predictions.
+                                # Save each genuinely computed variant before race results exist.
+                                legacy_heads = [int(row["boat"]) for row in base_ranking[:2]]
+                                rideside_heads = [int(row["boat"]) for row in ranking[:2]]
+                                legacy_saved = await asyncio.to_thread(
+                                    provider.save_model_race_prediction, date_key, str(venue_no), race_no,
+                                    "legacy_ai", legacy_heads, base_ranking,
+                                    candidate_tickets(legacy_heads), None, "auto_base_ranker"
+                                )
+                                rideside_saved = await asyncio.to_thread(
+                                    provider.save_model_race_prediction, date_key, str(venue_no), race_no,
+                                    "rideside", rideside_heads, ranking,
+                                    candidate_tickets(rideside_heads), None, "auto_boaters_adjusted_rideside"
+                                )
+                                course_evidence_complete = all(
+                                    getattr(boat, "entry_course_top3_rate", None) is not None
+                                    and getattr(boat, "entry_course_average_st", None) is not None
+                                    and getattr(boat, "entry_course_start_order", None) is not None
+                                    for boat in race.boats
+                                )
+                                experimental_ranking = sorted(
+                                    ranking,
+                                    key=lambda row: (-float(row.get("experimental_score") or 0), int(row["boat"]))
+                                )
+                                new_ai_saved = False
+                                if course_evidence_complete and len(experimental_ranking) == 6:
+                                    new_heads = [int(row["boat"]) for row in experimental_ranking[:2]]
+                                    new_ai_saved = await asyncio.to_thread(
+                                        provider.save_model_race_prediction, date_key, str(venue_no), race_no,
+                                        "new_ai", new_heads, experimental_ranking,
+                                        candidate_tickets(new_heads), None, "auto_course_history_shadow"
+                                    )
+                                logger.info(
+                                    "AUTO_MODEL_PREDICTIONS_SAVED date=%s venue=%s race=%s legacy=%s rideside=%s new_ai=%s course_evidence=%s",
+                                    date_key, venue_no, race_no, legacy_saved, rideside_saved,
+                                    new_ai_saved, course_evidence_complete
+                                )
                             scenarios = estimate_race_scenarios(race.boats, ranking) if has_signal else None
                             heads = [row["boat"] for row in ranking[:2]] if has_signal else []
                             saved = await asyncio.to_thread(
