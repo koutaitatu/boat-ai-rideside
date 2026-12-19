@@ -1316,7 +1316,7 @@ async def _fetch_apify_full_trifecta_odds(race_date: str, venue_no: int, race_no
     """Fetch and strictly validate one full 120-combination market from the configured Apify Actor."""
     api_token = os.getenv("APIFY_API_TOKEN", "").strip()
     # Canonical Actor ID for the configured Japan Boat Racing Data actor.
-    actor_id = "jpopendata~japan-boatrace"
+    actor_id = os.getenv("APIFY_ACTOR_ID", "jpopendata~japan-boatrace").strip() or "jpopendata~japan-boatrace" or "jpopendata~japan-boatrace"
     actor_input = {
         "mode": "odds",
         "date": f"{race_date[:4]}-{race_date[4:6]}-{race_date[6:]}",
@@ -4368,6 +4368,62 @@ def _apify_audit_cache_is_fresh(executed_at: str, max_age_seconds: int = 180) ->
         return -30 <= age <= max_age_seconds
     except (TypeError, ValueError):
         return False
+
+
+@app.get("/api/diagnostics/apify")
+async def diagnose_apify_connection():
+    """Read-only Apify diagnostics. Does not start an Actor run or spend Actor compute."""
+    import httpx
+
+    token = os.getenv("APIFY_API_TOKEN", "").strip()
+    configured_actor_id = os.getenv("APIFY_ACTOR_ID", "").strip()
+    actor_id = configured_actor_id or "jpopendata~japan-boatrace"
+    result = {
+        "token_configured": bool(token),
+        "actor_id_configured": bool(configured_actor_id),
+        "actor_id": actor_id,
+        "limits_http_status": None,
+        "actor_http_status": None,
+        "monthly_usage_usd": None,
+        "monthly_limit_usd": None,
+        "ok": False,
+        "read_only": True,
+        "actor_run_started": False,
+    }
+    if not token:
+        result["error"] = "APIFY_API_TOKEN is not configured"
+        return result
+
+    headers = {"Authorization": f"Bearer {token}", "Accept": "application/json"}
+    async with httpx.AsyncClient(timeout=httpx.Timeout(12.0, connect=5.0), follow_redirects=True) as client:
+        try:
+            limits_response = await client.get("https://api.apify.com/v2/users/me/limits", headers=headers)
+            result["limits_http_status"] = limits_response.status_code
+            if limits_response.is_success:
+                data = (limits_response.json() or {}).get("data") or {}
+                current = data.get("current") or {}
+                limits = data.get("limits") or {}
+                result["monthly_usage_usd"] = current.get("monthlyUsageUsd")
+                result["monthly_limit_usd"] = limits.get("maxMonthlyUsageUsd")
+        except httpx.HTTPError as exc:
+            result["limits_error"] = type(exc).__name__
+
+        try:
+            actor_response = await client.get(
+                f"https://api.apify.com/v2/acts/{actor_id}",
+                headers=headers,
+            )
+            result["actor_http_status"] = actor_response.status_code
+            result["actor_accessible"] = actor_response.is_success
+        except httpx.HTTPError as exc:
+            result["actor_error"] = type(exc).__name__
+            result["actor_accessible"] = False
+
+    result["ok"] = (
+        result["limits_http_status"] == 200
+        and result["actor_http_status"] == 200
+    )
+    return result
 
 
 @app.post("/api/odds/apify-auto-preview")
