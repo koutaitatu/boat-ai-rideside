@@ -9034,17 +9034,30 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             if row.get(key) is not None
         )
         if parsed_course_values == 0:
-            logger.warning(
-                "RACER_COURSE_PROFILE_EMPTY racer=%s course_text_length=%s headings=%s sample=%r",
-                number, len(course_text),
-                {title: title in course_text for title in next_course_titles + ["コース別進入率"]},
-                course_text[course_text.find("コース別進入率"):course_text.find("コース別進入率") + 520],
+            empty_history = (
+                "集計期間内にデータがない場合" in course_text
+                and bool(re.search(r"(?:^|\s)1\s*-\s*-", course_text))
             )
-            raise ProviderNotConfigured("公式プロフィールからコース別データを解析できませんでした。")
-        logger.info(
-            "RACER_COURSE_PROFILE_READY racer=%s parsed_values=%s",
-            number, parsed_course_values,
-        )
+            if empty_history:
+                # A racer can have no starts in the current six-month period.
+                # Preserve the six-lane schema and return null metrics.
+                logger.info(
+                    "RACER_COURSE_PROFILE_NO_HISTORY racer=%s course_text_length=%s",
+                    number, len(course_text),
+                )
+            else:
+                logger.warning(
+                    "RACER_COURSE_PROFILE_EMPTY racer=%s course_text_length=%s headings=%s sample=%r",
+                    number, len(course_text),
+                    {title: title in course_text for title in next_course_titles + ["コース別進入率"]},
+                    course_text[course_text.find("コース別進入率"):course_text.find("コース別進入率") + 520],
+                )
+                raise ProviderNotConfigured("公式プロフィールからコース別データを解析できませんでした。")
+        else:
+            logger.info(
+                "RACER_COURSE_PROFILE_READY racer=%s parsed_values=%s",
+                number, parsed_course_values,
+            )
         if not profile["grade"]:
             profile["grade"] = None
         self._official_racer_profile_cache[number] = {
