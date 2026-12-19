@@ -84,16 +84,19 @@ const venueNames={1:'桐生',2:'戸田',3:'江戸川',4:'平和島',5:'多摩川
 const VENUE_STATUS_CACHE_KEY='boatAiVenueStatuses:v2';
 let venueStatusData={};
 let venueStatusSavedDate='';
+let venueStatusCacheSavedAt=0;
 try{
   const saved=JSON.parse(localStorage.getItem(VENUE_STATUS_CACHE_KEY)||'null');
   if(saved&&saved.venues&&typeof saved.venues==='object'){
     venueStatusData=saved.venues;
     venueStatusSavedDate=String(saved.date||'');
+    venueStatusCacheSavedAt=Number(saved.savedAt)||0;
   }
 }catch(_){}
 if(venueStatusSavedDate&&venueStatusSavedDate!==selectedRaceDate()){
   venueStatusData={};
   venueStatusSavedDate='';
+  venueStatusCacheSavedAt=0;
 }
 let venueFilter='active';
 function venueInfo(code){return venueStatusData[String(code)]||null}
@@ -555,10 +558,12 @@ async function refreshVenueStatuses(){
     if(!data.venues||typeof data.venues!=='object')throw new Error('開催情報の形式が正しくありません');
     venueStatusData=data.venues;
     venueStatusSavedDate=String(data.date||requestedDate);
+    venueStatusCacheSavedAt=Date.now();
     const refreshedAt=new Date();
     const refreshedLabel=document.getElementById('krIphoneUpdatedAt');
     if(refreshedLabel)refreshedLabel.textContent='開催情報 更新 '+refreshedAt.toLocaleTimeString('ja-JP',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
-    try{localStorage.setItem(VENUE_STATUS_CACHE_KEY,JSON.stringify({date:venueStatusSavedDate,venues:venueStatusData,savedAt:Date.now()}))}catch(_){}
+    try{localStorage.setItem(VENUE_STATUS_CACHE_KEY,JSON.stringify({date:venueStatusSavedDate,venues:venueStatusData,savedAt:venueStatusCacheSavedAt}))}catch(_){}
+    renderKrestivaRaceHub();
     const entries=Object.keys(venueNames);
     const activeCount=entries.filter(code=>venueIsActive(venueInfo(code))).length;
     const todayCount=entries.filter(code=>!!venueInfo(code)).length;
@@ -1213,7 +1218,19 @@ function switchMainTab(name){
   document.body.classList.toggle('kr-race-active',name==='race');
   if(name==='dice'){bindDiceRaceSelector();}
   if(name==='afterRace'){loadKrestivaAfterRaceAudit();}
-  if(name==='race'){renderKrestivaRaceHub();loadKrestivaVenueDetail();if(venueStatusSavedDate!==selectedRaceDate())refreshVenueStatuses();}
+  if(name==='race'){
+    renderKrestivaRaceHub();
+    loadKrestivaVenueDetail();
+    const hasTodayCache=venueStatusSavedDate===selectedRaceDate()&&Object.keys(venueStatusData||{}).length>0;
+    const updatedLabel=document.getElementById('krIphoneUpdatedAt');
+    if(hasTodayCache){
+      if(updatedLabel)updatedLabel.textContent='保存済み情報 '+(venueStatusCacheSavedAt?new Date(venueStatusCacheSavedAt).toLocaleTimeString('ja-JP',{hour:'2-digit',minute:'2-digit'}):'を表示中');
+      if(!venueStatusCacheSavedAt||Date.now()-venueStatusCacheSavedAt>90000)refreshVenueStatuses();
+    }else{
+      if(updatedLabel)updatedLabel.textContent='開催情報を取得中…';
+      refreshVenueStatuses();
+    }
+  }
 
   const previousTab=switchMainTab.lastTab||null;
   document.querySelectorAll(".main-tab").forEach(button=>button.classList.toggle("active",button.dataset.tab===name));
