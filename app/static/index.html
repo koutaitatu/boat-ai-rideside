@@ -7368,3 +7368,32 @@ body.kr-race-active .krx-bottom{display:grid!important;position:fixed!important;
 }
 </style>
 
+<!-- KRESTIVA OFFICIAL BOAT COLORS ON HEAD CANDIDATES v1 -->
+<style id="krestiva-head-official-boat-colors-v1">
+#krestivaAiWorkspace #heads>*{position:relative!important;overflow:hidden!important;padding-left:10px!important}
+#krestivaAiWorkspace #heads>*:nth-child(1){border-left:5px solid #f7f8fb!important;background:linear-gradient(100deg,rgba(255,255,255,.14),rgba(21,48,72,.96) 34%)!important}
+#krestivaAiWorkspace #heads>*:nth-child(2){border-left:5px solid #16191f!important;background:linear-gradient(100deg,rgba(15,18,24,.55),rgba(21,48,72,.96) 34%)!important}
+#krestivaAiWorkspace #heads>*:nth-child(3){border-left:5px solid #e44343!important;background:linear-gradient(100deg,rgba(228,67,67,.18),rgba(21,48,72,.96) 34%)!important}
+#krestivaAiWorkspace #heads>*:nth-child(4){border-left:5px solid #2878d0!important;background:linear-gradient(100deg,rgba(40,120,208,.2),rgba(21,48,72,.96) 34%)!important}
+#krestivaAiWorkspace #heads>*:nth-child(5){border-left:5px solid #f5df35!important;background:linear-gradient(100deg,rgba(245,223,53,.18),rgba(21,48,72,.96) 34%)!important}
+#krestivaAiWorkspace #heads>*:nth-child(6){border-left:5px solid #36a889!important;background:linear-gradient(100deg,rgba(54,168,137,.18),rgba(21,48,72,.96) 34%)!important}
+#krestivaAiWorkspace #heads>*::before{content:attr(data-boat-label);display:inline-flex;align-items:center;justify-content:center;flex:0 0 34px;width:34px;height:34px;border-radius:8px;font-size:16px;font-weight:900;line-height:1;color:#fff;background:#36516a}
+#krestivaAiWorkspace #heads>*:nth-child(1)::before{background:#f7f8fb;color:#172235}
+#krestivaAiWorkspace #heads>*:nth-child(2)::before{background:#16191f;color:#fff;border:1px solid #69717d}
+#krestivaAiWorkspace #heads>*:nth-child(3)::before{background:#d93c3c;color:#fff}
+#krestivaAiWorkspace #heads>*:nth-child(4)::before{background:#286bb5;color:#fff}
+#krestivaAiWorkspace #heads>*:nth-child(5)::before{background:#f2df3e;color:#202020}
+#krestivaAiWorkspace #heads>*:nth-child(6)::before{background:#399b80;color:#fff}
+</style>
+<script id="krestiva-head-official-boat-colors-runtime-v1">
+(function(){
+ function label(){
+  const root=document.getElementById('heads');if(!root)return;
+  [...root.children].forEach((node,i)=>node.setAttribute('data-boat-label',(i+1)+'号'));
+ }
+ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',label,{once:true});else label();
+ const root=document.getElementById('heads');
+ if(root)new MutationObserver(label).observe(root,{childList:true});
+})();
+</script>
+
