@@ -1,9 +1,9 @@
 // ==UserScript==
 // @name         KRESTIVA AI - BOATERS自動連携
 // @namespace    https://krestiva-ai-staging.onrender.com/
-// @version      1.2.0
-// @updateURL    https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/feature/krestiva-unified-ui/app/static/userscripts/krestiva-boaters-autosave.user.js
-// @downloadURL  https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/feature/krestiva-unified-ui/app/static/userscripts/krestiva-boaters-autosave.user.js
+// @version      1.3.0
+// @updateURL    https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/staging/krestiva-integrated-ui/app/static/userscripts/krestiva-boaters-autosave.user.js
+// @downloadURL  https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/staging/krestiva-integrated-ui/app/static/userscripts/krestiva-boaters-autosave.user.js
 // @description  BOATERSの3連単オッズ・AI展開・連対率を自動取得してKRESTIVA AIへ送信
 // @match        https://boaters-boatrace.com/race/*
 // @match        https://www.boaters-boatrace.com/race/*
@@ -27,6 +27,18 @@
   (document.body||document.documentElement).appendChild(panel);
   let busy=false,lastSig="",lastTry=0;
   function setStatus(t,bg){panel.textContent=t;if(bg)panel.style.background=bg;}
+  async function verifyDbSaved(){
+    const url="https://krestiva-ai-staging.onrender.com/api/odds/safari-persistence-status/"+venue+"/"+raceNo+"?race_date="+encodeURIComponent(date);
+    let last=null;
+    for(let attempt=0;attempt<10;attempt++){
+      const response=await fetch(url,{method:"GET",mode:"cors",cache:"no-store"});
+      if(!response.ok)throw Error("保存確認HTTP "+response.status);
+      last=await response.json();
+      if(last&&last.snapshot_saved===true&&Number(last.odds_count||0)>=1)return last;
+      await new Promise(resolve=>setTimeout(resolve,1200));
+    }
+    throw Error("サーバーDB保存未確認（"+(last&&last.status||"状態不明")+"）。自動再試行します");
+  }
   function val(s){s=String(s||"").replace(/,/g,"").replace(/倍/g,"").trim();if(!/^\d+(?:\.\d+)?$/.test(s))return null;const n=Number(s);return Number.isFinite(n)&&n>=1?n:null;}
   function extract(){
     const odds={}, missing=[];
@@ -53,8 +65,8 @@
       const r=extract(),count=Object.keys(r.odds).length;
       if(!count||count!==tickets.filter(t=>!t.split("-").some(x=>r.scratched.includes(Number(x)))).length)throw Error("点数不足："+count+"/120");
       const sig=tickets.filter(t=>r.odds[t]!==undefined).map(t=>t+"="+r.odds[t]).join("|");
-      if(sig===lastSig){setStatus("KRESTIVA AI："+count+"/120点確認済み・変動なし","#36506b");return;}
-      setStatus("KRESTIVA AI："+count+"/120点確認。保存中…","#8a5a12");
+      if(sig===lastSig){setStatus("KRESTIVA AI："+count+"/120点確認済み。DB保存状態を確認中…","#8a5a12");await verifyDbSaved();setStatus("KRESTIVA AI："+count+"/120点・DB保存確認済み（変動なし）","#166534");return;}
+      setStatus("KRESTIVA AI："+count+"/120点確認。サーバー保存中…","#8a5a12");
       const payload={date,venue,race_no:raceNo,odds:r.odds,scratched_boats:r.scratched,source:"BOATERS Safari連携",captured_at:new Date().toISOString(),odds_phase:/締切時オッズ/.test(document.body.innerText)?"closing":"live"};
       const controller=new AbortController();
       const requestTimeout=setTimeout(()=>controller.abort(),60000);
@@ -64,13 +76,10 @@
         data=await res.json().catch(()=>({}));
       }finally{clearTimeout(requestTimeout);}
       if(!res.ok||!data.accepted)throw Error(data.detail||"サーバーHTTP "+res.status);
+      setStatus("KRESTIVA AI："+count+"/120点を受付。DB保存完了を確認中…","#8a5a12");
+      const saved=await verifyDbSaved();
       lastSig=sig;
-      if(data.persistence_queued){
-        setStatus("KRESTIVA AI："+count+"/120点をサーバー受付済み。画面を閉じてもサーバー側で保存処理を継続します","#166534");
-      }else{
-        const saved=!!data.snapshot_persisted,history=!!data.history_persisted;
-        setStatus("KRESTIVA AI："+count+"/120点受信。"+(saved&&history?"DB保存完了":saved?"オッズ保存済み・履歴未確認":"DB保存未確認"),saved&&history?"#166534":"#8a5a12");
-      }
+      setStatus("KRESTIVA AI："+count+"/120点・DB保存確認済み"+(saved.history_saved?"・履歴 "+(saved.history_record_count||1)+"件":"") ,"#166534");
     }catch(e){setStatus("KRESTIVA AI："+(e?.name==="AbortError"?"保存応答が60秒以内に返りません。通信／DBを確認中":"送信失敗："+e.message),"#7f1d1d");}
     finally{busy=false;}
   }
