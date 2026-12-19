@@ -5617,11 +5617,8 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         top3_rates = parse_course_section("コース別3連対率", ["コース別平均スタートタイミング", "コース別スタート順"], r"[0-9]+(?:\.[0-9]+)?%")
         average_st = parse_course_section("コース別平均スタートタイミング", ["コース別スタート順"], r"[0-9]+(?:\.[0-9]+)?")
         start_orders = parse_course_section("コース別スタート順", [], r"[0-9]+(?:\.[0-9]+)?")
-        if number == 4331:
-            import unicodedata
-            debug_text = unicodedata.normalize("NFKC", course_text)
-            debug_pos = debug_text.find("コース別スタート順")
-            logger.warning("RACER_COURSE_DEBUG racer=%s text=%r", number, debug_text[debug_pos:debug_pos + 420])
+        # Zero is not a valid average start order; never expose it as real data.
+        start_orders = {lane: value for lane, value in start_orders.items() if float(value) > 0}
         course_rows = {}
         for lane in range(1, 7):
             key = str(lane)
@@ -8727,7 +8724,18 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     response = await client.get(url)
                     response.raise_for_status()
                     parser = _VisibleTextParser()
-                    page_text = response.content.decode("utf-8", errors="replace")
+                    # BOAT RACE pages may be served with inconsistent charset headers.
+                    # Score common Japanese encodings instead of forcing UTF-8.
+                    candidates = []
+                    for encoding in ("utf-8", "cp932", "euc_jp", "iso-2022-jp"):
+                        try:
+                            decoded = response.content.decode(encoding, errors="replace")
+                        except LookupError:
+                            continue
+                        japanese = sum(1 for ch in decoded if "\u3040" <= ch <= "\u30ff" or "\u4e00" <= ch <= "\u9fff")
+                        penalty = decoded.count("\ufffd") * 20 + decoded.count("縺") * 8 + decoded.count("繧") * 8 + decoded.count("荳") * 8
+                        candidates.append((japanese - penalty, decoded))
+                    page_text = max(candidates, key=lambda item: item[0])[1] if candidates else response.text
                     parser.feed(page_text)
                     texts[key] = parser.text()
         season_text, course_text = texts["season"], texts["course"]
