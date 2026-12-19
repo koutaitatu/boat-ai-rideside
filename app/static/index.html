@@ -3847,10 +3847,18 @@ a{color:#6bdcf4}
 <div class="settings-entry"><button type="button" class="home-shortcut" onclick="switchMainTab('home')" aria-label="ホームへ戻る">⌂ ホーム</button><button type="button" onclick="switchMainTab('settings')" aria-label="設定を開く">⚙ 設定</button><a href="/admin" style="display:inline-block;text-decoration:none;background:#172b40;color:#fff;border-radius:9px;padding:12px 14px;font-size:15px;font-weight:600">🔐 管理者</a></div>
 
 <section class="card kr-race-hub" data-panel="race" id="krestivaRaceHub" hidden>
+ <div class="kr-iphone-race-header">
+  <div class="kr-iphone-brand"><span class="kr-iphone-crown">♛</span><div><b>KRESTIVA AI</b><small>BOAT RACE AI ANALYSIS</small></div><span class="kr-iphone-bell">♧</span></div>
+  <div class="kr-iphone-date"><span>▦</span><b id="krIphoneTodayLabel">本日の開催</b><strong id="krIphoneVenueCount">開催：—場</strong></div>
+  <div class="kr-iphone-controls">
+   <div class="kr-iphone-segment"><button type="button" id="krIphoneActiveFilter" class="active" onclick="setKrestivaRaceFilter('active')">開催中（—）</button><button type="button" id="krIphoneAllFilter" onclick="setKrestivaRaceFilter('all')">すべての場</button></div>
+   <label class="kr-iphone-sort"><select id="krIphoneSort" aria-label="並び順" onchange="sortKrestivaRaceVenues(this.value)"><option value="deadline" selected>締切が早い順</option><option value="active">開催中優先</option><option value="venue">競艇場コード順</option></select></label>
+  </div>
+ </div>
  <div class="kr-reference-heading">
   <div class="kr-reference-title"><span class="kr-reference-accent"></span><div><h2>レースを選ぶ</h2><small class="kr-race-subtitle">開催場とレースを選ぶだけで、AI予想・オッズ・買い目を確認できます。</small></div></div>
   <div class="kr-reference-controls">
-   <label class="kr-reference-date"><span>開催日</span><input id="krRaceDateMirror" type="date" onchange="syncKrestivaRaceDate(this.value)"></label>
+
    <button type="button" class="kr-reference-action" onclick="refreshVenueStatuses();loadKrestivaVenueDetail()">↻ データ更新</button>
    <button type="button" class="kr-reference-action" onclick="window.print()">▧ この画面をPDF保存</button>
   </div>
@@ -3868,7 +3876,7 @@ a{color:#6bdcf4}
   <label><input type="checkbox" id="krRaceDayOnly" onchange="renderKrestivaRaceHub()">デイのみ</label>
   <span class="kr-reference-filter-sep"></span>
   <strong>優先表示</strong>
-  <select id="krRaceSort" onchange="sortKrestivaRaceVenues(this.value)"><option value="deadline" selected>締切が早い順</option><option value="active">開催中優先</option><option value="venue">競艇場コード順</option></select>
+  <select id="krRaceSort" onchange="sortKrestivaRaceVenues(this.value)" tabindex="-1" aria-hidden="true"><option value="deadline" selected>締切が早い順</option><option value="active">開催中優先</option><option value="venue">競艇場コード順</option></select>
  </div>
  <div class="kr-race-steps" aria-label="レース選択の手順"><div class="is-current"><b>1</b><span>開催場を選ぶ</span></div><i>›</i><div><b>2</b><span>レースを選ぶ</span></div><i>›</i><div><b>3</b><span>AI予想を見る</span></div></div>
  <div class="kr-reference-stats"><div><span>全国の開催場</span><strong>24場</strong></div><div><span>開催レース</span><strong id="krRaceLiveCount">—</strong></div><div><span>AI予想済み</span><strong id="krRaceAiCount">—</strong></div><div><span>レース結果の確認状況</span><strong id="krRaceProgress">—</strong><small>公式結果と照合できた割合</small></div></div>
@@ -6863,5 +6871,44 @@ body .wrap .krx-bottom button.active{color:#4ce0ef!important}
  #krRaceShowAllButton{width:100%!important;min-height:52px!important;font-size:15px!important}
  .kr-reference-legend{justify-content:flex-start!important;flex-wrap:wrap!important;font-size:12px!important}
  .kr-reference-venues{padding:14px!important}
+}
+/* Approved iPhone race UI */
+.kr-race-hub{padding:0!important;border:0!important;background:transparent!important;box-shadow:none!important}
+.kr-iphone-race-header{padding:4px 0 14px}
+.kr-iphone-brand{display:flex;align-items:center;gap:12px;padding:8px 8px 18px;color:#f4f8ff}
+.kr-iphone-crown{font-size:40px;color:#e9bd58;line-height:1}
+.kr-iphone-brand b{display:block;font-size:27px;font-style:italic;letter-spacing:.08em}
+.kr-iphone-brand small{display:block;font-size:10px;letter-spacing:.22em;color:#b8cce0}
+.kr-iphone-bell{margin-left:auto;font-size:27px;color:#dbe9f8}
+.kr-iphone-date{display:flex;align-items:center;gap:10px;padding:14px 16px;border:1px solid #315a7c;border-radius:18px;background:linear-gradient(120deg,#17334e,#0a1d31);color:#f4f8ff}
+.kr-iphone-date>span{font-size:25px}.kr-iphone-date b{font-size:19px;flex:1}.kr-iphone-date strong{font-size:15px;color:#63e9f2;background:#0e4b61;border:1px solid #168ca5;border-radius:999px;padding:8px 12px;white-space:nowrap}
+.kr-iphone-controls{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:14px}
+.kr-iphone-segment{display:flex;flex:1;max-width:62%;border:1px solid #547795;border-radius:999px;padding:3px;background:#0a1c2e}
+.kr-iphone-segment button{flex:1;padding:11px 6px!important;border-radius:999px!important;background:transparent!important;color:#d9e7f5!important;font-size:13px!important;white-space:nowrap}
+.kr-iphone-segment button.active{background:linear-gradient(100deg,#19d7ed,#3695ff)!important;color:#06182a!important}
+.kr-iphone-sort select{max-width:100%;min-height:44px;border-radius:999px!important;padding:8px 12px!important;background:#0c2035!important;border:1px solid #7894b0!important;color:#f1f7ff!important;font-size:13px!important}
+.kr-reference-heading,.kr-reference-tabs,.kr-reference-filterbar,.kr-race-steps,.kr-reference-stats,.kr-reference-status{display:none!important}
+.kr-reference-main{display:block!important}.kr-reference-venues{padding:0!important;border:0!important;background:transparent!important}.kr-reference-venues h3,.kr-reference-legend{display:none!important}
+.kr-race-venue-grid{display:grid!important;grid-template-columns:minmax(0,1fr)!important;gap:9px!important}
+.kr-race-venue{width:100%!important;min-height:86px!important;box-sizing:border-box!important;display:grid!important;grid-template-columns:minmax(0,1fr) auto minmax(110px,auto) auto!important;grid-template-rows:1fr!important;grid-template-areas:"name mode race deadline"!important;align-items:center!important;justify-content:stretch!important;gap:8px!important;padding:12px 14px!important;border-radius:17px!important;text-align:left!important;background:linear-gradient(105deg,#142f49,#091b2e)!important;border:1px solid #315775!important;border-left:7px solid #20d5e9!important;box-shadow:0 5px 16px #0003!important}
+.kr-race-venue.is-open{border-left-color:#17d39c!important}.kr-race-venue.selected{border:1px solid #5bc8ff!important;border-left:7px solid #28d6ed!important;background:linear-gradient(105deg,#19446a,#102b46)!important;box-shadow:0 0 0 2px #28b8ed44!important}
+.kr-race-venue .kr-v-name{grid-area:name!important;justify-self:start!important;font-size:21px!important;font-weight:900!important;color:#f6f9ff!important}
+.kr-race-venue .kr-v-mode{grid-area:mode!important;justify-self:center!important;margin:0!important;padding:6px 9px!important;border-radius:999px!important;font-size:12px!important;font-weight:900!important;white-space:nowrap!important}
+.kr-race-venue .kr-v-status{display:none!important}
+.kr-race-venue .kr-v-detail{grid-area:deadline!important;justify-self:end!important;text-align:center!important;font-size:12px!important;font-weight:900!important;color:#fff!important;background:#091a2a!important;border:1px solid #31506b!important;border-radius:12px!important;padding:7px 9px!important;white-space:nowrap!important}
+.kr-race-venue .kr-v-detail::before{content:"締切 ";color:#b9d1e6;font-size:10px}
+.kr-iphone-race-meta{grid-area:race!important;display:block!important;font-size:12px!important;color:#d9e9f8!important;background:#173650!important;border-radius:999px!important;padding:8px!important;white-space:nowrap!important}
+.kr-iphone-race-meta b{font-size:18px;color:#fff;margin-left:4px}
+.kr-race-venue.daytime .kr-v-mode{background:#554a1b!important;border:1px solid #c6a83e!important;color:#ffe77b!important}
+.kr-race-venue.nighttime .kr-v-mode{background:#302454!important;border:1px solid #8864e5!important;color:#e4d7ff!important}
+.kr-reference-showall{min-height:52px!important;margin-top:12px!important;border-radius:14px!important;background:#142e48!important;font-size:15px!important}
+@media(max-width:600px){
+ .kr-race-hub{margin:0!important;padding:0!important}.kr-iphone-brand b{font-size:24px}.kr-iphone-date b{font-size:16px}
+ .kr-iphone-controls{gap:7px}.kr-iphone-segment{max-width:none;flex:1}.kr-iphone-segment button{font-size:11px!important;padding:10px 4px!important}
+ .kr-iphone-sort{width:42%;min-width:0}.kr-iphone-sort select{width:100%;font-size:11px!important;padding:7px 8px!important}
+ .kr-race-venue{grid-template-columns:minmax(0,1fr) auto auto!important;grid-template-areas:"name mode deadline" "race race race"!important;grid-template-rows:auto auto!important;min-height:88px!important;padding:10px 12px!important;gap:5px 8px!important}
+ .kr-race-venue .kr-v-name{font-size:19px!important}.kr-race-venue .kr-v-detail{font-size:12px!important}
+ .kr-iphone-race-meta{font-size:11px!important;padding:4px 8px!important;justify-self:start!important}
+ .kr-race-venue .kr-v-detail::before{display:block!important}
 }
 </style>
