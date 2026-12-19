@@ -6188,9 +6188,20 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         # in the background so the live six-boat response remains fast on mobile.
         # The next race request can then use the newly cached official course stats.
         def apply_cached_or_warm_course_profile(boat):
-            if not boat.racer_number or not boat.course_number:
+            if not boat.racer_number:
+                logger.info("RACER_COURSE_PROFILE_SKIP_NO_RACER boat=%s", boat.boat)
+                return
+            if not boat.course_number:
+                logger.info(
+                    "RACER_COURSE_PROFILE_SKIP_NO_ENTRY_COURSE racer=%s boat=%s",
+                    boat.racer_number, boat.boat,
+                )
                 return
             number = int(boat.racer_number)
+            logger.info(
+                "RACER_COURSE_PROFILE_CHECK racer=%s boat=%s entry_course=%s",
+                number, boat.boat, boat.course_number,
+            )
             cached = self._official_racer_profile_cache.get(number)
             if cached and (datetime.now(ZoneInfo("Asia/Tokyo")) - cached["saved_at"]).total_seconds() < 86400:
                 profile = cached["data"]
@@ -9337,9 +9348,20 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         # in the background so the live six-boat response remains fast on mobile.
         # The next race request can then use the newly cached official course stats.
         def apply_cached_or_warm_course_profile(boat):
-            if not boat.racer_number or not boat.course_number:
+            if not boat.racer_number:
+                logger.info("RACER_COURSE_PROFILE_SKIP_NO_RACER boat=%s", boat.boat)
+                return
+            if not boat.course_number:
+                logger.info(
+                    "RACER_COURSE_PROFILE_SKIP_NO_ENTRY_COURSE racer=%s boat=%s",
+                    boat.racer_number, boat.boat,
+                )
                 return
             number = int(boat.racer_number)
+            logger.info(
+                "RACER_COURSE_PROFILE_CHECK racer=%s boat=%s entry_course=%s",
+                number, boat.boat, boat.course_number,
+            )
             cached = self._official_racer_profile_cache.get(number)
             if cached and (datetime.now(ZoneInfo("Asia/Tokyo")) - cached["saved_at"]).total_seconds() < 86400:
                 profile = cached["data"]
