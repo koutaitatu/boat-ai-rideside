@@ -6969,5 +6969,8 @@ body.kr-race-active .krx-bottom{display:grid!important;position:fixed!important;
 .kr-iphone-countdown.is-warning{background:#60451b!important;border-color:#e4ad43!important;color:#fff0c2!important}
 .kr-iphone-countdown.is-urgent{background:#762b3b!important;border-color:#ff557d!important;color:#fff!important;animation:krUrgentPulse 1.2s ease-in-out infinite alternate}
 .kr-iphone-countdown.is-expired{background:#303b49!important;border-color:#6c7b8b!important;color:#c4d0dc!important}
+.kr-iphone-countdown.is-critical{background:#b51235!important;border:2px solid #ff9bb0!important;color:#fff!important;box-shadow:0 0 0 3px rgba(255,65,110,.22),0 0 18px rgba(255,45,95,.65)!important;animation:krCriticalPulse .45s ease-in-out infinite alternate!important;transform:scale(1.03)}
+@keyframes krCriticalPulse{from{filter:brightness(1);box-shadow:0 0 0 2px rgba(255,65,110,.2),0 0 10px rgba(255,45,95,.35)}to{filter:brightness(1.55);box-shadow:0 0 0 5px rgba(255,65,110,.35),0 0 24px rgba(255,45,95,.9)}}
+@media(prefers-reduced-motion:reduce){.kr-iphone-countdown.is-critical{animation:none!important;transform:none}}
 @keyframes krUrgentPulse{from{filter:brightness(1)}to{filter:brightness(1.25)}}
 </style>
