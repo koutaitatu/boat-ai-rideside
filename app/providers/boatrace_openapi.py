@@ -5591,7 +5591,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             ends = [pos for pos in ends if pos >= 0]
             section = course_text[start:min(ends)] if ends else course_text[start:]
             found = {}
-            for match in re.finditer(r"(?<!\d)([1-6])\s+(" + suffix_pattern + r")", section):
+            for match in re.finditer(r"(?<!\d)([1-6])\s*\|?\s*(" + suffix_pattern + r")", section):
                 found[match.group(1)] = match.group(2)
             return found
 
@@ -8740,7 +8740,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             ends = [pos for pos in ends if pos >= 0]
             section = course_text[start:min(ends)] if ends else course_text[start:]
             found = {}
-            for match in re.finditer(r"(?<!\d)([1-6])\s+(" + suffix_pattern + r")", section):
+            for match in re.finditer(r"(?<!\d)([1-6])\s*\|?\s*(" + suffix_pattern + r")", section):
                 found[match.group(1)] = match.group(2)
             return found
 
