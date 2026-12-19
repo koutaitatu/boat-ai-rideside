@@ -8690,3 +8690,118 @@ def closing_odds_roi_backtest(
 ):
     """Read-only closing-odds ROI backtest for current vs experimental RIDE SIDE."""
     return _compute_closing_odds_roi_backtest(start_date, end_date)
+
+
+# Bounded sequential batch runner for read-only course-shadow comparisons.
+@app.post("/api/history/course-shadow/compare/batch", status_code=202)
+async def start_course_shadow_compare_batch(
+    background_tasks: BackgroundTasks,
+    start_date: str = Query(...),
+    end_date: str = Query(...),
+):
+    """Queue a bounded date range and run comparisons sequentially to limit DB load."""
+    try:
+        start = datetime.strptime(start_date, "%Y%m%d").date()
+        end = datetime.strptime(end_date, "%Y%m%d").date()
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail="日付はYYYYMMDD形式で指定してください。") from exc
+    if end < start:
+        raise HTTPException(status_code=422, detail="終了日は開始日以降にしてください。")
+    if (end - start).days > 30:
+        raise HTTPException(status_code=422, detail="一度に指定できる期間は最大31日です。")
+    if not getattr(provider, "_db_available", False):
+        raise HTTPException(status_code=503, detail="履歴DBに接続できません。")
+
+    dates = [(start + timedelta(days=offset)).strftime("%Y%m%d")
+             for offset in range((end - start).days + 1)]
+    queued = []
+    skipped = []
+    now = datetime.now(ZoneInfo("Asia/Tokyo")).isoformat(timespec="seconds")
+    try:
+        with provider._db_connect() as db:
+            db.execute("""
+                CREATE TABLE IF NOT EXISTS course_shadow_compare_jobs (
+                    job_id TEXT PRIMARY KEY, race_date TEXT NOT NULL, status TEXT NOT NULL,
+                    created_at TEXT NOT NULL, started_at TEXT, updated_at TEXT NOT NULL,
+                    finished_at TEXT, result_json TEXT, error TEXT
+                )
+            """)
+            for day in dates:
+                existing = db.execute("""
+                    SELECT job_id,status FROM course_shadow_compare_jobs
+                    WHERE race_date=? AND status IN ('queued','running','completed')
+                    ORDER BY created_at DESC LIMIT 1
+                """, (day,)).fetchone()
+                if existing:
+                    skipped.append({"race_date": day, "job_id": existing[0], "status": existing[1]})
+                    continue
+                job_id = secrets.token_hex(16)
+                db.execute("""
+                    INSERT INTO course_shadow_compare_jobs
+                    (job_id,race_date,status,created_at,updated_at)
+                    VALUES (?,?,'queued',?,?)
+                """, (job_id, day, now, now))
+                queued.append({"race_date": day, "job_id": job_id, "status": "queued"})
+    except Exception as exc:
+        logger.exception("COURSE_SHADOW_COMPARE_BATCH_CREATE_FAILED")
+        raise HTTPException(status_code=503, detail="一括比較ジョブを保存できませんでした。") from exc
+
+    background_tasks.add_task(_run_course_shadow_compare_batch, queued)
+    return {"status": "queued" if queued else "no_new_jobs",
+            "start_date": start_date, "end_date": end_date,
+            "queued_count": len(queued), "skipped": skipped, "jobs": queued}
+
+def _run_course_shadow_compare_batch(jobs):
+    """Execute queued shadow comparisons one at a time to protect the database."""
+    for item in jobs:
+        _run_course_shadow_compare_job(item["job_id"], item["race_date"])
+
+# Mobile-first historical ROI review page.
+@app.get("/roi-backtest.html", response_class=HTMLResponse)
+def closing_odds_roi_backtest_page():
+    """Mobile-first fund allocation backtest page; read-only and staging-safe."""
+    return """<!doctype html><html lang="ja"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>KRESTIVA AI 資金配分検証</title>
+<style>
+:root{color-scheme:dark}*{box-sizing:border-box}body{margin:0;background:#0b1020;color:#edf2ff;font-family:-apple-system,BlinkMacSystemFont,sans-serif;padding:16px}
+main{max-width:760px;margin:auto}h1{font-size:23px;margin:8px 0}p{color:#aebbd4;line-height:1.65}
+.panel{background:#151e32;border:1px solid #2a3856;border-radius:16px;padding:15px;margin:13px 0}
+label{display:block;color:#aebbd4;font-size:13px;margin:10px 0 5px}input,button{font:inherit;border-radius:10px;padding:13px;border:1px solid #3a4b6d;background:#0e172a;color:#fff;width:100%}
+button{background:#4d7cff;border:0;font-weight:700;margin-top:14px;font-size:16px}.grid{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+.metric{background:#0e172a;border-radius:12px;padding:12px;min-width:0}.metric b{display:block;font-size:21px;margin:6px 0}.muted{font-size:12px;color:#91a1bd}
+table{width:100%;border-collapse:collapse;font-size:13px}td,th{text-align:right;padding:9px 4px;border-bottom:1px solid #2a3856}td:first-child,th:first-child{text-align:left}
+.good{color:#8fe0b0}.bad{color:#ff9b9b}pre{white-space:pre-wrap;overflow-wrap:anywhere;color:#c8d5ef;font-size:12px}
+@media(max-width:420px){.grid{grid-template-columns:1fr 1fr}.metric b{font-size:19px}}
+</style><main><h1>KRESTIVA AI 資金配分検証</h1>
+<p>1レース予算を決め、買い目14点の均等配分とトリガミ抑制型配分を比較します。AI優先・オッズ調整・現行買い目の選び方も検証します。</p>
+<section class="panel"><label>開始日（YYYYMMDD）</label><input id="start" value="20261210" inputmode="numeric">
+<label>終了日（YYYYMMDD）</label><input id="end" value="20261216" inputmode="numeric">
+<label>1レース予算（円）</label><input id="budget" type="number" min="100" max="100000" step="100" value="5000" inputmode="numeric">
+<button id="run">資金配分を検証</button><p id="status" class="muted">初期設定は1レース5,000円です。</p></section>
+<div id="output"></div>
+<section class="panel muted">読み取り専用の過去シミュレーションです。購入記録・本番予想・ライブ資金配分は変更しません。保存オッズが不足するレースは検証対象外になります。</section></main>
+<script>
+const yen=n=>Number(n||0).toLocaleString('ja-JP')+'円';
+const pct=n=>n==null?'—':Number(n).toFixed(2)+'%';
+const safe=n=>Number(n||0).toLocaleString('ja-JP');
+const card=(name,x)=>'<div class="metric"><span>'+name+'</span><b>'+pct(x.roi)+'</b><div>収支 '+yen(x.profit)+'</div><div>払戻 '+yen(x.estimated_return)+'</div><div>投資 '+yen(x.stake)+'</div><div>的中 '+safe(x.hits)+' / '+safe(x.races)+'</div><div>トリガミ '+safe(x.tragami)+'件</div></div>';
+document.getElementById('run').addEventListener('click',async()=>{
+ const start=document.getElementById('start').value.trim(),end=document.getElementById('end').value.trim(),budget=Number(document.getElementById('budget').value);
+ const status=document.getElementById('status'),out=document.getElementById('output');
+ if(!/^\d{8}$/.test(start)||!/^\d{8}$/.test(end)||!Number.isInteger(budget)||budget<100||budget>100000||budget%100){status.textContent='日付はYYYYMMDD、予算は100円単位・100〜100,000円で入力してください。';return;}
+ status.textContent='資金配分を計算中…';out.innerHTML='';
+ try{
+  const res=await fetch('/api/history/fund-allocation-backtest?start_date='+start+'&end_date='+end+'&budget='+budget);
+  const d=await res.json();if(!res.ok)throw new Error(d.detail||JSON.stringify(d));
+  let html='<section class="panel"><h2>資金配分比較</h2><div class="grid">'+card('均等配分',d.flat)+card('トリガミ抑制型',d.break_even)+'</div><p>検証可能レース：'+safe(d.tested)+' / 保存予想レース：'+safe(d.races_found)+'<br>オッズ不足：'+safe(d.missing_odds)+' / 配分不可：'+safe(d.unallocatable)+'</p></section>';
+  html+='<section class="panel"><h2>買い目の選び方 × 資金配分</h2><table><tr><th>方式</th><th>配分</th><th>回収率</th><th>収支</th></tr>';
+  const labels={current_first14:'現行先頭14点',ai_priority:'AI優先14点',odds_adjusted:'オッズ調整14点'};
+  for(const [key,label] of Object.entries(labels)){const pair=d.selection_comparison[key]||{};for(const method of ['flat','break_even']){const x=pair[method]||{};html+='<tr><td>'+label+'</td><td>'+(method==='flat'?'均等':'抑制型')+'</td><td>'+pct(x.roi)+'</td><td>'+yen(x.profit)+'</td></tr>';}}
+  html+='</table></section><section class="panel"><h2>買い目点数の比較</h2><table><tr><th>点数</th><th>均等 回収率</th><th>抑制型 回収率</th><th>除外</th></tr>';
+  for(const n of ['14','18','28']){const x=d.point_comparison[n]||{};html+='<tr><td>'+n+'点</td><td>'+pct((x.flat||{}).roi)+'</td><td>'+pct((x.break_even||{}).roi)+'</td><td>'+safe(x.excluded)+'</td></tr>';}
+  html+='</table></section><section class="panel"><h2>検証上の注意</h2><p>'+String(d.note||'')+'</p><p class="muted">トリガミ抑制型は各買い目の払戻下限を予算内で均す試算で、的中や利益を保証するものではありません。締切前の保存オッズを使った推定です。</p></section>';
+  out.innerHTML=html;status.textContent='計算完了';
+ }catch(e){status.textContent='エラー：'+e.message;}
+});
+</script></html>"""
