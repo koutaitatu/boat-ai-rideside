@@ -5638,9 +5638,10 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         )
         if parsed_course_values == 0:
             logger.warning(
-                "RACER_COURSE_PROFILE_EMPTY racer=%s course_text_length=%s headings=%s",
+                "RACER_COURSE_PROFILE_EMPTY racer=%s course_text_length=%s headings=%s sample=%r",
                 number, len(course_text),
                 {title: title in course_text for title in next_course_titles + ["コース別進入率"]},
+                course_text[course_text.find("コース別進入率"):course_text.find("コース別進入率") + 520],
             )
             raise ProviderNotConfigured("公式プロフィールからコース別データを解析できませんでした。")
         logger.info(
@@ -8793,9 +8794,17 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             ends = [pos for pos in ends if pos >= 0]
             section = normalized[start:min(ends)] if ends else normalized[start:]
             found = {}
-            row_pattern = re.compile(r"(?<![0-9])([1-6])\s*[|｜]\s*(" + suffix_pattern + r")")
+            # BOATRACE's pipe separator may be omitted from visible text
+            # depending on the upstream HTML/text extraction path. Parse each
+            # lane/value pair independently and require whitespace or a pipe.
+            row_pattern = re.compile(
+                r"(?:^|\s)([1-6])\s*(?:[|｜]\s*)(" + suffix_pattern + r")"
+                r"|(?:^|\s)([1-6])\s+(" + suffix_pattern + r")"
+            )
             for match in row_pattern.finditer(section):
-                found[match.group(1)] = match.group(2)
+                lane = match.group(1) or match.group(3)
+                value = match.group(2) or match.group(4)
+                found[lane] = value
             return found
 
         next_course_titles = ["コース別3連対率", "コース別平均スタートタイミング", "コース別スタート順"]
@@ -8822,9 +8831,10 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         )
         if parsed_course_values == 0:
             logger.warning(
-                "RACER_COURSE_PROFILE_EMPTY racer=%s course_text_length=%s headings=%s",
+                "RACER_COURSE_PROFILE_EMPTY racer=%s course_text_length=%s headings=%s sample=%r",
                 number, len(course_text),
                 {title: title in course_text for title in next_course_titles + ["コース別進入率"]},
+                course_text[course_text.find("コース別進入率"):course_text.find("コース別進入率") + 520],
             )
             raise ProviderNotConfigured("公式プロフィールからコース別データを解析できませんでした。")
         logger.info(
