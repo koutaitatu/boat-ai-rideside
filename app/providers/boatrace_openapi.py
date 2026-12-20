@@ -3196,6 +3196,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 for key in model_keys
             }
             common_count = 0
+            common_race_keys = set()
             excluded_four_model = 0
             exclusion_reasons = {"actual_json": 0, "invalid_actual": 0, "ranking_json": 0, "invalid_ranking": 0, "other": 0}
             for row in model_rows:
@@ -3230,6 +3231,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                             raise ValueError("duplicate boat")
                         rankings[key] = ordered
                     common_count += 1
+                    common_race_keys.add((str(row[0]), str(row[1]), int(row[2])))
                     for key, ordered in rankings.items():
                         stats = model_stats[key]
                         stats["head_hits"] += int(ordered[0] == actual[0])
@@ -3263,6 +3265,9 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             ticket_excluded = 0
             for row in model_rows:
                 try:
+                    if (str(row[0]), str(row[1]), int(row[2])) not in common_race_keys:
+                        ticket_excluded += 1
+                        continue
                     payout_info = self._extract_trifecta_payout(json.loads(row[12] or "{}"))
                     if not payout_info:
                         ticket_excluded += 1
