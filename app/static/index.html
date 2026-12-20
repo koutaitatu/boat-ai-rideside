@@ -5460,7 +5460,7 @@ function toggleCourseShadowScreenshotMode(){
   }catch(error){console.error('URL handoff bootstrap failed',error);}
 })();
 </script>
-<script src="/static/app-core.js?v=130-newai-immediate-selection"></script><script>
+<script src="/static/app-core.js?v=131-result-odds-popularity"></script><script>
 (function(){
  let completedKey='';
  let activeKey='';
@@ -7956,7 +7956,7 @@ if(document.readyState==='loading'){
  body .wrap :is(.dashboard-kpi strong,.preview-metric strong){font-size:22px!important}
 }
 </style>
-<style id="krestiva-race-local-odds-result-v1">
+<style id="krestiva-race-local-odds-result-v2">
 #krRaceOddsPanel,#krRaceResultPanel{background:#0d2740!important;border:1px solid #3b6384!important;color:#eff6ff!important}
 #krRaceOddsPanel h2,#krRaceResultPanel h2{color:#fff!important}
 #krRaceOddsContent,#krRaceResultContent{margin:12px 0;min-width:0}
@@ -7965,6 +7965,11 @@ if(document.readyState==='loading'){
 .kr-race-result-order{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0}
 .kr-race-result-order span{display:block;padding:14px 6px;border-radius:10px;text-align:center;background:#173a5a;border:1px solid #4c7698;color:#fff;font-size:22px;font-weight:900}
 .kr-race-result-meta{padding:12px;border-radius:10px;background:#102f4b;color:#dbeaff;line-height:1.7}
+.kr-race-result-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:10px 0}
+.kr-race-result-stat{min-width:0;padding:13px 8px;border-radius:12px;background:#173a5a;border:1px solid #4c7698;text-align:center;display:flex;flex-direction:column;gap:7px}
+.kr-race-result-stat span{font-size:12px;color:#bcd3e8;font-weight:700}
+.kr-race-result-stat strong{font-size:clamp(18px,5vw,24px);color:#fff;font-weight:900;overflow-wrap:anywhere}
+@media(max-width:420px){.kr-race-result-stats{gap:5px}.kr-race-result-stat{padding:11px 4px}.kr-race-result-stat span{font-size:11px}.kr-race-result-stat strong{font-size:17px}}
 </style>
 <script id="krestiva-race-local-odds-result-runtime-v1">
 (function(){
@@ -8012,13 +8017,25 @@ if(document.readyState==='loading'){
    const heading=document.createElement('div');heading.className='kr-race-result-order';
    order.slice(0,3).forEach((boat,i)=>{const item=document.createElement('span');item.textContent=(i+1)+'着 '+String(boat)+'号艇';heading.appendChild(item);});
    content?.appendChild(heading);
-   const meta=document.createElement('div');meta.className='kr-race-result-meta';
    const resultData=race.result_data&&typeof race.result_data==='object'?race.result_data:{};
    const payouts=resultData.payouts?.trifecta||resultData.trifecta_payouts||[];
-   const payout=Array.isArray(payouts)?payouts[0]:null;
-   meta.textContent='確定結果｜'+label(c)+(payout&&payout.payout?'｜3連単払戻 '+Number(payout.payout).toLocaleString('ja-JP')+'円':'')+'｜取得元：公式結果データ';
+   const payout=Array.isArray(payouts)?(payouts.find(x=>String(x.combination||x.combo||'').replace(/[^1-6]/g,'')===order.slice(0,3).join(''))||payouts[0]):null;
+   const combo=order.slice(0,3).join('-');
+   const meta=document.createElement('div');meta.className='kr-race-result-meta';
+   meta.textContent='確定結果｜'+label(c)+'｜的中組番 '+combo+'｜取得元：公式結果データ';
    content?.appendChild(meta);
-   if(status)status.textContent='確定結果を表示しました。';
+   const stats=document.createElement('div');stats.className='kr-race-result-stats';
+   const payoutYen=payout&&Number(payout.payout);
+   const odds=payoutYen>0?payoutYen/100:null;
+   const popularityRaw=payout&&(payout.popularity??payout.rank??payout.ninki);
+   const popularity=Number(popularityRaw);
+   const addStat=(name,value,unit='')=>{const card=document.createElement('div');card.className='kr-race-result-stat';const label=document.createElement('span');label.textContent=name;const strong=document.createElement('strong');strong.textContent=value+unit;card.append(label,strong);stats.appendChild(card);};
+   if(odds!==null)addStat('3連単オッズ',odds.toFixed(1),'倍');
+   if(Number.isFinite(popularity)&&popularity>0)addStat('人気順位',String(popularity),'番人気');
+   if(payoutYen>0)addStat('3連単払戻',payoutYen.toLocaleString('ja-JP'),'円');
+   if(stats.childElementCount)content?.appendChild(stats);
+   else {const note=document.createElement('div');note.className='kr-race-result-meta';note.textContent='公式結果データに払戻・人気情報が含まれていないため、配当情報は表示できません。';content?.appendChild(note);}
+   if(status)status.textContent='確定結果・配当情報を表示しました。';
    resultKey=key;return true;
   }catch(e){if(request===resultRequest&&status)status.textContent='結果取得失敗：'+(e?.message||String(e));return false;}
  };
