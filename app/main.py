@@ -6651,6 +6651,10 @@ async def get_model_race_predictions(race_date: str, venue: str, race_no: int):
             }
         if result["models"].get("new_ai"):
             return result
+        # Fast path: return the saved-state result immediately. Course-history
+        # diagnostics are intentionally not run during ordinary tab rendering.
+        result["new_ai_diagnostic"] = {"available": False, "reason": "not_checked"}
+        return result
     except Exception as exc:
         logger.exception("MODEL_RACE_PREDICTION_READ_FAILED")
         return {**result, "available": False, "reason": type(exc).__name__}
