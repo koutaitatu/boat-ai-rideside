@@ -35,3 +35,17 @@ def test_parser_refuses_unrecognized_or_empty_file():
 def test_parser_refuses_invalid_cp932_bytes():
     with pytest.raises(UnicodeDecodeError):
         parse_official_k_text(b"\x81", date(2026, 11, 25))
+
+
+def test_parser_preserves_k_and_l_special_finish_codes():
+    sample = """STARTK
+24KBGN
+   1R       テストレース                 H1800m  晴れ  風  西 2m 波 2cm
+  K0  1 4001 選手一 12 120 6.80 1 0.10 . . .
+  K1  2 4002 選手二 13 121 6.81 2 0.11 . . .
+  L0  3 4003 選手三 14 122 6.82 3 0.12 . . .
+  L1  4 4004 選手四 15 123 6.83 4 0.13 . . .
+24KEND
+"""
+    rows = parse_official_k_text(sample, date(2026, 11, 25))
+    assert [row["finish"] for row in rows] == ["K0", "K1", "L0", "L1"]
