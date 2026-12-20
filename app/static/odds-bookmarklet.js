@@ -1,6 +1,6 @@
 (function(){
   try {
-    var BOOKMARKLET_VERSION="v56";
+    var BOOKMARKLET_VERSION="v57";
     var path=location.pathname;
     var heartbeatSentAt={};
     function sendKrestivaHeartbeat(date,venue,raceNo,sourceType){
@@ -406,12 +406,28 @@
     });
     appLink.style.cssText="position:fixed;z-index:2147483647;top:62px;left:8px;right:8px;display:block;padding:13px 14px;border:0;border-radius:10px;background:#fbbf24;color:#111827;text-align:center;font:600 15px -apple-system,sans-serif;box-shadow:0 2px 10px #0005";
     (document.body||document.documentElement).appendChild(appLink);
+    function readOddsUpdateTime(pageDoc){
+      var docs=[pageDoc,document].filter(function(doc,index,list){return doc&&list.indexOf(doc)===index;});
+      var patterns=[
+        /オッズ\s*更新\s*時刻\s*[：:]?\s*(\d{1,2})\s*[:：]\s*(\d{2})/,
+        /更新\s*時刻\s*[：:]\s*(\d{1,2})\s*[:：]\s*(\d{2})/
+      ];
+      for(var di=0;di<docs.length;di++){
+        var doc=docs[di];
+        var text=((doc.body&&(doc.body.innerText||doc.body.textContent))||"").replace(/[\u00a0\u3000]/g," ");
+        for(var pi=0;pi<patterns.length;pi++){
+          var match=text.match(patterns[pi]);
+          if(match){
+            var hh=Number(match[1]),mm=Number(match[2]);
+            if(hh>=0&&hh<=23&&mm>=0&&mm<=59)return {hour:hh,minute:mm,label:String(hh).padStart(2,"0")+":"+String(mm).padStart(2,"0")};
+          }
+        }
+      }
+      return null;
+    }
     function getOddsUpdateLabel(pageDoc){
-      var sourceDoc=pageDoc||document;
-      var pageText=(sourceDoc.body&&sourceDoc.body.textContent)||"";
-      var match=pageText.match(/オッズ更新時刻\s*[：:]\s*(\d{1,2}):(\d{2})/);
-      if(!match)return "BOATERS更新時刻不明";
-      return "BOATERS更新 "+String(match[1]).padStart(2,"0")+":"+match[2];
+      var stamp=readOddsUpdateTime(pageDoc);
+      return stamp?"BOATERS更新 "+stamp.label:"BOATERS更新時刻不明";
     }
     function verifyServerPersistence(maxAttempts){
       var attempt=0;
@@ -436,13 +452,10 @@
       var captureStage="";
       try{captureStage=sessionStorage.getItem("krestiva-boaters-capture-stage:"+location.pathname)||"";}catch(e){}
       var isClosing=captureStage==="final"?true:(captureStage==="first"?false:/締切時オッズ/.test(pageText));
-      var timeMatch=pageText.match(/オッズ更新時刻\s*[：:]\s*(\d{1,2}):(\d{2})/);
+      var timeStamp=readOddsUpdateTime(sourceDoc);
       var oddsUpdatedAt=null;
-      if(timeMatch){
-        var hh=Number(timeMatch[1]),mm=Number(timeMatch[2]);
-        if(hh>=0&&hh<=23&&mm>=0&&mm<=59){
-          oddsUpdatedAt=date.slice(0,4)+"-"+date.slice(4,6)+"-"+date.slice(6,8)+"T"+String(hh).padStart(2,"0")+":"+String(mm).padStart(2,"0")+":00+09:00";
-        }
+      if(timeStamp){
+        oddsUpdatedAt=date.slice(0,4)+"-"+date.slice(4,6)+"-"+date.slice(6,8)+"T"+String(timeStamp.hour).padStart(2,"0")+":"+String(timeStamp.minute).padStart(2,"0")+":00+09:00";
       }
       var oddsPhase=isClosing?"closing":"live";
       var scratchedBoats=odds.__scratched_boats||[];
