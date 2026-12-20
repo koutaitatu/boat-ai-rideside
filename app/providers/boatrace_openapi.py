@@ -5235,6 +5235,49 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         return {"date": today, "venues": venues, "source": "Boatrace Open API (出走表・締切時刻・結果)", "warning": "最終レースの締切時刻と結果データから判定。情報が不足する場合は確認中と表示します。"}
 
 
+    async def _get_official_result_api_payout_fallback(self, race_date: str, stadium_no: int, race_no: int):
+        """Recover confirmed payout/popularity from the maintained official-result feed."""
+        try:
+            payload = await self._load_results_payload(race_date)
+            stadiums = ((payload.get("programs") or {}).get("stadiums") or {})
+            stadium = stadiums.get(str(stadium_no)) or stadiums.get(str(stadium_no).zfill(2)) or {}
+            races = stadium.get("races") or {}
+            race_data = races.get(str(race_no)) or races.get(str(race_no).zfill(2)) or {}
+            result_data = race_data.get("result") if isinstance(race_data, dict) else None
+            if not isinstance(result_data, dict):
+                return None
+            finish = self._extract_actual_order(result_data)
+            trifecta = self._extract_trifecta_payout(result_data)
+            if not finish or len(finish) < 3 or not trifecta:
+                return None
+            winning = "-".join(str(x) for x in finish[:3])
+            if str(trifecta.get("combination") or "") != winning:
+                logger.warning("OFFICIAL_RESULT_FALLBACK_MISMATCH date=%s venue=%s race=%s finish=%s payout=%s",
+                               race_date, stadium_no, race_no, winning, trifecta.get("combination"))
+                return None
+            entry = {
+                "combination": winning,
+                "payout": int(trifecta.get("payout_per_100") or 0),
+            }
+            if trifecta.get("popularity") is not None:
+                entry["popularity"] = int(trifecta["popularity"])
+            if entry["payout"] <= 0:
+                return None
+            recovered = {
+                "date": race_date, "stadium_number": stadium_no, "number": race_no,
+                "payouts": {"trifecta": [entry]}, "finish_order": finish[:3],
+                "source": "Boatrace Open API official results fallback",
+                "warning": "BOATERS結果ページに接続できなかったため、公式結果APIの払戻データで補完しました。",
+            }
+            self._result_popularity_cache[(race_date, stadium_no, race_no)] = recovered
+            logger.info("OFFICIAL_RESULT_FALLBACK_OK date=%s venue=%s race=%s popularity=%s",
+                        race_date, stadium_no, race_no, entry.get("popularity"))
+            return recovered
+        except Exception as exc:
+            logger.warning("OFFICIAL_RESULT_FALLBACK_UNAVAILABLE date=%s venue=%s race=%s error=%s",
+                           race_date, stadium_no, race_no, type(exc).__name__)
+            return None
+
     async def get_result_popularity(self, race_date: str, venue: str, race_no: int):
         """Get trifecta payout and popularity directly from BOATERS; never call 艇愛DB API."""
         try:
@@ -5293,10 +5336,13 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             html_length = len(response.text or "")
             final_url = str(response.url)
             if response.status_code == 404:
+                fallback = await self._get_official_result_api_payout_fallback(race_date, stadium_no, number)
+                if fallback:
+                    return fallback
                 return {
                     "date": race_date, "stadium_number": stadium_no, "number": number,
                     "payouts": {"trifecta": []}, "source": "BOATERS result page",
-                    "warning": "BOATERSに確定結果ページがまだ公開されていません。",
+                    "warning": "BOATERS・公式結果APIの両方で払戻情報を確認できませんでした。",
                     "source_url": boaters_url,
                 }
             response.raise_for_status()
@@ -5321,11 +5367,14 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     "BOATERS_RESULT_PARSE_MISS venue=%s race=%s status=%s html=%s rows=%s excerpt=%r",
                     stadium_no, number, http_status, html_length, parsed_rows, excerpt
                 )
+                fallback = await self._get_official_result_api_payout_fallback(race_date, stadium_no, number)
+                if fallback:
+                    return fallback
                 return {
                     "date": race_date, "stadium_number": stadium_no, "number": number,
                     "payouts": {"trifecta": []}, "finish_order": finish_order,
                     "source": "BOATERS result page",
-                    "warning": f"BOATERSページには接続できましたが3連単行を解析できません（HTTP {http_status} / HTML {html_length}文字 / 表 {parsed_rows}行）。他のDBへの代替アクセスは行っていません。",
+                    "warning": f"BOATERSページの3連単行を解析できず、公式結果APIにも払戻情報がありません（HTTP {http_status}）。",
                     "source_url": final_url,
                     "diagnostics": {"http_status": http_status, "html_length": html_length,
                                     "table_rows": parsed_rows, "has_trifecta_label": marker >= 0},
@@ -5369,10 +5418,13 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         except (httpx.HTTPError, ValueError, TypeError) as exc:
             logger.warning("BOATERS_RESULT_POPULARITY_UNAVAILABLE venue=%s race=%s error=%s",
                            stadium_no, number, type(exc).__name__)
+            fallback = await self._get_official_result_api_payout_fallback(race_date, stadium_no, number)
+            if fallback:
+                return fallback
             return {
                 "date": race_date, "stadium_number": stadium_no, "number": number,
                 "payouts": {"trifecta": []}, "source": "BOATERS result page",
-                "warning": f"BOATERS結果ページを取得できません（HTTP {http_status or '接続失敗'} / {type(exc).__name__}）。艇愛DBへの代替アクセスは行っていません。",
+                "warning": f"BOATERS取得失敗（HTTP {http_status or '接続失敗'} / {type(exc).__name__}）。公式結果APIにも一致する払戻データがありません。",
                 "source_url": final_url,
                 "diagnostics": {"http_status": http_status, "html_length": html_length,
                                 "final_url": final_url},
@@ -8597,10 +8649,13 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             html_length = len(response.text or "")
             final_url = str(response.url)
             if response.status_code == 404:
+                fallback = await self._get_official_result_api_payout_fallback(race_date, stadium_no, number)
+                if fallback:
+                    return fallback
                 return {
                     "date": race_date, "stadium_number": stadium_no, "number": number,
                     "payouts": {"trifecta": []}, "source": "BOATERS result page",
-                    "warning": "BOATERSに確定結果ページがまだ公開されていません。",
+                    "warning": "BOATERS・公式結果APIの両方で払戻情報を確認できませんでした。",
                     "source_url": boaters_url,
                 }
             response.raise_for_status()
@@ -8625,11 +8680,14 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     "BOATERS_RESULT_PARSE_MISS venue=%s race=%s status=%s html=%s rows=%s excerpt=%r",
                     stadium_no, number, http_status, html_length, parsed_rows, excerpt
                 )
+                fallback = await self._get_official_result_api_payout_fallback(race_date, stadium_no, number)
+                if fallback:
+                    return fallback
                 return {
                     "date": race_date, "stadium_number": stadium_no, "number": number,
                     "payouts": {"trifecta": []}, "finish_order": finish_order,
                     "source": "BOATERS result page",
-                    "warning": f"BOATERSページには接続できましたが3連単行を解析できません（HTTP {http_status} / HTML {html_length}文字 / 表 {parsed_rows}行）。他のDBへの代替アクセスは行っていません。",
+                    "warning": f"BOATERSページの3連単行を解析できず、公式結果APIにも払戻情報がありません（HTTP {http_status}）。",
                     "source_url": final_url,
                     "diagnostics": {"http_status": http_status, "html_length": html_length,
                                     "table_rows": parsed_rows, "has_trifecta_label": marker >= 0},
@@ -8673,10 +8731,13 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         except (httpx.HTTPError, ValueError, TypeError) as exc:
             logger.warning("BOATERS_RESULT_POPULARITY_UNAVAILABLE venue=%s race=%s error=%s",
                            stadium_no, number, type(exc).__name__)
+            fallback = await self._get_official_result_api_payout_fallback(race_date, stadium_no, number)
+            if fallback:
+                return fallback
             return {
                 "date": race_date, "stadium_number": stadium_no, "number": number,
                 "payouts": {"trifecta": []}, "source": "BOATERS result page",
-                "warning": f"BOATERS結果ページを取得できません（HTTP {http_status or '接続失敗'} / {type(exc).__name__}）。艇愛DBへの代替アクセスは行っていません。",
+                "warning": f"BOATERS取得失敗（HTTP {http_status or '接続失敗'} / {type(exc).__name__}）。公式結果APIにも一致する払戻データがありません。",
                 "source_url": final_url,
                 "diagnostics": {"http_status": http_status, "html_length": html_length,
                                 "final_url": final_url},
