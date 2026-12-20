@@ -6974,9 +6974,10 @@ async function loadAiAnalysis(){
     const duel=await duelResponse.json();
     if(!duelResponse.ok||duel.enabled===false)throw new Error(duel.error||'対決成績を取得できません');
     const rate=v=>v==null?'—':Number(v).toFixed(1)+'%';
-    const n=Number(duel.evaluated_races||0);
-    const model=(label,v)=>'<div style="border:1px solid #dbe3ef;border-radius:10px;padding:10px;min-width:0"><strong>'+label+'</strong><p>頭1位的中：'+v.head_hits+'/'+n+'（'+rate(v.head_hit_rate)+'）</p><p>1着艇が上位3艇：'+v.winner_in_top3+'/'+n+'（'+rate(v.winner_in_top3_rate)+'）</p><p>上位3艇の順序一致：'+v.exact_top3_order+'/'+n+'（'+rate(v.exact_top3_order_rate)+'）</p></div>';
-    duelPanel.innerHTML='<p><strong>照合済み '+n+' レース</strong></p><div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px">'+model('現行AI',duel.current)+model('コース情報モデル',duel.course_model)+'</div><p class="muted">判定対象外（モデル順位不足など）：'+Number(duel.excluded_missing_model_data||0)+'レース。'+(duel.note||'')+'</p>';
+    const three=duel.three_model_comparison||{}, models=three.models||{};
+    const n=Number(three.evaluated_races||0);
+    const model=(label,v)=>'<div style="border:1px solid #dbe3ef;border-radius:10px;padding:10px;min-width:0;background:#f8fbff"><strong>'+label+'</strong><p>頭1位的中：'+Number(v?.head_hits||0)+'/'+n+'（'+rate(v?.head_hit_rate)+'）</p><p>1着艇が上位3艇：'+Number(v?.winner_in_top3||0)+'/'+n+'（'+rate(v?.winner_in_top3_rate)+'）</p><p>上位3艇の順序一致：'+Number(v?.exact_top3_order||0)+'/'+n+'（'+rate(v?.exact_top3_order_rate)+'）</p></div>';
+    duelPanel.innerHTML='<p><strong>3モデル共通照合済み '+n+' レース</strong></p><div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px">'+model('新AI',models.new_ai)+model('従来AI',models.legacy_ai)+model('RIDE SIDE',models.rideside)+'</div><p class="muted">3モデル共通データ不足・順位不正：'+Number(three.excluded_invalid_rows||0)+'レース。'+(three.note||'')+'</p>';
    }catch(duelError){duelPanel.textContent='対決成績を取得できません：'+(duelError?.message||String(duelError));}
   }
   const learningPanel=document.getElementById('aiLearningReport');
