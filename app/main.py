@@ -8893,6 +8893,7 @@ async def start_official_k_history_import(
     background_tasks: BackgroundTasks,
     days: int = Query(default=365, ge=1, le=365),
     end_date: str | None = Query(default=None, pattern=r"^\d{8}$"),
+    retry_missing: bool = Query(default=False),
     import_token: str | None = Header(default=None, alias="X-Import-Token"),
 ):
     """Start an explicitly authorized import; the initial bulk import is never automatic."""
@@ -8906,10 +8907,10 @@ async def start_official_k_history_import(
         raise HTTPException(status_code=409, detail="公式Kファイルの取り込みは既に実行中です。")
     resolved_end = end_date or (datetime.now(_AUTO_TZ).date() - timedelta(days=1)).strftime("%Y%m%d")
     try:
-        provider.save_official_k_import_job(days, resolved_end, False, "queued")
+        provider.save_official_k_import_job(days, resolved_end, retry_missing, "queued")
     except Exception as exc:
         raise HTTPException(status_code=503, detail=f"取得ジョブをDBに保存できません: {type(exc).__name__}") from exc
-    background_tasks.add_task(provider.import_official_k_history, days, resolved_end)
+    background_tasks.add_task(provider.import_official_k_history, days, resolved_end, retry_missing)
     return {"accepted": True, "days": days, "end_date": resolved_end, "message": "公式Kファイルの取り込みをサーバー側バックグラウンドで開始します。Safariを閉じても継続し、Render再起動時は保存済み日付をスキップして再開します。", "note": "1日分ずつ順番に取得し、進捗はPostgreSQLに保存されます。"}
 
 
