@@ -5675,7 +5675,7 @@ document.addEventListener('click',function(event){
   const dateInput=document.getElementById('raceDate');
   const venueInput=document.getElementById('venue');
   const raceInput=document.getElementById('race');
-  const date=String(dateInput?.value||'').trim();
+  const date=String(dateInput?.value|| (typeof localDateString==='function'?localDateString():new Date().toLocaleDateString('sv-SE'))).trim();
   const venue=Number(venueInput?.value||0);
   const race=Number(raceInput?.value||0);
   if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(date)||!venueSlugs[venue]||!Number.isInteger(race)||race<1||race>12){
@@ -5685,11 +5685,11 @@ document.addEventListener('click',function(event){
   }
   const url='https://boaters-boatrace.com/race/'+venueSlugs[venue]+'/'+date+'/'+race+'R/data';
   try{localStorage.setItem('krestivaBoatersReturnState',JSON.stringify({tab:'odds',date,venue,race,savedAt:Date.now()}));}catch(_){}
+  // Open synchronously in the user's tap handler. If Safari blocks a new tab,
+  // navigate the current tab instead of leaving the button apparently unresponsive.
   const opened=window.open(url,'_blank');
   if(opened){try{opened.opener=null;}catch(_){};return;}
-  const link=document.createElement('a');
-  link.href=url;link.target='_blank';link.rel='noopener noreferrer';link.style.display='none';
-  document.body.appendChild(link);link.click();link.remove();
+  window.location.assign(url);
  };
 })();
 </script>
