@@ -612,7 +612,7 @@ async def _auto_prediction_worker():
                             ranking, _ = _apply_boaters_escape_adjustment(base_ranking, escape_event)
                             rideside_ranking = rank_rideside_boats(race.boats, (rideside_snapshot or {}).get("events") or [])
                             has_signal = bool(ranking) and ranking[0]["score"] != ranking[-1]["score"]
-                            if has_signal and len(base_ranking) == 6 and len(rideside_ranking) == 6:
+                            if len(base_ranking) == 6 and len(rideside_ranking) == 6:
                                 # Save legacy and RIDE SIDE as separately computed ranking models.
                                 legacy_heads = [int(row["boat"]) for row in base_ranking[:2]]
                                 rideside_heads = [int(row["boat"]) for row in rideside_ranking[:2]]
@@ -6576,11 +6576,13 @@ async def generate_new_ai_model_race_prediction(race_date: str, venue: str, race
         raise HTTPException(status_code=503, detail="データベースを利用できません。")
     try:
         with provider._db_connect() as db:
-            existing = db.execute(
-                "SELECT model_key FROM model_race_predictions WHERE race_date=? AND venue_code=? AND race_no=? AND model_key='new_ai_v2'",
+            existing_rows = db.execute(
+                "SELECT model_key FROM model_race_predictions WHERE race_date=? AND venue_code=? AND race_no=?",
                 (race_date, str(int(venue)), int(race_no))
-            ).fetchone()
-        if existing:
+            ).fetchall()
+        existing_keys = {str(row[0]) for row in existing_rows}
+        required_keys = {"new_ai_v2", "legacy_ai", "rideside", "krestiva_character"}
+        if required_keys.issubset(existing_keys):
             return {"saved": True, "already_saved": True, "model_key": "new_ai_v2"}
         bundle = await provider.get_race_bundle(str(int(venue)), race_no, race_date=race_date, force_refresh=True)
         raw_race = (bundle or {}).get("race") if isinstance(bundle, dict) else None
@@ -6617,8 +6619,8 @@ async def generate_new_ai_model_race_prediction(race_date: str, venue: str, race
             "legacy_ai", legacy_heads, legacy_ranking, candidate_tickets(legacy_heads),
             None, "manual_legacy_base_ranker", preserve_existing=True
         )
-        saved = await asyncio.to_thread(provider.save_model_race_prediction, race_date, str(int(venue)), race_no, "new_ai_v2", new_heads, new_ranking, candidate_tickets(new_heads), None, "manual_independent_new_ai_v2")
-        character_saved = await asyncio.to_thread(provider.save_model_race_prediction, race_date, str(int(venue)), race_no, "krestiva_character", character_heads, character_ranking, candidate_tickets(character_heads), None, "manual_krestiva_character_v1")
+        saved = await asyncio.to_thread(provider.save_model_race_prediction, race_date, str(int(venue)), race_no, "new_ai_v2", new_heads, new_ranking, candidate_tickets(new_heads), None, "manual_independent_new_ai_v2", preserve_existing=True)
+        character_saved = await asyncio.to_thread(provider.save_model_race_prediction, race_date, str(int(venue)), race_no, "krestiva_character", character_heads, character_ranking, candidate_tickets(character_heads), None, "manual_krestiva_character_v1", preserve_existing=True)
         rideside_saved = await asyncio.to_thread(
             provider.save_model_race_prediction, race_date, str(int(venue)), race_no,
             "rideside", rideside_heads, rideside_ranking, independent_rideside_tickets(rideside_ranking),
@@ -6695,10 +6697,11 @@ async def _new_ai_waiting_worker():
                     rows = db.execute(
                         """SELECT p.venue_code, p.race_no
                            FROM race_predictions p
-                           LEFT JOIN model_race_predictions m
-                             ON m.race_date=p.race_date AND m.venue_code=p.venue_code
-                            AND m.race_no=p.race_no AND m.model_key='new_ai_v2'
-                           WHERE p.race_date=? AND m.model_key IS NULL
+                           WHERE p.race_date=?
+                             AND (SELECT COUNT(DISTINCT m.model_key) FROM model_race_predictions m
+                                  WHERE m.race_date=p.race_date AND m.venue_code=p.venue_code
+                                    AND m.race_no=p.race_no
+                                    AND m.model_key IN ('new_ai_v2','legacy_ai','rideside','krestiva_character')) < 4
                            ORDER BY CAST(p.venue_code AS INTEGER), p.race_no""",
                         (race_date,)
                     ).fetchall()
@@ -6882,10 +6885,11 @@ async def start_new_ai_bulk_generation(race_date: str, background_tasks: Backgro
             rows = db.execute(
                 """SELECT p.venue_code, p.race_no
                    FROM race_predictions p
-                   LEFT JOIN model_race_predictions m
-                     ON m.race_date=p.race_date AND m.venue_code=p.venue_code
-                    AND m.race_no=p.race_no AND m.model_key='new_ai_v2'
-                   WHERE p.race_date=? AND m.model_key IS NULL
+                           WHERE p.race_date=?
+                             AND (SELECT COUNT(DISTINCT m.model_key) FROM model_race_predictions m
+                                  WHERE m.race_date=p.race_date AND m.venue_code=p.venue_code
+                                    AND m.race_no=p.race_no
+                                    AND m.model_key IN ('new_ai_v2','legacy_ai','rideside','krestiva_character')) < 4
                    ORDER BY CAST(p.venue_code AS INTEGER), p.race_no""",
                 (race_date,)
             ).fetchall()
@@ -6927,10 +6931,11 @@ async def start_new_ai_single_generation_test(race_date: str, background_tasks: 
             row = db.execute(
                 """SELECT p.venue_code,p.race_no
                    FROM race_predictions p
-                   LEFT JOIN model_race_predictions m
-                     ON m.race_date=p.race_date AND m.venue_code=p.venue_code
-                    AND m.race_no=p.race_no AND m.model_key='new_ai_v2'
-                   WHERE p.race_date=? AND m.model_key IS NULL
+                           WHERE p.race_date=?
+                             AND (SELECT COUNT(DISTINCT m.model_key) FROM model_race_predictions m
+                                  WHERE m.race_date=p.race_date AND m.venue_code=p.venue_code
+                                    AND m.race_no=p.race_no
+                                    AND m.model_key IN ('new_ai_v2','legacy_ai','rideside','krestiva_character')) < 4
                    ORDER BY CAST(p.venue_code AS INTEGER),p.race_no LIMIT 1""",
                 (race_date,)
             ).fetchone()
