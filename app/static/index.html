@@ -4923,7 +4923,7 @@ a{color:#6bdcf4}
  <div style="margin-top:12px;padding:12px;border:1px solid #3977a8;border-radius:12px;background:#0d2945">
  <strong style="display:block;color:#fff;margin-bottom:6px">🧠 新AI 未保存レースの一括補完</strong>
  <p style="margin:0 0 10px;color:#c7d8eb;font-size:12px;line-height:1.6">選択日の通常AI保存レースを対象に、新AIが未保存のレースだけ確認します。展示・STと6艇分の公式コース履歴が揃ったレースだけ生成し、不足時はスキップします。</p>
- <button type="button" id="startNewAiBulkGeneration" style="width:100%;min-height:48px;background:linear-gradient(135deg,#087ee9,#0753b8);color:#fff;border:1px solid #39b9ff;border-radius:11px;font-size:14px;font-weight:900">未保存の新AIを確認して一括生成</button>
+ <button type="button" id="startNewAiSingleTest" style="width:100%;min-height:46px;margin:0 0 8px;background:#176f63;color:#fff;border:1px solid #49c9a9;border-radius:11px;font-size:14px;font-weight:900">まず1レースだけテスト（最大1件）</button>\n <button type="button" id="startNewAiBulkGeneration" style="width:100%;min-height:48px;background:linear-gradient(135deg,#087ee9,#0753b8);color:#fff;border:1px solid #39b9ff;border-radius:11px;font-size:14px;font-weight:900">未保存の新AIを確認して一括生成</button>
  <div id="newAiBulkProgress" role="status" style="margin-top:9px;color:#d8e8f7;font-size:12px;line-height:1.65">まだ実行していません。</div>
  <div id="newAiBulkSkipDetails" style="display:none;white-space:pre-wrap;overflow-wrap:anywhere;margin-top:9px;padding:10px;border:1px solid #54799a;border-radius:9px;background:#081d32;color:#e5f1fc;font-size:12px;line-height:1.7"></div>
  <div style="height:8px;margin-top:7px;background:#27445f;border-radius:99px;overflow:hidden"><div id="newAiBulkProgressBar" style="height:100%;width:0%;background:#27bd91;transition:width .2s"></div></div>
@@ -9875,7 +9875,7 @@ body .wrap .head-evidence .result-audit summary{
 }
 </style>
 
-<script id="new-ai-bulk-generation-ui-v1">
+<script id="new-ai-bulk-generation-ui-v2">
 (function(){
  const button=document.getElementById('startNewAiBulkGeneration');
  const status=document.getElementById('newAiBulkProgress');
@@ -9909,6 +9909,25 @@ body .wrap .head-evidence .result-audit summary{
    }
    await wait(1800);
   }
+ }
+ const singleButton=document.getElementById('startNewAiSingleTest');
+ if(singleButton){
+  singleButton.addEventListener('click',async()=>{
+   singleButton.disabled=true;singleButton.textContent='1レースのテストを開始…';
+   status.textContent='未保存レースから1件だけ選んでいます…';if(bar)bar.style.width='0%';
+   if(details){details.style.display='none';details.textContent='';}
+   try{
+    const dateInput=document.getElementById('aiAuditDate')?.value;
+    const date=(/^\\d{4}-\\d{2}-\\d{2}$/.test(dateInput||'')?dateInput.replaceAll('-',''):localDate());
+    const response=await fetch('/api/verification/model-race/generate-one-missing/'+date,{method:'POST',cache:'no-store',headers:{Accept:'application/json'}});
+    const body=await response.json().catch(()=>({}));
+    if(!response.ok)throw new Error(body.detail||'開始できませんでした（HTTP '+response.status+'）');
+    if(body.already_complete){status.textContent='未保存の新AI予想はありません。';singleButton.disabled=false;singleButton.textContent='まず1レースだけテスト（最大1件）';return;}
+    status.textContent='テスト対象：'+body.target.venue_code+'場 '+body.target.race_no+'R。1件だけ処理します。';
+    await poll(body.job_id);
+   }catch(error){status.textContent='1レーステスト失敗：'+error.message;}
+   finally{singleButton.disabled=false;singleButton.textContent='もう一度、1レースだけテスト';}
+  });
  }
  button.addEventListener('click',async()=>{
   button.disabled=true;button.textContent='一括生成を開始しています…';status.textContent='未保存レースを確認しています…';if(bar)bar.style.width='0%';
