@@ -8313,6 +8313,35 @@ def fund_allocation_historical_backtest(
                 (item["status"], item["payload_json"], item["executed_at"])
             for item in apify_rows
         }
+        prediction_result_keys = {
+            (str(row["race_date"]), str(row["venue_code"]).zfill(2), int(row["race_no"]))
+            for row in races
+        }
+        apify_usable_120 = 0
+        for apify_item in apify_by_race.values():
+            try:
+                parsed = json.loads(apify_item[1] or "{}")
+                odds_obj = parsed.get("odds") if isinstance(parsed, dict) else None
+                valid = {}
+                if isinstance(odds_obj, dict):
+                    for ticket, value in odds_obj.items():
+                        try:
+                            odd = float(value)
+                        except (TypeError, ValueError):
+                            continue
+                        if re.fullmatch(r"[1-6]-[1-6]-[1-6]", str(ticket)) and len(set(str(ticket).split("-"))) == 3 and 1 <= odd < float("inf"):
+                            valid[str(ticket)] = odd
+                if len(valid) == 120:
+                    apify_usable_120 += 1
+            except (ValueError, TypeError):
+                pass
+        apify_diagnostics = {
+            "stored_rows": len(apify_by_race),
+            "matching_prediction_result_races": len(set(apify_by_race) & prediction_result_keys),
+            "usable_120_point_rows": apify_usable_120,
+            "selected_for_backtest": 0,
+            "note": "保存件数・120点完全データ・予想結果との一致・実際の採用件数"
+        }
         totals = {
             "start_date": start_date, "end_date": end_date, "budget": budget,
             "races_found": len(races), "tested": 0, "missing_odds": 0,
@@ -8427,6 +8456,7 @@ def fund_allocation_historical_backtest(
                         if len(verified) == 120:
                                 odds_map = verified
                                 selected_capture = {"captured_at": apify_row[2], "phase": "apify_historical_preview", "source": "Apify（過去取得データ）"}
+                                apify_diagnostics["selected_for_backtest"] += 1
                 except (sqlite3.Error, ValueError, TypeError):
                     logger.exception("FUND_BACKTEST_APIFY_CACHE_READ_FAILED date=%s venue=%s race=%s",
                                      race_date, venue, race_no)
@@ -8925,6 +8955,7 @@ def fund_allocation_historical_backtest(
                 month["testable_races"] / month["prediction_result_races"] * 100, 1
             ) if month["prediction_result_races"] else 0
         tested_dates = [str(item.get("date") or "") for item in tested_items if item.get("date")]
+        totals["apify_diagnostics"] = apify_diagnostics
         totals["data_coverage"] = {
             "prediction_result_races": len(races),
             "prediction_result_start_date": min(prediction_result_dates) if prediction_result_dates else None,
