@@ -10486,10 +10486,13 @@ body .wrap .racer-compare-name .racer-grade-badge{
      const breakdown=row.score_breakdown||{};
      const source=breakdown.character_features||breakdown;
      const weak=Object.entries(source).map(([key,value])=>{
-      if(!value||typeof value!=='object')return null;
-      const percentile=Number.isFinite(Number(value.percentile))?Number(value.percentile):(breakdown.character_features?Number(value):NaN);
-      if(!Number.isFinite(percentile)||value.available===false)return null;
-      return {key,percentile};
+      if(breakdown.character_features){
+       const percentile=Number(value);
+       return Number.isFinite(percentile)?{key,percentile}:null;
+      }
+      if(!value||typeof value!=='object'||value.available===false)return null;
+      const percentile=Number(value.percentile);
+      return Number.isFinite(percentile)?{key,percentile}:null;
      }).filter(Boolean).sort((a,b)=>a.percentile-b.percentile).slice(0,2);
      const weakText=weak.length?weak.map(x=>(metricLabels[x.key]||x.key)+'（相対評価 '+Math.round(x.percentile*100)+'%）').join('・'):'減点要因の内訳なし';
      const score=Number(row.score_percent??row.experimental_score_percent??(Number(row.score)*100));
