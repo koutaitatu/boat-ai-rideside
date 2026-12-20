@@ -2854,6 +2854,129 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             return {"enabled": False, "date": race_date, "error": f"{type(exc).__name__}: {str(exc)[:160]}"}
 
     @staticmethod
+    def _extract_actual_order(data):
+        """Extract finish order from v1 result racers, with trifecta payout fallback."""
+        if not isinstance(data, dict):
+            return None
+        result = data.get("result") if isinstance(data.get("result"), dict) else data
+        racers = result.get("racers") if isinstance(result, dict) else None
+        rows = []
+        if isinstance(racers, dict):
+            for entry_key, racer in racers.items():
+                if isinstance(racer, dict):
+                    lane = racer.get("entry_number")
+                    if lane in (None, ""):
+                        lane = entry_key
+                    rows.append((lane, racer.get("place_number", racer.get("rank"))))
+        elif isinstance(racers, list):
+            for racer in racers:
+                if isinstance(racer, dict):
+                    rows.append((racer.get("entry_number", racer.get("boat", racer.get("lane"))),
+                                 racer.get("place_number", racer.get("rank"))))
+
+        def as_int(value):
+            if value is None or isinstance(value, bool):
+                return None
+            value = str(value).strip().replace("号艇", "")
+            value = value.translate(str.maketrans("０１２３４５６７８９", "0123456789"))
+            try:
+                return int(value)
+            except (TypeError, ValueError):
+                return None
+
+        parsed, seen_lanes = [], set()
+        for lane, rank in rows:
+            lane, rank = as_int(lane), as_int(rank)
+            if lane in range(1, 7) and rank in range(1, 7) and lane not in seen_lanes:
+                parsed.append((rank, lane))
+                seen_lanes.add(lane)
+        if len(parsed) >= 3:
+            return [lane for rank, lane in sorted(parsed, key=lambda item: (item[0], item[1]))]
+
+        # Fallback: the trifecta payout combination is ordered 1st-2nd-3rd.
+        payouts = result.get("payouts") if isinstance(result, dict) else None
+        trifecta = payouts.get("trifecta") if isinstance(payouts, dict) else None
+        if isinstance(trifecta, list):
+            for payout in trifecta:
+                if not isinstance(payout, dict):
+                    continue
+                combination = payout.get("combination")
+                if not isinstance(combination, str):
+                    continue
+                parts = combination.replace("－", "-").replace("−", "-").split("-")
+                order = [as_int(part) for part in parts]
+                if len(order) == 3 and all(lane in range(1, 7) for lane in order) and len(set(order)) == 3:
+                    return order
+        return None
+
+    @staticmethod
+
+    def reconcile_saved_evaluations(self, race_date: str, limit: int = 300):
+        """Evaluate already-stored results against predictions, normalizing venue codes."""
+        if not self._db_available:
+            return {"matched": 0, "evaluated": 0, "skipped": 0, "error": "database_unavailable"}
+        if not re.fullmatch(r"\d{8}", str(race_date)):
+            raise ValueError("日付はYYYYMMDD形式で指定してください。")
+        max_rows = max(1, min(int(limit), 1000))
+        try:
+            with self._db_connect() as db:
+                predictions = db.execute(
+                    "SELECT venue_code, race_no FROM race_predictions WHERE race_date=? ORDER BY venue_code, race_no LIMIT ?",
+                    (race_date, max_rows)
+                ).fetchall()
+                results = db.execute(
+                    "SELECT venue_code, race_no, result_json FROM race_results WHERE race_date=? ORDER BY collected_at DESC",
+                    (race_date,)
+                ).fetchall()
+                evaluated_keys = {
+                    (str(row[0]), int(row[1]))
+                    for row in db.execute(
+                        "SELECT venue_code, race_no FROM race_evaluations WHERE race_date=?",
+                        (race_date,)
+                    ).fetchall()
+                }
+            result_by_key = {}
+            for venue_code, race_no, raw_json in results:
+                # Ignore malformed legacy/header rows without aborting the
+                # reconciliation of every other valid race for this date.
+                try:
+                    race_number = int(race_no)
+                except (TypeError, ValueError):
+                    continue
+                raw_venue = str(venue_code or "").strip()
+                if not raw_venue:
+                    continue
+                venue_key = raw_venue.zfill(2) if raw_venue.isdigit() else raw_venue
+                result_by_key.setdefault((venue_key, race_number), raw_json)
+            matched = evaluated = skipped = 0
+            for venue_code, race_no in predictions:
+                raw_venue = str(venue_code).strip()
+                venue_key = raw_venue.zfill(2) if raw_venue.isdigit() else raw_venue
+                raw_result = result_by_key.get((venue_key, int(race_no)))
+                if raw_result is None:
+                    continue
+                matched += 1
+                if (str(venue_code), int(race_no)) in evaluated_keys:
+                    skipped += 1
+                    continue
+                try:
+                    result_data = json.loads(raw_result)
+                except (TypeError, ValueError):
+                    skipped += 1
+                    continue
+                self._evaluate_saved_scenarios(race_date, str(venue_code), int(race_no), result_data)
+                if self._evaluate_saved_prediction(race_date, str(venue_code), int(race_no), result_data):
+                    evaluated += 1
+                else:
+                    skipped += 1
+            return {"matched": matched, "evaluated": evaluated, "skipped": skipped,
+                    "date": race_date, "source": "saved_database_results"}
+        except (sqlite3.Error, TypeError, ValueError) as exc:
+            logger.exception("SAVED_RESULT_RECONCILIATION_FAILED date=%s", race_date)
+            return {"matched": 0, "evaluated": 0, "skipped": 0,
+                    "date": race_date, "error": f"{type(exc).__name__}: {str(exc)[:160]}"}
+
+    @staticmethod
     def _extract_trifecta_payout(result_data):
         """Extract the official 3連単 winning combination and payout per 100 yen."""
         if not isinstance(result_data, dict):
@@ -3761,6 +3884,42 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             }
         return {"date": today, "venues": venues, "source": "Boatrace Open API (出走表・締切時刻・結果)", "warning": "最終レースの締切時刻と結果データから判定。情報が不足する場合は確認中と表示します。"}
 
+
+    async def _get_official_result_api_payout_fallback(self, race_date: str, stadium_no: int, race_no: int):
+        """Recover finish order and trifecta payout from the maintained daily results feed."""
+        try:
+            payload = await self._load_results_payload(race_date)
+            stadiums = ((payload.get("programs") or {}).get("stadiums") or {}) if isinstance(payload, dict) else {}
+            stadium = stadiums.get(str(stadium_no)) or stadiums.get(str(stadium_no).zfill(2))
+            if not isinstance(stadium, dict):
+                return None
+            races = stadium.get("races") or {}
+            race_data = races.get(str(race_no)) or races.get(str(race_no).zfill(2))
+            if not isinstance(race_data, dict):
+                return None
+            result_data = race_data.get("result")
+            if not isinstance(result_data, dict) or not result_data:
+                return None
+            finish_order = self._extract_actual_order(result_data)
+            trifecta = self._extract_trifecta_payout(result_data)
+            entries = []
+            if trifecta:
+                entries.append({"combination": trifecta["combination"],
+                                "payout": trifecta["payout_per_100"]})
+            if not finish_order and trifecta:
+                finish_order = [int(x) for x in trifecta["combination"].split("-")]
+            if not finish_order and not entries:
+                return None
+            return {
+                "date": race_date, "stadium_number": stadium_no, "number": race_no,
+                "payouts": {"trifecta": entries}, "finish_order": finish_order or [],
+                "source": "Boatrace Open API results fallback",
+                "warning": None if entries else "確定着順は取得できましたが3連単払戻は未公開です。",
+            }
+        except (httpx.HTTPError, ValueError, TypeError, KeyError, AttributeError) as exc:
+            logger.warning("OFFICIAL_RESULT_FALLBACK_UNAVAILABLE date=%s venue=%s race=%s error=%s",
+                           race_date, stadium_no, race_no, type(exc).__name__)
+            return None
 
     async def get_result_popularity(self, race_date: str, venue: str, race_no: int):
         """Get trifecta payout and popularity directly from BOATERS; never call 艇愛DB API."""
