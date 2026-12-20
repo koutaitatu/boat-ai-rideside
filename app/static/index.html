@@ -4163,6 +4163,29 @@ html body .wrap .start-line-visual .boat-water-motion>div>span:first-child{
  #result .result-detail .ticket-list .ticket-item span{font-size:14px!important}
 }
 </style>
+<style id="krestiva-weather-horizontal-v2">
+@media(max-width:600px){
+ #previewWeather .preview-weather{
+  display:grid!important;
+  grid-template-columns:repeat(3,minmax(0,1fr))!important;
+  gap:7px!important;width:100%!important;max-width:100%!important;
+  margin:10px 0!important;box-sizing:border-box!important;
+ }
+ #previewWeather .preview-metric{
+  min-width:0!important;min-height:76px!important;height:auto!important;
+  padding:8px 4px!important;border-radius:10px!important;
+  display:flex!important;flex-direction:column!important;
+  align-items:center!important;justify-content:center!important;
+ }
+ #previewWeather .preview-metric small{
+  font-size:10px!important;line-height:1.25!important;white-space:nowrap!important
+ }
+ #previewWeather .preview-metric strong{
+  font-size:clamp(14px,4vw,18px)!important;line-height:1.25!important;
+  white-space:normal!important;overflow-wrap:anywhere!important;text-align:center!important
+ }
+}
+</style>
 </head>
 <body>
 <div id="krestivaSearchLauncher" style="position:fixed!important;left:0!important;top:78vh!important;z-index:2147483647!important;display:flex!important;align-items:flex-start!important;gap:0!important;transform:translateY(-50%)!important">
@@ -5400,7 +5423,7 @@ function toggleCourseShadowScreenshotMode(){
   }catch(error){console.error('URL handoff bootstrap failed',error);}
 })();
 </script>
-<script src="/static/app-core.js?v=101"></script><script>
+<script src="/static/app-core.js?v=102"></script><script>
 (function(){
  let completedKey='';
  let activeKey='';
