@@ -858,6 +858,9 @@ async def start_auto_prediction_worker():
         _auto_prediction_task = asyncio.create_task(_auto_prediction_worker())
     if _boaters_ai_realtime_task is None or _boaters_ai_realtime_task.done():
         _boaters_ai_realtime_task = asyncio.create_task(_boaters_ai_realtime_worker())
+    global _NEW_AI_WAITING_TASK
+    if _NEW_AI_WAITING_TASK is None or _NEW_AI_WAITING_TASK.done():
+        _NEW_AI_WAITING_TASK = asyncio.create_task(_new_ai_waiting_worker())
 
 
 @app.on_event("shutdown")
@@ -872,6 +875,14 @@ async def stop_auto_prediction_worker():
                 pass
     _auto_prediction_task = None
     _boaters_ai_realtime_task = None
+    global _NEW_AI_WAITING_TASK
+    if _NEW_AI_WAITING_TASK and not _NEW_AI_WAITING_TASK.done():
+        _NEW_AI_WAITING_TASK.cancel()
+        try:
+            await _NEW_AI_WAITING_TASK
+        except asyncio.CancelledError:
+            pass
+    _NEW_AI_WAITING_TASK = None
     _runtime_monitor_task = None
     _model_nightly_audit_task = None
 
@@ -6425,6 +6436,77 @@ async def generate_new_ai_model_race_prediction(race_date: str, venue: str, race
 
 # In-memory progress for the staging-only, evidence-gated bulk generator.
 _NEW_AI_BULK_JOBS = {}
+_NEW_AI_WAITING_TASK = None
+_NEW_AI_WAITING_STATUS = {
+    "running": False, "date": None, "checked": 0, "saved": 0,
+    "waiting_preview": 0, "waiting_history": 0, "last_check": None
+}
+
+async def _new_ai_waiting_worker():
+    """Revisit today's unsaved races after publication; no manual bulk rerun required."""
+    global _NEW_AI_WAITING_STATUS
+    semaphore = asyncio.Semaphore(2)
+    while True:
+        try:
+            race_date = datetime.now(ZoneInfo("Asia/Tokyo")).strftime("%Y%m%d")
+            if not getattr(provider, "_db_available", False):
+                await asyncio.sleep(300)
+                continue
+            def load_targets():
+                with provider._db_connect() as db:
+                    rows = db.execute(
+                        """SELECT p.venue_code, p.race_no
+                           FROM race_predictions p
+                           LEFT JOIN model_race_predictions m
+                             ON m.race_date=p.race_date AND m.venue_code=p.venue_code
+                            AND m.race_no=p.race_no AND m.model_key='new_ai'
+                           WHERE p.race_date=? AND m.model_key IS NULL
+                           ORDER BY CAST(p.venue_code AS INTEGER), p.race_no""",
+                        (race_date,)
+                    ).fetchall()
+                return [(str(row[0]), int(row[1])) for row in rows]
+            targets = await asyncio.to_thread(load_targets)
+            saved = waiting_preview = waiting_history = checked = 0
+
+            async def check_one(venue, race_no):
+                nonlocal saved, waiting_preview, waiting_history, checked
+                async with semaphore:
+                    try:
+                        result = await generate_new_ai_model_race_prediction(race_date, venue, race_no)
+                        if result.get("saved") and not result.get("already_saved"):
+                            saved += 1
+                    except HTTPException as exc:
+                        reason = str(exc.detail or "")
+                        if "展示・ST情報がまだ公開" in reason:
+                            waiting_preview += 1
+                        elif "公式コース履歴データがそろっていません" in reason:
+                            waiting_history += 1
+                    except Exception:
+                        logger.exception("NEW_AI_WAITING_CHECK_FAILED venue=%s race=%s", venue, race_no)
+                    finally:
+                        checked += 1
+
+            # Limit each cycle to 12 races; rotate order by current 5-minute slot.
+            if targets:
+                offset = (int(datetime.now(ZoneInfo("Asia/Tokyo")).timestamp()) // 300 * 12) % len(targets)
+                batch = (targets[offset:] + targets[:offset])[:12]
+                await asyncio.gather(*(check_one(v, n) for v, n in batch))
+            _NEW_AI_WAITING_STATUS = {
+                "running": True, "date": race_date, "checked": checked,
+                "remaining": max(0, len(targets) - saved),
+                "saved": saved, "waiting_preview": waiting_preview,
+                "waiting_history": waiting_history,
+                "last_check": datetime.now(ZoneInfo("Asia/Tokyo")).isoformat(timespec="seconds")
+            }
+            logger.info("NEW_AI_WAITING_SCAN date=%s targets=%s checked=%s saved=%s waiting_preview=%s waiting_history=%s",
+                        race_date, len(targets), checked, saved, waiting_preview, waiting_history)
+            await asyncio.sleep(300)
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            logger.exception("NEW_AI_WAITING_WORKER_ERROR")
+            await asyncio.sleep(300)
+
 
 async def _run_new_ai_bulk_job(job_id: str, race_date: str, targets: list):
     job = _NEW_AI_BULK_JOBS.get(job_id)
@@ -6506,6 +6588,10 @@ async def start_new_ai_bulk_generation(race_date: str, background_tasks: Backgro
     }
     background_tasks.add_task(_run_new_ai_bulk_job, job_id, race_date, targets)
     return {"started": True, "job_id": job_id, "total": len(targets)}
+
+@app.get("/api/verification/model-race/waiting-status")
+def get_new_ai_waiting_status():
+    return dict(_NEW_AI_WAITING_STATUS)
 
 @app.get("/api/verification/model-race/bulk-status/{job_id}")
 def get_new_ai_bulk_generation_status(job_id: str):
