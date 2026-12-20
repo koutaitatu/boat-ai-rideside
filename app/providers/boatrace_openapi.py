@@ -1740,7 +1740,8 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                         ORDER BY file_date DESC
                         LIMIT 60
                     """).fetchall()
-                daily_quality = []\n                status.update({"completed_files": int(totals[0] or 0), "first_completed_date": totals[1], "last_completed_date": totals[2], "stored_result_rows": int(rows[0] or 0), "fallback_completed_files": int(fallback[0] or 0), "blocked_files": int(blocked[0] or 0),
+                daily_quality = []
+                status.update({"completed_files": int(totals[0] or 0), "first_completed_date": totals[1], "last_completed_date": totals[2], "stored_result_rows": int(rows[0] or 0), "fallback_completed_files": int(fallback[0] or 0), "blocked_files": int(blocked[0] or 0),
                     "daily_files": [{"date": str(item[0]), "status": str(item[1]), "records": int(item[2] or 0), "note": str(item[3] or "")} for item in daily_files],
                     "daily_quality": [], "daily_quality_deferred": True})
             except Exception as exc:
