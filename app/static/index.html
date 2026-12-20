@@ -5538,7 +5538,7 @@ function toggleCourseShadowScreenshotMode(){
   }catch(error){console.error('URL handoff bootstrap failed',error);}
 })();
 </script>
-<script src="/static/app-core.js?v=20261220-head-reason-breakdown-v132"></script><script>
+<script src="/static/app-core.js?v=20261220-four-model-ticket-panels-v133"></script><script>
 (function(){
  let completedKey='';
  let activeKey='';
@@ -10502,12 +10502,19 @@ body .wrap .racer-compare-name .racer-grade-badge{
     return '<details style="margin:7px 0;padding:10px 12px;border:1px solid #3b5c79;border-radius:11px;background:#102b45"><summary style="font-weight:900;color:#fff">'+boat+'号艇｜'+(headCounts.get(String(boat))||0)+'/4モデルが頭候補</summary>'+cells+'</details>';
    }).join('');
    const allBoatDiagnostics='<div style="margin-top:16px"><div style="font-weight:900;color:#fff;margin-bottom:5px">全6艇｜頭候補に選ばれなかった理由</div><div style="font-size:12px;color:#b9cde0;margin-bottom:8px">各モデルの保存ランキングとスコア内訳から、相対評価が低かった項目を表示します。これはモデルの判断根拠の要約で、単独の項目が選外理由を確定するものではありません。</div>'+allBoatRows+'</div>';
+   const modelTicketPanels=saved.map(({model,record},idx)=>{
+    const tickets=Array.isArray(record.tickets)?record.tickets.map(x=>typeof x==='string'?x:x?.ticket).filter(Boolean).map(String):[];
+    const valid=tickets.filter(x=>/^[1-6]-[1-6]-[1-6]$/.test(x));
+    const ticketChips=valid.map(ticket=>'<span style="display:inline-flex;align-items:center;justify-content:center;min-width:58px;padding:8px 7px;border-radius:8px;background:#173a58;border:1px solid #52728f;color:#fff;font-weight:850;font-variant-numeric:tabular-nums">'+esc(ticket)+'</span>').join('');
+    return '<details style="margin:8px 0;padding:11px 12px;border:1px solid #3b5c79;border-radius:12px;background:#102b45"><summary style="display:flex;justify-content:space-between;gap:10px;align-items:center;color:#fff;font-weight:900"><span>'+esc(model.label)+'</span><span style="color:#b9d8f4;white-space:nowrap">'+valid.length+'点</span></summary><div style="margin-top:10px"><div style="display:flex;flex-wrap:wrap;gap:6px">'+(ticketChips||'<span style="color:#c4d5e6">保存済み買い目なし</span>')+'</div><small style="display:block;color:#9fb6ca;margin-top:9px">保存時刻：'+esc(record.saved_at||'—')+' ／ 保存元：'+esc(record.source_label||'—')+'</small></div></details>';
+   }).join('');
+   const individualTicketSection='<div style="margin-top:16px"><div style="font-weight:900;color:#fff;margin-bottom:5px">各モデルの独立買い目</div><div style="font-size:12px;color:#b9cde0;margin-bottom:8px">4モデルそれぞれが独立保存した3連単を表示します。未保存のモデルは補完しません。</div>'+modelTicketPanels+'</div>';
    const overlap=commonTickets.length?commonTickets.slice(0,12).map(([ticket,count])=>'<span style="display:inline-block;margin:3px;padding:6px 9px;border-radius:8px;background:#193b5b;border:1px solid #456988;color:#fff;font-weight:700">'+esc(ticket)+' <small>'+count+'/4</small></span>').join(''):'複数モデルで重なる買い目なし';
    status.innerHTML='<strong style="display:block;color:#fff;font-size:16px;margin-bottom:10px">'+esc(verdict)+'</strong>'
     +'<div class="kr-consensus-grid"><div class="kr-consensus-item">頭候補の一致<strong>'+heads.length+'艇を比較</strong></div><div class="kr-consensus-item">共通買い目<strong>'+commonTickets.length+'点</strong></div></div>'
     +'<div style="margin:12px 0 6px;font-weight:800;color:#fff">頭候補ごとの一致度（4モデル中）</div>'
     +'<div style="font-size:12px;color:#b9cde0;margin-bottom:8px">一致数は頭候補の集計です。下に、その艇を実際の買い目の1着に置いたモデル数・買い目種類数も表示します。</div>'+headRows
-    +allBoatDiagnostics+'<div style="margin-top:14px;font-weight:800;color:#fff">複数モデルで一致した買い目</div><div style="margin-top:6px;line-height:1.8">'+overlap+'</div>'
+    +allBoatDiagnostics+individualTicketSection+'<div style="margin-top:14px;font-weight:800;color:#fff">複数モデルで一致した買い目</div><div style="margin-top:6px;line-height:1.8">'+overlap+'</div>'
     +'<div style="margin-top:10px;font-size:12px;color:#b9cde0">比較対象：'+MODELS.map(x=>esc(x.label)).join('・')+'（4モデル保存済み）</div>';
   }catch(error){status.textContent='比較できませんでした：'+error.message;}
   finally{button.disabled=false;button.textContent='4モデルを再比較する';}
