@@ -5331,6 +5331,8 @@ function toggleCourseShadowScreenshotMode(){
   <p><a href="https://www1.mbrace.or.jp/od2/K/dindex.html" target="_blank" rel="noopener">BOAT RACE公式Kファイル ダウンロードページ</a></p>
   <label>ダウンロードしたLZHファイル<input id="officialKFiles" type="file" accept=".lzh,.lha,application/octet-stream" multiple></label>
   <div class="actions"><button type="button" class="secondary" id="officialKUploadButton" onclick="uploadOfficialKFiles()">選択した公式Kファイルをインポート</button></div>
+  <div class="actions"><button type="button" class="secondary" id="officialKAuditButton" onclick="auditOfficialKFiles()">選択した公式Kファイルを読み取り専用で照合</button></div>
+  <pre id="officialKAuditStatus" style="white-space:pre-wrap;overflow-wrap:anywhere;margin-top:10px">原本と保存済みデータの照合はまだ実行していません。</pre>
   <pre id="officialKUploadStatus" style="white-space:pre-wrap;overflow-wrap:anywhere;margin-top:10px">ファイルを選択すると、ここに取り込み結果が表示されます。</pre>
   <div style="margin:14px 0 8px;background:#e8eef8;border-radius:999px;height:14px;overflow:hidden"><div id="officialKProgressBar" style="height:100%;width:0%;background:#175cd3;transition:width .25s"></div></div>
   <div id="officialKProgressLabel" style="font-weight:800;color:#17417e;margin-bottom:8px">進捗：未開始</div>
@@ -8242,6 +8244,36 @@ body .wrap #previewSection .preview-evaluation-card .preview-note{color:#d2e1f1!
 })();
 </script>
 
+
+<script id="official-k-readonly-audit-v1">
+window.auditOfficialKFiles = async function(){
+ const input=document.getElementById('officialKFiles');
+ const token=(document.getElementById('officialKToken')?.value||'').trim();
+ const out=document.getElementById('officialKAuditStatus');
+ const button=document.getElementById('officialKAuditButton');
+ const files=Array.from(input?.files||[]);
+ if(!token){out.textContent='インポート用トークンを入力してください。';return;}
+ if(!files.length){out.textContent='先に12個のLZHファイルを選択してください。';return;}
+ if(button){button.disabled=true;button.textContent='原本を照合中…';}
+ out.textContent='読み取り専用で照合しています。DBの内容は変更しません。';
+ try{
+  const data=new FormData(); files.forEach(file=>data.append('files',file,file.name));
+  const res=await fetch('/api/admin/history/official-k/audit-upload',{method:'POST',headers:{'X-Import-Token':token,Accept:'application/json'},body:data,cache:'no-store'});
+  const body=await res.json().catch(()=>({}));
+  if(!res.ok)throw new Error(body.detail||'照合失敗（HTTP '+res.status+'）');
+  const lines=['照合完了：'+body.audited+'ファイル','一致：'+body.matched+'ファイル','エラー：'+body.failed+'ファイル','読み取り専用：'+(body.read_only?'はい':'不明')];
+  for(const item of (body.results||[])){
+   lines.push('',item.filename+'：'+(item.match?'完全一致':'不一致 / 要確認'));
+   if(item.error)lines.push('エラー：'+item.error);
+   else {lines.push('原本レコード：'+item.source_records+' / DBレコード：'+item.database_records,'不一致：'+(item.source_only_or_mismatched||[]).length+' / DBのみ：'+(item.database_only||[]).length);
+    for(const row of (item.source_only_or_mismatched||[]).slice(0,30))lines.push(JSON.stringify(row));
+    for(const row of (item.database_only||[]).slice(0,30))lines.push('DBのみ '+JSON.stringify(row));}
+  }
+  out.textContent=lines.join('\\n');
+ }catch(e){out.textContent='照合できませんでした：'+e.message;}
+ finally{if(button){button.disabled=false;button.textContent='選択した公式Kファイルを読み取り専用で照合';}}
+};
+</script>
 </body><style id="ai-nightly-contrast-v4">
 /* Force readable labels/values against inherited muted dashboard styles. */
 #aiNightlyCompare .ai-night-kpis>div,
