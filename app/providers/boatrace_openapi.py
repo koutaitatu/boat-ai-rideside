@@ -5883,8 +5883,10 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             ends = [pos for pos in ends if pos >= 0]
             section = normalized[start:min(ends)] if ends else normalized[start:]
             found = {}
+            # The official table separators may disappear in visible-text extraction.
+            # Accept both pipe-separated and whitespace-separated rows.
             row_pattern = re.compile(
-                r"(?<![0-9])([1-6])\s*(?:\||｜)\s*(" + suffix_pattern + r")"
+                r"(?<![0-9])([1-6])\s*(?:(?:\||｜)\s*)?(" + suffix_pattern + r")"
             )
             for match in row_pattern.finditer(section):
                 found[match.group(1)] = match.group(2)
@@ -5896,7 +5898,6 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         average_st = parse_course_section("コース別平均スタートタイミング", ["コース別スタート順"], r"[0-9]+(?:\.[0-9]+)?")
         start_orders = parse_course_section("コース別スタート順", [], r"[0-9]+(?:\.[0-9]+)?")
         # Reject zero: it is not a valid average start-order value.
-        start_orders = {lane: value for lane, value in start_orders.items() if float(value) > 0}
         # Zero is not a valid average start order; never expose it as real data.
         start_orders = {lane: value for lane, value in start_orders.items() if float(value) > 0}
         course_rows = {}
