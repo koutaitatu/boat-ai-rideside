@@ -877,42 +877,58 @@ async def stop_auto_prediction_worker():
 
 
 async def _ensure_official_course_history(race):
-    """Wait for official racer course profiles and attach the entry-course metrics."""
-    profile_cache = getattr(provider, "_official_racer_profile_cache", {})
-    pending = getattr(provider, "_official_profile_warm_tasks", set())
-    async def load_profile(number):
-        cached = profile_cache.get(number)
-        if cached and (datetime.now(ZoneInfo("Asia/Tokyo")) - cached["saved_at"]).total_seconds() < 86400:
-            return cached["data"]
-        for task in list(pending):
-            if not task.done():
-                # The provider's warm task may already be fetching this profile.
-                # Do not block unrelated racers on it; use the official method's cache afterward.
-                pass
-        return await provider.get_official_racer_profile(number)
+    """Fetch/retry missing official entry-course metrics; never invent missing values."""
+    def numeric(value):
+        try:
+            return float(str(value).replace("%", "").strip())
+        except (TypeError, ValueError):
+            return None
+
     async def enrich(boat):
         try:
             number = int(getattr(boat, "racer_number", 0) or 0)
             course_number = int(getattr(boat, "course_number", 0) or 0)
             if not (1 <= number <= 99999 and 1 <= course_number <= 6):
                 return
-            profile = await load_profile(number)
-            course = (profile.get("course") or {}).get(str(course_number)) or {}
-            def numeric(value):
-                try:
-                    return float(str(value).replace("%", "").strip())
-                except (TypeError, ValueError):
-                    return None
-            boat.entry_course_top3_rate = numeric(course.get("top3_rate"))
-            boat.entry_course_average_st = numeric(course.get("average_st"))
-            boat.entry_course_start_order = numeric(course.get("start_order"))
+            cache = getattr(provider, "_official_racer_profile_cache", {}).get(number)
+            cached_profile = cache.get("data") if cache else None
+            cached_course = ((cached_profile or {}).get("course") or {}).get(str(course_number)) or {}
+            cached_complete = all(numeric(cached_course.get(key)) is not None
+                                  for key in ("top3_rate", "average_st", "start_order"))
+            profile = cached_profile if cached_complete else None
+            # Incomplete cached profiles must not block a fresh official-page fetch.
+            for attempt in range(2):
+                if profile is None:
+                    profile = await provider.get_official_racer_profile(
+                        number, force_refresh=(attempt > 0 or bool(cache))
+                    )
+                course = (profile.get("course") or {}).get(str(course_number)) or {}
+                values = {
+                    "entry_course_top3_rate": numeric(course.get("top3_rate")),
+                    "entry_course_average_st": numeric(course.get("average_st")),
+                    "entry_course_start_order": numeric(course.get("start_order")),
+                }
+                if all(value is not None for value in values.values()):
+                    for key, value in values.items():
+                        setattr(boat, key, value)
+                    return
+                if attempt == 0:
+                    profile = None
+                    await asyncio.sleep(0.35)
+            # Keep partial values visible for diagnostics, but do not mark evidence complete.
+            for key, value in values.items():
+                if value is not None:
+                    setattr(boat, key, value)
+            logger.info("AUTO_COURSE_HISTORY_INCOMPLETE boat=%s racer=%s course=%s missing=%s",
+                        getattr(boat, "boat", None), number, course_number,
+                        [key for key, value in values.items() if value is None])
         except Exception as exc:
             logger.info("AUTO_COURSE_HISTORY_FETCH_FAILED boat=%s racer=%s error=%s",
                         getattr(boat, "boat", None), getattr(boat, "racer_number", None),
                         type(exc).__name__)
+
     await asyncio.gather(*(enrich(boat) for boat in (getattr(race, "boats", []) or [])))
     return _course_history_evidence_complete(race)
-
 
 def _course_history_evidence_complete(race):
     """Require six uniquely identified boats in six actual courses with official course metrics."""
