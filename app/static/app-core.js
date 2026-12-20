@@ -7477,11 +7477,15 @@ async function runFundAllocationBacktest(){
    '【レース別】',
    ...(data.items||[]).map(x=>{
     const venue=names[Number(x.venue)]||('場'+x.venue);
+    const capture=x.capture||{};
+    const ticketLines=(x.break_even_tickets||[]).map(t=>'  '+t.ticket+'｜'+Number(t.odds).toFixed(1)+'倍｜'+yen(t.stake)+'購入｜払戻 '+yen(t.gross_return));
     return x.date+' '+venue+' '+x.race_no+'R｜'+x.status+
       '｜均等 '+yen(x.flat_profit)+
       '｜回避配分 '+(x.break_even_profit==null?'対象外':yen(x.break_even_profit))+
       '｜最低払戻 '+yen(x.minimum_payout)+
-      (x.break_even_feasible?'｜予算内成立':'｜予算内で全点保証不可');
+      (x.break_even_feasible?'｜予算内成立':'｜予算内で全点保証不可')+
+      '\\n  オッズ取得元：'+(capture.source||'不明')+'｜区分：'+(capture.phase||'不明')+'｜取得時刻：'+(capture.captured_at||'不明')+
+      (ticketLines.length?'\\n  【回避配分の買い目別内訳】\\n'+ticketLines.join('\\n'):'');
    }),
    '',
    '【注意】',
