@@ -1835,7 +1835,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                         if old and (old[0] == "complete" or (old[0] == "not_found" and not retry_missing)):
                             self._official_k_import_status.update({"processed": offset + 1, "last_date": day_text})
                             continue
-                        if old and old[0] == "incomplete":
+                        if old and old[0] == "incomplete" and not retry_missing:
                             try:
                                 if datetime.fromisoformat(str(old[1])).date() >= today:
                                     self._official_k_import_status.update({"processed": offset + 1, "last_date": day_text})
