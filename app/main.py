@@ -2329,7 +2329,7 @@ async def course_shadow_check(
                 boat=boat_no,
                 racer_number=int(row[1]) if row[1] is not None else None,
                 racer=str(row[2] or ""),
-                course_number=int(row[3]) if row[3] is not None else boat_no,
+                course_number=int(row[3]) if row[3] is not None and 1 <= int(row[3]) <= 6 else None,
                 exhibition_time=exhibition,
                 start_timing=None,
             ))
