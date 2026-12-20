@@ -8178,6 +8178,70 @@ body .wrap #previewSection .preview-evaluation-card .preview-note{color:#d2e1f1!
 #previewSection .preview-evaluation-card .preview-table .preview-rank-time-best{color:#54251b!important;background:#f4b6a5!important}
 #previewSection .preview-evaluation-card .preview-table .preview-rank-time-second{color:#594400!important;background:#ffe58a!important}
 </style>
+
+
+<!-- official-k-import-controls-v1.1: bind history import controls and poll durable status -->
+<script id="official-k-import-controls-v11">
+(function(){
+  const $ = id => document.getElementById(id);
+  const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+  function renderStatus(data){
+    const box=$('officialKStatus'), bar=$('officialKProgressBar'), label=$('officialKProgressLabel');
+    if(!box)return;
+    const job=data.persistent_job||{};
+    const total=Number(data.total||job.days||365), done=Number(data.processed||0);
+    const pct=Number(data.progress_percent ?? (total?Math.round(done/total*100):0));
+    if(bar)bar.style.width=Math.max(0,Math.min(100,pct))+'%';
+    if(label)label.textContent='進捗：'+pct+'%（'+done+' / '+total+'日・残り'+Math.max(0,total-done)+'日）';
+    const rows=['状態：'+(data.running?'実行中':(data.job_state||job.state||'待機中')),'進捗：'+pct+'%（'+done+' / '+total+'日）','保存日数：'+(data.completed_files??'確認中')+'日','保存レコード：'+(data.stored_result_rows??'確認中')+'艇分','エラー：'+(data.error||job.last_error||'なし')];
+    if(Array.isArray(data.daily_files)){rows.push('','【直近の日付別状況】');data.daily_files.slice(0,12).forEach(x=>rows.push(x.date+'：'+x.status+'／'+x.records+'艇'));}
+    box.textContent=rows.join('\n');
+  }
+  window.refreshOfficialKStatus=async function(){
+    const button=$('officialKRefreshButton');
+    if(button){button.disabled=true;button.textContent='確認中…';}
+    try{
+      const res=await fetch('/api/history/official-k/status',{cache:'no-store',headers:{Accept:'application/json'}});
+      const data=await res.json().catch(()=>({}));
+      if(!res.ok)throw new Error(data.detail||'状況取得失敗（HTTP '+res.status+'）');
+      renderStatus(data);
+    }catch(e){if($('officialKStatus'))$('officialKStatus').textContent='状況を取得できません：'+e.message;}
+    finally{if(button){button.disabled=false;button.textContent='取得状況を更新';}}
+  };
+  window.startOfficialKImport=async function(){
+    const button=$('officialKStartButton'), status=$('officialKStatus');
+    const token=$('officialKToken')?.value?.trim();
+    const days=Number($('officialKDays')?.value||365);
+    const dateRaw=$('officialKImportEndDate')?.value||'';
+    if(!token){if(status)status.textContent='インポート用トークンを入力してください。';return;}
+    if(!Number.isInteger(days)||days<1||days>365){if(status)status.textContent='取得日数は1〜365で指定してください。';return;}
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(dateRaw)){if(status)status.textContent='取得終了日を指定してください。';return;}
+    const endDate=dateRaw.replaceAll('-','');
+    if(button){button.disabled=true;button.textContent='取得開始を送信中…';}
+    if(status)status.textContent='取得開始リクエストを送信しています…';
+    try{
+      const url='/api/admin/history/official-k/import?days='+encodeURIComponent(days)+'&end_date='+encodeURIComponent(endDate);
+      const res=await fetch(url,{method:'POST',cache:'no-store',headers:{'X-Import-Token':token,Accept:'application/json'}});
+      const body=await res.json().catch(()=>({}));
+      if(!res.ok)throw new Error(body.detail||'開始できません（HTTP '+res.status+'）');
+      if(status)status.textContent=body.message||'取得ジョブを受け付けました。';
+      await window.refreshOfficialKStatus();
+      for(let i=0;i<720;i++){
+        await sleep(5000);
+        const poll=await fetch('/api/history/official-k/status',{cache:'no-store',headers:{Accept:'application/json'}});
+        const data=await poll.json().catch(()=>({}));
+        if(!poll.ok)throw new Error(data.detail||'進捗取得失敗（HTTP '+poll.status+'）');
+        renderStatus(data);
+        if(!data.running)break;
+      }
+    }catch(e){if(status)status.textContent='取得を開始できませんでした：'+e.message;}
+    finally{if(button){button.disabled=false;button.textContent='過去データ取得を開始';}}
+  };
+  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',()=>window.refreshOfficialKStatus(),{once:true});
+  else window.refreshOfficialKStatus();
+})();
+</script>
+
 </body><style id="ai-nightly-contrast-v4">
 /* Force readable labels/values against inherited muted dashboard styles. */
 #aiNightlyCompare .ai-night-kpis>div,
