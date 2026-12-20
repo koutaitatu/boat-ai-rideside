@@ -2324,7 +2324,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             logger.warning("VENUE_PREDICTION_STATUS_READ_FAILED date=%s venue=%s error=%s", race_date, venue_code, type(exc).__name__)
             return {"available": False, "reason": "read_error", "saved_races": [], "evaluated_races": []}
 
-    def save_model_race_prediction(self, race_date, venue_code, race_no, model_key, heads, ranking, tickets, combined_odds=None, source_label=""):
+    def save_model_race_prediction(self, race_date, venue_code, race_no, model_key, heads, ranking, tickets, combined_odds=None, source_label="", preserve_existing=False):
         """Persist one independently generated model forecast for fair same-race comparison."""
         if not self._db_available or model_key not in ("new_ai", "new_ai_v2", "legacy_ai", "rideside", "krestiva_character"):
             return False
@@ -2344,6 +2344,13 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         saved_at = datetime.now(ZoneInfo("Asia/Tokyo")).isoformat(timespec="seconds")
         try:
             with self._db_connect() as db:
+                if preserve_existing:
+                    existing = db.execute(
+                        "SELECT 1 FROM model_race_predictions WHERE race_date=? AND venue_code=? AND race_no=? AND model_key=?",
+                        (str(race_date), str(int(venue_code)), int(race_no), model_key)
+                    ).fetchone()
+                    if existing:
+                        return True
                 db.execute("""INSERT INTO model_race_predictions
                     (race_date,venue_code,race_no,model_key,heads_json,ranking_json,tickets_json,combined_odds,source_label,saved_at)
                     VALUES (?,?,?,?,?,?,?,?,?,?)
