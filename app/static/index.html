@@ -4658,10 +4658,23 @@ body #krestivaRaceHub{margin-bottom:14px!important}
      <div>開催日<strong id="krRaceInfoDate">—</strong></div><div>グレード<strong id="krRaceInfoGrade">—</strong></div>
      <div>開催状況<strong id="krRaceInfoWater">—</strong></div><div>締切情報<strong id="krRaceInfoWind">—</strong></div>
     </div>
-    <div class="kr-race-list-heading"><h4 id="krRaceListTitle">レース一覧</h4><strong>全12R</strong></div>
+    <div class="kr-race-list-heading"><h4 id="krRaceListTitle">レース選択</h4><strong>全12R</strong></div>
+    <div class="kr-race-number-grid" aria-label="レース番号を選択">
+     <button type="button" data-race-no="1" onclick="selectRaceAndLoad(1,'boats')">1R</button>
+     <button type="button" data-race-no="2" onclick="selectRaceAndLoad(2,'boats')">2R</button>
+     <button type="button" data-race-no="3" onclick="selectRaceAndLoad(3,'boats')">3R</button>
+     <button type="button" data-race-no="4" onclick="selectRaceAndLoad(4,'boats')">4R</button>
+     <button type="button" data-race-no="5" onclick="selectRaceAndLoad(5,'boats')">5R</button>
+     <button type="button" data-race-no="6" onclick="selectRaceAndLoad(6,'boats')">6R</button>
+     <button type="button" data-race-no="7" onclick="selectRaceAndLoad(7,'boats')">7R</button>
+     <button type="button" data-race-no="8" onclick="selectRaceAndLoad(8,'boats')">8R</button>
+     <button type="button" data-race-no="9" onclick="selectRaceAndLoad(9,'boats')">9R</button>
+     <button type="button" data-race-no="10" onclick="selectRaceAndLoad(10,'boats')">10R</button>
+     <button type="button" data-race-no="11" onclick="selectRaceAndLoad(11,'boats')">11R</button>
+     <button type="button" data-race-no="12" onclick="selectRaceAndLoad(12,'boats')">12R</button>
+    </div>
     <div class="kr-race-next-guide" id="krSelectedRaceQuickNav">
-<strong id="krSelectedRaceQuickNavTitle">選択中レースの確認メニュー</strong>
-<p>レースを選ぶと、そのレースの情報へすぐ移動できます。</p>
+<strong id="krSelectedRaceQuickNavTitle">レースメニュー</strong>
 <div class="kr-race-next-steps">
 <button type="button" onclick="selectRaceAndLoad(Number(document.getElementById('race').value||1),'boats')"><span>1</span>出走表</button>
 <button type="button" onclick="selectRaceAndLoad(Number(document.getElementById('race').value||1),'preview')"><span>2</span>直前情報</button>
@@ -4710,6 +4723,26 @@ body #krestivaRaceHub{margin-bottom:14px!important}
 .kr-race-detail-banner{min-height:68px;padding:13px;display:flex;align-items:center;justify-content:space-between;gap:10px;background:linear-gradient(100deg,#0c2946,#145084 70%,#071a2e)}
 .kr-race-detail-banner h3{font-size:20px!important;margin:0 0 5px!important;color:#fff}.kr-race-detail-banner span{font-size:11px;color:#cce5f8}.kr-race-banner-mark{font-weight:900;letter-spacing:.1em}
 .kr-race-detail-body{padding:12px}.kr-race-detail-body h4{font-size:14px!important;margin:0 0 8px!important;color:#dceeff}
+/* KRESTIVA iPhone race detail: compact card-based flow */
+.kr-race-number-grid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:7px;margin:10px 0 14px}
+.kr-race-number-grid button{min-width:0;min-height:48px;padding:7px 2px;border:1px solid #365a79;border-radius:10px;background:#142f49;color:#eaf4ff;font-size:14px;font-weight:900}
+.kr-race-number-grid button.active,.kr-race-number-grid button[aria-pressed="true"]{background:linear-gradient(135deg,#087ee9,#0753b8);border-color:#58c7ff;color:#fff}
+.kr-race-next-guide{margin:10px 0 12px!important;padding:12px!important;border:1px solid #315777!important;border-radius:13px!important;background:#0d243b!important}
+.kr-race-next-guide>strong{display:block;margin:0 0 10px;color:#fff;font-size:17px}
+.kr-race-next-steps{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:8px!important}
+.kr-race-next-steps button{display:flex!important;align-items:center!important;justify-content:center!important;gap:9px!important;min-height:58px!important;padding:9px!important;border:1px solid #168ec3!important;border-radius:11px!important;background:linear-gradient(135deg,#123c5b,#0d2b46)!important;color:#fff!important;font-size:15px!important;font-weight:900!important}
+.kr-race-next-steps button span{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:50%;background:#078de0;color:#fff;font-size:14px}
+.kr-race-detail-actions{margin:8px 0}
+@media(max-width:600px){
+ .kr-race-detail-body{padding:12px!important}
+ .kr-race-info-grid{gap:8px!important;margin-bottom:14px!important}
+ .kr-race-info-grid>div{min-height:78px;padding:11px!important;border:1px solid #315777;border-radius:11px!important;background:#102a43!important;font-size:12px!important}
+ .kr-race-info-grid strong{font-size:14px!important;line-height:1.35}
+ .kr-race-number-grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:7px}
+ .kr-race-number-grid button{min-height:50px;font-size:15px}
+ .kr-race-table-wrap{margin-top:10px}
+ .kr-race-table{min-width:560px}
+}
 .kr-race-info-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:14px}
 .kr-race-info-grid>div{padding:9px;background:#142d47;border-radius:7px;font-size:11px;color:#a9c2d9}.kr-race-info-grid strong{display:block;color:#fff;font-size:12px;margin-top:4px}
 .kr-race-list-heading{display:flex;justify-content:space-between;align-items:center}.kr-race-list-heading strong{font-size:11px;color:#b6cbe0}
@@ -5505,7 +5538,7 @@ function toggleCourseShadowScreenshotMode(){
   }catch(error){console.error('URL handoff bootstrap failed',error);}
 })();
 </script>
-<script src="/static/app-core.js?v=20261220-model-scroll-compact-v1"></script><script>
+<script src="/static/app-core.js?v=20261220-race-detail-redesign-v1"></script><script>
 (function(){
  let completedKey='';
  let activeKey='';
