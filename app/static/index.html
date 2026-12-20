@@ -5335,6 +5335,13 @@ body #krestivaRaceHub{margin-bottom:14px!important}
     </div>
   </div>
   
+  <section id="historicalModelBackfillCard" style="margin:14px 0;padding:14px;border:1px solid #2b6685;border-radius:14px;background:#102b43;color:#edf7ff">
+    <h3 style="margin:0 0 7px;color:#8ee7dc">🧪 過去4モデル予想の安全補完</h3>
+    <p style="margin:0 0 10px;color:#d0e0ef;font-size:13px;line-height:1.65">保存済み特徴データが全6艇分そろっている6レースだけを対象に、1レースずつ生成・保存・4モデル確認を行います。入力不足の30レースは自動的に対象外です。既存予想は上書きしません。</p>
+    <div id="historicalModelBackfillTargets" style="font-size:13px;line-height:1.8;margin:8px 0 12px">対象：場6・3R → 場9・3R → 場11・3R → 場13・2R → 場14・7R → 場23・7R</div>
+    <button type="button" id="historicalModelBackfillRun" style="width:100%;min-height:50px;border:0;border-radius:10px;background:#087c83;color:#fff;font-size:15px;font-weight:900">6レースを順番に補完・照合</button>
+    <pre id="historicalModelBackfillStatus" role="status" aria-live="polite" style="white-space:pre-wrap;overflow-wrap:anywhere;margin:10px 0 0;padding:11px;border-radius:10px;background:#071b2c;color:#dcecff;font-size:12px;line-height:1.7">未実行。ボタンを押すと最初の1レースから開始します。4モデルが確認できない場合はそこで停止します。</pre>
+  </section>
   <h2>AI予想・結果 自動検証</h2>
   <p class="muted">日付を指定すると、全国24場・最大288レース分の保存済みAI予想を対象に、公式結果アーカイブを自動取得して照合します。全期間の集計とは分けて表示します。予想が事前保存されていないレースは的中率の対象外です。</p>
   <div style="display:grid;grid-template-columns:1fr;gap:8px;margin:10px 0">
@@ -5540,7 +5547,7 @@ function toggleCourseShadowScreenshotMode(){
   }catch(error){console.error('URL handoff bootstrap failed',error);}
 })();
 </script>
-<script src="/static/app-core.js?v=20261221-boaters-real-tab-open-v143"></script><script>
+<script src="/static/app-core.js?v=20261221-safe-historical-backfill-v144"></script><script>
 (function(){
  let completedKey='';
  let activeKey='';
@@ -10633,4 +10640,49 @@ body .wrap .racer-compare-name .racer-grade-badge{
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',boot,{once:true});else boot();
  window.addEventListener('pageshow',()=>setTimeout(boot,100));
 })();
+
+  // Historical saved-feature backfill: explicitly limited to the six verified complete snapshots.
+  (function(){
+   const button=document.getElementById('historicalModelBackfillRun');
+   const status=document.getElementById('historicalModelBackfillStatus');
+   if(!button||!status)return;
+   const targets=[['6',3],['9',3],['11',3],['13',2],['14',7],['23',7]];
+   const required=['new_ai_v2','legacy_ai','rideside','krestiva_character'];
+   const date='20261220';
+   const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+   async function readJson(response){
+    const body=await response.json().catch(()=>({}));
+    if(!response.ok)throw new Error(body.detail||('HTTP '+response.status));
+    return body;
+   }
+   button.addEventListener('click',async()=>{
+    if(button.disabled)return;
+    if(!window.confirm('2026年12月20日の補完候補6レースを順番に処理します。各レースで4モデル保存を確認できない場合は停止します。開始しますか？'))return;
+    button.disabled=true;button.textContent='補完・照合中…';
+    const lines=[];
+    try{
+     for(let i=0;i<targets.length;i++){
+      const [venue,race]=targets[i],label='場'+venue+' '+race+'R';
+      status.textContent=lines.concat([ (i+1)+'/6 '+label+'：生成開始…']).join('\n');
+      const post=await fetch('/api/verification/model-race/generate/'+date+'/'+venue+'/'+race,{method:'POST',cache:'no-store',headers:{Accept:'application/json'}});
+      const result=await readJson(post);
+      const check=await fetch('/api/verification/model-race/'+date+'/'+venue+'/'+race,{cache:'no-store',headers:{Accept:'application/json'}});
+      const saved=await readJson(check);
+      const models=saved.models||{};
+      const present=required.filter(key=>!!models[key]);
+      if(present.length!==4){
+       throw new Error(label+'：4モデル確認 '+present.length+'/4。安全のためここで停止しました。');
+      }
+      lines.push('✓ '+label+'：4モデル保存確認済み'+(result.already_saved?'（既存保存）':''));
+      status.textContent=lines.join('\n')+'\n'+(i<targets.length-1?'次のレースへ進みます…':'全6レースの照合が完了しました。');
+      await wait(350);
+     }
+     status.textContent=lines.join('\n')+'\n\n完了：6レースすべてで4モデルを確認しました。成績分析を更新してください。';
+     button.textContent='補完・照合 完了';
+    }catch(error){
+     status.textContent=lines.join('\n')+(lines.length?'\n':'')+'停止：'+(error.message||String(error))+'\n成功済みレースは保持されています。未確認のレースは続行していません。';
+     button.disabled=false;button.textContent='未完了分を再確認して実行';
+    }
+   });
+  })();
 </script>
