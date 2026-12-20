@@ -10408,9 +10408,22 @@ body .wrap .head-evidence .result-audit summary{
    const max=heads[0]?.[1]||0;
    const verdict=max===4?'4モデル一致：有力候補':max===3?'3モデル一致：候補として検討':max===2?'意見が分かれています：慎重判断':'頭候補が分散：基本は見送り';
    const commonTickets=[...ticketCounts.entries()].filter(x=>x[1]>=2).sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0]));
-   const fmt=heads.length?heads.map(([boat,count])=>boat+'号艇 '+count+'/4').join('・'):'頭候補データなし';
-   const overlap=commonTickets.length?commonTickets.slice(0,12).map(([ticket,count])=>ticket+' ('+count+'/4)').join('、'):'複数モデルで重なる買い目なし';
-   status.innerHTML='<strong style="display:block;color:#fff;font-size:16px;margin-bottom:6px">'+esc(verdict)+'</strong><div class="kr-consensus-grid"><div class="kr-consensus-item">頭候補の一致<strong>'+esc(fmt)+'</strong></div><div class="kr-consensus-item">複数モデルの共通買い目<strong>'+commonTickets.length+'点</strong></div></div><div>重複買い目：'+esc(overlap)+'</div><div style="margin-top:7px">比較対象：'+MODELS.map(x=>esc(x.label)).join('・')+'（4モデル保存済み）</div>';
+   const headRows=heads.length?heads.map(([boat,count])=>{
+    const members=saved.filter(({record})=>(record.heads||[]).map(String).includes(String(boat))).map(x=>x.model.label);
+    const pct=Math.round(count/4*100),tone=count===4?'#18a66a':count===3?'#1689df':count===2?'#d99a28':'#71849a';
+    const mark=count===4?'全モデル一致':count===3?'高い一致':count===2?'半数一致':'単独候補';
+    return '<div class="kr-head-consensus-row" style="display:grid;grid-template-columns:62px 1fr auto;align-items:center;gap:9px;padding:10px 11px;margin:7px 0;border:1px solid '+tone+'66;border-radius:12px;background:'+tone+'12">'
+     +'<strong style="font-size:17px;color:#fff">'+boat+'号艇</strong>'
+     +'<div><div style="height:9px;border-radius:99px;background:#243b54;overflow:hidden"><div style="height:100%;width:'+pct+'%;background:'+tone+';border-radius:99px"></div></div><small style="display:block;margin-top:5px;color:#d7e5f5;line-height:1.45">'+members.map(esc).join('・')+'</small></div>'
+     +'<strong style="color:'+tone+';white-space:nowrap">'+count+'/4<br><small>'+mark+'</small></strong></div>';
+   }).join(''):'<p>頭候補データなし</p>';
+   const overlap=commonTickets.length?commonTickets.slice(0,12).map(([ticket,count])=>'<span style="display:inline-block;margin:3px;padding:6px 9px;border-radius:8px;background:#193b5b;border:1px solid #456988;color:#fff;font-weight:700">'+esc(ticket)+' <small>'+count+'/4</small></span>').join(''):'複数モデルで重なる買い目なし';
+   status.innerHTML='<strong style="display:block;color:#fff;font-size:16px;margin-bottom:10px">'+esc(verdict)+'</strong>'
+    +'<div class="kr-consensus-grid"><div class="kr-consensus-item">頭候補の一致<strong>'+heads.length+'艇を比較</strong></div><div class="kr-consensus-item">共通買い目<strong>'+commonTickets.length+'点</strong></div></div>'
+    +'<div style="margin:12px 0 6px;font-weight:800;color:#fff">頭候補ごとの一致度（4モデル中）</div>'
+    +'<div style="font-size:12px;color:#b9cde0;margin-bottom:8px">数字が大きいほど多くのAIが1着候補に選んでいます。</div>'+headRows
+    +'<div style="margin-top:14px;font-weight:800;color:#fff">複数モデルで一致した買い目</div><div style="margin-top:6px;line-height:1.8">'+overlap+'</div>'
+    +'<div style="margin-top:10px;font-size:12px;color:#b9cde0">比較対象：'+MODELS.map(x=>esc(x.label)).join('・')+'（4モデル保存済み）</div>';
   }catch(error){status.textContent='比較できませんでした：'+error.message;}
   finally{button.disabled=false;button.textContent='4モデルを再比較する';}
  }
