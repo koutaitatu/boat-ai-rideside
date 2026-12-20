@@ -3180,21 +3180,22 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
 
             # Independent three-model comparison: only races with all three
             # saved model rankings and a confirmed result enter the common sample.
-            model_rows = db.execute("""
-                SELECT e.race_date, e.venue_code, e.race_no, e.actual_order_json,
-                       n.ranking_json, l.ranking_json, s.ranking_json
-                FROM race_evaluations e
-                JOIN model_race_predictions n
-                  ON n.race_date=e.race_date AND n.venue_code=e.venue_code AND n.race_no=e.race_no
-                 AND n.model_key='new_ai'
-                JOIN model_race_predictions l
-                  ON l.race_date=e.race_date AND l.venue_code=e.venue_code AND l.race_no=e.race_no
-                 AND l.model_key='legacy_ai'
-                JOIN model_race_predictions s
-                  ON s.race_date=e.race_date AND s.venue_code=e.venue_code AND s.race_no=e.race_no
-                 AND s.model_key='rideside'
-                ORDER BY e.race_date,e.venue_code,e.race_no
-            """).fetchall()
+            with self._db_connect() as comparison_db:
+                model_rows = comparison_db.execute("""
+                    SELECT e.race_date, e.venue_code, e.race_no, e.actual_order_json,
+                           n.ranking_json, l.ranking_json, s.ranking_json
+                    FROM race_evaluations e
+                    JOIN model_race_predictions n
+                      ON n.race_date=e.race_date AND n.venue_code=e.venue_code AND n.race_no=e.race_no
+                     AND n.model_key='new_ai'
+                    JOIN model_race_predictions l
+                      ON l.race_date=e.race_date AND l.venue_code=e.venue_code AND l.race_no=e.race_no
+                     AND l.model_key='legacy_ai'
+                    JOIN model_race_predictions s
+                      ON s.race_date=e.race_date AND s.venue_code=e.venue_code AND s.race_no=e.race_no
+                     AND s.model_key='rideside'
+                    ORDER BY e.race_date,e.venue_code,e.race_no
+                """).fetchall()
             model_stats = {
                 key: {"head_hits": 0, "head_hit_rate": None, "winner_in_top3": 0,
                       "winner_in_top3_rate": None, "exact_top3_order": 0,
