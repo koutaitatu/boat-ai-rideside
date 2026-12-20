@@ -6370,6 +6370,66 @@ def model_race_comparison(date: str | None = Query(default=None, pattern=r"^\d{8
         print("MODEL_STORAGE_DIAGNOSTIC " + __import__("json").dumps(diagnostic, ensure_ascii=False))
     return provider.get_model_race_comparison(date,limit)
 
+@app.post("/api/verification/model-race/generate/{race_date}/{venue}/{race_no}")
+async def generate_new_ai_model_race_prediction(race_date: str, venue: str, race_no: int):
+    """Explicitly generate and independently save the course-history model when evidence is complete."""
+    if not re.fullmatch(r"\\d{8}", str(race_date or "")):
+        raise HTTPException(status_code=422, detail="日付はYYYYMMDD形式で指定してください。")
+    if not str(venue).isdigit() or int(venue) not in range(1, 25) or race_no not in range(1, 13):
+        raise HTTPException(status_code=422, detail="競艇場またはレース番号が正しくありません。")
+    if not getattr(provider, "_db_available", False):
+        raise HTTPException(status_code=503, detail="データベースを利用できません。")
+    try:
+        with provider._db_connect() as db:
+            existing = db.execute(
+                "SELECT model_key FROM model_race_predictions WHERE race_date=? AND venue_code=? AND race_no=? AND model_key='new_ai'",
+                (race_date, str(int(venue)), int(race_no))
+            ).fetchone()
+        if existing:
+            return {"saved": True, "already_saved": True, "model_key": "new_ai"}
+        bundle = await provider.get_race_bundle(str(int(venue)), race_no, race_date=race_date, force_refresh=True)
+        raw_race = (bundle or {}).get("race") if isinstance(bundle, dict) else None
+        if not isinstance(raw_race, dict):
+            raise HTTPException(status_code=409, detail="出走表を取得できません。")
+        raw_race["race_date"] = race_date
+        race = Race.model_validate(raw_race)
+        preview = (bundle or {}).get("preview") or {}
+        if not preview.get("available"):
+            raise HTTPException(status_code=409, detail="展示・ST情報がまだ公開されていません。")
+        await _ensure_official_course_history(race)
+        if not _course_history_evidence_complete(race):
+            raise HTTPException(status_code=409, detail="6艇分の公式コース履歴データがそろっていません。")
+        base_ranking = rank_boats(race.boats)
+        if not base_ranking or len(base_ranking) != 6:
+            raise HTTPException(status_code=409, detail="6艇分の順位を計算できません。")
+        _, escape_event = await asyncio.to_thread(_boaters_escape_snapshot_for_race, race)
+        ranking, _ = _apply_boaters_escape_adjustment(base_ranking, escape_event)
+        experimental_ranking = sorted(
+            [dict(row) for row in ranking],
+            key=lambda row: (-float(row.get("experimental_score") or 0), int(row["boat"]))
+        )
+        _attach_course_history_provenance(race, experimental_ranking)
+        heads = [int(row["boat"]) for row in experimental_ranking[:2]]
+        tickets = candidate_tickets(heads)
+        saved = await asyncio.to_thread(
+            provider.save_model_race_prediction, race_date, str(int(venue)), race_no,
+            "new_ai", heads, experimental_ranking, tickets, None,
+            "manual_course_history_shadow_full_evidence"
+        )
+        if not saved:
+            raise HTTPException(status_code=503, detail="新AI予想の独立保存に失敗しました。")
+        logger.info("NEW_AI_ON_DEMAND_SAVED date=%s venue=%s race=%s tickets=%s",
+                    race_date, venue, race_no, len(tickets))
+        return {"saved": True, "already_saved": False, "model_key": "new_ai",
+                "race_date": race_date, "venue_code": str(int(venue)),
+                "race_no": race_no, "heads": heads, "ticket_count": len(tickets)}
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logger.exception("NEW_AI_ON_DEMAND_GENERATION_FAILED")
+        raise HTTPException(status_code=500, detail="新AI予想の生成に失敗しました：" + type(exc).__name__)
+
+
 @app.get("/api/verification/model-race/{race_date}/{venue}/{race_no}")
 async def get_model_race_predictions(race_date: str, venue: str, race_no: int):
     """Read-only per-race independent model forecasts for the UI."""
