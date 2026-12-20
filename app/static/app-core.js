@@ -4224,7 +4224,7 @@ async function loadMeetingResultsForCurrentRace(boats){
   // Refresh the bounded seven-day archive in the background so the race screen stays usable.
   window.setTimeout(async()=>{
    for(let attempt=0;attempt<24;attempt++){
-    await new Promise(resolve=>window.setTimeout(resolve,2500));
+    await new Promise(resolve=>window.setTimeout(resolve,4000));
     let latest=null;
     try{latest=await readHistory();}catch(_){}
     if(latest?.available){
@@ -4234,13 +4234,6 @@ async function loadMeetingResultsForCurrentRace(boats){
      if(stillSelected)renderRacerPhotoGrid(boats,latest);
      return;
     }
-    try{
-     const statusResponse=await fetch('/api/history/official-k/status',{cache:'no-store'});
-     if(statusResponse.ok){
-      const status=await statusResponse.json();
-      if(!status.running&&attempt>=2)break;
-     }
-    }catch(_){}
    }
    const stillSelected=String(document.getElementById('venue')?.value)===String(venue)
     &&Number(document.getElementById('race')?.value)===raceNo
