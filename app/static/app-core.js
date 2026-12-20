@@ -7374,6 +7374,21 @@ async function loadCourseShadowComparison(){
  } 
 }
 
+
+function renderFundBacktestCumulativeChart(items){
+ const panel=document.getElementById('fundBtChartPanel'),host=document.getElementById('fundBtCumulativeChart'),summary=document.getElementById('fundBtChartSummary');
+ if(!panel||!host||!summary)return;
+ const rows=(Array.isArray(items)?items:[]).filter(x=>Number.isFinite(Number(x.flat_profit))).slice().sort((a,b)=>String(a.date||'').localeCompare(String(b.date||''))||Number(a.venue||0)-Number(b.venue||0)||Number(a.race_no||0)-Number(b.race_no||0));
+ if(!rows.length){panel.style.display='none';return;}
+ let flat=0,be=0;const pts=rows.map((r,i)=>{flat+=Number(r.flat_profit||0);if(r.break_even_feasible&&r.break_even_profit!=null)be+=Number(r.break_even_profit||0);return {i,flat,be};});
+ const vals=pts.flatMap(p=>[p.flat,p.be]).concat([0]);let min=Math.min(...vals),max=Math.max(...vals);if(min===max){min-=1000;max+=1000;}const pad=(max-min)*.12;min-=pad;max+=pad;
+ const W=760,H=320,L=70,R=18,T=20,B=38,iw=W-L-R,ih=H-T-B,x=i=>L+(pts.length<=1?iw/2:i/(pts.length-1)*iw),y=v=>T+(max-v)/(max-min)*ih;
+ const path=k=>pts.map((p,i)=>(i?'L':'M')+x(i).toFixed(1)+','+y(p[k]).toFixed(1)).join(' ');
+ const grid=Array.from({length:6},(_,i)=>min+(max-min)*i/5).map(v=>'<line x1="'+L+'" y1="'+y(v)+'" x2="'+(W-R)+'" y2="'+y(v)+'" stroke="#29445e" stroke-dasharray="4 5"/><text x="'+(L-8)+'" y="'+(y(v)+4)+'" fill="#a9bfd4" font-size="11" text-anchor="end">'+Math.round(v).toLocaleString('ja-JP')+'</text>').join('');
+ const labels='<text x="'+L+'" y="'+(H-10)+'" fill="#a9bfd4" font-size="11">'+(rows[0].date||'')+'</text><text x="'+(W-R)+'" y="'+(H-10)+'" fill="#a9bfd4" font-size="11" text-anchor="end">'+(rows[rows.length-1].date||'')+'</text>';
+ host.innerHTML='<svg viewBox="0 0 '+W+' '+H+'" style="display:block;width:100%;height:auto" xmlns="http://www.w3.org/2000/svg"><rect width="'+W+'" height="'+H+'" fill="#0b1e32"/>'+grid+'<line x1="'+L+'" y1="'+y(0)+'" x2="'+(W-R)+'" y2="'+y(0)+'" stroke="#f4f7fb" stroke-width="1.6"/><path d="'+path('flat')+'" fill="none" stroke="#ff5b62" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/><path d="'+path('be')+'" fill="none" stroke="#42d7b0" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>'+labels+'</svg>';
+ const yen=n=>Math.round(n).toLocaleString('ja-JP')+'円',last=pts[pts.length-1];summary.textContent='対象 '+rows.length+'レース｜均等配分 累積 '+yen(last.flat)+'｜トリガミ回避配分 累積 '+yen(last.be)+'（配分成立レースのみ。成立しないレースは投資0円として線を維持）';panel.style.display='block';
+}
 async function runFundAllocationBacktest(){
  const start=document.getElementById('fundBtStart')?.value||'';
  const end=document.getElementById('fundBtEnd')?.value||'';
@@ -7473,6 +7488,7 @@ async function runFundAllocationBacktest(){
    data.note||'保存オッズを使った参考試算です。実際の確定払戻・将来の利益を保証しません。'
   ];
   out.textContent=lines.join('\n');
+   renderFundBacktestCumulativeChart(data.items||[]);
  }catch(error){out.textContent='検証エラー：'+(error?.message||String(error));}
  finally{
   clearInterval(btProgressTimer);
