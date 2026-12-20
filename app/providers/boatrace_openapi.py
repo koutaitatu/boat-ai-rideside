@@ -2345,7 +2345,9 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                         if order and isinstance(order[0],list):
                             order=[x[0] for x in order]
                         order=[int(x) for x in order if str(x).isdigit()]
-                        if not order:
+                        # Count only a fully confirmed six-boat finish order.
+                        # Partial result payloads must not inflate model accuracy.
+                        if len(order) != 6 or set(order) != set(range(1, 7)):
                             stat["evaluated"]-=1
                             continue
                         stat["head_hits"]+=int(bool(heads) and int(order[0])==int(heads[0]))
