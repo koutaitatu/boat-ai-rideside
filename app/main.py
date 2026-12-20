@@ -1506,7 +1506,8 @@ async def stop_preview_monitor_worker():
 
 
 # Short-lived in-memory bridge for odds copied from the user's real Safari session.
-# The server-side BOATERS HTML fetch is attempted independently; Safari import remains the fallback.
+# User-requested mode: Userscript is the only live odds source; the cloud worker cannot
+# reuse Safari cookies and must not generate misleading failed-capture noise.
 
 safari_odds_cache: dict[tuple[str, int, int], dict] = {}
 safari_odds_persistence_status: dict[tuple[str, int, int], dict] = {}
@@ -1899,30 +1900,33 @@ async def _background_odds_worker():
 
 @app.get("/api/odds/worker-status")
 def get_odds_worker_status():
-    """Expose server-side T-10/T-5 odds worker health without triggering upstream requests."""
+    """Expose the selected Userscript-only odds ingestion policy."""
     task = odds_watch_task
     return {
         **_odds_worker_status,
-        "running": bool(task is not None and not task.done() and _odds_worker_status.get("running")),
-        "task_done": bool(task is not None and task.done()),
+        "running": False,
+        "task_done": True,
         "watchlist_count": len(odds_watchlist),
         "server_time": datetime.now(ZoneInfo("Asia/Tokyo")).isoformat(timespec="seconds"),
-        "capture_targets_minutes": [10, 5],
-        "apify_auto_enabled": _APIFY_AUTO_ENABLED,
-        "automatic_source_policy": "公式/公開ミラーのみ（BOATERSクラウド直アクセス停止・Apify自動取得停止中）" if not _APIFY_AUTO_ENABLED else "公式/公開ミラーのみ（BOATERSクラウド直アクセス停止・Apify有効）",
+        "capture_targets_minutes": [],
+        "apify_auto_enabled": False,
+        "automatic_source_policy": "Userscript Safari連携のみ。クラウド側の締切前オッズ取得は停止中。Safari受信後のDB保存はサーバー側で継続します。",
+        "disabled_reason": "クラウド環境ではSafariセッションを利用できないため、Userscript受信を唯一のライブ取得経路にしています。",
     }
 
 
 @app.on_event("startup")
 async def start_background_odds_worker():
     global odds_watch_task
-    today = datetime.now(ZoneInfo("Asia/Tokyo")).strftime("%Y%m%d")
-    saved_watches = await asyncio.to_thread(provider.load_odds_watches, today)
-    for saved in saved_watches:
-        key = (today, saved["venue"], saved["race_no"])
-        odds_watchlist[key] = {k: saved[k] for k in ("heads", "created_at", "last_success", "last_error")}
-    if odds_watch_task is None or odds_watch_task.done():
-        odds_watch_task = asyncio.create_task(_background_odds_worker())
+    # Do not start a cloud odds scraper: it cannot share the user's Safari session.
+    # Safari Userscript POSTs still enqueue server-side persistence independently.
+    odds_watch_task = None
+    _odds_worker_status.update({
+        "running": False,
+        "last_error": None,
+        "current_race": None,
+        "next_sleep_seconds": None,
+    })
 
 
 @app.on_event("shutdown")
