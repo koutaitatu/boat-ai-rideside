@@ -4135,6 +4135,34 @@ html body .wrap .start-line-visual .boat-water-motion>div>span:first-child{
  #oddsBoard .odds-board-row .odds-add{font-size:11px!important}
 }
 </style>
+<style id="krestiva-ai-reference-rank-contrast-v1">
+/* AI reference ranking cards are rendered inside #result, not predictionResultSection. */
+#result .result-detail .ticket-list{display:grid!important;grid-template-columns:minmax(0,1fr)!important;gap:9px!important;width:100%!important}
+#result .result-detail .ticket-list .ticket-item{
+ display:flex!important;justify-content:space-between!important;align-items:center!important;
+ gap:12px!important;width:100%!important;min-width:0!important;box-sizing:border-box!important;
+ padding:13px 14px!important;margin:0!important;min-height:54px!important;
+ background:#1b3854!important;background-image:none!important;
+ border:1px solid #547695!important;border-radius:12px!important;
+ color:#f4f8ff!important;-webkit-text-fill-color:#f4f8ff!important;
+ opacity:1!important;box-shadow:0 2px 6px rgba(0,0,0,.18)!important
+}
+#result .result-detail .ticket-list .ticket-item strong,
+#result .result-detail .ticket-list .ticket-item span{
+ display:block!important;min-width:0!important;background:transparent!important;
+ color:#f4f8ff!important;-webkit-text-fill-color:#f4f8ff!important;
+ opacity:1!important;text-shadow:none!important;font-size:15px!important;
+ font-weight:900!important;line-height:1.45!important;overflow-wrap:anywhere!important
+}
+#result .result-detail .ticket-list .ticket-item span{text-align:right!important;flex:0 0 auto!important;color:#9fe5ff!important;-webkit-text-fill-color:#9fe5ff!important}
+#result .result-detail>summary{color:#9fe5ff!important;-webkit-text-fill-color:#9fe5ff!important;font-weight:900!important;opacity:1!important}
+#result .result-detail>p.muted{color:#e2edf9!important;-webkit-text-fill-color:#e2edf9!important;opacity:1!important}
+@media(max-width:600px){
+ #result .result-detail .ticket-list .ticket-item{padding:12px!important;min-height:50px!important;gap:8px!important}
+ #result .result-detail .ticket-list .ticket-item strong,
+ #result .result-detail .ticket-list .ticket-item span{font-size:14px!important}
+}
+</style>
 </head>
 <body>
 <div id="krestivaSearchLauncher" style="position:fixed!important;left:0!important;top:78vh!important;z-index:2147483647!important;display:flex!important;align-items:flex-start!important;gap:0!important;transform:translateY(-50%)!important">
@@ -5372,7 +5400,7 @@ function toggleCourseShadowScreenshotMode(){
   }catch(error){console.error('URL handoff bootstrap failed',error);}
 })();
 </script>
-<script src="/static/app-core.js?v=100"></script><script>
+<script src="/static/app-core.js?v=101"></script><script>
 (function(){
  let completedKey='';
  let activeKey='';
