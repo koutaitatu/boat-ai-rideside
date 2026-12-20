@@ -2399,31 +2399,31 @@ body .wrap .settings-note{
 
 
 /* Analysis panel: keep headings, KPI labels and decorative marks high-contrast on mobile */
-section[data-panel="analysis"] .dashboard-head h2,
-section[data-panel="analysis"] > h3,
-section[data-panel="analysis"] .analysis-chart-card h3,
-section[data-panel="analysis"] .analysis-chart-card h4{
+section[data-panel=analysis] .dashboard-head h2,
+section[data-panel=analysis] > h3,
+section[data-panel=analysis] .analysis-chart-card h3,
+section[data-panel=analysis] .analysis-chart-card h4{
   color:#f8fafc!important;
   -webkit-text-fill-color:#f8fafc!important;
   opacity:1!important;
 }
-section[data-panel="analysis"] .dashboard-kpi{
+section[data-panel=analysis] .dashboard-kpi{
   background:#f8fbff!important;
   border:1px solid #b8c9df!important;
   color:#172033!important;
   box-shadow:0 2px 8px rgba(0,0,0,.12);
 }
-section[data-panel="analysis"] .dashboard-kpi small{
+section[data-panel=analysis] .dashboard-kpi small{
   color:#334155!important;-webkit-text-fill-color:#334155!important;opacity:1!important;
 }
-section[data-panel="analysis"] .dashboard-kpi strong{
+section[data-panel=analysis] .dashboard-kpi strong{
   color:#102a56!important;-webkit-text-fill-color:#102a56!important;opacity:1!important;
 }
-section[data-panel="analysis"] .dashboard-kpi:before{
+section[data-panel=analysis] .dashboard-kpi:before{
   color:#175cd3!important;-webkit-text-fill-color:#175cd3!important;opacity:1!important;font-weight:900;
 }
-section[data-panel="analysis"] .dashboard-head .muted,
-section[data-panel="analysis"] .analysis-chart-card .muted{
+section[data-panel=analysis] .dashboard-head .muted,
+section[data-panel=analysis] .analysis-chart-card .muted{
   color:#cbd5e1!important;-webkit-text-fill-color:#cbd5e1!important;opacity:1!important;
 }
 
@@ -4221,15 +4221,15 @@ html body .wrap .start-line-visual .boat-water-motion>div>span:first-child{
 /* Screenshot mode for iPhone: remove navigation clutter and tighten the analysis view */
 body.analysis-shot-mode{padding:8px!important}
 body.analysis-shot-mode .krx-topnav{display:none!important}
-body.analysis-shot-mode section[data-panel="analysis"]{margin:6px 0!important;padding:10px!important}
-body.analysis-shot-mode section[data-panel="analysis"]>.dashboard-hero{padding:12px!important;margin-bottom:8px!important}
-body.analysis-shot-mode section[data-panel="analysis"] .dashboard-kpis{gap:6px!important;margin:8px 0!important}
-body.analysis-shot-mode section[data-panel="analysis"] .dashboard-kpi{padding:9px!important;min-height:70px!important}
-body.analysis-shot-mode section[data-panel="analysis"] .dashboard-kpi strong{font-size:21px!important}
-body.analysis-shot-mode section[data-panel="analysis"] .analysis-fold{margin:7px 0!important}
-body.analysis-shot-mode section[data-panel="analysis"] .analysis-fold>summary{min-height:42px!important;padding:9px 11px!important}
-body.analysis-shot-mode section[data-panel="analysis"] .analysis-fold[open]{break-inside:avoid}
-@media(max-width:560px){body.analysis-shot-mode{font-size:14px}body.analysis-shot-mode section[data-panel="analysis"] .dashboard-kpi small{font-size:11px!important}}
+body.analysis-shot-mode section[data-panel=analysis]{margin:6px 0!important;padding:10px!important}
+body.analysis-shot-mode section[data-panel=analysis]>.dashboard-hero{padding:12px!important;margin-bottom:8px!important}
+body.analysis-shot-mode section[data-panel=analysis] .dashboard-kpis{gap:6px!important;margin:8px 0!important}
+body.analysis-shot-mode section[data-panel=analysis] .dashboard-kpi{padding:9px!important;min-height:70px!important}
+body.analysis-shot-mode section[data-panel=analysis] .dashboard-kpi strong{font-size:21px!important}
+body.analysis-shot-mode section[data-panel=analysis] .analysis-fold{margin:7px 0!important}
+body.analysis-shot-mode section[data-panel=analysis] .analysis-fold>summary{min-height:42px!important;padding:9px 11px!important}
+body.analysis-shot-mode section[data-panel=analysis] .analysis-fold[open]{break-inside:avoid}
+@media(max-width:560px){body.analysis-shot-mode{font-size:14px}body.analysis-shot-mode section[data-panel=analysis] .dashboard-kpi small{font-size:11px!important}}
 </style></head>
 <body>
 <div id="krestivaSearchLauncher" style="position:fixed!important;left:0!important;top:78vh!important;z-index:2147483647!important;display:flex!important;align-items:flex-start!important;gap:0!important;transform:translateY(-50%)!important">
@@ -4953,7 +4953,7 @@ body #krestivaRaceHub{margin-bottom:14px!important}
  </div>
  <div class="dashboard-status"><strong>現地購入前の確認</strong><p style="margin:6px 0 0">締切直前に公式の出走表・展示・オッズを再確認してください。本場モードの表示だけで購入を確定せず、買い目と金額をマークシートへ転記する前に必ず照合してください。</p></div>
 </section>
-<section class="card" data-panel="analysis" hidden><div class="dashboard-hero"><h2>KRESTIVA AI 分析</h2><p>保存済み予想と結果照合データから、AIの成績を数字で確認します。</p><button type="button" id="analysisShotToggle" onclick="document.body.classList.toggle('analysis-shot-mode');document.body.classList.remove('analysis-shot-focus');document.querySelectorAll('section[data-panel="analysis"] .analysis-shot-active').forEach(e=>e.classList.remove('analysis-shot-active'));this.textContent=document.body.classList.contains('analysis-shot-mode')?'スクショ表示を終了':'📸 スクショ用に整える';" style="margin-top:10px;background:#1767c5;color:#fff;border:1px solid #75b7ff;min-height:42px">📸 スクショ用に整える</button><div id="analysisQuickNav" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin-top:10px">
+<section class="card" data-panel=analysis hidden><div class="dashboard-hero"><h2>KRESTIVA AI 分析</h2><p>保存済み予想と結果照合データから、AIの成績を数字で確認します。</p><button type="button" id="analysisShotToggle" onclick="document.body.classList.toggle('analysis-shot-mode');document.body.classList.remove('analysis-shot-focus');document.querySelectorAll('section[data-panel=analysis] .analysis-shot-active').forEach(e=>e.classList.remove('analysis-shot-active'));this.textContent=document.body.classList.contains('analysis-shot-mode')?'スクショ表示を終了':'📸 スクショ用に整える';" style="margin-top:10px;background:#1767c5;color:#fff;border:1px solid #75b7ff;min-height:42px">📸 スクショ用に整える</button><div id="analysisQuickNav" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin-top:10px">
 <button type="button" onclick="analysisShowSection('overview')" style="min-height:42px;background:#294968;color:#fff;border:1px solid #6a8eae;border-radius:9px;font-weight:800">① 全体成績</button>
 <button type="button" onclick="analysisShowSection('duel')" style="min-height:42px;background:#294968;color:#fff;border:1px solid #6a8eae;border-radius:9px;font-weight:800">② AIモデル比較</button>
 <button type="button" onclick="analysisShowSection('allocation')" style="min-height:42px;background:#294968;color:#fff;border:1px solid #6a8eae;border-radius:9px;font-weight:800">③ 資金配分・回収率</button>
@@ -5014,7 +5014,7 @@ body #krestivaRaceHub{margin-bottom:14px!important}
 <h3>成績の内訳</h3><pre id="aiAnalysisDetails" style="white-space:pre-wrap;overflow-wrap:anywhere;background:#f8fafc!important;color:#172033!important;opacity:1!important;-webkit-text-fill-color:#172033!important;border:1px solid #cbd5e1;border-radius:12px;line-height:1.7;padding:14px;font-size:14px;font-weight:600;max-height: min(65vh,560px);overflow:auto;box-shadow:0 1px 3px rgba(15,23,42,.08)">「成績を更新」を押すと、保存済みデータを集計します。</pre><p class="muted">注意：これは保存済み予想の検証成績です。実購入の回収率・収支とは別です。少数レースの成績は参考値として確認してください。</p><button type="button" class="secondary" onclick="switchMainTab(&quot;audit&quot;)">詳細検証・AI比較へ</button>
 </details><script>
 function analysisShowSection(key){
- const root=document.querySelector('section[data-panel="analysis"]');if(!root)return;
+ const root=document.querySelector('section[data-panel=analysis]');if(!root)return;
  const map={overview:'analysisOverview',duel:'analysisDuel',allocation:'analysisAllocation',actual:'analysisActual',details:'analysisDetails'};
  document.body.classList.add('analysis-shot-mode','analysis-shot-focus');
  const target=document.getElementById(map[key]);if(!target)return;
@@ -5026,12 +5026,12 @@ function analysisShowSection(key){
 }
 </script>
 <style>
-body.analysis-shot-focus section[data-panel="analysis"]>:not(.dashboard-hero):not(.analysis-shot-active){display:none!important}
-body.analysis-shot-focus section[data-panel="analysis"]>.analysis-shot-active{display:block!important}
-body.analysis-shot-focus section[data-panel="analysis"]>#analysisOverviewKpis{display:none!important}body.analysis-shot-focus section[data-panel="analysis"]>#analysisOverviewKpis.analysis-shot-active{display:grid!important}
-body.analysis-shot-focus section[data-panel="analysis"]>.analysis-shot-active details{display:block}
+body.analysis-shot-focus section[data-panel=analysis]>:not(.dashboard-hero):not(.analysis-shot-active){display:none!important}
+body.analysis-shot-focus section[data-panel=analysis]>.analysis-shot-active{display:block!important}
+body.analysis-shot-focus section[data-panel=analysis]>#analysisOverviewKpis{display:none!important}body.analysis-shot-focus section[data-panel=analysis]>#analysisOverviewKpis.analysis-shot-active{display:grid!important}
+body.analysis-shot-focus section[data-panel=analysis]>.analysis-shot-active details{display:block}
 body.analysis-shot-mode #analysisQuickNav{display:none!important}
-body.analysis-shot-mode section[data-panel="analysis"] .dashboard-hero p{display:none}
+body.analysis-shot-mode section[data-panel=analysis] .dashboard-hero p{display:none}
 @media(max-width:560px){#analysisQuickNav{grid-template-columns:repeat(2,minmax(0,1fr))}}
 </style>
 </section>
@@ -5576,7 +5576,7 @@ function toggleCourseShadowScreenshotMode(){
   }catch(error){console.error('URL handoff bootstrap failed',error);}
 })();
 </script>
-<script src="/static/app-core.js?v=20261221-analysis-organize-v147"></script><script>
+<script src="/static/app-core.js?v=20261221-analysis-htmlfix-v148"></script><script>
 (function(){
  let completedKey='';
  let activeKey='';
