@@ -6527,17 +6527,17 @@ async def generate_new_ai_model_race_prediction(race_date: str, venue: str, race
         character_heads = [int(row["boat"]) for row in character_ranking[:2]]
         saved = await asyncio.to_thread(provider.save_model_race_prediction, race_date, str(int(venue)), race_no, "new_ai_v2", new_heads, new_ranking, candidate_tickets(new_heads), None, "manual_independent_new_ai_v2")
         character_saved = await asyncio.to_thread(provider.save_model_race_prediction, race_date, str(int(venue)), race_no, "krestiva_character", character_heads, character_ranking, candidate_tickets(character_heads), None, "manual_krestiva_character_v1")
-        if not saved:
-            raise HTTPException(status_code=503, detail="新AI予想の独立保存に失敗しました。")
-        logger.info("NEW_AI_ON_DEMAND_SAVED date=%s venue=%s race=%s tickets=%s",
-                    race_date, venue, race_no, len(tickets))
-        return {"saved": True, "already_saved": False, "model_key": "new_ai",
+        if not saved or not character_saved:
+            raise HTTPException(status_code=503, detail="独立モデル予想の保存に失敗しました。")
+        logger.info("NEW_AI_V2_ON_DEMAND_SAVED date=%s venue=%s race=%s tickets=%s",
+                    race_date, venue, race_no, len(candidate_tickets(new_heads)))
+        return {"saved": True, "already_saved": False, "model_key": "new_ai_v2",
                 "race_date": race_date, "venue_code": str(int(venue)),
                 "race_no": race_no, "heads": new_heads, "character_heads": character_heads, "ticket_count": len(candidate_tickets(new_heads)), "character_saved": character_saved}
     except HTTPException:
         raise
     except Exception as exc:
-        logger.exception("NEW_AI_ON_DEMAND_GENERATION_FAILED")
+        logger.exception("NEW_AI_V2_ON_DEMAND_GENERATION_FAILED")
         raise HTTPException(status_code=500, detail="新AI予想の生成に失敗しました：" + type(exc).__name__)
 
 
@@ -6906,7 +6906,7 @@ async def get_model_race_predictions(race_date: str, venue: str, race_no: int):
             ).fetchall()
         for row in rows:
             key = str(row[0])
-            if key not in ("new_ai", "legacy_ai", "rideside"):
+            if key not in ("new_ai_v2", "legacy_ai", "rideside", "krestiva_character"):
                 continue
             def parsed(value):
                 try:
