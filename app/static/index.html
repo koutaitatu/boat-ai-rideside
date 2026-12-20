@@ -5460,7 +5460,7 @@ function toggleCourseShadowScreenshotMode(){
   }catch(error){console.error('URL handoff bootstrap failed',error);}
 })();
 </script>
-<script src="/static/app-core.js?v=128-newai-fast-status"></script><script>
+<script src="/static/app-core.js?v=129-newai-boot-watchdog"></script><script>
 (function(){
  let completedKey='';
  let activeKey='';
@@ -9885,5 +9885,28 @@ body .wrap .head-evidence .result-audit summary{
    await poll(body.job_id);
   }catch(error){status.textContent='一括生成を開始できませんでした：'+error.message;button.disabled=false;button.textContent='再試行：未保存の新AIを一括確認';}
  });
+})();
+</script>
+
+<script id="krestiva-newai-boot-watchdog-v129">
+(function(){
+ function start(){
+  var state=document.getElementById("modelTicketState");
+  var content=document.getElementById("modelTicketContent");
+  if(!state||!content)return;
+  if(typeof window.refreshIndependentModelTickets==="function"){
+   window.refreshIndependentModelTickets();
+   return;
+  }
+  state.textContent="起動エラー";
+  content.innerHTML='<p style="color:#ffd69a;line-height:1.7;margin:0">新AIの確認機能が起動していません。ページ内のスクリプト読み込みを確認する必要があります。通常AIとは別の保存データを誤表示しないよう、ここでは予想を代用しません。</p><button type="button" id="retryNewAiBoot" style="margin-top:12px;min-height:46px;padding:8px 16px;border-radius:10px;background:#203b55;border:1px solid #5d7892;color:#fff;font-weight:850">新AI確認を再起動</button>';
+  document.getElementById("retryNewAiBoot")?.addEventListener("click",function(){
+   if(typeof window.refreshIndependentModelTickets==="function")window.refreshIndependentModelTickets();
+   else location.reload();
+  });
+ }
+ if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",function(){setTimeout(start,1200);},{once:true});
+ else setTimeout(start,1200);
+ window.addEventListener("pageshow",function(){setTimeout(start,300);});
 })();
 </script>
