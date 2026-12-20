@@ -7506,8 +7506,26 @@ async function runFundAllocationBacktest(){
    apifyDiag.note||'',
    ''
   ];
+  const sourceDiag=data.odds_source_diagnostics||{};
+  const apifyCompare=data.apify_comparison||{};
+  const sourceDiagnosticLines=[
+   '【オッズ採用元の内訳】',
+   '通常オッズ履歴を採用：'+Number(sourceDiag.snapshot_used||0),
+   'Apifyを採用：'+Number(sourceDiag.apify_used||0),
+   '通常オッズを優先（Apify比較可能）：'+Number(sourceDiag.snapshot_available_apify_not_selected||0),
+   '買い目全点のオッズ不足：'+Number(sourceDiag.no_complete_source||0),
+   '',
+   '【Apify単独で同じ買い目を試算（均等配分）】',
+   '比較可能レース：'+Number(apifyCompare.races||0),
+   '的中：'+Number(apifyCompare.hits||0),
+   '投資額：'+Number(apifyCompare.stake||0).toLocaleString()+'円',
+   '推定払戻：'+Number(apifyCompare.estimated_return||0).toLocaleString()+'円',
+   '推定収支：'+Number(apifyCompare.profit||0).toLocaleString()+'円',
+   ''
+  ];
   const diagnostics=[
    ...apifyDiagnosticLines,
+   ...sourceDiagnosticLines,
    ...comparisonLines,
    ...segmentLines,
    '',
