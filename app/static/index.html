@@ -4028,6 +4028,41 @@ body .wrap .head-evidence .unified-ticket-row *{
 }
 #previewSection,#previewSection *{text-shadow:none!important}
 </style>
+<style id="krestiva-readable-boaters-and-st-v1">
+/* BOATERS external AI probability cards: dark ink on light rows */
+html body .wrap .boaters-external-panel .boaters-external-row,
+html body .wrap .boaters-external-panel .boaters-external-row *{
+ background:#f7faff!important;
+ color:#172b45!important;
+ -webkit-text-fill-color:#172b45!important;
+ opacity:1!important;
+ text-shadow:none!important;
+}
+html body .wrap .boaters-external-panel .boaters-external-row{
+ display:flex!important;align-items:center!important;justify-content:space-between!important;
+ gap:8px!important;padding:13px!important;border:1px solid #b8c9dc!important;
+ border-radius:10px!important;margin:8px 0!important;
+}
+html body .wrap .boaters-external-panel .boaters-external-row strong{font-weight:900!important}
+html body .wrap .boaters-external-panel .boaters-external-row span{
+ font-weight:850!important;text-align:right!important;line-height:1.5!important;
+}
+html body .wrap .start-line-visual .boat-water-motion>div>span:last-child,
+html body .wrap .start-line-visual .boat-water-motion>div>span:last-child *{
+ color:#26364f!important;-webkit-text-fill-color:#26364f!important;
+ opacity:1!important;font-weight:900!important;text-shadow:none!important;
+}
+html body .wrap .start-line-visual .boat-water-motion>div>span:last-child{
+ background:#f8fbff!important;border-left:1px solid #b8c9dc!important;
+}
+html body .wrap .start-line-visual .boat-water-motion>div>div:nth-child(2){color:#17304d!important}
+html body .wrap .start-line-visual .boat-water-motion>div>div:nth-child(2) *{
+ color:#17304d!important;-webkit-text-fill-color:#17304d!important;
+}
+html body .wrap .start-line-visual .boat-water-motion>div>span:first-child{
+ -webkit-text-fill-color:inherit!important;
+}
+</style>
 </head>
 <body>
 <div id="krestivaSearchLauncher" style="position:fixed!important;left:0!important;top:78vh!important;z-index:2147483647!important;display:flex!important;align-items:flex-start!important;gap:0!important;transform:translateY(-50%)!important">
@@ -5265,7 +5300,7 @@ function toggleCourseShadowScreenshotMode(){
   }catch(error){console.error('URL handoff bootstrap failed',error);}
 })();
 </script>
-<script src="/static/app-core.js?v=96"></script><script>
+<script src="/static/app-core.js?v=97"></script><script>
 (function(){
  let completedKey='';
  let activeKey='';
