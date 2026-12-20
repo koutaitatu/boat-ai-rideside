@@ -6440,6 +6440,34 @@ async def get_model_race_predictions(race_date: str, venue: str, race_no: int):
     result = {"available": True, "race_date": race_date, "venue_code": str(int(venue)), "race_no": race_no, "models": {}}
     if not getattr(provider, "_db_available", False):
         return {**result, "available": False, "reason": "database_unavailable"}
+    # Read saved forecasts first. A saved forecast must render immediately; do not
+    # fetch live race/course-history data just to display an already-saved record.
+    try:
+        with provider._db_connect() as db:
+            rows = db.execute(
+                "SELECT model_key,heads_json,ranking_json,tickets_json,combined_odds,source_label,saved_at "
+                "FROM model_race_predictions WHERE race_date=? AND venue_code=? AND race_no=?",
+                (str(race_date), str(int(venue)), int(race_no))
+            ).fetchall()
+        for row in rows:
+            key = str(row[0])
+            if key not in ("new_ai", "legacy_ai", "rideside"):
+                continue
+            def parsed(value):
+                try:
+                    return json.loads(value or "[]")
+                except (TypeError, ValueError):
+                    return []
+            result["models"][key] = {
+                "heads": parsed(row[1]), "ranking": parsed(row[2]), "tickets": parsed(row[3]),
+                "combined_odds": row[4], "source_label": str(row[5] or ""), "saved_at": str(row[6] or "")
+            }
+        if result["models"].get("new_ai"):
+            return result
+    except Exception as exc:
+        logger.exception("MODEL_RACE_PREDICTION_READ_FAILED")
+        return {**result, "available": False, "reason": type(exc).__name__}
+
     # Explain why the independent course-history model has not been saved yet.
     try:
         bundle = await provider.get_race_bundle(str(int(venue)), race_no, race_date=race_date, force_refresh=False)
@@ -6490,23 +6518,7 @@ async def get_model_race_predictions(race_date: str, venue: str, race_no: int):
         logger.info("NEW_AI_DIAGNOSTIC_UNAVAILABLE venue=%s race=%s reason=%s",
                     venue, race_no, type(diagnostic_exc).__name__)
         result["new_ai_diagnostic"] = {"available": False, "reason": "race_data_unavailable"}
-    try:
-        with provider._db_connect() as db:
-            rows = db.execute("SELECT model_key,heads_json,ranking_json,tickets_json,combined_odds,source_label,saved_at FROM model_race_predictions WHERE race_date=? AND venue_code=? AND race_no=?", (str(race_date), str(int(venue)), int(race_no))).fetchall()
-        for row in rows:
-            key = str(row[0])
-            if key not in ("new_ai", "legacy_ai", "rideside"):
-                continue
-            def parsed(value):
-                try:
-                    return json.loads(value or "[]")
-                except (TypeError, ValueError):
-                    return []
-            result["models"][key] = {"heads": parsed(row[1]), "ranking": parsed(row[2]), "tickets": parsed(row[3]), "combined_odds": row[4], "source_label": str(row[5] or ""), "saved_at": str(row[6] or "")}
-        return result
-    except Exception as exc:
-        logger.exception("MODEL_RACE_PREDICTION_READ_FAILED")
-        return {**result, "available": False, "reason": type(exc).__name__}
+    return result
 
 @app.get("/api/verification/ai-duel")
 def ai_duel_performance():
