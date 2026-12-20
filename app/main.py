@@ -896,6 +896,7 @@ async def _ensure_official_course_history(race):
             return None
 
     async def enrich(boat):
+        boat_started = time.monotonic()
         number = int(getattr(boat, "racer_number", 0) or 0)
         course_number = int(getattr(boat, "course_number", 0) or 0)
         if not (1 <= number <= 99999 and 1 <= course_number <= 6):
@@ -920,7 +921,7 @@ async def _ensure_official_course_history(race):
                 profile = cache.get("data") if cache else None
                 if profile is None:
                     # get_official_racer_profile manages its own 24-hour cache.
-                    profile = await provider.get_official_racer_profile(number)
+                    profile = await provider.get_official_racer_profile(number, course_only=True)
                 course = (profile.get("course") or {}).get(str(course_number)) or {}
                 profile_values = {
                     "entry_course_top3_rate": numeric(course.get("top3_rate")),
@@ -963,6 +964,7 @@ async def _ensure_official_course_history(race):
             if value is not None:
                 setattr(boat, key, value)
         missing = [key for key, value in values.items() if value is None]
+        logger.info("NEW_AI_COURSE_HISTORY_BOAT_TIMING boat=%s racer=%s elapsed_ms=%s missing=%s", getattr(boat, "boat", None), number, round((time.monotonic()-boat_started)*1000), len(missing))
         if missing:
             logger.info("AUTO_COURSE_HISTORY_INCOMPLETE boat=%s racer=%s course=%s missing=%s sources=%s",
                         getattr(boat, "boat", None), number, course_number, missing, sources)
