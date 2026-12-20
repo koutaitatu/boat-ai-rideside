@@ -626,16 +626,12 @@ async def _auto_prediction_worker():
                                         candidate_tickets(rideside_heads), None, "auto_boaters_adjusted_rideside"
                                     )
                                 )
-                                course_evidence_complete = all(
-                                    getattr(boat, "entry_course_top3_rate", None) is not None
-                                    and getattr(boat, "entry_course_average_st", None) is not None
-                                    and getattr(boat, "entry_course_start_order", None) is not None
-                                    for boat in race.boats
-                                )
+                                course_evidence_complete = _course_history_evidence_complete(race)
                                 experimental_ranking = sorted(
-                                    ranking,
+                                    [dict(row) for row in ranking],
                                     key=lambda row: (-float(row.get("experimental_score") or 0), int(row["boat"]))
                                 )
+                                _attach_course_history_provenance(race, experimental_ranking)
                                 new_ai_saved = False
                                 if course_evidence_complete and len(experimental_ranking) == 6:
                                     if "new_ai" in existing_model_keys:
@@ -874,6 +870,58 @@ async def stop_auto_prediction_worker():
     _boaters_ai_realtime_task = None
     _runtime_monitor_task = None
     _model_nightly_audit_task = None
+
+
+def _course_history_evidence_complete(race):
+    """Require six identifiable boats with all three official entry-course profile metrics."""
+    boats = list(getattr(race, "boats", []) or [])
+    if len(boats) != 6:
+        return False
+    for boat in boats:
+        try:
+            racer_number = int(getattr(boat, "racer_number", 0) or 0)
+            entry_course = int(getattr(boat, "course_number", 0) or 0)
+        except (TypeError, ValueError):
+            return False
+        if not (1 <= racer_number <= 99999 and 1 <= entry_course <= 6):
+            return False
+        values = (
+            getattr(boat, "entry_course_top3_rate", None),
+            getattr(boat, "entry_course_average_st", None),
+            getattr(boat, "entry_course_start_order", None),
+        )
+        if any(value is None for value in values):
+            return False
+        try:
+            top3, average_st, start_order = (float(value) for value in values)
+        except (TypeError, ValueError):
+            return False
+        if not (0 <= top3 <= 100 and 0 <= average_st <= 2 and 0 < start_order <= 6):
+            return False
+    return True
+
+
+def _attach_course_history_provenance(race, ranking):
+    """Persist the exact racer/course identity beside each shadow-only metric."""
+    boats = {int(boat.boat): boat for boat in (getattr(race, "boats", []) or [])}
+    for row in ranking:
+        try:
+            boat = boats.get(int(row.get("boat")))
+        except (TypeError, ValueError):
+            boat = None
+        if not boat:
+            continue
+        evidence = dict(row.get("experimental_course_evidence") or {})
+        evidence.update({
+            "racer_number": getattr(boat, "racer_number", None),
+            "entry_course": getattr(boat, "course_number", None),
+            "source": "boatrace_official_racer_course_page",
+            "verified_identity": bool(
+                getattr(boat, "racer_number", None)
+                and getattr(boat, "course_number", None) in range(1, 7)
+            ),
+        })
+        row["experimental_course_evidence"] = evidence
 
 
 def _build_feature_evidence(race, ranking):
@@ -2317,11 +2365,16 @@ async def course_shadow_check(
                 "entry_course_top3_rate": boat.entry_course_top3_rate,
                 "entry_course_average_st": boat.entry_course_average_st,
                 "entry_course_start_order": boat.entry_course_start_order,
-                "available": any(value is not None for value in (
-                    boat.entry_course_top3_rate,
-                    boat.entry_course_average_st,
-                    boat.entry_course_start_order,
-                )),
+                "source": "boatrace_official_racer_course_page",
+                "verified_identity": bool(
+                    boat.racer_number and boat.course_number in range(1, 7)
+                ),
+                "available": bool(
+                    boat.racer_number and boat.course_number in range(1, 7)
+                    and boat.entry_course_top3_rate is not None
+                    and boat.entry_course_average_st is not None
+                    and boat.entry_course_start_order is not None
+                ),
             })
         return {
             "status": "ok",
@@ -3282,16 +3335,12 @@ def analyze(req: AnalyzeRequest):
     )
     # Generate the shadow course-history model only when all six boats have prior-course evidence.
     # This keeps missing historical features from silently becoming a fake new-AI prediction.
-    course_evidence_complete = all(
-        getattr(boat, "entry_course_top3_rate", None) is not None
-        and getattr(boat, "entry_course_average_st", None) is not None
-        and getattr(boat, "entry_course_start_order", None) is not None
-        for boat in req.race.boats
-    )
+    course_evidence_complete = _course_history_evidence_complete(req.race)
     experimental_ranking = sorted(
-        ranking,
+        [dict(row) for row in ranking],
         key=lambda row: (-float(row.get("experimental_score") or 0), int(row["boat"]))
     )
+    _attach_course_history_provenance(req.race, experimental_ranking)
     if course_evidence_complete and len(experimental_ranking) == 6:
         experimental_heads = [int(row["boat"]) for row in experimental_ranking[:2]]
         experimental_tickets = candidate_tickets(experimental_heads)
