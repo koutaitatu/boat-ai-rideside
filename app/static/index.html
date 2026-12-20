@@ -5505,7 +5505,7 @@ function toggleCourseShadowScreenshotMode(){
   }catch(error){console.error('URL handoff bootstrap failed',error);}
 })();
 </script>
-<script src="/static/app-core.js?v=20261220-race-screen-unified-v2"></script><script>
+<script src="/static/app-core.js?v=20261220-model-scroll-compact-v1"></script><script>
 (function(){
  let completedKey='';
  let activeKey='';
@@ -10267,6 +10267,15 @@ body .wrap .head-evidence .result-audit summary{
 #krFourModelView .kr-model-tickets{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:10px 0}
 #krFourModelView .kr-model-tickets span{padding:8px 4px;border:1px solid #35536e;border-radius:8px;background:#142f49;color:#eaf4ff;text-align:center;font-size:12px;font-weight:850}
 #krFourModelView .kr-model-refresh{width:100%;min-height:42px;margin-top:10px;border:1px solid #5c91c5;border-radius:9px;background:#1b4d7b;color:#fff;font-weight:850}
+#krFourModelView .kr-model-fold{margin:9px 0;border:1px solid #35536e;border-radius:10px;background:#102840;overflow:hidden}
+#krFourModelView .kr-model-fold summary{padding:11px 12px;color:#eaf4ff;font-weight:900;cursor:pointer;list-style:none}
+#krFourModelView .kr-model-fold summary::-webkit-details-marker{display:none}
+#krFourModelView .kr-model-fold summary:after{content:'＋';float:right;color:#8ecfff}
+#krFourModelView .kr-model-fold[open] summary:after{content:'−'}
+#krFourModelView .kr-model-fold .kr-model-ranking{padding:0 10px 10px;margin:0}
+#krFourModelView .kr-model-tickets-more{width:100%;min-height:40px;margin:6px 0 2px;border:1px solid #4c7699;border-radius:9px;background:#193b59;color:#fff;font-weight:850}
+#krFourModelView .kr-model-ticket-extra[hidden]{display:none!important}
+#krFourModelView .kr-model-compact-meta{margin-top:8px}
 @media(max-width:390px){#krFourModelTabs{gap:4px;padding:5px}#krFourModelTabs button{font-size:11px;min-height:46px;padding:6px 2px}#krFourModelView{padding:11px}#krFourModelView .kr-model-tickets{grid-template-columns:repeat(2,minmax(0,1fr))}}
 
 #krFourModelConsensus{margin:0 0 14px;padding:14px;border:1px solid #3b6487;border-radius:14px;background:linear-gradient(145deg,#102b45,#0a1d31);color:#edf5ff}
@@ -10381,8 +10390,13 @@ body .wrap .head-evidence .result-audit summary{
    const tickets=Array.isArray(record.tickets)?record.tickets.map(item=>typeof item==='string'?item:item?.ticket).filter(Boolean):[];
    const headHtml=heads.length?heads.map(n=>'<span>'+esc(n)+'号艇</span>').join(''):'<span>未設定</span>';
    const rankHtml=ranking.length?ranking.slice(0,6).map((row,i)=>'<div>'+(i+1)+'位｜'+esc(row.boat??row.lane??'—')+'号艇'+(Number.isFinite(Number(row.score))?'｜'+esc(Number(row.score).toFixed(1))+'点':'')+'</div>').join(''):'<div>順位データなし</div>';
-   const ticketHtml=tickets.length?tickets.slice(0,120).map(ticket=>'<span>'+esc(ticket)+'</span>').join(''):'<span>買い目未保存</span>';
-   view.innerHTML='<h3>'+esc(model.label)+'｜保存済み予想</h3><div class="kr-model-meta">頭候補：'+heads.length+'艇｜買い目：'+tickets.length+'点｜合成オッズ：'+(record.combined_odds==null?'未算出':esc(record.combined_odds))+'</div><div class="kr-model-heads">'+headHtml+'</div><strong>艇別ランキング</strong><div class="kr-model-ranking">'+rankHtml+'</div><strong>独立買い目</strong><div class="kr-model-tickets">'+ticketHtml+'</div><div class="kr-model-meta">保存元：'+esc(record.source_label||'—')+'<br>保存時刻：'+esc(record.saved_at||'—')+'</div><button type="button" class="kr-model-refresh" id="krFourModelReload">このモデルの保存状況を再確認</button>';
+   const preview=tickets.slice(0,6).map(ticket=>'<span>'+esc(ticket)+'</span>').join('');
+   const extra=tickets.slice(6,120).map(ticket=>'<span>'+esc(ticket)+'</span>').join('');
+   view.innerHTML='<h3>'+esc(model.label)+'｜保存済み予想</h3><div class="kr-model-meta">頭候補：'+heads.length+'艇｜買い目：'+tickets.length+'点｜合成オッズ：'+(record.combined_odds==null?'未算出':esc(record.combined_odds))+'</div><div class="kr-model-heads">'+headHtml+'</div><details class="kr-model-fold"><summary>艇別ランキング（上位6艇）</summary><div class="kr-model-ranking">'+rankHtml+'</div></details><strong>独立買い目（先頭6点）</strong><div class="kr-model-tickets">'+(preview||'<span>買い目未保存</span>')+'</div>'+(tickets.length>6?'<button type="button" class="kr-model-tickets-more" id="krModelShowAllTickets">残り'+(tickets.length-6)+'点を表示</button><div class="kr-model-tickets kr-model-ticket-extra" id="krModelExtraTickets" hidden>'+extra+'</div>':'')+'<details class="kr-model-fold"><summary>保存情報を確認</summary><div class="kr-model-meta kr-model-compact-meta">保存元：'+esc(record.source_label||'—')+'<br>保存時刻：'+esc(record.saved_at||'—')+'</div></details><button type="button" class="kr-model-refresh" id="krFourModelReload">このモデルの保存状況を再確認</button>';
+   view.querySelector('#krModelShowAllTickets')?.addEventListener('click',()=>{
+    const box=view.querySelector('#krModelExtraTickets');if(!box)return;
+    box.hidden=false;view.querySelector('#krModelShowAllTickets')?.remove();
+   });
    view.querySelector('#krFourModelReload')?.addEventListener('click',loadModel);
   }catch(error){
    if(seq!==requestNo)return;
