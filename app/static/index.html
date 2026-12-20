@@ -7580,8 +7580,10 @@ async function selectAiNightlyModel(model){
     cards[3].textContent='—';
    }
    if(metrics){
-    metrics.textContent='保存済み '+saved+'件 ／ 結果照合済み '+n+'件 ／ 未照合 '+pending+'件。'
-     +' 回収率はモデル別の購入金額・払戻データが紐付いていないため未算出です。';
+    const excluded=selected==='new'?Number(st.excluded_unverified||0):0;
+    metrics.textContent='検証対象として保存済み '+saved+'件 ／ 結果照合済み '+n+'件 ／ 未照合 '+pending+'件。'
+     +(excluded?' ／ 検証対象外 '+excluded+'件（6艇すべての公式選手別コース履歴が未確認）':'')
+     +'。回収率はモデル別の購入金額・払戻データが紐付いていないため未算出です。';
    }
   }
   const status=document.getElementById('aiNightlyCompareStatus');
