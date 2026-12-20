@@ -5711,6 +5711,7 @@ function toggleCourseShadowScreenshotMode(){
   const oddsButton=target.closest('#oddsAutoActions button:first-child');
   if(oddsButton){event.preventDefault();event.stopPropagation();event.stopImmediatePropagation();openBoatersRoute('odds');}
  },true);
+ window.krestivaOpenBoatersRoute=openBoatersRoute;
  window.openOfficialOddsPage=function(){openBoatersRoute('odds');return true;};
 })();
 </script>
@@ -5761,7 +5762,7 @@ function toggleCourseShadowScreenshotMode(){
   if(status)status.textContent='BOATERSオッズ画面を開く操作をしました：'+date+' / '+venue+'場 '+race+'R。新しいタブをご確認ください。';
   return true;
  }
- window.openOfficialOddsPage=openOddsTab;
+ window.openOfficialOddsPage=function(){return typeof window.krestivaOpenBoatersRoute==='function'?window.krestivaOpenBoatersRoute('odds'):openOddsTab();};
  // Unified BOATERS route handler above handles odds and scenario shortcuts.
 })();
 </script>
