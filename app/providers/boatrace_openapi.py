@@ -5793,34 +5793,38 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         texts = {}
         async with self._official_racer_profile_semaphore:
             async with httpx.AsyncClient(timeout=10.0, follow_redirects=True, headers=headers) as client:
-                for key, url in urls.items():
+                async def fetch_profile_page(key, url):
                     last_error = None
                     for attempt in range(3):
                         try:
                             response = await client.get(url)
                             response.raise_for_status()
                             parser = _VisibleTextParser()
-                            # BOATRACE pages are UTF-8; do not trust inconsistent charset headers.
                             page_text = response.content.decode("utf-8", errors="replace")
                             parser.feed(page_text)
-                            texts[key] = parser.text()
-                            last_error = None
-                            break
+                            return key, parser.text(), None
                         except httpx.HTTPStatusError as exc:
                             last_error = exc
                             status = exc.response.status_code
-                            # Retry transient upstream failures, but do not hammer a forbidden page.
                             if status == 403 or status < 500 and status != 429:
                                 break
                         except (httpx.TimeoutException, httpx.TransportError) as exc:
                             last_error = exc
                         if attempt < 2:
-                            await asyncio.sleep(0.5 * (attempt + 1))
-                    if last_error is not None:
-                        status = getattr(getattr(last_error, "response", None), "status_code", None)
+                            await asyncio.sleep(0.35 * (attempt + 1))
+                    return key, None, last_error
+
+                # Season and course pages are independent; fetch them together.
+                page_results = await asyncio.gather(
+                    *(fetch_profile_page(key, url) for key, url in urls.items())
+                )
+                for key, page_text, error in page_results:
+                    if error is not None:
+                        status = getattr(getattr(error, "response", None), "status_code", None)
                         logger.warning("OFFICIAL_RACER_PROFILE_FETCH_FAILED racer=%s page=%s status=%s error=%s",
-                                       number, key, status, type(last_error).__name__)
-                        raise ProviderNotConfigured("BOAT RACE公式の選手データを取得できませんでした。") from last_error
+                                       number, key, status, type(error).__name__)
+                        raise ProviderNotConfigured("BOAT RACE公式の選手データを取得できませんでした。") from error
+                    texts[key] = page_text
         season_text, course_text = texts["season"], texts["course"]
         combined = season_text
         def pick(pattern, source=combined):
