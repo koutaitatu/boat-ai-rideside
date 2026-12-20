@@ -5635,28 +5635,34 @@ async def import_safari_odds(request: Request, background_tasks: BackgroundTasks
         and sorted(previous_phase_scratched or []) == scratched_boats
         and (not capture_target_minutes or previous_target == capture_target_minutes)
     )
-    # Report server receipt separately from the asynchronous database write.
+    # Persist before acknowledging success: a green Userscript badge now means
+    # the complete odds snapshot is already committed to the database.
     safari_odds_persistence_status[key] = {
-        "status": "queued", "received_at": now, "phase": effective_phase,
+        "status": "saving", "received_at": now, "phase": effective_phase,
         "odds_count": len(clean_odds), "snapshot_saved": False,
         "history_saved": False, "watch_registered": False,
         "queued_at": now, "error": None,
     }
-    # FastAPI sends the response first, then runs these writes on the server.
-    # This survives navigation/tab closure, but not a server process restart.
-    background_tasks.add_task(
-        _persist_safari_odds_in_background,
+    await _persist_safari_odds_in_background(
         race_date, venue, race_no, snapshot_record, watch_to_save, not duplicate_snapshot,
     )
-    return {"accepted": True, "persistence_queued": True,
+    persisted_status = dict(safari_odds_persistence_status.get(key) or {})
+    if not persisted_status.get("snapshot_saved"):
+        raise HTTPException(
+            status_code=503,
+            detail=persisted_status.get("error") or "120点のDB保存に失敗しました。再取得してください。",
+        )
+    return {"accepted": True, "persistence_queued": False,
             "venue": venue, "race_no": race_no, "date": race_date,
             "priced_ticket_count": len(clean_odds), "fetched_at": now,
             "duplicate_snapshot_skipped": duplicate_snapshot,
             "odds_phase": effective_phase, "odds_updated_at": effective_race_odds_at,
-            "server_watch_registered": watch_to_save is not None,
-            "server_watch_interval_seconds": 300 if watch_to_save is not None else None,
-            "snapshot_persisted": False, "history_persisted": False,
-            "persistence": "queued_on_server"}
+            "server_watch_registered": bool(persisted_status.get("watch_registered")),
+            "server_watch_interval_seconds": None,
+            "snapshot_persisted": True,
+            "history_persisted": bool(persisted_status.get("history_saved")),
+            "persistence": "saved_before_response",
+            "persistence_status": persisted_status}
 
 @app.get("/api/odds/safari-persistence-status/{venue}/{race_no}")
 def safari_odds_persistence_status_endpoint(
