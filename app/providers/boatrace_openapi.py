@@ -9064,7 +9064,6 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             "season": f"{base}/season?toban={number}",
             "course": f"{base}/course?toban={number}",
         }
-        headers = {"User-Agent": "Mozilla/5.0 (compatible; KRESTIVA-AI/1.0)", "Accept-Language": "ja"}
         texts = {}
         headers = {
             "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
