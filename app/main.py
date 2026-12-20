@@ -631,22 +631,18 @@ async def _auto_prediction_worker():
                                     )
                                 )
                                 course_evidence_complete = _course_history_evidence_complete(race)
-                                experimental_ranking = sorted(
-                                    [dict(row) for row in ranking],
-                                    key=lambda row: (-float(row.get("experimental_score") or 0), int(row["boat"]))
-                                )
-                                _attach_course_history_provenance(race, experimental_ranking)
-                                new_ai_saved = False
-                                if course_evidence_complete and len(experimental_ranking) == 6:
-                                    if "new_ai" in existing_model_keys:
-                                        new_ai_saved = True
-                                    else:
-                                        new_heads = [int(row["boat"]) for row in experimental_ranking[:2]]
-                                        new_ai_saved = await asyncio.to_thread(
-                                            provider.save_model_race_prediction, date_key, str(venue_no), race_no,
-                                            "new_ai", new_heads, experimental_ranking,
-                                            candidate_tickets(new_heads), None, "auto_course_history_shadow"
-                                        )
+                                snapshot, _ = await asyncio.to_thread(_boaters_escape_snapshot_for_race, race)
+                                independent_ranking = rank_new_ai_boats(race.boats, (snapshot or {}).get("events") or [])
+                                character_ranking = rank_krestiva_character_boats(race.boats, (snapshot or {}).get("events") or [])
+                                _attach_course_history_provenance(race, independent_ranking)
+                                new_ai_saved = "new_ai_v2" in existing_model_keys
+                                if len(independent_ranking) == 6 and "new_ai_v2" not in existing_model_keys:
+                                    new_heads = [int(row["boat"]) for row in independent_ranking[:2]]
+                                    new_ai_saved = await asyncio.to_thread(provider.save_model_race_prediction, date_key, str(venue_no), race_no, "new_ai_v2", new_heads, independent_ranking, candidate_tickets(new_heads), None, "auto_independent_new_ai_v2")
+                                character_saved = "krestiva_character" in existing_model_keys
+                                if len(character_ranking) == 6 and "krestiva_character" not in existing_model_keys:
+                                    character_heads = [int(row["boat"]) for row in character_ranking[:2]]
+                                    character_saved = await asyncio.to_thread(provider.save_model_race_prediction, date_key, str(venue_no), race_no, "krestiva_character", character_heads, character_ranking, candidate_tickets(character_heads), None, "auto_krestiva_character_v1")
                                 logger.info(
                                     "AUTO_MODEL_PREDICTIONS_SAVED date=%s venue=%s race=%s legacy=%s rideside=%s new_ai=%s course_evidence=%s existing_unified=%s",
                                     date_key, venue_no, race_no, legacy_saved, rideside_saved,
