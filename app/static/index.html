@@ -5471,7 +5471,7 @@ function toggleCourseShadowScreenshotMode(){
  <pre id="headConfidenceStatus" style="white-space:pre-wrap;overflow-wrap:anywhere;margin-top:12px;background:#f4f7fb;color:#172033;padding:12px;border-radius:10px">期間を指定して集計してください。</pre>
 </section>
 <section class="card" data-panel="audit" style="margin:20px 0;padding:18px" hidden>
- <h2 id="fundAllocationBacktestPanel" style="scroll-margin-top:125px">③ 過去オッズ × トリガミ回避 資金配分バックテスト</h2>
+ <h2 id="fundAllocationBacktestPanel" style="scroll-margin-top:125px">③-1 トリガミ検証｜過去オッズ × トリガミ回避 資金配分バックテスト</h2>
  <p class="muted">保存済みAI買い目・過去オッズ履歴・確定着順を使い、均等配分とトリガミ回避配分を比較します。購入記録や通常の資金配分には保存しません。払戻は保存オッズによる推定です。</p>
  <div class="grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px">
   <label>開始日<input id="fundBtStart" type="date"></label>
@@ -5576,7 +5576,7 @@ function toggleCourseShadowScreenshotMode(){
   }catch(error){console.error('URL handoff bootstrap failed',error);}
 })();
 </script>
-<script src="/static/app-core.js?v=20261221-analysis-htmlfix-v148"></script><script>
+<script src="/static/app-core.js?v=20261221-torigami-number-v149"></script><script>
 (function(){
  let completedKey='';
  let activeKey='';
