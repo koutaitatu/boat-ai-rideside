@@ -3336,27 +3336,86 @@ def analyze(req: AnalyzeRequest):
 
     makuri_sashi_scenario = build_boaters_head_scenario(3, "まくり差し")
     makuri_scenario = build_boaters_head_scenario(4, "まくり", exclude_method="まくり差し")
-    # Unified ticket ranking: combine all selected-head tickets with the 1-escape scenario.
-    # This is a relative AI ranking, not a probability or guarantee.
+    # Build the ticket pool from genuinely saved, independent model forecasts.
+    # Never fill a missing model with another model's tickets.
+    model_ticket_sets = {}
+    model_ticket_scores = {}
+    model_keys = (
+        ("new_ai_v2", "新AI v2"),
+        ("legacy_ai", "従来AI"),
+        ("rideside", "RIDE SIDE"),
+        ("krestiva_character", "KRESTIVA AI"),
+    )
+    model_date = str(req.race.race_date or "").replace("-", "")
+    model_venue = str(req.race.venue).strip().zfill(2)
+    if provider._db_available and re.fullmatch(r"\\d{8}", model_date):
+        try:
+            with provider._db_connect() as db:
+                saved_model_rows = db.execute(
+                    """SELECT model_key,tickets_json,ranking_json
+                       FROM model_race_predictions
+                       WHERE race_date=? AND CAST(venue_code AS INTEGER)=? AND race_no=?""",
+                    (model_date, int(model_venue), int(req.race.race_no)),
+                ).fetchall()
+            for saved_key, tickets_raw, ranking_raw in saved_model_rows:
+                if saved_key not in dict(model_keys):
+                    continue
+                try:
+                    saved_tickets = json.loads(tickets_raw or "[]")
+                except (TypeError, ValueError):
+                    saved_tickets = []
+                valid = []
+                for raw_ticket in saved_tickets if isinstance(saved_tickets, list) else []:
+                    ticket = str(raw_ticket).strip()
+                    parts = ticket.split("-")
+                    if len(parts) == 3 and all(part in {"1","2","3","4","5","6"} for part in parts) and len(set(parts)) == 3:
+                        valid.append(ticket)
+                if valid:
+                    model_ticket_sets[saved_key] = list(dict.fromkeys(valid))
+                    try:
+                        saved_ranking = json.loads(ranking_raw or "[]")
+                    except (TypeError, ValueError):
+                        saved_ranking = []
+                    model_ticket_scores[saved_key] = {
+                        str(item.get("ticket")): float(item.get("score", item.get("priority_score", 0)) or 0)
+                        for item in saved_ranking if isinstance(item, dict) and item.get("ticket")
+                    } if isinstance(saved_ranking, list) else {}
+        except Exception:
+            logger.exception("FOUR_MODEL_TICKET_LOAD_FAILED date=%s venue=%s race=%s", model_date, model_venue, req.race.race_no)
+    model_ticket_votes = {}
+    for model_key, model_label in model_keys:
+        for position, ticket in enumerate(model_ticket_sets.get(model_key, [])):
+            entry = model_ticket_votes.setdefault(ticket, {"sources": [], "vote_score": 0.0})
+            entry["sources"].append(model_label)
+            # Each model contributes at most one equal vote; rank is a tie-breaker only.
+            entry["vote_score"] += 1.0 + (max(0, 30-position) / 300.0)
+    four_model_available = len(model_ticket_sets)
     unified_tickets = {}
     inside_ticket_set = set(inside_escape_candidates)
     unified_odds = {**odds_by_ticket, **inside_escape_priced}
     regular_ticket_set = set(candidates)
-    for ticket in sorted(regular_ticket_set | inside_ticket_set):
+    model_pool_active = four_model_available > 0
+    pool = set(model_ticket_votes) if model_pool_active else (regular_ticket_set | inside_ticket_set)
+    for ticket in sorted(pool):
         head, second, third = (int(part) for part in ticket.split("-"))
         head_score = score_by_boat.get(head, 0.0)
         second_score = score_by_boat.get(second, 0.0)
         third_score = score_by_boat.get(third, 0.0)
-        # The first-place boat receives the largest single share; second/third retain
-        # meaningful weight. A qualified inside-escape signal adds a small scenario bonus.
-        unified_score = 0.40 * head_score + 0.30 * second_score + 0.30 * third_score
-        if head == 1 and inside_escape_signal["candidate"]:
-            unified_score *= 1.05
-        source_labels = []
-        if ticket in regular_ticket_set:
-            source_labels.append("通常AI")
-        if ticket in inside_ticket_set:
-            source_labels.append("イン逃げ")
+        if model_pool_active:
+            vote = model_ticket_votes[ticket]
+            unified_score = vote["vote_score"]
+            source_labels = list(vote["sources"])
+            if ticket in inside_ticket_set:
+                source_labels.append("BOATERSイン逃げ参考")
+        else:
+            unified_score = 0.40 * head_score + 0.30 * second_score + 0.30 * third_score
+            if head == 1 and inside_escape_signal["candidate"]:
+                unified_score *= 1.05
+            source_labels = []
+            if ticket in regular_ticket_set:
+                source_labels.append("通常AI")
+            if ticket in inside_ticket_set:
+                source_labels.append("イン逃げ")
         unified_tickets[ticket] = {
             "ticket": ticket,
             "priority_score": round(unified_score, 6),
@@ -3366,31 +3425,31 @@ def analyze(req: AnalyzeRequest):
             "odds": unified_odds.get(ticket),
             "odds_available": ticket in unified_odds,
             "sources": source_labels,
+            "model_vote_count": len(model_ticket_votes.get(ticket, {}).get("sources", [])),
         }
-    unified_sorted = sorted(
-        unified_tickets.values(),
-        key=lambda row: (-row["priority_score"], row["ticket"]),
-    )
-    unified_top = []
-    unified_a = []
-    unified_cover = []
+    unified_sorted = sorted(unified_tickets.values(), key=lambda row: (-row["priority_score"], row["ticket"]))
+    unified_top, unified_a, unified_cover = [], [], []
     for index, row in enumerate(unified_sorted):
         ranked = {**row, "rank": index + 1}
         if index < 6:
-            ranked["grade"] = "本線"
-            unified_top.append(ranked)
+            ranked["grade"] = "本線"; unified_top.append(ranked)
         elif index < 12:
-            ranked["grade"] = "Aランク"
-            unified_a.append(ranked)
+            ranked["grade"] = "Aランク"; unified_a.append(ranked)
         elif index < 18:
-            ranked["grade"] = "抑え"
-            unified_cover.append(ranked)
+            ranked["grade"] = "抑え"; unified_cover.append(ranked)
+    model_labels = [label for key, label in model_keys if key in model_ticket_sets]
     unified_ranking = {
-        "top_six": unified_top,
-        "a_rank": unified_a,
-        "cover": unified_cover,
+        "top_six": unified_top, "a_rank": unified_a, "cover": unified_cover,
         "candidate_count": len(unified_sorted),
-        "note": "通常AIの頭・2着・3着評価を40:30:30で統合し、BOATERS AIの1号艇逃げ確率が場平均以上で他条件も満たす場合は1号艇頭に小幅な補正。順位は相対評価で的中確率ではありません。オッズ未取得の買い目も順位には残し、オッズ欄に未取得と表示します。",
+        "model_aggregation": model_pool_active,
+        "available_models": model_labels,
+        "missing_models": [label for key, label in model_keys if key not in model_ticket_sets],
+        "model_count": four_model_available,
+        "note": (
+            "保存済みの独立モデル買い目を各モデル1票として統合。票数を優先し、同票は各モデル内の順位で補助。未保存モデルは補完していません。"
+            if model_pool_active else
+            "4モデルの独立買い目が未保存のため、従来の通常AI＋イン逃げ参考ランキングです。4モデル総合判定ではありません。"
+        ),
     }
     f_exception_scenario = (
         "inside" if escape_f_exception and (
