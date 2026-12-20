@@ -5540,7 +5540,7 @@ function toggleCourseShadowScreenshotMode(){
   }catch(error){console.error('URL handoff bootstrap failed',error);}
 })();
 </script>
-<script src="/static/app-core.js?v=20261221-boaters-odds-open-tab-fix-v139"></script><script>
+<script src="/static/app-core.js?v=20261221-boaters-dual-route-fix-v140"></script><script>
 (function(){
  let completedKey='';
  let activeKey='';
@@ -5680,36 +5680,39 @@ function toggleCourseShadowScreenshotMode(){
  }
 }
 </style>
-<script id="krestiva-boaters-scenario-click-fix">
-document.addEventListener('click',function(event){
- const target=event.target;
- const button=target instanceof Element ? target.closest('[data-open-boaters-scenario]') : null;
- if(!button)return;
- event.preventDefault();
- event.stopPropagation();
- try{
-  const date=document.getElementById('raceDate')?.value||localDateString();
-  const venue=Number(document.getElementById('venue')?.value||0);
-  const race=Number(document.getElementById('race')?.value||0);
-  const slugs={1:'kiryu',2:'toda',3:'edogawa',4:'heiwajima',5:'tamagawa',6:'hamanako',7:'gamagori',8:'tokoname',9:'tsu',10:'mikuni',11:'biwako',12:'suminoe',13:'amagasaki',14:'naruto',15:'marugame',16:'kojima',17:'miyajima',18:'tokuyama',19:'shimonoseki',20:'wakamatsu',21:'ashiya',22:'fukuoka',23:'karatsu',24:'omura'};
-  if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||!slugs[venue]||race<1||race>12)throw new Error('開催日・競艇場・レース番号を確認してください。');
-  try{localStorage.setItem('krestivaBoatersReturnState',JSON.stringify({tab:'ai',date,venue,race,savedAt:Date.now()}));}catch(_){}
-  // This shortcut must open BOATERS race data (AI展開・連対率), not the odds tab.
-  const url='https://boaters-boatrace.com/race/'+slugs[venue]+'/'+date+'/'+race+'R/data';
-  // Keep KRESTIVA AI alive in its original Safari tab; reuse one dedicated BOATERS tab.
-  const opened=window.open(url,'_blank');
-  if(opened){try{opened.opener=null;}catch(_){} }
-  else {
-   // iOS Safari can reject a named reusable window. Fall back to a real user-activated link.
-   const link=document.createElement('a');link.href=url;link.target='_blank';link.rel='noopener noreferrer';link.style.display='none';
-   document.body.appendChild(link);link.click();link.remove();
+<script id="krestiva-boaters-scenario-click-fix-v2">
+(function(){
+ const slugs={1:'kiryu',2:'toda',3:'edogawa',4:'heiwajima',5:'tamagawa',6:'hamanako',7:'gamagori',8:'tokoname',9:'tsu',10:'mikuni',11:'biwako',12:'suminoe',13:'amagasaki',14:'naruto',15:'marugame',16:'kojima',17:'miyajima',18:'tokuyama',19:'shimonoseki',20:'wakamatsu',21:'ashiya',22:'fukuoka',23:'karatsu',24:'omura'};
+ function openBoatersRoute(kind){
+  const dateEl=document.getElementById('raceDate');
+  const venue=Number(document.getElementById('krxVenueSelect')?.value||document.getElementById('venue')?.value||0);
+  const race=Number(document.getElementById('krxRaceSelect')?.value||document.getElementById('race')?.value||0);
+  const raw=String(dateEl?.value||document.getElementById('krRaceDateMirror')?.value||document.getElementById('currentRaceDate')?.textContent||'').trim();
+  const m=raw.match(/^(\d{4})-?(\d{2})-?(\d{2})$/);
+  const date=m?m[1]+'-'+m[2]+'-'+m[3]:'';
+  const status=document.getElementById('oddsStatus')||document.getElementById('krxHomeStatus');
+  if(!date||!slugs[venue]||!Number.isInteger(race)||race<1||race>12){
+   if(status)status.textContent='BOATERSを開けません：日付・競艇場・レース番号を確認してください。';
+   return;
   }
- }catch(error){
-  const status=document.getElementById('currentRaceDate')||document.getElementById('oddsStatus');
-  if(status)status.textContent='BOATERSを開けません：'+error.message;
-  else alert(error.message);
+  const route=kind==='scenario'?'data':'odds';
+  const url='https://boaters-boatrace.com/race/'+slugs[venue]+'/'+date+'/'+race+'R/'+route;
+  try{localStorage.setItem('krestivaBoatersReturnState',JSON.stringify({tab:kind==='scenario'?'ai':'odds',date,venue,race,savedAt:Date.now(),url}));}catch(_){}
+  const link=document.createElement('a');
+  link.href=url;link.target='_blank';link.rel='noopener noreferrer';
+  link.style.position='fixed';link.style.left='0';link.style.top='0';link.style.width='1px';link.style.height='1px';link.style.opacity='0';
+  document.body.appendChild(link);link.click();link.remove();
+  if(status)status.textContent=(kind==='scenario'?'BOATERS連対率・展開':'BOATERSオッズ')+'を別タブで開きます：'+date+' / '+venue+'場 '+race+'R';
  }
-},true);
+ document.addEventListener('click',function(event){
+  const target=event.target;if(!(target instanceof Element))return;
+  const scenarioButton=target.closest('[data-open-boaters-scenario]');
+  if(scenarioButton){event.preventDefault();event.stopPropagation();event.stopImmediatePropagation();openBoatersRoute('scenario');return;}
+  const oddsButton=target.closest('#oddsAutoActions button:first-child');
+  if(oddsButton){event.preventDefault();event.stopPropagation();event.stopImmediatePropagation();openBoatersRoute('odds');}
+ },true);
+ window.openOfficialOddsPage=function(){openBoatersRoute('odds');return true;};
+})();
 </script>
 <script id="krestiva-boaters-open-odds-tab-v6">
 (function(){
@@ -5759,11 +5762,7 @@ document.addEventListener('click',function(event){
   return true;
  }
  window.openOfficialOddsPage=openOddsTab;
- document.addEventListener('click',function(event){
-  const target=event.target;if(!(target instanceof Element))return;
-  const button=target.closest('#oddsAutoActions button:first-child');if(!button)return;
-  event.preventDefault();event.stopPropagation();event.stopImmediatePropagation();openOddsTab();
- },true);
+ // Unified BOATERS route handler above handles odds and scenario shortcuts.
 })();
 </script>
 <style id="krestiva-boaters-connection-readability-v2">
