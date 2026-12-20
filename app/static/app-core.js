@@ -7940,3 +7940,51 @@ if('MutationObserver'in window){
  pushSettingsObserver.observe(document.documentElement,{childList:true,subtree:true});
 }
 
+// KRESTIVA: reflect BOATERS odds in the AI screen immediately after the server confirms DB persistence.
+(function(){
+  if(window.__KRESTIVA_SAFARI_DB_AUTO_APPLY__)return;
+  window.__KRESTIVA_SAFARI_DB_AUTO_APPLY__=true;
+  let timer=null,busy=false,lastApplied='';
+  async function checkSavedOdds(){
+    if(busy)return;
+    const aiPanel=document.querySelector('[data-panel="ai"]');
+    const oddsPanel=document.querySelector('[data-panel="odds"]');
+    const active=(aiPanel&&!aiPanel.hidden)||(oddsPanel&&!oddsPanel.hidden);
+    if(!active)return;
+    const date=(document.getElementById('raceDate')?.value||'').replaceAll('-','');
+    const venue=Number(document.getElementById('venue')?.value||0);
+    const race=Number(document.getElementById('race')?.value||0);
+    if(!/^\\d{8}$/.test(date)||venue<1||venue>24||race<1||race>12)return;
+    busy=true;
+    try{
+      const url='/api/odds/safari-persistence-status/'+venue+'/'+race+'?race_date='+encodeURIComponent(date)+'&_='+Date.now();
+      const response=await fetch(url,{cache:'no-store',headers:{'Accept':'application/json'}});
+      if(!response.ok)return;
+      const data=await response.json();
+      if(data.snapshot_saved!==true||!Number(data.odds_count||0))return;
+      const marker=[date,venue,race,data.phase||'live',data.snapshot_saved_at||data.completed_at||data.received_at||data.receivedAt||data.odds_count].join(':');
+      if(marker===lastApplied)return;
+      const refreshed=typeof window.loadOdds==='function'?await window.loadOdds(true):false;
+      if(!refreshed)return;
+      lastApplied=marker;
+      if(typeof window.loadSelectedRaceOdds==='function'){
+        const panel=document.getElementById('krRaceOddsPanel');
+        if(panel&&!panel.hidden)await window.loadSelectedRaceOdds(true);
+      }
+      const status=document.getElementById('oddsStatus');
+      if(status)status.textContent='BOATERSから保存された最新オッズをAI画面へ自動反映しました。';
+      const aiStatus=document.getElementById('independentModelTicketsStatus');
+      if(aiStatus)aiStatus.textContent='保存済みオッズを反映しました。';
+    }catch(error){
+      console.warn('[KRESTIVA] saved odds auto-apply check failed',error);
+    }finally{busy=false;}
+  }
+  function start(){
+    if(timer)clearInterval(timer);
+    timer=setInterval(checkSavedOdds,3000);
+    checkSavedOdds();
+  }
+  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',start,{once:true});
+  else start();
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkSavedOdds();});
+})();
