@@ -6769,14 +6769,32 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             # later method definition. Merge its four-model payload explicitly.
             try:
                 four_model_data = self._get_four_model_duel_extension()
-                for field in ("four_model_comparison", "four_model_ticket_simulation"):
-                    if field in four_model_data:
-                        result[field] = four_model_data[field]
-                if four_model_data.get("error"):
-                    result["four_model_extension_error"] = four_model_data["error"]
+                four_model_error = four_model_data.get("error")
+                result["four_model_comparison"] = four_model_data.get("four_model_comparison") or {
+                    "evaluated_races": 0, "excluded_invalid_rows": 0,
+                    "models": {}, "note": "4モデル集計を取得できませんでした。"
+                }
+                result["four_model_ticket_simulation"] = four_model_data.get("four_model_ticket_simulation") or {
+                    "evaluated_races": 0, "excluded_missing_tickets_or_payout": 0,
+                    "budget_per_race": 5000, "ticket_count": 28, "models": {},
+                    "note": "4モデル買い目集計を取得できませんでした。"
+                }
+                if four_model_error:
+                    result["four_model_extension_error"] = str(four_model_error)[:300]
+                    result["four_model_comparison"]["note"] = "集計エラー: " + str(four_model_error)[:200]
+                    logger.error("FOUR_MODEL_DUEL_EXTENSION_ERROR error=%s", str(four_model_error)[:500])
             except Exception as four_model_exc:
                 logger.exception("FOUR_MODEL_DUEL_EXTENSION_FAILED")
                 result["four_model_extension_error"] = type(four_model_exc).__name__
+                result["four_model_comparison"] = {
+                    "evaluated_races": 0, "excluded_invalid_rows": 0, "models": {},
+                    "note": "集計エラー: " + type(four_model_exc).__name__
+                }
+                result["four_model_ticket_simulation"] = {
+                    "evaluated_races": 0, "excluded_missing_tickets_or_payout": 0,
+                    "budget_per_race": 5000, "ticket_count": 28, "models": {},
+                    "note": "集計エラー: " + type(four_model_exc).__name__
+                }
             return result
         except (sqlite3.Error, TypeError, ValueError) as exc:
             return {**result, "enabled": False, "error": f"{type(exc).__name__}: {str(exc)[:160]}"}
