@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8"><meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate"><meta http-equiv="Pragma" content="no-cache"><meta http-equiv="Expires" content="0"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="KRESTIVA AI">
-<meta name="theme-color" content="#07182b"><link rel="manifest" href="/static/manifest.json?v=15">
+<meta name="theme-color" content="#07182b"><link rel="manifest" href="/static/manifest.json?v=16">
 <title>KRESTIVA AI</title>
 <style>
 :root{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#172033;background:#f4f6fa}
@@ -5708,38 +5708,37 @@ document.addEventListener('click',function(event){
  }
 },true);
 </script>
-<script id="krestiva-boaters-open-odds-tab-v4">
+<script id="krestiva-boaters-open-odds-tab-v5">
 (function(){
  const slugs={1:'kiryu',2:'toda',3:'edogawa',4:'heiwajima',5:'tamagawa',6:'hamanako',7:'gamagori',8:'tokoname',9:'tsu',10:'mikuni',11:'biwako',12:'suminoe',13:'amagasaki',14:'naruto',15:'marugame',16:'kojima',17:'miyajima',18:'tokuyama',19:'shimonoseki',20:'wakamatsu',21:'ashiya',22:'fukuoka',23:'karatsu',24:'omura'};
  function openOddsTab(){
-  const date=String(document.getElementById('raceDate')?.value||'').trim();
-  const venue=Number(document.getElementById('venue')?.value||0);
-  const race=Number(document.getElementById('race')?.value||0);
+  // Read the visible unified race controls first; legacy hidden controls are only a fallback.
+  const visibleVenue=document.getElementById('krxVenueSelect');
+  const visibleRace=document.getElementById('krxRaceSelect');
+  const legacyVenue=document.getElementById('venue');
+  const legacyRace=document.getElementById('race');
+  const venue=Number(visibleVenue?.value||legacyVenue?.value||0);
+  const race=Number(visibleRace?.value||legacyRace?.value||0);
+  const rawDate=String(document.getElementById('raceDate')?.value||'').trim();
+  const date=/^\\d{4}-\\d{2}-\\d{2}$/.test(rawDate)?rawDate:(/^\\d{8}$/.test(rawDate)?rawDate.slice(0,4)+'-'+rawDate.slice(4,6)+'-'+rawDate.slice(6,8):'');
   const status=document.getElementById('oddsStatus');
-  if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(date)||!slugs[venue]||!Number.isInteger(race)||race<1||race>12){
-   if(status)status.textContent='開けません：開催日・競艇場・レース番号を確認してください（'+date+' / '+venue+' / '+race+'）';
+  if(!date||!slugs[venue]||!Number.isInteger(race)||race<1||race>12){
+   if(status)status.textContent='開けません：表示中の開催日・競艇場・レース番号を確認してください（'+(date||'日付未選択')+' / '+venue+' / '+race+'）';
    return false;
   }
   const url='https://boaters-boatrace.com/race/'+slugs[venue]+'/'+date+'/'+race+'R/odds';
   try{localStorage.setItem('krestivaBoatersReturnState',JSON.stringify({tab:'odds',date,venue,race,savedAt:Date.now(),url}));}catch(_){}
-  // Use a real temporary anchor click synchronously inside the tap; more reliable than window.open on iOS Safari.
-  const link=document.createElement('a');
-  link.href=url;link.target='_blank';link.rel='noopener noreferrer';
-  link.style.position='fixed';link.style.left='-9999px';
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
-  if(status)status.textContent='BOATERSのオッズ画面を別タブで開く操作をしました。開かない場合はSafariのポップアップ設定を確認してください。';
+  // Real anchor opened synchronously from the user's tap for iOS Safari.
+  const link=document.createElement('a');link.href=url;link.target='_blank';link.rel='noopener noreferrer';
+  link.style.position='fixed';link.style.left='-10000px';document.body.appendChild(link);link.click();link.remove();
+  if(status)status.textContent='BOATERSオッズ画面を別タブで開く操作をしました：'+venue+'場 '+race+'R。開かない場合はSafariのポップアップ設定を確認してください。';
   return true;
  }
  window.openOfficialOddsPage=openOddsTab;
  document.addEventListener('click',function(event){
-  const target=event.target;
-  if(!(target instanceof Element))return;
-  const button=target.closest('#oddsAutoActions button:first-child');
-  if(!button)return;
-  event.preventDefault();event.stopPropagation();event.stopImmediatePropagation();
-  openOddsTab();
+  const target=event.target;if(!(target instanceof Element))return;
+  const button=target.closest('#oddsAutoActions button:first-child');if(!button)return;
+  event.preventDefault();event.stopPropagation();event.stopImmediatePropagation();openOddsTab();
  },true);
 })();
 </script>
