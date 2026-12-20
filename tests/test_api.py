@@ -27,7 +27,7 @@ def test_odds_worker_status_is_read_only_and_reports_capture_counters():
     response = client.get("/api/odds/worker-status")
     assert response.status_code == 200
     data = response.json()
-    assert data["capture_targets_minutes"] == [10, 5]
+    assert data["capture_targets_minutes"] == []
     assert {"attempted", "saved", "failed", "watchlist_count", "server_time"} <= data.keys()
     assert isinstance(data["running"], bool)
 
