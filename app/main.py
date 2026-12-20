@@ -873,10 +873,12 @@ async def stop_auto_prediction_worker():
 
 
 def _course_history_evidence_complete(race):
-    """Require six identifiable boats with all three official entry-course profile metrics."""
+    """Require six uniquely identified boats in six actual courses with official course metrics."""
     boats = list(getattr(race, "boats", []) or [])
     if len(boats) != 6:
         return False
+    racer_numbers = set()
+    entry_courses = set()
     for boat in boats:
         try:
             racer_number = int(getattr(boat, "racer_number", 0) or 0)
@@ -885,6 +887,10 @@ def _course_history_evidence_complete(race):
             return False
         if not (1 <= racer_number <= 99999 and 1 <= entry_course <= 6):
             return False
+        if racer_number in racer_numbers or entry_course in entry_courses:
+            return False
+        racer_numbers.add(racer_number)
+        entry_courses.add(entry_course)
         values = (
             getattr(boat, "entry_course_top3_rate", None),
             getattr(boat, "entry_course_average_st", None),
@@ -898,8 +904,7 @@ def _course_history_evidence_complete(race):
             return False
         if not (0 <= top3 <= 100 and 0 <= average_st <= 2 and 0 < start_order <= 6):
             return False
-    return True
-
+    return entry_courses == set(range(1, 7))
 
 def _attach_course_history_provenance(race, ranking):
     """Persist the exact racer/course identity beside each shadow-only metric."""
