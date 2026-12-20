@@ -4925,6 +4925,7 @@ a{color:#6bdcf4}
  <p style="margin:0 0 10px;color:#c7d8eb;font-size:12px;line-height:1.6">選択日の通常AI保存レースを対象に、新AIが未保存のレースだけ確認します。展示・STと6艇分の公式コース履歴が揃ったレースだけ生成し、不足時はスキップします。</p>
  <button type="button" id="startNewAiBulkGeneration" style="width:100%;min-height:48px;background:linear-gradient(135deg,#087ee9,#0753b8);color:#fff;border:1px solid #39b9ff;border-radius:11px;font-size:14px;font-weight:900">未保存の新AIを確認して一括生成</button>
  <div id="newAiBulkProgress" role="status" style="margin-top:9px;color:#d8e8f7;font-size:12px;line-height:1.65">まだ実行していません。</div>
+ <div id="newAiBulkSkipDetails" style="display:none;white-space:pre-wrap;overflow-wrap:anywhere;margin-top:9px;padding:10px;border:1px solid #54799a;border-radius:9px;background:#081d32;color:#e5f1fc;font-size:12px;line-height:1.7"></div>
  <div style="height:8px;margin-top:7px;background:#27445f;border-radius:99px;overflow:hidden"><div id="newAiBulkProgressBar" style="height:100%;width:0%;background:#27bd91;transition:width .2s"></div></div>
 </div>
 <p id="aiNightlyCompareStatus" role="status" style="margin:10px 0 0;color:#c7d8eb;font-size:12px;line-height:1.65">独立保存モデルの集計に接続済み。保存件数・結果照合件数を分離し、未照合データは的中率に含めません。</p>
@@ -5459,7 +5460,7 @@ function toggleCourseShadowScreenshotMode(){
   }catch(error){console.error('URL handoff bootstrap failed',error);}
 })();
 </script>
-<script src="/static/app-core.js?v=122-new-ai-bulk-generation"></script><script>
+<script src="/static/app-core.js?v=123-bulk-skip-reasons"></script><script>
 (function(){
  let completedKey='';
  let activeKey='';
@@ -9819,6 +9820,7 @@ body .wrap .head-evidence .result-audit summary{
 (function(){
  const button=document.getElementById('startNewAiBulkGeneration');
  const status=document.getElementById('newAiBulkProgress');
+ const details=document.getElementById('newAiBulkSkipDetails');
  const bar=document.getElementById('newAiBulkProgressBar');
  if(!button||button.dataset.bound==='1')return;
  button.dataset.bound='1';
@@ -9834,7 +9836,14 @@ body .wrap .head-evidence .result-audit summary{
    const current=job.current?'｜処理中：'+job.current.venue_code+'場 '+job.current.race_no+'R':'';
    status.textContent='進捗 '+done+'/'+total+'（'+pct+'%）｜保存 '+job.saved+'件｜条件不足でスキップ '+job.skipped+'件｜失敗 '+job.failed+'件'+current;
    if(job.status==='completed'){
-    status.textContent+='｜完了。'+(job.skip_reasons?.length?' スキップ例：'+job.skip_reasons.slice(0,4).map(x=>x.venue_code+'場'+x.race_no+'R '+x.reason).join('／'):'')+(job.errors?.length?'｜エラー例：'+job.errors.slice(0,3).map(x=>x.venue_code+'場'+x.race_no+'R '+x.reason).join('／'):'');
+    status.textContent='完了｜処理 '+done+'/'+total+'件｜保存 '+job.saved+'件｜条件不足 '+job.skipped+'件｜失敗 '+job.failed+'件';
+    const reasonLines=Object.entries(job.skip_reason_counts||{}).sort((a,b)=>b[1]-a[1]).map(([reason,count])=>'・'+reason+'：'+count+'件');
+    const sampleLines=(job.skip_reasons||[]).map(x=>'・'+x.venue_code+'場 '+x.race_no+'R：'+x.reason);
+    const errorLines=(job.errors||[]).map(x=>'・'+x.venue_code+'場 '+x.race_no+'R：'+x.reason);
+    if(details&&(reasonLines.length||sampleLines.length||errorLines.length)){
+     details.style.display='block';
+     details.textContent='【スキップ理由の集計】\\n'+(reasonLines.join('\\n')||'なし')+'\\n\\n【該当レース例】\\n'+(sampleLines.slice(0,12).join('\\n')||'なし')+(errorLines.length?'\\n\\n【エラー例】\\n'+errorLines.join('\\n'):'');
+    }
     button.disabled=false;button.textContent='もう一度、未保存分を確認';
     if(typeof selectAiNightlyModel==='function')selectAiNightlyModel('new');
     return;
