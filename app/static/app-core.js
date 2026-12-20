@@ -7948,7 +7948,7 @@ if('MutationObserver'in window){
     const date=(document.getElementById('raceDate')?.value||'').replaceAll('-','');
     const venue=Number(document.getElementById('venue')?.value||0);
     const race=Number(document.getElementById('race')?.value||0);
-    if(!/^\\d{8}$/.test(date)||venue<1||venue>24||race<1||race>12)return;
+    if(!/^\d{8}$/.test(date)||venue<1||venue>24||race<1||race>12)return;
     busy=true;
     try{
       const url='/api/odds/safari-persistence-status/'+venue+'/'+race+'?race_date='+encodeURIComponent(date)+'&_='+Date.now();
