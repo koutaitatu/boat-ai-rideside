@@ -4919,14 +4919,15 @@ a{color:#6bdcf4}
 <section id="aiNightlyCompare" class="analysis-chart-card" style="margin:14px 0;padding:14px;border:1px solid #52779c;border-radius:15px;background:#10243b;color:#f4f8ff">
  <h2 style="margin:0 0 6px;color:#fff">🌙 AI検証センター｜毎晩の比較</h2>
  <p style="margin:0 0 12px;color:#c7d8eb;font-size:13px;line-height:1.65">同じレース・同じ確定結果で比較するための入口です。未保存の予想や参考再計算は正式な事前予想の成績に混ぜません。</p>
- <div id="aiNightlyTabs" role="tablist" aria-label="AIモデル比較" style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:10px 0">
+ <div id="aiNightlyTabs" role="tablist" aria-label="AIモデル比較" style="display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;margin:10px 0">
   <button type="button" class="ai-night-tab active" data-model="new" onclick="selectAiNightlyModel('new')" aria-selected="true">新AI</button>
   <button type="button" class="ai-night-tab" data-model="legacy" onclick="selectAiNightlyModel('legacy')" aria-selected="false">従来AI</button>
   <button type="button" class="ai-night-tab" data-model="ride" onclick="selectAiNightlyModel('ride')" aria-selected="false">RIDE SIDE</button>
-  <button type="button" class="ai-night-tab" data-model="compare" onclick="selectAiNightlyModel('compare')" aria-selected="false">3者比較</button>
+  <button type="button" class="ai-night-tab" data-model="compare" onclick="selectAiNightlyModel('compare')" aria-selected="false">KRESTIVA</button>
+  <button type="button" class="ai-night-tab" data-model="compare" onclick="selectAiNightlyModel('compare')" aria-selected="false">4者比較</button>
  </div>
  <div id="aiNightlyModelPanel" style="padding:12px;border:1px solid #456584;border-radius:12px;background:#172f4b;color:#f4f8ff">
-  <strong id="aiNightlyModelTitle" style="color:#fff">新AI｜コース情報モデル</strong>
+  <strong id="aiNightlyModelTitle" style="color:#fff">新AI｜独立予想エンジン</strong>
   <p id="aiNightlyModelDescription" style="margin:7px 0;color:#d5e3f2;font-size:13px;line-height:1.7">新AIの予想順位・頭候補・買い目を、確定結果と照合する対象です。独立した保存件数が揃うまでは成績を未確定として扱います。</p>
   <div id="aiNightlyModelMetrics" style="font-size:13px;color:#e7f0fa;line-height:1.8">正式なモデル別成績：データ分離・照合準備中</div>
   <div class="ai-night-kpis" aria-label="モデル成績">
@@ -4946,8 +4947,8 @@ a{color:#6bdcf4}
   <button type="button" onclick="loadPredictionAudit()" style="min-height:46px;background:#254766;color:#fff;font-weight:850">保存済み成績を更新</button>
  </div>
  <div style="margin-top:12px;padding:12px;border:1px solid #3977a8;border-radius:12px;background:#0d2945">
- <strong style="display:block;color:#fff;margin-bottom:6px">🧠 新AI 未保存レースの一括補完</strong>
- <p style="margin:0 0 10px;color:#c7d8eb;font-size:12px;line-height:1.6">選択日の通常AI保存レースを対象に、新AIが未保存のレースだけ確認します。展示・STと6艇分の公式コース履歴が揃ったレースだけ生成し、不足時はスキップします。</p>
+ <strong style="display:block;color:#fff;margin-bottom:6px">🧠 独立AI 未保存レースの一括生成</strong>
+ <p style="margin:0 0 10px;color:#c7d8eb;font-size:12px;line-height:1.6">選択日の通常AI保存レースを対象に、新AI v2とKRESTIVAキャラクターAIを独立生成します。必要なデータが不足するレースはスキップします。</p>
  <button type="button" id="startNewAiSingleTest" style="width:100%;min-height:46px;margin:0 0 8px;background:#176f63;color:#fff;border:1px solid #49c9a9;border-radius:11px;font-size:14px;font-weight:900">まず1レースだけテスト（最大1件）</button>
  <button type="button" id="startNewAiBulkGeneration" style="width:100%;min-height:48px;background:linear-gradient(135deg,#087ee9,#0753b8);color:#fff;border:1px solid #39b9ff;border-radius:11px;font-size:14px;font-weight:900">未保存の新AIを確認して一括生成</button>
  <div id="newAiBulkProgress" role="status" style="margin-top:9px;color:#d8e8f7;font-size:12px;line-height:1.65">まだ実行していません。</div>
@@ -7844,10 +7845,11 @@ body .wrap .krx-bottom button.active{color:#4ce0ef!important}
 <script id="ai-nightly-compare-script-v1">
 async function selectAiNightlyModel(model){
  const cfg={
-  new:['新AI｜コース情報モデル','新AIの独立保存予想だけを確定結果と照合します。未照合分は的中率に含めません。','新AI：集計データを確認中','new_ai'],
+  new:['新AI｜コース情報モデル','新AIの独立保存予想だけを確定結果と照合します。未照合分は的中率に含めません。','新AI：集計データを確認中','new_ai_v2'],
   legacy:['従来AI｜既存予想モデル','従来AIの独立保存予想だけを基準に比較します。','従来AI：集計データを確認中','legacy_ai'],
   ride:['RIDE SIDE｜現行方式','RIDE SIDE方式の頭候補・買い目を同一レースの確定結果で評価します。','RIDE SIDE：集計データを確認中','rideside'],
-  compare:['3者比較｜同一レース限定','3モデルすべての独立予想と確定結果が揃ったレースだけで比較します。','3者同時比較：同一レースの実データのみ集計','compare']
+  character:['KRESTIVAキャラクターAI｜独自予想','コース位置・展示・ST・機力を独自の配分で評価するキャラクター予想です。','KRESTIVA：集計データを確認中','krestiva_character'],
+  compare:['4者比較｜同一レース限定','4モデルすべての独立予想と確定結果が揃ったレースだけで比較します。','4モデル同時比較：同一レースの実データのみ集計','compare']
  };
  const selected=cfg[model]?model:'new',v=cfg[selected];
  document.querySelectorAll('#aiNightlyTabs .ai-night-tab').forEach(b=>{
@@ -7875,7 +7877,7 @@ async function selectAiNightlyModel(model){
     cards[0].textContent=String(same);
     cards[1].textContent='—';cards[2].textContent='—';cards[3].textContent='—';
    }
-   if(metrics)metrics.textContent='3モデル同時に予想・結果が揃ったレース：'+same+'件。個別モデルの成績は各タブで確認できます。';
+   if(metrics)metrics.textContent='4モデル同時に予想・結果が揃ったレース：'+same+'件。個別モデルの成績は各タブで確認できます。';
   }else{
    const st=(data.models||{})[v[3]]||{};
    const saved=Number(st.saved||0),n=Number(st.evaluated||0),pending=Number(st.pending??Math.max(0,saved-n));
@@ -7900,7 +7902,7 @@ async function selectAiNightlyModel(model){
   if(state)state.textContent=nightly?.last_run_date?'最終集計済み':'自動集計待機中';
   if(detail){
    detail.textContent=nightly?.last_run_at
-    ?'最終集計：'+nightly.last_run_at+' ／ 3モデル同時照合 '+Number(nightly.same_race_count||0)+'件。次回は毎日02:30（日本時間）。'
+    ?'最終集計：'+nightly.last_run_at+' ／ 4モデル同時照合 '+Number(nightly.same_race_count||0)+'件。次回は毎日02:30（日本時間）。'
     :'毎日02:30（日本時間）に保存済み予想と確定結果を集計します。初回実行待ち。';
   }
  }catch(error){
