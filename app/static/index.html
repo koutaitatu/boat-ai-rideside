@@ -5460,7 +5460,7 @@ function toggleCourseShadowScreenshotMode(){
   }catch(error){console.error('URL handoff bootstrap failed',error);}
 })();
 </script>
-<script src="/static/app-core.js?v=126-safari-auto-apply-fix"></script><script>
+<script src="/static/app-core.js?v=127-newai-selection-sync"></script><script>
 (function(){
  let completedKey='';
  let activeKey='';
@@ -6973,7 +6973,17 @@ body:has(.main-tab[data-tab="race"].active) .main-tabs{position:sticky!important
  const selectedNewAiTickets=new Set();
  async function renderIndependentModelTickets(){
   const state=$("modelTicketState"),content=$("modelTicketContent");if(!state||!content)return;
+  // Sync from the canonical selectors every time: races can be changed on any tab.
+  const dateValue=String($("raceDate")?.value||"").replaceAll("-","");
+  const venueValue=Number($("venue")?.value||0);
+  const raceValue=Number($("race")?.value||0);
+  if(/^\d{8}$/.test(dateValue)&&venueValue>=1&&venueValue<=24&&raceValue>=1&&raceValue<=12){
+   day=dateValue;venue=venueValue;race=raceValue;
+   if($("krxVenueSelect"))$("krxVenueSelect").value=String(venue);
+   if($("krxRaceSelect"))$("krxRaceSelect").value=String(race);
+  }
   const request=++independentTicketRequest,selected={day,venue,race};
+  window.__krestivaIndependentTicketSelection=selected;
   if(!selected.day||!selected.venue||!selected.race)return;
   state.textContent="保存状況を確認中…";content.innerHTML='<p class="muted">新AIの独立保存データを読み込んでいます。</p>';
   let checkTimer=null;try{const controller=new AbortController();checkTimer=setTimeout(()=>controller.abort(),8000);const response=await fetch("/api/verification/model-race/"+encodeURIComponent(selected.day)+"/"+encodeURIComponent(selected.venue)+"/"+encodeURIComponent(selected.race),{cache:"no-store",headers:{Accept:"application/json"},signal:controller.signal});if(!response.ok)throw new Error("HTTP "+response.status);const payload=await response.json();clearTimeout(checkTimer);if(request!==independentTicketRequest||selected.day!==day||selected.venue!==venue||selected.race!==race)return;const model=payload?.models?.new_ai;
@@ -6989,6 +6999,16 @@ body:has(.main-tab[data-tab="race"].active) .main-tabs{position:sticky!important
    $("copyIndependentModelTickets")?.addEventListener("click",async()=>{try{await navigator.clipboard.writeText(tickets.join(String.fromCharCode(10)));state.textContent="コピーしました";}catch(_){state.textContent="コピーできません。買い目を長押ししてコピーしてください。"}});
   }catch(e){if(checkTimer)clearTimeout(checkTimer);if(request!==independentTicketRequest||selected.day!==day||selected.venue!==venue||selected.race!==race)return;state.textContent=e?.name==="AbortError"?"確認に時間がかかっています":"取得エラー";content.innerHTML='<p class="muted">'+(e?.name==="AbortError"?"新AIの保存確認が8秒を超えました。ほかの画面操作は続けられます。":"新AI保存データの取得に失敗しました："+esc(e.message))+'</p><button type="button" id="retryIndependentModelTickets" style="min-height:46px;padding:8px 16px;border-radius:10px;background:#203b55;border:1px solid #5d7892;color:#fff;font-weight:850">保存状況を再確認</button>';$( "retryIndependentModelTickets")?.addEventListener("click",renderIndependentModelTickets);}
  }
+ // Allow other tabs and race controls to refresh the same independent saved record.
+ window.refreshIndependentModelTickets=renderIndependentModelTickets;
+ ["venue","race","raceDate"].forEach(id=>{
+  const node=$(id);
+  if(node&&!node.dataset.newAiSelectionBound){
+   node.dataset.newAiSelectionBound="1";
+   node.addEventListener("change",()=>renderIndependentModelTickets());
+  }
+ });
+ document.addEventListener("visibilitychange",()=>{if(!document.hidden)renderIndependentModelTickets();});
  async function renderSavedAi(){
   const clear=()=>{["krxRide1","krxRide2","krxRide3","krxNew1","krxNew2","krxNew3"].forEach(id=>set(id,"—"));};
   let d=null;
