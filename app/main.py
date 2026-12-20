@@ -24,7 +24,7 @@ from zoneinfo import ZoneInfo
 from .models import AnalyzeRequest, Race, Boat
 from .rideside import candidate_tickets, rideside_tickets, right_axis
 from .odds import combined_odds, priced_tickets
-from .scoring import rank_boats, estimate_race_scenarios
+from .scoring import rank_boats, rank_new_ai_boats, rank_krestiva_character_boats, estimate_race_scenarios
 from .providers.boatrace_openapi import BoatRaceOpenAPIProvider, BOAT_RACE_VENUE_NAMES, BOATERS_SLUGS, _BoatersTableParser
 from .providers.boatrace_odds import fetch_candidate_trifecta_odds
 from .providers.base import ProviderNotConfigured
@@ -6405,7 +6405,7 @@ class ModelRacePredictionPayload(__import__("pydantic").BaseModel):
 
 @app.post("/api/verification/model-prediction")
 def save_model_race_prediction(payload: ModelRacePredictionPayload):
-    if not re.fullmatch(r"\d{8}", payload.race_date) or payload.model_key not in ("new_ai","legacy_ai","rideside"):
+    if not re.fullmatch(r"\d{8}", payload.race_date) or payload.model_key not in ("new_ai_v2","legacy_ai","rideside","krestiva_character"):
         raise HTTPException(status_code=422, detail="日付またはモデル識別子が不正です。")
     saved = provider.save_model_race_prediction(
         payload.race_date,payload.venue_code,payload.race_no,payload.model_key,
@@ -6424,7 +6424,7 @@ def model_storage_status(date: str | None = Query(default=None, pattern=r"^\d{8}
         "database_available": bool(provider._db_available),
         "backend": provider._db_backend if provider._db_available else "unavailable",
         "unified_prediction_races": 0,
-        "independent_model_races": {"new_ai": 0, "legacy_ai": 0, "rideside": 0},
+        "independent_model_races": {"new_ai_v2": 0, "legacy_ai": 0, "rideside": 0, "krestiva_character": 0},
         "missing_new_ai_races": None,
         "model_table_exists": False,
     }
@@ -6450,7 +6450,7 @@ def model_storage_status(date: str | None = Query(default=None, pattern=r"^\d{8}
             missing = db.execute(
                 "SELECT COUNT(*) FROM race_predictions p LEFT JOIN model_race_predictions m "
                 "ON m.race_date=p.race_date AND m.venue_code=p.venue_code AND m.race_no=p.race_no "
-                "AND m.model_key='new_ai' WHERE p.race_date=? AND m.model_key IS NULL",
+                "AND m.model_key='new_ai_v2' WHERE p.race_date=? AND m.model_key IS NULL",
                 (target,)
             ).fetchone()
             result["missing_new_ai_races"] = int(missing[0] or 0)
@@ -6498,11 +6498,11 @@ async def generate_new_ai_model_race_prediction(race_date: str, venue: str, race
     try:
         with provider._db_connect() as db:
             existing = db.execute(
-                "SELECT model_key FROM model_race_predictions WHERE race_date=? AND venue_code=? AND race_no=? AND model_key='new_ai'",
+                "SELECT model_key FROM model_race_predictions WHERE race_date=? AND venue_code=? AND race_no=? AND model_key='new_ai_v2'",
                 (race_date, str(int(venue)), int(race_no))
             ).fetchone()
         if existing:
-            return {"saved": True, "already_saved": True, "model_key": "new_ai"}
+            return {"saved": True, "already_saved": True, "model_key": "new_ai_v2"}
         bundle = await provider.get_race_bundle(str(int(venue)), race_no, race_date=race_date, force_refresh=True)
         raw_race = (bundle or {}).get("race") if isinstance(bundle, dict) else None
         if not isinstance(raw_race, dict):
@@ -6521,30 +6521,23 @@ async def generate_new_ai_model_race_prediction(race_date: str, venue: str, race
                 __import__("json").dumps(diagnostic, ensure_ascii=False, separators=(",", ":"))
             )
             raise HTTPException(status_code=409, detail="6艇分の公式コース履歴データがそろっていません。")
-        base_ranking = rank_boats(race.boats)
-        if not base_ranking or len(base_ranking) != 6:
-            raise HTTPException(status_code=409, detail="6艇分の順位を計算できません。")
-        _, escape_event = await asyncio.to_thread(_boaters_escape_snapshot_for_race, race)
-        ranking, _ = _apply_boaters_escape_adjustment(base_ranking, escape_event)
-        experimental_ranking = sorted(
-            [dict(row) for row in ranking],
-            key=lambda row: (-float(row.get("experimental_score") or 0), int(row["boat"]))
-        )
-        _attach_course_history_provenance(race, experimental_ranking)
-        heads = [int(row["boat"]) for row in experimental_ranking[:2]]
-        tickets = candidate_tickets(heads)
-        saved = await asyncio.to_thread(
-            provider.save_model_race_prediction, race_date, str(int(venue)), race_no,
-            "new_ai", heads, experimental_ranking, tickets, None,
-            "manual_course_history_shadow_full_evidence"
-        )
+        snapshot, _ = await asyncio.to_thread(_boaters_escape_snapshot_for_race, race)
+        new_ranking = rank_new_ai_boats(race.boats, (snapshot or {}).get("events") or [])
+        character_ranking = rank_krestiva_character_boats(race.boats, (snapshot or {}).get("events") or [])
+        if len(new_ranking) != 6 or len(character_ranking) != 6:
+            raise HTTPException(status_code=409, detail="独立モデルの順位を計算できません。")
+        _attach_course_history_provenance(race, new_ranking)
+        new_heads = [int(row["boat"]) for row in new_ranking[:2]]
+        character_heads = [int(row["boat"]) for row in character_ranking[:2]]
+        saved = await asyncio.to_thread(provider.save_model_race_prediction, race_date, str(int(venue)), race_no, "new_ai_v2", new_heads, new_ranking, candidate_tickets(new_heads), None, "manual_independent_new_ai_v2")
+        character_saved = await asyncio.to_thread(provider.save_model_race_prediction, race_date, str(int(venue)), race_no, "krestiva_character", character_heads, character_ranking, candidate_tickets(character_heads), None, "manual_krestiva_character_v1")
         if not saved:
             raise HTTPException(status_code=503, detail="新AI予想の独立保存に失敗しました。")
         logger.info("NEW_AI_ON_DEMAND_SAVED date=%s venue=%s race=%s tickets=%s",
                     race_date, venue, race_no, len(tickets))
         return {"saved": True, "already_saved": False, "model_key": "new_ai",
                 "race_date": race_date, "venue_code": str(int(venue)),
-                "race_no": race_no, "heads": heads, "ticket_count": len(tickets)}
+                "race_no": race_no, "heads": new_heads, "character_heads": character_heads, "ticket_count": len(candidate_tickets(new_heads)), "character_saved": character_saved}
     except HTTPException:
         raise
     except Exception as exc:
