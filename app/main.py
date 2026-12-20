@@ -8342,6 +8342,8 @@ def fund_allocation_historical_backtest(
             "selected_for_backtest": 0,
             "note": "保存件数・120点完全データ・予想結果との一致・実際の採用件数"
         }
+        odds_source_diagnostics = {"snapshot_used": 0, "apify_used": 0, "no_complete_source": 0, "snapshot_available_apify_not_selected": 0}
+        apify_comparison = {"races": 0, "hits": 0, "stake": 0, "estimated_return": 0, "profit": 0}
         totals = {
             "start_date": start_date, "end_date": end_date, "budget": budget,
             "races_found": len(races), "tested": 0, "missing_odds": 0,
@@ -8427,6 +8429,33 @@ def fund_allocation_historical_backtest(
                     odds_map = candidate_map
                     selected_capture = {"captured_at": snap[0], "phase": snap[1], "source": snap[2]}
                     break
+            apify_verified_for_comparison = {}
+            apify_row_for_comparison = apify_by_race.get(race_key)
+            if apify_row_for_comparison and str(apify_row_for_comparison[0]) in ("completed", "incomplete"):
+                try:
+                    apify_payload_for_comparison = json.loads(apify_row_for_comparison[1] or "{}")
+                    apify_candidate_for_comparison = apify_payload_for_comparison.get("odds") if isinstance(apify_payload_for_comparison, dict) else None
+                    if isinstance(apify_candidate_for_comparison, dict):
+                        for apify_ticket, apify_value in apify_candidate_for_comparison.items():
+                            try:
+                                apify_odd = float(apify_value)
+                            except (TypeError, ValueError):
+                                continue
+                            if re.fullmatch(r"[1-6]-[1-6]-[1-6]", str(apify_ticket)) and len(set(str(apify_ticket).split("-"))) == 3 and 1 <= apify_odd < float("inf"):
+                                apify_verified_for_comparison[str(apify_ticket)] = apify_odd
+                except (ValueError, TypeError):
+                    apify_verified_for_comparison = {}
+            if len(apify_verified_for_comparison) == 120 and all(ticket in apify_verified_for_comparison for ticket in clean_tickets):
+                apify_comparison["races"] += 1
+                apify_comparison["stake"] += budget
+                apify_win = "-".join(str(x) for x in actual[:3])
+                apify_each, apify_rem = divmod(budget // 100, len(clean_tickets))
+                apify_win_stake = (apify_each + (1 if clean_tickets.index(apify_win) < apify_rem else 0)) * 100 if apify_win in clean_tickets else 0
+                apify_return = int(round(apify_win_stake * apify_verified_for_comparison[apify_win])) if apify_win in apify_verified_for_comparison else 0
+                apify_comparison["estimated_return"] += apify_return
+                apify_comparison["profit"] += apify_return - budget
+                if apify_return:
+                    apify_comparison["hits"] += 1
             if not all(ticket in odds_map for ticket in clean_tickets):
                 # Historical Apify previews are intentionally isolated from live odds.
                 # They are stored in apify_ai_audit_runs and may be used only by this
@@ -8460,6 +8489,12 @@ def fund_allocation_historical_backtest(
                 except (sqlite3.Error, ValueError, TypeError):
                     logger.exception("FUND_BACKTEST_APIFY_CACHE_READ_FAILED date=%s venue=%s race=%s",
                                      race_date, venue, race_no)
+            if selected_capture and selected_capture.get("phase") == "apify_historical_preview":
+                odds_source_diagnostics["apify_used"] += 1
+            elif selected_capture:
+                odds_source_diagnostics["snapshot_used"] += 1
+                if len(apify_verified_for_comparison) == 120:
+                    odds_source_diagnostics["snapshot_available_apify_not_selected"] += 1
             if not odds_map or not all(ticket in odds_map for ticket in clean_tickets):
                 available_count = sum(ticket in odds_map for ticket in clean_tickets)
                 totals["missing_odds"] += 1
@@ -8825,6 +8860,9 @@ def fund_allocation_historical_backtest(
                 "status": "的中" if is_hit else "不的中",
                 "ticket_count": len(clean_tickets), "winning_ticket": winning,
                 "winning_odds": winning_odds, "capture": selected_capture,
+                "odds_source": (selected_capture or {}).get("source"),
+                "odds_source_phase": (selected_capture or {}).get("phase"),
+                "apify_comparison_available": len(apify_verified_for_comparison) == 120,
                 "flat_stake": flat_cost, "flat_return": flat_return,
                 "flat_profit": flat_return-flat_cost,
                 "break_even_stake": be_cost if be_feasible else None,
@@ -8956,6 +8994,8 @@ def fund_allocation_historical_backtest(
             ) if month["prediction_result_races"] else 0
         tested_dates = [str(item.get("date") or "") for item in tested_items if item.get("date")]
         totals["apify_diagnostics"] = apify_diagnostics
+        totals["odds_source_diagnostics"] = odds_source_diagnostics
+        totals["apify_comparison"] = apify_comparison
         totals["data_coverage"] = {
             "prediction_result_races": len(races),
             "prediction_result_start_date": min(prediction_result_dates) if prediction_result_dates else None,
