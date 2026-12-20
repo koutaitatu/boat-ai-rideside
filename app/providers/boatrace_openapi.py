@@ -3169,8 +3169,11 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             with self._db_connect() as comparison_db:
                 model_rows = comparison_db.execute("""
                     SELECT e.race_date, e.venue_code, e.race_no, e.actual_order_json,
-                           n.ranking_json, l.ranking_json, s.ranking_json, k.ranking_json
+                           n.ranking_json, l.ranking_json, s.ranking_json, k.ranking_json,
+                           n.tickets_json, l.tickets_json, s.tickets_json, k.tickets_json, r.result_json
                     FROM race_evaluations e
+                    JOIN race_results r
+                      ON r.race_date=e.race_date AND r.venue_code=e.venue_code AND r.race_no=e.race_no
                     JOIN model_race_predictions n
                       ON n.race_date=e.race_date AND n.venue_code=e.venue_code AND n.race_no=e.race_no
                      AND n.model_key='new_ai_v2'
@@ -3247,6 +3250,73 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 "models": model_stats,
                 "labels": {"new_ai_v2": "新AI v2", "legacy_ai": "従来AI", "rideside": "RIDE SIDE", "krestiva_character": "KRESTIVA"},
                 "note": "4モデルすべての独立保存順位と確定結果が揃った共通レースのみを集計。新AI v2とKRESTIVAはバージョン識別済み予想のみを対象。"
+            }
+            # Fair 5,000-yen virtual ticket comparison: all four independent
+            # models must have exactly 28 valid tickets and an official trifecta payout.
+            ticket_keys = ("new_ai_v2", "legacy_ai", "rideside", "krestiva_character")
+            ticket_stats = {
+                key: {"hits": 0, "stake": 0, "payout": 0, "net": 0, "roi": None,
+                      "hit_rate": None, "torigami": 0, "torigami_rate": None}
+                for key in ticket_keys
+            }
+            ticket_sample_count = 0
+            ticket_excluded = 0
+            for row in model_rows:
+                try:
+                    payout_info = self._extract_trifecta_payout(json.loads(row[12] or "{}"))
+                    if not payout_info:
+                        ticket_excluded += 1
+                        continue
+                    ticket_sets = {}
+                    for key, raw in zip(ticket_keys, row[8:12]):
+                        parsed = json.loads(raw or "[]")
+                        if not isinstance(parsed, list):
+                            raise ValueError("invalid tickets")
+                        clean = []
+                        for item in parsed:
+                            ticket = str(item.get("ticket") if isinstance(item, dict) else item).replace("－", "-").replace("−", "-").strip()
+                            parts = ticket.split("-")
+                            if (re.fullmatch(r"[1-6]-[1-6]-[1-6]", ticket)
+                                    and len(set(parts)) == 3 and ticket not in clean):
+                                clean.append(ticket)
+                        if len(clean) != 28:
+                            raise ValueError("ticket count is not 28")
+                        ticket_sets[key] = clean
+                    if len(ticket_sets) != 4:
+                        ticket_excluded += 1
+                        continue
+                    ticket_sample_count += 1
+                    winning = payout_info["combination"]
+                    payout100 = int(payout_info["payout_per_100"])
+                    for key, tickets in ticket_sets.items():
+                        # 50 x 100-yen units: every ticket receives one unit,
+                        # remaining units follow the model's saved priority order.
+                        stakes = {ticket: 100 for ticket in tickets}
+                        for ticket in tickets[:22]:
+                            stakes[ticket] += 100
+                        stats = ticket_stats[key]
+                        stats["stake"] += 5000
+                        if winning in stakes:
+                            stats["hits"] += 1
+                            returned = payout100 * (stakes[winning] // 100)
+                            stats["payout"] += returned
+                            if returned < 5000:
+                                stats["torigami"] += 1
+                except (TypeError, ValueError, KeyError, json.JSONDecodeError):
+                    ticket_excluded += 1
+            for stats in ticket_stats.values():
+                stats["net"] = stats["payout"] - stats["stake"]
+                stats["roi"] = round(stats["payout"] / stats["stake"] * 100, 1) if stats["stake"] else None
+                stats["hit_rate"] = round(stats["hits"] / ticket_sample_count * 100, 1) if ticket_sample_count else None
+                stats["torigami_rate"] = round(stats["torigami"] / ticket_sample_count * 100, 1) if ticket_sample_count else None
+            result["four_model_ticket_simulation"] = {
+                "evaluated_races": ticket_sample_count,
+                "excluded_missing_tickets_or_payout": ticket_excluded,
+                "budget_per_race": 5000,
+                "ticket_count": 28,
+                "allocation_rule": "各モデルの保存済み優先順位上位22点を各200円、残り6点を各100円。合計5,000円・28点で統一。",
+                "models": ticket_stats,
+                "note": "4モデルの独立保存買い目と公式3連単払戻が揃った共通レースのみ。"
             }
             return result
         except (sqlite3.Error, TypeError, ValueError) as exc:
