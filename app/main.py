@@ -6600,7 +6600,7 @@ async def _new_ai_waiting_worker():
                            FROM race_predictions p
                            LEFT JOIN model_race_predictions m
                              ON m.race_date=p.race_date AND m.venue_code=p.venue_code
-                            AND m.race_no=p.race_no AND m.model_key='new_ai'
+                            AND m.race_no=p.race_no AND m.model_key='new_ai_v2'
                            WHERE p.race_date=? AND m.model_key IS NULL
                            ORDER BY CAST(p.venue_code AS INTEGER), p.race_no""",
                         (race_date,)
@@ -6787,7 +6787,7 @@ async def start_new_ai_bulk_generation(race_date: str, background_tasks: Backgro
                    FROM race_predictions p
                    LEFT JOIN model_race_predictions m
                      ON m.race_date=p.race_date AND m.venue_code=p.venue_code
-                    AND m.race_no=p.race_no AND m.model_key='new_ai'
+                    AND m.race_no=p.race_no AND m.model_key='new_ai_v2'
                    WHERE p.race_date=? AND m.model_key IS NULL
                    ORDER BY CAST(p.venue_code AS INTEGER), p.race_no""",
                 (race_date,)
@@ -6832,7 +6832,7 @@ async def start_new_ai_single_generation_test(race_date: str, background_tasks: 
                    FROM race_predictions p
                    LEFT JOIN model_race_predictions m
                      ON m.race_date=p.race_date AND m.venue_code=p.venue_code
-                    AND m.race_no=p.race_no AND m.model_key='new_ai'
+                    AND m.race_no=p.race_no AND m.model_key='new_ai_v2'
                    WHERE p.race_date=? AND m.model_key IS NULL
                    ORDER BY CAST(p.venue_code AS INTEGER),p.race_no LIMIT 1""",
                 (race_date,)
