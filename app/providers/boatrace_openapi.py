@@ -9851,6 +9851,13 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             or boat.course_number is not None
             for boat in race.boats
         )
+        feed_preview_available = any(
+            isinstance(preview_entry, dict) and any(
+                preview_entry.get(field) not in (None, "")
+                for field in ("exhibition_time", "start_timing", "course_number")
+            )
+            for preview_entry in (raw_feed_preview.get("racers") or {}).values()
+        )
         closed_at = None
         try:
             race_payload = (
@@ -9878,7 +9885,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     "tilt_adjustment": boat.tilt_adjustment,
                 }
             preview = {
-                "available": bool(raw_preview) or fallback_preview_available,
+                "available": feed_preview_available or fallback_preview_available,
                 "date": raw_preview.get("date"),
                 "wind_speed": raw_preview.get("wind_speed"),
                 "wind_direction_number": wind_direction,
