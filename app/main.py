@@ -6524,15 +6524,22 @@ async def generate_new_ai_model_race_prediction(race_date: str, venue: str, race
             )
             raise HTTPException(status_code=409, detail="6艇分の公式コース履歴データがそろっていません。")
         snapshot, _ = await asyncio.to_thread(_boaters_escape_snapshot_for_race, race)
+        legacy_ranking = rank_boats(race.boats)
         new_ranking = rank_new_ai_boats(race.boats, (snapshot or {}).get("events") or [])
         character_ranking = rank_krestiva_character_boats(race.boats, (snapshot or {}).get("events") or [])
         rideside_ranking = rank_rideside_boats(race.boats, (snapshot or {}).get("events") or [])
         if len(new_ranking) != 6 or len(character_ranking) != 6 or len(rideside_ranking) != 6:
             raise HTTPException(status_code=409, detail="独立モデルの順位を計算できません。")
         _attach_course_history_provenance(race, new_ranking)
+        legacy_heads = [int(row["boat"]) for row in legacy_ranking[:2]]
         new_heads = [int(row["boat"]) for row in new_ranking[:2]]
         character_heads = [int(row["boat"]) for row in character_ranking[:2]]
         rideside_heads = [int(row["boat"]) for row in rideside_ranking[:2]]
+        legacy_saved = await asyncio.to_thread(
+            provider.save_model_race_prediction, race_date, str(int(venue)), race_no,
+            "legacy_ai", legacy_heads, legacy_ranking, candidate_tickets(legacy_heads),
+            None, "manual_legacy_base_ranker", preserve_existing=True
+        )
         saved = await asyncio.to_thread(provider.save_model_race_prediction, race_date, str(int(venue)), race_no, "new_ai_v2", new_heads, new_ranking, candidate_tickets(new_heads), None, "manual_independent_new_ai_v2")
         character_saved = await asyncio.to_thread(provider.save_model_race_prediction, race_date, str(int(venue)), race_no, "krestiva_character", character_heads, character_ranking, candidate_tickets(character_heads), None, "manual_krestiva_character_v1")
         rideside_saved = await asyncio.to_thread(
@@ -6540,13 +6547,13 @@ async def generate_new_ai_model_race_prediction(race_date: str, venue: str, race
             "rideside", rideside_heads, rideside_ranking, candidate_tickets(rideside_heads),
             None, "manual_independent_rideside_v1", preserve_existing=True
         )
-        if not saved or not character_saved or not rideside_saved:
+        if not legacy_saved or not saved or not character_saved or not rideside_saved:
             raise HTTPException(status_code=503, detail="独立モデル予想の保存に失敗しました。")
         logger.info("NEW_AI_V2_ON_DEMAND_SAVED date=%s venue=%s race=%s tickets=%s",
                     race_date, venue, race_no, len(candidate_tickets(new_heads)))
         return {"saved": True, "already_saved": False, "model_key": "new_ai_v2",
                 "race_date": race_date, "venue_code": str(int(venue)),
-                "race_no": race_no, "heads": new_heads, "character_heads": character_heads, "rideside_heads": rideside_heads, "ticket_count": len(candidate_tickets(new_heads)), "character_saved": character_saved, "rideside_saved": rideside_saved}
+                "race_no": race_no, "heads": new_heads, "character_heads": character_heads, "rideside_heads": rideside_heads, "ticket_count": len(candidate_tickets(new_heads)), "legacy_heads": legacy_heads, "legacy_saved": legacy_saved, "character_saved": character_saved, "rideside_saved": rideside_saved}
     except HTTPException:
         raise
     except Exception as exc:
