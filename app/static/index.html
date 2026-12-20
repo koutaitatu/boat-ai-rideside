@@ -5259,7 +5259,7 @@ body #krestivaRaceHub{margin-bottom:14px!important}
  <small id="aiCreateProgressDetail" class="muted">処理を開始します…</small>
 </div>
 <div class="actions ai-create-actions" data-panel="ai" hidden><button type="button" class="secondary" onclick="loadLive(75000,true)">当日データを取得・最新に更新</button><button type="button" id="createAiPredictionButton" class="ai-create-button" onclick="analyze()">KRESTIVA AI予想を作成</button><button type="button" class="secondary" onclick="showAll()">頭ごとの14点を確認</button></div>
-<div class="card" id="independentModelTickets" data-panel="ai" hidden style="margin-top:14px;border:2px solid #278f86;background:linear-gradient(155deg,#0b2638,#102b43);border-radius:18px;padding:16px;box-shadow:0 8px 22px rgba(0,0,0,.18)"><div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap"><h2 style="margin:0;color:#a8f4e5;font-size:21px;line-height:1.35">🧠 新AIの保存予想・買い目</h2><span id="modelTicketState" style="font-size:13px;font-weight:850;color:#d2f5ed;background:#174b4b;border:1px solid #398e80;border-radius:999px;padding:7px 11px">確認中…</span></div><p class="muted" style="margin:10px 0 14px;line-height:1.75">通常AIとは別枠。新AIがこのレースで独立保存したデータだけを表示します。未保存時に予想を作り足すことはありません。</p><div id="modelTicketContent" aria-live="polite"><p class="muted">選択中レースの保存データを確認しています…</p></div></div>
+<div class="card" id="independentModelTickets" data-panel="ai" hidden style="margin-top:14px;border:2px solid #278f86;background:linear-gradient(155deg,#0b2638,#102b43);border-radius:18px;padding:16px;box-shadow:0 8px 22px rgba(0,0,0,.18)"><div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap"><h2 style="margin:0;color:#a8f4e5;font-size:21px;line-height:1.35">🧠 新AIの保存予想・買い目</h2><span id="modelTicketState" style="font-size:13px;font-weight:850;color:#d2f5ed;background:#174b4b;border:1px solid #398e80;border-radius:999px;padding:7px 11px">保存データ確認中</span></div><p class="muted" style="margin:7px 0 10px;line-height:1.55;font-size:13px">新AIが独立保存した予想・買い目だけを表示します。</p><div id="modelTicketContent" aria-live="polite"><p class="muted">選択中レースの保存データを確認しています…</p></div></div>
 <div class="card" id="predictionResultSection" data-panel="ai" hidden><div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap"><h2 style="margin:0">結果</h2><div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="secondary" onclick="switchMainTab('odds')" style="padding:10px 14px;min-height:44px;white-space:nowrap">オッズ画面へ →</button><button type="button" class="secondary" onclick="switchMainTab('funds')" style="padding:10px 14px;min-height:44px;white-space:nowrap">資金配分へ →</button></div></div><pre id="result">ここに結果が表示されます。</pre></div>
 </div>
 
@@ -5538,7 +5538,7 @@ function toggleCourseShadowScreenshotMode(){
   }catch(error){console.error('URL handoff bootstrap failed',error);}
 })();
 </script>
-<script src="/static/app-core.js?v=20261220-boaters-open-date-fix-v6"></script><script>
+<script src="/static/app-core.js?v=20261220-newai-compact-saved-v130"></script><script>
 (function(){
  let completedKey='';
  let activeKey='';
@@ -7112,7 +7112,7 @@ body:has(.main-tab[data-tab="race"].active) .main-tabs{position:sticky!important
   window.__krestivaIndependentTicketSelection=selected;
   if(!selected.day||!selected.venue||!selected.race)return;
   state.textContent="保存状況を確認中…";content.innerHTML='<p class="muted">新AIの独立保存データを読み込んでいます。</p>';
-  let checkTimer=null;try{const controller=new AbortController();checkTimer=setTimeout(()=>controller.abort(),8000);const response=await fetch("/api/verification/model-race/"+encodeURIComponent(selected.day)+"/"+encodeURIComponent(selected.venue)+"/"+encodeURIComponent(selected.race),{cache:"no-store",headers:{Accept:"application/json"},signal:controller.signal});if(!response.ok)throw new Error("HTTP "+response.status);const payload=await response.json();clearTimeout(checkTimer);if(request!==independentTicketRequest||selected.day!==day||selected.venue!==venue||selected.race!==race)return;const model=payload?.models?.new_ai;
+  let checkTimer=null;try{const controller=new AbortController();checkTimer=setTimeout(()=>controller.abort(),8000);const response=await fetch("/api/verification/model-race/"+encodeURIComponent(selected.day)+"/"+encodeURIComponent(selected.venue)+"/"+encodeURIComponent(selected.race),{cache:"no-store",headers:{Accept:"application/json"},signal:controller.signal});if(!response.ok)throw new Error("HTTP "+response.status);const payload=await response.json();clearTimeout(checkTimer);if(request!==independentTicketRequest||selected.day!==day||selected.venue!==venue||selected.race!==race)return;const model=payload?.models?.new_ai_v2||payload?.models?.new_ai;
    if(!payload?.available){state.textContent="取得できません";content.textContent="保存データを読み込めませんでした。";return;}
    if(!model){state.textContent="未保存";const d=payload?.new_ai_diagnostic;const escText=v=>esc(String(v??""));let diagnosticHtml='<div style="padding:14px;border:1px solid #557087;border-radius:13px;background:#10243a;color:#edf5ff"><div style="font-size:17px;font-weight:900;margin-bottom:8px">このレースの新AI予想・買い目は未保存です</div><p style="margin:0 0 10px;line-height:1.65;color:#c7d7e8">通常AIの買い目を新AIとして表示することはありません。</p>';if(d?.available){diagnosticHtml+='<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px"><span style="padding:6px 10px;border-radius:999px;background:'+(d.ready?'#155b4d':'#66451b')+';font-weight:850">'+(d.ready?'保存条件を満たしています':'保存条件が不足しています')+'</span><span style="padding:6px 10px;border-radius:999px;background:#1c3c5c;font-weight:800">'+Number(d.complete_count||0)+'/6艇 データ確認済み</span></div><div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px">';(d.lanes||[]).forEach(x=>{diagnosticHtml+='<div style="padding:10px;border-radius:10px;background:#17344f;border:1px solid '+(x.complete?'#287d77':'#8b6633')+'"><div style="font-size:15px;font-weight:900;margin-bottom:4px">'+escText(x.boat)+'号艇 '+(x.complete?'✓':'要確認')+'</div><div style="font-size:11px;color:#a9c5dc;margin-bottom:5px">登録番号：'+escText(x.racer_number||'未取得')+'｜進入：'+escText(x.course_number||'未取得')+'コース</div><div style="font-size:12px;line-height:1.55;color:#d3e0ed">'+(x.missing?.length?x.missing.map(escText).join('・'):'必要データあり')+'</div></div>';});diagnosticHtml+='</div><p style="font-size:12px;line-height:1.6;color:#bdcfe0;margin:10px 0 0">不足コース：'+(d.missing_courses?.length?d.missing_courses.map(escText).join('・')+'コース':'なし')+'<br>'+escText(d.rule||'必要なコース履歴データを確認します。')+'</p>';if(d.ready)diagnosticHtml+='<p style="margin:10px 0 0;color:#a8f4e5;font-weight:800">必要データはそろっています。新AI予想を生成して独立保存できます。</p><button type="button" id="generateIndependentNewAi" style="width:100%;min-height:54px;margin-top:12px;background:linear-gradient(135deg,#087ee9,#0753b8);color:#fff;border:1px solid #39b9ff;border-radius:12px;font-size:16px;font-weight:900">🧠 新AI予想を生成・保存</button>';}else{diagnosticHtml+='<p style="color:#d7e6f4;margin:0">このレースの新AI予想はまだ保存されていません。保存済みデータがある場合はすぐに表示します。必要なデータの詳細確認は、通常の画面表示とは分けて行います。</p>';}diagnosticHtml+='</div>';content.innerHTML=diagnosticHtml;$("generateIndependentNewAi")?.addEventListener("click",async e=>{const btn=e.currentTarget,selected={day,venue,race};btn.disabled=true;btn.textContent="新AI予想を生成・保存中…";state.textContent="生成中…";try{const response=await fetch("/api/verification/model-race/generate/"+encodeURIComponent(selected.day)+"/"+encodeURIComponent(selected.venue)+"/"+encodeURIComponent(selected.race),{method:"POST",cache:"no-store",headers:{Accept:"application/json"}});const body=await response.json().catch(()=>({}));if(!response.ok)throw new Error(body.detail||("HTTP "+response.status));if(selected.day!==day||selected.venue!==venue||selected.race!==race)return;state.textContent="保存完了";await renderIndependentModelTickets();}catch(err){if(selected.day===day&&selected.venue===venue&&selected.race===race){state.textContent="保存できません";btn.disabled=false;btn.textContent="再試行：新AI予想を生成・保存";const note=document.createElement("p");note.style.cssText="margin:10px 0 0;color:#ffd69a;font-weight:800";note.textContent=err.message;content.append(note);}}});return;}
    const heads=Array.isArray(model.heads)?model.heads:[],ranking=Array.isArray(model.ranking)?model.ranking:[];
@@ -10192,26 +10192,52 @@ body .wrap .head-evidence .result-audit summary{
 })();
 </script>
 
-<script id="krestiva-newai-boot-watchdog-v129">
+<script id="krestiva-newai-compact-fallback-v130">
 (function(){
- function start(){
-  var state=document.getElementById("modelTicketState");
-  var content=document.getElementById("modelTicketContent");
+ const $=id=>document.getElementById(id);
+ const esc=value=>String(value??"").replace(/[&<>"']/g,ch=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));
+ async function loadSavedNewAi(){
+  const state=$("modelTicketState"),content=$("modelTicketContent");
   if(!state||!content)return;
-  if(typeof window.refreshIndependentModelTickets==="function"){
-   window.refreshIndependentModelTickets();
+  const date=String($("raceDate")?.value||"").replace(/-/g,"");
+  const venue=Number($("venue")?.value||0),race=Number($("race")?.value||0);
+  if(!/^\\d{8}$/.test(date)||venue<1||venue>24||race<1||race>12){
+   state.textContent="レース選択待ち";
+   content.innerHTML='<p class="muted" style="margin:0">日付・競艇場・レースを選択すると、新AIの保存データを表示します。</p>';
    return;
   }
-  state.textContent="起動エラー";
-  content.innerHTML='<p style="color:#ffd69a;line-height:1.7;margin:0">新AIの確認機能が起動していません。ページ内のスクリプト読み込みを確認する必要があります。通常AIとは別の保存データを誤表示しないよう、ここでは予想を代用しません。</p><button type="button" id="retryNewAiBoot" style="margin-top:12px;min-height:46px;padding:8px 16px;border-radius:10px;background:#203b55;border:1px solid #5d7892;color:#fff;font-weight:850">新AI確認を再起動</button>';
-  document.getElementById("retryNewAiBoot")?.addEventListener("click",function(){
-   if(typeof window.refreshIndependentModelTickets==="function")window.refreshIndependentModelTickets();
-   else location.reload();
-  });
+  state.textContent="保存データ確認中";
+  content.innerHTML='<p class="muted" style="margin:0">独立保存データを確認しています…</p>';
+  try{
+   const response=await fetch("/api/verification/model-race/"+encodeURIComponent(date)+"/"+encodeURIComponent(venue)+"/"+encodeURIComponent(race),{cache:"no-store",headers:{Accept:"application/json"}});
+   const payload=await response.json().catch(()=>({}));
+   if(!response.ok||!payload.available)throw new Error(payload.detail||payload.reason||("HTTP "+response.status));
+   const model=payload.models?.new_ai_v2||payload.models?.new_ai;
+   if(!model){
+    state.textContent="未保存";
+    content.innerHTML='<p style="margin:0;color:#c5d5e5;line-height:1.65">このレースの新AI予想はまだ保存されていません。通常AIの予想で代用することはありません。</p>';
+    return;
+   }
+   const heads=Array.isArray(model.heads)?model.heads:[];
+   const ranking=Array.isArray(model.ranking)?model.ranking:[];
+   const tickets=Array.isArray(model.tickets)?model.tickets.map(x=>typeof x==="string"?x:x?.ticket).filter(x=>/^[1-6]-[1-6]-[1-6]$/.test(String(x))):[];
+   const sorted=ranking.slice().sort((a,b)=>Number(a.rank??a.experimental_rank??a.score_rank??99)-Number(b.rank??b.experimental_rank??b.score_rank??99));
+   const ticketHtml=tickets.length?'<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px">'+tickets.map(t=>'<span style="display:block;text-align:center;padding:9px 3px;border-radius:9px;background:#1b4263;border:1px solid #52728f;color:#fff;font-weight:850;font-variant-numeric:tabular-nums">'+esc(t)+'</span>').join("")+'</div>':'<p class="muted">保存済み買い目はありません。</p>';
+   content.innerHTML='<div style="display:grid;gap:10px"><section style="padding:11px;border-radius:11px;background:#124448;border:1px solid #287d77"><strong style="color:#a8f4e5">頭候補</strong><div style="display:flex;gap:7px;flex-wrap:wrap;margin-top:8px">'+(heads.length?heads.map(x=>'<span style="padding:7px 11px;border-radius:8px;background:#1c6964;color:#fff;font-weight:900">'+esc(x)+'号艇</span>').join(""):'未設定')+'</div></section><section style="padding:11px;border-radius:11px;background:#122d49;border:1px solid #355675"><strong style="color:#b9d8f4">新AI順位</strong><div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin-top:8px">'+(sorted.length?sorted.slice(0,6).map((x,i)=>'<div style="padding:8px;border-radius:8px;background:#17344f;color:#eef7ff">'+(i+1)+'位　'+esc(x.boat??x.lane??"—")+'号艇</div>').join(""):'<span class="muted">順位データなし</span>')+'</div></section><section style="padding:11px;border-radius:11px;background:#122d49;border:1px solid #52728f"><div style="display:flex;justify-content:space-between;gap:8px;margin-bottom:9px"><strong style="color:#eaf5ff">3連単買い目</strong><strong style="color:#b9d8f4">'+tickets.length+'点</strong></div>'+ticketHtml+'</section><p style="margin:0;color:#9fb6ca;font-size:11px;line-height:1.5">保存元：'+esc(model.source_label||"新AI")+' ／ 保存時刻：'+esc(model.saved_at||"—")+'</p></div>';
+   state.textContent="保存済み";
+  }catch(error){
+   state.textContent="取得待ち";
+   content.innerHTML='<p class="muted" style="margin:0;line-height:1.6">新AIの保存データを読み込めませんでした。通常AIの予想は表示せず、再読み込み時にもう一度確認します。</p>';
+  }
  }
- if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",function(){setTimeout(start,1200);},{once:true});
- else setTimeout(start,1200);
- window.addEventListener("pageshow",function(){setTimeout(start,300);});
+ if(typeof window.refreshIndependentModelTickets!=="function")window.refreshIndependentModelTickets=loadSavedNewAi;
+ function start(){
+  if(typeof window.refreshIndependentModelTickets==="function")window.refreshIndependentModelTickets();
+  else loadSavedNewAi();
+  ["venue","race","raceDate"].forEach(id=>$(id)?.addEventListener("change",()=>window.refreshIndependentModelTickets()));
+  document.addEventListener("visibilitychange",()=>{if(!document.hidden)window.refreshIndependentModelTickets();});
+ }
+ if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",start,{once:true});else start();
 })();
 </script>
 <script id="krestiva-odds-sort-runtime-v2">
