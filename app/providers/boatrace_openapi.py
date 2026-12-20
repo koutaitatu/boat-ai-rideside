@@ -9066,39 +9066,57 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         }
         headers = {"User-Agent": "Mozilla/5.0 (compatible; KRESTIVA-AI/1.0)", "Accept-Language": "ja"}
         texts = {}
+        headers = {
+            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+            "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+            "Accept-Language": "ja,en-US;q=0.8,en;q=0.6",
+            "Referer": "https://www.boatrace.jp/owpc/pc/",
+        }
         async with self._official_racer_profile_semaphore:
-            async with httpx.AsyncClient(timeout=10.0, follow_redirects=True, headers=headers) as client:
-                for key, url in urls.items():
-                    response = await client.get(url)
-                    response.raise_for_status()
-                    parser = _RacerProfileHTMLParser()
-                    content_type = response.headers.get("content-type", "")
-                    charset_match = re.search(r"charset\s*=\s*([A-Za-z0-9._-]+)", content_type, re.I)
-                    meta_match = re.search(rb"<meta[^>]+charset=([A-Za-z0-9._-]+)", response.content[:4096], re.I)
-                    declared = (
-                        charset_match.group(1) if charset_match else
-                        meta_match.group(1).decode("ascii", "ignore") if meta_match else None
-                    )
-                    # BOAT RACE official pages are UTF-8. Prefer strict UTF-8;
-                    # heuristic charset scoring can mistake mojibake for valid Japanese.
-                    try:
-                        page_text = response.content.decode("utf-8-sig")
-                    except UnicodeDecodeError:
-                        encodings = []
-                        if declared:
-                            encodings.append(declared)
-                        encodings.extend(["cp932", "shift_jis", "euc_jp"])
-                        page_text = None
-                        for encoding in encodings:
+            async with httpx.AsyncClient(timeout=12.0, follow_redirects=True, headers=headers) as client:
+                async def fetch_page(key, url):
+                    last_error = None
+                    for attempt in range(3):
+                        try:
+                            response = await client.get(url)
+                            response.raise_for_status()
+                            parser = _RacerProfileHTMLParser()
+                            content_type = response.headers.get("content-type", "")
+                            charset_match = re.search(r"charset\\s*=\\s*([A-Za-z0-9._-]+)", content_type, re.I)
+                            meta_match = re.search(rb"<meta[^>]+charset=([A-Za-z0-9._-]+)", response.content[:4096], re.I)
+                            declared = charset_match.group(1) if charset_match else (meta_match.group(1).decode("ascii", "ignore") if meta_match else None)
                             try:
-                                page_text = response.content.decode(encoding)
+                                page_text = response.content.decode("utf-8-sig")
+                            except UnicodeDecodeError:
+                                encodings = ([declared] if declared else []) + ["cp932", "shift_jis", "euc_jp"]
+                                page_text = None
+                                for encoding in encodings:
+                                    try:
+                                        page_text = response.content.decode(encoding)
+                                        break
+                                    except (LookupError, UnicodeDecodeError):
+                                        continue
+                                if page_text is None:
+                                    page_text = response.content.decode("utf-8", errors="replace")
+                            parser.feed(page_text)
+                            return key, {"text": parser.text(), "heading": parser.headings(), "rows": parser.rows}, None
+                        except httpx.HTTPStatusError as exc:
+                            last_error = exc
+                            status = exc.response.status_code
+                            if status == 403 or (status < 500 and status != 429):
                                 break
-                            except (LookupError, UnicodeDecodeError):
-                                continue
-                        if page_text is None:
-                            page_text = response.content.decode("utf-8", errors="replace")
-                    parser.feed(page_text)
-                    texts[key] = {"text": parser.text(), "heading": parser.headings(), "rows": parser.rows}
+                        except (httpx.TimeoutException, httpx.TransportError, UnicodeError) as exc:
+                            last_error = exc
+                        if attempt < 2:
+                            await asyncio.sleep(0.5 * (attempt + 1))
+                    return key, None, last_error
+                results = await asyncio.gather(*(fetch_page(key, url) for key, url in urls.items()))
+                for key, page_data, error in results:
+                    if error is not None:
+                        status = getattr(getattr(error, "response", None), "status_code", None)
+                        logger.warning("OFFICIAL_RACER_PROFILE_FETCH_FAILED racer=%s page=%s status=%s error=%s", number, key, status, type(error).__name__)
+                        raise ProviderNotConfigured("BOAT RACE公式の選手データを取得できませんでした。") from error
+                    texts[key] = page_data
         season_text, course_text = texts["season"]["text"], texts["course"]["text"]
         combined = season_text
         def pick(pattern, source=combined):
