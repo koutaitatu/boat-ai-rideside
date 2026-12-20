@@ -2846,6 +2846,39 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         except (sqlite3.Error, TypeError, ValueError) as exc:
             return {"enabled": False, "date": race_date, "error": f"{type(exc).__name__}: {str(exc)[:160]}"}
 
+    @staticmethod
+    def _extract_trifecta_payout(result_data):
+        """Extract the official 3連単 winning combination and payout per 100 yen."""
+        if not isinstance(result_data, dict):
+            return None
+        payload = result_data.get("result") if isinstance(result_data.get("result"), dict) else result_data
+        payouts = payload.get("payouts") if isinstance(payload, dict) else None
+        if not isinstance(payouts, dict):
+            return None
+        trifecta = payouts.get("trifecta")
+        if isinstance(trifecta, dict):
+            trifecta = [trifecta]
+        if not isinstance(trifecta, list):
+            return None
+        for item in trifecta:
+            if not isinstance(item, dict):
+                continue
+            combination = str(item.get("combination") or item.get("ticket") or "").replace("－", "-").replace("−", "-").strip()
+            parts = combination.split("-")
+            if not re.fullmatch(r"[1-6]-[1-6]-[1-6]", combination) or len(set(parts)) != 3:
+                continue
+            amount = item.get("amount")
+            if amount is None:
+                amount = item.get("payout_per_100", item.get("payout"))
+            try:
+                payout_per_100 = int(str(amount).replace(",", "").replace("円", "").strip())
+            except (TypeError, ValueError):
+                continue
+            if payout_per_100 <= 0:
+                continue
+            return {"combination": combination, "payout_per_100": payout_per_100}
+        return None
+
     def _get_four_model_duel_extension(self):
         """Return four-model ranking and fixed-budget ticket comparisons only."""
         model_keys = ("new_ai_v2", "legacy_ai", "rideside", "krestiva_character")
