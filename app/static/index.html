@@ -4864,6 +4864,8 @@ a{color:#6bdcf4}
 <div class="card" id="racerPhotoSection" data-panel="ai" hidden><h2>出走表・選手データ</h2><p class="muted">出走選手の写真・勝率・モーター・展示データ</p><div id="racerPhotoGrid" class="racer-photo-grid"><p class="muted">出走表を取得すると6艇を一覧表示します。</p></div></div>
 <div class="card" id="boatsSection" data-panel="ai" hidden><details><summary style="font-size:17px;font-weight:800;cursor:pointer;padding:4px 0">数値データを編集・詳細確認</summary><div class="grid" id="boats" style="margin-top:12px"></div></details></div>
 <div class="card" id="previewSection" data-panel="ai" hidden><h2>直前情報・スタート展示</h2><p class="muted" id="previewStatus">「当日データを取得」を押すと、公開済みの直前情報を表示します。</p><div id="previewWeather"></div><div id="previewStart"></div><p class="preview-note" id="previewNote">スタート展示の進入・STは本番と異なる場合があります。公式情報も確認してください。</p></div>
+<section class="card" id="krRaceOddsPanel" data-panel="ai" hidden><h2>選択中レースのオッズ</h2><p id="krRaceOddsStatus" class="muted">選択中レースの最新オッズを確認します。</p><div id="krRaceOddsContent"></div><button type="button" class="secondary" onclick="loadSelectedRaceOdds(true)">オッズを再取得</button></section>
+<section class="card" id="krRaceResultPanel" data-panel="ai" hidden><h2>選択中レースの確定結果</h2><p id="krRaceResultStatus" class="muted">選択中レースの結果を確認します。</p><div id="krRaceResultContent"></div><button type="button" class="secondary" onclick="loadSelectedRaceResult(true)">結果を再取得</button></section>
 <div class="card" data-panel="odds" hidden><h2>3連単オッズの取得方法</h2><button type="button" class="primary" onclick="switchMainTab('ai')" style="width:100%;margin:10px 0 16px;padding:15px;font-size:17px;font-weight:800">AI予想へ進む　→</button>
 <label for="oddsMode">入力方法</label>
 <select id="oddsMode" onchange="changeOddsMode()" style="width:100%;padding:12px;border:1px solid #ccd5e2;border-radius:8px;font-size:15px">
@@ -7728,6 +7730,72 @@ if(document.readyState==='loading'){
  body .wrap :is(.dashboard-kpi strong,.preview-metric strong){font-size:22px!important}
 }
 </style>
+<style id="krestiva-race-local-odds-result-v1">
+#krRaceOddsPanel,#krRaceResultPanel{background:#0d2740!important;border:1px solid #3b6384!important;color:#eff6ff!important}
+#krRaceOddsPanel h2,#krRaceResultPanel h2{color:#fff!important}
+#krRaceOddsContent,#krRaceResultContent{margin:12px 0;min-width:0}
+#krRaceOddsContent .odds-board-row{grid-template-columns:42px minmax(0,1fr) 84px 44px!important}
+#krRaceOddsContent .odds-board-row>*{font-size:13px!important}
+.kr-race-result-order{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0}
+.kr-race-result-order span{display:block;padding:14px 6px;border-radius:10px;text-align:center;background:#173a5a;border:1px solid #4c7698;color:#fff;font-size:22px;font-weight:900}
+.kr-race-result-meta{padding:12px;border-radius:10px;background:#102f4b;color:#dbeaff;line-height:1.7}
+</style>
+<script id="krestiva-race-local-odds-result-runtime-v1">
+(function(){
+ let oddsKey='',resultKey='';
+ const $=id=>document.getElementById(id);
+ const raceContext=()=>({date:($('raceDate')?.value||new Date().toLocaleDateString('sv-SE')).replaceAll('-',''),venue:Number($('venue')?.value||0),race:Number($('race')?.value||0)});
+ const label=c=>String(c.venue).padStart(2,'0')+'場 '+c.race+'R';
+ window.loadSelectedRaceOdds=async function(force=false){
+  const c=raceContext(),key=c.date+'-'+c.venue+'-'+c.race,status=$('krRaceOddsStatus'),content=$('krRaceOddsContent');
+  if(!c.venue||!c.race||!c.date){if(status)status.textContent='日付・競艇場・レースを選択してください。';return false;}
+  if(status)status.textContent=label(c)+' の3連単オッズを確認中…';
+  if(content)content.replaceChildren();
+  try{
+   if(typeof window.autoLoadOddsWithRetry==='function')await window.autoLoadOddsWithRetry();
+   else if(typeof window.loadOdds==='function')await window.loadOdds(false);
+   const source=$('oddsBoard');
+   if(source&&!source.hidden&&source.querySelector('.odds-board-row')){
+    const clone=source.cloneNode(true);clone.hidden=false;clone.id='krRaceOddsBoardCopy';
+    clone.querySelectorAll('[id]').forEach(n=>n.removeAttribute('id'));
+    content?.appendChild(clone);
+    if(status)status.textContent=label(c)+'｜取得済みオッズを表示中。'+($('oddsBoardInfo')?.textContent||'');
+    oddsKey=key;return true;
+   }
+   if(status)status.textContent=label(c)+' の有効なオッズはまだありません。BOATERSから最新120点を取り込んでください。';
+   return false;
+  }catch(e){if(status)status.textContent='オッズ取得失敗：'+(e?.message||String(e));return false;}
+ };
+ window.loadSelectedRaceResult=async function(force=false){
+  const c=raceContext(),key=c.date+'-'+c.venue+'-'+c.race,status=$('krRaceResultStatus'),content=$('krRaceResultContent');
+  if(!c.venue||!c.race||!c.date){if(status)status.textContent='日付・競艇場・レースを選択してください。';return false;}
+  if(status)status.textContent=label(c)+' の確定結果を取得中…';
+  if(content)content.replaceChildren();
+  try{
+   const response=await fetch('/api/venue/'+encodeURIComponent(c.venue)+'/races/today?date='+encodeURIComponent(c.date),{cache:'no-store'});
+   const data=await response.json();if(!response.ok)throw new Error(data.detail||'結果を取得できませんでした。');
+   const race=(Array.isArray(data.races)?data.races:[]).find(x=>Number(x.race_no)===c.race);
+   if(!race)throw new Error('選択したレースのデータがありません。');
+   const order=Array.isArray(race.actual_order)?race.actual_order:[];
+   if(!race.has_result||order.length<3){
+    if(status)status.textContent=label(c)+'｜公式確定結果はまだ公開されていません。';
+    const note=document.createElement('div');note.className='kr-race-result-meta';note.textContent='状態：'+String(race.status||'結果待ち')+'。確定結果が公開されるとここに1着・2着・3着を表示します。';content?.appendChild(note);return false;
+   }
+   const heading=document.createElement('div');heading.className='kr-race-result-order';
+   order.slice(0,3).forEach((boat,i)=>{const item=document.createElement('span');item.textContent=(i+1)+'着 '+String(boat)+'号艇';heading.appendChild(item);});
+   content?.appendChild(heading);
+   const meta=document.createElement('div');meta.className='kr-race-result-meta';
+   const resultData=race.result_data&&typeof race.result_data==='object'?race.result_data:{};
+   const payouts=resultData.payouts?.trifecta||resultData.trifecta_payouts||[];
+   const payout=Array.isArray(payouts)?payouts[0]:null;
+   meta.textContent='確定結果｜'+label(c)+(payout&&payout.payout?'｜3連単払戻 '+Number(payout.payout).toLocaleString('ja-JP')+'円':'')+'｜取得元：公式結果データ';
+   content?.appendChild(meta);
+   if(status)status.textContent='確定結果を表示しました。';
+   resultKey=key;return true;
+  }catch(e){if(status)status.textContent='結果取得失敗：'+(e?.message||String(e));return false;}
+ };
+})();
+</script>
 </body><style id="ai-nightly-contrast-v4">
 /* Force readable labels/values against inherited muted dashboard styles. */
 #aiNightlyCompare .ai-night-kpis>div,
@@ -8276,8 +8344,7 @@ body.kr-race-active .krx-bottom{display:grid!important;position:fixed!important;
    b.dataset.view=key;b.setAttribute('aria-selected',key==='ai'?'true':'false');
    b.addEventListener('click',()=>{
     const race=Number(document.getElementById('race')?.value||1);
-    if(key==='odds'){window.switchMainTab('odds');return;}
-    if(key==='result'){window.switchMainTab('afterRace');return;}
+    if(key==='odds'||key==='result'){applyView(key);return;}
     window.selectRaceAndLoad(race,key==='entry'?'boats':key);
    });
    nav.appendChild(b);
@@ -8291,7 +8358,9 @@ body.kr-race-active .krx-bottom{display:grid!important;position:fixed!important;
    if(panel.id==='krRaceDetailSubtabs'){panel.hidden=false;return;}
    if(view==='entry')panel.hidden=!entryIds.has(panel.id);
    else if(view==='preview')panel.hidden=panel.id!=='previewSection';
-   else panel.hidden=entryIds.has(panel.id)||panel.id==='previewSection';
+   else if(view==='odds')panel.hidden=panel.id!=='krRaceOddsPanel';
+   else if(view==='result')panel.hidden=panel.id!=='krRaceResultPanel';
+   else panel.hidden=entryIds.has(panel.id)||panel.id==='previewSection'||panel.id==='krRaceOddsPanel'||panel.id==='krRaceResultPanel';
   });
   document.querySelectorAll('#krRaceDetailSubtabs button').forEach(b=>{
    b.setAttribute('aria-selected',b.dataset.view===view?'true':'false');
@@ -8303,6 +8372,12 @@ body.kr-race-active .krx-bottom{display:grid!important;position:fixed!important;
    entry.scrollIntoView({behavior:'smooth',block:'start'});
   }else if(view==='preview'){
    document.getElementById('previewSection')?.scrollIntoView({behavior:'smooth',block:'start'});
+  }else if(view==='odds'){
+   document.getElementById('krRaceOddsPanel')?.scrollIntoView({behavior:'smooth',block:'start'});
+   loadSelectedRaceOdds();
+  }else if(view==='result'){
+   document.getElementById('krRaceResultPanel')?.scrollIntoView({behavior:'smooth',block:'start'});
+   loadSelectedRaceResult();
   }else if(view==='ai'){
    document.getElementById('krRaceDetailSubtabs')?.scrollIntoView({behavior:'smooth',block:'start'});
   }
