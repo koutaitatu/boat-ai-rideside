@@ -1805,8 +1805,8 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         """Compare an uploaded official K archive with stored rows without writing to DB."""
         if not self._db_available:
             raise ProviderNotConfigured("公式データの保存先DBが利用できません。")
-        safe_filename = Path(str(filename or "").strip().replace("\\\\", "/")).name.strip()
-        match = re.search(r"k(\\d{6})\\.(?:lzh|lha)$", safe_filename, flags=re.IGNORECASE)
+        safe_filename = Path(str(filename or "").strip().replace("\\", "/")).name.strip()
+        match = re.search(r"k(\d{6})\.(?:lzh|lha)$", safe_filename, flags=re.IGNORECASE)
         if not match:
             raise ProviderNotConfigured("ファイル名は kYYMMDD.lzh の形式にしてください。")
         date_part = match.group(1)
