@@ -4186,7 +4186,19 @@ html body .wrap .start-line-visual .boat-water-motion>div>span:first-child{
  }
 }
 </style>
-</head>
+<style id="krestiva-weather-horizontal-v3">
+@media(max-width:600px){
+ #previewWeather .preview-weather{grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:7px!important}
+ #previewWeather .preview-metric{padding:8px 3px!important;min-height:78px!important;overflow:hidden!important}
+ #previewWeather .preview-metric small{font-size:10px!important;white-space:nowrap!important}
+ #previewWeather .preview-metric strong{
+  font-size:clamp(13px,3.8vw,17px)!important;
+  line-height:1.2!important;white-space:nowrap!important;
+  word-break:normal!important;overflow-wrap:normal!important;
+  letter-spacing:-.35px!important;
+ }
+}
+</style></head>
 <body>
 <div id="krestivaSearchLauncher" style="position:fixed!important;left:0!important;top:78vh!important;z-index:2147483647!important;display:flex!important;align-items:flex-start!important;gap:0!important;transform:translateY(-50%)!important">
 <button id="krestivaSearchFixedButton" type="button" onclick="openKrestivaSearch()" aria-label="検索を開く" style="position:relative!important;left:auto!important;top:auto!important;z-index:1!important;display:flex!important;visibility:visible!important;opacity:1!important;pointer-events:auto!important;width:56px!important;height:82px!important;margin:0!important;padding:6px 3px!important;box-sizing:border-box!important;flex-direction:column!important;align-items:center!important;justify-content:center!important;gap:5px!important;border:2px solid #a9c8ff!important;border-left:0!important;border-radius:0 16px 16px 0!important;background:#173d83!important;color:#fff!important;box-shadow:0 4px 16px #0009!important;font-size:12px!important;font-weight:900!important;line-height:1.2!important;touch-action:manipulation!important"><span aria-hidden="true" style="display:block!important;color:#fff!important;font-size:22px!important">⌕</span><span style="display:block!important;color:#fff!important;font-size:12px!important">検索</span></button>
@@ -5423,7 +5435,7 @@ function toggleCourseShadowScreenshotMode(){
   }catch(error){console.error('URL handoff bootstrap failed',error);}
 })();
 </script>
-<script src="/static/app-core.js?v=102"></script><script>
+<script src="/static/app-core.js?v=103"></script><script>
 (function(){
  let completedKey='';
  let activeKey='';
