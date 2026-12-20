@@ -189,3 +189,118 @@ def estimate_race_scenarios(boats, ranking):
         ],
         "note": "入力されたコース勝率・選手/モーター成績・暫定スコア・STを使った仮説ベースの参考配分です。実測確率や校正済み予測ではありません。場平均・風・波・進入変化は未反映です。"
     }
+
+
+
+def rank_new_ai_boats(boats, boaters_events=None):
+    """Independent KRESTIVA New AI scorer. Never consumes legacy/RIDE SIDE scores."""
+    rows = list(boats)
+    if len(rows) != 6:
+        raise ValueError("新AIは6艇分の出走データが必要です")
+
+    def raw(boat, name):
+        value = getattr(boat, name, None)
+        if name == "motor_win_rate" and (value is None or value == 0):
+            value = getattr(boat, "motor_top2_rate", value)
+        if name == "boat_win_rate" and (value is None or value == 0):
+            value = getattr(boat, "boat_top2_rate", value)
+        return value
+
+    st_values = [
+        (0.50 + abs(float(raw(b, "start_timing"))))
+        if raw(b, "start_timing") is not None and float(raw(b, "start_timing")) < 0
+        else raw(b, "start_timing") for b in rows
+    ]
+    # 85% independently computed race-form/exhibition core.
+    core_weights = {
+        "racer_win_rate": .16, "local_win_rate": .08,
+        "motor_win_rate": .13, "boat_win_rate": .06,
+        "national_top2_rate": .04, "national_top3_rate": .02,
+        "local_top2_rate": .02, "local_top3_rate": .01,
+        "motor_top3_rate": .02, "boat_top3_rate": .01,
+        "course_win_rate": .08, "exhibition_time": .18, "start_timing": .17,
+    }
+    core_percentiles = {}
+    for name in core_weights:
+        values = st_values if name == "start_timing" else [raw(b, name) for b in rows]
+        core_percentiles[name] = _percentile(
+            values, higher_is_better=name not in ("exhibition_time", "start_timing")
+        )
+    core_total = sum(core_weights.values()) or 1.0
+    core_weights = {k: v / core_total * .85 for k, v in core_weights.items()}
+
+    # 10% official actual-entry-course history. Missing fields remain neutral;
+    # no synthetic or inferred course-history values are introduced.
+    course_fields = {
+        "entry_course_top3_rate": (.05, True),
+        "entry_course_average_st": (.03, False),
+        "entry_course_start_order": (.02, False),
+    }
+    course_percentiles = {
+        name: _percentile([getattr(b, name, None) for b in rows], higher_is_better=better)
+        for name, (_, better) in course_fields.items()
+    }
+
+    # 5% BOATERS support: only measured event-vs-venue-average deltas.
+    # Map each published method to its actual attacking boat; absent methods
+    # contribute zero rather than a guessed probability.
+    event_scores = {n: [] for n in range(1, 7)}
+    for event in (boaters_events or []):
+        if not isinstance(event, dict):
+            continue
+        try:
+            boat = int(event.get("boat") or 0)
+            probability = float(event.get("probability"))
+            average = float(event.get("venue_average"))
+            method = str(event.get("method") or "")
+        except (TypeError, ValueError):
+            continue
+        if boat not in range(1, 7) or not 0 <= probability <= 100 or not 0 <= average <= 100:
+            continue
+        if "逃げ" not in method and "差し" not in method and "まくり" not in method:
+            continue
+        event_scores[boat].append(max(-20.0, min(20.0, probability - average)))
+    boaters_raw = [
+        (sum(event_scores[n]) / len(event_scores[n])) if event_scores[n] else None
+        for n in range(1, 7)
+    ]
+    boaters_pct = _percentile(boaters_raw)
+
+    scored = []
+    for i, boat in enumerate(rows):
+        breakdown = {}
+        core = 0.0
+        for name, weight in core_weights.items():
+            pct = core_percentiles[name][i]
+            core += weight * pct
+            breakdown[name] = {"percentile": round(pct, 5), "weight": round(weight, 5),
+                               "available": (st_values[i] if name == "start_timing" else raw(boat, name)) is not None}
+        course = 0.0
+        for name, (weight, _) in course_fields.items():
+            pct = course_percentiles[name][i]
+            course += weight * pct
+            breakdown[name] = {"percentile": round(pct, 5), "weight": weight,
+                               "available": getattr(boat, name, None) is not None}
+        support = .05 * boaters_pct[i]
+        breakdown["boaters_support"] = {
+            "percentile": round(boaters_pct[i], 5), "weight": .05,
+            "raw_delta": round(boaters_raw[i], 2) if boaters_raw[i] is not None else None,
+            "available": boaters_raw[i] is not None,
+        }
+        score = core + course + support
+        scored.append({
+            "boat": int(boat.boat), "racer": getattr(boat, "racer", None),
+            "score": round(score, 5), "score_percent": round(score * 100, 1),
+            "new_ai_score": round(score, 5), "new_ai_version": "independent_v2",
+            "score_breakdown": breakdown,
+            "experimental_course_evidence": {
+                "entry_course_top3_rate": getattr(boat, "entry_course_top3_rate", None),
+                "entry_course_average_st": getattr(boat, "entry_course_average_st", None),
+                "entry_course_start_order": getattr(boat, "entry_course_start_order", None),
+                "source": "independent_new_ai_features",
+                "verified_identity": bool(getattr(boat, "racer_number", None)),
+                "racer_number": getattr(boat, "racer_number", None),
+                "entry_course": getattr(boat, "course_number", None),
+            },
+        })
+    return sorted(scored, key=lambda item: (-item["score"], item["boat"]))
