@@ -2258,11 +2258,37 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 params.append(str(race_date))
             with self._db_connect() as db:
                 saved_rows = db.execute(
-                    "SELECT model_key, COUNT(*) FROM model_race_predictions WHERE 1=1"
-                    + saved_where + " GROUP BY model_key",
+                    "SELECT model_key, ranking_json FROM model_race_predictions WHERE 1=1"
+                    + saved_where,
                     tuple(params)
                 ).fetchall()
-                saved_counts = {str(row[0]): int(row[1] or 0) for row in saved_rows}
+                saved_counts = {"new_ai": 0, "legacy_ai": 0, "rideside": 0}
+                for saved_key, saved_ranking_raw in saved_rows:
+                    if saved_key not in saved_counts:
+                        continue
+                    if saved_key == "new_ai":
+                        try:
+                            saved_ranking = json.loads(saved_ranking_raw or "[]")
+                            verified = (
+                                isinstance(saved_ranking, list) and len(saved_ranking) == 6
+                                and all(
+                                    isinstance(item, dict)
+                                    and isinstance(item.get("experimental_course_evidence"), dict)
+                                    and item["experimental_course_evidence"].get("source") == "boatrace_official_racer_course_page"
+                                    and item["experimental_course_evidence"].get("verified_identity") is True
+                                    and item["experimental_course_evidence"].get("racer_number")
+                                    and item["experimental_course_evidence"].get("entry_course") in range(1, 7)
+                                    and all(item["experimental_course_evidence"].get(field) is not None for field in (
+                                        "entry_course_top3_rate", "entry_course_average_st", "entry_course_start_order"
+                                    ))
+                                    for item in saved_ranking
+                                )
+                            )
+                        except (TypeError, ValueError, json.JSONDecodeError):
+                            verified = False
+                        if not verified:
+                            continue
+                    saved_counts[str(saved_key)] += 1
                 rows = db.execute("""SELECT p.race_date,p.venue_code,p.race_no,p.model_key,
                     p.heads_json,p.ranking_json,p.tickets_json,p.combined_odds,
                     r.result_json,p.saved_at
@@ -2280,6 +2306,28 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     date,venue,rno,key,heads_raw,ranking_raw,tickets_raw,odds,result_raw,saved_at = row
                     if key not in by_model:
                         continue
+                    if key == "new_ai":
+                        try:
+                            saved_ranking = json.loads(ranking_raw or "[]")
+                            verified = (
+                                isinstance(saved_ranking, list) and len(saved_ranking) == 6
+                                and all(
+                                    isinstance(item, dict)
+                                    and isinstance(item.get("experimental_course_evidence"), dict)
+                                    and item["experimental_course_evidence"].get("source") == "boatrace_official_racer_course_page"
+                                    and item["experimental_course_evidence"].get("verified_identity") is True
+                                    and item["experimental_course_evidence"].get("racer_number")
+                                    and item["experimental_course_evidence"].get("entry_course") in range(1, 7)
+                                    and all(item["experimental_course_evidence"].get(field) is not None for field in (
+                                        "entry_course_top3_rate", "entry_course_average_st", "entry_course_start_order"
+                                    ))
+                                    for item in saved_ranking
+                                )
+                            )
+                        except (TypeError, ValueError, json.JSONDecodeError):
+                            verified = False
+                        if not verified:
+                            continue
                     stat=by_model[key]
                     stat["evaluated"]+=1
                     try:
