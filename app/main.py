@@ -4590,6 +4590,151 @@ async def stop_apify_nightly_odds_worker():
         except asyncio.CancelledError: pass
     _APIFY_NIGHTLY_ODDS_TASK = None
 
+
+# Production-safe Apify capture: isolated audit storage only.
+# Does not write race_odds_snapshot, race_odds_snapshot_history, BOATERS odds,
+# bankroll, tickets, or purchase records.
+_PROD_APIFY_ISOLATED_CAPTURE_ENABLED = (
+    os.getenv("KRESTIVA_ENABLE_APIFY_AUTO", "false").strip().lower() in ("1", "true", "yes", "on")
+)
+_PROD_APIFY_CAPTURE_LEAD_MINUTES = 14
+_PROD_APIFY_CAPTURE_TASK = None
+_PROD_APIFY_CAPTURE_ATTEMPTED = set()
+_PROD_APIFY_CAPTURE_STATUS = {
+    "state": "paused", "date": None, "lead_minutes": _PROD_APIFY_CAPTURE_LEAD_MINUTES,
+    "venues": [], "scanned": 0, "races_seen": 0, "attempted": 0,
+    "completed": 0, "failed": 0, "current": None, "last_error": None,
+    "note": "Apify専用監査テーブルにのみ保存。通常オッズ・BOATERSオッズは変更しません。",
+}
+
+
+async def _prod_apify_isolated_capture_worker():
+    status = _PROD_APIFY_CAPTURE_STATUS
+    tz = ZoneInfo("Asia/Tokyo")
+    if not _PROD_APIFY_ISOLATED_CAPTURE_ENABLED:
+        status.update({"state": "paused", "last_error": "KRESTIVA_ENABLE_APIFY_AUTO=false"})
+        return
+    if not os.getenv("APIFY_API_TOKEN", "").strip() or not getattr(provider, "_db_available", False):
+        status.update({"state": "blocked", "last_error": "APIFY_API_TOKENまたは永続DBが未設定"})
+        return
+    status.update({"state": "watching", "last_error": None})
+    while True:
+        now = datetime.now(tz)
+        race_date = now.strftime("%Y%m%d")
+        status["date"] = race_date
+        try:
+            schedule = await provider.get_today_venues(race_date)
+            venue_map = schedule.get("venues") or {}
+            active_venues = sorted(
+                int(code) for code in venue_map
+                if str(code).isdigit() and int(code) in range(1, 25)
+            )
+            status["venues"] = active_venues
+            for venue in active_venues:
+                try:
+                    program = await asyncio.wait_for(
+                        provider.get_venue_races(str(venue), race_date), timeout=25.0
+                    )
+                    status["scanned"] += 1
+                    races = program.get("races") or []
+                    status["races_seen"] += len(races)
+                    for item in races:
+                        try:
+                            race_no = int(item.get("race_no") or 0)
+                        except (TypeError, ValueError):
+                            continue
+                        if race_no not in range(1, 13):
+                            continue
+                        deadline = _parse_race_deadline(item.get("closed_at"), now.date())
+                        if deadline is None or deadline <= now:
+                            continue
+                        capture_at = deadline - timedelta(minutes=_PROD_APIFY_CAPTURE_LEAD_MINUTES)
+                        if now < capture_at:
+                            continue
+                        key = (race_date, venue, race_no)
+                        if key in _PROD_APIFY_CAPTURE_ATTEMPTED:
+                            continue
+                        # A complete audit record is the only dedupe signal. Existing
+                        # BOATERS snapshots do not suppress independent Apify capture.
+                        prior = _apify_today_odds_existing_status(race_date, venue, race_no)
+                        if prior and prior.get("status") == "completed":
+                            payload = prior.get("payload") or {}
+                            odds = payload.get("odds") if isinstance(payload, dict) else None
+                            if isinstance(odds, dict) and len(odds) == 120:
+                                _PROD_APIFY_CAPTURE_ATTEMPTED.add(key)
+                                continue
+                        _PROD_APIFY_CAPTURE_ATTEMPTED.add(key)
+                        status["attempted"] += 1
+                        status["current"] = {"date": race_date, "venue": venue, "race_no": race_no}
+                        try:
+                            result = await _execute_scheduled_apify_ai_audit(race_date, venue, race_no)
+                            odds = result.get("odds") or {}
+                            if not isinstance(odds, dict) or len(odds) != 120:
+                                raise RuntimeError(f"3連単オッズ不足: {len(odds) if isinstance(odds, dict) else 0}/120点")
+                            stamp = datetime.now(tz).isoformat(timespec="seconds")
+                            result.update({
+                                "fetched_at": stamp, "source": "Apify Japan Boat Racing Data",
+                                "capture_window": "T-14", "capture_target_minutes": _PROD_APIFY_CAPTURE_LEAD_MINUTES,
+                                "scheduled_deadline": deadline.isoformat(timespec="seconds"),
+                                "preview_only": True, "saved_to_live_odds": False,
+                                "note": "Apify専用監査データとして保存。通常オッズ・BOATERSオッズには反映していません。",
+                            })
+                            _save_apify_audit_run(race_date, venue, race_no, "completed", result)
+                            status["completed"] += 1
+                        except Exception as exc:
+                            message = f"{venue:02d}場{race_no}R: {type(exc).__name__}: {str(exc)[:160]}"
+                            status["failed"] += 1
+                            status["last_error"] = message
+                            try:
+                                _save_apify_audit_run(race_date, venue, race_no, "failed", {
+                                    "date": race_date, "venue": venue, "race_no": race_no,
+                                    "error": message, "preview_only": True, "saved_to_live_odds": False,
+                                })
+                            except Exception:
+                                logger.exception("PROD_APIFY_ISOLATED_FAILURE_AUDIT_SAVE_FAILED")
+                            logger.exception("PROD_APIFY_ISOLATED_CAPTURE_FAILED %s", message)
+                        finally:
+                            status["current"] = None
+                        await asyncio.sleep(8)
+                except asyncio.CancelledError:
+                    raise
+                except Exception as exc:
+                    status["last_error"] = f"{venue:02d}場一覧: {type(exc).__name__}: {str(exc)[:160]}"
+                    logger.exception("PROD_APIFY_ISOLATED_VENUE_SCAN_FAILED")
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:
+            status["last_error"] = f"{type(exc).__name__}: {str(exc)[:180]}"
+            logger.exception("PROD_APIFY_ISOLATED_SCAN_FAILED")
+        await asyncio.sleep(30)
+
+
+@app.get("/api/odds/apify-production-capture/status")
+def get_prod_apify_isolated_capture_status():
+    return dict(_PROD_APIFY_CAPTURE_STATUS)
+
+
+@app.on_event("startup")
+async def start_prod_apify_isolated_capture():
+    global _PROD_APIFY_CAPTURE_TASK
+    if _PROD_APIFY_ISOLATED_CAPTURE_ENABLED:
+        if _PROD_APIFY_CAPTURE_TASK is None or _PROD_APIFY_CAPTURE_TASK.done():
+            _PROD_APIFY_CAPTURE_TASK = asyncio.create_task(_prod_apify_isolated_capture_worker())
+    else:
+        _PROD_APIFY_CAPTURE_STATUS.update({"state": "paused", "last_error": "自動取得は停止中"})
+
+
+@app.on_event("shutdown")
+async def stop_prod_apify_isolated_capture():
+    global _PROD_APIFY_CAPTURE_TASK
+    if _PROD_APIFY_CAPTURE_TASK and not _PROD_APIFY_CAPTURE_TASK.done():
+        _PROD_APIFY_CAPTURE_TASK.cancel()
+        try:
+            await _PROD_APIFY_CAPTURE_TASK
+        except asyncio.CancelledError:
+            pass
+    _PROD_APIFY_CAPTURE_TASK = None
+
 _APIFY_AUTO_PREVIEW_LOCKS = {}
 _APIFY_AUTO_PREVIEW_DAILY_COUNT = {}
 
