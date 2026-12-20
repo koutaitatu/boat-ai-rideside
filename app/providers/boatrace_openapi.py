@@ -5836,13 +5836,13 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         # return 403 and add latency without contributing to course metrics.
         official_profile = {
             "name": racer_name,
-            "birth_date": profile_value("生年月日", r"(\\d{4}/\\d{2}/\\d{2})"),
-            "height_cm": profile_value("身長", r"(\\d+)\\s*cm"),
-            "weight_kg": profile_value("体重", r"(\\d+)\\s*kg"),
+            "birth_date": profile_value("生年月日", r"(\d{4}/\d{2}/\d{2})"),
+            "height_cm": profile_value("身長", r"(\d+)\s*cm"),
+            "weight_kg": profile_value("体重", r"(\d+)\s*kg"),
             "blood_type": profile_value("血液型", r"([ABO]+型)"),
             "branch": profile_value("支部", r"([ぁ-んァ-ン一-龥]+)"),
             "hometown": profile_value("出身地", r"([ぁ-んァ-ン一-龥]+)"),
-            "期": profile_value("登録期", r"(\\d+期)"),
+            "期": profile_value("登録期", r"(\d+期)"),
             "grade": profile_value("級別", r"(A1|A2|B1|B2)級"),
         }
         profile = {
