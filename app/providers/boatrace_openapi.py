@@ -2201,7 +2201,11 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                         collected_at=excluded.collected_at
                 """, (race_date, str(venue_code), int(race_no), serialized,
                       str(result_data.get("source") or "unknown"), collected_at))
-            self._evaluate_saved_prediction(race_date, venue_code, race_no, result_data)
+            # Result persistence must not fail when the legacy prediction evaluator
+            # is absent in this deployment. Scenario evaluation is independent.
+            evaluator = getattr(self, "_evaluate_saved_prediction", None)
+            if callable(evaluator):
+                evaluator(race_date, venue_code, race_no, result_data)
             self._evaluate_saved_scenarios(race_date, venue_code, race_no, result_data)
             return True
         except (sqlite3.Error, TypeError, ValueError):
@@ -2965,7 +2969,8 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     skipped += 1
                     continue
                 self._evaluate_saved_scenarios(race_date, str(venue_code), int(race_no), result_data)
-                if self._evaluate_saved_prediction(race_date, str(venue_code), int(race_no), result_data):
+                evaluator = getattr(self, "_evaluate_saved_prediction", None)
+                if callable(evaluator) and evaluator(race_date, str(venue_code), int(race_no), result_data):
                     evaluated += 1
                 else:
                     skipped += 1
