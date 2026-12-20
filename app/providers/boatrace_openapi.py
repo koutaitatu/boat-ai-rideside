@@ -3177,6 +3177,68 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 stats["roi"] = round(stats["payout"]/stats["stake"]*100,1) if stats["stake"] else None
                 stats["torigami_rate"] = round(stats["torigami"]/n*100,1) if n else None
             simulate(odds_sim_rows, "odds_simulation")
+
+            # Independent three-model comparison: only races with all three
+            # saved model rankings and a confirmed result enter the common sample.
+            model_rows = db.execute("""
+                SELECT e.race_date, e.venue_code, e.race_no, e.actual_order_json,
+                       n.ranking_json, l.ranking_json, s.ranking_json
+                FROM race_evaluations e
+                JOIN model_race_predictions n
+                  ON n.race_date=e.race_date AND n.venue_code=e.venue_code AND n.race_no=e.race_no
+                 AND n.model_key='new_ai'
+                JOIN model_race_predictions l
+                  ON l.race_date=e.race_date AND l.venue_code=e.venue_code AND l.race_no=e.race_no
+                 AND l.model_key='legacy_ai'
+                JOIN model_race_predictions s
+                  ON s.race_date=e.race_date AND s.venue_code=e.venue_code AND s.race_no=e.race_no
+                 AND s.model_key='rideside'
+                ORDER BY e.race_date,e.venue_code,e.race_no
+            """).fetchall()
+            model_stats = {
+                key: {"head_hits": 0, "head_hit_rate": None, "winner_in_top3": 0,
+                      "winner_in_top3_rate": None, "exact_top3_order": 0,
+                      "exact_top3_order_rate": None}
+                for key in ("new_ai", "legacy_ai", "rideside")
+            }
+            common_count = 0
+            excluded_three_model = 0
+            for row in model_rows:
+                try:
+                    actual = [int(v) for v in json.loads(row[3] or "[]")]
+                    if len(actual) < 3 or len(set(actual[:3])) != 3:
+                        excluded_three_model += 1
+                        continue
+                    rankings = {}
+                    for key, raw in zip(("new_ai", "legacy_ai", "rideside"), row[4:7]):
+                        parsed = json.loads(raw or "[]")
+                        if not isinstance(parsed, list) or len(parsed) != 6:
+                            raise ValueError("invalid ranking")
+                        ordered = [int(item["boat"]) for item in sorted(
+                            parsed, key=lambda item: (-float(item.get("score", 0)), int(item["boat"]))
+                        )]
+                        if len(set(ordered)) != 6:
+                            raise ValueError("duplicate boat")
+                        rankings[key] = ordered
+                    common_count += 1
+                    for key, ordered in rankings.items():
+                        stats = model_stats[key]
+                        stats["head_hits"] += int(ordered[0] == actual[0])
+                        stats["winner_in_top3"] += int(actual[0] in ordered[:3])
+                        stats["exact_top3_order"] += int(ordered[:3] == actual[:3])
+                except (TypeError, ValueError, KeyError, json.JSONDecodeError):
+                    excluded_three_model += 1
+            for stats in model_stats.values():
+                stats["head_hit_rate"] = round(stats["head_hits"] / common_count * 100, 1) if common_count else None
+                stats["winner_in_top3_rate"] = round(stats["winner_in_top3"] / common_count * 100, 1) if common_count else None
+                stats["exact_top3_order_rate"] = round(stats["exact_top3_order"] / common_count * 100, 1) if common_count else None
+            result["three_model_comparison"] = {
+                "evaluated_races": common_count,
+                "excluded_invalid_rows": excluded_three_model,
+                "models": model_stats,
+                "labels": {"new_ai": "新AI", "legacy_ai": "従来AI", "rideside": "RIDE SIDE"},
+                "note": "3モデルすべての独立保存順位と確定結果が揃った共通レースのみを集計。順位は各モデルの保存score降順。"
+            }
             return result
         except (sqlite3.Error, TypeError, ValueError) as exc:
             return {**result, "enabled": False, "error": f"{type(exc).__name__}: {str(exc)[:160]}"}
