@@ -77,27 +77,30 @@ function setOddsCapturedAt(value,label='取得確認時刻'){
 }
 function isCurrentOddsFresh(){const t=currentOddsCapturedAt?Date.parse(currentOddsCapturedAt):NaN;return currentOddsFresh&&Number.isFinite(t)&&(Date.now()-t)>=-30000&&(Date.now()-t)<=180000;}
 for(let i=1;i<=6;i++){
-  heads.insertAdjacentHTML('beforeend',`<label class="boat"><input type="checkbox" value="${i}"> ${i}号艇を頭候補</label>`);
+  heads.insertAdjacentHTML('beforeend',`<label class="boat kr-head-choice boat-${i}"><input type="checkbox" value="${i}"><span class="kr-head-number">${i}号艇</span><span class="kr-head-caption">頭候補</span></label>`);
   boats.insertAdjacentHTML('beforeend',`<div class="boat compact-boat"><b class="compact-boat-title">${i}号艇</b><div class="compact-boat-fields"><div class="compact-field full"><label>選手名</label><input id="name${i}" value=""></div><div class="compact-field"><label>展示進入コース</label><input id="p${i}" type="number" min="1" max="6" step="1" placeholder="未取得"></div><div class="compact-field"><label>全国勝率</label><input id="r${i}" type="number" step=".01" value="0"></div><div class="compact-field"><label>当地勝率</label><input id="l${i}" type="number" step=".01" value="0"></div><div class="compact-field"><label>モーター2連率</label><input id="m${i}" type="number" step=".01" value="0"></div><div class="compact-field"><label>ボート2連率</label><input id="b${i}" type="number" step=".01" value="0"></div><div class="compact-field"><label>選手コース勝率</label><input id="c${i}" type="number" step=".01" value="0"></div><div class="compact-field"><label>展示タイム</label><input id="e${i}" type="number" step=".001" placeholder="未取得"></div><div class="compact-field"><label>展示ST</label><input id="s${i}" type="number" step=".01" placeholder="未取得"></div></div></div>`);
 }
 const venueNames={1:'桐生',2:'戸田',3:'江戸川',4:'平和島',5:'多摩川',6:'浜名湖',7:'蒲郡',8:'常滑',9:'津',10:'三国',11:'びわこ',12:'住之江',13:'尼崎',14:'鳴門',15:'丸亀',16:'児島',17:'宮島',18:'徳山',19:'下関',20:'若松',21:'芦屋',22:'福岡',23:'唐津',24:'大村'};
-const VENUE_STATUS_CACHE_KEY='boatAiVenueStatuses:v1';
+const VENUE_STATUS_CACHE_KEY='boatAiVenueStatuses:v2';
 let venueStatusData={};
 let venueStatusSavedDate='';
+let venueStatusCacheSavedAt=0;
 try{
   const saved=JSON.parse(localStorage.getItem(VENUE_STATUS_CACHE_KEY)||'null');
   if(saved&&saved.venues&&typeof saved.venues==='object'){
     venueStatusData=saved.venues;
     venueStatusSavedDate=String(saved.date||'');
+    venueStatusCacheSavedAt=Number(saved.savedAt)||0;
   }
 }catch(_){}
 if(venueStatusSavedDate&&venueStatusSavedDate!==selectedRaceDate()){
   venueStatusData={};
   venueStatusSavedDate='';
+  venueStatusCacheSavedAt=0;
 }
 let venueFilter='active';
 function venueInfo(code){return venueStatusData[String(code)]||null}
-function venueIsActive(info){return !!info && String(info.status||'').trim()!=='終了'}
+function venueIsActive(info){return !!info && String(info.status||'').trim()==='開催中'}
 function setVenueFilter(filter){
   venueFilter=filter;
   document.querySelectorAll('[data-venue-filter]').forEach(button=>button.classList.toggle('active',button.dataset.venueFilter===filter));
@@ -190,6 +193,300 @@ function renderVenueTiles(){
     const empty=document.createElement('p');empty.className='muted';empty.textContent='該当する開催場はありません。';grid.appendChild(empty);
   }
 }
+
+let krestivaRaceFilter='all';
+let krestivaRaceSort='deadline';
+let krestivaVenueDetailCache={};
+let krestivaVenueFavorites=new Set();
+try{krestivaVenueFavorites=new Set(JSON.parse(localStorage.getItem('krestivaVenueFavoritesV1')||'[]').map(String))}catch(_){}
+function syncKrestivaRaceDate(value){
+ const input=document.getElementById('raceDate');
+ if(input&&/^\d{4}-\d{2}-\d{2}$/.test(String(value||''))){input.value=value;onRaceDateChange();}
+}
+function sortKrestivaRaceVenues(mode){
+ krestivaRaceSort=mode==='venue'?'venue':mode==='active'?'active':'deadline';
+ renderKrestivaRaceHub();
+}
+function toggleKrestivaVenueGrid(){
+ const grid=document.getElementById('krRaceVenueGrid');
+ const button=document.getElementById('krRaceShowAllButton');
+ if(!grid||!button)return;
+ const expanded=button.getAttribute('aria-expanded')!=='true';
+ grid.classList.toggle('is-expanded',expanded);
+ Array.from(grid.children).forEach((node,index)=>{
+  node.style.setProperty('display',expanded||index<8?'':'none','important');
+ });
+ button.setAttribute('aria-expanded',expanded?'true':'false');
+ button.textContent=expanded?'開催場を8場に戻す　⌃':'全国24場をすべて表示　⌄';
+ button.blur();
+}
+function setKrestivaRaceFilter(filter){
+ if(!['all','active','finished','favorites'].includes(filter))return;
+ krestivaRaceFilter=filter;
+ document.querySelectorAll('[data-kr-race-filter]').forEach(button=>button.classList.toggle('active',button.dataset.krRaceFilter===filter));
+ const only=document.getElementById('krRaceOnlyActive');if(only)only.checked=filter==='active';
+ renderKrestivaRaceHub();
+}
+function selectKrestivaHubVenue(code){
+ const number=Number(code);if(!venueNames[number])return;
+ const info=venueInfo(number),venue=document.getElementById('venue'),race=document.getElementById('race');
+ if(!venue||!race)return;
+ venue.value=String(number);
+ const targetRace=Math.min(12,Math.max(1,Number(info?.current_race)||Number(race.value)||1));
+ race.value=String(targetRace);updateVenueLabel();selectRace(targetRace);persistSelectedRaceState();
+ renderKrestivaRaceHub();loadKrestivaVenueDetail();
+ const detail=document.getElementById('krRaceDetailCard');
+ if(detail)setTimeout(()=>detail.scrollIntoView({behavior:'smooth',block:'start'}),120);
+}
+function toggleKrestivaVenueFavorite(){
+ const code=String(document.getElementById('venue')?.value||'');
+ if(!code)return;
+ if(krestivaVenueFavorites.has(code))krestivaVenueFavorites.delete(code);else krestivaVenueFavorites.add(code);
+ try{localStorage.setItem('krestivaVenueFavoritesV1',JSON.stringify([...krestivaVenueFavorites]))}catch(_){}
+ renderKrestivaRaceHub();updateKrestivaFavoriteButton();
+}
+function updateKrestivaFavoriteButton(){
+ const button=document.getElementById('krFavoriteVenueButton');if(!button)return;
+ const code=String(document.getElementById('venue')?.value||'');
+ const saved=krestivaVenueFavorites.has(code);button.textContent=saved?'★ お気に入り登録済み':'☆ お気に入り';
+}
+function renderKrestivaRaceHub(){
+ const grid=document.getElementById('krRaceVenueGrid');if(!grid)return;
+ const selected=Number(document.getElementById('venue')?.value||0);
+ // Keep all 24 venues selectable, including venues whose program has ended.
+ // The active/finished/favorites filters are applied below, not at the source list.
+ const entries=Object.entries(venueNames).sort((a,b)=>{
+  const ia=venueInfo(a[0]),ib=venueInfo(b[0]);
+  if(krestivaRaceSort==='deadline'){
+   const ta=String(ia?.current_deadline||'').match(/(\d{1,2}):(\d{2})/);
+   const tb=String(ib?.current_deadline||'').match(/(\d{1,2}):(\d{2})/);
+   const ma=ta?Number(ta[1])*60+Number(ta[2]):Infinity;
+   const mb=tb?Number(tb[1])*60+Number(tb[2]):Infinity;
+   if(ma!==mb)return ma-mb;
+   const aa=venueIsActive(ia)?0:1,bb=venueIsActive(ib)?0:1;
+   if(aa!==bb)return aa-bb;
+  }else if(krestivaRaceSort==='active'){
+   const aa=venueIsActive(ia)?0:1,bb=venueIsActive(ib)?0:1;
+   if(aa!==bb)return aa-bb;
+  }
+  return Number(a[0])-Number(b[0]);
+ });
+ const active=entries.filter(([code])=>venueIsActive(venueInfo(code))).length;
+ const activeLabel=document.getElementById('krIphoneActiveFilter');if(activeLabel)activeLabel.textContent='開催中（'+active+'）';
+ const allLabel=document.getElementById('krIphoneAllFilter');if(allLabel)allLabel.classList.toggle('active',krestivaRaceFilter==='all');
+ if(activeLabel)activeLabel.classList.toggle('active',krestivaRaceFilter==='active');
+ const countLabel=document.getElementById('krIphoneVenueCount');if(countLabel)countLabel.textContent='開催中：'+active+'場';
+ const todayLabel=document.getElementById('krIphoneTodayLabel');if(todayLabel){const d=selectedRaceDate();todayLabel.textContent=d&&d.length===8?d.slice(4,6)+'月'+d.slice(6,8)+'日 本日の開催':'本日の開催';}
+ const visualSort=document.getElementById('krIphoneSort');if(visualSort)visualSort.value=krestivaRaceSort;
+ const hasFeed=Object.keys(venueStatusData||{}).length>0;
+ const activeNode=document.getElementById('krRaceActiveCount');if(activeNode)activeNode.textContent=hasFeed?active+'場':'—';
+ const statusNode=document.getElementById('krRaceStatusLabel');if(statusNode)statusNode.textContent=hasFeed?'取得済み':'未取得';
+ const message=document.getElementById('krRaceHubStatus');
+ if(message)message.textContent=hasFeed?'開催情報を取得しました。開催中 '+active+'場／全24場。競艇場を選ぶと開催情報とレース一覧が切り替わります。':'開催状況を取得しています。取得できない場合は保存済み情報を表示します。';
+ const dateMirror=document.getElementById('krRaceDateMirror'),dateInput=document.getElementById('raceDate');
+ if(dateMirror&&dateInput&&dateMirror.value!==dateInput.value)dateMirror.value=dateInput.value||localDateString();
+ const chosen=document.getElementById('krRaceSelectedVenue');
+ if(chosen)chosen.textContent=venueNames[selected]?venueNames[selected]+'の開催情報':'競艇場を選択してください';
+ grid.innerHTML='';
+ grid.classList.remove('is-expanded');
+ const showAllButton=document.getElementById('krRaceShowAllButton');if(showAllButton){showAllButton.textContent='全国24場をすべて表示　⌄';showAllButton.setAttribute('aria-expanded','false');}
+ entries.forEach(([code,name])=>{
+  const info=venueInfo(code),ended=!!info&&String(info.status||'').trim()==='終了',isActive=venueIsActive(info);
+  const nightValue=info?.is_night??info?.night??info?.night_race;
+  const nightFlag=nightValue===true||nightValue===1||['true','1','night','ナイター'].includes(String(nightValue||'').toLowerCase());
+  const nightOnly=!!document.getElementById('krRaceNightOnly')?.checked,dayOnly=!!document.getElementById('krRaceDayOnly')?.checked;
+  if(nightOnly&&!nightFlag)return;
+  if(dayOnly&&nightFlag)return;
+  if(krestivaRaceFilter==='active'&&(!hasFeed||!isActive))return;
+  if(krestivaRaceFilter==='finished'&&(!info||!ended))return;
+  if(krestivaRaceFilter==='favorites'&&!krestivaVenueFavorites.has(String(code)))return;
+  const button=document.createElement('button');button.type='button';button.className='kr-race-venue';
+  if(Number(code)===selected)button.classList.add('selected');if(info&&!ended)button.classList.add('is-open');
+  const status=!hasFeed?'情報待ち':!info?'未開催':ended?'終了':String(info.status||'開催中');
+  const detail=info?[info.current_race?String(info.current_race)+'R':'',info.current_deadline?'締切 '+String(info.current_deadline):''].filter(Boolean).join('・'):'1R〜12R';
+  const title=document.createElement('span');title.className='kr-v-name';
+  title.textContent=name+(krestivaVenueFavorites.has(String(code))?' ★':'');
+  const nightKnown=nightValue===true||nightValue===false||nightValue===1||nightValue===0||['true','false','1','0','night','day','ナイター','デイ'].includes(String(nightValue??'').toLowerCase());
+  const mode=document.createElement('span');mode.className='kr-v-mode';
+  const isNight=nightValue===true||nightValue===1||['true','1','night','ナイター'].includes(String(nightValue??'').toLowerCase());
+  mode.textContent=nightKnown?(isNight?'🌙 ナイター':'☀️ デイ'):'時間帯未確認';
+  button.classList.toggle('nighttime',isNight);
+  button.classList.toggle('daytime',nightKnown&&!isNight);
+  const raceMeta=document.createElement('span');raceMeta.className='kr-iphone-race-meta';
+  raceMeta.innerHTML='次のレース <b>'+(info?.current_race?String(info.current_race)+'R':'—')+'</b>';
+  const state=document.createElement('span');state.className='kr-v-status';state.textContent=status;
+  const meta=document.createElement('span');meta.className='kr-v-detail';meta.textContent=info?.current_deadline?String(info.current_deadline):'—:—';
+   const countdown=document.createElement('span');countdown.className='kr-iphone-countdown';
+   countdown.dataset.deadline=String(info?.current_deadline||'');
+   countdown.dataset.racedate=selectedRaceDate();
+   countdown.textContent='残り時間 —';
+   button.append(title,mode,raceMeta,meta,countdown);button.addEventListener('click',()=>selectKrestivaHubVenue(code));grid.appendChild(button);
+ });
+ if(!grid.children.length){const empty=document.createElement('div');empty.className='kr-race-empty';empty.textContent=krestivaRaceFilter==='favorites'?'お気に入りの競艇場はまだありません。':'該当する開催場はありません。';grid.appendChild(empty);}
+ updateKrestivaFavoriteButton();
+ updateKrestivaCountdowns();
+}
+let krestivaCountdownTimer=null;
+function updateKrestivaCountdowns(){
+ const now=Date.now();
+ document.querySelectorAll('#krRaceVenueGrid .kr-iphone-countdown').forEach(node=>{
+  const match=String(node.dataset.deadline||'').match(/^(\d{1,2}):(\d{2})$/);
+  const date=String(node.dataset.racedate||'');
+  if(!match||!/^\d{8}$/.test(date)){node.textContent='残り時間 —';node.classList.remove('is-warning','is-urgent');return;}
+  const target=new Date(Number(date.slice(0,4)),Number(date.slice(4,6))-1,Number(date.slice(6,8)),Number(match[1]),Number(match[2]),0,0).getTime();
+  const diff=target-now;
+  if(diff<=0){node.textContent='締切時刻';node.classList.add('is-expired');node.classList.remove('is-warning','is-urgent');return;}
+  node.classList.remove('is-expired');
+  const totalSeconds=Math.floor(diff/1000),hours=Math.floor(totalSeconds/3600),minutes=Math.floor((totalSeconds%3600)/60),seconds=totalSeconds%60;
+  node.classList.toggle('is-critical',diff<=60*1000);
+  node.classList.toggle('is-urgent',diff>60*1000&&diff<=5*60*1000);
+  node.classList.toggle('is-warning',diff>5*60*1000&&diff<=10*60*1000);
+  node.textContent=hours>0?'あと'+hours+'時間'+String(minutes).padStart(2,'0')+'分':minutes>0?'あと'+minutes+'分'+String(seconds).padStart(2,'0')+'秒':'あと'+seconds+'秒';
+ });
+}
+if(!krestivaCountdownTimer)krestivaCountdownTimer=setInterval(updateKrestivaCountdowns,1000);
+async function loadKrestivaVenueDetail(){
+ const venue=String(document.getElementById('venue')?.value||'14');
+ const date=selectedRaceDate(),name=venueNames[Number(venue)]||'競艇場';
+ const status=document.getElementById('krRaceSelectedStatus'),rows=document.getElementById('krRaceDetailRows');
+ const dateNode=document.getElementById('krRaceInfoDate'),gradeNode=document.getElementById('krRaceInfoGrade');
+ const waterNode=document.getElementById('krRaceInfoWater'),windNode=document.getElementById('krRaceInfoWind');
+ const title=document.getElementById('krRaceListTitle');
+ const dateText=date.length===8?date.slice(0,4)+'年'+Number(date.slice(4,6))+'月'+Number(date.slice(6,8))+'日':date;
+ if(status)status.textContent='レース情報を取得中…';
+ if(title)title.textContent='レース一覧（'+name+'）';
+ if(dateNode)dateNode.textContent=dateText;
+ const info=venueInfo(venue);
+ if(gradeNode)gradeNode.textContent=info?.grade||'公式情報待ち';
+ if(waterNode)waterNode.textContent=info?.status||'開催状況確認中';
+ if(windNode)windNode.textContent=info?.current_deadline?'次の締切 '+info.current_deadline:'締切情報は未取得';
+ if(rows)rows.innerHTML='<tr><td colspan="6">レース一覧を読み込んでいます…</td></tr>';
+ const cacheKey=venue+':'+date;
+ try{
+  let data=krestivaVenueDetailCache[cacheKey];
+  if(!data||Date.now()-data.savedAt>180000){
+   const response=await fetch('/api/venue/'+encodeURIComponent(venue)+'/races/today?date='+date,{cache:'no-store'});
+   if(!response.ok)throw new Error('HTTP '+response.status);
+   data=await response.json();data.savedAt=Date.now();krestivaVenueDetailCache[cacheKey]=data;
+  }
+  if(venue!==String(document.getElementById('venue')?.value||'')||date!==selectedRaceDate())return;
+  const races=Array.isArray(data.races)?data.races:[];
+  const liveCount=document.getElementById('krRaceLiveCount');
+  if(liveCount)liveCount.textContent=races.length+'R';
+  const aiCount=document.getElementById('krRaceAiCount');
+  if(aiCount)aiCount.textContent='取得中…';
+  if(!races.length){
+   if(rows)rows.innerHTML='<tr><td colspan="6">この日付の出走表はまだ公開されていません。</td></tr>';
+   if(status)status.textContent=data.warning||'この競艇場の出走表は公開待ちです。';
+   if(aiCount)aiCount.textContent='0R';
+   return;
+  }
+  if(rows)rows.innerHTML='';
+  const nowMs=Date.now(),todayKey=localDateString().replaceAll('-','');
+  const visibleRaces=races.filter(r=>{
+   if(r.has_result||String(r.status||'').trim()==='結果確定')return false;
+   const close=Date.parse(String(r.closed_at||''));
+   if(date<=todayKey&&Number.isFinite(close)&&close<nowMs)return false;
+   return true;
+  });
+  const sorted=visibleRaces.slice().sort((x,y)=>Number(x.race_no)-Number(y.race_no));
+  const rowByRace=new Map();
+  if(!sorted.length){
+   if(rows)rows.innerHTML='<tr><td colspan="6">本日の未開催・締切前レースはありません。</td></tr>';
+   if(status)status.textContent='この日の開催は終了しました。';
+   if(liveCount)liveCount.textContent='0R';
+   if(aiCount)aiCount.textContent='0R';
+   return;
+  }
+  if(liveCount)liveCount.textContent=sorted.length+'R';
+  sorted.forEach(r=>{
+   const tr=document.createElement('tr'),raceNo=Number(r.race_no)||1;
+   if(Number(document.getElementById('race')?.value||1)===raceNo)tr.classList.add('selected');
+   const rawClose=String(r.closed_at||'');
+   const timeMatch=rawClose.match(/(?:T|^|\s)(\d{1,2}:\d{2})/);
+   const deadline=timeMatch?timeMatch[1].padStart(5,'0'):'—';
+   const rawStatus=String(r.status||'').trim();
+   const statusLabel=r.has_result?'結果確定':(/開催時刻確認中|開催状況確認中|状況確認中|時刻未取得/.test(rawStatus)?'進行情報未取得':(rawStatus||'進行情報未取得'));
+   const cells=[raceNo+'R',deadline,'—','—',statusLabel,'未検証'];
+   cells.forEach((value,index)=>{
+    const td=document.createElement('td');
+    if(index===2){const badge=document.createElement('span');badge.className='ai-grade ai-pending';badge.textContent='未';td.append(badge)}
+    else if(index===3){const span=document.createElement('span');span.className='interest';span.textContent='—';td.append(span)}
+    else if(index===5){const badge=document.createElement('span');badge.className='kr-odds-verdict kr-odds-unchecked';badge.textContent='未検証';td.append(badge)}
+    else td.textContent=String(value);
+    tr.append(td);
+   });
+   tr.addEventListener('click',()=>{
+    selectRace(raceNo);persistSelectedRaceState();
+    document.querySelectorAll('#krRaceDetailRows tr').forEach(x=>x.classList.remove('selected'));
+    tr.classList.add('selected');
+   });
+   rows?.append(tr);rowByRace.set(raceNo,tr);
+  });
+  if(status)status.textContent=name+'の出走表 '+sorted.length+'レースを取得しました。AI予想データを照合しています。';
+  // Read the saved BOATERS AI snapshot for each race. Missing snapshots stay "未".
+  let received=0;
+   const statusResponse=await fetch('/api/predictions/venue-status/'+date+'/'+encodeURIComponent(venue),{cache:'no-store'});
+   if(!statusResponse.ok)throw new Error('AI予想保存状況 HTTP '+statusResponse.status);
+   const savedStatus=await statusResponse.json();
+   const savedByRace=new Map((Array.isArray(savedStatus.saved_races)?savedStatus.saved_races:[]).map(item=>[Number(item.race_no),item]));
+   const evaluatedRaces=new Set(Array.isArray(savedStatus.evaluated_races)?savedStatus.evaluated_races.map(Number):[]);
+   // Read isolated Apify audit verdicts; this endpoint never changes live odds or bankroll data.
+   const apifyAuditResponse=await fetch('/api/odds/apify-audit/daily?date='+encodeURIComponent(date),{cache:'no-store'});
+   const apifyAuditData=apifyAuditResponse.ok?await apifyAuditResponse.json():{items:[]};
+   const apifyAuditByRace=new Map((Array.isArray(apifyAuditData.items)?apifyAuditData.items:[])
+    .filter(item=>Number(item.venue)===Number(venue))
+    .map(item=>[Number(item.race_no),item]));
+   sorted.forEach(race=>{
+    const raceNo=Number(race.race_no)||1;
+    const saved=savedByRace.get(raceNo);
+    const row=rowByRace.get(raceNo);
+    const apifyAudit=apifyAuditByRace.get(raceNo);
+    if(row&&apifyAudit){
+     const verdictCell=row.children[5],verdict=verdictCell?.querySelector('.kr-odds-verdict');
+     const combined=Number(apifyAudit.combined_odds);
+     const verdictStatus=apifyAudit.combined_odds_status|| (Number.isFinite(combined)&&combined>0?(combined<1?'below_1_no_bet':'review_required'):'not_calculated');
+     if(verdict){
+      if(verdictStatus==='below_1_no_bet'){verdict.textContent='見送り '+combined.toFixed(2);verdict.className='kr-odds-verdict kr-odds-no-bet';}
+      else if(verdictStatus==='review_required'){verdict.textContent='要確認 '+(Number.isFinite(combined)?combined.toFixed(2):'');verdict.className='kr-odds-verdict kr-odds-review';}
+      else if(verdictStatus==='not_calculated'){verdict.textContent='未計算';verdict.className='kr-odds-verdict kr-odds-review';}
+      else {verdict.textContent='未検証';}
+     }
+    }
+    if(saved){
+     received++;
+     if(row){
+      const badge=row.children[2]?.querySelector('.ai-grade');
+      if(badge){badge.textContent='予想済';badge.classList.remove('ai-pending');badge.classList.add('ai-received');}
+      const interest=row.children[3]?.querySelector('.interest');
+      if(interest){
+       const heads=Array.isArray(saved.heads)?saved.heads:[];
+       const top=saved.boat_ranking?.[0]?.boat;
+       interest.textContent=heads.length?'頭 '+heads.join('・'):(top?'1位 '+top+'号艇':'予想あり');
+      }
+     }
+    }
+    if(row&&evaluatedRaces.has(raceNo)){
+     const statusCell=row.children[4];
+     if(statusCell)statusCell.textContent='結果照合済み';
+    }
+   });
+   if(aiCount)aiCount.textContent=received+'R';
+   const resultCount=document.getElementById('krRaceEvaluatedCount');if(resultCount)resultCount.textContent=evaluatedRaces.size+'R';
+   const progress=document.getElementById('krRaceProgress');if(progress)progress.textContent=Math.round(evaluatedRaces.size/Math.max(sorted.length,1)*100)+'%';
+   if(status)status.textContent=name+'：出走表 '+sorted.length+'R／保存済みAI予想 '+received+'R／結果照合済み '+evaluatedRaces.size+'R。競艇の保存データを直接照合しています。';
+  }catch(error){
+  if(venue!==String(document.getElementById('venue')?.value||''))return;
+  if(rows)rows.innerHTML='<tr><td colspan="6">レース一覧を取得できません：'+String(error.message||error)+'</td></tr>';
+  if(status)status.textContent='最新情報の取得に失敗しました。更新ボタンで再試行できます。';
+ }
+}
+
+if(!document.getElementById('krOddsVerdictStyles')){
+ const style=document.createElement('style');style.id='krOddsVerdictStyles';
+ style.textContent='.kr-odds-verdict{display:inline-block;padding:5px 7px;border-radius:8px;font-size:10px;font-weight:800;white-space:nowrap}.kr-odds-unchecked{background:#26384b;color:#c6d5e4}.kr-odds-no-bet{background:#54272b;color:#ffc3c7}.kr-odds-review{background:#51421f;color:#ffe0a3}';
+ document.head.appendChild(style);
+}
 function bindVenuePickerInteractions(){
  const modal=document.getElementById('venueModal');
  if(!modal||modal.dataset.interactionsBound==='1')return;
@@ -256,14 +553,19 @@ async function refreshVenueStatuses(){
   const timeoutId=setTimeout(()=>controller.abort(),20000);
   if(statusNode)statusNode.textContent='最新の開催情報を取得中…';
   try{
-    const response=await fetch('/api/venues/today?date='+requestedDate,{cache:'default',signal:controller.signal});
+    const response=await fetch('/api/venues/today?date='+requestedDate+'&refresh=true',{cache:'no-store',signal:controller.signal});
     let data={};try{data=await response.json()}catch(_){}
     if(!response.ok)throw new Error('HTTP '+response.status+'：'+(data.detail||'サーバーから詳細エラーが返りませんでした。'));
     if(requestedDate!==selectedRaceDate())return;
     if(!data.venues||typeof data.venues!=='object')throw new Error('開催情報の形式が正しくありません');
     venueStatusData=data.venues;
     venueStatusSavedDate=String(data.date||requestedDate);
-    try{localStorage.setItem(VENUE_STATUS_CACHE_KEY,JSON.stringify({date:venueStatusSavedDate,venues:venueStatusData,savedAt:Date.now()}))}catch(_){}
+    venueStatusCacheSavedAt=Date.now();
+    const refreshedAt=new Date();
+    const refreshedLabel=document.getElementById('krIphoneUpdatedAt');
+    if(refreshedLabel)refreshedLabel.textContent='開催情報 更新 '+refreshedAt.toLocaleTimeString('ja-JP',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
+    try{localStorage.setItem(VENUE_STATUS_CACHE_KEY,JSON.stringify({date:venueStatusSavedDate,venues:venueStatusData,savedAt:venueStatusCacheSavedAt}))}catch(_){}
+    renderKrestivaRaceHub();
     const entries=Object.keys(venueNames);
     const activeCount=entries.filter(code=>venueIsActive(venueInfo(code))).length;
     const todayCount=entries.filter(code=>!!venueInfo(code)).length;
@@ -869,11 +1171,72 @@ async function refreshBoatersConnectionStatus(){
  }
 }
 
+async function loadKrestivaAfterRaceAudit(){
+ const status=document.getElementById('krAuditStatus'),button=document.getElementById('krAuditRefresh');
+ const dateInput=document.getElementById('krAuditDate');
+ if(!status)return;
+ if(dateInput&&!dateInput.value){
+  dateInput.value=typeof localDateString==='function'?localDateString():new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Tokyo'});
+ }
+ const date=(dateInput?.value||'').replaceAll('-','');
+ const dateQ=date?'?date='+encodeURIComponent(date):'',raceQ=date?'?race_date='+encodeURIComponent(date):'';
+ const set=(id,v)=>{const e=document.getElementById(id);if(e)e.textContent=v};
+ const n=v=>Number(v||0).toLocaleString('ja-JP'),pct=v=>v==null?'—':Number(v).toFixed(1)+'%',yen=v=>v==null?'—':(Number(v)<0?'−':'')+'¥'+Math.abs(Number(v)).toLocaleString('ja-JP');
+ if(button){button.disabled=true;button.textContent='取得中…'}status.textContent='保存済みデータを読み込み中（読み取り専用）…';
+ try{
+  const urls=['/api/history/performance'+raceQ,'/api/scenario-evaluation/summary'+dateQ,'/api/scenario-evaluation/data-coverage','/api/scenario-evaluation/pending'+dateQ,'/api/funds/performance','/api/scenario-evaluation/conditions'+dateQ];
+  const rs=await Promise.all(urls.map(u=>fetch(u,{cache:'no-store'})));
+  const bad=rs.find(r=>!r.ok);if(bad){let msg='HTTP '+bad.status;try{msg=(await bad.json()).detail||msg}catch(_){}throw new Error(msg)}
+  const [p,s,cov,pending,funds,cond]=await Promise.all(rs.map(r=>r.json()));
+  set('krPredCount',n(p.predictions_saved)+'件');set('krEvalCount',n(p.evaluated_races)+'レース');set('krHeadRate',pct(p.head_candidate_hit_rate));set('krRideRate',pct(p.rideside_hit_rate));set('krScenarioCount',n(s.evaluated_races)+'レース');
+  const unmatched=Math.max(0,Number(p.predictions_saved||0)-Number(p.evaluated_races||0));
+  set('krPendingCount',n(unmatched)+'件');
+  set('krRealRecords',n(funds.settled_records)+'件（全期間）');set('krRealRoi',pct(funds.roi));set('krRealNet',yen(funds.net));
+  set('krPurchaseNote','購入記録：登録 '+n(funds.records)+'件／確定 '+n(funds.settled_records)+'件／未確定 '+n(funds.pending_records)+'件／テスト '+n(funds.test_records)+'件。確定記録が0件の場合、回収率・収支は算出できません。');
+  const vm=new Map((p.venue_stats||[]).map(v=>[String(v.venue_code),v]));
+  document.querySelectorAll('#krestivaAfterRacePanel tbody tr[data-krestiva-venue]').forEach(row=>{
+   const v=vm.get(String(Number(row.dataset.krestivaVenue)));
+   const put=(s,x)=>{const e=row.querySelector(s);if(e)e.textContent=x};
+   if(!v){put('.kr-v-eval','0件');put('.kr-v-hit','—');put('.kr-v-state','照合データなし');return}
+   put('.kr-v-eval',n(v.evaluated_races)+'件');put('.kr-v-hit',n(v.rideside_hits)+'件 / '+pct(v.rideside_hit_rate));put('.kr-v-state','照合済み');
+  });
+  const coverage=(cov.tables||[]).map(t=>t.table+'：'+n(t.rows)+'行（'+(t.first_date||'—')+'〜'+(t.last_date||'—')+'）');
+  if(cov.feature_evidence)coverage.push('特徴量保存：'+n(cov.feature_evidence.rows)+'件（'+(cov.feature_evidence.first_date||'—')+'〜'+(cov.feature_evidence.last_date||'—')+'）');
+  set('krCoverage',cov.enabled===false?'DB未接続または取得不可':coverage.join(' ／ ')||'保存データなし');
+  const lines=(cond.conditions||[]).slice(0,8).map(g=>(g.title||'条件')+' '+(g.value||'')+'：'+(g.scenarios||[]).map(x=>x.label+' '+n(x.races)+'件・的中 '+pct(x.hit_rate)+'・参考ROI '+pct(x.roi)).join(' / '));
+  set('krConditions',cond.enabled===false?'条件別分析を取得できませんでした':lines.join('\n')||'条件別データなし');
+  status.textContent='更新完了。保存予想 '+n(p.predictions_saved)+'件のうち結果照合 '+n(p.evaluated_races)+'件、未照合 '+n(unmatched)+'件。結果未取得・未照合は不的中扱いにしていません。展開シミュレーション・実購入は別集計です。実購入成績は全期間。対象日：'+(date||'全期間');
+ }catch(e){status.textContent='取得失敗：'+(e?.message||String(e))+'。保存データは変更していません。'}
+ finally{if(button){button.disabled=false;button.textContent='データ更新'}}
+}
 function switchMainTab(name){
+  if(name==='funds'){
+    const input=document.getElementById('fundDate');
+    const today=localDateString();
+    const raceDate=document.getElementById('raceDate')?.value||'';
+    if(input&&!input.dataset.userEdited&&(!input.value||(input.value!==today&&(!raceDate||raceDate===today))))input.value=today;
+    if(input&&!input.dataset.todayDefaultBound){input.dataset.todayDefaultBound='1';input.addEventListener('change',()=>{input.dataset.userEdited='1';});}
+  }
+  document.body.classList.toggle('kr-race-active',name==='race');
   if(name==='dice'){bindDiceRaceSelector();}
+  if(name==='afterRace'){loadKrestivaAfterRaceAudit();}
+  if(name==='race'){
+    renderKrestivaRaceHub();
+    loadKrestivaVenueDetail();
+    const hasTodayCache=venueStatusSavedDate===selectedRaceDate()&&Object.keys(venueStatusData||{}).length>0;
+    const updatedLabel=document.getElementById('krIphoneUpdatedAt');
+    if(hasTodayCache){
+      if(updatedLabel)updatedLabel.textContent='保存済み情報 '+(venueStatusCacheSavedAt?new Date(venueStatusCacheSavedAt).toLocaleTimeString('ja-JP',{hour:'2-digit',minute:'2-digit'}):'を表示中');
+      if(!venueStatusCacheSavedAt||Date.now()-venueStatusCacheSavedAt>90000)refreshVenueStatuses();
+    }else{
+      if(updatedLabel)updatedLabel.textContent='開催情報を取得中…';
+      refreshVenueStatuses();
+    }
+  }
 
   const previousTab=switchMainTab.lastTab||null;
   document.querySelectorAll(".main-tab").forEach(button=>button.classList.toggle("active",button.dataset.tab===name));
+  document.querySelectorAll("[data-krx-tab]").forEach(button=>button.classList.toggle("active",button.dataset.krxTab===name));
   document.querySelectorAll("[data-panel]").forEach(panel=>{panel.hidden=panel.dataset.panel!==name});
   const fundDeadlineSticky=document.getElementById('fundDeadlineSticky');
   if(fundDeadlineSticky)fundDeadlineSticky.style.display=name==='funds'?'block':'none';
@@ -927,11 +1290,22 @@ function switchMainTab(name){
       },15000);
     }else stopRaceOddsAutoRefresh('締切済みのため、オッズの自動取得は停止中です。');
   }else if(name==="funds"){
-    // Carry the currently selected race context into the funding form on every tab entry.
-    // The race tab is the source of truth for date, venue and race number.
-    const selectedDate=document.getElementById("raceDate")?.value||localDateString();
-    const selectedVenue=String(document.getElementById("venue")?.value||"14");
-    const selectedRace=String(document.getElementById("race")?.value||"1");
+    // Prefer the exact race attached to the latest AI prediction.
+    const aiDateRaw=String(lastRideSideFundData?.race_date||"").replaceAll("-","");
+    const aiVenue=Number(lastRideSideFundData?.venue||0);
+    const aiRace=Number(lastRideSideFundData?.race_no||0);
+    const hasValidAiRace=/^\d{8}$/.test(aiDateRaw)&&aiVenue>=1&&aiVenue<=24&&aiRace>=1&&aiRace<=12;
+    const selectedDate=hasValidAiRace?aiDateRaw.slice(0,4)+"-"+aiDateRaw.slice(4,6)+"-"+aiDateRaw.slice(6,8):(document.getElementById("raceDate")?.value||localDateString());
+    const selectedVenue=String(hasValidAiRace?aiVenue:(document.getElementById("venue")?.value||"14"));
+    const selectedRace=String(hasValidAiRace?aiRace:(document.getElementById("race")?.value||"1"));
+    // Keep the global race selector and the funding selector on the same race.
+    const mainDate=document.getElementById("raceDate"),mainVenue=document.getElementById("venue"),mainRace=document.getElementById("race");
+    if(mainDate)mainDate.value=selectedDate;
+    if(mainVenue)mainVenue.value=selectedVenue;
+    if(mainRace)mainRace.value=selectedRace;
+    if(typeof updateVenueLabel==="function")updateVenueLabel();
+    if(typeof selectRace==="function")selectRace(Number(selectedRace));
+    if(typeof persistSelectedRaceState==="function")persistSelectedRaceState();
     const fundDate=document.getElementById("fundDate");
     const fundVenue=document.getElementById("fundVenue");
     const fundRace=document.getElementById("fundRace");
@@ -1193,6 +1567,7 @@ function selectRace(number){
 }
 let raceLoadRequestId=0;
 const venueRaceCache=new Map();
+let raceProgressRefreshTimer=null;
 async function refreshRaceProgress(){
   const venue=document.getElementById('venue')?.value;
   const date=selectedRaceDate();
@@ -1385,6 +1760,13 @@ async function loadVenueRaces(){
     selectRace(Number(document.getElementById('race').value||1));
     updateRacePagination();
     await refreshRaceProgress();
+    // Keep official live progress fresh while the race list is open, even
+    // when the initial request arrives before the official index is updated.
+    if(!raceProgressRefreshTimer){
+      raceProgressRefreshTimer=setInterval(()=>{
+        if(document.visibilityState==='visible')refreshRaceProgress();
+      },30000);
+    }
   }catch(error){
     if(requestId!==raceLoadRequestId) return;
     let savedText='';
@@ -1735,7 +2117,7 @@ async function selectRaceAndLoad(number,mode){
   selectRace(number);
   if(mode==='odds') switchMainTab('odds');
   else switchMainTab('ai');
-  const target=mode==='odds'?'odds':mode==='ai'?'result':'boats';
+  const target=mode==='odds'?'odds':mode==='ai'?'result':mode==='preview'?'previewSection':'boats';
   const targetNode=document.getElementById(target);
   if(targetNode) targetNode.scrollIntoView({behavior:'smooth',block:mode==='odds'?'center':'start'});
   const result=document.getElementById('result');
@@ -1777,6 +2159,10 @@ function getHeads(){return [...heads.querySelectorAll('input:checked')].map(x=>N
 function setHeadChecks(values){heads.querySelectorAll('input').forEach(x=>{x.checked=values.includes(Number(x.value))})}
 async function chooseAiHeads(){
   const status=document.getElementById('headStatus');
+  const shadowPanel=document.getElementById('confidenceShadowStatus');
+  const shadowMessage=document.getElementById('confidenceShadowMessage');
+  if(shadowPanel)shadowPanel.style.display='block';
+  if(shadowMessage)shadowMessage.textContent='AIが判定を計算しています…';
   const current=raceData().boats;
   const named=current.filter(b=>String(b.racer||'').trim()).length;
   const rateFields=['national_top2_rate','national_top3_rate','local_top2_rate','local_top3_rate','motor_top2_rate','motor_top3_rate','boat_top2_rate','boat_top3_rate'];
@@ -1792,6 +2178,7 @@ async function chooseAiHeads(){
   if(!hasSignal){
     setHeadChecks([]);
     status.textContent='AI選定を保留：6艇の成績・展示タイム・STに比較可能な実データがありません。先に「当日データを取得・最新に更新」を実行し、取得結果を確認してください。';
+    if(shadowMessage)shadowMessage.textContent='判定保留：比較できる実データが不足しています。';
     const panel=document.getElementById('scenarioStatus');
     if(panel)panel.innerHTML='<strong>展開確率（AI参考推定）</strong><p class="muted">比較できる実データがないため算出していません。未取得値を補完・推測していません。</p>';
     return [];
@@ -1814,7 +2201,13 @@ async function chooseAiHeads(){
       return [];
     }
     const ranks=(data.boat_ranking||[]).map((x,i)=>(i+1)+'位 '+x.boat+'号艇（'+x.score_percent+'点）').join(' / ');
-    status.textContent='AI選定：'+data.recommended_heads.join('・')+'号艇。評価順位：'+ranks+'。'+data.note+' 使用データ：成績 '+availableStats+'/6、全国連対率 '+(data.data_coverage?.national_entry_rates??'—')+'/6、当地 '+(data.data_coverage?.local_entry_rates??'—')+'/6、モーター '+(data.data_coverage?.motor_entry_rates??'—')+'/6、ボート '+(data.data_coverage?.boat_entry_rates??'—')+'/6、展示 '+(data.data_coverage?.exhibition??'—')+'/6、ST '+(data.data_coverage?.start_timing??'—')+'/6。';
+    status.textContent='AI選定：'+data.recommended_heads.join('・')+'号艇。評価順位：'+ranks+'。'+(data.confidence_shadow?.candidate?'【シャドー高信頼度候補】スコア差 '+data.confidence_shadow.gap.toFixed(3)+'（検証専用・購入条件には不使用）。':'シャドー判定：'+(data.confidence_shadow?.gap==null?'算出不可':'対象外（スコア差 '+data.confidence_shadow.gap.toFixed(3)+'）')+'。')+data.note+' 使用データ：成績 '+availableStats+'/6、全国連対率 '+(data.data_coverage?.national_entry_rates??'—')+'/6、当地 '+(data.data_coverage?.local_entry_rates??'—')+'/6、モーター '+(data.data_coverage?.motor_entry_rates??'—')+'/6、ボート '+(data.data_coverage?.boat_entry_rates??'—')+'/6、展示 '+(data.data_coverage?.exhibition??'—')+'/6、ST '+(data.data_coverage?.start_timing??'—')+'/6。';
+    const shadow=data.confidence_shadow||{};
+    if(shadowMessage){
+      shadowMessage.textContent=shadow.candidate&&Number.isFinite(Number(shadow.gap))
+        ?'【シャドー高信頼度候補】スコア差 '+Number(shadow.gap).toFixed(3)+'。検証専用で、買い目・購入条件・資金配分には使用しません。'
+        :shadow.gap==null?'判定不可：スコア差を計算できません。':'対象外：スコア差 '+Number(shadow.gap).toFixed(3)+'（基準未満）。購入条件には使用しません。';
+    }
     const scenario=data.scenario_probabilities,panel=document.getElementById('scenarioStatus');
     if(scenario&&panel){
       const group=(label,items)=>'<div style="margin-top:10px"><b>'+label+'</b>'+items.slice().sort((x,y)=>y.probability-x.probability).map(x=>'<p style="margin:6px 0">'+x.boat+'号艇：<b>'+x.probability+'%</b></p>').join('')+'</div>';
@@ -1928,7 +2321,7 @@ function raceData(){return {venue:document.getElementById('venue').value,race_no
 function renderPreview(preview,boats){
   const status=document.getElementById("previewStatus");
   const weather=document.getElementById("previewWeather");
-  const start=document.getElementById("previewStart");
+  const start=document.getElementById("previewStart");if(!document.getElementById("krestiva-false-start-table-v1")){const stStyle=document.createElement("style");stStyle.id="krestiva-false-start-table-v1";stStyle.textContent=".preview-table .preview-st-false{display:inline-block;padding:3px 7px;border:1px solid #ef4444;border-radius:5px;background:#fee2e2;color:#b91c1c!important;font-weight:950;line-height:1.2;white-space:nowrap}";document.head.append(stStyle);}
   const note=document.getElementById("previewNote");
   if(!preview||!preview.available){
     status.textContent="直前情報はまだ公開されていないか、取得できませんでした。";
@@ -1944,8 +2337,18 @@ function renderPreview(preview,boats){
   const anyReady=exhibitionCount>0||stCount>0||courseCount>0;
   status.textContent=(allReady?"直前情報 6艇分取得済み":anyReady?"直前情報 一部取得・不足あり":"直前情報は未公開または未取得")+
     "｜展示 "+exhibitionCount+"/6｜ST "+stCount+"/6｜進入 "+courseCount+"/6｜確認 "+capturedAt;
-  const metric=(label,value,unit="")=>'<div class="preview-metric"><small>'+label+'</small><strong>'+(value===null||value===undefined||value===""?"—":String(value)+unit)+'</strong></div>';
-  weather.innerHTML='<div class="preview-weather">'+metric("風速",preview.wind_speed," m/s")+metric("風向",preview.wind_direction||"—")+metric("天候",preview.weather||"—")+metric("気温",preview.air_temperature,"℃")+metric("波高",preview.wave_height," cm")+metric("水温",preview.water_temperature,"℃")+'</div>';
+  const metric=(label,value,unit="",icon="",extraClass="")=>'<div class="preview-metric '+extraClass+'"><small>'+label+'</small><span class="preview-weather-icon" aria-hidden="true">'+icon+'</span><strong>'+(value===null||value===undefined||value===""?"未取得":String(value)+unit)+'</strong></div>';
+  const windSpeed=preview.wind_speed===null||preview.wind_speed===undefined||preview.wind_speed===""?null:Number(preview.wind_speed);
+  const windLevel=windSpeed===null||!Number.isFinite(windSpeed)?"":windSpeed>=8?"wind-strong":windSpeed>=5?"wind-caution":"";
+  const windIcon=windLevel==="wind-strong"?"🌬️⚠️":windLevel==="wind-caution"?"💨":"🍃";
+  const directionText=String(preview.wind_direction||"").trim();
+  const directionAngles={"北":0,"北北東":22.5,"北東":45,"東北東":67.5,"東":90,"東南東":112.5,"南東":135,"南南東":157.5,"南":180,"南南西":202.5,"南西":225,"西南西":247.5,"西":270,"西北西":292.5,"北西":315,"北北西":337.5};
+  const directionAngle=directionAngles[directionText];
+  const directionIcon=directionAngle===undefined?"🧭":'<span class="preview-wind-arrow" style="transform:rotate('+directionAngle+'deg)">↑</span>';
+  const weatherText=String(preview.weather||"").trim();
+  const weatherIcon=/雷|雷雨|thunder/i.test(weatherText)?"⛈️":/雪|snow/i.test(weatherText)?"❄️":/雨|rain/i.test(weatherText)?"🌧️":/晴|sun|快晴/i.test(weatherText)?"☀️":/曇|くもり|cloud/i.test(weatherText)?"☁️":"🌤️";
+  if(!document.getElementById("krestiva-weather-icons-v1")){const style=document.createElement("style");style.id="krestiva-weather-icons-v1";style.textContent=".preview-weather-icon{display:block;font-size:25px;line-height:1.2;margin:3px 0 2px}.preview-wind-arrow{display:inline-block;font-size:31px;line-height:1;color:#38bdf8;transform-origin:50% 50%}.preview-metric.wind-caution{border-color:#eab308!important;background:#422f12!important}.preview-metric.wind-caution strong{color:#fde68a!important}.preview-metric.wind-strong{border-color:#ef4444!important;background:#451b25!important;box-shadow:0 0 0 1px #ef444455}.preview-metric.wind-strong strong{color:#fecaca!important}.preview-metric.wind-strong .preview-weather-icon{filter:drop-shadow(0 0 3px #ef4444)}";document.head.append(style);}
+  weather.innerHTML='<div class="preview-weather">'+metric("風速",windSpeed,windSpeed===null?"":" m/s",windIcon,windLevel)+metric("風向",directionText||null,"",directionIcon)+metric("天候",weatherText||null,"",weatherIcon)+metric("気温",preview.air_temperature,"℃","🌡️")+metric("波高",preview.wave_height," cm","🌊")+metric("水温",preview.water_temperature,"℃","💧")+'</div>';
   // BOATERS-style highlight: fastest exhibition time is pink, second-fastest is yellow.
   // Rank only published numeric values; missing values never participate in ranking.
   const validExhibitionTimes=boats
@@ -1956,7 +2359,7 @@ function renderPreview(preview,boats){
   const fastestTime=uniqueExhibitionTimes[0];
   const secondFastestTime=uniqueExhibitionTimes[1];
   const rows=boats.map(b=>{
-    const st=b.start_timing===null||b.start_timing===undefined?"—":(Number(b.start_timing)<0?"F"+Math.abs(Number(b.start_timing)).toFixed(2):Number(b.start_timing).toFixed(2));
+    const stValue=b.start_timing===null||b.start_timing===undefined?null:Number(b.start_timing);const st=stValue===null?"—":(stValue<0?'<span class="preview-st-false" style="color:#7f1d1d!important;-webkit-text-fill-color:#7f1d1d!important;opacity:1!important;background:#fee2e2!important;border:2px solid #ef4444!important;padding:3px 7px;border-radius:5px;font-weight:950!important;display:inline-block;text-shadow:none!important">F'+Math.abs(stValue).toFixed(2)+'</span>':stValue.toFixed(2));
     const hasTime=b.exhibition_time!==null&&b.exhibition_time!==undefined&&b.exhibition_time!==""&&Number.isFinite(Number(b.exhibition_time));
     const time=hasTime?Number(b.exhibition_time):null;
     const timeClass=!hasTime?"":time===fastestTime?"preview-time-best":time===secondFastestTime?"preview-time-second":"";
@@ -2016,10 +2419,13 @@ function renderPreview(preview,boats){
     }).sort((a,b)=>b.score-a.score||a.exRank-b.exRank||a.stRank-b.stRank||Number(a.boat)-Number(b.boat));
     const rankingRows=scored.map((b,index)=>{
       const st=Number(b.start_timing);
-      const stLabel=st<0?"F"+Math.abs(st).toFixed(2):st.toFixed(2);
+      const stLabel=st<0?'<span class="preview-st-false" style="color:#7f1d1d!important;-webkit-text-fill-color:#7f1d1d!important;opacity:1!important;background:#fee2e2!important;border:2px solid #ef4444!important;padding:3px 7px;border-radius:5px;font-weight:950!important;display:inline-block;text-shadow:none!important">F'+Math.abs(st).toFixed(2)+'</span>':st.toFixed(2);
       const medal=index===0?"1位":index===1?"2位":index===2?"3位":(index+1)+"位";
       const isTop=index===0;
-      return '<tr><th>'+medal+'</th><td><strong>'+b.boat+'号艇</strong></td><td>'+Number(b.exhibition_time).toFixed(2)+'</td><td>'+stLabel+'</td><td><strong>'+(Number.isFinite(b.score)?b.score.toFixed(1):'—')+'</strong></td></tr>';
+      const exhibitionClass=b.exRank===1?"preview-rank-time-best":b.exRank===2?"preview-rank-time-second":"";
+      const badgeStyle=b.exRank===1?'background:#f4b6a5;color:#54251b!important;border:1px solid #d98772':b.exRank===2?'background:#ffe58a;color:#594400!important;border:1px solid #d6b94d':'background:transparent;color:inherit;border:0';
+      const exhibitionLabel='<span class="preview-rank-time '+exhibitionClass+'" style="'+badgeStyle+';display:inline-block;min-width:42px;padding:3px 7px;border-radius:5px;font-weight:900;font-variant-numeric:tabular-nums">'+Number(b.exhibition_time).toFixed(2)+'</span>';
+      return '<tr><th>'+medal+'</th><td><strong>'+b.boat+'号艇</strong></td><td>'+exhibitionLabel+'</td><td>'+stLabel+'</td><td><strong>'+(Number.isFinite(b.score)?b.score.toFixed(1):'—')+'</strong></td></tr>';
     }).join("");
     const table=document.createElement("div");
     table.style.cssText="overflow-x:auto";
@@ -2047,10 +2453,10 @@ function renderPreview(preview,boats){
     const lane=document.createElement("span");lane.textContent=String(b.boat);lane.style.cssText="display:flex;align-items:center;justify-content:center;font-weight:900;font-size:13px;color:"+laneFg[(Number(b.boat)||1)-1]+";background:"+laneBg[(Number(b.boat)||1)-1]+";border-bottom:1px solid rgba(255,255,255,.35)";
     const track=document.createElement("div");track.style.cssText="position:relative;height:100%;background:transparent";
     const line=document.createElement("div");line.style.cssText="position:absolute;left:76%;top:0;bottom:0;width:5px;background:#ef4444;z-index:1;pointer-events:none";track.append(line);
-    if(i===0){const lineLabel=document.createElement("div");lineLabel.textContent="START";lineLabel.style.cssText="position:absolute;left:calc(76% - 22px);top:3px;font-size:9px;font-weight:800;color:#b42318;z-index:3;background:#fff9;padding:1px 3px;border-radius:3px";track.append(lineLabel);}
-    const boat=document.createElement("div");boat.className="boat-marker";/* ST is displayed on the track, so keep the marker in the same coordinate space as the start line. False-start values must be visibly beyond the line; preserve the F magnitude instead of pinning every F boat to one position. */const x=st==null?50:(st<0?Math.min(98,76+Math.abs(st)*100):Math.max(28,Math.min(76,76-(st*100))));boat.innerHTML='<svg viewBox="0 0 76 32" width="38" height="16" aria-hidden="true" style="display:block;flex:0 0 auto"><path d="M0 10 Q5 8 11 11 M1 16 Q6 14 13 16 M0 22 Q5 24 11 21" fill="none" stroke="#fff" stroke-width="1.15" stroke-linecap="round" opacity=".88"/><path d="M2 6 Q7 5 12 8 M2 26 Q7 27 12 24" fill="none" stroke="#e9f8ff" stroke-width=".8" stroke-linecap="round" opacity=".72"/><path d="M8 5 L14 5 L14 27 L8 27 Q5 16 8 5Z" fill="#697586"/><path d="M3 9 Q8 7 13 10 M2 23 Q8 25 13 22 M65 8 Q71 7 74 11 M66 24 Q72 25 75 21" fill="none" stroke="#fff" stroke-width="1.5" stroke-linecap="round" opacity=".95"/><path d="M67 5 Q72 3 75 7 M68 27 Q72 29 76 25" fill="none" stroke="#8bd3f7" stroke-width="1.4" stroke-linecap="round"/><path d="M13 3 L19 3 L19 29 L13 29Z" fill="#9aa4b2"/><path d="M17 2 Q30 1 48 4 L66 10 Q73 13 74 16 Q73 19 66 22 L48 28 Q30 31 17 30 Q12 16 17 2Z" fill="currentColor" stroke="#243247" stroke-opacity=".88" stroke-width="1.5"/><path d="M21 5 Q37 4 51 8 L65 13 Q69 15 69 16 Q69 17 65 19 L51 24 Q37 28 21 27 Q17 16 21 5Z" fill="#fff" opacity=".97"/><path d="M31 8 L48 8 Q57 10 60 16 Q57 22 48 24 L31 24 Q26 16 31 8Z" fill="#263244"/><path d="M37 10 L46 10 Q51 11 53 16 Q51 21 46 22 L37 22 Q33 16 37 10Z" fill="#aab5c3"/><circle cx="43" cy="16" r="3.2" fill="currentColor"/><path d="M4 11 L11 11 M4 21 L11 21" stroke="#fff" stroke-width="1.5" stroke-linecap="round"/><path d="M2 16 L7 13 L7 19Z" fill="#697586"/></svg>';boat.style.cssText="position:absolute;left:"+x+"%;top:13px;transform:translateX(-100%);padding:0;background:transparent;color:"+laneBg[(Number(b.boat)||1)-1]+";box-shadow:none;border:0;width:38px;height:16px";
+    if(i===0){const lineLabel=document.createElement("div");lineLabel.textContent="START";lineLabel.style.cssText="position:absolute;left:calc(76% - 27px);top:3px;font-size:10px;font-weight:950;letter-spacing:.04em;color:#7f1d1d;-webkit-text-fill-color:#7f1d1d;z-index:5;background:#ffffff;padding:2px 5px;border:1px solid #b42318;border-radius:4px;box-shadow:0 1px 3px rgba(15,35,55,.28);line-height:1.2;opacity:1;text-shadow:none";track.append(lineLabel);}
+    const boat=document.createElement("div");boat.className="boat-marker";/* ST is displayed on the track, so keep the marker in the same coordinate space as the start line. False-start values must be visibly beyond the line; preserve the F magnitude instead of pinning every F boat to one position. */const x=st==null?50:(st<0?Math.min(98,76+Math.abs(st)*100):Math.max(28,Math.min(76,76-(st*100))));boat.innerHTML='<svg viewBox="0 0 76 32" width="38" height="16" aria-hidden="true" style="display:block;flex:0 0 auto"><path d="M0 10 Q5 8 11 11 M1 16 Q6 14 13 16 M0 22 Q5 24 11 21" fill="none" stroke="#fff" stroke-width="1.15" stroke-linecap="round" opacity=".88"/><path d="M2 6 Q7 5 12 8 M2 26 Q7 27 12 24" fill="none" stroke="#e9f8ff" stroke-width=".8" stroke-linecap="round" opacity=".72"/><path d="M8 5 L14 5 L14 27 L8 27 Q5 16 8 5Z" fill="#697586"/><path d="M3 9 Q8 7 13 10 M2 23 Q8 25 13 22 M65 8 Q71 7 74 11 M66 24 Q72 25 75 21" fill="none" stroke="#fff" stroke-width="1.5" stroke-linecap="round" opacity=".95"/><path d="M67 5 Q72 3 75 7 M68 27 Q72 29 76 25" fill="none" stroke="#8bd3f7" stroke-width="1.4" stroke-linecap="round"/><path d="M13 3 L19 3 L19 29 L13 29Z" fill="#9aa4b2"/><path d="M17 2 Q30 1 48 4 L66 10 Q73 13 74 16 Q73 19 66 22 L48 28 Q30 31 17 30 Q12 16 17 2Z" fill="'+laneBg[(Number(b.boat)||1)-1]+'" stroke="#243247" stroke-opacity=".88" stroke-width="1.5"/><path d="M21 5 Q37 4 51 8 L65 13 Q69 15 69 16 Q69 17 65 19 L51 24 Q37 28 21 27 Q17 16 21 5Z" fill="#fff" opacity=".97"/><path d="M31 8 L48 8 Q57 10 60 16 Q57 22 48 24 L31 24 Q26 16 31 8Z" fill="#263244"/><path d="M37 10 L46 10 Q51 11 53 16 Q51 21 46 22 L37 22 Q33 16 37 10Z" fill="#aab5c3"/><circle cx="43" cy="16" r="3.2" fill="'+laneBg[(Number(b.boat)||1)-1]+'"/><path d="M4 11 L11 11 M4 21 L11 21" stroke="#fff" stroke-width="1.5" stroke-linecap="round"/><path d="M2 16 L7 13 L7 19Z" fill="#697586"/></svg>';boat.style.cssText="position:absolute;left:"+x+"%;top:13px;transform:translateX(-100%);padding:0;background:transparent;color:"+laneBg[(Number(b.boat)||1)-1]+";box-shadow:none;border:0;width:38px;height:16px";
     track.append(boat);row.append(lane,track);
-    const stText=document.createElement("span");stText.textContent=st==null?"—":(st<0?"F."+Math.abs(st).toFixed(2):st.toFixed(2));stText.style.cssText="display:flex;align-items:center;justify-content:center;background:#f8fbff;font-size:11px;font-weight:700;color:"+(st!==null&&st<0?"#c62828":"#26364f");row.append(stText);water.append(row);
+    const stText=document.createElement("span");stText.textContent=st==null?"—":(st<0?"F."+Math.abs(st).toFixed(2):st.toFixed(2));stText.style.cssText="display:flex;align-items:center;justify-content:center;background:"+(st!==null&&st<0?"#fee2e2":"#f8fbff")+";font-size:11px;font-weight:900;color:"+(st!==null&&st<0?"#b91c1c":"#26364f")+";"+(st!==null&&st<0?"border:1px solid #ef4444;border-radius:5px;box-shadow:inset 0 0 0 1px #fecaca;":"");row.append(stText);water.append(row);
   });
   startGraphic.append(water);
   start.append(startGraphic);
@@ -2552,7 +2958,9 @@ async function loadOdds(skipHeadSelection=false){
     if(!lines.length&&Object.keys(data.all_odds||{}).length) lines.push(...Object.entries(data.all_odds).map(([ticket,odd])=>ticket+'='+odd));
     if(!lines.length) throw new Error('欠場艇を除いた対象買い目のオッズが取得できませんでした');
     document.getElementById('odds').value=lines.join('\n');
-    renderOddsBoard(data.odds||{},data);
+    // Keep the complete 120-combination market in the board; data.odds may
+    // contain only the currently selected candidate subset.
+    renderOddsBoard(data.all_odds||data.odds||{},data);
     const usableTotal=Object.keys(data.all_odds||data.odds||{}).length;
     const scratchLabel=Array.isArray(data.scratched_boats)&&data.scratched_boats.length?'／欠場艇 '+data.scratched_boats.join('・')+'号艇':'／欠場艇なし';
     const totalLine='有効オッズ取得：'+usableTotal+'/120点'+scratchLabel+'。';
@@ -3223,7 +3631,8 @@ function renderOddsBoard(odds,metadata){
  setOddsSort(oddsBoardSort);
 }
 function setOddsSort(mode){
- oddsBoardSort=['normal','popular','high'].includes(mode)?mode:'normal'; 
+ oddsBoardSort=['normal','popular','high'].includes(mode)?mode:'normal';
+ window.oddsBoardSort=oddsBoardSort; 
  document.querySelectorAll('[data-odds-sort]').forEach(b=>b.classList.toggle('active',b.dataset.oddsSort===oddsBoardSort));
  const rows=oddsBoardRows.slice();
  if(oddsBoardSort==='popular')rows.sort((a,b)=>a.odds-b.odds||a.ticket.localeCompare(b.ticket));
@@ -3231,7 +3640,19 @@ function setOddsSort(mode){
  else rows.sort((a,b)=>a.ticket.localeCompare(b.ticket));
  const memo=new Set(currentOddsMemo().map(x=>x.ticket));
  const host=document.getElementById('oddsBoardRows');if(!host)return;
- host.innerHTML=rows.map((x,i)=>'<div class="odds-board-row"><span class="odds-rank">'+(i+1)+'</span><span class="odds-ticket">'+escHtml(x.ticket)+(x.previousOdds!==null?'<small style="display:block;font-size:10px;color:#8ea6c5;font-weight:500">速報 '+x.previousOdds.toFixed(1)+'倍 → 最終 '+x.odds.toFixed(1)+'倍</small>':'')+'</span><span class="odds-value">'+x.odds.toFixed(1)+'倍</span><button type="button" class="odds-add '+(memo.has(x.ticket)?'added':'')+'" onclick="addOddsTicketToMemo(\''+x.ticket+'\','+x.odds+')">'+(memo.has(x.ticket)?'追加済':'＋追加')+'</button></div>').join('');
+ host.innerHTML=rows.map((x,i)=>'<div class="odds-board-row"><span class="odds-rank">'+(i+1)+'</span><span class="odds-ticket">'+escHtml(x.ticket)+(x.previousOdds!==null?'<small style="display:block;font-size:10px;color:#8ea6c5;font-weight:500">速報 '+x.previousOdds.toFixed(1)+'倍 → 最終 '+x.odds.toFixed(1)+'倍</small>':'')+'</span><span class="odds-value">'+x.odds.toFixed(1)+'倍</span><button type="button" class="odds-add '+(memo.has(x.ticket)?'added':'')+'" aria-label="'+(memo.has(x.ticket)?'買い目メモから削除 ':'買い目メモに追加 ')+x.ticket+'" onclick="addOddsTicketToMemo(\''+x.ticket+'\','+x.odds+')">'+(memo.has(x.ticket)?'追加済':'＋追加')+'</button></div>').join('');
+}
+window.setOddsSort=setOddsSort;
+// Delegate sort taps so the controls remain functional after dynamic odds refreshes.
+if(!window.__KRESTIVA_ODDS_SORT_DELEGATE__){
+ window.__KRESTIVA_ODDS_SORT_DELEGATE__=true;
+ document.addEventListener('click',event=>{
+  const button=event.target?.closest?.('[data-odds-sort]');
+  if(!button)return;
+  event.preventDefault();
+  event.stopPropagation();
+  window.setOddsSort(button.dataset.oddsSort);
+ },true);
 }
 function updateRideSideSelectionUI(){
  const action=document.querySelector('.ai-memo-action');
@@ -3824,7 +4245,7 @@ async function loadMeetingResultsForCurrentRace(boats){
   // Refresh the bounded seven-day archive in the background so the race screen stays usable.
   window.setTimeout(async()=>{
    for(let attempt=0;attempt<24;attempt++){
-    await new Promise(resolve=>window.setTimeout(resolve,2500));
+    await new Promise(resolve=>window.setTimeout(resolve,4000));
     let latest=null;
     try{latest=await readHistory();}catch(_){}
     if(latest?.available){
@@ -3834,13 +4255,6 @@ async function loadMeetingResultsForCurrentRace(boats){
      if(stillSelected)renderRacerPhotoGrid(boats,latest);
      return;
     }
-    try{
-     const statusResponse=await fetch('/api/history/official-k/status',{cache:'no-store'});
-     if(statusResponse.ok){
-      const status=await statusResponse.json();
-      if(!status.running&&attempt>=2)break;
-     }
-    }catch(_){}
    }
    const stillSelected=String(document.getElementById('venue')?.value)===String(venue)
     &&Number(document.getElementById('race')?.value)===raceNo
@@ -4040,7 +4454,7 @@ function renderAnalysis(data){
  renderExhibitionGraphic(root);
  const boatersAi=data.boaters_ai;
  if(boatersAi?.available&&Array.isArray(boatersAi.events)&&boatersAi.events.length){
-  const externalPanel=document.createElement('section');externalPanel.className='head-evidence';
+  const externalPanel=document.createElement('section');externalPanel.className='head-evidence boaters-external-panel';
   const externalTitle=document.createElement('h3');externalTitle.textContent='BOATERS AI展開予想（外部参考データ）';externalPanel.append(externalTitle);
   const externalNote=document.createElement('p');externalNote.className='muted';externalNote.textContent='Safari連携で受信した「今レース」の決まり手確率です。場平均との比較も表示します。現段階ではKRESTIVA AIの順位・買い目スコアには混ぜず、別指標として検証します。';externalPanel.append(externalNote);
   const externalList=document.createElement('div');externalList.className='ticket-list';
@@ -4098,11 +4512,11 @@ function renderAnalysis(data){
  [['買い目オッズ全点',stake.all_odds_complete,true],['展示・ST各6艇',stake.evidence_complete,true],['頭候補AI上位2艇',stake.selected_heads_top_two,true],['参考：AI1位艇の展示/ST上位2位',stake.top_head_live_support,false]].forEach(([label,ok,required])=>{const item=document.createElement('div');item.className='stake-check-item';item.textContent=(required?(ok?'✓ ':'× '):'参考：')+label.replace(/^参考：/,'');stakeChecks.append(item)});
  stakePanel.append(stakeChecks);
  const inside=stake.inside_escape||null;
- if(inside){const insideBox=document.createElement('div');insideBox.style.cssText='margin:10px 0;padding:12px;border:1px solid '+(inside.candidate?'#86c99e':'#dbe3ef')+';border-radius:10px;background:'+(inside.candidate?'#edf8f0':'#f8fafc');const insideTitle=document.createElement('strong');insideTitle.style.cssText='display:block;color:#17304d!important;font-weight:900';insideTitle.textContent=inside.candidate?'🏁 イン逃げ候補':'イン逃げ候補：条件未達／データ不足';insideBox.append(insideTitle);const insideDetail=document.createElement('p');insideDetail.className='muted';insideDetail.style.cssText='color:#24364b!important;opacity:1!important;font-size:14px!important;font-weight:650!important;line-height:1.75!important;margin:10px 0!important';const escapeAdjustment=data.boaters_escape_adjustment||{};insideDetail.textContent='1号艇｜AI順位 '+(inside.overall_rank??'未取得')+'位・BOATERS逃げ確率 '+(inside.boaters_available?Number(inside.boaters_escape_probability).toFixed(1)+'%（場平均 '+Number(inside.boaters_escape_venue_average).toFixed(1)+'%）':'未取得')+'・AI補正 '+(escapeAdjustment.applied?((Number(escapeAdjustment.score_adjustment)>=0?'+':'')+(Number(escapeAdjustment.score_adjustment)*100).toFixed(1)+'点'):'なし')+'・1コース実績 '+(inside.course_win_rate_available&&inside.course_win_rate!=null?Number(inside.course_win_rate).toFixed(1)+'%（'+(inside.course_win_rate_starts??0)+'走）':'未取得')+'・展示 '+(inside.exhibition_rank??'未取得')+'位・ST '+(inside.start_rank??'未取得')+'位';insideBox.append(insideDetail);const insideNote=document.createElement('small');insideNote.style.cssText='display:block;color:#334155!important;opacity:1!important;font-size:13px!important;font-weight:600!important;line-height:1.65!important;margin-top:8px!important';insideNote.textContent=inside.note||'厚張り判定とは独立した参考指標です。';insideBox.append(insideNote);stakePanel.append(insideBox);}
+ if(inside){const insideBox=document.createElement('div');insideBox.style.cssText='margin:10px 0;padding:12px;border:1px solid '+(inside.candidate?'#86c99e':'#dbe3ef')+';border-radius:10px;background:'+(inside.candidate?'#edf8f0':'#f8fafc');const insideTitle=document.createElement('strong');insideTitle.style.cssText='display:block;color:#17304d!important;font-weight:900';insideTitle.textContent=inside.candidate?'🏁 イン逃げ候補':'イン逃げ候補：条件未達／データ不足';insideBox.append(insideTitle);const insideDetail=document.createElement('p');insideDetail.className='muted';insideDetail.style.cssText='color:#24364b!important;-webkit-text-fill-color:#24364b!important;opacity:1!important;font-size:14px!important;font-weight:700!important;line-height:1.75!important;margin:10px 0!important';const escapeAdjustment=data.boaters_escape_adjustment||{};insideDetail.textContent='1号艇｜AI順位 '+(inside.overall_rank??'未取得')+'位・BOATERS逃げ確率 '+(inside.boaters_available?Number(inside.boaters_escape_probability).toFixed(1)+'%（場平均 '+Number(inside.boaters_escape_venue_average).toFixed(1)+'%）':'未取得')+'・AI補正 '+(escapeAdjustment.applied?((Number(escapeAdjustment.score_adjustment)>=0?'+':'')+(Number(escapeAdjustment.score_adjustment)*100).toFixed(1)+'点'):'なし')+'・1コース実績 '+(inside.course_win_rate_available&&inside.course_win_rate!=null?Number(inside.course_win_rate).toFixed(1)+'%（'+(inside.course_win_rate_starts??0)+'走）':'未取得')+'・展示 '+(inside.exhibition_rank??'未取得')+'位・ST '+(inside.start_rank??'未取得')+'位';insideBox.append(insideDetail);const insideNote=document.createElement('small');insideNote.style.cssText='display:block;color:#334155!important;-webkit-text-fill-color:#334155!important;opacity:1!important;font-size:13px!important;font-weight:650!important;line-height:1.65!important;margin-top:8px!important';insideNote.textContent=inside.note||'厚張り判定とは独立した参考指標です。';insideBox.append(insideNote);stakePanel.append(insideBox);}
  if(stake.tier==='S'&&Array.isArray(stake.stake_tickets)){
   const sixTitle=document.createElement('h4');sixTitle.textContent='厚張り対象トップ6（合計5,000円）';stakePanel.append(sixTitle);
   const sixList=document.createElement('div');sixList.className='ticket-list';
-  stake.stake_tickets.forEach(item=>{const row=document.createElement('div');row.className='ticket-item';row.innerHTML='<strong>'+escHtml(item.rank+'位 '+item.ticket)+'</strong><span>'+Number(item.odds).toFixed(1)+'倍<br><small>'+Number(item.stake_yen).toLocaleString('ja-JP')+'円</small></span>';sixList.append(row)});
+   stake.stake_tickets.forEach(item=>{const row=document.createElement('div');row.className='ticket-item';row.style.cssText='display:flex!important;align-items:center!important;justify-content:space-between!important;gap:12px!important;min-height:72px!important;padding:14px 16px!important;margin:8px 0!important;background:#f8fbff!important;border:1px solid #b8cbe0!important;border-radius:12px!important;color:#142b45!important;box-sizing:border-box!important;';const left=document.createElement('strong');left.textContent=item.rank+'位 '+item.ticket;left.style.cssText='display:block!important;flex:1 1 auto!important;min-width:0!important;color:#142b45!important;-webkit-text-fill-color:#142b45!important;opacity:1!important;font-size:17px!important;font-weight:900!important;letter-spacing:.03em!important;';const right=document.createElement('span');right.style.cssText='display:block!important;flex:0 0 auto!important;text-align:right!important;color:#174a78!important;-webkit-text-fill-color:#174a78!important;opacity:1!important;font-size:16px!important;font-weight:900!important;line-height:1.5!important;';right.append(document.createTextNode(Number(item.odds).toFixed(1)+'倍'));const amount=document.createElement('small');amount.textContent=Number(item.stake_yen).toLocaleString('ja-JP')+'円';amount.style.cssText='display:block!important;color:#142b45!important;-webkit-text-fill-color:#142b45!important;opacity:1!important;font-size:16px!important;font-weight:900!important;';right.append(amount);row.append(left,right);sixList.append(row)});
   stakePanel.append(sixList);
   const sixOdds=document.createElement('p');sixOdds.className='muted';sixOdds.textContent='6点だけの合成オッズ：'+(stake.six_ticket_combined_odds==null?'算出不可':Number(stake.six_ticket_combined_odds).toFixed(2)+'倍')+'。順位はAI相対スコア順で、的中確率ではありません。';stakePanel.append(sixOdds);
   const sixAddButton=document.createElement('button');
@@ -4151,7 +4565,13 @@ function renderAnalysis(data){
  }
  const unified=data.unified_ticket_ranking||{};
  const unifiedTitle=document.createElement('h3');unifiedTitle.textContent='KRESTIVA AI 総合買い目';stakePanel.append(unifiedTitle);
- const unifiedNote=document.createElement('p');unifiedNote.className='muted';unifiedNote.textContent='通常AIとイン逃げ評価を統合。必要な買い目を選んでメモ・資金配分へ送れます。';stakePanel.append(unifiedNote);
+ const unifiedNote=document.createElement('p');unifiedNote.className='muted';
+ const availableModels=Array.isArray(unified.available_models)?unified.available_models:[];
+ const missingModels=Array.isArray(unified.missing_models)?unified.missing_models:[];
+ unifiedNote.textContent=unified.model_aggregation
+  ?'4モデル独立買い目の統合：参加 '+availableModels.length+'/4（'+availableModels.join('・')+'）。未保存：'+(missingModels.join('・')||'なし')+'。各モデル1票で一致数を優先し、同票はモデル内順位で補助します。過去の回収率による重み付けは、同条件の検証データが揃うまで行いません。'
+  :'4モデルの独立買い目が揃っていないため、今回は従来方式（通常AI＋BOATERS展開参考）です。4モデル総合とは扱いません。';
+ stakePanel.append(unifiedNote);
  const unifiedGroups=[['本線トップ6',unified.top_six||[],'本線'],['Aランク',unified.a_rank||[],'A'],['抑え',unified.cover||[],'抑え']];
  const unifiedRows=[...(unified.top_six||[]),...(unified.a_rank||[]),...(unified.cover||[])];
  const unifiedList=document.createElement('div');unifiedList.className='unified-ticket-list';
@@ -4220,25 +4640,29 @@ function renderAnalysis(data){
  const heads=Array.isArray(data.heads)?data.heads:[];
  const priced=normalizeTicketRows(data.priced_candidates);
  const candidates=normalizeTicketRows(data.rideside_candidates);
- heads.forEach((h,headIndex)=>{
+ const hasIndependentRideSide=Array.isArray(data.rideside_independent_candidates)&&data.rideside_independent_candidates.length>0;
+ const rideDisplayCandidates=hasIndependentRideSide?normalizeTicketRows(data.rideside_independent_candidates):candidates;
+ const rideDisplayHeads=[...new Set(rideDisplayCandidates.map(x=>ticketText(x).split('-')[0]).filter(x=>/^[1-6]$/.test(x)).map(Number))].sort((a,b)=>a-b);
+ const displayHeads=hasIndependentRideSide?rideDisplayHeads:heads;
+ displayHeads.forEach((h,headIndex)=>{
   const axis=data.axis_by_head?.[String(h)]||[];
-  const items=priced.filter(x=>ticketText(x).startsWith(h+'-'));
-  const possible=candidates.filter(x=>ticketText(x).startsWith(h+'-'));
-  const source=items.length?items:possible;
+  const possible=rideDisplayCandidates.filter(x=>ticketText(x).startsWith(h+'-'));
+  const items=possible.filter(x=>x&&typeof x==='object'&&(x.odds??x.odd??x.price)!=null);
+  const source=possible;
   const section=document.createElement('details');section.className='result-section result-head-group';
   if(headIndex===0)section.open=true;
   const title=document.createElement('summary');
-  title.innerHTML='<span class="result-head-title">'+h+'号艇頭 <small>右隣軸 '+escHtml(axis.join('・')||'—')+'号艇</small></span><span class="result-head-count">'+source.length+'点 <small>オッズ '+items.length+'/'+possible.length+'</small></span>';
+  const subtitle=hasIndependentRideSide?'独立スコア選定':'右隣軸 '+escHtml(axis.join('・')||'—')+'号艇';
+  title.innerHTML='<span class="result-head-title">'+h+'号艇頭 <small>'+subtitle+'</small></span><span class="result-head-count">'+source.length+'点 <small>オッズ '+items.length+'/'+possible.length+'</small></span>';
   section.append(title);
-  const methodNote=document.createElement('p');methodNote.className='muted result-head-note';methodNote.textContent='RIDE SIDE方式：右隣2艇を軸にした買い目。';section.append(methodNote);
+  const methodNote=document.createElement('p');methodNote.className='muted result-head-note';methodNote.textContent=hasIndependentRideSide?'RIDE SIDE独立v1：6艇すべての評価スコアから選んだ買い目です。オッズ未取得分は推測せず「—」で表示します。':'RIDE SIDE方式：右隣2艇を軸にした買い目。';section.append(methodNote);
   if(!source.length){const p=document.createElement('p');p.className='muted';p.textContent='この頭の買い目データがありません。';section.append(p)}
   else {const list=document.createElement('div');list.className='ticket-list';source.forEach(item=>{const ticket=ticketText(item)||'買い目';const odd=typeof item==='object'?(item.odds??item.odd??item.price):null;const div=document.createElement('button');div.type='button';div.className='ticket-item rideside-ticket-select'+(selectedRideSideTickets.has(ticket)?' selected':'');div.setAttribute('aria-pressed',selectedRideSideTickets.has(ticket)?'true':'false');div.innerHTML='<strong>'+escHtml(ticket)+'</strong><span>'+(odd==null?'—':escHtml(odd)+'倍')+'</span>';div.addEventListener('click',()=>{if(selectedRideSideTickets.has(ticket))selectedRideSideTickets.delete(ticket);else selectedRideSideTickets.add(ticket);div.classList.toggle('selected',selectedRideSideTickets.has(ticket));div.setAttribute('aria-pressed',selectedRideSideTickets.has(ticket)?'true':'false');updateRideSideSelectionUI()});list.append(div)});section.append(list)}
   root.append(section);
  });
- const ridesideBulkRows=[...new Map(heads.flatMap(h=>{
-   const items=priced.filter(x=>ticketText(x).startsWith(h+'-'));
-   const possible=candidates.filter(x=>ticketText(x).startsWith(h+'-'));
-   return (items.length?items:possible).map(item=>[ticketText(item),{ticket:ticketText(item)}]);
+ const ridesideBulkRows=[...new Map(displayHeads.flatMap(h=>{
+   const possible=rideDisplayCandidates.filter(x=>ticketText(x).startsWith(h+'-'));
+   return possible.map(item=>[ticketText(item),{ticket:ticketText(item)}]);
  }).filter(([ticket])=>/^([1-6])-([1-6])-([1-6])$/.test(ticket))).values()];
  const ridesideBulkPanel=document.createElement('section');ridesideBulkPanel.className='head-evidence';
  const ridesideBulkTitle=document.createElement('h3');ridesideBulkTitle.textContent='RIDE SIDEまとめて資金配分';ridesideBulkPanel.append(ridesideBulkTitle);
@@ -4246,24 +4670,32 @@ function renderAnalysis(data){
  const ridesideBulkButtons=document.createElement('div');ridesideBulkButtons.className='unified-ticket-actions';
  const ridesideMemoAllButton=document.createElement('button');ridesideMemoAllButton.type='button';ridesideMemoAllButton.className='secondary';ridesideMemoAllButton.textContent='RIDE SIDE全'+ridesideBulkRows.length+'点を買い目メモへ';
  ridesideMemoAllButton.onclick=()=>{const tickets=ridesideBulkRows.map(item=>item.ticket);if(!tickets.length){alert('追加できる買い目がありません。');return}addAiPredictionToMemo(data,tickets);};
- const ridesideAllButton=document.createElement('button');ridesideAllButton.type='button';ridesideAllButton.className='primary';ridesideAllButton.textContent='表示中のRIDE SIDE全'+ridesideBulkRows.length+'点を資金配分へ';
- ridesideAllButton.onclick=()=>{if(!ridesideBulkRows.length){alert('資金配分へ送れる買い目がありません。');return}if(!confirm('RIDE SIDEの表示買い目 '+ridesideBulkRows.length+'点を資金配分へ送ります。最新オッズ確認後、合計5,000円の仮配分を設定します。よろしいですか？'))return;importRideSideToFunds(ridesideBulkRows);};
- const ridesideSelectedButton=document.createElement('button');ridesideSelectedButton.type='button';ridesideSelectedButton.className='secondary';ridesideSelectedButton.textContent='選択したRIDE SIDE買い目を資金配分へ';
+ const ridesideMemoSelectedButton=document.createElement('button');ridesideMemoSelectedButton.type='button';ridesideMemoSelectedButton.className='secondary';ridesideMemoSelectedButton.textContent='選択分を買い目メモへ';
+ ridesideMemoSelectedButton.onclick=()=>{const tickets=ridesideBulkRows.filter(item=>selectedRideSideTickets.has(item.ticket)).map(item=>item.ticket);if(!tickets.length){alert('先にRIDE SIDEの買い目を選択してください。');return}addAiPredictionToMemo(data,tickets);};
+ const ridesideAllButton=document.createElement('button');ridesideAllButton.type='button';ridesideAllButton.className='primary';ridesideAllButton.textContent='RIDE SIDE全'+ridesideBulkRows.length+'点を資金配分へ';
+ ridesideAllButton.onclick=()=>{if(!ridesideBulkRows.length){alert('資金配分へ送れる買い目がありません。');return}if(!confirm('RIDE SIDEの買い目 '+ridesideBulkRows.length+'点を資金配分へ送ります。最新オッズ確認後、仮配分を設定します。よろしいですか？'))return;importRideSideToFunds(ridesideBulkRows);};
+ const ridesideSelectedButton=document.createElement('button');ridesideSelectedButton.type='button';ridesideSelectedButton.className='primary';ridesideSelectedButton.textContent='選択したRIDE SIDE買い目を資金配分へ';
  ridesideSelectedButton.onclick=()=>{const rows=ridesideBulkRows.filter(item=>selectedRideSideTickets.has(item.ticket));if(!rows.length){alert('先に頭ごとの一覧から買い目を選択してください。');return}importRideSideToFunds(rows);};
- ridesideBulkButtons.append(ridesideMemoAllButton,ridesideAllButton,ridesideSelectedButton);ridesideBulkPanel.append(ridesideBulkButtons);
- const ridesideBulkCount=document.createElement('p');ridesideBulkCount.className='muted';ridesideBulkCount.textContent=ridesideBulkRows.length+'点を対象。選択分だけ送ることもできます。資金配分画面で金額を確認して保存してください。';ridesideBulkPanel.append(ridesideBulkCount);root.append(ridesideBulkPanel);
- const priorityRows=Array.isArray(data.ticket_priority)?data.ticket_priority:[];
+ const ridesideFundsNavigate=document.createElement('button');ridesideFundsNavigate.type='button';ridesideFundsNavigate.className='secondary';ridesideFundsNavigate.textContent='資金配分画面へ →';ridesideFundsNavigate.onclick=()=>switchMainTab('funds');
+ ridesideBulkButtons.style.cssText='display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0;position:relative;z-index:30;pointer-events:auto';
+ [ridesideMemoAllButton,ridesideMemoSelectedButton,ridesideAllButton,ridesideSelectedButton,ridesideFundsNavigate].forEach(button=>{button.style.cssText+=';min-height:48px;padding:11px 9px;white-space:normal;line-height:1.35;font-weight:800;position:relative;z-index:31;pointer-events:auto;touch-action:manipulation'});
+ ridesideBulkButtons.append(ridesideMemoAllButton,ridesideMemoSelectedButton,ridesideAllButton,ridesideSelectedButton,ridesideFundsNavigate);ridesideBulkPanel.append(ridesideBulkButtons);
+ const ridesideBulkCount=document.createElement('p');ridesideBulkCount.className='muted';ridesideBulkCount.textContent=ridesideBulkRows.length+'点を対象。各買い目をタップして選択できます。メモ追加・資金配分への反映後、金額とオッズを確認してください。';ridesideBulkPanel.append(ridesideBulkCount);root.append(ridesideBulkPanel);
+ const suppliedPriorityRows=Array.isArray(data.ticket_priority)?data.ticket_priority:[];
+ const prioritySource=suppliedPriorityRows.length?suppliedPriorityRows:(priced.length?priced:candidates);
+ const priorityRows=[...prioritySource].map(item=>({ ...item,ticket:ticketText(item),priority_score:Number(item.priority_score??item.score??item.rank_score) })).filter(item=>/^([1-6])-([1-6])-([1-6])$/.test(item.ticket));
+ if(priorityRows.some(item=>Number.isFinite(item.priority_score)))priorityRows.sort((a,b)=>(Number(b.priority_score)||0)-(Number(a.priority_score)||0));
  if(priorityRows.length){
   const priorityPanel=document.createElement('section');priorityPanel.className='head-evidence';
   const priorityTitle=document.createElement('h3');priorityTitle.textContent='RIDE SIDE 買い目優先表示';priorityPanel.append(priorityTitle);
-  const priorityNote=document.createElement('p');priorityNote.className='muted priority-note-compact';priorityNote.textContent='艇の暫定スコア順です。的中率ではありません。全買い目は上の一覧で確認できます。';priorityPanel.append(priorityNote);
+  const priorityNote=document.createElement('p');priorityNote.className='muted priority-note-compact';priorityNote.textContent=suppliedPriorityRows.length?'AIの買い目優先順位です。的中率ではありません。全買い目は上の一覧で確認できます。':'優先順位データが未返却のため、RIDE SIDE候補を表示しています。順位・的中率を示すものではありません。';priorityPanel.append(priorityNote);
   const priorityList=document.createElement('div');priorityList.className='priority-compact-list';
   priorityRows.slice(0,5).forEach((item,index)=>{
    const row=document.createElement('div');row.className='priority-compact-row';
    const rank=document.createElement('span');rank.className='priority-rank';rank.textContent=(index+1)+'位';
    const detail=document.createElement('div');detail.className='priority-detail';
    const ticket=document.createElement('strong');ticket.className='priority-ticket';ticket.textContent=item.ticket||'—';
-   const score=document.createElement('small');score.className='priority-score';score.textContent='相対スコア '+Number(item.priority_score).toFixed(3);
+   const score=document.createElement('small');score.className='priority-score';score.textContent=Number.isFinite(item.priority_score)?'相対スコア '+item.priority_score.toFixed(3):(suppliedPriorityRows.length?'優先評価':'RIDE SIDE候補');
    const odds=document.createElement('span');odds.className='priority-odds';odds.textContent=item.odds_available&&Number.isFinite(Number(item.odds))?Number(item.odds).toFixed(1)+'倍':'オッズ未取得';
    detail.append(ticket,score);
    if((data.low_odds_stake_signal?.tier==='S'||data.low_odds_stake_signal?.tier==='A')&&index<3){const tag=document.createElement('small');tag.textContent='重点確認';tag.style.cssText='display:inline-block;margin-left:6px;padding:2px 6px;border-radius:5px;background:#fff1cc;color:#815b00;font-weight:800';detail.append(tag)}
@@ -5773,7 +6205,7 @@ async function refreshOfficialKStatus(){
 async function startOfficialKImport(){
  const target=document.getElementById('officialKStatus');
  const button=document.getElementById('officialKStartButton');
- const days=Math.max(1,Math.min(183,Number(document.getElementById('officialKDays')?.value||4)));
+ const days=Math.max(1,Math.min(365,Number(document.getElementById('officialKDays')?.value||365)));
  const endDate=(document.getElementById('officialKImportEndDate')?.value||'').replaceAll('-','');
  const token=document.getElementById('officialKToken')?.value?.trim()||'';
  if(!token){target.textContent='Render環境変数 OFFICIAL_K_IMPORT_TOKEN と同じトークンを入力してください。';return}
@@ -6572,9 +7004,10 @@ async function loadAiAnalysis(){
     const duel=await duelResponse.json();
     if(!duelResponse.ok||duel.enabled===false)throw new Error(duel.error||'対決成績を取得できません');
     const rate=v=>v==null?'—':Number(v).toFixed(1)+'%';
-    const n=Number(duel.evaluated_races||0);
-    const model=(label,v)=>'<div style="border:1px solid #dbe3ef;border-radius:10px;padding:10px;min-width:0"><strong>'+label+'</strong><p>頭1位的中：'+v.head_hits+'/'+n+'（'+rate(v.head_hit_rate)+'）</p><p>1着艇が上位3艇：'+v.winner_in_top3+'/'+n+'（'+rate(v.winner_in_top3_rate)+'）</p><p>上位3艇の順序一致：'+v.exact_top3_order+'/'+n+'（'+rate(v.exact_top3_order_rate)+'）</p></div>';
-    duelPanel.innerHTML='<p><strong>照合済み '+n+' レース</strong></p><div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px">'+model('現行AI',duel.current)+model('コース情報モデル',duel.course_model)+'</div><p class="muted">判定対象外（モデル順位不足など）：'+Number(duel.excluded_missing_model_data||0)+'レース。'+(duel.note||'')+'</p>';
+    const four=duel.four_model_comparison||{}, models=four.models||{};
+    const n=Number(four.evaluated_races||0);
+    const model=(label,v)=>'<div style="box-sizing:border-box;border:1px solid #b8c8dc;border-radius:12px;padding:14px;min-width:0;width:100%;background:#ffffff;color:#14243a;font-size:15px;line-height:1.65"><strong style="display:block;color:#10243d;font-size:17px;margin-bottom:8px">'+label+'</strong><p style="margin:6px 0;color:#263b55">頭1位的中：<b style="color:#10243d">'+Number(v?.head_hits||0)+'/'+n+'（'+rate(v?.head_hit_rate)+'）</b></p><p style="margin:6px 0;color:#263b55">1着艇が上位3艇：<b style="color:#10243d">'+Number(v?.winner_in_top3||0)+'/'+n+'（'+rate(v?.winner_in_top3_rate)+'）</b></p><p style="margin:6px 0;color:#263b55">上位3艇の順序一致：<b style="color:#10243d">'+Number(v?.exact_top3_order||0)+'/'+n+'（'+rate(v?.exact_top3_order_rate)+'）</b></p></div>';
+    duelPanel.innerHTML='<p style="color:#14243a;font-size:16px"><strong>4モデル共通照合済み '+n+' レース</strong></p><div style="display:grid;grid-template-columns:minmax(0,1fr);gap:10px">'+model('新AI v2｜独立予想',models.new_ai_v2)+model('従来AI｜独立予想',models.legacy_ai)+model('RIDE SIDE｜独立予想',models.rideside)+model('KRESTIVA｜キャラクター独立予想',models.krestiva_character)+'</div><p style="color:#42546b;font-size:13px;line-height:1.6">4モデル共通データ不足・順位不正：'+Number(four.excluded_invalid_rows||0)+'レース。'+(four.note||'')+'</p>';
    }catch(duelError){duelPanel.textContent='対決成績を取得できません：'+(duelError?.message||String(duelError));}
   }
   const learningPanel=document.getElementById('aiLearningReport');
@@ -6601,10 +7034,10 @@ async function loadAiAnalysis(){
     learningPanel.innerHTML='<p><strong>照合済み '+Number(duel.evaluated_races||0)+' レース</strong>（直近の成績を比較）</p><div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:13px"><thead><tr><th>対象</th><th>現行 頭的中</th><th>コース 頭的中</th><th>差</th><th>現行 上位3</th><th>コース 上位3</th></tr></thead><tbody>'+rows+'</tbody></table></div><h4>自動改善レポート</h4><p>'+insight+'</p><p class="muted">判定対象外：'+Number(duel.excluded_missing_model_data||0)+'レース。これは過去データの評価レポートであり、モデルの自動再学習や重み変更は行いません。</p>';
     const simPanel=document.getElementById('aiDuelTicketSimulation');
     if(simPanel){
-     const sim=duel.ticket_simulation||{}, n=Number(sim.evaluated_races||0);
+     const sim=duel.four_model_ticket_simulation||{}, n=Number(sim.evaluated_races||0), models=sim.models||{};
      const yen=v=>'¥'+Number(v||0).toLocaleString('ja-JP');
-     const model=(label,v)=>'<div style="border:1px solid #dbe3ef;border-radius:10px;padding:10px"><strong>'+label+'</strong><p>的中：'+Number(v.hits||0)+'/'+n+'（'+pct(v.hit_rate)+'）</p><p>購入：'+yen(v.stake)+'</p><p>払戻：'+yen(v.payout)+'</p><p>収支：'+yen(v.net)+'</p><p>回収率：'+pct(v.roi)+'</p><p>トリガミ：'+Number(v.torigami||0)+'件（'+pct(v.torigami_rate)+'）</p></div>';
-     simPanel.innerHTML='<h4>5,000円｜3モデル買い目シミュレーション</h4><p><strong>比較対象 '+n+' レース</strong>（買い目と公式3連単払戻が揃ったレース）</p><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:8px">'+model('現行AI・28点',sim.current||{})+model('実験AI・28点',sim.course_model||{})+model('改善実験AI・上位6点',sim.focused_model||{})+'</div><p class="muted">'+(sim.allocation_rule||'')+' 改善実験AIは実験AIの上位2頭からRIDE SIDE各3点を選び、合計6点に5,000円を配分します。除外：'+Number(sim.excluded_missing_tickets_or_payout||0)+'レース。公式払戻を使った理論比較であり、締切オッズや実購入結果ではありません。</p>';
+     const model=(label,v)=>'<div style="border:1px solid #dbe3ef;border-radius:10px;padding:10px;background:#fff;color:#14243a"><strong>'+label+'</strong><p>的中：'+Number(v?.hits||0)+'/'+n+'（'+pct(v?.hit_rate)+'）</p><p>購入：'+yen(v?.stake)+'</p><p>払戻：'+yen(v?.payout)+'</p><p>収支：'+yen(v?.net)+'</p><p>回収率：'+pct(v?.roi)+'</p><p>トリガミ：'+Number(v?.torigami||0)+'件（'+pct(v?.torigami_rate)+'）</p></div>';
+     simPanel.innerHTML='<h4>5,000円｜4モデル独立買い目シミュレーション</h4><p><strong>比較対象 '+n+' レース</strong>（4モデルの独立28点買い目と公式3連単払戻が揃った共通レース）</p><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:8px">'+model('新AI v2・28点',models.new_ai_v2||{})+model('従来AI・28点',models.legacy_ai||{})+model('RIDE SIDE・28点',models.rideside||{})+model('KRESTIVA・28点',models.krestiva_character||{})+'</div><p class="muted">'+(sim.allocation_rule||'')+' 除外：'+Number(sim.excluded_missing_tickets_or_payout||0)+'レース。公式払戻を使った理論比較であり、実購入結果ではありません。</p>';
     }
 
     const oddsPanel=document.getElementById('aiDuelOddsSimulation');
@@ -6614,6 +7047,8 @@ async function loadAiAnalysis(){
      const model=(label,v)=>'<div style="border:1px solid #dbe3ef;border-radius:10px;padding:10px"><strong>'+label+'</strong><p>的中：'+Number(v.hits||0)+'/'+n+'（'+pct(v.hit_rate)+'）</p><p>購入：'+yen(v.stake)+'</p><p>想定払戻：'+yen(v.payout)+'</p><p>想定収支：'+yen(v.net)+'</p><p>想定回収率：'+pct(v.roi)+'</p><p>トリガミ：'+Number(v.torigami||0)+'件（'+pct(v.torigami_rate)+'）</p></div>';
      const d=sim.diagnostics||{};
      const diagRows=[['履歴レコード',d.history_rows],['履歴のあるレース',d.history_races],['T-5分ラベル（明示／推定）',Number(d.explicit_t5||0)+'／'+Number(d.inferred_t5||0)],['T-10分ラベル（明示／推定）',Number(d.explicit_t10||0)+'／'+Number(d.inferred_t10||0)],['区分判定できない履歴',d.unclassified],['対象時間外の履歴',d.outside_window],['有効なオッズ保存',d.valid_snapshots],['対象レースに履歴なし',d.races_without_snapshot],['28点のオッズ不足',d.insufficient_ticket_odds],['買い目データ不足',d.missing_ticket_sets],['不正・不足オッズデータ',d.invalid_odds_payload]];
+     const md=duel.model_comparison_diagnostics||{};
+     diagRows.unshift(['照合対象（順位比較）',md.valid_races],['現行AIとコース順位が完全一致',md.identical_rankings],['順位が異なるレース',md.different_rankings],['28点の買い目が完全一致',md.identical_ticket_sets],['28点の買い目が異なる',md.different_ticket_sets],['買い目平均重複率',md.average_ticket_overlap_pct==null?'—':md.average_ticket_overlap_pct+'%'],['オッズ履歴あり（有効判定前）',d.races_with_any_snapshot],['両モデルの買い目オッズ完備',d.races_with_complete_model_tickets]);
      const diagnostic='<details style="margin-top:12px"><summary style="font-weight:700;cursor:pointer">0レースの原因を診断（件数を表示）</summary><div style="overflow-x:auto"><table style="width:100%;font-size:13px;border-collapse:collapse">'+diagRows.map(x=>'<tr><td style="padding:5px;border-bottom:1px solid #dbe3ef">'+x[0]+'</td><td style="padding:5px;text-align:right;border-bottom:1px solid #dbe3ef">'+(x[1]??0)+'</td></tr>').join('')+'</table></div></details>';
      oddsPanel.innerHTML='<h4>締切前オッズ使用｜5,000円・28点／上位6点の資金配分比較</h4><p><strong>比較対象 '+n+' レース</strong>（T-5分 '+Number(sim.used_t5||0)+'／T-10分 '+Number(sim.used_t10||0)+'）</p><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:8px">'+model('現行AI・28点',sim.current||{})+model('実験AI・28点',sim.course_model||{})+model('改善実験AI・上位6点',sim.focused_model||{})+'</div><p class="muted">'+(sim.allocation_rule||'')+' 改善実験AIはコース情報モデルの順位順で上位6点に絞り、残額を逆オッズ比で配分します。除外：オッズ不足 '+Number(sim.excluded_missing_odds||0)+'レース。払戻は取得時オッズ×配分額による理論値で、確定払戻・実購入結果ではありません。</p>'+diagnostic;
     }
@@ -6939,6 +7374,21 @@ async function loadCourseShadowComparison(){
  } 
 }
 
+
+function renderFundBacktestCumulativeChart(items){
+ const panel=document.getElementById('fundBtChartPanel'),host=document.getElementById('fundBtCumulativeChart'),summary=document.getElementById('fundBtChartSummary');
+ if(!panel||!host||!summary)return;
+ const rows=(Array.isArray(items)?items:[]).filter(x=>Number.isFinite(Number(x.flat_profit))).slice().sort((a,b)=>String(a.date||'').localeCompare(String(b.date||''))||Number(a.venue||0)-Number(b.venue||0)||Number(a.race_no||0)-Number(b.race_no||0));
+ if(!rows.length){panel.style.display='none';return;}
+ let flat=0,be=0;const pts=rows.map((r,i)=>{flat+=Number(r.flat_profit||0);if(r.break_even_feasible&&r.break_even_profit!=null)be+=Number(r.break_even_profit||0);return {i,flat,be};});
+ const vals=pts.flatMap(p=>[p.flat,p.be]).concat([0]);let min=Math.min(...vals),max=Math.max(...vals);if(min===max){min-=1000;max+=1000;}const pad=(max-min)*.12;min-=pad;max+=pad;
+ const W=760,H=320,L=70,R=18,T=20,B=38,iw=W-L-R,ih=H-T-B,x=i=>L+(pts.length<=1?iw/2:i/(pts.length-1)*iw),y=v=>T+(max-v)/(max-min)*ih;
+ const path=k=>pts.map((p,i)=>(i?'L':'M')+x(i).toFixed(1)+','+y(p[k]).toFixed(1)).join(' ');
+ const grid=Array.from({length:6},(_,i)=>min+(max-min)*i/5).map(v=>'<line x1="'+L+'" y1="'+y(v)+'" x2="'+(W-R)+'" y2="'+y(v)+'" stroke="#29445e" stroke-dasharray="4 5"/><text x="'+(L-8)+'" y="'+(y(v)+4)+'" fill="#a9bfd4" font-size="11" text-anchor="end">'+Math.round(v).toLocaleString('ja-JP')+'</text>').join('');
+ const labels='<text x="'+L+'" y="'+(H-10)+'" fill="#a9bfd4" font-size="11">'+(rows[0].date||'')+'</text><text x="'+(W-R)+'" y="'+(H-10)+'" fill="#a9bfd4" font-size="11" text-anchor="end">'+(rows[rows.length-1].date||'')+'</text>';
+ host.innerHTML='<svg viewBox="0 0 '+W+' '+H+'" style="display:block;width:100%;height:auto" xmlns="http://www.w3.org/2000/svg"><rect width="'+W+'" height="'+H+'" fill="#0b1e32"/>'+grid+'<line x1="'+L+'" y1="'+y(0)+'" x2="'+(W-R)+'" y2="'+y(0)+'" stroke="#f4f7fb" stroke-width="1.6"/><path d="'+path('flat')+'" fill="none" stroke="#ff5b62" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/><path d="'+path('be')+'" fill="none" stroke="#42d7b0" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>'+labels+'</svg>';
+ const yen=n=>Math.round(n).toLocaleString('ja-JP')+'円',last=pts[pts.length-1];summary.textContent='対象 '+rows.length+'レース｜均等配分 累積 '+yen(last.flat)+'｜トリガミ回避配分 累積 '+yen(last.be)+'（配分成立レースのみ。成立しないレースは投資0円として線を維持）';panel.style.display='block';
+}
 async function runFundAllocationBacktest(){
  const start=document.getElementById('fundBtStart')?.value||'';
  const end=document.getElementById('fundBtEnd')?.value||'';
@@ -7004,40 +7454,100 @@ async function runFundAllocationBacktest(){
    ''
   ];
 
-  const lines=[
-   '【過去オッズ・資金配分バックテスト】',
-   '期間：'+start+' ～ '+end+' ／ 1レース予算 '+yen(data.budget),
-   '保存AI予想＋確定結果あり：'+data.races_found+'レース',
-   '検証可能：'+data.tested+'レース ／ オッズ不足：'+data.missing_odds+' ／ 結果不足：'+data.missing_result,
-   'トリガミ回避配分が予算内で成立しなかったレース：'+data.unallocatable,
+  const raceDetailLines=(data.items||[]).map(x=>{
+   const venue=names[Number(x.venue)]||('場'+x.venue);
+   const capture=x.capture||{};
+   const ticketLines=(x.break_even_tickets||[]).map(t=>'  '+t.ticket+'｜'+Number(t.odds).toFixed(1)+'倍｜'+yen(t.stake)+'購入｜払戻 '+yen(t.gross_return));
+   return x.date+' '+venue+' '+x.race_no+'R｜'+x.status+
+    '｜均等 '+yen(x.flat_profit)+
+    '｜回避配分 '+(x.break_even_profit==null?'対象外':yen(x.break_even_profit))+
+    '｜最低払戻 '+yen(x.minimum_payout)+
+    (x.break_even_feasible?'｜予算内成立':'｜予算内で全点保証不可')+
+    '\\n  オッズ取得元：'+(capture.source||'不明')+'｜区分：'+(capture.phase||'不明')+'｜取得時刻：'+(capture.captured_at||'不明')+
+    (ticketLines.length?'\\n  【回避配分の買い目別内訳】\\n'+ticketLines.join('\\n'):'');
+  });
+  const summaryLines=[
+   '【トリガミ検証・結果概要】',
+   '期間：'+start+' ～ '+end+' ／ 予算 '+yen(data.budget)+'／レース',
+   '保存AI予想＋結果：'+data.races_found+'R｜検証可能：'+data.tested+'R｜オッズ不足：'+data.missing_odds+'R',
    '',
+   '【均等配分】投資 '+yen(flat.stake)+'｜払戻 '+yen(flat.estimated_return),
+   '収支 '+yen(flat.profit)+'｜回収率 '+pct(flat.roi)+'｜的中 '+flat.hits+'｜トリガミ '+flat.tragami,
+   '',
+   '【トリガミ回避配分】投資 '+yen(be.stake)+'｜払戻 '+yen(be.estimated_return),
+   '収支 '+yen(be.profit)+'｜回収率 '+pct(be.roi)+'｜的中 '+be.hits+'｜トリガミ '+be.tragami,
+   '配分成立 '+Number(be.races||0)+'R｜予算内で成立せず '+Number(be.excluded_unallocatable||data.unallocatable||0)+'R',
+   '',
+   '【判定】トリガミ件数だけでなく、除外レース数と収支も合わせて評価してください。',
+   '払戻は保存オッズによる推定値です。公式確定払戻・実購入実績ではありません。'
+  ];
+  out.textContent=summaryLines.join('\n');
+  let detail=document.getElementById('fundBtRaceDetails');
+  if(!detail){
+   detail=document.createElement('details');
+   detail.id='fundBtRaceDetails';
+   detail.style.cssText='margin-top:10px;padding:12px;border:1px solid #456584;border-radius:12px;background:#091a2b;color:#eaf4ff';
+   const summary=document.createElement('summary');
+   summary.textContent='比較ランキング・条件別診断・レース別詳細を開く';
+   summary.style.cssText='cursor:pointer;font-weight:800;padding:6px 2px';
+   const pre=document.createElement('pre');
+   pre.id='fundBtRaceDetailsText';
+   pre.style.cssText='white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;line-height:1.6;max-height:65vh;overflow:auto;margin-top:10px';
+   detail.append(summary,pre);
+   out.insertAdjacentElement('afterend',detail);
+  }
+  const apifyDiag=data.apify_diagnostics||{};
+  const apifyDiagnosticLines=[
+   '【Apifyオッズ読込診断】',
+   '保存レース数：'+Number(apifyDiag.stored_rows||0),
+   '予想・結果と一致：'+Number(apifyDiag.matching_prediction_result_races||0),
+   '120点そろった保存データ：'+Number(apifyDiag.usable_120_point_rows||0),
+   '今回の検証で実際に採用：'+Number(apifyDiag.selected_for_backtest||0),
+   apifyDiag.note||'',
+   ''
+  ];
+  const sourceDiag=data.odds_source_diagnostics||{};
+  const apifyCompare=data.apify_comparison||{};
+  const sourceDiagnosticLines=[
+   '【オッズ採用元の内訳】',
+   '通常オッズ履歴を採用：'+Number(sourceDiag.snapshot_used||0),
+   'Apifyを採用：'+Number(sourceDiag.apify_used||0),
+   '通常オッズを優先（Apify比較可能）：'+Number(sourceDiag.snapshot_available_apify_not_selected||0),
+   '買い目全点のオッズ不足：'+Number(sourceDiag.no_complete_source||0),
+   '',
+   '【同一レース・同一買い目・同一予算でのオッズ比較（均等配分）】',
+   '比較対象：Apify '+Number(apifyCompare.races||0)+'R ／ 通常オッズ '+Number((data.snapshot_comparison||{}).races||0)+'R',
+   '通常オッズ｜的中 '+Number((data.snapshot_comparison||{}).hits||0)+'R｜トリガミ '+Number((data.snapshot_comparison||{}).torigami||0)+'R｜ROI '+(Number((data.snapshot_comparison||{}).stake||0)>0?(Number((data.snapshot_comparison||{}).estimated_return||0)/Number((data.snapshot_comparison||{}).stake||1)*100).toFixed(1):'0.0')+'%｜収支 '+Number((data.snapshot_comparison||{}).profit||0).toLocaleString()+'円',
+   'Apify｜的中 '+Number(apifyCompare.hits||0)+'R｜トリガミ '+Number(apifyCompare.torigami||0)+'R｜ROI '+(Number(apifyCompare.stake||0)>0?(Number(apifyCompare.estimated_return||0)/Number(apifyCompare.stake||1)*100).toFixed(1):'0.0')+'%｜収支 '+Number(apifyCompare.profit||0).toLocaleString()+'円',
+   '※同じレース・買い目・予算で比較。推定払戻であり公式払戻ではありません。',
+   ''
+  ];
+  const thresholdData=data.matched_odds_threshold_comparison||{};
+  const thresholdLines=['【30R・50R・100Rの累積比較】'];
+  for(const target of ['30','50','100']){
+   const pair=thresholdData[target]||{};
+   const snap=pair.snapshot||{}, ap=pair.apify||{};
+   const fmt=(x)=>Number(x||0).toLocaleString();
+   const status=(x)=>Number(x.races||0)+'/'+target+'R'+(x.target_reached?'（到達）':'（データ蓄積中）');
+   thresholdLines.push(target+'R基準｜比較対象 '+status(snap));
+   thresholdLines.push('通常オッズ：ROI '+Number(snap.roi||0).toFixed(1)+'%｜収支 '+fmt(snap.profit)+'円｜的中 '+Number(snap.hits||0)+'｜トリガミ '+Number(snap.torigami||0)+'（的中内 '+Number(snap.torigami_rate||0).toFixed(1)+'%）');
+   thresholdLines.push('Apify：ROI '+Number(ap.roi||0).toFixed(1)+'%｜収支 '+fmt(ap.profit)+'円｜的中 '+Number(ap.hits||0)+'｜トリガミ '+Number(ap.torigami||0)+'（的中内 '+Number(ap.torigami_rate||0).toFixed(1)+'%）');
+  }
+  thresholdLines.push(data.matched_odds_comparison_note||'');
+  thresholdLines.push('');
+  const diagnostics=[
+   ...apifyDiagnosticLines,
+   ...sourceDiagnosticLines,
+   ...thresholdLines,
    ...comparisonLines,
    ...segmentLines,
-   '【均等配分】',
-   '購入総額：'+yen(flat.stake)+' ／ 推定払戻：'+yen(flat.estimated_return),
-   '推定収支：'+yen(flat.profit)+' ／ 回収率：'+pct(flat.roi),
-   '的中：'+flat.hits+' ／ 的中時トリガミ：'+flat.tragami+'（'+pct(flat.tragami_rate)+'）',
    '',
-   '【トリガミ回避・最低払戻均等化】',
-   '対象：'+Number(be.races||0)+'レース ／ 予算超過で除外：'+Number(be.excluded_unallocatable||data.unallocatable||0)+'レース',
-   '購入総額：'+yen(be.stake)+' ／ 推定払戻：'+yen(be.estimated_return),
-   '推定収支：'+yen(be.profit)+' ／ 回収率：'+pct(be.roi),
-   '的中：'+be.hits+' ／ 的中時トリガミ：'+be.tragami+'（'+pct(be.tragami_rate)+'）',
-   '',
-   '【レース別】',
-   ...(data.items||[]).map(x=>{
-    const venue=names[Number(x.venue)]||('場'+x.venue);
-    return x.date+' '+venue+' '+x.race_no+'R｜'+x.status+
-      '｜均等 '+yen(x.flat_profit)+
-      '｜回避配分 '+(x.break_even_profit==null?'対象外':yen(x.break_even_profit))+
-      '｜最低払戻 '+yen(x.minimum_payout)+
-      (x.break_even_feasible?'｜予算内成立':'｜予算内で全点保証不可');
-   }),
-   '',
-   '【注意】',
-   data.note||'保存オッズを使った参考試算です。実際の確定払戻・将来の利益を保証しません。'
+   '【レース別詳細】',
+   ...raceDetailLines
   ];
-  out.textContent=lines.join('\n');
+  detail.querySelector('summary').textContent='比較ランキング・条件別診断・レース別詳細を開く（'+raceDetailLines.length+'R）';
+  detail.querySelector('pre').textContent=diagnostics.join('\n')||'詳細データはありません。';
+   renderFundBacktestCumulativeChart(data.items||[]);
  }catch(error){out.textContent='検証エラー：'+(error?.message||String(error));}
  finally{
   clearInterval(btProgressTimer);
@@ -7532,3 +8042,51 @@ if('MutationObserver'in window){
  pushSettingsObserver.observe(document.documentElement,{childList:true,subtree:true});
 }
 
+// KRESTIVA: reflect BOATERS odds in the AI screen immediately after the server confirms DB persistence.
+(function(){
+  if(window.__KRESTIVA_SAFARI_DB_AUTO_APPLY__)return;
+  window.__KRESTIVA_SAFARI_DB_AUTO_APPLY__=true;
+  let timer=null,busy=false,lastApplied='';
+  async function checkSavedOdds(){
+    if(busy)return;
+    const aiPanel=document.querySelector('[data-panel="ai"]');
+    const oddsPanel=document.querySelector('[data-panel="odds"]');
+    const active=(aiPanel&&!aiPanel.hidden)||(oddsPanel&&!oddsPanel.hidden);
+    if(!active)return;
+    const date=(document.getElementById('raceDate')?.value||'').replaceAll('-','');
+    const venue=Number(document.getElementById('venue')?.value||0);
+    const race=Number(document.getElementById('race')?.value||0);
+    if(!/^\d{8}$/.test(date)||venue<1||venue>24||race<1||race>12)return;
+    busy=true;
+    try{
+      const url='/api/odds/safari-persistence-status/'+venue+'/'+race+'?race_date='+encodeURIComponent(date)+'&_='+Date.now();
+      const response=await fetch(url,{cache:'no-store',headers:{'Accept':'application/json'}});
+      if(!response.ok)return;
+      const data=await response.json();
+      if(data.snapshot_saved!==true||!Number(data.odds_count||0))return;
+      const marker=[date,venue,race,data.phase||'live',data.snapshot_saved_at||data.completed_at||data.received_at||data.receivedAt||data.odds_count].join(':');
+      if(marker===lastApplied)return;
+      const refreshed=typeof window.loadOdds==='function'?await window.loadOdds(true):false;
+      if(!refreshed)return;
+      lastApplied=marker;
+      if(typeof window.loadSelectedRaceOdds==='function'){
+        const panel=document.getElementById('krRaceOddsPanel');
+        if(panel&&!panel.hidden)await window.loadSelectedRaceOdds(true);
+      }
+      const status=document.getElementById('oddsStatus');
+      if(status)status.textContent='BOATERSから保存された最新オッズをAI画面へ自動反映しました。';
+      const aiStatus=document.getElementById('independentModelTicketsStatus');
+      if(aiStatus)aiStatus.textContent='保存済みオッズを反映しました。';
+    }catch(error){
+      console.warn('[KRESTIVA] saved odds auto-apply check failed',error);
+    }finally{busy=false;}
+  }
+  function start(){
+    if(timer)clearInterval(timer);
+    timer=setInterval(checkSavedOdds,3000);
+    checkSavedOdds();
+  }
+  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',start,{once:true});
+  else start();
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkSavedOdds();});
+})();

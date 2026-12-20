@@ -1,10 +1,10 @@
 // ==UserScript==
 // @name         KRESTIVA AI - BOATERS Auto Sync
-// @namespace    https://boat-ai-rideside.onrender.com/
-// @updateURL    https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/main/userscripts/krestiva-boaters.user.js
-// @downloadURL  https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/main/userscripts/krestiva-boaters.user.js
-// @version      1.10.1
-// @description  BOATERS締切後の1回自動再読み込み・締切オッズ120点保存・連対率連携
+// @namespace    https://krestiva-ai-staging.onrender.com/
+// @updateURL    https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/staging/krestiva-integrated-ui/userscripts/krestiva-boaters.user.js
+// @downloadURL  https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/staging/krestiva-integrated-ui/userscripts/krestiva-boaters.user.js
+// @version      1.10.7
+// @description  BOATERSの3連単120点を自動取得しKRESTIVA AIへ直接保存・連対率連携（ブックマークレット不要）
 // @match        https://boaters-boatrace.com/race/*/*/*R*
 // @match        https://www.boaters-boatrace.com/race/*/*/*R*
 // @run-at       document-idle
@@ -20,7 +20,7 @@
   var oddsPage = /\/odds\/?$/.test(path);
   var raceMatch = path.match(/\/([^/]+)\/(\d{4})-(\d{2})-(\d{2})\/(\d{1,2})R(?:\/|$)/);
 
-  // Odds: load the canonical v52 120-combination capture and sender.
+  // Odds: automatically run the integrated 120-combination capture and server saver; no bookmarklet action is required.
   if (oddsPage) {
     // BOATERS changes to its "締切時オッズ" view after the deadline, but may
     // require one page reload. sessionStorage guarantees at most one reload per race/tab.
@@ -94,7 +94,12 @@
     armDeadlineReload();
 
     var oddsScript = document.createElement('script');
-    oddsScript.src = 'https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/main/app/static/odds-bookmarklet.js?v=53';
+    oddsScript.src = 'https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/staging/krestiva-integrated-ui/app/static/odds-bookmarklet.js?v=58';
+    oddsScript.onload = function() { console.info('[KRESTIVA] BOATERS odds auto-sync v58 loaded'); };
+    oddsScript.onerror = function() {
+      var errorBadge = document.getElementById('krestiva-closing-reload-status');
+      if (errorBadge) errorBadge.textContent = 'KRESTIVA AI：オッズ自動送信モジュールを読み込めません。Userscriptの更新後、ページを再読み込みしてください。';
+    };
     oddsScript.async = true;
     (document.head || document.documentElement).appendChild(oddsScript);
     return;
@@ -293,7 +298,7 @@
     if (signature === last) { badge.textContent = 'KRESTIVA AI：連対率 ' + metrics.boats.length + '/6艇・変更なし'; return; }
     busy = true;
     badge.textContent = 'KRESTIVA AI：連対率を送信中…';
-    fetch('https://boat-ai-rideside.onrender.com/api/boaters-ai/safari-import', {
+    fetch('https://krestiva-ai-staging.onrender.com/api/boaters-ai/safari-import', {
       method: 'POST', mode: 'cors', headers: {'Content-Type':'text/plain;charset=UTF-8'},
       body: JSON.stringify({date:date, venue:venue, race_no:raceNo, events:[], metrics:metrics, source_url:location.href})
     }).then(function(res) {

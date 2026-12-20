@@ -213,3 +213,73 @@ def test_complete_combined_odds_requires_every_ticket_and_uses_reciprocal_sum():
     assert _complete_combined_odds(tickets, {"1-2-3": 2.0, "1-3-2": 4.0}) == pytest.approx(1.3333)
     assert _complete_combined_odds(tickets, {"1-2-3": 2.0}) is None
     assert _complete_combined_odds(tickets, {"1-2-3": 0.8, "1-3-2": 4.0}) is None
+
+
+
+def test_official_racer_profile_parses_available_season_and_course_metrics(monkeypatch):
+    """A normal official profile with numeric history must not be classified as unparsed."""
+    import asyncio
+    from app.providers import boatrace_openapi as provider_module
+    from app.providers.boatrace_openapi import BoatRaceOpenAPIProvider
+
+    season_html = """
+    <html><h1>テスト 選手（期別成績）</h1><div>
+    集計期間：2025/11/01-2026/04/30
+    勝率 6.25 2連対率 45.0% 3連対率 65.0%
+    出走回数 100回 優出回数 3回 優勝回数 1回
+    平均スタートタイミング 0.15 フライング回数 0回 能力指数 55
+    </div></html>
+    """
+    course_html = """
+    <html><div>
+    コース別進入率 1 20.0% 2 18.0% 3 17.0% 4 16.0% 5 15.0% 6 14.0%
+    コース別3連対率 1 80.0% 2 70.0% 3 60.0% 4 50.0% 5 40.0% 6 30.0%
+    コース別平均スタートタイミング 1 0.12 2 0.14 3 0.15 4 0.16 5 0.17 6 0.18
+    コース別スタート順 1 2.0 2 3.0 3 3.5 4 4.0 5 4.5 6 5.0
+    </div></html>
+    """
+
+    class FakeResponse:
+        def __init__(self, html):
+            self.content = html.encode("utf-8")
+            self.headers = {"content-type": "text/html; charset=utf-8"}
+
+        def raise_for_status(self):
+            return None
+
+    class FakeClient:
+        def __init__(self, responses):
+            self.responses = responses
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return False
+
+        async def get(self, url):
+            if "boaters-boatrace.com" in url:
+                raise RuntimeError("BOATERS unavailable in isolated test")
+            return FakeResponse(self.responses.pop(0))
+
+    responses = [season_html, course_html]
+
+    def fake_client(*args, **kwargs):
+        return FakeClient(responses)
+
+    monkeypatch.setattr(provider_module.httpx, "AsyncClient", fake_client)
+    provider = BoatRaceOpenAPIProvider()
+
+    result = asyncio.run(provider.get_official_racer_profile(9998))
+
+    assert result["season"]["data_status"] == "available"
+    assert result["season"]["win_rate"] == "6.25"
+    assert result["season"]["top2_rate"] == "45.0"
+    assert result["season"]["top3_rate"] == "65.0"
+    assert result["season"]["starts"] == "100"
+    assert result["season"]["average_st"] == "0.15"
+    assert result["season"]["ability"] == "55"
+    assert result["course"]["1"]["entry_rate"] == "20.0%"
+    assert result["course"]["1"]["top3_rate"] == "80.0%"
+    assert result["course"]["1"]["average_st"] == "0.12"
+    assert result["course"]["1"]["start_order"] == "2.0"
