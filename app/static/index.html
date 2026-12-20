@@ -10201,7 +10201,7 @@ body .wrap .head-evidence .result-audit summary{
   if(!state||!content)return;
   const date=String($("raceDate")?.value||"").replace(/-/g,"");
   const venue=Number($("venue")?.value||0),race=Number($("race")?.value||0);
-  if(!/^\\d{8}$/.test(date)||venue<1||venue>24||race<1||race>12){
+  if(!/^\d{8}$/.test(date)||venue<1||venue>24||race<1||race>12){
    state.textContent="レース選択待ち";
    content.innerHTML='<p class="muted" style="margin:0">日付・競艇場・レースを選択すると、新AIの保存データを表示します。</p>';
    return;
