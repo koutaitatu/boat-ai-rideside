@@ -7496,7 +7496,18 @@ async function runFundAllocationBacktest(){
    detail.append(summary,pre);
    out.insertAdjacentElement('afterend',detail);
   }
+  const apifyDiag=data.apify_diagnostics||{};
+  const apifyDiagnosticLines=[
+   '【Apifyオッズ読込診断】',
+   '保存レース数：'+Number(apifyDiag.stored_rows||0),
+   '予想・結果と一致：'+Number(apifyDiag.matching_prediction_result_races||0),
+   '120点そろった保存データ：'+Number(apifyDiag.usable_120_point_rows||0),
+   '今回の検証で実際に採用：'+Number(apifyDiag.selected_for_backtest||0),
+   apifyDiag.note||'',
+   ''
+  ];
   const diagnostics=[
+   ...apifyDiagnosticLines,
    ...comparisonLines,
    ...segmentLines,
    '',
