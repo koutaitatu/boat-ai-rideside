@@ -8343,7 +8343,8 @@ def fund_allocation_historical_backtest(
             "note": "保存件数・120点完全データ・予想結果との一致・実際の採用件数"
         }
         odds_source_diagnostics = {"snapshot_used": 0, "apify_used": 0, "no_complete_source": 0, "snapshot_available_apify_not_selected": 0}
-        apify_comparison = {"races": 0, "hits": 0, "stake": 0, "estimated_return": 0, "profit": 0}
+        apify_comparison = {"races": 0, "hits": 0, "stake": 0, "estimated_return": 0, "profit": 0, "torigami": 0}
+        snapshot_comparison = {"races": 0, "hits": 0, "stake": 0, "estimated_return": 0, "profit": 0, "torigami": 0}
         totals = {
             "start_date": start_date, "end_date": end_date, "budget": budget,
             "races_found": len(races), "tested": 0, "missing_odds": 0,
@@ -8456,6 +8457,19 @@ def fund_allocation_historical_backtest(
                 apify_comparison["profit"] += apify_return - budget
                 if apify_return:
                     apify_comparison["hits"] += 1
+                    if apify_return < budget:
+                        apify_comparison["torigami"] += 1
+                if snapshot_complete:
+                    snapshot_comparison["races"] += 1
+                    snapshot_comparison["stake"] += budget
+                    snapshot_win_odd = odds_map.get(apify_win)
+                    snapshot_return = int(round(apify_win_stake * snapshot_win_odd)) if snapshot_win_odd is not None else 0
+                    snapshot_comparison["estimated_return"] += snapshot_return
+                    snapshot_comparison["profit"] += snapshot_return - budget
+                    if snapshot_return:
+                        snapshot_comparison["hits"] += 1
+                        if snapshot_return < budget:
+                            snapshot_comparison["torigami"] += 1
             if not all(ticket in odds_map for ticket in clean_tickets):
                 # Historical Apify previews are intentionally isolated from live odds.
                 # They are stored in apify_ai_audit_runs and may be used only by this
@@ -8996,6 +9010,7 @@ def fund_allocation_historical_backtest(
         totals["apify_diagnostics"] = apify_diagnostics
         totals["odds_source_diagnostics"] = odds_source_diagnostics
         totals["apify_comparison"] = apify_comparison
+        totals["snapshot_comparison"] = snapshot_comparison
         totals["data_coverage"] = {
             "prediction_result_races": len(races),
             "prediction_result_start_date": min(prediction_result_dates) if prediction_result_dates else None,
