@@ -1694,11 +1694,11 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             return None
 
     def audit_official_k_quality(self, start_date: str, end_date: str):
-        """Read-only quality audit: list races with fewer than six recorded boats."""
+        """Read-only quality audit. Reduced-field races are never auto-classified as valid."""
         if not self._db_available:
-            raise ProviderNotConfigured("公式データの保存先DBが利用できません。")
+            raise ProviderNotConfigured("Official K database is unavailable.")
         if not re.fullmatch(r"\d{8}", start_date or "") or not re.fullmatch(r"\d{8}", end_date or "") or start_date > end_date:
-            raise ProviderNotConfigured("開始日・終了日はYYYYMMDDで指定してください。")
+            raise ProviderNotConfigured("Dates must use YYYYMMDD.")
         with self._db_connect() as db:
             totals = db.execute(
                 "SELECT COUNT(*), COALESCE(SUM(records_count),0) FROM official_k_files WHERE file_date BETWEEN ? AND ?",
@@ -1719,19 +1719,33 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 ORDER BY race_date, venue_code, race_no
             """, (start_date, end_date)).fetchall()
         items = []
+        summary = {"five_boats_no_special_code": 0, "five_boats_with_special_code": 0,
+                   "four_or_fewer_boats": 0}
         for row in races:
             finishes = str(row[5] or "").split(",")
             special = any(value in {"F", "K0", "K1", "L0", "L1", "S0", "S1", "S2"} for value in finishes)
+            present = {int(value) for value in str(row[4] or "").split(",") if value}
+            missing = [boat for boat in range(1, 7) if boat not in present]
+            count = int(row[3])
+            if count <= 4:
+                bucket = "four_or_fewer_boats"
+            elif special:
+                bucket = "five_boats_with_special_code"
+            else:
+                bucket = "five_boats_no_special_code"
+            summary[bucket] += 1
             items.append({"date": str(row[0]), "venue_code": str(row[1]), "race_no": int(row[2]),
-                          "recorded_boats": int(row[3]), "boat_numbers": str(row[4] or ""),
-                          "finishes": finishes, "has_special_result": special,
-                          "classification": "要確認（特殊結果あり）" if special else "要確認（艇数不足）"})
+                          "recorded_boats": count, "boat_numbers": str(row[4] or ""),
+                          "missing_boat_numbers": missing, "finishes": finishes,
+                          "has_special_result": special, "audit_category": bucket,
+                          "verdict": "requires_official_source_check"})
         return {"range": {"start": start_date, "end": end_date},
                 "file_days": int(totals[0] or 0), "file_records": int(totals[1] or 0),
                 "file_status_counts": {str(row[0]): int(row[1]) for row in states},
-                "races_with_fewer_than_six_boats": len(items), "races": items,
-                "note": "読み取り専用監査です。ファイル状態・結果データは変更していません。"}
-    
+                "races_with_fewer_than_six_boats": len(items), "summary": summary,
+                "races": items,
+                "note": "Read-only audit. No race is declared valid or missing without checking the official source."}
+
     def get_official_k_import_status(self):
         status = dict(self._official_k_import_status)
         job = self.get_official_k_import_job()
