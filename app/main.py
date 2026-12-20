@@ -888,7 +888,7 @@ async def stop_auto_prediction_worker():
 
 
 async def _ensure_official_course_history(race):
-    """Fetch/retry missing official entry-course metrics; never invent missing values."""
+    """Fill missing official course metrics from the official profile and K-file sources."""
     def numeric(value):
         try:
             return float(str(value).replace("%", "").strip())
@@ -896,31 +896,55 @@ async def _ensure_official_course_history(race):
             return None
 
     async def enrich(boat):
-        try:
-            number = int(getattr(boat, "racer_number", 0) or 0)
-            course_number = int(getattr(boat, "course_number", 0) or 0)
-            if not (1 <= number <= 99999 and 1 <= course_number <= 6):
-                return
-            cache = getattr(provider, "_official_racer_profile_cache", {}).get(number)
-            # Reuse the per-racer official profile cache, including a legitimate
-            # no-history result. Re-fetching the same "-" rows for every race
-            # wastes requests and slows the entire bulk job.
-            profile = cache.get("data") if cache else None
-            if profile is None:
-                profile = await provider.get_official_racer_profile(number, force_refresh=False)
-            course = (profile.get("course") or {}).get(str(course_number)) or {}
-            values = {
-                "entry_course_top3_rate": numeric(course.get("top3_rate")),
-                "entry_course_average_st": numeric(course.get("average_st")),
-                "entry_course_start_order": numeric(course.get("start_order")),
-            }
-            sources = {key: "boatrace_official_racer_course_page" for key, value in values.items() if value is not None}
-            k_course = {}
-            if any(value is None for value in values.values()):
+        number = int(getattr(boat, "racer_number", 0) or 0)
+        course_number = int(getattr(boat, "course_number", 0) or 0)
+        if not (1 <= number <= 99999 and 1 <= course_number <= 6):
+            logger.info("AUTO_COURSE_HISTORY_SKIP_ID boat=%s racer=%s course=%s",
+                        getattr(boat, "boat", None), number, course_number)
+            return
+
+        values = {
+            "entry_course_top3_rate": numeric(getattr(boat, "entry_course_top3_rate", None)),
+            "entry_course_average_st": numeric(getattr(boat, "entry_course_average_st", None)),
+            "entry_course_start_order": numeric(getattr(boat, "entry_course_start_order", None)),
+        }
+        sources = {
+            key: "race_bundle" for key, value in values.items() if value is not None
+        }
+
+        # First use the official racer profile. Its parser can legitimately report
+        # no current-period history; that must not prevent the K-file fallback below.
+        if any(value is None for value in values.values()):
+            try:
+                cache = getattr(provider, "_official_racer_profile_cache", {}).get(number)
+                profile = cache.get("data") if cache else None
+                if profile is None:
+                    # get_official_racer_profile manages its own 24-hour cache.
+                    profile = await provider.get_official_racer_profile(number)
+                course = (profile.get("course") or {}).get(str(course_number)) or {}
+                profile_values = {
+                    "entry_course_top3_rate": numeric(course.get("top3_rate")),
+                    "entry_course_average_st": numeric(course.get("average_st")),
+                    "entry_course_start_order": numeric(course.get("start_order")),
+                }
+                for key, value in profile_values.items():
+                    if values[key] is None and value is not None:
+                        values[key] = value
+                        sources[key] = "boatrace_official_racer_course_page"
+            except Exception as exc:
+                logger.info("AUTO_COURSE_HISTORY_PROFILE_UNAVAILABLE boat=%s racer=%s error=%s",
+                            getattr(boat, "boat", None), number, type(exc).__name__)
+
+        # Always attempt the official K-file fallback for fields still missing,
+        # including when the profile page says there is no six-month history.
+        if any(value is None for value in values.values()):
+            try:
                 race_date = str(getattr(race, "race_date", "") or "")
                 if not race_date:
                     race_date = datetime.now(ZoneInfo("Asia/Tokyo")).strftime("%Y%m%d")
-                fallback = await asyncio.to_thread(provider.get_official_k_course_metrics, number, race_date)
+                fallback = await asyncio.to_thread(
+                    provider.get_official_k_course_metrics, number, race_date
+                )
                 k_course = fallback.get(str(course_number)) or {}
                 fallback_values = {
                     "entry_course_top3_rate": numeric(k_course.get("top3_rate")),
@@ -931,21 +955,20 @@ async def _ensure_official_course_history(race):
                     if values[key] is None and value is not None:
                         values[key] = value
                         sources[key] = "official_k_file"
-            for key, value in values.items():
-                if value is not None:
-                    setattr(boat, key, value)
-            if all(value is not None for value in values.values()):
-                logger.info("AUTO_COURSE_HISTORY_READY boat=%s racer=%s course=%s sources=%s",
-                            getattr(boat, "boat", None), number, course_number, sources)
-                return
-            logger.info("AUTO_COURSE_HISTORY_INCOMPLETE boat=%s racer=%s course=%s missing=%s k_file=%s",
-                        getattr(boat, "boat", None), number, course_number,
-                        [key for key, value in values.items() if value is None],
-                        {key: k_course.get(key) for key in ("starts", "st_starts", "ordered_starts")})
-        except Exception as exc:
-            logger.info("AUTO_COURSE_HISTORY_FETCH_FAILED boat=%s racer=%s error=%s",
-                        getattr(boat, "boat", None), getattr(boat, "racer_number", None),
-                        type(exc).__name__)
+            except Exception as exc:
+                logger.info("AUTO_COURSE_HISTORY_KFILE_UNAVAILABLE boat=%s racer=%s error=%s",
+                            getattr(boat, "boat", None), number, type(exc).__name__)
+
+        for key, value in values.items():
+            if value is not None:
+                setattr(boat, key, value)
+        missing = [key for key, value in values.items() if value is None]
+        if missing:
+            logger.info("AUTO_COURSE_HISTORY_INCOMPLETE boat=%s racer=%s course=%s missing=%s sources=%s",
+                        getattr(boat, "boat", None), number, course_number, missing, sources)
+        else:
+            logger.info("AUTO_COURSE_HISTORY_READY boat=%s racer=%s course=%s sources=%s",
+                        getattr(boat, "boat", None), number, course_number, sources)
 
     await asyncio.gather(*(enrich(boat) for boat in (getattr(race, "boats", []) or [])))
     return _course_history_evidence_complete(race)
