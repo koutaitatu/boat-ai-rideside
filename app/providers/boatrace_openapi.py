@@ -2846,7 +2846,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         except (sqlite3.Error, TypeError, ValueError) as exc:
             return {"enabled": False, "date": race_date, "error": f"{type(exc).__name__}: {str(exc)[:160]}"}
 
-    def get_ai_duel_performance(self):
+    def _get_four_model_duel_extension(self):
         """Compare independently saved RIDE SIDE and new-AI predictions using matched results and T-5/T-10 odds."""
         result = {
             "enabled": bool(self._db_available), "evaluated_races": 0,
@@ -6765,6 +6765,18 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 "labels": {"new_ai": "新AI", "legacy_ai": "従来AI", "rideside": "RIDE SIDE"},
                 "note": "3モデルすべての独立保存順位と確定結果が揃った共通レースのみを集計。"
             }
+            # The earlier four-model implementation was shadowed by this
+            # later method definition. Merge its four-model payload explicitly.
+            try:
+                four_model_data = self._get_four_model_duel_extension()
+                for field in ("four_model_comparison", "four_model_ticket_simulation"):
+                    if field in four_model_data:
+                        result[field] = four_model_data[field]
+                if four_model_data.get("error"):
+                    result["four_model_extension_error"] = four_model_data["error"]
+            except Exception as four_model_exc:
+                logger.exception("FOUR_MODEL_DUEL_EXTENSION_FAILED")
+                result["four_model_extension_error"] = type(four_model_exc).__name__
             return result
         except (sqlite3.Error, TypeError, ValueError) as exc:
             return {**result, "enabled": False, "error": f"{type(exc).__name__}: {str(exc)[:160]}"}
