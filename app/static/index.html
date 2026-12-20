@@ -3987,6 +3987,47 @@ body .wrap .head-evidence .unified-ticket-row *{
   opacity:1!important;
 }
 </style>
+<style id="krestiva-ai-contrast-fix-v1">
+/* High-contrast repair for iPhone AI / preview cards */
+#previewSection .preview-metric,
+#previewWeather .preview-metric,
+#previewStart .preview-metric,
+#previewSection .preview-evaluation-card,
+#previewSection .start-line-visual,
+[data-panel="ai"] .preview-evaluation-card,
+[data-panel="ai"] .start-line-visual{
+ background:#102a42!important;color:#f2f7ff!important;border:1px solid #52718f!important;
+}
+#previewSection .preview-metric :is(*),
+#previewWeather .preview-metric :is(*),
+#previewStart .preview-metric :is(*),
+#previewSection .preview-evaluation-card :is(h1,h2,h3,h4,p,small,strong,b,span,div,td,th,label),
+#previewSection .start-line-visual :is(h1,h2,h3,h4,p,small,strong,b,span,div,td,th,label),
+[data-panel="ai"] .preview-evaluation-card :is(h1,h2,h3,h4,p,small,strong,b,span,div,td,th,label),
+[data-panel="ai"] .start-line-visual :is(h1,h2,h3,h4,p,small,strong,b,span,div,td,th,label){
+ color:#edf5ff!important;-webkit-text-fill-color:#edf5ff!important;opacity:1!important;
+}
+#previewSection .preview-evaluation-card .preview-table th,
+#previewSection .start-line-visual .preview-table th{background:#244361!important;color:#fff!important}
+#previewSection .preview-evaluation-card .preview-table td,
+#previewSection .start-line-visual .preview-table td{background:#142f49!important;color:#edf5ff!important}
+#previewSection .preview-note,#previewSection .muted{color:#c3d4e8!important;-webkit-text-fill-color:#c3d4e8!important}
+#previewWeather .preview-metric small,#previewSection .preview-metric small{color:#c8d9eb!important}
+#previewWeather .preview-metric strong,#previewSection .preview-metric strong{color:#fff!important;font-size:22px!important;font-weight:900!important}
+[data-panel="ai"] [style*="background:#fff"],
+[data-panel="ai"] [style*="background: #fff"],
+[data-panel="ai"] [style*="background:white"],
+[data-panel="ai"] [style*="background: white"]{
+ background:#102a42!important;color:#edf5ff!important;border-color:#52718f!important;
+}
+[data-panel="ai"] [style*="background:#fff"] :is(h1,h2,h3,h4,p,small,strong,b,span,div,label),
+[data-panel="ai"] [style*="background: #fff"] :is(h1,h2,h3,h4,p,small,strong,b,span,div,label),
+[data-panel="ai"] [style*="background:white"] :is(h1,h2,h3,h4,p,small,strong,b,span,div,label),
+[data-panel="ai"] [style*="background: white"] :is(h1,h2,h3,h4,p,small,strong,b,span,div,label){
+ color:#edf5ff!important;-webkit-text-fill-color:#edf5ff!important;opacity:1!important;
+}
+#previewSection,#previewSection *{text-shadow:none!important}
+</style>
 </head>
 <body>
 <div id="krestivaSearchLauncher" style="position:fixed!important;left:0!important;top:78vh!important;z-index:2147483647!important;display:flex!important;align-items:flex-start!important;gap:0!important;transform:translateY(-50%)!important">
