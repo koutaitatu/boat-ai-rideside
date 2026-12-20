@@ -4608,6 +4608,26 @@ _PROD_APIFY_CAPTURE_STATUS = {
 }
 
 
+def _prod_apify_existing_audit(race_date: str, venue: int, race_no: int):
+    if not getattr(provider, "_db_available", False):
+        return None
+    try:
+        with provider._db_connect() as db:
+            row = db.execute(
+                "SELECT status, payload_json, executed_at FROM apify_ai_audit_runs WHERE race_date=? AND venue_code=? AND race_no=?",
+                (race_date, f"{venue:02d}", race_no),
+            ).fetchone()
+        if not row:
+            return None
+        payload_raw = row["payload_json"] if hasattr(row, "keys") else row[1]
+        status_value = row["status"] if hasattr(row, "keys") else row[0]
+        executed_at = row["executed_at"] if hasattr(row, "keys") else row[2]
+        return {"status": status_value, "payload": json.loads(payload_raw or "{}"), "executed_at": executed_at}
+    except Exception:
+        logger.exception("PROD_APIFY_EXISTING_AUDIT_READ_FAILED")
+        return None
+
+
 async def _prod_apify_isolated_capture_worker():
     status = _PROD_APIFY_CAPTURE_STATUS
     tz = ZoneInfo("Asia/Tokyo")
@@ -4656,7 +4676,7 @@ async def _prod_apify_isolated_capture_worker():
                             continue
                         # A complete audit record is the only dedupe signal. Existing
                         # BOATERS snapshots do not suppress independent Apify capture.
-                        prior = _apify_today_odds_existing_status(race_date, venue, race_no)
+                        prior = _prod_apify_existing_audit(race_date, venue, race_no)
                         if prior and prior.get("status") == "completed":
                             payload = prior.get("payload") or {}
                             odds = payload.get("odds") if isinstance(payload, dict) else None
