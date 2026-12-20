@@ -7405,6 +7405,9 @@ body .wrap [data-panel] td{border-color:#2b4d6b!important;color:#dce9f8!importan
 #homeDashboard .krestia-hero-copy h2{color:#f5fbff!important;font-size:24px!important;letter-spacing:.045em!important;margin:0 0 5px!important}
 #homeDashboard .krestia-hero-copy p{color:#c1d9ec!important;margin:0!important;line-height:1.55!important}
 #homeDashboard .krestia-greeting{display:inline-block!important;margin-top:8px!important;color:#64e3ed!important;font-size:12px!important;font-weight:800!important}
+/* Keep the official navigator greeting on one line on iPhone */
+#homeDashboard .krestia-greeting{display:inline-flex!important;align-items:center!important;width:max-content!important;max-width:none!important;white-space:nowrap!important;overflow:visible!important;font-size:10px!important;line-height:1.2!important;letter-spacing:-.035em!important;padding:7px 9px!important;box-sizing:border-box!important}
+@media(max-width:390px){#homeDashboard .krestia-greeting{font-size:9px!important;letter-spacing:-.045em!important;padding:6px 7px!important;margin-top:6px!important}}
 #homeDashboard .krestia-mini{width:82px!important;height:82px!important;object-fit:contain!important;flex:0 0 82px!important}
 #homeDashboard .dashboard-head{align-items:center!important;gap:8px!important;margin:10px 0!important}
 #homeDashboard .dashboard-head h2{font-size:18px!important;color:#f4f8ff!important}
