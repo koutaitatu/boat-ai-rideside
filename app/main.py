@@ -583,7 +583,7 @@ async def _auto_prediction_worker():
                                     f"{type(model_db_error).__name__}"
                                 )
                                 continue
-                            if {"legacy_ai", "rideside", "new_ai"}.issubset(existing_model_keys):
+                            if {"legacy_ai", "rideside", "new_ai_v2", "krestiva_character"}.issubset(existing_model_keys):
                                 auto_prediction_status["already_saved"] += 1
                                 venue_progress["already_saved"] += 1
                                 continue
