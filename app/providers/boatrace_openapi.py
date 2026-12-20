@@ -3204,16 +3204,29 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             }
             common_count = 0
             excluded_three_model = 0
+            exclusion_reasons = {"actual_json": 0, "invalid_actual": 0, "ranking_json": 0, "invalid_ranking": 0, "other": 0}
             for row in model_rows:
                 try:
-                    actual = [int(v) for v in json.loads(row[3] or "[]")]
+                    try:
+                        actual_raw = row[3]
+                        actual_data = json.loads(actual_raw or "[]") if isinstance(actual_raw, (str, bytes, bytearray)) else (actual_raw or [])
+                    except (TypeError, ValueError, json.JSONDecodeError):
+                        exclusion_reasons["actual_json"] += 1
+                        raise
+                    actual = [int(v) for v in actual_data]
                     if len(actual) < 3 or len(set(actual[:3])) != 3:
                         excluded_three_model += 1
+                        exclusion_reasons["invalid_actual"] += 1
                         continue
                     rankings = {}
                     for key, raw in zip(("new_ai", "legacy_ai", "rideside"), (row[4], row[5], row[6])):
-                        parsed = json.loads(raw or "[]") if isinstance(raw, (str, bytes, bytearray)) else (raw or [])
+                        try:
+                            parsed = json.loads(raw or "[]") if isinstance(raw, (str, bytes, bytearray)) else (raw or [])
+                        except (TypeError, ValueError, json.JSONDecodeError):
+                            exclusion_reasons["ranking_json"] += 1
+                            raise
                         if not isinstance(parsed, list) or len(parsed) != 6:
+                            exclusion_reasons["invalid_ranking"] += 1
                             raise ValueError("invalid ranking")
                         ordered = [int(item["boat"]) for item in sorted(
                             parsed, key=lambda item: (-float(item.get("score", 0)), int(item["boat"]))
@@ -3229,6 +3242,8 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                         stats["exact_top3_order"] += int(ordered[:3] == actual[:3])
                 except (TypeError, ValueError, KeyError, json.JSONDecodeError):
                     excluded_three_model += 1
+                    if not any(exclusion_reasons.values()):
+                        exclusion_reasons["other"] += 1
             for stats in model_stats.values():
                 stats["head_hit_rate"] = round(stats["head_hits"] / common_count * 100, 1) if common_count else None
                 stats["winner_in_top3_rate"] = round(stats["winner_in_top3"] / common_count * 100, 1) if common_count else None
@@ -3236,6 +3251,8 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             result["three_model_comparison"] = {
                 "evaluated_races": common_count,
                 "excluded_invalid_rows": excluded_three_model,
+                "exclusion_reasons": exclusion_reasons,
+                "source_rows": len(model_rows),
                 "models": model_stats,
                 "labels": {"new_ai": "新AI", "legacy_ai": "従来AI", "rideside": "RIDE SIDE"},
                 "note": "3モデルすべての独立保存順位と確定結果が揃った共通レースのみを集計。順位は各モデルの保存score降順。"
