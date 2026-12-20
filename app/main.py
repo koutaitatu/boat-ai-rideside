@@ -6373,7 +6373,7 @@ def model_race_comparison(date: str | None = Query(default=None, pattern=r"^\d{8
 @app.post("/api/verification/model-race/generate/{race_date}/{venue}/{race_no}")
 async def generate_new_ai_model_race_prediction(race_date: str, venue: str, race_no: int):
     """Explicitly generate and independently save the course-history model when evidence is complete."""
-    if not re.fullmatch(r"\\d{8}", str(race_date or "")):
+    if not re.fullmatch(r"\d{8}", str(race_date or "")):
         raise HTTPException(status_code=422, detail="日付はYYYYMMDD形式で指定してください。")
     if not str(venue).isdigit() or int(venue) not in range(1, 25) or race_no not in range(1, 13):
         raise HTTPException(status_code=422, detail="競艇場またはレース番号が正しくありません。")
