@@ -3471,7 +3471,7 @@ def analyze(req: AnalyzeRequest):
     provider.save_model_race_prediction(
         model_race_date, req.race.venue, req.race.race_no, "rideside",
         rideside_model_heads, rideside_model_ranking,
-        candidate_tickets(rideside_model_heads), None, "live_independent_rideside_v1",
+        independent_rideside_tickets(rideside_model_ranking), None, "live_independent_rideside_v1",
         preserve_existing=True
     )
     # Generate the shadow course-history model only when all six boats have prior-course evidence.
