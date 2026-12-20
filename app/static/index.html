@@ -5460,7 +5460,7 @@ function toggleCourseShadowScreenshotMode(){
   }catch(error){console.error('URL handoff bootstrap failed',error);}
 })();
 </script>
-<script src="/static/app-core.js?v=132-boaters-result-fallback"></script><script>
+<script src="/static/app-core.js?v=133-official-result-fallback"></script><script>
 (function(){
  let completedKey='';
  let activeKey='';
@@ -8035,7 +8035,7 @@ if(document.readyState==='loading'){
       const matched=Array.isArray(entries)?entries.find(x=>String(x?.combination||'').replace(/[^1-6]/g,'')===order.slice(0,3).join('')):null;
       if(matched){
        payout={...(payout||{}),...matched};
-       payoutSource='BOATERS補完';
+       payoutSource=String(fallback?.source||'').toLowerCase().includes('official results')?'公式結果API補完':(fallback?.saved_fallback?'保存済み結果補完':'BOATERS補完');
       }else if(fallback?.warning){payoutWarning=String(fallback.warning);}
      }else{payoutWarning='BOATERS補完の応答がありません（HTTP '+fallbackResponse.status+'）。';}
     }catch(fallbackError){payoutWarning='BOATERS補完に接続できませんでした。';}
