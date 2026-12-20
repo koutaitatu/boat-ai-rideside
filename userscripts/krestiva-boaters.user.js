@@ -3,7 +3,7 @@
 // @namespace    https://krestiva-ai-staging.onrender.com/
 // @updateURL    https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/staging/krestiva-integrated-ui/userscripts/krestiva-boaters.user.js
 // @downloadURL  https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/staging/krestiva-integrated-ui/userscripts/krestiva-boaters.user.js
-// @version      1.10.6
+// @version      1.10.7
 // @description  BOATERSの3連単120点を自動取得しKRESTIVA AIへ直接保存・連対率連携（ブックマークレット不要）
 // @match        https://boaters-boatrace.com/race/*/*/*R*
 // @match        https://www.boaters-boatrace.com/race/*/*/*R*
@@ -94,8 +94,8 @@
     armDeadlineReload();
 
     var oddsScript = document.createElement('script');
-    oddsScript.src = 'https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/staging/krestiva-integrated-ui/app/static/odds-bookmarklet.js?v=57';
-    oddsScript.onload = function() { console.info('[KRESTIVA] BOATERS odds auto-sync v56 loaded'); };
+    oddsScript.src = 'https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/staging/krestiva-integrated-ui/app/static/odds-bookmarklet.js?v=58';
+    oddsScript.onload = function() { console.info('[KRESTIVA] BOATERS odds auto-sync v58 loaded'); };
     oddsScript.onerror = function() {
       var errorBadge = document.getElementById('krestiva-closing-reload-status');
       if (errorBadge) errorBadge.textContent = 'KRESTIVA AI：オッズ自動送信モジュールを読み込めません。Userscriptの更新後、ページを再読み込みしてください。';
