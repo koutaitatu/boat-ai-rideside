@@ -8852,6 +8852,18 @@ def official_k_history_backtest(days: int = Query(default=365, ge=1, le=365)):
         raise HTTPException(status_code=503, detail=str(exc)) from exc
 
 
+@app.get("/api/history/official-k/quality-audit")
+def official_k_history_quality_audit(
+    start_date: str = Query(..., pattern=r"^\\d{8}$"),
+    end_date: str = Query(..., pattern=r"^\\d{8}$"),
+):
+    """Read-only audit of incomplete race rows; does not alter imported history."""
+    try:
+        return provider.audit_official_k_quality(start_date, end_date)
+    except ProviderNotConfigured as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
 @app.get("/api/history/official-k/status")
 def official_k_history_status():
     """Progress and storage status for the official K-file import."""
