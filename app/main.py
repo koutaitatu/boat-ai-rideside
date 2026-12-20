@@ -8447,7 +8447,7 @@ def fund_allocation_historical_backtest(
                                 apify_verified_for_comparison[str(apify_ticket)] = apify_odd
                 except (ValueError, TypeError):
                     apify_verified_for_comparison = {}
-            if len(apify_verified_for_comparison) == 120 and all(ticket in apify_verified_for_comparison for ticket in clean_tickets):
+            if snapshot_complete and len(apify_verified_for_comparison) == 120 and all(ticket in apify_verified_for_comparison for ticket in clean_tickets):
                 apify_comparison["races"] += 1
                 apify_comparison["stake"] += budget
                 apify_win = "-".join(str(x) for x in actual[:3])
