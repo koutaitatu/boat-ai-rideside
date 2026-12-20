@@ -10210,34 +10210,31 @@ body .wrap .head-evidence .result-audit summary{
 #krFourModelView .kr-model-refresh{width:100%;min-height:42px;margin-top:10px;border:1px solid #5c91c5;border-radius:9px;background:#1b4d7b;color:#fff;font-weight:850}
 @media(max-width:390px){#krFourModelTabs{gap:4px;padding:5px}#krFourModelTabs button{font-size:11px;min-height:46px;padding:6px 2px}#krFourModelView{padding:11px}#krFourModelView .kr-model-tickets{grid-template-columns:repeat(2,minmax(0,1fr))}}
 </style>
-<script id="krestiva-four-model-switcher-v1">
+<script id="krestiva-four-model-switcher-v2">
 (function(){
  const MODELS=[
-  {key:'new_ai_v2',label:'新AI v2',short:'新AI'},
-  {key:'legacy_ai',label:'従来AI',short:'従来AI'},
-  {key:'rideside',label:'RIDE SIDE',short:'RIDE SIDE'},
-  {key:'krestiva_character',label:'KRESTIVA AI',short:'KRESTIVA'}
+  {key:'new_ai_v2',label:'新AI v2'},
+  {key:'legacy_ai',label:'従来AI'},
+  {key:'rideside',label:'RIDE SIDE'},
+  {key:'krestiva_character',label:'KRESTIVA AI'}
  ];
  let active='rideside',requestNo=0;
  const esc=value=>String(value??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
  const getRace=()=>{
-  const date=String(document.getElementById('raceDate')?.value||'').replaceAll('-','')||(()=>{const d=new Date();return d.getFullYear()+String(d.getMonth()+1).padStart(2,'0')+String(d.getDate()).padStart(2,'0')})();
-  const venue=String(document.getElementById('venue')?.value||'');
-  const race=String(document.getElementById('race')?.value||'');
-  return {date,venue,race};
+  const raw=String(document.getElementById('raceDate')?.value||'');
+  const date=/^\d{4}-\d{2}-\d{2}$/.test(raw)?raw.replaceAll('-',''):(()=>{const d=new Date();return d.getFullYear()+String(d.getMonth()+1).padStart(2,'0')+String(d.getDate()).padStart(2,'0')})();
+  return {date,venue:String(document.getElementById('venue')?.value||''),race:String(document.getElementById('race')?.value||'')};
  };
  function mount(){
-  const workspace=document.getElementById('krestivaAiWorkspace');
-  if(!workspace)return false;
-  const candidate=Array.from(workspace.querySelectorAll('.kr-ai-section')).find(section=>section.querySelector('#heads'));
-  if(!candidate)return false;
+  const title=document.querySelector('.ai-head-section-title');
+  if(!title)return false;
   if(document.getElementById('krFourModelTabs'))return true;
   const tabs=document.createElement('div');tabs.id='krFourModelTabs';tabs.setAttribute('role','tablist');tabs.setAttribute('aria-label','AIモデル切替');
   tabs.innerHTML=MODELS.map(model=>'<button type="button" role="tab" data-model="'+model.key+'" aria-selected="'+String(model.key===active)+'">'+model.label+'</button>').join('');
   const view=document.createElement('section');view.id='krFourModelView';view.setAttribute('role','tabpanel');view.setAttribute('aria-live','polite');
-  view.innerHTML='<h3>RIDE SIDE｜独立保存データ</h3><div class="kr-model-meta">選択中レースの保存済みモデル予想を読み込みます。</div>';
-  candidate.parentNode.insertBefore(tabs,candidate);
-  candidate.parentNode.insertBefore(view,candidate.nextSibling);
+  view.innerHTML='<h3>RIDE SIDE｜独立保存データ</h3><div class="kr-model-meta">選択中レースのモデル別保存データを読み込みます。</div>';
+  title.parentNode.insertBefore(tabs,title);
+  title.parentNode.insertBefore(view,title);
   tabs.addEventListener('click',event=>{
    const button=event.target.closest('button[data-model]');if(!button)return;
    active=button.dataset.model;updateTabs();loadModel();
@@ -10247,19 +10244,16 @@ body .wrap .head-evidence .result-audit summary{
    if(node&&!node.dataset.krFourModelBound){node.dataset.krFourModelBound='1';node.addEventListener('change',loadModel);}
   });
   const quick=document.getElementById('aiRaceQuickSelect');
-  if(quick&&!quick.dataset.krFourModelBound){quick.dataset.krFourModelBound='1';quick.addEventListener('change',()=>setTimeout(loadModel,250));}
+  if(quick&&!quick.dataset.krFourModelBound){quick.dataset.krFourModelBound='1';quick.addEventListener('change',()=>setTimeout(loadModel,300));}
   updateTabs();loadModel();return true;
  }
  function updateTabs(){
   document.querySelectorAll('#krFourModelTabs [data-model]').forEach(button=>{
    const selected=button.dataset.model===active;button.setAttribute('aria-selected',String(selected));button.tabIndex=selected?0:-1;
   });
-  const candidate=Array.from(document.querySelectorAll('#krestivaAiWorkspace .kr-ai-section')).find(section=>section.querySelector('#heads'));
-  if(candidate)candidate.hidden=active!=='rideside';
   const newCard=document.getElementById('independentModelTickets');
   if(newCard)newCard.hidden=active!=='new_ai_v2';
   const view=document.getElementById('krFourModelView');
-  if(view)view.hidden=false;
   const model=MODELS.find(x=>x.key===active);
   if(view&&model)view.querySelector('h3').textContent=model.label+'｜独立保存データ';
  }
@@ -10275,11 +10269,11 @@ body .wrap .head-evidence .result-audit summary{
    if(!response.ok||!payload.available)throw new Error(payload.reason||('HTTP '+response.status));
    const record=payload.models?.[model.key];
    if(!record){
-    view.innerHTML='<h3>'+esc(model.label)+'</h3><div class="kr-model-meta">このレースの'+esc(model.label)+'独立予想は未保存です。ほかのAIの予想を代用せず、未保存として表示しています。</div><button type="button" class="kr-model-refresh" id="krFourModelReload">保存状況を再確認</button>';
+    view.innerHTML='<h3>'+esc(model.label)+'</h3><div class="kr-model-meta">このレースの'+esc(model.label)+'独立予想は未保存です。他モデルの予想を代用せず、未保存として表示しています。</div><button type="button" class="kr-model-refresh" id="krFourModelReload">保存状況を再確認</button>';
     view.querySelector('#krFourModelReload')?.addEventListener('click',loadModel);return;
    }
    const heads=Array.isArray(record.heads)?record.heads:[];
-   const ranking=Array.isArray(record.ranking)?record.ranking.slice().sort((a,b)=>Number(a.rank??99)-Number(b.rank??99)):[];
+   const ranking=Array.isArray(record.ranking)?record.ranking.slice().sort((a,b)=>Number(a.rank??a.experimental_rank??99)-Number(b.rank??b.experimental_rank??99)):[];
    const tickets=Array.isArray(record.tickets)?record.tickets.map(item=>typeof item==='string'?item:item?.ticket).filter(Boolean):[];
    const headHtml=heads.length?heads.map(n=>'<span>'+esc(n)+'号艇</span>').join(''):'<span>未設定</span>';
    const rankHtml=ranking.length?ranking.slice(0,6).map((row,i)=>'<div>'+(i+1)+'位｜'+esc(row.boat??row.lane??'—')+'号艇'+(Number.isFinite(Number(row.score))?'｜'+esc(Number(row.score).toFixed(1))+'点':'')+'</div>').join(''):'<div>順位データなし</div>';
