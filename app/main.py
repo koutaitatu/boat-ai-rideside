@@ -6363,6 +6363,50 @@ def save_model_race_prediction(payload: ModelRacePredictionPayload):
     return {"saved":True,"model_key":payload.model_key,"race_date":payload.race_date,
             "venue_code":payload.venue_code,"race_no":payload.race_no}
 
+@app.get("/api/verification/storage-status")
+def model_storage_status(date: str | None = Query(default=None, pattern=r"^\\d{8}$")):
+    """Read-only audit of the exact database used by this KRESTIVA instance."""
+    target = date or datetime.now(ZoneInfo("Asia/Tokyo")).strftime("%Y%m%d")
+    result = {
+        "date": target,
+        "database_available": bool(provider._db_available),
+        "backend": provider._db_backend if provider._db_available else "unavailable",
+        "unified_prediction_races": 0,
+        "independent_model_races": {"new_ai": 0, "legacy_ai": 0, "rideside": 0},
+        "missing_new_ai_races": None,
+        "model_table_exists": False,
+    }
+    if not provider._db_available:
+        result["database_error"] = type(provider._db_error).__name__ if provider._db_error else "database_unavailable"
+        return result
+    try:
+        with provider._db_connect() as db:
+            row = db.execute(
+                "SELECT COUNT(DISTINCT venue_code || '-' || CAST(race_no AS TEXT)) FROM race_predictions WHERE race_date=?",
+                (target,)
+            ).fetchone()
+            result["unified_prediction_races"] = int(row[0] or 0)
+            rows = db.execute(
+                "SELECT model_key, COUNT(DISTINCT venue_code || '-' || CAST(race_no AS TEXT)) "
+                "FROM model_race_predictions WHERE race_date=? GROUP BY model_key",
+                (target,)
+            ).fetchall()
+            result["model_table_exists"] = True
+            for key, count in rows:
+                if str(key) in result["independent_model_races"]:
+                    result["independent_model_races"][str(key)] = int(count or 0)
+            missing = db.execute(
+                "SELECT COUNT(*) FROM race_predictions p LEFT JOIN model_race_predictions m "
+                "ON m.race_date=p.race_date AND m.venue_code=p.venue_code AND m.race_no=p.race_no "
+                "AND m.model_key='new_ai' WHERE p.race_date=? AND m.model_key IS NULL",
+                (target,)
+            ).fetchone()
+            result["missing_new_ai_races"] = int(missing[0] or 0)
+    except Exception as exc:
+        result["storage_error"] = type(exc).__name__
+    logger.info("MODEL_STORAGE_AUDIT %s", json.dumps(result, ensure_ascii=False))
+    return result
+
 @app.get("/api/verification/model-comparison")
 def model_race_comparison(date: str | None = Query(default=None, pattern=r"^\d{8}$"),
                           limit: int = Query(default=500, ge=1, le=2000)):
