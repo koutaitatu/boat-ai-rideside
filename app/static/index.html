@@ -5538,7 +5538,7 @@ function toggleCourseShadowScreenshotMode(){
   }catch(error){console.error('URL handoff bootstrap failed',error);}
 })();
 </script>
-<script src="/static/app-core.js?v=20261220-racer-grade-contrast-v1"></script><script>
+<script src="/static/app-core.js?v=20261220-result-date-validation-fix-v1"></script><script>
 (function(){
  let completedKey='';
  let activeKey='';
@@ -5720,7 +5720,7 @@ document.addEventListener('click',function(event){
   const venue=Number(visibleVenue?.value||legacyVenue?.value||0);
   const race=Number(visibleRace?.value||legacyRace?.value||0);
   const rawDate=String(document.getElementById('raceDate')?.value||'').trim();
-  const date=/^\\d{4}-\\d{2}-\\d{2}$/.test(rawDate)?rawDate:(/^\\d{8}$/.test(rawDate)?rawDate.slice(0,4)+'-'+rawDate.slice(4,6)+'-'+rawDate.slice(6,8):'');
+  const date=/^\\d{4}-\\d{2}-\\d{2}$/.test(rawDate)?rawDate:(/^\d{8}$/.test(rawDate)?rawDate.slice(0,4)+'-'+rawDate.slice(4,6)+'-'+rawDate.slice(6,8):'');
   const status=document.getElementById('oddsStatus');
   if(!date||!slugs[venue]||!Number.isInteger(race)||race<1||race>12){
    if(status)status.textContent='開けません：表示中の開催日・競艇場・レース番号を確認してください（'+(date||'日付未選択')+' / '+venue+' / '+race+'）';
@@ -8095,7 +8095,7 @@ if(document.readyState==='loading'){
  const label=c=>String(c.venue).padStart(2,'0')+'場 '+c.race+'R';
  window.loadSelectedRaceOdds=async function(force=false){
   const c=raceContext(),key=c.date+'-'+c.venue+'-'+c.race,request=++oddsRequest,status=$('krRaceOddsStatus'),content=$('krRaceOddsContent');
-  if(!c.venue||!c.race||!/^\\d{8}$/.test(c.date)){if(status)status.textContent='日付・競艇場・レースを選択してください。';return false;}
+  if(!c.venue||!c.race||!/^\d{8}$/.test(c.date)){if(status)status.textContent='日付・競艇場・レースを選択してください。';return false;}
   if(status)status.textContent=label(c)+' の保存済みBOATERSオッズを確認中…';
   if(content)content.replaceChildren();
   try{
@@ -8135,7 +8135,7 @@ if(document.readyState==='loading'){
  };
  window.loadSelectedRaceResult=async function(force=false){
   const c=raceContext(),key=c.date+'-'+c.venue+'-'+c.race,request=++resultRequest,status=$('krRaceResultStatus'),content=$('krRaceResultContent');
-  if(!c.venue||!c.race||!/^\\d{8}$/.test(c.date)){if(status)status.textContent='日付・競艇場・レースを選択してください。';return false;}
+  if(!c.venue||!c.race||!/^\d{8}$/.test(c.date)){if(status)status.textContent='日付・競艇場・レースを選択してください。';return false;}
   if(status)status.textContent=label(c)+' の確定結果をBOATERS保存データから確認中…';
   if(content)content.replaceChildren();
   try{
