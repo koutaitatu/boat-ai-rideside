@@ -5698,10 +5698,14 @@ function toggleCourseShadowScreenshotMode(){
   const route=kind==='scenario'?'data':'odds';
   const url='https://boaters-boatrace.com/race/'+slugs[venue]+'/'+date+'/'+race+'R/'+route;
   try{localStorage.setItem('krestivaBoatersReturnState',JSON.stringify({tab:kind==='scenario'?'ai':'odds',date,venue,race,savedAt:Date.now(),url}));}catch(_){}
-  const link=document.createElement('a');
-  link.href=url;link.target='_blank';link.rel='noopener noreferrer';
-  link.style.position='fixed';link.style.left='0';link.style.top='0';link.style.width='1px';link.style.height='1px';link.style.opacity='0';
-  document.body.appendChild(link);link.click();link.remove();
+  // iOS Safari must open the external page synchronously from the real tap.
+  // A detached/hidden anchor can be resolved against the SPA and return to its top page.
+  let opened=null;
+  try{opened=window.open(url,'_blank');}catch(_){}
+  if(!opened){
+   if(status)status.textContent='Safariが新しいタブを開けませんでした。ポップアップ設定を確認してください。';
+   return;
+  }
   if(status)status.textContent=(kind==='scenario'?'BOATERS連対率・展開':'BOATERSオッズ')+'を別タブで開きます：'+date+' / '+venue+'場 '+race+'R';
  }
  document.addEventListener('click',function(event){
