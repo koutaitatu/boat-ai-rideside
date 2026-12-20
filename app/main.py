@@ -6468,7 +6468,7 @@ async def _run_new_ai_bulk_job(job_id: str, race_date: str, targets: list):
 
 @app.post("/api/verification/model-race/generate-missing/{race_date}")
 async def start_new_ai_bulk_generation(race_date: str, background_tasks: BackgroundTasks):
-    if not re.fullmatch(r"\\d{8}", str(race_date or "")):
+    if not re.fullmatch(r"\d{8}", str(race_date or "")):
         raise HTTPException(status_code=422, detail="日付はYYYYMMDD形式で指定してください。")
     try:
         datetime.strptime(race_date, "%Y%m%d")
