@@ -6370,6 +6370,7 @@ async def get_model_race_predictions(race_date: str, venue: str, race_no: int):
         raw_race = (bundle or {}).get("race") if isinstance(bundle, dict) else None
         if raw_race:
             diagnostic_race = Race.model_validate(raw_race)
+            await _ensure_official_course_history(diagnostic_race)
             boats = list(getattr(diagnostic_race, "boats", []) or [])
             lane_checks = []
             seen_courses = set()
