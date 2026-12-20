@@ -3211,7 +3211,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                         excluded_three_model += 1
                         continue
                     rankings = {}
-                    for key, raw in zip(("new_ai", "legacy_ai", "rideside"), row[4:7]):
+                    for key, raw in zip(("new_ai", "legacy_ai", "rideside"), (row[4], row[5], row[6])):
                         parsed = json.loads(raw or "[]")
                         if not isinstance(parsed, list) or len(parsed) != 6:
                             raise ValueError("invalid ranking")
