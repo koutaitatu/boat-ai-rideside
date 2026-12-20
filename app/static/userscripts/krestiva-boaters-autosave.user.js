@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         KRESTIVA AI - BOATERS自動連携
 // @namespace    https://krestiva-ai-staging.onrender.com/
-// @version      1.3.0
+// @version      1.3.1
 // @updateURL    https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/staging/krestiva-integrated-ui/app/static/userscripts/krestiva-boaters-autosave.user.js
 // @downloadURL  https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/staging/krestiva-integrated-ui/app/static/userscripts/krestiva-boaters-autosave.user.js
 // @description  BOATERSの3連単オッズ・AI展開・連対率を自動取得してKRESTIVA AIへ送信
@@ -25,19 +25,22 @@
   panel.style.cssText="position:fixed;z-index:2147483647;top:8px;left:8px;right:8px;padding:10px;border-radius:10px;background:#123b66;color:white;font:600 13px/1.5 -apple-system,sans-serif;box-shadow:0 2px 10px #0005;pointer-events:none";
   panel.textContent="KRESTIVA AI：3連単120点を確認中…";
   (document.body||document.documentElement).appendChild(panel);
-  let busy=false,lastSig="",lastTry=0;
+  let busy=false,lastSig="",lastCapturedAt="",lastTry=0;
   function setStatus(t,bg){panel.textContent=t;if(bg)panel.style.background=bg;}
-  async function verifyDbSaved(){
+  async function verifyDbSaved(expectedCapturedAt){
     const url="https://krestiva-ai-staging.onrender.com/api/odds/safari-persistence-status/"+venue+"/"+raceNo+"?race_date="+encodeURIComponent(date);
     let last=null;
     for(let attempt=0;attempt<10;attempt++){
       const response=await fetch(url,{method:"GET",mode:"cors",cache:"no-store"});
       if(!response.ok)throw Error("保存確認HTTP "+response.status);
       last=await response.json();
-      if(last&&last.snapshot_saved===true&&Number(last.odds_count||0)>=1)return last;
+      const savedAt=Date.parse(last&&(last.received_at||last.completed_at||last.fetched_at)||"");
+      const expectedAt=Date.parse(expectedCapturedAt||"");
+      const isThisCapture=Number.isFinite(savedAt)&&Number.isFinite(expectedAt)&&Math.abs(savedAt-expectedAt)<=60000;
+      if(last&&last.snapshot_saved===true&&Number(last.odds_count||0)>=1&&isThisCapture)return last;
       await new Promise(resolve=>setTimeout(resolve,1200));
     }
-    throw Error("サーバーDB保存未確認（"+(last&&last.status||"状態不明")+"）。自動再試行します");
+    throw Error("今回の送信データのDB保存未確認（"+(last&&last.status||"状態不明")+"）。古い保存データを成功扱いせず再試行します");
   }
   function val(s){s=String(s||"").replace(/,/g,"").replace(/倍/g,"").trim();if(!/^\d+(?:\.\d+)?$/.test(s))return null;const n=Number(s);return Number.isFinite(n)&&n>=1?n:null;}
   function extract(){
@@ -65,7 +68,7 @@
       const r=extract(),count=Object.keys(r.odds).length;
       if(!count||count!==tickets.filter(t=>!t.split("-").some(x=>r.scratched.includes(Number(x)))).length)throw Error("点数不足："+count+"/120");
       const sig=tickets.filter(t=>r.odds[t]!==undefined).map(t=>t+"="+r.odds[t]).join("|");
-      if(sig===lastSig){setStatus("KRESTIVA AI："+count+"/120点確認済み。DB保存状態を確認中…","#8a5a12");await verifyDbSaved();setStatus("KRESTIVA AI："+count+"/120点・DB保存確認済み（変動なし）","#166534");return;}
+      if(sig===lastSig){setStatus("KRESTIVA AI："+count+"/120点確認済み。今回のDB保存状態を確認中…","#8a5a12");await verifyDbSaved(lastCapturedAt);setStatus("KRESTIVA AI："+count+"/120点・今回のDB保存確認済み（変動なし）","#166534");return;}
       setStatus("KRESTIVA AI："+count+"/120点確認。サーバー保存中…","#8a5a12");
       const payload={date,venue,race_no:raceNo,odds:r.odds,scratched_boats:r.scratched,source:"BOATERS Safari連携",captured_at:new Date().toISOString(),odds_phase:/締切時オッズ/.test(document.body.innerText)?"closing":"live"};
       const controller=new AbortController();
@@ -77,8 +80,8 @@
       }finally{clearTimeout(requestTimeout);}
       if(!res.ok||!data.accepted)throw Error(data.detail||"サーバーHTTP "+res.status);
       setStatus("KRESTIVA AI："+count+"/120点を受付。DB保存完了を確認中…","#8a5a12");
-      const saved=await verifyDbSaved();
-      lastSig=sig;
+      const saved=await verifyDbSaved(payload.captured_at);
+      lastSig=sig;lastCapturedAt=payload.captured_at;
       setStatus("KRESTIVA AI："+count+"/120点・DB保存確認済み"+(saved.history_saved?"・履歴 "+(saved.history_record_count||1)+"件":"") ,"#166534");
     }catch(e){setStatus("KRESTIVA AI："+(e?.name==="AbortError"?"保存応答が60秒以内に返りません。通信／DBを確認中":"送信失敗："+e.message),"#7f1d1d");}
     finally{busy=false;}
