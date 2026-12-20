@@ -891,31 +891,23 @@ async def _ensure_official_course_history(race):
             if not (1 <= number <= 99999 and 1 <= course_number <= 6):
                 return
             cache = getattr(provider, "_official_racer_profile_cache", {}).get(number)
-            cached_profile = cache.get("data") if cache else None
-            cached_course = ((cached_profile or {}).get("course") or {}).get(str(course_number)) or {}
-            cached_complete = all(numeric(cached_course.get(key)) is not None
-                                  for key in ("top3_rate", "average_st", "start_order"))
-            profile = cached_profile if cached_complete else None
-            # Incomplete cached profiles must not block a fresh official-page fetch.
-            for attempt in range(2):
-                if profile is None:
-                    profile = await provider.get_official_racer_profile(
-                        number, force_refresh=(attempt > 0 or bool(cache))
-                    )
-                course = (profile.get("course") or {}).get(str(course_number)) or {}
-                values = {
-                    "entry_course_top3_rate": numeric(course.get("top3_rate")),
-                    "entry_course_average_st": numeric(course.get("average_st")),
-                    "entry_course_start_order": numeric(course.get("start_order")),
-                }
-                if all(value is not None for value in values.values()):
-                    for key, value in values.items():
-                        setattr(boat, key, value)
-                    return
-                if attempt == 0:
-                    profile = None
-                    await asyncio.sleep(0.35)
-            # Keep partial values visible for diagnostics, but do not mark evidence complete.
+            # Reuse the per-racer official profile cache, including a legitimate
+            # no-history result. Re-fetching the same "-" rows for every race
+            # wastes requests and slows the entire bulk job.
+            profile = cache.get("data") if cache else None
+            if profile is None:
+                profile = await provider.get_official_racer_profile(number, force_refresh=False)
+            course = (profile.get("course") or {}).get(str(course_number)) or {}
+            values = {
+                "entry_course_top3_rate": numeric(course.get("top3_rate")),
+                "entry_course_average_st": numeric(course.get("average_st")),
+                "entry_course_start_order": numeric(course.get("start_order")),
+            }
+            if all(value is not None for value in values.values()):
+                for key, value in values.items():
+                    setattr(boat, key, value)
+                return
+            # Keep partial values visible for diagnostics, but never invent missing data.
             for key, value in values.items():
                 if value is not None:
                     setattr(boat, key, value)
@@ -6439,31 +6431,38 @@ async def _run_new_ai_bulk_job(job_id: str, race_date: str, targets: list):
     if not job:
         return
     job["status"] = "running"
-    for index, (venue, race_no) in enumerate(targets, start=1):
-        job["current"] = {"venue_code": venue, "race_no": race_no}
-        try:
-            result = await generate_new_ai_model_race_prediction(race_date, venue, race_no)
-            if result.get("saved") and not result.get("already_saved"):
-                job["saved"] += 1
-            else:
-                job["already_saved"] += 1
-        except HTTPException as exc:
-            detail = str(exc.detail or "")
-            if exc.status_code == 409:
-                job["skipped"] += 1
-                job["skip_reason_counts"][detail] = job["skip_reason_counts"].get(detail, 0) + 1
-                if len(job["skip_reasons"]) < 20:
-                    job["skip_reasons"].append({"venue_code": venue, "race_no": race_no, "reason": detail})
-            else:
+    # Three races can progress concurrently. Official racer-profile HTTP access
+    # remains globally limited by the provider semaphore to protect the source.
+    race_limit = asyncio.Semaphore(3)
+
+    async def process_one(venue, race_no):
+        async with race_limit:
+            job["current"] = {"venue_code": venue, "race_no": race_no}
+            try:
+                result = await generate_new_ai_model_race_prediction(race_date, venue, race_no)
+                if result.get("saved") and not result.get("already_saved"):
+                    job["saved"] += 1
+                else:
+                    job["already_saved"] += 1
+            except HTTPException as exc:
+                detail = str(exc.detail or "")
+                if exc.status_code == 409:
+                    job["skipped"] += 1
+                    job["skip_reason_counts"][detail] = job["skip_reason_counts"].get(detail, 0) + 1
+                    if len(job["skip_reasons"]) < 20:
+                        job["skip_reasons"].append({"venue_code": venue, "race_no": race_no, "reason": detail})
+                else:
+                    job["failed"] += 1
+                    if len(job["errors"]) < 12:
+                        job["errors"].append({"venue_code": venue, "race_no": race_no, "reason": detail})
+            except Exception as exc:
                 job["failed"] += 1
                 if len(job["errors"]) < 12:
-                    job["errors"].append({"venue_code": venue, "race_no": race_no, "reason": detail})
-        except Exception as exc:
-            job["failed"] += 1
-            if len(job["errors"]) < 12:
-                job["errors"].append({"venue_code": venue, "race_no": race_no, "reason": type(exc).__name__})
-        job["processed"] = index
-        await asyncio.sleep(0.8)
+                    job["errors"].append({"venue_code": venue, "race_no": race_no, "reason": type(exc).__name__})
+            finally:
+                job["processed"] += 1
+
+    await asyncio.gather(*(process_one(venue, race_no) for venue, race_no in targets))
     job["current"] = None
     job["status"] = "completed"
 
