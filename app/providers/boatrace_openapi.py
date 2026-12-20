@@ -1697,7 +1697,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         """Read-only quality audit: list races with fewer than six recorded boats."""
         if not self._db_available:
             raise ProviderNotConfigured("公式データの保存先DBが利用できません。")
-        if not re.fullmatch(r"\\d{8}", start_date or "") or not re.fullmatch(r"\\d{8}", end_date or "") or start_date > end_date:
+        if not re.fullmatch(r"\d{8}", start_date or "") or not re.fullmatch(r"\d{8}", end_date or "") or start_date > end_date:
             raise ProviderNotConfigured("開始日・終了日はYYYYMMDDで指定してください。")
         with self._db_connect() as db:
             totals = db.execute(
