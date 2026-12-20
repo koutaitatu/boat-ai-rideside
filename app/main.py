@@ -8854,8 +8854,8 @@ def official_k_history_backtest(days: int = Query(default=365, ge=1, le=365)):
 
 @app.get("/api/history/official-k/quality-audit")
 def official_k_history_quality_audit(
-    start_date: str = Query(..., pattern=r"^\\d{8}$"),
-    end_date: str = Query(..., pattern=r"^\\d{8}$"),
+    start_date: str = Query(..., pattern=r"^\d{8}$"),
+    end_date: str = Query(..., pattern=r"^\d{8}$"),
 ):
     """Read-only audit of incomplete race rows; does not alter imported history."""
     try:
