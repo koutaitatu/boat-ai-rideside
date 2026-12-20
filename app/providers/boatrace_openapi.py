@@ -1740,11 +1740,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                         ORDER BY file_date DESC
                         LIMIT 60
                     """).fetchall()
-                    # Detailed per-race quality scans across tens of thousands of rows made this\n                    # status endpoint slow enough to block the import worker. Defer that optional\n                    # breakdown; durable file counts and date progress remain available.\n                    quality_rows = []\n                race_groups = {}\n                daily_quality = [
-                    {"date": date, "venue_code": venue, **values}
-                    for (date, venue), values in sorted(quality.items(), key=lambda x: (x[0][0], int(x[0][1]) if x[0][1].isdigit() else 999))
-                ]
-                status.update({"completed_files": int(totals[0] or 0), "first_completed_date": totals[1], "last_completed_date": totals[2], "stored_result_rows": int(rows[0] or 0), "fallback_completed_files": int(fallback[0] or 0), "blocked_files": int(blocked[0] or 0),
+                daily_quality = []\n                status.update({"completed_files": int(totals[0] or 0), "first_completed_date": totals[1], "last_completed_date": totals[2], "stored_result_rows": int(rows[0] or 0), "fallback_completed_files": int(fallback[0] or 0), "blocked_files": int(blocked[0] or 0),
                     "daily_files": [{"date": str(item[0]), "status": str(item[1]), "records": int(item[2] or 0), "note": str(item[3] or "")} for item in daily_files],
                     "daily_quality": [], "daily_quality_deferred": True})
             except Exception as exc:
