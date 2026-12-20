@@ -562,10 +562,33 @@ async def _auto_prediction_worker():
                             continue
                         venue_progress["preview_ready"] += 1
                         auto_prediction_status["races_checked"] += 1
-                        if await asyncio.to_thread(provider.has_saved_prediction, date_key, str(venue_no), race_no):
-                            auto_prediction_status["already_saved"] += 1
-                            venue_progress["already_saved"] += 1
-                            continue
+                        already_saved_prediction = await asyncio.to_thread(
+                            provider.has_saved_prediction, date_key, str(venue_no), race_no
+                        )
+                        if already_saved_prediction:
+                            # Existing unified predictions must not suppress independent model
+                            # snapshots. Only revisit races that are still pre-deadline and
+                            # genuinely missing one or more model records.
+                            try:
+                                with provider._db_connect() as model_db:
+                                    existing_model_rows = model_db.execute(
+                                        "SELECT model_key FROM model_race_predictions "
+                                        "WHERE race_date=? AND venue_code=? AND race_no=?",
+                                        (date_key, str(int(venue_no)), int(race_no)),
+                                    ).fetchall()
+                                existing_model_keys = {str(row[0]) for row in existing_model_rows}
+                            except Exception as model_db_error:
+                                auto_prediction_status["errors"].append(
+                                    f"場{venue_no} {race_no}R：独立モデル保存状態の確認失敗 "
+                                    f"{type(model_db_error).__name__}"
+                                )
+                                continue
+                            if {"legacy_ai", "rideside", "new_ai"}.issubset(existing_model_keys):
+                                auto_prediction_status["already_saved"] += 1
+                                venue_progress["already_saved"] += 1
+                                continue
+                        else:
+                            existing_model_keys = set()
                         try:
                             bundle = await provider.get_race_bundle(str(venue_no), race_no, race_date=date_key)
                             raw_race = bundle.get("race") if isinstance(bundle, dict) else None
@@ -589,15 +612,19 @@ async def _auto_prediction_worker():
                                 # Save each genuinely computed variant before race results exist.
                                 legacy_heads = [int(row["boat"]) for row in base_ranking[:2]]
                                 rideside_heads = [int(row["boat"]) for row in ranking[:2]]
-                                legacy_saved = await asyncio.to_thread(
-                                    provider.save_model_race_prediction, date_key, str(venue_no), race_no,
-                                    "legacy_ai", legacy_heads, base_ranking,
-                                    candidate_tickets(legacy_heads), None, "auto_base_ranker"
+                                legacy_saved = (
+                                    True if "legacy_ai" in existing_model_keys else await asyncio.to_thread(
+                                        provider.save_model_race_prediction, date_key, str(venue_no), race_no,
+                                        "legacy_ai", legacy_heads, base_ranking,
+                                        candidate_tickets(legacy_heads), None, "auto_base_ranker"
+                                    )
                                 )
-                                rideside_saved = await asyncio.to_thread(
-                                    provider.save_model_race_prediction, date_key, str(venue_no), race_no,
-                                    "rideside", rideside_heads, ranking,
-                                    candidate_tickets(rideside_heads), None, "auto_boaters_adjusted_rideside"
+                                rideside_saved = (
+                                    True if "rideside" in existing_model_keys else await asyncio.to_thread(
+                                        provider.save_model_race_prediction, date_key, str(venue_no), race_no,
+                                        "rideside", rideside_heads, ranking,
+                                        candidate_tickets(rideside_heads), None, "auto_boaters_adjusted_rideside"
+                                    )
                                 )
                                 course_evidence_complete = all(
                                     getattr(boat, "entry_course_top3_rate", None) is not None
@@ -611,17 +638,25 @@ async def _auto_prediction_worker():
                                 )
                                 new_ai_saved = False
                                 if course_evidence_complete and len(experimental_ranking) == 6:
-                                    new_heads = [int(row["boat"]) for row in experimental_ranking[:2]]
-                                    new_ai_saved = await asyncio.to_thread(
-                                        provider.save_model_race_prediction, date_key, str(venue_no), race_no,
-                                        "new_ai", new_heads, experimental_ranking,
-                                        candidate_tickets(new_heads), None, "auto_course_history_shadow"
-                                    )
+                                    if "new_ai" in existing_model_keys:
+                                        new_ai_saved = True
+                                    else:
+                                        new_heads = [int(row["boat"]) for row in experimental_ranking[:2]]
+                                        new_ai_saved = await asyncio.to_thread(
+                                            provider.save_model_race_prediction, date_key, str(venue_no), race_no,
+                                            "new_ai", new_heads, experimental_ranking,
+                                            candidate_tickets(new_heads), None, "auto_course_history_shadow"
+                                        )
                                 logger.info(
-                                    "AUTO_MODEL_PREDICTIONS_SAVED date=%s venue=%s race=%s legacy=%s rideside=%s new_ai=%s course_evidence=%s",
+                                    "AUTO_MODEL_PREDICTIONS_SAVED date=%s venue=%s race=%s legacy=%s rideside=%s new_ai=%s course_evidence=%s existing_unified=%s",
                                     date_key, venue_no, race_no, legacy_saved, rideside_saved,
-                                    new_ai_saved, course_evidence_complete
+                                    new_ai_saved, course_evidence_complete, already_saved_prediction
                                 )
+                            # Do not overwrite the original unified prediction or duplicate
+                            # its virtual allocation when only backfilling independent model rows.
+                            if already_saved_prediction:
+                                await asyncio.sleep(1.5)
+                                continue
                             scenarios = estimate_race_scenarios(race.boats, ranking) if has_signal else None
                             heads = [row["boat"] for row in ranking[:2]] if has_signal else []
                             saved = await asyncio.to_thread(
