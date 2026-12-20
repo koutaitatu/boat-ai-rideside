@@ -4748,7 +4748,7 @@ async def run_prod_apify_isolated_capture_test(request: Request):
     except (ValueError, TypeError, AttributeError):
         raise HTTPException(status_code=400, detail="date・venue・race_noを指定してください。")
     today = datetime.now(ZoneInfo("Asia/Tokyo")).strftime("%Y%m%d")
-    if race_date != today or not re.fullmatch(r"\\d{8}", race_date) or venue not in range(1, 25) or race_no not in range(1, 13):
+    if race_date != today or not re.fullmatch(r"\d{8}", race_date) or venue not in range(1, 25) or race_no not in range(1, 13):
         raise HTTPException(status_code=422, detail="本日のdate、venue（1〜24）、race_no（1〜12）を指定してください。")
     existing = _prod_apify_existing_audit(race_date, venue, race_no)
     if existing and existing.get("status") == "completed":
