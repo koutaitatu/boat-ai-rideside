@@ -8845,7 +8845,7 @@ def historical_prediction_backtest_analysis(
 
 
 @app.get("/api/history/official-k/backtest")
-def official_k_history_backtest(days: int = Query(default=90, ge=1, le=183)):
+def official_k_history_backtest(days: int = Query(default=365, ge=1, le=365)):
     try:
         return provider.get_official_k_backtest(days)
     except ProviderNotConfigured as exc:
@@ -8891,7 +8891,7 @@ async def upload_official_k_archives(
 @app.post("/api/admin/history/official-k/import", status_code=202)
 async def start_official_k_history_import(
     background_tasks: BackgroundTasks,
-    days: int = Query(default=183, ge=1, le=183),
+    days: int = Query(default=365, ge=1, le=365),
     end_date: str | None = Query(default=None, pattern=r"^\d{8}$"),
     import_token: str | None = Header(default=None, alias="X-Import-Token"),
 ):
