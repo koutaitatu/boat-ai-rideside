@@ -211,9 +211,14 @@ function toggleKrestivaVenueGrid(){
  const grid=document.getElementById('krRaceVenueGrid');
  const button=document.getElementById('krRaceShowAllButton');
  if(!grid||!button)return;
- const expanded=grid.classList.toggle('is-expanded');
+ const expanded=button.getAttribute('aria-expanded')!=='true';
+ grid.classList.toggle('is-expanded',expanded);
+ Array.from(grid.children).forEach((node,index)=>{
+  node.style.setProperty('display',expanded||index<8?'':'none','important');
+ });
  button.setAttribute('aria-expanded',expanded?'true':'false');
  button.textContent=expanded?'開催場を8場に戻す　⌃':'全国24場をすべて表示　⌄';
+ button.blur();
 }
 function setKrestivaRaceFilter(filter){
  if(!['all','active','finished','favorites'].includes(filter))return;
