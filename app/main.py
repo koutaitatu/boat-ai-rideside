@@ -8345,6 +8345,7 @@ def fund_allocation_historical_backtest(
         odds_source_diagnostics = {"snapshot_used": 0, "apify_used": 0, "no_complete_source": 0, "snapshot_available_apify_not_selected": 0}
         apify_comparison = {"races": 0, "hits": 0, "stake": 0, "estimated_return": 0, "profit": 0, "torigami": 0}
         snapshot_comparison = {"races": 0, "hits": 0, "stake": 0, "estimated_return": 0, "profit": 0, "torigami": 0}
+        matched_odds_comparison_rows = []
         totals = {
             "start_date": start_date, "end_date": end_date, "budget": budget,
             "races_found": len(races), "tested": 0, "missing_odds": 0,
@@ -8471,6 +8472,16 @@ def fund_allocation_historical_backtest(
                         snapshot_comparison["hits"] += 1
                         if snapshot_return < budget:
                             snapshot_comparison["torigami"] += 1
+                    matched_odds_comparison_rows.append({
+                        "date": str(race_date), "venue": venue, "race_no": race_no,
+                        "stake": budget,
+                        "snapshot_return": snapshot_return,
+                        "apify_return": apify_return,
+                        "snapshot_hit": bool(snapshot_return),
+                        "apify_hit": bool(apify_return),
+                        "snapshot_torigami": bool(snapshot_return and snapshot_return < budget),
+                        "apify_torigami": bool(apify_return and apify_return < budget),
+                    })
             if not all(ticket in odds_map for ticket in clean_tickets):
                 # Historical Apify previews are intentionally isolated from live odds.
                 # They are stored in apify_ai_audit_runs and may be used only by this
@@ -9008,6 +9019,29 @@ def fund_allocation_historical_backtest(
                 month["testable_races"] / month["prediction_result_races"] * 100, 1
             ) if month["prediction_result_races"] else 0
         tested_dates = [str(item.get("date") or "") for item in tested_items if item.get("date")]
+        threshold_comparisons = {}
+        for target_count in (30, 50, 100):
+            cohort = matched_odds_comparison_rows[:target_count]
+            def _matched_source_summary(source_key):
+                stake_total = sum(int(row["stake"]) for row in cohort)
+                return_total = sum(int(row[source_key + "_return"]) for row in cohort)
+                hit_total = sum(bool(row[source_key + "_hit"]) for row in cohort)
+                torigami_total = sum(bool(row[source_key + "_torigami"]) for row in cohort)
+                return {
+                    "races": len(cohort), "target_races": target_count,
+                    "target_reached": len(cohort) >= target_count,
+                    "hits": hit_total, "torigami": torigami_total,
+                    "torigami_rate": round(torigami_total / hit_total * 100, 2) if hit_total else 0,
+                    "stake": stake_total, "estimated_return": return_total,
+                    "profit": return_total - stake_total,
+                    "roi": round(return_total / stake_total * 100, 2) if stake_total else 0,
+                }
+            threshold_comparisons[str(target_count)] = {
+                "snapshot": _matched_source_summary("snapshot"),
+                "apify": _matched_source_summary("apify"),
+            }
+        totals["matched_odds_threshold_comparison"] = threshold_comparisons
+        totals["matched_odds_comparison_note"] = "時系列順の同一レース・同一買い目・同一予算で、通常オッズとApifyの両方に買い目全点のデータがあるレースのみを対象。30/50/100R未満は未到達として明示。推定払戻による参考値。"
         totals["apify_diagnostics"] = apify_diagnostics
         totals["odds_source_diagnostics"] = odds_source_diagnostics
         totals["apify_comparison"] = apify_comparison
