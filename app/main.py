@@ -598,15 +598,15 @@ async def _auto_prediction_worker():
                                 continue
                             raw_race["race_date"] = date_key
                             race = Race.model_validate(raw_race)
-                            # The live bundle warms official profiles in the background for speed.
-                            # The all-race worker waits for those official course metrics before
-                            # deciding whether the independent new-AI model can be saved.
-                            await _ensure_official_course_history(race)
                             preview = bundle.get("preview") or {}
                             if not preview.get("available"):
                                 auto_prediction_status["waiting_preview"] += 1
                                 venue_progress["waiting_preview"] += 1
                                 continue
+                            # The live bundle warms official profiles in the background for speed.
+                            # The all-race worker waits for those official course metrics before
+                            # deciding whether the independent new-AI model can be saved.
+                            await _ensure_official_course_history(race)
                             base_ranking = rank_boats(race.boats)
                             _, escape_event = await asyncio.to_thread(_boaters_escape_snapshot_for_race, race)
                             ranking, _ = _apply_boaters_escape_adjustment(base_ranking, escape_event)
