@@ -4676,10 +4676,10 @@ body #krestivaRaceHub{margin-bottom:14px!important}
     <div class="kr-race-next-guide" id="krSelectedRaceQuickNav">
 <strong id="krSelectedRaceQuickNavTitle">レースメニュー</strong>
 <div class="kr-race-next-steps">
-<button type="button" onclick="selectRaceAndLoad(Number(document.getElementById('race').value||1),'boats')"><span>1</span>出走表</button>
-<button type="button" onclick="selectRaceAndLoad(Number(document.getElementById('race').value||1),'preview')"><span>2</span>直前情報</button>
-<button type="button" onclick="selectRaceAndLoad(Number(document.getElementById('race').value||1),'ai')"><span>3</span>AI予想</button>
-<button type="button" onclick="selectRaceAndLoad(Number(document.getElementById('race').value||1),'odds')"><span>4</span>オッズ</button>
+<button type="button" onclick="selectRaceAndLoad(Number(document.getElementById('race').value||1),'boats')"><span class="kr-step-number">1</span><span class="kr-step-label">出走表</span></button>
+<button type="button" onclick="selectRaceAndLoad(Number(document.getElementById('race').value||1),'preview')"><span class="kr-step-number">2</span><span class="kr-step-label">直前情報</span></button>
+<button type="button" onclick="selectRaceAndLoad(Number(document.getElementById('race').value||1),'ai')"><span class="kr-step-number">3</span><span class="kr-step-label">AI予想</span></button>
+<button type="button" onclick="selectRaceAndLoad(Number(document.getElementById('race').value||1),'odds')"><span class="kr-step-number">4</span><span class="kr-step-label">オッズ</span></button>
 </div>
 </div>
     <div class="kr-race-table-wrap"><table class="kr-race-table"><thead><tr><th>R</th><th>締切</th><th>AI評価</th><th>注目度</th><th>状況</th><th>オッズ判定</th></tr></thead><tbody id="krRaceDetailRows"><tr><td colspan="6">競艇場を選択するとレース一覧を表示します。</td></tr></tbody></table></div>
@@ -5538,7 +5538,7 @@ function toggleCourseShadowScreenshotMode(){
   }catch(error){console.error('URL handoff bootstrap failed',error);}
 })();
 </script>
-<script src="/static/app-core.js?v=20261220-head-consensus-visual-v2"></script><script>
+<script src="/static/app-core.js?v=20261220-race-menu-alignment-v2"></script><script>
 (function(){
  let completedKey='';
  let activeKey='';
@@ -8416,6 +8416,14 @@ window.auditOfficialKFiles = async function(){
  finally{if(button){button.disabled=false;button.textContent='選択した公式Kファイルを読み取り専用で照合';}}
 };
 </script>
+
+<style id="krestiva-race-menu-alignment-v2">
+#krSelectedRaceQuickNav .kr-race-next-steps{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:9px!important}
+#krSelectedRaceQuickNav .kr-race-next-steps>button{box-sizing:border-box!important;width:100%!important;min-width:0!important;min-height:64px!important;padding:10px 12px!important;display:grid!important;grid-template-columns:30px minmax(0,1fr)!important;align-items:center!important;justify-content:stretch!important;column-gap:10px!important;text-align:center!important;white-space:normal!important;line-height:1.25!important;font-size:15px!important;font-weight:850!important}
+#krSelectedRaceQuickNav .kr-race-next-steps>button .kr-step-number{grid-column:1!important;grid-row:1!important;display:flex!important;align-items:center!important;justify-content:center!important;width:28px!important;height:28px!important;margin:0!important;padding:0!important;border-radius:50%!important;background:#078de0!important;color:#fff!important;font-size:14px!important;line-height:1!important;font-weight:900!important}
+#krSelectedRaceQuickNav .kr-race-next-steps>button .kr-step-label{grid-column:2!important;grid-row:1!important;display:block!important;min-width:0!important;margin:0!important;padding:0!important;text-align:center!important;white-space:nowrap!important;line-height:1.25!important}
+@media(max-width:360px){#krSelectedRaceQuickNav .kr-race-next-steps>button{grid-template-columns:26px minmax(0,1fr)!important;column-gap:6px!important;padding:9px 7px!important;font-size:13px!important}#krSelectedRaceQuickNav .kr-race-next-steps>button .kr-step-number{width:25px!important;height:25px!important}}
+</style>
 </body><style id="ai-nightly-contrast-v4">
 /* Force readable labels/values against inherited muted dashboard styles. */
 #aiNightlyCompare .ai-night-kpis>div,
