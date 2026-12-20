@@ -2326,7 +2326,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
 
     def save_model_race_prediction(self, race_date, venue_code, race_no, model_key, heads, ranking, tickets, combined_odds=None, source_label=""):
         """Persist one independently generated model forecast for fair same-race comparison."""
-        if not self._db_available or model_key not in ("new_ai", "legacy_ai", "rideside"):
+        if not self._db_available or model_key not in ("new_ai", "new_ai_v2", "legacy_ai", "rideside", "krestiva_character"):
             return False
         if not re.fullmatch(r"\d{8}", str(race_date)) or not str(venue_code).isdigit() or int(race_no) not in range(1, 13):
             return False
@@ -2380,7 +2380,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     + saved_where,
                     tuple(params)
                 ).fetchall()
-                saved_counts = {"new_ai": 0, "legacy_ai": 0, "rideside": 0}
+                saved_counts = {"new_ai": 0, "new_ai_v2": 0, "legacy_ai": 0, "rideside": 0, "krestiva_character": 0}
                 excluded_unverified_new_ai = 0
                 for saved_key, saved_ranking_raw in saved_rows:
                     if saved_key not in saved_counts:
@@ -2393,7 +2393,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                                 and all(
                                     isinstance(item, dict)
                                     and isinstance(item.get("experimental_course_evidence"), dict)
-                                    and item["experimental_course_evidence"].get("source") == "boatrace_official_racer_course_page"
+                                    and item["experimental_course_evidence"].get("source") in ("independent_new_ai_features", "boatrace_official_racer_course_page")
                                     and item["experimental_course_evidence"].get("verified_identity") is True
                                     and item["experimental_course_evidence"].get("racer_number")
                                     and item["experimental_course_evidence"].get("entry_course") in range(1, 7)
@@ -2420,15 +2420,15 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 by_model = {k: {"saved":saved_counts.get(k,0),"evaluated":0,"pending":saved_counts.get(k,0),
                                 "head_hits":0,"candidate_hits":0,"ticket_hits":0,
                                 "payout":None,"stake":None,"roi":None}
-                            for k in ("new_ai","legacy_ai","rideside")}
-                by_model["new_ai"]["excluded_unverified"] = excluded_unverified_new_ai
-                by_model["new_ai"]["exclusion_reason"] = "6艇すべての公式選手別コース履歴（登録番号・進入コース・3指標）が確認できないため"
+                            for k in ("new_ai_v2","legacy_ai","rideside","krestiva_character")}
+                by_model["new_ai_v2"]["excluded_unverified"] = 0
+                by_model["new_ai_v2"]["exclusion_reason"] = "独立スコア版の予想のみを集計します。"
                 races = {}
                 for row in rows:
                     date,venue,rno,key,heads_raw,ranking_raw,tickets_raw,odds,result_raw,saved_at = row
                     if key not in by_model:
                         continue
-                    if key == "new_ai":
+                    if key == "new_ai_v2":
                         try:
                             saved_ranking = json.loads(ranking_raw or "[]")
                             verified = (
@@ -2481,7 +2481,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     stat["head_hit_rate"]=round(stat["head_hits"]/n*100,1) if n else None
                     stat["head_candidate_hit_rate"]=round(stat["candidate_hits"]/n*100,1) if n else None
                     stat["ticket_hit_rate"]=round(stat["ticket_hits"]/n*100,1) if n else None
-                same=sum(1 for models in races.values() if {"new_ai","legacy_ai","rideside"}.issubset(models))
+                same=sum(1 for models in races.values() if {"new_ai_v2","legacy_ai","rideside","krestiva_character"}.issubset(models))
                 return {"available":True,"models":by_model,"same_race_count":same,
                         "evaluated_count":len(races),"date":race_date,
                         "note":"保存済み件数と結果照合済み件数を分離。的中率は有効な確定結果だけを分母にし、購入金額・払戻が紐付かない回収率は算出しません。"}
