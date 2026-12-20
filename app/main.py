@@ -6637,12 +6637,25 @@ async def _run_new_ai_bulk_job(job_id: str, race_date: str, targets: list):
     async def process_one(venue, race_no):
         async with race_limit:
             job["current"] = {"venue_code": venue, "race_no": race_no}
+            logger.info("NEW_AI_BULK_RACE_START job=%s date=%s venue=%s race=%s",
+                        job_id, race_date, venue, race_no)
             try:
-                result = await generate_new_ai_model_race_prediction(race_date, venue, race_no)
+                # A single missing/slow official profile must never block the whole batch.
+                result = await asyncio.wait_for(
+                    generate_new_ai_model_race_prediction(race_date, venue, race_no),
+                    timeout=75
+                )
                 if result.get("saved") and not result.get("already_saved"):
                     job["saved"] += 1
                 else:
                     job["already_saved"] += 1
+            except asyncio.TimeoutError:
+                job["failed"] += 1
+                reason = "1レースの生成が75秒を超えたためタイムアウトしました"
+                if len(job["errors"]) < 20:
+                    job["errors"].append({"venue_code": venue, "race_no": race_no, "reason": reason})
+                logger.warning("NEW_AI_BULK_RACE_TIMEOUT job=%s venue=%s race=%s",
+                               job_id, venue, race_no)
             except HTTPException as exc:
                 detail = str(exc.detail or "")
                 if exc.status_code == 409:
@@ -6652,14 +6665,19 @@ async def _run_new_ai_bulk_job(job_id: str, race_date: str, targets: list):
                         job["skip_reasons"].append({"venue_code": venue, "race_no": race_no, "reason": detail})
                 else:
                     job["failed"] += 1
-                    if len(job["errors"]) < 12:
+                    if len(job["errors"]) < 20:
                         job["errors"].append({"venue_code": venue, "race_no": race_no, "reason": detail})
             except Exception as exc:
                 job["failed"] += 1
-                if len(job["errors"]) < 12:
+                if len(job["errors"]) < 20:
                     job["errors"].append({"venue_code": venue, "race_no": race_no, "reason": type(exc).__name__})
+                logger.exception("NEW_AI_BULK_RACE_FAILED job=%s venue=%s race=%s",
+                                 job_id, venue, race_no)
             finally:
                 job["processed"] += 1
+                logger.info("NEW_AI_BULK_RACE_DONE job=%s venue=%s race=%s processed=%s/%s saved=%s skipped=%s failed=%s",
+                            job_id, venue, race_no, job["processed"], job["total"],
+                            job["saved"], job["skipped"], job["failed"])
 
     await asyncio.gather(*(process_one(venue, race_no) for venue, race_no in targets))
     job["current"] = None
