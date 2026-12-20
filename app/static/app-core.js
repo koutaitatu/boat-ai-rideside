@@ -4614,25 +4614,29 @@ function renderAnalysis(data){
  const heads=Array.isArray(data.heads)?data.heads:[];
  const priced=normalizeTicketRows(data.priced_candidates);
  const candidates=normalizeTicketRows(data.rideside_candidates);
- heads.forEach((h,headIndex)=>{
+ const hasIndependentRideSide=Array.isArray(data.rideside_independent_candidates)&&data.rideside_independent_candidates.length>0;
+ const rideDisplayCandidates=hasIndependentRideSide?normalizeTicketRows(data.rideside_independent_candidates):candidates;
+ const rideDisplayHeads=[...new Set(rideDisplayCandidates.map(x=>ticketText(x).split('-')[0]).filter(x=>/^[1-6]$/.test(x)).map(Number))].sort((a,b)=>a-b);
+ const displayHeads=hasIndependentRideSide?rideDisplayHeads:heads;
+ displayHeads.forEach((h,headIndex)=>{
   const axis=data.axis_by_head?.[String(h)]||[];
-  const items=priced.filter(x=>ticketText(x).startsWith(h+'-'));
-  const possible=candidates.filter(x=>ticketText(x).startsWith(h+'-'));
-  const source=items.length?items:possible;
+  const possible=rideDisplayCandidates.filter(x=>ticketText(x).startsWith(h+'-'));
+  const items=possible.filter(x=>x&&typeof x==='object'&&(x.odds??x.odd??x.price)!=null);
+  const source=possible;
   const section=document.createElement('details');section.className='result-section result-head-group';
   if(headIndex===0)section.open=true;
   const title=document.createElement('summary');
-  title.innerHTML='<span class="result-head-title">'+h+'号艇頭 <small>右隣軸 '+escHtml(axis.join('・')||'—')+'号艇</small></span><span class="result-head-count">'+source.length+'点 <small>オッズ '+items.length+'/'+possible.length+'</small></span>';
+  const subtitle=hasIndependentRideSide?'独立スコア選定':'右隣軸 '+escHtml(axis.join('・')||'—')+'号艇';
+  title.innerHTML='<span class="result-head-title">'+h+'号艇頭 <small>'+subtitle+'</small></span><span class="result-head-count">'+source.length+'点 <small>オッズ '+items.length+'/'+possible.length+'</small></span>';
   section.append(title);
-  const methodNote=document.createElement('p');methodNote.className='muted result-head-note';methodNote.textContent='RIDE SIDE方式：右隣2艇を軸にした買い目。';section.append(methodNote);
+  const methodNote=document.createElement('p');methodNote.className='muted result-head-note';methodNote.textContent=hasIndependentRideSide?'RIDE SIDE独立v1：6艇すべての評価スコアから選んだ買い目です。オッズ未取得分は推測せず「—」で表示します。':'RIDE SIDE方式：右隣2艇を軸にした買い目。';section.append(methodNote);
   if(!source.length){const p=document.createElement('p');p.className='muted';p.textContent='この頭の買い目データがありません。';section.append(p)}
   else {const list=document.createElement('div');list.className='ticket-list';source.forEach(item=>{const ticket=ticketText(item)||'買い目';const odd=typeof item==='object'?(item.odds??item.odd??item.price):null;const div=document.createElement('button');div.type='button';div.className='ticket-item rideside-ticket-select'+(selectedRideSideTickets.has(ticket)?' selected':'');div.setAttribute('aria-pressed',selectedRideSideTickets.has(ticket)?'true':'false');div.innerHTML='<strong>'+escHtml(ticket)+'</strong><span>'+(odd==null?'—':escHtml(odd)+'倍')+'</span>';div.addEventListener('click',()=>{if(selectedRideSideTickets.has(ticket))selectedRideSideTickets.delete(ticket);else selectedRideSideTickets.add(ticket);div.classList.toggle('selected',selectedRideSideTickets.has(ticket));div.setAttribute('aria-pressed',selectedRideSideTickets.has(ticket)?'true':'false');updateRideSideSelectionUI()});list.append(div)});section.append(list)}
   root.append(section);
  });
- const ridesideBulkRows=[...new Map(heads.flatMap(h=>{
-   const items=priced.filter(x=>ticketText(x).startsWith(h+'-'));
-   const possible=candidates.filter(x=>ticketText(x).startsWith(h+'-'));
-   return (items.length?items:possible).map(item=>[ticketText(item),{ticket:ticketText(item)}]);
+ const ridesideBulkRows=[...new Map(displayHeads.flatMap(h=>{
+   const possible=rideDisplayCandidates.filter(x=>ticketText(x).startsWith(h+'-'));
+   return possible.map(item=>[ticketText(item),{ticket:ticketText(item)}]);
  }).filter(([ticket])=>/^([1-6])-([1-6])-([1-6])$/.test(ticket))).values()];
  const ridesideBulkPanel=document.createElement('section');ridesideBulkPanel.className='head-evidence';
  const ridesideBulkTitle=document.createElement('h3');ridesideBulkTitle.textContent='RIDE SIDEまとめて資金配分';ridesideBulkPanel.append(ridesideBulkTitle);
