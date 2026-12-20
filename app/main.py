@@ -8289,7 +8289,7 @@ def fund_allocation_historical_backtest(
             # Batch-load all candidate odds in two range queries instead of opening
             # a new DB connection for every race (N+1 query/connection pattern).
             snapshot_rows = db.execute("""
-                SELECT race_date, venue_code, race_no, captured_at, odds_phase, payload_json
+                SELECT race_date, venue_code, race_no, captured_at, odds_phase, source, payload_json
                 FROM race_odds_snapshot_history
                 WHERE race_date>=? AND race_date<=?
                 ORDER BY race_date, venue_code, race_no,
@@ -8306,7 +8306,7 @@ def fund_allocation_historical_backtest(
         for snap in snapshot_rows:
             key = (str(snap["race_date"]), str(snap["venue_code"]).zfill(2), int(snap["race_no"]))
             snapshot_by_race.setdefault(key, []).append(
-                (snap["captured_at"], snap["odds_phase"], snap["payload_json"])
+                (snap["captured_at"], snap["odds_phase"], snap["source"], snap["payload_json"])
             )
         apify_by_race = {
             (str(item["race_date"]), str(item["venue_code"]).zfill(2), int(item["race_no"])):
@@ -8383,7 +8383,7 @@ def fund_allocation_historical_backtest(
             selected_capture = None
             # Use one actual capture only; never combine odds from different timestamps.
             for snap in snapshots:
-                payload = json.loads(snap[2] or "{}")
+                payload = json.loads(snap[3] or "{}")
                 candidate = payload.get("odds") or payload.get("live_odds") or {}
                 candidate_map = {}
                 if isinstance(candidate, dict):
@@ -8396,7 +8396,7 @@ def fund_allocation_historical_backtest(
                             candidate_map[str(ticket)] = value
                 if all(ticket in candidate_map for ticket in clean_tickets):
                     odds_map = candidate_map
-                    selected_capture = {"captured_at": snap[0], "phase": snap[1]}
+                    selected_capture = {"captured_at": snap[0], "phase": snap[1], "source": snap[2]}
                     break
             if not all(ticket in odds_map for ticket in clean_tickets):
                 # Historical Apify previews are intentionally isolated from live odds.
@@ -8418,7 +8418,7 @@ def fund_allocation_historical_backtest(
                                     verified[str(ticket)] = odd
                             if len(verified) == 120:
                                 odds_map = verified
-                                selected_capture = {"captured_at": apify_row[2], "phase": "apify_historical_preview"}
+                                selected_capture = {"captured_at": apify_row[2], "phase": "apify_historical_preview", "source": "Apify（過去取得データ）"}
                 except (sqlite3.Error, ValueError, TypeError):
                     logger.exception("FUND_BACKTEST_APIFY_CACHE_READ_FAILED date=%s venue=%s race=%s",
                                      race_date, venue, race_no)
@@ -8793,6 +8793,8 @@ def fund_allocation_historical_backtest(
                 "break_even_return": be_return if be_feasible else None,
                 "break_even_profit": be_return-be_cost if be_feasible else None,
                 "minimum_payout": be_floor, "break_even_feasible": be_feasible,
+                "break_even_tickets": [{"ticket": ticket, "odds": odds_map[ticket], "stake": best[ticket], "gross_return": int(round(best[ticket] * odds_map[ticket]))} for ticket in clean_tickets],
+                "flat_tickets": [{"ticket": ticket, "odds": odds_map[ticket], "stake": flat_stakes.get(ticket, 0), "gross_return": int(round(flat_stakes.get(ticket, 0) * odds_map[ticket]))} for ticket in clean_tickets],
             })
         for key in ("flat", "break_even"):
             bucket = totals[key]
