@@ -5685,11 +5685,10 @@ document.addEventListener('click',function(event){
   }
   const url='https://boaters-boatrace.com/race/'+venueSlugs[venue]+'/'+date+'/'+race+'R/odds';
   try{localStorage.setItem('krestivaBoatersReturnState',JSON.stringify({tab:'odds',date,venue,race,savedAt:Date.now()}));}catch(_){}
-  // Open synchronously in the user's tap handler. If Safari blocks a new tab,
-  // navigate the current tab instead of leaving the button apparently unresponsive.
+  // Keep KRESTIVA AI alive: BOATERS must open in a separate tab for Userscript updates.
   const opened=window.open(url,'_blank');
   if(opened){try{opened.opener=null;}catch(_){};return;}
-  window.location.assign(url);
+  if(status)status.textContent='別タブを開けませんでした。Safariのポップアップ設定でこのサイトを許可して、もう一度押してください。';
  };
 })();
 </script>
@@ -5710,7 +5709,10 @@ document.addEventListener('click',function(event){
   }
   const url='https://boaters-boatrace.com/race/'+slugs[venue]+'/'+date+'/'+race+'R/odds';
   try{localStorage.setItem('krestivaBoatersReturnState',JSON.stringify({tab:'odds',date,venue,race,savedAt:Date.now()}));}catch(_){}
-  window.location.href=url;
+  // Separate tab is required so KRESTIVA AI remains open to receive Userscript odds.
+  const opened=window.open(url,'_blank');
+  if(opened){try{opened.opener=null;}catch(_){};return;}
+  if(status)status.textContent='別タブを開けませんでした。Safariのポップアップ設定でこのサイトを許可して、もう一度押してください。';
  }
  document.addEventListener('click',go,true);
 })();
