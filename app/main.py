@@ -4729,6 +4729,65 @@ async def _prod_apify_isolated_capture_worker():
         await asyncio.sleep(30)
 
 
+@app.post("/api/odds/apify-production-capture/test")
+async def run_prod_apify_isolated_capture_test(request: Request):
+    """Manually test exactly one today's race; save only to the isolated Apify audit table."""
+    trigger_secret = os.getenv("APIFY_IMPORT_TRIGGER_TOKEN", "").strip()
+    supplied_secret = request.headers.get("x-apify-import-token", "")
+    if not trigger_secret or not secrets.compare_digest(supplied_secret, trigger_secret):
+        raise HTTPException(status_code=403, detail="Apify取込用トークンが未設定、または一致しません。")
+    if not os.getenv("APIFY_API_TOKEN", "").strip():
+        raise HTTPException(status_code=503, detail="APIFY_API_TOKENが未設定です。")
+    if not getattr(provider, "_db_available", False):
+        raise HTTPException(status_code=503, detail="永続DBが利用できません。")
+    try:
+        body = await request.json()
+        race_date = str(body.get("date") or datetime.now(ZoneInfo("Asia/Tokyo")).strftime("%Y%m%d")).replace("-", "")
+        venue = int(body.get("venue"))
+        race_no = int(body.get("race_no"))
+    except (ValueError, TypeError, AttributeError):
+        raise HTTPException(status_code=400, detail="date・venue・race_noを指定してください。")
+    today = datetime.now(ZoneInfo("Asia/Tokyo")).strftime("%Y%m%d")
+    if race_date != today or not re.fullmatch(r"\\d{8}", race_date) or venue not in range(1, 25) or race_no not in range(1, 13):
+        raise HTTPException(status_code=422, detail="本日のdate、venue（1〜24）、race_no（1〜12）を指定してください。")
+    existing = _prod_apify_existing_audit(race_date, venue, race_no)
+    if existing and existing.get("status") == "completed":
+        payload = existing.get("payload") or {}
+        odds = payload.get("odds") if isinstance(payload, dict) else None
+        if isinstance(odds, dict) and len(odds) == 120:
+            raise HTTPException(status_code=409, detail="このレースはApify監査データ取得済みです。重複課金を避けるため停止しました。")
+    try:
+        result = await _execute_scheduled_apify_ai_audit(race_date, venue, race_no)
+        odds = result.get("odds") or {}
+        if not isinstance(odds, dict) or len(odds) != 120:
+            raise RuntimeError(f"3連単オッズ不足: {len(odds) if isinstance(odds, dict) else 0}/120点")
+        result.update({
+            "source": "Apify Japan Boat Racing Data",
+            "capture_mode": "manual_single_race_test",
+            "preview_only": True,
+            "saved_to_live_odds": False,
+            "note": "手動1レース検証。Apify専用監査テーブルのみ保存し、BOATERS・通常オッズ・購入関連データは変更しません。",
+        })
+        _save_apify_audit_run(race_date, venue, race_no, "completed", result)
+        return {"accepted": True, "saved": True, "live_odds_changed": False,
+                "date": race_date, "venue": venue, "race_no": race_no,
+                "priced_ticket_count": len(odds), "expected_odds_count": 120,
+                "result": result}
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logger.exception("PROD_APIFY_SINGLE_RACE_TEST_FAILED")
+        try:
+            _save_apify_audit_run(race_date, venue, race_no, "failed", {
+                "date": race_date, "venue": venue, "race_no": race_no,
+                "error": f"{type(exc).__name__}: {str(exc)[:300]}",
+                "preview_only": True, "saved_to_live_odds": False,
+            })
+        except Exception:
+            logger.exception("PROD_APIFY_SINGLE_RACE_FAILURE_AUDIT_SAVE_FAILED")
+        raise HTTPException(status_code=502, detail=f"Apify1レース検証失敗: {type(exc).__name__}") from exc
+
+
 @app.get("/api/odds/apify-production-capture/status")
 def get_prod_apify_isolated_capture_status():
     return dict(_PROD_APIFY_CAPTURE_STATUS)
