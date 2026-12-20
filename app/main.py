@@ -6820,6 +6820,53 @@ async def start_new_ai_bulk_generation(race_date: str, background_tasks: Backgro
     background_tasks.add_task(_run_new_ai_bulk_job, job_id, race_date, targets)
     return {"started": True, "job_id": job_id, "total": len(targets)}
 
+@app.post("/api/verification/model-race/generate-one-missing/{race_date}")
+async def start_new_ai_single_generation_test(race_date: str, background_tasks: BackgroundTasks):
+    """Generate at most one missing new-AI race for a controlled staging test."""
+    if not re.fullmatch(r"\\d{8}", str(race_date or "")):
+        raise HTTPException(status_code=422, detail="日付はYYYYMMDD形式で指定してください。")
+    try:
+        datetime.strptime(race_date, "%Y%m%d")
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail="実在する日付を指定してください。") from exc
+    if not getattr(provider, "_db_available", False):
+        raise HTTPException(status_code=503, detail="データベースを利用できません。")
+    for existing in _NEW_AI_BULK_JOBS.values():
+        if existing.get("race_date") == race_date and existing.get("status") == "running":
+            raise HTTPException(status_code=409, detail="同じ日付の生成処理が実行中です。先に進捗を確認してください。")
+    try:
+        with provider._db_connect() as db:
+            row = db.execute(
+                """SELECT p.venue_code,p.race_no
+                   FROM race_predictions p
+                   LEFT JOIN model_race_predictions m
+                     ON m.race_date=p.race_date AND m.venue_code=p.venue_code
+                    AND m.race_no=p.race_no AND m.model_key='new_ai'
+                   WHERE p.race_date=? AND m.model_key IS NULL
+                   ORDER BY CAST(p.venue_code AS INTEGER),p.race_no LIMIT 1""",
+                (race_date,)
+            ).fetchone()
+    except Exception as exc:
+        logger.exception("NEW_AI_SINGLE_TEST_TARGET_FAILED")
+        raise HTTPException(status_code=503, detail="テスト対象の確認に失敗しました：" + type(exc).__name__)
+    if not row:
+        return {"started": False, "already_complete": True, "total": 0}
+    targets = [(str(row[0]), int(row[1]))]
+    job_id = secrets.token_urlsafe(12)
+    job = {
+        "job_id": job_id, "race_date": race_date, "status": "queued",
+        "total": 1, "processed": 0, "saved": 0, "already_saved": 0,
+        "skipped": 0, "failed": 0, "current": None, "targets": targets,
+        "skip_reasons": [], "skip_reason_counts": {}, "errors": [],
+        "started_at": None, "finished_at": None
+    }
+    _NEW_AI_BULK_JOBS[job_id] = job
+    _persist_new_ai_bulk_job(job)
+    background_tasks.add_task(_run_new_ai_bulk_job, job_id, race_date, targets)
+    logger.info("NEW_AI_SINGLE_TEST_STARTED job=%s date=%s venue=%s race=%s",
+                job_id, race_date, targets[0][0], targets[0][1])
+    return {"started": True, "job_id": job_id, "total": 1, "target": {"venue_code": targets[0][0], "race_no": targets[0][1]}}
+
 @app.get("/api/verification/model-race/waiting-status")
 def get_new_ai_waiting_status():
     return dict(_NEW_AI_WAITING_STATUS)
