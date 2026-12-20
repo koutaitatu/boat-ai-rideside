@@ -2331,8 +2331,18 @@ function renderPreview(preview,boats){
   const anyReady=exhibitionCount>0||stCount>0||courseCount>0;
   status.textContent=(allReady?"直前情報 6艇分取得済み":anyReady?"直前情報 一部取得・不足あり":"直前情報は未公開または未取得")+
     "｜展示 "+exhibitionCount+"/6｜ST "+stCount+"/6｜進入 "+courseCount+"/6｜確認 "+capturedAt;
-  const metric=(label,value,unit="")=>'<div class="preview-metric"><small>'+label+'</small><strong>'+(value===null||value===undefined||value===""?"—":String(value)+unit)+'</strong></div>';
-  weather.innerHTML='<div class="preview-weather">'+metric("風速",preview.wind_speed," m/s")+metric("風向",preview.wind_direction||"—")+metric("天候",preview.weather||"—")+metric("気温",preview.air_temperature,"℃")+metric("波高",preview.wave_height," cm")+metric("水温",preview.water_temperature,"℃")+'</div>';
+  const metric=(label,value,unit="",icon="",extraClass="")=>'<div class="preview-metric '+extraClass+'"><small>'+label+'</small><span class="preview-weather-icon" aria-hidden="true">'+icon+'</span><strong>'+(value===null||value===undefined||value===""?"未取得":String(value)+unit)+'</strong></div>';
+  const windSpeed=preview.wind_speed===null||preview.wind_speed===undefined||preview.wind_speed===""?null:Number(preview.wind_speed);
+  const windLevel=windSpeed===null||!Number.isFinite(windSpeed)?"":windSpeed>=8?"wind-strong":windSpeed>=5?"wind-caution":"";
+  const windIcon=windLevel==="wind-strong"?"🌬️⚠️":windLevel==="wind-caution"?"💨":"🍃";
+  const directionText=String(preview.wind_direction||"").trim();
+  const directionAngles={"北":0,"北北東":22.5,"北東":45,"東北東":67.5,"東":90,"東南東":112.5,"南東":135,"南南東":157.5,"南":180,"南南西":202.5,"南西":225,"西南西":247.5,"西":270,"西北西":292.5,"北西":315,"北北西":337.5};
+  const directionAngle=directionAngles[directionText];
+  const directionIcon=directionAngle===undefined?"🧭":'<span class="preview-wind-arrow" style="transform:rotate('+directionAngle+'deg)">↑</span>';
+  const weatherText=String(preview.weather||"").trim();
+  const weatherIcon=/雷|雷雨|thunder/i.test(weatherText)?"⛈️":/雪|snow/i.test(weatherText)?"❄️":/雨|rain/i.test(weatherText)?"🌧️":/晴|sun|快晴/i.test(weatherText)?"☀️":/曇|くもり|cloud/i.test(weatherText)?"☁️":"🌤️";
+  if(!document.getElementById("krestiva-weather-icons-v1")){const style=document.createElement("style");style.id="krestiva-weather-icons-v1";style.textContent=".preview-weather-icon{display:block;font-size:25px;line-height:1.2;margin:3px 0 2px}.preview-wind-arrow{display:inline-block;font-size:31px;line-height:1;color:#38bdf8;transform-origin:50% 50%}.preview-metric.wind-caution{border-color:#eab308!important;background:#422f12!important}.preview-metric.wind-caution strong{color:#fde68a!important}.preview-metric.wind-strong{border-color:#ef4444!important;background:#451b25!important;box-shadow:0 0 0 1px #ef444455}.preview-metric.wind-strong strong{color:#fecaca!important}.preview-metric.wind-strong .preview-weather-icon{filter:drop-shadow(0 0 3px #ef4444)}";document.head.append(style);}
+  weather.innerHTML='<div class="preview-weather">'+metric("風速",windSpeed,windSpeed===null?"":" m/s",windIcon,windLevel)+metric("風向（吹いてくる方向）",directionText||null,"",directionIcon)+metric("天候",weatherText||null,"",weatherIcon)+metric("気温",preview.air_temperature,"℃","🌡️")+metric("波高",preview.wave_height," cm","🌊")+metric("水温",preview.water_temperature,"℃","💧")+'</div>';
   // BOATERS-style highlight: fastest exhibition time is pink, second-fastest is yellow.
   // Rank only published numeric values; missing values never participate in ranking.
   const validExhibitionTimes=boats
