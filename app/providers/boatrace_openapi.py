@@ -1804,6 +1804,17 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             self._official_k_import_status = {"running": True, "processed": 0, "total": int(days), "last_date": None, "error": None, "fallback_days": 0, "fallback_rows": 0, "blocked_days": 0}
             self.save_official_k_import_job(int(days), end.strftime("%Y%m%d"), retry_missing, "running")
             try:
+                # Read all per-day archive states in one indexed range query.
+                # This avoids opening a DB connection and issuing a SELECT for
+                # every calendar day during a long 365-day import.
+                with self._db_connect() as db:
+                    existing_files = {
+                        str(row[0]): (str(row[1]), row[2])
+                        for row in db.execute(
+                            "SELECT file_date, status, collected_at FROM official_k_files WHERE file_date BETWEEN ? AND ?",
+                            (start.strftime("%Y%m%d"), end.strftime("%Y%m%d"))
+                        ).fetchall()
+                    }
                 async with httpx.AsyncClient(timeout=25.0, follow_redirects=True) as client:
                     async def get_with_retry(url, headers=None, attempts=3):
                         last_error = None
@@ -1820,8 +1831,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                         file_day = start + timedelta(days=offset)
                         day_text = file_day.strftime("%Y%m%d")
                         now_text = datetime.now(ZoneInfo("Asia/Tokyo")).isoformat(timespec="seconds")
-                        with self._db_connect() as db:
-                            old = db.execute("SELECT status, collected_at FROM official_k_files WHERE file_date=?", (day_text,)).fetchone()
+                        old = existing_files.get(day_text)
                         if old and (old[0] == "complete" or (old[0] == "not_found" and not retry_missing)):
                             self._official_k_import_status.update({"processed": offset + 1, "last_date": day_text})
                             continue
