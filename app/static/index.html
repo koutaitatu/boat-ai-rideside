@@ -5452,7 +5452,7 @@ function toggleCourseShadowScreenshotMode(){
   }catch(error){console.error('URL handoff bootstrap failed',error);}
 })();
 </script>
-<script src="/static/app-core.js?v=105-layout1"></script><script>
+<script src="/static/app-core.js?v=105-layout1-windlabel1"></script><script>
 (function(){
  let completedKey='';
  let activeKey='';
@@ -8090,6 +8090,11 @@ body .wrap #previewSection .preview-evaluation-card .preview-note{color:#d2e1f1!
  #oddsBoard .odds-board-label,#oddsBoard .odds-board-row{grid-template-columns:28px minmax(0,1fr) 58px 70px!important;gap:4px!important;padding-left:5px!important;padding-right:5px!important}
  #oddsBoard .odds-add{width:70px!important;min-width:70px!important;max-width:70px!important;font-size:11px!important}
 }
+</style>
+<style id="krestiva-preview-rank-contrast-v1">
+/* Preserve dark readable digits on the fastest and second-fastest badges. */
+#previewSection .preview-evaluation-card .preview-table .preview-rank-time-best{color:#54251b!important;background:#f4b6a5!important}
+#previewSection .preview-evaluation-card .preview-table .preview-rank-time-second{color:#594400!important;background:#ffe58a!important}
 </style>
 </body><style id="ai-nightly-contrast-v4">
 /* Force readable labels/values against inherited muted dashboard styles. */
