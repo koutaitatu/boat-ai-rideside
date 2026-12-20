@@ -2124,9 +2124,11 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                                    ORDER BY CASE WHEN k.start_timing ~ '^[0-9]+([.][0-9]*)$|^[0-9]+$' THEN CAST(k.start_timing AS REAL) END NULLS LAST, k.boat_no) AS st_order
                         FROM official_k_results k JOIN prior_races r USING (race_date,venue_code,race_no)
                     )
-                    SELECT course_no, COUNT(*) AS starts,
-                           AVG(CASE WHEN finish IN ('1','2','3') THEN 100.0 ELSE 0.0 END) AS top3_rate,
-                           AVG(st) AS average_st,
+                    SELECT course_no,
+                           COUNT(*) FILTER (WHERE finish <> 'S0') AS starts,
+                           AVG(CASE WHEN finish IN ('1','2','3') THEN 100.0 ELSE 0.0 END)
+                               FILTER (WHERE finish <> 'S0') AS top3_rate,
+                           AVG(st) FILTER (WHERE finish <> 'S0') AS average_st,
                            AVG(CASE WHEN valid_st_count=6 THEN st_order::REAL END) AS start_order,
                            COUNT(st) AS st_starts,
                            COUNT(*) FILTER (WHERE valid_st_count=6) AS ordered_starts
