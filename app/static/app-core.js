@@ -6175,7 +6175,7 @@ async function refreshOfficialKStatus(){
 async function startOfficialKImport(){
  const target=document.getElementById('officialKStatus');
  const button=document.getElementById('officialKStartButton');
- const days=Math.max(1,Math.min(183,Number(document.getElementById('officialKDays')?.value||4)));
+ const days=Math.max(1,Math.min(365,Number(document.getElementById('officialKDays')?.value||365)));
  const endDate=(document.getElementById('officialKImportEndDate')?.value||'').replaceAll('-','');
  const token=document.getElementById('officialKToken')?.value?.trim()||'';
  if(!token){target.textContent='Render環境変数 OFFICIAL_K_IMPORT_TOKEN と同じトークンを入力してください。';return}
