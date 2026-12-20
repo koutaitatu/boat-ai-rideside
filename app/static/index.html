@@ -5300,7 +5300,7 @@ function toggleCourseShadowScreenshotMode(){
   }catch(error){console.error('URL handoff bootstrap failed',error);}
 })();
 </script>
-<script src="/static/app-core.js?v=97"></script><script>
+<script src="/static/app-core.js?v=98"></script><script>
 (function(){
  let completedKey='';
  let activeKey='';
@@ -7831,6 +7831,36 @@ if(document.readyState==='loading'){
  };
 })();
 </script>
+<style id="krestiva-final-mobile-layout-v1">
+@media(max-width:600px){
+ /* 5 race-detail tabs: single-line labels, equal compact widths */
+ #krRaceDetailSubtabs{grid-template-columns:repeat(5,minmax(0,1fr))!important;gap:4px!important;padding:6px!important}
+ #krRaceDetailSubtabs button{white-space:nowrap!important;word-break:keep-all!important;overflow-wrap:normal!important;font-size:clamp(10px,2.9vw,12px)!important;line-height:1.15!important;min-height:44px!important;padding:7px 1px!important;letter-spacing:-.04em!important}
+ /* Compact weather tiles without giant numerals */
+ #previewWeather{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:8px!important;max-width:100%!important}
+ #previewWeather>div{width:auto!important;min-width:0!important;min-height:0!important;height:auto!important;padding:10px 8px!important;border-radius:12px!important;display:flex!important;flex-direction:column!important;justify-content:center!important;align-items:center!important;gap:4px!important}
+ #previewWeather>div :is(small,label){font-size:12px!important;line-height:1.25!important}
+ #previewWeather>div :is(strong,b){font-size:clamp(17px,5vw,22px)!important;line-height:1.25!important;white-space:normal!important;overflow-wrap:anywhere!important}
+ /* Exhibition table and ranking: shorter rows, readable text */
+ #previewSection table{font-size:12px!important}
+ #previewSection th,#previewSection td{padding:7px 4px!important;font-size:12px!important;line-height:1.3!important;white-space:nowrap!important}
+ #previewSection .preview-table th,#previewSection .preview-table td{padding:7px 4px!important}
+ #previewSection .start-line-visual{padding:10px!important;margin-top:10px!important}
+ #previewSection .start-line-visual h3{font-size:16px!important;margin-bottom:6px!important}
+ #previewSection .start-line-visual .preview-note{font-size:12px!important;line-height:1.45!important}
+ #previewSection .boat-water-motion>div{height:40px!important;grid-template-columns:32px minmax(0,1fr) 56px!important}
+ #previewSection .boat-water-motion>div>span:last-child{background:#f8fbff!important;color:#172b45!important;-webkit-text-fill-color:#172b45!important;font-size:12px!important;font-weight:900!important;border-left:1px solid #a8bdd2!important}
+ #previewSection .boat-water-motion>div>div:nth-child(2){min-width:0!important}
+ #previewSection .boat-water-motion .boat-marker{width:34px!important;height:15px!important}
+ #previewSection .boat-water-motion .boat-marker svg{width:34px!important;height:15px!important}
+ /* Odds add button: reserve enough width and never split its label */
+ #oddsBoard .odds-board-row{grid-template-columns:34px minmax(0,1fr) 62px 68px!important;gap:4px!important;min-height:44px!important;padding:4px 5px!important}
+ #oddsBoard .odds-board-row>*{min-width:0!important;font-size:12px!important}
+ #oddsBoard .odds-board-row .odds-add{width:64px!important;min-width:64px!important;max-width:64px!important;min-height:38px!important;padding:6px 3px!important;font-size:12px!important;line-height:1!important;white-space:nowrap!important;word-break:keep-all!important;overflow-wrap:normal!important;letter-spacing:-.04em!important}
+ #oddsBoard .odds-board-row .odds-value{white-space:nowrap!important;text-align:right!important}
+ #oddsBoard .odds-board-label{grid-template-columns:34px minmax(0,1fr) 62px 68px!important;gap:4px!important}
+}
+</style>
 </body><style id="ai-nightly-contrast-v4">
 /* Force readable labels/values against inherited muted dashboard styles. */
 #aiNightlyCompare .ai-night-kpis>div,
