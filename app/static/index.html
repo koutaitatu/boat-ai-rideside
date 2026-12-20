@@ -5452,7 +5452,7 @@ function toggleCourseShadowScreenshotMode(){
   }catch(error){console.error('URL handoff bootstrap failed',error);}
 })();
 </script>
-<script src="/static/app-core.js?v=105"></script><script>
+<script src="/static/app-core.js?v=105-layout1"></script><script>
 (function(){
  let completedKey='';
  let activeKey='';
@@ -8060,6 +8060,35 @@ if(document.readyState==='loading'){
  #predictionResultSection .boaters-external-panel .ticket-item span,
  .boaters-external-panel .ticket-item strong,
  .boaters-external-panel .ticket-item span{font-size:14px!important}
+}
+</style>
+
+<style id="krestiva-mobile-layout-fixes-v1">
+/* Preview weather cards use the full available width on mobile. */
+body .wrap #previewSection #previewWeather{display:block!important;width:100%!important;max-width:100%!important;min-width:0!important}
+body .wrap #previewSection #previewWeather .preview-weather{display:grid!important;width:100%!important;max-width:100%!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:8px!important;box-sizing:border-box!important}
+body .wrap #previewSection #previewWeather .preview-metric{min-width:0!important;width:auto!important;box-sizing:border-box!important;padding:10px 5px!important}
+body .wrap #previewSection #previewWeather .preview-metric strong{font-size:clamp(14px,4vw,19px)!important;white-space:normal!important;overflow-wrap:anywhere!important}
+body .wrap #previewSection #previewWeather .preview-metric small{font-size:clamp(10px,2.8vw,12px)!important;line-height:1.25!important}
+body .wrap #previewSection #previewWeather .preview-weather-icon{font-size:25px!important}
+/* Keep the ranking card full-width and highlight the same fastest/second-fastest times as the table above. */
+body .wrap #previewSection .preview-evaluation-card{display:block!important;width:100%!important;max-width:100%!important;min-width:0!important;box-sizing:border-box!important;background:#102b43!important;border:1px solid #456987!important;color:#edf6ff!important}
+body .wrap #previewSection .preview-evaluation-card h3{color:#f3f8ff!important}
+body .wrap #previewSection .preview-evaluation-card .preview-note{color:#d2e1f1!important}
+.preview-rank-time{display:inline-block;min-width:42px;padding:3px 7px;border-radius:5px;font-weight:900;font-variant-numeric:tabular-nums}
+.preview-rank-time-best{background:#f4b6a5;color:#54251b!important}
+.preview-rank-time-second{background:#ffe58a;color:#594400!important}
+/* Odds rows: reserve a real action column and prevent the add button from clipping. */
+#oddsBoard{width:100%;max-width:100%;min-width:0;overflow:hidden;box-sizing:border-box}
+#oddsBoard .odds-board-label,#oddsBoard .odds-board-row{display:grid!important;grid-template-columns:34px minmax(0,1fr) minmax(58px,76px) 76px!important;gap:5px!important;align-items:center!important;box-sizing:border-box!important;width:100%!important;min-width:0!important;padding-left:7px!important;padding-right:7px!important}
+#oddsBoard .odds-ticket,#oddsBoard .odds-value{min-width:0!important;overflow-wrap:anywhere!important}
+#oddsBoard .odds-value{text-align:right!important;white-space:nowrap!important}
+#oddsBoard .odds-add{display:inline-flex!important;align-items:center!important;justify-content:center!important;width:76px!important;min-width:76px!important;max-width:76px!important;min-height:42px!important;padding:7px 4px!important;box-sizing:border-box!important;white-space:nowrap!important;word-break:keep-all!important;overflow-wrap:normal!important;font-size:12px!important;line-height:1.15!important;letter-spacing:0!important;margin:0!important}
+@media(max-width:390px){
+ body .wrap #previewSection #previewWeather .preview-weather{gap:6px!important}
+ body .wrap #previewSection #previewWeather .preview-metric{padding:8px 3px!important}
+ #oddsBoard .odds-board-label,#oddsBoard .odds-board-row{grid-template-columns:28px minmax(0,1fr) 58px 70px!important;gap:4px!important;padding-left:5px!important;padding-right:5px!important}
+ #oddsBoard .odds-add{width:70px!important;min-width:70px!important;max-width:70px!important;font-size:11px!important}
 }
 </style>
 </body><style id="ai-nightly-contrast-v4">
