@@ -6584,6 +6584,83 @@ async def generate_new_ai_model_race_prediction(race_date: str, venue: str, race
         required_keys = {"new_ai_v2", "legacy_ai", "rideside", "krestiva_character"}
         if required_keys.issubset(existing_keys):
             return {"saved": True, "already_saved": True, "model_key": "new_ai_v2"}
+        # Historical backfill path: reuse only the exact feature snapshot saved
+        # with the original unified prediction. Never refresh live race data for a
+        # past race and never infer exhibition/ST/course values that were absent.
+        if race_date < datetime.now(ZoneInfo("Asia/Tokyo")).strftime("%Y%m%d"):
+            with provider._db_connect() as db:
+                evidence_row = db.execute(
+                    "SELECT feature_evidence_json FROM race_predictions "
+                    "WHERE race_date=? AND venue_code=? AND race_no=?",
+                    (race_date, str(int(venue)), int(race_no))
+                ).fetchone()
+            evidence = {}
+            try:
+                evidence = json.loads((evidence_row[0] if evidence_row else None) or "{}")
+            except (TypeError, ValueError):
+                evidence = {}
+            if isinstance(evidence, dict) and all(
+                str(n) in evidence and isinstance(evidence[str(n)], dict)
+                and isinstance(evidence[str(n)].get("features"), dict)
+                for n in range(1, 7)
+            ):
+                saved_boats = []
+                for n in range(1, 7):
+                    item = evidence[str(n)]
+                    features = dict(item.get("features") or {})
+                    for required in ("racer_win_rate", "local_win_rate", "motor_win_rate", "boat_win_rate", "course_win_rate"):
+                        if features.get(required) is None:
+                            features[required] = 0
+                    payload = {
+                        "boat": n,
+                        "racer": str(item.get("racer") or ""),
+                        "racer_number": item.get("racer_number"),
+                        **features,
+                    }
+                    saved_boats.append(Boat.model_validate(payload))
+                snapshot = await asyncio.to_thread(_load_boaters_ai_snapshot, race_date, str(int(venue)), race_no)
+                events = (snapshot or {}).get("events") or []
+                legacy_ranking = rank_boats(saved_boats)
+                new_ranking = rank_new_ai_boats(saved_boats, events)
+                character_ranking = rank_krestiva_character_boats(saved_boats, events)
+                rideside_ranking = rank_rideside_boats(saved_boats, events)
+                if all(len(x) == 6 for x in (legacy_ranking, new_ranking, character_ranking, rideside_ranking)):
+                    missing_inputs = []
+                    for name in ("exhibition_time", "start_timing", "course_number",
+                                 "entry_course_top3_rate", "entry_course_average_st", "entry_course_start_order"):
+                        if not any(getattr(b, name, None) is not None for b in saved_boats):
+                            missing_inputs.append(name)
+                    source = "historical_saved_feature_backfill_v1;missing=" + (
+                        ",".join(missing_inputs) if missing_inputs else "none"
+                    )
+                    model_specs = (
+                        ("legacy_ai", legacy_ranking, candidate_tickets([int(x["boat"]) for x in legacy_ranking[:2]]), "legacy"),
+                        ("new_ai_v2", new_ranking, candidate_tickets([int(x["boat"]) for x in new_ranking[:2]]), "new"),
+                        ("krestiva_character", character_ranking, candidate_tickets([int(x["boat"]) for x in character_ranking[:2]]), "character"),
+                        ("rideside", rideside_ranking, independent_rideside_tickets(rideside_ranking), "rideside"),
+                    )
+                    saved_keys = []
+                    for model_key, ranking, tickets, label in model_specs:
+                        if model_key in existing_keys:
+                            continue
+                        heads = [int(x["boat"]) for x in ranking[:2]]
+                        ok = await asyncio.to_thread(
+                            provider.save_model_race_prediction, race_date, str(int(venue)), race_no,
+                            model_key, heads, ranking, tickets, None, source + ":" + label,
+                            preserve_existing=True
+                        )
+                        if ok:
+                            saved_keys.append(model_key)
+                    logger.info(
+                        "HISTORICAL_FEATURE_BACKFILL date=%s venue=%s race=%s saved=%s missing_inputs=%s",
+                        race_date, venue, race_no, ",".join(saved_keys), ",".join(missing_inputs)
+                    )
+                    return {
+                        "saved": bool(saved_keys), "already_saved": not bool(saved_keys),
+                        "historical_backfill": True, "saved_models": saved_keys,
+                        "missing_inputs": missing_inputs, "race_date": race_date,
+                        "venue_code": str(int(venue)), "race_no": race_no,
+                    }
         bundle = await provider.get_race_bundle(str(int(venue)), race_no, race_date=race_date, force_refresh=True)
         raw_race = (bundle or {}).get("race") if isinstance(bundle, dict) else None
         if not isinstance(raw_race, dict):
