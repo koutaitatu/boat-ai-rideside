@@ -7522,9 +7522,23 @@ async function runFundAllocationBacktest(){
    '※同じレース・買い目・予算で比較。推定払戻であり公式払戻ではありません。',
    ''
   ];
+  const thresholdData=data.matched_odds_threshold_comparison||{};
+  const thresholdLines=['【30R・50R・100Rの累積比較】'];
+  for(const target of ['30','50','100']){
+   const pair=thresholdData[target]||{};
+   const snap=pair.snapshot||{}, ap=pair.apify||{};
+   const fmt=(x)=>Number(x||0).toLocaleString();
+   const status=(x)=>Number(x.races||0)+'/'+target+'R'+(x.target_reached?'（到達）':'（データ蓄積中）');
+   thresholdLines.push(target+'R基準｜比較対象 '+status(snap));
+   thresholdLines.push('通常オッズ：ROI '+Number(snap.roi||0).toFixed(1)+'%｜収支 '+fmt(snap.profit)+'円｜的中 '+Number(snap.hits||0)+'｜トリガミ '+Number(snap.torigami||0)+'（的中内 '+Number(snap.torigami_rate||0).toFixed(1)+'%）');
+   thresholdLines.push('Apify：ROI '+Number(ap.roi||0).toFixed(1)+'%｜収支 '+fmt(ap.profit)+'円｜的中 '+Number(ap.hits||0)+'｜トリガミ '+Number(ap.torigami||0)+'（的中内 '+Number(ap.torigami_rate||0).toFixed(1)+'%）');
+  }
+  thresholdLines.push(data.matched_odds_comparison_note||'');
+  thresholdLines.push('');
   const diagnostics=[
    ...apifyDiagnosticLines,
    ...sourceDiagnosticLines,
+   ...thresholdLines,
    ...comparisonLines,
    ...segmentLines,
    '',
