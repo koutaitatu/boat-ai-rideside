@@ -4198,6 +4198,14 @@ html body .wrap .start-line-visual .boat-water-motion>div>span:first-child{
   letter-spacing:-.35px!important;
  }
 }
+</style><style id="krestiva-odds-add-layout-v1">
+@media(max-width:600px){
+ #oddsBoard .odds-board-table{overflow-x:hidden!important}
+ #oddsBoard .odds-board-label,#oddsBoard .odds-board-row{grid-template-columns:28px minmax(0,1fr) 62px 54px!important;gap:4px!important;padding-left:5px!important;padding-right:5px!important}
+ #oddsBoard .odds-board-row .odds-add{display:flex!important;align-items:center!important;justify-content:center!important;width:100%!important;min-width:0!important;max-width:54px!important;min-height:36px!important;height:36px!important;padding:2px 1px!important;margin:0!important;box-sizing:border-box!important;border-radius:8px!important;font-size:10px!important;line-height:1!important;letter-spacing:-.5px!important;white-space:nowrap!important;overflow:hidden!important}
+ #oddsBoard .odds-board-label span:last-child{font-size:10px!important;text-align:center!important}
+}
+@media(max-width:370px){#oddsBoard .odds-board-label,#oddsBoard .odds-board-row{grid-template-columns:25px minmax(0,1fr) 56px 48px!important;gap:3px!important}#oddsBoard .odds-board-row .odds-add{max-width:48px!important;font-size:9px!important}}
 </style></head>
 <body>
 <div id="krestivaSearchLauncher" style="position:fixed!important;left:0!important;top:78vh!important;z-index:2147483647!important;display:flex!important;align-items:flex-start!important;gap:0!important;transform:translateY(-50%)!important">
@@ -5435,7 +5443,7 @@ function toggleCourseShadowScreenshotMode(){
   }catch(error){console.error('URL handoff bootstrap failed',error);}
 })();
 </script>
-<script src="/static/app-core.js?v=103"></script><script>
+<script src="/static/app-core.js?v=104"></script><script>
 (function(){
  let completedKey='';
  let activeKey='';
