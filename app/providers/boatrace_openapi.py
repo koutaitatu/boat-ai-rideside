@@ -2125,12 +2125,16 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                         FROM official_k_results k JOIN prior_races r USING (race_date,venue_code,race_no)
                     )
                     SELECT course_no,
-                           COUNT(*) FILTER (WHERE finish <> 'S0') AS starts,
+                           -- Official start-count convention: K0/L0/S0 are not starts;
+                           -- K1/L1/S1/S2 and F remain counted.
+                           COUNT(*) FILTER (WHERE finish NOT IN ('K0','L0','S0')) AS starts,
                            AVG(CASE WHEN finish IN ('1','2','3') THEN 100.0 ELSE 0.0 END)
-                               FILTER (WHERE finish <> 'S0') AS top3_rate,
-                           AVG(st) FILTER (WHERE finish <> 'S0') AS average_st,
+                               FILTER (WHERE finish NOT IN ('K0','L0','S0')) AS top3_rate,
+                           -- Average ST convention includes numeric ST for 1-6 and S0/S1/S2;
+                           -- exclude F and K/L start-accident/absence codes.
+                           AVG(st) FILTER (WHERE finish IN ('1','2','3','4','5','6','S0','S1','S2')) AS average_st,
                            AVG(CASE WHEN valid_st_count=6 THEN st_order::REAL END) AS start_order,
-                           COUNT(st) AS st_starts,
+                           COUNT(st) FILTER (WHERE finish IN ('1','2','3','4','5','6','S0','S1','S2')) AS st_starts,
                            COUNT(*) FILTER (WHERE valid_st_count=6) AS ordered_starts
                     FROM starts WHERE racer_number=? AND course_no BETWEEN 1 AND 6 GROUP BY course_no
                 """, (int(racer_number), target, int(racer_number))).fetchall()
