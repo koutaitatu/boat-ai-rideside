@@ -4217,6 +4217,19 @@ html body .wrap .start-line-visual .boat-water-motion>div>span:first-child{
 .analysis-fold>section,.analysis-fold>h3,.analysis-fold>p,.analysis-fold>.dashboard-kpis,.analysis-fold>.analysis-chart-grid{margin-left:12px;margin-right:12px}
 .analysis-fold .analysis-chart-card{min-width:0}
 @media(max-width:560px){.analysis-fold{margin:10px 0}.analysis-fold>summary{font-size:13px;padding:12px}.analysis-fold .dashboard-kpis{gap:7px}}
+
+/* Screenshot mode for iPhone: remove navigation clutter and tighten the analysis view */
+body.analysis-shot-mode{padding:8px!important}
+body.analysis-shot-mode .krx-topnav{display:none!important}
+body.analysis-shot-mode section[data-panel="analysis"]{margin:6px 0!important;padding:10px!important}
+body.analysis-shot-mode section[data-panel="analysis"]>.dashboard-hero{padding:12px!important;margin-bottom:8px!important}
+body.analysis-shot-mode section[data-panel="analysis"] .dashboard-kpis{gap:6px!important;margin:8px 0!important}
+body.analysis-shot-mode section[data-panel="analysis"] .dashboard-kpi{padding:9px!important;min-height:70px!important}
+body.analysis-shot-mode section[data-panel="analysis"] .dashboard-kpi strong{font-size:21px!important}
+body.analysis-shot-mode section[data-panel="analysis"] .analysis-fold{margin:7px 0!important}
+body.analysis-shot-mode section[data-panel="analysis"] .analysis-fold>summary{min-height:42px!important;padding:9px 11px!important}
+body.analysis-shot-mode section[data-panel="analysis"] .analysis-fold[open]{break-inside:avoid}
+@media(max-width:560px){body.analysis-shot-mode{font-size:14px}body.analysis-shot-mode section[data-panel="analysis"] .dashboard-kpi small{font-size:11px!important}}
 </style></head>
 <body>
 <div id="krestivaSearchLauncher" style="position:fixed!important;left:0!important;top:78vh!important;z-index:2147483647!important;display:flex!important;align-items:flex-start!important;gap:0!important;transform:translateY(-50%)!important">
@@ -4900,7 +4913,7 @@ a{color:#6bdcf4}
  </div>
  <div class="dashboard-status"><strong>現地購入前の確認</strong><p style="margin:6px 0 0">締切直前に公式の出走表・展示・オッズを再確認してください。本場モードの表示だけで購入を確定せず、買い目と金額をマークシートへ転記する前に必ず照合してください。</p></div>
 </section>
-<section class="card" data-panel="analysis" hidden><div class="dashboard-hero"><h2>KRESTIVA AI 分析</h2><p>保存済み予想と結果照合データから、AIの成績を数字で確認します。</p></div>
+<section class="card" data-panel="analysis" hidden><div class="dashboard-hero"><h2>KRESTIVA AI 分析</h2><p>保存済み予想と結果照合データから、AIの成績を数字で確認します。</p><button type="button" id="analysisShotToggle" onclick="document.body.classList.toggle('analysis-shot-mode');this.textContent=document.body.classList.contains('analysis-shot-mode')?'スクショ表示を終了':'📸 スクショ用に整える';" style="margin-top:10px;background:#1767c5;color:#fff;border:1px solid #75b7ff;min-height:42px">📸 スクショ用に整える</button></div>
 
 <details class="analysis-fold"><summary>🌙 AI検証センター・毎晩の比較（詳細）</summary>
 <section id="aiNightlyCompare" class="analysis-chart-card" style="margin:14px 0;padding:14px;border:1px solid #52779c;border-radius:15px;background:#10243b;color:#f4f8ff">
