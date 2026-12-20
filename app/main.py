@@ -6313,7 +6313,7 @@ def model_race_comparison(date: str | None = Query(default=None, pattern=r"^\d{8
     return provider.get_model_race_comparison(date,limit)
 
 @app.get("/api/verification/model-race/{race_date}/{venue}/{race_no}")
-def get_model_race_predictions(race_date: str, venue: str, race_no: int):
+async def get_model_race_predictions(race_date: str, venue: str, race_no: int):
     """Read-only per-race independent model forecasts for the UI."""
     if not re.fullmatch(r"\d{8}", str(race_date or "")):
         raise HTTPException(status_code=422, detail="日付はYYYYMMDD形式で指定してください。")
@@ -6322,6 +6322,55 @@ def get_model_race_predictions(race_date: str, venue: str, race_no: int):
     result = {"available": True, "race_date": race_date, "venue_code": str(int(venue)), "race_no": race_no, "models": {}}
     if not getattr(provider, "_db_available", False):
         return {**result, "available": False, "reason": "database_unavailable"}
+    # Explain why the independent course-history model has not been saved yet.
+    try:
+        bundle = await provider.get_race_bundle(str(int(venue)), race_no, race_date=race_date, force_refresh=False)
+        raw_race = (bundle or {}).get("race") if isinstance(bundle, dict) else None
+        if raw_race:
+            diagnostic_race = Race.model_validate(raw_race)
+            boats = list(getattr(diagnostic_race, "boats", []) or [])
+            lane_checks = []
+            seen_courses = set()
+            seen_racers = set()
+            for boat in boats:
+                lane = int(getattr(boat, "boat", 0) or 0)
+                racer = getattr(boat, "racer_number", None)
+                course = getattr(boat, "course_number", None)
+                missing = []
+                try:
+                    racer_i, course_i = int(racer or 0), int(course or 0)
+                except (TypeError, ValueError):
+                    racer_i, course_i = 0, 0
+                if not 1 <= racer_i <= 99999: missing.append("選手番号なし")
+                elif racer_i in seen_racers: missing.append("選手番号重複")
+                if not 1 <= course_i <= 6: missing.append("進入コースなし")
+                elif course_i in seen_courses: missing.append("進入コース重複")
+                values = [
+                    getattr(boat, "entry_course_top3_rate", None),
+                    getattr(boat, "entry_course_average_st", None),
+                    getattr(boat, "entry_course_start_order", None),
+                ]
+                labels = ["コース別3連対率", "コース別平均ST", "コース別スタート順"]
+                for value, label in zip(values, labels):
+                    if value is None: missing.append(label+"なし")
+                if racer_i: seen_racers.add(racer_i)
+                if 1 <= course_i <= 6: seen_courses.add(course_i)
+                lane_checks.append({"boat": lane, "racer_number": racer, "course_number": course,
+                                    "complete": not missing, "missing": missing})
+            result["new_ai_diagnostic"] = {
+                "available": True, "boat_count": len(boats),
+                "complete_count": sum(1 for item in lane_checks if item["complete"]),
+                "required_boats": 6, "required_courses": 6,
+                "missing_courses": sorted(set(range(1,7))-seen_courses),
+                "lanes": lane_checks,
+                "ready": len(boats)==6 and len(lane_checks)==6 and all(item["complete"] for item in lane_checks)
+                         and seen_courses==set(range(1,7)) and len(seen_racers)==6,
+                "rule": "6艇すべての選手番号・進入コースと、コース別3連対率・平均ST・スタート順が必要です。"
+            }
+    except Exception as diagnostic_exc:
+        logger.info("NEW_AI_DIAGNOSTIC_UNAVAILABLE venue=%s race=%s reason=%s",
+                    venue, race_no, type(diagnostic_exc).__name__)
+        result["new_ai_diagnostic"] = {"available": False, "reason": "race_data_unavailable"}
     try:
         with provider._db_connect() as db:
             rows = db.execute("SELECT model_key,heads_json,ranking_json,tickets_json,combined_odds,source_label,saved_at FROM model_race_predictions WHERE race_date=? AND venue_code=? AND race_no=?", (str(race_date), str(int(venue)), int(race_no))).fetchall()
