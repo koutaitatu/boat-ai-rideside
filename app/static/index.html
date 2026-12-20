@@ -5460,7 +5460,7 @@ function toggleCourseShadowScreenshotMode(){
   }catch(error){console.error('URL handoff bootstrap failed',error);}
 })();
 </script>
-<script src="/static/app-core.js?v=129-newai-boot-watchdog"></script><script>
+<script src="/static/app-core.js?v=130-newai-immediate-selection"></script><script>
 (function(){
  let completedKey='';
  let activeKey='';
@@ -7034,6 +7034,9 @@ body:has(.main-tab[data-tab="race"].active) .main-tabs{position:sticky!important
  async function loadSelected(){
   const token=++requestToken;
   if(!venue||!race||!day)return;
+  // Refresh the independently saved new-AI record immediately on race selection.
+  // Do not wait for the live race bundle or any BOATERS/legacy requests.
+  renderIndependentModelTickets();
   const dateParam=day;
   set("krxHomeStatus","出走データを取得しています…");
   set("krxRaceTitle",names[venue]+" "+race+"R");
