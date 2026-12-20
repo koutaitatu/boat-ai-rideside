@@ -7861,6 +7861,55 @@ if(document.readyState==='loading'){
  #oddsBoard .odds-board-label{grid-template-columns:34px minmax(0,1fr) 62px 68px!important;gap:4px!important}
 }
 </style>
+<style id="krestiva-boaters-external-contrast-v2">
+/* BOATERS AI cards: explicitly pair the light surface with dark readable text. */
+#predictionResultSection .boaters-external-panel,
+.boaters-external-panel{color:#eaf3ff!important}
+#predictionResultSection .boaters-external-panel .ticket-list,
+.boaters-external-panel .ticket-list{display:grid!important;grid-template-columns:1fr!important;gap:9px!important}
+#predictionResultSection .boaters-external-panel .ticket-item,
+.boaters-external-panel .ticket-item{
+ display:grid!important;grid-template-columns:minmax(0,1fr) minmax(116px,auto)!important;
+ align-items:center!important;gap:10px!important;
+ width:100%!important;min-width:0!important;box-sizing:border-box!important;
+ padding:15px 14px!important;margin:0!important;
+ background:#f4f7fb!important;background-image:none!important;
+ border:1px solid #b8c8da!important;border-radius:13px!important;
+ color:#14263d!important;-webkit-text-fill-color:#14263d!important;
+ opacity:1!important;box-shadow:0 2px 7px rgba(0,0,0,.16)!important;
+}
+#predictionResultSection .boaters-external-panel .ticket-item strong,
+#predictionResultSection .boaters-external-panel .ticket-item span,
+.boaters-external-panel .ticket-item strong,
+.boaters-external-panel .ticket-item span{
+ display:block!important;min-width:0!important;
+ color:#14263d!important;-webkit-text-fill-color:#14263d!important;
+ opacity:1!important;font-size:15px!important;font-weight:850!important;
+ line-height:1.55!important;overflow-wrap:anywhere!important;
+}
+#predictionResultSection .boaters-external-panel .ticket-item span,
+.boaters-external-panel .ticket-item span{text-align:right!important;color:#173f70!important;-webkit-text-fill-color:#173f70!important;font-size:15px!important;font-weight:900!important}
+#predictionResultSection .boaters-external-panel h3,
+#predictionResultSection .boaters-external-panel h4,
+#predictionResultSection .boaters-external-panel p,
+.boaters-external-panel h3,.boaters-external-panel h4,.boaters-external-panel p{
+ opacity:1!important;color:#eaf3ff!important;-webkit-text-fill-color:#eaf3ff!important
+}
+#predictionResultSection .boaters-external-panel .result-status,
+.boaters-external-panel .result-status{
+ background:#fff0f0!important;border:1px solid #e6a5a5!important;
+ color:#7d2028!important;-webkit-text-fill-color:#7d2028!important;
+ opacity:1!important;font-weight:850!important;line-height:1.7!important
+}
+@media(max-width:600px){
+ #predictionResultSection .boaters-external-panel .ticket-item,
+ .boaters-external-panel .ticket-item{grid-template-columns:minmax(0,1fr) minmax(112px,auto)!important;padding:14px 12px!important;gap:8px!important}
+ #predictionResultSection .boaters-external-panel .ticket-item strong,
+ #predictionResultSection .boaters-external-panel .ticket-item span,
+ .boaters-external-panel .ticket-item strong,
+ .boaters-external-panel .ticket-item span{font-size:14px!important}
+}
+</style>
 </body><style id="ai-nightly-contrast-v4">
 /* Force readable labels/values against inherited muted dashboard styles. */
 #aiNightlyCompare .ai-night-kpis>div,
