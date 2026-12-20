@@ -4714,12 +4714,13 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 "allocation_rule": "28点に各100円を確保し、残額を逆オッズ比で100円単位配分。締切5分前を優先し、なければ10分前。",
                 "preferred_phase": "締切5分前", "fallback_phase": "締切10分前",
                 "evaluated_races": 0, "used_t5": 0, "used_t10": 0, "excluded_missing_odds": 0,
-                "diagnostics": {"history_rows": 0, "history_races": 0, "explicit_t5": 0, "explicit_t10": 0, "inferred_t5": 0, "inferred_t10": 0, "unclassified": 0, "outside_window": 0, "invalid_odds_payload": 0, "valid_snapshots": 0, "races_without_snapshot": 0, "insufficient_ticket_odds": 0, "missing_ticket_sets": 0},
+                "diagnostics": {"history_rows": 0, "history_races": 0, "explicit_t5": 0, "explicit_t10": 0, "inferred_t5": 0, "inferred_t10": 0, "unclassified": 0, "outside_window": 0, "invalid_odds_payload": 0, "valid_snapshots": 0, "races_without_snapshot": 0, "insufficient_ticket_odds": 0, "missing_ticket_sets": 0, "races_with_complete_model_tickets": 0, "races_with_any_snapshot": 0},
                 "current": {"hits": 0, "hit_rate": None, "stake": 0, "payout": 0, "net": 0, "roi": None, "torigami": 0, "torigami_rate": None},
                 "course_model": {"hits": 0, "hit_rate": None, "stake": 0, "payout": 0, "net": 0, "roi": None, "torigami": 0, "torigami_rate": None},
                 "focused_model": {"hits": 0, "hit_rate": None, "stake": 0, "payout": 0, "net": 0, "roi": None, "torigami": 0, "torigami_rate": None},
             },
             "excluded_missing_model_data": 0,
+            "model_comparison_diagnostics": {"valid_races": 0, "identical_rankings": 0, "different_rankings": 0, "identical_ticket_sets": 0, "different_ticket_sets": 0, "average_ticket_overlap_pct": None},
             "note": "順位比較は照合済みレース。旧シミュレーションは公式払戻、オッズシミュレーションは保存済み締切前オッズを使う理論値です。実購入結果ではありません。",
         }
         if not self._db_available:
@@ -4859,6 +4860,8 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                         per_head[0][2], per_head[1][2]]
 
             valid, official_sim_rows, odds_sim_rows = [], [], []
+            model_diag = result["model_comparison_diagnostics"]
+            ticket_overlap_total = 0
             for race_date, venue_code, race_no, ranking_json, tickets_json, actual_json, result_json in rows:
                 try:
                     ranking = json.loads(ranking_json or "[]")
@@ -4875,6 +4878,22 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     result["excluded_missing_model_data"] += 1
                     continue
                 valid.append((current_order, course_order, actual[:3]))
+                model_diag["valid_races"] += 1
+                if current_order == course_order:
+                    model_diag["identical_rankings"] += 1
+                else:
+                    model_diag["different_rankings"] += 1
+                try:
+                    current_set = set(str(x) for x in json.loads(tickets_json or "[]"))
+                    course_set = set(candidate_tickets(course_order[:2]))
+                    if len(current_set) == 28 and len(course_set) == 28:
+                        if current_set == course_set:
+                            model_diag["identical_ticket_sets"] += 1
+                        else:
+                            model_diag["different_ticket_sets"] += 1
+                        ticket_overlap_total += len(current_set & course_set) / 28 * 100
+                except (TypeError, ValueError, json.JSONDecodeError):
+                    pass
                 try:
                     current_tickets = sorted(set(str(x) for x in json.loads(tickets_json or "[]")))
                     course_tickets = candidate_tickets(course_order[:2])
@@ -4887,6 +4906,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 odds_key = (str(race_date), str(venue_code).strip().zfill(2), int(race_no))
                 snapshot = odds_by_race.get(odds_key)
                 if snapshot:
+                    diag["races_with_any_snapshot"] += 1
                     try:
                         current_tickets = sorted(set(str(x) for x in json.loads(tickets_json or "[]")))
                         course_tickets = candidate_tickets(course_order[:2])
@@ -4897,6 +4917,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                             diag["insufficient_ticket_odds"] += 1
                             result["odds_simulation"]["excluded_missing_odds"] += 1
                         else:
+                            diag["races_with_complete_model_tickets"] += 1
                             focused_tickets = select_balanced_six(course_order)
                             odds_sim_rows.append((current_tickets, course_tickets, focused_tickets, "-".join(map(str, actual[:3])), snapshot["odds"], snapshot["target"]))
                     except (TypeError, ValueError, KeyError, json.JSONDecodeError):
@@ -4923,6 +4944,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 values["top3_rate_gap_pp"] = round((values["course_model"]["winner_in_top3_rate"] or 0)-(values["current"]["winner_in_top3_rate"] or 0),1) if n else None
                 return values
 
+            model_diag["average_ticket_overlap_pct"] = round(ticket_overlap_total / max(1, model_diag["identical_ticket_sets"] + model_diag["different_ticket_sets"]), 1) if (model_diag["identical_ticket_sets"] + model_diag["different_ticket_sets"]) else None
             overall = summarize(valid)
             result["evaluated_races"] = len(valid)
             result["current"], result["course_model"] = overall["current"], overall["course_model"]
