@@ -3212,7 +3212,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                         continue
                     rankings = {}
                     for key, raw in zip(("new_ai", "legacy_ai", "rideside"), (row[4], row[5], row[6])):
-                        parsed = json.loads(raw or "[]")
+                        parsed = json.loads(raw or "[]") if isinstance(raw, (str, bytes, bytearray)) else (raw or [])
                         if not isinstance(parsed, list) or len(parsed) != 6:
                             raise ValueError("invalid ranking")
                         ordered = [int(item["boat"]) for item in sorted(
