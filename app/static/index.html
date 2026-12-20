@@ -5083,7 +5083,7 @@ a{color:#6bdcf4}
 <div id="aiCountWrap" style="margin-top:10px">
 <label for="aiCount">AIが選ぶ頭候補の数</label>
 <select id="aiCount" onchange="onAiCountChange()" style="width:100%;padding:12px;border:1px solid #ccd5e2;border-radius:8px;font-size:15px">
-<option value="1">上位1艇</option><option value="2" selected>上位2艇</option><option value="3">上位3艇</option><option value="4">上位4艇</option><option value="5">上位5艇</option><option value="6">上位6艇</option>
+<option value="1">上位1艇</option><option value="2" selected>上位2艇（標準）</option><option value="3">上位3艇（最大）</option>
 </select>
 </div>
 <p class="muted">AIは6艇の暫定スコアを比較し、指定した数の上位艇を提案します。手動モードでは自由に選択できます。</p>
@@ -10151,6 +10151,43 @@ body .wrap .head-evidence .result-audit summary{
    button.setAttribute('aria-pressed',String(button.getAttribute('data-odds-sort')==='normal'));
   });
   ensureOrder();
+ }
+ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',bind,{once:true});else bind();
+ window.addEventListener('pageshow',bind);
+})();
+</script>
+<script id="krestiva-head-limit-runtime-v1">
+(function(){
+ const MAX=3;
+ const root=()=>document.getElementById('heads');
+ const status=()=>document.getElementById('headStatus');
+ const selected=()=>Array.from(root()?.querySelectorAll('input[type="checkbox"]:checked')||[]);
+ function clamp(){
+  const boxes=selected();
+  if(boxes.length<=MAX)return;
+  boxes.slice(MAX).forEach(input=>{input.checked=false;input.dispatchEvent(new Event('change',{bubbles:true}));});
+  const note=status();
+  if(note)note.textContent='頭候補は最大3艇までです。基本は上位2艇、3艇目はスコアが接近した場合だけ追加します。';
+ }
+ function bind(){
+  const count=document.getElementById('aiCount');
+  if(count){
+   Array.from(count.options).forEach(option=>{if(Number(option.value)>MAX)option.remove();});
+   if(!['1','2','3'].includes(count.value))count.value='2';
+   count.addEventListener('change',()=>{if(Number(count.value)>MAX)count.value='3';});
+  }
+  const heads=root();
+  if(heads&&heads.dataset.headLimitBound!=='1'){
+   heads.dataset.headLimitBound='1';
+   heads.addEventListener('change',event=>{
+    if(event.target?.matches('input[type="checkbox"]')&&event.target.checked&&selected().length>MAX){
+     event.target.checked=false;
+     const note=status();if(note)note.textContent='頭候補は最大3艇までです。基本は2艇、接戦の場合のみ3艇に絞ってください。';
+    }
+   });
+   new MutationObserver(()=>clamp()).observe(heads,{childList:true,subtree:true});
+   clamp();
+  }
  }
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',bind,{once:true});else bind();
  window.addEventListener('pageshow',bind);
