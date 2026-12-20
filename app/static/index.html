@@ -10234,6 +10234,16 @@ body .wrap .head-evidence .result-audit summary{
 #krFourModelView .kr-model-tickets span{padding:8px 4px;border:1px solid #35536e;border-radius:8px;background:#142f49;color:#eaf4ff;text-align:center;font-size:12px;font-weight:850}
 #krFourModelView .kr-model-refresh{width:100%;min-height:42px;margin-top:10px;border:1px solid #5c91c5;border-radius:9px;background:#1b4d7b;color:#fff;font-weight:850}
 @media(max-width:390px){#krFourModelTabs{gap:4px;padding:5px}#krFourModelTabs button{font-size:11px;min-height:46px;padding:6px 2px}#krFourModelView{padding:11px}#krFourModelView .kr-model-tickets{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+#krFourModelConsensus{margin:0 0 14px;padding:14px;border:1px solid #3b6487;border-radius:14px;background:linear-gradient(145deg,#102b45,#0a1d31);color:#edf5ff}
+#krFourModelConsensus h3{margin:0 0 8px;color:#fff;font-size:16px}
+#krFourModelConsensus .kr-consensus-status{font-size:13px;line-height:1.7;color:#c5d8e9}
+#krFourModelConsensus .kr-consensus-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin:10px 0}
+#krFourModelConsensus .kr-consensus-item{padding:9px;border:1px solid #365776;border-radius:10px;background:#142f49;font-size:12px;line-height:1.5}
+#krFourModelConsensus .kr-consensus-item strong{display:block;color:#fff;font-size:15px}
+#krFourModelConsensus button{width:100%;min-height:44px;margin-top:8px;border:1px solid #55b7ec;border-radius:10px;background:#075eae;color:#fff;font-weight:900}
+#krFourModelConsensus .kr-consensus-note{margin:8px 0 0;color:#a9bfd4;font-size:11px;line-height:1.6}
+@media(max-width:390px){#krFourModelConsensus{padding:11px}}
 </style>
 <script id="krestiva-four-model-switcher-v2">
 (function(){
@@ -10258,8 +10268,12 @@ body .wrap .head-evidence .result-audit summary{
   tabs.innerHTML=MODELS.map(model=>'<button type="button" role="tab" data-model="'+model.key+'" aria-selected="'+String(model.key===active)+'">'+model.label+'</button>').join('');
   const view=document.createElement('section');view.id='krFourModelView';view.setAttribute('role','tabpanel');view.setAttribute('aria-live','polite');
   view.innerHTML='<h3>RIDE SIDE｜独立保存データ</h3><div class="kr-model-meta">選択中レースのモデル別保存データを読み込みます。</div>';
+  const consensus=document.createElement('section');consensus.id='krFourModelConsensus';consensus.setAttribute('aria-live','polite');
+  consensus.innerHTML='<h3>4モデル総合判定</h3><div class="kr-consensus-status">4モデルの独立保存データを照合します。</div><button type="button" id="krConsensusRefresh">4モデルを比較する</button><p class="kr-consensus-note">一致数は予想の一致度であり、的中率や利益の保証ではありません。4モデルすべての保存データが揃わない場合は判定を保留します。</p>';
   title.parentNode.insertBefore(tabs,title);
   title.parentNode.insertBefore(view,title);
+  title.parentNode.insertBefore(consensus,title);
+  consensus.querySelector('#krConsensusRefresh').addEventListener('click',loadConsensus);
   tabs.addEventListener('click',event=>{
    const button=event.target.closest('button[data-model]');if(!button)return;
    active=button.dataset.model;updateTabs();loadModel();
@@ -10269,8 +10283,8 @@ body .wrap .head-evidence .result-audit summary{
    if(node&&!node.dataset.krFourModelBound){node.dataset.krFourModelBound='1';node.addEventListener('change',loadModel);}
   });
   const quick=document.getElementById('aiRaceQuickSelect');
-  if(quick&&!quick.dataset.krFourModelBound){quick.dataset.krFourModelBound='1';quick.addEventListener('change',()=>setTimeout(loadModel,300));}
-  updateTabs();loadModel();return true;
+  if(quick&&!quick.dataset.krFourModelBound){quick.dataset.krFourModelBound='1';quick.addEventListener('change',()=>setTimeout(()=>{loadModel();loadConsensus();},300));}
+  updateTabs();loadModel();loadConsensus();return true;
  }
  function updateTabs(){
   document.querySelectorAll('#krFourModelTabs [data-model]').forEach(button=>{
@@ -10281,6 +10295,37 @@ body .wrap .head-evidence .result-audit summary{
   const view=document.getElementById('krFourModelView');
   const model=MODELS.find(x=>x.key===active);
   if(view&&model)view.querySelector('h3').textContent=model.label+'｜独立保存データ';
+ }
+ async function loadConsensus(){
+  const panel=document.getElementById('krFourModelConsensus');if(!panel)return;
+  const status=panel.querySelector('.kr-consensus-status'),button=panel.querySelector('#krConsensusRefresh');
+  const selection=getRace();
+  if(!selection.venue||!selection.race){status.textContent='競艇場・レースを選択してください。';return;}
+  button.disabled=true;button.textContent='4モデルを照合中…';status.textContent='独立保存データを確認しています…';
+  try{
+   const response=await fetch('/api/verification/model-race/'+encodeURIComponent(selection.date)+'/'+encodeURIComponent(selection.venue)+'/'+encodeURIComponent(selection.race),{cache:'no-store',headers:{Accept:'application/json'}});
+   const payload=await response.json().catch(()=>({}));
+   if(!response.ok||!payload.available)throw new Error(payload.reason||('HTTP '+response.status));
+   const saved=MODELS.map(model=>({model,record:payload.models?.[model.key]}));
+   const missing=saved.filter(x=>!x.record).map(x=>x.model.label);
+   if(missing.length){
+    status.innerHTML='判定保留：独立保存データが揃っていません。<br>未保存：'+missing.map(esc).join('・')+'<br>他モデルの予想で補完せず、4モデルすべての保存後に比較します。';
+    return;
+   }
+   const headCounts=new Map(),ticketCounts=new Map();
+   saved.forEach(({record})=>{
+    [...new Set((Array.isArray(record.heads)?record.heads:[]).map(x=>String(x)))].forEach(x=>headCounts.set(x,(headCounts.get(x)||0)+1));
+    [...new Set((Array.isArray(record.tickets)?record.tickets.map(x=>typeof x==='string'?x:x?.ticket).filter(Boolean):[]).map(String))].forEach(x=>ticketCounts.set(x,(ticketCounts.get(x)||0)+1));
+   });
+   const heads=[...headCounts.entries()].sort((a,b)=>b[1]-a[1]||Number(a[0])-Number(b[0]));
+   const max=heads[0]?.[1]||0;
+   const verdict=max===4?'4モデル一致：有力候補':max===3?'3モデル一致：候補として検討':max===2?'意見が分かれています：慎重判断':'頭候補が分散：基本は見送り';
+   const commonTickets=[...ticketCounts.entries()].filter(x=>x[1]>=2).sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0]));
+   const fmt=heads.length?heads.map(([boat,count])=>boat+'号艇 '+count+'/4').join('・'):'頭候補データなし';
+   const overlap=commonTickets.length?commonTickets.slice(0,12).map(([ticket,count])=>ticket+' ('+count+'/4)').join('、'):'複数モデルで重なる買い目なし';
+   status.innerHTML='<strong style="display:block;color:#fff;font-size:16px;margin-bottom:6px">'+esc(verdict)+'</strong><div class="kr-consensus-grid"><div class="kr-consensus-item">頭候補の一致<strong>'+esc(fmt)+'</strong></div><div class="kr-consensus-item">複数モデルの共通買い目<strong>'+commonTickets.length+'点</strong></div></div><div>重複買い目：'+esc(overlap)+'</div><div style="margin-top:7px">比較対象：'+MODELS.map(x=>esc(x.label)).join('・')+'（4モデル保存済み）</div>';
+  }catch(error){status.textContent='比較できませんでした：'+error.message;}
+  finally{button.disabled=false;button.textContent='4モデルを再比較する';}
  }
  async function loadModel(){
   const view=document.getElementById('krFourModelView');if(!view)return;
