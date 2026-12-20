@@ -3679,6 +3679,29 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             last_race = race_items[-1][1] if race_items else {}
             day_label = first_race.get("day_number_source") or first_race.get("day_number")
             title = first_race.get("title") or ""
+            # The feed stores meeting grade as grade_number (code) and
+            # grade_number_source (official CSS/source label). Resolve the
+            # numeric code first; never infer a grade from race title text.
+            grade_labels = {1: "SG", 2: "G1", 3: "G2", 4: "G3", 5: "一般", 6: "PG1"}
+            grade = ""
+            grade_source = ""
+            for _, race in race_items:
+                raw_grade = race.get("grade_number")
+                raw_source = str(race.get("grade_number_source") or "").strip()
+                try:
+                    grade_code = int(raw_grade) if raw_grade is not None else None
+                except (TypeError, ValueError):
+                    grade_code = None
+                if grade_code in grade_labels:
+                    grade = grade_labels[grade_code]
+                    grade_source = raw_source
+                    break
+                # Some archived/older payloads contain only the source class.
+                source_map = {"SGa": "SG", "G1b": "G1", "G2b": "G2", "G3b": "G3", "ippan": "一般", "G1a": "PG1"}
+                if raw_source in source_map:
+                    grade = source_map[raw_source]
+                    grade_source = raw_source
+                    break
             def parse_deadline(value):
                 raw = str(value or "").strip()
                 if not raw:
@@ -3730,6 +3753,8 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 "result_count": result_count,
                 "day": str(day_label) if day_label else "",
                 "title": title,
+                "grade": grade,
+                "grade_source": grade_source,
                 "current_race": current_race,
                 "current_deadline": current_deadline.strftime("%H:%M") if current_deadline else None,
                 "upcoming_races": upcoming_races,
