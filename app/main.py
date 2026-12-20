@@ -22,7 +22,7 @@ from time import perf_counter
 from zoneinfo import ZoneInfo
 
 from .models import AnalyzeRequest, Race, Boat
-from .rideside import candidate_tickets, rideside_tickets, right_axis
+from .rideside import candidate_tickets, independent_rideside_tickets, rideside_tickets, right_axis
 from .odds import combined_odds, priced_tickets
 from .scoring import rank_boats, rank_rideside_boats, rank_new_ai_boats, rank_krestiva_character_boats, estimate_race_scenarios
 from .providers.boatrace_openapi import BoatRaceOpenAPIProvider, BOAT_RACE_VENUE_NAMES, BOATERS_SLUGS, _BoatersTableParser
@@ -627,7 +627,7 @@ async def _auto_prediction_worker():
                                     True if "rideside" in existing_model_keys else await asyncio.to_thread(
                                         provider.save_model_race_prediction, date_key, str(venue_no), race_no,
                                         "rideside", rideside_heads, rideside_ranking,
-                                        candidate_tickets(rideside_heads), None, "auto_independent_rideside_v1"
+                                        independent_rideside_tickets(rideside_ranking), None, "auto_independent_rideside_v1"
                                     )
                                 )
                                 course_evidence_complete = _course_history_evidence_complete(race)
@@ -6544,7 +6544,7 @@ async def generate_new_ai_model_race_prediction(race_date: str, venue: str, race
         character_saved = await asyncio.to_thread(provider.save_model_race_prediction, race_date, str(int(venue)), race_no, "krestiva_character", character_heads, character_ranking, candidate_tickets(character_heads), None, "manual_krestiva_character_v1")
         rideside_saved = await asyncio.to_thread(
             provider.save_model_race_prediction, race_date, str(int(venue)), race_no,
-            "rideside", rideside_heads, rideside_ranking, candidate_tickets(rideside_heads),
+            "rideside", rideside_heads, rideside_ranking, independent_rideside_tickets(rideside_ranking),
             None, "manual_independent_rideside_v1", preserve_existing=True
         )
         if not legacy_saved or not saved or not character_saved or not rideside_saved:
