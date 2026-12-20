@@ -5678,7 +5678,7 @@ document.addEventListener('click',function(event){
   const date=String(dateInput?.value|| (typeof localDateString==='function'?localDateString():new Date().toLocaleDateString('sv-SE'))).trim();
   const venue=Number(venueInput?.value||0);
   const race=Number(raceInput?.value||0);
-  if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(date)||!venueSlugs[venue]||!Number.isInteger(race)||race<1||race>12){
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||!venueSlugs[venue]||!Number.isInteger(race)||race<1||race>12){
    const status=document.getElementById('oddsStatus')||document.getElementById('currentRaceDate');
    if(status)status.textContent='BOATERSを開けません：開催日・競艇場・レース番号を選択してください。';
    return;
@@ -5704,7 +5704,7 @@ document.addEventListener('click',function(event){
   const venue=Number(document.getElementById('venue')?.value||0);
   const race=Number(document.getElementById('race')?.value||0);
   const status=document.getElementById('oddsStatus')||document.getElementById('currentRaceDate');
-  if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(date)||!slugs[venue]||!Number.isInteger(race)||race<1||race>12){
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||!slugs[venue]||!Number.isInteger(race)||race<1||race>12){
    if(status)status.textContent='BOATERSを開けません：開催場・レース番号を選択してください。';
    return;
   }
@@ -10104,7 +10104,7 @@ body .wrap .head-evidence .result-audit summary{
    if(details){details.style.display='none';details.textContent='';}
    try{
     const dateInput=document.getElementById('aiAuditDate')?.value;
-    const date=(/^\\d{4}-\\d{2}-\\d{2}$/.test(dateInput||'')?dateInput.replaceAll('-',''):localDate());
+    const date=(/^\d{4}-\d{2}-\d{2}$/.test(dateInput||'')?dateInput.replaceAll('-',''):localDate());
     const response=await fetch('/api/verification/model-race/generate-one-missing/'+date,{method:'POST',cache:'no-store',headers:{Accept:'application/json'}});
     const body=await response.json().catch(()=>({}));
     if(!response.ok)throw new Error(body.detail||'開始できませんでした（HTTP '+response.status+'）');
