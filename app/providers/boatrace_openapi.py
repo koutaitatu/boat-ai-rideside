@@ -1567,8 +1567,8 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         """
         if not self._db_available:
             raise ProviderNotConfigured("履歴データベースを利用できません。Supabase PostgreSQLの接続を確認してください。")
-        if not 1 <= int(days) <= 183:
-            raise ProviderNotConfigured("検証期間は1〜183日で指定してください。")
+        if not 1 <= int(days) <= 365:
+            raise ProviderNotConfigured("検証期間は1〜365日で指定してください。")
         today = datetime.now(ZoneInfo("Asia/Tokyo")).date()
         start = (today - timedelta(days=int(days))).strftime("%Y%m%d")
         end = (today - timedelta(days=1)).strftime("%Y%m%d")
@@ -1793,8 +1793,8 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         """Import one official K archive per day, sequentially, with >=2s between requests."""
         if not self._db_available:
             raise ProviderNotConfigured("公式データの保存先DBが利用できません。Supabase PostgreSQLの接続を確認してください。")
-        if not 1 <= int(days) <= 183:
-            raise ProviderNotConfigured("取得日数は1〜183日で指定してください。")
+        if not 1 <= int(days) <= 365:
+            raise ProviderNotConfigured("取得日数は1〜365日で指定してください。")
         today = datetime.now(ZoneInfo("Asia/Tokyo")).date()
         end = datetime.strptime(end_date, "%Y%m%d").date() if end_date else today - timedelta(days=1)
         if end >= today or end < today - timedelta(days=365):
