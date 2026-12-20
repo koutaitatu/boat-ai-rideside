@@ -8407,16 +8407,24 @@ def fund_allocation_historical_backtest(
                     if apify_row and str(apify_row[0]) in ("completed", "incomplete"):
                         apify_payload = json.loads(apify_row[1] or "{}")
                         candidate = apify_payload.get("odds") if isinstance(apify_payload, dict) else None
+                        verified = {}
                         if isinstance(candidate, dict):
-                            verified = {}
-                            for ticket, value in candidate.items():
-                                try:
-                                    odd = float(value)
-                                except (TypeError, ValueError):
-                                    continue
-                                if re.fullmatch(r"[1-6]-[1-6]-[1-6]", str(ticket)) and len(set(str(ticket).split("-"))) == 3 and 1 <= odd < float("inf"):
-                                    verified[str(ticket)] = odd
-                            if len(verified) == 120:
+                            candidate_items = candidate.items()
+                        elif isinstance(apify_payload, dict) and isinstance(apify_payload.get("rows"), list):
+                            candidate_items = (
+                                (item.get("ticket"), item.get("odds"))
+                                for item in apify_payload["rows"] if isinstance(item, dict)
+                            )
+                        else:
+                            candidate_items = ()
+                        for ticket, value in candidate_items:
+                            try:
+                                odd = float(value)
+                            except (TypeError, ValueError):
+                                continue
+                            if re.fullmatch(r"[1-6]-[1-6]-[1-6]", str(ticket)) and len(set(str(ticket).split("-"))) == 3 and 1 <= odd < float("inf"):
+                                verified[str(ticket)] = odd
+                        if len(verified) == 120:
                                 odds_map = verified
                                 selected_capture = {"captured_at": apify_row[2], "phase": "apify_historical_preview", "source": "Apify（過去取得データ）"}
                 except (sqlite3.Error, ValueError, TypeError):
@@ -9507,6 +9515,11 @@ def fund_allocation_backtest_odds_diagnostics(
 
     def valid_odds_map(raw):
         result = {}
+        if isinstance(raw, list):
+            raw = {
+                item.get("ticket"): item.get("odds")
+                for item in raw if isinstance(item, dict)
+            }
         if not isinstance(raw, dict):
             return result
         for ticket, value in raw.items():
