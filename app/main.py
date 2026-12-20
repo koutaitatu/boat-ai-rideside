@@ -6823,7 +6823,7 @@ async def start_new_ai_bulk_generation(race_date: str, background_tasks: Backgro
 @app.post("/api/verification/model-race/generate-one-missing/{race_date}")
 async def start_new_ai_single_generation_test(race_date: str, background_tasks: BackgroundTasks):
     """Generate at most one missing new-AI race for a controlled staging test."""
-    if not re.fullmatch(r"\\d{8}", str(race_date or "")):
+    if not re.fullmatch(r"\d{8}", str(race_date or "")):
         raise HTTPException(status_code=422, detail="日付はYYYYMMDD形式で指定してください。")
     try:
         datetime.strptime(race_date, "%Y%m%d")
