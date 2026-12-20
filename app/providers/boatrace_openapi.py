@@ -3164,32 +3164,36 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 stats["torigami_rate"] = round(stats["torigami"]/n*100,1) if n else None
             simulate(odds_sim_rows, "odds_simulation")
 
-            # Independent three-model comparison: only races with all three
-            # saved model rankings and a confirmed result enter the common sample.
+            # Independent four-model comparison: only races with all four
+            # versioned rankings and a confirmed result enter the common sample.
             with self._db_connect() as comparison_db:
                 model_rows = comparison_db.execute("""
                     SELECT e.race_date, e.venue_code, e.race_no, e.actual_order_json,
-                           n.ranking_json, l.ranking_json, s.ranking_json
+                           n.ranking_json, l.ranking_json, s.ranking_json, k.ranking_json
                     FROM race_evaluations e
                     JOIN model_race_predictions n
                       ON n.race_date=e.race_date AND n.venue_code=e.venue_code AND n.race_no=e.race_no
-                     AND n.model_key='new_ai'
+                     AND n.model_key='new_ai_v2'
                     JOIN model_race_predictions l
                       ON l.race_date=e.race_date AND l.venue_code=e.venue_code AND l.race_no=e.race_no
                      AND l.model_key='legacy_ai'
                     JOIN model_race_predictions s
                       ON s.race_date=e.race_date AND s.venue_code=e.venue_code AND s.race_no=e.race_no
                      AND s.model_key='rideside'
+                    JOIN model_race_predictions k
+                      ON k.race_date=e.race_date AND k.venue_code=e.venue_code AND k.race_no=e.race_no
+                     AND k.model_key='krestiva_character'
                     ORDER BY e.race_date,e.venue_code,e.race_no
                 """).fetchall()
+            model_keys = ("new_ai_v2", "legacy_ai", "rideside", "krestiva_character")
             model_stats = {
                 key: {"head_hits": 0, "head_hit_rate": None, "winner_in_top3": 0,
                       "winner_in_top3_rate": None, "exact_top3_order": 0,
                       "exact_top3_order_rate": None}
-                for key in ("new_ai", "legacy_ai", "rideside")
+                for key in model_keys
             }
             common_count = 0
-            excluded_three_model = 0
+            excluded_four_model = 0
             exclusion_reasons = {"actual_json": 0, "invalid_actual": 0, "ranking_json": 0, "invalid_ranking": 0, "other": 0}
             for row in model_rows:
                 try:
@@ -3201,19 +3205,21 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                         raise
                     actual = [int(v) for v in actual_data]
                     if len(actual) < 3 or len(set(actual[:3])) != 3:
-                        excluded_three_model += 1
+                        excluded_four_model += 1
                         exclusion_reasons["invalid_actual"] += 1
                         continue
                     rankings = {}
-                    for key, raw in zip(("new_ai", "legacy_ai", "rideside"), (row[4], row[5], row[6])):
+                    for key, raw in zip(model_keys, (row[4], row[5], row[6], row[7])):
                         try:
                             parsed = json.loads(raw or "[]") if isinstance(raw, (str, bytes, bytearray)) else (raw or [])
                         except (TypeError, ValueError, json.JSONDecodeError):
                             exclusion_reasons["ranking_json"] += 1
                             raise
-                        if not isinstance(parsed, list) or len(parsed) != 6:
+                        if (not isinstance(parsed, list) or len(parsed) != 6
+                                or (key == "new_ai_v2" and not all(isinstance(item, dict) and item.get("new_ai_version") == "independent_v2" for item in parsed))
+                                or (key == "krestiva_character" and not all(isinstance(item, dict) and item.get("krestiva_character_version") == "character_v1" for item in parsed))):
                             exclusion_reasons["invalid_ranking"] += 1
-                            raise ValueError("invalid ranking")
+                            raise ValueError("invalid or wrong-version ranking")
                         ordered = [int(item["boat"]) for item in sorted(
                             parsed, key=lambda item: (-float(item.get("score", 0)), int(item["boat"]))
                         )]
@@ -3227,21 +3233,20 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                         stats["winner_in_top3"] += int(actual[0] in ordered[:3])
                         stats["exact_top3_order"] += int(ordered[:3] == actual[:3])
                 except (TypeError, ValueError, KeyError, json.JSONDecodeError):
-                    excluded_three_model += 1
-                    if not any(exclusion_reasons.values()):
-                        exclusion_reasons["other"] += 1
+                    excluded_four_model += 1
+                    exclusion_reasons["other"] += 1
             for stats in model_stats.values():
                 stats["head_hit_rate"] = round(stats["head_hits"] / common_count * 100, 1) if common_count else None
                 stats["winner_in_top3_rate"] = round(stats["winner_in_top3"] / common_count * 100, 1) if common_count else None
                 stats["exact_top3_order_rate"] = round(stats["exact_top3_order"] / common_count * 100, 1) if common_count else None
-            result["three_model_comparison"] = {
+            result["four_model_comparison"] = {
                 "evaluated_races": common_count,
-                "excluded_invalid_rows": excluded_three_model,
+                "excluded_invalid_rows": excluded_four_model,
                 "exclusion_reasons": exclusion_reasons,
                 "source_rows": len(model_rows),
                 "models": model_stats,
-                "labels": {"new_ai": "新AI", "legacy_ai": "従来AI", "rideside": "RIDE SIDE"},
-                "note": "3モデルすべての独立保存順位と確定結果が揃った共通レースのみを集計。順位は各モデルの保存score降順。"
+                "labels": {"new_ai_v2": "新AI v2", "legacy_ai": "従来AI", "rideside": "RIDE SIDE", "krestiva_character": "KRESTIVA"},
+                "note": "4モデルすべての独立保存順位と確定結果が揃った共通レースのみを集計。新AI v2とKRESTIVAはバージョン識別済み予想のみを対象。"
             }
             return result
         except (sqlite3.Error, TypeError, ValueError) as exc:
