@@ -2982,6 +2982,15 @@ def analyze(req: AnalyzeRequest):
     scenarios = estimate_race_scenarios(req.race.boats, ranking)
     candidates = candidate_tickets(req.heads)
     priced = priced_tickets(candidates, req.odds)
+    rideside_live_ranking = rank_rideside_boats(
+        req.race.boats, (boaters_snapshot or {}).get("events") or []
+    )
+    rideside_independent_tickets_list = independent_rideside_tickets(rideside_live_ranking)
+    rideside_independent_priced = priced_tickets(rideside_independent_tickets_list, req.odds)
+    rideside_independent_candidates = [
+        {"ticket": ticket, "odds": rideside_independent_priced.get(ticket)}
+        for ticket in rideside_independent_tickets_list
+    ]
     total = round(combined_odds(priced), 4) if priced else None
     missing_odds = len(candidates) - len(priced)
     score_by_boat = {int(row["boat"]): float(row["score"]) for row in ranking}
@@ -3507,6 +3516,9 @@ def analyze(req: AnalyzeRequest):
         "heads": req.heads,
         "axis_by_head": {str(h): list(right_axis(h)) for h in req.heads},
         "rideside_candidates": candidates,
+        "rideside_independent_candidates": rideside_independent_candidates,
+        "rideside_independent_ranking": rideside_live_ranking,
+        "rideside_independent_version": "independent_v1",
         "ticket_priority": ticket_priority,
         "ticket_priority_note": "2着・3着候補の暫定総合スコア合計による表示順です。的中確率・期待値ではなく、買い目を削除するものでもありません。",
         "candidate_count": len(candidates),
