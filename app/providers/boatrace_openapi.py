@@ -9081,7 +9081,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                             response.raise_for_status()
                             parser = _RacerProfileHTMLParser()
                             content_type = response.headers.get("content-type", "")
-                            charset_match = re.search(r"charset\\s*=\\s*([A-Za-z0-9._-]+)", content_type, re.I)
+                            charset_match = re.search(r"charset\s*=\s*([A-Za-z0-9._-]+)", content_type, re.I)
                             meta_match = re.search(rb"<meta[^>]+charset=([A-Za-z0-9._-]+)", response.content[:4096], re.I)
                             declared = charset_match.group(1) if charset_match else (meta_match.group(1).decode("ascii", "ignore") if meta_match else None)
                             try:
