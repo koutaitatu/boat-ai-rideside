@@ -192,6 +192,92 @@ def estimate_race_scenarios(boats, ranking):
 
 
 
+def rank_rideside_boats(boats, boaters_events=None):
+    """Independent RIDE SIDE scorer focused on exhibition, ST and race-course evidence."""
+    rows = list(boats)
+    if len(rows) != 6:
+        raise ValueError("RIDE SIDEは6艇分のデータが必要です")
+
+    def raw(boat, name):
+        value = getattr(boat, name, None)
+        if name == "motor_win_rate" and (value is None or value == 0):
+            value = getattr(boat, "motor_top2_rate", value)
+        if name == "boat_win_rate" and (value is None or value == 0):
+            value = getattr(boat, "boat_top2_rate", value)
+        return value
+
+    st_values = [
+        (0.50 + abs(float(raw(b, "start_timing"))))
+        if raw(b, "start_timing") is not None and float(raw(b, "start_timing")) < 0
+        else raw(b, "start_timing") for b in rows
+    ]
+    weights = {
+        "exhibition_time": 0.28,
+        "start_timing": 0.22,
+        "course_win_rate": 0.14,
+        "motor_win_rate": 0.12,
+        "racer_win_rate": 0.10,
+        "local_win_rate": 0.06,
+        "motor_top3_rate": 0.04,
+        "national_top2_rate": 0.02,
+        "boat_win_rate": 0.02,
+    }
+    percentiles = {}
+    for name in weights:
+        values = st_values if name == "start_timing" else [raw(b, name) for b in rows]
+        percentiles[name] = _percentile(
+            values, higher_is_better=name not in ("exhibition_time", "start_timing")
+        )
+
+    tactical_by_boat = {n: [] for n in range(1, 7)}
+    for event in (boaters_events or []):
+        if not isinstance(event, dict):
+            continue
+        try:
+            boat_no = int(event.get("boat") or 0)
+            probability = float(event.get("probability"))
+            average = float(event.get("venue_average"))
+            method = str(event.get("method") or "")
+        except (TypeError, ValueError):
+            continue
+        if boat_no not in range(1, 7) or not (0 <= probability <= 100 and 0 <= average <= 100):
+            continue
+        if any(word in method for word in ("逃げ", "差し", "まくり")):
+            tactical_by_boat[boat_no].append(max(-20.0, min(20.0, probability - average)))
+    tactical_raw = [
+        sum(tactical_by_boat[n]) / len(tactical_by_boat[n]) if tactical_by_boat[n] else None
+        for n in range(1, 7)
+    ]
+    tactical_pct = _percentile(tactical_raw)
+
+    result = []
+    for i, boat in enumerate(rows):
+        feature_parts = {name: round(percentiles[name][i], 5) for name in weights}
+        core_score = sum(weights[name] * feature_parts[name] for name in weights)
+        tactical_score = 0.03 * tactical_pct[i]
+        score = core_score * 0.97 + tactical_score
+        result.append({
+            "boat": int(boat.boat),
+            "racer": getattr(boat, "racer", None),
+            "score": round(score, 5),
+            "score_percent": round(score * 100, 1),
+            "rideside_version": "independent_v1",
+            "score_breakdown": {
+                "rideside_features": feature_parts,
+                "feature_weights": weights,
+                "boaters_tactical": {
+                    "weight": 0.03,
+                    "raw_delta": round(tactical_raw[i], 2) if tactical_raw[i] is not None else None,
+                    "available": tactical_raw[i] is not None,
+                },
+                "exhibition_available": raw(boat, "exhibition_time") is not None,
+                "start_timing_available": raw(boat, "start_timing") is not None,
+                "start_timing_foul": raw(boat, "start_timing") is not None and float(raw(boat, "start_timing")) < 0,
+            },
+        })
+    return sorted(result, key=lambda item: (-item["score"], item["boat"]))
+
+
 def rank_new_ai_boats(boats, boaters_events=None):
     """Independent KRESTIVA New AI scorer. Never consumes legacy/RIDE SIDE scores."""
     rows = list(boats)
