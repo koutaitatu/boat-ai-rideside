@@ -304,3 +304,56 @@ def rank_new_ai_boats(boats, boaters_events=None):
             },
         })
     return sorted(scored, key=lambda item: (-item["score"], item["boat"]))
+
+
+def rank_krestiva_character_boats(boats, boaters_events=None):
+    """KRESTIVA character model: a separate course-position and race-shape heuristic."""
+    rows = list(boats)
+    if len(rows) != 6:
+        raise ValueError("KRESTIVAキャラクターAIは6艇分のデータが必要です")
+    def val(b, name):
+        v = getattr(b, name, None)
+        if name == "motor_win_rate" and (v is None or v == 0):
+            v = getattr(b, "motor_top2_rate", v)
+        return v
+    # Character model emphasizes start/exhibition, course position, and equipment.
+    weights = {
+        "start_timing": .27, "exhibition_time": .23, "course_number": .15,
+        "motor_win_rate": .13, "racer_win_rate": .10, "course_win_rate": .07,
+        "local_win_rate": .05,
+    }
+    pct = {}
+    for name in weights:
+        vals = [val(b, name) for b in rows]
+        if name == "start_timing":
+            vals = [(0.5 + abs(float(x))) if x is not None and float(x) < 0 else x for x in vals]
+        pct[name] = _percentile(vals, higher_is_better=name not in ("start_timing", "exhibition_time", "course_number"))
+    # Small tactical support, intentionally separate from the New AI's feature blend.
+    support = {n: [] for n in range(1, 7)}
+    for event in (boaters_events or []):
+        if not isinstance(event, dict):
+            continue
+        try:
+            n = int(event.get("boat") or 0)
+            delta = float(event.get("probability")) - float(event.get("venue_average"))
+            method = str(event.get("method") or "")
+        except (TypeError, ValueError):
+            continue
+        if n in range(1, 7) and any(k in method for k in ("逃げ", "差し", "まくり")):
+            support[n].append(max(-20.0, min(20.0, delta)))
+    raw_support = [(sum(support[n])/len(support[n]) if support[n] else None) for n in range(1,7)]
+    support_pct = _percentile(raw_support)
+    result = []
+    for i,b in enumerate(rows):
+        parts = {name: round(pct[name][i],5) for name in weights}
+        base = sum(weights[name] * parts[name] for name in weights)
+        # 2% tactical input; missing BOATERS evidence is neutral and explicitly marked.
+        tactical = .02 * support_pct[i]
+        score = base * .98 + tactical
+        result.append({"boat":int(b.boat),"racer":getattr(b,"racer",None),
+            "score":round(score,5),"score_percent":round(score*100,1),
+            "krestiva_character_version":"character_v1",
+            "score_breakdown":{"character_features":parts,"boaters_support":{
+                "weight":.02,"raw_delta":round(raw_support[i],2) if raw_support[i] is not None else None,
+                "available":raw_support[i] is not None}}})
+    return sorted(result,key=lambda x:(-x["score"],x["boat"]))
