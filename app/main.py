@@ -6430,6 +6430,90 @@ async def generate_new_ai_model_race_prediction(race_date: str, venue: str, race
         raise HTTPException(status_code=500, detail="新AI予想の生成に失敗しました：" + type(exc).__name__)
 
 
+
+# In-memory progress for the staging-only, evidence-gated bulk generator.
+_NEW_AI_BULK_JOBS = {}
+
+async def _run_new_ai_bulk_job(job_id: str, race_date: str, targets: list):
+    job = _NEW_AI_BULK_JOBS.get(job_id)
+    if not job:
+        return
+    job["status"] = "running"
+    for index, (venue, race_no) in enumerate(targets, start=1):
+        job["current"] = {"venue_code": venue, "race_no": race_no}
+        try:
+            result = await generate_new_ai_model_race_prediction(race_date, venue, race_no)
+            if result.get("saved") and not result.get("already_saved"):
+                job["saved"] += 1
+            else:
+                job["already_saved"] += 1
+        except HTTPException as exc:
+            detail = str(exc.detail or "")
+            if exc.status_code == 409:
+                job["skipped"] += 1
+                if len(job["skip_reasons"]) < 12:
+                    job["skip_reasons"].append({"venue_code": venue, "race_no": race_no, "reason": detail})
+            else:
+                job["failed"] += 1
+                if len(job["errors"]) < 12:
+                    job["errors"].append({"venue_code": venue, "race_no": race_no, "reason": detail})
+        except Exception as exc:
+            job["failed"] += 1
+            if len(job["errors"]) < 12:
+                job["errors"].append({"venue_code": venue, "race_no": race_no, "reason": type(exc).__name__})
+        job["processed"] = index
+        await asyncio.sleep(0.8)
+    job["current"] = None
+    job["status"] = "completed"
+
+@app.post("/api/verification/model-race/generate-missing/{race_date}")
+async def start_new_ai_bulk_generation(race_date: str, background_tasks: BackgroundTasks):
+    if not re.fullmatch(r"\\d{8}", str(race_date or "")):
+        raise HTTPException(status_code=422, detail="日付はYYYYMMDD形式で指定してください。")
+    try:
+        datetime.strptime(race_date, "%Y%m%d")
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail="実在する日付を指定してください。") from exc
+    if not getattr(provider, "_db_available", False):
+        raise HTTPException(status_code=503, detail="データベースを利用できません。")
+    for existing in _NEW_AI_BULK_JOBS.values():
+        if existing.get("race_date") == race_date and existing.get("status") == "running":
+            return {"started": False, "already_running": True, "job_id": existing["job_id"]}
+    try:
+        with provider._db_connect() as db:
+            rows = db.execute(
+                """SELECT p.venue_code, p.race_no
+                   FROM race_predictions p
+                   LEFT JOIN model_race_predictions m
+                     ON m.race_date=p.race_date AND m.venue_code=p.venue_code
+                    AND m.race_no=p.race_no AND m.model_key='new_ai'
+                   WHERE p.race_date=? AND m.model_key IS NULL
+                   ORDER BY CAST(p.venue_code AS INTEGER), p.race_no""",
+                (race_date,)
+            ).fetchall()
+        targets = [(str(row[0]), int(row[1])) for row in rows]
+    except Exception as exc:
+        logger.exception("NEW_AI_BULK_TARGET_DISCOVERY_FAILED")
+        raise HTTPException(status_code=503, detail="未保存レースの確認に失敗しました：" + type(exc).__name__)
+    if not targets:
+        return {"started": False, "already_complete": True, "total": 0}
+    job_id = secrets.token_urlsafe(12)
+    _NEW_AI_BULK_JOBS[job_id] = {
+        "job_id": job_id, "race_date": race_date, "status": "queued",
+        "total": len(targets), "processed": 0, "saved": 0,
+        "already_saved": 0, "skipped": 0, "failed": 0,
+        "current": None, "skip_reasons": [], "errors": []
+    }
+    background_tasks.add_task(_run_new_ai_bulk_job, job_id, race_date, targets)
+    return {"started": True, "job_id": job_id, "total": len(targets)}
+
+@app.get("/api/verification/model-race/bulk-status/{job_id}")
+def get_new_ai_bulk_generation_status(job_id: str):
+    job = _NEW_AI_BULK_JOBS.get(job_id)
+    if not job:
+        raise HTTPException(status_code=404, detail="一括生成ジョブが見つかりません。再読み込み後は保存件数を確認してください。")
+    return dict(job)
+
 @app.get("/api/verification/model-race/{race_date}/{venue}/{race_no}")
 async def get_model_race_predictions(race_date: str, venue: str, race_no: int):
     """Read-only per-race independent model forecasts for the UI."""
