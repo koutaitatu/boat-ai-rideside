@@ -2913,8 +2913,6 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     return order
         return None
 
-    @staticmethod
-
     def reconcile_saved_evaluations(self, race_date: str, limit: int = 300):
         """Evaluate already-stored results against predictions, normalizing venue codes."""
         if not self._db_available:
