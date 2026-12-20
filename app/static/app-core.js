@@ -2953,7 +2953,9 @@ async function loadOdds(skipHeadSelection=false){
     if(!lines.length&&Object.keys(data.all_odds||{}).length) lines.push(...Object.entries(data.all_odds).map(([ticket,odd])=>ticket+'='+odd));
     if(!lines.length) throw new Error('欠場艇を除いた対象買い目のオッズが取得できませんでした');
     document.getElementById('odds').value=lines.join('\n');
-    renderOddsBoard(data.odds||{},data);
+    // Keep the complete 120-combination market in the board; data.odds may
+    // contain only the currently selected candidate subset.
+    renderOddsBoard(data.all_odds||data.odds||{},data);
     const usableTotal=Object.keys(data.all_odds||data.odds||{}).length;
     const scratchLabel=Array.isArray(data.scratched_boats)&&data.scratched_boats.length?'／欠場艇 '+data.scratched_boats.join('・')+'号艇':'／欠場艇なし';
     const totalLine='有効オッズ取得：'+usableTotal+'/120点'+scratchLabel+'。';
@@ -3624,7 +3626,8 @@ function renderOddsBoard(odds,metadata){
  setOddsSort(oddsBoardSort);
 }
 function setOddsSort(mode){
- oddsBoardSort=['normal','popular','high'].includes(mode)?mode:'normal'; 
+ oddsBoardSort=['normal','popular','high'].includes(mode)?mode:'normal';
+ window.oddsBoardSort=oddsBoardSort; 
  document.querySelectorAll('[data-odds-sort]').forEach(b=>b.classList.toggle('active',b.dataset.oddsSort===oddsBoardSort));
  const rows=oddsBoardRows.slice();
  if(oddsBoardSort==='popular')rows.sort((a,b)=>a.odds-b.odds||a.ticket.localeCompare(b.ticket));
@@ -3633,6 +3636,18 @@ function setOddsSort(mode){
  const memo=new Set(currentOddsMemo().map(x=>x.ticket));
  const host=document.getElementById('oddsBoardRows');if(!host)return;
  host.innerHTML=rows.map((x,i)=>'<div class="odds-board-row"><span class="odds-rank">'+(i+1)+'</span><span class="odds-ticket">'+escHtml(x.ticket)+(x.previousOdds!==null?'<small style="display:block;font-size:10px;color:#8ea6c5;font-weight:500">速報 '+x.previousOdds.toFixed(1)+'倍 → 最終 '+x.odds.toFixed(1)+'倍</small>':'')+'</span><span class="odds-value">'+x.odds.toFixed(1)+'倍</span><button type="button" class="odds-add '+(memo.has(x.ticket)?'added':'')+'" aria-label="'+(memo.has(x.ticket)?'買い目メモから削除 ':'買い目メモに追加 ')+x.ticket+'" onclick="addOddsTicketToMemo(\''+x.ticket+'\','+x.odds+')">'+(memo.has(x.ticket)?'追加済':'＋追加')+'</button></div>').join('');
+}
+window.setOddsSort=setOddsSort;
+// Delegate sort taps so the controls remain functional after dynamic odds refreshes.
+if(!window.__KRESTIVA_ODDS_SORT_DELEGATE__){
+ window.__KRESTIVA_ODDS_SORT_DELEGATE__=true;
+ document.addEventListener('click',event=>{
+  const button=event.target?.closest?.('[data-odds-sort]');
+  if(!button)return;
+  event.preventDefault();
+  event.stopPropagation();
+  window.setOddsSort(button.dataset.oddsSort);
+ },true);
 }
 function updateRideSideSelectionUI(){
  const action=document.querySelector('.ai-memo-action');
