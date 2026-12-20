@@ -7467,40 +7467,28 @@ async function runFundAllocationBacktest(){
     (ticketLines.length?'\\n  【回避配分の買い目別内訳】\\n'+ticketLines.join('\\n'):'');
   });
   const summaryLines=[
-   '【過去オッズ・資金配分バックテスト】',
-   '期間：'+start+' ～ '+end+' ／ 1レース予算 '+yen(data.budget),
-   '保存AI予想＋確定結果あり：'+data.races_found+'レース',
-   '検証可能：'+data.tested+'レース ／ オッズ不足：'+data.missing_odds+' ／ 結果不足：'+data.missing_result,
-   'トリガミ回避配分が予算内で成立しなかったレース：'+data.unallocatable,
+   '【トリガミ検証・結果概要】',
+   '期間：'+start+' ～ '+end+' ／ 予算 '+yen(data.budget)+'／レース',
+   '保存AI予想＋結果：'+data.races_found+'R｜検証可能：'+data.tested+'R｜オッズ不足：'+data.missing_odds+'R',
    '',
-   '【均等配分】',
-   '購入総額：'+yen(flat.stake)+' ／ 推定払戻：'+yen(flat.estimated_return),
-   '推定収支：'+yen(flat.profit)+' ／ 回収率：'+pct(flat.roi),
-   '的中：'+flat.hits+' ／ 的中時トリガミ：'+flat.tragami+'（'+pct(flat.tragami_rate)+'）',
+   '【均等配分】投資 '+yen(flat.stake)+'｜払戻 '+yen(flat.estimated_return),
+   '収支 '+yen(flat.profit)+'｜回収率 '+pct(flat.roi)+'｜的中 '+flat.hits+'｜トリガミ '+flat.tragami,
    '',
-   '【トリガミ回避・最低払戻均等化】',
-   '対象：'+Number(be.races||0)+'レース ／ 予算超過で除外：'+Number(be.excluded_unallocatable||data.unallocatable||0)+'レース',
-   '購入総額：'+yen(be.stake)+' ／ 推定払戻：'+yen(be.estimated_return),
-   '推定収支：'+yen(be.profit)+' ／ 回収率：'+pct(be.roi),
-   '的中：'+be.hits+' ／ 的中時トリガミ：'+be.tragami+'（'+pct(be.tragami_rate)+'）',
+   '【トリガミ回避配分】投資 '+yen(be.stake)+'｜払戻 '+yen(be.estimated_return),
+   '収支 '+yen(be.profit)+'｜回収率 '+pct(be.roi)+'｜的中 '+be.hits+'｜トリガミ '+be.tragami,
+   '配分成立 '+Number(be.races||0)+'R｜予算内で成立せず '+Number(be.excluded_unallocatable||data.unallocatable||0)+'R',
    '',
-   '【比較ランキング・条件別診断】',
-   ...comparisonLines,
-   ...segmentLines,
-   '',
-   '【レース別詳細】 '+raceDetailLines.length+'レース（下の「詳細を開く」から確認）',
-   '',
-   '【注意】',
-   data.note||'保存オッズを使った参考試算です。実際の確定払戻・将来の利益を保証しません。'
+   '【判定】トリガミ件数だけでなく、除外レース数と収支も合わせて評価してください。',
+   '払戻は保存オッズによる推定値です。公式確定払戻・実購入実績ではありません。'
   ];
-  out.textContent=summaryLines.join('\\n');
+  out.textContent=summaryLines.join('\n');
   let detail=document.getElementById('fundBtRaceDetails');
   if(!detail){
    detail=document.createElement('details');
    detail.id='fundBtRaceDetails';
    detail.style.cssText='margin-top:10px;padding:12px;border:1px solid #456584;border-radius:12px;background:#091a2b;color:#eaf4ff';
    const summary=document.createElement('summary');
-   summary.textContent='レース別詳細・オッズ取得元・買い目内訳を開く';
+   summary.textContent='比較ランキング・条件別診断・レース別詳細を開く';
    summary.style.cssText='cursor:pointer;font-weight:800;padding:6px 2px';
    const pre=document.createElement('pre');
    pre.id='fundBtRaceDetailsText';
@@ -7508,8 +7496,15 @@ async function runFundAllocationBacktest(){
    detail.append(summary,pre);
    out.insertAdjacentElement('afterend',detail);
   }
-  detail.querySelector('summary').textContent='レース別詳細・オッズ取得元・買い目内訳を開く（'+raceDetailLines.length+'レース）';
-  detail.querySelector('pre').textContent=raceDetailLines.join('\\n\\n')||'レース別データはありません。';
+  const diagnostics=[
+   ...comparisonLines,
+   ...segmentLines,
+   '',
+   '【レース別詳細】',
+   ...raceDetailLines
+  ];
+  detail.querySelector('summary').textContent='比較ランキング・条件別診断・レース別詳細を開く（'+raceDetailLines.length+'R）';
+  detail.querySelector('pre').textContent=diagnostics.join('\n')||'詳細データはありません。';
    renderFundBacktestCumulativeChart(data.items||[]);
  }catch(error){out.textContent='検証エラー：'+(error?.message||String(error));}
  finally{
