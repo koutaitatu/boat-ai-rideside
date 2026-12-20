@@ -5460,7 +5460,7 @@ function toggleCourseShadowScreenshotMode(){
   }catch(error){console.error('URL handoff bootstrap failed',error);}
 })();
 </script>
-<script src="/static/app-core.js?v=123-bulk-skip-reasons"></script><script>
+<script src="/static/app-core.js?v=124-bulk-skip-reasons-readable"></script><script>
 (function(){
  let completedKey='';
  let activeKey='';
@@ -9842,7 +9842,7 @@ body .wrap .head-evidence .result-audit summary{
     const errorLines=(job.errors||[]).map(x=>'・'+x.venue_code+'場 '+x.race_no+'R：'+x.reason);
     if(details&&(reasonLines.length||sampleLines.length||errorLines.length)){
      details.style.display='block';
-     details.textContent='【スキップ理由の集計】\\n'+(reasonLines.join('\\n')||'なし')+'\\n\\n【該当レース例】\\n'+(sampleLines.slice(0,12).join('\\n')||'なし')+(errorLines.length?'\\n\\n【エラー例】\\n'+errorLines.join('\\n'):'');
+     details.textContent='【スキップ理由の集計】\n'+(reasonLines.join('\n')||'なし')+'\n\n【該当レース例】\n'+(sampleLines.slice(0,12).join('\n')||'なし')+(errorLines.length?'\n\n【エラー例】\n'+errorLines.join('\n'):'');
     }
     button.disabled=false;button.textContent='もう一度、未保存分を確認';
     if(typeof selectAiNightlyModel==='function')selectAiNightlyModel('new');
