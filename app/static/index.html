@@ -5540,7 +5540,7 @@ function toggleCourseShadowScreenshotMode(){
   }catch(error){console.error('URL handoff bootstrap failed',error);}
 })();
 </script>
-<script src="/static/app-core.js?v=20261221-boaters-scenario-data-route-v138"></script><script>
+<script src="/static/app-core.js?v=20261221-boaters-odds-open-tab-fix-v139"></script><script>
 (function(){
  let completedKey='';
  let activeKey='';
@@ -5745,9 +5745,16 @@ document.addEventListener('click',function(event){
   if(mirror)mirror.value=date;
   const url='https://boaters-boatrace.com/race/'+slugs[venue]+'/'+date+'/'+race+'R/odds';
   try{localStorage.setItem('krestivaBoatersReturnState',JSON.stringify({tab:'odds',date,venue,race,savedAt:Date.now(),url}));}catch(_){}
-  // Use a real anchor synchronously during the tap; iOS Safari blocks async popups.
-  const link=document.createElement('a');link.href=url;link.target='_blank';link.rel='noopener noreferrer';
-  link.style.position='fixed';link.style.left='-10000px';link.style.top='0';document.body.appendChild(link);link.click();link.remove();
+  // Open the exact odds URL in a separate tab synchronously from the tap.
+  // Prefer window.open here: iOS Safari may resolve a detached/hidden anchor against the
+  // current SPA route and unexpectedly return to the BOATERS top page.
+  let opened=null;
+  try{opened=window.open(url,'_blank');}catch(_){}
+  if(!opened){
+   const link=document.createElement('a');link.href=url;link.target='_blank';link.rel='noopener noreferrer';
+   link.style.position='fixed';link.style.left='0';link.style.top='0';link.style.width='1px';link.style.height='1px';link.style.opacity='0';
+   document.body.appendChild(link);link.click();link.remove();
+  }
   if(status)status.textContent='BOATERSオッズ画面を開く操作をしました：'+date+' / '+venue+'場 '+race+'R。新しいタブをご確認ください。';
   return true;
  }
