@@ -5538,7 +5538,7 @@ function toggleCourseShadowScreenshotMode(){
   }catch(error){console.error('URL handoff bootstrap failed',error);}
 })();
 </script>
-<script src="/static/app-core.js?v=20261220-head-ticket-alignment-v131"></script><script>
+<script src="/static/app-core.js?v=20261220-head-reason-breakdown-v132"></script><script>
 (function(){
  let completedKey='';
  let activeKey='';
@@ -10474,12 +10474,37 @@ body .wrap .racer-compare-name .racer-grade-badge{
      +'<div><div style="height:9px;border-radius:99px;background:#243b54;overflow:hidden"><div style="height:100%;width:'+pct+'%;background:'+tone+';border-radius:99px"></div></div><small style="display:block;margin-top:5px;color:#d7e5f5;line-height:1.45">頭候補：'+members.map(esc).join('・')+'</small><small style="display:block;margin-top:4px;color:#fff;font-weight:800">'+firstPlaceSummary+'</small>'+firstPlaceWarning+'</div>'
      +'<strong style="color:'+tone+';white-space:nowrap">'+count+'/4<br><small>'+mark+'</small></strong></div>';
    }).join(''):'<p>頭候補データなし</p>';
+   const metricLabels={racer_win_rate:'選手勝率',local_win_rate:'当地勝率',motor_win_rate:'モーター勝率',boat_win_rate:'ボート勝率',national_top2_rate:'全国2連対率',national_top3_rate:'全国3連対率',local_top2_rate:'当地2連対率',local_top3_rate:'当地3連対率',motor_top3_rate:'モーター3連対率',boat_top3_rate:'ボート3連対率',course_win_rate:'コース勝率',exhibition_time:'展示タイム',start_timing:'スタート',course_number:'進入コース',start_timing_score:'スタート評価',exhibition_time_score:'展示評価'};
+   const allBoatRows=[1,2,3,4,5,6].map(boat=>{
+    const cells=saved.map(({model,record})=>{
+     const ranking=Array.isArray(record.ranking)?record.ranking:[];
+     const row=ranking.find(x=>Number(x.boat??x.lane)===boat);
+     const isHead=(record.heads||[]).map(Number).includes(boat);
+     if(!row)return '<div style="padding:7px;border-top:1px solid #35516c"><b>'+esc(model.label)+'</b>：順位データなし</div>';
+     const sorted=ranking.slice().sort((a,b)=>Number(b.score??b.experimental_score??b.score_percent??0)-Number(a.score??a.experimental_score??a.score_percent??0));
+     const rank=sorted.findIndex(x=>Number(x.boat??x.lane)===boat)+1;
+     const breakdown=row.score_breakdown||{};
+     const source=breakdown.character_features||breakdown;
+     const weak=Object.entries(source).map(([key,value])=>{
+      if(!value||typeof value!=='object')return null;
+      const percentile=Number.isFinite(Number(value.percentile))?Number(value.percentile):(breakdown.character_features?Number(value):NaN);
+      if(!Number.isFinite(percentile)||value.available===false)return null;
+      return {key,percentile};
+     }).filter(Boolean).sort((a,b)=>a.percentile-b.percentile).slice(0,2);
+     const weakText=weak.length?weak.map(x=>(metricLabels[x.key]||x.key)+'（相対評価 '+Math.round(x.percentile*100)+'%）').join('・'):'減点要因の内訳なし';
+     const score=Number(row.score_percent??row.experimental_score_percent??(Number(row.score)*100));
+     const scoreText=Number.isFinite(score)?'・スコア '+score.toFixed(1):'';
+     return '<div style="padding:7px;border-top:1px solid #35516c"><b>'+esc(model.label)+'</b>：'+(isHead?'<span style="color:#7fe0b1;font-weight:800">頭候補に選出</span>':'<span style="color:#ffd08a;font-weight:800">頭候補外</span>')+' ／ '+rank+'位'+scoreText+'<small style="display:block;color:#c4d5e6;line-height:1.5;margin-top:3px">'+(isHead?'評価上位のため頭候補に採用。':'主な相対的な弱点：')+(!isHead?esc(weakText):'')+'</small></div>';
+    }).join('');
+    return '<details style="margin:7px 0;padding:10px 12px;border:1px solid #3b5c79;border-radius:11px;background:#102b45"><summary style="font-weight:900;color:#fff">'+boat+'号艇｜'+(headCounts.get(String(boat))||0)+'/4モデルが頭候補</summary>'+cells+'</details>';
+   }).join('');
+   const allBoatDiagnostics='<div style="margin-top:16px"><div style="font-weight:900;color:#fff;margin-bottom:5px">全6艇｜頭候補に選ばれなかった理由</div><div style="font-size:12px;color:#b9cde0;margin-bottom:8px">各モデルの保存ランキングとスコア内訳から、相対評価が低かった項目を表示します。これはモデルの判断根拠の要約で、単独の項目が選外理由を確定するものではありません。</div>'+allBoatRows+'</div>';
    const overlap=commonTickets.length?commonTickets.slice(0,12).map(([ticket,count])=>'<span style="display:inline-block;margin:3px;padding:6px 9px;border-radius:8px;background:#193b5b;border:1px solid #456988;color:#fff;font-weight:700">'+esc(ticket)+' <small>'+count+'/4</small></span>').join(''):'複数モデルで重なる買い目なし';
    status.innerHTML='<strong style="display:block;color:#fff;font-size:16px;margin-bottom:10px">'+esc(verdict)+'</strong>'
     +'<div class="kr-consensus-grid"><div class="kr-consensus-item">頭候補の一致<strong>'+heads.length+'艇を比較</strong></div><div class="kr-consensus-item">共通買い目<strong>'+commonTickets.length+'点</strong></div></div>'
     +'<div style="margin:12px 0 6px;font-weight:800;color:#fff">頭候補ごとの一致度（4モデル中）</div>'
     +'<div style="font-size:12px;color:#b9cde0;margin-bottom:8px">一致数は頭候補の集計です。下に、その艇を実際の買い目の1着に置いたモデル数・買い目種類数も表示します。</div>'+headRows
-    +'<div style="margin-top:14px;font-weight:800;color:#fff">複数モデルで一致した買い目</div><div style="margin-top:6px;line-height:1.8">'+overlap+'</div>'
+    +allBoatDiagnostics+'<div style="margin-top:14px;font-weight:800;color:#fff">複数モデルで一致した買い目</div><div style="margin-top:6px;line-height:1.8">'+overlap+'</div>'
     +'<div style="margin-top:10px;font-size:12px;color:#b9cde0">比較対象：'+MODELS.map(x=>esc(x.label)).join('・')+'（4モデル保存済み）</div>';
   }catch(error){status.textContent='比較できませんでした：'+error.message;}
   finally{button.disabled=false;button.textContent='4モデルを再比較する';}
