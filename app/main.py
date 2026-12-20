@@ -914,17 +914,34 @@ async def _ensure_official_course_history(race):
                 "entry_course_average_st": numeric(course.get("average_st")),
                 "entry_course_start_order": numeric(course.get("start_order")),
             }
-            if all(value is not None for value in values.values()):
-                for key, value in values.items():
-                    setattr(boat, key, value)
-                return
-            # Keep partial values visible for diagnostics, but never invent missing data.
+            sources = {key: "boatrace_official_racer_course_page" for key, value in values.items() if value is not None}
+            k_course = {}
+            if any(value is None for value in values.values()):
+                race_date = str(getattr(race, "race_date", "") or "")
+                if not race_date:
+                    race_date = datetime.now(ZoneInfo("Asia/Tokyo")).strftime("%Y%m%d")
+                fallback = await asyncio.to_thread(provider.get_official_k_course_metrics, number, race_date)
+                k_course = fallback.get(str(course_number)) or {}
+                fallback_values = {
+                    "entry_course_top3_rate": numeric(k_course.get("top3_rate")),
+                    "entry_course_average_st": numeric(k_course.get("average_st")),
+                    "entry_course_start_order": numeric(k_course.get("start_order")),
+                }
+                for key, value in fallback_values.items():
+                    if values[key] is None and value is not None:
+                        values[key] = value
+                        sources[key] = "official_k_file"
             for key, value in values.items():
                 if value is not None:
                     setattr(boat, key, value)
-            logger.info("AUTO_COURSE_HISTORY_INCOMPLETE boat=%s racer=%s course=%s missing=%s",
+            if all(value is not None for value in values.values()):
+                logger.info("AUTO_COURSE_HISTORY_READY boat=%s racer=%s course=%s sources=%s",
+                            getattr(boat, "boat", None), number, course_number, sources)
+                return
+            logger.info("AUTO_COURSE_HISTORY_INCOMPLETE boat=%s racer=%s course=%s missing=%s k_file=%s",
                         getattr(boat, "boat", None), number, course_number,
-                        [key for key, value in values.items() if value is None])
+                        [key for key, value in values.items() if value is None],
+                        {key: k_course.get(key) for key in ("starts", "st_starts", "ordered_starts")})
         except Exception as exc:
             logger.info("AUTO_COURSE_HISTORY_FETCH_FAILED boat=%s racer=%s error=%s",
                         getattr(boat, "boat", None), getattr(boat, "racer_number", None),
@@ -981,7 +998,7 @@ def _attach_course_history_provenance(race, ranking):
         evidence.update({
             "racer_number": getattr(boat, "racer_number", None),
             "entry_course": getattr(boat, "course_number", None),
-            "source": "boatrace_official_racer_course_page",
+            "source": "boatrace_official_course_page_with_official_k_file_fallback",
             "verified_identity": bool(
                 getattr(boat, "racer_number", None)
                 and getattr(boat, "course_number", None) in range(1, 7)
