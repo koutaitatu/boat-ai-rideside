@@ -24,7 +24,7 @@ from zoneinfo import ZoneInfo
 from .models import AnalyzeRequest, Race, Boat
 from .rideside import candidate_tickets, rideside_tickets, right_axis
 from .odds import combined_odds, priced_tickets
-from .scoring import rank_boats, rank_new_ai_boats, rank_krestiva_character_boats, estimate_race_scenarios
+from .scoring import rank_boats, rank_rideside_boats, rank_new_ai_boats, rank_krestiva_character_boats, estimate_race_scenarios
 from .providers.boatrace_openapi import BoatRaceOpenAPIProvider, BOAT_RACE_VENUE_NAMES, BOATERS_SLUGS, _BoatersTableParser
 from .providers.boatrace_odds import fetch_candidate_trifecta_odds
 from .providers.base import ProviderNotConfigured
@@ -608,14 +608,14 @@ async def _auto_prediction_worker():
                             # deciding whether the independent new-AI model can be saved.
                             await _ensure_official_course_history(race)
                             base_ranking = rank_boats(race.boats)
-                            _, escape_event = await asyncio.to_thread(_boaters_escape_snapshot_for_race, race)
+                            rideside_snapshot, escape_event = await asyncio.to_thread(_boaters_escape_snapshot_for_race, race)
                             ranking, _ = _apply_boaters_escape_adjustment(base_ranking, escape_event)
+                            rideside_ranking = rank_rideside_boats(race.boats, (rideside_snapshot or {}).get("events") or [])
                             has_signal = bool(ranking) and ranking[0]["score"] != ranking[-1]["score"]
-                            if has_signal and len(base_ranking) == 6 and len(ranking) == 6:
-                                # The scheduled worker is the primary source of daily predictions.
-                                # Save each genuinely computed variant before race results exist.
+                            if has_signal and len(base_ranking) == 6 and len(rideside_ranking) == 6:
+                                # Save legacy and RIDE SIDE as separately computed ranking models.
                                 legacy_heads = [int(row["boat"]) for row in base_ranking[:2]]
-                                rideside_heads = [int(row["boat"]) for row in ranking[:2]]
+                                rideside_heads = [int(row["boat"]) for row in rideside_ranking[:2]]
                                 legacy_saved = (
                                     True if "legacy_ai" in existing_model_keys else await asyncio.to_thread(
                                         provider.save_model_race_prediction, date_key, str(venue_no), race_no,
@@ -626,8 +626,8 @@ async def _auto_prediction_worker():
                                 rideside_saved = (
                                     True if "rideside" in existing_model_keys else await asyncio.to_thread(
                                         provider.save_model_race_prediction, date_key, str(venue_no), race_no,
-                                        "rideside", rideside_heads, ranking,
-                                        candidate_tickets(rideside_heads), None, "auto_boaters_adjusted_rideside"
+                                        "rideside", rideside_heads, rideside_ranking,
+                                        candidate_tickets(rideside_heads), None, "auto_independent_rideside_v1"
                                     )
                                 )
                                 course_evidence_complete = _course_history_evidence_complete(race)
@@ -3464,9 +3464,15 @@ def analyze(req: AnalyzeRequest):
         model_race_date, req.race.venue, req.race.race_no, "legacy_ai",
         legacy_heads, base_ranking, legacy_tickets, None, "live_base_ranker"
     )
+    rideside_model_ranking = rank_rideside_boats(
+        req.race.boats, (boaters_snapshot or {}).get("events") or []
+    )
+    rideside_model_heads = [int(row["boat"]) for row in rideside_model_ranking[:2]]
     provider.save_model_race_prediction(
         model_race_date, req.race.venue, req.race.race_no, "rideside",
-        [int(x) for x in req.heads], ranking, candidates, total, "live_boaters_adjusted_rideside"
+        rideside_model_heads, rideside_model_ranking,
+        candidate_tickets(rideside_model_heads), None, "live_independent_rideside_v1",
+        preserve_existing=True
     )
     # Generate the shadow course-history model only when all six boats have prior-course evidence.
     # This keeps missing historical features from silently becoming a fake new-AI prediction.
