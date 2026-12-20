@@ -5505,7 +5505,7 @@ function toggleCourseShadowScreenshotMode(){
   }catch(error){console.error('URL handoff bootstrap failed',error);}
 })();
 </script>
-<script src="/static/app-core.js?v=20261220-race-screen-unified-v1"></script><script>
+<script src="/static/app-core.js?v=20261220-race-screen-unified-v2"></script><script>
 (function(){
  let completedKey='';
  let activeKey='';
@@ -10251,9 +10251,12 @@ body .wrap .head-evidence .result-audit summary{
 </script>
 
 <style id="krestiva-four-model-switcher-style-v1">
-#krFourModelTabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:0 0 12px;padding:7px;background:#081b2e;border:1px solid #315777;border-radius:14px}
-#krFourModelTabs button{min-width:0;min-height:48px;padding:7px 4px;border:1px solid #3b5c79;border-radius:10px;background:#142d47;color:#dceafa;font-size:12px;font-weight:900;line-height:1.25;white-space:normal}
+#krFourModelTabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));align-items:stretch;gap:7px;margin:0 0 12px;padding:7px;background:#081b2e;border:1px solid #315777;border-radius:14px}
+#krFourModelTabs button{display:flex;align-items:center;justify-content:center;flex-direction:column;min-width:0;width:100%;min-height:62px;padding:8px 3px;border:1px solid #3b5c79;border-radius:10px;background:#142d47;color:#dceafa;font-size:clamp(11px,3.1vw,13px);font-weight:900;line-height:1.2;letter-spacing:-.02em;text-align:center;white-space:normal;overflow-wrap:anywhere}
+#krFourModelTabs button .kr-model-tab-main{display:block}
+#krFourModelTabs button .kr-model-tab-sub{display:block;margin-top:3px;font-size:.9em;font-weight:850;opacity:.95}
 #krFourModelTabs button[aria-selected="true"]{background:linear-gradient(135deg,#087ee9,#0753b8);border-color:#58c7ff;color:#fff;box-shadow:0 0 0 2px #1685dc33}
+@media(min-width:520px){#krFourModelTabs button{flex-direction:row;gap:4px;min-height:52px;font-size:13px}#krFourModelTabs button .kr-model-tab-sub{margin-top:0}}
 #krFourModelView{margin:0 0 12px;padding:14px;border:1px solid #315777;border-radius:14px;background:#0d2238;color:#edf5ff}
 #krFourModelView h3{margin:0 0 8px;color:#fff;font-size:17px}
 #krFourModelView .kr-model-meta{font-size:12px;color:#b9cde0;line-height:1.7;overflow-wrap:anywhere}
@@ -10279,10 +10282,10 @@ body .wrap .head-evidence .result-audit summary{
 <script id="krestiva-four-model-switcher-v2">
 (function(){
  const MODELS=[
-  {key:'new_ai_v2',label:'新AI v2'},
-  {key:'legacy_ai',label:'従来AI'},
-  {key:'rideside',label:'RIDE SIDE'},
-  {key:'krestiva_character',label:'KRESTIVA AI'}
+  {key:'new_ai_v2',label:'新AI v2',tabLabel:'<span class="kr-model-tab-main">新AI</span><span class="kr-model-tab-sub">v2</span>'},
+  {key:'legacy_ai',label:'従来AI',tabLabel:'<span class="kr-model-tab-main">従来AI</span>'},
+  {key:'rideside',label:'RIDE SIDE',tabLabel:'<span class="kr-model-tab-main">RIDE</span><span class="kr-model-tab-sub">SIDE</span>'},
+  {key:'krestiva_character',label:'KRESTIVA AI',tabLabel:'<span class="kr-model-tab-main">KRESTIVA</span><span class="kr-model-tab-sub">AI</span>'}
  ];
  let active='new_ai_v2',requestNo=0;
  const esc=value=>String(value??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
@@ -10296,7 +10299,7 @@ body .wrap .head-evidence .result-audit summary{
   if(!title)return false;
   if(document.getElementById('krFourModelTabs'))return true;
   const tabs=document.createElement('div');tabs.id='krFourModelTabs';tabs.setAttribute('role','tablist');tabs.setAttribute('aria-label','AIモデル切替');
-  tabs.innerHTML=MODELS.map(model=>'<button type="button" role="tab" data-model="'+model.key+'" aria-selected="'+String(model.key===active)+'">'+model.label+'</button>').join('');
+  tabs.innerHTML=MODELS.map(model=>'<button type="button" role="tab" data-model="'+model.key+'" aria-selected="'+String(model.key===active)+'">'+(model.tabLabel||model.label)+'</button>').join('');
   const view=document.createElement('section');view.id='krFourModelView';view.setAttribute('role','tabpanel');view.setAttribute('aria-live','polite');
   view.innerHTML='<h3>RIDE SIDE｜独立保存データ</h3><div class="kr-model-meta">選択中レースのモデル別保存データを読み込みます。</div>';
   const consensus=document.createElement('section');consensus.id='krFourModelConsensus';consensus.setAttribute('aria-live','polite');
