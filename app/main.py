@@ -6364,7 +6364,7 @@ def save_model_race_prediction(payload: ModelRacePredictionPayload):
             "venue_code":payload.venue_code,"race_no":payload.race_no}
 
 @app.get("/api/verification/storage-status")
-def model_storage_status(date: str | None = Query(default=None, pattern=r"^\\d{8}$")):
+def model_storage_status(date: str | None = Query(default=None, pattern=r"^\d{8}$")):
     """Read-only audit of the exact database used by this KRESTIVA instance."""
     target = date or datetime.now(ZoneInfo("Asia/Tokyo")).strftime("%Y%m%d")
     result = {
