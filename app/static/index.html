@@ -5540,7 +5540,7 @@ function toggleCourseShadowScreenshotMode(){
   }catch(error){console.error('URL handoff bootstrap failed',error);}
 })();
 </script>
-<script src="/static/app-core.js?v=20261221-boaters-dual-route-fix-v140"></script><script>
+<script src="/static/app-core.js?v=20261221-single-model-shortlist-v141"></script><script>
 (function(){
  let completedKey='';
  let activeKey='';
@@ -10571,12 +10571,52 @@ body .wrap .racer-compare-name .racer-grade-badge{
    const tickets=Array.isArray(record.tickets)?record.tickets.map(item=>typeof item==='string'?item:item?.ticket).filter(Boolean):[];
    const headHtml=heads.length?heads.map(n=>'<span>'+esc(n)+'号艇</span>').join(''):'<span>未設定</span>';
    const rankHtml=ranking.length?ranking.slice(0,6).map((row,i)=>'<div>'+(i+1)+'位｜'+esc(row.boat??row.lane??'—')+'号艇'+(Number.isFinite(Number(row.score))?'｜'+esc(Number(row.score).toFixed(1))+'点':'')+'</div>').join(''):'<div>順位データなし</div>';
-   const preview=tickets.slice(0,6).map(ticket=>'<span>'+esc(ticket)+'</span>').join('');
-   const extra=tickets.slice(6,120).map(ticket=>'<span>'+esc(ticket)+'</span>').join('');
-   view.innerHTML='<h3>'+esc(model.label)+'｜保存済み予想</h3><div class="kr-model-meta">頭候補：'+heads.length+'艇｜買い目：'+tickets.length+'点｜合成オッズ：'+(record.combined_odds==null?'未算出':esc(record.combined_odds))+'</div><div class="kr-model-heads">'+headHtml+'</div><details class="kr-model-fold"><summary>艇別ランキング（上位6艇）</summary><div class="kr-model-ranking">'+rankHtml+'</div></details><strong>独立買い目（先頭6点）</strong><div class="kr-model-tickets">'+(preview||'<span>買い目未保存</span>')+'</div>'+(tickets.length>6?'<button type="button" class="kr-model-tickets-more" id="krModelShowAllTickets">残り'+(tickets.length-6)+'点を表示</button><div class="kr-model-tickets kr-model-ticket-extra" id="krModelExtraTickets" hidden>'+extra+'</div>':'')+'<details class="kr-model-fold"><summary>保存情報を確認</summary><div class="kr-model-meta kr-model-compact-meta">保存元：'+esc(record.source_label||'—')+'<br>保存時刻：'+esc(record.saved_at||'—')+'</div></details><button type="button" class="kr-model-refresh" id="krFourModelReload">このモデルの保存状況を再確認</button>';
-   view.querySelector('#krModelShowAllTickets')?.addEventListener('click',()=>{
-    const box=view.querySelector('#krModelExtraTickets');if(!box)return;
-    box.hidden=false;view.querySelector('#krModelShowAllTickets')?.remove();
+   const rankMap=new Map(ranking.map((row,i)=>[Number(row.boat??row.lane),Number(row.rank??row.experimental_rank??i+1)]));
+   const maxRank=Math.max(6,...rankMap.values());
+   const rankedTickets=tickets.filter(ticket=>/^[1-6]-[1-6]-[1-6]$/.test(String(ticket))).map(ticket=>{
+    const [a,b,c]=String(ticket).split('-').map(Number);
+    const points=n=>Math.max(0,100*(maxRank-(rankMap.get(n)||maxRank)+1)/maxRank);
+    return {ticket:String(ticket),score:points(a)*.5+points(b)*.3+points(c)*.2};
+   }).sort((a,b)=>b.score-a.score||a.ticket.localeCompare(b.ticket));
+   const initialTickets=rankedTickets.slice(0,6);
+   const ticketButtons=items=>items.map(item=>'<button type="button" data-single-model-ticket="'+esc(item.ticket)+'" aria-pressed="false" style="display:flex;align-items:center;justify-content:center;gap:7px;min-width:0;min-height:48px;padding:8px 5px;border-radius:9px;background:#173a58;border:1px solid #52728f;color:#fff;font-weight:900;font-size:14px;white-space:nowrap"><span>＋</span><span>'+esc(item.ticket)+'</span></button>').join('');
+   view.innerHTML='<h3>'+esc(model.label)+'｜保存済み予想</h3><div class="kr-model-meta">頭候補：'+heads.length+'艇｜買い目：'+tickets.length+'点｜合成オッズ：'+(record.combined_odds==null?'未算出':esc(record.combined_odds))+'</div><div class="kr-model-heads">'+headHtml+'</div><details class="kr-model-fold"><summary>艇別ランキング（上位6艇）</summary><div class="kr-model-ranking">'+rankHtml+'</div></details><strong>独立買い目・点数絞り込み</strong><div style="font-size:12px;color:#b9cde0;margin:7px 0">保存ランキングの順位評価で優先候補を並べています。的中確率ではありません。</div><div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:10px 0"><button type="button" data-single-limit="6" class="kr-model-limit">6点</button><button type="button" data-single-limit="10" class="kr-model-limit">10点</button><button type="button" data-single-limit="18" class="kr-model-limit">18点</button><button type="button" data-single-limit="0" class="kr-model-limit">全点</button></div><div id="krSingleModelTicketList" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px">'+(ticketButtons(initialTickets)||'<span>買い目未保存</span>')+'</div><div style="margin-top:10px;display:grid;grid-template-columns:1fr 1fr;gap:8px"><button type="button" id="krSingleModelAdd" class="kr-model-refresh" disabled>選択分をメモに追加</button><button type="button" id="krSingleModelClear" class="kr-model-refresh" disabled>選択解除</button></div><div id="krSingleModelStatus" class="kr-model-meta">6点まで表示中。買い目をタップして選択できます。</div><details class="kr-model-fold"><summary>保存情報を確認</summary><div class="kr-model-meta kr-model-compact-meta">保存元：'+esc(record.source_label||'—')+'<br>保存時刻：'+esc(record.saved_at||'—')+'</div></details><button type="button" class="kr-model-refresh" id="krFourModelReload">このモデルの保存状況を再確認</button>';
+   const chosen=new Set();
+   const ticketList=view.querySelector('#krSingleModelTicketList'),status=view.querySelector('#krSingleModelStatus'),addButton=view.querySelector('#krSingleModelAdd'),clearButton=view.querySelector('#krSingleModelClear');
+   let currentLimit=6;
+   const renderTickets=()=>{
+    const shown=rankedTickets.slice(0,currentLimit||rankedTickets.length);
+    ticketList.innerHTML=ticketButtons(shown)||'<span>買い目未保存</span>';
+    ticketList.querySelectorAll('[data-single-model-ticket]').forEach(button=>{
+     if(chosen.has(button.dataset.singleModelTicket)){button.setAttribute('aria-pressed','true');button.style.background='#176c5f';button.style.borderColor='#68e0bd';button.querySelector('span').textContent='✓';}
+    });
+    addButton.disabled=!chosen.size;clearButton.disabled=!chosen.size;
+    status.textContent=chosen.size+'点選択中 ／ '+(currentLimit?currentLimit+'点まで表示':'全点表示');
+   };
+   view.querySelectorAll('[data-single-limit]').forEach(button=>button.addEventListener('click',()=>{
+    currentLimit=Number(button.dataset.singleLimit);
+    view.querySelectorAll('[data-single-limit]').forEach(b=>{b.style.background=b===button?'#176c5f':'#203b55';b.style.color='#fff';});
+    renderTickets();
+   }));
+   view.querySelectorAll('[data-single-limit]').forEach(button=>{button.style.cssText+=';min-width:0;min-height:42px;padding:7px 2px;border:1px solid #5c7894;border-radius:8px;background:'+(Number(button.dataset.singleLimit)===6?'#176c5f':'#203b55')+';color:#fff;font-weight:900;font-size:13px';});
+   ticketList.addEventListener('click',event=>{
+    const button=event.target.closest('[data-single-model-ticket]');if(!button)return;
+    const ticket=button.dataset.singleModelTicket;
+    if(chosen.has(ticket))chosen.delete(ticket);else chosen.add(ticket);
+    renderTickets();
+   });
+   clearButton.addEventListener('click',()=>{chosen.clear();renderTickets();});
+   addButton.addEventListener('click',()=>{
+    const selected=[...chosen];if(!selected.length)return;
+    if(typeof saveCurrentOddsMemo!=='function'){status.textContent='買い目メモ機能を利用できません。';return;}
+    const before=typeof currentOddsMemo==='function'?currentOddsMemo():[];
+    const map=new Map(before.map(row=>[String(row.ticket),{...row}]));
+    selected.forEach(ticket=>{const previous=map.get(ticket)||{};map.set(ticket,{...previous,ticket,amount:Number(previous.amount)||0,source:'four-model-single-'+model.key});});
+    saveCurrentOddsMemo([...map.values()]);
+    document.getElementById('oddsMemoPanel')?.classList.add('open');
+    if(typeof renderOddsMemo==='function')renderOddsMemo();
+    const note=document.getElementById('oddsMemoUpdated');if(note)note.textContent=selected.length+'点を買い目メモに追加しました（オッズ未取得分は未設定）';
+    chosen.clear();renderTickets();status.textContent=selected.length+'点を買い目メモに追加しました。';
    });
    view.querySelector('#krFourModelReload')?.addEventListener('click',loadModel);
   }catch(error){
