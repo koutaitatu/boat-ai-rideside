@@ -6451,7 +6451,8 @@ async def _run_new_ai_bulk_job(job_id: str, race_date: str, targets: list):
             detail = str(exc.detail or "")
             if exc.status_code == 409:
                 job["skipped"] += 1
-                if len(job["skip_reasons"]) < 12:
+                job["skip_reason_counts"][detail] = job["skip_reason_counts"].get(detail, 0) + 1
+                if len(job["skip_reasons"]) < 20:
                     job["skip_reasons"].append({"venue_code": venue, "race_no": race_no, "reason": detail})
             else:
                 job["failed"] += 1
@@ -6502,7 +6503,7 @@ async def start_new_ai_bulk_generation(race_date: str, background_tasks: Backgro
         "job_id": job_id, "race_date": race_date, "status": "queued",
         "total": len(targets), "processed": 0, "saved": 0,
         "already_saved": 0, "skipped": 0, "failed": 0,
-        "current": None, "skip_reasons": [], "errors": []
+        "current": None, "skip_reasons": [], "skip_reason_counts": {}, "errors": []
     }
     background_tasks.add_task(_run_new_ai_bulk_job, job_id, race_date, targets)
     return {"started": True, "job_id": job_id, "total": len(targets)}
