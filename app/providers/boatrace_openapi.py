@@ -1802,7 +1802,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         return status
 
     def audit_official_k_archive_bytes(self, filename: str, content: bytes):
-        """Compare an uploaded official K archive with stored rows without writing to DB."""
+        """Compare one official K archive with stored rows using bounded bulk reads only."""
         if not self._db_available:
             raise ProviderNotConfigured("公式データの保存先DBが利用できません。")
         safe_filename = Path(str(filename or "").strip().replace("\\", "/")).name.strip()
@@ -1817,36 +1817,30 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             raise ProviderNotConfigured(f"LZH内のファイル名が想定外です: {Path(archive_name).name}")
         parsed = parse_official_k_text(raw_text.decode("cp932", errors="strict"), file_day)
         date_text = file_day.strftime("%Y%m%d")
-        mismatches = []
-        with self._db_connect() as db:
-            for row in parsed:
-                stored = db.execute("""
-                    SELECT racer_number, finish, course_no FROM official_k_results
-                    WHERE race_date=? AND venue_code=? AND race_no=? AND boat_no=?
-                """, (date_text, row["venue"], row["race_no"], row["boat"])).fetchone()
-                if stored is None:
-                    mismatches.append({"venue_code": row["venue"], "race_no": row["race_no"],
-                                       "boat_no": row["boat"], "issue": "missing_in_database",
-                                       "source_racer_number": row["racer_number"],
-                                       "source_finish": str(row["finish"])})
-                elif int(stored[0]) != int(row["racer_number"]) or str(stored[1]) != str(row["finish"]) or int(stored[2]) != int(row["course"]):
-                    mismatches.append({"venue_code": row["venue"], "race_no": row["race_no"],
-                                       "boat_no": row["boat"], "issue": "field_mismatch",
-                                       "source_racer_number": row["racer_number"], "database_racer_number": stored[0],
-                                       "source_finish": str(row["finish"]), "database_finish": str(stored[1]),
-                                       "source_course": row["course"], "database_course": stored[2]})
-            stored_count = db.execute(
-                "SELECT COUNT(*) FROM official_k_results WHERE race_date=?", (date_text,)
-            ).fetchone()
-        source_keys = {(str(row["venue"]), int(row["race_no"]), int(row["boat"])) for row in parsed}
+        source_map = {(str(row["venue"]), int(row["race_no"]), int(row["boat"])): row for row in parsed}
         with self._db_connect() as db:
             db_rows = db.execute(
-                "SELECT venue_code,race_no,boat_no FROM official_k_results WHERE race_date=?", (date_text,)
+                "SELECT venue_code,race_no,boat_no,racer_number,finish,course_no FROM official_k_results WHERE race_date=?",
+                (date_text,)
             ).fetchall()
-        source_set = source_keys
-        db_set = {(str(row[0]), int(row[1]), int(row[2])) for row in db_rows}
-        extra = [{"venue_code": v, "race_no": r, "boat_no": b} for v,r,b in sorted(db_set-source_set)]
-        return {"date": date_text, "source_records": len(parsed), "database_records": int(stored_count[0] or 0),
+        db_map = {(str(row[0]), int(row[1]), int(row[2])): row for row in db_rows}
+        mismatches = []
+        for key, row in source_map.items():
+            stored = db_map.get(key)
+            if stored is None:
+                mismatches.append({"venue_code": key[0], "race_no": key[1], "boat_no": key[2],
+                                   "issue": "missing_in_database", "source_racer_number": row["racer_number"],
+                                   "source_finish": str(row["finish"])})
+            elif (int(stored[3]) != int(row["racer_number"]) or str(stored[4]) != str(row["finish"])
+                  or int(stored[5]) != int(row["course"])):
+                mismatches.append({"venue_code": key[0], "race_no": key[1], "boat_no": key[2],
+                                   "issue": "field_mismatch", "source_racer_number": row["racer_number"],
+                                   "database_racer_number": stored[3], "source_finish": str(row["finish"]),
+                                   "database_finish": str(stored[4]), "source_course": row["course"],
+                                   "database_course": stored[5]})
+        extra = [{"venue_code": key[0], "race_no": key[1], "boat_no": key[2]}
+                 for key in db_map.keys() - source_map.keys()]
+        return {"date": date_text, "source_records": len(source_map), "database_records": len(db_map),
                 "source_only_or_mismatched": mismatches, "database_only": extra,
                 "match": not mismatches and not extra,
                 "note": "読み取り専用。DBへの追加・更新・削除は行っていません。"}
