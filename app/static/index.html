@@ -8220,7 +8220,7 @@ body .wrap #previewSection .preview-evaluation-card .preview-note{color:#d2e1f1!
     if(button){button.disabled=true;button.textContent='取得開始を送信中…';}
     if(status)status.textContent='取得開始リクエストを送信しています…';
     try{
-      const url='/api/admin/history/official-k/import?days='+encodeURIComponent(days)+'&end_date='+encodeURIComponent(endDate);
+      const url='/api/admin/history/official-k/import?days='+encodeURIComponent(days)+'&end_date='+encodeURIComponent(endDate)+'&retry_missing=true';
       const res=await fetch(url,{method:'POST',cache:'no-store',headers:{'X-Import-Token':token,Accept:'application/json'}});
       const body=await res.json().catch(()=>({}));
       if(!res.ok)throw new Error(body.detail||'開始できません（HTTP '+res.status+'）');
