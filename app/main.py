@@ -598,6 +598,10 @@ async def _auto_prediction_worker():
                                 continue
                             raw_race["race_date"] = date_key
                             race = Race.model_validate(raw_race)
+                            # The live bundle warms official profiles in the background for speed.
+                            # The all-race worker waits for those official course metrics before
+                            # deciding whether the independent new-AI model can be saved.
+                            await _ensure_official_course_history(race)
                             preview = bundle.get("preview") or {}
                             if not preview.get("available"):
                                 auto_prediction_status["waiting_preview"] += 1
@@ -870,6 +874,44 @@ async def stop_auto_prediction_worker():
     _boaters_ai_realtime_task = None
     _runtime_monitor_task = None
     _model_nightly_audit_task = None
+
+
+async def _ensure_official_course_history(race):
+    """Wait for official racer course profiles and attach the entry-course metrics."""
+    profile_cache = getattr(provider, "_official_racer_profile_cache", {})
+    pending = getattr(provider, "_official_profile_warm_tasks", set())
+    async def load_profile(number):
+        cached = profile_cache.get(number)
+        if cached and (datetime.now(ZoneInfo("Asia/Tokyo")) - cached["saved_at"]).total_seconds() < 86400:
+            return cached["data"]
+        for task in list(pending):
+            if not task.done():
+                # The provider's warm task may already be fetching this profile.
+                # Do not block unrelated racers on it; use the official method's cache afterward.
+                pass
+        return await provider.get_official_racer_profile(number)
+    async def enrich(boat):
+        try:
+            number = int(getattr(boat, "racer_number", 0) or 0)
+            course_number = int(getattr(boat, "course_number", 0) or 0)
+            if not (1 <= number <= 99999 and 1 <= course_number <= 6):
+                return
+            profile = await load_profile(number)
+            course = (profile.get("course") or {}).get(str(course_number)) or {}
+            def numeric(value):
+                try:
+                    return float(str(value).replace("%", "").strip())
+                except (TypeError, ValueError):
+                    return None
+            boat.entry_course_top3_rate = numeric(course.get("top3_rate"))
+            boat.entry_course_average_st = numeric(course.get("average_st"))
+            boat.entry_course_start_order = numeric(course.get("start_order"))
+        except Exception as exc:
+            logger.info("AUTO_COURSE_HISTORY_FETCH_FAILED boat=%s racer=%s error=%s",
+                        getattr(boat, "boat", None), getattr(boat, "racer_number", None),
+                        type(exc).__name__)
+    await asyncio.gather(*(enrich(boat) for boat in (getattr(race, "boats", []) or [])))
+    return _course_history_evidence_complete(race)
 
 
 def _course_history_evidence_complete(race):
