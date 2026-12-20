@@ -5460,7 +5460,7 @@ function toggleCourseShadowScreenshotMode(){
   }catch(error){console.error('URL handoff bootstrap failed',error);}
 })();
 </script>
-<script src="/static/app-core.js?v=131-result-odds-popularity"></script><script>
+<script src="/static/app-core.js?v=132-boaters-result-fallback"></script><script>
 (function(){
  let completedKey='';
  let activeKey='';
@@ -8018,11 +8018,30 @@ if(document.readyState==='loading'){
    order.slice(0,3).forEach((boat,i)=>{const item=document.createElement('span');item.textContent=(i+1)+'着 '+String(boat)+'号艇';heading.appendChild(item);});
    content?.appendChild(heading);
    const resultData=race.result_data&&typeof race.result_data==='object'?race.result_data:{};
-   const payouts=resultData.payouts?.trifecta||resultData.trifecta_payouts||[];
-   const payout=Array.isArray(payouts)?(payouts.find(x=>String(x.combination||x.combo||'').replace(/[^1-6]/g,'')===order.slice(0,3).join(''))||payouts[0]):null;
    const combo=order.slice(0,3).join('-');
+   const payouts=resultData.payouts?.trifecta||resultData.trifecta_payouts||[];
+   let payout=Array.isArray(payouts)?(payouts.find(x=>String(x.combination||x.combo||'').replace(/[^1-6]/g,'')===order.slice(0,3).join(''))||null):null;
+   let payoutSource='公式結果データ';
+   let payoutWarning='';
+   // Official race feed sometimes has the finish order but omits payout/popularity.
+   // In that case, query the BOATERS result page and accept it only when its
+   // confirmed trifecta combination exactly matches the official finish order.
+   if((!payout||!(Number(payout.payout)>0)||!(Number(payout.popularity??payout.rank??payout.ninki)>0))){
+    try{
+     const fallbackResponse=await fetch('/api/result/'+encodeURIComponent(c.date)+'/'+encodeURIComponent(c.venue)+'/'+encodeURIComponent(c.race),{cache:'no-store'});
+     if(fallbackResponse.ok){
+      const fallback=await fallbackResponse.json();
+      const entries=fallback?.payouts?.trifecta||[];
+      const matched=Array.isArray(entries)?entries.find(x=>String(x?.combination||'').replace(/[^1-6]/g,'')===order.slice(0,3).join('')):null;
+      if(matched){
+       payout={...(payout||{}),...matched};
+       payoutSource='BOATERS補完';
+      }else if(fallback?.warning){payoutWarning=String(fallback.warning);}
+     }else{payoutWarning='BOATERS補完の応答がありません（HTTP '+fallbackResponse.status+'）。';}
+    }catch(fallbackError){payoutWarning='BOATERS補完に接続できませんでした。';}
+   }
    const meta=document.createElement('div');meta.className='kr-race-result-meta';
-   meta.textContent='確定結果｜'+label(c)+'｜的中組番 '+combo+'｜取得元：公式結果データ';
+   meta.textContent='確定結果｜'+label(c)+'｜的中組番 '+combo+'｜着順：公式結果データ｜払戻・人気：'+payoutSource;
    content?.appendChild(meta);
    const stats=document.createElement('div');stats.className='kr-race-result-stats';
    const payoutYen=payout&&Number(payout.payout);
@@ -8034,7 +8053,7 @@ if(document.readyState==='loading'){
    if(Number.isFinite(popularity)&&popularity>0)addStat('人気順位',String(popularity),'番人気');
    if(payoutYen>0)addStat('3連単払戻',payoutYen.toLocaleString('ja-JP'),'円');
    if(stats.childElementCount)content?.appendChild(stats);
-   else {const note=document.createElement('div');note.className='kr-race-result-meta';note.textContent='公式結果データに払戻・人気情報が含まれていないため、配当情報は表示できません。';content?.appendChild(note);}
+   else {const note=document.createElement('div');note.className='kr-race-result-meta';note.textContent=payoutWarning||'公式・BOATERSの両方で払戻・人気情報を確認できませんでした。';content?.appendChild(note);}
    if(status)status.textContent='確定結果・配当情報を表示しました。';
    resultKey=key;return true;
   }catch(e){if(request===resultRequest&&status)status.textContent='結果取得失敗：'+(e?.message||String(e));return false;}
