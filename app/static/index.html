@@ -5452,7 +5452,7 @@ function toggleCourseShadowScreenshotMode(){
   }catch(error){console.error('URL handoff bootstrap failed',error);}
 })();
 </script>
-<script src="/static/app-core.js?v=119-reduce-polling"></script><script>
+<script src="/static/app-core.js?v=120-parallel-ai-check"></script><script>
 (function(){
  let completedKey='';
  let activeKey='';
@@ -7016,12 +7016,15 @@ body:has(.main-tab[data-tab="race"].active) .main-tabs{position:sticky!important
    renderBoats(raceData);
    const deadline=String(bundle.closed_at||"").match(/(\d{1,2}:\d{2})/);
    set("krxCutoff","締切 "+(deadline?deadline[1]:"—:—"));
+   // Start the independent saved-ticket lookup immediately after race data arrives.
+   // Do not make it wait behind BOATERS comparison or the legacy saved-AI request.
+   renderIndependentModelTickets();
+   const savedAiPromise=renderSavedAi().catch(()=>{});
    try{
     const b=await get("/api/boaters-ai/"+venue+"/"+race+"?race_date="+dateParam);
     if(token!==requestToken)return;renderBoaters(b);
    }catch(_){renderBoaters(null);}
-   await renderSavedAi();
-   renderIndependentModelTickets();
+   await savedAiPromise;
    set("krxHomeStatus",raceData?.boats?.length===6?"出走表6艇分を取得しました。新AI保存確認はバックグラウンドで行います。":"出走表が未公開または一部未取得です。公式情報を確認してください。");
   }catch(e){
    if(token!==requestToken)return;
