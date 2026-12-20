@@ -5452,6 +5452,7 @@ function toggleCourseShadowScreenshotMode(){
  </div>
  <div class="actions"><button type="button" id="fundBtRunButton" onclick="runFundAllocationBacktest()">過去データで配分検証</button></div>
  <pre id="fundBtStatus" style="white-space:pre-wrap;overflow-wrap:anywhere;margin-top:12px;color:#172033;background:#f4f7fb;padding:12px;border-radius:10px">期間と予算を設定して検証を開始してください。</pre>
+  <section id="fundBtChartPanel" style="display:none;margin:14px 0;padding:12px;border:1px solid #365d82;border-radius:14px;background:#0b1e32;color:#eaf4ff"><h3 style="margin:0 0 5px;color:#eaf4ff">累積収支グラフ</h3><p style="margin:0 0 10px;color:#b8cde0;font-size:12px;line-height:1.6">レースを時系列に並べ、1レースごとの推定収支を積み上げます。0円ラインより上なら累積プラス、下なら累積マイナスです。</p><div style="display:flex;flex-wrap:wrap;gap:12px;font-size:12px;margin:0 0 8px"><span style="color:#ff5b62">━ 均等配分</span><span style="color:#42d7b0">━ トリガミ回避配分</span></div><div id="fundBtCumulativeChart" role="img" aria-label="均等配分とトリガミ回避配分の累積収支グラフ" style="width:100%;overflow:hidden"></div><div id="fundBtChartSummary" style="font-size:12px;color:#c9d9e8;line-height:1.7;margin-top:8px"></div></section>
 </section>
 
 <section class="card" data-panel="audit" style="margin:20px 0;padding:18px" hidden>
@@ -5547,7 +5548,7 @@ function toggleCourseShadowScreenshotMode(){
   }catch(error){console.error('URL handoff bootstrap failed',error);}
 })();
 </script>
-<script src="/static/app-core.js?v=20261221-safe-historical-backfill-v144"></script><script>
+<script src="/static/app-core.js?v=20261221-bankroll-curve-v145"></script><script>
 (function(){
  let completedKey='';
  let activeKey='';
