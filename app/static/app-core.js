@@ -7515,12 +7515,11 @@ async function runFundAllocationBacktest(){
    '通常オッズを優先（Apify比較可能）：'+Number(sourceDiag.snapshot_available_apify_not_selected||0),
    '買い目全点のオッズ不足：'+Number(sourceDiag.no_complete_source||0),
    '',
-   '【Apify単独で同じ買い目を試算（均等配分）】',
-   '比較可能レース：'+Number(apifyCompare.races||0),
-   '的中：'+Number(apifyCompare.hits||0),
-   '投資額：'+Number(apifyCompare.stake||0).toLocaleString()+'円',
-   '推定払戻：'+Number(apifyCompare.estimated_return||0).toLocaleString()+'円',
-   '推定収支：'+Number(apifyCompare.profit||0).toLocaleString()+'円',
+   '【同一レース・同一買い目・同一予算でのオッズ比較（均等配分）】',
+   '比較対象：Apify '+Number(apifyCompare.races||0)+'R ／ 通常オッズ '+Number((data.snapshot_comparison||{}).races||0)+'R',
+   '通常オッズ｜的中 '+Number((data.snapshot_comparison||{}).hits||0)+'R｜トリガミ '+Number((data.snapshot_comparison||{}).torigami||0)+'R｜ROI '+(Number((data.snapshot_comparison||{}).stake||0)>0?(Number((data.snapshot_comparison||{}).estimated_return||0)/Number((data.snapshot_comparison||{}).stake||1)*100).toFixed(1):'0.0')+'%｜収支 '+Number((data.snapshot_comparison||{}).profit||0).toLocaleString()+'円',
+   'Apify｜的中 '+Number(apifyCompare.hits||0)+'R｜トリガミ '+Number(apifyCompare.torigami||0)+'R｜ROI '+(Number(apifyCompare.stake||0)>0?(Number(apifyCompare.estimated_return||0)/Number(apifyCompare.stake||1)*100).toFixed(1):'0.0')+'%｜収支 '+Number(apifyCompare.profit||0).toLocaleString()+'円',
+   '※同じレース・買い目・予算で比較。推定払戻であり公式払戻ではありません。',
    ''
   ];
   const diagnostics=[
