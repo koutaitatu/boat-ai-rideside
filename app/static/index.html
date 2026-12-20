@@ -9846,7 +9846,7 @@ body .wrap .head-evidence .result-audit summary{
   button.disabled=true;button.textContent='一括生成を開始しています…';status.textContent='未保存レースを確認しています…';if(bar)bar.style.width='0%';
   try{
    const dateInput=document.getElementById('aiAuditDate')?.value;
-   const date=(/^\\d{4}-\\d{2}-\\d{2}$/.test(dateInput||'')?dateInput.replaceAll('-',''):localDate());
+   const date=(/^\d{4}-\d{2}-\d{2}$/.test(dateInput||'')?dateInput.replaceAll('-',''):localDate());
    const response=await fetch('/api/verification/model-race/generate-missing/'+date,{method:'POST',cache:'no-store',headers:{Accept:'application/json'}});
    const body=await response.json().catch(()=>({}));
    if(!response.ok)throw new Error(body.detail||'開始できませんでした（HTTP '+response.status+'）');
