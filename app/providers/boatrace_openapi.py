@@ -2263,6 +2263,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     tuple(params)
                 ).fetchall()
                 saved_counts = {"new_ai": 0, "legacy_ai": 0, "rideside": 0}
+                excluded_unverified_new_ai = 0
                 for saved_key, saved_ranking_raw in saved_rows:
                     if saved_key not in saved_counts:
                         continue
@@ -2287,6 +2288,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                         except (TypeError, ValueError, json.JSONDecodeError):
                             verified = False
                         if not verified:
+                            excluded_unverified_new_ai += 1
                             continue
                     saved_counts[str(saved_key)] += 1
                 rows = db.execute("""SELECT p.race_date,p.venue_code,p.race_no,p.model_key,
@@ -2301,6 +2303,8 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                                 "head_hits":0,"candidate_hits":0,"ticket_hits":0,
                                 "payout":None,"stake":None,"roi":None}
                             for k in ("new_ai","legacy_ai","rideside")}
+                by_model["new_ai"]["excluded_unverified"] = excluded_unverified_new_ai
+                by_model["new_ai"]["exclusion_reason"] = "6艇すべての公式選手別コース履歴（登録番号・進入コース・3指標）が確認できないため"
                 races = {}
                 for row in rows:
                     date,venue,rno,key,heads_raw,ranking_raw,tickets_raw,odds,result_raw,saved_at = row
