@@ -3,8 +3,8 @@
 // @namespace    https://krestiva-ai-staging.onrender.com/
 // @updateURL    https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/staging/krestiva-integrated-ui/userscripts/krestiva-boaters.user.js
 // @downloadURL  https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/staging/krestiva-integrated-ui/userscripts/krestiva-boaters.user.js
-// @version      1.10.4
-// @description  BOATERS締切後の1回自動再読み込み・締切オッズ120点保存・連対率連携
+// @version      1.10.5
+// @description  BOATERSの3連単120点を自動取得しKRESTIVA AIへ直接保存・連対率連携（ブックマークレット不要）
 // @match        https://boaters-boatrace.com/race/*/*/*R*
 // @match        https://www.boaters-boatrace.com/race/*/*/*R*
 // @run-at       document-idle
@@ -20,7 +20,7 @@
   var oddsPage = /\/odds\/?$/.test(path);
   var raceMatch = path.match(/\/([^/]+)\/(\d{4})-(\d{2})-(\d{2})\/(\d{1,2})R(?:\/|$)/);
 
-  // Odds: load the canonical v53 120-combination capture and sender.
+  // Odds: automatically run the integrated 120-combination capture and server saver; no bookmarklet action is required.
   if (oddsPage) {
     // BOATERS changes to its "締切時オッズ" view after the deadline, but may
     // require one page reload. sessionStorage guarantees at most one reload per race/tab.
@@ -94,7 +94,12 @@
     armDeadlineReload();
 
     var oddsScript = document.createElement('script');
-    oddsScript.src = 'https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/staging/krestiva-integrated-ui/app/static/odds-bookmarklet.js?v=55';
+    oddsScript.src = 'https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/staging/krestiva-integrated-ui/app/static/odds-bookmarklet.js?v=56';
+    oddsScript.onload = function() { console.info('[KRESTIVA] BOATERS odds auto-sync v56 loaded'); };
+    oddsScript.onerror = function() {
+      var errorBadge = document.getElementById('krestiva-closing-reload-status');
+      if (errorBadge) errorBadge.textContent = 'KRESTIVA AI：オッズ自動送信モジュールを読み込めません。Userscriptの更新後、ページを再読み込みしてください。';
+    };
     oddsScript.async = true;
     (document.head || document.documentElement).appendChild(oddsScript);
     return;
