@@ -7454,15 +7454,25 @@ async function runFundAllocationBacktest(){
    ''
   ];
 
-  const lines=[
+  const raceDetailLines=(data.items||[]).map(x=>{
+   const venue=names[Number(x.venue)]||('場'+x.venue);
+   const capture=x.capture||{};
+   const ticketLines=(x.break_even_tickets||[]).map(t=>'  '+t.ticket+'｜'+Number(t.odds).toFixed(1)+'倍｜'+yen(t.stake)+'購入｜払戻 '+yen(t.gross_return));
+   return x.date+' '+venue+' '+x.race_no+'R｜'+x.status+
+    '｜均等 '+yen(x.flat_profit)+
+    '｜回避配分 '+(x.break_even_profit==null?'対象外':yen(x.break_even_profit))+
+    '｜最低払戻 '+yen(x.minimum_payout)+
+    (x.break_even_feasible?'｜予算内成立':'｜予算内で全点保証不可')+
+    '\\n  オッズ取得元：'+(capture.source||'不明')+'｜区分：'+(capture.phase||'不明')+'｜取得時刻：'+(capture.captured_at||'不明')+
+    (ticketLines.length?'\\n  【回避配分の買い目別内訳】\\n'+ticketLines.join('\\n'):'');
+  });
+  const summaryLines=[
    '【過去オッズ・資金配分バックテスト】',
    '期間：'+start+' ～ '+end+' ／ 1レース予算 '+yen(data.budget),
    '保存AI予想＋確定結果あり：'+data.races_found+'レース',
    '検証可能：'+data.tested+'レース ／ オッズ不足：'+data.missing_odds+' ／ 結果不足：'+data.missing_result,
    'トリガミ回避配分が予算内で成立しなかったレース：'+data.unallocatable,
    '',
-   ...comparisonLines,
-   ...segmentLines,
    '【均等配分】',
    '購入総額：'+yen(flat.stake)+' ／ 推定払戻：'+yen(flat.estimated_return),
    '推定収支：'+yen(flat.profit)+' ／ 回収率：'+pct(flat.roi),
@@ -7474,24 +7484,32 @@ async function runFundAllocationBacktest(){
    '推定収支：'+yen(be.profit)+' ／ 回収率：'+pct(be.roi),
    '的中：'+be.hits+' ／ 的中時トリガミ：'+be.tragami+'（'+pct(be.tragami_rate)+'）',
    '',
-   '【レース別】',
-   ...(data.items||[]).map(x=>{
-    const venue=names[Number(x.venue)]||('場'+x.venue);
-    const capture=x.capture||{};
-    const ticketLines=(x.break_even_tickets||[]).map(t=>'  '+t.ticket+'｜'+Number(t.odds).toFixed(1)+'倍｜'+yen(t.stake)+'購入｜払戻 '+yen(t.gross_return));
-    return x.date+' '+venue+' '+x.race_no+'R｜'+x.status+
-      '｜均等 '+yen(x.flat_profit)+
-      '｜回避配分 '+(x.break_even_profit==null?'対象外':yen(x.break_even_profit))+
-      '｜最低払戻 '+yen(x.minimum_payout)+
-      (x.break_even_feasible?'｜予算内成立':'｜予算内で全点保証不可')+
-      '\\n  オッズ取得元：'+(capture.source||'不明')+'｜区分：'+(capture.phase||'不明')+'｜取得時刻：'+(capture.captured_at||'不明')+
-      (ticketLines.length?'\\n  【回避配分の買い目別内訳】\\n'+ticketLines.join('\\n'):'');
-   }),
+   '【比較ランキング・条件別診断】',
+   ...comparisonLines,
+   ...segmentLines,
+   '',
+   '【レース別詳細】 '+raceDetailLines.length+'レース（下の「詳細を開く」から確認）',
    '',
    '【注意】',
    data.note||'保存オッズを使った参考試算です。実際の確定払戻・将来の利益を保証しません。'
   ];
-  out.textContent=lines.join('\n');
+  out.textContent=summaryLines.join('\\n');
+  let detail=document.getElementById('fundBtRaceDetails');
+  if(!detail){
+   detail=document.createElement('details');
+   detail.id='fundBtRaceDetails';
+   detail.style.cssText='margin-top:10px;padding:12px;border:1px solid #456584;border-radius:12px;background:#091a2b;color:#eaf4ff';
+   const summary=document.createElement('summary');
+   summary.textContent='レース別詳細・オッズ取得元・買い目内訳を開く';
+   summary.style.cssText='cursor:pointer;font-weight:800;padding:6px 2px';
+   const pre=document.createElement('pre');
+   pre.id='fundBtRaceDetailsText';
+   pre.style.cssText='white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;line-height:1.6;max-height:65vh;overflow:auto;margin-top:10px';
+   detail.append(summary,pre);
+   out.insertAdjacentElement('afterend',detail);
+  }
+  detail.querySelector('summary').textContent='レース別詳細・オッズ取得元・買い目内訳を開く（'+raceDetailLines.length+'レース）';
+  detail.querySelector('pre').textContent=raceDetailLines.join('\\n\\n')||'レース別データはありません。';
    renderFundBacktestCumulativeChart(data.items||[]);
  }catch(error){out.textContent='検証エラー：'+(error?.message||String(error));}
  finally{
