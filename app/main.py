@@ -6604,13 +6604,22 @@ async def generate_new_ai_model_race_prediction(race_date: str, venue: str, race
                 and isinstance(evidence[str(n)].get("features"), dict)
                 for n in range(1, 7)
             ):
+                # Never coerce absent historical evidence to zero: that would turn
+                # unknown values into apparently real performance signals.
+                required_features = (
+                    "racer_win_rate", "local_win_rate", "motor_win_rate",
+                    "boat_win_rate", "course_win_rate", "exhibition_time",
+                    "start_timing", "course_number",
+                )
+                missing_by_boat = {}
                 saved_boats = []
                 for n in range(1, 7):
                     item = evidence[str(n)]
                     features = dict(item.get("features") or {})
-                    for required in ("racer_win_rate", "local_win_rate", "motor_win_rate", "boat_win_rate", "course_win_rate"):
-                        if features.get(required) is None:
-                            features[required] = 0
+                    missing = [name for name in required_features if features.get(name) is None]
+                    if missing:
+                        missing_by_boat[str(n)] = missing
+                        continue
                     payload = {
                         "boat": n,
                         "racer": str(item.get("racer") or ""),
@@ -6618,6 +6627,16 @@ async def generate_new_ai_model_race_prediction(race_date: str, venue: str, race
                         **features,
                     }
                     saved_boats.append(Boat.model_validate(payload))
+                if missing_by_boat:
+                    logger.info(
+                        "HISTORICAL_FEATURE_BACKFILL_SKIPPED date=%s venue=%s race=%s missing_by_boat=%s",
+                        race_date, venue, race_no, json.dumps(missing_by_boat, ensure_ascii=False, sort_keys=True)
+                    )
+                    return {
+                        "saved": False, "skipped": True, "reason": "historical_features_incomplete",
+                        "missing_by_boat": missing_by_boat, "race_date": race_date,
+                        "venue_code": str(int(venue)), "race_no": race_no,
+                    }
                 snapshot = await asyncio.to_thread(_load_boaters_ai_snapshot, race_date, str(int(venue)), race_no)
                 events = (snapshot or {}).get("events") or []
                 legacy_ranking = rank_boats(saved_boats)
@@ -6626,11 +6645,10 @@ async def generate_new_ai_model_race_prediction(race_date: str, venue: str, race
                 rideside_ranking = rank_rideside_boats(saved_boats, events)
                 if all(len(x) == 6 for x in (legacy_ranking, new_ranking, character_ranking, rideside_ranking)):
                     missing_inputs = []
-                    for name in ("exhibition_time", "start_timing", "course_number",
-                                 "entry_course_top3_rate", "entry_course_average_st", "entry_course_start_order"):
-                        if not any(getattr(b, name, None) is not None for b in saved_boats):
+                    for name in ("entry_course_top3_rate", "entry_course_average_st", "entry_course_start_order"):
+                        if not all(getattr(b, name, None) is not None for b in saved_boats):
                             missing_inputs.append(name)
-                    source = "historical_saved_feature_backfill_v1;missing=" + (
+                    source = "historical_saved_feature_backfill_v2;missing=" + (
                         ",".join(missing_inputs) if missing_inputs else "none"
                     )
                     model_specs = (
