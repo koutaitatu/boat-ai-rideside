@@ -10193,3 +10193,107 @@ body .wrap .head-evidence .result-audit summary{
  window.addEventListener('pageshow',bind);
 })();
 </script>
+
+<style id="krestiva-four-model-switcher-style-v1">
+#krFourModelTabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:0 0 12px;padding:7px;background:#081b2e;border:1px solid #315777;border-radius:14px}
+#krFourModelTabs button{min-width:0;min-height:48px;padding:7px 4px;border:1px solid #3b5c79;border-radius:10px;background:#142d47;color:#dceafa;font-size:12px;font-weight:900;line-height:1.25;white-space:normal}
+#krFourModelTabs button[aria-selected="true"]{background:linear-gradient(135deg,#087ee9,#0753b8);border-color:#58c7ff;color:#fff;box-shadow:0 0 0 2px #1685dc33}
+#krFourModelView{margin:0 0 12px;padding:14px;border:1px solid #315777;border-radius:14px;background:#0d2238;color:#edf5ff}
+#krFourModelView h3{margin:0 0 8px;color:#fff;font-size:17px}
+#krFourModelView .kr-model-meta{font-size:12px;color:#b9cde0;line-height:1.7;overflow-wrap:anywhere}
+#krFourModelView .kr-model-heads{display:flex;flex-wrap:wrap;gap:7px;margin:10px 0}
+#krFourModelView .kr-model-heads span{padding:7px 10px;border:1px solid #52728f;border-radius:9px;background:#17344f;color:#fff;font-weight:900}
+#krFourModelView .kr-model-ranking{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin:10px 0}
+#krFourModelView .kr-model-ranking div{padding:9px;border:1px solid #35536e;border-radius:9px;background:#142f49;color:#eaf4ff;font-size:13px;font-weight:800}
+#krFourModelView .kr-model-tickets{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:10px 0}
+#krFourModelView .kr-model-tickets span{padding:8px 4px;border:1px solid #35536e;border-radius:8px;background:#142f49;color:#eaf4ff;text-align:center;font-size:12px;font-weight:850}
+#krFourModelView .kr-model-refresh{width:100%;min-height:42px;margin-top:10px;border:1px solid #5c91c5;border-radius:9px;background:#1b4d7b;color:#fff;font-weight:850}
+@media(max-width:390px){#krFourModelTabs{gap:4px;padding:5px}#krFourModelTabs button{font-size:11px;min-height:46px;padding:6px 2px}#krFourModelView{padding:11px}#krFourModelView .kr-model-tickets{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style>
+<script id="krestiva-four-model-switcher-v1">
+(function(){
+ const MODELS=[
+  {key:'new_ai_v2',label:'新AI v2',short:'新AI'},
+  {key:'legacy_ai',label:'従来AI',short:'従来AI'},
+  {key:'rideside',label:'RIDE SIDE',short:'RIDE SIDE'},
+  {key:'krestiva_character',label:'KRESTIVA AI',short:'KRESTIVA'}
+ ];
+ let active='rideside',requestNo=0;
+ const esc=value=>String(value??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+ const getRace=()=>{
+  const date=String(document.getElementById('raceDate')?.value||'').replaceAll('-','')||(()=>{const d=new Date();return d.getFullYear()+String(d.getMonth()+1).padStart(2,'0')+String(d.getDate()).padStart(2,'0')})();
+  const venue=String(document.getElementById('venue')?.value||'');
+  const race=String(document.getElementById('race')?.value||'');
+  return {date,venue,race};
+ };
+ function mount(){
+  const workspace=document.getElementById('krestivaAiWorkspace');
+  if(!workspace)return false;
+  const candidate=Array.from(workspace.querySelectorAll('.kr-ai-section')).find(section=>section.querySelector('#heads'));
+  if(!candidate)return false;
+  if(document.getElementById('krFourModelTabs'))return true;
+  const tabs=document.createElement('div');tabs.id='krFourModelTabs';tabs.setAttribute('role','tablist');tabs.setAttribute('aria-label','AIモデル切替');
+  tabs.innerHTML=MODELS.map(model=>'<button type="button" role="tab" data-model="'+model.key+'" aria-selected="'+String(model.key===active)+'">'+model.label+'</button>').join('');
+  const view=document.createElement('section');view.id='krFourModelView';view.setAttribute('role','tabpanel');view.setAttribute('aria-live','polite');
+  view.innerHTML='<h3>RIDE SIDE｜独立保存データ</h3><div class="kr-model-meta">選択中レースの保存済みモデル予想を読み込みます。</div>';
+  candidate.parentNode.insertBefore(tabs,candidate);
+  candidate.parentNode.insertBefore(view,candidate.nextSibling);
+  tabs.addEventListener('click',event=>{
+   const button=event.target.closest('button[data-model]');if(!button)return;
+   active=button.dataset.model;updateTabs();loadModel();
+  });
+  ['raceDate','venue','race'].forEach(id=>{
+   const node=document.getElementById(id);
+   if(node&&!node.dataset.krFourModelBound){node.dataset.krFourModelBound='1';node.addEventListener('change',loadModel);}
+  });
+  const quick=document.getElementById('aiRaceQuickSelect');
+  if(quick&&!quick.dataset.krFourModelBound){quick.dataset.krFourModelBound='1';quick.addEventListener('change',()=>setTimeout(loadModel,250));}
+  updateTabs();loadModel();return true;
+ }
+ function updateTabs(){
+  document.querySelectorAll('#krFourModelTabs [data-model]').forEach(button=>{
+   const selected=button.dataset.model===active;button.setAttribute('aria-selected',String(selected));button.tabIndex=selected?0:-1;
+  });
+  const candidate=Array.from(document.querySelectorAll('#krestivaAiWorkspace .kr-ai-section')).find(section=>section.querySelector('#heads'));
+  if(candidate)candidate.hidden=active!=='rideside';
+  const newCard=document.getElementById('independentModelTickets');
+  if(newCard)newCard.hidden=active!=='new_ai_v2';
+  const view=document.getElementById('krFourModelView');
+  if(view)view.hidden=false;
+  const model=MODELS.find(x=>x.key===active);
+  if(view&&model)view.querySelector('h3').textContent=model.label+'｜独立保存データ';
+ }
+ async function loadModel(){
+  const view=document.getElementById('krFourModelView');if(!view)return;
+  const selection=getRace(),model=MODELS.find(x=>x.key===active),seq=++requestNo;
+  if(!selection.venue||!selection.race){view.innerHTML='<h3>'+esc(model.label)+'</h3><div class="kr-model-meta">競艇場・レースを選択してください。</div>';return;}
+  view.innerHTML='<h3>'+esc(model.label)+'｜独立保存データ</h3><div class="kr-model-meta">保存状況を確認中…</div>';
+  try{
+   const response=await fetch('/api/verification/model-race/'+encodeURIComponent(selection.date)+'/'+encodeURIComponent(selection.venue)+'/'+encodeURIComponent(selection.race),{cache:'no-store',headers:{Accept:'application/json'}});
+   const payload=await response.json().catch(()=>({}));
+   if(seq!==requestNo||active!==model.key)return;
+   if(!response.ok||!payload.available)throw new Error(payload.reason||('HTTP '+response.status));
+   const record=payload.models?.[model.key];
+   if(!record){
+    view.innerHTML='<h3>'+esc(model.label)+'</h3><div class="kr-model-meta">このレースの'+esc(model.label)+'独立予想は未保存です。ほかのAIの予想を代用せず、未保存として表示しています。</div><button type="button" class="kr-model-refresh" id="krFourModelReload">保存状況を再確認</button>';
+    view.querySelector('#krFourModelReload')?.addEventListener('click',loadModel);return;
+   }
+   const heads=Array.isArray(record.heads)?record.heads:[];
+   const ranking=Array.isArray(record.ranking)?record.ranking.slice().sort((a,b)=>Number(a.rank??99)-Number(b.rank??99)):[];
+   const tickets=Array.isArray(record.tickets)?record.tickets.map(item=>typeof item==='string'?item:item?.ticket).filter(Boolean):[];
+   const headHtml=heads.length?heads.map(n=>'<span>'+esc(n)+'号艇</span>').join(''):'<span>未設定</span>';
+   const rankHtml=ranking.length?ranking.slice(0,6).map((row,i)=>'<div>'+(i+1)+'位｜'+esc(row.boat??row.lane??'—')+'号艇'+(Number.isFinite(Number(row.score))?'｜'+esc(Number(row.score).toFixed(1))+'点':'')+'</div>').join(''):'<div>順位データなし</div>';
+   const ticketHtml=tickets.length?tickets.slice(0,120).map(ticket=>'<span>'+esc(ticket)+'</span>').join(''):'<span>買い目未保存</span>';
+   view.innerHTML='<h3>'+esc(model.label)+'｜保存済み予想</h3><div class="kr-model-meta">頭候補：'+heads.length+'艇｜買い目：'+tickets.length+'点｜合成オッズ：'+(record.combined_odds==null?'未算出':esc(record.combined_odds))+'</div><div class="kr-model-heads">'+headHtml+'</div><strong>艇別ランキング</strong><div class="kr-model-ranking">'+rankHtml+'</div><strong>独立買い目</strong><div class="kr-model-tickets">'+ticketHtml+'</div><div class="kr-model-meta">保存元：'+esc(record.source_label||'—')+'<br>保存時刻：'+esc(record.saved_at||'—')+'</div><button type="button" class="kr-model-refresh" id="krFourModelReload">このモデルの保存状況を再確認</button>';
+   view.querySelector('#krFourModelReload')?.addEventListener('click',loadModel);
+  }catch(error){
+   if(seq!==requestNo)return;
+   view.innerHTML='<h3>'+esc(model.label)+'</h3><div class="kr-model-meta">独立保存データを取得できませんでした：'+esc(error.message)+'</div><button type="button" class="kr-model-refresh" id="krFourModelReload">再試行</button>';
+   view.querySelector('#krFourModelReload')?.addEventListener('click',loadModel);
+  }
+ }
+ function boot(){if(mount())return;setTimeout(boot,400);}
+ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',boot,{once:true});else boot();
+ window.addEventListener('pageshow',()=>setTimeout(boot,100));
+})();
+</script>
