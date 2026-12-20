@@ -8870,6 +8870,37 @@ def official_k_history_status():
     return provider.get_official_k_import_status()
 
 
+@app.post("/api/admin/history/official-k/audit-upload")
+async def audit_official_k_archives(
+    files: list[UploadFile] = File(...),
+    import_token: str | None = Header(default=None, alias="X-Import-Token"),
+):
+    """Compare uploaded official K archives with stored rows without mutating history."""
+    expected = os.getenv("OFFICIAL_K_IMPORT_TOKEN", "").strip()
+    if not expected:
+        raise HTTPException(status_code=503, detail="OFFICIAL_K_IMPORT_TOKEN がRender環境変数に設定されていません。")
+    if not import_token or not secrets.compare_digest(import_token, expected):
+        raise HTTPException(status_code=401, detail="インポート用トークンが正しくありません。")
+    if not files or len(files) > 100:
+        raise HTTPException(status_code=400, detail="一度に選択できるファイルは1〜100個です。")
+    total_bytes = 0
+    results = []
+    for upload in files:
+        content = await upload.read()
+        total_bytes += len(content)
+        if total_bytes > 100 * 1024 * 1024:
+            raise HTTPException(status_code=413, detail="合計100MBを超えています。")
+        try:
+            results.append({"filename": upload.filename, **provider.audit_official_k_archive_bytes(upload.filename or "", content)})
+        except Exception as exc:
+            results.append({"filename": upload.filename, "error": f"{type(exc).__name__}: {str(exc)[:180]}"})
+        finally:
+            await upload.close()
+    return {"audited": len(results), "matched": sum(1 for item in results if item.get("match") is True),
+            "failed": sum(1 for item in results if "error" in item), "results": results,
+            "read_only": True}
+
+
 @app.post("/api/admin/history/official-k/upload")
 async def upload_official_k_archives(
     files: list[UploadFile] = File(...),
