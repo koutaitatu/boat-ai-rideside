@@ -5775,11 +5775,12 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         return {"date": today, "venue": stadium_no, "races": result, "source": "Boatrace Open API (非公式)", "results_source": "Boatrace Open API for Results v3 (非公式)", "warning": "結果データは約3時間間隔で更新されます。欠損・遅延の可能性があるため公式情報と照合してください。"}
 
 
-    async def get_official_racer_profile(self, racer_number: int):
+    async def get_official_racer_profile(self, racer_number: int, force_refresh: bool = False):
         """Fetch profile, season stats and course stats from BOAT RACE official pages."""
         number = int(racer_number)
         cached = self._official_racer_profile_cache.get(number)
-        if cached and (datetime.now(ZoneInfo("Asia/Tokyo")) - cached["saved_at"]).total_seconds() < 86400:
+        if (not force_refresh and cached and
+                (datetime.now(ZoneInfo("Asia/Tokyo")) - cached["saved_at"]).total_seconds() < 86400):
             return cached["data"]
         if not 1 <= number <= 99999:
             raise ProviderNotConfigured("選手登録番号が不正です。")
