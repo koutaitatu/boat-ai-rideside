@@ -5538,7 +5538,7 @@ function toggleCourseShadowScreenshotMode(){
   }catch(error){console.error('URL handoff bootstrap failed',error);}
 })();
 </script>
-<script src="/static/app-core.js?v=20261220-race-detail-redesign-v1"></script><script>
+<script src="/static/app-core.js?v=20261220-shared-odds-result-v2"></script><script>
 (function(){
  let completedKey='';
  let activeKey='';
@@ -8110,82 +8110,90 @@ if(document.readyState==='loading'){
  const label=c=>String(c.venue).padStart(2,'0')+'場 '+c.race+'R';
  window.loadSelectedRaceOdds=async function(force=false){
   const c=raceContext(),key=c.date+'-'+c.venue+'-'+c.race,request=++oddsRequest,status=$('krRaceOddsStatus'),content=$('krRaceOddsContent');
-  if(!c.venue||!c.race||!c.date){if(status)status.textContent='日付・競艇場・レースを選択してください。';return false;}
-  if(status)status.textContent=label(c)+' の3連単オッズを確認中…';
+  if(!c.venue||!c.race||!/^\\d{8}$/.test(c.date)){if(status)status.textContent='日付・競艇場・レースを選択してください。';return false;}
+  if(status)status.textContent=label(c)+' の保存済みBOATERSオッズを確認中…';
   if(content)content.replaceChildren();
   try{
-   if(typeof window.autoLoadOddsWithRetry==='function')await window.autoLoadOddsWithRetry();
-   else if(typeof window.loadOdds==='function')await window.loadOdds(false);
+   const params=new URLSearchParams({race_date:c.date});
+   for(let boat=1;boat<=6;boat++)params.append('heads',String(boat));
+   const response=await fetch('/api/odds/safari-import/'+encodeURIComponent(c.venue)+'/'+encodeURIComponent(c.race)+'?'+params.toString(),{cache:'no-store'});
+   const data=await response.json();
+   if(!response.ok)throw new Error(data.detail||'保存済みオッズを取得できませんでした（HTTP '+response.status+'）。');
    const now=raceContext();if(request!==oddsRequest||key!==now.date+'-'+now.venue+'-'+now.race)return false;
-   const source=$('oddsBoard');
-   if(source&&!source.hidden&&source.querySelector('.odds-board-row')){
-    const clone=source.cloneNode(true);clone.hidden=false;clone.id='krRaceOddsBoardCopy';
-    clone.querySelectorAll('[id]').forEach(n=>n.removeAttribute('id'));
-    content?.appendChild(clone);
-    if(status)status.textContent=label(c)+'｜取得済みオッズを表示中。'+($('oddsBoardInfo')?.textContent||'');
-    oddsKey=key;return true;
+   const odds=data.all_odds&&typeof data.all_odds==='object'?data.all_odds:(data.odds&&typeof data.odds==='object'?data.odds:{});
+   const rows=Object.entries(odds).map(([ticket,value])=>({ticket:String(ticket),value:Number(value)}))
+    .filter(x=>/^([1-6])-([1-6])-([1-6])$/.test(x.ticket)&&new Set(x.ticket.split('-')).size===3&&Number.isFinite(x.value)&&x.value>0)
+    .sort((a,b)=>a.value-b.value);
+   if(!data.available||!rows.length){
+    if(status)status.textContent=label(c)+'｜保存済みの有効オッズはありません。BOATERSのオッズ画面で対象レースを取得してください。';
+    return false;
    }
-   if(status)status.textContent=label(c)+' の有効なオッズはまだありません。BOATERSから最新120点を取り込んでください。';
-   return false;
-  }catch(e){if(status)status.textContent='オッズ取得失敗：'+(e?.message||String(e));return false;}
+   const expected=typeof window.expectedTrifectaCount==='function'?window.expectedTrifectaCount(data.scratched_boats||[]):120;
+   const isClosing=data.odds_phase==='closing'||data.freshness==='closing';
+   const isHistorical=data.historical===true||data.freshness==='historical';
+   const isStale=data.stale===true||data.freshness==='stale_or_unknown'||(Number.isFinite(Number(data.age_seconds))&&Number(data.age_seconds)>180&&!isClosing&&!isHistorical);
+   const grid=document.createElement('div');grid.style.cssText='display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px';
+   rows.forEach(item=>{
+    const card=document.createElement('div');card.style.cssText='display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px;border:1px solid #365b79;border-radius:9px;background:#12314c;color:#eff6ff;font-weight:800';
+    const ticket=document.createElement('span');ticket.textContent=item.ticket;
+    const odd=document.createElement('strong');odd.textContent=item.value.toFixed(1)+'倍';odd.style.color='#7dd3fc';
+    card.append(ticket,odd);grid.appendChild(card);
+   });
+   content?.appendChild(grid);
+   const captured=data.closing_fetched_at||data.captured_at||data.fetched_at||'取得時刻不明';
+   const note=document.createElement('div');note.className='kr-race-result-meta';
+   note.textContent='保存データ '+rows.length+'/'+expected+'点｜'+(isClosing?'締切時保存':isHistorical?'過去保存データ':isStale?'保存済み・時刻確認不可':'最新保存データ')+'｜取得 '+captured+'。'+(isStale||isHistorical?'投票用の最新オッズではありません。':'');
+   content?.appendChild(note);
+   if(status)status.textContent=label(c)+'｜オッズ画面と同じSafari保存データを表示しています。';
+   oddsKey=key;return true;
+  }catch(e){if(request===oddsRequest&&status)status.textContent='オッズ取得失敗：'+(e?.message||String(e));return false;}
  };
  window.loadSelectedRaceResult=async function(force=false){
   const c=raceContext(),key=c.date+'-'+c.venue+'-'+c.race,request=++resultRequest,status=$('krRaceResultStatus'),content=$('krRaceResultContent');
-  if(!c.venue||!c.race||!c.date){if(status)status.textContent='日付・競艇場・レースを選択してください。';return false;}
-  if(status)status.textContent=label(c)+' の確定結果を取得中…';
+  if(!c.venue||!c.race||!/^\\d{8}$/.test(c.date)){if(status)status.textContent='日付・競艇場・レースを選択してください。';return false;}
+  if(status)status.textContent=label(c)+' の確定結果をBOATERS保存データから確認中…';
   if(content)content.replaceChildren();
   try{
-   const response=await fetch('/api/venue/'+encodeURIComponent(c.venue)+'/races/today?date='+encodeURIComponent(c.date),{cache:'no-store'});
-   const data=await response.json();if(!response.ok)throw new Error(data.detail||'結果を取得できませんでした。');
+   const response=await fetch('/api/result/receive/'+encodeURIComponent(c.date)+'/'+encodeURIComponent(c.venue)+'/'+encodeURIComponent(c.race),{method:'POST',cache:'no-store'});
+   const data=await response.json();
+   if(!response.ok)throw new Error(data.detail||'確定結果を取得できませんでした（HTTP '+response.status+'）。');
    const now=raceContext();if(request!==resultRequest||key!==now.date+'-'+now.venue+'-'+now.race)return false;
-   const race=(Array.isArray(data.races)?data.races:[]).find(x=>Number(x.race_no)===c.race);
-   if(!race)throw new Error('選択したレースのデータがありません。');
-   const order=Array.isArray(race.actual_order)?race.actual_order:[];
-   if(!race.has_result||order.length<3){
-    if(status)status.textContent=label(c)+'｜公式確定結果はまだ公開されていません。';
-    const note=document.createElement('div');note.className='kr-race-result-meta';note.textContent='状態：'+String(race.status||'結果待ち')+'。確定結果が公開されるとここに1着・2着・3着を表示します。';content?.appendChild(note);return false;
+   const order=Array.isArray(data.finish_order)?data.finish_order.slice(0,3):[];
+   if(!data.confirmed||order.length<3){
+    if(status)status.textContent=label(c)+'｜確定結果はまだ取得できません。';
+    const note=document.createElement('div');note.className='kr-race-result-meta';
+    note.textContent=data.message||'BOATERSの確定着順・払戻がまだ揃っていません。取得できた情報だけを表示しています。';
+    content?.appendChild(note);
+    if(data.winning_combination||data.payout_per_100){
+     const partial=document.createElement('div');partial.className='kr-race-result-meta';
+     partial.textContent='確認中の組番：'+(data.winning_combination||'—')+'｜払戻：'+(data.payout_per_100?Number(data.payout_per_100).toLocaleString('ja-JP')+'円':'—');
+     content?.appendChild(partial);
+    }
+    return false;
    }
    const heading=document.createElement('div');heading.className='kr-race-result-order';
-   order.slice(0,3).forEach((boat,i)=>{const item=document.createElement('span');item.textContent=(i+1)+'着 '+String(boat)+'号艇';heading.appendChild(item);});
+   order.forEach((boat,i)=>{const item=document.createElement('span');item.textContent=(i+1)+'着 '+String(boat)+'号艇';heading.appendChild(item);});
    content?.appendChild(heading);
-   const resultData=race.result_data&&typeof race.result_data==='object'?race.result_data:{};
-   const combo=order.slice(0,3).join('-');
-   const payouts=resultData.payouts?.trifecta||resultData.trifecta_payouts||[];
-   let payout=Array.isArray(payouts)?(payouts.find(x=>String(x.combination||x.combo||'').replace(/[^1-6]/g,'')===order.slice(0,3).join(''))||null):null;
-   let payoutSource='公式結果データ';
-   let payoutWarning='';
-   // Official race feed sometimes has the finish order but omits payout/popularity.
-   // In that case, query the BOATERS result page and accept it only when its
-   // confirmed trifecta combination exactly matches the official finish order.
-   if((!payout||!(Number(payout.payout)>0)||!(Number(payout.popularity??payout.rank??payout.ninki)>0))){
-    try{
-     const fallbackResponse=await fetch('/api/result/'+encodeURIComponent(c.date)+'/'+encodeURIComponent(c.venue)+'/'+encodeURIComponent(c.race),{cache:'no-store'});
-     if(fallbackResponse.ok){
-      const fallback=await fallbackResponse.json();
-      const entries=fallback?.payouts?.trifecta||[];
-      const matched=Array.isArray(entries)?entries.find(x=>String(x?.combination||'').replace(/[^1-6]/g,'')===order.slice(0,3).join('')):null;
-      if(matched){
-       payout={...(payout||{}),...matched};
-       payoutSource=String(fallback?.source||'').toLowerCase().includes('official results')?'公式結果API補完':(fallback?.saved_fallback?'保存済み結果補完':'BOATERS補完');
-      }else if(fallback?.warning){payoutWarning=String(fallback.warning);}
-     }else{payoutWarning='BOATERS補完の応答がありません（HTTP '+fallbackResponse.status+'）。';}
-    }catch(fallbackError){payoutWarning='BOATERS補完に接続できませんでした。';}
-   }
+   const combo=data.winning_combination||order.join('-');
    const meta=document.createElement('div');meta.className='kr-race-result-meta';
-   meta.textContent='確定結果｜'+label(c)+'｜的中組番 '+combo+'｜着順：公式結果データ｜払戻・人気：'+payoutSource;
+   meta.textContent='確定結果｜'+label(c)+'｜3連単 '+combo+'｜取得元 '+(data.source||'BOATERS')+'｜取得 '+(data.received_at||'時刻不明');
    content?.appendChild(meta);
    const stats=document.createElement('div');stats.className='kr-race-result-stats';
-   const payoutYen=payout&&Number(payout.payout);
-   const odds=payoutYen>0?payoutYen/100:null;
-   const popularityRaw=payout&&(payout.popularity??payout.rank??payout.ninki);
-   const popularity=Number(popularityRaw);
-   const addStat=(name,value,unit='')=>{const card=document.createElement('div');card.className='kr-race-result-stat';const label=document.createElement('span');label.textContent=name;const strong=document.createElement('strong');strong.textContent=value+unit;card.append(label,strong);stats.appendChild(card);};
-   if(odds!==null)addStat('3連単オッズ',odds.toFixed(1),'倍');
-   if(Number.isFinite(popularity)&&popularity>0)addStat('人気順位',String(popularity),'番人気');
-   if(payoutYen>0)addStat('3連単払戻',payoutYen.toLocaleString('ja-JP'),'円');
+   const payout=Number(data.payout_per_100);
+   if(Number.isFinite(payout)&&payout>0){
+    const card=document.createElement('div');card.className='kr-race-result-stat';
+    const caption=document.createElement('span');caption.textContent='3連単払戻（100円）';
+    const value=document.createElement('strong');value.textContent=payout.toLocaleString('ja-JP')+'円';
+    card.append(caption,value);stats.appendChild(card);
+   }
+   if(Number(data.ticket_count)>0){
+    const card=document.createElement('div');card.className='kr-race-result-stat';
+    const caption=document.createElement('span');caption.textContent='照合買い目';
+    const value=document.createElement('strong');value.textContent=String(data.ticket_count)+'点';
+    card.append(caption,value);stats.appendChild(card);
+   }
    if(stats.childElementCount)content?.appendChild(stats);
-   else {const note=document.createElement('div');note.className='kr-race-result-meta';note.textContent=payoutWarning||'公式・BOATERSの両方で払戻・人気情報を確認できませんでした。';content?.appendChild(note);}
-   if(status)status.textContent='確定結果・配当情報を表示しました。';
+   if(status)status.textContent='確定結果を取得・保存しました。';
    resultKey=key;return true;
   }catch(e){if(request===resultRequest&&status)status.textContent='結果取得失敗：'+(e?.message||String(e));return false;}
  };
