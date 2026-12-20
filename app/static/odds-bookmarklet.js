@@ -1,6 +1,6 @@
 (function(){
   try {
-    var BOOKMARKLET_VERSION="v57";
+    var BOOKMARKLET_VERSION="v58";
     var path=location.pathname;
     var heartbeatSentAt={};
     function sendKrestivaHeartbeat(date,venue,raceNo,sourceType){
@@ -203,7 +203,7 @@
       var p=new URLSearchParams(location.search);date=p.get("hd");venue=Number(p.get("jcd"));raceNo=Number(p.get("rno"));source="BOAT RACE公式画面（Safari連携）";
       if(!/^\d{8}$/.test(date||"")||!venue||!raceNo){alert("公式画面のURLから日付・競艇場・レース番号を読み取れません。");return;}
     }
-    var krestivaUrl="https://krestiva-ai-staging.onrender.com/?tab=odds&date="+encodeURIComponent(date.slice(0,4)+"-"+date.slice(4,6)+"-"+date.slice(6,8))+"&venue="+encodeURIComponent(venue)+"&race="+encodeURIComponent(raceNo);
+    var krestivaUrl="https://krestiva-ai-staging.onrender.com/?tab=ai&date="+encodeURIComponent(date.slice(0,4)+"-"+date.slice(4,6)+"-"+date.slice(6,8))+"&venue="+encodeURIComponent(venue)+"&race="+encodeURIComponent(raceNo);
     // Keep the user on the current BOATERS tab; no blank tab is opened.
     var order=[];
     for(var first=1;first<=6;first++)for(var second=1;second<=6;second++)if(second!==first)
@@ -384,14 +384,14 @@
     var latestOddsPrepared=false;
     function markLatestOddsPrepared(){
       latestOddsPrepared=true;
-      appLink.textContent="✓ 最新120点の保存完了";
+      appLink.textContent="✓ 保存完了｜KRESTIVA AIのAI予想を開く";
       appLink.style.background="#16a34a";
       appLink.style.color="#ffffff";
-      appLink.disabled=true;
-      badge.textContent="KRESTIVA AI：最新120/120点の保存完了。Safariの戻るボタンでKRESTIVA AIへ戻ってください。";
+      appLink.disabled=false;
+      badge.textContent="KRESTIVA AI：最新120/120点をDB保存確認済み。下のボタンで同じレースのAI予想を開けます（BOATERS画面はこのまま残ります）。";
     }
     appLink.addEventListener("click",function(){
-      if(latestOddsPrepared)return;
+      if(latestOddsPrepared){window.open(krestivaUrl,"_blank","noopener");return;}
       if(pollBusy){
         badge.textContent="KRESTIVA AI：最新オッズを取得中です。完了までお待ちください。";
         return;
