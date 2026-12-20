@@ -2416,7 +2416,9 @@ function renderPreview(preview,boats){
       const stLabel=st<0?'<span class="preview-st-false">F'+Math.abs(st).toFixed(2)+'</span>':st.toFixed(2);
       const medal=index===0?"1位":index===1?"2位":index===2?"3位":(index+1)+"位";
       const isTop=index===0;
-      return '<tr><th>'+medal+'</th><td><strong>'+b.boat+'号艇</strong></td><td>'+Number(b.exhibition_time).toFixed(2)+'</td><td>'+stLabel+'</td><td><strong>'+(Number.isFinite(b.score)?b.score.toFixed(1):'—')+'</strong></td></tr>';
+      const exhibitionClass=b.exRank===1?"preview-rank-time-best":b.exRank===2?"preview-rank-time-second":"";
+      const exhibitionLabel='<span class="preview-rank-time '+exhibitionClass+'">'+Number(b.exhibition_time).toFixed(2)+'</span>';
+      return '<tr><th>'+medal+'</th><td><strong>'+b.boat+'号艇</strong></td><td>'+exhibitionLabel+'</td><td>'+stLabel+'</td><td><strong>'+(Number.isFinite(b.score)?b.score.toFixed(1):'—')+'</strong></td></tr>';
     }).join("");
     const table=document.createElement("div");
     table.style.cssText="overflow-x:auto";
