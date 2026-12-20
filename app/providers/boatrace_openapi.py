@@ -949,6 +949,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         self._result_popularity_cache = {}
         self._racer_stats_cache = {}
         self._official_racer_profile_cache = {}
+        self._official_racer_course_cache = {}
         self._official_racer_profile_semaphore = asyncio.Semaphore(2)
         self._scenario_condition_cache = {}
         self._history_fetch_lock = asyncio.Lock()
@@ -5869,27 +5870,28 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         return {"date": today, "venue": stadium_no, "races": result, "source": "Boatrace Open API (非公式)", "results_source": "Boatrace Open API for Results v3 (非公式)", "warning": "結果データは約3時間間隔で更新されます。欠損・遅延の可能性があるため公式情報と照合してください。"}
 
 
-    async def get_official_racer_profile(self, racer_number: int, force_refresh: bool = False):
+    async def get_official_racer_profile(self, racer_number: int, force_refresh: bool = False, course_only: bool = False):
         """Fetch profile, season stats and course stats from BOAT RACE official pages."""
         number = int(racer_number)
-        cached = self._official_racer_profile_cache.get(number)
+        cache_store = self._official_racer_course_cache if course_only else self._official_racer_profile_cache
+        cached = cache_store.get(number)
         if (not force_refresh and cached and
                 (datetime.now(ZoneInfo("Asia/Tokyo")) - cached["saved_at"]).total_seconds() < 86400):
             return cached["data"]
         if not 1 <= number <= 99999:
             raise ProviderNotConfigured("選手登録番号が不正です。")
         base = "https://www.boatrace.jp/owpc/pc/data/racersearch"
-        urls = {
+        urls = {"course": f"{base}/course?toban={number}"} if course_only else {
             "season": f"{base}/season?toban={number}",
             "course": f"{base}/course?toban={number}",
         }
         headers = {"User-Agent": "Mozilla/5.0 (compatible; KRESTIVA-AI/1.0)", "Accept-Language": "ja"}
         texts = {}
         async with self._official_racer_profile_semaphore:
-            async with httpx.AsyncClient(timeout=10.0, follow_redirects=True, headers=headers) as client:
+            async with httpx.AsyncClient(timeout=5.0 if course_only else 10.0, follow_redirects=True, headers=headers) as client:
                 async def fetch_profile_page(key, url):
                     last_error = None
-                    for attempt in range(3):
+                    for attempt in range(1 if course_only else 3):
                         try:
                             response = await client.get(url)
                             response.raise_for_status()
@@ -5919,7 +5921,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                                        number, key, status, type(error).__name__)
                         raise ProviderNotConfigured("BOAT RACE公式の選手データを取得できませんでした。") from error
                     texts[key] = page_text
-        season_text, course_text = texts["season"], texts["course"]
+        season_text, course_text = texts.get("season", ""), texts["course"]
         combined = season_text
         def pick(pattern, source=combined):
             match = re.search(pattern, source, re.I)
@@ -6040,7 +6042,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             )
         if not profile["grade"]:
             profile["grade"] = None
-        self._official_racer_profile_cache[number] = {
+        cache_store[number] = {
             "saved_at": datetime.now(ZoneInfo("Asia/Tokyo")), "data": profile
         }
         return profile
