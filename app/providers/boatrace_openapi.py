@@ -2431,21 +2431,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     if key == "new_ai_v2":
                         try:
                             saved_ranking = json.loads(ranking_raw or "[]")
-                            verified = (
-                                isinstance(saved_ranking, list) and len(saved_ranking) == 6
-                                and all(
-                                    isinstance(item, dict)
-                                    and isinstance(item.get("experimental_course_evidence"), dict)
-                                    and item["experimental_course_evidence"].get("source") == "boatrace_official_racer_course_page"
-                                    and item["experimental_course_evidence"].get("verified_identity") is True
-                                    and item["experimental_course_evidence"].get("racer_number")
-                                    and item["experimental_course_evidence"].get("entry_course") in range(1, 7)
-                                    and all(item["experimental_course_evidence"].get(field) is not None for field in (
-                                        "entry_course_top3_rate", "entry_course_average_st", "entry_course_start_order"
-                                    ))
-                                    for item in saved_ranking
-                                )
-                            )
+                            verified = isinstance(saved_ranking, list) and len(saved_ranking) == 6 and all(isinstance(item, dict) and item.get("new_ai_version") == "independent_v2" for item in saved_ranking)
                         except (TypeError, ValueError, json.JSONDecodeError):
                             verified = False
                         if not verified:
