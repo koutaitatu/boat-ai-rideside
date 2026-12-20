@@ -6974,10 +6974,10 @@ async function loadAiAnalysis(){
     const duel=await duelResponse.json();
     if(!duelResponse.ok||duel.enabled===false)throw new Error(duel.error||'対決成績を取得できません');
     const rate=v=>v==null?'—':Number(v).toFixed(1)+'%';
-    const three=duel.three_model_comparison||{}, models=three.models||{};
-    const n=Number(three.evaluated_races||0);
+    const four=duel.four_model_comparison||{}, models=four.models||{};
+    const n=Number(four.evaluated_races||0);
     const model=(label,v)=>'<div style="box-sizing:border-box;border:1px solid #b8c8dc;border-radius:12px;padding:14px;min-width:0;width:100%;background:#ffffff;color:#14243a;font-size:15px;line-height:1.65"><strong style="display:block;color:#10243d;font-size:17px;margin-bottom:8px">'+label+'</strong><p style="margin:6px 0;color:#263b55">頭1位的中：<b style="color:#10243d">'+Number(v?.head_hits||0)+'/'+n+'（'+rate(v?.head_hit_rate)+'）</b></p><p style="margin:6px 0;color:#263b55">1着艇が上位3艇：<b style="color:#10243d">'+Number(v?.winner_in_top3||0)+'/'+n+'（'+rate(v?.winner_in_top3_rate)+'）</b></p><p style="margin:6px 0;color:#263b55">上位3艇の順序一致：<b style="color:#10243d">'+Number(v?.exact_top3_order||0)+'/'+n+'（'+rate(v?.exact_top3_order_rate)+'）</b></p></div>';
-    duelPanel.innerHTML='<p style="color:#14243a;font-size:16px"><strong>3モデル共通照合済み '+n+' レース</strong></p><div style="display:grid;grid-template-columns:minmax(0,1fr);gap:10px">'+model('新AI',models.new_ai)+model('従来AI',models.legacy_ai)+model('RIDE SIDE',models.rideside)+'</div><p style="color:#42546b;font-size:13px;line-height:1.6">3モデル共通データ不足・順位不正：'+Number(three.excluded_invalid_rows||0)+'レース。'+(three.note||'')+'</p>';
+    duelPanel.innerHTML='<p style="color:#14243a;font-size:16px"><strong>4モデル共通照合済み '+n+' レース</strong></p><div style="display:grid;grid-template-columns:minmax(0,1fr);gap:10px">'+model('新AI v2｜独立予想',models.new_ai_v2)+model('従来AI｜独立予想',models.legacy_ai)+model('RIDE SIDE｜独立予想',models.rideside)+model('KRESTIVA｜キャラクター独立予想',models.krestiva_character)+'</div><p style="color:#42546b;font-size:13px;line-height:1.6">4モデル共通データ不足・順位不正：'+Number(four.excluded_invalid_rows||0)+'レース。'+(four.note||'')+'</p>';
    }catch(duelError){duelPanel.textContent='対決成績を取得できません：'+(duelError?.message||String(duelError));}
   }
   const learningPanel=document.getElementById('aiLearningReport');
@@ -7004,10 +7004,10 @@ async function loadAiAnalysis(){
     learningPanel.innerHTML='<p><strong>照合済み '+Number(duel.evaluated_races||0)+' レース</strong>（直近の成績を比較）</p><div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:13px"><thead><tr><th>対象</th><th>現行 頭的中</th><th>コース 頭的中</th><th>差</th><th>現行 上位3</th><th>コース 上位3</th></tr></thead><tbody>'+rows+'</tbody></table></div><h4>自動改善レポート</h4><p>'+insight+'</p><p class="muted">判定対象外：'+Number(duel.excluded_missing_model_data||0)+'レース。これは過去データの評価レポートであり、モデルの自動再学習や重み変更は行いません。</p>';
     const simPanel=document.getElementById('aiDuelTicketSimulation');
     if(simPanel){
-     const sim=duel.ticket_simulation||{}, n=Number(sim.evaluated_races||0);
+     const sim=duel.four_model_ticket_simulation||{}, n=Number(sim.evaluated_races||0), models=sim.models||{};
      const yen=v=>'¥'+Number(v||0).toLocaleString('ja-JP');
-     const model=(label,v)=>'<div style="border:1px solid #dbe3ef;border-radius:10px;padding:10px"><strong>'+label+'</strong><p>的中：'+Number(v.hits||0)+'/'+n+'（'+pct(v.hit_rate)+'）</p><p>購入：'+yen(v.stake)+'</p><p>払戻：'+yen(v.payout)+'</p><p>収支：'+yen(v.net)+'</p><p>回収率：'+pct(v.roi)+'</p><p>トリガミ：'+Number(v.torigami||0)+'件（'+pct(v.torigami_rate)+'）</p></div>';
-     simPanel.innerHTML='<h4>5,000円｜3モデル買い目シミュレーション</h4><p><strong>比較対象 '+n+' レース</strong>（買い目と公式3連単払戻が揃ったレース）</p><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:8px">'+model('現行AI・28点',sim.current||{})+model('実験AI・28点',sim.course_model||{})+model('改善実験AI・上位6点',sim.focused_model||{})+'</div><p class="muted">'+(sim.allocation_rule||'')+' 改善実験AIは実験AIの上位2頭からRIDE SIDE各3点を選び、合計6点に5,000円を配分します。除外：'+Number(sim.excluded_missing_tickets_or_payout||0)+'レース。公式払戻を使った理論比較であり、締切オッズや実購入結果ではありません。</p>';
+     const model=(label,v)=>'<div style="border:1px solid #dbe3ef;border-radius:10px;padding:10px;background:#fff;color:#14243a"><strong>'+label+'</strong><p>的中：'+Number(v?.hits||0)+'/'+n+'（'+pct(v?.hit_rate)+'）</p><p>購入：'+yen(v?.stake)+'</p><p>払戻：'+yen(v?.payout)+'</p><p>収支：'+yen(v?.net)+'</p><p>回収率：'+pct(v?.roi)+'</p><p>トリガミ：'+Number(v?.torigami||0)+'件（'+pct(v?.torigami_rate)+'）</p></div>';
+     simPanel.innerHTML='<h4>5,000円｜4モデル独立買い目シミュレーション</h4><p><strong>比較対象 '+n+' レース</strong>（4モデルの独立28点買い目と公式3連単払戻が揃った共通レース）</p><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:8px">'+model('新AI v2・28点',models.new_ai_v2||{})+model('従来AI・28点',models.legacy_ai||{})+model('RIDE SIDE・28点',models.rideside||{})+model('KRESTIVA・28点',models.krestiva_character||{})+'</div><p class="muted">'+(sim.allocation_rule||'')+' 除外：'+Number(sim.excluded_missing_tickets_or_payout||0)+'レース。公式払戻を使った理論比較であり、実購入結果ではありません。</p>';
     }
 
     const oddsPanel=document.getElementById('aiDuelOddsSimulation');
