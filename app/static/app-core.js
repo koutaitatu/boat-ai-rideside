@@ -4427,7 +4427,7 @@ function renderAnalysis(data){
  renderExhibitionGraphic(root);
  const boatersAi=data.boaters_ai;
  if(boatersAi?.available&&Array.isArray(boatersAi.events)&&boatersAi.events.length){
-  const externalPanel=document.createElement('section');externalPanel.className='head-evidence';
+  const externalPanel=document.createElement('section');externalPanel.className='head-evidence boaters-external-panel';
   const externalTitle=document.createElement('h3');externalTitle.textContent='BOATERS AI展開予想（外部参考データ）';externalPanel.append(externalTitle);
   const externalNote=document.createElement('p');externalNote.className='muted';externalNote.textContent='Safari連携で受信した「今レース」の決まり手確率です。場平均との比較も表示します。現段階ではKRESTIVA AIの順位・買い目スコアには混ぜず、別指標として検証します。';externalPanel.append(externalNote);
   const externalList=document.createElement('div');externalList.className='ticket-list';
