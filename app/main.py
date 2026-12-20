@@ -6721,6 +6721,61 @@ async def _run_new_ai_bulk_job(job_id: str, race_date: str, targets: list):
     job["finished_at"] = datetime.now(ZoneInfo("Asia/Tokyo")).isoformat()
     _persist_new_ai_bulk_job(job)
 
+async def _resume_interrupted_new_ai_bulk_jobs():
+    """Resume queued/running bulk jobs after a Render process restart."""
+    if not getattr(provider, "_db_available", False):
+        logger.warning("NEW_AI_BULK_RESUME_SKIPPED database_unavailable")
+        return
+    try:
+        def load_jobs():
+            with provider._db_connect() as db:
+                return db.execute(
+                    """SELECT job_id,race_date,total,targets_json
+                       FROM new_ai_bulk_jobs
+                       WHERE status IN ('queued','running')
+                       ORDER BY created_at"""
+                ).fetchall()
+        rows = await asyncio.to_thread(load_jobs)
+        if not rows:
+            logger.info("NEW_AI_BULK_NO_INTERRUPTED_JOBS")
+            return
+        logger.warning("NEW_AI_BULK_RESUME_FOUND count=%s", len(rows))
+        for row in rows:
+            job_id, race_date, total, targets_raw = row
+            try:
+                targets = json.loads(targets_raw or "[]")
+                targets = [(str(item[0]), int(item[1])) for item in targets
+                           if isinstance(item, (list, tuple)) and len(item) == 2]
+            except (TypeError, ValueError):
+                logger.exception("NEW_AI_BULK_RESUME_TARGETS_INVALID job=%s", job_id)
+                continue
+            if not targets:
+                logger.error("NEW_AI_BULK_RESUME_EMPTY_TARGETS job=%s", job_id)
+                continue
+            # Re-run the complete target list: the generator is idempotent for
+            # already-saved model rows, so completed races are safely counted again.
+            job = {
+                "job_id": str(job_id), "race_date": str(race_date), "status": "queued",
+                "total": int(total or len(targets)), "processed": 0, "saved": 0,
+                "already_saved": 0, "skipped": 0, "failed": 0,
+                "current": None, "targets": targets, "skip_reasons": [],
+                "skip_reason_counts": {}, "errors": [], "started_at": None, "finished_at": None
+            }
+            _NEW_AI_BULK_JOBS[str(job_id)] = job
+            _persist_new_ai_bulk_job(job)
+            asyncio.create_task(_run_new_ai_bulk_job(str(job_id), str(race_date), targets))
+            logger.warning("NEW_AI_BULK_RESUME_SCHEDULED job=%s date=%s targets=%s",
+                           job_id, race_date, len(targets))
+    except Exception:
+        logger.exception("NEW_AI_BULK_RESUME_FAILED")
+
+
+@app.on_event("startup")
+async def resume_interrupted_new_ai_bulk_jobs():
+    # Schedule recovery without delaying the ASGI startup handshake.
+    asyncio.create_task(_resume_interrupted_new_ai_bulk_jobs())
+
+
 @app.post("/api/verification/model-race/generate-missing/{race_date}")
 async def start_new_ai_bulk_generation(race_date: str, background_tasks: BackgroundTasks):
     if not re.fullmatch(r"\d{8}", str(race_date or "")):
