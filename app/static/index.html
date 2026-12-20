@@ -5099,20 +5099,7 @@ body #krestivaRaceHub{margin-bottom:14px!important}
 </select>
 
 </div>
-<div id="krestivaDeadlineDock" aria-label="締切カウントダウン">
- <section id="krestivaDeadlinePanel" aria-live="polite">
-  <div class="deadline-drawer-head"><strong>レース締切カウントダウン</strong><button type="button" class="deadline-drawer-close" onclick="toggleDeadlineDrawer(false)" aria-label="閉じる">×</button></div>
-  <div class="deadline-drawer-race" id="deadlineDrawerRace">選択中レースを確認中</div>
-  <div class="deadline-drawer-time" id="deadlineDrawerTime">締切時刻を取得中…</div>
-  <div class="deadline-drawer-left" id="deadlineDrawerLeft">残り時間を計算中…</div>
-  <div class="deadline-drawer-date" id="deadlineDrawerDate">開催日を確認中</div>
- </section>
- <button type="button" id="krestivaDeadlineToggle" onclick="toggleDeadlineDrawer()" aria-expanded="false" aria-controls="krestivaDeadlinePanel">
-  <span class="deadline-chevron">‹</span><span class="deadline-tab-label">締切</span><span class="deadline-tab-time" id="deadlineDrawerTabTime">--:--</span>
- </button>
-</div>
-<button type="button" id="fundDeadlineSticky" aria-live="polite" onclick="toggleDeadlineDrawer(true)" style="display:none">締切時刻を確認中…</button>
-<div class="ai-quick-nav" aria-label="AI予想内の操作"><button type="button" class="secondary" data-open-boaters-scenario>BOATERS連対率・展開 ↗</button><button type="button" class="secondary" onclick="document.getElementById('boatsSection').scrollIntoView({behavior:'smooth',block:'start'})">6艇データ</button><button type="button" class="secondary" onclick="document.getElementById('previewSection').scrollIntoView({behavior:'smooth',block:'start'})">展示・ST</button><button type="button" class="secondary" onclick="document.getElementById('predictionResultSection').scrollIntoView({behavior:'smooth',block:'start'})">予想結果</button><button type="button" class="secondary" onclick="openOfficialOddsPage()">BOATERSオッズを開く ↗</button><button type="button" class="secondary" id="aiQuickRefreshOddsButton" onclick="refreshOddsFromAiQuickNav()">最新オッズを反映</button><button type="button" class="ai-create-button" onclick="analyze()" style="flex:0 0 auto;min-height:40px;padding:9px 13px;white-space:nowrap">AI予想を作成</button><button type="button" class="secondary ai-memo-shortcut" onclick="openAiMemoShortcut()">▤ 買い目メモ</button></div><div class="ai-head-section-title" style="display:flex;align-items:center;justify-content:flex-start;gap:14px"><button type="button" class="ai-head-refresh" id="aiHeadManualRefresh" onclick="window.krestivaRefreshAiHeadsTap(event)" aria-label="頭候補を手動で更新" title="最新データで再取得・再選定" style="order:0;flex:0 0 48px;margin:0;position:relative;z-index:50;pointer-events:auto;touch-action:manipulation">↻</button><h2 style="order:1;margin:0">頭候補の選び方</h2></div>
+<div id="aiHeadSelectionPanel" class="ai-head-selection-panel" style="margin:0 0 16px;padding:14px;border:2px solid #3b82b8;border-radius:16px;background:linear-gradient(160deg,#102b45,#0b2035)"><div class="ai-head-section-title" style="display:flex;align-items:center;justify-content:flex-start;gap:14px"><button type="button" class="ai-head-refresh" id="aiHeadManualRefresh" onclick="window.krestivaRefreshAiHeadsTap(event)" aria-label="頭候補を手動で更新" title="最新データで再取得・再選定" style="order:0;flex:0 0 48px;margin:0;position:relative;z-index:50;pointer-events:auto;touch-action:manipulation">↻</button><h2 style="order:1;margin:0">頭候補の選び方</h2></div>
 
 <label for="headMode">選択モード</label>
 <select id="headMode" onchange="changeHeadMode()" style="width:100%;padding:12px;border:1px solid #ccd5e2;border-radius:8px;font-size:15px">
@@ -5130,7 +5117,22 @@ body #krestivaRaceHub{margin-bottom:14px!important}
 <div class="grid" id="heads"></div>
 <p class="muted" id="headStatus">手動選択モードです。最新データを更新後、自分で頭候補を選んでください。</p>
 <div id="confidenceShadowStatus" class="card" role="status" aria-live="polite" style="display:block;margin-top:10px;border:1px solid #35c6d8;background:#10283b;color:#eaf8ff"><strong>シャドー高信頼度判定（検証専用）</strong><p id="confidenceShadowMessage" style="margin:6px 0 0">AI自動選定を実行すると、ここにスコア差と判定結果が表示されます。</p></div>
-<div id="scenarioStatus" class="card" style="margin-top:12px;background:#f7f9fc"><strong>展開確率（AI参考推定）</strong><p class="muted">AI自動選定を実行すると、1号艇の逃げと2〜6号艇のまくりシナリオを表示します。</p></div>
+<div id="scenarioStatus" class="card" style="margin-top:12px;background:#f7f9fc"><strong>展開確率（AI参考推定）</strong><p class="muted">AI自動選定を実行すると、1号艇の逃げと2〜6号艇のまくりシナリオを表示します。</p></div></div>
+
+<div id="krestivaDeadlineDock" aria-label="締切カウントダウン">
+ <section id="krestivaDeadlinePanel" aria-live="polite">
+  <div class="deadline-drawer-head"><strong>レース締切カウントダウン</strong><button type="button" class="deadline-drawer-close" onclick="toggleDeadlineDrawer(false)" aria-label="閉じる">×</button></div>
+  <div class="deadline-drawer-race" id="deadlineDrawerRace">選択中レースを確認中</div>
+  <div class="deadline-drawer-time" id="deadlineDrawerTime">締切時刻を取得中…</div>
+  <div class="deadline-drawer-left" id="deadlineDrawerLeft">残り時間を計算中…</div>
+  <div class="deadline-drawer-date" id="deadlineDrawerDate">開催日を確認中</div>
+ </section>
+ <button type="button" id="krestivaDeadlineToggle" onclick="toggleDeadlineDrawer()" aria-expanded="false" aria-controls="krestivaDeadlinePanel">
+  <span class="deadline-chevron">‹</span><span class="deadline-tab-label">締切</span><span class="deadline-tab-time" id="deadlineDrawerTabTime">--:--</span>
+ </button>
+</div>
+<button type="button" id="fundDeadlineSticky" aria-live="polite" onclick="toggleDeadlineDrawer(true)" style="display:none">締切時刻を確認中…</button>
+<div class="ai-quick-nav" aria-label="AI予想内の操作"><button type="button" class="secondary" data-open-boaters-scenario>BOATERS連対率・展開 ↗</button><button type="button" class="secondary" onclick="document.getElementById('boatsSection').scrollIntoView({behavior:'smooth',block:'start'})">6艇データ</button><button type="button" class="secondary" onclick="document.getElementById('previewSection').scrollIntoView({behavior:'smooth',block:'start'})">展示・ST</button><button type="button" class="secondary" onclick="document.getElementById('predictionResultSection').scrollIntoView({behavior:'smooth',block:'start'})">予想結果</button><button type="button" class="secondary" onclick="openOfficialOddsPage()">BOATERSオッズを開く ↗</button><button type="button" class="secondary" id="aiQuickRefreshOddsButton" onclick="refreshOddsFromAiQuickNav()">最新オッズを反映</button><button type="button" class="ai-create-button" onclick="analyze()" style="flex:0 0 auto;min-height:40px;padding:9px 13px;white-space:nowrap">AI予想を作成</button><button type="button" class="secondary ai-memo-shortcut" onclick="openAiMemoShortcut()">▤ 買い目メモ</button></div>
 </div>
 <div class="card" id="racerPhotoSection" data-panel="ai" hidden><h2>出走表・選手データ</h2><p class="muted">出走選手の写真・勝率・モーター・展示データ</p><div id="racerPhotoGrid" class="racer-photo-grid"><p class="muted">出走表を取得すると6艇を一覧表示します。</p></div></div>
 <div class="card" id="boatsSection" data-panel="ai" hidden><details><summary style="font-size:17px;font-weight:800;cursor:pointer;padding:4px 0">数値データを編集・詳細確認</summary><div class="grid" id="boats" style="margin-top:12px"></div></details></div>
@@ -5538,7 +5540,7 @@ function toggleCourseShadowScreenshotMode(){
   }catch(error){console.error('URL handoff bootstrap failed',error);}
 })();
 </script>
-<script src="/static/app-core.js?v=20261221-model-ticket-shortlist-v135"></script><script>
+<script src="/static/app-core.js?v=20261221-head-selection-top-v136"></script><script>
 (function(){
  let completedKey='';
  let activeKey='';
