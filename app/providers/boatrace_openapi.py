@@ -1938,7 +1938,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                                                 race_rows.append((
                                                     day_text, str(venue_no), race_no, boat_no, racer_no,
                                                     str(rr.get("name") or er.get("name") or ""),
-                                                    int(pr.get("course_number") or rr.get("course_number") or boat_no),
+                                                    int(pr.get("course_number") or rr.get("course_number")) if (pr.get("course_number") or rr.get("course_number")) is not None else None,
                                                     finish,
                                                     er.get("motor_number"), er.get("boat_number"), exhibition,
                                                     str(start_value) if start_value is not None else None,
