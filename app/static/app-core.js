@@ -4565,7 +4565,13 @@ function renderAnalysis(data){
  }
  const unified=data.unified_ticket_ranking||{};
  const unifiedTitle=document.createElement('h3');unifiedTitle.textContent='KRESTIVA AI 総合買い目';stakePanel.append(unifiedTitle);
- const unifiedNote=document.createElement('p');unifiedNote.className='muted';unifiedNote.textContent='通常AIとイン逃げ評価を統合。必要な買い目を選んでメモ・資金配分へ送れます。';stakePanel.append(unifiedNote);
+ const unifiedNote=document.createElement('p');unifiedNote.className='muted';
+ const availableModels=Array.isArray(unified.available_models)?unified.available_models:[];
+ const missingModels=Array.isArray(unified.missing_models)?unified.missing_models:[];
+ unifiedNote.textContent=unified.model_aggregation
+  ?'4モデル独立買い目の統合：参加 '+availableModels.length+'/4（'+availableModels.join('・')+'）。未保存：'+(missingModels.join('・')||'なし')+'。各モデル1票で一致数を優先し、同票はモデル内順位で補助します。過去の回収率による重み付けは、同条件の検証データが揃うまで行いません。'
+  :'4モデルの独立買い目が揃っていないため、今回は従来方式（通常AI＋BOATERS展開参考）です。4モデル総合とは扱いません。';
+ stakePanel.append(unifiedNote);
  const unifiedGroups=[['本線トップ6',unified.top_six||[],'本線'],['Aランク',unified.a_rank||[],'A'],['抑え',unified.cover||[],'抑え']];
  const unifiedRows=[...(unified.top_six||[]),...(unified.a_rank||[]),...(unified.cover||[])];
  const unifiedList=document.createElement('div');unifiedList.className='unified-ticket-list';
