@@ -5498,7 +5498,7 @@ function toggleCourseShadowScreenshotMode(){
   }catch(error){console.error('URL handoff bootstrap failed',error);}
 })();
 </script>
-<script src="/static/app-core.js?v=20261220-readable"></script><script>
+<script src="/static/app-core.js?v=20261220-fourmodel-v2"></script><script>
 (function(){
  let completedKey='';
  let activeKey='';
@@ -8381,7 +8381,7 @@ window.auditOfficialKFiles = async function(){
       const state=document.getElementById('aiNightState'),detail=document.getElementById('aiNightScheduleDetail');
       if(state)state.textContent=night.last_run_date?'集計済み':'毎日02:30';
       if(detail)detail.textContent=night.last_run_at?'最終集計：'+night.last_run_at+' ／ 同一レース '+Number(night.same_race_count||0)+'件':'毎日02:30（日本時間）に集計予定。初回実行待ち。';
-      if(s)s.textContent=date+' の更新完了：保存予想 '+Number(audit.total||0)+'件／結果照合 '+Number(audit.evaluated||0)+'件。選択日の3モデル同一レース '+Number(models.same_race_count||0)+'件。';
+      if(s)s.textContent=date+' の更新完了：保存予想 '+Number(audit.total||0)+'件／結果照合 '+Number(audit.evaluated||0)+'件。選択日の4モデル同一レース '+Number(models.same_race_count||0)+'件。';
     }catch(e){if(s)s.textContent='更新できませんでした：'+(e.message||String(e));}
   };
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',setDefaultDate,{once:true});else setDefaultDate();
