@@ -3752,7 +3752,7 @@ async def import_safari_result(request: Request):
 
 
 async def _persist_safari_odds_in_background(race_date, venue, race_no, snapshot_record, watch_to_save, save_history):
-    """Enrich schedule metadata and persist an accepted Safari odds import after the HTTP response."""
+    """Persist the received odds immediately; enrich deadline metadata afterward."""
     status_key = (race_date, venue, race_no)
     status = safari_odds_persistence_status.setdefault(status_key, {})
     status.update({
@@ -3762,10 +3762,26 @@ async def _persist_safari_odds_in_background(race_date, venue, race_no, snapshot
         "odds_count": snapshot_record.get("priced_ticket_count", 0),
         "started_at": datetime.now(ZoneInfo("Asia/Tokyo")).isoformat(timespec="seconds"),
         "snapshot_saved": False, "history_saved": False,
-        "watch_registered": watch_to_save is not None,
-        "error": None,
+        "watch_registered": False, "error": None,
     })
-    # Schedule lookup is not on the user's upload-response critical path.
+
+    # Critical path: write the complete 120-point snapshot before any schedule/API lookup.
+    snapshot_ok = await asyncio.to_thread(
+        provider.save_odds_snapshot, race_date, venue, race_no, snapshot_record
+    )
+    status.update({
+        "snapshot_saved": bool(snapshot_ok),
+        "status": "snapshot_saved" if snapshot_ok else "failed",
+        "snapshot_saved_at": datetime.now(ZoneInfo("Asia/Tokyo")).isoformat(timespec="seconds"),
+        "error": None if snapshot_ok else "オッズスナップショットをDBへ保存できませんでした。",
+    })
+    if not snapshot_ok:
+        logger.error("SAFARI_ODDS_BACKGROUND_PERSIST_FAILED task=snapshot venue=%s race=%s date=%s",
+                     venue, race_no, race_date)
+        return
+
+    # Deadline enrichment is deliberately non-blocking for the initial DB save.
+    metadata_enriched = False
     if not snapshot_record.get("scheduled_deadline"):
         try:
             schedule_key = (race_date, venue)
@@ -3797,40 +3813,53 @@ async def _persist_safari_odds_in_background(race_date, venue, race_no, snapshot
                         5 if 3 * 60 <= seconds_before_deadline <= 7 * 60 else None
                     )
                     snapshot_record["capture_classification_source"] = "official_race_schedule"
+                    metadata_enriched = True
         except Exception as exc:
             logger.warning("SAFARI_ODDS_BACKGROUND_SCHEDULE_LOOKUP_FAILED venue=%s race=%s date=%s error=%s",
                            venue, race_no, race_date, str(exc)[:180])
-    jobs = [asyncio.to_thread(provider.save_odds_snapshot, race_date, venue, race_no, snapshot_record)]
+
+    # Refresh the already-saved snapshot with schedule metadata when available.
+    if metadata_enriched:
+        enriched_ok = await asyncio.to_thread(
+            provider.save_odds_snapshot, race_date, venue, race_no, snapshot_record
+        )
+        if not enriched_ok:
+            logger.warning("SAFARI_ODDS_BACKGROUND_METADATA_UPDATE_FAILED venue=%s race=%s date=%s",
+                           venue, race_no, race_date)
+
+    jobs = []
+    labels = []
     if watch_to_save is not None:
         jobs.append(asyncio.to_thread(provider.save_odds_watch, race_date, venue, race_no, watch_to_save))
+        labels.append("watch")
     if save_history:
         jobs.append(asyncio.to_thread(provider.save_odds_snapshot_history, race_date, venue, race_no, snapshot_record))
-    results = await asyncio.gather(*jobs, return_exceptions=True)
-    labels = ["snapshot", "watch", "history"] if watch_to_save is not None and save_history else (
-        ["snapshot", "watch"] if watch_to_save is not None else (
-            ["snapshot", "history"] if save_history else ["snapshot"]
-        )
-    )
-    outcomes = {}
+        labels.append("history")
+    results = await asyncio.gather(*jobs, return_exceptions=True) if jobs else []
+    outcomes = {label: (not isinstance(result, BaseException) and bool(result))
+                for label, result in zip(labels, results)}
     for label, result in zip(labels, results):
-        ok = not isinstance(result, BaseException) and bool(result)
-        outcomes[label] = ok
-        if not ok:
+        if not outcomes[label]:
             logger.error("SAFARI_ODDS_BACKGROUND_PERSIST_FAILED task=%s venue=%s race=%s date=%s result=%s",
                          label, venue, race_no, race_date, str(result)[:240])
+
+    history_ok = outcomes.get("history", False) if save_history else None
+    watch_ok = outcomes.get("watch", False) if watch_to_save is not None else False
+    final_ok = bool(snapshot_ok) and (not save_history or bool(history_ok))
     status.update({
-        "status": "saved" if outcomes.get("snapshot", False) and (not save_history or outcomes.get("history", False)) else "failed",
-        "snapshot_saved": outcomes.get("snapshot", False),
-        "history_saved": outcomes.get("history", False) if save_history else None,
-        "watch_registered": outcomes.get("watch", False) if watch_to_save is not None else False,
+        "status": "saved" if final_ok else "partial",
+        "snapshot_saved": True,
+        "history_saved": history_ok,
+        "watch_registered": watch_ok,
         "completed_at": datetime.now(ZoneInfo("Asia/Tokyo")).isoformat(timespec="seconds"),
-        "error": None if outcomes.get("snapshot", False) and (not save_history or outcomes.get("history", False)) else "DBへの保存処理の一部が失敗しました。",
+        "error": None if final_ok else "DB保存の一部が失敗しました。スナップショット保存状態を確認してください。",
     })
     logger.info(
         "SAFARI_ODDS_PERSISTENCE_COMPLETE date=%s venue=%s race=%s status=%s odds=%s snapshot=%s history=%s watch=%s",
         race_date, venue, race_no, status["status"], status["odds_count"],
         status["snapshot_saved"], status["history_saved"], status["watch_registered"],
     )
+
 
 
 def _compare_apify_odds_with_saved_prediction(race_date, venue, race_no, odds):
