@@ -2353,7 +2353,7 @@ function renderPreview(preview,boats){
   const fastestTime=uniqueExhibitionTimes[0];
   const secondFastestTime=uniqueExhibitionTimes[1];
   const rows=boats.map(b=>{
-    const stValue=b.start_timing===null||b.start_timing===undefined?null:Number(b.start_timing);const st=stValue===null?"—":(stValue<0?'<span class="preview-st-false" style="color:#7f1d1d!important;background:#fee2e2!important;border:2px solid #ef4444!important;padding:3px 7px;border-radius:5px;font-weight:950!important;display:inline-block">F'+Math.abs(stValue).toFixed(2)+'</span>':stValue.toFixed(2));
+    const stValue=b.start_timing===null||b.start_timing===undefined?null:Number(b.start_timing);const st=stValue===null?"—":(stValue<0?'<span class="preview-st-false" style="color:#7f1d1d!important;-webkit-text-fill-color:#7f1d1d!important;opacity:1!important;background:#fee2e2!important;border:2px solid #ef4444!important;padding:3px 7px;border-radius:5px;font-weight:950!important;display:inline-block;text-shadow:none!important">F'+Math.abs(stValue).toFixed(2)+'</span>':stValue.toFixed(2));
     const hasTime=b.exhibition_time!==null&&b.exhibition_time!==undefined&&b.exhibition_time!==""&&Number.isFinite(Number(b.exhibition_time));
     const time=hasTime?Number(b.exhibition_time):null;
     const timeClass=!hasTime?"":time===fastestTime?"preview-time-best":time===secondFastestTime?"preview-time-second":"";
@@ -2413,7 +2413,7 @@ function renderPreview(preview,boats){
     }).sort((a,b)=>b.score-a.score||a.exRank-b.exRank||a.stRank-b.stRank||Number(a.boat)-Number(b.boat));
     const rankingRows=scored.map((b,index)=>{
       const st=Number(b.start_timing);
-      const stLabel=st<0?'<span class="preview-st-false" style="color:#7f1d1d!important;background:#fee2e2!important;border:2px solid #ef4444!important;padding:3px 7px;border-radius:5px;font-weight:950!important;display:inline-block">F'+Math.abs(st).toFixed(2)+'</span>':st.toFixed(2);
+      const stLabel=st<0?'<span class="preview-st-false" style="color:#7f1d1d!important;-webkit-text-fill-color:#7f1d1d!important;opacity:1!important;background:#fee2e2!important;border:2px solid #ef4444!important;padding:3px 7px;border-radius:5px;font-weight:950!important;display:inline-block;text-shadow:none!important">F'+Math.abs(st).toFixed(2)+'</span>':st.toFixed(2);
       const medal=index===0?"1位":index===1?"2位":index===2?"3位":(index+1)+"位";
       const isTop=index===0;
       const exhibitionClass=b.exRank===1?"preview-rank-time-best":b.exRank===2?"preview-rank-time-second":"";
