@@ -3197,6 +3197,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             }
             common_count = 0
             common_race_keys = set()
+            common_rankings = {}
             excluded_four_model = 0
             exclusion_reasons = {"actual_json": 0, "invalid_actual": 0, "ranking_json": 0, "invalid_ranking": 0, "other": 0}
             for row in model_rows:
@@ -3231,7 +3232,9 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                             raise ValueError("duplicate boat")
                         rankings[key] = ordered
                     common_count += 1
-                    common_race_keys.add((str(row[0]), str(row[1]), int(row[2])))
+                    race_key = (str(row[0]), str(row[1]), int(row[2]))
+                    common_race_keys.add(race_key)
+                    common_rankings[race_key] = rankings
                     for key, ordered in rankings.items():
                         stats = model_stats[key]
                         stats["head_hits"] += int(ordered[0] == actual[0])
@@ -3293,9 +3296,22 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     ticket_sample_count += 1
                     winning = payout_info["combination"]
                     payout100 = int(payout_info["payout_per_100"])
+                    race_key = (str(row[0]), str(row[1]), int(row[2]))
+                    race_rankings = common_rankings.get(race_key) or {}
                     for key, tickets in ticket_sets.items():
-                        # 50 x 100-yen units: every ticket receives one unit,
-                        # remaining units follow the model's saved priority order.
+                        # The stored ticket JSON is deduplicated/sorted, so its
+                        # array order is NOT a model priority. Derive priority
+                        # from that model's own saved boat ranking instead.
+                        ordered_boats = race_rankings.get(key) or []
+                        rank_by_boat = {int(boat): index + 1 for index, boat in enumerate(ordered_boats)}
+                        if len(rank_by_boat) != 6:
+                            raise ValueError("model ranking unavailable for ticket allocation")
+                        tickets.sort(key=lambda ticket: (
+                            0.40 * rank_by_boat[int(ticket.split("-")[0])]
+                            + 0.30 * rank_by_boat[int(ticket.split("-")[1])]
+                            + 0.30 * rank_by_boat[int(ticket.split("-")[2])],
+                            ticket,
+                        ))
                         stakes = {ticket: 100 for ticket in tickets}
                         for ticket in tickets[:22]:
                             stakes[ticket] += 100
@@ -3319,7 +3335,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 "excluded_missing_tickets_or_payout": ticket_excluded,
                 "budget_per_race": 5000,
                 "ticket_count": 28,
-                "allocation_rule": "各モデルの保存済み優先順位上位22点を各200円、残り6点を各100円。合計5,000円・28点で統一。",
+                "allocation_rule": "各モデルの保存順位から頭40%・2着30%・3着30%で買い目スコアを算出。上位22点を各200円、残り6点を各100円。合計5,000円・28点で統一。",
                 "models": ticket_stats,
                 "note": "4モデルの独立保存買い目と公式3連単払戻が揃った共通レースのみ。"
             }
