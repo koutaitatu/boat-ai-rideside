@@ -6553,6 +6553,39 @@ async def generate_new_ai_model_race_prediction(race_date: str, venue: str, race
 
 # In-memory progress for the staging-only, evidence-gated bulk generator.
 _NEW_AI_BULK_JOBS = {}
+
+def _persist_new_ai_bulk_job(job):
+    """Persist bulk-job state in staging PostgreSQL so status survives worker restarts."""
+    if not getattr(provider, "_db_available", False):
+        return
+    try:
+        with provider._db_connect() as db:
+            db.execute(
+                """INSERT INTO new_ai_bulk_jobs
+                   (job_id,race_date,status,total,processed,saved,already_saved,skipped,failed,
+                    current_json,targets_json,skip_reasons_json,skip_reason_counts_json,errors_json,
+                    updated_at,started_at,finished_at)
+                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?, ?,?)
+                   ON CONFLICT(job_id) DO UPDATE SET
+                    status=excluded.status, processed=excluded.processed, saved=excluded.saved,
+                    already_saved=excluded.already_saved, skipped=excluded.skipped, failed=excluded.failed,
+                    current_json=excluded.current_json, skip_reasons_json=excluded.skip_reasons_json,
+                    skip_reason_counts_json=excluded.skip_reason_counts_json, errors_json=excluded.errors_json,
+                    updated_at=excluded.updated_at, started_at=COALESCE(new_ai_bulk_jobs.started_at,excluded.started_at),
+                    finished_at=excluded.finished_at""",
+                (job["job_id"], job["race_date"], job["status"], job["total"], job["processed"],
+                 job["saved"], job["already_saved"], job["skipped"], job["failed"],
+                 json.dumps(job.get("current"), ensure_ascii=False),
+                 json.dumps(job.get("targets", []), ensure_ascii=False),
+                 json.dumps(job.get("skip_reasons", []), ensure_ascii=False),
+                 json.dumps(job.get("skip_reason_counts", {}), ensure_ascii=False),
+                 json.dumps(job.get("errors", []), ensure_ascii=False),
+                 datetime.now(ZoneInfo("Asia/Tokyo")).isoformat(),
+                 job.get("started_at"), job.get("finished_at"))
+            )
+    except Exception:
+        logger.exception("NEW_AI_BULK_PERSIST_FAILED job=%s", job.get("job_id"))
+
 _NEW_AI_WAITING_TASK = None
 _NEW_AI_WAITING_STATUS = {
     "running": False, "date": None, "checked": 0, "saved": 0,
@@ -6630,6 +6663,8 @@ async def _run_new_ai_bulk_job(job_id: str, race_date: str, targets: list):
     if not job:
         return
     job["status"] = "running"
+    job["started_at"] = datetime.now(ZoneInfo("Asia/Tokyo")).isoformat()
+    _persist_new_ai_bulk_job(job)
     # Three races can progress concurrently. Official racer-profile HTTP access
     # remains globally limited by the provider semaphore to protect the source.
     race_limit = asyncio.Semaphore(3)
@@ -6675,6 +6710,7 @@ async def _run_new_ai_bulk_job(job_id: str, race_date: str, targets: list):
                                  job_id, venue, race_no)
             finally:
                 job["processed"] += 1
+                _persist_new_ai_bulk_job(job)
                 logger.info("NEW_AI_BULK_RACE_DONE job=%s venue=%s race=%s processed=%s/%s saved=%s skipped=%s failed=%s",
                             job_id, venue, race_no, job["processed"], job["total"],
                             job["saved"], job["skipped"], job["failed"])
@@ -6682,6 +6718,8 @@ async def _run_new_ai_bulk_job(job_id: str, race_date: str, targets: list):
     await asyncio.gather(*(process_one(venue, race_no) for venue, race_no in targets))
     job["current"] = None
     job["status"] = "completed"
+    job["finished_at"] = datetime.now(ZoneInfo("Asia/Tokyo")).isoformat()
+    _persist_new_ai_bulk_job(job)
 
 @app.post("/api/verification/model-race/generate-missing/{race_date}")
 async def start_new_ai_bulk_generation(race_date: str, background_tasks: BackgroundTasks):
@@ -6715,12 +6753,15 @@ async def start_new_ai_bulk_generation(race_date: str, background_tasks: Backgro
     if not targets:
         return {"started": False, "already_complete": True, "total": 0}
     job_id = secrets.token_urlsafe(12)
-    _NEW_AI_BULK_JOBS[job_id] = {
+    job = {
         "job_id": job_id, "race_date": race_date, "status": "queued",
         "total": len(targets), "processed": 0, "saved": 0,
         "already_saved": 0, "skipped": 0, "failed": 0,
-        "current": None, "skip_reasons": [], "skip_reason_counts": {}, "errors": []
+        "current": None, "targets": targets, "skip_reasons": [],
+        "skip_reason_counts": {}, "errors": [], "started_at": None, "finished_at": None
     }
+    _NEW_AI_BULK_JOBS[job_id] = job
+    _persist_new_ai_bulk_job(job)
     background_tasks.add_task(_run_new_ai_bulk_job, job_id, race_date, targets)
     return {"started": True, "job_id": job_id, "total": len(targets)}
 
@@ -6731,9 +6772,25 @@ def get_new_ai_waiting_status():
 @app.get("/api/verification/model-race/bulk-status/{job_id}")
 def get_new_ai_bulk_generation_status(job_id: str):
     job = _NEW_AI_BULK_JOBS.get(job_id)
-    if not job:
-        raise HTTPException(status_code=404, detail="一括生成ジョブが見つかりません。再読み込み後は保存件数を確認してください。")
-    return dict(job)
+    if job:
+        return dict(job)
+    try:
+        with provider._db_connect() as db:
+            row = db.execute(
+                "SELECT job_id,race_date,status,total,processed,saved,already_saved,skipped,failed,current_json,targets_json,skip_reasons_json,skip_reason_counts_json,errors_json,created_at,updated_at,started_at,finished_at FROM new_ai_bulk_jobs WHERE job_id=?",
+                (job_id,)
+            ).fetchone()
+        if row:
+            keys = ["job_id","race_date","status","total","processed","saved","already_saved","skipped","failed"]
+            restored = dict(zip(keys, row[:9]))
+            for key, value in zip(["current","targets","skip_reasons","skip_reason_counts","errors"], row[9:14]):
+                try: restored[key] = json.loads(value or ("{}" if key=="skip_reason_counts" else "[]"))
+                except (TypeError, ValueError): restored[key] = {} if key=="skip_reason_counts" else []
+            restored.update({"updated_at": row[15], "started_at": row[16], "finished_at": row[17]})
+            return restored
+    except Exception:
+        logger.exception("NEW_AI_BULK_STATUS_DB_READ_FAILED job=%s", job_id)
+    raise HTTPException(status_code=404, detail="一括生成ジョブが見つかりません。")
 
 @app.get("/api/verification/model-race/{race_date}/{venue}/{race_no}")
 async def get_model_race_predictions(race_date: str, venue: str, race_no: int):
