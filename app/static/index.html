@@ -4677,7 +4677,7 @@ a{color:#6bdcf4}
   <p id="aiNightlyModelDescription" style="margin:7px 0;color:#d5e3f2;font-size:13px;line-height:1.7">新AIの予想順位・頭候補・買い目を、確定結果と照合する対象です。独立した保存件数が揃うまでは成績を未確定として扱います。</p>
   <div id="aiNightlyModelMetrics" style="font-size:13px;color:#e7f0fa;line-height:1.8">正式なモデル別成績：データ分離・照合準備中</div>
   <div class="ai-night-kpis" aria-label="モデル成績">
-   <div><small>対象レース</small><strong>—</strong></div><div><small>頭候補的中率</small><strong>—</strong></div><div><small>3連単的中率</small><strong>—</strong></div><div><small>回収率</small><strong>—</strong></div>
+   <div><small>対象レース</small><strong>—</strong></div><div><small>頭候補的中率</small><strong>—</strong></div><div><small>3連単的中率</small><strong>—</strong></div><div><small>回収率（未算出）</small><strong>—</strong></div>
   </div>
  </div>
  <div class="ai-night-schedule" id="aiNightSchedule" role="status">
@@ -4692,7 +4692,7 @@ a{color:#6bdcf4}
   <button type="button" onclick="runTodayPredictionAudit()" style="min-height:46px;background:#1767c5;color:#fff;font-weight:850">選択日の結果を照合</button>
   <button type="button" onclick="loadPredictionAudit()" style="min-height:46px;background:#254766;color:#fff;font-weight:850">保存済み成績を更新</button>
  </div>
- <p id="aiNightlyCompareStatus" role="status" style="margin:10px 0 0;color:#c7d8eb;font-size:12px;line-height:1.65">現在は既存の予想・結果照合機能に接続。夜間の自動実行と3モデル独立保存は、バックエンド対応が必要です。</p>
+ <p id="aiNightlyCompareStatus" role="status" style="margin:10px 0 0;color:#c7d8eb;font-size:12px;line-height:1.65">独立保存モデルの集計に接続済み。保存件数・結果照合件数を分離し、未照合データは的中率に含めません。</p>
 </section>
 <div class="dashboard-head"><div><h2 style="margin:0">全期間の成績</h2><p class="muted" style="margin:3px 0 0">結果照合済みレースのみを的中率の分母にします。</p></div><button type="button" class="secondary" id="aiAnalysisRefresh" onclick="loadAiAnalysis()">成績を更新</button></div><div class="dashboard-kpis"><div class="dashboard-kpi"><small>AI予想保存</small><strong id="analysisPredictions">—</strong></div><div class="dashboard-kpi"><small>結果照合</small><strong id="analysisEvaluated">—</strong></div><div class="dashboard-kpi"><small>頭候補内的中率</small><strong id="analysisCandidateRate">—</strong></div><div class="dashboard-kpi"><small>RIDE SIDE 3連単的中率</small><strong id="analysisRideRate">—</strong></div></div><h3>成績グラフ</h3><div class="analysis-chart-grid"><section class="analysis-chart-card"><h3>競艇場別 RIDE SIDE的中率</h3><p class="muted">照合件数で3段階に分離。的中率だけで順位を誤認しない表示です。</p><h4>30レース以上｜比較的安定した評価</h4><div id="analysisVenueStrongChart" class="analysis-bars"></div><h4>10〜29レース｜暫定ランキング</h4><div id="analysisVenueMidChart" class="analysis-bars"></div><h4>10レース未満｜参考値（順位評価から分離）</h4><div id="analysisVenueSmallChart" class="analysis-bars"></div></section><section class="analysis-chart-card"><h3>頭候補・艇番別的中率</h3><p class="muted">その艇が頭候補に選ばれたレースを分母に集計。</p><div id="analysisBoatChart" class="analysis-bars"></div></section><section class="analysis-chart-card"><h3>合成オッズ区分別 RIDE SIDE的中率</h3><p class="muted">保存された合成オッズ区分ごとの照合成績です。</p><div id="analysisOddsChart" class="analysis-bars"></div></section></div><section class="analysis-chart-card" style="margin:16px 0"><h3>AI予想対決｜確定結果との比較</h3><p class="muted">保存済み予想のうち、結果照合済みレースだけで現行AIとコース情報モデルを比較します。</p><div id="aiDuelPerformance" class="muted">対決成績を集計中…</div><div id="aiDuelTicketSimulation" class="muted" style="margin-top:14px;padding-top:12px;border-top:1px solid #dbe3ef">5,000円・28点の公平比較を集計中…</div><div id="aiDuelOddsSimulation" class="muted" style="margin-top:14px;padding-top:12px;border-top:1px solid #dbe3ef">締切前オッズの比較を集計中…</div></section><section class="analysis-chart-card" style="margin:16px 0"><h3>自動学習・改善レポート</h3><p class="muted">直近30・100・300レースと全期間でモデル成績を比較。少数データでの過剰評価を避けます。</p><div id="aiLearningReport" class="muted">改善レポートを集計中…</div></section><h3>AI仮想検証（1レース5,000円・28点均等配分）</h3><p class="muted">保存済みAI予想とBOATERS確定結果の両方があるレースだけを対象に、既存の5,000円シミュレーションを集計します。実購入記録とは完全に別集計です。</p><div class="dashboard-kpis"><div class="dashboard-kpi"><small>仮想検証レース</small><strong id="analysisSimRaces">—</strong></div><div class="dashboard-kpi"><small>的中／不的中</small><strong id="analysisSimHits">—</strong></div><div class="dashboard-kpi"><small>仮想購入総額</small><strong id="analysisSimStake">—</strong></div><div class="dashboard-kpi"><small>仮想払戻総額</small><strong id="analysisSimPayout">—</strong></div><div class="dashboard-kpi"><small>仮想収支</small><strong id="analysisSimNet">—</strong></div><div class="dashboard-kpi"><small>仮想回収率</small><strong id="analysisSimRoi">—</strong></div><div class="dashboard-kpi"><small>仮想的中率</small><strong id="analysisSimHitRate">—</strong></div><div class="dashboard-kpi"><small>結果未取得</small><strong id="analysisSimPending">—</strong></div></div><section class="analysis-chart-card" style="margin:12px 0"><h3>期間分割検証（前半・後半）</h3><pre id="analysisSimPeriodSplit" style="white-space:pre-wrap;overflow-wrap:anywhere">期間別成績を読み込み中…</pre></section><div class="analysis-chart-grid"><section class="analysis-chart-card"><h3>競艇場別・仮想回収率</h3><pre id="analysisSimVenue" style="white-space:pre-wrap;overflow-wrap:anywhere"></pre></section><section class="analysis-chart-card"><h3>月別・仮想成績</h3><pre id="analysisSimMonthly" style="white-space:pre-wrap;overflow-wrap:anywhere"></pre></section></div><p class="muted">※保存済みの28点均等配分シミュレーションです。5分前／10分前オッズを使った資金配分検証とは別物です。買い目28点または確定結果が欠けたレースは検証対象外です。</p><h3>実購入の収支・回収率</h3><p class="muted">結果確定済みの実購入記録だけを集計。テスト記録・未精算レースは除外します。</p><div class="dashboard-kpis"><div class="dashboard-kpi"><small>精算済み実購入</small><strong id="analysisFundSettled">—</strong></div><div class="dashboard-kpi"><small>購入総額</small><strong id="analysisFundStake">—</strong></div><div class="dashboard-kpi"><small>払戻総額</small><strong id="analysisFundPayout">—</strong></div><div class="dashboard-kpi"><small>実購入回収率</small><strong id="analysisFundRoi">—</strong></div></div><div class="analysis-chart-grid"><section class="analysis-chart-card"><h3>競艇場別・実購入回収率</h3><pre id="analysisFundVenue" style="white-space:pre-wrap;overflow-wrap:anywhere"></pre></section><section class="analysis-chart-card"><h3>月別・AI精度と実購入収支</h3><pre id="analysisMonthlyReport" style="white-space:pre-wrap;overflow-wrap:anywhere"></pre></section></div><h3>成績の内訳</h3><pre id="aiAnalysisDetails" style="white-space:pre-wrap;overflow-wrap:anywhere;background:#f8fafc!important;color:#172033!important;opacity:1!important;-webkit-text-fill-color:#172033!important;border:1px solid #cbd5e1;border-radius:12px;line-height:1.7;padding:14px;font-size:14px;font-weight:600;max-height: min(65vh,560px);overflow:auto;box-shadow:0 1px 3px rgba(15,23,42,.08)">「成績を更新」を押すと、保存済みデータを集計します。</pre><p class="muted">注意：これは保存済み予想の検証成績です。実購入の回収率・収支とは別です。少数レースの成績は参考値として確認してください。</p><button type="button" class="secondary" onclick="switchMainTab(&quot;audit&quot;)">詳細検証・AI比較へ</button></section>
 <section class="card" data-panel="home" id="homeDashboard">
@@ -7521,43 +7521,82 @@ body .wrap .krx-bottom button.active{color:#4ce0ef!important}
 <script id="ai-nightly-compare-script-v1">
 async function selectAiNightlyModel(model){
  const cfg={
-  new:['新AI｜コース情報モデル','新AIの独立保存予想を確定結果と照合します。実データが揃うまでは未算出です。','新AI：独立保存データを確認中','new_ai'],
-  legacy:['従来AI｜既存予想モデル','従来AIの独立保存予想を基準に比較します。','従来AI：独立保存データを確認中','legacy_ai'],
-  ride:['RIDE SIDE｜現行方式','RIDE SIDE方式の頭候補・買い目を同一レースの確定結果で評価します。','RIDE SIDE：独立保存データを確認中','rideside'],
-  compare:['3者比較｜同一レース限定','3モデルすべての予想と確定結果が揃ったレースだけで比較します。','3者同時比較：同一レースの実データのみ集計','compare']
+  new:['新AI｜コース情報モデル','新AIの独立保存予想だけを確定結果と照合します。未照合分は的中率に含めません。','新AI：集計データを確認中','new_ai'],
+  legacy:['従来AI｜既存予想モデル','従来AIの独立保存予想だけを基準に比較します。','従来AI：集計データを確認中','legacy_ai'],
+  ride:['RIDE SIDE｜現行方式','RIDE SIDE方式の頭候補・買い目を同一レースの確定結果で評価します。','RIDE SIDE：集計データを確認中','rideside'],
+  compare:['3者比較｜同一レース限定','3モデルすべての独立予想と確定結果が揃ったレースだけで比較します。','3者同時比較：同一レースの実データのみ集計','compare']
  };
- const v=cfg[model]||cfg.new;
- document.querySelectorAll('#aiNightlyTabs .ai-night-tab').forEach(b=>{const active=b.dataset.model===model;b.classList.toggle('active',active);b.setAttribute('aria-selected',String(active))});
- const title=document.getElementById('aiNightlyModelTitle'),desc=document.getElementById('aiNightlyModelDescription'),metrics=document.getElementById('aiNightlyModelMetrics');
- if(title)title.textContent=v[0];if(desc)desc.textContent=v[1];if(metrics)metrics.textContent='集計データを読み込み中…';
+ const selected=cfg[model]?model:'new',v=cfg[selected];
+ document.querySelectorAll('#aiNightlyTabs .ai-night-tab').forEach(b=>{
+  const active=b.dataset.model===selected;
+  b.classList.toggle('active',active);b.setAttribute('aria-selected',String(active));
+ });
+ const title=document.getElementById('aiNightlyModelTitle');
+ const desc=document.getElementById('aiNightlyModelDescription');
+ const metrics=document.getElementById('aiNightlyModelMetrics');
+ if(title)title.textContent=v[0];
+ if(desc)desc.textContent=v[1];
+ if(metrics)metrics.textContent='集計データを読み込み中…';
  const cards=document.querySelectorAll('#aiNightlyModelPanel .ai-night-kpis>div strong');
  try{
   const selectedAuditDate=document.getElementById('aiAuditDate')?.value||'';
-  const modelDateParam=/^\\d{4}-\\d{2}-\\d{2}$/.test(selectedAuditDate)?'&date='+selectedAuditDate.replaceAll('-',''):'';
-  const response=await fetch('/api/verification/model-comparison?limit=2000'+modelDateParam,{cache:'no-store'});
+  const validDate=/^\\d{4}-\\d{2}-\\d{2}$/.test(selectedAuditDate);
+  const dateParam=validDate?'&date='+selectedAuditDate.replaceAll('-',''):'';
+  const response=await fetch('/api/verification/model-comparison?limit=2000'+dateParam,{cache:'no-store'});
   if(!response.ok)throw new Error('API '+response.status);
   const data=await response.json();
-  const same=Number(data.same_race_count||0);
-  if(model==='compare'){
-   if(cards.length===4){cards[0].textContent=String(same);cards[1].textContent='—';cards[2].textContent='—';cards[3].textContent='—';}
-   if(metrics)metrics.textContent='3モデル同時に予想・結果が揃ったレース：'+same+'件（同一レース限定）';
+  if(!data.available)throw new Error(data.error||'データベース未接続');
+  if(selected==='compare'){
+   const same=Number(data.same_race_count||0);
+   if(cards.length===4){
+    cards[0].textContent=String(same);
+    cards[1].textContent='—';cards[2].textContent='—';cards[3].textContent='—';
+   }
+   if(metrics)metrics.textContent='3モデル同時に予想・結果が揃ったレース：'+same+'件。個別モデルの成績は各タブで確認できます。';
   }else{
-   const st=(data.models||{})[v[3]]||{},n=Number(st.evaluated||0);
-   if(cards.length===4){cards[0].textContent=String(n);cards[1].textContent=st.head_candidate_hit_rate==null?'—':st.head_candidate_hit_rate+'%';cards[2].textContent=st.ticket_hit_rate==null?'—':st.ticket_hit_rate+'%';cards[3].textContent='—';}
-   if(metrics)metrics.textContent='保存済み '+Number(st.saved||0)+'件 ／ 結果照合 '+n+'件。回収率は買い目別の払戻・購入条件の整備後に表示します。';
+   const st=(data.models||{})[v[3]]||{};
+   const saved=Number(st.saved||0),n=Number(st.evaluated||0),pending=Number(st.pending??Math.max(0,saved-n));
+   if(cards.length===4){
+    cards[0].textContent=String(n);
+    cards[1].textContent=st.head_candidate_hit_rate==null?'—':st.head_candidate_hit_rate+'%';
+    cards[2].textContent=st.ticket_hit_rate==null?'—':st.ticket_hit_rate+'%';
+    cards[3].textContent='—';
+   }
+   if(metrics){
+    metrics.textContent='保存済み '+saved+'件 ／ 結果照合済み '+n+'件 ／ 未照合 '+pending+'件。'
+     +' 回収率はモデル別の購入金額・払戻データが紐付いていないため未算出です。';
+   }
   }
   const status=document.getElementById('aiNightlyCompareStatus');
-  if(status)status.textContent=data.available?'独立モデル保存・比較APIに接続済み。未保存のモデル予想は補完しません。':'データベース未接続のため、成績は未算出です。';
-  try{
-   const nightly=await fetch('/api/verification/nightly-status',{cache:'no-store'}).then(r=>r.ok?r.json():null);
-   const state=document.getElementById('aiNightState'),detail=document.getElementById('aiNightScheduleDetail');
-   if(state)state.textContent=nightly?.last_run_date?'稼働中':'毎日02:30';
-   if(detail)detail.textContent=nightly?.last_run_at?'最終集計：'+nightly.last_run_at+' ／ 同一レース '+Number(nightly.same_race_count||0)+'件':'毎日02:30（日本時間）に保存済み予想と確定結果を集計。初回実行待ち。';
-  }catch(_e){}
+  if(status)status.textContent='独立保存モデルの集計に接続済み。保存件数・結果照合件数を分離し、未照合データは的中率に含めません。';
+  const nightly=await fetch('/api/verification/nightly-status',{cache:'no-store'}).then(r=>r.ok?r.json():null).catch(()=>null);
+  const state=document.getElementById('aiNightState');
+  const detail=document.getElementById('aiNightScheduleDetail');
+  if(state)state.textContent=nightly?.last_run_date?'最終集計済み':'自動集計待機中';
+  if(detail){
+   detail.textContent=nightly?.last_run_at
+    ?'最終集計：'+nightly.last_run_at+' ／ 3モデル同時照合 '+Number(nightly.same_race_count||0)+'件。次回は毎日02:30（日本時間）。'
+    :'毎日02:30（日本時間）に保存済み予想と確定結果を集計します。初回実行待ち。';
+  }
  }catch(error){
-  if(metrics)metrics.textContent='集計APIに接続できませんでした。再読み込みしてください。';
+  if(metrics)metrics.textContent='成績を取得できません：'+(error.message||String(error));
   if(cards.length===4)cards.forEach(x=>x.textContent='—');
+  const status=document.getElementById('aiNightlyCompareStatus');
+  if(status)status.textContent='成績データを取得できませんでした。接続状態を確認して再更新してください。';
  }
+}
+
+
+if(document.readyState==='loading'){
+ document.addEventListener('DOMContentLoaded',()=>{
+  const dateInput=document.getElementById('aiAuditDate');
+  if(dateInput)dateInput.addEventListener('change',()=>selectAiNightlyModel(document.querySelector('#aiNightlyTabs .active')?.dataset.model||'new'));
+  selectAiNightlyModel('new');
+ },{once:true});
+}else{
+ const dateInput=document.getElementById('aiAuditDate');
+ if(dateInput)dateInput.addEventListener('change',()=>selectAiNightlyModel(document.querySelector('#aiNightlyTabs .active')?.dataset.model||'new'));
+ selectAiNightlyModel('new');
 }
 
 </script>
