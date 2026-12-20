@@ -5693,6 +5693,28 @@ document.addEventListener('click',function(event){
  };
 })();
 </script>
+<script id="krestiva-boaters-button-direct-navigation-v2">
+(function(){
+ const slugs={1:'kiryu',2:'toda',3:'edogawa',4:'heiwajima',5:'tamagawa',6:'hamanako',7:'gamagori',8:'tokoname',9:'tsu',10:'mikuni',11:'biwako',12:'suminoe',13:'amagasaki',14:'naruto',15:'marugame',16:'kojima',17:'miyajima',18:'tokuyama',19:'shimonoseki',20:'wakamatsu',21:'ashiya',22:'fukuoka',23:'karatsu',24:'omura'};
+ function go(event){
+  const button=event.target instanceof Element?event.target.closest('#oddsAutoActions button:first-child'):null;
+  if(!button)return;
+  event.preventDefault();event.stopPropagation();event.stopImmediatePropagation();
+  const date=String(document.getElementById('raceDate')?.value||'').trim()||new Date().toLocaleDateString('sv-SE');
+  const venue=Number(document.getElementById('venue')?.value||0);
+  const race=Number(document.getElementById('race')?.value||0);
+  const status=document.getElementById('oddsStatus')||document.getElementById('currentRaceDate');
+  if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(date)||!slugs[venue]||!Number.isInteger(race)||race<1||race>12){
+   if(status)status.textContent='BOATERSを開けません：開催場・レース番号を選択してください。';
+   return;
+  }
+  const url='https://boaters-boatrace.com/race/'+slugs[venue]+'/'+date+'/'+race+'R/data';
+  try{localStorage.setItem('krestivaBoatersReturnState',JSON.stringify({tab:'odds',date,venue,race,savedAt:Date.now()}));}catch(_){}
+  window.location.href=url;
+ }
+ document.addEventListener('click',go,true);
+})();
+</script>
 <style id="krestiva-boaters-connection-readability-v2">
 #boatersConnectionCard{background:#f7faff!important;color:#172b46!important;border:1px solid #91a9c8!important;border-radius:16px!important;padding:16px!important;box-shadow:0 3px 10px rgba(0,0,0,.16)!important}
 #boatersConnectionCard strong,#boatersConnectionCard span,#boatersConnectionCard small,#boatersConnectionCard p{color:#203653!important;opacity:1!important}
