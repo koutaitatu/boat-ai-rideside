@@ -10107,3 +10107,52 @@ body .wrap .head-evidence .result-audit summary{
  window.addEventListener("pageshow",function(){setTimeout(start,300);});
 })();
 </script>
+<script id="krestiva-odds-sort-runtime-v2">
+(function(){
+ const board=()=>document.getElementById('oddsBoard');
+ const rows=()=>Array.from(document.querySelectorAll('#oddsBoardRows > .odds-board-row'));
+ const numberOf=row=>{
+  const node=row.querySelector('.odds-value');
+  const raw=String(node?.textContent||'').replace(/[^0-9.]/g,'');
+  const value=Number(raw);
+  return Number.isFinite(value)&&value>0?value:Number.POSITIVE_INFINITY;
+ };
+ function ensureOrder(){
+  rows().forEach((row,index)=>{
+   if(!row.hasAttribute('data-odds-normal-order'))row.setAttribute('data-odds-normal-order',String(index));
+  });
+ }
+ window.setOddsSort=function(mode){
+  const root=board(),container=document.getElementById('oddsBoardRows');
+  if(!root||!container)return false;
+  const selected=['normal','popular','high'].includes(mode)?mode:'normal';
+  ensureOrder();
+  const list=rows();
+  list.sort((a,b)=>{
+   if(selected==='normal')return Number(a.getAttribute('data-odds-normal-order'))-Number(b.getAttribute('data-odds-normal-order'));
+   const delta=numberOf(a)-numberOf(b);
+   return selected==='popular'?delta:-delta;
+  });
+  const fragment=document.createDocumentFragment();
+  list.forEach(row=>fragment.appendChild(row));
+  container.appendChild(fragment);
+  root.querySelectorAll('[data-odds-sort]').forEach(button=>{
+   const active=button.getAttribute('data-odds-sort')===selected;
+   button.classList.toggle('active',active);
+   button.setAttribute('aria-pressed',String(active));
+  });
+  root.setAttribute('data-current-sort',selected);
+  return true;
+ };
+ function bind(){
+  const root=board();if(!root||root.dataset.sortRuntimeBound==='1')return;
+  root.dataset.sortRuntimeBound='1';
+  root.querySelectorAll('[data-odds-sort]').forEach(button=>{
+   button.setAttribute('aria-pressed',String(button.getAttribute('data-odds-sort')==='normal'));
+  });
+  ensureOrder();
+ }
+ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',bind,{once:true});else bind();
+ window.addEventListener('pageshow',bind);
+})();
+</script>
