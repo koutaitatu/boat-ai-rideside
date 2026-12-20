@@ -2047,11 +2047,11 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                         FROM official_k_results WHERE racer_number=? AND race_date < ?
                     ), starts AS (
                         SELECT k.racer_number, k.course_no, k.finish,
-                               CASE WHEN k.start_timing ~ '^[0-9]+[.]?[0-9]*$' THEN CAST(k.start_timing AS REAL) END AS st,
-                               COUNT(*) FILTER (WHERE k.start_timing ~ '^[0-9]+[.]?[0-9]*$')
+                               CASE WHEN k.start_timing ~ '^[0-9]+([.][0-9]*)$|^[0-9]+$' THEN CAST(k.start_timing AS REAL) END AS st,
+                               COUNT(*) FILTER (WHERE k.start_timing ~ '^[0-9]+([.][0-9]*)$|^[0-9]+$')
                                    OVER (PARTITION BY k.race_date,k.venue_code,k.race_no) AS valid_st_count,
                                ROW_NUMBER() OVER (PARTITION BY k.race_date,k.venue_code,k.race_no
-                                   ORDER BY CASE WHEN k.start_timing ~ '^[0-9]+[.]?[0-9]*$' THEN CAST(k.start_timing AS REAL) END NULLS LAST, k.boat_no) AS st_order
+                                   ORDER BY CASE WHEN k.start_timing ~ '^[0-9]+([.][0-9]*)$|^[0-9]+$' THEN CAST(k.start_timing AS REAL) END NULLS LAST, k.boat_no) AS st_order
                         FROM official_k_results k JOIN prior_races r USING (race_date,venue_code,race_no)
                     )
                     SELECT course_no, COUNT(*) AS starts,
