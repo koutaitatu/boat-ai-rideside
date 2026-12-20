@@ -8430,6 +8430,7 @@ def fund_allocation_historical_backtest(
                     odds_map = candidate_map
                     selected_capture = {"captured_at": snap[0], "phase": snap[1], "source": snap[2]}
                     break
+            snapshot_complete = all(ticket in odds_map for ticket in clean_tickets)
             apify_verified_for_comparison = {}
             apify_row_for_comparison = apify_by_race.get(race_key)
             if apify_row_for_comparison and str(apify_row_for_comparison[0]) in ("completed", "incomplete"):
