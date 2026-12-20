@@ -950,6 +950,33 @@ async def _ensure_official_course_history(race):
     await asyncio.gather(*(enrich(boat) for boat in (getattr(race, "boats", []) or [])))
     return _course_history_evidence_complete(race)
 
+def _course_history_diagnostic(race):
+    """Return per-boat missing official course-history fields for safe troubleshooting."""
+    diagnostics = []
+    for boat in (getattr(race, "boats", []) or []):
+        try:
+            racer_number = int(getattr(boat, "racer_number", 0) or 0)
+            course_number = int(getattr(boat, "course_number", 0) or 0)
+        except (TypeError, ValueError):
+            racer_number, course_number = None, None
+        fields = {
+            "entry_course_top3_rate": getattr(boat, "entry_course_top3_rate", None),
+            "entry_course_average_st": getattr(boat, "entry_course_average_st", None),
+            "entry_course_start_order": getattr(boat, "entry_course_start_order", None),
+        }
+        missing = [key for key, value in fields.items() if value is None]
+        if missing:
+            cache = getattr(provider, "_official_racer_profile_cache", {}).get(racer_number) if racer_number else None
+            diagnostics.append({
+                "boat": getattr(boat, "boat", None),
+                "racer_number": racer_number,
+                "entry_course": course_number,
+                "missing_fields": missing,
+                "official_profile_cached": bool(cache),
+                "official_profile_cache_has_data": bool(cache and cache.get("data")),
+            })
+    return diagnostics
+
 def _course_history_evidence_complete(race):
     """Require six uniquely identified boats in six actual courses with official course metrics."""
     boats = list(getattr(race, "boats", []) or [])
@@ -6462,6 +6489,12 @@ async def generate_new_ai_model_race_prediction(race_date: str, venue: str, race
             raise HTTPException(status_code=409, detail="展示・ST情報がまだ公開されていません。")
         await _ensure_official_course_history(race)
         if not _course_history_evidence_complete(race):
+            diagnostic = _course_history_diagnostic(race)
+            logger.warning(
+                "NEW_AI_COURSE_HISTORY_DIAGNOSTIC date=%s venue=%s race=%s details=%s",
+                race_date, venue, race_no,
+                __import__("json").dumps(diagnostic, ensure_ascii=False, separators=(",", ":"))
+            )
             raise HTTPException(status_code=409, detail="6艇分の公式コース履歴データがそろっていません。")
         base_ranking = rank_boats(race.boats)
         if not base_ranking or len(base_ranking) != 6:
