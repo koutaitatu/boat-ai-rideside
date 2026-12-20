@@ -1231,6 +1231,7 @@ function switchMainTab(name){
 
   const previousTab=switchMainTab.lastTab||null;
   document.querySelectorAll(".main-tab").forEach(button=>button.classList.toggle("active",button.dataset.tab===name));
+  document.querySelectorAll("[data-krx-tab]").forEach(button=>button.classList.toggle("active",button.dataset.krxTab===name));
   document.querySelectorAll("[data-panel]").forEach(panel=>{panel.hidden=panel.dataset.panel!==name});
   const fundDeadlineSticky=document.getElementById('fundDeadlineSticky');
   if(fundDeadlineSticky)fundDeadlineSticky.style.display=name==='funds'?'block':'none';
@@ -4495,7 +4496,7 @@ function renderAnalysis(data){
  if(stake.tier==='S'&&Array.isArray(stake.stake_tickets)){
   const sixTitle=document.createElement('h4');sixTitle.textContent='厚張り対象トップ6（合計5,000円）';stakePanel.append(sixTitle);
   const sixList=document.createElement('div');sixList.className='ticket-list';
-  stake.stake_tickets.forEach(item=>{const row=document.createElement('div');row.className='ticket-item';row.innerHTML='<strong>'+escHtml(item.rank+'位 '+item.ticket)+'</strong><span>'+Number(item.odds).toFixed(1)+'倍<br><small>'+Number(item.stake_yen).toLocaleString('ja-JP')+'円</small></span>';sixList.append(row)});
+   stake.stake_tickets.forEach(item=>{const row=document.createElement('div');row.className='ticket-item';row.style.cssText='display:flex!important;align-items:center!important;justify-content:space-between!important;gap:12px!important;min-height:72px!important;padding:14px 16px!important;margin:8px 0!important;background:#f8fbff!important;border:1px solid #b8cbe0!important;border-radius:12px!important;color:#142b45!important;box-sizing:border-box!important;';const left=document.createElement('strong');left.textContent=item.rank+'位 '+item.ticket;left.style.cssText='display:block!important;flex:1 1 auto!important;min-width:0!important;color:#142b45!important;-webkit-text-fill-color:#142b45!important;opacity:1!important;font-size:17px!important;font-weight:900!important;letter-spacing:.03em!important;';const right=document.createElement('span');right.style.cssText='display:block!important;flex:0 0 auto!important;text-align:right!important;color:#174a78!important;-webkit-text-fill-color:#174a78!important;opacity:1!important;font-size:16px!important;font-weight:900!important;line-height:1.5!important;';right.append(document.createTextNode(Number(item.odds).toFixed(1)+'倍'));const amount=document.createElement('small');amount.textContent=Number(item.stake_yen).toLocaleString('ja-JP')+'円';amount.style.cssText='display:block!important;color:#142b45!important;-webkit-text-fill-color:#142b45!important;opacity:1!important;font-size:16px!important;font-weight:900!important;';right.append(amount);row.append(left,right);sixList.append(row)});
   stakePanel.append(sixList);
   const sixOdds=document.createElement('p');sixOdds.className='muted';sixOdds.textContent='6点だけの合成オッズ：'+(stake.six_ticket_combined_odds==null?'算出不可':Number(stake.six_ticket_combined_odds).toFixed(2)+'倍')+'。順位はAI相対スコア順で、的中確率ではありません。';stakePanel.append(sixOdds);
   const sixAddButton=document.createElement('button');
