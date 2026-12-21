@@ -463,7 +463,7 @@ async def _backfill_saved_prediction_allocations_once():
 async def _auto_prediction_worker():
     """Capture each race before its ticket deadline, then import the day's results."""
     global _auto_prediction_last_import_date
-    logger.info("AUTO_PREDICTION_WORKER_STARTED")
+    logger.warning("AUTO_PREDICTION_WORKER_STARTED")
     while True:
         now = datetime.now(_AUTO_TZ)
         logger.info("AUTO_PREDICTION_SCAN_STARTED date=%s", now.strftime("%Y%m%d"))
@@ -866,9 +866,17 @@ async def start_auto_prediction_worker():
     asyncio.create_task(_resume_official_k_import_in_background())
     logger.warning("VIRTUAL_ALLOCATION_SWEEP_SCHEDULED")
     asyncio.create_task(_backfill_saved_prediction_allocations_once())
-    if _auto_prediction_task is None or _auto_prediction_task.done():
-        logger.info("AUTO_PREDICTION_WORKER_SCHEDULED")
+    task_present = _auto_prediction_task is not None
+    task_done = bool(task_present and _auto_prediction_task.done())
+    logger.warning(
+        "AUTO_PREDICTION_STARTUP_CHECK task_present=%s task_done=%s",
+        task_present, task_done
+    )
+    if not task_present or task_done:
         _auto_prediction_task = asyncio.create_task(_auto_prediction_worker())
+        logger.warning("AUTO_PREDICTION_WORKER_TASK_CREATED")
+    else:
+        logger.warning("AUTO_PREDICTION_WORKER_ALREADY_EXISTS")
     if _boaters_ai_realtime_task is None or _boaters_ai_realtime_task.done():
         _boaters_ai_realtime_task = asyncio.create_task(_boaters_ai_realtime_worker())
     global _NEW_AI_WAITING_TASK
