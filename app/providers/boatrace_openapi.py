@@ -3658,7 +3658,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             where = ""
             if race_date:
                 compact = str(race_date)
-                if not re.fullmatch(r"\\d{8}", compact):
+                if not re.fullmatch(r"\d{8}", compact):
                     return {"available": False, "reason": "invalid_date", "items": []}
                 dashed = f"{compact[:4]}-{compact[4:6]}-{compact[6:8]}"
                 where = "WHERE CAST(p.race_date AS TEXT) IN (?, ?)"
