@@ -2380,7 +2380,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             where = ""
             saved_where = ""
             if race_date:
-                if not re.fullmatch(r"\\d{8}", str(race_date)):
+                if not re.fullmatch(r"\d{8}", str(race_date)):
                     return {**empty, "error": "invalid_date"}
                 where = " AND p.race_date=?"
                 saved_where = " AND race_date=?"
