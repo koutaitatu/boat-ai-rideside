@@ -5579,7 +5579,7 @@ function toggleCourseShadowScreenshotMode(){
   }catch(error){console.error('URL handoff bootstrap failed',error);}
 })();
 </script>
-<script src="/static/app-core.js?v=20261221-30-50-100-comparison-v159"></script><script>
+<script src="/static/app-core.js?v=20261221-30-50-100-comparison-v160"></script><script>
 (function(){
  let completedKey='';
  let activeKey='';
@@ -8020,6 +8020,33 @@ async function selectAiNightlyModel(model){
     }catch(err){if(box)box.textContent='比較データを取得できません：'+(err.message||String(err));}
    };
    await window.loadSameRacePeriod('day');
+   // Screenshot-friendly four-model boat-number comparison for the currently selected race.
+   const raceDate=String(document.getElementById('raceDate')?.value||document.getElementById('aiAuditDate')?.value||'').replaceAll('-','');
+   const raceVenue=Number(document.getElementById('venue')?.value||0),raceNo=Number(document.getElementById('race')?.value||0);
+   let boatPanel=document.getElementById('aiNightlyBoatNumberPanel');
+   if(!boatPanel){boatPanel=document.createElement('div');boatPanel.id='aiNightlyBoatNumberPanel';boatPanel.style.cssText='margin-top:12px;padding:13px;border:1px solid #6686a6;border-radius:13px;background:#f7fbff;color:#14243a';const metricsNode=document.getElementById('aiNightlyModelMetrics');if(metricsNode)metricsNode.insertAdjacentElement('afterend',boatPanel);}
+   const laneStyle={1:'background:#fff;color:#111;border:2px solid #64748b',2:'background:#202124;color:#fff;border:2px solid #111',3:'background:#d83b3b;color:#fff;border:2px solid #a51f1f',4:'background:#2474d2;color:#fff;border:2px solid #1555a5',5:'background:#ffe34d;color:#222;border:2px solid #c9a900',6:'background:#239b62;color:#fff;border:2px solid #147344'};
+   const laneChip=n=>{const v=Number(n);return v>=1&&v<=6?'<span style="display:inline-flex;align-items:center;justify-content:center;min-width:46px;height:48px;padding:0 7px;border-radius:11px;box-sizing:border-box;font-size:19px;font-weight:1000;'+laneStyle[v]+'">'+v+'<small style="font-size:10px;margin-left:2px">号艇</small></span>':''};
+   if(!/^\\d{8}$/.test(raceDate)||raceVenue<1||raceVenue>24||raceNo<1||raceNo>12){
+    boatPanel.innerHTML='<strong style="font-size:16px">📸 4モデルの艇番比較</strong><p style="margin:7px 0 0;font-size:13px">日付・場・レースを選択すると、各AIの保存済み艇番を表示します。</p>';
+   }else{
+    boatPanel.innerHTML='<strong style="font-size:16px">📸 4モデルの艇番比較｜'+raceDate.slice(4,6)+'/'+raceDate.slice(6,8)+'・'+raceVenue+'場 '+raceNo+'R</strong><p style="margin:6px 0 10px;font-size:12px;color:#42546b">艇番は公式カラーで表示。保存済み予想だけを表示し、未保存モデルは未保存と表示します。</p><div>読み込み中…</div>';
+    try{
+     const raceRes=await fetch('/api/verification/model-race/'+encodeURIComponent(raceDate)+'/'+raceVenue+'/'+raceNo,{cache:'no-store'});
+     const raceData=await raceRes.json();if(!raceRes.ok||!raceData.available)throw new Error(raceData.error||'保存データを取得できません');
+     const modelDefs=[['新AI','new_ai_v2'],['従来AI','legacy_ai'],['RIDE SIDE','rideside'],['KRESTIVA AI','krestiva_character']];
+     const cards=modelDefs.map(([label,key])=>{
+      const m=raceData.models?.[key];if(!m)return '<section style="padding:11px;border:1px solid #cbd5e1;border-radius:11px;background:#fff"><strong style="font-size:15px">'+label+'</strong><p style="margin:7px 0 0;color:#64748b">このレースの予想は未保存</p></section>';
+      const heads=Array.isArray(m.heads)?m.heads.map(Number).filter(n=>n>=1&&n<=6):[];
+      const ranking=Array.isArray(m.ranking)?m.ranking.slice().sort((a,b)=>Number(a.rank??a.experimental_rank??a.score_rank??99)-Number(b.rank??b.experimental_rank??b.score_rank??99)): [];
+      const top=ranking.slice(0,3).map(x=>Number(x.boat??x.lane)).filter(n=>n>=1&&n<=6);
+      const headHtml=heads.length?heads.map(laneChip).join(''):'<span style="color:#64748b;font-size:13px">頭候補データなし</span>';
+      const rankHtml=top.length?top.map((n,i)=>'<div style="display:flex;align-items:center;gap:7px"><b style="min-width:24px;color:#42546b">'+(i+1)+'位</b>'+laneChip(n)+'</div>').join(''):'<span style="color:#64748b;font-size:13px">順位データなし</span>';
+      return '<section style="padding:11px;border:1px solid #cbd5e1;border-radius:11px;background:#fff;min-width:0"><strong style="display:block;font-size:15px;color:#10243d;margin-bottom:9px">'+label+'</strong><div style="font-size:12px;font-weight:850;color:#42546b;margin-bottom:6px">1着候補</div><div style="display:flex;flex-wrap:wrap;gap:7px;margin-bottom:10px">'+headHtml+'</div><div style="font-size:12px;font-weight:850;color:#42546b;margin-bottom:6px">AI順位 上位3艇</div><div style="display:flex;flex-wrap:wrap;gap:9px">'+rankHtml+'</div></section>';
+     }).join('');
+     boatPanel.innerHTML='<strong style="font-size:16px">📸 4モデルの艇番比較｜'+raceDate.slice(4,6)+'/'+raceDate.slice(6,8)+'・'+raceVenue+'場 '+raceNo+'R</strong><p style="margin:6px 0 10px;font-size:12px;color:#42546b">艇番は公式カラーで表示。1白・2黒・3赤・4青・5黄・6緑。保存済み予想のみ表示します。</p><div style="display:grid;grid-template-columns:minmax(0,1fr);gap:9px">'+cards+'</div>';
+    }catch(e){boatPanel.innerHTML='<strong>📸 4モデルの艇番比較</strong><p style="color:#9b2525">保存済み艇番を取得できません：'+String(e.message||e)+'</p>';}
+   }
   }else{
    const st=(data.models||{})[v[3]]||{},saved=Number(st.saved||0),n=Number(st.evaluated||0),pending=Number(st.pending??Math.max(0,saved-n));
    if(cards.length===4){cards[0].textContent=String(n);cards[1].textContent=st.head_candidate_hit_rate==null?'—':st.head_candidate_hit_rate+'%';cards[2].textContent=st.ticket_hit_rate==null?'—':st.ticket_hit_rate+'%';cards[3].textContent='—';}
