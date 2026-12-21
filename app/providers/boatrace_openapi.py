@@ -3139,15 +3139,18 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 if raw_result is None:
                     continue
                 matched += 1
-                if (str(venue_code), int(race_no)) in evaluated_keys:
-                    skipped += 1
-                    continue
                 try:
                     result_data = json.loads(raw_result)
                 except (TypeError, ValueError):
                     skipped += 1
                     continue
+                # Scenario predictions may have been saved after the primary
+                # prediction evaluation. Always reconcile them even when the
+                # race-level evaluation row already exists.
                 self._evaluate_saved_scenarios(race_date, str(venue_code), int(race_no), result_data)
+                if (str(venue_code), int(race_no)) in evaluated_keys:
+                    skipped += 1
+                    continue
                 evaluator = getattr(self, "_evaluate_saved_prediction", None)
                 if callable(evaluator) and evaluator(race_date, str(venue_code), int(race_no), result_data):
                     evaluated += 1
