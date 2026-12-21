@@ -458,6 +458,33 @@ async def _backfill_saved_prediction_allocations_once():
             "VIRTUAL_ALLOCATION_SWEEP_FINISHED scanned=%s counts=%s",
             len(candidates), json.dumps(counts, ensure_ascii=False, sort_keys=True)
         )
+
+        # Reconcile recent saved results independently of today's live race scan.
+        # This catches scenarios saved after the original race-level evaluation.
+        def load_result_dates():
+            with provider._db_connect() as db:
+                return [str(row[0]) for row in db.execute(
+                    """SELECT DISTINCT p.race_date
+                       FROM race_predictions p
+                       JOIN race_results r
+                         ON r.race_date=p.race_date AND r.venue_code=p.venue_code
+                        AND r.race_no=p.race_no
+                       WHERE p.race_date >= ?
+                       ORDER BY p.race_date DESC LIMIT 7""",
+                    ((datetime.now(_AUTO_TZ) - timedelta(days=7)).strftime("%Y%m%d"),)
+                ).fetchall()]
+        result_dates = await asyncio.to_thread(load_result_dates)
+        reconciliation_by_date = {}
+        for result_date in result_dates:
+            reconciliation_by_date[result_date] = await asyncio.to_thread(
+                provider.reconcile_saved_evaluations, result_date, 1000
+            )
+        logger.warning(
+            "SAVED_RESULT_BACKFILL_FINISHED dates=%s results=%s",
+            len(result_dates), json.dumps(reconciliation_by_date, ensure_ascii=False, sort_keys=True)
+        )
+        auto_prediction_status["saved_result_backfill"] = reconciliation_by_date
+
         auto_prediction_status["virtual_allocation_sweep"] = {
             "scanned": len(candidates), "counts": counts,
             "finished_at": datetime.now(_AUTO_TZ).isoformat(timespec="seconds")
