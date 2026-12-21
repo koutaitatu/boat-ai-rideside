@@ -7732,7 +7732,7 @@ def model_prediction_independence_audit(
                 exact_heads += int(same_heads)
                 union = set(a["tickets"]) | set(b["tickets"])
                 intersection = set(a["tickets"]) & set(b["tickets"])
-                overlaps.append(len(intersection) / len(union) * 100 if union else 0.0)
+                overlaps.append(len(intersection) / len(union) if union else 0.0)
                 if same_tickets or same_heads:
                     examples.append({
                         "date": date, "venue_code": venue, "race_no": race_no,
