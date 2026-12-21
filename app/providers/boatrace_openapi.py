@@ -2226,6 +2226,61 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         """Compatibility alias; scenario performance is the supported aggregate."""
         return self.get_scenario_performance(race_date)
 
+    def get_scenario_data_coverage(self):
+        """Return row-level coverage for saved scenario predictions and evaluations."""
+        result = {
+            "enabled": bool(self._db_available),
+            "prediction_rows": 0,
+            "prediction_races": 0,
+            "evaluation_rows": 0,
+            "evaluated_races": 0,
+            "pending_rows": 0,
+            "coverage_percent": None,
+        }
+        if not self._db_available:
+            return result
+        try:
+            with self._db_connect() as db:
+                prediction_rows = int(db.execute(
+                    "SELECT COUNT(*) FROM race_scenario_predictions"
+                ).fetchone()[0] or 0)
+                prediction_races = int(db.execute(
+                    """SELECT COUNT(*) FROM (
+                        SELECT DISTINCT race_date,venue_code,race_no
+                        FROM race_scenario_predictions
+                    ) q"""
+                ).fetchone()[0] or 0)
+                evaluation_rows = int(db.execute(
+                    "SELECT COUNT(*) FROM race_scenario_evaluations"
+                ).fetchone()[0] or 0)
+                evaluated_rows = int(db.execute(
+                    """SELECT COUNT(*) FROM race_scenario_predictions p
+                    JOIN race_scenario_evaluations e
+                    ON e.race_date=p.race_date AND e.venue_code=p.venue_code
+                    AND e.race_no=p.race_no AND e.scenario_key=p.scenario_key"""
+                ).fetchone()[0] or 0)
+                evaluated_races = int(db.execute(
+                    """SELECT COUNT(*) FROM (
+                        SELECT DISTINCT p.race_date,p.venue_code,p.race_no
+                        FROM race_scenario_predictions p
+                        JOIN race_scenario_evaluations e
+                        ON e.race_date=p.race_date AND e.venue_code=p.venue_code
+                        AND e.race_no=p.race_no AND e.scenario_key=p.scenario_key
+                    ) q"""
+                ).fetchone()[0] or 0)
+            result.update({
+                "prediction_rows": prediction_rows,
+                "prediction_races": prediction_races,
+                "evaluation_rows": evaluation_rows,
+                "evaluated_rows": evaluated_rows,
+                "evaluated_races": evaluated_races,
+                "pending_rows": max(0, prediction_rows - evaluated_rows),
+                "coverage_percent": round(evaluated_rows / prediction_rows * 100, 1) if prediction_rows else None,
+            })
+            return result
+        except (sqlite3.Error, TypeError, ValueError) as exc:
+            return {**result, "enabled": False, "error": f"{type(exc).__name__}: {str(exc)[:180]}"}
+
     def get_simulation_5000_performance(self):
         """Compatibility alias for the existing AI duel simulation summary."""
         return self.get_ai_duel_performance()
