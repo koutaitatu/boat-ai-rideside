@@ -8328,7 +8328,7 @@ async def prediction_audit_summary(
         "database_backend": getattr(provider, "_db_backend", "unknown"),
         "refresh_running": bool(_boaters_audit_repair_status.get("running")),
         "refresh_stage": _boaters_audit_repair_status.get("stage", "starting"),
-        "message": "終了済みレースをBOATERSのみで確認します。取得できないレースは未照合のまま残します。",
+        "message": "Completed races are checked using BOATERS only. Unavailable results remain unverified.",
     }
 
 
