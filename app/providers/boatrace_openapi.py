@@ -2355,6 +2355,83 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             logger.exception("FUND_MEMO_SAVE_FAILED")
             return False
 
+    def get_allocation_settlement_history(self, limit=500):
+        """Settle saved virtual allocation memos against verified official trifecta results."""
+        empty = {"enabled": bool(self._db_available), "source": "fund_memos_virtual",
+                 "records": [], "summary": {"races": 0, "hits": 0, "stake": 0,
+                 "payout": 0, "net": 0, "roi": None}, "note": "仮想資金配分。実購入記録とは別集計。"}
+        if not self._db_available:
+            return {**empty, "enabled": False}
+        try:
+            with self._db_connect() as db:
+                rows = db.execute("""
+                    SELECT m.race_date,m.venue_code,m.race_no,m.tickets_json,m.total_stake,
+                           r.result_json,r.source
+                    FROM fund_memos m
+                    LEFT JOIN race_results r
+                      ON r.race_date=m.race_date AND r.venue_code=m.venue_code
+                     AND r.race_no=m.race_no
+                    ORDER BY m.race_date DESC,m.venue_code,m.race_no
+                    LIMIT ?
+                """, (max(1, min(int(limit), 2000)),)).fetchall()
+            records = []
+            for race_date, venue, race_no, raw_tickets, total_stake, raw_result, result_source in rows:
+                try:
+                    tickets = json.loads(raw_tickets or "[]")
+                except (TypeError, ValueError):
+                    tickets = []
+                result_data = None
+                if raw_result:
+                    try:
+                        result_data = json.loads(raw_result)
+                    except (TypeError, ValueError):
+                        result_data = None
+                actual = self._extract_actual_order(result_data) if result_data else []
+                payout_info = self._extract_trifecta_payout(result_data) if result_data else None
+                stake = int(total_stake or 0)
+                winning_ticket = payout_info.get("combination") if payout_info else (
+                    "-".join(str(x) for x in actual[:3]) if len(actual) >= 3 else None
+                )
+                hit_stake = 0
+                if winning_ticket:
+                    for item in tickets:
+                        if not isinstance(item, dict):
+                            continue
+                        ticket = str(item.get("ticket") or "").replace("－", "-").replace("−", "-").strip()
+                        try:
+                            amount = max(0, int(item.get("amount") or 0))
+                        except (TypeError, ValueError):
+                            amount = 0
+                        if ticket == winning_ticket:
+                            hit_stake += amount
+                settled = bool(len(actual) == 6 and payout_info)
+                payout = (payout_info["payout_per_100"] * hit_stake // 100) if settled and hit_stake else 0
+                net = payout - stake if settled else None
+                records.append({
+                    "date": str(race_date), "venue": int(venue), "race": int(race_no),
+                    "tickets": len(tickets), "stake": stake, "actual_order": actual or None,
+                    "winning_ticket": winning_ticket, "hit_stake": hit_stake,
+                    "payout_per_100": payout_info.get("payout_per_100") if payout_info else None,
+                    "payout": payout if settled else None, "net": net,
+                    "roi": round(payout / stake * 100, 1) if settled and stake else None,
+                    "hit": bool(settled and hit_stake > 0), "settled": settled,
+                    "result_source": result_source,
+                    "allocation_type": "virtual_memo",
+                })
+            settled_rows = [r for r in records if r["settled"]]
+            summary = {
+                "races": len(settled_rows),
+                "hits": sum(1 for r in settled_rows if r["hit"]),
+                "stake": sum(r["stake"] for r in settled_rows),
+                "payout": sum(r["payout"] or 0 for r in settled_rows),
+                "net": sum(r["net"] or 0 for r in settled_rows),
+            }
+            summary["roi"] = round(summary["payout"] / summary["stake"] * 100, 1) if summary["stake"] else None
+            return {**empty, "records": records, "summary": summary,
+                    "pending": sum(1 for r in records if not r["settled"])}
+        except (sqlite3.Error, TypeError, ValueError) as exc:
+            return {**empty, "enabled": False, "error": f"{type(exc).__name__}: {str(exc)[:180]}"}
+
     def get_race_result_storage_status(self):
         status = self.get_history_storage_status()
         status.update({"table": "race_results", "saved_races": 0})
