@@ -6823,7 +6823,7 @@ def race_result_storage_status():
     return provider.get_race_result_storage_status()
 
 @app.get("/api/history/performance")
-def prediction_performance(date: str | None = Query(default=None, pattern=r"^\\d{8}$")):
+def prediction_performance(date: str | None = Query(default=None, pattern=r"^\d{8}$")):
     return provider.get_prediction_performance(date)
 
 @app.get("/api/scenario-evaluation/summary")
