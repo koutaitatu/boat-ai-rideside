@@ -5579,7 +5579,7 @@ function toggleCourseShadowScreenshotMode(){
   }catch(error){console.error('URL handoff bootstrap failed',error);}
 })();
 </script>
-<script src="/static/app-core.js?v=20261221-30-50-100-comparison-v160"></script><script>
+<script src="/static/app-core.js?v=20261221-30-50-100-comparison-v161"></script><script>
 (function(){
  let completedKey='';
  let activeKey='';
@@ -8027,7 +8027,7 @@ async function selectAiNightlyModel(model){
    if(!boatPanel){boatPanel=document.createElement('div');boatPanel.id='aiNightlyBoatNumberPanel';boatPanel.style.cssText='margin-top:12px;padding:13px;border:1px solid #6686a6;border-radius:13px;background:#f7fbff;color:#14243a';const metricsNode=document.getElementById('aiNightlyModelMetrics');if(metricsNode)metricsNode.insertAdjacentElement('afterend',boatPanel);}
    const laneStyle={1:'background:#fff;color:#111;border:2px solid #64748b',2:'background:#202124;color:#fff;border:2px solid #111',3:'background:#d83b3b;color:#fff;border:2px solid #a51f1f',4:'background:#2474d2;color:#fff;border:2px solid #1555a5',5:'background:#ffe34d;color:#222;border:2px solid #c9a900',6:'background:#239b62;color:#fff;border:2px solid #147344'};
    const laneChip=n=>{const v=Number(n);return v>=1&&v<=6?'<span style="display:inline-flex;align-items:center;justify-content:center;min-width:46px;height:48px;padding:0 7px;border-radius:11px;box-sizing:border-box;font-size:19px;font-weight:1000;'+laneStyle[v]+'">'+v+'<small style="font-size:10px;margin-left:2px">号艇</small></span>':''};
-   if(!/^\\d{8}$/.test(raceDate)||raceVenue<1||raceVenue>24||raceNo<1||raceNo>12){
+   if(!/^\d{8}$/.test(raceDate)||raceVenue<1||raceVenue>24||raceNo<1||raceNo>12){
     boatPanel.innerHTML='<strong style="font-size:16px">📸 4モデルの艇番比較</strong><p style="margin:7px 0 0;font-size:13px">日付・場・レースを選択すると、各AIの保存済み艇番を表示します。</p>';
    }else{
     boatPanel.innerHTML='<strong style="font-size:16px">📸 4モデルの艇番比較｜'+raceDate.slice(4,6)+'/'+raceDate.slice(6,8)+'・'+raceVenue+'場 '+raceNo+'R</strong><p style="margin:6px 0 10px;font-size:12px;color:#42546b">艇番は公式カラーで表示。保存済み予想だけを表示し、未保存モデルは未保存と表示します。</p><div>読み込み中…</div>';
