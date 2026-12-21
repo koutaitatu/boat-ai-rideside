@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8"><meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate"><meta http-equiv="Pragma" content="no-cache"><meta http-equiv="Expires" content="0"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="KRESTIVA AI">
-<meta name="theme-color" content="#07182b"><link rel="manifest" href="/static/manifest.json?v=20">
+<meta name="theme-color" content="#07182b"><link rel="manifest" href="/static/manifest.json?v=21">
 <title>KRESTIVA AI</title>
 <style>
 :root{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#172033;background:#f4f6fa}
@@ -4230,6 +4230,24 @@ body.analysis-shot-mode section[data-panel=analysis] .analysis-fold{margin:7px 0
 body.analysis-shot-mode section[data-panel=analysis] .analysis-fold>summary{min-height:42px!important;padding:9px 11px!important}
 body.analysis-shot-mode section[data-panel=analysis] .analysis-fold[open]{break-inside:avoid}
 @media(max-width:560px){body.analysis-shot-mode{font-size:14px}body.analysis-shot-mode section[data-panel=analysis] .dashboard-kpi small{font-size:11px!important}}
+</style><style id="allocation-settlement-mobile-v2">
+#allocationSettlementRows{margin-top:10px}
+#allocationSettlementRows .allocation-filter{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:8px 0}
+#allocationSettlementRows .allocation-filter button{min-width:0;padding:10px 3px;border:1px solid #456783;border-radius:10px;background:#10283e;color:#dcecff;font-size:12px;font-weight:800}
+#allocationSettlementRows .allocation-filter button[aria-pressed="true"]{background:#1766a8;border-color:#55b8ff;color:#fff}
+#allocationSettlementRows .allocation-count{font-size:12px;color:#aebfd5;margin:8px 2px}
+#allocationSettlementRows .allocation-row{padding:12px;margin:8px 0;border:1px solid #355875;border-radius:12px;background:#0c2237}
+#allocationSettlementRows .allocation-row-top{display:grid;grid-template-columns:1fr auto;gap:5px 8px;align-items:center}
+#allocationSettlementRows .allocation-row-top strong{font-size:16px;color:#f2f7ff}
+#allocationSettlementRows .allocation-row-top span{font-size:12px;color:#afc3d9}
+#allocationSettlementRows .allocation-row-top b{grid-column:1/-1;font-size:12px}
+#allocationSettlementRows .allocation-row-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 8px;margin-top:10px;padding-top:9px;border-top:1px solid #294761}
+#allocationSettlementRows .allocation-row-grid div{font-size:11px;color:#aebfd5}
+#allocationSettlementRows .allocation-row-grid strong{display:block;margin-top:3px;font-size:15px;color:#f1f6ff;overflow-wrap:anywhere}
+#allocationSettlementRows .is-hit{color:#62d6a2!important}
+#allocationSettlementRows .is-miss{color:#ff9292!important}
+#allocationSettlementRows .is-pending{color:#f5cf7c!important}
+#allocationSettlementRows .allocation-more{width:100%;min-height:46px;margin:10px 0;padding:10px;border:1px solid #4b7597;border-radius:11px;background:#173a56;color:#fff;font-weight:800}
 </style></head>
 <body>
 <div id="krestivaSearchLauncher" style="position:fixed!important;left:0!important;top:78vh!important;z-index:2147483647!important;display:flex!important;align-items:flex-start!important;gap:0!important;transform:translateY(-50%)!important">
@@ -10774,6 +10792,18 @@ body .wrap .racer-compare-name .racer-grade-badge{
     }
    });
   })();
+let allocationSettlementCache=[];
+let allocationSettlementFilter="all";
+let allocationSettlementShown=20;
+function renderAllocationSettlementRows(){
+ const rows=document.getElementById("allocationSettlementRows");
+ if(!rows)return;
+ const list=allocationSettlementCache.filter(r=>allocationSettlementFilter==="all"||(allocationSettlementFilter==="hit"&&r.settled&&r.hit)||(allocationSettlementFilter==="miss"&&r.settled&&!r.hit)||(allocationSettlementFilter==="pending"&&!r.settled));
+ const visible=list.slice(0,allocationSettlementShown);
+ const yen=n=>Number(n||0).toLocaleString("ja-JP")+"円";
+ const filters=[["all","すべて"],["hit","的中"],["miss","不的中"],["pending","未確定"]];
+ rows.innerHTML='<div class="allocation-filter">'+filters.map(([k,label])=>'<button type="button" data-filter="'+k+'" aria-pressed="'+(allocationSettlementFilter===k)+'" onclick="allocationSettlementFilter=\''+k+'\';allocationSettlementShown=20;renderAllocationSettlementRows()">'+label+'</button>').join("")+'</div><p class="allocation-count">'+list.length+'件中 '+visible.length+'件を表示</p>'+visible.map(r=>'<article class="allocation-row"><div class="allocation-row-top"><strong>'+String(r.venue_name||("場"+r.venue))+' '+r.race+'R</strong><span>'+String(r.date||"").replace(/^(\\d{4})(\\d{2})(\\d{2})$/,'$1/$2/$3')+'</span><b class="'+(r.settled?(r.hit?"is-hit":"is-miss"):"is-pending")+'">'+(r.settled?(r.hit?"的中":"不的中"):"未確定")+'</b></div><div class="allocation-row-grid"><div>的中舟券<strong>'+(r.winning_ticket||"—")+(r.hit?" ✓":"")+'</strong></div><div>投資<strong>'+yen(r.stake)+'</strong></div><div>払戻<strong>'+(r.settled?yen(r.payout):"未確定")+'</strong></div><div>収支<strong class="'+(r.net==null?"":r.net>=0?"is-hit":"is-miss")+'">'+(r.net==null?"—":(r.net>0?"+":"")+yen(r.net))+'</strong></div></div></article>').join("")+(visible.length<list.length?'<button type="button" class="allocation-more" onclick="allocationSettlementShown+=20;renderAllocationSettlementRows()">さらに20件表示（残り'+(list.length-visible.length)+'件）</button>':"")||'<p>該当するレースはありません。</p>';
+}
 async function loadAllocationSettlementHistory(){
  const summary=document.getElementById("allocationSettlementSummary");
  const rows=document.getElementById("allocationSettlementRows");
@@ -10785,8 +10815,9 @@ async function loadAllocationSettlementHistory(){
   const data=await response.json(),s=data.summary||{};
   const yen=n=>Number(n||0).toLocaleString("ja-JP")+"円";
   summary.innerHTML='<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px"><div>確定レース<strong style="display:block;font-size:21px">'+(s.races||0)+'件</strong></div><div>的中<strong style="display:block;font-size:21px">'+(s.hits||0)+'件</strong></div><div>投資<strong style="display:block;font-size:19px">'+yen(s.stake)+'</strong></div><div>払戻<strong style="display:block;font-size:19px">'+yen(s.payout)+'</strong></div><div>収支<strong style="display:block;font-size:22px;color:'+(Number(s.net||0)>=0?'#62d6a2':'#ff9292')+'">'+(Number(s.net||0)>0?'+':'')+yen(s.net)+'</strong></div><div>回収率<strong style="display:block;font-size:22px">'+(s.roi==null?'—':s.roi+'%')+'</strong></div></div><small>未確定 '+(data.pending||0)+'件 ／ 自動仮想配分の参考値・実購入記録とは別集計</small>';
-  const list=Array.isArray(data.records)?data.records:[];
-  rows.innerHTML=list.length?'<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;min-width:560px"><thead><tr><th>日付・レース</th><th>的中舟券</th><th>投資</th><th>払戻</th><th>収支</th><th>状態</th></tr></thead><tbody>'+list.map(r=>'<tr><td>'+String(r.date||"").replace(/^(\\d{4})(\\d{2})(\\d{2})$/,'$1/$2/$3')+'<br>'+String(r.venue_name||('場'+r.venue))+' '+r.race+'R</td><td>'+(r.winning_ticket||"—")+(r.hit?" ✓":"")+'</td><td>'+yen(r.stake)+'</td><td>'+(r.settled?yen(r.payout):"未確定")+'</td><td style="font-weight:800;color:'+(r.net==null?'#b8c9df':r.net>=0?'#62d6a2':'#ff9292')+'">'+(r.net==null?"—":(r.net>0?"+":"")+yen(r.net))+'</td><td>'+(r.settled?(r.hit?"的中":"不的中"):"結果待ち")+'</td></tr>').join("")+'</tbody></table></div>':'<p>保存済みの資金配分メモはまだありません。</p>';
+  allocationSettlementCache=Array.isArray(data.records)?data.records:[];
+  allocationSettlementFilter="all";allocationSettlementShown=20;
+  renderAllocationSettlementRows();
  }catch(e){summary.textContent="収支一覧を取得できませんでした："+String(e.message||e);}
 }
 </script>
