@@ -7777,6 +7777,16 @@ def sync_model_fund_simulations(
                     if unit_stake % 100:
                         # Official dividends are expressed per 100 yen; scale exactly for non-100-yen units.
                         payout = int(round(int(payout_info["payout_per_100"]) * unit_stake / 100)) if winning_ticket in clean_tickets else 0
+                    existing_manual = db.execute(
+                        """SELECT 1 FROM model_fund_records
+                           WHERE race_date=? AND venue_code=? AND race_no=?
+                             AND model_key=? AND record_type='test'
+                             AND record_id NOT LIKE 'auto-%' LIMIT 1""",
+                        (str(race_date).replace("-", ""), str(venue).zfill(2), int(race_no), str(model_key)),
+                    ).fetchone()
+                    if existing_manual:
+                        skipped += 1
+                        continue
                     record_id = "auto-" + "-".join([str(race_date), str(venue).zfill(2), str(int(race_no)), str(model_key), str(unit_stake)])
                     created_at = datetime.now(_AUTO_TZ).isoformat(timespec="seconds")
                     db.execute(
