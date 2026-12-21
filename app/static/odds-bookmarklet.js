@@ -1,6 +1,6 @@
 (function(){
   try {
-    var BOOKMARKLET_VERSION="v58";
+    var BOOKMARKLET_VERSION="v59";
     var path=location.pathname;
     var heartbeatSentAt={};
     function sendKrestivaHeartbeat(date,venue,raceNo,sourceType){
@@ -216,7 +216,7 @@
     }
     function extract(doc,quiet){
       var odds={},chakraCellFailure=null;
-      var boatersCells=Array.prototype.slice.call(doc.querySelectorAll("div.chakra-stack.css-130bjmo"));
+      var boatersCells=Array.prototype.slice.call(doc.querySelectorAll("div.chakra-stack"));
       if(boatersCells.length===120){
         var missing=[],cellFailure=null;
         boatersCells.forEach(function(cell,i){
