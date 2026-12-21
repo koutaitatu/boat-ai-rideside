@@ -4260,7 +4260,10 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 source = str(payload.get("source") or "")
                 actual = self._extract_actual_order(payload)
                 trifecta = ((payload.get("payouts") or {}).get("trifecta") or [])
-                if not source.startswith("BOATERS") or not actual or len(actual) < 3 or not trifecta:
+                # Finish order is the essential input for prediction evaluation.
+                # Save it even when BOATERS' payout row is missing/unreadable;
+                # payout enrichment is optional and must not block result matching.
+                if not source.startswith("BOATERS") or not actual or len(actual) < 3:
                     result["skipped"] += 1
                     continue
                 normalized = {
@@ -4269,10 +4272,17 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     "source": "BOATERS",
                     "source_url": payload.get("source_url"),
                     "collected_at": datetime.now(ZoneInfo("Asia/Tokyo")).isoformat(),
+                    "payout_available": bool(trifecta),
                 }
                 if self._save_race_result(target, str(venue_no), race_no, normalized):
                     result["fetched"] += 1
                     result["evaluated"] += 1
+                    if trifecta:
+                        result.setdefault("payout_saved", 0)
+                        result["payout_saved"] += 1
+                    else:
+                        result.setdefault("finish_order_only", 0)
+                        result["finish_order_only"] += 1
                 else:
                     result["errors"].append(f"{venue_no}-{race_no}:save_failed")
             except Exception as exc:
