@@ -2949,6 +2949,18 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         if not isinstance(data, dict):
             return None
         result = data.get("result") if isinstance(data.get("result"), dict) else data
+        direct_order = result.get("finish_order") if isinstance(result, dict) else None
+        if isinstance(direct_order, (list, tuple)) and len(direct_order) >= 3:
+            normalized = []
+            for value in direct_order:
+                try:
+                    lane = int(str(value).strip().replace("号艇", ""))
+                except (TypeError, ValueError):
+                    continue
+                if lane in range(1, 7) and lane not in normalized:
+                    normalized.append(lane)
+            if len(normalized) >= 3:
+                return normalized
         racers = result.get("racers") if isinstance(result, dict) else None
         rows = []
         if isinstance(racers, dict):
@@ -4204,40 +4216,38 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         if not self._db_available:
             result["diagnostics"] = {"available": False, "reason": "database_unavailable"}
             return result
-        venue_data = await self.get_today_venues(target)
-        venues = venue_data.get("venues") or {}
+        # Use saved prediction rows as the work queue. The previous implementation
+        # relied on today's venue inventory, which can omit already-finished races
+        # or return incomplete schedules after the meeting closes.
         existing_boaters_results = set()
         try:
             with self._db_connect() as db:
-                rows = db.execute(
+                saved = db.execute(
                     "SELECT venue_code, race_no FROM race_results WHERE race_date=? AND source='BOATERS'",
                     (target,),
                 ).fetchall()
-            existing_boaters_results = {(str(row[0]).zfill(2), int(row[1])) for row in rows}
-        except (sqlite3.Error, TypeError, ValueError):
-            pass
-        candidates = []
-        for venue_code in venues:
-            if not str(venue_code).isdigit() or int(venue_code) not in range(1, 25):
-                continue
-            race_list = await self.get_venue_races(str(int(venue_code)), target)
-            for race in race_list.get("races") or []:
-                race_no = int(race.get("race_no") or 0)
-                if race_no not in range(1, 13):
-                    continue
-                if race.get("has_result") or (str(int(venue_code)).zfill(2), race_no) in existing_boaters_results:
-                    continue
-                closed = race.get("closed_at")
-                try:
-                    closed_at = datetime.fromisoformat(str(closed).replace("Z", "+00:00"))
-                    if closed_at.tzinfo is None:
-                        closed_at = closed_at.replace(tzinfo=ZoneInfo("Asia/Tokyo"))
-                    if closed_at > datetime.now(ZoneInfo("Asia/Tokyo")):
-                        continue
-                except (TypeError, ValueError):
-                    continue
-                candidates.append((int(venue_code), race_no))
-        candidates = candidates[:max(1, min(int(limit), 100))]
+                pending = db.execute(
+                    """
+                    SELECT p.venue_code, p.race_no
+                    FROM race_predictions p
+                    LEFT JOIN race_evaluations e
+                      ON e.race_date=p.race_date AND e.venue_code=p.venue_code AND e.race_no=p.race_no
+                    WHERE p.race_date=? AND e.race_date IS NULL
+                    ORDER BY p.venue_code, p.race_no
+                    LIMIT ?
+                    """,
+                    (target, max(1, min(int(limit), 100))),
+                ).fetchall()
+            existing_boaters_results = {(str(row[0]).zfill(2), int(row[1])) for row in saved}
+            candidates = [
+                (int(row[0]), int(row[1])) for row in pending
+                if str(row[0]).isdigit() and int(row[0]) in range(1, 25)
+                and int(row[1]) in range(1, 13)
+                and (str(int(row[0])).zfill(2), int(row[1])) not in existing_boaters_results
+            ]
+        except (sqlite3.Error, TypeError, ValueError) as exc:
+            result["errors"].append("candidate_query:" + type(exc).__name__)
+            candidates = []
         result["attempted"] = len(candidates)
         for venue_no, race_no in candidates:
             try:
