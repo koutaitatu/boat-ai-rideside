@@ -4293,12 +4293,23 @@ async def _execute_scheduled_apify_ai_audit(race_date: str, venue: int, race_no:
                        race_date, venue, race_no, exc.status_code, str(exc.detail)[:500])
         raise HTTPException(status_code=exc.status_code,
                             detail=f"Apifyデータ検証失敗（段階: normalize_odds / HTTP {exc.status_code}）：{exc.detail}") from exc
-    audit = await asyncio.to_thread(provider.get_prediction_audit, 288, race_date)
-    prediction = next((
-        item for item in (audit.get("items") or [])
-        if str(item.get("venue_code") or "").zfill(2) == f"{venue:02d}"
-        and int(item.get("race_no") or 0) == race_no
-    ), None)
+    # AI prediction comparison is optional for the isolated odds audit.
+    # Some provider deployments do not expose get_prediction_audit; this must
+    # never block the independent Apify 120-combination capture.
+    prediction = None
+    if hasattr(provider, "get_prediction_audit"):
+        try:
+            audit = await asyncio.to_thread(provider.get_prediction_audit, 288, race_date)
+            prediction = next((
+                item for item in (audit.get("items") or [])
+                if str(item.get("venue_code") or "").zfill(2) == f"{venue:02d}"
+                and int(item.get("race_no") or 0) == race_no
+            ), None)
+        except Exception:
+            logger.exception("APIFY_AUDIT_OPTIONAL_PREDICTION_LOOKUP_FAILED date=%s venue=%s race=%s",
+                             race_date, venue, race_no)
+    else:
+        logger.info("APIFY_AUDIT_OPTIONAL_PREDICTION_LOOKUP_SKIPPED provider_method_unavailable")
     tickets = []
     if prediction:
         for raw in (prediction.get("predicted_tickets") or []):
