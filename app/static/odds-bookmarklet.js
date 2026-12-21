@@ -1,6 +1,6 @@
 (function(){
   try {
-    var BOOKMARKLET_VERSION="v60";
+    var BOOKMARKLET_VERSION="v61";
     var path=location.pathname;
     var heartbeatSentAt={};
     function sendKrestivaHeartbeat(date,venue,raceNo,sourceType){
@@ -467,7 +467,7 @@
         return response.json();
       }).then(function(result){
         if(!result.accepted)throw new Error("サーバーが受理しませんでした");
-        if(!result.persistence_queued)throw new Error("サーバー受付後の保存処理状態を確認できません。");
+        if(result.snapshot_persisted!==true&&result.persistence!=="saved_before_response"&&result.persistence_queued!==true)throw new Error("サーバー受付後のDB保存完了を確認できません。");
         badge.textContent="KRESTIVA AI："+count+"/120点・サーバーDB保存確認中…";
         return verifyServerPersistence(10).then(function(status){
           var todayTokyo=new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Tokyo",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date()).replace(/-/g,"");
