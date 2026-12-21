@@ -2211,6 +2211,67 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         except (sqlite3.Error, TypeError, ValueError):
             return False
 
+    def get_fund_memo(self, race_date, venue, race_no):
+        """Read the saved virtual allocation memo for one race."""
+        if not self._db_available:
+            return None
+        try:
+            with self._db_connect() as db:
+                row = db.execute(
+                    "SELECT tickets_json, combined_odds, total_stake, updated_at FROM fund_memos WHERE race_date=? AND venue_code=? AND race_no=?",
+                    (str(race_date), str(int(venue)), int(race_no)),
+                ).fetchone()
+            if not row:
+                return None
+            return {"date": str(race_date), "venue": int(venue), "race": int(race_no),
+                    "tickets": json.loads(row[0] or "[]"), "combinedOdds": row[1],
+                    "totalStake": int(row[2] or 0), "updatedAt": row[3]}
+        except (sqlite3.Error, TypeError, ValueError):
+            return None
+
+    def save_fund_memo(self, memo):
+        """Persist a virtual allocation memo without creating a real purchase record."""
+        if not self._db_available or not isinstance(memo, dict):
+            return False
+        try:
+            race_date = str(memo.get("date") or "")
+            venue = str(int(memo.get("venue")))
+            race_no = int(memo.get("race"))
+            tickets = memo.get("tickets") or []
+            if not re.fullmatch(r"\\d{8}", race_date) or int(venue) not in range(1, 25) or race_no not in range(1, 13):
+                return False
+            if not isinstance(tickets, list):
+                return False
+            normalized = []
+            total_stake = 0
+            for item in tickets:
+                if not isinstance(item, dict):
+                    continue
+                ticket = str(item.get("ticket") or "")
+                amount = int(item.get("amount") or 0)
+                if not re.fullmatch(r"[1-6]-[1-6]-[1-6]", ticket) or len(set(ticket.split("-"))) != 3 or amount <= 0:
+                    continue
+                normalized.append({**item, "ticket": ticket, "amount": amount})
+                total_stake += amount
+            if not normalized:
+                return False
+            updated = datetime.now(ZoneInfo("Asia/Tokyo")).isoformat()
+            with self._db_connect() as db:
+                db.execute("""
+                    INSERT INTO fund_memos
+                    (record_key, race_date, venue_code, race_no, tickets_json, combined_odds, total_stake, updated_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                    ON CONFLICT(record_key) DO UPDATE SET
+                    tickets_json=excluded.tickets_json, combined_odds=excluded.combined_odds,
+                    total_stake=excluded.total_stake, updated_at=excluded.updated_at
+                """, (f"{race_date}-{int(venue):02d}-{race_no:02d}", race_date, venue,
+                      race_no, json.dumps(normalized, ensure_ascii=False),
+                      memo.get("combinedOdds"), total_stake, updated))
+            return True
+        except (sqlite3.Error, TypeError, ValueError):
+            logger.exception("FUND_MEMO_SAVE_FAILED")
+            return False
+
     def get_race_result_storage_status(self):
         status = self.get_history_storage_status()
         status.update({"table": "race_results", "saved_races": 0})
@@ -4133,6 +4194,67 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 payload = {"results": []}
             self._results_payload_cache[race_date] = {"payload": payload, "loaded_at": monotonic()}
             return payload
+
+    async def refresh_boaters_results(self, limit: int = 50, race_date: str | None = None):
+        """Fetch completed races from BOATERS, persist verified finish order/payout, and evaluate."""
+        target = race_date or datetime.now(ZoneInfo("Asia/Tokyo")).strftime("%Y%m%d")
+        datetime.strptime(target, "%Y%m%d")
+        result = {"fetched": 0, "evaluated": 0, "attempted": 0, "skipped": 0,
+                  "errors": [], "source": "BOATERS", "diagnostics": {"available": True}}
+        if not self._db_available:
+            result["diagnostics"] = {"available": False, "reason": "database_unavailable"}
+            return result
+        venue_data = await self.get_today_venues(target)
+        venues = venue_data.get("venues") or {}
+        candidates = []
+        for venue_code in venues:
+            if not str(venue_code).isdigit() or int(venue_code) not in range(1, 25):
+                continue
+            race_list = await self.get_venue_races(str(int(venue_code)), target)
+            for race in race_list.get("races") or []:
+                race_no = int(race.get("race_no") or 0)
+                if race_no not in range(1, 13):
+                    continue
+                if race.get("has_result"):
+                    continue
+                closed = race.get("closed_at")
+                try:
+                    closed_at = datetime.fromisoformat(str(closed).replace("Z", "+00:00"))
+                    if closed_at.tzinfo is None:
+                        closed_at = closed_at.replace(tzinfo=ZoneInfo("Asia/Tokyo"))
+                    if closed_at > datetime.now(ZoneInfo("Asia/Tokyo")):
+                        continue
+                except (TypeError, ValueError):
+                    continue
+                candidates.append((int(venue_code), race_no))
+        candidates = candidates[:max(1, min(int(limit), 100))]
+        result["attempted"] = len(candidates)
+        for venue_no, race_no in candidates:
+            try:
+                payload = await self.get_result_popularity(target, str(venue_no), race_no)
+                source = str(payload.get("source") or "")
+                actual = self._extract_actual_order(payload)
+                trifecta = ((payload.get("payouts") or {}).get("trifecta") or [])
+                if not source.startswith("BOATERS") or not actual or len(actual) < 3 or not trifecta:
+                    result["skipped"] += 1
+                    continue
+                normalized = {
+                    "finish_order": actual,
+                    "payouts": payload.get("payouts") or {},
+                    "source": "BOATERS",
+                    "source_url": payload.get("source_url"),
+                    "collected_at": datetime.now(ZoneInfo("Asia/Tokyo")).isoformat(),
+                }
+                if self._save_race_result(target, str(venue_no), race_no, normalized):
+                    result["fetched"] += 1
+                    result["evaluated"] += 1
+                else:
+                    result["errors"].append(f"{venue_no}-{race_no}:save_failed")
+            except Exception as exc:
+                result["errors"].append(f"{venue_no}-{race_no}:{type(exc).__name__}")
+            await asyncio.sleep(0.25)
+        result["diagnostics"].update({"venues": len(venues), "candidates": len(candidates)})
+        return result
 
     def save_venue_race_results(self, race_date: str, venue: str, races: list[dict]):
         """Persist published results after the race-list response has been sent."""
