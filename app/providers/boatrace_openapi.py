@@ -2370,7 +2370,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             logger.exception("MODEL_RACE_PREDICTION_SAVE_FAILED model=%s", model_key)
             return False
 
-    def get_model_race_comparison(self, race_date=None, limit=500):
+    def get_model_race_comparison(self, race_date=None, limit=500, date_from=None, date_to=None):
         """Compare model forecasts overall and on an identical race sample."""
         empty = {"available": False, "models": {}, "same_race_count": 0, "evaluated_count": 0, "same_race_comparison": {"sample_count": 0, "models": {}}}
         if not self._db_available:
@@ -2385,6 +2385,19 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 where = " AND p.race_date=?"
                 saved_where = " AND race_date=?"
                 params.append(str(race_date))
+            elif date_from or date_to:
+                if (date_from and not re.fullmatch(r"\d{8}", str(date_from))) or (date_to and not re.fullmatch(r"\d{8}", str(date_to))):
+                    return {**empty, "error": "invalid_date_range"}
+                if date_from and date_to and str(date_from) > str(date_to):
+                    return {**empty, "error": "invalid_date_range"}
+                if date_from:
+                    where += " AND p.race_date>=?"
+                    saved_where += " AND race_date>=?"
+                    params.append(str(date_from))
+                if date_to:
+                    where += " AND p.race_date<=?"
+                    saved_where += " AND race_date<=?"
+                    params.append(str(date_to))
             with self._db_connect() as db:
                 saved_rows = db.execute(
                     "SELECT model_key, ranking_json FROM model_race_predictions WHERE 1=1" + saved_where,
@@ -2492,7 +2505,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     }
                 return {"available": True, "models": by_model, "same_race_count": sample_count,
                         "same_race_comparison": {"sample_count": sample_count, "models": same_race_models},
-                        "evaluated_count": len(races), "date": race_date,
+                        "evaluated_count": len(races), "date": race_date, "date_from": date_from, "date_to": date_to,
                         "note": "通常集計は各モデルの有効な確定結果を分母にします。同一レース比較は4モデルすべての予想と確定結果が揃った同じレースだけを分母にします。購入金額・払戻が紐付かない回収率は算出しません。"}
         except Exception as exc:
             logger.exception("MODEL_RACE_COMPARISON_FAILED")
