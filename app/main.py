@@ -712,21 +712,46 @@ async def _auto_prediction_worker():
                                 )
                                 course_evidence_complete = _course_history_evidence_complete(race)
                                 snapshot, _ = await asyncio.to_thread(_boaters_escape_snapshot_for_race, race)
-                                independent_ranking = rank_new_ai_boats(race.boats, (snapshot or {}).get("events") or [])
-                                character_ranking = rank_krestiva_character_boats(race.boats, (snapshot or {}).get("events") or [])
-                                _attach_course_history_provenance(race, independent_ranking)
+                                # Isolate each independent model: one scorer failure must not
+                                # prevent the remaining models from being saved for this race.
                                 new_ai_saved = "new_ai_v2" in existing_model_keys
-                                if len(independent_ranking) == 6 and "new_ai_v2" not in existing_model_keys:
-                                    new_heads = [int(row["boat"]) for row in independent_ranking[:2]]
-                                    new_ai_saved = await asyncio.to_thread(provider.save_model_race_prediction, date_key, str(venue_no), race_no, "new_ai_v2", new_heads, independent_ranking, candidate_tickets(new_heads), None, "auto_independent_new_ai_v2")
+                                try:
+                                    independent_ranking = rank_new_ai_boats(race.boats, (snapshot or {}).get("events") or [])
+                                    _attach_course_history_provenance(race, independent_ranking)
+                                    if len(independent_ranking) == 6 and not new_ai_saved:
+                                        new_heads = [int(row["boat"]) for row in independent_ranking[:2]]
+                                        new_ai_saved = await asyncio.to_thread(
+                                            provider.save_model_race_prediction, date_key, str(venue_no), race_no,
+                                            "new_ai_v2", new_heads, independent_ranking, candidate_tickets(new_heads),
+                                            None, "auto_independent_new_ai_v2", preserve_existing=True
+                                        )
+                                    if not new_ai_saved:
+                                        logger.error("AUTO_MODEL_SAVE_FALSE model=new_ai_v2 date=%s venue=%s race=%s",
+                                                     date_key, venue_no, race_no)
+                                except Exception:
+                                    logger.exception("AUTO_MODEL_SCORER_FAILED model=new_ai_v2 date=%s venue=%s race=%s",
+                                                     date_key, venue_no, race_no)
                                 character_saved = "krestiva_character" in existing_model_keys
-                                if len(character_ranking) == 6 and "krestiva_character" not in existing_model_keys:
-                                    character_heads = [int(row["boat"]) for row in character_ranking[:2]]
-                                    character_saved = await asyncio.to_thread(provider.save_model_race_prediction, date_key, str(venue_no), race_no, "krestiva_character", character_heads, character_ranking, krestiva_character_tickets(character_ranking), None, "auto_krestiva_character_v2")
+                                try:
+                                    character_ranking = rank_krestiva_character_boats(race.boats, (snapshot or {}).get("events") or [])
+                                    if len(character_ranking) == 6 and not character_saved:
+                                        character_heads = [int(row["boat"]) for row in character_ranking[:2]]
+                                        character_saved = await asyncio.to_thread(
+                                            provider.save_model_race_prediction, date_key, str(venue_no), race_no,
+                                            "krestiva_character", character_heads, character_ranking,
+                                            krestiva_character_tickets(character_ranking), None,
+                                            "auto_krestiva_character_v2", preserve_existing=True
+                                        )
+                                    if not character_saved:
+                                        logger.error("AUTO_MODEL_SAVE_FALSE model=krestiva_character date=%s venue=%s race=%s",
+                                                     date_key, venue_no, race_no)
+                                except Exception:
+                                    logger.exception("AUTO_MODEL_SCORER_FAILED model=krestiva_character date=%s venue=%s race=%s",
+                                                     date_key, venue_no, race_no)
                                 logger.info(
-                                    "AUTO_MODEL_PREDICTIONS_SAVED date=%s venue=%s race=%s legacy=%s rideside=%s new_ai=%s course_evidence=%s existing_unified=%s",
+                                    "AUTO_MODEL_PREDICTIONS_SAVED date=%s venue=%s race=%s legacy=%s rideside=%s new_ai=%s character=%s course_evidence=%s existing_unified=%s",
                                     date_key, venue_no, race_no, legacy_saved, rideside_saved,
-                                    new_ai_saved, course_evidence_complete, already_saved_prediction
+                                    new_ai_saved, character_saved, course_evidence_complete, already_saved_prediction
                                 )
                             # Do not overwrite the original unified prediction or duplicate
                             # its virtual allocation when only backfilling independent model rows.
