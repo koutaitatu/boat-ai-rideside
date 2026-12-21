@@ -2321,7 +2321,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             venue = str(int(memo.get("venue")))
             race_no = int(memo.get("race"))
             tickets = memo.get("tickets") or []
-            if not re.fullmatch(r"\\d{8}", race_date) or int(venue) not in range(1, 25) or race_no not in range(1, 13):
+            if not re.fullmatch(r"\d{8}", race_date) or int(venue) not in range(1, 25) or race_no not in range(1, 13):
                 return False
             if not isinstance(tickets, list):
                 return False
