@@ -4262,37 +4262,13 @@ def _save_apify_audit_run(race_date: str, venue: int, race_no: int, status: str,
 
 
 async def _execute_scheduled_apify_ai_audit(race_date: str, venue: int, race_no: int):
-    api_token = os.getenv("APIFY_API_TOKEN", "").strip()
-    if not api_token:
-        raise RuntimeError("RenderのAPIFY_API_TOKENが未設定です")
-    actor_id = os.getenv("APIFY_ACTOR_ID", "jpopendata~japan-boat-race").strip()
-    actor_input = {
-        "mode": "odds", "date": f"{race_date[:4]}-{race_date[4:6]}-{race_date[6:8]}",
-        "stadium": f"{venue:02d}", "raceNo": race_no, "maxItems": 1, "maxApiRequests": 5,
-    }
-    import httpx
-    async with httpx.AsyncClient(timeout=240.0, follow_redirects=True) as client:
-        async with _APIFY_ACTOR_RUN_LOCK:
-            await _check_apify_free_budget(force=True)
-            response = await client.post(
-                f"https://api.apify.com/v2/acts/{actor_id}/run-sync-get-dataset-items",
-                params={"maxTotalChargeUsd": "0.01"},
-                headers={"Authorization": f"Bearer {api_token}", "Accept": "application/json"},
-                json=actor_input,
-            )
-            response.raise_for_status()
-        dataset = response.json()
-    if not isinstance(dataset, list) or len(dataset) != 1:
-        raise RuntimeError("Apifyの返却件数が1件ではありません")
-    try:
-        odds = _normalize_apify_trifecta_odds(
-            dataset[0], expected_date=race_date, expected_venue=venue, expected_race=race_no
-        )
-    except HTTPException as exc:
-        logger.warning("APIFY_ODDS_NORMALIZE_FAILED date=%s venue=%s race=%s status=%s detail=%s",
-                       race_date, venue, race_no, exc.status_code, str(exc.detail)[:500])
-        raise HTTPException(status_code=exc.status_code,
-                            detail=f"Apifyデータ検証失敗（段階: normalize_odds / HTTP {exc.status_code}）：{exc.detail}") from exc
+    # Reuse the canonical, already-validated Apify fetch path. This keeps the
+    # isolated audit input identical to the known-good odds fetcher and avoids
+    # actor-id/input drift (the former override used a different actor slug and
+    # maxItems/maxApiRequests fields that could yield an empty dataset).
+    captured = await _fetch_apify_full_trifecta_odds(race_date, venue, race_no)
+    odds = captured.get("odds") or {}
+
     # AI prediction comparison is optional for the isolated odds audit.
     # Some provider deployments do not expose get_prediction_audit; this must
     # never block the independent Apify 120-combination capture.
