@@ -5641,7 +5641,7 @@ function toggleCourseShadowScreenshotMode(){
   }catch(error){console.error('URL handoff bootstrap failed',error);}
 })();
 </script>
-<script src="/static/app-core.js?v=20261222-global-numbering-v186"></script><script>
+<script src="/static/app-core.js?v=20261222-guide-checkpoints-v187"></script><script>
 (function(){
  let completedKey='';
  let activeKey='';
@@ -8597,69 +8597,7 @@ window.auditOfficialKFiles = async function(){
 @media(max-width:360px){#krSelectedRaceQuickNav .kr-race-next-steps>button{grid-template-columns:26px minmax(0,1fr)!important;column-gap:6px!important;padding:9px 7px!important;font-size:13px!important}#krSelectedRaceQuickNav .kr-race-next-steps>button .kr-step-number{width:25px!important;height:25px!important}}
 </style>
 
-<style id="krHomeHideRedundantGuideNumbers">
-/* Home already has clear navigation context; keep its headings/actions free of auto-added guide badges. */
-[data-panel="home"] .kr-guide-heading-number,
-[data-panel="home"] .kr-guide-action-number{display:none!important}
-</style>
-<style id="krGlobalGuideNumberStyle">
-.kr-guide-heading-number{display:inline-flex;align-items:center;justify-content:center;min-width:48px;height:23px;padding:0 7px;margin:0 7px 0 0;border:1px solid #39a9d9;border-radius:7px;background:#0d4164;color:#e7f8ff;font-size:11px;font-weight:950;letter-spacing:.2px;vertical-align:middle;white-space:nowrap}
-.kr-guide-action-number{display:inline-flex;align-items:center;justify-content:center;min-width:35px;height:19px;padding:0 5px;margin:0 6px 0 0;border:1px solid #7ca8d4;border-radius:6px;background:#173a5c;color:#fff;font-size:10px;font-weight:950;vertical-align:middle;white-space:nowrap;flex:0 0 auto}
-.kr-guide-heading-number+*{scroll-margin-top:110px}
-</style>
-<script id="krGlobalGuideNumberScript">
-(function(){
- 'use strict';
- const panels=[
-  ['home','01'],['race','02'],['ai','03'],['odds','04'],['funds','05'],
-  ['audit','06'],['analysis','07'],['scenario','08'],['venueMode','09'],
-  ['dice','10'],['virtualRace','11'],['afterRace','12'],['settings','13']
- ];
- const panelNo=Object.fromEntries(panels);
- let queued=false;
- function labelPanels(){
-  panels.forEach(([name,prefix])=>{
-   const roots=[...document.querySelectorAll('[data-panel="'+name+'"]')];
-   let headingIndex=0,activeHeading='00';const actionCounts={};
-   roots.forEach(root=>{
-    const nodes=[...root.querySelectorAll('h2,h3,h4,button')];
-    nodes.forEach(node=>{
-     if(node.closest('[data-panel]')!==root)return;
-     if(node.matches('h2,h3,h4')){
-      const currentLabel=(node.textContent||'').trim();
-      if(node.querySelector(':scope > .kr-guide-heading-number')||/^\\d{2}-\\d{2}(?:-\\d{2})?\\b/.test(currentLabel))return;
-      headingIndex++;activeHeading=String(headingIndex).padStart(2,'0');
-      const badge=document.createElement('span');
-      badge.className='kr-guide-heading-number';
-      badge.textContent=prefix+'-'+activeHeading;
-      badge.setAttribute('aria-hidden','true');
-      node.insertBefore(badge,node.firstChild);
-     }else if(node.tagName==='BUTTON'){
-      const currentLabel=(node.textContent||'').trim();
-      const hasExistingNumber=/^\\d{2}-\\d{2}(?:-\\d{2})?\\b/.test(currentLabel)||node.querySelector('.kr-guide-heading-number,.kr-guide-action-number,[data-existing-number],.tab-number,.step-number');
-      if(node.querySelector(':scope > .kr-guide-action-number')||hasExistingNumber)return;
-      const count=(actionCounts[activeHeading]||0)+1;actionCounts[activeHeading]=count;
-      const badge=document.createElement('span');
-      badge.className='kr-guide-action-number';
-      badge.textContent=prefix+'-'+activeHeading+'-'+String(count).padStart(2,'0');
-      badge.setAttribute('aria-hidden','true');
-      node.insertBefore(badge,node.firstChild);
-      node.dataset.krGuideNumber=badge.textContent;
-      if(!node.title)node.title=badge.textContent;
-     }
-    });
-   });
-  });
- }
- function schedule(){if(queued)return;queued=true;requestAnimationFrame(()=>{queued=false;labelPanels();});}
- if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',schedule,{once:true});else schedule();
- const observer=new MutationObserver(schedule);
- observer.observe(document.documentElement,{childList:true,subtree:true});
- window.addEventListener('pageshow',schedule);
- window.krestivaRefreshGuideNumbers=schedule;
-})();
-</script>
-</body><style id="ai-nightly-contrast-v4">
+<style id="ai-nightly-contrast-v4">
 /* Force readable labels/values against inherited muted dashboard styles. */
 #aiNightlyCompare .ai-night-kpis>div,
 #aiNightlyCompare .ai-night-kpis>div>small,
