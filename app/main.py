@@ -327,7 +327,13 @@ def _backfill_virtual_allocation_from_saved_prediction(race_date, venue_no, race
     """Create virtual allocation only from contemporaneous saved pre-race evidence."""
     if not getattr(provider, "_db_available", False):
         return "database_unavailable"
-    if provider.get_fund_memo(race_date, venue_no, race_no):
+    get_memo = getattr(provider, "get_fund_memo", None)
+    save_memo = getattr(provider, "save_fund_memo", None)
+    # This provider version does not expose fund-memo read/write methods.
+    # Skip this optional backfill instead of crashing the startup sweep.
+    if not callable(get_memo) or not callable(save_memo):
+        return "fund_memo_api_unavailable"
+    if get_memo(race_date, venue_no, race_no):
         return "memo_exists"
     try:
         with provider._db_connect() as db:
@@ -392,7 +398,7 @@ def _backfill_virtual_allocation_from_saved_prediction(race_date, venue_no, race
                 "tickets": [{"ticket": ticket, "amount": (units + (1 if i < extra else 0))*100,
                              "odds": None, "source": "auto-unified-18-fixed-5000"}
                             for i, ticket in enumerate(selected)]}
-        return "saved" if provider.save_fund_memo(memo) else "memo_save_failed"
+        return "saved" if save_memo(memo) else "memo_save_failed"
     except Exception:
         logger.exception("VIRTUAL_ALLOCATION_BACKFILL_FAILED date=%s venue=%s race=%s", race_date, venue_no, race_no)
         return "backfill_error"
