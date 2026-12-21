@@ -5648,7 +5648,7 @@ function toggleCourseShadowScreenshotMode(){
   }catch(error){console.error('URL handoff bootstrap failed',error);}
 })();
 </script>
-<script src="/static/app-core.js?v=20261222-bg-restore-v196"></script><script>
+<script src="/static/app-core.js?v=20261222-bg-fullwidth-v197"></script><script>
 (function(){
  let completedKey='';
  let activeKey='';
@@ -10894,3 +10894,13 @@ async function loadAllocationSettlementHistory(){
 }
 </script>
 
+
+<style id="krestiva-fullwidth-background-v197">
+html,html body,body,#app{
+ background-color:#07182b!important;
+ background-image:radial-gradient(ellipse at 50% -12%,#173b60 0%,#091b30 42%,#061426 100%)!important;
+ background-attachment:fixed!important;
+}
+body{min-height:100vh!important}
+body>.wrap,.wrap,#app>.wrap{background:transparent!important}
+</style>
