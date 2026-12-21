@@ -560,13 +560,10 @@ async def _auto_prediction_worker():
                         if deadline is None or deadline <= now:
                             continue
                         auto_prediction_status["scheduled_races_found"] += 1
-                        # Scan every remaining race today, not only the next 35 minutes.
-                        # Wait for the official preview feed before saving a pre-race prediction.
-                        if not race_item.get("has_preview"):
-                            auto_prediction_status["waiting_preview"] += 1
-                            venue_progress["waiting_preview"] += 1
-                            continue
-                        venue_progress["preview_ready"] += 1
+                        # Do not gate on the race-list has_preview flag: it only reflects
+                        # the structured feed and can be false while BOATERS fallback data
+                        # is already available. Ask get_race_bundle, which merges both sources,
+                        # and make the final save decision from bundle.preview.available.
                         auto_prediction_status["races_checked"] += 1
                         already_saved_prediction = await asyncio.to_thread(
                             provider.has_saved_prediction, date_key, str(venue_no), race_no
