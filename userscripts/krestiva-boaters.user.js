@@ -106,7 +106,7 @@
   }
 
   // Confirmed race results: read only the visible BOATERS result table and send it to staging.
-  var resultPage = /\\/race-result\\/?$/.test(path);
+  var resultPage = /\/race-result\/?$/.test(path);
   if (resultPage && raceMatch) {
     var resultVenueMap = {kiryu:1,toda:2,edogawa:3,heiwajima:4,tamagawa:5,hamanako:6,gamagori:7,tokoname:8,tsu:9,mikuni:10,biwako:11,suminoe:12,amagasaki:13,naruto:14,marugame:15,kojima:16,miyajima:17,tokuyama:18,shimonoseki:19,wakamatsu:20,ashiya:21,fukuoka:22,karatsu:23,omura:24};
     var resultVenue = resultVenueMap[raceMatch[1]];
@@ -128,7 +128,7 @@
     (document.body || document.documentElement).appendChild(resultButton);
 
     function normalizeResultText(value) {
-      return String(value || '').replace(/[０-９]/g, function(ch) { return String.fromCharCode(ch.charCodeAt(0)-0xFEE0); }).replace(/[\\s　]+/g, '').replace(/号艇|番艇/g, '');
+      return String(value || '').replace(/[０-９]/g, function(ch) { return String.fromCharCode(ch.charCodeAt(0)-0xFEE0); }).replace(/[\s　]+/g, '').replace(/号艇|番艇/g, '');
     }
     function readBoatersResult() {
       var rows = Array.prototype.slice.call(document.querySelectorAll('table tr,[role="table"] [role="row"]'));
@@ -155,12 +155,12 @@
 
       var pageText = (document.body && (document.body.innerText || document.body.textContent)) || '';
       var payout = null, popularity = null;
-      var payoutLine = pageText.split(/\\n+/).map(function(x) { return x.replace(/\\s+/g,' ').trim(); }).find(function(line) {
-        return /3連単/.test(line) && /[1-6]\\s*[-－ー―−]\\s*[1-6]\\s*[-－ー―−]\\s*[1-6]/.test(line);
+      var payoutLine = pageText.split(/\n+/).map(function(x) { return x.replace(/\s+/g,' ').trim(); }).find(function(line) {
+        return /3連単/.test(line) && /[1-6]\s*[-－ー―−]\s*[1-6]\s*[-－ー―−]\s*[1-6]/.test(line);
       });
       if (payoutLine) {
-        var yen = payoutLine.match(/([0-9,]+)\\s*円/);
-        var rank = payoutLine.match(/([0-9]{1,3})\\s*番人気/);
+        var yen = payoutLine.match(/([0-9,]+)\s*円/);
+        var rank = payoutLine.match(/([0-9]{1,3})\s*番人気/);
         if (yen) payout = Number(yen[1].replace(/,/g,''));
         if (rank) popularity = Number(rank[1]);
       }
