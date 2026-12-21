@@ -22,7 +22,7 @@ from time import perf_counter
 from zoneinfo import ZoneInfo
 
 from .models import AnalyzeRequest, Race, Boat
-from .rideside import candidate_tickets, independent_rideside_tickets, rideside_tickets, right_axis
+from .rideside import candidate_tickets, independent_rideside_tickets, krestiva_character_tickets, rideside_tickets, right_axis
 from .odds import combined_odds, priced_tickets
 from .scoring import rank_boats, rank_rideside_boats, rank_new_ai_boats, rank_krestiva_character_boats, estimate_race_scenarios
 from .providers.boatrace_openapi import BoatRaceOpenAPIProvider, BOAT_RACE_VENUE_NAMES, BOATERS_SLUGS, _BoatersTableParser
@@ -642,7 +642,7 @@ async def _auto_prediction_worker():
                                 character_saved = "krestiva_character" in existing_model_keys
                                 if len(character_ranking) == 6 and "krestiva_character" not in existing_model_keys:
                                     character_heads = [int(row["boat"]) for row in character_ranking[:2]]
-                                    character_saved = await asyncio.to_thread(provider.save_model_race_prediction, date_key, str(venue_no), race_no, "krestiva_character", character_heads, character_ranking, candidate_tickets(character_heads), None, "auto_krestiva_character_v1")
+                                    character_saved = await asyncio.to_thread(provider.save_model_race_prediction, date_key, str(venue_no), race_no, "krestiva_character", character_heads, character_ranking, krestiva_character_tickets(character_ranking), None, "auto_krestiva_character_v1")
                                 logger.info(
                                     "AUTO_MODEL_PREDICTIONS_SAVED date=%s venue=%s race=%s legacy=%s rideside=%s new_ai=%s course_evidence=%s existing_unified=%s",
                                     date_key, venue_no, race_no, legacy_saved, rideside_saved,
@@ -6928,7 +6928,7 @@ async def generate_new_ai_model_race_prediction(race_date: str, venue: str, race
                     model_specs = (
                         ("legacy_ai", legacy_ranking, candidate_tickets([int(x["boat"]) for x in legacy_ranking[:2]]), "legacy"),
                         ("new_ai_v2", new_ranking, candidate_tickets([int(x["boat"]) for x in new_ranking[:2]]), "new"),
-                        ("krestiva_character", character_ranking, candidate_tickets([int(x["boat"]) for x in character_ranking[:2]]), "character"),
+                        ("krestiva_character", character_ranking, krestiva_character_tickets(character_ranking), "character"),
                         ("rideside", rideside_ranking, independent_rideside_tickets(rideside_ranking), "rideside"),
                     )
                     saved_keys = []
