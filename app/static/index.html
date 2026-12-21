@@ -5579,7 +5579,7 @@ function toggleCourseShadowScreenshotMode(){
   }catch(error){console.error('URL handoff bootstrap failed',error);}
 })();
 </script>
-<script src="/static/app-core.js?v=20261221-30-50-100-comparison-v167"></script><script>
+<script src="/static/app-core.js?v=20261221-30-50-100-comparison-v168"></script><script>
 (function(){
  let completedKey='';
  let activeKey='';
@@ -7992,6 +7992,23 @@ body .wrap .krx-bottom button.active{color:#4ce0ef!important}
 #aiNightlyCompare #aiNightlyModelMetrics tbody tr:nth-child(even){background:#1a3855!important}
 #aiNightlyCompare #aiNightlyModelMetrics p{color:#d6e5f4!important;-webkit-text-fill-color:#d6e5f4!important;opacity:1!important}
 @media(max-width:420px){#aiNightlyCompare .ai-night-tab{font-size:clamp(9px,2.5vw,11px)!important}}
+</style>
+<style id="ai-audit-mobile-visibility-v1">
+#aiNightlyCompare label[for="aiAuditDate"]{display:block!important;width:100%!important;text-align:center!important;color:#f4f8ff!important;-webkit-text-fill-color:#f4f8ff!important;opacity:1!important}
+#aiNightlyCompare #aiAuditDate{display:block!important;width:100%!important;max-width:100%!important;min-width:0!important;box-sizing:border-box!important;margin:0 auto!important;text-align:center!important;padding:9px 12px!important;border-radius:12px!important}
+#aiNightlyCompare #aiAuditDate::-webkit-date-and-time-value{text-align:center!important}
+#aiNightlyCompare #aiAuditDate::-webkit-calendar-picker-indicator{margin-left:8px!important}
+#aiNightlyCompare input,#aiNightlyCompare button{box-sizing:border-box!important;max-width:100%!important}
+#aiNightlyCompare>div:has(>#aiAuditDate){width:100%!important;max-width:100%!important;box-sizing:border-box!important;overflow:hidden!important}
+#aiNightlyCompare>div:has(>#aiAuditDate)+div{display:grid!important;grid-template-columns:minmax(0,1fr)!important;gap:8px!important;width:100%!important}
+#aiNightlyCompare>div:has(>#aiAuditDate)+div button{width:100%!important;min-width:0!important;min-height:52px!important;padding:10px 12px!important;white-space:normal!important;overflow-wrap:anywhere!important;line-height:1.45!important}
+#aiNightlyCompare strong,#aiNightlyCompare p,#aiNightlyCompare label,#aiNightlyCompare #newAiBulkProgress{opacity:1!important}
+#aiNightlyCompare>div:has(>#startNewAiSingleTest){background:#102f4c!important;border-color:#4384b4!important}
+#aiNightlyCompare>div:has(>#startNewAiSingleTest)>strong{display:block!important;color:#fff!important;-webkit-text-fill-color:#fff!important;font-size:15px!important}
+#aiNightlyCompare>div:has(>#startNewAiSingleTest)>p{color:#e2edf8!important;-webkit-text-fill-color:#e2edf8!important;font-size:13px!important;line-height:1.75!important}
+#aiNightlyCompare #startNewAiSingleTest,#aiNightlyCompare #startNewAiBulkGeneration{display:block!important;width:100%!important;max-width:100%!important;min-height:52px!important;box-sizing:border-box!important;padding:11px 12px!important;white-space:normal!important;overflow-wrap:anywhere!important;line-height:1.45!important;opacity:1!important}
+#aiNightlyCompare #newAiBulkProgress{color:#f0f6ff!important;-webkit-text-fill-color:#f0f6ff!important}
+#aiNightlyCompare #newAiBulkSkipDetails{color:#f0f6ff!important;-webkit-text-fill-color:#f0f6ff!important}
 </style>
 <script id="ai-nightly-compare-script-v3">
 async function selectAiNightlyModel(model){
