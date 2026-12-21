@@ -6656,7 +6656,11 @@ def scenario_evaluation_conditions(date: str | None = Query(default=None, patter
             datetime.strptime(date, "%Y%m%d")
         except ValueError as exc:
             raise HTTPException(status_code=422, detail="日付はYYYYMMDD形式で指定してください。") from exc
-    return provider.get_scenario_condition_analysis(date)
+    """Compatibility route: use the available scenario performance aggregation."""
+    reader = getattr(provider, "get_scenario_condition_analysis", None)
+    if callable(reader):
+        return reader(date)
+    return provider.get_scenario_performance(date)
 
 
 @app.get("/api/scenario-evaluation/pending")
@@ -7456,7 +7460,11 @@ def ai_duel_performance():
 
 @app.get("/api/verification/simulation-5000")
 def simulation_5000_performance():
-    return provider.get_simulation_5000_performance()
+    """Compatibility route: the 5,000-yen simulation is part of the AI duel report."""
+    reader = getattr(provider, "get_simulation_5000_performance", None)
+    if callable(reader):
+        return reader()
+    return provider.get_ai_duel_performance()
 
 
 @app.get("/api/funds/performance")
