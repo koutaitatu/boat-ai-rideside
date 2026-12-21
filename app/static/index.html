@@ -5648,7 +5648,7 @@ function toggleCourseShadowScreenshotMode(){
   }catch(error){console.error('URL handoff bootstrap failed',error);}
 })();
 </script>
-<script src="/static/app-core.js?v=20261222-shot-index-v193"></script><script>
+<script src="/static/app-core.js?v=20261222-shot-index-v194"></script><script>
 (function(){
  let completedKey='';
  let activeKey='';
@@ -8160,7 +8160,7 @@ async function selectAiNightlyModel(model){
     const listData=await listRes.json();if(!listData.available)throw new Error(listData.error||'データベース未接続');
     const raceList=listData.races||[];
     const coverage=listData.coverage||{},missing=coverage.missing_by_model||{};
-    const coverageNote='<div style="padding:10px 11px;margin:0 0 10px;border:1px solid #9bb5cf;border-radius:10px;background:#eef5fc;color:#17324f"><strong><span style="display:inline-block;padding:3px 7px;margin-right:6px;border-radius:5px;background:#173e60;color:#fff">06-06</span>検証データの完全性</strong><div style="margin-top:5px;font-size:13px">対象 '+Number(coverage.total_races||0)+'レース ／ 4モデル共通 '+Number(coverage.four_model_races||0)+'レース ／ 一部モデル不足 '+Number(coverage.partial_races||0)+'レース</div><div style="margin-top:4px;font-size:12px">不足：新AI '+Number(missing.new_ai_v2||0)+'・従来AI '+Number(missing.legacy_ai||0)+'・RIDE SIDE '+Number(missing.rideside||0)+'・KRESTIVA '+Number(missing.krestiva_character||0)+'</div><div style="margin-top:5px;font-size:11px">一部不足レースは正式比較から除外。未保存予想の生成・推測補完は行いません。</div></div>';
+    const coverageNote='<div style="padding:10px 11px;margin:0 0 10px;border:1px solid #9bb5cf;border-radius:10px;background:#eef5fc;color:#17324f"><strong><span style="display:inline-block;padding:3px 7px;margin-right:6px;border-radius:5px;background:#173e60;color:#fff">06-06</span>検証データの完全性</strong><div style="margin-top:5px;font-size:13px">対象 '+Number(coverage.total_races||0)+'レース ／ 4モデル共通 '+Number(coverage.four_model_races||0)+'レース ／ 一部モデル不足 '+Number(coverage.partial_races||0)+'レース</div><div style="margin-top:4px;font-size:12px">不足：新AI '+Number(missing.new_ai_v2||0)+'・従来AI '+Number(missing.legacy_ai||0)+'・RIDE SIDE '+Number(missing.rideside||0)+'・KRESTIVA '+Number(missing.krestiva_character||0)+'</div><div style="margin-top:5px;font-size:11px">一部不足レースは正式比較から除外。旧キー「new_ai」は「new_ai_v2」と別扱いで合算しません。未保存予想の生成・推測補完は行いません。</div></div>';
     if(!raceList.length){boatPanel.innerHTML=coverageNote+'<strong style="font-size:16px">📸 4モデルの艇番比較</strong><p style="margin:8px 0;color:#42546b">この期間に4モデルすべての予想が保存されたレースはありません。未保存モデルを補完せず、比較対象から除外しています。</p>'; }
     else{
      const venueNames={'1':'桐生','2':'戸田','3':'江戸川','4':'平和島','5':'多摩川','6':'浜名湖','7':'蒲郡','8':'常滑','9':'津','10':'三国','11':'びわこ','12':'住之江','13':'尼崎','14':'鳴門','15':'丸亀','16':'児島','17':'宮島','18':'徳山','19':'下関','20':'若松','21':'芦屋','22':'福岡','23':'唐津','24':'大村'};const options=raceList.map((r,i)=>({value:String(i),label:r.race_date.slice(4,6)+'/'+r.race_date.slice(6,8)+'・'+(venueNames[String(Number(r.venue_code))]||('場コード'+r.venue_code))+' '+r.race_no+'R'}));
