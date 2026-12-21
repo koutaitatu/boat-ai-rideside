@@ -6802,7 +6802,13 @@ def model_race_comparison(date: str | None = Query(default=None, pattern=r"^\d{8
         except Exception as exc:
             diagnostic["database_error"] = type(exc).__name__
         print("MODEL_STORAGE_DIAGNOSTIC " + __import__("json").dumps(diagnostic, ensure_ascii=False))
-    return provider.get_model_race_comparison(date,limit)
+    # Emit JSON with non-ASCII characters escaped so Japanese labels remain
+    # intact even when an intermediary incorrectly decodes UTF-8 response bytes.
+    comparison = provider.get_model_race_comparison(date, limit)
+    return Response(
+        content=json.dumps(comparison, ensure_ascii=True, separators=(",", ":")),
+        media_type="application/json; charset=utf-8",
+    )
 
 @app.post("/api/verification/model-race/generate/{race_date}/{venue}/{race_no}")
 async def generate_new_ai_model_race_prediction(race_date: str, venue: str, race_no: int):
