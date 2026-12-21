@@ -1,9 +1,9 @@
 // ==UserScript==
 // @name         KRESTIVA AI - BOATERS Auto Sync
 // @namespace    https://krestiva-ai-staging.onrender.com/
-// @updateURL    https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/staging/krestiva-integrated-ui/userscripts/krestiva-boaters.user.js?v=11011
-// @downloadURL  https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/staging/krestiva-integrated-ui/userscripts/krestiva-boaters.user.js?v=11011
-// @version      1.10.11
+// @updateURL    https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/staging/krestiva-integrated-ui/userscripts/krestiva-boaters.user.js?v=11012
+// @downloadURL  https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/staging/krestiva-integrated-ui/userscripts/krestiva-boaters.user.js?v=11012
+// @version      1.10.12
 // @description  BOATERSのオッズ・連対率・確定着順をKRESTIVA AIへ送信（ブックマークレット不要）
 // @match        https://boaters-boatrace.com/race/*/*/*R*
 // @match        https://www.boaters-boatrace.com/race/*/*/*R*
@@ -94,7 +94,7 @@
     armDeadlineReload();
 
     var oddsScript = document.createElement('script');
-    oddsScript.src = 'https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/staging/krestiva-integrated-ui/app/static/odds-bookmarklet.js?v=58';
+    oddsScript.src = 'https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/staging/krestiva-integrated-ui/app/static/odds-bookmarklet.js?v=59';
     oddsScript.onload = function() { console.info('[KRESTIVA] BOATERS odds auto-sync v58 loaded'); };
     oddsScript.onerror = function() {
       var errorBadge = document.getElementById('krestiva-closing-reload-status');
