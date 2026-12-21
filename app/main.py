@@ -3348,7 +3348,7 @@ def analyze(req: AnalyzeRequest):
     )
     model_date = str(req.race.race_date or "").replace("-", "")
     model_venue = str(req.race.venue).strip().zfill(2)
-    if provider._db_available and re.fullmatch(r"\\d{8}", model_date):
+    if provider._db_available and re.fullmatch(r"\d{8}", model_date):
         try:
             with provider._db_connect() as db:
                 saved_model_rows = db.execute(
@@ -6794,9 +6794,9 @@ def model_race_comparison(date: str | None = Query(default=None, pattern=r"^\d{8
 
 
 @app.get("/api/verification/model-comparison/races")
-def list_four_model_saved_races(date: str | None = Query(default=None, pattern=r"^\\d{8}$"),
-                                date_from: str | None = Query(default=None, pattern=r"^\\d{8}$"),
-                                date_to: str | None = Query(default=None, pattern=r"^\\d{8}$"),
+def list_four_model_saved_races(date: str | None = Query(default=None, pattern=r"^\d{8}$"),
+                                date_from: str | None = Query(default=None, pattern=r"^\d{8}$"),
+                                date_to: str | None = Query(default=None, pattern=r"^\d{8}$"),
                                 limit: int = Query(default=5000, ge=1, le=300000)):
     """List only races with independently saved forecasts from all four models."""
     if date and (date_from or date_to):
