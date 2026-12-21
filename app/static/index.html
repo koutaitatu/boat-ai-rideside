@@ -8052,7 +8052,7 @@ async function selectAiNightlyModel(model){
    if(!boatPanel){boatPanel=document.createElement('div');boatPanel.id='aiNightlyBoatNumberPanel';boatPanel.style.cssText='margin-top:12px;padding:13px;border:1px solid #6686a6;border-radius:13px;background:#f7fbff;color:#14243a';const metricsNode=document.getElementById('aiNightlyModelMetrics');if(metricsNode)metricsNode.insertAdjacentElement('afterend',boatPanel);}
    const laneStyle={1:'background:#fff;color:#111;border:2px solid #64748b',2:'background:#202124;color:#fff;border:2px solid #111',3:'background:#d83b3b;color:#fff;border:2px solid #a51f1f',4:'background:#2474d2;color:#fff;border:2px solid #1555a5',5:'background:#ffe34d;color:#222;border:2px solid #c9a900',6:'background:#239b62;color:#fff;border:2px solid #147344'};
    const laneChip=n=>{const v=Number(n);return v>=1&&v<=6?'<span style="display:inline-flex;align-items:center;justify-content:center;min-width:42px;height:42px;padding:0 6px;border-radius:10px;box-sizing:border-box;font-size:18px;font-weight:1000;'+laneStyle[v]+'">'+v+'<small style="font-size:10px;margin-left:2px">号艇</small></span>':''};
-   const dateValue=document.getElementById('aiAuditDate')?.value||'',endDate=/^\\d{4}-\\d{2}-\\d{2}$/.test(dateValue)?dateValue:new Date().toLocaleDateString('sv-SE');
+   const dateValue=document.getElementById('aiAuditDate')?.value||'',endDate=/^\d{4}-\d{2}-\d{2}$/.test(dateValue)?dateValue:new Date().toLocaleDateString('sv-SE');
    window.currentSameRacePeriod=period;
    let raceUrl='/api/verification/model-comparison/races?limit=300000';
    if(period==='day')raceUrl+='&date='+endDate.replaceAll('-','');
