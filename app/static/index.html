@@ -4966,11 +4966,11 @@ body #krestivaRaceHub{margin-bottom:14px!important}
  <h2 style="margin:0 0 6px;color:#fff">🌙 AI検証センター｜毎晩の比較</h2>
  <p style="margin:0 0 12px;color:#c7d8eb;font-size:13px;line-height:1.65">同じレース・同じ確定結果で比較するための入口です。未保存の予想や参考再計算は正式な事前予想の成績に混ぜません。</p>
  <div id="aiNightlyTabs" role="tablist" aria-label="AIモデル比較" style="display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;margin:10px 0">
-  <button type="button" class="ai-night-tab active" data-model="new" onclick="selectAiNightlyModel('new')" aria-selected="true">新AI</button>
-  <button type="button" class="ai-night-tab" data-model="legacy" onclick="selectAiNightlyModel('legacy')" aria-selected="false">従来AI</button>
-  <button type="button" class="ai-night-tab" data-model="ride" onclick="selectAiNightlyModel('ride')" aria-selected="false">RIDE SIDE</button>
-  <button type="button" class="ai-night-tab" data-model="character" onclick="selectAiNightlyModel('character')" aria-selected="false">KRESTIVA</button>
-  <button type="button" class="ai-night-tab" data-model="compare" onclick="selectAiNightlyModel('compare')" aria-selected="false">4者比較</button>
+  <button type="button" class="ai-night-tab active" data-model="new" onclick="selectAiNightlyModel('new')" aria-label="新AI" title="新AI" aria-selected="true">新AI</button>
+  <button type="button" class="ai-night-tab" data-model="legacy" onclick="selectAiNightlyModel('legacy')" aria-label="従来AI" title="従来AI" aria-selected="false">従来</button>
+  <button type="button" class="ai-night-tab" data-model="ride" onclick="selectAiNightlyModel('ride')" aria-label="RIDE SIDE" title="RIDE SIDE" aria-selected="false">RIDE</button>
+  <button type="button" class="ai-night-tab" data-model="character" onclick="selectAiNightlyModel('character')" aria-label="KRESTIVA AI" title="KRESTIVA AI" aria-selected="false">KREST</button>
+  <button type="button" class="ai-night-tab" data-model="compare" onclick="selectAiNightlyModel('compare')" aria-label="4者比較" title="4者比較" aria-selected="false">4者比較</button>
  </div>
  <div id="aiNightlyModelPanel" style="padding:12px;border:1px solid #456584;border-radius:12px;background:#172f4b;color:#f4f8ff">
   <strong id="aiNightlyModelTitle" style="color:#fff">新AI｜独立予想エンジン</strong>
@@ -5579,7 +5579,7 @@ function toggleCourseShadowScreenshotMode(){
   }catch(error){console.error('URL handoff bootstrap failed',error);}
 })();
 </script>
-<script src="/static/app-core.js?v=20261221-30-50-100-comparison-v168"></script><script>
+<script src="/static/app-core.js?v=20261221-30-50-100-comparison-v169"></script><script>
 (function(){
  let completedKey='';
  let activeKey='';
