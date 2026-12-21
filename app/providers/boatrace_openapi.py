@@ -4420,6 +4420,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 and (str(int(row[0])).zfill(2), int(row[1])) not in existing_boaters_results
             ]
         except (sqlite3.Error, TypeError, ValueError) as exc:
+            logger.exception("BOATERS_RESULT_CANDIDATE_QUERY_FAILED date=%s error_type=%s", target, type(exc).__name__)
             result["errors"].append("candidate_query:" + type(exc).__name__)
             candidates = []
         result["attempted"] = len(candidates)
