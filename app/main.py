@@ -5122,8 +5122,11 @@ async def stop_apify_nightly_odds_worker():
 # Production-safe Apify capture: isolated audit storage only.
 # Does not write race_odds_snapshot, race_odds_snapshot_history, BOATERS odds,
 # bankroll, tickets, or purchase records.
+# Separate opt-in for the isolated T-14 audit worker. Keep the legacy
+# KRESTIVA_ENABLE_APIFY_AUTO flag false so its previous-night live-odds writer
+# remains disabled.
 _PROD_APIFY_ISOLATED_CAPTURE_ENABLED = (
-    os.getenv("KRESTIVA_ENABLE_APIFY_AUTO", "false").strip().lower() in ("1", "true", "yes", "on")
+    os.getenv("KRESTIVA_ENABLE_APIFY_ISOLATED_AUTO", "false").strip().lower() in ("1", "true", "yes", "on")
 )
 _PROD_APIFY_CAPTURE_LEAD_MINUTES = 14
 _PROD_APIFY_CAPTURE_TASK = None
