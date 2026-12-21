@@ -5641,7 +5641,7 @@ function toggleCourseShadowScreenshotMode(){
   }catch(error){console.error('URL handoff bootstrap failed',error);}
 })();
 </script>
-<script src="/static/app-core.js?v=20261222-global-numbering-v184"></script><script>
+<script src="/static/app-core.js?v=20261222-global-numbering-v185"></script><script>
 (function(){
  let completedKey='';
  let activeKey='';
@@ -8621,14 +8621,18 @@ window.auditOfficialKFiles = async function(){
     nodes.forEach(node=>{
      if(node.closest('[data-panel]')!==root)return;
      if(node.matches('h2,h3,h4')){
-      if(node.querySelector(':scope > .kr-guide-heading-number'))return;
+      const currentLabel=(node.textContent||'').trim();
+      if(node.querySelector(':scope > .kr-guide-heading-number')||/^\\d{2}-\\d{2}(?:-\\d{2})?\\b/.test(currentLabel))return;
       headingIndex++;activeHeading=String(headingIndex).padStart(2,'0');
       const badge=document.createElement('span');
       badge.className='kr-guide-heading-number';
       badge.textContent=prefix+'-'+activeHeading;
       badge.setAttribute('aria-hidden','true');
       node.insertBefore(badge,node.firstChild);
-     }else if(node.tagName==='BUTTON'&&!node.querySelector(':scope > .kr-guide-action-number')){
+     }else if(node.tagName==='BUTTON'){
+      const currentLabel=(node.textContent||'').trim();
+      const hasExistingNumber=/^\\d{2}-\\d{2}(?:-\\d{2})?\\b/.test(currentLabel)||node.querySelector('.kr-guide-heading-number,.kr-guide-action-number,[data-existing-number],.tab-number,.step-number');
+      if(node.querySelector(':scope > .kr-guide-action-number')||hasExistingNumber)return;
       const count=(actionCounts[activeHeading]||0)+1;actionCounts[activeHeading]=count;
       const badge=document.createElement('span');
       badge.className='kr-guide-action-number';
