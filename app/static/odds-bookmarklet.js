@@ -1,6 +1,6 @@
 (function(){
   try {
-    var BOOKMARKLET_VERSION="v59";
+    var BOOKMARKLET_VERSION="v60";
     var path=location.pathname;
     var heartbeatSentAt={};
     function sendKrestivaHeartbeat(date,venue,raceNo,sourceType){
@@ -82,10 +82,10 @@
         var activePeriod=periodButtons.find(function(el){
           return el.getAttribute("aria-pressed")==="true"||
             el.getAttribute("aria-selected")==="true"||
-            /(^|\\s)(active|selected)(\\s|$)/i.test(String(el.className||""));
+            /(^|\s)(active|selected)(\s|$)/i.test(String(el.className||""));
         });
-        if(activePeriod)period=(activePeriod.innerText||activePeriod.textContent||"").trim().replace(/\\s+/g," ").slice(0,30);
-        function norm(value){return String(value||"").replace(/[\\s　]/g,"").replace(/[％]/g,"%").replace(/[Ａ-Ｚａ-ｚ０-９]/g,function(ch){return String.fromCharCode(ch.charCodeAt(0)-0xFEE0);});}
+        if(activePeriod)period=(activePeriod.innerText||activePeriod.textContent||"").trim().replace(/\s+/g," ").slice(0,30);
+        function norm(value){return String(value||"").replace(/[\s　]/g,"").replace(/[％]/g,"%").replace(/[Ａ-Ｚａ-ｚ０-９]/g,function(ch){return String.fromCharCode(ch.charCodeAt(0)-0xFEE0);});}
         function metricKey(label){
           var x=norm(label);
           if(/AI.*3連対率|AI3連対率/.test(x))return "ai_top3";
@@ -127,7 +127,7 @@
             Object.keys(keys).forEach(function(key){
               var cell=cells[keys[key]];if(!cell)return;
               var raw=norm(cell.textContent||cell.innerText||"").replace(/,/g,"");
-              var match=raw.match(/(\\d+(?:\\.\\d+)?)%?/);
+              var match=raw.match(/(\d+(?:\.\d+)?)%?/);
               if(match){var value=Number(match[1]);if(Number.isFinite(value)&&value>=0&&value<=100)item[key]=value;}
             });
             if(Object.keys(item).length>1)output.push(item);
@@ -145,7 +145,7 @@
           candidates.forEach(function(el){
             var text=String(el.innerText||el.textContent||"");
             var head=norm(text).match(/^([1-6])(?:号艇)?/);if(!head)return;
-            var vals=(text.match(/\\d+(?:\\.\\d+)?\\s*%/g)||[]).map(function(v){return Number(v.replace(/[^0-9.]/g,""));}).filter(function(v){return Number.isFinite(v)&&v>=0&&v<=100;});
+            var vals=(text.match(/\d+(?:\.\d+)?\s*%/g)||[]).map(function(v){return Number(v.replace(/[^0-9.]/g,""));}).filter(function(v){return Number.isFinite(v)&&v>=0&&v<=100;});
             if(vals.length<2)return;
             var item={boat:Number(head[1])};
             // BOATERSの表列順：AI3連対率、3連対率、1着率、2着率、3着率
@@ -233,7 +233,7 @@
           var numericTokens=raw.match(/\d+(?:\.\d+)?/g)||[];
           if(!numericTokens.length){cellFailure="組合せ"+order[i]+"のオッズ数値がありません / DOM表示="+raw.replace(/\s+/g," ").slice(0,120);return;}
           var value=Number(numericTokens[numericTokens.length-1]);
-          if(!Number.isFinite(value)||value<1){cellFailure="組合せ"+order[i]+"のオッズ不正 / DOM表示="+raw.replace(/\\s+/g," ").slice(0,120);return;}
+          if(!Number.isFinite(value)||value<1){cellFailure="組合せ"+order[i]+"のオッズ不正 / DOM表示="+raw.replace(/\s+/g," ").slice(0,120);return;}
           odds[order[i]]=value;
         });
         if(!cellFailure){
@@ -576,12 +576,12 @@
         }catch(e){
           var elapsed=Math.floor((Date.now()-started)/1000);
           var numericButtons=Array.prototype.filter.call(document.querySelectorAll("button"),function(x){
-            return /^\\d+(?:\\.\\d+)?$/.test((x.textContent||"").replace(/,/g,"").replace(/倍/g,"").trim());
+            return /^\d+(?:\.\d+)?$/.test((x.textContent||"").replace(/,/g,"").replace(/倍/g,"").trim());
           }).length;
           var numericLeaves=Array.prototype.filter.call(document.querySelectorAll("body *"),function(x){
             if(x.children.length)return false;
             var t=(x.textContent||"").replace(/,/g,"").replace(/倍/g,"").trim();
-            return /^\\d+(?:\\.\\d+)?$/.test(t)&&Number(t)>=1;
+            return /^\d+(?:\.\d+)?$/.test(t)&&Number(t)>=1;
           }).length;
           var detail="DOM診断 Chakra="+document.querySelectorAll("div.chakra-stack.css-130bjmo").length+
             " / 数字button="+numericButtons+" / 数字leaf="+numericLeaves+
