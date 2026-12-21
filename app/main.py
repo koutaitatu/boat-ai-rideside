@@ -2290,22 +2290,12 @@ def _get_daily_auto_prediction_counts(race_date: str):
 
 @app.get("/api/auto-prediction/status")
 async def auto_prediction_health(date: str | None = Query(default=None, pattern=r"^\d{8}$")):
-    global _auto_prediction_task
     race_date = date or datetime.now(_AUTO_TZ).strftime("%Y%m%d")
     try:
         datetime.strptime(race_date, "%Y%m%d")
     except ValueError as exc:
         raise HTTPException(status_code=422, detail="日付はYYYYMMDD形式の実在日を指定してください。") from exc
-    # Self-heal the prediction worker when the status endpoint is polled.
-    # This covers startup-hook ordering or an unexpectedly completed task without
-    # creating duplicate workers while one is already active.
-    if _auto_prediction_task is None or _auto_prediction_task.done():
-        previous_done = bool(_auto_prediction_task is not None and _auto_prediction_task.done())
-        logger.warning(
-            "AUTO_PREDICTION_WORKER_RECOVERY_TRIGGERED reason=%s",
-            "task_done" if previous_done else "task_missing"
-        )
-        _auto_prediction_task = asyncio.create_task(_auto_prediction_worker())
+    # This endpoint is read-only. Worker lifecycle is managed by the startup hook.
     status = dict(auto_prediction_status)
     status["worker_task_running"] = bool(_auto_prediction_task is not None and not _auto_prediction_task.done())
     status["worker_task_done"] = bool(_auto_prediction_task is not None and _auto_prediction_task.done())
