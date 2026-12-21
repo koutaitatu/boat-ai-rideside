@@ -7568,6 +7568,148 @@ async def save_fund_record(request: Request):
         raise HTTPException(status_code=503, detail="購入記録をSupabaseへ保存できませんでした。DB接続を確認してください。")
     return {"saved": True, "record_key": f"{race_date}-{venue}-{race_no}", "performance": provider.get_fund_performance()}
 
+
+
+_MODEL_FUND_KEYS = {
+    "new_ai_v2": "新AI v2",
+    "legacy_ai": "従来AI",
+    "rideside": "RIDE SIDE",
+    "krestiva_character": "KRESTIVA AI",
+}
+
+
+def _ensure_model_fund_records_table(db):
+    db.execute("""CREATE TABLE IF NOT EXISTS model_fund_records (
+        record_id TEXT PRIMARY KEY,
+        race_date TEXT NOT NULL,
+        venue_code TEXT NOT NULL,
+        race_no INTEGER NOT NULL,
+        model_key TEXT NOT NULL,
+        record_type TEXT NOT NULL,
+        stake INTEGER NOT NULL,
+        payout INTEGER NOT NULL DEFAULT 0,
+        tickets_json TEXT NOT NULL DEFAULT '[]',
+        note TEXT,
+        created_at TEXT NOT NULL
+    )""")
+    db.execute("""CREATE INDEX IF NOT EXISTS idx_model_fund_records_period
+        ON model_fund_records(race_date, record_type, model_key)""")
+
+
+@app.get("/api/verification/model-funds")
+def model_fund_performance(
+    period: str = Query(default="all", pattern="^(day|7d|30d|all)$"),
+    record_type: str = Query(default="real", alias="recordType", pattern="^(real|test|all)$"),
+    race_date: str | None = Query(default=None, pattern=r"^\d{4}-?\d{2}-?\d{2}$"),
+):
+    """Return model-isolated ROI; real and simulated records are never mixed by default."""
+    if not getattr(provider, "_db_available", False):
+        raise HTTPException(status_code=503, detail="データベースを利用できません。")
+    end_date = (race_date or datetime.now(_AUTO_TZ).strftime("%Y%m%d")).replace("-", "")
+    try:
+        datetime.strptime(end_date, "%Y%m%d")
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail="集計日は実在する日付を指定してください。") from exc
+    start_date = None
+    if period in ("day", "7d", "30d"):
+        end_dt = datetime.strptime(end_date, "%Y%m%d")
+        days = 0 if period == "day" else 6 if period == "7d" else 29
+        start_date = (end_dt - timedelta(days=days)).strftime("%Y%m%d")
+    clauses, params = [], []
+    if start_date:
+        clauses.append("race_date>=?")
+        params.append(start_date)
+    clauses.append("race_date<=?")
+    params.append(end_date)
+    if record_type != "all":
+        clauses.append("record_type=?")
+        params.append(record_type)
+    where = " WHERE " + " AND ".join(clauses)
+    try:
+        with provider._db_connect() as db:
+            _ensure_model_fund_records_table(db)
+            rows = db.execute(
+                "SELECT model_key, COUNT(*), COALESCE(SUM(stake),0), "
+                "COALESCE(SUM(payout),0) FROM model_fund_records" + where +
+                " GROUP BY model_key",
+                tuple(params),
+            ).fetchall()
+        totals = {str(row[0]): {"records": int(row[1] or 0),
+                                "stake": int(row[2] or 0),
+                                "payout": int(row[3] or 0)} for row in rows}
+    except Exception as exc:
+        logger.exception("MODEL_FUND_PERFORMANCE_FAILED")
+        raise HTTPException(status_code=503, detail="モデル別回収率を集計できませんでした。") from exc
+    models = []
+    for key, label in _MODEL_FUND_KEYS.items():
+        item = totals.get(key, {"records": 0, "stake": 0, "payout": 0})
+        stake, payout = item["stake"], item["payout"]
+        models.append({
+            "model_key": key, "label": label, **item,
+            "net": payout - stake,
+            "roi": round(payout / stake * 100, 2) if stake else None,
+        })
+    return {
+        "available": True, "period": period, "recordType": record_type,
+        "date_from": start_date, "date_to": end_date,
+        "models": models,
+        "note": "モデル別に手動記録した購入額・払戻額のみを集計。予想的中率や既存の共通購入記録から推定しません。",
+    }
+
+
+@app.post("/api/verification/model-funds")
+async def create_model_fund_record(request: Request):
+    """Append one explicitly attributed model purchase/settlement record."""
+    if not getattr(provider, "_db_available", False):
+        raise HTTPException(status_code=503, detail="データベースを利用できません。")
+    try:
+        payload = await request.json()
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail="記録JSONを読み取れません。") from exc
+    if not isinstance(payload, dict):
+        raise HTTPException(status_code=422, detail="記録形式が正しくありません。")
+    model_key = str(payload.get("model_key") or "")
+    if model_key not in _MODEL_FUND_KEYS:
+        raise HTTPException(status_code=422, detail="AIモデルを正しく指定してください。")
+    record_type = str(payload.get("recordType") or "test").strip().lower()
+    if record_type not in ("real", "test"):
+        raise HTTPException(status_code=422, detail="記録種別はrealまたはtestを指定してください。")
+    try:
+        race_date = str(payload.get("date") or "").replace("-", "")
+        datetime.strptime(race_date, "%Y%m%d")
+        venue, race_no = int(payload.get("venue")), int(payload.get("race"))
+        stake, payout = int(payload.get("stake")), int(payload.get("payout") or 0)
+    except (TypeError, ValueError) as exc:
+        raise HTTPException(status_code=422, detail="日付・場・レース・購入額・払戻額を確認してください。") from exc
+    if venue not in range(1, 25) or race_no not in range(1, 13):
+        raise HTTPException(status_code=422, detail="競艇場またはレース番号が正しくありません。")
+    if stake <= 0 or payout < 0:
+        raise HTTPException(status_code=422, detail="購入額は1円以上、払戻額は0円以上で指定してください。")
+    tickets = payload.get("tickets") or []
+    if not isinstance(tickets, list) or len(tickets) > 120:
+        raise HTTPException(status_code=422, detail="買い目は120点以内の配列で指定してください。")
+    record_id = secrets.token_hex(16)
+    created_at = datetime.now(_AUTO_TZ).isoformat(timespec="seconds")
+    try:
+        with provider._db_connect() as db:
+            _ensure_model_fund_records_table(db)
+            db.execute(
+                """INSERT INTO model_fund_records
+                   (record_id, race_date, venue_code, race_no, model_key, record_type,
+                    stake, payout, tickets_json, note, created_at)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (record_id, race_date, f"{venue:02d}", race_no, model_key, record_type,
+                 stake, payout, json.dumps(tickets, ensure_ascii=False),
+                 str(payload.get("note") or "")[:500], created_at),
+            )
+    except Exception as exc:
+        logger.exception("MODEL_FUND_RECORD_SAVE_FAILED")
+        raise HTTPException(status_code=503, detail="モデル別購入記録を保存できませんでした。") from exc
+    return {"saved": True, "record_id": record_id, "model_key": model_key,
+            "recordType": record_type, "stake": stake, "payout": payout,
+            "note": "この記録は指定したモデルだけに紐付きます。既存の共通購入記録は変更していません。"}
+
+
 @app.get("/api/web-search")
 async def web_search(q: str = Query(..., min_length=1, max_length=200), count: int = Query(default=8, ge=1, le=10)):
     """Search the public web via Tavily and return a small, safe result payload."""
