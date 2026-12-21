@@ -3887,7 +3887,8 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             with self._db_connect() as db:
                 rows = db.execute(
                     """SELECT p.race_date, p.venue_code, p.race_no,
-                              p.predicted_tickets_json, e.actual_order_json
+                              p.predicted_tickets_json, e.actual_order_json,
+                              CASE WHEN e.race_no IS NOT NULL THEN 1 ELSE 0 END AS is_evaluated
                        FROM race_predictions p
                        LEFT JOIN race_evaluations e
                          ON CAST(e.race_date AS TEXT)=CAST(p.race_date AS TEXT)
@@ -3912,6 +3913,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     "race_date": str(row[0]), "venue_code": str(row[1]).zfill(2),
                     "race_no": int(row[2]), "predicted_tickets": tickets if isinstance(tickets, list) else [],
                     "actual_order": actual if isinstance(actual, list) else [],
+                    "state": "evaluated" if bool(row[5]) else "pending",
                 })
             return {"available": True, "items": items, "count": len(items)}
         except (sqlite3.Error, TypeError, ValueError) as exc:
