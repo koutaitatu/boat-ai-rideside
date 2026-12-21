@@ -6792,6 +6792,53 @@ def model_race_comparison(date: str | None = Query(default=None, pattern=r"^\d{8
         media_type="application/json; charset=utf-8",
     )
 
+
+@app.get("/api/verification/model-comparison/races")
+def list_four_model_saved_races(date: str | None = Query(default=None, pattern=r"^\\d{8}$"),
+                                date_from: str | None = Query(default=None, pattern=r"^\\d{8}$"),
+                                date_to: str | None = Query(default=None, pattern=r"^\\d{8}$"),
+                                limit: int = Query(default=5000, ge=1, le=300000)):
+    """List only races with independently saved forecasts from all four models."""
+    if date and (date_from or date_to):
+        raise HTTPException(status_code=422, detail="dateとdate_from/date_toは同時に指定できません。")
+    if date_from and date_to and date_from > date_to:
+        raise HTTPException(status_code=422, detail="date_fromはdate_to以前の日付にしてください。")
+    if not getattr(provider, "_db_available", False):
+        return {"available": False, "races": [], "count": 0, "error": "database_unavailable"}
+    clauses = []
+    params = []
+    if date:
+        clauses.append("race_date=?")
+        params.append(date)
+    else:
+        if date_from:
+            clauses.append("race_date>=?")
+            params.append(date_from)
+        if date_to:
+            clauses.append("race_date<=?")
+            params.append(date_to)
+    where = ("WHERE " + " AND ".join(clauses)) if clauses else ""
+    sql = (
+        "SELECT race_date, venue_code, race_no, COUNT(DISTINCT model_key) AS model_count "
+        "FROM model_race_predictions " + where +
+        " GROUP BY race_date, venue_code, race_no "
+        "HAVING COUNT(DISTINCT CASE WHEN model_key IN "
+        "('new_ai_v2','legacy_ai','rideside','krestiva_character') THEN model_key END)=4 "
+        "ORDER BY race_date DESC, CAST(venue_code AS INTEGER), race_no LIMIT ?"
+    )
+    try:
+        with provider._db_connect() as db:
+            rows = db.execute(sql, tuple(params + [limit])).fetchall()
+        races = [{
+            "race_date": str(row[0]), "venue_code": str(row[1]),
+            "race_no": int(row[2]), "model_count": int(row[3] or 0)
+        } for row in rows]
+        return {"available": True, "races": races, "count": len(races)}
+    except Exception as exc:
+        logger.exception("FOUR_MODEL_SAVED_RACES_LIST_FAILED")
+        return {"available": False, "races": [], "count": 0, "error": type(exc).__name__}
+
+
 @app.post("/api/verification/model-race/generate/{race_date}/{venue}/{race_no}")
 async def generate_new_ai_model_race_prediction(race_date: str, venue: str, race_no: int):
     """Explicitly generate and independently save the course-history model when evidence is complete."""
