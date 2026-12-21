@@ -5641,7 +5641,7 @@ function toggleCourseShadowScreenshotMode(){
   }catch(error){console.error('URL handoff bootstrap failed',error);}
 })();
 </script>
-<script src="/static/app-core.js?v=20261222-global-numbering-v185"></script><script>
+<script src="/static/app-core.js?v=20261222-global-numbering-v186"></script><script>
 (function(){
  let completedKey='';
  let activeKey='';
@@ -8597,6 +8597,11 @@ window.auditOfficialKFiles = async function(){
 @media(max-width:360px){#krSelectedRaceQuickNav .kr-race-next-steps>button{grid-template-columns:26px minmax(0,1fr)!important;column-gap:6px!important;padding:9px 7px!important;font-size:13px!important}#krSelectedRaceQuickNav .kr-race-next-steps>button .kr-step-number{width:25px!important;height:25px!important}}
 </style>
 
+<style id="krHomeHideRedundantGuideNumbers">
+/* Home already has clear navigation context; keep its headings/actions free of auto-added guide badges. */
+[data-panel="home"] .kr-guide-heading-number,
+[data-panel="home"] .kr-guide-action-number{display:none!important}
+</style>
 <style id="krGlobalGuideNumberStyle">
 .kr-guide-heading-number{display:inline-flex;align-items:center;justify-content:center;min-width:48px;height:23px;padding:0 7px;margin:0 7px 0 0;border:1px solid #39a9d9;border-radius:7px;background:#0d4164;color:#e7f8ff;font-size:11px;font-weight:950;letter-spacing:.2px;vertical-align:middle;white-space:nowrap}
 .kr-guide-action-number{display:inline-flex;align-items:center;justify-content:center;min-width:35px;height:19px;padding:0 5px;margin:0 6px 0 0;border:1px solid #7ca8d4;border-radius:6px;background:#173a5c;color:#fff;font-size:10px;font-weight:950;vertical-align:middle;white-space:nowrap;flex:0 0 auto}
