@@ -226,6 +226,14 @@ async def _boaters_ai_realtime_worker():
         _boaters_ai_realtime_status["running"] = False
 
 
+async def _refresh_boaters_results_if_supported(limit: int = 50, race_date: str | None = None):
+    """Call the optional BOATERS result refresher only when implemented."""
+    refresher = getattr(provider, "refresh_boaters_results", None)
+    if not callable(refresher):
+        return {"fetched": 0, "evaluated": 0, "diagnostics": {"available": False, "reason": "provider_method_unavailable"}, "source": None}
+    return await refresher(limit=limit, race_date=race_date)
+
+
 async def _run_finished_results_import(date):
     try:
         target = date or datetime.now(_AUTO_TZ).strftime("%Y%m%d")
@@ -241,7 +249,7 @@ async def _run_finished_results_import(date):
             "message": "未照合・未取得の確定結果をBOATERSで確認しています。",
             "saved_result_reconciliation": reconciliation
         })
-        result = await provider.refresh_boaters_results(limit=50, race_date=target)
+        result = await _refresh_boaters_results_if_supported(limit=50, race_date=target)
         result["saved_result_reconciliation"] = reconciliation
         provider._finished_results_import_status.update({
             "running": False, "percent": 100, "stage": "完了",
@@ -776,7 +784,7 @@ async def _auto_prediction_worker():
 
             # Poll BOATERS only. Missing, blocked, or unparseable pages remain pending.
             try:
-                result_refresh = await provider.refresh_boaters_results(
+                result_refresh = await _refresh_boaters_results_if_supported(
                     limit=50, race_date=date_key
                 )
                 auto_prediction_status["results_fetched"] = int(result_refresh.get("fetched") or 0)
@@ -792,7 +800,7 @@ async def _auto_prediction_worker():
             # The late-evening pass also uses BOATERS only; it never imports an archive fallback.
             if now.hour == 23 and now.minute >= 50 and _auto_prediction_last_import_date != date_key:
                 try:
-                    final_refresh = await provider.refresh_boaters_results(limit=50, race_date=date_key)
+                    final_refresh = await _refresh_boaters_results_if_supported(limit=50, race_date=date_key)
                     auto_prediction_status["daily_import"] = "BOATERS確認完了"
                     auto_prediction_status["daily_result_fetched"] = int(final_refresh.get("fetched") or 0)
                     _auto_prediction_last_import_date = date_key
@@ -8030,7 +8038,9 @@ async def prediction_audit(
     global _audit_refresh_last_started
     if perf_counter() - _audit_refresh_last_started >= 60:
         _audit_refresh_last_started = perf_counter()
-        background_tasks.add_task(provider.refresh_boaters_results, refresh_limit, race_date)
+        refresher = getattr(provider, "refresh_boaters_results", None)
+        if callable(refresher):
+            background_tasks.add_task(refresher, refresh_limit, race_date)
     status["archive_refresh"] = None
     status["auto_prediction_status"] = dict(auto_prediction_status)
     status["daily_database_counts"] = await asyncio.to_thread(
@@ -8061,7 +8071,7 @@ async def _run_boaters_audit_repair(limit: int, race_date: str | None):
     try:
         # Prefer the maintained daily result JSON feed; fall back to BOATERS HTML.
         # Only a parsed finish order is saved, and unavailable races remain pending.
-        boaters_result = await provider.refresh_boaters_results(min(limit, 200), race_date)
+        boaters_result = await _refresh_boaters_results_if_supported(min(limit, 200), race_date)
         _boaters_audit_repair_status = {
             "running": False, "stage": "finished", "date": race_date,
             "started_at": started_at,
