@@ -7687,6 +7687,11 @@ def simulation_5000_performance():
 def fund_performance():
     return provider.get_fund_performance()
 
+@app.get("/api/funds/allocation-settlements")
+def fund_allocation_settlements(limit: int = Query(default=500, ge=1, le=2000)):
+    """Read-only settlement history for saved virtual allocations; real purchases stay separate."""
+    return provider.get_allocation_settlement_history(limit)
+
 @app.get("/api/funds/records")
 def fund_record_details(limit: int = Query(default=100, ge=1, le=500)):
     """Read-only details for saved purchase records, including ticket-level stakes."""
