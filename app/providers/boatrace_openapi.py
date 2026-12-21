@@ -3649,6 +3649,55 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         except (sqlite3.Error, TypeError, ValueError) as exc:
             return {**result, "enabled": False, "error": f"{type(exc).__name__}: {str(exc)[:160]}"}
 
+    def get_prediction_audit(self, limit: int = 288, race_date: str | None = None):
+        """Return saved legacy AI tickets and known results for the isolated odds audit."""
+        if not self._db_available:
+            return {"available": False, "reason": "database_unavailable", "items": []}
+        try:
+            params = []
+            where = ""
+            if race_date:
+                compact = str(race_date)
+                if not re.fullmatch(r"\\d{8}", compact):
+                    return {"available": False, "reason": "invalid_date", "items": []}
+                dashed = f"{compact[:4]}-{compact[4:6]}-{compact[6:8]}"
+                where = "WHERE CAST(p.race_date AS TEXT) IN (?, ?)"
+                params.extend([compact, dashed])
+            params.append(max(1, min(int(limit), 1000)))
+            with self._db_connect() as db:
+                rows = db.execute(
+                    """SELECT p.race_date, p.venue_code, p.race_no,
+                              p.predicted_tickets_json, e.actual_order_json
+                       FROM race_predictions p
+                       LEFT JOIN race_evaluations e
+                         ON CAST(e.race_date AS TEXT)=CAST(p.race_date AS TEXT)
+                        AND TRIM(CAST(e.venue_code AS TEXT))=TRIM(CAST(p.venue_code AS TEXT))
+                        AND CAST(e.race_no AS INTEGER)=CAST(p.race_no AS INTEGER)
+                       """ + where + """
+                       ORDER BY p.race_date DESC, p.venue_code, p.race_no
+                       LIMIT ?""",
+                    tuple(params),
+                ).fetchall()
+            items = []
+            for row in rows:
+                try:
+                    tickets = json.loads(row[3] or "[]") if isinstance(row[3], (str, bytes, bytearray)) else (row[3] or [])
+                except (TypeError, ValueError, json.JSONDecodeError):
+                    tickets = []
+                try:
+                    actual = json.loads(row[4] or "[]") if isinstance(row[4], (str, bytes, bytearray)) else (row[4] or [])
+                except (TypeError, ValueError, json.JSONDecodeError):
+                    actual = []
+                items.append({
+                    "race_date": str(row[0]), "venue_code": str(row[1]).zfill(2),
+                    "race_no": int(row[2]), "predicted_tickets": tickets if isinstance(tickets, list) else [],
+                    "actual_order": actual if isinstance(actual, list) else [],
+                })
+            return {"available": True, "items": items, "count": len(items)}
+        except (sqlite3.Error, TypeError, ValueError) as exc:
+            logger.warning("PREDICTION_AUDIT_READ_FAILED date=%s error=%s", race_date, type(exc).__name__)
+            return {"available": False, "reason": "read_error", "items": []}
+
     def get_prediction_performance(self, race_date: str | None = None):
         status = self.get_race_result_storage_status()
         status.update({"predictions_saved": 0, "manual_predictions_saved": 0, "auto_predictions_saved": 0,
