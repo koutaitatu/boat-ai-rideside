@@ -5579,7 +5579,7 @@ function toggleCourseShadowScreenshotMode(){
   }catch(error){console.error('URL handoff bootstrap failed',error);}
 })();
 </script>
-<script src="/static/app-core.js?v=20261221-30-50-100-comparison-v169"></script><script>
+<script src="/static/app-core.js?v=20261221-30-50-100-comparison-v170"></script><script>
 (function(){
  let completedKey='';
  let activeKey='';
@@ -8074,7 +8074,7 @@ async function selectAiNightlyModel(model){
   }else{
    const st=(data.models||{})[v[3]]||{},saved=Number(st.saved||0),n=Number(st.evaluated||0),pending=Number(st.pending??Math.max(0,saved-n));
    if(cards.length===4){cards[0].textContent=String(n);cards[1].textContent=st.head_candidate_hit_rate==null?'—':st.head_candidate_hit_rate+'%';cards[2].textContent=st.ticket_hit_rate==null?'—':st.ticket_hit_rate+'%';cards[3].textContent='—';}
-   if(metrics){const excluded=selected==='new'?Number(st.excluded_unverified||0):0;metrics.textContent='検証対象として保存済み '+saved+'件 ／ 結果照合済み '+n+'件 ／ 未照合 '+pending+'件。'+(excluded?' ／ 検証対象外 '+excluded+'件（6艇すべての公式選手別コース履歴が未確認）':'')+'。回収率はモデル別の購入金額・払戻データが紐付いていないため未算出です。';}
+   if(metrics){const excluded=selected==='new'?Number(st.excluded_unverified||0):0;metrics.textContent='検証対象として保存済み '+saved+'件 ／ 結果照合済み '+n+'件 ／ 未照合 '+pending+'件。'+(excluded?' ／ 検証対象外 '+excluded+'件（6艇すべての公式選手別コース履歴が未確認）':'')+'回収率はモデル別の購入金額・払戻データが紐付いていないため未算出です。';}
   }
   const status=document.getElementById('aiNightlyCompareStatus');if(status)status.textContent='独立保存モデルの集計に接続済み。保存件数・結果照合件数を分離し、未照合データは的中率に含めません。';
   const nightly=await fetch('/api/verification/nightly-status',{cache:'no-store'}).then(r=>r.ok?r.json():null).catch(()=>null),state=document.getElementById('aiNightState'),detail=document.getElementById('aiNightScheduleDetail');
