@@ -7710,6 +7710,100 @@ async def create_model_fund_record(request: Request):
             "note": "この記録は指定したモデルだけに紐付きます。既存の共通購入記録は変更していません。"}
 
 
+
+
+@app.post("/api/verification/model-funds/sync")
+def sync_model_fund_simulations(
+    date_from: str | None = Query(default=None, pattern=r"^\d{8}$"),
+    date_to: str | None = Query(default=None, pattern=r"^\d{8}$"),
+    unit_stake: int = Query(default=100, ge=1, le=10000),
+):
+    """Idempotently settle virtual 100-yen-per-ticket model records from saved forecasts and official results."""
+    if not getattr(provider, "_db_available", False):
+        raise HTTPException(status_code=503, detail="データベースを利用できません。")
+    if date_from and date_to and date_from > date_to:
+        raise HTTPException(status_code=422, detail="日付範囲が正しくありません。")
+    clauses = ["p.model_key IN ('new_ai_v2','legacy_ai','rideside','krestiva_character')"]
+    params = []
+    if date_from:
+        clauses.append("p.race_date>=?")
+        params.append(date_from)
+    if date_to:
+        clauses.append("p.race_date<=?")
+        params.append(date_to)
+    try:
+        with provider._db_connect() as db:
+            rows = db.execute(
+                """SELECT p.race_date,p.venue_code,p.race_no,p.model_key,p.tickets_json,
+                          r.result_json,r.source
+                   FROM model_race_predictions p
+                   JOIN race_results r
+                     ON CAST(r.race_date AS TEXT)=CAST(p.race_date AS TEXT)
+                    AND TRIM(CAST(r.venue_code AS TEXT))=TRIM(CAST(p.venue_code AS TEXT))
+                    AND CAST(r.race_no AS INTEGER)=CAST(p.race_no AS INTEGER)
+                   WHERE """ + " AND ".join(clauses) + " ORDER BY p.race_date,p.venue_code,p.race_no,p.model_key",
+                tuple(params),
+            ).fetchall()
+            settled = 0
+            skipped = 0
+            for row in rows:
+                race_date, venue, race_no, model_key, raw_tickets, raw_result, result_source = row
+                try:
+                    tickets = json.loads(raw_tickets or "[]")
+                    result_data = json.loads(raw_result or "{}")
+                    if not isinstance(tickets, list) or not isinstance(result_data, dict):
+                        skipped += 1
+                        continue
+                    clean_tickets = []
+                    for item in tickets:
+                        ticket = str(item.get("ticket") if isinstance(item, dict) else item or "")
+                        ticket = ticket.replace("－", "-").replace("−", "-").replace(" ", "")
+                        if re.fullmatch(r"[1-6]-[1-6]-[1-6]", ticket) and len(set(ticket.split("-"))) == 3:
+                            clean_tickets.append(ticket)
+                    clean_tickets = sorted(set(clean_tickets))
+                    actual = provider._extract_actual_order(result_data)
+                    payout_info = provider._extract_trifecta_payout(result_data)
+                    if not clean_tickets or not actual or len(actual) < 3 or not payout_info:
+                        skipped += 1
+                        continue
+                    winning_ticket = "-".join(str(x) for x in actual[:3])
+                    official_combo = str(payout_info.get("combination") or winning_ticket)
+                    if official_combo != winning_ticket:
+                        # Prefer the official dividend combination only when it agrees with the parsed finish order.
+                        skipped += 1
+                        continue
+                    stake = len(clean_tickets) * unit_stake
+                    payout = int(payout_info["payout_per_100"]) * (unit_stake // 100) if unit_stake % 100 == 0 and winning_ticket in clean_tickets else 0
+                    if unit_stake % 100:
+                        # Official dividends are expressed per 100 yen; scale exactly for non-100-yen units.
+                        payout = int(round(int(payout_info["payout_per_100"]) * unit_stake / 100)) if winning_ticket in clean_tickets else 0
+                    record_id = "auto-" + "-".join([str(race_date), str(venue).zfill(2), str(int(race_no)), str(model_key), str(unit_stake)])
+                    created_at = datetime.now(_AUTO_TZ).isoformat(timespec="seconds")
+                    db.execute(
+                        """INSERT INTO model_fund_records
+                           (record_id,race_date,venue_code,race_no,model_key,record_type,stake,payout,tickets_json,note,created_at)
+                           VALUES (?,?,?,?,?,'test',?,?,?,?,?)
+                           ON CONFLICT(record_id) DO UPDATE SET
+                             stake=excluded.stake,payout=excluded.payout,
+                             tickets_json=excluded.tickets_json,note=excluded.note,
+                             created_at=excluded.created_at""",
+                        (record_id, str(race_date).replace("-", ""), str(venue).zfill(2),
+                         int(race_no), str(model_key), stake, payout,
+                         json.dumps(clean_tickets, ensure_ascii=False),
+                         "自動仮想検証：保存買い目×公式確定3連単。1点あたり" + str(unit_stake) + "円。実購入ではありません。",
+                         created_at),
+                    )
+                    settled += 1
+                except (TypeError, ValueError, KeyError, json.JSONDecodeError):
+                    skipped += 1
+        return {"available": True, "settled_records": settled, "skipped_records": skipped,
+                "unit_stake": unit_stake, "recordType": "test",
+                "note": "保存済みモデル買い目と公式確定結果が揃ったレースだけを仮想精算しました。実購入記録は変更していません。"}
+    except Exception as exc:
+        logger.exception("MODEL_FUND_AUTO_SYNC_FAILED")
+        raise HTTPException(status_code=503, detail="モデル別仮想精算を実行できませんでした。") from exc
+
+
 @app.get("/api/web-search")
 async def web_search(q: str = Query(..., min_length=1, max_length=200), count: int = Query(default=8, ge=1, le=10)):
     """Search the public web via Tavily and return a small, safe result payload."""
