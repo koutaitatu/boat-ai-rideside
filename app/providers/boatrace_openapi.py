@@ -2371,8 +2371,8 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             return False
 
     def get_model_race_comparison(self, race_date=None, limit=500):
-        """Compare independently saved model forecasts with saved official results."""
-        empty = {"available": False, "models": {}, "same_race_count": 0, "evaluated_count": 0}
+        """Compare model forecasts overall and on an identical race sample."""
+        empty = {"available": False, "models": {}, "same_race_count": 0, "evaluated_count": 0, "same_race_comparison": {"sample_count": 0, "models": {}}}
         if not self._db_available:
             return empty
         try:
@@ -2380,15 +2380,14 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             where = ""
             saved_where = ""
             if race_date:
-                if not re.fullmatch(r"\d{8}", str(race_date)):
+                if not re.fullmatch(r"\\d{8}", str(race_date)):
                     return {**empty, "error": "invalid_date"}
                 where = " AND p.race_date=?"
                 saved_where = " AND race_date=?"
                 params.append(str(race_date))
             with self._db_connect() as db:
                 saved_rows = db.execute(
-                    "SELECT model_key, ranking_json FROM model_race_predictions WHERE 1=1"
-                    + saved_where,
+                    "SELECT model_key, ranking_json FROM model_race_predictions WHERE 1=1" + saved_where,
                     tuple(params)
                 ).fetchall()
                 saved_counts = {"new_ai": 0, "new_ai_v2": 0, "legacy_ai": 0, "rideside": 0, "krestiva_character": 0}
@@ -2401,18 +2400,14 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                             saved_ranking = json.loads(saved_ranking_raw or "[]")
                             verified = (
                                 isinstance(saved_ranking, list) and len(saved_ranking) == 6
-                                and all(
-                                    isinstance(item, dict)
+                                and all(isinstance(item, dict)
                                     and isinstance(item.get("experimental_course_evidence"), dict)
                                     and item["experimental_course_evidence"].get("source") in ("independent_new_ai_features", "boatrace_official_racer_course_page")
                                     and item["experimental_course_evidence"].get("verified_identity") is True
                                     and item["experimental_course_evidence"].get("racer_number")
                                     and item["experimental_course_evidence"].get("entry_course") in range(1, 7)
-                                    and all(item["experimental_course_evidence"].get(field) is not None for field in (
-                                        "entry_course_top3_rate", "entry_course_average_st", "entry_course_start_order"
-                                    ))
-                                    for item in saved_ranking
-                                )
+                                    and all(item["experimental_course_evidence"].get(field) is not None for field in ("entry_course_top3_rate", "entry_course_average_st", "entry_course_start_order"))
+                                    for item in saved_ranking)
                             )
                         except (TypeError, ValueError, json.JSONDecodeError):
                             verified = False
@@ -2427,16 +2422,16 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     JOIN race_results r ON r.race_date=p.race_date
                       AND r.venue_code=p.venue_code AND r.race_no=p.race_no
                     WHERE 1=1""" + where + " ORDER BY p.race_date DESC LIMIT ?",
-                    tuple(params+[max(1,min(int(limit),2000))])).fetchall()
-                by_model = {k: {"saved":saved_counts.get(k,0),"evaluated":0,"pending":saved_counts.get(k,0),
-                                "head_hits":0,"candidate_hits":0,"ticket_hits":0,
-                                "payout":None,"stake":None,"roi":None}
-                            for k in ("new_ai_v2","legacy_ai","rideside","krestiva_character")}
+                    tuple(params + [max(1, min(int(limit), 2000))])).fetchall()
+                model_keys = ("new_ai_v2", "legacy_ai", "rideside", "krestiva_character")
+                by_model = {k: {"saved": saved_counts.get(k, 0), "evaluated": 0, "pending": saved_counts.get(k, 0),
+                                "head_hits": 0, "candidate_hits": 0, "ticket_hits": 0,
+                                "payout": None, "stake": None, "roi": None} for k in model_keys}
                 by_model["new_ai_v2"]["excluded_unverified"] = 0
                 by_model["new_ai_v2"]["exclusion_reason"] = "独立スコア版の予想のみを集計します。"
                 races = {}
                 for row in rows:
-                    date,venue,rno,key,heads_raw,ranking_raw,tickets_raw,odds,result_raw,saved_at = row
+                    date, venue, rno, key, heads_raw, ranking_raw, tickets_raw, odds, result_raw, saved_at = row
                     if key not in by_model:
                         continue
                     if key == "new_ai_v2":
@@ -2447,44 +2442,61 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                             verified = False
                         if not verified:
                             continue
-                    stat=by_model[key]
-                    stat["evaluated"]+=1
+                    stat = by_model[key]
                     try:
-                        heads=json.loads(heads_raw or "[]")
-                        tickets=json.loads(tickets_raw or "[]")
-                        result=json.loads(result_raw or "{}")
-                        order=result.get("finish_order") or result.get("actual_order") or result.get("order") or []
-                        if not order and isinstance(result.get("racers"),dict):
-                            order=sorted([(int(v.get("place_number") or 99),int(k)) for k,v in result["racers"].items()],key=lambda x:x[0])
-                            order=[x[1] for x in order]
-                        if order and isinstance(order[0],list):
-                            order=[x[0] for x in order]
-                        order=[int(x) for x in order if str(x).isdigit()]
-                        # Count only a fully confirmed six-boat finish order.
-                        # Partial result payloads must not inflate model accuracy.
+                        heads = json.loads(heads_raw or "[]")
+                        tickets = json.loads(tickets_raw or "[]")
+                        result = json.loads(result_raw or "{}")
+                        order = result.get("finish_order") or result.get("actual_order") or result.get("order") or []
+                        if not order and isinstance(result.get("racers"), dict):
+                            order = sorted([(int(v.get("place_number") or 99), int(k)) for k, v in result["racers"].items()], key=lambda x: x[0])
+                            order = [x[1] for x in order]
+                        if order and isinstance(order[0], list):
+                            order = [x[0] for x in order]
+                        order = [int(x) for x in order if str(x).isdigit()]
                         if len(order) != 6 or set(order) != set(range(1, 7)):
-                            stat["evaluated"]-=1
                             continue
-                        stat["head_hits"]+=int(bool(heads) and int(order[0])==int(heads[0]))
-                        stat["candidate_hits"]+=int(int(order[0]) in [int(x) for x in heads])
-                        winning="-".join(map(str,order[:3]))
-                        stat["ticket_hits"]+=int(winning in set(tickets))
-                        races.setdefault((date,venue,rno),set()).add(key)
+                        head_hit = int(bool(heads) and int(order[0]) == int(heads[0]))
+                        candidate_hit = int(int(order[0]) in [int(x) for x in heads])
+                        winning = "-".join(map(str, order[:3]))
+                        ticket_hit = int(winning in set(str(x) for x in tickets))
+                        stat["evaluated"] += 1
+                        stat["head_hits"] += head_hit
+                        stat["candidate_hits"] += candidate_hit
+                        stat["ticket_hits"] += ticket_hit
+                        race_key = (date, venue, rno)
+                        races.setdefault(race_key, {})[key] = {"head_hit": head_hit, "candidate_hit": candidate_hit, "ticket_hit": ticket_hit}
                     except Exception:
-                        stat["evaluated"]-=1
+                        continue
                 for stat in by_model.values():
-                    n=stat["evaluated"]
-                    stat["pending"]=max(0,stat["saved"]-n)
-                    stat["head_hit_rate"]=round(stat["head_hits"]/n*100,1) if n else None
-                    stat["head_candidate_hit_rate"]=round(stat["candidate_hits"]/n*100,1) if n else None
-                    stat["ticket_hit_rate"]=round(stat["ticket_hits"]/n*100,1) if n else None
-                same=sum(1 for models in races.values() if {"new_ai_v2","legacy_ai","rideside","krestiva_character"}.issubset(models))
-                return {"available":True,"models":by_model,"same_race_count":same,
-                        "evaluated_count":len(races),"date":race_date,
-                        "note":"保存済み件数と結果照合済み件数を分離。的中率は有効な確定結果だけを分母にし、購入金額・払戻が紐付かない回収率は算出しません。"}
+                    n = stat["evaluated"]
+                    stat["pending"] = max(0, stat["saved"] - n)
+                    stat["head_hit_rate"] = round(stat["head_hits"] / n * 100, 1) if n else None
+                    stat["head_candidate_hit_rate"] = round(stat["candidate_hits"] / n * 100, 1) if n else None
+                    stat["ticket_hit_rate"] = round(stat["ticket_hits"] / n * 100, 1) if n else None
+                common_races = [metrics for metrics in races.values() if all(k in metrics for k in model_keys)]
+                same_race_models = {}
+                sample_count = len(common_races)
+                for key in model_keys:
+                    head_hits = sum(r[key]["head_hit"] for r in common_races)
+                    candidate_hits = sum(r[key]["candidate_hit"] for r in common_races)
+                    ticket_hits = sum(r[key]["ticket_hit"] for r in common_races)
+                    same_race_models[key] = {
+                        "evaluated": sample_count,
+                        "head_hits": head_hits,
+                        "candidate_hits": candidate_hits,
+                        "ticket_hits": ticket_hits,
+                        "head_hit_rate": round(head_hits / sample_count * 100, 1) if sample_count else None,
+                        "head_candidate_hit_rate": round(candidate_hits / sample_count * 100, 1) if sample_count else None,
+                        "ticket_hit_rate": round(ticket_hits / sample_count * 100, 1) if sample_count else None,
+                    }
+                return {"available": True, "models": by_model, "same_race_count": sample_count,
+                        "same_race_comparison": {"sample_count": sample_count, "models": same_race_models},
+                        "evaluated_count": len(races), "date": race_date,
+                        "note": "通常集計は各モデルの有効な確定結果を分母にします。同一レース比較は4モデルすべての予想と確定結果が揃った同じレースだけを分母にします。購入金額・払戻が紐付かない回収率は算出しません。"}
         except Exception as exc:
             logger.exception("MODEL_RACE_COMPARISON_FAILED")
-            return {**empty,"error":type(exc).__name__}
+            return {**empty, "error": type(exc).__name__}
 
     def save_race_prediction(self, race, ranking, scenarios, heads=None, combined_odds=None, stake_tier=None, feature_evidence=None, prediction_source="manual"):
         if not self._db_available:
