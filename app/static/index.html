@@ -5579,7 +5579,7 @@ function toggleCourseShadowScreenshotMode(){
   }catch(error){console.error('URL handoff bootstrap failed',error);}
 })();
 </script>
-<script src="/static/app-core.js?v=20261221-30-50-100-comparison-v165"></script><script>
+<script src="/static/app-core.js?v=20261221-30-50-100-comparison-v166"></script><script>
 (function(){
  let completedKey='';
  let activeKey='';
@@ -8076,6 +8076,7 @@ if(document.readyState==='loading'){
   selectAiNightlyModel('new');
  },{once:true});
 }else{
+ const tabs=document.getElementById('aiNightlyTabs');if(tabs)tabs.scrollLeft=0;
  const dateInput=document.getElementById('aiAuditDate');
  if(dateInput)dateInput.addEventListener('change',()=>selectAiNightlyModel(document.querySelector('#aiNightlyTabs .active')?.dataset.model||'new'));
  selectAiNightlyModel('new');
