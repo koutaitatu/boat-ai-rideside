@@ -8615,7 +8615,7 @@ window.auditOfficialKFiles = async function(){
  function labelPanels(){
   panels.forEach(([name,prefix])=>{
    const roots=[...document.querySelectorAll('[data-panel="'+name+'"]')];
-   let headingIndex=0,activeHeading='00';
+   let headingIndex=0,activeHeading='00';const actionCounts={};
    roots.forEach(root=>{
     const nodes=[...root.querySelectorAll('h2,h3,h4,button')];
     nodes.forEach(node=>{
@@ -8629,8 +8629,7 @@ window.auditOfficialKFiles = async function(){
       badge.setAttribute('aria-hidden','true');
       node.insertBefore(badge,node.firstChild);
      }else if(node.tagName==='BUTTON'&&!node.querySelector(':scope > .kr-guide-action-number')){
-      const count=Number(node.dataset.krGuideActionCount||0)+1;
-      node.dataset.krGuideActionCount=String(count);
+      const count=(actionCounts[activeHeading]||0)+1;actionCounts[activeHeading]=count;
       const badge=document.createElement('span');
       badge.className='kr-guide-action-number';
       badge.textContent=prefix+'-'+activeHeading+'-'+String(count).padStart(2,'0');
