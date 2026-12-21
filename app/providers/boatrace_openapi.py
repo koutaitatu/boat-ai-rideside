@@ -3780,6 +3780,43 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     JOIN race_evaluations e
                       ON e.race_date=p.race_date AND e.venue_code=p.venue_code AND e.race_no=p.race_no
                 """ + date_filter_p, date_params).fetchall()
+                result_rows = db.execute(
+                    "SELECT result_json FROM race_results" + (" WHERE race_date=?" if race_date is not None else ""),
+                    date_params,
+                ).fetchall()
+            trifecta_confirmed = 0
+            manbune_races = 0
+            for (result_raw,) in result_rows:
+                try:
+                    result_data = json.loads(result_raw or "{}") if isinstance(result_raw, (str, bytes, bytearray)) else (result_raw or {})
+                    payouts = result_data.get("payouts") if isinstance(result_data, dict) else {}
+                    trifecta_items = payouts.get("trifecta") if isinstance(payouts, dict) else []
+                    if not isinstance(trifecta_items, list):
+                        continue
+                    race_payouts = []
+                    for item in trifecta_items:
+                        if not isinstance(item, dict) or not item.get("combination"):
+                            continue
+                        amount = item.get("payout", item.get("amount"))
+                        try:
+                            amount = int(float(amount))
+                        except (TypeError, ValueError):
+                            continue
+                        if amount > 0:
+                            race_payouts.append(amount)
+                    if not race_payouts:
+                        continue
+                    trifecta_confirmed += 1
+                    if max(race_payouts) >= 10000:
+                        manbune_races += 1
+                except (TypeError, ValueError, json.JSONDecodeError):
+                    continue
+            status.update({
+                "trifecta_confirmed_races": trifecta_confirmed,
+                "manbune_races": manbune_races,
+                "manbune_rate": round(manbune_races / trifecta_confirmed * 100, 2) if trifecta_confirmed else None,
+                "manbune_definition": "3連単払戻10,000円以上。確定した3連単結果のみを対象。",
+            })
             head_totals = {boat: {"selected": 0, "wins": 0} for boat in range(1, 7)}
             for heads_json, actual_json in head_rows:
                 try:
