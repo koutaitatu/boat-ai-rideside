@@ -7290,7 +7290,7 @@ body:has(.main-tab[data-tab="race"].active) .main-tabs{position:sticky!important
  function syncNav(name){document.querySelectorAll("[data-krx-tab]").forEach(b=>b.classList.toggle("active",b.dataset.krxTab===name));}
  const nativeSwitch=window.switchMainTab;
  if(typeof nativeSwitch==="function"&&!nativeSwitch.__krxWrapped){
-  const wrapped=function(name){const out=nativeSwitch.apply(this,arguments);syncNav(name);if(name==="home")renderSavedAi();if(name==="ai")renderIndependentModelTickets();return out;};
+  const wrapped=function(name){const out=nativeSwitch.apply(this,arguments);syncNav(name);if(name==="home")renderSavedAi();if(name==="ai")renderIndependentModelTickets();if(name==="funds"&&typeof loadAllocationSettlementHistory==="function")loadAllocationSettlementHistory();return out;};
   wrapped.__krxWrapped=true;window.switchMainTab=wrapped;
  }
  window.addEventListener("pageshow",()=>{if(!day)init();});
