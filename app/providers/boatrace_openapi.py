@@ -4397,7 +4397,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         try:
             with self._db_connect() as db:
                 saved = db.execute(
-                    "SELECT venue_code, race_no FROM race_results WHERE race_date=? AND source LIKE 'BOATERS%'",
+                    "SELECT venue_code, race_no FROM race_results WHERE race_date=? AND source LIKE 'BOATERS%%'",
                     (target,),
                 ).fetchall()
                 pending = db.execute(
