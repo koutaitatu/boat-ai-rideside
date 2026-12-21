@@ -519,8 +519,15 @@ async def _auto_prediction_worker():
                     # prediction can be created after the deadline.
                     if str((venue_info or {}).get("status")) == "終了":
                         auto_prediction_status["closed_venues_included"] += 1
+                    logger.warning("AUTO_PREDICTION_VENUE_RACES_BEGIN date=%s venue=%s", date_key, venue_no)
+                    venue_races_started = time.monotonic()
                     race_list = await provider.get_venue_races(str(venue_no), date_key)
+                    races_for_venue = race_list.get("races") or []
                     auto_prediction_status["venues_checked"] += 1
+                    logger.warning(
+                        "AUTO_PREDICTION_VENUE_RACES_DONE date=%s venue=%s races=%s elapsed_seconds=%.1f",
+                        date_key, venue_no, len(races_for_venue), time.monotonic() - venue_races_started
+                    )
                     venue_progress = {
                         "venue": venue_no,
                         "name": str((venue_info or {}).get("name") or (venue_info or {}).get("venue_name") or f"場{venue_no}"),
@@ -528,7 +535,7 @@ async def _auto_prediction_worker():
                         "waiting_preview": 0, "result_skipped": 0, "past_deadline": 0,
                         "unknown_schedule": 0,
                     }
-                    for race_item in race_list.get("races") or []:
+                    for race_item in races_for_venue:
                         venue_progress["races"] += 1
                         auto_prediction_status["race_items_seen"] += 1
                         race_no = int(race_item.get("race_no") or 0)
@@ -617,7 +624,14 @@ async def _auto_prediction_worker():
                         else:
                             existing_model_keys = set()
                         try:
+                            logger.warning("AUTO_PREDICTION_BUNDLE_BEGIN date=%s venue=%s race=%s", date_key, venue_no, race_no)
+                            bundle_started = time.monotonic()
                             bundle = await provider.get_race_bundle(str(venue_no), race_no, race_date=date_key)
+                            logger.warning(
+                                "AUTO_PREDICTION_BUNDLE_DONE date=%s venue=%s race=%s elapsed_seconds=%.1f preview=%s",
+                                date_key, venue_no, race_no, time.monotonic() - bundle_started,
+                                bool((bundle.get("preview") or {}).get("available")) if isinstance(bundle, dict) else False
+                            )
                             raw_race = bundle.get("race") if isinstance(bundle, dict) else None
                             if not isinstance(raw_race, dict):
                                 auto_prediction_status["waiting_preview"] += 1
@@ -778,6 +792,7 @@ async def _auto_prediction_worker():
                             )
                     auto_prediction_status["venue_progress"].append(venue_progress)
                 except Exception as exc:
+                    logger.exception("AUTO_PREDICTION_VENUE_FAILED date=%s venue=%s", date_key, venue_code)
                     auto_prediction_status["errors"].append(
                         f"場{venue_code}：{type(exc).__name__}: {str(exc)[:140]}"
                     )
@@ -837,11 +852,13 @@ async def _auto_prediction_worker():
             auto_prediction_status["last_completed_venue_progress"] = completed_progress
             auto_prediction_status["last_completed_venues_checked"] = int(auto_prediction_status.get("venues_checked") or 0)
             auto_prediction_status["last_completed_scan_at"] = auto_prediction_status.get("last_scan_at")
-        logger.info(
-            "AUTO_PREDICTION_SCAN_FINISHED date=%s venues=%s/%s saved=%s already_saved=%s results_fetched=%s errors=%s",
+        logger.warning(
+            "AUTO_PREDICTION_SCAN_FINISHED date=%s venues=%s/%s races_seen=%s races_checked=%s saved=%s waiting_preview=%s already_saved=%s results_fetched=%s errors=%s",
             date_key, auto_prediction_status.get("venues_checked"), auto_prediction_status.get("venues_total"),
-            auto_prediction_status.get("predictions_saved"), auto_prediction_status.get("already_saved"),
-            auto_prediction_status.get("results_fetched"), len(auto_prediction_status.get("errors") or []),
+            auto_prediction_status.get("race_items_seen"), auto_prediction_status.get("races_checked"),
+            auto_prediction_status.get("predictions_saved"), auto_prediction_status.get("waiting_preview"),
+            auto_prediction_status.get("already_saved"), auto_prediction_status.get("results_fetched"),
+            len(auto_prediction_status.get("errors") or []),
         )
         await asyncio.sleep(180)
 
