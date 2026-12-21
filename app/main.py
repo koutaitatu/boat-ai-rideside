@@ -6862,12 +6862,19 @@ def scenario_evaluation_pending(date: str | None = Query(default=None, pattern=r
             datetime.strptime(date, "%Y%m%d")
         except ValueError as exc:
             raise HTTPException(status_code=422, detail="日付はYYYYMMDD形式で指定してください。") from exc
-    return provider.get_pending_scenario_races(date, 100)
+    history = provider.get_scenario_history(date, 100)
+    races = history.get("races", []) if isinstance(history, dict) else []
+    pending = [
+        race for race in races
+        if any(scenario.get("actual_order") is None for scenario in race.get("scenarios", []))
+    ]
+    return {**history, "races": pending, "pending_races": len(pending)}
 
 
 @app.post("/api/scenario-evaluation/reconcile-pending")
 def scenario_evaluation_reconcile_pending():
-    return provider.reconcile_pending_scenario_races(100)
+    target = datetime.now(ZoneInfo("Asia/Tokyo")).strftime("%Y%m%d")
+    return provider.reconcile_saved_evaluations(target, 1000)
 
 
 @app.get("/api/scenario-evaluation/history")
