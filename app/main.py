@@ -7624,6 +7624,9 @@ def model_fund_performance(
     if record_type != "all":
         clauses.append("record_type=?")
         params.append(record_type)
+    # Keep explicitly labelled setup/test entries in storage, but exclude them from model-performance rankings.
+    clauses.append("COALESCE(note, '') NOT LIKE ?")
+    params.append("%動作確認用%")
     where = " WHERE " + " AND ".join(clauses)
     try:
         with provider._db_connect() as db:
@@ -7653,7 +7656,7 @@ def model_fund_performance(
         "available": True, "period": period, "recordType": record_type,
         "date_from": start_date, "date_to": end_date,
         "models": models,
-        "note": "モデル別に手動記録した購入額・払戻額のみを集計。予想的中率や既存の共通購入記録から推定しません。",
+        "note": "動作確認用と明記されたテスト記録は保存したままランキング集計から除外。その他の仮想記録のみをモデル別に集計します。",
     }
 
 
