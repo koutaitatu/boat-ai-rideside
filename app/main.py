@@ -6989,7 +6989,7 @@ async def generate_new_ai_model_race_prediction(race_date: str, venue: str, race
             None, "manual_legacy_base_ranker", preserve_existing=True
         )
         saved = await asyncio.to_thread(provider.save_model_race_prediction, race_date, str(int(venue)), race_no, "new_ai_v2", new_heads, new_ranking, candidate_tickets(new_heads), None, "manual_independent_new_ai_v2", preserve_existing=True)
-        character_saved = await asyncio.to_thread(provider.save_model_race_prediction, race_date, str(int(venue)), race_no, "krestiva_character", character_heads, character_ranking, candidate_tickets(character_heads), None, "manual_krestiva_character_v1", preserve_existing=True)
+        character_saved = await asyncio.to_thread(provider.save_model_race_prediction, race_date, str(int(venue)), race_no, "krestiva_character", character_heads, character_ranking, krestiva_character_tickets(character_ranking), None, "manual_krestiva_character_v2", preserve_existing=True)
         rideside_saved = await asyncio.to_thread(
             provider.save_model_race_prediction, race_date, str(int(venue)), race_no,
             "rideside", rideside_heads, rideside_ranking, independent_rideside_tickets(rideside_ranking),
