@@ -7702,8 +7702,7 @@ def model_prediction_independence_audit(
             (str(row[0]), str(row[1]).zfill(2), int(row[2]))
             for row in rows
             if str(row[3]) == "krestiva_character"
-            and ("krestiva_character_v2" in str(row[6] or "")
-                 or "krestiva_character_v2" in str(row[6] or ""))
+            and ("character_v2" in str(row[6] or ""))
         }
         rows = [
             row for row in rows
