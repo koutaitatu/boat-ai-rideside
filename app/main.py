@@ -6779,7 +6779,13 @@ def model_storage_status(date: str | None = Query(default=None, pattern=r"^\d{8}
 
 @app.get("/api/verification/model-comparison")
 def model_race_comparison(date: str | None = Query(default=None, pattern=r"^\d{8}$"),
+                          date_from: str | None = Query(default=None, pattern=r"^\d{8}$"),
+                          date_to: str | None = Query(default=None, pattern=r"^\d{8}$"),
                           limit: int = Query(default=500, ge=1, le=2000)):
+    if date and (date_from or date_to):
+        raise HTTPException(status_code=422, detail="dateとdate_from/date_toは同時に指定できません。")
+    if date_from and date_to and date_from > date_to:
+        raise HTTPException(status_code=422, detail="date_fromはdate_to以前の日付にしてください。")
     # Read-only storage diagnostic: inspect the exact DB used by this staging app.
     if date:
         diagnostic = {"date": date, "backend": getattr(provider, "_db_backend", "unknown"),
@@ -6804,7 +6810,7 @@ def model_race_comparison(date: str | None = Query(default=None, pattern=r"^\d{8
         print("MODEL_STORAGE_DIAGNOSTIC " + __import__("json").dumps(diagnostic, ensure_ascii=False))
     # Emit JSON with non-ASCII characters escaped so Japanese labels remain
     # intact even when an intermediary incorrectly decodes UTF-8 response bytes.
-    comparison = provider.get_model_race_comparison(date, limit)
+    comparison = provider.get_model_race_comparison(date, limit, date_from, date_to)
     return Response(
         content=json.dumps(comparison, ensure_ascii=True, separators=(",", ":")),
         media_type="application/json; charset=utf-8",
