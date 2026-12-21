@@ -3939,6 +3939,100 @@ async def receive_boaters_result(race_date: str, venue: str, race_no: int):
     }
 
 
+@app.post("/api/result/boaters-safari-import")
+async def import_boaters_safari_finish_order(request: Request):
+    """Accept a finish order captured from the exact BOATERS result page in Safari."""
+    raw_body = await request.body()
+    if len(raw_body) > 8000:
+        raise HTTPException(status_code=413, detail="結果データが大きすぎます。")
+    try:
+        payload = json.loads(raw_body.decode("utf-8"))
+        race_date = str(payload.get("date") or "").replace("-", "")
+        venue = int(payload.get("venue"))
+        race_no = int(payload.get("race_no"))
+        finish_raw = payload.get("finish_order")
+        source_url = str(payload.get("source_url") or "")
+    except (UnicodeDecodeError, json.JSONDecodeError, TypeError, ValueError, AttributeError) as exc:
+        raise HTTPException(status_code=400, detail="結果データの形式が正しくありません。") from exc
+
+    if not re.fullmatch(r"\\d{8}", race_date):
+        raise HTTPException(status_code=422, detail="日付はYYYYMMDD形式で指定してください。")
+    try:
+        datetime.strptime(race_date, "%Y%m%d")
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail="日付が正しくありません。") from exc
+    if venue not in range(1, 25) or race_no not in range(1, 13):
+        raise HTTPException(status_code=422, detail="競艇場またはレース番号が正しくありません。")
+
+    expected_slug = BOATERS_SLUGS.get(venue)
+    expected_path = f"/race/{expected_slug}/{race_date[:4]}-{race_date[4:6]}-{race_date[6:]}/{race_no}R/race-result"
+    if not source_url.startswith("https://boaters-boatrace.com/") or source_url.split("?", 1)[0].split("#", 1)[0].replace("https://boaters-boatrace.com", "") != expected_path:
+        raise HTTPException(status_code=422, detail="BOATERSの対象レース結果URLと一致しません。")
+
+    if not isinstance(finish_raw, list):
+        raise HTTPException(status_code=422, detail="確定着順がありません。")
+    try:
+        finish_order = [int(x) for x in finish_raw]
+    except (TypeError, ValueError) as exc:
+        raise HTTPException(status_code=422, detail="着順データが正しくありません。") from exc
+    if len(finish_order) not in (3, 6) or any(x not in range(1, 7) for x in finish_order) or len(set(finish_order)) != len(finish_order):
+        raise HTTPException(status_code=422, detail="着順は重複のない3艇または6艇で指定してください。")
+
+    payout = payload.get("payout")
+    popularity = payload.get("popularity")
+    trifecta = []
+    if payout not in (None, "") and popularity not in (None, ""):
+        try:
+            payout_value, popularity_value = int(payout), int(popularity)
+        except (TypeError, ValueError) as exc:
+            raise HTTPException(status_code=422, detail="払戻金または人気順位が正しくありません。") from exc
+        if payout_value > 0 and 1 <= popularity_value <= 120:
+            trifecta.append({
+                "combination": "-".join(str(x) for x in finish_order[:3]),
+                "payout": payout_value,
+                "popularity": popularity_value,
+            })
+
+    received_at = datetime.now(_AUTO_TZ).isoformat(timespec="seconds")
+    saved = {
+        "date": race_date, "stadium_number": venue, "number": race_no,
+        "finish_order": finish_order,
+        "racers": {str(lane): {"entry_number": lane, "place_number": rank}
+                   for rank, lane in enumerate(finish_order, start=1)},
+        "payouts": {"trifecta": trifecta},
+        "source": "BOATERS Safari result import",
+        "source_url": source_url, "received_at": received_at,
+    }
+    result_saved = bool(provider._save_race_result(race_date, str(venue), race_no, saved))
+    if not result_saved:
+        raise HTTPException(status_code=503, detail="結果をSupabaseへ保存できませんでした。")
+
+    key = (race_date, venue, race_no)
+    provider._result_popularity_cache[key] = saved
+    try:
+        with provider._db_connect() as db:
+            db.execute("""
+                INSERT INTO race_popularity_cache
+                (race_date,venue_code,race_no,payload_json,source,collected_at)
+                VALUES (?,?,?,?,?,?)
+                ON CONFLICT(race_date,venue_code,race_no) DO UPDATE SET
+                payload_json=excluded.payload_json,source=excluded.source,
+                collected_at=excluded.collected_at
+            """, (race_date, str(venue), race_no, json.dumps(saved, ensure_ascii=False),
+                  "BOATERS Safari", received_at))
+    except Exception:
+        logger.exception("BOATERS_SAFARI_FINISH_ORDER_CACHE_SAVE_FAILED")
+
+    return {
+        "accepted": True, "saved": True, "result_saved": result_saved,
+        "date": race_date, "venue": venue, "race_no": race_no,
+        "finish_order": finish_order,
+        "payout_saved": bool(trifecta),
+        "evaluated": True,
+        "message": "確定着順を保存しました。" if trifecta else "確定着順を保存しました。払戻は未取得のため別途未確定です。",
+    }
+
+
 @app.get("/api/result/import-gamagori-20261211", response_class=HTMLResponse)
 async def import_gamagori_20261211_result():
     """One-time, narrowly scoped recovery page for the known completed Gamagori 12R result."""
