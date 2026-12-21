@@ -354,13 +354,16 @@ def _parse_race_deadline(value, today):
 
 
 def _backfill_virtual_allocation_from_saved_prediction(race_date, venue_no, race_no):
-    """Create virtual allocation only from contemporaneous saved pre-race evidence."""
+    """Create a virtual allocation from KRESTIVA's own saved prediction only.
+
+    BOATERS AI snapshots and live odds are optional external evidence; neither is
+    required to preserve an independently generated KRESTIVA prediction.
+    Missing odds remain null and are never inferred.
+    """
     if not getattr(provider, "_db_available", False):
         return "database_unavailable"
     get_memo = getattr(provider, "get_fund_memo", None)
     save_memo = getattr(provider, "save_fund_memo", None)
-    # This provider version does not expose fund-memo read/write methods.
-    # Skip this optional backfill instead of crashing the startup sweep.
     if not callable(get_memo) or not callable(save_memo):
         return "fund_memo_api_unavailable"
     if get_memo(race_date, venue_no, race_no):
@@ -368,66 +371,53 @@ def _backfill_virtual_allocation_from_saved_prediction(race_date, venue_no, race
     try:
         with provider._db_connect() as db:
             row = db.execute(
-                """SELECT ranking_json, heads_json, feature_evidence_json, saved_at, prediction_source
+                """SELECT ranking_json, heads_json, saved_at, prediction_source
                    FROM race_predictions WHERE race_date=? AND venue_code=? AND race_no=?""",
                 (str(race_date), str(venue_no), int(race_no))
             ).fetchone()
-        if not row or str(row[4] or "") != "auto":
-            return "no_auto_prediction"
-        ranking, heads, evidence = json.loads(row[0] or "[]"), json.loads(row[1] or "[]"), json.loads(row[2] or "{}")
-        saved_at = datetime.fromisoformat(str(row[3]).replace("Z", "+00:00"))
-        if saved_at.tzinfo is None:
-            saved_at = saved_at.replace(tzinfo=_AUTO_TZ)
-        snapshot = _load_boaters_ai_snapshot(race_date, venue_no, race_no)
-        if not snapshot:
-            return "no_boaters_snapshot"
-        captured_raw = snapshot.get("captured_at") or snapshot.get("capturedAt")
-        if not captured_raw:
-            return "snapshot_time_missing"
-        captured_at = datetime.fromisoformat(str(captured_raw).replace("Z", "+00:00"))
-        if captured_at.tzinfo is None:
-            captured_at = captured_at.replace(tzinfo=_AUTO_TZ)
-        if captured_at > saved_at:
-            return "snapshot_after_prediction"
-        if not isinstance(ranking, list) or len(ranking) != 6 or not isinstance(evidence, dict):
+        if not row:
+            return "no_saved_prediction"
+        if str(row[3] or "") != "auto":
+            return "not_auto_prediction"
+        ranking = json.loads(row[0] or "[]")
+        heads = json.loads(row[1] or "[]")
+        if not isinstance(ranking, list) or not isinstance(heads, list):
             return "prediction_evidence_incomplete"
-        scores = {int(x["boat"]): float(x["score"]) for x in ranking}
-        features = {int(k): (v.get("features") or {}) for k, v in evidence.items()
-                    if str(k).isdigit() and isinstance(v, dict)}
-        if len(scores) != 6 or len(features) != 6:
-            return "feature_evidence_incomplete"
-        ex = sorted([(b, float(v["exhibition_time"])) for b, v in features.items()
-                     if v.get("exhibition_time") is not None], key=lambda x: x[1])
-        st = sorted([(b, float(v["start_timing"])) for b, v in features.items()
-                     if v.get("start_timing") is not None and float(v["start_timing"]) >= 0], key=lambda x: x[1])
-        if len(ex) != 6 or len(st) != 6:
-            return "exhibition_or_st_incomplete"
-        ex_rank = {b: i+1 for i, (b, _) in enumerate(ex)}
-        st_rank = {b: i+1 for i, (b, _) in enumerate(st)}
-        event = next((e for e in (snapshot.get("events") or [])
-                      if int(e.get("boat") or 0) == 1 and "逃げ" in str(e.get("method") or "")), None)
-        if not event or event.get("probability") is None or event.get("venue_average") is None:
-            return "escape_signal_missing"
-        escape_ok = (1 in {int(x) for x in heads} and ex_rank.get(1, 99) <= 3
-                     and st_rank.get(1, 99) <= 3
-                     and float(event["probability"]) >= float(event["venue_average"]))
-        candidates = set(candidate_tickets(heads)) | set(candidate_tickets([1]))
+        scores = {}
+        for item in ranking:
+            if not isinstance(item, dict):
+                continue
+            boat = int(item.get("boat") or 0)
+            score = float(item.get("score"))
+            if boat in range(1, 7) and math.isfinite(score):
+                scores[boat] = score
+        heads = list(dict.fromkeys(int(x) for x in heads if int(x) in range(1, 7)))
+        if len(scores) != 6 or not heads:
+            return "prediction_evidence_incomplete"
+        candidates = sorted(set(candidate_tickets(heads)))
         ranked = []
         for ticket in candidates:
-            h, s, t = (int(part) for part in ticket.split("-"))
-            score = .40*scores.get(h, 0) + .30*scores.get(s, 0) + .30*scores.get(t, 0)
-            if h == 1 and escape_ok:
-                score *= 1.05
-            ranked.append((ticket, score))
+            try:
+                h, s, t = (int(part) for part in ticket.split("-"))
+            except (TypeError, ValueError):
+                continue
+            if len({h, s, t}) != 3 or any(x not in range(1, 7) for x in (h, s, t)):
+                continue
+            ranked.append((ticket, .40 * scores[h] + .30 * scores[s] + .30 * scores[t]))
         ranked.sort(key=lambda x: (-x[1], x[0]))
         selected = [ticket for ticket, _ in ranked[:18]]
         if len(selected) != 18:
             return "not_18_candidates"
-        units, extra = divmod(50, 18)
-        memo = {"date": race_date, "venue": venue_no, "race": race_no, "combinedOdds": None,
-                "tickets": [{"ticket": ticket, "amount": (units + (1 if i < extra else 0))*100,
-                             "odds": None, "source": "auto-unified-18-fixed-5000"}
-                            for i, ticket in enumerate(selected)]}
+        units, extra = divmod(5000, 18)
+        memo = {
+            "date": str(race_date), "venue": int(venue_no), "race": int(race_no),
+            "combinedOdds": None,
+            "tickets": [
+                {"ticket": ticket, "amount": units + (1 if i < extra else 0),
+                 "odds": None, "source": "krestiva-saved-prediction-18"}
+                for i, ticket in enumerate(selected)
+            ],
+        }
         return "saved" if save_memo(memo) else "memo_save_failed"
     except Exception:
         logger.exception("VIRTUAL_ALLOCATION_BACKFILL_FAILED date=%s venue=%s race=%s", race_date, venue_no, race_no)
