@@ -489,8 +489,14 @@ async def _auto_prediction_worker():
             "last_result_check_at": None, "errors": [], "venue_inventory": [],
         })
         try:
+            logger.warning("AUTO_PREDICTION_VENUE_FETCH_BEGIN date=%s", date_key)
+            venue_fetch_started = datetime.now(_AUTO_TZ)
             venue_data = await provider.get_today_venues(date_key)
             venues = venue_data.get("venues") or {}
+            logger.warning(
+                "AUTO_PREDICTION_VENUE_FETCH_DONE date=%s venues=%s elapsed_seconds=%.1f",
+                date_key, len(venues), (datetime.now(_AUTO_TZ) - venue_fetch_started).total_seconds()
+            )
             auto_prediction_status["venue_inventory"] = [
                 {"venue": int(code), "name": BOAT_RACE_VENUE_NAMES.get(int(code), f"場{code}"),
                  "status": str((info or {}).get("status") or "状態不明"),
