@@ -4385,7 +4385,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             return payload
 
     async def refresh_boaters_results(self, limit: int = 50, race_date: str | None = None):
-        """Fetch completed races from BOATERS, persist verified finish order/payout, and evaluate."""
+        """Fetch BOATERS results for missing or incomplete saved race results."""
         target = race_date or datetime.now(ZoneInfo("Asia/Tokyo")).strftime("%Y%m%d")
         datetime.strptime(target, "%Y%m%d")
         result = {"fetched": 0, "evaluated": 0, "attempted": 0, "skipped": 0,
@@ -4393,50 +4393,60 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         if not self._db_available:
             result["diagnostics"] = {"available": False, "reason": "database_unavailable"}
             return result
-        # Use saved prediction rows as the work queue. The previous implementation
-        # relied on today's venue inventory, which can omit already-finished races
-        # or return incomplete schedules after the meeting closes.
-        existing_boaters_results = set()
+
+        # Do not use race_evaluations as a proxy for result completeness:
+        # a partial finish order may already have produced a primary evaluation.
         try:
             with self._db_connect() as db:
-                saved = db.execute(
-                    "SELECT venue_code, race_no FROM race_results WHERE race_date=? AND source LIKE 'BOATERS%%'",
-                    (target,),
-                ).fetchall()
-                pending = db.execute(
+                rows = db.execute(
                     """
-                    SELECT p.venue_code, p.race_no
+                    SELECT p.venue_code, p.race_no, r.result_json, r.source
                     FROM race_predictions p
-                    LEFT JOIN race_evaluations e
-                      ON e.race_date=p.race_date AND e.venue_code=p.venue_code AND e.race_no=p.race_no
-                    WHERE p.race_date=? AND e.race_date IS NULL
+                    LEFT JOIN race_results r
+                      ON r.race_date=p.race_date AND r.venue_code=p.venue_code
+                     AND r.race_no=p.race_no
+                    WHERE p.race_date=?
                     ORDER BY p.venue_code, p.race_no
                     LIMIT ?
                     """,
-                    (target, max(1, min(int(limit), 100))),
+                    (target, max(1, min(int(limit), 1000))),
                 ).fetchall()
-            existing_boaters_results = {(str(row[0]).zfill(2), int(row[1])) for row in saved}
-            candidates = [
-                (int(row[0]), int(row[1])) for row in pending
-                if str(row[0]).isdigit() and int(row[0]) in range(1, 25)
-                and int(row[1]) in range(1, 13)
-                and (str(int(row[0])).zfill(2), int(row[1])) not in existing_boaters_results
-            ]
+            candidates = []
+            complete_existing = 0
+            for venue_raw, race_raw, result_raw, source_raw in rows:
+                try:
+                    venue_no, race_no = int(venue_raw), int(race_raw)
+                except (TypeError, ValueError):
+                    continue
+                if venue_no not in range(1, 25) or race_no not in range(1, 13):
+                    continue
+                try:
+                    existing_data = json.loads(result_raw) if result_raw else None
+                except (TypeError, ValueError):
+                    existing_data = None
+                existing_order = self._extract_actual_order(existing_data) if existing_data else []
+                if len(existing_order) == 6:
+                    complete_existing += 1
+                    continue
+                # Existing incomplete BOATERS payloads are eligible for a fresh fetch too.
+                candidates.append((venue_no, race_no))
         except (sqlite3.Error, TypeError, ValueError) as exc:
             logger.exception("BOATERS_RESULT_CANDIDATE_QUERY_FAILED date=%s error_type=%s", target, type(exc).__name__)
             result["errors"].append("candidate_query:" + type(exc).__name__)
             candidates = []
+            complete_existing = 0
+
         result["attempted"] = len(candidates)
         for venue_no, race_no in candidates:
             try:
+                # Bypass any cached partial BOATERS response before retrying.
+                self._result_popularity_cache.pop((target, venue_no, race_no), None)
                 payload = await self.get_result_popularity(target, str(venue_no), race_no)
                 source = str(payload.get("source") or "")
                 actual = self._extract_actual_order(payload)
                 trifecta = ((payload.get("payouts") or {}).get("trifecta") or [])
-                # Finish order is the essential input for prediction evaluation.
-                # Save it even when BOATERS' payout row is missing/unreadable;
-                # payout enrichment is optional and must not block result matching.
-                if not source.startswith("BOATERS") or not actual or len(actual) < 3:
+                # Six verified finish positions are required for model comparison.
+                if not source.startswith("BOATERS") or len(actual) != 6 or set(actual) != set(range(1, 7)):
                     result["skipped"] += 1
                     continue
                 normalized = {
@@ -4462,9 +4472,10 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 result["errors"].append(f"{venue_no}-{race_no}:{type(exc).__name__}")
             await asyncio.sleep(0.25)
         result["diagnostics"].update({
-            "venues": len({venue_no for venue_no, _ in candidates}),
             "candidates": len(candidates),
-            "existing_boaters_results": len(existing_boaters_results),
+            "complete_existing_results": complete_existing,
+            "incomplete_or_missing_results": len(candidates),
+            "requires_six_finishers": True,
         })
         logger.warning(
             "BOATERS_RESULT_REFRESH_FINISHED date=%s candidates=%s attempted=%s fetched=%s skipped=%s errors=%s",
