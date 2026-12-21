@@ -3,7 +3,7 @@
 // @namespace    https://krestiva-ai-staging.onrender.com/
 // @updateURL    https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/staging/krestiva-integrated-ui/userscripts/krestiva-boaters.user.js
 // @downloadURL  https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/staging/krestiva-integrated-ui/userscripts/krestiva-boaters.user.js
-// @version      1.10.8
+// @version      1.10.9
 // @description  BOATERSのオッズ・連対率・確定着順をKRESTIVA AIへ送信（ブックマークレット不要）
 // @match        https://boaters-boatrace.com/race/*/*/*R*
 // @match        https://www.boaters-boatrace.com/race/*/*/*R*
@@ -131,15 +131,39 @@
       return String(value || '').replace(/[０-９]/g, function(ch) { return String.fromCharCode(ch.charCodeAt(0)-0xFEE0); }).replace(/[\s　]+/g, '').replace(/号艇|番艇/g, '');
     }
     function readBoatersResult() {
-      var rows = Array.prototype.slice.call(document.querySelectorAll('table tr,[role="table"] [role="row"]'));
-      var finish = {};
-      rows.forEach(function(row) {
-        var cells = Array.prototype.slice.call(row.querySelectorAll('th,td,[role="cell"],[role="columnheader"]'));
-        if (cells.length < 2) return;
-        var labels = cells.map(function(cell) { return normalizeResultText(cell.innerText || cell.textContent); });
-        var rankIndex = labels.findIndex(function(x) { return /^(着順|順位|着)$/.test(x); });
-        var boatIndex = labels.findIndex(function(x) { return /^(艇番|艇|枠番|ボート)$/.test(x); });
-        if (rankIndex >= 0 && boatIndex >= 0) {
+      var payout = null, popularity = null, order = null;
+      var rowNodes = Array.prototype.slice.call(document.querySelectorAll('table tr,[role="table"] [role="row"]'));
+      rowNodes.forEach(function(row) {
+        var cells = Array.prototype.slice.call(row.querySelectorAll('th,td,[role="cell"],[role="columnheader"],[role="gridcell"]'));
+        var parts = cells.map(function(cell) { return String(cell.innerText || cell.textContent || '').replace(/\\s+/g,' ').trim(); });
+        var rowText = parts.join(' ');
+        if (!/3連単/.test(rowText)) return;
+        var comboMatch = rowText.match(/([1-6])\\s*[-－ー―−—–]\\s*([1-6])\\s*[-－ー―−—–]\\s*([1-6])/);
+        if (!comboMatch) return;
+        var nums = [Number(comboMatch[1]), Number(comboMatch[2]), Number(comboMatch[3])];
+        if (new Set(nums).size !== 3) return;
+        order = nums;
+        var yenText = rowText.match(/([0-9][0-9,]*)\\s*円/);
+        if (yenText) payout = Number(yenText[1].replace(/,/g,''));
+        var popularityText = rowText.match(/([0-9]{1,3})\\s*(?:番人気|人気)/);
+        if (popularityText) popularity = Number(popularityText[1]);
+        // BOATERS may render popularity as a bare final table cell (e.g. 25).
+        if (popularity === null && parts.length >= 4) {
+          var lastNum = parts[parts.length - 1].match(/^([0-9]{1,3})$/);
+          if (lastNum) popularity = Number(lastNum[1]);
+        }
+      });
+
+      // Fallback to the result-ranking table when it is present.
+      if (!order) {
+        var finish = {};
+        rowNodes.forEach(function(row) {
+          var cells = Array.prototype.slice.call(row.querySelectorAll('th,td,[role="cell"],[role="columnheader"]'));
+          if (cells.length < 2) return;
+          var labels = cells.map(function(cell) { return normalizeResultText(cell.innerText || cell.textContent); });
+          var rankIndex = labels.findIndex(function(x) { return /^(着順|順位|着)$/.test(x); });
+          var boatIndex = labels.findIndex(function(x) { return /^(艇番|艇|枠番|ボート)$/.test(x); });
+          if (rankIndex < 0 || boatIndex < 0) return;
           var bodyRows = row.parentElement ? Array.prototype.slice.call(row.parentElement.querySelectorAll('tr,[role="row"]')) : [];
           bodyRows.forEach(function(dataRow) {
             if (dataRow === row) return;
@@ -148,22 +172,22 @@
             var boat = Number((vals[boatIndex] || '').match(/^[1-6]/)?.[0]);
             if (rank >= 1 && rank <= 6 && boat >= 1 && boat <= 6) finish[rank] = boat;
           });
-        }
-      });
-      var order = [1,2,3,4,5,6].map(function(rank) { return finish[rank]; }).filter(Boolean);
-      if (order.length < 3 || new Set(order).size !== order.length) return null;
-
-      var pageText = (document.body && (document.body.innerText || document.body.textContent)) || '';
-      var payout = null, popularity = null;
-      var payoutLine = pageText.split(/\n+/).map(function(x) { return x.replace(/\s+/g,' ').trim(); }).find(function(line) {
-        return /3連単/.test(line) && /[1-6]\s*[-－ー―−]\s*[1-6]\s*[-－ー―−]\s*[1-6]/.test(line);
-      });
-      if (payoutLine) {
-        var yen = payoutLine.match(/([0-9,]+)\s*円/);
-        var rank = payoutLine.match(/([0-9]{1,3})\s*番人気/);
-        if (yen) payout = Number(yen[1].replace(/,/g,''));
-        if (rank) popularity = Number(rank[1]);
+        });
+        var fullOrder = [1,2,3,4,5,6].map(function(rank) { return finish[rank]; }).filter(Boolean);
+        if (fullOrder.length >= 3 && new Set(fullOrder).size === fullOrder.length) order = fullOrder;
       }
+
+      // Last fallback: BOATERS result table text can be split across separate DOM cells/lines.
+      if (!order) {
+        var allText = (document.body && (document.body.innerText || document.body.textContent)) || '';
+        var flat = allText.replace(/[\\s　]+/g,' ');
+        var match = flat.match(/3連単.{0,100}?([1-6])\\s*[-－ー―−—–]\\s*([1-6])\\s*[-－ー―−—–]\\s*([1-6]).{0,100}?([0-9][0-9,]*)\\s*円/);
+        if (match && new Set([match[1],match[2],match[3]]).size === 3) {
+          order = [Number(match[1]),Number(match[2]),Number(match[3])];
+          payout = Number(match[4].replace(/,/g,''));
+        }
+      }
+      if (!order || order.length < 3) return null;
       return {finish_order:order, payout:payout, popularity:popularity};
     }
     var resultBusy = false;
