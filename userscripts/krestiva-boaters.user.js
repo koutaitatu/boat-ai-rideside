@@ -3,8 +3,8 @@
 // @namespace    https://krestiva-ai-staging.onrender.com/
 // @updateURL    https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/staging/krestiva-integrated-ui/userscripts/krestiva-boaters.user.js
 // @downloadURL  https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/staging/krestiva-integrated-ui/userscripts/krestiva-boaters.user.js
-// @version      1.10.7
-// @description  BOATERSの3連単120点を自動取得しKRESTIVA AIへ直接保存・連対率連携（ブックマークレット不要）
+// @version      1.10.8
+// @description  BOATERSのオッズ・連対率・確定着順をKRESTIVA AIへ送信（ブックマークレット不要）
 // @match        https://boaters-boatrace.com/race/*/*/*R*
 // @match        https://www.boaters-boatrace.com/race/*/*/*R*
 // @run-at       document-idle
@@ -102,6 +102,106 @@
     };
     oddsScript.async = true;
     (document.head || document.documentElement).appendChild(oddsScript);
+    return;
+  }
+
+  // Confirmed race results: read only the visible BOATERS result table and send it to staging.
+  var resultPage = /\\/race-result\\/?$/.test(path);
+  if (resultPage && raceMatch) {
+    var resultVenueMap = {kiryu:1,toda:2,edogawa:3,heiwajima:4,tamagawa:5,hamanako:6,gamagori:7,tokoname:8,tsu:9,mikuni:10,biwako:11,suminoe:12,amagasaki:13,naruto:14,marugame:15,kojima:16,miyajima:17,tokuyama:18,shimonoseki:19,wakamatsu:20,ashiya:21,fukuoka:22,karatsu:23,omura:24};
+    var resultVenue = resultVenueMap[raceMatch[1]];
+    var resultDate = raceMatch[2] + raceMatch[3] + raceMatch[4];
+    var resultRaceNo = Number(raceMatch[5]);
+    if (!resultVenue || !resultRaceNo) return;
+
+    var resultBadge = document.getElementById('krestiva-result-userscript');
+    if (!resultBadge) {
+      resultBadge = document.createElement('div');
+      resultBadge.id = 'krestiva-result-userscript';
+      resultBadge.style.cssText = 'position:fixed;z-index:2147483647;top:10px;left:10px;right:10px;padding:10px 12px;border-radius:10px;background:#123b66;color:#fff;font:600 13px -apple-system,sans-serif;box-shadow:0 3px 14px #0005';
+      (document.body || document.documentElement).appendChild(resultBadge);
+    }
+    var resultButton = document.createElement('button');
+    resultButton.type = 'button';
+    resultButton.textContent = '確定着順をKRESTIVAへ送信';
+    resultButton.style.cssText = 'position:fixed;z-index:2147483647;top:58px;right:10px;padding:9px 12px;border:0;border-radius:8px;background:#fff;color:#123b66;font:600 12px -apple-system,sans-serif;box-shadow:0 2px 9px #0004';
+    (document.body || document.documentElement).appendChild(resultButton);
+
+    function normalizeResultText(value) {
+      return String(value || '').replace(/[０-９]/g, function(ch) { return String.fromCharCode(ch.charCodeAt(0)-0xFEE0); }).replace(/[\\s　]+/g, '').replace(/号艇|番艇/g, '');
+    }
+    function readBoatersResult() {
+      var rows = Array.prototype.slice.call(document.querySelectorAll('table tr,[role="table"] [role="row"]'));
+      var finish = {};
+      rows.forEach(function(row) {
+        var cells = Array.prototype.slice.call(row.querySelectorAll('th,td,[role="cell"],[role="columnheader"]'));
+        if (cells.length < 2) return;
+        var labels = cells.map(function(cell) { return normalizeResultText(cell.innerText || cell.textContent); });
+        var rankIndex = labels.findIndex(function(x) { return /^(着順|順位|着)$/.test(x); });
+        var boatIndex = labels.findIndex(function(x) { return /^(艇番|艇|枠番|ボート)$/.test(x); });
+        if (rankIndex >= 0 && boatIndex >= 0) {
+          var bodyRows = row.parentElement ? Array.prototype.slice.call(row.parentElement.querySelectorAll('tr,[role="row"]')) : [];
+          bodyRows.forEach(function(dataRow) {
+            if (dataRow === row) return;
+            var vals = Array.prototype.slice.call(dataRow.querySelectorAll('td,th,[role="cell"],[role="gridcell"]')).map(function(cell) { return normalizeResultText(cell.innerText || cell.textContent); });
+            var rank = Number((vals[rankIndex] || '').match(/^[1-6]/)?.[0]);
+            var boat = Number((vals[boatIndex] || '').match(/^[1-6]/)?.[0]);
+            if (rank >= 1 && rank <= 6 && boat >= 1 && boat <= 6) finish[rank] = boat;
+          });
+        }
+      });
+      var order = [1,2,3,4,5,6].map(function(rank) { return finish[rank]; }).filter(Boolean);
+      if (order.length < 3 || new Set(order).size !== order.length) return null;
+
+      var pageText = (document.body && (document.body.innerText || document.body.textContent)) || '';
+      var payout = null, popularity = null;
+      var payoutLine = pageText.split(/\\n+/).map(function(x) { return x.replace(/\\s+/g,' ').trim(); }).find(function(line) {
+        return /3連単/.test(line) && /[1-6]\\s*[-－ー―−]\\s*[1-6]\\s*[-－ー―−]\\s*[1-6]/.test(line);
+      });
+      if (payoutLine) {
+        var yen = payoutLine.match(/([0-9,]+)\\s*円/);
+        var rank = payoutLine.match(/([0-9]{1,3})\\s*番人気/);
+        if (yen) payout = Number(yen[1].replace(/,/g,''));
+        if (rank) popularity = Number(rank[1]);
+      }
+      return {finish_order:order, payout:payout, popularity:popularity};
+    }
+    var resultBusy = false;
+    function sendResult() {
+      if (resultBusy) return;
+      var parsed = readBoatersResult();
+      if (!parsed) {
+        resultBadge.textContent = 'KRESTIVA AI：確定着順を表から読み取れません。結果表示後に再試行してください。';
+        return;
+      }
+      resultBusy = true;
+      resultButton.disabled = true;
+      resultBadge.textContent = 'KRESTIVA AI：着順 ' + parsed.finish_order.slice(0,3).join('-') + ' を送信中…';
+      fetch('https://krestiva-ai-staging.onrender.com/api/result/boaters-safari-import', {
+        method:'POST', mode:'cors', headers:{'Content-Type':'text/plain;charset=UTF-8'},
+        body:JSON.stringify({
+          date:resultDate, venue:resultVenue, race_no:resultRaceNo,
+          finish_order:parsed.finish_order, payout:parsed.payout,
+          popularity:parsed.popularity, source_url:location.href
+        })
+      }).then(function(res) {
+        return res.json().then(function(body) { if (!res.ok) throw new Error(body.detail || ('HTTP '+res.status)); return body; });
+      }).then(function(body) {
+        if (!body.saved) throw new Error(body.message || 'DB保存未確認');
+        resultBadge.textContent = '✓ KRESTIVA AI：着順 ' + body.finish_order.slice(0,3).join('-') + ' を保存' + (body.payout_saved ? '・払戻も保存' : '・払戻は未取得');
+        resultButton.textContent = '保存済み';
+      }).catch(function(err) {
+        resultBadge.textContent = 'KRESTIVA AI：結果送信エラー ' + err.message;
+        resultButton.disabled = false;
+      }).finally(function() { resultBusy = false; });
+    }
+    resultButton.addEventListener('click', sendResult);
+    window.setTimeout(function() {
+      var parsed = readBoatersResult();
+      resultBadge.textContent = parsed
+        ? 'KRESTIVA AI：BOATERS確定着順を検出（' + parsed.finish_order.slice(0,3).join('-') + '）。送信ボタンで保存できます。'
+        : 'KRESTIVA AI：BOATERS結果の表示待ち。表示後に送信ボタンを押してください。';
+    }, 1000);
     return;
   }
 
