@@ -5579,7 +5579,7 @@ function toggleCourseShadowScreenshotMode(){
   }catch(error){console.error('URL handoff bootstrap failed',error);}
 })();
 </script>
-<script src="/static/app-core.js?v=20261221-30-50-100-comparison-v172"></script><script>
+<script src="/static/app-core.js?v=20261221-30-50-100-comparison-v173"></script><script>
 (function(){
  let completedKey='';
  let activeKey='';
@@ -8026,6 +8026,7 @@ async function selectAiNightlyModel(model){
   if(selected==='compare'){
    if(cards.length===4){cards[0].textContent=String(data.same_race_count||0);cards[1].textContent='—';cards[2].textContent='—';cards[3].textContent='—';}
    window.loadSameRacePeriod=async function(period){
+    window.currentSameRacePeriod=period;
     const dateValue=document.getElementById('aiAuditDate')?.value||'',end=/^\d{4}-\d{2}-\d{2}$/.test(dateValue)?dateValue:new Date().toLocaleDateString('sv-SE');
     let url='/api/verification/model-comparison?limit=300000',label='累計';
     if(period==='day'){url+='&date='+end.replaceAll('-','');label='選択日 '+end;}
@@ -8041,16 +8042,18 @@ async function selectAiNightlyModel(model){
      const body=rows.map(([name,key])=>{const s=models[key]||{};return '<tr><th style="text-align:left;padding:8px 4px">'+name+'</th><td>'+fmt(s.head_hit_rate)+'</td><td>'+fmt(s.head_candidate_hit_rate)+'</td><td>'+fmt(s.ticket_hit_rate)+'</td></tr>';}).join('');
      if(box)box.innerHTML='<div style="display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px">'+[['day','選択日'],['7d','直近7日'],['30d','直近30日'],['all','累計']].map(([key,name])=>'<button type="button" onclick="loadSameRacePeriod(\''+key+'\')" style="padding:7px 10px;border-radius:8px;border:1px solid #6b91b5;background:'+(period===key?'#0874d1':'#203d5d')+';color:#fff;font-weight:800">'+name+'</button>').join('')+'</div><div style="font-weight:900;margin-bottom:7px">'+label+'｜共通 '+count+'レース</div><div style="width:100%;min-width:0;overflow-x:auto"><table style="width:100%;min-width:0;table-layout:fixed;border-collapse:collapse;font-size:11px"><thead><tr><th style="width:28%;text-align:left;padding:7px 2px;overflow-wrap:anywhere">モデル</th><th style="width:24%;padding:7px 2px;overflow-wrap:anywhere">1着的中</th><th style="width:24%;padding:7px 2px;overflow-wrap:anywhere">頭候補</th><th style="width:24%;padding:7px 2px;overflow-wrap:anywhere">3連単</th></tr></thead><tbody>'+body.replace(/<td>/g,'<td style="padding:7px 2px;text-align:center;overflow-wrap:anywhere;font-variant-numeric:tabular-nums">')+'</tbody></table></div><p style="font-size:11px;color:#d6e5f4;margin:8px 0 0">4モデルすべての予想と6艇の確定着順が揃った同じレースだけを分母にしています。回収率は購入金額・払戻の紐付けがないため未算出です。</p>';
      if(cards.length===4){cards[0].textContent=String(count);cards[1].textContent='—';cards[2].textContent='—';cards[3].textContent='—';}
+     if(window.refreshFourModelRaceSelector)await window.refreshFourModelRaceSelector(period);
     }catch(err){if(box)box.textContent='比較データを取得できません：'+(err.message||String(err));}
    };
    await window.loadSameRacePeriod('day');
    // Four-model comparison selector: use the exact same date window as the KPI table.
+   window.refreshFourModelRaceSelector=async function(period){
    let boatPanel=document.getElementById('aiNightlyBoatNumberPanel');
    if(!boatPanel){boatPanel=document.createElement('div');boatPanel.id='aiNightlyBoatNumberPanel';boatPanel.style.cssText='margin-top:12px;padding:13px;border:1px solid #6686a6;border-radius:13px;background:#f7fbff;color:#14243a';const metricsNode=document.getElementById('aiNightlyModelMetrics');if(metricsNode)metricsNode.insertAdjacentElement('afterend',boatPanel);}
    const laneStyle={1:'background:#fff;color:#111;border:2px solid #64748b',2:'background:#202124;color:#fff;border:2px solid #111',3:'background:#d83b3b;color:#fff;border:2px solid #a51f1f',4:'background:#2474d2;color:#fff;border:2px solid #1555a5',5:'background:#ffe34d;color:#222;border:2px solid #c9a900',6:'background:#239b62;color:#fff;border:2px solid #147344'};
    const laneChip=n=>{const v=Number(n);return v>=1&&v<=6?'<span style="display:inline-flex;align-items:center;justify-content:center;min-width:42px;height:42px;padding:0 6px;border-radius:10px;box-sizing:border-box;font-size:18px;font-weight:1000;'+laneStyle[v]+'">'+v+'<small style="font-size:10px;margin-left:2px">号艇</small></span>':''};
    const dateValue=document.getElementById('aiAuditDate')?.value||'',endDate=/^\\d{4}-\\d{2}-\\d{2}$/.test(dateValue)?dateValue:new Date().toLocaleDateString('sv-SE');
-   const period=window.currentSameRacePeriod||'day';
+   window.currentSameRacePeriod=period;
    let raceUrl='/api/verification/model-comparison/races?limit=300000';
    if(period==='day')raceUrl+='&date='+endDate.replaceAll('-','');
    else if(period==='7d'||period==='30d'){const d=new Date(endDate+'T12:00:00');d.setDate(d.getDate()-(period==='7d'?6:29));const from=d.getFullYear()+String(d.getMonth()+1).padStart(2,'0')+String(d.getDate()).padStart(2,'0');raceUrl+='&date_from='+from+'&date_to='+endDate.replaceAll('-','');}
@@ -8067,7 +8070,8 @@ async function selectAiNightlyModel(model){
     }
    }catch(e){boatPanel.innerHTML='<strong>📸 4モデルの艇番比較</strong><p style="color:#9b2525">比較レースを取得できません：'+String(e.message||e)+'</p>';}
 
-   }
+   };
+   await window.refreshFourModelRaceSelector(window.currentSameRacePeriod||'day');
   }else{
    const st=(data.models||{})[v[3]]||{},saved=Number(st.saved||0),n=Number(st.evaluated||0),pending=Number(st.pending??Math.max(0,saved-n));
    if(cards.length===4){cards[0].textContent=String(n);cards[1].textContent=st.head_candidate_hit_rate==null?'—':st.head_candidate_hit_rate+'%';cards[2].textContent=st.ticket_hit_rate==null?'—':st.ticket_hit_rate+'%';cards[3].textContent='—';}
