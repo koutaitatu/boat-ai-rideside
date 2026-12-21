@@ -4206,6 +4206,16 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             return result
         venue_data = await self.get_today_venues(target)
         venues = venue_data.get("venues") or {}
+        existing_boaters_results = set()
+        try:
+            with self._db_connect() as db:
+                rows = db.execute(
+                    "SELECT venue_code, race_no FROM race_results WHERE race_date=? AND source='BOATERS'",
+                    (target,),
+                ).fetchall()
+            existing_boaters_results = {(str(row[0]).zfill(2), int(row[1])) for row in rows}
+        except (sqlite3.Error, TypeError, ValueError):
+            pass
         candidates = []
         for venue_code in venues:
             if not str(venue_code).isdigit() or int(venue_code) not in range(1, 25):
@@ -4215,7 +4225,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 race_no = int(race.get("race_no") or 0)
                 if race_no not in range(1, 13):
                     continue
-                if race.get("has_result"):
+                if race.get("has_result") or (str(int(venue_code)).zfill(2), race_no) in existing_boaters_results:
                     continue
                 closed = race.get("closed_at")
                 try:
