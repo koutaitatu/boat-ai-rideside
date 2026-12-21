@@ -8311,12 +8311,21 @@ async def prediction_audit_summary(
         )
     audit = await asyncio.to_thread(provider.get_prediction_audit, limit, race_date)
     items = audit.get("items") or []
-    pending = sum(1 for item in items if item.get("state") != "evaluated")
+    evaluated = sum(1 for item in items if item.get("state") == "evaluated")
+    pending = len(items) - evaluated
     return {
         "date": race_date,
         "total": len(items),
-        "evaluated": len(items) - pending,
+        "evaluated": evaluated,
         "pending": pending,
+        "audit_available": bool(audit.get("available")),
+        "audit_reason": audit.get("reason"),
+        "audit_state_counts": {
+            "evaluated": evaluated,
+            "pending": pending,
+            "missing_state": sum(1 for item in items if not item.get("state")),
+        },
+        "database_backend": getattr(provider, "_db_backend", "unknown"),
         "refresh_running": bool(_boaters_audit_repair_status.get("running")),
         "refresh_stage": _boaters_audit_repair_status.get("stage", "starting"),
         "message": "終了済みレースをBOATERSのみで確認します。取得できないレースは未照合のまま残します。",
