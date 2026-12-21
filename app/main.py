@@ -7660,6 +7660,104 @@ def model_fund_performance(
     }
 
 
+
+@app.get("/api/verification/model-independence")
+def model_prediction_independence_audit(
+    date_from: str | None = Query(default=None, pattern=r"^\d{8}$"),
+    date_to: str | None = Query(default=None, pattern=r"^\d{8}$"),
+    limit: int = Query(default=100, ge=1, le=500),
+):
+    """Read-only pairwise audit of separately stored model predictions and ticket overlap."""
+    if not getattr(provider, "_db_available", False):
+        raise HTTPException(status_code=503, detail="データベースを利用できません。")
+    if date_from and date_to and date_from > date_to:
+        raise HTTPException(status_code=422, detail="日付範囲が正しくありません。")
+    keys = ("new_ai_v2", "legacy_ai", "rideside", "krestiva_character")
+    labels = dict(_MODEL_FUND_KEYS)
+    clauses = ["model_key IN (?,?,?,?)"]
+    params = list(keys)
+    if date_from:
+        clauses.append("race_date>=?")
+        params.append(date_from)
+    if date_to:
+        clauses.append("race_date<=?")
+        params.append(date_to)
+    params.append(limit)
+    try:
+        with provider._db_connect() as db:
+            rows = db.execute(
+                """SELECT race_date,venue_code,race_no,model_key,heads_json,tickets_json,source_label
+                   FROM model_race_predictions WHERE """ + " AND ".join(clauses) +
+                " ORDER BY race_date DESC,venue_code,race_no LIMIT ?",
+                tuple(params),
+            ).fetchall()
+    except Exception as exc:
+        logger.exception("MODEL_INDEPENDENCE_AUDIT_FAILED")
+        raise HTTPException(status_code=503, detail="独立性監査を実行できませんでした。") from exc
+    races = {}
+    for row in rows:
+        date, venue, race_no, key, heads_raw, tickets_raw, source = row
+        race_key = (str(date), str(venue).zfill(2), int(race_no))
+        item = races.setdefault(race_key, {})
+        try:
+            heads = json.loads(heads_raw or "[]")
+        except (TypeError, ValueError):
+            heads = []
+        try:
+            tickets = json.loads(tickets_raw or "[]")
+        except (TypeError, ValueError):
+            tickets = []
+        item[str(key)] = {
+            "heads": [int(x) for x in heads if str(x).isdigit()] if isinstance(heads, list) else [],
+            "tickets": sorted(set(
+                str(x.get("ticket") if isinstance(x, dict) else x).replace("－","-").replace("−","-").replace(" ","")
+                for x in tickets if isinstance(x, (str, dict))
+            )) if isinstance(tickets, list) else [],
+            "source_label": str(source or ""),
+        }
+    pairs = []
+    for i, left in enumerate(keys):
+        for right in keys[i+1:]:
+            compared = exact_tickets = exact_heads = 0
+            overlaps = []
+            examples = []
+            for (date, venue, race_no), models in races.items():
+                if left not in models or right not in models:
+                    continue
+                compared += 1
+                a, b = models[left], models[right]
+                same_tickets = bool(a["tickets"]) and a["tickets"] == b["tickets"]
+                same_heads = bool(a["heads"]) and a["heads"] == b["heads"]
+                exact_tickets += int(same_tickets)
+                exact_heads += int(same_heads)
+                union = set(a["tickets"]) | set(b["tickets"])
+                intersection = set(a["tickets"]) & set(b["tickets"])
+                overlaps.append(len(intersection) / len(union) * 100 if union else 0.0)
+                if same_tickets or same_heads:
+                    examples.append({
+                        "date": date, "venue_code": venue, "race_no": race_no,
+                        "same_heads": same_heads, "same_tickets": same_tickets,
+                        "left_heads": a["heads"], "right_heads": b["heads"],
+                        "left_source": a["source_label"], "right_source": b["source_label"],
+                    })
+            pairs.append({
+                "left": left, "left_label": labels[left],
+                "right": right, "right_label": labels[right],
+                "races_compared": compared,
+                "identical_head_races": exact_heads,
+                "identical_ticket_races": exact_tickets,
+                "mean_ticket_jaccard_percent": round(sum(overlaps)/len(overlaps)*100, 1) if overlaps else None,
+                "matching_examples": examples[:10],
+            })
+    return {
+        "available": True, "read_only": True, "date_from": date_from, "date_to": date_to,
+        "races_with_saved_models": len(races),
+        "model_keys": [{"key": k, "label": labels[k]} for k in keys],
+        "pairwise": pairs,
+        "note": "予想記録は変更していません。異なるモデルでも同じ頭候補・買い目になる場合があります。独立性は保存元ラベルと買い目重複率を併せて確認してください。",
+    }
+
+
 @app.post("/api/verification/model-funds")
 async def create_model_fund_record(request: Request):
     """Append one explicitly attributed model purchase/settlement record."""
