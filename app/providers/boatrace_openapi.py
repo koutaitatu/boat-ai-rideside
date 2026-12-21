@@ -2408,7 +2408,9 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 payout = (payout_info["payout_per_100"] * hit_stake // 100) if settled and hit_stake else 0
                 net = payout - stake if settled else None
                 records.append({
-                    "date": str(race_date), "venue": int(venue), "race": int(race_no),
+                    "date": str(race_date), "venue": int(venue),
+                    "venue_name": BOAT_RACE_VENUE_NAMES.get(int(venue), f"場{venue}"),
+                    "race": int(race_no),
                     "tickets": len(tickets), "stake": stake, "actual_order": actual or None,
                     "winning_ticket": winning_ticket, "hit_stake": hit_stake,
                     "payout_per_100": payout_info.get("payout_per_100") if payout_info else None,
