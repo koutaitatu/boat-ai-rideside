@@ -2211,6 +2211,89 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         except (sqlite3.Error, TypeError, ValueError):
             return False
 
+    def get_pending_scenario_races(self, race_date=None, limit=100):
+        """Compatibility reader for scenarios that do not yet have a result."""
+        history = self.get_scenario_history(race_date, limit)
+        races = history.get("races", []) if isinstance(history, dict) else []
+        pending = [
+            race for race in races
+            if any(scenario.get("actual_order") is None for scenario in race.get("scenarios", []))
+        ]
+        return {**(history if isinstance(history, dict) else {"enabled": False}),
+                "races": pending, "pending_races": len(pending)}
+
+    def get_scenario_condition_analysis(self, race_date=None):
+        """Compatibility alias; scenario performance is the supported aggregate."""
+        return self.get_scenario_performance(race_date)
+
+    def get_simulation_5000_performance(self):
+        """Compatibility alias for the existing AI duel simulation summary."""
+        return self.get_ai_duel_performance()
+
+    def get_fund_performance(self):
+        """Aggregate explicitly saved fund records; virtual memos are excluded."""
+        result = {"enabled": bool(self._db_available), "records": 0, "settled_records": 0,
+                  "total_stake": 0, "total_payout": 0, "profit": 0, "roi": None}
+        if not self._db_available:
+            return result
+        try:
+            with self._db_connect() as db:
+                row = db.execute("""
+                    SELECT COUNT(*), SUM(CASE WHEN settled=1 THEN 1 ELSE 0 END),
+                           COALESCE(SUM(CASE WHEN settled=1 THEN stake ELSE 0 END),0),
+                           COALESCE(SUM(CASE WHEN settled=1 THEN payout ELSE 0 END),0)
+                    FROM fund_records
+                """).fetchone()
+            result.update({"records": int(row[0] or 0), "settled_records": int(row[1] or 0),
+                           "total_stake": int(row[2] or 0), "total_payout": int(row[3] or 0)})
+            result["profit"] = result["total_payout"] - result["total_stake"]
+            result["roi"] = round(result["total_payout"] / result["total_stake"] * 100, 2) if result["total_stake"] else None
+            return result
+        except sqlite3.Error as exc:
+            return {**result, "enabled": False, "error": f"{type(exc).__name__}: {str(exc)[:180]}"}
+
+    def get_fund_record_details(self, limit=100):
+        """Return saved real/settlement records without mixing in allocation memos."""
+        if not self._db_available:
+            return {"enabled": False, "records": []}
+        try:
+            with self._db_connect() as db:
+                rows = db.execute("""
+                    SELECT race_date, venue_code, race_no, stake, payout, odds,
+                           heads_json, tickets_json, actual_order_json,
+                           settlement_source, settled, updated_at, record_type
+                    FROM fund_records ORDER BY race_date DESC, updated_at DESC LIMIT ?
+                """, (max(1, min(int(limit), 500)),)).fetchall()
+            records = []
+            for row in rows:
+                records.append({"date": row[0], "venue": int(row[1]), "race": int(row[2]),
+                    "stake": int(row[3] or 0), "payout": int(row[4] or 0), "odds": row[5],
+                    "heads": json.loads(row[6] or "[]"), "tickets": json.loads(row[7] or "[]"),
+                    "actual_order": json.loads(row[8]) if row[8] else None,
+                    "settlement_source": row[9], "settled": bool(row[10]),
+                    "updated_at": row[11], "record_type": row[12]})
+            return {"enabled": True, "records": records}
+        except (sqlite3.Error, TypeError, ValueError) as exc:
+            return {"enabled": False, "records": [], "error": f"{type(exc).__name__}: {str(exc)[:180]}"}
+
+    def list_fund_memos(self, limit=2000):
+        """List virtual allocation memos, explicitly separate from actual fund records."""
+        if not self._db_available:
+            return {"enabled": False, "memos": []}
+        try:
+            with self._db_connect() as db:
+                rows = db.execute("""
+                    SELECT race_date, venue_code, race_no, tickets_json, combined_odds,
+                           total_stake, updated_at
+                    FROM fund_memos ORDER BY race_date DESC, updated_at DESC LIMIT ?
+                """, (max(1, min(int(limit), 5000)),)).fetchall()
+            memos = [{"date": row[0], "venue": int(row[1]), "race": int(row[2]),
+                      "tickets": json.loads(row[3] or "[]"), "combinedOdds": row[4],
+                      "totalStake": int(row[5] or 0), "updatedAt": row[6]} for row in rows]
+            return {"enabled": True, "memos": memos}
+        except (sqlite3.Error, TypeError, ValueError) as exc:
+            return {"enabled": False, "memos": [], "error": f"{type(exc).__name__}: {str(exc)[:180]}"}
+
     def get_fund_memo(self, race_date, venue, race_no):
         """Read the saved virtual allocation memo for one race."""
         if not self._db_available:
