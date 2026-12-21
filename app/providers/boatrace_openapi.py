@@ -4069,10 +4069,11 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             async with httpx.AsyncClient(
                 timeout=min(self.timeout, 12.0), follow_redirects=True,
                 headers={
-                    "User-Agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 Version/17.0 Mobile/15E148 Safari/604.1",
+                    # Keep the exact generic UA used by the previously working
+                    # BOATERS result importer; the mobile Safari UA was being rejected.
+                    "User-Agent": "Mozilla/5.0 (compatible; BOATAI/1.0)",
                     "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
                     "Accept-Language": "ja,en-US;q=0.8,en;q=0.6",
-                    "Referer": "https://boaters-boatrace.com/",
                 }
             ) as client:
                 response = await client.get(boaters_url)
@@ -4160,8 +4161,12 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     pass
             return payload
         except (httpx.HTTPError, ValueError, TypeError) as exc:
-            logger.warning("BOATERS_RESULT_POPULARITY_UNAVAILABLE venue=%s race=%s error=%s",
-                           stadium_no, number, type(exc).__name__)
+            logger.warning(
+                "BOATERS_RESULT_POPULARITY_UNAVAILABLE venue=%s race=%s error=%s status=%s url=%s",
+                stadium_no, number, type(exc).__name__,
+                getattr(getattr(exc, "response", None), "status_code", http_status),
+                final_url,
+            )
             fallback = await self._get_official_result_api_payout_fallback(race_date, stadium_no, number)
             if fallback:
                 return fallback
