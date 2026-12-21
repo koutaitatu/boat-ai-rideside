@@ -50,3 +50,51 @@ def candidate_tickets(heads: list[int]) -> list[str]:
     for head in heads:
         result.update(rideside_tickets(head))
     return sorted(result, key=lambda t: tuple(map(int, t.split("-"))))
+
+
+
+def krestiva_character_tickets(ranking: list[dict], limit: int = 24) -> list[str]:
+    """Build KRESTIVA tickets from character-specific role scores, not shared head templates."""
+    rows = {}
+    for item in ranking or []:
+        try:
+            boat = int(item.get("boat"))
+            base = float(item.get("score"))
+        except (TypeError, ValueError, AttributeError):
+            continue
+        if boat not in range(1, 7):
+            continue
+        parts = (item.get("score_breakdown") or {}).get("character_features") or {}
+        def feature(name):
+            try:
+                return max(0.0, min(1.0, float(parts.get(name, 0.5))))
+            except (TypeError, ValueError):
+                return 0.5
+        rows[boat] = {
+            "base": base,
+            "start": feature("start_timing"),
+            "exhibition": feature("exhibition_time"),
+            "course": feature("course_number"),
+            "motor": feature("motor_win_rate"),
+            "racer": feature("racer_win_rate"),
+        }
+    if len(rows) != 6:
+        return []
+    scored = []
+    for head in range(1, 7):
+        for second in range(1, 7):
+            if second == head:
+                continue
+            for third in range(1, 7):
+                if third == head or third == second:
+                    continue
+                h, s, t = rows[head], rows[second], rows[third]
+                # KRESTIVA's character model evaluates each finishing role differently:
+                # head = start/course shape; second = course/equipment; third = exhibition/equipment.
+                head_fit = 0.48*h["base"] + 0.24*h["start"] + 0.18*h["course"] + 0.10*h["exhibition"]
+                second_fit = 0.42*s["base"] + 0.24*s["course"] + 0.20*s["motor"] + 0.14*s["racer"]
+                third_fit = 0.38*t["base"] + 0.26*t["exhibition"] + 0.22*t["motor"] + 0.14*t["racer"]
+                score = 0.46*head_fit + 0.32*second_fit + 0.22*third_fit
+                scored.append((score, f"{head}-{second}-{third}"))
+    scored.sort(key=lambda item: (-item[0], tuple(map(int, item[1].split("-")))))
+    return [ticket for _, ticket in scored[:max(1, min(int(limit), 120))]]
