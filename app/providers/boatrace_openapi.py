@@ -4504,10 +4504,21 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 except (TypeError, ValueError):
                     existing_data = None
                 existing_order = self._extract_actual_order(existing_data) if existing_data else []
-                if len(existing_order) == 6:
+                existing_payout = self._extract_trifecta_payout(existing_data) if existing_data else None
+                # Prediction evaluation needs the confirmed 1st-3rd order and
+                # the trifecta payout. The remaining boats may be disqualified,
+                # fallen, or otherwise have non-numeric finish statuses (e.g. エ/沈/転/落),
+                # so requiring six numeric ranks incorrectly re-fetches complete races.
+                valid_top_three = (
+                    isinstance(existing_order, (list, tuple))
+                    and len(existing_order) >= 3
+                    and len(set(existing_order[:3])) == 3
+                    and all(int(lane) in range(1, 7) for lane in existing_order[:3])
+                )
+                if valid_top_three and existing_payout:
                     complete_existing += 1
                     continue
-                # Existing incomplete BOATERS payloads are eligible for a fresh fetch too.
+                # Retry only when the prediction result or trifecta payout is missing.
                 candidates.append((venue_no, race_no))
         except (sqlite3.Error, TypeError, ValueError) as exc:
             logger.exception("BOATERS_RESULT_CANDIDATE_QUERY_FAILED date=%s error_type=%s", target, type(exc).__name__)
@@ -4524,9 +4535,22 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 source = str(payload.get("source") or "")
                 actual = self._extract_actual_order(payload)
                 trifecta = ((payload.get("payouts") or {}).get("trifecta") or [])
-                # Six verified finish positions are required for model comparison.
-                if not source.startswith("BOATERS") or len(actual) != 6 or set(actual) != set(range(1, 7)):
+                # The model comparison and trifecta settlement require the
+                # verified top-three order plus official BOATERS trifecta payout.
+                # Boats disqualified or fallen after the top three do not have
+                # numeric 1st-6th ranks, so a six-rank requirement rejects valid races.
+                valid_top_three = (
+                    isinstance(actual, (list, tuple))
+                    and len(actual) >= 3
+                    and len(set(actual[:3])) == 3
+                    and all(int(lane) in range(1, 7) for lane in actual[:3])
+                )
+                if not source.startswith("BOATERS") or not valid_top_three or not trifecta:
                     result["skipped"] += 1
+                    logger.info(
+                        "BOATERS_RESULT_REFRESH_SKIPPED date=%s venue=%s race=%s source=%s top3=%s trifecta=%s",
+                        target, venue_no, race_no, source, len(actual or []), bool(trifecta)
+                    )
                     continue
                 normalized = {
                     "finish_order": actual,
@@ -4554,7 +4578,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             "candidates": len(candidates),
             "complete_existing_results": complete_existing,
             "incomplete_or_missing_results": len(candidates),
-            "requires_six_finishers": True,
+            "requires_confirmed_top3_and_trifecta": True,
         })
         logger.warning(
             "BOATERS_RESULT_REFRESH_FINISHED date=%s candidates=%s attempted=%s fetched=%s skipped=%s errors=%s",
