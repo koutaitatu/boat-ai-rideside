@@ -7053,7 +7053,38 @@ def list_four_model_saved_races(date: str | None = Query(default=None, pattern=r
             "race_date": str(row[0]), "venue_code": str(row[1]),
             "race_no": int(row[2]), "model_count": int(row[3] or 0)
         } for row in rows]
-        return {"available": True, "races": races, "count": len(races)}
+        # Report excluded partial-model races separately; never synthesize missing forecasts.
+        coverage_sql = (
+            "SELECT COUNT(*), "
+            "SUM(CASE WHEN model_count=4 THEN 1 ELSE 0 END), "
+            "SUM(CASE WHEN model_count BETWEEN 1 AND 3 THEN 1 ELSE 0 END), "
+            "SUM(CASE WHEN model_count BETWEEN 1 AND 3 AND has_new=0 THEN 1 ELSE 0 END), "
+            "SUM(CASE WHEN model_count BETWEEN 1 AND 3 AND has_legacy=0 THEN 1 ELSE 0 END), "
+            "SUM(CASE WHEN model_count BETWEEN 1 AND 3 AND has_rideside=0 THEN 1 ELSE 0 END), "
+            "SUM(CASE WHEN model_count BETWEEN 1 AND 3 AND has_character=0 THEN 1 ELSE 0 END) "
+            "FROM (SELECT race_date,venue_code,race_no,"
+            "COUNT(DISTINCT CASE WHEN model_key IN ('new_ai_v2','legacy_ai','rideside','krestiva_character') THEN model_key END) AS model_count,"
+            "MAX(CASE WHEN model_key='new_ai_v2' THEN 1 ELSE 0 END) AS has_new,"
+            "MAX(CASE WHEN model_key='legacy_ai' THEN 1 ELSE 0 END) AS has_legacy,"
+            "MAX(CASE WHEN model_key='rideside' THEN 1 ELSE 0 END) AS has_rideside,"
+            "MAX(CASE WHEN model_key='krestiva_character' THEN 1 ELSE 0 END) AS has_character "
+            "FROM model_race_predictions " + where +
+            " GROUP BY race_date,venue_code,race_no)"
+        )
+        with provider._db_connect() as db:
+            coverage_row = db.execute(coverage_sql, tuple(params)).fetchone()
+        coverage = {
+            "total_races": int((coverage_row[0] if coverage_row else 0) or 0),
+            "four_model_races": int((coverage_row[1] if coverage_row else 0) or 0),
+            "partial_races": int((coverage_row[2] if coverage_row else 0) or 0),
+            "missing_by_model": {
+                "new_ai_v2": int((coverage_row[3] if coverage_row else 0) or 0),
+                "legacy_ai": int((coverage_row[4] if coverage_row else 0) or 0),
+                "rideside": int((coverage_row[5] if coverage_row else 0) or 0),
+                "krestiva_character": int((coverage_row[6] if coverage_row else 0) or 0),
+            },
+        }
+        return {"available": True, "races": races, "count": len(races), "coverage": coverage}
     except Exception as exc:
         logger.exception("FOUR_MODEL_SAVED_RACES_LIST_FAILED")
         return {"available": False, "races": [], "count": 0, "error": type(exc).__name__}
