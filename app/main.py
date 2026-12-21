@@ -465,9 +465,19 @@ async def _auto_prediction_worker():
     global _auto_prediction_last_import_date
     logger.warning("AUTO_PREDICTION_WORKER_STARTED")
     while True:
-        now = datetime.now(_AUTO_TZ)
-        logger.info("AUTO_PREDICTION_SCAN_STARTED date=%s", now.strftime("%Y%m%d"))
-        date_key = now.strftime("%Y%m%d")
+        try:
+            logger.warning("AUTO_PREDICTION_SCAN_INITIALIZING")
+            now = datetime.now(_AUTO_TZ)
+            date_key = now.strftime("%Y%m%d")
+            logger.warning("AUTO_PREDICTION_SCAN_STARTED date=%s", date_key)
+        except Exception as exc:
+            logger.exception("AUTO_PREDICTION_SCAN_INITIALIZATION_FAILED")
+            auto_prediction_status.update({
+                "running": False,
+                "last_error": f"{type(exc).__name__}: {str(exc)[:200]}",
+                "last_error_at": datetime.now().isoformat(timespec="seconds"),
+            })
+            raise
         auto_prediction_status.update({
             "running": True, "date": date_key, "last_scan_at": now.isoformat(timespec="seconds"),
             "venues_checked": 0, "venues_total": 0, "closed_venues_included": 0,
@@ -2315,6 +2325,14 @@ async def auto_prediction_health(date: str | None = Query(default=None, pattern=
     status = dict(auto_prediction_status)
     status["worker_task_running"] = bool(_auto_prediction_task is not None and not _auto_prediction_task.done())
     status["worker_task_done"] = bool(_auto_prediction_task is not None and _auto_prediction_task.done())
+    status["worker_task_exception"] = None
+    if _auto_prediction_task is not None and _auto_prediction_task.done() and not _auto_prediction_task.cancelled():
+        try:
+            task_exc = _auto_prediction_task.exception()
+            if task_exc is not None:
+                status["worker_task_exception"] = f"{type(task_exc).__name__}: {str(task_exc)[:240]}"
+        except Exception as task_status_exc:
+            status["worker_task_exception"] = f"{type(task_status_exc).__name__}: {str(task_status_exc)[:160]}"
     status["daily_database_counts"] = await asyncio.to_thread(_get_daily_auto_prediction_counts, race_date)
     try:
         coverage_reader = getattr(provider, "get_daily_data_coverage", None)
