@@ -239,25 +239,47 @@ async def _run_finished_results_import(date):
         target = date or datetime.now(_AUTO_TZ).strftime("%Y%m%d")
         provider._finished_results_import_status.update({
             "running": True, "percent": 5, "stage": "保存済み結果の照合",
-            "message": "DBに保存済みの確定結果を、競艇場コードを統一して予想と照合しています。"
+            "message": "既存の確定結果を予想データと照合しています。"
         })
-        reconciliation = await asyncio.to_thread(
-            provider.reconcile_saved_evaluations, target, 300
+        before = await asyncio.to_thread(
+            provider.reconcile_saved_evaluations, target, 1000
         )
         provider._finished_results_import_status.update({
-            "running": True, "percent": 35, "stage": "BOATERS結果取得",
-            "message": "未照合・未取得の確定結果をBOATERSで確認しています。",
-            "saved_result_reconciliation": reconciliation
+            "running": True, "percent": 15, "stage": "全国24場の結果取得",
+            "message": "公式結果データから全国24場・各レースの公開済み結果を取得しています。",
+            "saved_result_reconciliation_before": before
         })
-        result = await _refresh_boaters_results_if_supported(limit=50, race_date=target)
-        result["saved_result_reconciliation"] = reconciliation
+        # Bulk importer reads all venue result payloads for the date, stores
+        # every published result, evaluates saved predictions, and performs
+        # guarded BOATERS cross-checks for eligible fund settlements.
+        official_result = await provider.import_finished_results(target)
+        provider._finished_results_import_status.update({
+            "running": True, "percent": 90, "stage": "BOATERS未取得分の補完",
+            "message": "公式データで未取得の予想対象レースをBOATERSで追加確認しています。",
+            "official_result": official_result
+        })
+        boaters_result = await _refresh_boaters_results_if_supported(limit=100, race_date=target)
+        after = await asyncio.to_thread(
+            provider.reconcile_saved_evaluations, target, 1000
+        )
+        result = {
+            "date": target,
+            "official_all_venue_import": official_result,
+            "boaters_missing_result_refresh": boaters_result,
+            "saved_result_reconciliation_before": before,
+            "saved_result_reconciliation_after": after,
+            "venues_with_results": int(official_result.get("venues_with_results") or 0),
+            "saved_races": int(official_result.get("saved_races") or 0),
+            "evaluated_predictions": int(official_result.get("evaluated_predictions") or 0) + int(boaters_result.get("evaluated") or 0),
+            "boaters_fetched": int(boaters_result.get("fetched") or 0)
+        }
         provider._finished_results_import_status.update({
             "running": False, "percent": 100, "stage": "完了",
-            "message": "保存済み結果の再照合とBOATERS結果の確認が完了しました。未取得分は未確定のままです。",
-            "result": result, "error": None, "source": "BOATERS"
+            "message": "全国24場の公開済み結果取得・BOATERS補完・予想照合が完了しました。未公開や欠損結果は未確定のままです。",
+            "result": result, "error": None, "source": "Boatrace Open API + BOATERS"
         })
     except Exception as exc:
-        provider._finished_results_import_status.update({"running": False, "percent": 100, "stage": "エラー", "message": "結果の再照合・取得に失敗しました。", "error": str(exc)[:300]})
+        provider._finished_results_import_status.update({"running": False, "percent": 100, "stage": "エラー", "message": "全国結果の取得・照合に失敗しました。", "error": str(exc)[:300]})
 
 
 _AUTO_TZ = ZoneInfo("Asia/Tokyo")
@@ -828,17 +850,26 @@ async def _auto_prediction_worker():
                     "BOATERS確定結果の自動照合：" + type(exc).__name__ + ": " + str(exc)[:140]
                 )
 
-            # The late-evening pass also uses BOATERS only; it never imports an archive fallback.
+            # Once after the last evening races, import published results across all venues,
+            # then use BOATERS as a secondary source for remaining predicted races.
             if now.hour == 23 and now.minute >= 50 and _auto_prediction_last_import_date != date_key:
                 try:
-                    final_refresh = await _refresh_boaters_results_if_supported(limit=50, race_date=date_key)
-                    auto_prediction_status["daily_import"] = "BOATERS確認完了"
-                    auto_prediction_status["daily_result_fetched"] = int(final_refresh.get("fetched") or 0)
+                    await _run_finished_results_import(date_key)
+                    final_status = provider._finished_results_import_status
+                    final_result = final_status.get("result") or {}
+                    auto_prediction_status["daily_import"] = (
+                        "全国24場の結果取得・照合完了"
+                        if not final_status.get("error") else "エラー：" + str(final_status.get("error"))[:180]
+                    )
+                    auto_prediction_status["daily_result_fetched"] = int(
+                        (final_result.get("saved_races") or 0) + (final_result.get("boaters_fetched") or 0)
+                    )
+                    auto_prediction_status["daily_result_evaluated"] = int(final_result.get("evaluated_predictions") or 0)
                     _auto_prediction_last_import_date = date_key
                 except Exception as exc:
                     auto_prediction_status["daily_import"] = "エラー：" + str(exc)[:180]
                     auto_prediction_status["errors"].append(
-                        "BOATERS結果の最終確認：" + type(exc).__name__ + ": " + str(exc)[:140]
+                        "全国確定結果の最終取得：" + type(exc).__name__ + ": " + str(exc)[:140]
                     )
         except Exception as exc:
             auto_prediction_status["errors"].append(
