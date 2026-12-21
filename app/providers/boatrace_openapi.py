@@ -2435,7 +2435,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     JOIN race_results r ON r.race_date=p.race_date
                       AND r.venue_code=p.venue_code AND r.race_no=p.race_no
                     WHERE 1=1""" + where + " ORDER BY p.race_date DESC LIMIT ?",
-                    tuple(params + [max(1, min(int(limit), 2000))])).fetchall()
+                    tuple(params + [max(1, min(int(limit), 300000))])).fetchall()
                 model_keys = ("new_ai_v2", "legacy_ai", "rideside", "krestiva_character")
                 by_model = {k: {"saved": saved_counts.get(k, 0), "evaluated": 0, "pending": saved_counts.get(k, 0),
                                 "head_hits": 0, "candidate_hits": 0, "ticket_hits": 0,
