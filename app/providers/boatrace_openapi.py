@@ -4273,7 +4273,16 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             except Exception as exc:
                 result["errors"].append(f"{venue_no}-{race_no}:{type(exc).__name__}")
             await asyncio.sleep(0.25)
-        result["diagnostics"].update({"venues": len(venues), "candidates": len(candidates)})
+        result["diagnostics"].update({
+            "venues": len({venue_no for venue_no, _ in candidates}),
+            "candidates": len(candidates),
+            "existing_boaters_results": len(existing_boaters_results),
+        })
+        logger.warning(
+            "BOATERS_RESULT_REFRESH_FINISHED date=%s candidates=%s attempted=%s fetched=%s skipped=%s errors=%s",
+            target, len(candidates), result["attempted"], result["fetched"],
+            result["skipped"], len(result["errors"])
+        )
         return result
 
     def save_venue_race_results(self, race_date: str, venue: str, races: list[dict]):
