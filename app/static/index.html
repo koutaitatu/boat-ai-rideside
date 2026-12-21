@@ -7996,14 +7996,14 @@ async function selectAiNightlyModel(model){
  const cards=document.querySelectorAll('#aiNightlyModelPanel .ai-night-kpis>div strong');
  try{
   const selectedAuditDate=document.getElementById('aiAuditDate')?.value||'',validDate=/^\d{4}-\d{2}-\d{2}$/.test(selectedAuditDate),dateParam=validDate?'&date='+selectedAuditDate.replaceAll('-',''):'';
-  const response=await fetch('/api/verification/model-comparison?limit=2000'+dateParam,{cache:'no-store'});
+  const response=await fetch('/api/verification/model-comparison+limit=2000'+dateParam,{cache:'no-store'});
   if(!response.ok)throw new Error('API '+response.status);
   const data=await response.json();if(!data.available)throw new Error(data.error||'データベース未接続');
   if(selected==='compare'){
    if(cards.length===4){cards[0].textContent=String(data.same_race_count||0);cards[1].textContent='—';cards[2].textContent='—';cards[3].textContent='—';}
    window.loadSameRacePeriod=async function(period){
     const dateValue=document.getElementById('aiAuditDate')?.value||'',end=/^\d{4}-\d{2}-\d{2}$/.test(dateValue)?dateValue:new Date().toLocaleDateString('sv-SE');
-    let url='/api/verification/model-comparison?limit=2000',label='累計';
+    let url='/api/verification/model-comparison?limit=300000',label='累計';
     if(period==='day'){url+='&date='+end.replaceAll('-','');label='選択日 '+end;}
     else if(period==='7d'||period==='30d'){
      const parts=end.split('-').map(Number),d=new Date(parts[0],parts[1]-1,parts[2]);d.setDate(d.getDate()-(period==='7d'?6:29));
@@ -8506,7 +8506,7 @@ window.auditOfficialKFiles = async function(){
     try{
       const [auditRes,modelRes,nightRes]=await Promise.all([
         fetch('/api/history/audit?limit=288&race_date='+encodeURIComponent(date),{cache:'no-store'}),
-        fetch('/api/verification/model-comparison?limit=2000&date='+date.replaceAll('-',''),{cache:'no-store'}),
+        fetch('/api/verification/model-comparison?limit=300000&date='+date.replaceAll('-',''),{cache:'no-store'}),
         fetch('/api/verification/nightly-status',{cache:'no-store'})
       ]);
       const audit=await auditRes.json(),models=await modelRes.json(),night=await nightRes.json();
