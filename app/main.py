@@ -720,8 +720,14 @@ async def _auto_prediction_worker():
                                             for index, ticket in enumerate(allocation_tickets)
                                         ],
                                     }
-                                    memo_saved = await asyncio.to_thread(provider.save_fund_memo, allocation_memo)
-                                    if not memo_saved:
+                                    save_fund_memo = getattr(provider, "save_fund_memo", None)
+                                    if not callable(save_fund_memo):
+                                        memo_saved = False
+                                        auto_prediction_status["allocation_skipped"] = auto_prediction_status.get("allocation_skipped", 0) + 1
+                                        auto_prediction_status["allocation_skip_reason"] = "fund_memo_api_unavailable"
+                                    else:
+                                        memo_saved = await asyncio.to_thread(save_fund_memo, allocation_memo)
+                                    if callable(save_fund_memo) and not memo_saved:
                                         auto_prediction_status["errors"].append(
                                             f"場{venue_no} {race_no}R：18点・5,000円仮想配分の保存に失敗"
                                         )
