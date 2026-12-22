@@ -4635,7 +4635,6 @@ a{color:#6bdcf4}
   <button type="button" onclick="switchMainTab('audit')">検証・取得状況</button>
   <button type="button" onclick="switchMainTab('scenario')">08 展開予想</button>
   <button type="button" onclick="switchMainTab('dice')">10 🎲 サイコロ</button>
-  <button type="button" onclick="switchMainTab('virtualRace');resetVirtualRace()">仮想レース</button>
   <button type="button" onclick="switchMainTab('afterRace')">12 終了後・AI改善</button>
   <button type="button" onclick="switchMainTab('venueMode')">09 本場モード</button>
   <button type="button" onclick="switchMainTab('settings')">設定</button>
@@ -4654,7 +4653,7 @@ a{color:#6bdcf4}
  <div class="kr-brand"><div class="kr-brand-mark" aria-hidden="true">➤</div><div><div class="kr-brand-name">KRESTIVA AI</div><div class="kr-brand-sub">BOAT RACE AI PREDICTION SYSTEM</div></div></div>
  <div class="kr-display" role="group" aria-label="表示モード"><span class="kr-display-label">表示モード</span><button type="button" data-kr-mode="beginner" onclick="setKrestivaDisplayMode('beginner')">初心者</button><button type="button" data-kr-mode="normal" onclick="setKrestivaDisplayMode('normal')" class="active">通常</button><button type="button" data-kr-mode="detail" onclick="setKrestivaDisplayMode('detail')">詳細分析</button></div>
 </header>
-<nav class="main-tabs" aria-label="画面切り替え"><button type="button" class="main-tab active" data-tab="home" onclick="switchMainTab('home')">01 ホーム</button><button type="button" class="main-tab" data-tab="race" onclick="switchMainTab('race')">02 レース</button><button type="button" class="main-tab" data-tab="audit" onclick="switchMainTab('audit')">06 検証</button><button type="button" class="main-tab" data-tab="odds" onclick="switchMainTab('odds')">04 オッズ</button><button type="button" class="main-tab" data-tab="ai" onclick="switchMainTab('ai')">03 AI予想</button><button type="button" class="main-tab" data-tab="funds" onclick="switchMainTab(&quot;funds&quot;)">05 資金配分</button><button type="button" class="main-tab" data-tab="analysis" onclick="switchMainTab(&quot;analysis&quot;)">07 成績分析</button><button type="button" class="main-tab" data-tab="scenario" onclick="switchMainTab('scenario')">08 展開予想</button><button type="button" class="main-tab" data-tab="venueMode" onclick="switchMainTab('venueMode')">09 本場モード</button><button type="button" class="main-tab" data-tab="dice" onclick="switchMainTab('dice')">10 サイコロ</button><button type="button" class="main-tab" data-tab="virtualRace" onclick="switchMainTab('virtualRace');resetVirtualRace()">11 仮想レース</button><button type="button" class="main-tab" data-tab="afterRace" onclick="switchMainTab('afterRace')">12 終了後・AI改善</button></nav>
+<nav class="main-tabs" aria-label="画面切り替え"><button type="button" class="main-tab active" data-tab="home" onclick="switchMainTab('home')">01 ホーム</button><button type="button" class="main-tab" data-tab="race" onclick="switchMainTab('race')">02 レース</button><button type="button" class="main-tab" data-tab="audit" onclick="switchMainTab('audit')">06 検証</button><button type="button" class="main-tab" data-tab="odds" onclick="switchMainTab('odds')">04 オッズ</button><button type="button" class="main-tab" data-tab="ai" onclick="switchMainTab('ai')">03 AI予想</button><button type="button" class="main-tab" data-tab="funds" onclick="switchMainTab(&quot;funds&quot;)">05 資金配分</button><button type="button" class="main-tab" data-tab="analysis" onclick="switchMainTab(&quot;analysis&quot;)">07 成績分析</button><button type="button" class="main-tab" data-tab="scenario" onclick="switchMainTab('scenario')">08 展開予想</button><button type="button" class="main-tab" data-tab="venueMode" onclick="switchMainTab('venueMode')">09 本場モード</button><button type="button" class="main-tab" data-tab="dice" onclick="switchMainTab('dice')">10 サイコロ</button><button type="button" class="main-tab" data-tab="afterRace" onclick="switchMainTab('afterRace')">12 終了後・AI改善</button></nav>
 <div class="card brand-card"><div class="brand-lockup" aria-label="KRESTIVA AI"><svg class="brand-mark" viewBox="0 0 1000 470" role="img" aria-label="KRESTIVA AI 横長ロゴ。ゴールドのKと競艇ボート">
 <defs><linearGradient id="gold" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff2c8"/><stop offset=".3" stop-color="#e7bd65"/><stop offset=".62" stop-color="#b78032"/><stop offset=".82" stop-color="#f9e5a8"/><stop offset="1" stop-color="#98652b"/></linearGradient><linearGradient id="silver" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff"/><stop offset=".48" stop-color="#dce6f2"/><stop offset="1" stop-color="#71869f"/></linearGradient><linearGradient id="water" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".45" stop-color="#eaf4ff"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient></defs>
 <path d="M90 300 C55 140 175 38 350 44 C470 48 550 82 630 120" fill="none" stroke="url(#gold)" stroke-width="4" opacity=".9"/><path d="M190 92 L290 92 L245 205 L390 92 L510 92 L350 230 L510 330 L390 330 L260 245 L205 330 L100 330 L235 200 Z" fill="url(#gold)" stroke="#fff0c3" stroke-width="3"/>
@@ -6990,7 +6989,7 @@ function setKrestivaDisplayMode(mode){
  if(note)note.remove();
 }
 (function(){
- let mode='normal';try{const saved=localStorage.getItem('krestivaDisplayMode');if(['beginner','normal','detail'].includes(saved))mode=saved}catch(_){}
+ let mode='beginner';try{const saved=localStorage.getItem('krestivaDisplayMode');if(['beginner','normal','detail'].includes(saved))mode=saved}catch(_){}
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',()=>setKrestivaDisplayMode(mode),{once:true});
  else setKrestivaDisplayMode(mode);
 })();
@@ -11023,3 +11022,5 @@ body>.wrap,.wrap,#app>.wrap{background:transparent!important}
  #predictionResultSection .boaters-external-panel #boatersAiMetricsContent{font-size:12px!important}
 }
 </style>
+
+<style id="krestiva-virtual-race-retired">#virtualRacePanel{display:none!important}</style>
