@@ -8908,7 +8908,7 @@ html body.kr-mode-beginner #krBeginnerAiGuide{display:block!important;visibility
  else start();
 })();
 </script>
-</html>
+
 
 <style id="krestiva-home-upcoming-contrast-v2">
 /* Final mobile contrast fix for the dark KRESTIVA home theme. */
@@ -11259,3 +11259,20 @@ html body.kr-mode-beginner .krx-bottom{grid-template-columns:repeat(5,minmax(0,1
  else setTimeout(markStalledHomeStatus,12000);
 })();
 </script>
+
+<style id="krestiva-beginner-mode-css-fallback-v1">
+/* iPhone Safari fallback: derive visibility from the visibly selected mode tab. */
+html:has(.kr-display [data-kr-mode="beginner"].active) #krBeginnerAiGuide{
+ display:block!important;visibility:visible!important;
+}
+html:has(.kr-display [data-kr-mode="beginner"].active) #aiHeadSelectionPanel,
+html:has(.kr-display [data-kr-mode="beginner"].active) #boatersAiMetricsPanel,
+html:has(.kr-display [data-kr-mode="beginner"].active) .ai-quick-nav,
+html:has(.kr-display [data-kr-mode="beginner"].active) #krFourModelTabs,
+html:has(.kr-display [data-kr-mode="beginner"].active) #krFourModelView,
+html:has(.kr-display [data-kr-mode="beginner"].active) #krFourModelConsensus{
+ display:none!important;visibility:hidden!important;
+}
+</style>
+</body>
+</html>
