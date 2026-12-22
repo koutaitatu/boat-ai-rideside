@@ -7246,8 +7246,28 @@ body:has(.main-tab[data-tab="race"].active) .main-tabs{position:sticky!important
    if(val!=null&&Number.isFinite(Number(val))){bar.style.width=Math.max(0,Math.min(100,Number(val)))+"%";txt.textContent=Number(val).toFixed(0)+"%";}
    else{bar.style.width="0%";txt.textContent="—%";}
   });
+  // Display the saved BOATERS metrics separately; never mix them into model scores.
+  const metrics=data?.metrics||{},panel=$("boatersAiMetricsPanel"),content=$("boatersAiMetricsContent"),source=$("boatersAiMetricsSource");
+  if(panel&&content){
+   const periods=metrics.periods&&typeof metrics.periods==="object"?metrics.periods:{};
+   const chosen=periods[metrics.period]||null;
+   const metricBoats=(chosen?.boats?.length?chosen.boats:metrics.boats)||[];
+   const captured=chosen?.captured_at||data?.captured_at||"";
+   if(metricBoats.length){
+    const pct=(v)=>v==null?"—":Number(v).toFixed(1)+"%";
+    const cards=metricBoats.slice().sort((a,b)=>Number(a.boat)-Number(b.boat)).map(item=>{
+     const top2=item.top2!=null?Number(item.top2):(item.first!=null&&item.second!=null?Number(item.first)+Number(item.second):null);
+     return '<div style="padding:10px 11px;margin:7px 0;border:1px solid #426681;border-radius:11px;background:#17344e;color:#f0f7ff"><div style="font-weight:900;margin-bottom:5px">'+Number(item.boat)+'号艇</div><div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;font-size:12px"><span>AI3連対率 <b>'+pct(item.ai_top3)+'</b></span><span>2連対率 <b>'+pct(top2)+'</b></span><span>3連対率 <b>'+pct(item.top3)+'</b></span><span>1着率 <b>'+pct(item.first)+'</b></span><span>2着率 <b>'+pct(item.second)+'</b></span><span>3着率 <b>'+pct(item.third)+'</b></span></div></div>';
+    }).join("");
+    content.innerHTML='<div style="font-size:12px;color:#b9d4e8;margin-bottom:7px">取得期間：'+esc(metrics.period||"不明")+' ／ 保存：'+esc(captured||"日時不明")+'</div>'+cards;
+    if(source)source.textContent="BOATERS保存データ・"+metricBoats.length+"艇";
+   }else{
+    content.textContent="このレースの連対率データは未保存です。BOATERSの「AI3連対率・枠別勝率」を確認してください。";
+    if(source)source.textContent="未取得";
+   }
+  }
   if(!data?.available)set("krxForecast",data?.note||"BOATERSの展開データは未受信です。未取得値は推測で補いません。");
-  else set("krxForecast","BOATERSから受信した展開データを表示しています。各決まり手の確率は取得値のみを使用しています。");
+  else set("krxForecast","BOATERSから受信した展開データを表示しています。展開確率と連対率は参考データとして独立表示します。");
  }
  let independentTicketRequest=0;
  const selectedNewAiTickets=new Set();
