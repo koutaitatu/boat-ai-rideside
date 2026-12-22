@@ -5041,9 +5041,20 @@ body #krestivaRaceHub{margin-bottom:14px!important}
 <details class="settings-mode-group" id="settingsAiGroup"><summary><strong>詳細分析：AI設定について</strong><small>予想ロジックの変更方針と検証ルール</small></summary>
 <div class="settings-mode-body">
 <h3 style="margin-top:20px">AIの重み付け</h3><div class="settings-note">AIの評価ウェイトは予想ロジック側で管理されています。表示だけの数値を変更して予想に反映したように見せないため、現在は編集不可です。変更する場合は過去データで再検証してからロジックを更新します。</div>
-<p class="settings-note" style="margin-top:10px">新AI v2の独立性を守るため、BOATERS情報や天候だけで予想を補完する設定は設けていません。AIロジックの変更は、過去データでの再検証後に開発側で反映します。</p>
+<p class="settings-note settings-ai-independence-note" style="margin-top:10px">新AI v2の独立性を守るため、BOATERS情報や天候だけで予想を補完する設定は設けていません。AIロジックの変更は、過去データでの再検証後に開発側で反映します。</p>
 </div></details>
-<div class="dashboard-actions" style="margin-top:16px"><button type="button" onclick="saveKrestivaSettings()">設定を保存</button><button type="button" class="secondary" onclick="resetKrestivaSettings()">初期値に戻す</button><button type="button" class="secondary" onclick="switchMainTab('home')">戻る</button></div>
+
+<style id="krestiva-settings-ai-note-contrast-v1">
+[data-panel="settings"] .settings-ai-independence-note{
+ background:#eef3fb!important;
+ color:#263b56!important;
+ opacity:1!important;
+ -webkit-text-fill-color:#263b56!important;
+ font-weight:600!important;
+ border:1px solid #c8d7e8!important;
+ text-shadow:none!important;
+}
+</style>\n<div class="dashboard-actions" style="margin-top:16px"><button type="button" onclick="saveKrestivaSettings()">設定を保存</button><button type="button" class="secondary" onclick="resetKrestivaSettings()">初期値に戻す</button><button type="button" class="secondary" onclick="switchMainTab('home')">戻る</button></div>
 <p id="settingsSaveStatus" class="muted" role="status" aria-live="polite">設定はこの端末に保存されます。</p>
 <style id="krestiva-settings-mode-groups-v1">
 [data-panel="settings"]>.dashboard-hero{margin-bottom:14px}
