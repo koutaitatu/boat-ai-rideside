@@ -10507,11 +10507,13 @@ async def venue_progress(venue: str, date: str | None = None):
                 "progress": None, "note": "公式開催状況は当日分のみ取得します。"}
 
     try:
-        progress = await provider._load_official_race_progress(race_date)
-        item = progress.get(str(stadium_no))
+        # Reuse the official daily program feed already implemented by this provider.
+        # The former _load_official_race_progress method does not exist on this provider.
+        daily = await provider.get_today_venues(race_date)
+        item = (daily.get("venues") or {}).get(str(stadium_no))
         return {"date": race_date, "venue": stadium_no, "available": bool(item),
-                "progress": item, "source": "BOAT RACE公式サイト",
-                "note": "公式開催一覧の表示状態です。情報受信の遅延があり得ます。"}
+                "progress": item, "source": daily.get("source", "Boatrace Open API"),
+                "note": daily.get("warning", "公式開催データを表示しています。")}
     except Exception:
         logger.exception("VENUE_PROGRESS_UNAVAILABLE venue=%s date=%s", stadium_no, race_date)
         return {"date": race_date, "venue": stadium_no, "available": False,
