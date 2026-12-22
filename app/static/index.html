@@ -5853,7 +5853,7 @@ function toggleCourseShadowScreenshotMode(){
   // Keep the metrics flag alongside that required route selector.
   const url=isMetrics
    ?raceBase+'?content=race-prediction&krestiva_metrics=1'
-   :raceBase+'?content=race-prediction';
+   :raceBase+'?content=odds';
   try{localStorage.setItem('krestivaBoatersReturnState',JSON.stringify({tab:isMetrics?'ai':'odds',date,venue,race,savedAt:Date.now(),url}));}catch(_){}
   // 連対率・展開は同じタブで開く。BOATERS側のタブ自動選択Userscriptを確実に動かす。
   // オッズ画面だけは従来どおり新しいタブで開く。
