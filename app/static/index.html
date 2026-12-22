@@ -10989,3 +10989,37 @@ body>.wrap,.wrap,#app>.wrap{background:transparent!important}
 #krestivaAiWorkspace .ai-quick-nav button{min-height:44px!important;font-size:12px!important}
 @media(max-width:390px){#krestivaAiWorkspace{padding:8px!important;gap:8px!important}#krestivaAiWorkspace .kr-ai-section{padding:10px!important}}
 </style>
+
+<script id="krestiva-boaters-metrics-unified-card-v1">
+(function(){
+ function moveMetrics(){
+  const panel=document.getElementById('boatersAiMetricsPanel');
+  if(!panel)return;
+  const hosts=Array.from(document.querySelectorAll('#predictionResultSection .boaters-external-panel'));
+  const host=hosts.find(node=>/BOATERS AI展開予想/.test(node.textContent||''));
+  if(host&&panel.parentElement!==host)host.appendChild(panel);
+ }
+ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',moveMetrics);
+ else moveMetrics();
+ const observer=new MutationObserver(moveMetrics);
+ observer.observe(document.documentElement,{childList:true,subtree:true});
+ window.setInterval(moveMetrics,2500);
+})();
+</script>
+<style id="krestiva-boaters-unified-metrics-style-v1">
+#predictionResultSection .boaters-external-panel #boatersAiMetricsPanel{
+ box-sizing:border-box!important;width:100%!important;margin:14px 0 0!important;padding:12px!important;
+ border:1px solid #426681!important;border-radius:13px!important;background:#102a43!important;color:#edf6ff!important;
+}
+#predictionResultSection .boaters-external-panel #boatersAiMetricsPanel h2{font-size:16px!important;line-height:1.4!important}
+#predictionResultSection .boaters-external-panel #boatersAiMetricsContent>div[style*="padding:10px"]{
+ display:grid!important;grid-template-columns:minmax(0,1fr)!important;gap:7px!important;
+}
+#predictionResultSection .boaters-external-panel #boatersAiMetricsContent>div[style*="padding:10px"]>div:last-child{
+ display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:7px 10px!important;
+}
+@media(max-width:600px){
+ #predictionResultSection .boaters-external-panel #boatersAiMetricsPanel{padding:10px!important}
+ #predictionResultSection .boaters-external-panel #boatersAiMetricsContent{font-size:12px!important}
+}
+</style>
