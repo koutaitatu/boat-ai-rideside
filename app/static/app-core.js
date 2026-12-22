@@ -1180,6 +1180,16 @@ function updateAiDataReadiness(){
 }
 
 async function refreshBoatersConnectionStatus(){
+ const refreshButton=document.getElementById('boatersConnectionRefresh');
+ if(refreshButton){
+  if(refreshButton.dataset.bound!=='1'){
+   refreshButton.dataset.bound='1';
+   refreshButton.addEventListener('click',()=>refreshBoatersConnectionStatus());
+  }
+  refreshButton.disabled=true;
+  refreshButton.textContent='確認中…';
+  refreshButton.style.opacity='.65';
+ }
  const date=(document.getElementById('raceDate')?.value||localDateString()).replaceAll('-','');
  const venue=Number(document.getElementById('venue')?.value||0);
  const race=Number(document.getElementById('race')?.value||0);
@@ -1267,6 +1277,7 @@ async function refreshBoatersConnectionStatus(){
  })();
  await Promise.allSettled([oddsTask,aiTask]);
  if(checkedNode)checkedNode.textContent='確認日時 '+stamp()+'（'+date+'・'+venue+'場 '+race+'R）';
+ if(refreshButton){refreshButton.disabled=false;refreshButton.textContent='↻ 更新';refreshButton.style.opacity='1';}
 }
 async function loadKrestivaAfterRaceAudit(){
  const status=document.getElementById('krAuditStatus'),button=document.getElementById('krAuditRefresh');
