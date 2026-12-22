@@ -1,9 +1,9 @@
 // ==UserScript==
 // @name         KRESTIVA AI - BOATERS Auto Sync
 // @namespace    https://krestiva-ai-staging.onrender.com/
-// @updateURL  https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/staging/krestiva-integrated-ui/userscripts/krestiva-boaters.user.js?v=11021
-// @downloadURL https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/staging/krestiva-integrated-ui/userscripts/krestiva-boaters.user.js?v=11021
-// @version      1.10.21
+// @updateURL  https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/staging/krestiva-integrated-ui/userscripts/krestiva-boaters.user.js?v=11022
+// @downloadURL https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/staging/krestiva-integrated-ui/userscripts/krestiva-boaters.user.js?v=11022
+// @version      1.10.22
 // @description  BOATERSのオッズ・AI展開・連対率・確定着順をKRESTIVA AIへ送信（1本統合版）
 // @match        https://boaters-boatrace.com/race/*
 // @match        https://www.boaters-boatrace.com/race/*
@@ -108,7 +108,19 @@
       (document.head || document.documentElement).appendChild(oddsScript);
     }
     function hasTrifectaMode() {
-      return new URLSearchParams(location.search).get('odds-content') === '3rentan';
+      if (new URLSearchParams(location.search).get('odds-content') === '3rentan') return true;
+      var text = (document.body && (document.body.innerText || document.body.textContent)) || '';
+      var selected = Array.prototype.slice.call(document.querySelectorAll('button,a,[role="tab"],[role="button"],label,[tabindex]')).some(function(el) {
+        var label = (el.innerText || el.textContent || '').replace(/\s+/g, '').trim();
+        if (label !== '3連単' && label !== '3連単オッズ') return false;
+        var cls = String(el.className || '');
+        var aria = el.getAttribute('aria-selected') === 'true' || el.getAttribute('aria-pressed') === 'true';
+        var active = /(^|\s)(active|selected)(\s|$)/i.test(cls);
+        var bg = '';
+        try { bg = window.getComputedStyle(el).backgroundColor; } catch (_) {}
+        return aria || active || bg === 'rgb(34, 34, 34)' || bg === 'rgb(35, 35, 35)';
+      });
+      return selected && /通常/.test(text);
     }
     function selectTrifectaAndLoad(attempt) {
       if (hasTrifectaMode()) { loadOddsModule(); return; }
@@ -254,6 +266,7 @@
     }, 1000);
     return;
   }
+})();
 
 /* KRESTIVA AI: BOATERS AI展開・連対率自動取得 */
 (function () {
