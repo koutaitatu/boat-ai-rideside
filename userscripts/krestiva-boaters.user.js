@@ -1,9 +1,9 @@
 // ==UserScript==
 // @name         KRESTIVA AI - BOATERS Auto Sync
 // @namespace    https://krestiva-ai-staging.onrender.com/
-// @updateURL  https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/staging/krestiva-integrated-ui/userscripts/krestiva-boaters-v1.10.37.user.js
-// @downloadURL https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/staging/krestiva-integrated-ui/userscripts/krestiva-boaters-v1.10.37.user.js
-// @version      1.10.37
+// @updateURL  https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/staging/krestiva-integrated-ui/userscripts/krestiva-boaters-v1.10.38.user.js
+// @downloadURL https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/staging/krestiva-integrated-ui/userscripts/krestiva-boaters-v1.10.38.user.js
+// @version      1.10.38
 // @description  BOATERSのオッズ・AI展開・連対率・確定着順をKRESTIVA AIへ送信（1本統合版）
 // @match        https://boaters-boatrace.com/race/*
 // @match        https://www.boaters-boatrace.com/race/*
@@ -342,12 +342,16 @@
     });
     function selectedPeriodScore(el){
       var score=0,node=el;
-      if(el.getAttribute("aria-pressed")==="true"||el.getAttribute("aria-selected")==="true")score+=10;
-      if(/(^|\s)(active|selected|current)(\s|$)/i.test(String(el.className||"")))score+=8;
-      for(var i=0;node&&i<3;i++,node=node.parentElement){
+      if(el.getAttribute("aria-pressed")==="true"||el.getAttribute("aria-selected")==="true"||el.getAttribute("aria-current")==="true")score+=20;
+      if(/(^|\\s)(active|selected|current|checked|on)(\\s|$)/i.test(String(el.className||"")))score+=12;
+      if(/^(active|selected|true)$/i.test(String(el.getAttribute("data-state")||"")))score+=12;
+      // iPhone BOATERS chips often put selected styling on a wrapper several levels above the label.
+      for(var i=0;node&&i<7;i++,node=node.parentElement){
+        var cls=String(node.className||"");
+        if(/(^|\\s)(active|selected|current|checked|on)(\\s|$)/i.test(cls))score+=Math.max(2,10-i);
         var bg=window.getComputedStyle?window.getComputedStyle(node).backgroundColor:"";
-        var m=String(bg).match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/);
-        if(m&&Number(m[1])<75&&Number(m[2])<75&&Number(m[3])<75){score+=6-i*2;break;}
+        var m=String(bg).match(/rgba?\\((\\d+),\\s*(\\d+),\\s*(\\d+)/);
+        if(m&&Number(m[1])<75&&Number(m[2])<75&&Number(m[3])<75){score+=Math.max(1,8-i);break;}
       }
       return score;
     }
@@ -404,7 +408,14 @@
         candidates.push({boats:boats,score:headerScore*100+boats.length*10+Math.min(9,Math.round(rect.width/100))});
       }
     });
-    if(!candidates.length || candidates[0].boats.length<6){
+    function isCompleteMetricsCandidate(candidate){
+      if(!candidate||!Array.isArray(candidate.boats)||candidate.boats.length!==6)return false;
+      if(new Set(candidate.boats.map(function(row){return row.boat;})).size!==6)return false;
+      return candidate.boats.every(function(row){return ["ai_top3","top3","first","second","third"].every(function(key){return Number.isFinite(row[key]);});});
+    }
+    // Mobile semantic tables may expose six boat rows but omit some rate columns.
+    // Always run coordinate fallback unless all six rows contain all five source fields.
+    if(!candidates.some(isCompleteMetricsCandidate)){
       // BOATERS uses a responsive div grid, not a semantic HTML table.
       // Scope coordinate matching to the visible AI3連対率 table section only.
       var all=Array.prototype.slice.call(document.querySelectorAll("body *"));
@@ -471,11 +482,14 @@
           ["ai_top3","top3","first","second","third"].forEach(function(key){delete row["_"+key+"_distance"];});
         });
         var fallbackBoats=Object.keys(byRow).map(function(key){var x=byRow[key];delete x._y;return x;}).filter(function(x){return Object.keys(x).length>1;});
-        if(fallbackBoats.length===6)candidates.push({boats:fallbackBoats,score:1000+headers.length*10});
+        if(fallbackBoats.length===6)candidates.push({boats:fallbackBoats,score:100000+headers.length*10});
       }
     }
     if(!candidates.length)return {period:period,boats:[],field_counts:{ai_top3:0,top3:0,first:0,second:0,third:0}};
-    candidates.sort(function(a,b){return b.score-a.score;});
+    candidates.sort(function(a,b){
+      var completeA=isCompleteMetricsCandidate(a)?1:0,completeB=isCompleteMetricsCandidate(b)?1:0;
+      return completeB-completeA||b.score-a.score;
+    });
     var boats=candidates[0].boats.sort(function(a,b){return a.boat-b.boat;});
     var fieldCounts={ai_top3:0,top3:0,first:0,second:0,third:0};
     boats.forEach(function(item){Object.keys(fieldCounts).forEach(function(key){if(item[key]!==undefined)fieldCounts[key]++;});});
