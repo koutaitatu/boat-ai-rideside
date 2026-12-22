@@ -1,9 +1,9 @@
 // ==UserScript==
 // @name         KRESTIVA AI - BOATERS Auto Sync
 // @namespace    https://krestiva-ai-staging.onrender.com/
-// @updateURL  https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/staging/krestiva-integrated-ui/userscripts/krestiva-boaters.user.js?v=11023
+// @updateURL  https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/staging/krestiva-integrated-ui/userscripts/krestiva-boaters.user.js?v=11024
 // @downloadURL https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/staging/krestiva-integrated-ui/userscripts/krestiva-boaters.user.js?v=11023
-// @version      1.10.23
+// @version      1.10.24
 // @description  BOATERSのオッズ・AI展開・連対率・確定着順をKRESTIVA AIへ送信（1本統合版）
 // @match        https://boaters-boatrace.com/race/*
 // @match        https://www.boaters-boatrace.com/race/*
@@ -271,24 +271,26 @@
 /* KRESTIVA AI: BOATERS AI展開・連対率自動取得 */
 (function () {
   "use strict";
-  if (window.__KRESTIVA_BOATERS_AI_USERSCRIPT__) return;
   const path = location.pathname;
   // BOATERSのタブ切替はURLが /odds のままのSPA構成にも対応する
   const match = path.match(/^\/race\/([^/]+)\/(\d{4})-(\d{2})-(\d{2})\/(\d{1,2})R(?:\/(?:data|odds))?\/?$/);
   if (!match) return;
-  // Optional handoff from KRESTIVA AI: open the BOATERS race page and
-  // automatically select its metrics/expansion tab in this new Safari tab.
+  // Run the explicit metrics-tab handoff BEFORE any duplicate-script guards.
+  // The separate data collector must never prevent navigation to this tab.
   if(new URLSearchParams(location.search).get('krestiva_metrics')==='1'){
     let attempts=0, clicked=false;
     const selectMetricsTab=()=>{
       if(clicked)return true;
-      const candidates=Array.from(document.querySelectorAll('a,button,[role="tab"],[role="button"]'));
+      const candidates=Array.from(document.querySelectorAll('a,button,[role="tab"],[role="button"],[onclick],li,div'));
       const target=candidates.find(el=>{
-        const label=String(el.innerText||el.textContent||'').replace(/\\s+/g,' ').trim();
+        const label=String(el.innerText||el.textContent||'').replace(/\s+/g,' ').trim();
         const rect=el.getBoundingClientRect();
-        return /連対率/.test(label)&&/展開/.test(label)&&rect.width>0&&rect.height>0;
+        return label.length<=24&&/連対率\s*[・･/]\s*展開/.test(label)&&rect.width>0&&rect.height>0;
       });
-      if(target){clicked=true;target.click();badgeMetricsStatus();return true;}
+      if(target){
+        const clickable=target.closest('a,button,[role="tab"],[role="button"],[onclick]')||target;
+        clicked=true;clickable.click();badgeMetricsStatus();return true;
+      }
       return false;
     };
     const badgeMetricsStatus=()=>{
@@ -299,6 +301,7 @@
     const timer=setInterval(()=>{attempts++;if(selectMetricsTab()||attempts>=40){clearInterval(timer);if(!clicked){let b=document.getElementById('krestivaMetricsTabHandoff');if(!b){b=document.createElement('div');b.id='krestivaMetricsTabHandoff';b.style.cssText='position:fixed;z-index:2147483647;top:105px;left:8px;right:8px;padding:9px 12px;border-radius:10px;background:#78350f;color:white;font:600 12px/1.5 -apple-system,sans-serif';(document.body||document.documentElement).appendChild(b);}b.textContent='KRESTIVA AI：連対率・展開タブが見つかりません。BOATERSのタブを手動で選択してください。';}}},500);
     new MutationObserver(()=>{if(selectMetricsTab())clearInterval(timer);}).observe(document.documentElement,{childList:true,subtree:true});
   }
+  if (window.__KRESTIVA_BOATERS_AI_USERSCRIPT__) return;
   const bodyText = () => (document.body && document.body.innerText) || "";
   // レースページ上で待機し、連対率・展開タブの表示後にデータを読む
   const venueMap = {kiryu:1,toda:2,edogawa:3,heiwajima:4,tamagawa:5,hamanako:6,gamagori:7,tokoname:8,tsu:9,mikuni:10,biwako:11,suminoe:12,amagasaki:13,naruto:14,marugame:15,kojima:16,miyajima:17,tokuyama:18,shimonoseki:19,wakamatsu:20,ashiya:21,fukuoka:22,karatsu:23,omura:24};
