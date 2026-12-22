@@ -1,9 +1,9 @@
 // ==UserScript==
 // @name         KRESTIVA AI - BOATERS Auto Sync
 // @namespace    https://krestiva-ai-staging.onrender.com/
-// @updateURL  https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/staging/krestiva-integrated-ui/userscripts/krestiva-boaters.user.js?v=11032
+// @updateURL  https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/staging/krestiva-integrated-ui/userscripts/krestiva-boaters.user.js?v=11033
 // @downloadURL https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/staging/krestiva-integrated-ui/userscripts/krestiva-boaters.user.js?v=11031
-// @version      1.10.32
+// @version      1.10.33
 // @description  BOATERSのオッズ・AI展開・連対率・確定着順をKRESTIVA AIへ送信（1本統合版）
 // @match        https://boaters-boatrace.com/race/*
 // @match        https://www.boaters-boatrace.com/race/*
@@ -418,7 +418,13 @@
       var root=null;
       if(headerNodes.length>=4){
         for(var ancestor=headerNodes[0].el.parentElement;ancestor&&!root;ancestor=ancestor.parentElement){
-          if(headerNodes.every(function(h){return ancestor.contains(h.el);})&&/AI3連対率/.test(ancestor.innerText||""))root=ancestor;
+          if(!headerNodes.every(function(h){return ancestor.contains(h.el);})||!/AI3連対率/.test(ancestor.innerText||""))continue;
+          var descendants=Array.prototype.slice.call(ancestor.querySelectorAll("*"));
+          var pctCount=descendants.filter(function(el){return exactVisibleText(el,/^\\d+(?:\\.\\d+)?%$/);}).length;
+          var boatCount=descendants.filter(function(el){return exactVisibleText(el,/^[1-6]$/);}).length;
+          // The header row alone is not the table: require the same container
+          // to include the six boat labels and a substantial set of rate cells.
+          if(boatCount>=6&&pctCount>=15)root=ancestor;
         }
       }
       if(root){
