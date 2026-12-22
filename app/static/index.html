@@ -5818,96 +5818,47 @@ function toggleCourseShadowScreenshotMode(){
  }
 }
 </style>
-<script id="krestiva-boaters-scenario-click-fix-v2">
+<script id="krestiva-boaters-navigation-v3">
 (function(){
  const slugs={1:'kiryu',2:'toda',3:'edogawa',4:'heiwajima',5:'tamagawa',6:'hamanako',7:'gamagori',8:'tokoname',9:'tsu',10:'mikuni',11:'biwako',12:'suminoe',13:'amagasaki',14:'naruto',15:'marugame',16:'kojima',17:'miyajima',18:'tokuyama',19:'shimonoseki',20:'wakamatsu',21:'ashiya',22:'fukuoka',23:'karatsu',24:'omura'};
+ function normalizeDate(value){
+  const raw=String(value||'').trim();let m=raw.match(/^([0-9]{4})-([0-9]{2})-([0-9]{2})$/);
+  if(m)return m[1]+'-'+m[2]+'-'+m[3];
+  m=raw.match(/^([0-9]{4})([0-9]{2})([0-9]{2})$/);
+  if(m)return m[1]+'-'+m[2]+'-'+m[3];
+  m=raw.match(/([0-9]{4})年\\s*([0-9]{1,2})月\\s*([0-9]{1,2})日/);
+  if(m)return m[1]+'-'+m[2].padStart(2,'0')+'-'+m[3].padStart(2,'0');
+  return '';
+ }
  function openBoatersRoute(kind){
-  const status=document.getElementById('oddsStatus')||document.getElementById('krxHomeStatus');
-  const venue=Number(document.getElementById('venue')?.value||document.getElementById('krxVenueSelect')?.value||0);
-  const race=Number(document.getElementById('race')?.value||document.getElementById('krxRaceSelect')?.value||0);
-  const raw=String(document.getElementById('raceDate')?.value||'').trim();
-  let date='';
-  let m=raw.match(/^(\d{4})-(\d{2})-(\d{2})$/);
-  if(m)date=m[1]+'-'+m[2]+'-'+m[3];
-  if(!date){m=raw.match(/^(\d{4})(\d{2})(\d{2})$/);if(m)date=m[1]+'-'+m[2]+'-'+m[3];}
-  if(!date){const d=new Date();date=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
+  const byId=id=>document.getElementById(id);
+  const venue=Number(byId('krxVenueSelect')?.value||byId('venue')?.value||0);
+  const race=Number(byId('krxRaceSelect')?.value||byId('race')?.value||0);
+  const date=normalizeDate(byId('raceDate')?.value)||normalizeDate(byId('krRaceDateMirror')?.value)||normalizeDate(byId('currentRaceDate')?.textContent)||new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Tokyo'});
+  const status=byId('oddsStatus')||byId('krxHomeStatus');
   if(!slugs[venue]||!Number.isInteger(race)||race<1||race>12){
-   if(status)status.textContent='BOATERSを開けません：開催場・レース番号が未選択です（'+venue+' / '+race+'）。レース画面で選択してください。';
+   if(status)status.textContent='BOATERSを開けません：開催場・レース番号を確認してください（'+date+' / '+venue+' / '+race+'）';
    return false;
   }
   const isMetrics=kind==='scenario';
   const url='https://boaters-boatrace.com/race/'+slugs[venue]+'/'+date+'/'+race+'R/'+(isMetrics?'data':'odds');
   try{localStorage.setItem('krestivaBoatersReturnState',JSON.stringify({tab:isMetrics?'ai':'odds',date,venue,race,savedAt:Date.now(),url}));}catch(_){}
-  // Open synchronously in response to the tap so iOS Safari does not block the new tab.
-  let opened=null;
-  try{opened=window.open(url,'_blank');}catch(_){}
-  if(!opened){
-   if(status)status.textContent='新しいタブを開けませんでした。Safariのポップアップ設定を確認してください。もう一度ボタンを押してください。';
-   return false;
-  }
-  if(status)status.textContent=isMetrics?'BOATERSの'+race+'Rを新しいタブで開きます。連対率・展開タブを選択してください。':'BOATERSの'+race+'Rオッズを新しいタブで開きました。';
+  // iOS Safari was opening the BOATERS top page through a blocked/rewritten popup.
+  // Navigate directly to the fully-qualified race URL so the odds route cannot be lost.
+  if(status)status.textContent=isMetrics?'BOATERSの連対率・展開画面へ移動します。':'BOATERSのオッズ画面へ移動します。';
+  window.location.assign(url);
   return true;
  }
+ window.krestivaOpenBoatersRoute=openBoatersRoute;
+ window.openOfficialOddsPage=function(){return openBoatersRoute('odds');};
  document.addEventListener('click',function(event){
   const target=event.target;if(!(target instanceof Element))return;
-  const scenarioButton=target.closest('[data-open-boaters-scenario]');
-  if(scenarioButton){event.preventDefault();event.stopPropagation();event.stopImmediatePropagation();openBoatersRoute('scenario');return;}
-  const oddsButton=target.closest('#oddsAutoActions button:first-child');
-  if(oddsButton){event.preventDefault();event.stopPropagation();event.stopImmediatePropagation();openBoatersRoute('odds');}
+  const scenario=target.closest('[data-open-boaters-scenario]');
+  const odds=target.closest('#oddsAutoActions button:first-child');
+  if(!scenario&&!odds)return;
+  event.preventDefault();event.stopPropagation();event.stopImmediatePropagation();
+  openBoatersRoute(scenario?'scenario':'odds');
  },true);
- window.krestivaOpenBoatersRoute=openBoatersRoute;
- window.openOfficialOddsPage=function(){openBoatersRoute('odds');return true;};
-})();
-</script>
-<script id="krestiva-boaters-open-odds-tab-v6">
-(function(){
- const slugs={1:'kiryu',2:'toda',3:'edogawa',4:'heiwajima',5:'tamagawa',6:'hamanako',7:'gamagori',8:'tokoname',9:'tsu',10:'mikuni',11:'biwako',12:'suminoe',13:'amagasaki',14:'naruto',15:'marugame',16:'kojima',17:'miyajima',18:'tokuyama',19:'shimonoseki',20:'wakamatsu',21:'ashiya',22:'fukuoka',23:'karatsu',24:'omura'};
- const byId=id=>document.getElementById(id);
- function localIsoDate(){
-  const d=new Date();
-  return String(d.getFullYear())+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
- }
- function normalizeDate(value){
-  const raw=String(value||'').trim();
-  let m=raw.match(/^([0-9]{4})-([0-9]{2})-([0-9]{2})$/);
-  if(m)return m[1]+'-'+m[2]+'-'+m[3];
-  m=raw.match(/^([0-9]{4})([0-9]{2})([0-9]{2})$/);
-  if(m)return m[1]+'-'+m[2]+'-'+m[3];
-  m=raw.match(/([0-9]{4})年\s*([0-9]{1,2})月\s*([0-9]{1,2})日/);
-  if(m)return m[1]+'-'+m[2].padStart(2,'0')+'-'+m[3].padStart(2,'0');
-  return '';
- }
- function openOddsTab(){
-  const visibleVenue=byId('krxVenueSelect'),visibleRace=byId('krxRaceSelect');
-  const venue=Number(visibleVenue?.value||byId('venue')?.value||0);
-  const race=Number(visibleRace?.value||byId('race')?.value||0);
-  const dateInput=byId('raceDate'),mirror=byId('krRaceDateMirror'),bannerDate=byId('currentRaceDate');
-  const date=normalizeDate(dateInput?.value)||normalizeDate(mirror?.value)||normalizeDate(bannerDate?.textContent)||localIsoDate();
-  const status=byId('oddsStatus');
-  if(!slugs[venue]||!Number.isInteger(race)||race<1||race>12){
-   if(status)status.textContent='BOATERSを開けません：競艇場・レース番号を確認してください（'+date+' / '+venue+' / '+race+'）';
-   return false;
-  }
-  // Keep every date source aligned so subsequent imports use the same selected race.
-  if(dateInput&&!dateInput.value)dateInput.value=date;
-  if(mirror)mirror.value=date;
-  const url='https://boaters-boatrace.com/race/'+slugs[venue]+'/'+date+'/'+race+'R/odds';
-  try{localStorage.setItem('krestivaBoatersReturnState',JSON.stringify({tab:'odds',date,venue,race,savedAt:Date.now(),url}));}catch(_){}
-  // Open the exact odds URL in a separate tab synchronously from the tap.
-  // Prefer window.open here: iOS Safari may resolve a detached/hidden anchor against the
-  // current SPA route and unexpectedly return to the BOATERS top page.
-  let opened=null;
-  try{opened=window.open(url,'_blank');}catch(_){}
-  if(!opened){
-   const link=document.createElement('a');link.href=url;link.target='_blank';link.rel='noopener noreferrer';
-   link.style.position='fixed';link.style.left='0';link.style.top='0';link.style.width='1px';link.style.height='1px';link.style.opacity='0';
-   document.body.appendChild(link);link.click();link.remove();
-  }
-  if(status)status.textContent='BOATERSオッズ画面を開く操作をしました：'+date+' / '+venue+'場 '+race+'R。新しいタブをご確認ください。';
-  return true;
- }
- window.openOfficialOddsPage=function(){return typeof window.krestivaOpenBoatersRoute==='function'?window.krestivaOpenBoatersRoute('odds'):openOddsTab();};
- // Unified BOATERS route handler above handles odds and scenario shortcuts.
 })();
 </script>
 <style id="krestiva-boaters-connection-readability-v2">
