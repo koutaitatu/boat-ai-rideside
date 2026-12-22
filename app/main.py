@@ -1003,8 +1003,8 @@ async def start_auto_prediction_worker():
     # Keep runtime diagnostics independent from race-data workers.
     if _runtime_monitor_task is None or _runtime_monitor_task.done():
         _runtime_monitor_task = asyncio.create_task(_runtime_event_loop_monitor())
-    # Never block ASGI startup on a synchronous database read or history import.
-    asyncio.create_task(_resume_official_k_import_in_background())
+    # Await only the bounded DB state check; the archive import itself remains a background task.
+    await _resume_official_k_import_in_background()
     logger.warning("VIRTUAL_ALLOCATION_SWEEP_SCHEDULED")
     asyncio.create_task(_backfill_saved_prediction_allocations_once())
     task_present = _auto_prediction_task is not None
