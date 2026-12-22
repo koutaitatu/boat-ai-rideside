@@ -8867,6 +8867,30 @@ body.kr-mode-beginner #boatersAiMetricsPanel{display:none!important}
  if(document.readyState!=='loading')syncBeginnerAi();
 })();
 </script>
+
+<style id="krestiva-beginner-ai-force-final-v4">
+html body.kr-mode-beginner #krestivaAiWorkspace #aiHeadSelectionPanel,
+html body.kr-mode-beginner #krestivaAiWorkspace #boatersAiMetricsPanel{display:none!important}
+html body.kr-mode-beginner #krestivaAiWorkspace #krBeginnerAiGuide{display:block!important;visibility:visible!important}
+html body.kr-mode-beginner #krestivaAiWorkspace #krBeginnerAiGuide[hidden]{display:block!important}
+</style>
+<script id="krestiva-beginner-ai-force-final-v4-runtime">
+(function(){
+ function apply(){
+  const mode=document.querySelector('.kr-display [data-kr-mode="beginner"].active');
+  if(!mode)return;
+  const guide=document.getElementById('krBeginnerAiGuide');
+  const head=document.getElementById('aiHeadSelectionPanel');
+  const ref=document.getElementById('boatersAiMetricsPanel');
+  if(guide){guide.hidden=false;guide.style.setProperty('display','block','important');}
+  [head,ref].forEach(node=>{if(node){node.hidden=true;node.style.setProperty('display','none','important');}});
+ }
+ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',apply,{once:true});else apply();
+ document.addEventListener('click',event=>{if(event.target.closest('.kr-display [data-kr-mode]'))setTimeout(apply,50);});
+ const observer=new MutationObserver(apply);
+ observer.observe(document.documentElement,{attributes:true,attributeFilter:['class'],subtree:true});
+})();
+</script>
 </html>
 
 <style id="krestiva-home-upcoming-contrast-v2">
