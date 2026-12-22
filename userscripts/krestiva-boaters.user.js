@@ -334,11 +334,18 @@
       if(/^(?:全国|当地)?3着率/.test(x))return "third";
       return null;
     }
+    function rowCells(row, selector){
+      var direct=Array.prototype.slice.call(row.children||[]).filter(function(el){
+        return /^(TH|TD)$/.test(el.tagName||"");
+      });
+      if(direct.length)return direct;
+      return Array.prototype.slice.call(row.querySelectorAll(selector));
+    }
     tables.forEach(function(table){
       var rows=Array.prototype.slice.call(table.querySelectorAll("tr,[role='row']"));
       var headerIndex=-1,headers=[],keys={};
       rows.forEach(function(row,index){
-        var cells=Array.prototype.slice.call(row.querySelectorAll("th,td,[role='columnheader'],[role='cell']"));
+        var cells=rowCells(row,"th,td,[role='columnheader'],[role='cell']");
         var labels=cells.map(function(cell){return norm(cell.textContent||cell.innerText||"");});
         var found={};
         labels.forEach(function(label,col){var key=metricKey(label);if(key)found[key]=col;});
@@ -348,7 +355,7 @@
       });
       if(headerIndex<0)return;
       rows.slice(headerIndex+1).forEach(function(row){
-        var cells=Array.prototype.slice.call(row.querySelectorAll("td,th,[role='cell'],[role='gridcell']"));
+        var cells=rowCells(row,"td,th,[role='cell'],[role='gridcell']");
         if(cells.length<2)return;
         var boatMatch=null,boatColumn=-1;
         for(var bi=0;bi<Math.min(3,cells.length);bi++){
