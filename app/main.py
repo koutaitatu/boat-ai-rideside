@@ -941,8 +941,8 @@ async def _resume_official_k_import_in_background():
     global _official_k_import_resume_task
     try:
         import_job = await asyncio.to_thread(provider.get_official_k_import_job)
-        if import_job and import_job.get("state") in ("queued", "running"):
-            if _official_k_import_resume_task is None or _official_k_import_resume_task.done():
+        if _official_k_import_resume_task is None or _official_k_import_resume_task.done():
+            if import_job and import_job.get("state") in ("queued", "running"):
                 logger.info(
                     "OFFICIAL_K_IMPORT_RESUME_SCHEDULED days=%s end_date=%s",
                     import_job.get("days"), import_job.get("end_date")
@@ -952,6 +952,15 @@ async def _resume_official_k_import_in_background():
                         import_job["days"], import_job["end_date"],
                         import_job.get("retry_missing", False)
                     )
+                )
+            else:
+                # Repair recent archive gaps automatically after deploy/restart.
+                # The importer skips days whose stored row counts already match,
+                # and retries incomplete/missing days without altering good rows.
+                repair_end = (datetime.now(_AUTO_TZ).date() - timedelta(days=1)).strftime("%Y%m%d")
+                logger.info("OFFICIAL_K_RECENT_REPAIR_SCHEDULED days=7 end_date=%s", repair_end)
+                _official_k_import_resume_task = asyncio.create_task(
+                    provider.import_official_k_history(7, repair_end, True)
                 )
     except Exception as exc:
         logger.exception("OFFICIAL_K_IMPORT_RESUME_CHECK_FAILED error=%s", type(exc).__name__)
