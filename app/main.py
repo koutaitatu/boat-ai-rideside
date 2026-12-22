@@ -3071,7 +3071,7 @@ async def import_boaters_ai_snapshot(request: Request):
                     clean_item["top2"] = combined_top2
             if len(clean_item) > 1:
                 clean_metrics["boats"].append(clean_item)
-        # Keep each selected BOATERS period instead of overwriting prior tabs.
+        # Preserve earlier data when a later request contains only one data family.
         previous = _load_boaters_ai_snapshot(race_date, venue, race_no) or {}
         previous_metrics = previous.get("metrics") or {}
         clean_metrics["periods"] = dict(previous_metrics.get("periods") or {})
@@ -3080,7 +3080,12 @@ async def import_boaters_ai_snapshot(request: Request):
                 "boats": clean_metrics["boats"],
                 "captured_at": datetime.now(_AUTO_TZ).isoformat(timespec="seconds")
             }
-        if not clean_events and not clean_metrics["boats"] and not clean_metrics["periods"]:
+        else:
+            clean_metrics["boats"] = previous_metrics.get("boats") or []
+            clean_metrics["period"] = previous_metrics.get("period") or period
+        if not clean_events:
+            clean_events = previous.get("events") or []
+        if not clean_metrics["boats"] and not clean_metrics["periods"] and not clean_events:
             raise ValueError("有効なAI展開・連対率データがありません。")
         snapshot = {
             "date": race_date, "venue": venue, "race_no": race_no,
