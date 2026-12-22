@@ -4677,13 +4677,21 @@ a{color:#6bdcf4}
  </div></details></div>
 </section>
 <nav class="krx-bottom" aria-label="固定メニュー">
- <button type="button" class="active" data-krx-tab="home" onclick="switchMainTab('home')"><span class="ico">⌂</span>ホーム</button>
- <button type="button" data-krx-tab="race" onclick="switchMainTab('race')"><span class="ico">🚤</span>02 レース</button>
- <button type="button" data-krx-tab="ai" onclick="switchMainTab('ai')"><span class="ico">♧</span>03 AI予想</button>
- <button type="button" data-krx-tab="odds" onclick="switchMainTab('odds')"><span class="ico">▥</span>04 オッズ</button>
- <button type="button" data-krx-tab="funds" onclick="switchMainTab('funds')"><span class="ico">▤</span>05 資金配分</button>
- <button type="button" data-krx-tab="analysis" onclick="switchMainTab('analysis')"><span class="ico">⌁</span>06 成績分析</button>
+ <button type="button" class="active" data-krx-tab="home" onclick="switchMainTab('home')"><span class="ico">⌂</span><span class="krx-bottom-label">01 ホーム</span></button>
+ <button type="button" data-krx-tab="race" onclick="switchMainTab('race')"><span class="ico">🚤</span><span class="krx-bottom-label">02 レース</span></button>
+ <button type="button" data-krx-tab="ai" onclick="switchMainTab('ai')"><span class="ico">♧</span><span class="krx-bottom-label">03 AI予想</span></button>
+ <button type="button" data-krx-tab="odds" onclick="switchMainTab('odds')"><span class="ico">▥</span><span class="krx-bottom-label">04 オッズ</span></button>
+ <button type="button" data-krx-tab="funds" onclick="switchMainTab('funds')"><span class="ico">▤</span><span class="krx-bottom-label">05 資金</span></button>
+ <button type="button" data-krx-tab="analysis" onclick="switchMainTab('analysis')"><span class="ico">⌁</span><span class="krx-bottom-label">06 成績</span></button>
 </nav>
+<style id="krestiva-bottom-nav-balance-v1">
+@media(max-width:600px){
+ .krx-bottom{grid-template-columns:repeat(6,minmax(0,1fr))!important;gap:2px!important;padding:7px 5px calc(7px + env(safe-area-inset-bottom))!important}
+ .krx-bottom button{display:flex!important;min-width:0!important;width:100%!important;flex-direction:column!important;align-items:center!important;justify-content:center!important;gap:5px!important;padding:7px 1px!important;white-space:normal!important;overflow:hidden!important;line-height:1.15!important;font-size:clamp(9px,2.55vw,11px)!important;letter-spacing:-.035em!important}
+ .krx-bottom button .ico{display:block!important;font-size:19px!important;line-height:1!important}
+ .krx-bottom button .krx-bottom-label{display:block!important;width:100%!important;text-align:center!important;white-space:nowrap!important;font-size:clamp(8px,2.35vw,10px)!important;font-weight:850!important;letter-spacing:-.045em!important}
+}
+</style>
 
 <header class="kr-topbar" aria-label="KRESTIVA AI ヘッダー">
  <div class="kr-brand"><div class="kr-brand-mark" aria-hidden="true">➤</div><div><div class="kr-brand-name">KRESTIVA AI</div><div class="kr-brand-sub">BOAT RACE AI PREDICTION SYSTEM</div></div></div>
