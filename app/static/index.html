@@ -7088,7 +7088,7 @@ function setKrestivaDisplayMode(mode){
   else node.style.setProperty('display','none','important');
  };
  show(document.getElementById('krBeginnerAiGuide'),beginner);
- ['aiHeadSelectionPanel','boatersAiMetricsPanel','krFourModelTabs','krFourModelView','krFourModelConsensus'].forEach(id=>{
+ ['aiHeadSelectionPanel','krAiCandidateSection','boatersAiMetricsPanel','krFourModelTabs','krFourModelView','krFourModelConsensus'].forEach(id=>{
   show(document.getElementById(id),!beginner);
  });
  document.querySelectorAll('.ai-quick-nav').forEach(node=>show(node,!beginner));
@@ -8815,7 +8815,7 @@ window.auditOfficialKFiles = async function(){
 
 <style id="krestiva-beginner-ai-simple-v1">
 body.kr-mode-beginner #krBeginnerAiGuide{display:block!important;border:1px solid #347da5!important;background:linear-gradient(160deg,#102d49,#0b2035)!important}
-body.kr-mode-beginner #aiHeadSelectionPanel,body.kr-mode-beginner #boatersAiMetricsPanel,body.kr-mode-beginner #krFourModelTabs,body.kr-mode-beginner #krFourModelView,body.kr-mode-beginner #krFourModelConsensus,body.kr-mode-beginner #aiQuickNav{display:none!important}
+body.kr-mode-beginner #aiHeadSelectionPanel,body.kr-mode-beginner #krAiCandidateSection,body.kr-mode-beginner #boatersAiMetricsPanel,body.kr-mode-beginner #krFourModelTabs,body.kr-mode-beginner #krFourModelView,body.kr-mode-beginner #krFourModelConsensus,body.kr-mode-beginner #aiQuickNav{display:none!important}
 body.kr-mode-beginner #aiDataReadinessPanel{margin-top:10px!important}
 body.kr-mode-beginner #aiDataReadinessPanel>button{display:none!important}
 body.kr-mode-beginner #krBeginnerAiGuide button{touch-action:manipulation}
@@ -8849,6 +8849,7 @@ async function krBeginnerCreateAiPrediction(){
 
 <style id="krestiva-beginner-mode-single-source-v7">
 html body.kr-mode-beginner #aiHeadSelectionPanel,
+html body.kr-mode-beginner #krAiCandidateSection,
 html body.kr-mode-beginner #boatersAiMetricsPanel,
 html body.kr-mode-beginner .ai-quick-nav{display:none!important}
 html body.kr-mode-beginner #krBeginnerAiGuide{display:block!important;visibility:visible!important}
@@ -8884,7 +8885,7 @@ html body.kr-mode-beginner #krBeginnerAiGuide{display:block!important;visibility
   };
   setVisible('krBeginnerAiGuide',beginner);
   [
-   'aiHeadSelectionPanel','boatersAiMetricsPanel',
+   'aiHeadSelectionPanel','krAiCandidateSection','boatersAiMetricsPanel',
    'krFourModelTabs','krFourModelView','krFourModelConsensus',
    'aiQuickNav'
   ].forEach(id=>setVisible(id,!beginner));
@@ -9598,7 +9599,7 @@ body.kr-race-active .krx-bottom{display:grid!important;position:fixed!important;
   const raceSection=document.createElement('section');raceSection.className='kr-ai-section';
   const raceTitle=document.createElement('h2');raceTitle.className='kr-ai-section-title';raceTitle.textContent='レース情報';raceSection.appendChild(raceTitle);
   if(banner)raceSection.appendChild(banner);
-  const candidateSection=document.createElement('section');candidateSection.className='kr-ai-section';
+  const candidateSection=document.createElement('section');candidateSection.id='krAiCandidateSection';candidateSection.className='kr-ai-section';
   const candidateTitle=document.createElement('h2');candidateTitle.className='kr-ai-section-title';
   candidateTitle.innerHTML='<span class="kr-ai-step">1</span> 頭候補を選ぶ';candidateSection.appendChild(candidateTitle);
   if(headTitle)candidateSection.appendChild(headTitle);
