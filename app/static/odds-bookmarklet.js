@@ -95,8 +95,51 @@
           if(/^(?:全国|当地)?3着率/.test(x))return "third";
           return null;
         }
-        // BOATERSの連対率画面は<table>ではなくdiv/gridで描画される場合がある。
-        // table行に加えて、row/cell系クラスとARIA gridも対象にする。
+        // BOATERSの「AI3連対率・枠別勝率」は通常のHTML tableとして表示される。
+        // まずtableの直下セルを使って列見出しと6艇の値を対応付ける。
+        // ネストしたセルを重複カウントしないため、:scope > th/td を優先する。
+        function directCells(row){
+          var direct=Array.prototype.slice.call(row.children||[]).filter(function(el){
+            return /^(TH|TD)$/.test(el.tagName||"");
+          });
+          return direct.length?direct:Array.prototype.slice.call(row.querySelectorAll("th,td"));
+        }
+        function readPercent(cell){
+          var raw=norm(cell&&((cell.innerText||cell.textContent)||"")).replace(/,/g,"");
+          var match=raw.match(/(\\d+(?:\\.\\d+)?)\\s*%?/);
+          if(!match)return null;
+          var value=Number(match[1]);
+          return Number.isFinite(value)&&value>=0&&value<=100?value:null;
+        }
+        Array.prototype.slice.call(document.querySelectorAll("table")).forEach(function(table){
+          var rows=Array.prototype.slice.call(table.querySelectorAll("tr"));
+          var header=-1,columns={};
+          rows.forEach(function(row,index){
+            var cells=directCells(row),found={};
+            cells.forEach(function(cell,col){
+              var key=metricKey(cell.innerText||cell.textContent||"");
+              if(key)found[key]=col;
+            });
+            if(Object.keys(found).length>=2){header=index;columns=found;}
+          });
+          if(header<0)return;
+          rows.slice(header+1).forEach(function(row){
+            var cells=directCells(row);if(cells.length<3)return;
+            var boat=null;
+            for(var i=0;i<Math.min(3,cells.length);i++){
+              var match=norm(cells[i].innerText||cells[i].textContent||"").match(/^([1-6])(?:号艇)?$/);
+              if(match){boat=Number(match[1]);break;}
+            }
+            if(!boat)return;
+            var item={boat:boat};
+            Object.keys(columns).forEach(function(key){
+              var value=readPercent(cells[columns[key]]);
+              if(value!==null)item[key]=value;
+            });
+            if(Object.keys(item).length>1)output.push(item);
+          });
+        });
+        // tableで値を取れなかった場合はdiv/grid/ARIA形式を調べる。
         var rowSelector="tr,[role='row'],[class*='row'],[class*='Row'],[class*='grid-row'],[class*='GridRow']";
         var cellSelector="th,td,[role='columnheader'],[role='cell'],[role='gridcell'],[class*='cell'],[class*='Cell']";
         var rowNodes=Array.prototype.slice.call(document.querySelectorAll(rowSelector));
@@ -171,12 +214,14 @@
         var aiPattern=/([1-6])\s*が\s*[「『]([^」』]+)[」』]\s*の確率\s*今レース\s*(\d+(?:\.\d+)?)\s*%\s*場平均\s*(\d+(?:\.\d+)?)\s*%/g;
         var aiEvents=[],aiMatch;
         while((aiMatch=aiPattern.exec(aiText))!==null)aiEvents.push({boat:Number(aiMatch[1]),method:aiMatch[2].trim(),probability:Number(aiMatch[3]),venue_average:Number(aiMatch[4])});
-        if(!aiEvents.length){badge.textContent="BOATERS AI待機中：展開予想の「今レース・場平均」を確認中（30秒ごと）";return;}
-        var metrics=readBoatersMetrics();var signature=JSON.stringify({events:aiEvents,metrics:metrics});if(signature===lastSignature){badge.textContent="BOATERS AI送信済み："+aiEvents.length+"項目";return;}
+        // 展開確率が画面から読めない場合でも、連対率テーブルだけ取得できたら保存する。
+        var metrics=readBoatersMetrics();
+        if(!aiEvents.length&&!(metrics.boats||[]).length){badge.textContent="BOATERS AI待機中：展開予想・連対率データを確認中（30秒ごと）";return;}
+        var signature=JSON.stringify({events:aiEvents,metrics:metrics});if(signature===lastSignature){badge.textContent="BOATERS AI送信済み："+aiEvents.length+"項目・連対率 "+(metrics.boats||[]).length+"/6艇";return;}
         busy=true;badge.textContent="BOATERS AI取得・KRESTIVA AIへ送信中…";
         fetch("https://krestiva-ai-staging.onrender.com/api/boaters-ai/safari-import",{method:"POST",mode:"cors",headers:{"Content-Type":"text/plain;charset=UTF-8"},body:JSON.stringify({date:aiDate,venue:aiVenue,race_no:aiRace,events:aiEvents,metrics:metrics,source_url:location.href})})
           .then(async function(response){var body={};try{body=await response.json();}catch(e){}if(!response.ok)throw new Error("サーバーHTTP "+response.status+(body.detail?"："+body.detail:""));return body;})
-          .then(function(data){if(!data.accepted)throw new Error("サーバーがAI確率を受理しませんでした");lastSignature=signature;var fc=metrics.field_counts||{};badge.textContent="✓ KRESTIVA AIへ"+(data.persisted?"DB保存済み":"受信済み（DB保存未確認）")+"："+aiEvents.length+"項目・連対率 "+(metrics.boats||[]).length+"/6艇（AI3連対 "+(fc.ai_top3||0)+"・2連対 "+(fc.top2||0)+"・3連対 "+(fc.top3||0)+"・1着 "+(fc.first||0)+"・2着 "+(fc.second||0)+"・3着 "+(fc.third||0)+"）";if(window.__boatAiEscapeTimer){clearInterval(window.__boatAiEscapeTimer);window.__boatAiEscapeTimer=null;}var returnTab=window.__krestivaAutoTab;if(returnTab&&!returnTab.closed){var target="https://krestiva-ai-staging.onrender.com/?tab=ai&date="+encodeURIComponent(aiDataMatch[2]+"-"+aiDataMatch[3]+"-"+aiDataMatch[4])+"&venue="+aiVenue+"&race="+aiRace;try{returnTab.location.replace(target);returnTab.focus();}catch(navError){badge.textContent+=" ／ KRESTIVA AIタブを開けませんでした";}}})
+          .then(function(data){if(!data.accepted)throw new Error("サーバーがAIデータを受理しませんでした");lastSignature=signature;var fc=metrics.field_counts||{};badge.textContent="✓ KRESTIVA AIへ"+(data.persisted?"DB保存済み":"受信済み（DB保存未確認）")+"："+aiEvents.length+"項目・連対率 "+(metrics.boats||[]).length+"/6艇（AI3連対 "+(fc.ai_top3||0)+"・2連対 "+(fc.top2||0)+"・3連対 "+(fc.top3||0)+"・1着 "+(fc.first||0)+"・2着 "+(fc.second||0)+"・3着 "+(fc.third||0)+"）";if(window.__boatAiEscapeTimer){clearInterval(window.__boatAiEscapeTimer);window.__boatAiEscapeTimer=null;}var returnTab=window.__krestivaAutoTab;if(returnTab&&!returnTab.closed){var target="https://krestiva-ai-staging.onrender.com/?tab=ai&date="+encodeURIComponent(aiDataMatch[2]+"-"+aiDataMatch[3]+"-"+aiDataMatch[4])+"&venue="+aiVenue+"&race="+aiRace;try{returnTab.location.replace(target);returnTab.focus();}catch(navError){badge.textContent+=" ／ KRESTIVA AIタブを開けませんでした";}}})
           .catch(function(error){badge.textContent="送信エラー："+error.message+"。30秒後に再試行します。";})
           .finally(function(){busy=false;});
       }
