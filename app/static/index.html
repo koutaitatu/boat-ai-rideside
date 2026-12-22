@@ -8929,6 +8929,47 @@ html body.kr-mode-beginner #krestivaAiWorkspace #krBeginnerAiGuide[hidden]{displ
  observer.observe(document.documentElement,{childList:true,subtree:true});
 })();
 </script>
+
+<style id="krestiva-beginner-mode-final-css-v6">
+html:has(.kr-display button[data-kr-mode="beginner"].active) #aiHeadSelectionPanel,
+html:has(.kr-display button[data-kr-mode="beginner"].active) #boatersAiMetricsPanel,
+html:has(.kr-display button[data-kr-mode="beginner"].active) .ai-quick-nav{
+ display:none!important;
+}
+html:has(.kr-display button[data-kr-mode="beginner"].active) #krBeginnerAiGuide{
+ display:block!important;visibility:visible!important;
+}
+html:has(.kr-display button[data-kr-mode="beginner"].active) #krBeginnerAiGuide[hidden]{
+ display:block!important;
+}
+</style>
+<script id="krestiva-beginner-mode-final-runtime-v6">
+(function(){
+ function sync(){
+  const beginner=!!document.querySelector('.kr-display button[data-kr-mode="beginner"].active');
+  const set=(id,show)=>{
+   const el=document.getElementById(id);if(!el)return;
+   el.hidden=!show;
+   el.style.setProperty('display',show?'block':'none','important');
+   el.setAttribute('aria-hidden',show?'false':'true');
+  };
+  set('krBeginnerAiGuide',beginner);
+  set('aiHeadSelectionPanel',!beginner);
+  set('boatersAiMetricsPanel',!beginner);
+  document.querySelectorAll('.ai-quick-nav').forEach(el=>{
+   el.hidden=beginner;
+   el.style.setProperty('display',beginner?'none':'flex','important');
+  });
+ }
+ window.krSyncBeginnerMode=sync;
+ document.addEventListener('click',e=>{
+  if(e.target.closest('.kr-display [data-kr-mode]'))requestAnimationFrame(sync);
+ });
+ const observer=new MutationObserver(sync);
+ observer.observe(document.documentElement,{subtree:true,childList:true,attributes:true,attributeFilter:['class']});
+ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',sync,{once:true});else sync();
+})();
+</script>
 </html>
 
 <style id="krestiva-home-upcoming-contrast-v2">
