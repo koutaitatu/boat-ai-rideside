@@ -5298,6 +5298,14 @@ body.analysis-shot-focus section[data-panel=analysis] #aiDuelPerformance,body.an
  <p id="aiDataReadinessNote" style="font-size:11px;line-height:1.5;color:#b9cfe1;margin:8px 0 0">不足データは未確認として表示し、未取得の値を推測で補いません。</p>
  <button type="button" onclick="switchMainTab('analysis');setTimeout(()=>document.getElementById('analysisDuel')?.scrollIntoView({behavior:'smooth',block:'start'}),250)" style="width:100%;min-height:44px;margin-top:10px;border:1px solid #3c8ab8;border-radius:10px;background:#123a5a;color:#eaf6ff;font-weight:800">4モデルの成績・一致状況を比較する →</button>
 </section>
+<section id="krBeginnerAiGuide" class="card" data-panel="ai" hidden aria-labelledby="krBeginnerAiTitle">
+ <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px"><span style="font-size:26px">✨</span><div><h2 id="krBeginnerAiTitle" style="margin:0">かんたんAI予想</h2><small style="color:#b9d4e9">レースを選んで、AIおすすめで予想を作成</small></div></div>
+ <ol style="margin:8px 0 14px;padding-left:22px;line-height:1.8;color:#e5f1ff"><li>選択中レースの出走表・展示・STを確認</li><li>公開済みデータをもとにAIが頭候補を1艇選定</li><li>通常の新AI v2を含む既存の予想処理で作成・保存</li></ol>
+ <div style="padding:10px 12px;border-radius:10px;background:#102b43;border:1px solid #3b6687;color:#d5e8f8;font-size:12px;line-height:1.6">データが不足している場合は予想を無理に作らず、取得状況を確認します。初心者モードでも新AI v2の独立性と保存ルールは変わりません。</div>
+ <button type="button" id="krBeginnerCreateAiButton" onclick="krBeginnerCreateAiPrediction()" style="width:100%;min-height:54px;margin-top:14px;border:1px solid #54c5ef;border-radius:13px;background:linear-gradient(135deg,#0875d1,#13a8cb);color:#fff;font-size:17px;font-weight:900">✨ AIおすすめで予想を作成</button>
+ <p id="krBeginnerAiStatus" role="status" aria-live="polite" style="margin:9px 0 0;color:#bcd5e9;font-size:12px">選択中レースとデータ状況を確認してから実行します。</p>
+ <details style="margin-top:12px"><summary style="cursor:pointer;color:#a9dff2;font-weight:800">データ状況・詳しい設定を見る</summary><div style="padding-top:10px;color:#d6e6f5;font-size:13px">出走表・展示・STなどの確認は下の「予想データの確認」から、頭候補の手動調整や4モデル比較は通常モードで利用できます。</div></details>
+</section>
 <div id="aiHeadSelectionPanel" class="ai-head-selection-panel" style="margin:0 0 16px;padding:14px;border:2px solid #3b82b8;border-radius:16px;background:linear-gradient(160deg,#102b45,#0b2035)"><div class="ai-head-section-title" style="display:flex;align-items:center;justify-content:flex-start;gap:14px"><button type="button" class="ai-head-refresh" id="aiHeadManualRefresh" onclick="window.krestivaRefreshAiHeadsTap(event)" aria-label="頭候補を手動で更新" title="最新データで再取得・再選定" style="order:0;flex:0 0 48px;margin:0;position:relative;z-index:50;pointer-events:auto;touch-action:manipulation">↻</button><h2 style="order:1;margin:0">頭候補の選び方</h2></div>
 
 <label for="headMode">選択モード</label>
@@ -8794,6 +8802,27 @@ window.auditOfficialKFiles = async function(){
   };
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',setDefaultDate,{once:true});else setDefaultDate();
 })();
+</script>
+
+<style id="krestiva-beginner-ai-simple-v1">
+body.kr-mode-beginner #krBeginnerAiGuide{display:block!important;border:1px solid #347da5!important;background:linear-gradient(160deg,#102d49,#0b2035)!important}
+body.kr-mode-beginner #aiHeadSelectionPanel,body.kr-mode-beginner #boatersAiMetricsPanel,body.kr-mode-beginner #krFourModelTabs,body.kr-mode-beginner #krFourModelView,body.kr-mode-beginner #krFourModelConsensus,body.kr-mode-beginner #aiQuickNav{display:none!important}
+body.kr-mode-beginner #aiDataReadinessPanel{margin-top:10px!important}
+body.kr-mode-beginner #aiDataReadinessPanel>button{display:none!important}
+body.kr-mode-beginner #krBeginnerAiGuide button{touch-action:manipulation}
+</style>
+<script id="krestiva-beginner-ai-simple-runtime-v1">
+async function krBeginnerCreateAiPrediction(){
+ const button=document.getElementById('krBeginnerCreateAiButton'),status=document.getElementById('krBeginnerAiStatus');
+ const headMode=document.getElementById('headMode'),aiCount=document.getElementById('aiCount');
+ if(!button||button.disabled)return;
+ if(!headMode||!aiCount||typeof changeHeadMode!=='function'){if(status)status.textContent='AI予想の準備ができていません。通常モードで詳細を確認してください。';return;}
+ button.disabled=true;button.textContent='データを確認しています…';
+ if(status)status.textContent='出走表・展示・STの公開状況を確認しています。';
+ try{headMode.value='auto';aiCount.value='1';await changeHeadMode();if(status)status.textContent='AIおすすめの頭候補を選定し、通常のAI予想処理を実行しました。結果と保存状態を確認してください。';}
+ catch(error){if(status)status.textContent='予想を開始できませんでした：'+(error?.message||String(error))+'。データ状況を確認してください。';}
+ finally{button.disabled=false;button.textContent='✨ AIおすすめで予想を作成';}
+}
 </script>
 </html>
 
