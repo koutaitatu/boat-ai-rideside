@@ -5699,7 +5699,7 @@ function toggleCourseShadowScreenshotMode(){
  },true);
 })();
 </script>
-<script src="/static/app-core.js?v=20261222-boaters-newtab-metrics-load-v207"></script><script>
+<script src="/static/app-core.js?v=20261222-boaters-metrics-tab-v208"></script><script>
 (function(){
  let completedKey='';
  let activeKey='';
@@ -5845,16 +5845,19 @@ function toggleCourseShadowScreenshotMode(){
  function openBoatersRoute(kind){
   const status=document.getElementById('oddsStatus')||document.getElementById('krxHomeStatus');
   if(kind==='scenario'){
-   const panel=document.getElementById('boatersAiMetricsPanel');
-   if(panel){
-    // Switch the top-level navigation first, then reveal the AI subview.
-    if(typeof window.switchMainTab==='function')window.switchMainTab('ai');
-    else document.querySelector('.main-tab[data-tab="ai"]')?.click();
-    if(typeof window.krestivaSetRaceDetailView==='function')window.krestivaSetRaceDetailView('ai');
-    panel.hidden=false;
-    window.setTimeout(()=>panel.scrollIntoView({behavior:'smooth',block:'start'}),180);
-    if(status)status.textContent='連対率・展開をこの画面内に表示します。新しいタブは開きません。';
-   }else if(status)status.textContent='連対率データ欄が見つかりません。AI予想画面を更新してください。';
+   const dateEl=document.getElementById('raceDate');
+   const venue=Number(document.getElementById('krxVenueSelect')?.value||document.getElementById('venue')?.value||0);
+   const race=Number(document.getElementById('krxRaceSelect')?.value||document.getElementById('race')?.value||0);
+   const raw=String(dateEl?.value||document.getElementById('krRaceDateMirror')?.value||document.getElementById('currentRaceDate')?.textContent||'').trim();
+   const m=raw.match(/^(\\d{4})-?(\\d{2})-?(\\d{2})$/);
+   const date=m?m[1]+'-'+m[2]+'-'+m[3]:'';
+   if(!date||!slugs[venue]||!Number.isInteger(race)||race<1||race>12){
+    if(status)status.textContent='連対率画面を開けません：日付・競艇場・レース番号を確認してください。';return;
+   }
+   const url='https://boaters-boatrace.com/race/'+slugs[venue]+'/'+date+'/'+race+'R/?krestiva_metrics=1';
+   let opened=null;try{opened=window.open(url,'_blank');}catch(_){}
+   if(!opened){if(status)status.textContent='BOATERS連対率画面を新しいタブで開けません。Safariのポップアップ設定を確認してください。';return;}
+   if(status)status.textContent='BOATERSの該当レースを新しいタブで開き、連対率・展開タブへ移動します。';
    return;
   }
   const dateEl=document.getElementById('raceDate');
