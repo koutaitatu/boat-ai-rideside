@@ -1188,71 +1188,86 @@ async function refreshBoatersConnectionStatus(){
  const checkedNode=document.getElementById('boatersConnectionChecked');
  if(!oddsNode||!aiNode||!venue||!race)return;
  const setStatus=(node,message,color)=>{node.textContent=message;node.style.color=color;};
- setStatus(oddsNode,'確認中…','#64748b');setStatus(aiNode,'確認中…','#64748b');
- try{
-   const params=new URLSearchParams({race_date:date});
-   for(let boat=1;boat<=6;boat++)params.append('heads',String(boat));
-   const [oddsResponse,aiResponse]=await Promise.all([
-     fetch('/api/odds/safari-import/'+venue+'/'+race+'?'+params.toString(),{cache:'no-store'}),
-     fetch('/api/boaters-ai/'+venue+'/'+race+'?race_date='+encodeURIComponent(date),{cache:'no-store'})
-   ]);
-   const [oddsData,aiData]=await Promise.all([oddsResponse.json(),aiResponse.json()]);
-   const oddsMap=oddsData.all_odds&&typeof oddsData.all_odds==='object'?oddsData.all_odds:(oddsData.odds&&typeof oddsData.odds==='object'?oddsData.odds:{});
-   const oddsCount=Object.keys(oddsMap).filter(ticket=>/^([1-6])-([1-6])-([1-6])$/.test(ticket)&&new Set(ticket.split('-')).size===3&&Number.isFinite(Number(oddsMap[ticket]))&&Number(oddsMap[ticket])>=1).length;
-   const expected=expectedTrifectaCount(oddsData.scratched_boats);
-   if(oddsResponse.ok&&oddsData.available&&oddsCount===expected){
-     // When a new complete Safari/BOATERS snapshot is saved, load it into the
-     // odds board automatically. This is especially important for the closing
-     // snapshot, which may arrive after the normal pre-deadline polling stops.
-     const snapshotKey=[date,venue,race,oddsData.captured_at||oddsData.fetched_at||'',oddsData.odds_phase||oddsData.freshness||'',oddsCount].join('|');
-     const previousSnapshotKey=refreshBoatersConnectionStatus.lastOddsSnapshotKey||'';
-     refreshBoatersConnectionStatus.lastOddsSnapshotKey=snapshotKey;
-     const oddsPanel=document.querySelector('[data-panel="odds"]');
-     if(previousSnapshotKey&&previousSnapshotKey!==snapshotKey&&oddsPanel&&!oddsPanel.hidden&&!oddsFetchInProgress){
-       const status=document.getElementById('oddsStatus');
-       if(status)status.textContent='BOATERSの新しいオッズを受信しました。自動で一覧へ反映しています…';
-       loadOdds(true).then(ok=>{
-         if(status&&ok)status.textContent='BOATERSの新しいオッズを自動反映しました。';
-       }).catch(error=>{
-         if(status)status.textContent='新しいオッズは受信しましたが画面反映に失敗しました：'+(error?.message||String(error));
-       });
-     }
-     const age=Number(oddsData.age_seconds);
-     const closingAt=oddsData.closing_fetched_at||((oddsData.odds_phase==='closing')?oddsData.fetched_at:null);
-     if(oddsData.odds_phase==='closing'||oddsData.freshness==='closing'||closingAt){
-       const closingTime=closingAt?new Date(closingAt).toLocaleTimeString('ja-JP',{hour:'2-digit',minute:'2-digit',second:'2-digit'}):'時刻未取得';
-       setStatus(oddsNode,'● 締切オッズ更新済み '+oddsCount+'/'+expected+'点 · '+closingTime,'#16845d');
-     }else{
-       setStatus(oddsNode,'● 受信済み '+oddsCount+'/'+expected+'点'+(Number.isFinite(age)?' · '+formatSafariHeartbeatAge(age):''),'#16845d');
-     }
-   }else if(oddsData.stale){
-     setStatus(oddsNode,'● 保存あり・配信時刻が古い（投票利用不可）','#c17a19');
+ setStatus(oddsNode,'確認中…','#64748b');
+ setStatus(aiNode,'確認中…','#64748b');
+ const params=new URLSearchParams({race_date:date});
+ for(let boat=1;boat<=6;boat++)params.append('heads',String(boat));
+ const stamp=()=>new Date().toLocaleTimeString('ja-JP',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
+ // Check odds and AI independently. A failure in one endpoint must never
+ // overwrite a successful result from the other endpoint.
+ const oddsTask=(async()=>{
+  try{
+   const response=await fetch('/api/odds/safari-import/'+venue+'/'+race+'?'+params.toString(),{cache:'no-store'});
+   const data=await response.json();
+   if(!response.ok)throw new Error(data.detail||('HTTP '+response.status));
+   const map=data.all_odds&&typeof data.all_odds==='object'?data.all_odds:(data.odds&&typeof data.odds==='object'?data.odds:{});
+   const count=Object.keys(map).filter(ticket=>/^([1-6])-([1-6])-([1-6])$/.test(ticket)&&new Set(ticket.split('-')).size===3&&Number.isFinite(Number(map[ticket]))&&Number(map[ticket])>=1).length;
+   const expected=expectedTrifectaCount(data.scratched_boats);
+   if(data.available&&count===expected&&count>0){
+    const key=[date,venue,race,data.captured_at||data.fetched_at||'',data.odds_phase||data.freshness||'',count].join('|');
+    const prev=refreshBoatersConnectionStatus.lastOddsSnapshotKey||'';
+    refreshBoatersConnectionStatus.lastOddsSnapshotKey=key;
+    const panel=document.querySelector('[data-panel="odds"]');
+    if(prev&&prev!==key&&panel&&!panel.hidden&&!oddsFetchInProgress){
+     const status=document.getElementById('oddsStatus');
+     if(status)status.textContent='BOATERSの新しいオッズを受信しました。一覧へ自動反映しています…';
+     loadOdds(true).then(ok=>{if(status&&ok)status.textContent='BOATERSの新しいオッズを自動反映しました。';})
+      .catch(error=>{if(status)status.textContent='オッズ受信済み・画面反映エラー：'+(error?.message||String(error));});
+    }
+    const closing=data.odds_phase==='closing'||data.freshness==='closing'||!!data.closing_fetched_at;
+    setStatus(oddsNode,(closing?'✓ 締切オッズ保存済み ':'✓ オッズ保存済み ')+count+'/'+expected+'点'+(data.fetched_at?' · '+new Date(data.fetched_at).toLocaleTimeString('ja-JP',{hour:'2-digit',minute:'2-digit'}):''),'#16845d');
+   }else if(data.stale){
+    setStatus(oddsNode,'△ 保存データあり・時刻が古い（最新オッズではありません）','#b7791f');
    }else{
-     setStatus(oddsNode,'● 未受信・有効オッズなし','#b45309');
+    const ps=data.persistence_status||{};
+    if(ps.status==='saving'||ps.status==='queued'){
+     setStatus(oddsNode,'… 受信済み・サーバー保存処理中（'+(Number(ps.odds_count)||0)+'点）','#b7791f');
+    }else if(ps.status==='failed'){
+     setStatus(oddsNode,'× DB保存失敗：'+(ps.error||'詳細未取得'),'#b91c1c');
+    }else{
+     setStatus(oddsNode,'未取得：有効な3連単オッズ '+count+'/'+expected+'点','#b7791f');
+    }
    }
-   if(aiResponse.ok&&aiData.available){
-     renderBoatersAiMetricsPanel(aiData);
-     const eventCount=Array.isArray(aiData.events)?aiData.events.length:0;
-     const metricPeriods=aiData.metrics?.periods&&typeof aiData.metrics.periods==='object'?Object.values(aiData.metrics.periods):[];
-     const metricGroups=metricPeriods.length?metricPeriods:[{boats:Array.isArray(aiData.metrics?.boats)?aiData.metrics.boats:[]}];
-     const metricCount=Math.max(0,...metricGroups.map(group=>(Array.isArray(group?.boats)?group.boats:[]).filter(item=>{
-       if(!item)return false;
-       const top2=item.top2!=null?Number(item.top2):(item.first!=null&&item.second!=null?Number(item.first)+Number(item.second):NaN);
-       return Number.isFinite(top2)&&top2>=0&&top2<=100;
-     }).length));
-     const captured=aiData.captured_at?new Date(aiData.captured_at).toLocaleTimeString('ja-JP',{hour:'2-digit',minute:'2-digit'}):'';
-     setStatus(aiNode,'● 受信済み · 展開'+eventCount+'件 / 2連対率'+metricCount+'艇'+(captured?' · '+captured:''),'#16845d');
+  }catch(error){
+   setStatus(oddsNode,'確認エラー：'+(error?.message||String(error)),'#b91c1c');
+  }
+ })();
+ const aiTask=(async()=>{
+  try{
+   const response=await fetch('/api/boaters-ai/'+venue+'/'+race+'?race_date='+encodeURIComponent(date),{cache:'no-store'});
+   const data=await response.json();
+   if(!response.ok)throw new Error(data.detail||('HTTP '+response.status));
+   if(!data.available){
+    try{renderBoatersAiMetricsPanel(null);}catch(renderError){console.warn('[KRESTIVA] AI metrics panel render failed',renderError);}
+    setStatus(aiNode,'未受信：AI展開・連対率データなし','#b7791f');
+    return;
+   }
+   const events=Array.isArray(data.events)?data.events.length:0;
+   const periods=data.metrics?.periods&&typeof data.metrics.periods==='object'?Object.values(data.metrics.periods):[];
+   const groups=periods.length?periods:[{boats:Array.isArray(data.metrics?.boats)?data.metrics.boats:[]}];
+   const metricCount=Math.max(0,...groups.map(group=>(Array.isArray(group?.boats)?group.boats:[]).filter(item=>{
+    if(!item)return false;
+    const top2=item.top2!=null?Number(item.top2):(item.first!=null&&item.second!=null?Number(item.first)+Number(item.second):NaN);
+    return Number.isFinite(top2)&&top2>=0&&top2<=100;
+   }).length));
+   try{renderBoatersAiMetricsPanel(data);}catch(renderError){console.warn('[KRESTIVA] AI metrics panel render failed',renderError);}
+   const captured=data.captured_at?new Date(data.captured_at).toLocaleTimeString('ja-JP',{hour:'2-digit',minute:'2-digit'}):'';
+   if(events>0&&metricCount>0){
+    setStatus(aiNode,'✓ 展開'+events+'件・2連対率'+metricCount+'艇 保存済み'+(captured?' · '+captured:''),'#16845d');
+   }else if(events>0){
+    setStatus(aiNode,'△ 展開'+events+'件は保存済み／連対率データは未取得（BOATERS側を確認）'+(captured?' · '+captured:''),'#b7791f');
+   }else if(metricCount>0){
+    setStatus(aiNode,'△ 連対率'+metricCount+'艇を保存済み／展開データなし'+(captured?' · '+captured:''),'#b7791f');
    }else{
-     renderBoatersAiMetricsPanel(null);
-     setStatus(aiNode,'● 未受信・AI展開データなし','#b45309');
+    setStatus(aiNode,'受信記録あり・有効な展開／連対率データなし','#b7791f');
    }
-   if(checkedNode)checkedNode.textContent='データ確認 '+new Date().toLocaleTimeString('ja-JP',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
- }catch(error){
-   [oddsNode,aiNode].forEach(node=>setStatus(node,'データ確認エラー','#b91c1c'));
-   if(checkedNode)checkedNode.textContent='確認失敗';
- }
+  }catch(error){
+   setStatus(aiNode,'確認エラー：'+(error?.message||String(error)),'#b91c1c');
+  }
+ })();
+ await Promise.allSettled([oddsTask,aiTask]);
+ if(checkedNode)checkedNode.textContent='確認日時 '+stamp()+'（'+date+'・'+venue+'場 '+race+'R）';
 }
-
 async function loadKrestivaAfterRaceAudit(){
  const status=document.getElementById('krAuditStatus'),button=document.getElementById('krAuditRefresh');
  const dateInput=document.getElementById('krAuditDate');
