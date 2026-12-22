@@ -1115,6 +1115,43 @@ function formatSafariHeartbeatAge(seconds){
  if(n<60)return n+'秒前';
  return Math.floor(n/60)+'分'+(n%60)+'秒前';
 }
+function renderBoatersAiMetricsPanel(snapshot){
+ const root=document.getElementById('boatersAiMetricsContent');
+ const source=document.getElementById('boatersAiMetricsSource');
+ if(!root)return;
+ const esc=v=>String(v??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+ const pct=v=>v===null||v===undefined||!Number.isFinite(Number(v))?'—':Number(v).toFixed(1)+'%';
+ const metrics=snapshot&&snapshot.metrics?snapshot.metrics:{};
+ const periods=metrics.periods&&typeof metrics.periods==='object'?metrics.periods:{};
+ const entries=Object.entries(periods);
+ if(!entries.length&&Array.isArray(metrics.boats)&&metrics.boats.length)entries.push([metrics.period||'取得期間', {boats:metrics.boats,captured_at:snapshot.captured_at}]);
+ if(!entries.length){
+  root.innerHTML='<div style="padding:12px;border:1px dashed #6486a8;border-radius:10px;color:#c7d9eb">このレースのBOATERS連対率はまだ保存されていません。BOATERSの「連対率・展開」タブを開き、データ送信後に更新してください。</div>';
+  if(source)source.textContent='未受信';
+  return;
+ }
+ const boatColors=['#f1f5f9','#20242b','#c6423d','#2871c8','#f4df45','#159c83'];
+ const boatText=['#15283c','#fff','#fff','#fff','#17283b','#fff'];
+ root.innerHTML=entries.map(([period,group])=>{
+  const rows=Array.isArray(group?.boats)?group.boats:[];
+  const body=Array.from({length:6},(_,i)=>{
+   const boat=i+1,item=rows.find(x=>Number(x.boat)===boat)||{};
+   const top2=item.top2??(item.first!=null&&item.second!=null?Number(item.first)+Number(item.second):null);
+   return '<tr><th style="padding:8px 5px;text-align:center;background:'+boatColors[i]+';color:'+boatText[i]+'">'+boat+'</th>'+
+    '<td style="padding:8px 5px;text-align:right">'+pct(item.ai_top3)+'</td>'+
+    '<td style="padding:8px 5px;text-align:right">'+pct(item.top3)+'</td>'+
+    '<td style="padding:8px 5px;text-align:right">'+pct(item.first)+'</td>'+
+    '<td style="padding:8px 5px;text-align:right">'+pct(item.second)+'</td>'+
+    '<td style="padding:8px 5px;text-align:right">'+pct(item.third)+'</td></tr>';
+  }).join('');
+  const captured=group?.captured_at?' · '+new Date(group.captured_at).toLocaleString('ja-JP',{hour:'2-digit',minute:'2-digit'}):'';
+  return '<section style="margin-top:10px;padding:10px;border:1px solid #355b7b;border-radius:11px;background:#0b2038">'+
+   '<strong style="display:block;margin-bottom:8px;color:#fff">'+esc(period)+esc(captured)+'</strong>'+
+   '<div style="overflow-x:auto"><table style="width:100%;min-width:440px;border-collapse:collapse;color:#edf6ff;font-size:12px"><thead><tr style="color:#b9d1e7"><th>艇</th><th>AI3連対率</th><th>3連対率</th><th>1着率</th><th>2着率</th><th>3着率</th></tr></thead><tbody>'+body+'</tbody></table></div></section>';
+ }).join('');
+ if(source)source.textContent='BOATERS保存済み · '+entries.length+'期間';
+}
+
 async function refreshBoatersConnectionStatus(){
  const date=(document.getElementById('raceDate')?.value||localDateString()).replaceAll('-','');
  const venue=Number(document.getElementById('venue')?.value||0);
@@ -1151,6 +1188,7 @@ async function refreshBoatersConnectionStatus(){
      setStatus(oddsNode,'● 未受信・有効オッズなし','#b45309');
    }
    if(aiResponse.ok&&aiData.available){
+     renderBoatersAiMetricsPanel(aiData);
      const eventCount=Array.isArray(aiData.events)?aiData.events.length:0;
      const metricPeriods=aiData.metrics?.periods&&typeof aiData.metrics.periods==='object'?Object.values(aiData.metrics.periods):[];
      const metricGroups=metricPeriods.length?metricPeriods:[{boats:Array.isArray(aiData.metrics?.boats)?aiData.metrics.boats:[]}];
@@ -1162,6 +1200,7 @@ async function refreshBoatersConnectionStatus(){
      const captured=aiData.captured_at?new Date(aiData.captured_at).toLocaleTimeString('ja-JP',{hour:'2-digit',minute:'2-digit'}):'';
      setStatus(aiNode,'● 受信済み · 展開'+eventCount+'件 / 2連対率'+metricCount+'艇'+(captured?' · '+captured:''),'#16845d');
    }else{
+     renderBoatersAiMetricsPanel(null);
      setStatus(aiNode,'● 未受信・AI展開データなし','#b45309');
    }
    if(checkedNode)checkedNode.textContent='データ確認 '+new Date().toLocaleTimeString('ja-JP',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
