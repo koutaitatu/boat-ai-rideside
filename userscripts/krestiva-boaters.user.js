@@ -1,9 +1,9 @@
 // ==UserScript==
 // @name         KRESTIVA AI - BOATERS Auto Sync
 // @namespace    https://krestiva-ai-staging.onrender.com/
-// @updateURL  https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/staging/krestiva-integrated-ui/userscripts/krestiva-boaters.user.js?v=11030
+// @updateURL  https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/staging/krestiva-integrated-ui/userscripts/krestiva-boaters.user.js?v=11031
 // @downloadURL https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/staging/krestiva-integrated-ui/userscripts/krestiva-boaters.user.js?v=11030
-// @version      1.10.30
+// @version      1.10.31
 // @description  BOATERSのオッズ・AI展開・連対率・確定着順をKRESTIVA AIへ送信（1本統合版）
 // @match        https://boaters-boatrace.com/race/*
 // @match        https://www.boaters-boatrace.com/race/*
@@ -392,6 +392,43 @@
         candidates.push({boats:boats,score:headerScore*100+boats.length*10+Math.min(9,Math.round(rect.width/100))});
       }
     });
+    if(!candidates.length || candidates[0].boats.length<6){
+      // Fallback for BOATERS' responsive div-based table: map visible value cells
+      // to visible column headers by their screen coordinates.
+      var all=Array.prototype.slice.call(document.querySelectorAll("body *"));
+      function exactVisibleText(el,rx){
+        if(!visible(el))return false;
+        var t=norm(el.innerText||el.textContent||"");
+        if(!rx.test(t))return false;
+        return !Array.prototype.slice.call(el.children||[]).some(function(ch){return visible(ch)&&norm(ch.innerText||ch.textContent||"")===t;});
+      }
+      var headerDefs=[["ai_top3",/^AI3連対率$/],["top3",/^3連対率$/],["first",/^1着率$/],["second",/^2着率$/],["third",/^3着率$/]];
+      var headers=[];
+      headerDefs.forEach(function(def){
+        var matches=all.filter(function(el){return exactVisibleText(el,def[1]);});
+        matches.sort(function(a,b){var ra=a.getBoundingClientRect(),rb=b.getBoundingClientRect();return ra.width*ra.height-rb.width*rb.height;});
+        if(matches.length){var rr=matches[0].getBoundingClientRect();headers.push({key:def[0],x:rr.left+rr.width/2});}
+      });
+      var minHeaderX=headers.length?Math.min.apply(null,headers.map(function(h){return h.x;})):Infinity;
+      var boatNodes=all.filter(function(el){return exactVisibleText(el,/^[1-6]$/);}).map(function(el){var r=el.getBoundingClientRect();return {boat:Number(norm(el.innerText||el.textContent)),x:r.left+r.width/2,y:r.top+r.height/2};}).filter(function(x){return x.x<minHeaderX;});
+      var pctNodes=all.filter(function(el){return exactVisibleText(el,/^\\d+(?:\\.\\d+)?%$/);}).map(function(el){var r=el.getBoundingClientRect();return {value:Number(norm(el.innerText||el.textContent).replace("%","")),x:r.left+r.width/2,y:r.top+r.height/2};});
+      var byRow={};
+      boatNodes.forEach(function(b){
+        var rowKey=String(b.boat);
+        if(!byRow[rowKey]||Math.abs(byRow[rowKey]._y-b.y)>14)byRow[rowKey]={boat:b.boat,_y:b.y};
+        else if(Math.abs(byRow[rowKey]._y-b.y)>Math.abs(byRow[rowKey]._y-b.y))byRow[rowKey]._y=b.y;
+      });
+      Object.keys(byRow).forEach(function(k){
+        var row=byRow[k];
+        pctNodes.filter(function(v){return Math.abs(v.y-row._y)<=22;}).forEach(function(v){
+          if(!headers.length)return;
+          var nearest=headers.reduce(function(best,h){return !best||Math.abs(h.x-v.x)<Math.abs(best.x-v.x)?h:best;},null);
+          if(nearest&&row[nearest.key]===undefined)row[nearest.key]=v.value;
+        });
+      });
+      var fallbackBoats=Object.keys(byRow).map(function(k){var x=byRow[k];delete x._y;return x;}).filter(function(x){return Object.keys(x).length>1;});
+      if(fallbackBoats.length>=4)candidates.push({boats:fallbackBoats,score:500+fallbackBoats.length*10+headers.length});
+    }
     if(!candidates.length)return {period:period,boats:[],field_counts:{ai_top3:0,top3:0,first:0,second:0,third:0}};
     candidates.sort(function(a,b){return b.score-a.score;});
     var boats=candidates[0].boats.sort(function(a,b){return a.boat-b.boat;});
