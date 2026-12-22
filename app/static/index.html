@@ -5019,12 +5019,33 @@ body #krestivaRaceHub{margin-bottom:14px!important}
 <div class="settings-field"><label for="settingDailyBudget">1日の予算上限（円）</label><input id="settingDailyBudget" type="number" min="0" step="1000" value="50000"></div>
 <div class="settings-field"><label for="settingCombinedTarget">合成オッズ目標</label><input id="settingCombinedTarget" type="number" min="0.1" step="0.1" value="2.0"></div>
 <div class="settings-field"><label for="settingOddsTiming">オッズ確認の目安</label><select id="settingOddsTiming"><option value="5">締切5分前（優先）</option><option value="10">締切10分前</option></select></div></div>
+<details class="settings-mode-group" id="settingsDataGroup"><summary><strong>通常設定：データ取得・自動保存</strong><small>オッズ確認と予想・結果の保存動作に関する設定</small></summary>
+<div class="settings-mode-body">
 <h3 style="margin-top:20px">取得・保存の設定</h3>
 <label class="settings-toggle"><span><strong>オッズの自動確認</strong><br><small class="muted">画面を開いている間の自動確認を許可する設定</small></span><input id="settingAutoOdds" type="checkbox" checked></label>
 <label class="settings-toggle"><span><strong>予想・結果の自動保存</strong><br><small class="muted">対応している画面で自動保存を使う設定</small></span><input id="settingAutoSave" type="checkbox" checked></label>
+</div></details>
+<details class="settings-mode-group" id="settingsAiGroup"><summary><strong>詳細分析：AI設定について</strong><small>予想ロジックの変更方針と検証ルール</small></summary>
+<div class="settings-mode-body">
 <h3 style="margin-top:20px">AIの重み付け</h3><div class="settings-note">AIの評価ウェイトは予想ロジック側で管理されています。表示だけの数値を変更して予想に反映したように見せないため、現在は編集不可です。変更する場合は過去データで再検証してからロジックを更新します。</div>
+<p class="settings-note" style="margin-top:10px">新AI v2の独立性を守るため、BOATERS情報や天候だけで予想を補完する設定は設けていません。AIロジックの変更は、過去データでの再検証後に開発側で反映します。</p>
+</div></details>
 <div class="dashboard-actions" style="margin-top:16px"><button type="button" onclick="saveKrestivaSettings()">設定を保存</button><button type="button" class="secondary" onclick="resetKrestivaSettings()">初期値に戻す</button><button type="button" class="secondary" onclick="switchMainTab('home')">戻る</button></div>
-<p id="settingsSaveStatus" class="muted" role="status" aria-live="polite">設定はこの端末に保存されます。</p></section>
+<p id="settingsSaveStatus" class="muted" role="status" aria-live="polite">設定はこの端末に保存されます。</p>
+<style id="krestiva-settings-mode-groups-v1">
+[data-panel="settings"]>.dashboard-hero{margin-bottom:14px}
+[data-panel="settings"]>.dashboard-hero:after{content:"初心者：予算・通知 ／ 通常：取得と保存 ／ 詳細分析：AIロジックの説明";display:block;margin-top:8px;color:#9dc9e8;font-size:12px;line-height:1.6}
+[data-panel="settings"] .settings-mode-group{margin:14px 0;border:1px solid #315777;border-radius:14px;background:#0b2038;overflow:hidden}
+[data-panel="settings"] .settings-mode-group>summary{display:flex;flex-direction:column;gap:4px;padding:14px 15px;cursor:pointer;list-style:none;color:#eff7ff}
+[data-panel="settings"] .settings-mode-group>summary::-webkit-details-marker{display:none}
+[data-panel="settings"] .settings-mode-group>summary:after{content:"＋";align-self:flex-end;margin-top:-22px;color:#71d9ee;font-weight:900}
+[data-panel="settings"] .settings-mode-group[open]>summary:after{content:"−"}
+[data-panel="settings"] .settings-mode-group>summary small{color:#a9c5df;font-size:12px;font-weight:500;padding-right:24px}
+[data-panel="settings"] .settings-mode-body{padding:4px 13px 14px}
+[data-panel="settings"] h3{color:#f2d58c}
+@media(max-width:430px){[data-panel="settings"] .settings-mode-group>summary{min-height:48px}}
+</style>
+</section>
 <dialog id="purchasePrecheckDialog" style="width:min(92vw,440px);border:1px solid #58779a;border-radius:18px;padding:18px;background:#10243d;color:#edf4ff;box-shadow:0 18px 55px #0008"><h2 style="margin:0 0 12px;color:#f0d58f">購入前チェック</h2><div id="purchasePrecheckContent" style="line-height:1.8;font-size:14px"></div><div style="display:flex;justify-content:flex-end;margin-top:16px"><button type="button" onclick="document.getElementById('purchasePrecheckDialog').close()">閉じる</button></div></dialog>
 <section class="card" data-panel="venueMode" hidden>
  <div class="dashboard-hero"><h2>KRESTIVA AI 本場モード</h2><p>現地での確認・マークシート記入に必要な情報を大きくまとめます。</p></div>
