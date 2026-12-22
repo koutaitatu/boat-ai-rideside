@@ -5656,7 +5656,7 @@ function toggleCourseShadowScreenshotMode(){
   }catch(error){console.error('URL handoff bootstrap failed',error);}
 })();
 </script>
-<script src="/static/app-core.js?v=20261222-inline-metrics-v201"></script><script>
+<script src="/static/app-core.js?v=20261222-inline-metrics-v202"></script><script>
 (function(){
  let completedKey='';
  let activeKey='';
@@ -5804,10 +5804,12 @@ function toggleCourseShadowScreenshotMode(){
   if(kind==='scenario'){
    const panel=document.getElementById('boatersAiMetricsPanel');
    if(panel){
-    const workspace=document.getElementById('krestivaAiWorkspace');
-    const aiTab=workspace&&workspace.closest('[data-panel="ai"]');
-    if(aiTab&&aiTab.hidden&&typeof window.switchMainTab==='function')window.switchMainTab('ai');
-    panel.scrollIntoView({behavior:'smooth',block:'start'});
+    // Switch the top-level navigation first, then reveal the AI subview.
+    if(typeof window.switchMainTab==='function')window.switchMainTab('ai');
+    else document.querySelector('.main-tab[data-tab="ai"]')?.click();
+    if(typeof window.krestivaSetRaceDetailView==='function')window.krestivaSetRaceDetailView('ai');
+    panel.hidden=false;
+    window.setTimeout(()=>panel.scrollIntoView({behavior:'smooth',block:'start'}),180);
     if(status)status.textContent='連対率・展開をこの画面内に表示します。新しいタブは開きません。';
    }else if(status)status.textContent='連対率データ欄が見つかりません。AI予想画面を更新してください。';
    return;
