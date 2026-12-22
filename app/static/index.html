@@ -11125,8 +11125,27 @@ body .wrap .racer-compare-name .racer-grade-badge{
    if(!response.ok||!payload.available)throw new Error(payload.reason||('HTTP '+response.status));
    const record=payload.models?.[model.key];
    if(!record){
-    view.innerHTML='<h3>'+esc(model.label)+'</h3><div class="kr-model-meta">このレースの'+esc(model.label)+'独立予想は未保存です。他モデルの予想を代用せず、未保存として表示しています。</div><button type="button" class="kr-model-refresh" id="krFourModelReload">保存状況を再確認</button>';
-    view.querySelector('#krFourModelReload')?.addEventListener('click',loadModel);return;
+    const d=payload.new_ai_diagnostic||{},safe=v=>esc(String(v??''));
+    let diagnostic='<h3>'+esc(model.label)+'</h3><div class="kr-model-meta">このレースの'+esc(model.label)+'独立予想は未保存です。他モデルの予想を代用せず、未保存として表示しています。</div>';
+    if(model.key==='new_ai_v2'&&d.available){
+     diagnostic+='<section style="margin:10px 0;padding:12px;border:1px solid #557087;border-radius:12px;background:#10243a;color:#edf5ff"><strong style="display:block;margin-bottom:8px">'+(d.ready?'保存条件を満たしています':'保存条件が不足しています')+'</strong><div style="font-weight:850;color:#b9d8f4;margin-bottom:8px">'+Number(d.complete_count||0)+'/6艇 データ確認済み</div><div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px">'+(d.lanes||[]).map(x=>'<div style="padding:9px;border-radius:9px;background:#17344f;border:1px solid '+(x.complete?'#287d77':'#8b6633')+'"><b>'+safe(x.boat)+'号艇 '+(x.complete?'✓':'要確認')+'</b><div style="font-size:11px;color:#b9cde0;margin-top:4px">選手番号：'+safe(x.racer_number||'未取得')+'｜進入：'+safe(x.course_number||'未取得')+'</div><div style="font-size:11px;line-height:1.5;margin-top:4px">'+(x.missing?.length?x.missing.map(safe).join('・'):'必要データあり')+'</div></div>').join('')+'</div><div style="font-size:11px;color:#bdcfe0;line-height:1.6;margin-top:9px">不足コース：'+(d.missing_courses?.length?d.missing_courses.map(safe).join('・')+'コース':'なし')+'<br>'+safe(d.rule||'保存済み特徴量を確認しています。')+'</div>'+(d.ready?'<button type="button" class="kr-model-refresh" id="krGenerateHistoricalNewAi" style="width:100%;margin-top:10px">新AI v2を生成・保存</button>':'')+'</section>';
+    }else if(model.key==='new_ai_v2'){
+     diagnostic+='<div class="kr-model-meta">過去レースの当時保存データを診断できませんでした。理由：'+safe(d.reason||'診断データなし')+'</div>';
+    }
+    diagnostic+='<button type="button" class="kr-model-refresh" id="krFourModelReload">保存状況を再確認</button>';
+    view.innerHTML=diagnostic;
+    view.querySelector('#krFourModelReload')?.addEventListener('click',loadModel);
+    view.querySelector('#krGenerateHistoricalNewAi')?.addEventListener('click',async event=>{
+     const button=event.currentTarget;button.disabled=true;button.textContent='生成・保存中…';
+     try{
+      const post=await fetch('/api/verification/model-race/generate/'+encodeURIComponent(selection.date)+'/'+encodeURIComponent(selection.venue)+'/'+encodeURIComponent(selection.race),{method:'POST',cache:'no-store',headers:{Accept:'application/json'}});
+      const result=await post.json().catch(()=>({}));
+      if(!post.ok)throw new Error(result.detail||('HTTP '+post.status));
+      if(result.skipped)throw new Error(result.reason==='historical_features_incomplete'?'当時保存された特徴量に不足があり、安全のため保存を見送りました。':'保存条件を満たしていません。');
+      button.textContent='保存確認中…';await loadModel();
+     }catch(error){button.disabled=false;button.textContent='再試行：新AI v2を生成・保存';const note=document.createElement('div');note.className='kr-model-meta';note.style.color='#ffd69a';note.textContent=error.message;button.after(note);}
+    });
+    return;
    }
    const heads=Array.isArray(record.heads)?record.heads:[];
    const ranking=Array.isArray(record.ranking)?record.ranking.slice().sort((a,b)=>Number(a.rank??a.experimental_rank??99)-Number(b.rank??b.experimental_rank??99)):[];
