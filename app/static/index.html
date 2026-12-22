@@ -8896,6 +8896,39 @@ html body.kr-mode-beginner #krestivaAiWorkspace #krBeginnerAiGuide[hidden]{displ
  observer.observe(document.documentElement,{attributes:true,attributeFilter:['class'],subtree:true});
 })();
 </script>
+
+<script id="krestiva-beginner-ai-mode-runtime-v5">
+(function(){
+ function isBeginner(){
+  return document.body.classList.contains('kr-mode-beginner') ||
+   document.querySelector('.kr-display [data-kr-mode="beginner"].active')!==null;
+ }
+ function apply(){
+  const beginner=isBeginner();
+  const guide=document.getElementById('krBeginnerAiGuide');
+  const head=document.getElementById('aiHeadSelectionPanel');
+  const boaters=document.getElementById('boatersAiMetricsPanel');
+  const set=(node,visible)=>{
+   if(!node)return;
+   node.hidden=!visible;
+   if(visible){node.style.removeProperty('display');node.removeAttribute('aria-hidden');}
+   else{node.style.setProperty('display','none','important');node.setAttribute('aria-hidden','true');}
+  };
+  set(guide,beginner);
+  set(head,!beginner);
+  set(boaters,!beginner);
+ }
+ window.krApplyBeginnerAiMode=apply;
+ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',apply,{once:true});else apply();
+ document.addEventListener('click',event=>{
+  if(event.target.closest('.kr-display [data-kr-mode]'))setTimeout(apply,0);
+ });
+ // The AI workspace is refreshed asynchronously after initial page load.
+ // Re-apply visibility when its content is replaced, not just at DOMContentLoaded.
+ const observer=new MutationObserver(()=>apply());
+ observer.observe(document.documentElement,{childList:true,subtree:true});
+})();
+</script>
 </html>
 
 <style id="krestiva-home-upcoming-contrast-v2">
