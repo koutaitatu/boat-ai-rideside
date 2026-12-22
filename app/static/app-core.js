@@ -2224,6 +2224,12 @@ async function selectRaceAndLoad(number,mode){
   selectRace(number);
   if(mode==='odds') switchMainTab('odds');
   else switchMainTab('ai');
+  // The dashboard runtime is loaded after app-core.js, so wrapping this
+  // function from index.html during startup is too early. Call its exposed
+  // loader here, at interaction time, after the legacy selectors are updated.
+  if(document.body.classList.contains('kr-mode-detail') && typeof window.krestivaLoadSelectedRace==='function'){
+    await window.krestivaLoadSelectedRace();
+  }
   const target=mode==='odds'?'odds':mode==='ai'?'result':mode==='preview'?'previewSection':'boats';
   const targetNode=document.getElementById(target);
   if(targetNode) targetNode.scrollIntoView({behavior:'smooth',block:mode==='odds'?'center':'start'});
