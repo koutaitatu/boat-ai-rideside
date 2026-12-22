@@ -194,7 +194,7 @@ function renderVenueTiles(){
   }
 }
 
-let krestivaRaceFilter='all';
+let krestivaRaceFilter='active';
 let krestivaRaceSort='deadline';
 let krestivaVenueDetailCache={};
 let krestivaVenueFavorites=new Set();
@@ -208,16 +208,11 @@ function sortKrestivaRaceVenues(mode){
  renderKrestivaRaceHub();
 }
 function toggleKrestivaVenueGrid(){
- const grid=document.getElementById('krRaceVenueGrid');
  const button=document.getElementById('krRaceShowAllButton');
- if(!grid||!button)return;
- const expanded=button.getAttribute('aria-expanded')!=='true';
- grid.classList.toggle('is-expanded',expanded);
- Array.from(grid.children).forEach((node,index)=>{
-  node.style.setProperty('display',expanded||index<8?'':'none','important');
- });
- button.setAttribute('aria-expanded',expanded?'true':'false');
- button.textContent=expanded?'開催場を8場に戻す　⌃':'全国24場をすべて表示　⌄';
+ if(!button)return;
+ // The default is active venues only. Expand to all 24 on demand,
+ // then let the user return to the active-only view with the same control.
+ setKrestivaRaceFilter(krestivaRaceFilter==='active'?'all':'active');
  button.blur();
 }
 function setKrestivaRaceFilter(filter){
@@ -289,7 +284,11 @@ function renderKrestivaRaceHub(){
  if(chosen)chosen.textContent=venueNames[selected]?venueNames[selected]+'の開催情報':'競艇場を選択してください';
  grid.innerHTML='';
  grid.classList.remove('is-expanded');
- const showAllButton=document.getElementById('krRaceShowAllButton');if(showAllButton){showAllButton.textContent='全国24場をすべて表示　⌄';showAllButton.setAttribute('aria-expanded','false');}
+ const showAllButton=document.getElementById('krRaceShowAllButton');if(showAllButton){
+  const showingAll=krestivaRaceFilter==='all';
+  showAllButton.textContent=showingAll?'開催中だけ表示　⌃':'全国24場をすべて表示　⌄';
+  showAllButton.setAttribute('aria-expanded',showingAll?'true':'false');
+ }
  entries.forEach(([code,name])=>{
   const info=venueInfo(code),ended=!!info&&String(info.status||'').trim()==='終了',isActive=venueIsActive(info);
   const nightValue=info?.is_night??info?.night??info?.night_race;
