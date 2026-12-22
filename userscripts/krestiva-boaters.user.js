@@ -1,9 +1,9 @@
 // ==UserScript==
 // @name         KRESTIVA AI - BOATERS Auto Sync
 // @namespace    https://krestiva-ai-staging.onrender.com/
-// @updateURL  https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/staging/krestiva-integrated-ui/userscripts/krestiva-boaters.user.js?v=11024
-// @downloadURL https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/staging/krestiva-integrated-ui/userscripts/krestiva-boaters.user.js?v=11023
-// @version      1.10.24
+// @updateURL  https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/staging/krestiva-integrated-ui/userscripts/krestiva-boaters.user.js?v=11025
+// @downloadURL https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/staging/krestiva-integrated-ui/userscripts/krestiva-boaters.user.js?v=11025
+// @version      1.10.25
 // @description  BOATERSのオッズ・AI展開・連対率・確定着順をKRESTIVA AIへ送信（1本統合版）
 // @match        https://boaters-boatrace.com/race/*
 // @match        https://www.boaters-boatrace.com/race/*
@@ -321,10 +321,10 @@
     var activePeriod=periodButtons.find(function(el){
       return el.getAttribute("aria-pressed")==="true"||
         el.getAttribute("aria-selected")==="true"||
-        /(^|\\s)(active|selected)(\\s|$)/i.test(String(el.className||""));
+        /(^|\s)(active|selected)(\s|$)/i.test(String(el.className||""));
     });
     if(activePeriod)period=(activePeriod.innerText||activePeriod.textContent||"").trim().replace(/\\s+/g," ").slice(0,30);
-    function norm(value){return String(value||"").replace(/[\\s　]/g,"").replace(/[％]/g,"%").replace(/[Ａ-Ｚａ-ｚ０-９]/g,function(ch){return String.fromCharCode(ch.charCodeAt(0)-0xFEE0);});}
+    function norm(value){return String(value||"").replace(/[\s　]/g,"").replace(/[％]/g,"%").replace(/[Ａ-Ｚａ-ｚ０-９]/g,function(ch){return String.fromCharCode(ch.charCodeAt(0)-0xFEE0);});}
     function metricKey(label){
       var x=norm(label);
       if(/AI.*3連対率|AI3連対率/.test(x))return "ai_top3";
@@ -362,7 +362,7 @@
           var cell=cells[keys[key]];
           if(!cell)return;
           var raw=norm(cell.textContent||cell.innerText||"").replace(/,/g,"");
-          var match=raw.match(/(\\d+(?:\\.\\d+)?)%?/);
+          var match=raw.match(/(\d+(?:\.\d+)?)%?/);
           if(match){
             var value=Number(match[1]);
             if(Number.isFinite(value)&&value>=0&&value<=100)item[key]=value;
