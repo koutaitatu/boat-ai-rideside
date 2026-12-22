@@ -1,6 +1,6 @@
 (function(){
   try {
-    var BOOKMARKLET_VERSION="v63";
+    var BOOKMARKLET_VERSION="v64";
     var path=location.pathname;
     var heartbeatSentAt={};
     function sendKrestivaHeartbeat(date,venue,raceNo,sourceType){
@@ -434,6 +434,12 @@
       appLink.style.color="#ffffff";
       appLink.disabled=false;
       badge.textContent="KRESTIVA AI：最新120/120点をDB保存確認済み。下のボタンで同じレースのAI予想を開けます（BOATERS画面はこのまま残ります）。";
+      // 手動再取得で成功した場合も、成功後は自動更新監視へ移行する。
+      var closingNow=/締切時オッズ/.test((document.body&&document.body.textContent)||"");
+      if(closingNow)stopClosingAutoPoll();
+      else if(!window.__boatAiOddsTimer)window.__boatAiOddsTimer=setInterval(function(){
+        if(!document.hidden&&!pollBusy)pollFreshPage();
+      },30000);
     }
     appLink.addEventListener("click",function(){
       if(latestOddsPrepared){window.open(krestivaUrl,"_blank","noopener");return;}
@@ -648,7 +654,9 @@
     appLink.textContent="120点を自動確認・保存中…";
     appLink.disabled=true;
     var initialAutoRetryStarted=Date.now();
+    var initialAutoRetryTimer=null;
     function startInitialAutoPoll(){
+      if(latestOddsPrepared||pollBusy)return;
       pollFreshPage(function(){
         var closingNow=/締切時オッズ/.test((document.body&&document.body.textContent)||"");
         if(closingNow)stopClosingAutoPoll();
@@ -658,19 +666,27 @@
           :"KRESTIVA AI：最新120/120点を自動保存しました。Safariの戻るボタンでオッズ画面へ戻ってください。";
       },function(error){
         var reason=String(error&&error.message||"取得失敗").slice(0,220);
-        if(Date.now()-initialAutoRetryStarted<60000){
+        if(Date.now()-initialAutoRetryStarted<300000){
           badge.textContent="KRESTIVA AI：120点を取得できません。原因："+reason+"／自動再確認中";
           appLink.textContent="取得診断を確認・再試行中…";
           appLink.disabled=true;
-          setTimeout(startInitialAutoPoll,5000);
+          if(initialAutoRetryTimer)clearTimeout(initialAutoRetryTimer);
+          initialAutoRetryTimer=setTimeout(function(){initialAutoRetryTimer=null;startInitialAutoPoll();},5000);
           return;
         }
         appLink.textContent="最新120点を再取得・保存";
         appLink.disabled=false;
-        badge.textContent="KRESTIVA AI：自動取得を一時停止。上の再取得ボタンで取得できます。";
-        alert("60秒間、自動で120点を確認できませんでした："+(error&&error.message?error.message:"取得失敗")+"。オッズ表が表示されたら「最新120点を再取得・保存」を押してください。");
+        badge.textContent="KRESTIVA AI：5分間の自動取得で120点を確認できませんでした。オッズ表が表示されたら再取得ボタンを利用できます。";
       });
     }
+    // iOS Safariでバックグラウンド中にタイマーが抑制された場合、復帰時に即再確認する。
+    function resumeInitialAutoPoll(){
+      if(document.hidden||latestOddsPrepared||pollBusy)return;
+      if(initialAutoRetryTimer){clearTimeout(initialAutoRetryTimer);initialAutoRetryTimer=null;}
+      startInitialAutoPoll();
+    }
+    document.addEventListener("visibilitychange",resumeInitialAutoPoll);
+    window.addEventListener("pageshow",resumeInitialAutoPoll);
     startInitialAutoPoll();
   }catch(e){alert("オッズ取込エラー："+e.message);}
 })();
