@@ -323,7 +323,7 @@
         el.getAttribute("aria-selected")==="true"||
         /(^|\s)(active|selected)(\s|$)/i.test(String(el.className||""));
     });
-    if(activePeriod)period=(activePeriod.innerText||activePeriod.textContent||"").trim().replace(/\\s+/g," ").slice(0,30);
+    if(activePeriod)period=(activePeriod.innerText||activePeriod.textContent||"").trim().replace(/\s+/g," ").slice(0,30);
     function norm(value){return String(value||"").replace(/[\s　]/g,"").replace(/[％]/g,"%").replace(/[Ａ-Ｚａ-ｚ０-９]/g,function(ch){return String.fromCharCode(ch.charCodeAt(0)-0xFEE0);});}
     function metricKey(label){
       var x=norm(label);
