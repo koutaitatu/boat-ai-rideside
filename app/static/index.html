@@ -5329,6 +5329,7 @@ body.analysis-shot-focus section[data-panel=analysis] #aiDuelPerformance,body.an
  <div class="kr-detail-head"><div><span class="kr-detail-kicker">DETAIL ANALYSIS / 06 BOATS</span><h2>6艇 詳細データ分析</h2></div><div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap;justify-content:flex-end"><span id="krDetailBoatCount">データ待ち</span><button type="button" id="krDetailBoatRefresh" class="secondary" onclick="window.krestivaRefreshSixBoatDetails&&window.krestivaRefreshSixBoatDetails()" style="min-height:36px;padding:7px 11px;border-radius:9px">手動更新</button></div></div><div id="krDetailBoatError" role="status" aria-live="polite" style="display:none;margin:8px 0;padding:10px;border:1px solid #a94d58;border-radius:9px;background:#351f2b;color:#ffe1e4;font-size:12px;line-height:1.6;overflow-wrap:anywhere"></div>
  <p class="kr-detail-intro">選択中レースの出走表から取得できた数値だけを表示します。未取得項目は推測せず「未取得」と表示します。</p>
  <div id="krDetailBoatGrid"><div class="kr-detail-empty">出走表データを取得すると、6艇の詳細を表示します。</div></div>
+ <div id="krDetailBoatInsights" aria-live="polite"><div class="kr-detail-empty">6艇データ取得後、艇ごとの強み・弱みを比較表示します。</div></div>
  <p class="kr-detail-source">データ元：選択中レースの出走表API ／ AI独立スコアとは別表示</p>
 </section>
 
@@ -11410,6 +11411,16 @@ body.kr-mode-detail #krDetailBoatAnalysis{display:block}
 #krDetailBoatAnalysis .kr-detail-table td{color:#fff;font-variant-numeric:tabular-nums}
 #krDetailBoatAnalysis .kr-detail-table td.is-missing{color:#8298ae}
 #krDetailBoatAnalysis .kr-detail-table tbody tr:last-child th,#krDetailBoatAnalysis .kr-detail-table tbody tr:last-child td{border-bottom:0}
+#krDetailBoatInsights{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:10px}
+#krDetailBoatInsights .kr-insight-card{min-width:0;padding:10px;border:1px solid #365775;border-radius:10px;background:#142f49}
+#krDetailBoatInsights .kr-insight-head{display:flex;align-items:center;gap:7px;margin-bottom:7px;color:#f5f8ff;font-weight:850;font-size:12px}
+#krDetailBoatInsights .kr-insight-lane{display:inline-flex;align-items:center;justify-content:center;width:25px;height:25px;border-radius:7px;background:#243f5b;color:#fff}
+#krDetailBoatInsights .kr-insight-line{margin:5px 0;color:#c8d9e9;font-size:11px;line-height:1.45}
+#krDetailBoatInsights .kr-insight-line strong{color:#fff}
+#krDetailBoatInsights .kr-insight-tag{display:inline-block;margin:2px 3px 2px 0;padding:3px 6px;border-radius:6px;background:#164b43;color:#baf3df;font-size:10px}
+#krDetailBoatInsights .kr-insight-tag.low{background:#563b2c;color:#ffdbb4}
+#krDetailBoatInsights .kr-insight-note{grid-column:1/-1;margin:0;color:#9fb8ce;font-size:10px;line-height:1.5}
+@media(max-width:390px){#krDetailBoatInsights{grid-template-columns:1fr}}
 #krDetailBoatAnalysis .kr-detail-boat{min-width:0;padding:10px;border:1px solid #365775;border-radius:12px;background:#142f49}
 #krDetailBoatAnalysis .kr-detail-boat-title{display:flex;align-items:center;gap:9px;margin-bottom:9px;min-width:0}
 #krDetailBoatAnalysis .kr-detail-lane{display:inline-flex;align-items:center;justify-content:center;flex:0 0 48px;height:32px;border-radius:8px;background:#243f5b;color:#fff;font-weight:950}
@@ -11462,6 +11473,38 @@ body.kr-mode-detail #krDetailBoatAnalysis{display:block}
     const head='<thead><tr>'+headers.map(h=>'<th>'+h+'</th>').join('')+'</tr></thead>';
     const body=rows.map(b=>{const lane=Number(b.boat);const values=fields.map(([label,key,type])=>{const v=key==='motor_top2_rate'?(b.motor_top2_rate??b.motor_win_rate):b[key];return '<td class="'+(v==null||v===''?'is-missing':'')+'">'+fmt(v,type)+'</td>';}).join('');return '<tr class="kr-detail-row-lane-'+lane+'"><th scope="row"><span class="kr-detail-lane">'+lane+'</span></th><td class="kr-detail-racer">'+esc(b.racer||b.racer_name||'選手名未取得')+'</td>'+values+'</tr>';}).join('');
     grid.innerHTML='<div class="kr-detail-table-scroll" role="region" aria-label="6艇詳細データ比較表。左右にスクロールできます" tabindex="0"><table class="kr-detail-table">'+head+'<tbody>'+body+'</tbody></table></div>';
+    const insights=document.getElementById('krDetailBoatInsights');
+    if(insights){
+     const metrics=[
+      {label:'選手勝率',key:'racer_win_rate',high:true},
+      {label:'全国2連対率',key:'national_top2_rate',high:true},
+      {label:'全国3連対率',key:'national_top3_rate',high:true},
+      {label:'当地勝率',key:'local_win_rate',high:true},
+      {label:'モーター2連対率',key:'motor_top2_rate',fallback:'motor_win_rate',high:true},
+      {label:'モーター勝率',key:'motor_win_rate',high:true},
+      {label:'展示タイム',key:'exhibition_time',high:false},
+      {label:'スタート展示ST',key:'start_timing',high:false,absolute:true}
+     ];
+     const ranked=metrics.map(m=>{
+      const vals=rows.map((b,i)=>({i,value:Number(m.key==='motor_top2_rate'?(b[m.key]??b[m.fallback]):b[m.key])})).filter(x=>Number.isFinite(x.value));
+      if(vals.length<3)return {...m,ranked:[],available:vals.length};
+      vals.sort((a,b)=>(m.high?b.value-a.value:(m.absolute?Math.abs(a.value)-Math.abs(b.value):a.value-b.value)));
+      return {...m,ranked:vals,available:vals.length};
+     }).filter(m=>m.ranked.length);
+     insights.innerHTML=rows.map((b,i)=>{
+      const best=[],weak=[];
+      ranked.forEach(m=>{
+       const pos=m.ranked.findIndex(x=>x.i===i);
+       if(pos<0)return;
+       const item=m.label+(m.absolute?'（絶対値）':'');
+       if(pos===0)best.push(item);
+       if(pos===m.ranked.length-1)weak.push(item);
+      });
+      const lane=Number(b.boat);
+      const tags=(arr,low)=>arr.length?arr.map(x=>'<span class="kr-insight-tag'+(low?' low':'')+'">'+esc(x)+'</span>').join(''):'<span>該当データなし</span>';
+      return '<article class="kr-insight-card"><div class="kr-insight-head"><span class="kr-insight-lane">'+lane+'</span>'+esc(b.racer||b.racer_name||'選手名未取得')+'</div><div class="kr-insight-line"><strong>強み（艇内1位）</strong><br>'+tags(best,false)+'</div><div class="kr-insight-line"><strong>弱み（艇内最下位）</strong><br>'+tags(weak,true)+'</div></article>';
+     }).join('')+'<p class="kr-insight-note">※取得できた数値だけで6艇内の順位を表示しています。総合点・着順予測・AIスコアではありません。同率順位は先頭艇のみ表示される場合があります。</p>';
+    }
    };
    try{
     // Load this panel independently: the dashboard loader can return early
