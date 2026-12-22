@@ -5669,25 +5669,26 @@ function toggleCourseShadowScreenshotMode(){
  window.krestivaShowBoatersMetrics=function(event){
   if(event){event.preventDefault();event.stopPropagation();}
   const panel=document.getElementById('boatersAiMetricsPanel');
-  if(!panel){alert('連対率データ欄が見つかりません。画面を再読み込みしてください。');return false;}
-  // Use the same public tab function as the bottom navigation.
+  const content=document.getElementById('boatersAiMetricsContent');
+  if(!panel||!content){alert('連対率表示欄が見つかりません。ページを再読み込みしてください。');return false;}
   if(typeof window.switchMainTab==='function')window.switchMainTab('ai');
   else document.querySelector('.main-tab[data-tab="ai"]')?.click();
-  // Make all ancestor panels visible; the metrics section may be nested.
   let parent=panel.parentElement;
-  while(parent&&parent!==document.body){
-   if(parent.hasAttribute('data-panel'))parent.hidden=false;
-   parent=parent.parentElement;
-  }
-  panel.hidden=false;
-  panel.style.display='block';
-  window.setTimeout(function(){
-   panel.scrollIntoView({behavior:'smooth',block:'start'});
-   const content=document.getElementById('boatersAiMetricsContent');
-   if(content&&/確認しています|読み込み中/.test(content.textContent||'')){
-    content.textContent='選択中レースのBOATERS連対率データを確認しています。';
+  while(parent&&parent!==document.body){if(parent.hasAttribute('data-panel'))parent.hidden=false;parent=parent.parentElement;}
+  panel.hidden=false;panel.style.display='block';
+  content.textContent='保存済みの連対率データを読み込んでいます…';
+  window.setTimeout(async function(){
+   try{
+    if(typeof window.refreshBoatersConnectionStatus==='function')await window.refreshBoatersConnectionStatus();
+    else throw new Error('連対率データの確認処理が読み込まれていません');
+    panel.scrollIntoView({behavior:'smooth',block:'start'});
+    const source=document.getElementById('boatersAiMetricsSource');
+    if(source&&source.textContent==='未受信')content.insertAdjacentHTML('beforeend','<p style="color:#ffd28a">このレースの連対率データはまだ受信されていません。BOATERSの「連対率・展開」画面を開いて送信してください。</p>');
+   }catch(error){
+    content.textContent='連対率データの読み込みに失敗しました：'+(error&&error.message?error.message:String(error));
+    panel.scrollIntoView({behavior:'smooth',block:'start'});
    }
-  },350);
+  },300);
   return false;
  };
  document.addEventListener('click',function(e){
@@ -5698,7 +5699,7 @@ function toggleCourseShadowScreenshotMode(){
  },true);
 })();
 </script>
-<script src="/static/app-core.js?v=20261222-boaters-odds-sametab-v206"></script><script>
+<script src="/static/app-core.js?v=20261222-boaters-newtab-metrics-load-v207"></script><script>
 (function(){
  let completedKey='';
  let activeKey='';
@@ -5868,11 +5869,14 @@ function toggleCourseShadowScreenshotMode(){
   }
   const url='https://boaters-boatrace.com/race/'+slugs[venue]+'/'+date+'/'+race+'R/odds';
   try{localStorage.setItem('krestivaBoatersReturnState',JSON.stringify({tab:'odds',date,venue,race,savedAt:Date.now(),url}));}catch(_){}
-  // Navigate this Safari tab directly. Avoid window.open/_blank because iOS
-  // Safari can restore the BOATERS top page instead of the requested odds route.
-  if(status)status.textContent='BOATERSのオッズ画面へ移動します：'+date+' / '+venue+'場 '+race+'R';
-  window.location.assign(url);
-  return;
+  // Open the exact BOATERS odds route in a new Safari tab, directly from the tap.
+  let opened=null;
+  try{opened=window.open(url,'_blank');}catch(_){}
+  if(!opened){
+   if(status)status.textContent='新しいタブを開けませんでした。Safariのポップアップ設定を確認してください。';
+   return;
+  }
+  if(status)status.textContent='BOATERSの該当レースのオッズを新しいタブで開きました。';
  }
  document.addEventListener('click',function(event){
   const target=event.target;if(!(target instanceof Element))return;
