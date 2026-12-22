@@ -3798,6 +3798,29 @@ body.kr-mode-detail .card{box-shadow:0 8px 26px #0004}
 @media print{.kr-topbar,.main-tabs{display:none!important}html,body{background:#fff!important;color:#111!important}.wrap .card{break-inside:avoid}}
 </style>
 
+
+<style id="krestiva-beginner-nav-fix-v2">
+/* Beginner mode: show only the six core destinations in a stable 2-row grid. */
+body.kr-mode-beginner .main-tabs{
+ display:grid!important;
+ grid-template-columns:repeat(3,minmax(0,1fr))!important;
+ flex-flow:initial!important;
+ flex-wrap:initial!important;
+ overflow:visible!important;
+ overflow-x:visible!important;
+ scroll-behavior:auto!important;
+}
+body.kr-mode-beginner .main-tab[data-tab="audit"],
+body.kr-mode-beginner .main-tab[data-tab="scenario"],
+body.kr-mode-beginner .main-tab[data-tab="venueMode"],
+body.kr-mode-beginner .main-tab[data-tab="dice"],
+body.kr-mode-beginner .main-tab[data-tab="afterRace"],
+body.kr-mode-beginner .main-tab[data-tab="virtualRace"]{display:none!important}
+body.kr-mode-beginner .main-tab{min-width:0!important;width:100%!important;white-space:normal!important;overflow-wrap:anywhere!important}
+@media(max-width:600px){
+ body.kr-mode-beginner .main-tabs{position:relative!important;top:auto!important}
+}
+</style>
 <style id="krestiva-mode-behavior-v1">
 /* Beginner mode keeps the primary workflow visible; all hidden tabs remain available in Normal/Detail. */
 body.kr-mode-beginner .main-tab[data-tab="audit"],
@@ -6984,6 +7007,10 @@ function setKrestivaDisplayMode(mode){
   button.setAttribute('aria-pressed',active?'true':'false');
  });
  const names={beginner:'初心者',normal:'通常',detail:'詳細分析'};
+ if(mode==='beginner'){
+  const nav=document.querySelector('.main-tabs');
+  if(nav)nav.scrollLeft=0;
+ }
  try{localStorage.setItem('krestivaDisplayMode',mode)}catch(_){}
  const note=document.getElementById('krDisplayModeNote');
  if(note)note.remove();
