@@ -7431,7 +7431,7 @@ body:has(.main-tab[data-tab="race"].active) .main-tabs{position:sticky!important
   const node=$(id);
   if(node&&!node.dataset.newAiSelectionBound){
    node.dataset.newAiSelectionBound="1";
-   node.addEventListener("change",()=>renderIndependentModelTickets());
+   node.addEventListener("change",()=>{renderIndependentModelTickets();loadSelected();});
   }
  });
  document.addEventListener("visibilitychange",()=>{if(!document.hidden)renderIndependentModelTickets();});
@@ -7458,15 +7458,14 @@ body:has(.main-tab[data-tab="race"].active) .main-tabs{position:sticky!important
   else set("krxMasterStatus","統合判定：比較データ不足");
  }
  async function loadSelected(){
-  // Recover the selected race from the existing canonical controls before aborting.
-  // This makes the live bundle load resilient when the dashboard initializes before
-  // the legacy race selectors have finished synchronizing.
-  if(!venue)venue=Number($("venue")?.value)||Number($("krxVenueSelect")?.value)||14;
-  if(!race)race=Number($("race")?.value)||Number($("krxRaceSelect")?.value)||1;
-  if(!day){
-   const dateValue=$("raceDate")?.value||$("krRaceDateMirror")?.value||"";
-   day=String(dateValue).replaceAll("-","");
-  }
+  // Always synchronize from the canonical race selectors. The selected venue/race
+  // can change on the legacy race screen while this dashboard runtime stays mounted.
+  const selectedVenue=Number($("venue")?.value||$("krxVenueSelect")?.value||0);
+  const selectedRace=Number($("race")?.value||$("krxRaceSelect")?.value||0);
+  const selectedDate=String($("raceDate")?.value||$("krRaceDateMirror")?.value||"").replaceAll("-","").replaceAll("/","");
+  if(selectedVenue>=1&&selectedVenue<=24)venue=selectedVenue;
+  if(selectedRace>=1&&selectedRace<=12)race=selectedRace;
+  if(/^\\d{8}$/.test(selectedDate))day=selectedDate;
   const token=++requestToken;
   if(!venue||!race||!day){set("krxHomeStatus","レース情報を確定できないため取得を待機中です。");return;}
   // Refresh the independently saved new-AI record immediately on race selection.
