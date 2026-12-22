@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         KRESTIVA AI - BOATERS自動連携
 // @namespace    https://krestiva-ai-staging.onrender.com/
-// @version      1.4.3
-// @updateURL    https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/staging/krestiva-integrated-ui/app/static/userscripts/krestiva-boaters-autosave.user.js?v=10403
+// @version      1.4.4
+// @updateURL    https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/staging/krestiva-integrated-ui/app/static/userscripts/krestiva-boaters-autosave.user.js?v=10404
 // @downloadURL  https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/staging/krestiva-integrated-ui/app/static/userscripts/krestiva-boaters-autosave.user.js
 // @description  BOATERSの3連単オッズ・AI展開・連対率を自動取得してKRESTIVA AIへ送信
 // @match        https://boaters-boatrace.com/race/*
@@ -207,6 +207,34 @@
         });
         if(Object.keys(item).length>1)output.push(item);
       });
+    }
+    // BOATERS mobile view can flatten its CSS table into line-based innerText.
+    // Use the visible header order and each boat row's percentage sequence as a fallback.
+    var visibleLines=String(document.body&&document.body.innerText||"").split(/\n/).map(function(line){return norm(line);}).filter(Boolean);
+    var headerLine=visibleLines.findIndex(function(line){return line==="AI3連対率";});
+    if(headerLine>=0){
+      var lineHeaderKeys=["ai_top3","top3","first","second","third"];
+      var lineBoat=null,lineValues=[];
+      function flushLineBoat(){
+        if(lineBoat&&lineValues.length){
+          var lineItem={boat:lineBoat};
+          lineHeaderKeys.forEach(function(key,index){if(lineValues[index]!==undefined)lineItem[key]=lineValues[index];});
+          if(Object.keys(lineItem).length>1)output.push(lineItem);
+        }
+        lineBoat=null;lineValues=[];
+      }
+      visibleLines.slice(headerLine+1).forEach(function(line){
+        var boatLine=line.match(/^([1-6])$/);
+        if(boatLine){flushLineBoat();lineBoat=Number(boatLine[1]);return;}
+        if(!lineBoat)return;
+        var pctMatches=line.match(/(\d+(?:\.\d+)?)%/g)||[];
+        pctMatches.forEach(function(token){
+          var value=Number(token.replace("%",""));
+          if(Number.isFinite(value)&&value>=0&&value<=100&&lineValues.length<5)lineValues.push(value);
+        });
+        if(lineValues.length>=5)flushLineBoat();
+      });
+      flushLineBoat();
     }
     var byBoat={};
     output.forEach(function(item){if(!byBoat[item.boat])byBoat[item.boat]=item;else Object.keys(item).forEach(function(key){if(key!=="boat")byBoat[item.boat][key]=item[key];});});
