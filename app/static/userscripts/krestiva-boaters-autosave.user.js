@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         KRESTIVA AI - BOATERS自動連携
 // @namespace    https://krestiva-ai-staging.onrender.com/
-// @version      1.4.4
-// @updateURL    https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/staging/krestiva-integrated-ui/app/static/userscripts/krestiva-boaters-autosave.user.js?v=10404
+// @version      1.4.5
+// @updateURL    https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/staging/krestiva-integrated-ui/app/static/userscripts/krestiva-boaters-autosave.user.js?v=10405
 // @downloadURL  https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/staging/krestiva-integrated-ui/app/static/userscripts/krestiva-boaters-autosave.user.js
 // @description  BOATERSの3連単オッズ・AI展開・連対率を自動取得してKRESTIVA AIへ送信
 // @match        https://boaters-boatrace.com/race/*
@@ -276,11 +276,27 @@
       .catch(error => { badge.textContent = "KRESTIVA AI：送信失敗 "+error.message+"（30秒後に再試行）"; badge.style.background="#7f1d1d"; })
       .finally(() => { busy=false; });
   }
+  // SPAタブ切替・遅延描画に対応。連対率6艇が揃うまでは5秒間隔で再確認し、
+  // 取得後は30秒間隔に戻す。署名が同じデータは再送しない。
+  let pollTimer = null, pollDelay = 5000, observerTimer = null;
+  function schedulePoll(delay){
+    if(pollTimer)clearTimeout(pollTimer);
+    pollTimer=setTimeout(function(){
+      readAndSend();
+      const metrics=readBoatersMetrics();
+      pollDelay=(metrics.boats||[]).length>=6?30000:5000;
+      schedulePoll(pollDelay);
+    },delay);
+  }
+  function wakeAndScan(){clearTimeout(observerTimer);observerTimer=setTimeout(function(){readAndSend();},500);}
   readAndSend();
-  window.__KRESTIVA_BOATERS_AI_TIMER__ = setInterval(readAndSend,30000);
-  let observerTimer = null;
-  new MutationObserver(() => {
-    clearTimeout(observerTimer);
-    observerTimer = setTimeout(readAndSend,1200);
-  }).observe(document.documentElement,{childList:true,subtree:true,characterData:true});
+  schedulePoll(5000);
+  new MutationObserver(wakeAndScan).observe(document.documentElement,{childList:true,subtree:true,characterData:true});
+  document.addEventListener("visibilitychange",function(){if(!document.hidden)wakeAndScan();});
+  window.addEventListener("pageshow",wakeAndScan);
+  window.addEventListener("popstate",wakeAndScan);
+  ["pushState","replaceState"].forEach(function(method){
+    const original=history[method];
+    history[method]=function(){const result=original.apply(this,arguments);wakeAndScan();return result;};
+  });
 })();
