@@ -3047,8 +3047,11 @@ async def import_boaters_ai_snapshot(request: Request):
                                  "venue_average": round(average, 1) if average is not None else None})
         # Metrics-only submissions are valid; some BOATERS pages expose rates before scenario text.
         raw_metrics = payload.get("metrics") or {}
-        period = str(raw_metrics.get("period") or "不明")[:30]
-        clean_metrics = {"period": period, "boats": [], "periods": {}}
+        period = str(raw_metrics.get("period") or "不明").strip()[:30]
+        # Never persist an unverified period or a partial/misaligned six-boat table.
+        allowed_periods = {"直近10走", "直近6ヶ月", "当地", "今期", "SG/G1~3", "SG/G1～3"}
+        period_verified = period in allowed_periods
+        clean_metrics = {"period": period if period_verified else "不明", "boats": [], "periods": {}}
         for item in (raw_metrics.get("boats") or [])[:6]:
             if not isinstance(item, dict):
                 continue
@@ -3071,6 +3074,14 @@ async def import_boaters_ai_snapshot(request: Request):
                     clean_item["top2"] = combined_top2
             if len(clean_item) > 1:
                 clean_metrics["boats"].append(clean_item)
+        # Require six unique boats and all five source percentages before saving metrics.
+        required_metric_keys = ("ai_top3", "top3", "first", "second", "third")
+        valid_boats = len(clean_metrics["boats"]) == 6 and {x["boat"] for x in clean_metrics["boats"]} == set(range(1, 7))
+        valid_fields = valid_boats and all(all(key in row for key in required_metric_keys) for row in clean_metrics["boats"])
+        if not (period_verified and valid_fields):
+            clean_metrics["boats"] = []
+            clean_metrics["period"] = "不明"
+
         # Preserve earlier data when a later request contains only one data family.
         previous = _load_boaters_ai_snapshot(race_date, venue, race_no) or {}
         previous_metrics = previous.get("metrics") or {}
