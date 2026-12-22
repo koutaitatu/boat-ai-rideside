@@ -2125,7 +2125,19 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         if not self._db_available:
             return {}
         try:
-            target = datetime.strptime(str(race_date), "%Y%m%d").strftime("%Y%m%d")
+            raw_race_date = str(race_date or "").strip()
+            # Race payloads may carry either compact K-file dates (YYYYMMDD)
+            # or ISO dates (YYYY-MM-DD). Normalize before querying the K table.
+            parsed_race_date = None
+            for date_format in ("%Y%m%d", "%Y-%m-%d"):
+                try:
+                    parsed_race_date = datetime.strptime(raw_race_date[:10], date_format)
+                    break
+                except ValueError:
+                    continue
+            if parsed_race_date is None:
+                raise ValueError(f"Unsupported race_date format: {raw_race_date[:20]!r}")
+            target = parsed_race_date.strftime("%Y%m%d")
             with self._db_connect() as db:
                 rows = db.execute("""
                     WITH prior_races AS (
