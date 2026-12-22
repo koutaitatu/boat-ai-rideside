@@ -11445,16 +11445,27 @@ body.kr-mode-detail #krDetailBoatAnalysis{display:block}
     // Prefer the visible selectors, then the canonical legacy selectors.
     const venue=Number(document.getElementById('krxVenueSelect')?.value||document.getElementById('venue')?.value||0);
     const race=Number(document.getElementById('krxRaceSelect')?.value||document.getElementById('race')?.value||0);
-    let rawDate=String(document.getElementById('krRaceDateMirror')?.value||document.getElementById('raceDate')?.value||'').replaceAll('-','').replaceAll('/','');
-    if(!venue||!race){if(count)count.textContent='場・レース選択待ち';return;}
-    if(!/^\\d{8}$/.test(rawDate)){
-     // Fallback to the device's Japan calendar date; no dependency on the
-     // meeting-summary endpoint merely to form the live-race request.
-     const parts=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Tokyo',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date());
-     const part=k=>parts.find(x=>x.type===k)?.value||'';
-     rawDate=part('year')+part('month')+part('day');
+    // The integrated dashboard owns the selected race date. Read that
+    // canonical state first; hidden legacy date inputs may be blank in Safari.
+    const context=typeof window.krestivaGetSelectedRaceContext==='function'
+      ? window.krestivaGetSelectedRaceContext() : null;
+    const dateCandidates=[
+      context?.day,
+      document.getElementById('raceDate')?.value,
+      document.getElementById('krRaceDateMirror')?.value
+    ];
+    let rawDate='';
+    for(const candidate of dateCandidates){
+      const normalized=String(candidate||'').replace(/[^0-9]/g,'');
+      if(/^\\d{8}$/.test(normalized)){rawDate=normalized;break;}
     }
-    if(!/^\\d{8}$/.test(rawDate)){if(count)count.textContent='開催日を確認できません';return;}
+    if(!venue||!race){if(count)count.textContent='場・レース選択待ち';return;}
+    if(!rawDate){
+      // Last-resort local calendar fallback (the device is configured for Japan).
+      const now=new Date();
+      rawDate=String(now.getFullYear())+String(now.getMonth()+1).padStart(2,'0')+String(now.getDate()).padStart(2,'0');
+    }
+    if(!/^\\d{8}$/.test(rawDate)){if(count)count.textContent='開催日を取得できません';return;}
     if(count)count.textContent=venue+'場 '+race+'R 出走表を取得中…';
     const response=await fetch('/api/live/'+venue+'/'+race+'?date='+rawDate+'&refresh=true',{cache:'no-store',headers:{Accept:'application/json'}});
     if(!response.ok)throw new Error('HTTP '+response.status);
