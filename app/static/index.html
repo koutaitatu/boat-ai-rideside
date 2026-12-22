@@ -7458,8 +7458,17 @@ body:has(.main-tab[data-tab="race"].active) .main-tabs{position:sticky!important
   else set("krxMasterStatus","統合判定：比較データ不足");
  }
  async function loadSelected(){
+  // Recover the selected race from the existing canonical controls before aborting.
+  // This makes the live bundle load resilient when the dashboard initializes before
+  // the legacy race selectors have finished synchronizing.
+  if(!venue)venue=Number($("venue")?.value)||Number($("krxVenueSelect")?.value)||14;
+  if(!race)race=Number($("race")?.value)||Number($("krxRaceSelect")?.value)||1;
+  if(!day){
+   const dateValue=$("raceDate")?.value||$("krRaceDateMirror")?.value||"";
+   day=String(dateValue).replaceAll("-","");
+  }
   const token=++requestToken;
-  if(!venue||!race||!day)return;
+  if(!venue||!race||!day){set("krxHomeStatus","レース情報を確定できないため取得を待機中です。");return;}
   // Refresh the independently saved new-AI record immediately on race selection.
   // Do not wait for the live race bundle or any BOATERS/legacy requests.
   renderIndependentModelTickets();
@@ -7542,7 +7551,7 @@ body:has(.main-tab[data-tab="race"].active) .main-tabs{position:sticky!important
  function syncNav(name){document.querySelectorAll("[data-krx-tab]").forEach(b=>b.classList.toggle("active",b.dataset.krxTab===name));}
  const nativeSwitch=window.switchMainTab;
  if(typeof nativeSwitch==="function"&&!nativeSwitch.__krxWrapped){
-  const wrapped=function(name){const out=nativeSwitch.apply(this,arguments);syncNav(name);if(name==="home")renderSavedAi();if(name==="ai")renderIndependentModelTickets();if(name==="funds"&&typeof loadAllocationSettlementHistory==="function")loadAllocationSettlementHistory();return out;};
+  const wrapped=function(name){const out=nativeSwitch.apply(this,arguments);syncNav(name);if(name==="home")renderSavedAi();if(name==="ai"){renderIndependentModelTickets();if(!raceData?.boats?.length)loadSelected();}if(name==="funds"&&typeof loadAllocationSettlementHistory==="function")loadAllocationSettlementHistory();return out;};
   wrapped.__krxWrapped=true;window.switchMainTab=wrapped;
  }
  window.addEventListener("pageshow",()=>{if(!day)init();});
