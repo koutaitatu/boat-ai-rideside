@@ -11439,18 +11439,20 @@ body.kr-mode-detail #krDetailBoatAnalysis{display:block}
    };
    try{
     if(typeof loader==='function'){await loader();return;}
-    const venue=Number(document.getElementById('venue')?.value||document.getElementById('krxVenueSelect')?.value||0);
-    const race=Number(document.getElementById('race')?.value||document.getElementById('krxRaceSelect')?.value||0);
+    // The visible integrated-dashboard selectors are authoritative; hidden legacy
+    // selectors can retain stale values after switching venues/races.
+    const venue=Number(document.getElementById('krxVenueSelect')?.value||document.getElementById('venue')?.value||0);
+    const race=Number(document.getElementById('krxRaceSelect')?.value||document.getElementById('race')?.value||0);
     let rawDate=String(document.getElementById('raceDate')?.value||document.getElementById('krRaceDateMirror')?.value||'').replaceAll('-','').replaceAll('/','');
     if(!venue||!race){if(count)count.textContent='場・レース選択待ち';return;}
     if(!/^\\d{8}$/.test(rawDate)){
-     if(count)count.textContent='開催日を確認中…';
-     const todayResponse=await fetch('/api/venues/today',{cache:'no-store',headers:{Accept:'application/json'}});
-     if(!todayResponse.ok)throw new Error('開催日確認 HTTP '+todayResponse.status);
-     const todayData=await todayResponse.json();
-     rawDate=String(todayData.date||'').replaceAll('-','').replaceAll('/','');
+     // Fallback to the device's Japan calendar date; no dependency on the
+     // meeting-summary endpoint merely to form the live-race request.
+     const parts=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Tokyo',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date());
+     const part=k=>parts.find(x=>x.type===k)?.value||'';
+     rawDate=part('year')+part('month')+part('day');
     }
-    if(!/^\\d{8}$/.test(rawDate)){if(count)count.textContent='開催日を取得できません';return;}
+    if(!/^\\d{8}$/.test(rawDate)){if(count)count.textContent='開催日を確認できません';return;}
     if(count)count.textContent=venue+'場 '+race+'R 出走表を取得中…';
     const response=await fetch('/api/live/'+venue+'/'+race+'?date='+rawDate,{cache:'no-store',headers:{Accept:'application/json'}});
     if(!response.ok)throw new Error('HTTP '+response.status);
