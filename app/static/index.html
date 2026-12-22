@@ -11501,7 +11501,9 @@ body.kr-mode-detail #krDetailBoatAnalysis{display:block}
        if(pos===m.ranked.length-1)weak.push(item);
       });
       const lane=Number(b.boat);
-      const tags=(arr,low)=>arr.length?arr.map(x=>'<span class="kr-insight-tag'+(low?' low':'')+'">'+esc(x)+'</span>').join(''):'<span>該当データなし</span>';
+      const comparableCount=ranked.filter(m=>m.ranked.some(x=>x.i===i)).length;
+      const noResult=comparableCount?'突出項目なし':'比較データ不足';
+      const tags=(arr,low)=>arr.length?arr.map(x=>'<span class="kr-insight-tag'+(low?' low':'')+'">'+esc(x)+'</span>').join(''):'<span>'+noResult+'</span>';
       return '<article class="kr-insight-card"><div class="kr-insight-head"><span class="kr-insight-lane">'+lane+'</span>'+esc(b.racer||b.racer_name||'選手名未取得')+'</div><div class="kr-insight-line"><strong>強み（艇内1位）</strong><br>'+tags(best,false)+'</div><div class="kr-insight-line"><strong>弱み（艇内最下位）</strong><br>'+tags(weak,true)+'</div></article>';
      }).join('')+'<p class="kr-insight-note">※取得できた数値だけで6艇内の順位を表示しています。総合点・着順予測・AIスコアではありません。同率順位は先頭艇のみ表示される場合があります。</p>';
     }
