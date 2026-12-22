@@ -278,22 +278,20 @@
   // Run the explicit metrics-tab handoff BEFORE any duplicate-script guards.
   // The separate data collector must never prevent navigation to this tab.
   if (new URLSearchParams(location.search).get('krestiva_metrics') === '1') {
-    let attempts = 0, lastClickAt = 0;
-    const normalizeLabel = el => String(el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim();
-    const isVisible = el => {
+    let attempts = 0, lastClickAt = 0, finished = false;
+    const norm = el => String(el.innerText || el.textContent || '').replace(/\s+/g, '').trim();
+    const visible = el => {
       if (!el || !el.getBoundingClientRect) return false;
       const r = el.getBoundingClientRect(), st = getComputedStyle(el);
       return r.width > 0 && r.height > 0 && st.display !== 'none' && st.visibility !== 'hidden';
     };
-    const isSelected = el => {
-      for (let node = el, depth = 0; node && depth < 4; node = node.parentElement, depth++) {
-        const state = String(node.getAttribute('aria-selected') || node.getAttribute('aria-pressed') || node.getAttribute('data-state') || '');
-        const cls = typeof node.className === 'string' ? node.className : '';
-        if (/^(true|active|selected)$/i.test(state) || /(^|\s)(active|selected|current|on)(\s|$)/i.test(cls)) return true;
-      }
-      return false;
+    const selected = el => {
+      if (!el) return false;
+      const state = String(el.getAttribute('aria-selected') || el.getAttribute('aria-pressed') || el.getAttribute('data-state') || '');
+      const cls = typeof el.className === 'string' ? el.className : '';
+      return /^(true|active|selected)$/i.test(state) || /(^|\s)(active|selected|current|on)(\s|$)/i.test(cls);
     };
-    const showStatus = (message, warning) => {
+    const show = (message, warning) => {
       let badge = document.getElementById('krestivaMetricsTabHandoff');
       if (!badge) {
         badge = document.createElement('div');
@@ -304,50 +302,55 @@
       badge.style.background = warning ? '#78350f' : '#174b35';
       badge.textContent = message;
     };
-    const selectMetricsTab = () => {
-      const nodes = Array.from(document.querySelectorAll('a,button,[role="tab"],[role="button"],[onclick],li,div,span'))
-        .filter(el => isVisible(el) && /^連対率\s*[・･/]\s*展開$/.test(normalizeLabel(el)));
-      if (!nodes.length) return false;
-      nodes.sort((a, b) => {
-        const rank = el => el.matches('a,button,[role="tab"],[role="button"],[onclick]') ? 0 : el.matches('li') ? 1 : 2;
-        return rank(a) - rank(b) || normalizeLabel(a).length - normalizeLabel(b).length;
-      });
-      const node = nodes[0];
-      const target = node.closest('a,button,[role="tab"],[role="button"],[onclick]') || node.closest('li') || node;
-      if (!target || !isVisible(target)) return false;
-      if (isSelected(target)) return true;
-      if (Date.now() - lastClickAt > 900) {
+    const findTab = () => {
+      const all = Array.from(document.querySelectorAll('a,button,[role="tab"],[role="button"],[onclick],li,div,span'));
+      const hits = all.filter(el => visible(el) && /連対率[・･/]展開/.test(norm(el)));
+      hits.sort((a,b) => norm(a).length - norm(b).length);
+      for (const hit of hits) {
+        const target = hit.closest('a,button,[role="tab"],[role="button"],[onclick]') || hit.closest('li') || hit;
+        if (visible(target)) return target;
+      }
+      return null;
+    };
+    const verify = target => {
+      if (selected(target)) return true;
+      const body = (document.body && document.body.innerText) || '';
+      return /AI展開予想/.test(body) && /AI3連対率/.test(body);
+    };
+    const tick = () => {
+      if (finished) return;
+      attempts++;
+      const target = findTab();
+      if (!target) {
+        if (attempts >= 50) { finished = true; clearInterval(timer); observer.disconnect(); show('連対率・展開タブが見つかりません。BOATERSの画面構成を確認してください。', true); }
+        return;
+      }
+      if (verify(target)) {
+        finished = true; clearInterval(timer); observer.disconnect();
+        show('✓ BOATERS：連対率・展開タブを選択しました。', false);
+        return;
+      }
+      if (Date.now() - lastClickAt >= 700) {
         lastClickAt = Date.now();
         try {
           target.scrollIntoView({block:'center', inline:'center'});
-          target.dispatchEvent(new MouseEvent('click', {bubbles:true, cancelable:true, view:window}));
-        } catch (_) {
-          try { target.click(); } catch (_) {}
-        }
+          ['pointerdown','mousedown','pointerup','mouseup','click'].forEach(type => {
+            const Ctor = type.indexOf('pointer') === 0 && window.PointerEvent ? PointerEvent : MouseEvent;
+            target.dispatchEvent(new Ctor(type, {bubbles:true, cancelable:true, view:window, button:0, buttons:type.endsWith('down')?1:0}));
+          });
+          if (typeof target.click === 'function') target.click();
+        } catch (_) { try { target.click(); } catch (_) {} }
       }
-      return isSelected(target);
+      if (attempts >= 50) {
+        finished = true; clearInterval(timer); observer.disconnect();
+        show('連対率・展開タブの切替を確認できません。BOATERS側のタブ仕様を追加確認します。', true);
+      }
     };
-    showStatus('KRESTIVA AI：BOATERSの「連対率・展開」タブを選択しています…', false);
-    const timer = setInterval(() => {
-      attempts++;
-      if (selectMetricsTab()) {
-        clearInterval(timer);
-        observer.disconnect();
-        showStatus('✓ KRESTIVA AI：連対率・展開タブの選択を確認しました。', false);
-      } else if (attempts >= 40) {
-        clearInterval(timer);
-        observer.disconnect();
-        showStatus('連対率・展開タブを自動選択できませんでした。画面上のタブを確認してください。', true);
-      }
-    }, 500);
-    const observer = new MutationObserver(() => {
-      if (selectMetricsTab()) {
-        clearInterval(timer);
-        observer.disconnect();
-        showStatus('✓ KRESTIVA AI：連対率・展開タブの選択を確認しました。', false);
-      }
-    });
+    show('KRESTIVA AI：連対率・展開タブへ切替中…', false);
+    const timer = setInterval(tick, 500);
+    const observer = new MutationObserver(tick);
     observer.observe(document.documentElement, {childList:true, subtree:true, attributes:true, attributeFilter:['class','aria-selected','aria-pressed','data-state']});
+    tick();
   }
   if (window.__KRESTIVA_BOATERS_AI_USERSCRIPT__) return;
   const bodyText = () => (document.body && document.body.innerText) || "";
