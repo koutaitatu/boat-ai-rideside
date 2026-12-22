@@ -5656,7 +5656,7 @@ function toggleCourseShadowScreenshotMode(){
   }catch(error){console.error('URL handoff bootstrap failed',error);}
 })();
 </script>
-<script src="/static/app-core.js?v=20261222-boaters-metrics-v199"></script><script>
+<script src="/static/app-core.js?v=20261222-ai-workspace-v200"></script><script>
 (function(){
  let completedKey='';
  let activeKey='';
@@ -9414,7 +9414,7 @@ body.kr-race-active .krx-bottom{display:grid!important;position:fixed!important;
   if(workflow.children.length)main.appendChild(workflow);
   if(note&&note.parentNode===main)main.insertBefore(note,raceSection);
   // Reorder into a simple flow: note, race, candidate, tools, workflow.
-  main.replaceChildren(...[note,raceSection,candidateSection,toolsSection,workflow].filter(Boolean));
+  main.replaceChildren(...[note,candidateSection,raceSection,toolsSection,workflow].filter(Boolean));
   // Preserve the live countdown dock and fixed deadline control outside the card.
   if(anchor&&anchor.parentNode!==main)main.insertBefore(anchor,raceSection);
   const dock=main.querySelector('#krestivaDeadlineDock');
@@ -10911,4 +10911,20 @@ html,html body,body,#app{
 }
 body{min-height:100vh!important}
 body>.wrap,.wrap,#app>.wrap{background:transparent!important}
+</style>
+
+<!-- KRESTIVA AI WORKSPACE READABILITY v2 -->
+<style id="krestiva-ai-workspace-readability-v2">
+#krestivaAiWorkspace{gap:10px!important;padding:10px!important}
+#krestivaAiWorkspace .kr-ai-section{padding:12px!important;border-radius:13px!important}
+#krestivaAiWorkspace .kr-ai-section-title{font-size:17px!important;margin:0 0 9px!important}
+#krestivaAiWorkspace #aiHeadSelectionPanel{margin:0!important;padding:12px!important;border:2px solid #398bc1!important;background:#102b45!important}
+#krestivaAiWorkspace #headStatus{font-size:12px!important;line-height:1.5!important;margin:8px 0 0!important}
+#krestivaAiWorkspace .kr-ai-technical-details{margin-top:8px!important;padding:9px 11px!important;border:1px solid #315675!important;border-radius:10px!important;background:#0b2034!important}
+#krestivaAiWorkspace .kr-ai-technical-details>summary{padding:5px!important;color:#c6d9eb!important;font-weight:800!important;cursor:pointer}
+#krestivaAiWorkspace .kr-ai-technical-details[open]{display:grid;gap:8px}
+#krestivaAiWorkspace .kr-ai-advanced-tools{margin-top:4px!important}
+#krestivaAiWorkspace .ai-quick-nav{gap:7px!important}
+#krestivaAiWorkspace .ai-quick-nav button{min-height:44px!important;font-size:12px!important}
+@media(max-width:390px){#krestivaAiWorkspace{padding:8px!important;gap:8px!important}#krestivaAiWorkspace .kr-ai-section{padding:10px!important}}
 </style>
