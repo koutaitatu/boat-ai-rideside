@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         KRESTIVA AI - BOATERS自動連携
 // @namespace    https://krestiva-ai-staging.onrender.com/
-// @version      1.4.1
-// @updateURL    https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/staging/krestiva-integrated-ui/app/static/userscripts/krestiva-boaters-autosave.user.js
+// @version      1.4.2
+// @updateURL    https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/staging/krestiva-integrated-ui/app/static/userscripts/krestiva-boaters-autosave.user.js?v=10402
 // @downloadURL  https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/staging/krestiva-integrated-ui/app/static/userscripts/krestiva-boaters-autosave.user.js
 // @description  BOATERSの3連単オッズ・AI展開・連対率を自動取得してKRESTIVA AIへ送信
 // @match        https://boaters-boatrace.com/race/*
@@ -126,10 +126,10 @@
     var activePeriod=periodButtons.find(function(el){
       return el.getAttribute("aria-pressed")==="true"||
         el.getAttribute("aria-selected")==="true"||
-        /(^|\\s)(active|selected)(\\s|$)/i.test(String(el.className||""));
+        /(^|\s)(active|selected)(\s|$)/i.test(String(el.className||""));
     });
-    if(activePeriod)period=(activePeriod.innerText||activePeriod.textContent||"").trim().replace(/\\s+/g," ").slice(0,30);
-    function norm(value){return String(value||"").replace(/[\\s　]/g,"").replace(/[％]/g,"%").replace(/[Ａ-Ｚａ-ｚ０-９]/g,function(ch){return String.fromCharCode(ch.charCodeAt(0)-0xFEE0);});}
+    if(activePeriod)period=(activePeriod.innerText||activePeriod.textContent||"").trim().replace(/\s+/g," ").slice(0,30);
+    function norm(value){return String(value||"").replace(/[\s　]/g,"").replace(/[％]/g,"%").replace(/[Ａ-Ｚａ-ｚ０-９]/g,function(ch){return String.fromCharCode(ch.charCodeAt(0)-0xFEE0);});}
     function metricKey(label){
       var x=norm(label);
       if(/AI.*3連対率|AI3連対率/.test(x))return "ai_top3";
@@ -167,7 +167,7 @@
           var cell=cells[keys[key]];
           if(!cell)return;
           var raw=norm(cell.textContent||cell.innerText||"").replace(/,/g,"");
-          var match=raw.match(/(\\d+(?:\\.\\d+)?)%?/);
+          var match=raw.match(/(\d+(?:\.\d+)?)%?/);
           if(match){
             var value=Number(match[1]);
             if(Number.isFinite(value)&&value>=0&&value<=100)item[key]=value;
