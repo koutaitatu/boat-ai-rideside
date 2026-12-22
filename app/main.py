@@ -7682,15 +7682,72 @@ async def get_model_race_predictions(race_date: str, venue: str, race_no: int):
             }
         if result["models"].get("new_ai_v2") or result["models"].get("new_ai"):
             return result
-        # Fast path: return the saved-state result immediately. Course-history
-        # diagnostics are intentionally not run during ordinary tab rendering.
-        result["new_ai_diagnostic"] = {"available": False, "reason": "not_checked"}
-        return result
     except Exception as exc:
         logger.exception("MODEL_RACE_PREDICTION_READ_FAILED")
         return {**result, "available": False, "reason": type(exc).__name__}
 
-    # Explain why the independent course-history model has not been saved yet.
+    # Historical races must be diagnosed from the exact feature snapshot used
+    # for the original prediction. Never use refreshed live values to claim that
+    # a historical backfill is ready.
+    if race_date < datetime.now(ZoneInfo("Asia/Tokyo")).strftime("%Y%m%d"):
+        try:
+            with provider._db_connect() as db:
+                evidence_row = db.execute(
+                    "SELECT feature_evidence_json FROM race_predictions "
+                    "WHERE race_date=? AND venue_code=? AND race_no=?",
+                    (race_date, str(int(venue)), int(race_no))
+                ).fetchone()
+            evidence = {}
+            try:
+                evidence = json.loads((evidence_row[0] if evidence_row else None) or "{}")
+            except (TypeError, ValueError):
+                evidence = {}
+            required_features = (
+                "racer_win_rate", "local_win_rate", "motor_win_rate",
+                "boat_win_rate", "course_win_rate", "exhibition_time",
+                "start_timing", "course_number",
+            )
+            lanes = []
+            seen_courses = set()
+            for n in range(1, 7):
+                item = evidence.get(str(n)) if isinstance(evidence, dict) else None
+                features = dict((item or {}).get("features") or {}) if isinstance(item, dict) else {}
+                missing = [name for name in required_features if features.get(name) is None]
+                course = features.get("course_number")
+                try:
+                    course_no = int(course or 0)
+                except (TypeError, ValueError):
+                    course_no = 0
+                if not 1 <= course_no <= 6:
+                    if "course_number" not in missing:
+                        missing.append("course_number")
+                elif course_no in seen_courses:
+                    missing.append("進入コース重複")
+                else:
+                    seen_courses.add(course_no)
+                lanes.append({
+                    "boat": n, "racer_number": (item or {}).get("racer_number"),
+                    "course_number": course, "complete": not missing, "missing": missing
+                })
+            result["new_ai_diagnostic"] = {
+                "available": True, "boat_count": sum(1 for n in range(1,7)
+                    if isinstance(evidence, dict) and isinstance(evidence.get(str(n)), dict)
+                    and isinstance(evidence[str(n)].get("features"), dict)),
+                "complete_count": sum(1 for item in lanes if item["complete"]),
+                "required_boats": 6, "required_courses": 6,
+                "missing_courses": sorted(set(range(1,7))-seen_courses),
+                "lanes": lanes,
+                "ready": len(lanes)==6 and all(item["complete"] for item in lanes)
+                    and seen_courses==set(range(1,7)),
+                "rule": "過去レースは当時保存した特徴量のみを使用します。選手・当地・モーター・ボート・コース勝率、展示タイム、ST、進入コースが6艇分必要です。"
+            }
+            return result
+        except Exception as diagnostic_exc:
+            logger.exception("HISTORICAL_NEW_AI_DIAGNOSTIC_FAILED")
+            result["new_ai_diagnostic"] = {"available": False, "reason": type(diagnostic_exc).__name__}
+            return result
+
+    # For today's race, inspect the current published race/course-history data.
     try:
         bundle = await provider.get_race_bundle(str(int(venue)), race_no, race_date=race_date, force_refresh=False)
         raw_race = (bundle or {}).get("race") if isinstance(bundle, dict) else None
