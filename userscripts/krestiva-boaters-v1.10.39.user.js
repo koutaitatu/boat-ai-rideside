@@ -313,7 +313,6 @@
         lastClickAt=Date.now();
         try{
           target.scrollIntoView({block:'center',inline:'center'});
-          target.dispatchEvent(new MouseEvent('click',{bubbles:true,cancelable:true,view:window}));
           if(typeof target.click==='function')target.click();
         }catch(_){}
       }
