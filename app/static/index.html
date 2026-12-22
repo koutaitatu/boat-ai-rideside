@@ -10995,7 +10995,7 @@ body>.wrap,.wrap,#app>.wrap{background:transparent!important}
  function moveMetrics(){
   const panel=document.getElementById('boatersAiMetricsPanel');
   if(!panel)return;
-  const hosts=Array.from(document.querySelectorAll('#predictionResultSection .boaters-external-panel'));
+  const hosts=Array.from(document.querySelectorAll('.boaters-external-panel'));
   const host=hosts.find(node=>/BOATERS AI展開予想/.test(node.textContent||''));
   if(host&&panel.parentElement!==host)host.appendChild(panel);
  }
