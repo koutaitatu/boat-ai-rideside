@@ -7071,31 +7071,36 @@ async function runFundAllocationPeriodComparison(){
 function setKrestivaDisplayMode(mode){
  const allowed=['beginner','normal','detail'];
  if(!allowed.includes(mode))return;
+ const beginner=mode==='beginner';
  document.body.classList.remove('kr-mode-beginner','kr-mode-normal','kr-mode-detail');
  document.body.classList.add('kr-mode-'+mode);
- document.querySelectorAll('[data-kr-mode]').forEach(button=>{
+ document.querySelectorAll('.kr-display [data-kr-mode]').forEach(button=>{
   const active=button.getAttribute('data-kr-mode')===mode;
   button.classList.toggle('active',active);
   button.setAttribute('aria-pressed',active?'true':'false');
  });
- const beginner=mode==='beginner';
- const setHidden=(id,hidden)=>{const node=document.getElementById(id);if(node)node.hidden=hidden;};
- // Beginner mode is an explicit simplified workflow, not merely a CSS theme.
- setHidden('krBeginnerAiGuide',!beginner);
- ['aiHeadSelectionPanel','boatersAiMetricsPanel','krFourModelTabs','krFourModelView','krFourModelConsensus','aiQuickNav'].forEach(id=>setHidden(id,beginner));
- if(beginner){
-  const nav=document.querySelector('.main-tabs');
-  if(nav)nav.scrollLeft=0;
- }
+ // Apply visibility directly to the real AI workspace nodes. This avoids
+ // Safari CSS cascade/hidden-attribute conflicts from legacy card rules.
+ const show=(node,visible)=>{
+  if(!node)return;
+  node.hidden=!visible;
+  if(visible)node.style.removeProperty('display');
+  else node.style.setProperty('display','none','important');
+ };
+ show(document.getElementById('krBeginnerAiGuide'),beginner);
+ ['aiHeadSelectionPanel','boatersAiMetricsPanel','krFourModelTabs','krFourModelView','krFourModelConsensus'].forEach(id=>{
+  show(document.getElementById(id),!beginner);
+ });
+ document.querySelectorAll('.ai-quick-nav').forEach(node=>show(node,!beginner));
  try{localStorage.setItem('krestivaDisplayMode',mode)}catch(_){}
- const note=document.getElementById('krDisplayModeNote');
- if(note)note.remove();
 }
 (function(){
- let mode='beginner';try{const saved=localStorage.getItem('krestivaDisplayMode');if(['beginner','normal','detail'].includes(saved))mode=saved}catch(_){}
- if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',()=>setKrestivaDisplayMode(mode),{once:true});
- else setKrestivaDisplayMode(mode);
-})();
+ let mode='beginner';
+ try{const saved=localStorage.getItem('krestivaDisplayMode');if(['beginner','normal','detail'].includes(saved))mode=saved}catch(_){}
+ const apply=()=>setKrestivaDisplayMode(mode);
+ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',apply,{once:true});
+ else apply();
+})();;
 </script>
 
 <style id="krestiva-iphone-reference-final">
