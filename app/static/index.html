@@ -9629,7 +9629,48 @@ body.kr-race-active .krx-bottom{display:grid!important;position:fixed!important;
  #krestivaAiWorkflow #createAiPredictionButton{font-size:15px!important}
  #krestivaAiWorkflow #predictionResultSection>div:first-child{align-items:flex-start!important;flex-direction:column!important}
 }
+
 </style>
+<style id="krestiva-ai-mobile-readability-v1">
+/* AI予想：iPhoneで情報のまとまり・文字の読みやすさを統一 */
+.card[data-panel="ai"]{padding:14px!important}
+.card[data-panel="ai"]>section,
+.card[data-panel="ai"] .ai-head-selection-panel,
+.card[data-panel="ai"] .ai-data-card,
+.card[data-panel="ai"] .ai-result-card{
+ box-sizing:border-box!important;max-width:100%!important;min-width:0!important;
+}
+.card[data-panel="ai"] #currentRaceBanner{margin-bottom:10px!important;padding:13px!important}
+.card[data-panel="ai"] #currentRaceVenue{font-size:20px!important}
+.card[data-panel="ai"] #boatersAiMetricsPanel{
+ margin:0 0 11px!important;padding:12px!important;border-radius:13px!important;
+ background:linear-gradient(155deg,#102b43,#0b2035)!important;
+}
+.card[data-panel="ai"] #boatersAiMetricsPanel h2{font-size:16px!important;line-height:1.35!important}
+.card[data-panel="ai"] #boatersAiMetricsPanel p{font-size:11px!important;line-height:1.55!important}
+.card[data-panel="ai"] #boatersAiMetricsContent{font-size:12px!important;line-height:1.5!important}
+.card[data-panel="ai"] #boatersAiMetricsContent>div[style*="padding:10px"]{
+ display:grid!important;grid-template-columns:minmax(0,1fr)!important;
+ gap:5px!important;padding:9px 10px!important;margin:6px 0!important;border-radius:10px!important;
+}
+.card[data-panel="ai"] #boatersAiMetricsContent>div[style*="padding:10px"]>div:last-child{
+ display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;
+ gap:7px 10px!important;font-size:12px!important;
+}
+.card[data-panel="ai"] #aiDataReadinessPanel,
+.card[data-panel="ai"] #aiHeadSelectionPanel{margin-bottom:11px!important;padding:12px!important}
+.card[data-panel="ai"] h2{line-height:1.35!important}
+.card[data-panel="ai"] h3{line-height:1.4!important}
+.card[data-panel="ai"] p{overflow-wrap:anywhere!important}
+.card[data-panel="ai"] button{max-width:100%!important;white-space:normal!important;line-height:1.4!important}
+@media(max-width:600px){
+ .card[data-panel="ai"]{padding:11px!important}
+ .card[data-panel="ai"] #currentRaceBanner{padding:11px!important}
+ .card[data-panel="ai"] #boatersAiMetricsPanel{padding:10px!important}
+ .card[data-panel="ai"] #boatersAiMetricsContent>div[style*="padding:10px"]>div:last-child{font-size:11px!important;gap:6px 8px!important}
+ .card[data-panel="ai"] .ai-head-selection-panel{padding:11px!important}
+}
+
 <script id="krestiva-ai-results-workspace-runtime-v1">
 (function(){
  function arrange(){
