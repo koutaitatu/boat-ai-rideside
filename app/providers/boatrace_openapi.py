@@ -1906,10 +1906,20 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 # every calendar day during a long 365-day import.
                 with self._db_connect() as db:
                     existing_files = {
-                        str(row[0]): (str(row[1]), row[2])
+                        str(row[0]): (str(row[1]), row[2], int(row[3] or 0), int(row[4] or 0))
                         for row in db.execute(
-                            "SELECT file_date, status, collected_at FROM official_k_files WHERE file_date BETWEEN ? AND ?",
-                            (start.strftime("%Y%m%d"), end.strftime("%Y%m%d"))
+                            """SELECT f.file_date, f.status, f.collected_at, f.records_count,
+                                      COALESCE(r.actual_count, 0)
+                               FROM official_k_files f
+                               LEFT JOIN (
+                                   SELECT race_date, COUNT(*) AS actual_count
+                                   FROM official_k_results
+                                   WHERE race_date BETWEEN ? AND ?
+                                   GROUP BY race_date
+                               ) r ON r.race_date=f.file_date
+                               WHERE f.file_date BETWEEN ? AND ?""",
+                            (start.strftime("%Y%m%d"), end.strftime("%Y%m%d"),
+                             start.strftime("%Y%m%d"), end.strftime("%Y%m%d"))
                         ).fetchall()
                     }
                 async with httpx.AsyncClient(timeout=25.0, follow_redirects=True) as client:
@@ -1929,7 +1939,13 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                         day_text = file_day.strftime("%Y%m%d")
                         now_text = datetime.now(ZoneInfo("Asia/Tokyo")).isoformat(timespec="seconds")
                         old = existing_files.get(day_text)
-                        if old and (old[0] == "complete" or (old[0] == "not_found" and not retry_missing)):
+                        # A complete file marker is not sufficient: verify that its
+                        # recorded row count still matches the persistent result table.
+                        # This repairs historical cases where metadata survived but rows did not.
+                        if old and old[0] == "complete" and old[2] > 0 and old[3] >= old[2]:
+                            self._official_k_import_status.update({"processed": offset + 1, "last_date": day_text})
+                            continue
+                        if old and old[0] == "not_found" and not retry_missing:
                             self._official_k_import_status.update({"processed": offset + 1, "last_date": day_text})
                             continue
                         if old and old[0] == "incomplete" and not retry_missing:
