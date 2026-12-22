@@ -7103,6 +7103,8 @@ function setKrestivaDisplayMode(mode){
   else node.style.setProperty('display','none','important');
  };
  show(document.getElementById('krBeginnerAiGuide'),beginner);
+ const detailPanel=document.getElementById('krDetailBoatAnalysis');
+ if(detailPanel){detailPanel.hidden=!(!beginner&&mode==='detail');detailPanel.style.setProperty('display',mode==='detail'?'block':'none','important');}
  ['aiHeadSelectionPanel','krAiCandidateSection','boatersAiMetricsPanel','krFourModelTabs','krFourModelView','krFourModelConsensus'].forEach(id=>{
   show(document.getElementById(id),!beginner);
  });
