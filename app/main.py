@@ -2543,7 +2543,7 @@ async def health():
 @app.get("/api/verification/historical-race-audit/{race_date}/{venue}/{race_no}")
 def historical_race_audit(race_date: str, venue: str, race_no: int):
     """Read-only audit of original K-file rows and saved prediction evidence for one historical race."""
-    if not re.fullmatch(r"\\d{8}", str(race_date or "")):
+    if not re.fullmatch(r"\d{8}", str(race_date or "")):
         raise HTTPException(status_code=422, detail="日付はYYYYMMDD形式で指定してください。")
     if not str(venue).isdigit() or int(venue) not in range(1, 25) or race_no not in range(1, 13):
         raise HTTPException(status_code=422, detail="競艇場またはレース番号が正しくありません。")
