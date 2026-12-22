@@ -1,9 +1,9 @@
 // ==UserScript==
 // @name         KRESTIVA AI - BOATERS Auto Sync
 // @namespace    https://krestiva-ai-staging.onrender.com/
-// @updateURL  https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/staging/krestiva-integrated-ui/userscripts/krestiva-boaters.user.js?v=11026
-// @downloadURL https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/staging/krestiva-integrated-ui/userscripts/krestiva-boaters.user.js?v=11026
-// @version      1.10.26
+// @updateURL  https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/staging/krestiva-integrated-ui/userscripts/krestiva-boaters.user.js?v=11027
+// @downloadURL https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/staging/krestiva-integrated-ui/userscripts/krestiva-boaters.user.js?v=11027
+// @version      1.10.27
 // @description  BOATERSのオッズ・AI展開・連対率・確定着順をKRESTIVA AIへ送信（1本統合版）
 // @match        https://boaters-boatrace.com/race/*
 // @match        https://www.boaters-boatrace.com/race/*
@@ -387,7 +387,7 @@
     return {period:period,boats:boats,field_counts:fieldCounts};
   }
 
-  let busy = false, lastSignature = "";
+  let busy = false, lastSignature = "", cachedMetrics = null, metricsSent = false;
   function readAndSend() {
     if (busy) return;
     const aiText = bodyText().replace(/\s+/g, " ");
@@ -395,25 +395,34 @@
     const events = [];
     let item;
     while ((item = aiPattern.exec(aiText)) !== null) events.push({boat:Number(item[1]),method:item[2].trim(),probability:Number(item[3]),venue_average:Number(item[4])});
-    const metrics = readBoatersMetrics();
-    const signature = JSON.stringify({events,metrics});
-    if (!events.length && !(metrics.boats || []).length) {
-      badge.textContent = "KRESTIVA AI：対象データの表示待ち（30秒ごとに確認）";
+
+    // 連対率はBOATERS上で変化しないため、6艇分を一度取得したら保持し、再読込しない。
+    if (!cachedMetrics) {
+      const found = readBoatersMetrics();
+      if ((found.boats || []).length) cachedMetrics = found;
+    }
+    const metricsForPayload = metricsSent ? undefined : cachedMetrics;
+    const signature = JSON.stringify({events,metrics:metricsForPayload || null});
+    if (!events.length && !(metricsForPayload && (metricsForPayload.boats || []).length)) {
+      badge.textContent = "KRESTIVA AI：対象データの表示待ち（連対率は取得後に固定）";
       return;
     }
     if (signature === lastSignature) {
-      badge.textContent = "KRESTIVA AI：送信済み・新しいデータ待ち";
+      badge.textContent = "KRESTIVA AI：送信済み・新しいAI展開データ待ち";
       return;
     }
     busy = true;
     badge.textContent = "KRESTIVA AI：取得データを送信中…";
-    fetch(API,{method:"POST",mode:"cors",headers:{"Content-Type":"text/plain;charset=UTF-8"},body:JSON.stringify({date,venue,race_no:raceNo,events,metrics,source_url:location.href})})
+    const payload = {date,venue,race_no:raceNo,events,source_url:location.href};
+    if (metricsForPayload) payload.metrics = metricsForPayload;
+    fetch(API,{method:"POST",mode:"cors",headers:{"Content-Type":"text/plain;charset=UTF-8"},body:JSON.stringify(payload)})
       .then(async response => { let data={}; try { data=await response.json(); } catch(e) {} if(!response.ok) throw new Error("HTTP "+response.status+(data.detail?"："+data.detail:"")); return data; })
       .then(data => {
         if (!data.accepted) throw new Error("サーバーがデータを受理しませんでした");
         lastSignature = signature;
-        const fc = metrics.field_counts || {};
-        badge.textContent = "✓ KRESTIVA AI："+(data.persisted?"DB保存済み":"サーバー受信済み・保存確認中")+"／AI展開 "+events.length+"項目／連対率 "+(fc.top2||0)+"/6艇（AI3連対 "+(fc.ai_top3||0)+"・2連対 "+(fc.top2||0)+"・3連対 "+(fc.top3||0)+"・1着 "+(fc.first||0)+"・2着 "+(fc.second||0)+"・3着 "+(fc.third||0)+"）";
+        if (metricsForPayload && (metricsForPayload.boats || []).length) metricsSent = true;
+        const fc = (cachedMetrics && cachedMetrics.field_counts) || {};
+        badge.textContent = "✓ KRESTIVA AI："+(data.persisted?"DB保存済み":"サーバー受信済み・保存確認中")+"／AI展開 "+events.length+"項目／連対率 "+(fc.top2||0)+"/6艇（初回取得・固定）";
         badge.style.background = "#166534";
       })
       .catch(error => { badge.textContent = "KRESTIVA AI：送信失敗 "+error.message+"（30秒後に再試行）"; badge.style.background="#7f1d1d"; })
