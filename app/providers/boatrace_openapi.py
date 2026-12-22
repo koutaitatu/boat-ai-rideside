@@ -5686,13 +5686,20 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         # when the feed is missing a whole category; a 403 opens a per-process
         # circuit breaker so the same blocked host is not hammered every scan.
         raw_feed_preview = {}
+        race_payload = {}
         try:
-            raw_feed_preview = (
+            race_payload = (
                 self._payload["programs"]["stadiums"][str(int(venue))]
-                ["races"][str(int(race_no))].get("preview") or {}
+                ["races"][str(int(race_no))]
             )
+            raw_feed_preview = race_payload.get("preview") or {}
         except (KeyError, TypeError, ValueError):
             pass
+        # A completed race still has a valid entry sheet in the daily/archive
+        # feed. Do not depend on BOATERS last-minute pages after the race closes;
+        # those pages may disappear or return 403. Keep official entry metrics,
+        # and leave preview-only fields empty when the feed has no saved values.
+        race_finished = bool(race_payload.get("result"))
         feed_stats_complete = all(any(value is not None for value in (
             boat.national_top2_rate, boat.national_top3_rate,
             boat.local_top2_rate, boat.local_top3_rate,
@@ -5701,12 +5708,12 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         )) for boat in race.boats)
         preview_request = (
             self._load_boaters_preview(venue, race_no, race_date, [boat.racer for boat in race.boats])
-            if not raw_feed_preview and not getattr(self, "_boaters_preview_blocked", False)
+            if not race_finished and not raw_feed_preview and not getattr(self, "_boaters_preview_blocked", False)
             else asyncio.sleep(0, result={})
         )
         entry_stats_request = (
             self._load_boaters_entry_stats(venue, race_no, race_date, [boat.racer for boat in race.boats])
-            if not feed_stats_complete and not getattr(self, "_boaters_entry_stats_blocked", False)
+            if not race_finished and not feed_stats_complete and not getattr(self, "_boaters_entry_stats_blocked", False)
             else asyncio.sleep(0, result={})
         )
         boaters_racers, boaters_entry_stats = await asyncio.gather(
@@ -5720,7 +5727,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             logger.warning("BOATERS_ENTRY_STATS_FAILED venue=%s race=%s error=%s",
                            venue, race_no, type(boaters_entry_stats).__name__)
             boaters_entry_stats = {}
-        entry_stats_source = "BOATERS 出走表"
+        entry_stats_source = "Boatrace Open API（公式出走表データ由来）" if race_finished else "BOATERS 出走表"
         entry_stats_diagnostics = getattr(self, "_boaters_entry_stats_diagnostics", {})
         if not boaters_entry_stats:
             # The already-loaded Open API JSON feed carries official-source
@@ -5928,5 +5935,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             "trifecta_odds": trifecta_odds,
             "odds_available": bool(trifecta_odds),
             "source": "Boatrace Open API (unofficial)",
-            "warning": "約10分間隔の更新で遅延・欠損の可能性があります。締切前に公式情報と照合してください。",
+            "race_finished": race_finished,
+            "entry_data_mode": "completed_race_archive" if race_finished else "live_race",
+            "warning": "終了済みレースは保存済み出走表を優先し、展示・STなど保存されていない直前情報は未取得として扱います。約10分間隔の更新で遅延・欠損の可能性があります。締切前に公式情報と照合してください。",
         }
