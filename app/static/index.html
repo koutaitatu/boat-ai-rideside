@@ -5204,6 +5204,13 @@ body.analysis-shot-focus section[data-panel=analysis] #aiDuelPerformance,body.an
  <p style="margin:7px 0 10px;color:#c6d8e9;font-size:12px;line-height:1.6">BOATERSから受信・保存した数値です。新AI v2・従来AI・RIDE SIDE・KRESTIVA AIの独立スコアや買い目には混ぜません。</p>
  <div id="boatersAiMetricsContent" aria-live="polite" style="color:#edf6ff;font-size:13px">選択中レースの保存データを確認しています。</div>
 </section>
+<section id="aiDataReadinessPanel" style="margin:0 0 12px;padding:12px;border:1px solid #39779d;border-radius:14px;background:#0d263d;color:#edf6ff">
+ <div style="display:flex;align-items:center;justify-content:space-between;gap:8px"><strong style="font-size:15px">予想データの確認</strong><span id="aiDataReadinessSummary" style="font-size:12px;color:#9ed5ff">確認中</span></div>
+ <div id="aiDataReadinessItems" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin-top:9px">
+  <span data-readiness="entry">出走表：確認中</span><span data-readiness="exhibition">展示：確認中</span><span data-readiness="st">ST：確認中</span><span data-readiness="odds">オッズ：確認中</span>
+ </div>
+ <p id="aiDataReadinessNote" style="font-size:11px;line-height:1.5;color:#b9cfe1;margin:8px 0 0">不足データは未確認として表示し、未取得の値を推測で補いません。</p>
+</section>
 <div id="aiHeadSelectionPanel" class="ai-head-selection-panel" style="margin:0 0 16px;padding:14px;border:2px solid #3b82b8;border-radius:16px;background:linear-gradient(160deg,#102b45,#0b2035)"><div class="ai-head-section-title" style="display:flex;align-items:center;justify-content:flex-start;gap:14px"><button type="button" class="ai-head-refresh" id="aiHeadManualRefresh" onclick="window.krestivaRefreshAiHeadsTap(event)" aria-label="頭候補を手動で更新" title="最新データで再取得・再選定" style="order:0;flex:0 0 48px;margin:0;position:relative;z-index:50;pointer-events:auto;touch-action:manipulation">↻</button><h2 style="order:1;margin:0">頭候補の選び方</h2></div>
 
 <label for="headMode">選択モード</label>
@@ -5656,7 +5663,7 @@ function toggleCourseShadowScreenshotMode(){
   }catch(error){console.error('URL handoff bootstrap failed',error);}
 })();
 </script>
-<script src="/static/app-core.js?v=20261222-auto-odds-v203"></script><script>
+<script src="/static/app-core.js?v=20261222-readiness-models-v204"></script><script>
 (function(){
  let completedKey='';
  let activeKey='';
