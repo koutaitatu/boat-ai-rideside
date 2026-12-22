@@ -1257,17 +1257,17 @@ async function refreshBoatersConnectionStatus(){
    const groups=periods.length?periods:[{boats:Array.isArray(data.metrics?.boats)?data.metrics.boats:[]}];
    const metricCount=Math.max(0,...groups.map(group=>(Array.isArray(group?.boats)?group.boats:[]).filter(item=>{
     if(!item)return false;
-    const top2=item.top2!=null?Number(item.top2):(item.first!=null&&item.second!=null?Number(item.first)+Number(item.second):NaN);
-    return Number.isFinite(top2)&&top2>=0&&top2<=100;
+    const values=['ai_top3','top3','top2'].map(key=>item[key]!=null?Number(item[key]):NaN).concat(item.first!=null&&item.second!=null?[Number(item.first)+Number(item.second)]:[]);
+    return values.some(value=>Number.isFinite(value)&&value>=0&&value<=100);
    }).length));
    try{renderBoatersAiMetricsPanel(data);}catch(renderError){console.warn('[KRESTIVA] AI metrics panel render failed',renderError);}
    const captured=data.captured_at?new Date(data.captured_at).toLocaleTimeString('ja-JP',{hour:'2-digit',minute:'2-digit'}):'';
    if(events>0&&metricCount>0){
-    setStatus(aiNode,'✓ 展開'+events+'件・2連対率'+metricCount+'艇 保存済み'+(captured?' · '+captured:''),'#16845d');
+    setStatus(aiNode,'✓ 展開'+events+'件・AI3連対率等'+metricCount+'艇 保存済み'+(captured?' · '+captured:''),'#16845d');
    }else if(events>0){
     setStatus(aiNode,'△ 展開'+events+'件は保存済み／連対率データは未取得（BOATERS側を確認）'+(captured?' · '+captured:''),'#b7791f');
    }else if(metricCount>0){
-    setStatus(aiNode,'△ 連対率'+metricCount+'艇を保存済み／展開データなし'+(captured?' · '+captured:''),'#b7791f');
+    setStatus(aiNode,'△ AI3連対率等'+metricCount+'艇を保存済み／展開データなし'+(captured?' · '+captured:''),'#b7791f');
    }else{
     setStatus(aiNode,'受信記録あり・有効な展開／連対率データなし','#b7791f');
    }
