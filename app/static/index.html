@@ -5678,7 +5678,7 @@ function toggleCourseShadowScreenshotMode(){
  };
 })();
 </script>
-<script src="/static/app-core.js?v=20261222-metrics-open-route-fix-v210"></script><script>
+<script src="/static/app-core.js?v=20261222-metrics-data-route-v211"></script><script>
 (function(){
  let completedKey='';
  let activeKey='';
@@ -5836,7 +5836,7 @@ function toggleCourseShadowScreenshotMode(){
    return false;
   }
   const isMetrics=kind==='scenario';
-  const url='https://boaters-boatrace.com/race/'+slugs[venue]+'/'+date+'/'+race+'R/'+(isMetrics?'?krestiva_metrics=1':'odds');
+  const url='https://boaters-boatrace.com/race/'+slugs[venue]+'/'+date+'/'+race+'R/'+(isMetrics?'data':'odds');
   try{localStorage.setItem('krestivaBoatersReturnState',JSON.stringify({tab:isMetrics?'ai':'odds',date,venue,race,savedAt:Date.now(),url}));}catch(_){}
   // Open synchronously in response to the tap so iOS Safari does not block the new tab.
   let opened=null;
