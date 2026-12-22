@@ -5832,12 +5832,17 @@ function toggleCourseShadowScreenshotMode(){
  }
  function openBoatersRoute(kind){
   const byId=id=>document.getElementById(id);
-  const venue=Number(byId('krxVenueSelect')?.value||byId('venue')?.value||0);
-  const race=Number(byId('krxRaceSelect')?.value||byId('race')?.value||0);
-  const date=normalizeDate(byId('raceDate')?.value)||normalizeDate(byId('krRaceDateMirror')?.value)||normalizeDate(byId('currentRaceDate')?.textContent)||new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Tokyo'});
+  // Use the integrated dashboard's canonical in-memory selection first.
+  // The visible legacy selectors can lag behind the currently analyzed race.
+  const context=typeof window.krestivaGetSelectedRaceContext==='function'?window.krestivaGetSelectedRaceContext():null;
+  const venue=Number(context?.venue||byId('venue')?.value||byId('krxVenueSelect')?.value||0);
+  const race=Number(context?.race||byId('race')?.value||byId('krxRaceSelect')?.value||0);
+  const rawDay=String(context?.day||byId('raceDate')?.value||'').replace(/-/g,'');
+  const date=/^\\d{8}$/.test(rawDay)?rawDay.slice(0,4)+'-'+rawDay.slice(4,6)+'-'+rawDay.slice(6,8):'';
+
   const status=byId('oddsStatus')||byId('krxHomeStatus');
-  if(!slugs[venue]||!Number.isInteger(race)||race<1||race>12){
-   if(status)status.textContent='BOATERSを開けません：開催場・レース番号を確認してください（'+date+' / '+venue+' / '+race+'）';
+  if(!slugs[venue]||!Number.isInteger(race)||race<1||race>12||!/^\\d{4}-\\d{2}-\\d{2}$/.test(date)){
+   if(status)status.textContent='BOATERSを開けません：選択中レースの開催場・日付・レース番号を確認してください（'+date+' / '+venue+' / '+race+'）。別レースや当日の日付には自動で置き換えません。';
    return false;
   }
   const isMetrics=kind==='scenario';
@@ -7359,6 +7364,11 @@ body:has(.main-tab[data-tab="race"].active) .main-tabs{position:sticky!important
   if(d&&day)d.value=day.slice(0,4)+"-"+day.slice(4,6)+"-"+day.slice(6,8);
   if(typeof persistSelectedRaceState==="function")persistSelectedRaceState();
  }
+ // Expose the single source of truth for outbound BOATERS navigation.
+ // This prevents stale mirror selectors from opening a different race.
+ window.krestivaGetSelectedRaceContext=function(){
+  return {day:String(day||""),venue:Number(venue)||0,race:Number(race)||0};
+ };
  $("krxVenueSelect")?.addEventListener("change",async e=>{
   venue=Number(e.target.value);race=0;updateLegacySelection();await loadVenueRaces();if(race){if($("race"))$("race").value=String(race);await loadSelected();}
  });
