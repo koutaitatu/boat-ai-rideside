@@ -202,7 +202,7 @@
         Object.keys(genericKeys).forEach(function(key){
           var cell=entry.cells[genericKeys[key]];if(!cell)return;
           var raw=norm(cell.innerText||cell.textContent||"").replace(/,/g,"");
-          var match=raw.match(/(\\d+(?:\\.\\d+)?)%?/);
+          var match=raw.match(/(\d+(?:\.\d+)?)%?/);
           if(match){var value=Number(match[1]);if(Number.isFinite(value)&&value>=0&&value<=100)item[key]=value;}
         });
         if(Object.keys(item).length>1)output.push(item);
