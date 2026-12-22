@@ -7220,7 +7220,11 @@ body:has(.main-tab[data-tab="race"].active) .main-tabs{position:sticky!important
    const chosen=periods[metrics.period]||null;
    const metricBoats=(chosen?.boats?.length?chosen.boats:metrics.boats)||[];
    const captured=chosen?.captured_at||data?.captured_at||"";
-   if(metricBoats.length){
+   const allowedPeriods=["直近10走","直近6ヶ月","当地","今期","SG/G1~3","SG/G1～3"];
+   const boatIds=metricBoats.map(item=>Number(item.boat));
+   const required=["ai_top3","top3","first","second","third"];
+   const verifiedMetrics=allowedPeriods.includes(String(metrics.period||""))&&metricBoats.length===6&&new Set(boatIds).size===6&&[1,2,3,4,5,6].every(n=>boatIds.includes(n))&&metricBoats.every(item=>required.every(key=>item[key]!=null&&Number.isFinite(Number(item[key]))&&Number(item[key])>=0&&Number(item[key])<=100));
+   if(verifiedMetrics){
     const pct=(v)=>v==null?"—":Number(v).toFixed(1)+"%";
     const cards=metricBoats.slice().sort((a,b)=>Number(a.boat)-Number(b.boat)).map(item=>{
      const top2=item.top2!=null?Number(item.top2):(item.first!=null&&item.second!=null?Number(item.first)+Number(item.second):null);
@@ -7229,7 +7233,7 @@ body:has(.main-tab[data-tab="race"].active) .main-tabs{position:sticky!important
     content.innerHTML='<div style="font-size:12px;color:#b9d4e8;margin-bottom:7px">取得期間：'+esc(metrics.period||"不明")+' ／ 保存：'+esc(captured||"日時不明")+'</div>'+cards;
     if(source)source.textContent="BOATERS保存データ・"+metricBoats.length+"艇";
    }else{
-    content.textContent="このレースの連対率データは未保存です。BOATERSの「AI3連対率・枠別勝率」を確認してください。";
+    content.textContent="有効な取得期間と6艇分の数値を確認できないため、誤表示防止で非表示にしています。BOATERSから正しいデータを再取得してください。";
     if(source)source.textContent="未取得";
    }
   }
