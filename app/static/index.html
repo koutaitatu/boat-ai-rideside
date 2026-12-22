@@ -11421,6 +11421,17 @@ body.kr-mode-detail #krDetailBoatAnalysis{display:block}
 #krDetailBoatInsights .kr-insight-tag.low{background:#563b2c;color:#ffdbb4}
 #krDetailBoatInsights .kr-insight-note{grid-column:1/-1;margin:0;color:#9fb8ce;font-size:10px;line-height:1.5}
 @media(max-width:390px){#krDetailBoatInsights{grid-template-columns:1fr}}
+/* Compact mobile insight rows: reduce repeated headings and vertical scrolling. */
+#krDetailBoatInsights{grid-template-columns:1fr;gap:5px}
+#krDetailBoatInsights .kr-insight-card{display:grid;grid-template-columns:88px minmax(0,1fr);grid-template-rows:auto auto;column-gap:8px;row-gap:2px;align-items:start;padding:7px 8px;border-radius:8px}
+#krDetailBoatInsights .kr-insight-head{grid-column:1;grid-row:1/3;align-self:center;display:flex;flex-direction:column;align-items:flex-start;gap:4px;margin:0;font-size:11px;line-height:1.25}
+#krDetailBoatInsights .kr-insight-lane{width:22px;height:22px;font-size:11px}
+#krDetailBoatInsights .kr-insight-line{grid-column:2;margin:0;font-size:10px;line-height:1.3}
+#krDetailBoatInsights .kr-insight-line strong{display:inline-block;min-width:75px;font-size:10px}
+#krDetailBoatInsights .kr-insight-tag{margin:1px 2px 1px 0;padding:2px 5px;font-size:9px;line-height:1.25}
+#krDetailBoatInsights .kr-insight-note{font-size:9px;line-height:1.35}
+@media(max-width:390px){#krDetailBoatInsights{grid-template-columns:1fr}#krDetailBoatInsights .kr-insight-card{grid-template-columns:76px minmax(0,1fr);column-gap:6px;padding:6px}}
+
 #krDetailBoatAnalysis .kr-detail-boat{min-width:0;padding:10px;border:1px solid #365775;border-radius:12px;background:#142f49}
 #krDetailBoatAnalysis .kr-detail-boat-title{display:flex;align-items:center;gap:9px;margin-bottom:9px;min-width:0}
 #krDetailBoatAnalysis .kr-detail-lane{display:inline-flex;align-items:center;justify-content:center;flex:0 0 48px;height:32px;border-radius:8px;background:#243f5b;color:#fff;font-weight:950}
