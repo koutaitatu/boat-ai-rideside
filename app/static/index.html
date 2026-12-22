@@ -5290,7 +5290,7 @@ body.analysis-shot-focus section[data-panel=analysis] #aiDuelPerformance,body.an
 <section id="boatersConnectionCard" style="margin:10px 0 14px;padding:14px;border:1px solid #d7e0ed;border-radius:14px;background:#f8faff;color:#20324c">
  <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px">
   <strong style="font-size:15px">BOATERS連携状況</strong>
-  <small id="boatersConnectionChecked" style="color:#64748b">状態確認中…</small>
+  <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end"><small id="boatersConnectionChecked" style="color:#64748b">状態確認中…</small><button type="button" id="boatersConnectionRefresh" class="secondary" style="min-height:40px;padding:7px 13px;border-radius:9px;font-weight:800;white-space:nowrap">↻ 更新</button></div>
  </div>
  <div style="display:grid;grid-template-columns:1fr;gap:8px">
   <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px;border-radius:10px;background:#fff">
@@ -5678,7 +5678,7 @@ function toggleCourseShadowScreenshotMode(){
  };
 })();
 </script>
-<script src="/static/app-core.js?v=20261222-connection-status-split-v212"></script><script>
+<script src="/static/app-core.js?v=20261222-boaters-refresh-button-v213"></script><script>
 (function(){
  let completedKey='';
  let activeKey='';
