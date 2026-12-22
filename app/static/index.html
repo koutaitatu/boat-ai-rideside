@@ -4610,8 +4610,16 @@ a{color:#6bdcf4}
  <header class="krx-brand">
   <div class="krx-brandleft"><div class="krx-logo">🚤</div><div><h1>KRESTIVA <em>AI</em></h1><small>BOAT RACE INTELLIGENCE</small></div></div>
   <div class="krx-dualpill">DUAL AI SYSTEM<span>RIDE SIDE × NEW AI</span></div>
+  <button type="button" class="krx-settings-shortcut" onclick="switchMainTab('settings')" aria-label="設定を開く">⚙<span>12 設定</span></button>
  </header>
- <nav class="krx-topnav" aria-label="メインメニュー">
+ 
+<style id="krestiva-visible-settings-shortcut-v1">
+.krx-brand{position:relative}
+.krx-settings-shortcut{flex:0 0 auto;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-width:62px;min-height:52px;padding:6px 8px;border:1px solid #4b7193;border-radius:12px;background:linear-gradient(180deg,#173653,#0c2037);color:#eaf6ff;font-size:20px;font-weight:900;box-shadow:0 3px 10px #0003}
+.krx-settings-shortcut span{font-size:10px;white-space:nowrap;color:#9fe9f5}
+@media(max-width:390px){.krx-brand{gap:6px}.krx-dualpill{font-size:8px;padding:6px}.krx-settings-shortcut{min-width:54px;padding:5px}}
+</style>
+<nav class="krx-topnav" aria-label="メインメニュー">
   <button type="button" class="active" data-krx-tab="home" onclick="switchMainTab('home')"><span class="ico">⌂</span>01 ホーム</button>
   <button type="button" data-krx-tab="race" onclick="switchMainTab('race')"><span class="ico">🚤</span>レース選択</button>
   <button type="button" data-krx-tab="ai" onclick="switchMainTab('ai')"><span class="ico">♧</span>05 AI予想</button>
