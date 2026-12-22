@@ -7108,6 +7108,12 @@ function setKrestivaDisplayMode(mode){
  });
  document.querySelectorAll('.ai-quick-nav').forEach(node=>show(node,!beginner));
  try{localStorage.setItem('krestivaDisplayMode',mode)}catch(_){}
+ // Detail analysis is nested in the AI workspace; activate its parent tab and AI subview.
+ if(mode==='detail')setTimeout(()=>{
+  if(typeof window.switchMainTab==='function')window.switchMainTab('ai');
+  if(typeof window.krestivaSetRaceDetailView==='function')window.krestivaSetRaceDetailView('ai');
+  document.getElementById('krDetailBoatAnalysis')?.scrollIntoView({behavior:'smooth',block:'start'});
+ },0);
 }
 (function(){
  let mode='beginner';
