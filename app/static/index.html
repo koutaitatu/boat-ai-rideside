@@ -5838,10 +5838,10 @@ function toggleCourseShadowScreenshotMode(){
   const venue=Number(context?.venue||byId('venue')?.value||byId('krxVenueSelect')?.value||0);
   const race=Number(context?.race||byId('race')?.value||byId('krxRaceSelect')?.value||0);
   const rawDay=String(context?.day||byId('raceDate')?.value||'').replace(/-/g,'');
-  const date=/^\\d{8}$/.test(rawDay)?rawDay.slice(0,4)+'-'+rawDay.slice(4,6)+'-'+rawDay.slice(6,8):'';
+  const date=/^\d{8}$/.test(rawDay)?rawDay.slice(0,4)+'-'+rawDay.slice(4,6)+'-'+rawDay.slice(6,8):'';
 
   const status=byId('oddsStatus')||byId('krxHomeStatus');
-  if(!slugs[venue]||!Number.isInteger(race)||race<1||race>12||!/^\\d{4}-\\d{2}-\\d{2}$/.test(date)){
+  if(!slugs[venue]||!Number.isInteger(race)||race<1||race>12||!/^\d{4}-\d{2}-\d{2}$/.test(date)){
    if(status)status.textContent='BOATERSを開けません：選択中レースの開催場・日付・レース番号を確認してください（'+date+' / '+venue+' / '+race+'）。別レースや当日の日付には自動で置き換えません。';
    return false;
   }
