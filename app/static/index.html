@@ -8853,17 +8853,20 @@ html body.kr-mode-beginner #boatersAiMetricsPanel,
 html body.kr-mode-beginner .ai-quick-nav{display:none!important}
 html body.kr-mode-beginner #krBeginnerAiGuide{display:block!important;visibility:visible!important}
 </style>
-<script id="krestiva-beginner-mode-single-source-v7-runtime">
+<script id="krestiva-beginner-mode-single-source-v8-runtime">
 (function(){
  const modes=['beginner','normal','detail'];
  function selectedMode(){
+  try{
+   const saved=localStorage.getItem('krestivaDisplayMode');
+   if(modes.includes(saved))return saved;
+  }catch(e){}
   const active=document.querySelector('.kr-display [data-kr-mode].active');
-  if(active && modes.includes(active.dataset.krMode))return active.dataset.krMode;
-  try{const saved=localStorage.getItem('krestivaDisplayMode');if(modes.includes(saved))return saved}catch(e){}
-  return 'beginner';
+  return active&&modes.includes(active.dataset.krMode)?active.dataset.krMode:'beginner';
  }
  function applyMode(mode){
   if(!modes.includes(mode))mode='beginner';
+  const beginner=mode==='beginner';
   if(document.body){
    modes.forEach(m=>document.body.classList.toggle('kr-mode-'+m,m===mode));
   }
@@ -8879,16 +8882,20 @@ html body.kr-mode-beginner #krBeginnerAiGuide{display:block!important;visibility
    if(visible)node.style.removeProperty('display');
    else node.style.setProperty('display','none','important');
   };
-  const beginner=mode==='beginner';
   setVisible('krBeginnerAiGuide',beginner);
-  setVisible('aiHeadSelectionPanel',!beginner);
-  setVisible('boatersAiMetricsPanel',!beginner);
+  [
+   'aiHeadSelectionPanel','boatersAiMetricsPanel',
+   'krFourModelTabs','krFourModelView','krFourModelConsensus',
+   'aiQuickNav'
+  ].forEach(id=>setVisible(id,!beginner));
   document.querySelectorAll('.ai-quick-nav').forEach(node=>{
    node.hidden=beginner;
+   node.setAttribute('aria-hidden',beginner?'true':'false');
    if(beginner)node.style.setProperty('display','none','important');
    else node.style.removeProperty('display');
   });
   try{localStorage.setItem('krestivaDisplayMode',mode)}catch(e){}
+  document.documentElement.dataset.krestivaMode=mode;
  }
  window.setKrestivaDisplayMode=applyMode;
  window.krSyncBeginnerMode=()=>applyMode(selectedMode());
@@ -8899,11 +8906,6 @@ html body.kr-mode-beginner #krBeginnerAiGuide{display:block!important;visibility
  const start=()=>applyMode(selectedMode());
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',start,{once:true});
  else start();
- const observer=new MutationObserver(()=>{
-  const mode=selectedMode();
-  applyMode(mode);
- });
- observer.observe(document.documentElement,{subtree:true,childList:true,attributes:true,attributeFilter:['class']});
 })();
 </script>
 </html>
