@@ -1,9 +1,9 @@
 // ==UserScript==
 // @name         KRESTIVA AI - BOATERS Auto Sync
 // @namespace    https://krestiva-ai-staging.onrender.com/
-// @updateURL  https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/staging/krestiva-integrated-ui/userscripts/krestiva-boaters-v1.10.38.user.js
-// @downloadURL https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/staging/krestiva-integrated-ui/userscripts/krestiva-boaters-v1.10.38.user.js
-// @version      1.10.38
+// @updateURL  https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/staging/krestiva-integrated-ui/userscripts/krestiva-boaters-v1.10.39.user.js
+// @downloadURL https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/staging/krestiva-integrated-ui/userscripts/krestiva-boaters-v1.10.39.user.js
+// @version      1.10.39
 // @description  BOATERSのオッズ・AI展開・連対率・確定着順をKRESTIVA AIへ送信（1本統合版）
 // @match        https://boaters-boatrace.com/race/*
 // @match        https://www.boaters-boatrace.com/race/*
@@ -278,28 +278,65 @@
   // Run the explicit metrics-tab handoff BEFORE any duplicate-script guards.
   // The separate data collector must never prevent navigation to this tab.
   if(new URLSearchParams(location.search).get('krestiva_metrics')==='1'){
-    let attempts=0, clicked=false;
+    let attempts=0,lastClickAt=0;
+    const normalizeLabel=el=>String(el.innerText||el.textContent||'').replace(/\\s+/g,' ').trim();
+    const isVisible=el=>{const r=el.getBoundingClientRect(),st=getComputedStyle(el);return r.width>0&&r.height>0&&st.display!=='none'&&st.visibility!=='hidden';};
+    const isMetricsSelected=el=>{
+      if(!el)return false;
+      const state=String(el.getAttribute('aria-selected')||el.getAttribute('aria-pressed')||el.getAttribute('data-state')||'');
+      if(/^(true|active|selected)$/i.test(state))return true;
+      if(/(^|\\s)(active|selected|current|on)(\\s|$)/i.test(String(el.className||'')))return true;
+      const body=(document.body&&document.body.innerText)||'';
+      return /AI展開予想/.test(body)&&/AI3連対率/.test(body);
+    };
+    const showMetricsStatus=(message,warning)=>{
+      let badge=document.getElementById('krestivaMetricsTabHandoff');
+      if(!badge){badge=document.createElement('div');badge.id='krestivaMetricsTabHandoff';badge.style.cssText='position:fixed;z-index:2147483647;top:105px;left:8px;right:8px;padding:10px 12px;border-radius:10px;color:white;font:700 13px/1.5 -apple-system,sans-serif;box-shadow:0 3px 12px rgba(0,0,0,.25)';(document.body||document.documentElement).appendChild(badge);}
+      badge.style.background=warning?'#78350f':'#174b35';badge.textContent=message;
+    };
     const selectMetricsTab=()=>{
-      if(clicked)return true;
-      const candidates=Array.from(document.querySelectorAll('a,button,[role="tab"],[role="button"],[onclick],li,div'));
-      const target=candidates.find(el=>{
-        const label=String(el.innerText||el.textContent||'').replace(/\s+/g,' ').trim();
-        const rect=el.getBoundingClientRect();
-        return label.length<=24&&/連対率\s*[・･/]\s*展開/.test(label)&&rect.width>0&&rect.height>0;
+      const nodes=Array.from(document.querySelectorAll('a,button,[role="tab"],[role="button"],[onclick],li,div,span'))
+        .filter(el=>isVisible(el)&&/^連対率\\s*[・･/]\\s*展開$/.test(normalizeLabel(el)));
+      if(!nodes.length)return false;
+      nodes.sort((x,y)=>{
+        const rank=el=>el.matches('a,button,[role="tab"],[role="button"],[onclick]')?0:el.matches('li')?1:2;
+        return rank(x)-rank(y)||normalizeLabel(x).length-normalizeLabel(y).length;
       });
-      if(target){
-        const clickable=target.closest('a,button,[role="tab"],[role="button"],[onclick]')||target;
-        clicked=true;clickable.click();badgeMetricsStatus();return true;
+      let target=null;
+      for(const node of nodes){
+        target=node.closest('a,button,[role="tab"],[role="button"],[onclick]')||node.closest('li')||node;
+        if(target&&isVisible(target))break;
       }
-      return false;
+      if(!target)return false;
+      if(isMetricsSelected(target))return true;
+      if(Date.now()-lastClickAt>650){
+        lastClickAt=Date.now();
+        try{
+          target.scrollIntoView({block:'center',inline:'center'});
+          target.dispatchEvent(new MouseEvent('click',{bubbles:true,cancelable:true,view:window}));
+          if(typeof target.click==='function')target.click();
+        }catch(_){}
+      }
+      return isMetricsSelected(target);
     };
-    const badgeMetricsStatus=()=>{
-      let b=document.getElementById('krestivaMetricsTabHandoff');
-      if(!b){b=document.createElement('div');b.id='krestivaMetricsTabHandoff';b.style.cssText='position:fixed;z-index:2147483647;top:105px;left:8px;right:8px;padding:9px 12px;border-radius:10px;background:#174b35;color:white;font:600 12px/1.5 -apple-system,sans-serif';(document.body||document.documentElement).appendChild(b);}
-      b.textContent='KRESTIVA AI：BOATERS連対率・展開タブを開きました。データ取得を確認中…';
-    };
-    const timer=setInterval(()=>{attempts++;if(selectMetricsTab()||attempts>=40){clearInterval(timer);if(!clicked){let b=document.getElementById('krestivaMetricsTabHandoff');if(!b){b=document.createElement('div');b.id='krestivaMetricsTabHandoff';b.style.cssText='position:fixed;z-index:2147483647;top:105px;left:8px;right:8px;padding:9px 12px;border-radius:10px;background:#78350f;color:white;font:600 12px/1.5 -apple-system,sans-serif';(document.body||document.documentElement).appendChild(b);}b.textContent='KRESTIVA AI：連対率・展開タブが見つかりません。BOATERSのタブを手動で選択してください。';}}},500);
-    new MutationObserver(()=>{if(selectMetricsTab())clearInterval(timer);}).observe(document.documentElement,{childList:true,subtree:true});
+    showMetricsStatus('KRESTIVA AI：BOATERSの「連対率・展開」タブを選択しています…',false);
+    const timer=setInterval(()=>{
+      attempts++;
+      if(selectMetricsTab()){
+        clearInterval(timer);
+        showMetricsStatus('✓ KRESTIVA AI：連対率・展開タブの表示を確認しました。',false);
+      }else if(attempts>=30){
+        clearInterval(timer);
+        showMetricsStatus('連対率・展開タブを自動選択できませんでした。タブの表示を確認してください。',true);
+      }
+    },500);
+    const observer=new MutationObserver(()=>{
+      if(selectMetricsTab()){
+        clearInterval(timer);observer.disconnect();
+        showMetricsStatus('✓ KRESTIVA AI：連対率・展開タブの表示を確認しました。',false);
+      }
+    });
+    observer.observe(document.documentElement,{childList:true,subtree:true,attributes:true,attributeFilter:['class','aria-selected','aria-pressed']});
   }
   if (window.__KRESTIVA_BOATERS_AI_USERSCRIPT__) return;
   const bodyText = () => (document.body && document.body.innerText) || "";
