@@ -5210,6 +5210,7 @@ body.analysis-shot-focus section[data-panel=analysis] #aiDuelPerformance,body.an
   <span data-readiness="entry">出走表：確認中</span><span data-readiness="exhibition">展示：確認中</span><span data-readiness="st">ST：確認中</span><span data-readiness="odds">オッズ：確認中</span>
  </div>
  <p id="aiDataReadinessNote" style="font-size:11px;line-height:1.5;color:#b9cfe1;margin:8px 0 0">不足データは未確認として表示し、未取得の値を推測で補いません。</p>
+ <button type="button" onclick="switchMainTab('analysis');setTimeout(()=>document.getElementById('analysisDuel')?.scrollIntoView({behavior:'smooth',block:'start'}),250)" style="width:100%;min-height:44px;margin-top:10px;border:1px solid #3c8ab8;border-radius:10px;background:#123a5a;color:#eaf6ff;font-weight:800">4モデルの成績・一致状況を比較する →</button>
 </section>
 <div id="aiHeadSelectionPanel" class="ai-head-selection-panel" style="margin:0 0 16px;padding:14px;border:2px solid #3b82b8;border-radius:16px;background:linear-gradient(160deg,#102b45,#0b2035)"><div class="ai-head-section-title" style="display:flex;align-items:center;justify-content:flex-start;gap:14px"><button type="button" class="ai-head-refresh" id="aiHeadManualRefresh" onclick="window.krestivaRefreshAiHeadsTap(event)" aria-label="頭候補を手動で更新" title="最新データで再取得・再選定" style="order:0;flex:0 0 48px;margin:0;position:relative;z-index:50;pointer-events:auto;touch-action:manipulation">↻</button><h2 style="order:1;margin:0">頭候補の選び方</h2></div>
 
