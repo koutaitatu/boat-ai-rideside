@@ -773,7 +773,7 @@ class _DatabaseConnection:
 
 
 
-def parse_race_payload(payload: dict, stadium_no: int, race_no: int):
+def parse_race_payload(payload: dict, stadium_no: int, race_no: int, race_date: str | None = None):
     """Parse only pre-race fields; deliberately never reads result data."""
     try:
         race_data = payload["programs"]["stadiums"][str(stadium_no)]["races"][str(race_no)]
@@ -823,7 +823,7 @@ def parse_race_payload(payload: dict, stadium_no: int, race_no: int):
             parts=preview.get("parts") or [],
         ))
 
-    race = Race(venue=str(stadium_no), race_no=race_no, boats=boats)
+    race = Race(venue=str(stadium_no), race_no=race_no, race_date=race_date, boats=boats)
 
     # This public feed documents race entries, preview and results/payouts,
     # but not live trifecta odds. Never mistake result payouts for current odds.
@@ -4216,7 +4216,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             raise ProviderNotConfigured("指定された日付が正しくありません。") from exc
 
         payload = await self._load_payload(selected_date, force_refresh=force_refresh)
-        return parse_race_payload(payload, stadium_no, race_no)
+        return parse_race_payload(payload, stadium_no, race_no, race_date=selected_date)
 
 
     async def get_today_venues(self, race_date: str | None = None, force_refresh: bool = False):
