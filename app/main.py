@@ -2540,6 +2540,72 @@ async def health():
         },
     }
 
+@app.get("/api/verification/historical-race-audit/{race_date}/{venue}/{race_no}")
+def historical_race_audit(race_date: str, venue: str, race_no: int):
+    """Read-only audit of original K-file rows and saved prediction evidence for one historical race."""
+    if not re.fullmatch(r"\\d{8}", str(race_date or "")):
+        raise HTTPException(status_code=422, detail="日付はYYYYMMDD形式で指定してください。")
+    if not str(venue).isdigit() or int(venue) not in range(1, 25) or race_no not in range(1, 13):
+        raise HTTPException(status_code=422, detail="競艇場またはレース番号が正しくありません。")
+    if not getattr(provider, "_db_available", False):
+        raise HTTPException(status_code=503, detail="データベースを利用できません。")
+    result = {"date": race_date, "venue": str(int(venue)), "race_no": race_no,
+              "read_only": True, "official_k": [], "saved_features": {},
+              "model_keys": [], "errors": []}
+    with provider._db_connect() as db:
+        try:
+            rows = db.execute("""
+                SELECT boat_no,racer_number,racer_name,course_no,finish,
+                       motor_number,boat_number,exhibition_time,start_timing,
+                       source,collected_at
+                FROM official_k_results
+                WHERE race_date IN (?,?) AND venue_code IN (?,?) AND race_no=?
+                ORDER BY boat_no
+            """, (race_date, f"{race_date[:4]}-{race_date[4:6]}-{race_date[6:]}",
+                  str(int(venue)), str(int(venue)).zfill(2), race_no)).fetchall()
+            result["official_k"] = [
+                {"boat": int(row[0]), "racer_number": row[1], "racer": row[2],
+                 "course": row[3], "finish": row[4], "motor": row[5], "boat_number": row[6],
+                 "exhibition_time": row[7], "start_timing": row[8],
+                 "source": row[9], "collected_at": row[10]}
+                for row in rows
+            ]
+            result["official_k_count"] = len(rows)
+        except Exception as exc:
+            result["errors"].append({"table":"official_k_results","reason":type(exc).__name__})
+        try:
+            row = db.execute(
+                "SELECT feature_evidence_json FROM race_predictions WHERE race_date=? AND venue_code IN (?,?) AND race_no=?",
+                (race_date, str(int(venue)), str(int(venue)).zfill(2), race_no)
+            ).fetchone()
+            evidence = json.loads((row[0] if row else None) or "{}")
+            required = ("racer_win_rate","local_win_rate","motor_win_rate","boat_win_rate",
+                        "course_win_rate","exhibition_time","start_timing","course_number")
+            for n in range(1,7):
+                item = evidence.get(str(n)) if isinstance(evidence,dict) else None
+                features = (item or {}).get("features") or {} if isinstance(item,dict) else {}
+                result["saved_features"][str(n)] = {
+                    "racer_number": (item or {}).get("racer_number") if isinstance(item,dict) else None,
+                    "present": {key: features.get(key) is not None for key in required},
+                    "missing": [key for key in required if features.get(key) is None]
+                }
+        except Exception as exc:
+            result["errors"].append({"table":"race_predictions","reason":type(exc).__name__})
+        try:
+            rows = db.execute(
+                "SELECT model_key FROM model_race_predictions WHERE race_date=? AND venue_code IN (?,?) AND race_no=?",
+                (race_date, str(int(venue)), str(int(venue)).zfill(2), race_no)
+            ).fetchall()
+            result["model_keys"] = [str(row[0]) for row in rows]
+        except Exception as exc:
+            result["errors"].append({"table":"model_race_predictions","reason":type(exc).__name__})
+    result["official_k_complete"] = sorted({x["boat"] for x in result["official_k"]}) == [1,2,3,4,5,6]
+    result["historical_features_complete"] = all(
+        not item["missing"] for item in result["saved_features"].values()
+    ) and len(result["saved_features"]) == 6
+    return result
+
+
 @app.get("/api/course-shadow/check/{venue}/{race_no}")
 async def course_shadow_check(
     venue: str,
