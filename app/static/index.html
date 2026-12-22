@@ -5334,6 +5334,13 @@ body.analysis-shot-focus section[data-panel=analysis] #aiDuelPerformance,body.an
 <div id="confidenceShadowStatus" class="card" role="status" aria-live="polite" style="display:block;margin-top:10px;border:1px solid #35c6d8;background:#10283b;color:#eaf8ff"><strong>シャドー高信頼度判定（検証専用）</strong><p id="confidenceShadowMessage" style="margin:6px 0 0">AI自動選定を実行すると、ここにスコア差と判定結果が表示されます。</p></div>
 <div id="scenarioStatus" class="card" style="margin-top:12px;background:#f7f9fc"><strong>展開確率（AI参考推定）</strong><p class="muted">AI自動選定を実行すると、1号艇の逃げと2〜6号艇のまくりシナリオを表示します。</p></div></div>
 
+<section id="krDetailBoatAnalysis" aria-live="polite">
+ <div class="kr-detail-head"><div><span class="kr-detail-kicker">DETAIL ANALYSIS / 06 BOATS</span><h2>6艇 詳細データ分析</h2></div><span id="krDetailBoatCount">データ待ち</span></div>
+ <p class="kr-detail-intro">選択中レースの出走表から取得できた数値だけを表示します。未取得項目は推測せず「未取得」と表示します。</p>
+ <div id="krDetailBoatGrid"><div class="kr-detail-empty">出走表データを取得すると、6艇の詳細を表示します。</div></div>
+ <p class="kr-detail-source">データ元：選択中レースの出走表API ／ AI独立スコアとは別表示</p>
+</section>
+
 <div id="krestivaDeadlineDock" aria-label="締切カウントダウン">
  <section id="krestivaDeadlinePanel" aria-live="polite">
   <div class="deadline-drawer-head"><strong>レース締切カウントダウン</strong><button type="button" class="deadline-drawer-close" onclick="toggleDeadlineDrawer(false)" aria-label="閉じる">×</button></div>
@@ -7305,15 +7312,49 @@ body:has(.main-tab[data-tab="race"].active) .main-tabs{position:sticky!important
   race=s.value?Number(s.value):0;
  }
  function renderBoats(r){
-  const body=$("krxBoatRows");if(!body)return;
+  const body=$("krxBoatRows");
   const boats=Array.isArray(r?.boats)?r.boats.slice().sort((a,b)=>Number(a.boat)-Number(b.boat)):[];
-  if(!boats.length){body.innerHTML='<tr><td colspan="5">出走表は未公開または未取得です。</td></tr>';return}
-  body.innerHTML=boats.map(b=>{
-   const n=Number(b.boat),motor=b.motor_top2_rate??b.motor_win_rate;
-   const motorText=motor==null||Number(motor)===0?"—":Number(motor).toFixed(1)+"%";
-   const ex=b.exhibition_time==null?"—":Number(b.exhibition_time).toFixed(2);
-   const grade=b.racer_grade||b.racer_win_rate||"—";
-   return '<tr><td><span class="krx-lane krx-l'+n+'">'+n+'</span></td><td>'+esc(b.racer||b.racer_name||"—")+'</td><td>'+ex+'</td><td>'+motorText+'</td><td>'+esc(grade)+'</td></tr>';
+  if(body){
+   if(!boats.length){body.innerHTML='<tr><td colspan="5">出走表は未公開または未取得です。</td></tr>';}
+   else body.innerHTML=boats.map(b=>{
+    const n=Number(b.boat),motor=b.motor_top2_rate??b.motor_win_rate;
+    const motorText=motor==null||Number(motor)===0?"—":Number(motor).toFixed(1)+"%";
+    const ex=b.exhibition_time==null?"—":Number(b.exhibition_time).toFixed(2);
+    const grade=b.racer_grade||b.racer_win_rate||"—";
+    return '<tr><td><span class="krx-lane krx-l'+n+'">'+n+'</span></td><td>'+esc(b.racer||b.racer_name||"—")+'</td><td>'+ex+'</td><td>'+motorText+'</td><td>'+esc(grade)+'</td></tr>';
+   }).join("");
+  }
+  const grid=$("krDetailBoatGrid"),count=$("krDetailBoatCount");
+  if(!grid)return;
+  if(!boats.length){
+   if(count)count.textContent="出走表未取得";
+   grid.innerHTML='<div class="kr-detail-empty">このレースの出走表は未公開または未取得です。データが届くと自動で更新します。</div>';
+   return;
+  }
+  if(count)count.textContent=boats.length+"/6艇";
+  const fields=[
+   ["選手勝率","racer_win_rate","rate"],["全国2連対率","national_top2_rate","rate"],
+   ["全国3連対率","national_top3_rate","rate"],["当地勝率","local_win_rate","rate"],
+   ["モーター2連対率","motor_top2_rate","rate"],["モーター勝率","motor_win_rate","rate"],
+   ["展示タイム","exhibition_time","time"],["スタート展示ST","start_timing","st"],
+   ["進入コース","course_number","course"]
+  ];
+  const fmt=(v,type)=>{
+   if(v===null||v===undefined||v==="")return "未取得";
+   const n=Number(v);if(!Number.isFinite(n))return "未取得";
+   if(type==="rate")return n.toFixed(1)+"%";
+   if(type==="time")return n.toFixed(2);
+   if(type==="st")return (n>0?"+":"")+n.toFixed(2);
+   return String(n);
+  };
+  grid.innerHTML=boats.map(b=>{
+   const lane=Number(b.boat);
+   const name=esc(b.racer||b.racer_name||"選手名未取得");
+   const cells=fields.map(([label,key,type])=>{
+    const value=key==="motor_top2_rate"?(b.motor_top2_rate??b.motor_win_rate):b[key];
+    return '<div class="kr-detail-metric"><small>'+label+'</small><strong class="'+(value==null||value===""?'is-missing':'')+'">'+fmt(value,type)+'</strong></div>';
+   }).join("");
+   return '<article class="kr-detail-boat kr-detail-lane-'+lane+'"><div class="kr-detail-boat-title"><span class="kr-detail-lane">'+lane+'号艇</span><strong>'+name+'</strong></div><div class="kr-detail-metrics">'+cells+'</div></article>';
   }).join("");
  }
  function renderBoaters(data){
@@ -11303,6 +11344,35 @@ body.kr-mode-detail #krFourModelConsensus .kr-consensus-item strong{font-size:13
 body.kr-mode-detail #krFourModelConsensus button{grid-column:1/-1!important;min-height:38px!important;margin:2px 0 0!important;padding:7px 10px!important;font-size:12px!important}
 body.kr-mode-detail #krFourModelConsensus .kr-consensus-note{grid-column:1/-1!important;margin:2px 0 0!important;font-size:10px!important;line-height:1.4!important}
 @media(max-width:390px){body.kr-mode-detail #krFourModelConsensus{padding:8px!important}body.kr-mode-detail #krFourModelTabs button{min-height:40px!important}}
+</style>
+<style id="krestiva-detail-six-boat-analysis-v1">
+#krDetailBoatAnalysis{display:none;margin:14px 0 18px;padding:14px;border:1px solid #3c6688;border-radius:15px;background:linear-gradient(155deg,#102b45,#091d31);color:#edf6ff}
+body.kr-mode-detail #krDetailBoatAnalysis{display:block}
+#krDetailBoatAnalysis .kr-detail-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+#krDetailBoatAnalysis .kr-detail-kicker{font-size:9px;letter-spacing:.12em;color:#7fc8f1;font-weight:900}
+#krDetailBoatAnalysis h2{margin:3px 0 0;color:#fff;font-size:18px}
+#krDetailBoatAnalysis #krDetailBoatCount{flex:0 0 auto;padding:5px 9px;border-radius:99px;background:#1c4667;color:#bfe7ff;font-size:11px;font-weight:850}
+#krDetailBoatAnalysis .kr-detail-intro,#krDetailBoatAnalysis .kr-detail-source{color:#b9cde0;font-size:11px;line-height:1.6}
+#krDetailBoatAnalysis .kr-detail-intro{margin:8px 0 10px}
+#krDetailBoatAnalysis .kr-detail-source{margin:10px 0 0}
+#krDetailBoatAnalysis #krDetailBoatGrid{display:grid;grid-template-columns:1fr;gap:8px}
+#krDetailBoatAnalysis .kr-detail-boat{min-width:0;padding:10px;border:1px solid #365775;border-radius:12px;background:#142f49}
+#krDetailBoatAnalysis .kr-detail-boat-title{display:flex;align-items:center;gap:9px;margin-bottom:9px;min-width:0}
+#krDetailBoatAnalysis .kr-detail-lane{display:inline-flex;align-items:center;justify-content:center;flex:0 0 48px;height:32px;border-radius:8px;background:#243f5b;color:#fff;font-weight:950}
+#krDetailBoatAnalysis .kr-detail-lane-1 .kr-detail-lane{background:#f4f6f8;color:#172033}
+#krDetailBoatAnalysis .kr-detail-lane-2 .kr-detail-lane{background:#202a37;color:#fff;border:1px solid #718096}
+#krDetailBoatAnalysis .kr-detail-lane-3 .kr-detail-lane{background:#d94350;color:#fff}
+#krDetailBoatAnalysis .kr-detail-lane-4 .kr-detail-lane{background:#2469c5;color:#fff}
+#krDetailBoatAnalysis .kr-detail-lane-5 .kr-detail-lane{background:#e5c83b;color:#172033}
+#krDetailBoatAnalysis .kr-detail-lane-6 .kr-detail-lane{background:#24a68a;color:#fff}
+#krDetailBoatAnalysis .kr-detail-boat-title strong{min-width:0;overflow-wrap:anywhere;color:#f5f8ff;font-size:13px}
+#krDetailBoatAnalysis .kr-detail-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+#krDetailBoatAnalysis .kr-detail-metric{min-width:0;padding:7px 5px;border:1px solid #304e6b;border-radius:8px;background:#0d243a;text-align:center}
+#krDetailBoatAnalysis .kr-detail-metric small{display:block;color:#b7cbe0;font-size:9px;line-height:1.25}
+#krDetailBoatAnalysis .kr-detail-metric strong{display:block;margin-top:4px;color:#fff;font-size:12px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+#krDetailBoatAnalysis .kr-detail-metric strong.is-missing{color:#8298ae;font-size:10px;font-weight:650}
+#krDetailBoatAnalysis .kr-detail-empty{padding:14px;border:1px dashed #45627d;border-radius:10px;color:#c2d3e4;font-size:12px;line-height:1.6}
+@media(min-width:600px){#krDetailBoatAnalysis #krDetailBoatGrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 </style>
 </body>
 </html>
