@@ -11412,5 +11412,48 @@ body.kr-mode-detail #krDetailBoatAnalysis{display:block}
 #krDetailBoatAnalysis .kr-detail-empty{padding:14px;border:1px dashed #45627d;border-radius:10px;color:#c2d3e4;font-size:12px;line-height:1.6}
 @media(min-width:600px){#krDetailBoatAnalysis #krDetailBoatGrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 </style>
+<script id="krestiva-detail-mode-live-load-v2">
+(function(){
+ if(window.__krestivaDetailModeLiveLoadV2)return;
+ window.__krestivaDetailModeLiveLoadV2=true;
+ let queued=false;
+ function loadDetailRace(){
+  if(queued)return;
+  queued=true;
+  setTimeout(async()=>{
+   queued=false;
+   const panel=document.getElementById('krDetailBoatAnalysis');
+   if(!panel||!document.body.classList.contains('kr-mode-detail'))return;
+   const loader=window.krestivaLoadSelectedRace;
+   if(typeof loader!=='function'){
+    const count=document.getElementById('krDetailBoatCount');
+    if(count)count.textContent='取得機能を初期化できません';
+    return;
+   }
+   try{await loader();}
+   catch(error){
+    const count=document.getElementById('krDetailBoatCount');
+    if(count)count.textContent='取得エラー';
+    console.error('[KRESTIVA detail six boats]',error);
+   }
+  },180);
+ }
+ const original=window.setKrestivaDisplayMode;
+ if(typeof original==='function'&&!original.__krDetailLoadWrapped){
+  const wrapped=function(mode){
+   const result=original.apply(this,arguments);
+   if(mode==='detail'||mode==='normal')loadDetailRace();
+   return result;
+  };
+  wrapped.__krDetailLoadWrapped=true;
+  window.setKrestivaDisplayMode=wrapped;
+ }
+ document.addEventListener('click',event=>{
+  const button=event.target.closest('.kr-display [data-kr-mode]');
+  if(button&&(button.dataset.krMode==='detail'||button.dataset.krMode==='normal'))loadDetailRace();
+ },true);
+ if(document.body.classList.contains('kr-mode-detail'))loadDetailRace();
+})();
+</script>
 </body>
 </html>
