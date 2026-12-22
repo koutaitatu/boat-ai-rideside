@@ -2592,6 +2592,18 @@ def historical_race_audit(race_date: str, venue: str, race_no: int):
         except Exception as exc:
             result["errors"].append({"table":"race_predictions","reason":type(exc).__name__})
         try:
+            file_row = db.execute(
+                "SELECT status,records_count,sha256,collected_at,note FROM official_k_files WHERE file_date=?",
+                (race_date,)
+            ).fetchone()
+            result["official_k_file"] = ({
+                "status": file_row[0], "records_count": int(file_row[1] or 0),
+                "sha256_present": bool(file_row[2]), "collected_at": file_row[3],
+                "note": file_row[4]
+            } if file_row else None)
+        except Exception as exc:
+            result["errors"].append({"table":"official_k_files","reason":type(exc).__name__})
+        try:
             rows = db.execute(
                 "SELECT model_key FROM model_race_predictions WHERE race_date=? AND venue_code IN (?,?) AND race_no=?",
                 (race_date, str(int(venue)), str(int(venue)).zfill(2), race_no)
