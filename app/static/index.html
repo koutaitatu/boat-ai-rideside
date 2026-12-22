@@ -11424,7 +11424,6 @@ body.kr-mode-detail #krDetailBoatAnalysis{display:block}
    queued=false;
    const panel=document.getElementById('krDetailBoatAnalysis');
    if(!panel||!document.body.classList.contains('kr-mode-detail'))return;
-   const loader=window.krestivaLoadSelectedRace;
    const count=document.getElementById('krDetailBoatCount');
    const grid=document.getElementById('krDetailBoatGrid');
    const esc=s=>String(s??'—').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -11438,12 +11437,12 @@ body.kr-mode-detail #krDetailBoatAnalysis{display:block}
     grid.innerHTML=rows.map(b=>{const lane=Number(b.boat);const cells=fields.map(([label,key,type])=>{const v=key==='motor_top2_rate'?(b.motor_top2_rate??b.motor_win_rate):b[key];return '<div class="kr-detail-metric"><small>'+label+'</small><strong class="'+(v==null||v===''?'is-missing':'')+'">'+fmt(v,type)+'</strong></div>';}).join('');return '<article class="kr-detail-boat kr-detail-lane-'+lane+'"><div class="kr-detail-boat-title"><span class="kr-detail-lane">'+lane+'号艇</span><strong>'+esc(b.racer||b.racer_name||'選手名未取得')+'</strong></div><div class="kr-detail-metrics">'+cells+'</div></article>';}).join('');
    };
    try{
-    if(typeof loader==='function'){await loader();return;}
-    // The visible integrated-dashboard selectors are authoritative; hidden legacy
-    // selectors can retain stale values after switching venues/races.
+    // Load this panel independently: the dashboard loader can return early
+    // when its hidden legacy date selector has not synchronized on iPhone Safari.
+    // Prefer the visible selectors, then the canonical legacy selectors.
     const venue=Number(document.getElementById('krxVenueSelect')?.value||document.getElementById('venue')?.value||0);
     const race=Number(document.getElementById('krxRaceSelect')?.value||document.getElementById('race')?.value||0);
-    let rawDate=String(document.getElementById('raceDate')?.value||document.getElementById('krRaceDateMirror')?.value||'').replaceAll('-','').replaceAll('/','');
+    let rawDate=String(document.getElementById('krRaceDateMirror')?.value||document.getElementById('raceDate')?.value||'').replaceAll('-','').replaceAll('/','');
     if(!venue||!race){if(count)count.textContent='場・レース選択待ち';return;}
     if(!/^\\d{8}$/.test(rawDate)){
      // Fallback to the device's Japan calendar date; no dependency on the
@@ -11454,10 +11453,12 @@ body.kr-mode-detail #krDetailBoatAnalysis{display:block}
     }
     if(!/^\\d{8}$/.test(rawDate)){if(count)count.textContent='開催日を確認できません';return;}
     if(count)count.textContent=venue+'場 '+race+'R 出走表を取得中…';
-    const response=await fetch('/api/live/'+venue+'/'+race+'?date='+rawDate,{cache:'no-store',headers:{Accept:'application/json'}});
+    const response=await fetch('/api/live/'+venue+'/'+race+'?date='+rawDate+'&refresh=true',{cache:'no-store',headers:{Accept:'application/json'}});
     if(!response.ok)throw new Error('HTTP '+response.status);
     const bundle=await response.json();
-    renderFallback(bundle?.race?.boats);
+    const boats=bundle?.race?.boats;
+    renderFallback(boats);
+    if(count&&Array.isArray(boats)&&boats.length)count.textContent=boats.length+'/6艇｜'+rawDate;
    }catch(error){
     if(count)count.textContent='取得エラー：'+String(error.message||error).slice(0,48);
     console.error('[KRESTIVA detail six boats fallback]',error);
