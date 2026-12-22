@@ -277,65 +277,77 @@
   if (!match) return;
   // Run the explicit metrics-tab handoff BEFORE any duplicate-script guards.
   // The separate data collector must never prevent navigation to this tab.
-  if(new URLSearchParams(location.search).get('krestiva_metrics')==='1'){
-    let attempts=0,lastClickAt=0;
-    const normalizeLabel=el=>String(el.innerText||el.textContent||'').replace(/\\s+/g,' ').trim();
-    const isVisible=el=>{const r=el.getBoundingClientRect(),st=getComputedStyle(el);return r.width>0&&r.height>0&&st.display!=='none'&&st.visibility!=='hidden';};
-    const isMetricsSelected=el=>{
-      if(!el)return false;
-      const state=String(el.getAttribute('aria-selected')||el.getAttribute('aria-pressed')||el.getAttribute('data-state')||'');
-      if(/^(true|active|selected)$/i.test(state))return true;
-      if(/(^|\\s)(active|selected|current|on)(\\s|$)/i.test(String(el.className||'')))return true;
-      const body=(document.body&&document.body.innerText)||'';
-      return /AI展開予想/.test(body)&&/AI3連対率/.test(body);
+  if (new URLSearchParams(location.search).get('krestiva_metrics') === '1') {
+    let attempts = 0, lastClickAt = 0;
+    const normalizeLabel = el => String(el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim();
+    const isVisible = el => {
+      if (!el || !el.getBoundingClientRect) return false;
+      const r = el.getBoundingClientRect(), st = getComputedStyle(el);
+      return r.width > 0 && r.height > 0 && st.display !== 'none' && st.visibility !== 'hidden';
     };
-    const showMetricsStatus=(message,warning)=>{
-      let badge=document.getElementById('krestivaMetricsTabHandoff');
-      if(!badge){badge=document.createElement('div');badge.id='krestivaMetricsTabHandoff';badge.style.cssText='position:fixed;z-index:2147483647;top:105px;left:8px;right:8px;padding:10px 12px;border-radius:10px;color:white;font:700 13px/1.5 -apple-system,sans-serif;box-shadow:0 3px 12px rgba(0,0,0,.25)';(document.body||document.documentElement).appendChild(badge);}
-      badge.style.background=warning?'#78350f':'#174b35';badge.textContent=message;
+    const isSelected = el => {
+      for (let node = el, depth = 0; node && depth < 4; node = node.parentElement, depth++) {
+        const state = String(node.getAttribute('aria-selected') || node.getAttribute('aria-pressed') || node.getAttribute('data-state') || '');
+        const cls = typeof node.className === 'string' ? node.className : '';
+        if (/^(true|active|selected)$/i.test(state) || /(^|\s)(active|selected|current|on)(\s|$)/i.test(cls)) return true;
+      }
+      return false;
     };
-    const selectMetricsTab=()=>{
-      const nodes=Array.from(document.querySelectorAll('a,button,[role="tab"],[role="button"],[onclick],li,div,span'))
-        .filter(el=>isVisible(el)&&/^連対率\\s*[・･/]\\s*展開$/.test(normalizeLabel(el)));
-      if(!nodes.length)return false;
-      nodes.sort((x,y)=>{
-        const rank=el=>el.matches('a,button,[role="tab"],[role="button"],[onclick]')?0:el.matches('li')?1:2;
-        return rank(x)-rank(y)||normalizeLabel(x).length-normalizeLabel(y).length;
+    const showStatus = (message, warning) => {
+      let badge = document.getElementById('krestivaMetricsTabHandoff');
+      if (!badge) {
+        badge = document.createElement('div');
+        badge.id = 'krestivaMetricsTabHandoff';
+        badge.style.cssText = 'position:fixed;z-index:2147483647;top:105px;left:8px;right:8px;padding:10px 12px;border-radius:10px;color:white;font:700 13px/1.5 -apple-system,sans-serif;box-shadow:0 3px 12px rgba(0,0,0,.25)';
+        (document.body || document.documentElement).appendChild(badge);
+      }
+      badge.style.background = warning ? '#78350f' : '#174b35';
+      badge.textContent = message;
+    };
+    const selectMetricsTab = () => {
+      const nodes = Array.from(document.querySelectorAll('a,button,[role="tab"],[role="button"],[onclick],li,div,span'))
+        .filter(el => isVisible(el) && /^連対率\s*[・･/]\s*展開$/.test(normalizeLabel(el)));
+      if (!nodes.length) return false;
+      nodes.sort((a, b) => {
+        const rank = el => el.matches('a,button,[role="tab"],[role="button"],[onclick]') ? 0 : el.matches('li') ? 1 : 2;
+        return rank(a) - rank(b) || normalizeLabel(a).length - normalizeLabel(b).length;
       });
-      let target=null;
-      for(const node of nodes){
-        target=node.closest('a,button,[role="tab"],[role="button"],[onclick]')||node.closest('li')||node;
-        if(target&&isVisible(target))break;
+      const node = nodes[0];
+      const target = node.closest('a,button,[role="tab"],[role="button"],[onclick]') || node.closest('li') || node;
+      if (!target || !isVisible(target)) return false;
+      if (isSelected(target)) return true;
+      if (Date.now() - lastClickAt > 900) {
+        lastClickAt = Date.now();
+        try {
+          target.scrollIntoView({block:'center', inline:'center'});
+          target.dispatchEvent(new MouseEvent('click', {bubbles:true, cancelable:true, view:window}));
+        } catch (_) {
+          try { target.click(); } catch (_) {}
+        }
       }
-      if(!target)return false;
-      if(isMetricsSelected(target))return true;
-      if(Date.now()-lastClickAt>650){
-        lastClickAt=Date.now();
-        try{
-          target.scrollIntoView({block:'center',inline:'center'});
-          if(typeof target.click==='function')target.click();
-        }catch(_){}
-      }
-      return isMetricsSelected(target);
+      return isSelected(target);
     };
-    showMetricsStatus('KRESTIVA AI：BOATERSの「連対率・展開」タブを選択しています…',false);
-    const timer=setInterval(()=>{
+    showStatus('KRESTIVA AI：BOATERSの「連対率・展開」タブを選択しています…', false);
+    const timer = setInterval(() => {
       attempts++;
-      if(selectMetricsTab()){
+      if (selectMetricsTab()) {
         clearInterval(timer);
-        showMetricsStatus('✓ KRESTIVA AI：連対率・展開タブの表示を確認しました。',false);
-      }else if(attempts>=30){
+        observer.disconnect();
+        showStatus('✓ KRESTIVA AI：連対率・展開タブの選択を確認しました。', false);
+      } else if (attempts >= 40) {
         clearInterval(timer);
-        showMetricsStatus('連対率・展開タブを自動選択できませんでした。タブの表示を確認してください。',true);
+        observer.disconnect();
+        showStatus('連対率・展開タブを自動選択できませんでした。画面上のタブを確認してください。', true);
       }
-    },500);
-    const observer=new MutationObserver(()=>{
-      if(selectMetricsTab()){
-        clearInterval(timer);observer.disconnect();
-        showMetricsStatus('✓ KRESTIVA AI：連対率・展開タブの表示を確認しました。',false);
+    }, 500);
+    const observer = new MutationObserver(() => {
+      if (selectMetricsTab()) {
+        clearInterval(timer);
+        observer.disconnect();
+        showStatus('✓ KRESTIVA AI：連対率・展開タブの選択を確認しました。', false);
       }
     });
-    observer.observe(document.documentElement,{childList:true,subtree:true,attributes:true,attributeFilter:['class','aria-selected','aria-pressed']});
+    observer.observe(document.documentElement, {childList:true, subtree:true, attributes:true, attributeFilter:['class','aria-selected','aria-pressed','data-state']});
   }
   if (window.__KRESTIVA_BOATERS_AI_USERSCRIPT__) return;
   const bodyText = () => (document.body && document.body.innerText) || "";
