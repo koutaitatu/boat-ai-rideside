@@ -937,34 +937,60 @@ async def _auto_prediction_worker():
 
 
 async def _resume_official_k_import_in_background():
-    """Check persistent import state off the event loop after the web app is ready."""
+    """Check persistent import state off the event loop and report every outcome."""
     global _official_k_import_resume_task
+    logger.warning("OFFICIAL_K_STARTUP_CHECK_BEGIN")
     try:
-        import_job = await asyncio.to_thread(provider.get_official_k_import_job)
+        try:
+            import_job = await asyncio.wait_for(
+                asyncio.to_thread(provider.get_official_k_import_job),
+                timeout=20.0,
+            )
+        except asyncio.TimeoutError:
+            logger.exception("OFFICIAL_K_STARTUP_DB_CHECK_TIMEOUT seconds=20")
+            return
+        logger.warning(
+            "OFFICIAL_K_STARTUP_CHECK_DONE db_available=%s job_found=%s job_state=%s",
+            getattr(provider, "_db_available", None),
+            bool(import_job),
+            (import_job or {}).get("state"),
+        )
         if _official_k_import_resume_task is None or _official_k_import_resume_task.done():
             if import_job and import_job.get("state") in ("queued", "running"):
-                logger.info(
+                days = import_job["days"]
+                end_date = import_job["end_date"]
+                retry_missing = import_job.get("retry_missing", False)
+                logger.warning(
                     "OFFICIAL_K_IMPORT_RESUME_SCHEDULED days=%s end_date=%s",
-                    import_job.get("days"), import_job.get("end_date")
+                    days, end_date
                 )
                 _official_k_import_resume_task = asyncio.create_task(
-                    provider.import_official_k_history(
-                        import_job["days"], import_job["end_date"],
-                        import_job.get("retry_missing", False)
-                    )
+                    provider.import_official_k_history(days, end_date, retry_missing)
                 )
             else:
-                # Repair recent archive gaps automatically after deploy/restart.
-                # The importer skips days whose stored row counts already match,
-                # and retries incomplete/missing days without altering good rows.
                 repair_end = (datetime.now(_AUTO_TZ).date() - timedelta(days=1)).strftime("%Y%m%d")
-                logger.info("OFFICIAL_K_RECENT_REPAIR_SCHEDULED days=7 end_date=%s", repair_end)
+                logger.warning("OFFICIAL_K_RECENT_REPAIR_SCHEDULED days=7 end_date=%s", repair_end)
                 _official_k_import_resume_task = asyncio.create_task(
                     provider.import_official_k_history(7, repair_end, True)
                 )
+            def _log_official_k_task_result(task):
+                if task.cancelled():
+                    logger.warning("OFFICIAL_K_BACKGROUND_TASK_CANCELLED")
+                    return
+                error = task.exception()
+                if error:
+                    logger.exception(
+                        "OFFICIAL_K_BACKGROUND_TASK_FAILED error=%s",
+                        type(error).__name__,
+                        exc_info=(type(error), error, error.__traceback__),
+                    )
+                else:
+                    logger.warning("OFFICIAL_K_BACKGROUND_TASK_FINISHED")
+            _official_k_import_resume_task.add_done_callback(_log_official_k_task_result)
+        else:
+            logger.warning("OFFICIAL_K_BACKGROUND_TASK_ALREADY_RUNNING")
     except Exception as exc:
         logger.exception("OFFICIAL_K_IMPORT_RESUME_CHECK_FAILED error=%s", type(exc).__name__)
-
 
 @app.on_event("startup")
 async def start_auto_prediction_worker():
