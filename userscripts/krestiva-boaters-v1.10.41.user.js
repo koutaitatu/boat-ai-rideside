@@ -279,77 +279,70 @@
   // The separate data collector must never prevent navigation to this tab.
   if (new URLSearchParams(location.search).get('krestiva_metrics') === '1') {
     let attempts = 0, lastClickAt = 0, finished = false;
-    const norm = el => String(el.innerText || el.textContent || '').replace(/\s+/g, '').trim();
+    const clean = el => String(el && (el.innerText || el.textContent) || '').replace(/\s+/g, '').trim();
     const visible = el => {
       if (!el || !el.getBoundingClientRect) return false;
       const r = el.getBoundingClientRect(), st = getComputedStyle(el);
-      return r.width > 0 && r.height > 0 && st.display !== 'none' && st.visibility !== 'hidden';
-    };
-    const selected = el => {
-      if (!el) return false;
-      const state = String(el.getAttribute('aria-selected') || el.getAttribute('aria-pressed') || el.getAttribute('data-state') || '');
-      const cls = typeof el.className === 'string' ? el.className : '';
-      return /^(true|active|selected)$/i.test(state) || /(^|\s)(active|selected|current|on)(\s|$)/i.test(cls);
+      return r.width > 0 && r.height > 0 && st.display !== 'none' && st.visibility !== 'hidden' && Number(st.opacity) !== 0;
     };
     const show = (message, warning) => {
       let badge = document.getElementById('krestivaMetricsTabHandoff');
       if (!badge) {
-        badge = document.createElement('div');
-        badge.id = 'krestivaMetricsTabHandoff';
+        badge = document.createElement('div'); badge.id = 'krestivaMetricsTabHandoff';
         badge.style.cssText = 'position:fixed;z-index:2147483647;top:105px;left:8px;right:8px;padding:10px 12px;border-radius:10px;color:white;font:700 13px/1.5 -apple-system,sans-serif;box-shadow:0 3px 12px rgba(0,0,0,.25)';
         (document.body || document.documentElement).appendChild(badge);
       }
-      badge.style.background = warning ? '#78350f' : '#174b35';
-      badge.textContent = message;
+      badge.style.background = warning ? '#78350f' : '#174b35'; badge.textContent = message;
     };
-    const findTab = () => {
-      const all = Array.from(document.querySelectorAll('a,button,[role="tab"],[role="button"],[onclick],li,div,span'));
-      const hits = all.filter(el => visible(el) && /連対率[・･/]展開/.test(norm(el)));
-      hits.sort((a,b) => norm(a).length - norm(b).length);
-      for (const hit of hits) {
-        const target = hit.closest('a,button,[role="tab"],[role="button"],[onclick]') || hit.closest('li') || hit;
-        if (visible(target)) return target;
+    const tabLabel = el => /連対率[・･/]展開/.test(clean(el));
+    const findLabel = () => Array.from(document.querySelectorAll('body *'))
+      .filter(el => visible(el) && tabLabel(el) && !Array.from(el.children || []).some(ch => visible(ch) && tabLabel(ch)))
+      .sort((a,b) => clean(a).length - clean(b).length)[0] || null;
+    const isSelected = label => {
+      for (let n=label, d=0; n && d<6; n=n.parentElement,d++) {
+        const cls = typeof n.className === 'string' ? n.className : '';
+        const state = String(n.getAttribute('aria-selected') || n.getAttribute('aria-pressed') || n.getAttribute('data-state') || '');
+        if (/^(true|active|selected)$/i.test(state) || /(^|\s)(active|selected|current|on)(\s|$)/i.test(cls)) return true;
       }
-      return null;
-    };
-    const verify = target => {
-      if (selected(target)) return true;
       const body = (document.body && document.body.innerText) || '';
       return /AI展開予想/.test(body) && /AI3連対率/.test(body);
     };
     const tick = () => {
       if (finished) return;
       attempts++;
-      const target = findTab();
-      if (!target) {
-        if (attempts >= 50) { finished = true; clearInterval(timer); observer.disconnect(); show('連対率・展開タブが見つかりません。BOATERSの画面構成を確認してください。', true); }
+      const label = findLabel();
+      if (!label) {
+        show('KRESTIVA AI：連対率・展開タブを検索中… (' + attempts + '/60)', false);
+        if (attempts >= 60) { finished=true; clearInterval(timer); observer.disconnect(); show('連対率・展開タブが見つかりません。Userscriptが動作しているか確認してください。', true); }
         return;
       }
-      if (verify(target)) {
-        finished = true; clearInterval(timer); observer.disconnect();
-        show('✓ BOATERS：連対率・展開タブを選択しました。', false);
-        return;
+      if (isSelected(label)) {
+        finished=true; clearInterval(timer); observer.disconnect();
+        show('✓ BOATERS：連対率・展開の表示を確認しました。', false); return;
       }
-      if (Date.now() - lastClickAt >= 700) {
-        lastClickAt = Date.now();
-        try {
-          target.scrollIntoView({block:'center', inline:'center'});
-          ['pointerdown','mousedown','pointerup','mouseup','click'].forEach(type => {
-            const Ctor = type.indexOf('pointer') === 0 && window.PointerEvent ? PointerEvent : MouseEvent;
-            target.dispatchEvent(new Ctor(type, {bubbles:true, cancelable:true, view:window, button:0, buttons:type.endsWith('down')?1:0}));
-          });
-          if (typeof target.click === 'function') target.click();
-        } catch (_) { try { target.click(); } catch (_) {} }
-      }
-      if (attempts >= 50) {
-        finished = true; clearInterval(timer); observer.disconnect();
-        show('連対率・展開タブの切替を確認できません。BOATERS側のタブ仕様を追加確認します。', true);
-      }
+      show('KRESTIVA AI：連対率・展開へ切替中…', false);
+      if (Date.now()-lastClickAt < 900) return;
+      lastClickAt=Date.now();
+      const chain=[];
+      for(let n=label,d=0;n&&d<5;n=n.parentElement,d++) chain.push(n);
+      chain.sort((a,b)=>{
+        const score=el => (el.matches('a,button,[role="tab"],[role="button"],[onclick]')?100:0) +
+          (/tab|nav|menu|item/i.test(String(el.className||''))?30:0) +
+          (el.tagName==='LI'?10:0);
+        return score(b)-score(a);
+      });
+      const target=chain.find(visible)||label;
+      try { target.scrollIntoView({block:'center',inline:'center'}); } catch(_){}
+      // Trigger the tab's own click handler at both the text node and its nearest tab-like wrapper.
+      [label,target].filter((el,i,a)=>el&&a.indexOf(el)===i).forEach(el=>{
+        try { el.dispatchEvent(new MouseEvent('click',{bubbles:true,cancelable:true,view:window})); } catch(_){}
+        try { el.click(); } catch(_){}
+      });
     };
     show('KRESTIVA AI：連対率・展開タブへ切替中…', false);
-    const timer = setInterval(tick, 500);
-    const observer = new MutationObserver(tick);
-    observer.observe(document.documentElement, {childList:true, subtree:true, attributes:true, attributeFilter:['class','aria-selected','aria-pressed','data-state']});
+    const timer=setInterval(tick,700);
+    const observer=new MutationObserver(tick);
+    observer.observe(document.documentElement,{childList:true,subtree:true,attributes:true,attributeFilter:['class','aria-selected','aria-pressed','data-state']});
     tick();
   }
   if (window.__KRESTIVA_BOATERS_AI_USERSCRIPT__) return;
