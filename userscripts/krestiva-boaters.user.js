@@ -2,7 +2,7 @@
 // @name         KRESTIVA AI - BOATERS Auto Sync
 // @namespace    https://krestiva-ai-staging.onrender.com/
 // @updateURL  https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/staging/krestiva-integrated-ui/userscripts/krestiva-boaters.user.js?v=11029
-// @downloadURL https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/staging/krestiva-integrated-ui/userscripts/krestiva-boaters.user.js?v=11028
+// @downloadURL https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/staging/krestiva-integrated-ui/userscripts/krestiva-boaters.user.js?v=11029
 // @version      1.10.29
 // @description  BOATERSのオッズ・AI展開・連対率・確定着順をKRESTIVA AIへ送信（1本統合版）
 // @match        https://boaters-boatrace.com/race/*
@@ -316,7 +316,7 @@
   (document.body || document.documentElement).appendChild(badge);
   function readBoatersMetrics(){
     var period="不明";
-    function norm(value){return String(value||"").replace(/[\\s　]/g,"").replace(/[％]/g,"%").replace(/[Ａ-Ｚａ-ｚ０-９]/g,function(ch){return String.fromCharCode(ch.charCodeAt(0)-0xFEE0);});}
+    function norm(value){return String(value||"").replace(/[\s　]/g,"").replace(/[％]/g,"%").replace(/[Ａ-Ｚａ-ｚ０-９]/g,function(ch){return String.fromCharCode(ch.charCodeAt(0)-0xFEE0);});}
     function metricKey(label){
       var x=norm(label);
       if(/AI.*3連対率|AI3連対率/.test(x))return "ai_top3";
@@ -336,15 +336,15 @@
     var periodButtons=Array.prototype.slice.call(document.querySelectorAll("button,[role='tab']"));
     var activePeriod=periodButtons.find(function(el){
       if(!visible(el))return false;
-      var label=(el.innerText||el.textContent||"").replace(/\\s+/g," ").trim();
-      return /^(直近10走|直近6ヶ月|当地|今期|SG\\/G1~?3|SG\\/G1～3)$/.test(label)&&(
+      var label=(el.innerText||el.textContent||"").replace(/\s+/g," ").trim();
+      return /^(直近10走|直近6ヶ月|当地|今期|SG\/G1~?3|SG\/G1～3)$/.test(label)&&(
         el.getAttribute("aria-pressed")==="true"||
         el.getAttribute("aria-selected")==="true"||
-        /(^|\\s)(active|selected)(\\s|$)/i.test(String(el.className||""))||
-        /background[^;]*rgb\\(\\s*30,\\s*30,\\s*30/i.test(el.getAttribute("style")||"")
+        /(^|\s)(active|selected)(\s|$)/i.test(String(el.className||""))||
+        /background[^;]*rgb\(\s*30,\s*30,\s*30/i.test(el.getAttribute("style")||"")
       );
     });
-    if(activePeriod)period=(activePeriod.innerText||activePeriod.textContent||"").trim().replace(/\\s+/g," ").slice(0,30);
+    if(activePeriod)period=(activePeriod.innerText||activePeriod.textContent||"").trim().replace(/\s+/g," ").slice(0,30);
 
     function cellsOf(row){
       var direct=Array.prototype.slice.call(row.children||[]).filter(function(el){return /^(TH|TD)$/.test(el.tagName||"");});
@@ -352,7 +352,7 @@
     }
     function readPercent(cell){
       var raw=norm(cell&&((cell.innerText||cell.textContent)||"")).replace(/,/g,"");
-      var match=raw.match(/(\\d+(?:\\.\\d+)?)\\s*%/);
+      var match=raw.match(/(\d+(?:\.\d+)?)\s*%/);
       if(!match)return null;
       var value=Number(match[1]);
       return Number.isFinite(value)&&value>=0&&value<=100?value:null;
