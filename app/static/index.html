@@ -7425,6 +7425,24 @@ body:has(.main-tab[data-tab="race"].active) .main-tabs{position:sticky!important
    $("copyIndependentModelTickets")?.addEventListener("click",async()=>{try{await navigator.clipboard.writeText(tickets.join(String.fromCharCode(10)));state.textContent="コピーしました";}catch(_){state.textContent="コピーできません。買い目を長押ししてコピーしてください。"}});
   }catch(e){if(checkTimer)clearTimeout(checkTimer);if(request!==independentTicketRequest||selected.day!==day||selected.venue!==venue||selected.race!==race)return;state.textContent=e?.name==="AbortError"?"確認に時間がかかっています":"取得エラー";content.innerHTML='<p class="muted">'+(e?.name==="AbortError"?"新AIの保存確認が8秒を超えました。ほかの画面操作は続けられます。":"新AI保存データの取得に失敗しました："+esc(e.message))+'</p><button type="button" id="retryIndependentModelTickets" style="min-height:46px;padding:8px 16px;border-radius:10px;background:#203b55;border:1px solid #5d7892;color:#fff;font-weight:850">保存状況を再確認</button>';$( "retryIndependentModelTickets")?.addEventListener("click",renderIndependentModelTickets);}
  }
+ // Keep the integrated dashboard in sync when the legacy race selector is used.
+ // selectRaceAndLoad is the actual handler behind the 1R-12R buttons.
+ const originalRaceLoad=window.selectRaceAndLoad;
+ if(typeof originalRaceLoad==="function"&&!originalRaceLoad.__krxLiveSync){
+  const syncedRaceLoad=async function(number,mode){
+   const result=await originalRaceLoad.apply(this,arguments);
+   const legacyVenue=Number($("venue")?.value||0);
+   const legacyRace=Number($("race")?.value||number||0);
+   if(legacyVenue>=1&&legacyVenue<=24)venue=legacyVenue;
+   if(legacyRace>=1&&legacyRace<=12)race=legacyRace;
+   const legacyDate=String($("raceDate")?.value||"").replaceAll("-","").replaceAll("/","");
+   if(/^\\d{8}$/.test(legacyDate))day=legacyDate;
+   if(mode!=="odds")await loadSelected();
+   return result;
+  };
+  syncedRaceLoad.__krxLiveSync=true;
+  window.selectRaceAndLoad=syncedRaceLoad;
+ }
  // Expose the selected-race loader so display-mode controls can request the
  // live six-boat bundle after the AI workspace becomes visible.
  window.krestivaLoadSelectedRace=loadSelected;
