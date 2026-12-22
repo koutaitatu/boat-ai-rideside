@@ -11283,5 +11283,26 @@ html:has(.kr-display [data-kr-mode="beginner"].active) #krFourModelConsensus{
  display:none!important;visibility:hidden!important;
 }
 </style>
+<style id="krestiva-detail-compact-layout-v1">
+/* Detail-only compact comparison layout. Beginner and Normal remain unchanged. */
+body.kr-mode-detail #krFourModelTabs{gap:5px!important;margin:0 0 7px!important;padding:5px!important;border-radius:11px!important}
+body.kr-mode-detail #krFourModelTabs button{min-height:43px!important;padding:5px 2px!important;font-size:clamp(9px,2.7vw,11px)!important;line-height:1.15!important}
+body.kr-mode-detail #krFourModelView{margin:0 0 8px!important;padding:10px!important;border-radius:12px!important}
+body.kr-mode-detail #krFourModelView h3{font-size:14px!important;margin:0 0 5px!important}
+body.kr-mode-detail #krFourModelView .kr-model-meta{font-size:11px!important;line-height:1.45!important}
+body.kr-mode-detail #krFourModelView .kr-model-heads{gap:5px!important;margin:7px 0!important}
+body.kr-mode-detail #krFourModelView .kr-model-heads span{padding:5px 8px!important;font-size:11px!important}
+body.kr-mode-detail #krFourModelView .kr-model-ranking{gap:5px!important;margin:7px 0!important}
+body.kr-mode-detail #krFourModelView .kr-model-ranking div{padding:7px!important;font-size:11px!important}
+body.kr-mode-detail #krFourModelConsensus{display:grid!important;grid-template-columns:minmax(0,1fr) auto!important;align-items:center!important;column-gap:10px!important;row-gap:5px!important;margin:0 0 9px!important;padding:10px!important;border-radius:12px!important}
+body.kr-mode-detail #krFourModelConsensus h3{grid-column:1!important;margin:0!important;font-size:14px!important}
+body.kr-mode-detail #krFourModelConsensus .kr-consensus-status{grid-column:1/-1!important;font-size:11px!important;line-height:1.45!important}
+body.kr-mode-detail #krFourModelConsensus .kr-consensus-grid{grid-column:1/-1!important;gap:5px!important;margin:4px 0!important}
+body.kr-mode-detail #krFourModelConsensus .kr-consensus-item{padding:6px 7px!important;font-size:10px!important}
+body.kr-mode-detail #krFourModelConsensus .kr-consensus-item strong{font-size:13px!important}
+body.kr-mode-detail #krFourModelConsensus button{grid-column:1/-1!important;min-height:38px!important;margin:2px 0 0!important;padding:7px 10px!important;font-size:12px!important}
+body.kr-mode-detail #krFourModelConsensus .kr-consensus-note{grid-column:1/-1!important;margin:2px 0 0!important;font-size:10px!important;line-height:1.4!important}
+@media(max-width:390px){body.kr-mode-detail #krFourModelConsensus{padding:8px!important}body.kr-mode-detail #krFourModelTabs button{min-height:40px!important}}
+</style>
 </body>
 </html>
