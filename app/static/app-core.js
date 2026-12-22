@@ -1174,6 +1174,22 @@ async function refreshBoatersConnectionStatus(){
    const oddsCount=Object.keys(oddsMap).filter(ticket=>/^([1-6])-([1-6])-([1-6])$/.test(ticket)&&new Set(ticket.split('-')).size===3&&Number.isFinite(Number(oddsMap[ticket]))&&Number(oddsMap[ticket])>=1).length;
    const expected=expectedTrifectaCount(oddsData.scratched_boats);
    if(oddsResponse.ok&&oddsData.available&&oddsCount===expected){
+     // When a new complete Safari/BOATERS snapshot is saved, load it into the
+     // odds board automatically. This is especially important for the closing
+     // snapshot, which may arrive after the normal pre-deadline polling stops.
+     const snapshotKey=[date,venue,race,oddsData.captured_at||oddsData.fetched_at||'',oddsData.odds_phase||oddsData.freshness||'',oddsCount].join('|');
+     const previousSnapshotKey=refreshBoatersConnectionStatus.lastOddsSnapshotKey||'';
+     refreshBoatersConnectionStatus.lastOddsSnapshotKey=snapshotKey;
+     const oddsPanel=document.querySelector('[data-panel="odds"]');
+     if(previousSnapshotKey&&previousSnapshotKey!==snapshotKey&&oddsPanel&&!oddsPanel.hidden&&!oddsFetchInProgress){
+       const status=document.getElementById('oddsStatus');
+       if(status)status.textContent='BOATERSの新しいオッズを受信しました。自動で一覧へ反映しています…';
+       loadOdds(true).then(ok=>{
+         if(status&&ok)status.textContent='BOATERSの新しいオッズを自動反映しました。';
+       }).catch(error=>{
+         if(status)status.textContent='新しいオッズは受信しましたが画面反映に失敗しました：'+(error?.message||String(error));
+       });
+     }
      const age=Number(oddsData.age_seconds);
      const closingAt=oddsData.closing_fetched_at||((oddsData.odds_phase==='closing')?oddsData.fetched_at:null);
      if(oddsData.odds_phase==='closing'||oddsData.freshness==='closing'||closingAt){
