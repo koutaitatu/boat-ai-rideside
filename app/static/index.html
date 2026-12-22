@@ -11423,7 +11423,10 @@ body.kr-mode-detail #krDetailBoatAnalysis{display:block}
   setTimeout(async()=>{
    queued=false;
    const panel=document.getElementById('krDetailBoatAnalysis');
-   if(!panel||!document.body.classList.contains('kr-mode-detail'))return;
+   // The detail card remains visible in the AI workspace even when the body
+   // mode class is stale or omitted by the mobile tab switcher. Its own
+   // presence is the reliable activation signal.
+   if(!panel)return;
    const count=document.getElementById('krDetailBoatCount');
    const grid=document.getElementById('krDetailBoatGrid');
    const esc=s=>String(s??'—').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -11479,7 +11482,22 @@ body.kr-mode-detail #krDetailBoatAnalysis{display:block}
   const button=event.target.closest('.kr-display [data-kr-mode]');
   if(button&&(button.dataset.krMode==='detail'||button.dataset.krMode==='normal'))loadDetailRace();
  },true);
- if(document.body.classList.contains('kr-mode-detail'))loadDetailRace();
+ // Trigger from every real race/date selector change, including the integrated
+ // dashboard controls. Do not rely solely on the display-mode button.
+ ['krxVenueSelect','krxRaceSelect','venue','race','raceDate','krRaceDateMirror'].forEach(id=>{
+  const node=document.getElementById(id);
+  if(node&&!node.dataset.krSixBoatBound){
+   node.dataset.krSixBoatBound='1';
+   node.addEventListener('change',loadDetailRace);
+  }
+ });
+ // Load on initial AI workspace render and after mobile tab/layout activation.
+ if(document.readyState==='loading'){
+  document.addEventListener('DOMContentLoaded',()=>setTimeout(loadDetailRace,350),{once:true});
+ }else{
+  setTimeout(loadDetailRace,350);
+ }
+ window.addEventListener('pageshow',()=>setTimeout(loadDetailRace,250));
 })();
 </script>
 </body>
