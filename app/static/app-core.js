@@ -1152,6 +1152,33 @@ function renderBoatersAiMetricsPanel(snapshot){
  if(source)source.textContent='BOATERS保存済み · '+entries.length+'期間';
 }
 
+function updateAiDataReadiness(){
+ const panel=document.getElementById('aiDataReadinessPanel');if(!panel)return;
+ const textOf=id=>{const n=document.getElementById(id);return n?String(n.innerText||n.textContent||'').trim():''};
+ const entry=textOf('racerPhotoGrid');
+ const preview=textOf('previewStart')+' '+textOf('previewWeather')+' '+textOf('previewNote');
+ const odds=textOf('krRaceOddsContent');
+ const boatInputs=document.querySelectorAll('#boats input,#boats select');
+ const inputText=Array.from(boatInputs).map(n=>(n.value||'')+' '+(n.getAttribute('aria-label')||'')+' '+(n.name||'')).join(' ');
+ const states={
+  entry:entry&&!/取得すると|取得中|未取得/.test(entry),
+  exhibition:/展示|タイム/.test(preview+' '+inputText)&&!/(未取得|未公開|取得できません)/.test(preview),
+  st:/ST|スタート/.test(preview+' '+inputText)&&!/(未取得|未公開|取得できません)/.test(preview),
+  odds:/\d-\d-\d|倍/.test(odds)
+ };
+ let ready=0;
+ Object.entries(states).forEach(([key,ok])=>{
+  const node=panel.querySelector('[data-readiness="'+key+'"]');if(!node)return;
+  node.textContent=({entry:'出走表',exhibition:'展示',st:'ST',odds:'オッズ'})[key]+'：'+(ok?'表示あり':'未確認');
+  node.style.cssText='padding:8px;border-radius:8px;background:'+(ok?'#123d39':'#27384a')+';color:'+(ok?'#a9f0d7':'#d6e1ec')+';font-size:12px;font-weight:700';
+  if(ok)ready++;
+ });
+ const summary=document.getElementById('aiDataReadinessSummary');
+ if(summary)summary.textContent=ready+'/4項目を確認';
+ const note=document.getElementById('aiDataReadinessNote');
+ if(note)note.textContent=ready===4?'必要な4項目を画面上で確認しました。値の正確性は各データ元も確認してください。':'未確認項目があります。公開前・未取得のデータは予想の根拠に使わず、取得後に更新してください。';
+}
+
 async function refreshBoatersConnectionStatus(){
  const date=(document.getElementById('raceDate')?.value||localDateString()).replaceAll('-','');
  const venue=Number(document.getElementById('venue')?.value||0);
@@ -8156,3 +8183,5 @@ if('MutationObserver'in window){
   else start();
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkSavedOdds();});
 })();
+
+try{document.addEventListener('DOMContentLoaded',updateAiDataReadiness);document.addEventListener('change',()=>setTimeout(updateAiDataReadiness,250));document.addEventListener('click',()=>setTimeout(updateAiDataReadiness,500));setInterval(updateAiDataReadiness,5000);}catch(_){}
