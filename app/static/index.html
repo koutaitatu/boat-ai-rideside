@@ -11056,3 +11056,34 @@ body>.wrap,.wrap,#app>.wrap{background:transparent!important}
 </style>
 
 <style id="krestiva-virtual-race-retired">#virtualRacePanel{display:none!important}</style>
+
+
+<style id="krestiva-beginner-navigation-final-v3">
+html body.kr-mode-beginner .wrap .main-tabs .main-tab[data-tab="audit"],
+html body.kr-mode-beginner .wrap .main-tabs .main-tab[data-tab="analysis"],
+html body.kr-mode-beginner .wrap .main-tabs .main-tab[data-tab="scenario"],
+html body.kr-mode-beginner .wrap .main-tabs .main-tab[data-tab="venueMode"],
+html body.kr-mode-beginner .wrap .main-tabs .main-tab[data-tab="dice"],
+html body.kr-mode-beginner .wrap .main-tabs .main-tab[data-tab="afterRace"],
+html body.kr-mode-beginner .wrap .main-tabs .main-tab[data-tab="virtualRace"]{display:none!important}
+html body.kr-mode-beginner .wrap .main-tabs{justify-content:flex-start!important;overflow-x:hidden!important;scroll-snap-type:none!important}
+html body.kr-mode-beginner .wrap .main-tabs .main-tab{flex:1 1 0!important;min-width:0!important;max-width:none!important;white-space:normal!important;overflow-wrap:anywhere!important;text-align:center!important;padding-left:5px!important;padding-right:5px!important}
+html body.kr-mode-beginner .wrap .krx-other{display:none!important}
+html body.kr-mode-beginner .wrap .krx-topnav [data-krx-tab="analysis"]{display:none!important}
+html body.kr-mode-beginner .wrap .krx-topnav{display:grid!important;grid-template-columns:repeat(5,minmax(0,1fr))!important;overflow:hidden!important}
+html body.kr-mode-beginner .wrap .krx-topnav button{min-width:0!important;white-space:normal!important;overflow-wrap:anywhere!important}
+html body.kr-mode-beginner .krx-bottom [data-krx-tab="analysis"]{display:none!important}
+html body.kr-mode-beginner .krx-bottom{grid-template-columns:repeat(5,minmax(0,1fr))!important}
+</style>
+<script id="krestiva-home-loading-timeout-v1">
+(function(){
+ function markStalledHomeStatus(){
+  const node=document.getElementById('dashboardDate');
+  if(!node||!node.textContent||!node.textContent.includes('データを読み込み中'))return;
+  node.textContent='状況データの取得が完了していません。右上の「状況を更新」を押して再確認してください。';
+  node.setAttribute('role','status');node.setAttribute('aria-live','polite');
+ }
+ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',()=>setTimeout(markStalledHomeStatus,12000),{once:true});
+ else setTimeout(markStalledHomeStatus,12000);
+})();
+</script>
