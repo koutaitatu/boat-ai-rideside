@@ -5698,7 +5698,7 @@ function toggleCourseShadowScreenshotMode(){
  },true);
 })();
 </script>
-<script src="/static/app-core.js?v=20261222-inline-metrics-nav-v205"></script><script>
+<script src="/static/app-core.js?v=20261222-boaters-odds-sametab-v206"></script><script>
 (function(){
  let completedKey='';
  let activeKey='';
@@ -5868,13 +5868,11 @@ function toggleCourseShadowScreenshotMode(){
   }
   const url='https://boaters-boatrace.com/race/'+slugs[venue]+'/'+date+'/'+race+'R/odds';
   try{localStorage.setItem('krestivaBoatersReturnState',JSON.stringify({tab:'odds',date,venue,race,savedAt:Date.now(),url}));}catch(_){}
-  let opened=null;
-  try{opened=window.open(url,'_blank');}catch(_){}
-  if(!opened){
-   if(status)status.textContent='Safariがオッズ画面を開けませんでした。ポップアップ設定を確認してください。';
-   return;
-  }
-  if(status)status.textContent='BOATERSオッズを別タブで開きます：'+date+' / '+venue+'場 '+race+'R';
+  // Navigate this Safari tab directly. Avoid window.open/_blank because iOS
+  // Safari can restore the BOATERS top page instead of the requested odds route.
+  if(status)status.textContent='BOATERSのオッズ画面へ移動します：'+date+' / '+venue+'場 '+race+'R';
+  window.location.assign(url);
+  return;
  }
  document.addEventListener('click',function(event){
   const target=event.target;if(!(target instanceof Element))return;
