@@ -5326,7 +5326,7 @@ body.analysis-shot-focus section[data-panel=analysis] #aiDuelPerformance,body.an
 <div id="scenarioStatus" class="card" style="margin-top:12px;background:#f7f9fc"><strong>展開確率（AI参考推定）</strong><p class="muted">AI自動選定を実行すると、1号艇の逃げと2〜6号艇のまくりシナリオを表示します。</p></div></div>
 
 <section id="krDetailBoatAnalysis" aria-live="polite">
- <div class="kr-detail-head"><div><span class="kr-detail-kicker">DETAIL ANALYSIS / 06 BOATS</span><h2>6艇 詳細データ分析</h2></div><span id="krDetailBoatCount">データ待ち</span></div>
+ <div class="kr-detail-head"><div><span class="kr-detail-kicker">DETAIL ANALYSIS / 06 BOATS</span><h2>6艇 詳細データ分析</h2></div><div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap;justify-content:flex-end"><span id="krDetailBoatCount">データ待ち</span><button type="button" id="krDetailBoatRefresh" class="secondary" onclick="window.krestivaRefreshSixBoatDetails&&window.krestivaRefreshSixBoatDetails()" style="min-height:36px;padding:7px 11px;border-radius:9px">手動更新</button></div></div><div id="krDetailBoatError" role="status" aria-live="polite" style="display:none;margin:8px 0;padding:10px;border:1px solid #a94d58;border-radius:9px;background:#351f2b;color:#ffe1e4;font-size:12px;line-height:1.6;overflow-wrap:anywhere"></div>
  <p class="kr-detail-intro">選択中レースの出走表から取得できた数値だけを表示します。未取得項目は推測せず「未取得」と表示します。</p>
  <div id="krDetailBoatGrid"><div class="kr-detail-empty">出走表データを取得すると、6艇の詳細を表示します。</div></div>
  <p class="kr-detail-source">データ元：選択中レースの出走表API ／ AI独立スコアとは別表示</p>
@@ -11417,7 +11417,7 @@ body.kr-mode-detail #krDetailBoatAnalysis{display:block}
  if(window.__krestivaDetailModeLiveLoadV2)return;
  window.__krestivaDetailModeLiveLoadV2=true;
  let queued=false;
- function loadDetailRace(){
+ function loadDetailRace(manual){
   if(queued)return;
   queued=true;
   setTimeout(async()=>{
@@ -11429,6 +11429,11 @@ body.kr-mode-detail #krDetailBoatAnalysis{display:block}
    if(!panel)return;
    const count=document.getElementById('krDetailBoatCount');
    const grid=document.getElementById('krDetailBoatGrid');
+   const errorBox=document.getElementById('krDetailBoatError');
+   const refreshButton=document.getElementById('krDetailBoatRefresh');
+   const showError=(title,detail)=>{if(errorBox){errorBox.style.display='block';errorBox.innerHTML='<strong>'+esc(title)+'</strong><br>'+esc(detail);}if(count)count.textContent='取得できません';};
+   if(errorBox){errorBox.style.display='none';errorBox.textContent='';}
+   if(refreshButton){refreshButton.disabled=true;refreshButton.textContent='更新中…';}
    const esc=s=>String(s??'—').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
    const renderFallback=boats=>{
     if(!grid)return;
@@ -11459,26 +11464,33 @@ body.kr-mode-detail #krDetailBoatAnalysis{display:block}
       const normalized=String(candidate||'').replace(/[^0-9]/g,'');
       if(/^\\d{8}$/.test(normalized)){rawDate=normalized;break;}
     }
-    if(!venue||!race){if(count)count.textContent='場・レース選択待ち';return;}
+    if(!venue||!race){showError('選択情報が不足しています','場またはレース番号を取得できません。場・レースを選び直してください。');return;}
     if(!rawDate){
       // Last-resort local calendar fallback (the device is configured for Japan).
       const now=new Date();
       rawDate=String(now.getFullYear())+String(now.getMonth()+1).padStart(2,'0')+String(now.getDate()).padStart(2,'0');
     }
-    if(!/^\\d{8}$/.test(rawDate)){if(count)count.textContent='開催日を取得できません';return;}
+    if(!/^\\d{8}$/.test(rawDate)){showError('開催日を取得できません','選択中レースの日付が空、またはYYYYMMDD形式ではありません。日付を選び直してください。');return;}
     if(count)count.textContent=venue+'場 '+race+'R 出走表を取得中…';
     const response=await fetch('/api/live/'+venue+'/'+race+'?date='+rawDate+'&refresh=true',{cache:'no-store',headers:{Accept:'application/json'}});
-    if(!response.ok)throw new Error('HTTP '+response.status);
-    const bundle=await response.json();
+    if(!response.ok){let body='';try{body=(await response.text()).slice(0,500);}catch(_){}throw new Error('サーバー応答 HTTP '+response.status+(body?'：'+body:''));}
+    let bundle;try{bundle=await response.json();}catch(_){throw new Error('サーバー応答をJSONとして読み取れません。通信途中の切断またはサーバー応答形式を確認してください。');}
     const boats=bundle?.race?.boats;
+    if(!Array.isArray(boats)||!boats.length){showError('出走表データがありません','API応答は成功しましたが、'+venue+'場 '+race+'R（'+rawDate+'）のboats配列が空、または形式が異なります。公式出走表の公開状況とAPIデータを確認してください。');renderFallback([]);return;}
     renderFallback(boats);
-    if(count&&Array.isArray(boats)&&boats.length)count.textContent=boats.length+'/6艇｜'+rawDate;
+    if(count)count.textContent=boats.length+'/6艇｜'+rawDate;
+    if(boats.length<6)showError('一部の艇データが未取得です',boats.length+'艇分のみ取得しました。残りの出走表データが未公開、または取得元にありません。');
    }catch(error){
-    if(count)count.textContent='取得エラー：'+String(error.message||error).slice(0,48);
+    const message=String(error?.message||error||'不明なエラー');
+    const reason=/Failed to fetch|NetworkError|Load failed/i.test(message)?'通信に失敗しました。Safariの通信状態、サーバー稼働状況を確認してください。':message;
+    showError('6艇データ取得エラー',reason);
     console.error('[KRESTIVA detail six boats fallback]',error);
+   }finally{
+    if(refreshButton){refreshButton.disabled=false;refreshButton.textContent='手動更新';}
    }
   },180);
  }
+ window.krestivaRefreshSixBoatDetails=function(){loadDetailRace(true);};
  const original=window.setKrestivaDisplayMode;
  if(typeof original==='function'&&!original.__krDetailLoadWrapped){
   const wrapped=function(mode){
