@@ -93,17 +93,43 @@
     }
     armDeadlineReload();
 
-    var oddsScript = document.createElement('script');
-    oddsScript.src = 'https://krestiva-ai-staging.onrender.com/static/odds-bookmarklet.js?v=62';
-    oddsScript.onload = function() { console.info('[KRESTIVA] BOATERS odds auto-sync v62 loaded'); };
-    oddsScript.onerror = function() {
-      var errorBadge = document.getElementById('krestiva-closing-reload-status');
-      if (errorBadge) errorBadge.textContent = 'KRESTIVA AI：オッズ自動送信モジュールを読み込めません。Userscriptの更新後、ページを再読み込みしてください。';
-    };
-    oddsScript.async = true;
-    (document.head || document.documentElement).appendChild(oddsScript);
-    return;
-  }
+    function loadOddsModule() {
+      if (window.__KRESTIVA_ODDS_MODULE_STARTED__) return;
+      window.__KRESTIVA_ODDS_MODULE_STARTED__ = true;
+      var oddsScript = document.createElement('script');
+      oddsScript.src = 'https://krestiva-ai-staging.onrender.com/static/odds-bookmarklet.js?v=62';
+      oddsScript.onload = function() { console.info('[KRESTIVA] BOATERS odds auto-sync v62 loaded'); };
+      oddsScript.onerror = function() {
+        window.__KRESTIVA_ODDS_MODULE_STARTED__ = false;
+        var errorBadge = document.getElementById('krestiva-closing-reload-status');
+        if (errorBadge) errorBadge.textContent = 'KRESTIVA AI：オッズ自動送信モジュールを読み込めません。通信状態を確認してください。';
+      };
+      oddsScript.async = true;
+      (document.head || document.documentElement).appendChild(oddsScript);
+    }
+    function hasTrifectaMode() {
+      return new URLSearchParams(location.search).get('odds-content') === '3rentan';
+    }
+    function selectTrifectaAndLoad(attempt) {
+      if (hasTrifectaMode()) { loadOddsModule(); return; }
+      var candidates = Array.prototype.slice.call(document.querySelectorAll('button,a,[role="tab"],[role="button"],label,[tabindex]'));
+      var target = candidates.find(function(el) {
+        var label = (el.innerText || el.textContent || '').replace(/\s+/g, '').trim();
+        return label === '3連単' || label === '3連単オッズ';
+      });
+      if (target && attempt === 0) {
+        try { target.click(); } catch (_) {}
+      }
+      if (hasTrifectaMode()) { loadOddsModule(); return; }
+      if (attempt < 20) {
+        window.setTimeout(function() { selectTrifectaAndLoad(attempt + 1); }, 500);
+        return;
+      }
+      var status = document.getElementById('krestiva-closing-reload-status');
+      if (status) status.textContent = 'KRESTIVA AI：3連単タブを自動選択できません。オッズ画面の「3連単」を一度選択してください。';
+    }
+    selectTrifectaAndLoad(0);
+    return;  }
 
   // Confirmed race results: read only the visible BOATERS result table and send it to staging.
   var resultPage = /\/race-result\/?$/.test(path);
