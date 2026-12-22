@@ -7425,6 +7425,17 @@ body:has(.main-tab[data-tab="race"].active) .main-tabs{position:sticky!important
    $("copyIndependentModelTickets")?.addEventListener("click",async()=>{try{await navigator.clipboard.writeText(tickets.join(String.fromCharCode(10)));state.textContent="コピーしました";}catch(_){state.textContent="コピーできません。買い目を長押ししてコピーしてください。"}});
   }catch(e){if(checkTimer)clearTimeout(checkTimer);if(request!==independentTicketRequest||selected.day!==day||selected.venue!==venue||selected.race!==race)return;state.textContent=e?.name==="AbortError"?"確認に時間がかかっています":"取得エラー";content.innerHTML='<p class="muted">'+(e?.name==="AbortError"?"新AIの保存確認が8秒を超えました。ほかの画面操作は続けられます。":"新AI保存データの取得に失敗しました："+esc(e.message))+'</p><button type="button" id="retryIndependentModelTickets" style="min-height:46px;padding:8px 16px;border-radius:10px;background:#203b55;border:1px solid #5d7892;color:#fff;font-weight:850">保存状況を再確認</button>';$( "retryIndependentModelTickets")?.addEventListener("click",renderIndependentModelTickets);}
  }
+ // Expose the selected-race loader so display-mode controls can request the
+ // live six-boat bundle after the AI workspace becomes visible.
+ window.krestivaLoadSelectedRace=loadSelected;
+ document.addEventListener("click",event=>{
+  const modeButton=event.target.closest(".kr-display [data-kr-mode]");
+  if(!modeButton)return;
+  const mode=modeButton.dataset.krMode;
+  if(mode==="detail"||mode==="normal"){
+   setTimeout(()=>{loadSelected();},120);
+  }
+ },true);
  // Allow other tabs and race controls to refresh the same independent saved record.
  window.refreshIndependentModelTickets=renderIndependentModelTickets;
  ["venue","race","raceDate"].forEach(id=>{
