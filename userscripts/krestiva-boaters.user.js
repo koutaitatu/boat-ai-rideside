@@ -1,9 +1,9 @@
 // ==UserScript==
 // @name         KRESTIVA AI - BOATERS Auto Sync
 // @namespace    https://krestiva-ai-staging.onrender.com/
-// @updateURL  https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/staging/krestiva-integrated-ui/userscripts/krestiva-boaters.user.js?v=11035
+// @updateURL  https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/staging/krestiva-integrated-ui/userscripts/krestiva-boaters.user.js?v=11036
 // @downloadURL https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/staging/krestiva-integrated-ui/userscripts/krestiva-boaters.user.js?v=11035
-// @version      1.10.35
+// @version      1.10.36
 // @description  BOATERSのオッズ・AI展開・連対率・確定着順をKRESTIVA AIへ送信（1本統合版）
 // @match        https://boaters-boatrace.com/race/*
 // @match        https://www.boaters-boatrace.com/race/*
@@ -440,17 +440,35 @@
         var scoped=Array.prototype.slice.call(root.querySelectorAll("*"));
         var boatNodes=scoped.filter(function(el){return exactVisibleText(el,/^[1-6]$/);}).map(function(el){var r=el.getBoundingClientRect();return {boat:Number(norm(el.innerText||el.textContent)),x:r.left+r.width/2,y:r.top+r.height/2};}).filter(function(x){return x.x<minHeaderX&&x.y>maxHeaderY&&x.y<maxHeaderY+900;});
         var pctNodes=scoped.filter(function(el){return exactVisibleText(el,/^\d+(?:\.\d+)?%$/);}).map(function(el){var r=el.getBoundingClientRect();return {value:Number(norm(el.innerText||el.textContent).replace("%","")),x:r.left+r.width/2,y:r.top+r.height/2};}).filter(function(x){return x.y>maxHeaderY&&x.y<maxHeaderY+1000;});
+        // BOATERSのレスポンシブ表示では同じ艇番号が複数DOMに現れることがある。
+        // 各候補行の数値セルを見て、5指標の列が最も揃う行だけを採用する。
         var byRow={};
         boatNodes.forEach(function(b){
-          var key=String(b.boat);
-          if(!byRow[key]||Math.abs(byRow[key]._y-b.y)<Math.abs(byRow[key]._y-b.y))byRow[key]={boat:b.boat,_y:b.y};
+          var key=String(b.boat), coverage={};
+          pctNodes.forEach(function(v){
+            if(Math.abs(v.y-b.y)>24)return;
+            var nearest=headers.reduce(function(best,h){return !best||Math.abs(h.x-v.x)<Math.abs(best.x-v.x)?h:best;},null);
+            if(nearest)coverage[nearest.key]=true;
+          });
+          var score=Object.keys(coverage).length, previous=byRow[key];
+          if(!previous||score>previous._score){
+            byRow[key]={boat:b.boat,_y:b.y,_score:score};
+          }
         });
         Object.keys(byRow).forEach(function(key){
           var row=byRow[key];
           pctNodes.filter(function(v){return Math.abs(v.y-row._y)<=24;}).forEach(function(v){
             var nearest=headers.reduce(function(best,h){return !best||Math.abs(h.x-v.x)<Math.abs(best.x-v.x)?h:best;},null);
-            if(nearest&&row[nearest.key]===undefined)row[nearest.key]=v.value;
+            if(!nearest)return;
+            var distance=Math.abs(nearest.x-v.x);
+            var currentDistance=row["_"+nearest.key+"_distance"];
+            if(currentDistance===undefined||distance<currentDistance){
+              row[nearest.key]=v.value;
+              row["_"+nearest.key+"_distance"]=distance;
+            }
           });
+          delete row._score;
+          ["ai_top3","top3","first","second","third"].forEach(function(key){delete row["_"+key+"_distance"];});
         });
         var fallbackBoats=Object.keys(byRow).map(function(key){var x=byRow[key];delete x._y;return x;}).filter(function(x){return Object.keys(x).length>1;});
         if(fallbackBoats.length===6)candidates.push({boats:fallbackBoats,score:1000+headers.length*10});
@@ -500,7 +518,7 @@
         if (!data.accepted) throw new Error("サーバーがデータを受理しませんでした");
         lastSignature = signature;
         if (metricsForPayload) lastMetricsSignature = currentMetricsSignature;
-        badge.textContent = "✓ KRESTIVA AI："+(data.persisted?"DB保存済み":"サーバー受信済み・保存確認中")+"／AI展開 "+events.length+"項目／連対率 "+(completeMetrics?"6/6艇・"+found.period+" 保存済み":"未取得 "+lastMetricsCount+"/6艇");
+        badge.textContent = "✓ KRESTIVA AI："+(data.persisted?"DB保存済み":"サーバー受信済み・保存確認中")+"／AI展開 "+(events.length?"保存 "+events.length+"項目":"未取得")+"／連対率 "+(completeMetrics?"6/6艇・"+found.period+" 保存済み":"未取得 "+lastMetricsCount+"/6艇・期間 "+found.period);
         badge.style.background = "#166534";
       })
       .catch(error => { badge.textContent = "KRESTIVA AI：送信失敗 "+error.message+"（30秒後に再試行）"; badge.style.background="#7f1d1d"; })
