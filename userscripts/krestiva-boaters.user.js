@@ -1,9 +1,9 @@
 // ==UserScript==
 // @name         KRESTIVA AI - BOATERS Auto Sync
 // @namespace    https://krestiva-ai-staging.onrender.com/
-// @updateURL  https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/staging/krestiva-integrated-ui/userscripts/krestiva-boaters.user.js?v=11028
+// @updateURL  https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/staging/krestiva-integrated-ui/userscripts/krestiva-boaters.user.js?v=11029
 // @downloadURL https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/staging/krestiva-integrated-ui/userscripts/krestiva-boaters.user.js?v=11028
-// @version      1.10.28
+// @version      1.10.29
 // @description  BOATERSのオッズ・AI展開・連対率・確定着順をKRESTIVA AIへ送信（1本統合版）
 // @match        https://boaters-boatrace.com/race/*
 // @match        https://www.boaters-boatrace.com/race/*
@@ -315,137 +315,90 @@
   badge.textContent = "KRESTIVA AI：AI展開・連対率を確認中…";
   (document.body || document.documentElement).appendChild(badge);
   function readBoatersMetrics(){
-          var output=[],period="不明";
-          var periodButtons=Array.prototype.slice.call(document.querySelectorAll("button,[role='tab']"));
-          var activePeriod=periodButtons.find(function(el){
-            return el.getAttribute("aria-pressed")==="true"||
-              el.getAttribute("aria-selected")==="true"||
-              /(^|\s)(active|selected)(\s|$)/i.test(String(el.className||""));
-          });
-          if(activePeriod)period=(activePeriod.innerText||activePeriod.textContent||"").trim().replace(/\s+/g," ").slice(0,30);
-          function norm(value){return String(value||"").replace(/[\s　]/g,"").replace(/[％]/g,"%").replace(/[Ａ-Ｚａ-ｚ０-９]/g,function(ch){return String.fromCharCode(ch.charCodeAt(0)-0xFEE0);});}
-          function metricKey(label){
-            var x=norm(label);
-            if(/AI.*3連対率|AI3連対率/.test(x))return "ai_top3";
-            if(/^(?:全国|当地|モーター|ボート)?3連対率/.test(x)||/^3連率/.test(x))return "top3";
-            if(/^(?:全国|当地)?(?:2連対率|連対率)/.test(x))return "top2";
-            if(/^(?:全国|当地)?1着率/.test(x))return "first";
-            if(/^(?:全国|当地)?2着率/.test(x))return "second";
-            if(/^(?:全国|当地)?3着率/.test(x))return "third";
-            return null;
-          }
-          // BOATERSの「AI3連対率・枠別勝率」は通常のHTML tableとして表示される。
-          // まずtableの直下セルを使って列見出しと6艇の値を対応付ける。
-          // ネストしたセルを重複カウントしないため、:scope > th/td を優先する。
-          function directCells(row){
-            var direct=Array.prototype.slice.call(row.children||[]).filter(function(el){
-              return /^(TH|TD)$/.test(el.tagName||"");
-            });
-            return direct.length?direct:Array.prototype.slice.call(row.querySelectorAll("th,td"));
-          }
-          function readPercent(cell){
-            var raw=norm(cell&&((cell.innerText||cell.textContent)||"")).replace(/,/g,"");
-            var match=raw.match(/(\\d+(?:\\.\\d+)?)\\s*%?/);
-            if(!match)return null;
-            var value=Number(match[1]);
-            return Number.isFinite(value)&&value>=0&&value<=100?value:null;
-          }
-          Array.prototype.slice.call(document.querySelectorAll("table")).forEach(function(table){
-            var rows=Array.prototype.slice.call(table.querySelectorAll("tr"));
-            var header=-1,columns={};
-            rows.forEach(function(row,index){
-              var cells=directCells(row),found={};
-              cells.forEach(function(cell,col){
-                var key=metricKey(cell.innerText||cell.textContent||"");
-                if(key)found[key]=col;
-              });
-              if(Object.keys(found).length>=2){header=index;columns=found;}
-            });
-            if(header<0)return;
-            rows.slice(header+1).forEach(function(row){
-              var cells=directCells(row);if(cells.length<3)return;
-              var boat=null;
-              for(var i=0;i<Math.min(3,cells.length);i++){
-                var match=norm(cells[i].innerText||cells[i].textContent||"").match(/^([1-6])(?:号艇)?$/);
-                if(match){boat=Number(match[1]);break;}
-              }
-              if(!boat)return;
-              var item={boat:boat};
-              Object.keys(columns).forEach(function(key){
-                var value=readPercent(cells[columns[key]]);
-                if(value!==null)item[key]=value;
-              });
-              if(Object.keys(item).length>1)output.push(item);
-            });
-          });
-          // tableで値を取れなかった場合はdiv/grid/ARIA形式を調べる。
-          var rowSelector="tr,[role='row'],[class*='row'],[class*='Row'],[class*='grid-row'],[class*='GridRow']";
-          var cellSelector="th,td,[role='columnheader'],[role='cell'],[role='gridcell'],[class*='cell'],[class*='Cell']";
-          var rowNodes=Array.prototype.slice.call(document.querySelectorAll(rowSelector));
-          var seenRows=new Set();
-          rowNodes=rowNodes.filter(function(row){
-            if(seenRows.has(row))return false;seenRows.add(row);
-            return row.querySelectorAll(cellSelector).length>=2;
-          });
-          // ヘッダー行の列位置を見つけ、同じ行構造の艇データを読む。
-          var headerIndex=-1,keys={};
-          rowNodes.forEach(function(row,index){
-            var cells=Array.prototype.slice.call(row.querySelectorAll(cellSelector));
-            var found={};
-            cells.forEach(function(cell,col){var key=metricKey(cell.textContent||cell.innerText||"");if(key)found[key]=col;});
-            if(Object.keys(found).length>=1){headerIndex=index;keys=found;}
-          });
-          if(headerIndex>=0){
-            rowNodes.slice(headerIndex+1).forEach(function(row){
-              var cells=Array.prototype.slice.call(row.querySelectorAll(cellSelector));
-              if(cells.length<2)return;
-              var boatMatch=null;
-              for(var bi=0;bi<Math.min(4,cells.length);bi++){
-                boatMatch=norm(cells[bi].innerText||cells[bi].textContent||"").match(/^([1-6])(?:号艇)?$/);
-                if(boatMatch)break;
-              }
-              if(!boatMatch)return;
-              var item={boat:Number(boatMatch[1])};
-              Object.keys(keys).forEach(function(key){
-                var cell=cells[keys[key]];if(!cell)return;
-                var raw=norm(cell.textContent||cell.innerText||"").replace(/,/g,"");
-                var match=raw.match(/(\d+(?:\.\d+)?)%?/);
-                if(match){var value=Number(match[1]);if(Number.isFinite(value)&&value>=0&&value<=100)item[key]=value;}
-              });
-              if(Object.keys(item).length>1)output.push(item);
-            });
-          }
-          // 行要素が使われていない画面向けの予備処理。
-          // 各艇の表示ブロック内にあるパーセント値を列順で対応付ける。
-          if(!output.length){
-            var all=Array.prototype.slice.call(document.querySelectorAll("div,li,section,article"));
-            var candidates=all.filter(function(el){
-              var text=norm(el.innerText||el.textContent||"");
-              return /^([1-6])(?:号艇)?/.test(text)&&/%/.test(text)&&text.length<1200&&el.children.length>=2;
-            }).sort(function(a,b){return (a.innerText||"").length-(b.innerText||"").length;});
-            var byBoat={};
-            candidates.forEach(function(el){
-              var text=String(el.innerText||el.textContent||"");
-              var head=norm(text).match(/^([1-6])(?:号艇)?/);if(!head)return;
-              var vals=(text.match(/\d+(?:\.\d+)?\s*%/g)||[]).map(function(v){return Number(v.replace(/[^0-9.]/g,""));}).filter(function(v){return Number.isFinite(v)&&v>=0&&v<=100;});
-              if(vals.length<2)return;
-              var item={boat:Number(head[1])};
-              // BOATERSの表列順：AI3連対率、3連対率、1着率、2着率、3着率
-              ["ai_top3","top3","first","second","third"].forEach(function(key,index){if(vals[index]!==undefined)item[key]=vals[index];});
-              if(!byBoat[item.boat]||Object.keys(item).length>Object.keys(byBoat[item.boat]).length)byBoat[item.boat]=item;
-            });
-            output=Object.keys(byBoat).map(function(k){return byBoat[k];});
-          }
-          var byBoat={};
-          output.forEach(function(item){
-            if(!byBoat[item.boat])byBoat[item.boat]=item;
-            else Object.keys(item).forEach(function(key){if(key!=="boat")byBoat[item.boat][key]=item[key];});
-          });
-          var boats=[1,2,3,4,5,6].filter(function(boat){return !!byBoat[boat];}).map(function(boat){return byBoat[boat];});
-          var fieldCounts={ai_top3:0,top2:0,top3:0,first:0,second:0,third:0};
-          boats.forEach(function(item){Object.keys(fieldCounts).forEach(function(key){if(item[key]!==undefined)fieldCounts[key]++;});});
-          return {period:period,boats:boats,field_counts:fieldCounts};
+    var period="不明";
+    function norm(value){return String(value||"").replace(/[\\s　]/g,"").replace(/[％]/g,"%").replace(/[Ａ-Ｚａ-ｚ０-９]/g,function(ch){return String.fromCharCode(ch.charCodeAt(0)-0xFEE0);});}
+    function metricKey(label){
+      var x=norm(label);
+      if(/AI.*3連対率|AI3連対率/.test(x))return "ai_top3";
+      if(/^(?:全国|当地|モーター|ボート)?3連対率/.test(x)||/^3連率/.test(x))return "top3";
+      if(/^(?:全国|当地)?1着率/.test(x))return "first";
+      if(/^(?:全国|当地)?2着率/.test(x))return "second";
+      if(/^(?:全国|当地)?3着率/.test(x))return "third";
+      return null;
+    }
+    function visible(el){
+      if(!el||!el.getClientRects||!el.getClientRects().length)return false;
+      var cs=window.getComputedStyle?window.getComputedStyle(el):null;
+      if(cs&&(cs.display==="none"||cs.visibility==="hidden"||Number(cs.opacity)===0))return false;
+      var r=el.getBoundingClientRect();
+      return r.width>0&&r.height>0;
+    }
+    var periodButtons=Array.prototype.slice.call(document.querySelectorAll("button,[role='tab']"));
+    var activePeriod=periodButtons.find(function(el){
+      if(!visible(el))return false;
+      var label=(el.innerText||el.textContent||"").replace(/\\s+/g," ").trim();
+      return /^(直近10走|直近6ヶ月|当地|今期|SG\\/G1~?3|SG\\/G1～3)$/.test(label)&&(
+        el.getAttribute("aria-pressed")==="true"||
+        el.getAttribute("aria-selected")==="true"||
+        /(^|\\s)(active|selected)(\\s|$)/i.test(String(el.className||""))||
+        /background[^;]*rgb\\(\\s*30,\\s*30,\\s*30/i.test(el.getAttribute("style")||"")
+      );
+    });
+    if(activePeriod)period=(activePeriod.innerText||activePeriod.textContent||"").trim().replace(/\\s+/g," ").slice(0,30);
+
+    function cellsOf(row){
+      var direct=Array.prototype.slice.call(row.children||[]).filter(function(el){return /^(TH|TD)$/.test(el.tagName||"");});
+      return direct.length?direct:Array.prototype.slice.call(row.querySelectorAll("th,td"));
+    }
+    function readPercent(cell){
+      var raw=norm(cell&&((cell.innerText||cell.textContent)||"")).replace(/,/g,"");
+      var match=raw.match(/(\\d+(?:\\.\\d+)?)\\s*%/);
+      if(!match)return null;
+      var value=Number(match[1]);
+      return Number.isFinite(value)&&value>=0&&value<=100?value:null;
+    }
+    var candidates=[];
+    Array.prototype.slice.call(document.querySelectorAll("table")).forEach(function(table){
+      if(!visible(table))return;
+      var rows=Array.prototype.slice.call(table.querySelectorAll("tr"));
+      var header=-1,columns={},headerScore=0;
+      rows.forEach(function(row,index){
+        if(!visible(row))return;
+        var found={},cells=cellsOf(row);
+        cells.forEach(function(cell,col){var key=metricKey(cell.innerText||cell.textContent||"");if(key)found[key]=col;});
+        var score=Object.keys(found).length;
+        if(score>headerScore){header=index;columns=found;headerScore=score;}
+      });
+      if(header<0||headerScore<4)return;
+      var byBoat={};
+      rows.slice(header+1).forEach(function(row){
+        if(!visible(row))return;
+        var cells=cellsOf(row),boat=null;
+        for(var i=0;i<Math.min(3,cells.length);i++){
+          var match=norm(cells[i].innerText||cells[i].textContent||"").match(/^([1-6])(?:号艇)?$/);
+          if(match){boat=Number(match[1]);break;}
         }
+        if(!boat)return;
+        var item={boat:boat};
+        Object.keys(columns).forEach(function(key){
+          var value=readPercent(cells[columns[key]]);
+          if(value!==null)item[key]=value;
+        });
+        if(Object.keys(item).length>1)byBoat[boat]=item;
+      });
+      var boats=Object.keys(byBoat).map(function(k){return byBoat[k];});
+      if(boats.length>=4){
+        var rect=table.getBoundingClientRect();
+        candidates.push({boats:boats,score:headerScore*100+boats.length*10+Math.min(9,Math.round(rect.width/100))});
+      }
+    });
+    if(!candidates.length)return {period:period,boats:[],field_counts:{ai_top3:0,top3:0,first:0,second:0,third:0}};
+    candidates.sort(function(a,b){return b.score-a.score;});
+    var boats=candidates[0].boats.sort(function(a,b){return a.boat-b.boat;});
+    var fieldCounts={ai_top3:0,top3:0,first:0,second:0,third:0};
+    boats.forEach(function(item){Object.keys(fieldCounts).forEach(function(key){if(item[key]!==undefined)fieldCounts[key]++;});});
+    return {period:period,boats:boats,field_counts:fieldCounts};
+  }
 
   let busy = false, lastSignature = "", cachedMetrics = null, metricsSent = false;
   function readAndSend() {
