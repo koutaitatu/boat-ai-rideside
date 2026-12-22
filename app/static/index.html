@@ -8838,6 +8838,35 @@ body.kr-mode-beginner #krFourModelView[hidden],
 body.kr-mode-beginner #krFourModelConsensus[hidden],
 body.kr-mode-beginner #aiQuickNav[hidden]{display:none!important}
 </style>
+
+<style id="krestiva-beginner-mode-visibility-v3">
+/* iOS Safari-safe visibility rules driven by the selected mode button */
+body:has(.kr-display [data-kr-mode="beginner"].active) #krBeginnerAiGuide[hidden],
+body.kr-mode-beginner #krBeginnerAiGuide[hidden]{display:none!important}
+body:has(.kr-display [data-kr-mode="beginner"].active) #krBeginnerAiGuide:not([hidden]),
+body.kr-mode-beginner #krBeginnerAiGuide:not([hidden]){display:block!important}
+body:has(.kr-display [data-kr-mode="beginner"].active) #aiHeadSelectionPanel,
+body:has(.kr-display [data-kr-mode="beginner"].active) #boatersAiMetricsPanel,
+body.kr-mode-beginner #aiHeadSelectionPanel,
+body.kr-mode-beginner #boatersAiMetricsPanel{display:none!important}
+</style>
+<script id="krestiva-beginner-mode-visibility-v3-runtime">
+(function(){
+ function syncBeginnerAi(){
+  const active=document.querySelector('.kr-display [data-kr-mode="beginner"].active');
+  const guide=document.getElementById('krBeginnerAiGuide');
+  const head=document.getElementById('aiHeadSelectionPanel');
+  const boaters=document.getElementById('boatersAiMetricsPanel');
+  if(!active)return;
+  if(guide)guide.hidden=false;
+  if(head)head.hidden=true;
+  if(boaters)boaters.hidden=true;
+ }
+ document.addEventListener('DOMContentLoaded',syncBeginnerAi);
+ document.querySelectorAll('.kr-display [data-kr-mode]').forEach(b=>b.addEventListener('click',()=>setTimeout(syncBeginnerAi,0)));
+ if(document.readyState!=='loading')syncBeginnerAi();
+})();
+</script>
 </html>
 
 <style id="krestiva-home-upcoming-contrast-v2">
