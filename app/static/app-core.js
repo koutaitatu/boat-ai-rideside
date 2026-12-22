@@ -8131,6 +8131,17 @@ ensureKrestivaPushPanel();
 const initKrestivaAppAfterLoad=()=>{
  // app-core.js may be injected after window.load on iOS; initialize immediately then.
  updateKrestivaPushUi();
+ // The home panel is the initial screen; tab-switch handlers do not run on first paint.
+ // Start its dashboard request explicitly after app-core is ready (including late iOS Safari loads).
+ const homePanel=document.querySelector('[data-panel="home"]');
+ if(homePanel&&!homePanel.hidden&&typeof loadHomeDashboard==='function'){
+  loadHomeDashboard().catch(error=>{
+   const dateNode=document.getElementById('dashboardDate');
+   const statusNode=document.getElementById('dashboardStatus');
+   if(dateNode)dateNode.textContent='状況データの取得に失敗しました';
+   if(statusNode)statusNode.textContent='ダッシュボードの初期読み込みに失敗しました：'+(error?.message||String(error));
+  });
+ }
  refreshAutoPredictionStatus();
  if(window.__krestivaStatusTimerStarted)return;
  window.__krestivaStatusTimerStarted=true;
