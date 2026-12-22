@@ -2165,8 +2165,13 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     "ordered_starts": int(ordered), "source": "official_k_file"
                 }
             return result
-        except (sqlite3.Error, TypeError, ValueError):
-            logger.exception("OFFICIAL_K_COURSE_METRICS_FAILED racer=%s", racer_number)
+        except (sqlite3.Error, TypeError, ValueError) as exc:
+            # Keep the failure actionable in Render logs. The exception text is
+            # truncated and contains no connection string or query parameters.
+            logger.exception(
+                "OFFICIAL_K_COURSE_METRICS_FAILED racer=%s error_type=%s error=%s",
+                racer_number, type(exc).__name__, str(exc)[:300],
+            )
             return {}
     def _load_official_k_history_rows(self, racer_number: int):
         if not self._db_available:
