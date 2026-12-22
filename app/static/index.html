@@ -7436,7 +7436,7 @@ body:has(.main-tab[data-tab="race"].active) .main-tabs{position:sticky!important
    if(legacyVenue>=1&&legacyVenue<=24)venue=legacyVenue;
    if(legacyRace>=1&&legacyRace<=12)race=legacyRace;
    const legacyDate=String($("raceDate")?.value||"").replaceAll("-","").replaceAll("/","");
-   if(/^\\d{8}$/.test(legacyDate))day=legacyDate;
+   if(/^\d{8}$/.test(legacyDate))day=legacyDate;
    if(mode!=="odds")await loadSelected();
    return result;
   };
@@ -7494,7 +7494,7 @@ body:has(.main-tab[data-tab="race"].active) .main-tabs{position:sticky!important
   const selectedDate=String($("raceDate")?.value||$("krRaceDateMirror")?.value||"").replaceAll("-","").replaceAll("/","");
   if(selectedVenue>=1&&selectedVenue<=24)venue=selectedVenue;
   if(selectedRace>=1&&selectedRace<=12)race=selectedRace;
-  if(/^\\d{8}$/.test(selectedDate))day=selectedDate;
+  if(/^\d{8}$/.test(selectedDate))day=selectedDate;
   const token=++requestToken;
   if(!venue||!race||!day){set("krxHomeStatus","レース情報を確定できないため取得を待機中です。");return;}
   // Refresh the independently saved new-AI record immediately on race selection.
@@ -11462,7 +11462,7 @@ body.kr-mode-detail #krDetailBoatAnalysis{display:block}
     let rawDate='';
     for(const candidate of dateCandidates){
       const normalized=String(candidate||'').replace(/[^0-9]/g,'');
-      if(/^\\d{8}$/.test(normalized)){rawDate=normalized;break;}
+      if(/^\d{8}$/.test(normalized)){rawDate=normalized;break;}
     }
     if(!venue||!race){showError('選択情報が不足しています','場またはレース番号を取得できません。場・レースを選び直してください。');return;}
     if(!rawDate){
@@ -11470,7 +11470,7 @@ body.kr-mode-detail #krDetailBoatAnalysis{display:block}
       const now=new Date();
       rawDate=String(now.getFullYear())+String(now.getMonth()+1).padStart(2,'0')+String(now.getDate()).padStart(2,'0');
     }
-    if(!/^\\d{8}$/.test(rawDate)){showError('開催日を取得できません','選択中レースの日付が空、またはYYYYMMDD形式ではありません。日付を選び直してください。');return;}
+    if(!/^\d{8}$/.test(rawDate)){showError('開催日を取得できません','選択中レースの日付が空、またはYYYYMMDD形式ではありません。日付を選び直してください。');return;}
     if(count)count.textContent=venue+'場 '+race+'R 出走表を取得中…';
     const response=await fetch('/api/live/'+venue+'/'+race+'?date='+rawDate+'&refresh=true',{cache:'no-store',headers:{Accept:'application/json'}});
     if(!response.ok){let body='';try{body=(await response.text()).slice(0,500);}catch(_){}throw new Error('サーバー応答 HTTP '+response.status+(body?'：'+body:''));}
