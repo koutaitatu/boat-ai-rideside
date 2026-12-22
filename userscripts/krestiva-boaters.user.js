@@ -1,9 +1,9 @@
 // ==UserScript==
 // @name         KRESTIVA AI - BOATERS Auto Sync
 // @namespace    https://krestiva-ai-staging.onrender.com/
-// @updateURL  https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/staging/krestiva-integrated-ui/userscripts/krestiva-boaters.user.js?v=11033
+// @updateURL  https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/staging/krestiva-integrated-ui/userscripts/krestiva-boaters.user.js?v=11034
 // @downloadURL https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/staging/krestiva-integrated-ui/userscripts/krestiva-boaters.user.js?v=11031
-// @version      1.10.33
+// @version      1.10.34
 // @description  BOATERSのオッズ・AI展開・連対率・確定着順をKRESTIVA AIへ送信（1本統合版）
 // @match        https://boaters-boatrace.com/race/*
 // @match        https://www.boaters-boatrace.com/race/*
@@ -336,21 +336,21 @@
     var periodLabels=["直近10走","直近6ヶ月","当地","今期","SG/G1~3","SG/G1～3"];
     var periodNodes=Array.prototype.slice.call(document.querySelectorAll("body *")).filter(function(el){
       if(!visible(el))return false;
-      var label=(el.innerText||el.textContent||"").replace(/\\s+/g," ").trim();
+      var label=(el.innerText||el.textContent||"").replace(/\s+/g," ").trim();
       if(periodLabels.indexOf(label)<0)return false;
-      return !Array.prototype.slice.call(el.children||[]).some(function(ch){return visible(ch)&&(ch.innerText||ch.textContent||"").replace(/\\s+/g," ").trim()===label;});
+      return !Array.prototype.slice.call(el.children||[]).some(function(ch){return visible(ch)&&(ch.innerText||ch.textContent||"").replace(/\s+/g," ").trim()===label;});
     });
     function hasDarkSelectedAncestor(el){
       var node=el;
       for(var i=0;node&&i<4;i++,node=node.parentElement){
         var bg=window.getComputedStyle?window.getComputedStyle(node).backgroundColor:"";
-        var m=String(bg).match(/rgba?\\((\\d+),\\s*(\\d+),\\s*(\\d+)/);
+        var m=String(bg).match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/);
         if(m&&Number(m[1])<80&&Number(m[2])<80&&Number(m[3])<80)return true;
       }
       return false;
     }
     var selectedPeriod=periodNodes.find(hasDarkSelectedAncestor)||periodNodes[0];
-    if(selectedPeriod)period=(selectedPeriod.innerText||selectedPeriod.textContent||"").trim().replace(/\\s+/g," ").slice(0,30);
+    if(selectedPeriod)period=(selectedPeriod.innerText||selectedPeriod.textContent||"").trim().replace(/\s+/g," ").slice(0,30);
 
     function cellsOf(row){
       var direct=Array.prototype.slice.call(row.children||[]).filter(function(el){return /^(TH|TD)$/.test(el.tagName||"")||/^(cell|columnheader)$/.test(el.getAttribute("role")||"");});
@@ -420,7 +420,7 @@
         for(var ancestor=headerNodes[0].el.parentElement;ancestor&&!root;ancestor=ancestor.parentElement){
           if(!headerNodes.every(function(h){return ancestor.contains(h.el);})||!/AI3連対率/.test(ancestor.innerText||""))continue;
           var descendants=Array.prototype.slice.call(ancestor.querySelectorAll("*"));
-          var pctCount=descendants.filter(function(el){return exactVisibleText(el,/^\\d+(?:\\.\\d+)?%$/);}).length;
+          var pctCount=descendants.filter(function(el){return exactVisibleText(el,/^\d+(?:\.\d+)?%$/);}).length;
           var boatCount=descendants.filter(function(el){return exactVisibleText(el,/^[1-6]$/);}).length;
           // The header row alone is not the table: require the same container
           // to include the six boat labels and a substantial set of rate cells.
@@ -433,7 +433,7 @@
         var maxHeaderY=Math.max.apply(null,headers.map(function(h){return h.y;}));
         var scoped=Array.prototype.slice.call(root.querySelectorAll("*"));
         var boatNodes=scoped.filter(function(el){return exactVisibleText(el,/^[1-6]$/);}).map(function(el){var r=el.getBoundingClientRect();return {boat:Number(norm(el.innerText||el.textContent)),x:r.left+r.width/2,y:r.top+r.height/2};}).filter(function(x){return x.x<minHeaderX&&x.y>maxHeaderY&&x.y<maxHeaderY+900;});
-        var pctNodes=scoped.filter(function(el){return exactVisibleText(el,/^\\d+(?:\\.\\d+)?%$/);}).map(function(el){var r=el.getBoundingClientRect();return {value:Number(norm(el.innerText||el.textContent).replace("%","")),x:r.left+r.width/2,y:r.top+r.height/2};}).filter(function(x){return x.y>maxHeaderY&&x.y<maxHeaderY+1000;});
+        var pctNodes=scoped.filter(function(el){return exactVisibleText(el,/^\d+(?:\.\d+)?%$/);}).map(function(el){var r=el.getBoundingClientRect();return {value:Number(norm(el.innerText||el.textContent).replace("%","")),x:r.left+r.width/2,y:r.top+r.height/2};}).filter(function(x){return x.y>maxHeaderY&&x.y<maxHeaderY+1000;});
         var byRow={};
         boatNodes.forEach(function(b){
           var key=String(b.boat);
