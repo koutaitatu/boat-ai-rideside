@@ -5330,7 +5330,7 @@ body.analysis-shot-focus section[data-panel=analysis] #aiDuelPerformance,body.an
  <p class="kr-detail-intro">選択中レースの出走表から取得できた数値だけを表示します。未取得項目は推測せず「未取得」と表示します。</p>
  <div id="krDetailBoatGrid"><div class="kr-detail-empty">出走表データを取得すると、6艇の詳細を表示します。</div></div>
  <div id="krDetailBoatInsights" aria-live="polite"><div class="kr-detail-empty">6艇データ取得後、艇ごとの強み・弱みを比較表示します。</div></div>
- <p class="kr-detail-source">データ元：選択中レースの出走表API ／ AI独立スコアとは別表示</p>
+ <p class="kr-detail-source">出走表APIデータ（AI独立スコアとは別表示）</p>
 </section>
 
 <div id="krestivaDeadlineDock" aria-label="締切カウントダウン">
@@ -11430,6 +11430,8 @@ body.kr-mode-detail #krDetailBoatAnalysis{display:block}
 #krDetailBoatInsights .kr-insight-line strong{display:inline;font-size:9px}
 #krDetailBoatInsights .kr-insight-tag{margin:1px 2px 1px 0;padding:2px 4px;font-size:8px;line-height:1.2}
 #krDetailBoatInsights .kr-insight-note{font-size:9px;line-height:1.3}
+#krDetailBoatInsights .kr-insight-note{margin-top:3px!important}
+#krDetailBoatAnalysis .kr-detail-source{margin:5px 0 0!important;font-size:10px!important;line-height:1.3!important}
 @media(max-width:390px){#krDetailBoatInsights{grid-template-columns:repeat(2,minmax(0,1fr))}#krDetailBoatInsights .kr-insight-card{padding:6px}}
 
 #krDetailBoatAnalysis .kr-detail-boat{min-width:0;padding:10px;border:1px solid #365775;border-radius:12px;background:#142f49}
@@ -11516,7 +11518,7 @@ body.kr-mode-detail #krDetailBoatAnalysis{display:block}
       const noResult=comparableCount?'突出項目なし':'比較データ不足';
       const tags=(arr,low)=>arr.length?arr.map(x=>'<span class="kr-insight-tag'+(low?' low':'')+'">'+esc(x)+'</span>').join(''):'<span>'+noResult+'</span>';
       return '<article class="kr-insight-card"><div class="kr-insight-head"><span class="kr-insight-lane">'+lane+'</span>'+esc(b.racer||b.racer_name||'選手名未取得')+'</div><div class="kr-insight-line"><strong>強み（艇内1位）</strong><br>'+tags(best,false)+'</div><div class="kr-insight-line"><strong>弱み（艇内最下位）</strong><br>'+tags(weak,true)+'</div></article>';
-     }).join('')+'<p class="kr-insight-note">※取得できた数値だけで6艇内の順位を表示しています。総合点・着順予測・AIスコアではありません。同率順位は先頭艇のみ表示される場合があります。</p>';
+     }).join('')+'<p class="kr-insight-note">※6艇内の項目別順位のみ。AIスコア・着順予測ではありません。</p>';
     }
    };
    try{
