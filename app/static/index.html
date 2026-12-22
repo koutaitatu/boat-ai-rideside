@@ -11393,7 +11393,23 @@ body.kr-mode-detail #krDetailBoatAnalysis{display:block}
 #krDetailBoatAnalysis .kr-detail-intro,#krDetailBoatAnalysis .kr-detail-source{color:#b9cde0;font-size:11px;line-height:1.6}
 #krDetailBoatAnalysis .kr-detail-intro{margin:8px 0 10px}
 #krDetailBoatAnalysis .kr-detail-source{margin:10px 0 0}
-#krDetailBoatAnalysis #krDetailBoatGrid{display:grid;grid-template-columns:1fr;gap:8px}
+#krDetailBoatAnalysis #krDetailBoatGrid{display:block;min-width:0}
+#krDetailBoatAnalysis .kr-detail-table-scroll{width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch;border:1px solid #365775;border-radius:10px}
+#krDetailBoatAnalysis .kr-detail-table{width:100%;min-width:880px;border-collapse:separate;border-spacing:0;background:#102a42;font-size:11px}
+#krDetailBoatAnalysis .kr-detail-table th,#krDetailBoatAnalysis .kr-detail-table td{padding:9px 8px;border-bottom:1px solid #304e6b;text-align:center;white-space:nowrap}
+#krDetailBoatAnalysis .kr-detail-table thead th{position:sticky;top:0;background:#1a3b58;color:#bfe7ff;font-size:10px;line-height:1.25}
+#krDetailBoatAnalysis .kr-detail-table tbody th{width:38px}
+#krDetailBoatAnalysis .kr-detail-table .kr-detail-lane{display:inline-flex;align-items:center;justify-content:center;width:27px;height:27px;border-radius:7px;background:#243f5b;color:#fff;font-weight:900}
+#krDetailBoatAnalysis .kr-detail-table .kr-detail-row-lane-1 .kr-detail-lane{background:#f4f6f8;color:#172033}
+#krDetailBoatAnalysis .kr-detail-table .kr-detail-row-lane-2 .kr-detail-lane{background:#202a37;color:#fff;border:1px solid #718096}
+#krDetailBoatAnalysis .kr-detail-table .kr-detail-row-lane-3 .kr-detail-lane{background:#d94350;color:#fff}
+#krDetailBoatAnalysis .kr-detail-table .kr-detail-row-lane-4 .kr-detail-lane{background:#2469c5;color:#fff}
+#krDetailBoatAnalysis .kr-detail-table .kr-detail-row-lane-5 .kr-detail-lane{background:#e5c83b;color:#172033}
+#krDetailBoatAnalysis .kr-detail-table .kr-detail-row-lane-6 .kr-detail-lane{background:#24a68a;color:#fff}
+#krDetailBoatAnalysis .kr-detail-table .kr-detail-racer{text-align:left;font-weight:800;color:#f5f8ff;white-space:normal;min-width:105px}
+#krDetailBoatAnalysis .kr-detail-table td{color:#fff;font-variant-numeric:tabular-nums}
+#krDetailBoatAnalysis .kr-detail-table td.is-missing{color:#8298ae}
+#krDetailBoatAnalysis .kr-detail-table tbody tr:last-child th,#krDetailBoatAnalysis .kr-detail-table tbody tr:last-child td{border-bottom:0}
 #krDetailBoatAnalysis .kr-detail-boat{min-width:0;padding:10px;border:1px solid #365775;border-radius:12px;background:#142f49}
 #krDetailBoatAnalysis .kr-detail-boat-title{display:flex;align-items:center;gap:9px;margin-bottom:9px;min-width:0}
 #krDetailBoatAnalysis .kr-detail-lane{display:inline-flex;align-items:center;justify-content:center;flex:0 0 48px;height:32px;border-radius:8px;background:#243f5b;color:#fff;font-weight:950}
@@ -11410,7 +11426,7 @@ body.kr-mode-detail #krDetailBoatAnalysis{display:block}
 #krDetailBoatAnalysis .kr-detail-metric strong{display:block;margin-top:4px;color:#fff;font-size:12px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 #krDetailBoatAnalysis .kr-detail-metric strong.is-missing{color:#8298ae;font-size:10px;font-weight:650}
 #krDetailBoatAnalysis .kr-detail-empty{padding:14px;border:1px dashed #45627d;border-radius:10px;color:#c2d3e4;font-size:12px;line-height:1.6}
-@media(min-width:600px){#krDetailBoatAnalysis #krDetailBoatGrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(min-width:600px){#krDetailBoatAnalysis .kr-detail-table{min-width:100%}}
 </style>
 <script id="krestiva-detail-mode-live-load-v2">
 (function(){
@@ -11442,7 +11458,10 @@ body.kr-mode-detail #krDetailBoatAnalysis{display:block}
     const fields=[['選手勝率','racer_win_rate','rate'],['全国2連対率','national_top2_rate','rate'],['全国3連対率','national_top3_rate','rate'],['当地勝率','local_win_rate','rate'],['モーター2連対率','motor_top2_rate','rate'],['モーター勝率','motor_win_rate','rate'],['展示タイム','exhibition_time','time'],['スタート展示ST','start_timing','st'],['進入コース','course_number','course']];
     const fmt=(v,t)=>{if(v==null||v==='')return '未取得';const n=Number(v);if(!Number.isFinite(n))return '未取得';return t==='rate'?n.toFixed(1)+'%':t==='time'?n.toFixed(2):t==='st'?(n>0?'+':'')+n.toFixed(2):String(n);};
     if(count)count.textContent=rows.length+'/6艇';
-    grid.innerHTML=rows.map(b=>{const lane=Number(b.boat);const cells=fields.map(([label,key,type])=>{const v=key==='motor_top2_rate'?(b.motor_top2_rate??b.motor_win_rate):b[key];return '<div class="kr-detail-metric"><small>'+label+'</small><strong class="'+(v==null||v===''?'is-missing':'')+'">'+fmt(v,type)+'</strong></div>';}).join('');return '<article class="kr-detail-boat kr-detail-lane-'+lane+'"><div class="kr-detail-boat-title"><span class="kr-detail-lane">'+lane+'号艇</span><strong>'+esc(b.racer||b.racer_name||'選手名未取得')+'</strong></div><div class="kr-detail-metrics">'+cells+'</div></article>';}).join('');
+    const headers=['艇','選手','選手勝率','全国2連','全国3連','当地勝率','モーター2連','モーター勝率','展示','展示ST','進入'];
+    const head='<thead><tr>'+headers.map(h=>'<th>'+h+'</th>').join('')+'</tr></thead>';
+    const body=rows.map(b=>{const lane=Number(b.boat);const values=fields.map(([label,key,type])=>{const v=key==='motor_top2_rate'?(b.motor_top2_rate??b.motor_win_rate):b[key];return '<td class="'+(v==null||v===''?'is-missing':'')+'">'+fmt(v,type)+'</td>';}).join('');return '<tr class="kr-detail-row-lane-'+lane+'"><th scope="row"><span class="kr-detail-lane">'+lane+'</span></th><td class="kr-detail-racer">'+esc(b.racer||b.racer_name||'選手名未取得')+'</td>'+values+'</tr>';}).join('');
+    grid.innerHTML='<div class="kr-detail-table-scroll" role="region" aria-label="6艇詳細データ比較表。左右にスクロールできます" tabindex="0"><table class="kr-detail-table">'+head+'<tbody>'+body+'</tbody></table></div>';
    };
    try{
     // Load this panel independently: the dashboard loader can return early
