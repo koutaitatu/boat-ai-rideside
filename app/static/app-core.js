@@ -7922,6 +7922,9 @@ async function loadPredictionAudit(){
     if(button){button.disabled=false;button.textContent='指定日の検証状況を更新';}
   }
 }
+// Expose the audit actions outside this module's private scope for the delegated Safari click handler.
+window.runTodayPredictionAudit=runTodayPredictionAudit;
+window.loadPredictionAudit=loadPredictionAudit;
 document.getElementById('raceDate').value=localDateString();if(document.getElementById('auditDate')&&!document.getElementById('auditDate').value)document.getElementById('auditDate').value=localDateString();
 const startupParams=new URLSearchParams(window.location.search);
 const startupTab=startupParams.get('tab');
