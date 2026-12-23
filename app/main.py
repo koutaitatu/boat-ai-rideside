@@ -7050,9 +7050,21 @@ def scenario_evaluation_pending(date: str | None = Query(default=None, pattern=r
 
 
 @app.post("/api/scenario-evaluation/reconcile-pending")
-def scenario_evaluation_reconcile_pending():
-    target = datetime.now(ZoneInfo("Asia/Tokyo")).strftime("%Y%m%d")
-    return provider.reconcile_saved_evaluations(target, 1000)
+def scenario_evaluation_reconcile_pending(
+    date: str | None = Query(default=None, pattern=r"^\\d{8}$")
+):
+    target = date or datetime.now(ZoneInfo("Asia/Tokyo")).strftime("%Y%m%d")
+    race_result = provider.reconcile_saved_evaluations(target, 1000)
+    scenario_result = provider.reconcile_pending_scenario_races(target, 500)
+    return {
+        "enabled": bool(race_result.get("error") is None and scenario_result.get("enabled", False)),
+        "date": target,
+        "race_result": race_result,
+        "scenario_result": scenario_result,
+        "processed_races": int(scenario_result.get("processed_races") or 0),
+        "evaluated_rows": int(scenario_result.get("evaluated_rows") or 0),
+        "skipped": int(scenario_result.get("skipped") or 0),
+    }
 
 
 @app.get("/api/scenario-evaluation/history")
