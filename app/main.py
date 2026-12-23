@@ -8513,32 +8513,66 @@ _boaters_audit_repair_status = {"running": False, "last_run": None}
 _boaters_audit_repair_task = None
 
 async def _run_boaters_audit_repair(limit: int, race_date: str | None):
-    """Refresh saved predictions from the daily result feed, then BOATERS HTML as fallback."""
+    """Import published daily results and reconcile saved predictions without relying on BOATERS."""
     global _boaters_audit_repair_status, _boaters_audit_repair_task
+    target = race_date or datetime.now(_AUTO_TZ).strftime("%Y%m%d")
     started_at = datetime.now(_AUTO_TZ).isoformat(timespec="seconds")
     _boaters_audit_repair_status = {
-        "running": True, "stage": "boaters", "date": race_date,
+        "running": True, "stage": "official_results", "date": target,
         "started_at": started_at, "boaters": None, "official": None, "error": None,
     }
     try:
-        # Prefer the maintained daily result JSON feed; fall back to BOATERS HTML.
-        # Only a parsed finish order is saved, and unavailable races remain pending.
-        boaters_result = await _refresh_boaters_results_if_supported(min(limit, 200), race_date)
-        _boaters_audit_repair_status = {
-            "running": False, "stage": "finished", "date": race_date,
-            "started_at": started_at,
-            "finished_at": datetime.now(_AUTO_TZ).isoformat(timespec="seconds"),
-            "boaters": boaters_result, "official": None, "error": None,
-            "source_policy": "RESULT_FEED_THEN_BOATERS",
+        before = await asyncio.to_thread(provider.reconcile_saved_evaluations, target, min(limit, 1000))
+        _boaters_audit_repair_status.update({
+            "stage": "official_import",
+            "message": "公開済み公式結果データを取得しています。",
+            "before": before,
+        })
+        # This importer reads the date's all-venue results feed, stores only
+        # published finish orders, and evaluates matching pre-saved predictions.
+        official_result = await provider.import_finished_results(target)
+        _boaters_audit_repair_status.update({
+            "stage": "reconcile",
+            "message": "保存済み結果とAI予想を再照合しています。",
+            "official": {
+                "fetched": int(official_result.get("saved_races") or 0),
+                "reevaluated_saved_results": int(official_result.get("evaluated_predictions") or 0),
+                "diagnostics": {"pending_rows": None},
+                "import_result": official_result,
+            },
+        })
+        after = await asyncio.to_thread(provider.reconcile_saved_evaluations, target, min(limit, 1000))
+        official_summary = _boaters_audit_repair_status.get("official") or {}
+        official_summary["reconciliation_before"] = before
+        official_summary["reconciliation_after"] = after
+        official_summary["diagnostics"] = {
+            "pending_rows": max(0, int(before.get("matched") or 0) - int(after.get("evaluated") or 0)),
         }
+        _boaters_audit_repair_status.update({
+            "running": False, "stage": "finished",
+            "finished_at": datetime.now(_AUTO_TZ).isoformat(timespec="seconds"),
+            "official": official_summary,
+            "boaters": {"fetched": 0, "evaluated": 0, "diagnostics": {
+                "available": False, "reason": "official_daily_results_feed_used"
+            }},
+            "error": None,
+            "source_policy": "BOATRACE_OPENAPI_RESULTS_FEED",
+            "message": "公開済み公式結果の保存とAI予想の照合が完了しました。未公開結果は未確定のままです。",
+        })
+        logger.info(
+            "PREDICTION_AUDIT_REPAIR_FINISHED date=%s imported=%s evaluated=%s matched=%s",
+            target, official_summary["fetched"],
+            official_summary["reevaluated_saved_results"],
+            after.get("matched"),
+        )
     except Exception as exc:
-        logger.exception("BOATERS_AUDIT_REPAIR_FAILED date=%s", race_date)
-        _boaters_audit_repair_status = {
-            **_boaters_audit_repair_status, "running": False, "stage": "failed",
+        logger.exception("PREDICTION_AUDIT_REPAIR_FAILED date=%s", target)
+        _boaters_audit_repair_status.update({
+            "running": False, "stage": "failed",
             "finished_at": datetime.now(_AUTO_TZ).isoformat(timespec="seconds"),
-            "source_policy": "BOATERS_ONLY",
+            "source_policy": "BOATRACE_OPENAPI_RESULTS_FEED",
             "error": f"{type(exc).__name__}: {str(exc)[:180]}",
-        }
+        })
     finally:
         _boaters_audit_repair_task = None
 
