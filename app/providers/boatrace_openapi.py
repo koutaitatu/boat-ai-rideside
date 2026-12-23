@@ -4163,55 +4163,132 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             return {**result, "enabled": False, "error": f"{type(exc).__name__}: {str(exc)[:160]}"}
 
     def get_prediction_audit(self, limit: int = 288, race_date: str | None = None):
-        """Return saved legacy AI tickets and known results for the isolated odds audit."""
+        """Return a complete, display-ready daily audit from saved predictions and official results."""
+        empty = {
+            "available": False, "reason": "database_unavailable", "items": [],
+            "predictions_saved": 0, "saved_races": 0, "evaluated_races": 0,
+            "head_hits": 0, "head_hit_rate": None, "head_candidate_hits": 0,
+            "head_candidate_hit_rate": None, "rideside_hits": 0, "rideside_hit_rate": None,
+            "stake_tier_stats": [], "venue_stats": [], "head_stats": [],
+        }
         if not self._db_available:
-            return {"available": False, "reason": "database_unavailable", "items": []}
+            return empty
         try:
             params = []
             where = ""
+            date_params = ()
             if race_date:
                 compact = str(race_date)
-                if not re.fullmatch(r"\d{8}", compact):
-                    return {"available": False, "reason": "invalid_date", "items": []}
+                if not re.fullmatch(r"\\d{8}", compact):
+                    return {**empty, "reason": "invalid_date"}
                 dashed = f"{compact[:4]}-{compact[4:6]}-{compact[6:8]}"
                 where = "WHERE CAST(p.race_date AS TEXT) IN (?, ?)"
                 params.extend([compact, dashed])
+                date_params = (compact, dashed)
             params.append(max(1, min(int(limit), 1000)))
             with self._db_connect() as db:
                 rows = db.execute(
                     """SELECT p.race_date, p.venue_code, p.race_no,
-                              p.predicted_tickets_json, e.actual_order_json,
-                              CASE WHEN e.race_no IS NOT NULL THEN 1 ELSE 0 END AS is_evaluated
+                              p.heads_json, p.ranking_json, p.predicted_tickets_json,
+                              p.feature_evidence_json,
+                              e.actual_order_json, e.head_hit, e.head_candidate_hit, e.rideside_hit,
+                              r.result_json, r.source,
+                              CASE WHEN e.race_no IS NOT NULL THEN 1 ELSE 0 END AS is_evaluated,
+                              CASE WHEN r.race_no IS NOT NULL THEN 1 ELSE 0 END AS has_result
                        FROM race_predictions p
                        LEFT JOIN race_evaluations e
                          ON CAST(e.race_date AS TEXT)=CAST(p.race_date AS TEXT)
                         AND TRIM(CAST(e.venue_code AS TEXT))=TRIM(CAST(p.venue_code AS TEXT))
                         AND CAST(e.race_no AS INTEGER)=CAST(p.race_no AS INTEGER)
+                       LEFT JOIN race_results r
+                         ON CAST(r.race_date AS TEXT)=CAST(p.race_date AS TEXT)
+                        AND TRIM(CAST(r.venue_code AS TEXT))=TRIM(CAST(p.venue_code AS TEXT))
+                        AND CAST(r.race_no AS INTEGER)=CAST(p.race_no AS INTEGER)
                        """ + where + """
                        ORDER BY p.race_date DESC, p.venue_code, p.race_no
                        LIMIT ?""",
                     tuple(params),
                 ).fetchall()
+                if race_date:
+                    saved_races = db.execute(
+                        "SELECT COUNT(*) FROM race_results WHERE CAST(race_date AS TEXT) IN (?, ?)",
+                        date_params,
+                    ).fetchone()[0]
+                else:
+                    saved_races = db.execute("SELECT COUNT(*) FROM race_results").fetchone()[0]
+
+            def parsed_json(raw, fallback):
+                try:
+                    value = json.loads(raw or "") if isinstance(raw, (str, bytes, bytearray)) else raw
+                    return value if value is not None else fallback
+                except (TypeError, ValueError, json.JSONDecodeError):
+                    return fallback
+
             items = []
             for row in rows:
-                try:
-                    tickets = json.loads(row[3] or "[]") if isinstance(row[3], (str, bytes, bytearray)) else (row[3] or [])
-                except (TypeError, ValueError, json.JSONDecodeError):
-                    tickets = []
-                try:
-                    actual = json.loads(row[4] or "[]") if isinstance(row[4], (str, bytes, bytearray)) else (row[4] or [])
-                except (TypeError, ValueError, json.JSONDecodeError):
-                    actual = []
+                heads = parsed_json(row[3], [])
+                ranking = parsed_json(row[4], [])
+                tickets = parsed_json(row[5], [])
+                evidence = parsed_json(row[6], {})
+                actual = parsed_json(row[7], [])
+                result_data = parsed_json(row[11], {})
+                if not isinstance(heads, list): heads = []
+                if not isinstance(ranking, list): ranking = []
+                if not isinstance(tickets, list): tickets = []
+                if not isinstance(evidence, dict): evidence = {}
+                if not isinstance(actual, list): actual = []
+                if not actual and isinstance(result_data, dict):
+                    actual = self._extract_actual_order(result_data) or []
+                payout = self._extract_trifecta_payout(result_data) if isinstance(result_data, dict) else None
+                payouts = []
+                if payout:
+                    payouts.append({
+                        "combination": payout.get("combination"),
+                        "payout_per_100": payout.get("payout_per_100"),
+                    })
+                evaluated = bool(row[13])
+                has_result = bool(row[14])
                 items.append({
-                    "race_date": str(row[0]), "venue_code": str(row[1]).zfill(2),
-                    "race_no": int(row[2]), "predicted_tickets": tickets if isinstance(tickets, list) else [],
-                    "actual_order": actual if isinstance(actual, list) else [],
-                    "state": "evaluated" if bool(row[5]) else "pending",
+                    "race_date": str(row[0]),
+                    "venue_code": str(row[1]).zfill(2),
+                    "race_no": int(row[2]),
+                    "predicted_heads": heads,
+                    "predicted_ranking": ranking,
+                    "predicted_tickets": tickets,
+                    "feature_evidence": evidence,
+                    "actual_order": actual,
+                    "result_payouts_trifecta": payouts,
+                    "result_source": row[12],
+                    "head_hit": bool(row[8]) if evaluated else None,
+                    "head_candidate_hit": bool(row[9]) if evaluated else None,
+                    "rideside_hit": bool(row[10]) if evaluated else None,
+                    "state": "evaluated" if evaluated else ("result_saved_waiting" if has_result else "waiting_result"),
                 })
-            return {"available": True, "items": items, "count": len(items)}
-        except (sqlite3.Error, TypeError, ValueError) as exc:
-            logger.warning("PREDICTION_AUDIT_READ_FAILED date=%s error=%s", race_date, type(exc).__name__)
-            return {"available": False, "reason": "read_error", "items": []}
+            evaluated_items = [item for item in items if item["state"] == "evaluated"]
+            evaluated_count = len(evaluated_items)
+            head_hits = sum(item["head_hit"] is True for item in evaluated_items)
+            candidate_hits = sum(item["head_candidate_hit"] is True for item in evaluated_items)
+            rideside_hits = sum(item["rideside_hit"] is True for item in evaluated_items)
+            return {
+                "available": True,
+                "items": items,
+                "count": len(items),
+                "predictions_saved": len(items),
+                "saved_races": int(saved_races or 0),
+                "evaluated_races": evaluated_count,
+                "head_hits": head_hits,
+                "head_hit_rate": round(head_hits / evaluated_count * 100, 1) if evaluated_count else None,
+                "head_candidate_hits": candidate_hits,
+                "head_candidate_hit_rate": round(candidate_hits / evaluated_count * 100, 1) if evaluated_count else None,
+                "rideside_hits": rideside_hits,
+                "rideside_hit_rate": round(rideside_hits / evaluated_count * 100, 1) if evaluated_count else None,
+                "stake_tier_stats": [],
+                "venue_stats": [],
+                "head_stats": [],
+            }
+        except (sqlite3.Error, TypeError, ValueError, KeyError) as exc:
+            logger.exception("PREDICTION_AUDIT_READ_FAILED date=%s", race_date)
+            return {**empty, "reason": f"read_error:{type(exc).__name__}"}
 
     def get_prediction_performance(self, race_date: str | None = None):
         status = self.get_race_result_storage_status()
