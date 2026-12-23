@@ -7061,10 +7061,13 @@ async function reconcilePendingScenarioRaces(){
  const node=document.getElementById('scenarioEvalPending');
  if(node)node.insertAdjacentHTML('beforeend','<p>保存済み結果を使って再照合中…</p>');
  try{
-  const response=await fetch('/api/scenario-evaluation/reconcile-pending',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});
+  const selectedDate=document.getElementById('scenarioEvalDate')?.value||localDateString();
+  const dateKey=String(selectedDate).replace(/[\\/-]/g,'');
+  if(!/^\\d{8}$/.test(dateKey))throw new Error('検証対象日を選択してください。');
+  const response=await fetch('/api/scenario-evaluation/reconcile-pending?date='+encodeURIComponent(dateKey),{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});
   const data=await response.json();
-  if(!response.ok||data.enabled===false)throw new Error(data.error||'再照合に失敗しました');
-  if(node)node.insertAdjacentHTML('beforeend','<p><strong>再照合完了：</strong>'+Number(data.processed_races||0)+'レース／'+Number(data.evaluated_rows||0)+'展開を更新。スキップ '+Number(data.skipped||0)+'件。</p>');
+  if(!response.ok||data.enabled===false)throw new Error(data.error||data.scenario_result?.error||data.race_result?.error||'再照合に失敗しました');
+  if(node)node.insertAdjacentHTML('beforeend','<p><strong>再照合完了：</strong>'+dateKey+'｜展開 '+Number(data.processed_races||0)+'レース／'+Number(data.evaluated_rows||0)+'件を更新。スキップ '+Number(data.skipped||0)+'件。レース予想照合 '+Number(data.race_result?.evaluated||0)+'件。</p>');
   await loadScenarioEvaluation();
  }catch(error){
   if(node)node.insertAdjacentHTML('beforeend','<p>再照合エラー：'+String(error.message||error)+'</p>');
