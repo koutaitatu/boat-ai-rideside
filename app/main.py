@@ -8494,17 +8494,9 @@ async def prediction_audit(
             detail=f"検証状況を集計できませんでした：{type(exc).__name__}: {str(exc)[:180]}",
         ) from exc
 
-    # Trigger only the BOATERS result refresh; never import results from a substitute archive.
-    refresh_limit = min(limit, 50)
-    # Avoid launching overlapping result refreshes on every repeated audit poll.
-    # The summary/repair endpoint handles explicit refreshes; this endpoint
-    # performs a lightweight refresh at most once per minute.
-    global _audit_refresh_last_started
-    if perf_counter() - _audit_refresh_last_started >= 60:
-        _audit_refresh_last_started = perf_counter()
-        refresher = getattr(provider, "refresh_boaters_results", None)
-        if callable(refresher):
-            background_tasks.add_task(refresher, refresh_limit, race_date)
+    # Result imports are started only by /api/history/audit/summary.
+    # Do not launch a second BOATERS scraper from this snapshot endpoint:
+    # it races the official published-results importer and can return 403.
     status["archive_refresh"] = None
     status["auto_prediction_status"] = dict(auto_prediction_status)
     status["daily_database_counts"] = await asyncio.to_thread(
@@ -8512,9 +8504,9 @@ async def prediction_audit(
         race_date or datetime.now(_AUTO_TZ).strftime("%Y%m%d"),
     )
     status["boaters_refresh"] = {
-        "source": "BOATERS",
-        "scheduled": refresh_limit,
-        "note": "BOATERSで確定結果を確認します。未公開・取得不能・解析不能のレースは未確定のまま残します。",
+        "source": "BOATRACE_OPENAPI_RESULTS_FEED",
+        "scheduled": 0,
+        "note": "確定結果は公式公開結果フィードから取得します。未公開・欠損結果は未確定のまま残します。",
     }
     return status
 
@@ -8623,7 +8615,7 @@ async def prediction_audit_summary(
         "database_backend": getattr(provider, "_db_backend", "unknown"),
         "refresh_running": bool(_boaters_audit_repair_status.get("running")),
         "refresh_stage": _boaters_audit_repair_status.get("stage", "starting"),
-        "message": "Completed races are checked using BOATERS only. Unavailable results remain unverified.",
+        "message": "Published results are imported from the official BOATRACE results feed and reconciled with saved predictions. Unavailable results remain unverified.",
     }
 
 
