@@ -2509,11 +2509,6 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 condition = f"展示{item['exhibition_rank']}位 × ST{item['start_rank']}位 × 合成オッズ{odds_label}"
                 composite_groups.setdefault(condition, []).append(item)
                 monthly_composite_groups.setdefault((item["month"], condition), []).append(item)
-            result["composite_conditions"] = [
-                {"key": condition, "label": condition, "condition": condition, **finish_stats(stats)}
-                for condition, items in composite_groups.items()
-                for stats in [aggregate_stats(items)]
-            ] if False else []
             # Keep composite rows in the exact schema expected by the client.
             composite_rows = []
             for condition, items in composite_groups.items():
