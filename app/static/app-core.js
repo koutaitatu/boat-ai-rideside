@@ -2292,7 +2292,7 @@ async function chooseAiHeads(){
     setHeadChecks([]);
     status.textContent='AI選定を保留：6艇の成績・展示タイム・STに比較可能な実データがありません。先に「当日データを取得・最新に更新」を実行し、取得結果を確認してください。';
     if(shadowMessage)shadowMessage.textContent='判定保留：比較できる実データが不足しています。';
-    const panel=document.getElementById('scenarioStatus');
+    const panel=document.getElementById('scenarioProbabilityPanel');
     if(panel)panel.innerHTML='<strong>展開確率（AI参考推定）</strong><p class="muted">比較できる実データがないため算出していません。未取得値を補完・推測していません。</p>';
     return [];
   }
@@ -2309,7 +2309,7 @@ async function chooseAiHeads(){
     setHeadChecks(data.recommended_heads||[]);
     if(!data.recommended_heads||data.recommended_heads.length===0){
       status.textContent=data.note||'比較可能なデータが不足しているため、AI選定を保留しました。';
-      const panel=document.getElementById('scenarioStatus');
+      const panel=document.getElementById('scenarioProbabilityPanel');
       if(panel)panel.innerHTML='<strong>展開確率（AI参考推定）</strong><p class="muted">有効な比較データが不足しているため算出を保留しています。</p>';
       return [];
     }
@@ -2321,7 +2321,7 @@ async function chooseAiHeads(){
         ?'【シャドー高信頼度候補】スコア差 '+Number(shadow.gap).toFixed(3)+'。検証専用で、買い目・購入条件・資金配分には使用しません。'
         :shadow.gap==null?'判定不可：スコア差を計算できません。':'対象外：スコア差 '+Number(shadow.gap).toFixed(3)+'（基準未満）。購入条件には使用しません。';
     }
-    const scenario=data.scenario_probabilities,panel=document.getElementById('scenarioStatus');
+    const scenario=data.scenario_probabilities,panel=document.getElementById('scenarioProbabilityPanel');
     if(scenario&&panel){
       const group=(label,items)=>'<div style="margin-top:10px"><b>'+label+'</b>'+items.slice().sort((x,y)=>y.probability-x.probability).map(x=>'<p style="margin:6px 0">'+x.boat+'号艇：<b>'+x.probability+'%</b></p>').join('')+'</div>';
       panel.innerHTML='<strong>展開確率（AI参考推定）</strong><p>1号艇の逃げ：<b>'+scenario.escape+'%</b></p>'+group('差し',scenario.sashi)+group('まくり',scenario.makuri)+group('まくり差し',scenario.makuri_sashi)+'<p class="muted">'+scenario.note+'</p>';
