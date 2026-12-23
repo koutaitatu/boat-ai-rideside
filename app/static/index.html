@@ -11986,6 +11986,13 @@ body.kr-mode-detail #krDetailBoatAnalysis{display:block}
     }
     if(statusData.stage==='starting')continue;
     lastStatus=statusData;
+    const stageLabels={official_results:'保存済み結果を事前照合中',official_import:'公式結果データを取得中',reconcile:'AI予想と結果を再照合中',finished:'照合完了'};
+    const stageText=stageLabels[statusData.stage]||'照合処理を開始中';
+    if(label)label.textContent=stageText;
+    if(detail)detail.textContent='対象日：'+date+'\\n処理段階：'+stageText+'\\n公式結果の取得・照合をサーバー側で実行しています。';
+    if(status)status.textContent='対象日 '+date+'｜'+stageText+'…';
+    if(pct)pct.textContent=statusData.stage==='official_results'?'10%':statusData.stage==='official_import'?'45%':statusData.stage==='reconcile'?'85%':'—';
+    if(bar)bar.style.width=statusData.stage==='official_results'?'10%':statusData.stage==='official_import'?'45%':statusData.stage==='reconcile'?'85%':'3%';
     if(statusData.error||statusData.stage==='failed')throw new Error(statusData.error||'サーバー側の照合に失敗しました');
     if(statusData.stage==='finished'&&!statusData.running){finished=true;break;}
    }
