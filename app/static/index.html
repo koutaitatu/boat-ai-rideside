@@ -11785,5 +11785,34 @@ body.kr-audit-capture-active{padding-bottom:10px!important}
 })();
 </script>
 
+
+<style id="krestiva-scenario-isolated-capture-v1">
+/* A scenario screenshot should contain only 03-01, not the following 03-02 section. */
+body.kr-audit-capture-active #scenarioEvalPanel{margin-bottom:12px!important}
+body.kr-audit-capture-active #scenarioEvalPanel~*{display:none!important}
+</style>
+<script id="krestiva-scenario-isolated-capture-v1">
+(function(){
+ function isolateScenarioCapture(){
+  const panel=document.getElementById('scenarioEvalPanel');
+  if(!panel||!panel.parentElement)return;
+  const active=panel.classList.contains('screenshot-mode')||panel.classList.contains('condition-capture-mode');
+  document.body.classList.toggle('kr-audit-capture-active',active);
+  if(active)requestAnimationFrame(()=>panel.scrollIntoView({behavior:'smooth',block:'start'}));
+ }
+ const priorShot=window.toggleScenarioScreenshotMode;
+ window.toggleScenarioScreenshotMode=function(){
+  if(typeof priorShot==='function')priorShot();
+  isolateScenarioCapture();
+ };
+ const priorCondition=window.toggleScenarioConditionCaptureMode;
+ window.toggleScenarioConditionCaptureMode=function(){
+  if(typeof priorCondition==='function')priorCondition();
+  isolateScenarioCapture();
+ };
+ document.addEventListener('DOMContentLoaded',isolateScenarioCapture,{once:true});
+})();
+</script>
+
 </body>
 </html>
