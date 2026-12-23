@@ -6991,17 +6991,31 @@ async function loadScenarioEvaluation(){
    if(status)status.innerHTML='<div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><strong>'+message+'</strong><b style="font-size:18px;color:#8fc7e8">'+percent+'%</b></div><div role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="'+percent+'" style="height:9px;margin-top:8px;border-radius:99px;background:rgba(150,170,195,.25);overflow:hidden"><div style="height:100%;width:'+percent+'%;background:linear-gradient(90deg,#58a6ff,#8fc7e8);border-radius:99px;transition:width .2s"></div></div><small style="display:block;margin-top:5px">'+completed+'/'+requests.length+'項目完了</small>';
   };
   paintProgress('展開別データを読み込み中…');
-  const results=await Promise.all(requests.map(async ([url,key])=>{
+  const settled=await Promise.allSettled(requests.map(async ([url,key])=>{
    const response=await fetch(url,{cache:'no-store'});
    const data=await response.json();
    if(!response.ok)throw new Error(data.detail||key+'の取得に失敗しました');
-   completed++;
-   paintProgress('展開別データを読み込み中…');
    return data;
   }));
-  const [data,hdata,pdata,cdata]=results;
+  const received={};
+  const errors={};
+  settled.forEach((item,index)=>{
+   const key=requests[index][1];
+   completed++;
+   if(item.status==='fulfilled')received[key]=item.value;
+   else errors[key]=String(item.reason?.message||item.reason||'取得失敗');
+   paintProgress('展開別データを読み込み中…');
+  });
+  const data=received.summary||{enabled:false,error:errors.summary||'集計データを取得できません',scenarios:[]};
+  const hdata=received.history||{enabled:false,error:errors.history||'履歴を取得できません',races:[]};
+  const pdata=received.pending||{enabled:false,error:errors.pending||'未照合一覧を取得できません',races:[]};
+  const cdata=received.conditions||{enabled:false,error:errors.conditions||'条件分析を取得できません',conditions:[]};
 
-  if(data.enabled===false)throw new Error(data.error||'展開別成績を取得できません');
+  if(data.enabled===false){
+   if(summary)summary.innerHTML='<p>展開別成績を取得できません：'+String(data.error||'DB利用不可')+'</p>';
+   if(history)history.textContent='履歴を取得できません：'+String(hdata.error||'取得失敗');
+   if(status)status.textContent='一部または全てのデータ取得に失敗しました。各項目の表示を確認してください。';
+  }
   const pct=v=>v==null?'—':Number(v).toFixed(1)+'%';
   const cards=(data.scenarios||[]).map(v=>{const net=Number(v.simulated_payout||0)-Number(v.simulated_stake||0);return '<div class="dashboard-kpi" style="min-width:0"><small>'+v.label+'</small><strong>'+pct(v.hit_rate)+'</strong><p style="margin:5px 0 0;font-size:11px">6点的中 '+v.ticket_hits+'/'+v.races+'件 ・ 決まり手一致 '+(v.method_samples?pct(v.method_match_rate):'未取得')+'<br>参考回収率 '+pct(v.roi)+'<br>投資 '+Number(v.simulated_stake||0).toLocaleString('ja-JP')+'円 ・ 払戻 '+Number(v.simulated_payout||0).toLocaleString('ja-JP')+'円<br>収支 '+(net>0?'+':'')+net.toLocaleString('ja-JP')+'円</p></div>'}).join('');
   if(summary)summary.innerHTML=cards||'<p>まだ展開別の結果照合データがありません。</p>';
@@ -7010,7 +7024,8 @@ async function loadScenarioEvaluation(){
   if(rankingNode)rankingNode.innerHTML=ranking.length?ranking.map((v,i)=>'<div class="dashboard-kpi" style="min-width:0"><small>'+(i+1)+'位｜'+v.label+'</small><strong>'+pct(v.roi)+'</strong><p style="margin:5px 0 0;font-size:12px">'+v.races+'レース・的中率 '+pct(v.hit_rate)+'</p></div>').join(''):'<p>ランキングは10レース以上のデータが集まってから表示します。</p>';
   const races=hdata.races||[];
   if(history){
-   if(!races.length){history.textContent='保存済みの展開別予想はまだありません。締切前に予想が保存されると、ここに履歴が追加されます。';}
+   if(hdata.enabled===false){history.textContent='履歴を取得できません：'+String(hdata.error||'DB利用不可');}
+   else if(!races.length){history.textContent='保存済みの展開別予想はまだありません。締切前に予想が保存されると、ここに履歴が追加されます。';}
    else{
     const esc=v=>String(v??'—').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
     const venueNames={1:'桐生',2:'戸田',3:'江戸川',4:'平和島',5:'多摩川',6:'浜名湖',7:'蒲郡',8:'常滑',9:'津',10:'三国',11:'びわこ',12:'住之江',13:'尼崎',14:'鳴門',15:'丸亀',16:'児島',17:'宮島',18:'徳山',19:'下関',20:'若松',21:'芦屋',22:'福岡',23:'唐津',24:'大村'};
@@ -7018,20 +7033,20 @@ async function loadScenarioEvaluation(){
      r.scenarios.map(v=>'<div class="scenario-ticket-card"><div class="scenario-ticket-head"><strong>'+esc(v.label)+'｜頭 '+esc(v.head)+'号艇</strong><span class="scenario-ticket-result '+(v.ticket_hit===true?'is-hit':v.ticket_hit===false?'is-miss':'is-pending')+'">'+(v.ticket_hit===null?'結果待ち':v.ticket_hit?'的中':'不的中')+'</span></div><p><b>買い目（6点）</b><br>'+esc((v.tickets||[]).join(' / '))+'</p><p><b>実着順：</b>'+esc((v.actual_order||[]).join('-')||'未取得')+'　<b>決まり手：</b>'+esc(v.actual_decision_method||'未取得')+'</p><p><b>決まり手一致：</b>'+(v.method_match===null?'未取得':v.method_match?'一致':'不一致')+'</p></div>').join('')+'</details>').join('');
    }
   }
-  if(status)status.innerHTML='<div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><strong>展開別データの読み込み完了</strong><b style="font-size:18px;color:#8fc7e8">100%</b></div><div role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100" style="height:9px;margin-top:8px;border-radius:99px;background:rgba(150,170,195,.25);overflow:hidden"><div style="height:100%;width:100%;background:linear-gradient(90deg,#58a6ff,#8fc7e8);border-radius:99px"></div></div><small style="display:block;margin-top:5px">4/4項目完了</small><p style="margin:9px 0 0">全保存予想 '+Number(data.prediction_races??races.length)+'レース（展開記録 '+Number(data.prediction_rows||0)+'件）／結果照合 '+Number(data.evaluated_races||0)+'レース（照合記録 '+Number(data.evaluation_rows||0)+'件）。孤立した照合記録 '+Number(data.orphan_evaluation_rows||0)+'件。履歴表示は最大125レースです。回収率は各展開6点×100円の参考シミュレーションです。</p>';
+  if(status&&Object.keys(errors).length===0&&data.enabled!==false)status.innerHTML='<div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><strong>展開別データの読み込み完了</strong><b style="font-size:18px;color:#8fc7e8">100%</b></div><div role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100" style="height:9px;margin-top:8px;border-radius:99px;background:rgba(150,170,195,.25);overflow:hidden"><div style="height:100%;width:100%;background:linear-gradient(90deg,#58a6ff,#8fc7e8);border-radius:99px"></div></div><small style="display:block;margin-top:5px">4/4項目完了</small><p style="margin:9px 0 0">全保存予想 '+Number(data.prediction_races??races.length)+'レース（展開記録 '+Number(data.prediction_rows||0)+'件）／結果照合 '+Number(data.evaluated_races||0)+'レース（照合記録 '+Number(data.evaluation_rows||0)+'件）。孤立した照合記録 '+Number(data.orphan_evaluation_rows||0)+'件。履歴表示は最大125レースです。回収率は各展開6点×100円の参考シミュレーションです。</p>';
   const pendingNode=document.getElementById('scenarioEvalPending');
   if(pendingNode){
    const pending=(pdata.races||[]).filter(r=>!normalizedDate||String(r.date||'').replace(/[\/-]/g,'')===normalizedDate);
    const venueNames={1:'桐生',2:'戸田',3:'江戸川',4:'平和島',5:'多摩川',6:'浜名湖',7:'蒲郡',8:'常滑',9:'津',10:'三国',11:'びわこ',12:'住之江',13:'尼崎',14:'鳴門',15:'丸亀',16:'児島',17:'宮島',18:'徳山',19:'下関',20:'若松',21:'芦屋',22:'福岡',23:'唐津',24:'大村'};
    const scenarioNames={escape:'逃げ',sashi:'差し',makuri:'まくり',makuri_sashi:'まくり差し'};
    const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-   pendingNode.innerHTML=!pdata.enabled?'未照合一覧を取得できません：'+esc(pdata.error||'DB利用不可'):
+   pendingNode.innerHTML=(!pdata.enabled||errors.pending)?'未照合一覧を取得できません：'+esc(pdata.error||errors.pending||'DB利用不可'):
     pending.length?'<strong>未照合レース '+pending.length+'件</strong><ul style="margin:6px 0 0;padding-left:20px">'+pending.map(r=>'<li>'+esc(r.date)+'｜'+esc(venueNames[Number(r.venue)]||r.venue)+' '+esc(r.race_no)+'R：'+esc((r.pending_scenarios||[]).map(k=>scenarioNames[k]||k).join('・'))+'（'+(r.result_saved?'結果データ保存済み・再照合候補':'結果データ未保存')+'）</li>').join('')+'</ul><button type="button" class="secondary" style="margin-top:10px" onclick="reconcilePendingScenarioRaces()">保存済み結果で未照合を再照合</button>':
     '未照合レースはありません。全ての保存展開が照合済みです。';
   }
   const conditionNode=document.getElementById('scenarioConditionAnalysis');
   if(conditionNode){
-   if(!cdata.enabled){conditionNode.innerHTML='<h4>条件別・展開成績分析</h4><p>分析データを取得できません：'+String(cdata.error||'DB利用不可')+'</p>';}
+   if(!cdata.enabled||errors.conditions){conditionNode.innerHTML='<h4>条件別・展開成績分析</h4><p>分析データを取得できません：'+String(cdata.error||errors.conditions||'DB利用不可')+'</p>';}
    else{
     const escText=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
     const all=(cdata.conditions||[]).flatMap(g=>(g.scenarios||[]).map(v=>({...v,condition:g.title+'：'+g.value,groupTitle:g.title})));
