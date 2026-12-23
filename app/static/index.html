@@ -11966,13 +11966,25 @@ body.kr-mode-detail #krDetailBoatAnalysis{display:block}
    const startResponse=await fetch('/api/history/audit/summary?limit=288&race_date='+encodeURIComponent(date.replaceAll('-',''))+'&ts='+Date.now(),{cache:'no-store'});
    const startData=await startResponse.json();
    if(!startResponse.ok)throw new Error(startData.detail||'照合開始APIに失敗しました（HTTP '+startResponse.status+'）');
-   let finished=false,lastStatus=null;
+   let finished=false,lastStatus=null,lastStartRetry=Date.now();
    for(let attempt=0;attempt<360;attempt++){
     await new Promise(resolve=>setTimeout(resolve,1500));
     const statusResponse=await fetch('/api/history/audit/repair/status?race_date='+encodeURIComponent(date)+'&ts='+Date.now(),{cache:'no-store'});
     const statusData=await statusResponse.json();
     if(!statusResponse.ok)throw new Error(statusData.detail||'照合状況APIに失敗しました（HTTP '+statusResponse.status+'）');
-    if(statusData.stage==='not_started'||statusData.stage==='starting')continue;
+    if(statusData.stage==='not_started'){
+     // Another date may currently own the single server-side repair worker.
+     // Re-request this date's start periodically so it begins as soon as the
+     // active run releases the worker, instead of polling an idle state forever.
+     if(Date.now()-lastStartRetry>=10000){
+      const retryResponse=await fetch('/api/history/audit/summary?limit=288&race_date='+encodeURIComponent(date.replaceAll('-',''))+'&ts='+Date.now(),{cache:'no-store'});
+      const retryData=await retryResponse.json();
+      if(!retryResponse.ok)throw new Error(retryData.detail||'指定日の照合待ち合わせに失敗しました（HTTP '+retryResponse.status+'）');
+      lastStartRetry=Date.now();
+     }
+     continue;
+    }
+    if(statusData.stage==='starting')continue;
     lastStatus=statusData;
     if(statusData.error||statusData.stage==='failed')throw new Error(statusData.error||'サーバー側の照合に失敗しました');
     if(statusData.stage==='finished'&&!statusData.running){finished=true;break;}
