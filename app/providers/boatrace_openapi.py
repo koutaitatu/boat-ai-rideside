@@ -3378,25 +3378,36 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             with self._db_connect() as db:
                 rows=db.execute(f"""SELECT p.race_date,p.venue_code,p.race_no,
                     p.scenario_key,p.scenario_label,p.head_boat,p.score,p.tickets_json,p.saved_at,
-                    e.actual_order_json,e.actual_decision_method,e.ticket_hit,e.method_match,e.payout_per_100
-                    FROM race_scenario_predictions p LEFT JOIN race_scenario_evaluations e
+                    e.actual_order_json,e.actual_decision_method,e.ticket_hit,e.method_match,e.payout_per_100,
+                    CASE WHEN rr.race_no IS NOT NULL THEN 1 ELSE 0 END AS result_saved
+                    FROM race_scenario_predictions p
+                    LEFT JOIN race_scenario_evaluations e
                     ON e.race_date=p.race_date AND e.venue_code=p.venue_code
                     AND e.race_no=p.race_no AND e.scenario_key=p.scenario_key
+                    LEFT JOIN race_results rr
+                    ON rr.race_date=p.race_date
+                    AND CAST(rr.venue_code AS INTEGER)=CAST(p.venue_code AS INTEGER)
+                    AND CAST(rr.race_no AS INTEGER)=CAST(p.race_no AS INTEGER)
                     {where} ORDER BY p.race_date DESC,p.venue_code,p.race_no,
                     CASE p.scenario_key WHEN 'escape' THEN 1 WHEN 'sashi' THEN 2 WHEN 'makuri' THEN 3 ELSE 4 END
                     LIMIT ?""",params).fetchall()
             races={}
             for row in rows:
-                date,venue,rno,key,label,head,score,tickets,saved,actual,method,hit,match,payout=row
+                date,venue,rno,key,label,head,score,tickets,saved,actual,method,hit,match,payout,result_saved=row
                 ident=(date,venue,rno)
-                item=races.setdefault(ident,{"date":date,"venue":venue,"race_no":rno,"scenarios":[]})
+                item=races.setdefault(ident,{"date":date,"venue":venue,"race_no":rno,"scenarios":[],"pending_scenarios":[],"result_saved":bool(result_saved)})
+                parsed_actual=json.loads(actual) if actual else None
                 item["scenarios"].append({"key":key,"label":label,"head":head,"score":score,
                     "tickets":json.loads(tickets or "[]"),"saved_at":saved,
-                    "actual_order":json.loads(actual) if actual else None,
+                    "actual_order":parsed_actual,
                     "actual_decision_method":method,"ticket_hit":None if hit is None else bool(hit),
                     "method_match":None if match is None else bool(match),"payout_per_100":payout})
+                if parsed_actual is None:
+                    item["pending_scenarios"].append(str(key))
+                item["result_saved"] = item["result_saved"] or bool(result_saved)
             return {"enabled":True,"races":list(races.values())}
-        except (sqlite3.Error,TypeError,ValueError) as exc:
+        except Exception as exc:
+            logger.exception("SCENARIO_HISTORY_READ_FAILED")
             return {"enabled":False,"races":[],"error":f"{type(exc).__name__}: {str(exc)[:180]}"}
 
     def reconcile_pending_scenario_races(self, race_date=None, limit=200):
