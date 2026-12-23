@@ -11938,3 +11938,78 @@ body.kr-mode-detail #krDetailBoatAnalysis{display:block}
 
 </body>
 </html>
+<script id="krestiva-audit-active-entry-v1">
+(function(){
+ const $=id=>document.getElementById(id);
+ let busy=false;
+ const japanDate=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Tokyo',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+ function progress(p,label,detail){
+  const panel=$('auditProgressPanel'),name=$('auditProgressLabel'),pct=$('auditProgressPercent'),bar=$('auditProgressBar'),desc=$('auditProgressDetail');
+  if(panel)panel.style.display='block';
+  if(name)name.textContent=label;
+  if(pct)pct.textContent=p+'%';
+  if(bar)bar.style.width=p+'%';
+  if(desc)desc.textContent=detail||'';
+ }
+ async function start(date,button){
+  if(busy)return;
+  busy=true;
+  const status=$('predictionAuditStatus'),dateInput=$('auditDate');
+  const buttons=[$('auditTodayButton'),$('auditRefreshButton')].filter(Boolean);
+  buttons.forEach(b=>{b.disabled=true;b.dataset.auditOldText=b.textContent;b.textContent='照合中…';});
+  if(dateInput)dateInput.value=date;
+  if(status)status.textContent='照合を開始しています。対象日：'+date;
+  progress(2,'照合処理を開始中','対象日 '+date+' ／ 保存済みAI予想と公式確定結果を確認します。');
+  try{
+   const base='/api/history/audit/';
+   const startRes=await fetch(base+'summary?limit=288&race_date='+encodeURIComponent(date)+'&ts='+Date.now(),{cache:'no-store'});
+   const startData=await startRes.json();
+   if(!startRes.ok)throw new Error(startData.detail||'照合開始API '+startRes.status);
+   if(status)status.textContent='対象 '+Number(startData.total||0)+'件 ／ 照合済み '+Number(startData.evaluated||0)+'件 ／ 未照合 '+Number(startData.pending||0)+'件。公式結果の確認中…';
+   let done=false,last=null;
+   for(let n=0;n<900;n++){
+    const res=await fetch(base+'repair/status?race_date='+encodeURIComponent(date)+'&ts='+Date.now(),{cache:'no-store'});
+    const data=await res.json();
+    if(!res.ok)throw new Error(data.detail||'進捗API '+res.status);
+    last=data;
+    const stage=data.stage||'starting';
+    const names={starting:'開始中',official_results:'既存結果を照合中',official_import:'公式結果を取得中',reconcile:'保存済みAI予想を再照合中',boaters:'BOATERS結果を確認中',official_archive:'公式結果アーカイブを確認中',finished:'照合完了',failed:'エラー',not_started:'未開始'};
+    const pct=stage==='finished'?96:stage==='failed'?5:stage==='reconcile'?85:stage==='official_import'?35:stage==='official_results'?15:stage==='boaters'?Math.min(90,15+Number(data.boaters_progress_percent||0)*.75):25;
+    const detail='公式結果取得 '+Number(data.official_fetched??data.official?.fetched??0)+'件 ／ 再照合 '+Number(data.official_reevaluated??data.official?.reevaluated_saved_results??0)+'件';
+    progress(Math.round(pct),'照合中：'+(names[stage]||stage),detail);
+    if(status)status.textContent='対象日 '+date+' ／ '+(names[stage]||stage)+'\n'+detail+(data.error?'\nエラー：'+data.error:'');
+    if(data.error||stage==='failed')throw new Error(data.error||'サーバー側の照合に失敗しました');
+    if(!data.running&&stage==='finished'){done=true;break;}
+    if(!data.running&&stage==='not_started')throw new Error('サーバー側で照合が開始されていません。');
+    await new Promise(resolve=>setTimeout(resolve,2000));
+   }
+   if(!done)throw new Error('15分以内に完了しませんでした。進捗を確認して再実行してください。');
+   progress(98,'照合結果を更新中','保存済み成績を画面に反映しています。');
+   const auditRes=await fetch(base+'?limit=288&race_date='+encodeURIComponent(date)+'&ts='+Date.now(),{cache:'no-store'});
+   const audit=await auditRes.json();
+   if(!auditRes.ok)throw new Error(audit.detail||'照合結果API '+auditRes.status);
+   const modelDate=$('aiAuditDate');if(modelDate)modelDate.value=date;
+   if(typeof window.loadPredictionAudit==='function')await window.loadPredictionAudit();
+   progress(100,'照合完了','結果照合 '+Number(audit.evaluated||0)+'件 ／ 未照合 '+Number(audit.pending||0)+'件。未取得の公式結果は未照合のままです。');
+   if(status)status.textContent=date+' の照合完了：対象 '+Number(audit.total||0)+'件 ／ 結果照合 '+Number(audit.evaluated||0)+'件 ／ 未照合 '+Number(audit.pending||0)+'件。';
+  }catch(error){
+   progress(100,'照合エラー','処理を完了できませんでした。');
+   const bar=$('auditProgressBar');if(bar)bar.style.background='#dc2626';
+   if(status)status.textContent='照合エラー：'+(error&&error.message?error.message:String(error));
+  }finally{
+   buttons.forEach(b=>{b.disabled=false;b.textContent=b.dataset.auditOldText||'照合する';delete b.dataset.auditOldText;});
+   busy=false;
+  }
+ }
+ document.addEventListener('click',function(event){
+  const button=event.target instanceof Element?event.target.closest('#auditTodayButton,#auditRefreshButton'):null;
+  if(!button)return;
+  event.preventDefault();event.stopImmediatePropagation();
+  const date=button.id==='auditTodayButton'?japanDate():($('auditDate')?.value||'');
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(date)){const status=$('predictionAuditStatus');if(status)status.textContent='照合する日付を選択してください。';return;}
+  start(date,button);
+ },true);
+ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',()=>{if($('auditDate')&&!$('auditDate').value)$('auditDate').value=japanDate();},{once:true});
+ else if($('auditDate')&&!$('auditDate').value)$('auditDate').value=japanDate();
+})();
+</script>
