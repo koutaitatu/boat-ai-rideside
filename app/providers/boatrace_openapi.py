@@ -2277,8 +2277,281 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 "races": pending, "pending_races": len(pending)}
 
     def get_scenario_condition_analysis(self, race_date=None):
-        """Compatibility alias; scenario performance is the supported aggregate."""
-        return self.get_scenario_performance(race_date)
+        """Aggregate verified scenario outcomes against features saved with each forecast."""
+        self._retry_database_after_deadlock()
+        result = {
+            "enabled": bool(self._db_available), "date": race_date,
+            "evaluation_rows": 0, "races_with_evidence": 0, "condition_groups": 0,
+            "scenario_keys": [], "feature_coverage": {
+                "展示タイム": 0, "ST": 0, "選手勝率": 0, "進入コース": 0, "合成オッズ": 0,
+            },
+            "conditions": [], "scenario_overall": [], "composite_conditions": [],
+            "monthly_comparison": [], "monthly_composite_comparison": [],
+            "note": "予想保存時点の保存済み特徴量と、結果照合済みの展開記録だけを集計。欠損値は推測・補完しません。",
+        }
+        if not self._db_available:
+            result["enabled"] = False
+            result["error"] = "database_unavailable"
+            return result
+
+        def as_number(value):
+            if value is None or value == "":
+                return None
+            try:
+                number = float(value)
+                return number if math.isfinite(number) else None
+            except (TypeError, ValueError):
+                return None
+
+        def make_stats():
+            return {"races": 0, "hits": 0, "payout": 0}
+
+        def finish_stats(stats):
+            races = int(stats["races"])
+            hits = int(stats["hits"])
+            payout = int(stats["payout"])
+            stake = races * 600
+            return {
+                "races": races, "hits": hits,
+                "hit_rate": round(hits / races * 100, 1) if races else None,
+                "roi": round(payout / stake * 100, 1) if stake else None,
+                "net": payout - stake, "stake": stake, "payout": payout,
+            }
+
+        try:
+            params = []
+            where = ""
+            if race_date:
+                where = "WHERE p.race_date=?"
+                params.append(str(race_date))
+            with self._db_connect() as db:
+                rows = db.execute(f"""SELECT p.race_date,p.venue_code,p.race_no,
+                    p.feature_evidence_json,p.combined_odds,
+                    sp.scenario_key,sp.scenario_label,sp.head_boat,sp.combined_odds,
+                    e.ticket_hit,e.payout_per_100
+                    FROM race_predictions p
+                    JOIN race_scenario_predictions sp
+                      ON sp.race_date=p.race_date AND sp.venue_code=p.venue_code
+                     AND sp.race_no=p.race_no
+                    JOIN race_scenario_evaluations e
+                      ON e.race_date=sp.race_date AND e.venue_code=sp.venue_code
+                     AND e.race_no=sp.race_no AND e.scenario_key=sp.scenario_key
+                    {where}
+                    ORDER BY p.race_date,p.venue_code,p.race_no,sp.scenario_key""", params).fetchall()
+
+            if not rows:
+                return result
+
+            race_features = {}
+            evaluated = []
+            scenario_keys = set()
+            for row in rows:
+                (day, venue, race_no, evidence_raw, prediction_odds,
+                 scenario_key, scenario_label, head_boat, scenario_odds,
+                 ticket_hit, payout_per_100) = row
+                race_id = (str(day), str(venue), int(race_no))
+                if race_id not in race_features:
+                    try:
+                        evidence = json.loads(evidence_raw or "{}") if isinstance(evidence_raw, str) else (evidence_raw or {})
+                    except (TypeError, ValueError, json.JSONDecodeError):
+                        evidence = {}
+                    lanes = {}
+                    if isinstance(evidence, dict):
+                        for lane in range(1, 7):
+                            entry = evidence.get(str(lane))
+                            features = entry.get("features") if isinstance(entry, dict) else None
+                            if isinstance(features, dict):
+                                lanes[lane] = features
+                    exhibition = {
+                        lane: as_number(features.get("exhibition_time"))
+                        for lane, features in lanes.items()
+                    }
+                    exhibition_order = sorted(
+                        ((value, lane) for lane, value in exhibition.items() if value is not None),
+                        key=lambda item: (item[0], item[1])
+                    )
+                    exhibition_rank = {lane: index + 1 for index, (_, lane) in enumerate(exhibition_order)}
+                    start_values = {
+                        lane: as_number(features.get("start_timing"))
+                        for lane, features in lanes.items()
+                    }
+                    valid_start_order = sorted(
+                        ((value, lane) for lane, value in start_values.items()
+                         if value is not None and value >= 0),
+                        key=lambda item: (item[0], item[1])
+                    )
+                    start_rank = {lane: index + 1 for index, (_, lane) in enumerate(valid_start_order)}
+                    odds_snapshot = evidence.get("odds_snapshot") if isinstance(evidence, dict) else None
+                    saved_odds = as_number(scenario_odds)
+                    if saved_odds is None:
+                        saved_odds = as_number(prediction_odds)
+                    if saved_odds is None and isinstance(odds_snapshot, dict):
+                        saved_odds = as_number(odds_snapshot.get("combined_odds"))
+                    race_features[race_id] = {
+                        "lanes": lanes, "exhibition_rank": exhibition_rank,
+                        "start_rank": start_rank, "start_values": start_values,
+                        "odds": saved_odds,
+                    }
+                features = race_features[race_id]
+                lane1 = features["lanes"].get(1, {})
+                win_rate = as_number(lane1.get("racer_win_rate"))
+                course = as_number(lane1.get("course_number"))
+                evaluated.append({
+                    "race_id": race_id, "month": str(day)[:6],
+                    "scenario_key": str(scenario_key), "label": str(scenario_label or scenario_key),
+                    "hit": int(bool(ticket_hit)), "payout": int(payout_per_100 or 0),
+                    "exhibition_rank": features["exhibition_rank"].get(1),
+                    "start_rank": features["start_rank"].get(1),
+                    "win_rate": win_rate, "course": int(course) if course is not None and course.is_integer() else course,
+                    "odds": features["odds"],
+                })
+                scenario_keys.add(str(scenario_key))
+
+            # Coverage counts are race-level counts, not boat-row counts.
+            for race_id, features in race_features.items():
+                lanes = features["lanes"]
+                if len(lanes) == 6 and all(as_number(lanes.get(i, {}).get("exhibition_time")) is not None for i in range(1, 7)):
+                    result["feature_coverage"]["展示タイム"] += 1
+                if len(lanes) == 6 and all(as_number(lanes.get(i, {}).get("start_timing")) is not None for i in range(1, 7)):
+                    result["feature_coverage"]["ST"] += 1
+                if all(as_number(lanes.get(i, {}).get("racer_win_rate")) is not None for i in range(1, 7)):
+                    result["feature_coverage"]["選手勝率"] += 1
+                if len(lanes) == 6 and all(as_number(lanes.get(i, {}).get("course_number")) is not None for i in range(1, 7)):
+                    result["feature_coverage"]["進入コース"] += 1
+                if features["odds"] is not None and features["odds"] > 0:
+                    result["feature_coverage"]["合成オッズ"] += 1
+
+            result["evaluation_rows"] = len(evaluated)
+            result["races_with_evidence"] = sum(
+                1 for features in race_features.values()
+                if features["lanes"].get(1)
+            )
+            result["scenario_keys"] = sorted(scenario_keys, key=lambda key: (
+                {"escape": 1, "sashi": 2, "makuri": 3, "makuri_sashi": 4}.get(key, 99), key
+            ))
+
+            def aggregate(items):
+                stats = {}
+                for item in items:
+                    key = (item["scenario_key"], item["label"])
+                    bucket = stats.setdefault(key, make_stats())
+                    bucket["races"] += 1
+                    bucket["hits"] += item["hit"]
+                    bucket["payout"] += item["payout"]
+                return [
+                    {"key": key, "label": label, **finish_stats(value)}
+                    for (key, label), value in sorted(stats.items(), key=lambda pair: (
+                        {"escape": 1, "sashi": 2, "makuri": 3, "makuri_sashi": 4}.get(pair[0][0], 99),
+                        pair[0][0]
+                    ))
+                ]
+
+            result["scenario_overall"] = aggregate(evaluated)
+
+            def quantile_ranges(values):
+                clean = sorted(value for value in values if value is not None)
+                if len(clean) < 3:
+                    return None
+                q1 = clean[(len(clean) - 1) // 3]
+                q2 = clean[(2 * (len(clean) - 1)) // 3]
+                if q1 == q2:
+                    return None
+                return q1, q2
+
+            win_ranges = quantile_ranges([item["win_rate"] for item in evaluated])
+            odds_ranges = quantile_ranges([item["odds"] for item in evaluated])
+
+            def bucket_label(value, ranges, unit):
+                if value is None:
+                    return None
+                if ranges is None:
+                    return f"{value:.2f}{unit}"
+                low, high = ranges
+                if value <= low:
+                    return f"低群（〜{low:.2f}{unit}）"
+                if value <= high:
+                    return f"中群（{low:.2f}{unit}超〜{high:.2f}{unit}）"
+                return f"高群（{high:.2f}{unit}超）"
+
+            dimension_specs = [
+                ("展示順位（1号艇）", "exhibition_rank", lambda item: f"{item['exhibition_rank']}位" if item["exhibition_rank"] else None),
+                ("ST順位（1号艇）", "start_rank", lambda item: f"{item['start_rank']}位" if item["start_rank"] else None),
+                ("1号艇・選手勝率", "win_rate", lambda item: bucket_label(item["win_rate"], win_ranges, "%")),
+                ("1号艇・進入コース", "course", lambda item: f"{item['course']}コース" if item["course"] is not None else None),
+                ("合成オッズ", "odds", lambda item: bucket_label(item["odds"], odds_ranges, "倍")),
+            ]
+            condition_groups = {}
+            for item in evaluated:
+                for title, field, labeler in dimension_specs:
+                    value = labeler(item)
+                    if value is None:
+                        continue
+                    group = condition_groups.setdefault((title, value), [])
+                    group.append(item)
+            conditions = []
+            for (title, value), items in sorted(condition_groups.items(), key=lambda pair: (pair[0][0], pair[0][1])):
+                conditions.append({
+                    "title": title, "value": value,
+                    "scenarios": aggregate(items),
+                })
+            result["conditions"] = conditions
+            result["condition_groups"] = len(conditions)
+
+            # Composite comparison is limited to races with all three saved values.
+            composite_groups = {}
+            monthly_composite_groups = {}
+            for item in evaluated:
+                if item["exhibition_rank"] is None or item["start_rank"] is None or item["odds"] is None:
+                    continue
+                odds_label = bucket_label(item["odds"], odds_ranges, "倍")
+                if not odds_label:
+                    continue
+                condition = f"展示{item['exhibition_rank']}位 × ST{item['start_rank']}位 × 合成オッズ{odds_label}"
+                composite_groups.setdefault(condition, []).append(item)
+                monthly_composite_groups.setdefault((item["month"], condition), []).append(item)
+            result["composite_conditions"] = [
+                {"key": condition, "label": condition, "condition": condition, **finish_stats(stats)}
+                for condition, items in composite_groups.items()
+                for stats in [aggregate_stats(items)]
+            ] if False else []
+            # Keep composite rows in the exact schema expected by the client.
+            composite_rows = []
+            for condition, items in composite_groups.items():
+                stats = make_stats()
+                for item in items:
+                    stats["races"] += 1
+                    stats["hits"] += item["hit"]
+                    stats["payout"] += item["payout"]
+                composite_rows.append({"key": condition, "label": condition, "condition": condition, **finish_stats(stats)})
+            result["composite_conditions"] = composite_rows
+
+            monthly = {}
+            for item in evaluated:
+                key = (item["month"], item["scenario_key"], item["label"])
+                stats = monthly.setdefault(key, make_stats())
+                stats["races"] += 1
+                stats["hits"] += item["hit"]
+                stats["payout"] += item["payout"]
+            result["monthly_comparison"] = [
+                {"month": month, "key": key, "label": label, **finish_stats(stats)}
+                for (month, key, label), stats in sorted(monthly.items())
+            ]
+            monthly_composite = []
+            for (month, condition), items in monthly_composite_groups.items():
+                stats = make_stats()
+                for item in items:
+                    stats["races"] += 1
+                    stats["hits"] += item["hit"]
+                    stats["payout"] += item["payout"]
+                monthly_composite.append({
+                    "month": month, "key": condition, "label": condition,
+                    "condition": condition, **finish_stats(stats),
+                })
+            result["monthly_composite_comparison"] = monthly_composite
+            return result
+        except (sqlite3.Error, TypeError, ValueError, KeyError, AttributeError, json.JSONDecodeError) as exc:
+            logger.exception("SCENARIO_CONDITION_ANALYSIS_FAILED date=%s", race_date)
+            return {**result, "enabled": False, "error": f"{type(exc).__name__}: {str(exc)[:180]}"}
 
     def get_scenario_data_coverage(self):
         self._retry_database_after_deadlock()
