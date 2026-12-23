@@ -4891,7 +4891,10 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             # the day and publishes result.racers/place_number and payouts[].amount.
             url = f"https://boatraceopenapi.github.io/api/v1/{race_date[:4]}/{race_date}.json"
             try:
-                async with httpx.AsyncClient(timeout=self.timeout, follow_redirects=True) as client:
+                # Keep the selected-date audit responsive even if the public
+                # archive host stalls. A slow upstream must not leave the UI
+                # showing "照合中…" indefinitely.
+                async with httpx.AsyncClient(timeout=httpx.Timeout(12.0), follow_redirects=True) as client:
                     response = await client.get(url)
                     if response.status_code == 404:
                         payload = {"results": []}
