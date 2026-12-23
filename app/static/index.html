@@ -5576,10 +5576,10 @@ body.analysis-shot-focus section[data-panel=analysis] #aiDuelPerformance,body.an
   <div class="kr-shot-index" id="krShot06Top"><span>03-02</span> 検証メニュー｜スクショ番号</div><h2>AI予想・結果 自動検証</h2>
   <p class="muted">日付を指定すると、全国24場・最大288レース分の保存済みAI予想を対象に、公式結果アーカイブを自動取得して照合します。全期間の集計とは分けて表示します。予想が事前保存されていないレースは的中率の対象外です。</p>
   <div style="display:grid;grid-template-columns:1fr;gap:8px;margin:10px 0">
-    <button type="button" id="auditTodayButton" onclick="runTodayPredictionAudit()" style="min-height:48px;background:#245bd2;color:#fff;font-weight:800">今日の全レースを照合</button>
+    <button type="button" id="auditTodayButton" style="position:relative;z-index:20;pointer-events:auto;touch-action:manipulation;min-height:48px;background:#245bd2;color:#fff;font-weight:800">今日の全レースを照合</button>
   </div>
   <label>過去日・指定日の照合<input id="auditDate" type="date"></label>
-  <button type="button" id="auditRefreshButton">選択した日の全レースを照合</button>
+  <button type="button" id="auditRefreshButton" style="position:relative;z-index:20;pointer-events:auto;touch-action:manipulation">選択した日の全レースを照合</button>
   <p class="muted" style="font-size:12px;margin:6px 0 10px">通常は「今日の全レースを照合」を押してください。過去の結果を確認するときだけ日付を変更します。</p>
   <div id="auditProgressPanel" style="display:none;margin:14px 0;padding:16px;border:1px solid #45658c;border-radius:14px;background:#142943;color:#f1f6ff;box-shadow:0 6px 18px rgba(0,0,0,.18)" role="status" aria-live="polite">
     <div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><strong id="auditProgressLabel" style="color:#f1f6ff;font-size:16px;line-height:1.5">検証更新中</strong><strong id="auditProgressPercent" style="font-size:22px;color:#8db7ff;font-variant-numeric:tabular-nums">0%</strong></div>
@@ -11934,8 +11934,6 @@ body.kr-mode-detail #krDetailBoatAnalysis{display:block}
 })();
 </script>
 
-</body>
-</html>
 <script id="krestiva-audit-active-entry-v2">
 (function(){
  const $=id=>document.getElementById(id);
@@ -11986,3 +11984,6 @@ body.kr-mode-detail #krDetailBoatAnalysis{display:block}
  },{once:true});
 })();
 </script>
+</body>
+</html>
+
