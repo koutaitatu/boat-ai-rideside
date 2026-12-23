@@ -719,13 +719,21 @@ async def _auto_prediction_worker():
                                     independent_ranking = rank_new_ai_boats(race.boats, (snapshot or {}).get("events") or [])
                                     _attach_course_history_provenance(race, independent_ranking)
                                     if len(independent_ranking) == 6 and not new_ai_saved:
-                                        new_heads = [int(row["boat"]) for row in independent_ranking[:2]]
-                                        new_ai_saved = await asyncio.to_thread(
-                                            provider.save_model_race_prediction, date_key, str(venue_no), race_no,
-                                            "new_ai_v2", new_heads, independent_ranking, candidate_tickets(new_heads),
-                                            None, "auto_independent_new_ai_v2", preserve_existing=True
-                                        )
-                                    if not new_ai_saved:
+                                        if course_evidence_complete:
+                                            new_heads = [int(row["boat"]) for row in independent_ranking[:2]]
+                                            new_ai_saved = await asyncio.to_thread(
+                                                provider.save_model_race_prediction, date_key, str(venue_no), race_no,
+                                                "new_ai_v2", new_heads, independent_ranking, candidate_tickets(new_heads),
+                                                None, "auto_independent_new_ai_v2", preserve_existing=True
+                                            )
+                                        else:
+                                            diagnostic = _course_history_diagnostic(race)
+                                            logger.info(
+                                                "AUTO_NEW_AI_V2_WAITING_COURSE_HISTORY date=%s venue=%s race=%s details=%s",
+                                                date_key, venue_no, race_no,
+                                                json.dumps(diagnostic, ensure_ascii=False, separators=(",", ":"))
+                                            )
+                                    if not new_ai_saved and course_evidence_complete:
                                         logger.error("AUTO_MODEL_SAVE_FALSE model=new_ai_v2 date=%s venue=%s race=%s",
                                                      date_key, venue_no, race_no)
                                 except Exception:
@@ -1079,11 +1087,10 @@ async def _ensure_official_course_history(race):
         # no current-period history; that must not prevent the K-file fallback below.
         if any(value is None for value in values.values()):
             try:
-                cache = getattr(provider, "_official_racer_profile_cache", {}).get(number)
-                profile = cache.get("data") if cache else None
-                if profile is None:
-                    # get_official_racer_profile manages its own 24-hour cache.
-                    profile = await provider.get_official_racer_profile(number, course_only=True)
+                # Let the provider enforce its own 24-hour cache and call
+                # the actual supported signature. The provider fetches both official
+                # season and course pages and returns the normalized course metrics.
+                profile = await provider.get_official_racer_profile(number)
                 course = (profile.get("course") or {}).get(str(course_number)) or {}
                 profile_values = {
                     "entry_course_top3_rate": numeric(course.get("top3_rate")),
