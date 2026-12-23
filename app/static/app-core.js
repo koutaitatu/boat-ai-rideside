@@ -6992,7 +6992,7 @@ async function loadScenarioEvaluation(){
   };
   paintProgress('展開別データを読み込み中…');
   const results=await Promise.all(requests.map(async ([url,key])=>{
-   const response=await fetch(url,{cache:'default'});
+   const response=await fetch(url,{cache:'no-store'});
    const data=await response.json();
    if(!response.ok)throw new Error(data.detail||key+'の取得に失敗しました');
    completed++;
