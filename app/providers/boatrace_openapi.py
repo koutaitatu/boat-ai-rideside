@@ -1275,20 +1275,23 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             logger.info("DATABASE_INITIALIZATION_OK backend=%s", self._db_backend)
 
     def _retry_database_after_deadlock(self):
-        """Retry schema initialization after a transient PostgreSQL startup deadlock."""
-        if self._db_available or "deadlock detected" not in str(self._db_error or "").lower():
-            return self._db_available
+        """Recover any unavailable database worker after a transient startup/connectivity failure."""
+        if self._db_available:
+            return True
         now = monotonic()
-        if now - self._db_recovery_last_attempt < 60:
+        # A failed worker must not remain permanently unavailable just because its
+        # first startup error was not literally a PostgreSQL deadlock.
+        if now - self._db_recovery_last_attempt < 15:
             return False
         with self._db_recovery_lock:
             if self._db_available:
                 return True
             now = monotonic()
-            if now - self._db_recovery_last_attempt < 60:
+            if now - self._db_recovery_last_attempt < 15:
                 return False
             self._db_recovery_last_attempt = now
-            logger.warning("DATABASE_INITIALIZATION_RETRY backend=%s reason=transient_deadlock", self._db_backend)
+            reason = "deadlock" if "deadlock detected" in str(self._db_error or "").lower() else "transient_database_unavailable"
+            logger.warning("DATABASE_INITIALIZATION_RETRY backend=%s reason=%s", self._db_backend, reason)
             self._init_history_db()
             return self._db_available
 
