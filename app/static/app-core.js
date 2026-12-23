@@ -7890,10 +7890,33 @@ async function loadPredictionAudit(){
     const start=await fetch('/api/history/audit/summary?limit=288&race_date='+encodeURIComponent(dateKey)+'&ts='+Date.now(),{cache:'no-store'});
     const started=await start.json();
     if(!start.ok)throw new Error(started.detail||'検証更新を開始できませんでした');
-    // The repair runs server-side in the background. Never let its status polling overwrite the visible audit.
-    updateProgress(25,'保存済み結果を表示中','保存済みの予想・確定結果を先に表示します。追加の公式結果取得はサーバー側で継続します。');
+
+    // Wait for the server-side official-result import and reconciliation to finish.
+    // Previously the UI displayed the pre-refresh snapshot immediately and reported 100%,
+    // so users never saw the newly evaluated rows after the background task completed.
+    let completed=false;
+    for(let attempt=0;attempt<360;attempt++){
+      await new Promise(resolve=>setTimeout(resolve,1500));
+      const statusResponse=await fetch('/api/history/audit/repair/status?race_date='+encodeURIComponent(dateKey)+'&ts='+Date.now(),{cache:'no-store'});
+      const status=await statusResponse.json();
+      if(!statusResponse.ok)throw new Error(status.detail||'照合の進捗を取得できませんでした');
+      if(status.stage==='not_started'||status.stage==='starting')continue;
+      if(status.date&&status.date!==dateKey)throw new Error('別の日付の照合が実行されています。対象日を確認してください。');
+      lastRepairStatus=status;
+      if(status.error||status.stage==='failed')throw new Error(status.error||'公式結果の取得・照合に失敗しました');
+      const stageLabel={official_results:'保存済み結果を確認中',official_import:'公式結果を取得中',reconcile:'AI予想と結果を照合中',finished:'照合完了'}[status.stage]||'照合処理中';
+      const fetched=Number(status.official_fetched||0);
+      const evaluated=Number(status.official_reevaluated||0);
+      const percent=status.running?Math.min(95,30+Math.min(60,Math.floor(attempt/2))):100;
+      updateProgress(percent,stageLabel,'公式結果 '+fetched+'レース取得／予想 '+evaluated+'件を再評価'+(status.running?'。処理が終わるまで待っています。':'。最新の検証結果を読み込んでいます。'));
+      if(!status.running&&status.stage==='finished'){completed=true;break;}
+      if(!status.running&&!['official_results','official_import','reconcile'].includes(status.stage)){
+        throw new Error('照合が完了していません（状態：'+(status.stage||'不明')+'）');
+      }
+    }
+    if(!completed)throw new Error('照合に時間がかかっています。サーバー側の処理は継続している可能性があります。進捗を再確認してください。');
     await _loadPredictionAuditSnapshot();
-    updateProgress(100,'保存データ表示完了','照合済みの結果を表示しました。未取得の公式結果は未照合のままです。');
+    updateProgress(100,'照合結果の表示完了','公式結果 '+Number(lastRepairStatus.official_fetched||0)+'レース取得／予想 '+Number(lastRepairStatus.official_reevaluated||0)+'件を再評価しました。未公開・欠損結果は未照合のままです。');
   }catch(error){
     updateProgress(100,'更新エラー','処理を完了できませんでした。詳細は下のメッセージを確認してください。');
     if(progressBar)progressBar.style.background='#dc2626';
