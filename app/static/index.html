@@ -11814,5 +11814,49 @@ body.kr-audit-capture-active #scenarioEvalPanel~*{display:none!important}
 })();
 </script>
 
+
+<style id="krestiva-scenario-capture-hide-following-v2">
+body.kr-audit-capture-active #krShot06Top,
+body.kr-audit-capture-active #krShot06Top~*{display:none!important}
+body.kr-audit-capture-active .krx-bottom,
+body.kr-audit-capture-active [class*="floating"],
+body.kr-audit-capture-active [class*="side-tool"],
+body.kr-audit-capture-active [class*="side-tab"]{display:none!important}
+</style>
+<script id="krestiva-scenario-capture-hide-following-v2">
+(function(){
+ function apply(){
+  const panel=document.getElementById('scenarioEvalPanel');
+  const anchor=document.getElementById('krShot06Top');
+  if(!panel||!anchor)return;
+  const active=panel.classList.contains('screenshot-mode')||panel.classList.contains('condition-capture-mode');
+  document.body.classList.toggle('kr-audit-capture-active',active);
+  if(!active){document.querySelectorAll('[data-kr-capture-hidden="1"]').forEach(n=>{n.style.removeProperty('display');n.removeAttribute('data-kr-capture-hidden')});return;}
+  // Hide all content from the next numbered section onward, using the actual DOM ancestry.
+  let branch=anchor;
+  while(branch&&branch!==document.body){
+   let sibling=branch.nextElementSibling;
+   while(sibling){
+    if(!sibling.hasAttribute('data-kr-capture-hidden')){
+     sibling.setAttribute('data-kr-capture-hidden','1');
+     sibling.style.setProperty('display','none','important');
+    }
+    sibling=sibling.nextElementSibling;
+   }
+   branch=branch.parentElement;
+   if(branch&&branch.contains(panel))break;
+  }
+  document.querySelectorAll('.krx-bottom,[class*="floating"],[class*="side-tool"],[class*="side-tab"]').forEach(n=>{
+   if(!n.hasAttribute('data-kr-capture-hidden')){n.setAttribute('data-kr-capture-hidden','1');n.style.setProperty('display','none','important');}
+  });
+ }
+ const oldShot=window.toggleScenarioScreenshotMode;
+ window.toggleScenarioScreenshotMode=function(){if(typeof oldShot==='function')oldShot();requestAnimationFrame(apply);};
+ const oldCondition=window.toggleScenarioConditionCaptureMode;
+ window.toggleScenarioConditionCaptureMode=function(){if(typeof oldCondition==='function')oldCondition();requestAnimationFrame(apply);};
+ document.addEventListener('DOMContentLoaded',apply,{once:true});
+})();
+</script>
+
 </body>
 </html>
