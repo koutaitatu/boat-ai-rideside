@@ -7040,7 +7040,7 @@ def scenario_evaluation_pending(date: str | None = Query(default=None, pattern=r
             datetime.strptime(date, "%Y%m%d")
         except ValueError as exc:
             raise HTTPException(status_code=422, detail="日付はYYYYMMDD形式で指定してください。") from exc
-    history = provider.get_scenario_history(date, 100)
+    history = provider.get_scenario_history(date, 2000)
     races = history.get("races", []) if isinstance(history, dict) else []
     pending = [
         race for race in races
