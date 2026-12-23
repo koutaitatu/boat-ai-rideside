@@ -8,6 +8,7 @@ import math
 import os
 import re
 import sqlite3
+import threading
 import copy
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -963,6 +964,8 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         self._db_path = os.getenv("BOAT_AI_DB_PATH", "/tmp/boat_ai.sqlite3")
         self._db_backend = "PostgreSQL" if self._database_url else "SQLite"
         self._db_pool = None
+        self._db_recovery_lock = threading.Lock()
+        self._db_recovery_last_attempt = 0.0
         if self._database_url:
             try:
                 from psycopg_pool import ConnectionPool
@@ -1265,6 +1268,24 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         else:
             self._db_error = None
             logger.info("DATABASE_INITIALIZATION_OK backend=%s", self._db_backend)
+
+    def _retry_database_after_deadlock(self):
+        """Retry schema initialization after a transient PostgreSQL startup deadlock."""
+        if self._db_available or "deadlock detected" not in str(self._db_error or "").lower():
+            return self._db_available
+        now = monotonic()
+        if now - self._db_recovery_last_attempt < 60:
+            return False
+        with self._db_recovery_lock:
+            if self._db_available:
+                return True
+            now = monotonic()
+            if now - self._db_recovery_last_attempt < 60:
+                return False
+            self._db_recovery_last_attempt = now
+            logger.warning("DATABASE_INITIALIZATION_RETRY backend=%s reason=transient_deadlock", self._db_backend)
+            self._init_history_db()
+            return self._db_available
 
     def save_odds_snapshot_history(self, race_date: str, venue: int, race_no: int, payload: dict):
         """Append every complete odds capture without overwriting earlier timestamps."""
@@ -2260,6 +2281,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         return self.get_scenario_performance(race_date)
 
     def get_scenario_data_coverage(self):
+        self._retry_database_after_deadlock()
         """Return row-level coverage for saved scenario predictions and evaluations."""
         result = {
             "enabled": bool(self._db_available),
@@ -2986,6 +3008,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             return 0
 
     def get_scenario_performance(self, race_date=None):
+        self._retry_database_after_deadlock()
         """Six tickets at 100 yen each: simulation ROI from official trifecta dividend."""
         result = {"enabled": bool(self._db_available), "date": race_date, "scenarios": [],
                   "evaluated_races": 0, "note": "各展開6点×各100円の参考シミュレーション。決まり手未取得は一致率の分母から除外。"}
@@ -3055,6 +3078,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             return {**result,"enabled":False,"error":f"{type(exc).__name__}: {str(exc)[:180]}"}
 
     def get_scenario_history(self, race_date=None, limit=200):
+        self._retry_database_after_deadlock()
         if not self._db_available:
             return {"enabled":False,"races":[]}
         params=[];where=""
