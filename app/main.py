@@ -7051,7 +7051,7 @@ def scenario_evaluation_pending(date: str | None = Query(default=None, pattern=r
 
 @app.post("/api/scenario-evaluation/reconcile-pending")
 def scenario_evaluation_reconcile_pending(
-    date: str | None = Query(default=None, pattern=r"^\\d{8}$")
+    date: str | None = Query(default=None, pattern=r"^\d{8}$")
 ):
     target = date or datetime.now(ZoneInfo("Asia/Tokyo")).strftime("%Y%m%d")
     race_result = provider.reconcile_saved_evaluations(target, 1000)
