@@ -7872,53 +7872,10 @@ async function loadPredictionAudit(){
     const start=await fetch('/api/history/audit/summary?limit=288&race_date='+encodeURIComponent(dateKey)+'&ts='+Date.now(),{cache:'no-store'});
     const started=await start.json();
     if(!start.ok)throw new Error(started.detail||'検証更新を開始できませんでした');
-    // Render the saved audit immediately; result display must not wait for the background import.
-    updateProgress(12,'保存済み予想・結果を表示中',
-      '対象 '+Number(started.total||0)+'件 ／ 照合済み '+Number(started.evaluated||0)+'件 ／ 未照合 '+Number(started.pending||0)+'件。公式結果の追加取得はバックグラウンドで続きます。');
-    target.textContent='保存済みデータを表示しています…\\n対象 '+Number(started.total||0)+'件 ／ 照合済み '+Number(started.evaluated||0)+'件 ／ 未照合 '+Number(started.pending||0)+'件';
+    // The repair runs server-side in the background. Never let its status polling overwrite the visible audit.
+    updateProgress(25,'保存済み結果を表示中','保存済みの予想・確定結果を先に表示します。追加の公式結果取得はサーバー側で継続します。');
     await _loadPredictionAuditSnapshot();
-    for(let attempt=0;attempt<900;attempt++){
-      const response=await fetch('/api/history/audit/repair/status?race_date='+encodeURIComponent(dateKey)+'&ts='+Date.now(),{cache:'no-store'});
-      const status=await response.json();
-      if(!response.ok)throw new Error(status.detail||'更新状況を取得できませんでした');
-      lastRepairStatus=status;
-      const stage=status.stage||'starting';
-      const stageLabel={starting:'開始中',boaters:'BOATERS結果を確認中',official_archive:'公式結果アーカイブを照合中',finished:'照合完了',failed:'更新エラー',not_started:'未開始'}[stage]||stage;
-      const processed=Number(status.boaters_processed||0);
-      const total=Number(status.boaters_total||0);
-      const innerPercent=Number(status.boaters_progress_percent||0);
-      const phasePercent=stage==='starting'?10:stage==='boaters'?Math.min(94,10+Math.round(innerPercent*.84)):stage==='official_archive'?45:stage==='finished'?95:stage==='failed'?10:10;
-      const phaseDetail='BOATERS確認 '+processed+'/'+total+'件（'+innerPercent+'%）'+(status.boaters_current_race?' ／ '+status.boaters_current_race:'')+' ／ 結果取得 '+Number(status.boaters_fetched||0)+'件';
-      updateProgress(phasePercent,'検証更新中：'+stageLabel,phaseDetail);
-      target.textContent='検証更新中：'+stageLabel+'\nBOATERS確認：'+processed+'/'+total+'件（'+innerPercent+'%）'+(status.boaters_current_race?' ／ '+status.boaters_current_race:'')+'\n取得成功：'+Number(status.boaters_fetched||0)+'件／照合成功：'+Number(status.boaters_evaluated||0)+'件\n公開待ち：'+Number(status.boaters_not_published||0)+'件／解析不可：'+Number(status.boaters_parse_empty||0)+'件／通信エラー：'+Number(status.boaters_http_errors||0)+'件';
-      if(status.error)throw new Error(status.error);
-      if(!status.running&&stage==='finished')break;
-      if(!status.running&&stage==='not_started')throw new Error('サーバー側の更新処理が開始されませんでした。');
-      if(attempt===179)throw new Error('更新に時間がかかっています。サーバー側の処理状況を確認してください。');
-      await new Promise(resolve=>setTimeout(resolve,2000));
-    }
-    updateProgress(98,'照合完了・集計中','最新の検証結果を読み込んでいます。');
-    target.textContent='照合が完了しました。最新の検証結果を読み込んでいます…';
-    await _loadPredictionAuditSnapshot();
-    updateProgress(100,'更新完了','指定日の検証結果を読み込みました。');
-    if(lastRepairStatus){
-      const details=[];
-      const add=(label,values)=>{if(Array.isArray(values)&&values.length)details.push(label+'：'+values.join('、'));};
-      add('結果ページ未公開',lastRepairStatus.boaters_not_published_samples);
-      add('開催状況により保留',lastRepairStatus.boaters_in_progress_samples);
-      add('通信エラー',lastRepairStatus.boaters_http_error_samples);
-      add('場コード未対応',lastRepairStatus.boaters_missing_slug_samples);
-      add('着順解析不可',(lastRepairStatus.boaters_parse_samples||[]).map(x=>(x.race||'対象レース')+' '+(x.reason||'')));
-      const note=document.createElement('div');
-      note.style.cssText='margin-top:9px;padding:9px 10px;border:1px solid '+(details.length?'#f1d6a5':'#bbdfc7')+';border-radius:9px;background:'+(details.length?'#fffaf0':'#f0fdf4')+';color:'+(details.length?'#854300':'#166534')+';font-size:12px;line-height:1.55';
-      const noteTitle=document.createElement('strong');
-      noteTitle.textContent=details.length?'結果取得時の確認事項':'結果取得エラーなし';
-      noteTitle.style.cssText='display:block;color:'+(details.length?'#854300':'#166534')+';font-size:13px;font-weight:850;line-height:1.4';noteTitle.style.cssText='display:block;font-size:12px;font-weight:850;color:'+(details.length?'#854300':'#166534')+';line-height:1.4';
-      note.append(noteTitle);
-      if(details.length){const list=document.createElement('div');list.style.cssText='display:grid;gap:4px;margin-top:5px';details.forEach(line=>{const row=document.createElement('div');row.textContent=line;list.append(row)});note.append(list);}
-      else{const msg=document.createElement('div');msg.textContent='個別の取得失敗レースはありません。';msg.style.cssText='margin-top:4px;font-size:12px;line-height:1.5;color:#166534';note.append(msg);}
-      target.append(note);
-    }
+    updateProgress(100,'保存データ表示完了','照合済みの結果を表示しました。未取得の公式結果は未照合のままです。');
   }catch(error){
     updateProgress(100,'更新エラー','処理を完了できませんでした。詳細は下のメッセージを確認してください。');
     if(progressBar)progressBar.style.background='#dc2626';
