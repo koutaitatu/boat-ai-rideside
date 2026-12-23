@@ -7850,8 +7850,11 @@ async function _loadPredictionAuditSnapshot(){
     }
     const compact=document.createElement('div');compact.style.cssText='display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:8px';
     [['保存予想',String(data.predictions_saved??0)+'件'],['結果照合',String(data.evaluated_races??0)+'件'],['3連単的中',String(data.rideside_hits??0)+'件'],['的中率',(data.rideside_hit_rate==null?'—':data.rideside_hit_rate+'%')]].forEach(([label,value])=>{const box=document.createElement('div');box.style.cssText='padding:10px;border:1px solid #dbe3ef;border-radius:10px;background:#fff';const x=document.createElement('div');x.textContent=label;x.style.cssText='font-size:12px;color:#64748b;font-weight:700';const y=document.createElement('strong');y.textContent=value;y.style.cssText='display:block;font-size:18px;color:#172033;margin-top:3px';box.append(x,y);compact.append(box)});
-    target.replaceChildren(compact);
-  }catch(e){target.textContent='検証状況を取得できませんでした：'+e.message;}
+    const detail=document.createElement('pre');
+    detail.textContent=lines.join('\n');
+    detail.style.cssText='white-space:pre-wrap;overflow-wrap:anywhere;max-height:520px;overflow:auto;margin:8px 0 0;padding:12px;border:1px solid rgba(148,163,184,.28);border-radius:12px;background:rgba(2,12,27,.72);color:inherit;font-size:12px;line-height:1.65';
+    target.replaceChildren(compact,detail);
+  }catch(e){target.textContent='検証状況を取得できませんでした：'+(e?.message||String(e));}
 }
 async function runTodayPredictionAudit(){
   const dateInput=document.getElementById('auditDate');
