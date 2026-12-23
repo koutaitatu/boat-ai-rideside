@@ -7872,6 +7872,11 @@ async function loadPredictionAudit(){
     const start=await fetch('/api/history/audit/summary?limit=288&race_date='+encodeURIComponent(dateKey)+'&ts='+Date.now(),{cache:'no-store'});
     const started=await start.json();
     if(!start.ok)throw new Error(started.detail||'検証更新を開始できませんでした');
+    // Render the saved audit immediately; result display must not wait for the background import.
+    updateProgress(12,'保存済み予想・結果を表示中',
+      '対象 '+Number(started.total||0)+'件 ／ 照合済み '+Number(started.evaluated||0)+'件 ／ 未照合 '+Number(started.pending||0)+'件。公式結果の追加取得はバックグラウンドで続きます。');
+    target.textContent='保存済みデータを表示しています…\\n対象 '+Number(started.total||0)+'件 ／ 照合済み '+Number(started.evaluated||0)+'件 ／ 未照合 '+Number(started.pending||0)+'件';
+    await _loadPredictionAuditSnapshot();
     for(let attempt=0;attempt<900;attempt++){
       const response=await fetch('/api/history/audit/repair/status?race_date='+encodeURIComponent(dateKey)+'&ts='+Date.now(),{cache:'no-store'});
       const status=await response.json();
