@@ -11755,7 +11755,7 @@ body.kr-mode-detail #krDetailBoatAnalysis{display:block}
   const enabled=panel?.classList.contains('condition-capture-mode');
   const condition=document.getElementById('krAuditConditionFold');
   if(condition)condition.open=!!enabled;
-  document.body.classList.toggle('kr-audit-capture-active',!!enabled);
+
  };
  const oldShot=window.toggleScenarioScreenshotMode;
  window.toggleScenarioScreenshotMode=function(){
@@ -11765,7 +11765,7 @@ body.kr-mode-detail #krDetailBoatAnalysis{display:block}
   const enabled=panel?.classList.contains('screenshot-mode');
   const ranking=document.getElementById('krAuditRankingFold');
   if(ranking)ranking.open=!!enabled;
-  document.body.classList.toggle('kr-audit-capture-active',!!enabled);
+
  };
 })();
 </script>
@@ -11784,6 +11784,16 @@ body.kr-mode-detail #krDetailBoatAnalysis{display:block}
 
 
 
+
+
+<style id="krestiva-safe-local-capture-v1">
+/* Screenshot styling stays inside 03-01; other page sections remain untouched. */
+#scenarioEvalPanel.screenshot-mode,
+#scenarioEvalPanel.condition-capture-mode{scroll-margin-top:8px!important}
+#scenarioEvalPanel.screenshot-mode .kr-audit-fold{margin:6px 0!important}
+#scenarioEvalPanel.screenshot-mode #scenarioEvalSummary .dashboard-kpi,
+#scenarioEvalPanel.screenshot-mode #scenarioEvalRanking .dashboard-kpi{min-height:0!important;break-inside:avoid!important}
+</style>
 
 </body>
 </html>
