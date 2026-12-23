@@ -11869,5 +11869,56 @@ body.kr-mode-detail #krDetailBoatAnalysis{display:block}
 }
 </style>
 
+
+<style id="krestiva-condition-empty-state-compact-v1">
+#scenarioConditionAnalysis .kr-condition-empty-card{
+ margin:5px 0!important;padding:8px 10px!important;min-height:0!important;
+ border-radius:9px!important;background:#142d48!important;
+}
+#scenarioConditionAnalysis .kr-condition-empty-card strong{
+ display:block!important;font-size:12px!important;line-height:1.3!important;margin:0 0 4px!important;
+}
+#scenarioConditionAnalysis .kr-condition-empty-card p,
+#scenarioConditionAnalysis .kr-condition-empty-card div{
+ font-size:11px!important;line-height:1.35!important;margin:0!important;
+}
+#scenarioConditionAnalysis .kr-condition-empty-note{
+ margin:6px 0 8px!important;padding:8px 10px!important;border-left:3px solid #55cde2!important;
+ border-radius:7px!important;background:#102943!important;color:#d8e9f8!important;
+ font-size:11px!important;line-height:1.45!important;
+}
+#scenarioConditionAnalysis .kr-condition-empty-card:has(*:empty){min-height:0!important}
+</style>
+<script id="krestiva-condition-empty-state-compact-v1">
+(function(){
+ function compact(){
+  const root=document.getElementById('scenarioConditionAnalysis');
+  if(!root)return;
+  const emptyText='条件を満たすデータがまだありません';
+  root.querySelectorAll(':scope > div').forEach(card=>{
+   if(card.textContent.includes(emptyText))card.classList.add('kr-condition-empty-card');
+   else card.classList.remove('kr-condition-empty-card');
+  });
+  const hasEmpty=[...root.querySelectorAll(':scope > div')].some(card=>card.textContent.includes(emptyText));
+  let note=root.querySelector(':scope > .kr-condition-empty-note');
+  if(hasEmpty&&!note){
+   note=document.createElement('div');note.className='kr-condition-empty-note';
+   note.textContent='現在、条件別ランキングの基準を満たす照合済みレースがありません。データ不足のため回収率は表示していません。結果照合が増えた後に再集計してください。';
+   const description=root.querySelector(':scope > p');
+   if(description)description.insertAdjacentElement('afterend',note);else root.prepend(note);
+  }else if(!hasEmpty&&note)note.remove();
+ }
+ function init(){
+  compact();
+  const root=document.getElementById('scenarioConditionAnalysis');
+  if(root&&!root.dataset.emptyCompactObserver){
+   root.dataset.emptyCompactObserver='1';
+   new MutationObserver(compact).observe(root,{childList:true,subtree:true,characterData:true});
+  }
+ }
+ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();
+})();
+</script>
+
 </body>
 </html>
