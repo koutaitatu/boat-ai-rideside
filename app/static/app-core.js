@@ -7062,8 +7062,8 @@ async function reconcilePendingScenarioRaces(){
  if(node)node.insertAdjacentHTML('beforeend','<p>保存済み結果を使って再照合中…</p>');
  try{
   const selectedDate=document.getElementById('scenarioEvalDate')?.value||localDateString();
-  const dateKey=String(selectedDate).replace(/[\\/-]/g,'');
-  if(!/^\\d{8}$/.test(dateKey))throw new Error('検証対象日を選択してください。');
+  const dateKey=String(selectedDate).replaceAll('/','').replaceAll('-','');
+  if(!/ ^\d{8}$/.test(dateKey))throw new Error('検証対象日を選択してください。');
   const response=await fetch('/api/scenario-evaluation/reconcile-pending?date='+encodeURIComponent(dateKey),{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});
   const data=await response.json();
   if(!response.ok||data.enabled===false)throw new Error(data.error||data.scenario_result?.error||data.race_result?.error||'再照合に失敗しました');
