@@ -11650,5 +11650,47 @@ body.kr-mode-detail #krDetailBoatAnalysis{display:block}
  window.addEventListener('pageshow',()=>setTimeout(loadDetailRace,250));
 })();
 </script>
+
+<style id="krestiva-iphone-navigation-fit-v1">
+/* iPhone Safari: show four complete top tabs at once; keep the remaining tabs swipeable. */
+@media(max-width:600px){
+ body .wrap .main-tabs{
+  display:flex!important;flex-flow:row nowrap!important;justify-content:flex-start!important;
+  gap:6px!important;width:100%!important;max-width:100%!important;min-width:0!important;
+  padding:8px!important;overflow-x:auto!important;overflow-y:hidden!important;
+  -webkit-overflow-scrolling:touch!important;scroll-snap-type:x mandatory!important;
+  overscroll-behavior-x:contain!important;scrollbar-width:none!important;
+ }
+ body .wrap .main-tabs::-webkit-scrollbar{display:none!important}
+ body .wrap .main-tabs .main-tab{
+  flex:0 0 calc((100% - 18px)/4)!important;min-width:0!important;max-width:none!important;
+  min-height:54px!important;padding:8px 3px!important;box-sizing:border-box!important;
+  display:flex!important;align-items:center!important;justify-content:center!important;
+  text-align:center!important;white-space:normal!important;overflow-wrap:anywhere!important;
+  word-break:normal!important;line-height:1.2!important;font-size:clamp(9px,2.6vw,11px)!important;
+  scroll-snap-align:start!important;
+ }
+ /* Keep all seven fixed shortcuts inside the viewport, including the final AI Analysis item. */
+ body .wrap .krx-bottom{
+  display:grid!important;grid-template-columns:repeat(7,minmax(0,1fr))!important;
+  gap:0!important;width:100%!important;max-width:100vw!important;
+  padding:6px 2px calc(6px + env(safe-area-inset-bottom))!important;
+  box-sizing:border-box!important;overflow:hidden!important;
+ }
+ body .wrap .krx-bottom button{
+  display:flex!important;flex-direction:column!important;align-items:center!important;justify-content:center!important;
+  min-width:0!important;width:100%!important;max-width:100%!important;box-sizing:border-box!important;
+  gap:4px!important;padding:6px 0!important;overflow:hidden!important;white-space:normal!important;
+  line-height:1.1!important;letter-spacing:-.04em!important;
+ }
+ body .wrap .krx-bottom button .ico{font-size:18px!important;line-height:1!important}
+ body .wrap .krx-bottom button .krx-bottom-label{
+  display:block!important;width:100%!important;min-width:0!important;text-align:center!important;
+  white-space:nowrap!important;overflow:visible!important;text-overflow:clip!important;
+  font-size:clamp(7px,1.95vw,8px)!important;letter-spacing:-.055em!important;font-weight:850!important;
+ }
+}
+</style>
+
 </body>
 </html>
