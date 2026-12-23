@@ -5573,7 +5573,7 @@ body.analysis-shot-focus section[data-panel=analysis] #aiDuelPerformance,body.an
     <button type="button" id="historicalModelBackfillRun" style="width:100%;min-height:50px;border:0;border-radius:10px;background:#087c83;color:#fff;font-size:15px;font-weight:900">12/19の60レースを順番に補完・照合</button>
     <pre id="historicalModelBackfillStatus" role="status" aria-live="polite" style="white-space:pre-wrap;overflow-wrap:anywhere;margin:10px 0 0;padding:11px;border-radius:10px;background:#071b2c;color:#dcecff;font-size:12px;line-height:1.7">未実行。12/19の対象60レースのみ処理します。各レースで4モデルが確認できない場合は停止します。</pre>
   </section>
-  <div class="kr-shot-index" id="krShot06Top"><span>03-03</span> 検証メニュー｜スクショ番号</div><h2>AI予想・結果 自動検証</h2>
+  <div class="kr-shot-index" id="krShot06Top"><span>03-02</span> 検証メニュー｜スクショ番号</div><h2>AI予想・結果 自動検証</h2>
   <p class="muted">日付を指定すると、全国24場・最大288レース分の保存済みAI予想を対象に、公式結果アーカイブを自動取得して照合します。全期間の集計とは分けて表示します。予想が事前保存されていないレースは的中率の対象外です。</p>
   <div style="display:grid;grid-template-columns:1fr;gap:8px;margin:10px 0">
     <button type="button" id="auditTodayButton" onclick="runTodayPredictionAudit()" style="min-height:48px;background:#245bd2;color:#fff;font-weight:800">今日の全レースを照合</button>
@@ -5635,7 +5635,7 @@ function toggleCourseShadowScreenshotMode(){
   </div>
 </section>
 <section class="card" data-panel="audit" style="margin:20px 0;padding:18px" hidden>
-  <div class="kr-shot-index"><span>03-04</span> 過去データ収集</div><h2>過去1年・全国24場データ収集</h2>
+  <div class="kr-shot-index"><span>03-03</span> 過去データ収集</div><h2>過去1年・全国24場データ収集</h2>
   <p class="muted">BOAT RACE公式Kファイルを1日ずつ取得し、Supabaseへ保存します。初回はRender環境変数 OFFICIAL_K_IMPORT_TOKEN の設定が必要です。トークンはこの画面で入力し、リクエストヘッダーで送信します。</p>
   <label>取得日数<input id="officialKDays" type="number" min="1" max="365" value="365"></label>
   <label>取得終了日<input id="officialKImportEndDate" type="date" value="2026-11-30"></label>
@@ -5653,7 +5653,7 @@ function toggleCourseShadowScreenshotMode(){
   <div id="officialKProgressLabel" style="font-weight:800;color:#17417e;margin-bottom:8px">進捗：未開始</div>
   <div class="actions"><button type="button" id="officialKStartButton" onclick="startOfficialKImport()">過去データ取得を開始</button><button type="button" class="secondary" id="officialKRefreshButton" onclick="refreshOfficialKStatus()">取得状況を更新</button></div>
   <pre id="officialKStatus" style="white-space:pre-wrap;overflow-wrap:anywhere;margin-top:12px">取得状況を確認してください。</pre>
-  <h3 id="officialKBacktestPanel" style="scroll-margin-top:125px">03-02 過去レース簡易バックテスト</h3>
+  <h3 id="officialKBacktestPanel" style="scroll-margin-top:125px">03-04 過去レース簡易バックテスト</h3>
   <p class="muted">公式Kファイルの展示タイムを使い、最速艇・上位2艇の頭候補とRIDE SIDE買い目を検証します。本番STはレース開始後の情報なので予測入力には使いません。過去の勝率スナップショット・オッズは別途必要です。</p>
   <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;align-items:end"><label>検証期間（日数）<input id="officialKBacktestDays" type="number" min="1" max="365" step="1" value="365" inputmode="numeric"></label><button type="button" class="secondary" onclick="runOfficialKBacktest()">指定期間を検証</button></div>
   <p class="muted">1〜365日を指定できます。過去1年など、取得済みの公式Kファイルがある期間で検証してください。</p>
@@ -11384,7 +11384,7 @@ html body.kr-mode-beginner .wrap .krx-topnav [data-krx-tab="analysis"]{display:n
 html body.kr-mode-beginner .wrap .krx-topnav{display:grid!important;grid-template-columns:repeat(5,minmax(0,1fr))!important;overflow:hidden!important}
 html body.kr-mode-beginner .wrap .krx-topnav button{min-width:0!important;white-space:normal!important;overflow-wrap:anywhere!important}
 html body.kr-mode-beginner .krx-bottom [data-krx-tab="analysis"]{display:none!important}
-html body.kr-mode-beginner .krx-bottom{grid-template-columns:repeat(7,minmax(0,1fr))!important}
+html body.kr-mode-beginner .krx-bottom{grid-template-columns:repeat(6,minmax(0,1fr))!important}
 </style>
 <script id="krestiva-home-loading-timeout-v1">
 (function(){
