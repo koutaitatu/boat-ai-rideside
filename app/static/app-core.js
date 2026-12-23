@@ -7018,7 +7018,7 @@ async function loadScenarioEvaluation(){
   }
   const pct=v=>v==null?'—':Number(v).toFixed(1)+'%';
   const cards=(data.scenarios||[]).map(v=>{const net=Number(v.simulated_payout||0)-Number(v.simulated_stake||0);return '<div class="dashboard-kpi" style="min-width:0"><small>'+v.label+'</small><strong>'+pct(v.hit_rate)+'</strong><p style="margin:5px 0 0;font-size:11px">6点的中 '+v.ticket_hits+'/'+v.races+'件 ・ 決まり手一致 '+(v.method_samples?pct(v.method_match_rate):'未取得')+'<br>参考回収率 '+pct(v.roi)+'<br>投資 '+Number(v.simulated_stake||0).toLocaleString('ja-JP')+'円 ・ 払戻 '+Number(v.simulated_payout||0).toLocaleString('ja-JP')+'円<br>収支 '+(net>0?'+':'')+net.toLocaleString('ja-JP')+'円</p></div>'}).join('');
-  if(summary)summary.innerHTML=cards||'<p>まだ展開別の結果照合データがありません。</p>';
+  if(summary)summary.innerHTML=data.enabled===false?'<p>展開別成績を取得できません：'+String(data.error||'DB利用不可')+'</p>':(cards||'<p>まだ展開別の結果照合データがありません。</p>');
   const ranking=(data.scenarios||[]).filter(v=>Number(v.races)>=10&&v.roi!=null).slice().sort((a,b)=>Number(b.roi)-Number(a.roi));
   const rankingNode=document.getElementById('scenarioEvalRanking');
   if(rankingNode)rankingNode.innerHTML=ranking.length?ranking.map((v,i)=>'<div class="dashboard-kpi" style="min-width:0"><small>'+(i+1)+'位｜'+v.label+'</small><strong>'+pct(v.roi)+'</strong><p style="margin:5px 0 0;font-size:12px">'+v.races+'レース・的中率 '+pct(v.hit_rate)+'</p></div>').join(''):'<p>ランキングは10レース以上のデータが集まってから表示します。</p>';
