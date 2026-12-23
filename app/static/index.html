@@ -5326,7 +5326,7 @@ body.analysis-shot-focus section[data-panel=analysis] #aiDuelPerformance,body.an
 <div class="grid" id="heads"></div>
 <p class="muted" id="headStatus">手動選択モードです。最新データを更新後、自分で頭候補を選んでください。</p>
 <div id="confidenceShadowStatus" class="card" role="status" aria-live="polite" style="display:block;margin-top:10px;border:1px solid #35c6d8;background:#10283b;color:#eaf8ff"><strong>シャドー高信頼度判定（検証専用）</strong><p id="confidenceShadowMessage" style="margin:6px 0 0">AI自動選定を実行すると、ここにスコア差と判定結果が表示されます。</p></div>
-<div id="scenarioStatus" class="card" style="margin-top:12px;background:#f7f9fc"><strong>展開確率（AI参考推定）</strong><p class="muted">AI自動選定を実行すると、1号艇の逃げと2〜6号艇のまくりシナリオを表示します。</p></div></div>
+<div id="scenarioProbabilityPanel" class="card" style="margin-top:12px;background:#f7f9fc"><strong>展開確率（AI参考推定）</strong><p class="muted">AI自動選定を実行すると、1号艇の逃げと2〜6号艇のまくりシナリオを表示します。</p></div></div>
 
 <section id="krDetailBoatAnalysis" aria-live="polite">
  <div class="kr-detail-head"><div><span class="kr-detail-kicker">DETAIL ANALYSIS / 06 BOATS</span><h2>6艇 詳細データ分析</h2></div><div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap;justify-content:flex-end"><span id="krDetailBoatCount">データ待ち</span><button type="button" id="krDetailBoatRefresh" class="secondary" onclick="window.krestivaRefreshSixBoatDetails&&window.krestivaRefreshSixBoatDetails()" style="min-height:36px;padding:7px 11px;border-radius:9px">手動更新</button></div></div><div id="krDetailBoatError" role="status" aria-live="polite" style="display:none;margin:8px 0;padding:10px;border:1px solid #a94d58;border-radius:9px;background:#351f2b;color:#ffe1e4;font-size:12px;line-height:1.6;overflow-wrap:anywhere"></div>
