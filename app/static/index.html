@@ -4617,10 +4617,11 @@ a{color:#6bdcf4}
 <nav class="krx-topnav" aria-label="メインメニュー">
   <button type="button" class="active" data-krx-tab="home" onclick="switchMainTab('home')"><span class="ico">⌂</span>01 ホーム</button>
   <button type="button" data-krx-tab="race" onclick="switchMainTab('race')"><span class="ico">🚤</span>02 レース</button>
-  <button type="button" data-krx-tab="ai" onclick="switchMainTab('ai')"><span class="ico">♧</span>03 AI予想</button>
+  <button type="button" data-krx-tab="audit" onclick="switchMainTab('audit')"><span class="ico">✓</span>03 検証</button>
   <button type="button" data-krx-tab="odds" onclick="switchMainTab('odds')"><span class="ico">▥</span>04 オッズ</button>
-  <button type="button" data-krx-tab="funds" onclick="switchMainTab('funds')"><span class="ico">▤</span>05 資金配分</button>
-  <button type="button" data-krx-tab="analysis" onclick="switchMainTab('analysis')"><span class="ico">⌁</span>06 成績分析</button>
+  <button type="button" data-krx-tab="ai" onclick="switchMainTab('ai')"><span class="ico">♧</span>05 AI予想</button>
+  <button type="button" data-krx-tab="funds" onclick="switchMainTab('funds')"><span class="ico">▤</span>06 資金配分</button>
+  <button type="button" data-krx-tab="analysis" onclick="switchMainTab('analysis')"><span class="ico">⌁</span>07 AI分析</button>
  </nav>
  <div class="krx-summary">
   <div class="krx-summarycard"><div class="krx-sumlabel"><span class="krx-cyan">♟</span>本日の開催</div><div class="krx-sumvalue" id="krxMeetingSummary">取得中…</div></div>
@@ -4672,16 +4673,17 @@ a{color:#6bdcf4}
  </div></details></div>
 </section>
 <nav class="krx-bottom" aria-label="固定メニュー">
- <button type="button" class="active" data-krx-tab="home" onclick="switchMainTab('home')"><span class="ico">⌂</span><span class="krx-bottom-label">01 ホーム</span></button>
- <button type="button" data-krx-tab="race" onclick="switchMainTab('race')"><span class="ico">🚤</span><span class="krx-bottom-label">02 レース</span></button>
- <button type="button" data-krx-tab="ai" onclick="switchMainTab('ai')"><span class="ico">♧</span><span class="krx-bottom-label">03 AI予想</span></button>
- <button type="button" data-krx-tab="odds" onclick="switchMainTab('odds')"><span class="ico">▥</span><span class="krx-bottom-label">04 オッズ</span></button>
- <button type="button" data-krx-tab="funds" onclick="switchMainTab('funds')"><span class="ico">▤</span><span class="krx-bottom-label">05 資金</span></button>
- <button type="button" data-krx-tab="analysis" onclick="switchMainTab('analysis')"><span class="ico">⌁</span><span class="krx-bottom-label">06 成績</span></button>
-</nav>
+  <button type="button" class="active" data-krx-tab="home" onclick="switchMainTab('home')"><span class="ico">⌂</span><span class="krx-bottom-label">01 ホーム</span></button>
+  <button type="button" data-krx-tab="race" onclick="switchMainTab('race')"><span class="ico">🚤</span><span class="krx-bottom-label">02 レース</span></button>
+  <button type="button" data-krx-tab="audit" onclick="switchMainTab('audit')"><span class="ico">✓</span><span class="krx-bottom-label">03 検証</span></button>
+  <button type="button" data-krx-tab="odds" onclick="switchMainTab('odds')"><span class="ico">▥</span><span class="krx-bottom-label">04 オッズ</span></button>
+  <button type="button" data-krx-tab="ai" onclick="switchMainTab('ai')"><span class="ico">♧</span><span class="krx-bottom-label">05 AI予想</span></button>
+  <button type="button" data-krx-tab="funds" onclick="switchMainTab('funds')"><span class="ico">▤</span><span class="krx-bottom-label">06 資金</span></button>
+  <button type="button" data-krx-tab="analysis" onclick="switchMainTab('analysis')"><span class="ico">⌁</span><span class="krx-bottom-label">07 AI分析</span></button>
+ </nav>
 <style id="krestiva-bottom-nav-balance-v1">
 @media(max-width:600px){
- .krx-bottom{grid-template-columns:repeat(6,minmax(0,1fr))!important;gap:2px!important;padding:7px 5px calc(7px + env(safe-area-inset-bottom))!important}
+ .krx-bottom{grid-template-columns:repeat(7,minmax(0,1fr))!important;gap:2px!important;padding:7px 5px calc(7px + env(safe-area-inset-bottom))!important}
  .krx-bottom button{display:flex!important;min-width:0!important;width:100%!important;flex-direction:column!important;align-items:center!important;justify-content:center!important;gap:5px!important;padding:7px 1px!important;white-space:normal!important;overflow:hidden!important;line-height:1.15!important;font-size:clamp(9px,2.55vw,11px)!important;letter-spacing:-.035em!important}
  .krx-bottom button .ico{display:block!important;font-size:19px!important;line-height:1!important}
  .krx-bottom button .krx-bottom-label{display:block!important;width:100%!important;text-align:center!important;white-space:nowrap!important;font-size:clamp(8px,2.35vw,10px)!important;font-weight:850!important;letter-spacing:-.045em!important}
@@ -4696,16 +4698,16 @@ a{color:#6bdcf4}
 <nav class="main-tabs" aria-label="画面切り替え">
 <button type="button" class="main-tab active" data-tab="home" onclick="switchMainTab('home')">01 ホーム</button>
 <button type="button" class="main-tab" data-tab="race" onclick="switchMainTab('race')">02 レース</button>
-<button type="button" class="main-tab" data-tab="ai" onclick="switchMainTab('ai')">03 AI予想</button>
+<button type="button" class="main-tab" data-tab="audit" onclick="switchMainTab('audit')">03 検証</button>
 <button type="button" class="main-tab" data-tab="odds" onclick="switchMainTab('odds')">04 オッズ</button>
-<button type="button" class="main-tab" data-tab="funds" onclick="switchMainTab('funds')">05 資金配分</button>
-<button type="button" class="main-tab" data-tab="analysis" onclick="switchMainTab('analysis')">06 成績分析</button>
-<button type="button" class="main-tab" data-tab="audit" onclick="switchMainTab('audit')">07 検証</button>
+<button type="button" class="main-tab" data-tab="ai" onclick="switchMainTab('ai')">05 AI予想</button>
+<button type="button" class="main-tab" data-tab="funds" onclick="switchMainTab('funds')">06 資金配分</button>
+<button type="button" class="main-tab" data-tab="analysis" onclick="switchMainTab('analysis')">07 AI分析</button>
 <button type="button" class="main-tab" data-tab="scenario" onclick="switchMainTab('scenario')">08 展開予想</button>
 <button type="button" class="main-tab" data-tab="venueMode" onclick="switchMainTab('venueMode')">09 本場モード</button>
 <button type="button" class="main-tab" data-tab="dice" onclick="switchMainTab('dice')">10 サイコロ</button>
-<button type="button" class="main-tab" data-tab="afterRace" onclick="switchMainTab('afterRace')">11 終了後・AI改善</button>
-
+<button type="button" class="main-tab" data-tab="virtualRace" onclick="switchMainTab('virtualRace')">11 仮想レース</button>
+<button type="button" class="main-tab" data-tab="afterRace" onclick="switchMainTab('afterRace')">12 終了後・AI改善</button>
 </nav>
 <div class="card brand-card"><div class="brand-lockup" aria-label="KRESTIVA AI"><svg class="brand-mark" viewBox="0 0 1000 470" role="img" aria-label="KRESTIVA AI 横長ロゴ。ゴールドのKと競艇ボート">
 <defs><linearGradient id="gold" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff2c8"/><stop offset=".3" stop-color="#e7bd65"/><stop offset=".62" stop-color="#b78032"/><stop offset=".82" stop-color="#f9e5a8"/><stop offset="1" stop-color="#98652b"/></linearGradient><linearGradient id="silver" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff"/><stop offset=".48" stop-color="#dce6f2"/><stop offset="1" stop-color="#71869f"/></linearGradient><linearGradient id="water" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".45" stop-color="#eaf4ff"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient></defs>
