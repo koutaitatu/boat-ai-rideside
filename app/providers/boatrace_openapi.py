@@ -3373,7 +3373,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         params=[];where=""
         if race_date:
             where="WHERE p.race_date=?";params.append(str(race_date))
-        params.append(max(1,min(int(limit),500)))
+        params.append(max(1,min(int(limit),2000)))
         try:
             with self._db_connect() as db:
                 rows=db.execute(f"""SELECT p.race_date,p.venue_code,p.race_no,
