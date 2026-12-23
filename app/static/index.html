@@ -11888,6 +11888,13 @@ body.kr-mode-detail #krDetailBoatAnalysis{display:block}
  font-size:11px!important;line-height:1.45!important;
 }
 #scenarioConditionAnalysis .kr-condition-empty-card:has(*:empty){min-height:0!important}
+
+#scenarioConditionAnalysis .kr-condition-empty-summary{
+ margin:6px 0!important;padding:9px 11px!important;border:1px solid #6685a5!important;
+ border-radius:9px!important;background:#142d48!important;color:#dceafa!important;
+ font-size:11px!important;line-height:1.5!important;font-weight:700!important;
+}
+#scenarioConditionAnalysis .kr-condition-empty-card[hidden]{display:none!important}
 </style>
 <script id="krestiva-condition-empty-state-compact-v1">
 (function(){
@@ -11895,18 +11902,27 @@ body.kr-mode-detail #krDetailBoatAnalysis{display:block}
   const root=document.getElementById('scenarioConditionAnalysis');
   if(!root)return;
   const emptyText='条件を満たすデータがまだありません';
-  root.querySelectorAll(':scope > div').forEach(card=>{
-   if(card.textContent.includes(emptyText))card.classList.add('kr-condition-empty-card');
-   else card.classList.remove('kr-condition-empty-card');
-  });
-  const hasEmpty=[...root.querySelectorAll(':scope > div')].some(card=>card.textContent.includes(emptyText));
+  const cards=[...root.querySelectorAll(':scope > div')].filter(card=>!card.classList.contains('kr-condition-empty-summary')&&!card.classList.contains('kr-condition-empty-note'));
+  const emptyCards=cards.filter(card=>card.textContent.includes(emptyText));
+  cards.filter(card=>!card.textContent.includes(emptyText)).forEach(card=>{card.hidden=false;card.classList.remove('kr-condition-empty-card')});
+  const titles=emptyCards.map(card=>{
+   const heading=card.querySelector('strong,h5,h4');
+   return (heading?.textContent||card.textContent.split(emptyText)[0]||'ランキング').trim();
+  }).filter(Boolean);
+  emptyCards.forEach(card=>{card.hidden=true;card.classList.add('kr-condition-empty-card')});
   let note=root.querySelector(':scope > .kr-condition-empty-note');
-  if(hasEmpty&&!note){
+  if(emptyCards.length&&!note){
    note=document.createElement('div');note.className='kr-condition-empty-note';
    note.textContent='現在、条件別ランキングの基準を満たす照合済みレースがありません。データ不足のため回収率は表示していません。結果照合が増えた後に再集計してください。';
    const description=root.querySelector(':scope > p');
    if(description)description.insertAdjacentElement('afterend',note);else root.prepend(note);
-  }else if(!hasEmpty&&note)note.remove();
+  }else if(!emptyCards.length&&note)note.remove();
+  let summary=root.querySelector(':scope > .kr-condition-empty-summary');
+  if(emptyCards.length){
+   if(!summary){summary=document.createElement('div');summary.className='kr-condition-empty-summary';summary.setAttribute('role','status');note?.insertAdjacentElement('afterend',summary);}
+   const next='未集計の項目：'+titles.join(' ／ ');
+   if(summary.textContent!==next)summary.textContent=next;
+  }else if(summary)summary.remove();
  }
  function init(){
   compact();
