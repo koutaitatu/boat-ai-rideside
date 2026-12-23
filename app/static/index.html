@@ -11919,5 +11919,11 @@ body.kr-audit-capture-active #scenarioEvalPanel~*{display:none!important}
 })();
 </script>
 
+
+<style id="krestiva-capture-hide-next-audit-panel-v4">
+/* 03-03 is a separate audit card; hide that card during the 03-01 capture only. */
+body.kr-audit-capture-active section.card[data-panel="audit"]{display:none!important}
+</style>
+
 </body>
 </html>
