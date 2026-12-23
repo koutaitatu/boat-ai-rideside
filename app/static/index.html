@@ -11967,8 +11967,12 @@ body.kr-mode-detail #krDetailBoatAnalysis{display:block}
    if(pct)pct.textContent='100%';
    if(bar)bar.style.width='100%';
   }).catch(error=>{
+   const message='照合エラー：'+(error?.message||String(error));
    if(label)label.textContent='照合表示エラー';
-   if(status)status.textContent='照合エラー：'+(error?.message||String(error));
+   if(detail)detail.textContent=message+'（詳細を表示しています）';
+   if(pct)pct.textContent='停止';
+   if(bar){bar.style.width='100%';bar.style.background='#dc2626';}
+   if(status)status.textContent=message;
   }).finally(()=>{
    buttons.forEach(b=>{b.disabled=false;b.textContent=b.dataset.auditOldText||'照合する';delete b.dataset.auditOldText;});
    busy=false;
