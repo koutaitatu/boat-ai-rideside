@@ -6860,6 +6860,9 @@ function renderDailyAuditDashboard(data,selectedDate){
 }
 async function refreshAutoPredictionStatus(){
  const el=document.getElementById('autoPredictionStatus');if(!el)return;
+ el.style.setProperty('color','#eaf2ff','important');
+ el.style.setProperty('background','#07182b','important');
+ el.style.setProperty('border-radius','10px','important');
  el.textContent='サーバーの自動AI予想保存状況を確認中…';
  try{
   const statusDate=(document.getElementById('auditDate')?.value||localDateString()).replaceAll('-','');
@@ -6893,7 +6896,7 @@ async function refreshAutoPredictionStatus(){
   const lines=[
    '【4モデル独立保存・5分ごとの不足確認】',
    ...(modelWait?[
-    '確認worker：'+(modelWait.running?'稼働中':'停止・待機'),
+    '確認worker：'+(modelWait.date?(modelWait.running?'稼働中':'停止・待機'):'起動確認中（初回確認待ち）'),
     '対象日：'+(modelWait.date||'未取得'),
     '最終確認：'+time(modelWait.last_check),
     '今回確認：'+(modelWait.checked??0)+'レース',
