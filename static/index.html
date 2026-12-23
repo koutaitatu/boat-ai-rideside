@@ -9471,3 +9471,35 @@ async function runFundAllocationPeriodComparison(){
  window.krwGoSelectedRace=goRace;window.krwRefreshAll=refreshAll;if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();
 })();
 </script>
+
+<script id="krestiva-audit-click-bridge-v1">
+(function(){
+ let running=false;
+ document.addEventListener('click',function(event){
+  const button=event.target instanceof Element?event.target.closest('#auditTodayButton,#auditRefreshButton'):null;
+  if(!button)return;
+  event.preventDefault();
+  event.stopImmediatePropagation();
+  if(running||button.disabled)return;
+  running=true;
+  const status=document.getElementById('predictionAuditStatus');
+  if(status)status.textContent='ボタン操作を受け付けました。照合処理を起動しています…';
+  try{
+   let task;
+   if(button.id==='auditTodayButton'){
+    if(typeof window.runTodayPredictionAudit!=='function')throw new Error('今日の照合処理を読み込めていません。ページを再読み込みしてください。');
+    task=window.runTodayPredictionAudit();
+   }else{
+    if(typeof window.loadPredictionAudit!=='function')throw new Error('指定日の照合処理を読み込めていません。ページを再読み込みしてください。');
+    task=window.loadPredictionAudit();
+   }
+   Promise.resolve(task).catch(function(error){
+    if(status)status.textContent='照合エラー：'+(error&&error.message?error.message:String(error));
+   }).finally(function(){running=false;});
+  }catch(error){
+   if(status)status.textContent='照合エラー：'+(error&&error.message?error.message:String(error));
+   running=false;
+  }
+ },true);
+})();
+</script>
