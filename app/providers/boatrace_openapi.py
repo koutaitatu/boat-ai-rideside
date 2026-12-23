@@ -4198,11 +4198,11 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                        FROM race_predictions p
                        LEFT JOIN race_evaluations e
                          ON CAST(e.race_date AS TEXT)=CAST(p.race_date AS TEXT)
-                        AND TRIM(CAST(e.venue_code AS TEXT))=TRIM(CAST(p.venue_code AS TEXT))
+                        AND CAST(e.venue_code AS INTEGER)=CAST(p.venue_code AS INTEGER)
                         AND CAST(e.race_no AS INTEGER)=CAST(p.race_no AS INTEGER)
                        LEFT JOIN race_results r
                          ON CAST(r.race_date AS TEXT)=CAST(p.race_date AS TEXT)
-                        AND TRIM(CAST(r.venue_code AS TEXT))=TRIM(CAST(p.venue_code AS TEXT))
+                        AND CAST(r.venue_code AS INTEGER)=CAST(p.venue_code AS INTEGER)
                         AND CAST(r.race_no AS INTEGER)=CAST(p.race_no AS INTEGER)
                        """ + where + """
                        ORDER BY p.race_date DESC, p.venue_code, p.race_no
