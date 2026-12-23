@@ -7928,6 +7928,7 @@ async function loadPredictionAudit(){
 // Expose the audit actions outside this module's private scope for the delegated Safari click handler.
 window.runTodayPredictionAudit=runTodayPredictionAudit;
 window.loadPredictionAudit=loadPredictionAudit;
+window.__krestivaLoadPredictionAuditCore=loadPredictionAudit;
 document.getElementById('raceDate').value=localDateString();if(document.getElementById('auditDate')&&!document.getElementById('auditDate').value)document.getElementById('auditDate').value=localDateString();
 const startupParams=new URLSearchParams(window.location.search);
 const startupTab=startupParams.get('tab');
