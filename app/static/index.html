@@ -5576,7 +5576,7 @@ body.analysis-shot-focus section[data-panel=analysis] #aiDuelPerformance,body.an
   <div class="kr-shot-index" id="krShot06Top"><span>03-02</span> 検証メニュー｜スクショ番号</div><h2>AI予想・結果 自動検証</h2>
   <p class="muted">日付を指定すると、全国24場・最大288レース分の保存済みAI予想を対象に、公式結果アーカイブを自動取得して照合します。全期間の集計とは分けて表示します。予想が事前保存されていないレースは的中率の対象外です。</p>
   <div style="display:grid;grid-template-columns:1fr;gap:8px;margin:10px 0">
-    <button type="button" id="auditTodayButton" style="min-height:48px;background:#245bd2;color:#fff;font-weight:800">今日の全レースを照合</button>
+    <button type="button" id="auditTodayButton" onclick="runTodayPredictionAudit()" style="min-height:48px;background:#245bd2;color:#fff;font-weight:800">今日の全レースを照合</button>
   </div>
   <label>過去日・指定日の照合<input id="auditDate" type="date"></label>
   <button type="button" id="auditRefreshButton">選択した日の全レースを照合</button>
