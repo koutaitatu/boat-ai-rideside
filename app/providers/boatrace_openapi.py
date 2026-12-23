@@ -3248,32 +3248,48 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         payout = self._extract_trifecta_payout(result_data)
         payout_per_100 = payout.get("payout_per_100") if payout else None
         evaluated_at = datetime.now(ZoneInfo("Asia/Tokyo")).isoformat(timespec="seconds")
-        try:
-            with self._db_connect() as db:
-                rows = db.execute("""SELECT scenario_key,tickets_json FROM race_scenario_predictions
-                    WHERE race_date=? AND venue_code=? AND race_no=?""",
-                    (str(race_date), str(venue), int(race_no))).fetchall()
-                count = 0
-                for key, raw_tickets in rows:
-                    tickets = json.loads(raw_tickets or "[]")
-                    hit = int(actual_ticket in set(tickets))
-                    method_match = self._scenario_method_matches(key, decision_method)
-                    db.execute("""INSERT INTO race_scenario_evaluations
-                        (race_date,venue_code,race_no,scenario_key,actual_order_json,actual_decision_method,
-                         ticket_hit,method_match,payout_per_100,evaluated_at)
-                        VALUES (?,?,?,?,?,?,?,?,?,?)
-                        ON CONFLICT(race_date,venue_code,race_no,scenario_key) DO UPDATE SET
-                        actual_order_json=excluded.actual_order_json,
-                        actual_decision_method=excluded.actual_decision_method,
-                        ticket_hit=excluded.ticket_hit,method_match=excluded.method_match,
-                        payout_per_100=excluded.payout_per_100,evaluated_at=excluded.evaluated_at""",
-                        (str(race_date), str(venue), int(race_no), key, json.dumps(actual),
-                         decision_method, hit, method_match, payout_per_100, evaluated_at))
-                    count += 1
-                return count
-        except (sqlite3.Error, TypeError, ValueError):
-            logger.exception("SCENARIO_EVALUATION_FAILED date=%s venue=%s race=%s", race_date, venue, race_no)
-            return 0
+        # A rolling deploy can briefly overlap schema maintenance and result writes.
+        # Retry only PostgreSQL deadlocks; each attempt gets a fresh transaction.
+        for attempt in range(3):
+            try:
+                with self._db_connect() as db:
+                    rows = db.execute("""SELECT scenario_key,tickets_json FROM race_scenario_predictions
+                        WHERE race_date=? AND venue_code=? AND race_no=?""",
+                        (str(race_date), str(venue), int(race_no))).fetchall()
+                    count = 0
+                    for key, raw_tickets in rows:
+                        tickets = json.loads(raw_tickets or "[]")
+                        hit = int(actual_ticket in set(tickets))
+                        method_match = self._scenario_method_matches(key, decision_method)
+                        db.execute("""INSERT INTO race_scenario_evaluations
+                            (race_date,venue_code,race_no,scenario_key,actual_order_json,actual_decision_method,
+                             ticket_hit,method_match,payout_per_100,evaluated_at)
+                            VALUES (?,?,?,?,?,?,?,?,?,?)
+                            ON CONFLICT(race_date,venue_code,race_no,scenario_key) DO UPDATE SET
+                            actual_order_json=excluded.actual_order_json,
+                            actual_decision_method=excluded.actual_decision_method,
+                            ticket_hit=excluded.ticket_hit,method_match=excluded.method_match,
+                            payout_per_100=excluded.payout_per_100,evaluated_at=excluded.evaluated_at""",
+                            (str(race_date), str(venue), int(race_no), key, json.dumps(actual),
+                             decision_method, hit, method_match, payout_per_100, evaluated_at))
+                        count += 1
+                    return count
+            except sqlite3.OperationalError as exc:
+                message = str(exc).lower()
+                if "deadlock detected" in message and attempt < 2:
+                    logger.warning(
+                        "SCENARIO_EVALUATION_DEADLOCK_RETRY date=%s venue=%s race=%s attempt=%s",
+                        race_date, venue, race_no, attempt + 1
+                    )
+                    import time
+                    time.sleep(0.2 * (attempt + 1))
+                    continue
+                logger.exception("SCENARIO_EVALUATION_FAILED date=%s venue=%s race=%s", race_date, venue, race_no)
+                return 0
+            except (TypeError, ValueError):
+                logger.exception("SCENARIO_EVALUATION_FAILED date=%s venue=%s race=%s", race_date, venue, race_no)
+                return 0
+        return 0
 
     def get_scenario_performance(self, race_date=None):
         self._retry_database_after_deadlock()
