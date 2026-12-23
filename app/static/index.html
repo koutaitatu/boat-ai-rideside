@@ -11692,5 +11692,98 @@ body.kr-mode-detail #krDetailBoatAnalysis{display:block}
 }
 </style>
 
+
+<style id="krestiva-audit-compact-capture-v1">
+/* Compact 03 Verification: keep the key KPIs visible and fold long diagnostic lists. */
+#scenarioEvalPanel{scroll-margin-top:10px!important}
+#scenarioEvalPanel .kr-audit-fold{margin:8px 0!important;padding:9px 11px!important;border:1px solid #426784!important;border-radius:12px!important;background:#0c233a!important;color:#eaf4ff!important}
+#scenarioEvalPanel .kr-audit-fold>summary{cursor:pointer!important;list-style:none!important;font-weight:850!important;font-size:14px!important;line-height:1.4!important;padding:3px 2px!important}
+#scenarioEvalPanel .kr-audit-fold>summary::-webkit-details-marker{display:none!important}
+#scenarioEvalPanel .kr-audit-fold>summary:before{content:"＋";display:inline-block;margin-right:8px;color:#50d9e8;font-weight:950}
+#scenarioEvalPanel .kr-audit-fold[open]>summary:before{content:"－"}
+#scenarioEvalPanel .kr-audit-fold>*:not(summary){margin-top:9px!important}
+#scenarioEvalPanel #scenarioEvalSummary{margin:8px 0!important;gap:7px!important}
+#scenarioEvalPanel #scenarioEvalSummary .dashboard-kpi{padding:9px!important}
+#scenarioEvalPanel #scenarioEvalHistory{max-height:360px!important;overflow:auto!important;-webkit-overflow-scrolling:touch!important}
+#scenarioEvalPanel.screenshot-mode .kr-audit-fold[data-shot-hide="1"]{display:none!important}
+#scenarioEvalPanel.screenshot-mode .kr-audit-fold[data-shot-keep="1"]{display:block!important}
+#scenarioEvalPanel.screenshot-mode .kr-audit-fold[data-shot-keep="1"]>summary{display:none!important}
+#scenarioEvalPanel.condition-capture-mode .kr-audit-fold[data-shot-hide="1"],
+#scenarioEvalPanel.condition-capture-mode #scenarioEvalSummary,
+#scenarioEvalPanel.condition-capture-mode #scenarioEvalRanking,
+#scenarioEvalPanel.condition-capture-mode #scenarioEvalHistory,
+#scenarioEvalPanel.condition-capture-mode #scenarioEvalHistoryTitle{display:none!important}
+body.kr-audit-capture-active .krx-bottom,
+body.kr-audit-capture-active .bottom-nav,
+body.kr-audit-capture-active #bottomNav,
+body.kr-audit-capture-active .mobile-bottom-nav,
+body.kr-audit-capture-active .kr-topbar,
+body.kr-audit-capture-active .main-tabs,
+body.kr-audit-capture-active .floating-side-tools,
+body.kr-audit-capture-active .side-floating-tools{display:none!important}
+body.kr-audit-capture-active{padding-bottom:10px!important}
+@media(max-width:600px){
+ #scenarioEvalPanel{padding:10px!important;margin:8px 0!important}
+ #scenarioEvalPanel .kr-audit-fold{padding:8px 10px!important}
+ #scenarioEvalPanel #scenarioEvalSummary{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+}
+</style>
+<script id="krestiva-audit-compact-capture-v1">
+(function(){
+ function wrapNode(node,label,id,attrs){
+  if(!node||!node.parentNode||document.getElementById(id))return document.getElementById(id);
+  const d=document.createElement('details');d.id=id;d.className='kr-audit-fold';
+  Object.entries(attrs||{}).forEach(([k,v])=>d.setAttribute(k,v));
+  const s=document.createElement('summary');s.textContent=label;d.appendChild(s);
+  node.parentNode.insertBefore(d,node);d.appendChild(node);return d;
+ }
+ function wrapGroup(first,last,label,id,attrs){
+  if(!first||!last||!first.parentNode||first.parentNode!==last.parentNode||document.getElementById(id))return document.getElementById(id);
+  const d=document.createElement('details');d.id=id;d.className='kr-audit-fold';
+  Object.entries(attrs||{}).forEach(([k,v])=>d.setAttribute(k,v));
+  const s=document.createElement('summary');s.textContent=label;d.appendChild(s);
+  first.parentNode.insertBefore(d,first);
+  let n=first;
+  while(n){const next=n.nextSibling;d.appendChild(n);if(n===last)break;n=next;}
+  return d;
+ }
+ function setup(){
+  const panel=document.getElementById('scenarioEvalPanel');if(!panel||panel.dataset.compactCaptureReady)return;
+  panel.dataset.compactCaptureReady='1';
+  wrapNode(document.getElementById('scenarioEvalPending'),'未照合レース一覧を表示','krAuditPendingFold',{ 'data-shot-hide':'1' });
+  wrapNode(document.getElementById('scenarioConditionAnalysis'),'条件別・展開成績分析を表示','krAuditConditionFold',{ 'data-shot-hide':'1' });
+  const rank=document.getElementById('scenarioEvalRanking');
+  const rankTitle=rank?.previousElementSibling;
+  if(rankTitle&&rankTitle.tagName==='H4')wrapGroup(rankTitle,rank,'展開別ランキングを表示','krAuditRankingFold',{ 'data-shot-keep':'1' });
+  const hist=document.getElementById('scenarioEvalHistory');
+  const histTitle=document.getElementById('scenarioEvalHistoryTitle');
+  if(histTitle&&hist)wrapGroup(histTitle,hist,'レース単位の比較履歴を表示','krAuditHistoryFold',{ 'data-shot-hide':'1' });
+  wrapNode(document.getElementById('auditApifyOddsPanel'),'過去オッズ取得（Apify・検証用）を開く','krAuditApifyFold',{ 'data-shot-hide':'1' });
+  wrapNode(document.getElementById('historicalModelBackfillCard'),'過去4モデル予想の安全補完を開く','krAuditBackfillFold',{ 'data-shot-hide':'1' });
+ }
+ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',setup,{once:true});else setup();
+ const oldCondition=window.toggleScenarioConditionCaptureMode;
+ window.toggleScenarioConditionCaptureMode=function(){
+  if(typeof oldCondition==='function')oldCondition();
+  setup();
+  const panel=document.getElementById('scenarioEvalPanel');
+  const enabled=panel?.classList.contains('condition-capture-mode');
+  const condition=document.getElementById('krAuditConditionFold');
+  if(condition)condition.open=!!enabled;
+  document.body.classList.toggle('kr-audit-capture-active',!!enabled);
+ };
+ const oldShot=window.toggleScenarioScreenshotMode;
+ window.toggleScenarioScreenshotMode=function(){
+  if(typeof oldShot==='function')oldShot();
+  setup();
+  const panel=document.getElementById('scenarioEvalPanel');
+  const enabled=panel?.classList.contains('screenshot-mode');
+  const ranking=document.getElementById('krAuditRankingFold');
+  if(ranking)ranking.open=!!enabled;
+  document.body.classList.toggle('kr-audit-capture-active',!!enabled);
+ };
+})();
+</script>
+
 </body>
 </html>
