@@ -11858,5 +11858,66 @@ body.kr-audit-capture-active [class*="side-tab"]{display:none!important}
 })();
 </script>
 
+
+<style id="krestiva-scenario-capture-common-parent-v3">
+body.kr-audit-capture-active #scenarioEvalPanel~*{display:none!important}
+</style>
+<script id="krestiva-scenario-capture-common-parent-v3">
+(function(){
+ function directChildUnder(node,ancestor){
+  let current=node;
+  while(current&&current.parentElement!==ancestor)current=current.parentElement;
+  return current&&current.parentElement===ancestor?current:null;
+ }
+ function apply(){
+  const panel=document.getElementById('scenarioEvalPanel');
+  const anchor=document.getElementById('krShot06Top');
+  if(!panel||!anchor)return;
+  const active=panel.classList.contains('screenshot-mode')||panel.classList.contains('condition-capture-mode');
+  document.body.classList.toggle('kr-audit-capture-active',active);
+  document.querySelectorAll('[data-kr-capture-hidden="1"]').forEach(n=>{
+   n.style.removeProperty('display');n.removeAttribute('data-kr-capture-hidden');
+  });
+  if(!active)return;
+  // Find the nearest shared container for 03-01 and the 03-02 anchor.
+  let common=panel.parentElement;
+  while(common&&!common.contains(anchor))common=common.parentElement;
+  if(!common)return;
+  const anchorBranch=directChildUnder(anchor,common);
+  const panelBranch=directChildUnder(panel,common);
+  if(!anchorBranch||!panelBranch||anchorBranch===panelBranch)return;
+  let node=anchorBranch;
+  while(node){
+   if(node!==panelBranch){
+    node.setAttribute('data-kr-capture-hidden','1');
+    node.style.setProperty('display','none','important');
+   }
+   node=node.nextElementSibling;
+  }
+  // Hide fixed navigation and floating controls while capturing.
+  document.querySelectorAll('.krx-bottom,[class*="floating"],[class*="side-tool"],[class*="side-tab"]').forEach(n=>{
+   if(!n.hasAttribute('data-kr-capture-hidden')){
+    n.setAttribute('data-kr-capture-hidden','1');
+    n.style.setProperty('display','none','important');
+   }
+  });
+ }
+ function bind(){
+  const shot=window.toggleScenarioScreenshotMode;
+  if(typeof shot==='function'&&!shot.__captureV3){
+   const wrapped=function(){shot();requestAnimationFrame(apply);};
+   wrapped.__captureV3=true;window.toggleScenarioScreenshotMode=wrapped;
+  }
+  const cond=window.toggleScenarioConditionCaptureMode;
+  if(typeof cond==='function'&&!cond.__captureV3){
+   const wrapped=function(){cond();requestAnimationFrame(apply);};
+   wrapped.__captureV3=true;window.toggleScenarioConditionCaptureMode=wrapped;
+  }
+  apply();
+ }
+ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',bind,{once:true});else bind();
+})();
+</script>
+
 </body>
 </html>
