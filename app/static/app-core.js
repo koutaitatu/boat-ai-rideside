@@ -6866,6 +6866,12 @@ async function refreshAutoPredictionStatus(){
   const response=await fetch('/api/auto-prediction/status?date='+encodeURIComponent(statusDate),{cache:'no-store'});
   if(!response.ok)throw new Error('HTTP '+response.status);
   const d=await response.json();
+  let modelWait=null,modelWaitError='';
+  try{
+   const waitResponse=await fetch('/api/verification/model-race/waiting-status',{cache:'no-store',headers:{Accept:'application/json'}});
+   if(!waitResponse.ok)throw new Error('HTTP '+waitResponse.status);
+   modelWait=await waitResponse.json();
+  }catch(waitError){modelWaitError=waitError?.message||String(waitError);}
   const daily=d.daily_database_counts||{};
    const coverage=d.daily_data_coverage||{};
   const time=value=>value?new Date(value).toLocaleString('ja-JP',{timeZone:'Asia/Tokyo'}):'未取得';
@@ -6885,6 +6891,18 @@ async function refreshAutoPredictionStatus(){
     :'開催場情報を待っています。';
   if(progressCounts)progressCounts.textContent='今回新規 '+(d.predictions_saved||0)+'件 ／ DB保存 '+(daily.predictions_saved??'—')+'件 ／ 結果照合 '+(daily.evaluated??'—')+'件 ／ 未照合 '+(daily.awaiting_evaluation??'—')+'件';
   const lines=[
+   '【4モデル独立保存・5分ごとの不足確認】',
+   ...(modelWait?[
+    '確認worker：'+(modelWait.running?'稼働中':'停止・待機'),
+    '対象日：'+(modelWait.date||'未取得'),
+    '最終確認：'+time(modelWait.last_check),
+    '今回確認：'+(modelWait.checked??0)+'レース',
+    '今回保存：'+(modelWait.saved??0)+'レース',
+    '未保存対象：'+(modelWait.remaining??0)+'レース',
+    '展示・ST未公開待ち：'+(modelWait.waiting_preview??0)+'レース',
+    '公式コース履歴不足：'+(modelWait.waiting_history??0)+'レース'
+   ]:['4モデル確認worker：状態取得失敗（'+modelWaitError+'）']),
+   '',
    '状態：'+(d.running?'自動AI予想を巡回中':'待機中（次回巡回待ち）'),
    '対象日：'+(d.date||'未取得'),
    '最終巡回：'+time(d.last_scan_at),
