@@ -5576,10 +5576,10 @@ body.analysis-shot-focus section[data-panel=analysis] #aiDuelPerformance,body.an
   <div class="kr-shot-index" id="krShot06Top"><span>03-02</span> 検証メニュー｜スクショ番号</div><h2>AI予想・結果 自動検証</h2>
   <p class="muted">日付を指定すると、全国24場・最大288レース分の保存済みAI予想を対象に、公式結果アーカイブを自動取得して照合します。全期間の集計とは分けて表示します。予想が事前保存されていないレースは的中率の対象外です。</p>
   <div style="display:grid;grid-template-columns:1fr;gap:8px;margin:10px 0">
-    <button type="button" id="auditTodayButton" onclick="runTodayPredictionAudit()" style="min-height:48px;background:#245bd2;color:#fff;font-weight:800">今日の全レースを照合</button>
+    <button type="button" id="auditTodayButton" style="min-height:48px;background:#245bd2;color:#fff;font-weight:800">今日の全レースを照合</button>
   </div>
   <label>過去日・指定日の照合<input id="auditDate" type="date"></label>
-  <button type="button" id="auditRefreshButton" onclick="loadPredictionAudit()">選択した日の全レースを照合</button>
+  <button type="button" id="auditRefreshButton">選択した日の全レースを照合</button>
   <p class="muted" style="font-size:12px;margin:6px 0 10px">通常は「今日の全レースを照合」を押してください。過去の結果を確認するときだけ日付を変更します。</p>
   <div id="auditProgressPanel" style="display:none;margin:14px 0;padding:16px;border:1px solid #45658c;border-radius:14px;background:#142943;color:#f1f6ff;box-shadow:0 6px 18px rgba(0,0,0,.18)" role="status" aria-live="polite">
     <div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><strong id="auditProgressLabel" style="color:#f1f6ff;font-size:16px;line-height:1.5">検証更新中</strong><strong id="auditProgressPercent" style="font-size:22px;color:#8db7ff;font-variant-numeric:tabular-nums">0%</strong></div>
@@ -6960,11 +6960,13 @@ body{box-sizing:border-box}
  window.addEventListener('pageshow',function(event){if(!event.persisted)return;requestAnimationFrame(function(){window.scrollTo({left:0,top:0,behavior:'instant'});});});
 })();
 </script>
-<script id="krestiva-audit-click-delegation-v1">
+<script id="krestiva-audit-click-delegation-v2">
 (function(){
- if(window.__krestivaAuditClickDelegationV1)return;
- window.__krestivaAuditClickDelegationV1=true;
+ if(window.__krestivaAuditClickDelegationV2)return;
+ window.__krestivaAuditClickDelegationV2=true;
  const actions={
+  auditTodayButton:{status:'predictionAuditStatus',label:'本日の全レース照合',get:()=>window.runTodayPredictionAudit||(typeof runTodayPredictionAudit==='function'?runTodayPredictionAudit:null)},
+  auditRefreshButton:{status:'predictionAuditStatus',label:'指定日の全レース照合',get:()=>window.loadPredictionAudit||(typeof loadPredictionAudit==='function'?loadPredictionAudit:null)},
   historicalBacktestRunButton:{status:'historicalBacktestStatus',label:'参考再計算',get:()=>window.rebuildHistoricalBacktest||(typeof rebuildHistoricalBacktest==='function'?rebuildHistoricalBacktest:null)},
   allTimePerformanceRunButton:{status:'allTimePredictionPerformance',label:'累計分析',get:()=>window.loadAllTimePredictionPerformance||(typeof loadAllTimePredictionPerformance==='function'?loadAllTimePredictionPerformance:null)},
   courseShadowCompareButton:{status:'courseShadowComparison',label:'AI比較',get:()=>window.loadCourseShadowComparison}
@@ -6972,8 +6974,8 @@ body{box-sizing:border-box}
  document.addEventListener('click',function(event){
   const target=event.target;
   if(!target||typeof target.closest!=='function')return;
-  const button=target.closest('#historicalBacktestRunButton,#allTimePerformanceRunButton,#courseShadowCompareButton');
-  if(!button)return;
+  const button=target.closest('#auditTodayButton,#auditRefreshButton,#historicalBacktestRunButton,#allTimePerformanceRunButton,#courseShadowCompareButton');
+  if(!button||button.disabled)return;
   const action=actions[button.id];
   if(!action)return;
   event.preventDefault();
@@ -6981,12 +6983,10 @@ body{box-sizing:border-box}
   if(event.stopImmediatePropagation)event.stopImmediatePropagation();
   const status=document.getElementById(action.status);
   const original=button.textContent;
-  if(status)status.textContent=action.label+'のクリックを検知しました。処理関数を確認しています…';
   const fn=action.get();
   if(typeof fn!=='function'){
-   const message='ボタンの反応は検知しましたが、処理関数が読み込まれていません。ページのJavaScriptエラーを確認する必要があります。';
-   if(status)status.textContent=message;
-   button.textContent='関数未読込';
+   if(status)status.textContent='クリックは検知しましたが、処理関数が読み込まれていません。画面を再読み込みしてください。';
+   button.textContent='処理関数未読込';
    setTimeout(()=>{button.textContent=original;},2500);
    return;
   }
