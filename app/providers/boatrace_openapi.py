@@ -3378,112 +3378,64 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         except (sqlite3.Error,TypeError,ValueError) as exc:
             return {"enabled":False,"races":[],"error":f"{type(exc).__name__}: {str(exc)[:180]}"}
 
-    def reconcile_pending_scenario_races(self, limit=100):
-        """Re-evaluate scenario predictions for races whose results are already stored."""
+    def reconcile_pending_scenario_races(self, race_date=None, limit=200):
+        """Re-evaluate every saved scenario prediction that has a stored official result."""
+        self._retry_database_after_deadlock()
         if not self._db_available:
-            return {"enabled": False, "processed_races": 0, "evaluated_rows": 0, "error": "database_unavailable"}
-        max_rows = max(1, min(int(limit), 200))
+            return {"enabled": False, "date": race_date, "processed_races": 0,
+                    "evaluated_rows": 0, "skipped": 0, "error": "database_unavailable"}
+        if race_date and not re.fullmatch(r"\\d{8}", str(race_date)):
+            raise ValueError("日付はYYYYMMDD形式で指定してください。")
+        max_rows = max(1, min(int(limit), 500))
         try:
+            params = []
+            where = ""
+            if race_date:
+                where = "AND p.race_date=?"
+                params.append(str(race_date))
+            params.append(max_rows)
             with self._db_connect() as db:
-                rows = db.execute("""
-                    SELECT p.race_date,p.venue_code,p.race_no,
-                           p.ranking_json,p.tickets_json,
-                           n.ranking_json,n.tickets_json,
-                           e.actual_order_json,r.result_json
-                    FROM model_race_predictions p
-                    JOIN model_race_predictions n
-                      ON n.race_date=p.race_date AND n.venue_code=p.venue_code
-                     AND n.race_no=p.race_no AND n.model_key='new_ai'
-                    JOIN race_evaluations e
-                      ON e.race_date=p.race_date AND e.venue_code=p.venue_code
-                     AND e.race_no=p.race_no
-                    LEFT JOIN race_results r
-                      ON r.race_date=p.race_date AND r.venue_code=p.venue_code
+                rows = db.execute(f"""
+                    SELECT p.race_date,p.venue_code,p.race_no,r.result_json
+                    FROM race_scenario_predictions p
+                    JOIN race_results r
+                      ON r.race_date=p.race_date
+                     AND r.venue_code=p.venue_code
                      AND r.race_no=p.race_no
-                    WHERE p.model_key='rideside'
+                    WHERE 1=1 {where}
+                    GROUP BY p.race_date,p.venue_code,p.race_no,r.result_json
                     ORDER BY p.race_date,p.venue_code,p.race_no
-                """).fetchall()
-                odds_rows = db.execute("""
-                    SELECT venue_code, race_no, attempted_at, succeeded, source, error, odds_count
-                    FROM odds_capture_attempts WHERE race_date=?
-                    ORDER BY attempted_at DESC
-                """, (race_date,)).fetchall()
-                venues = db.execute("""
-                    SELECT venue_code,
-                      SUM(predictions) AS predictions,
-                      SUM(auto_predictions) AS auto_predictions,
-                      SUM(results) AS results,
-                      SUM(evaluations) AS evaluations,
-                      SUM(odds_snapshots) AS odds_snapshots,
-                      SUM(odds_success) AS odds_success,
-                      SUM(odds_attempted) AS odds_attempted
-                    FROM (
-                      SELECT venue_code, COUNT(*) predictions,
-                        SUM(CASE WHEN prediction_source='auto' THEN 1 ELSE 0 END) auto_predictions,
-                        0 results, 0 evaluations, 0 odds_snapshots, 0 odds_success, 0 odds_attempted
-                      FROM race_predictions WHERE race_date=? GROUP BY venue_code
-                      UNION ALL
-                      SELECT venue_code,0,0,COUNT(*),0,0,0,0
-                      FROM race_results WHERE race_date=? GROUP BY venue_code
-                      UNION ALL
-                      SELECT venue_code,0,0,0,COUNT(*),0,0,0
-                      FROM race_evaluations WHERE race_date=? GROUP BY venue_code
-                      UNION ALL
-                      SELECT venue_code,0,0,0,0,COUNT(*),0,0
-                      FROM race_odds_snapshots WHERE race_date=? GROUP BY venue_code
-                      UNION ALL
-                      SELECT venue_code,0,0,0,0,0,
-                        SUM(CASE WHEN last_success IS NOT NULL AND COALESCE(odds_count,0)>0 THEN 1 ELSE 0 END),
-                        COUNT(*)
-                      FROM odds_update_status WHERE race_date=? GROUP BY venue_code
-                    ) coverage GROUP BY venue_code ORDER BY venue_code
-                """, (race_date, race_date, race_date, race_date, race_date)).fetchall()
-            failed_rows = [row for row in odds_rows if not bool(row[3]) or int(row[6] or 0) < 120]
-            failure_categories = {}
-            source_categories = {}
-            for row in failed_rows:
-                category = classify_odds_failure(row[5] or "")
-                failure_categories[category] = failure_categories.get(category, 0) + 1
-                source = str(row[4] or "source_unknown")
-                source_categories[source] = source_categories.get(source, 0) + 1
+                    LIMIT ?
+                """, params).fetchall()
+            processed_races = evaluated_rows = skipped = 0
+            for date_value, venue_code, race_no, raw_result in rows:
+                try:
+                    result_data = json.loads(raw_result or "{}") if isinstance(raw_result, (str, bytes, bytearray)) else (raw_result or {})
+                except (TypeError, ValueError):
+                    skipped += 1
+                    continue
+                count = self._evaluate_saved_scenarios(
+                    str(date_value), str(venue_code), int(race_no), result_data
+                )
+                if count:
+                    processed_races += 1
+                    evaluated_rows += int(count)
+                else:
+                    skipped += 1
             return {
                 "enabled": True, "date": race_date,
-                "predictions": int(totals[0] or 0), "auto_predictions": int(totals[1] or 0),
-                "results": int(totals[2] or 0), "evaluations": int(totals[3] or 0),
-                "odds_snapshots": int(totals[4] or 0), "odds_success": int(totals[5] or 0),
-                "odds_attempted": int(totals[6] or 0),
-                "odds_t10_attempted": sum(1 for row in odds_rows if "締切10分前" in str(row[4] or "")),
-                "odds_t10_success": sum(1 for row in odds_rows if "締切10分前" in str(row[4] or "") and bool(row[3]) and int(row[6] or 0) >= 120),
-                "odds_t5_attempted": sum(1 for row in odds_rows if "締切5分前" in str(row[4] or "")),
-                "odds_t5_success": sum(1 for row in odds_rows if "締切5分前" in str(row[4] or "") and row[3] and int(row[6] or 0) >= 120),
-                "odds_failure_categories": [
-                    {"category": key, "count": count}
-                    for key, count in sorted(failure_categories.items(), key=lambda item: (-item[1], item[0]))
-                ],
-                "odds_failure_sources": [
-                    {"source": key, "count": count}
-                    for key, count in sorted(source_categories.items(), key=lambda item: (-item[1], item[0]))
-                ],
-                "odds_failures": [
-                    {"venue_code": str(row[0]), "race_no": int(row[1] or 0),
-                     "attempted_at": row[2], "source": str(row[4] or ""),
-                     "error_category": classify_odds_failure(row[5] or ""),
-                     "error": str(row[5] or "取得成功記録なし")[:240], "odds_count": int(row[6] or 0)}
-                    for row in failed_rows
-                ][:20],
-                "predictions_without_result": max(0, int(totals[0] or 0)-int(totals[2] or 0)),
-                "results_without_prediction": max(0, int(totals[2] or 0)-int(totals[0] or 0)),
-                "results_without_evaluation": max(0, int(totals[2] or 0)-int(totals[3] or 0)),
-                "venues": [
-                    {"venue_code": str(row[0]), "predictions": int(row[1] or 0),
-                     "auto_predictions": int(row[2] or 0), "results": int(row[3] or 0),
-                     "evaluations": int(row[4] or 0), "odds_snapshots": int(row[5] or 0),
-                     "odds_success": int(row[6] or 0), "odds_attempted": int(row[7] or 0)}
-                    for row in venues
-                ],
+                "processed_races": processed_races,
+                "evaluated_rows": evaluated_rows,
+                "skipped": skipped,
+                "source": "saved_official_results",
             }
         except (sqlite3.Error, TypeError, ValueError) as exc:
-            return {"enabled": False, "date": race_date, "error": f"{type(exc).__name__}: {str(exc)[:160]}"}
+            logger.exception("PENDING_SCENARIO_RECONCILIATION_FAILED date=%s", race_date)
+            return {
+                "enabled": False, "date": race_date,
+                "processed_races": 0, "evaluated_rows": 0, "skipped": 0,
+                "error": f"{type(exc).__name__}: {str(exc)[:180]}",
+            }
 
     @staticmethod
     def _extract_actual_order(data):
