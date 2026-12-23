@@ -6965,8 +6965,6 @@ body{box-sizing:border-box}
  if(window.__krestivaAuditClickDelegationV2)return;
  window.__krestivaAuditClickDelegationV2=true;
  const actions={
-  auditTodayButton:{status:'predictionAuditStatus',label:'本日の全レース照合',get:()=>window.runTodayPredictionAudit||(typeof runTodayPredictionAudit==='function'?runTodayPredictionAudit:null)},
-  auditRefreshButton:{status:'predictionAuditStatus',label:'指定日の全レース照合',get:()=>window.loadPredictionAudit||(typeof loadPredictionAudit==='function'?loadPredictionAudit:null)},
   historicalBacktestRunButton:{status:'historicalBacktestStatus',label:'参考再計算',get:()=>window.rebuildHistoricalBacktest||(typeof rebuildHistoricalBacktest==='function'?rebuildHistoricalBacktest:null)},
   allTimePerformanceRunButton:{status:'allTimePredictionPerformance',label:'累計分析',get:()=>window.loadAllTimePredictionPerformance||(typeof loadAllTimePredictionPerformance==='function'?loadAllTimePredictionPerformance:null)},
   courseShadowCompareButton:{status:'courseShadowComparison',label:'AI比較',get:()=>window.loadCourseShadowComparison}
@@ -6974,7 +6972,7 @@ body{box-sizing:border-box}
  document.addEventListener('click',function(event){
   const target=event.target;
   if(!target||typeof target.closest!=='function')return;
-  const button=target.closest('#auditTodayButton,#auditRefreshButton,#historicalBacktestRunButton,#allTimePerformanceRunButton,#courseShadowCompareButton');
+  const button=target.closest('#historicalBacktestRunButton,#allTimePerformanceRunButton,#courseShadowCompareButton');
   if(!button||button.disabled)return;
   const action=actions[button.id];
   if(!action)return;
@@ -11964,8 +11962,8 @@ body.kr-mode-detail #krDetailBoatAnalysis{display:block}
   if(detail)detail.textContent='公式結果の追加取得はサーバー側で継続します。';
   if(status)status.textContent='対象日 '+date+' の保存済み予想・確定結果を読み込んでいます…';
   Promise.resolve().then(async()=>{
-   const fn=window.loadPredictionAudit;
-   if(typeof fn!=='function')throw new Error('照合画面の読み込み関数が見つかりません。');
+   const fn=window.__krestivaLoadPredictionAuditCore;
+   if(typeof fn!=='function')throw new Error('照合処理本体が読み込まれていません。ページを再読み込みしてください。');
    await fn();
    if(label)label.textContent='保存データの表示完了';
    if(pct)pct.textContent='100%';
