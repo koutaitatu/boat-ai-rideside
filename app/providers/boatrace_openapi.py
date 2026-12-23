@@ -999,6 +999,11 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         try:
             Path(self._db_path).parent.mkdir(parents=True, exist_ok=True)
             with self._db_connect() as db:
+                # Serialize PostgreSQL schema initialization across Render workers.
+                # Acquire the transaction-scoped lock before touching any relation,
+                # otherwise concurrent ALTER/CREATE operations can deadlock at startup.
+                if self._db_backend == "PostgreSQL":
+                    db.execute("SELECT pg_advisory_xact_lock(20261223, 1)")
                 db.execute("""
                     CREATE TABLE IF NOT EXISTS racer_history (
                         racer_number INTEGER NOT NULL,
