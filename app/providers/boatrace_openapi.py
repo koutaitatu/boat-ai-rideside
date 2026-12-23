@@ -5175,16 +5175,12 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         except sqlite3.Error as exc:
             raise ProviderNotConfigured(f"結果の一括保存に失敗しました: {type(exc).__name__}") from exc
 
-        # BOATERS is used as a second result source for real-purchase settlement.
-        # It also rechecks machine-settled rows so an incomplete upstream feed cannot
-        # leave an incorrect automatic loss in the ledger. Manual settlements are excluded.
-        boaters_fund = await self.refresh_boaters_fund_settlements(target)
-        settlements.extend(boaters_fund.get("settlements") or [])
-        auto_settled_records += int(boaters_fund.get("settled") or 0)
-
+        # Audit import must not depend on the optional BOATERS purchase-settlement
+        # helper. The published results feed above already settles only explicit,
+        # pending 3連単 records when a valid payout is present.
         result_summary = {
             "date": target,
-            "source": "Boatrace Open API + BOATERS results",
+            "source": "Boatrace Open API published results",
             "saved_races": saved,
             "evaluated_predictions": evaluated,
             "skipped_or_unavailable": skipped,
@@ -5192,10 +5188,13 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             "venue_race_counts": venue_counts,
             "settlements": settlements,
             "auto_settled_records": auto_settled_records,
-            "auto_settled_payout": sum(int(item.get("payout") or 0) for item in boaters_fund.get("settlements") or []),
-            "boaters_settled_records": int(boaters_fund.get("settled") or 0),
-            "settlement_diagnostics": boaters_fund.get("diagnostics") or {},
-            "note": "公開結果をBOATERSでも照合し、3連単の着順・払戻が一致した場合のみ購入記録を精算します。手動確定済み記録や形式が不明な買い目は上書きしません。未公開・欠損結果は推測しません。",
+            "auto_settled_payout": 0,
+            "boaters_settled_records": 0,
+            "settlement_diagnostics": {
+                "available": False,
+                "reason": "BOATERS settlement is optional and is not required for prediction audit",
+            },
+            "note": "公開済み結果のみを保存・照合します。BOATERSの任意精算処理には依存せず、未公開・欠損結果は推測しません。",
         }
         settled_count = int(result_summary["auto_settled_records"] or 0)
         settled_payout = int(result_summary["auto_settled_payout"] or 0)
