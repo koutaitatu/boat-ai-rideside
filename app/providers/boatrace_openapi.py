@@ -3803,11 +3803,56 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                            if entry[2]["new_ai_v2"].index(entry[1][0]) + 1 in (4, 5, 6)]
             def summarize_miss_group(group):
                 hits = {key: 0 for key in model_keys}
+                feature_totals = {}
+                feature_counts = {}
+                feature_wrong_favor = {}
                 for row, actual, rankings in group:
                     for key in model_keys:
                         hits[key] += int(rankings[key][0] == actual[0])
+                    try:
+                        saved_new_ranking = json.loads(row[4] or "[]") if isinstance(row[4], (str, bytes, bytearray)) else (row[4] or [])
+                        by_boat = {int(item.get("boat")): item for item in saved_new_ranking if isinstance(item, dict)}
+                        winner_item = by_boat.get(int(actual[0]), {})
+                        head_item = by_boat.get(int(rankings["new_ai_v2"][0]), {})
+                        winner_breakdown = winner_item.get("score_breakdown") or {}
+                        head_breakdown = head_item.get("score_breakdown") or {}
+                        for feature_name in set(winner_breakdown) & set(head_breakdown):
+                            winner_part, head_part = winner_breakdown[feature_name], head_breakdown[feature_name]
+                            if not isinstance(winner_part, dict) or not isinstance(head_part, dict):
+                                continue
+                            if not winner_part.get("available") or not head_part.get("available"):
+                                continue
+                            winner_pct = float(winner_part.get("percentile"))
+                            head_pct = float(head_part.get("percentile"))
+                            weight = float(winner_part.get("weight", head_part.get("weight", 0)))
+                            delta = (winner_pct - head_pct) * weight
+                            feature_totals[feature_name] = feature_totals.get(feature_name, 0.0) + delta
+                            feature_counts[feature_name] = feature_counts.get(feature_name, 0) + 1
+                            feature_wrong_favor[feature_name] = feature_wrong_favor.get(feature_name, 0) + int(delta < 0)
+                    except (TypeError, ValueError, KeyError, json.JSONDecodeError):
+                        pass
+                feature_labels = {
+                    "racer_win_rate": "選手勝率", "local_win_rate": "当地勝率",
+                    "motor_win_rate": "モーター勝率", "boat_win_rate": "ボート勝率",
+                    "national_top2_rate": "全国2連対率", "national_top3_rate": "全国3連対率",
+                    "local_top2_rate": "当地2連対率", "local_top3_rate": "当地3連対率",
+                    "motor_top3_rate": "モーター3連対率", "boat_top3_rate": "ボート3連対率",
+                    "course_win_rate": "コース勝率", "exhibition_time": "展示タイム",
+                    "start_timing": "ST", "entry_course_top3_rate": "進入コース3連対率",
+                    "entry_course_average_st": "進入コース平均ST",
+                    "entry_course_start_order": "進入コースST順位", "boaters_support": "BOATERS展開情報"
+                }
+                feature_comparison = [{
+                    "key": name, "label": feature_labels.get(name, name),
+                    "sample_count": feature_counts[name],
+                    "avg_weighted_delta": round(feature_totals[name] / feature_counts[name], 5),
+                    "winner_feature_advantage_count": feature_wrong_favor.get(name, 0),
+                    "wrong_head_feature_advantage_count": feature_counts[name] - feature_wrong_favor.get(name, 0),
+                    "note": "実際の1着艇の寄与点－新AI v2の頭1位艇の寄与点"
+                } for name in sorted(feature_counts, key=lambda key: feature_totals[key] / feature_counts[key])]
                 return {
                     "count": len(group),
+                    "feature_comparison": feature_comparison,
                     "rate_of_head_misses": round(len(group) / len(miss_rows) * 100, 1) if miss_rows else None,
                     "winner_boat_distribution": frequency([entry[1][0] for entry in group]),
                     "new_ai_v2_rank_distribution": frequency([
