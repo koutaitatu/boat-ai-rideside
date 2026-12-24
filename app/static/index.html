@@ -8593,7 +8593,7 @@ body .wrap .krx-bottom button.active{color:#4ce0ef!important}
 </style>
 <script id="ai-nightly-compare-script-v3">
 async function selectAiNightlyModel(model){
- const cfg={new:['新AI｜独立予想エンジン','従来AI・RIDE SIDEの順位を流用しない独立スコアで予想します。','新AI：集計データを確認中','new_ai_v2'],legacy:['従来AI｜既存予想モデル','従来AIの独立保存予想だけを基準に比較します。','従来AI：集計データを確認中','legacy_ai'],ride:['RIDE SIDE｜現行方式','RIDE SIDE方式の頭候補・買い目を同一レースの確定結果で評価します。','RIDE SIDE：集計データを確認中','rideside'],character:['KRESTIVAキャラクターAI｜独自予想','コース位置・展示・ST・機力を独自の配分で評価するキャラクター予想です。','KRESTIVA：集計データを確認中','krestiva_character'],compare:['4者比較｜同一レース限定','4モデルすべての独立予想と確定結果が揃ったレースだけで比較します。','4モデル同時比較：同一レースの実データのみ集計','compare']};
+ const cfg={new:['新AI｜独立予想エンジン','従来AI・RIDE SIDEの順位を流用しない独立スコアで予想します。','新AI：集計データを確認中','new_ai_v2'],legacy:['従来AI｜既存予想モデル','従来AIの独立保存予想だけを基準に比較します。','従来AI：集計データを確認中','legacy_ai'],ride:['RIDE SIDE｜現行方式','RIDE SIDE方式の頭候補・買い目を同一レースの確定結果で評価します。','RIDE SIDE：集計データを確認中','rideside'],character:['KRESTIVAキャラクターAI｜独自予想','コース位置・展示・ST・機力を独自の配分で評価するキャラクター予想です。','KRESTIVA：集計データを確認中','krestiva_character'],compare:['4者比較｜同一レース限定','4モデルすべての独立予想と6艇の確定着順が揃った同一レースだけを分母にします。各AI単独の保存・照合件数とは混ぜません。','4モデル同時比較：同一レースの実データのみ集計','compare']};
  const selected=cfg[model]?model:'new',v=cfg[selected];
  document.querySelectorAll('#aiNightlyTabs .ai-night-tab').forEach(b=>{const active=b.dataset.model===selected;b.classList.toggle('active',active);b.setAttribute('aria-selected',String(active));});
  const title=document.getElementById('aiNightlyModelTitle'),desc=document.getElementById('aiNightlyModelDescription'),metrics=document.getElementById('aiNightlyModelMetrics');
@@ -8605,6 +8605,9 @@ async function selectAiNightlyModel(model){
   if(!response.ok)throw new Error('API '+response.status);
   const data=await response.json();if(!data.available)throw new Error(data.error||'データベース未接続');
   if(selected==='compare'){
+   // Clear any previously selected single-model summary (e.g. new_ai_v2 491/465/26).
+   // The compare tab must show only the four-model common-race denominator.
+   if(metrics)metrics.textContent='4者比較は、4モデルすべての独立予想と6艇の確定着順が揃った同一レースだけを分母にします。各モデル単独の保存・照合件数とは別集計です。';
    if(cards.length===4){cards[0].textContent=String(data.same_race_count||0);cards[1].textContent='—';cards[2].textContent='—';cards[3].textContent='—';}
    window.loadSameRacePeriod=async function(period){
     window.currentSameRacePeriod=period;
