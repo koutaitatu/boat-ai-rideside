@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         KRESTIVA AI - BOATERS統合連携
 // @namespace    https://krestiva-ai-staging.onrender.com/
-// @version      2.1.4
+// @version      2.1.5
 // @updateURL    https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/staging/krestiva-integrated-ui/app/static/userscripts/krestiva-boaters-unified.user.js
 // @downloadURL  https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/staging/krestiva-integrated-ui/app/static/userscripts/krestiva-boaters-unified.user.js
 // @description  BOATERSの3連単オッズ・連対率・AI展開・確定着順を統合送信
@@ -13,8 +13,8 @@
 
 (function () {
   'use strict';
-  if (window.__KRESTIVA_BOATERS_UNIFIED_V213__) return;
-  window.__KRESTIVA_BOATERS_UNIFIED_V213__ = true;
+  if (window.__KRESTIVA_BOATERS_UNIFIED_V215__) return;
+  window.__KRESTIVA_BOATERS_UNIFIED_V215__ = true;
   // Always show a small boot marker so we can distinguish script injection from parser/collector failures.
   function showBootMarker(message, color) {
     try {
@@ -166,8 +166,8 @@
       });
       observer.observe(document.documentElement,{childList:true,subtree:true,attributes:true,attributeFilter:['class','aria-selected','aria-pressed']});
     }
-    if (window.__KRESTIVA_BOATERS_AI_USERSCRIPT_V213__) return;
-    window.__KRESTIVA_BOATERS_AI_USERSCRIPT_V213__ = true;
+    if (window.__KRESTIVA_BOATERS_AI_USERSCRIPT_V215__) return;
+    window.__KRESTIVA_BOATERS_AI_USERSCRIPT_V215__ = true;
     const bodyText = () => (document.body && document.body.innerText) || "";
     // レースページ上で待機し、連対率・展開タブの表示後にデータを読む
     const venueMap = {kiryu:1,toda:2,edogawa:3,heiwajima:4,tamagawa:5,hamanako:6,gamagori:7,tokoname:8,tsu:9,mikuni:10,biwako:11,suminoe:12,amagasaki:13,naruto:14,marugame:15,kojima:16,miyajima:17,tokuyama:18,shimonoseki:19,wakamatsu:20,ashiya:21,fukuoka:22,karatsu:23,omura:24};
