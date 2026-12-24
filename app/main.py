@@ -8546,12 +8546,10 @@ async def _run_boaters_audit_repair(limit: int, race_date: str | None):
                 "import_result": official_result,
             },
         })
-        after = await asyncio.to_thread(provider.reconcile_saved_evaluations, target, min(limit, 1000))
+        # Primary and scenario evaluations are now written by the importer's
+        # single bulk database transaction; no second per-race reconciliation pass.
         official_summary = _boaters_audit_repair_status.get("official") or {}
-        official_summary["reconciliation_after"] = after
-        official_summary["diagnostics"] = {
-            "pending_rows": None,
-        }
+        official_summary["diagnostics"] = {"pending_rows": None}
         _boaters_audit_repair_status.update({
             "running": False, "stage": "finished",
             "finished_at": datetime.now(_AUTO_TZ).isoformat(timespec="seconds"),
