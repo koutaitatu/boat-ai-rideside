@@ -7996,8 +7996,12 @@ const addGroupPanel=(id,title,group)=>{
  const stTitle=document.createElement('strong');stTitle.textContent='ST評価の追加診断（保存済みパーセンタイル）';
  const stSummary=document.createElement('p');stSummary.style.cssText='font-size:12px;line-height:1.6';const stDelta=st.average_percentile_delta_winner_minus_head;
  stSummary.textContent='比較可能 '+Number(st.available_pairs||0)+'組｜実際の1着艇がST評価で上 '+Number(st.winner_better||0)+'組｜AI頭1位艇が上 '+Number(st.head_better||0)+'組｜同点 '+Number(st.ties||0)+'組｜比較不可 '+Number(st.missing_pairs||0)+'組。平均差（実際の1着艇－AI頭1位艇）：'+(stDelta==null?'算出不可':(Number(stDelta)>0?'+':'')+Number(stDelta).toFixed(5));
- const stNote=document.createElement('p');stNote.style.cssText='font-size:11px;color:#c7dced;line-height:1.5';stNote.textContent=st.note||'生のST値は保存されていないため、順位パーセンタイルだけの比較です。';
- stBox.append(stTitle,stSummary,stNote);
+ const rawTitle=document.createElement('strong');rawTitle.textContent='生ST入力値の比較（新規保存分）';
+ const rawSummary=document.createElement('p');rawSummary.style.cssText='font-size:12px;line-height:1.6';
+ const rawDelta=st.average_raw_delta_winner_minus_head;
+ rawSummary.textContent='比較可能 '+Number(st.raw_available_pairs||0)+'組｜実際の1着艇の入力STが速い '+Number(st.raw_winner_better||0)+'組｜AI頭1位艇が速い '+Number(st.raw_head_better||0)+'組｜同値 '+Number(st.raw_ties||0)+'組｜Fを含むため除外 '+Number(st.raw_foul_pairs||0)+'組｜生ST未保存 '+Number(st.raw_missing_pairs||0)+'組｜平均差 '+(rawDelta==null?'算出待ち':Number(rawDelta).toFixed(5));
+ const stNote=document.createElement('p');stNote.style.cssText='font-size:11px;color:#c7dced;line-height:1.5';stNote.textContent=st.note||'生STは新規保存分から比較します。';
+ stBox.append(stTitle,stSummary,rawTitle,rawSummary,stNote);
  const featureBox=document.createElement('div');featureBox.style.cssText='margin:8px 0;padding:9px;border-radius:8px;background:#102f4a';
  const featureTitle=document.createElement('strong');featureTitle.textContent='新AI v2の採点内訳比較（実際の1着艇－AI頭1位艇）';featureBox.append(featureTitle);
  const featureRows=Array.isArray(group.feature_comparison)?group.feature_comparison:[];
