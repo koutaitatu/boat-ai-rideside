@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         KRESTIVA AI - BOATERS自動連携
 // @namespace    https://krestiva-ai-staging.onrender.com/
-// @version      1.4.5
-// @updateURL    https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/staging/krestiva-integrated-ui/app/static/userscripts/krestiva-boaters-autosave.user.js?v=10405
+// @version      1.4.6
+// @updateURL    https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/staging/krestiva-integrated-ui/app/static/userscripts/krestiva-boaters-autosave.user.js?v=10406
 // @downloadURL  https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/staging/krestiva-integrated-ui/app/static/userscripts/krestiva-boaters-autosave.user.js
 // @description  BOATERSの3連単オッズ・AI展開・連対率を自動取得してKRESTIVA AIへ送信
 // @match        https://boaters-boatrace.com/race/*
