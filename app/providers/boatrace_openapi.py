@@ -3912,6 +3912,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     } for row, actual, rankings in group[:40]]
                 }
             result["four_model_comparison"]["new_ai_v2_failure_analysis"]["near_miss_rank_2_3"] = summarize_miss_group(near_misses)
+            result["four_model_comparison"]["new_ai_v2_failure_analysis"]["all_head_misses"] = summarize_miss_group(miss_rows)
             result["four_model_comparison"]["new_ai_v2_failure_analysis"]["deep_miss_rank_4_6"] = summarize_miss_group(deep_misses)
             result["four_model_comparison"]["new_ai_v2_failure_analysis"]["rank_2_3_vs_4_6_note"] = (
                 "2-3位は上位候補内の順位入れ替え対象、4-6位は候補順位そのものの見直し対象として分けています。"
