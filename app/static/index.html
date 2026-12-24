@@ -11236,7 +11236,13 @@ body .wrap .racer-compare-name .racer-grade-badge{
     if(model.key==='new_ai_v2'&&d.available){
      diagnostic+='<section style="margin:10px 0;padding:12px;border:1px solid #557087;border-radius:12px;background:#10243a;color:#edf5ff"><strong style="display:block;margin-bottom:8px">'+(d.ready?'保存条件を満たしています':'保存条件が不足しています')+'</strong><div style="font-weight:850;color:#b9d8f4;margin-bottom:8px">'+Number(d.complete_count||0)+'/6艇 データ確認済み</div><div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px">'+(d.lanes||[]).map(x=>'<div style="padding:9px;border-radius:9px;background:#17344f;border:1px solid '+(x.complete?'#287d77':'#8b6633')+'"><b>'+safe(x.boat)+'号艇 '+(x.complete?'✓':'要確認')+'</b><div style="font-size:11px;color:#b9cde0;margin-top:4px">選手番号：'+safe(x.racer_number||'未取得')+'｜進入：'+safe(x.course_number||'未取得')+'</div><div style="font-size:11px;line-height:1.5;margin-top:4px">'+(x.missing?.length?x.missing.map(safe).join('・'):'必要データあり')+'</div></div>').join('')+'</div><div style="font-size:11px;color:#bdcfe0;line-height:1.6;margin-top:9px">不足コース：'+(d.missing_courses?.length?d.missing_courses.map(safe).join('・')+'コース':'なし')+'<br>'+safe(d.rule||'保存済み特徴量を確認しています。')+'</div>'+(d.ready?'<button type="button" class="kr-model-refresh" id="krGenerateHistoricalNewAi" style="width:100%;margin-top:10px">新AI v2を生成・保存</button>':'')+'</section>';
     }else if(model.key==='new_ai_v2'){
-     diagnostic+='<div class="kr-model-meta">過去レースの当時保存データを診断できませんでした。理由：'+safe(d.reason||'診断データなし')+'</div>';
+     const reason=String(d.reason||'diagnostic_data_unavailable');
+     const message=reason==='race_data_unavailable'
+      ?'レース情報を取得できませんでした。これは展示・ST公開待ちとは別の状態です。通信またはレース情報の取得元を確認し、再度お試しください。'
+      :reason==='database_unavailable'
+      ?'保存データベースに接続できません。接続が回復してから再確認してください。'
+      :'当時の保存データを確認できませんでした。保存記録がない場合は、過去データを推測で補完しません。';
+     diagnostic+='<section aria-label="新機能02 データ取得状態" style="margin:10px 0;padding:11px;border:1px solid #d49b45;border-radius:11px;background:#172b40;color:#fff"><div style="font-size:11px;font-weight:900;color:#ffd18a">新機能 02｜データ取得状態</div><strong style="display:block;margin:4px 0;color:#fff">データ確認が必要</strong><div style="font-size:12px;line-height:1.55">'+safe(message)+'</div><small style="display:block;margin-top:7px;color:#b9cde0">状態コード：'+safe(reason)+'</small></section>';
     }
     diagnostic+='<button type="button" class="kr-model-refresh" id="krFourModelReload">保存状況を再確認</button>';
     view.innerHTML=diagnostic;
