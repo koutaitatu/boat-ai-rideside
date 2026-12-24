@@ -7991,9 +7991,14 @@ const addGroupPanel=(id,title,group)=>{
  const winners=document.createElement('p');winners.textContent='実際の1着艇：'+freqText(group.winner_boat_distribution);
  const ranks=document.createElement('p');ranks.textContent='新AI v2の順位：'+(group.new_ai_v2_rank_distribution||[]).map(x=>'AI '+x.value+'位 '+x.count+'件').join('／');
  const hits=group.other_model_head_hits||{};const modelsP=document.createElement('p');modelsP.textContent='同じレースで頭1位的中：従来AI '+Number(hits.legacy_ai||0)+'件／RIDE SIDE '+Number(hits.rideside||0)+'件／KRESTIVA '+Number(hits.krestiva_character||0)+'件';
+ const featureBox=document.createElement('div');featureBox.style.cssText='margin:8px 0;padding:9px;border-radius:8px;background:#102f4a';
+ const featureTitle=document.createElement('strong');featureTitle.textContent='新AI v2の採点内訳比較（実際の1着艇－AI頭1位艇）';featureBox.append(featureTitle);
+ const featureRows=Array.isArray(group.feature_comparison)?group.feature_comparison:[];
+ if(!featureRows.length){const empty=document.createElement('p');empty.textContent='保存済み採点内訳がないため、項目別比較はできません。';featureBox.append(empty);}
+ featureRows.forEach(f=>{const line=document.createElement('p');line.style.cssText='font-size:11px;line-height:1.55;margin:6px 0';const sign=Number(f.avg_weighted_delta)>0?'+':'';line.textContent=f.label+'：平均寄与差 '+sign+Number(f.avg_weighted_delta).toFixed(4)+'／比較 '+f.sample_count+'件（実際の1着艇が上回った '+f.wrong_head_feature_advantage_count+'件）';featureBox.append(line);});
  const ex=document.createElement('details');const exs=document.createElement('summary');exs.textContent='該当レース例（最大40件）';const exb=document.createElement('div');exb.style.cssText='max-height:220px;overflow:auto';
  (group.examples||[]).forEach(x=>{const r=document.createElement('div');r.style.cssText='padding:6px 0;border-bottom:1px solid #34536b';r.textContent=x.race_date+'｜'+x.venue_code+'場 '+x.race_no+'R｜1着 '+x.winner+'号艇｜新AI頭 '+x.new_ai_v2_head+'（'+x.new_ai_v2_winner_rank+'位）｜従来 '+x.legacy_head+'／RIDE '+x.rideside_head+'／KRESTIVA '+x.krestiva_head;exb.append(r);});
- ex.append(exs,exb);body.append(winners,ranks,modelsP,ex);panel.append(sum,body);return panel;
+ ex.append(exs,exb);body.append(winners,ranks,modelsP,featureBox,ex);panel.append(sum,body);return panel;
 };
 const near=diag.near_miss_rank_2_3||{},deep=diag.deep_miss_rank_4_6||{};
 const nearPanel=addGroupPanel('03-08-11','上位3艇内の順位入れ替え分析（AI2・3位）',near);
