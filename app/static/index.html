@@ -5738,13 +5738,16 @@ async function loadPredictionReplayDetail(date,venue,raceNo){
   const result=document.createElement('div');result.style.cssText='padding:9px;border:1px solid #6486a8;border-radius:9px;background:#0b2035;color:#fff;font-size:13px';result.textContent='確定着順：'+order+'｜保存モデル '+data.models.length+'件';detail.appendChild(result);
   const names={new_ai_v2:'新AI v2',legacy_ai:'従来AI',rideside:'RIDE SIDE',krestiva_character:'KRESTIVA AI'};
   for(const model of data.models){
-   const card=document.createElement('article');card.style.cssText='padding:9px;border:1px solid #6486a8;border-radius:9px;background:#102a43;color:#f3f8ff';
-   const title=document.createElement('strong');title.textContent=names[model.model_key]||model.model_key;card.appendChild(title);
-   const meta=document.createElement('p');meta.style.cssText='margin:5px 0;color:#c6d9ea;font-size:11px';meta.textContent='保存日時：'+(model.saved_at||'—')+'｜保存元：'+(model.source_label||'—');card.appendChild(meta);
-   const heads=document.createElement('p');heads.style.cssText='margin:5px 0;font-size:13px';heads.textContent='保存頭候補：'+(model.heads||[]).join('・');card.appendChild(heads);
-   const ranking=document.createElement('p');ranking.style.cssText='margin:5px 0;font-size:12px';ranking.textContent='保存順位：'+(model.ranking||[]).map(x=>x&&x.boat!=null?x.boat+'号艇':'').filter(Boolean).join(' → ');card.appendChild(ranking);
-   const tickets=document.createElement('p');tickets.style.cssText='margin:5px 0;font-size:11px;line-height:1.5;overflow-wrap:anywhere';tickets.textContent='保存買い目：'+(model.tickets||[]).join(' / ');card.appendChild(tickets);
-   detail.appendChild(card);
+   const card=document.createElement('details');card.style.cssText='padding:0;border:1px solid #6486a8;border-radius:10px;background:#102a43;color:#f3f8ff;overflow:hidden';
+   const summary=document.createElement('summary');summary.style.cssText='display:flex;flex-direction:column;gap:4px;padding:11px 12px;min-height:56px;justify-content:center;cursor:pointer;list-style:none;font-size:14px;font-weight:900';
+   const title=document.createElement('span');title.textContent=(names[model.model_key]||model.model_key)+'　｜ 頭候補 '+((model.heads||[]).join('・')||'—');summary.appendChild(title);
+   const sub=document.createElement('span');sub.style.cssText='font-size:11px;font-weight:600;color:#c6d9ea';sub.textContent='順位・買い目・保存日時を開く　⌄';summary.appendChild(sub);card.appendChild(summary);
+   const body=document.createElement('div');body.style.cssText='padding:0 11px 10px;border-top:1px solid #456783';
+   const meta=document.createElement('p');meta.style.cssText='margin:8px 0;color:#c6d9ea;font-size:11px';meta.textContent='保存日時：'+(model.saved_at||'—')+'｜保存元：'+(model.source_label||'—');body.appendChild(meta);
+   const heads=document.createElement('p');heads.style.cssText='margin:6px 0;font-size:13px';heads.textContent='保存頭候補：'+(model.heads||[]).join('・');body.appendChild(heads);
+   const ranking=document.createElement('p');ranking.style.cssText='margin:6px 0;font-size:12px;line-height:1.6';ranking.textContent='保存順位：'+(model.ranking||[]).map(x=>x&&x.boat!=null?x.boat+'号艇':'').filter(Boolean).join(' → ');body.appendChild(ranking);
+   const tickets=document.createElement('p');tickets.style.cssText='margin:6px 0;font-size:11px;line-height:1.55;overflow-wrap:anywhere';tickets.textContent='保存買い目：'+(model.tickets||[]).join(' / ');body.appendChild(tickets);
+   card.appendChild(body);detail.appendChild(card);
   }
   status.textContent='再現表示完了｜保存データのみ表示・履歴変更なし';
  }catch(error){status.textContent='詳細取得エラー：'+(error.message||String(error));}
