@@ -11081,7 +11081,7 @@ body .wrap .racer-compare-name .racer-grade-badge{
    const saved=MODELS.map(model=>({model,record:payload.models?.[model.key]}));
    const missing=saved.filter(x=>!x.record).map(x=>x.model.label);
    if(missing.length){
-    status.innerHTML='判定保留：独立保存データが揃っていません。<br>未保存：'+missing.map(esc).join('・')+'<br>他モデルの予想で補完せず、4モデルすべての保存後に比較します。';
+    status.innerHTML='<section aria-label="新機能01 レース購入判断AI" style="margin:0 0 12px;padding:11px;border:1px solid #d49b45;border-radius:11px;background:#172b40;color:#fff"><div style="font-size:11px;font-weight:900;color:#ffd18a">新機能 01｜レース購入判断AI</div><strong style="display:block;font-size:18px;margin:4px 0">判定保留</strong><div style="font-size:12px;line-height:1.5">4モデルの独立保存データが揃っていません。未保存：'+missing.map(esc).join('・')+'。不足モデルを他の予想で補完しません。</div></section><div>4モデルの比較は、全モデルの保存後に行います。</div>';
     return;
    }
    const headCounts=new Map(),ticketCounts=new Map();
@@ -11191,7 +11191,18 @@ body .wrap .racer-compare-name .racer-grade-badge{
     return '<details style="margin:8px 0;padding:10px 12px;border:1px solid #3b5c79;border-radius:11px;background:#102b45"><summary style="font-weight:850;color:#fff">'+esc(model.label)+'｜2着・3着の根拠</summary><div style="font-size:11px;color:#b9cde0;margin:7px 0">'+heading+'。'+note+'</div><b style="color:#fff;font-size:12px">2着候補</b>'+list(seconds,'second')+'<b style="display:block;color:#fff;font-size:12px;margin-top:7px">3着候補</b>'+list(thirds,'third')+'</details>';
    }).join('');
    const overlap=commonTickets.length?commonTickets.slice(0,12).map(([ticket,count])=>'<span style="display:inline-block;margin:3px;padding:6px 9px;border-radius:8px;background:#193b5b;border:1px solid #456988;color:#fff;font-weight:700">'+esc(ticket)+' <small>'+count+'/4</small></span>').join(''):'複数モデルで重なる買い目なし';
-   status.innerHTML='<strong style="display:block;color:#fff;font-size:16px;margin-bottom:10px">'+esc(verdict)+'</strong>'
+   const storedOdds=saved.map(({record})=>Number(record.combined_odds)).filter(value=>Number.isFinite(value)&&value>0);
+   const oddsReady=storedOdds.length===4;
+   const diagnosticReady=payload.new_ai_diagnostic?.ready===true;
+   const purchaseState=!oddsReady?'判定保留｜合成オッズ未確認':(!diagnosticReady?'判定保留｜新AIの必要データ未確認':(max>=3&&commonTickets.length?'条件付き検討':'見送り候補'));
+   const purchaseReasons=[];
+   if(!oddsReady)purchaseReasons.push('4モデルすべての保存合成オッズが揃っていません');
+   if(!diagnosticReady)purchaseReasons.push('新AI v2の6艇分データ充足を確認できません');
+   if(max<3)purchaseReasons.push('頭候補の一致が3モデル未満です');
+   if(!commonTickets.length)purchaseReasons.push('複数モデルで一致する買い目がありません');
+   if(oddsReady)purchaseReasons.push('保存済み合成オッズを確認（最新ライブオッズとは限りません）');
+   const purchasePanel='<section aria-label="新機能01 レース購入判断AI" style="margin:0 0 12px;padding:11px;border:1px solid #4d82a8;border-radius:11px;background:#132f49;color:#fff"><div style="font-size:11px;font-weight:900;color:#9ed7ff">新機能 01｜レース購入判断AI</div><strong style="display:block;font-size:18px;margin:4px 0">'+purchaseState+'</strong><div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:8px 0"><div style="padding:7px 4px;border-radius:8px;background:#0b2238;text-align:center"><small style="display:block;color:#c3d8e9">頭候補最多一致</small><b style="font-size:16px">'+max+'/4</b></div><div style="padding:7px 4px;border-radius:8px;background:#0b2238;text-align:center"><small style="display:block;color:#c3d8e9">共通買い目</small><b style="font-size:16px">'+commonTickets.length+'点</b></div><div style="padding:7px 4px;border-radius:8px;background:#0b2238;text-align:center"><small style="display:block;color:#c3d8e9">合成オッズ保存</small><b style="font-size:16px">'+(oddsReady?'4/4':'未確認')+'</b></div></div><div style="font-size:12px;line-height:1.55;color:#d7e6f2">'+purchaseReasons.map(reason=>'・'+esc(reason)).join('<br>')+'</div><div style="font-size:10px;color:#9fb6ca;margin-top:7px">自動購入は行いません。保存時点のデータによる補助判定で、的中・利益を保証しません。</div></section>';
+   status.innerHTML=purchasePanel+'<strong style="display:block;color:#fff;font-size:16px;margin-bottom:10px">'+esc(verdict)+'</strong>'
     +'<div class="kr-consensus-grid"><div class="kr-consensus-item">頭候補の一致<strong>'+heads.length+'艇を比較</strong></div><div class="kr-consensus-item">共通買い目<strong>'+commonTickets.length+'点</strong></div></div>'
     +'<div style="margin:12px 0 6px;font-weight:800;color:#fff">頭候補ごとの一致度（4モデル中）</div>'
     +'<div style="font-size:12px;color:#b9cde0;margin-bottom:8px">一致数は頭候補の集計です。下に、その艇を実際の買い目の1着に置いたモデル数・買い目種類数も表示します。</div>'+headRows
