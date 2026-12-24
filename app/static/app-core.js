@@ -7925,101 +7925,59 @@ async function rebuildHistoricalBacktest(){
     throw new Error('処理に時間がかかっています。進捗はサーバー側で継続中の可能性があります。少し待ってから状況確認してください。');
   }catch(error){el.textContent='参考再計算エラー：'+(error?.message||String(error));}
 }
+function renderFailureAnalysisDashboard(data){
+ const items=Array.isArray(data.items)?data.items:[];
+ const counts={head:0,ticket:0,exhibition:0,st:0,racer:0,motor:0,course:0,entry:0};
+ const metricSpecs=[['exhibition_time',false,'exhibition'],['start_timing',false,'st'],['racer_win_rate',true,'racer'],['motor_win_rate',true,'motor'],['course_win_rate',true,'course'],['entry_course_top3_rate',true,'entry']];
+ for(const item of items){
+  const winner=Number(item.actual_order?.[0]);
+  const heads=(item.predicted_heads||[]).map(Number);
+  const evidence=item.feature_evidence||{};
+  const winnerRow=evidence[String(winner)];
+  const overallRank=Number(winnerRow?.overall_rank);
+  const boatRows=Object.entries(evidence).map(([boat,row])=>({boat:Number(boat),features:row?.features||{}})).filter(row=>row.boat>=1&&row.boat<=6);
+  if(!heads.includes(winner))counts.head++;
+  const actualCombo=(item.actual_order||[]).slice(0,3).join('-');
+  const tickets=Array.isArray(item.predicted_tickets)?item.predicted_tickets:[];
+  const exact=tickets.some(ticket=>{const v=typeof ticket==='string'?ticket:(ticket&&(ticket.ticket||ticket.combination||ticket.combo));return String(v||'').replace(/\s/g,'')===actualCombo;});
+  if(heads.includes(winner)&&!exact)counts.ticket++;
+  for(const [key,higher,bucket] of metricSpecs){
+   const valid=boatRows.filter(row=>row.features[key]!==null&&row.features[key]!==undefined&&Number.isFinite(Number(row.features[key]))&&!(key==='start_timing'&&Number(row.features[key])<0));
+   if(valid.length<4)continue;
+   valid.sort((a,b)=>(higher?-1:1)*(Number(a.features[key])-Number(b.features[key])));
+   const rank=valid.findIndex(row=>row.boat===winner)+1;
+   if(rank>0&&rank<=2&&Number.isFinite(overallRank)&&overallRank>2)counts[bucket]++;
+  }
+ }
+ const card=document.createElement('section');card.id='auditFailureAnalysis';
+ card.style.cssText='margin:12px 0;padding:16px;border:2px solid #4b91c7;border-radius:14px;background:#102f4a;color:#f4f9ff';
+ const heading=document.createElement('h3');heading.textContent='03-08｜AI予想の敗因分析（全期間）';heading.style.cssText='margin:0 0 8px;font-size:18px;color:#fff';
+ const intro=document.createElement('p');intro.textContent='保存済みの全期間データから、結果照合済みの不的中レースを集計しています。';intro.style.cssText='font-size:13px;line-height:1.6;color:#d7e9f8;margin:0 0 12px';
+ const total=document.createElement('div');total.textContent='分析対象：'+items.length+'レース ／ 照合済み全体：'+Number(data.total_evaluated||0)+'レース';total.style.cssText='padding:10px;background:#214c6b;border-radius:9px;font-weight:900;margin-bottom:10px';
+ const grid=document.createElement('div');grid.style.cssText='display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px';
+ const labels=[['03-08-01','頭候補の選び方','実際の1着艇がAIの頭候補に入っていなかった',counts.head],['03-08-02','買い目の組み立て','頭候補には入ったが実際の3連単が買い目にない',counts.ticket],['03-08-03','展示タイム','展示上位艇をAIが低く評価していた',counts.exhibition],['03-08-04','ST評価','ST上位艇をAIが低く評価していた',counts.st],['03-08-05','選手勝率','選手勝率上位艇をAIが低く評価していた',counts.racer],['03-08-06','モーター勝率','モーター勝率上位艇をAIが低く評価していた',counts.motor],['03-08-07','コース勝率','コース勝率上位艇をAIが低く評価していた',counts.course],['03-08-08','進入コース','進入コース成績上位艇をAIが低く評価していた',counts.entry]];
+ for(const [num,label,desc,count] of labels){const tile=document.createElement('div');tile.style.cssText='min-width:0;padding:10px;border:1px solid #527b98;border-radius:10px;background:#0b263d';const n=document.createElement('div');n.textContent=num;n.style.cssText='font-size:11px;font-weight:900;color:#9fd4ff';const l=document.createElement('strong');l.textContent=label;l.style.cssText='display:block;margin:5px 0;color:#fff';const v=document.createElement('div');v.textContent=count+'件';v.style.cssText='font-size:23px;font-weight:900;color:#fff';const d=document.createElement('div');d.textContent=desc;d.style.cssText='font-size:11px;line-height:1.5;color:#d1e2ef';tile.append(n,l,v,d);grid.append(tile);}
+ const note=document.createElement('p');note.textContent='※複数の原因候補に同じレースが含まれる場合があります。因果関係の断定ではありません。';note.style.cssText='font-size:11px;line-height:1.5;color:#c7dced;margin:10px 0';
+ const details=document.createElement('details');const summary=document.createElement('summary');summary.textContent='不的中レースの確認例を表示';summary.style.cssText='cursor:pointer;font-weight:800;padding:10px;background:#214c6b;border-radius:8px';const list=document.createElement('div');list.style.cssText='font-size:12px;line-height:1.6;margin-top:8px;max-height:260px;overflow:auto';
+ items.slice(0,30).forEach(item=>{const row=document.createElement('div');row.textContent=item.race_date+'｜'+item.venue_code+'場 '+item.race_no+'R｜AI頭候補 '+(item.predicted_heads||[]).join(',')+'｜実着順 '+(item.actual_order||[]).join('-');row.style.cssText='padding:7px 0;border-bottom:1px solid #34536b';list.append(row);});details.append(summary,list);
+ card.append(heading,intro,total,grid,note,details);
+ const launcher=document.getElementById('failureAnalysisLauncher');
+ const old=document.getElementById('auditFailureAnalysis');
+ if(old)old.remove();
+ if(launcher)launcher.insertAdjacentElement('afterend',card);
+ else document.getElementById('dailyAuditDashboard')?.prepend(card);
+ return card;
+}
+
 async function _loadPredictionAuditSnapshot(){
-  const target=document.getElementById('predictionAuditStatus');
-  if(target)target.textContent='検証データを取得中...';
-  try{
-    const selectedDate=document.getElementById('auditDate')?.value||localDateString();
-    if(!/^\d{4}-\d{2}-\d{2}$/.test(selectedDate)) throw new Error('検証対象日を選択してください。');
-    const dateKey=selectedDate.replaceAll('-','');
-    const response=await fetch('/api/history/audit?limit=288&race_date='+encodeURIComponent(dateKey),{cache:'no-store'});
-    const data=await response.json();
-    if(!response.ok) throw new Error(data.detail||'取得に失敗しました');
-    renderDailyAuditDashboard(data,selectedDate);
-    const auto=data.auto_prediction_status||{};
-    const daily=data.daily_database_counts||{};
-    const autoLines=[
-      '',
-      '【全国開催場・自動AI予想収集（直近巡回）】',
-      '自動収集対象日：'+(auto.date||'起動待ち'),
-      '最終巡回：'+(auto.last_scan_at||'未実行'),
-      '確認した開催場：'+Number(auto.venues_checked||0)+'場',
-      '締切35分以内の確認レース：'+Number(auto.races_checked||0)+'件',
-      'この巡回で保存したAI予想：'+Number(auto.predictions_saved||0)+'件',
-      '既に予想保存済み：'+Number(auto.already_saved||0)+'件／展示情報待ち：'+Number(auto.waiting_preview||0)+'件',
-      '【指定日のDB保存・照合実績】',
-      'AI予想保存：'+(daily.predictions_saved??'未取得')+'件（自動保存 '+(daily.auto_predictions_saved??'未取得')+'件）',
-      '結果保存：'+(daily.results_saved??'未取得')+'件／結果照合：'+(daily.evaluated??'未取得')+'件',
-      '未照合：'+(daily.awaiting_evaluation??'未取得')+'件／結果保存済み未照合：'+(daily.results_without_evaluation??'未取得')+'件',
-      'RIDE SIDE 3連単：'+(daily.rideside_hits??'未取得')+'件（'+(daily.rideside_hit_rate==null?'—':daily.rideside_hit_rate+'%')+'）',
-      '夜間の全場結果取込：'+(auto.daily_import||'未実行'),
-      ...((auto.errors||[]).length?['自動収集の注意：'+auto.errors.slice(0,3).join(' ／ ')]:[])
-    ];
-    const lines=[
-      '検証対象日：'+selectedDate,
-      ...autoLines,
-      '今回自動取得した確定結果：'+Number(data.archive_refresh?.fetched||0)+'件（公式結果アーカイブ）',
-      '保存したレース結果：'+data.saved_races+'件',
-      '保存したAI予想：'+data.predictions_saved+'件',
-      '照合済み：'+data.evaluated_races+'件',
-      '照合率：'+Number(data.evaluated_races||0)+' / '+Number(data.predictions_saved||0)+'件（'+(Number(data.predictions_saved||0)>0?Math.min(100,Math.round(Number(data.evaluated_races||0)/Number(data.predictions_saved)*1000)/10)+'%':'未算出')+'）※全保存予想に対する照合割合。未照合は的中率の分母に含めません。',
-      '※各的中率は結果まで照合できたレースだけの集計です。件数が少ない間は参考値として扱い、十分な件数が集まるまで予想重みは変更しません。',
-      'AI順位1位の頭的中：'+data.head_hits+'件（'+(data.head_hit_rate===null?'未算出':data.head_hit_rate+'%')+'）',
-      '選択した頭候補内の的中：'+(data.head_candidate_hits??0)+'件（'+(data.head_candidate_hit_rate===null?'未算出':data.head_candidate_hit_rate+'%')+'）',
-      'KRESTIVA AI買い目の3連単的中：'+(data.rideside_hits??0)+'件（'+(data.rideside_hit_rate===null?'未算出':data.rideside_hit_rate+'%')+'）',
-      '',
-      '【合成オッズ区分別・KRESTIVA的中率】',
-      ...((data.stake_tier_stats||[]).length
-        ? data.stake_tier_stats.map(t=>t.tier+'：'+t.rideside_hits+'/'+t.evaluated_races+'件（'+(t.rideside_hit_rate===null?'未算出':t.rideside_hit_rate+'%')+'）'+(t.average_combined_odds==null?'':'／平均合成オッズ '+t.average_combined_odds+'倍'))
-        : ['照合済みデータがまだありません。オッズ付きのAI予想と確定結果がそろうと集計されます。']),
-      '',
-      '【頭候補別の選出回数・1着率】',
-      ...((data.head_stats||[]).map(h=>h.boat+'号艇：選出 '+h.selected_races+'回／1着 '+h.wins+'回／的中率 '+(h.hit_rate===null?'未算出':h.hit_rate+'%'))),
-      '',
-      '【競艇場別の頭候補成績】',
-      ...((data.venue_stats||[]).map(v=>'場'+v.venue_code+'：'+v.head_hits+'/'+v.evaluated_races+'件（'+v.head_hit_rate+'%）')),
-      '',
-      ...featureSignalLines(data.items||[]),
-      '',
-      '【全場・頭候補を外したレースの分析】',
-      ...(()=>{
-        const misses=(data.items||[]).filter(item=>item.state==='evaluated'&&item.head_candidate_hit===false&&item.actual_order&&item.actual_order.length);
-        const byWinner={};
-        misses.forEach(item=>{const winner=String(item.actual_order[0]);byWinner[winner]=(byWinner[winner]||0)+1;});
-        const summary=Object.entries(byWinner).sort((a,b)=>Number(b[1])-Number(a[1])).map(([boat,count])=>boat+'号艇が1着 '+count+'回');
-        const details=misses.map(item=>{
-          const top=(item.predicted_ranking||[]).slice(0,3).map(row=>row.boat+'号艇').join('・')||'順位データなし';
-          const winner=item.actual_order[0]+'号艇';
-          return item.race_date+' 場'+item.venue_code+' '+item.race_no+'R｜頭候補 '+(item.predicted_heads||[]).join(',')+'号艇｜AI上位 '+top+'｜実際の1着 '+winner+'｜3連単 '+(item.actual_order||[]).slice(0,3).join('-');
-        });
-        return ['頭候補外で1着になったレース：'+misses.length+'件',
-          ...(summary.length?['1着艇の内訳：'+summary.join('／')]:['1着艇の内訳：まだありません']),
-          ...(details.length?details:['対象レースはありません（照合済みデータ内）'])];
-      })(),
-      '',
-      '【レース別の状態】'
-    ];
-    for(const item of (data.items||[])){
-      const state={evaluated:'照合済み',result_unrecognized:'結果未確定・データ確認中',result_saved_waiting:'結果保存済み・照合待ち',waiting_result:'結果待ち',race_status_unknown:'開催状況確認中（結果未取得）',schedule_unknown:'開催時刻未取得（確認中）',on_sale:'発売中',in_race:'レース中',not_started:'開催前',result_unavailable:'結果未取得（公開データ待ち）'}[item.state]||item.state;
-      lines.push(item.race_date+' 場'+item.venue_code+' '+item.race_no+'R｜頭候補 '+item.predicted_heads.join(',')+'｜'+state+(item.actual_order?'｜実着順 '+item.actual_order.join('-'):'')+(item.head_hit===null?'':item.head_hit?'｜順位1位的中':'｜順位1位不的中')
-         +(item.head_candidate_hit===null||item.head_candidate_hit===undefined?'':item.head_candidate_hit?'｜頭候補内':'｜頭候補外')
-         +(item.rideside_hit===null||item.rideside_hit===undefined?'':item.rideside_hit?'｜KRESTIVA的中':'｜KRESTIVA不的中'));
-      const evidence=item.feature_evidence||{};
-      const boatsToShow=[...new Set([...(item.predicted_heads||[]),...(item.actual_order||[]).slice(0,1)])];
-      for(const boatNo of boatsToShow){
-        const row=evidence[String(boatNo)];
-        if(!row||!row.features)continue;
-        const v=row.features;
-        lines.push('  └ '+boatNo+'号艇'+(row.racer?' '+row.racer:'')+'｜順位 '+(row.overall_rank??'—')+'位／展示 '+(v.exhibition_time??'—')+'／ST '+(v.start_timing??'—')+'／選手 '+(v.racer_win_rate??'—')+'／当地 '+(v.local_win_rate??'—')+'／モーター '+(v.motor_win_rate??'—')+'／コース '+(v.course_win_rate??'—'));
-      }
-    }
-    const compact=document.createElement('div');compact.style.cssText='display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:8px';
-    [['保存予想',String(data.predictions_saved??0)+'件'],['結果照合',String(data.evaluated_races??0)+'件'],['3連単的中',String(data.rideside_hits??0)+'件'],['的中率',(data.rideside_hit_rate==null?'—':data.rideside_hit_rate+'%')]].forEach(([label,value])=>{const box=document.createElement('div');box.style.cssText='padding:10px;border:1px solid #dbe3ef;border-radius:10px;background:#fff';const x=document.createElement('div');x.textContent=label;x.style.cssText='font-size:12px;color:#64748b;font-weight:700';const y=document.createElement('strong');y.textContent=value;y.style.cssText='display:block;font-size:18px;color:#172033;margin-top:3px';box.append(x,y);compact.append(box)});
-    const detail=document.createElement('pre');
-    detail.textContent=lines.join('\n');
-    detail.style.cssText='white-space:pre-wrap;overflow-wrap:anywhere;max-height:520px;overflow:auto;margin:8px 0 0;padding:12px;border:1px solid rgba(148,163,184,.28);border-radius:12px;background:rgba(2,12,27,.72);color:inherit;font-size:12px;line-height:1.65';
-    if(target)target.replaceChildren(compact,detail);
-  }catch(e){target.textContent='検証状況を取得できませんでした：'+(e?.message||String(e));}
+ const status=document.getElementById('failureAnalysisLauncherStatus');
+ if(status)status.textContent='全期間の保存済み予想・結果を取得しています…';
+ const response=await fetch('/api/history/failure-analysis',{cache:'no-store',headers:{'Accept':'application/json'}});
+ const data=await response.json();
+ if(!response.ok||data.available!==true)throw new Error(data.reason||data.detail||'敗因分析データを取得できませんでした。');
+ const card=renderFailureAnalysisDashboard(data);
+ if(status)status.textContent='全期間の分析が完了しました。対象 '+data.losing_races+' レースです。';
+ return card;
 }
 /* Publish the 03-08 action immediately after its dependencies are defined.
    This must precede optional notification-panel initialization below. */
