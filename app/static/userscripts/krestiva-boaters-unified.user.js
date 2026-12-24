@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         KRESTIVA AI - BOATERS統合連携
 // @namespace    https://krestiva-ai-staging.onrender.com/
-// @version      2.2.5
-// @updateURL    https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/staging/krestiva-integrated-ui/app/static/userscripts/krestiva-boaters-unified.user.js?v=225
+// @version      2.2.6
+// @updateURL    https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/staging/krestiva-integrated-ui/app/static/userscripts/krestiva-boaters-unified.user.js?v=226
 // @downloadURL  https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/staging/krestiva-integrated-ui/app/static/userscripts/krestiva-boaters-unified.user.js?v=223
 // @description  BOATERSの3連単オッズ・連対率・AI展開・確定着順を統合送信
 // @match        https://boaters-boatrace.com/race/*
@@ -15,7 +15,7 @@
   'use strict';
   // Do not silently exit on a stale page-global flag. Re-entry is controlled by
   // the per-feature guards below; show the diagnostic before any collector starts.
-  window.__KRESTIVA_BOATERS_UNIFIED_V225__ = true;
+  window.__KRESTIVA_BOATERS_UNIFIED_V226__ = true;
   // Always show a small boot marker so we can distinguish script injection from parser/collector failures.
   function showBootMarker(message, color) {
     try {
@@ -30,7 +30,7 @@
       marker.style.background = color || '#123b66';
     } catch (_) {}
   }
-  showBootMarker('KRESTIVA AI Userscript v2.2.5：起動しました', '#123b66');
+  showBootMarker('KRESTIVA AI Userscript v2.2.6：起動しました', '#123b66');
 
   var path = location.pathname;
   // Keep the BOATERS metrics tab in the current Safari tab.
@@ -413,7 +413,7 @@
           if(rebuilt.length===6)candidates.push({boats:rebuilt,score:200000});
         }
       }
-      if(!candidates.length)return {period:period,boats:[],field_counts:{ai_top3:0,top3:0,first:0,second:0,third:0}};
+      if(!candidates.length)return {period:period,boats:[],field_counts:{ai_top3:0,top3:0,first:0,second:0,third:0},debug:{period_nodes:periodNodes.length,header_nodes:typeof headerNodes!=="undefined"?headerNodes.length:0,table_candidates:candidates.length,visible_percent_cells:typeof pctNodes!=="undefined"?pctNodes.length:0}};
       candidates.sort(function(a,b){
         var completeA=isCompleteMetricsCandidate(a)?1:0,completeB=isCompleteMetricsCandidate(b)?1:0;
         return completeB-completeA||b.score-a.score;
@@ -421,7 +421,7 @@
       var boats=candidates[0].boats.sort(function(a,b){return a.boat-b.boat;});
       var fieldCounts={ai_top3:0,top3:0,first:0,second:0,third:0};
       boats.forEach(function(item){Object.keys(fieldCounts).forEach(function(key){if(item[key]!==undefined)fieldCounts[key]++;});});
-      return {period:period,boats:boats,field_counts:fieldCounts};
+      return {period:period,boats:boats,field_counts:fieldCounts,debug:{period_nodes:periodNodes.length,table_candidates:candidates.length,selected_boats:boats.length}};
     }
   
     let busy = false, lastSignature = "", lastMetricsSignature = "", lastMetricsCount = 0;
@@ -446,7 +446,7 @@
       const metricsForPayload = completeMetrics && currentMetricsSignature !== lastMetricsSignature ? found : undefined;
       const signature = JSON.stringify({events,metrics:metricsForPayload || null});
       if (!events.length && !metricsForPayload) {
-        badge.textContent = "KRESTIVA AI：連対率の最新表を確認中（"+lastMetricsCount+"/6艇・期間 "+found.period+"）";
+        badge.textContent = "KRESTIVA AI：連対率読取診断（"+lastMetricsCount+"/6艇・期間 "+found.period+"・列 "+JSON.stringify(found.field_counts)+"・診断 "+JSON.stringify(found.debug||{})+"）";
         return;
       }
       if (signature === lastSignature) {
