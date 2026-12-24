@@ -5971,11 +5971,14 @@ function toggleCourseShadowScreenshotMode(){
   // /odds = odds table, /data = AI展開予想・AI3連対率.
   const url=isMetrics?raceBase+'/data':raceBase+'/odds?odds-content=3rentan';
   try{localStorage.setItem('krestivaBoatersReturnState',JSON.stringify({tab:isMetrics?'ai':'odds',date,venue,race,savedAt:Date.now(),url}));}catch(_){}
-  // オッズ・連対率とも新しいタブで開き、KRESTIVA本体を履歴遷移・再読み込みさせない。
-  // BOATERSから戻る場合はKRESTIVAの元タブがそのまま残る。
-  if(status)status.textContent=isMetrics
-   ?'BOATERSの連対率・展開画面を新しいタブで開きます。'
-   :'BOATERSのオッズ画面を新しいタブで開きます。';
+  // 連対率・展開はBOATERS側の同一レース画面内で切り替えるため、同じタブで開く。
+  // オッズだけはKRESTIVAへ戻りやすいよう従来どおり新しいタブを使う。
+  if(isMetrics){
+   if(status)status.textContent='BOATERSの連対率・展開画面を同じタブで開きます。';
+   location.assign(url);
+   return true;
+  }
+  if(status)status.textContent='BOATERSのオッズ画面を新しいタブで開きます。';
   const opened=window.open(url,'_blank');
   if(opened){try{opened.opener=null;}catch(_){}}
   else if(status)status.textContent='新しいタブを開けませんでした。Safariのポップアップ設定を確認してください。';
