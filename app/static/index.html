@@ -5712,7 +5712,7 @@ async function loadPredictionReplayList(){
  const date=(dateEl.value||'').replaceAll('-','');
  if(!/^\d{8}$/.test(date)){status.textContent='対象日を選択してください。';return;}
  if(button){button.disabled=true;button.textContent='保存履歴を確認中…';}
- list.replaceChildren();detail.replaceChildren();status.textContent='保存済み予想の一覧を読み込んでいます…';
+ list.replaceChildren();list.style.display='grid';document.getElementById('predictionReplayBackToList')?.remove();detail.replaceChildren();status.textContent='保存済み予想の一覧を読み込んでいます…';
  try{
   const response=await fetch('/api/history/prediction-replay?date='+encodeURIComponent(date),{cache:'no-store'});
   const data=await response.json();if(!response.ok)throw new Error(data.detail||('API '+response.status));if(!data.available)throw new Error('履歴DBを利用できません。');
@@ -5728,8 +5728,20 @@ async function loadPredictionReplayList(){
  finally{if(button){button.disabled=false;button.textContent='保存済みレースを読み込む';}}
 }
 async function loadPredictionReplayDetail(date,venue,raceNo){
- const status=document.getElementById('predictionReplayStatus'),detail=document.getElementById('predictionReplayDetail');
+ const status=document.getElementById('predictionReplayStatus'),detail=document.getElementById('predictionReplayDetail'),list=document.getElementById('predictionReplayRaces');
  if(!status||!detail)return;
+ if(list){
+  list.style.display='none';
+  let back=document.getElementById('predictionReplayBackToList');
+  if(!back){
+   back=document.createElement('button');back.id='predictionReplayBackToList';back.type='button';
+   back.style.cssText='width:100%;min-height:40px;margin:7px 0;border:1px solid #6486a8;border-radius:9px;background:#173652;color:#fff;font-size:13px;font-weight:800';
+   back.textContent='← レース一覧に戻る';
+   back.addEventListener('click',()=>{list.style.display='grid';back.remove();list.scrollIntoView({behavior:'smooth',block:'start'});});
+   list.parentNode.insertBefore(back,list.nextSibling);
+  }
+  back.textContent='← レース一覧に戻る（'+String(venue).padStart(2,'0')+'場 '+raceNo+'R）';
+ }
  detail.replaceChildren();status.textContent=String(venue).padStart(2,'0')+'場 '+raceNo+'R の保存内容を確認中…';
  try{
   const response=await fetch('/api/history/prediction-replay?date='+encodeURIComponent(date)+'&venue='+encodeURIComponent(venue)+'&race_no='+encodeURIComponent(raceNo),{cache:'no-store'});
