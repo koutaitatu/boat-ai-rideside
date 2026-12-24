@@ -8819,7 +8819,7 @@ async function loadPredictionAudit(){
   const progressPercent=document.getElementById('auditProgressPercent');
   const progressBar=document.getElementById('auditProgressBar');
   const progressDetail=document.getElementById('auditProgressDetail');
-  const normalizeAuditText=value=>String(value??'').split(String.fromCharCode(92)+'n').join(String.fromCharCode(10)).split(String.fromCharCode(13)+String.fromCharCode(10)).join(String.fromCharCode(10));
+  const normalizeAuditText=value=>String(value??'').replace(new RegExp(String.fromCharCode(92)+'+n','g'),String.fromCharCode(10)).replace(new RegExp(String.fromCharCode(92)+'+r','g'),String.fromCharCode(13)).replace(new RegExp(String.fromCharCode(13)+'?'+String.fromCharCode(10),'g'),String.fromCharCode(10));
   const updateProgress=(percent,label,detail)=>{
     if(progressPanel)progressPanel.style.display='block';
     if(progressLabel)progressLabel.textContent=normalizeAuditText(label);
