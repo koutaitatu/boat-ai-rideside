@@ -9006,8 +9006,8 @@ def prediction_performance_degradation(
 
 @app.get("/api/history/prediction-replay")
 def prediction_replay(
-    date: str = Query(..., pattern=r"^\\d{8}$"),
-    venue: str | None = Query(default=None, pattern=r"^\\d{1,2}$"),
+    date: str = Query(..., pattern=r"^\d{8}$"),
+    venue: str | None = Query(default=None, pattern=r"^\d{1,2}$"),
     race_no: int | None = Query(default=None, ge=1, le=12),
 ):
     """Read-only replay of original saved model forecasts and published results."""
