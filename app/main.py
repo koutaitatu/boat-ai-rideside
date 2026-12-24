@@ -1598,6 +1598,7 @@ async def web_push_test(request: Request):
 _preview_monitor_task = None
 _preview_monitor_signatures = {}
 _preview_monitor_heads = {}
+_preview_monitor_new_ai_retry_at = {}
 preview_monitor_status = {
     "running": False, "scan_in_progress": False, "next_scan_at": None,
     "last_scan_at": None, "last_scan_completed_at": None,
@@ -1713,6 +1714,10 @@ async def _preview_monitor_worker():
                                 )
                                 if has_complete_saved_st:
                                     continue
+                                last_new_ai_attempt = float(_preview_monitor_new_ai_retry_at.get(key) or 0.0)
+                                if time.monotonic() - last_new_ai_attempt < 300.0:
+                                    continue
+                            _preview_monitor_new_ai_retry_at[key] = time.monotonic()
                             base_ranking = rank_boats(boats)
                             boaters_snapshot, escape_event = await asyncio.to_thread(_boaters_escape_snapshot_for_race, race)
                             ranking, _ = _apply_boaters_escape_adjustment(base_ranking, escape_event)
