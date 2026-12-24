@@ -10734,6 +10734,76 @@ async def venue_progress(venue: str, date: str | None = None):
                 "note": "公式開催状況を取得できません。レース一覧・AI予想は引き続き利用できます。"}
 
 
+class ScenarioSimulationPayload(__import__("pydantic").BaseModel):
+    boats: list[Boat]
+    target_boat: int
+    exhibition_delta: float = 0.0
+    start_timing_delta: float = 0.0
+
+    @__import__("pydantic").model_validator(mode="after")
+    def validate_scenario(self):
+        if len(self.boats) != 6 or {b.boat for b in self.boats} != set(range(1, 7)):
+            raise ValueError("boats must contain exactly boat numbers 1 through 6")
+        if self.target_boat not in range(1, 7):
+            raise ValueError("target_boat must be 1 through 6")
+        if not -0.20 <= self.exhibition_delta <= 0.20:
+            raise ValueError("展示タイムの変化幅は±0.20秒以内です")
+        if not -0.20 <= self.start_timing_delta <= 0.20:
+            raise ValueError("STの変化幅は±0.20秒以内です")
+        return self
+
+
+@app.post("/api/scenario-simulator")
+def scenario_simulator(payload: ScenarioSimulationPayload):
+    """Read-only what-if simulation; never saves or changes official predictions."""
+    baseline = rank_new_ai_boats(payload.boats)
+    target = next(b for b in payload.boats if b.boat == payload.target_boat)
+    updates = {}
+    applied = []
+    skipped = []
+    if target.exhibition_time is None:
+        skipped.append("展示タイム未取得のため展示変化は適用していません。")
+    else:
+        value = float(target.exhibition_time) + float(payload.exhibition_delta)
+        if value <= 0:
+            raise HTTPException(status_code=422, detail="変更後の展示タイムは0より大きくしてください。")
+        updates["exhibition_time"] = round(value, 3)
+        applied.append("展示タイム")
+    if target.start_timing is None:
+        skipped.append("ST未取得のためST変化は適用していません。")
+    else:
+        updates["start_timing"] = round(float(target.start_timing) + float(payload.start_timing_delta), 3)
+        applied.append("ST")
+    simulated_boats = [
+        b.model_copy(update=updates) if b.boat == payload.target_boat else b
+        for b in payload.boats
+    ]
+    simulated = rank_new_ai_boats(simulated_boats)
+    base_rank = {int(row["boat"]): i + 1 for i, row in enumerate(baseline)}
+    sim_rank = {int(row["boat"]): i + 1 for i, row in enumerate(simulated)}
+    changes = [
+        {"boat": n, "before_rank": base_rank[n], "after_rank": sim_rank[n],
+         "rank_change": base_rank[n] - sim_rank[n]}
+        for n in range(1, 7)
+    ]
+    return {
+        "read_only": True,
+        "saved_prediction_changed": False,
+        "model": "new_ai_v2",
+        "target_boat": payload.target_boat,
+        "requested_adjustment": {
+            "exhibition_delta": payload.exhibition_delta,
+            "start_timing_delta": payload.start_timing_delta,
+        },
+        "applied_fields": applied,
+        "skipped_fields": skipped,
+        "baseline": baseline,
+        "simulated": simulated,
+        "rank_changes": sorted(changes, key=lambda row: row["after_rank"]),
+        "note": "仮定条件による参考シミュレーションです。実際の展示・STや保存済み予想は変更しません。確率・的中率を示すものではありません。",
+    }
+
+
 @app.get("/api/live/{venue}/{race_no}")
 async def live(
     venue: str, race_no: int,
