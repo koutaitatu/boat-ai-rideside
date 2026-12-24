@@ -7258,7 +7258,9 @@ async function loadAiAnalysis(){
  const ids=['analysisPredictions','analysisEvaluated','analysisCandidateRate','analysisRideRate'];
  const details=document.getElementById('aiAnalysisDetails');
  const button=document.getElementById('aiAnalysisRefresh');
- if(!details)return;
+ const status=document.getElementById('aiAnalysisRefreshStatus');
+ if(status)status.textContent='集計処理を開始しました。';
+ if(!details){if(status)status.textContent='表示領域が見つかりません。ページを再読み込みしてください。';return;}
  details.textContent='保存済み予想・結果を集計中…';
  if(button){button.disabled=true;button.textContent='集計中…';}
  let performanceTimeout=null;
@@ -7276,6 +7278,7 @@ async function loadAiAnalysis(){
   set('analysisCandidateRate',pct(data.head_candidate_hit_rate));
   set('analysisRideRate',pct(data.rideside_hit_rate));
   details.textContent='全期間の基本成績を取得しました。詳細・グラフ・モデル比較は別処理で更新しています。';
+  if(status)status.textContent='全期間成績を取得しました。';
   if(button){button.disabled=false;button.textContent='成績を更新';}
   const lines=[
    '【全期間・保存済みAI予想】',
@@ -7370,22 +7373,30 @@ async function loadAiAnalysis(){
   }
   loadAiAnalysisFunds(data).catch(error=>{const panel=document.getElementById('analysisSimPeriodSplit');if(panel)panel.textContent='資金配分分析の更新に失敗しました：'+(error?.message||String(error));});
  }catch(error){
-  details.textContent=(error?.name==='AbortError'?'全期間成績の取得が25秒でタイムアウトしました。再度更新してください。':'AI分析を取得できません：'+(error?.message||String(error)));
+  const message=(error?.name==='AbortError'?'全期間成績の取得が25秒でタイムアウトしました。再度更新してください。':'AI分析を取得できません：'+(error?.message||String(error)));
+  details.textContent=message;
+  if(status)status.textContent=message;
  }finally{
   if(performanceTimeout)clearTimeout(performanceTimeout);
   if(button){button.disabled=false;button.textContent='成績を更新';}
  }
 }
-// 07-02: expose the refresh handler explicitly for iOS Safari inline/button events.
+// 07-02: explicit direct handler for iOS Safari.
 window.loadAiAnalysis=loadAiAnalysis;
-document.addEventListener('click',function(event){
- const target=event.target&&event.target.closest?event.target.closest('#aiAnalysisRefresh'):null;
- if(!target)return;
- event.preventDefault();
- if(target.dataset.krBound==='1')return;
- target.dataset.krBound='1';
- loadAiAnalysis().finally(()=>{target.dataset.krBound='0';});
-},true);
+window.krestivaRefreshAnalysis=function(event){
+ if(event){event.preventDefault();event.stopPropagation();}
+ const button=document.getElementById('aiAnalysisRefresh');
+ const status=document.getElementById('aiAnalysisRefreshStatus');
+ if(button&&button.dataset.krBusy==='1')return false;
+ if(button){button.dataset.krBusy='1';button.disabled=true;button.textContent='集計中…';}
+ if(status)status.textContent='取得を開始しました。全期間成績を読み込んでいます…';
+ Promise.resolve().then(()=>loadAiAnalysis()).catch(error=>{
+  if(status)status.textContent='取得エラー：'+(error?.message||String(error));
+ }).finally(()=>{
+  if(button){button.dataset.krBusy='0';button.disabled=false;button.textContent='成績を更新';}
+ });
+ return false;
+};
 async function loadAiAnalysisFunds(predictionData){
  const set=(id,value)=>{const el=document.getElementById(id);if(el)el.textContent=value;};
  const yen=value=>Number(value||0).toLocaleString('ja-JP')+'円';
