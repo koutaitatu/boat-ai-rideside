@@ -5244,13 +5244,17 @@ async function loadAiPerformanceDegradation(){
  status.textContent='確定結果と照合済みの4モデルデータを読み込んでいます…';
  results.innerHTML='';
  try{
-  const response=await fetch('/api/history/performance-degradation',{cache:'no-store'});
+  const controller=new AbortController();
+  const timeout=setTimeout(()=>controller.abort(),25000);
+  let response;
+  try{response=await fetch('/api/history/performance-degradation',{cache:'no-store',signal:controller.signal});}
+  finally{clearTimeout(timeout);}
   const data=await response.json();
   if(!response.ok)throw new Error(data.detail||('API '+response.status));
   if(!data.available)throw new Error(data.reason==='database_unavailable'?'データベースに接続できません。':'集計データを取得できません。');
   const names={new_ai_v2:'新AI v2',legacy_ai:'従来AI',rideside:'RIDE SIDE',krestiva_character:'KRESTIVA AI'};
   const shortDate=value=>{const v=String(value||'');return /^[0-9]{8}$/.test(v)?Number(v.slice(4,6))+'/'+Number(v.slice(6,8)):v;};
-  const compactRange=(start,end)=>{const a=shortDate(start),b=shortDate(end);if(/^\\d+\\/\\d+$/.test(a)&&/^\\d+\\/\\d+$/.test(b)){const ap=a.split('/'),bp=b.split('/');return ap[0]===bp[0]?a+'-'+bp[1]:a+'-'+b;}return a+'-'+b;};
+  const compactRange=(start,end)=>{const a=shortDate(start),b=shortDate(end);if(/^\d+\/\d+$/.test(a)&&/^\d+\/\d+$/.test(b)){const ap=a.split('/'),bp=b.split('/');return ap[0]===bp[0]?a+'-'+bp[1]:a+'-'+b;}return a+'-'+b;};
   const modelRows=data.models||[];
   const baselineReady=modelRows.filter(m=>Number((m.baseline||{}).evaluated_races||0)>=Number(data.min_sample_size_per_period||20)).length;
   const recentTotal=modelRows.reduce((n,m)=>n+Number((m.recent||{}).evaluated_races||0),0);
@@ -5286,9 +5290,10 @@ async function loadAiPerformanceDegradation(){
    notice.textContent='⏳ 比較対象期間の評価済み予想が0件のため、4モデルすべて判定保留です。性能低下・改善・安定のいずれとも判断できません。過去の予想履歴が見つからない場合、公式結果だけから予想を復元して成績に加えることはしません。';
    results.prepend(notice);
   }
- }catch(error){status.textContent='読み込みエラー：'+(error&&error.message||String(error));}
+ }catch(error){status.textContent=error&&error.name==='AbortError'?'読み込みが25秒でタイムアウトしました。もう一度お試しください。':'読み込みエラー：'+(error&&error.message||String(error));}
  finally{if(button){button.disabled=false;button.textContent='07-07 成績を確認・更新';}}
 }
+window.loadAiPerformanceDegradation=loadAiPerformanceDegradation;
 </script>
 <script>
 function analysisShowSection(key){
