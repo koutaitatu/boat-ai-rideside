@@ -3806,6 +3806,8 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 feature_totals = {}
                 feature_counts = {}
                 feature_wrong_favor = {}
+                st_deltas = []
+                st_winner_better = st_head_better = st_ties = st_missing = 0
                 for row, actual, rankings in group:
                     for key in model_keys:
                         hits[key] += int(rankings[key][0] == actual[0])
@@ -3816,6 +3818,16 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                         head_item = by_boat.get(int(rankings["new_ai_v2"][0]), {})
                         winner_breakdown = winner_item.get("score_breakdown") or {}
                         head_breakdown = head_item.get("score_breakdown") or {}
+                        winner_st = winner_breakdown.get("start_timing") or {}
+                        head_st = head_breakdown.get("start_timing") or {}
+                        if winner_st.get("available") and head_st.get("available"):
+                            delta_st = float(winner_st.get("percentile")) - float(head_st.get("percentile"))
+                            st_deltas.append(delta_st)
+                            if delta_st > 0: st_winner_better += 1
+                            elif delta_st < 0: st_head_better += 1
+                            else: st_ties += 1
+                        else:
+                            st_missing += 1
                         for feature_name in set(winner_breakdown) & set(head_breakdown):
                             winner_part, head_part = winner_breakdown[feature_name], head_breakdown[feature_name]
                             if not isinstance(winner_part, dict) or not isinstance(head_part, dict):
@@ -3853,6 +3865,12 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 return {
                     "count": len(group),
                     "feature_comparison": feature_comparison,
+                    "st_comparison": {
+                        "available_pairs": len(st_deltas), "missing_pairs": st_missing,
+                        "winner_better": st_winner_better, "head_better": st_head_better, "ties": st_ties,
+                        "average_percentile_delta_winner_minus_head": round(sum(st_deltas) / len(st_deltas), 5) if st_deltas else None,
+                        "note": "保存済み予想のSTパーセンタイル比較です。生のST値・F判定・展示STと本番STの区別は保存されていないため、ここでは断定しません。"
+                    },
                     "rate_of_head_misses": round(len(group) / len(miss_rows) * 100, 1) if miss_rows else None,
                     "winner_boat_distribution": frequency([entry[1][0] for entry in group]),
                     "new_ai_v2_rank_distribution": frequency([
