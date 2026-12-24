@@ -2193,7 +2193,30 @@ async function loadRaceStats(raceNo){
        '<p class="muted">この診断情報でBOATERS取得失敗の原因を特定します。</p>');
    }
  }catch(error){
-   panel.textContent=raceNo+'R 連対率データを取得できませんでした：'+(error&&error.message?error.message:'通信エラー');
+   // Even if /api/live fails (including upstream date-format errors), never
+   // hide a BOATERS Userscript snapshot that was already saved for this race.
+   const esc=v=>String(v??'—').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+   let snapshot=null;
+   try{
+     const date=typeof selectedRaceDate==='function'?String(selectedRaceDate()).replace(/-/g,''):'';
+     if(date){
+       const saved=await fetch('/api/boaters-ai/'+encodeURIComponent(venue)+'/'+encodeURIComponent(raceNo)+'?race_date='+encodeURIComponent(date),{cache:'no-store',headers:{Accept:'application/json'}});
+       if(saved.ok){const value=await saved.json();if(value.available)snapshot=value;}
+     }
+   }catch(savedError){console.warn('Saved BOATERS snapshot fallback failed',savedError);}
+   if(snapshot){
+     const metrics=snapshot.metrics||{},periods=metrics.periods||{};
+     const names=Object.keys(periods).filter(p=>p&&p!=='不明'&&p!=='期間未判定');
+     const selected=periods[metrics.period]||periods[names[0]]||null;
+     const boats=selected?.boats||metrics.boats||[];
+     const byBoat=Object.fromEntries(boats.map(x=>[Number(x.boat),x]));
+     const keys=[['AI3連対率','ai_top3'],['2連対率','top2'],['3連対率','top3'],['1着率','first'],['2着率','second'],['3着率','third']];
+     const table='<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:12px"><thead><tr><th>艇</th>'+keys.map(x=>'<th>'+x[0]+'</th>').join('')+'</tr></thead><tbody>'+[1,2,3,4,5,6].map(n=>{const row=byBoat[n]||{};return '<tr><th>'+n+'号艇</th>'+keys.map(x=>'<td style="text-align:center;padding:7px">'+(row[x[1]]==null?'—':Number(row[x[1]]).toFixed(1)+'%')+'</td>').join('')+'</tr>';}).join('')+'</tbody></table></div>';
+     const events=snapshot.events||[];
+     panel.innerHTML='<strong>'+raceNo+'R BOATERS保存データ</strong><p style="color:#b9d4e8">出走表APIは取得できませんでしたが、保存済みデータを表示しています。取得日時：'+esc(selected?.captured_at||snapshot.captured_at||'不明')+'</p>'+ (boats.length?'<details open><summary>連対率データ（'+boats.length+'/6艇）</summary>'+table+'</details>':'<p>このレースの連対率スナップショットはありません。</p>')+(events.length?'<h4>AI展開確率</h4>'+events.map(x=>'<p>'+esc(x.boat)+'号艇 '+esc(x.method)+'：'+esc(x.probability)+'% ／ 場平均 '+esc(x.venue_average??'—')+'%</p>').join(''):'<p>展開データは未保存です。</p>')+'<p style="color:#f5cf8a">出走表APIエラー：'+esc(error?.message||'通信エラー')+'（保存データの表示は継続）</p>';
+   }else{
+     panel.textContent=raceNo+'R 連対率データを取得できませんでした：'+(error&&error.message?error.message:'通信エラー')+'。保存済みBOATERSデータも確認できませんでした。';
+   }
    const retry=document.createElement('button');
    retry.type='button';retry.className='secondary';retry.textContent='再取得';
    retry.addEventListener('click',()=>loadRaceStats(Number(raceNo)));
