@@ -7309,7 +7309,7 @@ async function loadAiAnalysis(){
   const learningPanel=document.getElementById('aiLearningReport');
   if(learningPanel){
    try{
-    const duelResponse=await fetch('/api/verification/ai-duel',{cache:'no-store'});
+    const duelResponse=await fetch('/api/verification/four-model-duel',{cache:'no-store'});
     const duel=await duelResponse.json();
     if(!duelResponse.ok||duel.enabled===false)throw new Error(duel.error||'比較データを取得できません');
     const pct=v=>v==null?'—':Number(v).toFixed(1)+'%';
@@ -8015,7 +8015,10 @@ const near=diag.near_miss_rank_2_3||{},deep=diag.deep_miss_rank_4_6||{};
 const nearPanel=addGroupPanel('03-08-11','上位3艇内の順位入れ替え分析（AI2・3位）',near);
 const deepPanel=addGroupPanel('03-08-12','4～6位に沈んだ原因候補の深掘り',deep);
 const distinction=document.createElement('p');distinction.style.cssText='font-size:11px;color:#c7dced;line-height:1.6';distinction.textContent=diag.rank_2_3_vs_4_6_note||'順位帯ごとの比較です。個別要因の因果関係は断定しません。';
-modelsBody.append(diagBox,nearPanel,deepPanel,distinction);
+const allMiss=diag.all_head_misses||{};
+const allMissPanel=addGroupPanel('03-08-13','頭1位不的中全体の改善候補（全順位帯）',allMiss);
+const candidateNote=document.createElement('p');candidateNote.style.cssText='font-size:11px;color:#c7dced;line-height:1.6';candidateNote.textContent='改善候補は実際の1着艇とAI頭1位艇の保存済み採点内訳の差です。プラス差が大きい項目は、勝ち艇側がその項目で上回っていた傾向を示します。因果関係や最適配点を示すものではありません。';
+modelsBody.append(diagBox,allMissPanel,nearPanel,deepPanel,distinction,candidateNote);
 const foot=document.createElement('p');foot.style.cssText='font-size:11px;color:#c7dced';foot.textContent='比較対象外：'+Number(four.excluded_invalid_rows||0)+'件。'+(four.note||'');modelsBody.append(foot);}catch(error){modelsBody.textContent='比較取得エラー：'+(error.message||String(error));modelsBody.dataset.loaded='0';}});
  const validation=document.createElement('details');validation.style.cssText='margin-top:10px';const validationSummary=document.createElement('summary');validationSummary.textContent='03-08-10｜改善前後の検証ルール';validationSummary.style.cssText='cursor:pointer;font-weight:900;padding:11px;background:#214c6b;border-radius:8px';const validationBody=document.createElement('div');validationBody.style.cssText='padding:10px;font-size:12px;line-height:1.7;color:#e0eef9';validationBody.textContent='改善前の基準値：今回の全期間580レース照合・316レース不的中。改善後は、調整に使っていない別期間のレースで比較します。頭1位的中率・頭候補内率・3連単的中率に加え、同一レース・同一買い目・同一予算での回収率とトリガミ率を確認します。改善後データが揃うまでは優劣を判定せず、AIの重みや本番設定は変更しません。';validation.append(validationSummary,validationBody);
  const examples=document.createElement('details');examples.style.cssText='margin-top:10px';const exSummary=document.createElement('summary');exSummary.textContent='不的中レースの確認例（最大30件）';exSummary.style.cssText='cursor:pointer;font-weight:900;padding:11px;background:#214c6b;border-radius:8px';const list=document.createElement('div');list.style.cssText='font-size:12px;line-height:1.6;margin-top:8px;max-height:260px;overflow:auto';items.slice(0,30).forEach(item=>{const r=document.createElement('div');r.textContent=item.race_date+'｜'+item.venue_code+'場 '+item.race_no+'R｜AI頭候補 '+(item.predicted_heads||[]).join(',')+'｜実着順 '+(item.actual_order||[]).join('-');r.style.cssText='padding:7px 0;border-bottom:1px solid #34536b';list.append(r);});examples.append(exSummary,list);
