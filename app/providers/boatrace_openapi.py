@@ -3242,13 +3242,14 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                                 except (TypeError, ValueError, json.JSONDecodeError, IndexError):
                                     reason = f"{required_model}の順位データを読み取れません"
                                     break
-                        if reason:
-                            uncompared_details.append({
-                                "race_date": str(race_date_value),
-                                "venue_code": str(venue_value),
-                                "race_no": int(race_no_value),
-                                "reason": reason
-                            })
+                        if reason is None:
+                            reason = "4モデル共通保存・確定結果はありますが、共通比較の評価処理に入りませんでした（個別条件を特定できず）"
+                        uncompared_details.append({
+                            "race_date": str(race_date_value),
+                            "venue_code": str(venue_value),
+                            "race_no": int(race_no_value),
+                            "reason": reason
+                        })
                 except Exception:
                     logger.exception("MODEL_COMPARISON_UNCOMPARED_DIAGNOSTIC_FAILED")
                 coverage["uncompared_details"] = uncompared_details
