@@ -3806,6 +3806,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 feature_totals = {}
                 feature_counts = {}
                 feature_wrong_favor = {}
+                feature_ties = {}
                 st_deltas = []
                 st_winner_better = st_head_better = st_ties = st_missing = 0
                 for row, actual, rankings in group:
@@ -3841,6 +3842,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                             feature_totals[feature_name] = feature_totals.get(feature_name, 0.0) + delta
                             feature_counts[feature_name] = feature_counts.get(feature_name, 0) + 1
                             feature_wrong_favor[feature_name] = feature_wrong_favor.get(feature_name, 0) + int(delta < 0)
+                            feature_ties[feature_name] = feature_ties.get(feature_name, 0) + int(delta == 0)
                     except (TypeError, ValueError, KeyError, json.JSONDecodeError):
                         pass
                 feature_labels = {
@@ -3858,8 +3860,9 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     "key": name, "label": feature_labels.get(name, name),
                     "sample_count": feature_counts[name],
                     "avg_weighted_delta": round(feature_totals[name] / feature_counts[name], 5),
-                    "winner_feature_advantage_count": feature_counts[name] - feature_wrong_favor.get(name, 0),
+                    "winner_feature_advantage_count": feature_counts[name] - feature_wrong_favor.get(name, 0) - feature_ties.get(name, 0),
                     "wrong_head_feature_advantage_count": feature_wrong_favor.get(name, 0),
+                    "feature_tie_count": feature_ties.get(name, 0),
                     "note": "実際の1着艇の寄与点－新AI v2の頭1位艇の寄与点"
                 } for name in sorted(feature_counts, key=lambda key: feature_totals[key] / feature_counts[key])]
                 return {
