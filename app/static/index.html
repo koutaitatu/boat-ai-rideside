@@ -8609,7 +8609,7 @@ async function selectAiNightlyModel(model){
    window.loadSameRacePeriod=async function(period){
     window.currentSameRacePeriod=period;
     const dateValue=document.getElementById('aiAuditDate')?.value||'',end=/^\d{4}-\d{2}-\d{2}$/.test(dateValue)?dateValue:new Date().toLocaleDateString('sv-SE');
-    let url='/api/verification/model-comparison?limit=10000',label='累計';
+    let url='/api/verification/model-comparison?limit=2500',label='累計';
     if(period==='day'){url+='&date='+end.replaceAll('-','');label='選択日 '+end;}
     else if(period==='7d'||period==='30d'){
      const parts=end.split('-').map(Number),d=new Date(parts[0],parts[1]-1,parts[2]);d.setDate(d.getDate()-(period==='7d'?6:29));
@@ -9181,7 +9181,7 @@ window.auditOfficialKFiles = async function(){
     try{
       const [auditRes,modelRes,nightRes]=await Promise.all([
         fetch('/api/history/audit?limit=288&race_date='+encodeURIComponent(date),{cache:'no-store'}),
-        fetch('/api/verification/model-comparison?limit=10000&date='+date.replaceAll('-',''),{cache:'no-store'}),
+        fetch('/api/verification/model-comparison?limit=2500&date='+date.replaceAll('-',''),{cache:'no-store'}),
         fetch('/api/verification/nightly-status',{cache:'no-store'})
       ]);
       const audit=await auditRes.json(),models=await modelRes.json(),night=await nightRes.json();
