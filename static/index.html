@@ -8834,7 +8834,7 @@ async function loadPredictionAudit(){
     const startResponse=await fetch('/api/history/audit/summary?limit=288&race_date='+encodeURIComponent(selectedDate)+'&ts='+Date.now(),{cache:'no-store'});
     const started=await startResponse.json();
     if(!startResponse.ok)throw new Error(started.detail||'照合処理を開始できませんでした');
-    if(target)target.textContent='対象日 '+selectedDate+' ／ 対象 '+Number(started.total||0)+'件 ／ 照合済み '+Number(started.evaluated||0)+'件 ／ 未照合 '+Number(started.pending||0)+'件\\n公式結果の取得・保存を待っています…';
+    if(target)target.textContent='対象日 '+selectedDate+' ／ 対象 '+Number(started.total||0)+'件 ／ 照合済み '+Number(started.evaluated||0)+'件 ／ 未照合 '+Number(started.pending||0)+'件\n公式結果の取得・保存を待っています…';
     let finished=false;
     for(let attempt=0;attempt<900;attempt++){
       const response=await fetch('/api/history/audit/repair/status?race_date='+encodeURIComponent(selectedDate)+'&ts='+Date.now(),{cache:'no-store'});
@@ -8849,18 +8849,18 @@ async function loadPredictionAudit(){
       const percent=stage==='finished'?96:stage==='failed'?5:stage==='reconcile'?85:stage==='official_import'?35:stage==='official_results'?15:stage==='boaters'?Math.min(90,15+Math.round(Number(status.boaters_progress_percent||0)*.75)):25;
       const detail='公式結果取得 '+officialFetched+'件 ／ AI予想の再照合 '+officialEvaluated+'件'+(total?' ／ 補完確認 '+processed+'/'+total+'件':'');
       updateProgress(percent,'照合中：'+(labels[stage]||stage),detail);
-      if(target)target.textContent='対象日 '+selectedDate+'\\n状態：'+(labels[stage]||stage)+'\\n'+detail+(status.error?'\\nエラー：'+status.error:'');
+      if(target)target.textContent='対象日 '+selectedDate+'\n状態：'+(labels[stage]||stage)+'\n'+detail+(status.error?'\nエラー：'+status.error:'');
       if(status.error||stage==='failed')throw new Error(status.error||'サーバー側の照合処理に失敗しました');
       if(!status.running&&stage==='finished'){finished=true;break;}
       if(!status.running&&stage==='not_started')throw new Error('サーバー側で照合処理が開始されていません。もう一度実行してください。');
-      await new Promise(resolve=>setTimeout(resolve,2000));
+      await new Promise(resolve=>setTimeout(resolve,1200));
     }
     if(!finished)throw new Error('照合処理が15分以内に完了しませんでした。進捗を確認して再実行してください。');
     updateProgress(98,'照合結果を読み込み中','保存された最新結果を画面に反映しています。');
     await _loadPredictionAuditSnapshot();
     updateProgress(100,'照合完了','指定日の公式結果と保存済みAI予想の照合が完了しました。');
     if(target&&lastStatus){
-      target.textContent+='\\n\\n公式結果取得：'+Number(lastStatus.official_fetched||0)+'件 ／ 再照合：'+Number(lastStatus.official_reevaluated||0)+'件';
+      target.textContent+='\n\n公式結果取得：'+Number(lastStatus.official_fetched||0)+'件 ／ 再照合：'+Number(lastStatus.official_reevaluated||0)+'件';
     }
   }catch(error){
     updateProgress(100,'照合エラー','処理を完了できませんでした。');
