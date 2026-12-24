@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         KRESTIVA AI - BOATERS統合連携
 // @namespace    https://krestiva-ai-staging.onrender.com/
-// @version      2.2.4
-// @updateURL    https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/staging/krestiva-integrated-ui/app/static/userscripts/krestiva-boaters-unified.user.js?v=224
+// @version      2.2.5
+// @updateURL    https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/staging/krestiva-integrated-ui/app/static/userscripts/krestiva-boaters-unified.user.js?v=225
 // @downloadURL  https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/staging/krestiva-integrated-ui/app/static/userscripts/krestiva-boaters-unified.user.js?v=223
 // @description  BOATERSの3連単オッズ・連対率・AI展開・確定着順を統合送信
 // @match        https://boaters-boatrace.com/race/*
@@ -15,7 +15,7 @@
   'use strict';
   // Do not silently exit on a stale page-global flag. Re-entry is controlled by
   // the per-feature guards below; show the diagnostic before any collector starts.
-  window.__KRESTIVA_BOATERS_UNIFIED_V224__ = true;
+  window.__KRESTIVA_BOATERS_UNIFIED_V225__ = true;
   // Always show a small boot marker so we can distinguish script injection from parser/collector failures.
   function showBootMarker(message, color) {
     try {
@@ -30,7 +30,7 @@
       marker.style.background = color || '#123b66';
     } catch (_) {}
   }
-  showBootMarker('KRESTIVA AI Userscript v2.2.4：起動しました', '#123b66');
+  showBootMarker('KRESTIVA AI Userscript v2.2.5：起動しました', '#123b66');
 
   var path = location.pathname;
   // Keep the BOATERS metrics tab in the current Safari tab.
@@ -242,6 +242,12 @@
         if(score>selectedPeriodScoreValue){selectedPeriod=el;selectedPeriodScoreValue=score;}
       });
       if(selectedPeriod&&selectedPeriodScoreValue>0)period=(selectedPeriod.innerText||selectedPeriod.textContent||"").trim().replace(/[＊*]$/,"").replace(/\s+/g," ").slice(0,30);
+      // BOATERS iPhone period chips may use inline background styles without active classes.
+      // If no selected state can be detected, use the visibly displayed default first chip.
+      if(period==="不明"){
+        var firstPeriod=periodNodes.filter(function(el){return (el.innerText||el.textContent||"").replace(/\s+/g," ").trim()==="直近10走";})[0];
+        if(firstPeriod)period="直近10走";
+      }
   
       function cellsOf(row){
         var direct=Array.prototype.slice.call(row.children||[]).filter(function(el){return /^(TH|TD)$/.test(el.tagName||"")||/^(cell|columnheader)$/.test(el.getAttribute("role")||"");});
@@ -430,8 +436,11 @@
       // 毎回BOATERSの表示中テーブルを再読込し、期間や数値が変われば再送する。
       const found = readBoatersMetrics();
       lastMetricsCount = (found.boats || []).length;
+      // Persist six-boat metric snapshots even when BOATERS omits a clipped
+      // rightmost column on iPhone. Preserve every field actually read; don't
+      // discard the entire snapshot because one metric column is off-screen.
       const completeMetrics = lastMetricsCount === 6 && found.period !== "不明" &&
-        found.boats.every(function(row){return ["ai_top3","top3","first","second","third"].every(function(key){return Number.isFinite(row[key]);});}) &&
+        found.boats.every(function(row){return ["ai_top3","top3","first","second","third"].filter(function(key){return Number.isFinite(row[key]);}).length >= 3;}) &&
         new Set(found.boats.map(function(row){return row.boat;})).size === 6;
       const currentMetricsSignature = completeMetrics ? JSON.stringify(found) : "";
       const metricsForPayload = completeMetrics && currentMetricsSignature !== lastMetricsSignature ? found : undefined;
