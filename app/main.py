@@ -7208,8 +7208,8 @@ def model_race_comparison(date: str | None = Query(default=None, pattern=r"^\d{8
 
 @app.get("/api/verification/new-ai-weight-simulation")
 def new_ai_weight_simulation(
-    date_from: str | None = Query(default=None, pattern=r"^\\d{8}$"),
-    date_to: str | None = Query(default=None, pattern=r"^\\d{8}$"),
+    date_from: str | None = Query(default=None, pattern=r"^\d{8}$"),
+    date_to: str | None = Query(default=None, pattern=r"^\d{8}$"),
     st_weight_percent: float = Query(default=14.45, ge=0, le=50),
 ):
     """Read-only shadow simulation: reweight saved independent new_ai_v2 percentiles."""
