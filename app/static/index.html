@@ -5249,7 +5249,15 @@ async function loadAiPerformanceDegradation(){
   if(!response.ok)throw new Error(data.detail||('API '+response.status));
   if(!data.available)throw new Error(data.reason==='database_unavailable'?'データベースに接続できません。':'集計データを取得できません。');
   const names={new_ai_v2:'新AI v2',legacy_ai:'従来AI',rideside:'RIDE SIDE',krestiva_character:'KRESTIVA AI'};
-  const cards=(data.models||[]).map(model=>{
+  const modelRows=data.models||[];
+  const baselineReady=modelRows.filter(m=>Number((m.baseline||{}).evaluated_races||0)>=Number(data.min_sample_size_per_period||20)).length;
+  const recentTotal=modelRows.reduce((n,m)=>n+Number((m.recent||{}).evaluated_races||0),0);
+  const baselineTotal=modelRows.reduce((n,m)=>n+Number((m.baseline||{}).evaluated_races||0),0);
+  const summary=document.createElement('div');
+  summary.style.cssText='grid-column:1/-1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-bottom:2px';
+  summary.innerHTML='<div style="padding:9px;border-radius:8px;background:#173652;text-align:center"><small style="display:block;color:#c5d8e9;font-size:10px">比較可能モデル</small><b style="font-size:18px">'+baselineReady+'/4</b></div><div style="padding:9px;border-radius:8px;background:#173652;text-align:center"><small style="display:block;color:#c5d8e9;font-size:10px">直近 評価件数</small><b style="font-size:18px">'+recentTotal.toLocaleString('ja-JP')+'R</b></div><div style="padding:9px;border-radius:8px;background:#173652;text-align:center"><small style="display:block;color:#c5d8e9;font-size:10px">前期間 評価件数</small><b style="font-size:18px">'+baselineTotal.toLocaleString('ja-JP')+'R</b></div>';
+  results.appendChild(summary);
+  const cards=modelRows.map(model=>{
    const recent=model.recent||{},base=model.baseline||{},delta=model.delta_percentage_points;
    const label=model.status==='degradation_alert'?'⚠️ 低下の可能性':model.status==='insufficient_sample'?'⏳ 判定保留':'✓ 明確な低下なし';
    const border=model.status==='degradation_alert'?'#e3a45b':model.status==='insufficient_sample'?'#6987a5':'#398c7c';
@@ -5258,8 +5266,8 @@ async function loadAiPerformanceDegradation(){
    return '<article style="min-width:0;padding:11px;border:1px solid '+border+';border-radius:10px;background:#0b2035;color:#f3f8ff">'
     +'<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><strong style="font-size:14px">'+(names[model.model_key]||model.model_key)+'</strong><span style="font-size:11px;font-weight:900">'+label+'</span></div>'
     +'<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin-top:9px">'
-    +'<div style="padding:8px;border-radius:8px;background:#173652"><small style="display:block;color:#c5d8e9">直近7日・'+(recent.evaluated_races||0)+'R</small><b style="font-size:20px">'+rate(recent.head_candidate_hit_rate)+'</b></div>'
-    +'<div style="padding:8px;border-radius:8px;background:#173652"><small style="display:block;color:#c5d8e9">前7日・'+(base.evaluated_races||0)+'R</small><b style="font-size:20px">'+rate(base.head_candidate_hit_rate)+'</b></div></div>'
+    +'<div style="padding:8px;border-radius:8px;background:#173652"><small style="display:block;color:#c5d8e9">直近7日 '+(recent.start||'')+'〜'+(recent.end||'')+'・'+(recent.evaluated_races||0)+'R</small><b style="font-size:20px">'+rate(recent.head_candidate_hit_rate)+'</b></div>'
+    +'<div style="padding:8px;border-radius:8px;background:#173652"><small style="display:block;color:#c5d8e9">前7日 '+(base.start||'')+'〜'+(base.end||'')+'・'+(base.evaluated_races||0)+'R</small><b style="font-size:20px">'+rate(base.head_candidate_hit_rate)+'</b></div></div>'
     +'<div style="margin-top:7px;font-size:12px;color:#d6e5f4">差分：<b>'+deltaText+'</b></div></article>';
   }).join('');
   results.innerHTML=cards||'<p>比較データがありません。</p>';
