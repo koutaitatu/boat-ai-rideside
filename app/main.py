@@ -3171,7 +3171,7 @@ async def import_boaters_ai_snapshot(request: Request):
         # Never persist an unverified period or a partial/misaligned six-boat table.
         allowed_periods = {"直近10走", "直近6ヶ月", "当地", "今期", "SG/G1~3", "SG/G1～3"}
         period_verified = period in allowed_periods
-        clean_metrics = {"period": period if period_verified else "不明", "boats": [], "periods": {}}
+        clean_metrics = {"period": period if period_verified else "不明", "boats": [], "periods": {}, "row_alignment_verified": False, "read_mode": "unverified"}
         for item in (raw_metrics.get("boats") or [])[:6]:
             if not isinstance(item, dict):
                 continue
@@ -3194,27 +3194,38 @@ async def import_boaters_ai_snapshot(request: Request):
                     clean_item["top2"] = combined_top2
             if len(clean_item) > 1:
                 clean_metrics["boats"].append(clean_item)
-        # Accept a six-boat aligned snapshot when at least three source percentages were read per boat.
-        # Missing values stay missing; never synthesize percentages.
+        # Accept only all-five-field rows explicitly verified by the Userscript's
+        # semantic table or same-row container parser. Six labels alone are not proof.
         required_metric_keys = ("ai_top3", "top3", "first", "second", "third")
+        alignment_verified = raw_metrics.get("row_alignment_verified") is True
+        read_mode = str(raw_metrics.get("read_mode") or "unverified")[:40]
         valid_boats = len(clean_metrics["boats"]) == 6 and {x["boat"] for x in clean_metrics["boats"]} == set(range(1, 7))
-        valid_fields = valid_boats and all(sum(key in row for key in required_metric_keys) >= 3 for row in clean_metrics["boats"])
-        if not (period_verified and valid_fields):
+        valid_fields = valid_boats and all(all(key in row for key in required_metric_keys) for row in clean_metrics["boats"])
+        if period_verified and alignment_verified and read_mode in {"semantic-table", "row-container"} and valid_fields:
+            clean_metrics["row_alignment_verified"] = True
+            clean_metrics["read_mode"] = read_mode
+        else:
             clean_metrics["boats"] = []
             clean_metrics["period"] = "不明"
 
-        # Preserve earlier data when a later request contains only one data family.
+        # Preserve only previously verified metrics. Legacy coordinate-based values
+        # are deliberately suppressed until replaced by a verified capture.
         previous = _load_boaters_ai_snapshot(race_date, venue, race_no) or {}
         previous_metrics = previous.get("metrics") or {}
-        clean_metrics["periods"] = dict(previous_metrics.get("periods") or {})
+        if previous_metrics.get("row_alignment_verified") is True:
+            clean_metrics["periods"] = dict(previous_metrics.get("periods") or {})
         if clean_metrics["boats"]:
             clean_metrics["periods"][period] = {
                 "boats": clean_metrics["boats"],
-                "captured_at": datetime.now(_AUTO_TZ).isoformat(timespec="seconds")
+                "captured_at": datetime.now(_AUTO_TZ).isoformat(timespec="seconds"),
+                "row_alignment_verified": True,
+                "read_mode": read_mode
             }
-        else:
+        elif previous_metrics.get("row_alignment_verified") is True:
             clean_metrics["boats"] = previous_metrics.get("boats") or []
-            clean_metrics["period"] = previous_metrics.get("period") or period
+            clean_metrics["period"] = previous_metrics.get("period") or "不明"
+            clean_metrics["row_alignment_verified"] = True
+            clean_metrics["read_mode"] = previous_metrics.get("read_mode") or "verified"
         if not clean_events:
             clean_events = previous.get("events") or []
         if not clean_metrics["boats"] and not clean_metrics["periods"] and not clean_events:
@@ -3247,6 +3258,12 @@ def get_boaters_ai_snapshot(venue: int, race_no: int, race_date: str):
     snapshot = _load_boaters_ai_snapshot(race_date, venue, race_no)
     if not snapshot:
         return {"available": False, "note": "締切14分前を目安にサーバーがBOATERS AI展開予想を自動取得します。公開前・取得制限中は未受信のまま表示されます。"}
+    snapshot = dict(snapshot)
+    metrics = dict(snapshot.get("metrics") or {})
+    if metrics.get("row_alignment_verified") is not True:
+        metrics = {"period": "不明", "boats": [], "periods": {}, "row_alignment_verified": False,
+                   "note": "旧形式の座標読み取りデータは艇番号との対応が未検証のため非表示です。BOATERSから最新版Userscriptで再取得してください。"}
+    snapshot["metrics"] = metrics
     comparison = _boaters_ai_result_comparison(race_date, venue, race_no, snapshot)
     return {"available": True, **snapshot, "result_comparison": comparison}
 
