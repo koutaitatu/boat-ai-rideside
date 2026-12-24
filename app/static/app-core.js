@@ -7376,6 +7376,16 @@ async function loadAiAnalysis(){
   if(button){button.disabled=false;button.textContent='成績を更新';}
  }
 }
+// 07-02: expose the refresh handler explicitly for iOS Safari inline/button events.
+window.loadAiAnalysis=loadAiAnalysis;
+document.addEventListener('click',function(event){
+ const target=event.target&&event.target.closest?event.target.closest('#aiAnalysisRefresh'):null;
+ if(!target)return;
+ event.preventDefault();
+ if(target.dataset.krBound==='1')return;
+ target.dataset.krBound='1';
+ loadAiAnalysis().finally(()=>{target.dataset.krBound='0';});
+},true);
 async function loadAiAnalysisFunds(predictionData){
  const set=(id,value)=>{const el=document.getElementById(id);if(el)el.textContent=value;};
  const yen=value=>Number(value||0).toLocaleString('ja-JP')+'円';
