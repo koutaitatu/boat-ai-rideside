@@ -335,7 +335,7 @@
           while(common&&!headerSet.every(function(h){return common.contains(h.el);}))common=common.parentElement;
           if(common){
             var boatLabels=leaves.filter(function(el){return common.contains(el)&&/^([1-6])(?:号艇)?$/.test(norm(el.innerText||el.textContent||""));});
-            var pctLeaves=leaves.filter(function(el){return common.contains(el)&&/^\\d+(?:\\.\\d+)?%$/.test(norm(el.innerText||el.textContent||""));});
+            var pctLeaves=leaves.filter(function(el){return common.contains(el)&&/^\d+(?:\.\d+)?%$/.test(norm(el.innerText||el.textContent||""));});
             var rowsByBoat={},ambiguousBoats=[];
             boatLabels.forEach(function(label){
               var boat=Number(norm(label.innerText||label.textContent||"").match(/^([1-6])/)[1]),node=label,bestRow=null,bestArea=Infinity;
