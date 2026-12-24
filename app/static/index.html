@@ -5969,7 +5969,7 @@ function toggleCourseShadowScreenshotMode(){
   // Keep the metrics flag alongside that required route selector.
   // BOATERS uses dedicated route suffixes for each detail tab:
   // /odds = odds table, /data = AI展開予想・AI3連対率.
-  const url=isMetrics?raceBase+'/data':raceBase+'/odds?odds-content=3rentan';
+  const url=isMetrics?raceBase+'?krestiva_metrics=1':raceBase+'/odds?odds-content=3rentan';
   // BOATERS連対率から戻ったときは、必ずKRESTIVA AIの04：オッズへ復帰する。
   const returnState={tab:'odds',date,venue,race,savedAt:Date.now(),url};
   try{localStorage.setItem('krestivaBoatersReturnState',JSON.stringify(returnState));}catch(_){}
