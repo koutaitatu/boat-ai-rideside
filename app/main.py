@@ -8526,11 +8526,12 @@ async def _run_boaters_audit_repair(limit: int, race_date: str | None):
         "started_at": started_at, "boaters": None, "official": None, "error": None,
     }
     try:
-        before = await asyncio.to_thread(provider.reconcile_saved_evaluations, target, min(limit, 1000))
+        # The official results importer already evaluates matching saved predictions
+        # in one bulk pass. Skip the duplicate pre-import reconciliation here;
+        # run one reconciliation after import to catch older stored results.
         _boaters_audit_repair_status.update({
             "stage": "official_import",
-            "message": "公開済み公式結果データを取得しています。",
-            "before": before,
+            "message": "公開済み公式結果データを一括取得しています。",
         })
         # This importer reads the date's all-venue results feed, stores only
         # published finish orders, and evaluates matching pre-saved predictions.
@@ -8547,10 +8548,9 @@ async def _run_boaters_audit_repair(limit: int, race_date: str | None):
         })
         after = await asyncio.to_thread(provider.reconcile_saved_evaluations, target, min(limit, 1000))
         official_summary = _boaters_audit_repair_status.get("official") or {}
-        official_summary["reconciliation_before"] = before
         official_summary["reconciliation_after"] = after
         official_summary["diagnostics"] = {
-            "pending_rows": max(0, int(before.get("matched") or 0) - int(after.get("evaluated") or 0)),
+            "pending_rows": None,
         }
         _boaters_audit_repair_status.update({
             "running": False, "stage": "finished",
