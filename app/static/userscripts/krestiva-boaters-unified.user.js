@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         KRESTIVA AI - BOATERS統合連携
 // @namespace    https://krestiva-ai-staging.onrender.com/
-// @version      2.1.3
+// @version      2.1.4
 // @updateURL    https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/staging/krestiva-integrated-ui/app/static/userscripts/krestiva-boaters-unified.user.js
 // @downloadURL  https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/staging/krestiva-integrated-ui/app/static/userscripts/krestiva-boaters-unified.user.js
 // @description  BOATERSの3連単オッズ・連対率・AI展開・確定着順を統合送信
@@ -15,6 +15,21 @@
   'use strict';
   if (window.__KRESTIVA_BOATERS_UNIFIED_V213__) return;
   window.__KRESTIVA_BOATERS_UNIFIED_V213__ = true;
+  // Always show a small boot marker so we can distinguish script injection from parser/collector failures.
+  function showBootMarker(message, color) {
+    try {
+      var marker = document.getElementById('krestivaBoatersUnifiedBoot');
+      if (!marker) {
+        marker = document.createElement('div');
+        marker.id = 'krestivaBoatersUnifiedBoot';
+        marker.style.cssText = 'position:fixed;z-index:2147483647;top:8px;left:8px;right:8px;padding:9px 12px;border-radius:10px;background:#123b66;color:#fff;font:700 12px/1.4 -apple-system,sans-serif;box-shadow:0 2px 10px #0005;pointer-events:none';
+        (document.body || document.documentElement).appendChild(marker);
+      }
+      marker.textContent = message;
+      marker.style.background = color || '#123b66';
+    } catch (_) {}
+  }
+  showBootMarker('KRESTIVA AI Userscript v2.1.4：起動確認中…', '#123b66');
 
   var path = location.pathname;
   // Keep the BOATERS metrics tab in the current Safari tab.
