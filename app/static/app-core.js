@@ -7999,6 +7999,30 @@ async function _loadPredictionAuditSnapshot(){
     if(target)target.replaceChildren(compact,detail);
   }catch(e){target.textContent='検証状況を取得できませんでした：'+(e?.message||String(e));}
 }
+/* Publish the 03-08 action immediately after its dependencies are defined.
+   This must precede optional notification-panel initialization below. */
+window.__krestivaShowFailureAnalysis=async function(){
+ const button=document.getElementById('showFailureAnalysisButton');
+ const status=document.getElementById('failureAnalysisLauncherStatus');
+ if(button){button.disabled=true;button.textContent='03-08 分析データを読み込み中…';}
+ if(status)status.textContent='保存済みの検証データを取得しています…';
+ try{
+  await _loadPredictionAuditSnapshot();
+  const card=document.getElementById('auditFailureAnalysis');
+  if(card){
+   card.scrollIntoView({behavior:'smooth',block:'start'});
+   if(status)status.textContent='分析を表示しました。下へスクロールして8項目を確認できます。';
+  }else{
+   if(status)status.textContent='検証データは取得しましたが、敗因分析パネルが作成されませんでした。03-02の照合結果を確認してください。';
+  }
+ }catch(error){
+  if(status)status.textContent='敗因分析エラー：'+(error?.message||String(error));
+  throw error;
+ }finally{
+  if(button){button.disabled=false;button.textContent='03-08 敗因分析を表示する ↓';}
+ }
+};
+
 async function runTodayPredictionAudit(){
   const dateInput=document.getElementById('auditDate');
   if(dateInput)dateInput.value=localDateString();
