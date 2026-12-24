@@ -4320,7 +4320,66 @@ body.allocation-capture-mode #krestivaSearchFixedButton{display:none!important;v
 body.allocation-capture-mode [style*="position:fixed"]{display:none!important;visibility:hidden!important;opacity:0!important;pointer-events:none!important}
 body.allocation-capture-mode .allocation-capture-toggle{position:static!important;box-shadow:none!important}
 @media(max-width:350px){body.allocation-capture-mode #allocationVenueSummary .allocation-venue-grid{grid-template-columns:1fr}}
-</style><style id="kr-shot-index-style">.kr-shot-index{display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin:14px 0 8px;padding:9px 11px;border:1px solid #6b8eaf;border-radius:9px;background:#102b44;color:#f4f8ff;font-size:13px;font-weight:850;line-height:1.4;scroll-margin-top:100px}.kr-shot-index span{display:inline-flex;align-items:center;justify-content:center;min-width:54px;min-height:27px;padding:3px 7px;border:1px solid #8bb8dc;border-radius:6px;background:#173e60;color:#fff;font-size:12px;font-weight:950;letter-spacing:.3px}.kr-shot-index:after{content:"この番号を伝えてスクショを送ってください";margin-left:auto;color:#c7d8eb;font-size:10px;font-weight:650}@media(max-width:520px){.kr-shot-index{gap:7px;padding:8px;font-size:12px}.kr-shot-index:after{flex-basis:100%;margin-left:0}}</style></head>
+</style><style id="kr-shot-index-style">.kr-shot-index{display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin:14px 0 8px;padding:9px 11px;border:1px solid #6b8eaf;border-radius:9px;background:#102b44;color:#f4f8ff;font-size:13px;font-weight:850;line-height:1.4;scroll-margin-top:100px}.kr-shot-index span{display:inline-flex;align-items:center;justify-content:center;min-width:54px;min-height:27px;padding:3px 7px;border:1px solid #8bb8dc;border-radius:6px;background:#173e60;color:#fff;font-size:12px;font-weight:950;letter-spacing:.3px}.kr-shot-index:after{content:"この番号を伝えてスクショを送ってください";margin-left:auto;color:#c7d8eb;font-size:10px;font-weight:650}@media(max-width:520px){.kr-shot-index{gap:7px;padding:8px;font-size:12px}.kr-shot-index:after{flex-basis:100%;margin-left:0}}</style><style id="krestiva-race-boaters-metrics-final-20261224d">
+/* 02 Race tab: BOATERS AI metrics panel is moved into .boaters-external-panel. */
+#predictionResultSection .boaters-external-panel #boatersAiMetricsPanel{
+  color:#edf6ff!important;
+  background:#102a43!important;
+}
+#predictionResultSection .boaters-external-panel #boatersAiMetricsPanel #boatersAiMetricsContent{
+  color:#edf6ff!important;
+  -webkit-text-fill-color:#edf6ff!important;
+  opacity:1!important;
+}
+#predictionResultSection .boaters-external-panel #boatersAiMetricsPanel #boatersAiMetricsContent > div[style*="padding:10px"]{
+  background:#f7fbff!important;
+  color:#142b43!important;
+  -webkit-text-fill-color:#142b43!important;
+  border:1px solid #8ba8c5!important;
+  opacity:1!important;
+  filter:none!important;
+  text-shadow:none!important;
+}
+#predictionResultSection .boaters-external-panel #boatersAiMetricsPanel #boatersAiMetricsContent > div[style*="padding:10px"] > div:first-child{
+  color:#142b43!important;
+  -webkit-text-fill-color:#142b43!important;
+  font-size:15px!important;
+  font-weight:950!important;
+  opacity:1!important;
+}
+#predictionResultSection .boaters-external-panel #boatersAiMetricsPanel #boatersAiMetricsContent > div[style*="padding:10px"] > div:last-child > span{
+  display:block!important;
+  background:#e8f1fa!important;
+  color:#142b43!important;
+  -webkit-text-fill-color:#142b43!important;
+  border:1px solid #b8cbe0!important;
+  border-radius:9px!important;
+  padding:9px 8px!important;
+  font-size:12px!important;
+  font-weight:850!important;
+  line-height:1.4!important;
+  opacity:1!important;
+  filter:none!important;
+  text-shadow:none!important;
+}
+#predictionResultSection .boaters-external-panel #boatersAiMetricsPanel #boatersAiMetricsContent > div[style*="padding:10px"] > div:last-child > span > b{
+  display:block!important;
+  margin-top:3px!important;
+  color:#102a46!important;
+  -webkit-text-fill-color:#102a46!important;
+  font-size:19px!important;
+  font-weight:1000!important;
+  opacity:1!important;
+  text-shadow:none!important;
+}
+@media(max-width:600px){
+ #predictionResultSection .boaters-external-panel #boatersAiMetricsPanel #boatersAiMetricsContent > div[style*="padding:10px"] > div:last-child{
+  grid-template-columns:repeat(2,minmax(0,1fr))!important;
+  gap:7px!important;
+ }
+}
+</style>
+</head>
 <body>
 <div id="krestivaSearchLauncher" style="position:fixed!important;left:0!important;top:78vh!important;z-index:2147483647!important;display:flex!important;align-items:flex-start!important;gap:0!important;transform:translateY(-50%)!important">
 <button id="krestivaSearchFixedButton" type="button" onclick="openKrestivaSearch()" aria-label="検索を開く" style="position:relative!important;left:auto!important;top:auto!important;z-index:1!important;display:flex!important;visibility:visible!important;opacity:1!important;pointer-events:auto!important;width:56px!important;height:82px!important;margin:0!important;padding:6px 3px!important;box-sizing:border-box!important;flex-direction:column!important;align-items:center!important;justify-content:center!important;gap:5px!important;border:2px solid #a9c8ff!important;border-left:0!important;border-radius:0 16px 16px 0!important;background:#173d83!important;color:#fff!important;box-shadow:0 4px 16px #0009!important;font-size:12px!important;font-weight:900!important;line-height:1.2!important;touch-action:manipulation!important"><span aria-hidden="true" style="display:block!important;color:#fff!important;font-size:22px!important">⌕</span><span style="display:block!important;color:#fff!important;font-size:12px!important">検索</span></button>
@@ -12116,77 +12175,3 @@ body.kr-mode-detail #krDetailBoatAnalysis{display:block}
 </style>
 </body>
 </html>
-
-
-
-<style id="krestiva-metrics-contrast-fix-20261224">
-<!-- KRESTIVA METRICS CONTRAST FIX 20261224 -->
-#boatersAiMetricsPanel #boatersAiMetricsContent,
-#predictionResultSection .boaters-external-panel #boatersAiMetricsPanel #boatersAiMetricsContent{
-  color:#f4f8ff!important;
-  -webkit-text-fill-color:#f4f8ff!important;
-  opacity:1!important;
-  text-shadow:none!important;
-}
-#boatersAiMetricsPanel #boatersAiMetricsContent > div[style*="padding:10px"],
-#predictionResultSection .boaters-external-panel #boatersAiMetricsPanel #boatersAiMetricsContent > div[style*="padding:10px"]{
-  background:#17344e!important;
-  color:#f4f8ff!important;
-  border-color:#6686a5!important;
-  opacity:1!important;
-}
-#boatersAiMetricsPanel #boatersAiMetricsContent > div[style*="padding:10px"] *,
-#predictionResultSection .boaters-external-panel #boatersAiMetricsPanel #boatersAiMetricsContent > div[style*="padding:10px"] *{
-  color:#f4f8ff!important;
-  -webkit-text-fill-color:#f4f8ff!important;
-  opacity:1!important;
-  text-shadow:none!important;
-  filter:none!important;
-}
-#boatersAiMetricsPanel #boatersAiMetricsContent > div[style*="padding:10px"] > div:first-child{
-  color:#ffffff!important;
-  -webkit-text-fill-color:#ffffff!important;
-  font-size:15px!important;
-  font-weight:950!important;
-}
-#boatersAiMetricsPanel #boatersAiMetricsContent b{
-  color:#ffffff!important;
-  -webkit-text-fill-color:#ffffff!important;
-  font-size:14px!important;
-  font-weight:950!important;
-}
-#boatersAiMetricsPanel #boatersAiMetricsContent > div[style*="padding:10px"] > div:last-child span{
-  color:#dcecff!important;
-  -webkit-text-fill-color:#dcecff!important;
-  font-weight:750!important;
-  line-height:1.55!important;
-}
-#boatersAiMetricsPanel #boatersAiMetricsContent > div[style*="padding:10px"] > div:last-child b{
-  color:#ffffff!important;
-  -webkit-text-fill-color:#ffffff!important;
-}
-#boatersAiMetricsPanel,
-#boatersAiMetricsPanel *{
-  opacity:1!important;
-  text-shadow:none!important;
-}
-@media(max-width:600px){
- #boatersAiMetricsPanel #boatersAiMetricsContent > div[style*="padding:10px"] > div:last-child{
-   font-size:13px!important;
-   gap:8px 10px!important;
- }
- #boatersAiMetricsPanel #boatersAiMetricsContent b{font-size:15px!important}
-}
-</style>
-
-<style id="krestiva-metrics-inline-contrast-20261224b">
-<!-- KRESTIVA METRICS INLINE CONTRAST FIX 20261224B -->
-#boatersAiMetricsPanel #boatersAiMetricsContent span{color:#fff!important;-webkit-text-fill-color:#fff!important;opacity:1!important;text-shadow:none!important;filter:none!important}
-#boatersAiMetricsPanel #boatersAiMetricsContent b{color:#fff!important;-webkit-text-fill-color:#fff!important;opacity:1!important;font-weight:950!important;text-shadow:none!important}
-</style>
-
-<style id="krestiva-metrics-light-tile-fix">
-<!-- KRESTIVA METRICS LIGHT TILE FIX 20261224C -->
-#boatersAiMetricsPanel #boatersAiMetricsContent>div[style*="padding:10px"]>div:last-child>span{background:#e8f1fa!important;color:#142b43!important;-webkit-text-fill-color:#142b43!important;border:1px solid #b8cbe0!important;opacity:1!important;text-shadow:none!important;filter:none!important}
-#boatersAiMetricsPanel #boatersAiMetricsContent>div[style*="padding:10px"]>div:last-child>span>b{color:#102a46!important;-webkit-text-fill-color:#102a46!important;font-size:19px!important;font-weight:1000!important;opacity:1!important;text-shadow:none!important}
-</style>
