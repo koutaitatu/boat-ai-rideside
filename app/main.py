@@ -1602,8 +1602,10 @@ _preview_monitor_new_ai_retry_at = {}
 preview_monitor_status = {
     "running": False, "scan_in_progress": False, "next_scan_at": None,
     "last_scan_at": None, "last_scan_completed_at": None,
-    "venues_checked": 0, "races_checked": 0, "predictions_updated": 0,
-    "waiting_preview": 0, "errors": [],
+    "venues_checked": 0, "races_checked": 0, "races_listed": 0,
+    "skipped_result": 0, "skipped_invalid_deadline": 0,
+    "skipped_outside_window": 0, "next_upcoming_deadline": None,
+    "predictions_updated": 0, "waiting_preview": 0, "errors": [],
     "total_scans": 0, "total_venues_checked": 0, "total_races_checked": 0,
     "total_predictions_saved": 0, "total_waiting_preview": 0,
     "total_new_ai_v2_refreshed": 0, "total_waiting_course_history": 0,
@@ -1656,7 +1658,9 @@ async def _preview_monitor_worker():
         now = datetime.now(_AUTO_TZ)
         date_key = now.strftime("%Y%m%d")
         scan = {
-            "venues_checked": 0, "races_checked": 0,
+            "venues_checked": 0, "races_checked": 0, "races_listed": 0,
+            "skipped_result": 0, "skipped_invalid_deadline": 0,
+            "skipped_outside_window": 0, "next_upcoming_deadline": None,
             "predictions_updated": 0, "waiting_preview": 0,
             "new_ai_v2_refreshed": 0, "waiting_course_history": 0,
             "st_complete_races": 0, "st_incomplete_races": 0,
@@ -1666,6 +1670,9 @@ async def _preview_monitor_worker():
             "running": True, "scan_in_progress": True,
             "scan_started_at": now.isoformat(timespec="seconds"),
             "current_venues_checked": 0, "current_races_checked": 0,
+            "current_races_listed": 0, "current_skipped_result": 0,
+            "current_skipped_invalid_deadline": 0, "current_skipped_outside_window": 0,
+            "current_next_upcoming_deadline": None,
             "current_predictions_saved": 0, "current_waiting_preview": 0,
             "current_new_ai_v2_refreshed": 0, "current_waiting_course_history": 0,
             "current_st_complete_races": 0, "current_st_incomplete_races": 0,
@@ -1681,12 +1688,31 @@ async def _preview_monitor_worker():
                     race_list = await provider.get_venue_races(str(venue_no), date_key)
                     scan["venues_checked"] += 1
                     preview_monitor_status["current_venues_checked"] = scan["venues_checked"]
-                    for item in race_list.get("races") or []:
+                    listed_races = race_list.get("races") or []
+                    scan["races_listed"] += len(listed_races)
+                    preview_monitor_status["current_races_listed"] = scan["races_listed"]
+                    for item in listed_races:
                         race_no = int(item.get("race_no") or 0)
-                        if race_no not in range(1, 13) or item.get("has_result"):
+                        if race_no not in range(1, 13):
+                            continue
+                        if item.get("has_result"):
+                            scan["skipped_result"] += 1
+                            preview_monitor_status["current_skipped_result"] = scan["skipped_result"]
                             continue
                         deadline = _parse_race_deadline(item.get("closed_at"), now.date())
-                        if deadline is None or deadline <= now or deadline > now + __import__("datetime").timedelta(minutes=35):
+                        if deadline is None:
+                            scan["skipped_invalid_deadline"] += 1
+                            preview_monitor_status["current_skipped_invalid_deadline"] = scan["skipped_invalid_deadline"]
+                            continue
+                        if deadline <= now:
+                            continue
+                        if (scan["next_upcoming_deadline"] is None
+                                or deadline.isoformat() < scan["next_upcoming_deadline"]):
+                            scan["next_upcoming_deadline"] = deadline.isoformat(timespec="seconds")
+                            preview_monitor_status["current_next_upcoming_deadline"] = scan["next_upcoming_deadline"]
+                        if deadline > now + __import__("datetime").timedelta(minutes=35):
+                            scan["skipped_outside_window"] += 1
+                            preview_monitor_status["current_skipped_outside_window"] = scan["skipped_outside_window"]
                             continue
                         scan["races_checked"] += 1
                         preview_monitor_status["current_races_checked"] = scan["races_checked"]
@@ -1890,6 +1916,11 @@ async def _preview_monitor_worker():
                 "last_scan_completed_at": completed_at,
                 "venues_checked": scan["venues_checked"],
                 "races_checked": scan["races_checked"],
+                "races_listed": scan["races_listed"],
+                "skipped_result": scan["skipped_result"],
+                "skipped_invalid_deadline": scan["skipped_invalid_deadline"],
+                "skipped_outside_window": scan["skipped_outside_window"],
+                "next_upcoming_deadline": scan["next_upcoming_deadline"],
                 "predictions_updated": scan["predictions_updated"],
                 "waiting_preview": scan["waiting_preview"],
                 "errors": scan["errors"][-20:],
