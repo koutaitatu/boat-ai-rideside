@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         KRESTIVA AI - BOATERS統合連携
 // @namespace    https://krestiva-ai-staging.onrender.com/
-// @version      2.1.5
+// @version      2.1.6
 // @updateURL    https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/staging/krestiva-integrated-ui/app/static/userscripts/krestiva-boaters-unified.user.js
 // @downloadURL  https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/staging/krestiva-integrated-ui/app/static/userscripts/krestiva-boaters-unified.user.js
 // @description  BOATERSの3連単オッズ・連対率・AI展開・確定着順を統合送信
@@ -13,8 +13,9 @@
 
 (function () {
   'use strict';
-  if (window.__KRESTIVA_BOATERS_UNIFIED_V215__) return;
-  window.__KRESTIVA_BOATERS_UNIFIED_V215__ = true;
+  // Do not silently exit on a stale page-global flag. Re-entry is controlled by
+  // the per-feature guards below; show the diagnostic before any collector starts.
+  window.__KRESTIVA_BOATERS_UNIFIED_V216__ = true;
   // Always show a small boot marker so we can distinguish script injection from parser/collector failures.
   function showBootMarker(message, color) {
     try {
@@ -29,7 +30,7 @@
       marker.style.background = color || '#123b66';
     } catch (_) {}
   }
-  showBootMarker('KRESTIVA AI Userscript v2.1.4：起動確認中…', '#123b66');
+  showBootMarker('KRESTIVA AI Userscript v2.1.6：起動しました', '#123b66');
 
   var path = location.pathname;
   // Keep the BOATERS metrics tab in the current Safari tab.
