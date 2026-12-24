@@ -281,10 +281,18 @@ class _BoatersTableParser(HTMLParser):
         self.text_parts = []
 
     def handle_starttag(self, tag, attrs):
+        attrs = dict(attrs)
         if tag == "tr":
             self.row = []
         elif tag in ("td", "th") and self.row is not None:
             self.cell = []
+        elif tag == "img":
+            # Some mobile preview graphics expose lane/ST labels through alt text.
+            alt = str(attrs.get("alt") or attrs.get("title") or "").strip()
+            if alt:
+                self.text_parts.append(alt)
+                if self.cell is not None:
+                    self.cell.append(alt)
 
     def handle_data(self, data):
         if data:
@@ -6261,6 +6269,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 if response.status_code == 403:
                     self._boaters_entry_stats_blocked = True
                 response.raise_for_status()
+            status["http_ok"] += 1
             parser = _BoatersTableParser()
             parser.feed(response.text)
             self._boaters_entry_stats_diagnostics["parser_rows"] = len(parser.rows)
@@ -6329,6 +6338,15 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
 
     async def _load_boaters_preview(self, venue: str, race_no: int, race_date: str | None = None, racer_names=None):
         """Fallback for live preview fields when the public JSON feed is incomplete."""
+        status = getattr(self, "_boaters_preview_fetch_status", None)
+        if not isinstance(status, dict):
+            status = {
+                "attempted": 0, "http_ok": 0, "parsed": 0, "st_complete_races": 0,
+                "st_partial_races": 0, "st_missing_races": 0, "not_published": 0,
+                "blocked_403": 0, "failed": 0, "last_attempt_at": None,
+                "last_success_at": None, "last_error": None,
+            }
+            self._boaters_preview_fetch_status = status
         try:
             retry_until = float(getattr(self, "_boaters_preview_retry_until", 0.0) or 0.0)
             if monotonic() < retry_until:
@@ -6357,15 +6375,21 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 }
             date_label = f"{selected_date[:4]}-{selected_date[4:6]}-{selected_date[6:]}"
             url = f"https://boaters-boatrace.com/race/{slug}/{date_label}/{int(race_no)}R/last-minute"
+            status["attempted"] += 1
+            status["last_attempt_at"] = datetime.now(ZoneInfo("Asia/Tokyo")).isoformat(timespec="seconds")
             async with httpx.AsyncClient(timeout=min(self.timeout, 10.0), follow_redirects=True,
                                           headers={"User-Agent": "Mozilla/5.0 KRESTIVA-AI"}) as client:
                 response = await client.get(url)
                 if response.status_code == 404:
+                    status["not_published"] += 1
+                    status["last_error"] = "HTTP 404: preview not published"
                     return {}
                 if response.status_code == 403:
                     # Temporary per-process cooldown, not a permanent circuit breaker.
                     # BOATERS can become available again later in the same meeting.
                     self._boaters_preview_retry_until = monotonic() + 600.0
+                    status["blocked_403"] += 1
+                    status["last_error"] = "HTTP 403: 10-minute cooldown"
                     logger.warning(
                         "BOATERS_PREVIEW_HTTP_403_COOLDOWN venue=%s race=%s retry_seconds=600",
                         venue, race_no,
@@ -6376,12 +6400,25 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             parsed = parser.preview_fields(racer_names=racer_names)
             st_count = sum(1 for item in parsed.values() if item.get("start_timing") is not None)
             exhibition_count = sum(1 for item in parsed.values() if item.get("exhibition_time") is not None)
+            status["parsed"] += 1
+            if st_count == 6:
+                status["st_complete_races"] += 1
+                status["last_success_at"] = datetime.now(ZoneInfo("Asia/Tokyo")).isoformat(timespec="seconds")
+                status["last_error"] = None
+            elif st_count:
+                status["st_partial_races"] += 1
+                status["last_error"] = f"ST partial: {st_count}/6"
+            else:
+                status["st_missing_races"] += 1
+                status["last_error"] = "ST values not found in parsed preview"
             logger.info(
                 "BOATERS_PREVIEW_PARSED date=%s venue=%s race=%s st_boats=%s exhibition_boats=%s",
                 selected_date, venue, race_no, st_count, exhibition_count,
             )
             return parsed
         except (httpx.HTTPError, ValueError, TypeError) as exc:
+            status["failed"] += 1
+            status["last_error"] = f"{type(exc).__name__}: {str(exc)[:140]}"
             logger.warning("BOATERS_PREVIEW_UNAVAILABLE venue=%s race=%s error=%s",
                            venue, race_no, type(exc).__name__)
             return {}
