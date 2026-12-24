@@ -2816,7 +2816,8 @@ if(!window.__krestivaBoatersReturnHooks){
   if(restoreBusy||Date.now()-lastRestoreAt<1200)return;
   let state=null;
   try{state=JSON.parse(localStorage.getItem('krestivaBoatersReturnState')||'null');}catch(_){}
-  if(!state||state.tab!=='odds'||!state.openedAt||Date.now()-Number(state.openedAt)>30*60*1000)return;
+  const openedAt=Number(state?.openedAt||state?.savedAt||0);
+  if(!state||state.tab!=='odds'||!openedAt||Date.now()-openedAt>30*60*1000)return;
   restoreBusy=true;lastRestoreAt=Date.now();
   try{
    const dateNode=document.getElementById('raceDate'),venueNode=document.getElementById('venue'),raceNode=document.getElementById('race');
