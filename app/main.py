@@ -7953,6 +7953,14 @@ async def get_model_race_predictions(race_date: str, venue: str, race_no: int):
 def ai_duel_performance():
     return provider.get_ai_duel_performance()
 
+@app.get("/api/verification/four-model-duel")
+def four_model_duel_performance():
+    """Isolated four-model comparison; avoids unrelated legacy odds/date parsing."""
+    reader = getattr(provider, "_get_four_model_duel_extension", None)
+    if not callable(reader):
+        return {"error": "four_model_comparison_unavailable"}
+    return reader()
+
 @app.get("/api/verification/simulation-5000")
 def simulation_5000_performance():
     """Compatibility route: the 5,000-yen simulation is part of the AI duel report."""
