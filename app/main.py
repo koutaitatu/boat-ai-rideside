@@ -1605,9 +1605,45 @@ preview_monitor_status = {
     "waiting_preview": 0, "errors": [],
     "total_scans": 0, "total_venues_checked": 0, "total_races_checked": 0,
     "total_predictions_saved": 0, "total_waiting_preview": 0,
+    "total_new_ai_v2_refreshed": 0, "total_waiting_course_history": 0,
     "current_venues_checked": 0, "current_races_checked": 0,
     "current_predictions_saved": 0, "current_waiting_preview": 0,
+    "current_new_ai_v2_refreshed": 0, "current_waiting_course_history": 0,
 }
+
+
+def _saved_new_ai_v2_has_complete_st(race_date, venue_no, race_no):
+    """Return true only when the persisted independent v2 ranking contains six raw ST values."""
+    if not getattr(provider, "_db_available", False):
+        return False
+    try:
+        with provider._db_connect() as db:
+            row = db.execute(
+                """SELECT ranking_json FROM model_race_predictions
+                   WHERE race_date=? AND venue_code=? AND race_no=? AND model_key='new_ai_v2'""",
+                (str(race_date), str(int(venue_no)), int(race_no)),
+            ).fetchone()
+        if not row:
+            return False
+        ranking = json.loads(row[0] or "[]")
+        if not isinstance(ranking, list) or len(ranking) != 6:
+            return False
+        for item in ranking:
+            if not isinstance(item, dict) or item.get("new_ai_version") != "independent_v2":
+                return False
+            st = (item.get("score_breakdown") or {}).get("start_timing") or {}
+            raw = st.get("raw")
+            if raw is None or not st.get("available"):
+                return False
+            if not math.isfinite(float(raw)):
+                return False
+        return True
+    except Exception as exc:
+        logger.warning(
+            "NEW_AI_V2_ST_COMPLETENESS_CHECK_FAILED date=%s venue=%s race=%s error=%s",
+            race_date, venue_no, race_no, type(exc).__name__,
+        )
+        return False
 
 
 async def _preview_monitor_worker():
@@ -1618,13 +1654,16 @@ async def _preview_monitor_worker():
         date_key = now.strftime("%Y%m%d")
         scan = {
             "venues_checked": 0, "races_checked": 0,
-            "predictions_updated": 0, "waiting_preview": 0, "errors": [],
+            "predictions_updated": 0, "waiting_preview": 0,
+            "new_ai_v2_refreshed": 0, "waiting_course_history": 0,
+            "errors": [],
         }
         preview_monitor_status.update({
             "running": True, "scan_in_progress": True,
             "scan_started_at": now.isoformat(timespec="seconds"),
             "current_venues_checked": 0, "current_races_checked": 0,
             "current_predictions_saved": 0, "current_waiting_preview": 0,
+            "current_new_ai_v2_refreshed": 0, "current_waiting_course_history": 0,
             "current_errors": [],
         })
         try:
@@ -1667,7 +1706,13 @@ async def _preview_monitor_worker():
                                 for b in sorted(boats, key=lambda x: int(x.boat)))
                             key = (date_key, venue_no, race_no)
                             if _preview_monitor_signatures.get(key) == signature:
-                                continue
+                                # A unified prediction may already have been refreshed while the
+                                # independent new-AI row still contains a pre-ST snapshot.
+                                has_complete_saved_st = await asyncio.to_thread(
+                                    _saved_new_ai_v2_has_complete_st, date_key, venue_no, race_no
+                                )
+                                if has_complete_saved_st:
+                                    continue
                             base_ranking = rank_boats(boats)
                             _, escape_event = await asyncio.to_thread(_boaters_escape_snapshot_for_race, race)
                             ranking, _ = _apply_boaters_escape_adjustment(base_ranking, escape_event)
@@ -1709,6 +1754,42 @@ async def _preview_monitor_worker():
                                 provider.save_scenario_predictions, race, scenarios, ranking,
                                 prediction_source="auto", race_date=date_key,
                             )
+
+                            # Refresh/create the independent new-AI row only after all six
+                            # published ST values and official course-history evidence exist.
+                            await _ensure_official_course_history(race)
+                            if _course_history_evidence_complete(race):
+                                independent_ranking = rank_new_ai_boats(
+                                    boats, (escape_event and []) or []
+                                )
+                                _attach_course_history_provenance(race, independent_ranking)
+                                if len(independent_ranking) == 6:
+                                    independent_heads = [
+                                        int(row["boat"]) for row in independent_ranking[:2]
+                                    ]
+                                    new_ai_saved = await asyncio.to_thread(
+                                        provider.save_model_race_prediction,
+                                        date_key, str(venue_no), race_no, "new_ai_v2",
+                                        independent_heads, independent_ranking,
+                                        candidate_tickets(independent_heads), None,
+                                        "auto_independent_new_ai_v2_st_complete",
+                                        preserve_existing=False,
+                                    )
+                                    if not new_ai_saved:
+                                        raise RuntimeError("ST完備後のnew_ai_v2独立予想保存に失敗しました")
+                                    scan["new_ai_v2_refreshed"] += 1
+                                    preview_monitor_status["current_new_ai_v2_refreshed"] = scan["new_ai_v2_refreshed"]
+                                    logger.info(
+                                        "PREVIEW_NEW_AI_V2_ST_REFRESHED date=%s venue=%s race=%s st_boats=6",
+                                        date_key, venue_no, race_no,
+                                    )
+                            else:
+                                scan["waiting_course_history"] += 1
+                                preview_monitor_status["current_waiting_course_history"] = scan["waiting_course_history"]
+                                logger.info(
+                                    "PREVIEW_NEW_AI_V2_WAITING_COURSE_HISTORY date=%s venue=%s race=%s",
+                                    date_key, venue_no, race_no,
+                                )
                             _preview_monitor_signatures[key] = signature
                             _preview_monitor_heads[key] = heads
 
@@ -1797,6 +1878,10 @@ async def _preview_monitor_worker():
                 "total_races_checked": int(preview_monitor_status.get("total_races_checked") or 0) + scan["races_checked"],
                 "total_predictions_saved": int(preview_monitor_status.get("total_predictions_saved") or 0) + scan["predictions_updated"],
                 "total_waiting_preview": int(preview_monitor_status.get("total_waiting_preview") or 0) + scan["waiting_preview"],
+                "new_ai_v2_refreshed": scan["new_ai_v2_refreshed"],
+                "waiting_course_history": scan["waiting_course_history"],
+                "total_new_ai_v2_refreshed": int(preview_monitor_status.get("total_new_ai_v2_refreshed") or 0) + scan["new_ai_v2_refreshed"],
+                "total_waiting_course_history": int(preview_monitor_status.get("total_waiting_course_history") or 0) + scan["waiting_course_history"],
             })
         await asyncio.sleep(60)
 
