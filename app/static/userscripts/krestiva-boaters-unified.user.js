@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         KRESTIVA AI - BOATERS統合連携
 // @namespace    https://krestiva-ai-staging.onrender.com/
-// @version      2.0.1
+// @version      2.0.2
 // @updateURL    https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/staging/krestiva-integrated-ui/app/static/userscripts/krestiva-boaters-unified.user.js
 // @downloadURL  https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/staging/krestiva-integrated-ui/app/static/userscripts/krestiva-boaters-unified.user.js
 // @description  BOATERSの3連単オッズ・確定着順をKRESTIVA AIへ送信（オッズ画面専用）
@@ -157,7 +157,7 @@
         if(signature===oddsLastSignature){
           oddsStatus("KRESTIVA AI：3連単 "+count+"/120点・変動なし／保存確認済み","#166534");return;
         }
-        var payload={date:oddsDate,venue:oddsVenue,race_no:oddsRace,odds:extracted.odds,scratched_boats:extracted.scratched,source:"BOATERS Userscript統合連携",captured_at:new Date().toISOString(),odds_phase:/締切時オッズ/.test((document.body&&document.body.innerText)||"")?"closing":"live"};
+        var payload={date:oddsDate,venue:oddsVenue,race_no:oddsRace,odds:extracted.odds,scratched_boats:extracted.scratched,source:"BOATERS Safari連携",captured_at:new Date().toISOString(),odds_phase:/締切時オッズ/.test((document.body&&document.body.innerText)||"")?"closing":"live"};
         oddsStatus("KRESTIVA AI：3連単 "+count+"/120点確認・送信中…","#8a5a12");
         var controller=new AbortController(),timeout=setTimeout(function(){controller.abort();},60000),res,data;
         try{
