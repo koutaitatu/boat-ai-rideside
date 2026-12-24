@@ -2376,7 +2376,16 @@ def diagnostic():
 
 @app.get("/api/preview-monitor/status")
 def preview_monitor_health():
-    return preview_monitor_status
+    # Runtime-only counters: no race/user records are changed by this status endpoint.
+    return {
+        **preview_monitor_status,
+        "boaters_preview_fetch": getattr(provider, "_boaters_preview_fetch_status", {
+            "attempted": 0, "http_ok": 0, "parsed": 0, "st_complete_races": 0,
+            "st_partial_races": 0, "st_missing_races": 0, "not_published": 0,
+            "blocked_403": 0, "failed": 0, "last_attempt_at": None,
+            "last_success_at": None, "last_error": None,
+        }),
+    }
 
 
 @app.get("/api/preview-monitor/notification-performance")
