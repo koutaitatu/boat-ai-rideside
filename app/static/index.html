@@ -5645,6 +5645,12 @@ body.analysis-shot-focus section[data-panel=analysis] #aiDuelPerformance,body.an
     <pre id="historicalModelBackfillStatus" role="status" aria-live="polite" style="white-space:pre-wrap;overflow-wrap:anywhere;margin:10px 0 0;padding:11px;border-radius:10px;background:#071b2c;color:#dcecff;font-size:12px;line-height:1.7">未実行。12/19の対象60レースのみ処理します。各レースで4モデルが確認できない場合は停止します。</pre>
   </section>
   <div class="kr-shot-index" id="krShot06Top"><span>03-02</span> 検証メニュー｜スクショ番号</div><h2>AI予想・結果 自動検証</h2>
+  <section id="failureAnalysisLauncher" style="margin:12px 0;padding:14px;border:2px solid #55a9df;border-radius:14px;background:#102f4a;color:#fff">
+    <div style="font-size:17px;font-weight:900;line-height:1.4;color:#fff">03-08｜AI予想の敗因分析</div>
+    <p style="font-size:13px;line-height:1.6;color:#d8ebfa;margin:7px 0 10px">不的中の原因候補を8項目に分けて確認できます。今日の照合をやり直す必要はありません。</p>
+    <button type="button" id="showFailureAnalysisButton" style="width:100%;min-height:50px;border:0;border-radius:10px;background:#75c5ff;color:#08243b;font-size:15px;font-weight:900">03-08 敗因分析を表示する ↓</button>
+    <div id="failureAnalysisLauncherStatus" role="status" style="font-size:11px;line-height:1.5;color:#d8ebfa;margin-top:8px">ボタンを押すと保存済みの検証データを読み込みます。</div>
+  </section>
   <p class="muted">日付を指定すると、全国24場・最大288レース分の保存済みAI予想を対象に、公式結果アーカイブを自動取得して照合します。全期間の集計とは分けて表示します。予想が事前保存されていないレースは的中率の対象外です。</p>
   <div style="display:grid;grid-template-columns:1fr;gap:8px;margin:10px 0">
     <button type="button" id="auditTodayButton" style="position:relative;z-index:20;pointer-events:auto;touch-action:manipulation;min-height:48px;background:#245bd2;color:#fff;font-weight:800">今日の全レースを照合</button>
@@ -5853,7 +5859,7 @@ function toggleCourseShadowScreenshotMode(){
  };
 })();
 </script>
-<script src="/static/app-core.js?v=20261224-failure-0308-v2"></script><script>
+<script src="/static/app-core.js?v=20261224-failure-0308-v3"></script><script>
 (function(){
  let completedKey='';
  let activeKey='';
