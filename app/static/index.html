@@ -8672,7 +8672,7 @@ async function selectAiNightlyModel(model){
    const laneChip=n=>{const v=Number(n);return v>=1&&v<=6?'<span style="display:inline-flex;align-items:center;justify-content:center;min-width:42px;height:42px;padding:0 6px;border-radius:10px;box-sizing:border-box;font-size:18px;font-weight:1000;'+laneStyle[v]+'">'+v+'<small style="font-size:10px;margin-left:2px">号艇</small></span>':''};
    const dateValue=document.getElementById('aiAuditDate')?.value||'',endDate=/^\d{4}-\d{2}-\d{2}$/.test(dateValue)?dateValue:new Date().toLocaleDateString('sv-SE');
    window.currentSameRacePeriod=period;
-   let raceUrl='/api/verification/model-comparison/races?limit=300000';
+   let raceUrl='/api/verification/model-comparison/races?limit=5000';
    if(period==='day')raceUrl+='&date='+endDate.replaceAll('-','');
    else if(period==='7d'||period==='30d'){const d=new Date(endDate+'T12:00:00');d.setDate(d.getDate()-(period==='7d'?6:29));const from=d.getFullYear()+String(d.getMonth()+1).padStart(2,'0')+String(d.getDate()).padStart(2,'0');raceUrl+='&date_from='+from+'&date_to='+endDate.replaceAll('-','');}
    try{
@@ -9181,7 +9181,7 @@ window.auditOfficialKFiles = async function(){
     try{
       const [auditRes,modelRes,nightRes]=await Promise.all([
         fetch('/api/history/audit?limit=288&race_date='+encodeURIComponent(date),{cache:'no-store'}),
-        fetch('/api/verification/model-comparison?limit=300000&date='+date.replaceAll('-',''),{cache:'no-store'}),
+        fetch('/api/verification/model-comparison?limit=10000&date='+date.replaceAll('-',''),{cache:'no-store'}),
         fetch('/api/verification/nightly-status',{cache:'no-store'})
       ]);
       const audit=await auditRes.json(),models=await modelRes.json(),night=await nightRes.json();
