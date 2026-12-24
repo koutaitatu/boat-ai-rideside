@@ -8261,13 +8261,27 @@ ensureKrestivaPushPanel();
  window.loadAllTimePredictionPerformance=loadAllTimePredictionPerformance;
  window.loadCourseShadowComparison=window.loadCourseShadowComparison||loadCourseShadowComparison;
  window.__krestivaShowFailureAnalysis=async()=>{
-  const status=document.getElementById('failureAnalysisLauncherStatus');
-  if(status)status.textContent='保存済み検証データを読み込み中…';
-  await _loadPredictionAuditSnapshot();
-  const card=document.getElementById('auditFailureAnalysis');
-  if(card){card.scrollIntoView({behavior:'smooth',block:'start'});if(status)status.textContent='分析を表示しました。8項目の件数を確認してください。';}
-  else if(status)status.textContent='分析データがありません。先に03-02の照合結果を確認してください。';
- };
+  const buttons=[...document.querySelectorAll('#auditQuickNav button')];
+  const trigger=buttons.find(b=>b.textContent.includes('敗因分析'));
+  const setLabel=value=>{if(trigger)trigger.textContent=value;};
+  try{
+   setLabel('03-08 分析データを取得中…');
+   const target=document.getElementById('predictionAuditStatus');
+   if(target)target.textContent='03-08 敗因分析を読み込んでいます…';
+   await _loadPredictionAuditSnapshot();
+   const card=document.getElementById('auditFailureAnalysis');
+   if(card){
+    setLabel('03-08 🔎 敗因分析を表示中');
+    card.scrollIntoView({behavior:'smooth',block:'start'});
+   }else{
+    setLabel('03-08 分析データなし｜03-02照合を確認');
+   }
+  }catch(error){
+   setLabel('03-08 読込失敗｜もう一度押す');
+   const target=document.getElementById('predictionAuditStatus');
+   if(target)target.textContent='敗因分析の読み込みエラー：'+(error?.message||String(error));
+  }
+ };;
  const bind=()=>{
   const items=[
    ['historicalBacktestRunButton',()=>window.rebuildHistoricalBacktest(),'historicalBacktestStatus','参考再計算'],
