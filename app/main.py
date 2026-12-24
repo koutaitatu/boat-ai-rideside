@@ -7204,6 +7204,194 @@ def model_race_comparison(date: str | None = Query(default=None, pattern=r"^\d{8
     )
 
 
+
+
+@app.get("/api/verification/new-ai-weight-simulation")
+def new_ai_weight_simulation(
+    date_from: str | None = Query(default=None, pattern=r"^\\d{8}$"),
+    date_to: str | None = Query(default=None, pattern=r"^\\d{8}$"),
+    st_weight_percent: float = Query(default=14.45, ge=0, le=50),
+):
+    """Read-only shadow simulation: reweight saved independent new_ai_v2 percentiles."""
+    if date_from and date_to and date_from > date_to:
+        raise HTTPException(status_code=422, detail="開始日は終了日以前にしてください。")
+    if not getattr(provider, "_db_available", False):
+        raise HTTPException(status_code=503, detail="履歴DBに接続できません。")
+    clauses = ["p.model_key='new_ai_v2'"]
+    params = []
+    if date_from:
+        clauses.append("p.race_date>=?")
+        params.append(date_from)
+    if date_to:
+        clauses.append("p.race_date<=?")
+        params.append(date_to)
+    where = " AND ".join(clauses)
+    try:
+        with provider._db_connect() as db:
+            saved_rows = db.execute(
+                "SELECT ranking_json FROM model_race_predictions p WHERE " + where,
+                tuple(params),
+            ).fetchall()
+            evaluated_rows = db.execute(
+                """SELECT p.race_date,p.venue_code,p.race_no,p.heads_json,p.ranking_json,r.result_json
+                   FROM model_race_predictions p
+                   JOIN race_results r ON r.race_date=p.race_date
+                     AND r.venue_code=p.venue_code AND r.race_no=p.race_no
+                   WHERE """ + where + " ORDER BY p.race_date,p.venue_code,p.race_no",
+                tuple(params),
+            ).fetchall()
+    except Exception as exc:
+        logger.exception("NEW_AI_WEIGHT_SIMULATION_READ_FAILED")
+        raise HTTPException(status_code=503, detail="配点検証データを読み込めませんでした。") from exc
+
+    def parse_order(raw):
+        try:
+            result = json.loads(raw or "{}")
+            order = result.get("finish_order") or result.get("actual_order") or result.get("order") or []
+            if not order and isinstance(result.get("racers"), dict):
+                ranked = []
+                for boat_key, racer in result["racers"].items():
+                    if isinstance(racer, dict):
+                        ranked.append((int(racer.get("place_number") or 99), int(boat_key)))
+                order = [boat for _, boat in sorted(ranked)]
+            if order and isinstance(order[0], list):
+                order = [item[0] for item in order]
+            values = [int(item) for item in order if str(item).isdigit()]
+            return values if len(values) == 6 and set(values) == set(range(1, 7)) else None
+        except (TypeError, ValueError, AttributeError, json.JSONDecodeError):
+            return None
+
+    st_boats = 0
+    total_boats = 0
+    complete_races = 0
+    partial_races = 0
+    foul_boats = 0
+    valid_saved_races = 0
+    for (ranking_raw,) in saved_rows:
+        try:
+            ranking = json.loads(ranking_raw or "[]")
+        except (TypeError, ValueError, json.JSONDecodeError):
+            continue
+        if not isinstance(ranking, list) or len(ranking) != 6:
+            continue
+        if not all(isinstance(item, dict) and item.get("new_ai_version") == "independent_v2" for item in ranking):
+            continue
+        valid_saved_races += 1
+        race_st = 0
+        for item in ranking:
+            breakdown = item.get("score_breakdown") or {}
+            st = breakdown.get("start_timing") or {}
+            total_boats += 1
+            if st.get("available") and st.get("raw") is not None:
+                st_boats += 1
+                race_st += 1
+                if st.get("foul"):
+                    foul_boats += 1
+        if race_st == 6:
+            complete_races += 1
+        elif race_st:
+            partial_races += 1
+
+    baseline = {"evaluated": 0, "head_hits": 0, "candidate_hits": 0}
+    simulated = {"evaluated": 0, "head_hits": 0, "candidate_hits": 0}
+    current_st_weights = []
+    for row in evaluated_rows:
+        _, _, _, heads_raw, ranking_raw, result_raw = row
+        try:
+            ranking = json.loads(ranking_raw or "[]")
+            heads = json.loads(heads_raw or "[]")
+        except (TypeError, ValueError, json.JSONDecodeError):
+            continue
+        actual = parse_order(result_raw)
+        if not actual or not isinstance(ranking, list) or len(ranking) != 6:
+            continue
+        if not all(isinstance(item, dict) and item.get("new_ai_version") == "independent_v2" for item in ranking):
+            continue
+        winner = actual[0]
+        baseline_order = [int(item.get("boat")) for item in sorted(
+            ranking, key=lambda item: (-float(item.get("score") or 0), int(item.get("boat") or 0))
+        )]
+        current_st = []
+        other_weight = []
+        valid_breakdown = True
+        for item in ranking:
+            breakdown = item.get("score_breakdown") or {}
+            st_part = breakdown.get("start_timing") or {}
+            if "percentile" not in st_part or "weight" not in st_part:
+                valid_breakdown = False
+                break
+            current_st.append(float(st_part.get("weight") or 0))
+            other_weight.append(sum(
+                float(part.get("weight") or 0)
+                for name, part in breakdown.items()
+                if name != "start_timing" and isinstance(part, dict)
+                and part.get("percentile") is not None and part.get("weight") is not None
+            ))
+        if not valid_breakdown:
+            continue
+        base_st = sum(current_st) / len(current_st)
+        base_other = sum(other_weight) / len(other_weight)
+        if base_st <= 0 or base_other <= 0:
+            continue
+        target_st = float(st_weight_percent) / 100.0
+        scale_other = (1.0 - target_st) / base_other
+        candidate_scores = []
+        for item in ranking:
+            breakdown = item.get("score_breakdown") or {}
+            score = 0.0
+            for name, part in breakdown.items():
+                if not isinstance(part, dict) or part.get("percentile") is None:
+                    continue
+                pct = float(part["percentile"])
+                weight = float(part.get("weight") or 0)
+                new_weight = target_st if name == "start_timing" else weight * scale_other
+                score += pct * new_weight
+            candidate_scores.append((int(item["boat"]), score))
+        candidate_order = [boat for boat, _ in sorted(candidate_scores, key=lambda pair: (-pair[1], pair[0]))]
+        try:
+            saved_heads = [int(value) for value in heads if str(value).isdigit()]
+        except (TypeError, ValueError):
+            saved_heads = []
+        if not saved_heads:
+            saved_heads = baseline_order[:2]
+        baseline["evaluated"] += 1
+        baseline["head_hits"] += int(baseline_order[0] == winner)
+        baseline["candidate_hits"] += int(winner in baseline_order[:2])
+        simulated["evaluated"] += 1
+        simulated["head_hits"] += int(candidate_order[0] == winner)
+        simulated["candidate_hits"] += int(winner in candidate_order[:2])
+        current_st_weights.append(base_st)
+
+    def rates(stat):
+        count = stat["evaluated"]
+        return {
+            **stat,
+            "head_hit_rate": round(stat["head_hits"] / count * 100, 2) if count else None,
+            "head_candidate_hit_rate": round(stat["candidate_hits"] / count * 100, 2) if count else None,
+        }
+
+    current_st_weight = round(sum(current_st_weights) / len(current_st_weights) * 100, 2) if current_st_weights else 14.45
+    return {
+        "available": True,
+        "date_from": date_from,
+        "date_to": date_to,
+        "st_weight_percent": round(float(st_weight_percent), 2),
+        "current_st_weight_percent": current_st_weight,
+        "saved_races": valid_saved_races,
+        "st_coverage": {
+            "boats_with_st": st_boats,
+            "boat_records": total_boats,
+            "boat_coverage_percent": round(st_boats / total_boats * 100, 2) if total_boats else None,
+            "complete_six_boat_races": complete_races,
+            "partial_st_races": partial_races,
+            "foul_st_boats": foul_boats,
+        },
+        "baseline": rates(baseline),
+        "simulated": rates(simulated),
+        "note": "読み取り専用。保存済みnew_ai_v2の艇別パーセンタイルを再加重した影響試算です。実AIの配点・予想・DBは変更しません。ST取得率の分母は保存済み独立予想の6艇データであり、取得試行全体に対する保存成功率ではありません。",
+    }
+
+
 @app.get("/api/verification/model-comparison/races")
 def list_four_model_saved_races(date: str | None = Query(default=None, pattern=r"^\d{8}$"),
                                 date_from: str | None = Query(default=None, pattern=r"^\d{8}$"),
