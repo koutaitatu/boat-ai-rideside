@@ -1714,7 +1714,7 @@ async def _preview_monitor_worker():
                                 if has_complete_saved_st:
                                     continue
                             base_ranking = rank_boats(boats)
-                            _, escape_event = await asyncio.to_thread(_boaters_escape_snapshot_for_race, race)
+                            boaters_snapshot, escape_event = await asyncio.to_thread(_boaters_escape_snapshot_for_race, race)
                             ranking, _ = _apply_boaters_escape_adjustment(base_ranking, escape_event)
                             has_signal = bool(ranking) and ranking[0]["score"] != ranking[-1]["score"]
                             scenarios = estimate_race_scenarios(boats, ranking) if has_signal else None
@@ -1760,7 +1760,7 @@ async def _preview_monitor_worker():
                             await _ensure_official_course_history(race)
                             if _course_history_evidence_complete(race):
                                 independent_ranking = rank_new_ai_boats(
-                                    boats, (escape_event and []) or []
+                                    boats, (boaters_snapshot or {}).get("events") or []
                                 )
                                 _attach_course_history_provenance(race, independent_ranking)
                                 if len(independent_ranking) == 6:
