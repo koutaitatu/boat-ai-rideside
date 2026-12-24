@@ -12374,5 +12374,130 @@ body.kr-mode-beginner .kr-ai-reference-fold{display:none!important}
 }
 </style>
 
+<style id="krestiva-funds-layout-v1">
+/* 06 資金配分: presentation-only polish; preserve every control, ID and handler. */
+html body .wrap [data-panel="funds"]{
+ box-sizing:border-box!important;
+ padding:14px!important;
+ border:1px solid #315777!important;
+ border-radius:16px!important;
+ background:linear-gradient(160deg,#0b2035,#07182b)!important;
+ color:#edf6ff!important;
+}
+html body .wrap [data-panel="funds"]>h2{
+ margin:0 0 5px!important;color:#f4f8ff!important;
+ font-size:21px!important;line-height:1.3!important;
+}
+html body .wrap [data-panel="funds"]>h3{
+ margin:17px 0 8px!important;padding:10px 11px!important;
+ border-left:3px solid #29b6d5!important;border-bottom:1px solid #294b68!important;
+ border-radius:7px!important;background:#102b44!important;
+ color:#eaf5ff!important;font-size:15px!important;line-height:1.4!important;
+}
+html body .wrap [data-panel="funds"]>p.muted{
+ color:#b8cde0!important;font-size:12px!important;line-height:1.6!important;
+}
+html body .wrap [data-panel="funds"] label{
+ display:block!important;margin:10px 0!important;
+ color:#dcecff!important;font-size:12px!important;font-weight:800!important;
+ line-height:1.45!important;
+}
+html body .wrap [data-panel="funds"] input:not([type="checkbox"]),
+html body .wrap [data-panel="funds"] select{
+ box-sizing:border-box!important;width:100%!important;min-height:43px!important;
+ margin-top:5px!important;padding:10px 11px!important;
+ border:1px solid #547b9b!important;border-radius:10px!important;
+ background:#f3f8ff!important;color:#142b43!important;
+ font-size:15px!important;font-weight:750!important;
+}
+html body .wrap [data-panel="funds"] button{
+ min-height:43px!important;border-radius:10px!important;
+ font-size:13px!important;font-weight:850!important;line-height:1.35!important;
+}
+html body .wrap [data-panel="funds"] .fund-action-buttons{
+ display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;
+ gap:7px!important;margin:9px 0!important;
+}
+html body .wrap [data-panel="funds"] .fund-action-buttons button{
+ width:100%!important;min-width:0!important;padding:9px 7px!important;
+ white-space:normal!important;overflow-wrap:anywhere!important;
+ background:#173a58!important;color:#eaf5ff!important;
+ border:1px solid #426b8b!important;
+}
+html body .wrap [data-panel="funds"] #fundServerPersistenceStatus,
+html body .wrap [data-panel="funds"] #fundStakeSignal,
+html body .wrap [data-panel="funds"] #fundSelectedAiStatus{
+ box-sizing:border-box!important;border-radius:11px!important;
+ line-height:1.6!important;overflow-wrap:anywhere!important;
+}
+html body .wrap [data-panel="funds"] #fundRaceInfoPanel{
+ background:linear-gradient(135deg,#123b5b,#102b45)!important;
+ border:1px solid #397a9d!important;color:#edf7ff!important;
+}
+html body .wrap [data-panel="funds"] #fundRaceDeadline{color:#ffda91!important}
+html body .wrap [data-panel="funds"] #fundSortBar{
+ flex-wrap:wrap!important;gap:7px!important;
+ background:#102b44!important;border-color:#426987!important;
+}
+html body .wrap [data-panel="funds"] #fundSortBar label{color:#eaf5ff!important}
+html body .wrap [data-panel="funds"] #fundOddsTimePanel{
+ background:#102b44!important;border:1px solid #355b78!important;
+ color:#dcecff!important;font-size:12px!important;line-height:1.65!important;
+ overflow-wrap:anywhere!important;
+}
+html body .wrap [data-panel="funds"] #fundOddsTimePanel #fundCombinedOdds{
+ color:#9fe1ff!important;border-color:#355b78!important;
+}
+html body .wrap [data-panel="funds"] #fundOddsChangePanel,
+html body .wrap [data-panel="funds"] #fundOddsSourceComparePanel,
+html body .wrap [data-panel="funds"] #fundOddsAccuracyResult{
+ background:#10263d!important;border-color:#355b78!important;
+ color:#c8dced!important;font-size:12px!important;line-height:1.6!important;
+ overflow-wrap:anywhere!important;
+}
+html body .wrap [data-panel="funds"] #fundStakeTotal{
+ color:#8fe1ff!important;font-size:19px!important;font-weight:950!important;
+}
+html body .wrap [data-panel="funds"] #fundReturnSummary{
+ background:#102b44!important;border:1px solid #47708d!important;
+ color:#eaf5ff!important;border-radius:13px!important;
+}
+html body .wrap [data-panel="funds"] #fundReturnSummary small{color:#b8cde0!important}
+html body .wrap [data-panel="funds"] #fundReturnStatus{color:#ffdc9a!important}
+html body .wrap [data-panel="funds"] hr{
+ border:0!important;border-top:1px solid #315777!important;margin:18px 0!important;
+}
+html body .wrap [data-panel="funds"] #allocationSettlementSummary,
+html body .wrap [data-panel="funds"] #virtual5000Summary,
+html body .wrap [data-panel="funds"] #fundDailySummary{
+ padding:11px!important;border:1px solid #355b78!important;
+ border-radius:11px!important;background:#10263d!important;
+ color:#e4f0fc!important;line-height:1.6!important;
+}
+html body .wrap [data-panel="funds"] .allocation-subhead{
+ color:#f0d493!important;font-size:14px!important;
+}
+@media(max-width:600px){
+ html body .wrap [data-panel="funds"]{padding:11px!important}
+ html body .wrap [data-panel="funds"]>h2{font-size:19px!important}
+ html body .wrap [data-panel="funds"] .fund-action-buttons button{min-height:48px!important}
+ html body .wrap [data-panel="funds"] #fundApplySelectedAiButton{
+  min-height:48px!important;padding:10px!important;font-size:14px!important;
+ }
+ html body .wrap [data-panel="funds"] #fundRows .fund-row{
+  grid-template-columns:minmax(0,1fr) minmax(0,.85fr) minmax(0,.85fr) minmax(0,1fr) 28px!important;
+  gap:5px!important;padding:8px 5px!important;
+  background:#102b44!important;border:1px solid #355b78!important;
+ }
+ html body .wrap [data-panel="funds"] #fundRows .fund-row label{
+  font-size:10px!important;overflow-wrap:anywhere!important;
+ }
+ html body .wrap [data-panel="funds"] #fundRows .fund-row input{
+  min-height:39px!important;padding:7px 3px!important;font-size:13px!important;
+ }
+ html body .wrap [data-panel="funds"] #fundReturnSummary{padding:11px!important;font-size:12px!important}
+}
+</style>
+
 </body>
 </html>
