@@ -42,38 +42,54 @@ window.loadScenarioPrediction=async function(force=false){
  const id=++requestNo,venue=$("venue")?.value||"14",race=$("race")?.value||"1";
  const raw=typeof selectedRaceDate==="function"?selectedRaceDate():"",date=String(raw).replace(/-/g,"");
  const venueLabel=(typeof venueNames!=="undefined"&&venueNames[venue])||("場コード"+venue);
+ const refreshButton=$("scenarioRefreshButton"),statusNode=$("scenarioStatus"),boatsNode=$("scenarioBoats");
  $("scenarioRaceTitle").textContent=venueLabel+"｜"+race+"R";
  $("scenarioRaceDate").textContent=date?date.slice(0,4)+"年"+Number(date.slice(4,6))+"月"+Number(date.slice(6,8))+"日":"開催日未設定";
- $("scenarioRefreshButton").disabled=true;
- // 既にAI予想画面で読み込んだ6艇データを先に表示し、API応答を待たせない。
+ if(refreshButton)refreshButton.disabled=true;
  let cached=[];
- try{if(typeof raceData==="function")cached=raceData().boats||[]}catch(_){}
- if(cached.length===6&&cached.some(b=>b.racer||b.exhibition_time!=null||b.start_timing!=null)){
+ try{if(typeof raceData==="function")cached=raceData()?.boats||[]}catch(_){}
+ const hasCached=Array.isArray(cached)&&cached.length>0;
+ const cachedUsable=hasCached&&cached.some(b=>b.racer||b.exhibition_time!=null||b.start_timing!=null);
+ if(cachedUsable){
   renderBoats(cached,{},typeof boatersEntryRates!=="undefined"?boatersEntryRates:{});
-  $("scenarioStatus").textContent="保存済みの出走データを先に表示しました。最新情報を確認中…";
+  statusNode.textContent="保存済み出走表を先に表示しました。最新情報を確認中…";
  }else{
-  $("scenarioStatus").textContent="最新情報を確認中…（最大15秒）";
-  $("scenarioBoats").innerHTML='<div class="scenario-empty">出走表を取得しています。</div>';
+  boatsNode.innerHTML='<div class="scenario-empty">出走表を確認しています…</div>';
+  statusNode.textContent="最新の出走表を確認中…（最大15秒）";
  }
- $("scenarioEvents").innerHTML='<div class="scenario-empty">BOATERS展開データを確認しています。</div>';
+ $("scenarioEvents").innerHTML='<div class="scenario-empty">BOATERS展開データを確認しています…</div>';
  const liveUrl="/api/live/"+encodeURIComponent(venue)+"/"+encodeURIComponent(race)+"?date="+encodeURIComponent(date)+"&refresh="+(force?"true":"false");
  const aiUrl="/api/boaters-ai/"+encodeURIComponent(venue)+"/"+encodeURIComponent(race)+"?race_date="+encodeURIComponent(date);
- const [liveResult,aiResult]=await Promise.allSettled([fetchJson(liveUrl,15000),fetchJson(aiUrl,8000)]);
- if(id!==requestNo)return;
- let liveOk=false,ai=null;
- if(liveResult.status==="fulfilled"){
-  const live=liveResult.value,boats=live.race?.boats||[];
-  if(boats.length){renderBoats(boats,live.preview?.racers||{},live.boaters_entry_stats?.data||{});liveOk=true}
- }else if(!cached.length){
-  $("scenarioBoats").innerHTML='<div class="scenario-empty">最新データを取得できませんでした。更新ボタンから再試行してください。</div>';
+ try{
+  const [liveResult,aiResult]=await Promise.allSettled([fetchJson(liveUrl,15000),fetchJson(aiUrl,8000)]);
+  if(id!==requestNo)return;
+  let liveOk=false,displayedCount=0;
+  if(liveResult.status==="fulfilled"){
+   const live=liveResult.value,boats=live?.race?.boats||[];
+   if(boats.length){renderBoats(boats,live.preview?.racers||{},live.boaters_entry_stats?.data||{});liveOk=true;displayedCount=boats.length;}
+   else if(cachedUsable){renderBoats(cached,{},typeof boatersEntryRates!=="undefined"?boatersEntryRates:{});displayedCount=cached.length;}
+   else{boatsNode.innerHTML='<div class="scenario-empty">出走表データが見つかりません。対象レース・日付を確認して再取得してください。</div>';}
+  }else if(cachedUsable){
+   renderBoats(cached,{},typeof boatersEntryRates!=="undefined"?boatersEntryRates:{});displayedCount=cached.length;
+  }else{
+   const detail=String(liveResult.reason?.message||"取得元に接続できませんでした。");
+   boatsNode.innerHTML='<div class="scenario-empty">出走表を取得できませんでした。'+esc(detail)+'<br>取得元の復旧後、更新ボタンで再試行してください。</div>';
+  }
+  let ai=null;
+  if(aiResult.status==="fulfilled"&&aiResult.value?.available)ai=aiResult.value;
+  renderAi(ai,aiResult.status==="rejected"?"BOATERS AIデータを取得できませんでした。時間をおいて再試行してください。":"BOATERS AI展開データは未受信です。");
+  const same=venue===$("venue")?.value&&race===$("race")?.value&&date===String(typeof selectedRaceDate==="function"?selectedRaceDate():"").replace(/-/g,"");
+  if(!same)return;
+  const liveError=liveResult.status==="rejected"?String(liveResult.reason?.message||"取得エラー"):"";
+  const count=liveOk?displayedCount:(cachedUsable?displayedCount:0);
+  statusNode.textContent="確認終了｜出走表 "+count+"/6艇｜"+(liveOk?"最新情報":"保存済みデータ／取得元エラー")+"｜BOATERS展開データ "+(ai?"受信済み":"未受信")+(liveError?"｜理由："+liveError:"");
+ }catch(error){
+  if(id!==requestNo)return;
+  boatsNode.innerHTML='<div class="scenario-empty">取得処理を終了しました。'+esc(error?.message||String(error))+'<br>更新ボタンから再試行できます。</div>';
+  statusNode.textContent="取得エラー｜処理を終了しました。画面が取得中のまま残らないようにしました。";
+ }finally{
+  if(id===requestNo&&refreshButton)refreshButton.disabled=false;
  }
- if(aiResult.status==="fulfilled"&&aiResult.value.available)ai=aiResult.value;
- renderAi(ai,aiResult.status==="rejected"?"BOATERS AIデータの取得がタイムアウトしました。": "BOATERS AI展開データは未受信です。");
- const same=venue===$("venue")?.value&&race===$("race")?.value&&date===String(typeof selectedRaceDate==="function"?selectedRaceDate():"").replace(/-/g,"");
- if(!same)return;
- const boatCount=liveOk?6:cached.length;
- $("scenarioStatus").textContent="確認完了｜出走表 "+boatCount+"/6艇｜BOATERS展開データ "+(ai?"受信済み":"未受信")+(liveOk?"｜最新情報":"｜保存済みデータを表示") ;
- $("scenarioRefreshButton").disabled=false;
 };
 window.runScenarioSimulator=async function(){
  const boats=latestScenarioBoats;
@@ -103,7 +119,7 @@ window.runScenarioSimulator=async function(){
   }).join("");
   const applied=(data.applied_fields||[]).join("・")||"なし";
   const skipped=(data.skipped_fields||[]).map(esc).join("<br>");
-  results.innerHTML='<div style="border:1px solid #b8cbe0;border-radius:11px;overflow:hidden"><div style="padding:10px;background:#eaf2fb;color:#173b64;font-weight:850">新AI v2 順位変化｜対象 '+target+'号艇</div>'+rows+'</div><p style="font-size:12px;line-height:1.65;color:#42566e;margin:8px 0">適用項目：'+esc(applied)+(skipped?'<br>未適用：'+skipped:"")+'</p><p style="font-size:12px;line-height:1.65;color:#42566e;margin:6px 0">'+esc(data.note)+'</p>';
+  results.innerHTML='<div style="border:1px solid #b8cbe0;border-radius:11px;overflow:hidden"><div style="padding:10px;background:#eaf2fb;color:#173b64;font-weight:850">08-03-5｜新AI v2 順位変化｜対象 '+target+'号艇</div>'+rows+'</div><p style="font-size:12px;line-height:1.65;color:#42566e;margin:8px 0">適用項目：'+esc(applied)+(skipped?'<br>未適用：'+skipped:"")+'</p><p style="font-size:12px;line-height:1.65;color:#42566e;margin:6px 0">'+esc(data.note)+'</p>';
   status.textContent="シミュレーション完了。仮定値のみで計算し、保存済み予想は変更していません。";
  }catch(error){
   status.textContent="シミュレーションに失敗しました："+(error?.message||String(error));
