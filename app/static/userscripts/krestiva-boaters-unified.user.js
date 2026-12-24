@@ -97,13 +97,13 @@
   // BOATERS may keep the canonical race URL while switching tabs client-side.
   // Start odds capture on either the /odds route OR the visibly selected オッズ tab.
   var oddsTabSelected = Array.from(document.querySelectorAll('a,button,[role="tab"],[role="button"]')).some(function(el){
-    var label=String(el.innerText||el.textContent||'').replace(/\\s+/g,'').trim();
+    var label=String(el.innerText||el.textContent||'').replace(/\s+/g,'').trim();
     if(label!=='オッズ')return false;
     var state=String(el.getAttribute('aria-selected')||el.getAttribute('aria-pressed')||el.getAttribute('data-state')||'');
     var cls=String(el.className||'');
-    return /^(true|active|selected)$/i.test(state)||/(^|\\s)(active|selected|current|on)(\\s|$)/i.test(cls);
+    return /^(true|active|selected)$/i.test(state)||/(^|\s)(active|selected|current|on)(\s|$)/i.test(cls);
   });
-  var oddsPage = /\\/odds\\/?$/.test(path) || oddsTabSelected;
+  var oddsPage = /\/odds\/?$/.test(path) || oddsTabSelected;
   var raceMatch = path.match(/\/([^/]+)\/(\d{4})-(\d{2})-(\d{2})\/(\d{1,2})R(?:\/|$)/);
 
   // Metrics collector starts on every race page, including /odds, so BOATERS SPA tab changes are observed.
