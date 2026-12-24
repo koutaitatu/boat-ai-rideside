@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         KRESTIVA AI - BOATERS統合連携
 // @namespace    https://krestiva-ai-staging.onrender.com/
-// @version      2.1.6
+// @version      2.1.7
 // @updateURL    https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/staging/krestiva-integrated-ui/app/static/userscripts/krestiva-boaters-unified.user.js
 // @downloadURL  https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/staging/krestiva-integrated-ui/app/static/userscripts/krestiva-boaters-unified.user.js
 // @description  BOATERSの3連単オッズ・連対率・AI展開・確定着順を統合送信
@@ -30,14 +30,14 @@
       marker.style.background = color || '#123b66';
     } catch (_) {}
   }
-  showBootMarker('KRESTIVA AI Userscript v2.1.6：起動しました', '#123b66');
+  showBootMarker('KRESTIVA AI Userscript v2.1.7：起動しました', '#123b66');
 
   var path = location.pathname;
   // Keep the BOATERS metrics tab in the current Safari tab.
   function keepMetricsTabInSamePage() {
     var metricsClickUntil = 0;
     function normalized(el) {
-      return String(el && (el.innerText || el.textContent) || '').replace(/[\\s　]/g, '');
+      return String(el && (el.innerText || el.textContent) || '').replace(/[\s　]/g, '');
     }
     function fixLinks(root) {
       if (!root || !root.querySelectorAll) return;
@@ -109,13 +109,13 @@
     // The separate data collector must never prevent navigation to this tab.
     if(new URLSearchParams(location.search).get('krestiva_metrics')==='1'){
       let attempts=0,lastClickAt=0;
-      const normalizeLabel=el=>String(el.innerText||el.textContent||'').replace(/\\s+/g,' ').trim();
+      const normalizeLabel=el=>String(el.innerText||el.textContent||'').replace(/\s+/g,' ').trim();
       const isVisible=el=>{const r=el.getBoundingClientRect(),st=getComputedStyle(el);return r.width>0&&r.height>0&&st.display!=='none'&&st.visibility!=='hidden';};
       const isMetricsSelected=el=>{
         if(!el)return false;
         const state=String(el.getAttribute('aria-selected')||el.getAttribute('aria-pressed')||el.getAttribute('data-state')||'');
         if(/^(true|active|selected)$/i.test(state))return true;
-        if(/(^|\\s)(active|selected|current|on)(\\s|$)/i.test(String(el.className||'')))return true;
+        if(/(^|\s)(active|selected|current|on)(\s|$)/i.test(String(el.className||'')))return true;
         const body=(document.body&&document.body.innerText)||'';
         return /AI展開予想/.test(body)&&/AI3連対率/.test(body);
       };
@@ -126,7 +126,7 @@
       };
       const selectMetricsTab=()=>{
         const nodes=Array.from(document.querySelectorAll('a,button,[role="tab"],[role="button"],[onclick],li,div,span'))
-          .filter(el=>isVisible(el)&&/^連対率\\s*[・･/]\\s*展開$/.test(normalizeLabel(el)));
+          .filter(el=>isVisible(el)&&/^連対率\s*[・･/]\s*展開$/.test(normalizeLabel(el)));
         if(!nodes.length)return false;
         nodes.sort((x,y)=>{
           const rank=el=>el.matches('a,button,[role="tab"],[role="button"],[onclick]')?0:el.matches('li')?1:2;
@@ -210,14 +210,14 @@
       function selectedPeriodScore(el){
         var score=0,node=el;
         if(el.getAttribute("aria-pressed")==="true"||el.getAttribute("aria-selected")==="true"||el.getAttribute("aria-current")==="true")score+=20;
-        if(/(^|\\s)(active|selected|current|checked|on)(\\s|$)/i.test(String(el.className||"")))score+=12;
+        if(/(^|\s)(active|selected|current|checked|on)(\s|$)/i.test(String(el.className||"")))score+=12;
         if(/^(active|selected|true)$/i.test(String(el.getAttribute("data-state")||"")))score+=12;
         // iPhone BOATERS chips often put selected styling on a wrapper several levels above the label.
         for(var i=0;node&&i<7;i++,node=node.parentElement){
           var cls=String(node.className||"");
-          if(/(^|\\s)(active|selected|current|checked|on)(\\s|$)/i.test(cls))score+=Math.max(2,10-i);
+          if(/(^|\s)(active|selected|current|checked|on)(\s|$)/i.test(cls))score+=Math.max(2,10-i);
           var bg=window.getComputedStyle?window.getComputedStyle(node).backgroundColor:"";
-          var m=String(bg).match(/rgba?\\((\\d+),\\s*(\\d+),\\s*(\\d+)/);
+          var m=String(bg).match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/);
           if(m&&Number(m[1])<75&&Number(m[2])<75&&Number(m[3])<75){score+=Math.max(1,8-i);break;}
         }
         return score;
