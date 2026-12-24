@@ -8908,6 +8908,102 @@ async def prediction_failure_analysis(
         raise HTTPException(status_code=503, detail=f"敗因分析データを取得できませんでした：{type(exc).__name__}") from exc
 
 
+@app.get("/api/history/performance-degradation")
+def prediction_performance_degradation(
+    as_of: str | None = Query(default=None, pattern=r"^\d{8}$"),
+):
+    """Read-only model drift check: compare the latest 7 days with the preceding 7 days."""
+    if not getattr(provider, "_db_available", False):
+        return {
+            "available": False, "reason": "database_unavailable",
+            "min_sample_size": 20, "models": [],
+        }
+    try:
+        end_date = datetime.strptime(as_of, "%Y%m%d").date() if as_of else datetime.now(ZoneInfo("Asia/Tokyo")).date()
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail="日付はYYYYMMDD形式で指定してください。") from exc
+    recent_start = (end_date - timedelta(days=6)).strftime("%Y%m%d")
+    recent_end = end_date.strftime("%Y%m%d")
+    baseline_start = (end_date - timedelta(days=13)).strftime("%Y%m%d")
+    baseline_end = (end_date - timedelta(days=7)).strftime("%Y%m%d")
+    model_keys = ("new_ai_v2", "legacy_ai", "rideside", "krestiva_character")
+
+    def parse_list(raw):
+        try:
+            value = json.loads(raw or "[]") if isinstance(raw, (str, bytes, bytearray)) else raw
+            return value if isinstance(value, list) else []
+        except (TypeError, ValueError, json.JSONDecodeError):
+            return []
+
+    try:
+        with provider._db_connect() as db:
+            rows = db.execute(
+                """SELECT p.model_key, p.heads_json, e.actual_order_json, p.race_date
+                   FROM model_race_predictions p
+                   INNER JOIN race_evaluations e
+                     ON CAST(e.race_date AS TEXT)=CAST(p.race_date AS TEXT)
+                    AND CAST(e.venue_code AS INTEGER)=CAST(p.venue_code AS INTEGER)
+                    AND CAST(e.race_no AS INTEGER)=CAST(p.race_no AS INTEGER)
+                   WHERE CAST(p.race_date AS TEXT) BETWEEN ? AND ?
+                     AND e.actual_order_json IS NOT NULL
+                     AND TRIM(CAST(e.actual_order_json AS TEXT)) NOT IN ('','[]','null')
+                   ORDER BY p.race_date""",
+                (baseline_start, recent_end),
+            ).fetchall()
+    except Exception as exc:
+        logger.exception("PERFORMANCE_DEGRADATION_READ_FAILED")
+        raise HTTPException(status_code=503, detail="性能検知データを読み込めませんでした。") from exc
+
+    grouped = {key: {"recent": [], "baseline": []} for key in model_keys}
+    for model_key, heads_raw, actual_raw, race_date in rows:
+        if model_key not in grouped:
+            continue
+        heads = parse_list(heads_raw)
+        actual = parse_list(actual_raw)
+        if not heads or not actual:
+            continue
+        try:
+            winner = int(actual[0])
+            candidates = {int(value) for value in heads[:2]}
+        except (TypeError, ValueError):
+            continue
+        hit = winner in candidates
+        date_key = str(race_date).replace("-", "")[:8]
+        if recent_start <= date_key <= recent_end:
+            grouped[model_key]["recent"].append(hit)
+        elif baseline_start <= date_key <= baseline_end:
+            grouped[model_key]["baseline"].append(hit)
+
+    min_sample = 20
+    models = []
+    for key in model_keys:
+        recent = grouped[key]["recent"]
+        baseline = grouped[key]["baseline"]
+        recent_rate = round(sum(recent) / len(recent) * 100, 1) if recent else None
+        baseline_rate = round(sum(baseline) / len(baseline) * 100, 1) if baseline else None
+        delta = round(recent_rate - baseline_rate, 1) if recent_rate is not None and baseline_rate is not None else None
+        enough = len(recent) >= min_sample and len(baseline) >= min_sample
+        status = "insufficient_sample"
+        if enough:
+            status = "degradation_alert" if delta <= -10.0 else "stable_or_no_clear_decline"
+        models.append({
+            "model_key": key,
+            "recent": {"start": recent_start, "end": recent_end, "evaluated_races": len(recent), "head_candidate_hit_rate": recent_rate},
+            "baseline": {"start": baseline_start, "end": baseline_end, "evaluated_races": len(baseline), "head_candidate_hit_rate": baseline_rate},
+            "delta_percentage_points": delta,
+            "status": status,
+        })
+    return {
+        "available": True,
+        "as_of": recent_end,
+        "metric": "winner_in_top_two_saved_model_heads",
+        "min_sample_size_per_period": min_sample,
+        "alert_threshold_percentage_points": -10.0,
+        "models": models,
+        "note": "確定結果と照合済みの独立モデル保存予想のみを集計。サンプル不足は判定保留。利益・回収率の低下を示す指標ではありません。",
+    }
+
+
 _audit_refresh_last_started = 0.0
 
 _boaters_audit_repair_status = {"running": False, "last_run": None}
