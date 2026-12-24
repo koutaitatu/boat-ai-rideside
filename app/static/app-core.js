@@ -7905,7 +7905,7 @@ async function rebuildHistoricalBacktest(){
 }
 async function _loadPredictionAuditSnapshot(){
   const target=document.getElementById('predictionAuditStatus');
-  target.textContent='検証データを取得中...';
+  if(target)target.textContent='検証データを取得中...';
   try{
     const selectedDate=document.getElementById('auditDate')?.value||localDateString();
     if(!/^\d{4}-\d{2}-\d{2}$/.test(selectedDate)) throw new Error('検証対象日を選択してください。');
@@ -7996,7 +7996,7 @@ async function _loadPredictionAuditSnapshot(){
     const detail=document.createElement('pre');
     detail.textContent=lines.join('\n');
     detail.style.cssText='white-space:pre-wrap;overflow-wrap:anywhere;max-height:520px;overflow:auto;margin:8px 0 0;padding:12px;border:1px solid rgba(148,163,184,.28);border-radius:12px;background:rgba(2,12,27,.72);color:inherit;font-size:12px;line-height:1.65';
-    target.replaceChildren(compact,detail);
+    if(target)target.replaceChildren(compact,detail);
   }catch(e){target.textContent='検証状況を取得できませんでした：'+(e?.message||String(e));}
 }
 async function runTodayPredictionAudit(){
