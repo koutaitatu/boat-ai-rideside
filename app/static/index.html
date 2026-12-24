@@ -5250,7 +5250,7 @@ async function loadAiPerformanceDegradation(){
   if(!data.available)throw new Error(data.reason==='database_unavailable'?'データベースに接続できません。':'集計データを取得できません。');
   const names={new_ai_v2:'新AI v2',legacy_ai:'従来AI',rideside:'RIDE SIDE',krestiva_character:'KRESTIVA AI'};
   const shortDate=value=>{const v=String(value||'');return /^[0-9]{8}$/.test(v)?Number(v.slice(4,6))+'/'+Number(v.slice(6,8)):v;};
-  const compactRange=(start,end)=>{const a=shortDate(start),b=shortDate(end);if(/^\\d+\\/\\d+$/.test(a)&&/^\\d+\\/\\d+$/.test(b)){const ap=a.split('/'),bp=b.split('/');return ap[0]===bp[0]?a+'-'+bp[1]+'-'+bp[1]===a?b:a+'-'+bp[1]:a+'-'+b;}return a+'-'+b;};
+  const compactRange=(start,end)=>{const a=shortDate(start),b=shortDate(end);if(/^\\d+\\/\\d+$/.test(a)&&/^\\d+\\/\\d+$/.test(b)){const ap=a.split('/'),bp=b.split('/');return ap[0]===bp[0]?a+'-'+bp[1]:a+'-'+b;}return a+'-'+b;};
   const modelRows=data.models||[];
   const baselineReady=modelRows.filter(m=>Number((m.baseline||{}).evaluated_races||0)>=Number(data.min_sample_size_per_period||20)).length;
   const recentTotal=modelRows.reduce((n,m)=>n+Number((m.recent||{}).evaluated_races||0),0);
