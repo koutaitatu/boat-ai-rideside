@@ -7972,6 +7972,23 @@ async function renderFailureAnalysisDashboard(data){
  const courseP=document.createElement('p');courseP.style.cssText='font-size:12px;line-height:1.6;margin:7px 0';courseP.textContent='コース勝率で上位2位だった実際の1着艇が、AI総合順位では3位以下だったケース。実際の1着艇：'+(Object.entries(courseWinnerBoats).sort((a,b)=>b[1]-a[1]).map(([boat,n])=>boat+'号艇 '+n+'件').join('／')||'データなし')+'。AI総合順位：'+(Object.entries(courseWinnerRanks).sort((a,b)=>Number(a[0])-Number(b[0])).map(([rank,n])=>rank+'位 '+n+'件').join('／')||'データなし')+'。';
  courseSummary.append(courseTitle,courseP);
  details.append(summary,detailBody,courseSummary);
+
+ const weightSimulationPanel=document.createElement('section');
+ weightSimulationPanel.id='newAiWeightSimulation';
+ weightSimulationPanel.style.cssText='margin:14px 0;padding:14px;border:2px solid #75a9ce;border-radius:12px;background:#0b263d;color:#f4f9ff';
+ const weightTitle=document.createElement('strong');weightTitle.textContent='03-08-14｜新AI v2 配点変更シミュレーション';weightTitle.style.cssText='display:block;font-size:16px;line-height:1.5;color:#fff;margin-bottom:7px';
+ const weightIntro=document.createElement('p');weightIntro.textContent='現行の新AI v2は変更せず、保存済みの独立予想だけを使ってST配点を仮想変更します。確定結果がある同一レースで現行配点と比較します。';weightIntro.style.cssText='font-size:12px;line-height:1.6;color:#d7e9f8;margin:0 0 10px';
+ const weightDates=document.createElement('div');weightDates.style.cssText='display:grid;grid-template-columns:1fr 1fr;gap:8px';
+ const makeWeightDate=(label,id)=>{const wrap=document.createElement('label');wrap.textContent=label;wrap.style.cssText='font-size:12px;color:#e4edf8;min-width:0';const input=document.createElement('input');input.type='date';input.id=id;input.style.cssText='display:block;width:100%;min-width:0;margin-top:4px;padding:9px;border-radius:8px;border:1px solid #527b98;background:#f8fafc;color:#172033';wrap.append(input);return wrap;};
+ weightDates.append(makeWeightDate('開始日','newAiWeightDateFrom'),makeWeightDate('終了日','newAiWeightDateTo'));
+ const weightLabel=document.createElement('label');weightLabel.textContent='仮想ST配点（全体に対する割合）';weightLabel.style.cssText='display:block;margin-top:10px;font-size:12px;color:#e4edf8';
+ const weightSelect=document.createElement('select');weightSelect.id='newAiWeightStPercent';weightSelect.style.cssText='display:block;width:100%;margin-top:4px;padding:10px;border-radius:8px;background:#f8fafc;color:#172033';
+ [['10','10%'],['12','12%'],['14','14%'],['14.45','14.45%（現行）'],['16','16%'],['18','18%'],['20','20%'],['22','22%'],['25','25%']].forEach(([value,label])=>{const option=document.createElement('option');option.value=value;option.textContent=label;if(value==='14.45')option.selected=true;weightSelect.append(option);});
+ weightLabel.append(weightSelect);
+ const weightButton=document.createElement('button');weightButton.type='button';weightButton.id='newAiWeightRunButton';weightButton.textContent='配点変更をシミュレーション';weightButton.style.cssText='width:100%;margin-top:11px;min-height:46px;background:#2865cf;color:#fff;border:0;border-radius:9px;font-weight:900';weightButton.addEventListener('click',()=>window.runNewAiWeightSimulation?.());
+ const weightOutput=document.createElement('pre');weightOutput.id='newAiWeightSimulationResult';weightOutput.setAttribute('role','status');weightOutput.setAttribute('aria-live','polite');weightOutput.textContent='期間と仮想ST配点を選び、シミュレーションを実行してください。';weightOutput.style.cssText='white-space:pre-wrap;overflow-wrap:anywhere;margin:11px 0 0;padding:11px;border-radius:9px;background:#f5f7fb;color:#172033;font-size:12px;line-height:1.7';
+ const weightNote=document.createElement('p');weightNote.textContent='ST取得率は保存済み独立予想内の6艇データを分母に算出します。取得を試みた全レースに対する保存率とは区別します。ここでは本番配点・予想・DBへの書き込みは行いません。';weightNote.style.cssText='font-size:11px;line-height:1.5;color:#c7dced;margin:9px 0 0';
+ weightSimulationPanel.append(weightTitle,weightIntro,weightDates,weightLabel,weightButton,weightOutput,weightNote);
  const modelsPanel=document.createElement('details');modelsPanel.style.cssText='margin-top:10px';const modelsSummary=document.createElement('summary');modelsSummary.textContent='03-08-09｜4モデル共通レース比較を読み込む';modelsSummary.style.cssText='cursor:pointer;font-weight:900;padding:11px;background:#214c6b;border-radius:8px';const modelsBody=document.createElement('div');modelsBody.style.cssText='display:grid;gap:8px;padding-top:10px';modelsBody.textContent='開くと4モデルの共通照合成績を取得します。';modelsPanel.append(modelsSummary,modelsBody);
  modelsPanel.addEventListener('toggle',async()=>{if(!modelsPanel.open||modelsBody.dataset.loaded==='1')return;modelsBody.dataset.loaded='1';modelsBody.textContent='4モデル比較を取得中…';try{const response=await fetch('/api/verification/ai-duel',{cache:'no-store'});const duel=await response.json();if(!response.ok||duel.enabled===false||duel.error)throw new Error(duel.error||duel.detail||'比較データを取得できません');const four=duel.four_model_comparison||{},models=four.models||{},n=Number(four.evaluated_races||0);const pct=v=>v==null?'—':Number(v).toFixed(1)+'%';const defs=[['新AI v2｜独立予想','new_ai_v2'],['従来AI｜独立予想','legacy_ai'],['RIDE SIDE｜独立予想','rideside'],['KRESTIVA｜キャラクター独立予想','krestiva_character']];modelsBody.replaceChildren();const intro=document.createElement('p');intro.textContent='4モデル共通照合済み '+n+' レース。全モデルで同じレースだけを比較します。';modelsBody.append(intro);for(const [label,key] of defs){const v=models[key]||{},box=document.createElement('div');box.style.cssText='padding:10px;border:1px solid #527b98;border-radius:9px;background:#0b263d';const title=document.createElement('strong');title.textContent=label;const stats=document.createElement('p');stats.style.cssText='margin:6px 0;font-size:12px;line-height:1.6';stats.textContent='頭1位的中 '+Number(v.head_hits||0)+'件（'+pct(v.head_hit_rate)+'）／1着艇が上位3艇 '+Number(v.winner_in_top3||0)+'件（'+pct(v.winner_in_top3_rate)+'）／上位3艇の順序一致 '+Number(v.exact_top3_order||0)+'件（'+pct(v.exact_top3_order_rate)+'）';box.append(title,stats);modelsBody.append(box);}
 const diag=four.new_ai_v2_failure_analysis||{};
@@ -8022,9 +8039,48 @@ modelsBody.append(diagBox,allMissPanel,nearPanel,deepPanel,distinction,candidate
 const foot=document.createElement('p');foot.style.cssText='font-size:11px;color:#c7dced';foot.textContent='比較対象外：'+Number(four.excluded_invalid_rows||0)+'件。'+(four.note||'');modelsBody.append(foot);}catch(error){modelsBody.textContent='比較取得エラー：'+(error.message||String(error));modelsBody.dataset.loaded='0';}});
  const validation=document.createElement('details');validation.style.cssText='margin-top:10px';const validationSummary=document.createElement('summary');validationSummary.textContent='03-08-10｜改善前後の検証ルール';validationSummary.style.cssText='cursor:pointer;font-weight:900;padding:11px;background:#214c6b;border-radius:8px';const validationBody=document.createElement('div');validationBody.style.cssText='padding:10px;font-size:12px;line-height:1.7;color:#e0eef9';validationBody.textContent='改善前の基準値：今回の全期間580レース照合・316レース不的中。改善後は、調整に使っていない別期間のレースで比較します。頭1位的中率・頭候補内率・3連単的中率に加え、同一レース・同一買い目・同一予算での回収率とトリガミ率を確認します。改善後データが揃うまでは優劣を判定せず、AIの重みや本番設定は変更しません。';validation.append(validationSummary,validationBody);
  const examples=document.createElement('details');examples.style.cssText='margin-top:10px';const exSummary=document.createElement('summary');exSummary.textContent='不的中レースの確認例（最大30件）';exSummary.style.cssText='cursor:pointer;font-weight:900;padding:11px;background:#214c6b;border-radius:8px';const list=document.createElement('div');list.style.cssText='font-size:12px;line-height:1.6;margin-top:8px;max-height:260px;overflow:auto';items.slice(0,30).forEach(item=>{const r=document.createElement('div');r.textContent=item.race_date+'｜'+item.venue_code+'場 '+item.race_no+'R｜AI頭候補 '+(item.predicted_heads||[]).join(',')+'｜実着順 '+(item.actual_order||[]).join('-');r.style.cssText='padding:7px 0;border-bottom:1px solid #34536b';list.append(r);});examples.append(exSummary,list);
- card.append(heading,intro,total,grid,note,details,modelsPanel,validation,examples);
+ card.append(heading,intro,total,grid,note,details,weightSimulationPanel,modelsPanel,validation,examples);
  const launcher=document.getElementById('failureAnalysisLauncher'),old=document.getElementById('auditFailureAnalysis');if(old)old.remove();if(launcher)launcher.insertAdjacentElement('afterend',card);else document.getElementById('dailyAuditDashboard')?.prepend(card);return card;
 }
+
+
+async function runNewAiWeightSimulation(){
+ const button=document.getElementById('newAiWeightRunButton');
+ const output=document.getElementById('newAiWeightSimulationResult');
+ const from=document.getElementById('newAiWeightDateFrom')?.value||'';
+ const to=document.getElementById('newAiWeightDateTo')?.value||'';
+ const weight=document.getElementById('newAiWeightStPercent')?.value||'14.45';
+ if(!button||!output)return;
+ if(from&&to&&from>to){output.textContent='開始日は終了日以前の日付にしてください。';return;}
+ button.disabled=true;button.textContent='集計中…';output.textContent='保存済み新AI v2データと確定結果を読み込んでいます…';
+ try{
+  const params=new URLSearchParams({st_weight_percent:weight});
+  if(from)params.set('date_from',from.replaceAll('-',''));
+  if(to)params.set('date_to',to.replaceAll('-',''));
+  const response=await fetch('/api/verification/new-ai-weight-simulation?'+params.toString(),{cache:'no-store'});
+  const data=await response.json();
+  if(!response.ok)throw new Error(data.detail||('HTTP '+response.status));
+  const fmt=value=>value===null||value===undefined?'—':Number(value).toLocaleString('ja-JP');
+  const pct=value=>value===null||value===undefined?'—':Number(value).toFixed(2)+'%';
+  const delta=(a,b)=>a===null||b===null||a===undefined||b===undefined?'—':(b-a>=0?'+':'')+(b-a).toFixed(2)+'pt';
+  const baseline=data.baseline||{},simulated=data.simulated||{},coverage=data.st_coverage||{};
+  output.textContent=
+   '対象期間：'+(from||'全期間')+' ～ '+(to||'最新')+'\n'+
+   '独立予想保存レース：'+fmt(data.saved_races)+'件\n'+
+   'ST取得艇：'+fmt(coverage.boats_with_st)+' / '+fmt(coverage.boat_records)+'艇（'+pct(coverage.boat_coverage_percent)+'）\n'+
+   'ST 6艇完備：'+fmt(coverage.complete_six_boat_races)+'レース ／ 一部取得：'+fmt(coverage.partial_st_races)+'レース ／ F情報：'+fmt(coverage.foul_st_boats)+'艇\n\n'+
+   '【現行配点】ST '+pct(data.current_st_weight_percent)+'\n'+
+   '頭的中率：'+pct(baseline.head_hit_rate)+'（'+fmt(baseline.head_hits)+' / '+fmt(baseline.evaluated)+'）\n'+
+   '頭候補内的中率：'+pct(baseline.head_candidate_hit_rate)+'\n\n'+
+   '【仮想配点】ST '+pct(data.st_weight_percent)+'\n'+
+   '頭的中率：'+pct(simulated.head_hit_rate)+'（'+fmt(simulated.head_hits)+' / '+fmt(simulated.evaluated)+'） '+delta(baseline.head_hit_rate,simulated.head_hit_rate)+'\n'+
+   '頭候補内的中率：'+pct(simulated.head_candidate_hit_rate)+' '+delta(baseline.head_candidate_hit_rate,simulated.head_candidate_hit_rate)+'\n\n'+
+   '比較対象：現行・仮想とも確定結果がある同一の'+fmt(baseline.evaluated)+'レース\n'+
+   '※'+(data.note||'読み取り専用の試算です。');
+ }catch(error){output.textContent='シミュレーション失敗：'+(error?.message||String(error));}
+ finally{button.disabled=false;button.textContent='配点変更をシミュレーション';}
+}
+window.runNewAiWeightSimulation=runNewAiWeightSimulation;
 
 async function _loadPredictionAuditSnapshot(){
  const status=document.getElementById('failureAnalysisLauncherStatus');
