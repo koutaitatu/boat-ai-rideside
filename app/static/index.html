@@ -5168,6 +5168,7 @@ body #krestivaRaceHub{margin-bottom:14px!important}
 <button type="button" onclick="analysisShowSection('allocation')" style="min-height:42px;background:#294968;color:#fff;border:1px solid #6a8eae;border-radius:9px;font-weight:800">07-04 資金配分・回収率</button>
 <button type="button" onclick="analysisShowSection('actual')" style="min-height:42px;background:#294968;color:#fff;border:1px solid #6a8eae;border-radius:9px;font-weight:800">07-05 実購入成績</button>
 <button type="button" onclick="analysisShowSection('details')" style="grid-column:1/-1;min-height:42px;background:#294968;color:#fff;border:1px solid #6a8eae;border-radius:9px;font-weight:800">07-06 詳細データ</button>
+<button type="button" onclick="analysisShowSection('degradation')" style="grid-column:1/-1;min-height:46px;background:#087c83;color:#fff;border:1px solid #72d5cb;border-radius:9px;font-weight:900">07-07 ⚠️ AI性能劣化検知</button>
 </div><p style="margin:8px 0 0;color:#c7d8eb;font-size:12px">各ボタンで該当項目だけを表示。📸スクショ用に整えるを押すと、ナビを隠して画面を広く使えます。</p></div>
 
 <details class="analysis-fold"><summary>07-01 🌙 AI検証センター・毎晩の比較（詳細）</summary>
@@ -5221,10 +5222,56 @@ body #krestivaRaceHub{margin-bottom:14px!important}
 <h3>実購入の収支・回収率</h3><p class="muted">結果確定済みの実購入記録だけを集計。テスト記録・未精算レースは除外します。</p><div class="dashboard-kpis"><div class="dashboard-kpi"><small>精算済み実購入</small><strong id="analysisFundSettled">—</strong></div><div class="dashboard-kpi"><small>購入総額</small><strong id="analysisFundStake">—</strong></div><div class="dashboard-kpi"><small>払戻総額</small><strong id="analysisFundPayout">—</strong></div><div class="dashboard-kpi"><small>実購入回収率</small><strong id="analysisFundRoi">—</strong></div></div><div class="analysis-chart-grid"><section class="analysis-chart-card"><h3>競艇場別・実購入回収率</h3><pre id="analysisFundVenue" style="white-space:pre-wrap;overflow-wrap:anywhere"></pre></section><section class="analysis-chart-card"><h3>月別・AI精度と実購入収支</h3><pre id="analysisMonthlyReport" style="white-space:pre-wrap;overflow-wrap:anywhere"></pre></section></div></details>
 <details class="analysis-fold" id="analysisDetails"><summary>07-06 🧾 成績の内訳（詳細データ）</summary>
 <h3>成績の内訳</h3><pre id="aiAnalysisDetails" style="white-space:pre-wrap;overflow-wrap:anywhere;background:#f8fafc!important;color:#172033!important;opacity:1!important;-webkit-text-fill-color:#172033!important;border:1px solid #cbd5e1;border-radius:12px;line-height:1.7;padding:14px;font-size:14px;font-weight:600;max-height: min(65vh,560px);overflow:auto;box-shadow:0 1px 3px rgba(15,23,42,.08)">「成績を更新」を押すと、保存済みデータを集計します。</pre><p class="muted">注意：これは保存済み予想の検証成績です。実購入の回収率・収支とは別です。少数レースの成績は参考値として確認してください。</p><button type="button" class="secondary" onclick="switchMainTab(&quot;audit&quot;)">詳細検証・AI比較へ</button>
-</details><script>
+</details>
+<details class="analysis-fold" id="analysisDegradation">
+ <summary>07-07 ⚠️ AI性能劣化検知</summary>
+ <section id="aiPerformanceDegradationPanel" style="margin:12px 0;padding:13px;border:1px solid #4c8da7;border-radius:13px;background:#102a43;color:#f3f8ff">
+  <h3 style="margin:0 0 6px;color:#fff;font-size:17px">07-07｜AI性能劣化検知</h3>
+  <p style="margin:0 0 10px;color:#d2e3f2;font-size:12px;line-height:1.65">直近7日と、その前の7日を比較します。各期間20レース未満は判定保留。確定結果と照合済みの独立保存予想だけを集計します。</p>
+  <button type="button" id="aiPerformanceDegradationRefresh" onclick="loadAiPerformanceDegradation()" style="width:100%;min-height:46px;border:0;border-radius:9px;background:#087cba;color:#fff;font-size:14px;font-weight:900">07-07 成績を確認・更新</button>
+  <div id="aiPerformanceDegradationStatus" role="status" aria-live="polite" style="margin:9px 0;color:#dceaf6;font-size:12px;line-height:1.6">未取得です。「成績を確認・更新」を押してください。</div>
+  <div id="aiPerformanceDegradationResults" style="display:grid;grid-template-columns:minmax(0,1fr);gap:8px"></div>
+  <p style="margin:9px 0 0;color:#b9cde0;font-size:10px;line-height:1.6">判定は頭候補（保存された上位2艇）への1着艇包含率の比較です。回収率・利益の低下を示すものではなく、利益を保証しません。</p>
+ </section>
+</details>
+<script id="ai-performance-degradation-ui-v1">
+async function loadAiPerformanceDegradation(){
+ const button=document.getElementById('aiPerformanceDegradationRefresh');
+ const status=document.getElementById('aiPerformanceDegradationStatus');
+ const results=document.getElementById('aiPerformanceDegradationResults');
+ if(!status||!results)return;
+ if(button){button.disabled=true;button.textContent='07-07 集計中…';}
+ status.textContent='確定結果と照合済みの4モデルデータを読み込んでいます…';
+ results.innerHTML='';
+ try{
+  const response=await fetch('/api/history/performance-degradation',{cache:'no-store'});
+  const data=await response.json();
+  if(!response.ok)throw new Error(data.detail||('API '+response.status));
+  if(!data.available)throw new Error(data.reason==='database_unavailable'?'データベースに接続できません。':'集計データを取得できません。');
+  const names={new_ai_v2:'新AI v2',legacy_ai:'従来AI',rideside:'RIDE SIDE',krestiva_character:'KRESTIVA AI'};
+  const cards=(data.models||[]).map(model=>{
+   const recent=model.recent||{},base=model.baseline||{},delta=model.delta_percentage_points;
+   const label=model.status==='degradation_alert'?'⚠️ 低下の可能性':model.status==='insufficient_sample'?'⏳ 判定保留':'✓ 明確な低下なし';
+   const border=model.status==='degradation_alert'?'#e3a45b':model.status==='insufficient_sample'?'#6987a5':'#398c7c';
+   const deltaText=delta==null?'—':(delta>0?'+':'')+delta.toFixed(1)+' pt';
+   const rate=x=>x==null?'—':Number(x).toFixed(1)+'%';
+   return '<article style="min-width:0;padding:11px;border:1px solid '+border+';border-radius:10px;background:#0b2035;color:#f3f8ff">'
+    +'<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><strong style="font-size:14px">'+(names[model.model_key]||model.model_key)+'</strong><span style="font-size:11px;font-weight:900">'+label+'</span></div>'
+    +'<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin-top:9px">'
+    +'<div style="padding:8px;border-radius:8px;background:#173652"><small style="display:block;color:#c5d8e9">直近7日・'+(recent.evaluated_races||0)+'R</small><b style="font-size:20px">'+rate(recent.head_candidate_hit_rate)+'</b></div>'
+    +'<div style="padding:8px;border-radius:8px;background:#173652"><small style="display:block;color:#c5d8e9">前7日・'+(base.evaluated_races||0)+'R</small><b style="font-size:20px">'+rate(base.head_candidate_hit_rate)+'</b></div></div>'
+    +'<div style="margin-top:7px;font-size:12px;color:#d6e5f4">差分：<b>'+deltaText+'</b></div></article>';
+  }).join('');
+  results.innerHTML=cards||'<p>比較データがありません。</p>';
+  status.textContent='基準日：'+data.as_of+'｜各期間の最低件数：'+data.min_sample_size_per_period+'レース｜警告基準：'+data.alert_threshold_percentage_points+'ポイント以下';
+ }catch(error){status.textContent='読み込みエラー：'+(error&&error.message||String(error));}
+ finally{if(button){button.disabled=false;button.textContent='07-07 成績を確認・更新';}}
+}
+</script>
+<script>
 function analysisShowSection(key){
  const root=document.querySelector('section[data-panel=analysis]');if(!root)return;
- const map={overview:'analysisOverview',duel:'analysisDuel',allocation:'analysisAllocation',actual:'analysisActual',details:'analysisDetails'};
+ const map={overview:'analysisOverview',duel:'analysisDuel',allocation:'analysisAllocation',actual:'analysisActual',details:'analysisDetails',degradation:'analysisDegradation'};
  document.body.classList.add('analysis-shot-mode','analysis-shot-focus');
  const target=document.getElementById(map[key]);if(!target)return;
  root.querySelectorAll(':scope > details.analysis-fold').forEach(d=>{d.open=(d.id===map[key]||d.contains(target));d.classList.toggle('analysis-shot-active',d.id===map[key]||d.contains(target));});
