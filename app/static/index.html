@@ -12062,19 +12062,14 @@ body.kr-mode-detail #krDetailBoatAnalysis{display:block}
 @media(max-width:600px){body .wrap{padding-top:0!important}#scenarioEvalPanel{margin-top:0!important;padding-top:0!important}}
 </style>
 
-<style id="krestiva-audit-nav-gap-v3">
-/* Keep the verification panel in normal document flow; remove excess shell footer space. */
+<style id="krestiva-audit-nav-gap-v4">
+/* Mobile verification: visually close the blank gap without negative margins or header overlap. */
 @media(max-width:600px){
  body section.card[data-panel="audit"]:not([hidden]){
-  margin-top:0!important;
+  transform:translateY(-150px)!important;
   position:relative!important;
-  z-index:auto!important;
+  z-index:2!important;
  }
- body:has(section.card[data-panel="audit"]:not([hidden])) .krx-shell{
-  padding-bottom:8px!important;
-  margin-bottom:0!important;
- }
- body section.card[data-panel="audit"]:not([hidden])>#auditQuickNav{margin-top:0!important}
 }
 </style>
 </body>
