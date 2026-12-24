@@ -4,12 +4,14 @@ const esc=v=>String(v??"—").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">"
 const pct=v=>{const n=Number(v);return Number.isFinite(n)?n.toFixed(1)+"%":"—"};
 const laneColors=["#eef2f7","#222222","#c83d38","#2867bd","#f4df45","#399b82"];
 let requestNo=0;
+let latestScenarioBoats=[];
 async function fetchJson(url,ms){
  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),ms);
  try{const r=await fetch(url,{cache:"no-store",signal:controller.signal});const d=await r.json();if(!r.ok)throw new Error(d.detail||"HTTP "+r.status);return d}
  finally{clearTimeout(timer)}
 }
 function renderBoats(boats,preview={},rates={}){
+ latestScenarioBoats=Array.isArray(boats)?boats:[];
  $("scenarioBoats").innerHTML=boats.length?boats.map(b=>{
   const n=Number(b.boat),p=preview[String(n)]||preview[n]||{},st=rates[String(n)]||rates[n]||{};
   const course=b.course_number??p.course_number,ex=b.exhibition_time??p.exhibition_time,start=b.start_timing??p.start_timing;
@@ -72,6 +74,40 @@ window.loadScenarioPrediction=async function(force=false){
  const boatCount=liveOk?6:cached.length;
  $("scenarioStatus").textContent="確認完了｜出走表 "+boatCount+"/6艇｜BOATERS展開データ "+(ai?"受信済み":"未受信")+(liveOk?"｜最新情報":"｜保存済みデータを表示") ;
  $("scenarioRefreshButton").disabled=false;
+};
+window.runScenarioSimulator=async function(){
+ const boats=latestScenarioBoats;
+ const status=$("scenarioWhatIfStatus"),results=$("scenarioWhatIfResults"),button=$("scenarioWhatIfRun");
+ if(!Array.isArray(boats)||boats.length!==6){
+  status.textContent="6艇分の出走データが揃っていません。先に「展開データを更新」してください。";
+  return;
+ }
+ const target=Number($("scenarioWhatIfBoat")?.value||1);
+ const exhibitionDelta=Number($("scenarioWhatIfEx")?.value||0);
+ const startTimingDelta=Number($("scenarioWhatIfSt")?.value||0);
+ if(!boats.some(b=>Number(b.boat)===target)){
+  status.textContent="対象艇のデータが見つかりません。";
+  return;
+ }
+ button.disabled=true;status.textContent="新AI v2で仮定条件を計算しています…";results.innerHTML="";
+ try{
+  const response=await fetch("/api/scenario-simulator",{method:"POST",headers:{"Content-Type":"application/json"},cache:"no-store",body:JSON.stringify({boats,target_boat:target,exhibition_delta:exhibitionDelta,start_timing_delta:startTimingDelta})});
+  const data=await response.json();
+  if(!response.ok)throw new Error(data.detail||"HTTP "+response.status);
+  const base=new Map((data.baseline||[]).map((x,i)=>[Number(x.boat),i+1]));
+  const simulated=new Map((data.simulated||[]).map((x,i)=>[Number(x.boat),i+1]));
+  const rows=(data.rank_changes||[]).map(x=>{
+   const delta=Number(x.rank_change),label=delta>0?"↑ "+delta+"位上昇":delta<0?"↓ "+Math.abs(delta)+"位下降":"変化なし";
+   const color=delta>0?"#087443":delta<0?"#b42318":"#52647a";
+   return '<div style="display:grid;grid-template-columns:42px 1fr auto;gap:8px;align-items:center;padding:9px;border-bottom:1px solid #d8e2ee;background:#fff;color:#172b46"><strong>'+Number(x.boat)+'号艇</strong><span>順位 '+base.get(Number(x.boat))+'位 → <b>'+simulated.get(Number(x.boat))+'位</b></span><b style="color:'+color+'">'+label+'</b></div>';
+  }).join("");
+  const applied=(data.applied_fields||[]).join("・")||"なし";
+  const skipped=(data.skipped_fields||[]).map(esc).join("<br>");
+  results.innerHTML='<div style="border:1px solid #b8cbe0;border-radius:11px;overflow:hidden"><div style="padding:10px;background:#eaf2fb;color:#173b64;font-weight:850">新AI v2 順位変化｜対象 '+target+'号艇</div>'+rows+'</div><p style="font-size:12px;line-height:1.65;color:#42566e;margin:8px 0">適用項目：'+esc(applied)+(skipped?'<br>未適用：'+skipped:"")+'</p><p style="font-size:12px;line-height:1.65;color:#42566e;margin:6px 0">'+esc(data.note)+'</p>';
+  status.textContent="シミュレーション完了。仮定値のみで計算し、保存済み予想は変更していません。";
+ }catch(error){
+  status.textContent="シミュレーションに失敗しました："+(error?.message||String(error));
+ }finally{button.disabled=false;}
 };
 const style=document.createElement("style");
 style.textContent='.scenario-race-banner{display:flex;flex-direction:column;gap:5px;padding:15px;border-radius:14px;background:linear-gradient(135deg,#173b83,#2d5bd1);color:#fff;margin:12px 0}.scenario-race-banner strong{font-size:21px}.scenario-section{margin:18px 0;padding:15px;border:1px solid #d7e0ec;border-radius:15px;background:#fff;color:#172033}.scenario-section h3{margin:0 0 10px;color:#172033}.scenario-events{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.scenario-event{display:flex;justify-content:space-between;gap:8px;align-items:center;padding:13px;border-radius:11px;background:#edf3fa;color:#172033}.scenario-event b{font-size:18px;color:#173b83}.scenario-event small{display:block;font-size:11px;color:#475569;text-align:right}.scenario-metrics-title{grid-column:1/-1;margin:14px 0 2px;color:#172033}.scenario-comparison{grid-column:1/-1;padding:12px;border-radius:10px;background:#eaf2ff;color:#173b83;font-weight:750;line-height:1.7}.scenario-boats{display:grid;grid-template-columns:1fr;gap:8px}.scenario-boat{display:flex;gap:12px;align-items:center;padding:11px;border:1px solid #dce4ee;border-radius:12px;background:#f8fafc;color:#172033}.scenario-lane{display:flex;flex:0 0 42px;width:42px;height:42px;align-items:center;justify-content:center;border-radius:9px;font-weight:900;font-size:20px}.scenario-boat-main{display:flex;flex-direction:column;gap:4px;min-width:0}.scenario-boat-main strong{font-size:16px}.scenario-boat-main small{font-size:13px;color:#334155;line-height:1.5}.scenario-summary{padding:13px;border-radius:11px;background:#edf3fa;color:#172033;line-height:1.8;font-weight:650}.scenario-empty{grid-column:1/-1;padding:14px;border-radius:11px;background:#f1f5f9;color:#475569;line-height:1.7}.scenario-footnote{font-size:12px;line-height:1.7}';
