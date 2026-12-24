@@ -2375,7 +2375,8 @@ def diagnostic():
 
 
 @app.get("/api/preview-monitor/status")
-def preview_monitor_health():
+def preview_monitor_health(response: Response):
+    response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
     # Runtime-only counters: no race/user records are changed by this status endpoint.
     return {
         **preview_monitor_status,
