@@ -5306,7 +5306,7 @@ function analysisShowSection(key){
 <style>
 body.analysis-shot-focus section[data-panel=analysis]>:not(.dashboard-hero):not(.analysis-shot-active){display:none!important}
 body.analysis-shot-focus section[data-panel=analysis]>.analysis-shot-active{display:block!important}
-body.analysis-shot-focus section[data-panel=analysis]>#analysisOverviewKpis{display:none!important}body.analysis-shot-focus section[data-panel=analysis]>#analysisOverviewKpis.analysis-shot-active{display:grid!important}
+body.analysis-shot-focus section[data-panel=analysis]>#analysisOverviewKpis{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:8px!important;margin:10px 0!important}
 body.analysis-shot-focus section[data-panel=analysis]>.analysis-shot-active details{display:block}
 body.analysis-shot-mode #analysisQuickNav{display:none!important}
 body.analysis-shot-mode section[data-panel=analysis] .dashboard-hero p{display:none}
