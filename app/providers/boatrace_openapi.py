@@ -3809,6 +3809,9 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 feature_ties = {}
                 st_deltas = []
                 st_winner_better = st_head_better = st_ties = st_missing = 0
+                st_raw_deltas = []
+                st_raw_winner_better = st_raw_head_better = st_raw_ties = st_raw_missing = 0
+                st_raw_foul_pairs = 0
                 for row, actual, rankings in group:
                     for key in model_keys:
                         hits[key] += int(rankings[key][0] == actual[0])
@@ -3821,6 +3824,17 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                         head_breakdown = head_item.get("score_breakdown") or {}
                         winner_st = winner_breakdown.get("start_timing") or {}
                         head_st = head_breakdown.get("start_timing") or {}
+                        if "raw" in winner_st and "raw" in head_st and winner_st.get("raw") is not None and head_st.get("raw") is not None:
+                            if winner_st.get("foul") or head_st.get("foul"):
+                                st_raw_foul_pairs += 1
+                            else:
+                                raw_delta = float(winner_st.get("raw")) - float(head_st.get("raw"))
+                                st_raw_deltas.append(raw_delta)
+                                if raw_delta < 0: st_raw_winner_better += 1
+                                elif raw_delta > 0: st_raw_head_better += 1
+                                else: st_raw_ties += 1
+                        else:
+                            st_raw_missing += 1
                         if winner_st.get("available") and head_st.get("available"):
                             delta_st = float(winner_st.get("percentile")) - float(head_st.get("percentile"))
                             st_deltas.append(delta_st)
@@ -3872,7 +3886,14 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                         "available_pairs": len(st_deltas), "missing_pairs": st_missing,
                         "winner_better": st_winner_better, "head_better": st_head_better, "ties": st_ties,
                         "average_percentile_delta_winner_minus_head": round(sum(st_deltas) / len(st_deltas), 5) if st_deltas else None,
-                        "note": "保存済み予想のSTパーセンタイル比較です。生のST値・F判定・展示STと本番STの区別は保存されていないため、ここでは断定しません。"
+                        "raw_available_pairs": len(st_raw_deltas),
+                        "raw_missing_pairs": st_raw_missing,
+                        "raw_foul_pairs": st_raw_foul_pairs,
+                        "raw_winner_better": st_raw_winner_better,
+                        "raw_head_better": st_raw_head_better,
+                        "raw_ties": st_raw_ties,
+                        "average_raw_delta_winner_minus_head": round(sum(st_raw_deltas) / len(st_raw_deltas), 5) if st_raw_deltas else None,
+                        "note": "パーセンタイルは保存済み全予想を比較。生STは新たにraw値を保存した予想だけを比較し、Fフラグのある組は通常ST比較から除外します。ST入力元が展示STか本番STかは別途データソース確認が必要です。"
                     },
                     "rate_of_head_misses": round(len(group) / len(miss_rows) * 100, 1) if miss_rows else None,
                     "winner_boat_distribution": frequency([entry[1][0] for entry in group]),
