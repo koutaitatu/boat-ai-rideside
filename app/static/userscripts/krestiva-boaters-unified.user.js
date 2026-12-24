@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         KRESTIVA AI - BOATERS統合連携
 // @namespace    https://krestiva-ai-staging.onrender.com/
-// @version      2.1.7
-// @updateURL    https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/staging/krestiva-integrated-ui/app/static/userscripts/krestiva-boaters-unified.user.js
+// @version      2.1.8
+// @updateURL    https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/staging/krestiva-integrated-ui/app/static/userscripts/krestiva-boaters-unified.user.js?v=218
 // @downloadURL  https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/staging/krestiva-integrated-ui/app/static/userscripts/krestiva-boaters-unified.user.js
 // @description  BOATERSの3連単オッズ・連対率・AI展開・確定着順を統合送信
 // @match        https://boaters-boatrace.com/race/*
@@ -30,7 +30,7 @@
       marker.style.background = color || '#123b66';
     } catch (_) {}
   }
-  showBootMarker('KRESTIVA AI Userscript v2.1.7：起動しました', '#123b66');
+  showBootMarker('KRESTIVA AI Userscript v2.1.8：起動しました', '#123b66');
 
   var path = location.pathname;
   // Keep the BOATERS metrics tab in the current Safari tab.
@@ -459,8 +459,9 @@
       if (!Number.isFinite(deadlineMs)) return;
       var reloadAt = deadlineMs + (captureStage === 'first' ? 300000 : 60000);
       var reloadStarted = false;
+      var restoredFromHistory = false;
       function checkDeadlineAndReload() {
-        if (reloadStarted) return;
+        if (restoredFromHistory || reloadStarted) return;
         var currentText = (document.body && (document.body.innerText || document.body.textContent)) || '';
         if (/締切時オッズ/.test(currentText)) {
           try { sessionStorage.removeItem(reloadKey); } catch (_) {}
@@ -478,13 +479,26 @@
         setTimeout(function() { location.reload(); }, 150);
       }
       reloadBadge.textContent = 'BOATERS：締切 ' + String(hh).padStart(2,'0') + ':' + String(mm).padStart(2,'0') + (captureStage === 'first' ? ' の約1分後に速報取得します。' : ' の約5分後に最終取得します。');
+      // 戻る操作などで締切後にページが開かれた場合、期限切れタイマーによる即時reloadを防ぐ。
+      if (Date.now() >= reloadAt) {
+        reloadBadge.textContent = hasClosingLabel ? 'BOATERS：締切時オッズ表示を確認しました。' : 'BOATERS：締切後にページを開いたため、自動再読み込みは行いません。';
+        return;
+      }
       var delay = Math.max(0, reloadAt - Date.now());
       window.setTimeout(checkDeadlineAndReload, delay);
       // iOS Safari may throttle timers in a background tab; check again when it becomes active.
       document.addEventListener('visibilitychange', function() {
         if (!document.hidden) checkDeadlineAndReload();
       });
-      window.addEventListener('pageshow', checkDeadlineAndReload);
+      window.addEventListener('pageshow', function(event) {
+        // Safariの戻る／進むでBFCacheから復元されたページでは自動reloadしない。
+        if (event && event.persisted) {
+          restoredFromHistory = true;
+          reloadBadge.textContent = 'BOATERS：Safariの履歴から復元。自動再読み込みを停止しました。';
+          return;
+        }
+        checkDeadlineAndReload();
+      });
     }
     armDeadlineReload();
 
