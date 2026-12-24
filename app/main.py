@@ -8529,6 +8529,19 @@ async def prediction_audit(
     return status
 
 
+@app.get("/api/history/failure-analysis")
+async def prediction_failure_analysis(
+    race_date: str | None = Query(default=None, pattern=r"^\d{4}-?\d{2}-?\d{2}$"),
+):
+    """Read all saved evaluated losing predictions for the 03-08 failure analysis."""
+    normalized = _normalize_audit_race_date(race_date)
+    try:
+        return await asyncio.to_thread(provider.get_prediction_failure_analysis, normalized)
+    except Exception as exc:
+        logger.exception("PREDICTION_FAILURE_ANALYSIS_FAILED")
+        raise HTTPException(status_code=503, detail=f"敗因分析データを取得できませんでした：{type(exc).__name__}") from exc
+
+
 _audit_refresh_last_started = 0.0
 
 _boaters_audit_repair_status = {"running": False, "last_run": None}
