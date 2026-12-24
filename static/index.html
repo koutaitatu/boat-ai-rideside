@@ -3028,6 +3028,60 @@ html body #racerProfileModal .racer-profile-source {
 <div class="card" id="predictionResultSection" data-panel="ai"><div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap"><h2 style="margin:0">結果</h2><div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="secondary" onclick="switchMainTab('odds')" style="padding:10px 14px;min-height:44px;white-space:nowrap">オッズ画面へ →</button><button type="button" class="secondary" onclick="switchMainTab('funds')" style="padding:10px 14px;min-height:44px;white-space:nowrap">資金配分へ →</button></div></div><pre id="result">ここに結果が表示されます。</pre></div>
 </div>
 
+<section class="card" data-panel="audit" id="newAiWeightSimulation" tabindex="-1" style="margin:20px 0;padding:16px;border:1px solid #31527a;background:#101f35;color:#f4f7fb;border-radius:14px">
+  <h2 style="margin:0 0 8px">03-08-14｜新AI v2 配点変更シミュレーション</h2>
+  <p style="font-size:13px;line-height:1.6;color:#c5d2e3;margin:0 0 12px">現行の新AI v2は変更せず、保存済みの独立予想を使ってSTの重みだけを仮想変更します。確定結果がある同じレースで比較します。</p>
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+    <label style="font-size:13px">開始日<input id="newAiWeightDateFrom" type="date" style="display:block;width:100%;margin-top:4px"></label>
+    <label style="font-size:13px">終了日<input id="newAiWeightDateTo" type="date" style="display:block;width:100%;margin-top:4px"></label>
+  </div>
+  <label style="display:block;margin-top:10px;font-size:13px">仮想ST配点（全体に対する割合）
+    <select id="newAiWeightStPercent" style="display:block;width:100%;margin-top:4px;padding:10px;border-radius:8px">
+      <option value="10">10%</option><option value="12">12%</option><option value="14">14%</option><option value="14.45" selected>14.45%（現行）</option><option value="16">16%</option><option value="18">18%</option><option value="20">20%</option><option value="22">22%</option><option value="25">25%</option>
+    </select>
+  </label>
+  <button type="button" id="newAiWeightRunButton" onclick="runNewAiWeightSimulation()" style="width:100%;margin-top:12px;min-height:46px;background:#2865cf;color:white;border:0;border-radius:9px;font-weight:800">配点変更をシミュレーション</button>
+  <div id="newAiWeightSimulationResult" role="status" aria-live="polite" style="white-space:pre-wrap;overflow-wrap:anywhere;margin-top:12px;padding:12px;border-radius:9px;background:#f5f7fb;color:#172033;font-size:13px;line-height:1.7">期間と仮想ST配点を選び、シミュレーションを実行してください。</div>
+  <p style="font-size:11px;color:#aebed2;margin:10px 0 0;line-height:1.5">注意：ST取得率は保存済み独立予想内の6艇データを分母に算出します。取得を試みた全レースに対する保存率とは区別して表示します。ここでは本番配点・予想・DBへの書き込みは行いません。</p>
+</section>
+<script>
+async function runNewAiWeightSimulation(){
+  const button=document.getElementById('newAiWeightRunButton');
+  const output=document.getElementById('newAiWeightSimulationResult');
+  const from=document.getElementById('newAiWeightDateFrom')?.value||'';
+  const to=document.getElementById('newAiWeightDateTo')?.value||'';
+  const weight=document.getElementById('newAiWeightStPercent')?.value||'14.45';
+  if(from&&to&&from>to){output.textContent='開始日は終了日以前の日付にしてください。';return;}
+  button.disabled=true;button.textContent='集計中…';output.textContent='保存済み新AI v2データと確定結果を読み込んでいます…';
+  try{
+    const params=new URLSearchParams({st_weight_percent:weight});
+    if(from)params.set('date_from',from.replaceAll('-',''));
+    if(to)params.set('date_to',to.replaceAll('-',''));
+    const response=await fetch('/api/verification/new-ai-weight-simulation?'+params.toString(),{cache:'no-store'});
+    const data=await response.json();
+    if(!response.ok)throw new Error(data.detail||('HTTP '+response.status));
+    const fmt=value=>value===null||value===undefined?'—':Number(value).toLocaleString('ja-JP');
+    const pct=value=>value===null||value===undefined?'—':Number(value).toFixed(2)+'%';
+    const delta=(a,b)=>a===null||b===null||a===undefined||b===undefined?'—':(b-a>=0?'+':'')+(b-a).toFixed(2)+'pt';
+    const b=data.baseline||{},s=data.simulated||{},c=data.st_coverage||{};
+    output.textContent=
+      '対象期間：'+(from||'全期間')+' ～ '+(to||'最新')+'\n'+
+      '独立予想保存レース：'+fmt(data.saved_races)+'件\n'+
+      'ST取得艇：'+fmt(c.boats_with_st)+' / '+fmt(c.boat_records)+'艇（'+pct(c.boat_coverage_percent)+'）\n'+
+      'ST 6艇完備：'+fmt(c.complete_six_boat_races)+'レース ／ 一部取得：'+fmt(c.partial_st_races)+'レース ／ F情報：'+fmt(c.foul_st_boats)+'艇\n\n'+
+      '【現行配点】ST '+pct(data.current_st_weight_percent)+'\n'+
+      '頭的中率：'+pct(b.head_hit_rate)+'（'+fmt(b.head_hits)+' / '+fmt(b.evaluated)+'）\n'+
+      '頭候補内的中率：'+pct(b.head_candidate_hit_rate)+'\n\n'+
+      '【仮想配点】ST '+pct(data.st_weight_percent)+'\n'+
+      '頭的中率：'+pct(s.head_hit_rate)+'（'+fmt(s.head_hits)+' / '+fmt(s.evaluated)+'） '+delta(b.head_hit_rate,s.head_hit_rate)+'\n'+
+      '頭候補内的中率：'+pct(s.head_candidate_hit_rate)+' '+delta(b.head_candidate_hit_rate,s.head_candidate_hit_rate)+'\n\n'+
+      '比較対象：現行・仮想とも確定結果がある同一の'+fmt(b.evaluated)+'レース\n'+
+      '※'+(data.note||'読み取り専用の試算です。');
+  }catch(error){output.textContent='シミュレーション失敗：'+(error?.message||String(error));}
+  finally{button.disabled=false;button.textContent='配点変更をシミュレーション';}
+}
+</script>
+
 <section class="card" data-panel="audit" style="margin:20px 0;padding:18px">
   <div class="card" id="fundAllocationPeriodComparison" style="margin:20px 0;padding:18px;border:2px solid #438cff;background:linear-gradient(145deg,#192e49,#122238);border-radius:16px">
     <h2>前半・後半の成績比較（読み取り専用）</h2>
@@ -3123,59 +3177,7 @@ html body #racerProfileModal .racer-profile-source {
   <p class="muted">回収率＝払戻総額÷購入総額×100。合成オッズ別の成績は、記録した実購入額・払戻額を基に集計します。入力値は手入力のため、投票履歴と照合してください。記録を消すと復元できません。</p>
 </section>
 
-<section class="card" data-panel="audit" id="newAiWeightSimulation" tabindex="-1" style="margin:20px 0;padding:16px;border:1px solid #31527a;background:#101f35;color:#f4f7fb;border-radius:14px">
-  <h2 style="margin:0 0 8px">03-08-14｜新AI v2 配点変更シミュレーション</h2>
-  <p style="font-size:13px;line-height:1.6;color:#c5d2e3;margin:0 0 12px">現行の新AI v2は変更せず、保存済みの独立予想を使ってSTの重みだけを仮想変更します。確定結果がある同じレースで比較します。</p>
-  <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
-    <label style="font-size:13px">開始日<input id="newAiWeightDateFrom" type="date" style="display:block;width:100%;margin-top:4px"></label>
-    <label style="font-size:13px">終了日<input id="newAiWeightDateTo" type="date" style="display:block;width:100%;margin-top:4px"></label>
-  </div>
-  <label style="display:block;margin-top:10px;font-size:13px">仮想ST配点（全体に対する割合）
-    <select id="newAiWeightStPercent" style="display:block;width:100%;margin-top:4px;padding:10px;border-radius:8px">
-      <option value="10">10%</option><option value="12">12%</option><option value="14">14%</option><option value="14.45" selected>14.45%（現行）</option><option value="16">16%</option><option value="18">18%</option><option value="20">20%</option><option value="22">22%</option><option value="25">25%</option>
-    </select>
-  </label>
-  <button type="button" id="newAiWeightRunButton" onclick="runNewAiWeightSimulation()" style="width:100%;margin-top:12px;min-height:46px;background:#2865cf;color:white;border:0;border-radius:9px;font-weight:800">配点変更をシミュレーション</button>
-  <div id="newAiWeightSimulationResult" role="status" aria-live="polite" style="white-space:pre-wrap;overflow-wrap:anywhere;margin-top:12px;padding:12px;border-radius:9px;background:#f5f7fb;color:#172033;font-size:13px;line-height:1.7">期間と仮想ST配点を選び、シミュレーションを実行してください。</div>
-  <p style="font-size:11px;color:#aebed2;margin:10px 0 0;line-height:1.5">注意：ST取得率は保存済み独立予想内の6艇データを分母に算出します。取得を試みた全レースに対する保存率とは区別して表示します。ここでは本番配点・予想・DBへの書き込みは行いません。</p>
-</section>
-<script>
-async function runNewAiWeightSimulation(){
-  const button=document.getElementById('newAiWeightRunButton');
-  const output=document.getElementById('newAiWeightSimulationResult');
-  const from=document.getElementById('newAiWeightDateFrom')?.value||'';
-  const to=document.getElementById('newAiWeightDateTo')?.value||'';
-  const weight=document.getElementById('newAiWeightStPercent')?.value||'14.45';
-  if(from&&to&&from>to){output.textContent='開始日は終了日以前の日付にしてください。';return;}
-  button.disabled=true;button.textContent='集計中…';output.textContent='保存済み新AI v2データと確定結果を読み込んでいます…';
-  try{
-    const params=new URLSearchParams({st_weight_percent:weight});
-    if(from)params.set('date_from',from.replaceAll('-',''));
-    if(to)params.set('date_to',to.replaceAll('-',''));
-    const response=await fetch('/api/verification/new-ai-weight-simulation?'+params.toString(),{cache:'no-store'});
-    const data=await response.json();
-    if(!response.ok)throw new Error(data.detail||('HTTP '+response.status));
-    const fmt=value=>value===null||value===undefined?'—':Number(value).toLocaleString('ja-JP');
-    const pct=value=>value===null||value===undefined?'—':Number(value).toFixed(2)+'%';
-    const delta=(a,b)=>a===null||b===null||a===undefined||b===undefined?'—':(b-a>=0?'+':'')+(b-a).toFixed(2)+'pt';
-    const b=data.baseline||{},s=data.simulated||{},c=data.st_coverage||{};
-    output.textContent=
-      '対象期間：'+(from||'全期間')+' ～ '+(to||'最新')+'\n'+
-      '独立予想保存レース：'+fmt(data.saved_races)+'件\n'+
-      'ST取得艇：'+fmt(c.boats_with_st)+' / '+fmt(c.boat_records)+'艇（'+pct(c.boat_coverage_percent)+'）\n'+
-      'ST 6艇完備：'+fmt(c.complete_six_boat_races)+'レース ／ 一部取得：'+fmt(c.partial_st_races)+'レース ／ F情報：'+fmt(c.foul_st_boats)+'艇\n\n'+
-      '【現行配点】ST '+pct(data.current_st_weight_percent)+'\n'+
-      '頭的中率：'+pct(b.head_hit_rate)+'（'+fmt(b.head_hits)+' / '+fmt(b.evaluated)+'）\n'+
-      '頭候補内的中率：'+pct(b.head_candidate_hit_rate)+'\n\n'+
-      '【仮想配点】ST '+pct(data.st_weight_percent)+'\n'+
-      '頭的中率：'+pct(s.head_hit_rate)+'（'+fmt(s.head_hits)+' / '+fmt(s.evaluated)+'） '+delta(b.head_hit_rate,s.head_hit_rate)+'\n'+
-      '頭候補内的中率：'+pct(s.head_candidate_hit_rate)+' '+delta(b.head_candidate_hit_rate,s.head_candidate_hit_rate)+'\n\n'+
-      '比較対象：現行・仮想とも確定結果がある同一の'+fmt(b.evaluated)+'レース\n'+
-      '※'+(data.note||'読み取り専用の試算です。');
-  }catch(error){output.textContent='シミュレーション失敗：'+(error?.message||String(error));}
-  finally{button.disabled=false;button.textContent='配点変更をシミュレーション';}
-}
-</script>
+
 
 
 
