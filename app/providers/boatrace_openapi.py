@@ -3185,7 +3185,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                         if (race_date_value, venue_value, race_no_value) in common_race_keys:
                             continue
                         diagnostic_rows = db.execute(
-                            "SELECT p.model_key,p.ranking_json,r.result_json "
+                            "SELECT p.model_key,p.ranking_json,r.result_json,p.heads_json,p.tickets_json "
                             "FROM model_race_predictions p LEFT JOIN race_results r "
                             "ON r.race_date=p.race_date AND r.venue_code=p.venue_code AND r.race_no=p.race_no "
                             "WHERE p.race_date=? AND p.venue_code=? AND p.race_no=? "
@@ -3224,6 +3224,28 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                                     reason = "新AI v2の独立版データ条件を満たさない"
                             except (TypeError, ValueError, json.JSONDecodeError):
                                 reason = "新AI v2の予想データを読み取れない"
+                        # The common-sample builder also requires parseable heads/tickets
+                        # for every model. Diagnose those failures explicitly; otherwise
+                        # the UI can show excluded races with no explanation.
+                        if reason is None:
+                            for required_model in model_keys:
+                                model_row = diagnostic_by_model.get(required_model)
+                                if model_row is None:
+                                    reason = f"{required_model}の保存行がありません"
+                                    break
+                                try:
+                                    parsed_heads = json.loads(model_row[3] or "[]")
+                                    parsed_tickets = json.loads(model_row[4] or "[]")
+                                    parsed_ranking = json.loads(model_row[1] or "[]")
+                                    if not isinstance(parsed_ranking, list) or len(parsed_ranking) != 6:
+                                        reason = f"{required_model}の順位データが6艇分ではありません"
+                                        break
+                                    if not isinstance(parsed_heads, list) or not isinstance(parsed_tickets, list):
+                                        reason = f"{required_model}の頭候補・買い目データ形式が不正です"
+                                        break
+                                except (TypeError, ValueError, json.JSONDecodeError, IndexError):
+                                    reason = f"{required_model}の順位データを読み取れません"
+                                    break
                         if reason:
                             uncompared_details.append({
                                 "race_date": str(race_date_value),
