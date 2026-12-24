@@ -12043,6 +12043,19 @@ body.kr-mode-detail #krDetailBoatAnalysis{display:block}
  },{once:true});
 })();
 </script>
+
+<style id="krestiva-audit-top-spacing-v1">
+/* 03 Verification: remove the unnecessary top gap on compact iPhone screens. */
+@media(max-width:600px){
+ body .wrap>section.card[data-panel="audit"]{
+  margin-top:0!important;
+  padding-top:7px!important;
+ }
+ body .wrap>section.card[data-panel="audit"]>#auditQuickNav{
+  margin-top:0!important;
+ }
+}
+</style>
 </body>
 </html>
 
