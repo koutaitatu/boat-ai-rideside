@@ -5263,6 +5263,12 @@ async function loadAiPerformanceDegradation(){
   summary.style.cssText='grid-column:1/-1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-bottom:2px';
   summary.innerHTML='<div style="padding:9px;border-radius:8px;background:#173652;text-align:center"><small style="display:block;color:#c5d8e9;font-size:10px">比較可能モデル</small><b style="font-size:18px">'+baselineReady+'/4</b></div><div style="padding:9px;border-radius:8px;background:#173652;text-align:center"><small style="display:block;color:#c5d8e9;font-size:10px">直近 評価件数</small><b style="font-size:18px">'+recentTotal.toLocaleString('ja-JP')+'R</b></div><div style="padding:9px;border-radius:8px;background:#173652;text-align:center"><small style="display:block;color:#c5d8e9;font-size:10px">前期間 評価件数</small><b style="font-size:18px">'+baselineTotal.toLocaleString('ja-JP')+'R</b></div>';
   results.appendChild(summary);
+  if(baselineTotal===0){
+   const reason=document.createElement('div');
+   reason.style.cssText='grid-column:1/-1;padding:9px 11px;border:1px solid #b9853d;border-radius:8px;background:#3b2b18;color:#f4dfbd;font-size:12px;line-height:1.5';
+   reason.textContent='前期間の判定保留理由：12/12〜12/18の4モデル保存予想が0件です。12/18の公式結果は12レース分ありますが、対応する保存予想がないため比較できません。過去予想の復元・水増しは行いません。';
+   results.appendChild(reason);
+  }
   const cards=modelRows.map(model=>{
    const recent=model.recent||{},base=model.baseline||{},delta=model.delta_percentage_points;
    const label=model.status==='degradation_alert'?'⚠️ 低下の可能性':model.status==='insufficient_sample'?'⏳ 判定保留':'✓ 明確な低下なし';
@@ -5272,8 +5278,8 @@ async function loadAiPerformanceDegradation(){
    return '<article style="min-width:0;padding:7px;border:1px solid '+border+';border-radius:10px;background:#0b2035;color:#f3f8ff">'
     +'<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap"><strong style="font-size:13px">'+(names[model.model_key]||model.model_key)+'</strong><span style="font-size:10px;font-weight:900">'+label+'</span></div>'
     +'<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-top:7px">'
-    +'<div style="min-width:0;padding:6px;border-radius:8px;background:#173652"><small style="display:block;color:#c5d8e9;font-size:9px;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">直近 '+compactRange(recent.start,recent.end)+' · '+(recent.evaluated_races||0)+'R</small><b style="font-size:18px">'+rate(recent.head_candidate_hit_rate)+'</b></div>'
-    +'<div style="min-width:0;padding:6px;border-radius:8px;background:#173652"><small style="display:block;color:#c5d8e9;font-size:9px;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">前期間 '+compactRange(base.start,base.end)+' · '+(base.evaluated_races||0)+'R</small><b style="font-size:18px">'+rate(base.head_candidate_hit_rate)+'</b></div></div>'
+    +'<div style="min-width:0;padding:6px;border-radius:8px;background:#173652"><small style="display:block;color:#c5d8e9;font-size:10px;line-height:1.25">直近 '+compactRange(recent.start,recent.end)+'</small><small style="display:block;color:#c5d8e9;font-size:9px;line-height:1.2">'+(recent.evaluated_races||0)+'R 評価</small><b style="font-size:18px">'+rate(recent.head_candidate_hit_rate)+'</b></div>'
+    +'<div style="min-width:0;padding:6px;border-radius:8px;background:#173652"><small style="display:block;color:#c5d8e9;font-size:10px;line-height:1.25">前期間 '+compactRange(base.start,base.end)+'</small><small style="display:block;color:#c5d8e9;font-size:9px;line-height:1.2">'+(base.evaluated_races||0)+'R 評価</small><b style="font-size:18px">'+rate(base.head_candidate_hit_rate)+'</b></div></div>'
     +'<div style="margin-top:7px;font-size:12px;color:#d6e5f4">差分：<b>'+deltaText+'</b></div></article>';
   }).join('');
   results.innerHTML=cards||'<p>比較データがありません。</p>';
