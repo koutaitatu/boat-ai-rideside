@@ -3750,6 +3750,52 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 stats["winner_in_top3_rate"] = round(stats["winner_in_top3"] / n_valid * 100, 1) if n_valid else None
                 stats["exact_top3_order_rate"] = round(stats["exact_top3_order"] / n_valid * 100, 1) if n_valid else None
 
+            # Diagnose new_ai_v2 head misses on the exact same four-model sample.
+            miss_rows = [entry for entry in valid_rows
+                         if entry[2]["new_ai_v2"][0] != entry[1][0]]
+            top3_miss_rows = [entry for entry in valid_rows
+                              if entry[1][0] not in entry[2]["new_ai_v2"][:3]]
+            def frequency(values):
+                counts = {}
+                for value in values:
+                    key = str(value)
+                    counts[key] = counts.get(key, 0) + 1
+                return [{"value": key, "count": count}
+                        for key, count in sorted(counts.items(), key=lambda pair: (-pair[1], pair[0]))]
+            miss_rank = {}
+            model_head_hits_on_misses = {key: 0 for key in model_keys}
+            for row, actual, rankings in miss_rows:
+                new_order = rankings["new_ai_v2"]
+                winning_boat = actual[0]
+                miss_rank[winning_boat] = miss_rank.get(winning_boat, 0) + 1
+                for key in model_keys:
+                    model_head_hits_on_misses[key] += int(rankings[key][0] == winning_boat)
+            rank_distribution = {}
+            for row, actual, rankings in miss_rows:
+                winner = actual[0]
+                rank = rankings["new_ai_v2"].index(winner) + 1
+                rank_distribution[rank] = rank_distribution.get(rank, 0) + 1
+            result["four_model_comparison"]["new_ai_v2_failure_analysis"] = {
+                "sample_count": n_valid,
+                "head_miss_races": len(miss_rows),
+                "head_miss_rate": round(len(miss_rows) / n_valid * 100, 1) if n_valid else None,
+                "winner_not_top3_races": len(top3_miss_rows),
+                "winner_boat_distribution": frequency([entry[1][0] for entry in miss_rows]),
+                "winner_ai_rank_distribution": frequency([
+                    entry[2]["new_ai_v2"].index(entry[1][0]) + 1 for entry in miss_rows
+                ]),
+                "other_model_head_hits_on_new_ai_misses": model_head_hits_on_misses,
+                "examples": [{
+                    "race_date": str(row[0]), "venue_code": str(row[1]).zfill(2),
+                    "race_no": int(row[2]), "winner": int(actual[0]),
+                    "new_ai_v2_head": int(rankings["new_ai_v2"][0]),
+                    "new_ai_v2_winner_rank": int(rankings["new_ai_v2"].index(actual[0]) + 1),
+                    "legacy_head": int(rankings["legacy_ai"][0]),
+                    "rideside_head": int(rankings["rideside"][0]),
+                    "krestiva_head": int(rankings["krestiva_character"][0]),
+                } for row, actual, rankings in miss_rows[:30]],
+                "note": "4モデルすべての独立予想・確定結果が揃った同一レースだけで集計。新AI v2の失敗レースを他モデルが頭1位で当てた件数を比較します。"
+            }
             ticket_count = 0
             ticket_excluded = 0
             for row, actual, rankings in valid_rows:
