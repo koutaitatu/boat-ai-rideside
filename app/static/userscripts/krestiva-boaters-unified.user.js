@@ -1,9 +1,9 @@
 // ==UserScript==
 // @name         KRESTIVA AI - BOATERS統合連携
 // @namespace    https://krestiva-ai-staging.onrender.com/
-// @version      2.3.5
-// @updateURL    https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/staging/krestiva-integrated-ui/app/static/userscripts/krestiva-boaters-unified.meta.js?v=235
-// @downloadURL  https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/staging/krestiva-integrated-ui/app/static/userscripts/krestiva-boaters-unified.user.js?v=235
+// @version      2.3.6
+// @updateURL    https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/staging/krestiva-integrated-ui/app/static/userscripts/krestiva-boaters-unified.meta.js?v=236
+// @downloadURL  https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/staging/krestiva-integrated-ui/app/static/userscripts/krestiva-boaters-unified.user.js?v=236
 // @description  BOATERSの3連単オッズ・連対率・AI展開・確定着順を統合送信
 // @match        https://boaters-boatrace.com/race/*
 // @match        https://www.boaters-boatrace.com/race/*
@@ -15,7 +15,7 @@
   'use strict';
   // Do not silently exit on a stale page-global flag. Re-entry is controlled by
   // the per-feature guards below; show the diagnostic before any collector starts.
-  window.__KRESTIVA_BOATERS_UNIFIED_V235__ = true;
+  window.__KRESTIVA_BOATERS_UNIFIED_V236__ = true;
   // Always show a small boot marker so we can distinguish script injection from parser/collector failures.
   function showBootMarker(message, color) {
     try {
@@ -30,7 +30,7 @@
       marker.style.background = color || '#123b66';
     } catch (_) {}
   }
-  showBootMarker('KRESTIVA AI Userscript v2.3.5：起動しました', '#123b66');
+  showBootMarker('KRESTIVA AI Userscript v2.3.6：起動しました', '#123b66');
 
   var path = location.pathname;
   // Keep the BOATERS metrics tab in the current Safari tab.
@@ -335,12 +335,28 @@
         parserDebug.header_spread=Math.round(headerSpread);
         if(headerSet&&headerSet.length===5){
           headerSet.sort(function(a,b){return a.x-b.x;});
-          var common=headerSet[0].el;
-          while(common&&!headerSet.every(function(h){return common.contains(h.el);}))common=common.parentElement;
+          // The lowest common ancestor of metric headings is often ONLY the
+          // header row. Walk upward until the same scope also contains all six
+          // boat labels and their 30 percentage cells (six boats x five metrics).
+          var headerCommon=headerSet[0].el;
+          while(headerCommon&&!headerSet.every(function(h){return headerCommon.contains(h.el);}))headerCommon=headerCommon.parentElement;
+          var common=null,scopeNode=headerCommon,scopeDepth=0,boatLabels=[],pctLeaves=[];
+          for(var scopeStep=0;scopeNode&&scopeStep<14;scopeStep++,scopeNode=scopeNode.parentElement){
+            var scopedLabels=leaves.filter(function(el){return scopeNode.contains(el)&&/^([1-6])(?:号艇)?$/.test(norm(el.innerText||el.textContent||""));});
+            var scopedPercents=leaves.filter(function(el){return scopeNode.contains(el)&&/^\d+(?:\.\d+)?%$/.test(norm(el.innerText||el.textContent||""));});
+            var scopedBoats=new Set(scopedLabels.map(function(el){return Number(norm(el.innerText||el.textContent||"").match(/^([1-6])/)[1]);}));
+            parserDebug.scope_candidates=parserDebug.scope_candidates||[];
+            parserDebug.scope_candidates.push({depth:scopeStep,tag:scopeNode.tagName||"",class_name:String(scopeNode.className||"").slice(0,100),boat_labels:scopedLabels.length,unique_boats:scopedBoats.size,percent_cells:scopedPercents.length});
+            if(scopedBoats.size===6&&scopedPercents.length>=30){
+              common=scopeNode;boatLabels=scopedLabels;pctLeaves=scopedPercents;scopeDepth=scopeStep;break;
+            }
+          }
           parserDebug.common_found=!!common;
+          parserDebug.header_common_tag=headerCommon&&headerCommon.tagName||"";
+          parserDebug.data_scope_depth=common?scopeDepth:null;
           if(common){
-            var boatLabels=leaves.filter(function(el){return common.contains(el)&&/^([1-6])(?:号艇)?$/.test(norm(el.innerText||el.textContent||""));});
-            var pctLeaves=leaves.filter(function(el){return common.contains(el)&&/^\d+(?:\.\d+)?%$/.test(norm(el.innerText||el.textContent||""));});
+            parserDebug.data_scope_tag=common.tagName||"";
+            parserDebug.data_scope_class=String(common.className||"").slice(0,120);
             parserDebug.boat_label_count=boatLabels.length;
             parserDebug.percent_leaf_count=pctLeaves.length;
             var rowsByBoat={},ambiguousBoats=[];
@@ -412,7 +428,7 @@
       // 毎回BOATERSの表示中テーブルを再読込し、期間や数値が変われば再送する。
       const found = readBoatersMetrics();
       lastMetricsCount = (found.boats || []).length;
-      diagnosticBadge.textContent = "読取診断 v2.3.5｜期間："+found.period+"｜艇："+lastMetricsCount+"/6｜項目："+JSON.stringify(found.field_counts||{})+"｜詳細："+JSON.stringify(found.debug||{});
+      diagnosticBadge.textContent = "読取診断 v2.3.6｜期間："+found.period+"｜艇："+lastMetricsCount+"/6｜項目："+JSON.stringify(found.field_counts||{})+"｜詳細："+JSON.stringify(found.debug||{});
       diagnosticBadge.style.background = lastMetricsCount===6 ? "#166534" : "#7c2d12";
       // Persist six-boat metric snapshots even when BOATERS omits a clipped
       // rightmost column on iPhone. Preserve every field actually read; don't
