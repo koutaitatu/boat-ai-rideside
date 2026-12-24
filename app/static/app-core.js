@@ -2799,7 +2799,8 @@ function openOfficialOddsPage(){
     }
     const slugMap={1:"kiryu",2:"toda",3:"edogawa",4:"heiwajima",5:"tamagawa",6:"hamanako",7:"gamagori",8:"tokoname",9:"tsu",10:"mikuni",11:"biwako",12:"suminoe",13:"amagasaki",14:"naruto",15:"marugame",16:"kojima",17:"miyajima",18:"tokuyama",19:"shimonoseki",20:"wakamatsu",21:"ashiya",22:"fukuoka",23:"karatsu",24:"omura"};
     const url='https://boaters-boatrace.com/race/'+slugMap[Number(venue)]+'/'+dateValue+'/'+raceNo+'R/odds?odds-content=3rentan';
-    status.textContent='BOATERS専用タブを開きます。すでに開いている場合は同じタブを再利用します。お気に入り「オッズ取込」で送信したら、KRESTIVA AIのタブに戻ってください。';
+    try{localStorage.setItem('krestivaBoatersReturnState',JSON.stringify({tab:'odds',date:dateValue,venue:Number(venue),race:Number(raceNo),openedAt:Date.now()}));}catch(_){}
+    status.textContent='BOATERS専用タブを開きます。お気に入り「オッズ取込」で送信したら、KRESTIVA AIのタブに戻ってください。戻ると自動で保存オッズを確認します。';
     const opened=window.open(url,'krestivaBoatersOddsTab');
     if(opened){try{opened.focus()}catch(_){}}
     else status.textContent='BOATERS専用タブを開けませんでした。Safariのポップアップ設定を確認してください。';
@@ -2807,31 +2808,39 @@ function openOfficialOddsPage(){
     status.textContent='公式画面を開けませんでした：'+(error?.message||String(error));
   }
 }
-// When Safari returns from BOATERS with Back, refresh the saved Safari import.
-window.addEventListener('pageshow',function(event){
-  const nav=performance.getEntriesByType?performance.getEntriesByType('navigation')[0]:null;
-  if(!event.persisted&&(!nav||nav.type!=='back_forward'))return;
-  let returnState=null;
-  try{returnState=JSON.parse(localStorage.getItem('krestivaBoatersReturnState')||'null');}catch(_){}
-  if(!returnState||returnState.tab!=='odds')return;
-  // Re-select the exact race, then explicitly restore the odds panel even if
-  // Safari restored the document with another panel selected.
-  const dateNode=document.getElementById('raceDate');
-  const venueNode=document.getElementById('venue');
-  const raceNode=document.getElementById('race');
-  if(dateNode&&/^\d{4}-\d{2}-\d{2}$/.test(String(returnState.date||'')))dateNode.value=returnState.date;
-  if(venueNode&&Number(returnState.venue)>=1&&Number(returnState.venue)<=24)venueNode.value=String(returnState.venue);
-  if(raceNode&&Number(returnState.race)>=1&&Number(returnState.race)<=12)raceNode.value=String(returnState.race);
-  if(typeof updateVenueLabel==='function')updateVenueLabel();
-  if(typeof selectRace==='function')selectRace(Number(returnState.race)||1);
-  if(typeof updateCurrentRaceBanner==='function')updateCurrentRaceBanner();
-  if(typeof persistSelectedRaceState==='function')persistSelectedRaceState();
-  switchMainTab('odds');
-  const status=document.getElementById('oddsStatus');
-  if(status)status.textContent='BOATERSから戻りました。選択レースの保存済み最新120点を確認しています…';
-  // switchMainTab('odds') already starts the retry loop; avoid a duplicate request.
-  try{localStorage.removeItem('krestivaBoatersReturnState');}catch(_){}
-});
+// Restore the exact race and resume saved-odds polling whenever Safari returns from BOATERS.
+if(!window.__krestivaBoatersReturnHooks){
+ window.__krestivaBoatersReturnHooks=true;
+ let restoreBusy=false,lastRestoreAt=0;
+ function restoreBoatersOddsAfterReturn(){
+  if(restoreBusy||Date.now()-lastRestoreAt<1200)return;
+  let state=null;
+  try{state=JSON.parse(localStorage.getItem('krestivaBoatersReturnState')||'null');}catch(_){}
+  if(!state||state.tab!=='odds'||!state.openedAt||Date.now()-Number(state.openedAt)>30*60*1000)return;
+  restoreBusy=true;lastRestoreAt=Date.now();
+  try{
+   const dateNode=document.getElementById('raceDate'),venueNode=document.getElementById('venue'),raceNode=document.getElementById('race');
+   if(dateNode&&/^\\d{4}-\\d{2}-\\d{2}$/.test(String(state.date||'')))dateNode.value=state.date;
+   if(venueNode&&Number(state.venue)>=1&&Number(state.venue)<=24)venueNode.value=String(state.venue);
+   if(raceNode&&Number(state.race)>=1&&Number(state.race)<=12)raceNode.value=String(state.race);
+   if(typeof updateVenueLabel==='function')updateVenueLabel();
+   if(typeof selectRace==='function')selectRace(Number(state.race)||1);
+   if(typeof updateCurrentRaceBanner==='function')updateCurrentRaceBanner();
+   if(typeof persistSelectedRaceState==='function')persistSelectedRaceState();
+   if(typeof switchMainTab==='function')switchMainTab('odds');
+   const status=document.getElementById('oddsStatus');
+   if(status)status.textContent='BOATERSから戻りました。保存済みオッズを自動確認しています…';
+   window.dispatchEvent(new Event('krestiva:boaters-return'));
+   try{localStorage.removeItem('krestivaBoatersReturnState');}catch(_){}
+  }catch(error){
+   const status=document.getElementById('oddsStatus');
+   if(status)status.textContent='BOATERS復帰時の自動再開に失敗しました：'+(error?.message||String(error))+'。手動更新も利用できます。';
+  }finally{restoreBusy=false;}
+ }
+ window.addEventListener('pageshow',restoreBoatersOddsAfterReturn);
+ window.addEventListener('focus',restoreBoatersOddsAfterReturn);
+ document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')restoreBoatersOddsAfterReturn();});
+}
 async function loadOddsMovement(){
  const button=document.getElementById('oddsMovementLoadButton');
  const status=document.getElementById('oddsMovementStatus');
@@ -8255,6 +8264,8 @@ if('MutationObserver'in window){
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',start,{once:true});
   else start();
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkSavedOdds();});
+  window.addEventListener('krestiva:boaters-return',()=>{setTimeout(checkSavedOdds,400);setTimeout(checkSavedOdds,1800);setTimeout(checkSavedOdds,4200);});
+  window.addEventListener('focus',()=>{if(!document.hidden)setTimeout(checkSavedOdds,500);});
 })();
 
 try{document.addEventListener('DOMContentLoaded',updateAiDataReadiness);document.addEventListener('change',()=>setTimeout(updateAiDataReadiness,250));document.addEventListener('click',()=>setTimeout(updateAiDataReadiness,500));setInterval(updateAiDataReadiness,5000);}catch(_){}
