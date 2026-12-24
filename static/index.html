@@ -8059,6 +8059,62 @@ function renderDailyAuditDashboard(data,selectedDate){
   const combo=item.actual_order.slice(0,3).join('-');
   featureLines.push(venueName+' '+item.race_no+'R｜頭候補 '+(item.predicted_heads||[]).join(',')+'号艇｜実際の1着 '+item.actual_order[0]+'号艇｜3連単 '+combo);
  });
+ // Read-only failure-cause signals. These are overlapping indicators, not proven causal attribution.
+ const failureRows=evaluated.filter(item=>item.rideside_hit!==true&&Array.isArray(item.actual_order)&&item.actual_order.length>=3);
+ const failureCounts={head:0,ticket:0,exhibition:0,st:0,racer:0,motor:0,course:0,entry:0};
+ const failureSamples=[];
+ const metricSpecs=[
+  ['exhibition_time','展示タイム',false,'exhibition'],
+  ['start_timing','展示ST',false,'st'],
+  ['racer_win_rate','選手勝率',true,'racer'],
+  ['motor_win_rate','モーター勝率',true,'motor'],
+  ['course_win_rate','コース勝率',true,'course'],
+  ['entry_course_top3_rate','進入コース3連対率',true,'entry']
+ ];
+ for(const item of failureRows){
+  const winner=Number(item.actual_order[0]);
+  const heads=(item.predicted_heads||[]).map(Number);
+  const evidence=item.feature_evidence||{};
+  const winnerRow=evidence[String(winner)];
+  const winnerFeatures=winnerRow&&winnerRow.features||{};
+  const overallRank=Number(winnerRow&&winnerRow.overall_rank);
+  if(!heads.includes(winner))failureCounts.head++;
+  const combo=item.actual_order.slice(0,3).join('-');
+  const tickets=Array.isArray(item.predicted_tickets)?item.predicted_tickets:[];
+  const exactTicket=tickets.some(ticket=>{
+   const value=typeof ticket==='string'?ticket:(ticket&& (ticket.ticket||ticket.combination||ticket.combo));
+   return String(value||'').replace(/\\s/g,'')===combo;
+  });
+  if(heads.includes(winner)&&!exactTicket)failureCounts.ticket++;
+  const boatRows=Object.entries(evidence).map(([boat,row])=>({boat:Number(boat),rank:Number(row&&row.overall_rank),features:row&&row.features||{}})).filter(row=>row.boat>=1&&row.boat<=6);
+  for(const [key,label,higher,bucket] of metricSpecs){
+   const valid=boatRows.filter(row=>row.features[key]!==null&&row.features[key]!==undefined&&Number.isFinite(Number(row.features[key]))&&!(key==='start_timing'&&Number(row.features[key])<0));
+   if(valid.length<4)continue;
+   valid.sort((a,b)=>(higher?-1:1)*(Number(a.features[key])-Number(b.features[key])));
+   const metricRank=valid.findIndex(row=>row.boat===winner)+1;
+   if(metricRank>0&&metricRank<=2&&Number.isFinite(overallRank)&&overallRank>2)failureCounts[bucket]++;
+  }
+  if(failureSamples.length<8){
+   const signals=metricSpecs.filter(([key,,higher])=>{
+    const valid=boatRows.filter(row=>row.features[key]!==null&&row.features[key]!==undefined&&Number.isFinite(Number(row.features[key]))&&!(key==='start_timing'&&Number(row.features[key])<0));
+    if(valid.length<4)return false;
+    valid.sort((a,b)=>(higher?-1:1)*(Number(a.features[key])-Number(b.features[key])));
+    return valid.slice(0,2).some(row=>row.boat===winner);
+   }).map(([,label])=>label);
+   failureSamples.push((venueNames[Number(item.venue_code)]||('場'+item.venue_code))+' '+item.race_no+'R：1着 '+winner+'号艇／AI頭候補 '+(heads.join('・')||'未保存')+'／総合順位 '+(Number.isFinite(overallRank)?overallRank+'位':'不明')+'／勝ち艇の上位シグナル '+(signals.join('・')||'確認できず'));
+  }
+ }
+ featureLines.push('','【敗因候補の自動分類｜照合済み不的中レース '+failureRows.length+'件】',
+  '頭候補の選定漏れ：'+failureCounts.head+'件',
+  '頭候補には入ったが保存買い目に実着順がない：'+failureCounts.ticket+'件',
+  '展示タイム上位2艇を総合順位3位以下にした：'+failureCounts.exhibition+'件',
+  'ST上位2艇を総合順位3位以下にした：'+failureCounts.st+'件',
+  '選手勝率上位2艇を総合順位3位以下にした：'+failureCounts.racer+'件',
+  'モーター勝率上位2艇を総合順位3位以下にした：'+failureCounts.motor+'件',
+  'コース勝率上位2艇を総合順位3位以下にした：'+failureCounts.course+'件',
+  '進入コース3連対率上位2艇を総合順位3位以下にした：'+failureCounts.entry+'件',
+  '※各項目は重複して数える「原因候補」です。実際の因果関係を断定せず、予想時点で保存されたデータだけを使用します。');
+ if(failureSamples.length)featureLines.push('【不的中レースの確認例】',...failureSamples);
  const featureDetails=document.createElement('details');featureDetails.style.cssText='width:100%';
  const featureSummary=document.createElement('summary');featureSummary.textContent='分析内容を表示・非表示';featureSummary.style.cssText='cursor:pointer;font-weight:800;color:#1e3a5f;padding:4px 2px;line-height:1.5';
  const featureText=document.createElement('pre');featureText.textContent=featureLines.join('\n');featureText.style.cssText='white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.65 -apple-system,BlinkMacSystemFont,sans-serif;background:transparent;color:#172033;margin:10px 0 0;padding:0;border:0';
