@@ -1607,9 +1607,11 @@ preview_monitor_status = {
     "total_scans": 0, "total_venues_checked": 0, "total_races_checked": 0,
     "total_predictions_saved": 0, "total_waiting_preview": 0,
     "total_new_ai_v2_refreshed": 0, "total_waiting_course_history": 0,
+    "total_st_complete_races": 0, "total_st_incomplete_races": 0,
     "current_venues_checked": 0, "current_races_checked": 0,
     "current_predictions_saved": 0, "current_waiting_preview": 0,
     "current_new_ai_v2_refreshed": 0, "current_waiting_course_history": 0,
+    "current_st_complete_races": 0, "current_st_incomplete_races": 0,
 }
 
 
@@ -1657,6 +1659,7 @@ async def _preview_monitor_worker():
             "venues_checked": 0, "races_checked": 0,
             "predictions_updated": 0, "waiting_preview": 0,
             "new_ai_v2_refreshed": 0, "waiting_course_history": 0,
+            "st_complete_races": 0, "st_incomplete_races": 0,
             "errors": [],
         }
         preview_monitor_status.update({
@@ -1665,6 +1668,7 @@ async def _preview_monitor_worker():
             "current_venues_checked": 0, "current_races_checked": 0,
             "current_predictions_saved": 0, "current_waiting_preview": 0,
             "current_new_ai_v2_refreshed": 0, "current_waiting_course_history": 0,
+            "current_st_complete_races": 0, "current_st_incomplete_races": 0,
             "current_errors": [],
         })
         try:
@@ -1697,6 +1701,17 @@ async def _preview_monitor_worker():
                             raw["race_date"] = date_key
                             race = Race.model_validate(raw)
                             boats = race.boats
+                            # Track merged structured-feed + BOATERS ST availability by race.
+                            st_available_count = sum(
+                                1 for boat in boats
+                                if boat.start_timing is not None and math.isfinite(float(boat.start_timing))
+                            )
+                            if st_available_count == 6:
+                                scan["st_complete_races"] += 1
+                                preview_monitor_status["current_st_complete_races"] = scan["st_complete_races"]
+                            else:
+                                scan["st_incomplete_races"] += 1
+                                preview_monitor_status["current_st_incomplete_races"] = scan["st_incomplete_races"]
                             # Require all six exhibition times and ST values; negative F values are valid.
                             if len(boats) != 6 or any(b.exhibition_time is None or b.start_timing is None for b in boats):
                                 scan["waiting_preview"] += 1
@@ -1887,6 +1902,10 @@ async def _preview_monitor_worker():
                 "waiting_course_history": scan["waiting_course_history"],
                 "total_new_ai_v2_refreshed": int(preview_monitor_status.get("total_new_ai_v2_refreshed") or 0) + scan["new_ai_v2_refreshed"],
                 "total_waiting_course_history": int(preview_monitor_status.get("total_waiting_course_history") or 0) + scan["waiting_course_history"],
+                "st_complete_races": scan["st_complete_races"],
+                "st_incomplete_races": scan["st_incomplete_races"],
+                "total_st_complete_races": int(preview_monitor_status.get("total_st_complete_races") or 0) + scan["st_complete_races"],
+                "total_st_incomplete_races": int(preview_monitor_status.get("total_st_incomplete_races") or 0) + scan["st_incomplete_races"],
             })
         await asyncio.sleep(60)
 
