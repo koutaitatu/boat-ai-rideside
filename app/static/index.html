@@ -5970,11 +5970,20 @@ function toggleCourseShadowScreenshotMode(){
   // BOATERS uses dedicated route suffixes for each detail tab:
   // /odds = odds table, /data = AI展開予想・AI3連対率.
   const url=isMetrics?raceBase+'/data':raceBase+'/odds?odds-content=3rentan';
-  try{localStorage.setItem('krestivaBoatersReturnState',JSON.stringify({tab:isMetrics?'ai':'odds',date,venue,race,savedAt:Date.now(),url}));}catch(_){}
-  // 連対率・展開はBOATERS側の同一レース画面内で切り替えるため、同じタブで開く。
-  // オッズだけはKRESTIVAへ戻りやすいよう従来どおり新しいタブを使う。
+  // BOATERS連対率から戻ったときは、必ずKRESTIVA AIの04：オッズへ復帰する。
+  const returnState={tab:'odds',date,venue,race,savedAt:Date.now(),url};
+  try{localStorage.setItem('krestivaBoatersReturnState',JSON.stringify(returnState));}catch(_){}
   if(isMetrics){
-   if(status)status.textContent='BOATERSの連対率・展開画面を同じタブで開きます。';
+   // SafariがBFCacheを使わずKRESTIVAを再読み込みしても、URL handoffで選択レースと04：オッズを復元できるようにする。
+   try{
+    const returnUrl=new URL(window.location.href);
+    returnUrl.searchParams.set('date',date);
+    returnUrl.searchParams.set('venue',String(venue));
+    returnUrl.searchParams.set('race',String(race));
+    returnUrl.searchParams.set('tab','odds');
+    history.replaceState(history.state,'',returnUrl.pathname+returnUrl.search+returnUrl.hash);
+   }catch(_){}
+   if(status)status.textContent='BOATERS連対率を開きます。戻るボタンで04：オッズへ戻れます。';
    location.assign(url);
    return true;
   }
