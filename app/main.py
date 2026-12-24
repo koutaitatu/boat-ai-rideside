@@ -9004,6 +9004,62 @@ def prediction_performance_degradation(
     }
 
 
+@app.get("/api/history/performance-coverage")
+def prediction_performance_coverage(
+    as_of: str | None = Query(default=None, pattern=r"^\d{8}$"),
+):
+    """Read-only coverage counts for the two periods used by 07-07."""
+    if not getattr(provider, "_db_available", False):
+        return {"available": False, "reason": "database_unavailable", "models": []}
+    end_date = datetime.strptime(as_of, "%Y%m%d").date() if as_of else datetime.now(ZoneInfo("Asia/Tokyo")).date()
+    recent_start = (end_date - timedelta(days=6)).strftime("%Y%m%d")
+    recent_end = end_date.strftime("%Y%m%d")
+    baseline_start = (end_date - timedelta(days=13)).strftime("%Y%m%d")
+    baseline_end = (end_date - timedelta(days=7)).strftime("%Y%m%d")
+    model_keys = ("new_ai_v2", "legacy_ai", "rideside", "krestiva_character")
+    try:
+        with provider._db_connect() as db:
+            rows = db.execute(
+                """SELECT p.model_key,
+                          CASE WHEN CAST(p.race_date AS TEXT) BETWEEN ? AND ? THEN 'recent' ELSE 'baseline' END AS period,
+                          COUNT(*) AS saved_predictions,
+                          SUM(CASE WHEN e.actual_order_json IS NOT NULL
+                                    AND TRIM(CAST(e.actual_order_json AS TEXT)) NOT IN ('','[]','null')
+                                   THEN 1 ELSE 0 END) AS evaluated_predictions
+                   FROM model_race_predictions p
+                   LEFT JOIN race_evaluations e
+                     ON CAST(e.race_date AS TEXT)=CAST(p.race_date AS TEXT)
+                    AND CAST(e.venue_code AS INTEGER)=CAST(p.venue_code AS INTEGER)
+                    AND CAST(e.race_no AS INTEGER)=CAST(p.race_no AS INTEGER)
+                   WHERE CAST(p.race_date AS TEXT) BETWEEN ? AND ?
+                     AND p.model_key IN (?,?,?,?)
+                   GROUP BY p.model_key, period""",
+                (recent_start, recent_end, baseline_start, recent_end, *model_keys),
+            ).fetchall()
+    except Exception as exc:
+        logger.exception("PERFORMANCE_COVERAGE_READ_FAILED")
+        raise HTTPException(status_code=503, detail="比較データ蓄積状況を読み込めませんでした。") from exc
+    grouped = {key: {"recent": {"saved": 0, "evaluated": 0}, "baseline": {"saved": 0, "evaluated": 0}} for key in model_keys}
+    for model_key, period, saved, evaluated in rows:
+        if model_key in grouped and period in ("recent", "baseline"):
+            grouped[model_key][period] = {"saved": int(saved or 0), "evaluated": int(evaluated or 0)}
+    models = []
+    for key in model_keys:
+        item = {"model_key": key}
+        for period in ("recent", "baseline"):
+            saved = grouped[key][period]["saved"]
+            evaluated = grouped[key][period]["evaluated"]
+            item[period] = {"saved_predictions": saved, "evaluated_predictions": evaluated, "pending_predictions": max(0, saved - evaluated)}
+        models.append(item)
+    return {
+        "available": True,
+        "recent": {"start": recent_start, "end": recent_end},
+        "baseline": {"start": baseline_start, "end": baseline_end},
+        "models": models,
+        "note": "保存予想と確定結果照合の件数のみを表示します。予想履歴の復元・補完は行いません。",
+    }
+
+
 _audit_refresh_last_started = 0.0
 
 _boaters_audit_repair_status = {"running": False, "last_run": None}
