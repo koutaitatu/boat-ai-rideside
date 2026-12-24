@@ -12061,6 +12061,20 @@ body.kr-mode-detail #krDetailBoatAnalysis{display:block}
 /* iPhone: remove extra top gap while preserving bottom navigation clearance. */
 @media(max-width:600px){body .wrap{padding-top:0!important}#scenarioEvalPanel{margin-top:0!important;padding-top:0!important}}
 </style>
+
+<style id="krestiva-audit-nav-gap-v2">
+/* iPhone: pull the active verification panel directly beneath the tab strip. */
+@media(max-width:600px){
+ body section.card[data-panel="audit"]:not([hidden]){
+  margin-top:-180px!important;
+  position:relative!important;
+  z-index:1!important;
+ }
+ body section.card[data-panel="audit"]:not([hidden])>#auditQuickNav{
+  margin-top:0!important;
+ }
+}
+</style>
 </body>
 </html>
 
