@@ -6340,6 +6340,21 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             selected_date = race_date or datetime.now(ZoneInfo("Asia/Tokyo")).strftime("%Y%m%d")
             if not re.fullmatch(r"\d{8}", selected_date):
                 return {}
+            attempt_key = f"{selected_date}:{stadium_no}:{int(race_no)}"
+            now_mono = monotonic()
+            attempts = getattr(self, "_boaters_preview_last_attempts", None)
+            if not isinstance(attempts, dict):
+                attempts = {}
+                self._boaters_preview_last_attempts = attempts
+            last_attempt = float(attempts.get(attempt_key) or 0.0)
+            if now_mono - last_attempt < 300.0:
+                return {}
+            attempts[attempt_key] = now_mono
+            if len(attempts) > 1200:
+                self._boaters_preview_last_attempts = {
+                    key: value for key, value in attempts.items()
+                    if now_mono - float(value or 0.0) < 900.0
+                }
             date_label = f"{selected_date[:4]}-{selected_date[4:6]}-{selected_date[6:]}"
             url = f"https://boaters-boatrace.com/race/{slug}/{date_label}/{int(race_no)}R/last-minute"
             async with httpx.AsyncClient(timeout=min(self.timeout, 10.0), follow_redirects=True,
@@ -6358,7 +6373,14 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 response.raise_for_status()
             parser = _BoatersTableParser()
             parser.feed(response.text)
-            return parser.preview_fields(racer_names=racer_names)
+            parsed = parser.preview_fields(racer_names=racer_names)
+            st_count = sum(1 for item in parsed.values() if item.get("start_timing") is not None)
+            exhibition_count = sum(1 for item in parsed.values() if item.get("exhibition_time") is not None)
+            logger.info(
+                "BOATERS_PREVIEW_PARSED date=%s venue=%s race=%s st_boats=%s exhibition_boats=%s",
+                selected_date, venue, race_no, st_count, exhibition_count,
+            )
+            return parsed
         except (httpx.HTTPError, ValueError, TypeError) as exc:
             logger.warning("BOATERS_PREVIEW_UNAVAILABLE venue=%s race=%s error=%s",
                            venue, race_no, type(exc).__name__)
