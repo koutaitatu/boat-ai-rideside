@@ -5234,6 +5234,44 @@ body #krestivaRaceHub{margin-bottom:14px!important}
   <p style="margin:9px 0 0;color:#b9cde0;font-size:10px;line-height:1.6">判定は頭候補（保存された上位2艇）への1着艇包含率の比較です。回収率・利益の低下を示すものではなく、利益を保証しません。</p>
  </section>
 </details>
+<details class="analysis-fold" id="analysisCoverage">
+ <summary>07-08 📊 比較データ蓄積状況</summary>
+ <section style="margin:12px 0;padding:12px;border:1px solid #4c8da7;border-radius:13px;background:#102a43;color:#f3f8ff">
+  <h3 style="margin:0 0 6px;color:#fff;font-size:16px">07-08｜比較データ蓄積状況</h3>
+  <p style="margin:0 0 10px;color:#d2e3f2;font-size:12px;line-height:1.55">07-07と同じ直近7日・前7日の保存予想数、結果照合数、未照合数を確認します。履歴の復元や補完は行いません。</p>
+  <button type="button" id="aiPerformanceCoverageRefresh" onclick="loadAiPerformanceCoverage()" style="width:100%;min-height:44px;border:0;border-radius:9px;background:#087cba;color:#fff;font-size:14px;font-weight:900">07-08 蓄積状況を更新</button>
+  <div id="aiPerformanceCoverageStatus" role="status" aria-live="polite" style="margin:9px 0;color:#dceaf6;font-size:12px">未取得です。</div>
+  <div id="aiPerformanceCoverageResults" style="display:grid;grid-template-columns:1fr;gap:8px"></div>
+ </section>
+</details>
+<script id="ai-performance-coverage-ui-v1">
+async function loadAiPerformanceCoverage(){
+ const button=document.getElementById('aiPerformanceCoverageRefresh');
+ const status=document.getElementById('aiPerformanceCoverageStatus');
+ const results=document.getElementById('aiPerformanceCoverageResults');
+ if(!status||!results)return;
+ if(button){button.disabled=true;button.textContent='07-08 読み込み中…';}
+ status.textContent='保存予想と結果照合の件数を確認しています…';
+ results.innerHTML='';
+ try{
+  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),20000);
+  let response;
+  try{response=await fetch('/api/history/performance-coverage',{cache:'no-store',signal:controller.signal});}
+  finally{clearTimeout(timer);}
+  const data=await response.json();
+  if(!response.ok)throw new Error(data.detail||('API '+response.status));
+  if(!data.available)throw new Error('データベースを利用できません。');
+  const names={new_ai_v2:'新AI v2',legacy_ai:'従来AI',rideside:'RIDE SIDE',krestiva_character:'KRESTIVA AI'};
+  const range=p=>{const a=String(p.start||''),b=String(p.end||'');const fmt=x=>x.length===8?Number(x.slice(4,6))+'/'+Number(x.slice(6,8)):x;const x=fmt(a),y=fmt(b);return x&&y?x+'〜'+y:'—';};
+  status.textContent='直近 '+range(data.recent)+'｜前期間 '+range(data.baseline)+'｜読み取り専用';
+  results.innerHTML=(data.models||[]).map(m=>{
+   const box=(label,x)=>'<div style="padding:8px;border-radius:8px;background:#173652"><b style="display:block;font-size:11px;color:#d6e5f4">'+label+'</b><span style="font-size:12px">保存 '+x.saved_predictions+'件</span><br><span style="font-size:12px">照合 '+x.evaluated_predictions+'件</span><br><span style="font-size:12px">未照合 '+x.pending_predictions+'件</span></div>';
+   return '<article style="padding:9px;border:1px solid #6987a5;border-radius:9px;background:#0b2035"><b style="font-size:13px">'+(names[m.model_key]||m.model_key)+'</b><div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-top:7px">'+box('直近7日',m.recent)+box('前7日',m.baseline)+'</div></article>';
+  }).join('')||'<p>データがありません。</p>';
+ }catch(error){status.textContent=error.name==='AbortError'?'20秒でタイムアウトしました。再度お試しください。':'取得エラー：'+(error.message||String(error));}
+ finally{if(button){button.disabled=false;button.textContent='07-08 蓄積状況を更新';}}
+}
+</script>
 <script id="ai-performance-degradation-ui-v1">
 async function loadAiPerformanceDegradation(){
  const button=document.getElementById('aiPerformanceDegradationRefresh');
