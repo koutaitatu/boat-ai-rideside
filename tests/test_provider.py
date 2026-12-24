@@ -199,6 +199,27 @@ def test_boaters_preview_parses_mobile_racer_cards_and_start_graphic():
 
 
 
+def test_boaters_preview_parses_combined_st_text_and_image_alt_without_shifting_lanes():
+    parser = _BoatersTableParser()
+    parser.feed('<div>ST .15 .01 .02 F.06 .09 .12</div>')
+    data = parser.preview_fields()
+    assert [data[str(i)]["start_timing"] for i in range(1, 7)] == pytest.approx(
+        [0.15, 0.01, 0.02, -0.06, 0.09, 0.12]
+    )
+
+    image_parser = _BoatersTableParser()
+    image_parser.feed('<div><img alt="ST .15 .01 .02 F.06 .09 .12"></div>')
+    image_data = image_parser.preview_fields()
+    assert [image_data[str(i)]["start_timing"] for i in range(1, 7)] == pytest.approx(
+        [0.15, 0.01, 0.02, -0.06, 0.09, 0.12]
+    )
+
+    incomplete_parser = _BoatersTableParser()
+    incomplete_parser.feed('<div>ST .15 .01 .02 F.06 .09</div>')
+    incomplete_data = incomplete_parser.preview_fields()
+    assert not any(item.get("start_timing") is not None for item in incomplete_data.values())
+
+
 def test_boaters_preview_has_unique_routes_for_all_24_venues():
     assert set(BOATERS_SLUGS) == set(range(1, 25))
     assert len(set(BOATERS_SLUGS.values())) == 24
