@@ -8819,12 +8819,13 @@ async function loadPredictionAudit(){
   const progressPercent=document.getElementById('auditProgressPercent');
   const progressBar=document.getElementById('auditProgressBar');
   const progressDetail=document.getElementById('auditProgressDetail');
+  const normalizeAuditText=value=>String(value??'').replace(/\\\\n/g,'\\n').replace(/\\r\\n?/g,'\\n');
   const updateProgress=(percent,label,detail)=>{
     if(progressPanel)progressPanel.style.display='block';
-    if(progressLabel)progressLabel.textContent=label;
+    if(progressLabel)progressLabel.textContent=normalizeAuditText(label);
     if(progressPercent)progressPercent.textContent=percent+'%';
     if(progressBar)progressBar.style.width=percent+'%';
-    if(progressDetail)progressDetail.textContent=detail;
+    if(progressDetail)progressDetail.textContent=normalizeAuditText(detail);
   };
   buttons.forEach(button=>{button.disabled=true;button.dataset.originalText=button.textContent;button.textContent='照合中…';});
   updateProgress(3,'照合処理を開始中','対象日 '+selectedDate+' ／ 保存済み予想と公式確定結果を確認しています。');
@@ -8834,7 +8835,7 @@ async function loadPredictionAudit(){
     const startResponse=await fetch('/api/history/audit/summary?limit=288&race_date='+encodeURIComponent(selectedDate)+'&ts='+Date.now(),{cache:'no-store'});
     const started=await startResponse.json();
     if(!startResponse.ok)throw new Error(started.detail||'照合処理を開始できませんでした');
-    if(target)target.textContent='対象日 '+selectedDate+' ／ 対象 '+Number(started.total||0)+'件 ／ 照合済み '+Number(started.evaluated||0)+'件 ／ 未照合 '+Number(started.pending||0)+'件\n公式結果の取得・保存を待っています…';
+    if(target)target.textContent=normalizeAuditText('対象日 '+selectedDate+' ／ 対象 '+Number(started.total||0)+'件 ／ 照合済み '+Number(started.evaluated||0)+'件 ／ 未照合 '+Number(started.pending||0)+'件\\n公式結果の取得・保存を待っています…');
     let finished=false;
     for(let attempt=0;attempt<900;attempt++){
       const response=await fetch('/api/history/audit/repair/status?race_date='+encodeURIComponent(selectedDate)+'&ts='+Date.now(),{cache:'no-store'});
