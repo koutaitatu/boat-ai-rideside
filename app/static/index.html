@@ -12339,5 +12339,40 @@ body.kr-mode-beginner .kr-ai-reference-fold{display:none!important}
 }
 </style>
 
+<style id="krestiva-ai-deadline-dock-v4">
+/* Keep the collapsed deadline handle clear of the AI ticket cards and fixed bottom navigation. */
+@media(max-width:600px){
+ #krestivaDeadlineDock{
+  position:fixed!important;
+  top:auto!important;
+  right:5px!important;
+  bottom:calc(148px + env(safe-area-inset-bottom,0px))!important;
+  z-index:700!important;
+  max-width:34px!important;
+  pointer-events:none!important;
+ }
+ #krestivaDeadlineToggle{
+  pointer-events:auto!important;
+  width:28px!important;
+  min-height:66px!important;
+  padding:6px 3px!important;
+  border-radius:10px 0 0 10px!important;
+  box-shadow:0 2px 8px rgba(0,0,0,.18)!important;
+  opacity:.92!important;
+ }
+ #krestivaDeadlineToggle .deadline-chevron{font-size:15px!important}
+ #krestivaDeadlineToggle .deadline-tab-label{font-size:10px!important;letter-spacing:0!important}
+ #krestivaDeadlinePanel{
+  pointer-events:auto!important;
+  width:min(250px,calc(100vw - 42px))!important;
+  max-height:35vh!important;
+  overflow-y:auto!important;
+ }
+ #krestivaDeadlineDock.open{
+  max-width:calc(100vw - 8px)!important;
+ }
+}
+</style>
+
 </body>
 </html>
