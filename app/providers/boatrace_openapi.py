@@ -1297,6 +1297,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
 
     def save_odds_snapshot_history(self, race_date: str, venue: int, race_no: int, payload: dict):
         """Append every complete odds capture without overwriting earlier timestamps."""
+        self._retry_database_after_deadlock()
         if not self._db_available:
             return False
         phase = str(payload.get("odds_phase") or "live")
@@ -1367,7 +1368,11 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
 
     def save_odds_snapshot(self, race_date: str, venue: int, race_no: int, payload: dict):
         """Persist a verified odds snapshot so it can be reused after process restarts."""
+        # A transient PostgreSQL startup deadlock must not disable odds imports
+        # for the lifetime of this worker. Retry schema/connection initialization.
+        self._retry_database_after_deadlock()
         if not self._db_available:
+            logger.warning("ODDS_SNAPSHOT_SAVE_SKIPPED database_unavailable error=%s", str(self._db_error or "unknown")[:240])
             return False
         collected_at = datetime.now(ZoneInfo("Asia/Tokyo")).isoformat(timespec="seconds")
         source = str(payload.get("source") or "unknown")
@@ -1417,6 +1422,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
 
     def get_odds_snapshot(self, race_date: str, venue: int, race_no: int):
         """Load the last persisted odds snapshot, including its original observation time."""
+        self._retry_database_after_deadlock()
         if not self._db_available:
             return None
         try:
@@ -1437,6 +1443,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             return None
 
     def save_odds_watch(self, race_date: str, venue: int, race_no: int, watch: dict):
+        self._retry_database_after_deadlock()
         if not self._db_available:
             return False
         try:
