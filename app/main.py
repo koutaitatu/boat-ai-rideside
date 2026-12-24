@@ -9004,6 +9004,86 @@ def prediction_performance_degradation(
     }
 
 
+@app.get("/api/history/prediction-replay")
+def prediction_replay(
+    date: str = Query(..., pattern=r"^\\d{8}$"),
+    venue: str | None = Query(default=None, pattern=r"^\\d{1,2}$"),
+    race_no: int | None = Query(default=None, ge=1, le=12),
+):
+    """Read-only replay of original saved model forecasts and published results."""
+    if not getattr(provider, "_db_available", False):
+        return {"available": False, "races": [], "models": []}
+    if (venue is None) != (race_no is None):
+        raise HTTPException(status_code=422, detail="venueとrace_noはセットで指定してください。")
+    try:
+        with provider._db_connect() as db:
+            if venue is None:
+                rows = db.execute(
+                    """SELECT p.venue_code,p.race_no,COUNT(DISTINCT p.model_key),
+                              COUNT(DISTINCT CASE WHEN e.actual_order_json IS NOT NULL
+                                AND TRIM(CAST(e.actual_order_json AS TEXT)) NOT IN ('','[]','null')
+                                THEN p.model_key END)
+                       FROM model_race_predictions p
+                       LEFT JOIN race_evaluations e
+                         ON CAST(e.race_date AS TEXT)=CAST(p.race_date AS TEXT)
+                        AND CAST(e.venue_code AS INTEGER)=CAST(p.venue_code AS INTEGER)
+                        AND CAST(e.race_no AS INTEGER)=CAST(p.race_no AS INTEGER)
+                       WHERE REPLACE(CAST(p.race_date AS TEXT),'-','')=?
+                       GROUP BY p.venue_code,p.race_no
+                       ORDER BY CAST(p.venue_code AS INTEGER),p.race_no""",
+                    (date,),
+                ).fetchall()
+                return {"available": True, "date": date, "races": [
+                    {"venue_code": str(row[0]), "race_no": int(row[1]),
+                     "model_count": int(row[2] or 0), "evaluated_model_count": int(row[3] or 0)}
+                    for row in rows
+                ]}
+            rows = db.execute(
+                """SELECT p.model_key,p.heads_json,p.ranking_json,p.tickets_json,
+                          p.source_label,p.saved_at,e.actual_order_json
+                   FROM model_race_predictions p
+                   LEFT JOIN race_evaluations e
+                     ON CAST(e.race_date AS TEXT)=CAST(p.race_date AS TEXT)
+                    AND CAST(e.venue_code AS INTEGER)=CAST(p.venue_code AS INTEGER)
+                    AND CAST(e.race_no AS INTEGER)=CAST(p.race_no AS INTEGER)
+                   WHERE REPLACE(CAST(p.race_date AS TEXT),'-','')=?
+                     AND CAST(p.venue_code AS INTEGER)=? AND p.race_no=?
+                   ORDER BY p.model_key""",
+                (date, int(venue), int(race_no)),
+            ).fetchall()
+        def parse_json(value, fallback):
+            try:
+                parsed = json.loads(value) if isinstance(value, (str, bytes, bytearray)) else value
+                return parsed if parsed is not None else fallback
+            except (TypeError, ValueError, json.JSONDecodeError):
+                return fallback
+        actual_order = []
+        models = []
+        for row in rows:
+            actual = parse_json(row[6], [])
+            if isinstance(actual, dict):
+                actual = actual.get("finish_order") or actual.get("actual_order") or actual.get("order") or []
+            if actual and isinstance(actual[0], list):
+                actual = [item[0] for item in actual]
+            if not actual_order and isinstance(actual, list):
+                actual_order = [int(value) for value in actual if str(value).isdigit()]
+            models.append({
+                "model_key": str(row[0]),
+                "heads": parse_json(row[1], []),
+                "ranking": parse_json(row[2], []),
+                "tickets": parse_json(row[3], []),
+                "source_label": str(row[4] or ""),
+                "saved_at": str(row[5] or ""),
+            })
+        return {"available": True, "date": date, "venue": str(int(venue)),
+                "race_no": int(race_no), "actual_order": actual_order, "models": models}
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logger.exception("PREDICTION_REPLAY_READ_FAILED date=%s venue=%s race=%s", date, venue, race_no)
+        raise HTTPException(status_code=503, detail="保存済み予想の再現データを読み込めませんでした。") from exc
+
+
 @app.get("/api/history/performance-coverage")
 def prediction_performance_coverage(
     as_of: str | None = Query(default=None, pattern=r"^\d{8}$"),
