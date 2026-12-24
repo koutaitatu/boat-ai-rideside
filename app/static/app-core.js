@@ -7261,8 +7261,12 @@ async function loadAiAnalysis(){
  if(!details)return;
  details.textContent='保存済み予想・結果を集計中…';
  if(button){button.disabled=true;button.textContent='集計中…';}
+ let performanceTimeout=null;
  try{
-  const response=await fetch('/api/history/performance',{cache:'no-store'});
+  const controller=new AbortController();
+  performanceTimeout=setTimeout(()=>controller.abort(),25000);
+  const response=await fetch('/api/history/performance',{cache:'no-store',signal:controller.signal});
+  clearTimeout(performanceTimeout);performanceTimeout=null;
   const data=await response.json();
   if(!response.ok)throw new Error(data.detail||'集計に失敗しました');
   const pct=value=>value==null?'—':Number(value).toFixed(1)+'%';
@@ -7271,6 +7275,8 @@ async function loadAiAnalysis(){
   set('analysisEvaluated',Number(data.evaluated_races||0).toLocaleString('ja-JP')+'レース');
   set('analysisCandidateRate',pct(data.head_candidate_hit_rate));
   set('analysisRideRate',pct(data.rideside_hit_rate));
+  details.textContent='全期間の基本成績を取得しました。詳細・グラフ・モデル比較は別処理で更新しています。';
+  if(button){button.disabled=false;button.textContent='成績を更新';}
   const lines=[
    '【全期間・保存済みAI予想】',
    'AI予想保存：'+Number(data.predictions_saved||0)+'レース',
@@ -7292,7 +7298,7 @@ async function loadAiAnalysis(){
   ];
   details.textContent=lines.join('\n');
   renderAiAnalysisCharts(data);
-  await loadScenarioEvaluation();
+  loadScenarioEvaluation().catch(error=>{const panel=document.getElementById('aiDuelPerformance');if(panel)panel.textContent='シナリオ評価の更新に失敗しました：'+(error?.message||String(error));});
   const duelPanel=document.getElementById('aiDuelPerformance');
   if(duelPanel){
    try{
@@ -7362,9 +7368,13 @@ async function loadAiAnalysis(){
 
    }catch(err){learningPanel.textContent='改善レポートを取得できません：'+(err?.message||String(err));}
   }
-  await loadAiAnalysisFunds(data);
- }catch(error){details.textContent='AI分析を取得できません：'+(error?.message||String(error));}
- finally{if(button){button.disabled=false;button.textContent='成績を更新';}}
+  loadAiAnalysisFunds(data).catch(error=>{const panel=document.getElementById('analysisSimPeriodSplit');if(panel)panel.textContent='資金配分分析の更新に失敗しました：'+(error?.message||String(error));});
+ }catch(error){
+  details.textContent=(error?.name==='AbortError'?'全期間成績の取得が25秒でタイムアウトしました。再度更新してください。':'AI分析を取得できません：'+(error?.message||String(error)));
+ }finally{
+  if(performanceTimeout)clearTimeout(performanceTimeout);
+  if(button){button.disabled=false;button.textContent='成績を更新';}
+ }
 }
 async function loadAiAnalysisFunds(predictionData){
  const set=(id,value)=>{const el=document.getElementById(id);if(el)el.textContent=value;};
