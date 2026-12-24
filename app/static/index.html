@@ -5265,7 +5265,9 @@ async function loadAiPerformanceCoverage(){
   const range=p=>{const a=String(p.start||''),b=String(p.end||'');const fmt=x=>x.length===8?Number(x.slice(4,6))+'/'+Number(x.slice(6,8)):x;const x=fmt(a),y=fmt(b);return x&&y?x+'〜'+y:'—';};
   const fetchedAt=new Intl.DateTimeFormat('ja-JP',{timeZone:'Asia/Tokyo',hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false}).format(new Date());
   status.textContent='取得成功 '+fetchedAt+'｜直近 '+range(data.recent)+'｜前期間 '+range(data.baseline)+'｜読み取り専用・履歴変更なし';
-  results.innerHTML=(data.models||[]).map(m=>{
+  const baselineEmpty=(data.models||[]).length>0&&(data.models||[]).every(m=>Number((m.baseline||{}).saved_predictions||0)===0);
+  const baselineNotice=baselineEmpty?'<div role="note" style="padding:9px 11px;border:1px solid #b9853d;border-radius:8px;background:#3b2b18;color:#f4dfbd;font-size:12px;line-height:1.55">前7日（'+range(data.baseline)+'）はstagingに4モデルの保存予想履歴がありません。公式Kファイル等の結果データとは別のため、比較対象なしです。過去予想の復元・補完は行いません。</div>':'';
+  results.innerHTML=baselineNotice+(data.models||[]).map(m=>{
    const box=(label,x)=>'<div style="padding:8px;border-radius:8px;background:#173652"><b style="display:block;font-size:11px;color:#d6e5f4">'+label+'</b><span style="font-size:12px">保存 '+x.saved_predictions+'件</span><br><span style="font-size:12px">照合 '+x.evaluated_predictions+'件</span><br><span style="font-size:12px">未照合 '+x.pending_predictions+'件</span></div>';
    return '<article style="padding:9px;border:1px solid #6987a5;border-radius:9px;background:#0b2035"><b style="font-size:13px">'+(names[m.model_key]||m.model_key)+'</b><div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-top:7px">'+box('直近7日',m.recent)+box('前7日',m.baseline)+'</div></article>';
   }).join('')||'<p>データがありません。</p>';
