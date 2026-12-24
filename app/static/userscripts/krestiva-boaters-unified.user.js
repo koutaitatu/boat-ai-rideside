@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         KRESTIVA AI - BOATERS統合連携
 // @namespace    https://krestiva-ai-staging.onrender.com/
-// @version      2.2.9
-// @updateURL    https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/staging/krestiva-integrated-ui/app/static/userscripts/krestiva-boaters-unified.user.js?v=229
+// @version      2.3.0
+// @updateURL    https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/staging/krestiva-integrated-ui/app/static/userscripts/krestiva-boaters-unified.user.js?v=230
 // @downloadURL  https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/staging/krestiva-integrated-ui/app/static/userscripts/krestiva-boaters-unified.user.js?v=223
 // @description  BOATERSの3連単オッズ・連対率・AI展開・確定着順を統合送信
 // @match        https://boaters-boatrace.com/race/*
@@ -15,7 +15,7 @@
   'use strict';
   // Do not silently exit on a stale page-global flag. Re-entry is controlled by
   // the per-feature guards below; show the diagnostic before any collector starts.
-  window.__KRESTIVA_BOATERS_UNIFIED_V229__ = true;
+  window.__KRESTIVA_BOATERS_UNIFIED_V230__ = true;
   // Always show a small boot marker so we can distinguish script injection from parser/collector failures.
   function showBootMarker(message, color) {
     try {
@@ -30,7 +30,7 @@
       marker.style.background = color || '#123b66';
     } catch (_) {}
   }
-  showBootMarker('KRESTIVA AI Userscript v2.2.9：起動しました', '#123b66');
+  showBootMarker('KRESTIVA AI Userscript v2.3.0：起動しました', '#123b66');
 
   var path = location.pathname;
   // Keep the BOATERS metrics tab in the current Safari tab.
@@ -416,7 +416,7 @@
       // Last-resort iPhone layout parser: use rendered X/Y positions of the five
       // visible column headings and percentage labels. Do not depend on table semantics
       // or a particular wrapper structure.
-      var coordinateDefs=[["ai_top3",/AI3連対率/],["top3",/^3連対率$/],["first",/^1着率$/],["second",/^2着率$/],["third",/^3着率$/]];
+      var coordinateDefs=[["ai_top3",/^AI3連対率$/],["top3",/^3連対率$/],["first",/^1着率$/],["second",/^2着率$/],["third",/^3着率$/]];
       var coordinateLeaves=Array.prototype.slice.call(document.querySelectorAll("body *")).filter(function(el){
         if(!visible(el))return false;
         var t=norm(el.innerText||el.textContent||"");
@@ -469,7 +469,7 @@
       var boats=candidates[0].boats.sort(function(a,b){return a.boat-b.boat;});
       var fieldCounts={ai_top3:0,top3:0,first:0,second:0,third:0};
       boats.forEach(function(item){Object.keys(fieldCounts).forEach(function(key){if(item[key]!==undefined)fieldCounts[key]++;});});
-      return {period:period,boats:boats,field_counts:fieldCounts,debug:{period_nodes:periodNodes.length,table_candidates:candidates.length,selected_boats:boats.length}};
+      return {period:period,boats:boats,field_counts:fieldCounts,debug:{period_nodes:periodNodes.length,table_candidates:candidates.length,selected_boats:boats.length,selected_fields:fieldCounts,coordinate_headers:coordinateHeaders.map(function(h){return {key:h.key,x:Math.round(h.x),y:Math.round(h.y)};})}};
     }
   
     let busy = false, lastSignature = "", lastMetricsSignature = "", lastMetricsCount = 0;
@@ -489,7 +489,7 @@
       // 毎回BOATERSの表示中テーブルを再読込し、期間や数値が変われば再送する。
       const found = readBoatersMetrics();
       lastMetricsCount = (found.boats || []).length;
-      diagnosticBadge.textContent = "読取診断 v2.2.9｜期間："+found.period+"｜艇："+lastMetricsCount+"/6｜項目："+JSON.stringify(found.field_counts||{})+"｜詳細："+JSON.stringify(found.debug||{});
+      diagnosticBadge.textContent = "読取診断 v2.3.0｜期間："+found.period+"｜艇："+lastMetricsCount+"/6｜項目："+JSON.stringify(found.field_counts||{})+"｜詳細："+JSON.stringify(found.debug||{});
       diagnosticBadge.style.background = lastMetricsCount===6 ? "#166534" : "#7c2d12";
       // Persist six-boat metric snapshots even when BOATERS omits a clipped
       // rightmost column on iPhone. Preserve every field actually read; don't
