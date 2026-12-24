@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         KRESTIVA AI - BOATERS統合連携
 // @namespace    https://krestiva-ai-staging.onrender.com/
-// @version      2.0.2
+// @version      2.0.3
 // @updateURL    https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/staging/krestiva-integrated-ui/app/static/userscripts/krestiva-boaters-unified.user.js
 // @downloadURL  https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/staging/krestiva-integrated-ui/app/static/userscripts/krestiva-boaters-unified.user.js
 // @description  BOATERSの3連単オッズ・確定着順をKRESTIVA AIへ送信（オッズ画面専用）
@@ -17,6 +17,39 @@
   window.__KRESTIVA_BOATERS_UNIFIED_V2__ = true;
 
   var path = location.pathname;
+  // Keep the BOATERS metrics tab in the current Safari tab.
+  function keepMetricsTabInSamePage() {
+    function fixLinks(root) {
+      root.querySelectorAll('a[href]').forEach(function (a) {
+        var label = String(a.innerText || a.textContent || '').replace(/[\\s　]/g, '');
+        if (/連対率[・･/]展開/.test(label) && a.target === '_blank') a.target = '_self';
+      });
+    }
+    fixLinks(document);
+    document.addEventListener('click', function (event) {
+      var node = event.target && event.target.closest ? event.target.closest('a[href]') : null;
+      if (!node) return;
+      var label = String(node.innerText || node.textContent || '').replace(/[\\s　]/g, '');
+      if (!/連対率[・･/]展開/.test(label) || node.target !== '_blank') return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      location.assign(node.href);
+    }, true);
+    new MutationObserver(function (records) {
+      records.forEach(function (record) {
+        Array.prototype.forEach.call(record.addedNodes || [], function (node) {
+          if (node && node.nodeType === 1) {
+            if (node.matches && node.matches('a[href]')) {
+              var label = String(node.innerText || node.textContent || '').replace(/[\\s　]/g, '');
+              if (/連対率[・･/]展開/.test(label) && node.target === '_blank') node.target = '_self';
+            }
+            fixLinks(node);
+          }
+        });
+      });
+    }).observe(document.documentElement, {childList:true,subtree:true});
+  }
+  keepMetricsTabInSamePage();
   var oddsPage = /\/odds\/?$/.test(path);
   var raceMatch = path.match(/\/([^/]+)\/(\d{4})-(\d{2})-(\d{2})\/(\d{1,2})R(?:\/|$)/);
 
