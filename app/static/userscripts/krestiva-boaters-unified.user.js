@@ -217,7 +217,7 @@
           var cls=String(node.className||"");
           if(/(^|\s)(active|selected|current|checked|on)(\s|$)/i.test(cls))score+=Math.max(2,10-i);
           var bg=window.getComputedStyle?window.getComputedStyle(node).backgroundColor:"";
-          var m=String(bg).match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/);
+          var m=String(bg).match(/rgba?\((\d+),\s*(\d+),\s*(\d+)\)/);
           if(m&&Number(m[1])<75&&Number(m[2])<75&&Number(m[3])<75){score+=Math.max(1,8-i);break;}
         }
         return score;
