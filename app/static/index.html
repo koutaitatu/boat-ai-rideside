@@ -5263,7 +5263,19 @@ async function loadAiPerformanceDegradation(){
     +'<div style="margin-top:7px;font-size:12px;color:#d6e5f4">差分：<b>'+deltaText+'</b></div></article>';
   }).join('');
   results.innerHTML=cards||'<p>比較データがありません。</p>';
-  status.textContent='基準日：'+data.as_of+'｜各期間の最低件数：'+data.min_sample_size_per_period+'レース｜警告基準：'+data.alert_threshold_percentage_points+'ポイント以下';
+  const baselineEmpty=(data.models||[]).length>0&&(data.models||[]).every(m=>Number((m.baseline||{}).evaluated_races||0)===0);
+  const recentStart=(data.models||[])[0]?.recent?.start||'';
+  const recentEnd=(data.models||[])[0]?.recent?.end||data.as_of||'';
+  const baseStart=(data.models||[])[0]?.baseline?.start||'';
+  const baseEnd=(data.models||[])[0]?.baseline?.end||'';
+  status.textContent='直近：'+recentStart+'〜'+recentEnd+'｜比較：'+baseStart+'〜'+baseEnd+'｜各期間の最低件数：'+data.min_sample_size_per_period+'レース｜警告基準：'+data.alert_threshold_percentage_points+'ポイント以下';
+  if(baselineEmpty){
+   const notice=document.createElement('div');
+   notice.setAttribute('role','note');
+   notice.style.cssText='grid-column:1/-1;padding:11px;border:1px solid #c58b45;border-radius:9px;background:#3b2b18;color:#fff0d5;font-size:12px;line-height:1.7';
+   notice.textContent='⏳ 比較対象期間の評価済み予想が0件のため、4モデルすべて判定保留です。性能低下・改善・安定のいずれとも判断できません。過去の予想履歴が見つからない場合、公式結果だけから予想を復元して成績に加えることはしません。';
+   results.prepend(notice);
+  }
  }catch(error){status.textContent='読み込みエラー：'+(error&&error.message||String(error));}
  finally{if(button){button.disabled=false;button.textContent='07-07 成績を確認・更新';}}
 }
