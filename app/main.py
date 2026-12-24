@@ -714,26 +714,46 @@ async def _auto_prediction_worker():
                                 snapshot, _ = await asyncio.to_thread(_boaters_escape_snapshot_for_race, race)
                                 # Isolate each independent model: one scorer failure must not
                                 # prevent the remaining models from being saved for this race.
+                                st_evidence_complete = (
+                                    len(race.boats) == 6
+                                    and all(
+                                        boat.start_timing is not None
+                                        and math.isfinite(float(boat.start_timing))
+                                        for boat in race.boats
+                                    )
+                                )
                                 new_ai_saved = "new_ai_v2" in existing_model_keys
                                 try:
-                                    independent_ranking = rank_new_ai_boats(race.boats, (snapshot or {}).get("events") or [])
-                                    _attach_course_history_provenance(race, independent_ranking)
-                                    if len(independent_ranking) == 6 and not new_ai_saved:
-                                        if course_evidence_complete:
+                                    # Do not freeze a pre-ST snapshot as the independent new-AI
+                                    # prediction. The preview monitor will retry and save once all
+                                    # six published ST values are present.
+                                    if not new_ai_saved and not st_evidence_complete:
+                                        logger.info(
+                                            "AUTO_NEW_AI_V2_WAITING_ST date=%s venue=%s race=%s available=%s/6",
+                                            date_key, venue_no, race_no,
+                                            sum(1 for boat in race.boats if boat.start_timing is not None
+                                                and math.isfinite(float(boat.start_timing))),
+                                        )
+                                    elif not new_ai_saved and not course_evidence_complete:
+                                        diagnostic = _course_history_diagnostic(race)
+                                        logger.info(
+                                            "AUTO_NEW_AI_V2_WAITING_COURSE_HISTORY date=%s venue=%s race=%s details=%s",
+                                            date_key, venue_no, race_no,
+                                            json.dumps(diagnostic, ensure_ascii=False, separators=(",", ":"))
+                                        )
+                                    elif not new_ai_saved:
+                                        independent_ranking = rank_new_ai_boats(
+                                            race.boats, (snapshot or {}).get("events") or []
+                                        )
+                                        _attach_course_history_provenance(race, independent_ranking)
+                                        if len(independent_ranking) == 6:
                                             new_heads = [int(row["boat"]) for row in independent_ranking[:2]]
                                             new_ai_saved = await asyncio.to_thread(
                                                 provider.save_model_race_prediction, date_key, str(venue_no), race_no,
                                                 "new_ai_v2", new_heads, independent_ranking, candidate_tickets(new_heads),
                                                 None, "auto_independent_new_ai_v2", preserve_existing=True
                                             )
-                                        else:
-                                            diagnostic = _course_history_diagnostic(race)
-                                            logger.info(
-                                                "AUTO_NEW_AI_V2_WAITING_COURSE_HISTORY date=%s venue=%s race=%s details=%s",
-                                                date_key, venue_no, race_no,
-                                                json.dumps(diagnostic, ensure_ascii=False, separators=(",", ":"))
-                                            )
-                                    if not new_ai_saved and course_evidence_complete:
+                                    if not new_ai_saved and st_evidence_complete and course_evidence_complete:
                                         logger.error("AUTO_MODEL_SAVE_FALSE model=new_ai_v2 date=%s venue=%s race=%s",
                                                      date_key, venue_no, race_no)
                                 except Exception:
