@@ -3236,10 +3236,6 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                                 try:
                                     parsed_heads = json.loads(model_row[3] or "[]")
                                     parsed_tickets = json.loads(model_row[4] or "[]")
-                                    parsed_ranking = json.loads(model_row[1] or "[]")
-                                    if not isinstance(parsed_ranking, list) or len(parsed_ranking) != 6:
-                                        reason = f"{required_model}の順位データが6艇分ではありません"
-                                        break
                                     if not isinstance(parsed_heads, list) or not isinstance(parsed_tickets, list):
                                         reason = f"{required_model}の頭候補・買い目データ形式が不正です"
                                         break
