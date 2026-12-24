@@ -3033,35 +3033,41 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     saved_where += " AND race_date<=?"
                     params.append(str(date_to))
             with self._db_connect() as db:
-                saved_rows = db.execute(
-                    "SELECT model_key, ranking_json FROM model_race_predictions WHERE 1=1" + saved_where,
+                saved_count_rows = db.execute(
+                    "SELECT model_key, COUNT(*) FROM model_race_predictions WHERE 1=1" + saved_where + " GROUP BY model_key",
                     tuple(params)
                 ).fetchall()
                 saved_counts = {"new_ai": 0, "new_ai_v2": 0, "legacy_ai": 0, "rideside": 0, "krestiva_character": 0}
+                for saved_key, saved_count in saved_count_rows:
+                    if saved_key in saved_counts and saved_key != "new_ai":
+                        saved_counts[str(saved_key)] = int(saved_count or 0)
                 excluded_unverified_new_ai = 0
-                for saved_key, saved_ranking_raw in saved_rows:
-                    if saved_key not in saved_counts:
-                        continue
-                    if saved_key == "new_ai":
-                        try:
-                            saved_ranking = json.loads(saved_ranking_raw or "[]")
-                            verified = (
-                                isinstance(saved_ranking, list) and len(saved_ranking) == 6
-                                and all(isinstance(item, dict)
-                                    and isinstance(item.get("experimental_course_evidence"), dict)
-                                    and item["experimental_course_evidence"].get("source") in ("independent_new_ai_features", "boatrace_official_racer_course_page")
-                                    and item["experimental_course_evidence"].get("verified_identity") is True
-                                    and item["experimental_course_evidence"].get("racer_number")
-                                    and item["experimental_course_evidence"].get("entry_course") in range(1, 7)
-                                    and all(item["experimental_course_evidence"].get(field) is not None for field in ("entry_course_top3_rate", "entry_course_average_st", "entry_course_start_order"))
-                                    for item in saved_ranking)
-                            )
-                        except (TypeError, ValueError, json.JSONDecodeError):
-                            verified = False
-                        if not verified:
-                            excluded_unverified_new_ai += 1
-                            continue
-                    saved_counts[str(saved_key)] += 1
+                # Only the legacy key needs JSON inspection. Counting every model with
+                # ranking_json loaded an unbounded history into memory on the 512 MiB instance.
+                legacy_rows = db.execute(
+                    "SELECT ranking_json FROM model_race_predictions WHERE model_key='new_ai'" + saved_where,
+                    tuple(params)
+                ).fetchall()
+                for (saved_ranking_raw,) in legacy_rows:
+                    try:
+                        saved_ranking = json.loads(saved_ranking_raw or "[]")
+                        verified = (
+                            isinstance(saved_ranking, list) and len(saved_ranking) == 6
+                            and all(isinstance(item, dict)
+                                and isinstance(item.get("experimental_course_evidence"), dict)
+                                and item["experimental_course_evidence"].get("source") in ("independent_new_ai_features", "boatrace_official_racer_course_page")
+                                and item["experimental_course_evidence"].get("verified_identity") is True
+                                and item["experimental_course_evidence"].get("racer_number")
+                                and item["experimental_course_evidence"].get("entry_course") in range(1, 7)
+                                and all(item["experimental_course_evidence"].get(field) is not None for field in ("entry_course_top3_rate", "entry_course_average_st", "entry_course_start_order"))
+                                for item in saved_ranking)
+                        )
+                    except (TypeError, ValueError, json.JSONDecodeError):
+                        verified = False
+                    if verified:
+                        saved_counts["new_ai"] += 1
+                    else:
+                        excluded_unverified_new_ai += 1
                 rows = db.execute("""SELECT p.race_date,p.venue_code,p.race_no,p.model_key,
                     p.heads_json,p.ranking_json,p.tickets_json,p.combined_odds,
                     r.result_json,p.saved_at
@@ -3069,7 +3075,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     JOIN race_results r ON r.race_date=p.race_date
                       AND r.venue_code=p.venue_code AND r.race_no=p.race_no
                     WHERE 1=1""" + where + " ORDER BY p.race_date DESC LIMIT ?",
-                    tuple(params + [max(1, min(int(limit), 300000))])).fetchall()
+                    tuple(params + [max(1, min(int(limit), 2500))])).fetchall()
                 model_keys = ("new_ai_v2", "legacy_ai", "rideside", "krestiva_character")
                 by_model = {k: {"saved": saved_counts.get(k, 0), "evaluated": 0, "pending": saved_counts.get(k, 0),
                                 "head_hits": 0, "candidate_hits": 0, "ticket_hits": 0,
