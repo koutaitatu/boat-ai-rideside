@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         KRESTIVA AI - BOATERS統合連携
 // @namespace    https://krestiva-ai-staging.onrender.com/
-// @version      2.3.4
-// @updateURL    https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/staging/krestiva-integrated-ui/app/static/userscripts/krestiva-boaters-unified.user.js?v=234
+// @version      2.3.5
+// @updateURL    https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/staging/krestiva-integrated-ui/app/static/userscripts/krestiva-boaters-unified.user.js?v=235
 // @downloadURL  https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/staging/krestiva-integrated-ui/app/static/userscripts/krestiva-boaters-unified.user.js?v=234
 // @description  BOATERSの3連単オッズ・連対率・AI展開・確定着順を統合送信
 // @match        https://boaters-boatrace.com/race/*
@@ -15,7 +15,7 @@
   'use strict';
   // Do not silently exit on a stale page-global flag. Re-entry is controlled by
   // the per-feature guards below; show the diagnostic before any collector starts.
-  window.__KRESTIVA_BOATERS_UNIFIED_V234__ = true;
+  window.__KRESTIVA_BOATERS_UNIFIED_V235__ = true;
   // Always show a small boot marker so we can distinguish script injection from parser/collector failures.
   function showBootMarker(message, color) {
     try {
@@ -30,7 +30,7 @@
       marker.style.background = color || '#123b66';
     } catch (_) {}
   }
-  showBootMarker('KRESTIVA AI Userscript v2.3.4：起動しました', '#123b66');
+  showBootMarker('KRESTIVA AI Userscript v2.3.5：起動しました', '#123b66');
 
   var path = location.pathname;
   // Keep the BOATERS metrics tab in the current Safari tab.
@@ -300,8 +300,9 @@
         if(new Set(candidate.boats.map(function(row){return row.boat;})).size!==6)return false;
         return candidate.boats.every(function(row){return ["ai_top3","top3","first","second","third"].every(function(key){return Number.isFinite(row[key]);});});
       }
-      // Safe responsive-grid parser: bind percentages to their actual row container,
-      // never to a loose vertical-distance window. Ambiguous duplicate rows are rejected.
+      // Instrumented responsive-grid parser. No metric is accepted unless each
+      // boat label and its five percentage cells share one unambiguous row container.
+      var parserDebug={header_counts:{},header_set_count:0,header_spread:null,common_found:false,boat_label_count:0,percent_leaf_count:0,row_container_counts:{},reason:"初期化"};
       if(!candidates.some(isCompleteMetricsCandidate)){
         var defs=[["ai_top3",/^AI3連対率$/],["top3",/^3連対率$/],["first",/^1着率$/],["second",/^2着率$/],["third",/^3着率$/]];
         var leaves=Array.prototype.slice.call(document.querySelectorAll("body *")).filter(function(el){
@@ -310,6 +311,7 @@
           return !Array.prototype.slice.call(el.children||[]).some(function(ch){return visible(ch)&&norm(ch.innerText||ch.textContent||"")===t;});
         });
         var groups=defs.map(function(def){return {key:def[0],nodes:leaves.filter(function(el){return def[1].test(norm(el.innerText||el.textContent||""));})};});
+        groups.forEach(function(g){parserDebug.header_counts[g.key]=g.nodes.length;});
         var headerSet=null,headerSpread=Infinity;
         groups.forEach(function(group){
           group.nodes.forEach(function(anchor){
@@ -321,7 +323,7 @@
                 var r=el.getBoundingClientRect(),d=Math.abs(r.top+r.height/2-(ar.top+ar.height/2));
                 if(d<dist){dist=d;best={key:other.key,el:el,x:r.left+r.width/2,y:r.top+r.height/2};}
               });
-              if(best&&dist<=30)set.push(best);
+              if(best&&dist<=45)set.push(best);
             });
             var unique={};set.forEach(function(h){unique[h.key]=h;});
             var picked=Object.keys(unique).map(function(k){return unique[k];});
@@ -329,29 +331,36 @@
             if(picked.length>(headerSet?headerSet.length:0)||(picked.length===(headerSet?headerSet.length:0)&&spread<headerSpread)){headerSet=picked;headerSpread=spread;}
           });
         });
+        parserDebug.header_set_count=headerSet?headerSet.length:0;
+        parserDebug.header_spread=Math.round(headerSpread);
         if(headerSet&&headerSet.length===5){
           headerSet.sort(function(a,b){return a.x-b.x;});
           var common=headerSet[0].el;
           while(common&&!headerSet.every(function(h){return common.contains(h.el);}))common=common.parentElement;
+          parserDebug.common_found=!!common;
           if(common){
             var boatLabels=leaves.filter(function(el){return common.contains(el)&&/^([1-6])(?:号艇)?$/.test(norm(el.innerText||el.textContent||""));});
             var pctLeaves=leaves.filter(function(el){return common.contains(el)&&/^\d+(?:\.\d+)?%$/.test(norm(el.innerText||el.textContent||""));});
+            parserDebug.boat_label_count=boatLabels.length;
+            parserDebug.percent_leaf_count=pctLeaves.length;
             var rowsByBoat={},ambiguousBoats=[];
             boatLabels.forEach(function(label){
-              var boat=Number(norm(label.innerText||label.textContent||"").match(/^([1-6])/)[1]),node=label,bestRow=null,bestArea=Infinity;
+              var boat=Number(norm(label.innerText||label.textContent||"").match(/^([1-6])/)[1]),node=label,bestRow=null,bestArea=Infinity,containerCounts=0;
               for(var depth=0;node&&node!==common&&depth<12;depth++,node=node.parentElement){
                 var rowBoats=boatLabels.filter(function(x){return node.contains(x);}).map(function(x){return Number(norm(x.innerText||x.textContent||"").match(/^([1-6])/)[1]);});
                 var uniqueBoats=Array.from(new Set(rowBoats));
                 if(uniqueBoats.length!==1||uniqueBoats[0]!==boat)continue;
                 var rowPercents=pctLeaves.filter(function(x){return node.contains(x);});
                 if(rowPercents.length!==5)continue;
+                containerCounts++;
                 var rect=node.getBoundingClientRect(),area=rect.width*rect.height;
                 if(area>0&&area<bestArea){bestArea=area;bestRow={node:node,percents:rowPercents};}
               }
+              parserDebug.row_container_counts[boat]=containerCounts;
               if(!bestRow)return;
               var values={boat:boat},used={};
               bestRow.percents.forEach(function(el){
-                var r=el.getBoundingClientRect(),x=r.left+r.width/2;
+                var rr=el.getBoundingClientRect(),x=rr.left+rr.width/2;
                 var nearest=headerSet.reduce(function(best,h){return !best||Math.abs(h.x-x)<Math.abs(best.x-x)?h:best;},null);
                 if(!nearest)return;
                 var distance=Math.abs(nearest.x-x);
@@ -365,11 +374,16 @@
             var rowBoats=Object.keys(rowsByBoat).map(function(k){return rowsByBoat[k];});
             if(!ambiguousBoats.length&&rowBoats.length===6&&new Set(rowBoats.map(function(x){return x.boat;})).size===6){
               candidates.push({boats:rowBoats,score:250000,source:"row-container"});
+              parserDebug.reason="同一行コンテナで6艇確認";
+            }else{
+              parserDebug.reason="行コンテナ不足または曖昧";
+              parserDebug.matched_boats=rowBoats.length;
+              parserDebug.ambiguous_boats=ambiguousBoats;
             }
-          }
-        }
+          }else parserDebug.reason="5見出しの共通コンテナなし";
+        }else parserDebug.reason="5つの見出しを同じ行として検出できない";
       }
-      if(!candidates.length)return {period:period,boats:[],field_counts:{ai_top3:0,top3:0,first:0,second:0,third:0},row_alignment_verified:false,debug:{period_nodes:periodNodes.length,table_candidates:0,reason:"艇番号と5項目を同じ行コンテナ内で確認できません"}};
+      if(!candidates.length)return {period:period,boats:[],field_counts:{ai_top3:0,top3:0,first:0,second:0,third:0},row_alignment_verified:false,debug:Object.assign({period_nodes:periodNodes.length,table_candidates:0},parserDebug)};
       candidates.sort(function(a,b){
         var completeA=isCompleteMetricsCandidate(a)?1:0,completeB=isCompleteMetricsCandidate(b)?1:0;
         return completeB-completeA||b.score-a.score;
@@ -378,7 +392,7 @@
       var fieldCounts={ai_top3:0,top3:0,first:0,second:0,third:0};
       boats.forEach(function(item){Object.keys(fieldCounts).forEach(function(key){if(item[key]!==undefined)fieldCounts[key]++;});});
       var verified=isCompleteMetricsCandidate(selected)&&boats.every(function(row){return ["ai_top3","top3","first","second","third"].every(function(key){return Number.isFinite(row[key])&&row[key]>=0&&row[key]<=100;});});
-      return {period:period,boats:verified?boats:[],field_counts:fieldCounts,row_alignment_verified:verified,read_mode:selected.source||"unknown",debug:{period_nodes:periodNodes.length,table_candidates:candidates.length,selected_source:selected.source||"unknown",selected_boats:boats.length,selected_fields:fieldCounts,row_alignment_verified:verified}};
+      return {period:period,boats:verified?boats:[],field_counts:fieldCounts,row_alignment_verified:verified,read_mode:selected.source||"unknown",debug:Object.assign({period_nodes:periodNodes.length,table_candidates:candidates.length,selected_source:selected.source||"unknown",selected_boats:boats.length,selected_fields:fieldCounts,row_alignment_verified:verified},parserDebug)};
     }
   
     let busy = false, lastSignature = "", lastMetricsSignature = "", lastMetricsCount = 0;
@@ -398,7 +412,7 @@
       // 毎回BOATERSの表示中テーブルを再読込し、期間や数値が変われば再送する。
       const found = readBoatersMetrics();
       lastMetricsCount = (found.boats || []).length;
-      diagnosticBadge.textContent = "読取診断 v2.3.3｜期間："+found.period+"｜艇："+lastMetricsCount+"/6｜項目："+JSON.stringify(found.field_counts||{})+"｜詳細："+JSON.stringify(found.debug||{});
+      diagnosticBadge.textContent = "読取診断 v2.3.5｜期間："+found.period+"｜艇："+lastMetricsCount+"/6｜項目："+JSON.stringify(found.field_counts||{})+"｜詳細："+JSON.stringify(found.debug||{});
       diagnosticBadge.style.background = lastMetricsCount===6 ? "#166534" : "#7c2d12";
       // Persist six-boat metric snapshots even when BOATERS omits a clipped
       // rightmost column on iPhone. Preserve every field actually read; don't
