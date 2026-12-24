@@ -1,9 +1,9 @@
 // ==UserScript==
 // @name         KRESTIVA AI - BOATERS統合連携
 // @namespace    https://krestiva-ai-staging.onrender.com/
-// @version      2.3.6
-// @updateURL    https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/staging/krestiva-integrated-ui/app/static/userscripts/krestiva-boaters-unified.meta.js?v=236
-// @downloadURL  https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/staging/krestiva-integrated-ui/app/static/userscripts/krestiva-boaters-unified.user.js?v=236
+// @version      2.3.7
+// @updateURL    https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/staging/krestiva-integrated-ui/app/static/userscripts/krestiva-boaters-unified.meta.js?v=237
+// @downloadURL  https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/staging/krestiva-integrated-ui/app/static/userscripts/krestiva-boaters-unified.user.js?v=237
 // @description  BOATERSの3連単オッズ・連対率・AI展開・確定着順を統合送信
 // @match        https://boaters-boatrace.com/race/*
 // @match        https://www.boaters-boatrace.com/race/*
@@ -30,7 +30,7 @@
       marker.style.background = color || '#123b66';
     } catch (_) {}
   }
-  showBootMarker('KRESTIVA AI Userscript v2.3.6：起動しました', '#123b66');
+  showBootMarker('KRESTIVA AI Userscript v2.3.7：起動しました', '#123b66');
 
   var path = location.pathname;
   // Keep the BOATERS metrics tab in the current Safari tab.
@@ -414,9 +414,9 @@
     let busy = false, lastSignature = "", lastMetricsSignature = "", lastMetricsCount = 0;
     const diagnosticBadge = document.createElement("div");
     diagnosticBadge.id = "krestivaMetricsReadDiagnostic";
-    diagnosticBadge.style.cssText = "position:fixed;z-index:2147483646;top:205px;left:8px;right:8px;padding:8px 10px;border-radius:9px;background:#7c2d12;color:#fff;font:600 11px/1.45 -apple-system,sans-serif;box-shadow:0 2px 8px #0004;pointer-events:none;white-space:normal";
-    diagnosticBadge.textContent = "KRESTIVA AI：連対率読み取り診断を開始…";
-    (document.body || document.documentElement).appendChild(diagnosticBadge);
+    // Detailed diagnostics stay available for troubleshooting but never cover the BOATERS page.
+    diagnosticBadge.style.cssText = "display:none!important";
+    window.__KRESTIVA_METRICS_READ_DIAGNOSTIC__ = null;
     function readAndSend() {
       if (busy) return;
       const aiText = bodyText().replace(/\s+/g, " ");
@@ -428,8 +428,11 @@
       // 毎回BOATERSの表示中テーブルを再読込し、期間や数値が変われば再送する。
       const found = readBoatersMetrics();
       lastMetricsCount = (found.boats || []).length;
-      diagnosticBadge.textContent = "読取診断 v2.3.6｜期間："+found.period+"｜艇："+lastMetricsCount+"/6｜項目："+JSON.stringify(found.field_counts||{})+"｜詳細："+JSON.stringify(found.debug||{});
-      diagnosticBadge.style.background = lastMetricsCount===6 ? "#166534" : "#7c2d12";
+      window.__KRESTIVA_METRICS_READ_DIAGNOSTIC__ = {
+        version:"2.3.7",period:found.period,boat_count:lastMetricsCount,
+        field_counts:found.field_counts||{},row_alignment_verified:found.row_alignment_verified===true,
+        read_mode:found.read_mode||null,debug:found.debug||{}
+      };
       // Persist six-boat metric snapshots even when BOATERS omits a clipped
       // rightmost column on iPhone. Preserve every field actually read; don't
       // discard the entire snapshot because one metric column is off-screen.
@@ -440,7 +443,7 @@
       const metricsForPayload = completeMetrics && currentMetricsSignature !== lastMetricsSignature ? found : undefined;
       const signature = JSON.stringify({events,metrics:metricsForPayload || null});
       if (!events.length && !metricsForPayload) {
-        badge.textContent = "KRESTIVA AI：連対率読取診断（"+lastMetricsCount+"/6艇・期間 "+found.period+"・列 "+JSON.stringify(found.field_counts)+"・診断 "+JSON.stringify(found.debug||{})+"）";
+        badge.textContent = "KRESTIVA AI：連対率 "+lastMetricsCount+"/6艇（"+found.period+"）";
         return;
       }
       if (signature === lastSignature) {
