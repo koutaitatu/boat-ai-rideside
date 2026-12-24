@@ -3028,7 +3028,10 @@ html body #racerProfileModal .racer-profile-source {
 <div class="card" id="predictionResultSection" data-panel="ai"><div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap"><h2 style="margin:0">結果</h2><div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="secondary" onclick="switchMainTab('odds')" style="padding:10px 14px;min-height:44px;white-space:nowrap">オッズ画面へ →</button><button type="button" class="secondary" onclick="switchMainTab('funds')" style="padding:10px 14px;min-height:44px;white-space:nowrap">資金配分へ →</button></div></div><pre id="result">ここに結果が表示されます。</pre></div>
 </div>
 
-<section class="card" data-panel="audit" id="newAiWeightSimulation" tabindex="-1" style="margin:20px 0;padding:16px;border:1px solid #31527a;background:#101f35;color:#f4f7fb;border-radius:14px">
+
+
+<section class="card" data-panel="audit" style="margin:20px 0;padding:18px">
+<section class="card" id="newAiWeightSimulation" tabindex="-1" style="margin:20px 0;padding:16px;border:1px solid #31527a;background:#101f35;color:#f4f7fb;border-radius:14px">
   <h2 style="margin:0 0 8px">03-08-14｜新AI v2 配点変更シミュレーション</h2>
   <p style="font-size:13px;line-height:1.6;color:#c5d2e3;margin:0 0 12px">現行の新AI v2は変更せず、保存済みの独立予想を使ってSTの重みだけを仮想変更します。確定結果がある同じレースで比較します。</p>
   <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
@@ -3044,6 +3047,18 @@ html body #racerProfileModal .racer-profile-source {
   <div id="newAiWeightSimulationResult" role="status" aria-live="polite" style="white-space:pre-wrap;overflow-wrap:anywhere;margin-top:12px;padding:12px;border-radius:9px;background:#f5f7fb;color:#172033;font-size:13px;line-height:1.7">期間と仮想ST配点を選び、シミュレーションを実行してください。</div>
   <p style="font-size:11px;color:#aebed2;margin:10px 0 0;line-height:1.5">注意：ST取得率は保存済み独立予想内の6艇データを分母に算出します。取得を試みた全レースに対する保存率とは区別して表示します。ここでは本番配点・予想・DBへの書き込みは行いません。</p>
 </section>
+  <div class="card" id="fundAllocationPeriodComparison" style="margin:20px 0;padding:18px;border:2px solid #438cff;background:linear-gradient(145deg,#192e49,#122238);border-radius:16px">
+    <h2>前半・後半の成績比較（読み取り専用）</h2>
+    <p class="muted">保存済みAI予想・保存オッズ・確定着順がそろった検証可能レースを日付順に並べ、対象件数がほぼ同じになるよう前半・後半に分割します。購入記録・通常オッズ・資金配分DBは変更しません。</p>
+    <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin:10px 0">
+      <label>開始日<input id="fundPeriodStartDate" type="date" value="2026-06-16"></label>
+      <label>終了日<input id="fundPeriodEndDate" type="date" value="2026-12-15"></label>
+    </div>
+    <label>1レース予算（円）<input id="fundPeriodBudget" type="number" min="100" max="100000" step="100" value="5000"></label>
+    <button type="button" id="fundPeriodCompareButton" onclick="runFundAllocationPeriodComparison()" style="margin-top:10px">前半・後半を比較する</button>
+    <pre id="fundPeriodCompareResult" role="status" aria-live="polite" style="white-space:pre-wrap;overflow-wrap:anywhere;margin-top:12px;background:#f8fafc;color:#172033;border:1px solid #dbe3ef;line-height:1.7;padding:14px">期間を確認して「前半・後半を比較する」を押してください。</pre>
+  </div>
+  <h2>AI予想・結果 自動検証</h2>
 <script>
 async function runNewAiWeightSimulation(){
   const button=document.getElementById('newAiWeightRunButton');
@@ -3081,20 +3096,6 @@ async function runNewAiWeightSimulation(){
   finally{button.disabled=false;button.textContent='配点変更をシミュレーション';}
 }
 </script>
-
-<section class="card" data-panel="audit" style="margin:20px 0;padding:18px">
-  <div class="card" id="fundAllocationPeriodComparison" style="margin:20px 0;padding:18px;border:2px solid #438cff;background:linear-gradient(145deg,#192e49,#122238);border-radius:16px">
-    <h2>前半・後半の成績比較（読み取り専用）</h2>
-    <p class="muted">保存済みAI予想・保存オッズ・確定着順がそろった検証可能レースを日付順に並べ、対象件数がほぼ同じになるよう前半・後半に分割します。購入記録・通常オッズ・資金配分DBは変更しません。</p>
-    <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin:10px 0">
-      <label>開始日<input id="fundPeriodStartDate" type="date" value="2026-06-16"></label>
-      <label>終了日<input id="fundPeriodEndDate" type="date" value="2026-12-15"></label>
-    </div>
-    <label>1レース予算（円）<input id="fundPeriodBudget" type="number" min="100" max="100000" step="100" value="5000"></label>
-    <button type="button" id="fundPeriodCompareButton" onclick="runFundAllocationPeriodComparison()" style="margin-top:10px">前半・後半を比較する</button>
-    <pre id="fundPeriodCompareResult" role="status" aria-live="polite" style="white-space:pre-wrap;overflow-wrap:anywhere;margin-top:12px;background:#f8fafc;color:#172033;border:1px solid #dbe3ef;line-height:1.7;padding:14px">期間を確認して「前半・後半を比較する」を押してください。</pre>
-  </div>
-  <h2>AI予想・結果 自動検証</h2>
   <p class="muted">日付を指定すると、全国24場・最大288レース分の保存済みAI予想を対象に、公式結果アーカイブを自動取得して照合します。全期間の集計とは分けて表示します。予想が事前保存されていないレースは的中率の対象外です。</p>
   <div style="display:grid;grid-template-columns:1fr;gap:8px;margin:10px 0">
     <button type="button" id="auditTodayButton" onclick="runTodayPredictionAudit()" style="min-height:48px;background:#245bd2;color:#fff;font-weight:800">今日の全レースを照合</button>
