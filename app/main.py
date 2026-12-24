@@ -3194,10 +3194,11 @@ async def import_boaters_ai_snapshot(request: Request):
                     clean_item["top2"] = combined_top2
             if len(clean_item) > 1:
                 clean_metrics["boats"].append(clean_item)
-        # Require six unique boats and all five source percentages before saving metrics.
+        # Accept a six-boat aligned snapshot when at least three source percentages were read per boat.
+        # Missing values stay missing; never synthesize percentages.
         required_metric_keys = ("ai_top3", "top3", "first", "second", "third")
         valid_boats = len(clean_metrics["boats"]) == 6 and {x["boat"] for x in clean_metrics["boats"]} == set(range(1, 7))
-        valid_fields = valid_boats and all(all(key in row for key in required_metric_keys) for row in clean_metrics["boats"])
+        valid_fields = valid_boats and all(sum(key in row for key in required_metric_keys) >= 3 for row in clean_metrics["boats"])
         if not (period_verified and valid_fields):
             clean_metrics["boats"] = []
             clean_metrics["period"] = "不明"
@@ -3234,7 +3235,7 @@ async def import_boaters_ai_snapshot(request: Request):
                     ON CONFLICT(race_date, venue_code, race_no) DO UPDATE SET
                     snapshot_json=excluded.snapshot_json, captured_at=excluded.captured_at""",
                     (race_date, str(venue), race_no, json.dumps(snapshot, ensure_ascii=False), snapshot["captured_at"]))
-        return {"accepted": True, "event_count": len(clean_events), "captured_at": snapshot["captured_at"], "persisted": bool(provider._db_available)}
+        return {"accepted": True, "event_count": len(clean_events), "metrics_saved": bool(clean_metrics["boats"]), "metrics_boats_count": len(clean_metrics["boats"]), "captured_at": snapshot["captured_at"], "persisted": bool(provider._db_available)}
     except (ValueError, TypeError, KeyError, json.JSONDecodeError) as exc:
         raise HTTPException(status_code=422, detail=str(exc) or "BOATERS AIデータを解析できません。") from exc
 
