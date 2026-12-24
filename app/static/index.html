@@ -12062,28 +12062,32 @@ body.kr-mode-detail #krDetailBoatAnalysis{display:block}
 @media(max-width:600px){body .wrap{padding-top:0!important}#scenarioEvalPanel{margin-top:0!important;padding-top:0!important}}
 </style>
 
-<style id="krestiva-audit-nav-gap-v5">
-/* iPhone audit layout: reduce excess space in normal document flow and prevent form-field overflow. */
+<style id="krestiva-audit-nav-gap-v6">
+/* Correct the actual source of the mobile gap: the legacy wrapper immediately before the audit panel. */
 @media(max-width:600px){
- body .wrap>section.card[data-panel="audit"]:not([hidden]){
+ body:has(> .wrap + section.card[data-panel="audit"]:not([hidden])) > .wrap{
+  padding-bottom:0!important;
+  margin-bottom:0!important;
+  min-height:0!important;
+ }
+ body > section.card[data-panel="audit"]:not([hidden]){
   transform:none!important;
   position:relative!important;
   z-index:1!important;
-  margin-top:-72px!important;
+  margin-top:0!important;
   padding:12px 12px 18px!important;
  }
- body .wrap>section.card[data-panel="audit"] #auditQuickNav{margin-top:0!important}
- body .wrap>section.card[data-panel="audit"] #fundAllocationBacktestPanel~p{}
- body .wrap>section.card[data-panel="audit"] #fundBtStart,
- body .wrap>section.card[data-panel="audit"] #fundBtEnd,
- body .wrap>section.card[data-panel="audit"] #fundBtBudget{
+ body > section.card[data-panel="audit"] #auditQuickNav{margin-top:0!important}
+ body > section.card[data-panel="audit"] #fundBtStart,
+ body > section.card[data-panel="audit"] #fundBtEnd,
+ body > section.card[data-panel="audit"] #fundBtBudget{
   display:block!important;width:100%!important;max-width:100%!important;min-width:0!important;box-sizing:border-box!important;
  }
- body .wrap>section.card[data-panel="audit"] .grid:has(#fundBtStart){
+ body > section.card[data-panel="audit"] .grid:has(#fundBtStart){
   display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:9px!important;
  }
- body .wrap>section.card[data-panel="audit"] .grid:has(#fundBtStart)>label{min-width:0!important;width:100%!important}
- body .wrap>section.card[data-panel="audit"] .grid:has(#fundBtStart)>label:nth-child(3){grid-column:1/-1!important}
+ body > section.card[data-panel="audit"] .grid:has(#fundBtStart)>label{min-width:0!important;width:100%!important}
+ body > section.card[data-panel="audit"] .grid:has(#fundBtStart)>label:nth-child(3){grid-column:1/-1!important}
 }
 </style>
 </body>
