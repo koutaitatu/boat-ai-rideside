@@ -3846,8 +3846,8 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     "key": name, "label": feature_labels.get(name, name),
                     "sample_count": feature_counts[name],
                     "avg_weighted_delta": round(feature_totals[name] / feature_counts[name], 5),
-                    "winner_feature_advantage_count": feature_wrong_favor.get(name, 0),
-                    "wrong_head_feature_advantage_count": feature_counts[name] - feature_wrong_favor.get(name, 0),
+                    "winner_feature_advantage_count": feature_counts[name] - feature_wrong_favor.get(name, 0),
+                    "wrong_head_feature_advantage_count": feature_wrong_favor.get(name, 0),
                     "note": "実際の1着艇の寄与点－新AI v2の頭1位艇の寄与点"
                 } for name in sorted(feature_counts, key=lambda key: feature_totals[key] / feature_counts[key])]
                 return {
