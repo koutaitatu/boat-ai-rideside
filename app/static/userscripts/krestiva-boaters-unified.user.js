@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         KRESTIVA AI - BOATERS統合連携
 // @namespace    https://krestiva-ai-staging.onrender.com/
-// @version      2.0.3
+// @version      2.0.4
 // @updateURL    https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/staging/krestiva-integrated-ui/app/static/userscripts/krestiva-boaters-unified.user.js
 // @downloadURL  https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/staging/krestiva-integrated-ui/app/static/userscripts/krestiva-boaters-unified.user.js
 // @description  BOATERSの3連単オッズ・確定着順をKRESTIVA AIへ送信（オッズ画面専用）
@@ -19,29 +19,57 @@
   var path = location.pathname;
   // Keep the BOATERS metrics tab in the current Safari tab.
   function keepMetricsTabInSamePage() {
+    var metricsClickUntil = 0;
+    function normalized(el) {
+      return String(el && (el.innerText || el.textContent) || '').replace(/[\\s　]/g, '');
+    }
     function fixLinks(root) {
+      if (!root || !root.querySelectorAll) return;
       root.querySelectorAll('a[href]').forEach(function (a) {
-        var label = String(a.innerText || a.textContent || '').replace(/[\\s　]/g, '');
-        if (/連対率[・･/]展開/.test(label) && a.target === '_blank') a.target = '_self';
+        var label = normalized(a);
+        if (/連対率[・･/]展開/.test(label)) {
+          a.target = '_self';
+          a.removeAttribute('rel');
+        }
       });
     }
     fixLinks(document);
     document.addEventListener('click', function (event) {
-      var node = event.target && event.target.closest ? event.target.closest('a[href]') : null;
-      if (!node) return;
-      var label = String(node.innerText || node.textContent || '').replace(/[\\s　]/g, '');
-      if (!/連対率[・･/]展開/.test(label) || node.target !== '_blank') return;
-      event.preventDefault();
-      event.stopImmediatePropagation();
-      location.assign(node.href);
+      var el = event.target && event.target.nodeType === 1 ? event.target : event.target && event.target.parentElement;
+      var node = el && el.closest ? el.closest('a[href],button,[role="tab"],[role="button"],[onclick]') : null;
+      var label = normalized(node);
+      if (!/連対率[・･/]展開/.test(label)) return;
+      metricsClickUntil = Date.now() + 1500;
+      if (node && node.matches('a[href]')) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        location.assign(node.href);
+      }
     }, true);
+    // BOATERS may open the tab through JavaScript window.open rather than an anchor target.
+    var nativeOpen = window.open;
+    if (!window.__KRESTIVA_METRICS_OPEN_PATCH__) {
+      window.__KRESTIVA_METRICS_OPEN_PATCH__ = true;
+      window.open = function (url, target, features) {
+        if (Date.now() < metricsClickUntil && url) {
+          try {
+            var destination = new URL(String(url), location.href);
+            if (destination.origin === location.origin && /連対率|展開|data/.test(destination.href)) {
+              location.assign(destination.href);
+              return null;
+            }
+          } catch (_) {}
+        }
+        return nativeOpen.call(window, url, target, features);
+      };
+    }
     new MutationObserver(function (records) {
       records.forEach(function (record) {
         Array.prototype.forEach.call(record.addedNodes || [], function (node) {
           if (node && node.nodeType === 1) {
-            if (node.matches && node.matches('a[href]')) {
-              var label = String(node.innerText || node.textContent || '').replace(/[\\s　]/g, '');
-              if (/連対率[・･/]展開/.test(label) && node.target === '_blank') node.target = '_self';
+            if (node.matches && node.matches('a[href]') && /連対率[・･/]展開/.test(normalized(node))) {
+              node.target = '_self';
+              node.removeAttribute('rel');
             }
             fixLinks(node);
           }
