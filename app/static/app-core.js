@@ -6701,7 +6701,7 @@ function renderDailyAuditDashboard(data,selectedDate){
   const savedTickets=Array.isArray(item.predicted_tickets)?item.predicted_tickets:[];
   const exactTicket=savedTickets.some(ticket=>{
    const value=typeof ticket==='string'?ticket:(ticket&&(ticket.ticket||ticket.combination||ticket.combo));
-   return String(value||'').replace(/\\s/g,'')===actualCombo;
+   return String(value||'').replace(/\s/g,'')===actualCombo;
   });
   if(heads.includes(winner)&&!exactTicket)failureCounts.ticket++;
   for(const [key,higher,bucket] of metricSpecs){
