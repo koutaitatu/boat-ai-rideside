@@ -6330,7 +6330,8 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
     async def _load_boaters_preview(self, venue: str, race_no: int, race_date: str | None = None, racer_names=None):
         """Fallback for live preview fields when the public JSON feed is incomplete."""
         try:
-            if getattr(self, "_boaters_preview_blocked", False):
+            retry_until = float(getattr(self, "_boaters_preview_retry_until", 0.0) or 0.0)
+            if monotonic() < retry_until:
                 return {}
             stadium_no = int(venue)
             slug = BOATERS_SLUGS.get(stadium_no)
@@ -6347,7 +6348,13 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 if response.status_code == 404:
                     return {}
                 if response.status_code == 403:
-                    self._boaters_preview_blocked = True
+                    # Temporary per-process cooldown, not a permanent circuit breaker.
+                    # BOATERS can become available again later in the same meeting.
+                    self._boaters_preview_retry_until = monotonic() + 600.0
+                    logger.warning(
+                        "BOATERS_PREVIEW_HTTP_403_COOLDOWN venue=%s race=%s retry_seconds=600",
+                        venue, race_no,
+                    )
                 response.raise_for_status()
             parser = _BoatersTableParser()
             parser.feed(response.text)
@@ -6364,9 +6371,9 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         race, trifecta_odds = await self._load(
             venue, race_no, race_date=race_date, force_refresh=force_refresh
         )
-        # Prefer the already-loaded structured feed. Only request BOATERS HTML
-        # when the feed is missing a whole category; a 403 opens a per-process
-        # circuit breaker so the same blocked host is not hammered every scan.
+        # Prefer structured feed values, but fill individual missing preview fields
+        # from BOATERS. A partially populated preview object must not suppress ST fallback.
+        # BOATERS HTTP 403 is handled by a finite cooldown in _load_boaters_preview.
         raw_feed_preview = {}
         race_payload = {}
         try:
@@ -6388,9 +6395,21 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             boat.motor_top2_rate, boat.motor_top3_rate,
             boat.boat_top2_rate, boat.boat_top3_rate,
         )) for boat in race.boats)
+        # The public JSON feed often contains wind/weather or exhibition data while
+        # leaving preview.racers.start_timing empty. Test the six parsed boats, not
+        # whether the preview object merely exists.
+        preview_needs_fallback = (
+            not race_finished and (
+                not raw_feed_preview
+                or any(
+                    boat.exhibition_time is None or boat.start_timing is None
+                    for boat in race.boats
+                )
+            )
+        )
         preview_request = (
             self._load_boaters_preview(venue, race_no, race_date, [boat.racer for boat in race.boats])
-            if not race_finished and not raw_feed_preview and not getattr(self, "_boaters_preview_blocked", False)
+            if preview_needs_fallback
             else asyncio.sleep(0, result={})
         )
         entry_stats_request = (
