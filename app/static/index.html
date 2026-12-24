@@ -12499,5 +12499,56 @@ html body .wrap [data-panel="funds"] .allocation-subhead{
 }
 </style>
 
+<style id="krestiva-funds-compact-v2">
+/* 06 Funds: compact history blocks while keeping every original control and node intact. */
+@media(max-width:600px){
+ /* Odds history/source diagnostics: keep the latest status visible without long cards. */
+ html body .wrap [data-panel="funds"] #fundOddsChangePanel,
+ html body .wrap [data-panel="funds"] #fundOddsSourceComparePanel,
+ html body .wrap [data-panel="funds"] #fundOddsAccuracyResult{
+  max-height:76px!important;overflow:auto!important;
+  scrollbar-width:thin!important;padding:8px 10px!important;
+  margin:5px 0 7px!important;
+ }
+ html body .wrap [data-panel="funds"] #fundOddsAutoStatus{
+  max-height:48px!important;overflow:auto!important;margin:5px 0 7px!important;
+ }
+ /* Daily real-settlement summary gets a compact highlighted treatment. */
+ html body .wrap [data-panel="funds"] #fundDailySummary{
+  max-height:150px!important;overflow:auto!important;
+  padding:10px!important;border:1px solid #4c7897!important;
+  border-radius:12px!important;
+  background:linear-gradient(135deg,#123b58,#10263d)!important;
+  color:#eff8ff!important;line-height:1.55!important;
+  font-size:12px!important;scrollbar-width:thin!important;
+ }
+ html body .wrap [data-panel="funds"] #fundDailyRows{
+  max-height:210px!important;overflow:auto!important;
+  padding:7px!important;border:1px solid #355b78!important;
+  border-radius:11px!important;background:#0c2034!important;
+  scrollbar-width:thin!important;
+ }
+ /* Virtual 5,000-yen summary is visually separated from actual purchase results. */
+ html body .wrap [data-panel="funds"] #virtual5000Summary,
+ html body .wrap [data-panel="funds"] #virtual5000VenueRows{
+  max-height:145px!important;overflow:auto!important;
+  padding:10px!important;border:1px solid #806b43!important;
+  border-radius:11px!important;background:#2a281f!important;
+  color:#f8e9c5!important;font-size:12px!important;
+  line-height:1.55!important;scrollbar-width:thin!important;
+ }
+ html body .wrap [data-panel="funds"] #allocationSettlementRows{
+  max-height:280px!important;overflow:auto!important;
+  padding:7px!important;border:1px solid #355b78!important;
+  border-radius:11px!important;background:#0c2034!important;
+  scrollbar-width:thin!important;
+ }
+ html body .wrap [data-panel="funds"] #fundReturnSummary{
+  position:relative!important;
+  box-shadow:inset 3px 0 0 #28b6d5!important;
+ }
+}
+</style>
+
 </body>
 </html>
