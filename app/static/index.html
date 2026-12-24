@@ -11081,9 +11081,17 @@ body .wrap .racer-compare-name .racer-grade-badge{
    const saved=MODELS.map(model=>({model,record:payload.models?.[model.key]}));
    const missing=saved.filter(x=>!x.record).map(x=>x.model.label);
    if(missing.length){
-    status.innerHTML='<section aria-label="新機能01 レース購入判断AI" style="margin:0 0 12px;padding:11px;border:1px solid #d49b45;border-radius:11px;background:#172b40;color:#fff"><div style="font-size:11px;font-weight:900;color:#ffd18a">新機能 01｜レース購入判断AI</div><strong style="display:block;font-size:18px;margin:4px 0">判定保留</strong><div style="font-size:12px;line-height:1.5">4モデルの独立保存データが揃っていません。未保存：'+missing.map(esc).join('・')+'。不足モデルを他の予想で補完しません。</div></section><div>4モデルの比較は、全モデルの保存後に行います。</div>';
+    if(!window.__krPurchaseRetryTimer){
+     window.__krPurchaseRetryTimer=window.setInterval(()=>{
+      const current=getRace();
+      if(current.date!==selection.date||current.venue!==selection.venue||current.race!==selection.race){window.clearInterval(window.__krPurchaseRetryTimer);window.__krPurchaseRetryTimer=null;return;}
+      loadConsensus();
+     },300000);
+    }
+    status.innerHTML='<section aria-label="新機能01 レース購入判断AI" style="margin:0 0 12px;padding:11px;border:1px solid #d49b45;border-radius:11px;background:#172b40;color:#fff"><div style="font-size:11px;font-weight:900;color:#ffd18a">新機能 01｜レース購入判断AI</div><strong style="display:block;font-size:18px;margin:4px 0">展示・ST公開待ち</strong><div style="font-size:12px;line-height:1.55">展示・STが公開され、各AIの独立予想が保存されるまで判定を保留します。未保存：'+missing.map(esc).join('・')+'。不足モデルを他の予想で補完しません。</div><div style="font-size:11px;color:#b9cde0;margin-top:7px">この画面を開いている間、5分ごとに自動で再確認します。</div></section><div>4モデルすべての保存後に購入判断を更新します。</div>';
     return;
    }
+   if(window.__krPurchaseRetryTimer){window.clearInterval(window.__krPurchaseRetryTimer);window.__krPurchaseRetryTimer=null;}
    const headCounts=new Map(),ticketCounts=new Map();
    saved.forEach(({record})=>{
     [...new Set((Array.isArray(record.heads)?record.heads:[]).map(x=>String(x)))].forEach(x=>headCounts.set(x,(headCounts.get(x)||0)+1));
