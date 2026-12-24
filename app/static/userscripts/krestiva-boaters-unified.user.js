@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         KRESTIVA AI - BOATERS統合連携
 // @namespace    https://krestiva-ai-staging.onrender.com/
-// @version      2.3.0
-// @updateURL    https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/staging/krestiva-integrated-ui/app/static/userscripts/krestiva-boaters-unified.user.js?v=230
+// @version      2.3.1
+// @updateURL    https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/staging/krestiva-integrated-ui/app/static/userscripts/krestiva-boaters-unified.user.js?v=231
 // @downloadURL  https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/staging/krestiva-integrated-ui/app/static/userscripts/krestiva-boaters-unified.user.js?v=223
 // @description  BOATERSの3連単オッズ・連対率・AI展開・確定着順を統合送信
 // @match        https://boaters-boatrace.com/race/*
@@ -15,7 +15,7 @@
   'use strict';
   // Do not silently exit on a stale page-global flag. Re-entry is controlled by
   // the per-feature guards below; show the diagnostic before any collector starts.
-  window.__KRESTIVA_BOATERS_UNIFIED_V230__ = true;
+  window.__KRESTIVA_BOATERS_UNIFIED_V231__ = true;
   // Always show a small boot marker so we can distinguish script injection from parser/collector failures.
   function showBootMarker(message, color) {
     try {
@@ -30,7 +30,7 @@
       marker.style.background = color || '#123b66';
     } catch (_) {}
   }
-  showBootMarker('KRESTIVA AI Userscript v2.3.0：起動しました', '#123b66');
+  showBootMarker('KRESTIVA AI Userscript v2.3.1：起動しました', '#123b66');
 
   var path = location.pathname;
   // Keep the BOATERS metrics tab in the current Safari tab.
@@ -422,13 +422,36 @@
         var t=norm(el.innerText||el.textContent||"");
         return !Array.prototype.slice.call(el.children||[]).some(function(ch){return visible(ch)&&norm(ch.innerText||ch.textContent||"")===t;});
       });
-      var coordinateHeaders=coordinateDefs.map(function(def){
-        var found=coordinateLeaves.filter(function(el){return def[1].test(norm(el.innerText||el.textContent||""));});
-        found.sort(function(a,b){var ra=a.getBoundingClientRect(),rb=b.getBoundingClientRect();return ra.width*ra.height-rb.width*rb.height;});
-        if(!found.length)return null;
-        var r=found[0].getBoundingClientRect();return {key:def[0],x:r.left+r.width/2,y:r.top+r.height/2};
-      }).filter(Boolean);
+      // Pick all five headers from one visual header row. BOATERS renders
+      // duplicate/sticky headers; selecting the first match per label mixes rows.
+      var headerMatches=coordinateDefs.map(function(def){
+        return {key:def[0],nodes:coordinateLeaves.filter(function(el){return def[1].test(norm(el.innerText||el.textContent||""));})};
+      });
+      var anchors=[];
+      headerMatches.forEach(function(group){group.nodes.forEach(function(el){var r=el.getBoundingClientRect();anchors.push({key:group.key,el:el,x:r.left+r.width/2,y:r.top+r.height/2});});});
+      var bestHeaderSet=null,bestHeaderScore=-1;
+      anchors.forEach(function(anchor){
+        var set=[anchor];
+        headerMatches.forEach(function(group){
+          if(group.key===anchor.key)return;
+          var nearest=null,dist=Infinity;
+          group.nodes.forEach(function(el){
+            var r=el.getBoundingClientRect(),y=r.top+r.height/2,d=Math.abs(y-anchor.y);
+            if(d<dist){dist=d;nearest={key:group.key,el:el,x:r.left+r.width/2,y:y};}
+          });
+          if(nearest&&dist<=36)set.push(nearest);
+        });
+        var unique={};set.forEach(function(h){unique[h.key]=h;});
+        var picked=Object.keys(unique).map(function(k){return unique[k];});
+        var spread=picked.length?Math.max.apply(null,picked.map(function(h){return h.y;}))-Math.min.apply(null,picked.map(function(h){return h.y;})):999;
+        var score=picked.length*100-spread;
+        if(picked.length>bestHeaderScore||(picked.length===bestHeaderScore&&score>(bestHeaderSet?bestHeaderSet._score:-1))){
+          bestHeaderScore=picked.length;bestHeaderSet=picked;bestHeaderSet._score=score;
+        }
+      });
+      var coordinateHeaders=bestHeaderSet||[];
       if(coordinateHeaders.length>=4){
+        coordinateHeaders.sort(function(a,b){return a.x-b.x;});
         var coordinateMinX=Math.min.apply(null,coordinateHeaders.map(function(h){return h.x;}));
         var coordinateMaxY=Math.max.apply(null,coordinateHeaders.map(function(h){return h.y;}));
         var coordinatePercents=coordinateLeaves.map(function(el){
@@ -489,7 +512,7 @@
       // 毎回BOATERSの表示中テーブルを再読込し、期間や数値が変われば再送する。
       const found = readBoatersMetrics();
       lastMetricsCount = (found.boats || []).length;
-      diagnosticBadge.textContent = "読取診断 v2.3.0｜期間："+found.period+"｜艇："+lastMetricsCount+"/6｜項目："+JSON.stringify(found.field_counts||{})+"｜詳細："+JSON.stringify(found.debug||{});
+      diagnosticBadge.textContent = "読取診断 v2.3.1｜期間："+found.period+"｜艇："+lastMetricsCount+"/6｜項目："+JSON.stringify(found.field_counts||{})+"｜詳細："+JSON.stringify(found.debug||{});
       diagnosticBadge.style.background = lastMetricsCount===6 ? "#166534" : "#7c2d12";
       // Persist six-boat metric snapshots even when BOATERS omits a clipped
       // rightmost column on iPhone. Preserve every field actually read; don't
