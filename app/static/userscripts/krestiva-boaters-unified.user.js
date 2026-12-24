@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         KRESTIVA AI - BOATERS統合連携
 // @namespace    https://krestiva-ai-staging.onrender.com/
-// @version      2.2.3
-// @updateURL    https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/staging/krestiva-integrated-ui/app/static/userscripts/krestiva-boaters-unified.user.js?v=223
+// @version      2.2.4
+// @updateURL    https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/staging/krestiva-integrated-ui/app/static/userscripts/krestiva-boaters-unified.user.js?v=224
 // @downloadURL  https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/staging/krestiva-integrated-ui/app/static/userscripts/krestiva-boaters-unified.user.js?v=223
 // @description  BOATERSの3連単オッズ・連対率・AI展開・確定着順を統合送信
 // @match        https://boaters-boatrace.com/race/*
@@ -15,7 +15,7 @@
   'use strict';
   // Do not silently exit on a stale page-global flag. Re-entry is controlled by
   // the per-feature guards below; show the diagnostic before any collector starts.
-  window.__KRESTIVA_BOATERS_UNIFIED_V223__ = true;
+  window.__KRESTIVA_BOATERS_UNIFIED_V224__ = true;
   // Always show a small boot marker so we can distinguish script injection from parser/collector failures.
   function showBootMarker(message, color) {
     try {
@@ -30,7 +30,7 @@
       marker.style.background = color || '#123b66';
     } catch (_) {}
   }
-  showBootMarker('KRESTIVA AI Userscript v2.2.3：起動しました', '#123b66');
+  showBootMarker('KRESTIVA AI Userscript v2.2.4：起動しました', '#123b66');
 
   var path = location.pathname;
   // Keep the BOATERS metrics tab in the current Safari tab.
@@ -364,6 +364,47 @@
           });
           var fallbackBoats=Object.keys(byRow).map(function(key){var x=byRow[key];delete x._y;return x;}).filter(function(x){return Object.keys(x).length>1;});
           if(fallbackBoats.length===6)candidates.push({boats:fallbackBoats,score:100000+headers.length*10});
+        }
+      }
+      // Final mobile fallback: BOATERS sometimes renders the percentage grid as
+      // nested divs whose individual cells are not semantic table rows. Rebuild
+      // six boat rows from visible percentage cells using the five header X positions.
+      if(!candidates.some(isCompleteMetricsCandidate)){
+        var fallbackHeaders=Array.prototype.slice.call(document.querySelectorAll("body *")).filter(function(el){
+          return visible(el)&&!Array.prototype.slice.call(el.children||[]).some(function(ch){return visible(ch)&&norm(ch.innerText||ch.textContent)===norm(el.innerText||el.textContent);});
+        });
+        var defs=[["ai_top3",/^AI3連対率$/],["top3",/^3連対率$/],["first",/^1着率$/],["second",/^2着率$/],["third",/^3着率$/]];
+        var hs=defs.map(function(def){
+          var list=fallbackHeaders.filter(function(el){return def[1].test(norm(el.innerText||el.textContent));});
+          list.sort(function(a,b){var x=a.getBoundingClientRect(),y=b.getBoundingClientRect();return x.width*x.height-y.width*y.height;});
+          if(!list.length)return null;
+          var r=list[0].getBoundingClientRect();return {key:def[0],x:r.left+r.width/2,y:r.top+r.height/2};
+        }).filter(Boolean);
+        if(hs.length===5){
+          var headerY=Math.max.apply(null,hs.map(function(h){return h.y;}));
+          var minX=Math.min.apply(null,hs.map(function(h){return h.x;}));
+          var pct=fallbackHeaders.map(function(el){
+            var v=readPercent(el);if(v===null)return null;
+            var r=el.getBoundingClientRect();return {value:v,x:r.left+r.width/2,y:r.top+r.height/2};
+          }).filter(function(x){return x&&x.x>minX-5&&x.y>headerY&&x.y<headerY+1000;});
+          var boatEls=fallbackHeaders.map(function(el){
+            var t=norm(el.innerText||el.textContent),m=t.match(/^([1-6])(?:号艇)?$/);if(!m)return null;
+            var r=el.getBoundingClientRect();return {boat:Number(m[1]),x:r.left+r.width/2,y:r.top+r.height/2};
+          }).filter(function(x){return x&&x.x<minX&&x.y>headerY&&x.y<headerY+1000;});
+          var rowsByBoat={};
+          boatEls.forEach(function(b){
+            var row=rowsByBoat[b.boat];
+            if(!row||Math.abs(b.y-headerY)<Math.abs(row._y-headerY))rowsByBoat[b.boat]={boat:b.boat,_y:b.y};
+          });
+          Object.keys(rowsByBoat).forEach(function(k){
+            var row=rowsByBoat[k];
+            pct.filter(function(v){return Math.abs(v.y-row._y)<32;}).forEach(function(v){
+              var h=hs.reduce(function(best,item){return !best||Math.abs(item.x-v.x)<Math.abs(best.x-v.x)?item:best;},null);
+              if(h&&row[h.key]===undefined)row[h.key]=v.value;
+            });
+          });
+          var rebuilt=Object.keys(rowsByBoat).map(function(k){var row=rowsByBoat[k];delete row._y;return row;});
+          if(rebuilt.length===6)candidates.push({boats:rebuilt,score:200000});
         }
       }
       if(!candidates.length)return {period:period,boats:[],field_counts:{ai_top3:0,top3:0,first:0,second:0,third:0}};
