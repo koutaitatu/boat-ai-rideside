@@ -7338,7 +7338,7 @@ def model_storage_status(date: str | None = Query(default=None, pattern=r"^\d{8}
 def model_race_comparison(date: str | None = Query(default=None, pattern=r"^\d{8}$"),
                           date_from: str | None = Query(default=None, pattern=r"^\d{8}$"),
                           date_to: str | None = Query(default=None, pattern=r"^\d{8}$"),
-                          limit: int = Query(default=500, ge=1, le=300000)):
+                          limit: int = Query(default=500, ge=1, le=2500)):
     if date and (date_from or date_to):
         raise HTTPException(status_code=422, detail="dateとdate_from/date_toは同時に指定できません。")
     if date_from and date_to and date_from > date_to:
