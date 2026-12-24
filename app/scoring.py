@@ -359,8 +359,11 @@ def rank_new_ai_boats(boats, boaters_events=None):
         for name, weight in core_weights.items():
             pct = core_percentiles[name][i]
             core += weight * pct
+            raw_value = raw(boat, name)
             breakdown[name] = {"percentile": round(pct, 5), "weight": round(weight, 5),
-                               "available": (st_values[i] if name == "start_timing" else raw(boat, name)) is not None}
+                               "available": (st_values[i] if name == "start_timing" else raw_value) is not None,
+                               "raw": raw_value,
+                               "foul": bool(name == "start_timing" and raw_value is not None and float(raw_value) < 0)}
         course = 0.0
         for name, (weight, _) in course_fields.items():
             pct = course_percentiles[name][i]
