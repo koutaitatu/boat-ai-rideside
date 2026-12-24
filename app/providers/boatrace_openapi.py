@@ -4316,6 +4316,74 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             logger.exception("PREDICTION_AUDIT_READ_FAILED date=%s", race_date)
             return {**empty, "reason": f"read_error:{type(exc).__name__}"}
 
+    def get_prediction_failure_analysis(self, race_date: str | None = None):
+        """Return all saved, evaluated losing predictions for read-only failure analysis."""
+        empty = {"available": False, "reason": "database_unavailable",
+                 "total_evaluated": 0, "losing_races": 0, "items": []}
+        if not self._db_available:
+            return empty
+        try:
+            where = ""
+            params = []
+            if race_date:
+                compact = str(race_date).replace("-", "")
+                if not re.fullmatch(r"\d{8}", compact):
+                    return {**empty, "reason": "invalid_date"}
+                dashed = f"{compact[:4]}-{compact[4:6]}-{compact[6:8]}"
+                where = " AND CAST(p.race_date AS TEXT) IN (?, ?)"
+                params.extend([compact, dashed])
+            with self._db_connect() as db:
+                total_sql = """SELECT COUNT(*) FROM race_predictions p
+                    INNER JOIN race_evaluations e
+                      ON CAST(e.race_date AS TEXT)=CAST(p.race_date AS TEXT)
+                     AND CAST(e.venue_code AS INTEGER)=CAST(p.venue_code AS INTEGER)
+                     AND CAST(e.race_no AS INTEGER)=CAST(p.race_no AS INTEGER)
+                    WHERE 1=1""" + where
+                total_evaluated = int(db.execute(total_sql, tuple(params)).fetchone()[0] or 0)
+                loss_sql = """SELECT p.race_date,p.venue_code,p.race_no,
+                                     p.heads_json,p.predicted_tickets_json,p.feature_evidence_json,
+                                     e.actual_order_json,e.rideside_hit
+                              FROM race_predictions p
+                              INNER JOIN race_evaluations e
+                                ON CAST(e.race_date AS TEXT)=CAST(p.race_date AS TEXT)
+                               AND CAST(e.venue_code AS INTEGER)=CAST(p.venue_code AS INTEGER)
+                               AND CAST(e.race_no AS INTEGER)=CAST(p.race_no AS INTEGER)
+                              WHERE COALESCE(e.rideside_hit,0)=0
+                                AND e.actual_order_json IS NOT NULL
+                                AND TRIM(CAST(e.actual_order_json AS TEXT)) NOT IN ('','[]','null')""" + where + """
+                              ORDER BY p.race_date DESC,p.venue_code,p.race_no"""
+                rows = db.execute(loss_sql, tuple(params)).fetchall()
+
+            def parsed(raw, fallback):
+                try:
+                    value = json.loads(raw or "") if isinstance(raw, (str, bytes, bytearray)) else raw
+                    return value if value is not None else fallback
+                except (TypeError, ValueError, json.JSONDecodeError):
+                    return fallback
+
+            items = []
+            for row in rows:
+                heads = parsed(row[3], [])
+                tickets = parsed(row[4], [])
+                evidence = parsed(row[5], {})
+                actual = parsed(row[6], [])
+                if not isinstance(heads, list): heads = []
+                if not isinstance(tickets, list): tickets = []
+                if not isinstance(evidence, dict): evidence = {}
+                if not isinstance(actual, list) or len(actual) < 3: continue
+                items.append({
+                    "race_date": str(row[0]), "venue_code": str(row[1]).zfill(2),
+                    "race_no": int(row[2]), "predicted_heads": heads,
+                    "predicted_tickets": tickets, "feature_evidence": evidence,
+                    "actual_order": actual, "rideside_hit": bool(row[7]),
+                })
+            return {"available": True, "scope": "all_history" if not race_date else str(race_date),
+                    "total_evaluated": total_evaluated, "losing_races": len(items),
+                    "truncated": False, "items": items}
+        except (sqlite3.Error, TypeError, ValueError, KeyError) as exc:
+            logger.exception("PREDICTION_FAILURE_ANALYSIS_READ_FAILED date=%s", race_date)
+            return {**empty, "reason": f"read_error:{type(exc).__name__}"}
+
     def get_prediction_performance(self, race_date: str | None = None):
         status = self.get_race_result_storage_status()
         status.update({"predictions_saved": 0, "manual_predictions_saved": 0, "auto_predictions_saved": 0,
