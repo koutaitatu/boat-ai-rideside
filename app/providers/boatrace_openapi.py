@@ -2295,7 +2295,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             },
             "conditions": [], "scenario_overall": [], "composite_conditions": [],
             "monthly_comparison": [], "monthly_composite_comparison": [],
-            "note": "予想保存時点の保存済み特徴量と、結果照合済みの展開記録だけを集計。欠損値は推測・補完しません。",
+            "note": "予想保存時点の保存済み特徴量と、結果照合済みの展開記録だけを集計。回収率は各展開6点×100円（1レース600円）で、該当展開の買い目が的中した場合のみ公式3連単払戻を加算。欠損値は推測・補完しません。",
         }
         if not self._db_available:
             result["enabled"] = False
@@ -2407,7 +2407,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 evaluated.append({
                     "race_id": race_id, "month": str(day)[:6],
                     "scenario_key": str(scenario_key), "label": str(scenario_label or scenario_key),
-                    "hit": int(bool(ticket_hit)), "payout": int(payout_per_100 or 0),
+                    "hit": int(bool(ticket_hit)), "payout": int(payout_per_100 or 0) if bool(ticket_hit) else 0,
                     "exhibition_rank": features["exhibition_rank"].get(1),
                     "start_rank": features["start_rank"].get(1),
                     "win_rate": win_rate, "course": int(course) if course is not None and course.is_integer() else course,
