@@ -4894,7 +4894,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 # Keep the selected-date audit responsive even if the public
                 # archive host stalls. A slow upstream must not leave the UI
                 # showing "照合中…" indefinitely.
-                async with httpx.AsyncClient(timeout=httpx.Timeout(12.0), follow_redirects=True) as client:
+                async with httpx.AsyncClient(timeout=httpx.Timeout(8.0), follow_redirects=True) as client:
                     response = await client.get(url)
                     if response.status_code == 404:
                         payload = {"results": []}
@@ -5060,11 +5060,11 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         if parsed_date > today or (today - parsed_date).days > 30:
             raise ProviderNotConfigured("取得対象は今日から過去30日以内にしてください。")
 
-        # A prior page load may have cached this date before races finished.
-        # Always bypass that cache for an explicit bulk import so newly published
-        # results are visible immediately when the user taps the import button.
+        # Keep the short-lived cache for historical dates: their official
+        # results are already final. Refresh today's feed to pick up newly
+        # published finishes, while avoiding needless repeat downloads for past days.
         results_cache = getattr(self, "_results_payload_cache", None)
-        if isinstance(results_cache, dict):
+        if isinstance(results_cache, dict) and parsed_date == today:
             results_cache.pop(target, None)
         self._finished_results_import_status = {"running": True, "percent": 5, "stage": "結果データ取得", "message": "公開結果データを取得中…", "result": None, "error": None}
         payload = await self._load_results_payload(target)
@@ -5176,6 +5176,54 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                             rideside_hit=excluded.rideside_hit,
                             evaluated_at=excluded.evaluated_at
                     """, evaluation_rows)
+
+                # Reconcile all saved scenario predictions in this same bulk
+                # transaction. Avoid one database connection/transaction per race.
+                scenario_eval_rows = []
+                if result_rows:
+                    scenario_predictions = db.execute(
+                        "SELECT venue_code, race_no, scenario_key, tickets_json FROM race_scenario_predictions WHERE race_date=?",
+                        (target,),
+                    ).fetchall()
+                    scenarios_by_race = {}
+                    for scenario_venue, scenario_race, scenario_key, raw_tickets in scenario_predictions:
+                        scenarios_by_race.setdefault((str(scenario_venue), int(scenario_race)), []).append((scenario_key, raw_tickets))
+                    for result_date, result_venue, result_race, raw_result, _source, _collected in result_rows:
+                        try:
+                            result_data = json.loads(raw_result)
+                        except (TypeError, ValueError):
+                            continue
+                        actual = self._extract_actual_order(result_data)
+                        if not actual or len(actual) < 3:
+                            continue
+                        actual_ticket = "-".join(str(x) for x in actual[:3])
+                        decision_method = self._scenario_decision_method(result_data)
+                        payout = self._extract_trifecta_payout(result_data)
+                        payout_per_100 = payout.get("payout_per_100") if payout else None
+                        for scenario_key, raw_tickets in scenarios_by_race.get((str(result_venue), int(result_race)), []):
+                            try:
+                                tickets = json.loads(raw_tickets or "[]")
+                            except (TypeError, ValueError):
+                                tickets = []
+                            hit = int(actual_ticket in set(tickets)) if isinstance(tickets, list) else 0
+                            scenario_eval_rows.append((
+                                target, str(result_venue), int(result_race), scenario_key,
+                                json.dumps(actual), decision_method,
+                                hit, self._scenario_method_matches(scenario_key, decision_method),
+                                payout_per_100, collected_at,
+                            ))
+                if scenario_eval_rows:
+                    db.executemany("""
+                        INSERT INTO race_scenario_evaluations
+                        (race_date,venue_code,race_no,scenario_key,actual_order_json,actual_decision_method,
+                         ticket_hit,method_match,payout_per_100,evaluated_at)
+                        VALUES (?,?,?,?,?,?,?,?,?,?)
+                        ON CONFLICT(race_date,venue_code,race_no,scenario_key) DO UPDATE SET
+                         actual_order_json=excluded.actual_order_json,
+                         actual_decision_method=excluded.actual_decision_method,
+                         ticket_hit=excluded.ticket_hit,method_match=excluded.method_match,
+                         payout_per_100=excluded.payout_per_100,evaluated_at=excluded.evaluated_at
+                    """, scenario_eval_rows)
 
                 # Settle saved real-purchase records server-side as well as in the
                 # browser. Only pending records with fully explicit 3連単 tickets
