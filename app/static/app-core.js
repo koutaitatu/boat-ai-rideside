@@ -6556,7 +6556,7 @@ function renderDailyAuditDashboard(data,selectedDate){
  });
  root.append(cardWrap);
  const quickNav=document.createElement('nav');quickNav.setAttribute('aria-label','検証画面のクイック移動');quickNav.style.cssText='display:flex;gap:7px;overflow-x:auto;padding:2px 0 10px;margin:0 0 8px;-webkit-overflow-scrolling:touch';
- const quickTargets=[['的中一覧','auditHits'],['万舟','auditJackpots'],['未照合','auditPending'],['場別照合','auditVenueStatus']];
+ const quickTargets=[['03-08 敗因分析','auditFailureAnalysis'],['的中一覧','auditHits'],['万舟','auditJackpots'],['未照合','auditPending'],['場別照合','auditVenueStatus']];
  quickTargets.forEach(([label,id])=>{const button=document.createElement('button');button.type='button';button.textContent=label;button.style.cssText='flex:0 0 auto;padding:9px 13px;border:1px solid #cbd5e1;border-radius:999px;background:#eef2f7;color:#244477;font-size:12px;font-weight:800';button.addEventListener('click',()=>document.getElementById(id)?.scrollIntoView({behavior:'smooth',block:'start'}));quickNav.append(button)});
  root.append(quickNav);
  const progressPanel=document.createElement('section');progressPanel.style.cssText='padding:12px;border:1px solid #dbe3ef;border-radius:12px;background:#f8fafc;margin:0 0 14px';
@@ -6670,7 +6670,7 @@ function renderDailyAuditDashboard(data,selectedDate){
  venueStatsSummary.style.cssText='cursor:pointer;font-weight:800;color:#244477;padding:3px 0';
  venueStatsDetails.append(venueStatsSummary,venueGrid);
  root.append(venueStatsDetails);
- const featureHeading=document.createElement('h3');featureHeading.textContent='03-08｜AI予想の弱点・敗因分析';featureHeading.style.margin='16px 0 8px';root.append(featureHeading);
+ const featureHeading=document.createElement('h3');featureHeading.id='auditFailureDetail';featureHeading.textContent='03-08｜AI予想の詳しい分析';featureHeading.style.margin='16px 0 8px';root.append(featureHeading);
  const featurePanel=document.createElement('div');featurePanel.style.cssText='padding:12px;border:1px solid #dbe3ef;border-radius:12px;background:#f8fafc;margin-bottom:14px';
  const featureLines=typeof featureSignalLines==='function'?featureSignalLines(items):['分析関数を利用できません。'];
  const missedHeadItems=items.filter(item=>item.state==='evaluated'&&item.head_candidate_hit===false&&Array.isArray(item.actual_order)&&item.actual_order.length>0);
@@ -6722,6 +6722,50 @@ function renderDailyAuditDashboard(data,selectedDate){
   '03-08-07 コース勝率評価のズレ：上位2艇を総合順位3位以下にした '+failureCounts.course+'件',
   '03-08-08 進入コース評価のズレ：上位2艇を総合順位3位以下にした '+failureCounts.entry+'件',
   '※各項目は重複する原因候補です。予想時点の保存データが不足する項目は集計せず、AIの重み・保存済み予想・DBデータは変更しません。');
+ // 03-08を検証画面の上部に独立表示し、長い画面を探し回らなくても見つけられるようにする。
+ const failureQuickCard=document.createElement('section');
+ failureQuickCard.id='auditFailureAnalysis';
+ failureQuickCard.style.cssText='margin:10px 0 14px;padding:14px;border:2px solid #4b91c7;border-radius:14px;background:linear-gradient(145deg,#102f4a,#123b58);color:#f4f9ff;box-shadow:0 4px 14px rgba(0,0,0,.18)';
+ const failureQuickTitle=document.createElement('div');
+ failureQuickTitle.textContent='03-08｜AI予想の敗因分析';
+ failureQuickTitle.style.cssText='font-size:17px;font-weight:900;line-height:1.35;color:#fff;margin-bottom:5px';
+ const failureQuickIntro=document.createElement('div');
+ failureQuickIntro.textContent='不的中レースを調べて、予想のどこにズレがあったかを8項目に分けて表示します。';
+ failureQuickIntro.style.cssText='font-size:12px;line-height:1.55;color:#d7e9f8;margin-bottom:10px';
+ const failureQuickTotal=document.createElement('div');
+ failureQuickTotal.textContent='分析対象：'+failureRows.length+'レース（結果照合済み・不的中）';
+ failureQuickTotal.style.cssText='font-size:13px;font-weight:850;color:#fff;background:#214c6b;border-radius:9px;padding:9px 10px;margin-bottom:9px';
+ const failureQuickGrid=document.createElement('div');
+ failureQuickGrid.style.cssText='display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px';
+ const failureQuickItems=[
+  ['03-08-01','頭候補の選び方',failureCounts.head,'実際の1着艇がAIの頭候補に入っていなかった'],
+  ['03-08-02','買い目の組み立て',failureCounts.ticket,'頭候補は合っていたが実際の3連単が買い目にない'],
+  ['03-08-03','展示タイム',failureCounts.exhibition,'展示上位艇をAIが低く評価していた'],
+  ['03-08-04','ST評価',failureCounts.st,'ST上位艇をAIが低く評価していた'],
+  ['03-08-05','選手勝率',failureCounts.racer,'選手勝率上位艇をAIが低く評価していた'],
+  ['03-08-06','モーター勝率',failureCounts.motor,'モーター勝率上位艇をAIが低く評価していた'],
+  ['03-08-07','コース勝率',failureCounts.course,'コース勝率上位艇をAIが低く評価していた'],
+  ['03-08-08','進入コース',failureCounts.entry,'進入コース成績上位艇をAIが低く評価していた']
+ ];
+ failureQuickItems.forEach(([number,label,count,description])=>{
+  const tile=document.createElement('div');
+  tile.style.cssText='min-width:0;padding:9px;border:1px solid #527b98;border-radius:10px;background:#0b263d';
+  const tag=document.createElement('div');tag.textContent=number;tag.style.cssText='font-size:10px;font-weight:900;color:#9fd4ff;letter-spacing:.3px';
+  const name=document.createElement('div');name.textContent=label;name.style.cssText='font-size:12px;font-weight:850;color:#fff;margin:3px 0';
+  const value=document.createElement('div');value.textContent=count+'件';value.style.cssText='font-size:21px;font-weight:900;color:#fff;line-height:1.2;margin:3px 0';
+  const desc=document.createElement('div');desc.textContent=description;desc.style.cssText='font-size:10px;line-height:1.45;color:#d1e2ef';
+  tile.append(tag,name,value,desc);failureQuickGrid.append(tile);
+ });
+ const failureQuickNote=document.createElement('div');
+ failureQuickNote.textContent='※同じレースが複数項目に数えられる場合があります。件数は原因の断定ではなく、見直す候補です。データ不足の項目は集計されません。';
+ failureQuickNote.style.cssText='font-size:10px;line-height:1.5;color:#c7dced;margin-top:9px';
+ const failureQuickButton=document.createElement('button');
+ failureQuickButton.type='button';failureQuickButton.textContent='詳しい分析・該当レースを見る ↓';
+ failureQuickButton.style.cssText='width:100%;margin-top:10px;padding:12px;border:0;border-radius:10px;background:#75c5ff;color:#08243b;font-size:13px;font-weight:900';
+ failureQuickButton.addEventListener('click',()=>document.getElementById('auditFailureDetail')?.scrollIntoView({behavior:'smooth',block:'start'}));
+ failureQuickCard.append(failureQuickTitle,failureQuickIntro,failureQuickTotal,failureQuickGrid,failureQuickNote,failureQuickButton);
+ root.insertBefore(failureQuickCard,progressPanel.nextSibling);
+
  const featureDetails=document.createElement('details');featureDetails.open=true;featureDetails.style.cssText='width:100%';
  const featureSummary=document.createElement('summary');featureSummary.textContent='分析結果を表示・非表示';featureSummary.style.cssText='cursor:pointer;font-size:14px;font-weight:850;color:#17345f;padding:4px 2px 9px;line-height:1.4';
  const featureContent=document.createElement('div');featureContent.style.cssText='display:grid;gap:11px;margin-top:2px';
