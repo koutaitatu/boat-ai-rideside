@@ -8260,6 +8260,14 @@ ensureKrestivaPushPanel();
  window.rebuildHistoricalBacktest=rebuildHistoricalBacktest;
  window.loadAllTimePredictionPerformance=loadAllTimePredictionPerformance;
  window.loadCourseShadowComparison=window.loadCourseShadowComparison||loadCourseShadowComparison;
+ window.__krestivaShowFailureAnalysis=async()=>{
+  const status=document.getElementById('failureAnalysisLauncherStatus');
+  if(status)status.textContent='保存済み検証データを読み込み中…';
+  await _loadPredictionAuditSnapshot();
+  const card=document.getElementById('auditFailureAnalysis');
+  if(card){card.scrollIntoView({behavior:'smooth',block:'start'});if(status)status.textContent='分析を表示しました。8項目の件数を確認してください。';}
+  else if(status)status.textContent='分析データがありません。先に03-02の照合結果を確認してください。';
+ };
  const bind=()=>{
   const items=[
    ['historicalBacktestRunButton',()=>window.rebuildHistoricalBacktest(),'historicalBacktestStatus','参考再計算'],
