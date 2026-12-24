@@ -8565,7 +8565,7 @@ async def _run_boaters_audit_repair(limit: int, race_date: str | None):
             "PREDICTION_AUDIT_REPAIR_FINISHED date=%s imported=%s evaluated=%s matched=%s",
             target, official_summary["fetched"],
             official_summary["reevaluated_saved_results"],
-            after.get("matched"),
+            "bulk",
         )
     except Exception as exc:
         logger.exception("PREDICTION_AUDIT_REPAIR_FAILED date=%s", target)
