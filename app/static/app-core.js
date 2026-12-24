@@ -6670,7 +6670,7 @@ function renderDailyAuditDashboard(data,selectedDate){
  venueStatsSummary.style.cssText='cursor:pointer;font-weight:800;color:#244477;padding:3px 0';
  venueStatsDetails.append(venueStatsSummary,venueGrid);
  root.append(venueStatsDetails);
- const featureHeading=document.createElement('h3');featureHeading.textContent='AI予想の弱点分析';featureHeading.style.margin='16px 0 8px';root.append(featureHeading);
+ const featureHeading=document.createElement('h3');featureHeading.textContent='03-08｜AI予想の弱点・敗因分析';featureHeading.style.margin='16px 0 8px';root.append(featureHeading);
  const featurePanel=document.createElement('div');featurePanel.style.cssText='padding:12px;border:1px solid #dbe3ef;border-radius:12px;background:#f8fafc;margin-bottom:14px';
  const featureLines=typeof featureSignalLines==='function'?featureSignalLines(items):['分析関数を利用できません。'];
  const missedHeadItems=items.filter(item=>item.state==='evaluated'&&item.head_candidate_hit===false&&Array.isArray(item.actual_order)&&item.actual_order.length>0);
@@ -6684,6 +6684,44 @@ function renderDailyAuditDashboard(data,selectedDate){
   const combo=item.actual_order.slice(0,3).join('-');
   featureLines.push(venueName+' '+item.race_no+'R｜頭候補 '+(item.predicted_heads||[]).join(',')+'号艇｜実際の1着 '+item.actual_order[0]+'号艇｜3連単 '+combo);
  });
+ // 03-08：保存済み・照合済みデータだけを使う敗因候補の読み取り専用集計。
+ // 複数要因は重複計上し、因果関係やAIの自動調整を意味しない。
+ const failureRows=items.filter(item=>item.state==='evaluated'&&item.rideside_hit!==true&&Array.isArray(item.actual_order)&&item.actual_order.length>=3);
+ const failureCounts={head:0,ticket:0,exhibition:0,st:0,racer:0,motor:0,course:0,entry:0};
+ const metricSpecs=[['exhibition_time',false,'exhibition'],['start_timing',false,'st'],['racer_win_rate',true,'racer'],['motor_win_rate',true,'motor'],['course_win_rate',true,'course'],['entry_course_top3_rate',true,'entry']];
+ for(const item of failureRows){
+  const winner=Number(item.actual_order[0]);
+  const heads=(Array.isArray(item.predicted_heads)?item.predicted_heads:[]).map(Number);
+  const evidence=item.feature_evidence||{};
+  const winnerRow=evidence[String(winner)];
+  const overallRank=Number(winnerRow&&winnerRow.overall_rank);
+  const boatRows=Object.entries(evidence).map(([boat,row])=>({boat:Number(boat),rank:Number(row&&row.overall_rank),features:row&&row.features||{}})).filter(row=>row.boat>=1&&row.boat<=6);
+  if(!heads.includes(winner))failureCounts.head++;
+  const actualCombo=item.actual_order.slice(0,3).join('-');
+  const savedTickets=Array.isArray(item.predicted_tickets)?item.predicted_tickets:[];
+  const exactTicket=savedTickets.some(ticket=>{
+   const value=typeof ticket==='string'?ticket:(ticket&&(ticket.ticket||ticket.combination||ticket.combo));
+   return String(value||'').replace(/\\s/g,'')===actualCombo;
+  });
+  if(heads.includes(winner)&&!exactTicket)failureCounts.ticket++;
+  for(const [key,higher,bucket] of metricSpecs){
+   const valid=boatRows.filter(row=>row.features[key]!==null&&row.features[key]!==undefined&&Number.isFinite(Number(row.features[key]))&&!(key==='start_timing'&&Number(row.features[key])<0));
+   if(valid.length<4)continue;
+   valid.sort((a,b)=>(higher?-1:1)*(Number(a.features[key])-Number(b.features[key])));
+   const metricRank=valid.findIndex(row=>row.boat===winner)+1;
+   if(metricRank>0&&metricRank<=2&&Number.isFinite(overallRank)&&overallRank>2)failureCounts[bucket]++;
+  }
+ }
+ featureLines.push('','【03-08 敗因候補の自動分類｜照合済み不的中 '+failureRows.length+'レース】',
+  '03-08-01 頭候補の選定漏れ：'+failureCounts.head+'件',
+  '03-08-02 買い目の組み立て候補：頭候補には入ったが実着順3連単が保存買い目にない '+failureCounts.ticket+'件',
+  '03-08-03 展示タイム評価のズレ：上位2艇を総合順位3位以下にした '+failureCounts.exhibition+'件',
+  '03-08-04 ST評価のズレ：上位2艇を総合順位3位以下にした '+failureCounts.st+'件',
+  '03-08-05 選手勝率評価のズレ：上位2艇を総合順位3位以下にした '+failureCounts.racer+'件',
+  '03-08-06 モーター勝率評価のズレ：上位2艇を総合順位3位以下にした '+failureCounts.motor+'件',
+  '03-08-07 コース勝率評価のズレ：上位2艇を総合順位3位以下にした '+failureCounts.course+'件',
+  '03-08-08 進入コース評価のズレ：上位2艇を総合順位3位以下にした '+failureCounts.entry+'件',
+  '※各項目は重複する原因候補です。予想時点の保存データが不足する項目は集計せず、AIの重み・保存済み予想・DBデータは変更しません。');
  const featureDetails=document.createElement('details');featureDetails.open=true;featureDetails.style.cssText='width:100%';
  const featureSummary=document.createElement('summary');featureSummary.textContent='分析結果を表示・非表示';featureSummary.style.cssText='cursor:pointer;font-size:14px;font-weight:850;color:#17345f;padding:4px 2px 9px;line-height:1.4';
  const featureContent=document.createElement('div');featureContent.style.cssText='display:grid;gap:11px;margin-top:2px';
