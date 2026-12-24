@@ -3160,6 +3160,71 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     coverage["uncompared_races"] = max(0, coverage["four_model_saved_races"] - sample_count)
                 except Exception:
                     logger.exception("MODEL_COMPARISON_COVERAGE_READ_FAILED")
+                # Read-only per-race diagnostics for four-model predictions not included in the common sample.
+                # A race is listed only when all four model rows exist, but the shared evaluation could not be formed.
+                uncompared_details = []
+                try:
+                    four_model_keys = db.execute(
+                        "SELECT race_date,venue_code,race_no FROM model_race_predictions WHERE 1=1"
+                        + saved_where +
+                        " GROUP BY race_date,venue_code,race_no "
+                        "HAVING COUNT(DISTINCT CASE WHEN model_key IN "
+                        "('new_ai_v2','legacy_ai','rideside','krestiva_character') "
+                        "THEN model_key END)=4 ORDER BY race_date DESC,venue_code,race_no",
+                        tuple(params)
+                    ).fetchall()
+                    for race_date_value, venue_value, race_no_value in four_model_keys:
+                        diagnostic_rows = db.execute(
+                            "SELECT p.model_key,p.ranking_json,r.result_json "
+                            "FROM model_race_predictions p LEFT JOIN race_results r "
+                            "ON r.race_date=p.race_date AND r.venue_code=p.venue_code AND r.race_no=p.race_no "
+                            "WHERE p.race_date=? AND p.venue_code=? AND p.race_no=? "
+                            "AND p.model_key IN ('new_ai_v2','legacy_ai','rideside','krestiva_character')",
+                            (race_date_value, venue_value, race_no_value)
+                        ).fetchall()
+                        diagnostic_by_model = {row[0]: row for row in diagnostic_rows}
+                        reason = None
+                        result_raw = next((row[2] for row in diagnostic_rows if row[2] is not None), None)
+                        if result_raw is None:
+                            reason = "確定結果が未保存"
+                        else:
+                            try:
+                                result_data = json.loads(result_raw or "{}")
+                                finish_order = result_data.get("finish_order") or result_data.get("actual_order") or result_data.get("order") or []
+                                if not finish_order and isinstance(result_data.get("racers"), dict):
+                                    finish_order = sorted(
+                                        [(int(v.get("place_number") or 99), int(k)) for k, v in result_data["racers"].items()],
+                                        key=lambda x: x[0]
+                                    )
+                                    finish_order = [x[1] for x in finish_order]
+                                if finish_order and isinstance(finish_order[0], list):
+                                    finish_order = [x[0] for x in finish_order]
+                                finish_order = [int(x) for x in finish_order if str(x).isdigit()]
+                                if len(finish_order) != 6 or set(finish_order) != set(range(1, 7)):
+                                    reason = "確定着順6艇分が未確定または形式不正"
+                            except Exception:
+                                reason = "確定結果データの読み取り不可"
+                        if reason is None:
+                            new_ai_row = diagnostic_by_model.get("new_ai_v2")
+                            try:
+                                new_ai_ranking = json.loads(new_ai_row[1] or "[]") if new_ai_row else []
+                                if not (isinstance(new_ai_ranking, list) and len(new_ai_ranking) == 6
+                                        and all(isinstance(item, dict) and item.get("new_ai_version") == "independent_v2"
+                                                for item in new_ai_ranking)):
+                                    reason = "新AI v2の独立版データ条件を満たさない"
+                            except (TypeError, ValueError, json.JSONDecodeError):
+                                reason = "新AI v2の予想データを読み取れない"
+                        if reason:
+                            uncompared_details.append({
+                                "race_date": str(race_date_value),
+                                "venue_code": str(venue_value),
+                                "race_no": int(race_no_value),
+                                "reason": reason
+                            })
+                except Exception:
+                    logger.exception("MODEL_COMPARISON_UNCOMPARED_DIAGNOSTIC_FAILED")
+                coverage["uncompared_details"] = uncompared_details
+                coverage["diagnostic_count"] = len(uncompared_details)
                 for key in model_keys:
                     head_hits = sum(r[key]["head_hit"] for r in common_races)
                     candidate_hits = sum(r[key]["candidate_hit"] for r in common_races)
