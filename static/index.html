@@ -8819,7 +8819,7 @@ async function loadPredictionAudit(){
   const progressPercent=document.getElementById('auditProgressPercent');
   const progressBar=document.getElementById('auditProgressBar');
   const progressDetail=document.getElementById('auditProgressDetail');
-  const normalizeAuditText=value=>String(value??'').replace(/\\\\n/g,'\\n').replace(/\\r\\n?/g,'\\n');
+  const normalizeAuditText=value=>String(value??'').split(String.fromCharCode(92)+'n').join(String.fromCharCode(10)).split(String.fromCharCode(13)+String.fromCharCode(10)).join(String.fromCharCode(10));
   const updateProgress=(percent,label,detail)=>{
     if(progressPanel)progressPanel.style.display='block';
     if(progressLabel)progressLabel.textContent=normalizeAuditText(label);
@@ -8850,7 +8850,7 @@ async function loadPredictionAudit(){
       const percent=stage==='finished'?96:stage==='failed'?5:stage==='reconcile'?85:stage==='official_import'?35:stage==='official_results'?15:stage==='boaters'?Math.min(90,15+Math.round(Number(status.boaters_progress_percent||0)*.75)):25;
       const detail='公式結果取得 '+officialFetched+'件 ／ AI予想の再照合 '+officialEvaluated+'件'+(total?' ／ 補完確認 '+processed+'/'+total+'件':'');
       updateProgress(percent,'照合中：'+(labels[stage]||stage),detail);
-      if(target)target.textContent='対象日 '+selectedDate+'\n状態：'+(labels[stage]||stage)+'\n'+detail+(status.error?'\nエラー：'+status.error:'');
+      if(target)target.textContent=normalizeAuditText('対象日 '+selectedDate+'\n状態：'+(labels[stage]||stage)+'\n'+detail+(status.error?'\nエラー：'+status.error:''));
       if(status.error||stage==='failed')throw new Error(status.error||'サーバー側の照合処理に失敗しました');
       if(!status.running&&stage==='finished'){finished=true;break;}
       if(!status.running&&stage==='not_started')throw new Error('サーバー側で照合処理が開始されていません。もう一度実行してください。');
