@@ -455,24 +455,34 @@ class _BoatersTableParser(HTMLParser):
         # Read ST-only text nodes in lane order, but require all six values so a
         # partial/ambiguous graphic can never shift one boat's ST onto another.
         if not any(values.get("start_timing") is not None for values in result.values()):
-            text_parts = [
-                str(part).strip().upper().translate(str.maketrans("０１２３４５６７８９", "0123456789"))
-                for part in self.text_parts
-            ]
-            st_header = next((i for i, part in enumerate(text_parts) if part == "ST"), None)
+            # Flatten visible text nodes before locating ST: some mobile layouts put
+            # the header and several values in one text node rather than six nodes.
+            text_tokens = []
+            for part in self.text_parts:
+                normalized = str(part).upper().translate(
+                    str.maketrans("０１２３４５６７８９", "0123456789")
+                )
+                text_tokens.extend(token for token in re.split(r"\s+", normalized.strip()) if token)
+            st_header = next(
+                (i for i, token in enumerate(text_tokens) if token.strip(":：") == "ST"),
+                None,
+            )
             if st_header is not None:
-                st_tokens = []
-                for part in text_parts[st_header + 1:]:
-                    token = part.replace(" ", "")
-                    if re.fullmatch(r"(?:F?\.[0-9]{1,2}|F[0-9]{1,2})", token):
-                        st_tokens.append(token)
-                        if len(st_tokens) == 6:
+                st_values = []
+                for token in text_tokens[st_header + 1:]:
+                    token = token.strip("、,，;；|")
+                    if not re.fullmatch(r"F?(?:0?\.[0-9]{1,2}|[0-9]{1,2})", token):
+                        continue
+                    value = start_value(token)
+                    # ST values are small fractions of a second; this rejects lane
+                    # numbers and unrelated counts while retaining F-start values.
+                    if value is not None and abs(value) <= 1.5:
+                        st_values.append(value)
+                        if len(st_values) == 6:
                             break
-                if len(st_tokens) == 6:
-                    for lane, token in enumerate(st_tokens, 1):
-                        value = start_value(token)
-                        if value is not None:
-                            result[str(lane)]["start_timing"] = value
+                if len(st_values) == 6:
+                    for lane, value in enumerate(st_values, 1):
+                        result[str(lane)]["start_timing"] = value
 
         for header_index, row in enumerate(self.rows):
             labels = [str(cell).strip() for cell in row]
