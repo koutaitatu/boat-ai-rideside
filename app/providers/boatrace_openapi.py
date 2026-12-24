@@ -3176,7 +3176,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                         " GROUP BY race_date,venue_code,race_no "
                         "HAVING COUNT(DISTINCT CASE WHEN model_key IN "
                         "('new_ai_v2','legacy_ai','rideside','krestiva_character') "
-                        "THEN model_key END)=4 ORDER BY race_date DESC,venue_code,race_no LIMIT 50",
+                        "THEN model_key END)=4 ORDER BY race_date DESC,venue_code,race_no",
                         tuple(params)
                     ).fetchall()
                     common_race_keys = {race_key for race_key, metrics in races.items()
