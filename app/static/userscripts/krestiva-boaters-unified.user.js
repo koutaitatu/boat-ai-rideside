@@ -1,9 +1,9 @@
 // ==UserScript==
 // @name         KRESTIVA AI - BOATERS統合連携
 // @namespace    https://krestiva-ai-staging.onrender.com/
-// @version      2.2.1
-// @updateURL    https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/staging/krestiva-integrated-ui/app/static/userscripts/krestiva-boaters-unified.user.js?v=221
-// @downloadURL  https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/staging/krestiva-integrated-ui/app/static/userscripts/krestiva-boaters-unified.user.js?v=221
+// @version      2.2.2
+// @updateURL    https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/staging/krestiva-integrated-ui/app/static/userscripts/krestiva-boaters-unified.user.js?v=222
+// @downloadURL  https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/staging/krestiva-integrated-ui/app/static/userscripts/krestiva-boaters-unified.user.js?v=222
 // @description  BOATERSの3連単オッズ・連対率・AI展開・確定着順を統合送信
 // @match        https://boaters-boatrace.com/race/*
 // @match        https://www.boaters-boatrace.com/race/*
@@ -15,7 +15,7 @@
   'use strict';
   // Do not silently exit on a stale page-global flag. Re-entry is controlled by
   // the per-feature guards below; show the diagnostic before any collector starts.
-  window.__KRESTIVA_BOATERS_UNIFIED_V221__ = true;
+  window.__KRESTIVA_BOATERS_UNIFIED_V222__ = true;
   // Always show a small boot marker so we can distinguish script injection from parser/collector failures.
   function showBootMarker(message, color) {
     try {
@@ -30,7 +30,7 @@
       marker.style.background = color || '#123b66';
     } catch (_) {}
   }
-  showBootMarker('KRESTIVA AI Userscript v2.2.1：起動しました', '#123b66');
+  showBootMarker('KRESTIVA AI Userscript v2.2.2：起動しました', '#123b66');
 
   var path = location.pathname;
   // Keep the BOATERS metrics tab in the current Safari tab.
@@ -94,7 +94,16 @@
     }).observe(document.documentElement, {childList:true,subtree:true});
   }
   keepMetricsTabInSamePage();
-  var oddsPage = /\/odds\/?$/.test(path);
+  // BOATERS may keep the canonical race URL while switching tabs client-side.
+  // Start odds capture on either the /odds route OR the visibly selected オッズ tab.
+  var oddsTabSelected = Array.from(document.querySelectorAll('a,button,[role="tab"],[role="button"]')).some(function(el){
+    var label=String(el.innerText||el.textContent||'').replace(/\\s+/g,'').trim();
+    if(label!=='オッズ')return false;
+    var state=String(el.getAttribute('aria-selected')||el.getAttribute('aria-pressed')||el.getAttribute('data-state')||'');
+    var cls=String(el.className||'');
+    return /^(true|active|selected)$/i.test(state)||/(^|\\s)(active|selected|current|on)(\\s|$)/i.test(cls);
+  });
+  var oddsPage = /\\/odds\\/?$/.test(path) || oddsTabSelected;
   var raceMatch = path.match(/\/([^/]+)\/(\d{4})-(\d{2})-(\d{2})\/(\d{1,2})R(?:\/|$)/);
 
   // Metrics collector starts on every race page, including /odds, so BOATERS SPA tab changes are observed.
