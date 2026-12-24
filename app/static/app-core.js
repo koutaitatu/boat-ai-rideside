@@ -8264,7 +8264,15 @@ ensureKrestivaPushPanel();
   const items=[
    ['historicalBacktestRunButton',()=>window.rebuildHistoricalBacktest(),'historicalBacktestStatus','参考再計算'],
    ['allTimePerformanceRunButton',()=>window.loadAllTimePredictionPerformance(),'allTimePredictionPerformance','累計分析'],
-   ['courseShadowCompareButton',()=>window.loadCourseShadowComparison(),'courseShadowComparison','AI比較']
+   ['courseShadowCompareButton',()=>window.loadCourseShadowComparison(),'courseShadowComparison','AI比較'],
+   ['showFailureAnalysisButton',async()=>{
+     const status=document.getElementById('failureAnalysisLauncherStatus');
+     if(status)status.textContent='保存済み検証データを読み込み中…';
+     await _loadPredictionAuditSnapshot();
+     const card=document.getElementById('auditFailureAnalysis');
+     if(card){card.scrollIntoView({behavior:'smooth',block:'start'});if(status)status.textContent='分析を表示しました。下の8項目と件数を確認してください。';}
+     else if(status)status.textContent='分析パネルを作成できませんでした。日付と検証データを確認してください。';
+   },'failureAnalysisLauncherStatus','敗因分析']
   ];
   for(const [id,run,statusId,label] of items){
    const button=document.getElementById(id);
