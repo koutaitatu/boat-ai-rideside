@@ -3124,6 +3124,42 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 common_races = [metrics for metrics in races.values() if all(k in metrics for k in model_keys)]
                 same_race_models = {}
                 sample_count = len(common_races)
+                coverage = {"first_prediction_date": None, "last_prediction_date": None,
+                            "first_result_date": None, "last_result_date": None,
+                            "four_model_saved_races": 0, "uncompared_races": 0}
+                try:
+                    coverage_row = db.execute(
+                        "SELECT MIN(race_date), MAX(race_date), COUNT(*) FROM ("
+                        "SELECT race_date,venue_code,race_no FROM model_race_predictions WHERE 1=1"
+                        + saved_where +
+                        " GROUP BY race_date,venue_code,race_no "
+                        "HAVING COUNT(DISTINCT CASE WHEN model_key IN "
+                        "('new_ai_v2','legacy_ai','rideside','krestiva_character') "
+                        "THEN model_key END)=4)",
+                        tuple(params)
+                    ).fetchone()
+                    coverage["first_prediction_date"] = coverage_row[0] if coverage_row else None
+                    coverage["last_prediction_date"] = coverage_row[1] if coverage_row else None
+                    coverage["four_model_saved_races"] = int(coverage_row[2] or 0) if coverage_row else 0
+                    result_where = ""
+                    if race_date:
+                        result_where = " WHERE race_date=?"
+                    elif date_from or date_to:
+                        result_clauses = []
+                        if date_from:
+                            result_clauses.append("race_date>=?")
+                        if date_to:
+                            result_clauses.append("race_date<=?")
+                        result_where = " WHERE " + " AND ".join(result_clauses)
+                    result_row = db.execute(
+                        "SELECT MIN(race_date),MAX(race_date) FROM race_results" + result_where,
+                        tuple(params)
+                    ).fetchone()
+                    coverage["first_result_date"] = result_row[0] if result_row else None
+                    coverage["last_result_date"] = result_row[1] if result_row else None
+                    coverage["uncompared_races"] = max(0, coverage["four_model_saved_races"] - sample_count)
+                except Exception:
+                    logger.exception("MODEL_COMPARISON_COVERAGE_READ_FAILED")
                 for key in model_keys:
                     head_hits = sum(r[key]["head_hit"] for r in common_races)
                     candidate_hits = sum(r[key]["candidate_hit"] for r in common_races)
@@ -3139,6 +3175,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     }
                 return {"available": True, "models": by_model, "same_race_count": sample_count,
                         "same_race_comparison": {"sample_count": sample_count, "models": same_race_models},
+                        "coverage": coverage,
                         "evaluated_count": len(races), "date": race_date, "date_from": date_from, "date_to": date_to,
                         "note": "通常集計は各モデルの有効な確定結果を分母にします。同一レース比較は4モデルすべての予想と確定結果が揃った同じレースだけを分母にします。購入金額・払戻が紐付かない回収率は算出しません。"}
         except Exception as exc:
