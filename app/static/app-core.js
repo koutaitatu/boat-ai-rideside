@@ -7157,21 +7157,24 @@ async function loadScenarioEvaluation(){
    if(status)status.innerHTML='<div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><strong>'+message+'</strong><b style="font-size:18px;color:#8fc7e8">'+percent+'%</b></div><div role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="'+percent+'" style="height:9px;margin-top:8px;border-radius:99px;background:rgba(150,170,195,.25);overflow:hidden"><div style="height:100%;width:'+percent+'%;background:linear-gradient(90deg,#58a6ff,#8fc7e8);border-radius:99px;transition:width .2s"></div></div><small style="display:block;margin-top:5px">'+completed+'/'+requests.length+'項目完了</small>';
   };
   paintProgress('展開別データを読み込み中…');
-  const settled=await Promise.allSettled(requests.map(async ([url,key])=>{
-   const response=await fetch(url,{cache:'no-store'});
-   const data=await response.json();
-   if(!response.ok)throw new Error(data.detail||key+'の取得に失敗しました');
-   return data;
-  }));
+  // Keep the database-heavy aggregate reads sequential. Running summary,
+  // history, pending (up to 2,000 rows), and feature analysis concurrently
+  // caused avoidable lock/connection contention on the small staging instance.
   const received={};
   const errors={};
-  settled.forEach((item,index)=>{
-   const key=requests[index][1];
-   completed++;
-   if(item.status==='fulfilled')received[key]=item.value;
-   else errors[key]=String(item.reason?.message||item.reason||'取得失敗');
-   paintProgress('展開別データを読み込み中…');
-  });
+  for(const [url,key] of requests){
+   try{
+    const response=await fetch(url,{cache:'no-store'});
+    const data=await response.json();
+    if(!response.ok)throw new Error(data.detail||key+'の取得に失敗しました');
+    received[key]=data;
+   }catch(error){
+    errors[key]=String(error?.message||error||'取得失敗');
+   }finally{
+    completed++;
+    paintProgress('展開別データを順番に読み込み中…');
+   }
+  }
   const data=received.summary||{enabled:false,error:errors.summary||'集計データを取得できません',scenarios:[]};
   const hdata=received.history||{enabled:false,error:errors.history||'履歴を取得できません',races:[]};
   const pdata=received.pending||{enabled:false,error:errors.pending||'未照合一覧を取得できません',races:[]};
