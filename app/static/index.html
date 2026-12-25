@@ -12079,20 +12079,20 @@ body>.wrap,.wrap,#app>.wrap{background:transparent!important}
 @media(max-width:390px){#krestivaAiWorkspace{padding:8px!important;gap:8px!important}#krestivaAiWorkspace .kr-ai-section{padding:10px!important}}
 </style>
 
-<script id="krestiva-boaters-metrics-unified-card-v1">
+<script id="krestiva-boaters-metrics-unified-card-v2">
 (function(){
- function moveMetrics(){
+ // Keep BOATERS metrics in the AI workspace reference section.
+ // The former MutationObserver/2.5s interval moved it out from under its own shortcut.
+ window.krKeepBoatersMetricsInWorkspace=function(){
   const panel=document.getElementById('boatersAiMetricsPanel');
-  if(!panel)return;
-  const hosts=Array.from(document.querySelectorAll('.boaters-external-panel'));
-  const host=hosts.find(node=>/BOATERS AI展開予想/.test(node.textContent||''));
-  if(host&&panel.parentElement!==host)host.appendChild(panel);
- }
- if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',moveMetrics);
- else moveMetrics();
- const observer=new MutationObserver(moveMetrics);
- observer.observe(document.documentElement,{childList:true,subtree:true});
- window.setInterval(moveMetrics,2500);
+  const reference=document.getElementById('krAiReferenceSection');
+  if(panel&&reference&&panel.parentElement!==reference){
+   const fold=panel.closest('details.kr-ai-reference-fold');
+   if(fold)reference.appendChild(fold);else reference.appendChild(panel);
+  }
+ };
+ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',()=>window.krKeepBoatersMetricsInWorkspace(),{once:true});
+ else window.krKeepBoatersMetricsInWorkspace();
 })();
 </script>
 <style id="krestiva-boaters-unified-metrics-style-v1">
@@ -13514,91 +13514,72 @@ html[data-kr-theme="green"] body .wrap [data-confirm-pass]{
 })();
 </script>
 
-<script id="krestiva-ai-jump-final-runtime-v5">
+<script id="krestiva-ai-jump-final-runtime-v6">
 (function(){
- if(window.__krAiJumpFinalV5)return;
- window.__krAiJumpFinalV5=true;
+ if(window.__krAiJumpFinalV6)return;
+ window.__krAiJumpFinalV6=true;
  const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
  const byId=id=>document.getElementById(id);
  function revealPath(node){
-  let current=node;
-  while(current&&current!==document.documentElement){
-   if(current.tagName==='DETAILS')current.open=true;
-   if(current.hidden)current.hidden=false;
-   if(current.getAttribute('aria-hidden')==='true')current.setAttribute('aria-hidden','false');
-   current=current.parentElement;
+  for(let p=node;p&&p!==document.documentElement;p=p.parentElement){
+   if(p.tagName==='DETAILS')p.open=true;
+   if(p.hidden)p.hidden=false;
+   if(p.getAttribute('aria-hidden')==='true')p.setAttribute('aria-hidden','false');
+   if(p.style&&p.style.display==='none')p.style.removeProperty('display');
   }
  }
- function placeTarget(id){
-  const workspace=byId('krestivaAiWorkspace');
-  const candidate=byId('krAiCandidateSection');
+ function resolveTarget(id){
+  if(id==='boatersAiMetricsPanel'&&typeof window.krKeepBoatersMetricsInWorkspace==='function'){
+   window.krKeepBoatersMetricsInWorkspace();
+  }
   const target=byId(id);
   if(!target)return null;
-  if(id==='krFourModelSection'&&workspace&&candidate){
-   // The model switcher may mount after the workspace was first assembled.
-   // Keep the comparison as a sibling of the candidate section, never inside it.
-   if(target.parentElement!==workspace)workspace.insertBefore(target,candidate.nextSibling);
-  }
-  if(id==='boatersAiMetricsPanel'){
-   const fold=target.closest('details.kr-ai-reference-fold');
-   if(fold)fold.open=true;
-   const reference=target.closest('#krAiReferenceSection');
-   if(reference)revealPath(reference);
+  if(id==='krFourModelSection'){
+   const workspace=byId('krestivaAiWorkspace'),candidate=byId('krAiCandidateSection');
+   if(workspace&&candidate&&target.parentElement!==workspace){
+    workspace.insertBefore(target,candidate.nextSibling);
+   }
   }
   revealPath(target);
   return target;
  }
- function scrollToTarget(target){
+ function scrollExactlyTo(target){
   if(!target||!target.isConnected)return false;
   revealPath(target);
   target.hidden=false;
   target.setAttribute('aria-hidden','false');
-  target.setAttribute('tabindex','-1');
-  // First use native scrolling; then correct the nearest real scroll container.
-  try{target.scrollIntoView({behavior:'auto',block:'start',inline:'nearest'});}catch(_){}
-  const scrollParent=(()=>{
-   let p=target.parentElement;
-   while(p&&p!==document.body){
-    const cs=getComputedStyle(p);
-    if((/(auto|scroll)/).test(cs.overflowY)&&p.scrollHeight>p.clientHeight+4)return p;
-    p=p.parentElement;
-   }
-   return null;
-  })();
+  const sticky=document.querySelector('.bottom-nav,.mobile-bottom-nav,[data-bottom-nav]');
+  const topOffset=sticky?Math.min(110,sticky.getBoundingClientRect().height+16):92;
+  target.scrollIntoView({behavior:'instant',block:'start',inline:'nearest'});
   const rect=target.getBoundingClientRect();
-  if(scrollParent){
-   const pr=scrollParent.getBoundingClientRect();
-   scrollParent.scrollTop+=rect.top-pr.top-12;
-  }else{
-   const y=Math.max(0,window.scrollY+rect.top-105);
-   window.scrollTo({top:y,behavior:'auto'});
-   // iOS Safari may restore scroll after a tab switch.
-   requestAnimationFrame(()=>window.scrollTo({top:Math.max(0,window.scrollY+target.getBoundingClientRect().top-105),behavior:'auto'}));
-  }
-  try{target.focus({preventScroll:true});}catch(_){}
+  const y=Math.max(0,window.scrollY+rect.top-topOffset);
+  window.scrollTo(0,y);
+  requestAnimationFrame(()=>{
+   const r=target.getBoundingClientRect();
+   window.scrollTo(0,Math.max(0,window.scrollY+r.top-topOffset));
+  });
   return true;
  }
  async function openTarget(targetId){
   const id=targetId==='krFourModelTabs'?'krFourModelSection':String(targetId||'');
   if(!['krFourModelSection','boatersAiMetricsPanel','independentModelTickets'].includes(id))return;
+  // These shortcuts are already inside the AI tab. Do NOT call switchMainTab
+  // or krestivaSetRaceDetailView here: both reset the viewport to head candidates.
   if(typeof window.setKrestivaDisplayMode==='function')window.setKrestivaDisplayMode('detail');
-  if(typeof window.switchMainTab==='function')window.switchMainTab('ai');
-  if(typeof window.krestivaSetRaceDetailView==='function')window.krestivaSetRaceDetailView('ai');
-  // Let both the tab transition and late model mounting finish before resolving the target.
-  for(let i=0;i<80;i++){
-   const target=placeTarget(id);
+  for(let i=0;i<100;i++){
+   const target=resolveTarget(id);
    if(target){
-    await sleep(180);
-    placeTarget(id);
-    if(scrollToTarget(target)){
-     await sleep(320);
-     scrollToTarget(target);
+    await sleep(220);
+    resolveTarget(id);
+    if(scrollExactlyTo(target)){
+     await sleep(450);
+     scrollExactlyTo(target);
      return;
     }
    }
    await sleep(100);
   }
-  console.warn('[KRESTIVA] jump target not found:',id);
+  console.warn('[KRESTIVA] shortcut destination not mounted:',id);
  }
  window.krOpenAiDetailTarget=openTarget;
 })();
