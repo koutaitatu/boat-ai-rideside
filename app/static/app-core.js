@@ -2631,6 +2631,9 @@ function renderPreview(preview,boats){
     " 気象・直前情報は公開元の更新遅延や欠損があり得ます。出典："+(preview.source||"公開データ")+(preview.date?"｜公開日 "+preview.date:"");
 }
 async function loadLive(timeoutMs=75000,forceRefresh=false,silent=false,externalSignal=null){
+  // Verification/analysis screens must never trigger race live-data traffic.
+  // This guard also blocks callers outside the tab lifecycle (e.g. delayed timers).
+  if(document.querySelector('[data-panel="audit"]')?.hidden===false)return false;
   const venue=document.getElementById('venue').value;
   const race=document.getElementById('race').value;
   const result=document.getElementById('result');
