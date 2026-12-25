@@ -2811,7 +2811,14 @@ html body #racerProfileModal .racer-profile-source {
 </section><div class="dashboard-head"><div><h2 style="margin:0">全期間の成績</h2><p class="muted" style="margin:3px 0 0">結果照合済みレースのみを的中率の分母にします。</p></div><button type="button" class="secondary" id="aiAnalysisRefresh" onclick="loadAiAnalysis()">成績を更新</button></div><div class="dashboard-kpis"><div class="dashboard-kpi"><small>AI予想保存</small><strong id="analysisPredictions">—</strong></div><div class="dashboard-kpi"><small>結果照合</small><strong id="analysisEvaluated">—</strong></div><div class="dashboard-kpi"><small>頭候補内的中率</small><strong id="analysisCandidateRate">—</strong></div><div class="dashboard-kpi"><small>RIDE SIDE 3連単的中率</small><strong id="analysisRideRate">—</strong></div></div><h3>成績グラフ</h3><div class="analysis-chart-grid"><section class="analysis-chart-card"><h3>競艇場別 RIDE SIDE的中率</h3><p class="muted">照合件数で3段階に分離。的中率だけで順位を誤認しない表示です。</p><h4>30レース以上｜比較的安定した評価</h4><div id="analysisVenueStrongChart" class="analysis-bars"></div><h4>10〜29レース｜暫定ランキング</h4><div id="analysisVenueMidChart" class="analysis-bars"></div><h4>10レース未満｜参考値（順位評価から分離）</h4><div id="analysisVenueSmallChart" class="analysis-bars"></div></section><section class="analysis-chart-card"><h3>頭候補・艇番別的中率</h3><p class="muted">その艇が頭候補に選ばれたレースを分母に集計。</p><div id="analysisBoatChart" class="analysis-bars"></div></section><section class="analysis-chart-card"><h3>合成オッズ区分別 RIDE SIDE的中率</h3><p class="muted">保存された合成オッズ区分ごとの照合成績です。</p><div id="analysisOddsChart" class="analysis-bars"></div></section></div><section class="analysis-chart-card" style="margin:16px 0"><h3>AI予想対決｜確定結果との比較</h3><p class="muted">保存済み予想のうち、結果照合済みレースだけで現行AIとコース情報モデルを比較します。</p><div id="aiDuelPerformance" class="muted">対決成績を集計中…</div><div id="aiDuelTicketSimulation" class="muted" style="margin-top:14px;padding-top:12px;border-top:1px solid #dbe3ef">5,000円・28点の公平比較を集計中…</div><div id="aiDuelOddsSimulation" class="muted" style="margin-top:14px;padding-top:12px;border-top:1px solid #dbe3ef">締切前オッズの比較を集計中…</div></section><section class="analysis-chart-card" style="margin:16px 0"><h3>自動学習・改善レポート</h3><p class="muted">直近30・100・300レースと全期間でモデル成績を比較。少数データでの過剰評価を避けます。</p><div id="aiLearningReport" class="muted">改善レポートを集計中…</div></section><h3>AI仮想検証（1レース5,000円・28点均等配分）</h3><p class="muted">保存済みAI予想とBOATERS確定結果の両方があるレースだけを対象に、既存の5,000円シミュレーションを集計します。実購入記録とは完全に別集計です。</p><div class="dashboard-kpis"><div class="dashboard-kpi"><small>仮想検証レース</small><strong id="analysisSimRaces">—</strong></div><div class="dashboard-kpi"><small>的中／不的中</small><strong id="analysisSimHits">—</strong></div><div class="dashboard-kpi"><small>仮想購入総額</small><strong id="analysisSimStake">—</strong></div><div class="dashboard-kpi"><small>仮想払戻総額</small><strong id="analysisSimPayout">—</strong></div><div class="dashboard-kpi"><small>仮想収支</small><strong id="analysisSimNet">—</strong></div><div class="dashboard-kpi"><small>仮想回収率</small><strong id="analysisSimRoi">—</strong></div><div class="dashboard-kpi"><small>仮想的中率</small><strong id="analysisSimHitRate">—</strong></div><div class="dashboard-kpi"><small>結果未取得</small><strong id="analysisSimPending">—</strong></div></div><div class="analysis-chart-grid"><section class="analysis-chart-card"><h3>競艇場別・仮想回収率</h3><pre id="analysisSimVenue" style="white-space:pre-wrap;overflow-wrap:anywhere"></pre></section><section class="analysis-chart-card"><h3>月別・仮想成績</h3><pre id="analysisSimMonthly" style="white-space:pre-wrap;overflow-wrap:anywhere"></pre></section></div><p class="muted">※保存済みの28点均等配分シミュレーションです。5分前／10分前オッズを使った資金配分検証とは別物です。買い目28点または確定結果が欠けたレースは検証対象外です。</p><h3>実購入の収支・回収率</h3><p class="muted">結果確定済みの実購入記録だけを集計。テスト記録・未精算レースは除外します。</p><div class="dashboard-kpis"><div class="dashboard-kpi"><small>精算済み実購入</small><strong id="analysisFundSettled">—</strong></div><div class="dashboard-kpi"><small>購入総額</small><strong id="analysisFundStake">—</strong></div><div class="dashboard-kpi"><small>払戻総額</small><strong id="analysisFundPayout">—</strong></div><div class="dashboard-kpi"><small>実購入回収率</small><strong id="analysisFundRoi">—</strong></div></div><div class="analysis-chart-grid"><section class="analysis-chart-card"><h3>競艇場別・実購入回収率</h3><pre id="analysisFundVenue" style="white-space:pre-wrap;overflow-wrap:anywhere"></pre></section><section class="analysis-chart-card"><h3>月別・AI精度と実購入収支</h3><pre id="analysisMonthlyReport" style="white-space:pre-wrap;overflow-wrap:anywhere"></pre></section></div><h3>成績の内訳</h3><pre id="aiAnalysisDetails" style="white-space:pre-wrap;overflow-wrap:anywhere;background:#f8fafc!important;color:#172033!important;opacity:1!important;-webkit-text-fill-color:#172033!important;border:1px solid #cbd5e1;border-radius:12px;line-height:1.7;padding:14px;font-size:14px;font-weight:600;max-height: min(65vh,560px);overflow:auto;box-shadow:0 1px 3px rgba(15,23,42,.08)">「成績を更新」を押すと、保存済みデータを集計します。</pre><p class="muted">注意：これは保存済み予想の検証成績です。実購入の回収率・収支とは別です。少数レースの成績は参考値として確認してください。</p><button type="button" class="secondary" onclick="switchMainTab(&quot;audit&quot;)">詳細検証・AI比較へ</button></section>
 <section class="card" data-panel="home" id="homeDashboard">
  <div class="dashboard-hero krestia-hero"><div class="krestia-hero-copy"><h2>KRESTIVA AI</h2><p>全国24場・全12Rを対象に、予想・オッズ・結果の状況をまとめて確認。</p><span class="krestia-greeting">クレスティア「今日も一緒に確認しましょう！」</span></div><img class="krestia-mini" src="/static/03AEEE12-AB23-4401-8810-A4AEF4702F77.png" alt="KRESTIVA AI公式ナビゲーター・クレスティアと相棒ロボット" loading="eager" decoding="async"></div>
- <div class="dashboard-head"><div><h2 style="margin:0">本日の全体状況</h2><p class="muted" id="dashboardDate" style="margin:3px 0 0">データを読み込み中…</p></div><button type="button" class="secondary" id="dashboardRefreshButton" onclick="loadHomeDashboard(true)">状況を更新</button></div>
+ 
+<section id="krestivaBeginnerGuide" aria-label="初心者向け操作ガイド">
+ <div class="kg-head"><h3>🔰 はじめての操作ガイド</h3><button type="button" class="kg-toggle" id="kgHide">閉じる</button></div>
+ <p>上から順番に進めれば、レース選択から購入前確認まで迷わず進められます。完了は自分でチェックできます。</p>
+ <div class="kg-progress"><span id="kgProgressBar"></span></div>
+ <div id="kgSteps"></div>
+ <div class="kg-head" style="margin-top:8px"><span id="kgProgressText" style="font-size:11px;color:#cbd7e6">0 / 6 完了</span><button type="button" class="kg-toggle" id="kgReset">進捗リセット</button></div>
+</section><div class="dashboard-head"><div><h2 style="margin:0">本日の全体状況</h2><p class="muted" id="dashboardDate" style="margin:3px 0 0">データを読み込み中…</p></div><button type="button" class="secondary" id="dashboardRefreshButton" onclick="loadHomeDashboard(true)">状況を更新</button></div>
  <div class="dashboard-kpis">
   <div class="dashboard-kpi"><small>全レース台帳</small><strong id="dashboardRaces">—</strong></div>
   <div class="dashboard-kpi"><small>AI予想保存</small><strong id="dashboardPredictions">—</strong></div>
@@ -9514,6 +9521,70 @@ a{color:#e8ca86}
 </script>
 
 
+
+<style id="krestivaBeginnerGuideStyles">
+#krestivaBeginnerGuide{margin:10px 0 14px;padding:13px;background:linear-gradient(145deg,#101f38,#193454);border:1px solid #b99a60;border-radius:14px;color:#f5f7fb}
+#krestivaBeginnerGuide .kg-head{display:flex;justify-content:space-between;align-items:center;gap:8px}
+#krestivaBeginnerGuide h3{margin:0;color:#f2d18b;font-size:16px}
+#krestivaBeginnerGuide p{margin:5px 0 10px;color:#d5dfec;font-size:12px;line-height:1.5}
+#krestivaBeginnerGuide .kg-progress{height:6px;background:#34465f;border-radius:99px;overflow:hidden;margin:8px 0 10px}
+#krestivaBeginnerGuide .kg-progress span{display:block;height:100%;background:#e7c16f;width:0;transition:width .2s}
+#krestivaBeginnerGuide .kg-step{display:grid;grid-template-columns:25px minmax(0,1fr) auto;gap:8px;align-items:center;padding:8px 0;border-top:1px solid rgba(255,255,255,.12)}
+#krestivaBeginnerGuide .kg-num{width:23px;height:23px;border-radius:50%;display:grid;place-items:center;background:#304663;color:#fff;font-size:11px;font-weight:800}
+#krestivaBeginnerGuide .kg-step.done .kg-num{background:#19795c}
+#krestivaBeginnerGuide .kg-name{font-size:13px;font-weight:800;color:#fff}
+#krestivaBeginnerGuide .kg-desc{font-size:11px;color:#c2d0e0;margin-top:2px;line-height:1.4}
+#krestivaBeginnerGuide button{padding:7px 9px;font-size:11px;white-space:nowrap;border-radius:8px}
+#krestivaBeginnerGuide .kg-go{background:#e8c675;color:#142641}
+#krestivaBeginnerGuide .kg-done{background:#314968;color:#fff;border:1px solid #71849d}
+#krestivaBeginnerGuide .kg-toggle{background:transparent;color:#f3d995;border:1px solid #a88d59}
+#krestivaBeginnerGuide[hidden]{display:none}
+</style>
+<script id="krestivaBeginnerGuideScript">
+(function(){
+ 'use strict';
+ const KEY='krestiva_beginner_guide_v1';
+ const steps=[
+  {name:'レースを選ぶ',desc:'開催場・日付・レース番号を選択します。',tab:'race',label:'レース画面へ'},
+  {name:'出走表・展示を確認',desc:'6艇の選手情報、展示タイム、STを確認します。',tab:'race',label:'出走表を確認'},
+  {name:'AI予想を確認',desc:'展示・ST公開後のAI予想と買い目を確認します。',tab:'ai',label:'AI予想へ'},
+  {name:'オッズを確認',desc:'BOATERSの3連単オッズと取得時刻を確認します。',tab:'odds',label:'オッズ画面へ'},
+  {name:'資金配分を確認',desc:'予算・買い目ごとの金額・合成オッズを確認します。',tab:'funds',label:'資金配分へ'},
+  {name:'結果・成績を検証',desc:'レース終了後に結果照合とAI成績を確認します。',tab:'audit',label:'検証画面へ'}
+ ];
+ let done={};
+ try{done=JSON.parse(localStorage.getItem(KEY)||'{}')||{}}catch(_){done={}}
+ const $=id=>document.getElementById(id);
+ function save(){try{localStorage.setItem(KEY,JSON.stringify(done))}catch(_){}}
+ function render(){
+  const root=$('kgSteps');if(!root)return;
+  root.innerHTML=steps.map((s,i)=>'<div class="kg-step '+(done[i]?'done':'')+'"><span class="kg-num">'+(done[i]?'✓':i+1)+'</span><div><div class="kg-name">'+s.name+'</div><div class="kg-desc">'+s.desc+'</div></div><div style="display:flex;gap:5px"><button type="button" class="kg-go" data-kg-go="'+i+'">'+s.label+'</button><button type="button" class="kg-done" data-kg-done="'+i+'">'+(done[i]?'取消':'完了')+'</button></div></div>').join('');
+  const count=steps.filter((_,i)=>done[i]).length;
+  $('kgProgressBar').style.width=(count/steps.length*100)+'%';
+  $('kgProgressText').textContent=count+' / '+steps.length+' 完了';
+ }
+ function bind(){
+  const guide=$('krestivaBeginnerGuide');if(!guide||guide.dataset.bound)return;guide.dataset.bound='1';
+  guide.addEventListener('click',e=>{
+   const go=e.target.closest('[data-kg-go]');
+   if(go){const step=steps[Number(go.dataset.kgGo)];if(step&&typeof window.switchMainTab==='function')window.switchMainTab(step.tab);return;}
+   const check=e.target.closest('[data-kg-done]');
+   if(check){const i=Number(check.dataset.kgDone);done[i]=!done[i];save();render();return;}
+  });
+  $('kgHide').addEventListener('click',()=>{guide.hidden=true;});
+  $('kgReset').addEventListener('click',()=>{done={};save();render();});
+ }
+ function init(){
+  const hero=document.querySelector('#homeDashboard .krestia-hero');
+  if(!hero||$('krestivaBeginnerGuide'))return;
+  hero.insertAdjacentHTML('afterend',"\n<section id=\"krestivaBeginnerGuide\" aria-label=\"初心者向け操作ガイド\">\n <div class=\"kg-head\"><h3>🔰 はじめての操作ガイド</h3><button type=\"button\" class=\"kg-toggle\" id=\"kgHide\">閉じる</button></div>\n <p>上から順番に進めれば、レース選択から購入前確認まで迷わず進められます。完了は自分でチェックできます。</p>\n <div class=\"kg-progress\"><span id=\"kgProgressBar\"></span></div>\n <div id=\"kgSteps\"></div>\n <div class=\"kg-head\" style=\"margin-top:8px\"><span id=\"kgProgressText\" style=\"font-size:11px;color:#cbd7e6\">0 / 6 完了</span><button type=\"button\" class=\"kg-toggle\" id=\"kgReset\">進捗リセット</button></div>\n</section>");
+  bind();render();
+ }
+ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();
+ document.addEventListener('click',e=>{if(e.target.closest('[data-tab="home"]'))setTimeout(()=>{const g=$('krestivaBeginnerGuide');if(g)g.hidden=false;},0);});
+ window.krestivaBeginnerGuideInit=init;
+})();
+</script>
 
 
 <script>
