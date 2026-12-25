@@ -2397,6 +2397,9 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     JOIN race_scenario_evaluations e
                       ON e.race_date=sp.race_date AND e.venue_code=sp.venue_code
                      AND e.race_no=sp.race_no AND e.scenario_key=sp.scenario_key
+                    JOIN race_predictions p
+                      ON p.race_date=sp.race_date AND p.venue_code=sp.venue_code
+                     AND p.race_no=sp.race_no
                     {('WHERE sp.race_date=?' if race_date else '')}
                     ORDER BY sp.race_date,sp.venue_code,sp.race_no,sp.scenario_key""",
                     [str(race_date)] if race_date else []).fetchall()
