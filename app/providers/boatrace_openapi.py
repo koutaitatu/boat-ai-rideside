@@ -3040,6 +3040,13 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         empty = {"available": False, "models": {}, "same_race_count": 0, "evaluated_count": 0, "same_race_comparison": {"sample_count": 0, "models": {}}}
         if not self._db_available:
             return empty
+        perf_last = monotonic()
+        perf_parts = {}
+        def _perf_mark(name):
+            nonlocal perf_last
+            now = monotonic()
+            perf_parts[name] = round((now - perf_last) * 1000, 1)
+            perf_last = now
         try:
             params = []
             where = ""
@@ -3068,6 +3075,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     "SELECT model_key, COUNT(*) FROM model_race_predictions WHERE 1=1" + saved_where + " GROUP BY model_key",
                     tuple(params)
                 ).fetchall()
+                _perf_mark("saved_counts_sql")
                 saved_counts = {"new_ai": 0, "new_ai_v2": 0, "legacy_ai": 0, "rideside": 0, "krestiva_character": 0}
                 for saved_key, saved_count in saved_count_rows:
                     if saved_key in saved_counts and saved_key != "new_ai":
@@ -3100,6 +3108,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                         saved_counts["new_ai"] += 1
                     else:
                         excluded_unverified_new_ai += 1
+                _perf_mark("legacy_json_scan")
                 rows = db.execute("""SELECT p.race_date,p.venue_code,p.race_no,p.model_key,
                     p.heads_json,p.ranking_json,p.tickets_json,p.combined_odds,
                     r.result_json,p.saved_at
@@ -3108,6 +3117,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                       AND r.venue_code=p.venue_code AND r.race_no=p.race_no
                     WHERE 1=1""" + where + " ORDER BY p.race_date DESC LIMIT ?",
                     tuple(params + [max(1, min(int(limit), 2500))])).fetchall()
+                _perf_mark("evaluated_rows_sql")
                 model_keys = ("new_ai_v2", "legacy_ai", "rideside", "krestiva_character")
                 by_model = {k: {"saved": saved_counts.get(k, 0), "evaluated": 0, "pending": saved_counts.get(k, 0),
                                 "head_hits": 0, "candidate_hits": 0, "ticket_hits": 0,
@@ -3153,6 +3163,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                         races.setdefault(race_key, {})[key] = {"head_hit": head_hit, "candidate_hit": candidate_hit, "ticket_hit": ticket_hit}
                     except Exception:
                         continue
+                _perf_mark("model_rows_python")
                 for stat in by_model.values():
                     n = stat["evaluated"]
                     stat["pending"] = max(0, stat["saved"] - n)
@@ -3219,6 +3230,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                         "ORDER BY k.race_date DESC,k.venue_code,k.race_no LIMIT 500",
                         tuple(params)
                     ).fetchall()
+                    _perf_mark("diagnostics_sql")
                     diagnostics_by_race = {}
                     for row in diagnostic_rows:
                         race_key = (row[0], row[1], row[2])
@@ -3291,6 +3303,8 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                         })
                 except Exception:
                     logger.exception("MODEL_COMPARISON_UNCOMPARED_DIAGNOSTIC_FAILED")
+                _perf_mark("diagnostics_python")
+                logger.info("MODEL_COMPARISON_PROFILE date=%s range=%s..%s limit=%s parts_ms=%s rows=%s diagnostics=%s", race_date, date_from, date_to, limit, json.dumps(perf_parts, ensure_ascii=False), len(rows), len(diagnostic_rows) if "diagnostic_rows" in locals() else 0)
                 coverage["uncompared_details"] = uncompared_details
                 coverage["diagnostic_count"] = len(uncompared_details)
                 coverage["diagnostics_limit"] = 500
