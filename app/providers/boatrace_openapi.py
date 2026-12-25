@@ -2381,6 +2381,8 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 "net": payout - stake, "stake": stake, "payout": payout,
             }
 
+        condition_perf_started = monotonic()
+        condition_perf = {}
         try:
             params = []
             where = ""
@@ -2388,6 +2390,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 where = "WHERE p.race_date=?"
                 params.append(str(race_date))
             with self._db_connect() as db:
+                condition_query_started = monotonic()
                 # Keep the evaluation rows narrow. The saved feature JSON can be
                 # large and is identical for every scenario in the same race.
                 rows = db.execute(f"""SELECT sp.race_date,sp.venue_code,sp.race_no,
@@ -2403,10 +2406,14 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     {('WHERE sp.race_date=?' if race_date else '')}
                     ORDER BY sp.race_date,sp.venue_code,sp.race_no,sp.scenario_key""",
                     [str(race_date)] if race_date else []).fetchall()
+                condition_perf["evaluation_rows_sql_ms"] = round((monotonic() - condition_query_started) * 1000, 1)
 
                 if not rows:
+                    logger.info("SCENARIO_CONDITION_PROFILE date=%s parts_ms=%s evaluation_rows=0 feature_rows=0",
+                                race_date, json.dumps(condition_perf))
                     return result
 
+                feature_query_started = monotonic()
                 feature_rows = db.execute(f"""SELECT p.race_date,p.venue_code,p.race_no,
                     p.feature_evidence_json,p.combined_odds
                     FROM race_predictions p
@@ -2419,7 +2426,9 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                           AND sp.venue_code=p.venue_code AND sp.race_no=p.race_no
                           {('AND p.race_date=?' if race_date else '')}
                     )""", [str(race_date)] if race_date else []).fetchall()
+                condition_perf["feature_rows_sql_ms"] = round((monotonic() - feature_query_started) * 1000, 1)
 
+            feature_parse_started = monotonic()
             race_features = {}
             for day, venue, race_no, evidence_raw, prediction_odds in feature_rows:
                 race_id = (str(day), str(venue), int(race_no))
@@ -2460,6 +2469,8 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     "odds_snapshot": evidence.get("odds_snapshot") if isinstance(evidence, dict) else None,
                 }
 
+            condition_perf["feature_json_parse_ms"] = round((monotonic() - feature_parse_started) * 1000, 1)
+            aggregation_started = monotonic()
             evaluated = []
             scenario_keys = set()
             for row in rows:
@@ -2633,6 +2644,13 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     "condition": condition, **finish_stats(stats),
                 })
             result["monthly_composite_comparison"] = monthly_composite
+            condition_perf["aggregation_ms"] = round((monotonic() - aggregation_started) * 1000, 1)
+            condition_perf["total_ms"] = round((monotonic() - condition_perf_started) * 1000, 1)
+            logger.info(
+                "SCENARIO_CONDITION_PROFILE date=%s parts_ms=%s evaluation_rows=%s feature_rows=%s evaluated=%s",
+                race_date, json.dumps(condition_perf, ensure_ascii=False),
+                len(rows), len(feature_rows), len(evaluated),
+            )
             return result
         except (sqlite3.Error, TypeError, ValueError, KeyError, AttributeError, json.JSONDecodeError) as exc:
             logger.exception("SCENARIO_CONDITION_ANALYSIS_FAILED date=%s", race_date)
