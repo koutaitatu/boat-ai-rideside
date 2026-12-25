@@ -3295,7 +3295,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                         "JOIN model_race_predictions p1 ON p1.race_date=p0.race_date AND p1.venue_code=p0.venue_code AND p1.race_no=p0.race_no AND p1.model_key='legacy_ai' "
                         "JOIN model_race_predictions p2 ON p2.race_date=p0.race_date AND p2.venue_code=p0.venue_code AND p2.race_no=p0.race_no AND p2.model_key='rideside' "
                         "JOIN model_race_predictions p3 ON p3.race_date=p0.race_date AND p3.venue_code=p0.venue_code AND p3.race_no=p0.race_no AND p3.model_key='krestiva_character' "
-                        "WHERE p0.model_key='new_ai_v2'" + saved_where.replaceAll("race_date", "p0.race_date") +
+                        "WHERE p0.model_key='new_ai_v2'" + saved_where.replace("race_date", "p0.race_date") +
                         " ORDER BY p0.race_date DESC,p0.venue_code,p0.race_no LIMIT 125) k "
                         "JOIN model_race_predictions p ON p.race_date=k.race_date "
                         "AND p.venue_code=k.venue_code AND p.race_no=k.race_no "
@@ -3587,6 +3587,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 return 0
         return 0
 
+    @_cache_verification_aggregate
     def get_scenario_performance(self, race_date=None):
         self._retry_database_after_deadlock()
         """Six tickets at 100 yen each: simulation ROI from official trifecta dividend."""
@@ -3657,6 +3658,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         except sqlite3.Error as exc:
             return {**result,"enabled":False,"error":f"{type(exc).__name__}: {str(exc)[:180]}"}
 
+    @_cache_verification_aggregate
     def get_scenario_history(self, race_date=None, limit=200):
         self._retry_database_after_deadlock()
         if not self._db_available:
