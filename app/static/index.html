@@ -5114,6 +5114,27 @@ body #krestivaRaceHub{margin-bottom:14px!important}
 <div id="pushNotificationStatus" role="status" aria-live="polite" style="padding:11px;margin:0 0 12px;border-radius:10px;background:#fff;border:1px solid #c7d6e8;color:#203653;font-size:13px;line-height:1.6">通知状態を確認しています…</div>
 <div style="display:flex;flex-wrap:wrap;gap:8px"><button type="button" id="enablePushNotifications" onclick="enableKrestivaPushNotifications()" style="flex:1;min-width:150px;background:#1d4f91;color:#fff;border:0;border-radius:10px;padding:12px;font-weight:800">🔄 通知を再登録</button><button type="button" id="testPushNotifications" onclick="testKrestivaPushNotification()" style="flex:1;min-width:150px;background:#16804a;color:#fff;border:0;border-radius:10px;padding:12px;font-weight:800">📨 テスト通知を送信</button><button type="button" id="disablePushNotifications" onclick="disableKrestivaPushNotifications()" style="flex:1;min-width:130px;background:#e8eef6;color:#17385e;border:1px solid #a9bdd6;border-radius:10px;padding:12px;font-weight:800">通知を停止</button></div>
 </section>
+<section id="chappyRecommendations" style="margin:16px 0;padding:15px;border:1px solid #4b789d;border-radius:15px;background:linear-gradient(145deg,#102b45,#0a1d32);color:#edf6ff">
+ <div style="display:flex;align-items:center;gap:9px;margin-bottom:7px"><span aria-hidden="true" style="font-size:25px">🤖</span><div><h3 style="margin:0;color:#f2d58c;font-size:18px">チャッピーおすすめ</h3><small style="color:#a9c9e3">今ある機能を重複させず、効果的に使うための案内</small></div></div>
+ <div style="display:grid;gap:9px">
+  <article style="padding:11px;border:1px solid #315777;border-radius:11px;background:#142f49">
+   <strong>① 展示・ST公開後にAI予想</strong>
+   <p style="margin:5px 0 9px;color:#c2d8e9;font-size:12px;line-height:1.6">出走表だけで急いで予想せず、展示とSTがそろってからAI予想を実行するのがおすすめ。</p>
+   <button type="button" onclick="switchMainTab('ai')" style="width:100%;min-height:40px">05 AI予想を開く →</button>
+  </article>
+  <article style="padding:11px;border:1px solid #315777;border-radius:11px;background:#142f49">
+   <strong>② 購入前に最新オッズを確認</strong>
+   <p style="margin:5px 0 9px;color:#c2d8e9;font-size:12px;line-height:1.6">予想を作った後、締切前の3連単オッズと合成オッズを確認してから資金配分へ。</p>
+   <button type="button" onclick="switchMainTab('odds')" style="width:100%;min-height:40px">04 オッズを開く →</button>
+  </article>
+  <article style="padding:11px;border:1px solid #315777;border-radius:11px;background:#142f49">
+   <strong>③ 結果を保存してAIを検証</strong>
+   <p style="margin:5px 0 9px;color:#c2d8e9;font-size:12px;line-height:1.6">レース終了後は結果照合を行い、的中率やモデルごとの差を確認するのがおすすめ。</p>
+   <button type="button" onclick="switchMainTab('audit')" style="width:100%;min-height:40px">03 検証を開く →</button>
+  </article>
+ </div>
+ <p style="margin:10px 0 0;color:#9dbbd4;font-size:11px;line-height:1.5">※新しい予想ロジックや重複設定は追加せず、既存画面へのショートカットと使い方の提案だけを表示します。</p>
+</section>
 <p class="muted" style="margin:12px 0">資金・予算・合成オッズは「06 資金配分」とレース画面で管理します。重複する設定項目はここには表示しません。</p>
 <details class="settings-mode-group" id="settingsDataGroup"><summary><strong>通常設定：データ取得・自動保存</strong><small>オッズ確認と予想・結果の保存動作に関する設定</small></summary>
 <div class="settings-mode-body">
