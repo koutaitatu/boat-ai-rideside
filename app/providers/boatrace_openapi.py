@@ -3110,7 +3110,9 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                         excluded_unverified_new_ai += 1
                 _perf_mark("legacy_json_scan")
                 comparison_sql = """SELECT p.race_date,p.venue_code,p.race_no,p.model_key,
-                    p.heads_json,p.ranking_json,p.tickets_json,p.combined_odds,
+                    p.heads_json,
+                    CASE WHEN p.model_key='new_ai_v2' THEN p.ranking_json ELSE NULL END,
+                    p.tickets_json,p.combined_odds,
                     r.result_json,p.saved_at
                     FROM model_race_predictions p
                     JOIN race_results r ON r.race_date=p.race_date
