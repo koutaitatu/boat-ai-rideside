@@ -3112,8 +3112,8 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 comparison_sql = """SELECT p.race_date,p.venue_code,p.race_no,p.model_key,
                     p.heads_json,
                     CASE WHEN p.model_key='new_ai_v2' THEN p.ranking_json ELSE NULL END,
-                    p.tickets_json,p.combined_odds,
-                    r.result_json,p.saved_at
+                    p.tickets_json,
+                    r.result_json
                     FROM model_race_predictions p
                     JOIN race_results r ON r.race_date=p.race_date
                       AND r.venue_code=p.venue_code AND r.race_no=p.race_no
@@ -3141,7 +3141,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 by_model["new_ai_v2"]["exclusion_reason"] = "独立スコア版の予想のみを集計します。"
                 races = {}
                 for row in rows:
-                    date, venue, rno, key, heads_raw, ranking_raw, tickets_raw, odds, result_raw, saved_at = row
+                    date, venue, rno, key, heads_raw, ranking_raw, tickets_raw, result_raw = row
                     if key not in by_model:
                         continue
                     if key == "new_ai_v2":
@@ -3230,14 +3230,16 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 uncompared_details = []
                 try:
                     diagnostic_rows = db.execute(
-                        "SELECT k.race_date,k.venue_code,k.race_no,p.model_key,p.ranking_json,"
+                        "SELECT k.race_date,k.venue_code,k.race_no,p.model_key,"
+                        "CASE WHEN p.model_key='new_ai_v2' THEN p.ranking_json ELSE NULL END,"
                         "r.result_json,p.heads_json,p.tickets_json "
                         "FROM (SELECT race_date,venue_code,race_no FROM model_race_predictions WHERE 1=1"
                         + saved_where +
                         " GROUP BY race_date,venue_code,race_no "
                         "HAVING COUNT(DISTINCT CASE WHEN model_key IN "
                         "('new_ai_v2','legacy_ai','rideside','krestiva_character') "
-                        "THEN model_key END)=4) k "
+                        "THEN model_key END)=4 "
+                        "ORDER BY race_date DESC,venue_code,race_no LIMIT 125) k "
                         "JOIN model_race_predictions p ON p.race_date=k.race_date "
                         "AND p.venue_code=k.venue_code AND p.race_no=k.race_no "
                         "LEFT JOIN race_results r ON r.race_date=k.race_date "
