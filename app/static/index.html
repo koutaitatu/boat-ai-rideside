@@ -13513,5 +13513,62 @@ html[data-kr-theme="green"] body .wrap [data-confirm-pass]{
  if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",init,{once:true});else init();
 })();
 </script>
+
+<script id="krestiva-ai-jump-final-runtime-v4">
+(function(){
+ if(window.__krAiJumpFinalV4)return;
+ window.__krAiJumpFinalV4=true;
+ const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+ function revealAncestors(node){
+  let p=node;
+  while(p&&p!==document.body){
+   if(p.tagName==='DETAILS')p.open=true;
+   if(p.hidden)p.hidden=false;
+   if(p.getAttribute('aria-hidden')==='true')p.setAttribute('aria-hidden','false');
+   if(p.style&&p.style.getPropertyValue('display')==='none')p.style.removeProperty('display');
+   p=p.parentElement;
+  }
+ }
+ async function openTarget(targetId){
+  const targetIdSafe=String(targetId||'');
+  const workspace=document.getElementById('krestivaAiWorkspace');
+  if(typeof window.setKrestivaDisplayMode==='function')window.setKrestivaDisplayMode('detail');
+  if(typeof window.switchMainTab==='function')window.switchMainTab('ai');
+  if(typeof window.krestivaSetRaceDetailView==='function')window.krestivaSetRaceDetailView('ai');
+  let target=null;
+  for(let i=0;i<60;i++){
+   target=document.getElementById(targetIdSafe);
+   if(target)break;
+   await sleep(100);
+  }
+  if(!target)return;
+  if(targetIdSafe==='krFourModelSection'){
+   const section=target;
+   const tabs=section.querySelector('#krFourModelTabs')||document.getElementById('krFourModelTabs');
+   const root=document.getElementById('krestivaAiWorkspace');
+   const candidate=document.getElementById('krAiCandidateSection');
+   if(root&&candidate&&section.parentElement!==root)candidate.insertAdjacentElement('afterend',section);
+   if(tabs&&tabs.parentElement!==section)section.insertBefore(tabs,section.children[1]||null);
+  }
+  revealAncestors(target);
+  target.hidden=false;
+  target.removeAttribute('aria-hidden');
+  target.style.setProperty('display','block','important');
+  target.style.setProperty('visibility','visible','important');
+  await sleep(250);
+  const move=()=>{
+   revealAncestors(target);
+   const rect=target.getBoundingClientRect();
+   if(!rect.width&&!rect.height)return;
+   const y=Math.max(0,window.scrollY+rect.top-105);
+   window.scrollTo({top:y,behavior:'auto'});
+  };
+  requestAnimationFrame(()=>requestAnimationFrame(move));
+  await sleep(350);move();
+  await sleep(500);move();
+ }
+ window.krOpenAiDetailTarget=function(targetId){openTarget(targetId);};
+})();
+</script>
 </body>
 </html>
