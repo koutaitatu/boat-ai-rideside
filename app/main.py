@@ -1909,6 +1909,7 @@ async def _preview_monitor_worker():
                                 venue_label = str(venue_info.get("name") or venue_info.get("venue_name")
                                     or BOAT_RACE_VENUE_NAMES.get(venue_no)
                                     or BOAT_RACE_VENUE_NAMES.get(str(venue_no)) or f"場{venue_no}")
+                                await _ensure_official_course_history(race)
                                 if _course_history_evidence_complete(race):
                                     await _notify_ss_rank_if_qualified(date_key, venue_no, race_no, venue_label)
                                 # A unified prediction may already have been refreshed while the
