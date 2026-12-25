@@ -1217,6 +1217,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     PRIMARY KEY (race_date, venue_code, race_no, model_key)
                 )""")
                 db.execute("CREATE INDEX IF NOT EXISTS idx_model_race_predictions_date ON model_race_predictions(race_date, model_key, venue_code)")
+                db.execute("CREATE INDEX IF NOT EXISTS idx_model_race_predictions_model_race ON model_race_predictions(model_key, race_date, venue_code, race_no)")
                 db.execute("""CREATE TABLE IF NOT EXISTS race_evaluations (
                     race_date TEXT NOT NULL, venue_code TEXT NOT NULL, race_no INTEGER NOT NULL,
                     actual_order_json TEXT NOT NULL, head_hit INTEGER NOT NULL,
@@ -3157,7 +3158,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 comparison_sql = """SELECT p.race_date,p.venue_code,p.race_no,p.model_key,
                     p.heads_json,
                     CASE WHEN p.model_key='new_ai_v2' THEN p.ranking_json ELSE NULL END,
-                    p.tickets_json
+                    p.tickets_json,r.result_json
                     FROM model_race_predictions p
                     JOIN race_results r ON r.race_date=p.race_date
                       AND r.venue_code=p.venue_code AND r.race_no=p.race_no
@@ -3168,28 +3169,12 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 comparison_query_started = monotonic()
                 rows = db.execute(comparison_sql, comparison_params).fetchall()
                 comparison_query_ms = round((monotonic() - comparison_query_started) * 1000, 1)
-                result_fetch_started = monotonic()
-                result_keys = list(dict.fromkeys((row[0], row[1], row[2]) for row in rows))
-                result_by_race = {}
-                # Fetch each official result once, not once per model row.
-                for offset in range(0, len(result_keys), 300):
-                    chunk = result_keys[offset:offset + 300]
-                    if not chunk:
-                        continue
-                    placeholders = ",".join(["(?,?,?)"] * len(chunk))
-                    flat_params = tuple(value for key in chunk for value in key)
-                    result_rows = db.execute(
-                        "SELECT race_date,venue_code,race_no,result_json FROM race_results "
-                        f"WHERE (race_date,venue_code,race_no) IN ({placeholders})",
-                        flat_params
-                    ).fetchall()
-                    for result_row in result_rows:
-                        result_by_race[(result_row[0], result_row[1], result_row[2])] = result_row[3]
-                rows = [tuple(row) + (result_by_race.get((row[0], row[1], row[2])),) for row in rows]
-                result_fetch_ms = round((monotonic() - result_fetch_started) * 1000, 1)
+                # The comparison query already joins the exact official result row.
+                # Read result_json in that same query instead of issuing a second
+                # tuple-IN lookup for every distinct race.
                 _perf_mark("evaluated_rows_sql")
                 perf_parts["comparison_query_sql"] = comparison_query_ms
-                perf_parts["official_result_fetch"] = result_fetch_ms
+                perf_parts["official_result_fetch"] = 0.0
                 model_keys = ("new_ai_v2", "legacy_ai", "rideside", "krestiva_character")
                 by_model = {k: {"saved": saved_counts.get(k, 0), "evaluated": 0, "pending": saved_counts.get(k, 0),
                                 "head_hits": 0, "candidate_hits": 0, "ticket_hits": 0,
