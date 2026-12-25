@@ -8677,29 +8677,12 @@ async function selectAiNightlyModel(model){
     document.getElementById('aiFundShotToggle').addEventListener('click',()=>{const on=document.body.classList.toggle('ai-fund-shot-mode');document.getElementById('aiFundShotToggle').textContent=on?'↩ 通常表示に戻す':'📸 スクショ用表示';});
     const periodSelect=document.getElementById('aiFundPeriod'),typeSelect=document.getElementById('aiFundType');
     periodSelect.value=['day','7d','30d','all'].includes(period)?period:'all';typeSelect.value='test';
-    const load=async()=>{
+    const load=async(runSync=true)=>{
      const target=document.getElementById('aiFundRanking');
      const modeLabel=typeSelect.value==='real'?'実購入':typeSelect.value==='test'?'仮想検証':'混合集計';
      const modeBadge=document.getElementById('aiFundModeBadge');
      if(modeBadge){modeBadge.textContent=modeLabel;modeBadge.style.background=typeSelect.value==='real'?'#92400e':typeSelect.value==='test'?'#075985':'#475569';modeBadge.style.setProperty('color','#fff','important');modeBadge.style.setProperty('-webkit-text-fill-color','#fff','important');modeBadge.style.setProperty('opacity','1','important');}
-     target.innerHTML='<p>公式確定結果と保存済み買い目を照合中…</p>';
-     if(typeSelect.value!=='real'){
-      try{
-       const syncQuery=new URLSearchParams({unit_stake:'100'});
-       const period=periodSelect.value,end=selectedDate.replace(/-/g,'');
-       if(period!=='all'){
-        const days=period==='day'?0:period==='7d'?6:29;
-        const startDate=new Date(selectedDate+'T12:00:00');
-        startDate.setDate(startDate.getDate()-days);
-        const start=startDate.getFullYear()+String(startDate.getMonth()+1).padStart(2,'0')+String(startDate.getDate()).padStart(2,'0');
-        syncQuery.set('date_from',start);syncQuery.set('date_to',end);
-       }
-       const sync=await fetch('/api/verification/model-funds/sync?'+syncQuery.toString(),{method:'POST',cache:'no-store'});
-       if(!sync.ok){const err=await sync.json().catch(()=>({}));throw new Error(err.detail||'自動仮想精算に失敗しました');}
-      }catch(syncError){
-       target.innerHTML='<p style="color:#a33">自動精算を確認できません：'+String(syncError.message||syncError)+'</p><p style="font-size:11px">手動記録の集計は続けて表示します。</p>';
-      }
-     }
+     target.innerHTML='<p>累計成績を読み込み中…</p>';
      const period=periodSelect.value;
      const q=new URLSearchParams({period,recordType:typeSelect.value});
      if(period==='day')q.set('race_date',selectedDate);
@@ -8718,6 +8701,22 @@ async function selectAiNightlyModel(model){
       return '<details style="margin:5px 0;padding:8px 10px;border:1px solid #c7d5e3;border-radius:9px;background:#f8fbff"><summary style="font-size:12px;font-weight:850;cursor:pointer">'+label+'｜バージョン別内訳</summary>'+(rows||'<p style="font-size:11px;margin:6px 0">バージョン別の精算記録はまだありません。</p>')+'</details>';
      }).join('');
      target.insertAdjacentHTML('beforeend','<section style="margin-top:12px;padding:10px;border:1px solid #b8c9d9;border-radius:10px;background:#f3f7fb"><strong style="font-size:13px">予想バージョン別の回収率</strong><p style="font-size:11px;margin:5px 0 8px;color:#52657a">バージョン不明の旧記録は分離。新バージョンの成績と混ぜません。</p>'+versionHtml+'</section>');
+     if(runSync&&typeSelect.value!=='real'&&!window.__aiFundSyncRunning){
+      window.__aiFundSyncRunning=true;
+      const syncQuery=new URLSearchParams({unit_stake:'100'});
+      const syncPeriod=periodSelect.value,end=selectedDate.replace(/-/g,'');
+      if(syncPeriod!=='all'){
+       const days=syncPeriod==='day'?0:syncPeriod==='7d'?6:29;
+       const startDate=new Date(selectedDate+'T12:00:00');startDate.setDate(startDate.getDate()-days);
+       syncQuery.set('date_from',startDate.getFullYear()+String(startDate.getMonth()+1).padStart(2,'0')+String(startDate.getDate()).padStart(2,'0'));
+       syncQuery.set('date_to',end);
+      }
+      target.insertAdjacentHTML('beforeend','<p id="aiFundSyncBackgroundStatus" style="font-size:11px;color:#52657a">成績を先に表示しました。未精算分をバックグラウンドで照合中…</p>');
+      fetch('/api/verification/model-funds/sync?'+syncQuery.toString(),{method:'POST',cache:'no-store'})
+       .then(async sync=>{if(!sync.ok){const err=await sync.json().catch(()=>({}));throw new Error(err.detail||'自動仮想精算に失敗しました');}return sync.json();})
+       .then(()=>{window.__aiFundSyncRunning=false;return load(false);})
+       .catch(err=>{window.__aiFundSyncRunning=false;const status=document.getElementById('aiFundSyncBackgroundStatus');if(status)status.textContent='自動精算は保留中です。表示済みの成績は保持しています。';});
+     }
     };
     periodSelect.addEventListener('change',()=>load().catch(e=>document.getElementById('aiFundRanking').textContent=e.message));
     typeSelect.addEventListener('change',()=>load().catch(e=>document.getElementById('aiFundRanking').textContent=e.message));
