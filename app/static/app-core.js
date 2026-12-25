@@ -1335,7 +1335,6 @@ async function loadKrestivaAfterRaceAudit(){
   if(cov.feature_evidence)coverage.push('特徴量保存：'+n(cov.feature_evidence.rows)+'件（'+(cov.feature_evidence.first_date||'—')+'〜'+(cov.feature_evidence.last_date||'—')+'）');
   set('krCoverage',cov.enabled===false?'DB未接続または取得不可':coverage.join(' ／ ')||'保存データなし');
   set('krConditions','詳細な条件別分析は「展開予想」画面で表示します。');
-  set('krConditions',cond.enabled===false?'条件別分析を取得できませんでした':lines.join('\n')||'条件別データなし');
   status.textContent='更新完了。保存予想 '+n(p.predictions_saved)+'件のうち結果照合 '+n(p.evaluated_races)+'件、未照合 '+n(unmatched)+'件。結果未取得・未照合は不的中扱いにしていません。展開シミュレーション・実購入は別集計です。実購入成績は全期間。対象日：'+(date||'全期間');
  }catch(e){status.textContent='取得失敗：'+(e?.message||String(e))+'。保存データは変更していません。'}
  finally{if(button){button.disabled=false;button.textContent='データ更新'}}
