@@ -1029,11 +1029,14 @@ async function loadHomeDashboard(force=false){
    matches.forEach(x=>{
     const item={number:String(x.number||''),name:String(x.name||''),grade:String(x.grade||'')};
     if(!/^\d{1,5}$/.test(item.number)||!item.name)return;
-    const row=document.createElement('div');row.style.cssText='display:flex;align-items:center;gap:8px;padding:8px 0;border-top:1px solid #ffffff24';
-    const label=document.createElement('span');label.style.cssText='flex:1;font-size:13px';label.textContent=item.name+'｜'+item.number;
+    const row=document.createElement('div');row.style.cssText='display:flex;align-items:center;gap:9px;padding:9px 0;border-top:1px solid #ffffff24;min-height:66px';
+    const photo=document.createElement('img');photo.alt=item.name+'の選手写真';photo.loading='lazy';photo.referrerPolicy='no-referrer';photo.style.cssText='width:48px;height:58px;object-fit:cover;object-position:top center;border-radius:7px;border:1px solid #7890aa;background:#263d56;flex:0 0 48px';
+    photo.src='https://www.boatrace.jp/racerphoto/'+item.number.padStart(4,'0')+'.jpg';
+    photo.onerror=()=>{const fallback=document.createElement('div');fallback.textContent='写真なし';fallback.style.cssText='width:48px;height:58px;display:flex;align-items:center;justify-content:center;text-align:center;font-size:10px;color:#c8d7e8;background:#263d56;border-radius:7px;flex:0 0 48px';photo.replaceWith(fallback);};
+    const label=document.createElement('span');label.style.cssText='flex:1;min-width:0;font-size:13px;line-height:1.5';label.textContent=item.name+'｜'+item.number+(item.grade?'｜'+item.grade:'');
     const already=read().some(y=>String(y.number)===item.number);
     const btn=document.createElement('button');btn.type='button';btn.className='primary';btn.textContent=already?'登録済み':'☆追加';btn.disabled=already;btn.dataset.favAdd=encodeURIComponent(JSON.stringify(item));
-    row.append(label,btn);out.append(row);
+    row.append(photo,label,btn);out.append(row);
    });
   }catch(e){out.textContent='検索できませんでした：'+(e.message||e);}
   finally{searching=false;$('favSearchButton').disabled=false;}
