@@ -5099,7 +5099,7 @@ body #krestivaRaceHub{margin-bottom:14px!important}
 <div id="virtualRaceStatus" role="status" style="margin-top:12px;padding:13px;background:#17304e;color:#fff;border-radius:12px">出走準備完了！</div><div id="virtualRaceResults" style="margin-top:10px"></div>
 <p style="font-size:12px;color:#526780">※順位はランダム演出です。実際の競艇結果を予測するものではありません。</p></section>
 <section class="card" data-panel="settings" hidden>
-<div class="dashboard-hero"><h2>KRESTIVA AI 設定</h2><p>よく使う予算・オッズ条件を保存できます。この端末のSafariに保存されます。</p></div>
+<div class="dashboard-hero"><h2>KRESTIVA AI 設定</h2><p>通知・表示・データ保存など、アプリ共通の設定を管理します。</p></div>
 <style id="krestivaPushContrast">
 #krestivaPushSettings{background:#f2f7ff!important;color:#17385e!important}
 #krestivaPushSettings h3,#krestivaPushSettings p{color:#17385e!important}
@@ -5114,11 +5114,7 @@ body #krestivaRaceHub{margin-bottom:14px!important}
 <div id="pushNotificationStatus" role="status" aria-live="polite" style="padding:11px;margin:0 0 12px;border-radius:10px;background:#fff;border:1px solid #c7d6e8;color:#203653;font-size:13px;line-height:1.6">通知状態を確認しています…</div>
 <div style="display:flex;flex-wrap:wrap;gap:8px"><button type="button" id="enablePushNotifications" onclick="enableKrestivaPushNotifications()" style="flex:1;min-width:150px;background:#1d4f91;color:#fff;border:0;border-radius:10px;padding:12px;font-weight:800">🔄 通知を再登録</button><button type="button" id="testPushNotifications" onclick="testKrestivaPushNotification()" style="flex:1;min-width:150px;background:#16804a;color:#fff;border:0;border-radius:10px;padding:12px;font-weight:800">📨 テスト通知を送信</button><button type="button" id="disablePushNotifications" onclick="disableKrestivaPushNotifications()" style="flex:1;min-width:130px;background:#e8eef6;color:#17385e;border:1px solid #a9bdd6;border-radius:10px;padding:12px;font-weight:800">通知を停止</button></div>
 </section>
-<h3>資金・オッズの基本設定</h3><div class="settings-grid">
-<div class="settings-field"><label for="settingRaceBudget">1レースの基本予算（円）</label><input id="settingRaceBudget" type="number" min="100" step="100" value="5000"></div>
-<div class="settings-field"><label for="settingDailyBudget">1日の予算上限（円）</label><input id="settingDailyBudget" type="number" min="0" step="1000" value="50000"></div>
-<div class="settings-field"><label for="settingCombinedTarget">合成オッズ目標</label><input id="settingCombinedTarget" type="number" min="0.1" step="0.1" value="2.0"></div>
-<div class="settings-field"><label for="settingOddsTiming">オッズ確認の目安</label><select id="settingOddsTiming"><option value="5">締切5分前（優先）</option><option value="10">締切10分前</option></select></div></div>
+<p class="muted" style="margin:12px 0">資金・予算・合成オッズは「06 資金配分」とレース画面で管理します。重複する設定項目はここには表示しません。</p>
 <details class="settings-mode-group" id="settingsDataGroup"><summary><strong>通常設定：データ取得・自動保存</strong><small>オッズ確認と予想・結果の保存動作に関する設定</small></summary>
 <div class="settings-mode-body">
 <h3 style="margin-top:20px">取得・保存の設定</h3>
