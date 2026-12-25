@@ -11319,11 +11319,12 @@ async def search_official_racers(q: str = Query(..., min_length=1, max_length=40
     try:
         roster = []
         if getattr(provider, "_db_available", False):
-            with provider._db_connect() as db:
-                exists = db.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='official_racer_directory'").fetchone()
-                if exists:
+            try:
+                with provider._db_connect() as db:
                     saved = db.execute("SELECT racer_number,racer_name,kana,grade FROM official_racer_directory").fetchall()
                     roster = [{"number": str(r[0]), "name": str(r[1]), "kana": str(r[2] or ""), "grade": str(r[3] or "")} for r in saved]
+            except Exception:
+                roster = []
         if not roster:
             roster = await _load_official_racer_roster()
         needle = query.casefold()
