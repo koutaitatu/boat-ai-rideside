@@ -643,12 +643,14 @@ async def _auto_prediction_worker():
                             # snapshots. Only revisit races that are still pre-deadline and
                             # genuinely missing one or more model records.
                             try:
-                                with provider._db_connect() as model_db:
-                                    existing_model_rows = model_db.execute(
-                                        "SELECT model_key FROM model_race_predictions "
-                                        "WHERE race_date=? AND venue_code=? AND race_no=?",
-                                        (date_key, str(int(venue_no)), int(race_no)),
-                                    ).fetchall()
+                                def _read_existing_model_keys():
+                                    with provider._db_connect() as model_db:
+                                        return model_db.execute(
+                                            "SELECT model_key FROM model_race_predictions "
+                                            "WHERE race_date=? AND venue_code=? AND race_no=?",
+                                            (date_key, str(int(venue_no)), int(race_no)),
+                                        ).fetchall()
+                                existing_model_rows = await asyncio.to_thread(_read_existing_model_keys)
                                 existing_model_keys = {str(row[0]) for row in existing_model_rows}
                             except Exception as model_db_error:
                                 auto_prediction_status["errors"].append(
