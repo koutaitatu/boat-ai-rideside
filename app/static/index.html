@@ -12846,10 +12846,20 @@ body.kr-mode-beginner .kr-ai-reference-fold{display:none!important}
   button.type='button';button.className='secondary';button.textContent=label;
   button.setAttribute('data-kr-ai-jump',targetId);
   button.addEventListener('click',function(){
-   const target=byId(targetId)||byId('aiHeadSelectionPanel');
-   const fold=target&&target.closest('details.kr-ai-reference-fold');
-   if(fold)fold.open=true;
-   if(target)target.scrollIntoView({behavior:'smooth',block:'start'});
+   const reveal=()=>{
+    const target=byId(targetId)||byId('aiHeadSelectionPanel');
+    const fold=target&&target.closest('details.kr-ai-reference-fold');
+    if(fold)fold.open=true;
+    if(target){
+     target.hidden=false;
+     target.style.removeProperty('display');
+     target.scrollIntoView({behavior:'smooth',block:'start'});
+    }
+   };
+   if(targetId==='krFourModelTabs'&&typeof window.setKrestivaDisplayMode==='function'){
+    window.setKrestivaDisplayMode('detail');
+    setTimeout(reveal,120);
+   }else reveal();
   });
   nav.appendChild(button);
  }
