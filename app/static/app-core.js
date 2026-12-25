@@ -41,6 +41,7 @@ let boatersEntryRates={};
 let aiPreviewLastSignature='';
 let aiPreviewRefreshTimer=null;
 let aiPreviewRefreshBusy=false;
+let aiPreviewRefreshAbortController=null;
 let aiPreviewDeadlineMs=null;
 const LAST_RIDE_SIDE_FUND_KEY='krestivaLastRideSidePredictionV1';
 let lastRideSideFundData=null;
@@ -2629,12 +2630,14 @@ function renderPreview(preview,boats){
   note.textContent=(allReady?"展示タイム・ST・進入の6艇分を確認しました。": "未取得の項目は空欄のままです。展示公開後に「当日データを取得・最新に更新」で再取得してください。")+
     " 気象・直前情報は公開元の更新遅延や欠損があり得ます。出典："+(preview.source||"公開データ")+(preview.date?"｜公開日 "+preview.date:"");
 }
-async function loadLive(timeoutMs=75000,forceRefresh=false,silent=false){
+async function loadLive(timeoutMs=75000,forceRefresh=false,silent=false,externalSignal=null){
   const venue=document.getElementById('venue').value;
   const race=document.getElementById('race').value;
   const result=document.getElementById('result');
   if(!silent)result.textContent='当日データを取得中...';
   const controller=new AbortController();
+  const abortFromExternal=()=>controller.abort();
+  if(externalSignal){if(externalSignal.aborted)controller.abort();else externalSignal.addEventListener('abort',abortFromExternal,{once:true});}
   const timeoutId=setTimeout(()=>controller.abort(),timeoutMs);
   try{
     const requestedDate=selectedRaceDate();
@@ -2710,6 +2713,7 @@ function aiPreviewSignature(){
 }
 function stopAiPreviewAutoRefresh(){
   if(aiPreviewRefreshTimer){clearInterval(aiPreviewRefreshTimer);aiPreviewRefreshTimer=null;}
+  if(aiPreviewRefreshAbortController){aiPreviewRefreshAbortController.abort();aiPreviewRefreshAbortController=null;}
   aiPreviewRefreshBusy=false;
 }
 async function refreshServerPreviewMonitorStatus(){
@@ -2750,9 +2754,11 @@ function syncAiPreviewAutoRefresh(){
     const venue=document.getElementById('venue').value;
     const race=document.getElementById('race').value;
     const date=selectedRaceDate();
+    if(document.querySelector('[data-panel="ai"]')?.hidden||document.visibilityState==='hidden')return;
     aiPreviewRefreshBusy=true;
+    aiPreviewRefreshAbortController=new AbortController();
     try{
-      const loaded=await loadLive(30000,true,true);
+      const loaded=await loadLive(30000,true,true,aiPreviewRefreshAbortController.signal);
       const stillSame=String(document.getElementById('venue').value)===String(venue)
         &&String(document.getElementById('race').value)===String(race)
         &&selectedRaceDate()===date;
@@ -2780,7 +2786,10 @@ function syncAiPreviewAutoRefresh(){
     }catch(error){
       const node=document.getElementById('headStatus');
       if(node)node.textContent='展示自動更新エラー：'+(error?.message||String(error));
-    }finally{aiPreviewRefreshBusy=false;}
+    }finally{
+      aiPreviewRefreshBusy=false;
+      aiPreviewRefreshAbortController=null;
+    }
   },30000);
 }
 function syncOddsAutoRefresh(){
