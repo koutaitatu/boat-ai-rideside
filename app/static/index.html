@@ -8592,7 +8592,7 @@ body .wrap .krx-bottom button.active{color:#4ce0ef!important}
 #aiNightlyCompare #newAiBulkSkipDetails{color:#f0f6ff!important;-webkit-text-fill-color:#f0f6ff!important}
 </style>
 <script id="ai-nightly-compare-script-v3">
-async function selectAiNightlyModel(model){
+async function selectAiNightlyModel(model,preloadedData=null){
  const cfg={new:['新AI｜独立予想エンジン','従来AI・RIDE SIDEの順位を流用しない独立スコアで予想します。','新AI：集計データを確認中','new_ai_v2'],legacy:['従来AI｜既存予想モデル','従来AIの独立保存予想だけを基準に比較します。','従来AI：集計データを確認中','legacy_ai'],ride:['RIDE SIDE｜現行方式','RIDE SIDE方式の頭候補・買い目を同一レースの確定結果で評価します。','RIDE SIDE：集計データを確認中','rideside'],character:['KRESTIVAキャラクターAI｜独自予想','コース位置・展示・ST・機力を独自の配分で評価するキャラクター予想です。','KRESTIVA：集計データを確認中','krestiva_character'],compare:['4者比較｜同一レース限定','4モデルすべての独立予想と6艇の確定着順が揃った同一レースだけを分母にします。各AI単独の保存・照合件数とは混ぜません。','4モデル同時比較：同一レースの実データのみ集計','compare']};
  const selected=cfg[model]?model:'new',v=cfg[selected];
  document.querySelectorAll('#aiNightlyTabs .ai-night-tab').forEach(b=>{const active=b.dataset.model===selected;b.classList.toggle('active',active);b.setAttribute('aria-selected',String(active));});
@@ -8600,9 +8600,14 @@ async function selectAiNightlyModel(model){
  if(title)title.textContent=v[0];if(desc)desc.textContent=v[1];if(metrics)metrics.textContent='集計データを読み込み中…';
  const cards=document.querySelectorAll('#aiNightlyModelPanel .ai-night-kpis>div strong');
  try{
-  const selectedAuditDate=document.getElementById('aiAuditDate')?.value||'',validDate=/^\d{4}-\d{2}-\d{2}$/.test(selectedAuditDate),dateParam=validDate?'&date='+selectedAuditDate.replaceAll('-',''):'';
-  const response=await fetch('/api/verification/model-comparison?limit=2000'+dateParam,{cache:'no-store'});
-  if(!response.ok)throw new Error('API '+response.status);
+   let data=preloadedData;
+   if(!data){
+    const selectedAuditDate=document.getElementById('aiAuditDate')?.value||'',validDate=/^\d{4}-\d{2}-\d{2}$/.test(selectedAuditDate),dateParam=validDate?'&date='+selectedAuditDate.replaceAll('-',''):'';
+    const response=await fetch('/api/verification/model-comparison?limit=2000'+dateParam,{cache:'no-store'});
+    if(!response.ok)throw new Error('API '+response.status);
+    data=await response.json();
+   }
+   if(!data?.available)throw new Error(data?.error||'データベース未接続');
   const data=await response.json();if(!data.available)throw new Error(data.error||'データベース未接続');
   if(selected==='compare'){
    // Clear any previously selected single-model summary (e.g. new_ai_v2 491/465/26).
@@ -9255,7 +9260,7 @@ window.auditOfficialKFiles = async function(){
       const audit=await auditRes.json(),models=await modelRes.json(),night=await nightRes.json();
       if(!auditRes.ok)throw new Error(audit.detail||('照合API '+auditRes.status));
       if(!modelRes.ok)throw new Error('モデル比較API '+modelRes.status);
-      if(typeof window.selectAiNightlyModel==='function')await window.selectAiNightlyModel(document.querySelector('#aiNightlyTabs .active')?.dataset.model||'new');
+      if(typeof window.selectAiNightlyModel==='function')await window.selectAiNightlyModel(document.querySelector('#aiNightlyTabs .active')?.dataset.model||'new',models);
       const state=document.getElementById('aiNightState'),detail=document.getElementById('aiNightScheduleDetail');
       if(state)state.textContent=night.last_run_date?'集計済み':'毎日02:30';
       if(detail)detail.textContent=night.last_run_at?'最終集計：'+night.last_run_at+' ／ 同一レース '+Number(night.same_race_count||0)+'件':'毎日02:30（日本時間）に集計予定。初回実行待ち。';
