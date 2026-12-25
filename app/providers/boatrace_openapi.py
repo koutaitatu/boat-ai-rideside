@@ -3244,13 +3244,12 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                             "four_model_saved_races": 0, "uncompared_races": 0}
                 try:
                     coverage_row = db.execute(
-                        "SELECT MIN(race_date), MAX(race_date), COUNT(*) FROM ("
-                        "SELECT race_date,venue_code,race_no FROM model_race_predictions WHERE 1=1"
-                        + saved_where +
-                        " GROUP BY race_date,venue_code,race_no "
-                        "HAVING COUNT(DISTINCT CASE WHEN model_key IN "
-                        "('new_ai_v2','legacy_ai','rideside','krestiva_character') "
-                        "THEN model_key END)=4)",
+                        "SELECT MIN(p0.race_date), MAX(p0.race_date), COUNT(*) "
+                        "FROM model_race_predictions p0 "
+                        "JOIN model_race_predictions p1 ON p1.race_date=p0.race_date AND p1.venue_code=p0.venue_code AND p1.race_no=p0.race_no AND p1.model_key='legacy_ai' "
+                        "JOIN model_race_predictions p2 ON p2.race_date=p0.race_date AND p2.venue_code=p0.venue_code AND p2.race_no=p0.race_no AND p2.model_key='rideside' "
+                        "JOIN model_race_predictions p3 ON p3.race_date=p0.race_date AND p3.venue_code=p0.venue_code AND p3.race_no=p0.race_no AND p3.model_key='krestiva_character' "
+                        "WHERE p0.model_key='new_ai_v2'",
                         tuple(params)
                     ).fetchone()
                     coverage["first_prediction_date"] = coverage_row[0] if coverage_row else None
@@ -3284,13 +3283,13 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                         "SELECT k.race_date,k.venue_code,k.race_no,p.model_key,"
                         "CASE WHEN p.model_key='new_ai_v2' THEN p.ranking_json ELSE NULL END,"
                         "r.result_json,p.heads_json,p.tickets_json "
-                        "FROM (SELECT race_date,venue_code,race_no FROM model_race_predictions WHERE 1=1"
-                        + saved_where +
-                        " GROUP BY race_date,venue_code,race_no "
-                        "HAVING COUNT(DISTINCT CASE WHEN model_key IN "
-                        "('new_ai_v2','legacy_ai','rideside','krestiva_character') "
-                        "THEN model_key END)=4 "
-                        "ORDER BY race_date DESC,venue_code,race_no LIMIT 125) k "
+                        "FROM (SELECT p0.race_date,p0.venue_code,p0.race_no "
+                        "FROM model_race_predictions p0 "
+                        "JOIN model_race_predictions p1 ON p1.race_date=p0.race_date AND p1.venue_code=p0.venue_code AND p1.race_no=p0.race_no AND p1.model_key='legacy_ai' "
+                        "JOIN model_race_predictions p2 ON p2.race_date=p0.race_date AND p2.venue_code=p0.venue_code AND p2.race_no=p0.race_no AND p2.model_key='rideside' "
+                        "JOIN model_race_predictions p3 ON p3.race_date=p0.race_date AND p3.venue_code=p0.venue_code AND p3.race_no=p0.race_no AND p3.model_key='krestiva_character' "
+                        "WHERE p0.model_key='new_ai_v2'" + saved_where.replaceAll("race_date", "p0.race_date") +
+                        " ORDER BY p0.race_date DESC,p0.venue_code,p0.race_no LIMIT 125) k "
                         "JOIN model_race_predictions p ON p.race_date=k.race_date "
                         "AND p.venue_code=k.venue_code AND p.race_no=k.race_no "
                         "LEFT JOIN race_results r ON r.race_date=k.race_date "
