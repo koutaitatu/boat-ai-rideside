@@ -11604,7 +11604,9 @@ body .wrap .racer-compare-name .racer-grade-badge{
  function mount(){
   const title=document.querySelector('.ai-head-section-title');
   if(!title)return false;
-  if(document.getElementById('krFourModelTabs'))return true;
+  if(document.getElementById('krFourModelSection')&&document.getElementById('krFourModelTabs')&&document.getElementById('krFourModelView')&&document.getElementById('krFourModelConsensus'))return true;
+  // Rebuild orphaned pieces instead of treating detached tabs as a mounted comparison.
+  ['krFourModelTabs','krFourModelView','krFourModelConsensus','krFourModelSection'].forEach(id=>document.getElementById(id)?.remove());
   const tabs=document.createElement('div');tabs.id='krFourModelTabs';tabs.setAttribute('role','tablist');tabs.setAttribute('aria-label','AIモデル切替');
   tabs.innerHTML=MODELS.map(model=>'<button type="button" role="tab" data-model="'+model.key+'" aria-selected="'+String(model.key===active)+'">'+(model.tabLabel||model.label)+'</button>').join('');
   const view=document.createElement('section');view.id='krFourModelView';view.setAttribute('role','tabpanel');view.setAttribute('aria-live','polite');
@@ -11908,6 +11910,7 @@ body .wrap .racer-compare-name .racer-grade-badge{
    view.querySelector('#krFourModelReload')?.addEventListener('click',loadModel);
   }
  }
+ window.krEnsureFourModelSection=mount;
  function boot(){if(mount())return;setTimeout(boot,400);}
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',boot,{once:true});else boot();
  window.addEventListener('pageshow',()=>setTimeout(boot,100));
@@ -13522,8 +13525,11 @@ html[data-kr-theme="green"] body .wrap [data-confirm-pass]{
   const original=button.textContent;
   button.textContent='4モデル比較を開いています…';
   try{
+   // Ensure the actual comparison section exists; the shortcut must not only search for it.
+   if(typeof window.krEnsureFourModelSection==='function')window.krEnsureFourModelSection();
    // Do not call setKrestivaDisplayMode here: it resets the viewport to head candidates.
    for(let n=0;n<100;n++){
+    if(!document.getElementById('krFourModelSection')&&typeof window.krEnsureFourModelSection==='function')window.krEnsureFourModelSection();
     const target=findDestination();
     if(target){
      scrollWithinApp(target);
@@ -13535,7 +13541,7 @@ html[data-kr-theme="green"] body .wrap [data-confirm-pass]{
     }
     await sleep(100);
    }
-   button.textContent='比較画面がまだ作成されていません';
+   button.textContent='比較画面の生成に失敗しました';
    console.error('[KRESTIVA] krFourModelSection was not mounted');
   }catch(error){
    button.textContent='移動エラー：'+String(error?.message||error);
