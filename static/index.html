@@ -9576,8 +9576,8 @@ a{color:#e8ca86}
  }
  function init(){
   const hero=document.querySelector('#homeDashboard .krestia-hero');
-  if(!hero||$('krestivaBeginnerGuide'))return;
-  hero.insertAdjacentHTML('afterend',"\n<section id=\"krestivaBeginnerGuide\" aria-label=\"初心者向け操作ガイド\">\n <div class=\"kg-head\"><h3>🔰 はじめての操作ガイド</h3><button type=\"button\" class=\"kg-toggle\" id=\"kgHide\">閉じる</button></div>\n <p>上から順番に進めれば、レース選択から購入前確認まで迷わず進められます。完了は自分でチェックできます。</p>\n <div class=\"kg-progress\"><span id=\"kgProgressBar\"></span></div>\n <div id=\"kgSteps\"></div>\n <div class=\"kg-head\" style=\"margin-top:8px\"><span id=\"kgProgressText\" style=\"font-size:11px;color:#cbd7e6\">0 / 6 完了</span><button type=\"button\" class=\"kg-toggle\" id=\"kgReset\">進捗リセット</button></div>\n</section>");
+  if(!hero)return;
+  if(!$('krestivaBeginnerGuide'))hero.insertAdjacentHTML('afterend',"\n<section id=\"krestivaBeginnerGuide\" aria-label=\"初心者向け操作ガイド\">\n <div class=\"kg-head\"><h3>🔰 はじめての操作ガイド</h3><button type=\"button\" class=\"kg-toggle\" id=\"kgHide\">閉じる</button></div>\n <p>上から順番に進めれば、レース選択から購入前確認まで迷わず進められます。完了は自分でチェックできます。</p>\n <div class=\"kg-progress\"><span id=\"kgProgressBar\"></span></div>\n <div id=\"kgSteps\"></div>\n <div class=\"kg-head\" style=\"margin-top:8px\"><span id=\"kgProgressText\" style=\"font-size:11px;color:#cbd7e6\">0 / 6 完了</span><button type=\"button\" class=\"kg-toggle\" id=\"kgReset\">進捗リセット</button></div>\n</section>");
   bind();render();
  }
  function boot(){
