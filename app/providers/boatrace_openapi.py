@@ -3118,9 +3118,16 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     WHERE 1=1""" + where + " ORDER BY p.race_date DESC LIMIT ?"
                 comparison_params = tuple(params + [max(1, min(int(limit), 2500))])
                 try:
-                    comparison_plan = db.execute("EXPLAIN QUERY PLAN " + comparison_sql, comparison_params).fetchall()
-                    logger.warning("MODEL_COMPARISON_QUERY_PLAN plan=%s", json.dumps(comparison_plan, ensure_ascii=False))
+                    db.execute("SAVEPOINT model_comparison_plan_probe")
+                    comparison_plan = db.execute("EXPLAIN (FORMAT JSON) " + comparison_sql, comparison_params).fetchall()
+                    logger.warning("MODEL_COMPARISON_QUERY_PLAN plan=%s", json.dumps(comparison_plan, ensure_ascii=False, default=str))
+                    db.execute("RELEASE SAVEPOINT model_comparison_plan_probe")
                 except Exception:
+                    try:
+                        db.execute("ROLLBACK TO SAVEPOINT model_comparison_plan_probe")
+                        db.execute("RELEASE SAVEPOINT model_comparison_plan_probe")
+                    except Exception:
+                        logger.exception("MODEL_COMPARISON_QUERY_PLAN_SAVEPOINT_RECOVERY_FAILED")
                     logger.exception("MODEL_COMPARISON_QUERY_PLAN_FAILED")
                 rows = db.execute(comparison_sql, comparison_params).fetchall()
                 _perf_mark("evaluated_rows_sql")
