@@ -12360,6 +12360,17 @@ body.kr-mode-detail #krDetailBoatAnalysis{display:block}
    const resultResponse=await fetch('/api/history/audit?limit=288&race_date='+encodeURIComponent(date.replaceAll('-',''))+'&ts='+Date.now(),{cache:'no-store'});
    const resultData=await resultResponse.json();
    if(!resultResponse.ok)throw new Error(resultData.detail||'照合結果APIに失敗しました（HTTP '+resultResponse.status+'）');
+   // Render the saved audit rows immediately after the API response is confirmed.
+   // app-core.js defines this renderer before this inline audit handler is registered.
+   if(typeof renderDailyAuditDashboard!=='function'){
+    throw new Error('照合結果の表示機能を読み込めません（app-core.js）。');
+   }
+   renderDailyAuditDashboard(resultData,date);
+   const auditDashboard=$('dailyAuditDashboard');
+   if(auditDashboard){
+    auditDashboard.style.display='block';
+    auditDashboard.scrollIntoView({behavior:'smooth',block:'start'});
+   }
    const evaluated=Number(resultData.evaluated_races||0),saved=Number(resultData.predictions_saved||0);
    if(status)status.textContent='照合完了：'+date+'｜保存予想 '+saved+'件｜照合済み '+evaluated+'件｜公式結果取得 '+Number(lastStatus?.official_fetched||lastStatus?.official?.fetched||0)+'件。詳細データを取得しました。';
    if(label)label.textContent='照合結果の取得完了';
