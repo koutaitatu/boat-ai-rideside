@@ -2388,74 +2388,98 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 where = "WHERE p.race_date=?"
                 params.append(str(race_date))
             with self._db_connect() as db:
-                rows = db.execute(f"""SELECT p.race_date,p.venue_code,p.race_no,
-                    p.feature_evidence_json,p.combined_odds,
-                    sp.scenario_key,sp.scenario_label,sp.head_boat,sp.combined_odds,
+                # Keep the evaluation rows narrow. The saved feature JSON can be
+                # large and is identical for every scenario in the same race.
+                rows = db.execute(f"""SELECT sp.race_date,sp.venue_code,sp.race_no,
+                    sp.scenario_key,sp.scenario_label,sp.combined_odds,
                     e.ticket_hit,e.payout_per_100
-                    FROM race_predictions p
-                    JOIN race_scenario_predictions sp
-                      ON sp.race_date=p.race_date AND sp.venue_code=p.venue_code
-                     AND sp.race_no=p.race_no
+                    FROM race_scenario_predictions sp
                     JOIN race_scenario_evaluations e
                       ON e.race_date=sp.race_date AND e.venue_code=sp.venue_code
                      AND e.race_no=sp.race_no AND e.scenario_key=sp.scenario_key
-                    {where}
-                    ORDER BY p.race_date,p.venue_code,p.race_no,sp.scenario_key""", params).fetchall()
+                    {('WHERE sp.race_date=?' if race_date else '')}
+                    ORDER BY sp.race_date,sp.venue_code,sp.race_no,sp.scenario_key""",
+                    [str(race_date)] if race_date else []).fetchall()
 
-            if not rows:
-                return result
+                if not rows:
+                    return result
+
+                feature_rows = db.execute(f"""SELECT p.race_date,p.venue_code,p.race_no,
+                    p.feature_evidence_json,p.combined_odds
+                    FROM race_predictions p
+                    WHERE EXISTS (
+                        SELECT 1 FROM race_scenario_predictions sp
+                        JOIN race_scenario_evaluations e
+                          ON e.race_date=sp.race_date AND e.venue_code=sp.venue_code
+                         AND e.race_no=sp.race_no AND e.scenario_key=sp.scenario_key
+                        WHERE sp.race_date=p.race_date
+                          AND sp.venue_code=p.venue_code AND sp.race_no=p.race_no
+                          {('AND p.race_date=?' if race_date else '')}
+                    )""", [str(race_date)] if race_date else []).fetchall()
 
             race_features = {}
+            for day, venue, race_no, evidence_raw, prediction_odds in feature_rows:
+                race_id = (str(day), str(venue), int(race_no))
+                try:
+                    evidence = json.loads(evidence_raw or "{}") if isinstance(evidence_raw, str) else (evidence_raw or {})
+                except (TypeError, ValueError, json.JSONDecodeError):
+                    evidence = {}
+                lanes = {}
+                if isinstance(evidence, dict):
+                    for lane in range(1, 7):
+                        entry = evidence.get(str(lane))
+                        features = entry.get("features") if isinstance(entry, dict) else None
+                        if isinstance(features, dict):
+                            lanes[lane] = features
+                exhibition = {
+                    lane: as_number(features.get("exhibition_time"))
+                    for lane, features in lanes.items()
+                }
+                exhibition_order = sorted(
+                    ((value, lane) for lane, value in exhibition.items() if value is not None),
+                    key=lambda item: (item[0], item[1])
+                )
+                exhibition_rank = {lane: index + 1 for index, (_, lane) in enumerate(exhibition_order)}
+                start_values = {
+                    lane: as_number(features.get("start_timing"))
+                    for lane, features in lanes.items()
+                }
+                valid_start_order = sorted(
+                    ((value, lane) for lane, value in start_values.items()
+                     if value is not None and value >= 0),
+                    key=lambda item: (item[0], item[1])
+                )
+                start_rank = {lane: index + 1 for index, (_, lane) in enumerate(valid_start_order)}
+                race_features[race_id] = {
+                    "lanes": lanes, "exhibition_rank": exhibition_rank,
+                    "start_rank": start_rank, "start_values": start_values,
+                    "odds": as_number(prediction_odds),
+                    "odds_snapshot": evidence.get("odds_snapshot") if isinstance(evidence, dict) else None,
+                }
+
             evaluated = []
             scenario_keys = set()
             for row in rows:
-                (day, venue, race_no, evidence_raw, prediction_odds,
-                 scenario_key, scenario_label, head_boat, scenario_odds,
-                 ticket_hit, payout_per_100) = row
+                (day, venue, race_no, scenario_key, scenario_label,
+                 scenario_odds, ticket_hit, payout_per_100) = row
                 race_id = (str(day), str(venue), int(race_no))
-                if race_id not in race_features:
-                    try:
-                        evidence = json.loads(evidence_raw or "{}") if isinstance(evidence_raw, str) else (evidence_raw or {})
-                    except (TypeError, ValueError, json.JSONDecodeError):
-                        evidence = {}
-                    lanes = {}
-                    if isinstance(evidence, dict):
-                        for lane in range(1, 7):
-                            entry = evidence.get(str(lane))
-                            features = entry.get("features") if isinstance(entry, dict) else None
-                            if isinstance(features, dict):
-                                lanes[lane] = features
-                    exhibition = {
-                        lane: as_number(features.get("exhibition_time"))
-                        for lane, features in lanes.items()
+                features = race_features.get(race_id)
+                if features is None:
+                    features = {
+                        "lanes": {}, "exhibition_rank": {}, "start_rank": {},
+                        "start_values": {}, "odds": None, "odds_snapshot": None,
                     }
-                    exhibition_order = sorted(
-                        ((value, lane) for lane, value in exhibition.items() if value is not None),
-                        key=lambda item: (item[0], item[1])
-                    )
-                    exhibition_rank = {lane: index + 1 for index, (_, lane) in enumerate(exhibition_order)}
-                    start_values = {
-                        lane: as_number(features.get("start_timing"))
-                        for lane, features in lanes.items()
-                    }
-                    valid_start_order = sorted(
-                        ((value, lane) for lane, value in start_values.items()
-                         if value is not None and value >= 0),
-                        key=lambda item: (item[0], item[1])
-                    )
-                    start_rank = {lane: index + 1 for index, (_, lane) in enumerate(valid_start_order)}
-                    odds_snapshot = evidence.get("odds_snapshot") if isinstance(evidence, dict) else None
+                    race_features[race_id] = features
+                # Preserve the previous precedence: first scenario by key,
+                # then prediction odds, then the saved odds snapshot.
+                if "scenario_odds_resolved" not in features:
                     saved_odds = as_number(scenario_odds)
                     if saved_odds is None:
-                        saved_odds = as_number(prediction_odds)
-                    if saved_odds is None and isinstance(odds_snapshot, dict):
-                        saved_odds = as_number(odds_snapshot.get("combined_odds"))
-                    race_features[race_id] = {
-                        "lanes": lanes, "exhibition_rank": exhibition_rank,
-                        "start_rank": start_rank, "start_values": start_values,
-                        "odds": saved_odds,
-                    }
-                features = race_features[race_id]
+                        saved_odds = features["odds"]
+                    if saved_odds is None and isinstance(features["odds_snapshot"], dict):
+                        saved_odds = as_number(features["odds_snapshot"].get("combined_odds"))
+                    features["odds"] = saved_odds
+                    features["scenario_odds_resolved"] = True
                 lane1 = features["lanes"].get(1, {})
                 win_rate = as_number(lane1.get("racer_win_rate"))
                 course = as_number(lane1.get("course_number"))
