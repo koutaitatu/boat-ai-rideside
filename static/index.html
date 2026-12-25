@@ -9580,9 +9580,17 @@ a{color:#e8ca86}
   hero.insertAdjacentHTML('afterend',"\n<section id=\"krestivaBeginnerGuide\" aria-label=\"初心者向け操作ガイド\">\n <div class=\"kg-head\"><h3>🔰 はじめての操作ガイド</h3><button type=\"button\" class=\"kg-toggle\" id=\"kgHide\">閉じる</button></div>\n <p>上から順番に進めれば、レース選択から購入前確認まで迷わず進められます。完了は自分でチェックできます。</p>\n <div class=\"kg-progress\"><span id=\"kgProgressBar\"></span></div>\n <div id=\"kgSteps\"></div>\n <div class=\"kg-head\" style=\"margin-top:8px\"><span id=\"kgProgressText\" style=\"font-size:11px;color:#cbd7e6\">0 / 6 完了</span><button type=\"button\" class=\"kg-toggle\" id=\"kgReset\">進捗リセット</button></div>\n</section>");
   bind();render();
  }
- if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();
- document.addEventListener('click',e=>{if(e.target.closest('[data-tab="home"]'))setTimeout(()=>{const g=$('krestivaBeginnerGuide');if(g)g.hidden=false;},0);});
- window.krestivaBeginnerGuideInit=init;
+ function boot(){
+  init();
+  if(!document.getElementById('krestivaBeginnerGuide')){
+   const observer=new MutationObserver(()=>{if(document.getElementById('krestivaBeginnerGuide')){observer.disconnect();}});
+   observer.observe(document.body,{childList:true,subtree:true});
+   let tries=0;const timer=setInterval(()=>{init();tries++;if(document.getElementById('krestivaBeginnerGuide')||tries>=40){clearInterval(timer);observer.disconnect();}},500);
+  }
+ }
+ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',boot,{once:true});else boot();
+ document.addEventListener('click',e=>{if(e.target.closest('[data-tab="home"]'))setTimeout(()=>{init();const g=$('krestivaBeginnerGuide');if(g)g.hidden=false;},150);});
+ window.krestivaBeginnerGuideInit=boot;
 })();
 </script>
 
