@@ -9675,8 +9675,8 @@ async function runFundAllocationPeriodComparison(){
    :'実購入：モデル名を指定して登録された実購入記録だけを集計。仮想検証・テスト記録とは混ぜません。';
  }
  function getRange(period,date){
+  if(period==='all')return {};
   const end=date.replaceAll('-','');
-  if(period==='all')return {date_to:end};
   const d=new Date(date+'T12:00:00');
   const days=period==='day'?0:period==='7d'?6:29;
   d.setDate(d.getDate()-days);
@@ -9697,9 +9697,16 @@ async function runFundAllocationPeriodComparison(){
     const syncResponse=await fetch('/api/verification/model-funds/sync?'+syncQuery.toString(),{method:'POST',cache:'no-store'});
     const syncData=await syncResponse.json();if(!syncResponse.ok)throw new Error(syncData.detail||'仮想精算に失敗しました');
    }
-   const query=new URLSearchParams({period,recordType:recordMode==='virtual'?'test':'real',race_date:date});
+   const query=new URLSearchParams({period,recordType:recordMode==='virtual'?'test':'real'});
+   if(period!=='all')query.set('race_date',date);
    const response=await fetch('/api/verification/model-funds?'+query.toString(),{cache:'no-store'});
-   const data=await response.json();if(!response.ok)throw new Error(data.detail||'回収率を取得できませんでした');
+   const raw=await response.text();
+   let data={};try{data=raw?JSON.parse(raw):{};}catch(_){throw new Error('API応答を読み取れません。ページを再読み込みしてください。');}
+   if(!response.ok){
+    const detail=data.detail;
+    const message=Array.isArray(detail)?detail.map(x=>(x.loc||[]).join('.')+': '+(x.msg||'入力形式エラー')).join(' / '):(detail||'回収率を取得できませんでした');
+    throw new Error(message);
+   }
    const rows=Array.isArray(data.models)?data.models:[];
    const sorted=[...rows].sort((a,b)=>{const ar=a.roi==null?-Infinity:Number(a.roi),br=b.roi==null?-Infinity:Number(b.roi);return br-ar;});
    const rank=new Map(sorted.filter(x=>x.roi!=null).map((x,i)=>[x.model_key,i+1]));
