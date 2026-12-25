@@ -8472,11 +8472,15 @@ def _ensure_model_fund_records_table(db):
 
 @app.get("/api/verification/model-funds")
 def model_fund_performance(
-    period: str = Query(default="all", pattern="^(day|7d|30d|all)$"),
+    period: str = Query(default="all"),
     record_type: str = Query(default="test", alias="recordType"),
-    race_date: str | None = Query(default=None, pattern=r"^\d{4}-?\d{2}-?\d{2}$"),
+    race_date: str | None = Query(default=None),
 ):
     """Return model-isolated ROI; real and simulated records are never mixed by default."""
+    period = str(period or "all").strip().lower()
+    period = {"累計": "all", "直近30日": "30d", "直近7日": "7d", "選択日": "day", "cumulative": "all"}.get(period, period)
+    if period not in {"day", "7d", "30d", "all"}:
+        raise HTTPException(status_code=422, detail="集計期間は累計・直近30日・直近7日・選択日から指定してください。")
     if not getattr(provider, "_db_available", False):
         raise HTTPException(status_code=503, detail="データベースを利用できません。")
     record_type = str(record_type or "test").strip().lower()
@@ -8486,7 +8490,12 @@ def model_fund_performance(
         record_type = "real"
     if record_type not in {"real", "test", "all"}:
         raise HTTPException(status_code=422, detail="記録種別は仮想購入または実購入を指定してください。")
-    end_date = (race_date or datetime.now(_AUTO_TZ).strftime("%Y%m%d")).replace("-", "")
+    if race_date:
+        end_date = re.sub(r"\D", "", str(race_date))
+        if not re.fullmatch(r"\d{8}", end_date):
+            raise HTTPException(status_code=422, detail="集計日はYYYY-MM-DD形式で指定してください。")
+    else:
+        end_date = datetime.now(_AUTO_TZ).strftime("%Y%m%d")
     try:
         datetime.strptime(end_date, "%Y%m%d")
     except ValueError as exc:
@@ -8710,11 +8719,24 @@ async def create_model_fund_record(request: Request):
 
 @app.post("/api/verification/model-funds/sync")
 def sync_model_fund_simulations(
-    date_from: str | None = Query(default=None, pattern=r"^\d{8}$"),
-    date_to: str | None = Query(default=None, pattern=r"^\d{8}$"),
+    date_from: str | None = Query(default=None),
+    date_to: str | None = Query(default=None),
     unit_stake: int = Query(default=100, ge=1, le=10000),
 ):
     """Idempotently settle virtual 100-yen-per-ticket model records from saved forecasts and official results."""
+    for field_name, field_value in (("開始日", date_from), ("終了日", date_to)):
+        if field_value:
+            compact = re.sub(r"\D", "", str(field_value))
+            if not re.fullmatch(r"\d{8}", compact):
+                raise HTTPException(status_code=422, detail=f"{field_name}はYYYYMMDD形式で指定してください。")
+            try:
+                datetime.strptime(compact, "%Y%m%d")
+            except ValueError as exc:
+                raise HTTPException(status_code=422, detail=f"{field_name}は実在する日付を指定してください。") from exc
+            if field_name == "開始日":
+                date_from = compact
+            else:
+                date_to = compact
     if not getattr(provider, "_db_available", False):
         raise HTTPException(status_code=503, detail="データベースを利用できません。")
     if date_from and date_to and date_from > date_to:
