@@ -3249,7 +3249,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                         "JOIN model_race_predictions p1 ON p1.race_date=p0.race_date AND p1.venue_code=p0.venue_code AND p1.race_no=p0.race_no AND p1.model_key='legacy_ai' "
                         "JOIN model_race_predictions p2 ON p2.race_date=p0.race_date AND p2.venue_code=p0.venue_code AND p2.race_no=p0.race_no AND p2.model_key='rideside' "
                         "JOIN model_race_predictions p3 ON p3.race_date=p0.race_date AND p3.venue_code=p0.venue_code AND p3.race_no=p0.race_no AND p3.model_key='krestiva_character' "
-                        "WHERE p0.model_key='new_ai_v2'",
+                        "WHERE p0.model_key='new_ai_v2'" + saved_where.replace("race_date", "p0.race_date"),
                         tuple(params)
                     ).fetchone()
                     coverage["first_prediction_date"] = coverage_row[0] if coverage_row else None
