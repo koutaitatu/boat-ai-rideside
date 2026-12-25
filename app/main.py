@@ -8,6 +8,7 @@ from fastapi.staticfiles import StaticFiles
 from pathlib import Path
 from pydantic import ValidationError
 import json
+import io
 import math
 import logging
 import traceback
@@ -11171,72 +11172,80 @@ async def venue_meeting_results(venue: str, date: str, racers: str):
             raise HTTPException(status_code=422, detail="選手登録番号を1〜6人指定してください。")
         return provider.get_meeting_results(venue_no, normalized_date, racer_numbers, days=7)
     except ProviderNotConfigured as exc:
-        raise HTTPException(status_code=502, detail=str(exc)) from exc
+        raise HTTPException(status_code=502, detail=str(exc)) _OFFICIAL_ROSTER_CACHE = {"saved_at": 0.0, "rows": []}
+_OFFICIAL_ROSTER_LOCK = asyncio.Lock()
+
+
+async def _load_official_racer_roster():
+    """Load the latest official half-year racer roster from BOAT RACE's LZH download."""
+    now = time.time()
+    if _OFFICIAL_ROSTER_CACHE["rows"] and now - _OFFICIAL_ROSTER_CACHE["saved_at"] < 21600:
+        return _OFFICIAL_ROSTER_CACHE["rows"]
+    async with _OFFICIAL_ROSTER_LOCK:
+        now = time.time()
+        if _OFFICIAL_ROSTER_CACHE["rows"] and now - _OFFICIAL_ROSTER_CACHE["saved_at"] < 21600:
+            return _OFFICIAL_ROSTER_CACHE["rows"]
+        from lhafile import LhaFile
+        url = "https://www.boatrace.jp/static_extra/pc_static/download/data/kibetsu/fan2610.lzh"
+        headers = {
+            "User-Agent": "Mozilla/5.0 (compatible; KRESTIVA-AI/1.0)",
+            "Accept": "application/octet-stream,*/*",
+            "Referer": "https://www.boatrace.jp/owpc/pc/extra/data/download.html",
+        }
+        async with httpx.AsyncClient(timeout=30.0, follow_redirects=True, headers=headers) as client:
+            response = await client.get(url)
+            response.raise_for_status()
+        archive = LhaFile(io.BytesIO(response.content))
+        records = []
+        for filename in archive.namelist() or []:
+            payload = archive.read(filename)
+            # The official fixed-width file is normally line-delimited; retain
+            # a fixed-record fallback for archives without line terminators.
+            lines = [line for line in payload.splitlines() if len(line) >= 41]
+            if not lines and len(payload) >= 331:
+                lines = [payload[i:i + 331] for i in range(0, len(payload), 331)
+                         if len(payload[i:i + 331]) >= 41]
+            for line in lines:
+                try:
+                    number = line[0:4].decode("cp932").strip()
+                    name = line[4:20].decode("cp932").strip()
+                    kana = line[20:35].decode("cp932").strip()
+                    grade = line[39:41].decode("cp932").strip()
+                except UnicodeDecodeError:
+                    continue
+                if re.fullmatch(r"\d{4}", number) and name:
+                    records.append({"number": number, "name": name, "kana": kana, "grade": grade})
+        unique = {item["number"]: item for item in records}
+        if not unique:
+            raise RuntimeError("official racer roster contained no valid fixed-width records")
+        rows = list(unique.values())
+        _OFFICIAL_ROSTER_CACHE["rows"] = rows
+        _OFFICIAL_ROSTER_CACHE["saved_at"] = time.time()
+        logger.info("OFFICIAL_RACER_ROSTER_LOADED count=%s source=%s", len(rows), url)
+        return rows
+
 
 @app.get("/api/racers/search")
 async def search_official_racers(q: str = Query(..., min_length=1, max_length=40), limit: int = Query(default=30, ge=1, le=50)):
-    """Search the complete official BOAT RACE racer directory."""
-    query = " ".join(str(q or "").split()).strip()
+    """Search all racers from the official BOAT RACE half-year roster, without live search-page requests."""
+    query = unicodedata.normalize("NFKC", " ".join(str(q or "").split())).strip()
     if not query:
-        raise HTTPException(status_code=422, detail="選手名の一部または登録番号を入力してください。")
-    # The official directory supports partial Japanese names across the full roster.
-    if not (query.isascii() and query.isdigit()):
-        try:
-            url = "https://www.boatrace.jp/owpc/pc/data/racersearch/result"
-            headers = {
-                "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36",
-                "Accept": "text/html,application/xhtml+xml",
-                "Referer": "https://www.boatrace.jp/owpc/pc/data/racersearch/index",
-            }
-            async with httpx.AsyncClient(timeout=12.0, follow_redirects=True, headers=headers) as client:
-                response = await client.get(url, params={"name": query, "prevpgid": "TDAT320"})
-                response.raise_for_status()
-            parser = _RacerProfileHTMLParser()
-            parser.feed(response.text)
-            results = []
-            for row in parser.rows:
-                cells = [" ".join(str(cell or "").split()) for cell in row]
-                number = next((re.search(r"(?<!\\d)(\\d{4})(?!\\d)", cell).group(1)
-                               for cell in cells if re.search(r"(?<!\\d)(\\d{4})(?!\\d)", cell)), None)
-                if not number:
-                    continue
-                name = next((cell for cell in cells if re.search(r"[一-龥ぁ-んァ-ン]", cell)
-                             and not re.search(r"級別|検索結果|ボートレーサー", cell)), "")
-                if not name:
-                    continue
-                grade_match = re.search(r"(A1|A2|B1|B2)", " ".join(cells))
-                results.append({"number": number, "name": re.sub(r"\\s+", " ", name).strip(),
-                                 "grade": grade_match.group(1) if grade_match else ""})
-            unique = {item["number"]: item for item in results}
-            if unique:
-                return {"available": True, "query": query, "count": min(len(unique), limit),
-                        "results": list(unique.values())[:limit], "source": "boatrace_official_racer_directory"}
-            # An official zero-result response is authoritative; do not mix in stale K-file matches.
-            if "検索結果" in parser.text() and re.search(r"検索結果\\s*[：:]?\\s*0人", parser.text()):
-                return {"available": True, "query": query, "count": 0, "results": [],
-                        "source": "boatrace_official_racer_directory"}
-        except Exception as exc:
-            logger.warning("OFFICIAL_RACER_DIRECTORY_FAILED query=%s error=%s detail=%s", query, type(exc).__name__, str(exc)[:300])
-            raise HTTPException(status_code=502, detail="公式選手名鑑に接続できませんでした。時間をおいて再検索してください。") from exc
+        raise HTTPException(status_code=422, detail="選手名または登録番号を入力してください。")
     try:
-        with provider._db_connect() as db:
-            rows = db.execute("""
-                SELECT CAST(racer_number AS TEXT) AS number, MAX(TRIM(racer_name)) AS name
-                FROM official_k_results
-                WHERE racer_number IS NOT NULL AND TRIM(COALESCE(racer_name, '')) <> ''
-                  AND (racer_name LIKE ? OR CAST(racer_number AS TEXT) LIKE ?)
-                GROUP BY racer_number
-                ORDER BY MAX(TRIM(racer_name)), CAST(racer_number AS TEXT)
-                LIMIT ?
-            """, ("%" + query + "%", "%" + query + "%", limit)).fetchall()
-        return {"available": True, "query": query, "count": len(rows),
-                "results": [{"number": str(row[0]), "name": str(row[1]), "grade": ""} for row in rows],
-                "source": "official_k_results_archive",
-                "note": "公式選手検索が利用できない場合の取り込み済み公式Kデータです。"}
+        roster = await _load_official_racer_roster()
+        needle = query.casefold()
+        matches = [row for row in roster if needle in row["name"].casefold()
+                   or needle in row["kana"].casefold()
+                   or needle in row["number"]]
+        results = [{"number": row["number"], "name": row["name"], "grade": row["grade"]}
+                   for row in matches[:limit]]
+        return {"available": True, "query": query, "count": len(matches),
+                "results": results, "source": "boatrace_official_half_year_roster"}
     except Exception as exc:
-        logger.exception("OFFICIAL_RACER_SEARCH_FAILED backend=%s error=%s",
-                         getattr(provider, "_db_backend", "unknown"), type(exc).__name__)
-        raise HTTPException(status_code=503, detail="選手検索を実行できませんでした。") from exc
+        logger.warning("OFFICIAL_RACER_ROSTER_FAILED query=%s error=%s detail=%s",
+                       query, type(exc).__name__, str(exc)[:300])
+        raise HTTPException(status_code=502, detail="公式選手データを取得できませんでした。時間をおいて再検索してください。") from exc
+ from exc
 
 @app.get("/api/racer/{racer_number}/profile")
 async def racer_official_profile(racer_number: int):
