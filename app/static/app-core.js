@@ -1150,6 +1150,13 @@ async function openDashboardRacerProfile(boat,venueName,venue,date){
   const profileData=await profileResponse.json();const statsData=await statsResponse.json();
   const root=document.createElement('div');
   const intro=document.createElement('p');intro.textContent='登録番号 '+reg+' ／ '+venueName+'での出走を含む成績';root.append(intro);
+  const favoriteButton=document.createElement('button');favoriteButton.type='button';favoriteButton.style.cssText='width:100%;min-height:44px;margin:8px 0 12px;font-weight:850';
+  const favoriteKey='krestiva_favorite_racers_v1';
+  const favoriteRead=()=>{try{return JSON.parse(localStorage.getItem(favoriteKey)||'[]')}catch(_){return[]}};
+  const refreshFavoriteButton=()=>{favoriteButton.textContent=favoriteRead().some(x=>String(x.number)===String(reg))?'★ お気に入り登録済み（解除）':'☆ お気に入りに追加';};
+  refreshFavoriteButton();favoriteButton.addEventListener('click',()=>{let list=favoriteRead().filter(x=>x&&x.number);if(list.some(x=>String(x.number)===String(reg)))list=list.filter(x=>String(x.number)!==String(reg));else list.push({number:String(reg),name:String(boat.racer||boat.name||'選手'),grade:String(boat.racer_grade||'')});try{localStorage.setItem(favoriteKey,JSON.stringify(list));}catch(_){}refreshFavoriteButton();window.krestivaShowFavoriteRacers?.();});
+  root.append(favoriteButton);
+
   if(profileResponse.ok){
    const profileGrid=document.createElement('div');profileGrid.className='dashboard-racer-profile-grid';
    const season=profileData.season||{};
