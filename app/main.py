@@ -11189,7 +11189,7 @@ async def search_official_racers(q: str = Query(..., min_length=1, max_length=40
                   AND TRIM(COALESCE(racer_name, '')) <> ''
                   AND (racer_name LIKE ? OR CAST(racer_number AS TEXT) LIKE ?)
                 GROUP BY racer_number
-                ORDER BY name COLLATE NOCASE, number
+                ORDER BY MAX(TRIM(racer_name)), CAST(racer_number AS TEXT)
                 LIMIT ?
             """, ("%" + query.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%",
                   "%" + query + "%", limit)).fetchall()
