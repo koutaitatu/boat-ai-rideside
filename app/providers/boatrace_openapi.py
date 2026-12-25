@@ -3183,6 +3183,9 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 by_model["new_ai_v2"]["excluded_unverified"] = 0
                 by_model["new_ai_v2"]["exclusion_reason"] = "独立スコア版の予想のみを集計します。"
                 races = {}
+                # Official result JSON is shared by every model row for the same race.
+                # Parse and normalize its finish order once, without changing validation rules.
+                result_order_cache = {}
                 for row in rows:
                     date, venue, rno, key, heads_raw, ranking_raw, tickets_raw, result_raw = row
                     if key not in by_model:
@@ -3199,15 +3202,21 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     try:
                         heads = json.loads(heads_raw or "[]")
                         tickets = json.loads(tickets_raw or "[]")
-                        result = json.loads(result_raw or "{}")
-                        order = result.get("finish_order") or result.get("actual_order") or result.get("order") or []
-                        if not order and isinstance(result.get("racers"), dict):
-                            order = sorted([(int(v.get("place_number") or 99), int(k)) for k, v in result["racers"].items()], key=lambda x: x[0])
-                            order = [x[1] for x in order]
-                        if order and isinstance(order[0], list):
-                            order = [x[0] for x in order]
-                        order = [int(x) for x in order if str(x).isdigit()]
-                        if len(order) != 6 or set(order) != set(range(1, 7)):
+                        race_key = (date, venue, rno)
+                        if race_key not in result_order_cache:
+                            result = json.loads(result_raw or "{}")
+                            order = result.get("finish_order") or result.get("actual_order") or result.get("order") or []
+                            if not order and isinstance(result.get("racers"), dict):
+                                order = sorted([(int(v.get("place_number") or 99), int(k)) for k, v in result["racers"].items()], key=lambda x: x[0])
+                                order = [x[1] for x in order]
+                            if order and isinstance(order[0], list):
+                                order = [x[0] for x in order]
+                            order = [int(x) for x in order if str(x).isdigit()]
+                            result_order_cache[race_key] = (
+                                tuple(order) if len(order) == 6 and set(order) == set(range(1, 7)) else None
+                            )
+                        order = result_order_cache[race_key]
+                        if order is None:
                             continue
                         head_hit = int(bool(heads) and int(order[0]) == int(heads[0]))
                         candidate_hit = int(int(order[0]) in [int(x) for x in heads])
