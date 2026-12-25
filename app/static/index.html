@@ -13236,5 +13236,42 @@ html body .wrap [data-panel="funds"] .allocation-subhead{
 })();
 </script>
 
+<style id="krestivaPurpleFinalTapFocusFix">
+html[data-kr-theme="purple"] body .wrap .main-tabs .main-tab,
+html[data-kr-theme="purple"] body .wrap .krx-bottom button{
+ -webkit-tap-highlight-color:transparent!important;
+}
+html[data-kr-theme="purple"] body .wrap .main-tabs .main-tab.active,
+html[data-kr-theme="purple"] body .wrap .main-tabs .main-tab:focus,
+html[data-kr-theme="purple"] body .wrap .main-tabs .main-tab:focus-visible{
+ background:linear-gradient(145deg,#a45bd0,#7138a5)!important;
+ border-color:#e0b5ff!important;
+ border-bottom-color:#e0b5ff!important;
+ outline:none!important;
+ box-shadow:inset 0 -3px #e0b5ff,0 0 12px #a45bd455!important;
+}
+html[data-kr-theme="purple"] body .wrap .main-tabs .main-tab.active::before,
+html[data-kr-theme="purple"] body .wrap .main-tabs .main-tab.active::after,
+html[data-kr-theme="purple"] body .wrap .main-tabs .main-tab:focus::before,
+html[data-kr-theme="purple"] body .wrap .main-tabs .main-tab:focus::after{
+ background:transparent!important;
+ background-color:transparent!important;
+ border:0!important;
+ box-shadow:none!important;
+ outline:0!important;
+}
+html[data-kr-theme="purple"] body .wrap .main-tabs .main-tab:not(.active):not(:focus){
+ background:linear-gradient(180deg,#512b70,#3d2058)!important;
+ border-color:#8052a0!important;
+ color:#f8edff!important;
+}
+html[data-kr-theme="purple"] body .wrap .krx-bottom button.active{
+ background:linear-gradient(145deg,#a45bd0,#7138a5)!important;
+ border-color:#e0b5ff!important;
+ border-bottom-color:#e0b5ff!important;
+ color:#fff!important;
+ box-shadow:inset 0 -3px #e0b5ff,0 0 12px #a45bd455!important;
+}
+</style>
 </body>
 </html>
