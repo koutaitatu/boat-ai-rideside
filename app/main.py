@@ -11228,6 +11228,67 @@ async def _load_official_racer_roster():
         return rows
 
 
+@app.post("/api/racers/import")
+async def import_racer_directory(file: UploadFile = File(...)):
+    """Import a user-downloaded official racer CSV into the persistent app database."""
+    import csv
+    import io as _io
+    filename = (file.filename or "").lower()
+    if not filename.endswith((".csv", ".txt")):
+        raise HTTPException(status_code=400, detail="CSVファイルを選択してください。公式LZHは解凍後のCSVを選択してください。")
+    raw = await file.read()
+    if len(raw) > 12 * 1024 * 1024:
+        raise HTTPException(status_code=413, detail="ファイルサイズは12MB以下にしてください。")
+    decoded = None
+    for encoding in ("utf-8-sig", "cp932", "shift_jis"):
+        try:
+            decoded = raw.decode(encoding)
+            break
+        except UnicodeDecodeError:
+            continue
+    if decoded is None:
+        raise HTTPException(status_code=400, detail="文字コードを読み取れません。CSVをUTF-8またはShift-JISで保存してください。")
+    reader = csv.DictReader(_io.StringIO(decoded))
+    if not reader.fieldnames:
+        raise HTTPException(status_code=400, detail="CSVの1行目に項目名が必要です。")
+    normalized = {unicodedata.normalize("NFKC", str(k or "")).strip().lower(): k for k in reader.fieldnames}
+    def pick(row, keys):
+        for key in keys:
+            original = normalized.get(key)
+            if original is not None and row.get(original) not in (None, ""):
+                return str(row[original]).strip()
+        return ""
+    rows = []
+    for row in reader:
+        number = re.sub(r"\D", "", pick(row, ("登録番号", "番号", "number", "toban", "racer_no")))
+        name = pick(row, ("選手名", "氏名", "name", "racer_name"))
+        kana = pick(row, ("フリガナ", "ふりがな", "kana", "name_kana"))
+        grade = pick(row, ("級別", "級", "grade", "class"))
+        if len(number) == 4 and name:
+            rows.append((number, name, kana, grade))
+    if not rows:
+        raise HTTPException(status_code=400, detail="有効な選手データがありません。登録番号・選手名の列を確認してください。")
+    try:
+        with provider._db_connect() as db:
+            db.execute("""CREATE TABLE IF NOT EXISTS official_racer_directory (
+                racer_number TEXT PRIMARY KEY, racer_name TEXT NOT NULL,
+                kana TEXT NOT NULL DEFAULT '', grade TEXT NOT NULL DEFAULT '',
+                updated_at TEXT NOT NULL)""")
+            stamp = datetime.now(ZoneInfo("Asia/Tokyo")).isoformat(timespec="seconds")
+            for number, name, kana, grade in rows:
+                db.execute("""INSERT INTO official_racer_directory
+                    (racer_number,racer_name,kana,grade,updated_at) VALUES (?,?,?,?,?)
+                    ON CONFLICT(racer_number) DO UPDATE SET racer_name=excluded.racer_name,
+                    kana=excluded.kana,grade=excluded.grade,updated_at=excluded.updated_at""",
+                    (number, name, kana, grade, stamp))
+            total = db.execute("SELECT COUNT(*) FROM official_racer_directory").fetchone()[0]
+        logger.info("OFFICIAL_RACER_DIRECTORY_IMPORTED rows=%s total=%s", len(rows), total)
+        return {"ok": True, "imported": len(rows), "total": total, "message": f"{len(rows)}名分を取り込みました。"}
+    except Exception as exc:
+        logger.exception("OFFICIAL_RACER_DIRECTORY_IMPORT_FAILED")
+        raise HTTPException(status_code=500, detail="データベースへの保存に失敗しました。") from exc
+
+
 @app.get("/api/racers/search")
 async def search_official_racers(q: str = Query(..., min_length=1, max_length=40), limit: int = Query(default=30, ge=1, le=50)):
     """Search all racers from the official BOAT RACE half-year roster, without live search-page requests."""
@@ -11235,7 +11296,15 @@ async def search_official_racers(q: str = Query(..., min_length=1, max_length=40
     if not query:
         raise HTTPException(status_code=422, detail="選手名または登録番号を入力してください。")
     try:
-        roster = await _load_official_racer_roster()
+        roster = []
+        if getattr(provider, "_db_available", False):
+            with provider._db_connect() as db:
+                exists = db.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='official_racer_directory'").fetchone()
+                if exists:
+                    saved = db.execute("SELECT racer_number,racer_name,kana,grade FROM official_racer_directory").fetchall()
+                    roster = [{"number": str(r[0]), "name": str(r[1]), "kana": str(r[2] or ""), "grade": str(r[3] or "")} for r in saved]
+        if not roster:
+            roster = await _load_official_racer_roster()
         needle = query.casefold()
         matches = [row for row in roster if needle in row["name"].casefold()
                    or needle in row["kana"].casefold()
