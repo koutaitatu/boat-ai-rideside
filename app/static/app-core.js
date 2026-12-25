@@ -1004,10 +1004,10 @@ async function loadHomeDashboard(force=false){
  function renderList(){
   const root=$('favList');if(!root)return;root.replaceChildren();
   const list=read();if(!list.length){root.textContent='まだ登録されていません。上の検索から選手を追加してください。';return;}
-  list.forEach(x=>{const row=document.createElement('div');row.style.cssText='display:flex;align-items:center;gap:6px;padding:8px 0;border-top:1px solid #ffffff24';
-   const name=document.createElement('strong');name.style.cssText='flex:1;min-width:0;font-size:13px';name.textContent=x.name+'（'+x.number+'）';
-   const view=document.createElement('button');view.type='button';view.className='primary';view.textContent='出走予定';view.dataset.favSchedule=x.number;
-   const del=document.createElement('button');del.type='button';del.className='secondary';del.textContent='解除';del.dataset.favRemove=x.number;
+  list.forEach(x=>{const row=document.createElement('div');row.style.cssText='display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:7px;padding:10px 0;border-top:1px solid #ffffff24;min-width:0';
+   const name=document.createElement('strong');name.style.cssText='display:block;min-width:0;font-size:13px;line-height:1.45;letter-spacing:0;text-align:left;white-space:normal;word-break:keep-all;overflow-wrap:anywhere;font-weight:700';name.textContent=x.name+'（'+x.number+'）';
+   const view=document.createElement('button');view.type='button';view.className='primary';view.textContent='出走予定';view.dataset.favSchedule=x.number;view.style.cssText='min-width:88px;padding:9px 10px;font-size:12px;white-space:nowrap;letter-spacing:0';
+   const del=document.createElement('button');del.type='button';del.className='secondary';del.textContent='解除';del.dataset.favRemove=x.number;del.style.cssText='min-width:62px;padding:9px 10px;font-size:12px;white-space:nowrap;letter-spacing:0';
    row.append(name,view,del);root.append(row);
   });
  }
@@ -1069,13 +1069,13 @@ async function loadHomeDashboard(force=false){
    matches.forEach(x=>{
     const item={number:String(x.number||''),name:String(x.name||''),grade:String(x.grade||'')};
     if(!/^\d{1,5}$/.test(item.number)||!item.name)return;
-    const row=document.createElement('div');row.style.cssText='display:flex;align-items:center;gap:9px;padding:9px 0;border-top:1px solid #ffffff24;min-height:66px';
+    const row=document.createElement('div');row.style.cssText='display:grid;grid-template-columns:48px minmax(0,1fr) auto;align-items:center;gap:9px;padding:10px 0;border-top:1px solid #ffffff24;min-height:66px;min-width:0';
     const photo=document.createElement('img');photo.alt=item.name+'の選手写真';photo.loading='lazy';photo.referrerPolicy='no-referrer';photo.style.cssText='width:48px;height:58px;object-fit:cover;object-position:top center;border-radius:7px;border:1px solid #7890aa;background:#263d56;flex:0 0 48px';
     photo.src='https://www.boatrace.jp/racerphoto/'+item.number.padStart(4,'0')+'.jpg';
     photo.onerror=()=>{const fallback=document.createElement('div');fallback.textContent='写真なし';fallback.style.cssText='width:48px;height:58px;display:flex;align-items:center;justify-content:center;text-align:center;font-size:10px;color:#c8d7e8;background:#263d56;border-radius:7px;flex:0 0 48px';photo.replaceWith(fallback);};
-    const label=document.createElement('span');label.style.cssText='flex:1;min-width:0;font-size:13px;line-height:1.5';label.textContent=item.name+'｜'+item.number+(item.grade?'｜'+item.grade:'');
+    const label=document.createElement('span');label.style.cssText='display:block;min-width:0;font-size:13px;line-height:1.45;letter-spacing:0;text-align:left;white-space:normal;word-break:keep-all;overflow-wrap:anywhere';label.textContent=item.name+'（'+item.number+'）'+(item.grade?'｜'+item.grade:'');
     const already=read().some(y=>String(y.number)===item.number);
-    const btn=document.createElement('button');btn.type='button';btn.className='primary';btn.textContent=already?'登録済み':'☆追加';btn.disabled=already;btn.dataset.favAdd=encodeURIComponent(JSON.stringify(item));
+    const btn=document.createElement('button');btn.type='button';btn.className='primary';btn.textContent=already?'登録済み':'☆追加';btn.disabled=already;btn.dataset.favAdd=encodeURIComponent(JSON.stringify(item));btn.style.cssText='min-width:66px;padding:9px 10px;font-size:12px;white-space:nowrap;letter-spacing:0';
     row.append(photo,label,btn);out.append(row);
    });
   }catch(e){out.textContent='検索できませんでした：'+(e.message||e);}
