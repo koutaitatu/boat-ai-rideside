@@ -1022,7 +1022,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 # Reuse warm connections instead of opening a new TLS/Postgres
                 # connection for every API request and background task.
                 self._db_pool = ConnectionPool(
-                    conninfo=url, min_size=1, max_size=6, timeout=5,
+                    conninfo=url, min_size=1, max_size=8, timeout=12,
                     kwargs={"connect_timeout": 5, "prepare_threshold": None},
                     open=True,
                 )
@@ -3306,7 +3306,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                         "JOIN model_race_predictions p2 ON p2.race_date=p0.race_date AND p2.venue_code=p0.venue_code AND p2.race_no=p0.race_no AND p2.model_key='rideside' "
                         "JOIN model_race_predictions p3 ON p3.race_date=p0.race_date AND p3.venue_code=p0.venue_code AND p3.race_no=p0.race_no AND p3.model_key='krestiva_character' "
                         "WHERE p0.model_key='new_ai_v2'" + saved_where.replace("race_date", "p0.race_date") +
-                        " ORDER BY p0.race_date DESC,p0.venue_code,p0.race_no LIMIT 125) k "
+                        " ORDER BY p0.race_date DESC,p0.venue_code,p0.race_no LIMIT 25) k "
                         "JOIN model_race_predictions p ON p.race_date=k.race_date "
                         "AND p.venue_code=k.venue_code AND p.race_no=k.race_no "
                         "LEFT JOIN race_results r ON r.race_date=k.race_date "
@@ -3392,7 +3392,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 logger.warning("MODEL_COMPARISON_PROFILE date=%s range=%s..%s limit=%s parts_ms=%s rows=%s diagnostics=%s", race_date, date_from, date_to, limit, json.dumps(perf_parts, ensure_ascii=False), len(rows), len(diagnostic_rows) if "diagnostic_rows" in locals() else 0)
                 coverage["uncompared_details"] = uncompared_details
                 coverage["diagnostic_count"] = len(uncompared_details)
-                coverage["diagnostics_limit"] = 500
+                coverage["diagnostics_limit"] = 100
                 coverage["diagnostics_truncated"] = (
                     coverage["uncompared_races"] > len(uncompared_details)
                 )
