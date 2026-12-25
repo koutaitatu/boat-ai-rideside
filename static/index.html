@@ -2804,7 +2804,7 @@ html body #racerProfileModal .racer-profile-source {
   <button type="button" data-roi-type="virtual" aria-pressed="true" style="flex:1;min-height:42px;background:#087caa;color:#fff;border:1px solid #5dc8ef;border-radius:9px;font-weight:800">仮想検証</button>
   <button type="button" data-roi-type="real" aria-pressed="false" style="flex:1;min-height:42px;background:#19344d;color:#d8e7f5;border:1px solid #557b9c;border-radius:9px;font-weight:800">実購入</button>
  </div>
- <div id="fourModelRoiStatus" role="status" aria-live="polite" style="margin:8px 0;color:#c6d8e8;font-size:12px;line-height:1.5">初期表示：仮想検証｜実購入とは別集計です。</div>
+ <div id="fourModelRoiStatus" role="status" aria-live="polite" style="margin:8px 0;color:#c6d8e8;font-size:12px;line-height:1.5">初期表示：仮想検証（自動選択）｜実購入とは別集計です。</div>
  <div id="fourModelRoiCards" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px"></div>
  <div id="fourModelRoiTotals" style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:9px"></div>
  <p id="fourModelRoiNote" style="margin:9px 0 0;color:#b9cde0;font-size:11px;line-height:1.6">仮想検証は1点100円で計算します。実購入の回収率とは別集計です。</p>
@@ -9734,10 +9734,17 @@ async function runFundAllocationPeriodComparison(){
   $('fourModelRoiPeriod').addEventListener('change',load);
   $('fourModelRoiDate').addEventListener('change',load);
   const analysisTab=document.querySelector('[data-tab="analysis"]');
-  if(analysisTab)analysisTab.addEventListener('click',()=>{if(!$('fourModelRoiPanel').dataset.loaded){$('fourModelRoiPanel').dataset.loaded='1';load();}});
+  if(analysisTab)analysisTab.addEventListener('click',()=>{setMode('virtual');load();});
+  document.addEventListener('click',event=>{
+   if(event.target && event.target.closest && event.target.closest('[data-tab="analysis"]')){
+    setMode('virtual');
+    load();
+   }
+  },true);
  }
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();
  window.loadFourModelRoi=load;
+ window.resetFourModelRoiToVirtual=function(){setMode('virtual');load();};
 })();
 </script>
 
