@@ -3031,6 +3031,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             logger.exception("MODEL_RACE_PREDICTION_SAVE_FAILED model=%s", model_key)
             return False
 
+    @_cache_verification_aggregate
     def get_model_race_comparison(self, race_date=None, limit=500, date_from=None, date_to=None):
         """Compare model forecasts overall and on an identical race sample."""
         empty = {"available": False, "models": {}, "same_race_count": 0, "evaluated_count": 0, "same_race_comparison": {"sample_count": 0, "models": {}}}
