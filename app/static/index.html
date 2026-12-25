@@ -11516,6 +11516,38 @@ body .wrap .head-evidence .result-audit summary{
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',bind,{once:true});else bind();
  window.addEventListener('pageshow',bind);
 })();
+
+<script id="krestiva-ai-detail-shortcut-delegation-v1">
+(function(){
+ if(window.__krDetailShortcutDelegation)return;
+ window.__krDetailShortcutDelegation=true;
+ document.addEventListener('click',function(event){
+  const button=event.target.closest('button');
+  if(!button)return;
+  const label=(button.textContent||'').replace(/\\s+/g,' ').trim();
+  const targetId=button.getAttribute('data-kr-ai-jump')||
+   (label==='4モデル比較'?'krFourModelTabs':
+    label==='新AI買い目'?'independentModelTickets':
+    label==='BOATERS数値'?'boatersAiMetricsPanel':'');
+  if(!targetId)return;
+  event.preventDefault();
+  event.stopImmediatePropagation();
+  const reveal=function(){
+   if(typeof window.setKrestivaDisplayMode==='function')window.setKrestivaDisplayMode('detail');
+   const target=document.getElementById(targetId);
+   if(target){
+    target.hidden=false;
+    target.style.removeProperty('display');
+    const parent=target.closest('details');
+    if(parent)parent.open=true;
+    target.scrollIntoView({behavior:'smooth',block:'start'});
+   }
+  };
+  reveal();
+  setTimeout(reveal,250);
+ },true);
+})();
+</script>
 </script>
 
 <style id="krestiva-four-model-switcher-style-v1">
