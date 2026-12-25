@@ -9707,7 +9707,7 @@ async function runFundAllocationPeriodComparison(){
    const response=await fetch('/api/verification/model-funds?'+query.toString(),{cache:'no-store'});
    const data=await response.json();if(!response.ok)throw new Error(data.detail||'回収率を取得できませんでした');
    const rows=Array.isArray(data.models)?data.models:[];
-   const sorted=[...rows].sort((a,b)=>(b.roi==null?-1:Number(b.roi))-(a.roi==null?-1:Number(a.roi)));
+   const sorted=[...rows].sort((a,b)=>{const ar=a.roi==null?-Infinity:Number(a.roi),br=b.roi==null?-Infinity:Number(b.roi);return br-ar;});
    const rank=new Map(sorted.filter(x=>x.roi!=null).map((x,i)=>[x.model_key,i+1]));
    cards.innerHTML=keys.map(([key,label])=>{
     const item=rows.find(x=>x.model_key===key)||{records:0,stake:0,payout:0,net:0,roi:null};
