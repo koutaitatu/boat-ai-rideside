@@ -5716,6 +5716,21 @@ body.analysis-shot-focus section[data-panel=analysis] #aiDuelPerformance,body.an
 
 <section class="card" data-panel="audit" style="margin:20px 0;padding:18px" hidden>
 
+<section class="card" id="passDecisionPanel" data-panel="audit" hidden style="margin:12px 0;padding:14px;border:1px solid #47749a;border-radius:14px;background:#0d2238;color:#edf6ff;scroll-margin-top:12px">
+ <div style="font-size:11px;color:#9bc9eb;font-weight:900">03-08｜見送り判断の検証</div>
+ <h2 style="margin:4px 0 6px;font-size:20px;color:#fff">見送って正解だった？</h2>
+ <p style="font-size:12px;line-height:1.55;color:#bfd1e1;margin:0 0 12px">AIが「見送り候補」と判定したレースを保存し、確定着順と照合します。結果未確定は正解率に含めません。</p>
+ <div id="passDecisionSummary" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:10px 0">
+  <div style="background:#17334e;border-radius:10px;padding:10px"><small style="color:#b9cde0">記録件数</small><b id="passCount" style="display:block;font-size:23px">—</b></div>
+  <div style="background:#17334e;border-radius:10px;padding:10px"><small style="color:#b9cde0">結果確認済み</small><b id="passEvaluated" style="display:block;font-size:23px">—</b></div>
+  <div style="background:#17334e;border-radius:10px;padding:10px"><small style="color:#b9cde0">見送り正解</small><b id="passCorrect" style="display:block;font-size:23px">—</b></div>
+  <div style="background:#17334e;border-radius:10px;padding:10px"><small style="color:#b9cde0">正解率</small><b id="passRate" style="display:block;font-size:23px">—</b></div>
+ </div>
+ <button type="button" id="passDecisionRefresh" onclick="loadPassDecisionHistory()" style="width:100%;min-height:46px;border:0;border-radius:10px;background:#1677c8;color:#fff;font-weight:900">見送り記録を読み込む</button>
+ <div id="passDecisionStatus" role="status" style="font-size:12px;line-height:1.5;color:#b9cde0;margin:9px 0">見送り候補が保存されると、ここに表示されます。</div>
+ <div id="passDecisionList" style="display:grid;gap:8px"></div>
+ <p style="font-size:10px;color:#91abc1;margin:10px 0 0">判定基準：保存された4モデルの推奨買い目に、確定3連単が含まれなければ「見送り正解」。買い目が保存されていない記録や結果未確定は判定保留。</p>
+</section>
 
 <div id="auditQuickNav" style="position:relative;top:auto;z-index:1;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;padding:9px;margin:10px 0;background:#10233b;border:1px solid #45617f;border-radius:12px;">
  
@@ -5802,6 +5817,37 @@ async function loadPredictionReplayDetail(date,venue,raceNo){
   status.textContent='再現表示完了｜保存データのみ表示・履歴変更なし';
  }catch(error){status.textContent='詳細取得エラー：'+(error.message||String(error));}
 }
+
+window.loadPassDecisionHistory=async function(){
+ const status=document.getElementById('passDecisionStatus'),list=document.getElementById('passDecisionList'),button=document.getElementById('passDecisionRefresh');
+ if(!status||!list)return;
+ if(button){button.disabled=true;button.textContent='読み込み中…';}
+ status.textContent='保存済みの見送り判断と確定結果を照合しています…';
+ try{
+  const res=await fetch('/api/verification/pass-decisions?limit=500',{cache:'no-store'});
+  const data=await res.json();if(!res.ok||!data.available)throw new Error(data.message||('HTTP '+res.status));
+  const rows=data.records||[],evaluated=rows.filter(x=>x.result_confirmed),correct=evaluated.filter(x=>{
+   const win=(x.finish_order||[]).slice(0,3).join('-');
+   const tickets=x.evidence?.ticket_union||[];
+   return tickets.length>0&&!tickets.includes(win);
+  }),incorrect=evaluated.filter(x=>(x.evidence?.ticket_union||[]).includes((x.finish_order||[]).slice(0,3).join('-')));
+  const pending=rows.length-evaluated.length,rate=evaluated.length?Math.round(correct.length/evaluated.length*100):null;
+  document.getElementById('passCount').textContent=rows.length+'件';
+  document.getElementById('passEvaluated').textContent=evaluated.length+'件';
+  document.getElementById('passCorrect').textContent=correct.length+'件';
+  document.getElementById('passRate').textContent=rate===null?'—':rate+'%';
+  list.innerHTML=rows.map(x=>{
+   const win=(x.finish_order||[]).slice(0,3).join('-'),tickets=x.evidence?.ticket_union||[];
+   const done=x.result_confirmed&&tickets.length>0,ok=done&&!tickets.includes(win),ng=done&&tickets.includes(win);
+   const label=!x.result_confirmed?'結果待ち':(!tickets.length?'判定保留':(ok?'見送り正解':'見送り失敗'));
+   const color=ok?'#8ee0bd':ng?'#ffb4a9':'#c3d5e5';
+   return '<details style="padding:10px;border:1px solid #365875;border-radius:10px;background:#142f49"><summary style="font-weight:850;color:'+color+'">'+x.race_date+'｜'+x.venue_code+'場 '+x.race_no+'R｜'+label+'</summary><div style="font-size:12px;color:#c2d5e5;line-height:1.65;margin-top:8px">AI判断：'+x.verdict+'<br>理由：'+(x.reasons||[]).join('／')+'<br>確定着順：'+(x.finish_order||[]).join('-')+'<br>AI推奨買い目：'+(tickets.join('・')||'未保存')+'</div></details>';
+  }).join('');
+  status.textContent='記録 '+rows.length+'件｜結果待ち '+pending+'件｜正解 '+correct.length+'件｜失敗 '+incorrect.length+'件。結果待ちは正解率から除外しています。';
+ }catch(e){status.textContent='読み込みエラー：'+(e.message||String(e));}
+ finally{if(button){button.disabled=false;button.textContent='見送り記録を更新';}}
+};
+
 window.loadPredictionReplayList=loadPredictionReplayList;
 </script>
 <section class="card" data-panel="audit" style="margin:20px 0;padding:18px" hidden>
@@ -11524,6 +11570,20 @@ body .wrap .racer-compare-name .racer-grade-badge{
    const oddsReady=storedOdds.length===4;
    const diagnosticReady=payload.new_ai_diagnostic?.ready===true;
    const purchaseState=!oddsReady?'判定保留｜合成オッズ未確認':(!diagnosticReady?'判定保留｜新AIの必要データ未確認':(max>=3&&commonTickets.length?'条件付き検討':'見送り候補'));
+   if(purchaseState==='見送り候補'){
+    const decisionKey='pass-'+selection.date+'-'+selection.venue+'-'+selection.race;
+    if(!window.__krPassSaved)window.__krPassSaved=new Set();
+    if(!window.__krPassSaved.has(decisionKey)){
+     window.__krPassSaved.add(decisionKey);
+     const ticketEvidence=[...new Set(saved.flatMap(x=>(Array.isArray(x.record?.tickets)?x.record.tickets:[]).map(t=>typeof t==='string'?t:t?.ticket).filter(Boolean)))];
+     fetch('/api/verification/pass-decisions',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
+      race_date:String(selection.date).replaceAll('-',''),venue_code:selection.venue,race_no:Number(selection.race),
+      verdict:'見送り候補',reasons:purchaseReasons,
+      evidence:{models:saved.filter(x=>x.record).map(x=>x.model.key),ticket_union:ticketEvidence,common_tickets:commonTickets.map(x=>x[0]),head_agreement:max,odds_models:storedOdds.length}
+     })}).then(r=>{if(!r.ok)throw new Error('保存に失敗');return r.json()}).then(()=>{if(window.loadPassDecisionHistory)window.loadPassDecisionHistory()}).catch(()=>{window.__krPassSaved.delete(decisionKey);});
+    }
+   }
+
    const purchaseReasons=[];
    if(!oddsReady)purchaseReasons.push('4モデルすべての保存合成オッズが揃っていません');
    if(!diagnosticReady)purchaseReasons.push('新AI v2の6艇分データ充足を確認できません');
