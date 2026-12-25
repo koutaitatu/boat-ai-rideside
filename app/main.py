@@ -8817,7 +8817,7 @@ def sync_model_fund_simulations(
                         """SELECT 1 FROM model_fund_records
                            WHERE race_date=? AND venue_code=? AND race_no=?
                              AND model_key=? AND record_type='test'
-                             AND record_id NOT LIKE 'auto-%' LIMIT 1""",
+                             AND substr(record_id,1,5) <> 'auto-' LIMIT 1""",
                         (str(race_date).replace("-", ""), str(venue).zfill(2), int(race_no), str(model_key)),
                     ).fetchone()
                     if existing_manual:
