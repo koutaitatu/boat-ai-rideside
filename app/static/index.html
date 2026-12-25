@@ -13514,12 +13514,32 @@ html[data-kr-theme="green"] body .wrap [data-confirm-pass]{
 })();
 </script>
 
-<script id="krestiva-ai-jump-final-runtime-v6">
+<script id="krestiva-ai-jump-final-runtime-v7">
 (function(){
- if(window.__krAiJumpFinalV6)return;
- window.__krAiJumpFinalV6=true;
+ if(window.__krAiJumpFinalV7)return;
+ window.__krAiJumpFinalV7=true;
  const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
- const byId=id=>document.getElementById(id);
+ let lastDispatch=0;
+ const valid=id=>['krFourModelSection','boatersAiMetricsPanel','independentModelTickets'].includes(id);
+ function findButton(event){
+  const path=typeof event.composedPath==='function'?event.composedPath():[];
+  for(const node of path){
+   if(node instanceof Element){
+    const b=node.closest('button[data-kr-ai-jump]');
+    if(b)return b;
+   }
+  }
+  const t=event.target;
+  if(t instanceof Element){const b=t.closest('button[data-kr-ai-jump]');if(b)return b;}
+  // iOS fallback: a fixed transparent layer can become the event target.
+  if(Number.isFinite(event.clientX)&&Number.isFinite(event.clientY)){
+   return Array.from(document.querySelectorAll('button[data-kr-ai-jump]')).find(b=>{
+    const r=b.getBoundingClientRect();
+    return event.clientX>=r.left&&event.clientX<=r.right&&event.clientY>=r.top&&event.clientY<=r.bottom;
+   })||null;
+  }
+  return null;
+ }
  function revealPath(node){
   for(let p=node;p&&p!==document.documentElement;p=p.parentElement){
    if(p.tagName==='DETAILS')p.open=true;
@@ -13529,51 +13549,40 @@ html[data-kr-theme="green"] body .wrap [data-confirm-pass]{
   }
  }
  function resolveTarget(id){
-  if(id==='boatersAiMetricsPanel'&&typeof window.krKeepBoatersMetricsInWorkspace==='function'){
-   window.krKeepBoatersMetricsInWorkspace();
-  }
-  const target=byId(id);
+  if(id==='boatersAiMetricsPanel')window.krKeepBoatersMetricsInWorkspace?.();
+  const target=document.getElementById(id);
   if(!target)return null;
   if(id==='krFourModelSection'){
-   const workspace=byId('krestivaAiWorkspace'),candidate=byId('krAiCandidateSection');
-   if(workspace&&candidate&&target.parentElement!==workspace){
-    workspace.insertBefore(target,candidate.nextSibling);
-   }
+   const workspace=document.getElementById('krestivaAiWorkspace');
+   const candidate=document.getElementById('krAiCandidateSection');
+   if(workspace&&candidate&&target.parentElement!==workspace)workspace.insertBefore(target,candidate.nextSibling);
   }
   revealPath(target);
   return target;
  }
- function scrollExactlyTo(target){
-  if(!target||!target.isConnected)return false;
+ function scrollToTarget(target){
+  if(!target?.isConnected)return false;
   revealPath(target);
   target.hidden=false;
   target.setAttribute('aria-hidden','false');
-  const sticky=document.querySelector('.bottom-nav,.mobile-bottom-nav,[data-bottom-nav]');
-  const topOffset=sticky?Math.min(110,sticky.getBoundingClientRect().height+16):92;
-  target.scrollIntoView({behavior:'instant',block:'start',inline:'nearest'});
+  target.scrollIntoView({behavior:'auto',block:'start',inline:'nearest'});
   const rect=target.getBoundingClientRect();
-  const y=Math.max(0,window.scrollY+rect.top-topOffset);
-  window.scrollTo(0,y);
-  requestAnimationFrame(()=>{
-   const r=target.getBoundingClientRect();
-   window.scrollTo(0,Math.max(0,window.scrollY+r.top-topOffset));
-  });
+  window.scrollTo(0,Math.max(0,window.scrollY+rect.top-100));
+  requestAnimationFrame(()=>window.scrollTo(0,Math.max(0,window.scrollY+target.getBoundingClientRect().top-100)));
   return true;
  }
  async function openTarget(targetId){
   const id=targetId==='krFourModelTabs'?'krFourModelSection':String(targetId||'');
-  if(!['krFourModelSection','boatersAiMetricsPanel','independentModelTickets'].includes(id))return;
-  // These shortcuts are already inside the AI tab. Do NOT call switchMainTab
-  // or krestivaSetRaceDetailView here: both reset the viewport to head candidates.
-  if(typeof window.setKrestivaDisplayMode==='function')window.setKrestivaDisplayMode('detail');
+  if(!valid(id))return;
+  window.setKrestivaDisplayMode?.('detail');
   for(let i=0;i<100;i++){
    const target=resolveTarget(id);
    if(target){
-    await sleep(220);
+    await sleep(180);
     resolveTarget(id);
-    if(scrollExactlyTo(target)){
-     await sleep(450);
-     scrollExactlyTo(target);
+    if(scrollToTarget(target)){
+     await sleep(350);
+     scrollToTarget(target);
      return;
     }
    }
@@ -13582,6 +13591,22 @@ html[data-kr-theme="green"] body .wrap [data-confirm-pass]{
   console.warn('[KRESTIVA] shortcut destination not mounted:',id);
  }
  window.krOpenAiDetailTarget=openTarget;
+ function dispatch(event){
+  const button=findButton(event);
+  if(!button)return;
+  const id=button.getAttribute('data-kr-ai-jump');
+  if(!valid(id))return;
+  const now=Date.now();
+  if(now-lastDispatch<700)return;
+  lastDispatch=now;
+  event.preventDefault?.();
+  event.stopPropagation?.();
+  event.stopImmediatePropagation?.();
+  openTarget(id);
+ }
+ // Window capture runs before document-level handlers that may swallow the tap.
+ window.addEventListener('pointerup',dispatch,true);
+ window.addEventListener('click',dispatch,true);
 })();
 </script>
 </body>
