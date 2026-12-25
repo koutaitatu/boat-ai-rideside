@@ -3077,7 +3077,8 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 legacy_rows = db.execute(
                     "SELECT ranking_json FROM model_race_predictions WHERE model_key='new_ai'" + saved_where,
                     tuple(params)
-                ).fetchall()
+                )
+                # Stream legacy rows instead of materializing the full history in RAM.
                 for (saved_ranking_raw,) in legacy_rows:
                     try:
                         saved_ranking = json.loads(saved_ranking_raw or "[]")
@@ -3214,7 +3215,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                         "LEFT JOIN race_results r ON r.race_date=k.race_date "
                         "AND r.venue_code=k.venue_code AND r.race_no=k.race_no "
                         "WHERE p.model_key IN ('new_ai_v2','legacy_ai','rideside','krestiva_character') "
-                        "ORDER BY k.race_date DESC,k.venue_code,k.race_no",
+                        "ORDER BY k.race_date DESC,k.venue_code,k.race_no LIMIT 500",
                         tuple(params)
                     ).fetchall()
                     diagnostics_by_race = {}
@@ -3291,6 +3292,10 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     logger.exception("MODEL_COMPARISON_UNCOMPARED_DIAGNOSTIC_FAILED")
                 coverage["uncompared_details"] = uncompared_details
                 coverage["diagnostic_count"] = len(uncompared_details)
+                coverage["diagnostics_limit"] = 500
+                coverage["diagnostics_truncated"] = (
+                    coverage["uncompared_races"] > len(uncompared_details)
+                )
                 for key in model_keys:
                     head_hits = sum(r[key]["head_hit"] for r in common_races)
                     candidate_hits = sum(r[key]["candidate_hit"] for r in common_races)
