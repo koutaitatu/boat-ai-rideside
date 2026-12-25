@@ -5499,6 +5499,11 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             results_cache.pop(target, None)
         self._finished_results_import_status = {"running": True, "percent": 5, "stage": "結果データ取得", "message": "公開結果データを取得中…", "result": None, "error": None}
         payload = await self._load_results_payload(target)
+        # Run the CPU/DB-heavy parsing and bulk persistence away from the web event loop.
+        return await asyncio.to_thread(self._process_finished_results_payload, target, payload)
+
+    def _process_finished_results_payload(self, target: str, payload: dict):
+        """Parse and persist an already-fetched results payload in a worker thread."""
         stadiums = ((payload.get("programs") or {}).get("stadiums") or {})
         self._finished_results_import_status.update({"percent": 20, "stage": "結果を解析", "message": "全競艇場の結果を確認中…"})
         saved = evaluated = skipped = 0
