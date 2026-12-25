@@ -11248,7 +11248,6 @@ async def search_official_racers(q: str = Query(..., min_length=1, max_length=40
         logger.warning("OFFICIAL_RACER_ROSTER_FAILED query=%s error=%s detail=%s",
                        query, type(exc).__name__, str(exc)[:300])
         raise HTTPException(status_code=502, detail="公式選手データを取得できませんでした。時間をおいて再検索してください。") from exc
- from exc
 
 @app.get("/api/racer/{racer_number}/profile")
 async def racer_official_profile(racer_number: int):
