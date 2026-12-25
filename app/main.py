@@ -26,7 +26,7 @@ from .models import AnalyzeRequest, Race, Boat
 from .rideside import candidate_tickets, independent_rideside_tickets, krestiva_character_tickets, rideside_tickets, right_axis
 from .odds import combined_odds, priced_tickets
 from .scoring import rank_boats, rank_rideside_boats, rank_new_ai_boats, rank_krestiva_character_boats, estimate_race_scenarios
-from .providers.boatrace_openapi import BoatRaceOpenAPIProvider, BOAT_RACE_VENUE_NAMES, BOATERS_SLUGS, _BoatersTableParser
+from .providers.boatrace_openapi import BoatRaceOpenAPIProvider, BOAT_RACE_VENUE_NAMES, BOATERS_SLUGS, _BoatersTableParser, _RacerProfileHTMLParser
 from .providers.boatrace_odds import fetch_candidate_trifecta_odds
 from .providers.base import ProviderNotConfigured
 
@@ -11175,7 +11175,7 @@ async def venue_meeting_results(venue: str, date: str, racers: str):
 
 @app.get("/api/racers/search")
 async def search_official_racers(q: str = Query(..., min_length=1, max_length=40), limit: int = Query(default=30, ge=1, le=50)):
-    """Search the official BOAT RACE racer directory; fall back to imported official K history."""
+    """Search the complete official BOAT RACE racer directory."""
     query = " ".join(str(q or "").split()).strip()
     if not query:
         raise HTTPException(status_code=422, detail="選手名の一部または登録番号を入力してください。")
@@ -11216,7 +11216,8 @@ async def search_official_racers(q: str = Query(..., min_length=1, max_length=40
                 return {"available": True, "query": query, "count": 0, "results": [],
                         "source": "boatrace_official_racer_directory"}
         except Exception as exc:
-            logger.warning("OFFICIAL_RACER_DIRECTORY_FAILED query=%s error=%s", query, type(exc).__name__)
+            logger.warning("OFFICIAL_RACER_DIRECTORY_FAILED query=%s error=%s detail=%s", query, type(exc).__name__, str(exc)[:300])
+            raise HTTPException(status_code=502, detail="公式選手名鑑に接続できませんでした。時間をおいて再検索してください。") from exc
     try:
         with provider._db_connect() as db:
             rows = db.execute("""
