@@ -4526,6 +4526,23 @@ html[data-kr-theme="purple"] body .wrap .krx-bottom button.active{
 }
 </style>
 
+<style id="krestivaHomeCustomizerV1">
+#homeDashboard .home-customizer{margin:0 0 12px;padding:12px;border:1px solid #54718f;border-radius:13px;background:#102943;color:#edf6ff}
+#homeDashboard .home-customizer-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+#homeDashboard .home-customizer h3{margin:0;font-size:16px;color:#fff}
+#homeDashboard .home-customizer p{margin:5px 0 10px;font-size:12px;line-height:1.5;color:#c4d8e9}
+#homeDashboard .home-customizer-toggle{min-height:42px;padding:8px 12px;border:1px solid #7db7dd;border-radius:10px;background:#17476b;color:#fff;font-weight:850}
+#homeDashboard .home-customizer-panel{margin-top:10px;padding-top:10px;border-top:1px solid #42627f}
+#homeDashboard .home-customizer-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:7px;padding:8px 0;border-bottom:1px solid #294761}
+#homeDashboard .home-customizer-row label{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:750;color:#f0f7ff}
+#homeDashboard .home-customizer-row input{width:20px;height:20px;accent-color:#24a8df}
+#homeDashboard .home-customizer-row button{width:38px;height:38px;border:1px solid #547c9d;border-radius:9px;background:#183a57;color:#fff;font-size:17px;font-weight:900}
+#homeDashboard .home-customizer-actions{display:flex;gap:8px;margin-top:10px}
+#homeDashboard .home-customizer-actions button{flex:1;min-height:42px;border:1px solid #547c9d;border-radius:9px;background:#183a57;color:#fff;font-weight:800}
+#homeDashboard .home-widget-stack{display:flex;flex-direction:column;gap:0}
+#homeDashboard .home-widget-item[hidden]{display:none!important}
+#homeDashboard .home-widget-item{min-width:0}
+</style>
 </head>
 <body>
 <div id="krestivaSearchLauncher" style="position:fixed!important;left:0!important;top:78vh!important;z-index:2147483647!important;display:flex!important;align-items:flex-start!important;gap:0!important;transform:translateY(-50%)!important">
@@ -13387,5 +13404,49 @@ html[data-kr-theme="green"] body .wrap [data-confirm-pass]{
  background-color:initial;
 }
 </style>
+<script id="krestivaHomeCustomizerScriptV1">
+(function(){
+ const STORE="krestiva_home_layout_v1";
+ const defs=[
+  {id:"guide",label:"はじめての操作ガイド",selectors:["#krestivaBeginnerGuide"]},
+  {id:"summary",label:"本日の全体状況",selectors:[".dashboard-head:first-of-type"]},
+  {id:"kpis",label:"成績・保存状況カード",selectors:[".dashboard-kpis"]},
+  {id:"confidence",label:"データ取得の信頼度",selectors:["#dataConfidencePanel"]},
+  {id:"quick",label:"クイックアクセス",selectors:["#homeQuickAccessGroup"]},
+  {id:"upcoming",label:"締切直近レース",selectors:[".dashboard-upcoming"]},
+  {id:"progress",label:"全レース進捗",selectors:[".kr-home-more"]},
+  {id:"venues",label:"全国24場の開催状況",selectors:[".dashboard-venues-details"]},
+  {id:"status",label:"自動保存状況",selectors:["#dashboardStatus"]}
+ ];
+ const defaults={visible:defs.map(x=>x.id),order:defs.map(x=>x.id)};
+ function read(){try{const v=JSON.parse(localStorage.getItem(STORE)||"{}");return {visible:Array.isArray(v.visible)?v.visible:defaults.visible.slice(),order:Array.isArray(v.order)?v.order:defaults.order.slice()}}catch(e){return {visible:defaults.visible.slice(),order:defaults.order.slice()}}}
+ function write(state){try{localStorage.setItem(STORE,JSON.stringify(state))}catch(e){}}
+ function init(){
+  const home=document.getElementById("homeDashboard");if(!home||home.dataset.homeCustomizerReady)return;home.dataset.homeCustomizerReady="1";
+  const hero=home.querySelector(".dashboard-hero");if(!hero)return;
+  const editor=document.createElement("section");editor.className="home-customizer";editor.innerHTML='<div class="home-customizer-head"><div><h3>🏠 ホーム画面をカスタマイズ</h3><p>表示するカードと順番を、自分好みに変更できます。</p></div><button type="button" class="home-customizer-toggle" aria-expanded="false">編集する</button></div><div class="home-customizer-panel" hidden><div class="home-customizer-list"></div><div class="home-customizer-actions"><button type="button" class="home-customizer-reset">初期状態に戻す</button><button type="button" class="home-customizer-close">閉じる</button></div><p class="home-customizer-status" role="status" aria-live="polite">変更はこの端末に自動保存されます。</p></div>';
+  hero.insertAdjacentElement("afterend",editor);
+  const stack=document.createElement("div");stack.className="home-widget-stack";stack.id="homeWidgetStack";
+  const quickTitle=Array.from(home.querySelectorAll("h3")).find(x=>x.textContent.trim()==="クイックアクセス");
+  const quickActions=quickTitle&&quickTitle.nextElementSibling&&quickTitle.nextElementSibling.classList.contains("dashboard-actions")?quickTitle.nextElementSibling:null;
+  if(quickTitle&&quickActions){const group=document.createElement("div");group.id="homeQuickAccessGroup";quickTitle.before(group);group.append(quickTitle,quickActions)}
+  const refs={guide:home.querySelector("#krestivaBeginnerGuide"),summary:home.querySelector(".dashboard-head"),kpis:home.querySelector(".dashboard-kpis"),confidence:home.querySelector("#dataConfidencePanel"),quick:home.querySelector("#homeQuickAccessGroup"),upcoming:home.querySelector(".dashboard-upcoming"),progress:home.querySelector(".kr-home-more"),venues:home.querySelector(".dashboard-venues-details"),status:home.querySelector("#dashboardStatus")};
+  const widgets={};
+  defs.forEach(d=>{const node=refs[d.id];if(!node)return;const wrap=document.createElement("div");wrap.className="home-widget-item";wrap.dataset.homeWidget=d.id;stack.append(wrap);wrap.append(node);widgets[d.id]=wrap});
+  const raceDetail=home.querySelector("#dashboardRaceDetail");if(raceDetail)stack.append(raceDetail);
+  editor.insertAdjacentElement("afterend",stack);
+  const state=read();
+  function normalize(){state.order=defs.map(d=>d.id).filter(id=>state.order.includes(id)).concat(defs.map(d=>d.id).filter(id=>!state.order.includes(id)));state.visible=state.visible.filter(id=>widgets[id])}
+  function render(){normalize();state.order.forEach(id=>{const w=widgets[id];if(w)stack.append(w)});Object.keys(widgets).forEach(id=>widgets[id].hidden=!state.visible.includes(id));write(state);drawControls()}
+  function drawControls(){const list=editor.querySelector(".home-customizer-list");list.innerHTML="";state.order.filter(id=>widgets[id]).forEach((id,index)=>{const d=defs.find(x=>x.id===id);const row=document.createElement("div");row.className="home-customizer-row";const label=document.createElement("label");const check=document.createElement("input");check.type="checkbox";check.checked=state.visible.includes(id);check.addEventListener("change",()=>{state.visible=check.checked?[...state.visible,id]:state.visible.filter(x=>x!==id);render()});label.append(check,document.createTextNode(d.label));const up=document.createElement("button");up.type="button";up.textContent="↑";up.setAttribute("aria-label",d.label+"を上へ");up.disabled=index===0;up.addEventListener("click",()=>move(id,-1));const down=document.createElement("button");down.type="button";down.textContent="↓";down.setAttribute("aria-label",d.label+"を下へ");down.disabled=index===state.order.length-1;down.addEventListener("click",()=>move(id,1));row.append(label,up,down);list.append(row)})}
+  function move(id,delta){const i=state.order.indexOf(id),j=i+delta;if(j<0||j>=state.order.length)return;[state.order[i],state.order[j]]=[state.order[j],state.order[i]];render()}
+  const toggle=editor.querySelector(".home-customizer-toggle"),panel=editor.querySelector(".home-customizer-panel");toggle.addEventListener("click",()=>{const open=panel.hidden;panel.hidden=!open;toggle.setAttribute("aria-expanded",String(open));toggle.textContent=open?"編集を閉じる":"編集する"});
+  editor.querySelector(".home-customizer-close").addEventListener("click",()=>{panel.hidden=true;toggle.setAttribute("aria-expanded","false");toggle.textContent="編集する"});
+  editor.querySelector(".home-customizer-reset").addEventListener("click",()=>{state.visible=defaults.visible.slice();state.order=defaults.order.slice();render();editor.querySelector(".home-customizer-status").textContent="初期状態に戻しました。"});
+  render();
+ }
+ if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",init,{once:true});else init();
+})();
+</script>
 </body>
 </html>
