@@ -11172,7 +11172,10 @@ async def venue_meeting_results(venue: str, date: str, racers: str):
             raise HTTPException(status_code=422, detail="選手登録番号を1〜6人指定してください。")
         return provider.get_meeting_results(venue_no, normalized_date, racer_numbers, days=7)
     except ProviderNotConfigured as exc:
-        raise HTTPException(status_code=502, detail=str(exc)) _OFFICIAL_ROSTER_CACHE = {"saved_at": 0.0, "rows": []}
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+
+_OFFICIAL_ROSTER_CACHE = {"saved_at": 0.0, "rows": []}
 _OFFICIAL_ROSTER_LOCK = asyncio.Lock()
 
 
