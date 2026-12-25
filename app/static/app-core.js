@@ -1028,7 +1028,7 @@ async function loadHomeDashboard(force=false){
    out.append(summary);
    matches.forEach(x=>{
     const item={number:String(x.number||''),name:String(x.name||''),grade:String(x.grade||'')};
-    if(!/^\\d{1,5}$/.test(item.number)||!item.name)return;
+    if(!/^\d{1,5}$/.test(item.number)||!item.name)return;
     const row=document.createElement('div');row.style.cssText='display:flex;align-items:center;gap:8px;padding:8px 0;border-top:1px solid #ffffff24';
     const label=document.createElement('span');label.style.cssText='flex:1;font-size:13px';label.textContent=item.name+'｜'+item.number;
     const already=read().some(y=>String(y.number)===item.number);
