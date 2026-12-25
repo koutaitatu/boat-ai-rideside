@@ -985,9 +985,10 @@ async function loadHomeDashboard(force=false){
   const home=document.querySelector('[data-panel="home"]');if(!home||$('favoriteRacersPanel'))return;
   const panel=document.createElement('section');panel.id='favoriteRacersPanel';panel.className='card';
   panel.style.cssText='margin:12px 0;padding:14px;border:1px solid #b99a60;border-radius:14px;background:linear-gradient(145deg,#10223c,#193451);color:#f4f7fb';
-  panel.innerHTML='<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><strong style="color:#f2d18b;font-size:16px">☆ お気に入りレーサー</strong><button type="button" id="favRefresh" class="secondary">出走予定を更新</button></div><p style="font-size:12px;color:#c8d7e8;margin:6px 0 10px">選手名または登録番号で検索して追加できます。</p><div style="display:flex;gap:7px"><input id="favSearchInput" type="search" placeholder="選手名・登録番号" style="min-width:0;flex:1;padding:11px;border-radius:9px"><button type="button" id="favSearchButton" class="primary">検索</button></div><div id="favSearchResults" style="margin-top:8px"></div><div style="display:flex;align-items:center;gap:8px;margin-top:12px"><button type="button" id="favNotifyEnable" class="secondary">出走通知を有効にする</button><span id="favNotifyStatus" style="font-size:11px;color:#c8d7e8">アプリを開いている間に確認</span></div><div style="margin-top:12px;font-weight:800;color:#f2d18b">登録済み選手</div><div id="favList" style="margin-top:7px"></div><div id="favSchedule" style="margin-top:10px"></div>';
+  panel.innerHTML='<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><strong style="color:#f2d18b;font-size:16px">☆ お気に入りレーサー</strong><button type="button" id="favRefresh" class="secondary">出走予定を更新</button></div><p style="font-size:12px;color:#c8d7e8;margin:6px 0 10px">選手名または登録番号で検索して追加できます。</p><div style="display:flex;gap:7px"><input id="favSearchInput" type="search" placeholder="選手名・登録番号" style="min-width:0;flex:1;padding:11px;border-radius:9px"><button type="button" id="favSearchButton" class="primary">検索</button></div><div id="favSearchResults" style="margin-top:8px"></div><div style="margin-top:12px;padding:11px;border:1px solid #54718f;border-radius:10px;background:#0b1c30"><strong style="font-size:13px;color:#f2d18b">公式選手データを一括登録</strong><p style="font-size:11px;line-height:1.5;color:#c8d7e8;margin:5px 0 8px">①公式ページから2027年前期LZHをダウンロード → ②ここでファイルを選択 → ③取込。LZHはそのまま選べます。</p><a href="https://www.boatrace.jp/owpc/pc/extra/data/download.html" target="_blank" rel="noopener" style="display:block;text-align:center;padding:9px;border-radius:8px;background:#244b70;color:#fff;text-decoration:none;font-size:12px;font-weight:800">公式データをダウンロード ↗</a><div style="display:flex;gap:7px;align-items:center;margin-top:8px"><input type="file" id="favRacerImportFile" accept=".lzh,.csv,.txt" style="min-width:0;flex:1;font-size:11px;color:#dce8f5"><button type="button" id="favRacerImportButton" class="primary" style="white-space:nowrap">取込</button></div><div id="favRacerImportStatus" role="status" style="font-size:11px;color:#c8d7e8;margin-top:6px">LZH・CSV・TXT対応／最大12MB</div></div><div style="display:flex;align-items:center;gap:8px;margin-top:12px"><button type="button" id="favNotifyEnable" class="secondary">出走通知を有効にする</button><span id="favNotifyStatus" style="font-size:11px;color:#c8d7e8">アプリを開いている間に確認</span></div><div style="margin-top:12px;font-weight:800;color:#f2d18b">登録済み選手</div><div id="favList" style="margin-top:7px"></div><div id="favSchedule" style="margin-top:10px"></div>';
   const guide=$('krestivaBeginnerGuide');if(guide)guide.insertAdjacentElement('afterend',panel);else home.prepend(panel);
   $('favSearchButton').addEventListener('click',searchRacers);
+  $('favRacerImportButton').addEventListener('click',importRacerDirectory);
   $('favSearchInput').addEventListener('keydown',e=>{if(e.key==='Enter')searchRacers();});
   $('favRefresh').addEventListener('click',showSchedules);
   $('favNotifyEnable').addEventListener('click',enableFavoriteNotifications);
@@ -1010,6 +1011,22 @@ async function loadHomeDashboard(force=false){
    row.append(name,view,del);root.append(row);
   });
  }
+ async function importRacerDirectory(){
+  const input=$('favRacerImportFile'),status=$('favRacerImportStatus'),button=$('favRacerImportButton');
+  const file=input?.files?.[0];if(!file){status.textContent='先に公式LZHまたはCSVファイルを選択してください。';return;}
+  if(file.size>12*1024*1024){status.textContent='12MBを超えています。';return;}
+  button.disabled=true;status.textContent='選手データを取り込んでいます…';
+  try{
+   const form=new FormData();form.append('file',file);
+   const response=await fetch('/api/racers/import',{method:'POST',body:form,cache:'no-store'});
+   const data=await response.json().catch(()=>({}));
+   if(!response.ok)throw new Error(data.detail||('HTTP '+response.status));
+   status.textContent='✓ '+(data.message||'取込完了')+'（登録済み合計 '+Number(data.total||0)+'名）';
+   input.value='';
+   const query=$('favSearchInput')?.value.trim();if(query)await searchRacers();
+  }catch(error){status.textContent='取込失敗：'+(error.message||error);}
+  finally{button.disabled=false;}
+ }
  async function searchRacers(){
   if(searching)return;
   const q=$('favSearchInput')?.value.trim();const out=$('favSearchResults');
@@ -1023,7 +1040,7 @@ async function loadHomeDashboard(force=false){
    const matches=Array.isArray(data.results)?data.results:[];
    out.replaceChildren();
    if(!matches.length){
-    out.textContent='該当する選手が見つかりません。公式Kデータにまだ取り込まれていない選手は検索対象外です。';
+    out.textContent='該当する選手が見つかりません。公式データを取り込んでから再検索してください。';
     return;
    }
    const summary=document.createElement('p');summary.style.cssText='font-size:12px;color:#c8d7e8;margin:4px 0 8px';
