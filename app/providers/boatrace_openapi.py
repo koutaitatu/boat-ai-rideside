@@ -3194,32 +3194,39 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     coverage["uncompared_races"] = max(0, coverage["four_model_saved_races"] - sample_count)
                 except Exception:
                     logger.exception("MODEL_COMPARISON_COVERAGE_READ_FAILED")
-                # Read-only per-race diagnostics for four-model predictions not included in the common sample.
-                # A race is listed only when all four model rows exist, but the shared evaluation could not be formed.
+                # Read-only diagnostics are fetched in one joined query instead of one query per race.
+                # Keep the same four-model eligibility and reason classification.
                 uncompared_details = []
                 try:
-                    four_model_keys = db.execute(
-                        "SELECT race_date,venue_code,race_no FROM model_race_predictions WHERE 1=1"
+                    diagnostic_rows = db.execute(
+                        "SELECT k.race_date,k.venue_code,k.race_no,p.model_key,p.ranking_json,"
+                        "r.result_json,p.heads_json,p.tickets_json "
+                        "FROM (SELECT race_date,venue_code,race_no FROM model_race_predictions WHERE 1=1"
                         + saved_where +
                         " GROUP BY race_date,venue_code,race_no "
                         "HAVING COUNT(DISTINCT CASE WHEN model_key IN "
                         "('new_ai_v2','legacy_ai','rideside','krestiva_character') "
-                        "THEN model_key END)=4 ORDER BY race_date DESC,venue_code,race_no",
+                        "THEN model_key END)=4) k "
+                        "JOIN model_race_predictions p ON p.race_date=k.race_date "
+                        "AND p.venue_code=k.venue_code AND p.race_no=k.race_no "
+                        "LEFT JOIN race_results r ON r.race_date=k.race_date "
+                        "AND r.venue_code=k.venue_code AND r.race_no=k.race_no "
+                        "WHERE p.model_key IN ('new_ai_v2','legacy_ai','rideside','krestiva_character') "
+                        "ORDER BY k.race_date DESC,k.venue_code,k.race_no",
                         tuple(params)
                     ).fetchall()
+                    diagnostics_by_race = {}
+                    for row in diagnostic_rows:
+                        race_key = (row[0], row[1], row[2])
+                        diagnostics_by_race.setdefault(race_key, []).append(
+                            (row[3], row[4], row[5], row[6], row[7])
+                        )
                     common_race_keys = {race_key for race_key, metrics in races.items()
                                         if all(model_key in metrics for model_key in model_keys)}
-                    for race_date_value, venue_value, race_no_value in four_model_keys:
+                    for race_date_value, venue_value, race_no_value in diagnostics_by_race:
                         if (race_date_value, venue_value, race_no_value) in common_race_keys:
                             continue
-                        diagnostic_rows = db.execute(
-                            "SELECT p.model_key,p.ranking_json,r.result_json,p.heads_json,p.tickets_json "
-                            "FROM model_race_predictions p LEFT JOIN race_results r "
-                            "ON r.race_date=p.race_date AND r.venue_code=p.venue_code AND r.race_no=p.race_no "
-                            "WHERE p.race_date=? AND p.venue_code=? AND p.race_no=? "
-                            "AND p.model_key IN ('new_ai_v2','legacy_ai','rideside','krestiva_character')",
-                            (race_date_value, venue_value, race_no_value)
-                        ).fetchall()
+                        diagnostic_rows = diagnostics_by_race[(race_date_value, venue_value, race_no_value)]
                         diagnostic_by_model = {row[0]: row for row in diagnostic_rows}
                         reason = None
                         result_raw = next((row[2] for row in diagnostic_rows if row[2] is not None), None)
