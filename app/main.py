@@ -11230,7 +11230,7 @@ async def _load_official_racer_roster():
 
 @app.post("/api/racers/import")
 async def import_racer_directory(file: UploadFile = File(...)):
-    """Import a user-downloaded official racer CSV into the persistent app database."""
+    """Import the official racer LZH or a CSV export into the persistent database."""
     import csv
     import io as _io
     filename = (file.filename or "").lower()
@@ -11239,13 +11239,12 @@ async def import_racer_directory(file: UploadFile = File(...)):
     raw = await file.read()
     if len(raw) > 12 * 1024 * 1024:
         raise HTTPException(status_code=413, detail="ファイルサイズは12MB以下にしてください。")
+    rows = []
     if filename.endswith(".lzh"):
         try:
             from lhafile import LhaFile
-            archive = LhaFile(io.BytesIO(raw))
-            text_payloads = [archive.read(name) for name in (archive.namelist() or [])]
-            payload = b"\\n".join(text_payloads)
-            records = []
+            archive = LhaFile(_io.BytesIO(raw))
+            payload = b"\n".join(archive.read(name) for name in (archive.namelist() or []))
             lines = [line for line in payload.splitlines() if len(line) >= 41]
             if not lines and len(payload) >= 41:
                 lines = [payload[i:i + 331] for i in range(0, len(payload), 331) if len(payload[i:i + 331]) >= 41]
@@ -11257,46 +11256,39 @@ async def import_racer_directory(file: UploadFile = File(...)):
                     grade = line[39:41].decode("cp932").strip()
                 except UnicodeDecodeError:
                     continue
-                if re.fullmatch(r"\\d{4}", number) and name:
-                    records.append((number, name, kana, grade))
-            if not records:
-                raise ValueError("公式LZH内に選手レコードがありません")
+                if re.fullmatch(r"\d{4}", number) and name:
+                    rows.append((number, name, kana, grade))
         except Exception as exc:
-            raise HTTPException(status_code=400, detail="LZHを解析できません。公式のレーサー期別成績ファイルか確認してください。") from exc
+            raise HTTPException(status_code=400, detail="LZHを解析できません。公式の期別成績ファイルか確認してください。") from exc
     else:
-        records = None
-    decoded = None
-    for encoding in ("utf-8-sig", "cp932", "shift_jis") if records is None else ():
-        try:
-            decoded = raw.decode(encoding)
-            break
-        except UnicodeDecodeError:
-            continue
-    if decoded is None:
-        raise HTTPException(status_code=400, detail="文字コードを読み取れません。CSVをUTF-8またはShift-JISで保存してください。")
-    if records is None:
+        decoded = None
+        for encoding in ("utf-8-sig", "cp932", "shift_jis"):
+            try:
+                decoded = raw.decode(encoding)
+                break
+            except UnicodeDecodeError:
+                continue
+        if decoded is None:
+            raise HTTPException(status_code=400, detail="文字コードを読み取れません。UTF-8またはShift-JISのCSVを使用してください。")
         reader = csv.DictReader(_io.StringIO(decoded))
-    else:
-        reader = None
-    if reader is not None and not reader.fieldnames:
-        raise HTTPException(status_code=400, detail="CSVの1行目に項目名が必要です。")
-    normalized = {unicodedata.normalize("NFKC", str(k or "")).strip().lower(): k for k in (reader.fieldnames if reader else [])}
-    def pick(row, keys):
-        for key in keys:
-            original = normalized.get(key)
-            if original is not None and row.get(original) not in (None, ""):
-                return str(row[original]).strip()
-        return ""
-    rows = []
-    for row in reader:
-        number = re.sub(r"\D", "", pick(row, ("登録番号", "番号", "number", "toban", "racer_no")))
-        name = pick(row, ("選手名", "氏名", "name", "racer_name"))
-        kana = pick(row, ("フリガナ", "ふりがな", "kana", "name_kana"))
-        grade = pick(row, ("級別", "級", "grade", "class"))
-        if len(number) == 4 and name:
-            rows.append((number, name, kana, grade))
+        if not reader.fieldnames:
+            raise HTTPException(status_code=400, detail="CSVの1行目に項目名が必要です。")
+        normalized = {unicodedata.normalize("NFKC", str(k or "")).strip().lower(): k for k in reader.fieldnames}
+        def pick(row, keys):
+            for key in keys:
+                original = normalized.get(key)
+                if original is not None and row.get(original) not in (None, ""):
+                    return str(row[original]).strip()
+            return ""
+        for row in reader:
+            number = re.sub(r"\D", "", pick(row, ("登録番号", "登番", "番号", "number", "toban", "racer_no")))
+            name = pick(row, ("選手名", "名前漢字", "氏名", "name", "racer_name"))
+            kana = pick(row, ("フリガナ", "名前カナ", "ふりがな", "kana", "name_kana"))
+            grade = pick(row, ("級別", "級", "grade", "class"))
+            if len(number) == 4 and name:
+                rows.append((number, name, kana, grade))
     if not rows:
-        raise HTTPException(status_code=400, detail="有効な選手データがありません。登録番号・選手名の列を確認してください。")
+        raise HTTPException(status_code=400, detail="有効な選手データがありません。公式LZHまたは登録番号・選手名のCSVを確認してください。")
     try:
         with provider._db_connect() as db:
             db.execute("""CREATE TABLE IF NOT EXISTS official_racer_directory (
