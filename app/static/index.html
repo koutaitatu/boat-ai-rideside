@@ -8638,16 +8638,16 @@ async function selectAiNightlyModel(model,preloadedData=null){
      if(box)box.querySelectorAll('[data-same-race-period]').forEach(button=>button.addEventListener('click',()=>window.loadSameRacePeriod(button.dataset.sameRacePeriod)));
      const sameRaceDatePicker=box?.querySelector('#aiSameRaceDatePicker');
      if(sameRaceDatePicker)sameRaceDatePicker.addEventListener('change',()=>{const mainDate=document.getElementById('aiAuditDate');if(mainDate)mainDate.value=sameRaceDatePicker.value;window.loadSameRacePeriod('day');});
-     try{
+     setTimeout(async()=>{try{
       const performanceRes=await fetch('/api/history/performance',{cache:'no-store'});
       if(performanceRes.ok){
        const performanceData=await performanceRes.json();
        const confirmed=Number(performanceData.trifecta_confirmed_races||0),manbune=Number(performanceData.manbune_races||0),rate=performanceData.manbune_rate;
        if(box)box.insertAdjacentHTML('beforeend','<style>#aiNightlyModelMetrics .national-manbune-card,#aiNightlyModelMetrics .national-manbune-card *{opacity:1!important;visibility:visible!important;color:#f4f8ff!important;-webkit-text-fill-color:#f4f8ff!important}#aiNightlyModelMetrics .national-manbune-card small{color:#d9e9f8!important;-webkit-text-fill-color:#d9e9f8!important}#aiNightlyModelMetrics .national-manbune-card b{color:#fff!important;-webkit-text-fill-color:#fff!important}</style><section class="national-manbune-card" style="margin-top:12px;padding:12px;border:1px solid #6686a6;border-radius:12px;background:#102f4c!important;color:#f4f8ff!important;-webkit-text-fill-color:#f4f8ff!important"><strong style="display:block;font-size:14px;margin-bottom:8px;color:#fff!important;-webkit-text-fill-color:#fff!important">🎯 全国累計・万舟率</strong><div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;text-align:center"><div style="background:#183d60;padding:9px 4px;border-radius:8px;color:#f4f8ff!important"><small style="display:block;font-size:11px;font-weight:800;color:#d9e9f8!important;-webkit-text-fill-color:#d9e9f8!important">確定3連単</small><b style="display:block;font-size:18px;color:#fff!important;-webkit-text-fill-color:#fff!important">'+confirmed.toLocaleString('ja-JP')+'</b></div><div style="background:#183d60;padding:9px 4px;border-radius:8px;color:#f4f8ff!important"><small style="display:block;font-size:11px;font-weight:800;color:#d9e9f8!important;-webkit-text-fill-color:#d9e9f8!important">万舟レース</small><b style="display:block;font-size:18px;color:#fff!important;-webkit-text-fill-color:#fff!important">'+manbune.toLocaleString('ja-JP')+'</b></div><div style="background:#183d60;padding:9px 4px;border-radius:8px;color:#f4f8ff!important"><small style="display:block;font-size:11px;font-weight:800;color:#d9e9f8!important;-webkit-text-fill-color:#d9e9f8!important">万舟率</small><b style="display:block;font-size:18px;color:#fff!important;-webkit-text-fill-color:#fff!important">'+(rate==null?'—':Number(rate).toFixed(2)+'%')+'</b></div></div><p style="font-size:10px;color:#d9e9f8!important;-webkit-text-fill-color:#d9e9f8!important;margin:8px 0 0">3連単払戻10,000円以上。確定済みデータのみ集計。取得済み結果の累計です。</p></section>');
       }
-     }catch(performanceError){console.warn('manbune stats unavailable',performanceError);}
+     }catch(performanceError){console.warn('manbune stats unavailable',performanceError);}},0);
      if(cards.length===4){cards[0].textContent=String(count);cards[1].textContent='—';cards[2].textContent='—';cards[3].textContent='—';}
-     if(window.refreshFourModelRaceSelector)await window.refreshFourModelRaceSelector(period);
+     setTimeout(()=>{if(window.refreshFourModelRaceSelector)window.refreshFourModelRaceSelector(period).catch(e=>console.warn('four-model selector unavailable',e));},0);
     }catch(err){if(box)box.textContent='比較データを取得できません：'+(err.message||String(err));}
    };
    await window.loadSameRacePeriod('day');
@@ -8763,16 +8763,15 @@ async function selectAiNightlyModel(model,preloadedData=null){
    }catch(e){boatPanel.innerHTML='<strong>📸 4モデルの艇番比較</strong><p style="color:#9b2525">比較レースを取得できません：'+String(e.message||e)+'</p>';}
     await window.renderModelFundsPanel(period);
    };
-   await window.refreshFourModelRaceSelector(window.currentSameRacePeriod||'day');
   }else{
    const st=(data.models||{})[v[3]]||{},saved=Number(st.saved||0),n=Number(st.evaluated||0),pending=Number(st.pending??Math.max(0,saved-n));
    if(cards.length===4){cards[0].textContent=String(n);cards[1].textContent=st.head_candidate_hit_rate==null?'—':st.head_candidate_hit_rate+'%';cards[2].textContent=st.ticket_hit_rate==null?'—':st.ticket_hit_rate+'%';cards[3].textContent='—';}
    if(metrics){const excluded=selected==='new'?Number(st.excluded_unverified||0):0;metrics.textContent='検証対象として保存済み '+saved+'件 ／ 結果照合済み '+n+'件 ／ 未照合 '+pending+'件。'+(excluded?' ／ 検証対象外 '+excluded+'件（6艇すべての公式選手別コース履歴が未確認）':'')+'回収率はモデル別の購入金額・払戻データが紐付いていないため未算出です。';}
   }
   const status=document.getElementById('aiNightlyCompareStatus');if(status)status.textContent='独立保存モデルの集計に接続済み。保存件数・結果照合件数を分離し、未照合データは的中率に含めません。';
-  const nightly=await fetch('/api/verification/nightly-status',{cache:'no-store'}).then(r=>r.ok?r.json():null).catch(()=>null),state=document.getElementById('aiNightState'),detail=document.getElementById('aiNightScheduleDetail');
+  setTimeout(async()=>{const nightly=await fetch('/api/verification/nightly-status',{cache:'no-store'}).then(r=>r.ok?r.json():null).catch(()=>null),state=document.getElementById('aiNightState'),detail=document.getElementById('aiNightScheduleDetail');
   if(state)state.textContent=nightly?.last_run_date?'最終集計済み':'自動集計待機中';
-  if(detail)detail.textContent=nightly?.last_run_at?'最終集計：'+nightly.last_run_at+' ／ 4モデル同時照合 '+Number(nightly.same_race_count||0)+'件。次回は毎日02:30（日本時間）。':'毎日02:30（日本時間）に保存済み予想と確定結果を集計します。初回実行待ち。';
+  if(detail)detail.textContent=nightly?.last_run_at?'最終集計：'+nightly.last_run_at+' ／ 4モデル同時照合 '+Number(nightly.same_race_count||0)+'件。次回は毎日02:30（日本時間）。':'毎日02:30（日本時間）に保存済み予想と確定結果を集計します。初回実行待ち。';},0);
  }catch(error){if(metrics)metrics.textContent='成績を取得できません：'+(error.message||String(error));if(cards.length===4)cards.forEach(x=>x.textContent='—');const status=document.getElementById('aiNightlyCompareStatus');if(status)status.textContent='成績データを取得できませんでした。接続状態を確認して再更新してください。';}
 }
 
