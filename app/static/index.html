@@ -7657,9 +7657,10 @@ function setKrestivaDisplayMode(mode,options={}){
  show(document.getElementById('krBeginnerAiGuide'),beginner);
  const detailPanel=document.getElementById('krDetailBoatAnalysis');
  if(detailPanel){detailPanel.hidden=!(!beginner&&mode==='detail');detailPanel.style.setProperty('display',mode==='detail'?'block':'none','important');}
-    'aiHeadSelectionPanel','krAiCandidateSection','boatersAiMetricsPanel','krFourModelSection',
-  show(document.getElementById(id),!beginner);
- });
+  [
+   'aiHeadSelectionPanel','krAiCandidateSection','boatersAiMetricsPanel','krFourModelSection',
+    'krFourModelSection','krFourModelTabs','krFourModelView','krFourModelConsensus',
+  ].forEach(id=>show(document.getElementById(id),!beginner));
  document.querySelectorAll('.ai-quick-nav').forEach(node=>show(node,!beginner));
  try{localStorage.setItem('krestivaDisplayMode',mode)}catch(_){}
  // Detail analysis is nested in the AI workspace; activate its parent tab and AI subview.
@@ -9540,7 +9541,7 @@ window.auditOfficialKFiles = async function(){
 
 <style id="krestiva-beginner-ai-simple-v1">
 body.kr-mode-beginner #krBeginnerAiGuide{display:block!important;border:1px solid #347da5!important;background:linear-gradient(160deg,#102d49,#0b2035)!important}
-body.kr-mode-beginner #aiHeadSelectionPanel,body.kr-mode-beginner #krAiCandidateSection,body.kr-mode-beginner #boatersAiMetricsPanel,body.kr-mode-beginner body.kr-mode-beginner #krFourModelSection,body.kr-mode-beginner #krFourModelTabs,body.kr-mode-beginner #krFourModelView,body.kr-mode-beginner #krFourModelConsensus,body.kr-mode-beginner #aiQuickNav{display:none!important}
+body.kr-mode-beginner #aiHeadSelectionPanel,body.kr-mode-beginner #krAiCandidateSection,body.kr-mode-beginner #boatersAiMetricsPanel,body.kr-mode-beginner #krFourModelSection,body.kr-mode-beginner #krFourModelTabs,body.kr-mode-beginner #krFourModelView,body.kr-mode-beginner #krFourModelConsensus,body.kr-mode-beginner #aiQuickNav{display:none!important}
 body.kr-mode-beginner #aiDataReadinessPanel{margin-top:10px!important}
 body.kr-mode-beginner #aiDataReadinessPanel>button{display:none!important}
 body.kr-mode-beginner #krBeginnerAiGuide button{touch-action:manipulation}
@@ -11529,29 +11530,27 @@ body .wrap .head-evidence .result-audit summary{
  if(window.__krDetailShortcutDelegation)return;
  window.__krDetailShortcutDelegation=true;
   const targets={'4モデル比較':'krFourModelSection','新AI買い目':'independentModelTickets','BOATERS数値':'boatersAiMetricsPanel'};
- window.krOpenAiDetailTarget=function(targetId){
-  if(typeof window.setKrestivaDisplayMode==='function')window.setKrestivaDisplayMode('detail',{skipAutoScroll:true,skipSubView:true});
+  window.krOpenAiDetailTarget=function(targetId){
+   if(typeof window.setKrestivaDisplayMode==='function')window.setKrestivaDisplayMode('detail');
    if(typeof window.switchMainTab==='function')window.switchMainTab('ai');
-   if(typeof window.krestivaSetRaceDetailView==='function')window.krestivaSetRaceDetailView('ai');
-  let attempts=0;
-  const move=function(){
-   attempts++;
-   const target=document.getElementById(targetId);
-   if(!target){if(attempts<50)setTimeout(move,120);return;}
-   let node=target;
-   while(node&&node!==document.body){
-    if(node.tagName==='DETAILS')node.open=true;
-    node.hidden=false;
-    if(node.style)node.style.removeProperty('display');
-    node=node.parentElement;
-   }
-   target.hidden=false;
-   target.style.setProperty('display','block','important');
-   target.scrollIntoView({behavior:attempts===1?'smooth':'auto',block:'start'});
-   if(attempts<4)setTimeout(move,220);
+   let attempts=0;
+   const revealAndMove=function(){
+    attempts++;
+    const target=document.getElementById(targetId);
+    if(!target){if(attempts<40)setTimeout(revealAndMove,100);return;}
+    let node=target;
+    while(node&&node!==document.body){
+     if(node.tagName==='DETAILS')node.open=true;
+     node.hidden=false;
+     if(node.style)node.style.removeProperty('display');
+     node=node.parentElement;
+    }
+    target.hidden=false;
+    target.style.removeProperty('display');
+    target.scrollIntoView({behavior:'auto',block:'start'});
+   };
+   setTimeout(revealAndMove,850);
   };
-  setTimeout(move,500);
- };
  document.addEventListener('click',function(event){
   const button=event.target.closest('button');
   if(!button)return;
@@ -12889,7 +12888,10 @@ body.kr-mode-beginner .kr-ai-reference-fold{display:none!important}
 <script id="krestiva-ai-prediction-ux-runtime-v1">
 (function(){
  const byId=id=>document.getElementById(id);
- function addJump(nav,label,targetId){
+  function addJump(nav,label,targetId){
+   const existing=[...nav.querySelectorAll('button')].find(button=>(button.textContent||'').trim()===label);
+   if(existing){if(existing.getAttribute('data-kr-ai-jump')===targetId)return;existing.remove();}
+   if(nav.querySelector('[data-kr-ai-jump="'+targetId+'"]'))return;
   if(nav.querySelector('[data-kr-ai-jump="'+targetId+'"]'))return;
   const button=document.createElement('button');
   button.type='button';button.className='secondary';button.textContent=label;
