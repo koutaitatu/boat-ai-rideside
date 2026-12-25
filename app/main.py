@@ -1478,6 +1478,99 @@ def _delete_web_push_subscription(endpoint):
         db.execute("DELETE FROM web_push_subscriptions WHERE endpoint=?", (endpoint,))
 
 
+
+async def _notify_ss_rank_if_qualified(race_date, venue_no, race_no, venue_label):
+    """Send one SS-rank push only when all four saved models strongly agree."""
+    if not provider._db_available:
+        return False
+    try:
+        def _read_models():
+            with provider._db_connect() as db:
+                return db.execute(
+                    """SELECT model_key,heads_json,tickets_json,combined_odds
+                       FROM model_race_predictions
+                       WHERE race_date=? AND venue_code=? AND race_no=?""",
+                    (str(race_date), str(venue_no), int(race_no)),
+                ).fetchall()
+        rows = await asyncio.to_thread(_read_models)
+        models = {}
+        for row in rows:
+            key = str(row[0])
+            if key not in ("new_ai_v2", "legacy_ai", "rideside", "krestiva_character"):
+                continue
+            try: heads = json.loads(row[1] or "[]")
+            except Exception: heads = []
+            try: raw_tickets = json.loads(row[2] or "[]")
+            except Exception: raw_tickets = []
+            tickets = set()
+            for item in raw_tickets if isinstance(raw_tickets, list) else []:
+                ticket = item if isinstance(item, str) else (item or {}).get("ticket")
+                if isinstance(ticket, str) and re.fullmatch(r"[1-6]-[1-6]-[1-6]", ticket):
+                    a,b,c = (int(x) for x in ticket.split("-"))
+                    if len({a,b,c}) == 3:
+                        tickets.add(ticket)
+            clean_heads = []
+            for item in heads if isinstance(heads, list) else []:
+                try:
+                    lane = int(item.get("boat") if isinstance(item, dict) else item)
+                    if lane in range(1,7) and lane not in clean_heads:
+                        clean_heads.append(lane)
+                except (TypeError, ValueError):
+                    continue
+            try: odds = float(row[3])
+            except (TypeError, ValueError): odds = 0.0
+            models[key] = {"heads": clean_heads, "tickets": tickets, "odds": odds}
+        required = ("new_ai_v2", "legacy_ai", "rideside", "krestiva_character")
+        if any(key not in models for key in required):
+            return False
+        if any(models[key]["odds"] <= 0 or not math.isfinite(models[key]["odds"]) for key in required):
+            return False
+        head_votes = {}
+        ticket_votes = {}
+        for key in required:
+            for lane in models[key]["heads"][:2]:
+                head_votes[lane] = head_votes.get(lane, 0) + 1
+            for ticket in models[key]["tickets"]:
+                ticket_votes[ticket] = ticket_votes.get(ticket, 0) + 1
+        strongest_head = max(head_votes.values(), default=0)
+        strongest_ticket = max(ticket_votes.values(), default=0)
+        common_tickets = sorted(ticket for ticket, votes in ticket_votes.items() if votes >= 3)
+        if strongest_head < 3 or strongest_ticket < 3 or not common_tickets:
+            return False
+        def _claim():
+            with provider._db_connect() as db:
+                db.execute("""CREATE TABLE IF NOT EXISTS ss_rank_notification_events (
+                    race_date TEXT NOT NULL, venue_code TEXT NOT NULL, race_no INTEGER NOT NULL,
+                    created_at TEXT NOT NULL,
+                    PRIMARY KEY(race_date,venue_code,race_no)
+                )""")
+                cur = db.execute("""INSERT INTO ss_rank_notification_events
+                    (race_date,venue_code,race_no,created_at) VALUES (?,?,?,?)
+                    ON CONFLICT(race_date,venue_code,race_no) DO NOTHING""",
+                    (str(race_date), str(venue_no), int(race_no),
+                     datetime.now(_AUTO_TZ).isoformat(timespec="seconds")))
+                return cur.rowcount == 1
+        claimed = await asyncio.to_thread(_claim)
+        if not claimed:
+            return False
+        head_label = "・".join(f"{lane}号艇" for lane, votes in sorted(head_votes.items(), key=lambda x:(-x[1],x[0])) if votes >= 3)
+        await _send_web_push_notification({
+            "title": f"🔥 KRESTIVA AI｜SSランク 厚張り候補",
+            "body": f"{venue_label} {race_no}R｜頭候補{strongest_head}/4モデル一致・共通3連単{len(common_tickets)}点。最新オッズを再確認してください。",
+            "url": f"/?venue={venue_no}&race={race_no}&date={race_date}",
+            "tag": f"krestiva-ss-{race_date}-{venue_no}-{race_no}",
+            "race_date": str(race_date), "venue": int(venue_no), "race": int(race_no),
+            "head_candidates": head_label, "common_tickets": common_tickets[:12],
+        })
+        logger.info("SS_RANK_PUSH_SENT date=%s venue=%s race=%s head_votes=%s ticket_votes=%s",
+                    race_date, venue_no, race_no, strongest_head, strongest_ticket)
+        return True
+    except Exception as exc:
+        logger.warning("SS_RANK_CHECK_FAILED date=%s venue=%s race=%s error=%s",
+                       race_date, venue_no, race_no, type(exc).__name__)
+        return False
+
+
 async def _send_web_push_notification(payload):
     try:
         public_key, private_key = _get_web_push_config()
@@ -1813,6 +1906,11 @@ async def _preview_monitor_worker():
                                 for b in sorted(boats, key=lambda x: int(x.boat)))
                             key = (date_key, venue_no, race_no)
                             if _preview_monitor_signatures.get(key) == signature:
+                                venue_label = str(venue_info.get("name") or venue_info.get("venue_name")
+                                    or BOAT_RACE_VENUE_NAMES.get(venue_no)
+                                    or BOAT_RACE_VENUE_NAMES.get(str(venue_no)) or f"場{venue_no}")
+                                if _course_history_evidence_complete(race):
+                                    await _notify_ss_rank_if_qualified(date_key, venue_no, race_no, venue_label)
                                 # A unified prediction may already have been refreshed while the
                                 # independent new-AI row still contains a pre-ST snapshot.
                                 has_complete_saved_st = await asyncio.to_thread(
@@ -1870,6 +1968,12 @@ async def _preview_monitor_worker():
                             # published ST values and official course-history evidence exist.
                             await _ensure_official_course_history(race)
                             if _course_history_evidence_complete(race):
+                                await _notify_ss_rank_if_qualified(
+                                    date_key, venue_no, race_no,
+                                    str(venue_info.get("name") or venue_info.get("venue_name")
+                                        or BOAT_RACE_VENUE_NAMES.get(venue_no)
+                                        or BOAT_RACE_VENUE_NAMES.get(str(venue_no)) or f"場{venue_no}")
+                                )
                                 independent_ranking = rank_new_ai_boats(
                                     boats, (boaters_snapshot or {}).get("events") or []
                                 )
