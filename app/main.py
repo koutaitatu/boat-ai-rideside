@@ -11228,27 +11228,27 @@ async def _load_official_racer_roster():
         return rows
 
 
-@app.post("/api/racers/import")
-async def import_racer_directory(file: UploadFile = File(...)):
-    """Import the official racer LZH or a CSV export into the persistent database."""
-    import csv
-    import io as _io
-    filename = (file.filename or "").lower()
-    if not filename.endswith((".csv", ".txt", ".lzh")):
-        raise HTTPException(status_code=400, detail="公式LZH・CSV・TXTファイルを選択してください。")
-    raw = await file.read()
-    if len(raw) > 12 * 1024 * 1024:
-        raise HTTPException(status_code=413, detail="ファイルサイズは12MB以下にしてください。")
-    rows = []
-    if filename.endswith(".lzh"):
-        try:
+_RACER_IMPORT_JOBS = {}
+
+def _process_racer_import(job_id: str, raw: bytes, filename: str):
+    job = _RACER_IMPORT_JOBS[job_id]
+    job.update({"state": "processing", "percent": 5, "message": "ファイル形式を解析中…"})
+    try:
+        import csv
+        import io as _io
+        rows = []
+        if filename.endswith(".lzh"):
             from lhafile import LhaFile
             archive = LhaFile(_io.BytesIO(raw))
-            payload = b"\n".join(archive.read(name) for name in (archive.namelist() or []))
+            names = archive.namelist() or []
+            if not names:
+                raise ValueError("LZH内にファイルがありません")
+            payload = b"\n".join(archive.read(name) for name in names)
             lines = [line for line in payload.splitlines() if len(line) >= 41]
             if not lines and len(payload) >= 41:
                 lines = [payload[i:i + 331] for i in range(0, len(payload), 331) if len(payload[i:i + 331]) >= 41]
-            for line in lines:
+            job.update({"percent": 25, "message": "選手レコードを抽出中…"})
+            for n, line in enumerate(lines):
                 try:
                     number = line[0:4].decode("cp932").strip()
                     name = line[4:20].decode("cp932").strip()
@@ -11258,56 +11258,76 @@ async def import_racer_directory(file: UploadFile = File(...)):
                     continue
                 if re.fullmatch(r"\d{4}", number) and name:
                     rows.append((number, name, kana, grade))
-        except Exception as exc:
-            raise HTTPException(status_code=400, detail="LZHを解析できません。公式の期別成績ファイルか確認してください。") from exc
-    else:
-        decoded = None
-        for encoding in ("utf-8-sig", "cp932", "shift_jis"):
-            try:
-                decoded = raw.decode(encoding)
-                break
-            except UnicodeDecodeError:
-                continue
-        if decoded is None:
-            raise HTTPException(status_code=400, detail="文字コードを読み取れません。UTF-8またはShift-JISのCSVを使用してください。")
-        reader = csv.DictReader(_io.StringIO(decoded))
-        if not reader.fieldnames:
-            raise HTTPException(status_code=400, detail="CSVの1行目に項目名が必要です。")
-        normalized = {unicodedata.normalize("NFKC", str(k or "")).strip().lower(): k for k in reader.fieldnames}
-        def pick(row, keys):
-            for key in keys:
-                original = normalized.get(key)
-                if original is not None and row.get(original) not in (None, ""):
-                    return str(row[original]).strip()
-            return ""
-        for row in reader:
-            number = re.sub(r"\D", "", pick(row, ("登録番号", "登番", "番号", "number", "toban", "racer_no")))
-            name = pick(row, ("選手名", "名前漢字", "氏名", "name", "racer_name"))
-            kana = pick(row, ("フリガナ", "名前カナ", "ふりがな", "kana", "name_kana"))
-            grade = pick(row, ("級別", "級", "grade", "class"))
-            if len(number) == 4 and name:
-                rows.append((number, name, kana, grade))
-    if not rows:
-        raise HTTPException(status_code=400, detail="有効な選手データがありません。公式LZHまたは登録番号・選手名のCSVを確認してください。")
-    try:
+                if n and n % 1000 == 0:
+                    job.update({"percent": min(65, 25 + n * 40 // max(1, len(lines))), "message": f"選手データを解析中… {n:,}件"})
+        else:
+            decoded = None
+            for encoding in ("utf-8-sig", "cp932", "shift_jis"):
+                try:
+                    decoded = raw.decode(encoding)
+                    break
+                except UnicodeDecodeError:
+                    continue
+            if decoded is None:
+                raise ValueError("CSV文字コードを読み取れません")
+            reader = csv.DictReader(_io.StringIO(decoded))
+            if not reader.fieldnames:
+                raise ValueError("CSVの1行目に項目名が必要です")
+            normalized = {unicodedata.normalize("NFKC", str(k or "")).strip().lower(): k for k in reader.fieldnames}
+            def pick(row, keys):
+                for key in keys:
+                    original = normalized.get(key)
+                    if original is not None and row.get(original) not in (None, ""):
+                        return str(row[original]).strip()
+                return ""
+            for row in reader:
+                number = re.sub(r"\D", "", pick(row, ("登録番号", "登番", "番号", "number", "toban", "racer_no")))
+                name = pick(row, ("選手名", "名前漢字", "氏名", "name", "racer_name"))
+                kana = pick(row, ("フリガナ", "名前カナ", "ふりがな", "kana", "name_kana"))
+                grade = pick(row, ("級別", "級", "grade", "class"))
+                if len(number) == 4 and name:
+                    rows.append((number, name, kana, grade))
+        if not rows:
+            raise ValueError("有効な選手データがありません。公式LZHまたは登録番号・選手名のCSVを確認してください。")
+        job.update({"percent": 70, "message": f"{len(rows):,}名をデータベースへ登録中…", "total_rows": len(rows)})
         with provider._db_connect() as db:
             db.execute("""CREATE TABLE IF NOT EXISTS official_racer_directory (
                 racer_number TEXT PRIMARY KEY, racer_name TEXT NOT NULL,
                 kana TEXT NOT NULL DEFAULT '', grade TEXT NOT NULL DEFAULT '',
                 updated_at TEXT NOT NULL)""")
             stamp = datetime.now(ZoneInfo("Asia/Tokyo")).isoformat(timespec="seconds")
-            for number, name, kana, grade in rows:
-                db.execute("""INSERT INTO official_racer_directory
-                    (racer_number,racer_name,kana,grade,updated_at) VALUES (?,?,?,?,?)
-                    ON CONFLICT(racer_number) DO UPDATE SET racer_name=excluded.racer_name,
-                    kana=excluded.kana,grade=excluded.grade,updated_at=excluded.updated_at""",
-                    (number, name, kana, grade, stamp))
+            db.executemany("""INSERT INTO official_racer_directory
+                (racer_number,racer_name,kana,grade,updated_at) VALUES (?,?,?,?,?)
+                ON CONFLICT(racer_number) DO UPDATE SET racer_name=excluded.racer_name,
+                kana=excluded.kana,grade=excluded.grade,updated_at=excluded.updated_at""",
+                [(number, name, kana, grade, stamp) for number, name, kana, grade in rows])
             total = db.execute("SELECT COUNT(*) FROM official_racer_directory").fetchone()[0]
+        job.update({"state": "completed", "percent": 100, "imported": len(rows), "total": total,
+                    "message": f"{len(rows):,}名分を取り込みました。登録済み合計 {total:,}名"})
         logger.info("OFFICIAL_RACER_DIRECTORY_IMPORTED rows=%s total=%s", len(rows), total)
-        return {"ok": True, "imported": len(rows), "total": total, "message": f"{len(rows)}名分を取り込みました。"}
     except Exception as exc:
-        logger.exception("OFFICIAL_RACER_DIRECTORY_IMPORT_FAILED")
-        raise HTTPException(status_code=500, detail="データベースへの保存に失敗しました。") from exc
+        logger.exception("OFFICIAL_RACER_DIRECTORY_IMPORT_FAILED job=%s", job_id)
+        job.update({"state": "failed", "percent": 0, "message": str(exc)[:240]})
+
+@app.post("/api/racers/import")
+async def import_racer_directory(background_tasks: BackgroundTasks, file: UploadFile = File(...)):
+    filename = (file.filename or "").lower()
+    if not filename.endswith((".csv", ".txt", ".lzh")):
+        raise HTTPException(status_code=400, detail="公式LZH・CSV・TXTファイルを選択してください。")
+    raw = await file.read()
+    if len(raw) > 12 * 1024 * 1024:
+        raise HTTPException(status_code=413, detail="ファイルサイズは12MB以下にしてください。")
+    job_id = secrets.token_urlsafe(12)
+    _RACER_IMPORT_JOBS[job_id] = {"state": "queued", "percent": 1, "message": "サーバー処理を開始しています…"}
+    background_tasks.add_task(_process_racer_import, job_id, raw, filename)
+    return {"ok": True, "job_id": job_id, "state": "queued"}
+
+@app.get("/api/racers/import/{job_id}")
+async def racer_import_status(job_id: str):
+    job = _RACER_IMPORT_JOBS.get(job_id)
+    if not job:
+        raise HTTPException(status_code=404, detail="取込ジョブが見つかりません。再度ファイルを選択してください。")
+    return job
 
 
 @app.get("/api/racers/search")
