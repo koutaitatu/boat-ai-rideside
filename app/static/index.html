@@ -11527,59 +11527,11 @@ body .wrap .head-evidence .result-audit summary{
  window.addEventListener('pageshow',bind);
 })();
 </script>
-<script id="krestiva-ai-detail-shortcut-delegation-v3">
+<script id="krestiva-ai-detail-shortcut-delegation-v4">
 (function(){
- if(window.__krDetailShortcutDelegationV3)return;
- window.__krDetailShortcutDelegationV3=true;
- window.krOpenAiDetailTarget=function(targetId){
-  if(typeof window.setKrestivaDisplayMode==='function')window.setKrestivaDisplayMode('detail',{skipAutoScroll:true,skipSubView:true});
-  if(typeof window.switchMainTab==='function')window.switchMainTab('ai');
-  if(typeof window.krestivaSetRaceDetailView==='function')window.krestivaSetRaceDetailView('ai');
-  const targetKey=targetId==='krFourModelTabs'?'krFourModelSection':targetId;
-  let attempts=0;
-  const revealAndMove=function(){
-   attempts++;
-   const target=document.getElementById(targetKey);
-   const tabs=document.getElementById('krFourModelTabs');
-   if(!target||(targetKey==='krFourModelSection'&&!tabs)){
-    if(attempts<80)setTimeout(revealAndMove,100);
-    return;
-   }
-   let node=target;
-   while(node&&node!==document.body){
-    if(node.tagName==='DETAILS')node.open=true;
-    node.hidden=false;
-    if(node.style){node.style.removeProperty('display');node.style.setProperty('visibility','visible','important');}
-    node=node.parentElement;
-   }
-   target.hidden=false;
-   target.style.setProperty('display','block','important');
-   target.style.setProperty('visibility','visible','important');
-   target.setAttribute('tabindex','-1');
-   // Wait for the AI tab and the dynamically mounted comparison to finish layout.
-   const finalMove=()=>{
-    target.scrollIntoView({behavior:'auto',block:'start',inline:'nearest'});
-    const rect=target.getBoundingClientRect();
-    const y=Math.max(0,window.scrollY+rect.top-105);
-    window.scrollTo({top:y,behavior:'auto'});
-    try{target.focus({preventScroll:true});}catch(_){}
-   };
-   setTimeout(()=>requestAnimationFrame(()=>requestAnimationFrame(finalMove)),650);
-   // A second correction defeats late iOS tab/layout scroll restoration.
-   setTimeout(()=>requestAnimationFrame(finalMove),1250);
-  };
-  setTimeout(revealAndMove,350);
- };
- document.addEventListener('click',function(event){
-  const button=event.target&&event.target.closest?event.target.closest('button[data-kr-ai-jump]'):null;
-  if(!button)return;
-  const targetId=button.getAttribute('data-kr-ai-jump');
-  if(!targetId)return;
-  event.preventDefault();
-  event.stopPropagation();
-  if(event.stopImmediatePropagation)event.stopImmediatePropagation();
-  window.krOpenAiDetailTarget(targetId);
- },true);
+ // Legacy document-level capture handler disabled.
+ // The final window-level handler below is the single owner of AI shortcut taps.
+ window.__krDetailShortcutDelegationV4=true;
 })();
 </script>
 
@@ -13605,6 +13557,7 @@ html[data-kr-theme="green"] body .wrap [data-confirm-pass]{
   openTarget(id);
  }
  // Window capture runs before document-level handlers that may swallow the tap.
+ window.addEventListener('pointerdown',dispatch,true);
  window.addEventListener('pointerup',dispatch,true);
  window.addEventListener('click',dispatch,true);
 })();
