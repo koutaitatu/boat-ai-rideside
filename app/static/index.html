@@ -7659,7 +7659,7 @@ function setKrestivaDisplayMode(mode,options={}){
  if(detailPanel){detailPanel.hidden=!(!beginner&&mode==='detail');detailPanel.style.setProperty('display',mode==='detail'?'block':'none','important');}
   [
    'aiHeadSelectionPanel','krAiCandidateSection','boatersAiMetricsPanel','krFourModelSection',
-    'krFourModelSection','krFourModelTabs','krFourModelView','krFourModelConsensus',
+   'krFourModelTabs','krFourModelView','krFourModelConsensus'
   ].forEach(id=>show(document.getElementById(id),!beginner));
  document.querySelectorAll('.ai-quick-nav').forEach(node=>show(node,!beginner));
  try{localStorage.setItem('krestivaDisplayMode',mode)}catch(_){}
@@ -9612,7 +9612,7 @@ html body.kr-mode-beginner #krBeginnerAiGuide{display:block!important;visibility
   };
   setVisible('krBeginnerAiGuide',beginner);
   [
-   'aiHeadSelectionPanel','krAiCandidateSection','boatersAiMetricsPanel',
+    'aiHeadSelectionPanel','krAiCandidateSection','boatersAiMetricsPanel','krFourModelSection',
    'krFourModelTabs','krFourModelView','krFourModelConsensus',
    'aiQuickNav'
   ].forEach(id=>setVisible(id,!beginner));
@@ -12892,7 +12892,6 @@ body.kr-mode-beginner .kr-ai-reference-fold{display:none!important}
    const existing=[...nav.querySelectorAll('button')].find(button=>(button.textContent||'').trim()===label);
    if(existing){if(existing.getAttribute('data-kr-ai-jump')===targetId)return;existing.remove();}
    if(nav.querySelector('[data-kr-ai-jump="'+targetId+'"]'))return;
-  if(nav.querySelector('[data-kr-ai-jump="'+targetId+'"]'))return;
   const button=document.createElement('button');
   button.type='button';button.className='secondary';button.textContent=label;
   button.setAttribute('data-kr-ai-jump',targetId);
