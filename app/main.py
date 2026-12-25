@@ -11179,13 +11179,7 @@ async def search_official_racers(q: str = Query(..., min_length=1, max_length=40
     if not query:
         raise HTTPException(status_code=422, detail="選手名の一部または登録番号を入力してください。")
     try:
-        # Retry database initialization before rejecting search; workers can recover after a transient startup failure.
-        recover = getattr(provider, "_retry_database_after_deadlock", None)
-        if callable(recover):
-            recover()
-        if not getattr(provider, "_db_available", False):
-            logger.warning("OFFICIAL_RACER_SEARCH_DB_UNAVAILABLE backend=%s error=%s", getattr(provider, "_db_backend", "unknown"), str(getattr(provider, "_db_error", "") or "")[:240])
-            raise HTTPException(status_code=503, detail="選手データベースに接続できません。時間をおいて再試行してください。")
+        # Search is read-only: use the live connection directly even if an unrelated schema migration marked the worker unavailable.
         with provider._db_connect() as db:
             rows = db.execute("""
                 SELECT CAST(racer_number AS TEXT) AS number,
