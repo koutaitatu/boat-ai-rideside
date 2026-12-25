@@ -7635,7 +7635,7 @@ async function runFundAllocationPeriodComparison(){
 </script>
 
 <script id="krestiva-display-mode-v1">
-function setKrestivaDisplayMode(mode){
+function setKrestivaDisplayMode(mode,options={}){
  const allowed=['beginner','normal','detail'];
  if(!allowed.includes(mode))return;
  const beginner=mode==='beginner';
@@ -7666,7 +7666,7 @@ function setKrestivaDisplayMode(mode){
  if(mode==='detail')setTimeout(()=>{
   if(typeof window.switchMainTab==='function')window.switchMainTab('ai');
   if(typeof window.krestivaSetRaceDetailView==='function')window.krestivaSetRaceDetailView('ai');
-  document.getElementById('krDetailBoatAnalysis')?.scrollIntoView({behavior:'smooth',block:'start'});
+  if(!options.skipAutoScroll)document.getElementById('krDetailBoatAnalysis')?.scrollIntoView({behavior:'smooth',block:'start'});
  },0);
 }
 (function(){
@@ -11521,13 +11521,9 @@ body .wrap .head-evidence .result-audit summary{
 (function(){
  if(window.__krDetailShortcutDelegation)return;
  window.__krDetailShortcutDelegation=true;
- const targets={
-  '4モデル比較':'krFourModelTabs',
-  '新AI買い目':'independentModelTickets',
-  'BOATERS数値':'boatersAiMetricsPanel'
- };
+ const targets={'4モデル比較':'krFourModelTabs','新AI買い目':'independentModelTickets','BOATERS数値':'boatersAiMetricsPanel'};
  window.krOpenAiDetailTarget=function(targetId){
-  if(typeof window.setKrestivaDisplayMode==='function')window.setKrestivaDisplayMode('detail');
+  if(typeof window.setKrestivaDisplayMode==='function')window.setKrestivaDisplayMode('detail',{skipAutoScroll:true});
   if(typeof window.switchMainTab==='function')window.switchMainTab('ai');
   if(typeof window.krestivaSetRaceDetailView==='function')window.krestivaSetRaceDetailView('ai');
   let tries=0;
@@ -11535,27 +11531,26 @@ body .wrap .head-evidence .result-audit summary{
    tries++;
    const target=document.getElementById(targetId);
    if(target){
-    target.hidden=false;
-    target.removeAttribute('aria-hidden');
-    target.style.setProperty('display','block','important');
-    let parent=target.parentElement;
+    let parent=target;
     while(parent&&parent!==document.body){
      if(parent.tagName==='DETAILS')parent.open=true;
-     if(parent.hidden){parent.hidden=false;parent.style.setProperty('display','block','important');}
+     parent.hidden=false;
+     parent.style.removeProperty('display');
      parent=parent.parentElement;
     }
+    target.hidden=false;
+    target.style.setProperty('display','block','important');
     target.scrollIntoView({behavior:'smooth',block:'start'});
     return;
    }
-   if(tries<30)setTimeout(reveal,180);
+   if(tries<40)setTimeout(reveal,150);
   };
-  reveal();
+  setTimeout(reveal,350);
  };
  document.addEventListener('click',function(event){
   const button=event.target.closest('button');
   if(!button)return;
-  const label=(button.textContent||'').replace(/\\s+/g,' ').trim();
-  const targetId=button.getAttribute('data-kr-ai-jump')||targets[label];
+  const targetId=button.getAttribute('data-kr-ai-jump')||targets[(button.textContent||'').replace(/\\s+/g,' ').trim()];
   if(!targetId)return;
   event.preventDefault();
   event.stopImmediatePropagation();
