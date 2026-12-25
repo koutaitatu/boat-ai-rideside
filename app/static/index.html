@@ -8608,7 +8608,6 @@ async function selectAiNightlyModel(model,preloadedData=null){
     data=await response.json();
    }
    if(!data?.available)throw new Error(data?.error||'データベース未接続');
-  const data=await response.json();if(!data.available)throw new Error(data.error||'データベース未接続');
   if(selected==='compare'){
    // Clear any previously selected single-model summary (e.g. new_ai_v2 491/465/26).
    // The compare tab must show only the four-model common-race denominator.
