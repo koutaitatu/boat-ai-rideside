@@ -11332,29 +11332,39 @@ async def racer_import_status(job_id: str):
 
 @app.get("/api/racers/search")
 async def search_official_racers(q: str = Query(..., min_length=1, max_length=40), limit: int = Query(default=30, ge=1, le=50)):
-    """Search all racers from the official BOAT RACE half-year roster, without live search-page requests."""
+    """Search imported official racer directory using normalized Japanese name/kana."""
     query = unicodedata.normalize("NFKC", " ".join(str(q or "").split())).strip()
     if not query:
         raise HTTPException(status_code=422, detail="選手名または登録番号を入力してください。")
+    def norm(value):
+        return "".join(unicodedata.normalize("NFKC", str(value or "")).casefold().split())
     try:
         roster = []
+        source = "official_racer_directory"
         if getattr(provider, "_db_available", False):
             try:
                 with provider._db_connect() as db:
                     saved = db.execute("SELECT racer_number,racer_name,kana,grade FROM official_racer_directory").fetchall()
-                    roster = [{"number": str(r[0]), "name": str(r[1]), "kana": str(r[2] or ""), "grade": str(r[3] or "")} for r in saved]
-            except Exception:
-                roster = []
+                    roster = [{"number": str(r[0]).strip(), "name": str(r[1] or "").strip(),
+                               "kana": str(r[2] or "").strip(), "grade": str(r[3] or "").strip()}
+                              for r in saved]
+            except Exception as db_exc:
+                logger.warning("OFFICIAL_RACER_DIRECTORY_READ_FAILED error=%s detail=%s",
+                               type(db_exc).__name__, str(db_exc)[:240])
         if not roster:
+            source = "official_half_year_fallback"
             roster = await _load_official_racer_roster()
-        needle = query.casefold()
-        matches = [row for row in roster if needle in row["name"].casefold()
-                   or needle in row["kana"].casefold()
-                   or needle in row["number"]]
+        needle = norm(query)
+        matches = [row for row in roster if needle in norm(row["name"])
+                   or needle in norm(row["kana"])
+                   or needle in norm(row["number"])]
+        logger.info("OFFICIAL_RACER_SEARCH query=%s roster=%s matches=%s source=%s sample=%s",
+                    query, len(roster), len(matches), source,
+                    [(x["number"], x["name"]) for x in matches[:3]])
         results = [{"number": row["number"], "name": row["name"], "grade": row["grade"]}
                    for row in matches[:limit]]
         return {"available": True, "query": query, "count": len(matches),
-                "results": results, "source": "boatrace_official_half_year_roster"}
+                "results": results, "source": source, "directory_count": len(roster)}
     except Exception as exc:
         logger.warning("OFFICIAL_RACER_ROSTER_FAILED query=%s error=%s detail=%s",
                        query, type(exc).__name__, str(exc)[:300])
