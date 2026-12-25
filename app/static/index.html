@@ -11525,39 +11525,46 @@ body .wrap .head-evidence .result-audit summary{
  window.addEventListener('pageshow',bind);
 })();
 </script>
-<script id="krestiva-ai-detail-shortcut-delegation-v1">
+<script id="krestiva-ai-detail-shortcut-delegation-v2">
 (function(){
- if(window.__krDetailShortcutDelegation)return;
- window.__krDetailShortcutDelegation=true;
-  const targets={'4モデル比較':'krFourModelSection','新AI買い目':'independentModelTickets','BOATERS数値':'boatersAiMetricsPanel'};
-  window.krOpenAiDetailTarget=function(targetId){
-   if(typeof window.setKrestivaDisplayMode==='function')window.setKrestivaDisplayMode('detail');
-   if(typeof window.switchMainTab==='function')window.switchMainTab('ai');
-   let attempts=0;
-   const revealAndMove=function(){
-    attempts++;
-    const target=document.getElementById(targetId);
-    if(!target){if(attempts<40)setTimeout(revealAndMove,100);return;}
-    let node=target;
-    while(node&&node!==document.body){
-     if(node.tagName==='DETAILS')node.open=true;
-     node.hidden=false;
-     if(node.style)node.style.removeProperty('display');
-     node=node.parentElement;
-    }
-    target.hidden=false;
-    target.style.removeProperty('display');
-    target.scrollIntoView({behavior:'auto',block:'start'});
-   };
-   setTimeout(revealAndMove,850);
+ if(window.__krDetailShortcutDelegationV2)return;
+ window.__krDetailShortcutDelegationV2=true;
+ window.krOpenAiDetailTarget=function(targetId){
+  // Always enter the AI tab and detail mode first. The comparison UI is mounted asynchronously.
+  if(typeof window.setKrestivaDisplayMode==='function')window.setKrestivaDisplayMode('detail');
+  if(typeof window.switchMainTab==='function')window.switchMainTab('ai');
+  const wanted=targetId==='krFourModelSection'?'krFourModelTabs':targetId;
+  let attempts=0;
+  const move=function(){
+   attempts++;
+   const target=document.getElementById(wanted);
+   if(!target){if(attempts<60)setTimeout(move,100);return;}
+   let parent=target.parentElement;
+   while(parent&&parent!==document.body){
+    if(parent.tagName==='DETAILS')parent.open=true;
+    parent.hidden=false;
+    if(parent.style)parent.style.removeProperty('display');
+    parent=parent.parentElement;
+   }
+   target.hidden=false;
+   target.style.removeProperty('display');
+   // iPhone Safari can mis-handle scrollIntoView inside nested, sticky layouts.
+   requestAnimationFrame(()=>requestAnimationFrame(()=>{
+    const rect=target.getBoundingClientRect();
+    const top=Math.max(0,window.scrollY+rect.top-112);
+    window.scrollTo({top:top,behavior:'auto'});
+   }));
   };
+  setTimeout(move,250);
+ };
  document.addEventListener('click',function(event){
-  const button=event.target.closest('button');
+  const button=event.target&&event.target.closest?event.target.closest('button[data-kr-ai-jump]'):null;
   if(!button)return;
-  const targetId=button.getAttribute('data-kr-ai-jump')||null;
+  const targetId=button.getAttribute('data-kr-ai-jump');
   if(!targetId)return;
   event.preventDefault();
-  event.stopImmediatePropagation();
+  event.stopPropagation();
+  if(event.stopImmediatePropagation)event.stopImmediatePropagation();
   window.krOpenAiDetailTarget(targetId);
  },true);
 })();
@@ -12908,7 +12915,7 @@ body.kr-mode-beginner .kr-ai-reference-fold{display:none!important}
     banner.insertAdjacentElement('afterend',nav);
     nav.dataset.krAiUxMounted='1';
    }
-    addJump(nav,'4モデル比較','krFourModelSection');
+    addJump(nav,'4モデル比較','krFourModelTabs');
    addJump(nav,'新AI買い目','independentModelTickets');
    addJump(nav,'BOATERS数値','boatersAiMetricsPanel');
   }
