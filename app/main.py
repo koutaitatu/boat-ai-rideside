@@ -11172,6 +11172,41 @@ async def venue_meeting_results(venue: str, date: str, racers: str):
     except ProviderNotConfigured as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
 
+@app.get("/api/racers/search")
+async def search_official_racers(q: str = Query(..., min_length=1, max_length=40), limit: int = Query(default=30, ge=1, le=50)):
+    """Search every racer identity available in the imported official K-file archive, not only today's race cards."""
+    query = " ".join(str(q or "").split()).strip()
+    if not query:
+        raise HTTPException(status_code=422, detail="選手名の一部または登録番号を入力してください。")
+    if not getattr(provider, "_db_available", False):
+        raise HTTPException(status_code=503, detail="選手検索用データベースを利用できません。")
+    try:
+        with provider._db_connect() as db:
+            rows = db.execute("""
+                SELECT CAST(racer_number AS TEXT) AS number,
+                       MAX(TRIM(racer_name)) AS name
+                FROM official_k_results
+                WHERE racer_number IS NOT NULL
+                  AND TRIM(COALESCE(racer_name, '')) <> ''
+                  AND (racer_name LIKE ? ESCAPE '\\'
+                       OR CAST(racer_number AS TEXT) LIKE ?)
+                GROUP BY racer_number
+                ORDER BY name COLLATE NOCASE, number
+                LIMIT ?
+            """, ("%" + query.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%",
+                  "%" + query + "%", limit)).fetchall()
+        return {
+            "available": True,
+            "query": query,
+            "count": len(rows),
+            "results": [{"number": str(row[0]), "name": str(row[1]), "grade": ""} for row in rows],
+            "source": "official_k_results_archive",
+            "note": "取り込み済みの公式Kデータに登録された選手が対象です。",
+        }
+    except Exception as exc:
+        logger.warning("OFFICIAL_RACER_SEARCH_FAILED error=%s", type(exc).__name__)
+        raise HTTPException(status_code=503, detail="選手検索を実行できませんでした。") from exc
+
 @app.get("/api/racer/{racer_number}/profile")
 async def racer_official_profile(racer_number: int):
     try:
