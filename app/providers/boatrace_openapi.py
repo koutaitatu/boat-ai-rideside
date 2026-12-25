@@ -3209,6 +3209,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     coverage["uncompared_races"] = max(0, coverage["four_model_saved_races"] - sample_count)
                 except Exception:
                     logger.exception("MODEL_COMPARISON_COVERAGE_READ_FAILED")
+                _perf_mark("coverage_sql")
                 # Read-only diagnostics are fetched in one joined query instead of one query per race.
                 # Keep the same four-model eligibility and reason classification.
                 uncompared_details = []
@@ -3304,7 +3305,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 except Exception:
                     logger.exception("MODEL_COMPARISON_UNCOMPARED_DIAGNOSTIC_FAILED")
                 _perf_mark("diagnostics_python")
-                logger.info("MODEL_COMPARISON_PROFILE date=%s range=%s..%s limit=%s parts_ms=%s rows=%s diagnostics=%s", race_date, date_from, date_to, limit, json.dumps(perf_parts, ensure_ascii=False), len(rows), len(diagnostic_rows) if "diagnostic_rows" in locals() else 0)
+                logger.warning("MODEL_COMPARISON_PROFILE date=%s range=%s..%s limit=%s parts_ms=%s rows=%s diagnostics=%s", race_date, date_from, date_to, limit, json.dumps(perf_parts, ensure_ascii=False), len(rows), len(diagnostic_rows) if "diagnostic_rows" in locals() else 0)
                 coverage["uncompared_details"] = uncompared_details
                 coverage["diagnostic_count"] = len(uncompared_details)
                 coverage["diagnostics_limit"] = 500
