@@ -4379,6 +4379,24 @@ body.allocation-capture-mode .allocation-capture-toggle{position:static!importan
  }
 }
 </style>
+
+<style id="krestivaThemeSkinsV1">
+:root{--kr-theme-accent:#1d5f96;--kr-theme-highlight:#d6b66d;--kr-theme-bg:#07182b;--kr-theme-panel:#102943;--kr-theme-border:#315d80;--kr-theme-text:#edf6ff;--kr-theme-muted:#b8cce0}
+html[data-kr-theme="blue"]{--kr-theme-accent:#20aee5;--kr-theme-highlight:#7be0ff;--kr-theme-bg:#061a2b;--kr-theme-panel:#082b48;--kr-theme-border:#167aa8;--kr-theme-text:#effaff;--kr-theme-muted:#b8eaff}
+html[data-kr-theme="green"]{--kr-theme-accent:#249b70;--kr-theme-highlight:#73e0b1;--kr-theme-bg:#071d19;--kr-theme-panel:#102d27;--kr-theme-border:#28785d;--kr-theme-text:#effff7;--kr-theme-muted:#b8efd7}
+html[data-kr-theme="purple"]{--kr-theme-accent:#9654c9;--kr-theme-highlight:#d7a0ff;--kr-theme-bg:#160f23;--kr-theme-panel:#28183d;--kr-theme-border:#70459a;--kr-theme-text:#fff5ff;--kr-theme-muted:#e7c8ff}
+html[data-kr-theme="blue"] body,html[data-kr-theme="green"] body,html[data-kr-theme="purple"] body{background:var(--kr-theme-bg)!important;color:var(--kr-theme-text)!important}
+html[data-kr-theme="blue"] .main-tabs,html[data-kr-theme="green"] .main-tabs,html[data-kr-theme="purple"] .main-tabs{background:var(--kr-theme-panel)!important;border-color:var(--kr-theme-border)!important}
+html[data-kr-theme="blue"] .main-tab,html[data-kr-theme="green"] .main-tab,html[data-kr-theme="purple"] .main-tab{color:var(--kr-theme-text)!important}
+html[data-kr-theme="blue"] .main-tab.active,html[data-kr-theme="green"] .main-tab.active,html[data-kr-theme="purple"] .main-tab.active{background:var(--kr-theme-accent)!important;color:#fff!important}
+html[data-kr-theme="blue"] .card,html[data-kr-theme="green"] .card,html[data-kr-theme="purple"] .card{border-color:var(--kr-theme-border)!important}
+html[data-kr-theme="blue"] .dashboard-hero,html[data-kr-theme="green"] .dashboard-hero,html[data-kr-theme="purple"] .dashboard-hero{background:var(--kr-theme-panel)!important;border-color:var(--kr-theme-border)!important}
+html[data-kr-theme="blue"] button.primary,html[data-kr-theme="blue"] button:not([data-kr-theme-choice]),html[data-kr-theme="green"] button.primary,html[data-kr-theme="green"] button:not([data-kr-theme-choice]),html[data-kr-theme="purple"] button.primary,html[data-kr-theme="purple"] button:not([data-kr-theme-choice]){--kr-button-theme:var(--kr-theme-accent)}
+html[data-kr-theme="blue"] .main-tab.active,html[data-kr-theme="green"] .main-tab.active,html[data-kr-theme="purple"] .main-tab.active{box-shadow:inset 0 0 0 1px var(--kr-theme-highlight)!important}
+#krestivaThemeSettings [data-kr-theme-choice][aria-pressed="true"]{outline:3px solid var(--kr-theme-highlight);outline-offset:1px;border-color:var(--kr-theme-highlight)!important}
+@media(max-width:480px){#krestivaThemeSettings{padding:12px!important}#krestivaThemeSettings [data-kr-theme-choice]{min-height:82px!important}}
+</style>
+
 </head>
 <body>
 <div id="krestivaSearchLauncher" style="position:fixed!important;left:0!important;top:78vh!important;z-index:2147483647!important;display:flex!important;align-items:flex-start!important;gap:0!important;transform:translateY(-50%)!important">
@@ -5100,6 +5118,26 @@ body #krestivaRaceHub{margin-bottom:14px!important}
 <p style="font-size:12px;color:#526780">※順位はランダム演出です。実際の競艇結果を予測するものではありません。</p></section>
 <section class="card" data-panel="settings" hidden>
 <div class="dashboard-hero"><h2>KRESTIVA AI 設定</h2><p>通知・表示・データ保存など、アプリ共通の設定を管理します。</p></div>
+<section id="krestivaThemeSettings" style="margin:16px 0;padding:15px;border:1px solid #9ab2ca;border-radius:15px;background:#f4f7fb;color:#17304b">
+ <h3 style="margin:0 0 5px;font-size:19px;color:#17304b">🎨 サイトの着せ替え</h3>
+ <p style="margin:0 0 12px;font-size:12px;line-height:1.55;color:#526780">気分に合わせて配色を変更できます。選んだテーマはこの端末に保存され、次回も引き継がれます。</p>
+ <div role="group" aria-label="テーマを選択" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px">
+  <button type="button" data-kr-theme-choice="normal" aria-pressed="true" style="min-height:86px;padding:10px;border:2px solid #1b4c7d;border-radius:11px;background:#102943;color:#fff;text-align:left">
+   <span style="display:flex;gap:5px;margin-bottom:8px"><i style="width:16px;height:16px;border-radius:50%;background:#102943;border:1px solid #fff"></i><i style="width:16px;height:16px;border-radius:50%;background:#1d5f96"></i><i style="width:16px;height:16px;border-radius:50%;background:#d6b66d"></i></span><b>ノーマル</b><small style="display:block;color:#c4d8e8;margin-top:3px">いつもの濃紺</small>
+  </button>
+  <button type="button" data-kr-theme-choice="blue" aria-pressed="false" style="min-height:86px;padding:10px;border:2px solid #c8d6e5;border-radius:11px;background:#082b48;color:#fff;text-align:left">
+   <span style="display:flex;gap:5px;margin-bottom:8px"><i style="width:16px;height:16px;border-radius:50%;background:#082b48;border:1px solid #fff"></i><i style="width:16px;height:16px;border-radius:50%;background:#20b9ef"></i><i style="width:16px;height:16px;border-radius:50%;background:#b4eaff"></i></span><b>サイバーブルー</b><small style="display:block;color:#b8eaff;margin-top:3px">鮮やかな青・近未来</small>
+  </button>
+  <button type="button" data-kr-theme-choice="green" aria-pressed="false" style="min-height:86px;padding:10px;border:2px solid #c8d6e5;border-radius:11px;background:#102d27;color:#fff;text-align:left">
+   <span style="display:flex;gap:5px;margin-bottom:8px"><i style="width:16px;height:16px;border-radius:50%;background:#102d27;border:1px solid #fff"></i><i style="width:16px;height:16px;border-radius:50%;background:#37c58a"></i><i style="width:16px;height:16px;border-radius:50%;background:#b8efd7"></i></span><b>エメラルド</b><small style="display:block;color:#b8efd7;margin-top:3px">深緑・落ち着いた雰囲気</small>
+  </button>
+  <button type="button" data-kr-theme-choice="purple" aria-pressed="false" style="min-height:86px;padding:10px;border:2px solid #c8d6e5;border-radius:11px;background:#28183d;color:#fff;text-align:left">
+   <span style="display:flex;gap:5px;margin-bottom:8px"><i style="width:16px;height:16px;border-radius:50%;background:#28183d;border:1px solid #fff"></i><i style="width:16px;height:16px;border-radius:50%;background:#b66cff"></i><i style="width:16px;height:16px;border-radius:50%;background:#f0c5ff"></i></span><b>パープルネオン</b><small style="display:block;color:#e7c8ff;margin-top:3px">紫・華やかなAI感</small>
+  </button>
+ </div>
+ <div id="krThemeStatus" role="status" aria-live="polite" style="margin-top:10px;font-size:12px;color:#526780">現在：ノーマル</div>
+</section>
+
 <style id="krestivaPushContrast">
 #krestivaPushSettings{background:#f2f7ff!important;color:#17385e!important}
 #krestivaPushSettings h3,#krestivaPushSettings p{color:#17385e!important}
@@ -13025,6 +13063,47 @@ html body .wrap [data-panel="funds"] .allocation-subhead{
  }
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();
  document.addEventListener('click',e=>{if(e.target.closest('[data-tab="home"]'))setTimeout(()=>{init();const g=$('krestivaBeginnerGuide');if(g)g.hidden=false;},120);});
+})();
+</script>
+
+
+<script id="krestivaThemePickerScript">
+(function(){
+ const key='krestiva_theme_choice_v1';
+ const labels={normal:'ノーマル',blue:'サイバーブルー',green:'エメラルド',purple:'パープルネオン'};
+ function applyTheme(name){
+  if(!Object.prototype.hasOwnProperty.call(labels,name))name='normal';
+  document.documentElement.setAttribute('data-kr-theme',name);
+  const meta=document.querySelector('meta[name="theme-color"]');
+  if(meta)meta.setAttribute('content',name==='blue'?'#061a2b':name==='green'?'#071d19':name==='purple'?'#160f23':'#07182b');
+  document.querySelectorAll('[data-kr-theme-choice]').forEach(btn=>{
+   const active=btn.getAttribute('data-kr-theme-choice')===name;
+   btn.setAttribute('aria-pressed',active?'true':'false');
+   btn.style.borderColor=active?'var(--kr-theme-highlight)':'#c8d6e5';
+  });
+  const status=document.getElementById('krThemeStatus');
+  if(status)status.textContent='現在：'+labels[name]+'（この端末に保存済み）';
+ }
+ function init(){
+  let selected='normal';
+  try{selected=localStorage.getItem(key)||'normal'}catch(e){}
+  applyTheme(selected);
+  const root=document.getElementById('krestivaThemeSettings');
+  if(root&&!root.dataset.bound){
+   root.dataset.bound='1';
+   root.addEventListener('click',event=>{
+    const button=event.target.closest('[data-kr-theme-choice]');
+    if(!button)return;
+    const name=button.getAttribute('data-kr-theme-choice');
+    applyTheme(name);
+    try{localStorage.setItem(key,name)}catch(e){
+     const status=document.getElementById('krThemeStatus');
+     if(status)status.textContent='テーマは変更しましたが、この端末への保存ができませんでした。';
+    }
+   });
+  }
+ }
+ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();
 })();
 </script>
 
