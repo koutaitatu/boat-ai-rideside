@@ -7403,6 +7403,87 @@ def model_storage_status(date: str | None = Query(default=None, pattern=r"^\d{8}
     logger.info("MODEL_STORAGE_AUDIT %s", json.dumps(result, ensure_ascii=False))
     return result
 
+
+@app.post("/api/verification/pass-decisions")
+async def save_pass_decision(request: Request):
+    """Idempotently save a four-model pass/skip decision for later result review."""
+    if not getattr(provider, "_db_available", False):
+        raise HTTPException(status_code=503, detail="履歴DBに接続できません。")
+    try:
+        body = await request.json()
+        race_date = str(body.get("race_date") or "")
+        venue_code = str(int(body.get("venue_code")))
+        race_no = int(body.get("race_no"))
+    except (ValueError, TypeError, AttributeError):
+        raise HTTPException(status_code=422, detail="レース情報が正しくありません。")
+    if not re.fullmatch(r"\d{8}", race_date) or int(venue_code) not in range(1,25) or race_no not in range(1,13):
+        raise HTTPException(status_code=422, detail="レース情報が正しくありません。")
+    verdict = str(body.get("verdict") or "")
+    if verdict not in ("見送り候補", "判定保留", "条件付き検討"):
+        raise HTTPException(status_code=422, detail="判断区分が正しくありません。")
+    reasons = body.get("reasons") if isinstance(body.get("reasons"), list) else []
+    evidence = body.get("evidence") if isinstance(body.get("evidence"), dict) else {}
+    with provider._db_connect() as db:
+        db.execute("""CREATE TABLE IF NOT EXISTS ai_pass_decisions (
+            race_date TEXT NOT NULL, venue_code TEXT NOT NULL, race_no INTEGER NOT NULL,
+            verdict TEXT NOT NULL, reasons_json TEXT NOT NULL, evidence_json TEXT NOT NULL,
+            created_at TEXT NOT NULL, PRIMARY KEY(race_date,venue_code,race_no)
+        )""")
+        db.execute("""INSERT INTO ai_pass_decisions
+            (race_date,venue_code,race_no,verdict,reasons_json,evidence_json,created_at)
+            VALUES (?,?,?,?,?,?,?)
+            ON CONFLICT(race_date,venue_code,race_no) DO UPDATE SET
+            verdict=excluded.verdict,reasons_json=excluded.reasons_json,
+            evidence_json=excluded.evidence_json""",
+            (race_date,venue_code,race_no,verdict,
+             json.dumps(reasons[:12], ensure_ascii=False),
+             json.dumps(evidence, ensure_ascii=False)[:12000],
+             datetime.now(ZoneInfo("Asia/Tokyo")).isoformat(timespec="seconds")))
+    return {"saved": True, "race_date": race_date, "venue_code": venue_code, "race_no": race_no}
+
+
+@app.get("/api/verification/pass-decisions")
+def list_pass_decisions(date_from: str | None = Query(default=None, pattern=r"^\d{8}$"),
+                        date_to: str | None = Query(default=None, pattern=r"^\d{8}$"),
+                        limit: int = Query(default=300, ge=1, le=1000)):
+    if not getattr(provider, "_db_available", False):
+        return {"available": False, "records": [], "message": "履歴DBに接続できません。"}
+    clauses, params = [], []
+    if date_from: clauses.append("d.race_date>=?"); params.append(date_from)
+    if date_to: clauses.append("d.race_date<=?"); params.append(date_to)
+    where = (" WHERE " + " AND ".join(clauses)) if clauses else ""
+    with provider._db_connect() as db:
+        db.execute("""CREATE TABLE IF NOT EXISTS ai_pass_decisions (
+            race_date TEXT NOT NULL, venue_code TEXT NOT NULL, race_no INTEGER NOT NULL,
+            verdict TEXT NOT NULL, reasons_json TEXT NOT NULL, evidence_json TEXT NOT NULL,
+            created_at TEXT NOT NULL, PRIMARY KEY(race_date,venue_code,race_no)
+        )""")
+        rows = db.execute("""SELECT d.race_date,d.venue_code,d.race_no,d.verdict,
+            d.reasons_json,d.evidence_json,d.created_at,r.result_json
+            FROM ai_pass_decisions d LEFT JOIN race_results r
+            ON r.race_date=d.race_date AND CAST(r.venue_code AS TEXT)=d.venue_code
+            AND r.race_no=d.race_no""" + where +
+            " ORDER BY d.race_date DESC,d.venue_code,d.race_no LIMIT ?",
+            tuple(params+[limit])).fetchall()
+    records=[]
+    for row in rows:
+        try: reasons=json.loads(row[4] or "[]")
+        except Exception: reasons=[]
+        try: evidence=json.loads(row[5] or "{}")
+        except Exception: evidence={}
+        try:
+            result=json.loads(row[7] or "{}")
+            finish=result.get("finish_order") or result.get("actual_order") or []
+            if not finish and isinstance(result.get("racers"),dict):
+                ranked=sorted(((int(v.get("place_number")),int(k)) for k,v in result["racers"].items()
+                               if isinstance(v,dict) and v.get("place_number")), key=lambda x:x[0])
+                finish=[lane for _,lane in ranked]
+        except Exception: finish=[]
+        records.append({"race_date":row[0],"venue_code":row[1],"race_no":row[2],
+            "verdict":row[3],"reasons":reasons,"evidence":evidence,"created_at":row[6],
+            "result_confirmed":len(finish)>=3,"finish_order":finish[:6] if len(finish)>=3 else None})
+    return {"available":True,"records":records,"count":len(records)}
+
 @app.get("/api/verification/model-comparison")
 def model_race_comparison(date: str | None = Query(default=None, pattern=r"^\d{8}$"),
                           date_from: str | None = Query(default=None, pattern=r"^\d{8}$"),
