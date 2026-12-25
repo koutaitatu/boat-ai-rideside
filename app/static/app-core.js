@@ -1011,6 +1011,15 @@ async function loadHomeDashboard(force=false){
   if(searching)return;const q=$('favSearchInput')?.value.trim();const out=$('favSearchResults');if(!q||!out)return;
   searching=true;$('favSearchButton').disabled=true;out.textContent='開催中・本日の出走表から検索しています…';
   try{
+   if(/^\\d{4,5}$/.test(q)){
+    const profileResponse=await fetch('/api/racer/'+encodeURIComponent(q)+'/profile',{cache:'no-store'});
+    const profile=await profileResponse.json().catch(()=>({}));
+    if(!profileResponse.ok)throw new Error(profile.detail||'登録番号を確認できませんでした');
+    const item={number:q,name:String(profile.name||profile.racer||('登録番号 '+q)),grade:String(profile.grade||'')};
+    out.replaceChildren();const row=document.createElement('div');row.style.cssText='display:flex;align-items:center;gap:8px;padding:8px 0;border-top:1px solid #ffffff24';
+    const label=document.createElement('span');label.style.cssText='flex:1;font-size:13px';label.textContent=item.name+'｜'+item.number+(item.grade?'｜'+item.grade:'');
+    const btn=document.createElement('button');btn.type='button';btn.className='primary';btn.textContent=read().some(x=>x.number===item.number)?'登録済み':'☆追加';btn.disabled=read().some(x=>x.number===item.number);btn.dataset.favAdd=encodeURIComponent(JSON.stringify(item));row.append(label,btn);out.append(row);return;
+   }
    const d=await fetch('/api/venues/today',{cache:'no-store'}).then(r=>{if(!r.ok)throw Error('開催情報を取得できません');return r.json();});
    const venues=Object.entries(d.venues||{});const found=new Map();
    const results=await Promise.all(venues.map(async([code])=>{try{return await fetch('/api/venue/'+code+'/races/today?date='+encodeURIComponent(d.date||''),{cache:'no-store'}).then(r=>r.ok?r.json():null);}catch(_){return null;}}));
