@@ -11178,9 +11178,14 @@ async def search_official_racers(q: str = Query(..., min_length=1, max_length=40
     query = " ".join(str(q or "").split()).strip()
     if not query:
         raise HTTPException(status_code=422, detail="選手名の一部または登録番号を入力してください。")
-    if not getattr(provider, "_db_available", False):
-        raise HTTPException(status_code=503, detail="選手検索用データベースを利用できません。")
     try:
+        # Retry database initialization before rejecting search; workers can recover after a transient startup failure.
+        recover = getattr(provider, "_retry_database_after_deadlock", None)
+        if callable(recover):
+            recover()
+        if not getattr(provider, "_db_available", False):
+            logger.warning("OFFICIAL_RACER_SEARCH_DB_UNAVAILABLE backend=%s error=%s", getattr(provider, "_db_backend", "unknown"), str(getattr(provider, "_db_error", "") or "")[:240])
+            raise HTTPException(status_code=503, detail="選手データベースに接続できません。時間をおいて再試行してください。")
         with provider._db_connect() as db:
             rows = db.execute("""
                 SELECT CAST(racer_number AS TEXT) AS number,
@@ -11203,7 +11208,7 @@ async def search_official_racers(q: str = Query(..., min_length=1, max_length=40
             "note": "取り込み済みの公式Kデータに登録された選手が対象です。",
         }
     except Exception as exc:
-        logger.warning("OFFICIAL_RACER_SEARCH_FAILED error=%s", type(exc).__name__)
+        logger.exception("OFFICIAL_RACER_SEARCH_FAILED backend=%s error=%s", getattr(provider, "_db_backend", "unknown"), type(exc).__name__)
         raise HTTPException(status_code=503, detail="選手検索を実行できませんでした。") from exc
 
 @app.get("/api/racer/{racer_number}/profile")
