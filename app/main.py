@@ -8473,12 +8473,19 @@ def _ensure_model_fund_records_table(db):
 @app.get("/api/verification/model-funds")
 def model_fund_performance(
     period: str = Query(default="all", pattern="^(day|7d|30d|all)$"),
-    record_type: str = Query(default="real", alias="recordType", pattern="^(real|test|all)$"),
+    record_type: str = Query(default="test", alias="recordType"),
     race_date: str | None = Query(default=None, pattern=r"^\d{4}-?\d{2}-?\d{2}$"),
 ):
     """Return model-isolated ROI; real and simulated records are never mixed by default."""
     if not getattr(provider, "_db_available", False):
         raise HTTPException(status_code=503, detail="データベースを利用できません。")
+    record_type = str(record_type or "test").strip().lower()
+    if record_type in {"virtual", "virtual_purchase", "仮想購入", "仮想検証"}:
+        record_type = "test"
+    elif record_type in {"real_purchase", "実購入"}:
+        record_type = "real"
+    if record_type not in {"real", "test", "all"}:
+        raise HTTPException(status_code=422, detail="記録種別は仮想購入または実購入を指定してください。")
     end_date = (race_date or datetime.now(_AUTO_TZ).strftime("%Y%m%d")).replace("-", "")
     try:
         datetime.strptime(end_date, "%Y%m%d")
