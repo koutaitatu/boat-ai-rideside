@@ -26,6 +26,33 @@ from .official_k_archive import extract_official_k_lzh, parse_official_k_text
 
 logger = logging.getLogger("boat_ai.odds_storage")
 
+# Short-lived, process-local cache for expensive read-only verification aggregates.
+# Results are copied on both write and read so callers cannot mutate cached data.
+_VERIFICATION_CACHE_TTL_SECONDS = 15
+_verification_cache = {}
+_verification_cache_lock = threading.RLock()
+
+
+def _cache_verification_aggregate(func):
+    def wrapped(self, *args, **kwargs):
+        key = (func.__name__, id(self), args, tuple(sorted(kwargs.items())))
+        now = monotonic()
+        with _verification_cache_lock:
+            cached = _verification_cache.get(key)
+            if cached and now - cached[0] < _VERIFICATION_CACHE_TTL_SECONDS:
+                return copy.deepcopy(cached[1])
+            # Serialize a cache miss for this small set of aggregate readers. This
+            # prevents simultaneous UI requests from repeating the same full scan.
+            value = func(self, *args, **kwargs)
+            _verification_cache[key] = (monotonic(), copy.deepcopy(value))
+            expired = [cache_key for cache_key, item in _verification_cache.items()
+                       if monotonic() - item[0] >= _VERIFICATION_CACHE_TTL_SECONDS]
+            for cache_key in expired:
+                _verification_cache.pop(cache_key, None)
+            return copy.deepcopy(value)
+    return wrapped
+
+
 
 def _complete_combined_odds(tickets, odds):
     """Return combined odds only when every saved ticket has a valid live price."""
@@ -3798,6 +3825,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             return {"combination": combination, "payout_per_100": payout_per_100}
         return None
 
+    @_cache_verification_aggregate
     def _get_four_model_duel_extension(self):
         """Return four-model ranking and fixed-budget ticket comparisons only."""
         model_keys = ("new_ai_v2", "legacy_ai", "rideside", "krestiva_character")
@@ -4124,6 +4152,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             result["error"] = f"{type(exc).__name__}: {str(exc)[:240]}"
             return result
 
+    @_cache_verification_aggregate
     def get_ai_duel_performance(self):
         """Compare saved AI rankings and matched ticket simulations using captured T-5/T-10 odds."""
         result = {
