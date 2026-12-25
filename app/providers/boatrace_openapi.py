@@ -3250,13 +3250,23 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                             "first_result_date": None, "last_result_date": None,
                             "four_model_saved_races": 0, "uncompared_races": 0}
                 try:
+                    # Count common saves from the canonical prediction table using
+                    # correlated EXISTS. This avoids join fan-out and keeps the date
+                    # predicate scoped to the anchor model row.
+                    common_where = saved_where.replace("race_date", "p0.race_date")
                     coverage_row = db.execute(
                         "SELECT MIN(p0.race_date), MAX(p0.race_date), COUNT(*) "
                         "FROM model_race_predictions p0 "
-                        "JOIN model_race_predictions p1 ON p1.race_date=p0.race_date AND p1.venue_code=p0.venue_code AND p1.race_no=p0.race_no AND p1.model_key='legacy_ai' "
-                        "JOIN model_race_predictions p2 ON p2.race_date=p0.race_date AND p2.venue_code=p0.venue_code AND p2.race_no=p0.race_no AND p2.model_key='rideside' "
-                        "JOIN model_race_predictions p3 ON p3.race_date=p0.race_date AND p3.venue_code=p0.venue_code AND p3.race_no=p0.race_no AND p3.model_key='krestiva_character' "
-                        "WHERE p0.model_key='new_ai_v2'" + saved_where.replace("race_date", "p0.race_date"),
+                        "WHERE p0.model_key='new_ai_v2'" + common_where +
+                        " AND EXISTS (SELECT 1 FROM model_race_predictions p1 "
+                        "WHERE p1.race_date=p0.race_date AND p1.venue_code=p0.venue_code "
+                        "AND p1.race_no=p0.race_no AND p1.model_key='legacy_ai') "
+                        "AND EXISTS (SELECT 1 FROM model_race_predictions p2 "
+                        "WHERE p2.race_date=p0.race_date AND p2.venue_code=p0.venue_code "
+                        "AND p2.race_no=p0.race_no AND p2.model_key='rideside') "
+                        "AND EXISTS (SELECT 1 FROM model_race_predictions p3 "
+                        "WHERE p3.race_date=p0.race_date AND p3.venue_code=p0.venue_code "
+                        "AND p3.race_no=p0.race_no AND p3.model_key='krestiva_character')",
                         tuple(params)
                     ).fetchone()
                     coverage["first_prediction_date"] = coverage_row[0] if coverage_row else None
