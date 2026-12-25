@@ -8466,6 +8466,14 @@ def _ensure_model_fund_records_table(db):
         note TEXT,
         created_at TEXT NOT NULL
     )""")
+    # Additive cross-backend migration; savepoint keeps PostgreSQL usable if already migrated.
+    db.execute("SAVEPOINT model_fund_source_label_migration")
+    try:
+        db.execute("ALTER TABLE model_fund_records ADD COLUMN source_label TEXT NOT NULL DEFAULT ''")
+        db.execute("RELEASE SAVEPOINT model_fund_source_label_migration")
+    except Exception:
+        db.execute("ROLLBACK TO SAVEPOINT model_fund_source_label_migration")
+        db.execute("RELEASE SAVEPOINT model_fund_source_label_migration")
     db.execute("""CREATE INDEX IF NOT EXISTS idx_model_fund_records_period
         ON model_fund_records(race_date, record_type, model_key)""")
 
@@ -8522,14 +8530,24 @@ def model_fund_performance(
         with provider._db_connect() as db:
             _ensure_model_fund_records_table(db)
             rows = db.execute(
-                "SELECT model_key, COUNT(*), COALESCE(SUM(stake),0), "
+                "SELECT model_key, COALESCE(source_label,''), COUNT(*), COALESCE(SUM(stake),0), "
                 "COALESCE(SUM(payout),0) FROM model_fund_records" + where +
-                " GROUP BY model_key",
+                " GROUP BY model_key, COALESCE(source_label,'')",
                 tuple(params),
             ).fetchall()
-        totals = {str(row[0]): {"records": int(row[1] or 0),
-                                "stake": int(row[2] or 0),
-                                "payout": int(row[3] or 0)} for row in rows}
+        totals = {}
+        version_totals = {}
+        for row in rows:
+            key, source_label = str(row[0]), str(row[1] or "")
+            item = {"records": int(row[2] or 0), "stake": int(row[3] or 0), "payout": int(row[4] or 0)}
+            base = totals.setdefault(key, {"records": 0, "stake": 0, "payout": 0})
+            for metric in base:
+                base[metric] += item[metric]
+            version_totals.setdefault(key, []).append({
+                "source_label": source_label or "version_unattributed", **item,
+                "net": item["payout"] - item["stake"],
+                "roi": round(item["payout"] / item["stake"] * 100, 2) if item["stake"] else None,
+            })
     except Exception as exc:
         logger.exception("MODEL_FUND_PERFORMANCE_FAILED")
         raise HTTPException(status_code=503, detail="モデル別回収率を集計できませんでした。") from exc
@@ -8545,8 +8563,8 @@ def model_fund_performance(
     return {
         "available": True, "period": period, "recordType": record_type,
         "date_from": start_date, "date_to": end_date,
-        "models": models,
-        "note": "動作確認用と明記されたテスト記録は保存したままランキング集計から除外。その他の仮想記録のみをモデル別に集計します。",
+        "models": models, "model_versions": version_totals,
+        "note": "動作確認用と明記されたテスト記録は保存したままランキング集計から除外。バージョン不明の既存記録はversion_unattributedとして分離します。",
     }
 
 
@@ -8752,7 +8770,7 @@ def sync_model_fund_simulations(
     try:
         with provider._db_connect() as db:
             rows = db.execute(
-                """SELECT p.race_date,p.venue_code,p.race_no,p.model_key,p.tickets_json,
+                """SELECT p.race_date,p.venue_code,p.race_no,p.model_key,p.source_label,p.tickets_json,
                           r.result_json,r.source
                    FROM model_race_predictions p
                    JOIN race_results r
@@ -8765,7 +8783,7 @@ def sync_model_fund_simulations(
             settled = 0
             skipped = 0
             for row in rows:
-                race_date, venue, race_no, model_key, raw_tickets, raw_result, result_source = row
+                race_date, venue, race_no, model_key, source_label, raw_tickets, raw_result, result_source = row
                 try:
                     tickets = json.loads(raw_tickets or "[]")
                     result_data = json.loads(raw_result or "{}")
@@ -8805,21 +8823,22 @@ def sync_model_fund_simulations(
                     if existing_manual:
                         skipped += 1
                         continue
-                    record_id = "auto-" + "-".join([str(race_date), str(venue).zfill(2), str(int(race_no)), str(model_key), str(unit_stake)])
+                    source_key = re.sub(r"[^A-Za-z0-9_.-]+", "_", str(source_label or "unattributed"))[:80]
+                    record_id = "auto-" + "-".join([str(race_date), str(venue).zfill(2), str(int(race_no)), str(model_key), source_key, str(unit_stake)])
                     created_at = datetime.now(_AUTO_TZ).isoformat(timespec="seconds")
                     db.execute(
                         """INSERT INTO model_fund_records
-                           (record_id,race_date,venue_code,race_no,model_key,record_type,stake,payout,tickets_json,note,created_at)
-                           VALUES (?,?,?,?,?,'test',?,?,?,?,?)
+                           (record_id,race_date,venue_code,race_no,model_key,record_type,stake,payout,tickets_json,note,created_at,source_label)
+                           VALUES (?,?,?,?,?,'test',?,?,?,?,?,?)
                            ON CONFLICT(record_id) DO UPDATE SET
                              stake=excluded.stake,payout=excluded.payout,
                              tickets_json=excluded.tickets_json,note=excluded.note,
-                             created_at=excluded.created_at""",
+                             created_at=excluded.created_at,source_label=excluded.source_label""",
                         (record_id, str(race_date).replace("-", ""), str(venue).zfill(2),
                          int(race_no), str(model_key), stake, payout,
                          json.dumps(clean_tickets, ensure_ascii=False),
                          "自動仮想検証：保存買い目×公式確定3連単。1点あたり" + str(unit_stake) + "円。実購入ではありません。",
-                         created_at),
+                         created_at, str(source_label or "")[:120]),
                     )
                     settled += 1
                 except (TypeError, ValueError, KeyError, json.JSONDecodeError):
