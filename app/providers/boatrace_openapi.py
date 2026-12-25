@@ -3084,7 +3084,14 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
     def get_model_race_comparison(self, race_date=None, limit=500, date_from=None, date_to=None):
         """Compare model forecasts overall and on an identical race sample."""
         empty = {"available": False, "models": {}, "same_race_count": 0, "evaluated_count": 0, "same_race_comparison": {"sample_count": 0, "models": {}}}
+        # A Render worker can start while another worker is applying PostgreSQL
+        # schema changes. If its initial connection hit a transient deadlock,
+        # retry recovery on this read endpoint before returning an empty result.
         if not self._db_available:
+            self._retry_database_after_deadlock()
+        if not self._db_available:
+            logger.warning("MODEL_COMPARISON_UNAVAILABLE backend=%s error=%s",
+                           self._db_backend, str(self._db_error or "unknown")[:180])
             return empty
         perf_last = monotonic()
         perf_parts = {}
