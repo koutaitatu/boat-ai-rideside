@@ -3109,14 +3109,20 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     else:
                         excluded_unverified_new_ai += 1
                 _perf_mark("legacy_json_scan")
-                rows = db.execute("""SELECT p.race_date,p.venue_code,p.race_no,p.model_key,
+                comparison_sql = """SELECT p.race_date,p.venue_code,p.race_no,p.model_key,
                     p.heads_json,p.ranking_json,p.tickets_json,p.combined_odds,
                     r.result_json,p.saved_at
                     FROM model_race_predictions p
                     JOIN race_results r ON r.race_date=p.race_date
                       AND r.venue_code=p.venue_code AND r.race_no=p.race_no
-                    WHERE 1=1""" + where + " ORDER BY p.race_date DESC LIMIT ?",
-                    tuple(params + [max(1, min(int(limit), 2500))])).fetchall()
+                    WHERE 1=1""" + where + " ORDER BY p.race_date DESC LIMIT ?"
+                comparison_params = tuple(params + [max(1, min(int(limit), 2500))])
+                try:
+                    comparison_plan = db.execute("EXPLAIN QUERY PLAN " + comparison_sql, comparison_params).fetchall()
+                    logger.warning("MODEL_COMPARISON_QUERY_PLAN plan=%s", json.dumps(comparison_plan, ensure_ascii=False))
+                except Exception:
+                    logger.exception("MODEL_COMPARISON_QUERY_PLAN_FAILED")
+                rows = db.execute(comparison_sql, comparison_params).fetchall()
                 _perf_mark("evaluated_rows_sql")
                 model_keys = ("new_ai_v2", "legacy_ai", "rideside", "krestiva_character")
                 by_model = {k: {"saved": saved_counts.get(k, 0), "evaluated": 0, "pending": saved_counts.get(k, 0),
