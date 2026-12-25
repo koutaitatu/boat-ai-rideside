@@ -10372,7 +10372,9 @@ body.kr-race-active .krx-bottom{display:grid!important;position:fixed!important;
   if(workflow.children.length)main.appendChild(workflow);
   if(note&&note.parentNode===main)main.insertBefore(note,raceSection);
   // Reorder into a simple flow: note, race, candidate, tools, workflow.
-  main.replaceChildren(...[note,beginnerGuide,candidateSection,detailPanel,raceSection,toolsSection,referenceSection,workflow].filter(Boolean));
+  const fourModelSection=document.getElementById('krFourModelSection');
+  // Keep the dynamically mounted comparison section attached when rebuilding the AI workspace.
+  main.replaceChildren(...[note,beginnerGuide,candidateSection,fourModelSection,detailPanel,raceSection,toolsSection,referenceSection,workflow].filter(Boolean));
   if(detailPanel){const detailMode=document.body.classList.contains('kr-mode-detail');detailPanel.hidden=!detailMode;detailPanel.style.setProperty('display',detailMode?'block':'none','important');}
   // Preserve the live countdown dock and fixed deadline control outside the card.
   if(anchor&&anchor.parentNode!==main)main.insertBefore(anchor,raceSection);
