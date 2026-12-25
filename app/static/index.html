@@ -11525,37 +11525,48 @@ body .wrap .head-evidence .result-audit summary{
  window.addEventListener('pageshow',bind);
 })();
 </script>
-<script id="krestiva-ai-detail-shortcut-delegation-v2">
+<script id="krestiva-ai-detail-shortcut-delegation-v3">
 (function(){
- if(window.__krDetailShortcutDelegationV2)return;
- window.__krDetailShortcutDelegationV2=true;
+ if(window.__krDetailShortcutDelegationV3)return;
+ window.__krDetailShortcutDelegationV3=true;
  window.krOpenAiDetailTarget=function(targetId){
-  // Always enter the AI tab and detail mode first. The comparison UI is mounted asynchronously.
-  if(typeof window.setKrestivaDisplayMode==='function')window.setKrestivaDisplayMode('detail');
+  if(typeof window.setKrestivaDisplayMode==='function')window.setKrestivaDisplayMode('detail',{skipAutoScroll:true,skipSubView:true});
   if(typeof window.switchMainTab==='function')window.switchMainTab('ai');
-  const wanted=targetId==='krFourModelSection'?'krFourModelTabs':targetId;
+  if(typeof window.krestivaSetRaceDetailView==='function')window.krestivaSetRaceDetailView('ai');
+  const targetKey=targetId==='krFourModelTabs'?'krFourModelSection':targetId;
   let attempts=0;
-  const move=function(){
+  const revealAndMove=function(){
    attempts++;
-   const target=document.getElementById(wanted);
-   if(!target){if(attempts<60)setTimeout(move,100);return;}
-   let parent=target.parentElement;
-   while(parent&&parent!==document.body){
-    if(parent.tagName==='DETAILS')parent.open=true;
-    parent.hidden=false;
-    if(parent.style)parent.style.removeProperty('display');
-    parent=parent.parentElement;
+   const target=document.getElementById(targetKey);
+   const tabs=document.getElementById('krFourModelTabs');
+   if(!target||(targetKey==='krFourModelSection'&&!tabs)){
+    if(attempts<80)setTimeout(revealAndMove,100);
+    return;
+   }
+   let node=target;
+   while(node&&node!==document.body){
+    if(node.tagName==='DETAILS')node.open=true;
+    node.hidden=false;
+    if(node.style){node.style.removeProperty('display');node.style.setProperty('visibility','visible','important');}
+    node=node.parentElement;
    }
    target.hidden=false;
-   target.style.removeProperty('display');
-   // iPhone Safari can mis-handle scrollIntoView inside nested, sticky layouts.
-   requestAnimationFrame(()=>requestAnimationFrame(()=>{
+   target.style.setProperty('display','block','important');
+   target.style.setProperty('visibility','visible','important');
+   target.setAttribute('tabindex','-1');
+   // Wait for the AI tab and the dynamically mounted comparison to finish layout.
+   const finalMove=()=>{
+    target.scrollIntoView({behavior:'auto',block:'start',inline:'nearest'});
     const rect=target.getBoundingClientRect();
-    const top=Math.max(0,window.scrollY+rect.top-112);
-    window.scrollTo({top:top,behavior:'auto'});
-   }));
+    const y=Math.max(0,window.scrollY+rect.top-105);
+    window.scrollTo({top:y,behavior:'auto'});
+    try{target.focus({preventScroll:true});}catch(_){}
+   };
+   setTimeout(()=>requestAnimationFrame(()=>requestAnimationFrame(finalMove)),650);
+   // A second correction defeats late iOS tab/layout scroll restoration.
+   setTimeout(()=>requestAnimationFrame(finalMove),1250);
   };
-  setTimeout(move,250);
+  setTimeout(revealAndMove,350);
  };
  document.addEventListener('click',function(event){
   const button=event.target&&event.target.closest?event.target.closest('button[data-kr-ai-jump]'):null;
@@ -12915,7 +12926,7 @@ body.kr-mode-beginner .kr-ai-reference-fold{display:none!important}
     banner.insertAdjacentElement('afterend',nav);
     nav.dataset.krAiUxMounted='1';
    }
-    addJump(nav,'4モデル比較','krFourModelTabs');
+    addJump(nav,'4モデル比較','krFourModelSection');
    addJump(nav,'新AI買い目','independentModelTickets');
    addJump(nav,'BOATERS数値','boatersAiMetricsPanel');
   }
