@@ -1008,32 +1008,31 @@ async function loadHomeDashboard(force=false){
   });
  }
  async function searchRacers(){
-  if(searching)return;const q=$('favSearchInput')?.value.trim();const out=$('favSearchResults');if(!q||!out)return;
-  searching=true;$('favSearchButton').disabled=true;out.textContent='開催中・本日の出走表から検索しています…';
+  if(searching)return;
+  const q=$('favSearchInput')?.value.trim();const out=$('favSearchResults');
+  if(!q||!out)return;
+  searching=true;$('favSearchButton').disabled=true;
+  out.textContent='登録済みの公式選手データ全体から検索しています…';
   try{
-   if(/^\\d{4,5}$/.test(q)){
-    const profileResponse=await fetch('/api/racer/'+encodeURIComponent(q)+'/profile',{cache:'no-store'});
-    const profile=await profileResponse.json().catch(()=>({}));
-    if(!profileResponse.ok)throw new Error(profile.detail||'登録番号を確認できませんでした');
-    const item={number:q,name:String(profile.name||profile.racer||('登録番号 '+q)),grade:String(profile.grade||'')};
-    out.replaceChildren();const row=document.createElement('div');row.style.cssText='display:flex;align-items:center;gap:8px;padding:8px 0;border-top:1px solid #ffffff24';
-    const label=document.createElement('span');label.style.cssText='flex:1;font-size:13px';label.textContent=item.name+'｜'+item.number+(item.grade?'｜'+item.grade:'');
-    const btn=document.createElement('button');btn.type='button';btn.className='primary';btn.textContent=read().some(x=>x.number===item.number)?'登録済み':'☆追加';btn.disabled=read().some(x=>x.number===item.number);btn.dataset.favAdd=encodeURIComponent(JSON.stringify(item));row.append(label,btn);out.append(row);return;
-   }
-   const d=await fetch('/api/venues/today',{cache:'no-store'}).then(r=>{if(!r.ok)throw Error('開催情報を取得できません');return r.json();});
-   const venues=Object.entries(d.venues||{});const found=new Map();
-   const results=await Promise.all(venues.map(async([code])=>{try{return await fetch('/api/venue/'+code+'/races/today?date='+encodeURIComponent(d.date||''),{cache:'no-store'}).then(r=>r.ok?r.json():null);}catch(_){return null;}}));
-   results.forEach(data=>(data?.races||[]).forEach(r=>(r.racers||[]).forEach(p=>{
-    const number=String(p.racer_number||'');const name=String(p.name||'');
-    if(!number||!name||name==='データ未取得')return;
-    if(name.includes(q)||number.includes(q))found.set(number,{number,name,grade:p.grade||''});
-   })));
+   const response=await fetch('/api/racers/search?q='+encodeURIComponent(q)+'&limit=40',{cache:'no-store',headers:{'Accept':'application/json'}});
+   const data=await response.json().catch(()=>({}));
+   if(!response.ok)throw new Error(data.detail||'選手検索に失敗しました');
+   const matches=Array.isArray(data.results)?data.results:[];
    out.replaceChildren();
-   const matches=[...found.values()].slice(0,20);
-   if(!matches.length){out.textContent='該当選手が見つかりません。本日の出走表に登録されていない選手は、登録番号からも検索できません。';return;}
-   matches.forEach(x=>{const row=document.createElement('div');row.style.cssText='display:flex;align-items:center;gap:8px;padding:8px 0;border-top:1px solid #ffffff24';
-    const label=document.createElement('span');label.style.cssText='flex:1;font-size:13px';label.textContent=x.name+'｜'+x.number+(x.grade?'｜'+x.grade:'');
-    const btn=document.createElement('button');btn.type='button';btn.className='primary';btn.textContent=read().some(y=>y.number===x.number)?'登録済み':'☆追加';btn.disabled=read().some(y=>y.number===x.number);btn.dataset.favAdd=encodeURIComponent(JSON.stringify(x));
+   if(!matches.length){
+    out.textContent='該当する選手が見つかりません。公式Kデータにまだ取り込まれていない選手は検索対象外です。';
+    return;
+   }
+   const summary=document.createElement('p');summary.style.cssText='font-size:12px;color:#c8d7e8;margin:4px 0 8px';
+   summary.textContent=matches.length+'人見つかりました（名前の一部・登録番号の一部で検索できます）。';
+   out.append(summary);
+   matches.forEach(x=>{
+    const item={number:String(x.number||''),name:String(x.name||''),grade:String(x.grade||'')};
+    if(!/^\\d{1,5}$/.test(item.number)||!item.name)return;
+    const row=document.createElement('div');row.style.cssText='display:flex;align-items:center;gap:8px;padding:8px 0;border-top:1px solid #ffffff24';
+    const label=document.createElement('span');label.style.cssText='flex:1;font-size:13px';label.textContent=item.name+'｜'+item.number;
+    const already=read().some(y=>String(y.number)===item.number);
+    const btn=document.createElement('button');btn.type='button';btn.className='primary';btn.textContent=already?'登録済み':'☆追加';btn.disabled=already;btn.dataset.favAdd=encodeURIComponent(JSON.stringify(item));
     row.append(label,btn);out.append(row);
    });
   }catch(e){out.textContent='検索できませんでした：'+(e.message||e);}
