@@ -2338,6 +2338,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         return {**(history if isinstance(history, dict) else {"enabled": False}),
                 "races": pending, "pending_races": len(pending)}
 
+    @_cache_verification_aggregate
     def get_scenario_condition_analysis(self, race_date=None):
         """Aggregate verified scenario outcomes against features saved with each forecast."""
         self._retry_database_after_deadlock()
