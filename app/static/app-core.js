@@ -1016,20 +1016,34 @@ async function loadHomeDashboard(force=false){
   const wrap=$('favRacerImportProgressWrap'),bar=$('favRacerImportProgress'),percent=$('favRacerImportPercent');
   const file=input?.files?.[0];if(!file){status.textContent='先に公式LZHまたはCSVファイルを選択してください。';return;}
   if(file.size>12*1024*1024){status.textContent='12MBを超えています。';return;}
-  button.disabled=true;wrap.style.display='block';bar.style.width='0%';percent.textContent='0%';status.textContent='アップロード準備中…';
+  button.disabled=true;wrap.style.display='block';bar.style.width='0%';percent.textContent='0%';status.textContent='アップロード中…';
   try{
    const form=new FormData();form.append('file',file);
    const data=await new Promise((resolve,reject)=>{
     const xhr=new XMLHttpRequest();xhr.open('POST','/api/racers/import');xhr.responseType='json';xhr.timeout=180000;
-    xhr.upload.onprogress=e=>{if(e.lengthComputable){const n=Math.max(0,Math.min(100,Math.round(e.loaded/e.total*100)));bar.style.width=n+'%';percent.textContent=n+'%';status.textContent=n<100?'ファイルを送信中…':'送信完了。サーバーで選手データを解析・登録中…';}};
+    xhr.upload.onprogress=e=>{if(e.lengthComputable){const n=Math.max(0,Math.min(100,Math.round(e.loaded/e.total*100)));bar.style.width=n+'%';percent.textContent=n+'%';status.textContent=n<100?'ファイル送信中…':'送信完了。サーバー処理を開始しています…';}};
     xhr.onload=()=>{const body=xhr.response||(()=>{try{return JSON.parse(xhr.responseText||'{}')}catch(_){return {}}})();if(xhr.status>=200&&xhr.status<300)resolve(body);else reject(new Error(body.detail||('HTTP '+xhr.status)));};
     xhr.onerror=()=>reject(new Error('通信に失敗しました。通信状態を確認して再試行してください。'));
-    xhr.ontimeout=()=>reject(new Error('処理が3分を超えました。時間をおいて再試行してください。'));
+    xhr.ontimeout=()=>reject(new Error('アップロードがタイムアウトしました。'));
     xhr.send(form);
    });
-   bar.style.width='100%';percent.textContent='100%';status.textContent='✓ '+(data.message||'取込完了')+'（登録済み合計 '+Number(data.total||0)+'名）';
-   input.value='';
-   const query=$('favSearchInput')?.value.trim();if(query){status.textContent+=' 検索結果を更新中…';await searchRacers();status.textContent='✓ '+(data.message||'取込完了')+'（登録済み合計 '+Number(data.total||0)+'名）';}
+   if(!data.job_id)throw new Error(data.detail||'取込ジョブを開始できませんでした。');
+   let done=false;
+   for(let attempt=0;attempt<180;attempt++){
+    const response=await fetch('/api/racers/import/'+encodeURIComponent(data.job_id),{cache:'no-store'});
+    const state=await response.json().catch(()=>({}));
+    if(!response.ok)throw new Error(state.detail||('HTTP '+response.status));
+    const n=Math.max(0,Math.min(100,Number(state.percent||0)));
+    bar.style.width=n+'%';percent.textContent=n+'%';status.textContent=state.message||'サーバーで登録中…';
+    if(state.state==='completed'){
+     done=true;input.value='';status.textContent='✓ '+state.message;
+     const query=$('favSearchInput')?.value.trim();if(query)await searchRacers();
+     break;
+    }
+    if(state.state==='failed')throw new Error(state.message||'取込に失敗しました。');
+    await new Promise(resolve=>setTimeout(resolve,1000));
+   }
+   if(!done)throw new Error('処理に時間がかかっています。画面を閉じずに再度状態を確認してください。');
   }catch(error){status.textContent='取込失敗：'+(error.message||error);}
   finally{button.disabled=false;}
  }
