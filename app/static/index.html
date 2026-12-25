@@ -5374,6 +5374,14 @@ body.analysis-shot-focus section[data-panel=analysis] #aiDuelPerformance,body.an
 </section>
 <section class="card" data-panel="home" id="homeDashboard">
  <div class="dashboard-hero krestia-hero"><div class="krestia-hero-copy"><h2>KRESTIVA AI</h2><p>全国24場・全12Rを対象に、予想・オッズ・結果の状況をまとめて確認。</p><span class="krestia-greeting">クレスティア「今日も一緒に確認しましょう！」</span></div><img class="krestia-mini" src="/static/03AEEE12-AB23-4401-8810-A4AEF4702F77.png" alt="KRESTIVA AI公式ナビゲーター・クレスティアと相棒ロボット" loading="eager" decoding="async"></div>
+ 
+<section id="krestivaBeginnerGuide" class="kg-guide" aria-label="初心者向け操作ガイド">
+ <div class="kg-head"><h3>🔰 はじめての操作ガイド</h3><button type="button" class="kg-toggle" id="kgHide">閉じる</button></div>
+ <p>上から順番に進めましょう。各ボタンで該当画面を開けます。</p>
+ <div class="kg-progress"><span id="kgProgressBar"></span></div>
+ <div id="kgSteps"></div>
+ <div class="kg-foot"><span id="kgProgressText">0 / 6 完了</span><button type="button" class="kg-toggle" id="kgReset">進捗リセット</button></div>
+</section>
  <div class="dashboard-head"><div><h2 style="margin:0">本日の全体状況</h2><p class="muted" id="dashboardDate" style="margin:3px 0 0">データを読み込み中…</p></div><div style="display:flex;gap:7px;flex-wrap:wrap;justify-content:flex-end"><button type="button" class="primary" id="homePurchasePrecheckButton" onclick="openPurchasePrecheck()">✓ 購入前チェック</button><button type="button" class="secondary" id="dashboardRefreshButton" onclick="loadHomeDashboard(true)">状況を更新</button></div></div>
  <div class="dashboard-kpis">
   <div class="dashboard-kpi"><small>全レース台帳</small><strong id="dashboardRaces">—</strong></div>
@@ -12868,6 +12876,62 @@ html body .wrap [data-panel="funds"] .allocation-subhead{
  }
 }
 </style>
+
+
+<style id="krestivaBeginnerGuideStyles">
+#krestivaBeginnerGuide{margin:10px 0 14px;padding:13px;background:linear-gradient(145deg,#101f38,#193454);border:1px solid #b99a60;border-radius:14px;color:#f5f7fb}
+#krestivaBeginnerGuide .kg-head,#krestivaBeginnerGuide .kg-foot{display:flex;justify-content:space-between;align-items:center;gap:8px}
+#krestivaBeginnerGuide h3{margin:0;color:#f2d18b;font-size:16px}
+#krestivaBeginnerGuide p{margin:5px 0 10px;color:#d5dfec;font-size:12px;line-height:1.5}
+#krestivaBeginnerGuide .kg-progress{height:6px;background:#34465f;border-radius:99px;overflow:hidden;margin:8px 0 10px}
+#krestivaBeginnerGuide .kg-progress span{display:block;height:100%;background:#e7c16f;width:0;transition:width .2s}
+#krestivaBeginnerGuide .kg-step{display:grid;grid-template-columns:24px minmax(0,1fr) auto;gap:8px;align-items:center;padding:8px 0;border-top:1px solid #ffffff20}
+#krestivaBeginnerGuide .kg-num{width:23px;height:23px;border-radius:50%;display:grid;place-items:center;background:#304663;color:#fff;font-size:11px;font-weight:800}
+#krestivaBeginnerGuide .kg-step.done .kg-num{background:#19795c}
+#krestivaBeginnerGuide .kg-name{font-size:13px;font-weight:800;color:#fff}
+#krestivaBeginnerGuide .kg-desc{font-size:11px;color:#c2d0e0;margin-top:2px;line-height:1.4}
+#krestivaBeginnerGuide button{padding:7px 9px;font-size:11px;white-space:nowrap;border-radius:8px}
+#krestivaBeginnerGuide .kg-go{background:#e8c675;color:#142641}
+#krestivaBeginnerGuide .kg-done{background:#314968;color:#fff;border:1px solid #71849d}
+#krestivaBeginnerGuide .kg-toggle{background:transparent;color:#f3d995;border:1px solid #a88d59}
+#krestivaBeginnerGuide .kg-foot{margin-top:8px;font-size:11px;color:#cbd7e6}
+@media(max-width:390px){#krestivaBeginnerGuide{padding:10px}#krestivaBeginnerGuide .kg-step{grid-template-columns:22px minmax(0,1fr);gap:7px}#krestivaBeginnerGuide .kg-step>div:last-child{grid-column:2;justify-content:flex-start}#krestivaBeginnerGuide .kg-desc{font-size:10px}}
+</style>
+<script id="krestivaBeginnerGuideScript">
+(function(){
+ const steps=[
+  {name:'レースを選ぶ',desc:'開催場・日付・レース番号を選択します。',tab:'race',label:'レース画面へ'},
+  {name:'出走表・展示を確認',desc:'選手情報、展示タイム、STを確認します。',tab:'race',label:'出走表を確認'},
+  {name:'AI予想を確認',desc:'展示・ST公開後のAI予想と買い目を確認します。',tab:'ai',label:'AI予想へ'},
+  {name:'オッズを確認',desc:'3連単オッズと取得時刻を確認します。',tab:'odds',label:'オッズ画面へ'},
+  {name:'資金配分を確認',desc:'予算・買い目ごとの金額・合成オッズを確認します。',tab:'funds',label:'資金配分へ'},
+  {name:'結果・成績を検証',desc:'レース終了後に結果照合とAI成績を確認します。',tab:'audit',label:'検証画面へ'}
+ ];
+ const key='krestiva_beginner_guide_v2';let done={};
+ try{done=JSON.parse(localStorage.getItem(key)||'{}')||{}}catch(e){}
+ const $=id=>document.getElementById(id);
+ function render(){
+  const root=$('kgSteps');if(!root)return;
+  root.innerHTML=steps.map((x,i)=>'<div class="kg-step '+(done[i]?'done':'')+'"><span class="kg-num">'+(done[i]?'✓':i+1)+'</span><div><div class="kg-name">'+x.name+'</div><div class="kg-desc">'+x.desc+'</div></div><div style="display:flex;gap:5px"><button type="button" class="kg-go" data-kg-go="'+i+'">'+x.label+'</button><button type="button" class="kg-done" data-kg-done="'+i+'">'+(done[i]?'取消':'完了')+'</button></div></div>').join('');
+  const n=steps.filter((x,i)=>done[i]).length;$('kgProgressBar').style.width=(n/steps.length*100)+'%';$('kgProgressText').textContent=n+' / 6 完了';
+ }
+ function init(){
+  const guide=$('krestivaBeginnerGuide');if(!guide||guide.dataset.bound)return;
+  guide.dataset.bound='1';
+  guide.addEventListener('click',e=>{
+   const go=e.target.closest('[data-kg-go]');
+   if(go){const step=steps[Number(go.dataset.kgGo)];if(step&&typeof window.switchMainTab==='function')window.switchMainTab(step.tab);return;}
+   const check=e.target.closest('[data-kg-done]');
+   if(check){const i=Number(check.dataset.kgDone);done[i]=!done[i];try{localStorage.setItem(key,JSON.stringify(done))}catch(err){}render();}
+  });
+  $('kgHide').addEventListener('click',()=>{guide.hidden=true;});
+  $('kgReset').addEventListener('click',()=>{done={};try{localStorage.removeItem(key)}catch(e){}render();});
+  render();
+ }
+ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();
+ document.addEventListener('click',e=>{if(e.target.closest('[data-tab="home"]'))setTimeout(()=>{init();const g=$('krestivaBeginnerGuide');if(g)g.hidden=false;},120);});
+})();
+</script>
 
 </body>
 </html>
