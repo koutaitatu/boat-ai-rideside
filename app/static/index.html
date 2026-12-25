@@ -11521,30 +11521,45 @@ body .wrap .head-evidence .result-audit summary{
 (function(){
  if(window.__krDetailShortcutDelegation)return;
  window.__krDetailShortcutDelegation=true;
+ const targets={
+  '4モデル比較':'krFourModelTabs',
+  '新AI買い目':'independentModelTickets',
+  'BOATERS数値':'boatersAiMetricsPanel'
+ };
+ window.krOpenAiDetailTarget=function(targetId){
+  if(typeof window.setKrestivaDisplayMode==='function')window.setKrestivaDisplayMode('detail');
+  if(typeof window.switchMainTab==='function')window.switchMainTab('ai');
+  if(typeof window.krestivaSetRaceDetailView==='function')window.krestivaSetRaceDetailView('ai');
+  let tries=0;
+  const reveal=function(){
+   tries++;
+   const target=document.getElementById(targetId);
+   if(target){
+    target.hidden=false;
+    target.removeAttribute('aria-hidden');
+    target.style.setProperty('display','block','important');
+    let parent=target.parentElement;
+    while(parent&&parent!==document.body){
+     if(parent.tagName==='DETAILS')parent.open=true;
+     if(parent.hidden){parent.hidden=false;parent.style.setProperty('display','block','important');}
+     parent=parent.parentElement;
+    }
+    target.scrollIntoView({behavior:'smooth',block:'start'});
+    return;
+   }
+   if(tries<30)setTimeout(reveal,180);
+  };
+  reveal();
+ };
  document.addEventListener('click',function(event){
   const button=event.target.closest('button');
   if(!button)return;
   const label=(button.textContent||'').replace(/\\s+/g,' ').trim();
-  const targetId=button.getAttribute('data-kr-ai-jump')||
-   (label==='4モデル比較'?'krFourModelTabs':
-    label==='新AI買い目'?'independentModelTickets':
-    label==='BOATERS数値'?'boatersAiMetricsPanel':'');
+  const targetId=button.getAttribute('data-kr-ai-jump')||targets[label];
   if(!targetId)return;
   event.preventDefault();
   event.stopImmediatePropagation();
-  const reveal=function(){
-   if(typeof window.setKrestivaDisplayMode==='function')window.setKrestivaDisplayMode('detail');
-   const target=document.getElementById(targetId);
-   if(target){
-    target.hidden=false;
-    target.style.removeProperty('display');
-    const parent=target.closest('details');
-    if(parent)parent.open=true;
-    target.scrollIntoView({behavior:'smooth',block:'start'});
-   }
-  };
-  reveal();
-  setTimeout(reveal,250);
+  window.krOpenAiDetailTarget(targetId);
  },true);
 })();
 </script>
