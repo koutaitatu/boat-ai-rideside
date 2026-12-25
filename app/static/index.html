@@ -4750,9 +4750,18 @@ a{color:#6bdcf4}
 }
 </style>
 
+<style id="krestiva-admin-header-icon-v1">
+.kr-header-actions{display:flex;align-items:center;justify-content:flex-end;gap:8px;min-width:0}
+.kr-admin-icon{display:inline-flex;align-items:center;justify-content:center;flex:0 0 42px;width:42px;height:42px;border-radius:13px;text-decoration:none!important;background:linear-gradient(145deg,#182f49,#0b1d31);border:1px solid #bd9858;color:#f4d58b!important;font-size:23px;font-weight:900;box-shadow:0 3px 12px #0004}
+.kr-admin-icon:active{transform:scale(.96)}
+@media(max-width:600px){.kr-topbar{gap:6px!important}.kr-header-actions{gap:5px!important}.kr-display{gap:3px!important}.kr-display button{padding:7px 5px!important;font-size:10px!important}.kr-admin-icon{flex-basis:38px;width:38px;height:38px;font-size:21px}}
+</style>
 <header class="kr-topbar" aria-label="KRESTIVA AI ヘッダー">
  <div class="kr-brand"><div class="kr-brand-mark" aria-hidden="true">➤</div><div><div class="kr-brand-name">KRESTIVA AI</div><div class="kr-brand-sub">BOAT RACE AI PREDICTION SYSTEM</div></div></div>
- <div class="kr-display" role="group" aria-label="表示モード"><span class="kr-display-label">表示モード</span><button type="button" data-kr-mode="beginner" onclick="setKrestivaDisplayMode('beginner')">初心者</button><button type="button" data-kr-mode="normal" onclick="setKrestivaDisplayMode('normal')" class="active">通常</button><button type="button" data-kr-mode="detail" onclick="setKrestivaDisplayMode('detail')">詳細分析</button></div>
+ <div class="kr-header-actions">
+  <div class="kr-display" role="group" aria-label="表示モード"><span class="kr-display-label">表示モード</span><button type="button" data-kr-mode="beginner" onclick="setKrestivaDisplayMode('beginner')">初心者</button><button type="button" data-kr-mode="normal" onclick="setKrestivaDisplayMode('normal')" class="active">通常</button><button type="button" data-kr-mode="detail" onclick="setKrestivaDisplayMode('detail')">詳細分析</button></div>
+  <a class="kr-admin-icon" href="/admin" aria-label="14 管理者モード" title="14 管理者モード">♙</a>
+ </div>
 </header>
 
 <nav class="main-tabs" aria-label="画面切り替え">
@@ -4768,14 +4777,14 @@ a{color:#6bdcf4}
 <button type="button" class="main-tab" data-tab="dice" onclick="switchMainTab('dice')">10 サイコロ</button>
 <button type="button" class="main-tab" data-tab="afterRace" onclick="switchMainTab('afterRace')">12 終了後・AI改善</button>
 <button type="button" class="main-tab" data-tab="settings" onclick="switchMainTab('settings')">13 ⚙ 設定</button>
-<button type="button" class="main-tab" data-tab="admin" onclick="window.location.href='/admin'">14 🔐 管理者モード</button>
+
 </nav>
 <div class="card brand-card"><div class="brand-lockup" aria-label="KRESTIVA AI"><svg class="brand-mark" viewBox="0 0 1000 470" role="img" aria-label="KRESTIVA AI 横長ロゴ。ゴールドのKと競艇ボート">
 <defs><linearGradient id="gold" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff2c8"/><stop offset=".3" stop-color="#e7bd65"/><stop offset=".62" stop-color="#b78032"/><stop offset=".82" stop-color="#f9e5a8"/><stop offset="1" stop-color="#98652b"/></linearGradient><linearGradient id="silver" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff"/><stop offset=".48" stop-color="#dce6f2"/><stop offset="1" stop-color="#71869f"/></linearGradient><linearGradient id="water" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".45" stop-color="#eaf4ff"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient></defs>
 <path d="M90 300 C55 140 175 38 350 44 C470 48 550 82 630 120" fill="none" stroke="url(#gold)" stroke-width="4" opacity=".9"/><path d="M190 92 L290 92 L245 205 L390 92 L510 92 L350 230 L510 330 L390 330 L260 245 L205 330 L100 330 L235 200 Z" fill="url(#gold)" stroke="#fff0c3" stroke-width="3"/>
 <path d="M620 183 Q655 135 720 137 Q757 139 780 175 L758 205 L706 211 L666 232 L613 219 Z" fill="url(#gold)" stroke="#fff0c3" stroke-width="3"/><path d="M700 153 Q701 111 744 104 Q786 103 798 145 L788 185 L756 201 L720 184 Z" fill="url(#gold)" stroke="#fff5d9" stroke-width="3"/><path d="M723 121 Q754 106 782 136" fill="none" stroke="#fff9e8" stroke-width="5" stroke-linecap="round"/><path d="M656 201 L625 235 L592 239" fill="none" stroke="#c99a4e" stroke-width="15" stroke-linecap="round"/>
 <path d="M500 250 Q610 208 735 211 L900 235 L955 256 L913 278 Q790 304 655 292 L540 275 Z" fill="url(#silver)" stroke="#fff" stroke-width="5"/><path d="M538 251 Q680 222 850 247" fill="none" stroke="#fff" stroke-width="4"/><path d="M545 276 Q730 314 914 279" fill="none" stroke="#71859d" stroke-width="3"/><path d="M612 287 Q485 330 365 316 M642 300 Q530 355 410 348 M700 305 Q590 371 495 366" fill="none" stroke="url(#water)" stroke-width="9" stroke-linecap="round"/><path d="M575 227 Q540 200 520 219 M558 244 Q523 228 500 243" fill="none" stroke="#f6fbff" stroke-width="5" stroke-linecap="round"/><g fill="#fff"><circle cx="523" cy="198" r="4"/><circle cx="500" cy="214" r="3"/><circle cx="482" cy="235" r="2.5"/><circle cx="545" cy="205" r="2"/></g><path d="M90 385 H910" stroke="#b58a47" stroke-width="2" opacity=".65"/><text x="500" y="435" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-size="76" font-weight="bold" letter-spacing="8" fill="url(#gold)">KRESTIVA <tspan fill="#e7edf7">AI</tspan></text></svg></div><p class="muted">全国24場・全12R対応 / ボートレース予想支援</p><details class="brand-data-details"><summary>データについて</summary><div class="brand-data-body"><div class="status">当日データは非公式APIから取得します。更新遅延・欠損があるため、必ず公式情報と照合してください。</div><p class="muted">データ提供：<a href="https://boatraceopenapi.github.io/" target="_blank" rel="noopener">Boatrace Open API（非公式）</a></p><p class="muted">当地勝率・ボート2連率も出走表から取得。選手個人のコース別成績は別途取得が必要です。</p></div></details></div>
-<div class="settings-entry"><button type="button" class="home-shortcut" onclick="switchMainTab('home')" aria-label="ホームへ戻る">⌂ ホーム</button><a href="/admin" style="display:inline-block;text-decoration:none;background:#172b40;color:#fff;border-radius:9px;padding:12px 14px;font-size:15px;font-weight:600">🔐 管理者</a></div>
+<div class="settings-entry"><button type="button" class="home-shortcut" onclick="switchMainTab('home')" aria-label="ホームへ戻る">⌂ ホーム</button></div>
 
 <style id="krestiva-race-screen-unified-v1">
 /* The new race hub is the single visible race-selection surface.
