@@ -12856,9 +12856,9 @@ body.kr-mode-beginner .kr-ai-reference-fold{display:none!important}
      target.scrollIntoView({behavior:'smooth',block:'start'});
     }
    };
-   if(targetId==='krFourModelTabs'&&typeof window.setKrestivaDisplayMode==='function'){
+   if(typeof window.setKrestivaDisplayMode==='function'){
     window.setKrestivaDisplayMode('detail');
-    setTimeout(reveal,120);
+    setTimeout(reveal,180);
    }else reveal();
   });
   nav.appendChild(button);
