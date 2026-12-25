@@ -11188,8 +11188,7 @@ async def search_official_racers(q: str = Query(..., min_length=1, max_length=40
                 FROM official_k_results
                 WHERE racer_number IS NOT NULL
                   AND TRIM(COALESCE(racer_name, '')) <> ''
-                  AND (racer_name LIKE ? ESCAPE '\\'
-                       OR CAST(racer_number AS TEXT) LIKE ?)
+                  AND (racer_name LIKE ? OR CAST(racer_number AS TEXT) LIKE ?)
                 GROUP BY racer_number
                 ORDER BY name COLLATE NOCASE, number
                 LIMIT ?
