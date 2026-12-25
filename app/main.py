@@ -11234,13 +11234,39 @@ async def import_racer_directory(file: UploadFile = File(...)):
     import csv
     import io as _io
     filename = (file.filename or "").lower()
-    if not filename.endswith((".csv", ".txt")):
-        raise HTTPException(status_code=400, detail="CSVファイルを選択してください。公式LZHは解凍後のCSVを選択してください。")
+    if not filename.endswith((".csv", ".txt", ".lzh")):
+        raise HTTPException(status_code=400, detail="公式LZH・CSV・TXTファイルを選択してください。")
     raw = await file.read()
     if len(raw) > 12 * 1024 * 1024:
         raise HTTPException(status_code=413, detail="ファイルサイズは12MB以下にしてください。")
+    if filename.endswith(".lzh"):
+        try:
+            from lhafile import LhaFile
+            archive = LhaFile(io.BytesIO(raw))
+            text_payloads = [archive.read(name) for name in (archive.namelist() or [])]
+            payload = b"\\n".join(text_payloads)
+            records = []
+            lines = [line for line in payload.splitlines() if len(line) >= 41]
+            if not lines and len(payload) >= 41:
+                lines = [payload[i:i + 331] for i in range(0, len(payload), 331) if len(payload[i:i + 331]) >= 41]
+            for line in lines:
+                try:
+                    number = line[0:4].decode("cp932").strip()
+                    name = line[4:20].decode("cp932").strip()
+                    kana = line[20:35].decode("cp932").strip()
+                    grade = line[39:41].decode("cp932").strip()
+                except UnicodeDecodeError:
+                    continue
+                if re.fullmatch(r"\\d{4}", number) and name:
+                    records.append((number, name, kana, grade))
+            if not records:
+                raise ValueError("公式LZH内に選手レコードがありません")
+        except Exception as exc:
+            raise HTTPException(status_code=400, detail="LZHを解析できません。公式のレーサー期別成績ファイルか確認してください。") from exc
+    else:
+        records = None
     decoded = None
-    for encoding in ("utf-8-sig", "cp932", "shift_jis"):
+    for encoding in ("utf-8-sig", "cp932", "shift_jis") if records is None else ():
         try:
             decoded = raw.decode(encoding)
             break
@@ -11248,10 +11274,13 @@ async def import_racer_directory(file: UploadFile = File(...)):
             continue
     if decoded is None:
         raise HTTPException(status_code=400, detail="文字コードを読み取れません。CSVをUTF-8またはShift-JISで保存してください。")
-    reader = csv.DictReader(_io.StringIO(decoded))
-    if not reader.fieldnames:
+    if records is None:
+        reader = csv.DictReader(_io.StringIO(decoded))
+    else:
+        reader = None
+    if reader is not None and not reader.fieldnames:
         raise HTTPException(status_code=400, detail="CSVの1行目に項目名が必要です。")
-    normalized = {unicodedata.normalize("NFKC", str(k or "")).strip().lower(): k for k in reader.fieldnames}
+    normalized = {unicodedata.normalize("NFKC", str(k or "")).strip().lower(): k for k in (reader.fieldnames if reader else [])}
     def pick(row, keys):
         for key in keys:
             original = normalized.get(key)
