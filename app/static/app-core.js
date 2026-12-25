@@ -977,7 +977,7 @@ async function loadHomeDashboard(force=false){
 (function(){
  const KEY='krestiva_favorite_racers_v1';
  const $=id=>document.getElementById(id);
- const cleanRacerName=s=>String(s??'').replace(/[\\s　]+/g,'').trim();
+ const cleanRacerName=s=>String(s??'').normalize('NFKC').replace(/[\s\u3000]+/g,'').trim();
  const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  const read=()=>{try{return JSON.parse(localStorage.getItem(KEY)||'[]').filter(x=>x&&/^\d{1,5}$/.test(String(x.number)));}catch(_){return[];}};
  const save=list=>{try{localStorage.setItem(KEY,JSON.stringify(list));}catch(_){}};
