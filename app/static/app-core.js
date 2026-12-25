@@ -985,11 +985,13 @@ async function loadHomeDashboard(force=false){
   const home=document.querySelector('[data-panel="home"]');if(!home||$('favoriteRacersPanel'))return;
   const panel=document.createElement('section');panel.id='favoriteRacersPanel';panel.className='card';
   panel.style.cssText='margin:12px 0;padding:14px;border:1px solid #b99a60;border-radius:14px;background:linear-gradient(145deg,#10223c,#193451);color:#f4f7fb';
-  panel.innerHTML='<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><strong style="color:#f2d18b;font-size:16px">☆ お気に入りレーサー</strong><button type="button" id="favRefresh" class="secondary">出走予定を更新</button></div><p style="font-size:12px;color:#c8d7e8;margin:6px 0 10px">選手名または登録番号で検索して追加できます。</p><div style="display:flex;gap:7px"><input id="favSearchInput" type="search" placeholder="選手名・登録番号" style="min-width:0;flex:1;padding:11px;border-radius:9px"><button type="button" id="favSearchButton" class="primary">検索</button></div><div id="favSearchResults" style="margin-top:8px"></div><div style="margin-top:12px;font-weight:800;color:#f2d18b">登録済み選手</div><div id="favList" style="margin-top:7px"></div><div id="favSchedule" style="margin-top:10px"></div>';
+  panel.innerHTML='<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><strong style="color:#f2d18b;font-size:16px">☆ お気に入りレーサー</strong><button type="button" id="favRefresh" class="secondary">出走予定を更新</button></div><p style="font-size:12px;color:#c8d7e8;margin:6px 0 10px">選手名または登録番号で検索して追加できます。</p><div style="display:flex;gap:7px"><input id="favSearchInput" type="search" placeholder="選手名・登録番号" style="min-width:0;flex:1;padding:11px;border-radius:9px"><button type="button" id="favSearchButton" class="primary">検索</button></div><div id="favSearchResults" style="margin-top:8px"></div><div style="display:flex;align-items:center;gap:8px;margin-top:12px"><button type="button" id="favNotifyEnable" class="secondary">出走通知を有効にする</button><span id="favNotifyStatus" style="font-size:11px;color:#c8d7e8">アプリを開いている間に確認</span></div><div style="margin-top:12px;font-weight:800;color:#f2d18b">登録済み選手</div><div id="favList" style="margin-top:7px"></div><div id="favSchedule" style="margin-top:10px"></div>';
   const guide=$('krestivaBeginnerGuide');if(guide)guide.insertAdjacentElement('afterend',panel);else home.prepend(panel);
   $('favSearchButton').addEventListener('click',searchRacers);
   $('favSearchInput').addEventListener('keydown',e=>{if(e.key==='Enter')searchRacers();});
   $('favRefresh').addEventListener('click',showSchedules);
+  $('favNotifyEnable').addEventListener('click',enableFavoriteNotifications);
+  updateFavoriteNotificationStatus();
   panel.addEventListener('click',e=>{
    const add=e.target.closest('[data-fav-add]');if(add){const item=JSON.parse(decodeURIComponent(add.dataset.favAdd));const list=read();if(!list.some(x=>String(x.number)===String(item.number))){list.push(item);save(list);}renderList();return;}
    const remove=e.target.closest('[data-fav-remove]');if(remove){save(read().filter(x=>String(x.number)!==remove.dataset.favRemove));renderList();return;}
@@ -1046,6 +1048,54 @@ async function loadHomeDashboard(force=false){
    root.replaceChildren();if(!all.length){root.textContent='本日の出走予定は見つかりませんでした。番組未公開の会場は掲載されません。';return;}
    all.forEach(x=>{const card=document.createElement('div');card.style.cssText='padding:10px;margin-top:7px;border:1px solid #526b89;border-radius:10px;background:#132a45';const title=document.createElement('strong');title.textContent=x.favorite.name+'（'+x.favorite.number+'）';const detail=document.createElement('div');detail.style.cssText='font-size:12px;margin-top:4px;color:#d4e0ef';detail.textContent=x.venue+'｜'+x.race+'R｜'+x.boat+'号艇';card.append(title,detail);root.append(card);});
   }catch(e){root.textContent='出走予定を取得できませんでした：'+(e.message||e);}
+ }
+ const FAV_NOTIFY_KEY='krestiva_fav_notify_enabled_v1';
+ const FAV_NOTIFY_SENT='krestiva_fav_notify_sent_v1';
+ let favoriteNotifyTimer=null;
+ function updateFavoriteNotificationStatus(){
+  const status=$('favNotifyStatus'),button=$('favNotifyEnable');if(!status||!button)return;
+  const enabled=localStorage.getItem(FAV_NOTIFY_KEY)==='1';
+  const supported='Notification' in window;
+  status.textContent=!supported?'このSafariでは通知非対応':Notification.permission==='denied'?'通知がブロックされています':enabled?'有効（画面を開いている間、5分ごとに確認）':'許可後、画面を開いている間に確認';
+  button.textContent=enabled?'出走通知を停止':'出走通知を有効にする';
+ }
+ async function enableFavoriteNotifications(){
+  if(!('Notification' in window)){const status=$('favNotifyStatus');if(status)status.textContent='この環境はブラウザ通知に対応していません';return;}
+  if(localStorage.getItem(FAV_NOTIFY_KEY)==='1'){localStorage.removeItem(FAV_NOTIFY_KEY);if(favoriteNotifyTimer)clearInterval(favoriteNotifyTimer);favoriteNotifyTimer=null;updateFavoriteNotificationStatus();return;}
+  let permission=Notification.permission;
+  if(permission==='default')permission=await Notification.requestPermission();
+  if(permission!=='granted'){const status=$('favNotifyStatus');if(status)status.textContent='通知が許可されていません';return;}
+  localStorage.setItem(FAV_NOTIFY_KEY,'1');updateFavoriteNotificationStatus();await checkFavoriteNotifications();
+  if(favoriteNotifyTimer)clearInterval(favoriteNotifyTimer);
+  favoriteNotifyTimer=setInterval(()=>{if(document.visibilityState==='visible')checkFavoriteNotifications();},5*60*1000);
+ }
+ async function checkFavoriteNotifications(){
+  const list=read();if(!list.length)return;
+  try{
+   const d=await fetch('/api/venues/today',{cache:'no-store'}).then(r=>r.json());
+   const venues=Object.entries(d.venues||{});
+   const data=await Promise.all(venues.map(async([code,v])=>{try{return await fetch('/api/venue/'+code+'/races/today?date='+encodeURIComponent(d.date||''),{cache:'no-store'}).then(r=>r.ok?r.json():null).then(x=>({name:v.name||('会場'+code),races:x?.races||[]}));}catch(_){return null;}}));
+   const found=[];data.filter(Boolean).forEach(v=>v.races.forEach(r=>(r.racers||[]).forEach(p=>{const fav=list.find(x=>String(x.number)===String(p.racer_number));if(fav)found.push({fav,venue:v.name,race:r.race_no,boat:p.boat,deadline:r.deadline_time||r.deadline||r.close_time||''});})));
+   const sent=(()=>{try{return JSON.parse(localStorage.getItem(FAV_NOTIFY_SENT)||'{}');}catch(_){return{};}})();
+   const today=d.date||new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Tokyo'}).replaceAll('-','');
+   found.forEach(x=>{
+    const key=today+'-'+x.fav.number+'-'+x.venue+'-'+x.race;
+    if(!sent[key]){
+     new Notification('お気に入り選手の出走予定',{body:x.fav.name+'｜'+x.venue+' '+x.race+'R｜'+x.boat+'号艇'});
+     sent[key]=Date.now();
+    }
+    if(x.deadline){
+     const raw=String(x.deadline),match=raw.match(/(\\d{1,2}):(\\d{2})/);
+     if(match){
+      const deadline=new Date();deadline.setHours(Number(match[1]),Number(match[2]),0,0);
+      if(deadline-Date.now()<=30*60*1000&&deadline-Date.now()>0){
+       const key30=key+'-30min';if(!sent[key30]){new Notification('締切30分前',{body:x.fav.name+'｜'+x.venue+' '+x.race+'R｜締切 '+match[0]});sent[key30]=Date.now();}
+      }
+     }
+    }
+   });
+   localStorage.setItem(FAV_NOTIFY_SENT,JSON.stringify(sent));
+  }catch(error){console.warn('favorite notification check failed',error);}
  }
  async function showOneSchedule(item){await showSchedules(item.number);const root=$('favSchedule');if(root)root.scrollIntoView({behavior:'smooth',block:'nearest'});}
  window.krestivaShowFavoriteRacers=ensureUI;window.krestivaRefreshFavoriteRacers=renderList;
