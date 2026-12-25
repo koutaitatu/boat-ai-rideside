@@ -7663,7 +7663,7 @@ function setKrestivaDisplayMode(mode,options={}){
  document.querySelectorAll('.ai-quick-nav').forEach(node=>show(node,!beginner));
  try{localStorage.setItem('krestivaDisplayMode',mode)}catch(_){}
  // Detail analysis is nested in the AI workspace; activate its parent tab and AI subview.
- if(mode==='detail')setTimeout(()=>{
+ if(mode==='detail'&&!options.skipSubView) setTimeout(()=>{
   if(typeof window.switchMainTab==='function')window.switchMainTab('ai');
   if(typeof window.krestivaSetRaceDetailView==='function')window.krestivaSetRaceDetailView('ai');
   if(!options.skipAutoScroll)document.getElementById('krDetailBoatAnalysis')?.scrollIntoView({behavior:'smooth',block:'start'});
@@ -11523,29 +11523,25 @@ body .wrap .head-evidence .result-audit summary{
  window.__krDetailShortcutDelegation=true;
  const targets={'4モデル比較':'krFourModelTabs','新AI買い目':'independentModelTickets','BOATERS数値':'boatersAiMetricsPanel'};
  window.krOpenAiDetailTarget=function(targetId){
-  if(typeof window.setKrestivaDisplayMode==='function')window.setKrestivaDisplayMode('detail',{skipAutoScroll:true});
-  if(typeof window.switchMainTab==='function')window.switchMainTab('ai');
-  if(typeof window.krestivaSetRaceDetailView==='function')window.krestivaSetRaceDetailView('ai');
-  let tries=0;
-  const reveal=function(){
-   tries++;
+  if(typeof window.setKrestivaDisplayMode==='function')window.setKrestivaDisplayMode('detail',{skipAutoScroll:true,skipSubView:true});
+  let attempts=0;
+  const move=function(){
+   attempts++;
    const target=document.getElementById(targetId);
-   if(target){
-    let parent=target;
-    while(parent&&parent!==document.body){
-     if(parent.tagName==='DETAILS')parent.open=true;
-     parent.hidden=false;
-     parent.style.removeProperty('display');
-     parent=parent.parentElement;
-    }
-    target.hidden=false;
-    target.style.setProperty('display','block','important');
-    target.scrollIntoView({behavior:'smooth',block:'start'});
-    return;
+   if(!target){if(attempts<50)setTimeout(move,120);return;}
+   let node=target;
+   while(node&&node!==document.body){
+    if(node.tagName==='DETAILS')node.open=true;
+    node.hidden=false;
+    if(node.style)node.style.removeProperty('display');
+    node=node.parentElement;
    }
-   if(tries<40)setTimeout(reveal,150);
+   target.hidden=false;
+   target.style.setProperty('display','block','important');
+   target.scrollIntoView({behavior:attempts===1?'smooth':'auto',block:'start'});
+   if(attempts<4)setTimeout(move,220);
   };
-  setTimeout(reveal,350);
+  setTimeout(move,500);
  };
  document.addEventListener('click',function(event){
   const button=event.target.closest('button');
