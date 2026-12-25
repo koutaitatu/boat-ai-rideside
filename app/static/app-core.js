@@ -972,6 +972,76 @@ async function loadHomeDashboard(force=false){
   if(refresh){refresh.dataset.loading='';refresh.disabled=false;refresh.textContent='状況を更新';}
  }
 }
+
+/* KRESTIVA_FAVORITE_RACERS_V1 — search, save and show upcoming entries */
+(function(){
+ const KEY='krestiva_favorite_racers_v1';
+ const $=id=>document.getElementById(id);
+ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+ const read=()=>{try{return JSON.parse(localStorage.getItem(KEY)||'[]').filter(x=>x&&/^\d{1,5}$/.test(String(x.number)));}catch(_){return[];}};
+ const save=list=>{try{localStorage.setItem(KEY,JSON.stringify(list));}catch(_){}};
+ let searching=false;
+ function ensureUI(){
+  const home=document.querySelector('[data-panel="home"]');if(!home||$('favoriteRacersPanel'))return;
+  const panel=document.createElement('section');panel.id='favoriteRacersPanel';panel.className='card';
+  panel.style.cssText='margin:12px 0;padding:14px;border:1px solid #b99a60;border-radius:14px;background:linear-gradient(145deg,#10223c,#193451);color:#f4f7fb';
+  panel.innerHTML='<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><strong style="color:#f2d18b;font-size:16px">☆ お気に入りレーサー</strong><button type="button" id="favRefresh" class="secondary">出走予定を更新</button></div><p style="font-size:12px;color:#c8d7e8;margin:6px 0 10px">選手名または登録番号で検索して追加できます。</p><div style="display:flex;gap:7px"><input id="favSearchInput" type="search" placeholder="選手名・登録番号" style="min-width:0;flex:1;padding:11px;border-radius:9px"><button type="button" id="favSearchButton" class="primary">検索</button></div><div id="favSearchResults" style="margin-top:8px"></div><div style="margin-top:12px;font-weight:800;color:#f2d18b">登録済み選手</div><div id="favList" style="margin-top:7px"></div><div id="favSchedule" style="margin-top:10px"></div>';
+  const guide=$('krestivaBeginnerGuide');if(guide)guide.insertAdjacentElement('afterend',panel);else home.prepend(panel);
+  $('favSearchButton').addEventListener('click',searchRacers);
+  $('favSearchInput').addEventListener('keydown',e=>{if(e.key==='Enter')searchRacers();});
+  $('favRefresh').addEventListener('click',showSchedules);
+  panel.addEventListener('click',e=>{
+   const add=e.target.closest('[data-fav-add]');if(add){const item=JSON.parse(decodeURIComponent(add.dataset.favAdd));const list=read();if(!list.some(x=>String(x.number)===String(item.number))){list.push(item);save(list);}renderList();return;}
+   const remove=e.target.closest('[data-fav-remove]');if(remove){save(read().filter(x=>String(x.number)!==remove.dataset.favRemove));renderList();return;}
+   const schedule=e.target.closest('[data-fav-schedule]');if(schedule){const item=read().find(x=>String(x.number)===schedule.dataset.favSchedule);if(item)showOneSchedule(item);return;}
+  });
+  renderList();
+ }
+ function renderList(){
+  const root=$('favList');if(!root)return;root.replaceChildren();
+  const list=read();if(!list.length){root.textContent='まだ登録されていません。上の検索から選手を追加してください。';return;}
+  list.forEach(x=>{const row=document.createElement('div');row.style.cssText='display:flex;align-items:center;gap:6px;padding:8px 0;border-top:1px solid #ffffff24';
+   const name=document.createElement('strong');name.style.cssText='flex:1;min-width:0;font-size:13px';name.textContent=x.name+'（'+x.number+'）';
+   const view=document.createElement('button');view.type='button';view.className='primary';view.textContent='出走予定';view.dataset.favSchedule=x.number;
+   const del=document.createElement('button');del.type='button';del.className='secondary';del.textContent='解除';del.dataset.favRemove=x.number;
+   row.append(name,view,del);root.append(row);
+  });
+ }
+ async function searchRacers(){
+  if(searching)return;const q=$('favSearchInput')?.value.trim();const out=$('favSearchResults');if(!q||!out)return;
+  searching=true;$('favSearchButton').disabled=true;out.textContent='開催中・本日の出走表から検索しています…';
+  try{
+   const d=await fetch('/api/venues/today',{cache:'no-store'}).then(r=>{if(!r.ok)throw Error('開催情報を取得できません');return r.json();});
+   const venues=Object.entries(d.venues||{});const found=new Map();
+   const results=await Promise.all(venues.map(async([code])=>{try{return await fetch('/api/venue/'+code+'/races/today?date='+encodeURIComponent(d.date||''),{cache:'no-store'}).then(r=>r.ok?r.json():null);}catch(_){return null;}}));
+   results.forEach(data=>(data?.races||[]).forEach(r=>(r.racers||[]).forEach(p=>{
+    const number=String(p.racer_number||'');const name=String(p.name||'');
+    if(!number||!name||name==='データ未取得')return;
+    if(name.includes(q)||number.includes(q))found.set(number,{number,name,grade:p.grade||''});
+   })));
+   out.replaceChildren();
+   const matches=[...found.values()].slice(0,20);
+   if(!matches.length){out.textContent='該当選手が見つかりません。本日の出走表に登録されていない選手は、登録番号からも検索できません。';return;}
+   matches.forEach(x=>{const row=document.createElement('div');row.style.cssText='display:flex;align-items:center;gap:8px;padding:8px 0;border-top:1px solid #ffffff24';
+    const label=document.createElement('span');label.style.cssText='flex:1;font-size:13px';label.textContent=x.name+'｜'+x.number+(x.grade?'｜'+x.grade:'');
+    const btn=document.createElement('button');btn.type='button';btn.className='primary';btn.textContent=read().some(y=>y.number===x.number)?'登録済み':'☆追加';btn.disabled=read().some(y=>y.number===x.number);btn.dataset.favAdd=encodeURIComponent(JSON.stringify(x));
+    row.append(label,btn);out.append(row);
+   });
+  }catch(e){out.textContent='検索できませんでした：'+(e.message||e);}
+  finally{searching=false;$('favSearchButton').disabled=false;}
+ }
+ async function showSchedules(){const root=$('favSchedule');if(!root)return;root.textContent='お気に入り選手の出走予定を確認しています…';const list=read();if(!list.length){root.textContent='お気に入り選手を登録してください。';return;}
+  try{const d=await fetch('/api/venues/today',{cache:'no-store'}).then(r=>r.json());const venues=Object.entries(d.venues||{});const data=await Promise.all(venues.map(async([code,v])=>{try{return await fetch('/api/venue/'+code+'/races/today?date='+encodeURIComponent(d.date||''),{cache:'no-store'}).then(r=>r.ok?r.json():null).then(x=>({code,name:v.name||('会場'+code),races:x?.races||[]}));}catch(_){return null;}}));const all=[];data.filter(Boolean).forEach(v=>v.races.forEach(r=>(r.racers||[]).forEach(p=>{const f=list.find(x=>String(x.number)===String(p.racer_number));if(f)all.push({favorite:f,venue:v.name,code:v.code,race:r.race_no,boat:p.boat,date:d.date});})));
+   root.replaceChildren();if(!all.length){root.textContent='本日の出走予定は見つかりませんでした。番組未公開の会場は掲載されません。';return;}
+   all.forEach(x=>{const card=document.createElement('div');card.style.cssText='padding:10px;margin-top:7px;border:1px solid #526b89;border-radius:10px;background:#132a45';const title=document.createElement('strong');title.textContent=x.favorite.name+'（'+x.favorite.number+'）';const detail=document.createElement('div');detail.style.cssText='font-size:12px;margin-top:4px;color:#d4e0ef';detail.textContent=x.venue+'｜'+x.race+'R｜'+x.boat+'号艇';card.append(title,detail);root.append(card);});
+  }catch(e){root.textContent='出走予定を取得できませんでした：'+(e.message||e);}
+ }
+ async function showOneSchedule(item){await showSchedules();const root=$('favSchedule');if(root)root.scrollIntoView({behavior:'smooth',block:'nearest'});}
+ window.krestivaShowFavoriteRacers=ensureUI;
+ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',ensureUI,{once:true});else ensureUI();
+ document.addEventListener('click',e=>{if(e.target.closest('[data-tab="home"]'))setTimeout(ensureUI,150);});
+})();
+
 // Avoid competing with the first dashboard request during mobile Safari startup.
 setTimeout(()=>{
  if(document.visibilityState!=='hidden'&&document.querySelector('[data-panel="home"]')?.hidden===false)startUpcomingRaceRefresh();
