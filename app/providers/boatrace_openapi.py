@@ -3145,19 +3145,12 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                       AND r.venue_code=p.venue_code AND r.race_no=p.race_no
                     WHERE 1=1""" + where + " ORDER BY p.race_date DESC LIMIT ?"
                 comparison_params = tuple(params + [max(1, min(int(limit), 2500))])
-                try:
-                    db.execute("SAVEPOINT model_comparison_plan_probe")
-                    comparison_plan = db.execute("EXPLAIN (FORMAT JSON) " + comparison_sql, comparison_params).fetchall()
-                    logger.warning("MODEL_COMPARISON_QUERY_PLAN plan=%s", json.dumps(comparison_plan, ensure_ascii=False, default=str))
-                    db.execute("RELEASE SAVEPOINT model_comparison_plan_probe")
-                except Exception:
-                    try:
-                        db.execute("ROLLBACK TO SAVEPOINT model_comparison_plan_probe")
-                        db.execute("RELEASE SAVEPOINT model_comparison_plan_probe")
-                    except Exception:
-                        logger.exception("MODEL_COMPARISON_QUERY_PLAN_SAVEPOINT_RECOVERY_FAILED")
-                    logger.exception("MODEL_COMPARISON_QUERY_PLAN_FAILED")
+                # Keep EXPLAIN out of the request path: planning every page adds latency
+                # and emits a large plan log without changing the comparison result.
+                comparison_query_started = monotonic()
                 rows = db.execute(comparison_sql, comparison_params).fetchall()
+                comparison_query_ms = round((monotonic() - comparison_query_started) * 1000, 1)
+                result_fetch_started = monotonic()
                 result_keys = list(dict.fromkeys((row[0], row[1], row[2]) for row in rows))
                 result_by_race = {}
                 # Fetch each official result once, not once per model row.
@@ -3175,7 +3168,10 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     for result_row in result_rows:
                         result_by_race[(result_row[0], result_row[1], result_row[2])] = result_row[3]
                 rows = [tuple(row) + (result_by_race.get((row[0], row[1], row[2])),) for row in rows]
+                result_fetch_ms = round((monotonic() - result_fetch_started) * 1000, 1)
                 _perf_mark("evaluated_rows_sql")
+                perf_parts["comparison_query_sql"] = comparison_query_ms
+                perf_parts["official_result_fetch"] = result_fetch_ms
                 model_keys = ("new_ai_v2", "legacy_ai", "rideside", "krestiva_character")
                 by_model = {k: {"saved": saved_counts.get(k, 0), "evaluated": 0, "pending": saved_counts.get(k, 0),
                                 "head_hits": 0, "candidate_hits": 0, "ticket_hits": 0,
