@@ -8683,13 +8683,22 @@ async function selectAiNightlyModel(model){
      const modeLabel=typeSelect.value==='real'?'実購入':typeSelect.value==='test'?'仮想検証':'混合集計';
      const modeBadge=document.getElementById('aiFundModeBadge');
      if(modeBadge){modeBadge.textContent=modeLabel;modeBadge.style.background=typeSelect.value==='real'?'#92400e':typeSelect.value==='test'?'#075985':'#475569';modeBadge.style.setProperty('color','#fff','important');modeBadge.style.setProperty('-webkit-text-fill-color','#fff','important');modeBadge.style.setProperty('opacity','1','important');}
-     target.innerHTML='<p>累計成績を読み込み中…</p>';
+     target.innerHTML='<p>回収率データを読み込み中…</p>';
      const period=periodSelect.value;
      const q=new URLSearchParams({period,recordType:typeSelect.value});
      if(period==='day')q.set('race_date',selectedDate);
-     const res=await fetch('/api/verification/model-funds?'+q.toString(),{cache:'no-store'});
-     const data=await res.json();
-     if(!res.ok||!data.available)throw new Error(data.detail||'回収率APIに接続できません');const rows=(data.models||[]).map(m=>({...m})).sort((a,b)=>{if(a.roi==null)return 1;if(b.roi==null)return -1;return b.roi-a.roi;});target.innerHTML=rows.map((m,i)=>'<article class="fund-rank-card" data-record-mode="'+typeSelect.value+'"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:7px"><span class="fund-mode-badge" style="display:inline-block;padding:4px 8px;border-radius:999px;background:'+(typeSelect.value==='real'?'#92400e':typeSelect.value==='test'?'#075985':'#475569')+';color:#fff!important;-webkit-text-fill-color:#fff!important;opacity:1!important;font-size:10px;font-weight:900">'+modeLabel+'</span></div><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><strong style="font-size:15px;color:#14243a!important">'+(m.roi==null?'—':(i+1)+'位')+'　'+m.label+'</strong><span style="font-size:11px;color:#52657a!important">'+m.records+'件</span></div><div class="fund-rank-grid"><div class="fund-rank-metric">購入額<b>¥'+safeYen(m.stake)+'</b></div><div class="fund-rank-metric">払戻額<b>¥'+safeYen(m.payout)+'</b></div><div class="fund-rank-metric">回収率<b>'+(m.roi==null?'未集計':Number(m.roi).toFixed(1)+'%')+'</b></div><div class="fund-rank-metric">収支<b style="color:'+(m.net>=0?'#087443':'#b42318')+'!important">'+(m.net>0?'+':'')+'¥'+safeYen(m.net)+'</b></div></div></article>').join('')+'<p style="font-size:11px;color:#52657a!important;margin:7px 0 0">集計対象：'+(typeSelect.value==='real'?'実購入':typeSelect.value==='test'?'仮想購入':'実購入＋仮想購入')+'。未記録は順位対象外。</p>';
+     const controller=new AbortController();
+     const requestTimer=window.setTimeout(()=>controller.abort(),12000);
+     let res,data;
+     try{
+      res=await fetch('/api/verification/model-funds?'+q.toString(),{cache:'no-store',signal:controller.signal});
+      data=await res.json();
+     }catch(fetchError){
+      target.innerHTML='<p role="status" style="color:#9b2525">回収率の取得が12秒でタイムアウトしました。成績データは変更していません。</p>';
+      throw new Error(fetchError&&fetchError.name==='AbortError'?'回収率APIが12秒以内に応答しませんでした':(fetchError.message||'回収率データの読み込みに失敗しました'));
+     }finally{window.clearTimeout(requestTimer);}
+     if(!res.ok||!data.available)throw new Error(data.detail||'回収率APIに接続できません');
+     const rows=(data.models||[]).map(m=>({...m})).sort((a,b)=>{if(a.roi==null)return 1;if(b.roi==null)return -1;return b.roi-a.roi;});target.innerHTML=rows.map((m,i)=>'<article class="fund-rank-card" data-record-mode="'+typeSelect.value+'"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:7px"><span class="fund-mode-badge" style="display:inline-block;padding:4px 8px;border-radius:999px;background:'+(typeSelect.value==='real'?'#92400e':typeSelect.value==='test'?'#075985':'#475569')+';color:#fff!important;-webkit-text-fill-color:#fff!important;opacity:1!important;font-size:10px;font-weight:900">'+modeLabel+'</span></div><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><strong style="font-size:15px;color:#14243a!important">'+(m.roi==null?'—':(i+1)+'位')+'　'+m.label+'</strong><span style="font-size:11px;color:#52657a!important">'+m.records+'件</span></div><div class="fund-rank-grid"><div class="fund-rank-metric">購入額<b>¥'+safeYen(m.stake)+'</b></div><div class="fund-rank-metric">払戻額<b>¥'+safeYen(m.payout)+'</b></div><div class="fund-rank-metric">回収率<b>'+(m.roi==null?'未集計':Number(m.roi).toFixed(1)+'%')+'</b></div><div class="fund-rank-metric">収支<b style="color:'+(m.net>=0?'#087443':'#b42318')+'!important">'+(m.net>0?'+':'')+'¥'+safeYen(m.net)+'</b></div></div></article>').join('')+'<p style="font-size:11px;color:#52657a!important;margin:7px 0 0">集計対象：'+(typeSelect.value==='real'?'実購入':typeSelect.value==='test'?'仮想購入':'実購入＋仮想購入')+'。未記録は順位対象外。</p>';
      const versionMap=data.model_versions||{};
      const versionHtml=models.map(([label,key])=>{
       const versions=Array.isArray(versionMap[key])?versionMap[key]:[];
@@ -8702,7 +8711,7 @@ async function selectAiNightlyModel(model){
       return '<details style="margin:5px 0;padding:8px 10px;border:1px solid #c7d5e3;border-radius:9px;background:#f8fbff"><summary style="font-size:12px;font-weight:850;cursor:pointer">'+label+'｜バージョン別内訳</summary>'+(rows||'<p style="font-size:11px;margin:6px 0">バージョン別の精算記録はまだありません。</p>')+'</details>';
      }).join('');
      target.insertAdjacentHTML('beforeend','<section style="margin-top:12px;padding:10px;border:1px solid #b8c9d9;border-radius:10px;background:#f3f7fb"><strong style="font-size:13px">予想バージョン別の回収率</strong><p style="font-size:11px;margin:5px 0 8px;color:#52657a">バージョン不明の旧記録は分離。新バージョンの成績と混ぜません。</p>'+versionHtml+'</section>');
-     if(runSync&&typeSelect.value!=='real'&&!window.__aiFundSyncRunning){
+     if(runSync&&typeSelect.value!=='real'&&period!=='all'&&!window.__aiFundSyncRunning){
       window.__aiFundSyncRunning=true;
       const syncQuery=new URLSearchParams({unit_stake:'100'});
       const syncPeriod=periodSelect.value,end=selectedDate.replace(/-/g,'');
