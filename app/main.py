@@ -14,6 +14,8 @@ import logging
 import traceback
 import os
 import secrets
+import hashlib
+import hmac
 import sqlite3
 import re
 import time
@@ -130,16 +132,75 @@ async def _runtime_event_loop_monitor():
         raise
 
 
-_admin_basic = __import__("fastapi.security", fromlist=["HTTPBasic"]).HTTPBasic()
+# Admin PIN sessions are short-lived and signed with the existing server-side admin secret.
+_ADMIN_PIN_ATTEMPTS = {}
+_ADMIN_PIN_WINDOW_SECONDS = 900
+_ADMIN_PIN_MAX_ATTEMPTS = 5
+_ADMIN_SESSION_SECONDS = 900
 
 
-def _require_admin(credentials=Depends(_admin_basic)):
-    expected = os.getenv("KRESTIVA_ADMIN_PASSWORD", "").strip()
-    valid_user = secrets.compare_digest(str(credentials.username).encode("utf-8"), b"admin")
-    valid_password = bool(expected) and secrets.compare_digest(str(credentials.password).encode("utf-8"), expected.encode("utf-8"))
-    if not (valid_user and valid_password):
-        raise HTTPException(status_code=401, detail="管理者認証が必要です。", headers={"WWW-Authenticate": "Basic"})
-    return True
+def _admin_session_token(expiry):
+    secret = os.getenv("KRESTIVA_ADMIN_PASSWORD", "").strip()
+    if not secret:
+        return ""
+    signature = hmac.new(secret.encode("utf-8"), f"krestiva-admin:{expiry}".encode("utf-8"), hashlib.sha256).hexdigest()
+    return f"{expiry}.{signature}"
+
+
+def _admin_session_valid(request):
+    token = request.cookies.get("krestiva_admin_session", "")
+    try:
+        expiry_text, supplied = token.split(".", 1)
+        expiry = int(expiry_text)
+    except (ValueError, TypeError):
+        return False
+    if expiry < int(time.time()):
+        return False
+    expected = _admin_session_token(expiry)
+    return bool(expected) and secrets.compare_digest(supplied, expected.split(".", 1)[1])
+
+
+@app.post("/api/admin/pin-login")
+async def admin_pin_login(request: Request):
+    pin = os.getenv("KRESTIVA_ADMIN_PIN", "").strip()
+    signing_secret = os.getenv("KRESTIVA_ADMIN_PASSWORD", "").strip()
+    if not re.fullmatch(r"\\d{4}", pin) or not signing_secret:
+        return JSONResponse(status_code=503, content={"ok": False, "message": "管理者PINが未設定です。ステージングの環境変数を設定してください。"})
+    client_ip = request.client.host if request.client else "unknown"
+    now = time.time()
+    state = _ADMIN_PIN_ATTEMPTS.get(client_ip, {"count": 0, "window_start": now, "locked_until": 0})
+    if state["locked_until"] > now:
+        return JSONResponse(status_code=429, content={"ok": False, "message": "試行回数が上限に達しました。15分後に再試行してください。"})
+    if now - state["window_start"] >= _ADMIN_PIN_WINDOW_SECONDS:
+        state = {"count": 0, "window_start": now, "locked_until": 0}
+    try:
+        body = await request.json()
+    except Exception:
+        body = {}
+    supplied = str(body.get("pin", "")) if isinstance(body, dict) else ""
+    if not secrets.compare_digest(supplied, pin):
+        state["count"] += 1
+        if state["count"] >= _ADMIN_PIN_MAX_ATTEMPTS:
+            state["locked_until"] = now + _ADMIN_PIN_WINDOW_SECONDS
+        _ADMIN_PIN_ATTEMPTS[client_ip] = state
+        remaining = max(0, _ADMIN_PIN_MAX_ATTEMPTS - state["count"])
+        return JSONResponse(status_code=401, content={"ok": False, "message": f"PINが違います。残り試行回数: {remaining}回"})
+    _ADMIN_PIN_ATTEMPTS.pop(client_ip, None)
+    expiry = int(now + _ADMIN_SESSION_SECONDS)
+    response = JSONResponse(content={"ok": True, "expires_in": _ADMIN_SESSION_SECONDS})
+    response.set_cookie(
+        "krestiva_admin_session", _admin_session_token(expiry),
+        max_age=_ADMIN_SESSION_SECONDS, httponly=True, secure=True,
+        samesite="strict", path="/",
+    )
+    return response
+
+
+@app.post("/api/admin/pin-logout")
+def admin_pin_logout():
+    response = JSONResponse(content={"ok": True})
+    response.delete_cookie("krestiva_admin_session", path="/", secure=True, httponly=True, samesite="strict")
+    return response
 
 @app.exception_handler(Exception)
 async def log_unhandled_api_exception(request, exc):
@@ -2418,9 +2479,13 @@ def home():
     return HTMLResponse(content=index_file.read_text(encoding="utf-8"), headers={"Cache-Control": "no-store, no-cache, must-revalidate, max-age=0", "Pragma": "no-cache", "Expires": "0"})
 
 @app.get("/admin", response_class=HTMLResponse)
-def admin_panel(_admin=Depends(_require_admin)):
-    html = """<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>KRESTIVA AI 管理者</title><style>body{font-family:-apple-system,BlinkMacSystemFont,sans-serif;background:#f4f6fa;color:#172033;margin:0;padding:18px}.wrap{max-width:760px;margin:auto}.card{background:#fff;border:1px solid #e1e7ef;border-radius:14px;padding:16px;margin:12px 0}h1{font-size:23px}.muted{color:#667085;font-size:13px}button,a.btn{display:inline-block;background:#175cd3;color:white;border:0;border-radius:9px;padding:11px 14px;text-decoration:none;font-weight:700;margin:4px}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#101828;color:#e6edf7;padding:12px;border-radius:9px;font-size:12px}</style><div class="wrap"><h1>🔐 KRESTIVA AI 管理者パネル</h1><p class="muted">管理者認証済み。状態確認専用ページです。</p><div class="card"><h2>システム状態</h2><div id="health">確認中…</div><button onclick="refresh()">状態を更新</button><a class="btn" href="/">ホームへ戻る</a></div><div class="card"><h2>関連管理画面</h2><p><a href="/docs">API・処理確認（Swagger）</a></p><p><a href="/api/odds/apify-backtest-batch/status">Apifyバックテスト状態</a></p><p><a href="/api/preview-monitor/status">直前情報モニター状態</a></p><p><a href="/api/health">ヘルスチェック</a></p></div><div class="card"><h2>設定について</h2><p class="muted">Renderの環境変数 KRESTIVA_ADMIN_PASSWORD に管理者パスワードを設定してください。未設定の場合はログインできません。</p><p class="muted">この画面は確認専用で、取得開始・停止や料金設定の変更は実行しません。</p></div></div><script>async function refresh(){const el=document.getElementById('health');el.textContent='確認中…';try{const r=await fetch('/api/health',{cache:'no-store'});const d=await r.json();const p=document.createElement('pre');p.textContent=JSON.stringify(d,null,2);el.replaceChildren(p);}catch(e){el.textContent='取得失敗: '+e.message;}}refresh();</script></html>"""
-    return HTMLResponse(content=html, headers={"Cache-Control": "no-store"})
+def admin_panel(request: Request):
+    no_cache = {"Cache-Control": "no-store, no-cache, must-revalidate, max-age=0", "Pragma": "no-cache"}
+    if not _admin_session_valid(request):
+        login_html = """<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><meta name="robots" content="noindex,nofollow"><title>管理者PIN</title><style>*{box-sizing:border-box}body{font-family:-apple-system,BlinkMacSystemFont,sans-serif;background:#08172b;color:#f4f7fb;margin:0;padding:24px 18px}.wrap{max-width:360px;margin:8vh auto}.card{background:#10243d;border:1px solid #29425f;border-radius:18px;padding:22px;box-shadow:0 14px 40px #0005}h1{text-align:center;font-size:21px;margin:4px 0 8px}.hint{text-align:center;color:#aabbd0;font-size:13px;margin:0 0 22px}.dots{display:flex;justify-content:center;gap:15px;margin:20px 0 22px}.dot{width:13px;height:13px;border:1px solid #8ba2bd;border-radius:50%}.dot.on{background:#e6c36a;border-color:#e6c36a}.keys{display:grid;grid-template-columns:repeat(3,1fr);gap:9px}.keys button{height:54px;border:1px solid #35516f;border-radius:12px;background:#183451;color:white;font-size:21px;font-weight:700}.keys button:active{background:#28547c}.keys .minor{font-size:15px}.status{text-align:center;min-height:36px;color:#ffb4a9;font-size:13px;padding-top:12px}.back{display:block;text-align:center;color:#b8c8da;text-decoration:none;font-size:13px;margin-top:12px}</style><main class="wrap"><section class="card"><h1>🔐 管理者モード</h1><p class="hint">4桁の管理者PINを入力してください</p><div class="dots" id="dots"><i class="dot"></i><i class="dot"></i><i class="dot"></i><i class="dot"></i></div><div class="keys"><button data-key="1">1</button><button data-key="2">2</button><button data-key="3">3</button><button data-key="4">4</button><button data-key="5">5</button><button data-key="6">6</button><button data-key="7">7</button><button data-key="8">8</button><button data-key="9">9</button><button class="minor" data-key="clear">消去</button><button data-key="0">0</button><button class="minor" data-key="back">⌫</button></div><div class="status" id="status" role="status"></div><a class="back" href="/">ホームへ戻る</a></section></main><script>let pin='';const dots=[...document.querySelectorAll('.dot')],status=document.getElementById('status');function paint(){dots.forEach((d,i)=>d.classList.toggle('on',i<pin.length));}async function submitPin(){status.textContent='確認中…';try{const r=await fetch('/api/admin/pin-login',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'same-origin',body:JSON.stringify({pin})});const d=await r.json();if(!r.ok||!d.ok){pin='';paint();status.textContent=d.message||'認証できませんでした';return;}location.replace('/admin');}catch(e){status.textContent='通信に失敗しました。再度お試しください。';pin='';paint();}}document.querySelectorAll('[data-key]').forEach(b=>b.addEventListener('click',()=>{const k=b.dataset.key;if(k==='clear')pin='';else if(k==='back')pin=pin.slice(0,-1);else if(pin.length<4)pin+=k;paint();if(pin.length===4)submitPin();}));document.addEventListener('keydown',e=>{if(/^\\d$/.test(e.key)&&pin.length<4){pin+=e.key;paint();if(pin.length===4)submitPin();}else if(e.key==='Backspace'){pin=pin.slice(0,-1);paint();}});</script></html>"""
+        return HTMLResponse(content=login_html, headers=no_cache)
+    html = """<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>KRESTIVA AI 管理者</title><style>body{font-family:-apple-system,BlinkMacSystemFont,sans-serif;background:#f4f6fa;color:#172033;margin:0;padding:18px}.wrap{max-width:760px;margin:auto}.card{background:#fff;border:1px solid #e1e7ef;border-radius:14px;padding:16px;margin:12px 0}h1{font-size:23px}.muted{color:#667085;font-size:13px}button,a.btn{display:inline-block;background:#175cd3;color:white;border:0;border-radius:9px;padding:11px 14px;text-decoration:none;font-weight:700;margin:4px}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#101828;color:#e6edf7;padding:12px;border-radius:9px;font-size:12px}</style><div class="wrap"><h1>🔐 KRESTIVA AI 管理者パネル</h1><p class="muted">PIN認証済み。状態確認専用ページです（15分で再認証）。</p><div class="card"><h2>システム状態</h2><div id="health">確認中…</div><button onclick="refresh()">状態を更新</button><button onclick="logout()">ログアウト</button><a class="btn" href="/">ホームへ戻る</a></div><div class="card"><h2>関連管理画面</h2><p><a href="/docs">API・処理確認（Swagger）</a></p><p><a href="/api/odds/apify-backtest-batch/status">Apifyバックテスト状態</a></p><p><a href="/api/preview-monitor/status">直前情報モニター状態</a></p><p><a href="/api/health">ヘルスチェック</a></p></div><div class="card"><h2>管理者アクセス</h2><p class="muted">PINはサーバー側で照合し、5回連続失敗すると15分間ロックします。</p></div></div><script>async function refresh(){const el=document.getElementById('health');el.textContent='確認中…';try{const r=await fetch('/api/health',{cache:'no-store'});const d=await r.json();const p=document.createElement('pre');p.textContent=JSON.stringify(d,null,2);el.replaceChildren(p);}catch(e){el.textContent='取得失敗: '+e.message;}}async function logout(){await fetch('/api/admin/pin-logout',{method:'POST',credentials:'same-origin'});location.replace('/admin');}refresh();</script></html>"""
+    return HTMLResponse(content=html, headers=no_cache)
 
 
 @app.get("/diagnostic", response_class=HTMLResponse)
