@@ -992,6 +992,7 @@ async function loadHomeDashboard(force=false){
   $('favRefresh').addEventListener('click',showSchedules);
   $('favNotifyEnable').addEventListener('click',enableFavoriteNotifications);
   updateFavoriteNotificationStatus();
+  if(localStorage.getItem(FAV_NOTIFY_KEY)==='1'&&'Notification' in window&&Notification.permission==='granted'){checkFavoriteNotifications();if(favoriteNotifyTimer)clearInterval(favoriteNotifyTimer);favoriteNotifyTimer=setInterval(()=>{if(document.visibilityState==='visible')checkFavoriteNotifications();},5*60*1000);}
   panel.addEventListener('click',e=>{
    const add=e.target.closest('[data-fav-add]');if(add){const item=JSON.parse(decodeURIComponent(add.dataset.favAdd));const list=read();if(!list.some(x=>String(x.number)===String(item.number))){list.push(item);save(list);}renderList();return;}
    const remove=e.target.closest('[data-fav-remove]');if(remove){save(read().filter(x=>String(x.number)!==remove.dataset.favRemove));renderList();return;}
