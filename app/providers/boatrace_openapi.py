@@ -26,9 +26,9 @@ from .official_k_archive import extract_official_k_lzh, parse_official_k_text
 
 logger = logging.getLogger("boat_ai.odds_storage")
 
-# Short-lived, process-local cache for expensive read-only verification aggregates.
-# Results are copied on both write and read so callers cannot mutate cached data.
-_VERIFICATION_CACHE_TTL_SECONDS = 15
+# Process-local cache for read-only verification aggregates.
+# A longer TTL avoids repeating full-history scans on every screen refresh.
+_VERIFICATION_CACHE_TTL_SECONDS = 120
 _verification_cache = {}
 _verification_cache_lock = threading.RLock()
 
@@ -41,15 +41,17 @@ def _cache_verification_aggregate(func):
             cached = _verification_cache.get(key)
             if cached and now - cached[0] < _VERIFICATION_CACHE_TTL_SECONDS:
                 return copy.deepcopy(cached[1])
-            # Serialize a cache miss for this small set of aggregate readers. This
-            # prevents simultaneous UI requests from repeating the same full scan.
-            value = func(self, *args, **kwargs)
-            _verification_cache[key] = (monotonic(), copy.deepcopy(value))
+        # Do not hold the global cache lock during database work: unrelated
+        # aggregate endpoints must not block each other on simultaneous misses.
+        value = func(self, *args, **kwargs)
+        snapshot = copy.deepcopy(value)
+        with _verification_cache_lock:
+            _verification_cache[key] = (monotonic(), snapshot)
             expired = [cache_key for cache_key, item in _verification_cache.items()
                        if monotonic() - item[0] >= _VERIFICATION_CACHE_TTL_SECONDS]
             for cache_key in expired:
                 _verification_cache.pop(cache_key, None)
-            return copy.deepcopy(value)
+        return copy.deepcopy(value)
     return wrapped
 
 
