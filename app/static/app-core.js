@@ -1313,11 +1313,13 @@ async function loadKrestivaAfterRaceAudit(){
  const n=v=>Number(v||0).toLocaleString('ja-JP'),pct=v=>v==null?'—':Number(v).toFixed(1)+'%',yen=v=>v==null?'—':(Number(v)<0?'−':'')+'¥'+Math.abs(Number(v)).toLocaleString('ja-JP');
  if(button){button.disabled=true;button.textContent='取得中…'}status.textContent='保存済みデータを読み込み中（読み取り専用）…';
  try{
-  const urls=['/api/history/performance'+raceQ,'/api/scenario-evaluation/summary'+dateQ,'/api/scenario-evaluation/data-coverage','/api/scenario-evaluation/pending'+dateQ,'/api/funds/performance','/api/scenario-evaluation/conditions'+dateQ];
+  // Detailed scenario summary, pending list and condition analysis are loaded by the scenario screen.
+  // Avoid requesting those expensive full-history aggregates twice on verification entry.
+  const urls=['/api/history/performance'+raceQ,'/api/scenario-evaluation/data-coverage','/api/funds/performance'];
   const rs=await Promise.all(urls.map(u=>fetch(u,{cache:'no-store'})));
   const bad=rs.find(r=>!r.ok);if(bad){let msg='HTTP '+bad.status;try{msg=(await bad.json()).detail||msg}catch(_){}throw new Error(msg)}
-  const [p,s,cov,pending,funds,cond]=await Promise.all(rs.map(r=>r.json()));
-  set('krPredCount',n(p.predictions_saved)+'件');set('krEvalCount',n(p.evaluated_races)+'レース');set('krHeadRate',pct(p.head_candidate_hit_rate));set('krRideRate',pct(p.rideside_hit_rate));set('krScenarioCount',n(s.evaluated_races)+'レース');
+  const [p,cov,funds]=await Promise.all(rs.map(r=>r.json()));
+  set('krPredCount',n(p.predictions_saved)+'件');set('krEvalCount',n(p.evaluated_races)+'レース');set('krHeadRate',pct(p.head_candidate_hit_rate));set('krRideRate',pct(p.rideside_hit_rate));
   const unmatched=Math.max(0,Number(p.predictions_saved||0)-Number(p.evaluated_races||0));
   set('krPendingCount',n(unmatched)+'件');
   set('krRealRecords',n(funds.settled_records)+'件（全期間）');set('krRealRoi',pct(funds.roi));set('krRealNet',yen(funds.net));
@@ -1332,7 +1334,7 @@ async function loadKrestivaAfterRaceAudit(){
   const coverage=(cov.tables||[]).map(t=>t.table+'：'+n(t.rows)+'行（'+(t.first_date||'—')+'〜'+(t.last_date||'—')+'）');
   if(cov.feature_evidence)coverage.push('特徴量保存：'+n(cov.feature_evidence.rows)+'件（'+(cov.feature_evidence.first_date||'—')+'〜'+(cov.feature_evidence.last_date||'—')+'）');
   set('krCoverage',cov.enabled===false?'DB未接続または取得不可':coverage.join(' ／ ')||'保存データなし');
-  const lines=(cond.conditions||[]).slice(0,8).map(g=>(g.title||'条件')+' '+(g.value||'')+'：'+(g.scenarios||[]).map(x=>x.label+' '+n(x.races)+'件・的中 '+pct(x.hit_rate)+'・参考ROI '+pct(x.roi)).join(' / '));
+  set('krConditions','詳細な条件別分析は「展開予想」画面で表示します。');
   set('krConditions',cond.enabled===false?'条件別分析を取得できませんでした':lines.join('\n')||'条件別データなし');
   status.textContent='更新完了。保存予想 '+n(p.predictions_saved)+'件のうち結果照合 '+n(p.evaluated_races)+'件、未照合 '+n(unmatched)+'件。結果未取得・未照合は不的中扱いにしていません。展開シミュレーション・実購入は別集計です。実購入成績は全期間。対象日：'+(date||'全期間');
  }catch(e){status.textContent='取得失敗：'+(e?.message||String(e))+'。保存データは変更していません。'}
