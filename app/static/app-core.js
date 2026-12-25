@@ -1021,10 +1021,11 @@ async function loadHomeDashboard(force=false){
  function renderList(){
   const root=$('favList');if(!root)return;root.replaceChildren();
   const list=read();if(!list.length){root.textContent='まだ登録されていません。上の検索から選手を追加してください。';return;}
-  list.forEach(x=>{const row=document.createElement('div');row.style.cssText='display:grid;grid-template-columns:minmax(0,1fr) 82px 58px;align-items:center;gap:7px;padding:11px 0;border-top:1px solid #ffffff24;min-width:0';
-   const name=document.createElement('strong');name.style.cssText='display:block;min-width:0;font-size:clamp(13px,3.7vw,15px);line-height:1.35;letter-spacing:0;text-align:left;white-space:nowrap;word-break:normal;overflow:hidden;text-overflow:ellipsis;font-weight:700';name.textContent=String(cleanRacerName(x.name)||x.name||'').normalize('NFKC').replace(/[\s　]+/g,'').replace(/・/g,'・')+'（'+x.number+'）';
-   const view=document.createElement('button');view.type='button';view.className='primary';view.style.cssText='flex:0 0 auto;min-width:82px;padding:9px 10px;font-size:12px;letter-spacing:0;white-space:nowrap';view.textContent='出走予定';view.dataset.favSchedule=x.number;view.style.cssText='min-width:82px;padding:9px 6px;font-size:12px;white-space:nowrap;letter-spacing:0';
-   const del=document.createElement('button');del.type='button';del.className='secondary';del.style.cssText='flex:0 0 auto;min-width:58px;padding:9px 10px;font-size:12px;letter-spacing:0;white-space:nowrap';del.textContent='解除';del.dataset.favRemove=x.number;del.style.cssText='min-width:58px;padding:9px 6px;font-size:12px;white-space:nowrap;letter-spacing:0';
+  list.forEach(x=>{const row=document.createElement('div');row.style.cssText='display:grid;grid-template-columns:minmax(0,1fr) 76px 50px;align-items:center;gap:6px;padding:11px 0;border-top:1px solid #ffffff24;min-width:0';
+   const name=document.createElement('strong');name.style.cssText='display:block;min-width:0;font-size:15px!important;line-height:1.35!important;letter-spacing:-.035em!important;word-spacing:normal!important;text-align:left;white-space:nowrap;word-break:keep-all;overflow:hidden;text-overflow:ellipsis;font-weight:700';
+   name.textContent=String(cleanRacerName(x.name)||x.name||'').normalize('NFKC').replace(/[\\s\\p{Z}\\u200B-\\u200D\\uFEFF]+/gu,'')+'（'+x.number+'）';
+   const view=document.createElement('button');view.type='button';view.className='primary';view.style.cssText='width:76px;min-width:0;padding:9px 3px;font-size:12px!important;letter-spacing:0!important;white-space:nowrap;line-height:1.2';view.textContent='出走予定';view.dataset.favSchedule=x.number;
+   const del=document.createElement('button');del.type='button';del.className='secondary';del.style.cssText='width:50px;min-width:0;padding:9px 3px;font-size:12px!important;letter-spacing:0!important;white-space:nowrap;line-height:1.2';del.textContent='解除';del.dataset.favRemove=x.number;
    row.append(name,view,del);root.append(row);
   });
  }
