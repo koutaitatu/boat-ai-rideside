@@ -17,6 +17,7 @@ import sqlite3
 import re
 import time
 import unicodedata
+import httpx
 from datetime import datetime, timedelta
 from time import perf_counter
 from zoneinfo import ZoneInfo
