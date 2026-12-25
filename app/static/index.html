@@ -12867,6 +12867,7 @@ body.kr-mode-beginner .kr-ai-reference-fold{display:none!important}
   const button=document.createElement('button');
   button.type='button';button.className='secondary';button.textContent=label;
   button.setAttribute('data-kr-ai-jump',targetId);
+  if(targetId==='krFourModelSection'){button.setAttribute('aria-label','4モデル比較画面へ移動');button.style.pointerEvents='auto';}
   nav.appendChild(button);
  }
  function mount(){
@@ -13466,100 +13467,79 @@ html[data-kr-theme="green"] body .wrap [data-confirm-pass]{
 })();
 </script>
 
-<script id="krestiva-ai-jump-final-runtime-v7">
+<script id="krestiva-ai-jump-final-runtime-v8">
 (function(){
- if(window.__krAiJumpFinalV7)return;
- window.__krAiJumpFinalV7=true;
+ if(window.__krAiJumpFinalV8)return;
+ window.__krAiJumpFinalV8=true;
  const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
- let lastDispatch=0;
- const valid=id=>['krFourModelSection','boatersAiMetricsPanel','independentModelTickets'].includes(id);
- function findButton(event){
-  const path=typeof event.composedPath==='function'?event.composedPath():[];
-  for(const node of path){
-   if(node instanceof Element){
-    const b=node.closest('button[data-kr-ai-jump]');
-    if(b)return b;
-   }
-  }
-  const t=event.target;
-  if(t instanceof Element){const b=t.closest('button[data-kr-ai-jump]');if(b)return b;}
-  // iOS fallback: a fixed transparent layer can become the event target.
-  if(Number.isFinite(event.clientX)&&Number.isFinite(event.clientY)){
-   return Array.from(document.querySelectorAll('button[data-kr-ai-jump]')).find(b=>{
-    const r=b.getBoundingClientRect();
-    return event.clientX>=r.left&&event.clientX<=r.right&&event.clientY>=r.top&&event.clientY<=r.bottom;
-   })||null;
-  }
-  return null;
- }
- function revealPath(node){
+ function reveal(node){
   for(let p=node;p&&p!==document.documentElement;p=p.parentElement){
    if(p.tagName==='DETAILS')p.open=true;
-   if(p.hidden)p.hidden=false;
+   p.hidden=false;
    if(p.getAttribute('aria-hidden')==='true')p.setAttribute('aria-hidden','false');
-   if(p.style&&p.style.display==='none')p.style.removeProperty('display');
+   if(p.style?.display==='none')p.style.removeProperty('display');
   }
  }
- function resolveTarget(id){
-  if(id==='boatersAiMetricsPanel')window.krKeepBoatersMetricsInWorkspace?.();
-  const target=document.getElementById(id);
-  if(!target)return null;
-  if(id==='krFourModelSection'){
-   const workspace=document.getElementById('krestivaAiWorkspace');
-   const candidate=document.getElementById('krAiCandidateSection');
-   if(workspace&&candidate&&target.parentElement!==workspace)workspace.insertBefore(target,candidate.nextSibling);
-  }
-  revealPath(target);
-  return target;
+ function findDestination(){
+  let target=document.getElementById('krFourModelSection');
+  if(target)return target;
+  // The switcher mounts the section asynchronously after the AI workspace title exists.
+  const title=document.querySelector('.ai-head-section-title');
+  if(!title)return null;
+  const tabs=document.getElementById('krFourModelTabs');
+  if(tabs)target=tabs.closest('#krFourModelSection')||tabs.parentElement?.closest('section');
+  return target||null;
  }
- function scrollToTarget(target){
-  if(!target?.isConnected)return false;
-  revealPath(target);
-  target.hidden=false;
-  target.setAttribute('aria-hidden','false');
-  target.scrollIntoView({behavior:'auto',block:'start',inline:'nearest'});
-  const rect=target.getBoundingClientRect();
-  window.scrollTo(0,Math.max(0,window.scrollY+rect.top-100));
-  requestAnimationFrame(()=>window.scrollTo(0,Math.max(0,window.scrollY+target.getBoundingClientRect().top-100)));
-  return true;
- }
- async function openTarget(targetId){
-  const id=targetId==='krFourModelTabs'?'krFourModelSection':String(targetId||'');
-  if(!valid(id))return;
-  window.setKrestivaDisplayMode?.('detail');
-  for(let i=0;i<100;i++){
-   const target=resolveTarget(id);
-   if(target){
-    await sleep(180);
-    resolveTarget(id);
-    if(scrollToTarget(target)){
-     await sleep(350);
-     scrollToTarget(target);
+ async function openFourModels(button){
+  if(button.dataset.krBusy==='1')return;
+  button.dataset.krBusy='1';
+  const original=button.textContent;
+  button.textContent='4モデル比較を開いています…';
+  try{
+   if(typeof window.setKrestivaDisplayMode==='function')window.setKrestivaDisplayMode('detail');
+   for(let n=0;n<100;n++){
+    const target=findDestination();
+    if(target){
+     reveal(target);
+     target.hidden=false;
+     target.style.setProperty('display','block','important');
+     target.style.setProperty('visibility','visible','important');
+     await sleep(250);
+     target.scrollIntoView({behavior:'auto',block:'start',inline:'nearest'});
+     const y=Math.max(0,window.scrollY+target.getBoundingClientRect().top-100);
+     window.scrollTo(0,y);
+     requestAnimationFrame(()=>window.scrollTo(0,Math.max(0,window.scrollY+target.getBoundingClientRect().top-100)));
+     button.textContent='4モデル比較を表示しました';
+     await sleep(900);
      return;
     }
+    await sleep(100);
    }
-   await sleep(100);
+   button.textContent='比較画面を読み込めません';
+   console.error('[KRESTIVA] krFourModelSection was not mounted');
+  }catch(error){
+   button.textContent='移動エラー：再読込してください';
+   console.error('[KRESTIVA] four model shortcut failed',error);
+  }finally{
+   delete button.dataset.krBusy;
+   setTimeout(()=>{if(button.isConnected)button.textContent=original;},1800);
   }
-  console.warn('[KRESTIVA] shortcut destination not mounted:',id);
  }
- window.krOpenAiDetailTarget=openTarget;
- function dispatch(event){
-  const button=findButton(event);
-  if(!button)return;
-  const id=button.getAttribute('data-kr-ai-jump');
-  if(!valid(id))return;
-  const now=Date.now();
-  if(now-lastDispatch<700)return;
-  lastDispatch=now;
-  event.preventDefault?.();
-  event.stopPropagation?.();
-  event.stopImmediatePropagation?.();
-  openTarget(id);
+ window.krOpenFourModels=openFourModels;
+ // Bind directly to the exact shortcut button when it is created.
+ function bindExisting(){
+  document.querySelectorAll('button[data-kr-ai-jump="krFourModelSection"]').forEach(button=>{
+   if(button.dataset.krFourDirect==='1')return;
+   button.dataset.krFourDirect='1';
+   button.addEventListener('click',event=>{
+    event.preventDefault();
+    event.stopPropagation();
+    openFourModels(button);
+   });
+  });
  }
- // Window capture runs before document-level handlers that may swallow the tap.
- window.addEventListener('pointerdown',dispatch,true);
- window.addEventListener('pointerup',dispatch,true);
- window.addEventListener('click',dispatch,true);
+ bindExisting();
+ new MutationObserver(bindExisting).observe(document.documentElement,{childList:true,subtree:true});
 })();
 </script>
 </body>
