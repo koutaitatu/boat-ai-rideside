@@ -5656,6 +5656,20 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 if not isinstance(result_data, dict) or not result_data:
                     skipped += 1
                     continue
+                # A non-empty result object is not necessarily a published finish.
+                # Persist only races with a verifiable top-three order; otherwise
+                # a preliminary/weather-only payload can masquerade as a saved result
+                # and remain permanently un-evaluable in comparison screens.
+                actual = self._extract_actual_order(result_data)
+                if (not isinstance(actual, (list, tuple)) or len(actual) < 3
+                        or any(lane not in range(1, 7) for lane in actual[:3])
+                        or len(set(actual[:3])) != 3):
+                    skipped += 1
+                    logger.info(
+                        "FINISHED_RESULT_INCOMPLETE date=%s venue=%s race=%s reason=missing_valid_top3",
+                        target, venue_no, race_no,
+                    )
+                    continue
                 result_rows.append((
                     target, str(venue_no), race_no,
                     json.dumps(result_data, ensure_ascii=False, sort_keys=True, default=str),
@@ -5663,30 +5677,28 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 ))
                 saved += 1
                 venue_counts[str(venue_no)] = venue_counts.get(str(venue_no), 0) + 1
-                actual = self._extract_actual_order(result_data)
-                if actual and len(actual) >= 3:
-                    prediction = predictions.get((str(venue_no), race_no))
-                    if prediction:
-                        heads, tickets = prediction
-                        if not tickets and heads:
-                            tickets = candidate_tickets([int(head) for head in heads])
-                            ticket_updates.append((json.dumps(tickets, ensure_ascii=False), target, str(venue_no), race_no))
-                        actual_ticket = "-".join(str(x) for x in actual[:3])
-                        evaluation_rows.append((
-                            target, str(venue_no), race_no, json.dumps(actual),
-                            int(bool(heads and int(heads[0]) == actual[0])),
-                            int(bool(heads and actual[0] in [int(x) for x in heads])),
-                            int(actual_ticket in set(tickets)),
-                            collected_at,
-                        ))
-                    trifecta = self._extract_trifecta_payout(result_data)
-                    if trifecta:
-                        settlements.append({
-                            "venue_code": venue_no,
-                            "race_no": race_no,
-                            "actual_order": actual,
-                            "trifecta": trifecta,
-                        })
+                prediction = predictions.get((str(venue_no), race_no))
+                if prediction:
+                    heads, tickets = prediction
+                    if not tickets and heads:
+                        tickets = candidate_tickets([int(head) for head in heads])
+                        ticket_updates.append((json.dumps(tickets, ensure_ascii=False), target, str(venue_no), race_no))
+                    actual_ticket = "-".join(str(x) for x in actual[:3])
+                    evaluation_rows.append((
+                        target, str(venue_no), race_no, json.dumps(actual),
+                        int(bool(heads and int(heads[0]) == actual[0])),
+                        int(bool(heads and actual[0] in [int(x) for x in heads])),
+                        int(actual_ticket in set(tickets)),
+                        collected_at,
+                    ))
+                trifecta = self._extract_trifecta_payout(result_data)
+                if trifecta:
+                    settlements.append({
+                        "venue_code": venue_no,
+                        "race_no": race_no,
+                        "actual_order": actual,
+                        "trifecta": trifecta,
+                    })
 
         self._finished_results_import_status.update({"percent": 85, "stage": "データベース保存", "message": "結果・予想検証をまとめて保存中…"})
         # Persist all published results and their prediction evaluations in a
