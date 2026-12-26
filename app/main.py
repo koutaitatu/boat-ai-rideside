@@ -7865,10 +7865,15 @@ def list_pass_decisions(date_from: str | None = Query(default=None, pattern=r"^\
                     created_at TEXT NOT NULL, PRIMARY KEY(race_date,venue_code,race_no)
                 )""")
                 rows = db.execute("""SELECT d.race_date,d.venue_code,d.race_no,d.verdict,
-                    d.reasons_json,d.evidence_json,d.created_at,r.result_json
+                    d.reasons_json,d.evidence_json,d.created_at,r.result_json,
+                    p.stake_tier,p.combined_odds,p.feature_evidence_json,p.ranking_json,p.heads_json
                     FROM ai_pass_decisions d LEFT JOIN race_results r
                     ON r.race_date=d.race_date AND CAST(r.venue_code AS TEXT)=d.venue_code
-                    AND r.race_no=d.race_no""" + where +
+                    AND r.race_no=d.race_no
+                    LEFT JOIN race_predictions p
+                    ON CAST(p.race_date AS TEXT)=d.race_date
+                    AND CAST(p.venue_code AS INTEGER)=CAST(d.venue_code AS INTEGER)
+                    AND p.race_no=d.race_no""" + where +
                     " ORDER BY d.race_date DESC,d.venue_code,d.race_no LIMIT ?",
                     tuple(params+[limit])).fetchall()
                 archive_rows = db.execute("""SELECT m.race_date,m.venue_code,m.race_no,
@@ -7890,6 +7895,66 @@ def list_pass_decisions(date_from: str | None = Query(default=None, pattern=r"^\
         except Exception: reasons=[]
         try: evidence=json.loads(row[5] or "{}")
         except Exception: evidence={}
+        # Reconstruct transparent rule-based clues from the original saved prediction row.
+        # This is explicitly NOT represented as the original human/model explanation.
+        try:
+            saved_features = json.loads(row[10] or "{}")
+        except (TypeError, ValueError):
+            saved_features = {}
+        try:
+            saved_ranking = json.loads(row[11] or "[]")
+        except (TypeError, ValueError):
+            saved_ranking = []
+        try:
+            saved_heads = json.loads(row[12] or "[]")
+        except (TypeError, ValueError):
+            saved_heads = []
+        saved_tier = str(row[8] or "")
+        saved_odds = row[9]
+        clues = []
+        numeric_odds = None
+        try:
+            numeric_odds = float(saved_odds) if saved_odds is not None else None
+        except (TypeError, ValueError):
+            pass
+        boats = [v for v in saved_features.values() if isinstance(v, dict)] if isinstance(saved_features, dict) else []
+        exhibition_count = sum(1 for v in boats if isinstance(v.get("features"), dict) and v["features"].get("exhibition_time") is not None)
+        st_count = sum(1 for v in boats if isinstance(v.get("features"), dict) and v["features"].get("start_timing") is not None and float(v["features"].get("start_timing") or 0) >= 0)
+        rank_by_boat = {}
+        for item in saved_ranking if isinstance(saved_ranking, list) else []:
+            if isinstance(item, dict) and str(item.get("boat", "")).isdigit():
+                rank_by_boat[int(item["boat"])] = int(item.get("overall_rank") or (len(rank_by_boat)+1))
+        heads_top_two = bool(saved_heads) and all(rank_by_boat.get(int(h), 99) <= 2 for h in saved_heads if str(h).isdigit())
+        if numeric_odds is not None:
+            if numeric_odds < 1.0:
+                clues.append("保存済み合成オッズが1.0倍未満")
+            elif numeric_odds <= 1.5:
+                if exhibition_count < 6 or st_count < 6:
+                    clues.append("合成オッズ1.50倍以下だが、展示6艇・有効ST6艇の条件が不足")
+                elif not heads_top_two:
+                    clues.append("合成オッズ1.50倍以下だが、頭候補がAI上位2艇の条件を満たさない")
+                else:
+                    clues.append("合成オッズ1.50倍以下。保存済みデータ上は厚張り候補条件の一部を満たすため、別条件・当時の判定ログの確認が必要")
+            elif numeric_odds > 2.5:
+                clues.append("保存済み合成オッズが2.5倍を超過")
+            elif exhibition_count < 6 or st_count < 6:
+                clues.append("合成オッズは2.5倍以下だが、展示6艇・有効ST6艇の条件が不足")
+            elif not heads_top_two:
+                clues.append("合成オッズは2.5倍以下だが、頭候補がAI上位2艇の条件を満たさない")
+            else:
+                clues.append("保存済みの合成オッズ・展示/ST・頭候補だけでは見送り理由を特定できない")
+        else:
+            clues.append("当時の合成オッズが保存されていないため、オッズ条件は再現できない")
+        evidence["saved_reason_analysis"] = {
+            "status": "保存データからの再構成（推定ではなく保存値に基づく条件照合）",
+            "saved_stake_tier": saved_tier or None,
+            "combined_odds": numeric_odds,
+            "exhibition_boats": exhibition_count,
+            "valid_st_boats": st_count,
+            "heads_top_two": heads_top_two,
+            "clues": clues,
+            "is_original_reason": False,
+        }
         # Read-only forensic inventory, prefetched in one batch above to avoid
         # one database connection per historical race.
         try:
