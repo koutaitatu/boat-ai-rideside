@@ -3320,7 +3320,7 @@ def rank(
     )
     coverage = {
         "exhibition": sum(1 for boat in req.boats if boat.exhibition_time is not None),
-        "start_timing": sum(1 for boat in req.boats if boat.start_timing is not None and boat.start_timing >= 0),
+        "start_timing": sum(1 for boat in req.boats if boat.start_timing is not None and math.isfinite(float(boat.start_timing))),
         "racer_win_rate": sum(1 for boat in req.boats if boat.racer_win_rate > 0),
         "motor_win_rate": sum(1 for boat in req.boats if boat.motor_win_rate > 0),
         "course_win_rate": sum(1 for boat in req.boats if boat.course_win_rate > 0),
@@ -3716,7 +3716,7 @@ def analyze(req: AnalyzeRequest):
     )
     st_missing_boats = sorted(
         b.boat for b in req.race.boats
-        if b.start_timing is None or not math.isfinite(float(b.start_timing)) or b.start_timing < 0
+        if b.start_timing is None or not math.isfinite(float(b.start_timing))
     )
     st_f_boats = sorted(
         b.boat for b in req.race.boats
@@ -8016,6 +8016,11 @@ def list_pass_decisions(date_from: str | None = Query(default=None, pattern=r"^\
             "st_f_boats": st_f_count,
             "st_missing_boats": st_missing_boats,
             "st_invalid_boats": st_invalid_boats,
+            "st_categories": {
+                "missing_or_invalid": bool(st_missing_boats or st_invalid_boats),
+                "f_present": bool(st_f_count),
+                "ordinary_only": st_recorded_count == 6 and st_f_count == 0 and not st_missing_boats and not st_invalid_boats,
+            },
             "st_value_details": st_value_details,
             "heads_top_two": heads_top_two,
             "clues": clues,
