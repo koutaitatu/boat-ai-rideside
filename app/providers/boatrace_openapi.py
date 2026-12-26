@@ -6698,6 +6698,10 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 if response.status_code == 404:
                     status["not_published"] += 1
                     status["last_error"] = "HTTP 404: preview not published"
+                    logger.info(
+                        "BOATERS_PREVIEW_NOT_PUBLISHED date=%s venue=%s race=%s",
+                        selected_date, venue, race_no,
+                    )
                     return {}
                 if response.status_code == 403:
                     # Temporary per-process cooldown, not a permanent circuit breaker.
