@@ -2730,6 +2730,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                            COALESCE(SUM(CASE WHEN settled=1 THEN stake ELSE 0 END),0),
                            COALESCE(SUM(CASE WHEN settled=1 THEN payout ELSE 0 END),0)
                     FROM fund_records
+                    WHERE record_type='real'
                 """).fetchone()
             result.update({"records": int(row[0] or 0), "settled_records": int(row[1] or 0),
                            "total_stake": int(row[2] or 0), "total_payout": int(row[3] or 0)})
@@ -5896,7 +5897,8 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                         continue
                     row = db.execute(
                         """SELECT record_key, tickets_json FROM fund_records
-                           WHERE race_date=? AND venue_code=? AND race_no=? AND settled=0""",
+                           WHERE race_date=? AND venue_code=? AND race_no=? AND settled=0
+                             AND record_type='real'""",
                         (target, str(venue_no), race_no),
                     ).fetchone()
                     if not row:
