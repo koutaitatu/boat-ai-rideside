@@ -11624,19 +11624,7 @@ body .wrap .racer-compare-name .racer-grade-badge{
    });
    loadConsensus();return true;
   }
-tabs.addEventListener('click',event=>{
-   const button=event.target.closest('button[data-model]');if(!button)return;
-   active=button.dataset.model;updateTabs();loadModel();
-  });
-  ['raceDate','venue','race'].forEach(id=>{
-   const node=document.getElementById(id);
-   if(node&&!node.dataset.krFourModelBound){node.dataset.krFourModelBound='1';node.addEventListener('change',loadModel);}
-  });
-  const quick=document.getElementById('aiRaceQuickSelect');
-  if(quick&&!quick.dataset.krFourModelBound){quick.dataset.krFourModelBound='1';quick.addEventListener('change',()=>setTimeout(()=>{loadModel();loadConsensus();},300));}
-  updateTabs();loadModel();loadConsensus();return true;
- }
- function updateTabs(){
+function updateTabs(){
   document.querySelectorAll('#krFourModelTabs [data-model]').forEach(button=>{
    const selected=button.dataset.model===active;button.setAttribute('aria-selected',String(selected));button.tabIndex=selected?0:-1;
   });
