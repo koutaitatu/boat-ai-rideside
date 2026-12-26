@@ -6009,8 +6009,13 @@ window.loadPassDecisionHistory=async function(){
  if(button){button.disabled=true;button.textContent='読み込み中…';}
  status.textContent='保存済みの見送り判断と確定結果を照合しています…';
  try{
-  const restore=await fetch('/api/verification/pass-decisions/backfill',{method:'POST',cache:'no-store'});
-  const restored=await restore.json();if(!restore.ok||!restored.available)throw new Error(restored.message||('復元HTTP '+restore.status));
+  let restoreNote='過去分復元：未実行';
+  try{
+   const restore=await fetch('/api/verification/pass-decisions/backfill',{method:'POST',cache:'no-store'});
+   const restored=await restore.json();
+   if(!restore.ok||!restored.available)throw new Error(restored.message||('復元HTTP '+restore.status));
+   restoreNote='過去分復元 '+(restored.inserted||0)+'件｜4モデル不足 '+(restored.incomplete_four_model_records||0)+'件｜結果未確認 '+(restored.missing_confirmed_result||0)+'件';
+  }catch(restoreError){restoreNote='過去分復元は未完了（既存記録の読み込みは続行）';}
   const res=await fetch('/api/verification/pass-decisions?limit=500',{cache:'no-store'});
   const data=await res.json();if(!res.ok||!data.available)throw new Error(data.message||('HTTP '+res.status));
   const rows=data.records||[],evaluated=rows.filter(x=>x.result_confirmed),correct=evaluated.filter(x=>{
@@ -6030,7 +6035,7 @@ window.loadPassDecisionHistory=async function(){
    const color=ok?'#8ee0bd':ng?'#ffb4a9':'#c3d5e5';
    return '<details style="padding:10px;border:1px solid #365875;border-radius:10px;background:#142f49"><summary style="font-weight:850;color:'+color+'">'+x.race_date+'｜'+x.venue_code+'場 '+x.race_no+'R｜'+label+'</summary><div style="font-size:12px;color:#c2d5e5;line-height:1.65;margin-top:8px">AI判断：'+x.verdict+'<br>理由：'+(x.reasons||[]).join('／')+'<br>確定着順：'+(x.finish_order||[]).join('-')+'<br>AI推奨買い目：'+(tickets.join('・')||'未保存')+'</div></details>';
   }).join('');
-  status.textContent='記録 '+rows.length+'件｜結果待ち '+pending+'件｜正解 '+correct.length+'件｜失敗 '+incorrect.length+'件。結果待ちは正解率から除外しています。';
+  status.textContent=restoreNote+'｜記録 '+rows.length+'件｜結果待ち '+pending+'件｜正解 '+correct.length+'件｜失敗 '+incorrect.length+'件。結果待ちは正解率から除外しています。';
  }catch(e){status.textContent='読み込みエラー：'+(e.message||String(e));}
  finally{if(button){button.disabled=false;button.textContent='見送り記録を更新';}}
 };
