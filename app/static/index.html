@@ -5758,6 +5758,13 @@ body.analysis-shot-focus section[data-panel=analysis] #aiDuelPerformance,body.an
   <div id="klabChaosRows" class="klab-empty">研究データを更新してください。</div>
   <button type="button" class="klab-shot" onclick="setKrestivaLabShot('klabChaosSection')">📸 波乱レーダーをスクショ</button>
  </section>
+ <section class="klab-section" id="klabPassReviewSection">
+  <h3>14-05｜見送りレース結果検証</h3>
+  <p>保存済みの見送り判断を公式結果と照合し、判断区分ごとの件数と1着艇の傾向を確認します。結果未確定は集計から除外します。</p>
+  <div id="klabPassReviewStatus" class="klab-muted">保存済みの見送り記録を確認します。</div>
+  <div id="klabPassReviewRows" class="klab-empty">研究データを更新してください。</div>
+  <button type="button" class="klab-shot" onclick="setKrestivaLabShot('klabPassReviewSection')">📸 見送り検証をスクショ</button>
+ </section>
  <p class="klab-muted" style="margin:10px 2px">研究所の集計は読み取り専用です。少数データ・未照合データは順位や評価に混ぜません。実購入成績とは区別します。</p>
 </section>
 <script id="krestiva-research-lab-v1">
@@ -5790,12 +5797,13 @@ body.analysis-shot-focus section[data-panel=analysis] #aiDuelPerformance,body.an
   const button=$('klabRefresh'),status=$('klabGlobalStatus');
   if(button){button.disabled=true;button.textContent='研究データ取得中…';}
   if(status)status.textContent='保存済みデータを読み込んでいます。予想の生成・保存は行いません。';
-  ['klabLeagueRows','klabGrowthRows','klabRadarRows','klabChaosRows'].forEach(id=>{if($(id))$(id).innerHTML='<div class="klab-empty">読み込み中…</div>';});
+  ['klabLeagueRows','klabGrowthRows','klabRadarRows','klabChaosRows','klabPassReviewRows'].forEach(id=>{if($(id))$(id).innerHTML='<div class="klab-empty">読み込み中…</div>';});
   try{
-   const [drift,raceList,scenarioHistory]=await Promise.all([
+   const [drift,raceList,scenarioHistory,passHistory]=await Promise.all([
     getJson('/api/history/performance-degradation'),
     getJson('/api/verification/model-comparison/races?date='+tokyoDate()+'&limit=5000'),
-    getJson('/api/scenario-evaluation/history?date='+tokyoDate()+'&limit=500')
+    getJson('/api/scenario-evaluation/history?date='+tokyoDate()+'&limit=500'),
+    getJson('/api/verification/pass-decisions?limit=1000')
    ]);
    if(!drift.available)throw new Error('成績DBを利用できません。');
    const models=Array.isArray(drift.models)?drift.models:[];
@@ -5841,6 +5849,18 @@ body.analysis-shot-focus section[data-panel=analysis] #aiDuelPerformance,body.an
    }).sort((a,b)=>b.heads.length-a.heads.length||Number(a.venue)-Number(b.venue)||Number(a.race_no)-Number(b.race_no));
    $('klabChaosStatus').textContent='対象日 '+tokyoDate()+'｜4展開保存済み・未確定レース '+scenarioRaces.filter(r=>!r.result_saved&&Array.isArray(r.scenarios)&&r.scenarios.length>=4).length+'件｜3艇以上に分岐した候補 '+chaosCandidates.length+'件';
    $('klabChaosRows').innerHTML=chaosCandidates.length?chaosCandidates.slice(0,6).map(r=>'<div class="klab-row"><div><strong>'+textSafe(r.venue)+'場 '+Number(r.race_no)+'R</strong><div class="klab-muted">'+r.scenarioLabels.map(textSafe).join(' / ')+'</div></div><span class="klab-pill">'+r.heads.length+'/4 分岐</span></div>').join(''):'<div class="klab-empty">本日は条件に合う保存済み展開データがありません。4展開が保存され、頭候補が3艇以上に分かれると表示します。</div>';
+   const passRecords=Array.isArray(passHistory?.records)?passHistory.records:[];
+   const reviewed=passRecords.filter(r=>r.result_confirmed&&Array.isArray(r.finish_order)&&r.finish_order.length>=3);
+   const verdictOrder=['見送り候補','条件付き検討','判定保留'];
+   const verdictStats=verdictOrder.map(verdict=>{
+    const all=passRecords.filter(r=>r.verdict===verdict),done=all.filter(r=>r.result_confirmed&&Array.isArray(r.finish_order)&&r.finish_order.length>=3);
+    return {verdict,total:all.length,done:done.length,firsts:done.reduce((acc,r)=>{const lane=Number(r.finish_order[0]);if(lane>=1&&lane<=6)acc[lane]=(acc[lane]||0)+1;return acc;},{})};
+   }).filter(x=>x.total>0);
+   $('klabPassReviewStatus').textContent='保存 '+passRecords.length+'件｜公式結果照合済み '+reviewed.length+'件｜未確定 '+(passRecords.length-reviewed.length)+'件。未照合は評価に含めません。';
+   $('klabPassReviewRows').innerHTML=verdictStats.length?verdictStats.map(x=>{
+    const firsts=Object.entries(x.firsts).sort((a,b)=>Number(a[0])-Number(b[0])).map(([lane,count])=>lane+'号艇 '+count+'回').join('・')||'1着艇データなし';
+    return '<div class="klab-row"><div><strong>'+textSafe(x.verdict)+'</strong><div class="klab-muted">保存 '+x.total+'件｜結果照合 '+x.done+'件</div><div class="klab-muted">照合済みの1着艇：'+textSafe(firsts)+'</div></div><span class="klab-pill">'+(x.total?Math.round(x.done/x.total*100):0)+'% 照合</span></div>';
+   }).join(''):'<div class="klab-empty">見送り判断の保存記録がありません。判断を保存すると、公式結果の照合後にここへ表示します。</div>';
    const now=new Intl.DateTimeFormat('ja-JP',{timeZone:'Asia/Tokyo',hour:'2-digit',minute:'2-digit',hour12:false}).format(new Date());
    if(status)status.textContent='更新 '+now+'｜読み取り専用｜予想・買い目・資金配分への変更なし';
   }catch(error){
@@ -5849,6 +5869,7 @@ body.analysis-shot-focus section[data-panel=analysis] #aiDuelPerformance,body.an
    $('klabGrowthRows').innerHTML='<div class="klab-empty">研究データを取得できませんでした。</div>';
    $('klabRadarRows').innerHTML='<div class="klab-empty">研究データを取得できませんでした。</div>';
    $('klabChaosRows').innerHTML='<div class="klab-empty">研究データを取得できませんでした。</div>';
+   $('klabPassReviewRows').innerHTML='<div class="klab-empty">研究データを取得できませんでした。</div>';
   }finally{if(button){button.disabled=false;button.textContent='研究データを更新';}}
  };
 })();
