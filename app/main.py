@@ -7945,8 +7945,12 @@ def list_pass_decisions(date_from: str | None = Query(default=None, pattern=r"^\
                 clues.append("保存済みの合成オッズ・展示/ST・頭候補だけでは見送り理由を特定できない")
         else:
             clues.append("当時の合成オッズが保存されていないため、オッズ条件は再現できない")
+        if isinstance(saved_features, dict) and saved_features:
+            evidence["feature_evidence"] = saved_features
+        if numeric_odds is not None:
+            evidence["combined_odds"] = numeric_odds
         evidence["saved_reason_analysis"] = {
-            "status": "保存データからの再構成（推定ではなく保存値に基づく条件照合）",
+            "status": "保存データからの再構成（保存値と当時の判定ルールの条件照合）",
             "saved_stake_tier": saved_tier or None,
             "combined_odds": numeric_odds,
             "exhibition_boats": exhibition_count,
