@@ -7871,6 +7871,14 @@ def list_pass_decisions(date_from: str | None = Query(default=None, pattern=r"^\
                     AND r.race_no=d.race_no""" + where +
                     " ORDER BY d.race_date DESC,d.venue_code,d.race_no LIMIT ?",
                     tuple(params+[limit])).fetchall()
+                archive_rows = db.execute("""SELECT m.race_date,m.venue_code,m.race_no,
+                    m.model_key,m.heads_json,m.ranking_json,m.tickets_json,m.source_label,m.saved_at
+                    FROM model_race_predictions m
+                    INNER JOIN ai_pass_decisions d
+                    ON d.race_date=m.race_date AND CAST(d.venue_code AS INTEGER)=CAST(m.venue_code AS INTEGER)
+                    AND d.race_no=m.race_no""" + where +
+                    " ORDER BY m.race_date DESC,m.venue_code,m.race_no",
+                    tuple(params)).fetchall()
             break
         except Exception as exc:
             if attempt == 1 or not _verification_history_db_recover(exc):
@@ -7882,18 +7890,13 @@ def list_pass_decisions(date_from: str | None = Query(default=None, pattern=r"^\
         except Exception: reasons=[]
         try: evidence=json.loads(row[5] or "{}")
         except Exception: evidence={}
-        # Read-only forensic inventory: distinguish a missing model row from a
-        # saved ranking whose ticket list is empty. Never regenerate a past forecast.
+        # Read-only forensic inventory, prefetched in one batch above to avoid
+        # one database connection per historical race.
         try:
-            with provider._db_connect() as model_db:
-                archive_rows = model_db.execute(
-                    """SELECT model_key,heads_json,ranking_json,tickets_json,source_label,saved_at
-                       FROM model_race_predictions
-                       WHERE race_date=? AND CAST(venue_code AS INTEGER)=? AND race_no=?""",
-                    (str(row[0]), int(row[1]), int(row[2]))
-                ).fetchall()
             archive = {}
-            for model_key, heads_raw, ranking_raw, tickets_raw, source_label, model_saved_at in archive_rows:
+            matching_archives = [item for item in archive_rows
+                if str(item[0]) == str(row[0]) and int(item[1]) == int(row[1]) and int(item[2]) == int(row[2])]
+            for _, _, _, model_key, heads_raw, ranking_raw, tickets_raw, source_label, model_saved_at in matching_archives:
                 try: saved_heads = json.loads(heads_raw or "[]")
                 except Exception: saved_heads = []
                 try: saved_ranking = json.loads(ranking_raw or "[]")
