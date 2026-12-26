@@ -12614,7 +12614,7 @@ async def line_messaging_webhook(request: Request):
     accepted = 0
     for event in events:
         if not isinstance(event, dict):
-            logger.info("LINE_WEBHOOK_EVENT type=invalid_event user_id_present=false user_id_format_valid=false")
+            logger.warning("LINE_WEBHOOK_EVENT type=invalid_event user_id_present=false user_id_format_valid=false")
             continue
         event_type = str(event.get("type") or "missing")
         source = event.get("source") if isinstance(event.get("source"), dict) else {}
