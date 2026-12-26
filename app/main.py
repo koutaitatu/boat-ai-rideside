@@ -1402,7 +1402,7 @@ def _get_web_push_config():
     # Remove optional surrounding quotes and normalize escaped PEM newlines.
     if len(private_key) >= 2 and private_key[0] == private_key[-1] and private_key[0] in ("'", '"'):
         private_key = private_key[1:-1].strip()
-    private_key = private_key.replace("\\\\r\\\\n", "\\n").replace("\\\\n", "\\n")
+    private_key = private_key.replace("\\\\r\\n", "\\n").replace("\\n", "\\n")
     private_key = private_key.replace("\\r\\n", "\\n").replace("\\n", "\n").strip()
 
     private_obj = None
@@ -1627,7 +1627,7 @@ async def _send_web_push_notification(payload):
         logger.warning(
             "WEB_PUSH_CONFIG_INVALID error=%s format=%s chars=%s decoded_bytes=%s has_literal_newline=%s has_whitespace=%s",
             type(exc).__name__, key_format, len(raw_key), decoded_len,
-            "\\\\n" in raw_key or "\\n" in raw_key,
+            "\\n" in raw_key or "\\n" in raw_key,
             any(ch.isspace() for ch in raw_key),
         )
         return
