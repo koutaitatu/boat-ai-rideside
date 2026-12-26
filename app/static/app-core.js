@@ -4596,14 +4596,14 @@ function renderRacerPhotoGrid(boats,meetingStats=null){
    const lane=Math.max(1,Math.min(6,Number(b.boat)||1));
    const avg=latest.map(x=>Number(x.finish)).filter(n=>Number.isInteger(n)&&n>=1&&n<=6);
    const average=avg.length?(avg.reduce((a,v)=>a+v,0)/avg.length).toFixed(1)+'着':'—';
-   let trendLabel='判定保留',trendColor='#9db2c8';
+   let trendLabel='保留',trendMark='・',trendColor='#9db2c8';
    if(avg.length===3){
     const previousAverage=(avg[1]+avg[2])/2;
-    if(avg[0]<=previousAverage-1){trendLabel='上向き';trendColor='#55d6a4';}
-    else if(avg[0]>=previousAverage+1){trendLabel='下降';trendColor='#ff9b91';}
-    else{trendLabel='横ばい';trendColor='#9fc8f0';}
+    if(avg[0]<=previousAverage-1){trendLabel='上向き';trendMark='↑';trendColor='#55d6a4';}
+    else if(avg[0]>=previousAverage+1){trendLabel='下降';trendMark='↓';trendColor='#ff9b91';}
+    else{trendLabel='横ばい';trendMark='→';trendColor='#9fc8f0';}
    }
-   const trendBadge='<small style="display:inline-block;margin-top:4px;color:'+trendColor+';font-size:10px;font-weight:700">傾向：'+trendLabel+'</small>';
+   const trendBadge='<small style="display:block;white-space:nowrap;word-break:keep-all;overflow-wrap:normal;width:max-content;max-width:100%;margin-top:4px;color:'+trendColor+';font-size:10px;font-weight:700;line-height:1.25">'+trendMark+' '+trendLabel+'</small>';
    return '<div style="display:grid;grid-template-columns:34px minmax(0,1fr) auto;gap:8px;align-items:center;padding:8px 9px;border:1px solid #35536f;border-radius:9px;background:#102b45">'+
     '<strong style="display:grid;place-items:center;width:28px;height:28px;border-radius:7px;background:'+laneColors[lane-1]+';color:'+laneText[lane-1]+'">'+lane+'</strong>'+
     '<div style="min-width:0"><strong style="display:flex;align-items:center;min-height:28px;line-height:1.15;font-size:10px;letter-spacing:-.25px;color:#f3f8ff;white-space:nowrap;overflow:hidden;text-overflow:clip">'+esc(String(b.racer||'選手名未取得').replace(/\s+/g,''))+'</strong><div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:3px">'+(finishes.length?finishes.map(v=>'<span style="padding:2px 6px;border-radius:5px;background:#1d4260;color:#e7f2fc;font-size:11px">'+esc(v)+'</span>').join(''):'<span style="font-size:11px;color:#b8cadd">記録なし</span>')+'</div>'+trendBadge+'</div>'+
