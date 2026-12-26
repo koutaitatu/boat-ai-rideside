@@ -1554,14 +1554,47 @@ async def _notify_ss_rank_if_qualified(race_date, venue_no, race_no, venue_label
         if not claimed:
             return False
         head_label = "・".join(f"{lane}号艇" for lane, votes in sorted(head_votes.items(), key=lambda x:(-x[1],x[0])) if votes >= 3)
+        notification_title = "🔥 KRESTIVA AI｜SSランク 厚張り候補"
+        notification_body = f"{venue_label} {race_no}R｜頭候補{strongest_head}/4モデル一致・共通3連単{len(common_tickets)}点。最新オッズを再確認してください。"
         await _send_web_push_notification({
-            "title": f"🔥 KRESTIVA AI｜SSランク 厚張り候補",
-            "body": f"{venue_label} {race_no}R｜頭候補{strongest_head}/4モデル一致・共通3連単{len(common_tickets)}点。最新オッズを再確認してください。",
+            "title": notification_title,
+            "body": notification_body,
             "url": f"/?venue={venue_no}&race={race_no}&date={race_date}",
             "tag": f"krestiva-ss-{race_date}-{venue_no}-{race_no}",
             "race_date": str(race_date), "venue": int(venue_no), "race": int(race_no),
             "head_candidates": head_label, "common_tickets": common_tickets[:12],
         })
+        line_token = os.getenv("LINE_CHANNEL_ACCESS_TOKEN", "").strip()
+        line_user_id = os.getenv("LINE_TO_USER_ID", "").strip()
+        if line_token and re.fullmatch(r"U[0-9a-fA-F]{32}", line_user_id):
+            try:
+                async with httpx.AsyncClient(timeout=8.0) as client:
+                    line_response = await client.post(
+                        "https://api.line.me/v2/bot/message/push",
+                        headers={"Authorization": f"Bearer {line_token}"},
+                        json={
+                            "to": line_user_id,
+                            "messages": [{
+                                "type": "text",
+                                "text": notification_title + "\\n" + notification_body
+                                    + "\\n頭候補：" + head_label
+                                    + "\\n共通買い目：" + "、".join(common_tickets[:12])
+                                    + f"\\nhttps://krestiva-ai-staging.onrender.com/?venue={venue_no}&race={race_no}&date={race_date}"
+                            }]
+                        },
+                    )
+                if line_response.is_success:
+                    logger.info("SS_RANK_LINE_SENT date=%s venue=%s race=%s",
+                                race_date, venue_no, race_no)
+                else:
+                    logger.warning("SS_RANK_LINE_FAILED status=%s date=%s venue=%s race=%s",
+                                   line_response.status_code, race_date, venue_no, race_no)
+            except Exception as line_exc:
+                logger.warning("SS_RANK_LINE_FAILED error=%s date=%s venue=%s race=%s",
+                               type(line_exc).__name__, race_date, venue_no, race_no)
+        else:
+            logger.info("SS_RANK_LINE_SKIPPED token_configured=%s recipient_valid=%s",
+                        bool(line_token), bool(re.fullmatch(r"U[0-9a-fA-F]{32}", line_user_id)))
         logger.info("SS_RANK_PUSH_SENT date=%s venue=%s race=%s head_votes=%s ticket_votes=%s",
                     race_date, venue_no, race_no, strongest_head, strongest_ticket)
         return True
