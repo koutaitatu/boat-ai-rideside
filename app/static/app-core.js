@@ -4836,6 +4836,73 @@ async function autoRecoverAnalysisOdds(manual=false){
   return false;
  }finally{analysisOddsRecoveryInProgress=false;}
 }
+async function savePassDecisionFromAnalysis(data,stake){
+ // Only persist a race when the existing AI signal explicitly says "skip".
+ if(stake?.tier!=="見送り")return;
+ const raceDate=String(data.race_date||"").replace(/-/g,"");
+ const venue=Number(data.venue||data.venue_code||0);
+ const raceNo=Number(data.race_no||data.race||0);
+ if(!/^\\d{8}$/.test(raceDate)||!Number.isInteger(venue)||venue<1||venue>24||!Number.isInteger(raceNo)||raceNo<1||raceNo>12)return;
+ const key=raceDate+"-"+venue+"-"+raceNo;
+ window.__krPassDecisionSaveKeys=window.__krPassDecisionSaveKeys||new Set();
+ if(window.__krPassDecisionSaveKeys.has(key))return;
+ window.__krPassDecisionSaveKeys.add(key);
+ const modelKeys=["new_ai_v2","legacy_ai","rideside","krestiva_character"];
+ try{
+  const response=await fetch("/api/verification/model-race/"+raceDate+"/"+venue+"/"+raceNo,{cache:"no-store",headers:{Accept:"application/json"}});
+  const snapshot=await response.json();
+  if(!response.ok||snapshot.available===false)throw new Error(snapshot.reason||("HTTP "+response.status));
+  const models=snapshot.models||{};
+  const cleanTickets=value=>{
+   const rows=Array.isArray(value)?value:[];
+   return [...new Set(rows.map(item=>String(typeof item==="string"?item:(item&&item.ticket)||"").trim().replace(/[－−]/g,"-").replace(/\\s/g,""))
+    .filter(ticket=>/^[1-6]-[1-6]-[1-6]$/.test(ticket)&&new Set(ticket.split("-")).size===3))];
+  };
+  const modelTicketCounts={};
+  const modelSources={};
+  const ticketSets={};
+  for(const modelKey of modelKeys){
+   const model=models[modelKey];
+   const tickets=cleanTickets(model?.tickets);
+   modelTicketCounts[modelKey]=tickets.length;
+   modelSources[modelKey]=String(model?.source_label||"");
+   if(model&&tickets.length)ticketSets[modelKey]=tickets;
+  }
+  const allModelsComplete=modelKeys.every(modelKey=>Array.isArray(models[modelKey]?.tickets)&&modelTicketCounts[modelKey]>0);
+  const ticketUnion=allModelsComplete?[...new Set(modelKeys.flatMap(modelKey=>ticketSets[modelKey]))]:[];
+  const verdict=allModelsComplete&&ticketUnion.length?"見送り候補":"判定保留";
+  const reasons=[String(stake.reason||"AIの厚張り判定が見送り")];
+  if(!allModelsComplete)reasons.push("4モデルすべての独立保存買い目が揃っていないため、結果照合は判定保留にします。");
+  else if(!ticketUnion.length)reasons.push("4モデルの保存買い目が空のため、結果照合は判定保留にします。");
+  const save=await fetch("/api/verification/pass-decisions",{
+   method:"POST",headers:{"Content-Type":"application/json","Accept":"application/json"},
+   body:JSON.stringify({
+    race_date:raceDate,venue_code:String(venue),race_no:raceNo,verdict,reasons,
+    evidence:{
+     ticket_union:ticketUnion,
+     model_ticket_counts:modelTicketCounts,
+     model_source_labels:modelSources,
+     model_keys_complete:allModelsComplete,
+     stake_tier:String(stake.tier||""),
+     stake_reason:String(stake.reason||""),
+     combined_odds:stake.combined_odds??data.combined_odds??null
+    }
+   })
+  });
+  const saved=await save.json();
+  if(!save.ok||!saved.saved)throw new Error(saved.detail||("HTTP "+save.status));
+  window.__krPassDecisionLastSaved=key;
+  const status=document.getElementById("passDecisionStatus");
+  if(status)status.textContent="見送り判断を自動保存しました｜"+raceDate+"｜"+venue+"場 "+raceNo+"R｜"+verdict;
+  if(typeof window.loadPassDecisionHistory==="function")window.loadPassDecisionHistory();
+ }catch(error){
+  window.__krPassDecisionSaveKeys.delete(key);
+  console.warn("[KRESTIVA] pass-decision auto-save failed",error);
+  const status=document.getElementById("passDecisionStatus");
+  if(status)status.textContent="見送り記録の自動保存に失敗しました。検証画面で再読み込みしてください。";
+ }
+}
+
 function renderAnalysis(data){
  // Attach the selected race context explicitly; the analysis API payload may omit it.
  data.race_date=(document.getElementById('raceDate')?.value||localDateString());
@@ -4955,6 +5022,7 @@ function renderAnalysis(data){
   root.append(details);
  }
  const stake=data.low_odds_stake_signal||{};
+ savePassDecisionFromAnalysis(data,stake).catch(error=>console.warn('[KRESTIVA] pass-decision save failed',error));
  const stakePanel=document.createElement('section');stakePanel.className='head-evidence';
  const stakeHeading=document.createElement('h3');stakeHeading.textContent='厚張りベット自動判定';stakePanel.append(stakeHeading);
  const stakeStatus=document.createElement('div');stakeStatus.className='result-status '+(stake.tier==='S'?'good':stake.tier==='見送り'?'bad':'');stakeStatus.textContent=(stake.tier==='S'?'Sランク｜厚張り候補':stake.tier==='A'?'Aランク｜通常ベット候補':stake.tier==='見送り'?'見送り候補':'判定保留')+'：'+(stake.reason||'判定材料がありません。');stakePanel.append(stakeStatus);
