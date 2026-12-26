@@ -13555,5 +13555,40 @@ html[data-kr-theme="green"] body .wrap [data-confirm-pass]{
  bind();new MutationObserver(bind).observe(document.documentElement,{childList:true,subtree:true});
 })();
 </script>
+
+<style id="krestiva-four-model-visibility-fix-v1">
+/* In normal/detail mode, restore the four-model comparison nodes.
+   Older grouped selectors accidentally hid the first selector unconditionally. */
+body:not(.kr-mode-beginner) #krFourModelSection,
+body:not(.kr-mode-beginner) #krFourModelConsensus,
+body:not(.kr-mode-beginner) #krFourModelTabs,
+body:not(.kr-mode-beginner) #krFourModelView{
+  display:block!important;
+  visibility:visible!important;
+  opacity:1!important;
+}
+body:not(.kr-mode-beginner) #krFourModelTabs{display:grid!important}
+body:not(.kr-mode-beginner) #krFourModelSection{height:auto!important}
+body:not(.kr-mode-beginner) #krFourModelConsensus{height:auto!important}
+body.kr-mode-beginner #krFourModelSection,
+body.kr-mode-beginner #krFourModelConsensus,
+body.kr-mode-beginner #krFourModelTabs,
+body.kr-mode-beginner #krFourModelView{
+  display:none!important;
+}
+</style>
+<script id="krestiva-four-model-visibility-fix-runtime-v1">
+(function(){
+ function ensure(){
+  if(document.body?.classList.contains('kr-mode-beginner'))return;
+  if(typeof window.krEnsureFourModelSection==='function')window.krEnsureFourModelSection();
+ }
+ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',ensure,{once:true});
+ else ensure();
+ window.addEventListener('pageshow',()=>setTimeout(ensure,150));
+ const observer=new MutationObserver(()=>ensure());
+ if(document.documentElement)observer.observe(document.documentElement,{childList:true,subtree:true});
+})();
+</script>
 </body>
 </html>
