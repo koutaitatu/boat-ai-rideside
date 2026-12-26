@@ -11861,6 +11861,96 @@ async def today_venues(date: str | None = None, refresh: bool = False):
                          date or "today", perf_counter() - started)
         raise
 
+@app.post("/api/line/favorite-racer-check")
+async def line_favorite_racer_check(request: Request):
+    """Verify today's official race entries server-side and send deduplicated LINE alerts."""
+    token = os.getenv("LINE_CHANNEL_ACCESS_TOKEN", "").strip()
+    recipient = os.getenv("LINE_TO_USER_ID", "").strip()
+    if not token or not re.fullmatch(r"U[0-9a-fA-F]{32}", recipient):
+        raise HTTPException(status_code=503, detail="LINE通知先が設定されていません。")
+    try:
+        payload = await request.json()
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail="JSON形式を確認してください。") from exc
+    favorites = payload.get("favorites") if isinstance(payload, dict) else None
+    if not isinstance(favorites, list) or not favorites or len(favorites) > 100:
+        raise HTTPException(status_code=422, detail="お気に入り選手を1〜100人指定してください。")
+    favorite_map = {}
+    for item in favorites:
+        if not isinstance(item, dict):
+            continue
+        number = str(item.get("number") or "")
+        name = str(item.get("name") or "")[:40]
+        if re.fullmatch(r"\d{1,5}", number) and name:
+            favorite_map[number] = name
+    if not favorite_map:
+        raise HTTPException(status_code=422, detail="有効な選手番号がありません。")
+    if not provider._db_available:
+        raise HTTPException(status_code=503, detail="通知履歴DBを利用できません。")
+    today = datetime.now(_AUTO_TZ).strftime("%Y%m%d")
+    venues_result = await provider.get_today_venues()
+    venues = venues_result.get("venues") or {}
+    found = []
+    for venue_code, venue_info in venues.items():
+        try:
+            races_result = await provider.get_venue_races(str(venue_code), today)
+        except Exception as exc:
+            logger.warning("FAVORITE_LINE_RACE_LOOKUP_FAILED venue=%s error=%s",
+                           venue_code, type(exc).__name__)
+            continue
+        venue_name = str((venue_info or {}).get("name") or venue_code)
+        for race in races_result.get("races") or []:
+            for racer in race.get("racers") or []:
+                number = str(racer.get("racer_number") or "")
+                if number in favorite_map:
+                    found.append({
+                        "number": number, "name": favorite_map[number],
+                        "venue": venue_name, "venue_code": str(venue_code),
+                        "race": int(race.get("race_no") or 0),
+                        "boat": int(racer.get("boat") or 0),
+                        "deadline": str(race.get("deadline_time") or race.get("deadline") or race.get("close_time") or ""),
+                    })
+    sent_count = 0
+    for entry in found:
+        if entry["race"] not in range(1, 13) or entry["boat"] not in range(1, 7):
+            continue
+        event_key = f'{today}-{entry["number"]}-{entry["venue_code"]}-{entry["race"]}'
+        def _claim_favorite_event(key):
+            with provider._db_connect() as db:
+                db.execute("""CREATE TABLE IF NOT EXISTS line_favorite_notification_events (
+                    event_key TEXT PRIMARY KEY, created_at TEXT NOT NULL
+                )""")
+                cur = db.execute(
+                    "INSERT INTO line_favorite_notification_events(event_key,created_at) VALUES(?,?) ON CONFLICT(event_key) DO NOTHING",
+                    (key, datetime.now(_AUTO_TZ).isoformat(timespec="seconds")),
+                )
+                return cur.rowcount == 1
+        claimed = await asyncio.to_thread(_claim_favorite_event, event_key)
+        if not claimed:
+            continue
+        message = (f'☆ マイレーサー出走通知\n{entry["name"]}（{entry["number"]}）\n'
+                   f'{entry["venue"]} {entry["race"]}R｜{entry["boat"]}号艇\n'
+                   f'https://krestiva-ai-staging.onrender.com/')
+        try:
+            async with httpx.AsyncClient(timeout=8.0) as client:
+                response = await client.post(
+                    "https://api.line.me/v2/bot/message/push",
+                    headers={"Authorization": f"Bearer {token}"},
+                    json={"to": recipient, "messages": [{"type": "text", "text": message}]},
+                )
+            if response.is_success:
+                sent_count += 1
+                logger.info("FAVORITE_RACER_LINE_SENT date=%s racer=%s venue=%s race=%s",
+                            today, entry["number"], entry["venue_code"], entry["race"])
+            else:
+                logger.warning("FAVORITE_RACER_LINE_FAILED status=%s racer=%s",
+                               response.status_code, entry["number"])
+        except Exception as exc:
+            logger.warning("FAVORITE_RACER_LINE_FAILED error=%s racer=%s",
+                           type(exc).__name__, entry["number"])
+    return {"ok": True, "matched": len(found), "sent": sent_count}
+
+
 @app.get("/api/venue-progress/{venue}")
 async def venue_progress(venue: str, date: str | None = None):
     """Return official venue progress without making the page depend on this feed."""
