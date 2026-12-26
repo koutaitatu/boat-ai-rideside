@@ -6023,7 +6023,7 @@ window.loadPassDecisionHistory=async function(){
    const tickets=x.evidence?.ticket_union||[];
    return tickets.length>0&&!tickets.includes(win);
   }),incorrect=evaluated.filter(x=>(x.evidence?.ticket_union||[]).includes((x.finish_order||[]).slice(0,3).join('-')));
-  const pending=rows.length-correct.length-incorrect.length,rate=evaluated.length?Math.round(correct.length/evaluated.length*100):null;
+  const resultWaiting=rows.filter(x=>!x.result_confirmed).length,judgementPending=rows.length-correct.length-incorrect.length,decided=correct.length+incorrect.length,rate=decided?Math.round(correct.length/decided*100):null;
   document.getElementById('passCount').textContent=rows.length+'件';
   document.getElementById('passEvaluated').textContent=evaluated.length+'件';
   document.getElementById('passCorrect').textContent=correct.length+'件';
@@ -6035,7 +6035,7 @@ window.loadPassDecisionHistory=async function(){
    const color=ok?'#8ee0bd':ng?'#ffb4a9':'#c3d5e5';
    return '<details style="padding:10px;border:1px solid #365875;border-radius:10px;background:#142f49"><summary style="font-weight:850;color:'+color+'">'+x.race_date+'｜'+x.venue_code+'場 '+x.race_no+'R｜'+label+'</summary><div style="font-size:12px;color:#c2d5e5;line-height:1.65;margin-top:8px">AI判断：'+x.verdict+'<br>理由：'+(x.reasons||[]).join('／')+'<br>確定着順：'+(x.finish_order||[]).join('-')+'<br>AI推奨買い目：'+(tickets.join('・')||'未保存')+'</div></details>';
   }).join('');
-  status.textContent=restoreNote+'｜記録 '+rows.length+'件｜結果待ち '+pending+'件｜正解 '+correct.length+'件｜失敗 '+incorrect.length+'件。結果待ちは正解率から除外しています。';
+  status.textContent=restoreNote+'｜記録 '+rows.length+'件｜結果待ち '+resultWaiting+'件｜判定保留 '+(judgementPending-resultWaiting)+'件｜正解 '+correct.length+'件｜失敗 '+incorrect.length+'件。結果待ち・判定保留は正解率から除外しています。';
  }catch(e){status.textContent='読み込みエラー：'+(e.message||String(e));}
  finally{if(button){button.disabled=false;button.textContent='見送り記録を更新';}}
 };
