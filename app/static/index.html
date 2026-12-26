@@ -13502,25 +13502,22 @@ html[data-kr-theme="green"] body .wrap [data-confirm-pass]{
   if(button.dataset.krBusy==='1')return;
   button.dataset.krBusy='1';
   const original=button.textContent;
-  button.textContent='07 AI分析の4モデル比較を開いています…';
+  button.textContent='05 AI予想の頭候補一致を開いています…';
   try{
-   // Canonical comparison lives under 07 AI Analysis, not inside 05 AI Prediction.
-   if(typeof window.switchMainTab==='function')window.switchMainTab('analysis');
-   const group=document.getElementById('analysisDuelGroup');
-   if(group)group.open=true;
+   if(typeof window.switchMainTab==='function')window.switchMainTab('ai');
    let target=null;
    for(let i=0;i<80;i++){
     if(typeof window.krEnsureFourModelSection==='function'){
      try{window.krEnsureFourModelSection();}catch(error){console.warn('[KRESTIVA] four-model mount retry failed',error);}
     }
-    target=document.getElementById('krFourModelSection');
+    target=document.getElementById('krFourModelConsensus');
     if(target&&target.isConnected&&target.getClientRects().length)break;
     await sleep(100);
    }
    if(!target||!target.isConnected)throw new Error('05 AI予想の頭候補一致パネルを生成できません');
    scrollToNode(target);
    await sleep(350);scrollToNode(target);
-   button.textContent='07 AI分析の4モデル比較を表示しました';
+   button.textContent='05 AI予想の一致状況を表示しました';
    await sleep(800);
   }catch(error){
    button.textContent='表示できません：'+String(error?.message||error);
