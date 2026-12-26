@@ -4603,7 +4603,7 @@ function renderRacerPhotoGrid(boats,meetingStats=null){
   }).join('');
   const trendPanel='<section style="margin:0 0 12px;padding:11px;border:1px solid #3d6688;border-radius:12px;background:#0b2038;color:#edf6ff">'+
    '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><strong style="font-size:14px">02-01｜選手コンディション</strong><span style="font-size:10px;color:#b9d4e9">公式K・直近7日</span></div>'+
-   '<p style="margin:5px 0 9px;color:#c6d8e8;font-size:11px;line-height:1.5">各選手の直近3件の着順と平均着順。記録がない場合は評価せず「記録なし」と表示します。</p>'+
+   '<p style="margin:4px 0 7px;color:#c6d8e8;font-size:10px!important;line-height:1.35!important">直近3走の着順・平均。記録なしは評価しません。</p>'+
    '<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px">'+trendCards+'</div>'+
    '<p style="margin:8px 0 0;color:#a9c2d8;font-size:10px;line-height:1.45">※平均着順は表示された記録のみの単純平均です。開催節の成績とは限りません。実戦STは展示STではありません。</p></section>';
   root.innerHTML=trendPanel+'<div class="racer-compare-list">'+rows+'</div><p class="entry-table-note">選手名を押すとプロフィールを確認できます。詳細データではモーター・ボート・展示タイム・ST・節間成績を確認できます。</p>';
