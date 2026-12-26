@@ -6762,8 +6762,10 @@ function renderDailyAuditDashboard(data,selectedDate){
  root.replaceChildren();
  const items=Array.isArray(data.items)?data.items:[];
  // Prefer returned rows when the aggregate counter is unexpectedly zero.
- const savedCount=Math.max(Number(data.predictions_saved)||0,items.length);
- const evaluated=items.filter(x=>x.state==='evaluated');
+ const cancelledCount=items.filter(x=>x.state==='cancelled').length;
+ const eligibleItems=items.filter(x=>x.state!=='cancelled');
+ const savedCount=eligibleItems.length;
+ const evaluated=eligibleItems.filter(x=>x.state==='evaluated');
  const hit= evaluated.filter(x=>x.rideside_hit===true).length;
  const headHit=evaluated.filter(x=>x.head_hit===true).length;
  const candidateHit=evaluated.filter(x=>x.head_candidate_hit===true).length;
@@ -6776,7 +6778,8 @@ function renderDailyAuditDashboard(data,selectedDate){
   ['AI順位1位の頭的中',headHit+'件（'+rate(headHit,evaluated.length)+'）'],
   ['選択頭候補内',candidateHit+'件（'+rate(candidateHit,evaluated.length)+'）'],
   ['3連単的中',hit+'件（'+rate(hit,evaluated.length)+'）'],
-  ['未照合',String(Math.max(0,savedCount-evaluated.length))+'レース']
+  ['未照合',String(Math.max(0,savedCount-evaluated.length))+'レース'],
+  ['中止（集計対象外）',String(cancelledCount)+'レース']
  ];
  cards.forEach(([label,value])=>{
   const box=document.createElement('div');
@@ -7125,7 +7128,7 @@ function renderDailyAuditDashboard(data,selectedDate){
  const showAiJackpots=()=>{allPane.hidden=true;aiPane.hidden=false;aiTab.style.background='#166534';aiTab.style.color='#fff';allTab.style.background='#e8eef8';allTab.style.color='#244477';};
  allTab.addEventListener('click',showAllJackpots);aiTab.addEventListener('click',showAiJackpots);
  tabs.append(allTab,aiTab);manboatDetails.append(manboatSummary,tabs,allPane,aiPane);root.append(manboatDetails);
- const pendingItems=items.filter(item=>item.state!=='evaluated'&&item.state!=='not_started');
+ const pendingItems=items.filter(item=>item.state!=='evaluated'&&item.state!=='not_started'&&item.state!=='cancelled');
  const pendingHeading=document.createElement('h3');pendingHeading.textContent='未照合レース一覧（'+pendingItems.length+'件）';pendingHeading.style.margin='16px 0 8px';pendingHeading.id='auditPending';root.append(pendingHeading);
  const pendingNote=document.createElement('p');pendingNote.textContent='結果待ち・結果未取得・保存済み照合待ちを分けて表示します。開催前のレースは除外しています。未照合は不的中として扱いません。';pendingNote.style.cssText='font-size:12px;color:#64748b;line-height:1.5;margin:0 0 8px';root.append(pendingNote);
  const pendingDetails=document.createElement('details');
@@ -7134,7 +7137,7 @@ function renderDailyAuditDashboard(data,selectedDate){
  pendingSummary.textContent='未照合レースを表示（'+pendingItems.length+'件）';
  pendingSummary.style.cssText='cursor:pointer;font-weight:800;color:#244477;line-height:1.5';
  const pendingList=document.createElement('div');pendingList.style.cssText='display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin:10px 0 4px;align-items:stretch';
- const pendingStateLabel={waiting_result:'結果待ち',result_unavailable:'結果未取得',result_saved_waiting:'保存済み・照合待ち',result_unrecognized:'結果確認中',race_status_unknown:'開催状況確認中',schedule_unknown:'時刻未取得',on_sale:'発売中',in_race:'レース中'};
+ const pendingStateLabel={cancelled:'中止（集計対象外）',waiting_result:'結果待ち',result_unavailable:'結果未取得',result_saved_waiting:'保存済み・照合待ち',result_unrecognized:'結果確認中',race_status_unknown:'開催状況確認中',schedule_unknown:'時刻未取得',on_sale:'発売中',in_race:'レース中'};
  const pendingPageSize=20;let pendingPage=0;
  const pendingPager=document.createElement('div');pendingPager.style.cssText='grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:4px';
  const renderPendingBatch=()=>{
