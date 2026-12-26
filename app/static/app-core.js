@@ -7751,16 +7751,29 @@ window.krestivaRefreshAnalysis=function(event){
  });
  return false;
 };
-async function loadAiAnalysisFunds(predictionData){
+async function refreshAiVirtualSimulationForCurrentPeriod(){
+ const period=window.currentSameRacePeriod||'all';
+ const selectedDate=document.getElementById('aiAuditDate')?.value||'';
+ const end=/^\\d{4}-\\d{2}-\\d{2}$/.test(selectedDate)?selectedDate:(()=>{const now=new Date();return now.getFullYear()+'-'+String(now.getMonth()+1).padStart(2,'0')+'-'+String(now.getDate()).padStart(2,'0');})();
+ const params=new URLSearchParams();
+ let periodLabel='累計';
+ const compact=end.replaceAll('-','');
+ if(period==='day'){params.set('date_from',compact);params.set('date_to',compact);periodLabel='選択日 '+end;}
+ else if(period==='7d'||period==='30d'){
+  const parts=end.split('-').map(Number),start=new Date(parts[0],parts[1]-1,parts[2],12);
+  start.setDate(start.getDate()-(period==='7d'?6:29));
+  const from=start.getFullYear()+String(start.getMonth()+1).padStart(2,'0')+String(start.getDate()).padStart(2,'0');
+  params.set('date_from',from);params.set('date_to',compact);
+  periodLabel=(period==='7d'?'直近7日 ':'直近30日 ')+from+'〜'+compact;
+ }
+ const query=params.toString();
+ const simResponse=await fetch('/api/verification/simulation-5000'+(query?'?'+query:''),{cache:'no-store'});
+ const sim=await simResponse.json();
+ if(!simResponse.ok||sim.enabled===false)throw new Error(sim.detail||sim.error||'5,000円仮想検証を取得できません');
+ window.lastAiVirtualSimulationPeriodLabel=periodLabel;
  const set=(id,value)=>{const el=document.getElementById(id);if(el)el.textContent=value;};
  const yen=value=>Number(value||0).toLocaleString('ja-JP')+'円';
  const pct=value=>value==null?'—':Number(value).toFixed(1)+'%';
- const venueNames={1:'桐生',2:'戸田',3:'江戸川',4:'平和島',5:'多摩川',6:'浜名湖',7:'蒲郡',8:'常滑',9:'津',10:'三国',11:'びわこ',12:'住之江',13:'尼崎',14:'鳴門',15:'丸亀',16:'児島',17:'宮島',18:'徳山',19:'下関',20:'若松',21:'芦屋',22:'福岡',23:'唐津',24:'大村'};
- const simVenueEl=document.getElementById('analysisSimVenue');
- const simMonthEl=document.getElementById('analysisSimMonthly');
- const simResponse=await fetch('/api/verification/simulation-5000',{cache:'no-store'});
- const sim=await simResponse.json();
- if(!simResponse.ok||sim.enabled===false)throw new Error(sim.error||'5,000円仮想検証を取得できません');
  set('analysisSimRaces',Number(sim.simulated_races||0).toLocaleString('ja-JP')+'レース');
  set('analysisSimHits',Number(sim.hits||0)+'／'+Number(sim.misses||0));
  set('analysisSimStake',yen(sim.stake));
@@ -7769,17 +7782,33 @@ async function loadAiAnalysisFunds(predictionData){
  set('analysisSimRoi',pct(sim.roi));
  set('analysisSimHitRate',pct(sim.hit_rate));
  set('analysisSimPending',Number(sim.predictions_without_result||0).toLocaleString('ja-JP')+'レース');
+ const heading=document.querySelector('#analysisAllocation h3');
+ if(heading)heading.textContent='AI仮想検証（'+periodLabel+'｜1レース5,000円・28点均等配分）';
  const splitEl=document.getElementById('analysisSimPeriodSplit');
  if(splitEl){
   const split=sim.period_split||{};
-  const line=v=>v? v.label+'：'+v.start_date+'〜'+v.end_date+'／'+v.races+'レース／回収率 '+pct(v.roi)+'／収支 '+(Number(v.net)>=0?'+':'')+yen(v.net)+'／的中 '+v.hits+'/'+v.races:'データ不足';
+  const line=v=>v?v.label+'：'+v.start_date+'〜'+v.end_date+'／'+v.races+'レース／回収率 '+pct(v.roi)+'／収支 '+(Number(v.net)>=0?'+':'')+yen(v.net)+'／的中 '+v.hits+'/'+v.races:'データ不足';
   splitEl.textContent=line(split.early)+'\\n'+line(split.late)+'\\n\\n'+(sim.period_split_note||'');
  }
+ const venueNames={1:'桐生',2:'戸田',3:'江戸川',4:'平和島',5:'多摩川',6:'浜名湖',7:'蒲郡',8:'常滑',9:'津',10:'三国',11:'びわこ',12:'住之江',13:'尼崎',14:'鳴門',15:'丸亀',16:'児島',17:'宮島',18:'徳山',19:'下関',20:'若松',21:'芦屋',22:'福岡',23:'唐津',24:'大村'};
  const simVenues=(sim.venue_stats||[]).slice().sort((a,b)=>(b.roi??-Infinity)-(a.roi??-Infinity));
- if(simVenueEl)simVenueEl.textContent=simVenues.length?simVenues.map(v=>(venueNames[Number(v.venue_code)]||('場'+v.venue_code))+'：回収率 '+pct(v.roi)+'／収支 '+(Number(v.net)>=0?'+':'')+yen(v.net)+'／的中 '+v.hits+'/'+v.races).join('\n'):'対象レースがまだありません。';
+ const simVenueEl=document.getElementById('analysisSimVenue');
+ if(simVenueEl)simVenueEl.textContent=simVenues.length?simVenues.map(v=>(venueNames[Number(v.venue_code)]||('場'+v.venue_code))+'：回収率 '+pct(v.roi)+'／収支 '+(Number(v.net)>=0?'+':'')+yen(v.net)+'／的中 '+v.hits+'/'+v.races).join('\\n'):'対象レースがまだありません。';
  const simMonths=(sim.month_stats||[]).slice().sort((a,b)=>String(b.month).localeCompare(String(a.month)));
- if(simMonthEl)simMonthEl.textContent=simMonths.length?simMonths.map(v=>v.month.slice(0,4)+'年'+Number(v.month.slice(4,6))+'月：回収率 '+pct(v.roi)+'／収支 '+(Number(v.net)>=0?'+':'')+yen(v.net)+'／的中 '+v.hits+'/'+v.races+'／購入 '+yen(v.stake)).join('\n'):'月別の仮想検証データがまだありません。';
- if(simMonthEl&&Number(sim.evaluated_without_simulation||0)>0)simMonthEl.textContent+='\n\n28点の買い目不足・シミュレーション未保存：'+Number(sim.evaluated_without_simulation)+'レース（回収率の分母から除外）';
+ const simMonthEl=document.getElementById('analysisSimMonthly');
+ if(simMonthEl)simMonthEl.textContent=simMonths.length?simMonths.map(v=>v.month.slice(0,4)+'年'+Number(v.month.slice(4,6))+'月：回収率 '+pct(v.roi)+'／収支 '+(Number(v.net)>=0?'+':'')+yen(v.net)+'／的中 '+v.hits+'/'+v.races+'／購入 '+yen(v.stake)).join('\\n'):'月別の仮想検証データがまだありません。';
+ if(simMonthEl&&Number(sim.evaluated_without_simulation||0)>0)simMonthEl.textContent+='\\n\\n28点の買い目不足・シミュレーション未保存：'+Number(sim.evaluated_without_simulation)+'レース（回収率の分母から除外）';
+ return sim;
+}
+window.refreshAiVirtualSimulationForCurrentPeriod=refreshAiVirtualSimulationForCurrentPeriod;
+async function loadAiAnalysisFunds(predictionData){
+ const set=(id,value)=>{const el=document.getElementById(id);if(el)el.textContent=value;};
+ const yen=value=>Number(value||0).toLocaleString('ja-JP')+'円';
+ const pct=value=>value==null?'—':Number(value).toFixed(1)+'%';
+ const venueNames={1:'桐生',2:'戸田',3:'江戸川',4:'平和島',5:'多摩川',6:'浜名湖',7:'蒲郡',8:'常滑',9:'津',10:'三国',11:'びわこ',12:'住之江',13:'尼崎',14:'鳴門',15:'丸亀',16:'児島',17:'宮島',18:'徳山',19:'下関',20:'若松',21:'芦屋',22:'福岡',23:'唐津',24:'大村'};
+ const simVenueEl=document.getElementById('analysisSimVenue');
+ const simMonthEl=document.getElementById('analysisSimMonthly');
+ await refreshAiVirtualSimulationForCurrentPeriod();
  const venueEl=document.getElementById('analysisFundVenue');
  const monthlyEl=document.getElementById('analysisMonthlyReport');
  if(venueEl)venueEl.textContent='実購入の収支を集計中…';
