@@ -11839,6 +11839,14 @@ function updateTabs(){
   }catch(error){status.textContent='比較できませんでした：'+error.message;}
   finally{button.disabled=false;button.textContent='4モデルを再比較する';}
  }
+ window.krLoadHeadConsensus=loadConsensus;
+ document.addEventListener('change',event=>{
+  const id=event.target?.id;
+  if(['raceDate','venue','race','aiRaceQuickSelect'].includes(id)){
+   setTimeout(()=>{if(typeof window.krEnsureFourModelSection==='function')window.krEnsureFourModelSection();loadConsensus();},200);
+  }
+ },true);
+
  async function loadModel(){
   const view=document.getElementById('krFourModelView');if(!view)return;
   const selection=getRace(),model=MODELS.find(x=>x.key===active),seq=++requestNo;
