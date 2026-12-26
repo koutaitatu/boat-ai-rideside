@@ -4088,7 +4088,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         return None
 
     @_cache_verification_aggregate
-    def _get_four_model_duel_extension(self):
+    def _get_four_model_duel_extension(self, date_from=None, date_to=None):
         """Return four-model ranking and fixed-budget ticket comparisons only."""
         model_keys = ("new_ai_v2", "legacy_ai", "rideside", "krestiva_character")
         model_stats = {
@@ -4103,6 +4103,8 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             for key in model_keys
         }
         result = {
+            "date_from": date_from,
+            "date_to": date_to,
             "four_model_comparison": {
                 "evaluated_races": 0, "excluded_invalid_rows": 0,
                 "exclusion_reasons": {"invalid_actual": 0, "invalid_ranking": 0},
@@ -4122,8 +4124,16 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             result["error"] = "database_unavailable"
             return result
         try:
+            date_filter_sql = ""
+            date_filter_params = []
+            if date_from:
+                date_filter_sql += " AND e.race_date >= ?"
+                date_filter_params.append(str(date_from))
+            if date_to:
+                date_filter_sql += " AND e.race_date <= ?"
+                date_filter_params.append(str(date_to))
             with self._db_connect() as db:
-                rows = db.execute("""
+                rows = db.execute(f"""
                     SELECT e.race_date, e.venue_code, e.race_no, e.actual_order_json,
                            n.ranking_json, l.ranking_json, s.ranking_json, k.ranking_json,
                            n.tickets_json, l.tickets_json, s.tickets_json, k.tickets_json,
@@ -4151,8 +4161,9 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                             (CAST(e.venue_code AS INTEGER) = 24 AND CAST(e.race_no AS INTEGER) = 5)
                         )
                     )
+                    {date_filter_sql}
                     ORDER BY e.race_date,e.venue_code,e.race_no
-                """).fetchall()
+                """, tuple(date_filter_params)).fetchall()
             comparison = result["four_model_comparison"]
             comparison["excluded_cancelled_races"] = 2
             simulation = result["four_model_ticket_simulation"]
