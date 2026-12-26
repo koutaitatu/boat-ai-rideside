@@ -5921,6 +5921,11 @@ body.analysis-shot-focus section[data-panel=analysis] #aiDuelPerformance,body.an
     const ev=r.evidence&&typeof r.evidence==='object'?r.evidence:{};
     const archive=ev.model_archive&&typeof ev.model_archive==='object'?ev.model_archive:{};
     const archiveCount=order.filter(key=>archive[key]&&(Number(archive[key].heads_count||0)+Number(archive[key].ranking_count||0)+Number(archive[key].tickets_count||0)>0)).length;
+    const archiveDetails=order.map(key=>{
+     const item=archive[key]&&typeof archive[key]==='object'?archive[key]:{};
+     const hasData=Number(item.heads_count||0)+Number(item.ranking_count||0)+Number(item.tickets_count||0)>0;
+     return '<div class="klab-muted">'+textSafe(names[key])+'：'+(hasData?'頭候補 '+Number(item.heads_count||0)+'｜順位 '+Number(item.ranking_count||0)+'｜買い目 '+Number(item.tickets_count||0):'保存データなし')+'</div>';
+    }).join('');
     const tickets=ev.model_tickets&&typeof ev.model_tickets==='object'?ev.model_tickets:{};
     const ticketCounts=order.map(key=>(Array.isArray(tickets[key])?tickets[key].length:0));
     const ticketLabel=order.map((key,i)=>names[key]+' '+ticketCounts[i]).filter((v,i)=>ticketCounts[i]>0).join('・')||'モデル別買い目なし';
@@ -5945,8 +5950,8 @@ body.analysis-shot-focus section[data-panel=analysis] #aiDuelPerformance,body.an
      '<div class="klab-muted">合成オッズ：'+(analysis.combined_odds!=null?textSafe(Number(analysis.combined_odds).toFixed(2)+'倍'):'未保存')+'｜展示 '+Number(analysis.exhibition_boats||0)+'/6｜有効ST '+Number(analysis.valid_st_boats||0)+'/6</div></div>'+
      '<div class="klab-muted"><strong>保存済みの関連根拠：</strong>合成オッズ '+textSafe(oddsLabel)+'｜'+textSafe(featureLabel)+'</div>'+
      '<div class="klab-muted"><strong>モデル買い目：</strong>'+textSafe(ticketLabel)+'</div>'+
-     '<div class="klab-muted"><strong>4モデルの保存状況：</strong>'+archiveCount+'/4モデル確認済み</div>'+
-     '<div class="klab-muted"><strong>保存時の判定ランク：</strong>'+textSafe(analysis.saved_stake_tier||r.verdict||'記録なし')+'</div>'+
+     '<div class="klab-muted"><strong>4モデルの保存状況：</strong>'+archiveCount+'/4モデル確認済み</div>'+archiveDetails+
+     '<div class="klab-muted"><strong>保存時の判定ランク：</strong>'+textSafe(r.saved_stake_tier||analysis.saved_stake_tier||'保存ランク未記録')+'</div>'+
      '<div class="klab-muted"><strong>保存元：</strong>当時のAI予測データ（保存値を参照）</div>'+
      '<div class="klab-muted"><strong>公式3連単：</strong>'+textSafe(actual)+'</div>'+
      '</div></details>';
