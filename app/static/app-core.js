@@ -7752,6 +7752,8 @@ window.krestivaRefreshAnalysis=function(event){
  return false;
 };
 async function refreshAiVirtualSimulationForCurrentPeriod(){
+ const requestId=(window.aiVirtualSimulationRequestId||0)+1;
+ window.aiVirtualSimulationRequestId=requestId;
  const period=window.currentSameRacePeriod||'all';
  const selectedDate=document.getElementById('aiAuditDate')?.value||'';
  const end=/^\\d{4}-\\d{2}-\\d{2}$/.test(selectedDate)?selectedDate:(()=>{const now=new Date();return now.getFullYear()+'-'+String(now.getMonth()+1).padStart(2,'0')+'-'+String(now.getDate()).padStart(2,'0');})();
@@ -7769,6 +7771,7 @@ async function refreshAiVirtualSimulationForCurrentPeriod(){
  const query=params.toString();
  const simResponse=await fetch('/api/verification/simulation-5000'+(query?'?'+query:''),{cache:'no-store'});
  const sim=await simResponse.json();
+ if(requestId!==window.aiVirtualSimulationRequestId)return;
  if(!simResponse.ok||sim.enabled===false)throw new Error(sim.detail||sim.error||'5,000円仮想検証を取得できません');
  window.lastAiVirtualSimulationPeriodLabel=periodLabel;
  const set=(id,value)=>{const el=document.getElementById(id);if(el)el.textContent=value;};
