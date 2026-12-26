@@ -1134,6 +1134,10 @@ async function loadHomeDashboard(force=false){
    const venues=Object.entries(d.venues||{});
    const data=await Promise.all(venues.map(async([code,v])=>{try{return await fetch('/api/venue/'+code+'/races/today?date='+encodeURIComponent(d.date||''),{cache:'no-store'}).then(r=>r.ok?r.json():null).then(x=>({name:venueNames[Number(code)]||v.name||('会場'+code),races:x?.races||[]}));}catch(_){return null;}}));
    const found=[];data.filter(Boolean).forEach(v=>v.races.forEach(r=>(r.racers||[]).forEach(p=>{const fav=list.find(x=>String(x.number)===String(p.racer_number));if(fav)found.push({fav,venue:v.name,race:r.race_no,boat:p.boat,deadline:r.deadline_time||r.deadline||r.close_time||''});})));
+   try{
+    const lineResponse=await fetch('/api/line/favorite-racer-check',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({favorites:list.map(x=>({number:String(x.number),name:String(x.name||'')}))})});
+    if(!lineResponse.ok)console.warn('favorite LINE notification unavailable',lineResponse.status);
+   }catch(lineError){console.warn('favorite LINE notification request failed',lineError);}
    const sent=(()=>{try{return JSON.parse(localStorage.getItem(FAV_NOTIFY_SENT)||'{}');}catch(_){return{};}})();
    const today=d.date||new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Tokyo'}).replaceAll('-','');
    found.forEach(x=>{
