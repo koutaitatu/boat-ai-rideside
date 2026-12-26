@@ -4714,6 +4714,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     return fallback
 
             items = []
+            cancelled_races = {("15", 9), ("24", 5)} if race_date == "20261225" else set()
             for row in rows:
                 heads = parsed_json(row[3], [])
                 ranking = parsed_json(row[4], [])
@@ -4735,7 +4736,8 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                         "combination": payout.get("combination"),
                         "payout_per_100": payout.get("payout_per_100"),
                     })
-                evaluated = bool(row[13])
+                is_cancelled = (str(row[1]).lstrip("0"), int(row[2])) in cancelled_races
+                evaluated = bool(row[13]) and not is_cancelled
                 has_result = bool(row[14])
                 items.append({
                     "race_date": str(row[0]),
@@ -4751,7 +4753,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     "head_hit": bool(row[8]) if evaluated else None,
                     "head_candidate_hit": bool(row[9]) if evaluated else None,
                     "rideside_hit": bool(row[10]) if evaluated else None,
-                    "state": "evaluated" if evaluated else ("result_saved_waiting" if has_result else "waiting_result"),
+                    "state": "cancelled" if is_cancelled else ("evaluated" if evaluated else ("result_saved_waiting" if has_result else "waiting_result")),
                 })
             evaluated_items = [item for item in items if item["state"] == "evaluated"]
             evaluated_count = len(evaluated_items)
