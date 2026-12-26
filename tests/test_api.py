@@ -7,6 +7,31 @@ from app import main as main_module
 client = TestClient(app)
 
 
+def test_simulation_5000_passes_selected_date_range(monkeypatch):
+    captured = {}
+
+    def fake_simulation(date_from=None, date_to=None):
+        captured.update(date_from=date_from, date_to=date_to)
+        return {"enabled": True, "simulated_races": 0}
+
+    monkeypatch.setattr(main_module.provider, "get_simulation_5000_performance", fake_simulation)
+    response = client.get("/api/verification/simulation-5000?date_from=20261219&date_to=20261226")
+    assert response.status_code == 200
+    assert captured == {"date_from": "20261219", "date_to": "20261226"}
+
+
+def test_simulation_5000_rejects_invalid_calendar_date():
+    response = client.get("/api/verification/simulation-5000?date_from=20261340")
+    assert response.status_code == 422
+
+
+def test_simulation_5000_rejects_reversed_or_oversized_range():
+    reversed_response = client.get("/api/verification/simulation-5000?date_from=20261226&date_to=20261219")
+    oversized_response = client.get("/api/verification/simulation-5000?date_from=20250101&date_to=20261226")
+    assert reversed_response.status_code == 422
+    assert oversized_response.status_code == 422
+
+
 def test_health_reports_manual_odds():
     # The first request is recorded after its response; the second can observe it.
     client.get("/api/health")
