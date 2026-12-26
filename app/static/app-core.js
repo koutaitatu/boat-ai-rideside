@@ -7571,6 +7571,8 @@ async function reconcilePendingScenarioRaces(){
 }
 
 async function loadFourModelDuelForCurrentPeriod(){
+ const requestId=(window.fourModelDuelRequestId||0)+1;
+ window.fourModelDuelRequestId=requestId;
   const duelPanel=document.getElementById('aiDuelPerformance');
   const learningPanel=document.getElementById('aiLearningReport');
   let duel=null;
@@ -7597,12 +7599,18 @@ async function loadFourModelDuelForCurrentPeriod(){
    const duelResponse=await fetch('/api/verification/four-model-duel'+(query?'?'+query:''),{cache:'no-store'});
    const payload=await duelResponse.json();
    if(!duelResponse.ok||payload.enabled===false||payload.error)throw new Error(payload.detail||payload.error||'4モデル比較を取得できません');
+   if(requestId!==window.fourModelDuelRequestId)return;
    duel=payload;
   }catch(error){
+   if(requestId!==window.fourModelDuelRequestId)return;
    duelLoadError=error;
    const message='4モデル比較を取得できません：'+(error?.message||String(error));
    if(duelPanel)duelPanel.textContent=message;
    if(learningPanel)learningPanel.textContent=message;
+   const simPanel=document.getElementById('aiDuelTicketSimulation');
+   const oddsPanel=document.getElementById('aiDuelOddsSimulation');
+   if(simPanel)simPanel.textContent=message;
+   if(oddsPanel)oddsPanel.textContent=message;
   }
   if(duelPanel&&duel){
    try{
