@@ -5915,6 +5915,7 @@ body.analysis-shot-focus section[data-panel=analysis] #aiDuelPerformance,body.an
     if(order.some(key=>Array.isArray(tickets[key])&&tickets[key].length))acc.ticketRaces++;
     return acc;
    },{featureRaces:0,oddsRaces:0,ticketRaces:0});
+   const passVenueNames={'1':'桐生','2':'戸田','3':'江戸川','4':'平和島','5':'多摩川','6':'浜名湖','7':'蒲郡','8':'常滑','9':'津','10':'三国','11':'びわこ','12':'住之江','13':'尼崎','14':'鳴門','15':'丸亀','16':'児島','17':'宮島','18':'徳山','19':'下関','20':'若松','21':'芦屋','22':'福岡','23':'唐津','24':'大村'};
    const reasonRows=passRecords.map(r=>{
     const reasons=Array.isArray(r.reasons)?r.reasons.map(x=>String(x||'').trim()).filter(x=>x&&!x.includes('過去に保存された判断区分を復元')):[];
     const ev=r.evidence&&typeof r.evidence==='object'?r.evidence:{};
@@ -5932,9 +5933,10 @@ body.analysis-shot-focus section[data-panel=analysis] #aiDuelPerformance,body.an
     const actual=Array.isArray(r.finish_order)&&r.finish_order.length>=3?r.finish_order.slice(0,3).join('-'):'結果未確定';
     const raceDate=String(r.race_date||'');
     const dateLabel=/^\d{8}$/.test(raceDate)?raceDate.slice(0,4)+'/'+raceDate.slice(4,6)+'/'+raceDate.slice(6,8):raceDate;
+    const venueLabel=passVenueNames[String(Number(r.venue_code))]||'場名不明';
     const hasReason=reasons.length>0;
     const clueHtml=Array.isArray(analysis.clues)&&analysis.clues.length?analysis.clues.map(x=>'<div class="klab-muted">・'+textSafe(x)+'</div>').join(''):'<div class="klab-muted">保存値だけでは理由を特定できません。</div>';
-    return '<details class="klab-pass-record"><summary><span class="klab-pass-record-title">'+textSafe(dateLabel)+'｜'+textSafe(r.venue_code)+'場 '+Number(r.race_no)+'R'+
+    return '<details class="klab-pass-record"><summary><span class="klab-pass-record-title">'+textSafe(dateLabel)+'｜'+textSafe(venueLabel)+' '+Number(r.race_no)+'R'+
      '<span class="klab-pass-record-sub">'+textSafe(r.verdict||'判断区分不明')+'｜実結果 '+textSafe(actual)+'</span></span>'+
      '<span class="klab-pill">'+(hasReason?'当時理由あり':(analysis.clues?.length?'根拠分析あり':'理由不明'))+'</span></summary>'+
      '<div class="klab-pass-record-body">'+
