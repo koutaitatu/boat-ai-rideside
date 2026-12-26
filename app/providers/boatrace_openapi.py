@@ -4110,13 +4110,15 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 "source_rows": 0, "models": model_stats,
                 "labels": {"new_ai_v2": "新AI v2", "legacy_ai": "従来AI",
                            "rideside": "RIDE SIDE", "krestiva_character": "KRESTIVA"},
-                "note": "4モデル共通の照合済みレースのみを集計。"
+                "note": "4モデル共通の自動保存予測のうち、公式結果の取込前に保存された照合済みレースのみを集計。手動再計算・結果取込後の保存は除外。"
             },
             "four_model_ticket_simulation": {
                 "evaluated_races": 0, "excluded_missing_tickets_or_payout": 0,
-                "budget_per_race": 5000, "ticket_count": 28, "models": ticket_stats,
-                "allocation_rule": "各モデルの保存順位から頭40%・2着30%・3着30%で買い目スコアを算出。上位22点を各200円、残り6点を各100円。合計5,000円・28点で統一。",
-                "note": "4モデルの独立保存買い目と公式3連単払戻が揃った共通レースのみ。"
+                "budget_per_race": 5000, "ticket_count": 28,
+                "ticket_count_by_model": {"new_ai_v2": 28, "legacy_ai": 28, "rideside": 28, "krestiva_character": 24},
+                "models": ticket_stats,
+                "allocation_rule": "各モデルの保存順位から頭40%・2着30%・3着30%で買い目スコアを算出。28点モデルは上位22点を各200円・残り6点を各100円、KRESTIVAの24点モデルは上位2点を各300円・残り22点を各200円。全モデル1レース5,000円。",
+                "note": "4モデルの自動保存予測（公式結果の取込前に保存）と公式3連単払戻が揃った共通レースのみ。KRESTIVAは本来の24点買い目を維持します。"
             }
         }
         if not self._db_available:
@@ -4160,6 +4162,14 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                             (CAST(e.venue_code AS INTEGER) = 24 AND CAST(e.race_no AS INTEGER) = 5)
                         )
                     )
+                      AND n.source_label LIKE 'auto_%'
+                      AND l.source_label LIKE 'auto_%'
+                      AND s.source_label LIKE 'auto_%'
+                      AND k.source_label LIKE 'auto_%'
+                      AND n.saved_at <= r.collected_at
+                      AND l.saved_at <= r.collected_at
+                      AND s.saved_at <= r.collected_at
+                      AND k.saved_at <= r.collected_at
                     {date_filter_sql}
                     ORDER BY e.race_date,e.venue_code,e.race_no
                 """, tuple(date_filter_params)).fetchall()
@@ -4395,8 +4405,9 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                             parts = ticket.split("-")
                             if re.fullmatch(r"[1-6]-[1-6]-[1-6]", ticket) and len(set(parts)) == 3 and ticket not in clean:
                                 clean.append(ticket)
-                        if len(clean) != 28:
-                            raise ValueError("ticket count is not 28")
+                        expected_count = 24 if key == "krestiva_character" else 28
+                        if len(clean) != expected_count:
+                            raise ValueError(f"ticket count is not {expected_count}")
                         tickets_by_model[key] = clean
                     if len(tickets_by_model) != 4:
                         raise ValueError("missing model tickets")
@@ -4408,7 +4419,12 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                             0.40 * rank_by_boat[int(ticket.split("-")[0])]
                             + 0.30 * rank_by_boat[int(ticket.split("-")[1])]
                             + 0.30 * rank_by_boat[int(ticket.split("-")[2])], ticket))
-                        stakes = {ticket: (200 if index < 22 else 100) for index, ticket in enumerate(tickets)}
+                        if len(tickets) == 28:
+                            stakes = {ticket: (200 if index < 22 else 100) for index, ticket in enumerate(tickets)}
+                        elif len(tickets) == 24 and key == "krestiva_character":
+                            stakes = {ticket: (300 if index < 2 else 200) for index, ticket in enumerate(tickets)}
+                        else:
+                            raise ValueError("unsupported model ticket count")
                         stats = ticket_stats[key]
                         stats["stake"] += 5000
                         if winning in stakes:

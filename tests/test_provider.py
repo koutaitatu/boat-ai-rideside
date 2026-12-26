@@ -338,3 +338,94 @@ def test_model_prediction_preserve_existing_is_atomic_first_write_wins(tmp_path,
     assert json.loads(row[1]) == ranking_first
     assert json.loads(row[2]) == ["1-2-3"]
     assert row[3] == "first_snapshot"
+
+
+
+def test_four_model_duel_uses_pre_result_auto_snapshots_and_native_ticket_counts(tmp_path, monkeypatch):
+    """Exclude manual/late forecasts and keep KRESTIVA's native 24-ticket strategy."""
+    import json
+    from app.providers.boatrace_openapi import BoatRaceOpenAPIProvider
+
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    monkeypatch.setenv("BOAT_AI_DB_PATH", str(tmp_path / "four_model_duel.sqlite3"))
+    provider = BoatRaceOpenAPIProvider()
+    assert provider._db_available is True
+
+    actual = [1, 2, 3, 4, 5, 6]
+    payout = {"payouts": {"trifecta": [{"combination": "1-2-3", "amount": 1000}]}}
+    ranking = []
+    for boat in range(1, 7):
+        item = {"boat": boat, "score": 1.0 - (boat - 1) / 10}
+        item["new_ai_version"] = "independent_v2"
+        ranking.append(item)
+    character_ranking = []
+    for boat in range(1, 7):
+        character_ranking.append({
+            "boat": boat, "score": 1.0 - (boat - 1) / 10,
+            "krestiva_character_version": "character_v1",
+        })
+    all_tickets = [
+        f"{a}-{b}-{c}" for a in range(1, 7) for b in range(1, 7)
+        for c in range(1, 7) if len({a, b, c}) == 3
+    ]
+    tickets_28 = ["1-2-3"] + [ticket for ticket in all_tickets if ticket != "1-2-3"][:27]
+    tickets_24 = ["1-2-3"] + [ticket for ticket in all_tickets if ticket != "1-2-3"][:23]
+
+    with provider._db_connect() as db:
+        db.execute(
+            "INSERT INTO race_results (race_date,venue_code,race_no,result_json,source,collected_at) "
+            "VALUES (?,?,?,?,?,?)",
+            ("20261226", "15", 9, json.dumps(payout), "test", "2026-12-26T20:00:00+09:00"),
+        )
+        db.execute(
+            "INSERT INTO race_evaluations "
+            "(race_date,venue_code,race_no,actual_order_json,head_hit,head_candidate_hit,rideside_hit,evaluated_at) "
+            "VALUES (?,?,?,?,?,?,?,?)",
+            ("20261226", "15", 9, json.dumps(actual), 1, 1, 1, "2026-12-26T20:01:00+09:00"),
+        )
+        for model_key, model_ranking, tickets in [
+            ("new_ai_v2", ranking, tickets_28),
+            ("legacy_ai", ranking, tickets_28),
+            ("rideside", ranking, tickets_28),
+            ("krestiva_character", character_ranking, tickets_24),
+        ]:
+            db.execute(
+                "INSERT INTO model_race_predictions "
+                "(race_date,venue_code,race_no,model_key,heads_json,ranking_json,tickets_json,combined_odds,source_label,saved_at) "
+                "VALUES (?,?,?,?,?,?,?,?,?,?)",
+                ("20261226", "15", 9, model_key, "[1,2]", json.dumps(model_ranking),
+                 json.dumps(tickets), None, "auto_test", "2026-12-26T19:00:00+09:00"),
+            )
+        # A manual snapshot created after result import must not enter the clean comparison.
+        db.execute(
+            "INSERT INTO race_results (race_date,venue_code,race_no,result_json,source,collected_at) "
+            "VALUES (?,?,?,?,?,?)",
+            ("20261226", "15", 10, json.dumps(payout), "test", "2026-12-26T20:00:00+09:00"),
+        )
+        db.execute(
+            "INSERT INTO race_evaluations "
+            "(race_date,venue_code,race_no,actual_order_json,head_hit,head_candidate_hit,rideside_hit,evaluated_at) "
+            "VALUES (?,?,?,?,?,?,?,?)",
+            ("20261226", "15", 10, json.dumps(actual), 1, 1, 1, "2026-12-26T20:01:00+09:00"),
+        )
+        for model_key, model_ranking, tickets in [
+            ("new_ai_v2", ranking, tickets_28),
+            ("legacy_ai", ranking, tickets_28),
+            ("rideside", ranking, tickets_28),
+            ("krestiva_character", character_ranking, tickets_24),
+        ]:
+            db.execute(
+                "INSERT INTO model_race_predictions "
+                "(race_date,venue_code,race_no,model_key,heads_json,ranking_json,tickets_json,combined_odds,source_label,saved_at) "
+                "VALUES (?,?,?,?,?,?,?,?,?,?)",
+                ("20261226", "15", 10, model_key, "[1,2]", json.dumps(model_ranking),
+                 json.dumps(tickets), None, "manual_test", "2026-12-26T20:30:00+09:00"),
+            )
+
+    result = provider._get_four_model_duel_extension("20261226", "20261226")
+    assert result["four_model_comparison"]["evaluated_races"] == 1
+    simulation = result["four_model_ticket_simulation"]
+    assert simulation["evaluated_races"] == 1
+    assert simulation["models"]["new_ai_v2"]["stake"] == 5000
+    assert simulation["models"]["krestiva_character"]["stake"] == 5000
+    assert simulation["ticket_count_by_model"]["krestiva_character"] == 24
