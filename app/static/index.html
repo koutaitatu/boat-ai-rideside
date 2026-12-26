@@ -10122,6 +10122,8 @@ body.kr-race-active .krx-bottom{display:grid!important;position:fixed!important;
  }
  function applyView(view){
   currentView=view;installNav();
+  const consensusHost=document.getElementById('krFourModelSubtabContent');
+  if(consensusHost)consensusHost.hidden=view!=='consensus';
   const entryIds=new Set(['racerPhotoSection','boatsSection']);
   document.querySelectorAll('[data-panel="ai"]').forEach(panel=>{
    if(panel.id==='krRaceDetailSubtabs'){panel.hidden=false;return;}
@@ -10209,6 +10211,8 @@ body.kr-race-active .krx-bottom{display:grid!important;position:fixed!important;
   const panel=document.getElementById('krEntryTabPanel');
   const nav=document.getElementById('krRaceDetailSubtabs');
   const preview=document.getElementById('previewSection');
+  const consensusHost=document.getElementById('krFourModelSubtabContent');
+  if(consensusHost)consensusHost.hidden=view!=='consensus';
   const entry=view==='entry';
   if(panel)panel.hidden=!entry;
   if(nav)nav.hidden=false;
@@ -11611,17 +11615,20 @@ body .wrap .racer-compare-name .racer-grade-badge{
   return {date,venue:String(document.getElementById('venue')?.value||''),race:String(document.getElementById('race')?.value||'')};
  };
   function mount(){
-   const aiHeadPanel=document.getElementById('aiHeadSelectionPanel');
-   const readiness=document.getElementById('aiDataReadinessPanel');
-   const anchor=readiness||aiHeadPanel;
-   if(!anchor||!anchor.parentElement)return false;
+   const nav=document.getElementById('krRaceDetailSubtabs');
+   if(!nav||!nav.parentElement)return false;
+   let host=document.getElementById('krFourModelSubtabContent');
+   if(!host){
+    host=document.createElement('div');host.id='krFourModelSubtabContent';
+    nav.insertAdjacentElement('afterend',host);
+   }
    const consensus=document.getElementById('krFourModelConsensus');
-   if(consensus?.parentElement===anchor.parentElement&&consensus.previousElementSibling===anchor)return true;
+   if(consensus?.parentElement===host)return true;
    ['krFourModelTabs','krFourModelView','krFourModelConsensus','krFourModelSection'].forEach(id=>document.getElementById(id)?.remove());
-   const panel=document.createElement('section');panel.id='krFourModelConsensus';panel.dataset.panel='ai';panel.setAttribute('aria-live','polite');
+   const panel=document.createElement('section');panel.id='krFourModelConsensus';panel.setAttribute('aria-live','polite');
    panel.innerHTML='<h3>4モデル｜頭候補の一致状況</h3><div class="kr-consensus-status">選択中レースの4モデル独立保存データを照合します。</div><button type="button" id="krConsensusRefresh">一致状況を更新</button><p class="kr-consensus-note">一致数は予想の一致度であり、的中や利益を保証するものではありません。4モデルすべての保存データが揃わない場合は判定を保留します。</p>';
    panel.querySelector('#krConsensusRefresh').addEventListener('click',loadConsensus);
-   anchor.insertAdjacentElement('afterend',panel);
+   host.appendChild(panel);host.hidden=true;
    ['raceDate','venue','race','aiRaceQuickSelect'].forEach(id=>{
     const node=document.getElementById(id);
     if(node&&!node.dataset.krFourModelBound){node.dataset.krFourModelBound='1';node.addEventListener('change',()=>setTimeout(loadConsensus,150));}
@@ -13585,5 +13592,7 @@ body.kr-mode-beginner #krFourModelView{
 body.kr-mode-beginner #krFourModelConsensus{display:block!important;visibility:visible!important;opacity:1!important;height:auto!important;max-height:none!important;}
 html:has(.kr-display [data-kr-mode="beginner"].active) #krFourModelConsensus{display:block!important;visibility:visible!important;opacity:1!important;height:auto!important;max-height:none!important;}
 </style>
+
+<style id="krestiva-four-model-subtab-host-v1">#krFourModelSubtabContent[hidden]{display:none!important}#krFourModelSubtabContent:not([hidden]){display:block!important;visibility:visible!important;opacity:1!important}</style>
 </body>
 </html>
