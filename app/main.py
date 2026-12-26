@@ -11866,8 +11866,19 @@ async def line_favorite_racer_check(request: Request):
     """Verify today's official race entries server-side and send deduplicated LINE alerts."""
     token = os.getenv("LINE_CHANNEL_ACCESS_TOKEN", "").strip()
     recipient = os.getenv("LINE_TO_USER_ID", "").strip()
-    if not token or not re.fullmatch(r"[UCR][0-9a-fA-F]{32}", recipient):
-        raise HTTPException(status_code=503, detail="LINE通知先が設定されていません。")
+    if not token:
+        logger.error("FAVORITE_RACER_LINE_CONFIG_ERROR reason=missing_access_token")
+        raise HTTPException(status_code=503, detail="LINE_CHANNEL_ACCESS_TOKEN が未設定または空です。")
+    if not re.fullmatch(r"[UCR][0-9a-fA-F]{32}", recipient):
+        logger.error(
+            "FAVORITE_RACER_LINE_CONFIG_ERROR reason=invalid_recipient_format "
+            "present=%s length=%d prefix=%s",
+            bool(recipient), len(recipient), recipient[:1] or "none",
+        )
+        raise HTTPException(
+            status_code=503,
+            detail="LINE_TO_USER_ID の形式が不正です。U/C/Rから始まる33文字のIDか確認してください。",
+        )
     try:
         payload = await request.json()
     except Exception as exc:
