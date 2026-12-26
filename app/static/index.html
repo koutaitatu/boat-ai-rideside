@@ -10101,18 +10101,10 @@ body.kr-race-active .krx-bottom{display:grid!important;position:fixed!important;
  const originalSelect=window.selectRaceAndLoad;
  let currentView='ai';
  function ensureConsensusUI(){
-  const nav=document.getElementById('krRaceDetailSubtabs');
-  if(!nav)return null;
-  let host=document.getElementById('krFourModelSubtabContent');
-  if(!host){host=document.createElement('section');host.id='krFourModelSubtabContent';host.setAttribute('aria-live','polite');nav.insertAdjacentElement('afterend',host);}
-  let panel=document.getElementById('krFourModelConsensus');
-  if(!panel){
-   panel=document.createElement('section');panel.id='krFourModelConsensus';
-   panel.innerHTML='<h3>4モデル｜頭候補の一致状況</h3><div class="kr-consensus-status">レースを選択すると4モデルの保存データを自動照合します。</div><div class="kr-consensus-results"></div><button type="button" id="krConsensusRefresh">一致状況を更新</button><p class="kr-consensus-note">未保存のモデルは未取得とし、他モデルの予想で補いません。</p>';
-   host.appendChild(panel);
-   panel.querySelector('#krConsensusRefresh').addEventListener('click',()=>window.krLoadHeadConsensus?.());
-  }else if(panel.parentElement!==host){host.appendChild(panel);}
-  return {host,panel};
+  if(typeof window.krEnsureFourModelSection==='function')window.krEnsureFourModelSection();
+  const host=document.getElementById('krFourModelSubtabContent');
+  const panel=document.getElementById('krFourModelConsensus');
+  return host&&panel?{host,panel}:null;
  }
  function installNav(){
   if(document.getElementById('krRaceDetailSubtabs'))return;
@@ -10128,17 +10120,17 @@ body.kr-race-active .krx-bottom{display:grid!important;position:fixed!important;
    b.addEventListener('click',()=>{
     const race=Number(document.getElementById('race')?.value||1);
     if(key==='consensus'){
-     const ui=ensureConsensusUI();
      if(typeof window.krEnsureFourModelSection==='function')window.krEnsureFourModelSection();
      const ready=ensureConsensusUI();
-     if(ready){ready.host.hidden=false;ready.panel.hidden=false;ready.panel.style.setProperty('display','block','important');}
-     applyView(key);
-     if(ready){ready.host.hidden=false;ready.panel.hidden=false;ready.panel.style.setProperty('display','block','important');}
+     if(!ready){console.error('[KRESTIVA] consensus panel mount failed');return;}
+     window.krestivaSetRaceDetailView?.('consensus');
+     ready.host.hidden=false;ready.panel.hidden=false;
+     ready.panel.style.setProperty('display','block','important');
      window.krLoadHeadConsensus?.();
-     ready?.panel.scrollIntoView({behavior:'smooth',block:'start'});
+     ready.panel.scrollIntoView({behavior:'smooth',block:'start'});
      return;
     }
-    if(key==='odds'||key==='result'){applyView(key);return;}
+    if(key==='odds'||key==='result'){window.krestivaSetRaceDetailView?.(key);return;}
     window.selectRaceAndLoad(race,key==='entry'?'boats':key);
    });
    nav.appendChild(b);
@@ -11671,173 +11663,59 @@ function updateTabs(){
   if(view&&model)view.querySelector('h3').textContent=model.label+'｜独立保存データ';
  }
  async function loadConsensus(){
-  const panel=document.getElementById('krFourModelConsensus');if(!panel)return;
-  const status=panel.querySelector('.kr-consensus-status'),button=panel.querySelector('#krConsensusRefresh');
+  const panel=document.getElementById('krFourModelConsensus');
+  if(!panel)return;
+  const status=panel.querySelector('.kr-consensus-status');
+  const button=panel.querySelector('#krConsensusRefresh');
+  if(!status)return;
   const selection=getRace();
   if(!selection.venue||!selection.race){status.textContent='競艇場・レースを選択してください。';return;}
-  button.disabled=true;button.textContent='4モデルを照合中…';status.textContent='独立保存データを確認しています…';
+  const requestKey=selection.date+'|'+selection.venue+'|'+selection.race;
+  window.__krHeadConsensusRequest=(window.__krHeadConsensusRequest||0)+1;
+  const requestId=window.__krHeadConsensusRequest;
+  if(button){button.disabled=true;button.textContent='照合中…';}
+  status.textContent='4モデルの独立保存データを取得しています…';
   try{
-   const response=await fetch('/api/verification/model-race/'+encodeURIComponent(selection.date)+'/'+encodeURIComponent(selection.venue)+'/'+encodeURIComponent(selection.race),{cache:'no-store',headers:{Accept:'application/json'}});
+   const url='/api/verification/model-race/'+encodeURIComponent(selection.date)+'/'+encodeURIComponent(selection.venue)+'/'+encodeURIComponent(selection.race);
+   const response=await fetch(url,{cache:'no-store',headers:{Accept:'application/json'}});
    const payload=await response.json().catch(()=>({}));
+   const current=getRace();
+   if(requestId!==window.__krHeadConsensusRequest||requestKey!==current.date+'|'+current.venue+'|'+current.race)return;
    if(!response.ok||!payload.available)throw new Error(payload.reason||('HTTP '+response.status));
-   const saved=MODELS.map(model=>({model,record:payload.models?.[model.key]}));
-   const missing=saved.filter(x=>!x.record).map(x=>x.model.label);
+   const models=[
+    {key:'new_ai_v2',label:'新AI v2'},
+    {key:'legacy_ai',label:'従来AI'},
+    {key:'rideside',label:'RIDE SIDE'},
+    {key:'krestiva_character',label:'KRESTIVA AI'}
+   ];
+   const saved=models.map(model=>({...model,record:payload.models?.[model.key]||null}));
+   const missing=saved.filter(model=>!model.record);
    if(missing.length){
-    if(!window.__krPurchaseRetryTimer){
-     window.__krPurchaseRetryTimer=window.setInterval(()=>{
-      const current=getRace();
-      if(current.date!==selection.date||current.venue!==selection.venue||current.race!==selection.race){window.clearInterval(window.__krPurchaseRetryTimer);window.__krPurchaseRetryTimer=null;return;}
-      loadConsensus();
-     },300000);
-    }
-    status.innerHTML='<section aria-label="新機能01 レース購入判断AI" style="margin:0 0 12px;padding:11px;border:1px solid #d49b45;border-radius:11px;background:#172b40;color:#fff"><div style="font-size:11px;font-weight:900;color:#ffd18a">新機能 01｜レース購入判断AI</div><strong style="display:block;font-size:18px;margin:4px 0">展示・ST公開待ち</strong><div style="font-size:12px;line-height:1.55">展示・STが公開され、各AIの独立予想が保存されるまで判定を保留します。未保存：'+missing.map(esc).join('・')+'。不足モデルを他の予想で補完しません。</div><div style="font-size:11px;color:#b9cde0;margin-top:7px">この画面を開いている間、5分ごとに自動で再確認します。</div></section><div>4モデルすべての保存後に購入判断を更新します。</div>';
+    status.innerHTML='<div style="padding:10px;border:1px solid #d49b45;border-radius:10px;background:#172b40;color:#fff"><strong style="color:#ffd18a">4モデル照合は保留</strong><div style="margin-top:6px;font-size:12px;line-height:1.6">未保存：'+missing.map(model=>esc(model.label)).join('・')+'。他モデルの予想で補完しません。</div></div>';
     return;
    }
-   if(window.__krPurchaseRetryTimer){window.clearInterval(window.__krPurchaseRetryTimer);window.__krPurchaseRetryTimer=null;}
-   const headCounts=new Map(),ticketCounts=new Map();
+   const counts=new Map();
    saved.forEach(({record})=>{
-    [...new Set((Array.isArray(record.heads)?record.heads:[]).map(x=>String(x)))].forEach(x=>headCounts.set(x,(headCounts.get(x)||0)+1));
-    [...new Set((Array.isArray(record.tickets)?record.tickets.map(x=>typeof x==='string'?x:x?.ticket).filter(Boolean):[]).map(String))].forEach(x=>ticketCounts.set(x,(ticketCounts.get(x)||0)+1));
+    const heads=Array.isArray(record.heads)?record.heads:[];
+    [...new Set(heads.map(value=>String(value)))].filter(value=>/^[1-6]$/.test(value)).forEach(boat=>counts.set(boat,(counts.get(boat)||0)+1));
    });
-   const heads=[...headCounts.entries()].sort((a,b)=>b[1]-a[1]||Number(a[0])-Number(b[0]));
-   const max=heads[0]?.[1]||0;
-   const verdict=max===4?'4モデル一致：有力候補':max===3?'3モデル一致：候補として検討':max===2?'意見が分かれています：慎重判断':'頭候補が分散：基本は見送り';
-   const commonTickets=[...ticketCounts.entries()].filter(x=>x[1]>=2).sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0]));
-   const headRows=heads.length?heads.map(([boat,count])=>{
-    const memberRows=saved.filter(({record})=>(record.heads||[]).map(String).includes(String(boat)));
-    const members=memberRows.map(x=>x.model.label);
-    const firstPlaceByModel=saved.map(({model,record})=>{
-     const tickets=Array.isArray(record.tickets)?record.tickets.map(x=>typeof x==='string'?x:x?.ticket).filter(Boolean).map(String):[];
-     return {label:model.label,tickets:tickets.filter(ticket=>ticket.startsWith(String(boat)+'-'))};
-    });
-    const firstPlaceTickets=[...new Set(firstPlaceByModel.flatMap(x=>x.tickets))];
-    const firstPlaceModels=firstPlaceByModel.filter(x=>x.tickets.length>0);
-    const firstPlaceSummary='1着買い目：'+firstPlaceTickets.length+'種類 ／ 採用 '+firstPlaceModels.length+'/4モデル';
-    const firstPlaceWarning=firstPlaceModels.length===0
-     ?'<small style="display:block;margin-top:5px;color:#ffc6a8;font-weight:800">⚠ 頭候補には選出・買い目の1着には未採用</small>'
-     :'<small style="display:block;margin-top:5px;color:#b9d8f4">'+firstPlaceModels.map(x=>esc(x.label)).join('・')+' が1着に採用</small>';
-    const pct=Math.round(count/4*100),tone=count===4?'#18a66a':count===3?'#1689df':count===2?'#d99a28':'#71849a';
-    const mark=count===4?'全モデル一致':count===3?'高い一致':count===2?'半数一致':'単独候補';
-    return '<div class="kr-head-consensus-row" style="display:grid;grid-template-columns:62px 1fr auto;align-items:center;gap:9px;padding:10px 11px;margin:7px 0;border:1px solid '+tone+'66;border-radius:12px;background:'+tone+'12">'
-     +'<strong style="font-size:17px;color:#fff">'+boat+'号艇</strong>'
-     +'<div><div style="height:9px;border-radius:99px;background:#243b54;overflow:hidden"><div style="height:100%;width:'+pct+'%;background:'+tone+';border-radius:99px"></div></div><small style="display:block;margin-top:5px;color:#d7e5f5;line-height:1.45">頭候補：'+members.map(esc).join('・')+'</small><small style="display:block;margin-top:4px;color:#fff;font-weight:800">'+firstPlaceSummary+'</small>'+firstPlaceWarning+'</div>'
-     +'<strong style="color:'+tone+';white-space:nowrap">'+count+'/4<br><small>'+mark+'</small></strong></div>';
-   }).join(''):'<p>頭候補データなし</p>';
-   const metricLabels={racer_win_rate:'選手勝率',local_win_rate:'当地勝率',motor_win_rate:'モーター勝率',boat_win_rate:'ボート勝率',national_top2_rate:'全国2連対率',national_top3_rate:'全国3連対率',local_top2_rate:'当地2連対率',local_top3_rate:'当地3連対率',motor_top3_rate:'モーター3連対率',boat_top3_rate:'ボート3連対率',course_win_rate:'コース勝率',exhibition_time:'展示タイム',start_timing:'スタート',course_number:'進入コース',start_timing_score:'スタート評価',exhibition_time_score:'展示評価'};
-   const allBoatRows=[1,2,3,4,5,6].map(boat=>{
-    const cells=saved.map(({model,record})=>{
-     const ranking=Array.isArray(record.ranking)?record.ranking:[];
-     const row=ranking.find(x=>Number(x.boat??x.lane)===boat);
-     const isHead=(record.heads||[]).map(Number).includes(boat);
-     if(!row)return '<div style="padding:7px;border-top:1px solid #35516c"><b>'+esc(model.label)+'</b>：順位データなし</div>';
-     const sorted=ranking.slice().sort((a,b)=>Number(b.score??b.experimental_score??b.score_percent??0)-Number(a.score??a.experimental_score??a.score_percent??0));
-     const rank=sorted.findIndex(x=>Number(x.boat??x.lane)===boat)+1;
-     const breakdown=row.score_breakdown||{};
-     const source=breakdown.character_features||breakdown;
-     const weak=Object.entries(source).map(([key,value])=>{
-      if(breakdown.character_features){
-       const percentile=Number(value);
-       return Number.isFinite(percentile)?{key,percentile}:null;
-      }
-      if(!value||typeof value!=='object'||value.available===false)return null;
-      const percentile=Number(value.percentile);
-      return Number.isFinite(percentile)?{key,percentile}:null;
-     }).filter(Boolean).sort((a,b)=>a.percentile-b.percentile).slice(0,2);
-     const weakText=weak.length?weak.map(x=>(metricLabels[x.key]||x.key)+'（相対評価 '+Math.round(x.percentile*100)+'%）').join('・'):'減点要因の内訳なし';
-     const score=Number(row.score_percent??row.experimental_score_percent??(Number(row.score)*100));
-     const scoreText=Number.isFinite(score)?'・スコア '+score.toFixed(1):'';
-     return '<div style="padding:7px;border-top:1px solid #35516c"><b>'+esc(model.label)+'</b>：'+(isHead?'<span style="color:#7fe0b1;font-weight:800">頭候補に選出</span>':'<span style="color:#ffd08a;font-weight:800">頭候補外</span>')+' ／ '+rank+'位'+scoreText+'<small style="display:block;color:#c4d5e6;line-height:1.5;margin-top:3px">'+(isHead?'評価上位のため頭候補に採用。':'主な相対的な弱点：')+(!isHead?esc(weakText):'')+'</small></div>';
-    }).join('');
-    return '<details style="margin:7px 0;padding:10px 12px;border:1px solid #3b5c79;border-radius:11px;background:#102b45"><summary style="font-weight:900;color:#fff">'+boat+'号艇｜'+(headCounts.get(String(boat))||0)+'/4モデルが頭候補</summary>'+cells+'</details>';
+   const rows=[...counts.entries()].sort((a,b)=>b[1]-a[1]||Number(a[0])-Number(b[0]));
+   const modelDetails=saved.map(({label,record})=>{
+    const heads=Array.isArray(record.heads)?record.heads.map(String).filter(value=>/^[1-6]$/.test(value)):[];
+    return '<div style="display:flex;justify-content:space-between;gap:8px;padding:8px 10px;border:1px solid #355675;border-radius:9px;background:#102b45;color:#eaf4ff"><b>'+esc(label)+'</b><span>頭候補：'+(heads.length?heads.map(value=>value+'号艇').join('・'):'未登録')+'</span></div>';
    }).join('');
-   const allBoatDiagnostics='<div style="margin-top:16px"><div style="font-weight:900;color:#fff;margin-bottom:5px">全6艇｜頭候補に選ばれなかった理由</div><div style="font-size:12px;color:#b9cde0;margin-bottom:8px">各モデルの保存ランキングとスコア内訳から、相対評価が低かった項目を表示します。これはモデルの判断根拠の要約で、単独の項目が選外理由を確定するものではありません。</div>'+allBoatRows+'</div>';
-   const selectedByModel=new Map(),rankedByModel=new Map();
-   const modelTicketPanels=saved.map(({model,record},idx)=>{
-    const tickets=Array.isArray(record.tickets)?record.tickets.map(x=>typeof x==='string'?x:x?.ticket).filter(Boolean).map(String):[];
-    const valid=tickets.filter(x=>/^[1-6]-[1-6]-[1-6]$/.test(x));
-    const ranking=Array.isArray(record.ranking)?record.ranking:[];
-    const rankMap=new Map(ranking.map((r,i)=>[Number(r.boat??r.lane),Number(r.rank??r.experimental_rank??i+1)]));
-    const maxRank=Math.max(6,...rankMap.values());
-    const ranked=valid.map(ticket=>{const [a,b,c]=ticket.split('-').map(Number);const points=n=>Math.max(0,100*(maxRank-(rankMap.get(n)||maxRank)+1)/maxRank);return {ticket,score:points(a)*.5+points(b)*.3+points(c)*.2};}).sort((a,b)=>b.score-a.score||a.ticket.localeCompare(b.ticket));
-    rankedByModel.set(model.key,ranked);selectedByModel.set(model.key,new Set());
-    const chips=ranked.map((item,i)=>'<button type="button" data-four-ticket="'+esc(item.ticket)+'" data-model-key="'+esc(model.key)+'" data-ticket-score="'+item.score.toFixed(2)+'" style="display:flex!important;flex-direction:row;flex-wrap:nowrap;align-items:center;justify-content:center;gap:7px;width:100%;min-width:0;min-height:50px;box-sizing:border-box;padding:8px 5px;border-radius:9px;background:#173a58;border:1px solid #52728f;color:#fff;font-weight:900;font-size:14px;white-space:nowrap;overflow:hidden"><span style="flex:0 0 auto;white-space:nowrap">＋</span><span style="flex:0 0 auto;white-space:nowrap;word-break:keep-all;overflow-wrap:normal">'+esc(item.ticket)+'</span></button>').join('');
-    return '<details style="margin:8px 0;padding:11px 12px;border:1px solid #3b5c79;border-radius:12px;background:#102b45"><summary style="display:flex;justify-content:space-between;gap:10px;align-items:center;color:#fff;font-weight:900"><span>'+esc(model.label)+'</span><span style="color:#b9d8f4;white-space:nowrap">'+valid.length+'点</span></summary><div style="margin-top:10px"><div style="font-size:12px;color:#b9cde0;margin-bottom:8px">順位評価（1着50%・2着30%・3着20%）で優先候補を表示。的中確率ではありません。</div><div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-bottom:9px">'+[6,10,18,0].map(n=>'<button type="button" data-four-limit="'+n+'" data-model-key="'+esc(model.key)+'" style="display:block!important;width:100%;min-width:0;box-sizing:border-box;padding:9px 2px;border-radius:8px;border:1px solid #5c7894;background:'+(n===10?'#176c5f':'#203b55')+';color:#fff;font-weight:850">'+(n?n+'点':'全点')+'</button>').join('')+'</div><div data-four-shortlist="'+esc(model.key)+'" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px">'+ranked.slice(0,10).map(x=>'<button type="button" data-four-ticket="'+esc(x.ticket)+'" data-model-key="'+esc(model.key)+'" data-ticket-score="'+x.score.toFixed(2)+'" style="display:flex!important;flex-direction:row;flex-wrap:nowrap;align-items:center;justify-content:center;gap:7px;width:100%;min-width:0;min-height:50px;box-sizing:border-box;padding:8px 5px;border-radius:9px;background:#173a58;border:1px solid #52728f;color:#fff;font-weight:900;font-size:14px;white-space:nowrap;overflow:hidden"><span style="flex:0 0 auto;white-space:nowrap">＋</span><span style="flex:0 0 auto;white-space:nowrap;word-break:keep-all;overflow-wrap:normal">'+esc(x.ticket)+'</span></button>').join('')+'</div><div style="display:flex;gap:7px;margin-top:10px"><button type="button" data-four-add="'+esc(model.key)+'" style="flex:1;min-height:44px;border:0;border-radius:9px;background:#087ee9;color:#fff;font-weight:900">選択分をメモに追加</button><button type="button" data-four-skip="'+esc(model.key)+'" style="padding:0 12px;border:1px solid #7890a8;border-radius:9px;background:#293d52;color:#fff;font-weight:850">見送り</button></div><div data-four-status="'+esc(model.key)+'" style="font-size:12px;color:#b9d8f4;margin-top:7px">10点までを表示中。買う点数はオッズも確認して決めてね。</div><small style="display:block;color:#9fb6ca;margin-top:9px">保存時刻：'+esc(record.saved_at||'—')+' ／ 保存元：'+esc(record.source_label||'—')+'</small></div></details>';
+   const agreement=rows.map(([boat,count])=>{
+    const color=count===4?'#18a66a':count===3?'#1689df':count===2?'#d99a28':'#71849a';
+    return '<div style="display:grid;grid-template-columns:52px 1fr 42px;align-items:center;gap:8px;padding:9px 10px;margin:6px 0;border:1px solid '+color+'66;border-radius:10px;background:'+color+'12;color:#fff"><b>'+boat+'号艇</b><div><div style="height:9px;border-radius:99px;background:#243b54;overflow:hidden"><div style="height:100%;width:'+(count*25)+'%;background:'+color+'"></div></div><small style="display:block;margin-top:4px;color:#cbdced">'+saved.filter(model=>(model.record.heads||[]).map(String).includes(boat)).map(model=>esc(model.label)).join('・')+'</small></div><b style="text-align:right;color:'+color+'">'+count+'/4</b></div>';
    }).join('');
-   const individualTicketSection='<div style="margin-top:16px"><div style="font-weight:900;color:#fff;margin-bottom:5px">各モデルの独立買い目・絞り込み</div><div style="font-size:12px;color:#b9cde0;margin-bottom:8px">6・10・18点・全点から表示数を選び、買い目をタップしてメモへ追加できます。順位評価は的中確率ではありません。オッズや合成オッズも確認し、条件が悪ければ見送りを選んでください。</div>'+modelTicketPanels+'</div>';
-   if(!status.dataset.fourTicketHandlers){status.dataset.fourTicketHandlers='1';status.addEventListener('click',async event=>{
-    const confirmPass=event.target.closest('[data-confirm-pass]');
-    if(confirmPass){
-     const pending=window.__krPendingPassDecision,notice=status.querySelector('[data-pass-save-status]');
-     if(!pending||pending.verdict!=='見送り候補'){if(notice)notice.textContent='保存できる見送り判断がありません。';return;}
-     confirmPass.disabled=true;confirmPass.textContent='保存中…';
-     try{
-      const response=await fetch('/api/verification/pass-decisions',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...pending.selection,verdict:pending.verdict,reasons:pending.reasons,evidence:pending.evidence})});
-      const result=await response.json().catch(()=>({}));
-      if(!response.ok||!result.saved)throw new Error(result.detail||'保存に失敗しました');
-      confirmPass.textContent='見送り記録を保存しました';confirmPass.style.background='#176c5f';
-      if(notice)notice.textContent='03-09の検証一覧に保存しました。';
-      window.loadPassDecisionHistory?.();
-     }catch(error){confirmPass.disabled=false;confirmPass.textContent='もう一度保存する';if(notice)notice.textContent='保存エラー：'+error.message;}
-     return;
-    }
-
-    const limitBtn=event.target.closest('[data-four-limit]');
-    if(limitBtn){const key=limitBtn.dataset.modelKey,limit=Number(limitBtn.dataset.fourLimit),list=rankedByModel.get(key)||[];const box=status.querySelector('[data-four-shortlist="'+key+'"]');if(!box)return;box.innerHTML=list.slice(0,limit||list.length).map(x=>'<button type="button" data-four-ticket="'+esc(x.ticket)+'" data-model-key="'+esc(key)+'" data-ticket-score="'+x.score.toFixed(2)+'" style="display:flex;align-items:center;justify-content:center;gap:4px;min-width:0;min-height:46px;padding:7px 3px;border-radius:9px;background:#173a58;border:1px solid #52728f;color:#fff;font-weight:850;font-size:clamp(12px,3.5vw,15px)"><span>＋</span><span>'+esc(x.ticket)+'</span></button>').join('');limitBtn.parentElement.querySelectorAll('[data-four-limit]').forEach(b=>b.style.background=b===limitBtn?'#176c5f':'#203b55');return;}
-    const tile=event.target.closest('[data-four-ticket]');if(tile){const key=tile.dataset.modelKey,ticket=tile.dataset.fourTicket,set=selectedByModel.get(key)||new Set();if(set.has(ticket))set.delete(ticket);else set.add(ticket);selectedByModel.set(key,set);tile.style.background=set.has(ticket)?'#176c5f':'#173a58';tile.style.borderColor=set.has(ticket)?'#68e0bd':'#52728f';tile.querySelector('span').textContent=set.has(ticket)?'✓':'＋';const n=status.querySelector('[data-four-status="'+key+'"]');if(n)n.textContent=set.size+'点選択中';return;}
-    const skip=event.target.closest('[data-four-skip]');if(skip){const key=skip.dataset.fourSkip;selectedByModel.set(key,new Set());status.querySelectorAll('[data-four-ticket][data-model-key="'+key+'"]').forEach(b=>{b.style.background='#173a58';b.style.borderColor='#52728f';b.querySelector('span').textContent='＋';});const n=status.querySelector('[data-four-status="'+key+'"]');if(n)n.textContent='このモデルは見送りにしました。';return;}
-    const add=event.target.closest('[data-four-add]');if(add){const key=add.dataset.fourAdd,chosen=[...(selectedByModel.get(key)||[])];if(!chosen.length){const n=status.querySelector('[data-four-status="'+key+'"]');if(n)n.textContent='先に買い目を選択してください。';return;}const before=typeof currentOddsMemo==='function'?currentOddsMemo():[],map=new Map(before.map(row=>[String(row.ticket),{...row}]));chosen.forEach(ticket=>{const prev=map.get(ticket)||{};map.set(ticket,{...prev,ticket,amount:Number(prev.amount)||0,source:'four-model-'+key});});if(typeof saveCurrentOddsMemo!=='function')return;saveCurrentOddsMemo([...map.values()]);document.getElementById('oddsMemoPanel')?.classList.add('open');if(typeof renderOddsMemo==='function')renderOddsMemo();const note=document.getElementById('oddsMemoUpdated');if(note)note.textContent=chosen.length+'点を買い目メモに追加しました（オッズ未取得分は未設定）';selectedByModel.set(key,new Set());status.querySelectorAll('[data-four-ticket][data-model-key="'+key+'"]').forEach(b=>{b.style.background='#173a58';b.style.borderColor='#52728f';b.querySelector('span').textContent='＋';});const n=status.querySelector('[data-four-status="'+key+'"]');if(n)n.textContent=chosen.length+'点をメモに追加しました。';}
-   });}
-
-   const roleReasonPanels=saved.map(({model,record})=>{
-    const ranking=Array.isArray(record.ranking)?record.ranking:[];
-    const rows=new Map(ranking.map(row=>[Number(row.boat??row.lane),row]));
-    const tickets=Array.isArray(record.tickets)?record.tickets.map(x=>typeof x==='string'?x:x?.ticket).filter(Boolean).map(String).filter(x=>/^[1-6]-[1-6]-[1-6]$/.test(x)):[];
-    const seconds=[...new Set(tickets.map(x=>Number(x.split('-')[1])))],thirds=[...new Set(tickets.map(x=>Number(x.split('-')[2])))];
-    const featureLabels={racer_win_rate:'選手勝率',local_win_rate:'当地勝率',motor_win_rate:'モーター勝率',boat_win_rate:'ボート勝率',national_top2_rate:'全国2連対率',national_top3_rate:'全国3連対率',local_top2_rate:'当地2連対率',local_top3_rate:'当地3連対率',motor_top3_rate:'モーター3連対率',boat_top3_rate:'ボート3連対率',course_win_rate:'コース勝率',exhibition_time:'展示タイム',start_timing:'ST',course_number:'進入コース',entry_course_top3_rate:'実進入コース3連対率',entry_course_average_st:'実進入コース平均ST',entry_course_start_order:'実進入コースST順'};
-    const explain=(boat,role)=>{
-     const row=rows.get(boat);if(!row)return boat+'号艇：ランキングデータなし';
-     const breakdown=row.score_breakdown||{},character=breakdown.character_features||null,score=Number(row.score);
-     if(model.key==='krestiva_character'&&character){
-      const get=k=>{const n=Number(character[k]);return Number.isFinite(n)?Math.max(0,Math.min(1,n)):0.5;};
-      const base=Number.isFinite(score)?score:0;
-      const fit=role==='second'?0.42*base+0.24*get('course_number')+0.20*get('motor_win_rate')+0.14*get('racer_win_rate'):0.38*base+0.26*get('exhibition_time')+0.22*get('motor_win_rate')+0.14*get('racer_win_rate');
-      const factors=role==='second'?[['進入コース',get('course_number')],['モーター',get('motor_win_rate')],['選手',get('racer_win_rate')]]:[['展示タイム',get('exhibition_time')],['モーター',get('motor_win_rate')],['選手',get('racer_win_rate')]];
-      return boat+'号艇：役割別評価 '+(fit*100).toFixed(1)+'点（'+factors.sort((a,b)=>b[1]-a[1]).slice(0,2).map(x=>x[0]+' '+Math.round(x[1]*100)+'%').join('・')+'）';
-     }
-     const roleWeight=role==='second'?.30:.20,contribution=Number.isFinite(score)?score*roleWeight:null;
-     const parts=breakdown.rideside_features||breakdown,features=Object.entries(parts).map(([key,value])=>{
-      if(value&&typeof value==='object'){if(value.available===false)return null;const p=Number(value.percentile);return Number.isFinite(p)?{key,p}:null;}
-      const p=Number(value);return Number.isFinite(p)?{key,p}:null;
-     }).filter(Boolean).sort((a,b)=>b.p-a.p).slice(0,2);
-     return boat+'号艇：総合スコアの'+Math.round(roleWeight*100)+'%を寄与'+(contribution===null?'':'（'+(contribution*100).toFixed(1)+'点相当）')+(features.length?'／相対評価上位 '+features.map(x=>(featureLabels[x.key]||x.key)+' '+Math.round(x.p*100)+'%').join('・'):'／特徴内訳なし');
-    };
-    const list=(boats,role)=>boats.length?boats.map(n=>'<div style="padding:5px 0;border-top:1px solid #35516c;font-size:12px;color:#d8e7f5">'+esc(explain(n,role))+'</div>').join(''):'<div style="font-size:12px;color:#9fb6ca">該当する保存買い目なし</div>';
-    const heading=model.key==='krestiva_character'?'キャラクターAIの役割別計算式を使用':'保存済み総合スコアを着順位置の重みで配分';
-    const note=model.key==='krestiva_character'?'2着＝総合42%＋コース24%＋モーター20%＋選手14%。3着＝総合38%＋展示26%＋モーター22%＋選手14%。':'2着は総合スコアの30%、3着は20%を買い目順位評価に加算。独立した着順確率や専用スコアではありません。';
-    return '<details style="margin:8px 0;padding:10px 12px;border:1px solid #3b5c79;border-radius:11px;background:#102b45"><summary style="font-weight:850;color:#fff">'+esc(model.label)+'｜2着・3着の根拠</summary><div style="font-size:11px;color:#b9cde0;margin:7px 0">'+heading+'。'+note+'</div><b style="color:#fff;font-size:12px">2着候補</b>'+list(seconds,'second')+'<b style="display:block;color:#fff;font-size:12px;margin-top:7px">3着候補</b>'+list(thirds,'third')+'</details>';
-   }).join('');
-   const overlap=commonTickets.length?commonTickets.slice(0,12).map(([ticket,count])=>'<span style="display:inline-block;margin:3px;padding:6px 9px;border-radius:8px;background:#193b5b;border:1px solid #456988;color:#fff;font-weight:700">'+esc(ticket)+' <small>'+count+'/4</small></span>').join(''):'複数モデルで重なる買い目なし';
-   const storedOdds=saved.map(({record})=>Number(record.combined_odds)).filter(value=>Number.isFinite(value)&&value>0);
-   const oddsReady=storedOdds.length===4;
-   const diagnosticReady=payload.new_ai_diagnostic?.ready===true;
-   const purchaseState=!oddsReady?'判定保留｜合成オッズ未確認':(!diagnosticReady?'判定保留｜新AIの必要データ未確認':(max>=3&&commonTickets.length?'条件付き検討':'見送り候補'));
-   const purchaseReasons=[];
-   if(!oddsReady)purchaseReasons.push('4モデルすべての保存合成オッズが揃っていません');
-   if(!diagnosticReady)purchaseReasons.push('新AI v2の6艇分データ充足を確認できません');
-   if(max<3)purchaseReasons.push('頭候補の一致が3モデル未満です');
-   if(!commonTickets.length)purchaseReasons.push('複数モデルで一致する買い目がありません');
-   if(oddsReady)purchaseReasons.push('保存済み合成オッズを確認（最新ライブオッズとは限りません）');
-   const passButton=purchaseState==='見送り候補'?'<button type="button" data-confirm-pass="1" style="width:100%;min-height:48px;margin-top:10px;border:0;border-radius:10px;background:#b77927;color:#fff;font-weight:900;font-size:14px">このレースを見送って記録する</button><div data-pass-save-status style="font-size:11px;color:#f2d6a8;margin-top:5px">記録する場合だけ上のボタンを押してください。</div>':'';
-   window.__krPendingPassDecision={selection:{date:String(selection.date).replaceAll('-',''),venue:selection.venue,race:Number(selection.race)},verdict:purchaseState,reasons:purchaseReasons,evidence:{models:saved.filter(x=>x.record).map(x=>x.model.key),ticket_union:[...new Set(saved.flatMap(x=>(Array.isArray(x.record?.tickets)?x.record.tickets:[]).map(t=>typeof t==='string'?t:t?.ticket).filter(t=>typeof t==='string'&&/^[1-6]-[1-6]-[1-6]$/.test(t))))],common_tickets:commonTickets.map(x=>x[0]),head_agreement:max,odds_models:storedOdds.length}};
-   const purchasePanel='<section aria-label="新機能01 レース購入判断AI" style="margin:0 0 12px;padding:11px;border:1px solid #4d82a8;border-radius:11px;background:#132f49;color:#fff"><div style="font-size:11px;font-weight:900;color:#9ed7ff">新機能 01｜レース購入判断AI</div><strong style="display:block;font-size:18px;margin:4px 0">'+purchaseState+'</strong><div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:8px 0"><div style="padding:7px 4px;border-radius:8px;background:#0b2238;text-align:center"><small style="display:block;color:#c3d8e9">頭候補最多一致</small><b style="font-size:16px">'+max+'/4</b></div><div style="padding:7px 4px;border-radius:8px;background:#0b2238;text-align:center"><small style="display:block;color:#c3d8e9">共通買い目</small><b style="font-size:16px">'+commonTickets.length+'点</b></div><div style="padding:7px 4px;border-radius:8px;background:#0b2238;text-align:center"><small style="display:block;color:#c3d8e9">合成オッズ保存</small><b style="font-size:16px">'+(oddsReady?'4/4':'未確認')+'</b></div></div><div style="font-size:12px;line-height:1.55;color:#d7e6f2">'+purchaseReasons.map(reason=>'・'+esc(reason)).join('<br>')+'</div><div style="font-size:10px;color:#9fb6ca;margin-top:7px">自動購入は行いません。見送り記録はボタンを押した場合のみ保存します。</div>'+passButton+'</section>';
-   const plainReasonPanel='<section aria-label="AI判断のかんたん解説" style="margin:12px 0;padding:12px;border:1px solid #527795;border-radius:12px;background:#102b45;color:#f3f8ff"><div style="font-size:11px;font-weight:900;color:#9ed7ff">AI判断の見方｜まずここを確認</div><div style="font-size:16px;font-weight:900;margin:5px 0 9px">今回の判断：'+esc(purchaseState)+'</div><div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px"><div style="padding:9px;border-radius:9px;background:#173a58"><small style="display:block;color:#c5d9e9">頭候補の一致</small><b style="font-size:18px">'+max+' / 4モデル</b><div style="font-size:11px;color:#c5d9e9">多くのAIが同じ艇を選んだか</div></div><div style="padding:9px;border-radius:9px;background:#173a58"><small style="display:block;color:#c5d9e9">共通買い目</small><b style="font-size:18px">'+commonTickets.length+'点</b><div style="font-size:11px;color:#c5d9e9">複数AIで重なった買い目</div></div></div><div style="margin-top:10px;font-size:12px;font-weight:850;color:#fff">判断の理由・注意点</div><ul style="margin:5px 0 0;padding-left:19px;font-size:12px;line-height:1.65;color:#d7e6f2">'+purchaseReasons.map(reason=>'<li>'+esc(reason)+'</li>').join('')+'</ul><div style="margin-top:8px;padding:8px;border-radius:8px;background:#0b2238;font-size:11px;line-height:1.55;color:#b9cde0">見方：頭候補の一致と共通買い目が多いほど、モデル間の意見が揃っています。ただし、的中を保証するものではありません。展示・STなどの艇別根拠は下の詳細を開くと確認できます。</div></section>';\n   status.innerHTML=purchasePanel+'<strong style="display:block;color:#fff;font-size:16px;margin-bottom:10px">'+esc(verdict)+'</strong>'
-    +plainReasonPanel+'<div class="kr-consensus-grid"><div class="kr-consensus-item">頭候補の一致<strong>'+heads.length+'艇を比較</strong></div><div class="kr-consensus-item">共通買い目<strong>'+commonTickets.length+'点</strong></div></div>'
-    +'<div style="margin:12px 0 6px;font-weight:800;color:#fff">頭候補ごとの一致度（4モデル中）</div>'
-    +'<div style="font-size:12px;color:#b9cde0;margin-bottom:8px">一致数は頭候補の集計です。下に、その艇を実際の買い目の1着に置いたモデル数・買い目種類数も表示します。</div>'+headRows
-    +allBoatDiagnostics+roleReasonPanels+individualTicketSection+'<div style="margin-top:14px;font-weight:800;color:#fff">複数モデルで一致した買い目</div><div style="margin-top:6px;line-height:1.8">'+overlap+'</div>'
-    +'<div style="margin-top:10px;font-size:12px;color:#b9cde0">比較対象：'+MODELS.map(x=>esc(x.label)).join('・')+'（4モデル保存済み）</div>';
-  }catch(error){status.textContent='比較できませんでした：'+error.message;}
-  finally{button.disabled=false;button.textContent='4モデルを再比較する';}
+   const top=rows[0]?.[1]||0;
+   const verdict=top===4?'4モデル一致':top===3?'3モデル一致':top===2?'2モデル一致':'頭候補が分散';
+   status.innerHTML='<div style="padding:10px;border:1px solid #39779d;border-radius:10px;background:#102b45;color:#fff"><div style="font-size:11px;color:#9ed7ff">選択レース｜'+esc(selection.date)+' ／ 会場 '+esc(selection.venue)+' ／ '+esc(selection.race)+'R</div><strong style="display:block;font-size:18px;margin:5px 0">'+verdict+'</strong><div style="font-size:12px;color:#c8d9e8">4モデルすべての独立保存データを照合済み</div></div><div style="display:grid;gap:6px;margin-top:10px">'+modelDetails+'</div><div style="margin-top:13px;font-weight:900;color:#fff">頭候補の一致度</div>'+agreement+'<div style="font-size:11px;color:#9fb6ca;margin-top:9px">一致数は各モデルの保存済み頭候補を集計したものです。的中や利益を保証するものではありません。</div>';
+  }catch(error){
+   if(requestId===(window.__krHeadConsensusRequest||0))status.textContent='照合エラー：'+error.message;
+  }finally{
+   if(button&&requestId===(window.__krHeadConsensusRequest||0)){button.disabled=false;button.textContent='一致状況を更新';}
+  }
  }
  window.krLoadHeadConsensus=loadConsensus;
  document.addEventListener('change',event=>{
