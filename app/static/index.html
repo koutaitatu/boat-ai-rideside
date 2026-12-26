@@ -11628,7 +11628,7 @@ body .wrap .racer-compare-name .racer-grade-badge{
  const venueNames=['桐生','戸田','江戸川','平和島','多摩川','浜名湖','蒲郡','常滑','津','三国','びわこ','住之江','尼崎','鳴門','丸亀','児島','宮島','徳山','下関','若松','芦屋','福岡','唐津','大村'];
  const venueLabel=value=>venueNames[Number(value)-1]||('会場'+String(value??''));
  let consensusRetryTimer=null,consensusRetryCount=0,consensusRetryKey='';
- const CONSENSUS_RETRY_LIMIT=18,CONSENSUS_RETRY_DELAY_MS=5000;
+ const CONSENSUS_RETRY_LIMIT=10,CONSENSUS_RETRY_DELAY_MS=30000;
  function clearConsensusRetry(){if(consensusRetryTimer!==null){clearTimeout(consensusRetryTimer);consensusRetryTimer=null;}}
  const esc=value=>String(value??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
  const getRace=()=>{
@@ -11700,7 +11700,7 @@ function updateTabs(){
    if(missing.length){
     consensusRetryCount++;
     const waiting=consensusRetryCount<CONSENSUS_RETRY_LIMIT;
-    status.innerHTML='<div style="padding:10px;border:1px solid #d49b45;border-radius:10px;background:#172b40;color:#fff"><div style="font-size:11px;color:#9ed7ff;margin-bottom:5px">選択レース｜'+esc(selection.date)+' ／ '+esc(venueLabel(selection.venue))+' ／ '+esc(selection.race)+'R</div><strong style="color:#ffd18a">4モデル照合は保留</strong><div style="margin-top:6px;font-size:12px;line-height:1.6">未保存：'+missing.map(model=>esc(model.label)).join('・')+'。他モデルの予想で補完しません。</div><div style="margin-top:7px;color:#b9cde0;font-size:11px">'+(waiting?'保存完了を5秒後に自動で再確認します（'+consensusRetryCount+'/'+CONSENSUS_RETRY_LIMIT+'）。':'自動確認を終了しました。保存状況を確認して「一致状況を更新」してください。')+'</div></div>';
+    status.innerHTML='<div style="padding:10px;border:1px solid #d49b45;border-radius:10px;background:#172b40;color:#fff"><div style="font-size:11px;color:#9ed7ff;margin-bottom:5px">選択レース｜'+esc(selection.date)+' ／ '+esc(venueLabel(selection.venue))+' ／ '+esc(selection.race)+'R</div><strong style="color:#ffd18a">4モデル照合は保留</strong><div style="margin-top:6px;font-size:12px;line-height:1.6">未保存：'+missing.map(model=>esc(model.label)).join('・')+'。他モデルの予想で補完しません。</div><div style="margin-top:7px;color:#b9cde0;font-size:11px">'+(waiting?'保存待ちです。展示・STが未公開の場合は公開後に自動保存されます。30秒後に再確認します（'+consensusRetryCount+'/'+CONSENSUS_RETRY_LIMIT+'）。':'自動確認を終了しました。保存状況を確認して「一致状況を更新」してください。')+'</div></div>';
     if(waiting){
      const retryKey=requestKey;
      consensusRetryTimer=setTimeout(()=>{consensusRetryTimer=null;const now=getRace();if(retryKey===now.date+'|'+now.venue+'|'+now.race)loadConsensus();},CONSENSUS_RETRY_DELAY_MS);
