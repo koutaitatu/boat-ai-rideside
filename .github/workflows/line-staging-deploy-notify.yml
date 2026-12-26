@@ -10,7 +10,7 @@ permissions:
 
 concurrency:
   group: line-staging-deploy-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   notify:
@@ -29,6 +29,17 @@ jobs:
           if [ -z "${RENDER_STAGING_DEPLOY_HOOK_URL:-}" ]; then
             echo "result=failed" >> "$GITHUB_OUTPUT"
             echo "reason=missing_deploy_hook_secret" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          # If this exact commit is already serving on STAGING, skip a duplicate deploy
+          # and send the completion notification immediately.
+          current=$(curl --silent --show-error --fail --max-time 10 "$STAGING_URL/api/health" 2>/dev/null || true)
+          current_sha=$(printf '%s' "$current" | jq -r '.render_commit // empty' 2>/dev/null || true)
+          current_service=$(printf '%s' "$current" | jq -r '.render_service_id // empty' 2>/dev/null || true)
+          if [ "$current_service" = "$RENDER_SERVICE_ID" ] && [ "$current_sha" = "$GITHUB_SHA" ]; then
+            echo "result=live" >> "$GITHUB_OUTPUT"
+            echo "Exact commit is already live on STAGING; skipping duplicate deploy."
             exit 0
           fi
 
