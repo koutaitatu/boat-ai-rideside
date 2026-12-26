@@ -12587,7 +12587,7 @@ document.getElementById('run').addEventListener('click',async()=>{
 # LINE Messaging API webhook for staging notification enrollment.
 @app.post("/api/line/webhook")
 async def line_messaging_webhook(request: Request):
-    """Verify LINE's signature and record a follow event for staging notification setup."""
+    """Verify LINE's signature and record a follow/message event for staging setup."""
     channel_secret = os.getenv("LINE_CHANNEL_SECRET", "").strip()
     if not channel_secret:
         raise HTTPException(status_code=503, detail="LINE webhook is not configured")
@@ -12604,10 +12604,10 @@ async def line_messaging_webhook(request: Request):
         raise HTTPException(status_code=400, detail="Invalid JSON")
     recorded = 0
     for event in payload.get("events", []):
-        if event.get("type") == "follow":
-            source = event.get("source") or {}
-            user_id = source.get("userId")
-            if user_id and re.fullmatch(r"U[0-9a-fA-F]{32}", str(user_id)):
-                logger.info("LINE_FOLLOW_RECEIVED user_id=%s", user_id)
-                recorded += 1
-    return {"ok": True, "follow_events": recorded}
+        event_type = event.get("type")
+        source = event.get("source") or {}
+        user_id = source.get("userId")
+        if event_type in ("follow", "message") and user_id and re.fullmatch(r"U[0-9a-fA-F]{32}", str(user_id)):
+            logger.info("LINE_RECIPIENT_EVENT type=%s user_id=%s", event_type, user_id)
+            recorded += 1
+    return {"ok": True, "recipient_events": recorded}
