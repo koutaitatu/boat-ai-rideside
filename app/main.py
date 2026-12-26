@@ -7946,10 +7946,14 @@ def list_pass_decisions(date_from: str | None = Query(default=None, pattern=r"^\
                 parsed_st = float(raw_st) if raw_st is not None and str(raw_st).strip() else None
             except (TypeError, ValueError):
                 pass
-            if parsed_st is None:
+            if raw_st is None or not str(raw_st).strip():
                 st_missing_boats.append(boat_no)
                 st_status = "未記録"
                 st_display = None
+            elif parsed_st is None:
+                st_invalid_boats.append(boat_no)
+                st_status = "数値化不可"
+                st_display = str(raw_st)
             elif not math.isfinite(parsed_st):
                 st_invalid_boats.append(boat_no)
                 st_status = "数値異常"
