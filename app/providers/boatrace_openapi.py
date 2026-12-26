@@ -2713,8 +2713,8 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         except (sqlite3.Error, TypeError, ValueError) as exc:
             return {**result, "enabled": False, "error": f"{type(exc).__name__}: {str(exc)[:180]}"}
 
-    def get_simulation_5000_performance(self):
-        """Simulate the saved 28-ticket purchase plan at a fixed 5,000 yen per race."""
+    def get_simulation_5000_performance(self, date_from=None, date_to=None):
+        """Simulate saved 28-ticket plans at 5,000 yen per race within an optional date range."""
         result = {
             "enabled": bool(self._db_available), "simulated_races": 0,
             "hits": 0, "misses": 0, "stake": 0, "payout": 0,
@@ -2725,6 +2725,15 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         if not self._db_available:
             return result
         try:
+            date_where = []
+            params = []
+            if date_from:
+                date_where.append("p.race_date >= ?")
+                params.append(str(date_from))
+            if date_to:
+                date_where.append("p.race_date <= ?")
+                params.append(str(date_to))
+            where_sql = (" WHERE " + " AND ".join(date_where)) if date_where else ""
             with self._db_connect() as db:
                 rows = db.execute("""
                     SELECT p.predicted_tickets_json, e.actual_order_json, r.result_json
@@ -2735,8 +2744,9 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     LEFT JOIN race_results r
                       ON r.race_date=p.race_date AND r.venue_code=p.venue_code
                      AND r.race_no=p.race_no
+                """ + where_sql + """
                     ORDER BY p.race_date, p.venue_code, p.race_no
-                """).fetchall()
+                """, params).fetchall()
             for raw_tickets, raw_actual, raw_result in rows:
                 try:
                     tickets_data = json.loads(raw_tickets or "[]") if isinstance(raw_tickets, (str, bytes, bytearray)) else (raw_tickets or [])
