@@ -7659,7 +7659,7 @@ function setKrestivaDisplayMode(mode,options={}){
  if(detailPanel){detailPanel.hidden=!(!beginner&&mode==='detail');detailPanel.style.setProperty('display',mode==='detail'?'block':'none','important');}
   [
    'aiHeadSelectionPanel','krAiCandidateSection','boatersAiMetricsPanel','krFourModelSection',
-   'krFourModelTabs','krFourModelView','krFourModelConsensus'
+   'krFourModelTabs','krFourModelView'
   ].forEach(id=>show(document.getElementById(id),!beginner));
  document.querySelectorAll('.ai-quick-nav').forEach(node=>show(node,!beginner));
  try{localStorage.setItem('krestivaDisplayMode',mode)}catch(_){}
@@ -9613,7 +9613,7 @@ html body.kr-mode-beginner #krBeginnerAiGuide{display:block!important;visibility
   setVisible('krBeginnerAiGuide',beginner);
   [
     'aiHeadSelectionPanel','krAiCandidateSection','boatersAiMetricsPanel','krFourModelSection',
-   'krFourModelTabs','krFourModelView','krFourModelConsensus',
+   'krFourModelTabs','krFourModelView',
    'aiQuickNav'
   ].forEach(id=>setVisible(id,!beginner));
   document.querySelectorAll('.ai-quick-nav').forEach(node=>{
@@ -11609,15 +11609,16 @@ body .wrap .racer-compare-name .racer-grade-badge{
  };
   function mount(){
    const aiHeadPanel=document.getElementById('aiHeadSelectionPanel');
-   if(!aiHeadPanel)return false;
-   const existing=document.getElementById('krFourModelSection');
-   if(existing?.parentElement===aiHeadPanel&&document.getElementById('krFourModelConsensus'))return true;
+   const readiness=document.getElementById('aiDataReadinessPanel');
+   const anchor=readiness||aiHeadPanel;
+   if(!anchor||!anchor.parentElement)return false;
+   const consensus=document.getElementById('krFourModelConsensus');
+   if(consensus?.parentElement===anchor.parentElement&&consensus.previousElementSibling===anchor)return true;
    ['krFourModelTabs','krFourModelView','krFourModelConsensus','krFourModelSection'].forEach(id=>document.getElementById(id)?.remove());
-   const consensus=document.createElement('section');consensus.id='krFourModelConsensus';consensus.setAttribute('aria-live','polite');
-   const section=document.createElement('section');section.id='krFourModelSection';section.className='kr-ai-section';
-   consensus.innerHTML='<h3>4モデル｜頭候補の一致状況</h3><div class="kr-consensus-status">選択中レースの4モデル独立保存データを照合します。</div><button type="button" id="krConsensusRefresh">一致状況を更新</button><p class="kr-consensus-note">一致数は予想の一致度であり、的中や利益を保証するものではありません。4モデルすべての保存データが揃わない場合は判定を保留します。</p>';
-   consensus.querySelector('#krConsensusRefresh').addEventListener('click',loadConsensus);
-   section.append(consensus);aiHeadPanel.append(section);
+   const panel=document.createElement('section');panel.id='krFourModelConsensus';panel.setAttribute('aria-live','polite');
+   panel.innerHTML='<h3>4モデル｜頭候補の一致状況</h3><div class="kr-consensus-status">選択中レースの4モデル独立保存データを照合します。</div><button type="button" id="krConsensusRefresh">一致状況を更新</button><p class="kr-consensus-note">一致数は予想の一致度であり、的中や利益を保証するものではありません。4モデルすべての保存データが揃わない場合は判定を保留します。</p>';
+   panel.querySelector('#krConsensusRefresh').addEventListener('click',loadConsensus);
+   anchor.insertAdjacentElement('afterend',panel);
    ['raceDate','venue','race','aiRaceQuickSelect'].forEach(id=>{
     const node=document.getElementById(id);
     if(node&&!node.dataset.krFourModelBound){node.dataset.krFourModelBound='1';node.addEventListener('change',()=>setTimeout(loadConsensus,150));}
@@ -13574,5 +13575,10 @@ body.kr-mode-beginner #krFourModelView{
  if(document.documentElement)observer.observe(document.documentElement,{childList:true,subtree:true});
 })();
 </script>
+
+<style id="krestiva-four-model-beginner-visibility-fix-v2">
+/* The per-race consensus belongs beside data readiness and remains visible in beginner mode. */
+body.kr-mode-beginner #krFourModelConsensus{display:block!important;visibility:visible!important;opacity:1!important;height:auto!important;max-height:none!important;}
+</style>
 </body>
 </html>
