@@ -3314,7 +3314,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     JOIN race_results r ON r.race_date=p.race_date
                       AND r.venue_code=p.venue_code AND r.race_no=p.race_no
                     WHERE p.model_key IN ('new_ai_v2','legacy_ai','rideside','krestiva_character')
-                      AND p.source_label LIKE 'auto_%'
+                      AND starts_with(p.source_label, 'auto_')
                       AND r.collected_at IS NOT NULL
                       AND p.saved_at <= r.collected_at""" + where + " ORDER BY p.race_date DESC LIMIT ?"
                 # Keep the full four-model sample intact; 10,000 rows exceed the
@@ -3408,20 +3408,20 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                         "FROM model_race_predictions p0 "
                         "JOIN race_results rr ON rr.race_date=p0.race_date "
                         "AND rr.venue_code=p0.venue_code AND rr.race_no=p0.race_no "
-                        "WHERE p0.model_key='new_ai_v2' AND p0.source_label LIKE 'auto_%' "
+                        "WHERE p0.model_key='new_ai_v2' AND starts_with(p0.source_label, 'auto_') "
                         "AND rr.collected_at IS NOT NULL AND p0.saved_at <= rr.collected_at" + common_where +
                         " AND EXISTS (SELECT 1 FROM model_race_predictions p1 "
                         "WHERE p1.race_date=p0.race_date AND p1.venue_code=p0.venue_code "
                         "AND p1.race_no=p0.race_no AND p1.model_key='legacy_ai' "
-                        "AND p1.source_label LIKE 'auto_%' AND p1.saved_at <= rr.collected_at) "
+                        "AND starts_with(p1.source_label, 'auto_') AND p1.saved_at <= rr.collected_at) "
                         "AND EXISTS (SELECT 1 FROM model_race_predictions p2 "
                         "WHERE p2.race_date=p0.race_date AND p2.venue_code=p0.venue_code "
                         "AND p2.race_no=p0.race_no AND p2.model_key='rideside' "
-                        "AND p2.source_label LIKE 'auto_%' AND p2.saved_at <= rr.collected_at) "
+                        "AND starts_with(p2.source_label, 'auto_') AND p2.saved_at <= rr.collected_at) "
                         "AND EXISTS (SELECT 1 FROM model_race_predictions p3 "
                         "WHERE p3.race_date=p0.race_date AND p3.venue_code=p0.venue_code "
                         "AND p3.race_no=p0.race_no AND p3.model_key='krestiva_character' "
-                        "AND p3.source_label LIKE 'auto_%' AND p3.saved_at <= rr.collected_at)",
+                        "AND starts_with(p3.source_label, 'auto_') AND p3.saved_at <= rr.collected_at)",
                         tuple(params)
                     ).fetchone()
                     coverage["first_prediction_date"] = coverage_row[0] if coverage_row else None
@@ -4173,10 +4173,10 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                             (CAST(e.venue_code AS INTEGER) = 24 AND CAST(e.race_no AS INTEGER) = 5)
                         )
                     )
-                      AND n.source_label LIKE 'auto_%'
-                      AND l.source_label LIKE 'auto_%'
-                      AND s.source_label LIKE 'auto_%'
-                      AND k.source_label LIKE 'auto_%'
+                      AND starts_with(n.source_label, 'auto_')
+                      AND starts_with(l.source_label, 'auto_')
+                      AND starts_with(s.source_label, 'auto_')
+                      AND starts_with(k.source_label, 'auto_')
                       AND n.saved_at <= r.collected_at
                       AND l.saved_at <= r.collected_at
                       AND s.saved_at <= r.collected_at
