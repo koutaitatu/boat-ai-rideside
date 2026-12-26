@@ -1615,6 +1615,7 @@ function switchMainTab(name){
   }
   if(name==="home")loadHomeDashboard();
   if(name==="analysis")loadAiAnalysis();
+  if(name==="researchLab"&&typeof loadKrestivaResearchLab==="function")loadKrestivaResearchLab();
   if(name==="audit")loadScenarioEvaluation();
   if(name==="venueMode")syncVenueModePanel();
   if(name==="scenario")loadScenarioPrediction(false);
