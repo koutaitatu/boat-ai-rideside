@@ -13527,6 +13527,7 @@ html[data-kr-theme="green"] body .wrap [data-confirm-pass]{
     await sleep(100);
    }
    if(!target||!target.isConnected)throw new Error('05 AI予想の頭候補一致パネルを生成できません');
+   if(typeof window.krestivaSetRaceDetailView==='function')window.krestivaSetRaceDetailView('consensus');
    scrollToNode(target);
    await sleep(350);scrollToNode(target);
    button.textContent='05 AI予想の一致状況を表示しました';
