@@ -2739,6 +2739,92 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         except sqlite3.Error as exc:
             return {**result, "enabled": False, "error": f"{type(exc).__name__}: {str(exc)[:180]}"}
 
+    def save_fund_record(self, record):
+        """Persist one explicitly entered purchase record (real or test), idempotently."""
+        if not self._db_available or not isinstance(record, dict):
+            return False
+        try:
+            race_date = str(record.get("date") or "").replace("-", "")
+            datetime.strptime(race_date, "%Y%m%d")
+            venue = int(record.get("venue"))
+            race_no = int(record.get("race"))
+            stake = int(record.get("stake"))
+            payout = int(record.get("payout") or 0)
+            record_type = str(record.get("recordType") or "real").strip().lower()
+            if venue not in range(1, 25) or race_no not in range(1, 13):
+                return False
+            if stake <= 0 or payout < 0 or record_type not in {"real", "test"}:
+                return False
+
+            tickets = record.get("tickets") or []
+            heads = record.get("heads") or []
+            actual_order = record.get("actual_order", record.get("actualOrder"))
+            if not isinstance(tickets, list) or not isinstance(heads, list):
+                return False
+            if actual_order is not None and not isinstance(actual_order, list):
+                return False
+
+            # Keep ticket detail exactly as supplied; normalize only the common
+            # string form so settlement can safely compare it with the result.
+            normalized_tickets = []
+            for item in tickets:
+                if isinstance(item, str):
+                    ticket = item.replace("－", "-").replace("−", "-").strip()
+                    if not re.fullmatch(r"[1-6]-[1-6]-[1-6]", ticket) or len(set(ticket.split("-"))) != 3:
+                        return False
+                    normalized_tickets.append({"ticket": ticket, "amount": 100})
+                elif isinstance(item, dict):
+                    ticket = str(item.get("ticket") or item.get("combination") or "").replace("－", "-").replace("−", "-").strip()
+                    amount = int(item.get("amount") or item.get("stake") or 0)
+                    if not re.fullmatch(r"[1-6]-[1-6]-[1-6]", ticket) or len(set(ticket.split("-"))) != 3 or amount <= 0:
+                        return False
+                    normalized_tickets.append({**item, "ticket": ticket, "amount": amount})
+                else:
+                    return False
+
+            for head in heads:
+                if int(head) not in range(1, 7):
+                    return False
+            if actual_order is not None:
+                actual_order = [int(x) for x in actual_order]
+                if len(actual_order) < 3 or any(x not in range(1, 7) for x in actual_order[:3]) or len(set(actual_order[:3])) != 3:
+                    return False
+
+            odds = record.get("odds")
+            odds = float(odds) if odds not in (None, "") else None
+            if odds is not None and (odds < 1 or odds == float("inf")):
+                return False
+            settled = bool(record.get("settled", actual_order is not None))
+            settlement_source = record.get("settlement_source") or record.get("settlementSource")
+            updated_at = datetime.now(ZoneInfo("Asia/Tokyo")).isoformat(timespec="seconds")
+            record_key = f"{race_date}-{venue:02d}-{race_no:02d}"
+            with self._db_connect() as db:
+                db.execute("""
+                    INSERT INTO fund_records
+                    (record_key, race_date, venue_code, race_no, stake, payout, odds,
+                     heads_json, tickets_json, actual_order_json, settlement_source,
+                     settled, updated_at, record_type)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    ON CONFLICT(record_key) DO UPDATE SET
+                        stake=excluded.stake, payout=excluded.payout, odds=excluded.odds,
+                        heads_json=excluded.heads_json, tickets_json=excluded.tickets_json,
+                        actual_order_json=excluded.actual_order_json,
+                        settlement_source=excluded.settlement_source,
+                        settled=excluded.settled, updated_at=excluded.updated_at,
+                        record_type=excluded.record_type
+                """, (
+                    record_key, race_date, str(venue), race_no, stake, payout, odds,
+                    json.dumps(heads, ensure_ascii=False),
+                    json.dumps(normalized_tickets, ensure_ascii=False),
+                    json.dumps(actual_order, ensure_ascii=False) if actual_order is not None else None,
+                    str(settlement_source) if settlement_source else None,
+                    1 if settled else 0, updated_at, record_type,
+                ))
+            return True
+        except (sqlite3.Error, TypeError, ValueError, OverflowError):
+            logger.exception("FUND_RECORD_SAVE_FAILED")
+            return False
+
     def get_fund_record_details(self, limit=100):
         """Return saved real/settlement records without mixing in allocation memos."""
         if not self._db_available:
