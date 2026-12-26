@@ -11613,7 +11613,7 @@ body .wrap .racer-compare-name .racer-grade-badge{
   // The four-model comparison is owned by 07 AI Analysis. Do not mount it
   // inside the AI prediction workspace, which is rebuilt on every mode switch.
   if(!analysisDuel||!analysisGroup)return false;
-  if(document.getElementById('krFourModelSection')&&document.getElementById('krFourModelTabs')&&document.getElementById('krFourModelView')&&document.getElementById('krFourModelConsensus'))return true;
+  if(document.getElementById('krFourModelSection')?.parentElement===analysisDuel&&document.getElementById('krFourModelTabs')&&document.getElementById('krFourModelView')&&document.getElementById('krFourModelConsensus'))return true;
   // Rebuild orphaned pieces instead of treating detached tabs as a mounted comparison.
   ['krFourModelTabs','krFourModelView','krFourModelConsensus','krFourModelSection'].forEach(id=>document.getElementById(id)?.remove());
   const tabs=document.createElement('div');tabs.id='krFourModelTabs';tabs.setAttribute('role','tablist');tabs.setAttribute('aria-label','AIモデル切替');
