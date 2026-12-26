@@ -10375,7 +10375,7 @@ body.kr-race-active .krx-bottom{display:grid!important;position:fixed!important;
   const fourModelSection=document.getElementById('krFourModelSection');
   // Rebuild the AI workspace in a deterministic order. The comparison section
   // is mounted by a later script, so it may not exist at this exact point.
-  main.replaceChildren(...[note,beginnerGuide,candidateSection,fourModelSection,detailPanel,raceSection,toolsSection,referenceSection,workflow].filter(Boolean));
+  main.replaceChildren(...[note,beginnerGuide,candidateSection,detailPanel,raceSection,toolsSection,referenceSection,workflow].filter(Boolean));
   // The comparison module is loaded later in index.html. Invoke its idempotent
   // mount only after the candidate section and the final workspace DOM exist.
   if(typeof window.krEnsureFourModelSection==='function'){
@@ -11608,12 +11608,11 @@ body .wrap .racer-compare-name .racer-grade-badge{
   return {date,venue:String(document.getElementById('venue')?.value||''),race:String(document.getElementById('race')?.value||'')};
  };
  function mount(){
-  const title=document.querySelector('.ai-head-section-title');
-  const aiRoot=document.querySelector('.card[data-panel="ai"]');
-  const raceBanner=document.getElementById('currentRaceBanner');
-  // Do not depend on the candidate title: tab/mode transitions can temporarily
-  // detach that subpanel while the AI page itself is already available.
-  if(!title&&!aiRoot&&!raceBanner)return false;
+  const analysisDuel=document.getElementById('analysisDuel');
+  const analysisGroup=document.getElementById('analysisDuelGroup');
+  // The four-model comparison is owned by 07 AI Analysis. Do not mount it
+  // inside the AI prediction workspace, which is rebuilt on every mode switch.
+  if(!analysisDuel||!analysisGroup)return false;
   if(document.getElementById('krFourModelSection')&&document.getElementById('krFourModelTabs')&&document.getElementById('krFourModelView')&&document.getElementById('krFourModelConsensus'))return true;
   // Rebuild orphaned pieces instead of treating detached tabs as a mounted comparison.
   ['krFourModelTabs','krFourModelView','krFourModelConsensus','krFourModelSection'].forEach(id=>document.getElementById(id)?.remove());
@@ -11630,15 +11629,11 @@ body .wrap .racer-compare-name .racer-grade-badge{
    // The actual head-candidate panel is aiHeadSelectionPanel. There is no
    // krAiCandidateSection node in the page; inserting beside the title placed
    // the comparison inside the candidate card and made the jump appear broken.
-   const candidatePanel=document.getElementById('aiHeadSelectionPanel');
-   const workspaceCandidate=document.getElementById('krAiCandidateSection');
-   const liveBanner=document.getElementById('currentRaceBanner');
-   const liveRoot=liveBanner?.closest('#krestivaAiWorkspace,.card[data-panel="ai"]')||aiRoot||document.getElementById('krestivaAiWorkspace');
-   if(candidatePanel&&candidatePanel.isConnected)candidatePanel.insertAdjacentElement('afterend',section);
-   else if(workspaceCandidate&&workspaceCandidate.isConnected)workspaceCandidate.insertAdjacentElement('afterend',section);
-   else if(liveBanner&&liveBanner.isConnected)liveBanner.insertAdjacentElement('afterend',section);
-   else if(liveRoot)liveRoot.appendChild(section);
-   else if(title?.parentNode)title.parentNode.insertBefore(section,title);
+   const duelTitle=analysisDuel.querySelector('h3');
+   const duelIntro=duelTitle?.nextElementSibling;
+   if(duelIntro)duelIntro.insertAdjacentElement('afterend',section);
+   else if(duelTitle)duelTitle.insertAdjacentElement('afterend',section);
+   else analysisDuel.prepend(section);
   tabs.addEventListener('click',event=>{
    const button=event.target.closest('button[data-model]');if(!button)return;
    active=button.dataset.model;updateTabs();loadModel();
@@ -13529,27 +13524,25 @@ html[data-kr-theme="green"] body .wrap [data-confirm-pass]{
   if(button.dataset.krBusy==='1')return;
   button.dataset.krBusy='1';
   const original=button.textContent;
-  button.textContent='05 AI予想の一致状況を開いています…';
+  button.textContent='07 AI分析の4モデル比較を開いています…';
   try{
-   // Keep the user's current display mode. "detail" auto-scrolls to
-   // krDetailBoatAnalysis, which is unrelated to the four-model comparison.
-   if(typeof window.switchMainTab==='function')window.switchMainTab('ai');
-   if(typeof window.krestivaSetRaceDetailView==='function')window.krestivaSetRaceDetailView('ai');
+   // Canonical comparison lives under 07 AI Analysis, not inside 05 AI Prediction.
+   if(typeof window.switchMainTab==='function')window.switchMainTab('analysis');
+   const group=document.getElementById('analysisDuelGroup');
+   if(group)group.open=true;
    let target=null;
    for(let i=0;i<80;i++){
-    // The AI panel can be rebuilt during tab/mode switching. Re-run the
-    // idempotent mount routine while waiting instead of only polling for a node.
     if(typeof window.krEnsureFourModelSection==='function'){
      try{window.krEnsureFourModelSection();}catch(error){console.warn('[KRESTIVA] four-model mount retry failed',error);}
     }
-    target=document.getElementById('krFourModelConsensus')||document.getElementById('krFourModelSection');
+    target=document.getElementById('krFourModelSection');
     if(target&&target.isConnected&&target.getClientRects().length)break;
     await sleep(100);
    }
-   if(!target||!target.isConnected)throw new Error('05 AI予想の一致表示が見つかりません');
+   if(!target||!target.isConnected)throw new Error('07 AI分析の4モデル比較パネルを生成できません');
    scrollToNode(target);
    await sleep(350);scrollToNode(target);
-   button.textContent='05 AI予想の一致状況を表示しました';
+   button.textContent='07 AI分析の4モデル比較を表示しました';
    await sleep(800);
   }catch(error){
    button.textContent='表示できません：'+String(error?.message||error);
