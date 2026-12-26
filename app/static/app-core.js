@@ -7619,11 +7619,29 @@ async function loadAiAnalysis(){
   renderAiAnalysisCharts(data);
   loadScenarioEvaluation().catch(error=>{const panel=document.getElementById('aiDuelPerformance');if(panel)panel.textContent='シナリオ評価の更新に失敗しました：'+(error?.message||String(error));});
   const duelPanel=document.getElementById('aiDuelPerformance');
-  if(duelPanel){
+  const learningPanel=document.getElementById('aiLearningReport');
+  let duel=null;
+  let duelLoadError=null;
+  try{
+   const fromRaw=document.getElementById('fourModelDateFrom')?.value||'';
+   const toRaw=document.getElementById('fourModelDateTo')?.value||'';
+   const from=fromRaw.replaceAll('-',''),to=toRaw.replaceAll('-','');
+   const params=new URLSearchParams();
+   if(from)params.set('date_from',from);
+   if(to)params.set('date_to',to);
+   const query=params.toString();
+   const duelResponse=await fetch('/api/verification/four-model-duel'+(query?'?'+query:''),{cache:'no-store'});
+   const payload=await duelResponse.json();
+   if(!duelResponse.ok||payload.enabled===false||payload.error)throw new Error(payload.detail||payload.error||'4モデル比較を取得できません');
+   duel=payload;
+  }catch(error){
+   duelLoadError=error;
+   const message='4モデル比較を取得できません：'+(error?.message||String(error));
+   if(duelPanel)duelPanel.textContent=message;
+   if(learningPanel)learningPanel.textContent=message;
+  }
+  if(duelPanel&&duel){
    try{
-    const duelResponse=await fetch('/api/verification/four-model-duel',{cache:'no-store'});
-    const duel=await duelResponse.json();
-    if(!duelResponse.ok||duel.enabled===false)throw new Error(duel.error||'対決成績を取得できません');
     const rate=v=>v==null?'—':Number(v).toFixed(1)+'%';
     const four=duel.four_model_comparison||{}, models=four.models||{};
     const n=Number(four.evaluated_races||0);
@@ -7631,12 +7649,8 @@ async function loadAiAnalysis(){
     duelPanel.innerHTML='<p style="color:#14243a;font-size:16px"><strong>4モデル共通照合済み '+n+' レース</strong></p><div style="display:grid;grid-template-columns:minmax(0,1fr);gap:10px">'+model('新AI v2｜独立予想',models.new_ai_v2)+model('従来AI｜独立予想',models.legacy_ai)+model('RIDE SIDE｜独立予想',models.rideside)+model('KRESTIVA｜キャラクター独立予想',models.krestiva_character)+'</div><p style="color:#42546b;font-size:13px;line-height:1.6">4モデル共通データ不足・順位不正：'+Number(four.excluded_invalid_rows||0)+'レース。'+(four.note||'')+'</p>';
    }catch(duelError){duelPanel.textContent='対決成績を取得できません：'+(duelError?.message||String(duelError));}
   }
-  const learningPanel=document.getElementById('aiLearningReport');
-  if(learningPanel){
+  if(learningPanel&&duel){
    try{
-    const duelResponse=await fetch('/api/verification/four-model-duel',{cache:'no-store'});
-    const duel=await duelResponse.json();
-    if(!duelResponse.ok||duel.enabled===false)throw new Error(duel.error||'比較データを取得できません');
     const pct=v=>v==null?'—':Number(v).toFixed(1)+'%';
     const windows=duel.sample_windows||[];
     const rows=windows.map(w=>{
@@ -7697,6 +7711,25 @@ async function loadAiAnalysis(){
   if(button){button.disabled=false;button.textContent='成績を更新';}
  }
 }
+window.krestivaApplyFourModelDateRange=function(event){
+ if(event){event.preventDefault();event.stopPropagation();}
+ const from=document.getElementById('fourModelDateFrom')?.value||'';
+ const to=document.getElementById('fourModelDateTo')?.value||'';
+ const status=document.getElementById('fourModelDateStatus');
+ if(from&&to&&from>to){if(status)status.textContent='開始日は終了日以前の日付を指定してください。';return false;}
+ if(status)status.textContent=(from||to)?'指定期間で4モデルを再集計しています…':'全期間を再集計しています…';
+ loadAiAnalysis();
+ return false;
+};
+window.krestivaResetFourModelDateRange=function(event){
+ if(event){event.preventDefault();event.stopPropagation();}
+ const from=document.getElementById('fourModelDateFrom'),to=document.getElementById('fourModelDateTo');
+ if(from)from.value='';if(to)to.value='';
+ const status=document.getElementById('fourModelDateStatus');
+ if(status)status.textContent='期間未指定：保存済みの全期間を比較します。';
+ loadAiAnalysis();
+ return false;
+};
 // 07-02: explicit direct handler for iOS Safari.
 window.loadAiAnalysis=loadAiAnalysis;
 window.krestivaRefreshAnalysis=function(event){
