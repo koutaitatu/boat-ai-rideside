@@ -7172,7 +7172,7 @@ function renderDailyAuditDashboard(data,selectedDate){
     manualSave.disabled=true;manualSave.textContent='保存・照合中…';manualStatus.textContent='公式結果を保存しています…';
     try{
      const raceDate=String(item.race_date||'').replace(/-/g,'');
-     if(!/^\\d{8}$/.test(raceDate))throw new Error('対象日を特定できません。日付を確認してください。');
+     if(!/^\d{8}$/.test(raceDate))throw new Error('対象日を特定できません。日付を確認してください。');
      const response=await fetch('/api/result/safari-import',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({date:raceDate,venue:Number(item.venue_code),race_no:Number(item.race_no),combination:combo,payout,popularity})});
      const data=await response.json();
      if(!response.ok||!data.result_saved)throw new Error(data.detail||'結果を保存できませんでした。');
