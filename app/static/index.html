@@ -5877,6 +5877,7 @@ body.analysis-shot-focus section[data-panel=analysis] #aiDuelPerformance,body.an
     const firsts=Object.entries(x.firsts).sort((a,b)=>Number(a[0])-Number(b[0])).map(([lane,count])=>lane+'号艇 '+count+'回').join('・')||'1着艇データなし';
     return '<div class="klab-row"><div><strong>'+textSafe(x.verdict)+'</strong><div class="klab-muted">保存 '+x.total+'件｜結果照合 '+x.done+'件</div><div class="klab-muted">照合済みの1着艇：'+textSafe(firsts)+'</div></div><span class="klab-pill">'+(x.total?Math.round(x.done/x.total*100):0)+'% 照合</span></div>';
    }).join(''):'<div class="klab-empty">見送り判断の保存記録がありません。判断を保存すると、公式結果の照合後にここへ表示します。</div>';
+   const reasonCount=reviewed.filter(r=>Array.isArray(r.reasons)&&r.reasons.some(x=>!String(x).includes('過去に保存された判断区分を復元'))).length;
    const modelAudit=order.map(key=>{
     const available=reviewed.filter(r=>Array.isArray(r.evidence?.model_tickets?.[key]));
     const hits=available.filter(r=>{
@@ -5910,11 +5911,7 @@ body.analysis-shot-focus section[data-panel=analysis] #aiDuelPerformance,body.an
    if(status)status.textContent='更新 '+now+'｜読み取り専用｜予想・買い目・資金配分への変更なし';
   }catch(error){
    if(status)status.textContent='取得できませんでした：'+(error?.name==='AbortError'?'通信がタイムアウトしました。':(error?.message||String(error)))+'。データは変更していません。';
-   $('klabLeagueRows').innerHTML='<div class="klab-empty">研究データを取得できませんでした。</div>';
-   $('klabGrowthRows').innerHTML='<div class="klab-empty">研究データを取得できませんでした。</div>';
-   $('klabRadarRows').innerHTML='<div class="klab-empty">研究データを取得できませんでした。</div>';
-   $('klabChaosRows').innerHTML='<div class="klab-empty">研究データを取得できませんでした。</div>';
-   $('klabPassReviewRows').innerHTML='<div class="klab-empty">研究データを取得できませんでした。</div>';
+   // Keep module-specific results visible; do not erase successful panels on a later render error.
   }finally{if(button){button.disabled=false;button.textContent='研究データを更新';}}
  };
 })();
