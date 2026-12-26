@@ -92,30 +92,35 @@ async def _load_payload(date):
 
 
 def test_scheduled_result_refresh_bypasses_thirty_minute_cache():
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+
+    target = datetime.now(ZoneInfo("Asia/Tokyo")).strftime("%Y%m%d")
     provider = object.__new__(BoatRaceOpenAPIProvider)
     provider._db_available = True
     provider._results_payload_cache = {
-        "20261211": {"payload": {"programs": {"stadiums": {}}}, "loaded_at": 1}
+        target: {"payload": {"programs": {"stadiums": {}}}, "loaded_at": 1}
     }
-    provider._db_connect = lambda: _DB()
-    provider._extract_actual_order = lambda data: [1, 2, 3]
-    provider._save_race_result = lambda *args: True
+    provider._finished_results_import_status = {}
 
     async def load_fresh(date):
-        assert date == "20261211"
+        assert date == target
         assert date not in provider._results_payload_cache
-        return {"programs": {"stadiums": {
+        payload = {"programs": {"stadiums": {
             "14": {"races": {"1": {"result": {"racers": {"1": {}, "2": {}, "3": {}}}}}}
         }}}
+        provider.loaded_payload = payload
+        return payload
 
     provider._load_results_payload = load_fresh
-    result = asyncio.run(provider.refresh_prediction_results_from_archive(
-        limit=288, race_date="20261211"
-    ))
+    provider._process_finished_results_payload = lambda date, payload: {
+        "date": date, "payload_received": payload is provider.loaded_payload
+    }
+    result = asyncio.run(provider.import_finished_results(target))
 
-    assert result["fetched"] == 1
-    assert result["checked_dates"] == 1
-    assert provider._results_payload_cache["20261211"]["payload"]["programs"]["stadiums"]["14"]
+    assert result == {"date": target, "payload_received": True}
+    assert target in provider._results_payload_cache
+    assert provider._results_payload_cache[target]["payload"] is provider.loaded_payload
 
 
 
