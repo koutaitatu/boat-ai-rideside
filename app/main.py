@@ -12626,5 +12626,32 @@ async def line_messaging_webhook(request: Request):
         if event_type in ("follow", "message") and valid_user_id:
             print(f"LINE_RECIPIENT_EVENT type={event_type} captured=true")
             accepted += 1
+        if (
+            event_type == "message"
+            and valid_user_id
+            and isinstance(event.get("message"), dict)
+            and event["message"].get("type") == "text"
+            and event.get("replyToken")
+        ):
+            access_token = os.getenv("LINE_CHANNEL_ACCESS_TOKEN", "").strip()
+            if access_token:
+                try:
+                    async with httpx.AsyncClient(timeout=8.0) as client:
+                        reply_response = await client.post(
+                            "https://api.line.me/v2/bot/message/reply",
+                            headers={"Authorization": f"Bearer {access_token}"},
+                            json={
+                                "replyToken": event["replyToken"],
+                                "messages": [{
+                                    "type": "text",
+                                    "text": f"KRESTIVA AI 通知先ID:\\n{user_id}\\n\\nこの文字列をGitHub Secret LINE_TO_USER_ID に登録してください。"
+                                }]
+                            },
+                        )
+                    print(f"LINE_ID_REPLY status={reply_response.status_code}")
+                except Exception as exc:
+                    print(f"LINE_ID_REPLY failed error_type={type(exc).__name__}")
+            else:
+                print("LINE_ID_REPLY skipped missing_access_token=true")
     print(f"LINE_WEBHOOK_SUMMARY event_count={len(events)} recipient_event_count={accepted}")
     return {"ok": True, "recipient_events": accepted}
