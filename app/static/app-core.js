@@ -1122,11 +1122,11 @@ async function loadHomeDashboard(force=false){
   const list=read();if(!list.length)return;
   try{
    const response=await fetch('/api/line/favorite-racer-check',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({favorites:list.map(x=>({number:String(x.number),name:String(x.name||'')}))})});
-   if(!response.ok)throw new Error('HTTP '+response.status);
    const data=await response.json().catch(()=>({}));
+   if(!response.ok)throw new Error((data&&data.detail)?String(data.detail):'HTTP '+response.status);
    const status=$('favLineNotifyStatus');
-   if(status&&data.sent_count!==undefined)status.textContent='LINE通知ON｜確認済み・送信 '+Number(data.sent_count||0)+'件';
-  }catch(error){console.warn('favorite LINE notification check failed',error);const status=$('favLineNotifyStatus');if(status)status.textContent='LINE確認エラー｜次回再試行';}
+   if(status)status.textContent='LINE通知ON｜確認 '+Number(data.matched||0)+'件・送信 '+Number(data.sent||0)+'件';
+  }catch(error){console.warn('favorite LINE notification check failed',error);const status=$('favLineNotifyStatus');if(status)status.textContent='LINE確認エラー｜'+String(error&&error.message||'通信エラー').slice(0,70)+'｜次回再試行';}
  }
  function startFavoriteLineNotifications(){
   if(favoriteLineNotifyTimer)clearInterval(favoriteLineNotifyTimer);
