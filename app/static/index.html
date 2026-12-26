@@ -5763,6 +5763,7 @@ body.analysis-shot-focus section[data-panel=analysis] #aiDuelPerformance,body.an
   <p>保存済みの見送り判断を公式結果と照合し、判断区分ごとの件数と1着艇の傾向を確認します。結果未確定は集計から除外します。</p>
   <div id="klabPassReviewStatus" class="klab-muted">保存済みの見送り記録を確認します。</div>
   <div id="klabPassReviewRows" class="klab-empty">研究データを更新してください。</div>
+  <div id="klabPassModelAudit" class="klab-empty">保存済み4モデル買い目の結果照合を準備しています。</div>
   <button type="button" class="klab-shot" onclick="setKrestivaLabShot('klabPassReviewSection')">📸 見送り検証をスクショ</button>
  </section>
  <p class="klab-muted" style="margin:10px 2px">研究所の集計は読み取り専用です。少数データ・未照合データは順位や評価に混ぜません。実購入成績とは区別します。</p>
@@ -5861,6 +5862,24 @@ body.analysis-shot-focus section[data-panel=analysis] #aiDuelPerformance,body.an
     const firsts=Object.entries(x.firsts).sort((a,b)=>Number(a[0])-Number(b[0])).map(([lane,count])=>lane+'号艇 '+count+'回').join('・')||'1着艇データなし';
     return '<div class="klab-row"><div><strong>'+textSafe(x.verdict)+'</strong><div class="klab-muted">保存 '+x.total+'件｜結果照合 '+x.done+'件</div><div class="klab-muted">照合済みの1着艇：'+textSafe(firsts)+'</div></div><span class="klab-pill">'+(x.total?Math.round(x.done/x.total*100):0)+'% 照合</span></div>';
    }).join(''):'<div class="klab-empty">見送り判断の保存記録がありません。判断を保存すると、公式結果の照合後にここへ表示します。</div>';
+   const modelAudit=order.map(key=>{
+    const available=reviewed.filter(r=>Array.isArray(r.evidence?.model_tickets?.[key]));
+    const hits=available.filter(r=>{
+     const actual=r.finish_order.slice(0,3).map(Number).join('-');
+     return (r.evidence.model_tickets[key]||[]).some(ticket=>String(ticket).replace(/[－−]/g,'-').replace(/\s/g,'')===actual);
+    });
+    return {key,available:available.length,hits:hits.length};
+   });
+   const unionAvailable=reviewed.filter(r=>Array.isArray(r.evidence?.ticket_union));
+   const unionHits=unionAvailable.filter(r=>{
+    const actual=r.finish_order.slice(0,3).map(Number).join('-');
+    return r.evidence.ticket_union.some(ticket=>String(ticket).replace(/[－−]/g,'-').replace(/\s/g,'')===actual);
+   });
+   const reasonCount=reviewed.filter(r=>Array.isArray(r.reasons)&&r.reasons.some(x=>!String(x).includes('過去に保存された判断区分を復元'))).length;
+   $('klabPassModelAudit').innerHTML='<strong>保存済み買い目と実際の3連単を照合</strong><div class="klab-muted">各モデルの保存買い目が残っているレースだけを母数にします。再予想・買い目生成は行いません。</div>'+
+    modelAudit.map(x=>'<div class="klab-row"><div><strong>'+textSafe(names[x.key])+'</strong><div class="klab-muted">買い目保存 '+x.available+'件</div></div><span class="klab-pill">'+x.hits+'件一致</span></div>').join('')+
+    '<div class="klab-row"><div><strong>4モデル買い目の合算</strong><div class="klab-muted">合算買い目保存 '+unionAvailable.length+'件</div></div><span class="klab-pill">'+unionHits.length+'件一致</span></div>'+
+    '<div class="klab-muted">元の判断理由が保存されているレース：'+reasonCount+'件／'+reviewed.length+'件。復元時の説明文は判断理由として数えていません。</div>';
    const now=new Intl.DateTimeFormat('ja-JP',{timeZone:'Asia/Tokyo',hour:'2-digit',minute:'2-digit',hour12:false}).format(new Date());
    if(status)status.textContent='更新 '+now+'｜読み取り専用｜予想・買い目・資金配分への変更なし';
   }catch(error){
