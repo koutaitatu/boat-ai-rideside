@@ -100,6 +100,8 @@ jobs:
               ;;
           esac
 
+          # Convert escaped newline sequences into real line breaks before sending.
+          message=$(printf '%b' "$message")
           payload=$(jq -n --arg to "$LINE_TO_USER_ID" --arg text "$message" '{to:$to,messages:[{type:"text",text:$text}]}')
           curl --fail --silent --show-error -X POST "https://api.line.me/v2/bot/message/push" \
             -H "Authorization: Bearer $LINE_CHANNEL_ACCESS_TOKEN" \
