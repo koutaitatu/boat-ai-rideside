@@ -12582,3 +12582,32 @@ document.getElementById('run').addEventListener('click',async()=>{
  }catch(e){status.textContent='エラー：'+e.message;}
 });
 </script></html>"""
+
+
+# LINE Messaging API webhook for staging notification enrollment.
+@app.post("/api/line/webhook")
+async def line_messaging_webhook(request: Request):
+    """Verify LINE's signature and record a follow event for staging notification setup."""
+    channel_secret = os.getenv("LINE_CHANNEL_SECRET", "").strip()
+    if not channel_secret:
+        raise HTTPException(status_code=503, detail="LINE webhook is not configured")
+    body = await request.body()
+    signature = request.headers.get("x-line-signature", "")
+    expected = __import__("base64").b64encode(
+        hmac.new(channel_secret.encode("utf-8"), body, hashlib.sha256).digest()
+    ).decode("ascii")
+    if not signature or not hmac.compare_digest(signature, expected):
+        raise HTTPException(status_code=401, detail="Invalid LINE signature")
+    try:
+        payload = json.loads(body.decode("utf-8") or "{}")
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        raise HTTPException(status_code=400, detail="Invalid JSON")
+    recorded = 0
+    for event in payload.get("events", []):
+        if event.get("type") == "follow":
+            source = event.get("source") or {}
+            user_id = source.get("userId")
+            if user_id and re.fullmatch(r"U[0-9a-fA-F]{32}", str(user_id)):
+                logger.info("LINE_FOLLOW_RECEIVED user_id=%s", user_id)
+                recorded += 1
+    return {"ok": True, "follow_events": recorded}
