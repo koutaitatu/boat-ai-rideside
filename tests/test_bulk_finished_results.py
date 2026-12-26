@@ -110,6 +110,7 @@ def test_scheduled_result_refresh_bypasses_thirty_minute_cache():
             "14": {"races": {"1": {"result": {"racers": {"1": {}, "2": {}, "3": {}}}}}}
         }}}
         provider.loaded_payload = payload
+        provider._results_payload_cache[date] = {"payload": payload, "loaded_at": 9999999999}
         return payload
 
     provider._load_results_payload = load_fresh
