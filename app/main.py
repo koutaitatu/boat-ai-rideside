@@ -8608,8 +8608,8 @@ def ai_duel_performance():
 
 @app.get("/api/verification/four-model-duel")
 def four_model_duel_performance(
-    date_from: str | None = Query(default=None, pattern=r"^\\d{8}$"),
-    date_to: str | None = Query(default=None, pattern=r"^\\d{8}$"),
+    date_from: str | None = Query(default=None, pattern=r"^\d{8}$"),
+    date_to: str | None = Query(default=None, pattern=r"^\d{8}$"),
 ):
     """Read-only four-model comparison, optionally bounded to a historical date range."""
     if date_from:
