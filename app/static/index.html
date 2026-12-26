@@ -5864,6 +5864,7 @@ body.analysis-shot-focus section[data-panel=analysis] #aiDuelPerformance,body.an
    }).sort((a,b)=>b.heads.length-a.heads.length||Number(a.venue)-Number(b.venue)||Number(a.race_no)-Number(b.race_no));
    $('klabChaosStatus').textContent='対象日 '+tokyoDate()+'｜4展開保存済み・未確定レース '+scenarioRaces.filter(r=>!r.result_saved&&Array.isArray(r.scenarios)&&r.scenarios.length>=4).length+'件｜3艇以上に分岐した候補 '+chaosCandidates.length+'件';
    $('klabChaosRows').innerHTML=chaosCandidates.length?chaosCandidates.slice(0,6).map(r=>'<div class="klab-row"><div><strong>'+textSafe(r.venue)+'場 '+Number(r.race_no)+'R</strong><div class="klab-muted">'+r.scenarioLabels.map(textSafe).join(' / ')+'</div></div><span class="klab-pill">'+r.heads.length+'/4 分岐</span></div>').join(''):'<div class="klab-empty">本日は条件に合う保存済み展開データがありません。4展開が保存され、頭候補が3艇以上に分かれると表示します。</div>';
+   if(passResult.status==='fulfilled'){
    const passRecords=Array.isArray(passHistory?.records)?passHistory.records:[];
    const reviewed=passRecords.filter(r=>r.result_confirmed&&Array.isArray(r.finish_order)&&r.finish_order.length>=3);
    const verdictOrder=['見送り','見送り候補','条件付き検討','判定保留'];
@@ -5904,6 +5905,7 @@ body.analysis-shot-focus section[data-panel=analysis] #aiDuelPerformance,body.an
     '<div class="klab-muted">元の判断理由が保存されているレース：'+reasonCount+'件／'+reviewed.length+'件。復元時の説明文は判断理由として数えていません。</div>'+
     '<div class="klab-row"><div><strong>見送り後の買い目照合</strong><div class="klab-muted">保存済み買い目に実際の3連単が含まれたレース</div></div><span class="klab-pill">'+passRaceOutcomes.hit+'件</span></div>'+
     '<div class="klab-muted">保存買い目あり・不一致 '+passRaceOutcomes.miss+'件｜買い目データ不足 '+passRaceOutcomes.unavailable+'件。これは買い目の一致確認であり、見送り判断の正誤・回収率・利益を示すものではありません。</div>';
+   }
    const now=new Intl.DateTimeFormat('ja-JP',{timeZone:'Asia/Tokyo',hour:'2-digit',minute:'2-digit',hour12:false}).format(new Date());
    if(status)status.textContent='更新 '+now+'｜読み取り専用｜予想・買い目・資金配分への変更なし';
   }catch(error){
