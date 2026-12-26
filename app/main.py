@@ -2916,6 +2916,8 @@ def get_safari_connection_status(venue: int, race_no: int, race_date: str):
 async def health():
     return {
         "status": "ok",
+        "render_commit": os.getenv("RENDER_GIT_COMMIT", ""),
+        "render_service_id": os.getenv("RENDER_SERVICE_ID", ""),
         "live_data": "unofficial_feed",
         "odds": "automatic_and_manual",
         "runtime": _runtime_diagnostics_snapshot(),
