@@ -7148,7 +7148,42 @@ function renderDailyAuditDashboard(data,selectedDate){
    top.append(title,state);
    const detail=document.createElement('div');detail.textContent='頭候補 '+(Array.isArray(item.predicted_heads)?item.predicted_heads.join(','):'—')+'号艇';detail.style.cssText='font-size:11px;line-height:1.35;color:#64748b';
    const source=document.createElement('div');source.textContent=item.actual_order&&item.actual_order.length?'実着 '+item.actual_order.join('-')+' ／ 照合待ち':'実着順 未取得'+(item.result_source?' · '+item.result_source:'');source.style.cssText='font-size:10px;line-height:1.35;color:#64748b;overflow-wrap:anywhere';
-   card.append(top,detail,source);pendingList.append(card);
+   card.append(top,detail,source);
+   const manualBox=document.createElement('details');
+   manualBox.style.cssText='margin-top:5px;padding:7px;border:1px solid #e6c98f;border-radius:8px;background:#fffaf0';
+   const manualSummary=document.createElement('summary');
+   manualSummary.textContent='公式結果を手動登録';
+   manualSummary.style.cssText='cursor:pointer;font-size:11px;font-weight:850;color:#8a4b08';
+   const manualNote=document.createElement('p');
+   manualNote.textContent='BOATRACE/BOATERSで確定結果を確認して入力してください。頭候補は実着順ではありません。';
+   manualNote.style.cssText='font-size:10px;line-height:1.4;color:#785b36;margin:6px 0';
+   const manualCombo=document.createElement('input');manualCombo.type='text';manualCombo.inputMode='numeric';manualCombo.autocomplete='off';manualCombo.placeholder='3連単の確定着順 例 1-2-3';manualCombo.maxLength=5;
+   const manualPayout=document.createElement('input');manualPayout.type='number';manualPayout.inputMode='numeric';manualPayout.min='1';manualPayout.step='1';manualPayout.placeholder='払戻金（100円あたり・円）';
+   const manualPopularity=document.createElement('input');manualPopularity.type='number';manualPopularity.inputMode='numeric';manualPopularity.min='1';manualPopularity.max='120';manualPopularity.step='1';manualPopularity.placeholder='人気順位（1〜120）';
+   [manualCombo,manualPayout,manualPopularity].forEach(input=>{input.style.cssText='box-sizing:border-box;width:100%;min-height:38px;margin:4px 0;padding:8px;border:1px solid #cbd5e1;border-radius:7px;background:#fff;color:#172033;font-size:13px'});
+   const manualSave=document.createElement('button');manualSave.type='button';manualSave.textContent='確認して結果を保存・照合';manualSave.style.cssText='width:100%;min-height:40px;margin-top:5px;padding:8px;border:0;border-radius:8px;background:#8a4b08;color:#fff;font-size:12px;font-weight:850';
+   const manualStatus=document.createElement('div');manualStatus.setAttribute('role','status');manualStatus.style.cssText='font-size:11px;line-height:1.4;color:#475569;margin-top:5px';
+   manualSave.addEventListener('click',async()=>{
+    const combo=manualCombo.value.trim().replace(/[－−ー]/g,'-').replace(/\s+/g,'');
+    const payout=Number(manualPayout.value),popularity=Number(manualPopularity.value);
+    if(!/^([1-6])-([1-6])-([1-6])$/.test(combo)||new Set(combo.split('-')).size!==3){manualStatus.textContent='3連単の確定着順を「1-2-3」の形式で入力してください。';return;}
+    if(!Number.isInteger(payout)||payout<=0||!Number.isInteger(popularity)||popularity<1||popularity>120){manualStatus.textContent='払戻金と人気順位を正しく入力してください。';return;}
+    if(!confirm((venueMap[Number(item.venue_code)]||('場'+item.venue_code))+' '+item.race_no+'R の確定結果 '+combo+'／'+payout.toLocaleString('ja-JP')+'円／'+popularity+'番人気 を保存します。公式結果を確認済みですか？'))return;
+    manualSave.disabled=true;manualSave.textContent='保存・照合中…';manualStatus.textContent='公式結果を保存しています…';
+    try{
+     const raceDate=String(item.race_date||'').replace(/-/g,'');
+     if(!/^\\d{8}$/.test(raceDate))throw new Error('対象日を特定できません。日付を確認してください。');
+     const response=await fetch('/api/result/safari-import',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({date:raceDate,venue:Number(item.venue_code),race_no:Number(item.race_no),combination:combo,payout,popularity})});
+     const data=await response.json();
+     if(!response.ok||!data.result_saved)throw new Error(data.detail||'結果を保存できませんでした。');
+     manualStatus.textContent='結果を保存しました。照合状況を再読込します…';
+     manualSave.textContent='保存済み';
+     if(typeof window.loadPredictionAudit==='function')await window.loadPredictionAudit();
+     else manualStatus.textContent='結果は保存済みです。画面を更新して照合状況を確認してください。';
+    }catch(error){manualStatus.textContent='登録エラー：'+(error.message||String(error));manualSave.disabled=false;manualSave.textContent='確認して結果を保存・照合';}
+   });
+   manualBox.append(manualSummary,manualNote,manualCombo,manualPayout,manualPopularity,manualSave,manualStatus);
+   card.append(manualBox);pendingList.append(card);
   });
   pendingPager.replaceChildren();
   const totalPages=Math.max(1,Math.ceil(pendingItems.length/pendingPageSize));
