@@ -5800,12 +5800,26 @@ body.analysis-shot-focus section[data-panel=analysis] #aiDuelPerformance,body.an
   if(status)status.textContent='保存済みデータを読み込んでいます。予想の生成・保存は行いません。';
   ['klabLeagueRows','klabGrowthRows','klabRadarRows','klabChaosRows','klabPassReviewRows'].forEach(id=>{if($(id))$(id).innerHTML='<div class="klab-empty">読み込み中…</div>';});
   try{
-   const [drift,raceList,scenarioHistory,passHistory]=await Promise.all([
+   const settled=await Promise.allSettled([
     getJson('/api/history/performance-degradation'),
     getJson('/api/verification/model-comparison/races?date='+tokyoDate()+'&limit=5000'),
     getJson('/api/scenario-evaluation/history?date='+tokyoDate()+'&limit=500'),
     getJson('/api/verification/pass-decisions?limit=1000')
    ]);
+   const fallback={available:false,records:[],races:[],count:0};
+   const [driftResult,raceResult,scenarioResult,passResult]=settled;
+   if(driftResult.status!=='fulfilled')throw new Error('成績データ：'+(driftResult.reason?.message||'取得失敗'));
+   const drift=driftResult.value;
+   const raceList=raceResult.status==='fulfilled'?raceResult.value:fallback;
+   const scenarioHistory=scenarioResult.status==='fulfilled'?scenarioResult.value:fallback;
+   const passHistory=passResult.status==='fulfilled'?passResult.value:fallback;
+   if(raceResult.status!=='fulfilled')$('klabRadarRows').innerHTML='<div class="klab-empty">4モデル比較データを取得できませんでした。</div>';
+   if(scenarioResult.status!=='fulfilled')$('klabChaosRows').innerHTML='<div class="klab-empty">波乱レーダーのデータを取得できませんでした。</div>';
+   if(passResult.status!=='fulfilled'){
+    $('klabPassReviewStatus').textContent='見送り記録の取得に失敗しました。ほかの研究データとは分けて再試行できます。';
+    $('klabPassReviewRows').innerHTML='<div class="klab-empty">見送り記録を取得できませんでした。時間をおいて「研究データを更新」を押してください。</div>';
+    $('klabPassModelAudit').innerHTML='<div class="klab-empty">見送り記録の取得後に照合します。</div>';
+   }
    if(!drift.available)throw new Error('成績DBを利用できません。');
    const models=Array.isArray(drift.models)?drift.models:[];
    const eligible=models.filter(m=>Number(m?.recent?.evaluated_races||0)>=Number(drift.min_sample_size_per_period||20)&&m.recent?.head_candidate_hit_rate!=null);
