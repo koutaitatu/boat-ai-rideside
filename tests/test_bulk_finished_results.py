@@ -37,6 +37,8 @@ class _DB:
             return _Result([
                 ("20261211", "14", 1, None),
             ])
+        if "SELECT venue_code, race_no, scenario_key, tickets_json FROM race_scenario_predictions" in sql:
+            return _Result([])
         if "FROM fund_records" in sql:
             # No real-purchase record exists in this test fixture.
             return _Result([])
@@ -178,3 +180,35 @@ def test_official_payout_page_parser_maps_venue_and_race_to_trifecta():
     }
     assert ("蒲郡", 12) not in results
     assert ("下関", 11) not in results
+
+
+
+def test_import_finished_results_does_not_save_nonempty_result_without_top_three():
+    provider = object.__new__(BoatRaceOpenAPIProvider)
+    provider._db_available = True
+    provider._load_results_payload = _load_incomplete_payload
+    provider._extract_actual_order = lambda data: None
+    provider._extract_trifecta_payout = lambda data: None
+    provider._finished_results_import_status = {}
+    provider.refresh_boaters_fund_settlements = _empty_boaters_settlements
+    db = _DB()
+    provider._db_connect = lambda: db
+
+    result = asyncio.run(provider.import_finished_results("20261208"))
+
+    assert result["saved_races"] == 0
+    assert result["evaluated_predictions"] == 0
+    assert result["skipped_or_unavailable"] == 1
+    assert db.saved == []
+
+
+async def _load_incomplete_payload(date):
+    return {
+        "programs": {
+            "stadiums": {
+                "14": {"races": {
+                    "1": {"result": {"racers": {"1": {}, "2": {}, "3": {}}, "payouts": {}}},
+                }}
+            }
+        }
+    }
