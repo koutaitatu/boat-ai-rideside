@@ -12622,12 +12622,9 @@ async def line_messaging_webhook(request: Request):
         user_id = source.get("userId")
         has_user_id = bool(user_id)
         valid_user_id = bool(user_id and re.fullmatch(r"U[0-9a-fA-F]{32}", str(user_id)))
-        logger.info(
-            "LINE_WEBHOOK_EVENT type=%s user_id_present=%s user_id_format_valid=%s",
-            event_type, has_user_id, valid_user_id
-        )
+        print(f"LINE_WEBHOOK_EVENT type={event_type} user_id_present={has_user_id} user_id_format_valid={valid_user_id}")
         if event_type in ("follow", "message") and valid_user_id:
-            logger.info("LINE_RECIPIENT_EVENT type=%s captured=true", event_type)
+            print(f"LINE_RECIPIENT_EVENT type={event_type} captured=true")
             accepted += 1
-    logger.info("LINE_WEBHOOK_SUMMARY event_count=%s recipient_event_count=%s", len(events), accepted)
+    print(f"LINE_WEBHOOK_SUMMARY event_count={len(events)} recipient_event_count={accepted}")
     return {"ok": True, "recipient_events": accepted}
