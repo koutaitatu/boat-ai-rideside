@@ -2714,8 +2714,66 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             return {**result, "enabled": False, "error": f"{type(exc).__name__}: {str(exc)[:180]}"}
 
     def get_simulation_5000_performance(self):
-        """Compatibility alias for the existing AI duel simulation summary."""
-        return self.get_ai_duel_performance()
+        """Simulate the saved 28-ticket purchase plan at a fixed 5,000 yen per race."""
+        result = {
+            "enabled": bool(self._db_available), "simulated_races": 0,
+            "hits": 0, "misses": 0, "stake": 0, "payout": 0,
+            "net": 0, "roi": None, "hit_rate": None,
+            "evaluated_without_simulation": 0,
+            "note": "保存済みAI買い目28点を1レース5,000円（先頭22点を各200円、残り6点を各100円）で仮想集計。実購入成績ではありません。",
+        }
+        if not self._db_available:
+            return result
+        try:
+            with self._db_connect() as db:
+                rows = db.execute("""
+                    SELECT p.predicted_tickets_json, e.actual_order_json, r.result_json
+                    FROM race_predictions p
+                    JOIN race_evaluations e
+                      ON e.race_date=p.race_date AND e.venue_code=p.venue_code
+                     AND e.race_no=p.race_no
+                    LEFT JOIN race_results r
+                      ON r.race_date=p.race_date AND r.venue_code=p.venue_code
+                     AND r.race_no=p.race_no
+                    ORDER BY p.race_date, p.venue_code, p.race_no
+                """).fetchall()
+            for raw_tickets, raw_actual, raw_result in rows:
+                try:
+                    tickets_data = json.loads(raw_tickets or "[]") if isinstance(raw_tickets, (str, bytes, bytearray)) else (raw_tickets or [])
+                    actual = json.loads(raw_actual or "[]") if isinstance(raw_actual, (str, bytes, bytearray)) else (raw_actual or [])
+                    result_data = json.loads(raw_result or "{}") if isinstance(raw_result, (str, bytes, bytearray)) else (raw_result or {})
+                    payout_info = self._extract_trifecta_payout(result_data)
+                    clean = []
+                    for item in tickets_data if isinstance(tickets_data, list) else []:
+                        ticket = str(item.get("ticket") if isinstance(item, dict) else item).replace("－", "-").replace("−", "-").strip()
+                        parts = ticket.split("-")
+                        if re.fullmatch(r"[1-6]-[1-6]-[1-6]", ticket) and len(set(parts)) == 3 and ticket not in clean:
+                            clean.append(ticket)
+                    actual = [int(x) for x in actual]
+                    if len(clean) != 28 or len(actual) < 3 or len(set(actual[:3])) != 3 or not payout_info:
+                        result["evaluated_without_simulation"] += 1
+                        continue
+                    winning = "-".join(str(x) for x in actual[:3])
+                    if payout_info["combination"] != winning:
+                        result["evaluated_without_simulation"] += 1
+                        continue
+                    stake_by_ticket = {ticket: (200 if index < 22 else 100) for index, ticket in enumerate(clean)}
+                    result["simulated_races"] += 1
+                    result["stake"] += 5000
+                    if winning in stake_by_ticket:
+                        result["hits"] += 1
+                        result["payout"] += int(payout_info["payout_per_100"]) * (stake_by_ticket[winning] // 100)
+                    else:
+                        result["misses"] += 1
+                except (TypeError, ValueError, KeyError, json.JSONDecodeError):
+                    result["evaluated_without_simulation"] += 1
+            result["net"] = result["payout"] - result["stake"]
+            result["roi"] = round(result["payout"] / result["stake"] * 100, 1) if result["stake"] else None
+            result["hit_rate"] = round(result["hits"] / result["simulated_races"] * 100, 1) if result["simulated_races"] else None
+            return result
+        except (sqlite3.Error, TypeError, ValueError) as exc:
+            logger.exception("SIMULATION_5000_PERFORMANCE_FAILED")
+            return {**result, "enabled": False, "error": f"{type(exc).__name__}: {str(exc)[:180]}"}
 
     def get_fund_performance(self):
         """Aggregate explicitly saved fund records; virtual memos are excluded."""
