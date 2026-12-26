@@ -5926,13 +5926,13 @@ body.analysis-shot-focus section[data-panel=analysis] #aiDuelPerformance,body.an
     const feature=ev.feature_evidence&&typeof ev.feature_evidence==='object'?Object.values(ev.feature_evidence).filter(v=>v&&typeof v==='object'):[];
     const featureFields=feature.flatMap(v=>Object.values(v.features&&typeof v.features==='object'?v.features:{}));
     const countPresent=key=>feature.filter(v=>v.features&&v.features[key]!=null&&v.features[key]!=='').length;
-    const featureLabel=feature.length?('艇データ '+feature.length+'/6｜展示 '+countPresent('exhibition_time')+'/6｜ST '+countPresent('start_timing')+'/6｜特徴値 '+featureFields.filter(v=>v!=null&&v!=='').length+'項目'):'出走表・展示/STの保存根拠なし';
+    const analysis=ev.saved_reason_analysis&&typeof ev.saved_reason_analysis==='object'?ev.saved_reason_analysis:{};
+    const featureLabel=feature.length?('艇データ '+feature.length+'/6｜展示記録 '+countPresent('exhibition_time')+'/6｜ST記録 '+countPresent('start_timing')+'/6｜有効ST '+Number(analysis.valid_st_boats||0)+'/6｜特徴値 '+featureFields.filter(v=>v!=null&&v!=='').length+'項目'):'出走表・展示/STの保存根拠なし';
     const oddsLabel=ev.combined_odds!=null&&Number.isFinite(Number(ev.combined_odds))?Number(ev.combined_odds).toFixed(2)+'倍':'保存なし';
     const actual=Array.isArray(r.finish_order)&&r.finish_order.length>=3?r.finish_order.slice(0,3).join('-'):'結果未確定';
     const raceDate=String(r.race_date||'');
     const dateLabel=/^\d{8}$/.test(raceDate)?raceDate.slice(0,4)+'/'+raceDate.slice(4,6)+'/'+raceDate.slice(6,8):raceDate;
     const hasReason=reasons.length>0;
-    const analysis=ev.saved_reason_analysis&&typeof ev.saved_reason_analysis==='object'?ev.saved_reason_analysis:{};
     const clueHtml=Array.isArray(analysis.clues)&&analysis.clues.length?analysis.clues.map(x=>'<div class="klab-muted">・'+textSafe(x)+'</div>').join(''):'<div class="klab-muted">保存値だけでは理由を特定できません。</div>';
     return '<details class="klab-pass-record"><summary><span class="klab-pass-record-title">'+textSafe(dateLabel)+'｜'+textSafe(r.venue_code)+'場 '+Number(r.race_no)+'R'+
      '<span class="klab-pass-record-sub">'+textSafe(r.verdict||'判断区分不明')+'｜実結果 '+textSafe(actual)+'</span></span>'+
