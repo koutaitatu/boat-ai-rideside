@@ -8884,6 +8884,8 @@ async function selectAiNightlyModel(model,preloadedData=null){
    if(metrics)metrics.textContent='4者比較は、4モデルすべての独立予想と6艇の確定着順が揃った同一レースだけを分母にします。各モデル単独の保存・照合件数とは別集計です。';
    if(cards.length===4){cards[0].textContent=String(data.same_race_count||0);cards[1].textContent='—';cards[2].textContent='—';cards[3].textContent='—';}
    window.loadSameRacePeriod=async function(period){
+    const periodRequestId=(window.sameRacePeriodRequestId||0)+1;
+    window.sameRacePeriodRequestId=periodRequestId;
     window.currentSameRacePeriod=period;
     const dateValue=document.getElementById('aiAuditDate')?.value||'',end=/^\d{4}-\d{2}-\d{2}$/.test(dateValue)?dateValue:new Date().toLocaleDateString('sv-SE');
     let url='/api/verification/model-comparison?limit=2500',label='累計';
@@ -8895,7 +8897,7 @@ async function selectAiNightlyModel(model,preloadedData=null){
     }
     const box=document.getElementById('aiNightlyModelMetrics');if(box)box.textContent=label+'の同一レース比較を集計中…';
     try{
-     const res=await fetch(url,{cache:'no-store'});if(!res.ok)throw new Error('API '+res.status);const result=await res.json();if(!result.available)throw new Error(result.error||'データベース未接続');
+     const res=await fetch(url,{cache:'no-store'});if(!res.ok)throw new Error('API '+res.status);const result=await res.json();if(periodRequestId!==window.sameRacePeriodRequestId)return;if(!result.available)throw new Error(result.error||'データベース未接続');
      const same=result.same_race_comparison||{},count=Number(same.sample_count||0),models=same.models||{},rows=[['新AI v2','new_ai_v2'],['従来AI','legacy_ai'],['RIDE SIDE','rideside'],['KRESTIVA AI','krestiva_character']],fmt=(rate,hits)=>rate==null?'—':Number(rate).toFixed(1)+'% ('+Number(hits||0)+'/'+count+')';
      const body=rows.map(([name,key])=>{const model=models[key]||{};return '<section class="same-race-model-card"><h3>'+name+'</h3><div class="same-race-metrics"><div><small>1着率</small><strong>'+fmt(model.head_hit_rate,model.head_hits)+'</strong></div><div><small>頭候補率</small><strong>'+fmt(model.head_candidate_hit_rate,model.candidate_hits)+'</strong></div><div><small>3連単率</small><strong>'+fmt(model.ticket_hit_rate,model.ticket_hits)+'</strong></div></div></section>';}).join('');
      const pickerValue=document.getElementById('aiAuditDate')?.value||new Date().toLocaleDateString('sv-SE');
