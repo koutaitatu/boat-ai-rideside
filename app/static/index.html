@@ -13509,6 +13509,7 @@ html[data-kr-theme="green"] body .wrap [data-confirm-pass]{
   button.textContent='05 AI予想の頭候補一致を開いています…';
   try{
    if(typeof window.switchMainTab==='function')window.switchMainTab('ai');
+   if(typeof window.krestivaSetRaceDetailView==='function')window.krestivaSetRaceDetailView('consensus');
    let target=null;
    for(let i=0;i<80;i++){
     if(typeof window.krEnsureFourModelSection==='function'){
