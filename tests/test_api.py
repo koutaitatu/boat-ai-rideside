@@ -90,7 +90,7 @@ def test_venue_progress_upstream_failure_is_non_blocking(monkeypatch):
     async def fail_progress(_race_date):
         raise RuntimeError("upstream unavailable")
 
-    monkeypatch.setattr(main_module.provider, "_load_official_race_progress", fail_progress)
+    monkeypatch.setattr(main_module.provider, "get_today_venues", fail_progress)
     response = client.get("/api/venue-progress/14")
     assert response.status_code == 200
     data = response.json()
