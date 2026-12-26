@@ -4604,7 +4604,7 @@ function renderRacerPhotoGrid(boats,meetingStats=null){
     else if(avg[0]>=previousAverage+1){trendLabel='下降';trendMark='↓';trendColor='#ff9b91';}
     else{trendLabel='横ばい';trendMark='→';trendColor='#9fc8f0';}
    }
-   const trendBadge='<small style="display:block;white-space:normal;word-break:keep-all;overflow-wrap:anywhere;width:auto;max-width:100%;margin-top:4px;color:'+trendColor+';font-size:10px;font-weight:700;line-height:1.35">'+trendMark+' '+trendLabel+(specialCount?'（特殊記録あり・判定保留）':'')+'</small>';
+   const trendBadge='<small style="display:block;white-space:normal;word-break:keep-all;overflow-wrap:anywhere;width:auto;max-width:100%;margin-top:4px;color:'+trendColor+';font-size:10px;font-weight:700;line-height:1.35">'+trendMark+' '+trendLabel+(specialCount?'（特殊記録あり）':'')+'</small>';
    return '<div style="display:grid;grid-template-columns:28px minmax(0,1fr);gap:7px;align-items:start;padding:9px;border:1px solid #35536f;border-radius:9px;background:#102b45;min-width:0">'+
     '<strong style="display:grid;place-items:center;width:28px;height:28px;border-radius:7px;background:'+laneColors[lane-1]+';color:'+laneText[lane-1]+'">'+lane+'</strong>'+
     '<div style="min-width:0;display:block"><strong style="display:block;min-height:20px;line-height:1.25;font-size:11px;color:#f3f8ff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+esc(String(b.racer||'選手名未取得').replace(/\s+/g,''))+'</strong>'+
