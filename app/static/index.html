@@ -11603,7 +11603,11 @@ body .wrap .racer-compare-name .racer-grade-badge{
  };
  function mount(){
   const title=document.querySelector('.ai-head-section-title');
-  if(!title)return false;
+  const aiRoot=document.querySelector('.card[data-panel="ai"]');
+  const raceBanner=document.getElementById('currentRaceBanner');
+  // Do not depend on the candidate title: tab/mode transitions can temporarily
+  // detach that subpanel while the AI page itself is already available.
+  if(!title&&!aiRoot&&!raceBanner)return false;
   if(document.getElementById('krFourModelSection')&&document.getElementById('krFourModelTabs')&&document.getElementById('krFourModelView')&&document.getElementById('krFourModelConsensus'))return true;
   // Rebuild orphaned pieces instead of treating detached tabs as a mounted comparison.
   ['krFourModelTabs','krFourModelView','krFourModelConsensus','krFourModelSection'].forEach(id=>document.getElementById(id)?.remove());
@@ -11621,12 +11625,12 @@ body .wrap .racer-compare-name .racer-grade-badge{
    // krAiCandidateSection node in the page; inserting beside the title placed
    // the comparison inside the candidate card and made the jump appear broken.
    const candidatePanel=document.getElementById('aiHeadSelectionPanel');
+   const liveBanner=document.getElementById('currentRaceBanner');
+   const liveRoot=liveBanner?.closest('.card[data-panel="ai"]')||aiRoot;
    if(candidatePanel&&candidatePanel.isConnected)candidatePanel.insertAdjacentElement('afterend',section);
-   else {
-    const aiRoot=document.querySelector('.card[data-panel="ai"]');
-    if(aiRoot)aiRoot.appendChild(section);
-    else title.parentNode.insertBefore(section,title);
-   }
+   else if(liveBanner&&liveBanner.isConnected)liveBanner.insertAdjacentElement('afterend',section);
+   else if(liveRoot)liveRoot.appendChild(section);
+   else if(title?.parentNode)title.parentNode.insertBefore(section,title);
   tabs.addEventListener('click',event=>{
    const button=event.target.closest('button[data-model]');if(!button)return;
    active=button.dataset.model;updateTabs();loadModel();
