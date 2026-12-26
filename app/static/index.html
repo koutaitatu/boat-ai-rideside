@@ -5906,6 +5906,14 @@ body.analysis-shot-focus section[data-panel=analysis] #aiDuelPerformance,body.an
    const reasonSavedAll=passRecords.filter(hasOriginalReason).length;
    const reasonUnknown=passRecords.length-reasonSavedAll;
    const reconstructedReasonCount=passRecords.filter(r=>Array.isArray(r.evidence?.saved_reason_analysis?.clues)&&r.evidence.saved_reason_analysis.clues.length>0).length;
+   const stReasonStats=passRecords.reduce((acc,r)=>{
+    const a=r.evidence?.saved_reason_analysis||{};
+    const cats=a.st_categories||{};
+    if(cats.missing_or_invalid)acc.missing++;
+    if(cats.f_present)acc.f++;
+    if(cats.ordinary_only)acc.ordinary++;
+    return acc;
+   },{missing:0,f:0,ordinary:0});
    const evidenceStats=passRecords.reduce((acc,r)=>{
     const ev=r.evidence&&typeof r.evidence==='object'?r.evidence:{};
     const boats=ev.feature_evidence&&typeof ev.feature_evidence==='object'?Object.values(ev.feature_evidence).filter(v=>v&&typeof v==='object'):[];
@@ -5943,6 +5951,12 @@ body.analysis-shot-focus section[data-panel=analysis] #aiDuelPerformance,body.an
     const clueHtml=Array.isArray(analysis.clues)&&analysis.clues.length?analysis.clues.map(x=>'<div class="klab-muted">・'+textSafe(x)+'</div>').join(''):'<div class="klab-muted">保存値だけでは理由を特定できません。</div>';
     const stDetails=Array.isArray(analysis.st_value_details)?analysis.st_value_details.filter(x=>x&&!x.summary):[];
     const stSummary=Array.isArray(analysis.st_value_details)?analysis.st_value_details.find(x=>x&&x.summary)||{}:{};
+    const stCats=analysis.st_categories||{};
+    const stCategoryLabels=[];
+    if(stCats.missing_or_invalid)stCategoryLabels.push('ST未取得・データ不備');
+    if(stCats.f_present)stCategoryLabels.push('F発生');
+    if(stCats.ordinary_only)stCategoryLabels.push('通常STのみ（数値評価対象）');
+    const stCategoryHtml=stCategoryLabels.length?'<div class="klab-muted"><strong>ST分類：</strong>'+stCategoryLabels.map(textSafe).join('・')+'</div>':'<div class="klab-muted"><strong>ST分類：</strong>判定材料不足</div>';
     const stDetailsHtml=stDetails.map(x=>'<span class="klab-pill">'+Number(x.boat)+'号艇：'+textSafe(x.value==null?x.status:x.value+'（'+x.status+'）')+'</span>').join(' ');
     const stAuditHtml=stDetails.length?'<div class="klab-pass-note"><strong>STの艇別内訳（保存時の値）</strong><div class="klab-muted">記録 '+Number(stSummary.recorded||0)+'/6｜通常ST '+Number(stSummary.ordinary||0)+'/6｜F '+Number(stSummary.f_count||0)+'艇｜未記録 '+(Array.isArray(stSummary.missing_boats)?stSummary.missing_boats.length:0)+'艇｜数値異常 '+(Array.isArray(stSummary.invalid_boats)?stSummary.invalid_boats.length:0)+'艇</div><div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px">'+stDetailsHtml+'</div><div class="klab-muted">Fは負の値として保存されているため、通常STの件数とは分けています。未記録・数値化できない値・数値異常も区別して表示します。</div></div>':'';
     return '<details class="klab-pass-record"><summary><span class="klab-pass-record-title">'+textSafe(dateLabel)+'｜'+textSafe(venueLabel)+' '+Number(r.race_no)+'R'+
@@ -5951,7 +5965,7 @@ body.analysis-shot-focus section[data-panel=analysis] #aiDuelPerformance,body.an
      '<div class="klab-pass-record-body">'+
      '<div class="klab-muted"><strong>当時の判断理由：</strong>'+(hasReason?textSafe(reasons.join('／')):'説明文は未保存（判定ランクとは別項目です）')+'</div>'+
      '<div class="klab-pass-note"><strong>保存データから確認できる判定根拠</strong><div class="klab-muted">'+textSafe(analysis.status||'分析データなし')+'</div>'+clueHtml+
-     '<div class="klab-muted">合成オッズ：'+(analysis.combined_odds!=null?textSafe(Number(analysis.combined_odds).toFixed(2)+'倍'):'未保存')+'｜展示 '+Number(analysis.exhibition_boats||0)+'/6｜ST記録 '+Number(analysis.st_recorded_boats||0)+'/6｜通常ST '+Number(analysis.valid_st_boats||0)+'/6｜F '+Number(analysis.st_f_boats||0)+'艇</div></div>'+stAuditHtml+
+     '<div class="klab-muted">合成オッズ：'+(analysis.combined_odds!=null?textSafe(Number(analysis.combined_odds).toFixed(2)+'倍'):'未保存')+'｜展示 '+Number(analysis.exhibition_boats||0)+'/6｜ST記録 '+Number(analysis.st_recorded_boats||0)+'/6｜通常ST '+Number(analysis.valid_st_boats||0)+'/6｜F '+Number(analysis.st_f_boats||0)+'艇</div></div>'+stCategoryHtml+stAuditHtml+
      '<div class="klab-muted"><strong>保存済みの関連根拠：</strong>合成オッズ '+textSafe(oddsLabel)+'｜'+textSafe(featureLabel)+'</div>'+
      '<div class="klab-muted"><strong>モデル買い目：</strong>'+textSafe(ticketLabel)+'</div>'+
      '<div class="klab-muted"><strong>4モデルの保存状況：</strong>'+archiveCount+'/4モデル確認済み</div>'+archiveDetails+
@@ -5981,6 +5995,11 @@ body.analysis-shot-focus section[data-panel=analysis] #aiDuelPerformance,body.an
      '<div class="klab-pass-kpi"><span>当時理由が未保存</span><strong>'+reasonUnknown+'件</strong></div>'+
      '<div class="klab-pass-kpi"><span>保存データから根拠分析</span><strong>'+reconstructedReasonCount+'件</strong></div></div>'+
      '<div class="klab-pass-note">当時の理由文と、保存値から条件照合して再構成した根拠を分けて表示します。再構成は当時の説明文そのものではありません。根拠が足りない場合は不明のままにします。</div>'+
+     '<div class="klab-pass-kpis">'+
+     '<div class="klab-pass-kpi"><span>ST未取得・データ不備</span><strong>'+stReasonStats.missing+'件</strong></div>'+
+     '<div class="klab-pass-kpi"><span>F発生あり</span><strong>'+stReasonStats.f+'件</strong></div>'+
+     '<div class="klab-pass-kpi"><span>通常STのみ・数値評価対象</span><strong>'+stReasonStats.ordinary+'件</strong></div></div>'+
+     '<div class="klab-muted">分類は重複する場合があります。通常STの数値について、当時の良否基準が保存されていないレースは良否を断定しません。</div>'+
      '<div class="klab-muted" style="margin-top:9px">レースをタップすると、保存データから確認できる判定根拠・モデル買い目・公式結果を確認できます。</div>'+(reasonRows||'<div class="klab-empty">見送り記録がありません。</div>');
    }
    const passRaceOutcomes=reviewed.reduce((acc,r)=>{
