@@ -7909,7 +7909,8 @@ def list_pass_decisions(date_from: str | None = Query(default=None, pattern=r"^\
             saved_heads = json.loads(row[12] or "[]")
         except (TypeError, ValueError):
             saved_heads = []
-        saved_tier = str(row[8] or "")
+        saved_tier_raw = str(row[8] or "").strip()
+        saved_tier = None if saved_tier_raw in ("見送り", "見送り候補") else (saved_tier_raw or None)
         saved_odds = row[9]
         clues = []
         numeric_odds = None
@@ -8005,7 +8006,7 @@ def list_pass_decisions(date_from: str | None = Query(default=None, pattern=r"^\
                 finish=[lane for _,lane in ranked]
         except Exception: finish=[]
         records.append({"race_date":row[0],"venue_code":row[1],"race_no":row[2],
-            "verdict":row[3],"saved_stake_tier":str(row[8]).strip() if row[8] is not None and str(row[8]).strip() else None,
+            "verdict":row[3],"saved_stake_tier":(str(row[8]).strip() if row[8] is not None and str(row[8]).strip() not in ("見送り","見送り候補") else None),
             "reasons":reasons,"evidence":evidence,"created_at":row[6],
             "result_confirmed":len(finish)>=3,"finish_order":finish[:6] if len(finish)>=3 else None})
     return {"available":True,"records":records,"count":len(records)}
