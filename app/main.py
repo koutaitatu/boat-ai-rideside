@@ -8005,7 +8005,8 @@ def list_pass_decisions(date_from: str | None = Query(default=None, pattern=r"^\
                 finish=[lane for _,lane in ranked]
         except Exception: finish=[]
         records.append({"race_date":row[0],"venue_code":row[1],"race_no":row[2],
-            "verdict":row[3],"reasons":reasons,"evidence":evidence,"created_at":row[6],
+            "verdict":row[3],"saved_stake_tier":str(row[8]).strip() if row[8] is not None and str(row[8]).strip() else None,
+            "reasons":reasons,"evidence":evidence,"created_at":row[6],
             "result_confirmed":len(finish)>=3,"finish_order":finish[:6] if len(finish)>=3 else None})
     return {"available":True,"records":records,"count":len(records)}
 
