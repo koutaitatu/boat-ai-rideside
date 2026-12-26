@@ -1566,7 +1566,7 @@ async def _notify_ss_rank_if_qualified(race_date, venue_no, race_no, venue_label
         })
         line_token = os.getenv("LINE_CHANNEL_ACCESS_TOKEN", "").strip()
         line_user_id = os.getenv("LINE_TO_USER_ID", "").strip()
-        if line_token and re.fullmatch(r"U[0-9a-fA-F]{32}", line_user_id):
+        if line_token and re.fullmatch(r"[UCR][0-9a-fA-F]{32}", line_user_id):
             try:
                 async with httpx.AsyncClient(timeout=8.0) as client:
                     line_response = await client.post(
@@ -1594,7 +1594,7 @@ async def _notify_ss_rank_if_qualified(race_date, venue_no, race_no, venue_label
                                type(line_exc).__name__, race_date, venue_no, race_no)
         else:
             logger.info("SS_RANK_LINE_SKIPPED token_configured=%s recipient_valid=%s",
-                        bool(line_token), bool(re.fullmatch(r"U[0-9a-fA-F]{32}", line_user_id)))
+                        bool(line_token), bool(re.fullmatch(r"[UCR][0-9a-fA-F]{32}", line_user_id)))
         logger.info("SS_RANK_PUSH_SENT date=%s venue=%s race=%s head_votes=%s ticket_votes=%s",
                     race_date, venue_no, race_no, strongest_head, strongest_ticket)
         return True
@@ -11866,7 +11866,7 @@ async def line_favorite_racer_check(request: Request):
     """Verify today's official race entries server-side and send deduplicated LINE alerts."""
     token = os.getenv("LINE_CHANNEL_ACCESS_TOKEN", "").strip()
     recipient = os.getenv("LINE_TO_USER_ID", "").strip()
-    if not token or not re.fullmatch(r"U[0-9a-fA-F]{32}", recipient):
+    if not token or not re.fullmatch(r"[UCR][0-9a-fA-F]{32}", recipient):
         raise HTTPException(status_code=503, detail="LINE通知先が設定されていません。")
     try:
         payload = await request.json()
@@ -12749,7 +12749,7 @@ async def line_messaging_webhook(request: Request):
         source = event.get("source") if isinstance(event.get("source"), dict) else {}
         user_id = source.get("userId")
         has_user_id = bool(user_id)
-        valid_user_id = bool(user_id and re.fullmatch(r"U[0-9a-fA-F]{32}", str(user_id)))
+        valid_user_id = bool(user_id and re.fullmatch(r"[UCR][0-9a-fA-F]{32}", str(user_id)))
         print(f"LINE_WEBHOOK_EVENT type={event_type} user_id_present={has_user_id} user_id_format_valid={valid_user_id}")
         if event_type in ("follow", "message") and valid_user_id:
             print(f"LINE_RECIPIENT_EVENT type={event_type} captured=true")
