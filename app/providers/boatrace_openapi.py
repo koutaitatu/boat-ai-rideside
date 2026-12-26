@@ -3998,9 +3998,18 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     JOIN model_race_predictions k
                       ON k.race_date=e.race_date AND k.venue_code=e.venue_code AND k.race_no=e.race_no
                      AND k.model_key='krestiva_character'
+                    WHERE NOT (
+                        REPLACE(CAST(e.race_date AS TEXT), '-', '') = '20261225'
+                        AND (
+                            (CAST(e.venue_code AS INTEGER) = 15 AND CAST(e.race_no AS INTEGER) = 9)
+                            OR
+                            (CAST(e.venue_code AS INTEGER) = 24 AND CAST(e.race_no AS INTEGER) = 5)
+                        )
+                    )
                     ORDER BY e.race_date,e.venue_code,e.race_no
                 """).fetchall()
             comparison = result["four_model_comparison"]
+            comparison["excluded_cancelled_races"] = 2
             simulation = result["four_model_ticket_simulation"]
             comparison["source_rows"] = len(rows)
             valid_rows = []
