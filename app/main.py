@@ -7918,13 +7918,25 @@ def list_pass_decisions(date_from: str | None = Query(default=None, pattern=r"^\
         except (TypeError, ValueError):
             pass
         boats = [v for v in saved_features.values() if isinstance(v, dict)] if isinstance(saved_features, dict) else []
-        exhibition_count = sum(1 for v in boats if isinstance(v.get("features"), dict) and v["features"].get("exhibition_time") is not None)
-        st_count = sum(1 for v in boats if isinstance(v.get("features"), dict) and v["features"].get("start_timing") is not None and float(v["features"].get("start_timing") or 0) >= 0)
+        exhibition_count = 0
+        st_count = 0
+        for boat_item in boats:
+            feature_values = boat_item.get("features") if isinstance(boat_item.get("features"), dict) else {}
+            exhibition_value = feature_values.get("exhibition_time")
+            if exhibition_value is not None:
+                exhibition_count += 1
+            st_value = feature_values.get("start_timing")
+            try:
+                if st_value is not None and float(st_value) >= 0:
+                    st_count += 1
+            except (TypeError, ValueError):
+                pass
         rank_by_boat = {}
-        for item in saved_ranking if isinstance(saved_ranking, list) else []:
+        for index, item in enumerate(saved_ranking if isinstance(saved_ranking, list) else []):
             if isinstance(item, dict) and str(item.get("boat", "")).isdigit():
-                rank_by_boat[int(item["boat"])] = int(item.get("overall_rank") or (len(rank_by_boat)+1))
-        heads_top_two = bool(saved_heads) and all(rank_by_boat.get(int(h), 99) <= 2 for h in saved_heads if str(h).isdigit())
+                rank_by_boat[int(item["boat"])] = int(item.get("overall_rank") or (index+1))
+        valid_heads = [int(h) for h in saved_heads if str(h).isdigit()] if isinstance(saved_heads, list) else []
+        heads_top_two = len(valid_heads) >= 1 and all(rank_by_boat.get(h, 99) <= 2 for h in valid_heads)
         if numeric_odds is not None:
             if numeric_odds < 1.0:
                 clues.append("保存済み合成オッズが1.0倍未満")
