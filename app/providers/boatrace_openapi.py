@@ -5574,36 +5574,66 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
     async def _load_results_payload(self, race_date: str):
         """Load the historical results feed (finish order and payouts), cached per date."""
         cached = self._results_payload_cache.get(race_date)
-        if cached and monotonic() - cached["loaded_at"] < 1800:
+        if cached and monotonic() - cached["loaded_at"] < cached.get("ttl_seconds", 1800):
             return cached["payload"]
         lock = self._results_payload_locks.setdefault(race_date, asyncio.Lock())
         async with lock:
             cached = self._results_payload_cache.get(race_date)
-            if cached and monotonic() - cached["loaded_at"] < 1800:
+            if cached and monotonic() - cached["loaded_at"] < cached.get("ttl_seconds", 1800):
                 return cached["payload"]
-            # Use the maintained successor API (v1), which refreshes throughout
-            # the day and publishes result.racers/place_number and payouts[].amount.
+
+            # The maintained v1 feed publishes today's results about every 10
+            # minutes. Historical dates before the current year are served by
+            # api-archive; a transient failure must never be cached for 30 min.
+            today_jst = datetime.now(ZoneInfo("Asia/Tokyo")).strftime("%Y%m%d")
+            is_today = race_date == today_jst
             url = f"https://boatraceopenapi.github.io/api/v1/{race_date[:4]}/{race_date}.json"
+            archive_url = f"https://boatraceopenapi.github.io/api-archive/v1/{race_date[:4]}/{race_date}.json"
+            payload = None
+            cache_ttl = 300 if is_today else 1800
+            failure_reason = None
+            status_code = None
             try:
-                # Keep the selected-date audit responsive even if the public
-                # archive host stalls. A slow upstream must not leave the UI
-                # showing "照合中…" indefinitely.
                 async with httpx.AsyncClient(timeout=httpx.Timeout(8.0), follow_redirects=True) as client:
                     response = await client.get(url)
-                    if response.status_code == 404:
-                        payload = {"results": []}
+                    status_code = response.status_code
+                    if status_code == 404 and not is_today:
+                        # Older dates are hosted on the maintained archive.
+                        archive_response = await client.get(archive_url)
+                        status_code = archive_response.status_code
+                        archive_response.raise_for_status()
+                        payload = archive_response.json()
+                        logger.info("OFFICIAL_RESULTS_ARCHIVE_FALLBACK date=%s", race_date)
+                    elif status_code == 404:
+                        # Today's file may not have been published yet. Retry soon.
+                        failure_reason = "not_published"
                     else:
                         response.raise_for_status()
                         payload = response.json()
-                # Results v3 uses the same programs/stadiums/races hierarchy
-                # as the current API; it does not expose a top-level "results" list.
-                if not isinstance(payload, dict) or not isinstance(
-                    (payload.get("programs") or {}).get("stadiums"), dict
+
+                if payload is not None and (
+                    not isinstance(payload, dict)
+                    or not isinstance((payload.get("programs") or {}).get("stadiums"), dict)
                 ):
-                    payload = {"programs": {"stadiums": {}}}
-            except (httpx.HTTPError, ValueError):
-                payload = {"results": []}
-            self._results_payload_cache[race_date] = {"payload": payload, "loaded_at": monotonic()}
+                    failure_reason = "invalid_payload_shape"
+                    payload = None
+            except (httpx.HTTPError, ValueError, TypeError) as exc:
+                failure_reason = type(exc).__name__
+                status_code = getattr(getattr(exc, "response", None), "status_code", status_code)
+
+            if payload is None:
+                # Short negative cache prevents a burst of per-race retries,
+                # while allowing the next scheduled pass to recover quickly.
+                cache_ttl = 60
+                payload = {"programs": {"stadiums": {}}}
+                logger.warning(
+                    "OFFICIAL_RESULTS_FEED_UNAVAILABLE date=%s status=%s reason=%s retry_seconds=%s",
+                    race_date, status_code, failure_reason or "empty_payload", cache_ttl
+                )
+
+            self._results_payload_cache[race_date] = {
+                "payload": payload, "loaded_at": monotonic(), "ttl_seconds": cache_ttl
+            }
             return payload
 
     async def refresh_boaters_results(self, limit: int = 50, race_date: str | None = None):
