@@ -5875,11 +5875,21 @@ body.analysis-shot-focus section[data-panel=analysis] #aiDuelPerformance,body.an
     const actual=r.finish_order.slice(0,3).map(Number).join('-');
     return r.evidence.ticket_union.some(ticket=>String(ticket).replace(/[－−]/g,'-').replace(/\s/g,'')===actual);
    });
-   const reasonCount=reviewed.filter(r=>Array.isArray(r.reasons)&&r.reasons.some(x=>!String(x).includes('過去に保存された判断区分を復元'))).length;
+   const passRaceOutcomes=reviewed.reduce((acc,r)=>{
+    const actual=r.finish_order.slice(0,3).map(Number).join('-');
+    const modelMap=r.evidence?.model_tickets&&typeof r.evidence.model_tickets==='object'?r.evidence.model_tickets:{};
+    const saved=[...new Set(Object.values(modelMap).flatMap(v=>Array.isArray(v)?v:[]).map(v=>String(v).replace(/[－−]/g,'-').replace(/\\s/g,'')))];
+    const union=Array.isArray(r.evidence?.ticket_union)?r.evidence.ticket_union.map(v=>String(v).replace(/[－−]/g,'-').replace(/\\s/g,'')):saved;
+    if(!union.length){acc.unavailable++;return acc;}
+    if(union.includes(actual))acc.hit++;else acc.miss++;
+    return acc;
+   },{hit:0,miss:0,unavailable:0});
    $('klabPassModelAudit').innerHTML='<strong>保存済み買い目と実際の3連単を照合</strong><div class="klab-muted">各モデルの保存買い目が残っているレースだけを母数にします。再予想・買い目生成は行いません。</div>'+
     modelAudit.map(x=>'<div class="klab-row"><div><strong>'+textSafe(names[x.key])+'</strong><div class="klab-muted">買い目保存 '+x.available+'件</div></div><span class="klab-pill">'+x.hits+'件一致</span></div>').join('')+
     '<div class="klab-row"><div><strong>4モデル買い目の合算</strong><div class="klab-muted">合算買い目保存 '+unionAvailable.length+'件</div></div><span class="klab-pill">'+unionHits.length+'件一致</span></div>'+
-    '<div class="klab-muted">元の判断理由が保存されているレース：'+reasonCount+'件／'+reviewed.length+'件。復元時の説明文は判断理由として数えていません。</div>';
+    '<div class="klab-muted">元の判断理由が保存されているレース：'+reasonCount+'件／'+reviewed.length+'件。復元時の説明文は判断理由として数えていません。</div>'+
+    '<div class="klab-row"><div><strong>見送り後の買い目照合</strong><div class="klab-muted">保存済み買い目に実際の3連単が含まれたレース</div></div><span class="klab-pill">'+passRaceOutcomes.hit+'件</span></div>'+
+    '<div class="klab-muted">保存買い目あり・不一致 '+passRaceOutcomes.miss+'件｜買い目データ不足 '+passRaceOutcomes.unavailable+'件。これは買い目の一致確認であり、見送り判断の正誤・回収率・利益を示すものではありません。</div>';
    const now=new Intl.DateTimeFormat('ja-JP',{timeZone:'Asia/Tokyo',hour:'2-digit',minute:'2-digit',hour12:false}).format(new Date());
    if(status)status.textContent='更新 '+now+'｜読み取り専用｜予想・買い目・資金配分への変更なし';
   }catch(error){
