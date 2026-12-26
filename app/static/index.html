@@ -6033,7 +6033,10 @@ window.loadPassDecisionHistory=async function(){
    const done=x.result_confirmed&&tickets.length>0,ok=done&&!tickets.includes(win),ng=done&&tickets.includes(win);
    const label=!x.result_confirmed?'結果待ち':(!tickets.length?'判定保留':(ok?'見送り正解':'見送り失敗'));
    const color=ok?'#8ee0bd':ng?'#ffb4a9':'#c3d5e5';
-   return '<details style="padding:10px;border:1px solid #365875;border-radius:10px;background:#142f49"><summary style="font-weight:850;color:'+color+'">'+x.race_date+'｜'+x.venue_code+'場 '+x.race_no+'R｜'+label+'</summary><div style="font-size:12px;color:#c2d5e5;line-height:1.65;margin-top:8px">AI判断：'+x.verdict+'<br>理由：'+(x.reasons||[]).join('／')+'<br>確定着順：'+(x.finish_order||[]).join('-')+'<br>AI推奨買い目：'+(tickets.join('・')||'未保存')+'</div></details>';
+   const modelTickets=x.evidence?.model_tickets||{},modelNames={new_ai_v2:'新AI v2',legacy_ai:'従来AI',rideside:'RIDE SIDE',krestiva_character:'キャラクターAI'};
+  const modelBreakdown=Object.keys(modelNames).map(key=>modelNames[key]+'：'+(modelTickets[key]?.length||0)+'点').join('／');
+  const missing=(x.evidence?.missing_models||[]).map(key=>modelNames[key]||key);
+  return '<details style="padding:10px;border:1px solid #365875;border-radius:10px;background:#142f49"><summary style="font-weight:850;color:'+color+'">'+x.race_date+'｜'+x.venue_code+'場 '+x.race_no+'R｜'+label+'</summary><div style="font-size:12px;color:#c2d5e5;line-height:1.65;margin-top:8px">AI判断：'+x.verdict+'<br>理由：'+(x.reasons||[]).join('／')+'<br>確定着順：'+(x.finish_order||[]).join('-')+'<br>4モデル内訳：'+modelBreakdown+'<br>不足モデル：'+(missing.join('／')||'なし')+'<br>AI推奨買い目：'+(tickets.join('・')||'4モデル揃うまで判定保留')+'</div></details>';
   }).join('');
   status.textContent=restoreNote+'｜記録 '+rows.length+'件｜結果待ち '+resultWaiting+'件｜判定保留 '+(judgementPending-resultWaiting)+'件｜正解 '+correct.length+'件｜失敗 '+incorrect.length+'件。結果待ち・判定保留は正解率から除外しています。';
  }catch(e){status.textContent='読み込みエラー：'+(e.message||String(e));}
