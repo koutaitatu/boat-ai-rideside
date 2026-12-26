@@ -6030,8 +6030,8 @@ body.analysis-shot-focus section[data-panel=analysis] #aiDuelPerformance,body.an
      '<div class="klab-pass-note"><strong>Fあり・Fなしの結果比較</strong><div class="klab-muted">公式結果照合済みのレースだけで1着艇を比較。相関の確認であり、Fが見送りの原因とは断定しません。</div>'+
      '<div class="klab-pass-kpis">'+stOutcomeGroups.filter(g=>g.key!=="incomplete").map(g=>{
       const label=g.key==="f"?"Fあり":"Fなし";
-      const compact=(g.first_boat_counts||[]).map(x=>x.boat+"号艇 "+x.count+"回").join("・");
-      return '<div class="klab-pass-kpi"><span>'+label+'｜結果 '+g.done+'/'+g.total+'件</span><div class="klab-pass-outcomes">'+(compact||'<span class="klab-muted">1着艇データなし</span>')+'</div></div>';
+      const compact=String(g.firstLabel||'1着艇データなし').split('・').map(v=>'<span class="klab-pass-outcome">'+v+'</span>').join('');
+      return '<div class="klab-pass-kpi"><span>'+label+'｜結果 '+g.done+'/'+g.total+'件</span><div class="klab-pass-outcomes">'+compact+'</div></div>';
      }).join('')+'</div>'+
      (stOutcomeGroups.some(g=>g.key==="incomplete")?'<div class="klab-pass-zero"><span>ST不完全｜結果照合対象</span><strong>'+stOutcomeGroups.find(g=>g.key==="incomplete").done+'/'+stOutcomeGroups.find(g=>g.key==="incomplete").total+'件</strong></div>':'')+'</div>'+
      '<div class="klab-muted">分類は重複する場合があります。通常STの数値について、当時の良否基準が保存されていないレースは良否を断定しません。</div>'+
