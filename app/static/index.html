@@ -10107,13 +10107,13 @@ body.kr-race-active .krx-bottom{display:grid!important;position:fixed!important;
   const nav=document.createElement('nav');
   nav.id='krRaceDetailSubtabs';nav.dataset.panel='ai';
   nav.setAttribute('aria-label','レース詳細');
-  const items=[['entry','出走表'],['ai','AI予想'],['preview','直前情報'],['odds','オッズ'],['result','結果']];
+  const items=[['entry','出走表'],['consensus','頭候補一致'],['ai','AI予想'],['preview','直前情報'],['odds','オッズ'],['result','結果']];
   items.forEach(([key,label])=>{
    const b=document.createElement('button');b.type='button';b.textContent=label;
    b.dataset.view=key;b.setAttribute('aria-selected',key==='ai'?'true':'false');
    b.addEventListener('click',()=>{
     const race=Number(document.getElementById('race')?.value||1);
-    if(key==='odds'||key==='result'){applyView(key);return;}
+    if(key==='odds'||key==='result'||key==='consensus'){applyView(key);return;}
     window.selectRaceAndLoad(race,key==='entry'?'boats':key);
    });
    nav.appendChild(b);
@@ -10126,10 +10126,11 @@ body.kr-race-active .krx-bottom{display:grid!important;position:fixed!important;
   document.querySelectorAll('[data-panel="ai"]').forEach(panel=>{
    if(panel.id==='krRaceDetailSubtabs'){panel.hidden=false;return;}
    if(view==='entry')panel.hidden=!entryIds.has(panel.id);
+   else if(view==='consensus')panel.hidden=panel.id!=='krFourModelConsensus';
    else if(view==='preview')panel.hidden=panel.id!=='previewSection';
    else if(view==='odds')panel.hidden=panel.id!=='krRaceOddsPanel';
    else if(view==='result')panel.hidden=panel.id!=='krRaceResultPanel';
-   else panel.hidden=entryIds.has(panel.id)||panel.id==='previewSection'||panel.id==='krRaceOddsPanel'||panel.id==='krRaceResultPanel';
+   else panel.hidden=entryIds.has(panel.id)||panel.id==='previewSection'||panel.id==='krRaceOddsPanel'||panel.id==='krRaceResultPanel'||panel.id==='krFourModelConsensus';
   });
   document.querySelectorAll('#krRaceDetailSubtabs button').forEach(b=>{
    b.setAttribute('aria-selected',b.dataset.view===view?'true':'false');
@@ -10213,13 +10214,15 @@ body.kr-race-active .krx-bottom{display:grid!important;position:fixed!important;
   if(nav)nav.hidden=false;
   document.querySelectorAll('[data-panel="ai"]').forEach(node=>{
    if(node===panel||node===nav)return;
-   if(node===preview)node.hidden=view!=='preview';
+   if(node.id==='krFourModelConsensus')node.hidden=view!=='consensus';
+   else if(node===preview)node.hidden=view!=='preview';
    else node.hidden=view!=='ai';
   });
   document.querySelectorAll('#krRaceDetailSubtabs button').forEach(button=>{
    button.setAttribute('aria-selected',button.dataset.view===view?'true':'false');
   });
   if(entry)panel?.scrollIntoView({behavior:'smooth',block:'start'});
+  else if(view==='consensus')document.getElementById('krFourModelConsensus')?.scrollIntoView({behavior:'smooth',block:'start'});
   else if(view==='preview')preview?.scrollIntoView({behavior:'smooth',block:'start'});
   else if(view==='ai')nav?.scrollIntoView({behavior:'smooth',block:'start'});
  }
@@ -11615,7 +11618,7 @@ body .wrap .racer-compare-name .racer-grade-badge{
    const consensus=document.getElementById('krFourModelConsensus');
    if(consensus?.parentElement===anchor.parentElement&&consensus.previousElementSibling===anchor)return true;
    ['krFourModelTabs','krFourModelView','krFourModelConsensus','krFourModelSection'].forEach(id=>document.getElementById(id)?.remove());
-   const panel=document.createElement('section');panel.id='krFourModelConsensus';panel.setAttribute('aria-live','polite');
+   const panel=document.createElement('section');panel.id='krFourModelConsensus';panel.dataset.panel='ai';panel.setAttribute('aria-live','polite');
    panel.innerHTML='<h3>4モデル｜頭候補の一致状況</h3><div class="kr-consensus-status">選択中レースの4モデル独立保存データを照合します。</div><button type="button" id="krConsensusRefresh">一致状況を更新</button><p class="kr-consensus-note">一致数は予想の一致度であり、的中や利益を保証するものではありません。4モデルすべての保存データが揃わない場合は判定を保留します。</p>';
    panel.querySelector('#krConsensusRefresh').addEventListener('click',loadConsensus);
    anchor.insertAdjacentElement('afterend',panel);
