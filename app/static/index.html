@@ -6016,7 +6016,7 @@ window.loadPassDecisionHistory=async function(){
    const tickets=x.evidence?.ticket_union||[];
    return tickets.length>0&&!tickets.includes(win);
   }),incorrect=evaluated.filter(x=>(x.evidence?.ticket_union||[]).includes((x.finish_order||[]).slice(0,3).join('-')));
-  const pending=rows.length-evaluated.length,rate=evaluated.length?Math.round(correct.length/evaluated.length*100):null;
+  const pending=rows.length-correct.length-incorrect.length,rate=evaluated.length?Math.round(correct.length/evaluated.length*100):null;
   document.getElementById('passCount').textContent=rows.length+'件';
   document.getElementById('passEvaluated').textContent=evaluated.length+'件';
   document.getElementById('passCorrect').textContent=correct.length+'件';
