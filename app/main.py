@@ -12598,23 +12598,24 @@ async def line_messaging_webhook(request: Request):
         hmac.new(channel_secret.encode("utf-8"), body, hashlib.sha256).digest()
     ).decode("ascii")
     if not signature or not hmac.compare_digest(signature, expected):
-        logger.warning("LINE_WEBHOOK_SIGNATURE valid=false signature_present=%s", bool(signature))
+        print("LINE_WEBHOOK_SIGNATURE valid=false signature_present=%s", bool(signature))
         raise HTTPException(status_code=401, detail="Invalid LINE signature")
     try:
         payload = json.loads(body.decode("utf-8") or "{}")
     except (UnicodeDecodeError, json.JSONDecodeError):
-        logger.warning("LINE_WEBHOOK_PAYLOAD valid_json=false")
+        print("LINE_WEBHOOK_PAYLOAD valid_json=false")
         raise HTTPException(status_code=400, detail="Invalid JSON")
 
     events = payload.get("events")
     if not isinstance(events, list):
-        logger.warning("LINE_WEBHOOK_PAYLOAD events_array=false")
+        print("LINE_WEBHOOK_PAYLOAD events_array=false")
         return {"ok": True, "recipient_events": 0}
 
+    print(f"LINE_WEBHOOK_SUMMARY event_count={len(events)}")
     accepted = 0
     for event in events:
         if not isinstance(event, dict):
-            logger.warning("LINE_WEBHOOK_EVENT type=invalid_event user_id_present=false user_id_format_valid=false")
+            print("LINE_WEBHOOK_EVENT type=invalid_event user_id_present=false user_id_format_valid=false")
             continue
         event_type = str(event.get("type") or "missing")
         source = event.get("source") if isinstance(event.get("source"), dict) else {}
