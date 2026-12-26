@@ -7784,7 +7784,7 @@ async function refreshAiVirtualSimulationForCurrentPeriod(){
  set('analysisSimNet',(Number(sim.net)>=0?'+':'')+yen(sim.net));
  set('analysisSimRoi',pct(sim.roi));
  set('analysisSimHitRate',pct(sim.hit_rate));
- set('analysisSimPending',Number(sim.predictions_without_result||0).toLocaleString('ja-JP')+'レース');
+ set('analysisSimPending',Number(sim.evaluated_without_simulation||0).toLocaleString('ja-JP')+'レース');
  const heading=document.querySelector('#analysisAllocation h3');
  if(heading)heading.textContent='AI仮想検証（'+periodLabel+'｜1レース5,000円・28点均等配分）';
  const splitEl=document.getElementById('analysisSimPeriodSplit');
