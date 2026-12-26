@@ -4599,7 +4599,7 @@ function renderRacerPhotoGrid(boats,meetingStats=null){
    return '<div style="display:grid;grid-template-columns:34px minmax(0,1fr) auto;gap:8px;align-items:center;padding:8px 9px;border:1px solid #35536f;border-radius:9px;background:#102b45">'+
     '<strong style="display:grid;place-items:center;width:28px;height:28px;border-radius:7px;background:'+laneColors[lane-1]+';color:'+laneText[lane-1]+'">'+lane+'</strong>'+
     '<div style="min-width:0"><strong style="font-size:12px;color:#f3f8ff">'+esc(b.racer||'選手名未取得')+'</strong><div style="display:flex;gap:5px;flex-wrap:wrap;margin-top:4px">'+(finishes.length?finishes.map(v=>'<span style="padding:2px 6px;border-radius:5px;background:#1d4260;color:#e7f2fc;font-size:11px">'+esc(v)+'</span>').join(''):'<span style="font-size:11px;color:#b8cadd">記録なし</span>')+'</div></div>'+
-    '<div style="text-align:right"><strong style="display:block;color:#fff;font-size:13px">'+average+'</strong><small style="color:#b8cadd;font-size:10px">'+history.length+'件</small></div></div>';
+    '<div style="text-align:right"><strong style="display:block;color:#fff;font-size:13px">'+average+'</strong><small style="color:#b8cadd;font-size:10px">'+latest.length+'件</small></div></div>';
   }).join('');
   const trendPanel='<section style="margin:0 0 12px;padding:11px;border:1px solid #3d6688;border-radius:12px;background:#0b2038;color:#edf6ff">'+
    '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><strong style="font-size:14px">02-01｜選手コンディション</strong><span style="font-size:10px;color:#b9d4e9">公式K・直近7日</span></div>'+
