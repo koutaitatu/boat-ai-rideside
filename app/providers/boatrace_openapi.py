@@ -3313,8 +3313,13 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     FROM model_race_predictions p
                     JOIN race_results r ON r.race_date=p.race_date
                       AND r.venue_code=p.venue_code AND r.race_no=p.race_no
-                    WHERE 1=1""" + where + " ORDER BY p.race_date DESC LIMIT ?"
-                comparison_params = tuple(params + [max(1, min(int(limit), 2500))])
+                    WHERE p.model_key IN ('new_ai_v2','legacy_ai','rideside','krestiva_character')
+                      AND p.source_label LIKE 'auto_%'
+                      AND r.collected_at IS NOT NULL
+                      AND p.saved_at <= r.collected_at""" + where + " ORDER BY p.race_date DESC LIMIT ?"
+                # Keep the full four-model sample intact; 10,000 rows exceed the
+                # current prediction table size while retaining a hard safety cap.
+                comparison_params = tuple(params + [max(1, min(int(limit), 10000))])
                 # Keep EXPLAIN out of the request path: planning every page adds latency
                 # and emits a large plan log without changing the comparison result.
                 comparison_query_started = monotonic()
@@ -3401,16 +3406,22 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     coverage_row = db.execute(
                         "SELECT MIN(p0.race_date), MAX(p0.race_date), COUNT(*) "
                         "FROM model_race_predictions p0 "
-                        "WHERE p0.model_key='new_ai_v2'" + common_where +
+                        "JOIN race_results rr ON rr.race_date=p0.race_date "
+                        "AND rr.venue_code=p0.venue_code AND rr.race_no=p0.race_no "
+                        "WHERE p0.model_key='new_ai_v2' AND p0.source_label LIKE 'auto_%' "
+                        "AND rr.collected_at IS NOT NULL AND p0.saved_at <= rr.collected_at" + common_where +
                         " AND EXISTS (SELECT 1 FROM model_race_predictions p1 "
                         "WHERE p1.race_date=p0.race_date AND p1.venue_code=p0.venue_code "
-                        "AND p1.race_no=p0.race_no AND p1.model_key='legacy_ai') "
+                        "AND p1.race_no=p0.race_no AND p1.model_key='legacy_ai' "
+                        "AND p1.source_label LIKE 'auto_%' AND p1.saved_at <= rr.collected_at) "
                         "AND EXISTS (SELECT 1 FROM model_race_predictions p2 "
                         "WHERE p2.race_date=p0.race_date AND p2.venue_code=p0.venue_code "
-                        "AND p2.race_no=p0.race_no AND p2.model_key='rideside') "
+                        "AND p2.race_no=p0.race_no AND p2.model_key='rideside' "
+                        "AND p2.source_label LIKE 'auto_%' AND p2.saved_at <= rr.collected_at) "
                         "AND EXISTS (SELECT 1 FROM model_race_predictions p3 "
                         "WHERE p3.race_date=p0.race_date AND p3.venue_code=p0.venue_code "
-                        "AND p3.race_no=p0.race_no AND p3.model_key='krestiva_character')",
+                        "AND p3.race_no=p0.race_no AND p3.model_key='krestiva_character' "
+                        "AND p3.source_label LIKE 'auto_%' AND p3.saved_at <= rr.collected_at)",
                         tuple(params)
                     ).fetchone()
                     coverage["first_prediction_date"] = coverage_row[0] if coverage_row else None
