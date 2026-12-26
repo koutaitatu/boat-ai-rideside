@@ -5905,6 +5905,7 @@ body.analysis-shot-focus section[data-panel=analysis] #aiDuelPerformance,body.an
    const reasonCount=reviewed.filter(hasOriginalReason).length;
    const reasonSavedAll=passRecords.filter(hasOriginalReason).length;
    const reasonUnknown=passRecords.length-reasonSavedAll;
+   const reconstructedReasonCount=passRecords.filter(r=>Array.isArray(r.evidence?.saved_reason_analysis?.clues)&&r.evidence.saved_reason_analysis.clues.length>0).length;
    const evidenceStats=passRecords.reduce((acc,r)=>{
     const ev=r.evidence&&typeof r.evidence==='object'?r.evidence:{};
     const boats=ev.feature_evidence&&typeof ev.feature_evidence==='object'?Object.values(ev.feature_evidence).filter(v=>v&&typeof v==='object'):[];
@@ -5931,11 +5932,15 @@ body.analysis-shot-focus section[data-panel=analysis] #aiDuelPerformance,body.an
     const raceDate=String(r.race_date||'');
     const dateLabel=/^\d{8}$/.test(raceDate)?raceDate.slice(0,4)+'/'+raceDate.slice(4,6)+'/'+raceDate.slice(6,8):raceDate;
     const hasReason=reasons.length>0;
+    const analysis=ev.saved_reason_analysis&&typeof ev.saved_reason_analysis==='object'?ev.saved_reason_analysis:{};
+    const clueHtml=Array.isArray(analysis.clues)&&analysis.clues.length?analysis.clues.map(x=>'<div class="klab-muted">・'+textSafe(x)+'</div>').join(''):'<div class="klab-muted">保存値だけでは理由を特定できません。</div>';
     return '<details class="klab-pass-record"><summary><span class="klab-pass-record-title">'+textSafe(dateLabel)+'｜'+textSafe(r.venue_code)+'場 '+Number(r.race_no)+'R'+
      '<span class="klab-pass-record-sub">'+textSafe(r.verdict||'判断区分不明')+'｜実結果 '+textSafe(actual)+'</span></span>'+
-     '<span class="klab-pill">'+(hasReason?'理由保存済':'理由不明')+'</span></summary>'+
+     '<span class="klab-pill">'+(hasReason?'当時理由あり':(analysis.clues?.length?'根拠分析あり':'理由不明'))+'</span></summary>'+
      '<div class="klab-pass-record-body">'+
-     '<div class="klab-muted"><strong>当時の判断理由：</strong>'+(hasReason?textSafe(reasons.join('／')):'保存されていません。元の理由は復元できていません。')+'</div>'+
+     '<div class="klab-muted"><strong>当時保存された判断理由：</strong>'+(hasReason?textSafe(reasons.join('／')):'未保存（ここは復元できていません）')+'</div>'+
+     '<div class="klab-pass-note"><strong>保存データから確認できる判定根拠</strong><div class="klab-muted">'+textSafe(analysis.status||'分析データなし')+'</div>'+clueHtml+
+     '<div class="klab-muted">合成オッズ：'+(analysis.combined_odds!=null?textSafe(Number(analysis.combined_odds).toFixed(2)+'倍'):'未保存')+'｜展示 '+Number(analysis.exhibition_boats||0)+'/6｜有効ST '+Number(analysis.valid_st_boats||0)+'/6</div></div>'+
      '<div class="klab-muted"><strong>保存済みの関連根拠：</strong>合成オッズ '+textSafe(oddsLabel)+'｜'+textSafe(featureLabel)+'</div>'+
      '<div class="klab-muted"><strong>モデル買い目：</strong>'+textSafe(ticketLabel)+'</div>'+
      '<div class="klab-muted"><strong>モデルアーカイブ：</strong>'+archiveCount+'/4モデル｜保存区分 '+textSafe(ev.restore_basis||'記録なし')+'</div>'+
@@ -5960,10 +5965,10 @@ body.analysis-shot-focus section[data-panel=analysis] #aiDuelPerformance,body.an
      '<div class="klab-pass-kpis">'+
      '<div class="klab-pass-kpi"><span>見送り記録</span><strong>'+passRecords.length+'件</strong></div>'+
      '<div class="klab-pass-kpi"><span>理由保存済み</span><strong>'+reasonSavedAll+'件</strong></div>'+
-     '<div class="klab-pass-kpi"><span>理由不明</span><strong>'+reasonUnknown+'件</strong></div>'+
-     '<div class="klab-pass-kpi"><span>出走・展示等の根拠あり</span><strong>'+evidenceStats.featureRaces+'件</strong></div></div>'+
-     '<div class="klab-pass-note">理由不明は推測で補いません。合成オッズ・出走表・展示/ST・モデル買い目は「保存された関連データ」として表示し、当時の判断理由とは区別します。</div>'+
-     '<div class="klab-muted" style="margin-top:9px">レースをタップすると、当時の理由・保存根拠・モデル買い目・公式結果を確認できます。</div>'+(reasonRows||'<div class="klab-empty">見送り記録がありません。</div>');
+     '<div class="klab-pass-kpi"><span>当時理由が未保存</span><strong>'+reasonUnknown+'件</strong></div>'+
+     '<div class="klab-pass-kpi"><span>保存データから根拠分析</span><strong>'+reconstructedReasonCount+'件</strong></div></div>'+
+     '<div class="klab-pass-note">当時の理由文と、保存値から条件照合して再構成した根拠を分けて表示します。再構成は当時の説明文そのものではありません。根拠が足りない場合は不明のままにします。</div>'+
+     '<div class="klab-muted" style="margin-top:9px">レースをタップすると、保存データから確認できる判定根拠・モデル買い目・公式結果を確認できます。</div>'+(reasonRows||'<div class="klab-empty">見送り記録がありません。</div>');
    }
    const passRaceOutcomes=reviewed.reduce((acc,r)=>{
     const actual=r.finish_order.slice(0,3).map(Number).join('-');
