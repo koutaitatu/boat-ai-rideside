@@ -5851,7 +5851,7 @@ body.analysis-shot-focus section[data-panel=analysis] #aiDuelPerformance,body.an
    $('klabChaosRows').innerHTML=chaosCandidates.length?chaosCandidates.slice(0,6).map(r=>'<div class="klab-row"><div><strong>'+textSafe(r.venue)+'場 '+Number(r.race_no)+'R</strong><div class="klab-muted">'+r.scenarioLabels.map(textSafe).join(' / ')+'</div></div><span class="klab-pill">'+r.heads.length+'/4 分岐</span></div>').join(''):'<div class="klab-empty">本日は条件に合う保存済み展開データがありません。4展開が保存され、頭候補が3艇以上に分かれると表示します。</div>';
    const passRecords=Array.isArray(passHistory?.records)?passHistory.records:[];
    const reviewed=passRecords.filter(r=>r.result_confirmed&&Array.isArray(r.finish_order)&&r.finish_order.length>=3);
-   const verdictOrder=['見送り候補','条件付き検討','判定保留'];
+   const verdictOrder=['見送り','見送り候補','条件付き検討','判定保留'];
    const verdictStats=verdictOrder.map(verdict=>{
     const all=passRecords.filter(r=>r.verdict===verdict),done=all.filter(r=>r.result_confirmed&&Array.isArray(r.finish_order)&&r.finish_order.length>=3);
     return {verdict,total:all.length,done:done.length,firsts:done.reduce((acc,r)=>{const lane=Number(r.finish_order[0]);if(lane>=1&&lane<=6)acc[lane]=(acc[lane]||0)+1;return acc;},{})};
