@@ -1004,13 +1004,16 @@ async function loadHomeDashboard(force=false){
    `;
    document.head.appendChild(style);
   }
-  panel.innerHTML='<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><strong style="color:#f2d18b;font-size:16px">☆ お気に入りレーサー</strong><button type="button" id="favRefresh" class="secondary">出走予定を更新</button></div><p style="font-size:12px;line-height:1.55;color:#c8d7e8;margin:6px 0 9px">選手名または登録番号で検索して追加できます。</p><div style="display:flex;gap:7px"><input id="favSearchInput" type="search" placeholder="選手名・登録番号" style="min-width:0;flex:1;padding:11px;border-radius:9px"><button type="button" id="favSearchButton" class="primary">検索</button></div><div id="favSearchResults" style="margin-top:8px"></div><div style="margin-top:12px;padding:11px;border:1px solid #54718f;border-radius:10px;background:#0b1c30"><strong style="font-size:13px;line-height:1.4;letter-spacing:0;color:#f2d18b">公式選手データを一括登録</strong><p style="font-size:11px;line-height:1.65;letter-spacing:0;color:#c8d7e8;margin:6px 0 9px">公式ページで「2027年前期」を保存。下のファイル選択からLZHを選び「取込」を押してください。解凍は不要です。</p><a href="https://www.boatrace.jp/owpc/pc/extra/data/download.html" target="_blank" rel="noopener" style="display:block;text-align:center;padding:9px;border-radius:8px;background:#244b70;color:#fff;text-decoration:none;font-size:12px;font-weight:800">公式データをダウンロード ↗</a><div style="display:flex;gap:7px;align-items:center;margin-top:8px"><input type="file" id="favRacerImportFile" accept=".lzh,.csv,.txt" style="min-width:0;flex:1;font-size:11px;color:#dce8f5"><button type="button" id="favRacerImportButton" class="primary" style="white-space:nowrap">取込</button></div><div id="favRacerImportStatus" role="status" aria-live="polite" style="font-size:11px;line-height:1.5;letter-spacing:0;color:#c8d7e8;margin-top:6px">対応：LZH・CSV・TXT（12MBまで）</div><div id="favRacerImportProgressWrap" style="display:none;margin-top:7px"><div style="height:9px;border-radius:99px;background:#263f58;overflow:hidden"><div id="favRacerImportProgress" style="height:100%;width:0%;background:linear-gradient(90deg,#12a7ee,#45d7c4);transition:width .15s"></div></div><div id="favRacerImportPercent" style="font-size:11px;text-align:right;color:#d8e9f8;margin-top:3px">0%</div></div></div><div style="display:flex;align-items:center;gap:8px;margin-top:12px"><button type="button" id="favNotifyEnable" class="secondary">出走通知を有効にする</button><span id="favNotifyStatus" style="font-size:11px;color:#c8d7e8">アプリを開いている間に確認</span></div><div style="margin-top:12px;font-weight:800;color:#f2d18b">登録済み選手</div><div id="favList" style="margin-top:7px"></div><div id="favSchedule" style="margin-top:10px"></div>';
+  panel.innerHTML='<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><strong style="color:#f2d18b;font-size:16px">☆ お気に入りレーサー</strong><button type="button" id="favRefresh" class="secondary">出走予定を更新</button></div><p style="font-size:12px;line-height:1.55;color:#c8d7e8;margin:6px 0 9px">選手名または登録番号で検索して追加できます。</p><div style="display:flex;gap:7px"><input id="favSearchInput" type="search" placeholder="選手名・登録番号" style="min-width:0;flex:1;padding:11px;border-radius:9px"><button type="button" id="favSearchButton" class="primary">検索</button></div><div id="favSearchResults" style="margin-top:8px"></div><div style="margin-top:12px;padding:11px;border:1px solid #54718f;border-radius:10px;background:#0b1c30"><strong style="font-size:13px;line-height:1.4;letter-spacing:0;color:#f2d18b">公式選手データを一括登録</strong><p style="font-size:11px;line-height:1.65;letter-spacing:0;color:#c8d7e8;margin:6px 0 9px">公式ページで「2027年前期」を保存。下のファイル選択からLZHを選び「取込」を押してください。解凍は不要です。</p><a href="https://www.boatrace.jp/owpc/pc/extra/data/download.html" target="_blank" rel="noopener" style="display:block;text-align:center;padding:9px;border-radius:8px;background:#244b70;color:#fff;text-decoration:none;font-size:12px;font-weight:800">公式データをダウンロード ↗</a><div style="display:flex;gap:7px;align-items:center;margin-top:8px"><input type="file" id="favRacerImportFile" accept=".lzh,.csv,.txt" style="min-width:0;flex:1;font-size:11px;color:#dce8f5"><button type="button" id="favRacerImportButton" class="primary" style="white-space:nowrap">取込</button></div><div id="favRacerImportStatus" role="status" aria-live="polite" style="font-size:11px;line-height:1.5;letter-spacing:0;color:#c8d7e8;margin-top:6px">対応：LZH・CSV・TXT（12MBまで）</div><div id="favRacerImportProgressWrap" style="display:none;margin-top:7px"><div style="height:9px;border-radius:99px;background:#263f58;overflow:hidden"><div id="favRacerImportProgress" style="height:100%;width:0%;background:linear-gradient(90deg,#12a7ee,#45d7c4);transition:width .15s"></div></div><div id="favRacerImportPercent" style="font-size:11px;text-align:right;color:#d8e9f8;margin-top:3px">0%</div></div></div><div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:12px"><button type="button" id="favNotifyEnable" class="secondary">出走通知を有効にする</button><span id="favNotifyStatus" style="font-size:11px;color:#c8d7e8">ブラウザ通知</span></div><div style="display:flex;align-items:center;gap:8px;margin-top:8px"><button type="button" id="favLineNotifyEnable" class="primary">LINE通知を有効にする</button><span id="favLineNotifyStatus" style="font-size:11px;color:#c8d7e8">通知許可不要・アプリ起動中に確認</span></div><div style="margin-top:12px;font-weight:800;color:#f2d18b">登録済み選手</div><div id="favList" style="margin-top:7px"></div><div id="favSchedule" style="margin-top:10px"></div>';
   const guide=$('krestivaBeginnerGuide');if(guide)guide.insertAdjacentElement('afterend',panel);else home.prepend(panel);
   $('favSearchButton').addEventListener('click',searchRacers);
   $('favRacerImportButton').addEventListener('click',importRacerDirectory);
   $('favSearchInput').addEventListener('keydown',e=>{if(e.key==='Enter')searchRacers();});
   $('favRefresh').addEventListener('click',showSchedules);
   $('favNotifyEnable').addEventListener('click',enableFavoriteNotifications);
+  $('favLineNotifyEnable').addEventListener('click',toggleFavoriteLineNotifications);
+  updateFavoriteLineNotificationStatus();
+  if(localStorage.getItem(FAV_LINE_NOTIFY_KEY)==='1')startFavoriteLineNotifications();
   updateFavoriteNotificationStatus();
   if(localStorage.getItem(FAV_NOTIFY_KEY)==='1'&&'Notification' in window&&Notification.permission==='granted'){checkFavoriteNotifications();if(favoriteNotifyTimer)clearInterval(favoriteNotifyTimer);favoriteNotifyTimer=setInterval(()=>{if(document.visibilityState==='visible')checkFavoriteNotifications();},5*60*1000);}
   panel.addEventListener('click',e=>{
@@ -1107,6 +1110,38 @@ async function loadHomeDashboard(force=false){
    all.forEach(x=>{const card=document.createElement('div');card.style.cssText='padding:10px;margin-top:7px;border:1px solid #526b89;border-radius:10px;background:#132a45';const title=document.createElement('strong');title.textContent=x.favorite.name+'（'+x.favorite.number+'）';const detail=document.createElement('div');detail.style.cssText='font-size:12px;margin-top:4px;color:#d4e0ef';const dateDigits=String(x.date||'');const dateLabel=/^\\d{8}$/.test(dateDigits)?Number(dateDigits.slice(4,6))+'月'+Number(dateDigits.slice(6,8))+'日':dateDigits;detail.textContent=(dateLabel?dateLabel+'｜':'')+(venueNames[Number(x.code)]||x.venue||('会場'+x.code))+'｜'+x.race+'R｜'+x.boat+'号艇';card.append(title,detail);card.setAttribute('role','button');card.tabIndex=0;card.style.cursor='pointer';card.setAttribute('aria-label',(venueNames[Number(x.code)]||x.venue)+' '+x.race+'Rを開く');const openRace=()=>{const venueInput=$('venue'),raceInput=$('race');if(!venueInput||!raceInput)return;venueInput.value=String(x.code);raceInput.value=String(x.race);if(typeof updateVenueLabel==='function')updateVenueLabel();if(typeof selectRace==='function')selectRace(x.race);if(typeof switchMainTab==='function')switchMainTab('race');if(typeof loadKrestivaVenueDetail==='function')loadKrestivaVenueDetail();setTimeout(()=>{const target=$('dailyRaceList')||$('krRaceDetailCard');if(target)target.scrollIntoView({behavior:'smooth',block:'start'});},220);};card.addEventListener('click',openRace);card.addEventListener('keydown',event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();openRace();}});root.append(card);});
   }catch(e){root.textContent='出走予定を取得できませんでした：'+(e.message||e);}
  }
+ const FAV_LINE_NOTIFY_KEY='krestiva_fav_line_notify_enabled_v1';
+ let favoriteLineNotifyTimer=null;
+ function updateFavoriteLineNotificationStatus(){
+  const status=$('favLineNotifyStatus'),button=$('favLineNotifyEnable');if(!status||!button)return;
+  const enabled=localStorage.getItem(FAV_LINE_NOTIFY_KEY)==='1';
+  status.textContent=enabled?'LINE通知ON（アプリ起動中・5分ごと）':'LINE通知OFF（ブラウザ通知の許可は不要）';
+  button.textContent=enabled?'LINE通知を停止':'LINE通知を有効にする';
+ }
+ async function checkFavoriteLineNotifications(){
+  const list=read();if(!list.length)return;
+  try{
+   const response=await fetch('/api/line/favorite-racer-check',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({favorites:list.map(x=>({number:String(x.number),name:String(x.name||''))}))});
+   if(!response.ok)throw new Error('HTTP '+response.status);
+   const data=await response.json().catch(()=>({}));
+   const status=$('favLineNotifyStatus');
+   if(status&&data.sent_count!==undefined)status.textContent='LINE通知ON｜確認済み・送信 '+Number(data.sent_count||0)+'件';
+  }catch(error){console.warn('favorite LINE notification check failed',error);const status=$('favLineNotifyStatus');if(status)status.textContent='LINE確認エラー｜次回再試行';}
+ }
+ function startFavoriteLineNotifications(){
+  if(favoriteLineNotifyTimer)clearInterval(favoriteLineNotifyTimer);
+  updateFavoriteLineNotificationStatus();
+  checkFavoriteLineNotifications();
+  favoriteLineNotifyTimer=setInterval(()=>{if(document.visibilityState==='visible'&&localStorage.getItem(FAV_LINE_NOTIFY_KEY)==='1')checkFavoriteLineNotifications();},5*60*1000);
+ }
+ function toggleFavoriteLineNotifications(){
+  if(localStorage.getItem(FAV_LINE_NOTIFY_KEY)==='1'){
+   localStorage.removeItem(FAV_LINE_NOTIFY_KEY);
+   if(favoriteLineNotifyTimer)clearInterval(favoriteLineNotifyTimer);
+   favoriteLineNotifyTimer=null;updateFavoriteLineNotificationStatus();return;
+  }
+  localStorage.setItem(FAV_LINE_NOTIFY_KEY,'1');startFavoriteLineNotifications();
+ }
  const FAV_NOTIFY_KEY='krestiva_fav_notify_enabled_v1';
  const FAV_NOTIFY_SENT='krestiva_fav_notify_sent_v1';
  let favoriteNotifyTimer=null;
@@ -1134,10 +1169,6 @@ async function loadHomeDashboard(force=false){
    const venues=Object.entries(d.venues||{});
    const data=await Promise.all(venues.map(async([code,v])=>{try{return await fetch('/api/venue/'+code+'/races/today?date='+encodeURIComponent(d.date||''),{cache:'no-store'}).then(r=>r.ok?r.json():null).then(x=>({name:venueNames[Number(code)]||v.name||('会場'+code),races:x?.races||[]}));}catch(_){return null;}}));
    const found=[];data.filter(Boolean).forEach(v=>v.races.forEach(r=>(r.racers||[]).forEach(p=>{const fav=list.find(x=>String(x.number)===String(p.racer_number));if(fav)found.push({fav,venue:v.name,race:r.race_no,boat:p.boat,deadline:r.deadline_time||r.deadline||r.close_time||''});})));
-   try{
-    const lineResponse=await fetch('/api/line/favorite-racer-check',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({favorites:list.map(x=>({number:String(x.number),name:String(x.name||'')}))})});
-    if(!lineResponse.ok)console.warn('favorite LINE notification unavailable',lineResponse.status);
-   }catch(lineError){console.warn('favorite LINE notification request failed',lineError);}
    const sent=(()=>{try{return JSON.parse(localStorage.getItem(FAV_NOTIFY_SENT)||'{}');}catch(_){return{};}})();
    const today=d.date||new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Tokyo'}).replaceAll('-','');
    found.forEach(x=>{
