@@ -453,6 +453,8 @@ async function loadKrestivaVenueDetail(){
    const savedStatus=await statusResponse.json();
    const savedByRace=new Map((Array.isArray(savedStatus.saved_races)?savedStatus.saved_races:[]).map(item=>[Number(item.race_no),item]));
    const evaluatedRaces=new Set(Array.isArray(savedStatus.evaluated_races)?savedStatus.evaluated_races.map(Number):[]);
+   const savedRaceNos=new Set(savedByRace.keys());
+   const evaluatedSavedRaces=new Set([...evaluatedRaces].filter(raceNo=>savedRaceNos.has(raceNo)));
    // Read isolated Apify audit verdicts; this endpoint never changes live odds or bankroll data.
    const apifyAuditResponse=await fetch('/api/odds/apify-audit/daily?date='+encodeURIComponent(date),{cache:'no-store'});
    const apifyAuditData=apifyAuditResponse.ok?await apifyAuditResponse.json():{items:[]};
@@ -494,9 +496,9 @@ async function loadKrestivaVenueDetail(){
     }
    });
    if(aiCount)aiCount.textContent=received+'R';
-   const resultCount=document.getElementById('krRaceEvaluatedCount');if(resultCount)resultCount.textContent=evaluatedRaces.size+'R';
-   const progress=document.getElementById('krRaceProgress');if(progress)progress.textContent=Math.round(evaluatedRaces.size/Math.max(sorted.length,1)*100)+'%';
-   if(status)status.textContent=name+'：出走表 '+sorted.length+'R／保存済みAI予想 '+received+'R／結果照合済み '+evaluatedRaces.size+'R。競艇の保存データを直接照合しています。';
+   const resultCount=document.getElementById('krRaceEvaluatedCount');if(resultCount)resultCount.textContent=evaluatedSavedRaces.size+'R';
+   const progress=document.getElementById('krRaceProgress');if(progress)progress.textContent=savedRaceNos.size?Math.round(evaluatedSavedRaces.size/savedRaceNos.size*100)+'%':'—';
+   if(status)status.textContent=name+'：出走表 '+sorted.length+'R／保存済みAI予想 '+received+'R／保存済み予想の結果照合 '+evaluatedSavedRaces.size+'R。';
   }catch(error){
   if(venue!==String(document.getElementById('venue')?.value||''))return;
   if(rows)rows.innerHTML='<tr><td colspan="6">レース一覧を取得できません：'+String(error.message||error)+'</td></tr>';
