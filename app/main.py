@@ -8638,8 +8638,8 @@ def four_model_duel_performance(
 
 @app.get("/api/verification/simulation-5000")
 def simulation_5000_performance(
-    date_from: str | None = Query(default=None, pattern=r"^\\d{8}$"),
-    date_to: str | None = Query(default=None, pattern=r"^\\d{8}$"),
+    date_from: str | None = Query(default=None, pattern=r"^\d{8}$"),
+    date_to: str | None = Query(default=None, pattern=r"^\d{8}$"),
 ):
     """Read-only 5,000-yen virtual simulation, optionally bounded to the selected period."""
     for label, value in (("開始日", date_from), ("終了日", date_to)):
