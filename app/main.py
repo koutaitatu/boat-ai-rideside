@@ -8607,12 +8607,30 @@ def ai_duel_performance():
     return provider.get_ai_duel_performance()
 
 @app.get("/api/verification/four-model-duel")
-def four_model_duel_performance():
-    """Isolated four-model comparison; avoids unrelated legacy odds/date parsing."""
+def four_model_duel_performance(
+    date_from: str | None = Query(default=None, pattern=r"^\\d{8}$"),
+    date_to: str | None = Query(default=None, pattern=r"^\\d{8}$"),
+):
+    """Read-only four-model comparison, optionally bounded to a historical date range."""
+    if date_from:
+        try:
+            datetime.strptime(date_from, "%Y%m%d")
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail="開始日は実在する日付を指定してください。") from exc
+    if date_to:
+        try:
+            datetime.strptime(date_to, "%Y%m%d")
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail="終了日は実在する日付を指定してください。") from exc
+    if date_from and date_to:
+        start_dt = datetime.strptime(date_from, "%Y%m%d").date()
+        end_dt = datetime.strptime(date_to, "%Y%m%d").date()
+        if end_dt < start_dt or (end_dt - start_dt).days > 365:
+            raise HTTPException(status_code=422, detail="期間は1日以上、最大366日以内で指定してください。")
     reader = getattr(provider, "_get_four_model_duel_extension", None)
     if not callable(reader):
         return {"error": "four_model_comparison_unavailable"}
-    return reader()
+    return reader(date_from=date_from, date_to=date_to)
 
 @app.get("/api/verification/simulation-5000")
 def simulation_5000_performance():
