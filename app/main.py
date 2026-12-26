@@ -8443,8 +8443,10 @@ async def get_model_race_predictions(race_date: str, venue: str, race_no: int):
                 "heads": parsed(row[1]), "ranking": parsed(row[2]), "tickets": parsed(row[3]),
                 "combined_odds": row[4], "source_label": str(row[5] or ""), "saved_at": str(row[6] or "")
             }
-        if result["models"].get("new_ai_v2") or result["models"].get("new_ai"):
-            return result
+        # This endpoint is polled by the comparison UI. Return the saved rows
+        # immediately, including an empty/partial set; do not trigger slow live
+        # race-bundle diagnostics on every polling request.
+        return result
     except Exception as exc:
         logger.exception("MODEL_RACE_PREDICTION_READ_FAILED")
         return {**result, "available": False, "reason": type(exc).__name__}
