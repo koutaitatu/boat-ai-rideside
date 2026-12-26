@@ -4592,22 +4592,23 @@ function renderRacerPhotoGrid(boats,meetingStats=null){
     return db.localeCompare(da)||(Number(b.race_no||0)-Number(a.race_no||0));
    });
    const latest=history.slice(0,3);
-   const finishes=latest.map(x=>/^[1-6]$/.test(String(x.finish||''))?String(x.finish)+'着':String(x.finish||'—着'));
+   const finishes=latest.map(x=>{const raw=String(x.finish||'').trim().toUpperCase();return /^[1-6]$/.test(raw)?raw+'着':(raw?raw+'（特殊記録）':'記録不明');});
    const lane=Math.max(1,Math.min(6,Number(b.boat)||1));
-   const avg=latest.map(x=>Number(x.finish)).filter(n=>Number.isInteger(n)&&n>=1&&n<=6);
+   const avg=latest.map(x=>{const raw=String(x.finish||'').trim();return /^[1-6]$/.test(raw)?Number(raw):null;}).filter(n=>n!==null);
    const average=avg.length?(avg.reduce((a,v)=>a+v,0)/avg.length).toFixed(1)+'着':'—';
+   const specialCount=latest.length-avg.length;
    let trendLabel='保留',trendMark='・',trendColor='#9db2c8';
-   if(avg.length===3){
+   if(latest.length===3&&avg.length===3){
     const previousAverage=(avg[1]+avg[2])/2;
     if(avg[0]<=previousAverage-1){trendLabel='上向き';trendMark='↑';trendColor='#55d6a4';}
     else if(avg[0]>=previousAverage+1){trendLabel='下降';trendMark='↓';trendColor='#ff9b91';}
     else{trendLabel='横ばい';trendMark='→';trendColor='#9fc8f0';}
    }
-   const trendBadge='<small style="display:block;white-space:nowrap;word-break:keep-all;overflow-wrap:normal;width:max-content;max-width:100%;margin-top:4px;color:'+trendColor+';font-size:10px;font-weight:700;line-height:1.25">'+trendMark+' '+trendLabel+'</small>';
+   const trendBadge='<small style="display:block;white-space:nowrap;word-break:keep-all;overflow-wrap:normal;width:max-content;max-width:100%;margin-top:4px;color:'+trendColor+';font-size:10px;font-weight:700;line-height:1.25">'+trendMark+' '+trendLabel+(specialCount?'（特殊記録あり・判定保留）':'')+'</small>';
    return '<div style="display:grid;grid-template-columns:34px minmax(0,1fr) auto;gap:8px;align-items:center;padding:8px 9px;border:1px solid #35536f;border-radius:9px;background:#102b45">'+
     '<strong style="display:grid;place-items:center;width:28px;height:28px;border-radius:7px;background:'+laneColors[lane-1]+';color:'+laneText[lane-1]+'">'+lane+'</strong>'+
     '<div style="min-width:0"><strong style="display:flex;align-items:center;min-height:28px;line-height:1.15;font-size:10px;letter-spacing:-.25px;color:#f3f8ff;white-space:nowrap;overflow:hidden;text-overflow:clip">'+esc(String(b.racer||'選手名未取得').replace(/\s+/g,''))+'</strong><div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:3px">'+(finishes.length?finishes.map(v=>'<span style="padding:2px 6px;border-radius:5px;background:#1d4260;color:#e7f2fc;font-size:11px">'+esc(v)+'</span>').join(''):'<span style="font-size:11px;color:#b8cadd">記録なし</span>')+'</div>'+trendBadge+'</div>'+
-    '<div style="text-align:right"><strong style="display:block;color:#fff;font-size:13px">'+average+'</strong><small style="color:#b8cadd;font-size:10px">'+latest.length+'件</small></div></div>';
+    '<div style="text-align:right"><strong style="display:block;color:#fff;font-size:13px">'+average+'</strong><small style="color:#b8cadd;font-size:10px">'記録 '+latest.length+'件</small><small style="display:block;color:#b8cadd;font-size:9px">平均対象 '+avg.length+'件</small></div></div>';
   }).join('');
   const trendPanel='<section style="margin:0 0 12px;padding:11px;border:1px solid #3d6688;border-radius:12px;background:#0b2038;color:#edf6ff">'+
    '<div style="display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:8px;row-gap:3px"><strong style="font-size:13px;line-height:1.35;min-width:0">02-01 選手コンディション<br>02-02 成績トレンド</strong><span style="font-size:10px;line-height:1.3;color:#b9d4e9;text-align:right;white-space:nowrap">公式K<br>直近7日</span></div>'+
