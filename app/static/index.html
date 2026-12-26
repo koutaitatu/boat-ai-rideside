@@ -5914,6 +5914,29 @@ body.analysis-shot-focus section[data-panel=analysis] #aiDuelPerformance,body.an
     if(cats.ordinary_only)acc.ordinary++;
     return acc;
    },{missing:0,f:0,ordinary:0});
+   const stGroupFor=r=>{
+    const a=r.evidence?.saved_reason_analysis||{};
+    const detail=Array.isArray(a.st_value_details)?a.st_value_details.find(x=>x&&x.summary)||{}:{};
+    const recorded=Number(detail.recorded??a.st_recorded_boats??0);
+    const fCount=Number(detail.f_count??a.st_f_boats??0);
+    const missing=Array.isArray(detail.missing_boats)?detail.missing_boats.length:Number(a.st_missing_boats?.length||0);
+    const invalid=Array.isArray(detail.invalid_boats)?detail.invalid_boats.length:Number(a.st_invalid_boats?.length||0);
+    if(fCount>0)return 'f';
+    if(recorded===6&&missing===0&&invalid===0)return 'normal';
+    return 'incomplete';
+   };
+   const stOutcomeGroups=['f','normal','incomplete'].map(key=>{
+    const all=passRecords.filter(r=>stGroupFor(r)===key);
+    const done=all.filter(r=>r.result_confirmed&&Array.isArray(r.finish_order)&&r.finish_order.length>=3);
+    const firsts=done.reduce((acc,r)=>{
+     const boat=Number(r.finish_order[0]);
+     if(boat>=1&&boat<=6)acc[boat]=(acc[boat]||0)+1;
+     return acc;
+    },{});
+    const firstLabel=Object.entries(firsts).sort((a,b)=>Number(a[0])-Number(b[0])).map(([boat,n])=>boat+'号艇 '+n+'回').join('・')||'1着艇データなし';
+    return {key,total:all.length,done:done.length,firstLabel};
+   });
+
    const evidenceStats=passRecords.reduce((acc,r)=>{
     const ev=r.evidence&&typeof r.evidence==='object'?r.evidence:{};
     const boats=ev.feature_evidence&&typeof ev.feature_evidence==='object'?Object.values(ev.feature_evidence).filter(v=>v&&typeof v==='object'):[];
@@ -5999,8 +6022,13 @@ body.analysis-shot-focus section[data-panel=analysis] #aiDuelPerformance,body.an
      '<div class="klab-pass-kpi"><span>ST未取得・データ不備</span><strong>'+stReasonStats.missing+'件</strong></div>'+
      '<div class="klab-pass-kpi"><span>F発生あり</span><strong>'+stReasonStats.f+'件</strong></div>'+
      '<div class="klab-pass-kpi"><span>通常STのみ・数値評価対象</span><strong>'+stReasonStats.ordinary+'件</strong></div></div>'+
+     '<div class="klab-pass-note"><strong>Fあり・Fなしの結果比較</strong><div class="klab-muted">公式結果照合済みのレースだけで1着艇を比較します。相関の確認であり、Fが見送りの原因だったと断定するものではありません。</div>'+
+     '<div class="klab-pass-kpis">'+stOutcomeGroups.map(g=>{
+      const label=g.key==='f'?'Fあり':(g.key==='normal'?'Fなし・6艇通常ST':'ST不完全');
+      return '<div class="klab-pass-kpi"><span>'+label+'｜結果 '+g.done+'/'+g.total+'件</span><strong>'+g.firstLabel+'</strong></div>';
+     }).join('')+'</div></div>'+
      '<div class="klab-muted">分類は重複する場合があります。通常STの数値について、当時の良否基準が保存されていないレースは良否を断定しません。</div>'+
-     '<div class="klab-muted" style="margin-top:9px">レースをタップすると、保存データから確認できる判定根拠・モデル買い目・公式結果を確認できます。</div>'+(reasonRows||'<div class="klab-empty">見送り記録がありません。</div>');
+     '<details class="klab-pass-records-compact" style="margin-top:10px;border:1px solid #315675;border-radius:12px;padding:10px 12px"><summary style="font-weight:700;cursor:pointer">個別レースの詳細を開く（'+passRecords.length+'件）</summary><div style="display:grid;gap:9px;margin-top:10px">'+(reasonRows||'<div class="klab-empty">見送り記録がありません。</div>')+'</div></details>';
    }
    const passRaceOutcomes=reviewed.reduce((acc,r)=>{
     const actual=r.finish_order.slice(0,3).map(Number).join('-');
