@@ -4241,6 +4241,81 @@ def analyze(req: AnalyzeRequest):
         stake_tier=stake_signal.get("tier") or stake_signal.get("status"),
         feature_evidence=_build_feature_evidence(req.race, ranking),
     )
+
+    # Persist an explicit pass-decision snapshot only when the live analysis says
+    # this race should be skipped. A missing independent model must remain pending:
+    # never judge a pass as correct from a partial model-ticket set.
+    pass_verdict = (
+        "見送り候補"
+        if judgement == "見送り候補" or stake_signal.get("status") in ("見送り", "見送り候補")
+        else None
+    )
+    if pass_verdict and getattr(provider, "_db_available", False):
+        try:
+            pass_model_keys = ("new_ai_v2", "legacy_ai", "rideside", "krestiva_character")
+            saved_pass_models = {}
+            with provider._db_connect() as db:
+                pass_rows = db.execute(
+                    """SELECT model_key,tickets_json FROM model_race_predictions
+                       WHERE race_date=? AND CAST(venue_code AS INTEGER)=? AND race_no=?""",
+                    (model_race_date, int(req.race.venue), int(req.race.race_no)),
+                ).fetchall()
+                for saved_key, tickets_raw in pass_rows:
+                    if saved_key not in pass_model_keys:
+                        continue
+                    try:
+                        raw_tickets = json.loads(tickets_raw or "[]")
+                    except (TypeError, ValueError):
+                        raw_tickets = []
+                    valid_tickets = []
+                    for raw_ticket in raw_tickets if isinstance(raw_tickets, list) else []:
+                        ticket = str(raw_ticket).strip()
+                        parts = ticket.split("-")
+                        if len(parts) == 3 and all(part in {"1","2","3","4","5","6"} for part in parts) and len(set(parts)) == 3:
+                            valid_tickets.append(ticket)
+                    if valid_tickets:
+                        saved_pass_models[saved_key] = list(dict.fromkeys(valid_tickets))
+                four_models_complete = all(saved_pass_models.get(key) for key in pass_model_keys)
+                ticket_union = (
+                    sorted({ticket for key in pass_model_keys for ticket in saved_pass_models[key]})
+                    if four_models_complete else []
+                )
+                pass_evidence = {
+                    "ticket_union": ticket_union,
+                    "model_tickets": saved_pass_models,
+                    "models_available": [key for key in pass_model_keys if saved_pass_models.get(key)],
+                    "missing_models": [key for key in pass_model_keys if not saved_pass_models.get(key)],
+                    "four_models_complete": four_models_complete,
+                    "combined_odds": total,
+                    "target_combined_odds": req.target_combined_odds,
+                }
+                db.execute("""CREATE TABLE IF NOT EXISTS ai_pass_decisions (
+                    race_date TEXT NOT NULL, venue_code TEXT NOT NULL, race_no INTEGER NOT NULL,
+                    verdict TEXT NOT NULL, reasons_json TEXT NOT NULL, evidence_json TEXT NOT NULL,
+                    created_at TEXT NOT NULL, PRIMARY KEY(race_date,venue_code,race_no)
+                )""")
+                db.execute("""INSERT INTO ai_pass_decisions
+                    (race_date,venue_code,race_no,verdict,reasons_json,evidence_json,created_at)
+                    VALUES (?,?,?,?,?,?,?)
+                    ON CONFLICT(race_date,venue_code,race_no) DO UPDATE SET
+                    verdict=excluded.verdict,reasons_json=excluded.reasons_json,
+                    evidence_json=excluded.evidence_json""",
+                    (model_race_date, str(int(req.race.venue)), int(req.race.race_no),
+                     pass_verdict,
+                     json.dumps([judgement_reason, str(stake_signal.get("reason") or "")][:12], ensure_ascii=False),
+                     json.dumps(pass_evidence, ensure_ascii=False)[:12000],
+                     datetime.now(ZoneInfo("Asia/Tokyo")).isoformat(timespec="seconds")))
+            logger.info(
+                "PASS_DECISION_AUTO_SAVED date=%s venue=%s race=%s four_models=%s tickets=%s",
+                model_race_date, req.race.venue, req.race.race_no,
+                four_models_complete, len(ticket_union),
+            )
+        except Exception:
+            # Audit persistence must not interrupt the user's live prediction response.
+            logger.exception(
+                "PASS_DECISION_AUTO_SAVE_FAILED date=%s venue=%s race=%s",
+                model_race_date, req.race.venue, req.race.race_no,
+            )
     return {
         "venue": req.race.venue,
         "race_no": req.race.race_no,
