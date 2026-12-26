@@ -8637,11 +8637,25 @@ def four_model_duel_performance(
     return reader(date_from=date_from, date_to=date_to)
 
 @app.get("/api/verification/simulation-5000")
-def simulation_5000_performance():
-    """Compatibility route: the 5,000-yen simulation is part of the AI duel report."""
+def simulation_5000_performance(
+    date_from: str | None = Query(default=None, pattern=r"^\\d{8}$"),
+    date_to: str | None = Query(default=None, pattern=r"^\\d{8}$"),
+):
+    """Read-only 5,000-yen virtual simulation, optionally bounded to the selected period."""
+    for label, value in (("開始日", date_from), ("終了日", date_to)):
+        if value:
+            try:
+                datetime.strptime(value, "%Y%m%d")
+            except ValueError as exc:
+                raise HTTPException(status_code=422, detail=f"{label}は実在する日付を指定してください。") from exc
+    if date_from and date_to:
+        start_dt = datetime.strptime(date_from, "%Y%m%d").date()
+        end_dt = datetime.strptime(date_to, "%Y%m%d").date()
+        if end_dt < start_dt or (end_dt - start_dt).days > 365:
+            raise HTTPException(status_code=422, detail="期間は1日以上、最大366日以内で指定してください。")
     reader = getattr(provider, "get_simulation_5000_performance", None)
     if callable(reader):
-        return reader()
+        return reader(date_from=date_from, date_to=date_to)
     return provider.get_ai_duel_performance()
 
 
