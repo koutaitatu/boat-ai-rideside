@@ -5941,13 +5941,17 @@ body.analysis-shot-focus section[data-panel=analysis] #aiDuelPerformance,body.an
     const venueLabel=passVenueNames[String(Number(r.venue_code))]||'場名不明';
     const hasReason=reasons.length>0;
     const clueHtml=Array.isArray(analysis.clues)&&analysis.clues.length?analysis.clues.map(x=>'<div class="klab-muted">・'+textSafe(x)+'</div>').join(''):'<div class="klab-muted">保存値だけでは理由を特定できません。</div>';
+    const stDetails=Array.isArray(analysis.st_value_details)?analysis.st_value_details.filter(x=>x&&!x.summary):[];
+    const stSummary=Array.isArray(analysis.st_value_details)?analysis.st_value_details.find(x=>x&&x.summary)||{}:{};
+    const stDetailsHtml=stDetails.map(x=>'<span class="klab-pill">'+Number(x.boat)+'号艇：'+textSafe(x.value==null?x.status:x.value+'（'+x.status+'）')+'</span>').join(' ');
+    const stAuditHtml=stDetails.length?'<div class="klab-pass-note"><strong>STの艇別内訳（保存時の値）</strong><div class="klab-muted">記録 '+Number(stSummary.recorded||0)+'/6｜通常ST '+Number(stSummary.ordinary||0)+'/6｜F '+Number(stSummary.f_count||0)+'艇｜未記録 '+(Array.isArray(stSummary.missing_boats)?stSummary.missing_boats.length:0)+'艇</div><div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px">'+stDetailsHtml+'</div><div class="klab-muted">Fは負の値として保存されているため、通常STの件数とは分けて表示しています。未記録・数値異常の艇番も確認できます。</div></div>':'';
     return '<details class="klab-pass-record"><summary><span class="klab-pass-record-title">'+textSafe(dateLabel)+'｜'+textSafe(venueLabel)+' '+Number(r.race_no)+'R'+
      '<span class="klab-pass-record-sub">'+textSafe(r.verdict||'判断区分不明')+'｜実結果 '+textSafe(actual)+'</span></span>'+
      '<span class="klab-pill">'+(hasReason?'当時理由あり':(analysis.clues?.length?'根拠分析あり':'理由不明'))+'</span></summary>'+
      '<div class="klab-pass-record-body">'+
      '<div class="klab-muted"><strong>当時の判断理由：</strong>'+(hasReason?textSafe(reasons.join('／')):'説明文は未保存（判定ランクとは別項目です）')+'</div>'+
      '<div class="klab-pass-note"><strong>保存データから確認できる判定根拠</strong><div class="klab-muted">'+textSafe(analysis.status||'分析データなし')+'</div>'+clueHtml+
-     '<div class="klab-muted">合成オッズ：'+(analysis.combined_odds!=null?textSafe(Number(analysis.combined_odds).toFixed(2)+'倍'):'未保存')+'｜展示 '+Number(analysis.exhibition_boats||0)+'/6｜有効ST '+Number(analysis.valid_st_boats||0)+'/6</div></div>'+
+     '<div class="klab-muted">合成オッズ：'+(analysis.combined_odds!=null?textSafe(Number(analysis.combined_odds).toFixed(2)+'倍'):'未保存')+'｜展示 '+Number(analysis.exhibition_boats||0)+'/6｜ST記録 '+Number(analysis.st_recorded_boats||0)+'/6｜通常ST '+Number(analysis.valid_st_boats||0)+'/6｜F '+Number(analysis.st_f_boats||0)+'艇</div></div>'+stAuditHtml+
      '<div class="klab-muted"><strong>保存済みの関連根拠：</strong>合成オッズ '+textSafe(oddsLabel)+'｜'+textSafe(featureLabel)+'</div>'+
      '<div class="klab-muted"><strong>モデル買い目：</strong>'+textSafe(ticketLabel)+'</div>'+
      '<div class="klab-muted"><strong>4モデルの保存状況：</strong>'+archiveCount+'/4モデル確認済み</div>'+archiveDetails+
