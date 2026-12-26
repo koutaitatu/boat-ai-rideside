@@ -5701,6 +5701,25 @@ body.analysis-shot-focus section[data-panel=analysis] #aiDuelPerformance,body.an
   #krestivaResearchLabPanel .klab-muted{color:#a9c1d5;font-size:10px;line-height:1.5}
   #krestivaResearchLabPanel .klab-pill{display:inline-block;padding:3px 7px;border-radius:99px;background:#244766;color:#d9efff;font-size:10px;font-weight:900;white-space:nowrap}
   #krestivaResearchLabPanel .klab-empty{padding:10px;border:1px dashed #52728f;border-radius:9px;color:#c1d4e5;font-size:11px;line-height:1.6}
+  #krestivaResearchLabPanel .klab-pass-kpis{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin:9px 0}
+  #krestivaResearchLabPanel .klab-pass-kpi{background:#0c2035;border:1px solid #355472;border-radius:10px;padding:9px;min-width:0}
+  #krestivaResearchLabPanel .klab-pass-kpi span{display:block;color:#b9cfe1;font-size:10px;line-height:1.4}
+  #krestivaResearchLabPanel .klab-pass-kpi strong{display:block;color:#fff;font-size:20px;line-height:1.2;margin-top:3px;font-variant-numeric:tabular-nums}
+  #krestivaResearchLabPanel .klab-pass-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin-top:8px}
+  #krestivaResearchLabPanel .klab-pass-model{background:#0c2035;border:1px solid #355472;border-radius:9px;padding:8px;min-width:0}
+  #krestivaResearchLabPanel .klab-pass-model strong{display:block;color:#fff;font-size:12px}
+  #krestivaResearchLabPanel .klab-pass-model span{display:block;color:#c2d4e4;font-size:11px;margin-top:4px}
+  #krestivaResearchLabPanel .klab-pass-record{margin-top:7px;border:1px solid #355472;border-radius:10px;background:#0c2035;overflow:hidden}
+  #krestivaResearchLabPanel .klab-pass-record summary{list-style:none;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px;cursor:pointer}
+  #krestivaResearchLabPanel .klab-pass-record summary::-webkit-details-marker{display:none}
+  #krestivaResearchLabPanel .klab-pass-record summary:after{content:'＋';color:#b9d8ee;font-weight:900}
+  #krestivaResearchLabPanel .klab-pass-record[open] summary:after{content:'－'}
+  #krestivaResearchLabPanel .klab-pass-record-title{min-width:0;color:#fff;font-size:12px;font-weight:850}
+  #krestivaResearchLabPanel .klab-pass-record-sub{display:block;color:#b6ccde;font-size:10px;font-weight:500;margin-top:3px}
+  #krestivaResearchLabPanel .klab-pass-record-body{padding:0 10px 10px;border-top:1px solid #29445f}
+  #krestivaResearchLabPanel .klab-pass-record-body .klab-muted{font-size:11px;margin-top:7px;overflow-wrap:anywhere}
+  #krestivaResearchLabPanel .klab-pass-note{padding:9px;border-radius:9px;background:#162f49;color:#d3e4f2;font-size:11px;line-height:1.55;margin-top:8px}
+  @media(max-width:380px){#krestivaResearchLabPanel .klab-pass-list{grid-template-columns:1fr}}
   #krestivaResearchLabPanel .klab-shot{width:100%;margin-top:8px;background:#d6b45c;color:#17263a;border:0}
   #krestivaResearchLabPanel.klab-shot-mode .klab-hero,
   #krestivaResearchLabPanel.klab-shot-mode .klab-actions,
@@ -5878,6 +5897,7 @@ body.analysis-shot-focus section[data-panel=analysis] #aiDuelPerformance,body.an
     const firsts=Object.entries(x.firsts).sort((a,b)=>Number(a[0])-Number(b[0])).map(([lane,count])=>lane+'号艇 '+count+'回').join('・')||'1着艇データなし';
     return '<div class="klab-row"><div><strong>'+textSafe(x.verdict)+'</strong><div class="klab-muted">保存 '+x.total+'件｜結果照合 '+x.done+'件</div><div class="klab-muted">照合済みの1着艇：'+textSafe(firsts)+'</div></div><span class="klab-pill">'+(x.total?Math.round(x.done/x.total*100):0)+'% 照合</span></div>';
    }).join(''):'<div class="klab-empty">見送り判断の保存記録がありません。判断を保存すると、公式結果の照合後にここへ表示します。</div>';
+
    const hasOriginalReason=r=>Array.isArray(r.reasons)&&r.reasons.some(x=>{
     const value=String(x||'').trim();
     return value&&!value.includes('過去に保存された判断区分を復元');
@@ -5885,18 +5905,42 @@ body.analysis-shot-focus section[data-panel=analysis] #aiDuelPerformance,body.an
    const reasonCount=reviewed.filter(hasOriginalReason).length;
    const reasonSavedAll=passRecords.filter(hasOriginalReason).length;
    const reasonUnknown=passRecords.length-reasonSavedAll;
+   const evidenceStats=passRecords.reduce((acc,r)=>{
+    const ev=r.evidence&&typeof r.evidence==='object'?r.evidence:{};
+    const boats=ev.feature_evidence&&typeof ev.feature_evidence==='object'?Object.values(ev.feature_evidence).filter(v=>v&&typeof v==='object'):[];
+    if(boats.length)acc.featureRaces++;
+    if(ev.combined_odds!=null&&Number.isFinite(Number(ev.combined_odds)))acc.oddsRaces++;
+    const tickets=ev.model_tickets&&typeof ev.model_tickets==='object'?ev.model_tickets:{};
+    if(order.some(key=>Array.isArray(tickets[key])&&tickets[key].length))acc.ticketRaces++;
+    return acc;
+   },{featureRaces:0,oddsRaces:0,ticketRaces:0});
    const reasonRows=passRecords.map(r=>{
     const reasons=Array.isArray(r.reasons)?r.reasons.map(x=>String(x||'').trim()).filter(x=>x&&!x.includes('過去に保存された判断区分を復元')):[];
-    const archive=r.evidence?.model_archive&&typeof r.evidence.model_archive==='object'?r.evidence.model_archive:{};
+    const ev=r.evidence&&typeof r.evidence==='object'?r.evidence:{};
+    const archive=ev.model_archive&&typeof ev.model_archive==='object'?ev.model_archive:{};
     const archiveCount=order.filter(key=>archive[key]&&(Number(archive[key].heads_count||0)+Number(archive[key].ranking_count||0)+Number(archive[key].tickets_count||0)>0)).length;
+    const tickets=ev.model_tickets&&typeof ev.model_tickets==='object'?ev.model_tickets:{};
+    const ticketCounts=order.map(key=>(Array.isArray(tickets[key])?tickets[key].length:0));
+    const ticketLabel=order.map((key,i)=>names[key]+' '+ticketCounts[i]).filter((v,i)=>ticketCounts[i]>0).join('・')||'モデル別買い目なし';
+    const feature=ev.feature_evidence&&typeof ev.feature_evidence==='object'?Object.values(ev.feature_evidence).filter(v=>v&&typeof v==='object'):[];
+    const featureFields=feature.flatMap(v=>Object.values(v.features&&typeof v.features==='object'?v.features:{}));
+    const countPresent=key=>feature.filter(v=>v.features&&v.features[key]!=null&&v.features[key]!=='').length;
+    const featureLabel=feature.length?('艇データ '+feature.length+'/6｜展示 '+countPresent('exhibition_time')+'/6｜ST '+countPresent('start_timing')+'/6｜特徴値 '+featureFields.filter(v=>v!=null&&v!=='').length+'項目'):'出走表・展示/STの保存根拠なし';
+    const oddsLabel=ev.combined_odds!=null&&Number.isFinite(Number(ev.combined_odds))?Number(ev.combined_odds).toFixed(2)+'倍':'保存なし';
     const actual=Array.isArray(r.finish_order)&&r.finish_order.length>=3?r.finish_order.slice(0,3).join('-'):'結果未確定';
     const raceDate=String(r.race_date||'');
     const dateLabel=/^\d{8}$/.test(raceDate)?raceDate.slice(0,4)+'/'+raceDate.slice(4,6)+'/'+raceDate.slice(6,8):raceDate;
-    return '<div class="klab-row"><div><strong>'+textSafe(dateLabel)+'｜'+textSafe(r.venue_code)+'場 '+Number(r.race_no)+'R</strong>'+
-     '<div class="klab-muted">判断区分：'+textSafe(r.verdict||'不明')+'｜実結果：'+textSafe(actual)+'</div>'+
-     '<div class="klab-muted">'+(reasons.length?'保存理由：'+textSafe(reasons.join('／')):'元の判断理由：未保存・復元不可')+'</div>'+
-     '<div class="klab-muted">モデル保存アーカイブ：'+archiveCount+'/4モデル</div></div>'+
-     '<span class="klab-pill">'+(reasons.length?'理由保存済':'理由不明')+'</span></div>';
+    const hasReason=reasons.length>0;
+    return '<details class="klab-pass-record"><summary><span class="klab-pass-record-title">'+textSafe(dateLabel)+'｜'+textSafe(r.venue_code)+'場 '+Number(r.race_no)+'R'+
+     '<span class="klab-pass-record-sub">'+textSafe(r.verdict||'判断区分不明')+'｜実結果 '+textSafe(actual)+'</span></span>'+
+     '<span class="klab-pill">'+(hasReason?'理由保存済':'理由不明')+'</span></summary>'+
+     '<div class="klab-pass-record-body">'+
+     '<div class="klab-muted"><strong>当時の判断理由：</strong>'+(hasReason?textSafe(reasons.join('／')):'保存されていません。元の理由は復元できていません。')+'</div>'+
+     '<div class="klab-muted"><strong>保存済みの関連根拠：</strong>合成オッズ '+textSafe(oddsLabel)+'｜'+textSafe(featureLabel)+'</div>'+
+     '<div class="klab-muted"><strong>モデル買い目：</strong>'+textSafe(ticketLabel)+'</div>'+
+     '<div class="klab-muted"><strong>モデルアーカイブ：</strong>'+archiveCount+'/4モデル｜保存区分 '+textSafe(ev.restore_basis||'記録なし')+'</div>'+
+     '<div class="klab-muted"><strong>公式3連単：</strong>'+textSafe(actual)+'</div>'+
+     '</div></details>';
    }).join('');
    const modelAudit=order.map(key=>{
     const available=reviewed.filter(r=>Array.isArray(r.evidence?.model_tickets?.[key]));
@@ -5912,9 +5956,14 @@ body.analysis-shot-focus section[data-panel=analysis] #aiDuelPerformance,body.an
     return r.evidence.ticket_union.some(ticket=>String(ticket).replace(/[－−]/g,'-').replace(/\s/g,'')===actual);
    });
    if($('klabPassReasonAudit')){
-    $('klabPassReasonAudit').innerHTML='<strong>判断理由・保存元の確認</strong>'+
-     '<div class="klab-muted">全保存 '+passRecords.length+'件｜理由保存済 '+reasonSavedAll+'件｜理由不明 '+reasonUnknown+'件。理由不明は推測で補いません。</div>'+
-     '<div class="klab-muted">各レースの保存理由・公式結果・4モデルのアーカイブ件数を表示します。</div>'+(reasonRows||'<div class="klab-empty">見送り記録がありません。</div>');
+    $('klabPassReasonAudit').innerHTML='<strong>判断理由と保存データの調査</strong>'+
+     '<div class="klab-pass-kpis">'+
+     '<div class="klab-pass-kpi"><span>見送り記録</span><strong>'+passRecords.length+'件</strong></div>'+
+     '<div class="klab-pass-kpi"><span>理由保存済み</span><strong>'+reasonSavedAll+'件</strong></div>'+
+     '<div class="klab-pass-kpi"><span>理由不明</span><strong>'+reasonUnknown+'件</strong></div>'+
+     '<div class="klab-pass-kpi"><span>出走・展示等の根拠あり</span><strong>'+evidenceStats.featureRaces+'件</strong></div></div>'+
+     '<div class="klab-pass-note">理由不明は推測で補いません。合成オッズ・出走表・展示/ST・モデル買い目は「保存された関連データ」として表示し、当時の判断理由とは区別します。</div>'+
+     '<div class="klab-muted" style="margin-top:9px">レースをタップすると、当時の理由・保存根拠・モデル買い目・公式結果を確認できます。</div>'+(reasonRows||'<div class="klab-empty">見送り記録がありません。</div>');
    }
    const passRaceOutcomes=reviewed.reduce((acc,r)=>{
     const actual=r.finish_order.slice(0,3).map(Number).join('-');
@@ -5925,12 +5974,17 @@ body.analysis-shot-focus section[data-panel=analysis] #aiDuelPerformance,body.an
     if(union.includes(actual))acc.hit++;else acc.miss++;
     return acc;
    },{hit:0,miss:0,unavailable:0});
-   $('klabPassModelAudit').innerHTML='<strong>保存済み買い目と実際の3連単を照合</strong><div class="klab-muted">各モデルの保存買い目が残っているレースだけを母数にします。再予想・買い目生成は行いません。</div>'+
-    modelAudit.map(x=>'<div class="klab-row"><div><strong>'+textSafe(names[x.key])+'</strong><div class="klab-muted">買い目保存 '+x.available+'件</div></div><span class="klab-pill">'+x.hits+'件一致</span></div>').join('')+
-    '<div class="klab-row"><div><strong>4モデル買い目の合算</strong><div class="klab-muted">合算買い目保存 '+unionAvailable.length+'件</div></div><span class="klab-pill">'+unionHits.length+'件一致</span></div>'+
-    '<div class="klab-muted">元の判断理由が保存されているレース：'+reasonCount+'件／'+reviewed.length+'件。復元時の説明文は判断理由として数えていません。</div>'+
-    '<div class="klab-row"><div><strong>見送り後の買い目照合</strong><div class="klab-muted">保存済み買い目に実際の3連単が含まれたレース</div></div><span class="klab-pill">'+passRaceOutcomes.hit+'件</span></div>'+
-    '<div class="klab-muted">保存買い目あり・不一致 '+passRaceOutcomes.miss+'件｜買い目データ不足 '+passRaceOutcomes.unavailable+'件。これは買い目の一致確認であり、見送り判断の正誤・回収率・利益を示すものではありません。</div>';
+
+   $('klabPassModelAudit').innerHTML='<strong>保存買い目と実際の3連単</strong>'+
+    '<div class="klab-muted">保存済みの買い目だけを照合。再予想・買い目生成は行いません。</div>'+
+    '<div class="klab-pass-list">'+modelAudit.map(x=>'<div class="klab-pass-model"><strong>'+textSafe(names[x.key])+'</strong><span>保存 '+x.available+'件｜一致 '+x.hits+'件</span></div>').join('')+
+    '<div class="klab-pass-model"><strong>4モデル合算</strong><span>保存 '+unionAvailable.length+'件｜一致 '+unionHits.length+'件</span></div></div>'+
+    '<div class="klab-pass-kpis">'+
+    '<div class="klab-pass-kpi"><span>見送り後に買い目一致</span><strong>'+passRaceOutcomes.hit+'件</strong></div>'+
+    '<div class="klab-pass-kpi"><span>買い目不一致</span><strong>'+passRaceOutcomes.miss+'件</strong></div>'+
+    '<div class="klab-pass-kpi"><span>買い目データ不足</span><strong>'+passRaceOutcomes.unavailable+'件</strong></div>'+
+    '<div class="klab-pass-kpi"><span>理由保存済み（照合済）</span><strong>'+reasonCount+'/'+reviewed.length+'件</strong></div></div>'+
+    '<div class="klab-pass-note">買い目の一致確認であり、見送り判断の正誤・回収率・利益を示すものではありません。</div>';
    }
    const now=new Intl.DateTimeFormat('ja-JP',{timeZone:'Asia/Tokyo',hour:'2-digit',minute:'2-digit',hour12:false}).format(new Date());
    if(status)status.textContent='更新 '+now+'｜読み取り専用｜予想・買い目・資金配分への変更なし';
