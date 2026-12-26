@@ -7579,7 +7579,7 @@ async function loadFourModelDuelForCurrentPeriod(){
   let duelLoadError=null;
   let periodLabel='累計';
   try{
-   const period=window.currentSameRacePeriod||'day';
+   const period=window.currentAiAnalysisPeriod||'day';
    const selectedDate=document.getElementById('aiAuditDate')?.value||'';
    const end=/^\d{4}-\d{2}-\d{2}$/.test(selectedDate)?selectedDate:(()=>{const now=new Date();return now.getFullYear()+'-'+String(now.getMonth()+1).padStart(2,'0')+'-'+String(now.getDate()).padStart(2,'0');})();
    const endCompact=end.replaceAll('-','');
@@ -7754,9 +7754,9 @@ window.krestivaRefreshAnalysis=function(event){
 async function refreshAiVirtualSimulationForCurrentPeriod(){
  const requestId=(window.aiVirtualSimulationRequestId||0)+1;
  window.aiVirtualSimulationRequestId=requestId;
- const period=window.currentSameRacePeriod||'all';
+ const period=window.currentAiAnalysisPeriod||'day';
  const selectedDate=document.getElementById('aiAuditDate')?.value||'';
- const end=/^\\d{4}-\\d{2}-\\d{2}$/.test(selectedDate)?selectedDate:(()=>{const now=new Date();return now.getFullYear()+'-'+String(now.getMonth()+1).padStart(2,'0')+'-'+String(now.getDate()).padStart(2,'0');})();
+ const end=/^\d{4}-\d{2}-\d{2}$/.test(selectedDate)?selectedDate:(()=>{const now=new Date();return now.getFullYear()+'-'+String(now.getMonth()+1).padStart(2,'0')+'-'+String(now.getDate()).padStart(2,'0');})();
  const params=new URLSearchParams();
  let periodLabel='累計';
  const compact=end.replaceAll('-','');
