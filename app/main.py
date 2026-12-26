@@ -7683,6 +7683,98 @@ async def save_pass_decision(request: Request):
     raise HTTPException(status_code=503, detail="履歴DBを復旧中です。")
 
 
+@app.post("/api/verification/pass-decisions/backfill")
+def backfill_pass_decisions():
+    """Restore only historical rows with an explicitly saved pass label; never infer a pass."""
+    if not _verification_history_db_recover():
+        raise HTTPException(status_code=503, detail="履歴DBを復旧中です。")
+    model_keys = ("new_ai_v2", "legacy_ai", "rideside", "krestiva_character")
+    inserted = incomplete_models = missing_result = 0
+    try:
+        with provider._db_connect() as db:
+            db.execute("""CREATE TABLE IF NOT EXISTS ai_pass_decisions (
+                race_date TEXT NOT NULL, venue_code TEXT NOT NULL, race_no INTEGER NOT NULL,
+                verdict TEXT NOT NULL, reasons_json TEXT NOT NULL, evidence_json TEXT NOT NULL,
+                created_at TEXT NOT NULL, PRIMARY KEY(race_date,venue_code,race_no)
+            )""")
+            rows = db.execute("""SELECT p.race_date,p.venue_code,p.race_no,p.stake_tier,
+                       p.combined_odds,p.feature_evidence_json,p.saved_at,
+                       r.result_json
+                FROM race_predictions p
+                LEFT JOIN race_results r
+                  ON CAST(r.race_date AS TEXT)=CAST(p.race_date AS TEXT)
+                 AND CAST(r.venue_code AS INTEGER)=CAST(p.venue_code AS INTEGER)
+                 AND CAST(r.race_no AS INTEGER)=CAST(p.race_no AS INTEGER)
+                WHERE TRIM(COALESCE(p.stake_tier,'')) IN ('見送り','見送り候補')
+                ORDER BY p.race_date DESC,p.venue_code,p.race_no
+                LIMIT 2000""").fetchall()
+            for race_date, venue, race_no, tier, combined_odds, raw_features, saved_at, raw_result in rows:
+                try:
+                    features = json.loads(raw_features or "{}")
+                except (TypeError, ValueError):
+                    features = {}
+                model_tickets = {}
+                model_rows = db.execute("""SELECT model_key,tickets_json
+                    FROM model_race_predictions
+                    WHERE race_date=? AND CAST(venue_code AS INTEGER)=? AND race_no=?""",
+                    (str(race_date), int(venue), int(race_no))).fetchall()
+                for model_key, raw_tickets in model_rows:
+                    if model_key not in model_keys:
+                        continue
+                    try:
+                        parsed = json.loads(raw_tickets or "[]")
+                    except (TypeError, ValueError):
+                        parsed = []
+                    clean = []
+                    for item in parsed if isinstance(parsed, list) else []:
+                        value = str(item.get("ticket") if isinstance(item, dict) else item or "")
+                        value = value.replace("－","-").replace("−","-").replace(" ","")
+                        parts = value.split("-")
+                        if len(parts)==3 and all(part in {"1","2","3","4","5","6"} for part in parts) and len(set(parts))==3:
+                            clean.append(value)
+                    if clean:
+                        model_tickets[model_key] = sorted(set(clean))
+                complete = all(model_tickets.get(key) for key in model_keys)
+                if not complete:
+                    incomplete_models += 1
+                union = sorted({ticket for key in model_keys for ticket in model_tickets.get(key, [])}) if complete else []
+                try:
+                    result_data = json.loads(raw_result or "{}")
+                    actual = provider._extract_actual_order(result_data)
+                except (TypeError, ValueError, AttributeError):
+                    actual = None
+                if not actual or len(actual) < 3:
+                    missing_result += 1
+                evidence = {
+                    "ticket_union": union,
+                    "model_tickets": model_tickets,
+                    "models_available": [key for key in model_keys if model_tickets.get(key)],
+                    "missing_models": [key for key in model_keys if not model_tickets.get(key)],
+                    "four_models_complete": complete,
+                    "combined_odds": combined_odds,
+                    "historical_restore": True,
+                    "restore_basis": "race_predictions.stake_tier exact saved value",
+                    "result_present": bool(actual and len(actual)>=3),
+                    "feature_evidence": features if isinstance(features, dict) else {},
+                }
+                cursor = db.execute("""INSERT INTO ai_pass_decisions
+                    (race_date,venue_code,race_no,verdict,reasons_json,evidence_json,created_at)
+                    VALUES (?,?,?,?,?,?,?) ON CONFLICT(race_date,venue_code,race_no) DO NOTHING""",
+                    (str(race_date), str(int(venue)), int(race_no), str(tier),
+                     json.dumps(["過去に保存された判断区分を復元（推測なし）"], ensure_ascii=False),
+                     json.dumps(evidence, ensure_ascii=False)[:12000],
+                     str(saved_at or datetime.now(ZoneInfo("Asia/Tokyo")).isoformat())))
+                inserted += max(0, int(getattr(cursor, "rowcount", 0) or 0))
+        result = {"available": True, "inserted": inserted, "incomplete_four_model_records": incomplete_models,
+                  "missing_confirmed_result": missing_result,
+                  "note": "保存済み判断区分が「見送り」「見送り候補」と完全一致する記録だけを追加。既存記録は上書きしません。"}
+        logger.info("PASS_DECISIONS_BACKFILL_FINISHED %s", json.dumps(result, ensure_ascii=False))
+        return result
+    except Exception as exc:
+        logger.exception("PASS_DECISIONS_BACKFILL_FAILED")
+        raise HTTPException(status_code=503, detail="過去の見送り記録を復元できませんでした。") from exc
+
+
 @app.get("/api/verification/pass-decisions")
 def list_pass_decisions(date_from: str | None = Query(default=None, pattern=r"^\d{8}$"),
                         date_to: str | None = Query(default=None, pattern=r"^\d{8}$"),
