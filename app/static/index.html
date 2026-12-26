@@ -5701,10 +5701,15 @@ body.analysis-shot-focus section[data-panel=analysis] #aiDuelPerformance,body.an
   #krestivaResearchLabPanel .klab-muted{color:#a9c1d5;font-size:10px;line-height:1.5}
   #krestivaResearchLabPanel .klab-pill{display:inline-block;padding:3px 7px;border-radius:99px;background:#244766;color:#d9efff;font-size:10px;font-weight:900;white-space:nowrap}
   #krestivaResearchLabPanel .klab-empty{padding:10px;border:1px dashed #52728f;border-radius:9px;color:#c1d4e5;font-size:11px;line-height:1.6}
-  #krestivaResearchLabPanel .klab-pass-kpis{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin:9px 0}
-  #krestivaResearchLabPanel .klab-pass-kpi{background:#0c2035;border:1px solid #355472;border-radius:10px;padding:9px;min-width:0}
-  #krestivaResearchLabPanel .klab-pass-kpi span{display:block;color:#b9cfe1;font-size:10px;line-height:1.4}
-  #krestivaResearchLabPanel .klab-pass-kpi strong{display:block;color:#fff;font-size:20px;line-height:1.2;margin-top:3px;font-variant-numeric:tabular-nums}
+  #krestivaResearchLabPanel .klab-pass-kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:7px 0}
+  #krestivaResearchLabPanel .klab-pass-kpi{background:#0c2035;border:1px solid #355472;border-radius:9px;padding:7px;min-width:0}
+  #krestivaResearchLabPanel .klab-pass-kpi span{display:block;color:#b9cfe1;font-size:9px;line-height:1.35}
+  #krestivaResearchLabPanel .klab-pass-kpi strong{display:block;color:#fff;font-size:14px;line-height:1.35;margin-top:4px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+  #krestivaResearchLabPanel .klab-pass-outcomes{display:flex;flex-wrap:wrap;gap:5px;margin-top:5px}
+  #krestivaResearchLabPanel .klab-pass-outcome{display:inline-flex;align-items:center;gap:3px;padding:4px 7px;border-radius:7px;background:#183650;color:#eaf5ff;font-size:11px;font-weight:800;white-space:nowrap}
+  #krestivaResearchLabPanel .klab-pass-zero{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 9px;border:1px solid #355472;border-radius:8px;background:#0c2035;color:#b9cfe1;font-size:10px;margin-top:6px}
+  #krestivaResearchLabPanel .klab-pass-zero strong{color:#fff;font-size:13px}
+  @media(max-width:380px){#krestivaResearchLabPanel .klab-pass-kpis{grid-template-columns:repeat(3,minmax(0,1fr))}#krestivaResearchLabPanel .klab-pass-kpi{padding:6px}}
   #krestivaResearchLabPanel .klab-pass-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin-top:8px}
   #krestivaResearchLabPanel .klab-pass-model{background:#0c2035;border:1px solid #355472;border-radius:9px;padding:8px;min-width:0}
   #krestivaResearchLabPanel .klab-pass-model strong{display:block;color:#fff;font-size:12px}
@@ -5720,7 +5725,7 @@ body.analysis-shot-focus section[data-panel=analysis] #aiDuelPerformance,body.an
   #krestivaResearchLabPanel .klab-pass-record-body .klab-muted{font-size:11px;margin-top:7px;overflow-wrap:anywhere}
   #krestivaResearchLabPanel .klab-pass-note{padding:9px;border-radius:9px;background:#162f49;color:#d3e4f2;font-size:11px;line-height:1.55;margin-top:8px}
   @media(max-width:380px){#krestivaResearchLabPanel .klab-pass-list{grid-template-columns:1fr}}
-  #krestivaResearchLabPanel .klab-shot{width:100%;margin-top:8px;background:#d6b45c;color:#17263a;border:0}
+  #krestivaResearchLabPanel .klab-shot{width:100%;margin-top:6px;padding:9px 12px;background:#d6b45c;color:#17263a;border:0;font-size:13px;line-height:1.25}
   #krestivaResearchLabPanel.klab-shot-mode .klab-hero,
   #krestivaResearchLabPanel.klab-shot-mode .klab-actions,
   #krestivaResearchLabPanel.klab-shot-mode #klabGlobalStatus,
@@ -6019,14 +6024,16 @@ body.analysis-shot-focus section[data-panel=analysis] #aiDuelPerformance,body.an
      '<div class="klab-pass-kpi"><span>保存データから根拠分析</span><strong>'+reconstructedReasonCount+'件</strong></div></div>'+
      '<div class="klab-pass-note">当時の理由文と、保存値から条件照合して再構成した根拠を分けて表示します。再構成は当時の説明文そのものではありません。根拠が足りない場合は不明のままにします。</div>'+
      '<div class="klab-pass-kpis">'+
-     '<div class="klab-pass-kpi"><span>ST未取得・データ不備</span><strong>'+stReasonStats.missing+'件</strong></div>'+
+     '<div class="klab-pass-kpi"><span>ST未取得・不備</span><strong>'+stReasonStats.missing+'件</strong></div>'+
      '<div class="klab-pass-kpi"><span>F発生あり</span><strong>'+stReasonStats.f+'件</strong></div>'+
-     '<div class="klab-pass-kpi"><span>通常STのみ・数値評価対象</span><strong>'+stReasonStats.ordinary+'件</strong></div></div>'+
-     '<div class="klab-pass-note"><strong>Fあり・Fなしの結果比較</strong><div class="klab-muted">公式結果照合済みのレースだけで1着艇を比較します。相関の確認であり、Fが見送りの原因だったと断定するものではありません。</div>'+
-     '<div class="klab-pass-kpis">'+stOutcomeGroups.map(g=>{
-      const label=g.key==='f'?'Fあり':(g.key==='normal'?'Fなし・6艇通常ST':'ST不完全');
-      return '<div class="klab-pass-kpi"><span>'+label+'｜結果 '+g.done+'/'+g.total+'件</span><strong>'+g.firstLabel+'</strong></div>';
-     }).join('')+'</div></div>'+
+     '<div class="klab-pass-kpi"><span>通常STのみ</span><strong>'+stReasonStats.ordinary+'件</strong></div></div>'+
+     '<div class="klab-pass-note"><strong>Fあり・Fなしの結果比較</strong><div class="klab-muted">公式結果照合済みのレースだけで1着艇を比較。相関の確認であり、Fが見送りの原因とは断定しません。</div>'+
+     '<div class="klab-pass-kpis">'+stOutcomeGroups.filter(g=>g.key!=="incomplete").map(g=>{
+      const label=g.key==="f"?"Fあり":"Fなし";
+      const compact=(g.first_boat_counts||[]).map(x=>x.boat+"号艇 "+x.count+"回").join("・");
+      return '<div class="klab-pass-kpi"><span>'+label+'｜結果 '+g.done+'/'+g.total+'件</span><div class="klab-pass-outcomes">'+(compact||'<span class="klab-muted">1着艇データなし</span>')+'</div></div>';
+     }).join('')+'</div>'+
+     (stOutcomeGroups.some(g=>g.key==="incomplete")?'<div class="klab-pass-zero"><span>ST不完全｜結果照合対象</span><strong>'+stOutcomeGroups.find(g=>g.key==="incomplete").done+'/'+stOutcomeGroups.find(g=>g.key==="incomplete").total+'件</strong></div>':'')+'</div>'+
      '<div class="klab-muted">分類は重複する場合があります。通常STの数値について、当時の良否基準が保存されていないレースは良否を断定しません。</div>'+
      '<details class="klab-pass-records-compact" style="margin-top:10px;border:1px solid #315675;border-radius:12px;padding:10px 12px"><summary style="font-weight:700;cursor:pointer">個別レースの詳細を開く（'+passRecords.length+'件）</summary><div style="display:grid;gap:9px;margin-top:10px">'+(reasonRows||'<div class="klab-empty">見送り記録がありません。</div>')+'</div></details>';
    }
