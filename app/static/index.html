@@ -5712,7 +5712,7 @@ body.analysis-shot-focus section[data-panel=analysis] #aiDuelPerformance,body.an
   <span data-readiness="entry">出走表：確認中</span><span data-readiness="exhibition">展示：確認中</span><span data-readiness="st">ST：確認中</span><span data-readiness="odds">オッズ：確認中</span>
  </div>
  <p id="aiDataReadinessNote" style="font-size:11px;line-height:1.5;color:#b9cfe1;margin:8px 0 0">不足データは未確認として表示し、未取得の値を推測で補いません。</p>
- <button type="button" onclick="switchMainTab('analysis');setTimeout(()=>document.getElementById('analysisDuel')?.scrollIntoView({behavior:'smooth',block:'start'}),250)" style="width:100%;min-height:44px;margin-top:10px;border:1px solid #3c8ab8;border-radius:10px;background:#123a5a;color:#eaf6ff;font-weight:800">4モデルの成績・一致状況を比較する →</button>
+ <button type="button" onclick="window.krOpenFourModels?.(this)" style="width:100%;min-height:44px;margin-top:10px;border:1px solid #3c8ab8;border-radius:10px;background:#123a5a;color:#eaf6ff;font-weight:800">05 AI予想｜頭候補の一致状況を見る →</button>
 </section>
 <section id="krBeginnerAiGuide" class="card" data-panel="ai" hidden aria-labelledby="krBeginnerAiTitle">
  <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px"><span style="font-size:26px">✨</span><div><h2 id="krBeginnerAiTitle" style="margin:0">かんたんAI予想</h2><small style="color:#b9d4e9">レースを選んで、AIおすすめで予想を作成</small></div></div>
@@ -9541,7 +9541,7 @@ window.auditOfficialKFiles = async function(){
 
 <style id="krestiva-beginner-ai-simple-v1">
 body.kr-mode-beginner #krBeginnerAiGuide{display:block!important;border:1px solid #347da5!important;background:linear-gradient(160deg,#102d49,#0b2035)!important}
-body.kr-mode-beginner #aiHeadSelectionPanel,body.kr-mode-beginner #krAiCandidateSection,body.kr-mode-beginner #boatersAiMetricsPanel,body.kr-mode-beginner #krFourModelSection,body.kr-mode-beginner #krFourModelTabs,body.kr-mode-beginner #krFourModelView,body.kr-mode-beginner #krFourModelConsensus,body.kr-mode-beginner #aiQuickNav{display:none!important}
+body.kr-mode-beginner #aiHeadSelectionPanel,body.kr-mode-beginner #krAiCandidateSection,body.kr-mode-beginner #boatersAiMetricsPanel,body.kr-mode-beginner #krFourModelSection,body.kr-mode-beginner #krFourModelConsensus,body.kr-mode-beginner #aiQuickNav{display:none!important}
 body.kr-mode-beginner #aiDataReadinessPanel{margin-top:10px!important}
 body.kr-mode-beginner #aiDataReadinessPanel>button{display:none!important}
 body.kr-mode-beginner #krBeginnerAiGuide button{touch-action:manipulation}
@@ -11607,34 +11607,24 @@ body .wrap .racer-compare-name .racer-grade-badge{
   const date=/^\d{4}-\d{2}-\d{2}$/.test(raw)?raw.replaceAll('-',''):(()=>{const d=new Date();return d.getFullYear()+String(d.getMonth()+1).padStart(2,'0')+String(d.getDate()).padStart(2,'0')})();
   return {date,venue:String(document.getElementById('venue')?.value||''),race:String(document.getElementById('race')?.value||'')};
  };
- function mount(){
-  const analysisDuel=document.getElementById('analysisDuel');
-  const analysisGroup=document.getElementById('analysisDuelGroup');
-  // The four-model comparison is owned by 07 AI Analysis. Do not mount it
-  // inside the AI prediction workspace, which is rebuilt on every mode switch.
-  if(!analysisDuel||!analysisGroup)return false;
-  if(document.getElementById('krFourModelSection')?.parentElement===analysisDuel&&document.getElementById('krFourModelTabs')&&document.getElementById('krFourModelView')&&document.getElementById('krFourModelConsensus'))return true;
-  // Rebuild orphaned pieces instead of treating detached tabs as a mounted comparison.
-  ['krFourModelTabs','krFourModelView','krFourModelConsensus','krFourModelSection'].forEach(id=>document.getElementById(id)?.remove());
-  const tabs=document.createElement('div');tabs.id='krFourModelTabs';tabs.setAttribute('role','tablist');tabs.setAttribute('aria-label','AIモデル切替');
-  tabs.innerHTML=MODELS.map(model=>'<button type="button" role="tab" data-model="'+model.key+'" aria-selected="'+String(model.key===active)+'">'+(model.tabLabel||model.label)+'</button>').join('');
-  const view=document.createElement('section');view.id='krFourModelView';view.setAttribute('role','tabpanel');view.setAttribute('aria-live','polite');
-  view.innerHTML='<h3>RIDE SIDE｜独立保存データ</h3><div class="kr-model-meta">選択中レースのモデル別保存データを読み込みます。</div>';
-  const consensus=document.createElement('section');consensus.id='krFourModelConsensus';consensus.setAttribute('aria-live','polite');
-  const section=document.createElement('section');section.id='krFourModelSection';section.className='kr-ai-section';
-  const sectionTitle=document.createElement('h2');sectionTitle.className='kr-ai-section-title';sectionTitle.textContent='4モデル比較';section.appendChild(sectionTitle);
-  consensus.innerHTML='<h3>4つのAI｜頭候補の一致状況</h3><div class="kr-consensus-status">4モデルの独立保存データを照合します。</div><button type="button" id="krConsensusRefresh">4モデルを比較する</button><p class="kr-consensus-note">一致数は予想の一致度であり、的中率や利益の保証ではありません。4モデルすべての保存データが揃わない場合は判定を保留します。</p>';
-  consensus.querySelector('#krConsensusRefresh').addEventListener('click',loadConsensus);
-   section.append(consensus,tabs,view);
-   // The actual head-candidate panel is aiHeadSelectionPanel. There is no
-   // krAiCandidateSection node in the page; inserting beside the title placed
-   // the comparison inside the candidate card and made the jump appear broken.
-   const duelTitle=analysisDuel.querySelector('h3');
-   const duelIntro=duelTitle?.nextElementSibling;
-   if(duelIntro)duelIntro.insertAdjacentElement('afterend',section);
-   else if(duelTitle)duelTitle.insertAdjacentElement('afterend',section);
-   else analysisDuel.prepend(section);
-  tabs.addEventListener('click',event=>{
+  function mount(){
+   const aiHeadPanel=document.getElementById('aiHeadSelectionPanel');
+   if(!aiHeadPanel)return false;
+   const existing=document.getElementById('krFourModelSection');
+   if(existing?.parentElement===aiHeadPanel&&document.getElementById('krFourModelConsensus'))return true;
+   ['krFourModelTabs','krFourModelView','krFourModelConsensus','krFourModelSection'].forEach(id=>document.getElementById(id)?.remove());
+   const consensus=document.createElement('section');consensus.id='krFourModelConsensus';consensus.setAttribute('aria-live','polite');
+   const section=document.createElement('section');section.id='krFourModelSection';section.className='kr-ai-section';
+   consensus.innerHTML='<h3>4モデル｜頭候補の一致状況</h3><div class="kr-consensus-status">選択中レースの4モデル独立保存データを照合します。</div><button type="button" id="krConsensusRefresh">一致状況を更新</button><p class="kr-consensus-note">一致数は予想の一致度であり、的中や利益を保証するものではありません。4モデルすべての保存データが揃わない場合は判定を保留します。</p>';
+   consensus.querySelector('#krConsensusRefresh').addEventListener('click',loadConsensus);
+   section.append(consensus);aiHeadPanel.append(section);
+   ['raceDate','venue','race','aiRaceQuickSelect'].forEach(id=>{
+    const node=document.getElementById(id);
+    if(node&&!node.dataset.krFourModelBound){node.dataset.krFourModelBound='1';node.addEventListener('change',()=>setTimeout(loadConsensus,150));}
+   });
+   loadConsensus();return true;
+  }
+tabs.addEventListener('click',event=>{
    const button=event.target.closest('button[data-model]');if(!button)return;
    active=button.dataset.model;updateTabs();loadModel();
   });
@@ -13539,7 +13529,7 @@ html[data-kr-theme="green"] body .wrap [data-confirm-pass]{
     if(target&&target.isConnected&&target.getClientRects().length)break;
     await sleep(100);
    }
-   if(!target||!target.isConnected)throw new Error('07 AI分析の4モデル比較パネルを生成できません');
+   if(!target||!target.isConnected)throw new Error('05 AI予想の頭候補一致パネルを生成できません');
    scrollToNode(target);
    await sleep(350);scrollToNode(target);
    button.textContent='07 AI分析の4モデル比較を表示しました';
@@ -13577,7 +13567,6 @@ body:not(.kr-mode-beginner) #krFourModelView{
   visibility:visible!important;
   opacity:1!important;
 }
-body:not(.kr-mode-beginner) #krFourModelTabs{display:grid!important}
 body:not(.kr-mode-beginner) #krFourModelSection{height:auto!important}
 body:not(.kr-mode-beginner) #krFourModelConsensus{height:auto!important}
 body.kr-mode-beginner #krFourModelSection,
