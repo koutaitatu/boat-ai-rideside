@@ -11625,6 +11625,9 @@ body .wrap .racer-compare-name .racer-grade-badge{
   {key:'krestiva_character',label:'KRESTIVA AI',tabLabel:'<span class="kr-model-tab-main">KRESTIVA</span><span class="kr-model-tab-sub">AI</span>'}
  ];
  let active='new_ai_v2',requestNo=0;
+ let consensusRetryTimer=null,consensusRetryCount=0,consensusRetryKey='';
+ const CONSENSUS_RETRY_LIMIT=18,CONSENSUS_RETRY_DELAY_MS=5000;
+ function clearConsensusRetry(){if(consensusRetryTimer!==null){clearTimeout(consensusRetryTimer);consensusRetryTimer=null;}}
  const esc=value=>String(value??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
  const getRace=()=>{
   const raw=String(document.getElementById('raceDate')?.value||'');
@@ -11644,7 +11647,7 @@ body .wrap .racer-compare-name .racer-grade-badge{
    ['krFourModelTabs','krFourModelView','krFourModelConsensus','krFourModelSection'].forEach(id=>document.getElementById(id)?.remove());
    const panel=document.createElement('section');panel.id='krFourModelConsensus';panel.setAttribute('aria-live','polite');
    panel.innerHTML='<h3>4モデル｜頭候補の一致状況</h3><div class="kr-consensus-status">選択中レースの4モデル独立保存データを照合します。</div><button type="button" id="krConsensusRefresh">一致状況を更新</button><p class="kr-consensus-note">一致数は予想の一致度であり、的中や利益を保証するものではありません。4モデルすべての保存データが揃わない場合は判定を保留します。</p>';
-   panel.querySelector('#krConsensusRefresh').addEventListener('click',loadConsensus);
+   panel.querySelector('#krConsensusRefresh').addEventListener('click',()=>{clearConsensusRetry();consensusRetryCount=0;loadConsensus();});
    host.appendChild(panel);host.hidden=true;panel.hidden=true;
    ['raceDate','venue','race','aiRaceQuickSelect'].forEach(id=>{
     const node=document.getElementById(id);
@@ -11671,6 +11674,8 @@ function updateTabs(){
   const selection=getRace();
   if(!selection.venue||!selection.race){status.textContent='競艇場・レースを選択してください。';return;}
   const requestKey=selection.date+'|'+selection.venue+'|'+selection.race;
+  if(consensusRetryKey!==requestKey){clearConsensusRetry();consensusRetryKey=requestKey;consensusRetryCount=0;}
+  clearConsensusRetry();
   window.__krHeadConsensusRequest=(window.__krHeadConsensusRequest||0)+1;
   const requestId=window.__krHeadConsensusRequest;
   if(button){button.disabled=true;button.textContent='照合中…';}
@@ -11691,9 +11696,16 @@ function updateTabs(){
    const saved=models.map(model=>({...model,record:payload.models?.[model.key]||null}));
    const missing=saved.filter(model=>!model.record);
    if(missing.length){
-    status.innerHTML='<div style="padding:10px;border:1px solid #d49b45;border-radius:10px;background:#172b40;color:#fff"><strong style="color:#ffd18a">4モデル照合は保留</strong><div style="margin-top:6px;font-size:12px;line-height:1.6">未保存：'+missing.map(model=>esc(model.label)).join('・')+'。他モデルの予想で補完しません。</div></div>';
+    consensusRetryCount++;
+    const waiting=consensusRetryCount<CONSENSUS_RETRY_LIMIT;
+    status.innerHTML='<div style="padding:10px;border:1px solid #d49b45;border-radius:10px;background:#172b40;color:#fff"><strong style="color:#ffd18a">4モデル照合は保留</strong><div style="margin-top:6px;font-size:12px;line-height:1.6">未保存：'+missing.map(model=>esc(model.label)).join('・')+'。他モデルの予想で補完しません。</div><div style="margin-top:7px;color:#b9cde0;font-size:11px">'+(waiting?'保存完了を5秒後に自動で再確認します（'+consensusRetryCount+'/'+CONSENSUS_RETRY_LIMIT+'）。':'自動確認を終了しました。保存状況を確認して「一致状況を更新」してください。')+'</div></div>';
+    if(waiting){
+     const retryKey=requestKey;
+     consensusRetryTimer=setTimeout(()=>{consensusRetryTimer=null;const now=getRace();if(retryKey===now.date+'|'+now.venue+'|'+now.race)loadConsensus();},CONSENSUS_RETRY_DELAY_MS);
+    }
     return;
    }
+   consensusRetryCount=0;
    const counts=new Map();
    saved.forEach(({record})=>{
     const heads=Array.isArray(record.heads)?record.heads:[];
