@@ -13525,6 +13525,11 @@ html[data-kr-theme="green"] body .wrap [data-confirm-pass]{
    if(typeof window.krestivaSetRaceDetailView==='function')window.krestivaSetRaceDetailView('ai');
    let target=null;
    for(let i=0;i<80;i++){
+    // The AI panel can be rebuilt during tab/mode switching. Re-run the
+    // idempotent mount routine while waiting instead of only polling for a node.
+    if(typeof window.krEnsureFourModelSection==='function'){
+     try{window.krEnsureFourModelSection();}catch(error){console.warn('[KRESTIVA] four-model mount retry failed',error);}
+    }
     target=document.getElementById('krFourModelConsensus')||document.getElementById('krFourModelSection');
     if(target&&target.isConnected&&target.getClientRects().length)break;
     await sleep(100);
