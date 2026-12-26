@@ -4218,6 +4218,77 @@ def analyze(req: AnalyzeRequest):
         independent_rideside_tickets(rideside_model_ranking), None, "live_independent_rideside_v1",
         preserve_existing=True
     )
+    # Save the two remaining independent models from the same live, pre-race
+    # snapshot. New AI v2 keeps its strict six-boat ST and course-history gates;
+    # the character model has its own six-boat ranking and ticket generator.
+    model_race_date = str(model_race_date).replace("-", "")
+    live_st_complete = (
+        len(req.race.boats) == 6
+        and all(
+            boat.start_timing is not None
+            and math.isfinite(float(boat.start_timing))
+            for boat in req.race.boats
+        )
+    )
+    live_course_complete = _course_history_evidence_complete(req.race)
+    try:
+        if live_st_complete and live_course_complete:
+            new_ai_live_ranking = rank_new_ai_boats(
+                req.race.boats, (boaters_snapshot or {}).get("events") or []
+            )
+            _attach_course_history_provenance(req.race, new_ai_live_ranking)
+            if len(new_ai_live_ranking) == 6:
+                new_ai_live_heads = [int(row["boat"]) for row in new_ai_live_ranking[:2]]
+                new_ai_live_saved = provider.save_model_race_prediction(
+                    model_race_date, req.race.venue, req.race.race_no, "new_ai_v2",
+                    new_ai_live_heads, new_ai_live_ranking,
+                    candidate_tickets(new_ai_live_heads), None,
+                    "live_independent_new_ai_v2_st_course_complete",
+                    preserve_existing=True
+                )
+                logger.info(
+                    "LIVE_MODEL_SAVE_RESULT model=new_ai_v2 date=%s venue=%s race=%s saved=%s st_complete=%s course_complete=%s",
+                    model_race_date, req.race.venue, req.race.race_no,
+                    new_ai_live_saved, live_st_complete, live_course_complete,
+                )
+        else:
+            logger.info(
+                "LIVE_MODEL_SAVE_DEFERRED model=new_ai_v2 date=%s venue=%s race=%s st_complete=%s course_complete=%s",
+                model_race_date, req.race.venue, req.race.race_no,
+                live_st_complete, live_course_complete,
+            )
+    except Exception:
+        logger.exception(
+            "LIVE_MODEL_SAVE_FAILED model=new_ai_v2 date=%s venue=%s race=%s",
+            model_race_date, req.race.venue, req.race.race_no,
+        )
+    try:
+        character_live_ranking = rank_krestiva_character_boats(
+            req.race.boats, (boaters_snapshot or {}).get("events") or []
+        )
+        if len(character_live_ranking) == 6:
+            character_live_heads = [int(row["boat"]) for row in character_live_ranking[:2]]
+            character_live_saved = provider.save_model_race_prediction(
+                model_race_date, req.race.venue, req.race.race_no, "krestiva_character",
+                character_live_heads, character_live_ranking,
+                krestiva_character_tickets(character_live_ranking), None,
+                "live_krestiva_character_v2",
+                preserve_existing=True
+            )
+            logger.info(
+                "LIVE_MODEL_SAVE_RESULT model=krestiva_character date=%s venue=%s race=%s saved=%s",
+                model_race_date, req.race.venue, req.race.race_no, character_live_saved,
+            )
+        else:
+            logger.warning(
+                "LIVE_MODEL_SAVE_DEFERRED model=krestiva_character date=%s venue=%s race=%s ranking_count=%s",
+                model_race_date, req.race.venue, req.race.race_no, len(character_live_ranking),
+            )
+    except Exception:
+        logger.exception(
+            "LIVE_MODEL_SAVE_FAILED model=krestiva_character date=%s venue=%s race=%s",
+            model_race_date, req.race.venue, req.race.race_no,
+        )
     # Generate the shadow course-history model only when all six boats have prior-course evidence.
     # This keeps missing historical features from silently becoming a fake new-AI prediction.
     course_evidence_complete = _course_history_evidence_complete(req.race)
