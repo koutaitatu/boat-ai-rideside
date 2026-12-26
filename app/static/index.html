@@ -11617,9 +11617,16 @@ body .wrap .racer-compare-name .racer-grade-badge{
   consensus.innerHTML='<h3>4つのAI｜頭候補の一致状況</h3><div class="kr-consensus-status">4モデルの独立保存データを照合します。</div><button type="button" id="krConsensusRefresh">4モデルを比較する</button><p class="kr-consensus-note">一致数は予想の一致度であり、的中率や利益の保証ではありません。4モデルすべての保存データが揃わない場合は判定を保留します。</p>';
   consensus.querySelector('#krConsensusRefresh').addEventListener('click',loadConsensus);
    section.append(consensus,tabs,view);
-   const candidate=document.getElementById('krAiCandidateSection');
-   if(candidate&&candidate.parentNode)candidate.insertAdjacentElement('afterend',section);
-   else title.parentNode.insertBefore(section,title);
+   // The actual head-candidate panel is aiHeadSelectionPanel. There is no
+   // krAiCandidateSection node in the page; inserting beside the title placed
+   // the comparison inside the candidate card and made the jump appear broken.
+   const candidatePanel=document.getElementById('aiHeadSelectionPanel');
+   if(candidatePanel&&candidatePanel.isConnected)candidatePanel.insertAdjacentElement('afterend',section);
+   else {
+    const aiRoot=document.querySelector('.card[data-panel="ai"]');
+    if(aiRoot)aiRoot.appendChild(section);
+    else title.parentNode.insertBefore(section,title);
+   }
   tabs.addEventListener('click',event=>{
    const button=event.target.closest('button[data-model]');if(!button)return;
    active=button.dataset.model;updateTabs();loadModel();
@@ -13512,8 +13519,8 @@ html[data-kr-theme="green"] body .wrap [data-confirm-pass]{
   const original=button.textContent;
   button.textContent='05 AI予想の一致状況を開いています…';
   try{
-   // This is the head-candidate agreement section inside 05 AI予想.
-   if(typeof window.setKrestivaDisplayMode==='function')window.setKrestivaDisplayMode('detail');
+   // Keep the user's current display mode. "detail" auto-scrolls to
+   // krDetailBoatAnalysis, which is unrelated to the four-model comparison.
    if(typeof window.switchMainTab==='function')window.switchMainTab('ai');
    if(typeof window.krestivaSetRaceDetailView==='function')window.krestivaSetRaceDetailView('ai');
    let target=null;
