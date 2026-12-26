@@ -10373,8 +10373,14 @@ body.kr-race-active .krx-bottom{display:grid!important;position:fixed!important;
   if(note&&note.parentNode===main)main.insertBefore(note,raceSection);
   // Reorder into a simple flow: note, race, candidate, tools, workflow.
   const fourModelSection=document.getElementById('krFourModelSection');
-  // Keep the dynamically mounted comparison section attached when rebuilding the AI workspace.
+  // Rebuild the AI workspace in a deterministic order. The comparison section
+  // is mounted by a later script, so it may not exist at this exact point.
   main.replaceChildren(...[note,beginnerGuide,candidateSection,fourModelSection,detailPanel,raceSection,toolsSection,referenceSection,workflow].filter(Boolean));
+  // The comparison module is loaded later in index.html. Invoke its idempotent
+  // mount only after the candidate section and the final workspace DOM exist.
+  if(typeof window.krEnsureFourModelSection==='function'){
+   try{window.krEnsureFourModelSection();}catch(error){console.error('[KRESTIVA] four-model mount after workspace build failed',error);}
+  }
   if(detailPanel){const detailMode=document.body.classList.contains('kr-mode-detail');detailPanel.hidden=!detailMode;detailPanel.style.setProperty('display',detailMode?'block':'none','important');}
   // Preserve the live countdown dock and fixed deadline control outside the card.
   if(anchor&&anchor.parentNode!==main)main.insertBefore(anchor,raceSection);
@@ -11625,9 +11631,11 @@ body .wrap .racer-compare-name .racer-grade-badge{
    // krAiCandidateSection node in the page; inserting beside the title placed
    // the comparison inside the candidate card and made the jump appear broken.
    const candidatePanel=document.getElementById('aiHeadSelectionPanel');
+   const workspaceCandidate=document.getElementById('krAiCandidateSection');
    const liveBanner=document.getElementById('currentRaceBanner');
-   const liveRoot=liveBanner?.closest('.card[data-panel="ai"]')||aiRoot;
+   const liveRoot=liveBanner?.closest('#krestivaAiWorkspace,.card[data-panel="ai"]')||aiRoot||document.getElementById('krestivaAiWorkspace');
    if(candidatePanel&&candidatePanel.isConnected)candidatePanel.insertAdjacentElement('afterend',section);
+   else if(workspaceCandidate&&workspaceCandidate.isConnected)workspaceCandidate.insertAdjacentElement('afterend',section);
    else if(liveBanner&&liveBanner.isConnected)liveBanner.insertAdjacentElement('afterend',section);
    else if(liveRoot)liveRoot.appendChild(section);
    else if(title?.parentNode)title.parentNode.insertBefore(section,title);
