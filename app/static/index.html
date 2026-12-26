@@ -8920,6 +8920,7 @@ async function selectAiNightlyModel(model,preloadedData=null){
      }catch(performanceError){console.warn('manbune stats unavailable',performanceError);}},0);
      if(cards.length===4){cards[0].textContent=String(count);cards[1].textContent='—';cards[2].textContent='—';cards[3].textContent='—';}
      if(window.loadFourModelDuelForCurrentPeriod)await window.loadFourModelDuelForCurrentPeriod();
+     if(window.refreshAiVirtualSimulationForCurrentPeriod)await window.refreshAiVirtualSimulationForCurrentPeriod().catch(e=>console.warn('virtual simulation period refresh failed',e));
      setTimeout(()=>{if(window.refreshFourModelRaceSelector)window.refreshFourModelRaceSelector(period).catch(e=>console.warn('four-model selector unavailable',e));},0);
     }catch(err){if(box)box.textContent='比較データを取得できません：'+(err.message||String(err));}
    };
