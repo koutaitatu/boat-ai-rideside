@@ -12587,9 +12587,10 @@ document.getElementById('run').addEventListener('click',async()=>{
 # LINE Messaging API webhook for staging notification enrollment.
 @app.post("/api/line/webhook")
 async def line_messaging_webhook(request: Request):
-    """Verify LINE's signature and record a follow/message event for staging setup."""
+    """Verify LINE's signature and log privacy-safe event diagnostics for staging setup."""
     channel_secret = os.getenv("LINE_CHANNEL_SECRET", "").strip()
     if not channel_secret:
+        logger.error("LINE_WEBHOOK_CONFIG missing_channel_secret=true")
         raise HTTPException(status_code=503, detail="LINE webhook is not configured")
     body = await request.body()
     signature = request.headers.get("x-line-signature", "")
@@ -12597,17 +12598,35 @@ async def line_messaging_webhook(request: Request):
         hmac.new(channel_secret.encode("utf-8"), body, hashlib.sha256).digest()
     ).decode("ascii")
     if not signature or not hmac.compare_digest(signature, expected):
+        logger.warning("LINE_WEBHOOK_SIGNATURE valid=false signature_present=%s", bool(signature))
         raise HTTPException(status_code=401, detail="Invalid LINE signature")
     try:
         payload = json.loads(body.decode("utf-8") or "{}")
     except (UnicodeDecodeError, json.JSONDecodeError):
+        logger.warning("LINE_WEBHOOK_PAYLOAD valid_json=false")
         raise HTTPException(status_code=400, detail="Invalid JSON")
-    recorded = 0
-    for event in payload.get("events", []):
-        event_type = event.get("type")
-        source = event.get("source") or {}
+
+    events = payload.get("events")
+    if not isinstance(events, list):
+        logger.warning("LINE_WEBHOOK_PAYLOAD events_array=false")
+        return {"ok": True, "recipient_events": 0}
+
+    accepted = 0
+    for event in events:
+        if not isinstance(event, dict):
+            logger.info("LINE_WEBHOOK_EVENT type=invalid_event user_id_present=false user_id_format_valid=false")
+            continue
+        event_type = str(event.get("type") or "missing")
+        source = event.get("source") if isinstance(event.get("source"), dict) else {}
         user_id = source.get("userId")
-        if event_type in ("follow", "message") and user_id and re.fullmatch(r"U[0-9a-fA-F]{32}", str(user_id)):
-            logger.info("LINE_RECIPIENT_EVENT type=%s user_id=%s", event_type, user_id)
-            recorded += 1
-    return {"ok": True, "recipient_events": recorded}
+        has_user_id = bool(user_id)
+        valid_user_id = bool(user_id and re.fullmatch(r"U[0-9a-fA-F]{32}", str(user_id)))
+        logger.info(
+            "LINE_WEBHOOK_EVENT type=%s user_id_present=%s user_id_format_valid=%s",
+            event_type, has_user_id, valid_user_id
+        )
+        if event_type in ("follow", "message") and valid_user_id:
+            logger.info("LINE_RECIPIENT_EVENT type=%s captured=true", event_type)
+            accepted += 1
+    logger.info("LINE_WEBHOOK_SUMMARY event_count=%s recipient_event_count=%s", len(events), accepted)
+    return {"ok": True, "recipient_events": accepted}
