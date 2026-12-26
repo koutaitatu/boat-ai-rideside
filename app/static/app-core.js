@@ -4585,7 +4585,28 @@ function renderRacerPhotoGrid(boats,meetingStats=null){
      '</div><div class="racer-meeting-history"><strong>節間成績（直近7日・公式Kファイル）</strong>'+meetingHtml+'</div>'+
     '</details></div></article>';
   }).join('');
-  root.innerHTML='<div class="racer-compare-list">'+rows+'</div><p class="entry-table-note">選手名を押すとプロフィールを確認できます。詳細データではモーター・ボート・展示タイム・ST・節間成績を確認できます。</p>';
+  const trendCards=sorted.map(b=>{
+   const number=String(b.racer_number||'').replace(/\\D/g,'');
+   const history=[...(meetingStats?.racers?.[number]||[])].sort((a,b)=>{
+    const da=String(a.date||'');const db=String(b.date||'');
+    return db.localeCompare(da)||(Number(b.race_no||0)-Number(a.race_no||0));
+   });
+   const latest=history.slice(0,3);
+   const finishes=latest.map(x=>/^[1-6]$/.test(String(x.finish||''))?String(x.finish)+'着':String(x.finish||'—着'));
+   const lane=Math.max(1,Math.min(6,Number(b.boat)||1));
+   const avg=latest.map(x=>Number(x.finish)).filter(n=>Number.isInteger(n)&&n>=1&&n<=6);
+   const average=avg.length?(avg.reduce((a,v)=>a+v,0)/avg.length).toFixed(1)+'着':'—';
+   return '<div style="display:grid;grid-template-columns:34px minmax(0,1fr) auto;gap:8px;align-items:center;padding:8px 9px;border:1px solid #35536f;border-radius:9px;background:#102b45">'+
+    '<strong style="display:grid;place-items:center;width:28px;height:28px;border-radius:7px;background:'+laneColors[lane-1]+';color:'+laneText[lane-1]+'">'+lane+'</strong>'+
+    '<div style="min-width:0"><strong style="font-size:12px;color:#f3f8ff">'+esc(b.racer||'選手名未取得')+'</strong><div style="display:flex;gap:5px;flex-wrap:wrap;margin-top:4px">'+(finishes.length?finishes.map(v=>'<span style="padding:2px 6px;border-radius:5px;background:#1d4260;color:#e7f2fc;font-size:11px">'+esc(v)+'</span>').join(''):'<span style="font-size:11px;color:#b8cadd">記録なし</span>')+'</div></div>'+
+    '<div style="text-align:right"><strong style="display:block;color:#fff;font-size:13px">'+average+'</strong><small style="color:#b8cadd;font-size:10px">'+history.length+'件</small></div></div>';
+  }).join('');
+  const trendPanel='<section style="margin:0 0 12px;padding:11px;border:1px solid #3d6688;border-radius:12px;background:#0b2038;color:#edf6ff">'+
+   '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><strong style="font-size:14px">02-01｜選手コンディション</strong><span style="font-size:10px;color:#b9d4e9">公式K・直近7日</span></div>'+
+   '<p style="margin:5px 0 9px;color:#c6d8e8;font-size:11px;line-height:1.5">各選手の直近3件の着順と平均着順。記録がない場合は評価せず「記録なし」と表示します。</p>'+
+   '<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px">'+trendCards+'</div>'+
+   '<p style="margin:8px 0 0;color:#a9c2d8;font-size:10px;line-height:1.45">※平均着順は表示された記録のみの単純平均です。開催節の成績とは限りません。実戦STは展示STではありません。</p></section>';
+  root.innerHTML=trendPanel+'<div class="racer-compare-list">'+rows+'</div><p class="entry-table-note">選手名を押すとプロフィールを確認できます。詳細データではモーター・ボート・展示タイム・ST・節間成績を確認できます。</p>';
   const gradeTargets=[...root.querySelectorAll('.racer-compare-card')];
   const gradeJobs=gradeTargets.map(card=>{
     const link=card.querySelector('.racer-profile-link'),badge=card.querySelector('.racer-grade-badge');
