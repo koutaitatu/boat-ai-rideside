@@ -10100,6 +10100,20 @@ body.kr-race-active .krx-bottom{display:grid!important;position:fixed!important;
  const originalSwitch=window.switchMainTab;
  const originalSelect=window.selectRaceAndLoad;
  let currentView='ai';
+ function ensureConsensusUI(){
+  const nav=document.getElementById('krRaceDetailSubtabs');
+  if(!nav)return null;
+  let host=document.getElementById('krFourModelSubtabContent');
+  if(!host){host=document.createElement('section');host.id='krFourModelSubtabContent';host.setAttribute('aria-live','polite');nav.insertAdjacentElement('afterend',host);}
+  let panel=document.getElementById('krFourModelConsensus');
+  if(!panel){
+   panel=document.createElement('section');panel.id='krFourModelConsensus';
+   panel.innerHTML='<h3>4モデル｜頭候補の一致状況</h3><div class="kr-consensus-status">レースを選択すると4モデルの保存データを自動照合します。</div><div class="kr-consensus-results"></div><button type="button" id="krConsensusRefresh">一致状況を更新</button><p class="kr-consensus-note">未保存のモデルは未取得とし、他モデルの予想で補いません。</p>';
+   host.appendChild(panel);
+   panel.querySelector('#krConsensusRefresh').addEventListener('click',()=>window.krLoadHeadConsensus?.());
+  }else if(panel.parentElement!==host){host.appendChild(panel);}
+  return {host,panel};
+ }
  function installNav(){
   if(document.getElementById('krRaceDetailSubtabs'))return;
   const firstAi=document.querySelector('[data-panel="ai"]');
@@ -10114,15 +10128,14 @@ body.kr-race-active .krx-bottom{display:grid!important;position:fixed!important;
    b.addEventListener('click',()=>{
     const race=Number(document.getElementById('race')?.value||1);
     if(key==='consensus'){
+     const ui=ensureConsensusUI();
      if(typeof window.krEnsureFourModelSection==='function')window.krEnsureFourModelSection();
-     const host=document.getElementById('krFourModelSubtabContent');
-     const panel=document.getElementById('krFourModelConsensus');
-     if(host)host.hidden=false;
-     if(panel){panel.hidden=false;panel.style.setProperty('display','block','important');}
+     const ready=ensureConsensusUI();
+     if(ready){ready.host.hidden=false;ready.panel.hidden=false;ready.panel.style.setProperty('display','block','important');}
      applyView(key);
-     if(host)host.hidden=false;
-     if(panel){panel.hidden=false;panel.style.setProperty('display','block','important');}
-     panel?.scrollIntoView({behavior:'smooth',block:'start'});
+     if(ready){ready.host.hidden=false;ready.panel.hidden=false;ready.panel.style.setProperty('display','block','important');}
+     window.krLoadHeadConsensus?.();
+     ready?.panel.scrollIntoView({behavior:'smooth',block:'start'});
      return;
     }
     if(key==='odds'||key==='result'){applyView(key);return;}
