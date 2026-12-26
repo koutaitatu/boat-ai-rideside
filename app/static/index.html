@@ -4893,6 +4893,7 @@ a{color:#6bdcf4}
   <button type="button" onclick="switchMainTab('afterRace')">12 終了後・AI改善</button>
   <button type="button" onclick="switchMainTab('venueMode')">09 本場モード</button>
   <button type="button" onclick="switchMainTab('settings')">13 ⚙ 設定</button>
+   <button type="button" onclick="switchMainTab('researchLab')">15 🧪 AI研究所</button>
   <button type="button" onclick="window.location.href='/admin'">14 🔐 管理者モード</button>
  </div></details></div>
 </section>
@@ -4944,6 +4945,7 @@ a{color:#6bdcf4}
 <button type="button" class="main-tab" data-tab="dice" onclick="switchMainTab('dice')">10 サイコロ</button>
 <button type="button" class="main-tab" data-tab="afterRace" onclick="switchMainTab('afterRace')">12 終了後・AI改善</button>
 <button type="button" class="main-tab" data-tab="settings" onclick="switchMainTab('settings')">13 ⚙ 設定</button>
+<button type="button" class="main-tab" data-tab="researchLab" onclick="switchMainTab('researchLab')">15 🧪 AI研究所</button>
 
 </nav>
 <div class="card brand-card"><div class="brand-lockup" aria-label="KRESTIVA AI"><svg class="brand-mark" viewBox="0 0 1000 470" role="img" aria-label="KRESTIVA AI 横長ロゴ。ゴールドのKと競艇ボート">
@@ -5672,6 +5674,162 @@ body.analysis-shot-focus section[data-panel=analysis] #aiDuelPerformance,body.an
 <div class="card" id="historicalStatsCard" data-panel="race" hidden><h2>出走データ・2連対率／3連対率</h2><p class="muted" id="historicalStatsStatus">レース一覧の「連対率・展開」から、選択したレースの出走データを取得します。過去成績データベースの数値とは区別して表示します。</p><div id="historicalStatsTable"></div><p class="muted">取得元：BOATERS連携API（各レースの取得結果に、実際の取得元・取得件数を表示）。艇愛ボートレースDBは参考リンクであり、この欄の取得元としては扱いません。 <a href="https://boatrace-db.jp/" target="_blank" rel="noopener">艇愛ボートレースDBを開く</a></p></div>
 <div id="venueModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="venueModalTitle" >
 <div class="venue-modal"><div class="modal-head"><h2 id="venueModalTitle">競艇場を選択</h2><button type="button" class="modal-close" aria-label="閉じる">×</button></div><div class="venue-filter" role="group" aria-label="開催場の絞り込み"><button type="button" class="active" data-venue-filter="active" >開催中 <span id="venueActiveCount">(0)</span></button><button type="button" data-venue-filter="today" >本日開催 <span id="venueTodayCount">(0)</span></button><button type="button" data-venue-filter="all" >すべて (24)</button></div><p class="muted venue-help">全国24場から選択してください</p><p id="venueRefreshStatus" role="status" aria-live="polite" style="margin:8px 14px;color:#52627a;font-size:13px">開催情報を確認します…</p><div id="venueGrid" class="venue-grid"></div></div></div>
+
+<section class="card" data-panel="researchLab" id="krestivaResearchLabPanel" hidden>
+ <style>
+  #krestivaResearchLabPanel{max-width:980px;margin:10px auto;padding:12px;background:#0b1d31;color:#edf5ff;border:1px solid #355472;border-radius:16px}
+  #krestivaResearchLabPanel .klab-hero{padding:14px;border-radius:13px;background:linear-gradient(135deg,#102c49,#153e59 58%,#17334a);border:1px solid #4c7899}
+  #krestivaResearchLabPanel .klab-kicker{font-size:10px;letter-spacing:.12em;color:#9bc8e7;font-weight:900}
+  #krestivaResearchLabPanel h2{font-size:21px;line-height:1.25;margin:4px 0;color:#fff}
+  #krestivaResearchLabPanel .klab-sub{font-size:12px;line-height:1.55;color:#c5d8e8;margin:6px 0 0}
+  #krestivaResearchLabPanel .klab-actions{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-top:10px}
+  #krestivaResearchLabPanel button{min-height:42px;border-radius:9px;font-weight:850}
+  #krestivaResearchLabPanel .klab-primary{background:#1677bd;color:#fff;border:1px solid #58a5d8}
+  #krestivaResearchLabPanel .klab-secondary{background:#18334e;color:#e6f2fc;border:1px solid #52728f}
+  #krestivaResearchLabPanel .klab-status{font-size:11px;line-height:1.5;color:#b9cfe1;margin:9px 2px}
+  #krestivaResearchLabPanel .klab-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:10px 0}
+  #krestivaResearchLabPanel .klab-stat{padding:10px;border-radius:10px;background:#142d47;border:1px solid #365673;min-width:0}
+  #krestivaResearchLabPanel .klab-label{font-size:10px;color:#a9c5db}
+  #krestivaResearchLabPanel .klab-value{font-size:21px;line-height:1.2;font-weight:950;color:#fff;margin-top:4px;font-variant-numeric:tabular-nums}
+  #krestivaResearchLabPanel .klab-section{margin-top:10px;padding:11px;border-radius:12px;background:#10263e;border:1px solid #355472;scroll-margin-top:12px}
+  #krestivaResearchLabPanel .klab-section h3{font-size:15px;margin:0 0 7px;color:#fff}
+  #krestivaResearchLabPanel .klab-section p{font-size:11px;line-height:1.5;color:#bdd0e1;margin:4px 0 8px}
+  #krestivaResearchLabPanel .klab-row{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 0;border-top:1px solid #29445f;font-size:12px}
+  #krestivaResearchLabPanel .klab-row:first-child{border-top:0}
+  #krestivaResearchLabPanel .klab-row strong{font-size:13px;color:#fff}
+  #krestivaResearchLabPanel .klab-muted{color:#a9c1d5;font-size:10px;line-height:1.5}
+  #krestivaResearchLabPanel .klab-pill{display:inline-block;padding:3px 7px;border-radius:99px;background:#244766;color:#d9efff;font-size:10px;font-weight:900;white-space:nowrap}
+  #krestivaResearchLabPanel .klab-empty{padding:10px;border:1px dashed #52728f;border-radius:9px;color:#c1d4e5;font-size:11px;line-height:1.6}
+  #krestivaResearchLabPanel .klab-shot{width:100%;margin-top:8px;background:#d6b45c;color:#17263a;border:0}
+  #krestivaResearchLabPanel.klab-shot-mode .klab-hero,
+  #krestivaResearchLabPanel.klab-shot-mode .klab-actions,
+  #krestivaResearchLabPanel.klab-shot-mode #klabGlobalStatus,
+  #krestivaResearchLabPanel.klab-shot-mode .klab-shot{display:none!important}
+  #krestivaResearchLabPanel.klab-shot-mode .klab-section{display:none}
+  #krestivaResearchLabPanel.klab-shot-mode .klab-section.klab-shot-active{display:block;margin-top:0;padding:14px;background:#10263e}
+  @media(max-width:600px){
+   #krestivaResearchLabPanel{padding:9px;margin:7px 0;border-radius:13px}
+   #krestivaResearchLabPanel .klab-hero{padding:11px}
+   #krestivaResearchLabPanel h2{font-size:19px}
+   #krestivaResearchLabPanel .klab-section{padding:9px}
+  }
+  @media print{#krestivaResearchLabPanel .klab-actions,#krestivaResearchLabPanel .klab-shot{display:none!important}}
+ </style>
+ <div class="klab-hero">
+  <div class="klab-kicker">KRESTIVA AI LAB / STAGING</div>
+  <h2>競艇AI研究所</h2>
+  <p class="klab-sub">4モデルの実保存データを使って、AI同士の意見の違い・成績の変化・研究テーマを確認します。予想の自動変更や購入は行いません。</p>
+  <div class="klab-actions">
+   <button type="button" class="klab-primary" id="klabRefresh" onclick="loadKrestivaResearchLab()">研究データを更新</button>
+   <button type="button" class="klab-secondary" onclick="switchMainTab('analysis')">AI分析へ戻る</button>
+  </div>
+ </div>
+ <div id="klabGlobalStatus" class="klab-status" role="status" aria-live="polite">研究データは未取得です。「研究データを更新」を押してください。</div>
+ <div class="klab-grid">
+  <div class="klab-stat"><div class="klab-label">4モデル保存レース</div><div class="klab-value" id="klabFourModelCount">—</div></div>
+  <div class="klab-stat"><div class="klab-label">比較可能モデル</div><div class="klab-value" id="klabComparableModels">—</div></div>
+ </div>
+ <section class="klab-section" id="klabLeagueSection">
+  <h3>15-01｜AIリーグ戦</h3>
+  <p>直近7日間の「1着候補2艇以内に勝者が入った割合」で比較。各モデル20レース未満は順位を確定しません。</p>
+  <div id="klabLeagueStatus" class="klab-muted">更新待ち</div>
+  <div id="klabLeagueRows" class="klab-empty">研究データを更新してください。</div>
+  <button type="button" class="klab-shot" onclick="setKrestivaLabShot('klabLeagueSection')">📸 このランキングをスクショ</button>
+ </section>
+ <section class="klab-section" id="klabGrowthSection">
+  <h3>15-02｜AI成長日記</h3>
+  <p>確定結果と照合できた保存予想だけを使い、前期間からの変化と次の研究課題を記録します。</p>
+  <div id="klabGrowthRows" class="klab-empty">更新待ち</div>
+  <button type="button" class="klab-shot" onclick="setKrestivaLabShot('klabGrowthSection')">📸 成長記録をスクショ</button>
+ </section>
+ <section class="klab-section" id="klabRadarSection">
+  <h3>15-03｜AI意見分裂レーダー</h3>
+  <p>同じレースの4モデルが選んだ1着候補を比較。意見の分裂を検出する機能であり、的中や波乱を保証するものではありません。</p>
+  <div id="klabRadarStatus" class="klab-muted">本日の4モデル保存予想を確認します。</div>
+  <div id="klabRadarRows" class="klab-empty">更新待ち</div>
+  <button type="button" class="klab-shot" onclick="setKrestivaLabShot('klabRadarSection')">📸 レーダーをスクショ</button>
+ </section>
+ <p class="klab-muted" style="margin:10px 2px">研究所の集計は読み取り専用です。少数データ・未照合データは順位や評価に混ぜません。実購入成績とは区別します。</p>
+</section>
+<script id="krestiva-research-lab-v1">
+(function(){
+ const $=id=>document.getElementById(id);
+ const names={new_ai_v2:'新AI v2',legacy_ai:'従来AI',rideside:'RIDE SIDE',krestiva_character:'キャラクターAI'};
+ const order=['new_ai_v2','legacy_ai','rideside','krestiva_character'];
+ const textSafe=value=>String(value??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+ function tokyoDate(){
+  const parts=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Tokyo',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date());
+  const v={};parts.forEach(p=>{v[p.type]=p.value;});return v.year+v.month+v.day;
+ }
+ async function getJson(url){
+  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),18000);
+  try{const response=await fetch(url,{cache:'no-store',signal:controller.signal});const data=await response.json();if(!response.ok)throw new Error(data.detail||('HTTP '+response.status));return data;}
+  finally{clearTimeout(timer);}
+ }
+ function rate(value){return value==null?'—':Number(value).toFixed(1)+'%';}
+ function setShot(id){
+  const root=$('krestivaResearchLabPanel');if(!root)return;
+  const active=root.classList.toggle('klab-shot-mode');
+  root.querySelectorAll('.klab-section').forEach(node=>node.classList.toggle('klab-shot-active',active&&node.id===id));
+  const target=$(id);
+  if(active&&target)target.scrollIntoView({behavior:'smooth',block:'start'});
+  else root.scrollIntoView({behavior:'smooth',block:'start'});
+ }
+ window.setKrestivaLabShot=setShot;
+ window.loadKrestivaResearchLab=async function(){
+  const button=$('klabRefresh'),status=$('klabGlobalStatus');
+  if(button){button.disabled=true;button.textContent='研究データ取得中…';}
+  if(status)status.textContent='保存済みデータを読み込んでいます。予想の生成・保存は行いません。';
+  ['klabLeagueRows','klabGrowthRows','klabRadarRows'].forEach(id=>{if($(id))$(id).innerHTML='<div class="klab-empty">読み込み中…</div>';});
+  try{
+   const [drift,raceList]=await Promise.all([
+    getJson('/api/history/performance-degradation'),
+    getJson('/api/verification/model-comparison/races?date='+tokyoDate()+'&limit=5000')
+   ]);
+   if(!drift.available)throw new Error('成績DBを利用できません。');
+   const models=Array.isArray(drift.models)?drift.models:[];
+   const eligible=models.filter(m=>Number(m?.recent?.evaluated_races||0)>=Number(drift.min_sample_size_per_period||20)&&m.recent?.head_candidate_hit_rate!=null);
+   const ranked=eligible.slice().sort((a,b)=>Number(b.recent.head_candidate_hit_rate)-Number(a.recent.head_candidate_hit_rate));
+   $('klabComparableModels').textContent=eligible.length+'/4';
+   $('klabLeagueStatus').textContent='対象 '+(drift.as_of||'直近期間')+'｜最低サンプル '+(drift.min_sample_size_per_period||20)+'R｜指標：1着候補2艇以内の包含率';
+   $('klabLeagueRows').innerHTML=ranked.length?ranked.map((m,i)=>'<div class="klab-row"><div><strong>'+String(i+1).padStart(2,'0')+'位 '+textSafe(names[m.model_key]||m.model_key)+'</strong><div class="klab-muted">'+Number(m.recent.evaluated_races)+'R照合｜前期間 '+rate(m.baseline?.head_candidate_hit_rate)+'</div></div><div style="text-align:right"><strong>'+rate(m.recent.head_candidate_hit_rate)+'</strong><div class="klab-muted">差 '+(m.delta_percentage_points==null?'—':(m.delta_percentage_points>0?'+':'')+Number(m.delta_percentage_points).toFixed(1)+'pt')+'</div></div></div>').join(''):'<div class="klab-empty">比較可能なモデルがまだありません。各モデルの照合済みデータが最低件数に達すると順位を表示します。</div>';
+   const pending=models.filter(m=>!eligible.includes(m));
+   const growth=ranked.map(m=>{
+    const delta=m.delta_percentage_points;
+    const state=m.status==='degradation_alert'?'重点研究':m.status==='insufficient_sample'?'データ蓄積中':delta==null?'変化判定なし':delta>0?'改善傾向':delta<0?'要因を確認':'横ばい';
+    return '<div class="klab-row"><div><strong>'+textSafe(names[m.model_key]||m.model_key)+'</strong><div class="klab-muted">直近 '+Number(m.recent?.evaluated_races||0)+'R / 前期間 '+Number(m.baseline?.evaluated_races||0)+'R</div></div><span class="klab-pill">'+state+'</span></div>';
+   });
+   if(pending.length)growth.push('<div class="klab-empty">サンプル不足：'+pending.map(m=>textSafe(names[m.model_key]||m.model_key)).join('・')+'。データがそろうまで成長評価を保留します。</div>');
+   $('klabGrowthRows').innerHTML=growth.join('')||'<div class="klab-empty">成長記録を作るための照合済みデータがありません。</div>';
+   const races=Array.isArray(raceList.races)?raceList.races:[];
+   $('klabFourModelCount').textContent=String(raceList.count??races.length);
+   $('klabRadarStatus').textContent='対象日 '+tokyoDate()+'｜4モデル保存済み '+races.length+'レース｜最大12レースを読み取り比較';
+   const details=await Promise.all(races.slice(0,12).map(async race=>{
+    try{
+     const date=String(race.race_date||tokyoDate()),venue=String(race.venue_code||''),no=Number(race.race_no);
+     const d=await getJson('/api/verification/model-race/'+encodeURIComponent(date)+'/'+encodeURIComponent(venue)+'/'+no);
+     const found=order.map(key=>({key,model:d.models?.[key]})).filter(x=>x.model);
+     if(found.length!==4)return null;
+     const firsts=found.map(x=>{const h=Array.isArray(x.model.heads)?x.model.heads[0]:null;return h&&typeof h==='object'?(h.boat??h.number??h.lane):h;}).map(x=>String(x??'')).filter(x=>/^[1-6]$/.test(x));
+     if(firsts.length!==4)return null;
+     const distinct=[...new Set(firsts)];
+     return {date,venue,no,distinct,firsts,split:distinct.length};
+    }catch(e){return null;}
+   }));
+   const radar=details.filter(Boolean).sort((a,b)=>b.split-a.split||a.venue.localeCompare(b.venue,undefined,{numeric:true})||a.no-b.no);
+   $('klabRadarRows').innerHTML=radar.length?radar.slice(0,6).map(x=>'<div class="klab-row"><div><strong>'+textSafe(x.venue)+'場 '+x.no+'R</strong><div class="klab-muted">4モデルの1着候補：'+x.firsts.join(' / ')+'</div></div><span class="klab-pill">'+x.split+'/4 分裂</span></div>').join(''):'<div class="klab-empty">本日の4モデル同時保存レースがまだないか、1着候補データが不足しています。保存データがそろうと表示します。</div>';
+   const now=new Intl.DateTimeFormat('ja-JP',{timeZone:'Asia/Tokyo',hour:'2-digit',minute:'2-digit',hour12:false}).format(new Date());
+   if(status)status.textContent='更新 '+now+'｜読み取り専用｜予想・買い目・資金配分への変更なし';
+  }catch(error){
+   if(status)status.textContent='取得できませんでした：'+(error?.name==='AbortError'?'通信がタイムアウトしました。':(error?.message||String(error)))+'。データは変更していません。';
+   $('klabLeagueRows').innerHTML='<div class="klab-empty">研究データを取得できませんでした。</div>';
+   $('klabGrowthRows').innerHTML='<div class="klab-empty">研究データを取得できませんでした。</div>';
+   $('klabRadarRows').innerHTML='<div class="klab-empty">研究データを取得できませんでした。</div>';
+  }finally{if(button){button.disabled=false;button.textContent='研究データを更新';}}
+ };
+})();
+</script>
+
 <section class="card scenario-panel" data-panel="scenario" hidden><div class="dashboard-hero"><h2>08｜展開予想</h2><p>選択中レースの出走表・展示/ST・BOATERS AI展開データをまとめて確認します。</p></div><div id="scenarioRaceBanner" class="scenario-race-banner"><strong id="scenarioRaceTitle">レース情報を読み込み中…</strong><span id="scenarioRaceDate"></span></div><div class="dashboard-actions"><button type="button" id="scenarioRefreshButton" onclick="loadScenarioPrediction(true)">展開データを更新</button><button type="button" class="secondary" onclick="switchMainTab('ai')">AI予想へ戻る</button></div><p id="scenarioStatus" class="muted" role="status" aria-live="polite">タブを開くと選択中レースの最新情報を取得します。</p><section class="scenario-section" id="scenarioSection0801"><h3><span class="scenario-guide-number">08-01</span>決まり手・展開確率</h3><p class="muted">BOATERSから受信したデータがある場合のみ表示します。未取得の確率は推測で補いません。</p><div id="scenarioEvents" class="scenario-events"><div class="scenario-empty">展開データを取得してください。</div></div></section><section class="scenario-section" id="scenarioSection0802"><h3><span class="scenario-guide-number">08-02</span>6艇の展開材料</h3><div id="scenarioBoats" class="scenario-boats"><div class="scenario-empty">出走表・展示・STを読み込みます。</div></div></section><section class="scenario-section scenario-whatif" id="scenarioWhatIfPanel" aria-label="08-03 新AI条件変更シミュレーター">
  <div class="scenario-whatif-heading"><h3><span class="scenario-guide-number">08-03</span>新AI 条件変更シミュレーター</h3><button type="button" id="scenarioWhatIfViewToggle" class="scenario-whatif-view-toggle" onclick="window.toggleScenarioSimulatorView&&window.toggleScenarioSimulatorView()">スクショ用表示</button></div>
  <p class="muted">選択した1艇の展示タイム・STを仮に変更し、新AI v2の順位がどう変わるか比較します。保存済み予想・実データは変更しません。</p>
