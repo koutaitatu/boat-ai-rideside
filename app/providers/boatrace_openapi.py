@@ -2720,6 +2720,8 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             "hits": 0, "misses": 0, "stake": 0, "payout": 0,
             "net": 0, "roi": None, "hit_rate": None,
             "evaluated_without_simulation": 0,
+            "date_from": str(date_from) if date_from else None,
+            "date_to": str(date_to) if date_to else None,
             "note": "保存済みAI買い目28点を1レース5,000円（先頭22点を各200円、残り6点を各100円）で仮想集計。実購入成績ではありません。",
         }
         if not self._db_available:
