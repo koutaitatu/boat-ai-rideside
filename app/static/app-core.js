@@ -7579,7 +7579,7 @@ async function loadFourModelDuelForCurrentPeriod(){
   try{
    const period=window.currentSameRacePeriod||'day';
    const selectedDate=document.getElementById('aiAuditDate')?.value||'';
-   const end=/^\\d{4}-\\d{2}-\\d{2}$/.test(selectedDate)?selectedDate:(()=>{const now=new Date();return now.getFullYear()+'-'+String(now.getMonth()+1).padStart(2,'0')+'-'+String(now.getDate()).padStart(2,'0');})();
+   const end=/^\d{4}-\d{2}-\d{2}$/.test(selectedDate)?selectedDate:(()=>{const now=new Date();return now.getFullYear()+'-'+String(now.getMonth()+1).padStart(2,'0')+'-'+String(now.getDate()).padStart(2,'0');})();
    const endCompact=end.replaceAll('-','');
    const params=new URLSearchParams();
    if(period==='day'){
