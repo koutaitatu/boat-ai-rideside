@@ -6009,6 +6009,8 @@ window.loadPassDecisionHistory=async function(){
  if(button){button.disabled=true;button.textContent='読み込み中…';}
  status.textContent='保存済みの見送り判断と確定結果を照合しています…';
  try{
+  const restore=await fetch('/api/verification/pass-decisions/backfill',{method:'POST',cache:'no-store'});
+  const restored=await restore.json();if(!restore.ok||!restored.available)throw new Error(restored.message||('復元HTTP '+restore.status));
   const res=await fetch('/api/verification/pass-decisions?limit=500',{cache:'no-store'});
   const data=await res.json();if(!res.ok||!data.available)throw new Error(data.message||('HTTP '+res.status));
   const rows=data.records||[],evaluated=rows.filter(x=>x.result_confirmed),correct=evaluated.filter(x=>{
