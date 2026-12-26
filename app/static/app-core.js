@@ -4586,7 +4586,7 @@ function renderRacerPhotoGrid(boats,meetingStats=null){
     '</details></div></article>';
   }).join('');
   const trendCards=sorted.map(b=>{
-   const number=String(b.racer_number||'').replace(/\\D/g,'');
+   const number=String(b.racer_number||'').replace(/\D/g,'');
    const history=[...(meetingStats?.racers?.[number]||[])].sort((a,b)=>{
     const da=String(a.date||'');const db=String(b.date||'');
     return db.localeCompare(da)||(Number(b.race_no||0)-Number(a.race_no||0));
