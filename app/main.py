@@ -7932,6 +7932,46 @@ def list_pass_decisions(date_from: str | None = Query(default=None, pattern=r"^\
                     st_count += 1
             except (TypeError, ValueError):
                 pass
+        st_value_details = []
+        st_recorded_count = 0
+        st_f_count = 0
+        st_missing_boats = []
+        st_invalid_boats = []
+        for boat_no in range(1, 7):
+            boat_item = saved_features.get(str(boat_no), {}) if isinstance(saved_features, dict) else {}
+            feature_values = boat_item.get("features") if isinstance(boat_item, dict) and isinstance(boat_item.get("features"), dict) else {}
+            raw_st = feature_values.get("start_timing")
+            parsed_st = None
+            try:
+                parsed_st = float(raw_st) if raw_st is not None and str(raw_st).strip() else None
+            except (TypeError, ValueError):
+                pass
+            if parsed_st is None:
+                st_missing_boats.append(boat_no)
+                st_status = "未記録"
+                st_display = None
+            elif not math.isfinite(parsed_st):
+                st_invalid_boats.append(boat_no)
+                st_status = "数値異常"
+                st_display = str(raw_st)
+            elif parsed_st < 0:
+                st_recorded_count += 1
+                st_f_count += 1
+                st_status = "F（フライング）"
+                st_display = f"F{abs(parsed_st):.2f}"
+            else:
+                st_recorded_count += 1
+                st_status = "通常ST"
+                st_display = f"{parsed_st:.2f}"
+            st_value_details.append({
+                "boat": boat_no, "value": st_display, "status": st_status,
+                "raw_value": raw_st,
+            })
+        st_value_details.append({
+            "summary": True, "recorded": st_recorded_count,
+            "ordinary": st_count, "f_count": st_f_count,
+            "missing_boats": st_missing_boats, "invalid_boats": st_invalid_boats,
+        })
         rank_by_boat = {}
         for index, item in enumerate(saved_ranking if isinstance(saved_ranking, list) else []):
             if isinstance(item, dict) and str(item.get("boat", "")).isdigit():
@@ -7968,6 +8008,11 @@ def list_pass_decisions(date_from: str | None = Query(default=None, pattern=r"^\
             "combined_odds": numeric_odds,
             "exhibition_boats": exhibition_count,
             "valid_st_boats": st_count,
+            "st_recorded_boats": st_recorded_count,
+            "st_f_boats": st_f_count,
+            "st_missing_boats": st_missing_boats,
+            "st_invalid_boats": st_invalid_boats,
+            "st_value_details": st_value_details,
             "heads_top_two": heads_top_two,
             "clues": clues,
             "is_original_reason": False,
