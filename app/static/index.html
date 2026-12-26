@@ -11929,6 +11929,32 @@ function updateTabs(){
  function boot(){if(mount())return;setTimeout(boot,400);}
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',boot,{once:true});else boot();
  window.addEventListener('pageshow',()=>setTimeout(boot,100));
+ // Re-check the four independent saved predictions after every race selection.
+ function bindRaceSelection(){
+  const original=window.selectRaceAndLoad;
+  if(typeof original!=='function'||original.__krConsensusAutoBound)return false;
+  const wrapped=async function(number,mode){
+   const result=await original.apply(this,arguments);
+   setTimeout(()=>{
+    mount();
+    loadConsensus();
+   },180);
+   return result;
+  };
+  wrapped.__krConsensusAutoBound=true;
+  window.selectRaceAndLoad=wrapped;
+  return true;
+ }
+ if(!bindRaceSelection()){
+  let attempts=0;const timer=setInterval(()=>{attempts++;if(bindRaceSelection()||attempts>=40)clearInterval(timer);},250);
+ }
+ ['raceDate','venue','race','aiRaceQuickSelect'].forEach(id=>{
+  const node=document.getElementById(id);
+  if(node&&!node.dataset.krConsensusAutoBound){
+   node.dataset.krConsensusAutoBound='1';
+   node.addEventListener('change',()=>setTimeout(()=>{mount();loadConsensus();},180));
+  }
+ });
 })();
 
   // Historical saved-feature backfill: explicitly limited to the six verified complete snapshots.
