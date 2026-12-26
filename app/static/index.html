@@ -5705,6 +5705,7 @@ body.analysis-shot-focus section[data-panel=analysis] #aiDuelPerformance,body.an
   #krestivaResearchLabPanel.klab-shot-mode .klab-actions,
   #krestivaResearchLabPanel.klab-shot-mode #klabGlobalStatus,
   #krestivaResearchLabPanel.klab-shot-mode .klab-shot{display:none!important}
+  #krestivaResearchLabPanel.klab-shot-mode .klab-section.klab-shot-active .klab-shot{display:block!important}
   #krestivaResearchLabPanel.klab-shot-mode .klab-section{display:none}
   #krestivaResearchLabPanel.klab-shot-mode .klab-section.klab-shot-active{display:block;margin-top:0;padding:14px;background:#10263e}
   @media(max-width:600px){
@@ -5771,6 +5772,7 @@ body.analysis-shot-focus section[data-panel=analysis] #aiDuelPerformance,body.an
   const root=$('krestivaResearchLabPanel');if(!root)return;
   const active=root.classList.toggle('klab-shot-mode');
   root.querySelectorAll('.klab-section').forEach(node=>node.classList.toggle('klab-shot-active',active&&node.id===id));
+  root.querySelectorAll('.klab-shot').forEach(button=>{button.textContent=active?'📸 スクショ表示を終了':'📸 この項目をスクショ';});
   const target=$(id);
   if(active&&target)target.scrollIntoView({behavior:'smooth',block:'start'});
   else root.scrollIntoView({behavior:'smooth',block:'start'});
