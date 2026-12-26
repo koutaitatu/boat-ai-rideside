@@ -7811,6 +7811,36 @@ def list_pass_decisions(date_from: str | None = Query(default=None, pattern=r"^\
         except Exception: reasons=[]
         try: evidence=json.loads(row[5] or "{}")
         except Exception: evidence={}
+        # Read-only forensic inventory: distinguish a missing model row from a
+        # saved ranking whose ticket list is empty. Never regenerate a past forecast.
+        try:
+            with provider._db_connect() as model_db:
+                archive_rows = model_db.execute(
+                    """SELECT model_key,heads_json,ranking_json,tickets_json,source_label,saved_at
+                       FROM model_race_predictions
+                       WHERE race_date=? AND CAST(venue_code AS INTEGER)=? AND race_no=?""",
+                    (str(row[0]), int(row[1]), int(row[2]))
+                ).fetchall()
+            archive = {}
+            for model_key, heads_raw, ranking_raw, tickets_raw, source_label, model_saved_at in archive_rows:
+                try: saved_heads = json.loads(heads_raw or "[]")
+                except Exception: saved_heads = []
+                try: saved_ranking = json.loads(ranking_raw or "[]")
+                except Exception: saved_ranking = []
+                try: saved_tickets = json.loads(tickets_raw or "[]")
+                except Exception: saved_tickets = []
+                archive[str(model_key)] = {
+                    "heads_count": len(saved_heads) if isinstance(saved_heads, list) else 0,
+                    "ranking_count": len(saved_ranking) if isinstance(saved_ranking, list) else 0,
+                    "tickets_count": len(saved_tickets) if isinstance(saved_tickets, list) else 0,
+                    "source_label": str(source_label or ""),
+                    "saved_at": str(model_saved_at or ""),
+                }
+            evidence["model_archive"] = archive
+        except Exception as archive_exc:
+            logger.warning("PASS_DECISIONS_MODEL_ARCHIVE_READ_FAILED date=%s venue=%s race=%s error=%s",
+                           row[0], row[1], row[2], type(archive_exc).__name__)
+            evidence["model_archive"] = {}
         try:
             result=json.loads(row[7] or "{}")
             finish=result.get("finish_order") or result.get("actual_order") or []
