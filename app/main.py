@@ -765,14 +765,16 @@ async def _auto_prediction_worker():
                                     True if "legacy_ai" in existing_model_keys else await asyncio.to_thread(
                                         provider.save_model_race_prediction, date_key, str(venue_no), race_no,
                                         "legacy_ai", legacy_heads, base_ranking,
-                                        candidate_tickets(legacy_heads), None, "auto_base_ranker"
+                                        candidate_tickets(legacy_heads), None, "auto_base_ranker",
+                                        preserve_existing=True
                                     )
                                 )
                                 rideside_saved = (
                                     True if "rideside" in existing_model_keys else await asyncio.to_thread(
                                         provider.save_model_race_prediction, date_key, str(venue_no), race_no,
                                         "rideside", rideside_heads, rideside_ranking,
-                                        independent_rideside_tickets(rideside_ranking), None, "auto_independent_rideside_v1"
+                                        independent_rideside_tickets(rideside_ranking), None, "auto_independent_rideside_v1",
+                                        preserve_existing=True
                                     )
                                 )
                                 course_evidence_complete = _course_history_evidence_complete(race)
@@ -4203,7 +4205,8 @@ def analyze(req: AnalyzeRequest):
     legacy_tickets = candidate_tickets(legacy_heads) if legacy_heads else []
     provider.save_model_race_prediction(
         model_race_date, req.race.venue, req.race.race_no, "legacy_ai",
-        legacy_heads, base_ranking, legacy_tickets, None, "live_base_ranker"
+        legacy_heads, base_ranking, legacy_tickets, None, "live_base_ranker",
+        preserve_existing=True
     )
     rideside_model_ranking = rank_rideside_boats(
         req.race.boats, (boaters_snapshot or {}).get("events") or []
@@ -7496,7 +7499,8 @@ def save_model_race_prediction(payload: ModelRacePredictionPayload):
         raise HTTPException(status_code=422, detail="日付またはモデル識別子が不正です。")
     saved = provider.save_model_race_prediction(
         payload.race_date,payload.venue_code,payload.race_no,payload.model_key,
-        payload.heads,payload.ranking,payload.tickets,payload.combined_odds,payload.source_label)
+        payload.heads,payload.ranking,payload.tickets,payload.combined_odds,payload.source_label,
+        preserve_existing=True)
     if not saved:
         raise HTTPException(status_code=503, detail="モデル予想を独立保存できませんでした。")
     return {"saved":True,"model_key":payload.model_key,"race_date":payload.race_date,

@@ -304,3 +304,37 @@ def test_official_racer_profile_parses_available_season_and_course_metrics(monke
     assert result["course"]["1"]["top3_rate"] == "80.0%"
     assert result["course"]["1"]["average_st"] == "0.12"
     assert result["course"]["1"]["start_order"] == "2.0"
+
+
+
+def test_model_prediction_preserve_existing_is_atomic_first_write_wins(tmp_path, monkeypatch):
+    """A later refresh must not rewrite the original model forecast for a race."""
+    from app.providers.boatrace_openapi import BoatRaceOpenAPIProvider
+    import json
+
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    monkeypatch.setenv("BOAT_AI_DB_PATH", str(tmp_path / "model_predictions.sqlite3"))
+    provider = BoatRaceOpenAPIProvider()
+    assert provider._db_available is True
+
+    ranking_first = [{"boat": i, "score": 1.0 - i / 10} for i in range(1, 7)]
+    ranking_later = [{"boat": 7 - i, "score": 1.0 - i / 10} for i in range(1, 7)]
+    assert provider.save_model_race_prediction(
+        "20261226", "15", 9, "legacy_ai", [1, 2], ranking_first,
+        ["1-2-3"], None, "first_snapshot", preserve_existing=True
+    )
+    assert provider.save_model_race_prediction(
+        "20261226", "15", 9, "legacy_ai", [6, 5], ranking_later,
+        ["6-5-4"], None, "later_refresh", preserve_existing=True
+    )
+
+    with provider._db_connect() as db:
+        row = db.execute(
+            "SELECT heads_json, ranking_json, tickets_json, source_label FROM model_race_predictions "
+            "WHERE race_date=? AND venue_code=? AND race_no=? AND model_key=?",
+            ("20261226", "15", 9, "legacy_ai")
+        ).fetchone()
+    assert json.loads(row[0]) == [1, 2]
+    assert json.loads(row[1]) == ranking_first
+    assert json.loads(row[2]) == ["1-2-3"]
+    assert row[3] == "first_snapshot"

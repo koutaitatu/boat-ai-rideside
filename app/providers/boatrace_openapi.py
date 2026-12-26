@@ -3203,20 +3203,19 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         saved_at = datetime.now(ZoneInfo("Asia/Tokyo")).isoformat(timespec="seconds")
         try:
             with self._db_connect() as db:
-                if preserve_existing:
-                    existing = db.execute(
-                        "SELECT 1 FROM model_race_predictions WHERE race_date=? AND venue_code=? AND race_no=? AND model_key=?",
-                        (str(race_date), str(int(venue_code)), int(race_no), model_key)
-                    ).fetchone()
-                    if existing:
-                        return True
-                db.execute("""INSERT INTO model_race_predictions
+                insert_sql = """INSERT INTO model_race_predictions
                     (race_date,venue_code,race_no,model_key,heads_json,ranking_json,tickets_json,combined_odds,source_label,saved_at)
-                    VALUES (?,?,?,?,?,?,?,?,?,?)
-                    ON CONFLICT(race_date,venue_code,race_no,model_key) DO UPDATE SET
-                    heads_json=excluded.heads_json,ranking_json=excluded.ranking_json,
-                    tickets_json=excluded.tickets_json,combined_odds=excluded.combined_odds,
-                    source_label=excluded.source_label,saved_at=excluded.saved_at""",
+                    VALUES (?,?,?,?,?,?,?,?,?,?)"""
+                if preserve_existing:
+                    # First-write-wins must be atomic across workers. A SELECT-then-UPSERT
+                    # can still overwrite the original forecast when two workers race.
+                    insert_sql += " ON CONFLICT(race_date,venue_code,race_no,model_key) DO NOTHING"
+                else:
+                    insert_sql += """ ON CONFLICT(race_date,venue_code,race_no,model_key) DO UPDATE SET
+                        heads_json=excluded.heads_json,ranking_json=excluded.ranking_json,
+                        tickets_json=excluded.tickets_json,combined_odds=excluded.combined_odds,
+                        source_label=excluded.source_label,saved_at=excluded.saved_at"""
+                db.execute(insert_sql,
                     (str(race_date),str(int(venue_code)),int(race_no),model_key,
                      json.dumps(valid_heads),json.dumps(ranking,ensure_ascii=False),
                      json.dumps(sorted(set(valid_tickets))),combined_odds,str(source_label)[:80],saved_at))
