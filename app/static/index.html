@@ -6329,7 +6329,7 @@ function toggleCourseShadowScreenshotMode(){
  };
 })();
 </script>
-<script src="/static/app-core.js?v=20261226-virtual-sim-period-v4"></script><script>
+<script src="/static/app-core.js?v=20261226-period-state-isolation-v5"></script><script>
 (function(){
  let completedKey='';
  let activeKey='';
@@ -8887,6 +8887,7 @@ async function selectAiNightlyModel(model,preloadedData=null){
     const periodRequestId=(window.sameRacePeriodRequestId||0)+1;
     window.sameRacePeriodRequestId=periodRequestId;
     window.currentSameRacePeriod=period;
+    window.currentAiAnalysisPeriod=period;
     const dateValue=document.getElementById('aiAuditDate')?.value||'',end=/^\d{4}-\d{2}-\d{2}$/.test(dateValue)?dateValue:new Date().toLocaleDateString('sv-SE');
     let url='/api/verification/model-comparison?limit=2500',label='累計';
     if(period==='day'){url+='&date='+end.replaceAll('-','');label='選択日 '+end;}
