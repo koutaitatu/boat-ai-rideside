@@ -1121,7 +1121,7 @@ async function loadHomeDashboard(force=false){
  async function checkFavoriteLineNotifications(){
   const list=read();if(!list.length)return;
   try{
-   const response=await fetch('/api/line/favorite-racer-check',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({favorites:list.map(x=>({number:String(x.number),name:String(x.name||'')}))});
+   const response=await fetch('/api/line/favorite-racer-check',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({favorites:list.map(x=>({number:String(x.number),name:String(x.name||'')}))})});
    if(!response.ok)throw new Error('HTTP '+response.status);
    const data=await response.json().catch(()=>({}));
    const status=$('favLineNotifyStatus');
