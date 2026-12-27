@@ -6427,8 +6427,10 @@ async function applyImportedSettlements(date, settlements){
    const i=ledger.findIndex(y=>y.key===x.key);if(i>=0)ledger[i]=row;else ledger.push(row);
  });
  localStorage.setItem(LOCAL_BET_KEY,JSON.stringify(ledger));
- const settledRows=list.filter(x=>x.date===ledgerDate&&x.settlementSource==='published-trifecta-result');
- for(const entry of settledRows){try{await syncFundRecord(entry)}catch(error){console.warn('fund record sync failed',error)}}
+ // The server-side importer already settles matching pending records in
+ // fund_records within the same bulk transaction. Do not POST each settled
+ // race again from the browser; that caused one sequential network round-trip
+ // per race and made the all-venue operation unnecessarily slow.
  return {updated,payout:totalPayout};
 }
 function readFund(){try{const rows=JSON.parse(localStorage.getItem("boatAiFundRaces")||"[]");let changed=false;rows.forEach(x=>{if(x.key==="2026-12-09-19-6"&&Number(x.stake)===8000&&Number(x.payout||0)===0&&x.recordType!=="test"){x.recordType="test";changed=true}});if(changed)localStorage.setItem("boatAiFundRaces",JSON.stringify(rows));return rows}catch(e){return []}}
