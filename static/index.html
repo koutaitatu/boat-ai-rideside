@@ -8029,6 +8029,21 @@ function renderDailyAuditDashboard(data,selectedDate){
  scopeNote.textContent='この件数は本日の開催全レース数ではありません。締切前で展示・直前情報が公開されたレースのみ予想保存します。展示待ちは次回巡回で再確認し、締切後のレースは予想対象外です。見送り件数は明示的な見送り記録だけを数え、記録がない場合は「未記録」と表示します。';
  scopeNote.style.cssText='font-size:12px;line-height:1.6;color:#64748b;margin:0 0 12px';
  root.append(scopeNote);
+ // Load the explicit pass-decision ledger for this date. Pending/missing predictions are never inferred as skips.
+ const skippedValue=cardWrap.lastElementChild?.querySelector('strong');
+ if(skippedValue){
+  const dateKey=String(selectedDate||'').replaceAll('-','');
+  if(/^\\d{8}$/.test(dateKey)){
+   fetch('/api/verification/pass-decisions?date_from='+encodeURIComponent(dateKey)+'&date_to='+encodeURIComponent(dateKey)+'&limit=1000',{cache:'no-store'})
+    .then(response=>{if(!response.ok)throw new Error('見送り記録を取得できません');return response.json()})
+    .then(payload=>{
+     const records=Array.isArray(payload.records)?payload.records:[];
+     const skipped=records.filter(record=>record.verdict==='見送り候補').length;
+     skippedValue.textContent=skipped+'レース';
+    })
+    .catch(()=>{skippedValue.textContent='取得失敗';});
+  }
+ }
  const quickNav=document.createElement('nav');quickNav.setAttribute('aria-label','検証画面のクイック移動');quickNav.style.cssText='display:flex;gap:7px;overflow-x:auto;padding:2px 0 10px;margin:0 0 8px;-webkit-overflow-scrolling:touch';
  const quickTargets=[['的中一覧','auditHits'],['万舟','auditJackpots'],['未照合','auditPending'],['場別照合','auditVenueStatus']];
  quickTargets.forEach(([label,id])=>{const button=document.createElement('button');button.type='button';button.textContent=label;button.style.cssText='flex:0 0 auto;padding:9px 13px;border:1px solid #cbd5e1;border-radius:999px;background:#eef2f7;color:#244477;font-size:12px;font-weight:800';button.addEventListener('click',()=>document.getElementById(id)?.scrollIntoView({behavior:'smooth',block:'start'}));quickNav.append(button)});
