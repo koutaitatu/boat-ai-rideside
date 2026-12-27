@@ -101,6 +101,26 @@ jobs:
             exit 0
           fi
 
+          # Check LINE monthly quota before attempting a push. Avoid repeated 429s
+          # when the account has already exhausted its monthly message allowance.
+          quota_code=$(curl --silent --show-error --output /tmp/line-quota.json --write-out '%{http_code}' \
+            -H "Authorization: Bearer $LINE_CHANNEL_ACCESS_TOKEN" \
+            "https://api.line.me/v2/bot/message/quota" || true)
+          usage_code=$(curl --silent --show-error --output /tmp/line-usage.json --write-out '%{http_code}' \
+            -H "Authorization: Bearer $LINE_CHANNEL_ACCESS_TOKEN" \
+            "https://api.line.me/v2/bot/message/quota/consumption" || true)
+          if [ "$quota_code" = "200" ] && [ "$usage_code" = "200" ]; then
+            quota=$(jq -r '.value // empty' /tmp/line-quota.json)
+            usage=$(jq -r '.totalUsage // empty' /tmp/line-usage.json)
+            echo "LINE monthly quota: usage=$usage quota=$quota"
+            if [[ "$usage" =~ ^[0-9]+$ ]] && [[ "$quota" =~ ^[0-9]+$ ]] && [ "$usage" -ge "$quota" ]; then
+              echo "LINE monthly quota is exhausted; skipping push to avoid repeated HTTP 429."
+              exit 0
+            fi
+          else
+            echo "LINE quota preflight unavailable (quota HTTP $quota_code, usage HTTP $usage_code); proceeding with normal send handling."
+          fi
+
           case "$DEPLOY_RESULT" in
             live)
               message="KRESTIVA AI STAGING デプロイ完了\n状態: LIVE\nCommit: ${COMMIT_SHA:0:7}\nURL: https://krestiva-ai-staging.onrender.com"
