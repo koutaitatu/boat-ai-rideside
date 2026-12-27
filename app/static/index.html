@@ -5855,6 +5855,35 @@ body #krestivaRaceHub{margin-bottom:14px!important}
  .venue-mode-check{padding:10px!important}
 }
 
+
+/* 09 本場モード第2段階：説明を圧縮し、レースと操作を上部へ集約 */
+.venue-mode-panel>.krx-tab-guide{
+ margin:0 0 9px!important;padding:8px 10px!important;gap:8px!important;
+ font-size:11px!important;line-height:1.45!important;border-radius:10px!important
+}
+.venue-mode-panel>.krx-tab-guide b{font-size:12px!important;margin-bottom:1px!important}
+.venue-mode-panel>.krx-tab-guide .krx-guide-icon{font-size:17px!important}
+.venue-mode-heading{margin:0 0 5px!important;padding:0!important}
+.venue-mode-eyebrow{font-size:9px!important;line-height:1.2!important}
+.venue-mode-heading h2{font-size:17px!important;line-height:1.25!important}
+.venue-mode-race-card{padding:11px!important;margin-bottom:8px!important}
+.venue-mode-race-name{font-size:clamp(20px,5vw,25px)!important;margin:4px 0 6px!important}
+.venue-mode-meta{font-size:12px!important}
+.venue-mode-deadline{margin-top:7px!important;padding-top:7px!important;font-size:16px!important}
+.venue-mode-actions{gap:6px!important;margin-bottom:8px!important}
+.venue-mode-actions button{min-height:54px!important;gap:3px!important;padding:6px 4px!important;font-size:12px!important}
+.venue-mode-actions button span{font-size:16px!important}
+.venue-mode-check{padding:9px 10px!important}
+.venue-mode-check strong{font-size:13px!important;margin-bottom:4px!important}
+.venue-mode-check ol{font-size:11px!important;line-height:1.5!important}
+.venue-mode-check p{font-size:10px!important;line-height:1.45!important;margin-top:6px!important;padding-top:6px!important}
+@media(max-width:560px){
+ .venue-mode-panel{padding:9px!important}
+ .venue-mode-panel>.krx-tab-guide{margin-bottom:7px!important;padding:7px 9px!important}
+ .venue-mode-race-card{padding:10px!important}
+ .venue-mode-actions button{min-height:52px!important;font-size:11px!important}
+}
+
 </style>
 <section class="card" data-panel=analysis hidden><div class="dashboard-hero"><h2>KRESTIVA AI 分析</h2><p>保存済み予想と結果照合データから、AIの成績を数字で確認します。</p><button type="button" id="analysisShotToggle" onclick="document.body.classList.toggle('analysis-shot-mode');document.body.classList.remove('analysis-shot-focus');document.querySelectorAll('section[data-panel=analysis] .analysis-shot-active').forEach(e=>e.classList.remove('analysis-shot-active'));this.textContent=document.body.classList.contains('analysis-shot-mode')?'スクショ表示を終了':'📸 スクショ用に整える';" style="margin-top:10px;background:#1767c5;color:#fff;border:1px solid #75b7ff;min-height:42px">📸 スクショ用に整える</button><div id="analysisQuickNav" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin-top:10px">
 <button type="button" onclick="analysisShowSection('overview')" style="min-height:42px;background:#294968;color:#fff;border:1px solid #6a8eae;border-radius:9px;font-weight:800">07-02 全体成績</button>
