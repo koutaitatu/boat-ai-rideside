@@ -345,20 +345,28 @@ function renderKrestivaRaceHub(){
   const mode=document.createElement('span');mode.className='kr-v-mode';
   const isNight=nightValue===true||nightValue===1||['true','1','night','ナイター'].includes(String(nightValue??'').toLowerCase());
   mode.textContent=nightKnown?(isNight?'🌙 ナイター':'☀️ デイ'):'時間帯未確認';
-  mode.classList.toggle('is-mode-unavailable',!nightKnown&&(ended||!info));
+  // Keep the two-column grid slot stable, but don't show irrelevant time-band data after the venue ends.
+  mode.style.visibility=(ended||rawStatus==='未開催')?'hidden':'visible';
+  mode.classList.toggle('is-mode-unavailable',!nightKnown&&!ended&&rawStatus!=='未開催');
   button.classList.toggle('nighttime',isNight);
   button.classList.toggle('daytime',nightKnown&&!isNight);
   const raceMeta=document.createElement('span');raceMeta.className='kr-iphone-race-meta';
   raceMeta.innerHTML=ended?'本日の開催終了':rawStatus==='未開催'?'本日未開催':!info?'開催情報未取得':'次のレース <b>'+(info.current_race?String(info.current_race)+'R':'未確認')+'</b>';
   const state=document.createElement('span');state.className='kr-v-status';state.textContent=status;
-  const meta=document.createElement('span');meta.className='kr-v-detail';meta.textContent=ended?'—':info?.current_deadline?String(info.current_deadline):'未取得';
+  const meta=document.createElement('span');meta.className='kr-v-detail';
+  meta.textContent=info?.current_deadline?String(info.current_deadline):'未取得';
+  // Ended / not-scheduled venues have no upcoming deadline; retain the grid slot without a misleading dash.
+  meta.style.visibility=(ended||rawStatus==='未開催')?'hidden':'visible';
   const countdown=document.createElement('span');countdown.className='kr-iphone-countdown';
   if(ended||rawStatus==='未開催'||!info||!info.current_deadline){countdown.hidden=true;}
   else{countdown.dataset.deadline=String(info.current_deadline);countdown.dataset.racedate=selectedRaceDate();countdown.textContent='残り時間を確認中';}
   button.classList.toggle('is-finished',ended);
   button.classList.toggle('is-not-scheduled',rawStatus==='未開催');
   button.classList.toggle('is-unavailable',!info);
-  state.classList.toggle('is-finished',ended);state.classList.toggle('is-not-scheduled',rawStatus==='未開催');state.classList.toggle('is-unavailable',!info);button.append(title,mode,state,meta,raceMeta,countdown);button.setAttribute('aria-label',[name,status,mode.textContent,meta.textContent].filter(Boolean).join('・'));button.addEventListener('click',()=>selectKrestivaHubVenue(code));grid.appendChild(button);
+  state.classList.toggle('is-finished',ended);state.classList.toggle('is-not-scheduled',rawStatus==='未開催');state.classList.toggle('is-unavailable',!info);button.append(title,mode,state,meta,raceMeta,countdown);
+  const ariaParts=[name,status];
+  if(!ended&&rawStatus!=='未開催')ariaParts.push(mode.textContent,'締切 '+meta.textContent);
+  button.setAttribute('aria-label',ariaParts.filter(Boolean).join('・'));button.addEventListener('click',()=>selectKrestivaHubVenue(code));grid.appendChild(button);
  });
  if(!grid.children.length){
   const empty=document.createElement('div');empty.className='kr-race-empty';
