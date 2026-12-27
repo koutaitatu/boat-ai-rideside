@@ -4755,6 +4755,24 @@ html[data-kr-theme="purple"] body .wrap .krx-bottom button.active{
   align-items:stretch!important;
   gap:8px!important;
  }
+ /* Finished / unscheduled cards: remove empty time rows while preserving the outer card height. */
+ #krestivaRaceHub #krRaceVenueGrid>.kr-race-venue.is-two-col.is-finished,
+ #krestivaRaceHub #krRaceVenueGrid>.kr-race-venue.is-two-col.is-not-scheduled,
+ #krRaceVenueGrid>.kr-race-venue.is-two-col.is-finished,
+ #krRaceVenueGrid>.kr-race-venue.is-two-col.is-not-scheduled{
+  grid-template-rows:auto auto!important;
+  grid-template-areas:"name name" "status status"!important;
+  align-content:center!important;
+  row-gap:8px!important;
+ }
+ #krestivaRaceHub #krRaceVenueGrid>.kr-race-venue.is-two-col.is-finished .kr-v-mode,
+ #krestivaRaceHub #krRaceVenueGrid>.kr-race-venue.is-two-col.is-finished .kr-v-detail,
+ #krestivaRaceHub #krRaceVenueGrid>.kr-race-venue.is-two-col.is-not-scheduled .kr-v-mode,
+ #krestivaRaceHub #krRaceVenueGrid>.kr-race-venue.is-two-col.is-not-scheduled .kr-v-detail,
+ #krRaceVenueGrid>.kr-race-venue.is-two-col.is-finished .kr-v-mode,
+ #krRaceVenueGrid>.kr-race-venue.is-two-col.is-finished .kr-v-detail,
+ #krRaceVenueGrid>.kr-race-venue.is-two-col.is-not-scheduled .kr-v-mode,
+ #krRaceVenueGrid>.kr-race-venue.is-two-col.is-not-scheduled .kr-v-detail{display:none!important}
  #krestivaRaceHub #krRaceVenueGrid>.kr-race-venue.is-two-col,
  #krRaceVenueGrid>.kr-race-venue.is-two-col{
   display:grid!important;
