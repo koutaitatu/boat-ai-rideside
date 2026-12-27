@@ -6514,7 +6514,8 @@ def list_apify_audit_history(limit: int = Query(default=50, ge=1, le=100)):
 @app.get("/api/odds/apify-auto-preview/history/{race_date}/{venue}/{race_no}")
 def get_apify_audit_history_record(race_date: str, venue: int, race_no: int):
     """Read one previously saved verification payload without contacting Apify."""
-    if not re.fullmatch(r"\d{8}", str(race_date or "")) or venue not in range(1, 25) or race_no not in range(1, 13):
+    normalized_date = re.sub(r"[^0-9]", "", str(race_date or ""))
+    if len(normalized_date) != 8 or venue not in range(1, 25) or race_no not in range(1, 13):
         raise HTTPException(status_code=422, detail="日付・開催場・レース番号が正しくありません。")
     if not getattr(provider, "_db_available", False):
         raise HTTPException(status_code=503, detail="検証DBを利用できません。")
@@ -6522,8 +6523,9 @@ def get_apify_audit_history_record(race_date: str, venue: int, race_no: int):
         with provider._db_connect() as db:
             row = db.execute(
                 """SELECT status, payload_json, executed_at FROM apify_ai_audit_runs
-                   WHERE race_date=? AND venue_code=? AND race_no=?""",
-                (race_date, f"{venue:02d}", race_no),
+                   WHERE REPLACE(REPLACE(race_date, '-', ''), '/', '')=?
+                     AND CAST(venue_code AS INTEGER)=? AND race_no=?""",
+                (normalized_date, venue, race_no),
             ).fetchone()
         if not row:
             raise HTTPException(status_code=404, detail="このレースの保存済み検証記録はありません。")

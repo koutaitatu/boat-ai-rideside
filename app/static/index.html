@@ -14147,35 +14147,37 @@ html:has(.kr-display [data-kr-mode="beginner"].active) #krFourModelSubtabContent
     const title=document.createElement('strong');title.style.cssText='display:block;color:#172b46;font-size:13px';title.textContent=fmtDate(item.date)+' ／ '+String(item.venue).padStart(2,'0')+' '+(venueNames[item.venue]||'開催場')+' '+item.race_no+'R';
     const detail=document.createElement('span');detail.style.cssText='display:block;color:#405874';detail.textContent='120点 '+item.priced_ticket_count+'/120 ／ AI照合 '+(item.prediction_found?item.matched_count+'/'+item.ai_ticket_count+'点':'保存予想なし')+' ／ '+String(item.executed_at||'').replace('T',' ').slice(0,16);
     info.append(title,detail);
-    const open=document.createElement('button');open.type='button';open.textContent='120点を開く';open.dataset.date=item.date;open.dataset.venue=item.venue;open.dataset.race=item.race_no;open.style.cssText='flex:0 0 auto;padding:9px 10px;border:0;border-radius:8px;background:#087fb8;color:#fff;font-size:12px;font-weight:800';
-    card.append(info,open);rows.append(card);
+    const open=document.createElement('button');open.type='button';open.textContent='120点を開く';open.dataset.date=String(item.date||'').replace(/\D/g,'');open.dataset.venue=item.venue;open.dataset.race=item.race_no;open.style.cssText='flex:0 0 auto;padding:9px 10px;border:0;border-radius:8px;background:#087fb8;color:#fff;font-size:12px;font-weight:800';
+    card.append(info,open);rows.append(card);open.addEventListener('click',()=>openSavedRecord(item,open,card));
    });
   }catch(error){status.textContent='履歴を読み込めませんでした：'+(error?.message||String(error));}
   finally{refresh.disabled=false;}
  }
  refresh.addEventListener('click',load);
- rows.addEventListener('click',async event=>{
-  const button=event.target.closest('button[data-date]');if(!button)return;
+ async function openSavedRecord(item,button,card){
   button.disabled=true;button.textContent='読込中…';
+  let panel=card.querySelector('[data-saved-odds-panel]');
+  if(!panel){panel=document.createElement('div');panel.dataset.savedOddsPanel='1';panel.style.cssText='grid-column:1/-1;margin-top:8px;padding:9px;border:1px solid #b9cbe0;border-radius:9px;background:#f5f9ff;color:#172b46';card.append(panel);}
+  panel.textContent='保存済み120点を読み込んでいます…';
   try{
-   const url='/api/odds/apify-auto-preview/history/'+encodeURIComponent(button.dataset.date)+'/'+encodeURIComponent(button.dataset.venue)+'/'+encodeURIComponent(button.dataset.race);
+   const date=String(item.date||'').replace(/\D/g,'');
+   const venue=Number(item.venue),race=Number(item.race_no);
+   const url='/api/odds/apify-auto-preview/history/'+encodeURIComponent(date)+'/'+encodeURIComponent(venue)+'/'+encodeURIComponent(race);
    const response=await fetch(url,{cache:'no-store'});const data=await response.json();
    if(!response.ok)throw new Error(data.detail||('HTTP '+response.status));
    const odds=data.odds&&typeof data.odds==='object'?data.odds:{};
    const entries=Object.entries(odds).filter(([ticket,value])=>/^[1-6]-[1-6]-[1-6]$/.test(ticket)&&new Set(ticket.split('-')).size===3&&Number.isFinite(Number(value))&&Number(value)>=1).sort((a,b)=>a[0].localeCompare(b[0]));
    if(entries.length!==120)throw new Error('保存データが120点揃っていません（'+entries.length+'/120）。');
-   const result=document.getElementById('auditApifyResult'),summary=document.getElementById('auditApifySummary'),list=document.getElementById('auditApifyOdds'),evalBox=document.getElementById('auditApifyEvaluation'),auditStatus=document.getElementById('auditApifyStatus');
-   if(!result||!summary||!list)throw new Error('表示エリアが見つかりません。');
-   summary.textContent=fmtDate(data.date)+' ／ 場'+String(data.venue).padStart(2,'0')+' ／ '+data.race_no+'R ／ 保存済み120点（再取得なし）';
-   list.replaceChildren();
-   entries.forEach(([ticket,value])=>{const cell=document.createElement('div');cell.style.cssText='display:flex;justify-content:space-between;gap:8px;padding:6px 7px;border-bottom:1px solid #e5ebf3;font-size:12px;color:#203653';const name=document.createElement('span');name.textContent=ticket;const odd=document.createElement('strong');odd.textContent=Number(value).toFixed(1)+'倍';cell.append(name,odd);list.append(cell);});
-   result.hidden=false;if(evalBox)evalBox.hidden=true;
-   if(auditStatus)auditStatus.textContent='保存済み検証記録を表示しました。Apifyへの再アクセス・通常オッズ保存は行っていません。';
-   result.scrollIntoView({behavior:'smooth',block:'nearest'});
-  }catch(error){status.textContent='履歴表示エラー：'+(error?.message||String(error));}
+   panel.replaceChildren();
+   const heading=document.createElement('strong');heading.textContent=fmtDate(date)+' ／ '+(venueNames[venue]||'開催場')+' '+race+'R・保存済み120点';heading.style.cssText='display:block;margin-bottom:7px;color:#173653';
+   const grid=document.createElement('div');grid.style.cssText='display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;max-height:340px;overflow:auto';
+   entries.forEach(([ticket,value])=>{const cell=document.createElement('div');cell.style.cssText='display:flex;justify-content:space-between;gap:5px;padding:6px;border-bottom:1px solid #dbe5f0;font-size:12px;color:#203653';const name=document.createElement('span');name.textContent=ticket;const odd=document.createElement('strong');odd.textContent=Number(value).toFixed(1)+'倍';cell.append(name,odd);grid.append(cell);});
+   panel.append(heading,grid);
+   status.textContent='保存済みデータを表示しました。Apifyの再取得は行っていません。';
+  }catch(error){panel.textContent='表示できませんでした：'+(error?.message||String(error));status.textContent='履歴の表示に失敗しました。';}
   finally{button.disabled=false;button.textContent='120点を開く';}
- });
- load();
+ }
+  load();
 })();
 </script>
 \n</body>
