@@ -711,15 +711,7 @@ async function autoLoadOddsWithRetry(){
 }
 let dashboardUpcomingRows=[];
 let dashboardUpcomingRefreshTimer=null;
-(function ensureUpcomingLaunchStyles(){if(document.getElementById('krestiva-upcoming-launch-styles'))return;const style=document.createElement('style');style.id='krestiva-upcoming-launch-styles';style.textContent="\n/* Compact home launch state: show the large action only when a valid upcoming race exists. */
-/* Keep the upcoming heading, refresh action, and empty state visually grouped in one card. */
-.dashboard-upcoming.no-target{margin:10px 0 14px!important;padding:0!important;border:1px solid #315a79!important;border-radius:14px!important;background:linear-gradient(145deg,#102d49,#0b2036)!important;overflow:hidden!important}
-.dashboard-upcoming.no-target>.dashboard-head{display:flex!important;align-items:center!important;justify-content:space-between!important;gap:8px!important;padding:10px 12px!important;margin:0!important;border:0!important;border-bottom:1px solid rgba(89,139,177,.35)!important}
-.dashboard-upcoming.no-target>.dashboard-head h3{font-size:16px!important;color:#edf6ff!important}
-.dashboard-upcoming.no-target #dashboardUpcomingClock{font-size:11px!important;color:#aec6dc!important}
-.dashboard-upcoming.no-target #dashboardUpcomingRefresh{min-height:36px!important;padding:6px 12px!important;font-size:12px!important}
-.dashboard-upcoming.no-target .dashboard-boaters-launch{margin:0!important;padding:10px 12px!important;border:0!important;border-radius:0!important;background:transparent!important}
-.dashboard-upcoming.no-target #openNextBoatersRaceStatus{font-size:12px!important;color:#c4d8e9!important}\n.dashboard-boaters-launch.no-target{display:flex;align-items:center;min-height:0!important;margin:8px 12px 10px!important;padding:7px 10px!important;border:1px solid #315a79!important;border-radius:10px!important;background:rgba(10,31,52,.62)!important}\n.dashboard-boaters-launch.no-target #openNextBoatersRaceStatus{display:block!important;margin:0!important;color:#c4d8e9!important;font-size:12px!important;line-height:1.45!important;font-weight:650!important}\n.dashboard-boaters-launch.no-target #openNextBoatersRaceButton{display:none!important}\n.dashboard-boaters-launch.has-target{display:block}\n.dashboard-boaters-launch #openNextBoatersRaceButton[hidden]{display:none!important}\n.dashboard-upcoming-list[hidden]{display:none!important}\n";document.head.appendChild(style);})();
+(function ensureUpcomingLaunchStyles(){if(document.getElementById('krestiva-upcoming-launch-styles'))return;const style=document.createElement('style');style.id='krestiva-upcoming-launch-styles';style.textContent="\n/* Unified navy card and explicit loading/empty/error states. */\n.dashboard-upcoming{background:linear-gradient(145deg,#102d49,#0a2036)!important;border:1px solid #315a79!important;border-radius:15px!important;overflow:hidden!important}\n.dashboard-upcoming>.dashboard-head{background:linear-gradient(145deg,#102d49,#0d2944)!important;color:#edf6ff!important;border:0!important;border-bottom:1px solid rgba(91,145,184,.35)!important;padding:12px 13px!important}\n.dashboard-upcoming>.dashboard-head h3{color:#edf6ff!important}\n.dashboard-upcoming>.dashboard-head .muted,#dashboardUpcomingClock{color:#b9cee0!important}\n.dashboard-upcoming .dashboard-boaters-launch{background:rgba(7,25,43,.38)!important}\n.dashboard-boaters-launch #openNextBoatersRaceButton[hidden]{display:none!important}\n.dashboard-boaters-launch.is-loading #openNextBoatersRaceButton,.dashboard-boaters-launch.is-error #openNextBoatersRaceButton{display:none!important}\n.dashboard-boaters-launch.is-loading #openNextBoatersRaceStatus{color:#b9cee0!important}\n.dashboard-boaters-launch.is-error #openNextBoatersRaceStatus{color:#ffd39b!important}\n.dashboard-upcoming-list[hidden]{display:none!important}\n";document.head.appendChild(style);})();
 function renderUpcomingRaces(){
  const list=document.getElementById('dashboardUpcomingList');
  const clock=document.getElementById('dashboardUpcomingClock');
@@ -742,6 +734,7 @@ function renderUpcomingRaces(){
   launch.textContent='次の締切レースをこの画面で表示';
  }
  if(launchWrap){
+  launchWrap.classList.remove('is-loading','is-error');
   launchWrap.classList.toggle('has-target',hasTarget);
   launchWrap.classList.toggle('no-target',!hasTarget);
  }
@@ -797,6 +790,13 @@ async function loadUpcomingRaces(force=false){
  const list=document.getElementById('dashboardUpcomingList');
  const refresh=document.getElementById('dashboardUpcomingRefresh');
  if(!list)return;
+ const launch=document.getElementById('openNextBoatersRaceButton');
+ const status=document.getElementById('openNextBoatersRaceStatus');
+ const wrap=launch?.closest('.dashboard-boaters-launch');
+ if(launch){launch.hidden=true;launch.disabled=true;}
+ if(wrap){wrap.classList.remove('has-target','no-target','is-error');wrap.classList.add('is-loading');}
+ if(status)status.textContent='締切情報を読み込み中…';
+ list.replaceChildren();list.hidden=true;
  if(refresh){refresh.disabled=true;refresh.textContent='更新中…';}
  try{
   const date=localDateString().replaceAll('-','');
@@ -827,7 +827,7 @@ async function loadUpcomingRaces(force=false){
   const status=document.getElementById('openNextBoatersRaceStatus');
   const wrap=launch?.closest('.dashboard-boaters-launch');
   if(launch){launch.hidden=true;launch.disabled=true;}
-  if(wrap){wrap.classList.remove('has-target');wrap.classList.add('no-target','is-error');}
+  if(wrap){wrap.classList.remove('has-target','is-loading');wrap.classList.add('no-target','is-error');}
   if(status)status.textContent='締切情報を取得できません。通信を確認して「更新」を押してください。';
  }finally{
   if(refresh){refresh.disabled=false;refresh.textContent='更新';}
