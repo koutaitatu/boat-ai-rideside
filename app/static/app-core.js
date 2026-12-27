@@ -6914,16 +6914,38 @@ function renderDailyAuditDashboard(data,selectedDate){
   ['選択頭候補内',candidateHit+'件（'+rate(candidateHit,evaluated.length)+'）'],
   ['3連単的中',hit+'件（'+rate(hit,evaluated.length)+'）'],
   ['未照合',String(Math.max(0,savedCount-evaluated.length))+'レース'],
-  ['中止（集計対象外）',String(cancelledCount)+'レース']
+  ['中止（集計対象外）',String(cancelledCount)+'レース'],
+  ['見送りレース','取得中…']
  ];
+ let skippedValueNode=null;
  cards.forEach(([label,value])=>{
   const box=document.createElement('div');
   box.style.cssText='padding:12px;border:1px solid #dbe3ef;border-radius:12px;background:#f7f9fc;min-width:0';
   const small=document.createElement('div');small.textContent=label;small.style.cssText='font-size:12px;color:#64748b;font-weight:700';
   const strong=document.createElement('div');strong.textContent=value;strong.style.cssText='font-size:19px;font-weight:800;color:#172033;margin-top:5px;overflow-wrap:anywhere';
+  if(label==='見送りレース')skippedValueNode=strong;
   box.append(small,strong);cardWrap.append(box);
  });
  root.append(cardWrap);
+ // Read only explicitly saved pass decisions for the selected date. Never infer a skip from a missing prediction.
+ if(skippedValueNode){
+  const dateKey=String(selectedDate||'').replaceAll('-','');
+  if(dateKey.length===8&&Array.from(dateKey).every(ch=>ch>='0'&&ch<='9')){
+   fetch('/api/verification/pass-decisions?date_from='+encodeURIComponent(dateKey)+'&date_to='+encodeURIComponent(dateKey)+'&limit=1000',{cache:'no-store',headers:{Accept:'application/json'}})
+    .then(response=>{if(!response.ok)throw new Error('HTTP '+response.status);return response.json();})
+    .then(payload=>{
+     if(payload.available===false)throw new Error('見送り記録APIが利用できません');
+     const records=Array.isArray(payload.records)?payload.records:[];
+     skippedValueNode.textContent=records.filter(record=>record.verdict==='見送り候補').length+'レース';
+    })
+    .catch(error=>{
+     skippedValueNode.textContent='取得失敗';
+     console.warn('[KRESTIVA] pass-decision ledger read failed',error);
+    });
+  }else{
+   skippedValueNode.textContent='日付未選択';
+  }
+ }
  const quickNav=document.createElement('nav');quickNav.setAttribute('aria-label','検証画面のクイック移動');quickNav.style.cssText='display:flex;gap:7px;overflow-x:auto;padding:2px 0 10px;margin:0 0 8px;-webkit-overflow-scrolling:touch';
  const quickTargets=[['03-08 敗因分析','auditFailureAnalysis'],['的中一覧','auditHits'],['万舟','auditJackpots'],['未照合','auditPending'],['場別照合','auditVenueStatus']];
  quickTargets.forEach(([label,id])=>{const button=document.createElement('button');button.type='button';button.textContent=label;button.style.cssText='flex:0 0 auto;padding:9px 13px;border:1px solid #cbd5e1;border-radius:999px;background:#eef2f7;color:#244477;font-size:12px;font-weight:800';button.addEventListener('click',()=>document.getElementById(id)?.scrollIntoView({behavior:'smooth',block:'start'}));quickNav.append(button)});
