@@ -14875,3 +14875,41 @@ html body .wrap [data-panel="funds"] #virtual5000Summary{
 }
 </style>
 
+
+
+<style id="krestiva-date-field-overlap-fix-v1">
+/* iPhone Safari: prevent native date controls from overflowing or colliding */
+html body input[type="date"]{
+ display:block!important;
+ width:100%!important;
+ min-width:0!important;
+ max-width:100%!important;
+ box-sizing:border-box!important;
+ font-size:16px!important;
+ line-height:1.25!important;
+ padding:9px 8px!important;
+}
+html body label:has(input[type="date"]){
+ display:block!important;
+ min-width:0!important;
+ max-width:100%!important;
+ box-sizing:border-box!important;
+}
+@media(max-width:600px){
+ html body .wrap [data-panel="funds"]>label:has(#fundDate),
+ html body .wrap [data-panel="funds"]>label:has(#fundVenue){
+  display:block!important;
+  width:100%!important;
+  min-width:0!important;
+  margin:8px 0!important;
+ }
+ html body .wrap [data-panel="funds"] #fundDate{
+  display:block!important;
+  width:100%!important;
+  min-width:0!important;
+  max-width:100%!important;
+  box-sizing:border-box!important;
+  -webkit-appearance:auto;
+ }
+}
+</style>
