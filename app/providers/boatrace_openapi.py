@@ -4643,7 +4643,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                         try:
                             target = int(float(raw_target))
                         except (TypeError, ValueError):
-                            target_match = re.search(r"(?:T[-‐ー]?\\s*)?(5|10)(?:分|minutes?)?", str(raw_target), re.IGNORECASE)
+                            target_match = re.search(r"(?:T[-‐ー]?\s*)?(5|10)(?:分|minutes?)?", str(raw_target), re.IGNORECASE)
                             target = int(target_match.group(1)) if target_match else 0
                     explicit_target = target in (5, 10)
                     # Backward-compatible classification: older snapshots may
