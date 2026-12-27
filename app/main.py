@@ -9779,14 +9779,23 @@ def _ensure_model_fund_records_table(db):
         note TEXT,
         created_at TEXT NOT NULL
     )""")
-    # Additive cross-backend migration; savepoint keeps PostgreSQL usable if already migrated.
-    db.execute("SAVEPOINT model_fund_source_label_migration")
-    try:
+    # Check the catalog before ALTER: PostgreSQL takes an AccessExclusiveLock
+    # even when ADD COLUMN IF NOT EXISTS finds the column already present.
+    if getattr(provider, "_db_backend", "") == "PostgreSQL":
+        db.execute("SELECT pg_advisory_xact_lock(20261223, 2)")
+        source_label_exists = db.execute(
+            """SELECT 1 FROM information_schema.columns
+               WHERE table_schema = current_schema()
+                 AND table_name = 'model_fund_records'
+                 AND column_name = 'source_label'"""
+        ).fetchone()
+    else:
+        source_label_exists = any(
+            row[1] == "source_label"
+            for row in db.execute("PRAGMA table_info(model_fund_records)").fetchall()
+        )
+    if not source_label_exists:
         db.execute("ALTER TABLE model_fund_records ADD COLUMN source_label TEXT NOT NULL DEFAULT ''")
-        db.execute("RELEASE SAVEPOINT model_fund_source_label_migration")
-    except Exception:
-        db.execute("ROLLBACK TO SAVEPOINT model_fund_source_label_migration")
-        db.execute("RELEASE SAVEPOINT model_fund_source_label_migration")
     db.execute("""CREATE INDEX IF NOT EXISTS idx_model_fund_records_period
         ON model_fund_records(race_date, record_type, model_key)""")
 

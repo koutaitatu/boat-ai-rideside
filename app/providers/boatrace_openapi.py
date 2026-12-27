@@ -1270,8 +1270,26 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 )""")
                 db.execute("CREATE INDEX IF NOT EXISTS idx_fund_memos_date ON fund_memos(race_date, venue_code)")
                 if self._db_backend == "PostgreSQL":
-                    db.execute("ALTER TABLE fund_records ADD COLUMN IF NOT EXISTS settled INTEGER NOT NULL DEFAULT 0")
-                    db.execute("ALTER TABLE fund_records ADD COLUMN IF NOT EXISTS record_type TEXT NOT NULL DEFAULT 'real'")
+                    # Avoid issuing ALTER TABLE on every worker restart. Even
+                    # ADD COLUMN IF NOT EXISTS takes an AccessExclusiveLock when
+                    # the column already exists, which can deadlock with live writes.
+                    existing_columns = {
+                        (row[0], row[1]) for row in db.execute("""
+                            SELECT table_name, column_name
+                            FROM information_schema.columns
+                            WHERE table_schema = current_schema()
+                              AND table_name IN (
+                                  'fund_records', 'race_predictions',
+                                  'race_evaluations', 'race_scenario_predictions'
+                              )
+                        """).fetchall()
+                    }
+                    def ensure_pg_column(table, column, definition):
+                        if (table, column) not in existing_columns:
+                            db.execute(f"ALTER TABLE {table} ADD COLUMN {column} {definition}")
+                            existing_columns.add((table, column))
+                    ensure_pg_column("fund_records", "settled", "INTEGER NOT NULL DEFAULT 0")
+                    ensure_pg_column("fund_records", "record_type", "TEXT NOT NULL DEFAULT 'real'")
                 else:
                     fund_columns = {row[1] for row in db.execute("PRAGMA table_info(fund_records)").fetchall()}
                     if "settled" not in fund_columns:
@@ -1281,14 +1299,16 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 # User confirmed this exact row was a test entry, not a real purchase.
                 db.execute("UPDATE fund_records SET record_type='test' WHERE record_key='20261209-19-6' AND stake=8000 AND payout=0")
                 if self._db_backend == "PostgreSQL":
-                    db.execute("ALTER TABLE race_predictions ADD COLUMN IF NOT EXISTS predicted_tickets_json TEXT NOT NULL DEFAULT '[]'")
-                    db.execute("ALTER TABLE race_predictions ADD COLUMN IF NOT EXISTS combined_odds DOUBLE PRECISION")
-                    db.execute("ALTER TABLE race_predictions ADD COLUMN IF NOT EXISTS stake_tier TEXT")
-                    db.execute("ALTER TABLE race_predictions ADD COLUMN IF NOT EXISTS feature_evidence_json TEXT NOT NULL DEFAULT '{}'")
-                    db.execute("ALTER TABLE race_predictions ADD COLUMN IF NOT EXISTS prediction_source TEXT NOT NULL DEFAULT 'legacy'")
-                    db.execute("ALTER TABLE race_evaluations ADD COLUMN IF NOT EXISTS head_candidate_hit INTEGER NOT NULL DEFAULT 0")
-                    db.execute("ALTER TABLE race_evaluations ADD COLUMN IF NOT EXISTS rideside_hit INTEGER NOT NULL DEFAULT 0")
-                    db.execute("ALTER TABLE race_scenario_predictions ADD COLUMN IF NOT EXISTS combined_odds DOUBLE PRECISION")
+                    # Reuse the catalog snapshot above: repeatedly executing
+                    # IF NOT EXISTS still takes strong table locks on PostgreSQL.
+                    ensure_pg_column("race_predictions", "predicted_tickets_json", "TEXT NOT NULL DEFAULT '[]'")
+                    ensure_pg_column("race_predictions", "combined_odds", "DOUBLE PRECISION")
+                    ensure_pg_column("race_predictions", "stake_tier", "TEXT")
+                    ensure_pg_column("race_predictions", "feature_evidence_json", "TEXT NOT NULL DEFAULT '{}'")
+                    ensure_pg_column("race_predictions", "prediction_source", "TEXT NOT NULL DEFAULT 'legacy'")
+                    ensure_pg_column("race_evaluations", "head_candidate_hit", "INTEGER NOT NULL DEFAULT 0")
+                    ensure_pg_column("race_evaluations", "rideside_hit", "INTEGER NOT NULL DEFAULT 0")
+                    ensure_pg_column("race_scenario_predictions", "combined_odds", "DOUBLE PRECISION")
                 else:
                     prediction_columns = {row[1] for row in db.execute("PRAGMA table_info(race_predictions)").fetchall()}
                     evaluation_columns = {row[1] for row in db.execute("PRAGMA table_info(race_evaluations)").fetchall()}
