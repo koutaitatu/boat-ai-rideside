@@ -9980,18 +9980,22 @@ async function selectAiNightlyModel(model,preloadedData=null){
 }
 
 
-if(document.readyState==='loading'){
- document.addEventListener('DOMContentLoaded',()=>{
-  const tabs=document.getElementById('aiNightlyTabs');if(tabs)tabs.scrollLeft=0;
-  const dateInput=document.getElementById('aiAuditDate');
-  if(dateInput)dateInput.addEventListener('change',()=>selectAiNightlyModel(document.querySelector('#aiNightlyTabs .active')?.dataset.model||'new'));
-  selectAiNightlyModel('new');
- },{once:true});
-}else{
- const tabs=document.getElementById('aiNightlyTabs');if(tabs)tabs.scrollLeft=0;
+function initializeAiNightlyCompare(){
+ const tabs=document.getElementById('aiNightlyTabs');
+ if(tabs?.dataset.krestivaInitialized==='1')return;
+ if(tabs)tabs.dataset.krestivaInitialized='1';
+ if(tabs)tabs.scrollLeft=0;
  const dateInput=document.getElementById('aiAuditDate');
  if(dateInput)dateInput.addEventListener('change',()=>selectAiNightlyModel(document.querySelector('#aiNightlyTabs .active')?.dataset.model||'new'));
  selectAiNightlyModel('new');
+}
+const nightlyPanel=document.getElementById('aiNightlyCompare');
+const nightlyFold=nightlyPanel?.closest('details');
+if(nightlyFold){
+ nightlyFold.addEventListener('toggle',()=>{if(nightlyFold.open)initializeAiNightlyCompare();});
+ if(nightlyFold.open)initializeAiNightlyCompare();
+}else{
+ initializeAiNightlyCompare();
 }
 
 </script>
@@ -14617,7 +14621,17 @@ html:has(.kr-display [data-kr-mode="beginner"].active) #krFourModelSubtabContent
   }catch(error){status.textContent='履歴を読み込めませんでした：'+(error?.message||String(error));}
   finally{refresh.disabled=false;}
  }
- refresh.addEventListener('click',load);
+ let historyLoaded=false;
+ const historyFold=rows.closest('details');
+ function loadHistoryOnDemand(){
+  if(historyLoaded)return;
+  historyLoaded=true;
+  load();
+ }
+ refresh.addEventListener('click',()=>{historyLoaded=true;load();});
+ if(historyFold){
+  historyFold.addEventListener('toggle',()=>{if(historyFold.open)loadHistoryOnDemand();});
+ }
  async function openSavedRecord(item,button,card){
   let panel=card.querySelector('[data-saved-odds-panel]');
   if(panel){panel.remove();button.textContent='120点を開く';return;}
@@ -14644,7 +14658,7 @@ html:has(.kr-display [data-kr-mode="beginner"].active) #krFourModelSubtabContent
   }catch(error){panel.textContent='表示できませんでした：'+(error?.message||String(error));status.textContent='履歴の表示に失敗しました。';}
   finally{button.disabled=false;button.textContent=opened?'閉じる':'120点を開く';}
  }
-  load();
+  // Load saved Apify history only when its section is opened or the user requests refresh.
 })();
 </script>
 <style id="pass-decision-bottom-clearance-v1">
