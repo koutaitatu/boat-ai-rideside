@@ -6650,10 +6650,16 @@ async function refreshVirtual5000Summary(){
   const roi=settledStake>0?(payout/settledStake*100).toFixed(1)+'%':'—';
   const hitRate=settled.length?(hits/settled.length*100).toFixed(1)+'%':'—';
   const valid=rows.filter(m=>(m.tickets||[]).filter(t=>String(t.source||'')==='auto-unified-18-fixed-5000').length===18&&Number((m.totalStake??m.total_stake)??0)===5000).length;
+  const pendingDetails=pending.map(m=>{ 
+   const r=m._settlement||{};
+   const state=Array.isArray(r.actual_order)&&r.actual_order.length>=3&&!r.payout_per_100?'3連単払戻未取得':'公式着順・払戻未取得';
+   return '<div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:8px 2px;border-top:1px solid #405a78"><strong>'+escHtml(venueNames[Number(m.venue)]||r.venue_name||('場コード'+m.venue))+' '+Number(m.race)+'R</strong><span>'+state+'</span><span>投資 '+Number(m.totalStake??m.total_stake??0).toLocaleString()+'円</span></div>';
+  }).join('');
   box.innerHTML='<strong>対象日：'+escHtml(dateNode.value||'未選択')+'</strong>'+
    '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px">'+
    [['仮想配分レース',rows.length+'レース'],['配分条件OK',valid+'レース'],['仮想投資合計',stake.toLocaleString()+'円'],['確定分投資',settledStake.toLocaleString()+'円'],['結果待ち投資',pendingStake.toLocaleString()+'円'],['結果確定',settled.length+'レース'],['結果待ち',pending.length+'レース'],['的中',hits+'レース'],['的中率',hitRate],['仮想払戻',payout.toLocaleString()+'円'],['仮想収支',(net>=0?'+':'')+net.toLocaleString()+'円'],['回収率',roi]].map(([k,v])=>'<div style="padding:9px;border:1px solid #405a78;border-radius:9px"><small style="display:block;color:#aebfd5">'+k+'</small><strong>'+v+'</strong></div>').join('')+'</div>'+
-   '<p style="margin:8px 0 0;color:#aebfd5;font-size:12px">※結果待ちは不的中に含めません。公式結果で確定したレースのみ的中率・回収率を計算します。実購入記録とは別集計です。</p>';
+   '<p style="margin:8px 0 0;color:#aebfd5;font-size:12px">※結果待ちは不的中に含めません。公式結果で確定したレースのみ的中率・回収率を計算します。実購入記録とは別集計です。</p>'+
+   (pending.length?'<div style="margin-top:12px;padding:10px;border:1px solid #b58b43;border-radius:9px;background:#332a19"><strong>結果待ちレース（'+pending.length+'R）</strong>'+pendingDetails+'</div>':'<p style="margin-top:10px;color:#8ed9ad">結果待ちレースはありません。</p>');
   const venues={};
   for(const m of rows){
    const key=String(m.venue);const v=venues[key]||(venues[key]={races:0,settled:0,hits:0,stake:0,settledStake:0,payout:0});
