@@ -4102,12 +4102,42 @@ function bindDiceRaceSelector(){
  if(race&&race.dataset.bound!=='1'){race.dataset.bound='1';race.addEventListener('change',()=>{selectRace(Number(race.value));syncDiceRaceSelector();});}
  syncDiceRaceSelector();
 }
-function renderMainDiceBoxes(){const host=document.getElementById('diceBoxGridMain');if(!host)return;const count=Number(document.getElementById('diceBoatCountMain')?.value||3);const mode=document.getElementById('diceRollModeMain')?.value||'all';const title=document.getElementById('diceCurrentBoxTitleMain');if(title)title.textContent=count+'艇BOX';host.innerHTML=Array.from({length:count},(_,i)=>'<div style="width:64px;height:70px;display:grid;place-items:center;border-radius:14px;background:#fff;color:#19385e;font-size:36px;font-weight:900;box-shadow:0 4px 0 #b4c2d4">'+(mainDiceBoxValues[i]||'？')+'</div>').join('');const result=document.getElementById('diceCurrentBoxResultMain');if(result)result.textContent=mainDiceBoxValues.length?mainDiceBoxValues.join('・')+'号艇':'まだサイコロを振っていません';const btn=document.getElementById('rollDiceBoxesMain');if(btn){btn.disabled=mainDiceTickets.length>0;btn.textContent=mainDiceTickets.length?'🎉 BOX完成！':mode==='single'?'🎲 '+(mainDiceBoxValues.length+1)+'個目を振る！':'🎲 サイコロを振る！';}}
+function getMainDiceAnimation(){const select=document.getElementById('diceAnimationSelectMain');return select?.value||'spin';}
+function bindMainDiceAnimation(){
+ const select=document.getElementById('diceAnimationSelectMain');if(!select||select.dataset.bound==='1')return;
+ select.dataset.bound='1';
+ try{const saved=localStorage.getItem('krestiva_dice_animation_v1');if(['spin','bounce','roulette','flash','shake','slot','ripple','pop'].includes(saved))select.value=saved;}catch(_){}
+ select.addEventListener('change',()=>{try{localStorage.setItem('krestiva_dice_animation_v1',select.value);}catch(_){}});
+}
+function renderMainDiceBoxes(){
+ const host=document.getElementById('diceBoxGridMain');if(!host)return;
+ const count=Number(document.getElementById('diceBoatCountMain')?.value||3),mode=document.getElementById('diceRollModeMain')?.value||'all',effect=getMainDiceAnimation();
+ const title=document.getElementById('diceCurrentBoxTitleMain');if(title)title.textContent=count+'艇BOX';
+ host.innerHTML=Array.from({length:count},(_,i)=>'<div class="kr-dice-face'+(mainDiceRolling?' kr-dice-anim-'+effect:'')+'" style="width:64px;height:70px;display:grid;place-items:center;border-radius:14px;background:#fff;color:#19385e;font-size:36px;font-weight:900;box-shadow:0 4px 0 #b4c2d4;animation-delay:'+(i*65)+'ms">'+(mainDiceBoxValues[i]||'？')+'</div>').join('');
+ const result=document.getElementById('diceCurrentBoxResultMain');if(result)result.textContent=mainDiceRolling?'🎲 サイコロを振っています…':mainDiceBoxValues.length?mainDiceBoxValues.join('・')+'号艇':'まだサイコロを振っていません';
+ const btn=document.getElementById('rollDiceBoxesMain');if(btn){btn.disabled=mainDiceTickets.length>0||mainDiceRolling;btn.textContent=mainDiceTickets.length?'🎉 BOX完成！':mainDiceRolling?'🎲 抽選中…':mode==='single'?'🎲 '+(mainDiceBoxValues.length+1)+'個目を振る！':'🎲 サイコロを振る！';}
+}
 function finishMainDiceBox(){const count=Number(document.getElementById('diceBoatCountMain')?.value||3);mainDiceTickets=krestivaPermutationsBoats(mainDiceBoxValues).map(p=>({ticket:p.join('-'),box:1}));window.krestivaDiceTickets=mainDiceTickets.map(x=>x.ticket);const summary=document.getElementById('diceBoxSummaryMain');if(summary)summary.textContent='🎉 '+count+'艇BOX完成！ '+mainDiceTickets.length+'通り';const list=document.getElementById('diceBoxTicketsMain');if(list){list.innerHTML='<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px">'+mainDiceTickets.map(x=>'<div style="padding:13px;background:#fff;color:#172b40;border:1px solid #8da3bd;border-radius:11px;font-weight:900;font-size:18px">'+x.ticket+'</div>').join('')+'</div>';}const memo=document.getElementById('diceAddMemoMain');if(memo)memo.disabled=false;renderMainDiceBoxes();}
-function resetMainDiceBoxes(){mainDiceBoxValues=[];mainDiceTickets=[];window.krestivaDiceTickets=[];mainDiceRolling=false;const summary=document.getElementById('diceBoxSummaryMain');if(summary)summary.textContent='サイコロを振って艇を選ぼう。';const list=document.getElementById('diceBoxTicketsMain');if(list)list.innerHTML='';const memo=document.getElementById('diceAddMemoMain');if(memo)memo.disabled=true;renderMainDiceBoxes();}
-function rollMainDiceBoxes(){if(mainDiceTickets.length)return;const count=Number(document.getElementById('diceBoatCountMain')?.value||3);const mode=document.getElementById('diceRollModeMain')?.value||'all';if(mode==='single'){let boat;do{boat=1+Math.floor(Math.random()*6);}while(mainDiceBoxValues.includes(boat));mainDiceBoxValues.push(boat);}else{mainDiceBoxValues=krestivaShuffleBoats(count);}if(mainDiceBoxValues.length>=count){finishMainDiceBox();}else{const summary=document.getElementById('diceBoxSummaryMain');if(summary)summary.textContent='🎲 '+mainDiceBoxValues.length+'個目確定！次は'+(mainDiceBoxValues.length+1)+'個目を振ろう。';renderMainDiceBoxes();}}
+function resetMainDiceBoxes(){if(mainDiceRollTimer){clearTimeout(mainDiceRollTimer);mainDiceRollTimer=null;}mainDiceBoxValues=[];mainDiceTickets=[];window.krestivaDiceTickets=[];mainDiceRolling=false;const summary=document.getElementById('diceBoxSummaryMain');if(summary)summary.textContent='サイコロを振って艇を選ぼう。';const list=document.getElementById('diceBoxTicketsMain');if(list)list.innerHTML='';const memo=document.getElementById('diceAddMemoMain');if(memo)memo.disabled=true;renderMainDiceBoxes();}
+function rollMainDiceBoxes(){
+ if(mainDiceTickets.length||mainDiceRolling)return;
+ const count=Number(document.getElementById('diceBoatCountMain')?.value||3),mode=document.getElementById('diceRollModeMain')?.value||'all';
+ let finalValues;
+ if(mode==='single'){let boat;do{boat=1+Math.floor(Math.random()*6);}while(mainDiceBoxValues.includes(boat));finalValues=[...mainDiceBoxValues,boat];}
+ else{finalValues=krestivaShuffleBoats(count);}
+ mainDiceRolling=true;
+ const summary=document.getElementById('diceBoxSummaryMain');if(summary)summary.textContent='🎲 サイコロを振っています…';
+ const memo=document.getElementById('diceAddMemoMain');if(memo)memo.disabled=true;
+ mainDiceBoxValues=Array.from({length:count},()=>1+Math.floor(Math.random()*6));
+ renderMainDiceBoxes();
+ mainDiceRollTimer=setTimeout(()=>{
+  mainDiceRollTimer=null;mainDiceBoxValues=finalValues;mainDiceRolling=false;
+  if(mainDiceBoxValues.length>=count)finishMainDiceBox();
+  else{if(summary)summary.textContent='🎲 '+mainDiceBoxValues.length+'個目確定！次は'+(mainDiceBoxValues.length+1)+'個目を振ろう。';renderMainDiceBoxes();}
+ },1120);
+}
 window.rollMainDiceBoxes=rollMainDiceBoxes;window.krestivaDiceRoll=rollMainDiceBoxes;window.krestivaDiceReset=resetMainDiceBoxes;
-function initMainDiceButton(){mainDiceRolling=false;bindDiceRaceSelector();renderMainDiceBoxes();}
+function initMainDiceButton(){mainDiceRolling=false;bindDiceRaceSelector();bindMainDiceAnimation();renderMainDiceBoxes();}
 if(document.readyState==='loading'){document.addEventListener('DOMContentLoaded',initMainDiceButton,{once:true});}else{initMainDiceButton();}
 function addMainDiceBoxesToMemo(){
  // Require an explicit, valid target so tickets can never fall back to another race.

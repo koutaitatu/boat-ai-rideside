@@ -5554,9 +5554,35 @@ body #krestivaRaceHub{margin-bottom:14px!important}
 <select id="diceRaceSelect" style="display:block;width:100%;min-width:0;max-width:100%;box-sizing:border-box;padding:11px;border:2px solid #9aacc3;border-radius:9px;background:#fff!important;color:#172b40!important;-webkit-text-fill-color:#172b40!important;font-size:16px;font-weight:900;opacity:1!important;text-shadow:none!important"><option value="1">1R</option><option value="2">2R</option><option value="3">3R</option><option value="4">4R</option><option value="5">5R</option><option value="6">6R</option><option value="7">7R</option><option value="8">8R</option><option value="9">9R</option><option value="10">10R</option><option value="11">11R</option><option value="12">12R</option></select>
 <p id="diceRaceTargetLabel" role="status" aria-live="polite" style="margin:9px 0 0;font-size:13px;font-weight:900;color:#173d69!important;-webkit-text-fill-color:#173d69!important;opacity:1!important;text-shadow:none!important">保存先を確認してください。</p>
 </div>
+
+<style id="krestivaDiceAnimationStyles">
+#diceAnimationSelectMain{display:block;width:100%;box-sizing:border-box;padding:11px;border:1px solid #52708f;border-radius:10px;background:#0b2034;color:#fff;font-size:15px;font-weight:800}
+.kr-dice-face{position:relative;overflow:hidden;will-change:transform,filter}
+.kr-dice-anim-spin{animation:krDiceSpin .95s cubic-bezier(.2,.8,.2,1) both}
+.kr-dice-anim-bounce{animation:krDiceBounce .95s cubic-bezier(.2,.8,.2,1) both}
+.kr-dice-anim-roulette{animation:krDiceRoulette .95s ease-in-out both}
+.kr-dice-anim-flash{animation:krDiceFlash .95s ease-out both}
+.kr-dice-anim-shake{animation:krDiceShake .95s ease-in-out both}
+.kr-dice-anim-slot{animation:krDiceSlot .95s cubic-bezier(.2,.7,.2,1) both}
+.kr-dice-anim-ripple{animation:krDiceRipple .95s ease-out both}
+.kr-dice-anim-pop{animation:krDicePop .95s cubic-bezier(.2,.8,.2,1) both}
+@keyframes krDiceSpin{0%{transform:rotate(0) scale(.85);filter:blur(2px)}65%{transform:rotate(650deg) scale(1.12);filter:blur(1px)}100%{transform:rotate(720deg) scale(1);filter:blur(0)}}
+@keyframes krDiceBounce{0%,100%{transform:translateY(0) rotate(0)}25%{transform:translateY(-24px) rotate(18deg)}48%{transform:translateY(2px) rotate(-12deg)}70%{transform:translateY(-10px) rotate(7deg)}85%{transform:translateY(0) rotate(-3deg)}}
+@keyframes krDiceRoulette{0%{transform:rotate(0) scale(.8)}50%{transform:rotate(360deg) scale(1.12);filter:hue-rotate(70deg)}100%{transform:rotate(720deg) scale(1);filter:none}}
+@keyframes krDiceFlash{0%,45%{opacity:.45;filter:brightness(1)}55%{opacity:1;filter:brightness(2.8);box-shadow:0 0 28px #39d9ff}100%{opacity:1;filter:brightness(1)}}
+@keyframes krDiceShake{0%,100%{transform:translateX(0) rotate(0)}12%,36%,60%,84%{transform:translateX(-9px) rotate(-5deg)}24%,48%,72%{transform:translateX(9px) rotate(5deg)}}
+@keyframes krDiceSlot{0%{transform:translateY(-38px);filter:blur(5px)}65%{transform:translateY(8px);filter:blur(2px)}82%{transform:translateY(-4px);filter:blur(0)}100%{transform:translateY(0)}}
+@keyframes krDiceRipple{0%{transform:scale(.75);box-shadow:0 0 0 0 rgba(42,203,255,.8)}65%{transform:scale(1.08);box-shadow:0 0 0 18px rgba(42,203,255,0)}100%{transform:scale(1);box-shadow:0 4px 0 #b4c2d4}}
+@keyframes krDicePop{0%{transform:scale(.55) rotate(-12deg);opacity:.35}65%{transform:scale(1.18) rotate(8deg);opacity:1;box-shadow:0 0 24px #ffd76b}100%{transform:scale(1) rotate(0);box-shadow:0 4px 0 #b4c2d4}}
+@media(prefers-reduced-motion:reduce){.kr-dice-face{animation-duration:.01ms!important;animation-iteration-count:1!important}}
+</style>
+<label for="diceAnimationSelectMain" style="display:block;color:#172b40;font-weight:800;margin:12px 0 6px">🎬 サイコロ演出（8種類）</label>
+<select id="diceAnimationSelectMain" aria-label="サイコロ演出を選択">
+<option value="spin">① スピン（回転）</option><option value="bounce">② 3Dバウンス</option><option value="roulette">③ ルーレット風</option><option value="flash">④ フラッシュ</option><option value="shake">⑤ シェイク（揺れ）</option><option value="slot">⑥ スロット風</option><option value="ripple">⑦ 波紋（リップル）</option><option value="pop">⑧ 祝祭ポップ</option>
+</select>
 <label for="diceRollModeMain" style="display:block;color:#172b40;font-weight:800;margin:12px 0 6px">振り方</label><select id="diceRollModeMain" onchange="resetMainDiceBoxes()" style="width:100%;padding:12px;border:1px solid #9aacc3;border-radius:10px;background:#fff;color:#172b40;font-size:16px;font-weight:700"><option value="all">一括で振る</option><option value="single">1個ずつ振る</option></select>
 <label for="diceBoatCountMain" style="display:block;color:#172b40;font-weight:800;margin:12px 0 6px">BOXの種類（サイコロで選ぶ艇数）</label>
-<select id="diceBoatCountMain" onchange="resetMainDiceBoxes()" style="width:100%;padding:12px;border:1px solid #9aacc3;border-radius:10px;background:#fff;color:#172b40;font-size:16px;font-weight:700"><option value="3">3個（3艇BOX・6点）</option><option value="4">4個（4艇BOX・24点）</option></select>
+<select id="diceBoatCountMain" onchange="resetMainDiceBoxes()" style="width:100%;padding:12px;border:1px solid #9aacc3;border-radius:10px;background:#fff;color:#172b40;font-size:16px;font-weight:700"><option value="3">3個（3艇BOX・6点）</option><option value="4">4個（4艇BOX・24点）</option><option value="5">5個（5艇BOX・120点）</option><option value="6">6個（6艇BOX・720点）</option></select>
 <div id="diceCurrentBoxMain" style="margin:14px 0;padding:18px;background:#17304e;color:#fff;border:1px solid #52708f;border-radius:16px;text-align:center"><strong id="diceCurrentBoxTitleMain" style="display:block;font-size:18px">3艇BOX</strong><div id="diceBoxGridMain" style="display:flex;justify-content:center;gap:10px;margin:16px 0;min-height:76px"></div><div id="diceCurrentBoxResultMain" style="color:#d7e5f5;font-weight:800">まだサイコロを振っていません</div></div>
 <div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="primary" id="rollDiceBoxesMain" onclick="window.krestivaDiceRoll();return false;" style="flex:1;min-width:180px">🎲 サイコロを振る！</button><button type="button" class="secondary" onclick="window.krestivaDiceReset();return false;">最初から</button></div>
 <div id="diceBoxSummaryMain" role="status" aria-live="polite" style="margin-top:12px;padding:14px;background:#17304e;color:#fff;border:1px solid #365779;border-radius:12px;font-weight:800;line-height:1.6">サイコロを振って艇を選ぼう。</div>
