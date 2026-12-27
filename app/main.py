@@ -791,58 +791,47 @@ async def _auto_prediction_worker():
                                 )
                                 new_ai_saved = "new_ai_v2" in existing_model_keys
                                 try:
-                                    # Do not freeze a pre-ST snapshot as the independent new-AI
-                                    # prediction. The preview monitor will retry and save once all
-                                    # six published ST values are present.
-                                    if not new_ai_saved and not st_evidence_complete:
-                                        logger.info(
-                                            "AUTO_NEW_AI_V2_WAITING_ST date=%s venue=%s race=%s available=%s/6",
-                                            date_key, venue_no, race_no,
-                                            sum(1 for boat in race.boats if boat.start_timing is not None
-                                                and math.isfinite(float(boat.start_timing))),
-                                        )
-                                    elif not new_ai_saved and not course_evidence_complete:
+                                    if new_ai_saved:
+                                        await asyncio.to_thread(_record_model_prediction_save_status, date_key, venue_no, race_no, "new_ai_v2", "saved", "既存の独立予想を確認")
+                                    elif not st_evidence_complete:
+                                        st_count = sum(1 for boat in race.boats if boat.start_timing is not None and math.isfinite(float(boat.start_timing)))
+                                        await asyncio.to_thread(_record_model_prediction_save_status, date_key, venue_no, race_no, "new_ai_v2", "waiting_st", f"有効STが{st_count}/6艇", {"st_boats": st_count, "required_st_boats": 6})
+                                        logger.info("AUTO_NEW_AI_V2_WAITING_ST date=%s venue=%s race=%s available=%s/6", date_key, venue_no, race_no, st_count)
+                                    elif not course_evidence_complete:
                                         diagnostic = _course_history_diagnostic(race)
-                                        logger.info(
-                                            "AUTO_NEW_AI_V2_WAITING_COURSE_HISTORY date=%s venue=%s race=%s details=%s",
-                                            date_key, venue_no, race_no,
-                                            json.dumps(diagnostic, ensure_ascii=False, separators=(",", ":"))
-                                        )
-                                    elif not new_ai_saved:
-                                        independent_ranking = rank_new_ai_boats(
-                                            race.boats, (snapshot or {}).get("events") or []
-                                        )
+                                        await asyncio.to_thread(_record_model_prediction_save_status, date_key, venue_no, race_no, "new_ai_v2", "waiting_course_history", "公式コース履歴6艇分が未完備", {"diagnostics": diagnostic})
+                                        logger.info("AUTO_NEW_AI_V2_WAITING_COURSE_HISTORY date=%s venue=%s race=%s details=%s", date_key, venue_no, race_no, json.dumps(diagnostic, ensure_ascii=False, separators=(",", ":")))
+                                    else:
+                                        independent_ranking = rank_new_ai_boats(race.boats, (snapshot or {}).get("events") or [])
                                         _attach_course_history_provenance(race, independent_ranking)
-                                        if len(independent_ranking) == 6:
+                                        if len(independent_ranking) != 6:
+                                            await asyncio.to_thread(_record_model_prediction_save_status, date_key, venue_no, race_no, "new_ai_v2", "generation_failed", f"順位生成が6艇未満（{len(independent_ranking)}/6艇）")
+                                        else:
                                             new_heads = [int(row["boat"]) for row in independent_ranking[:2]]
-                                            new_ai_saved = await asyncio.to_thread(
-                                                provider.save_model_race_prediction, date_key, str(venue_no), race_no,
-                                                "new_ai_v2", new_heads, independent_ranking, candidate_tickets(new_heads),
-                                                None, "auto_independent_new_ai_v2", preserve_existing=True
-                                            )
+                                            new_ai_saved = await asyncio.to_thread(provider.save_model_race_prediction, date_key, str(venue_no), race_no, "new_ai_v2", new_heads, independent_ranking, candidate_tickets(new_heads), None, "auto_independent_new_ai_v2", preserve_existing=True)
+                                            await asyncio.to_thread(_record_model_prediction_save_status, date_key, venue_no, race_no, "new_ai_v2", "saved" if new_ai_saved else "save_failed", "独立予想を保存" if new_ai_saved else "DB保存処理がFalseを返しました", {"ranking_count": len(independent_ranking), "heads": new_heads})
                                     if not new_ai_saved and st_evidence_complete and course_evidence_complete:
-                                        logger.error("AUTO_MODEL_SAVE_FALSE model=new_ai_v2 date=%s venue=%s race=%s",
-                                                     date_key, venue_no, race_no)
-                                except Exception:
-                                    logger.exception("AUTO_MODEL_SCORER_FAILED model=new_ai_v2 date=%s venue=%s race=%s",
-                                                     date_key, venue_no, race_no)
+                                        logger.error("AUTO_MODEL_SAVE_FALSE model=new_ai_v2 date=%s venue=%s race=%s", date_key, venue_no, race_no)
+                                except Exception as exc:
+                                    await asyncio.to_thread(_record_model_prediction_save_status, date_key, venue_no, race_no, "new_ai_v2", "generation_failed", f"{type(exc).__name__}: {str(exc)[:300]}")
+                                    logger.exception("AUTO_MODEL_SCORER_FAILED model=new_ai_v2 date=%s venue=%s race=%s", date_key, venue_no, race_no)
                                 character_saved = "krestiva_character" in existing_model_keys
                                 try:
-                                    character_ranking = rank_krestiva_character_boats(race.boats, (snapshot or {}).get("events") or [])
-                                    if len(character_ranking) == 6 and not character_saved:
-                                        character_heads = [int(row["boat"]) for row in character_ranking[:2]]
-                                        character_saved = await asyncio.to_thread(
-                                            provider.save_model_race_prediction, date_key, str(venue_no), race_no,
-                                            "krestiva_character", character_heads, character_ranking,
-                                            krestiva_character_tickets(character_ranking), None,
-                                            "auto_krestiva_character_v2", preserve_existing=True
-                                        )
+                                    if character_saved:
+                                        await asyncio.to_thread(_record_model_prediction_save_status, date_key, venue_no, race_no, "krestiva_character", "saved", "既存の独立予想を確認")
+                                    else:
+                                        character_ranking = rank_krestiva_character_boats(race.boats, (snapshot or {}).get("events") or [])
+                                        if len(character_ranking) != 6:
+                                            await asyncio.to_thread(_record_model_prediction_save_status, date_key, venue_no, race_no, "krestiva_character", "generation_failed", f"順位生成が6艇未満（{len(character_ranking)}/6艇）")
+                                        else:
+                                            character_heads = [int(row["boat"]) for row in character_ranking[:2]]
+                                            character_saved = await asyncio.to_thread(provider.save_model_race_prediction, date_key, str(venue_no), race_no, "krestiva_character", character_heads, character_ranking, krestiva_character_tickets(character_ranking), None, "auto_krestiva_character_v2", preserve_existing=True)
+                                            await asyncio.to_thread(_record_model_prediction_save_status, date_key, venue_no, race_no, "krestiva_character", "saved" if character_saved else "save_failed", "独立予想を保存" if character_saved else "DB保存処理がFalseを返しました", {"ranking_count": len(character_ranking), "heads": character_heads})
                                     if not character_saved:
-                                        logger.error("AUTO_MODEL_SAVE_FALSE model=krestiva_character date=%s venue=%s race=%s",
-                                                     date_key, venue_no, race_no)
-                                except Exception:
-                                    logger.exception("AUTO_MODEL_SCORER_FAILED model=krestiva_character date=%s venue=%s race=%s",
-                                                     date_key, venue_no, race_no)
+                                        logger.error("AUTO_MODEL_SAVE_FALSE model=krestiva_character date=%s venue=%s race=%s", date_key, venue_no, race_no)
+                                except Exception as exc:
+                                    await asyncio.to_thread(_record_model_prediction_save_status, date_key, venue_no, race_no, "krestiva_character", "generation_failed", f"{type(exc).__name__}: {str(exc)[:300]}")
+                                    logger.exception("AUTO_MODEL_SCORER_FAILED model=krestiva_character date=%s venue=%s race=%s", date_key, venue_no, race_no)
                                 logger.info(
                                     "AUTO_MODEL_PREDICTIONS_SAVED date=%s venue=%s race=%s legacy=%s rideside=%s new_ai=%s character=%s course_evidence=%s existing_unified=%s",
                                     date_key, venue_no, race_no, legacy_saved, rideside_saved,
@@ -1354,6 +1343,48 @@ def _build_feature_evidence(race, ranking):
         for boat in race.boats
     }
 
+
+
+def _init_model_prediction_save_status_storage():
+    """Persist per-model save attempts so missing forecasts have an explicit reason."""
+    if not getattr(provider, "_db_available", False):
+        logger.warning("MODEL_SAVE_STATUS_STORAGE_UNAVAILABLE database is not available")
+        return
+    with provider._db_connect() as db:
+        db.execute("""CREATE TABLE IF NOT EXISTS model_prediction_save_status (
+            race_date TEXT NOT NULL, venue_code TEXT NOT NULL, race_no INTEGER NOT NULL,
+            model_key TEXT NOT NULL, status TEXT NOT NULL, reason TEXT NOT NULL DEFAULT '',
+            evidence_json TEXT NOT NULL DEFAULT '{}', updated_at TEXT NOT NULL,
+            PRIMARY KEY (race_date, venue_code, race_no, model_key)
+        )""")
+        db.execute("CREATE INDEX IF NOT EXISTS idx_model_save_status_date ON model_prediction_save_status(race_date, model_key, status)")
+
+
+def _record_model_prediction_save_status(race_date, venue_code, race_no, model_key, status, reason="", evidence=None):
+    """Upsert the latest explicit generation/save state; never infer a missing model as a skip."""
+    if not getattr(provider, "_db_available", False):
+        return False
+    allowed_models = {"new_ai_v2", "legacy_ai", "rideside", "krestiva_character"}
+    allowed_statuses = {"saved", "waiting_st", "waiting_course_history", "generation_failed", "save_failed"}
+    if model_key not in allowed_models or status not in allowed_statuses:
+        return False
+    try:
+        payload = json.dumps(evidence or {}, ensure_ascii=False, separators=(",", ":"))[:12000]
+        updated_at = datetime.now(_AUTO_TZ).isoformat(timespec="seconds")
+        with provider._db_connect() as db:
+            db.execute("""INSERT INTO model_prediction_save_status
+                (race_date,venue_code,race_no,model_key,status,reason,evidence_json,updated_at)
+                VALUES (?,?,?,?,?,?,?,?)
+                ON CONFLICT(race_date,venue_code,race_no,model_key) DO UPDATE SET
+                status=excluded.status,reason=excluded.reason,
+                evidence_json=excluded.evidence_json,updated_at=excluded.updated_at""",
+                (str(race_date), str(int(venue_code)), int(race_no), model_key,
+                 status, str(reason or "")[:500], payload, updated_at))
+        return True
+    except Exception as exc:
+        logger.warning("MODEL_SAVE_STATUS_WRITE_FAILED model=%s date=%s venue=%s race=%s error=%s",
+                       model_key, race_date, venue_code, race_no, type(exc).__name__)
+        return False
 
 
 # Web Push subscriptions are stored in the same persistent database as race predictions.
@@ -2225,6 +2256,10 @@ async def start_preview_monitor_worker():
         await asyncio.to_thread(_init_web_push_storage)
     except Exception as exc:
         logger.warning("WEB_PUSH_STORAGE_INIT_FAILED error=%s", str(exc)[:180])
+    try:
+        await asyncio.to_thread(_init_model_prediction_save_status_storage)
+    except Exception as exc:
+        logger.warning("MODEL_SAVE_STATUS_STORAGE_INIT_FAILED error=%s", str(exc)[:180])
     if _preview_monitor_task is None or _preview_monitor_task.done():
         _preview_monitor_task = asyncio.create_task(_preview_monitor_worker())
 
@@ -7976,6 +8011,14 @@ def list_pass_decisions(date_from: str | None = Query(default=None, pattern=r"^\
                     AND d.race_no=m.race_no""" + where +
                     " ORDER BY m.race_date DESC,m.venue_code,m.race_no",
                     tuple(params)).fetchall()
+                attempt_rows = db.execute("""SELECT s.race_date,s.venue_code,s.race_no,
+                    s.model_key,s.status,s.reason,s.evidence_json,s.updated_at
+                    FROM model_prediction_save_status s
+                    INNER JOIN ai_pass_decisions d
+                    ON d.race_date=s.race_date AND CAST(d.venue_code AS INTEGER)=CAST(s.venue_code AS INTEGER)
+                    AND d.race_no=s.race_no""" + where +
+                    " ORDER BY s.race_date DESC,s.venue_code,s.race_no,s.model_key",
+                    tuple(params)).fetchall()
             break
         except Exception as exc:
             if attempt == 1 or not _verification_history_db_recover(exc):
@@ -8137,6 +8180,13 @@ def list_pass_decisions(date_from: str | None = Query(default=None, pattern=r"^\
                 if existing_clean:
                     decision_snapshot[required_key] = sorted(set(existing_clean))
             archive_model_tickets = {}
+            matching_attempts = [item for item in attempt_rows
+                if str(item[0]) == str(row[0]) and int(item[1]) == int(row[1]) and int(item[2]) == int(row[2])]
+            model_save_status = {}
+            for _, _, _, model_key, save_state, save_reason, save_evidence, save_updated_at in matching_attempts:
+                try: parsed_save_evidence = json.loads(save_evidence or "{}")
+                except Exception: parsed_save_evidence = {}
+                model_save_status[str(model_key)] = {"status": str(save_state or ""), "reason": str(save_reason or ""), "evidence": parsed_save_evidence, "updated_at": str(save_updated_at or "")}
             matching_archives = [item for item in archive_rows
                 if str(item[0]) == str(row[0]) and int(item[1]) == int(row[1]) and int(item[2]) == int(row[2])]
             for _, _, _, model_key, heads_raw, ranking_raw, tickets_raw, source_label, model_saved_at in matching_archives:
@@ -8186,6 +8236,7 @@ def list_pass_decisions(date_from: str | None = Query(default=None, pattern=r"^\
                 ticket for key in models_available for ticket in model_tickets[key]
             })
             evidence["model_archive"] = archive
+            evidence["model_save_status"] = model_save_status
         except Exception as archive_exc:
             logger.warning("PASS_DECISIONS_MODEL_ARCHIVE_READ_FAILED date=%s venue=%s race=%s error=%s",
                            row[0], row[1], row[2], type(archive_exc).__name__)
