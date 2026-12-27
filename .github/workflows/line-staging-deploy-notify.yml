@@ -136,8 +136,22 @@ jobs:
               exit 1
             fi
             if [ "$attempt" -eq 5 ]; then
-              echo "LINE rate limit persisted after retries; response body:"
+              echo "LINE rate limit persisted after retries."
+              echo "LINE error response body:"
               cat /tmp/line-response.json 2>/dev/null || true
+              echo "LINE request id:"
+              awk 'tolower($1) == "x-line-request-id:" {gsub("\\r","",$2); print $2}' /tmp/line-response.headers 2>/dev/null | tail -n 1
+              echo "Checking LINE monthly quota (no message will be sent)..."
+              quota_code=$(curl --silent --show-error --output /tmp/line-quota.json --write-out '%{http_code}' \
+                -H "Authorization: Bearer $LINE_CHANNEL_ACCESS_TOKEN" \
+                "https://api.line.me/v2/bot/message/quota" || true)
+              echo "LINE quota endpoint HTTP status: $quota_code"
+              cat /tmp/line-quota.json 2>/dev/null || true
+              usage_code=$(curl --silent --show-error --output /tmp/line-usage.json --write-out '%{http_code}' \
+                -H "Authorization: Bearer $LINE_CHANNEL_ACCESS_TOKEN" \
+                "https://api.line.me/v2/bot/message/quota/consumption" || true)
+              echo "LINE quota consumption endpoint HTTP status: $usage_code"
+              cat /tmp/line-usage.json 2>/dev/null || true
               exit 1
             fi
             retry_after=$(awk 'tolower($1) == "retry-after:" {gsub("\\r","",$2); print $2}' /tmp/line-response.headers 2>/dev/null | tail -n 1)
