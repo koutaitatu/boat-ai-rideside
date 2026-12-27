@@ -6503,10 +6503,13 @@ async def auto_preview_apify_odds(request: Request):
                     "SELECT status, payload_json, executed_at FROM apify_ai_audit_runs WHERE race_date=? AND venue_code=? AND race_no=?",
                     (race_date, f"{venue:02d}", race_no),
                 ).fetchone()
-            if row and row["status"] in ("completed", "incomplete") and _apify_audit_cache_is_fresh(row["executed_at"], max_age_seconds=cache_max_age):
-                cached = json.loads(row["payload_json"])
-                if isinstance(cached, dict) and isinstance(cached.get("odds"), dict):
-                    return {**cached, "cached": True, "executed_at": row["executed_at"], "fetched_at": row["executed_at"]}
+            if row and row["status"] in ("completed", "incomplete"):
+                cache_max_age = 86400 if row["status"] == "completed" else 180
+                if _apify_audit_cache_is_fresh(row["executed_at"], max_age_seconds=cache_max_age):
+                    cached = json.loads(row["payload_json"])
+                    if isinstance(cached, dict) and isinstance(cached.get("odds"), dict):
+                        logger.info("APIFY_AUTO_PREVIEW_CACHE_HIT date=%s venue=%s race=%s", race_date, venue, race_no)
+                        return {**cached, "cached": True, "executed_at": row["executed_at"], "fetched_at": row["executed_at"]}
         except Exception:
             logger.exception("APIFY_AUTO_PREVIEW_CACHE_READ_FAILED")
 
@@ -6520,10 +6523,13 @@ async def auto_preview_apify_odds(request: Request):
                         "SELECT status, payload_json, executed_at FROM apify_ai_audit_runs WHERE race_date=? AND venue_code=? AND race_no=?",
                         (race_date, f"{venue:02d}", race_no),
                     ).fetchone()
-                if row and row["status"] in ("completed", "incomplete") and _apify_audit_cache_is_fresh(row["executed_at"], max_age_seconds=cache_max_age):
-                    cached = json.loads(row["payload_json"])
-                    if isinstance(cached, dict) and isinstance(cached.get("odds"), dict):
-                        return {**cached, "cached": True, "executed_at": row["executed_at"]}
+                if row and row["status"] in ("completed", "incomplete"):
+                    cache_max_age = 86400 if row["status"] == "completed" else 180
+                    if _apify_audit_cache_is_fresh(row["executed_at"], max_age_seconds=cache_max_age):
+                        cached = json.loads(row["payload_json"])
+                        if isinstance(cached, dict) and isinstance(cached.get("odds"), dict):
+                            logger.info("APIFY_AUTO_PREVIEW_CACHE_HIT date=%s venue=%s race=%s", race_date, venue, race_no)
+                            return {**cached, "cached": True, "executed_at": row["executed_at"]}
             except Exception:
                 logger.exception("APIFY_AUTO_PREVIEW_CACHE_RECHECK_FAILED")
 
