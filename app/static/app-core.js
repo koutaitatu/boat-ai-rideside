@@ -1913,12 +1913,8 @@ function updateCurrentRaceBanner(){
 function selectRace(number){
   const raceNo=Math.max(1,Math.min(12,Number(number)||1));
   document.getElementById('race').value=String(raceNo);
-  // Keep the Apify historical preview aligned with the currently selected race/venue.
-  const apifyRace=document.getElementById('historicalApifyRace');
-  const apifyVenue=document.getElementById('historicalApifyVenue');
-  const currentVenue=String(document.getElementById('venue')?.value||'');
-  if(apifyRace)apifyRace.value=String(raceNo);
-  if(apifyVenue&&/^([1-9]|1[0-9]|2[0-4])$/.test(currentVenue))apifyVenue.value=currentVenue;
+  // Keep the historical Apify form independent: changing the main race
+  // selector must never change the date, venue, or race sent to an Actor.
   persistSelectedRaceState();
   document.querySelectorAll('.race-tab').forEach(btn=>btn.classList.toggle('active',Number(btn.dataset.race)===raceNo));
   updateCurrentRaceBanner();
