@@ -14155,8 +14155,10 @@ html:has(.kr-display [data-kr-mode="beginner"].active) #krFourModelSubtabContent
  }
  refresh.addEventListener('click',load);
  async function openSavedRecord(item,button,card){
-  button.disabled=true;button.textContent='読込中…';
   let panel=card.querySelector('[data-saved-odds-panel]');
+  if(panel){panel.remove();button.textContent='120点を開く';return;}
+  let opened=false;
+  button.disabled=true;button.textContent='読込中…';
   if(!panel){panel=document.createElement('div');panel.dataset.savedOddsPanel='1';panel.style.cssText='grid-column:1/-1;width:100%;min-width:0;box-sizing:border-box;margin-top:0;padding:10px;border:1px solid #b9cbe0;border-radius:9px;background:#f5f9ff;color:#172b46;overflow:hidden';card.append(panel);}
   panel.textContent='保存済み120点を読み込んでいます…';
   try{
@@ -14174,8 +14176,9 @@ html:has(.kr-display [data-kr-mode="beginner"].active) #krFourModelSubtabContent
    entries.forEach(([ticket,value])=>{const cell=document.createElement('div');cell.style.cssText='display:flex;align-items:center;justify-content:space-between;gap:6px;min-width:0;padding:7px 5px;border-bottom:1px solid #dbe5f0;font-size:13px;color:#203653;white-space:nowrap';const name=document.createElement('span');name.textContent=ticket;const odd=document.createElement('strong');odd.textContent=Number(value).toFixed(1)+'倍';cell.append(name,odd);grid.append(cell);});
    panel.append(heading,grid);
    status.textContent='保存済みデータを表示しました。Apifyの再取得は行っていません。';
+   opened=true;
   }catch(error){panel.textContent='表示できませんでした：'+(error?.message||String(error));status.textContent='履歴の表示に失敗しました。';}
-  finally{button.disabled=false;button.textContent='120点を開く';}
+  finally{button.disabled=false;button.textContent=opened?'閉じる':'120点を開く';}
  }
   load();
 })();
