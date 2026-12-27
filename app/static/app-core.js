@@ -269,6 +269,7 @@ function updateKrestivaFavoriteButton(){
  const code=String(document.getElementById('venue')?.value||'');
  const saved=krestivaVenueFavorites.has(code);button.textContent=saved?'★ お気に入り登録済み':'☆ お気に入り';
 }
+function hasVenueStatusForSelectedDate(){return venueStatusSavedDate===selectedRaceDate()&&Object.keys(venueStatusData||{}).length>0;}
 function renderKrestivaRaceHub(){
  const grid=document.getElementById('krRaceVenueGrid');if(!grid)return;
  const selected=Number(document.getElementById('venue')?.value||0);
@@ -291,17 +292,23 @@ function renderKrestivaRaceHub(){
   return Number(a[0])-Number(b[0]);
  });
  const active=entries.filter(([code])=>venueIsActive(venueInfo(code))).length;
+ const scheduledEntries=entries.filter(([code])=>{
+  const info=venueInfo(code),state=String(info?.status||'').trim();
+  return !!info&&state!==''&&state!=='未開催'&&state!=='情報待ち';
+ });
+ const finishedToday=scheduledEntries.filter(([code])=>String(venueInfo(code)?.status||'').trim()==='終了').length;
+ const allScheduledEnded=hasVenueStatusForSelectedDate()&&scheduledEntries.length>0&&finishedToday===scheduledEntries.length&&active===0;
  const activeLabel=document.getElementById('krIphoneActiveFilter');if(activeLabel)activeLabel.textContent='開催中（'+active+'）';
  const allLabel=document.getElementById('krIphoneAllFilter');if(allLabel)allLabel.classList.toggle('active',krestivaRaceFilter==='all');
  if(activeLabel)activeLabel.classList.toggle('active',krestivaRaceFilter==='active');
- const countLabel=document.getElementById('krIphoneVenueCount');if(countLabel)countLabel.textContent='開催中：'+active+'場';
+ const countLabel=document.getElementById('krIphoneVenueCount');if(countLabel)countLabel.textContent=allScheduledEnded?'本日の開催終了（'+finishedToday+'場）':'開催中：'+active+'場';
  const todayLabel=document.getElementById('krIphoneTodayLabel');if(todayLabel){const d=selectedRaceDate();todayLabel.textContent=d&&d.length===8?d.slice(4,6)+'月'+d.slice(6,8)+'日 本日の開催':'本日の開催';}
  const visualSort=document.getElementById('krIphoneSort');if(visualSort)visualSort.value=krestivaRaceSort;
  const hasFeed=Object.keys(venueStatusData||{}).length>0;
  const activeNode=document.getElementById('krRaceActiveCount');if(activeNode)activeNode.textContent=hasFeed?active+'場':'—';
- const statusNode=document.getElementById('krRaceStatusLabel');if(statusNode)statusNode.textContent=hasFeed?'取得済み':'未取得';
+ const statusNode=document.getElementById('krRaceStatusLabel');if(statusNode)statusNode.textContent=allScheduledEnded?'本日終了':hasFeed?'取得済み':'未取得';
  const message=document.getElementById('krRaceHubStatus');
- if(message)message.textContent=hasFeed?(active===0?'開催情報を取得しました。現在、開催中の競艇場はありません。全国24場を表示して確認できます。':'開催情報を取得しました。開催中 '+active+'場／全24場。競艇場を選ぶと開催情報とレース一覧が切り替わります。'):'開催状況を取得しています。取得でき次第、開催中の競艇場を表示します。';
+ if(message)message.textContent=allScheduledEnded?'本日の開催は終了しました。開催結果の確認や過去レースの検証ができます。':hasFeed?(active===0?'開催情報を取得しました。現在、開催中の競艇場はありません。全国24場を表示して確認できます。':'開催情報を取得しました。開催中 '+active+'場／全24場。競艇場を選ぶと開催情報とレース一覧が切り替わります。'):'開催状況を取得しています。取得でき次第、開催中の競艇場を表示します。';
  const dateMirror=document.getElementById('krRaceDateMirror'),dateInput=document.getElementById('raceDate');
  if(dateMirror&&dateInput&&dateMirror.value!==dateInput.value)dateMirror.value=dateInput.value||localDateString();
  const chosen=document.getElementById('krRaceSelectedVenue');
@@ -354,8 +361,9 @@ function renderKrestivaRaceHub(){
    empty.classList.add('is-loading');
   }else if(krestivaRaceFilter==='active'&&active===0){
    empty.classList.add('is-empty-active');
-   const title=document.createElement('strong');title.textContent='現在、開催中の競艇場はありません。';
-   const detail=document.createElement('span');detail.textContent='未開催・終了の場は一覧から隠しています。全国24場を確認する場合は下のボタンを押してください。';
+   if(allScheduledEnded)empty.classList.add('is-day-finished');
+   const title=document.createElement('strong');title.textContent=allScheduledEnded?'本日の開催は終了しました。':'現在、開催中の競艇場はありません。';
+   const detail=document.createElement('span');detail.textContent=allScheduledEnded?'本日の開催場 '+finishedToday+'場はすべて終了しています。全国24場の確認や終了レースの結果照合ができます。':'未開催・終了の場は一覧から隠しています。全国24場を確認する場合は下のボタンを押してください。';
    const show=document.createElement('button');show.type='button';show.className='kr-empty-showall';show.textContent='全国24場を表示';
    show.addEventListener('click',()=>setKrestivaRaceFilter('all'));
    empty.append(title,detail,show);
@@ -617,7 +625,10 @@ async function refreshVenueStatuses(){
     document.getElementById('venueModalTitle').textContent='競艇場を選択'+dateLabel;
     document.querySelectorAll('[data-venue-filter]').forEach(button=>button.classList.toggle('active',button.dataset.venueFilter===venueFilter));
     renderVenueTiles();
-    if(statusNode)statusNode.textContent='最新情報に更新済み：'+todayCount+'場／開催中 '+activeCount+'場';
+    const scheduled=entries.filter(code=>{const state=String(venueInfo(code)?.status||'').trim();return !!venueInfo(code)&&state!==''&&state!=='未開催'&&state!=='情報待ち';});
+    const finished=scheduled.filter(code=>String(venueInfo(code)?.status||'').trim()==='終了').length;
+    const allEnded=scheduled.length>0&&finished===scheduled.length&&activeCount===0;
+    if(statusNode)statusNode.textContent=allEnded?'本日の開催は終了しました（開催場 '+finished+'場）。': '最新情報に更新済み：'+todayCount+'場／開催中 '+activeCount+'場';
   }catch(error){
     const hasSaved=Object.keys(venueStatusData).length>0;
     document.getElementById('venueModalTitle').textContent=hasSaved?'競艇場を選択（保存済み情報・更新失敗）':'競艇場を選択（最新情報を取得できません）';
