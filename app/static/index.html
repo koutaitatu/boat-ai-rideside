@@ -6888,11 +6888,30 @@ async function loadPredictionReplayList(){
   const data=await response.json();if(!response.ok)throw new Error(data.detail||('API '+response.status));if(!data.available)throw new Error('履歴DBを利用できません。');
   status.textContent=date.slice(4,6)+'/'+date.slice(6,8)+'｜保存済み '+data.races.length+'レース｜読み取り専用';
   if(!data.races.length){const empty=document.createElement('p');empty.textContent='この日に保存された予想はありません。';list.appendChild(empty);return;}
+  const venueNames={1:'桐生',2:'戸田',3:'江戸川',4:'平和島',5:'多摩川',6:'浜名湖',7:'蒲郡',8:'常滑',9:'津',10:'三国',11:'びわこ',12:'住之江',13:'尼崎',14:'鳴門',15:'丸亀',16:'児島',17:'宮島',18:'徳山',19:'下関',20:'若松',21:'芦屋',22:'福岡',23:'唐津',24:'大村'};
+  list.style.display='block';
+  list.style.gridTemplateColumns='none';
+  list.style.gap='0';
+  const groups=new Map();
   for(const race of data.races){
-   const b=document.createElement('button');b.type='button';b.style.cssText='min-height:44px;padding:7px;border:1px solid #6486a8;border-radius:8px;background:#173652;color:#fff;font-size:12px;font-weight:800';
-   b.textContent=String(race.venue_code).padStart(2,'0')+'場 '+race.race_no+'R｜'+race.model_count+'/4モデル｜照合 '+race.evaluated_model_count;
+   const code=Number(race.venue_code);
+   if(!groups.has(code)){
+    const group=document.createElement('section');
+    group.style.cssText='margin:10px 0 14px;padding:9px;border:1px solid #315d7d;border-radius:11px;background:#0d263e';
+    const heading=document.createElement('h4');
+    heading.style.cssText='margin:0 0 8px;color:#eaf5ff;font-size:14px;font-weight:900';
+    heading.textContent=(venueNames[code]||('競艇場コード'+String(race.venue_code)))+'（'+String(code).padStart(2,'0')+'）';
+    const grid=document.createElement('div');
+    grid.style.cssText='display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px';
+    group.append(heading,grid);list.appendChild(group);groups.set(code,grid);
+   }
+   const b=document.createElement('button');b.type='button';
+   b.style.cssText='display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:3px;min-width:0;min-height:58px;padding:7px 9px;border:1px solid #6486a8;border-radius:8px;background:#173652;color:#fff;text-align:left';
+   const title=document.createElement('strong');title.style.cssText='font-size:13px;line-height:1.2;white-space:nowrap';title.textContent=String(race.race_no)+'R';
+   const meta=document.createElement('span');meta.style.cssText='font-size:10px;line-height:1.25;color:#c6dced;white-space:nowrap';meta.textContent='モデル '+race.model_count+'/4・照合 '+race.evaluated_model_count;
+   b.append(title,meta);b.setAttribute('aria-label',(venueNames[code]||('競艇場コード'+code))+' '+race.race_no+'R、保存モデル'+race.model_count+'件、照合'+race.evaluated_model_count+'件');
    b.addEventListener('click',()=>loadPredictionReplayDetail(date,String(race.venue_code),Number(race.race_no)));
-   list.appendChild(b);
+   groups.get(code).appendChild(b);
   }
  }catch(error){status.textContent='読み込みエラー：'+(error.message||String(error));}
  finally{if(button){button.disabled=false;button.textContent='保存済みレースを読み込む';}}
