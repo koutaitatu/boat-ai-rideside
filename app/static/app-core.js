@@ -301,7 +301,7 @@ function renderKrestivaRaceHub(){
  const activeNode=document.getElementById('krRaceActiveCount');if(activeNode)activeNode.textContent=hasFeed?active+'場':'—';
  const statusNode=document.getElementById('krRaceStatusLabel');if(statusNode)statusNode.textContent=hasFeed?'取得済み':'未取得';
  const message=document.getElementById('krRaceHubStatus');
- if(message)message.textContent=hasFeed?'開催情報を取得しました。開催中 '+active+'場／全24場。競艇場を選ぶと開催情報とレース一覧が切り替わります。':'開催状況を取得しています。取得できない場合は保存済み情報を表示します。';
+ if(message)message.textContent=hasFeed?(active===0?'開催情報を取得しました。現在、開催中の競艇場はありません。全国24場を表示して確認できます。':'開催情報を取得しました。開催中 '+active+'場／全24場。競艇場を選ぶと開催情報とレース一覧が切り替わります。'):'開催状況を取得しています。取得でき次第、開催中の競艇場を表示します。';
  const dateMirror=document.getElementById('krRaceDateMirror'),dateInput=document.getElementById('raceDate');
  if(dateMirror&&dateInput&&dateMirror.value!==dateInput.value)dateMirror.value=dateInput.value||localDateString();
  const chosen=document.getElementById('krRaceSelectedVenue');
@@ -345,7 +345,25 @@ function renderKrestivaRaceHub(){
    countdown.textContent='残り時間 —';
    button.append(title,mode,raceMeta,meta,countdown);button.addEventListener('click',()=>selectKrestivaHubVenue(code));grid.appendChild(button);
  });
- if(!grid.children.length){const empty=document.createElement('div');empty.className='kr-race-empty';empty.textContent=krestivaRaceFilter==='favorites'?'お気に入りの競艇場はまだありません。':'該当する開催場はありません。';grid.appendChild(empty);}
+ if(!grid.children.length){
+  const empty=document.createElement('div');empty.className='kr-race-empty';
+  if(krestivaRaceFilter==='favorites'){
+   empty.textContent='お気に入りの競艇場はまだありません。場を選んで☆お気に入りに登録できます。';
+  }else if(krestivaRaceFilter==='active'&&!hasFeed){
+   empty.textContent='開催情報を確認中です。取得でき次第、開催中の競艇場を表示します。';
+   empty.classList.add('is-loading');
+  }else if(krestivaRaceFilter==='active'&&active===0){
+   empty.classList.add('is-empty-active');
+   const title=document.createElement('strong');title.textContent='現在、開催中の競艇場はありません。';
+   const detail=document.createElement('span');detail.textContent='未開催・終了の場は一覧から隠しています。全国24場を確認する場合は下のボタンを押してください。';
+   const show=document.createElement('button');show.type='button';show.className='kr-empty-showall';show.textContent='全国24場を表示';
+   show.addEventListener('click',()=>setKrestivaRaceFilter('all'));
+   empty.append(title,detail,show);
+  }else{
+   empty.textContent='該当する競艇場はありません。絞り込み条件を確認してください。';
+  }
+  grid.appendChild(empty);
+ }
  updateKrestivaFavoriteButton();
  updateKrestivaCountdowns();
 }
@@ -381,8 +399,8 @@ async function loadKrestivaVenueDetail(){
  if(dateNode)dateNode.textContent=dateText;
  const info=venueInfo(venue);
  if(gradeNode)gradeNode.textContent=info?.grade||'公式情報待ち';
- if(waterNode)waterNode.textContent=info?.status||'開催状況確認中';
- if(windNode)windNode.textContent=info?.current_deadline?'次の締切 '+info.current_deadline:'締切情報は未取得';
+ if(waterNode)waterNode.textContent=info?.status||'公式情報待ち';
+ if(windNode)windNode.textContent=info?.current_deadline?'次の締切 '+info.current_deadline:'締切時刻未取得';
  if(rows)rows.innerHTML='<tr><td colspan="6">レース一覧を読み込んでいます…</td></tr>';
  const cacheKey=venue+':'+date;
  try{
