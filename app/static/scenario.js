@@ -34,7 +34,7 @@ function renderAi(ai,error){
   return '<div class="scenario-event"><strong>'+esc(label)+'</strong><div><b>'+esc(x.probability==null?"—":pct(x.probability))+'</b>'+(x.venue_average==null?"":'<small>場平均 '+esc(pct(x.venue_average))+'</small>')+'</div></div>';
  }).join(""):'<div class="scenario-empty">'+esc(error||"BOATERS AI展開データはまだ受信していません。")+'</div>';
  if(Array.isArray(metrics.boats)&&metrics.boats.length){
-  $("scenarioEvents").insertAdjacentHTML("beforeend",'<h4 class="scenario-metrics-title">BOATERS AI連対率・着順率（'+esc(metrics.period||"集計期間不明")+'）</h4>'+metrics.boats.map(x=>'<div class="scenario-event"><strong>'+esc(Number(x.boat)+"号艇")+'</strong><span>'+[['ai_top3','AI3連対率'],['top3','3連対率'],['first','1着率'],['second','2着率'],['third','3着率']].filter(([k])=>x[k]!=null).map(([k,l])=>esc(l+" "+pct(x[k]))).join(" ／ ")+'</span></div>').join(""));
+  $("scenarioEvents").insertAdjacentHTML("beforeend",'<h4 class="scenario-metrics-title">BOATERS AI連対率・着順率（'+esc(metrics.period||"集計期間不明")+'）</h4><div class="scenario-metrics-grid">'+metrics.boats.map(x=>'<article class="scenario-metrics-boat"><strong><span class="scenario-metrics-lane lane-number-'+Number(x.boat)+'">'+esc(Number(x.boat))+'号艇</span></strong><span>'+[['ai_top3','AI3連対率'],['top3','3連対率'],['first','1着率'],['second','2着率'],['third','3着率']].filter(([k])=>x[k]!=null).map(([k,l])=>'<span class="scenario-metric-value"><small>'+esc(l)+'</small><b>'+esc(pct(x[k]))+'</b></span>').join("")+'</span></article>').join("")+'</div>');
  }
  if(ai?.result_comparison){const c=ai.result_comparison;const t=c.available?('確定結果との照合：'+(c.winner_match?'一致':'不一致')+'｜予測 '+c.predicted_boat+'号艇 '+(c.predicted_method||'')+' '+pct(c.predicted_probability)+'／実際 '+c.actual_winner+'号艇｜着順 '+(c.actual_order||[]).join('-')):(c.note||'結果取得後に照合します。');$("scenarioEvents").insertAdjacentHTML("beforeend",'<div class="scenario-comparison">'+esc(t)+'</div>')}
 }
@@ -229,6 +229,28 @@ style.textContent += `
  .scenario-panel .scenario-boat-main strong{font-size:13px!important}
  .scenario-panel .scenario-boat-main small{font-size:11px!important}
  .scenario-panel .scenario-event{padding:7px!important}
+}
+`;
+
+
+style.textContent += `
+/* 08-01 clarity: separate probabilities from six-boat BOATERS metrics */
+.scenario-panel #scenarioSection0801 .scenario-events{grid-template-columns:repeat(2,minmax(0,1fr))!important;align-items:stretch!important;gap:7px!important}
+.scenario-panel #scenarioSection0801 .scenario-event{display:flex!important;flex-direction:column!important;align-items:flex-start!important;justify-content:center!important;min-height:66px!important;padding:9px 10px!important;gap:4px!important;background:#edf4fc!important;border:1px solid #c9d9ea!important}
+.scenario-panel #scenarioSection0801 .scenario-event strong{font-size:13px!important;font-weight:850!important;line-height:1.35!important;color:#173653!important}
+.scenario-panel #scenarioSection0801 .scenario-event b{font-size:20px!important;line-height:1.1!important;color:#1457a5!important}
+.scenario-panel #scenarioSection0801 .scenario-event small{font-size:10px!important;text-align:left!important;color:#52677f!important}
+.scenario-panel #scenarioSection0801 .scenario-metrics-title{grid-column:1/-1!important;margin:7px 0 0!important;padding:8px 9px!important;border-radius:8px!important;background:#102f4b!important;color:#fff!important;font-size:12px!important;line-height:1.4!important}
+.scenario-panel #scenarioSection0801 .scenario-metrics-grid{grid-column:1/-1!important;display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:6px!important;min-width:0!important}
+.scenario-panel #scenarioSection0801 .scenario-metrics-boat{display:flex!important;flex-direction:column!important;gap:6px!important;min-width:0!important;padding:8px!important;border:1px solid #c8d7e8!important;border-radius:9px!important;background:#f7faff!important;color:#172b46!important}
+.scenario-panel #scenarioSection0801 .scenario-metrics-lane{display:inline-flex!important;align-items:center!important;justify-content:center!important;min-width:42px!important;padding:3px 7px!important;border-radius:6px!important;background:#e6edf5!important;color:#17324f!important;font-size:11px!important;font-weight:900!important}
+.scenario-panel #scenarioSection0801 .scenario-metrics-boat>span:last-child{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:5px!important}
+.scenario-panel #scenarioSection0801 .scenario-metric-value{display:flex!important;flex-direction:column!important;gap:2px!important;min-width:0!important;padding:5px!important;border-radius:6px!important;background:#eaf1fa!important}
+.scenario-panel #scenarioSection0801 .scenario-metric-value small{font-size:9px!important;line-height:1.2!important;color:#536982!important;overflow-wrap:anywhere!important}
+.scenario-panel #scenarioSection0801 .scenario-metric-value b{font-size:13px!important;line-height:1.2!important;color:#123f78!important}
+@media(max-width:360px){
+ .scenario-panel #scenarioSection0801 .scenario-metrics-grid{grid-template-columns:1fr!important}
+ .scenario-panel #scenarioSection0801 .scenario-event{min-height:58px!important}
 }
 `;
 
