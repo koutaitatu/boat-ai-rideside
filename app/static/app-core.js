@@ -330,7 +330,7 @@ function renderKrestivaRaceHub(){
   if(krestivaRaceFilter==='active'&&(!hasFeed||!isActive))return;
   if(krestivaRaceFilter==='finished'&&(!info||!ended))return;
   if(krestivaRaceFilter==='favorites'&&!krestivaVenueFavorites.has(String(code)))return;
-  const button=document.createElement('button');button.type='button';button.className='kr-race-venue';
+  const button=document.createElement('button');button.type='button';button.className='kr-race-venue is-compact';button.setAttribute('aria-label',name+'の開催状況');
   if(Number(code)===selected)button.classList.add('selected');if(info&&!ended)button.classList.add('is-open');
   const rawStatus=String(info?.status||'').trim();
   const status=!info?'開催情報未取得':ended?'本日終了':rawStatus==='未開催'?'本日未開催':rawStatus==='開催中'?'開催中':rawStatus||'開催情報未取得';
@@ -354,7 +354,7 @@ function renderKrestivaRaceHub(){
   button.classList.toggle('is-finished',ended);
   button.classList.toggle('is-not-scheduled',rawStatus==='未開催');
   button.classList.toggle('is-unavailable',!info);
-  button.append(title,mode,raceMeta,meta,countdown);button.addEventListener('click',()=>selectKrestivaHubVenue(code));grid.appendChild(button);
+  button.append(title,mode,raceMeta,meta,countdown);button.setAttribute('aria-label',[name,status,mode.textContent,raceMeta.textContent,meta.textContent].filter(Boolean).join('・'));button.addEventListener('click',()=>selectKrestivaHubVenue(code));grid.appendChild(button);
  });
  if(!grid.children.length){
   const empty=document.createElement('div');empty.className='kr-race-empty';
