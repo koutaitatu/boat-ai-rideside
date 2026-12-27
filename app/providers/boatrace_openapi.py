@@ -3076,7 +3076,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     continue
                 ticket = str(item.get("ticket") or "")
                 amount = int(item.get("amount") or 0)
-                if not re.fullmatch(r"[1-6]-[1-6]-[1-6]", ticket) or len(set(ticket.split("-"))) != 3 or amount <= 0:
+                if not re.fullmatch(r"[1-6]-[1-6]-[1-6]", ticket) or len(set(ticket.split("-"))) != 3 or amount < 0:
                     continue
                 normalized.append({**item, "ticket": ticket, "amount": amount})
                 total_stake += amount

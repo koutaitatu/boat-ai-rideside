@@ -85,3 +85,30 @@ def test_save_fund_record_returns_false_when_database_is_unavailable():
         "date": "20261226", "venue": 1, "race": 1, "stake": 100,
         "payout": 0,
     }) is False
+
+
+
+def test_save_fund_memo_preserves_valid_ticket_with_zero_amount_during_edit():
+    provider = object.__new__(BoatRaceOpenAPIProvider)
+    provider._db_available = True
+    db = _DB()
+    provider._db_connect = lambda: db
+
+    saved = provider.save_fund_memo({
+        "date": "20261228", "venue": 19, "race": 6,
+        "tickets": [
+            {"ticket": "1-4-2", "amount": 600, "odds": 12.5},
+            {"ticket": "4-1-2", "amount": 0, "odds": None},
+        ],
+        "combinedOdds": 8.2,
+    })
+
+    assert saved is True
+    assert len(db.calls) == 1
+    _, params = db.calls[0]
+    saved_tickets = json.loads(params[4])
+    assert saved_tickets == [
+        {"ticket": "1-4-2", "amount": 600, "odds": 12.5},
+        {"ticket": "4-1-2", "amount": 0, "odds": None},
+    ]
+    assert params[6] == 600
