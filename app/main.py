@@ -5183,6 +5183,7 @@ async def _persist_safari_odds_in_background(race_date, venue, race_no, snapshot
     # Deadline enrichment is deliberately non-blocking for the initial DB save.
     metadata_enriched = False
     if not snapshot_record.get("scheduled_deadline"):
+        snapshot_record["capture_classification_reason"] = "schedule_lookup_pending"
         try:
             schedule_key = (race_date, venue)
             cached_schedule = _safari_venue_races_cache.get(schedule_key)
@@ -5202,19 +5203,29 @@ async def _persist_safari_odds_in_background(race_date, venue, race_no, snapshot
                  if int(item.get("race_no") or 0) == int(race_no)),
                 None,
             )
-            if matching_race:
+            if not matching_race:
+                snapshot_record["capture_classification_reason"] = "race_missing_from_schedule"
+            else:
                 deadline_dt = _parse_race_deadline(matching_race.get("closed_at"), captured_dt.date())
-                if deadline_dt:
+                if not deadline_dt:
+                    snapshot_record["capture_classification_reason"] = "deadline_missing_from_schedule"
+                else:
                     seconds_before_deadline = int(round((deadline_dt - captured_dt).total_seconds()))
-                    snapshot_record["seconds_before_deadline"] = seconds_before_deadline
-                    snapshot_record["scheduled_deadline"] = deadline_dt.isoformat(timespec="seconds")
-                    snapshot_record["capture_target_minutes"] = (
+                    target_minutes = (
                         10 if 8 * 60 <= seconds_before_deadline <= 12 * 60 else
                         5 if 3 * 60 <= seconds_before_deadline <= 7 * 60 else None
                     )
+                    snapshot_record["seconds_before_deadline"] = seconds_before_deadline
+                    snapshot_record["scheduled_deadline"] = deadline_dt.isoformat(timespec="seconds")
+                    snapshot_record["capture_target_minutes"] = target_minutes
                     snapshot_record["capture_classification_source"] = "official_race_schedule"
+                    snapshot_record["capture_classification_reason"] = (
+                        "classified_t5" if target_minutes == 5 else
+                        "classified_t10" if target_minutes == 10 else "outside_t5_t10_window"
+                    )
                     metadata_enriched = True
         except Exception as exc:
+            snapshot_record["capture_classification_reason"] = "schedule_lookup_failed"
             logger.warning("SAFARI_ODDS_BACKGROUND_SCHEDULE_LOOKUP_FAILED venue=%s race=%s date=%s error=%s",
                            venue, race_no, race_date, str(exc)[:180])
 
