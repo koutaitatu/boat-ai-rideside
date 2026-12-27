@@ -4258,6 +4258,20 @@ body.analysis-shot-mode section[data-panel=analysis] .analysis-fold{margin:7px 0
 body.analysis-shot-mode section[data-panel=analysis] .analysis-fold>summary{min-height:42px!important;padding:9px 11px!important}
 body.analysis-shot-mode section[data-panel=analysis] .analysis-fold[open]{break-inside:avoid}
 @media(max-width:560px){body.analysis-shot-mode{font-size:14px}body.analysis-shot-mode section[data-panel=analysis] .dashboard-kpi small{font-size:11px!important}}
+</style><style id="analysis-mobile-layout-v2">
+/* Keep the four headline metrics readable on narrow iPhone screens. */
+section[data-panel="analysis"] #analysisOverviewKpis{grid-template-columns:repeat(2,minmax(0,1fr));}
+section[data-panel="analysis"] #analysisOverviewKpis .dashboard-kpi{min-width:0;padding:clamp(8px,2.6vw,13px);}
+section[data-panel="analysis"] #analysisOverviewKpis .dashboard-kpi small{font-size:clamp(10px,2.8vw,12px);line-height:1.35;overflow-wrap:normal;word-break:keep-all;}
+section[data-panel="analysis"] #analysisOverviewKpis .dashboard-kpi strong{font-size:clamp(16px,5vw,24px);line-height:1.2;white-space:nowrap;overflow-wrap:normal;word-break:normal;letter-spacing:-.025em;}
+section[data-panel="analysis"] .analysis-fold>summary{line-height:1.45;overflow-wrap:normal;word-break:normal;}
+section[data-panel="analysis"] #analysisQuickNav button{min-width:0;overflow-wrap:normal;word-break:keep-all;line-height:1.35;}
+@media(max-width:380px){
+ section[data-panel="analysis"] #analysisOverviewKpis{gap:6px;}
+ section[data-panel="analysis"] #analysisOverviewKpis .dashboard-kpi{padding:8px 7px;}
+ section[data-panel="analysis"] #analysisOverviewKpis .dashboard-kpi strong{font-size:16px;}
+ section[data-panel="analysis"] .analysis-fold>summary{font-size:12px;padding:10px;}
+}
 </style><style id="allocation-settlement-mobile-v2">
 #allocationSettlementRows{margin-top:10px}
 #allocationSettlementRows .allocation-filter{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:8px 0}
