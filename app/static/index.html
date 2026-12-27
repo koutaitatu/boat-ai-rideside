@@ -5831,6 +5831,30 @@ body #krestivaRaceHub{margin-bottom:14px!important}
 .venue-mode-heading h2{margin:2px 0 0!important}
 .venue-mode-race-card{margin-top:0!important}
 @media(max-width:560px){.venue-mode-heading{margin-bottom:6px!important;padding-bottom:2px!important}}
+
+/* 09 本場モード：iPhone現地操作向けコンパクト調整（表示のみ） */
+.venue-mode-panel{padding:12px!important}
+.venue-mode-heading{margin-bottom:6px!important}
+.venue-mode-heading h2{font-size:18px!important}
+.venue-mode-race-card{padding:13px!important;margin-bottom:9px!important;border-radius:14px!important}
+.venue-mode-card-label{font-size:11px!important}
+.venue-mode-race-name{font-size:clamp(21px,5.4vw,27px)!important;margin:5px 0 7px!important}
+.venue-mode-meta{font-size:13px!important}
+.venue-mode-deadline{margin-top:9px!important;padding-top:8px!important;font-size:clamp(16px,4vw,19px)!important}
+.venue-mode-actions{gap:7px!important;margin-bottom:9px!important}
+.venue-mode-actions button{min-height:60px!important;padding:8px 5px!important;font-size:13px!important;border-radius:12px!important}
+.venue-mode-actions button span{font-size:18px!important}
+.venue-mode-check{padding:11px 12px!important}
+.venue-mode-check strong{font-size:14px!important;margin-bottom:5px!important}
+.venue-mode-check ol{font-size:12px!important;line-height:1.65!important;padding-left:19px!important}
+.venue-mode-check li+li{margin-top:2px}
+.venue-mode-check p{font-size:11px!important;line-height:1.55!important;margin-top:7px!important;padding-top:7px!important}
+@media(max-width:560px){
+ .venue-mode-panel{padding:10px!important}
+ .venue-mode-actions button{min-height:58px!important;font-size:12px!important}
+ .venue-mode-check{padding:10px!important}
+}
+
 </style>
 <section class="card" data-panel=analysis hidden><div class="dashboard-hero"><h2>KRESTIVA AI 分析</h2><p>保存済み予想と結果照合データから、AIの成績を数字で確認します。</p><button type="button" id="analysisShotToggle" onclick="document.body.classList.toggle('analysis-shot-mode');document.body.classList.remove('analysis-shot-focus');document.querySelectorAll('section[data-panel=analysis] .analysis-shot-active').forEach(e=>e.classList.remove('analysis-shot-active'));this.textContent=document.body.classList.contains('analysis-shot-mode')?'スクショ表示を終了':'📸 スクショ用に整える';" style="margin-top:10px;background:#1767c5;color:#fff;border:1px solid #75b7ff;min-height:42px">📸 スクショ用に整える</button><div id="analysisQuickNav" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin-top:10px">
 <button type="button" onclick="analysisShowSection('overview')" style="min-height:42px;background:#294968;color:#fff;border:1px solid #6a8eae;border-radius:9px;font-weight:800">07-02 全体成績</button>
