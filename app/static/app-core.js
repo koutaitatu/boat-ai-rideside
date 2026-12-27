@@ -214,7 +214,11 @@ function renderVenueTiles(){
     grid.appendChild(button);
   });
   if(!grid.children.length){
-    const empty=document.createElement('p');empty.className='muted';empty.textContent='該当する開催場はありません。';grid.appendChild(empty);
+    const empty=document.createElement('p');empty.className='muted';
+    empty.textContent=venueFilter==='active'&&Object.keys(venueStatusData).length>0
+      ?'現在、開催中の競艇場はありません。終了・未開催の場はこの一覧に表示しません。'
+      :'該当する開催場はありません。';
+    grid.appendChild(empty);
   }
 }
 
@@ -625,7 +629,8 @@ async function refreshVenueStatuses(){
     const entries=Object.keys(venueNames);
     const activeCount=entries.filter(code=>venueIsActive(venueInfo(code))).length;
     const todayCount=entries.filter(code=>!!venueInfo(code)).length;
-    if(venueFilter==='active'&&activeCount===0&&todayCount>0)venueFilter='today';
+    // Keep the active-only filter selected even when no venues are racing.
+    // Do not silently fall back to today's full schedule (which includes ended venues).
     const dateLabel=data.date?('（'+data.date.slice(4,6)+'/'+data.date.slice(6,8)+'）'):'';
     document.getElementById('venueModalTitle').textContent='競艇場を選択'+dateLabel;
     document.querySelectorAll('[data-venue-filter]').forEach(button=>button.classList.toggle('active',button.dataset.venueFilter===venueFilter));
