@@ -12851,7 +12851,20 @@ async def line_favorite_racer_check(request: Request):
             logger.warning("FAVORITE_LINE_RACE_LOOKUP_FAILED venue=%s error=%s",
                            venue_code, type(exc).__name__)
             continue
-        venue_name = str((venue_info or {}).get("name") or venue_code)
+        venue_meta = venue_info if isinstance(venue_info, dict) else {}
+        venue_code_text = str(venue_code).strip()
+        try:
+            venue_number = int(venue_code_text)
+        except (TypeError, ValueError):
+            venue_number = 0
+        venue_name = str(
+            venue_meta.get("name")
+            or venue_meta.get("venue_name")
+            or venue_meta.get("stadium_name")
+            or BOAT_RACE_VENUE_NAMES.get(venue_number)
+            or BOAT_RACE_VENUE_NAMES.get(venue_code_text)
+            or f"競艇場コード{venue_code_text}"
+        ).strip()
         for race in races_result.get("races") or []:
             for racer in race.get("racers") or []:
                 number = str(racer.get("racer_number") or "")
@@ -12882,7 +12895,7 @@ async def line_favorite_racer_check(request: Request):
         if not claimed:
             continue
         message = (f'☆ マイレーサー出走通知\n{entry["name"]}（{entry["number"]}）\n'
-                   f'{entry["venue"]} {entry["race"]}R｜{entry["boat"]}号艇\n'
+                   f'{entry["venue"]}（場コード{entry["venue_code"]}） {entry["race"]}R｜{entry["boat"]}号艇\n'
                    f'https://krestiva-ai-staging.onrender.com/')
         try:
             async with httpx.AsyncClient(timeout=8.0) as client:
