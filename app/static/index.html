@@ -5738,6 +5738,19 @@ body.analysis-shot-focus section[data-panel=analysis] #aiDuelPerformance,body.an
   #krestivaResearchLabPanel.klab-shot-mode .klab-section.klab-shot-active .klab-shot{display:block!important}
   #krestivaResearchLabPanel.klab-shot-mode .klab-section{display:none}
   #krestivaResearchLabPanel.klab-shot-mode .klab-section.klab-shot-active{display:block;margin-top:0;padding:14px;background:#10263e}
+  /* iPhone screenshot mode: keep the useful 14-05 summary, trim explanations and detail lists. */
+  #krestivaResearchLabPanel.klab-shot-mode .klab-section.klab-shot-active{padding:8px}
+  #krestivaResearchLabPanel.klab-shot-mode .klab-section.klab-shot-active>p{display:none}
+  #krestivaResearchLabPanel.klab-shot-mode .klab-pass-records-compact{display:none!important}
+  #krestivaResearchLabPanel.klab-shot-mode .klab-pass-note>.klab-muted{display:none}
+  #krestivaResearchLabPanel.klab-shot-mode .klab-pass-kpis{gap:5px;margin:5px 0}
+  #krestivaResearchLabPanel.klab-shot-mode .klab-pass-note{padding:7px;margin-top:5px;line-height:1.4}
+  #krestivaResearchLabPanel.klab-shot-mode .klab-pass-note .klab-pass-kpis{gap:5px;margin:5px 0}
+  #krestivaResearchLabPanel.klab-shot-mode .klab-pass-note .klab-pass-kpi{padding:7px 8px}
+  #krestivaResearchLabPanel.klab-shot-mode .klab-pass-outcomes{gap:4px;margin-top:5px}
+  #krestivaResearchLabPanel.klab-shot-mode .klab-pass-outcome{padding:6px 3px;font-size:12px}
+  #krestivaResearchLabPanel.klab-shot-mode #klabPassReasonAudit>.klab-muted{display:none}
+  #krestivaResearchLabPanel.klab-shot-mode #klabPassModelAudit>.klab-muted{display:none}
   @media(max-width:600px){
    #krestivaResearchLabPanel{padding:9px;margin:7px 0;border-radius:13px}
    #krestivaResearchLabPanel .klab-hero{padding:11px}
