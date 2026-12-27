@@ -8223,6 +8223,24 @@ def list_pass_decisions(date_from: str | None = Query(default=None, pattern=r"^\
                     "source_label": str(source_label or ""),
                     "saved_at": str(model_saved_at or ""),
                 }
+            # Older races predate the status ledger. If their independent archive
+            # contains both a full ranking and valid tickets, expose that as archive
+            # evidence without pretending the original generation status was recorded.
+            for required_key in required_model_keys:
+                if required_key in model_save_status:
+                    continue
+                archived = archive.get(required_key) or {}
+                if int(archived.get("ranking_count") or 0) > 0 and int(archived.get("valid_tickets_count") or 0) > 0:
+                    model_save_status[required_key] = {
+                        "status": "archive_verified",
+                        "reason": "既存の独立保存アーカイブを確認（当時の生成・保存状態は未記録）",
+                        "evidence": {
+                            "ranking_count": int(archived.get("ranking_count") or 0),
+                            "valid_tickets_count": int(archived.get("valid_tickets_count") or 0),
+                            "source_label": str(archived.get("source_label") or ""),
+                        },
+                        "updated_at": str(archived.get("saved_at") or ""),
+                    }
             # Prefer the immutable decision-time snapshot. Only legacy/backfilled rows
             # without one may fall back to today's archive, clearly labelled as such.
             if decision_snapshot:
