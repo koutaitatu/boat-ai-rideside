@@ -4643,7 +4643,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                         try:
                             target = int(float(raw_target))
                         except (TypeError, ValueError):
-                            target_match = re.search(r"(?:T[-‐ー]?\s*)?(5|10)(?:分|minutes?)?", str(raw_target), re.IGNORECASE)
+                            target_match = re.search(r"(?<!\d)(5|10)(?!\d)(?:分|minutes?)?", str(raw_target), re.IGNORECASE)
                             target = int(target_match.group(1)) if target_match else 0
                     explicit_target = target in (5, 10)
                     # Backward-compatible classification: older snapshots may
@@ -4689,11 +4689,21 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                         continue
                     clean = {}
                     for ticket, value in odds.items():
+                        # Some collectors store each trifecta quote as a small
+                        # object ({"odds": 12.3}) rather than a bare number.
+                        # Normalize both forms before validating the snapshot.
+                        raw_odd = value
+                        if isinstance(raw_odd, dict):
+                            raw_odd = raw_odd.get("odds")
+                            if raw_odd in (None, ""):
+                                raw_odd = value.get("value")
+                        if isinstance(raw_odd, str):
+                            raw_odd = raw_odd.strip().replace(",", "").replace("倍", "")
                         try:
-                            odd = float(value)
+                            odd = float(raw_odd)
                         except (TypeError, ValueError):
                             continue
-                        if re.fullmatch(r"[1-6]-[1-6]-[1-6]", str(ticket)) and odd >= 1 and odd < float("inf"):
+                        if re.fullmatch(r"[1-6]-[1-6]-[1-6]", str(ticket)) and 1 <= odd < float("inf"):
                             clean[str(ticket)] = odd
                     if len(clean) < 28:
                         diag["invalid_odds_payload"] += 1
