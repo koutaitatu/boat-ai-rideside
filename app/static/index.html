@@ -6960,8 +6960,13 @@ async function loadPredictionReplayDetail(date,venue,raceNo){
    hitStatus.textContent=actualTicket?(matchedTicket?'的中買い目あり：'+matchedTicket:'不的中｜確定3連単 '+actualTicket+' は保存買い目にありません'):'結果未照合｜的中判定できません';
    body.appendChild(hitStatus);
    const heads=document.createElement('p');heads.style.cssText='margin:6px 0;font-size:13px';heads.textContent='保存頭候補：'+(model.heads||[]).join('・');body.appendChild(heads);
-   const ranking=document.createElement('p');ranking.style.cssText='margin:6px 0;font-size:12px;line-height:1.6';ranking.textContent='保存順位：'+(model.ranking||[]).map(x=>x&&x.boat!=null?x.boat+'号艇':'').filter(Boolean).join(' → ');body.appendChild(ranking);
-   const tickets=document.createElement('p');tickets.style.cssText='margin:6px 0;font-size:11px;line-height:1.55;overflow-wrap:anywhere';tickets.textContent='保存買い目：'+(model.tickets||[]).join(' / ');body.appendChild(tickets);
+   const rankingLabel=document.createElement('p');rankingLabel.style.cssText='margin:8px 0 5px;font-size:12px;font-weight:800';rankingLabel.textContent='保存順位';body.appendChild(rankingLabel);
+   const ranking=document.createElement('div');ranking.style.cssText='display:flex;flex-wrap:wrap;gap:5px;margin:0 0 10px';
+   (model.ranking||[]).forEach(item=>{if(!item||item.boat==null)return;const chip=document.createElement('span');chip.style.cssText='display:inline-flex;align-items:center;justify-content:center;white-space:nowrap;min-width:48px;padding:5px 7px;border:1px solid #527795;border-radius:7px;background:#1a3a55;color:#e5f1fc;font-size:12px;font-weight:800;box-sizing:border-box';chip.textContent=item.boat+'号艇';ranking.appendChild(chip);});body.appendChild(ranking);
+   const ticketItems=Array.isArray(model.tickets)?model.tickets:[];
+   const ticketsLabel=document.createElement('p');ticketsLabel.style.cssText='margin:8px 0 6px;font-size:12px;font-weight:800';ticketsLabel.textContent='保存買い目（'+ticketItems.length+'点）';body.appendChild(ticketsLabel);
+   const tickets=document.createElement('div');tickets.style.cssText='display:grid;grid-template-columns:repeat(auto-fit,minmax(54px,1fr));gap:5px;width:100%;box-sizing:border-box;margin:0 0 4px';
+   ticketItems.forEach(ticket=>{const chip=document.createElement('span');chip.style.cssText='display:flex;align-items:center;justify-content:center;min-width:0;white-space:nowrap;word-break:keep-all;overflow-wrap:normal;padding:6px 2px;border:1px solid #456783;border-radius:7px;background:#0b2338;color:#e8f3ff;font-size:11px;font-weight:800;line-height:1.2;letter-spacing:0;box-sizing:border-box;font-variant-numeric:tabular-nums';chip.textContent=String(ticket);tickets.appendChild(chip);});body.appendChild(tickets);
    card.appendChild(body);detail.appendChild(card);
   }
   status.textContent='再現表示完了｜保存データのみ表示・履歴変更なし';
