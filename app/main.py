@@ -7854,6 +7854,66 @@ def list_pass_decisions(date_from: str | None = Query(default=None, pattern=r"^\
     if date_from: clauses.append("d.race_date>=?"); params.append(date_from)
     if date_to: clauses.append("d.race_date<=?"); params.append(date_to)
     where = (" WHERE " + " AND ".join(clauses)) if clauses else ""
+    # Restore only explicitly saved skip labels from race_predictions before reading the ledger.
+    # No missing prediction, pending model, or inferred condition is counted as a skip.
+    backfill_clauses, backfill_params = [], []
+    if date_from:
+        backfill_clauses.append("REPLACE(CAST(race_date AS TEXT),'-','')>=?")
+        backfill_params.append(date_from)
+    if date_to:
+        backfill_clauses.append("REPLACE(CAST(race_date AS TEXT),'-','')<=?")
+        backfill_params.append(date_to)
+    backfill_where = (" WHERE " + " AND ".join(backfill_clauses)) if backfill_clauses else ""
+    for attempt in range(2):
+        if not _verification_history_db_recover():
+            raise HTTPException(status_code=503, detail="履歴DBを復旧中です。少し待って再度お試しください。")
+        try:
+            with provider._db_connect() as db:
+                db.execute("""CREATE TABLE IF NOT EXISTS ai_pass_decisions (
+                    race_date TEXT NOT NULL, venue_code TEXT NOT NULL, race_no INTEGER NOT NULL,
+                    verdict TEXT NOT NULL, reasons_json TEXT NOT NULL, evidence_json TEXT NOT NULL,
+                    created_at TEXT NOT NULL, PRIMARY KEY(race_date,venue_code,race_no)
+                )""")
+                explicit_rows = db.execute(
+                    """SELECT race_date,venue_code,race_no,TRIM(stake_tier),combined_odds,saved_at
+                       FROM race_predictions""" + backfill_where +
+                    (" AND " if backfill_where else " WHERE ") +
+                    "TRIM(COALESCE(stake_tier,'')) IN ('見送り','見送り候補')",
+                    tuple(backfill_params)
+                ).fetchall()
+                restored_at = datetime.now(ZoneInfo("Asia/Tokyo")).isoformat(timespec="seconds")
+                for saved_date, saved_venue, saved_race, saved_tier, saved_odds, saved_at in explicit_rows:
+                    try:
+                        normalized_date = str(saved_date).replace("-", "")
+                        normalized_venue = str(int(saved_venue))
+                        normalized_race = int(saved_race)
+                        if len(normalized_date) != 8 or not normalized_date.isdigit() or int(normalized_venue) not in range(1,25) or normalized_race not in range(1,13):
+                            continue
+                    except (TypeError, ValueError):
+                        continue
+                    restored_evidence = {
+                        "saved_stake_tier": str(saved_tier),
+                        "stake_tier": str(saved_tier),
+                        "combined_odds": saved_odds,
+                        "prediction_saved_at": str(saved_at or ""),
+                        "restored_from": "race_predictions",
+                        "restoration_rule": "explicit_saved_stake_tier_only"
+                    }
+                    db.execute("""INSERT INTO ai_pass_decisions
+                        (race_date,venue_code,race_no,verdict,reasons_json,evidence_json,created_at)
+                        VALUES (?,?,?,?,?,?,?)
+                        ON CONFLICT(race_date,venue_code,race_no) DO UPDATE SET
+                        verdict=excluded.verdict,reasons_json=excluded.reasons_json,
+                        evidence_json=excluded.evidence_json
+                        WHERE ai_pass_decisions.verdict<>'見送り候補'""",
+                        (normalized_date, normalized_venue, normalized_race, "見送り候補",
+                         json.dumps(["保存済み予想のstake_tierに明示的な見送りラベルがあるため復元"], ensure_ascii=False),
+                         json.dumps(restored_evidence, ensure_ascii=False)[:12000], restored_at))
+            break
+        except Exception as exc:
+            if attempt == 1 or not _verification_history_db_recover(exc):
+                logger.exception("PASS_DECISIONS_EXPLICIT_BACKFILL_FAILED")
+                raise HTTPException(status_code=503, detail="見送り記録を復元できません。履歴DBの復旧後に再試行してください。") from exc
     for attempt in range(2):
         if not _verification_history_db_recover():
             raise HTTPException(status_code=503, detail="履歴DBを復旧中です。少し待って再度お試しください。")
