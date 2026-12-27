@@ -9765,39 +9765,6 @@ _MODEL_FUND_KEYS = {
 }
 
 
-def _ensure_model_fund_records_table(db):
-    db.execute("""CREATE TABLE IF NOT EXISTS model_fund_records (
-        record_id TEXT PRIMARY KEY,
-        race_date TEXT NOT NULL,
-        venue_code TEXT NOT NULL,
-        race_no INTEGER NOT NULL,
-        model_key TEXT NOT NULL,
-        record_type TEXT NOT NULL,
-        stake INTEGER NOT NULL,
-        payout INTEGER NOT NULL DEFAULT 0,
-        tickets_json TEXT NOT NULL DEFAULT '[]',
-        note TEXT,
-        created_at TEXT NOT NULL
-    )""")
-    # Check the catalog before ALTER: PostgreSQL takes an AccessExclusiveLock
-    # even when ADD COLUMN IF NOT EXISTS finds the column already present.
-    if getattr(provider, "_db_backend", "") == "PostgreSQL":
-        db.execute("SELECT pg_advisory_xact_lock(20261223, 2)")
-        source_label_exists = db.execute(
-            """SELECT 1 FROM information_schema.columns
-               WHERE table_schema = current_schema()
-                 AND table_name = 'model_fund_records'
-                 AND column_name = 'source_label'"""
-        ).fetchone()
-    else:
-        source_label_exists = any(
-            row[1] == "source_label"
-            for row in db.execute("PRAGMA table_info(model_fund_records)").fetchall()
-        )
-    if not source_label_exists:
-        db.execute("ALTER TABLE model_fund_records ADD COLUMN source_label TEXT NOT NULL DEFAULT ''")
-    db.execute("""CREATE INDEX IF NOT EXISTS idx_model_fund_records_period
-        ON model_fund_records(race_date, record_type, model_key)""")
 
 
 @app.get("/api/verification/model-funds")
@@ -9850,7 +9817,6 @@ def model_fund_performance(
     where = " WHERE " + " AND ".join(clauses)
     try:
         with provider._db_connect() as db:
-            _ensure_model_fund_records_table(db)
             rows = db.execute(
                 "SELECT model_key, COALESCE(source_label,''), COUNT(*), COALESCE(SUM(stake),0), "
                 "COALESCE(SUM(payout),0) FROM model_fund_records" + where +
@@ -10037,7 +10003,6 @@ async def create_model_fund_record(request: Request):
     created_at = datetime.now(_AUTO_TZ).isoformat(timespec="seconds")
     try:
         with provider._db_connect() as db:
-            _ensure_model_fund_records_table(db)
             db.execute(
                 """INSERT INTO model_fund_records
                    (record_id, race_date, venue_code, race_no, model_key, record_type,

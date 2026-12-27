@@ -1269,6 +1269,22 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     updated_at TEXT NOT NULL
                 )""")
                 db.execute("CREATE INDEX IF NOT EXISTS idx_fund_memos_date ON fund_memos(race_date, venue_code)")
+                # Model-specific funds are provisioned with the shared history schema,
+                # never lazily created by a read or save request.
+                db.execute("""CREATE TABLE IF NOT EXISTS model_fund_records (
+                    record_id TEXT PRIMARY KEY,
+                    race_date TEXT NOT NULL,
+                    venue_code TEXT NOT NULL,
+                    race_no INTEGER NOT NULL,
+                    model_key TEXT NOT NULL,
+                    record_type TEXT NOT NULL,
+                    stake INTEGER NOT NULL,
+                    payout INTEGER NOT NULL DEFAULT 0,
+                    tickets_json TEXT NOT NULL DEFAULT '[]',
+                    note TEXT,
+                    source_label TEXT NOT NULL DEFAULT '',
+                    created_at TEXT NOT NULL
+                )""")
                 if self._db_backend == "PostgreSQL":
                     # Avoid issuing ALTER TABLE on every worker restart. Even
                     # ADD COLUMN IF NOT EXISTS takes an AccessExclusiveLock when
@@ -1280,7 +1296,8 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                             WHERE table_schema = current_schema()
                               AND table_name IN (
                                   'fund_records', 'race_predictions',
-                                  'race_evaluations', 'race_scenario_predictions'
+                                  'race_evaluations', 'race_scenario_predictions',
+                                  'model_fund_records'
                               )
                         """).fetchall()
                     }
@@ -1290,12 +1307,17 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                             existing_columns.add((table, column))
                     ensure_pg_column("fund_records", "settled", "INTEGER NOT NULL DEFAULT 0")
                     ensure_pg_column("fund_records", "record_type", "TEXT NOT NULL DEFAULT 'real'")
+                    ensure_pg_column("model_fund_records", "source_label", "TEXT NOT NULL DEFAULT ''")
                 else:
                     fund_columns = {row[1] for row in db.execute("PRAGMA table_info(fund_records)").fetchall()}
                     if "settled" not in fund_columns:
                         db.execute("ALTER TABLE fund_records ADD COLUMN settled INTEGER NOT NULL DEFAULT 0")
                     if "record_type" not in fund_columns:
                         db.execute("ALTER TABLE fund_records ADD COLUMN record_type TEXT NOT NULL DEFAULT 'real'")
+                    model_fund_columns = {row[1] for row in db.execute("PRAGMA table_info(model_fund_records)").fetchall()}
+                    if "source_label" not in model_fund_columns:
+                        db.execute("ALTER TABLE model_fund_records ADD COLUMN source_label TEXT NOT NULL DEFAULT ''")
+                db.execute("CREATE INDEX IF NOT EXISTS idx_model_fund_records_period ON model_fund_records(race_date, record_type, model_key)")
                 # User confirmed this exact row was a test entry, not a real purchase.
                 db.execute("UPDATE fund_records SET record_type='test' WHERE record_key='20261209-19-6' AND stake=8000 AND payout=0")
                 if self._db_backend == "PostgreSQL":
