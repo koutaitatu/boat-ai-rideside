@@ -7984,7 +7984,7 @@ async function loadFourModelDuelForCurrentPeriod(){
      const d=sim.diagnostics||{};
      const outside=Number(d.outside_window||0), unclassified=Number(d.unclassified||0);
      const missingTiming=Math.max(0,unclassified-outside);
-     const diagRows=[['保存履歴レコード',d.history_rows],['履歴のあるレース数',d.history_races],['T-5分スナップショット（明示／推定）',Number(d.explicit_t5||0)+'／'+Number(d.inferred_t5||0)],['T-10分スナップショット（明示／推定）',Number(d.explicit_t10||0)+'／'+Number(d.inferred_t10||0)],['シミュレーション使用レース（T-5分）',sim.used_t5],['シミュレーション使用レース（T-10分）',sim.used_t10],['対象時間外（T-14分・通常LIVE等）',outside],['締切時刻情報不足で分類不能',missingTiming],['有効なオッズスナップショット',d.valid_snapshots],['対象レースに履歴なし',d.races_without_snapshot],['28点分のオッズ不足',d.insufficient_ticket_odds],['買い目データ不足',d.missing_ticket_sets],['不正・不足オッズデータ',d.invalid_odds_payload]];
+     const diagRows=[['保存履歴レコード',d.history_rows],['履歴のあるレース数',d.history_races],['T-5分スナップショット（明示／推定）',Number(d.explicit_t5||0)+'／'+Number(d.inferred_t5||0)],['T-10分スナップショット（明示／推定）',Number(d.explicit_t10||0)+'／'+Number(d.inferred_t10||0)],['シミュレーション使用レース（T-5分）',sim.used_t5],['シミュレーション使用レース（T-10分）',sim.used_t10],['対象時間外（T-14分・通常LIVE等）',outside],['締切時刻情報不足で分類不能',missingTiming],['スケジュール照会待ち',d.schedule_lookup_pending],['公式スケジュール照会失敗',d.schedule_lookup_failed],['締切時刻が公式予定にない',d.schedule_deadline_missing],['レース番号が公式予定にない',d.schedule_race_missing],['旧形式・分類理由なし',d.legacy_missing_metadata],['有効なオッズスナップショット',d.valid_snapshots],['対象レースに履歴なし',d.races_without_snapshot],['28点分のオッズ不足',d.insufficient_ticket_odds],['買い目データ不足',d.missing_ticket_sets],['不正・不足オッズデータ',d.invalid_odds_payload]];
      const comparison=duel.three_model_comparison||{};
      const comparisonModels=comparison.models||{};
      const currentStats=comparisonModels.new_ai||{};
