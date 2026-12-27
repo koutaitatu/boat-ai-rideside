@@ -2182,8 +2182,9 @@ async function loadVenueRaces(){
         }
       }catch(_){}
     }
+    if(isDailyVenueFetchPaused(date)&&data?.races?.length){data.savedAt=Date.now();data.fromLocalCache=true;}
     if(!data || Date.now()-Number(data.savedAt||0)>600000){
-      if(isDailyVenueFetchPaused(date)){showDailyVenueFetchWait();if(!data?.races?.length){status.textContent='当日分のレース情報は7:00から自動取得します。';status.setAttribute('aria-busy','false');return;}}
+      if(isDailyVenueFetchPaused(date)){showDailyVenueFetchWait();status.textContent='当日分のレース情報は7:00から自動取得します。';status.setAttribute('aria-busy','false');return;}
       const controller=new AbortController();
       const timeoutId=setTimeout(()=>controller.abort(),90000);
       try{
