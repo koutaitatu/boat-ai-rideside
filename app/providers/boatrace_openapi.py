@@ -2300,6 +2300,106 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         }
 
 
+    def _evaluate_saved_prediction(self, race_date, venue_code, race_no, result_data):
+        """Evaluate one saved race prediction against a verified official top-three result."""
+        actual = self._extract_actual_order(result_data)
+        if not isinstance(actual, (list, tuple)) or len(actual) < 3:
+            return False
+        try:
+            actual_top3 = [int(lane) for lane in actual[:3]]
+        except (TypeError, ValueError):
+            return False
+        if (any(lane not in range(1, 7) for lane in actual_top3)
+                or len(set(actual_top3)) != 3):
+            return False
+
+        compact_date = str(race_date or "").replace("-", "")
+        if not re.fullmatch(r"\\d{8}", compact_date):
+            return False
+        dashed_date = f"{compact_date[:4]}-{compact_date[4:6]}-{compact_date[6:8]}"
+        try:
+            race_number = int(race_no)
+            venue_number = int(venue_code)
+        except (TypeError, ValueError):
+            return False
+        if race_number not in range(1, 13) or venue_number not in range(1, 25):
+            return False
+
+        try:
+            with self._db_connect() as db:
+                prediction = db.execute(
+                    """SELECT race_date,venue_code,heads_json,predicted_tickets_json
+                       FROM race_predictions
+                       WHERE CAST(race_date AS TEXT) IN (?,?)
+                         AND CAST(venue_code AS INTEGER)=?
+                         AND CAST(race_no AS INTEGER)=?
+                       ORDER BY saved_at DESC LIMIT 1""",
+                    (compact_date, dashed_date, venue_number, race_number),
+                ).fetchone()
+                if not prediction:
+                    return False
+
+                saved_date, saved_venue, raw_heads, raw_tickets = prediction
+                try:
+                    heads = json.loads(raw_heads or "[]") if isinstance(raw_heads, (str, bytes, bytearray)) else raw_heads
+                    tickets = json.loads(raw_tickets or "[]") if isinstance(raw_tickets, (str, bytes, bytearray)) else raw_tickets
+                except (TypeError, ValueError, json.JSONDecodeError):
+                    logger.warning(
+                        "SAVED_PREDICTION_EVALUATION_INVALID_JSON date=%s venue=%s race=%s",
+                        compact_date, venue_number, race_number,
+                    )
+                    return False
+                if not isinstance(heads, list):
+                    return False
+                valid_heads = []
+                for value in heads:
+                    try:
+                        lane = int(value)
+                    except (TypeError, ValueError):
+                        continue
+                    if lane in range(1, 7) and lane not in valid_heads:
+                        valid_heads.append(lane)
+                if not valid_heads:
+                    return False
+
+                normalized_tickets = set()
+                if isinstance(tickets, list):
+                    for item in tickets:
+                        raw_ticket = item.get("ticket") if isinstance(item, dict) else item
+                        ticket = re.sub(r"\\s+", "", str(raw_ticket or "")).replace("－", "-").replace("−", "-")
+                        if re.fullmatch(r"[1-6]-[1-6]-[1-6]", ticket) and len(set(ticket.split("-"))) == 3:
+                            normalized_tickets.add(ticket)
+                if not normalized_tickets:
+                    normalized_tickets = set(candidate_tickets(valid_heads))
+
+                winning_ticket = "-".join(str(lane) for lane in actual_top3)
+                evaluated_at = datetime.now(ZoneInfo("Asia/Tokyo")).isoformat(timespec="seconds")
+                db.execute(
+                    """INSERT INTO race_evaluations
+                       (race_date,venue_code,race_no,actual_order_json,head_hit,
+                        head_candidate_hit,rideside_hit,evaluated_at)
+                       VALUES (?,?,?,?,?,?,?,?)
+                       ON CONFLICT(race_date,venue_code,race_no) DO UPDATE SET
+                        actual_order_json=excluded.actual_order_json,
+                        head_hit=excluded.head_hit,
+                        head_candidate_hit=excluded.head_candidate_hit,
+                        rideside_hit=excluded.rideside_hit,
+                        evaluated_at=excluded.evaluated_at""",
+                    (
+                        str(saved_date), str(saved_venue), race_number,
+                        json.dumps(actual_top3), int(actual_top3[0] == valid_heads[0]),
+                        int(actual_top3[0] in valid_heads),
+                        int(winning_ticket in normalized_tickets), evaluated_at,
+                    ),
+                )
+            return True
+        except (sqlite3.Error, TypeError, ValueError, KeyError):
+            logger.exception(
+                "SAVED_PREDICTION_EVALUATION_FAILED date=%s venue=%s race=%s",
+                compact_date, venue_number, race_number,
+            )
+            return False
+
     def _save_race_result(self, race_date: str, venue_code: str, race_no: int, result_data):
         """Store the source result payload verbatim; interpretation is kept separate."""
         if not result_data or not self._db_available:
