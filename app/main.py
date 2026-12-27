@@ -8649,8 +8649,19 @@ async def generate_new_ai_model_race_prediction(race_date: str, venue: str, race
                 "SELECT model_key FROM model_race_predictions WHERE race_date=? AND venue_code=? AND race_no=?",
                 (race_date, str(int(venue)), int(race_no))
             ).fetchall()
-        existing_keys = {str(row[0]) for row in existing_rows}
+        raw_existing_keys = {str(row[0]) for row in existing_rows}
         required_keys = {"new_ai_v2", "legacy_ai", "rideside", "krestiva_character"}
+        existing_keys = set()
+        for model_key in required_keys:
+            if model_key in raw_existing_keys and await asyncio.to_thread(
+                _saved_model_prediction_has_tickets, race_date, int(venue), race_no, model_key
+            ):
+                existing_keys.add(model_key)
+                await asyncio.to_thread(
+                    _record_model_prediction_save_status, race_date, int(venue), race_no,
+                    model_key, "saved", "既存の独立保存アーカイブ（6艇順位・有効買い目）を確認",
+                    {"archive_verified": True, "source": "missing_model_recovery"}
+                )
         if required_keys.issubset(existing_keys):
             return {"saved": True, "already_saved": True, "model_key": "new_ai_v2"}
         # Historical backfill path: reuse only the exact feature snapshot saved
@@ -8736,7 +8747,16 @@ async def generate_new_ai_model_race_prediction(race_date: str, venue: str, race
                             model_key, heads, ranking, tickets, None, source + ":" + label,
                             preserve_existing=True
                         )
-                        if ok:
+                        verified = bool(ok) and await asyncio.to_thread(
+                            _saved_model_prediction_has_tickets, race_date, int(venue), race_no, model_key
+                        )
+                        await asyncio.to_thread(
+                            _record_model_prediction_save_status, race_date, int(venue), race_no,
+                            model_key, "saved" if verified else "save_failed",
+                            "過去保存済みデータからの独立再構成を確認" if verified else "保存後の6艇順位・有効買い目を確認できません",
+                            {"historical_feature_replay": True, "archive_verified": verified, "source": source}
+                        )
+                        if verified:
                             saved_keys.append(model_key)
                     logger.info(
                         "HISTORICAL_FEATURE_BACKFILL date=%s venue=%s race=%s saved=%s missing_inputs=%s",
@@ -8790,17 +8810,54 @@ async def generate_new_ai_model_race_prediction(race_date: str, venue: str, race
             "rideside", rideside_heads, rideside_ranking, independent_rideside_tickets(rideside_ranking),
             None, "manual_independent_rideside_v1", preserve_existing=True
         )
-        if not legacy_saved or not saved or not character_saved or not rideside_saved:
-            raise HTTPException(status_code=503, detail="独立モデル予想の保存に失敗しました。")
+        save_results = (
+            ("legacy_ai", legacy_saved), ("new_ai_v2", saved),
+            ("krestiva_character", character_saved), ("rideside", rideside_saved),
+        )
+        for model_key, save_ok in save_results:
+            verified = bool(save_ok) and await asyncio.to_thread(
+                _saved_model_prediction_has_tickets, race_date, int(venue), race_no, model_key
+            )
+            await asyncio.to_thread(
+                _record_model_prediction_save_status, race_date, int(venue), race_no,
+                model_key, "saved" if verified else "save_failed",
+                "独立予想の保存と有効買い目を確認済み" if verified else "保存後の6艇順位・有効買い目を確認できません",
+                {"archive_verified": verified, "source": "on_demand_four_model_generation"}
+            )
+        if not all(
+            bool(ok) and await asyncio.to_thread(
+                _saved_model_prediction_has_tickets, race_date, int(venue), race_no, key
+            )
+            for key, ok in save_results
+        ):
+            raise HTTPException(status_code=503, detail="4モデルの保存確認に失敗しました。保存状況を記録しました。")
         logger.info("NEW_AI_V2_ON_DEMAND_SAVED date=%s venue=%s race=%s tickets=%s",
                     race_date, venue, race_no, len(candidate_tickets(new_heads)))
         return {"saved": True, "already_saved": False, "model_key": "new_ai_v2",
                 "race_date": race_date, "venue_code": str(int(venue)),
                 "race_no": race_no, "heads": new_heads, "character_heads": character_heads, "rideside_heads": rideside_heads, "ticket_count": len(candidate_tickets(new_heads)), "legacy_heads": legacy_heads, "legacy_saved": legacy_saved, "character_saved": character_saved, "rideside_saved": rideside_saved}
-    except HTTPException:
+    except HTTPException as exc:
+        detail = str(exc.detail or "生成条件を満たしていません")
+        state = (
+            "waiting_preview" if "展示・ST情報" in detail or "出走表" in detail
+            else "waiting_course_history" if "公式コース履歴" in detail
+            else "generation_failed"
+        )
+        for model_key in required_keys:
+            if model_key not in existing_keys:
+                await asyncio.to_thread(
+                    _record_model_prediction_save_status, race_date, int(venue), race_no,
+                    model_key, state, detail
+                )
         raise
     except Exception as exc:
         logger.exception("NEW_AI_V2_ON_DEMAND_GENERATION_FAILED")
+        for model_key in required_keys:
+            if model_key not in existing_keys:
+                await asyncio.to_thread(
+                    _record_model_prediction_save_status, race_date, int(venue), race_no,
+                    model_key, "generation_failed", type(exc).__name__
+                )
         raise HTTPException(status_code=500, detail="新AI予想の生成に失敗しました：" + type(exc).__name__)
 
 
