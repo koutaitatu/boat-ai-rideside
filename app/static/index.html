@@ -6304,6 +6304,46 @@ body.analysis-shot-focus section[data-panel=analysis] #aiDuelPerformance,body.an
 
   @media print{#krestivaResearchLabPanel .klab-actions,#krestivaResearchLabPanel .klab-shot{display:none!important}}
   @media(max-width:600px){#krestivaResearchLabPanel{padding-bottom:calc(170px + env(safe-area-inset-bottom))!important}#krestivaResearchLabPanel .klab-section:last-of-type{margin-bottom:8px}}
+
+ /* 14-05 individual records: dense, readable iPhone list rows */
+ #krestivaResearchLabPanel .klab-pass-records-compact>div{
+   gap:5px!important;margin-top:7px!important
+ }
+ #krestivaResearchLabPanel .klab-pass-record{
+   margin-top:0!important;border-radius:9px!important
+ }
+ #krestivaResearchLabPanel .klab-pass-record>summary{
+   display:grid!important;grid-template-columns:minmax(0,1fr) auto!important;
+   align-items:center!important;gap:6px 8px!important;
+   min-height:0!important;height:auto!important;
+   padding:8px 10px!important;line-height:1.25!important
+ }
+ #krestivaResearchLabPanel .klab-pass-record-title{
+   font-size:12px!important;line-height:1.3!important;overflow-wrap:anywhere
+ }
+ #krestivaResearchLabPanel .klab-pass-record-sub{
+   font-size:10px!important;line-height:1.3!important;margin-top:2px!important
+ }
+ #krestivaResearchLabPanel .klab-pass-record>summary>.klab-pill{
+   font-size:9px!important;padding:4px 6px!important;align-self:center
+ }
+ #krestivaResearchLabPanel .klab-pass-record>summary:after{
+   font-size:17px!important;line-height:1!important
+ }
+ #krestivaResearchLabPanel .klab-pass-record-body{
+   padding:7px 9px 9px!important
+ }
+ #krestivaResearchLabPanel .klab-pass-record-body>.klab-muted{
+   margin-top:5px!important;font-size:10px!important;line-height:1.45!important
+ }
+ @media(max-width:600px){
+   #krestivaResearchLabPanel .klab-pass-record>summary{
+     padding:8px 9px!important;gap:5px 7px!important
+   }
+   #krestivaResearchLabPanel .klab-pass-record-title{font-size:11px!important}
+   #krestivaResearchLabPanel .klab-pass-record-sub{font-size:9px!important}
+ }
+
  </style>
  <div class="klab-hero">
   <div class="klab-kicker">KRESTIVA AI LAB / STAGING</div>
