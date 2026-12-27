@@ -6440,10 +6440,10 @@ window.loadPassDecisionHistory=async function(){
   const missing=(x.evidence?.missing_models||[]).map(key=>modelNames[key]||key);
   const modelHitBreakdown=Object.keys(modelNames).map(key=>{
    const savedTickets=Array.isArray(modelTickets[key])?modelTickets[key]:[];
-   const hit=savedTickets.some(ticket=>String(ticket).replace(/[－−]/g,'-').replace(/\\s/g,'')===win);
+   const hit=savedTickets.some(ticket=>String(ticket).replace(/[－−]/g,'-').replaceAll(' ','')===win);
    return modelNames[key]+'：'+(savedTickets.length?(hit?'的中目あり':'的中目なし'):'未保存');
   }).join('／');
-  const hitModels=Object.keys(modelNames).filter(key=>(Array.isArray(modelTickets[key])?modelTickets[key]:[]).some(ticket=>String(ticket).replace(/[－−]/g,'-').replace(/\\s/g,'')===win)).map(key=>modelNames[key]);
+  const hitModels=Object.keys(modelNames).filter(key=>(Array.isArray(modelTickets[key])?modelTickets[key]:[]).some(ticket=>String(ticket).replace(/[－−]/g,'-').replaceAll(' ','')===win)).map(key=>modelNames[key]);
   const archive=x.evidence?.model_archive||{};
   const archiveBreakdown=Object.keys(modelNames).map(key=>{const a=archive[key];return modelNames[key]+'：'+(a?(a.ranking_count+'艇順位保存／'+a.tickets_count+'点買い目保存／'+(a.source_label||'取得元不明')):'独立保存行なし');}).join('／');
   const venueName=passVenueNames[Number(x.venue_code)]||'競艇場';
