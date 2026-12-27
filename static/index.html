@@ -8346,8 +8346,7 @@ function renderDailyAuditDashboard(data,selectedDate){
  root.append(pendingDetails);
  const detailHeading=document.createElement('h3');detailHeading.textContent='競艇場別・全レース照合状況';detailHeading.style.margin='14px 0 8px';detailHeading.id='auditVenueStatus';root.append(detailHeading);
  const list=document.createElement('div');list.className='audit-venue-list';
- const venueColumn=document.createElement('div');venueColumn.className='audit-venue-column';
- list.append(venueColumn);
+ list.style.cssText='display:flex!important;flex-direction:column!important;flex-wrap:nowrap!important;align-items:stretch!important;gap:8px!important;width:100%!important;min-width:0!important;';
  const venueGroups=new Map();
  const venueGroupNodes=[];
  items.sort((a,b)=>Number(a.venue_code)-Number(b.venue_code)||Number(a.race_no)-Number(b.race_no)).forEach(item=>{
@@ -8388,7 +8387,8 @@ function renderDailyAuditDashboard(data,selectedDate){
    }
    row.append(body);raceList.append(row);
   });
-  venueGroup.append(raceList);venueColumn.append(venueGroup);
+  venueGroup.style.cssText='display:block!important;flex:0 0 100%!important;float:none!important;width:100%!important;max-width:100%!important;min-width:0!important;box-sizing:border-box!important;';
+  venueGroup.append(raceList);list.append(venueGroup);
  });
  root.append(list);
  const note=document.createElement('p');note.textContent='集計対象：'+selectedDate+'。的中率は結果照合済みのレースだけを分母にしています。実購入の回収率とは別のAI予想成績です。';note.style.cssText='font-size:12px;color:#64748b;margin:10px 0';root.append(note);
