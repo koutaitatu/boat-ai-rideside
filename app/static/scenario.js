@@ -233,6 +233,36 @@ style.textContent += `
 `;
 
 
+
+/* 08-01 BOATERS metrics heading: target actual rendered node, prevent dark-on-dark bar */
+style.textContent += `
+.scenario-panel .scenario-metrics-title{
+ display:block!important;
+ grid-column:1/-1!important;
+ width:100%!important;
+ box-sizing:border-box!important;
+ margin:8px 0 2px!important;
+ padding:9px 11px!important;
+ border:1px solid #b8cce4!important;
+ border-radius:9px!important;
+ background:#e8f2ff!important;
+ color:#173b63!important;
+ -webkit-text-fill-color:#173b63!important;
+ font-size:13px!important;
+ font-weight:850!important;
+ line-height:1.5!important;
+ opacity:1!important;
+ text-shadow:none!important;
+}
+.scenario-panel .scenario-metrics-grid{
+ display:grid!important;
+ width:100%!important;
+ grid-template-columns:repeat(2,minmax(0,1fr))!important;
+ gap:6px!important;
+ box-sizing:border-box!important;
+}
+`;
+
 style.textContent += `
 /* 08-01 clarity: separate probabilities from six-boat BOATERS metrics */
 .scenario-panel #scenarioSection0801 .scenario-events{grid-template-columns:repeat(2,minmax(0,1fr))!important;align-items:stretch!important;gap:7px!important}
