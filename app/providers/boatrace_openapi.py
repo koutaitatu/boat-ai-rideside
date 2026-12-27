@@ -5585,6 +5585,9 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 for race_no, race, deadline in upcoming
             ]
             deadline_time = parse_deadline(last_race.get("closed_at"))
+            # Use the official final-race cutoff as the schedule-based time-band signal.
+            # The feed has no dedicated day/night field; avoid guessing when cutoff is absent.
+            is_night = (deadline_time.hour >= 18) if deadline_time else None
             # A result payload can appear before the final scheduled race deadline.
             # While the final deadline is still ahead, the venue is not finished.
             if deadline_time and now_jst <= deadline_time:
@@ -5605,6 +5608,8 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 "grade_source": grade_source,
                 "current_race": current_race,
                 "current_deadline": current_deadline.strftime("%H:%M") if current_deadline else None,
+                "is_night": is_night,
+                "time_band": ("ナイター" if is_night else "デイ") if is_night is not None else None,
                 "upcoming_races": upcoming_races,
             }
         return {"date": today, "venues": venues, "source": "Boatrace Open API (出走表・締切時刻・結果)", "warning": "最終レースの締切時刻と結果データから判定。情報が不足する場合は確認中と表示します。"}
