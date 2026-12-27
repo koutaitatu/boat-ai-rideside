@@ -3022,6 +3022,9 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
 
     def list_fund_memos(self, limit=2000):
         """List virtual allocation memos, explicitly separate from actual fund records."""
+        # A transient startup deadlock must not leave this read endpoint
+        # permanently unavailable for the lifetime of the web worker.
+        self._retry_database_after_deadlock()
         if not self._db_available:
             return {"enabled": False, "memos": []}
         try:
@@ -3101,6 +3104,9 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
 
     def get_allocation_settlement_history(self, limit=500):
         """Settle saved virtual allocation memos against verified official trifecta results."""
+        # Keep the virtual-summary endpoints on the same bounded recovery path
+        # as other persistent reads/writes after a transient DB initialization failure.
+        self._retry_database_after_deadlock()
         empty = {"enabled": bool(self._db_available), "source": "fund_memos_virtual",
                  "records": [], "summary": {"races": 0, "hits": 0, "stake": 0,
                  "payout": 0, "net": 0, "roi": None}, "note": "仮想資金配分。実購入記録とは別集計。"}
