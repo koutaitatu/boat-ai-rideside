@@ -6344,6 +6344,23 @@ body.analysis-shot-focus section[data-panel=analysis] #aiDuelPerformance,body.an
    #krestivaResearchLabPanel .klab-pass-record-sub{font-size:9px!important}
  }
 
+
+ /* Final iPhone fix: keep title, reason badge and expand control on one flex row */
+ #krestivaResearchLabPanel .klab-pass-record>summary{
+   display:flex!important;flex-direction:row!important;flex-wrap:nowrap!important;
+   align-items:center!important;justify-content:space-between!important;gap:6px!important;
+   width:100%!important;box-sizing:border-box!important
+ }
+ #krestivaResearchLabPanel .klab-pass-record>summary>.klab-pass-record-title{
+   flex:1 1 auto!important;min-width:0!important;overflow-wrap:anywhere!important
+ }
+ #krestivaResearchLabPanel .klab-pass-record>summary>.klab-pill{
+   flex:0 0 auto!important;white-space:nowrap!important
+ }
+ #krestivaResearchLabPanel .klab-pass-record>summary:after{
+   flex:0 0 auto!important;margin-left:2px!important;white-space:nowrap!important
+ }
+
  </style>
  <div class="klab-hero">
   <div class="klab-kicker">KRESTIVA AI LAB / STAGING</div>
