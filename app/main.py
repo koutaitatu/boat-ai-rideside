@@ -302,20 +302,15 @@ async def _run_finished_results_import(date):
     try:
         target = date or datetime.now(_AUTO_TZ).strftime("%Y%m%d")
         provider._finished_results_import_status.update({
-            "running": True, "percent": 5, "stage": "保存済み結果の照合",
-            "message": "既存の確定結果を予想データと照合しています。"
+            "running": True, "percent": 10, "stage": "全国24場の結果取得",
+            "message": "公式結果データから全国24場・各レースの公開済み結果を取得しています。"
         })
-        before = await asyncio.to_thread(
-            provider.reconcile_saved_evaluations, target, 1000
-        )
-        provider._finished_results_import_status.update({
-            "running": True, "percent": 15, "stage": "全国24場の結果取得",
-            "message": "公式結果データから全国24場・各レースの公開済み結果を取得しています。",
-            "saved_result_reconciliation_before": before
-        })
-        # Bulk importer reads all venue result payloads for the date, stores
-        # every published result, evaluates saved predictions, and performs
-        # guarded BOATERS cross-checks for eligible fund settlements.
+        # The official importer evaluates primary predictions and all saved
+        # scenario predictions in one bulk transaction. BOATERS fallback writes
+        # each recovered result through _save_race_result, which evaluates both
+        # prediction types as well. Running reconcile_saved_evaluations before
+        # and after this flow only repeats per-race DB reads/writes (and was
+        # re-evaluating already-complete rows), so keep the single bulk path.
         official_result = await provider.import_finished_results(target)
         provider._finished_results_import_status.update({
             "running": True, "percent": 90, "stage": "BOATERS未取得分の補完",
@@ -323,19 +318,15 @@ async def _run_finished_results_import(date):
             "official_result": official_result
         })
         boaters_result = await _refresh_boaters_results_if_supported(limit=100, race_date=target)
-        after = await asyncio.to_thread(
-            provider.reconcile_saved_evaluations, target, 1000
-        )
         result = {
             "date": target,
             "official_all_venue_import": official_result,
             "boaters_missing_result_refresh": boaters_result,
-            "saved_result_reconciliation_before": before,
-            "saved_result_reconciliation_after": after,
             "venues_with_results": int(official_result.get("venues_with_results") or 0),
             "saved_races": int(official_result.get("saved_races") or 0),
             "evaluated_predictions": int(official_result.get("evaluated_predictions") or 0) + int(boaters_result.get("evaluated") or 0),
-            "boaters_fetched": int(boaters_result.get("fetched") or 0)
+            "boaters_fetched": int(boaters_result.get("fetched") or 0),
+            "evaluation_source": "bulk_import_and_boaters_result_save"
         }
         provider._finished_results_import_status.update({
             "running": False, "percent": 100, "stage": "完了",
