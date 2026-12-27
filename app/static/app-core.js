@@ -7897,7 +7897,7 @@ async function loadFourModelDuelForCurrentPeriod(){
   let duelLoadError=null;
   let periodLabel='累計';
   try{
-   const period=window.currentAiAnalysisPeriod||'day';
+   const period=window.currentAiAnalysisPeriod||'all';
    const selectedDate=document.getElementById('aiAuditDate')?.value||'';
    const end=/^\d{4}-\d{2}-\d{2}$/.test(selectedDate)?selectedDate:(()=>{const now=new Date();return now.getFullYear()+'-'+String(now.getMonth()+1).padStart(2,'0')+'-'+String(now.getDate()).padStart(2,'0');})();
    const endCompact=end.replaceAll('-','');
