@@ -6359,7 +6359,7 @@ body.analysis-shot-focus section[data-panel=analysis] #aiDuelPerformance,body.an
 
 <section class="card" data-panel="audit" style="margin:20px 0;padding:18px" hidden>
 
-<section class="card" id="passDecisionPanel" data-panel="audit" hidden style="margin:12px 0;padding:14px;border:1px solid #47749a;border-radius:14px;background:#0d2238;color:#edf6ff;scroll-margin-top:12px">
+<section class="card" id="passDecisionPanel" data-panel="audit" hidden style="display:block;width:100%;max-width:100%;min-width:0;box-sizing:border-box;overflow:visible;height:auto;max-height:none;margin:12px 0;padding:14px;border:1px solid #47749a;border-radius:14px;background:#0d2238;color:#edf6ff;scroll-margin-top:12px">
  <div style="font-size:11px;color:#9bc9eb;font-weight:900">03-09｜見送り判断の検証</div>
  <h2 style="margin:4px 0 6px;font-size:20px;color:#fff">見送って正解だった？</h2>
  <p style="font-size:12px;line-height:1.55;color:#bfd1e1;margin:0 0 12px">AIが「見送り候補」と判定したレースを保存し、確定着順と照合します。結果未確定は正解率に含めません。</p>
@@ -6377,7 +6377,7 @@ body.analysis-shot-focus section[data-panel=analysis] #aiDuelPerformance,body.an
   <button type="button" data-pass-filter="missed_hit" aria-pressed="false" onclick="filterPassDecisionHistory(this.dataset.passFilter)" style="min-height:36px;padding:6px 2px;border:1px solid #5b91b7;border-radius:8px;background:#102a43;color:#d9e9f5;font-size:11px;font-weight:800">失敗</button>
   <button type="button" data-pass-filter="pending" aria-pressed="false" onclick="filterPassDecisionHistory(this.dataset.passFilter)" style="min-height:36px;padding:6px 2px;border:1px solid #5b91b7;border-radius:8px;background:#102a43;color:#d9e9f5;font-size:11px;font-weight:800">保留・待ち</button>
  </div>
- <div id="passDecisionList" style="display:grid;gap:8px"></div>
+ <div id="passDecisionList" style="display:grid;grid-template-columns:minmax(0,1fr);gap:8px;width:100%;max-width:100%;min-width:0;box-sizing:border-box;overflow:visible;height:auto;max-height:none"></div>
  <p style="font-size:10px;color:#91abc1;margin:10px 0 0">判定基準：1モデル以上の保存買い目に確定3連単があれば「見送り失敗」。4モデルすべて保存済みで的中目がない場合だけ「見送り正解」。一部モデル不足で的中目もない場合は「判定保留」。この画面の読み込みでは過去分の復元・DB更新を行いません。</p>
 </section>
 
@@ -6510,8 +6510,8 @@ window.loadPassDecisionHistory=async function(){
   const hitSummary=hitModels.length?hitModels.join('・'):'なし';
   const modelCount=Object.values(modelTickets).filter(v=>Array.isArray(v)&&v.length).length;
   const shortMeta='<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:8px 0"><div style="padding:7px 8px;border-radius:8px;background:#0c2035">AI判断：'+x.verdict+'</div><div style="padding:7px 8px;border-radius:8px;background:#0c2035">確定着順：'+(x.finish_order||[]).join('-')+'</div><div style="padding:7px 8px;border-radius:8px;background:#0c2035">保存モデル：'+modelCount+'/4</div><div style="padding:7px 8px;border-radius:8px;background:#0c2035">的中目あり：'+hitSummary+'</div></div>';
-  const longMeta='<details style="margin-top:7px;border:1px solid #365875;border-radius:8px;padding:7px 9px"><summary style="cursor:pointer;font-size:12px;font-weight:800;color:#dceaf6">詳細データ・買い目を開く</summary><div style="font-size:12px;color:#c2d5e5;line-height:1.6;margin-top:8px">理由：'+(x.reasons||[]).join('／')+'<br>4モデル内訳：'+modelBreakdown+'<br>モデル別的中照合：'+modelHitBreakdown+'<br>的中目を出したモデル：'+(hitModels.join('／')||'なし')+'<br>不足モデル：'+(missing.join('／')||'なし')+'<br>保存アーカイブ：'+archiveBreakdown+'<br>生成・保存状況：'+saveStatusBreakdown+'<br>AI推奨買い目：'+(tickets.join('・')||'4モデル揃うまで判定保留')+'</div></details>';
-  return '<details data-pass-status="'+review+'" style="padding:8px;border:1px solid #365875;border-radius:10px;background:#142f49"><summary style="font-weight:850;color:'+color+';font-size:13px;line-height:1.4">'+x.race_date+'｜'+venueName+' '+x.race_no+'R｜'+label+'</summary><div style="font-size:12px;color:#c2d5e5;line-height:1.45;margin-top:6px">'+shortMeta+longMeta+'</div></details>';
+  const longMeta='<details style="display:block;width:100%;max-width:100%;min-width:0;box-sizing:border-box;overflow:visible;height:auto;max-height:none;margin-top:7px;border:1px solid #365875;border-radius:8px;padding:7px 9px"><summary style="display:block;min-width:0;white-space:normal;overflow-wrap:anywhere;word-break:break-word;cursor:pointer;font-size:12px;font-weight:800;color:#dceaf6">詳細データ・買い目を開く</summary><div style="display:block;width:100%;max-width:100%;min-width:0;box-sizing:border-box;white-space:normal;overflow-wrap:anywhere;word-break:break-word;overflow:visible;height:auto;max-height:none;font-size:12px;color:#c2d5e5;line-height:1.6;margin-top:8px">理由：'+(x.reasons||[]).join('／')+'<br>4モデル内訳：'+modelBreakdown+'<br>モデル別的中照合：'+modelHitBreakdown+'<br>的中目を出したモデル：'+(hitModels.join('／')||'なし')+'<br>不足モデル：'+(missing.join('／')||'なし')+'<br>保存アーカイブ：'+archiveBreakdown+'<br>生成・保存状況：'+saveStatusBreakdown+'<br>AI推奨買い目：'+(tickets.join('・')||'4モデル揃うまで判定保留')+'</div></details>';
+  return '<details data-pass-status="'+review+'" style="display:block;width:100%;max-width:100%;min-width:0;box-sizing:border-box;overflow:visible;height:auto;max-height:none;padding:8px;border:1px solid #365875;border-radius:10px;background:#142f49"><summary style="display:block;min-width:0;white-space:normal;overflow-wrap:anywhere;word-break:break-word;font-weight:850;color:'+color+';font-size:13px;line-height:1.4">'+x.race_date+'｜'+venueName+' '+x.race_no+'R｜'+label+'</summary><div style="font-size:12px;color:#c2d5e5;line-height:1.45;margin-top:6px">'+shortMeta+longMeta+'</div></details>';
   };
   const groupedByDate=rows.reduce((groups,row)=>{const key=String(row.race_date||'日付不明');(groups[key]||(groups[key]=[])).push(row);return groups;},{});
   const dateGroups=Object.keys(groupedByDate).sort((a,b)=>b.localeCompare(a));
@@ -6524,7 +6524,7 @@ window.loadPassDecisionHistory=async function(){
    return '<details class="pass-date-group"'+(dateIndex===0?' open':'')+' style="padding:0;border:1px solid #426783;border-radius:11px;background:#102a43;overflow:hidden">'+
     '<summary style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:11px 12px;min-height:46px;cursor:pointer;list-style:none;color:#e8f4ff;font-size:13px;font-weight:900">'+
     '<span>'+date+'｜<span class="pass-date-count">'+dayRows.length+'件</span></span><span style="font-size:11px;color:#bcd2e5;font-weight:700">正解 '+dayCorrect+'・失敗 '+dayFailed+(dayWaiting?'・待 '+dayWaiting:'')+(dayPending?'・保留 '+dayPending:'')+'　⌄</span></summary>'+
-    '<div style="display:grid;gap:6px;padding:0 8px 8px">'+dayRows.map(renderPassRow).join('')+'</div></details>';
+    '<div style="display:grid;grid-template-columns:minmax(0,1fr);gap:6px;padding:0 8px 8px;width:100%;max-width:100%;min-width:0;box-sizing:border-box;overflow:visible;height:auto;max-height:none">'+dayRows.map(renderPassRow).join('')+'</div></details>';
   }).join('');
   status.textContent='記録 '+rows.length+'件｜日付 '+dateGroups.length+'日｜結果待ち '+resultWaiting+'件｜判定保留 '+judgementPending+'件｜正解 '+correct.length+'件｜失敗 '+incorrect.length+'件。1モデル以上で的中目ありは失敗、4モデル完備で的中なしのみ正解です。';
  }catch(e){status.textContent='読み込みエラー：'+(e.message||String(e));}
