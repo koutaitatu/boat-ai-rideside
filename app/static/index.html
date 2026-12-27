@@ -6204,13 +6204,13 @@ body.analysis-shot-focus section[data-panel=analysis] #aiDuelPerformance,body.an
 
 <section id="historicalApifyPanel" style="margin:12px 0;padding:14px;border:1px solid #9bb4d3;border-radius:14px;background:#f2f6fc;color:#172b46">
  <strong style="font-size:15px">過去オッズ取得テスト（Apify）</strong>
- <p style="margin:6px 0 10px;font-size:12px;color:#526780;line-height:1.6">過去日の3連単120点を本体画面で確認します。ライブオッズ・資金配分・履歴DBには保存しません。</p>
+ <p style="margin:6px 0 10px;font-size:12px;color:#526780;line-height:1.6">過去31日以内の3連単120点を共通Apify取得結果から表示します。AI買い目照合と取得結果は検証記録に保存し、ライブオッズ・資金配分には反映しません。</p>
  <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;min-width:0">
   <label style="grid-column:1/-1;min-width:0">日付<input id="historicalApifyDate" type="date" required value="" style="display:block;width:100%;min-width:0;max-width:100%;height:52px;min-height:52px;box-sizing:border-box;font-size:16px;padding:8px 12px;line-height:1.2"></label>
   <label style="min-width:0">開催場<select id="historicalApifyVenue" aria-label="開催場を選択" required style="display:block;width:100%;min-width:0;max-width:100%;height:52px;min-height:52px;box-sizing:border-box;padding:8px 12px;background:#fff;color:#172b46;border:1px solid #9fb2ca;border-radius:10px;font-size:16px"><option value="" selected disabled>開催場を選択</option><option value="1">01｜桐生</option><option value="2">02｜戸田</option><option value="3">03｜江戸川</option><option value="4">04｜平和島</option><option value="5">05｜多摩川</option><option value="6">06｜浜名湖</option><option value="7">07｜蒲郡</option><option value="8">08｜常滑</option><option value="9">09｜津</option><option value="10">10｜三国</option><option value="11">11｜びわこ</option><option value="12">12｜住之江</option><option value="13">13｜尼崎</option><option value="14">14｜鳴門</option><option value="15">15｜丸亀</option><option value="16">16｜児島</option><option value="17">17｜宮島</option><option value="18">18｜徳山</option><option value="19">19｜下関</option><option value="20">20｜若松</option><option value="21">21｜芦屋</option><option value="22">22｜福岡</option><option value="23">23｜唐津</option><option value="24">24｜大村</option></select></label>
   <label style="min-width:0">レース<input id="historicalApifyRace" type="number" min="1" max="12" step="1" required placeholder="1〜12" inputmode="numeric" value="" style="display:block;width:100%;min-width:0;max-width:100%;box-sizing:border-box"></label>
  </div>
- <label style="display:block;margin-top:10px;min-width:0">Apify取込用トークン<input id="historicalApifyToken" type="password" autocomplete="off" placeholder="Renderに設定した取込用トークン" style="display:block;width:100%;min-width:0;max-width:100%;height:52px;min-height:52px;box-sizing:border-box;padding:8px 12px"></label>
+ <label style="display:block;margin-top:10px;min-width:0">当日ライブ再取込用トークン（過去検証では不要）<input id="historicalApifyToken" type="password" autocomplete="off" placeholder="当日オッズをライブ保存する場合のみ入力" style="display:block;width:100%;min-width:0;max-width:100%;height:52px;min-height:52px;box-sizing:border-box;padding:8px 12px"></label>
  <button type="button" class="secondary" id="historicalApifyRun" style="margin-top:9px;width:100%">過去オッズを取得して表示</button>
  <p id="historicalApifyStatus" role="status" aria-live="polite" style="font-size:13px;line-height:1.6;margin:9px 0;color:#344b68">未実行</p>
  <div id="historicalApifyResults" hidden style="max-height:360px;overflow:auto;background:#fff;border:1px solid #d3deeb;border-radius:9px;padding:9px">
@@ -7141,8 +7141,6 @@ body .wrap .ai-head-section-title h2{
  const button=document.getElementById('historicalApifyRun');
  if(!button)return;
  const dateInput=document.getElementById('historicalApifyDate');
- // Do not prefill the date from today's date or Safari's restored form state.
- // Keep the import token only for this Safari tab session: survives reloads, not a new session.
  const tokenInput=document.getElementById('historicalApifyToken');
  const TOKEN_SESSION_KEY='krestivaApifyImportTokenSessionV1';
  try{if(tokenInput)tokenInput.value=sessionStorage.getItem(TOKEN_SESSION_KEY)||'';}catch(_){}
@@ -7154,90 +7152,56 @@ body .wrap .ai-head-section-title h2{
   if(historicalVenue)historicalVenue.value='';
   if(historicalRace)historicalRace.value='';
  };
- // Safari may restore form controls when returning to a page. Clear this
- // independent Apify form on initial load and every pageshow; never copy the
- // main race selector into a paid external Actor request.
  clearHistoricalRaceSelection();
  window.addEventListener('pageshow',clearHistoricalRaceSelection);
  button.addEventListener('click',async function(){
-  const rawDate=document.getElementById('historicalApifyDate').value;
-  const date=String(rawDate||'').replace(/-/g,'');
-  const rawVenue=document.getElementById('historicalApifyVenue').value;
-  const rawRace=document.getElementById('historicalApifyRace').value.trim();
+  const date=String(dateInput?.value||'').replace(/-/g,'');
+  const rawVenue=historicalVenue?.value||'';
+  const rawRace=historicalRace?.value?.trim()||'';
   const venue=Number(rawVenue),race=Number(rawRace);
-  const tokenInput=document.getElementById('historicalApifyToken');
   const status=document.getElementById('historicalApifyStatus');
   const results=document.getElementById('historicalApifyResults');
   const summary=document.getElementById('historicalApifySummary');
   const list=document.getElementById('historicalApifyOdds');
-  const token=tokenInput.value;
   const missing=[];
   if(!/^\d{8}$/.test(date))missing.push('対象日');
-  if(!rawVenue||!Number.isInteger(venue)||venue<1||venue>24)missing.push('場コード');
+  if(!rawVenue||!Number.isInteger(venue)||venue<1||venue>24)missing.push('開催場');
   if(!rawRace||!Number.isInteger(race)||race<1||race>12)missing.push('レース');
-  if(!token)missing.push('Apify取込用トークン');
   if(missing.length){status.textContent='入力を確認してください：'+missing.join('・');return;}
-  button.disabled=true;button.textContent='Apify取得中…';
-  status.textContent='Apifyから3連単オッズを取得しています。少し待ってね。';
+  button.disabled=true;button.textContent='共通Apify取得結果を確認中…';
+  status.textContent='Apifyの共通取得結果を確認しています。取得済みなら再利用します…';
   results.hidden=true;list.replaceChildren();
   try{
-   const response=await fetch('/api/odds/apify-import',{method:'POST',cache:'no-store',
-    headers:{'Content-Type':'application/json','x-apify-import-token':token},
-    body:JSON.stringify({date:date,venue:venue,race_no:race})});
+   const response=await fetch('/api/odds/apify-auto-preview',{method:'POST',cache:'no-store',
+    headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({date,venue,race_no:race})});
    const data=await response.json();
    if(!response.ok)throw new Error(data.detail||('HTTP '+response.status));
    const odds=data.odds&&typeof data.odds==='object'?data.odds:{};
    const entries=Object.entries(odds).filter(([ticket,value])=>
     /^[1-6]-[1-6]-[1-6]$/.test(ticket)&&new Set(ticket.split('-')).size===3&&
     Number.isFinite(Number(value))&&Number(value)>=1).sort((a,b)=>a[0].localeCompare(b[0]));
-   if(data.preview_only===true){
-    if(entries.length!==120)throw new Error('過去オッズの120点が揃いませんでした（'+entries.length+'点）。');
-    summary.textContent=date+' ／ 場'+String(venue).padStart(2,'0')+' ／ '+race+'R ／ '+entries.length+'点取得（過去検証専用）';
-    entries.forEach(([ticket,value])=>{
-     const cell=document.createElement('div');
-     cell.style.cssText='display:flex;justify-content:space-between;gap:8px;padding:6px 7px;border-bottom:1px solid #e5ebf3;font-size:12px;color:#203653';
-     const name=document.createElement('span');name.textContent=ticket;
-     const odd=document.createElement('strong');odd.textContent=Number(value).toFixed(1)+'倍';
-     cell.append(name,odd);list.append(cell);
-    });
-    results.hidden=false;
-    status.textContent='取得成功。過去オッズはプレビュー表示のみです。現在の投票用オッズや資金配分には流用しません。';
-    return;
-   }
-   if(data.accepted===true&&data.date===date&&date===new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Tokyo'}).replace(/-/g,'')){
-    if(Number(data.priced_ticket_count)!==120)throw new Error('当日オッズの保存確認が120点ではありません。');
-    const dateInput=document.getElementById('raceDate');
-    const venueInput=document.getElementById('venue');
-    const raceInput=document.getElementById('race');
-    if(dateInput)dateInput.value=date.slice(0,4)+'-'+date.slice(4,6)+'-'+date.slice(6,8);
-    if(venueInput)venueInput.value=String(venue);
-    if(raceInput)raceInput.value=String(race);
-    const names={1:'桐生',2:'戸田',3:'江戸川',4:'平和島',5:'多摩川',6:'浜名湖',7:'蒲郡',8:'常滑',9:'津',10:'三国',11:'びわこ',12:'住之江',13:'尼崎',14:'鳴門',15:'丸亀',16:'児島',17:'宮島',18:'徳山',19:'下関',20:'若松',21:'芦屋',22:'福岡',23:'唐津',24:'大村'};
-    const label=String(venue).padStart(2,'0')+'｜'+names[venue];
-    const venueDisplay=document.getElementById('venueDisplay');
-    const venueLabel=document.getElementById('venueLabel');
-    if(venueDisplay)venueDisplay.textContent=label;
-    if(venueLabel)venueLabel.textContent='選択中：'+label;
-    status.textContent='当日分120点をサーバーへ保存しました。対象レースを全画面へ同期し、オッズ画面へ反映しています…';
-    // Keep the odds, race hub, and funding selectors on the exact race just imported.
-    const isoDate=date.slice(0,4)+'-'+date.slice(4,6)+'-'+date.slice(6,8);
-    const syncValue=(id,value)=>{const node=document.getElementById(id);if(node)node.value=String(value);};
-    syncValue('raceDate',isoDate);syncValue('venue',venue);syncValue('race',race);
-    syncValue('fundDate',isoDate);syncValue('fundVenue',venue);syncValue('fundRace',race);
-    if(typeof selectRace==='function')selectRace(race);
-    if(typeof updateVenueLabel==='function')updateVenueLabel();
-    if(typeof updateCurrentRaceBanner==='function')updateCurrentRaceBanner();
-    if(typeof persistSelectedRaceState==='function')persistSelectedRaceState();
-    const loaded=await loadOdds(true);
-    if(!loaded)throw new Error('サーバー保存は受け付けましたが、画面への反映を確認できませんでした。オッズ画面の「受信した最新120点を反映」を押して再確認してください。');
-    summary.textContent=date+' ／ '+label+' ／ '+race+'R ／ '+data.priced_ticket_count+'点（当日データ）';
-    results.hidden=false;
-    status.textContent='当日オッズ120点を保存し、レース・オッズ・資金配分の日付／場／レースを自動同期しました。';
-    return;
-   }
-   throw new Error('取得結果の種類または対象日を確認できませんでした。表示・保存は行っていません。');
-  }catch(error){status.textContent='取得できませんでした：\n'+(error?.message||String(error))+'\n入力した日付・場・レースはそのままです。';}
-  finally{if(tokenInput&&tokenInput.value){try{sessionStorage.setItem(TOKEN_SESSION_KEY,tokenInput.value);}catch(_){}}button.disabled=false;button.textContent='過去オッズを取得して表示';}
+   if(Number(data.priced_ticket_count)!==120||entries.length!==120)
+    throw new Error('3連単120点が揃っていません（'+entries.length+'/120点）。不完全な結果は表示しません。');
+   summary.textContent=date+' ／ 場'+String(venue).padStart(2,'0')+' ／ '+race+'R ／ 120点'+
+    (data.cached?'（取得済みデータ再利用）':'（今回取得）')+
+    ' ／ AI買い目 '+(data.prediction_found?Number(data.matched_count||0)+'/'+Number(data.ai_ticket_count||0)+'点':'保存済み予想なし');
+   entries.forEach(([ticket,value])=>{
+    const cell=document.createElement('div');
+    cell.style.cssText='display:flex;justify-content:space-between;gap:8px;padding:6px 7px;border-bottom:1px solid #e5ebf3;font-size:12px;color:#203653';
+    const name=document.createElement('span');name.textContent=ticket;
+    const odd=document.createElement('strong');odd.textContent=Number(value).toFixed(1)+'倍';
+    cell.append(name,odd);list.append(cell);
+   });
+   results.hidden=false;
+   status.textContent='検証取得完了：120/120点。'+
+    (data.prediction_found?'AI買い目 '+Number(data.matched_count||0)+'/'+Number(data.ai_ticket_count||0)+'点を照合しました。':'保存済みAI予想がないため、オッズ取得のみ完了しました。')+
+    ' 検証記録のみ保存。ライブオッズ・資金配分・購入記録には反映していません。';
+  }catch(error){
+   status.textContent='取得できませんでした：'+(error?.message||String(error))+'。通常オッズ・資金配分には反映していません。';
+  }finally{
+   button.disabled=false;button.textContent='過去オッズを取得して表示';
+  }
  });
 })();
 </script>

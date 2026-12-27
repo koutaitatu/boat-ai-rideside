@@ -4982,6 +4982,8 @@ async def import_boaters_safari_finish_order(request: Request):
         raise HTTPException(status_code=503, detail="結果をSupabaseへ保存できませんでした。")
 
     key = (race_date, venue, race_no)
+    # Historical race odds are immutable; share the same capture across both UI panels for 24 hours.
+    cache_max_age = 86400 if race_date < today.strftime("%Y%m%d") else 180
     provider._result_popularity_cache[key] = saved
     try:
         with provider._db_connect() as db:
@@ -6501,7 +6503,7 @@ async def auto_preview_apify_odds(request: Request):
                     "SELECT status, payload_json, executed_at FROM apify_ai_audit_runs WHERE race_date=? AND venue_code=? AND race_no=?",
                     (race_date, f"{venue:02d}", race_no),
                 ).fetchone()
-            if row and row["status"] in ("completed", "incomplete") and _apify_audit_cache_is_fresh(row["executed_at"]):
+            if row and row["status"] in ("completed", "incomplete") and _apify_audit_cache_is_fresh(row["executed_at"], max_age_seconds=cache_max_age):
                 cached = json.loads(row["payload_json"])
                 if isinstance(cached, dict) and isinstance(cached.get("odds"), dict):
                     return {**cached, "cached": True, "executed_at": row["executed_at"], "fetched_at": row["executed_at"]}
@@ -6518,7 +6520,7 @@ async def auto_preview_apify_odds(request: Request):
                         "SELECT status, payload_json, executed_at FROM apify_ai_audit_runs WHERE race_date=? AND venue_code=? AND race_no=?",
                         (race_date, f"{venue:02d}", race_no),
                     ).fetchone()
-                if row and row["status"] in ("completed", "incomplete") and _apify_audit_cache_is_fresh(row["executed_at"]):
+                if row and row["status"] in ("completed", "incomplete") and _apify_audit_cache_is_fresh(row["executed_at"], max_age_seconds=cache_max_age):
                     cached = json.loads(row["payload_json"])
                     if isinstance(cached, dict) and isinstance(cached.get("odds"), dict):
                         return {**cached, "cached": True, "executed_at": row["executed_at"]}
