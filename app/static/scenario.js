@@ -186,5 +186,51 @@ style.textContent += ".scenario-panel .scenario-guide-number{display:inline-flex
 
 /* iPhone Safari: selected simulator values must remain readable over dark theme */
 style.textContent += "#scenarioWhatIfPanel select,#scenarioWhatIfPanel select:focus,#scenarioWhatIfPanel select:active{background-color:#ffffff!important;background-image:none!important;color:#102b46!important;-webkit-text-fill-color:#102b46!important;border:2px solid #7898bb!important;opacity:1!important;text-shadow:none!important;box-shadow:inset 0 0 0 1px rgba(16,43,70,.04)!important}#scenarioWhatIfPanel select option{background-color:#ffffff!important;color:#102b46!important;-webkit-text-fill-color:#102b46!important}#scenarioWhatIfPanel label{color:#172b46!important;-webkit-text-fill-color:#172b46!important;opacity:1!important}";
+
+/* KRESTIVA 08 layout refresh v1: compact iPhone-first cards; preserve data/render logic */
+style.textContent += `
+.scenario-panel{padding:12px!important;display:flex!important;flex-direction:column!important;gap:0!important}
+.scenario-panel>.dashboard-hero{margin:0 0 9px!important;padding:12px 13px!important;border-radius:13px!important}
+.scenario-panel>.dashboard-hero h2{font-size:19px!important;line-height:1.3!important;margin:0 0 4px!important}
+.scenario-panel>.dashboard-hero p{font-size:12px!important;line-height:1.5!important;margin:0!important}
+.scenario-panel .scenario-race-banner{margin:0 0 8px!important;padding:10px 12px!important;gap:2px!important}
+.scenario-panel .scenario-race-banner strong{font-size:18px!important;line-height:1.3!important}
+.scenario-panel .scenario-race-banner span{font-size:11px!important;line-height:1.4!important}
+.scenario-panel>.dashboard-actions{display:grid!important;grid-template-columns:1fr 1fr!important;gap:7px!important;margin:0 0 5px!important}
+.scenario-panel>.dashboard-actions button{min-height:40px!important;padding:8px 6px!important;font-size:12px!important;line-height:1.3!important}
+.scenario-panel #scenarioStatus{margin:4px 1px 8px!important;padding:7px 9px!important;border-radius:8px!important;background:#0b2942!important;font-size:11px!important;line-height:1.5!important}
+.scenario-panel .scenario-section{margin:7px 0!important;padding:11px!important;border-radius:12px!important}
+.scenario-panel .scenario-section h3{font-size:15px!important;line-height:1.35!important;margin:0 0 7px!important}
+.scenario-panel .scenario-section>p{font-size:11px!important;line-height:1.5!important;margin:0 0 7px!important}
+.scenario-panel .scenario-events{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:6px!important}
+.scenario-panel .scenario-event{min-width:0!important;padding:8px!important;gap:5px!important;border-radius:9px!important;flex-wrap:wrap!important}
+.scenario-panel .scenario-event strong,.scenario-panel .scenario-event span{font-size:12px!important;line-height:1.4!important;overflow-wrap:anywhere!important}
+.scenario-panel .scenario-event b{font-size:16px!important}
+.scenario-panel .scenario-event small{font-size:10px!important}
+.scenario-panel .scenario-boats{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:6px!important}
+.scenario-panel .scenario-boat{min-width:0!important;padding:8px!important;gap:7px!important;border-radius:9px!important;align-items:flex-start!important}
+.scenario-panel .scenario-lane{flex:0 0 30px!important;width:30px!important;height:30px!important;font-size:16px!important;border-radius:7px!important}
+.scenario-panel .scenario-boat-main{gap:3px!important}
+.scenario-panel .scenario-boat-main strong{font-size:12px!important;line-height:1.35!important;overflow-wrap:anywhere!important}
+.scenario-panel .scenario-boat-main small{font-size:10px!important;line-height:1.45!important;overflow-wrap:anywhere!important}
+.scenario-panel .scenario-summary{padding:10px!important;font-size:12px!important;line-height:1.65!important}
+.scenario-panel .scenario-whatif{margin:7px 0!important;padding:11px!important}
+.scenario-panel .scenario-whatif-heading{gap:6px!important}
+.scenario-panel .scenario-whatif-heading h3{font-size:14px!important}
+.scenario-panel .scenario-whatif-view-toggle{min-height:32px!important;padding:5px 8px!important;font-size:11px!important}
+.scenario-panel .scenario-whatif .grid{gap:7px!important}
+.scenario-panel .scenario-whatif select{min-height:39px!important;padding:8px!important;font-size:13px!important}
+.scenario-panel .scenario-whatif #scenarioWhatIfRun{min-height:42px!important;margin-top:8px!important;font-size:13px!important}
+.scenario-panel #scenarioWhatIfStatus{padding:9px!important;font-size:11px!important}
+.scenario-panel .scenario-footnote{margin:5px 2px 0!important;font-size:10px!important;line-height:1.5!important}
+@media(max-width:360px){
+ .scenario-panel{padding:9px!important}
+ .scenario-panel .scenario-boats{grid-template-columns:1fr!important}
+ .scenario-panel .scenario-boat-main strong{font-size:13px!important}
+ .scenario-panel .scenario-boat-main small{font-size:11px!important}
+ .scenario-panel .scenario-event{padding:7px!important}
+}
+`;
+
 document.head.append(style);
 })();
