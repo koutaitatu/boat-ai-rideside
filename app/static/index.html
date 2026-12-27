@@ -4603,6 +4603,35 @@ html[data-kr-theme="purple"] body .wrap .krx-bottom button.active{
   #homeDashboard>.dashboard-upcoming{margin-top:12px}
 }
 </style>
+
+<style id="krestiva-home-customizer-compact-v2">
+@media(max-width:600px){
+ #homeDashboard>.home-customizer{
+  margin:12px 0 8px!important;
+  padding:9px 11px!important;
+  border:1px solid #426887!important;
+  border-radius:13px!important;
+  background:linear-gradient(145deg,#102944,#0c2037)!important;
+  box-shadow:none!important;
+ }
+ #homeDashboard>.home-customizer .home-customizer-head{
+  display:flex!important;align-items:center!important;justify-content:space-between!important;
+  gap:8px!important;margin:0!important;padding:0!important;
+ }
+ #homeDashboard>.home-customizer .home-customizer-head>div{min-width:0!important}
+ #homeDashboard>.home-customizer .home-customizer-head h3{
+  margin:0!important;font-size:13px!important;line-height:1.35!important;
+  color:#eaf4ff!important;white-space:nowrap!important;
+ }
+ #homeDashboard>.home-customizer .home-customizer-head p{display:none!important}
+ #homeDashboard>.home-customizer .home-customizer-toggle{
+  flex:0 0 auto!important;min-height:34px!important;padding:6px 11px!important;
+  border-radius:9px!important;font-size:12px!important;line-height:1.2!important;
+ }
+ #homeDashboard>.home-customizer .home-customizer-panel{padding-top:9px!important}
+ #homeDashboard>.home-customizer .home-customizer-row{padding:6px 0!important}
+}
+</style>
 </head>
 <body>
 <div id="krestivaSearchLauncher" style="position:fixed!important;left:0!important;top:78vh!important;z-index:2147483647!important;display:flex!important;align-items:flex-start!important;gap:0!important;transform:translateY(-50%)!important">
@@ -13942,7 +13971,7 @@ html[data-kr-theme="green"] body .wrap [data-confirm-pass]{
   const home=document.getElementById("homeDashboard");if(!home||home.dataset.homeCustomizerReady)return;home.dataset.homeCustomizerReady="1";
   const hero=home.querySelector(".dashboard-hero");if(!hero)return;
   const editor=document.createElement("section");editor.className="home-customizer";editor.innerHTML='<div class="home-customizer-head"><div><h3>🏠 ホーム画面をカスタマイズ</h3><p>表示するカードと順番を、自分好みに変更できます。</p></div><button type="button" class="home-customizer-toggle" aria-expanded="false">編集する</button></div><div class="home-customizer-panel" hidden><div class="home-customizer-list"></div><div class="home-customizer-actions"><button type="button" class="home-customizer-reset">初期状態に戻す</button><button type="button" class="home-customizer-close">閉じる</button></div><p class="home-customizer-status" role="status" aria-live="polite">変更はこの端末に自動保存されます。</p></div>';
-  hero.insertAdjacentElement("afterend",editor);
+  /* Insert the editor after the dashboard widgets so it cannot push the urgent-race card below the fold. */
   const stack=document.createElement("div");stack.className="home-widget-stack";stack.id="homeWidgetStack";
   const quickTitle=Array.from(home.querySelectorAll("h3")).find(x=>x.textContent.trim()==="クイックアクセス");
   const quickActions=quickTitle&&quickTitle.nextElementSibling&&quickTitle.nextElementSibling.classList.contains("dashboard-actions")?quickTitle.nextElementSibling:null;
@@ -13951,7 +13980,8 @@ html[data-kr-theme="green"] body .wrap [data-confirm-pass]{
   const widgets={};
   defs.forEach(d=>{const node=refs[d.id];if(!node)return;const wrap=document.createElement("div");wrap.className="home-widget-item";wrap.dataset.homeWidget=d.id;stack.append(wrap);wrap.append(node);widgets[d.id]=wrap});
   const raceDetail=home.querySelector("#dashboardRaceDetail");if(raceDetail)stack.append(raceDetail);
-  editor.insertAdjacentElement("afterend",stack);
+  hero.insertAdjacentElement("afterend",stack);
+  stack.insertAdjacentElement("afterend",editor);
   const state=read();
   function normalize(){state.order=state.order.filter((id,index,arr)=>widgets[id]&&arr.indexOf(id)===index).concat(defs.map(d=>d.id).filter(id=>widgets[id]&&!state.order.includes(id)));state.visible=state.visible.filter((id,index,arr)=>widgets[id]&&arr.indexOf(id)===index)}
   function render(){normalize();state.order.forEach(id=>{const w=widgets[id];if(w)stack.append(w)});Object.keys(widgets).forEach(id=>widgets[id].hidden=!state.visible.includes(id));write(state);drawControls()}
