@@ -393,3 +393,22 @@ def test_scenario_analysis_date_filter_accepts_yyyymmdd(monkeypatch):
     assert conditions.status_code == 200
     assert pending.status_code == 200
     assert calls == {"conditions": "20261216", "pending": "20261216"}
+
+async def test_live_unpublished_race_returns_retryable_503(monkeypatch):
+    async def unavailable(*args, **kwargs):
+        raise main_module.ProviderNotConfigured("指定レースの出走表がまだ公開されていません。")
+
+    monkeypatch.setattr(main_module.provider, "get_race_bundle", unavailable)
+    response = client.get("/api/live/14/1")
+    assert response.status_code == 503
+    assert response.headers["retry-after"] == "60"
+    assert "まだ公開されていません" in response.json()["detail"]
+
+
+async def test_live_invalid_venue_returns_422(monkeypatch):
+    async def invalid(*args, **kwargs):
+        raise main_module.ProviderNotConfigured("場コードは1〜24で指定してください。")
+
+    monkeypatch.setattr(main_module.provider, "get_race_bundle", invalid)
+    response = client.get("/api/live/25/1")
+    assert response.status_code == 422

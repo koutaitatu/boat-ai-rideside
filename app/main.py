@@ -12967,7 +12967,23 @@ async def live(
         race = await provider.get_race(venue, race_no)
         return {"race": race.model_dump(), "trifecta_odds": {}}
     except ProviderNotConfigured as exc:
-        raise HTTPException(status_code=501, detail=str(exc))
+        detail = str(exc)
+        invalid_request_markers = (
+            "競艇場は", "場コードは", "レース番号は", "日付は", "指定された日付",
+        )
+        if any(marker in detail for marker in invalid_request_markers):
+            raise HTTPException(status_code=422, detail=detail) from exc
+        # A missing/unpublished upstream race is temporary, not an unsupported
+        # server feature. 503 lets clients retry instead of surfacing a false 501.
+        logger.warning(
+            "LIVE_RACE_DATA_UNAVAILABLE venue=%s race_no=%s date=%s detail=%s",
+            venue, race_no, normalized_date, detail[:240],
+        )
+        raise HTTPException(
+            status_code=503,
+            detail=detail,
+            headers={"Retry-After": "60"},
+        ) from exc
 
 
 @app.get("/api/history/fund-allocation-backtest/diagnostics")
