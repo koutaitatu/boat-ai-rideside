@@ -2009,10 +2009,15 @@ async function importFinishedResults(isAutomatic=false){
     if(summaryDate)summaryDate.value=date.slice(0,4)+'-'+date.slice(4,6)+'-'+date.slice(6,8);
     renderFundDaily();
     renderLocalBetSummary();
-    await loadPredictionAudit();
-    await loadFundPerformance();
-    await refreshVirtual5000Summary();
-    if(status)status.textContent='100%｜保存完了：'+venues+'場／'+saved+'レース。予想検証 '+evaluated+'件。資金配分の自動精算 '+settled.updated+'レース（払戻 '+settled.payout.toLocaleString()+'円）。未公開・欠損 '+Number(data.skipped_or_unavailable||0)+'件は対象外。';
+    // These summaries use independent endpoints. Refresh them together so
+    // the bulk-results workflow does not add three sequential network waits.
+    const refreshResults=await Promise.allSettled([
+      loadPredictionAudit(),
+      loadFundPerformance(),
+      refreshVirtual5000Summary()
+    ]);
+    const refreshFailures=refreshResults.filter(result=>result.status==='rejected').length;
+    if(status)status.textContent='100%｜保存完了：'+venues+'場／'+saved+'レース。予想検証 '+evaluated+'件。資金配分の自動精算 '+settled.updated+'レース（払戻 '+settled.payout.toLocaleString()+'円）。未公開・欠損 '+Number(data.skipped_or_unavailable||0)+'件は対象外。'+(refreshFailures?' 画面更新 '+refreshFailures+'件は再読込が必要です。':'');
   }catch(error){
     if(status)status.textContent='取得できませんでした：'+(error?.message||String(error));
   }finally{if(button)button.disabled=false;finishedResultsImportInProgress=false}
