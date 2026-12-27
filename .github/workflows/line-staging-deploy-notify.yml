@@ -109,6 +109,18 @@ jobs:
           usage_code=$(curl --silent --show-error --output /tmp/line-usage.json --write-out '%{http_code}' \
             -H "Authorization: Bearer $LINE_CHANNEL_ACCESS_TOKEN" \
             "https://api.line.me/v2/bot/message/quota/consumption" || true)
+          # Identify the LINE bot bound to this access token so it can be
+          # compared with the Official Account shown in the manager UI.
+          bot_code=$(curl --silent --show-error --output /tmp/line-bot-info.json --write-out '%{http_code}' \
+            -H "Authorization: Bearer $LINE_CHANNEL_ACCESS_TOKEN" \
+            "https://api.line.me/v2/bot/info" || true)
+          if [ "$bot_code" = "200" ]; then
+            echo "LINE token bot identity (compare with intended Official Account):"
+            jq '{userId, basicId, displayName}' /tmp/line-bot-info.json
+          else
+            echo "LINE bot identity endpoint HTTP status: $bot_code"
+          fi
+
           if [ "$quota_code" = "200" ] && [ "$usage_code" = "200" ]; then
             quota=$(jq -r '.value // empty' /tmp/line-quota.json)
             usage=$(jq -r '.totalUsage // empty' /tmp/line-usage.json)
