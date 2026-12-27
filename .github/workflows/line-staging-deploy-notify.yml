@@ -8,9 +8,11 @@ on:
 permissions:
   contents: read
 
+# Keep deploy workflows serialized. Canceling a running workflow does not cancel
+# its Render deployment, so a replacement workflow could start a second deploy.
 concurrency:
   group: line-staging-deploy-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   notify:
