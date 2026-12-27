@@ -26,6 +26,7 @@ from time import perf_counter
 from zoneinfo import ZoneInfo
 
 from .models import AnalyzeRequest, Race, Boat
+from .prediction_gates import preview_evidence_status
 from .rideside import candidate_tickets, independent_rideside_tickets, krestiva_character_tickets, rideside_tickets, right_axis
 from .odds import combined_odds, priced_tickets
 from .scoring import rank_boats, rank_rideside_boats, rank_new_ai_boats, rank_krestiva_character_boats, estimate_race_scenarios
@@ -783,6 +784,32 @@ async def _auto_prediction_worker():
                                         await asyncio.to_thread(_record_model_prediction_save_status, date_key, venue_no, race_no, model_key, "waiting_preview", "展示・直前情報の公開待ち")
                                 auto_prediction_status["waiting_preview"] += 1
                                 venue_progress["waiting_preview"] += 1
+                                continue
+                            # Do not save a final automatic snapshot from a partially published preview.
+                            preview_status = preview_evidence_status(race.boats)
+                            if not preview_status["complete"]:
+                                reason = (
+                                    f"展示・ST待ち（展示{preview_status['exhibition_count']}/6・"
+                                    f"ST{preview_status['st_count']}/6）"
+                                )
+                                details = {
+                                    "exhibition_boats": preview_status["exhibition_count"],
+                                    "st_boats": preview_status["st_count"],
+                                    "required_boats": 6,
+                                    "missing_exhibition_boats": preview_status["missing_exhibition_boats"],
+                                    "missing_st_boats": preview_status["missing_st_boats"],
+                                }
+                                for model_key in ("legacy_ai", "rideside", "new_ai_v2", "krestiva_character"):
+                                    if model_key not in existing_model_keys:
+                                        await asyncio.to_thread(
+                                            _record_model_prediction_save_status,
+                                            date_key, venue_no, race_no, model_key,
+                                            "waiting_preview", reason, details
+                                        )
+                                auto_prediction_status["waiting_preview"] += 1
+                                venue_progress["waiting_preview"] += 1
+                                logger.info("AUTO_PREDICTION_WAITING_COMPLETE_PREVIEW date=%s venue=%s race=%s details=%s",
+                                            date_key, venue_no, race_no, json.dumps(details, ensure_ascii=False))
                                 continue
                             # The live bundle warms official profiles in the background for speed.
                             # The all-race worker waits for those official course metrics before
