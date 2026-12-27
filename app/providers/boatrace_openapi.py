@@ -4601,7 +4601,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 "allocation_rule": "28点に各100円を確保し、残額を逆オッズ比で100円単位配分。締切5分前を優先し、なければ10分前。",
                 "preferred_phase": "締切5分前", "fallback_phase": "締切10分前",
                 "evaluated_races": 0, "used_t5": 0, "used_t10": 0, "excluded_missing_odds": 0,
-                "diagnostics": {"history_rows": 0, "history_races": 0, "explicit_t5": 0, "explicit_t10": 0, "inferred_t5": 0, "inferred_t10": 0, "unclassified": 0, "outside_window": 0, "schedule_lookup_failed": 0, "schedule_deadline_missing": 0, "schedule_race_missing": 0, "legacy_missing_metadata": 0, "invalid_odds_payload": 0, "valid_snapshots": 0, "races_without_snapshot": 0, "insufficient_ticket_odds": 0, "missing_ticket_sets": 0},
+                "diagnostics": {"history_rows": 0, "history_races": 0, "explicit_t5": 0, "explicit_t10": 0, "inferred_t5": 0, "inferred_t10": 0, "unclassified": 0, "outside_window": 0, "schedule_lookup_pending": 0, "schedule_lookup_failed": 0, "schedule_deadline_missing": 0, "schedule_race_missing": 0, "legacy_missing_metadata": 0, "invalid_odds_payload": 0, "valid_snapshots": 0, "races_without_snapshot": 0, "insufficient_ticket_odds": 0, "missing_ticket_sets": 0},
                 "current": {"hits": 0, "hit_rate": None, "stake": 0, "payout": 0, "net": 0, "roi": None, "torigami": 0, "torigami_rate": None},
                 "course_model": {"hits": 0, "hit_rate": None, "stake": 0, "payout": 0, "net": 0, "roi": None, "torigami": 0, "torigami_rate": None},
                 "focused_model": {"hits": 0, "hit_rate": None, "stake": 0, "payout": 0, "net": 0, "roi": None, "torigami": 0, "torigami_rate": None},
@@ -4682,7 +4682,9 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                         if payload.get("seconds_before_deadline") is not None or payload.get("scheduled_deadline"):
                             diag["outside_window"] += 1
                         reason = str(payload.get("capture_classification_reason") or "")
-                        if reason == "schedule_lookup_failed":
+                        if reason == "schedule_lookup_pending":
+                            diag["schedule_lookup_pending"] += 1
+                        elif reason == "schedule_lookup_failed":
                             diag["schedule_lookup_failed"] += 1
                         elif reason == "deadline_missing_from_schedule":
                             diag["schedule_deadline_missing"] += 1
