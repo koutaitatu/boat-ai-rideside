@@ -332,8 +332,9 @@ function renderKrestivaRaceHub(){
   if(krestivaRaceFilter==='favorites'&&!krestivaVenueFavorites.has(String(code)))return;
   const button=document.createElement('button');button.type='button';button.className='kr-race-venue';
   if(Number(code)===selected)button.classList.add('selected');if(info&&!ended)button.classList.add('is-open');
-  const status=!hasFeed?'情報待ち':!info?'未開催':ended?'終了':String(info.status||'開催中');
-  const detail=info?[info.current_race?String(info.current_race)+'R':'',info.current_deadline?'締切 '+String(info.current_deadline):''].filter(Boolean).join('・'):'1R〜12R';
+  const rawStatus=String(info?.status||'').trim();
+  const status=!info?'開催情報未取得':ended?'本日終了':rawStatus==='未開催'?'本日未開催':rawStatus==='開催中'?'開催中':rawStatus||'開催情報未取得';
+  const detail=ended?'本日のレース終了':info?[info.current_race?String(info.current_race)+'R':'',info.current_deadline?'締切 '+String(info.current_deadline):''].filter(Boolean).join('・'):'開催データ未取得';
   const title=document.createElement('span');title.className='kr-v-name';
   title.textContent=name+(krestivaVenueFavorites.has(String(code))?' ★':'');
   const nightKnown=nightValue===true||nightValue===false||nightValue===1||nightValue===0||['true','false','1','0','night','day','ナイター','デイ'].includes(String(nightValue??'').toLowerCase());
@@ -343,14 +344,16 @@ function renderKrestivaRaceHub(){
   button.classList.toggle('nighttime',isNight);
   button.classList.toggle('daytime',nightKnown&&!isNight);
   const raceMeta=document.createElement('span');raceMeta.className='kr-iphone-race-meta';
-  raceMeta.innerHTML='次のレース <b>'+(info?.current_race?String(info.current_race)+'R':'—')+'</b>';
+  raceMeta.innerHTML=ended?'本日の開催終了':rawStatus==='未開催'?'本日未開催':!info?'開催情報未取得':'次のレース <b>'+(info.current_race?String(info.current_race)+'R':'未確認')+'</b>';
   const state=document.createElement('span');state.className='kr-v-status';state.textContent=status;
-  const meta=document.createElement('span');meta.className='kr-v-detail';meta.textContent=info?.current_deadline?String(info.current_deadline):'—:—';
-   const countdown=document.createElement('span');countdown.className='kr-iphone-countdown';
-   countdown.dataset.deadline=String(info?.current_deadline||'');
-   countdown.dataset.racedate=selectedRaceDate();
-   countdown.textContent='残り時間 —';
-   button.append(title,mode,raceMeta,meta,countdown);button.addEventListener('click',()=>selectKrestivaHubVenue(code));grid.appendChild(button);
+  const meta=document.createElement('span');meta.className='kr-v-detail';meta.textContent=ended?'—':info?.current_deadline?String(info.current_deadline):'締切未取得';
+  const countdown=document.createElement('span');countdown.className='kr-iphone-countdown';
+  if(ended||rawStatus==='未開催'||!info||!info.current_deadline){countdown.hidden=true;}
+  else{countdown.dataset.deadline=String(info.current_deadline);countdown.dataset.racedate=selectedRaceDate();countdown.textContent='残り時間を確認中';}
+  button.classList.toggle('is-finished',ended);
+  button.classList.toggle('is-not-scheduled',rawStatus==='未開催');
+  button.classList.toggle('is-unavailable',!info);
+  button.append(title,mode,raceMeta,meta,countdown);button.addEventListener('click',()=>selectKrestivaHubVenue(code));grid.appendChild(button);
  });
  if(!grid.children.length){
   const empty=document.createElement('div');empty.className='kr-race-empty';
@@ -381,7 +384,8 @@ function updateKrestivaCountdowns(){
  document.querySelectorAll('#krRaceVenueGrid .kr-iphone-countdown').forEach(node=>{
   const match=String(node.dataset.deadline||'').match(/^(\d{1,2}):(\d{2})$/);
   const date=String(node.dataset.racedate||'');
-  if(!match||!/^\d{8}$/.test(date)){node.textContent='残り時間 —';node.classList.remove('is-warning','is-urgent');return;}
+  if(node.hidden)return;
+  if(!match||!/^\d{8}$/.test(date)){node.textContent='締切未取得';node.classList.remove('is-warning','is-urgent','is-critical','is-expired');return;}
   const target=new Date(Number(date.slice(0,4)),Number(date.slice(4,6))-1,Number(date.slice(6,8)),Number(match[1]),Number(match[2]),0,0).getTime();
   const diff=target-now;
   if(diff<=0){node.textContent='締切時刻';node.classList.add('is-expired');node.classList.remove('is-warning','is-urgent');return;}
