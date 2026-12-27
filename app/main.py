@@ -4689,6 +4689,71 @@ async def result_popularity(race_date: str, venue: str, race_no: int):
         raise HTTPException(status_code=502, detail=str(exc)) from exc
 
 
+@app.post("/api/funds/virtual-results/receive/{race_date}/{venue}/{race_no}")
+async def receive_virtual_allocation_result(race_date: str, venue: str, race_no: int):
+    """Fetch and persist a verified official result for virtual memo settlement only.
+
+    This endpoint intentionally never reads or updates fund_records (real purchases).
+    """
+    try:
+        datetime.strptime(race_date, "%Y%m%d")
+        venue_no, number = int(venue), int(race_no)
+    except (TypeError, ValueError):
+        raise HTTPException(status_code=422, detail="日付・競艇場・レース番号が正しくありません。")
+    if venue_no not in range(1, 25) or number not in range(1, 13):
+        raise HTTPException(status_code=422, detail="競艇場またはレース番号が範囲外です。")
+    if not getattr(provider, "_db_available", False):
+        raise HTTPException(status_code=503, detail="結果保存用DBが利用できません。")
+
+    try:
+        payload = await provider.get_result_popularity(race_date, str(venue_no), number)
+    except ProviderNotConfigured as exc:
+        return {"confirmed": False, "status": "pending", "message": str(exc)}
+
+    entries = ((payload.get("payouts") or {}).get("trifecta") or []) if isinstance(payload, dict) else []
+    trifecta = next((item for item in entries if isinstance(item, dict)), None)
+    finish = payload.get("finish_order") if isinstance(payload, dict) else None
+    if not isinstance(finish, list) or len(finish) != 6:
+        return {"confirmed": False, "status": "pending",
+                "message": "公式の6艇分の確定着順が揃っていません。仮想精算は保留しました。"}
+    try:
+        actual_order = [int(x) for x in finish]
+    except (TypeError, ValueError):
+        actual_order = []
+    if sorted(actual_order) != [1, 2, 3, 4, 5, 6]:
+        return {"confirmed": False, "status": "pending",
+                "message": "6艇分の着順に欠損または重複があります。仮想精算は保留しました。"}
+    if not trifecta:
+        return {"confirmed": False, "status": "pending",
+                "message": "公式3連単払戻が取得できません。仮想精算は保留しました。"}
+    winning = "-".join(str(x) for x in actual_order[:3])
+    combo = str(trifecta.get("combination") or "").replace("－", "-").replace("−", "-").replace(" ", "")
+    try:
+        dividend = int(str(trifecta.get("payout") or "").replace(",", "").replace("円", "").strip())
+    except (TypeError, ValueError):
+        dividend = 0
+    if combo != winning or dividend <= 0:
+        return {"confirmed": False, "status": "pending",
+                "message": "着順と3連単払戻の組番・金額が一致しません。仮想精算は保留しました。"}
+
+    result_data = {
+        "racers": {str(lane): {"entry_number": lane, "place_number": rank}
+                   for rank, lane in enumerate(actual_order, start=1)},
+        "finish_order": actual_order,
+        "payouts": {"trifecta": [trifecta]},
+        "source": "BOATERS verified result page",
+        "source_url": payload.get("source_url"),
+        "received_at": datetime.now(_AUTO_TZ).isoformat(timespec="seconds"),
+        "allocation_type": "virtual_memo_only",
+    }
+    if not provider._save_race_result(race_date, str(venue_no), number, result_data):
+        raise HTTPException(status_code=503, detail="公式結果を保存できませんでした。仮想精算は未確定です。")
+    return {"confirmed": True, "status": "saved_for_virtual_settlement",
+            "date": race_date, "venue": venue_no, "race": number,
+            "finish_order": actual_order, "winning_combination": winning,
+            "payout_per_100": dividend, "source": result_data["source"]}
+
+
 @app.post("/api/result/receive/{race_date}/{venue}/{race_no}")
 async def receive_boaters_result(race_date: str, venue: str, race_no: int):
     """Force-refresh BOATERS, save the confirmed result, compare 28 tickets and settle records."""

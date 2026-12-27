@@ -6634,7 +6634,22 @@ async function refreshVirtual5000Summary(){
   const memos=(memoData.memos||[]).filter(m=>String(m.date||'').replaceAll('-','')===selectedDate&&
    (m.tickets||[]).some(t=>String(t.source||'')==='auto-unified-18-fixed-5000'));
   const keyOf=m=>String(m.date||'').replaceAll('-','')+'-'+Number(m.venue)+'-'+Number(m.race);
-  const settledByKey=new Map((settlementData.records||[]).map(r=>[keyOf(r),r]));
+  let settledByKey=new Map((settlementData.records||[]).map(r=>[keyOf(r),r]));
+  const needsResult=memos.filter(m=>settledByKey.get(keyOf(m))?.settled!==true);
+  if(needsResult.length){
+   await Promise.all(needsResult.map(async m=>{
+    try{
+     await fetch('/api/funds/virtual-results/receive/'+selectedDate+'/'+Number(m.venue)+'/'+Number(m.race),{
+      method:'POST',headers:{'Accept':'application/json'},cache:'no-store'
+     });
+    }catch(error){console.warn('VIRTUAL_RESULT_REFRESH_FAILED',m.venue,m.race,error);}
+   }));
+   const refreshed=await fetch('/api/funds/allocation-settlements?limit=2000',{cache:'no-store'});
+   if(refreshed.ok){
+    const latest=await refreshed.json().catch(()=>({}));
+    if(Array.isArray(latest.records))settledByKey=new Map(latest.records.map(r=>[keyOf(r),r]));
+   }
+  }
   const rows=memos.map(m=>{
    const settlement=settledByKey.get(keyOf(m));
    return {...m,_settlement:settlement||null};
