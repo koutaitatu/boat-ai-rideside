@@ -1620,7 +1620,7 @@ function switchMainTab(name){
   if(name==="venueMode")syncVenueModePanel();
   if(name==="scenario")loadScenarioPrediction(false);
   if(name==="odds"){
-    syncApifyAuditRaceFields();
+    // Apify target fields are intentionally independent; never copy Safari-restored main-race values here.
     // Do not block the BOATERS return path with secondary status panels.
     // Load those diagnostics after the odds snapshot has had a head start.
     setTimeout(()=>{
@@ -3836,24 +3836,6 @@ async function loadScheduledApifyAuditStatus(){
  }
 }
 
-function syncApifyAuditRaceFields(){
- const dateNode=document.getElementById('apifyAuditDate');
- const venueNode=document.getElementById('apifyAuditVenue');
- const raceNode=document.getElementById('apifyAuditRace');
- // One-time preparation for the requested Karatsu 1R check on 2026-12-14.
- if(localDateString()==='2026-12-14'){
-  if(dateNode)dateNode.value='2026-12-14';
-  if(venueNode)venueNode.value='23';
-  if(raceNode)raceNode.value='1';
-  return;
- }
- const date=(document.getElementById('raceDate')?.value||localDateString()).replaceAll('/','-');
- const venue=document.getElementById('venue')?.value||'';
- const race=document.getElementById('race')?.value||'';
- if(dateNode&&/^\d{4}-\d{2}-\d{2}$/.test(date))dateNode.value=date;
- if(venueNode&&Number(venue)>=1&&Number(venue)<=24)venueNode.value=String(Number(venue));
- if(raceNode&&Number(race)>=1&&Number(race)<=12)raceNode.value=String(Number(race));
-}
 async function fetchApifyAutoPreview(date,venue,race){
  const key=String(date)+'-'+String(venue)+'-'+String(race);
  window.__apifyAutoPreviewPromises=window.__apifyAutoPreviewPromises||{};
@@ -3873,7 +3855,7 @@ async function runApifyAiAudit(){
  const venue=Number(document.getElementById('apifyAuditVenue')?.value||0);
  const race=Number(document.getElementById('apifyAuditRace')?.value||0);
  const venueName=document.getElementById('apifyAuditVenue')?.selectedOptions?.[0]?.textContent||('場'+String(venue).padStart(2,'0'));
- if(!/^\d{8}$/.test(date)||venue<1||venue>24||race<1||race>12){if(status)status.textContent='日付・競艇場・レース番号を確認してください。';return false;}
+ if(!/^\d{8}$/.test(date)||!Number.isInteger(venue)||venue<1||venue>24||!Number.isInteger(race)||race<1||race>12){if(status)status.textContent='日付・開催場・Rを選択してください（Rは1〜12の整数）。Apifyはまだ起動していません。';return false;}
  if(button){button.disabled=true;button.textContent='Apify取得中…';}
  const progress=document.getElementById('apifyAuditProgress');
  const oddsProgressText=document.getElementById('apifyAuditOddsProgressText');
