@@ -738,6 +738,8 @@ async def _auto_prediction_worker():
                             )
                             raw_race = bundle.get("race") if isinstance(bundle, dict) else None
                             if not isinstance(raw_race, dict):
+                                for model_key in ("legacy_ai", "rideside", "new_ai_v2", "krestiva_character"):
+                                    await asyncio.to_thread(_record_model_prediction_save_status, date_key, venue_no, race_no, model_key, "waiting_preview", "出走表・展示データ未取得")
                                 auto_prediction_status["waiting_preview"] += 1
                                 venue_progress["waiting_preview"] += 1
                                 continue
@@ -745,6 +747,8 @@ async def _auto_prediction_worker():
                             race = Race.model_validate(raw_race)
                             preview = bundle.get("preview") or {}
                             if not preview.get("available"):
+                                for model_key in ("legacy_ai", "rideside", "new_ai_v2", "krestiva_character"):
+                                    await asyncio.to_thread(_record_model_prediction_save_status, date_key, venue_no, race_no, model_key, "waiting_preview", "展示・直前情報の公開待ち")
                                 auto_prediction_status["waiting_preview"] += 1
                                 venue_progress["waiting_preview"] += 1
                                 continue
@@ -777,6 +781,12 @@ async def _auto_prediction_worker():
                                         preserve_existing=True
                                     )
                                 )
+                                for model_key, model_saved in (("legacy_ai", legacy_saved), ("rideside", rideside_saved)):
+                                    await asyncio.to_thread(
+                                        _record_model_prediction_save_status, date_key, venue_no, race_no,
+                                        model_key, "saved" if model_saved else "save_failed",
+                                        "独立予想を保存済み" if model_saved else "DB保存処理がFalseを返しました"
+                                    )
                                 course_evidence_complete = _course_history_evidence_complete(race)
                                 snapshot, _ = await asyncio.to_thread(_boaters_escape_snapshot_for_race, race)
                                 # Isolate each independent model: one scorer failure must not
@@ -1365,7 +1375,7 @@ def _record_model_prediction_save_status(race_date, venue_code, race_no, model_k
     if not getattr(provider, "_db_available", False):
         return False
     allowed_models = {"new_ai_v2", "legacy_ai", "rideside", "krestiva_character"}
-    allowed_statuses = {"saved", "waiting_st", "waiting_course_history", "generation_failed", "save_failed"}
+    allowed_statuses = {"saved", "waiting_preview", "waiting_st", "waiting_course_history", "generation_failed", "save_failed"}
     if model_key not in allowed_models or status not in allowed_statuses:
         return False
     try:
