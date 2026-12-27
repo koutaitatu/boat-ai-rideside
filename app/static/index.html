@@ -13997,7 +13997,7 @@ html:has(.kr-display [data-kr-mode="beginner"].active) #krFourModelSubtabContent
  }
  function syncFromMain(force){
   const x=selectedRace();
-  if(/^\\d{8}$/.test(x.day)&& (force||!dateEl.value))dateEl.value=x.day.slice(0,4)+'-'+x.day.slice(4,6)+'-'+x.day.slice(6,8);
+  if(/^\d{8}$/.test(x.day)&& (force||!dateEl.value))dateEl.value=x.day.slice(0,4)+'-'+x.day.slice(4,6)+'-'+x.day.slice(6,8);
   if(x.venue>=1&&x.venue<=24&&(force||!venueEl.value))venueEl.value=String(x.venue);
   if(x.race>=1&&x.race<=12&&(force||!raceEl.value))raceEl.value=String(x.race);
   return x;
@@ -14009,7 +14009,7 @@ html:has(.kr-display [data-kr-mode="beginner"].active) #krFourModelSubtabContent
   const date=String(dateEl.value||'').replace(/-/g,'');
   const venue=Number(venueEl.value),race=Number(raceEl.value);
   const missing=[];
-  if(!/^\\d{8}$/.test(date))missing.push('日付');
+  if(!/^\d{8}$/.test(date))missing.push('日付');
   if(!Number.isInteger(venue)||venue<1||venue>24)missing.push('開催場');
   if(!Number.isInteger(race)||race<1||race>12)missing.push('R');
   if(missing.length){
