@@ -6390,6 +6390,24 @@ body.analysis-shot-focus section[data-panel=analysis] #aiDuelPerformance,body.an
    #krestivaResearchLabPanel .klab-pass-record-body .klab-pass-note{padding:6px 7px!important}
  }
 
+
+ /* ST 6艇の保存値は2列で表示し、縦スクロールを短縮 */
+ #krestivaResearchLabPanel .klab-st-audit [style*="display:flex"]{
+   display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;
+   gap:5px!important;align-items:stretch!important
+ }
+ #krestivaResearchLabPanel .klab-st-audit .klab-pill{
+   display:flex!important;align-items:center!important;justify-content:flex-start!important;
+   width:100%!important;min-width:0!important;box-sizing:border-box!important;
+   padding:6px 8px!important;font-size:10px!important;line-height:1.3!important;
+   white-space:normal!important;overflow-wrap:anywhere!important
+ }
+ @media(max-width:360px){
+   #krestivaResearchLabPanel .klab-st-audit [style*="display:flex"]{
+     grid-template-columns:1fr!important
+   }
+ }
+
  </style>
  <div class="klab-hero">
   <div class="klab-kicker">KRESTIVA AI LAB / STAGING</div>
@@ -6636,7 +6654,7 @@ body.analysis-shot-focus section[data-panel=analysis] #aiDuelPerformance,body.an
     if(stCats.ordinary_only)stCategoryLabels.push('通常STのみ（数値評価対象）');
     const stCategoryHtml=stCategoryLabels.length?'<div class="klab-muted"><strong>ST分類：</strong>'+stCategoryLabels.map(textSafe).join('・')+'</div>':'<div class="klab-muted"><strong>ST分類：</strong>判定材料不足</div>';
     const stDetailsHtml=stDetails.map(x=>'<span class="klab-pill">'+Number(x.boat)+'号艇：'+textSafe(x.value==null?x.status:x.value+'（'+x.status+'）')+'</span>').join(' ');
-    const stAuditHtml=stDetails.length?'<div class="klab-pass-note"><strong>STの艇別内訳（保存時の値）</strong><div class="klab-muted">記録 '+Number(stSummary.recorded||0)+'/6｜通常ST '+Number(stSummary.ordinary||0)+'/6｜F '+Number(stSummary.f_count||0)+'艇｜未記録 '+(Array.isArray(stSummary.missing_boats)?stSummary.missing_boats.length:0)+'艇｜数値異常 '+(Array.isArray(stSummary.invalid_boats)?stSummary.invalid_boats.length:0)+'艇</div><div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px">'+stDetailsHtml+'</div><div class="klab-muted">Fは負の値として保存されているため、通常STの件数とは分けています。未記録・数値化できない値・数値異常も区別して表示します。</div></div>':'';
+    const stAuditHtml=stDetails.length?'<div class="klab-pass-note klab-st-audit"><strong>STの艇別内訳（保存時の値）</strong><div class="klab-muted">記録 '+Number(stSummary.recorded||0)+'/6｜通常ST '+Number(stSummary.ordinary||0)+'/6｜F '+Number(stSummary.f_count||0)+'艇｜未記録 '+(Array.isArray(stSummary.missing_boats)?stSummary.missing_boats.length:0)+'艇｜数値異常 '+(Array.isArray(stSummary.invalid_boats)?stSummary.invalid_boats.length:0)+'艇</div><div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px">'+stDetailsHtml+'</div><div class="klab-muted">Fは負の値として保存されているため、通常STの件数とは分けています。未記録・数値化できない値・数値異常も区別して表示します。</div></div>':'';
     return '<details class="klab-pass-record"><summary><span class="klab-pass-record-title">'+textSafe(dateLabel)+'｜'+textSafe(venueLabel)+' '+Number(r.race_no)+'R'+
      '<span class="klab-pass-record-sub">'+textSafe(r.verdict||'判断区分不明')+'｜実結果 '+textSafe(actual)+'</span></span>'+
      '<span class="klab-pill">'+(hasReason?'当時理由あり':(analysis.clues?.length?'根拠分析あり':'理由不明'))+'</span></summary>'+
