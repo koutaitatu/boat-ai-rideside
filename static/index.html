@@ -8348,6 +8348,7 @@ function renderDailyAuditDashboard(data,selectedDate){
  const rightColumn=document.createElement('div');rightColumn.className='audit-venue-column';
  list.append(leftColumn,rightColumn);
  const venueGroups=new Map();
+ const venueGroupNodes=[];
  items.sort((a,b)=>Number(a.venue_code)-Number(b.venue_code)||Number(a.race_no)-Number(b.race_no)).forEach(item=>{
   const key=String(item.venue_code);
   if(!venueGroups.has(key))venueGroups.set(key,[]);
@@ -8386,8 +8387,19 @@ function renderDailyAuditDashboard(data,selectedDate){
    }
    row.append(body);raceList.append(row);
   });
-  venueGroup.append(raceList);(venueIndex%2===0?leftColumn:rightColumn).append(venueGroup);
+  venueGroup.append(raceList);leftColumn.append(venueGroup);venueGroupNodes.push(venueGroup);
  });
+ function rebalanceVenueColumns(){
+  const gap=8;let leftHeight=0,rightHeight=0;
+  const heights=venueGroupNodes.map(group=>({group,height:group.getBoundingClientRect().height||group.scrollHeight||56}));
+  leftColumn.replaceChildren();rightColumn.replaceChildren();
+  heights.forEach(({group,height})=>{
+   if(leftHeight<=rightHeight){leftColumn.append(group);leftHeight+=height+gap;}
+   else{rightColumn.append(group);rightHeight+=height+gap;}
+  });
+ }
+ venueGroupNodes.forEach(group=>group.addEventListener('toggle',()=>requestAnimationFrame(()=>requestAnimationFrame(rebalanceVenueColumns))));
+ requestAnimationFrame(rebalanceVenueColumns);
  root.append(list);
  const note=document.createElement('p');note.textContent='集計対象：'+selectedDate+'。的中率は結果照合済みのレースだけを分母にしています。実購入の回収率とは別のAI予想成績です。';note.style.cssText='font-size:12px;color:#64748b;margin:10px 0';root.append(note);
 }
