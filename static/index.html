@@ -226,9 +226,10 @@ body.venue-picker-open{overflow:hidden}
 
 
 /* Venue-level accordion for compact audit navigation */
-.audit-venue-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%;min-width:0;gap:8px;margin:8px 0 12px;box-sizing:border-box}
-.audit-venue-group{width:100%;min-width:0;max-width:100%;box-sizing:border-box}
-.audit-venue-group[open]{grid-column:1/-1}
+.audit-venue-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;grid-auto-rows:max-content;width:100%;min-width:0;gap:8px;margin:8px 0 12px;box-sizing:border-box}
+.audit-venue-list.has-open{grid-template-columns:minmax(0,1fr)}
+.audit-venue-group{align-self:start;width:100%;min-width:0;max-width:100%;box-sizing:border-box}
+.audit-venue-group[open]{grid-column:auto}
 .audit-race-list-nested{display:grid;grid-template-columns:minmax(0,1fr);width:100%;min-width:0;box-sizing:border-box}
 .audit-race-row{width:100%;min-width:0;box-sizing:border-box}
 @media(max-width:520px){.audit-venue-list{grid-template-columns:repeat(2,minmax(0,1fr))}}
@@ -8352,6 +8353,7 @@ function renderDailyAuditDashboard(data,selectedDate){
  });
  venueGroups.forEach((venueItems,venueCode)=>{
   const venueGroup=document.createElement('details');venueGroup.className='audit-venue-group';
+  venueGroup.addEventListener('toggle',()=>{list.classList.toggle('has-open',Boolean(list.querySelector('.audit-venue-group[open]')));});
   const venueSummary=document.createElement('summary');venueSummary.className='audit-venue-summary';
   const venueTitle=document.createElement('strong');venueTitle.className='audit-venue-title';venueTitle.textContent=venueMap[Number(venueCode)]||('場'+venueCode);
   const venueCount=document.createElement('span');venueCount.className='audit-venue-count';venueCount.textContent=venueItems.length+'レース';
