@@ -4691,7 +4691,10 @@ async def result_popularity(race_date: str, venue: str, race_no: int):
 
 @app.post("/api/funds/virtual-results/receive/{race_date}/{venue}/{race_no}")
 async def receive_virtual_allocation_result(race_date: str, venue: str, race_no: int):
-    """Fetch and persist verified official trifecta results for virtual memos only."""
+    """Fetch and persist a verified official result for virtual memo settlement only.
+
+    This endpoint intentionally never reads or updates fund_records (real purchases).
+    """
     try:
         datetime.strptime(race_date, "%Y%m%d")
         venue_no, number = int(venue), int(race_no)
@@ -4707,29 +4710,26 @@ async def receive_virtual_allocation_result(race_date: str, venue: str, race_no:
     except ProviderNotConfigured as exc:
         return {"confirmed": False, "status": "pending", "message": str(exc)}
 
-    if not isinstance(payload, dict):
-        return {"confirmed": False, "status": "pending", "message": "公式結果データが不正です。"}
-    entries = ((payload.get("payouts") or {}).get("trifecta") or [])
+    entries = ((payload.get("payouts") or {}).get("trifecta") or []) if isinstance(payload, dict) else []
     trifecta = next((item for item in entries if isinstance(item, dict)), None)
-    finish = payload.get("finish_order")
-    if not isinstance(finish, (list, tuple)) or len(finish) < 3:
+    finish = payload.get("finish_order") if isinstance(payload, dict) else None
+    if not isinstance(finish, list) or len(finish) != 6:
         return {"confirmed": False, "status": "pending",
-                "message": "公式の3着までの確定着順が取得できません。仮想精算は保留しました。"}
+                "message": "公式の6艇分の確定着順が揃っていません。仮想精算は保留しました。"}
     try:
-        actual_order = [int(x) for x in finish[:3]]
+        actual_order = [int(x) for x in finish]
     except (TypeError, ValueError):
         actual_order = []
-    if (len(actual_order) != 3 or any(x not in range(1, 7) for x in actual_order)
-            or len(set(actual_order)) != 3):
+    if sorted(actual_order) != [1, 2, 3, 4, 5, 6]:
         return {"confirmed": False, "status": "pending",
-                "message": "公式着順に欠損または重複があります。仮想精算は保留しました。"}
+                "message": "6艇分の着順に欠損または重複があります。仮想精算は保留しました。"}
     if not trifecta:
         return {"confirmed": False, "status": "pending",
                 "message": "公式3連単払戻が取得できません。仮想精算は保留しました。"}
-    winning = "-".join(str(x) for x in actual_order)
-    combo = str(trifecta.get("combination") or trifecta.get("ticket") or "").replace("－", "-").replace("−", "-").replace(" ", "")
+    winning = "-".join(str(x) for x in actual_order[:3])
+    combo = str(trifecta.get("combination") or "").replace("－", "-").replace("−", "-").replace(" ", "")
     try:
-        dividend = int(str(trifecta.get("payout_per_100", trifecta.get("payout", trifecta.get("amount"))) or "").replace(",", "").replace("円", "").strip())
+        dividend = int(str(trifecta.get("payout") or "").replace(",", "").replace("円", "").strip())
     except (TypeError, ValueError):
         dividend = 0
     if combo != winning or dividend <= 0:
@@ -4737,13 +4737,11 @@ async def receive_virtual_allocation_result(race_date: str, venue: str, race_no:
                 "message": "着順と3連単払戻の組番・金額が一致しません。仮想精算は保留しました。"}
 
     result_data = {
+        "racers": {str(lane): {"entry_number": lane, "place_number": rank}
+                   for rank, lane in enumerate(actual_order, start=1)},
         "finish_order": actual_order,
-        "payouts": {"trifecta": [{
-            "combination": winning,
-            "payout_per_100": dividend,
-            **({"popularity": trifecta.get("popularity")} if trifecta.get("popularity") is not None else {}),
-        }]},
-        "source": "BOATERS result page",
+        "payouts": {"trifecta": [trifecta]},
+        "source": "BOATERS verified result page",
         "source_url": payload.get("source_url"),
         "received_at": datetime.now(_AUTO_TZ).isoformat(timespec="seconds"),
         "allocation_type": "virtual_memo_only",

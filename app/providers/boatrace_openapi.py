@@ -3148,7 +3148,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                             amount = 0
                         if ticket == winning_ticket:
                             hit_stake += amount
-                settled = bool(len(actual) == 6 and payout_info)
+                settled = bool(len(actual) >= 3 and len(set(actual[:3])) == 3 and payout_info)
                 payout = (payout_info["payout_per_100"] * hit_stake // 100) if settled and hit_stake else 0
                 net = payout - stake if settled else None
                 records.append({
