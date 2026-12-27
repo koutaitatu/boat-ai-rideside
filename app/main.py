@@ -703,8 +703,8 @@ async def _auto_prediction_worker():
                         )
                         if already_saved_prediction:
                             # Existing unified predictions must not suppress independent model
-                            # snapshots. Only revisit races that are still pre-deadline and
-                            # genuinely missing one or more model records.
+                            # snapshots. Verify each archive before treating it as complete, and
+                            # backfill the status ledger for valid pre-existing model rows.
                             try:
                                 def _read_existing_model_keys():
                                     with provider._db_connect() as model_db:
@@ -714,16 +714,33 @@ async def _auto_prediction_worker():
                                             (date_key, str(int(venue_no)), int(race_no)),
                                         ).fetchall()
                                 existing_model_rows = await asyncio.to_thread(_read_existing_model_keys)
-                                existing_model_keys = {str(row[0]) for row in existing_model_rows}
+                                raw_existing_model_keys = {str(row[0]) for row in existing_model_rows}
+                                required_model_keys = ("legacy_ai", "rideside", "new_ai_v2", "krestiva_character")
+                                existing_model_keys = set()
+                                for model_key in required_model_keys:
+                                    if model_key not in raw_existing_model_keys:
+                                        continue
+                                    archive_complete = await asyncio.to_thread(
+                                        _saved_model_prediction_has_tickets,
+                                        date_key, venue_no, race_no, model_key,
+                                    )
+                                    if archive_complete:
+                                        existing_model_keys.add(model_key)
+                                        await asyncio.to_thread(
+                                            _record_model_prediction_save_status,
+                                            date_key, venue_no, race_no, model_key, "saved",
+                                            "既存アーカイブの6艇順位・有効買い目を確認",
+                                            {"archive_verified": True, "source": "auto_prediction_existing_archive"},
+                                        )
+                                if set(required_model_keys).issubset(existing_model_keys):
+                                    auto_prediction_status["already_saved"] += 1
+                                    venue_progress["already_saved"] += 1
+                                    continue
                             except Exception as model_db_error:
                                 auto_prediction_status["errors"].append(
                                     f"場{venue_no} {race_no}R：独立モデル保存状態の確認失敗 "
                                     f"{type(model_db_error).__name__}"
                                 )
-                                continue
-                            if {"legacy_ai", "rideside", "new_ai_v2", "krestiva_character"}.issubset(existing_model_keys):
-                                auto_prediction_status["already_saved"] += 1
-                                venue_progress["already_saved"] += 1
                                 continue
                         else:
                             existing_model_keys = set()
@@ -739,7 +756,8 @@ async def _auto_prediction_worker():
                             raw_race = bundle.get("race") if isinstance(bundle, dict) else None
                             if not isinstance(raw_race, dict):
                                 for model_key in ("legacy_ai", "rideside", "new_ai_v2", "krestiva_character"):
-                                    await asyncio.to_thread(_record_model_prediction_save_status, date_key, venue_no, race_no, model_key, "waiting_preview", "出走表・展示データ未取得")
+                                    if model_key not in existing_model_keys:
+                                        await asyncio.to_thread(_record_model_prediction_save_status, date_key, venue_no, race_no, model_key, "waiting_preview", "出走表・展示データ未取得")
                                 auto_prediction_status["waiting_preview"] += 1
                                 venue_progress["waiting_preview"] += 1
                                 continue
@@ -748,7 +766,8 @@ async def _auto_prediction_worker():
                             preview = bundle.get("preview") or {}
                             if not preview.get("available"):
                                 for model_key in ("legacy_ai", "rideside", "new_ai_v2", "krestiva_character"):
-                                    await asyncio.to_thread(_record_model_prediction_save_status, date_key, venue_no, race_no, model_key, "waiting_preview", "展示・直前情報の公開待ち")
+                                    if model_key not in existing_model_keys:
+                                        await asyncio.to_thread(_record_model_prediction_save_status, date_key, venue_no, race_no, model_key, "waiting_preview", "展示・直前情報の公開待ち")
                                 auto_prediction_status["waiting_preview"] += 1
                                 venue_progress["waiting_preview"] += 1
                                 continue
