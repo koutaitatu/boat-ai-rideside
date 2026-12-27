@@ -7112,6 +7112,27 @@ window.loadPredictionReplayList=loadPredictionReplayList;
   <pre id="localBetSummary" style="white-space:pre-wrap;overflow-wrap:anywhere;margin-top:12px">記録はまだありません。</pre>
   <p class="muted">回収率＝払戻総額÷購入総額×100。合成オッズ別の成績は、記録した実購入額・払戻額を基に集計します。入力値は手入力のため、投票履歴と照合してください。記録を消すと復元できません。</p>
 </section>
+<script id="krestiva-remove-stray-newline-v1">
+(function(){
+ const clean=function(){
+  const card=document.getElementById('betDate')?.closest('section');
+  if(!card)return;
+  const walker=document.createTreeWalker(card,NodeFilter.SHOW_TEXT);
+  const remove=[];
+  while(walker.nextNode()){
+   if(walker.currentNode.nodeValue.trim()==='\\n')remove.push(walker.currentNode);
+  }
+  remove.forEach(node=>node.remove());
+  let next=card.nextSibling;
+  while(next&&next.nodeType===Node.TEXT_NODE){
+   if(next.nodeValue.trim()==='\\n')next.remove();
+   next=next.nextSibling;
+  }
+ };
+ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',clean,{once:true});
+ else clean();
+})();
+</script>
 <button type="button" class="odds-memo-fab" onclick="openOddsMemoFromEdge()" aria-label="左へスワイプして買い目メモを表示、タップで開く"><strong id="oddsMemoCount">0</strong><span>買い目メモ</span></button>
 <aside id="oddsMemoPanel" class="odds-memo-panel" aria-label="買い目メモ">
   <div class="odds-memo-titlebar"><button type="button" onclick="toggleOddsMemo()" aria-label="閉じる">×</button><div><strong>買い目メモ</strong><small id="oddsMemoRace">選択中のレース</small></div><span></span></div>
