@@ -226,7 +226,10 @@ body.venue-picker-open{overflow:hidden}
 
 
 /* Venue-level accordion for compact audit navigation */
-.audit-venue-list{display:grid;gap:8px;margin:8px 0 12px}
+.audit-venue-list{display:grid;grid-template-columns:minmax(0,1fr)!important;grid-column:1/-1;width:100%;min-width:0;gap:8px;margin:8px 0 12px;justify-self:stretch;align-self:stretch}
+.audit-venue-group{grid-column:1/-1;width:100%;min-width:0;max-width:100%;box-sizing:border-box}
+.audit-race-list-nested{display:grid;grid-template-columns:minmax(0,1fr)!important;width:100%;min-width:0;box-sizing:border-box}
+.audit-race-row{width:100%;min-width:0;box-sizing:border-box}
 .audit-venue-group{border:1px solid #cfd9e8;border-radius:12px;background:#fff;overflow:hidden}
 .audit-venue-summary{display:grid;grid-template-columns:minmax(75px,1fr) auto auto 14px;align-items:center;gap:8px;min-height:48px;padding:9px 12px;cursor:pointer;list-style:none;background:#f7f9fc}
 .audit-venue-summary::-webkit-details-marker{display:none}
