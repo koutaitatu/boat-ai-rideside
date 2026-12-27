@@ -226,11 +226,9 @@ body.venue-picker-open{overflow:hidden}
 
 
 /* Venue-level accordion for compact audit navigation */
-.audit-venue-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;grid-auto-rows:max-content;width:100%;min-width:0;gap:8px;margin:8px 0 12px;box-sizing:border-box}
-.audit-venue-list.has-open{grid-template-columns:minmax(0,1fr)!important}
-.audit-venue-list:has(> .audit-venue-group[open]){grid-template-columns:minmax(0,1fr)!important}
-.audit-venue-group{align-self:start;width:100%;min-width:0;max-width:100%;box-sizing:border-box}
-.audit-venue-group[open]{grid-column:auto}
+.audit-venue-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;width:100%;min-width:0;gap:8px;margin:8px 0 12px;box-sizing:border-box}
+.audit-venue-column{display:flex;flex-direction:column;align-items:stretch;gap:8px;min-width:0;width:100%}
+.audit-venue-group{align-self:stretch;width:100%;min-width:0;max-width:100%;box-sizing:border-box}
 .audit-race-list-nested{display:grid;grid-template-columns:minmax(0,1fr);width:100%;min-width:0;box-sizing:border-box}
 .audit-race-row{width:100%;min-width:0;box-sizing:border-box}
 @media(max-width:520px){.audit-venue-list{grid-template-columns:repeat(2,minmax(0,1fr))}}
@@ -8345,14 +8343,17 @@ function renderDailyAuditDashboard(data,selectedDate){
  pendingDetails.append(pendingSummary,pendingList);
  root.append(pendingDetails);
  const detailHeading=document.createElement('h3');detailHeading.textContent='競艇場別・全レース照合状況';detailHeading.style.margin='14px 0 8px';detailHeading.id='auditVenueStatus';root.append(detailHeading);
- const list=document.createElement('div');list.className='audit-venue-list';list.style.setProperty('display','flex','important');list.style.setProperty('flex-direction','column','important');list.style.setProperty('align-items','stretch','important');list.style.setProperty('width','100%','important');list.style.setProperty('min-width','0','important');list.style.setProperty('gap','8px','important');list.style.setProperty('box-sizing','border-box','important');
+ const list=document.createElement('div');list.className='audit-venue-list';
+ const leftColumn=document.createElement('div');leftColumn.className='audit-venue-column';
+ const rightColumn=document.createElement('div');rightColumn.className='audit-venue-column';
+ list.append(leftColumn,rightColumn);
  const venueGroups=new Map();
  items.sort((a,b)=>Number(a.venue_code)-Number(b.venue_code)||Number(a.race_no)-Number(b.race_no)).forEach(item=>{
   const key=String(item.venue_code);
   if(!venueGroups.has(key))venueGroups.set(key,[]);
   venueGroups.get(key).push(item);
  });
- venueGroups.forEach((venueItems,venueCode)=>{
+ venueGroups.forEach((venueItems,venueCode,venueIndex)=>{
   const venueGroup=document.createElement('details');venueGroup.className='audit-venue-group';
   const venueSummary=document.createElement('summary');venueSummary.className='audit-venue-summary';
   const venueTitle=document.createElement('strong');venueTitle.className='audit-venue-title';venueTitle.textContent=venueMap[Number(venueCode)]||('場'+venueCode);
@@ -8385,7 +8386,7 @@ function renderDailyAuditDashboard(data,selectedDate){
    }
    row.append(body);raceList.append(row);
   });
-  venueGroup.append(raceList);list.append(venueGroup);
+  venueGroup.append(raceList);(venueIndex%2===0?leftColumn:rightColumn).append(venueGroup);
  });
  root.append(list);
  const note=document.createElement('p');note.textContent='集計対象：'+selectedDate+'。的中率は結果照合済みのレースだけを分母にしています。実購入の回収率とは別のAI予想成績です。';note.style.cssText='font-size:12px;color:#64748b;margin:10px 0';root.append(note);
