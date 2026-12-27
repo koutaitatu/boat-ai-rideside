@@ -612,10 +612,29 @@ function onRaceDateChange(){const v=document.getElementById('raceDate').value;pe
 async function refreshRaceData(){await loadVenueRaces()}
 let venueRefreshTimer=null;
 let venueRefreshInFlight=false;
+let venueStatusRetryTimer=null;
+function scheduleVenueStatusRetry(requestedDate){
+  if(venueStatusRetryTimer)clearTimeout(venueStatusRetryTimer);
+  venueStatusRetryTimer=setTimeout(()=>{
+    venueStatusRetryTimer=null;
+    if(requestedDate!==selectedRaceDate())return;
+    const racePanel=document.querySelector('[data-panel="race"]');
+    if(document.visibilityState==='visible'&&racePanel&&!racePanel.hidden){
+      refreshVenueStatuses();
+    }else{
+      scheduleVenueStatusRetry(requestedDate);
+    }
+  },5*60*1000);
+}
 async function refreshVenueStatuses(){
   if(venueRefreshInFlight)return;
   venueRefreshInFlight=true;
   const requestedDate=selectedRaceDate();
+  if(venueStatusSavedDate!==requestedDate){
+    venueStatusData={};
+    venueStatusSavedDate='';
+    venueStatusCacheSavedAt=0;
+  }
   const statusNode=document.getElementById('venueRefreshStatus');
   const controller=new AbortController();
   const timeoutId=setTimeout(()=>controller.abort(),20000);
@@ -626,6 +645,7 @@ async function refreshVenueStatuses(){
     if(!response.ok)throw new Error('HTTP '+response.status+'：'+(data.detail||'サーバーから詳細エラーが返りませんでした。'));
     if(requestedDate!==selectedRaceDate())return;
     if(!data.venues||typeof data.venues!=='object')throw new Error('開催情報の形式が正しくありません');
+    if(venueStatusRetryTimer){clearTimeout(venueStatusRetryTimer);venueStatusRetryTimer=null;}
     venueStatusData=data.venues;
     venueStatusSavedDate=String(data.date||requestedDate);
     venueStatusCacheSavedAt=Date.now();
@@ -648,10 +668,23 @@ async function refreshVenueStatuses(){
     const allEnded=scheduled.length>0&&finished===scheduled.length&&activeCount===0;
     if(statusNode)statusNode.textContent=allEnded?'本日の開催は終了しました（開催場 '+finished+'場）。': '最新情報に更新済み：'+todayCount+'場／開催中 '+activeCount+'場';
   }catch(error){
-    const hasSaved=Object.keys(venueStatusData).length>0;
-    document.getElementById('venueModalTitle').textContent=hasSaved?'競艇場を選択（保存済み情報・更新失敗）':'競艇場を選択（最新情報を取得できません）';
-    if(statusNode)statusNode.textContent='最新情報の更新に失敗：'+(error?.name==='AbortError'?'通信タイムアウト':error.message)+'。保存済み情報を表示しています。';
+    const hasSaved=venueStatusSavedDate===requestedDate&&Object.keys(venueStatusData).length>0;
+    const detail=String(error?.message||error||'取得エラー');
+    const pending=/まだ公開されていません|データ公開後|HTTP 502|HTTP 503/i.test(detail);
+    const refreshedLabel=document.getElementById('krIphoneUpdatedAt');
+    const retryText='5分後に自動再確認します。';
+    if(refreshedLabel)refreshedLabel.textContent=(pending?'当日データ公開待ち':'開催情報の取得に失敗')+'｜'+retryText;
+    const countLabel=document.getElementById('krIphoneVenueCount');
+    if(countLabel&&!hasSaved)countLabel.textContent='開催状況確認中';
+    const activeLabel=document.getElementById('krIphoneActiveFilter');
+    if(activeLabel&&!hasSaved)activeLabel.textContent='開催中（確認中）';
+    const hubStatus=document.getElementById('krRaceHubStatus');
+    if(hubStatus&&!hasSaved)hubStatus.textContent=(pending?'当日分の公式レースデータはまだ公開されていません。':'開催情報を取得できませんでした。')+'開催なしとは判定せず、'+retryText;
+    document.getElementById('venueModalTitle').textContent=hasSaved?'競艇場を選択（保存済み情報・更新失敗）':'競艇場を選択（当日データ公開待ち）';
+    if(statusNode)statusNode.textContent=(pending?'当日レースデータはまだ公開されていません。':'最新情報の更新に失敗：'+(error?.name==='AbortError'?'通信タイムアウト':detail))+' '+retryText;
+    renderKrestivaRaceHub();
     renderVenueTiles();
+    scheduleVenueStatusRetry(requestedDate);
   }finally{
     clearTimeout(timeoutId);
     venueRefreshInFlight=false;
