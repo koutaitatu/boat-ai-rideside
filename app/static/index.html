@@ -8322,7 +8322,7 @@ body:has(.main-tab[data-tab="race"].active) .main-tabs{position:sticky!important
  let day="",venue=0,race=0,venueData={},raceData=null,requestToken=0;
  const set=(id,value)=>{const el=$(id);if(el)el.textContent=value==null?"—":String(value)};
  const esc=s=>String(s??"—").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
- async function get(url){const r=await fetch(url,{cache:"no-store",headers:{Accept:"application/json"}});if(!r.ok)throw new Error("HTTP "+r.status);return r.json()}
+ async function get(url){const r=await fetch(url,{cache:"no-store",headers:{Accept:"application/json"}});if(!r.ok){let detail="";try{const payload=await r.json();detail=payload?.detail||payload?.message||"";}catch(_){}const retryAfter=r.headers.get("Retry-After");const retryNote=r.status===503?"。上流データが未公開または一時取得不可です"+(retryAfter?"。"+retryAfter+"秒後に再取得できます":"。時間をおいて再取得してください"):"";throw new Error("HTTP "+r.status+(detail?"："+detail:"")+retryNote);}return r.json()}
  function activeVenue(info){return !!info&&(String(info.status||"").includes("開催中")||Number(info.current_race)>0&&String(info.status||"").includes("開催"))}
  function fillVenueSelect(){
   const s=$("krxVenueSelect");if(!s)return;s.innerHTML="";
