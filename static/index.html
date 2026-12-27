@@ -9587,6 +9587,26 @@ a{color:#e8ca86}
 #krestivaBeginnerGuide .kg-done{background:#314968;color:#fff;border:1px solid #71849d}
 #krestivaBeginnerGuide .kg-toggle{background:transparent;color:#f3d995;border:1px solid #a88d59}
 #krestivaBeginnerGuide[hidden]{display:none}
+
+/* AUDIT MOBILE READABILITY PATCH */
+.audit-venue-column{align-self:start!important;min-height:0!important;height:max-content!important}
+.audit-venue-group{align-self:start!important;height:max-content!important;min-height:0!important}
+.audit-race-list-nested{min-width:0!important}
+.audit-race-row{min-width:0!important}
+.audit-race-summary{
+ display:grid!important;
+ grid-template-columns:34px minmax(0,1fr) minmax(0,auto) 10px!important;
+ gap:6px!important;padding:9px 7px!important;min-width:0!important;
+}
+.audit-race-title{font-size:14px!important;font-weight:900!important;color:#18345a!important;white-space:nowrap!important}
+.audit-race-heads{font-size:12px!important;font-weight:700!important;color:#334b6b!important;white-space:nowrap!important}
+.audit-race-status{font-size:12px!important;font-weight:900!important;color:#263e5d!important;white-space:normal!important;overflow-wrap:anywhere!important;word-break:keep-all!important;line-height:1.25!important;text-align:right!important;min-width:0!important}
+.audit-race-status.hit{color:#08783d!important}
+.audit-race-status.miss{color:#43566f!important}
+.audit-race-status.pending{color:#9a5700!important}
+.audit-race-chevron{font-size:17px!important;color:#344e70!important}
+.audit-race-detail{font-size:13px!important;color:#243b59!important;line-height:1.6!important}
+
 </style>
 <script id="krestivaBeginnerGuideScript">
 (function(){
