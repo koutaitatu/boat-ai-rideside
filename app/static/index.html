@@ -14561,5 +14561,28 @@ html:has(.kr-display [data-kr-mode="beginner"].active) #krFourModelSubtabContent
  html body #krRaceVenueGrid>.kr-venue-grid-item{min-height:72px!important}
 }
 </style>
-</body>
+<style id="krestiva-venue-status-chip-visible-v1">
+@media(max-width:600px){
+ html body #krestivaRaceHub #krRaceVenueGrid>.kr-venue-grid-item .kr-v-status,
+ html body #krRaceVenueGrid>.kr-venue-grid-item .kr-v-status{
+  grid-area:status!important;display:inline-flex!important;
+  justify-self:start!important;align-self:end!important;
+  visibility:visible!important;opacity:1!important;
+  min-width:0!important;max-width:100%!important;
+  margin:0!important;padding:3px 6px!important;
+  border-radius:7px!important;font-size:10px!important;
+  line-height:1.25!important;white-space:normal!important;
+  color:#d9edff!important;background:rgba(35,112,151,.24)!important;
+  border:1px solid rgba(77,190,230,.3)!important;
+ }
+ html body #krestivaRaceHub #krRaceVenueGrid>.kr-venue-grid-item .kr-v-status.is-finished{
+  color:#a9f0d8!important;background:rgba(42,137,111,.18)!important;
+  border-color:rgba(77,190,158,.4)!important;
+ }
+ html body #krestivaRaceHub #krRaceVenueGrid>.kr-venue-grid-item .kr-v-status.is-unavailable{
+  color:#d4dce6!important;background:rgba(111,137,158,.16)!important;
+  border-color:rgba(111,137,158,.32)!important;
+ }
+}
+</style></body>
 </html>

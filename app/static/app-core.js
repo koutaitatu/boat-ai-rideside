@@ -354,7 +354,7 @@ function renderKrestivaRaceHub(){
   button.classList.toggle('is-finished',ended);
   button.classList.toggle('is-not-scheduled',rawStatus==='未開催');
   button.classList.toggle('is-unavailable',!info);
-  button.append(title,mode,raceMeta,meta,countdown);button.setAttribute('aria-label',[name,status,mode.textContent,raceMeta.textContent,meta.textContent].filter(Boolean).join('・'));button.addEventListener('click',()=>selectKrestivaHubVenue(code));grid.appendChild(button);
+  state.classList.toggle('is-finished',ended);state.classList.toggle('is-not-scheduled',rawStatus==='未開催');state.classList.toggle('is-unavailable',!info);button.append(title,mode,state,meta,raceMeta,countdown);button.setAttribute('aria-label',[name,status,mode.textContent,meta.textContent].filter(Boolean).join('・'));button.addEventListener('click',()=>selectKrestivaHubVenue(code));grid.appendChild(button);
  });
  if(!grid.children.length){
   const empty=document.createElement('div');empty.className='kr-race-empty';
