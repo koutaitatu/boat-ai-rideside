@@ -7944,66 +7944,8 @@ def list_pass_decisions(date_from: str | None = Query(default=None, pattern=r"^\
     if date_from: clauses.append("d.race_date>=?"); params.append(date_from)
     if date_to: clauses.append("d.race_date<=?"); params.append(date_to)
     where = (" WHERE " + " AND ".join(clauses)) if clauses else ""
-    # Restore only explicitly saved skip labels from race_predictions before reading the ledger.
-    # No missing prediction, pending model, or inferred condition is counted as a skip.
-    backfill_clauses, backfill_params = [], []
-    if date_from:
-        backfill_clauses.append("REPLACE(CAST(race_date AS TEXT),'-','')>=?")
-        backfill_params.append(date_from)
-    if date_to:
-        backfill_clauses.append("REPLACE(CAST(race_date AS TEXT),'-','')<=?")
-        backfill_params.append(date_to)
-    backfill_where = (" WHERE " + " AND ".join(backfill_clauses)) if backfill_clauses else ""
-    for attempt in range(2):
-        if not _verification_history_db_recover():
-            raise HTTPException(status_code=503, detail="履歴DBを復旧中です。少し待って再度お試しください。")
-        try:
-            with provider._db_connect() as db:
-                db.execute("""CREATE TABLE IF NOT EXISTS ai_pass_decisions (
-                    race_date TEXT NOT NULL, venue_code TEXT NOT NULL, race_no INTEGER NOT NULL,
-                    verdict TEXT NOT NULL, reasons_json TEXT NOT NULL, evidence_json TEXT NOT NULL,
-                    created_at TEXT NOT NULL, PRIMARY KEY(race_date,venue_code,race_no)
-                )""")
-                explicit_rows = db.execute(
-                    """SELECT race_date,venue_code,race_no,TRIM(stake_tier),combined_odds,saved_at
-                       FROM race_predictions""" + backfill_where +
-                    (" AND " if backfill_where else " WHERE ") +
-                    "TRIM(COALESCE(stake_tier,'')) IN ('見送り','見送り候補')",
-                    tuple(backfill_params)
-                ).fetchall()
-                restored_at = datetime.now(ZoneInfo("Asia/Tokyo")).isoformat(timespec="seconds")
-                for saved_date, saved_venue, saved_race, saved_tier, saved_odds, saved_at in explicit_rows:
-                    try:
-                        normalized_date = str(saved_date).replace("-", "")
-                        normalized_venue = str(int(saved_venue))
-                        normalized_race = int(saved_race)
-                        if len(normalized_date) != 8 or not normalized_date.isdigit() or int(normalized_venue) not in range(1,25) or normalized_race not in range(1,13):
-                            continue
-                    except (TypeError, ValueError):
-                        continue
-                    restored_evidence = {
-                        "saved_stake_tier": str(saved_tier),
-                        "stake_tier": str(saved_tier),
-                        "combined_odds": saved_odds,
-                        "prediction_saved_at": str(saved_at or ""),
-                        "restored_from": "race_predictions",
-                        "restoration_rule": "explicit_saved_stake_tier_only"
-                    }
-                    db.execute("""INSERT INTO ai_pass_decisions
-                        (race_date,venue_code,race_no,verdict,reasons_json,evidence_json,created_at)
-                        VALUES (?,?,?,?,?,?,?)
-                        ON CONFLICT(race_date,venue_code,race_no) DO UPDATE SET
-                        verdict=excluded.verdict,reasons_json=excluded.reasons_json,
-                        evidence_json=excluded.evidence_json
-                        WHERE ai_pass_decisions.verdict<>'見送り候補'""",
-                        (normalized_date, normalized_venue, normalized_race, "見送り候補",
-                         json.dumps(["保存済み予想のstake_tierに明示的な見送りラベルがあるため復元"], ensure_ascii=False),
-                         json.dumps(restored_evidence, ensure_ascii=False)[:12000], restored_at))
-            break
-        except Exception as exc:
-            if attempt == 1 or not _verification_history_db_recover(exc):
-                logger.exception("PASS_DECISIONS_EXPLICIT_BACKFILL_FAILED")
-                raise HTTPException(status_code=503, detail="見送り記録を復元できません。履歴DBの復旧後に再試行してください。") from exc
+    # This GET endpoint is strictly read-only. Historical backfill is available only
+    # through the explicit POST endpoint and is never triggered by viewing the page.
     for attempt in range(2):
         if not _verification_history_db_recover():
             raise HTTPException(status_code=503, detail="履歴DBを復旧中です。少し待って再度お試しください。")
@@ -8181,7 +8123,7 @@ def list_pass_decisions(date_from: str | None = Query(default=None, pattern=r"^\
         try:
             archive = {}
             required_model_keys = ("new_ai_v2", "legacy_ai", "rideside", "krestiva_character")
-            model_tickets = {}
+            decision_snapshot = {}
             existing_model_tickets = evidence.get("model_tickets") if isinstance(evidence.get("model_tickets"), dict) else {}
             for required_key in required_model_keys:
                 existing_rows = existing_model_tickets.get(required_key, [])
@@ -8193,7 +8135,8 @@ def list_pass_decisions(date_from: str | None = Query(default=None, pattern=r"^\
                     if len(parts) == 3 and all(part in {"1","2","3","4","5","6"} for part in parts) and len(set(parts)) == 3:
                         existing_clean.append(ticket)
                 if existing_clean:
-                    model_tickets[required_key] = sorted(set(existing_clean))
+                    decision_snapshot[required_key] = sorted(set(existing_clean))
+            archive_model_tickets = {}
             matching_archives = [item for item in archive_rows
                 if str(item[0]) == str(row[0]) and int(item[1]) == int(row[1]) and int(item[2]) == int(row[2])]
             for _, _, _, model_key, heads_raw, ranking_raw, tickets_raw, source_label, model_saved_at in matching_archives:
@@ -8210,8 +8153,8 @@ def list_pass_decisions(date_from: str | None = Query(default=None, pattern=r"^\
                     parts = ticket.split("-")
                     if len(parts) == 3 and all(part in {"1","2","3","4","5","6"} for part in parts) and len(set(parts)) == 3:
                         clean_tickets.append(ticket)
-                if str(model_key) in required_model_keys:
-                    model_tickets[str(model_key)] = sorted(set(clean_tickets))
+                if str(model_key) in required_model_keys and clean_tickets:
+                    archive_model_tickets[str(model_key)] = sorted(set(clean_tickets))
                 archive[str(model_key)] = {
                     "heads_count": len(saved_heads) if isinstance(saved_heads, list) else 0,
                     "ranking_count": len(saved_ranking) if isinstance(saved_ranking, list) else 0,
@@ -8220,6 +8163,14 @@ def list_pass_decisions(date_from: str | None = Query(default=None, pattern=r"^\
                     "source_label": str(source_label or ""),
                     "saved_at": str(model_saved_at or ""),
                 }
+            # Prefer the immutable decision-time snapshot. Only legacy/backfilled rows
+            # without one may fall back to today's archive, clearly labelled as such.
+            if decision_snapshot:
+                model_tickets = decision_snapshot
+                evidence["model_tickets_source"] = "判定時スナップショット"
+            else:
+                model_tickets = archive_model_tickets
+                evidence["model_tickets_source"] = "保存アーカイブ（判定時点後の可能性あり）"
             models_available = [key for key in required_model_keys if model_tickets.get(key)]
             missing_models = [key for key in required_model_keys if not model_tickets.get(key)]
             four_models_complete = not missing_models
@@ -8231,6 +8182,9 @@ def list_pass_decisions(date_from: str | None = Query(default=None, pattern=r"^\
                 sorted({ticket for key in required_model_keys for ticket in model_tickets[key]})
                 if four_models_complete else []
             )
+            evidence["available_ticket_union"] = sorted({
+                ticket for key in models_available for ticket in model_tickets[key]
+            })
             evidence["model_archive"] = archive
         except Exception as archive_exc:
             logger.warning("PASS_DECISIONS_MODEL_ARCHIVE_READ_FAILED date=%s venue=%s race=%s error=%s",
@@ -8244,6 +8198,33 @@ def list_pass_decisions(date_from: str | None = Query(default=None, pattern=r"^\
                                if isinstance(v,dict) and v.get("place_number")), key=lambda x:x[0])
                 finish=[lane for _,lane in ranked]
         except Exception: finish=[]
+        winning_ticket = "-".join(str(value) for value in finish[:3]) if len(finish) >= 3 else ""
+        model_hit_results = {}
+        for model_key in required_model_keys:
+            saved = evidence.get("model_tickets", {}).get(model_key, [])
+            model_hit_results[model_key] = {
+                "available": bool(saved),
+                "hit": bool(winning_ticket and winning_ticket in saved),
+                "ticket_count": len(saved) if isinstance(saved, list) else 0,
+            }
+        hit_models = [key for key, value in model_hit_results.items() if value["hit"]]
+        available_models = [key for key, value in model_hit_results.items() if value["available"]]
+        all_models_available = len(available_models) == len(required_model_keys)
+        if len(finish) < 3:
+            pass_review_status = "waiting_result"
+        elif hit_models:
+            # Any saved model ticket matching the confirmed result proves a miss.
+            pass_review_status = "missed_hit"
+        elif all_models_available:
+            pass_review_status = "pass_correct"
+        else:
+            # No available model hit, but missing model data prevents a correct-pass claim.
+            pass_review_status = "pending_missing_models"
+        evidence["model_hit_results"] = model_hit_results
+        evidence["hit_models"] = hit_models
+        evidence["available_models"] = available_models
+        evidence["pass_review_status"] = pass_review_status
+        evidence["pass_review_rule"] = "1モデル以上の保存買い目が的中→見送り失敗／4モデル完備かつ的中なし→見送り正解／一部不足かつ的中なし→判定保留"
         records.append({"race_date":row[0],"venue_code":row[1],"race_no":row[2],
             "verdict":row[3],"saved_stake_tier":(str(row[8]).strip() if row[8] is not None and str(row[8]).strip() else None),
             "reasons":reasons,"evidence":evidence,"created_at":row[6],

@@ -6314,7 +6314,7 @@ body.analysis-shot-focus section[data-panel=analysis] #aiDuelPerformance,body.an
  <button type="button" id="passDecisionRefresh" onclick="loadPassDecisionHistory()" style="width:100%;min-height:46px;border:0;border-radius:10px;background:#1677c8;color:#fff;font-weight:900">見送り記録を読み込む</button>
  <div id="passDecisionStatus" role="status" style="font-size:12px;line-height:1.5;color:#b9cde0;margin:9px 0">見送り候補が保存されると、ここに表示されます。</div>
  <div id="passDecisionList" style="display:grid;gap:8px"></div>
- <p style="font-size:10px;color:#91abc1;margin:10px 0 0">判定基準：保存された4モデルの推奨買い目に、確定3連単が含まれなければ「見送り正解」。買い目が保存されていない記録や結果未確定は判定保留。</p>
+ <p style="font-size:10px;color:#91abc1;margin:10px 0 0">判定基準：1モデル以上の保存買い目に確定3連単があれば「見送り失敗」。4モデルすべて保存済みで的中目がない場合だけ「見送り正解」。一部モデル不足で的中目もない場合は「判定保留」。この画面の読み込みでは過去分の復元・DB更新を行いません。</p>
 </section>
 
 <div id="auditQuickNav" style="position:relative;top:auto;z-index:1;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;padding:9px;margin:10px 0;background:#10233b;border:1px solid #45617f;border-radius:12px;">
@@ -6410,30 +6410,24 @@ window.loadPassDecisionHistory=async function(){
  if(button){button.disabled=true;button.textContent='読み込み中…';}
  status.textContent='保存済みの見送り判断と確定結果を照合しています…';
  try{
-  let restoreNote='過去分復元：未実行';
-  try{
-   const restore=await fetch('/api/verification/pass-decisions/backfill',{method:'POST',cache:'no-store'});
-   const restored=await restore.json();
-   if(!restore.ok||!restored.available)throw new Error(restored.message||('復元HTTP '+restore.status));
-   restoreNote='過去分復元 '+(restored.inserted||0)+'件｜4モデル不足 '+(restored.incomplete_four_model_records||0)+'件｜結果未確認 '+(restored.missing_confirmed_result||0)+'件';
-  }catch(restoreError){restoreNote='過去分復元は未完了（既存記録の読み込みは続行）';}
   const res=await fetch('/api/verification/pass-decisions?limit=500',{cache:'no-store'});
   const data=await res.json();if(!res.ok||!data.available)throw new Error(data.message||('HTTP '+res.status));
-  const rows=data.records||[],evaluated=rows.filter(x=>x.result_confirmed),correct=evaluated.filter(x=>{
-   const win=(x.finish_order||[]).slice(0,3).join('-');
-   const tickets=x.evidence?.ticket_union||[];
-   return tickets.length>0&&!tickets.includes(win);
-  }),incorrect=evaluated.filter(x=>(x.evidence?.ticket_union||[]).includes((x.finish_order||[]).slice(0,3).join('-')));
-  const resultWaiting=rows.filter(x=>!x.result_confirmed).length,judgementPending=rows.length-correct.length-incorrect.length,decided=correct.length+incorrect.length,rate=decided?Math.round(correct.length/decided*100):null;
+  const rows=data.records||[],evaluated=rows.filter(x=>x.result_confirmed);
+  const correct=rows.filter(x=>x.evidence?.pass_review_status==='pass_correct');
+  const incorrect=rows.filter(x=>x.evidence?.pass_review_status==='missed_hit');
+  const resultWaiting=rows.filter(x=>x.evidence?.pass_review_status==='waiting_result').length;
+  const judgementPending=rows.filter(x=>x.evidence?.pass_review_status==='pending_missing_models').length;
+  const decided=correct.length+incorrect.length,rate=decided?Math.round(correct.length/decided*100):null;
   document.getElementById('passCount').textContent=rows.length+'件';
   document.getElementById('passEvaluated').textContent=evaluated.length+'件';
   document.getElementById('passCorrect').textContent=correct.length+'件';
   document.getElementById('passRate').textContent=rate===null?'—':rate+'%';
   const passVenueNames={1:'桐生',2:'戸田',3:'江戸川',4:'平和島',5:'多摩川',6:'浜名湖',7:'蒲郡',8:'常滑',9:'津',10:'三国',11:'びわこ',12:'住之江',13:'尼崎',14:'鳴門',15:'丸亀',16:'児島',17:'宮島',18:'徳山',19:'下関',20:'若松',21:'芦屋',22:'福岡',23:'唐津',24:'大村'};
   list.innerHTML=rows.map(x=>{
-   const win=(x.finish_order||[]).slice(0,3).join('-'),tickets=x.evidence?.ticket_union||[];
-   const done=x.result_confirmed&&tickets.length>0,ok=done&&!tickets.includes(win),ng=done&&tickets.includes(win);
-   const label=!x.result_confirmed?'結果待ち':(!tickets.length?'判定保留':(ok?'見送り正解':'見送り失敗'));
+   const win=(x.finish_order||[]).slice(0,3).join('-'),tickets=x.evidence?.available_ticket_union||x.evidence?.ticket_union||[];
+   const review=x.evidence?.pass_review_status||'pending_missing_models';
+   const ok=review==='pass_correct',ng=review==='missed_hit';
+   const label=review==='waiting_result'?'結果待ち':review==='pending_missing_models'?'判定保留':ok?'見送り正解':'見送り失敗';
    const color=ok?'#8ee0bd':ng?'#ffb4a9':'#c3d5e5';
    const modelTickets=x.evidence?.model_tickets||{},modelNames={new_ai_v2:'新AI v2',legacy_ai:'従来AI',rideside:'RIDE SIDE',krestiva_character:'キャラクターAI'};
   const modelBreakdown=Object.keys(modelNames).map(key=>modelNames[key]+'：'+(modelTickets[key]?.length||0)+'点').join('／');
@@ -6443,13 +6437,13 @@ window.loadPassDecisionHistory=async function(){
    const hit=savedTickets.some(ticket=>String(ticket).replace(/[－−]/g,'-').replaceAll(' ','')===win);
    return modelNames[key]+'：'+(savedTickets.length?(hit?'的中目あり':'的中目なし'):'未保存');
   }).join('／');
-  const hitModels=Object.keys(modelNames).filter(key=>(Array.isArray(modelTickets[key])?modelTickets[key]:[]).some(ticket=>String(ticket).replace(/[－−]/g,'-').replaceAll(' ','')===win)).map(key=>modelNames[key]);
+  const hitModels=(x.evidence?.hit_models||[]).map(key=>modelNames[key]||key);
   const archive=x.evidence?.model_archive||{};
   const archiveBreakdown=Object.keys(modelNames).map(key=>{const a=archive[key];return modelNames[key]+'：'+(a?(a.ranking_count+'艇順位保存／'+a.tickets_count+'点買い目保存／'+(a.source_label||'取得元不明')):'独立保存行なし');}).join('／');
   const venueName=passVenueNames[Number(x.venue_code)]||'競艇場';
   return '<details style="padding:10px;border:1px solid #365875;border-radius:10px;background:#142f49"><summary style="font-weight:850;color:'+color+'">'+x.race_date+'｜'+venueName+' '+x.race_no+'R｜'+label+'</summary><div style="font-size:12px;color:#c2d5e5;line-height:1.65;margin-top:8px">AI判断：'+x.verdict+'<br>理由：'+(x.reasons||[]).join('／')+'<br>確定着順：'+(x.finish_order||[]).join('-')+'<br>4モデル内訳：'+modelBreakdown+'<br>モデル別的中照合：'+modelHitBreakdown+'<br>的中目を出したモデル：'+(hitModels.join('／')||'なし')+'<br>不足モデル：'+(missing.join('／')||'なし')+'<br>保存アーカイブ：'+archiveBreakdown+'<br>AI推奨買い目：'+(tickets.join('・')||'4モデル揃うまで判定保留')+'</div></details>';
   }).join('');
-  status.textContent=restoreNote+'｜記録 '+rows.length+'件｜結果待ち '+resultWaiting+'件｜判定保留 '+(judgementPending-resultWaiting)+'件｜正解 '+correct.length+'件｜失敗 '+incorrect.length+'件。結果待ち・判定保留は正解率から除外しています。';
+  status.textContent='記録 '+rows.length+'件｜結果待ち '+resultWaiting+'件｜判定保留 '+judgementPending+'件｜正解 '+correct.length+'件｜失敗 '+incorrect.length+'件。1モデル以上で的中目ありは失敗、4モデル完備で的中なしのみ正解です。';
  }catch(e){status.textContent='読み込みエラー：'+(e.message||String(e));}
  finally{if(button){button.disabled=false;button.textContent='見送り記録を更新';}}
 };
