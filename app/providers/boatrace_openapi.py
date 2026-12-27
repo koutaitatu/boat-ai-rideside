@@ -2314,7 +2314,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             return False
 
         compact_date = str(race_date or "").replace("-", "")
-        if not re.fullmatch(r"\\d{8}", compact_date):
+        if not re.fullmatch(r"\d{8}", compact_date):
             return False
         dashed_date = f"{compact_date[:4]}-{compact_date[4:6]}-{compact_date[6:8]}"
         try:
@@ -2366,7 +2366,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 if isinstance(tickets, list):
                     for item in tickets:
                         raw_ticket = item.get("ticket") if isinstance(item, dict) else item
-                        ticket = re.sub(r"\\s+", "", str(raw_ticket or "")).replace("－", "-").replace("−", "-")
+                        ticket = re.sub(r"\s+", "", str(raw_ticket or "")).replace("－", "-").replace("−", "-")
                         if re.fullmatch(r"[1-6]-[1-6]-[1-6]", ticket) and len(set(ticket.split("-"))) == 3:
                             normalized_tickets.add(ticket)
                 if not normalized_tickets:
