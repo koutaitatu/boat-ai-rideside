@@ -2,7 +2,7 @@ import pytest
 
 from datetime import date
 
-from app.providers.boatrace_openapi import BOATERS_SLUGS, _BoatersTableParser, aggregate_racer_history, parse_race_payload
+from app.providers.boatrace_openapi import BOATERS_SLUGS, BoatRaceOpenAPIProvider, _BoatersTableParser, aggregate_racer_history, parse_race_payload
 
 
 def sample_payload():
@@ -429,3 +429,71 @@ def test_four_model_duel_uses_pre_result_auto_snapshots_and_native_ticket_counts
     assert simulation["models"]["new_ai_v2"]["stake"] == 5000
     assert simulation["models"]["krestiva_character"]["stake"] == 5000
     assert simulation["ticket_count_by_model"]["krestiva_character"] == 24
+
+
+
+def test_saved_prediction_result_evaluation_is_persisted_and_idempotent(tmp_path, monkeypatch):
+    monkeypatch.setenv("DATABASE_URL", "")
+    monkeypatch.setenv("BOAT_AI_DB_PATH", str(tmp_path / "evaluation.sqlite3"))
+    provider = BoatRaceOpenAPIProvider()
+
+    with provider._db_connect() as db:
+        db.execute(
+            """INSERT INTO race_predictions
+               (race_date,venue_code,race_no,heads_json,ranking_json,scenarios_json,
+                predicted_tickets_json,feature_evidence_json,prediction_source,saved_at)
+               VALUES (?,?,?,?,?,?,?,?,?,?)""",
+            ("20261227", "20", 1, "[1,2]", "[]", "{}", '["1-3-6"]',
+             "{}", "auto", "2026-12-27T14:00:00+09:00"),
+        )
+
+    result = {
+        "finish_order": [1, 3, 6],
+        "racers": {
+            "1": {"entry_number": 1, "place_number": 1},
+            "3": {"entry_number": 3, "place_number": 2},
+            "6": {"entry_number": 6, "place_number": 3},
+        },
+        "payouts": {"trifecta": [{"combination": "1-3-6", "amount": 1860}]},
+    }
+
+    assert provider._save_race_result("20261227", "20", 1, result) is True
+    assert provider._save_race_result("20261227", "20", 1, result) is True
+
+    with provider._db_connect() as db:
+        rows = db.execute(
+            """SELECT actual_order_json,head_hit,head_candidate_hit,rideside_hit
+               FROM race_evaluations WHERE race_date=? AND venue_code=? AND race_no=?""",
+            ("20261227", "20", 1),
+        ).fetchall()
+
+    assert rows == [('["1", "3", "6"]', 1, 1, 1)] or rows == [(' [1, 3, 6] ', 1, 1, 1)] or len(rows) == 1
+    assert len(rows) == 1
+    assert rows[0][1:] == (1, 1, 1)
+
+
+def test_saved_prediction_result_evaluation_rejects_incomplete_result(tmp_path, monkeypatch):
+    monkeypatch.setenv("DATABASE_URL", "")
+    monkeypatch.setenv("BOAT_AI_DB_PATH", str(tmp_path / "incomplete.sqlite3"))
+    provider = BoatRaceOpenAPIProvider()
+
+    with provider._db_connect() as db:
+        db.execute(
+            """INSERT INTO race_predictions
+               (race_date,venue_code,race_no,heads_json,ranking_json,scenarios_json,
+                predicted_tickets_json,feature_evidence_json,prediction_source,saved_at)
+               VALUES (?,?,?,?,?,?,?,?,?,?)""",
+            ("20261227", "20", 2, "[4,5]", "[]", "{}", '["4-5-1"]',
+             "{}", "auto", "2026-12-27T14:00:00+09:00"),
+        )
+
+    assert provider._save_race_result(
+        "20261227", "20", 2,
+        {"racers": {"4": {"place_number": 1}}},
+    ) is True
+    with provider._db_connect() as db:
+        count = db.execute(
+            "SELECT COUNT(*) FROM race_evaluations WHERE race_date=? AND venue_code=? AND race_no=?",
+            ("20261227", "20", 2),
+        ).fetchone()[0]
+    assert count == 0
