@@ -6616,6 +6616,15 @@ window.loadPredictionReplayList=loadPredictionReplayList;
     </div>
   </div>
   
+  <section id="apifyAuditHistory" style="margin:14px 0;padding:12px;border:1px solid #b9cbe0;border-radius:12px;background:#edf4fc;color:#172b46">
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
+      <strong style="font-size:15px;color:#172b46">📚 Apify検証履歴</strong>
+      <button type="button" id="apifyAuditHistoryRefresh" style="padding:8px 12px;border:1px solid #8ba6c4;border-radius:9px;background:#fff;color:#173653;font-weight:800">履歴を更新</button>
+    </div>
+    <p style="margin:6px 0 9px;font-size:12px;line-height:1.55;color:#405874">保存済みの検証記録です。履歴を開いてもApifyの再取得は行わず、保存済み120点だけを表示します。4モデルの正式成績には混ぜません。</p>
+    <p id="apifyAuditHistoryStatus" role="status" aria-live="polite" style="margin:5px 0;color:#405874;font-size:12px">履歴を読み込んでいます…</p>
+    <div id="apifyAuditHistoryRows" style="display:grid;gap:7px"></div>
+  </section>
   <section id="historicalModelBackfillCard" style="margin:14px 0;padding:14px;border:1px solid #2b6685;border-radius:14px;background:#102b43;color:#edf7ff">
     <h3 style="margin:0 0 7px;color:#8ee7dc">🧪 過去4モデル予想の安全補完</h3>
     <p style="margin:0 0 10px;color:#d0e0ef;font-size:13px;line-height:1.65">2026年12月19日のうち、保存済み特徴データ8項目が全6艇分そろった60レースだけを対象に、1レースずつ生成・保存・4モデル確認します。不足84レースは対象外。既存予想は上書きしません。</p>
@@ -14116,5 +14125,58 @@ html:has(.kr-display [data-kr-mode="beginner"].active) #krFourModelSubtabContent
 #apifyAuditPanel #apifyAuditSummary>div small,#apifyAuditPanel #apifyAuditSummary>div strong{color:#172033!important;-webkit-text-fill-color:#172033!important;opacity:1!important}
 #apifyAuditPanel #apifyAuditRows>div span,#apifyAuditPanel #apifyAuditRows>div strong{color:#172033!important;-webkit-text-fill-color:#172033!important}
 </style>
+\n<script id="apify-audit-history-browser">
+(function(){
+ const rows=document.getElementById('apifyAuditHistoryRows');
+ const status=document.getElementById('apifyAuditHistoryStatus');
+ const refresh=document.getElementById('apifyAuditHistoryRefresh');
+ if(!rows||!status||!refresh)return;
+ const venueNames={1:'桐生',2:'戸田',3:'江戸川',4:'平和島',5:'多摩川',6:'浜名湖',7:'蒲郡',8:'常滑',9:'津',10:'三国',11:'びわこ',12:'住之江',13:'尼崎',14:'鳴門',15:'丸亀',16:'児島',17:'宮島',18:'徳山',19:'下関',20:'若松',21:'芦屋',22:'福岡',23:'唐津',24:'大村'};
+ function fmtDate(v){return String(v||'').replace(/^(\\d{4})(\\d{2})(\\d{2})$/,'$1/$2/$3');}
+ async function load(){
+  refresh.disabled=true;status.textContent='保存済み履歴を確認中…';rows.replaceChildren();
+  try{
+   const response=await fetch('/api/odds/apify-auto-preview/history?limit=50',{cache:'no-store'});
+   const data=await response.json();if(!response.ok)throw new Error(data.detail||('HTTP '+response.status));
+   if(!data.available)throw new Error('検証DBを利用できません。');
+   if(!data.items?.length){status.textContent='保存済みの検証履歴はまだありません。';return;}
+   status.textContent='保存済み '+data.count+' 件（最新50件）';
+   data.items.forEach(item=>{
+    const card=document.createElement('div');card.style.cssText='display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px;border:1px solid #c5d5e7;border-radius:10px;background:#fff;color:#172b46;min-width:0';
+    const info=document.createElement('div');info.style.cssText='min-width:0;font-size:12px;line-height:1.55';
+    const title=document.createElement('strong');title.style.cssText='display:block;color:#172b46;font-size:13px';title.textContent=fmtDate(item.date)+' ／ '+String(item.venue).padStart(2,'0')+' '+(venueNames[item.venue]||'開催場')+' '+item.race_no+'R';
+    const detail=document.createElement('span');detail.style.cssText='display:block;color:#405874';detail.textContent='120点 '+item.priced_ticket_count+'/120 ／ AI照合 '+(item.prediction_found?item.matched_count+'/'+item.ai_ticket_count+'点':'保存予想なし')+' ／ '+String(item.executed_at||'').replace('T',' ').slice(0,16);
+    info.append(title,detail);
+    const open=document.createElement('button');open.type='button';open.textContent='120点を開く';open.dataset.date=item.date;open.dataset.venue=item.venue;open.dataset.race=item.race_no;open.style.cssText='flex:0 0 auto;padding:9px 10px;border:0;border-radius:8px;background:#087fb8;color:#fff;font-size:12px;font-weight:800';
+    card.append(info,open);rows.append(card);
+   });
+  }catch(error){status.textContent='履歴を読み込めませんでした：'+(error?.message||String(error));}
+  finally{refresh.disabled=false;}
+ }
+ refresh.addEventListener('click',load);
+ rows.addEventListener('click',async event=>{
+  const button=event.target.closest('button[data-date]');if(!button)return;
+  button.disabled=true;button.textContent='読込中…';
+  try{
+   const url='/api/odds/apify-auto-preview/history/'+encodeURIComponent(button.dataset.date)+'/'+encodeURIComponent(button.dataset.venue)+'/'+encodeURIComponent(button.dataset.race);
+   const response=await fetch(url,{cache:'no-store'});const data=await response.json();
+   if(!response.ok)throw new Error(data.detail||('HTTP '+response.status));
+   const odds=data.odds&&typeof data.odds==='object'?data.odds:{};
+   const entries=Object.entries(odds).filter(([ticket,value])=>/^[1-6]-[1-6]-[1-6]$/.test(ticket)&&new Set(ticket.split('-')).size===3&&Number.isFinite(Number(value))&&Number(value)>=1).sort((a,b)=>a[0].localeCompare(b[0]));
+   if(entries.length!==120)throw new Error('保存データが120点揃っていません（'+entries.length+'/120）。');
+   const result=document.getElementById('auditApifyResult'),summary=document.getElementById('auditApifySummary'),list=document.getElementById('auditApifyOdds'),evalBox=document.getElementById('auditApifyEvaluation'),auditStatus=document.getElementById('auditApifyStatus');
+   if(!result||!summary||!list)throw new Error('表示エリアが見つかりません。');
+   summary.textContent=fmtDate(data.date)+' ／ 場'+String(data.venue).padStart(2,'0')+' ／ '+data.race_no+'R ／ 保存済み120点（再取得なし）';
+   list.replaceChildren();
+   entries.forEach(([ticket,value])=>{const cell=document.createElement('div');cell.style.cssText='display:flex;justify-content:space-between;gap:8px;padding:6px 7px;border-bottom:1px solid #e5ebf3;font-size:12px;color:#203653';const name=document.createElement('span');name.textContent=ticket;const odd=document.createElement('strong');odd.textContent=Number(value).toFixed(1)+'倍';cell.append(name,odd);list.append(cell);});
+   result.hidden=false;if(evalBox)evalBox.hidden=true;
+   if(auditStatus)auditStatus.textContent='保存済み検証記録を表示しました。Apifyへの再アクセス・通常オッズ保存は行っていません。';
+   result.scrollIntoView({behavior:'smooth',block:'nearest'});
+  }catch(error){status.textContent='履歴表示エラー：'+(error?.message||String(error));}
+  finally{button.disabled=false;button.textContent='120点を開く';}
+ });
+ load();
+})();
+</script>
 \n</body>
 </html>

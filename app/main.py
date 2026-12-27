@@ -6474,6 +6474,70 @@ def _apify_audit_cache_is_fresh(executed_at: str, max_age_seconds: int = 180) ->
         return False
 
 
+@app.get("/api/odds/apify-auto-preview/history")
+def list_apify_audit_history(limit: int = Query(default=50, ge=1, le=100)):
+    """List isolated Apify verification records; never starts an Actor run."""
+    if not getattr(provider, "_db_available", False):
+        return {"available": False, "items": [], "count": 0, "error": "database_unavailable"}
+    try:
+        with provider._db_connect() as db:
+            rows = db.execute(
+                """SELECT race_date, venue_code, race_no, status, payload_json, executed_at
+                   FROM apify_ai_audit_runs
+                   ORDER BY race_date DESC, executed_at DESC, CAST(venue_code AS INTEGER), race_no
+                   LIMIT ?""", (limit,)
+            ).fetchall()
+        items = []
+        for row in rows:
+            try:
+                payload = json.loads(row[4] or "{}")
+            except (TypeError, ValueError):
+                payload = {}
+            summary = payload.get("summary") if isinstance(payload, dict) else {}
+            items.append({
+                "date": str(row[0]), "venue": int(row[1]), "race_no": int(row[2]),
+                "status": str(row[3]), "executed_at": str(row[5]),
+                "priced_ticket_count": int(payload.get("priced_ticket_count") or 0),
+                "ai_ticket_count": int(payload.get("ai_ticket_count") or 0),
+                "matched_count": int(payload.get("matched_count") or 0),
+                "prediction_found": bool(payload.get("prediction_found")),
+                "min_odds": (summary or {}).get("min_odds"),
+                "max_odds": (summary or {}).get("max_odds"),
+                "average_odds": (summary or {}).get("average_odds"),
+            })
+        return {"available": True, "items": items, "count": len(items)}
+    except Exception as exc:
+        logger.exception("APIFY_AUDIT_HISTORY_LIST_FAILED")
+        raise HTTPException(status_code=503, detail="Apify検証履歴を読み取れませんでした。") from exc
+
+
+@app.get("/api/odds/apify-auto-preview/history/{race_date}/{venue}/{race_no}")
+def get_apify_audit_history_record(race_date: str, venue: int, race_no: int):
+    """Read one previously saved verification payload without contacting Apify."""
+    if not re.fullmatch(r"\\d{8}", str(race_date or "")) or venue not in range(1, 25) or race_no not in range(1, 13):
+        raise HTTPException(status_code=422, detail="日付・開催場・レース番号が正しくありません。")
+    if not getattr(provider, "_db_available", False):
+        raise HTTPException(status_code=503, detail="検証DBを利用できません。")
+    try:
+        with provider._db_connect() as db:
+            row = db.execute(
+                """SELECT status, payload_json, executed_at FROM apify_ai_audit_runs
+                   WHERE race_date=? AND venue_code=? AND race_no=?""",
+                (race_date, f"{venue:02d}", race_no),
+            ).fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail="このレースの保存済み検証記録はありません。")
+        payload = json.loads(row[1] or "{}")
+        if not isinstance(payload, dict) or not isinstance(payload.get("odds"), dict):
+            raise HTTPException(status_code=422, detail="保存済みオッズデータが不完全です。")
+        return {**payload, "cached": True, "saved_record": True, "executed_at": row[2], "status": row[0]}
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logger.exception("APIFY_AUDIT_HISTORY_READ_FAILED date=%s venue=%s race=%s", race_date, venue, race_no)
+        raise HTTPException(status_code=503, detail="保存済み検証記録を読み取れませんでした。") from exc
+
+
 @app.post("/api/odds/apify-auto-preview")
 async def auto_preview_apify_odds(request: Request):
     """Server-side, deduplicated preview for both Apify panels; never writes live odds."""
