@@ -14285,5 +14285,15 @@ html:has(.kr-display [data-kr-mode="beginner"].active) #krFourModelSubtabContent
  }
 }
 </style>
+
+<style id="krestiva-home-hide-top-tabs-final-v3">
+/* Final cascade guard: keep the fixed bottom navigation as the only mobile nav on Home. */
+@media(max-width:600px){
+ html body:has(.main-tab[data-tab="home"].active) nav.main-tabs{
+  display:none!important;visibility:hidden!important;max-height:0!important;
+  margin:0!important;padding:0!important;border:0!important;overflow:hidden!important;
+ }
+}
+</style>
 </body>
 </html>
