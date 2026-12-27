@@ -6691,6 +6691,13 @@ body.analysis-shot-focus section[data-panel=analysis] #aiDuelPerformance,body.an
   #courseShadowComparisonVisual{min-width:0;overflow-wrap:anywhere}
   #apifyAuditHistoryRows{gap:6px!important}
  }
+
+ /* Verification date fields: prevent native iOS date controls from overflowing their grid cells. */
+ #fundBtDateGrid,#headConfidenceDateGrid{grid-template-columns:repeat(2,minmax(0,1fr))!important;min-width:0!important}
+ #fundBtDateGrid>label,#headConfidenceDateGrid>label{display:block;min-width:0!important;width:100%;box-sizing:border-box}
+ #fundBtDateGrid input[type="date"],#headConfidenceDateGrid input[type="date"]{display:block;width:100%!important;max-width:100%!important;min-width:0!important;box-sizing:border-box!important}
+ #fundBtDateGrid label:has(#fundBtBudget){grid-column:1/-1}
+ @media(max-width:360px){#fundBtDateGrid,#headConfidenceDateGrid{grid-template-columns:minmax(0,1fr)!important}}
 </style>
 <script id="krestiva-audit-quicknav-v2">
 document.getElementById('auditQuickNav')?.addEventListener('click',event=>{
@@ -6711,7 +6718,7 @@ document.getElementById('auditQuickNav')?.addEventListener('click',event=>{
 <section class="card" data-panel="audit" style="margin:20px 0;padding:18px" hidden>
  <h2 id="fundAllocationBacktestPanel" style="scroll-margin-top:125px">03-01 トリガミ検証｜過去オッズ × トリガミ回避 資金配分バックテスト</h2>
  <p class="muted">保存済みAI買い目・過去オッズ履歴・確定着順を使い、均等配分とトリガミ回避配分を比較します。購入記録や通常の資金配分には保存しません。払戻は保存オッズによる推定です。</p>
- <div class="grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px">
+ <div id="fundBtDateGrid" class="grid" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px">
   <label>開始日<input id="fundBtStart" type="date"></label>
   <label>終了日<input id="fundBtEnd" type="date"></label>
   <label>1レース予算（円）<input id="fundBtBudget" type="number" min="100" max="100000" step="100" value="5000"></label>
@@ -7039,7 +7046,7 @@ window.loadPredictionReplayList=loadPredictionReplayList;
 <section class="card" id="headConfidencePanel" data-panel="audit" style="margin:16px 0;scroll-margin-top:125px" hidden>
  <div class="kr-shot-index"><span>03-05</span> 頭候補の検証</div><h2>頭候補の信頼度検証</h2>
  <p class="muted">保存済みAI予想の先頭頭候補・選択頭候補を、確定した1着と比較します。結果未確定レースは含みません。</p>
- <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px">
+ <div id="headConfidenceDateGrid" class="grid" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px">
   <label>開始日<input id="headConfidenceStart" type="date"></label>
   <label>終了日<input id="headConfidenceEnd" type="date"></label>
  </div>
@@ -10226,8 +10233,8 @@ body .wrap #previewSection .preview-evaluation-card .preview-note{color:#d2e1f1!
     const total=Number(data.total||job.days||365), done=Number(data.processed||0);
     const pct=Number(data.progress_percent ?? (total?Math.round(done/total*100):0));
     if(bar)bar.style.width=Math.max(0,Math.min(100,pct))+'%';
-    if(label)label.textContent='進捗：'+pct+'%（'+done+' / '+total+'日・残り'+Math.max(0,total-done)+'日）';
-    const rows=['状態：'+(data.running?'実行中':(data.job_state||job.state||'待機中')),'進捗：'+pct+'%（'+done+' / '+total+'日）','保存日数：'+(data.completed_files??'確認中')+'日','保存レコード：'+(data.stored_result_rows??'確認中')+'艇分','エラー：'+(data.error||job.last_error||'なし')];
+    if(label)label.textContent='今回の取得進捗：'+pct+'%（'+done+' / '+total+'日・残り'+Math.max(0,total-done)+'日）';
+    const rows=['状態：'+(data.running?'実行中':(data.job_state||job.state||'待機中')),'今回の取得進捗：'+pct+'%（'+done+' / '+total+'日）','累計保存日数：'+(data.completed_files??'確認中')+'日','保存レコード：'+(data.stored_result_rows??'確認中')+'艇分','エラー：'+(data.error||job.last_error||'なし')];
     if(Array.isArray(data.daily_files)){rows.push('','【直近の日付別状況】');data.daily_files.slice(0,12).forEach(x=>rows.push(x.date+'：'+x.status+'／'+x.records+'艇'));}
     box.textContent=rows.join('\n');
   }
