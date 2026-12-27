@@ -5735,6 +5735,12 @@ body #krestivaRaceHub{margin-bottom:14px!important}
 .venue-mode-check ol{margin:0;padding-left:21px;color:#e0ebf8;font-size:13px;font-weight:700;line-height:1.8}
 .venue-mode-check p{margin:8px 0 0;padding-top:8px;border-top:1px solid #ffffff20;color:#bfcfe2;font-size:12px;line-height:1.65}
 @media(max-width:560px){.venue-mode-panel{padding:12px!important}.venue-mode-race-card{padding:14px}.venue-mode-actions button{min-height:64px!important;font-size:13px!important}}
+
+/* Reduce the oversized gap between the title and selected-race card. */
+.venue-mode-heading{margin:0 0 7px!important;padding:0 2px 3px!important;border-bottom:0!important}
+.venue-mode-heading h2{margin:2px 0 0!important}
+.venue-mode-race-card{margin-top:0!important}
+@media(max-width:560px){.venue-mode-heading{margin-bottom:6px!important;padding-bottom:2px!important}}
 </style>
 <section class="card" data-panel=analysis hidden><div class="dashboard-hero"><h2>KRESTIVA AI 分析</h2><p>保存済み予想と結果照合データから、AIの成績を数字で確認します。</p><button type="button" id="analysisShotToggle" onclick="document.body.classList.toggle('analysis-shot-mode');document.body.classList.remove('analysis-shot-focus');document.querySelectorAll('section[data-panel=analysis] .analysis-shot-active').forEach(e=>e.classList.remove('analysis-shot-active'));this.textContent=document.body.classList.contains('analysis-shot-mode')?'スクショ表示を終了':'📸 スクショ用に整える';" style="margin-top:10px;background:#1767c5;color:#fff;border:1px solid #75b7ff;min-height:42px">📸 スクショ用に整える</button><div id="analysisQuickNav" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin-top:10px">
 <button type="button" onclick="analysisShowSection('overview')" style="min-height:42px;background:#294968;color:#fff;border:1px solid #6a8eae;border-radius:9px;font-weight:800">07-02 全体成績</button>
