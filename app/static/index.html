@@ -6708,6 +6708,163 @@ document.getElementById('auditQuickNav')?.addEventListener('click',event=>{
  if(id==='passDecisionPanel')window.loadPassDecisionHistory?.();
 });
 </script>
+<section class="card" data-panel="audit" style="margin:20px 0;padding:18px" hidden>
+ <h2 id="fundAllocationBacktestPanel" style="scroll-margin-top:125px">03-01 トリガミ検証｜過去オッズ × トリガミ回避 資金配分バックテスト</h2>
+ <p class="muted">保存済みAI買い目・過去オッズ履歴・確定着順を使い、均等配分とトリガミ回避配分を比較します。購入記録や通常の資金配分には保存しません。払戻は保存オッズによる推定です。</p>
+ <div class="grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px">
+  <label>開始日<input id="fundBtStart" type="date"></label>
+  <label>終了日<input id="fundBtEnd" type="date"></label>
+  <label>1レース予算（円）<input id="fundBtBudget" type="number" min="100" max="100000" step="100" value="5000"></label>
+ </div>
+ <div class="actions"><button type="button" id="fundBtRunButton" onclick="runFundAllocationBacktest()">過去データで配分検証</button></div>
+ <pre id="fundBtStatus" style="white-space:pre-wrap;overflow-wrap:anywhere;margin-top:12px;color:#172033;background:#f4f7fb;padding:12px;border-radius:10px">期間と予算を設定して検証を開始してください。</pre>
+  <section id="fundBtChartPanel" style="display:none;margin:14px 0;padding:12px;border:1px solid #365d82;border-radius:14px;background:#0b1e32;color:#eaf4ff"><h3 style="margin:0 0 5px;color:#eaf4ff">累積収支グラフ</h3><p style="margin:0 0 10px;color:#b8cde0;font-size:12px;line-height:1.6">レースを時系列に並べ、1レースごとの推定収支を積み上げます。0円ラインより上なら累積プラス、下なら累積マイナスです。</p><div style="display:flex;flex-wrap:wrap;gap:12px;font-size:12px;margin:0 0 8px"><span style="color:#ff5b62">━ 均等配分</span><span style="color:#42d7b0">━ トリガミ回避配分</span></div><div id="fundBtCumulativeChart" role="img" aria-label="均等配分とトリガミ回避配分の累積収支グラフ" style="width:100%;overflow:hidden"></div><div id="fundBtChartSummary" style="font-size:12px;color:#c9d9e8;line-height:1.7;margin-top:8px"></div></section>
+</section>
+<div class="card" id="fundAllocationPeriodComparison" style="margin:20px 0;padding:18px;border:2px solid #438cff;background:linear-gradient(145deg,#192e49,#122238);border-radius:16px">
+    <h2>前半・後半の成績比較（読み取り専用）</h2>
+    <p class="muted">保存済みAI予想・保存オッズ・確定着順がそろった検証可能レースを日付順に並べ、対象件数がほぼ同じになるよう前半・後半に分割します。購入記録・通常オッズ・資金配分DBは変更しません。</p>
+    <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin:10px 0">
+      <label>開始日<input id="fundPeriodStartDate" type="date" value="2026-06-16"></label>
+      <label>終了日<input id="fundPeriodEndDate" type="date" value="2026-12-15"></label>
+    </div>
+    <label>1レース予算（円）<input id="fundPeriodBudget" type="number" min="100" max="100000" step="100" value="5000"></label>
+    <button type="button" id="fundPeriodCompareButton" onclick="runFundAllocationPeriodComparison()" style="margin-top:10px">前半・後半を比較する</button>
+    <pre id="fundPeriodCompareResult" role="status" aria-live="polite" style="white-space:pre-wrap;overflow-wrap:anywhere;margin-top:12px;background:#f8fafc;color:#172033;border:1px solid #dbe3ef;line-height:1.7;padding:14px">期間を確認して「前半・後半を比較する」を押してください。</pre>
+  </div>
+<section id="scenarioEvalPanel" class="analysis-chart-card" style="margin:16px 0;border:1px solid #7b91ad;padding:14px;border-radius:14px">
+ <div id="scenarioEvalHeader" style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
+  <div><h3 style="margin:0">展開別・6点買い目の自動検証</h3><p id="scenarioEvalHelp" class="muted" style="margin:5px 0">逃げ・差し・まくり・まくり差しを独立保存。各6点×100円の参考シミュレーションです。</p></div>
+  <div style="display:flex;gap:7px;flex-wrap:wrap"><button type="button" class="secondary" onclick="loadScenarioEvaluation()">展開成績を更新</button><button id="scenarioScreenshotToggle" type="button" onclick="toggleScenarioScreenshotMode()" style="background:#d5a83d;color:#172b46;font-weight:850">📸 スクショ用表示</button></div>
+ </div>
+ <div id="scenarioConditionCaptureBar" style="display:flex;gap:8px;flex-wrap:wrap;margin:10px 0">
+  <button id="scenarioConditionScreenshotToggle" type="button" onclick="toggleScenarioConditionCaptureMode()" style="display:block;width:100%;min-height:52px;background:#8fc7e8;color:#10243d;border:2px solid #d7edff;border-radius:12px;font-size:17px;font-weight:900;box-shadow:0 3px 0 #315678">📸 条件分析だけスクショ（新機能）</button>
+ </div>
+ <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:10px 0">
+  <label for="scenarioEvalDate">日付（空欄＝全期間）</label><input id="scenarioEvalDate" type="date" style="max-width:170px">
+  <button type="button" class="secondary" onclick="loadScenarioEvaluation()">表示</button>
+ </div>
+ <p id="scenarioEvalStatus" class="muted" aria-live="polite">展開別の保存・照合データを読み込みます。</p>
+ <div id="scenarioEvalPending" class="muted" style="margin:8px 0;padding:10px;border:1px solid #7b91ad;border-radius:10px">未照合レースを確認中…</div>
+ <div id="scenarioConditionAnalysis" style="margin:12px 0;padding:12px;border:1px solid #7b91ad;border-radius:12px"><h4 style="margin:0 0 8px">条件別・展開成績分析</h4><p class="muted">予想保存時点の展示・ST・1号艇勝率・合成オッズで比較します。</p>条件別データを読み込み中…</div>
+ <div id="scenarioEvalSummary" class="analysis-chart-grid"></div>
+ <h4>展開別ランキング（10レース以上）</h4>
+ <div id="scenarioEvalRanking" class="analysis-chart-grid"></div>
+ <h4 id="scenarioEvalHistoryTitle">レース単位の比較履歴</h4>
+ <div id="scenarioEvalHistory" style="overflow:auto">履歴を読み込み中…</div>
+</section>
+  <div id="auditApifyOddsPanel" style="margin:12px 0 18px;padding:14px;border:1px solid #8ea9ca;border-radius:14px;background:#f2f6fc;color:#172b46">
+    <h3 style="margin:0 0 6px;color:#173653!important;font-size:17px">過去オッズ取得（Apify・検証用）</h3>
+    <p style="margin:0 0 10px;color:#526780;font-size:12px;line-height:1.6">指定した過去レースの3連単120点を取得し、検証専用の隔離DBに保存して資金配分バックテストから参照します。ライブオッズ・通常のオッズ履歴DB・購入記録には反映しません。</p>
+    <div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;align-items:end">
+      <label style="display:block;grid-column:1/-1;width:100%;max-width:100%;min-width:0;box-sizing:border-box;overflow:hidden;font-size:13px;font-weight:750;color:#334b68">対象日<input id="auditApifyDate" type="date" value="2026-12-13" style="display:block;width:calc(100% - 2px)!important;max-width:calc(100% - 2px)!important;min-width:0!important;height:48px;box-sizing:border-box;margin:5px 1px 0;padding:8px 10px;border:1px solid #9fb2ca;border-radius:10px;background:#fff;color:#172b46;font-size:16px;appearance:none;-webkit-appearance:none"></label>
+      <label style="min-width:0;font-size:13px;font-weight:750;color:#334b68">競艇場を選択<select id="auditApifyVenue" style="display:block;width:100%;height:48px;box-sizing:border-box;min-width:0;margin-top:5px;padding:8px 10px;border:1px solid #9fb2ca;border-radius:10px;background:#fff;color:#172b46;font-size:16px">
+       <option value="1">01｜桐生</option><option value="2">02｜戸田</option><option value="3">03｜江戸川</option><option value="4">04｜平和島</option><option value="5">05｜多摩川</option><option value="6">06｜浜名湖</option><option value="7">07｜蒲郡</option><option value="8">08｜常滑</option><option value="9">09｜津</option><option value="10">10｜三国</option><option value="11">11｜びわこ</option><option value="12">12｜住之江</option><option value="13">13｜尼崎</option><option value="14">14｜鳴門</option><option value="15">15｜丸亀</option><option value="16" selected>16｜児島</option><option value="17">17｜宮島</option><option value="18">18｜徳山</option><option value="19">19｜下関</option><option value="20">20｜若松</option><option value="21">21｜芦屋</option><option value="22">22｜福岡</option><option value="23">23｜唐津</option><option value="24">24｜大村</option>
+      </select></label>
+      <label style="min-width:0;font-size:13px;font-weight:750;color:#334b68">レース<input id="auditApifyRace" type="number" min="1" max="12" value="1" style="display:block;width:100%;height:48px;box-sizing:border-box;min-width:0;margin-top:5px;padding:8px 10px;border:1px solid #9fb2ca;border-radius:10px;background:#fff;color:#172b46;font-size:16px"></label>
+    </div>
+    <p style="margin:10px 0 0;color:#526780;font-size:12px">Apify接続はRenderサーバー側で自動実行します。トークン入力は不要です。</p>
+    <button type="button" class="secondary" id="auditApifyFetchButton" style="width:100%;margin-top:9px">検証用オッズ120点を取得</button>
+    <p id="auditApifyStatus" role="status" aria-live="polite" style="margin:9px 0 0;color:#344b68;font-size:13px;line-height:1.6">未取得</p>
+    <div id="auditApifyProgress" hidden style="margin-top:10px;padding:12px;background:#10243b;border:1px solid #34516f;border-radius:12px">
+      <div style="display:flex;justify-content:space-between;gap:8px;font-size:13px;font-weight:800;color:#fff!important"><span style="color:#fff!important">3連単オッズ受信率</span><strong id="auditApifyProgressText" style="color:#fff!important">0%（0/120点）</strong></div>
+      <div style="height:10px;margin-top:7px;border-radius:99px;background:#42566e;overflow:hidden"><div id="auditApifyProgressBar" style="height:100%;width:0%;background:#16a36a;border-radius:99px;transition:width .25s"></div></div>
+    </div>
+    <div id="auditApifyResult" hidden style="margin-top:10px;padding:10px;background:#fff;border:1px solid #cbd8e8;border-radius:10px">
+      <strong id="auditApifySummary" style="display:block;margin-bottom:8px;color:#173653"></strong>
+      <div id="auditApifyOdds" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;max-height:300px;overflow:auto;color:#172b46!important;opacity:1!important"></div>
+    </div>
+    <div id="auditApifyEvaluation" hidden style="margin-top:12px;padding:12px;border:1px solid #b9cbe0;border-radius:10px;background:#eaf2fb;color:#173653">
+      <strong style="display:block;margin-bottom:7px">AI予想との照合（参考シミュレーション）</strong>
+      <div id="auditApifyEvaluationBody" style="font-size:13px;line-height:1.8"></div>
+      <p style="margin:7px 0 0;font-size:11px;color:#526780">均等100円／点の仮定計算です。実際の購入額・払戻・収益ではありません。AI予想と確定着順が保存されていない場合は照合できません。</p>
+    </div>
+  </div>
+  
+  <details id="apifyAuditHistory" style="margin:14px 0;padding:12px;border:1px solid #b9cbe0;border-radius:12px;background:#edf4fc;color:#172b46">
+    <summary style="font-size:15px;color:#172b46;font-weight:900">📚 Apify検証履歴（保存済み・4モデル正式成績とは別集計）</summary>
+    <div style="display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap;margin-top:9px">
+      <button type="button" id="apifyAuditHistoryRefresh" style="padding:8px 12px;border:1px solid #8ba6c4;border-radius:9px;background:#fff;color:#173653;font-weight:800">履歴を更新</button>
+    </div>
+    <p style="margin:6px 0 9px;font-size:12px;line-height:1.55;color:#405874">保存済みの検証記録です。履歴を開いてもApifyの再取得は行わず、保存済み120点だけを表示します。4モデルの正式成績には混ぜません。</p>
+    <p id="apifyAuditHistoryStatus" role="status" aria-live="polite" style="margin:5px 0;color:#405874;font-size:12px">履歴を読み込んでいます…</p>
+    <div id="apifyAuditHistoryRows" style="display:grid;gap:7px"></div>
+  </details>
+  <details id="historicalModelBackfillCard" style="margin:14px 0;padding:14px;border:1px solid #2b6685;border-radius:14px;background:#102b43;color:#edf7ff">
+    <summary style="color:#8ee7dc;font-weight:900">🧪 過去4モデル予想の安全補完（対象条件・実行履歴を開く）</summary>
+    <div style="margin-top:10px">
+    <section id="historicalModelBackfillCardInner" style="display:contents"> style="margin:14px 0;padding:14px;border:1px solid #2b6685;border-radius:14px;background:#102b43;color:#edf7ff">
+    <h3 style="margin:0 0 7px;color:#8ee7dc">🧪 過去4モデル予想の安全補完</h3>
+    <p style="margin:0 0 10px;color:#d0e0ef;font-size:13px;line-height:1.65">2026年12月19日のうち、保存済み特徴データ8項目が全6艇分そろった60レースだけを対象に、1レースずつ生成・保存・4モデル確認します。不足84レースは対象外。既存予想は上書きしません。</p>
+    <div id="historicalModelBackfillTargets" style="font-size:13px;line-height:1.8;margin:8px 0 12px">対象：2026/12/19・60レース（保存済み特徴データ完全なレースのみ）</div>
+    <button type="button" id="historicalModelBackfillRun" style="width:100%;min-height:50px;border:0;border-radius:10px;background:#087c83;color:#fff;font-size:15px;font-weight:900">12/19の60レースを順番に補完・照合</button>
+    <pre id="historicalModelBackfillStatus" role="status" aria-live="polite" style="white-space:pre-wrap;overflow-wrap:anywhere;margin:10px 0 0;padding:11px;border-radius:10px;background:#071b2c;color:#dcecff;font-size:12px;line-height:1.7">未実行。12/19の対象60レースのみ処理します。各レースで4モデルが確認できない場合は停止します。</pre>
+    </section>
+    </div>
+  </details>
+  <div class="kr-shot-index" id="krShot06Top"><span>03-02</span> 検証メニュー｜スクショ番号</div><h2>AI予想・結果 自動検証</h2>
+  <section id="failureAnalysisLauncher" style="margin:12px 0;padding:14px;border:2px solid #55a9df;border-radius:14px;background:#102f4a;color:#fff">
+    <div style="font-size:17px;font-weight:900;line-height:1.4;color:#fff">03-08｜AI予想の敗因分析</div>
+    <p style="font-size:13px;line-height:1.6;color:#d8ebfa;margin:7px 0 10px">不的中の原因候補を8項目に分けて確認できます。今日の照合をやり直す必要はありません。</p>
+    <button type="button" id="showFailureAnalysisButton" onclick="(async b=>{const s=document.getElementById('failureAnalysisLauncherStatus');b.disabled=true;b.textContent='03-08 読み込み中…';if(s)s.textContent='保存済み検証データを読み込んでいます…';try{if(typeof window.__krestivaShowFailureAnalysis!=='function')throw new Error('分析機能の読み込みが完了していません。ページを再読み込みしてください。');await window.__krestivaShowFailureAnalysis();if(s&&!s.textContent.includes('エラー')&&!s.textContent.includes('ありません'))s.textContent='分析データの読み込み処理が終了しました。';}catch(e){if(s)s.textContent='読み込みエラー：'+(e&&e.message||e);b.textContent='03-08 再読み込みする ↓';}finally{b.disabled=false;if(b.textContent==='03-08 読み込み中…')b.textContent='03-08 敗因分析を表示する ↓';}})(this)" style="width:100%;min-height:50px;border:0;border-radius:10px;background:#75c5ff;color:#08243b;font-size:15px;font-weight:900">03-08 敗因分析を表示する ↓</button>
+    <div id="failureAnalysisLauncherStatus" role="status" style="font-size:11px;line-height:1.5;color:#d8ebfa;margin-top:8px">ボタンを押すと保存済みの検証データを読み込みます。</div>
+  </section>
+  <p class="muted">日付を指定すると、全国24場・最大288レース分の保存済みAI予想を対象に、公式結果アーカイブを自動取得して照合します。全期間の集計とは分けて表示します。予想が事前保存されていないレースは的中率の対象外です。</p>
+  <div style="display:grid;grid-template-columns:1fr;gap:8px;margin:10px 0">
+    <button type="button" id="auditTodayButton" style="position:relative;z-index:20;pointer-events:auto;touch-action:manipulation;min-height:48px;background:#245bd2;color:#fff;font-weight:800">今日の全レースを照合</button>
+  </div>
+  <label>過去日・指定日の照合<input id="auditDate" type="date"></label>
+  <button type="button" id="auditRefreshButton" onclick="window.__krestivaRunAuditButton(this)" style="position:relative;z-index:20;pointer-events:auto;touch-action:manipulation">選択した日の全レースを照合</button>
+  <p class="muted" style="font-size:12px;margin:6px 0 10px">通常は「今日の全レースを照合」を押してください。過去の結果を確認するときだけ日付を変更します。</p>
+  <div id="auditProgressPanel" style="display:none;margin:14px 0;padding:16px;border:1px solid #45658c;border-radius:14px;background:#142943;color:#f1f6ff;box-shadow:0 6px 18px rgba(0,0,0,.18)" role="status" aria-live="polite">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><strong id="auditProgressLabel" style="color:#f1f6ff;font-size:16px;line-height:1.5">検証更新中</strong><strong id="auditProgressPercent" style="font-size:22px;color:#8db7ff;font-variant-numeric:tabular-nums">0%</strong></div>
+    <div style="height:12px;background:#e2e8f0;border-radius:99px;overflow:hidden;margin:9px 0"><div id="auditProgressBar" style="height:100%;width:0%;background:#2563eb;border-radius:99px;transition:width .3s"></div></div>
+    <div id="auditProgressDetail" style="font-size:14px;color:#d4e0f0;line-height:1.7">処理を開始しています。</div>
+    <div style="font-size:12px;color:#aebfd4;margin-top:8px;line-height:1.6">※工程の進み具合を示す目安です。レース件数の完了率ではありません。</div>
+  </div>
+  <button type="button" id="historicalBacktestRunButton" class="secondary" style="touch-action:manipulation;min-height:48px">未保存レースを参考再計算</button>
+  <pre id="historicalBacktestStatus" style="white-space:pre-wrap;overflow-wrap:anywhere;margin-top:10px">未保存レースの参考再計算はまだ実行していません。</pre>
+  <button type="button" id="allTimePerformanceRunButton" class="secondary" style="margin:8px 0;touch-action:manipulation;min-height:48px">累計・過去保存データを分析</button>
+  <pre id="allTimePredictionPerformance" style="white-space:pre-wrap;overflow-wrap:anywhere;margin-top:10px;background:#f8fafc;color:#172033;border:1px solid #dbe3ef;line-height:1.65;padding:12px">累計分析はまだ実行していません。</pre>
+  <button type="button" id="courseShadowCompareButton" class="secondary" style="margin:8px 0;min-height:48px;touch-action:manipulation">現行AI vs 実験AIを比較</button>
+  <div id="courseShadowComparisonVisual" style="margin-top:12px"></div>
+  <div id="courseShadowCaptureTools" hidden style="display:none"></div>
+  <details id="courseShadowDetails" style="margin:10px 0;background:#f8fafc;color:#172033;border:1px solid #cbd5e1;border-radius:12px;padding:10px 12px">
+    <summary style="cursor:pointer;font-weight:800;color:#17365f">詳細データ・順位変動診断を開く（必要なときだけ）</summary>
+    <pre id="courseShadowComparison" style="white-space:pre-wrap;overflow-wrap:anywhere;margin-top:10px;background:#f8fafc;color:#172033;border:1px solid #dbe3ef;line-height:1.55;padding:12px;font-size:13px">比較はまだ実行していません。検証対象日を指定して実行してください。</pre>
+  </details>
+  <style>
+    #courseShadowComparisonVisual.capture-mode{padding:8px;border-radius:12px;background:#0c192b}
+    #courseShadowComparisonVisual.capture-mode>*{break-inside:avoid;page-break-inside:avoid}
+    #courseShadowComparisonVisual.capture-mode [style*="padding"]{padding:9px!important}
+    #courseShadowComparisonVisual.capture-mode [style*="font-size"]{line-height:1.35!important}
+    #courseShadowDetails[hidden],#courseShadowCaptureTools[hidden]{display:none!important}
+  </style>
+  <div id="dailyAuditDashboard" style="margin-top:14px"></div>
+<script>
+function toggleCourseShadowScreenshotMode(){
+ const visual=document.getElementById("courseShadowComparisonVisual");
+ const details=document.getElementById("courseShadowDetails");
+ const tools=document.getElementById("courseShadowCaptureTools");
+ const button=document.getElementById("courseShadowScreenshotButton");
+ if(!visual||!details||!button)return;
+ const enabled=button.dataset.capture!=="1";
+ button.dataset.capture=enabled?"1":"0";
+ button.textContent=enabled?"↩ 通常表示に戻す":"📸 スクショ用まとめ";
+ visual.classList.toggle("capture-mode",enabled);
+ details.open=false;
+ details.hidden=enabled;
+ if(tools)tools.style.display="flex";
+ if(enabled)visual.scrollIntoView({behavior:"smooth",block:"start"});
+}
+</script>
+
+  <pre id="predictionAuditStatus" style="white-space:pre-wrap;overflow-wrap:anywhere;margin-top:12px;background:#f8fafc;color:#172033;border:1px solid #dbe3ef;line-height:1.65">日付を選んで「指定日の検証状況を更新」を押してください。</pre>
+  <div style="margin-top:18px;padding:14px;border:1px solid #cbd8ea;border-radius:14px;background:#f7faff;color:#172033">
+    <h3 style="margin:0 0 8px;color:#172033!important;font-size:18px;font-weight:800">全国24場・自動予想保存状況</h3>
+    <p class="muted" style="margin:0 0 10px;color:#334155!important;opacity:1!important;font-size:14px;font-weight:600;line-height:1.7">サーバーが開催場を定期巡回し、締切前のレースを対象に展示・STがそろった時点で予想を自動保存・更新します。Safariを開いておく必要はありません。</p>
+    <button type="button" class="secondary" onclick="refreshAutoPredictionStatus()">自動保存状況を確認</button>
+    <details id="autoPredictionStatusDetails" style="margin-top:10px;background:#fff;color:#172033;border:1px solid #dbe3ef;border-radius:10px;padding:10px 12px"><summary style="cursor:pointer;color:#1e3a5f;font-weight:800;font-size:14px;line-height:1.5">巡回・保存の詳細を表示（必要なときだけ）</summary><pre id="autoPredictionStatus" style="white-space:pre-wrap;overflow-wrap:anywhere;margin:10px 0 0;background:#fff;color:#172033!important;border:0;padding:0;line-height:1.65;font-size:13px;font-weight:600">自動保存状況を確認してください。</pre></details>
+  </div>
 <section class="card" id="passDecisionPanel" data-panel="audit" hidden style="display:block;width:100%;max-width:100%;min-width:0;box-sizing:border-box;overflow:visible;height:auto;max-height:none;margin:12px 0;padding:14px;border:1px solid #47749a;border-radius:14px;background:#0d2238;color:#edf6ff;scroll-margin-top:12px">
  <div style="font-size:11px;color:#9bc9eb;font-weight:900">03-09｜見送り判断の検証</div>
  <h2 style="margin:4px 0 6px;font-size:20px;color:#fff">見送って正解だった？</h2>
@@ -6885,163 +7042,7 @@ window.filterPassDecisionHistory=function(filter){
 };
 window.loadPredictionReplayList=loadPredictionReplayList;
 </script>
-<section class="card" data-panel="audit" style="margin:20px 0;padding:18px" hidden>
- <h2 id="fundAllocationBacktestPanel" style="scroll-margin-top:125px">03-01 トリガミ検証｜過去オッズ × トリガミ回避 資金配分バックテスト</h2>
- <p class="muted">保存済みAI買い目・過去オッズ履歴・確定着順を使い、均等配分とトリガミ回避配分を比較します。購入記録や通常の資金配分には保存しません。払戻は保存オッズによる推定です。</p>
- <div class="grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px">
-  <label>開始日<input id="fundBtStart" type="date"></label>
-  <label>終了日<input id="fundBtEnd" type="date"></label>
-  <label>1レース予算（円）<input id="fundBtBudget" type="number" min="100" max="100000" step="100" value="5000"></label>
- </div>
- <div class="actions"><button type="button" id="fundBtRunButton" onclick="runFundAllocationBacktest()">過去データで配分検証</button></div>
- <pre id="fundBtStatus" style="white-space:pre-wrap;overflow-wrap:anywhere;margin-top:12px;color:#172033;background:#f4f7fb;padding:12px;border-radius:10px">期間と予算を設定して検証を開始してください。</pre>
-  <section id="fundBtChartPanel" style="display:none;margin:14px 0;padding:12px;border:1px solid #365d82;border-radius:14px;background:#0b1e32;color:#eaf4ff"><h3 style="margin:0 0 5px;color:#eaf4ff">累積収支グラフ</h3><p style="margin:0 0 10px;color:#b8cde0;font-size:12px;line-height:1.6">レースを時系列に並べ、1レースごとの推定収支を積み上げます。0円ラインより上なら累積プラス、下なら累積マイナスです。</p><div style="display:flex;flex-wrap:wrap;gap:12px;font-size:12px;margin:0 0 8px"><span style="color:#ff5b62">━ 均等配分</span><span style="color:#42d7b0">━ トリガミ回避配分</span></div><div id="fundBtCumulativeChart" role="img" aria-label="均等配分とトリガミ回避配分の累積収支グラフ" style="width:100%;overflow:hidden"></div><div id="fundBtChartSummary" style="font-size:12px;color:#c9d9e8;line-height:1.7;margin-top:8px"></div></section>
-</section>
-<div class="card" id="fundAllocationPeriodComparison" style="margin:20px 0;padding:18px;border:2px solid #438cff;background:linear-gradient(145deg,#192e49,#122238);border-radius:16px">
-    <h2>前半・後半の成績比較（読み取り専用）</h2>
-    <p class="muted">保存済みAI予想・保存オッズ・確定着順がそろった検証可能レースを日付順に並べ、対象件数がほぼ同じになるよう前半・後半に分割します。購入記録・通常オッズ・資金配分DBは変更しません。</p>
-    <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin:10px 0">
-      <label>開始日<input id="fundPeriodStartDate" type="date" value="2026-06-16"></label>
-      <label>終了日<input id="fundPeriodEndDate" type="date" value="2026-12-15"></label>
-    </div>
-    <label>1レース予算（円）<input id="fundPeriodBudget" type="number" min="100" max="100000" step="100" value="5000"></label>
-    <button type="button" id="fundPeriodCompareButton" onclick="runFundAllocationPeriodComparison()" style="margin-top:10px">前半・後半を比較する</button>
-    <pre id="fundPeriodCompareResult" role="status" aria-live="polite" style="white-space:pre-wrap;overflow-wrap:anywhere;margin-top:12px;background:#f8fafc;color:#172033;border:1px solid #dbe3ef;line-height:1.7;padding:14px">期間を確認して「前半・後半を比較する」を押してください。</pre>
-  </div>
-<section id="scenarioEvalPanel" class="analysis-chart-card" style="margin:16px 0;border:1px solid #7b91ad;padding:14px;border-radius:14px">
- <div id="scenarioEvalHeader" style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
-  <div><h3 style="margin:0">展開別・6点買い目の自動検証</h3><p id="scenarioEvalHelp" class="muted" style="margin:5px 0">逃げ・差し・まくり・まくり差しを独立保存。各6点×100円の参考シミュレーションです。</p></div>
-  <div style="display:flex;gap:7px;flex-wrap:wrap"><button type="button" class="secondary" onclick="loadScenarioEvaluation()">展開成績を更新</button><button id="scenarioScreenshotToggle" type="button" onclick="toggleScenarioScreenshotMode()" style="background:#d5a83d;color:#172b46;font-weight:850">📸 スクショ用表示</button></div>
- </div>
- <div id="scenarioConditionCaptureBar" style="display:flex;gap:8px;flex-wrap:wrap;margin:10px 0">
-  <button id="scenarioConditionScreenshotToggle" type="button" onclick="toggleScenarioConditionCaptureMode()" style="display:block;width:100%;min-height:52px;background:#8fc7e8;color:#10243d;border:2px solid #d7edff;border-radius:12px;font-size:17px;font-weight:900;box-shadow:0 3px 0 #315678">📸 条件分析だけスクショ（新機能）</button>
- </div>
- <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:10px 0">
-  <label for="scenarioEvalDate">日付（空欄＝全期間）</label><input id="scenarioEvalDate" type="date" style="max-width:170px">
-  <button type="button" class="secondary" onclick="loadScenarioEvaluation()">表示</button>
- </div>
- <p id="scenarioEvalStatus" class="muted" aria-live="polite">展開別の保存・照合データを読み込みます。</p>
- <div id="scenarioEvalPending" class="muted" style="margin:8px 0;padding:10px;border:1px solid #7b91ad;border-radius:10px">未照合レースを確認中…</div>
- <div id="scenarioConditionAnalysis" style="margin:12px 0;padding:12px;border:1px solid #7b91ad;border-radius:12px"><h4 style="margin:0 0 8px">条件別・展開成績分析</h4><p class="muted">予想保存時点の展示・ST・1号艇勝率・合成オッズで比較します。</p>条件別データを読み込み中…</div>
- <div id="scenarioEvalSummary" class="analysis-chart-grid"></div>
- <h4>展開別ランキング（10レース以上）</h4>
- <div id="scenarioEvalRanking" class="analysis-chart-grid"></div>
- <h4 id="scenarioEvalHistoryTitle">レース単位の比較履歴</h4>
- <div id="scenarioEvalHistory" style="overflow:auto">履歴を読み込み中…</div>
-</section>
-  <div id="auditApifyOddsPanel" style="margin:12px 0 18px;padding:14px;border:1px solid #8ea9ca;border-radius:14px;background:#f2f6fc;color:#172b46">
-    <h3 style="margin:0 0 6px;color:#173653!important;font-size:17px">過去オッズ取得（Apify・検証用）</h3>
-    <p style="margin:0 0 10px;color:#526780;font-size:12px;line-height:1.6">指定した過去レースの3連単120点を取得し、検証専用の隔離DBに保存して資金配分バックテストから参照します。ライブオッズ・通常のオッズ履歴DB・購入記録には反映しません。</p>
-    <div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;align-items:end">
-      <label style="display:block;grid-column:1/-1;width:100%;max-width:100%;min-width:0;box-sizing:border-box;overflow:hidden;font-size:13px;font-weight:750;color:#334b68">対象日<input id="auditApifyDate" type="date" value="2026-12-13" style="display:block;width:calc(100% - 2px)!important;max-width:calc(100% - 2px)!important;min-width:0!important;height:48px;box-sizing:border-box;margin:5px 1px 0;padding:8px 10px;border:1px solid #9fb2ca;border-radius:10px;background:#fff;color:#172b46;font-size:16px;appearance:none;-webkit-appearance:none"></label>
-      <label style="min-width:0;font-size:13px;font-weight:750;color:#334b68">競艇場を選択<select id="auditApifyVenue" style="display:block;width:100%;height:48px;box-sizing:border-box;min-width:0;margin-top:5px;padding:8px 10px;border:1px solid #9fb2ca;border-radius:10px;background:#fff;color:#172b46;font-size:16px">
-       <option value="1">01｜桐生</option><option value="2">02｜戸田</option><option value="3">03｜江戸川</option><option value="4">04｜平和島</option><option value="5">05｜多摩川</option><option value="6">06｜浜名湖</option><option value="7">07｜蒲郡</option><option value="8">08｜常滑</option><option value="9">09｜津</option><option value="10">10｜三国</option><option value="11">11｜びわこ</option><option value="12">12｜住之江</option><option value="13">13｜尼崎</option><option value="14">14｜鳴門</option><option value="15">15｜丸亀</option><option value="16" selected>16｜児島</option><option value="17">17｜宮島</option><option value="18">18｜徳山</option><option value="19">19｜下関</option><option value="20">20｜若松</option><option value="21">21｜芦屋</option><option value="22">22｜福岡</option><option value="23">23｜唐津</option><option value="24">24｜大村</option>
-      </select></label>
-      <label style="min-width:0;font-size:13px;font-weight:750;color:#334b68">レース<input id="auditApifyRace" type="number" min="1" max="12" value="1" style="display:block;width:100%;height:48px;box-sizing:border-box;min-width:0;margin-top:5px;padding:8px 10px;border:1px solid #9fb2ca;border-radius:10px;background:#fff;color:#172b46;font-size:16px"></label>
-    </div>
-    <p style="margin:10px 0 0;color:#526780;font-size:12px">Apify接続はRenderサーバー側で自動実行します。トークン入力は不要です。</p>
-    <button type="button" class="secondary" id="auditApifyFetchButton" style="width:100%;margin-top:9px">検証用オッズ120点を取得</button>
-    <p id="auditApifyStatus" role="status" aria-live="polite" style="margin:9px 0 0;color:#344b68;font-size:13px;line-height:1.6">未取得</p>
-    <div id="auditApifyProgress" hidden style="margin-top:10px;padding:12px;background:#10243b;border:1px solid #34516f;border-radius:12px">
-      <div style="display:flex;justify-content:space-between;gap:8px;font-size:13px;font-weight:800;color:#fff!important"><span style="color:#fff!important">3連単オッズ受信率</span><strong id="auditApifyProgressText" style="color:#fff!important">0%（0/120点）</strong></div>
-      <div style="height:10px;margin-top:7px;border-radius:99px;background:#42566e;overflow:hidden"><div id="auditApifyProgressBar" style="height:100%;width:0%;background:#16a36a;border-radius:99px;transition:width .25s"></div></div>
-    </div>
-    <div id="auditApifyResult" hidden style="margin-top:10px;padding:10px;background:#fff;border:1px solid #cbd8e8;border-radius:10px">
-      <strong id="auditApifySummary" style="display:block;margin-bottom:8px;color:#173653"></strong>
-      <div id="auditApifyOdds" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;max-height:300px;overflow:auto;color:#172b46!important;opacity:1!important"></div>
-    </div>
-    <div id="auditApifyEvaluation" hidden style="margin-top:12px;padding:12px;border:1px solid #b9cbe0;border-radius:10px;background:#eaf2fb;color:#173653">
-      <strong style="display:block;margin-bottom:7px">AI予想との照合（参考シミュレーション）</strong>
-      <div id="auditApifyEvaluationBody" style="font-size:13px;line-height:1.8"></div>
-      <p style="margin:7px 0 0;font-size:11px;color:#526780">均等100円／点の仮定計算です。実際の購入額・払戻・収益ではありません。AI予想と確定着順が保存されていない場合は照合できません。</p>
-    </div>
-  </div>
-  
-  <details id="apifyAuditHistory" style="margin:14px 0;padding:12px;border:1px solid #b9cbe0;border-radius:12px;background:#edf4fc;color:#172b46">
-    <summary style="font-size:15px;color:#172b46;font-weight:900">📚 Apify検証履歴（保存済み・4モデル正式成績とは別集計）</summary>
-    <div style="display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap;margin-top:9px">
-      <button type="button" id="apifyAuditHistoryRefresh" style="padding:8px 12px;border:1px solid #8ba6c4;border-radius:9px;background:#fff;color:#173653;font-weight:800">履歴を更新</button>
-    </div>
-    <p style="margin:6px 0 9px;font-size:12px;line-height:1.55;color:#405874">保存済みの検証記録です。履歴を開いてもApifyの再取得は行わず、保存済み120点だけを表示します。4モデルの正式成績には混ぜません。</p>
-    <p id="apifyAuditHistoryStatus" role="status" aria-live="polite" style="margin:5px 0;color:#405874;font-size:12px">履歴を読み込んでいます…</p>
-    <div id="apifyAuditHistoryRows" style="display:grid;gap:7px"></div>
-  </details>
-  <details id="historicalModelBackfillCard" style="margin:14px 0;padding:14px;border:1px solid #2b6685;border-radius:14px;background:#102b43;color:#edf7ff">
-    <summary style="color:#8ee7dc;font-weight:900">🧪 過去4モデル予想の安全補完（対象条件・実行履歴を開く）</summary>
-    <div style="margin-top:10px">
-    <section id="historicalModelBackfillCardInner" style="display:contents"> style="margin:14px 0;padding:14px;border:1px solid #2b6685;border-radius:14px;background:#102b43;color:#edf7ff">
-    <h3 style="margin:0 0 7px;color:#8ee7dc">🧪 過去4モデル予想の安全補完</h3>
-    <p style="margin:0 0 10px;color:#d0e0ef;font-size:13px;line-height:1.65">2026年12月19日のうち、保存済み特徴データ8項目が全6艇分そろった60レースだけを対象に、1レースずつ生成・保存・4モデル確認します。不足84レースは対象外。既存予想は上書きしません。</p>
-    <div id="historicalModelBackfillTargets" style="font-size:13px;line-height:1.8;margin:8px 0 12px">対象：2026/12/19・60レース（保存済み特徴データ完全なレースのみ）</div>
-    <button type="button" id="historicalModelBackfillRun" style="width:100%;min-height:50px;border:0;border-radius:10px;background:#087c83;color:#fff;font-size:15px;font-weight:900">12/19の60レースを順番に補完・照合</button>
-    <pre id="historicalModelBackfillStatus" role="status" aria-live="polite" style="white-space:pre-wrap;overflow-wrap:anywhere;margin:10px 0 0;padding:11px;border-radius:10px;background:#071b2c;color:#dcecff;font-size:12px;line-height:1.7">未実行。12/19の対象60レースのみ処理します。各レースで4モデルが確認できない場合は停止します。</pre>
-    </section>
-    </div>
-  </details>
-  <div class="kr-shot-index" id="krShot06Top"><span>03-02</span> 検証メニュー｜スクショ番号</div><h2>AI予想・結果 自動検証</h2>
-  <section id="failureAnalysisLauncher" style="margin:12px 0;padding:14px;border:2px solid #55a9df;border-radius:14px;background:#102f4a;color:#fff">
-    <div style="font-size:17px;font-weight:900;line-height:1.4;color:#fff">03-08｜AI予想の敗因分析</div>
-    <p style="font-size:13px;line-height:1.6;color:#d8ebfa;margin:7px 0 10px">不的中の原因候補を8項目に分けて確認できます。今日の照合をやり直す必要はありません。</p>
-    <button type="button" id="showFailureAnalysisButton" onclick="(async b=>{const s=document.getElementById('failureAnalysisLauncherStatus');b.disabled=true;b.textContent='03-08 読み込み中…';if(s)s.textContent='保存済み検証データを読み込んでいます…';try{if(typeof window.__krestivaShowFailureAnalysis!=='function')throw new Error('分析機能の読み込みが完了していません。ページを再読み込みしてください。');await window.__krestivaShowFailureAnalysis();if(s&&!s.textContent.includes('エラー')&&!s.textContent.includes('ありません'))s.textContent='分析データの読み込み処理が終了しました。';}catch(e){if(s)s.textContent='読み込みエラー：'+(e&&e.message||e);b.textContent='03-08 再読み込みする ↓';}finally{b.disabled=false;if(b.textContent==='03-08 読み込み中…')b.textContent='03-08 敗因分析を表示する ↓';}})(this)" style="width:100%;min-height:50px;border:0;border-radius:10px;background:#75c5ff;color:#08243b;font-size:15px;font-weight:900">03-08 敗因分析を表示する ↓</button>
-    <div id="failureAnalysisLauncherStatus" role="status" style="font-size:11px;line-height:1.5;color:#d8ebfa;margin-top:8px">ボタンを押すと保存済みの検証データを読み込みます。</div>
-  </section>
-  <p class="muted">日付を指定すると、全国24場・最大288レース分の保存済みAI予想を対象に、公式結果アーカイブを自動取得して照合します。全期間の集計とは分けて表示します。予想が事前保存されていないレースは的中率の対象外です。</p>
-  <div style="display:grid;grid-template-columns:1fr;gap:8px;margin:10px 0">
-    <button type="button" id="auditTodayButton" style="position:relative;z-index:20;pointer-events:auto;touch-action:manipulation;min-height:48px;background:#245bd2;color:#fff;font-weight:800">今日の全レースを照合</button>
-  </div>
-  <label>過去日・指定日の照合<input id="auditDate" type="date"></label>
-  <button type="button" id="auditRefreshButton" onclick="window.__krestivaRunAuditButton(this)" style="position:relative;z-index:20;pointer-events:auto;touch-action:manipulation">選択した日の全レースを照合</button>
-  <p class="muted" style="font-size:12px;margin:6px 0 10px">通常は「今日の全レースを照合」を押してください。過去の結果を確認するときだけ日付を変更します。</p>
-  <div id="auditProgressPanel" style="display:none;margin:14px 0;padding:16px;border:1px solid #45658c;border-radius:14px;background:#142943;color:#f1f6ff;box-shadow:0 6px 18px rgba(0,0,0,.18)" role="status" aria-live="polite">
-    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><strong id="auditProgressLabel" style="color:#f1f6ff;font-size:16px;line-height:1.5">検証更新中</strong><strong id="auditProgressPercent" style="font-size:22px;color:#8db7ff;font-variant-numeric:tabular-nums">0%</strong></div>
-    <div style="height:12px;background:#e2e8f0;border-radius:99px;overflow:hidden;margin:9px 0"><div id="auditProgressBar" style="height:100%;width:0%;background:#2563eb;border-radius:99px;transition:width .3s"></div></div>
-    <div id="auditProgressDetail" style="font-size:14px;color:#d4e0f0;line-height:1.7">処理を開始しています。</div>
-    <div style="font-size:12px;color:#aebfd4;margin-top:8px;line-height:1.6">※工程の進み具合を示す目安です。レース件数の完了率ではありません。</div>
-  </div>
-  <button type="button" id="historicalBacktestRunButton" class="secondary" style="touch-action:manipulation;min-height:48px">未保存レースを参考再計算</button>
-  <pre id="historicalBacktestStatus" style="white-space:pre-wrap;overflow-wrap:anywhere;margin-top:10px">未保存レースの参考再計算はまだ実行していません。</pre>
-  <button type="button" id="allTimePerformanceRunButton" class="secondary" style="margin:8px 0;touch-action:manipulation;min-height:48px">累計・過去保存データを分析</button>
-  <pre id="allTimePredictionPerformance" style="white-space:pre-wrap;overflow-wrap:anywhere;margin-top:10px;background:#f8fafc;color:#172033;border:1px solid #dbe3ef;line-height:1.65;padding:12px">累計分析はまだ実行していません。</pre>
-  <button type="button" id="courseShadowCompareButton" class="secondary" style="margin:8px 0;min-height:48px;touch-action:manipulation">現行AI vs 実験AIを比較</button>
-  <div id="courseShadowComparisonVisual" style="margin-top:12px"></div>
-  <div id="courseShadowCaptureTools" hidden style="display:none"></div>
-  <details id="courseShadowDetails" style="margin:10px 0;background:#f8fafc;color:#172033;border:1px solid #cbd5e1;border-radius:12px;padding:10px 12px">
-    <summary style="cursor:pointer;font-weight:800;color:#17365f">詳細データ・順位変動診断を開く（必要なときだけ）</summary>
-    <pre id="courseShadowComparison" style="white-space:pre-wrap;overflow-wrap:anywhere;margin-top:10px;background:#f8fafc;color:#172033;border:1px solid #dbe3ef;line-height:1.55;padding:12px;font-size:13px">比較はまだ実行していません。検証対象日を指定して実行してください。</pre>
-  </details>
-  <style>
-    #courseShadowComparisonVisual.capture-mode{padding:8px;border-radius:12px;background:#0c192b}
-    #courseShadowComparisonVisual.capture-mode>*{break-inside:avoid;page-break-inside:avoid}
-    #courseShadowComparisonVisual.capture-mode [style*="padding"]{padding:9px!important}
-    #courseShadowComparisonVisual.capture-mode [style*="font-size"]{line-height:1.35!important}
-    #courseShadowDetails[hidden],#courseShadowCaptureTools[hidden]{display:none!important}
-  </style>
-  <div id="dailyAuditDashboard" style="margin-top:14px"></div>
-<script>
-function toggleCourseShadowScreenshotMode(){
- const visual=document.getElementById("courseShadowComparisonVisual");
- const details=document.getElementById("courseShadowDetails");
- const tools=document.getElementById("courseShadowCaptureTools");
- const button=document.getElementById("courseShadowScreenshotButton");
- if(!visual||!details||!button)return;
- const enabled=button.dataset.capture!=="1";
- button.dataset.capture=enabled?"1":"0";
- button.textContent=enabled?"↩ 通常表示に戻す":"📸 スクショ用まとめ";
- visual.classList.toggle("capture-mode",enabled);
- details.open=false;
- details.hidden=enabled;
- if(tools)tools.style.display="flex";
- if(enabled)visual.scrollIntoView({behavior:"smooth",block:"start"});
-}
-</script>
 
-  <pre id="predictionAuditStatus" style="white-space:pre-wrap;overflow-wrap:anywhere;margin-top:12px;background:#f8fafc;color:#172033;border:1px solid #dbe3ef;line-height:1.65">日付を選んで「指定日の検証状況を更新」を押してください。</pre>
-  <div style="margin-top:18px;padding:14px;border:1px solid #cbd8ea;border-radius:14px;background:#f7faff;color:#172033">
-    <h3 style="margin:0 0 8px;color:#172033!important;font-size:18px;font-weight:800">全国24場・自動予想保存状況</h3>
-    <p class="muted" style="margin:0 0 10px;color:#334155!important;opacity:1!important;font-size:14px;font-weight:600;line-height:1.7">サーバーが開催場を定期巡回し、締切前のレースを対象に展示・STがそろった時点で予想を自動保存・更新します。Safariを開いておく必要はありません。</p>
-    <button type="button" class="secondary" onclick="refreshAutoPredictionStatus()">自動保存状況を確認</button>
-    <details id="autoPredictionStatusDetails" style="margin-top:10px;background:#fff;color:#172033;border:1px solid #dbe3ef;border-radius:10px;padding:10px 12px"><summary style="cursor:pointer;color:#1e3a5f;font-weight:800;font-size:14px;line-height:1.5">巡回・保存の詳細を表示（必要なときだけ）</summary><pre id="autoPredictionStatus" style="white-space:pre-wrap;overflow-wrap:anywhere;margin:10px 0 0;background:#fff;color:#172033!important;border:0;padding:0;line-height:1.65;font-size:13px;font-weight:600">自動保存状況を確認してください。</pre></details>
-  </div>
 </section>
 <section class="card" data-panel="audit" style="margin:20px 0;padding:18px" hidden>
   <div class="kr-shot-index"><span>03-03</span> 過去データ収集</div><h2>過去1年・全国24場データ収集</h2>
