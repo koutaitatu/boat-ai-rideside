@@ -7328,24 +7328,10 @@ body .wrap .ai-head-section-title h2{
 
 <script id="apify-auto-preview-on-open">
 (function(){
- async function start(){
-  if(window.__apifyAutoPreviewStarted)return;
-  window.__apifyAutoPreviewStarted=true;
-  if(typeof syncApifyAuditRaceFields==='function')syncApifyAuditRaceFields();
-  const sourceDate=document.getElementById('apifyAuditDate')?.value||'';
-  const sourceVenue=document.getElementById('apifyAuditVenue')?.value||'';
-  const sourceRace=document.getElementById('apifyAuditRace')?.value||'';
-  const dateField=document.getElementById('auditApifyDate');
-  const venueField=document.getElementById('auditApifyVenue');
-  const raceField=document.getElementById('auditApifyRace');
-  if(dateField&&sourceDate)dateField.value=sourceDate;
-  if(venueField&&sourceVenue)venueField.value=sourceVenue;
-  if(raceField&&sourceRace)raceField.value=sourceRace;
-  document.getElementById('auditApifyFetchButton')?.click();
-  if(typeof runApifyAiAudit==='function')runApifyAiAudit();
- }
- if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',start,{once:true});
- else start();
+ // Apify Actor runs can incur usage and must never be triggered by page load
+ // or Safari-restored form values. Keep retrieval behind the user's explicit
+ // "取得" button so it always uses the race currently shown in that panel.
+ window.__apifyAutoPreviewStarted=false;
 })();
 </script>
 <style id="apify-contrast-fix">
