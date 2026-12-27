@@ -6212,6 +6212,30 @@ body.analysis-shot-focus section[data-panel=analysis] #aiDuelPerformance,body.an
 #historicalApifyPanel #historicalApifyOdds strong{color:#172033!important;-webkit-text-fill-color:#172033!important;font-weight:800!important}
 #historicalApifyPanel #historicalApifyRun{color:#fff!important;-webkit-text-fill-color:#fff!important}
 </style>
+<style id="historical-apify-date-width-v1">
+#historicalApifyPanel,
+#historicalApifyPanel *{box-sizing:border-box}
+#historicalApifyPanel{width:100%;max-width:100%;min-width:0}
+#historicalApifyPanel>div{min-width:0;max-width:100%}
+#historicalApifyPanel label{min-width:0;max-width:100%}
+#historicalApifyPanel label[style*="grid-column:1/-1"]{display:block;width:100%;min-width:0}
+#historicalApifyPanel #historicalApifyDate{
+ display:block!important;
+ width:100%!important;
+ min-width:0!important;
+ max-width:100%!important;
+ box-sizing:border-box!important;
+ -webkit-appearance:none;
+ appearance:none;
+ margin:0!important;
+ padding:8px 12px!important;
+}
+#historicalApifyPanel #historicalApifyVenue,
+#historicalApifyPanel #historicalApifyRace,
+#historicalApifyPanel #historicalApifyToken{
+ width:100%!important;min-width:0!important;max-width:100%!important;box-sizing:border-box!important
+}
+</style>
 <section id="historicalApifyPanel" style="margin:12px 0;padding:14px;border:1px solid #9bb4d3;border-radius:14px;background:#f2f6fc;color:#172b46">
  <strong style="font-size:15px">過去オッズ取得テスト（Apify）</strong>
  <p style="margin:6px 0 10px;font-size:12px;color:#526780;line-height:1.6">過去31日以内の3連単120点を共通Apify取得結果から表示します。AI買い目照合と取得結果は検証記録に保存し、ライブオッズ・資金配分には反映しません。</p>
