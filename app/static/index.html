@@ -14604,3 +14604,55 @@ html:has(.kr-display [data-kr-mode="beginner"].active) #krFourModelSubtabContent
 }
 </style></body>
 </html>
+
+
+<style id="krestiva-iphone-sort-control-room-v2">
+@media(max-width:600px){
+ #krestivaRaceHub .kr-iphone-controls{
+  display:grid!important;
+  grid-template-columns:minmax(0,1fr) 148px!important;
+  align-items:stretch!important;
+  gap:8px!important;
+  width:100%!important;
+  box-sizing:border-box!important;
+ }
+ #krestivaRaceHub .kr-iphone-segment{
+  display:grid!important;
+  grid-template-columns:repeat(2,minmax(0,1fr))!important;
+  width:100%!important;
+  min-width:0!important;
+  max-width:none!important;
+  gap:0!important;
+ }
+ #krestivaRaceHub .kr-iphone-segment button{
+  min-width:0!important;
+  width:100%!important;
+  white-space:nowrap!important;
+  font-size:12px!important;
+  line-height:1.2!important;
+  padding:11px 5px!important;
+ }
+ #krestivaRaceHub .kr-iphone-sort{
+  display:block!important;
+  width:100%!important;
+  min-width:0!important;
+ }
+ #krestivaRaceHub .kr-iphone-sort select{
+  display:block!important;
+  width:100%!important;
+  min-width:0!important;
+  max-width:none!important;
+  min-height:44px!important;
+  box-sizing:border-box!important;
+  padding:8px 24px 8px 9px!important;
+  font-size:12px!important;
+  line-height:1.2!important;
+  white-space:nowrap!important;
+ }
+}
+@media(max-width:360px){
+ #krestivaRaceHub .kr-iphone-controls{grid-template-columns:minmax(0,1fr) 132px!important}
+ #krestivaRaceHub .kr-iphone-segment button{font-size:11px!important;padding-inline:3px!important}
+ #krestivaRaceHub .kr-iphone-sort select{font-size:11px!important;padding-left:7px!important}
+}
+</style>
