@@ -227,7 +227,8 @@ body.venue-picker-open{overflow:hidden}
 
 /* Venue-level accordion for compact audit navigation */
 .audit-venue-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;grid-auto-rows:max-content;width:100%;min-width:0;gap:8px;margin:8px 0 12px;box-sizing:border-box}
-.audit-venue-list.has-open{grid-template-columns:minmax(0,1fr)}
+.audit-venue-list.has-open{grid-template-columns:minmax(0,1fr)!important}
+.audit-venue-list:has(> .audit-venue-group[open]){grid-template-columns:minmax(0,1fr)!important}
 .audit-venue-group{align-self:start;width:100%;min-width:0;max-width:100%;box-sizing:border-box}
 .audit-venue-group[open]{grid-column:auto}
 .audit-race-list-nested{display:grid;grid-template-columns:minmax(0,1fr);width:100%;min-width:0;box-sizing:border-box}
