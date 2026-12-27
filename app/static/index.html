@@ -7194,24 +7194,28 @@ function toggleCourseShadowScreenshotMode(){
 </style>
 
 <style id="krestiva-upcoming-header-contrast-v1">
-body .wrap .dashboard-upcoming>.dashboard-head{
- background:#eaf1fb!important;border-bottom:1px solid #c8d5e6!important;
- padding:16px!important;align-items:center!important;
+/* Supersedes the earlier light-header experiment; keep the KRESTIVA navy theme. */
+body .wrap #homeDashboard .dashboard-upcoming>.dashboard-upcoming-header{
+ background:linear-gradient(145deg,#102d49,#0d2944)!important;
+ border-bottom:1px solid rgba(91,145,184,.35)!important;
+ padding:10px 12px!important;align-items:center!important;
 }
-body .wrap .dashboard-upcoming #dashboardUpcomingTitle{
- color:#142b49!important;-webkit-text-fill-color:#142b49!important;
- font-size:20px!important;font-weight:900!important;line-height:1.45!important;
- opacity:1!important;text-shadow:none!important;
+body .wrap #homeDashboard .dashboard-upcoming #dashboardUpcomingTitle{
+ display:block!important;visibility:visible!important;
+ color:#f3f8ff!important;-webkit-text-fill-color:#f3f8ff!important;
+ font-size:18px!important;font-weight:900!important;line-height:1.35!important;
+ opacity:1!important;text-shadow:0 1px 6px rgba(0,0,0,.35)!important;
 }
-body .wrap .dashboard-upcoming #dashboardUpcomingClock{
- color:#405875!important;-webkit-text-fill-color:#405875!important;
- font-size:13px!important;font-weight:700!important;line-height:1.6!important;
+body .wrap #homeDashboard .dashboard-upcoming #dashboardUpcomingClock{
+ color:#bfd3e5!important;-webkit-text-fill-color:#bfd3e5!important;
+ font-size:12px!important;font-weight:650!important;line-height:1.4!important;
  opacity:1!important;
 }
-body .wrap .dashboard-upcoming #dashboardUpcomingRefresh{
- background:#183b65!important;color:#fff!important;
- -webkit-text-fill-color:#fff!important;border:1px solid #315d8c!important;
- font-weight:850!important;min-width:76px!important;min-height:44px!important;
+body .wrap #homeDashboard .dashboard-upcoming #dashboardUpcomingRefresh{
+ background:#087fb7!important;color:#fff!important;
+ -webkit-text-fill-color:#fff!important;border:1px solid #36c8f4!important;
+ font-weight:850!important;min-width:76px!important;min-height:40px!important;
+ margin:0!important;flex:0 0 auto!important;
 }
 </style>
 
