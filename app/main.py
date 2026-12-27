@@ -1844,6 +1844,38 @@ def _saved_new_ai_v2_has_complete_st(race_date, venue_no, race_no):
         return False
 
 
+def _saved_model_prediction_has_tickets(race_date, venue_no, race_no, model_key):
+    """Return true only when an independent model row has a six-boat ranking and usable tickets."""
+    if not getattr(provider, "_db_available", False):
+        return False
+    try:
+        with provider._db_connect() as db:
+            row = db.execute(
+                """SELECT ranking_json,tickets_json FROM model_race_predictions
+                   WHERE race_date=? AND venue_code=? AND race_no=? AND model_key=?""",
+                (str(race_date), str(int(venue_no)), int(race_no), str(model_key)),
+            ).fetchone()
+        if not row:
+            return False
+        ranking = json.loads(row[0] or "[]")
+        tickets = json.loads(row[1] or "[]")
+        if not isinstance(ranking, list) or len(ranking) != 6:
+            return False
+        valid = set()
+        for item in tickets if isinstance(tickets, list) else []:
+            ticket = item if isinstance(item, str) else (item or {}).get("ticket")
+            if isinstance(ticket, str) and re.fullmatch(r"[1-6]-[1-6]-[1-6]", ticket):
+                if len(set(ticket.split("-"))) == 3:
+                    valid.add(ticket)
+        return bool(valid)
+    except Exception as exc:
+        logger.warning(
+            "MODEL_PREDICTION_COMPLETENESS_CHECK_FAILED model=%s date=%s venue=%s race=%s error=%s",
+            model_key, race_date, venue_no, race_no, type(exc).__name__,
+        )
+        return False
+
+
 async def _preview_monitor_worker():
     # `running` means the background worker is alive; scan_in_progress is per-cycle.
     preview_monitor_status.update({"running": True, "scan_in_progress": False})
@@ -1940,6 +1972,8 @@ async def _preview_monitor_worker():
                                 b.start_timing, b.weight, b.tilt_adjustment)
                                 for b in sorted(boats, key=lambda x: int(x.boat)))
                             key = (date_key, venue_no, race_no)
+                            has_complete_saved_st = False
+                            has_saved_character_model = False
                             if _preview_monitor_signatures.get(key) == signature:
                                 venue_label = str(venue_info.get("name") or venue_info.get("venue_name")
                                     or BOAT_RACE_VENUE_NAMES.get(venue_no)
@@ -1947,15 +1981,19 @@ async def _preview_monitor_worker():
                                 await _ensure_official_course_history(race)
                                 if _course_history_evidence_complete(race):
                                     await _notify_ss_rank_if_qualified(date_key, venue_no, race_no, venue_label)
-                                # A unified prediction may already have been refreshed while the
-                                # independent new-AI row still contains a pre-ST snapshot.
+                                # A race is complete only when both independent models have
+                                # durable six-boat rankings and valid ticket sets.
                                 has_complete_saved_st = await asyncio.to_thread(
                                     _saved_new_ai_v2_has_complete_st, date_key, venue_no, race_no
                                 )
-                                if has_complete_saved_st:
+                                has_saved_character_model = await asyncio.to_thread(
+                                    _saved_model_prediction_has_tickets,
+                                    date_key, venue_no, race_no, "krestiva_character"
+                                )
+                                if has_complete_saved_st and has_saved_character_model:
                                     continue
                                 last_new_ai_attempt = float(_preview_monitor_new_ai_retry_at.get(key) or 0.0)
-                                if time.monotonic() - last_new_ai_attempt < 300.0:
+                                if not has_complete_saved_st and time.monotonic() - last_new_ai_attempt < 300.0:
                                     continue
                             _preview_monitor_new_ai_retry_at[key] = time.monotonic()
                             base_ranking = rank_boats(boats)
@@ -2000,8 +2038,42 @@ async def _preview_monitor_worker():
                                 prediction_source="auto", race_date=date_key,
                             )
 
-                            # Refresh/create the independent new-AI row only after all six
-                            # published ST values and official course-history evidence exist.
+                            # Character AI has no course-history dependency. Save it as soon
+                            # as the six published exhibition/ST snapshots are available.
+                            if not has_saved_character_model:
+                                try:
+                                    character_ranking = rank_krestiva_character_boats(
+                                        boats, (boaters_snapshot or {}).get("events") or []
+                                    )
+                                    if len(character_ranking) == 6:
+                                        character_heads = [int(row["boat"]) for row in character_ranking[:2]]
+                                        character_tickets = krestiva_character_tickets(character_ranking)
+                                        character_saved = await asyncio.to_thread(
+                                            provider.save_model_race_prediction,
+                                            date_key, str(venue_no), race_no, "krestiva_character",
+                                            character_heads, character_ranking, character_tickets, None,
+                                            "auto_independent_krestiva_character_v2_preview_st_complete",
+                                            preserve_existing=False,
+                                        )
+                                        if not character_saved:
+                                            raise RuntimeError("キャラクターAI独立予想の保存に失敗しました")
+                                        logger.info(
+                                            "PREVIEW_CHARACTER_MODEL_SAVED date=%s venue=%s race=%s tickets=%s",
+                                            date_key, venue_no, race_no, len(character_tickets),
+                                        )
+                                    else:
+                                        logger.warning(
+                                            "PREVIEW_CHARACTER_MODEL_DEFERRED date=%s venue=%s race=%s ranking_count=%s",
+                                            date_key, venue_no, race_no, len(character_ranking),
+                                        )
+                                except Exception:
+                                    logger.exception(
+                                        "PREVIEW_CHARACTER_MODEL_SAVE_FAILED date=%s venue=%s race=%s",
+                                        date_key, venue_no, race_no,
+                                    )
+
+                            # New AI v2 retains its separate official-course-history gate.
+                            # Missing history is not fabricated or silently filled with zero.
                             await _ensure_official_course_history(race)
                             if _course_history_evidence_complete(race):
                                 await _notify_ss_rank_if_qualified(
@@ -2010,30 +2082,31 @@ async def _preview_monitor_worker():
                                         or BOAT_RACE_VENUE_NAMES.get(venue_no)
                                         or BOAT_RACE_VENUE_NAMES.get(str(venue_no)) or f"場{venue_no}")
                                 )
-                                independent_ranking = rank_new_ai_boats(
-                                    boats, (boaters_snapshot or {}).get("events") or []
-                                )
-                                _attach_course_history_provenance(race, independent_ranking)
-                                if len(independent_ranking) == 6:
-                                    independent_heads = [
-                                        int(row["boat"]) for row in independent_ranking[:2]
-                                    ]
-                                    new_ai_saved = await asyncio.to_thread(
-                                        provider.save_model_race_prediction,
-                                        date_key, str(venue_no), race_no, "new_ai_v2",
-                                        independent_heads, independent_ranking,
-                                        candidate_tickets(independent_heads), None,
-                                        "auto_independent_new_ai_v2_st_complete",
-                                        preserve_existing=False,
+                                if not has_complete_saved_st:
+                                    independent_ranking = rank_new_ai_boats(
+                                        boats, (boaters_snapshot or {}).get("events") or []
                                     )
-                                    if not new_ai_saved:
-                                        raise RuntimeError("ST完備後のnew_ai_v2独立予想保存に失敗しました")
-                                    scan["new_ai_v2_refreshed"] += 1
-                                    preview_monitor_status["current_new_ai_v2_refreshed"] = scan["new_ai_v2_refreshed"]
-                                    logger.info(
-                                        "PREVIEW_NEW_AI_V2_ST_REFRESHED date=%s venue=%s race=%s st_boats=6",
-                                        date_key, venue_no, race_no,
-                                    )
+                                    _attach_course_history_provenance(race, independent_ranking)
+                                    if len(independent_ranking) == 6:
+                                        independent_heads = [
+                                            int(row["boat"]) for row in independent_ranking[:2]
+                                        ]
+                                        new_ai_saved = await asyncio.to_thread(
+                                            provider.save_model_race_prediction,
+                                            date_key, str(venue_no), race_no, "new_ai_v2",
+                                            independent_heads, independent_ranking,
+                                            candidate_tickets(independent_heads), None,
+                                            "auto_independent_new_ai_v2_st_complete",
+                                            preserve_existing=False,
+                                        )
+                                        if not new_ai_saved:
+                                            raise RuntimeError("ST完備後のnew_ai_v2独立予想保存に失敗しました")
+                                        scan["new_ai_v2_refreshed"] += 1
+                                        preview_monitor_status["current_new_ai_v2_refreshed"] = scan["new_ai_v2_refreshed"]
+                                        logger.info(
+                                            "PREVIEW_NEW_AI_V2_ST_REFRESHED date=%s venue=%s race=%s st_boats=6",
+                                            date_key, venue_no, race_no,
+                                        )
                             else:
                                 scan["waiting_course_history"] += 1
                                 preview_monitor_status["current_waiting_course_history"] = scan["waiting_course_history"]
