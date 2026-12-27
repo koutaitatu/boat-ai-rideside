@@ -10758,7 +10758,7 @@ window.auditOfficialKFiles = async function(){
  const all=[];
  try{
   for(let i=0;i<files.length;i++){
-   out.textContent='読み取り専用で照合中：'+(i+1)+' / '+files.length+' ファイル\\n'+files[i].name+'\\nDBの内容は変更しません。';
+   out.textContent='読み取り専用で照合中：'+(i+1)+' / '+files.length+' ファイル\\n'+files[i].name+'\nDBの内容は変更しません。';
    const data=new FormData(); data.append('files',files[i],files[i].name);
    const res=await fetch('/api/admin/history/official-k/audit-upload',{method:'POST',headers:{'X-Import-Token':token,Accept:'application/json'},body:data,cache:'no-store'});
    const body=await res.json().catch(()=>({}));
@@ -10776,7 +10776,7 @@ window.auditOfficialKFiles = async function(){
     for(const row of (item.database_only||[]).slice(0,20))lines.push('DBのみ '+JSON.stringify(row));}
   }
   out.textContent=lines.join('\\n');
- }catch(e){out.textContent='照合できませんでした：'+e.message+'\\nファイルを分割して再実行できる状態です。';}
+ }catch(e){out.textContent='照合できませんでした：'+e.message+'\nファイルを分割して再実行できる状態です。';}
  finally{if(button){button.disabled=false;button.textContent='選択した公式Kファイルを読み取り専用で照合';}}
 };
 </script>
@@ -13966,7 +13966,7 @@ body.kr-mode-detail #krDetailBoatAnalysis{display:block}
     const stageLabels={official_results:'保存済み結果を事前照合中',official_import:'公式結果データを取得中',reconcile:'AI予想と結果を再照合中',finished:'照合完了'};
     const stageText=stageLabels[statusData.stage]||'照合処理を開始中';
     if(label)label.textContent=stageText;
-    if(detail)detail.textContent='対象日：'+date+'\\n処理段階：'+stageText+'\\n公式結果の取得・照合をサーバー側で実行しています。';
+    if(detail)detail.textContent='対象日：'+date+'\n処理段階：'+stageText+'\n公式結果の取得・照合をサーバー側で実行しています。';
     if(status)status.textContent='対象日 '+date+'｜'+stageText+'…';
     if(pct)pct.textContent=statusData.stage==='official_results'?'10%':statusData.stage==='official_import'?'45%':statusData.stage==='reconcile'?'85%':'—';
     if(bar)bar.style.width=statusData.stage==='official_results'?'10%':statusData.stage==='official_import'?'45%':statusData.stage==='reconcile'?'85%':'3%';
@@ -13991,7 +13991,7 @@ body.kr-mode-detail #krDetailBoatAnalysis{display:block}
    const evaluated=Number(resultData.evaluated_races||0),saved=Number(resultData.predictions_saved||0);
    if(status)status.textContent='照合完了：'+date+'｜保存予想 '+saved+'件｜照合済み '+evaluated+'件｜公式結果取得 '+Number(lastStatus?.official_fetched||lastStatus?.official?.fetched||0)+'件。詳細データを取得しました。';
    if(label)label.textContent='照合結果の取得完了';
-   if(detail)detail.textContent='対象日：'+date+'\\n保存予想：'+saved+'件\\n照合済み：'+evaluated+'件\\n公式結果取得：'+Number(lastStatus?.official_fetched||lastStatus?.official?.fetched||0)+'件\\n未照合：'+Math.max(0,saved-evaluated)+'件';
+   if(detail)detail.textContent='対象日：'+date+'\n保存予想：'+saved+'件\\n照合済み：'+evaluated+'件\\n公式結果取得：'+Number(lastStatus?.official_fetched||lastStatus?.official?.fetched||0)+'件\\n未照合：'+Math.max(0,saved-evaluated)+'件';
    if(pct)pct.textContent='100%';
    if(bar)bar.style.width='100%';
   }).catch(error=>{
