@@ -6801,13 +6801,8 @@ document.getElementById('auditQuickNav')?.addEventListener('click',event=>{
     </section>
     </div>
   </details>
-  <div class="kr-shot-index" id="krShot06Top"><span>03-02</span> 検証メニュー｜スクショ番号</div><h2>AI予想・結果 自動検証</h2>
-  <section id="failureAnalysisLauncher" style="margin:12px 0;padding:14px;border:2px solid #55a9df;border-radius:14px;background:#102f4a;color:#fff">
-    <div style="font-size:17px;font-weight:900;line-height:1.4;color:#fff">03-08｜AI予想の敗因分析</div>
-    <p style="font-size:13px;line-height:1.6;color:#d8ebfa;margin:7px 0 10px">不的中の原因候補を8項目に分けて確認できます。今日の照合をやり直す必要はありません。</p>
-    <button type="button" id="showFailureAnalysisButton" onclick="(async b=>{const s=document.getElementById('failureAnalysisLauncherStatus');b.disabled=true;b.textContent='03-08 読み込み中…';if(s)s.textContent='保存済み検証データを読み込んでいます…';try{if(typeof window.__krestivaShowFailureAnalysis!=='function')throw new Error('分析機能の読み込みが完了していません。ページを再読み込みしてください。');await window.__krestivaShowFailureAnalysis();if(s&&!s.textContent.includes('エラー')&&!s.textContent.includes('ありません'))s.textContent='分析データの読み込み処理が終了しました。';}catch(e){if(s)s.textContent='読み込みエラー：'+(e&&e.message||e);b.textContent='03-08 再読み込みする ↓';}finally{b.disabled=false;if(b.textContent==='03-08 読み込み中…')b.textContent='03-08 敗因分析を表示する ↓';}})(this)" style="width:100%;min-height:50px;border:0;border-radius:10px;background:#75c5ff;color:#08243b;font-size:15px;font-weight:900">03-08 敗因分析を表示する ↓</button>
-    <div id="failureAnalysisLauncherStatus" role="status" style="font-size:11px;line-height:1.5;color:#d8ebfa;margin-top:8px">ボタンを押すと保存済みの検証データを読み込みます。</div>
-  </section>
+  <span id="krShot06Top" aria-hidden="true"></span><h2>AI予想・結果 自動検証</h2>
+  
   <p class="muted">日付を指定すると、全国24場・最大288レース分の保存済みAI予想を対象に、公式結果アーカイブを自動取得して照合します。全期間の集計とは分けて表示します。予想が事前保存されていないレースは的中率の対象外です。</p>
   <div style="display:grid;grid-template-columns:1fr;gap:8px;margin:10px 0">
     <button type="button" id="auditTodayButton" style="position:relative;z-index:20;pointer-events:auto;touch-action:manipulation;min-height:48px;background:#245bd2;color:#fff;font-weight:800">今日の全レースを照合</button>
@@ -6865,42 +6860,10 @@ function toggleCourseShadowScreenshotMode(){
     <button type="button" class="secondary" onclick="refreshAutoPredictionStatus()">自動保存状況を確認</button>
     <details id="autoPredictionStatusDetails" style="margin-top:10px;background:#fff;color:#172033;border:1px solid #dbe3ef;border-radius:10px;padding:10px 12px"><summary style="cursor:pointer;color:#1e3a5f;font-weight:800;font-size:14px;line-height:1.5">巡回・保存の詳細を表示（必要なときだけ）</summary><pre id="autoPredictionStatus" style="white-space:pre-wrap;overflow-wrap:anywhere;margin:10px 0 0;background:#fff;color:#172033!important;border:0;padding:0;line-height:1.65;font-size:13px;font-weight:600">自動保存状況を確認してください。</pre></details>
   </div>
-<section class="card" id="passDecisionPanel" data-panel="audit" hidden style="display:block;width:100%;max-width:100%;min-width:0;box-sizing:border-box;overflow:visible;height:auto;max-height:none;margin:12px 0;padding:14px;border:1px solid #47749a;border-radius:14px;background:#0d2238;color:#edf6ff;scroll-margin-top:12px">
- <div style="font-size:11px;color:#9bc9eb;font-weight:900">03-09｜見送り判断の検証</div>
- <h2 style="margin:4px 0 6px;font-size:20px;color:#fff">見送って正解だった？</h2>
- <p style="font-size:12px;line-height:1.55;color:#bfd1e1;margin:0 0 12px">AIが「見送り候補」と判定したレースを保存し、確定着順と照合します。結果未確定は正解率に含めません。</p>
- <div id="passDecisionSummary" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:10px 0">
-  <div style="background:#17334e;border-radius:10px;padding:10px"><small style="color:#b9cde0">記録件数</small><b id="passCount" style="display:block;font-size:23px">—</b></div>
-  <div style="background:#17334e;border-radius:10px;padding:10px"><small style="color:#b9cde0">結果確認済み</small><b id="passEvaluated" style="display:block;font-size:23px">—</b></div>
-  <div style="background:#17334e;border-radius:10px;padding:10px"><small style="color:#b9cde0">見送り正解</small><b id="passCorrect" style="display:block;font-size:23px">—</b></div>
-  <div style="background:#17334e;border-radius:10px;padding:10px"><small style="color:#b9cde0">正解率</small><b id="passRate" style="display:block;font-size:23px">—</b></div>
- </div>
- <button type="button" id="passDecisionRefresh" onclick="loadPassDecisionHistory()" style="width:100%;min-height:46px;border:0;border-radius:10px;background:#1677c8;color:#fff;font-weight:900">見送り記録を読み込む</button>
- <div id="passDecisionStatus" role="status" style="font-size:12px;line-height:1.5;color:#b9cde0;margin:9px 0">見送り候補が保存されると、ここに表示されます。</div>
- <div id="passDecisionFilters" style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;margin:8px 0" aria-label="見送り結果の絞り込み">
-  <button type="button" data-pass-filter="all" aria-pressed="true" onclick="filterPassDecisionHistory(this.dataset.passFilter)" style="min-height:36px;padding:6px 2px;border:1px solid #5b91b7;border-radius:8px;background:#17618a;color:#fff;font-size:11px;font-weight:800">すべて</button>
-  <button type="button" data-pass-filter="pass_correct" aria-pressed="false" onclick="filterPassDecisionHistory(this.dataset.passFilter)" style="min-height:36px;padding:6px 2px;border:1px solid #5b91b7;border-radius:8px;background:#102a43;color:#d9e9f5;font-size:11px;font-weight:800">正解</button>
-  <button type="button" data-pass-filter="missed_hit" aria-pressed="false" onclick="filterPassDecisionHistory(this.dataset.passFilter)" style="min-height:36px;padding:6px 2px;border:1px solid #5b91b7;border-radius:8px;background:#102a43;color:#d9e9f5;font-size:11px;font-weight:800">失敗</button>
-  <button type="button" data-pass-filter="pending" aria-pressed="false" onclick="filterPassDecisionHistory(this.dataset.passFilter)" style="min-height:36px;padding:6px 2px;border:1px solid #5b91b7;border-radius:8px;background:#102a43;color:#d9e9f5;font-size:11px;font-weight:800">保留・待ち</button>
- </div>
- <div id="passDecisionList" style="display:grid;grid-template-columns:minmax(0,1fr);gap:8px;width:100%;max-width:100%;min-width:0;box-sizing:border-box;overflow:visible;height:auto;max-height:none"></div>
- <p style="font-size:10px;color:#91abc1;margin:10px 0 0">判定基準：1モデル以上の保存買い目に確定3連単があれば「見送り失敗」。4モデルすべて保存済みで的中目がない場合だけ「見送り正解」。一部モデル不足で的中目もない場合は「判定保留」。この画面の読み込みでは過去分の復元・DB更新を行いません。</p>
-</section>
 
 
-<details class="analysis-fold" id="predictionReplayPanel">
- <summary>03-10 🎞 予想再現モード（保存履歴のみ・読み取り専用）</summary>
- <section style="margin:12px 0;padding:13px;border:1px solid #4c8da7;border-radius:13px;background:#102a43;color:#f3f8ff">
-  <h3 style="margin:0 0 6px;color:#fff;font-size:16px">03-10｜保存済み予想を再現</h3>
-  <p style="margin:0 0 10px;color:#d2e3f2;font-size:12px;line-height:1.6">選択日の保存済み予想・保存順位・買い目・確定着順を表示します。予想の再計算、履歴の復元・補完・変更は行いません。</p>
-  <label for="predictionReplayDate" style="display:block;margin:0 0 6px;font-size:12px;color:#dceaf6">対象日</label>
-  <input id="predictionReplayDate" type="date" style="width:100%;min-height:42px;padding:8px 10px;border:1px solid #6486a8;border-radius:9px;background:#f5f8fc;color:#10243b;font-size:16px">
-  <button type="button" id="predictionReplayLoadButton" onclick="loadPredictionReplayList()" style="width:100%;min-height:44px;margin-top:8px;border:0;border-radius:9px;background:#087cba;color:#fff;font-size:14px;font-weight:900">保存済みレースを読み込む</button>
-  <div id="predictionReplayStatus" role="status" aria-live="polite" style="margin:9px 0;color:#dceaf6;font-size:12px">日付を選んで読み込んでください。</div>
-  <div id="predictionReplayRaces" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px"></div>
-  <div id="predictionReplayDetail" style="display:grid;grid-template-columns:minmax(0,1fr);gap:8px;margin-top:10px"></div>
- </section>
-</details>
+
+
 <script id="prediction-replay-readonly-v1">
 (function(){
  const date=document.getElementById('predictionReplayDate');
@@ -7112,6 +7075,48 @@ window.loadPredictionReplayList=loadPredictionReplayList;
   <pre id="localBetSummary" style="white-space:pre-wrap;overflow-wrap:anywhere;margin-top:12px">記録はまだありません。</pre>
   <p class="muted">回収率＝払戻総額÷購入総額×100。合成オッズ別の成績は、記録した実購入額・払戻額を基に集計します。入力値は手入力のため、投票履歴と照合してください。記録を消すと復元できません。</p>
 </section>
+
+<section id="failureAnalysisLauncher" style="margin:12px 0;padding:14px;border:2px solid #55a9df;border-radius:14px;background:#102f4a;color:#fff">
+    <div style="font-size:17px;font-weight:900;line-height:1.4;color:#fff">03-08｜AI予想の敗因分析</div>
+    <p style="font-size:13px;line-height:1.6;color:#d8ebfa;margin:7px 0 10px">不的中の原因候補を8項目に分けて確認できます。今日の照合をやり直す必要はありません。</p>
+    <button type="button" id="showFailureAnalysisButton" onclick="(async b=>{const s=document.getElementById('failureAnalysisLauncherStatus');b.disabled=true;b.textContent='03-08 読み込み中…';if(s)s.textContent='保存済み検証データを読み込んでいます…';try{if(typeof window.__krestivaShowFailureAnalysis!=='function')throw new Error('分析機能の読み込みが完了していません。ページを再読み込みしてください。');await window.__krestivaShowFailureAnalysis();if(s&&!s.textContent.includes('エラー')&&!s.textContent.includes('ありません'))s.textContent='分析データの読み込み処理が終了しました。';}catch(e){if(s)s.textContent='読み込みエラー：'+(e&&e.message||e);b.textContent='03-08 再読み込みする ↓';}finally{b.disabled=false;if(b.textContent==='03-08 読み込み中…')b.textContent='03-08 敗因分析を表示する ↓';}})(this)" style="width:100%;min-height:50px;border:0;border-radius:10px;background:#75c5ff;color:#08243b;font-size:15px;font-weight:900">03-08 敗因分析を表示する ↓</button>
+    <div id="failureAnalysisLauncherStatus" role="status" style="font-size:11px;line-height:1.5;color:#d8ebfa;margin-top:8px">ボタンを押すと保存済みの検証データを読み込みます。</div>
+  </section>
+<section class="card" id="passDecisionPanel" data-panel="audit" hidden style="display:block;width:100%;max-width:100%;min-width:0;box-sizing:border-box;overflow:visible;height:auto;max-height:none;margin:12px 0;padding:14px;border:1px solid #47749a;border-radius:14px;background:#0d2238;color:#edf6ff;scroll-margin-top:12px">
+ <div style="font-size:11px;color:#9bc9eb;font-weight:900">03-09｜見送り判断の検証</div>
+ <h2 style="margin:4px 0 6px;font-size:20px;color:#fff">見送って正解だった？</h2>
+ <p style="font-size:12px;line-height:1.55;color:#bfd1e1;margin:0 0 12px">AIが「見送り候補」と判定したレースを保存し、確定着順と照合します。結果未確定は正解率に含めません。</p>
+ <div id="passDecisionSummary" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:10px 0">
+  <div style="background:#17334e;border-radius:10px;padding:10px"><small style="color:#b9cde0">記録件数</small><b id="passCount" style="display:block;font-size:23px">—</b></div>
+  <div style="background:#17334e;border-radius:10px;padding:10px"><small style="color:#b9cde0">結果確認済み</small><b id="passEvaluated" style="display:block;font-size:23px">—</b></div>
+  <div style="background:#17334e;border-radius:10px;padding:10px"><small style="color:#b9cde0">見送り正解</small><b id="passCorrect" style="display:block;font-size:23px">—</b></div>
+  <div style="background:#17334e;border-radius:10px;padding:10px"><small style="color:#b9cde0">正解率</small><b id="passRate" style="display:block;font-size:23px">—</b></div>
+ </div>
+ <button type="button" id="passDecisionRefresh" onclick="loadPassDecisionHistory()" style="width:100%;min-height:46px;border:0;border-radius:10px;background:#1677c8;color:#fff;font-weight:900">見送り記録を読み込む</button>
+ <div id="passDecisionStatus" role="status" style="font-size:12px;line-height:1.5;color:#b9cde0;margin:9px 0">見送り候補が保存されると、ここに表示されます。</div>
+ <div id="passDecisionFilters" style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;margin:8px 0" aria-label="見送り結果の絞り込み">
+  <button type="button" data-pass-filter="all" aria-pressed="true" onclick="filterPassDecisionHistory(this.dataset.passFilter)" style="min-height:36px;padding:6px 2px;border:1px solid #5b91b7;border-radius:8px;background:#17618a;color:#fff;font-size:11px;font-weight:800">すべて</button>
+  <button type="button" data-pass-filter="pass_correct" aria-pressed="false" onclick="filterPassDecisionHistory(this.dataset.passFilter)" style="min-height:36px;padding:6px 2px;border:1px solid #5b91b7;border-radius:8px;background:#102a43;color:#d9e9f5;font-size:11px;font-weight:800">正解</button>
+  <button type="button" data-pass-filter="missed_hit" aria-pressed="false" onclick="filterPassDecisionHistory(this.dataset.passFilter)" style="min-height:36px;padding:6px 2px;border:1px solid #5b91b7;border-radius:8px;background:#102a43;color:#d9e9f5;font-size:11px;font-weight:800">失敗</button>
+  <button type="button" data-pass-filter="pending" aria-pressed="false" onclick="filterPassDecisionHistory(this.dataset.passFilter)" style="min-height:36px;padding:6px 2px;border:1px solid #5b91b7;border-radius:8px;background:#102a43;color:#d9e9f5;font-size:11px;font-weight:800">保留・待ち</button>
+ </div>
+ <div id="passDecisionList" style="display:grid;grid-template-columns:minmax(0,1fr);gap:8px;width:100%;max-width:100%;min-width:0;box-sizing:border-box;overflow:visible;height:auto;max-height:none"></div>
+ <p style="font-size:10px;color:#91abc1;margin:10px 0 0">判定基準：1モデル以上の保存買い目に確定3連単があれば「見送り失敗」。4モデルすべて保存済みで的中目がない場合だけ「見送り正解」。一部モデル不足で的中目もない場合は「判定保留」。この画面の読み込みでは過去分の復元・DB更新を行いません。</p>
+</section>
+<details class="analysis-fold" id="predictionReplayPanel">
+ <summary>03-10 🎞 予想再現モード（保存履歴のみ・読み取り専用）</summary>
+ <section style="margin:12px 0;padding:13px;border:1px solid #4c8da7;border-radius:13px;background:#102a43;color:#f3f8ff">
+  <h3 style="margin:0 0 6px;color:#fff;font-size:16px">03-10｜保存済み予想を再現</h3>
+  <p style="margin:0 0 10px;color:#d2e3f2;font-size:12px;line-height:1.6">選択日の保存済み予想・保存順位・買い目・確定着順を表示します。予想の再計算、履歴の復元・補完・変更は行いません。</p>
+  <label for="predictionReplayDate" style="display:block;margin:0 0 6px;font-size:12px;color:#dceaf6">対象日</label>
+  <input id="predictionReplayDate" type="date" style="width:100%;min-height:42px;padding:8px 10px;border:1px solid #6486a8;border-radius:9px;background:#f5f8fc;color:#10243b;font-size:16px">
+  <button type="button" id="predictionReplayLoadButton" onclick="loadPredictionReplayList()" style="width:100%;min-height:44px;margin-top:8px;border:0;border-radius:9px;background:#087cba;color:#fff;font-size:14px;font-weight:900">保存済みレースを読み込む</button>
+  <div id="predictionReplayStatus" role="status" aria-live="polite" style="margin:9px 0;color:#dceaf6;font-size:12px">日付を選んで読み込んでください。</div>
+  <div id="predictionReplayRaces" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px"></div>
+  <div id="predictionReplayDetail" style="display:grid;grid-template-columns:minmax(0,1fr);gap:8px;margin-top:10px"></div>
+ </section>
+</details>
+
 <script id="krestiva-remove-stray-newline-v1">
 (function(){
  const clean=function(){
@@ -14504,7 +14509,7 @@ html:has(.kr-display [data-kr-mode="beginner"].active) #krFourModelSubtabContent
 #apifyAuditPanel #apifyAuditSummary>div small,#apifyAuditPanel #apifyAuditSummary>div strong{color:#172033!important;-webkit-text-fill-color:#172033!important;opacity:1!important}
 #apifyAuditPanel #apifyAuditRows>div span,#apifyAuditPanel #apifyAuditRows>div strong{color:#172033!important;-webkit-text-fill-color:#172033!important}
 </style>
-\n<script id="apify-audit-history-browser">
+<script id="apify-audit-history-browser">
 (function(){
  const rows=document.getElementById('apifyAuditHistoryRows');
  const status=document.getElementById('apifyAuditHistoryStatus');
@@ -14562,7 +14567,7 @@ html:has(.kr-display [data-kr-mode="beginner"].active) #krFourModelSubtabContent
   load();
 })();
 </script>
-\n<style id="pass-decision-bottom-clearance-v1">
+<style id="pass-decision-bottom-clearance-v1">
 @media(max-width:600px){
  #passDecisionPanel{
   padding-bottom:calc(116px + env(safe-area-inset-bottom,0px))!important;
