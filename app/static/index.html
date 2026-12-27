@@ -6265,6 +6265,43 @@ body.analysis-shot-focus section[data-panel=analysis] #aiDuelPerformance,body.an
    #krestivaResearchLabPanel h2{font-size:19px}
    #krestivaResearchLabPanel .klab-section{padding:9px}
   }
+
+  /* 14 AI研究所：iPhone縦画面の一覧性を改善（表示専用） */
+  #krestivaResearchLabPanel .klab-hero{padding:11px}
+  #krestivaResearchLabPanel .klab-sub{font-size:11px;line-height:1.45}
+  #krestivaResearchLabPanel .klab-actions{margin-top:8px}
+  #krestivaResearchLabPanel .klab-grid{gap:6px;margin:8px 0}
+  #krestivaResearchLabPanel .klab-stat{padding:8px}
+  #krestivaResearchLabPanel .klab-value{font-size:19px;margin-top:2px}
+  #krestivaResearchLabPanel .klab-section{margin-top:8px;padding:9px}
+  #krestivaResearchLabPanel .klab-section h3{font-size:14px;margin-bottom:5px}
+  #krestivaResearchLabPanel .klab-section p{font-size:10px;line-height:1.4;margin:3px 0 6px}
+  #krestivaResearchLabPanel .klab-row{padding:6px 0;gap:6px}
+  #krestivaResearchLabPanel .klab-empty{padding:8px;line-height:1.45}
+  #krestivaResearchLabPanel .klab-shot{width:auto;min-height:34px;padding:6px 10px;margin-top:5px;font-size:11px;border-radius:8px}
+  #krestivaResearchLabPanel .klab-pass-kpis{gap:5px;margin:6px 0}
+  #krestivaResearchLabPanel .klab-pass-kpi{padding:7px}
+  #krestivaResearchLabPanel .klab-pass-kpi strong{font-size:14px;margin-top:3px}
+  #krestivaResearchLabPanel .klab-pass-note{padding:8px;margin-top:6px}
+  #krestivaResearchLabPanel .klab-pass-note .klab-pass-kpis{grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
+  #krestivaResearchLabPanel .klab-pass-note .klab-pass-kpi{padding:7px}
+  #krestivaResearchLabPanel .klab-pass-note .klab-pass-kpi span{font-size:10px}
+  #krestivaResearchLabPanel .klab-pass-outcomes{gap:4px;margin-top:5px}
+  #krestivaResearchLabPanel .klab-pass-outcome{padding:6px 3px;font-size:11px}
+  #krestivaResearchLabPanel .klab-pass-records-compact{margin-top:7px!important;padding:8px 9px!important}
+  #krestivaResearchLabPanel .klab-pass-record summary{padding:8px}
+  @media(max-width:600px){
+   #krestivaResearchLabPanel{padding:8px;margin:6px 0}
+   #krestivaResearchLabPanel .klab-hero{padding:9px}
+   #krestivaResearchLabPanel h2{font-size:18px}
+   #krestivaResearchLabPanel .klab-section{padding:8px;margin-top:7px}
+   #krestivaResearchLabPanel .klab-shot{min-height:34px}
+  }
+  @media(max-width:360px){
+   #krestivaResearchLabPanel .klab-pass-note .klab-pass-kpis{grid-template-columns:1fr}
+   #krestivaResearchLabPanel .klab-pass-outcomes{grid-template-columns:repeat(2,minmax(0,1fr))}
+  }
+
   @media print{#krestivaResearchLabPanel .klab-actions,#krestivaResearchLabPanel .klab-shot{display:none!important}}
   @media(max-width:600px){#krestivaResearchLabPanel{padding-bottom:calc(170px + env(safe-area-inset-bottom))!important}#krestivaResearchLabPanel .klab-section:last-of-type{margin-bottom:8px}}
  </style>
