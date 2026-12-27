@@ -6478,7 +6478,7 @@ window.loadPassDecisionHistory=async function(){
    const dayPending=dayRows.filter(x=>x.evidence?.pass_review_status==='pending_missing_models').length;
    return '<details class="pass-date-group"'+(dateIndex===0?' open':'')+' style="padding:0;border:1px solid #426783;border-radius:11px;background:#102a43;overflow:hidden">'+
     '<summary style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:11px 12px;min-height:46px;cursor:pointer;list-style:none;color:#e8f4ff;font-size:13px;font-weight:900">'+
-    '<span>'+date+'｜'+dayRows.length+'件</span><span style="font-size:11px;color:#bcd2e5;font-weight:700">正解 '+dayCorrect+'・失敗 '+dayFailed+(dayWaiting?'・待 '+dayWaiting:'')+(dayPending?'・保留 '+dayPending:'')+'　⌄</span></summary>'+
+    '<span>'+date+'｜<span class="pass-date-count">'+dayRows.length+'件</span></span><span style="font-size:11px;color:#bcd2e5;font-weight:700">正解 '+dayCorrect+'・失敗 '+dayFailed+(dayWaiting?'・待 '+dayWaiting:'')+(dayPending?'・保留 '+dayPending:'')+'　⌄</span></summary>'+
     '<div style="display:grid;gap:6px;padding:0 8px 8px">'+dayRows.map(renderPassRow).join('')+'</div></details>';
   }).join('');
   status.textContent='記録 '+rows.length+'件｜日付 '+dateGroups.length+'日｜結果待ち '+resultWaiting+'件｜判定保留 '+judgementPending+'件｜正解 '+correct.length+'件｜失敗 '+incorrect.length+'件。1モデル以上で的中目ありは失敗、4モデル完備で的中なしのみ正解です。';
@@ -6493,6 +6493,7 @@ window.filterPassDecisionHistory=function(filter){
   let visible=0;
   group.querySelectorAll('[data-pass-status]').forEach(card=>{const show=!allowed||allowed.includes(card.getAttribute('data-pass-status'));card.hidden=!show;if(show)visible++;});
   group.hidden=visible===0;
+  const count=group.querySelector('.pass-date-count');if(count)count.textContent=visible+'件';
  });
  document.querySelectorAll('#passDecisionFilters [data-pass-filter]').forEach(button=>{const active=button.getAttribute('data-pass-filter')===filter;button.setAttribute('aria-pressed',active?'true':'false');button.style.background=active?'#17618a':'#102a43';button.style.color=active?'#fff':'#d9e9f5';});
 };
