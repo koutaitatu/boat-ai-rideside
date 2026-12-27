@@ -5025,7 +5025,7 @@ function renderAnalysis(data){
   root.append(details);
  }
  const stake=data.low_odds_stake_signal||{};
- savePassDecisionFromAnalysis(data,stake).catch(error=>console.warn('[KRESTIVA] pass-decision save failed',error));
+ // /api/analyze is the authoritative saver; avoid a duplicate client write through the obsolete model-race route.
  const stakePanel=document.createElement('section');stakePanel.className='head-evidence';
  const stakeHeading=document.createElement('h3');stakeHeading.textContent='厚張りベット自動判定';stakePanel.append(stakeHeading);
  const stakeStatus=document.createElement('div');stakeStatus.className='result-status '+(stake.tier==='S'?'good':stake.tier==='見送り'?'bad':'');stakeStatus.textContent=(stake.tier==='S'?'Sランク｜厚張り候補':stake.tier==='A'?'Aランク｜通常ベット候補':stake.tier==='見送り'?'見送り候補':'判定保留')+'：'+(stake.reason||'判定材料がありません。');stakePanel.append(stakeStatus);
@@ -6938,7 +6938,7 @@ function renderDailyAuditDashboard(data,selectedDate){
     .then(payload=>{
      if(payload.available===false)throw new Error('見送り記録APIが利用できません');
      const records=Array.isArray(payload.records)?payload.records:[];
-     skippedValueNode.textContent=records.filter(record=>record.verdict==='見送り候補'||record.evidence?.stake_tier==='見送り'||record.evidence?.saved_stake_tier==='見送り').length+'レース';
+     skippedValueNode.textContent=records.filter(record=>record.verdict==='見送り候補'||record.verdict==='見送り'||record.evidence?.stake_tier==='見送り'||record.evidence?.saved_stake_tier==='見送り'||record.saved_stake_tier==='見送り'||record.saved_stake_tier==='見送り候補').length+'レース';
     })
     .catch(error=>{
      skippedValueNode.textContent='取得失敗';

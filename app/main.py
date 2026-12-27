@@ -4309,7 +4309,11 @@ def analyze(req: AnalyzeRequest):
     provider.save_race_prediction(
         req.race, ranking, scenarios, heads=req.heads,
         combined_odds=total,
-        stake_tier=stake_signal.get("tier") or stake_signal.get("status"),
+        stake_tier=(
+            "見送り候補"
+            if judgement == "見送り候補" or stake_signal.get("status") in ("見送り", "見送り候補")
+            else (stake_signal.get("tier") or stake_signal.get("status"))
+        ),
         feature_evidence=_build_feature_evidence(req.race, ranking),
     )
 
@@ -4359,6 +4363,15 @@ def analyze(req: AnalyzeRequest):
                     "four_models_complete": four_models_complete,
                     "combined_odds": total,
                     "target_combined_odds": req.target_combined_odds,
+                    "judgement_status": judgement,
+                    "judgement_reason": judgement_reason,
+                    "stake_tier": str(stake_signal.get("tier") or ""),
+                    "stake_status": str(stake_signal.get("status") or ""),
+                    "stake_reason": str(stake_signal.get("reason") or ""),
+                    "explicit_skip_source": (
+                        "race_judgement" if judgement == "見送り候補"
+                        else "low_odds_stake_signal"
+                    ),
                 }
                 db.execute("""CREATE TABLE IF NOT EXISTS ai_pass_decisions (
                     race_date TEXT NOT NULL, venue_code TEXT NOT NULL, race_no INTEGER NOT NULL,
@@ -4388,7 +4401,9 @@ def analyze(req: AnalyzeRequest):
                 model_race_date, req.race.venue, req.race.race_no,
             )
     return {
+        "race_date": model_race_date,
         "venue": req.race.venue,
+        "venue_code": str(int(req.race.venue)),
         "race_no": req.race.race_no,
         "boat_ranking": ranking,
         "scenario_probabilities": scenarios,
@@ -7825,13 +7840,15 @@ def backfill_pass_decisions():
                     "combined_odds": combined_odds,
                     "historical_restore": True,
                     "restore_basis": "race_predictions.stake_tier exact saved value",
+                    "saved_stake_tier": str(tier),
+                    "stake_tier": str(tier),
                     "result_present": bool(actual and len(actual)>=3),
                     "feature_evidence": features if isinstance(features, dict) else {},
                 }
                 cursor = db.execute("""INSERT INTO ai_pass_decisions
                     (race_date,venue_code,race_no,verdict,reasons_json,evidence_json,created_at)
                     VALUES (?,?,?,?,?,?,?) ON CONFLICT(race_date,venue_code,race_no) DO NOTHING""",
-                    (str(race_date), str(int(venue)), int(race_no), str(tier),
+                    (str(race_date), str(int(venue)), int(race_no), "見送り候補",
                      json.dumps(["過去に保存された判断区分を復元（推測なし）"], ensure_ascii=False),
                      json.dumps(evidence, ensure_ascii=False)[:12000],
                      str(saved_at or datetime.now(ZoneInfo("Asia/Tokyo")).isoformat())))
@@ -8090,6 +8107,20 @@ def list_pass_decisions(date_from: str | None = Query(default=None, pattern=r"^\
         # one database connection per historical race.
         try:
             archive = {}
+            required_model_keys = ("new_ai_v2", "legacy_ai", "rideside", "krestiva_character")
+            model_tickets = {}
+            existing_model_tickets = evidence.get("model_tickets") if isinstance(evidence.get("model_tickets"), dict) else {}
+            for required_key in required_model_keys:
+                existing_rows = existing_model_tickets.get(required_key, [])
+                existing_clean = []
+                for item in existing_rows if isinstance(existing_rows, list) else []:
+                    raw_ticket = item.get("ticket") if isinstance(item, dict) else item
+                    ticket = str(raw_ticket or "").replace("－", "-").replace("−", "-").replace(" ", "")
+                    parts = ticket.split("-")
+                    if len(parts) == 3 and all(part in {"1","2","3","4","5","6"} for part in parts) and len(set(parts)) == 3:
+                        existing_clean.append(ticket)
+                if existing_clean:
+                    model_tickets[required_key] = sorted(set(existing_clean))
             matching_archives = [item for item in archive_rows
                 if str(item[0]) == str(row[0]) and int(item[1]) == int(row[1]) and int(item[2]) == int(row[2])]
             for _, _, _, model_key, heads_raw, ranking_raw, tickets_raw, source_label, model_saved_at in matching_archives:
@@ -8099,13 +8130,34 @@ def list_pass_decisions(date_from: str | None = Query(default=None, pattern=r"^\
                 except Exception: saved_ranking = []
                 try: saved_tickets = json.loads(tickets_raw or "[]")
                 except Exception: saved_tickets = []
+                clean_tickets = []
+                for item in saved_tickets if isinstance(saved_tickets, list) else []:
+                    raw_ticket = item.get("ticket") if isinstance(item, dict) else item
+                    ticket = str(raw_ticket or "").replace("－", "-").replace("−", "-").replace(" ", "")
+                    parts = ticket.split("-")
+                    if len(parts) == 3 and all(part in {"1","2","3","4","5","6"} for part in parts) and len(set(parts)) == 3:
+                        clean_tickets.append(ticket)
+                if str(model_key) in required_model_keys:
+                    model_tickets[str(model_key)] = sorted(set(clean_tickets))
                 archive[str(model_key)] = {
                     "heads_count": len(saved_heads) if isinstance(saved_heads, list) else 0,
                     "ranking_count": len(saved_ranking) if isinstance(saved_ranking, list) else 0,
                     "tickets_count": len(saved_tickets) if isinstance(saved_tickets, list) else 0,
+                    "valid_tickets_count": len(set(clean_tickets)),
                     "source_label": str(source_label or ""),
                     "saved_at": str(model_saved_at or ""),
                 }
+            models_available = [key for key in required_model_keys if model_tickets.get(key)]
+            missing_models = [key for key in required_model_keys if not model_tickets.get(key)]
+            four_models_complete = not missing_models
+            evidence["model_tickets"] = model_tickets
+            evidence["models_available"] = models_available
+            evidence["missing_models"] = missing_models
+            evidence["four_models_complete"] = four_models_complete
+            evidence["ticket_union"] = (
+                sorted({ticket for key in required_model_keys for ticket in model_tickets[key]})
+                if four_models_complete else []
+            )
             evidence["model_archive"] = archive
         except Exception as archive_exc:
             logger.warning("PASS_DECISIONS_MODEL_ARCHIVE_READ_FAILED date=%s venue=%s race=%s error=%s",
@@ -8120,7 +8172,7 @@ def list_pass_decisions(date_from: str | None = Query(default=None, pattern=r"^\
                 finish=[lane for _,lane in ranked]
         except Exception: finish=[]
         records.append({"race_date":row[0],"venue_code":row[1],"race_no":row[2],
-            "verdict":row[3],"saved_stake_tier":(str(row[8]).strip() if row[8] is not None and str(row[8]).strip() not in ("見送り","見送り候補") else None),
+            "verdict":row[3],"saved_stake_tier":(str(row[8]).strip() if row[8] is not None and str(row[8]).strip() else None),
             "reasons":reasons,"evidence":evidence,"created_at":row[6],
             "result_confirmed":len(finish)>=3,"finish_order":finish[:6] if len(finish)>=3 else None})
     return {"available":True,"records":records,"count":len(records)}
