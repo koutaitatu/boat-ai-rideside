@@ -4568,6 +4568,41 @@ html[data-kr-theme="purple"] body .wrap .krx-bottom button.active{
  #homeDashboard .dashboard-head button{min-height:40px;padding:8px 10px}
 }
 </style>
+
+<style id="krestiva-home-mobile-first-v2">
+/* iPhone: use one navigation surface and put the urgent race list above secondary dashboard content. */
+@media(max-width:600px){
+  .main-tabs{display:none!important}
+  #homeDashboard{padding:10px 9px 18px!important}
+  #homeDashboard>.krestia-hero{
+    min-height:0!important;
+    grid-template-columns:minmax(0,1fr) 84px!important;
+    gap:8px!important;
+    padding:12px 11px!important;
+    margin:0 0 10px!important;
+    border-radius:16px!important;
+  }
+  #homeDashboard>.krestia-hero .krestia-hero-copy h2{font-size:22px!important;margin:0 0 6px!important}
+  #homeDashboard>.krestia-hero .krestia-hero-copy p{font-size:12px!important;line-height:1.4!important}
+  #homeDashboard>.krestia-hero .krestia-greeting{font-size:10px!important;line-height:1.35!important;margin-top:7px!important;padding:5px 7px!important}
+  #homeDashboard>.krestia-hero .krestia-mini{width:84px!important;height:104px!important;max-height:104px!important;object-fit:contain!important}
+  #homeDashboard>.dashboard-upcoming{margin:8px 0 12px!important;border-radius:13px!important}
+  #homeDashboard>.dashboard-upcoming .dashboard-head{padding:10px 11px 8px!important}
+  #homeDashboard>.dashboard-upcoming h3{font-size:18px!important}
+  #homeDashboard>.dashboard-upcoming-row{min-height:62px!important;padding:8px 10px!important}
+  #homeDashboard>.dashboard-upcoming-time{min-height:48px!important}
+  #homeDashboard>.dashboard-upcoming-time strong{font-size:17px!important}
+  #homeDashboard #krestivaBeginnerGuide{padding:10px!important;margin:8px 0!important}
+  #homeDashboard #krestivaBeginnerGuide>p{margin:5px 0!important;font-size:11px!important}
+  #homeDashboard #krestivaBeginnerGuide #kgSteps{font-size:12px!important}
+  body:has(#homeDashboard:not([hidden])) #krestivaSearchLauncher,
+  body:has(#homeDashboard:not([hidden])) #krestivaSearchRevealTab,
+  body:has(#homeDashboard:not([hidden])) .odds-memo-fab{display:none!important}
+}
+@media(min-width:601px){
+  #homeDashboard>.dashboard-upcoming{margin-top:12px}
+}
+</style>
 </head>
 <body>
 <div id="krestivaSearchLauncher" style="position:fixed!important;left:0!important;top:78vh!important;z-index:2147483647!important;display:flex!important;align-items:flex-start!important;gap:0!important;transform:translateY(-50%)!important">
@@ -5616,6 +5651,18 @@ body.analysis-shot-focus section[data-panel=analysis] #aiDuelPerformance,body.an
 </section>
 <section class="card" data-panel="home" id="homeDashboard">
  <div class="dashboard-hero krestia-hero"><div class="krestia-hero-copy"><h2>KRESTIVA AI</h2><p>全国24場・全12Rを対象に、予想・オッズ・結果の状況をまとめて確認。</p><span class="krestia-greeting">クレスティア「今日も一緒に確認しましょう！」</span></div><img class="krestia-mini" src="/static/03AEEE12-AB23-4401-8810-A4AEF4702F77.png" alt="KRESTIVA AI公式ナビゲーター・クレスティアと相棒ロボット" loading="eager" decoding="async"></div>
+ <section class="dashboard-upcoming" aria-labelledby="dashboardUpcomingTitle">
+  <div class="dashboard-head">
+   <div><h3 id="dashboardUpcomingTitle" style="margin:0">締切直近</h3><p class="muted" id="dashboardUpcomingClock" style="margin:3px 0 0">全国24場・締切まで60分以内</p></div>
+   <button type="button" class="secondary" id="dashboardUpcomingRefresh" onclick="loadUpcomingRaces(true)">更新</button>
+  </div>
+  <div class="dashboard-boaters-launch">
+   <button type="button" class="primary" id="openNextBoatersRaceButton" onclick="openNextBoatersRace()" disabled>次の締切レースをこの画面で表示</button>
+   <p id="openNextBoatersRaceStatus" class="muted" role="status" aria-live="polite">締切情報を読み込み中…</p>
+  </div>
+  <div id="dashboardUpcomingList" class="dashboard-upcoming-list" aria-live="polite"><div class="dashboard-upcoming-empty">締切情報を読み込み中…</div></div>
+ </section>
+
  
 <section id="krestivaBeginnerGuide" class="kg-guide" aria-label="初心者向け操作ガイド">
  <div class="kg-head"><h3>🔰 はじめての操作ガイド</h3><button type="button" class="kg-toggle" id="kgHide">閉じる</button></div>
@@ -5650,17 +5697,7 @@ body.analysis-shot-focus section[data-panel=analysis] #aiDuelPerformance,body.an
   <button type="button" class="secondary" onclick="switchMainTab('audit')">検証・取得状況</button>
   <button type="button" class="secondary" onclick="switchMainTab('funds')">資金配分を確認</button>
  </div> 
- <section class="dashboard-upcoming" aria-labelledby="dashboardUpcomingTitle">
-  <div class="dashboard-head">
-   <div><h3 id="dashboardUpcomingTitle" style="margin:0">締切直近</h3><p class="muted" id="dashboardUpcomingClock" style="margin:3px 0 0">全国24場・締切まで60分以内</p></div>
-   <button type="button" class="secondary" id="dashboardUpcomingRefresh" onclick="loadUpcomingRaces(true)">更新</button>
-  </div>
-  <div class="dashboard-boaters-launch">
-   <button type="button" class="primary" id="openNextBoatersRaceButton" onclick="openNextBoatersRace()" disabled>次の締切レースをこの画面で表示</button>
-   <p id="openNextBoatersRaceStatus" class="muted" role="status" aria-live="polite">締切情報を読み込み中…</p>
-  </div>
-  <div id="dashboardUpcomingList" class="dashboard-upcoming-list" aria-live="polite"><div class="dashboard-upcoming-empty">締切情報を読み込み中…</div></div>
- </section>
+ 
  <details class="kr-home-more"><summary class="dashboard-section-title">全レース進捗を詳しく見る</summary>
  <div class="dashboard-progress-list" id="dashboardProgress"><div class="dashboard-progress-item">全レース台帳の状況を取得しています…</div></div></details>
  <details class="dashboard-venues-details">
