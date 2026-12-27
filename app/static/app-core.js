@@ -6618,35 +6618,51 @@ async function refreshVirtual5000Summary(){
  try{
   const controller=new AbortController();
   const timeout=setTimeout(()=>controller.abort(),12000);
-  let response;
-  try{response=await fetch('/api/funds/memos?limit=5000',{cache:'no-store',signal:controller.signal});}
-  finally{clearTimeout(timeout);}
-  const data=await response.json();
-  if(!response.ok||data.enabled===false)throw new Error(data.error||('HTTP '+response.status));
+  let memoResponse,settlementResponse;
+  try{
+   [memoResponse,settlementResponse]=await Promise.all([
+    fetch('/api/funds/memos?limit=5000',{cache:'no-store',signal:controller.signal}),
+    fetch('/api/funds/allocation-settlements?limit=2000',{cache:'no-store',signal:controller.signal})
+   ]);
+  }finally{clearTimeout(timeout);}
+  const [memoData,settlementData]=await Promise.all([
+   memoResponse.json().catch(()=>({})),settlementResponse.json().catch(()=>({}))
+  ]);
+  if(!memoResponse.ok||memoData.enabled===false)throw new Error(memoData.error||('買い目メモ HTTP '+memoResponse.status));
+  if(!settlementResponse.ok||settlementData.enabled===false)throw new Error(settlementData.error||('精算履歴 HTTP '+settlementResponse.status));
   const selectedDate=String(dateNode.value||localDateString()).replaceAll('-','');
-  const memos=(data.memos||[]).filter(m=>String(m.date||'').replaceAll('-','')===selectedDate&&
+  const memos=(memoData.memos||[]).filter(m=>String(m.date||'').replaceAll('-','')===selectedDate&&
    (m.tickets||[]).some(t=>String(t.source||'')==='auto-unified-18-fixed-5000'));
-  const settled=memos.filter(m=>m.settled===true);
-  const pending=memos.filter(m=>m.settled!==true);
-  const stake=memos.reduce((sum,m)=>sum+Number(m.total_stake||0),0);
-  const settledStake=settled.reduce((sum,m)=>sum+Number(m.total_stake||0),0);
-  const pendingStake=pending.reduce((sum,m)=>sum+Number(m.total_stake||0),0);
-  const payout=settled.reduce((sum,m)=>sum+Number(m.simulated_payout||0),0);
+  const keyOf=m=>String(m.date||'').replaceAll('-','')+'-'+Number(m.venue)+'-'+Number(m.race);
+  const settledByKey=new Map((settlementData.records||[]).map(r=>[keyOf(r),r]));
+  const rows=memos.map(m=>{
+   const settlement=settledByKey.get(keyOf(m));
+   return {...m,_settlement:settlement||null};
+  });
+  const settled=rows.filter(m=>m._settlement?.settled===true);
+  const pending=rows.filter(m=>m._settlement?.settled!==true);
+  const stake=rows.reduce((sum,m)=>sum+Number(m.totalStake??m.total_stake??0),0);
+  const settledStake=settled.reduce((sum,m)=>sum+Number(m._settlement?.stake??m.totalStake??0),0);
+  const pendingStake=pending.reduce((sum,m)=>sum+Number(m.totalStake??m.total_stake??0),0);
+  const payout=settled.reduce((sum,m)=>sum+Number(m._settlement?.payout||0),0);
   const net=payout-settledStake;
-  const hits=settled.filter(m=>Number(m.simulated_payout||0)>0).length;
+  const hits=settled.filter(m=>m._settlement?.hit===true).length;
   const roi=settledStake>0?(payout/settledStake*100).toFixed(1)+'%':'—';
   const hitRate=settled.length?(hits/settled.length*100).toFixed(1)+'%':'—';
-  const expected=memos.length*18;
-  const valid=memos.filter(m=>m.ticket_count===18&&Number(m.total_stake||0)===5000).length;
+  const valid=rows.filter(m=>(m.tickets||[]).filter(t=>String(t.source||'')==='auto-unified-18-fixed-5000').length===18&&Number(m.totalStake??m.total_stake||0)===5000).length;
   box.innerHTML='<strong>対象日：'+escHtml(dateNode.value||'未選択')+'</strong>'+
    '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px">'+
-   [['仮想配分レース',memos.length+'レース'],['配分条件OK',valid+'レース'],['仮想投資合計',stake.toLocaleString()+'円'],['確定分投資',settledStake.toLocaleString()+'円'],['結果待ち投資',pendingStake.toLocaleString()+'円'],['結果確定',settled.length+'レース'],['結果待ち',pending.length+'レース'],['的中',hits+'レース'],['的中率',hitRate],['仮想払戻',payout.toLocaleString()+'円'],['仮想収支',(net>=0?'+':'')+net.toLocaleString()+'円'],['回収率',roi]].map(([k,v])=>'<div style="padding:9px;border:1px solid #405a78;border-radius:9px"><small style="display:block;color:#aebfd5">'+k+'</small><strong>'+v+'</strong></div>').join('')+'</div>'+
-   '<p style="margin:8px 0 0;color:#aebfd5;font-size:12px">※結果待ちは不的中に含めません。結果確定レースのみ的中率を計算。配分件数は自動保存された仮想メモを基準にしています。</p>';
+   [['仮想配分レース',rows.length+'レース'],['配分条件OK',valid+'レース'],['仮想投資合計',stake.toLocaleString()+'円'],['確定分投資',settledStake.toLocaleString()+'円'],['結果待ち投資',pendingStake.toLocaleString()+'円'],['結果確定',settled.length+'レース'],['結果待ち',pending.length+'レース'],['的中',hits+'レース'],['的中率',hitRate],['仮想払戻',payout.toLocaleString()+'円'],['仮想収支',(net>=0?'+':'')+net.toLocaleString()+'円'],['回収率',roi]].map(([k,v])=>'<div style="padding:9px;border:1px solid #405a78;border-radius:9px"><small style="display:block;color:#aebfd5">'+k+'</small><strong>'+v+'</strong></div>').join('')+'</div>'+
+   '<p style="margin:8px 0 0;color:#aebfd5;font-size:12px">※結果待ちは不的中に含めません。公式結果で確定したレースのみ的中率・回収率を計算します。実購入記録とは別集計です。</p>';
   const venues={};
-  for(const m of memos){
+  for(const m of rows){
    const key=String(m.venue);const v=venues[key]||(venues[key]={races:0,settled:0,hits:0,stake:0,settledStake:0,payout:0});
-   v.races++;v.stake+=Number(m.total_stake||0);
-   if(m.settled===true){v.settled++;v.settledStake+=Number(m.total_stake||0);v.payout+=Number(m.simulated_payout||0);if(Number(m.simulated_payout||0)>0)v.hits++;}
+   const amount=Number(m.totalStake??m.total_stake??0);
+   v.races++;v.stake+=amount;
+   if(m._settlement?.settled===true){
+    v.settled++;v.settledStake+=Number(m._settlement.stake??amount);
+    v.payout+=Number(m._settlement.payout||0);if(m._settlement.hit===true)v.hits++;
+   }
   }
   rowsBox.innerHTML=Object.entries(venues).sort((a,b)=>Number(a[0])-Number(b[0])).map(([code,v])=>{
    const name=venueNames[Number(code)]||('場コード'+code);
