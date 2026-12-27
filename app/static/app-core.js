@@ -411,6 +411,27 @@ function updateKrestivaCountdowns(){
  });
 }
 if(!krestivaCountdownTimer)krestivaCountdownTimer=setInterval(updateKrestivaCountdowns,1000);
+function dailyVenueFetchClock(){
+  const parts=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Tokyo',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'}).formatToParts(new Date());
+  const values={};for(const part of parts)if(part.type!=='literal')values[part.type]=Number(part.value);
+  return values;
+}
+function isDailyVenueFetchPaused(dateValue=selectedRaceDate()){
+  if(String(dateValue)!==localDateString().replaceAll('-',''))return false;
+  return dailyVenueFetchClock().hour<7;
+}
+function msUntilDailyVenueFetchStart(){
+  const now=dailyVenueFetchClock();
+  return Math.max(1000,(7-now.hour)*3600000-now.minute*60000-now.second*1000);
+}
+function showDailyVenueFetchWait(){
+  const message='当日開催情報は7:00から自動取得します。';
+  const updated=document.getElementById('krIphoneUpdatedAt');if(updated)updated.textContent=message;
+  const hub=document.getElementById('krRaceHubStatus');if(hub)hub.textContent=message+' それまでは公式サイトへの自動アクセスを停止しています。';
+  const modalStatus=document.getElementById('venueRefreshStatus');if(modalStatus)modalStatus.textContent=message;
+  const detailStatus=document.getElementById('krRaceSelectedStatus');if(detailStatus)detailStatus.textContent=message;
+  const dailyStatus=document.getElementById('dailyRaceStatus');if(dailyStatus)dailyStatus.textContent=message;
+}
 async function loadKrestivaVenueDetail(){
  const venue=String(document.getElementById('venue')?.value||'14');
  const date=selectedRaceDate(),name=venueNames[Number(venue)]||'競艇場';
@@ -427,6 +448,7 @@ async function loadKrestivaVenueDetail(){
  if(waterNode)waterNode.textContent=info?.status||'公式情報待ち';
  if(windNode)windNode.textContent=info?.current_deadline?'次の締切 '+info.current_deadline:'締切時刻未取得';
  if(rows)rows.innerHTML='<tr><td colspan="6">レース一覧を読み込んでいます…</td></tr>';
+ if(isDailyVenueFetchPaused(date)){showDailyVenueFetchWait();if(rows)rows.innerHTML='<tr><td colspan="6">当日分のレース情報は7:00から自動取得します。</td></tr>';return;}
  const cacheKey=venue+':'+date;
  try{
   let data=krestivaVenueDetailCache[cacheKey];
@@ -615,18 +637,21 @@ let venueRefreshInFlight=false;
 let venueStatusRetryTimer=null;
 function scheduleVenueStatusRetry(requestedDate){
   if(venueStatusRetryTimer)clearTimeout(venueStatusRetryTimer);
+  const waitUntilSeven=isDailyVenueFetchPaused(requestedDate);
   venueStatusRetryTimer=setTimeout(()=>{
     venueStatusRetryTimer=null;
     if(requestedDate!==selectedRaceDate())return;
+    if(isDailyVenueFetchPaused(requestedDate)){scheduleVenueStatusRetry(requestedDate);return;}
     const racePanel=document.querySelector('[data-panel="race"]');
     if(document.visibilityState==='visible'&&racePanel&&!racePanel.hidden){
       refreshVenueStatuses();
     }else{
       scheduleVenueStatusRetry(requestedDate);
     }
-  },5*60*1000);
+  },waitUntilSeven?msUntilDailyVenueFetchStart():5*60*1000);
 }
-async function refreshVenueStatuses(){
+async function refreshVenueStatuses(force=false){
+  if(!force&&isDailyVenueFetchPaused()) {showDailyVenueFetchWait();scheduleVenueStatusRetry(selectedRaceDate());return;}
   if(venueRefreshInFlight)return;
   venueRefreshInFlight=true;
   const requestedDate=selectedRaceDate();
@@ -692,10 +717,11 @@ async function refreshVenueStatuses(){
 }
 function startVenueAutoRefresh(){
   if(venueRefreshTimer)clearInterval(venueRefreshTimer);
-  refreshVenueStatuses();
+  if(isDailyVenueFetchPaused()){showDailyVenueFetchWait();scheduleVenueStatusRetry(selectedRaceDate());}
+  else refreshVenueStatuses();
   venueRefreshTimer=setInterval(()=>{
-    if(document.getElementById('venueModal')?.classList.contains('show'))refreshVenueStatuses();
-  },60000);
+    if(document.getElementById('venueModal')?.classList.contains('show')&&!isDailyVenueFetchPaused())refreshVenueStatuses();
+  },5*60*1000);
 }
 function closeVenuePicker(){
   document.getElementById('venueModal').classList.remove('show');
@@ -1696,6 +1722,9 @@ function switchMainTab(name){
     if(hasTodayCache){
       if(updatedLabel)updatedLabel.textContent='保存済み情報 '+(venueStatusCacheSavedAt?new Date(venueStatusCacheSavedAt).toLocaleTimeString('ja-JP',{hour:'2-digit',minute:'2-digit'}):'を表示中');
       if(!venueStatusCacheSavedAt||Date.now()-venueStatusCacheSavedAt>90000)refreshVenueStatuses();
+    }else if(isDailyVenueFetchPaused()){
+      showDailyVenueFetchWait();
+      scheduleVenueStatusRetry(selectedRaceDate());
     }else{
       if(updatedLabel)updatedLabel.textContent='開催情報を取得中…';
       refreshVenueStatuses();
@@ -2154,6 +2183,7 @@ async function loadVenueRaces(){
       }catch(_){}
     }
     if(!data || Date.now()-Number(data.savedAt||0)>600000){
+      if(isDailyVenueFetchPaused(date)){showDailyVenueFetchWait();if(!data?.races?.length){status.textContent='当日分のレース情報は7:00から自動取得します。';status.setAttribute('aria-busy','false');return;}}
       const controller=new AbortController();
       const timeoutId=setTimeout(()=>controller.abort(),90000);
       try{
