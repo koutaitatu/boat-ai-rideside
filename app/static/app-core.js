@@ -7982,7 +7982,9 @@ async function loadFourModelDuelForCurrentPeriod(){
      const yen=v=>'¥'+Number(v||0).toLocaleString('ja-JP');
      const model=(label,v)=>'<div style="border:1px solid #dbe3ef;border-radius:10px;padding:10px"><strong>'+label+'</strong><p>的中：'+Number(v.hits||0)+'/'+n+'（'+pct(v.hit_rate)+'）</p><p>購入：'+yen(v.stake)+'</p><p>想定払戻：'+yen(v.payout)+'</p><p>想定収支：'+yen(v.net)+'</p><p>想定回収率：'+pct(v.roi)+'</p><p>トリガミ：'+Number(v.torigami||0)+'件（'+pct(v.torigami_rate)+'）</p></div>';
      const d=sim.diagnostics||{};
-     const diagRows=[['履歴レコード',d.history_rows],['履歴のあるレース',d.history_races],['T-5分ラベル（明示／推定）',Number(d.explicit_t5||0)+'／'+Number(d.inferred_t5||0)],['T-10分ラベル（明示／推定）',Number(d.explicit_t10||0)+'／'+Number(d.inferred_t10||0)],['区分判定できない履歴',d.unclassified],['対象時間外の履歴',d.outside_window],['有効なオッズ保存',d.valid_snapshots],['対象レースに履歴なし',d.races_without_snapshot],['28点のオッズ不足',d.insufficient_ticket_odds],['買い目データ不足',d.missing_ticket_sets],['不正・不足オッズデータ',d.invalid_odds_payload]];
+     const outside=Number(d.outside_window||0), unclassified=Number(d.unclassified||0);
+     const missingTiming=Math.max(0,unclassified-outside);
+     const diagRows=[['保存履歴レコード',d.history_rows],['履歴のあるレース数',d.history_races],['T-5分スナップショット（明示／推定）',Number(d.explicit_t5||0)+'／'+Number(d.inferred_t5||0)],['T-10分スナップショット（明示／推定）',Number(d.explicit_t10||0)+'／'+Number(d.inferred_t10||0)],['シミュレーション使用レース（T-5分）',sim.used_t5],['シミュレーション使用レース（T-10分）',sim.used_t10],['対象時間外（T-14分・通常LIVE等）',outside],['締切時刻情報不足で分類不能',missingTiming],['有効なオッズスナップショット',d.valid_snapshots],['対象レースに履歴なし',d.races_without_snapshot],['28点分のオッズ不足',d.insufficient_ticket_odds],['買い目データ不足',d.missing_ticket_sets],['不正・不足オッズデータ',d.invalid_odds_payload]];
      const comparison=duel.three_model_comparison||{};
      const comparisonModels=comparison.models||{};
      const currentStats=comparisonModels.new_ai||{};
