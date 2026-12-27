@@ -4743,6 +4743,82 @@ html[data-kr-theme="purple"] body .wrap .krx-bottom button.active{
  #krestivaRaceHub .kr-reference-legend{gap:8px!important;margin-bottom:7px!important}
 }
 </style>
+
+<style id="krestiva-venue-two-column-v1">
+@media(max-width:600px){
+ #krestivaRaceHub #krRaceVenueGrid,
+ #krestivaRaceHub #krRaceVenueGrid.kr-race-venue-grid,
+ #krRaceVenueGrid.kr-race-venue-grid{
+  display:grid!important;
+  grid-template-columns:repeat(2,minmax(0,1fr))!important;
+  grid-auto-flow:row!important;
+  align-items:stretch!important;
+  gap:8px!important;
+ }
+ #krestivaRaceHub #krRaceVenueGrid>.kr-race-venue.is-two-col,
+ #krRaceVenueGrid>.kr-race-venue.is-two-col{
+  display:grid!important;
+  grid-template-columns:minmax(0,1fr) auto!important;
+  grid-template-rows:auto auto auto!important;
+  grid-template-areas:"name name" "mode deadline" "status status"!important;
+  align-content:space-between!important;
+  align-items:center!important;
+  gap:7px 5px!important;
+  width:100%!important;max-width:100%!important;min-width:0!important;
+  min-height:104px!important;height:auto!important;
+  box-sizing:border-box!important;
+  padding:10px 9px!important;
+  overflow:hidden!important;
+  border-radius:12px!important;
+  text-align:left!important;
+ }
+ #krestivaRaceHub #krRaceVenueGrid>.kr-race-venue.is-two-col .kr-v-name,
+ #krRaceVenueGrid>.kr-race-venue.is-two-col .kr-v-name{
+  grid-area:name!important;display:block!important;
+  min-width:0!important;width:100%!important;
+  margin:0!important;font-size:17px!important;line-height:1.2!important;
+  white-space:nowrap!important;overflow:hidden!important;text-overflow:ellipsis!important;
+ }
+ #krestivaRaceHub #krRaceVenueGrid>.kr-race-venue.is-two-col .kr-v-mode,
+ #krRaceVenueGrid>.kr-race-venue.is-two-col .kr-v-mode{
+  grid-area:mode!important;justify-self:start!important;
+  min-width:0!important;max-width:100%!important;
+  margin:0!important;padding:3px 5px!important;
+  font-size:9px!important;line-height:1.25!important;
+  white-space:normal!important;text-align:center!important;
+ }
+ #krestivaRaceHub #krRaceVenueGrid>.kr-race-venue.is-two-col .kr-v-detail,
+ #krRaceVenueGrid>.kr-race-venue.is-two-col .kr-v-detail{
+  grid-area:deadline!important;justify-self:end!important;
+  min-width:0!important;max-width:100%!important;
+  margin:0!important;padding:4px 5px!important;
+  font-size:9px!important;line-height:1.2!important;
+  white-space:normal!important;text-align:center!important;
+ }
+ #krestivaRaceHub #krRaceVenueGrid>.kr-race-venue.is-two-col .kr-v-detail::before,
+ #krRaceVenueGrid>.kr-race-venue.is-two-col .kr-v-detail::before{
+  content:"締切 "!important;display:inline!important;font-size:8px!important;
+ }
+ #krestivaRaceHub #krRaceVenueGrid>.kr-race-venue.is-two-col .kr-v-status,
+ #krRaceVenueGrid>.kr-race-venue.is-two-col .kr-v-status{
+  grid-area:status!important;display:inline-flex!important;
+  justify-self:start!important;align-self:end!important;
+  min-width:0!important;max-width:100%!important;
+  margin:0!important;padding:3px 6px!important;
+  border-radius:7px!important;font-size:9px!important;line-height:1.2!important;
+  white-space:normal!important;text-align:left!important;
+ }
+ #krestivaRaceHub #krRaceVenueGrid>.kr-race-venue.is-two-col .kr-iphone-race-meta,
+ #krestivaRaceHub #krRaceVenueGrid>.kr-race-venue.is-two-col .kr-iphone-countdown,
+ #krRaceVenueGrid>.kr-race-venue.is-two-col .kr-iphone-race-meta,
+ #krRaceVenueGrid>.kr-race-venue.is-two-col .kr-iphone-countdown{display:none!important}
+ #krestivaRaceHub .kr-reference-venues{padding:8px!important}
+}
+@media(max-width:350px){
+ #krestivaRaceHub #krRaceVenueGrid,
+ #krRaceVenueGrid.kr-race-venue-grid{grid-template-columns:minmax(0,1fr)!important}
+}
+</style>
 </head>
 <body>
 <div id="krestivaSearchLauncher" style="position:fixed!important;left:0!important;top:78vh!important;z-index:2147483647!important;display:flex!important;align-items:flex-start!important;gap:0!important;transform:translateY(-50%)!important">
