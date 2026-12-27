@@ -4632,6 +4632,20 @@ html[data-kr-theme="purple"] body .wrap .krx-bottom button.active{
  #homeDashboard>.home-customizer .home-customizer-row{padding:6px 0!important}
 }
 </style>
+
+<style id="krestiva-home-empty-and-guide-compact-v1">
+@media(max-width:600px){
+ #homeDashboard .dashboard-upcoming-list:has(.dashboard-upcoming-empty){display:none!important}
+ #homeDashboard #krestivaBeginnerGuide{padding:9px 10px!important;margin:10px 0!important}
+ #homeDashboard #krestivaBeginnerGuide .kg-head{min-height:36px!important}
+ #homeDashboard #krestivaBeginnerGuide h3{font-size:14px!important}
+ #homeDashboard #krestivaBeginnerGuide .kg-toggle{min-height:34px!important;padding:5px 10px!important}
+ #homeDashboard #krestivaBeginnerGuide .kg-step{padding:6px 0!important;gap:6px!important}
+ #homeDashboard #krestivaBeginnerGuide .kg-name{font-size:12px!important}
+ #homeDashboard #krestivaBeginnerGuide .kg-desc{font-size:10px!important;line-height:1.3!important}
+ #homeDashboard #krestivaBeginnerGuide .kg-step button{min-height:30px!important;padding:5px 7px!important;font-size:10px!important}
+}
+</style>
 </head>
 <body>
 <div id="krestivaSearchLauncher" style="position:fixed!important;left:0!important;top:78vh!important;z-index:2147483647!important;display:flex!important;align-items:flex-start!important;gap:0!important;transform:translateY(-50%)!important">
@@ -13749,7 +13763,15 @@ html body .wrap [data-panel="funds"] .allocation-subhead{
    const check=e.target.closest('[data-kg-done]');
    if(check){const i=Number(check.dataset.kgDone);done[i]=!done[i];try{localStorage.setItem(key,JSON.stringify(done))}catch(err){}render();}
   });
-  $('kgHide').addEventListener('click',()=>{guide.hidden=true;});
+  const guideParts=[guide.querySelector(':scope > p'),guide.querySelector('.kg-progress'),$('kgSteps'),guide.querySelector('.kg-foot')].filter(Boolean);
+  const guideToggle=$('kgHide');
+  function setGuideExpanded(expanded){
+   guideParts.forEach(node=>{node.hidden=!expanded;});
+   guideToggle.textContent=expanded?'閉じる':'開く';
+   guideToggle.setAttribute('aria-expanded',String(expanded));
+  }
+  setGuideExpanded(false);
+  guideToggle.addEventListener('click',()=>setGuideExpanded(guideParts.some(node=>node.hidden)));
   $('kgReset').addEventListener('click',()=>{done={};try{localStorage.removeItem(key)}catch(e){}render();});
   render();
  }
