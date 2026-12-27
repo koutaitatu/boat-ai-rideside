@@ -5697,22 +5697,45 @@ body #krestivaRaceHub{margin-bottom:14px!important}
 </style>
 </section>
 <dialog id="purchasePrecheckDialog" style="width:min(92vw,440px);border:1px solid #58779a;border-radius:18px;padding:18px;background:#10243d;color:#edf4ff;box-shadow:0 18px 55px #0008"><h2 style="margin:0 0 12px;color:#f0d58f">購入前チェック</h2><div id="purchasePrecheckContent" style="line-height:1.8;font-size:14px"></div><div style="display:flex;justify-content:flex-end;margin-top:16px"><button type="button" onclick="document.getElementById('purchasePrecheckDialog').close()">閉じる</button></div></dialog>
-<section class="card" data-panel="venueMode" hidden>
- <div class="dashboard-hero"><h2>KRESTIVA AI 本場モード</h2><p>現地での確認・マークシート記入に必要な情報を大きくまとめます。</p></div>
- <div style="padding:18px;border:2px solid #2d5bd1;border-radius:18px;background:linear-gradient(145deg,#173b83,#2d5bd1);color:#fff;margin-bottom:12px">
-  <div style="font-size:12px;font-weight:800;letter-spacing:.08em;opacity:.85">選択中のレース</div>
-  <div id="venueModeRace" style="font-size:27px;font-weight:900;line-height:1.35;margin:5px 0">会場・レースを読み込み中</div>
-  <div id="venueModeDate" style="font-size:14px;opacity:.9">開催日を確認中</div>
-  <div id="venueModeDeadline" style="font-size:20px;font-weight:900;margin-top:14px">締切時刻：未取得</div>
+<section class="card venue-mode-panel" data-panel="venueMode" hidden>
+ <div class="venue-mode-heading"><span class="venue-mode-eyebrow">09 / ON-SITE CHECK</span><h2>本場モード｜現地確認</h2></div>
+ <section class="venue-mode-race-card" aria-label="選択中のレース情報">
+  <div class="venue-mode-card-label">現在選択中のレース</div>
+  <div id="venueModeRace" class="venue-mode-race-name">会場・レースを読み込み中</div>
+  <div class="venue-mode-meta"><span id="venueModeDate">開催日を確認中</span></div>
+  <div id="venueModeDeadline" class="venue-mode-deadline">締切時刻：未取得</div>
+ </section>
+ <div class="venue-mode-actions dashboard-actions" aria-label="本場モードの操作">
+  <button type="button" onclick="switchMainTab('ai')"><span>🤖</span> AI予想を確認</button>
+  <button type="button" onclick="switchMainTab('funds')"><span>💴</span> 資金配分・買い目</button>
+  <button type="button" onclick="switchMainTab('odds')"><span>📊</span> 3連単オッズ</button>
+  <button type="button" onclick="switchMainTab('race')"><span>🏟️</span> 会場・レース変更</button>
  </div>
- <div class="dashboard-actions">
-  <button type="button" onclick="switchMainTab('ai')">AI予想を確認</button>
-  <button type="button" onclick="switchMainTab('funds')">資金配分・買い目</button>
-  <button type="button" onclick="switchMainTab('odds')">3連単オッズ</button>
-  <button type="button" onclick="switchMainTab('race')">会場・レース変更</button>
- </div>
- <div class="dashboard-status"><strong>現地購入前の確認</strong><p style="margin:6px 0 0">締切直前に公式の出走表・展示・オッズを再確認してください。本場モードの表示だけで購入を確定せず、買い目と金額をマークシートへ転記する前に必ず照合してください。</p></div>
+ <section class="venue-mode-check" aria-label="現地購入前の確認">
+  <strong>購入前チェック</strong>
+  <ol><li>公式の出走表・選手情報を確認</li><li>展示・STと最新の3連単オッズを再確認</li><li>買い目と金額をマークシートへ転記する前に照合</li></ol>
+  <p>本場モードの表示だけで購入を確定せず、必ず公式情報と照合してください。</p>
+ </section>
 </section>
+<style id="krestiva-venue-mode-mobile-v2">
+.venue-mode-panel{padding:14px!important}
+.venue-mode-heading{margin:0 0 12px;padding:0 2px 10px;border-bottom:1px solid #355674}
+.venue-mode-eyebrow{display:block;color:#8edff2;font-size:10px;font-weight:900;letter-spacing:.14em}
+.venue-mode-heading h2{margin:3px 0 0;color:#fff;font-size:20px;line-height:1.3;font-weight:900}
+.venue-mode-race-card{padding:16px;border:1px solid #3c78c9;border-radius:16px;background:linear-gradient(145deg,#173b83,#2d5bd1);color:#fff;margin-bottom:12px;box-shadow:0 8px 20px #0002}
+.venue-mode-card-label{font-size:12px;font-weight:850;color:#dceaff;letter-spacing:.04em}
+.venue-mode-race-name{font-size:clamp(23px,6vw,30px);font-weight:950;line-height:1.25;margin:7px 0 9px;overflow-wrap:anywhere}
+.venue-mode-meta{font-size:14px;font-weight:750;color:#e5efff}
+.venue-mode-deadline{margin-top:12px;padding-top:10px;border-top:1px solid #ffffff45;font-size:clamp(17px,4.5vw,21px);font-weight:950;color:#fff;line-height:1.4}
+.venue-mode-actions{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:8px!important;margin:0 0 12px!important}
+.venue-mode-actions button{display:flex!important;min-width:0;min-height:68px!important;flex-direction:column;align-items:center;justify-content:center;gap:5px;padding:9px 6px!important;text-align:center;white-space:normal!important;line-height:1.25;font-size:14px!important;font-weight:900!important;border-radius:13px!important}
+.venue-mode-actions button span{font-size:19px;line-height:1}
+.venue-mode-check{padding:13px 14px;border:1px solid #45617f;border-radius:14px;background:#172b45;color:#eaf2ff}
+.venue-mode-check strong{display:block;margin-bottom:7px;color:#f0cf83;font-size:15px;font-weight:950}
+.venue-mode-check ol{margin:0;padding-left:21px;color:#e0ebf8;font-size:13px;font-weight:700;line-height:1.8}
+.venue-mode-check p{margin:8px 0 0;padding-top:8px;border-top:1px solid #ffffff20;color:#bfcfe2;font-size:12px;line-height:1.65}
+@media(max-width:560px){.venue-mode-panel{padding:12px!important}.venue-mode-race-card{padding:14px}.venue-mode-actions button{min-height:64px!important;font-size:13px!important}}
+</style>
 <section class="card" data-panel=analysis hidden><div class="dashboard-hero"><h2>KRESTIVA AI 分析</h2><p>保存済み予想と結果照合データから、AIの成績を数字で確認します。</p><button type="button" id="analysisShotToggle" onclick="document.body.classList.toggle('analysis-shot-mode');document.body.classList.remove('analysis-shot-focus');document.querySelectorAll('section[data-panel=analysis] .analysis-shot-active').forEach(e=>e.classList.remove('analysis-shot-active'));this.textContent=document.body.classList.contains('analysis-shot-mode')?'スクショ表示を終了':'📸 スクショ用に整える';" style="margin-top:10px;background:#1767c5;color:#fff;border:1px solid #75b7ff;min-height:42px">📸 スクショ用に整える</button><div id="analysisQuickNav" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin-top:10px">
 <button type="button" onclick="analysisShowSection('overview')" style="min-height:42px;background:#294968;color:#fff;border:1px solid #6a8eae;border-radius:9px;font-weight:800">07-02 全体成績</button>
 <button type="button" onclick="analysisShowSection('duel')" style="min-height:42px;background:#294968;color:#fff;border:1px solid #6a8eae;border-radius:9px;font-weight:800">07-03 AIモデル比較</button>
