@@ -4542,6 +4542,31 @@ html[data-kr-theme="purple"] body .wrap .krx-bottom button.active{
 #homeDashboard .home-widget-stack{display:flex;flex-direction:column;gap:0}
 #homeDashboard .home-widget-item[hidden]{display:none!important}
 #homeDashboard .home-widget-item{min-width:0}
+#homeDashboard .home-widget-stack{gap:10px}
+#homeDashboard .home-widget-item>.dashboard-upcoming{margin:0 0 2px;border-radius:14px}
+#homeDashboard .dashboard-head{gap:8px;margin-bottom:8px}
+#homeDashboard .dashboard-head h2{font-size:18px;line-height:1.3}
+#homeDashboard .dashboard-kpis{gap:7px;margin:8px 0}
+#homeDashboard .dashboard-kpi{padding:10px;border-radius:11px;background:linear-gradient(145deg,#102943,#173b59);border:1px solid #42627f}
+#homeDashboard .dashboard-kpi small{font-size:11px;color:#c4d8e9;line-height:1.35}
+#homeDashboard .dashboard-kpi strong{font-size:21px;line-height:1.2;margin-top:3px;color:#fff}
+#homeDashboard .dashboard-actions{gap:7px;margin:8px 0}
+#homeDashboard .dashboard-actions button{min-height:46px;padding:9px 7px;font-size:13px;border-radius:10px}
+#homeDashboard .dashboard-section-title{margin:10px 0 7px;font-size:15px}
+#homeDashboard #dataConfidencePanel{margin:0!important;padding:12px!important}
+#homeDashboard .dashboard-upcoming .dashboard-head{padding:12px 12px 9px}
+#homeDashboard .dashboard-upcoming h3{font-size:17px}
+#homeDashboard .dashboard-upcoming-row{min-height:64px;padding:8px 10px}
+#homeDashboard .dashboard-upcoming-time{min-height:50px}
+#homeDashboard .dashboard-upcoming-detail strong{font-size:15px}
+#homeDashboard .dashboard-upcoming-detail small{font-size:12px}
+@media(max-width:600px){
+ #homeDashboard .dashboard-hero{padding:13px;border-radius:13px}
+ #homeDashboard .dashboard-hero h2{font-size:19px}
+ #homeDashboard .dashboard-kpi strong{font-size:20px}
+ #homeDashboard .dashboard-actions button{font-size:12px;min-height:44px}
+ #homeDashboard .dashboard-head button{min-height:40px;padding:8px 10px}
+}
 </style>
 </head>
 <body>
@@ -13873,7 +13898,7 @@ html[data-kr-theme="green"] body .wrap [data-confirm-pass]{
   {id:"venues",label:"全国24場の開催状況",selectors:[".dashboard-venues-details"]},
   {id:"status",label:"自動保存状況",selectors:["#dashboardStatus"]}
  ];
- const defaults={visible:defs.map(x=>x.id),order:defs.map(x=>x.id)};
+ const defaults={visible:defs.map(x=>x.id),order:["upcoming","summary","kpis","quick","guide","venues","confidence","progress","status"]};
  function read(){try{const v=JSON.parse(localStorage.getItem(STORE)||"{}");return {visible:Array.isArray(v.visible)?v.visible:defaults.visible.slice(),order:Array.isArray(v.order)?v.order:defaults.order.slice()}}catch(e){return {visible:defaults.visible.slice(),order:defaults.order.slice()}}}
  function write(state){try{localStorage.setItem(STORE,JSON.stringify(state))}catch(e){}}
  function init(){
