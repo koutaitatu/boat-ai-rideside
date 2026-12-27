@@ -6608,6 +6608,28 @@ async function saveFundRace(){
  try{await syncFundRecord(entry);await loadFundPerformance();alert("端末とSupabaseに購入記録を保存しました。")}
  catch(error){alert("端末には保存しましたが、Supabase同期に失敗しました："+error.message+"。通信復旧後にもう一度保存してください。")}
 }
+function syncAllocationSummaryDate(source='daily'){
+ const daily=document.getElementById('fundSummaryDate');
+ const filter=document.getElementById('allocationDateFilter');
+ if(!daily||!filter)return;
+ if(source==='allocation')daily.value=filter.value||localDateString();
+ else filter.value=daily.value||localDateString();
+ allocationSettlementShown=20;
+ renderFundDaily();
+ renderAllocationSettlementRows();
+ refreshVirtual5000Summary();
+}
+function resetAllocationSummaryDate(){
+ const date=localDateString();
+ const daily=document.getElementById('fundSummaryDate');
+ const filter=document.getElementById('allocationDateFilter');
+ if(daily)daily.value=date;
+ if(filter)filter.value=date;
+ allocationSettlementShown=20;
+ renderFundDaily();
+ renderAllocationSettlementRows();
+ refreshVirtual5000Summary();
+}
 async function refreshVirtual5000Summary(){
  const box=document.getElementById('virtual5000Summary');
  const rowsBox=document.getElementById('virtual5000VenueRows');
@@ -6740,7 +6762,7 @@ function renderFundDaily(){
  document.getElementById("fundDailyRows").innerHTML=details||'<p class="muted">この日の保存記録はありません。</p>';
 }
 document.getElementById("fundVenue").innerHTML=Object.keys(venueNames).map(k=>"<option value='"+k+"'>"+k.padStart(2,"0")+"｜"+venueNames[k]+"</option>").join("");document.getElementById("fundVenue").value="14";document.getElementById("fundDate").value=localDateString();
-['venue','race','raceDate'].forEach(id=>document.getElementById(id)?.addEventListener('change',()=>{currentOddsFresh=false;fundVerificationMode=false;currentOddsCapturedAt=null;setOddsCapturedAt(null,'レース変更・未取得');const b=document.querySelector('#result button[data-fund-import]');if(b){b.disabled=true;b.textContent='最新オッズ未確認：資金配分はロック中'}}));document.getElementById("fundSummaryDate").value=localDateString();addFundRow();document.getElementById("fundPayout").oninput=updateFundTotals;document.getElementById("fundSummaryDate").onchange=()=>{renderFundDaily();refreshVirtual5000Summary();};['fundDate','fundVenue','fundRace'].forEach(id=>document.getElementById(id)?.addEventListener('change',()=>{setFundOddsTimes({},'unknown');if(document.querySelector('[data-panel="funds"]:not([hidden])'))refreshFundOdds()}));renderFundDaily();refreshVirtual5000Summary();
+['venue','race','raceDate'].forEach(id=>document.getElementById(id)?.addEventListener('change',()=>{currentOddsFresh=false;fundVerificationMode=false;currentOddsCapturedAt=null;setOddsCapturedAt(null,'レース変更・未取得');const b=document.querySelector('#result button[data-fund-import]');if(b){b.disabled=true;b.textContent='最新オッズ未確認：資金配分はロック中'}}));document.getElementById("fundSummaryDate").value=localDateString();const allocationDate=document.getElementById("allocationDateFilter");if(allocationDate)allocationDate.value=localDateString();addFundRow();document.getElementById("fundPayout").oninput=updateFundTotals;document.getElementById("fundSummaryDate").onchange=()=>syncAllocationSummaryDate("daily");['fundDate','fundVenue','fundRace'].forEach(id=>document.getElementById(id)?.addEventListener('change',()=>{setFundOddsTimes({},'unknown');if(document.querySelector('[data-panel="funds"]:not([hidden])'))refreshFundOdds()}));renderFundDaily();refreshVirtual5000Summary();
 
 async function saveLocalBet(){
   const date=document.getElementById('betDate').value,venue=Number(document.getElementById('betVenue').value),race=Number(document.getElementById('betRace').value),oddsRaw=document.getElementById('betOdds').value,stake=Number(document.getElementById('betStake').value),payout=Number(document.getElementById('betPayout').value);
