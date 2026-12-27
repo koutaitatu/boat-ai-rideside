@@ -7914,11 +7914,17 @@ async function loadFourModelDuelForCurrentPeriod(){
     periodLabel='累計';
    }
    const query=params.toString();
-   const duelResponse=await fetch('/api/verification/four-model-duel'+(query?'?'+query:''),{cache:'no-store'});
-   const payload=await duelResponse.json();
+   const [duelResponse, oddsResponse]=await Promise.all([
+    fetch('/api/verification/four-model-duel'+(query?'?'+query:''),{cache:'no-store'}),
+    fetch('/api/verification/ai-duel',{cache:'no-store'})
+   ]);
+   const [payload, oddsPayload]=await Promise.all([duelResponse.json(),oddsResponse.json()]);
    if(!duelResponse.ok||payload.enabled===false||payload.error)throw new Error(payload.detail||payload.error||'4モデル比較を取得できません');
+   if(!oddsResponse.ok||oddsPayload.enabled===false||oddsPayload.error)throw new Error(oddsPayload.detail||oddsPayload.error||'締切前オッズ比較を取得できません');
    if(requestId!==window.fourModelDuelRequestId)return;
-   duel=payload;
+   // The four-model endpoint owns date-filtered four-model metrics. The legacy
+   // AI-duel endpoint owns captured T-5/T-10 odds diagnostics and simulations.
+   duel={...payload,odds_simulation:oddsPayload.odds_simulation,three_model_comparison:oddsPayload.three_model_comparison};
   }catch(error){
    if(requestId!==window.fourModelDuelRequestId)return;
    duelLoadError=error;
