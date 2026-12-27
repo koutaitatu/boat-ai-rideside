@@ -4871,7 +4871,8 @@ async function savePassDecisionFromAnalysis(data,stake){
   }
   const allModelsComplete=modelKeys.every(modelKey=>Array.isArray(models[modelKey]?.tickets)&&modelTicketCounts[modelKey]>0);
   const ticketUnion=allModelsComplete?[...new Set(modelKeys.flatMap(modelKey=>ticketSets[modelKey]))]:[];
-  const verdict=allModelsComplete&&ticketUnion.length?"見送り候補":"判定保留";
+  // An explicit AI skip is a skip record even when four-model result verification is still pending.
+  const verdict="見送り候補";
   const reasons=[String(stake.reason||"AIの厚張り判定が見送り")];
   if(!allModelsComplete)reasons.push("4モデルすべての独立保存買い目が揃っていないため、結果照合は判定保留にします。");
   else if(!ticketUnion.length)reasons.push("4モデルの保存買い目が空のため、結果照合は判定保留にします。");
@@ -4884,6 +4885,7 @@ async function savePassDecisionFromAnalysis(data,stake){
      model_ticket_counts:modelTicketCounts,
      model_source_labels:modelSources,
      model_keys_complete:allModelsComplete,
+     skip_decision_explicit:true,
      stake_tier:String(stake.tier||""),
      stake_reason:String(stake.reason||""),
      combined_odds:stake.combined_odds??data.combined_odds??null
@@ -6936,7 +6938,7 @@ function renderDailyAuditDashboard(data,selectedDate){
     .then(payload=>{
      if(payload.available===false)throw new Error('見送り記録APIが利用できません');
      const records=Array.isArray(payload.records)?payload.records:[];
-     skippedValueNode.textContent=records.filter(record=>record.verdict==='見送り候補').length+'レース';
+     skippedValueNode.textContent=records.filter(record=>record.verdict==='見送り候補'||record.evidence?.stake_tier==='見送り'||record.evidence?.saved_stake_tier==='見送り').length+'レース';
     })
     .catch(error=>{
      skippedValueNode.textContent='取得失敗';
