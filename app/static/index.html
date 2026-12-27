@@ -14829,3 +14829,49 @@ html:has(.kr-display [data-kr-mode="beginner"].active) #krFourModelSubtabContent
  #krestivaRaceHub .kr-iphone-sort select{font-size:11px!important;padding-left:7px!important}
 }
 </style>
+
+
+<style id="krestiva-funds-layout-v2">
+/* 06 資金配分の入力エリアをさらに整理。既存ID・操作・計算は維持 */
+@media(min-width:361px){
+ html body .wrap [data-panel="funds"]>label:has(#fundDate),
+ html body .wrap [data-panel="funds"]>label:has(#fundVenue),
+ html body .wrap [data-panel="funds"]>label:has(#fundRace),
+ html body .wrap [data-panel="funds"]>label:has(#fundOdds){
+  display:inline-block!important;vertical-align:top!important;
+  box-sizing:border-box!important;margin:7px 1% 9px 0!important;
+ }
+ html body .wrap [data-panel="funds"]>label:has(#fundDate),
+ html body .wrap [data-panel="funds"]>label:has(#fundVenue){width:48%!important}
+ html body .wrap [data-panel="funds"]>label:has(#fundRace),
+ html body .wrap [data-panel="funds"]>label:has(#fundOdds){width:48%!important}
+}
+html body .wrap [data-panel="funds"] #fundSortBar{
+ position:sticky!important;top:6px!important;z-index:4!important;
+ box-shadow:0 4px 12px rgba(0,0,0,.22)!important;
+}
+html body .wrap [data-panel="funds"] #fundOddsAutoStatus,
+html body .wrap [data-panel="funds"] #fundTeleboatCopyStatus{
+ padding:7px 9px!important;border-radius:8px!important;
+ background:rgba(22,48,73,.72)!important;
+}
+html body .wrap [data-panel="funds"] #fundDailyRows,
+html body .wrap [data-panel="funds"] #allocationSettlementRows,
+html body .wrap [data-panel="funds"] #virtual5000VenueRows{
+ overflow-wrap:anywhere!important;
+}
+html body .wrap [data-panel="funds"] #fundDailySummary,
+html body .wrap [data-panel="funds"] #allocationSettlementSummary,
+html body .wrap [data-panel="funds"] #virtual5000Summary{
+ margin:8px 0!important;
+}
+@media(max-width:360px){
+ html body .wrap [data-panel="funds"]>label:has(#fundDate),
+ html body .wrap [data-panel="funds"]>label:has(#fundVenue),
+ html body .wrap [data-panel="funds"]>label:has(#fundRace),
+ html body .wrap [data-panel="funds"]>label:has(#fundOdds){
+  display:block!important;width:100%!important;margin:8px 0!important;
+ }
+}
+</style>
+
