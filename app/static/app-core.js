@@ -3787,17 +3787,36 @@ async function loadScheduledApifyAuditStatus(){
  const summary=document.getElementById('apifyAuditSummary');
  const rowsNode=document.getElementById('apifyAuditRows');
  if(!status)return;
+ // This panel describes the currently selected main race. Never display a
+ // hard-coded one-off schedule (Karatsu 1R on 2026-12-14) for another race.
+ const date=String(typeof selectedRaceDate==='function'?selectedRaceDate():'').replace(/-/g,'');
+ const venue=Number(document.getElementById('venue')?.value||0);
+ const raceNo=Number(document.getElementById('race')?.value||0);
+ if(!/^\\d{8}$/.test(date)||!Number.isInteger(venue)||venue<1||venue>24||!Number.isInteger(raceNo)||raceNo<1||raceNo>12){
+  status.textContent='メイン画面で対象レースを選択してください。';
+  return;
+ }
  try{
-  const response=await fetch('/api/odds/apify-audit/scheduled?date=20261214&venue=23&race_no=1',{cache:'no-store'});
+  const params=new URLSearchParams({date,venue:String(venue),race_no:String(raceNo)});
+  const response=await fetch('/api/odds/apify-audit/scheduled?'+params.toString(),{cache:'no-store'});
   if(!response.ok)throw new Error('自動取得状況を確認できません');
   const data=await response.json();
+  // The API may return the legacy one-time schedule when this race has no
+  // saved row. Reject that fallback unless its identity exactly matches.
+  if(String(data.date||'')!==date||Number(data.venue)!==venue||Number(data.race_no)!==raceNo){
+   status.textContent='このレースの自動取得記録はありません。必要なら上の日付・開催場・Rを指定して手動取得してください。';
+   return;
+  }
   const result=data.result||{};
+  const venueName=(typeof venueNames!=='undefined'&&venueNames[venue])||('場'+String(venue).padStart(2,'0'));
+  const raceLabel=venueName+' '+raceNo+'R';
   if(data.state==='waiting'||data.state==='scheduled'){
-   status.textContent='サーバー自動取得を待機中です。12/14 08:30に唐津1Rを取得します。';
+   const today=typeof localDateString==='function'?localDateString().replace(/-/g,''):'';
+   status.textContent=date<today?'過去の予定時刻を過ぎています。取得記録はありません。手動取得を利用してください。':raceLabel+' のサーバー自動取得を待機中です。';
    return;
   }
   if(data.state==='running'){
-   status.textContent='サーバーがApifyから唐津1Rの120点を取得中です…';
+   status.textContent='サーバーが'+raceLabel+'のApify 120点を取得中です…';
    return;
   }
   if(data.state==='completed'||data.state==='incomplete'){
@@ -3826,7 +3845,7 @@ async function loadScheduledApifyAuditStatus(){
    status.textContent='自動取得失敗：'+(data.error||result.error||'詳細はサーバーログを確認してください');
    return;
   }
-  status.textContent='自動取得状況：'+String(data.state||'未確認');
+  status.textContent='このレースの自動取得記録はありません。';
  }catch(error){
   status.textContent='自動取得状況を読み込めません：'+(error?.message||String(error));
  }
