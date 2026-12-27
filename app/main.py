@@ -680,6 +680,19 @@ async def _auto_prediction_worker():
                                 "has_result": bool(race_item.get("has_result")),
                                 "classification": reason,
                             })
+                        # Completed/past-deadline races may have valid archives saved
+                        # earlier. Record their verified existence without generating,
+                        # changing, or backdating any prediction.
+                        if race_item.get("has_result") or (deadline is not None and deadline <= now):
+                            verified_models = await asyncio.to_thread(
+                                _backfill_model_prediction_status_from_archives,
+                                date_key, venue_no, race_no,
+                            )
+                            if verified_models:
+                                logger.info(
+                                    "MODEL_ARCHIVE_STATUS_BACKFILLED date=%s venue=%s race=%s models=%s",
+                                    date_key, venue_no, race_no, ",".join(verified_models),
+                                )
                         # Completed, past-deadline, and unknown-deadline races are
                         # retained in the all-races audit, but never backfilled as
                         # pre-race predictions (prevents look-ahead leakage).
@@ -1387,6 +1400,33 @@ def _init_model_prediction_save_status_storage():
             PRIMARY KEY (race_date, venue_code, race_no, model_key)
         )""")
         db.execute("CREATE INDEX IF NOT EXISTS idx_model_save_status_date ON model_prediction_save_status(race_date, model_key, status)")
+
+
+def _backfill_model_prediction_status_from_archives(race_date, venue_code, race_no):
+    """Record only already-saved, structurally valid model archives; never generate predictions."""
+    required_models = ("legacy_ai", "rideside", "new_ai_v2", "krestiva_character")
+    verified = []
+    for model_key in required_models:
+        try:
+            archive_complete = _saved_model_prediction_has_tickets(
+                race_date, venue_code, race_no, model_key
+            )
+            if not archive_complete:
+                continue
+            recorded = _record_model_prediction_save_status(
+                race_date, venue_code, race_no, model_key, "saved",
+                "締切後の既存アーカイブ確認（当時の保存時刻を示すものではありません）",
+                {"archive_verified": True, "source": "past_race_archive_audit",
+                 "historical_save_time_inferred": False},
+            )
+            if recorded:
+                verified.append(model_key)
+        except Exception as exc:
+            logger.warning(
+                "MODEL_ARCHIVE_STATUS_BACKFILL_FAILED date=%s venue=%s race=%s model=%s error=%s",
+                race_date, venue_code, race_no, model_key, type(exc).__name__,
+            )
+    return verified
 
 
 def _record_model_prediction_save_status(race_date, venue_code, race_no, model_key, status, reason="", evidence=None):
