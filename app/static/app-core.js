@@ -7942,21 +7942,26 @@ async function loadFourModelDuelForCurrentPeriod(){
   if(learningPanel&&duel){
    try{
     const pct=v=>v==null?'—':Number(v).toFixed(1)+'%';
-    const windows=duel.sample_windows||[];
-    const rows=windows.map(w=>{
-     const c=w.current||{},m=w.course_model||{};
-     const enough=w.enough_samples;
-     return '<tr><td>'+w.label+(enough?'':'<small>（データ不足 '+w.races+'/'+w.requested_races+'）</small>')+'</td><td>'+pct(c.head_hit_rate)+'</td><td>'+pct(m.head_hit_rate)+'</td><td>'+(w.head_rate_gap_pp>0?'+':'')+(w.head_rate_gap_pp==null?'—':w.head_rate_gap_pp.toFixed(1)+'pt')+'</td><td>'+pct(c.winner_in_top3_rate)+'</td><td>'+pct(m.winner_in_top3_rate)+'</td></tr>';
+    const four=duel.four_model_comparison||{};
+    const models=four.models||{};
+    const count=Number(four.evaluated_races||0);
+    const modelRows=[
+     ['新AI v2',models.new_ai_v2],
+     ['従来AI',models.legacy_ai],
+     ['RIDE SIDE',models.rideside],
+     ['KRESTIVA',models.krestiva_character]
+    ];
+    const rows=modelRows.map(([label,m])=>{
+     const v=m||{};
+     return '<tr><td>'+label+'</td><td>'+Number(v.head_hits||0)+'/'+count+'</td><td>'+pct(v.head_hit_rate)+'</td><td>'+Number(v.winner_in_top3||0)+'/'+count+'</td><td>'+pct(v.winner_in_top3_rate)+'</td></tr>';
     }).join('');
-    const recent=windows.find(w=>w.requested_races===100)||windows.find(w=>w.requested_races===30)||windows[windows.length-1];
-    let insight='比較データが不足しています。照合済みレースを蓄積してください。';
-    if(recent&&recent.races>0){
-     const gap=recent.head_rate_gap_pp||0;
-     insight=recent.races<30?'30レース未満のため参考値です。モデルの優劣は判断せず、現行AIを維持します。':
-      Math.abs(gap)<2?'頭1位的中率の差は小さいため、現行AIを維持して継続検証します。':
-      (gap>0?'直近データではコース情報モデルが頭1位的中率で優勢です。':'直近データでは現行AIが頭1位的中率で優勢です。')+' ただし回収率は未比較のため、本番の重み付けは変更しません。';
+    const ranked=modelRows.filter(([,m])=>m&&m.head_hit_rate!=null).sort((a,b)=>Number(b[1].head_hit_rate)-Number(a[1].head_hit_rate));
+    let insight='4モデル共通の照合データがありません。保存・結果照合状況を確認してください。';
+    if(count>0){
+     insight=count<30?'共通照合が30レース未満のため参考値です。モデルの優劣判断や本番重み変更は行いません。':
+      '頭1位的中率の最上位は'+ranked[0][0]+'（'+pct(ranked[0][1].head_hit_rate)+'）です。上位3艇率・買い目回収率も併せて継続検証し、現時点では本番の重み付けを自動変更しません。';
     }
-    learningPanel.innerHTML='<p><strong>'+periodLabel+'｜照合済み '+Number(duel.evaluated_races||0)+' レース</strong>（この期間内の成績を比較）</p><div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:13px"><thead><tr><th>対象</th><th>現行 頭的中</th><th>コース 頭的中</th><th>差</th><th>現行 上位3</th><th>コース 上位3</th></tr></thead><tbody>'+rows+'</tbody></table></div><h4>自動改善レポート</h4><p>'+insight+'</p><p class="muted">判定対象外：'+Number(duel.excluded_missing_model_data||0)+'レース。これは過去データの評価レポートであり、モデルの自動再学習や重み変更は行いません。</p>';
+    learningPanel.innerHTML='<p><strong>'+periodLabel+'｜4モデル共通照合 '+count+' レース</strong></p><div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:13px"><thead><tr><th>モデル</th><th>頭1位的中</th><th>頭的中率</th><th>1着が上位3</th><th>上位3率</th></tr></thead><tbody>'+rows+'</tbody></table></div><h4>自動改善レポート</h4><p>'+insight+'</p><p class="muted">共通データ不足・順位不正：'+Number(four.excluded_invalid_rows||0)+'レース。過去データの診断であり、モデルの自動再学習や本番重み変更は行いません。</p>';
     const simPanel=document.getElementById('aiDuelTicketSimulation');
     if(simPanel){
      const sim=duel.four_model_ticket_simulation||{}, n=Number(sim.evaluated_races||0), models=sim.models||{};

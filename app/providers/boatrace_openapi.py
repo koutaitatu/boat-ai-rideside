@@ -4637,7 +4637,14 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 key = (str(race_date), str(venue_code).strip().zfill(2), int(race_no))
                 try:
                     payload = json.loads(payload_json or "{}")
-                    target = int(payload.get("capture_target_minutes") or 0)
+                    raw_target = payload.get("capture_target_minutes")
+                    target = 0
+                    if raw_target is not None:
+                        try:
+                            target = int(float(raw_target))
+                        except (TypeError, ValueError):
+                            target_match = re.search(r"(?:T[-‐ー]?\\s*)?(5|10)(?:分|minutes?)?", str(raw_target), re.IGNORECASE)
+                            target = int(target_match.group(1)) if target_match else 0
                     explicit_target = target in (5, 10)
                     # Backward-compatible classification: older snapshots may
                     # have the capture timestamp and scheduled deadline without
@@ -5205,7 +5212,6 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     SELECT
                         CASE
                           WHEN p.combined_odds > 0 AND p.combined_odds < 1.0
-                               AND (p.stake_tier IS NULL OR TRIM(p.stake_tier)='' OR p.stake_tier='オッズ未保存')
                             THEN '1.00倍未満'
                           WHEN p.combined_odds >= 1.0 AND p.combined_odds < 1.5 THEN '1.00〜1.49倍'
                           WHEN p.combined_odds >= 1.5 AND p.combined_odds < 1.8 THEN '1.50〜1.79倍'
