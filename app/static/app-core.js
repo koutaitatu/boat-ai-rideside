@@ -340,14 +340,14 @@ function renderKrestivaRaceHub(){
   const nightKnown=nightValue===true||nightValue===false||nightValue===1||nightValue===0||['true','false','1','0','night','day','ナイター','デイ'].includes(String(nightValue??'').toLowerCase());
   const mode=document.createElement('span');mode.className='kr-v-mode';
   const isNight=nightValue===true||nightValue===1||['true','1','night','ナイター'].includes(String(nightValue??'').toLowerCase());
-  mode.textContent=nightKnown?(isNight?'🌙 ナイター':'☀️ デイ'):ended?'時間帯情報なし':!info?'開催情報未取得':'時間帯未確認';
+  mode.textContent=nightKnown?(isNight?'🌙 ナイター':'☀️ デイ'):'時間帯未確認';
   mode.classList.toggle('is-mode-unavailable',!nightKnown&&(ended||!info));
   button.classList.toggle('nighttime',isNight);
   button.classList.toggle('daytime',nightKnown&&!isNight);
   const raceMeta=document.createElement('span');raceMeta.className='kr-iphone-race-meta';
   raceMeta.innerHTML=ended?'本日の開催終了':rawStatus==='未開催'?'本日未開催':!info?'開催情報未取得':'次のレース <b>'+(info.current_race?String(info.current_race)+'R':'未確認')+'</b>';
   const state=document.createElement('span');state.className='kr-v-status';state.textContent=status;
-  const meta=document.createElement('span');meta.className='kr-v-detail';meta.textContent=ended?'—':info?.current_deadline?String(info.current_deadline):'締切未取得';
+  const meta=document.createElement('span');meta.className='kr-v-detail';meta.textContent=ended?'—':info?.current_deadline?String(info.current_deadline):'未取得';
   const countdown=document.createElement('span');countdown.className='kr-iphone-countdown';
   if(ended||rawStatus==='未開催'||!info||!info.current_deadline){countdown.hidden=true;}
   else{countdown.dataset.deadline=String(info.current_deadline);countdown.dataset.racedate=selectedRaceDate();countdown.textContent='残り時間を確認中';}
