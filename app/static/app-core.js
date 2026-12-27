@@ -6649,7 +6649,7 @@ async function refreshVirtual5000Summary(){
   const hits=settled.filter(m=>m._settlement?.hit===true).length;
   const roi=settledStake>0?(payout/settledStake*100).toFixed(1)+'%':'—';
   const hitRate=settled.length?(hits/settled.length*100).toFixed(1)+'%':'—';
-  const valid=rows.filter(m=>(m.tickets||[]).filter(t=>String(t.source||'')==='auto-unified-18-fixed-5000').length===18&&Number(m.totalStake??m.total_stake||0)===5000).length;
+  const valid=rows.filter(m=>(m.tickets||[]).filter(t=>String(t.source||'')==='auto-unified-18-fixed-5000').length===18&&Number((m.totalStake??m.total_stake)??0)===5000).length;
   box.innerHTML='<strong>対象日：'+escHtml(dateNode.value||'未選択')+'</strong>'+
    '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px">'+
    [['仮想配分レース',rows.length+'レース'],['配分条件OK',valid+'レース'],['仮想投資合計',stake.toLocaleString()+'円'],['確定分投資',settledStake.toLocaleString()+'円'],['結果待ち投資',pendingStake.toLocaleString()+'円'],['結果確定',settled.length+'レース'],['結果待ち',pending.length+'レース'],['的中',hits+'レース'],['的中率',hitRate],['仮想払戻',payout.toLocaleString()+'円'],['仮想収支',(net>=0?'+':'')+net.toLocaleString()+'円'],['回収率',roi]].map(([k,v])=>'<div style="padding:9px;border:1px solid #405a78;border-radius:9px"><small style="display:block;color:#aebfd5">'+k+'</small><strong>'+v+'</strong></div>').join('')+'</div>'+
