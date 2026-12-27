@@ -6253,7 +6253,7 @@ body.analysis-shot-focus section[data-panel=analysis] #aiDuelPerformance,body.an
      if(boat>=1&&boat<=6)acc[boat]=(acc[boat]||0)+1;
      return acc;
     },{});
-    const firstLabel=Object.entries(firsts).sort((a,b)=>Number(a[0])-Number(b[0])).map(([boat,n])=>boat+'号艇 '+n+'回').join('・')||'1着艇データなし';
+    const firstLabel=done.length?Object.entries(firsts).sort((a,b)=>Number(a[0])-Number(b[0])).map(([boat,n])=>boat+'号艇 '+n+'回').join('・'):'結果待ち';
     return {key,total:all.length,done:done.length,firstLabel};
    });
 
@@ -6343,12 +6343,13 @@ body.analysis-shot-focus section[data-panel=analysis] #aiDuelPerformance,body.an
      '<div class="klab-pass-kpi"><span>F発生あり</span><strong>'+stReasonStats.f+'件</strong></div>'+
      '<div class="klab-pass-kpi"><span>通常STのみ</span><strong>'+stReasonStats.ordinary+'件</strong></div></div>'+
      '<div class="klab-pass-note"><strong>Fあり・Fなしの結果比較</strong><div class="klab-muted">公式結果照合済みのレースだけで1着艇を比較。相関の確認であり、Fが見送りの原因とは断定しません。</div>'+
-     '<div class="klab-pass-kpis">'+stOutcomeGroups.filter(g=>g.key!=="incomplete").map(g=>{
+     '<div class="klab-pass-kpis">'+stOutcomeGroups.filter(g=>g.key!=="incomplete"&&g.total>0).map(g=>{
       const label=g.key==="f"?"Fあり":"Fなし";
-      const compact=String(g.firstLabel||'1着艇データなし').split('・').map(v=>'<span class="klab-pass-outcome">'+v+'</span>').join('');
-      return '<div class="klab-pass-kpi"><span>'+label+'｜結果 '+g.done+'/'+g.total+'件</span><div class="klab-pass-outcomes">'+compact+'</div></div>';
-     }).join('')+'</div>'+
-     (stOutcomeGroups.some(g=>g.key==="incomplete")?'<div class="klab-pass-zero"><span>ST不完全｜結果照合対象</span><strong>'+stOutcomeGroups.find(g=>g.key==="incomplete").done+'/'+stOutcomeGroups.find(g=>g.key==="incomplete").total+'件</strong></div>':'')+'</div>'+
+      const compact=String(g.firstLabel||'結果待ち').split('・').map(v=>'<span class="klab-pass-outcome">'+v+'</span>').join('');
+      const resultLabel=g.done>0?'結果照合済み '+g.done+'/'+g.total+'件':'結果待ち '+g.total+'件';
+      return '<div class="klab-pass-kpi"><span>'+label+'｜'+resultLabel+'</span><div class="klab-pass-outcomes">'+compact+'</div></div>';
+     }).join('')+(stOutcomeGroups.every(g=>g.key!=="f"&&g.key!=="normal"||g.total===0)?'<div class="klab-pass-kpi"><span>Fあり・Fなし</span><strong>比較対象データなし</strong></div>':'')+'</div>'+
+     (stOutcomeGroups.some(g=>g.key==="incomplete"&&g.total>0)?(()=>{const g=stOutcomeGroups.find(x=>x.key==="incomplete");return '<div class="klab-pass-zero"><span>ST不完全｜'+(g.done>0?'結果照合済み '+g.done+'/'+g.total+'件':'結果待ち '+g.total+'件')+'</span><strong>'+g.total+'件</strong></div>';})():'')+'</div>'+
      '<div class="klab-muted">分類は重複する場合があります。通常STの数値について、当時の良否基準が保存されていないレースは良否を断定しません。</div>'+
      '<details class="klab-pass-records-compact" style="margin-top:10px;border:1px solid #315675;border-radius:12px;padding:10px 12px"><summary style="font-weight:700;cursor:pointer">個別レースの詳細を開く（'+passRecords.length+'件）</summary><div style="display:grid;gap:9px;margin-top:10px">'+(reasonRows||'<div class="klab-empty">見送り記録がありません。</div>')+'</div></details>';
    }
@@ -6656,6 +6657,57 @@ body.analysis-shot-focus section[data-panel=analysis] #aiDuelPerformance,body.an
 
 <section class="card" data-panel="audit" style="margin:20px 0;padding:18px" hidden>
 
+<div id="auditQuickNav" aria-label="検証メニュー" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;padding:10px;margin:10px 0;background:#10233b;border:1px solid #45617f;border-radius:12px">
+ <button type="button" data-audit-jump="fundAllocationBacktestPanel">03-01｜トリガミ検証</button>
+ <button type="button" data-audit-jump="krShot06Top">03-02｜AI自動検証</button>
+ <button type="button" data-audit-jump="officialKDays">03-03｜過去データ収集</button>
+ <button type="button" data-audit-jump="officialKBacktestPanel">03-04｜Kバックテスト</button>
+ <button type="button" data-audit-jump="headConfidencePanel">03-05｜頭候補検証</button>
+ <button type="button" data-audit-jump="fundPerformanceStatus">03-06｜購入実績</button>
+ <button type="button" data-audit-jump="betDate">03-07｜購入・払戻</button>
+ <button type="button" data-audit-jump="failureAnalysisLauncher">03-08｜敗因分析</button>
+ <button type="button" data-audit-jump="passDecisionPanel">03-09｜見送り判断</button>
+ <button type="button" data-audit-jump="predictionReplayPanel">03-10｜予想再現</button>
+</div>
+<div id="auditScreenshotQuickTools" style="display:flex;gap:8px;margin:8px 0 14px">
+ <button type="button" id="courseShadowScreenshotButton" onclick="toggleCourseShadowScreenshotMode()" style="width:100%;min-height:46px;background:#1767d2;color:#fff;font-weight:900;border:1px solid #80bfff;border-radius:10px">📸 検証スクショ用まとめ</button>
+</div>
+<style id="krestiva-audit-mobile-compact-v2">
+ #auditQuickNav button{min-width:0;min-height:42px;padding:8px 5px;border:1px solid #5b91b7;border-radius:9px;background:#153956;color:#f3f8ff;font-size:12px;font-weight:850;line-height:1.25;white-space:normal}
+ #auditScreenshotQuickTools button{touch-action:manipulation}
+ .klab-pass-kpis{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+ .klab-pass-kpi{min-width:0;overflow-wrap:anywhere}
+ .klab-pass-outcomes{display:flex;flex-wrap:wrap;gap:4px}
+ .klab-pass-outcome{display:inline-flex;padding:3px 6px;border-radius:6px;background:#173d5b}
+ .klab-pass-records-compact>summary,.klab-pass-record>summary{cursor:pointer}
+ #apifyAuditHistory>summary,#historicalModelBackfillCard>summary{cursor:pointer;font-weight:900;line-height:1.45}
+ @media(max-width:600px){
+  #auditQuickNav{gap:6px!important;padding:8px!important}
+  #auditQuickNav button{font-size:11px;min-height:44px}
+  #passDecisionPanel{padding:11px!important}
+  #passDecisionSummary{gap:6px!important}
+  #passDecisionSummary>div{padding:8px!important}
+  #passDecisionSummary b{font-size:20px!important}
+  #courseShadowComparisonVisual{min-width:0;overflow-wrap:anywhere}
+  #apifyAuditHistoryRows{gap:6px!important}
+ }
+</style>
+<script id="krestiva-audit-quicknav-v2">
+document.getElementById('auditQuickNav')?.addEventListener('click',event=>{
+ const button=event.target.closest('[data-audit-jump]');if(!button)return;
+ const id=button.dataset.auditJump,node=document.getElementById(id);if(!node)return;
+ if(id==='failureAnalysisLauncher'){
+  node.scrollIntoView({behavior:'smooth',block:'start'});
+  window.__krestivaShowFailureAnalysis?.();
+  return;
+ }
+ if(id==='fundPerformanceStatus'||id==='betDate'){
+  const section=node.closest('section');(section||node).scrollIntoView({behavior:'smooth',block:'start'});return;
+ }
+ node.scrollIntoView({behavior:'smooth',block:'start'});
+ if(id==='passDecisionPanel')window.loadPassDecisionHistory?.();
+});
+</script>
 <section class="card" id="passDecisionPanel" data-panel="audit" hidden style="display:block;width:100%;max-width:100%;min-width:0;box-sizing:border-box;overflow:visible;height:auto;max-height:none;margin:12px 0;padding:14px;border:1px solid #47749a;border-radius:14px;background:#0d2238;color:#edf6ff;scroll-margin-top:12px">
  <div style="font-size:11px;color:#9bc9eb;font-weight:900">03-09｜見送り判断の検証</div>
  <h2 style="margin:4px 0 6px;font-size:20px;color:#fff">見送って正解だった？</h2>
@@ -6678,20 +6730,11 @@ body.analysis-shot-focus section[data-panel=analysis] #aiDuelPerformance,body.an
  <p style="font-size:10px;color:#91abc1;margin:10px 0 0">判定基準：1モデル以上の保存買い目に確定3連単があれば「見送り失敗」。4モデルすべて保存済みで的中目がない場合だけ「見送り正解」。一部モデル不足で的中目もない場合は「判定保留」。この画面の読み込みでは過去分の復元・DB更新を行いません。</p>
 </section>
 
-<div id="auditQuickNav" style="position:relative;top:auto;z-index:1;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;padding:9px;margin:10px 0;background:#10233b;border:1px solid #45617f;border-radius:12px;">
-<button type="button" onclick="document.getElementById('passDecisionPanel')?.scrollIntoView({behavior:'smooth',block:'start'});window.loadPassDecisionHistory?.()" style="grid-column:1/-1;min-width:0;min-height:48px;padding:11px;border:1px solid #64a5d0;border-radius:10px;background:#174a70;color:#fff;font-size:13px;font-weight:900">03-09 見送り判断の検証 →</button>
- 
- <button type="button" onclick="document.getElementById('fundAllocationBacktestPanel')?.scrollIntoView({behavior:'smooth',block:'start'})" style="min-width:0;padding:10px 4px;font-size:12px;line-height:1.3;background:#d6b45c;color:#172033;font-weight:900">03-01 トリガミ</button>
- <button type="button" onclick="document.getElementById('officialKBacktestPanel')?.scrollIntoView({behavior:'smooth',block:'start'})" style="min-width:0;padding:10px 4px;font-size:12px;line-height:1.3">① K・RIDE SIDE</button>
- <button type="button" onclick="document.getElementById('headConfidencePanel')?.scrollIntoView({behavior:'smooth',block:'start'})" style="min-width:0;padding:10px 4px;font-size:12px;line-height:1.3">② 頭候補</button>
- <button type="button" onclick="document.getElementById('fundAllocationBacktestPanel')?.scrollIntoView({behavior:'smooth',block:'start'})" style="min-width:0;padding:10px 4px;font-size:12px;line-height:1.3">③ 回収率</button>
- <button type="button" onclick="this.textContent='03-08 読み込み中…';document.getElementById('krShot06Top')?.scrollIntoView({behavior:'smooth',block:'start'});setTimeout(()=>{if(window.__krestivaShowFailureAnalysis)window.__krestivaShowFailureAnalysis();else{this.textContent='03-08 読み込みエラー：再読み込みしてください';}},450)" style="grid-column:1/-1;min-width:0;min-height:48px;padding:11px 8px;font-size:14px;line-height:1.3;background:#75c5ff;color:#08243b;font-weight:900;border:2px solid #b6e2ff">03-08 🔎 敗因分析を開く</button>
- <button type="button" onclick="document.getElementById('predictionReplayPanel')?.scrollIntoView({behavior:'smooth',block:'start'})" style="grid-column:1/-1;min-width:0;min-height:48px;padding:11px 8px;font-size:14px;line-height:1.3;background:#235b7a;color:#fff;font-weight:900;border:1px solid #78bce0">03-09 🎞 予想再現モード</button>
-</div>
+
 <details class="analysis-fold" id="predictionReplayPanel">
- <summary>03-09 🎞 予想再現モード（保存履歴のみ・読み取り専用）</summary>
+ <summary>03-10 🎞 予想再現モード（保存履歴のみ・読み取り専用）</summary>
  <section style="margin:12px 0;padding:13px;border:1px solid #4c8da7;border-radius:13px;background:#102a43;color:#f3f8ff">
-  <h3 style="margin:0 0 6px;color:#fff;font-size:16px">03-09｜保存済み予想を再現</h3>
+  <h3 style="margin:0 0 6px;color:#fff;font-size:16px">03-10｜保存済み予想を再現</h3>
   <p style="margin:0 0 10px;color:#d2e3f2;font-size:12px;line-height:1.6">選択日の保存済み予想・保存順位・買い目・確定着順を表示します。予想の再計算、履歴の復元・補完・変更は行いません。</p>
   <label for="predictionReplayDate" style="display:block;margin:0 0 6px;font-size:12px;color:#dceaf6">対象日</label>
   <input id="predictionReplayDate" type="date" style="width:100%;min-height:42px;padding:8px 10px;border:1px solid #6486a8;border-radius:9px;background:#f5f8fc;color:#10243b;font-size:16px">
@@ -6914,22 +6957,27 @@ window.loadPredictionReplayList=loadPredictionReplayList;
     </div>
   </div>
   
-  <section id="apifyAuditHistory" style="margin:14px 0;padding:12px;border:1px solid #b9cbe0;border-radius:12px;background:#edf4fc;color:#172b46">
-    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
-      <strong style="font-size:15px;color:#172b46">📚 Apify検証履歴</strong>
+  <details id="apifyAuditHistory" style="margin:14px 0;padding:12px;border:1px solid #b9cbe0;border-radius:12px;background:#edf4fc;color:#172b46">
+    <summary style="font-size:15px;color:#172b46;font-weight:900">📚 Apify検証履歴（保存済み・4モデル正式成績とは別集計）</summary>
+    <div style="display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap;margin-top:9px">
       <button type="button" id="apifyAuditHistoryRefresh" style="padding:8px 12px;border:1px solid #8ba6c4;border-radius:9px;background:#fff;color:#173653;font-weight:800">履歴を更新</button>
     </div>
     <p style="margin:6px 0 9px;font-size:12px;line-height:1.55;color:#405874">保存済みの検証記録です。履歴を開いてもApifyの再取得は行わず、保存済み120点だけを表示します。4モデルの正式成績には混ぜません。</p>
     <p id="apifyAuditHistoryStatus" role="status" aria-live="polite" style="margin:5px 0;color:#405874;font-size:12px">履歴を読み込んでいます…</p>
     <div id="apifyAuditHistoryRows" style="display:grid;gap:7px"></div>
-  </section>
-  <section id="historicalModelBackfillCard" style="margin:14px 0;padding:14px;border:1px solid #2b6685;border-radius:14px;background:#102b43;color:#edf7ff">
+  </details>
+  <details id="historicalModelBackfillCard" style="margin:14px 0;padding:14px;border:1px solid #2b6685;border-radius:14px;background:#102b43;color:#edf7ff">
+    <summary style="color:#8ee7dc;font-weight:900">🧪 過去4モデル予想の安全補完（対象条件・実行履歴を開く）</summary>
+    <div style="margin-top:10px">
+    <section id="historicalModelBackfillCardInner" style="display:contents"> style="margin:14px 0;padding:14px;border:1px solid #2b6685;border-radius:14px;background:#102b43;color:#edf7ff">
     <h3 style="margin:0 0 7px;color:#8ee7dc">🧪 過去4モデル予想の安全補完</h3>
     <p style="margin:0 0 10px;color:#d0e0ef;font-size:13px;line-height:1.65">2026年12月19日のうち、保存済み特徴データ8項目が全6艇分そろった60レースだけを対象に、1レースずつ生成・保存・4モデル確認します。不足84レースは対象外。既存予想は上書きしません。</p>
     <div id="historicalModelBackfillTargets" style="font-size:13px;line-height:1.8;margin:8px 0 12px">対象：2026/12/19・60レース（保存済み特徴データ完全なレースのみ）</div>
     <button type="button" id="historicalModelBackfillRun" style="width:100%;min-height:50px;border:0;border-radius:10px;background:#087c83;color:#fff;font-size:15px;font-weight:900">12/19の60レースを順番に補完・照合</button>
     <pre id="historicalModelBackfillStatus" role="status" aria-live="polite" style="white-space:pre-wrap;overflow-wrap:anywhere;margin:10px 0 0;padding:11px;border-radius:10px;background:#071b2c;color:#dcecff;font-size:12px;line-height:1.7">未実行。12/19の対象60レースのみ処理します。各レースで4モデルが確認できない場合は停止します。</pre>
-  </section>
+    </section>
+    </div>
+  </details>
   <div class="kr-shot-index" id="krShot06Top"><span>03-02</span> 検証メニュー｜スクショ番号</div><h2>AI予想・結果 自動検証</h2>
   <section id="failureAnalysisLauncher" style="margin:12px 0;padding:14px;border:2px solid #55a9df;border-radius:14px;background:#102f4a;color:#fff">
     <div style="font-size:17px;font-weight:900;line-height:1.4;color:#fff">03-08｜AI予想の敗因分析</div>
@@ -6956,9 +7004,7 @@ window.loadPredictionReplayList=loadPredictionReplayList;
   <pre id="allTimePredictionPerformance" style="white-space:pre-wrap;overflow-wrap:anywhere;margin-top:10px;background:#f8fafc;color:#172033;border:1px solid #dbe3ef;line-height:1.65;padding:12px">累計分析はまだ実行していません。</pre>
   <button type="button" id="courseShadowCompareButton" class="secondary" style="margin:8px 0;min-height:48px;touch-action:manipulation">現行AI vs 実験AIを比較</button>
   <div id="courseShadowComparisonVisual" style="margin-top:12px"></div>
-  <div id="courseShadowCaptureTools" style="display:flex;gap:8px;flex-wrap:wrap;margin:10px 0">
-    <button type="button" id="courseShadowScreenshotButton" onclick="toggleCourseShadowScreenshotMode()" style="flex:1;min-width:180px;min-height:46px;background:#1767d2;color:#fff;font-weight:800">📸 スクショ用まとめ</button>
-  </div>
+  <div id="courseShadowCaptureTools" hidden style="display:none"></div>
   <details id="courseShadowDetails" style="margin:10px 0;background:#f8fafc;color:#172033;border:1px solid #cbd5e1;border-radius:12px;padding:10px 12px">
     <summary style="cursor:pointer;font-weight:800;color:#17365f">詳細データ・順位変動診断を開く（必要なときだけ）</summary>
     <pre id="courseShadowComparison" style="white-space:pre-wrap;overflow-wrap:anywhere;margin-top:10px;background:#f8fafc;color:#172033;border:1px solid #dbe3ef;line-height:1.55;padding:12px;font-size:13px">比較はまだ実行していません。検証対象日を指定して実行してください。</pre>
