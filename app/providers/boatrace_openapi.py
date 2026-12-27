@@ -5204,6 +5204,9 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 tier_rows = db.execute("""
                     SELECT
                         CASE
+                          WHEN p.combined_odds > 0 AND p.combined_odds < 1.0
+                               AND (p.stake_tier IS NULL OR TRIM(p.stake_tier)='' OR p.stake_tier='オッズ未保存')
+                            THEN '1.00倍未満'
                           WHEN p.combined_odds >= 1.0 AND p.combined_odds < 1.5 THEN '1.00〜1.49倍'
                           WHEN p.combined_odds >= 1.5 AND p.combined_odds < 1.8 THEN '1.50〜1.79倍'
                           WHEN p.combined_odds >= 1.8 AND p.combined_odds <= 2.0 THEN '1.80〜2.00倍'
@@ -5211,7 +5214,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                           ELSE COALESCE(p.stake_tier, 'オッズ未保存')
                         END AS odds_tier,
                         COUNT(*), COALESCE(SUM(e.rideside_hit),0),
-                        AVG(p.combined_odds)
+                        AVG(CASE WHEN p.combined_odds > 0 THEN p.combined_odds END)
                     FROM race_predictions p
                     JOIN race_evaluations e
                       ON e.race_date=p.race_date AND e.venue_code=p.venue_code AND e.race_no=p.race_no
