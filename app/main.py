@@ -7799,10 +7799,19 @@ def save_model_race_prediction(payload: ModelRacePredictionPayload):
         payload.race_date,payload.venue_code,payload.race_no,payload.model_key,
         payload.heads,payload.ranking,payload.tickets,payload.combined_odds,payload.source_label,
         preserve_existing=True)
-    if not saved:
-        raise HTTPException(status_code=503, detail="モデル予想を独立保存できませんでした。")
+    verified = bool(saved) and _saved_model_prediction_has_tickets(
+        payload.race_date, int(payload.venue_code), payload.race_no, payload.model_key
+    )
+    _record_model_prediction_save_status(
+        payload.race_date, payload.venue_code, payload.race_no, payload.model_key,
+        "saved" if verified else "save_failed",
+        "独立予想の保存と有効買い目を確認済み" if verified else "保存後の6艇順位・有効買い目を確認できません",
+        {"archive_verified": verified, "source": "model_prediction_api"}
+    )
+    if not verified:
+        raise HTTPException(status_code=503, detail="モデル予想の保存確認に失敗しました。保存状況を記録しました。")
     return {"saved":True,"model_key":payload.model_key,"race_date":payload.race_date,
-            "venue_code":payload.venue_code,"race_no":payload.race_no}
+            "venue_code":payload.venue_code,"race_no":payload.race_no,"archive_verified":True}
 
 @app.get("/api/verification/storage-status")
 def model_storage_status(date: str | None = Query(default=None, pattern=r"^\d{8}$")):
@@ -8710,6 +8719,13 @@ async def generate_new_ai_model_race_prediction(race_date: str, venue: str, race
                     }
                     saved_boats.append(Boat.model_validate(payload))
                 if missing_by_boat:
+                    reason = "保存済み過去データに必要な展示・ST・選手指標が不足"
+                    for model_key in required_keys - existing_keys:
+                        await asyncio.to_thread(
+                            _record_model_prediction_save_status, race_date, int(venue), race_no,
+                            model_key, "generation_failed", reason,
+                            {"historical_feature_replay": True, "missing_by_boat": missing_by_boat}
+                        )
                     logger.info(
                         "HISTORICAL_FEATURE_BACKFILL_SKIPPED date=%s venue=%s race=%s missing_by_boat=%s",
                         race_date, venue, race_no, json.dumps(missing_by_boat, ensure_ascii=False, sort_keys=True)
