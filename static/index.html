@@ -8033,7 +8033,7 @@ function renderDailyAuditDashboard(data,selectedDate){
  const skippedValue=cardWrap.lastElementChild?.querySelector('strong');
  if(skippedValue){
   const dateKey=String(selectedDate||'').replaceAll('-','');
-  if(/^\\d{8}$/.test(dateKey)){
+  if(/^\d{8}$/.test(dateKey)){
    fetch('/api/verification/pass-decisions?date_from='+encodeURIComponent(dateKey)+'&date_to='+encodeURIComponent(dateKey)+'&limit=1000',{cache:'no-store'})
     .then(response=>{if(!response.ok)throw new Error('見送り記録を取得できません');return response.json()})
     .then(payload=>{
