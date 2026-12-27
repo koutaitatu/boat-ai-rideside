@@ -417,8 +417,9 @@ function dailyVenueFetchClock(){
   return values;
 }
 function isDailyVenueFetchPaused(dateValue=selectedRaceDate()){
-  if(String(dateValue)!==localDateString().replaceAll('-',''))return false;
-  return dailyVenueFetchClock().hour<7;
+  // The server-side schedule scanner already fetches the official daily feed
+  // before 07:00 JST. Do not hide that available data behind a client-side gate.
+  return false;
 }
 function msUntilDailyVenueFetchStart(){
   const now=dailyVenueFetchClock();
@@ -665,7 +666,7 @@ async function refreshVenueStatuses(force=false){
   const timeoutId=setTimeout(()=>controller.abort(),20000);
   if(statusNode)statusNode.textContent='最新の開催情報を取得中…';
   try{
-    const response=await fetch('/api/venues/today?date='+requestedDate+'&refresh=true',{cache:'no-store',signal:controller.signal});
+    const response=await fetch('/api/venues/today?date='+requestedDate+'&refresh=false',{cache:'no-store',signal:controller.signal});
     let data={};try{data=await response.json()}catch(_){}
     if(!response.ok)throw new Error('HTTP '+response.status+'：'+(data.detail||'サーバーから詳細エラーが返りませんでした。'));
     if(requestedDate!==selectedRaceDate())return;
