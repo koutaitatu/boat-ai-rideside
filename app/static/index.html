@@ -6436,7 +6436,7 @@ window.loadPassDecisionHistory=async function(){
   document.getElementById('passCorrect').textContent=correct.length+'件';
   document.getElementById('passRate').textContent=rate===null?'—':rate+'%';
   const passVenueNames={1:'桐生',2:'戸田',3:'江戸川',4:'平和島',5:'多摩川',6:'浜名湖',7:'蒲郡',8:'常滑',9:'津',10:'三国',11:'びわこ',12:'住之江',13:'尼崎',14:'鳴門',15:'丸亀',16:'児島',17:'宮島',18:'徳山',19:'下関',20:'若松',21:'芦屋',22:'福岡',23:'唐津',24:'大村'};
-  list.innerHTML=rows.map(x=>{
+  const renderPassRow=x=>{
    const win=(x.finish_order||[]).slice(0,3).join('-'),tickets=x.evidence?.available_ticket_union||x.evidence?.ticket_union||[];
    const review=x.evidence?.pass_review_status||'pending_missing_models';
    const ok=review==='pass_correct',ng=review==='missed_hit';
@@ -6461,8 +6461,21 @@ window.loadPassDecisionHistory=async function(){
   const shortMeta='<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:8px 0"><div style="padding:7px 8px;border-radius:8px;background:#0c2035">AI判断：'+x.verdict+'</div><div style="padding:7px 8px;border-radius:8px;background:#0c2035">確定着順：'+(x.finish_order||[]).join('-')+'</div><div style="padding:7px 8px;border-radius:8px;background:#0c2035">保存モデル：'+modelCount+'/4</div><div style="padding:7px 8px;border-radius:8px;background:#0c2035">的中目あり：'+hitSummary+'</div></div>';
   const longMeta='<details style="margin-top:7px;border:1px solid #365875;border-radius:8px;padding:7px 9px"><summary style="cursor:pointer;font-size:12px;font-weight:800;color:#dceaf6">詳細データ・買い目を開く</summary><div style="font-size:12px;color:#c2d5e5;line-height:1.6;margin-top:8px">理由：'+(x.reasons||[]).join('／')+'<br>4モデル内訳：'+modelBreakdown+'<br>モデル別的中照合：'+modelHitBreakdown+'<br>的中目を出したモデル：'+(hitModels.join('／')||'なし')+'<br>不足モデル：'+(missing.join('／')||'なし')+'<br>保存アーカイブ：'+archiveBreakdown+'<br>生成・保存状況：'+saveStatusBreakdown+'<br>AI推奨買い目：'+(tickets.join('・')||'4モデル揃うまで判定保留')+'</div></details>';
   return '<details style="padding:8px;border:1px solid #365875;border-radius:10px;background:#142f49"><summary style="font-weight:850;color:'+color+';font-size:13px;line-height:1.4">'+x.race_date+'｜'+venueName+' '+x.race_no+'R｜'+label+'</summary><div style="font-size:12px;color:#c2d5e5;line-height:1.45;margin-top:6px">'+shortMeta+longMeta+'</div></details>';
+  };
+  const groupedByDate=rows.reduce((groups,row)=>{const key=String(row.race_date||'日付不明');(groups[key]||(groups[key]=[])).push(row);return groups;},{});
+  const dateGroups=Object.keys(groupedByDate).sort((a,b)=>b.localeCompare(a));
+  list.innerHTML=dateGroups.map(date=>{
+   const dayRows=groupedByDate[date];
+   const dayCorrect=dayRows.filter(x=>x.evidence?.pass_review_status==='pass_correct').length;
+   const dayFailed=dayRows.filter(x=>x.evidence?.pass_review_status==='missed_hit').length;
+   const dayWaiting=dayRows.filter(x=>x.evidence?.pass_review_status==='waiting_result').length;
+   const dayPending=dayRows.filter(x=>x.evidence?.pass_review_status==='pending_missing_models').length;
+   return '<details class="pass-date-group" style="padding:0;border:1px solid #426783;border-radius:11px;background:#102a43;overflow:hidden">'+
+    '<summary style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:11px 12px;min-height:46px;cursor:pointer;list-style:none;color:#e8f4ff;font-size:13px;font-weight:900">'+
+    '<span>'+date+'｜'+dayRows.length+'件</span><span style="font-size:11px;color:#bcd2e5;font-weight:700">正解 '+dayCorrect+'・失敗 '+dayFailed+(dayWaiting?'・待 '+dayWaiting:'')+(dayPending?'・保留 '+dayPending:'')+'　⌄</span></summary>'+
+    '<div style="display:grid;gap:6px;padding:0 8px 8px">'+dayRows.map(renderPassRow).join('')+'</div></details>';
   }).join('');
-  status.textContent='記録 '+rows.length+'件｜結果待ち '+resultWaiting+'件｜判定保留 '+judgementPending+'件｜正解 '+correct.length+'件｜失敗 '+incorrect.length+'件。1モデル以上で的中目ありは失敗、4モデル完備で的中なしのみ正解です。';
+  status.textContent='記録 '+rows.length+'件｜日付 '+dateGroups.length+'日｜結果待ち '+resultWaiting+'件｜判定保留 '+judgementPending+'件｜正解 '+correct.length+'件｜失敗 '+incorrect.length+'件。1モデル以上で的中目ありは失敗、4モデル完備で的中なしのみ正解です。';
  }catch(e){status.textContent='読み込みエラー：'+(e.message||String(e));}
  finally{if(button){button.disabled=false;button.textContent='見送り記録を更新';}}
 };
