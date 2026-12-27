@@ -1,3 +1,4 @@
+const LOCAL_BET_KEY='boatAiLocalBetLedgerV1';
 // 03-08: expose failure analysis action before any optional startup code can throw.
 window.__krestivaShowFailureAnalysis = async function(){
  const button=document.getElementById('showFailureAnalysisButton');
@@ -5402,7 +5403,6 @@ async function importOddsFromClipboard(){
   }catch(e){status.textContent='取り込み失敗：'+e.message+'。オッズ欄に直接貼り付けてもOKです。';}
 }
 
-const LOCAL_BET_KEY='boatAiLocalBetLedgerV1';
 function readLocalBets(){
   try{
     const value=JSON.parse(localStorage.getItem(LOCAL_BET_KEY)||'[]');
