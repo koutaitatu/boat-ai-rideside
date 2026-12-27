@@ -7133,6 +7133,7 @@ window.loadPredictionReplayList=loadPredictionReplayList;
  <p style="font-size:10px;color:#91abc1;margin:10px 0 0">判定基準：1モデル以上の保存買い目に確定3連単があれば「見送り失敗」。4モデルすべて保存済みで的中目がない場合だけ「見送り正解」。一部モデル不足で的中目もない場合は「判定保留」。この画面の読み込みでは過去分の復元・DB更新を行いません。</p>
   </div>
  </details>
+ <button type="button" id="jumpToPredictionReplayButton" onclick="window.__krestivaJumpToPredictionReplay()" style="display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:46px;margin:12px 0 4px;padding:10px;border:1px solid #58b8e8;border-radius:10px;background:#123d5c;color:#eaf7ff;font-size:13px;font-weight:900">03-10 予想再現モードへ移動 ↓</button>
 </section>
 <details class="analysis-fold" id="predictionReplayPanel">
  <summary>03-10 🎞 予想再現モード（保存履歴のみ・読み取り専用）</summary>
@@ -7148,6 +7149,40 @@ window.loadPredictionReplayList=loadPredictionReplayList;
  </section>
 </details>
 
+<script id="krestiva-audit-replay-jump-v1">
+(function(){
+ if(window.__krestivaAuditReplayJumpV1)return;
+ window.__krestivaAuditReplayJumpV1=true;
+ window.__krestivaJumpToPredictionReplay=function(){
+  const target=document.getElementById('predictionReplayPanel');
+  if(!target)return;
+  target.open=true;
+  target.style.setProperty('display','block','important');
+  target.style.setProperty('visibility','visible','important');
+  const scrollNow=function(){
+   let parent=target.parentElement,scroller=null;
+   while(parent&&parent!==document.body&&parent!==document.documentElement){
+    const css=getComputedStyle(parent);
+    if(/auto|scroll|overlay/.test(css.overflowY)&&parent.scrollHeight>parent.clientHeight+4){scroller=parent;break;}
+    parent=parent.parentElement;
+   }
+   if(scroller){
+    const sr=scroller.getBoundingClientRect(),tr=target.getBoundingClientRect();
+    scroller.scrollTo({top:scroller.scrollTop+tr.top-sr.top-12,behavior:'auto'});
+   }else{
+    const root=document.scrollingElement||document.documentElement;
+    const top=Math.max(0,root.scrollTop+target.getBoundingClientRect().top-90);
+    window.scrollTo({top,behavior:'auto'});
+    root.scrollTop=top;
+    document.body.scrollTop=top;
+   }
+  };
+  scrollNow();
+  requestAnimationFrame(scrollNow);
+  setTimeout(scrollNow,120);
+ };
+})();
+</script>
 <script id="krestiva-remove-stray-newline-v1">
 (function(){
  const clean=function(){
