@@ -5053,8 +5053,34 @@ function renderAnalysis(data){
  const insideSummary=document.createElement('summary');insideSummary.textContent='イン逃げ単独トップ6を確認（参考ランキング）';insideSummary.style.cssText='color:#173b83!important;opacity:1!important;font-weight:850!important;font-size:16px!important;line-height:1.6!important';insideDetails.append(insideSummary);
  const insideTopStatus=document.createElement('p');insideTopStatus.className='muted';insideTopStatus.style.cssText='color:#24364b!important;opacity:1!important;font-size:14px!important;font-weight:650!important;line-height:1.75!important;margin:12px 0!important';
  insideTopStatus.textContent=(inside?.candidate?'イン逃げ条件クリア':'イン逃げ条件未達／データ不足')+'。'+(inside?.top_six_note||'1号艇1着固定の参考ランキングです。');insideDetails.append(insideTopStatus);
- if(insideTop.length){const insideTopList=document.createElement('div');insideTopList.className='ticket-list';insideTop.forEach(item=>{const row=document.createElement('div');row.className='ticket-item';const odd=item.odds==null?'オッズ未取得':Number(item.odds).toFixed(1)+'倍';row.innerHTML='<strong>'+escHtml(item.rank+'位 '+item.ticket)+'</strong><span>'+escHtml(odd)+'</span>';insideTopList.append(row)});insideDetails.append(insideTopList)}
- else{const empty=document.createElement('p');empty.className='muted';empty.textContent='イン逃げ想定の買い目を作成できませんでした。';insideDetails.append(empty)}
+ if(insideTop.length){
+  const insideTopList=document.createElement('div');insideTopList.className='ticket-list';
+  const insideChecks=[];
+  insideTop.forEach(item=>{
+   const row=document.createElement('label');row.className='ticket-item';row.style.cssText='display:flex;align-items:center;gap:10px;cursor:pointer;min-height:54px;padding:12px 14px';
+   const check=document.createElement('input');check.type='checkbox';check.className='inside-top-memo-check';check.value=String(item.ticket||'');check.style.cssText='width:20px;height:20px;flex:0 0 20px;accent-color:#27b7e8';
+   const main=document.createElement('strong');main.textContent=String(item.rank)+'位 '+String(item.ticket);main.style.cssText='flex:1;text-align:left';
+   const odd=document.createElement('span');odd.textContent=item.odds==null?'オッズ未取得':Number(item.odds).toFixed(1)+'倍';odd.style.cssText='white-space:nowrap';
+   row.append(check,main,odd);insideTopList.append(row);insideChecks.push(check);
+  });
+  insideDetails.append(insideTopList);
+  const insideActions=document.createElement('div');insideActions.style.cssText='display:grid;gap:8px;margin-top:12px';
+  const selectAllLabel=document.createElement('label');selectAllLabel.style.cssText='display:flex;align-items:center;gap:8px;font-size:13px;font-weight:750;color:#b9eaff';
+  const selectAll=document.createElement('input');selectAll.type='checkbox';selectAll.style.cssText='width:18px;height:18px;accent-color:#27b7e8';
+  const selectAllText=document.createElement('span');selectAllText.textContent='6点をすべて選択';selectAllLabel.append(selectAll,selectAllText);insideActions.append(selectAllLabel);
+  const insideMemoStatus=document.createElement('p');insideMemoStatus.className='muted';insideMemoStatus.style.cssText='margin:0;color:#b9d8ed;font-size:12px';
+  const insideMemoButton=document.createElement('button');insideMemoButton.type='button';insideMemoButton.className='primary';insideMemoButton.textContent='📝 選択した買い目をメモに追加';insideMemoButton.disabled=true;
+  const updateInsideSelection=()=>{const count=insideChecks.filter(node=>node.checked).length;insideMemoStatus.textContent=count+'点を選択中';insideMemoButton.disabled=count===0;selectAll.checked=count===insideChecks.length;selectAll.indeterminate=count>0&&count<insideChecks.length;};
+  insideChecks.forEach(node=>node.addEventListener('change',updateInsideSelection));
+  selectAll.addEventListener('change',()=>{insideChecks.forEach(node=>node.checked=selectAll.checked);updateInsideSelection();});
+  insideMemoButton.addEventListener('click',()=>{
+   const selected=insideChecks.filter(node=>node.checked).map(node=>node.value);
+   if(!selected.length)return;
+   const memoData={...data,priced_candidates:[...(Array.isArray(data?.priced_candidates)?data.priced_candidates:[]),...insideTop]};
+   addAiPredictionToMemo(memoData,selected);
+  });
+  insideActions.append(insideMemoStatus,insideMemoButton);insideDetails.append(insideActions);updateInsideSelection();
+ }else{const empty=document.createElement('p');empty.className='muted';empty.textContent='イン逃げ想定の買い目を作成できませんでした。';insideDetails.append(empty)}
  const insideTopOdds=document.createElement('p');insideTopOdds.className='muted';insideTopOdds.style.cssText='color:#24364b!important;opacity:1!important;font-size:14px!important;font-weight:650!important;line-height:1.75!important;margin:14px 0!important';insideTopOdds.textContent='イン逃げトップ6の合成オッズ：'+(inside?.top_six_combined_odds==null?'全6点のオッズ取得後に算出':Number(inside.top_six_combined_odds).toFixed(2)+'倍')+'。総合ランキングとは別の参考値です。';insideDetails.append(insideTopOdds);stakePanel.append(insideDetails);
  const sashi=data.sashi_scenario||null;
  if(sashi?.candidate){
