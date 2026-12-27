@@ -8643,6 +8643,8 @@ async def generate_new_ai_model_race_prediction(race_date: str, venue: str, race
         raise HTTPException(status_code=422, detail="競艇場またはレース番号が正しくありません。")
     if not getattr(provider, "_db_available", False):
         raise HTTPException(status_code=503, detail="データベースを利用できません。")
+    required_keys = {"new_ai_v2", "legacy_ai", "rideside", "krestiva_character"}
+    existing_keys = set()
     try:
         with provider._db_connect() as db:
             existing_rows = db.execute(
@@ -8824,12 +8826,13 @@ async def generate_new_ai_model_race_prediction(race_date: str, venue: str, race
                 "独立予想の保存と有効買い目を確認済み" if verified else "保存後の6艇順位・有効買い目を確認できません",
                 {"archive_verified": verified, "source": "on_demand_four_model_generation"}
             )
-        if not all(
-            bool(ok) and await asyncio.to_thread(
+        all_saved_verified = True
+        for key, ok in save_results:
+            if not bool(ok) or not await asyncio.to_thread(
                 _saved_model_prediction_has_tickets, race_date, int(venue), race_no, key
-            )
-            for key, ok in save_results
-        ):
+            ):
+                all_saved_verified = False
+        if not all_saved_verified:
             raise HTTPException(status_code=503, detail="4モデルの保存確認に失敗しました。保存状況を記録しました。")
         logger.info("NEW_AI_V2_ON_DEMAND_SAVED date=%s venue=%s race=%s tickets=%s",
                     race_date, venue, race_no, len(candidate_tickets(new_heads)))
