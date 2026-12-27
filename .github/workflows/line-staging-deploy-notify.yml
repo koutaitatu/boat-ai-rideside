@@ -116,7 +116,34 @@ jobs:
           # Convert escaped newline sequences into real line breaks before sending.
           message=$(printf '%b' "$message")
           payload=$(jq -n --arg to "$LINE_TO_USER_ID" --arg text "$message" '{to:$to,messages:[{type:"text",text:$text}]}')
-          curl --fail --silent --show-error -X POST "https://api.line.me/v2/bot/message/push" \
-            -H "Authorization: Bearer $LINE_CHANNEL_ACCESS_TOKEN" \
-            -H "Content-Type: application/json" \
-            -d "$payload"
+          # LINE may temporarily return HTTP 429 when staging deploys finish close together.
+          # Respect Retry-After when present, then use exponential backoff.
+          for attempt in 1 2 3 4 5; do
+            http_code=$(curl --silent --show-error --output /tmp/line-response.json \
+              --dump-header /tmp/line-response.headers --write-out '%{http_code}' \
+              -X POST "https://api.line.me/v2/bot/message/push" \
+              -H "Authorization: Bearer $LINE_CHANNEL_ACCESS_TOKEN" \
+              -H "Content-Type: application/json" \
+              -d "$payload" || true)
+            echo "LINE Messaging API HTTP status: $http_code (attempt $attempt/5)"
+            if [ "$http_code" = "200" ]; then
+              echo "LINE notification sent."
+              exit 0
+            fi
+            if [ "$http_code" != "429" ]; then
+              echo "LINE notification failed; response body:"
+              cat /tmp/line-response.json 2>/dev/null || true
+              exit 1
+            fi
+            if [ "$attempt" -eq 5 ]; then
+              echo "LINE rate limit persisted after retries; response body:"
+              cat /tmp/line-response.json 2>/dev/null || true
+              exit 1
+            fi
+            retry_after=$(awk 'tolower($1) == "retry-after:" {gsub("\\r","",$2); print $2}' /tmp/line-response.headers 2>/dev/null | tail -n 1)
+            if ! [[ "$retry_after" =~ ^[0-9]+$ ]]; then
+              retry_after=$((2 ** attempt))
+            fi
+            echo "LINE rate limit; retrying after ${retry_after}s."
+            sleep "$retry_after"
+          done
