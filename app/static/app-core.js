@@ -711,6 +711,7 @@ async function autoLoadOddsWithRetry(){
 }
 let dashboardUpcomingRows=[];
 let dashboardUpcomingRefreshTimer=null;
+(function ensureUpcomingLaunchStyles(){if(document.getElementById('krestiva-upcoming-launch-styles'))return;const style=document.createElement('style');style.id='krestiva-upcoming-launch-styles';style.textContent="\n/* Compact home launch state: show the large action only when a valid upcoming race exists. */\n.dashboard-boaters-launch.no-target{display:flex;align-items:center;min-height:0!important;margin:8px 12px 10px!important;padding:7px 10px!important;border:1px solid #315a79!important;border-radius:10px!important;background:rgba(10,31,52,.62)!important}\n.dashboard-boaters-launch.no-target #openNextBoatersRaceStatus{display:block!important;margin:0!important;color:#c4d8e9!important;font-size:12px!important;line-height:1.45!important;font-weight:650!important}\n.dashboard-boaters-launch.no-target #openNextBoatersRaceButton{display:none!important}\n.dashboard-boaters-launch.has-target{display:block}\n.dashboard-boaters-launch #openNextBoatersRaceButton[hidden]{display:none!important}\n.dashboard-upcoming-list[hidden]{display:none!important}\n";document.head.appendChild(style);})();
 function renderUpcomingRaces(){
  const list=document.getElementById('dashboardUpcomingList');
  const clock=document.getElementById('dashboardUpcomingClock');
@@ -724,15 +725,26 @@ function renderUpcomingRaces(){
  if(clock)clock.textContent='全国24場・締切まで60分以内 ／ '+new Date().toLocaleTimeString('ja-JP',{hour:'2-digit',minute:'2-digit'})+'現在';
  const launch=document.getElementById('openNextBoatersRaceButton');
  const launchStatus=document.getElementById('openNextBoatersRaceStatus');
+ const launchWrap=launch?.closest('.dashboard-boaters-launch');
  const nextTarget=rows.find(row=>row.deadlineMs>Date.now());
- if(launch)launch.disabled=!nextTarget;
- if(launchStatus)launchStatus.textContent=nextTarget?'次の対象：'+nextTarget.venueName+' '+nextTarget.raceNo+'R ／ 締切 '+nextTarget.time+'（あと'+nextTarget.remaining+'分）':'現在、60分以内の対象レースはありません。';
- list.replaceChildren();
- if(!rows.length){
-  const empty=document.createElement('div');empty.className='dashboard-upcoming-empty';
-  empty.textContent='現在、60分以内に締切予定のレースはありません。';
-  list.append(empty);return;
+ const hasTarget=!!nextTarget;
+ if(launch){
+  launch.hidden=!hasTarget;
+  launch.disabled=!hasTarget;
+  launch.textContent='次の締切レースをこの画面で表示';
  }
+ if(launchWrap){
+  launchWrap.classList.toggle('has-target',hasTarget);
+  launchWrap.classList.toggle('no-target',!hasTarget);
+ }
+ if(launchStatus){
+  launchStatus.textContent=hasTarget
+   ?'次の対象：'+nextTarget.venueName+' '+nextTarget.raceNo+'R ／ 締切 '+nextTarget.time+'（あと'+nextTarget.remaining+'分）'
+   :'現在、60分以内の対象レースはありません。次の開催を待っています。';
+ }
+ list.replaceChildren();
+ list.hidden=!rows.length;
+ if(!rows.length)return;
  rows.forEach(row=>{
   const item=document.createElement('button');item.type='button';item.className='dashboard-upcoming-row';
   item.setAttribute('aria-label',row.venueName+' '+row.raceNo+'R、締切 '+row.time+'。タップしてレースを開く');
@@ -750,6 +762,7 @@ function renderUpcomingRaces(){
   list.append(item);
  });
 }
+
 async function openNextBoatersRace(){
  const now=Date.now();
  const row=dashboardUpcomingRows.filter(x=>x.deadlineMs>now&&x.deadlineMs-now<=60*60*1000).sort((a,b)=>a.deadlineMs-b.deadlineMs)[0];
@@ -801,9 +814,13 @@ async function loadUpcomingRaces(force=false){
   dashboardUpcomingRows=rows.sort((a,b)=>a.deadlineMs-b.deadlineMs);
   renderUpcomingRaces();
  }catch(error){
-  const empty=document.createElement('div');empty.className='dashboard-upcoming-empty';
-  empty.textContent='締切情報を取得できませんでした。通信を確認して「更新」を押してください。';
-  list.replaceChildren(empty);
+  list.replaceChildren();list.hidden=true;
+  const launch=document.getElementById('openNextBoatersRaceButton');
+  const status=document.getElementById('openNextBoatersRaceStatus');
+  const wrap=launch?.closest('.dashboard-boaters-launch');
+  if(launch){launch.hidden=true;launch.disabled=true;}
+  if(wrap){wrap.classList.remove('has-target');wrap.classList.add('no-target','is-error');}
+  if(status)status.textContent='締切情報を取得できません。通信を確認して「更新」を押してください。';
  }finally{
   if(refresh){refresh.disabled=false;refresh.textContent='更新';}
  }
