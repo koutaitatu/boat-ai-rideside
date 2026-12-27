@@ -4110,18 +4110,29 @@ window.rollMainDiceBoxes=rollMainDiceBoxes;window.krestivaDiceRoll=rollMainDiceB
 function initMainDiceButton(){mainDiceRolling=false;bindDiceRaceSelector();renderMainDiceBoxes();}
 if(document.readyState==='loading'){document.addEventListener('DOMContentLoaded',initMainDiceButton,{once:true});}else{initMainDiceButton();}
 function addMainDiceBoxesToMemo(){
- // Lock memo target to the race selected in the dice panel before saving.
- const diceDate=document.getElementById('diceRaceDate')?.value;
- const diceVenue=document.getElementById('diceVenueSelect')?.value;
- const diceRace=document.getElementById('diceRaceSelect')?.value;
- if(diceDate&&/^\d{4}-\d{2}-\d{2}$/.test(diceDate)&&diceVenue&&diceRace){
-  const mainDate=document.getElementById('raceDate'),mainVenue=document.getElementById('venue'),mainRace=document.getElementById('race');
-  if(mainDate)mainDate.value=diceDate;
-  if(mainVenue)mainVenue.value=diceVenue;
-  if(mainRace)mainRace.value=diceRace;
- }
+ // Require an explicit, valid target so tickets can never fall back to another race.
+ const diceDate=document.getElementById('diceRaceDate')?.value||'';
+ const diceVenue=document.getElementById('diceVenueSelect')?.value||'';
+ const diceRace=document.getElementById('diceRaceSelect')?.value||'';
  const status=document.getElementById('diceBoxSummaryMain');
  const say=message=>{if(status)status.textContent=message;};
+ const validDate=/^\d{4}-\d{2}-\d{2}$/.test(diceDate)&&!Number.isNaN(Date.parse(diceDate+'T00:00:00'));
+ const validVenue=Object.prototype.hasOwnProperty.call(venueNames,Number(diceVenue));
+ const validRace=/^(?:[1-9]|1[0-2])$/.test(String(diceRace));
+ if(!validDate||!validVenue||!validRace){
+  say('追加できません：開催日・競艇場・レース番号を確認してください。');
+  return false;
+ }
+ const mainDate=document.getElementById('raceDate'),mainVenue=document.getElementById('venue'),mainRace=document.getElementById('race');
+ if(!mainDate||!mainVenue||!mainRace){
+  say('追加できません：保存先レースを読み込めません。');
+  return false;
+ }
+ mainDate.value=diceDate;
+ mainVenue.value=String(Number(diceVenue));
+ mainRace.value=String(Number(diceRace));
+ const targetLabel=document.getElementById('diceRaceTargetLabel');
+ if(targetLabel)targetLabel.textContent='保存先：'+diceDate.replaceAll('-','/')+'｜'+(venueNames[Number(diceVenue)]||'競艇場未選択')+' '+Number(diceRace)+'R';
  try{
   const source=Array.isArray(window.krestivaDiceTickets)&&window.krestivaDiceTickets.length
    ?window.krestivaDiceTickets
