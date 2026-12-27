@@ -8003,6 +8003,8 @@ function renderDailyAuditDashboard(data,selectedDate){
  const hit= evaluated.filter(x=>x.rideside_hit===true).length;
  const headHit=evaluated.filter(x=>x.head_hit===true).length;
  const candidateHit=evaluated.filter(x=>x.head_candidate_hit===true).length;
+ // Count only explicit skip records supplied by the audit API; never infer skips from missing predictions.
+ const skippedCount=Number.isFinite(Number(data.skipped_races))?Number(data.skipped_races):null;
  const rate=(n,d)=>d?(n/d*100).toFixed(1)+'%':'—';
  const cardWrap=document.createElement('div');
  cardWrap.style.cssText='display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:12px';
@@ -8012,7 +8014,8 @@ function renderDailyAuditDashboard(data,selectedDate){
   ['AI順位1位の頭的中',headHit+'件（'+rate(headHit,evaluated.length)+'）'],
   ['選択頭候補内',candidateHit+'件（'+rate(candidateHit,evaluated.length)+'）'],
   ['3連単的中',hit+'件（'+rate(hit,evaluated.length)+'）'],
-  ['未照合',String(Math.max(0,savedCount-evaluated.length))+'レース']
+  ['未照合',String(Math.max(0,savedCount-evaluated.length))+'レース'],
+  ['見送りレース',skippedCount===null?'未記録':String(skippedCount)+'レース']
  ];
  cards.forEach(([label,value])=>{
   const box=document.createElement('div');
@@ -8023,7 +8026,7 @@ function renderDailyAuditDashboard(data,selectedDate){
  });
  root.append(cardWrap);
  const scopeNote=document.createElement('p');
- scopeNote.textContent='この件数は本日の開催全レース数ではありません。締切前で展示・直前情報が公開されたレースのみ予想保存します。展示待ちは次回巡回で再確認し、締切後のレースは予想対象外です。';
+ scopeNote.textContent='この件数は本日の開催全レース数ではありません。締切前で展示・直前情報が公開されたレースのみ予想保存します。展示待ちは次回巡回で再確認し、締切後のレースは予想対象外です。見送り件数は明示的な見送り記録だけを数え、記録がない場合は「未記録」と表示します。';
  scopeNote.style.cssText='font-size:12px;line-height:1.6;color:#64748b;margin:0 0 12px';
  root.append(scopeNote);
  const quickNav=document.createElement('nav');quickNav.setAttribute('aria-label','検証画面のクイック移動');quickNav.style.cssText='display:flex;gap:7px;overflow-x:auto;padding:2px 0 10px;margin:0 0 8px;-webkit-overflow-scrolling:touch';
