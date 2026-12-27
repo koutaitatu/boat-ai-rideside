@@ -467,9 +467,8 @@ def test_saved_prediction_result_evaluation_is_persisted_and_idempotent(tmp_path
             ("20261227", "20", 1),
         ).fetchall()
 
-    assert rows == [('["1", "3", "6"]', 1, 1, 1)] or rows == [(' [1, 3, 6] ', 1, 1, 1)] or len(rows) == 1
     assert len(rows) == 1
-    assert rows[0][1:] == (1, 1, 1)
+    assert rows[0] == ("[1, 3, 6]", 1, 1, 1)
 
 
 def test_saved_prediction_result_evaluation_rejects_incomplete_result(tmp_path, monkeypatch):
