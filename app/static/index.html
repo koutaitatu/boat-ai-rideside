@@ -6440,7 +6440,7 @@ window.loadPassDecisionHistory=async function(){
   const hitModels=(x.evidence?.hit_models||[]).map(key=>modelNames[key]||key);
   const archive=x.evidence?.model_archive||{},saveStates=x.evidence?.model_save_status||{};
   const archiveBreakdown=Object.keys(modelNames).map(key=>{const a=archive[key];return modelNames[key]+'：'+(a?(a.ranking_count+'艇順位保存／'+a.tickets_count+'点買い目保存／'+(a.source_label||'取得元不明')):'独立保存行なし');}).join('／');
-  const saveStatusNames={saved:'保存済み',waiting_st:'ST待ち',waiting_course_history:'コース履歴待ち',generation_failed:'生成失敗',save_failed:'保存失敗'};
+  const saveStatusNames={saved:'保存済み',archive_verified:'アーカイブ保存確認（台帳記録なし）',waiting_preview:'展示・直前情報待ち',waiting_st:'ST待ち',waiting_course_history:'コース履歴待ち',generation_failed:'生成失敗',save_failed:'保存失敗'};
   const saveStatusBreakdown=Object.keys(modelNames).map(key=>{const state=saveStates[key];return modelNames[key]+'：'+(state?((saveStatusNames[state.status]||state.status)+(state.reason?'（'+state.reason+'）':'')):'状態記録なし');}).join('／');
   const venueName=passVenueNames[Number(x.venue_code)]||'競艇場';
   return '<details style="padding:10px;border:1px solid #365875;border-radius:10px;background:#142f49"><summary style="font-weight:850;color:'+color+'">'+x.race_date+'｜'+venueName+' '+x.race_no+'R｜'+label+'</summary><div style="font-size:12px;color:#c2d5e5;line-height:1.65;margin-top:8px">AI判断：'+x.verdict+'<br>理由：'+(x.reasons||[]).join('／')+'<br>確定着順：'+(x.finish_order||[]).join('-')+'<br>4モデル内訳：'+modelBreakdown+'<br>モデル別的中照合：'+modelHitBreakdown+'<br>的中目を出したモデル：'+(hitModels.join('／')||'なし')+'<br>不足モデル：'+(missing.join('／')||'なし')+'<br>保存アーカイブ：'+archiveBreakdown+'<br>生成・保存状況：'+saveStatusBreakdown+'<br>AI推奨買い目：'+(tickets.join('・')||'4モデル揃うまで判定保留')+'</div></details>';
