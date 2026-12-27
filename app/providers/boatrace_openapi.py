@@ -2930,8 +2930,9 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             return {**result, "enabled": False, "error": f"{type(exc).__name__}: {str(exc)[:180]}"}
 
     def get_fund_performance(self):
-        """Aggregate explicitly saved fund records; virtual memos are excluded."""
+        """Aggregate real purchases while reporting test and pending counts separately."""
         result = {"enabled": bool(self._db_available), "records": 0, "settled_records": 0,
+                  "pending_records": 0, "test_records": 0,
                   "total_stake": 0, "total_payout": 0, "profit": 0, "roi": None}
         if not self._db_available:
             return result
@@ -2939,13 +2940,18 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             with self._db_connect() as db:
                 row = db.execute("""
                     SELECT COUNT(*), SUM(CASE WHEN settled=1 THEN 1 ELSE 0 END),
+                           SUM(CASE WHEN settled=0 THEN 1 ELSE 0 END),
                            COALESCE(SUM(CASE WHEN settled=1 THEN stake ELSE 0 END),0),
                            COALESCE(SUM(CASE WHEN settled=1 THEN payout ELSE 0 END),0)
                     FROM fund_records
                     WHERE record_type='real'
                 """).fetchone()
+                test_row = db.execute(
+                    "SELECT COUNT(*) FROM fund_records WHERE record_type='test'"
+                ).fetchone()
             result.update({"records": int(row[0] or 0), "settled_records": int(row[1] or 0),
-                           "total_stake": int(row[2] or 0), "total_payout": int(row[3] or 0)})
+                           "pending_records": int(row[2] or 0), "test_records": int(test_row[0] or 0),
+                           "total_stake": int(row[3] or 0), "total_payout": int(row[4] or 0)})
             result["profit"] = result["total_payout"] - result["total_stake"]
             result["roi"] = round(result["total_payout"] / result["total_stake"] * 100, 2) if result["total_stake"] else None
             return result
