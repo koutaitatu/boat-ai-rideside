@@ -4982,6 +4982,8 @@ async def import_boaters_safari_finish_order(request: Request):
         raise HTTPException(status_code=503, detail="結果をSupabaseへ保存できませんでした。")
 
     key = (race_date, venue, race_no)
+    # Historical race odds are immutable; share the same capture across both UI panels for 24 hours.
+    cache_max_age = 86400 if race_date < today.strftime("%Y%m%d") else 180
     provider._result_popularity_cache[key] = saved
     try:
         with provider._db_connect() as db:
@@ -6493,9 +6495,6 @@ async def auto_preview_apify_odds(request: Request):
         raise HTTPException(status_code=503, detail="RenderのAPIFY_API_TOKENが未設定です。")
 
     key = (race_date, venue, race_no)
-    # This endpoint stores an immutable verification snapshot, not live odds.
-    # Reuse the same race capture for 24 hours to prevent duplicate Apify actor runs.
-    cache_max_age = 86400
     if getattr(provider, "_db_available", False):
         try:
             with provider._db_connect() as db:
