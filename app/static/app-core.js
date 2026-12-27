@@ -330,7 +330,7 @@ function renderKrestivaRaceHub(){
   if(krestivaRaceFilter==='active'&&(!hasFeed||!isActive))return;
   if(krestivaRaceFilter==='finished'&&(!info||!ended))return;
   if(krestivaRaceFilter==='favorites'&&!krestivaVenueFavorites.has(String(code)))return;
-  const button=document.createElement('button');button.type='button';button.className='kr-race-venue is-compact is-two-col';button.setAttribute('aria-label',name+'の開催状況');
+  const button=document.createElement('button');button.type='button';button.className='kr-race-venue is-compact is-two-col kr-venue-grid-item';button.setAttribute('aria-label',name+'の開催状況');
   if(Number(code)===selected)button.classList.add('selected');if(info&&!ended)button.classList.add('is-open');
   const rawStatus=String(info?.status||'').trim();
   const status=!info?'開催情報未取得':ended?'本日終了':rawStatus==='未開催'?'本日未開催':rawStatus==='開催中'?'開催中':rawStatus||'開催情報未取得';
