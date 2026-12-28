@@ -7726,6 +7726,37 @@ window.loadPredictionReplayList=loadPredictionReplayList;
 </script>
 <script>window.renderDiceBoxes=window.renderDiceBoxes||function(){};</script><script src="/static/app-core.js?v=20261228-clean-top-diagnostics-18c1df8"></script><script>
 (function(){
+ const original=window.renderKrestivaRaceHub;
+ if(typeof original!=='function')return;
+ window.renderKrestivaRaceHub=function(){
+  const result=original.apply(this,arguments);
+  const grid=document.getElementById('krRaceVenueGrid');
+  if(!grid)return result;
+  grid.querySelectorAll('.kr-race-venue').forEach(card=>{
+   const finished=card.classList.contains('is-finished');
+   const unavailable=card.classList.contains('is-unavailable')||card.classList.contains('is-not-scheduled');
+   if(finished||unavailable){
+    card.querySelector('.kr-v-mode')?.remove();
+    card.querySelector('.kr-v-detail')?.remove();
+    card.querySelector('.kr-iphone-race-meta')?.remove();
+    card.querySelector('.kr-iphone-countdown')?.remove();
+   }
+   const name=card.querySelector('.kr-v-name');
+   if(name){
+    name.style.setProperty('font-size','18px','important');
+    name.style.setProperty('max-width','none','important');
+    name.style.setProperty('width','max-content','important');
+    name.style.setProperty('white-space','nowrap','important');
+    name.style.setProperty('overflow','visible','important');
+    name.style.setProperty('text-overflow','clip','important');
+   }
+  });
+  return result;
+ };
+ window.renderKrestivaRaceHub();
+})();
+</script><script>
+(function(){
  let completedKey='';
  let activeKey='';
  let inFlight=false;
