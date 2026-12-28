@@ -39,6 +39,10 @@ logger = logging.getLogger("boat_ai.race_data")
 # Apify automatic jobs are paused by default. Manual/diagnostic Apify endpoints remain available.
 _APIFY_AUTO_ENABLED = os.getenv("KRESTIVA_ENABLE_APIFY_AUTO", "false").strip().lower() in ("1", "true", "yes", "on")
 
+# Server-side T-10/T-5 odds capture is explicitly opt-in per environment.
+# It uses official/public odds providers only; it does not use Safari or Apify.
+_SERVER_ODDS_WORKER_ENABLED = os.getenv("KRESTIVA_ENABLE_SERVER_ODDS_WORKER", "false").strip().lower() in ("1", "true", "yes", "on")
+
 BASE = Path(__file__).resolve().parent
 app = FastAPI(title="KRESTIVA AI", version="1.0.0")
 
@@ -2778,33 +2782,51 @@ async def _background_odds_worker():
 
 @app.get("/api/odds/worker-status")
 def get_odds_worker_status():
-    """Expose the selected Userscript-only odds ingestion policy."""
+    """Expose the server-side scheduled T-10/T-5 odds capture state."""
     task = odds_watch_task
+    running = bool(task is not None and not task.done())
     return {
         **_odds_worker_status,
-        "running": False,
-        "task_done": True,
+        "running": running,
+        "task_done": bool(task is None or task.done()),
         "watchlist_count": len(odds_watchlist),
         "server_time": datetime.now(ZoneInfo("Asia/Tokyo")).isoformat(timespec="seconds"),
-        "capture_targets_minutes": [],
+        "capture_targets_minutes": [10, 5] if _SERVER_ODDS_WORKER_ENABLED else [],
         "apify_auto_enabled": False,
-        "automatic_source_policy": "Userscript Safari連携のみ。クラウド側の締切前オッズ取得は停止中。Safari受信後のDB保存はサーバー側で継続します。",
-        "disabled_reason": "クラウド環境ではSafariセッションを利用できないため、Userscript受信を唯一のライブ取得経路にしています。",
+        "automatic_source_policy": (
+            "サーバー側で公式・公開ミラーから締切10分前と5分前を自動取得。"
+            "BOATERS Safariセッション・Apifyは使用せず、120点を検証して通常オッズ履歴へ保存します。"
+            if _SERVER_ODDS_WORKER_ENABLED else
+            "サーバー側の締切前自動取得は停止中。Userscript受信後のDB保存は継続します。"
+        ),
+        "disabled_reason": (
+            None if _SERVER_ODDS_WORKER_ENABLED else
+            "KRESTIVA_ENABLE_SERVER_ODDS_WORKER=false"
+        ),
     }
 
 
 @app.on_event("startup")
 async def start_background_odds_worker():
     global odds_watch_task
-    # Do not start a cloud odds scraper: it cannot share the user's Safari session.
-    # Safari Userscript POSTs still enqueue server-side persistence independently.
-    odds_watch_task = None
-    _odds_worker_status.update({
-        "running": False,
-        "last_error": None,
-        "current_race": None,
-        "next_sleep_seconds": None,
-    })
+    if not _SERVER_ODDS_WORKER_ENABLED:
+        odds_watch_task = None
+        _odds_worker_status.update({
+            "running": False, "last_error": "KRESTIVA_ENABLE_SERVER_ODDS_WORKER=false",
+            "current_race": None, "next_sleep_seconds": None,
+        })
+        return
+    if not getattr(provider, "_db_available", False):
+        odds_watch_task = None
+        _odds_worker_status.update({
+            "running": False, "last_error": "永続DBが利用できないため自動取得を開始できません。",
+            "current_race": None, "next_sleep_seconds": None,
+        })
+        logger.error("SCHEDULED_ODDS_WORKER_BLOCKED reason=database_unavailable")
+        return
+    if odds_watch_task is None or odds_watch_task.done():
+        odds_watch_task = asyncio.create_task(_background_odds_worker())
+        logger.info("SCHEDULED_ODDS_WORKER_STARTED targets=T-10,T-5 source=official_and_public_mirrors apify=false")
 
 
 @app.on_event("shutdown")
