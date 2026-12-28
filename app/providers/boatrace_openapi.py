@@ -3915,7 +3915,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
 
     def save_provisional_race_prediction(self, race_date, venue_code, race_no, heads, ranking, tickets, source_label="entry_sheet_provisional"):
         """Save an entry-sheet-only forecast separately from final predictions/evaluation."""
-        if not self._db_available or not re.fullmatch(r"\\d{8}", str(race_date)):
+        if not self._db_available or not re.fullmatch(r"\d{8}", str(race_date)):
             return False
         if not str(venue_code).isdigit() or int(race_no) not in range(1, 13):
             return False
