@@ -1214,7 +1214,12 @@ async def _resume_official_k_import_in_background():
                     )
                 else:
                     logger.warning("OFFICIAL_K_BACKGROUND_TASK_FINISHED")
-            _official_k_import_resume_task.add_done_callback(_log_official_k_task_result)
+            if _official_k_import_resume_task is not None:
+                _official_k_import_resume_task.add_done_callback(_log_official_k_task_result)
+            else:
+                logger.info(
+                    "OFFICIAL_K_BACKGROUND_TASK_NOT_NEEDED reason=recent_completed_window"
+                )
         else:
             logger.warning("OFFICIAL_K_BACKGROUND_TASK_ALREADY_RUNNING")
     except Exception as exc:
