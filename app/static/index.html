@@ -7724,7 +7724,7 @@ window.loadPredictionReplayList=loadPredictionReplayList;
  };
 })();
 </script>
-<script>window.renderDiceBoxes=window.renderDiceBoxes||function(){};</script><script src="/static/app-core.js?v=20261228-clean-top-diagnostics-18c1df8"></script><script>
+<script>window.renderDiceBoxes=window.renderDiceBoxes||function(){};</script><script src="/static/app-core.js?v=20261228-date-safe-venue-layout-547ec4e6"></script><script>
 (function(){
  const original=window.renderKrestivaRaceHub;
  if(typeof original!=='function')return;
@@ -7735,12 +7735,7 @@ window.loadPredictionReplayList=loadPredictionReplayList;
   grid.querySelectorAll('.kr-race-venue').forEach(card=>{
    const finished=card.classList.contains('is-finished');
    const unavailable=card.classList.contains('is-unavailable')||card.classList.contains('is-not-scheduled');
-   if(finished||unavailable){
-    card.querySelector('.kr-v-mode')?.remove();
-    card.querySelector('.kr-v-detail')?.remove();
-    card.querySelector('.kr-iphone-race-meta')?.remove();
-    card.querySelector('.kr-iphone-countdown')?.remove();
-   }
+   const compact=finished||unavailable;
    const name=card.querySelector('.kr-v-name');
    if(name){
     name.style.setProperty('font-size','18px','important');
@@ -7749,6 +7744,38 @@ window.loadPredictionReplayList=loadPredictionReplayList;
     name.style.setProperty('white-space','nowrap','important');
     name.style.setProperty('overflow','visible','important');
     name.style.setProperty('text-overflow','clip','important');
+   }
+   if(compact){
+    // Keep the source nodes intact. Only change the visual layout for ended /
+    // unavailable venues; active venue cards retain their full live layout.
+    card.style.setProperty('grid-template-columns','minmax(0,1fr)','important');
+    card.style.setProperty('grid-template-rows','auto auto','important');
+    card.style.setProperty('grid-template-areas','"name" "status"','important');
+    card.style.setProperty('min-height','112px','important');
+    card.style.setProperty('height','auto','important');
+    card.style.setProperty('align-content','center','important');
+    card.style.setProperty('gap','8px','important');
+    ['.kr-v-mode','.kr-v-detail','.kr-iphone-race-meta','.kr-iphone-countdown'].forEach(selector=>{
+     const node=card.querySelector(selector);
+     if(node)node.style.setProperty('display','none','important');
+    });
+    const status=card.querySelector('.kr-v-status');
+    if(status){
+     status.style.setProperty('display','inline-flex','important');
+     status.style.setProperty('grid-area','status','important');
+     status.style.setProperty('justify-self','start','important');
+    }
+    if(finished)card.style.setProperty('opacity','.88','important');
+   }else{
+    // Clear only inline overrides from the compact state, so live race data
+    // and the stylesheet's full card layout remain authoritative.
+    ['grid-template-columns','grid-template-rows','grid-template-areas','min-height','height','align-content','gap','opacity'].forEach(prop=>card.style.removeProperty(prop));
+    ['.kr-v-mode','.kr-v-detail','.kr-iphone-race-meta','.kr-iphone-countdown','.kr-v-status'].forEach(selector=>{
+     const node=card.querySelector(selector);
+     if(node)node.style.removeProperty('display');
+    });
+    const status=card.querySelector('.kr-v-status');
+    if(status)status.style.removeProperty('grid-area');
    }
   });
   return result;
