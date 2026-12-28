@@ -559,28 +559,59 @@ def parse_official_odds_metadata(html: str, race_date: str) -> dict:
 
 
 class _OfficialMobileOddsParser(HTMLParser):
+    """Collect odds3tXYZ values regardless of which element owns the ID.
+
+    BOAT RACE's mobile markup has used both table cells and nested wrapper
+    elements for the odds identifiers. Restricting the parser to <td> silently
+    produced 0/120 when the same data was wrapped in another element.
+    """
+    _VOID_TAGS = {
+        "area", "base", "br", "col", "embed", "hr", "img", "input",
+        "link", "meta", "param", "source", "track", "wbr",
+    }
+
     def __init__(self):
         super().__init__(convert_charrefs=True)
         self.cells = {}
         self.current = None
         self.parts = []
+        self.depth = 0
 
     def handle_starttag(self, tag, attrs):
-        if tag.lower() == "td":
+        tag = tag.lower()
+        if self.current is None:
             cell_id = dict(attrs).get("id", "")
             if re.fullmatch(r"odds3t[1-6]{3}", cell_id):
-                self.current, self.parts = cell_id, []
+                self.current, self.parts, self.depth = cell_id, [], 1
+                return
+        elif tag not in self._VOID_TAGS:
+            self.depth += 1
+
+    def handle_startendtag(self, tag, attrs):
+        # Self-closing elements do not affect the active odds element's depth.
+        tag = tag.lower()
+        if self.current is None:
+            cell_id = dict(attrs).get("id", "")
+            if re.fullmatch(r"odds3t[1-6]{3}", cell_id):
+                if cell_id in self.cells:
+                    raise ProviderNotConfigured(f"公式スマホ版オッズID重複: {cell_id}")
+                self.cells[cell_id] = ""
+        elif tag not in self._VOID_TAGS:
+            self.depth = max(1, self.depth)
 
     def handle_data(self, data):
         if self.current is not None:
             self.parts.append(data)
 
     def handle_endtag(self, tag):
-        if tag.lower() == "td" and self.current is not None:
+        if self.current is None or tag.lower() in self._VOID_TAGS:
+            return
+        self.depth -= 1
+        if self.depth <= 0:
             if self.current in self.cells:
                 raise ProviderNotConfigured(f"公式スマホ版オッズID重複: {self.current}")
             self.cells[self.current] = " ".join("".join(self.parts).split())
-            self.current, self.parts = None, []
+            self.current, self.parts, self.depth = None, [], 0
 
 
 def parse_official_mobile_trifecta_odds_html(html: str) -> dict[str, float]:

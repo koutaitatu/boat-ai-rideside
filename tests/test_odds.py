@@ -381,3 +381,20 @@ def test_odds_history_uses_actual_capture_phase_when_effective_market_is_closing
     assert row[0] == "2026-12-28T10:06:00+09:00"
     assert row[1] == "live"
     assert saved_payload["odds"] == {"1-2-3": 3.5}
+
+
+
+def test_parse_official_mobile_trifecta_odds_when_ids_are_on_nested_elements():
+    from app.providers.boatrace_odds import parse_official_mobile_trifecta_odds_html
+
+    html = "".join(
+        f'<div id="odds3t{a}{b}{c}"><span>'
+        f'{"29.4" if (a,b,c)==(1,2,3) else "74.3" if (a,b,c)==(2,1,3) else "4.2"}'
+        f'</span></div>'
+        for a in range(1,7) for b in range(1,7) if b != a
+        for c in range(1,7) if c not in (a,b)
+    )
+    parsed = parse_official_mobile_trifecta_odds_html(html)
+    assert len(parsed) == 120
+    assert parsed["1-2-3"] == 29.4
+    assert parsed["2-1-3"] == 74.3
