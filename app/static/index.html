@@ -5909,15 +5909,17 @@ body #krestivaRaceHub{margin-bottom:14px!important}
 
 </style>
 <section class="card" data-panel=analysis hidden><div class="dashboard-hero"><h2>KRESTIVA AI 分析</h2><p>保存済み予想と結果照合データから、AIの成績を数字で確認します。</p><button type="button" id="analysisShotToggle" onclick="document.body.classList.toggle('analysis-shot-mode');document.body.classList.remove('analysis-shot-focus');document.querySelectorAll('section[data-panel=analysis] .analysis-shot-active').forEach(e=>e.classList.remove('analysis-shot-active'));this.textContent=document.body.classList.contains('analysis-shot-mode')?'スクショ表示を終了':'📸 スクショ用に整える';" style="margin-top:10px;background:#1767c5;color:#fff;border:1px solid #75b7ff;min-height:42px">📸 スクショ用に整える</button><div id="analysisQuickNav" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin-top:10px">
+<button type="button" onclick="analysisShowSection('nightly')" style="min-height:42px;background:#294968;color:#fff;border:1px solid #6a8eae;border-radius:9px;font-weight:800">07-01 毎晩の比較</button>
 <button type="button" onclick="analysisShowSection('overview')" style="min-height:42px;background:#294968;color:#fff;border:1px solid #6a8eae;border-radius:9px;font-weight:800">07-02 全体成績</button>
 <button type="button" onclick="analysisShowSection('duel')" style="min-height:42px;background:#294968;color:#fff;border:1px solid #6a8eae;border-radius:9px;font-weight:800">07-03 AIモデル比較</button>
 <button type="button" onclick="analysisShowSection('allocation')" style="min-height:42px;background:#294968;color:#fff;border:1px solid #6a8eae;border-radius:9px;font-weight:800">07-04 資金配分・回収率</button>
 <button type="button" onclick="analysisShowSection('actual')" style="min-height:42px;background:#294968;color:#fff;border:1px solid #6a8eae;border-radius:9px;font-weight:800">07-05 実購入成績</button>
-<button type="button" onclick="analysisShowSection('details')" style="grid-column:1/-1;min-height:42px;background:#294968;color:#fff;border:1px solid #6a8eae;border-radius:9px;font-weight:800">07-06 詳細データ</button>
-<button type="button" onclick="analysisShowSection('degradation')" style="grid-column:1/-1;min-height:46px;background:#087c83;color:#fff;border:1px solid #72d5cb;border-radius:9px;font-weight:900">07-07 ⚠️ AI性能劣化検知</button>
+<button type="button" onclick="analysisShowSection('details')" style="min-height:42px;background:#294968;color:#fff;border:1px solid #6a8eae;border-radius:9px;font-weight:800">07-06 詳細データ</button>
+<button type="button" onclick="analysisShowSection('degradation')" style="min-height:42px;background:#087c83;color:#fff;border:1px solid #72d5cb;border-radius:9px;font-weight:900">07-07 AI性能劣化検知</button>
+<button type="button" onclick="analysisShowSection('coverage')" style="min-height:42px;background:#294968;color:#fff;border:1px solid #6a8eae;border-radius:9px;font-weight:800">07-08 蓄積状況</button>
 </div><p style="margin:8px 0 0;color:#c7d8eb;font-size:12px">各ボタンで該当項目だけを表示。📸スクショ用に整えるを押すと、ナビを隠して画面を広く使えます。</p></div>
 
-<details class="analysis-fold"><summary>07-01 🌙 AI検証センター・毎晩の比較（詳細）</summary>
+<details class="analysis-fold" id="analysisNightly"><summary>07-01 🌙 AI検証センター・毎晩の比較（詳細）</summary>
 <section id="aiNightlyCompare" class="analysis-chart-card" style="margin:14px 0;padding:14px;border:1px solid #52779c;border-radius:15px;background:#10243b;color:#f4f8ff">
  <h2 style="margin:0 0 6px;color:#fff">🌙 AI検証センター｜毎晩の比較</h2>
  <p style="margin:0 0 12px;color:#c7d8eb;font-size:13px;line-height:1.65">同じレース・同じ確定結果で比較するための入口です。未保存の予想や参考再計算は正式な事前予想の成績に混ぜません。</p>
@@ -6091,13 +6093,14 @@ window.loadAiPerformanceDegradation=loadAiPerformanceDegradation;
 <script>
 function analysisShowSection(key){
  const root=document.querySelector('section[data-panel=analysis]');if(!root)return;
- const map={overview:'analysisOverview',duel:'analysisDuel',allocation:'analysisAllocation',actual:'analysisActual',details:'analysisDetails',degradation:'analysisDegradation'};
- document.body.classList.add('analysis-shot-mode','analysis-shot-focus');
+ const map={nightly:'analysisNightly',overview:'analysisOverview',duel:'analysisDuel',allocation:'analysisAllocation',actual:'analysisActual',details:'analysisDetails',degradation:'analysisDegradation',coverage:'analysisCoverage'};
  const target=document.getElementById(map[key]);if(!target)return;
+ document.body.classList.add('analysis-shot-mode','analysis-shot-focus');
  root.querySelectorAll(':scope > details.analysis-fold').forEach(d=>{d.open=(d.id===map[key]||d.contains(target));d.classList.toggle('analysis-shot-active',d.id===map[key]||d.contains(target));});
  root.querySelectorAll(':scope > .dashboard-head').forEach(d=>d.classList.toggle('analysis-shot-active',d.id==='analysisOverview'));
  const kpis=document.getElementById('analysisOverviewKpis');if(kpis)kpis.classList.toggle('analysis-shot-active',key==='overview');
- target.scrollIntoView({behavior:'smooth',block:'start'});if(key==='duel'){const first=document.getElementById('krShotCheckpoint070301');if(first)setTimeout(()=>first.scrollIntoView({behavior:'smooth',block:'start'}),350);}
+ target.scrollIntoView({behavior:'smooth',block:'start'});
+ if(key==='duel'){const first=document.getElementById('krShotCheckpoint070301');if(first)setTimeout(()=>first.scrollIntoView({behavior:'smooth',block:'start'}),350);}
  const btn=document.getElementById('analysisShotToggle');if(btn)btn.textContent='📸 スクショ表示を終了';
 }
 </script>
@@ -6108,6 +6111,8 @@ body.analysis-shot-focus section[data-panel=analysis]>#analysisOverviewKpis{disp
 body.analysis-shot-focus section[data-panel=analysis]>.analysis-shot-active details{display:block}
 body.analysis-shot-mode #analysisQuickNav{display:none!important}
 body.analysis-shot-mode section[data-panel=analysis] .dashboard-hero p{display:none}
+body.analysis-shot-mode .bottom-nav,body.analysis-shot-mode #bottomNav,body.analysis-shot-mode .mobile-bottom-nav,body.analysis-shot-mode .floating-side-tools,body.analysis-shot-mode .side-floating-tools{display:none!important}
+body.analysis-shot-mode{padding-bottom:12px!important}
 @media(max-width:560px){#analysisQuickNav{grid-template-columns:repeat(2,minmax(0,1fr))}}
 
 /* iPhone screenshot focus: hide fixed app chrome and frame the selected analysis block */
