@@ -30,7 +30,7 @@
       marker.style.background = color || '#123b66';
     } catch (_) {}
   }
-  showBootMarker('KRESTIVA AI Userscript v2.3.7：起動しました', '#123b66');
+  showBootMarker('KRESTIVA AI Userscript v2.3.8：起動しました', '#123b66');
 
   var path = location.pathname;
   // Keep the BOATERS metrics tab in the current Safari tab.
@@ -429,7 +429,7 @@
       const found = readBoatersMetrics();
       lastMetricsCount = (found.boats || []).length;
       window.__KRESTIVA_METRICS_READ_DIAGNOSTIC__ = {
-        version:"2.3.7",period:found.period,boat_count:lastMetricsCount,
+        version:"2.3.8",period:found.period,boat_count:lastMetricsCount,
         field_counts:found.field_counts||{},row_alignment_verified:found.row_alignment_verified===true,
         read_mode:found.read_mode||null,debug:found.debug||{}
       };
