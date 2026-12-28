@@ -1,5 +1,13 @@
 """Durable Render Workflow entrypoint for official K history migration."""
+from pathlib import Path
+import sys
+
 from render import TaskContext, Workflows
+
+# Render Workflow workers may not include the repository root on sys.path.
+REPO_ROOT = str(Path(__file__).resolve().parents[1])
+if REPO_ROOT not in sys.path:
+    sys.path.insert(0, REPO_ROOT)
 
 app = Workflows(default_timeout=86400)
 
