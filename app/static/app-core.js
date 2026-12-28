@@ -6548,6 +6548,9 @@ async function refreshFundOdds(){
        const officialResponse=await fetch('/api/odds/official/'+encodeURIComponent(venueValue)+'/'+encodeURIComponent(raceValue)+'?race_date='+encodeURIComponent(dateKey),{cache:'no-store'});
        official=await officialResponse.json();
        officialOk=officialResponse.ok;
+       // The pre-fetch status check can only see the previous DB state.
+       // Re-read persistence after the official endpoint has completed its save attempt.
+       refreshFundServerPersistenceStatus(dateKey,venueValue,raceValue);
        if(officialOk)officialCache[officialCacheKey]={savedAt:Date.now(),data:official};
      }
      if(!officialOk)throw new Error(official.detail||'公式オッズ取得に失敗しました');
@@ -6564,7 +6567,7 @@ async function refreshFundOdds(){
      if(!completeClosing){
        setFundOddsTimes({...official,received_at:official.fetched_at,race_odds_at:official.fetched_at},'unknown');
        const reason=persistence.reason||('公式締切時表示・全点照合・DB/履歴保存の条件未達（'+Object.keys(validClosing).length+'/'+expectedClosing+'点）');
-       setFundOddsAutoStatus('取得元：BO RACE公式｜締切時オッズの確定待ち｜'+reason+'。30秒後に自動再確認します。通常オッズを締切時オッズとして扱っていません。','warn');
+       setFundOddsAutoStatus('取得元：BOAT RACE公式｜締切時オッズの確定待ち｜'+reason+'。30秒後に自動再確認します。通常オッズを締切時オッズとして扱っていません。','warn');
        fundOddsRetryCount=0;
        return false;
      }
