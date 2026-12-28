@@ -609,6 +609,183 @@ async def _fetch_boaters_odds(
     return result
 
 
+
+class _PoseidonOddsTableParser(HTMLParser):
+    """Read Poseidon's six side-by-side 20-row trifecta groups."""
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.tables = []
+        self.text_parts = []
+        self._table_depth = 0
+        self._rows = None
+        self._row = None
+        self._cell = None
+
+    def handle_starttag(self, tag, attrs):
+        tag = tag.lower()
+        if tag == "table":
+            if self._table_depth == 0:
+                self._rows = []
+            self._table_depth += 1
+        elif self._table_depth and tag == "tr":
+            self._row = []
+        elif self._table_depth and tag in ("td", "th") and self._row is not None:
+            self._cell = []
+
+    def handle_data(self, data):
+        self.text_parts.append(data)
+        if self._cell is not None:
+            self._cell.append(data)
+
+    def handle_endtag(self, tag):
+        tag = tag.lower()
+        if tag in ("td", "th") and self._cell is not None:
+            self._row.append(" ".join("".join(self._cell).split()))
+            self._cell = None
+        elif tag == "tr" and self._row is not None:
+            if self._rows is not None and self._row:
+                self._rows.append(self._row)
+            self._row = None
+        elif tag == "table" and self._table_depth:
+            self._table_depth -= 1
+            if self._table_depth == 0 and self._rows is not None:
+                self.tables.append(self._rows)
+                self._rows = None
+
+
+def parse_poseidon_trifecta_odds_html(
+    html: str,
+    stadium_no: int,
+    race_no: int,
+    heads: list[int],
+    full_market: bool = False,
+) -> dict | None:
+    """Parse Poseidon's six groups × 20 rows; reject ambiguous/incomplete tables."""
+    parser = _PoseidonOddsTableParser()
+    parser.feed(html)
+    table_candidates = [
+        rows for rows in parser.tables
+        if len(rows) == 20 and all(len(row) == 18 for row in rows)
+    ]
+    if len(table_candidates) != 1:
+        return None
+
+    all_odds = {}
+    for row in table_candidates[0]:
+        for group in range(6):
+            second_raw, third_raw, odds_raw = row[group * 3:group * 3 + 3]
+            if second_raw in ("^", "〃", "同上"):
+                second = getattr(parse_poseidon_trifecta_odds_html, "_last_second", {}).get(group)
+            else:
+                try:
+                    second = int(second_raw)
+                except (TypeError, ValueError):
+                    return None
+                if not 1 <= second <= 6:
+                    return None
+                if not hasattr(parse_poseidon_trifecta_odds_html, "_last_second"):
+                    parse_poseidon_trifecta_odds_html._last_second = {}
+                parse_poseidon_trifecta_odds_html._last_second[group] = second
+            try:
+                third = int(third_raw)
+                odds_value = float(odds_raw.replace(",", "").replace("倍", "").strip())
+            except (TypeError, ValueError, AttributeError):
+                return None
+            first = group + 1
+            if second is None or not 1 <= third <= 6 or len({first, second, third}) != 3:
+                return None
+            if not (1.0 <= odds_value < float("inf")):
+                return None
+            ticket = f"{first}-{second}-{third}"
+            if ticket in all_odds:
+                return None
+            all_odds[ticket] = odds_value
+
+    if len(all_odds) != 120:
+        return None
+    # A parser call must not carry second-lane state into the next race.
+    if hasattr(parse_poseidon_trifecta_odds_html, "_last_second"):
+        delattr(parse_poseidon_trifecta_odds_html, "_last_second")
+
+    page_text = " ".join("".join(parser.text_parts).split())
+    time_match = re.search(r"オッズ\s*(\d{1,2}:\d{2})\s*時点", page_text)
+    if not time_match:
+        return None
+    now = datetime.now(ZoneInfo("Asia/Tokyo"))
+    try:
+        hour, minute = map(int, time_match.group(1).split(":"))
+        observed_at = now.replace(hour=hour, minute=minute, second=0, microsecond=0)
+    except ValueError:
+        return None
+    age_seconds = (now - observed_at).total_seconds()
+    if age_seconds < -300 or age_seconds > 30 * 60:
+        return None
+
+    candidates = TRIFECTA_ORDER if full_market else candidate_tickets(heads)
+    selected = {ticket: all_odds[ticket] for ticket in candidates if ticket in all_odds}
+    if not selected or (full_market and len(selected) != 120):
+        return None
+    fetched_at = now.isoformat(timespec="seconds")
+    return {
+        "venue": f"{stadium_no:02d}",
+        "race_no": race_no,
+        "date": now.strftime("%Y%m%d"),
+        "fetched_at": fetched_at,
+        "race_odds_at": observed_at.isoformat(timespec="seconds"),
+        "source": "ポセイドン 3連単オッズ（補完）",
+        "candidate_count": len(candidates),
+        "priced_ticket_count": len(selected),
+        "missing_odds_count": len(candidates) - len(selected),
+        "odds": selected,
+        "warning": "ポセイドン掲載時刻を確認した補完オッズです。更新遅延があるため、投票直前にBOATERSまたは公式画面で再確認してください。",
+    }
+
+
+async def _fetch_poseidon_odds(
+    stadium_no: int,
+    race_no: int,
+    heads: list[int],
+    timeout: float,
+    diagnostics: list | None = None,
+    full_market: bool = False,
+) -> dict | None:
+    today = datetime.now(ZoneInfo("Asia/Tokyo")).strftime("%Y%m%d")
+    url = f"https://poseidon-boatrace.net/race/{today}/{stadium_no}/{race_no}R"
+    try:
+        async with httpx.AsyncClient(
+            timeout=timeout,
+            follow_redirects=True,
+            headers={
+                "User-Agent": "Mozilla/5.0 (compatible; KRESTIVA-AI/1.0)",
+                "Accept-Language": "ja,en-US;q=0.9,en;q=0.8",
+                "Referer": "https://poseidon-boatrace.net/",
+            },
+        ) as client:
+            response = await client.get(url)
+            response.raise_for_status()
+            html = response.text
+        result = parse_poseidon_trifecta_odds_html(
+            html, stadium_no, race_no, heads, full_market=full_market
+        )
+    except (httpx.HTTPError, ValueError) as exc:
+        if diagnostics is not None:
+            response = getattr(exc, "response", None)
+            status = getattr(response, "status_code", None)
+            diagnostics.append({
+                "source": "ポセイドン 3連単",
+                "status": "error",
+                "detail": f"{type(exc).__name__}: HTTP={status or 'n/a'}",
+            })
+        return None
+    if diagnostics is not None:
+        diagnostics.append({
+            "source": "ポセイドン 3連単",
+            "status": "success" if result else "no_data",
+            "detail": f"{result['priced_ticket_count']}/120点・掲載時刻確認済み" if result else "120通りの表、掲載時刻、鮮度条件を確認できず",
+        })
+    return result
+
+
 async def fetch_candidate_trifecta_odds(
     venue: str,
     race_no: int,
@@ -700,6 +877,7 @@ async def fetch_candidate_trifecta_odds(
         for item in boaters_diagnostics
     ]
     fallback_sources = [
+        ("ポセイドン 3連単補完", _fetch_poseidon_odds),
         ("Boatrace Open API（約10分更新）", _fetch_boatrace_open_api_odds),
         ("公開ミラー（配信元の定期更新）", _fetch_published_odds),
         ("BoatraceOdds v3公開ミラー（約30分更新）", _fetch_lamrongol_odds),
