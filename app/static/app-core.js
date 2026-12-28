@@ -1978,7 +1978,13 @@ function renderRaceDeadline(closedAt){
       const fundNode=document.getElementById('fundRaceDeadline');if(fundNode)fundNode.textContent='締切済み（'+timeLabel+'）';
       if(typeof updateFundCombinedOdds==='function')updateFundCombinedOdds();
       syncVenueModePanel();
-      stopRaceOddsAutoRefresh('締切時刻に到達しました。自動取得を停止し、締切時オッズの最終確認を行います。');
+      // Stop only the general race/odds-board timers here. The funds tab
+      // owns its own 30-second official closing-odds polling until DB+history
+      // persistence is confirmed; do not cancel it from the global countdown.
+      if(oddsRefreshTimer){clearInterval(oddsRefreshTimer);oddsRefreshTimer=null;}
+      if(oddsAutoRefreshTimer){clearInterval(oddsAutoRefreshTimer);oddsAutoRefreshTimer=null;}
+      const oddsStatusNode=document.getElementById('oddsStatus');
+      if(oddsStatusNode)oddsStatusNode.textContent='締切時刻に到達しました。資金配分画面では公式締切時オッズを確認中です。';
       const finalCaptureKey=(document.getElementById('raceDate')?.value||'')+'-'+(document.getElementById('venue')?.value||'')+'-'+(document.getElementById('race')?.value||'');
       if(raceDeadlineFinalCaptureKey!==finalCaptureKey&&typeof refreshFundOdds==='function'){
         raceDeadlineFinalCaptureKey=finalCaptureKey;
@@ -6525,7 +6531,7 @@ async function refreshFundOdds(){
      let official=officialCache[officialCacheKey]&&Date.now()-officialCache[officialCacheKey].savedAt<25000?officialCache[officialCacheKey].data:null;
      let officialOk=true;
      if(!official){
-       setFundOddsAutoStatus('取得元：BO RACE公式｜締切時オッズを取得中…');
+       setFundOddsAutoStatus('取得元：BOAT RACE公式｜締切時オッズを取得中…');
        const officialResponse=await fetch('/api/odds/official/'+encodeURIComponent(venueValue)+'/'+encodeURIComponent(raceValue)+'?race_date='+encodeURIComponent(dateKey),{cache:'no-store'});
        official=await officialResponse.json();
        officialOk=officialResponse.ok;
