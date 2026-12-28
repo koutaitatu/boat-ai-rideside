@@ -2623,7 +2623,7 @@ async def _background_odds_worker():
                 for item in (audit.get("items") or [])
                 if item.get("predicted_heads") and item.get("state") in ("not_started", "waiting_result")
             }
-            for venue_code, venue_info in (venue_data.get("venues") or {}).items():
+            for venue_code, venue_info in ordered_venues:
                 try:
                     venue_no = int(venue_code)
                     if venue_no not in range(1, 25) or str((venue_info or {}).get("status")) == "終了":
