@@ -364,24 +364,85 @@ auto_prediction_status = {
 }
 
 
+def _ensure_model_nightly_history_table():
+    """Create only the additive daily-metrics table; never alters or deletes race data."""
+    with provider._db_connect() as db:
+        if getattr(provider, "_db_backend", "") == "PostgreSQL":
+            db.execute("SELECT pg_advisory_xact_lock(20261228, 1)")
+        db.execute("""CREATE TABLE IF NOT EXISTS model_nightly_metric_history (
+            snapshot_date TEXT PRIMARY KEY,
+            created_at TEXT NOT NULL,
+            sample_count INTEGER NOT NULL DEFAULT 0,
+            payload_json TEXT NOT NULL
+        )""")
+
+
+def _store_model_nightly_snapshot(snapshot_date, result):
+    if not result.get("available"):
+        return False
+    _ensure_model_nightly_history_table()
+    payload = json.dumps({
+        "models": result.get("same_race_comparison", {}).get("models", {}),
+        "same_race_count": int(result.get("same_race_count") or 0),
+        "note": result.get("note") or "",
+    }, ensure_ascii=False, separators=(",", ":"))
+    created_at = datetime.now(_AUTO_TZ).isoformat(timespec="seconds")
+    with provider._db_connect() as db:
+        db.execute(
+            """INSERT INTO model_nightly_metric_history(snapshot_date,created_at,sample_count,payload_json)
+               VALUES(?,?,?,?) ON CONFLICT(snapshot_date) DO UPDATE SET
+               created_at=excluded.created_at,sample_count=excluded.sample_count,payload_json=excluded.payload_json""",
+            (snapshot_date, created_at, int(result.get("same_race_count") or 0), payload),
+        )
+    return True
+
+
+@app.get("/api/verification/nightly-history")
+def model_nightly_audit_history(days: int = Query(default=30, ge=1, le=90)):
+    try:
+        _ensure_model_nightly_history_table()
+        with provider._db_connect() as db:
+            rows = db.execute(
+                "SELECT snapshot_date,created_at,sample_count,payload_json FROM model_nightly_metric_history ORDER BY snapshot_date DESC LIMIT ?",
+                (days,),
+            ).fetchall()
+        history = []
+        for row in rows:
+            try:
+                payload = json.loads(row[3] or "{}")
+            except (TypeError, ValueError, json.JSONDecodeError):
+                payload = {}
+            history.append({"date": row[0], "created_at": row[1], "sample_count": int(row[2] or 0), **payload})
+        return {"available": True, "days": days, "count": len(history), "history": history}
+    except Exception as exc:
+        logger.exception("MODEL_NIGHTLY_HISTORY_READ_FAILED")
+        raise HTTPException(status_code=503, detail="日別成績履歴を取得できません。") from exc
+
+
 async def _model_nightly_audit_worker():
-    """Nightly refresh of same-race model metrics; never fabricates missing predictions/results."""
+    """Persist one completed previous-day four-model snapshot after 02:30 JST."""
     while True:
         try:
             now = datetime.now(_AUTO_TZ)
             if now.hour == 2 and now.minute >= 30 and _model_nightly_audit_status.get("last_run_date") != now.strftime("%Y%m%d"):
                 _model_nightly_audit_status["running"] = True
-                result = await asyncio.to_thread(provider.get_model_race_comparison, None, 2000)
+                snapshot_day = (now.date() - timedelta(days=1)).strftime("%Y%m%d")
+                result = await asyncio.to_thread(
+                    provider.get_model_race_comparison, None, 2000, snapshot_day, snapshot_day
+                )
+                stored = await asyncio.to_thread(_store_model_nightly_snapshot, snapshot_day, result)
                 _model_nightly_audit_status.update({
                     "running": False, "last_run_at": datetime.now(_AUTO_TZ).isoformat(timespec="seconds"),
                     "last_run_date": now.strftime("%Y%m%d"),
+                    "snapshot_date": snapshot_day,
                     "same_race_count": int(result.get("same_race_count") or 0),
-                    "models": result.get("models") or {},
+                    "models": result.get("same_race_comparison", {}).get("models", {}),
                     "available": bool(result.get("available")),
+                    "snapshot_stored": bool(stored),
                     "error": result.get("error"),
                 })
-                logger.info("MODEL_NIGHTLY_AUDIT_COMPLETED date=%s same_races=%s",
-                            now.strftime("%Y%m%d"), _model_nightly_audit_status["same_race_count"])
+                logger.info("MODEL_NIGHTLY_AUDIT_COMPLETED date=%s same_races=%s stored=%s",
+                            snapshot_day, _model_nightly_audit_status["same_race_count"], stored)
         except asyncio.CancelledError:
             raise
         except Exception as exc:
