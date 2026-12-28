@@ -740,13 +740,29 @@ def parse_trifecta_odds_html(html: str) -> dict[str, float]:
         )
 
     odds = {}
+    invalid = []
     for combo, raw in zip(TRIFECTA_ORDER, parser.cells):
-        value = raw.replace(",", "").strip()
+        # The official PC page can include the Japanese odds suffix (倍).
+        # Treat it as presentation text, not as a reason to silently discard
+        # otherwise valid numeric odds.
+        value = raw.replace(",", "").replace("倍", "").strip()
         if not re.fullmatch(r"\d+(?:\.\d+)?", value):
+            invalid.append((combo, raw[:40]))
             continue
         number = float(value)
-        if number >= 1.0:
-            odds["-".join(map(str, combo))] = number
+        if not (1.0 <= number < float("inf")):
+            invalid.append((combo, raw[:40]))
+            continue
+        odds["-".join(map(str, combo))] = number
+
+    if len(odds) != 120:
+        sample = ", ".join(
+            f"{'-'.join(map(str, combo))}={raw!r}" for combo, raw in invalid[:3]
+        )
+        raise ProviderNotConfigured(
+            f"公式PC版3連単オッズの数値解析不足: {len(odds)}/120"
+            + (f"（解析不能例: {sample}）" if sample else "")
+        )
     return odds
 
 
