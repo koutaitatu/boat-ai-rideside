@@ -1208,6 +1208,14 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     feature_evidence_json TEXT NOT NULL DEFAULT '{}',
                     prediction_source TEXT NOT NULL DEFAULT 'legacy',
                     saved_at TEXT NOT NULL, PRIMARY KEY (race_date, venue_code, race_no))""")
+                db.execute("""CREATE TABLE IF NOT EXISTS provisional_race_predictions (
+                    race_date TEXT NOT NULL, venue_code TEXT NOT NULL, race_no INTEGER NOT NULL,
+                    heads_json TEXT NOT NULL DEFAULT '[]', ranking_json TEXT NOT NULL DEFAULT '[]',
+                    tickets_json TEXT NOT NULL DEFAULT '[]', source_label TEXT NOT NULL DEFAULT 'entry_sheet_provisional',
+                    saved_at TEXT NOT NULL,
+                    PRIMARY KEY (race_date, venue_code, race_no)
+                )""")
+                db.execute("CREATE INDEX IF NOT EXISTS idx_provisional_predictions_date ON provisional_race_predictions(race_date, venue_code, race_no)")
                 db.execute("""CREATE TABLE IF NOT EXISTS model_race_predictions (
                     race_date TEXT NOT NULL, venue_code TEXT NOT NULL, race_no INTEGER NOT NULL,
                     model_key TEXT NOT NULL, heads_json TEXT NOT NULL DEFAULT '[]',
@@ -3904,6 +3912,37 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         except Exception as exc:
             logger.exception("MODEL_RACE_COMPARISON_FAILED")
             return {**empty, "error": type(exc).__name__}
+
+    def save_provisional_race_prediction(self, race_date, venue_code, race_no, heads, ranking, tickets, source_label="entry_sheet_provisional"):
+        """Save an entry-sheet-only forecast separately from final predictions/evaluation."""
+        if not self._db_available or not re.fullmatch(r"\\d{8}", str(race_date)):
+            return False
+        if not str(venue_code).isdigit() or int(race_no) not in range(1, 13):
+            return False
+        if not isinstance(heads, list) or not isinstance(ranking, list) or len(ranking) != 6:
+            return False
+        valid_heads = [int(x) for x in heads if str(x).isdigit() and int(x) in range(1, 7)]
+        valid_tickets = [str(x) for x in tickets if re.fullmatch(r"[1-6]-[1-6]-[1-6]", str(x))]
+        if not valid_heads:
+            return False
+        saved_at = datetime.now(ZoneInfo("Asia/Tokyo")).isoformat(timespec="seconds")
+        try:
+            with self._db_connect() as db:
+                db.execute("""INSERT INTO provisional_race_predictions
+                    (race_date,venue_code,race_no,heads_json,ranking_json,tickets_json,source_label,saved_at)
+                    VALUES (?,?,?,?,?,?,?,?)
+                    ON CONFLICT(race_date,venue_code,race_no) DO UPDATE SET
+                    heads_json=excluded.heads_json,ranking_json=excluded.ranking_json,
+                    tickets_json=excluded.tickets_json,source_label=excluded.source_label,
+                    saved_at=excluded.saved_at""",
+                    (str(race_date),str(int(venue_code)),int(race_no),
+                     json.dumps(valid_heads),json.dumps(ranking,ensure_ascii=False),
+                     json.dumps(sorted(set(valid_tickets))),str(source_label)[:80],saved_at))
+            return True
+        except Exception:
+            logger.exception("PROVISIONAL_RACE_PREDICTION_SAVE_FAILED date=%s venue=%s race=%s",
+                             race_date, venue_code, race_no)
+            return False
 
     def save_race_prediction(self, race, ranking, scenarios, heads=None, combined_odds=None, stake_tier=None, feature_evidence=None, prediction_source="manual"):
         if not self._db_available:
