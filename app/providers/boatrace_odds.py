@@ -139,7 +139,13 @@ def parse_boaters_odds_html(html: str, stadium_no: int, race_no: int, heads: lis
         "-".join(map(str, combo)): value
         for combo, value in zip(order, matching[0])
     }
-    candidates = TRIFECTA_ORDER if full_market else candidate_tickets(heads)
+    # Use the same string key format as parsed odds (e.g. '1-2-3').
+    # TRIFECTA_ORDER stores tuples; comparing those tuples directly to the
+    # parser's string keys silently produced 0/120 despite parsing all cells.
+    candidates = (
+        ["-".join(map(str, combo)) for combo in TRIFECTA_ORDER]
+        if full_market else candidate_tickets(heads)
+    )
     selected = {ticket: all_odds[ticket] for ticket in candidates if ticket in all_odds}
     if not selected:
         return None
