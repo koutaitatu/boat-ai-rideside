@@ -1838,16 +1838,28 @@ function switchMainTab(name){
         fundSignalNode.style.borderColor="#dbe3ef";
       }
     }
-    // If the AI prediction is missing/mismatched, safely restore this race's
-    // locally saved memo only when the funding form has no entered tickets.
-    // This never overwrites a user's existing stake rows.
+    // Restore the selected race's saved allocation whenever the funding form
+    // is empty, even if an AI prediction object happens to match this race.
+    // The importer resolves the memo by fundDate/fundVenue/fundRace and merges
+    // server + device copies; it preserves every saved ticket and stake amount.
     const existingFundTickets=typeof fundRows==="function"?fundRows().filter(x=>x.ticket):[];
-    const availableMemo=typeof currentOddsMemo==="function"?currentOddsMemo():[];
-    if(!aiMatchesCurrent&&!existingFundTickets.length&&availableMemo.some(x=>x.ticket)){
-      importOddsMemoToFunds({silent:true,auto:true});
+    if(!existingFundTickets.length){
+      setFundOddsAutoStatus("選択レースの保存済み買い目を確認中…");
+      Promise.resolve(importOddsMemoToFunds({silent:true,auto:true})).then(restored=>{
+        const panel=document.querySelector('[data-panel="funds"]');
+        if(!panel||panel.hidden)return;
+        if(restored){
+          // importOddsMemoToFunds starts the first odds refresh after restoring rows.
+          return;
+        }
+        setFundOddsAutoStatus("このレースの保存済み買い目はありません。買い目を追加すると公式オッズの自動更新を開始します。","warn");
+      }).catch(error=>{
+        setFundOddsAutoStatus("保存済み買い目の復元に失敗しました："+(error?.message||String(error)),"warn");
+      });
+    }else{
+      // Existing user-entered rows are never replaced or reallocated.
+      refreshFundOdds();
     }
-    // Keep the funding form's odds synchronized without changing entered stakes.
-    refreshFundOdds();
     // Keep checking while the funding tab remains open, including after deadline.
     // Post-deadline checks continue until the official closing snapshot is saved.
     fundOddsRefreshTimer=setInterval(()=>{
