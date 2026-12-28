@@ -101,6 +101,11 @@ def main(argv: list[str] | None = None) -> int:
             source.execute("SELECT COUNT(*), MIN(race_date), MAX(race_date) FROM official_k_results")
             source_summary = source.fetchone()
 
+        print(f"SOURCE_SUMMARY rows={source_summary[0]} min={source_summary[1]} max={source_summary[2]}")
+        if args.dry_run:
+            print("DRY_RUN_OK: connections and source read-only query succeeded; target was not modified.")
+            return 0
+
         with target.transaction():
             target.execute("""
                 CREATE TABLE IF NOT EXISTS official_k_migration_audit (
@@ -113,11 +118,6 @@ def main(argv: list[str] | None = None) -> int:
                     verified_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
                 )
             """)
-
-        print(f"SOURCE_SUMMARY rows={source_summary[0]} min={source_summary[1]} max={source_summary[2]}")
-        if args.dry_run:
-            print("DRY_RUN_OK: connections and source read-only query succeeded; no target rows changed.")
-            return 0
 
         totals = {"days": 0, "inserted": 0, "verified": 0, "failed": 0}
         for day in day_range(start, end):
