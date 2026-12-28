@@ -579,10 +579,26 @@ class _OfficialMobileOddsParser(HTMLParser):
 
     def handle_starttag(self, tag, attrs):
         tag = tag.lower()
+        attrs = dict(attrs)
         if self.current is None:
-            cell_id = dict(attrs).get("id", "")
+            cell_id = attrs.get("id", "")
             if re.fullmatch(r"odds3t[1-6]{3}", cell_id):
-                self.current, self.parts, self.depth = cell_id, [], 1
+                # Some mobile-page variants expose the odds as a void control
+                # (for example <input id="odds3t123" value="12.3">).
+                # Such elements have no closing tag, so capture their value
+                # immediately instead of waiting for handle_endtag.
+                if tag in self._VOID_TAGS:
+                    raw = (
+                        attrs.get("value")
+                        or attrs.get("data-value")
+                        or attrs.get("aria-label")
+                        or ""
+                    )
+                    if cell_id in self.cells:
+                        raise ProviderNotConfigured(f"公式スマホ版オッズID重複: {cell_id}")
+                    self.cells[cell_id] = " ".join(str(raw).split())
+                else:
+                    self.current, self.parts, self.depth = cell_id, [], 1
                 return
         elif tag not in self._VOID_TAGS:
             self.depth += 1
