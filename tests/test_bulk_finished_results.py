@@ -132,6 +132,47 @@ def test_import_finished_results_rejects_future_dates():
         asyncio.run(provider.import_finished_results("29991231"))
 
 
+def test_boaters_refresh_includes_model_only_races_and_saves_top_three_without_payout():
+    class _CandidateDB:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def execute(self, sql, params=()):
+            assert "UNION" in sql
+            assert "FROM model_race_predictions" in sql
+            assert params[:3] == ("20261228", "20261228", "20261228")
+            return _Result([("14", 9, None, None)])
+
+    provider = object.__new__(BoatRaceOpenAPIProvider)
+    provider._db_available = True
+    provider._result_popularity_cache = {}
+    provider._db_connect = lambda: _CandidateDB()
+    provider._extract_actual_order = lambda payload: [2, 1, 3]
+    provider._extract_trifecta_payout = lambda payload: None
+    saved = []
+
+    async def get_result_popularity(date, venue, race_no):
+        assert (date, venue, race_no) == ("20261228", "14", 9)
+        return {"source": "BOATERS", "source_url": "https://example.invalid/result", "payouts": {}}
+
+    provider.get_result_popularity = get_result_popularity
+    provider._save_race_result = lambda date, venue, race_no, data: (
+        saved.append((date, venue, race_no, data)) or True
+    )
+
+    result = asyncio.run(provider.refresh_boaters_results(limit=50, race_date="20261228"))
+
+    assert result["attempted"] == 1
+    assert result["fetched"] == 1
+    assert result["skipped"] == 0
+    assert saved[0][:3] == ("20261228", "14", 9)
+    assert saved[0][3]["finish_order"] == [2, 1, 3]
+    assert saved[0][3]["payout_available"] is False
+
+
 async def _empty_boaters_settlements(date):
     return {"fetched": 0, "settled": 0, "settlements": [], "source": "BOATERS"}
 
