@@ -1,9 +1,9 @@
 // ==UserScript==
 // @name         KRESTIVA AI - BOATERS統合連携
 // @namespace    https://krestiva-ai-staging.onrender.com/
-// @version      2.3.8
-// @updateURL    https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/staging/krestiva-integrated-ui/app/static/userscripts/krestiva-boaters-unified.meta.js?v=238
-// @downloadURL  https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/staging/krestiva-integrated-ui/app/static/userscripts/krestiva-boaters-unified.user.js?v=238
+// @version      2.3.9
+// @updateURL    https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/staging/krestiva-integrated-ui/app/static/userscripts/krestiva-boaters-unified.meta.js?v=239
+// @downloadURL  https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/staging/krestiva-integrated-ui/app/static/userscripts/krestiva-boaters-unified.user.js?v=239
 // @description  BOATERSの3連単オッズ・連対率・AI展開・確定着順を統合送信
 // @match        https://boaters-boatrace.com/race/*
 // @match        https://www.boaters-boatrace.com/race/*
@@ -19,10 +19,14 @@
   // Always show a small boot marker so we can distinguish script injection from parser/collector failures.
   function showBootMarker(message, color) {
     try {
-      var marker = document.getElementById('krestivaBoatersUnifiedBoot');
+      ['krestivaBoatersUnifiedBoot','krestivaBoatersUnifiedBootV238'].forEach(function (id) {
+        var stale = document.getElementById(id);
+        if (stale && stale.parentNode) stale.parentNode.removeChild(stale);
+      });
+      var marker = document.getElementById('krestivaBoatersUnifiedBootV239');
       if (!marker) {
         marker = document.createElement('div');
-        marker.id = 'krestivaBoatersUnifiedBoot';
+        marker.id = 'krestivaBoatersUnifiedBootV239';
         marker.style.cssText = 'position:fixed;z-index:2147483647;top:8px;left:8px;right:8px;padding:9px 12px;border-radius:10px;background:#123b66;color:#fff;font:700 12px/1.4 -apple-system,sans-serif;box-shadow:0 2px 10px #0005;pointer-events:none';
         (document.body || document.documentElement).appendChild(marker);
       }
@@ -30,7 +34,7 @@
       marker.style.background = color || '#123b66';
     } catch (_) {}
   }
-  showBootMarker('KRESTIVA AI Userscript v2.3.8：起動しました', '#123b66');
+  showBootMarker('KRESTIVA AI Userscript v2.3.9：起動しました', '#123b66');
 
   var path = location.pathname;
   // Keep the BOATERS metrics tab in the current Safari tab.
@@ -429,7 +433,7 @@
       const found = readBoatersMetrics();
       lastMetricsCount = (found.boats || []).length;
       window.__KRESTIVA_METRICS_READ_DIAGNOSTIC__ = {
-        version:"2.3.8",period:found.period,boat_count:lastMetricsCount,
+        version:"2.3.9",period:found.period,boat_count:lastMetricsCount,
         field_counts:found.field_counts||{},row_alignment_verified:found.row_alignment_verified===true,
         read_mode:found.read_mode||null,debug:found.debug||{}
       };
