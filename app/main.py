@@ -7293,15 +7293,39 @@ def safari_odds_persistence_status_endpoint(
         if history_count is not None and history_count > 0:
             result["history_saved"] = True
             result["history_record_count"] = history_count
+        # The database snapshot is authoritative for source and market phase.
+        # A recent Safari receipt in process memory must not hide an official
+        # closing snapshot committed by the official-odds endpoint.
+        if snapshot:
+            db_phase = snapshot.get("odds_phase") or "live"
+            db_source = str(snapshot.get("source") or "")
+            db_odds = snapshot.get("closing_odds" if db_phase == "closing" else "live_odds") or snapshot.get("odds") or {}
+            result.update({
+                "phase": db_phase,
+                "odds_count": len(db_odds) if isinstance(db_odds, dict) else 0,
+                "snapshot_saved": True,
+                "source": db_source,
+                "official_only": db_source.startswith("BOAT RACE公式サイト"),
+                "fetched_at": snapshot.get("fetched_at"),
+                "closing_fetched_at": snapshot.get("closing_fetched_at") if db_phase == "closing" else None,
+                "odds_status": snapshot.get("odds_status"),
+            })
+            if db_phase == "closing" and history_count is not None:
+                result["history_saved"] = history_count > 0
         return result
     if snapshot:
         phase = snapshot.get("odds_phase") or "live"
         count = len(snapshot.get("closing_odds" if phase == "closing" else "live_odds") or snapshot.get("odds") or {})
+        db_source = str(snapshot.get("source") or "")
         return {
             "available": True, "status": "saved", "received_at": snapshot.get("fetched_at"),
             "phase": phase, "odds_count": count, "snapshot_saved": True,
             "history_saved": history_count > 0 if history_count is not None else None,
             "history_record_count": history_count,
+            "source": db_source, "official_only": db_source.startswith("BOAT RACE公式サイト"),
+            "fetched_at": snapshot.get("fetched_at"),
+            "closing_fetched_at": snapshot.get("closing_fetched_at") if phase == "closing" else None,
+            "odds_status": snapshot.get("odds_status"),
             "watch_registered": False,
             "note": "DBのスナップショットと履歴テーブルを直接確認しました。",
         }
