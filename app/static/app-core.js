@@ -6529,9 +6529,14 @@ async function refreshFundOdds(){
   refreshFundServerPersistenceStatus(dateValue.replaceAll('-',''),venueValue,raceValue);
  }
  const rows=[...document.querySelectorAll('#fundRows .fund-row')];
- if(!dateValue||venueValue<1||venueValue>24||raceValue<1||raceValue>12||!rows.length){
-   setFundOddsAutoStatus('自動更新待機中：日付・競艇場・レースと買い目を設定してください。');
+ if(!dateValue||venueValue<1||venueValue>24||raceValue<1||raceValue>12){
+   setFundOddsAutoStatus('自動更新待機中：日付・競艇場・レースを設定してください。');
    return false;
+ }
+ // Official market/source verification is tied to the selected race, not to
+ // whether the user has entered tickets. Fetch it even with an empty ticket list.
+ if(!rows.length){
+   setFundOddsAutoStatus('買い目未登録：選択レースの公式オッズ取得元を確認中…');
  }
  const raceKey=dateValue.replaceAll('-','')+'-'+venueValue+'-'+raceValue;
  if(fundOddsChangeRaceKey!==raceKey){
