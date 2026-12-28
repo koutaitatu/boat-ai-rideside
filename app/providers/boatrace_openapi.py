@@ -1468,6 +1468,74 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         source = str(payload.get("source") or "unknown")
         try:
             with self._db_connect() as db:
+                row = db.execute("""
+                    SELECT payload_json FROM race_odds_snapshots
+                    WHERE race_date=? AND venue_code=? AND race_no=?
+                """, (race_date, f"{venue:02d}", race_no)).fetchone()
+                try:
+                    existing = json.loads(row[0] or "{}") if row else {}
+                except (TypeError, ValueError, IndexError):
+                    existing = {}
+
+                def _odds_observed_at(snapshot, phase):
+                    if not isinstance(snapshot, dict):
+                        return None
+                    if phase == "closing":
+                        candidates = (snapshot.get("closing_fetched_at"), snapshot.get("fetched_at"))
+                    elif snapshot.get("race_odds_time_kind") == "provider":
+                        candidates = (snapshot.get("race_odds_at"), snapshot.get("live_fetched_at"),
+                                      snapshot.get("fetched_at"))
+                    else:
+                        candidates = (snapshot.get("live_fetched_at"), snapshot.get("fetched_at"),
+                                      snapshot.get("race_odds_at"))
+                    for candidate in candidates:
+                        if not candidate:
+                            continue
+                        try:
+                            parsed = datetime.fromisoformat(str(candidate))
+                            if parsed.tzinfo is None:
+                                parsed = parsed.replace(tzinfo=ZoneInfo("Asia/Tokyo"))
+                            return parsed
+                        except (TypeError, ValueError):
+                            continue
+                    return None
+
+                incoming_phase = "closing" if str(payload.get("odds_phase") or "live") == "closing" else "live"
+                existing_phase = "closing" if str(existing.get("odds_phase") or "live") == "closing" else "live"
+                incoming_at = _odds_observed_at(payload, incoming_phase)
+                existing_at = _odds_observed_at(existing, existing_phase)
+                if row and (incoming_at is None or (existing_at is not None and incoming_at <= existing_at)):
+                    logger.info(
+                        "ODDS_SNAPSHOT_OLDER_WRITE_SKIPPED date=%s venue=%s race=%s phase=%s incoming=%s existing=%s",
+                        race_date, venue, race_no, incoming_phase,
+                        str(incoming_at), str(existing_at)
+                    )
+                    return True
+
+                # Keep live and closing snapshots independently. A newer live
+                # refresh must never erase a previously captured closing market.
+                merged = dict(existing)
+                merged.update(payload)
+                if incoming_phase == "live":
+                    for key in ("closing_odds", "closing_fetched_at", "closing_scratched_boats"):
+                        if key in existing:
+                            merged[key] = existing[key]
+                    if existing_phase == "closing" and (existing.get("closing_odds") or existing.get("odds")):
+                        merged["odds"] = existing.get("closing_odds") or existing.get("odds")
+                        merged["odds_phase"] = "closing"
+                        merged["fetched_at"] = existing.get("closing_fetched_at") or existing.get("fetched_at")
+                        merged["race_odds_time_kind"] = "closing"
+                else:
+                    for key in ("live_odds", "live_fetched_at", "race_odds_at",
+                                "race_odds_time_kind", "live_scratched_boats"):
+                        if key in existing:
+                            merged[key] = existing[key]
+                    merged["odds"] = merged.get("closing_odds") or payload.get("odds") or {}
+                    merged["odds_phase"] = "closing"
+                    merged["fetched_at"] = payload.get("closing_fetched_at") or payload.get("fetched_at")
+                    merged["race_odds_time_kind"] = "closing"
+
+                merged_source = str(merged.get("source") or source)
                 db.execute("""
                     INSERT INTO race_odds_snapshots
                     (race_date, venue_code, race_no, payload_json, source, collected_at)
@@ -1475,8 +1543,11 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     ON CONFLICT (race_date, venue_code, race_no) DO UPDATE SET
                     payload_json=excluded.payload_json, source=excluded.source,
                     collected_at=excluded.collected_at
-                """, (race_date, f"{venue:02d}", race_no, json.dumps(payload, ensure_ascii=False), source, collected_at))
-                # Join the latest complete odds snapshot back to the saved AI ticket set.
+                """, (race_date, f"{venue:02d}", race_no,
+                      json.dumps(merged, ensure_ascii=False), merged_source, collected_at))
+
+                # Combined odds for AI tickets are based on the live market,
+                # not a closing-only payload or a stale incoming snapshot.
                 prediction = db.execute("""
                     SELECT predicted_tickets_json, feature_evidence_json
                     FROM race_predictions
@@ -1488,16 +1559,18 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                         evidence = json.loads(prediction[1] or "{}")
                     except (TypeError, ValueError):
                         tickets, evidence = [], {}
-                    odds = payload.get("odds") or payload.get("live_odds") or {}
-                    total = _complete_combined_odds(tickets, odds)
+                    live_odds = merged.get("live_odds") or (
+                        merged.get("odds") if merged.get("odds_phase") != "closing" else {}
+                    )
+                    total = _complete_combined_odds(tickets, live_odds)
                     if total is not None:
                         evidence = evidence if isinstance(evidence, dict) else {}
                         evidence["odds_snapshot"] = {
                             "combined_odds": total,
                             "ticket_count": len(tickets),
-                            "source": source,
-                            "captured_at": str(payload.get("live_fetched_at") or payload.get("fetched_at") or collected_at),
-                            "phase": str(payload.get("odds_phase") or "live"),
+                            "source": str(merged.get("source") or source),
+                            "captured_at": str(merged.get("live_fetched_at") or merged.get("fetched_at") or collected_at),
+                            "phase": "live",
                         }
                         db.execute("""
                             UPDATE race_predictions
