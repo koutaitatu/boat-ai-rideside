@@ -1338,9 +1338,9 @@ async function loadHomeDashboard(force=false){
 })();
 
 // Avoid competing with the first dashboard request during mobile Safari startup.
-setTimeout(()=>{
- if(document.visibilityState!=='hidden'&&document.querySelector('[data-panel="home"]')?.hidden===false)startUpcomingRaceRefresh();
-},2500);
+setTimeout(()=>{if(document.getElementById('dashboardUpcomingList'))startUpcomingRaceRefresh();},800);
+document.addEventListener('click',event=>{if(event.target.closest('.main-tab[data-tab="home"], .krx-topnav [data-krx-tab="home"]'))setTimeout(()=>startUpcomingRaceRefresh(),80);},true);
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&document.getElementById('dashboardUpcomingList'))startUpcomingRaceRefresh();});
 let dashboardSelectedVenue=0;
 let dashboardSelectedRace=0;
 async function openDashboardVenue(venue,name){
