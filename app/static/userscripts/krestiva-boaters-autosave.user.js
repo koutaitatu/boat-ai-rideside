@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         KRESTIVA AI - BOATERS自動連携
 // @namespace    https://krestiva-ai-staging.onrender.com/
-// @version      1.4.7
-// @updateURL    https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/staging/krestiva-integrated-ui/app/static/userscripts/krestiva-boaters-autosave.user.js?v=10407
+// @version      1.4.8
+// @updateURL    https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/staging/krestiva-integrated-ui/app/static/userscripts/krestiva-boaters-autosave.user.js?v=10408
 // @downloadURL  https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/staging/krestiva-integrated-ui/app/static/userscripts/krestiva-boaters-autosave.user.js
 // @description  BOATERSの3連単オッズ・AI展開・連対率を自動取得してKRESTIVA AIへ送信
 // @match        https://boaters-boatrace.com/race/*
@@ -72,7 +72,7 @@
       const r=extract(),count=Object.keys(r.odds).length;
       if(!count||count!==tickets.filter(t=>!t.split("-").some(x=>r.scratched.includes(Number(x)))).length)throw Error("点数不足："+count+"/120");
       const sig=tickets.filter(t=>r.odds[t]!==undefined).map(t=>t+"="+r.odds[t]).join("|");
-      if(sig===lastSig){setStatus("KRESTIVA AI："+count+"/120点確認済み。DB保存状態を確認中…","#8a5a12");await verifyDbSaved(lastCapturedAt);setStatus("KRESTIVA AI："+count+"/120点・DB保存確認済み。ページ再読み込みなし・15秒ごとに自動再取得中","#166534");scheduleAutoRefresh();return;}
+      if(sig===lastSig&&Date.now()-Date.parse(lastCapturedAt||"")<60000){setStatus("KRESTIVA AI："+count+"/120点確認済み。次回の定期保存を待機中…","#8a5a12");await verifyDbSaved(lastCapturedAt);setStatus("KRESTIVA AI："+count+"/120点・DB保存確認済み。オッズ不変でも60秒ごとに締切前履歴を確認","#166534");scheduleAutoRefresh();return;}
       setStatus("KRESTIVA AI："+count+"/120点確認。サーバー保存中…","#8a5a12");
       const payload={date,venue,race_no:raceNo,odds:r.odds,scratched_boats:r.scratched,source:"BOATERS Safari連携",captured_at:new Date().toISOString(),odds_phase:/締切時オッズ/.test(document.body.innerText)?"closing":"live"};
       const controller=new AbortController();
