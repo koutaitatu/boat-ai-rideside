@@ -13220,24 +13220,17 @@ async def today_venues(date: str | None = None, refresh: bool = False):
                          date or "today", perf_counter() - started)
         raise
 
-@app.post("/api/line/favorite-racer-check")
-async def line_favorite_racer_check(request: Request):
-    """Verify today's official race entries server-side and send deduplicated LINE alerts."""
-    token = os.getenv("LINE_CHANNEL_ACCESS_TOKEN", "").strip()
-    recipient = os.getenv("LINE_TO_USER_ID", "").strip()
-    if not token:
-        logger.error("FAVORITE_RACER_LINE_CONFIG_ERROR reason=missing_access_token")
-        raise HTTPException(status_code=503, detail="LINE_CHANNEL_ACCESS_TOKEN が未設定または空です。")
-    if not re.fullmatch(r"[UCR][0-9a-fA-F]{32}", recipient):
-        logger.error(
-            "FAVORITE_RACER_LINE_CONFIG_ERROR reason=invalid_recipient_format "
-            "present=%s length=%d prefix=%s",
-            bool(recipient), len(recipient), recipient[:1] or "none",
-        )
-        raise HTTPException(
-            status_code=503,
-            detail="LINE_TO_USER_ID の形式が不正です。U/C/Rから始まる33文字のIDか確認してください。",
-        )
+@app.post("/api/telegram/favorite-racer-check")
+async def telegram_favorite_racer_check(request: Request):
+    """Verify today's official race entries and send deduplicated Telegram alerts."""
+    token = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
+    recipient = os.getenv("TELEGRAM_CHAT_ID", "").strip()
+    if not token or not re.fullmatch(r"\d+:[A-Za-z0-9_-]{30,}", token):
+        logger.error("FAVORITE_RACER_TELEGRAM_CONFIG_ERROR reason=missing_or_invalid_bot_token")
+        raise HTTPException(status_code=503, detail="Telegram Bot token が未設定または形式不正です。")
+    if not re.fullmatch(r"-?\d{1,20}", recipient):
+        logger.error("FAVORITE_RACER_TELEGRAM_CONFIG_ERROR reason=invalid_chat_id")
+        raise HTTPException(status_code=503, detail="Telegram chat ID が未設定または形式不正です。")
     try:
         payload = await request.json()
     except Exception as exc:
@@ -13265,7 +13258,7 @@ async def line_favorite_racer_check(request: Request):
         try:
             races_result = await provider.get_venue_races(str(venue_code), today)
         except Exception as exc:
-            logger.warning("FAVORITE_LINE_RACE_LOOKUP_FAILED venue=%s error=%s",
+            logger.warning("FAVORITE_TELEGRAM_RACE_LOOKUP_FAILED venue=%s error=%s",
                            venue_code, type(exc).__name__)
             continue
         venue_meta = venue_info if isinstance(venue_info, dict) else {}
@@ -13300,14 +13293,17 @@ async def line_favorite_racer_check(request: Request):
         event_key = f'{today}-{entry["number"]}-{entry["venue_code"]}-{entry["race"]}'
         def _claim_favorite_event(key):
             with provider._db_connect() as db:
-                db.execute("""CREATE TABLE IF NOT EXISTS line_favorite_notification_events (
+                db.execute("""CREATE TABLE IF NOT EXISTS telegram_favorite_notification_events (
                     event_key TEXT PRIMARY KEY, created_at TEXT NOT NULL
                 )""")
                 cur = db.execute(
-                    "INSERT INTO line_favorite_notification_events(event_key,created_at) VALUES(?,?) ON CONFLICT(event_key) DO NOTHING",
+                    "INSERT INTO telegram_favorite_notification_events(event_key,created_at) VALUES(?,?) ON CONFLICT(event_key) DO NOTHING",
                     (key, datetime.now(_AUTO_TZ).isoformat(timespec="seconds")),
                 )
                 return cur.rowcount == 1
+        def _release_favorite_event(key):
+            with provider._db_connect() as db:
+                db.execute("DELETE FROM telegram_favorite_notification_events WHERE event_key=?", (key,))
         claimed = await asyncio.to_thread(_claim_favorite_event, event_key)
         if not claimed:
             continue
@@ -13317,19 +13313,20 @@ async def line_favorite_racer_check(request: Request):
         try:
             async with httpx.AsyncClient(timeout=8.0) as client:
                 response = await client.post(
-                    "https://api.line.me/v2/bot/message/push",
-                    headers={"Authorization": f"Bearer {token}"},
-                    json={"to": recipient, "messages": [{"type": "text", "text": message}]},
+                    f"https://api.telegram.org/bot{token}/sendMessage",
+                    json={"chat_id": recipient, "text": message, "disable_web_page_preview": True},
                 )
-            if response.is_success:
+            if response.is_success and (response.json() or {}).get("ok") is True:
                 sent_count += 1
-                logger.info("FAVORITE_RACER_LINE_SENT date=%s racer=%s venue=%s race=%s",
+                logger.info("FAVORITE_RACER_TELEGRAM_SENT date=%s racer=%s venue=%s race=%s",
                             today, entry["number"], entry["venue_code"], entry["race"])
             else:
-                logger.warning("FAVORITE_RACER_LINE_FAILED status=%s racer=%s",
+                await asyncio.to_thread(_release_favorite_event, event_key)
+                logger.warning("FAVORITE_RACER_TELEGRAM_FAILED status=%s racer=%s",
                                response.status_code, entry["number"])
         except Exception as exc:
-            logger.warning("FAVORITE_RACER_LINE_FAILED error=%s racer=%s",
+            await asyncio.to_thread(_release_favorite_event, event_key)
+            logger.warning("FAVORITE_RACER_TELEGRAM_FAILED error=%s racer=%s",
                            type(exc).__name__, entry["number"])
     return {"ok": True, "matched": len(found), "sent": sent_count}
 

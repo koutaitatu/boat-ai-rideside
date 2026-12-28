@@ -1,4 +1,4 @@
-name: Notify LINE when staging deploy finishes
+name: Notify Telegram when staging deploy finishes
 
 on:
   push:
@@ -84,11 +84,11 @@ jobs:
             sleep 12
           done
 
-      - name: Send LINE notification
+      - name: Send Telegram notification
         if: steps.deploy.outputs.result == 'live' || steps.deploy.outputs.result == 'failed' || steps.deploy.outputs.result == 'unconfirmed'
         env:
-          LINE_CHANNEL_ACCESS_TOKEN: ${{ secrets.LINE_CHANNEL_ACCESS_TOKEN }}
-          LINE_TO_USER_ID: ${{ secrets.LINE_TO_USER_ID }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           DEPLOY_RESULT: ${{ steps.deploy.outputs.result }}
           DEPLOY_REASON: ${{ steps.deploy.outputs.reason }}
           DEPLOY_ID: ${{ steps.deploy.outputs.deploy_id }}
@@ -96,41 +96,9 @@ jobs:
           COMMIT_SHA: ${{ github.sha }}
         run: |
           set -euo pipefail
-          if [ -z "${LINE_CHANNEL_ACCESS_TOKEN:-}" ] || [ -z "${LINE_TO_USER_ID:-}" ]; then
-            echo "LINE credentials or recipient are not configured; skipping."
+          if [ -z "${TELEGRAM_BOT_TOKEN:-}" ] || [ -z "${TELEGRAM_CHAT_ID:-}" ]; then
+            echo "Telegram credentials or recipient are not configured; skipping notification."
             exit 0
-          fi
-
-          # Check LINE monthly quota before attempting a push. Avoid repeated 429s
-          # when the account has already exhausted its monthly message allowance.
-          quota_code=$(curl --silent --show-error --output /tmp/line-quota.json --write-out '%{http_code}' \
-            -H "Authorization: Bearer $LINE_CHANNEL_ACCESS_TOKEN" \
-            "https://api.line.me/v2/bot/message/quota" || true)
-          usage_code=$(curl --silent --show-error --output /tmp/line-usage.json --write-out '%{http_code}' \
-            -H "Authorization: Bearer $LINE_CHANNEL_ACCESS_TOKEN" \
-            "https://api.line.me/v2/bot/message/quota/consumption" || true)
-          # Identify the LINE bot bound to this access token so it can be
-          # compared with the Official Account shown in the manager UI.
-          bot_code=$(curl --silent --show-error --output /tmp/line-bot-info.json --write-out '%{http_code}' \
-            -H "Authorization: Bearer $LINE_CHANNEL_ACCESS_TOKEN" \
-            "https://api.line.me/v2/bot/info" || true)
-          if [ "$bot_code" = "200" ]; then
-            echo "LINE token bot identity (compare with intended Official Account):"
-            jq '{userId, basicId, displayName}' /tmp/line-bot-info.json
-          else
-            echo "LINE bot identity endpoint HTTP status: $bot_code"
-          fi
-
-          if [ "$quota_code" = "200" ] && [ "$usage_code" = "200" ]; then
-            quota=$(jq -r '.value // empty' /tmp/line-quota.json)
-            usage=$(jq -r '.totalUsage // empty' /tmp/line-usage.json)
-            echo "LINE monthly quota: usage=$usage quota=$quota"
-            if [[ "$usage" =~ ^[0-9]+$ ]] && [[ "$quota" =~ ^[0-9]+$ ]] && [ "$usage" -ge "$quota" ]; then
-              echo "LINE monthly quota is exhausted; skipping push to avoid repeated HTTP 429."
-              exit 0
-            fi
-          else
-            echo "LINE quota preflight unavailable (quota HTTP $quota_code, usage HTTP $usage_code); proceeding with normal send handling."
           fi
 
           case "$DEPLOY_RESULT" in
@@ -145,51 +113,24 @@ jobs:
               ;;
           esac
 
-          # Convert escaped newline sequences into real line breaks before sending.
-          message=$(printf '%b' "$message")
-          payload=$(jq -n --arg to "$LINE_TO_USER_ID" --arg text "$message" '{to:$to,messages:[{type:"text",text:$text}]}')
-          # LINE may temporarily return HTTP 429 when staging deploys finish close together.
-          # Respect Retry-After when present, then use exponential backoff.
           for attempt in 1 2 3 4 5; do
-            http_code=$(curl --silent --show-error --output /tmp/line-response.json \
-              --dump-header /tmp/line-response.headers --write-out '%{http_code}' \
-              -X POST "https://api.line.me/v2/bot/message/push" \
-              -H "Authorization: Bearer $LINE_CHANNEL_ACCESS_TOKEN" \
-              -H "Content-Type: application/json" \
-              -d "$payload" || true)
-            echo "LINE Messaging API HTTP status: $http_code (attempt $attempt/5)"
-            if [ "$http_code" = "200" ]; then
-              echo "LINE notification sent."
+            http_code=$(curl --silent --show-error --output /tmp/telegram-response.json --write-out '%{http_code}' \
+              --request POST "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
+              --header "Content-Type: application/json" \
+              --data "$(jq -n --arg chat_id "$TELEGRAM_CHAT_ID" --arg text "$message" '{chat_id:$chat_id,text:$text,disable_web_page_preview:true}')" || true)
+            echo "Telegram Bot API HTTP status: $http_code (attempt $attempt/5)"
+            if [ "$http_code" = "200" ] && [ "$(jq -r '.ok // false' /tmp/telegram-response.json 2>/dev/null || true)" = "true" ]; then
+              echo "Telegram notification sent."
               exit 0
             fi
-            if [ "$http_code" != "429" ]; then
-              echo "LINE notification failed; response body:"
-              cat /tmp/line-response.json 2>/dev/null || true
-              exit 1
+            if [ "$http_code" = "429" ] && [ "$attempt" -lt 5 ]; then
+              retry_after=$(jq -r '.parameters.retry_after // 0' /tmp/telegram-response.json 2>/dev/null || echo 0)
+              if ! [[ "$retry_after" =~ ^[0-9]+$ ]] || [ "$retry_after" -lt 1 ]; then retry_after=$((2 ** attempt)); fi
+              echo "Telegram rate limit; retrying after ${retry_after}s."
+              sleep "$retry_after"
+              continue
             fi
-            if [ "$attempt" -eq 5 ]; then
-              echo "LINE rate limit persisted after retries."
-              echo "LINE error response body:"
-              cat /tmp/line-response.json 2>/dev/null || true
-              echo "LINE request id:"
-              awk 'tolower($1) == "x-line-request-id:" {gsub("\\r","",$2); print $2}' /tmp/line-response.headers 2>/dev/null | tail -n 1
-              echo "Checking LINE monthly quota (no message will be sent)..."
-              quota_code=$(curl --silent --show-error --output /tmp/line-quota.json --write-out '%{http_code}' \
-                -H "Authorization: Bearer $LINE_CHANNEL_ACCESS_TOKEN" \
-                "https://api.line.me/v2/bot/message/quota" || true)
-              echo "LINE quota endpoint HTTP status: $quota_code"
-              cat /tmp/line-quota.json 2>/dev/null || true
-              usage_code=$(curl --silent --show-error --output /tmp/line-usage.json --write-out '%{http_code}' \
-                -H "Authorization: Bearer $LINE_CHANNEL_ACCESS_TOKEN" \
-                "https://api.line.me/v2/bot/message/quota/consumption" || true)
-              echo "LINE quota consumption endpoint HTTP status: $usage_code"
-              cat /tmp/line-usage.json 2>/dev/null || true
-              exit 1
-            fi
-            retry_after=$(awk 'tolower($1) == "retry-after:" {gsub("\\r","",$2); print $2}' /tmp/line-response.headers 2>/dev/null | tail -n 1)
-            if ! [[ "$retry_after" =~ ^[0-9]+$ ]]; then
-              retry_after=$((2 ** attempt))
-            fi
-            echo "LINE rate limit; retrying after ${retry_after}s."
-            sleep "$retry_after"
+            echo "Telegram notification failed; response body:"
+            cat /tmp/telegram-response.json 2>/dev/null || true
+            exit 1
           done
