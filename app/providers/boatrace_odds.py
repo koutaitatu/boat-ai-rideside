@@ -529,6 +529,35 @@ async def _fetch_published_odds(
     return result
 
 
+class _OfficialOddsPageTextParser(HTMLParser):
+    """Collect visible text for official update-time/status metadata."""
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.parts = []
+
+    def handle_data(self, data):
+        self.parts.append(data)
+
+
+def parse_official_odds_metadata(html: str, race_date: str) -> dict:
+    """Read the official update time separately from KRESTIVA's fetch time."""
+    parser = _OfficialOddsPageTextParser()
+    parser.feed(html)
+    page_text = " ".join(" ".join(parser.parts).split())
+    status = "締切時" if "締切時オッズ" in page_text else "通常"
+    match = re.search(r"オッズ更新時間\\s*[:：]?\\s*(\\d{1,2}:\\d{2})", page_text)
+    if not match or status == "締切時":
+        return {"race_odds_at": None, "odds_status": status}
+    try:
+        hour, minute = map(int, match.group(1).split(":"))
+        observed = datetime.strptime(race_date, "%Y%m%d").replace(
+            hour=hour, minute=minute
+        ).replace(tzinfo=ZoneInfo("Asia/Tokyo"))
+    except (ValueError, TypeError):
+        return {"race_odds_at": None, "odds_status": status}
+    return {"race_odds_at": observed.isoformat(timespec="seconds"), "odds_status": status}
+
+
 def parse_trifecta_odds_html(html: str) -> dict[str, float]:
     """Parse all 120 trifecta cells from the official BOAT RACE odds page."""
     parser = _OddsCellParser()
@@ -863,12 +892,14 @@ async def fetch_candidate_trifecta_odds(
             selected = {ticket: all_odds[ticket] for ticket in candidates if ticket in all_odds}
             if selected and (not full_market or len(selected) == 120):
                 fetched_at = now.isoformat(timespec="seconds")
+                official_meta = parse_official_odds_metadata(response.text, date)
                 return {
                     "venue": f"{stadium_no:02d}",
                     "race_no": race_no,
                     "date": date,
                     "fetched_at": fetched_at,
-                    "race_odds_at": fetched_at,
+                    "race_odds_at": official_meta["race_odds_at"],
+                    "odds_status": official_meta["odds_status"],
                     "source": "BOAT RACE公式サイト（3連単）",
                     "candidate_count": len(candidates),
                     "priced_ticket_count": len(selected),
