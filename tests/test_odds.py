@@ -71,9 +71,8 @@ def test_official_mobile_parser_rejects_missing_or_unavailable_odds():
 def test_parse_skips_unavailable_cells_without_guessing():
     values = ["-"] + ["2.4"] * 119
     html = "".join(f'<td class="oddsPoint">{value}</td>' for value in values)
-    parsed = parse_trifecta_odds_html(html)
-    assert "1-2-3" not in parsed
-    assert len(parsed) == 119
+    with pytest.raises(ProviderNotConfigured, match="119/120"):
+        parse_trifecta_odds_html(html)
 
 
 def test_parser_rejects_unrecognized_page_structure():
@@ -452,7 +451,7 @@ def test_parse_boatracecsv_full_market_uses_string_ticket_keys():
     keys = _full_market_ticket_keys()
     header = "レースコード,取得日時," + ",".join(f"3連単_{key}" for key in keys)
     values = race_code + ",2026-12-28T19:00:00+09:00," + ",".join("5.5" for _ in keys)
-    result = parse_boatracecsv_odds_csv(header + "\\n" + values + "\\n", 15, 10, [1, 2, 3, 4, 5, 6], full_market=True)
+    result = parse_boatracecsv_odds_csv(header + "\n" + values + "\n", 15, 10, [1, 2, 3, 4, 5, 6], full_market=True)
     assert result is not None
     assert len(result["odds"]) == 120
     assert result["candidate_count"] == 120

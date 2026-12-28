@@ -2668,7 +2668,7 @@ async function selectRaceAndLoad(number,mode){
     return;
   }
   if(status)status.textContent='最新データを取得しました。手動で頭候補を選択できます。';
-  if(mode==='odds'){await loadOdds();return}
+  if(mode==='odds'){return}
 }
 
 function getHeads(){return [...heads.querySelectorAll('input:checked')].map(x=>Number(x.value))}
@@ -3708,8 +3708,11 @@ async function refreshOfficialOddsNow(){
 
 function scheduleSelectedOfficialOddsFetch(reason='選択変更'){
  if(document.getElementById('oddsMode')?.value!=='auto')return;
- const panel=document.querySelector('[data-panel="odds"]');
- if(!panel||panel.hidden)return;
+  const date=(document.getElementById('raceDate')?.value||localDateString()).replaceAll('-','');
+  if(date!==localDateString().replaceAll('-',''))return;
+  const venue=Number(document.getElementById('venue')?.value||0);
+  const race=Number(document.getElementById('race')?.value||0);
+  if(!Number.isInteger(venue)||venue<1||venue>24||!Number.isInteger(race)||race<1||race>12)return;
  if(selectedOfficialOddsTimer)clearTimeout(selectedOfficialOddsTimer);
  const nextKey=currentOddsRaceKey();
  if(oddsFetchInProgress&&officialOddsRequestKey!==nextKey)officialOddsAbortController?.abort();
@@ -3717,7 +3720,7 @@ function scheduleSelectedOfficialOddsFetch(reason='選択変更'){
  if(status)status.textContent='選択中レースを同期中：'+currentOddsRaceLabel()+'｜公式オッズを自動取得します…';
  selectedOfficialOddsTimer=setTimeout(()=>{
   selectedOfficialOddsTimer=null;
-  if(panel.hidden||nextKey!==currentOddsRaceKey())return;
+   if(nextKey!==currentOddsRaceKey())return;
   if(oddsFetchInProgress){scheduleSelectedOfficialOddsFetch(reason);return;}
   refreshOfficialOddsNow();
  },700);
