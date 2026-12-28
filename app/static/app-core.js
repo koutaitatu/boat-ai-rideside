@@ -9419,6 +9419,11 @@ const initKrestivaAppAfterLoad=()=>{
    if(statusNode)statusNode.textContent='ダッシュボードの初期読み込みに失敗しました：'+(error?.message||String(error));
   });
  }
+ // Explicitly start the home deadline feed from the same reliable app-ready hook.
+ // Do not rely only on the earlier startup timeout or tab-click listeners on iOS Safari.
+ if(document.getElementById('dashboardUpcomingList')&&typeof startUpcomingRaceRefresh==='function'){
+  try{startUpcomingRaceRefresh();}catch(error){console.error('[KRESTIVA] home deadline feed startup failed',error);}
+ }
  refreshAutoPredictionStatus();
  if(window.__krestivaStatusTimerStarted)return;
  window.__krestivaStatusTimerStarted=true;
