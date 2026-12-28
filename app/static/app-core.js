@@ -1333,7 +1333,8 @@ async function loadHomeDashboard(force=false){
  async function showOneSchedule(item){await showSchedules(item.number);const root=$('favSchedule');if(root)root.scrollIntoView({behavior:'smooth',block:'nearest'});}
  window.krestivaShowFavoriteRacers=ensureUI;window.krestivaRefreshFavoriteRacers=renderList;
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',ensureUI,{once:true});else ensureUI();
- document.addEventListener('click',e=>{if(e.target.closest('[data-tab="home"]'))setTimeout(ensureUI,150);});
+ document.addEventListener('click',e=>{if(e.target.closest('[data-tab="home"]')){setTimeout(()=>{ensureUI();startUpcomingRaceRefresh();},180);}});
+ document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&document.querySelector('[data-panel="home"]')?.hidden===false)startUpcomingRaceRefresh();});
 })();
 
 // Avoid competing with the first dashboard request during mobile Safari startup.
