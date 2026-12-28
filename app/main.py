@@ -7993,6 +7993,38 @@ async def odds(
             },
         )
 
+@app.get("/api/odds/official/{venue}/{race_no}")
+async def official_odds(venue: str, race_no: int):
+    """Fetch today's complete trifecta market from BOAT RACE official PC/mobile pages only."""
+    try:
+        result = await fetch_candidate_trifecta_odds(
+            venue, race_no, [1, 2, 3, 4, 5, 6],
+            allow_official=True, allow_boaters=False, full_market=True,
+        )
+        source = str(result.get("source") or "")
+        odds = result.get("odds") or {}
+        if not source.startswith("BOAT RACE公式サイト") or len(odds) != 120:
+            raise ProviderNotConfigured(
+                "公式サイトから120点を取得できませんでした。"
+                + str(result.get("official_source_error") or result.get("warning") or "")
+            )
+        return {
+            **result,
+            "available": True,
+            "all_odds": odds,
+            "priced_ticket_count": len(odds),
+            "missing_odds_count": 120 - len(odds),
+            "official_only": True,
+        }
+    except ProviderNotConfigured as exc:
+        logger.warning("OFFICIAL_ODDS_UNAVAILABLE venue=%s race=%s reason=%s", venue, race_no, str(exc)[:300])
+        return JSONResponse(status_code=503, content={
+            "available": False, "official_only": True, "venue": venue, "race_no": race_no,
+            "odds": {}, "all_odds": {}, "priced_ticket_count": 0,
+            "detail": str(exc)[:1000],
+        })
+
+
 @app.get("/api/rideside/{head}")
 def get_rideside(head: int):
     try:

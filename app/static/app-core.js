@@ -3674,6 +3674,43 @@ async function refreshOddsNow(){
   }
 }
 
+async function refreshOfficialOddsNow(){
+ const button=document.getElementById('officialOddsFetchButton');
+ const status=document.getElementById('oddsStatus');
+ const date=(document.getElementById('raceDate')?.value||localDateString()).replace(/-/g,'');
+ const today=localDateString().replace(/-/g,'');
+ const venue=Number(document.getElementById('venue')?.value||0);
+ const race=Number(document.getElementById('race')?.value||0);
+ if(oddsFetchInProgress){if(status)status.textContent='別のオッズ取得が進行中です。完了後に再度お試しください。';return false;}
+ if(date!==today){if(status)status.textContent='公式ライブオッズは本日分のみ取得できます。過去分は検証専用です。';return false;}
+ if(!Number.isInteger(venue)||venue<1||venue>24||!Number.isInteger(race)||race<1||race>12){if(status)status.textContent='開催場・レースを選択してください。';return false;}
+ oddsFetchInProgress=true;
+ if(button){button.disabled=true;button.textContent='公式サイトから取得中…';}
+ if(status)status.textContent='BOAT RACE公式PC版を取得中です。失敗時は公式スマホ版へ自動切替します…';
+ try{
+  const response=await fetch('/api/odds/official/'+encodeURIComponent(venue)+'/'+encodeURIComponent(race),{cache:'no-store',headers:{'Accept':'application/json'}});
+  const data=await response.json().catch(()=>({}));
+  if(!response.ok||data.available!==true||data.official_only!==true)throw new Error(data.detail||'公式オッズを取得できませんでした。');
+  const odds=data.all_odds||data.odds||{};
+  const entries=Object.entries(odds).filter(([ticket,value])=>/^([1-6])-([1-6])-([1-6])$/.test(ticket)&&new Set(ticket.split('-')).size===3&&Number.isFinite(Number(value))&&Number(value)>=1);
+  if(entries.length!==120)throw new Error('公式オッズが120点揃っていません（'+entries.length+'/120点）。');
+  currentOddsFresh=data.odds_status!=='closing';
+  currentOddsCapturedAt=data.fetched_at||null;
+  setOddsCapturedAt(currentOddsCapturedAt,data.odds_status==='closing'?'締切時オッズ':'公式サイト取得時刻');
+  renderOddsBoard(Object.fromEntries(entries),data);
+  const lines=entries.map(([ticket,value])=>ticket+'='+value);
+  const input=document.getElementById('odds');if(input)input.value=lines.join('\n');
+  if(status)status.textContent='✓ 公式オッズ取得成功：120/120点｜取得元 '+data.source+'｜取得 '+(data.fetched_at||'時刻不明')+(data.race_odds_at?'｜公式更新 '+data.race_odds_at:'')+(data.official_pc_error?'｜PC版失敗後、スマホ版で取得':'');
+  return true;
+ }catch(error){
+  if(status)status.textContent='公式オッズ取得失敗：'+(error?.message||String(error))+'。BOATERS受信データとは別扱いです。';
+  return false;
+ }finally{
+  oddsFetchInProgress=false;
+  if(button){button.disabled=false;button.textContent='公式オッズを取得（PC→スマホ）';}
+ }
+}
+
 function currentOddsRaceKey(){
  const date=(document.getElementById('raceDate')?.value||localDateString()).replaceAll('-','');
  const venue=Number(document.getElementById('venue')?.value||0);
