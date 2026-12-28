@@ -83,6 +83,9 @@ let oddsRefreshTimer=null;
 let raceDeadlineFinalCaptureKey='';
 let currentOfficialProgress=null;
 let oddsFetchInProgress=false;
+let officialOddsAbortController=null;
+let officialOddsRequestKey='';
+let selectedOfficialOddsTimer=null;
 let currentOddsFresh=false;
 let fundVerificationMode=false;
 let currentOddsCapturedAt=null;
@@ -157,6 +160,7 @@ renderOddsMemo();
   loadVenueRaces();
   document.querySelectorAll('.venue-tile').forEach(btn=>btn.classList.toggle('selected',Number(btn.dataset.venue)===code));
   renderVenueTiles();
+  scheduleSelectedOfficialOddsFetch('開催場変更');
 }
 function renderVenueTiles(){
   const grid=document.getElementById('venueGrid');
@@ -603,13 +607,7 @@ function bindVenuePickerInteractions(){
    switchMainTab('odds');
    const oddsPanel=document.querySelector('[data-panel="odds"]');
    if(oddsPanel)oddsPanel.scrollIntoView({behavior:'smooth',block:'start'});
-   loadLive(75000,true,true).then(loaded=>{
-    if(!loaded)throw new Error('最新レースデータを取得できませんでした');
-    return loadOdds();
-   }).catch(error=>{
-    const status=document.getElementById('oddsStatus');
-    if(status)status.textContent='レース情報・オッズの取得に失敗しました：'+(error?.message||String(error));
-   });
+   scheduleSelectedOfficialOddsFetch('開催場選択');
   }
  },false);
  modal.addEventListener('click',event=>{if(event.target===modal)closeVenuePicker()});
@@ -631,7 +629,7 @@ function restoreSelectedRaceState(){try{const state=JSON.parse(localStorage.getI
 function localDateString(offsetDays=0){const d=new Date();d.setDate(d.getDate()+offsetDays);return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')}
 function selectedRaceDate(){return (document.getElementById('raceDate')?.value||localDateString()).replaceAll('-','')}
 function setRaceDate(offsetDays){document.getElementById('raceDate').value=localDateString(offsetDays);onRaceDateChange()}
-function onRaceDateChange(){const v=document.getElementById('raceDate').value;persistSelectedRaceState();document.getElementById('dailyRaceTitle').textContent=v===localDateString()?'本日のレース一覧':v===localDateString(-1)?'前日のレース一覧':v+'のレース一覧';updateCurrentRaceBanner();racePage=1;refreshRaceData().then(async()=>{if(document.querySelector('[data-panel="ai"]')?.hidden===false){const status=document.getElementById('headStatus');if(status)status.textContent='開催日変更：最新データを取得しています…';const loaded=await loadLive(75000,true,true);if(status)status.textContent=loaded?'最新データを取得しました。手動で頭候補を選択できます。':'取得失敗：前回データを保持しています。';}})}
+function onRaceDateChange(){const v=document.getElementById('raceDate').value;persistSelectedRaceState();document.getElementById('dailyRaceTitle').textContent=v===localDateString()?'本日のレース一覧':v===localDateString(-1)?'前日のレース一覧':v+'のレース一覧';updateCurrentRaceBanner();racePage=1;scheduleSelectedOfficialOddsFetch('開催日変更');refreshRaceData().then(async()=>{if(document.querySelector('[data-panel="ai"]')?.hidden===false){const status=document.getElementById('headStatus');if(status)status.textContent='開催日変更：最新データを取得しています…';const loaded=await loadLive(75000,true,true);if(status)status.textContent=loaded?'最新データを取得しました。手動で頭候補を選択できます。':'取得失敗：前回データを保持しています。';}})}
 async function refreshRaceData(){await loadVenueRaces()}
 let venueRefreshTimer=null;
 let venueRefreshInFlight=false;
@@ -1756,9 +1754,7 @@ function switchMainTab(name){
   if(name==="venueMode")syncVenueModePanel();
   if(name==="scenario")loadScenarioPrediction(false);
   if(name==="odds"){
-    // Apify target fields are intentionally independent; never copy Safari-restored main-race values here.
-    // Do not block the BOATERS return path with secondary status panels.
-    // Load those diagnostics after the odds snapshot has had a head start.
+    // Official server fetch is primary; Safari/BOATERS import remains a manual fallback.
     setTimeout(()=>{
       if(document.querySelector('[data-panel="odds"]')?.hidden===false){
         loadScheduledApifyAuditStatus();
@@ -1766,28 +1762,10 @@ function switchMainTab(name){
       }
     },1200);
     safariConnectionStatusTimer=setInterval(()=>{if(document.querySelector('[data-panel="odds"]')?.hidden===false)refreshBoatersConnectionStatus();},30000);
-    // Automatically load the Safari snapshot on tab entry, retrying briefly
-    // in case the just-opened AI tab reaches the server before persistence is visible.
     const oddsStatusNode=document.getElementById("oddsStatus");
-    if(oddsStatusNode)oddsStatusNode.textContent="Safari連携の最新120点を自動確認しています…";
-    setTimeout(()=>{
-      if(document.querySelector('[data-panel="odds"]')?.hidden===false){
-        autoLoadOddsWithRetry().catch(error=>{
-          const node=document.getElementById("oddsStatus");
-          if(node)node.textContent="自動取得に失敗しました："+(error?.message||String(error));
-        });
-      }
-    },0);
-    if(!isSelectedRaceDeadlineReached()){
-      oddsAutoRefreshTimer=setInterval(()=>{
-        if(document.querySelector('[data-panel="odds"]')?.hidden!==false)return;
-        if(isSelectedRaceDeadlineReached()){
-          stopRaceOddsAutoRefresh('締切時刻に到達したため、オッズの自動取得を停止しました。');
-          return;
-        }
-        loadOdds(true);
-      },15000);
-    }else stopRaceOddsAutoRefresh('締切済みのため、オッズの自動取得は停止中です。');
+    if(oddsStatusNode)oddsStatusNode.textContent="選択中レースの公式オッズを自動取得しています…";
+    scheduleSelectedOfficialOddsFetch('オッズ画面表示');
+    syncOddsAutoRefresh();
   }else if(name==="funds"){
     // Prefer the exact race attached to the latest AI prediction.
     const aiDateRaw=String(lastRideSideFundData?.race_date||"").replaceAll("-","");
@@ -2059,6 +2037,7 @@ function selectRace(number){
   const cards=[...document.getElementById("dailyRaceList").children];
   const index=cards.findIndex(card=>Number(card.dataset.race)===raceNo);
   if(index>=0){racePage=Math.floor(index/racesPerPage)+1;updateRacePagination()}
+  scheduleSelectedOfficialOddsFetch('レース変更');
 }
 let raceLoadRequestId=0;
 const venueRaceCache=new Map();
@@ -3190,9 +3169,10 @@ function changeOddsMode(){
     status.textContent='手動入力モードです。自動更新は停止中です。';
   }else{
     help.textContent='通常は「公式オッズを取得」を押してください。公式PC版から取得し、失敗時は公式スマホ版へ自動切替します。Safari連携データは代替手段として別ボタンから反映できます。';
-    status.textContent='公式サイトからの取得モードです。Safari受信済みデータの反映とは別処理です。';
+    status.textContent='開催場・レースを選択すると、公式オッズ120点を自動取得します。Safari受信済みデータは別の代替手段です。';
   }
   syncOddsAutoRefresh();
+  if(mode==='auto')scheduleSelectedOfficialOddsFetch('取得モード変更');
 }
 function clearOdds(){
   currentOddsFresh=false;currentOddsCapturedAt=null;setOddsCapturedAt(null);
@@ -3680,34 +3660,67 @@ async function refreshOfficialOddsNow(){
  const today=localDateString().replace(/-/g,'');
  const venue=Number(document.getElementById('venue')?.value||0);
  const race=Number(document.getElementById('race')?.value||0);
- if(oddsFetchInProgress){if(status)status.textContent='別のオッズ取得が進行中です。完了後に再度お試しください。';return false;}
+ const requestKey=date+'-'+venue+'-'+race;
+ const stillSelected=()=>requestKey===currentOddsRaceKey();
+ if(oddsFetchInProgress){
+  if(officialOddsRequestKey!==requestKey)officialOddsAbortController?.abort();
+  if(status)status.textContent='選択中レースの取得処理を切り替えています…';
+  return false;
+ }
  if(date!==today){if(status)status.textContent='公式ライブオッズは本日分のみ取得できます。過去分は検証専用です。';return false;}
  if(!Number.isInteger(venue)||venue<1||venue>24||!Number.isInteger(race)||race<1||race>12){if(status)status.textContent='開催場・レースを選択してください。';return false;}
+ const controller=new AbortController();
+ officialOddsAbortController=controller;
+ officialOddsRequestKey=requestKey;
  oddsFetchInProgress=true;
  if(button){button.disabled=true;button.textContent='公式サイトから取得中…';}
- if(status)status.textContent='BOAT RACE公式PC版を取得中です。失敗時は公式スマホ版へ自動切替します…';
+ if(status)status.textContent='公式オッズ取得中：'+String(venue).padStart(2,'0')+'｜'+(venueNames[venue]||'')+' '+race+'R';
  try{
-  const response=await fetch('/api/odds/official/'+encodeURIComponent(venue)+'/'+encodeURIComponent(race),{cache:'no-store',headers:{'Accept':'application/json'}});
+  const response=await fetch('/api/odds/official/'+encodeURIComponent(venue)+'/'+encodeURIComponent(race),{cache:'no-store',signal:controller.signal,headers:{'Accept':'application/json'}});
   const data=await response.json().catch(()=>({}));
+  if(!stillSelected())return false;
   if(!response.ok||data.available!==true||data.official_only!==true)throw new Error(data.detail||'公式オッズを取得できませんでした。');
   const odds=data.all_odds||data.odds||{};
   const entries=Object.entries(odds).filter(([ticket,value])=>/^([1-6])-([1-6])-([1-6])$/.test(ticket)&&new Set(ticket.split('-')).size===3&&Number.isFinite(Number(value))&&Number(value)>=1);
   if(entries.length!==120)throw new Error('公式オッズが120点揃っていません（'+entries.length+'/120点）。');
+  if(!stillSelected())return false;
   currentOddsFresh=data.odds_status!=='closing';
   currentOddsCapturedAt=data.fetched_at||null;
   setOddsCapturedAt(currentOddsCapturedAt,data.odds_status==='closing'?'締切時オッズ':'公式サイト取得時刻');
   renderOddsBoard(Object.fromEntries(entries),data);
   const lines=entries.map(([ticket,value])=>ticket+'='+value);
   const input=document.getElementById('odds');if(input)input.value=lines.join('\n');
-  if(status)status.textContent='✓ 公式オッズ取得成功：120/120点｜取得元 '+data.source+'｜取得 '+(data.fetched_at||'時刻不明')+(data.race_odds_at?'｜公式更新 '+data.race_odds_at:'')+(data.official_pc_error?'｜PC版失敗後、スマホ版で取得':'');
+  if(status)status.textContent='✓ '+String(venue).padStart(2,'0')+'｜'+(venueNames[venue]||'')+' '+race+'R 公式オッズ取得成功：120/120点｜取得元 '+data.source+'｜取得 '+(data.fetched_at||'時刻不明')+(data.race_odds_at?'｜公式更新 '+data.race_odds_at:'')+(data.official_pc_error?'｜PC版失敗後、スマホ版で取得':'');
   return true;
  }catch(error){
-  if(status)status.textContent='公式オッズ取得失敗：'+(error?.message||String(error))+'。BOATERS受信データとは別扱いです。';
+  if(!stillSelected()||error?.name==='AbortError')return false;
+  if(status)status.textContent='公式オッズ取得失敗：'+(error?.message||String(error))+'。選択中の場・レースは保持しています。BOATERS受信データとは別扱いです。';
   return false;
  }finally{
-  oddsFetchInProgress=false;
-  if(button){button.disabled=false;button.textContent='公式オッズを取得（PC→スマホ）';}
+  if(officialOddsAbortController===controller){
+   officialOddsAbortController=null;
+   officialOddsRequestKey='';
+   oddsFetchInProgress=false;
+   if(button){button.disabled=false;button.textContent='公式オッズを取得（PC→スマホ）';}
+  }
  }
+}
+
+function scheduleSelectedOfficialOddsFetch(reason='選択変更'){
+ if(document.getElementById('oddsMode')?.value!=='auto')return;
+ const panel=document.querySelector('[data-panel="odds"]');
+ if(!panel||panel.hidden)return;
+ if(selectedOfficialOddsTimer)clearTimeout(selectedOfficialOddsTimer);
+ const nextKey=currentOddsRaceKey();
+ if(oddsFetchInProgress&&officialOddsRequestKey!==nextKey)officialOddsAbortController?.abort();
+ const status=document.getElementById('oddsStatus');
+ if(status)status.textContent='選択中レースを同期中：'+currentOddsRaceLabel()+'｜公式オッズを自動取得します…';
+ selectedOfficialOddsTimer=setTimeout(()=>{
+  selectedOfficialOddsTimer=null;
+  if(panel.hidden||nextKey!==currentOddsRaceKey())return;
+  if(oddsFetchInProgress){scheduleSelectedOfficialOddsFetch(reason);return;}
+  refreshOfficialOddsNow();
+ },700);
 }
 
 function currentOddsRaceKey(){
