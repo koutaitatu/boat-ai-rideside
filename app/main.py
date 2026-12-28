@@ -7294,7 +7294,7 @@ def safari_odds_persistence_status_endpoint(
                     (race_date, f"{venue:02d}", race_no),
                 ).fetchone()
                 official_closing = db.execute(
-                    "SELECT captured_at, odds_phase, payload_json, source FROM race_odds_snapshot_history WHERE race_date=? AND venue_code=? AND race_no=? AND odds_phase='closing' AND source LIKE 'BOAT RACE公式サイト%' ORDER BY captured_at DESC, id DESC LIMIT 1",
+                    "SELECT captured_at, odds_phase, payload_json, source FROM race_odds_snapshot_history WHERE race_date=? AND venue_code=? AND race_no=? AND odds_phase='closing' AND LEFT(source, 16) = 'BOAT RACE公式サイト' ORDER BY captured_at DESC, id DESC LIMIT 1",
                     (race_date, f"{venue:02d}", race_no),
                 ).fetchone()
                 authoritative = official_closing or latest
