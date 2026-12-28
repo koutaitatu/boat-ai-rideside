@@ -6263,6 +6263,12 @@ function formatFundOddsTime(value){
  return Number.isFinite(date.getTime())?date.toLocaleString('ja-JP',{month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false}):'確認できません';
 }
 function setFundOddsTimes(data={},phase='unknown'){
+ const sourceLabel=document.getElementById('fundOddsSourceLabel');
+ if(sourceLabel){
+  const isOfficial=String(data.source||'').startsWith('BOAT RACE公式サイト')||data.official_only===true;
+  sourceLabel.textContent='取得元：'+(isOfficial?'BOAT RACE公式':data.source?'BOATERS／保存データ':'未確認')+'｜データ：'+(phase==='closing'||data.odds_status==='締切時'?'締切時オッズ':data.odds_phase==='live'||phase==='live'?'通常オッズ':'未確認');
+ }
+
  const live=document.getElementById('fundLiveOddsAt');
  const closing=document.getElementById('fundClosingOddsAt');
  const current=document.getElementById('fundOddsPhase');
@@ -6513,8 +6519,15 @@ async function refreshFundOdds(){
    // At/after the ticket deadline, explicitly request the official closing snapshot.
    // The Safari import endpoint is not a substitute for this official verification.
    if(isFundRaceDeadlineReached()){
-     const officialResponse=await fetch('/api/odds/official/'+encodeURIComponent(venueValue)+'/'+encodeURIComponent(raceValue)+'?race_date='+encodeURIComponent(dateKey),{cache:'no-store'});
-     const official=await officialResponse.json();
+     const officialCacheKey=raceKey;
+     const officialCache=window.__krestivaOfficialOddsCache||(window.__krestivaOfficialOddsCache={});
+     let official=officialCache[officialCacheKey]&&Date.now()-officialCache[officialCacheKey].savedAt<90000?officialCache[officialCacheKey].data:null;
+     if(!official){
+       setFundOddsAutoStatus('取得元：BOAT RACE公式｜締切時オッズを取得中…（初回は公式サイト応答待ち）');
+       const officialResponse=await fetch('/api/odds/official/'+encodeURIComponent(venueValue)+'/'+encodeURIComponent(raceValue)+'?race_date='+encodeURIComponent(dateKey),{cache:'no-store'});
+       official=await officialResponse.json();
+       if(officialResponse.ok)officialCache[officialCacheKey]={savedAt:Date.now(),data:official};
+     }
      if(!officialResponse.ok)throw new Error(official.detail||('公式オッズ HTTP '+officialResponse.status));
      const persistence=official.snapshot_persistence||{};
      const officialOdds=official.all_odds&&typeof official.all_odds==='object'?official.all_odds:{};
