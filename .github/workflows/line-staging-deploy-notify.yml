@@ -103,13 +103,13 @@ jobs:
 
           case "$DEPLOY_RESULT" in
             live)
-              message="KRESTIVA AI STAGING デプロイ完了\n状態: LIVE\nCommit: ${COMMIT_SHA:0:7}\nURL: https://krestiva-ai-staging.onrender.com"
+              message=$(printf '%s\n' "KRESTIVA AI STAGING デプロイ完了" "状態: LIVE" "Commit: ${COMMIT_SHA:0:7}" "URL: https://krestiva-ai-staging.onrender.com")
               ;;
             failed)
-              message="KRESTIVA AI STAGING デプロイ開始失敗\n理由: $DEPLOY_REASON\nCommit: ${COMMIT_SHA:0:7}\n確認: https://dashboard.render.com"
+              message=$(printf '%s\n' "KRESTIVA AI STAGING デプロイ開始失敗" "理由: $DEPLOY_REASON" "Commit: ${COMMIT_SHA:0:7}" "確認: https://dashboard.render.com")
               ;;
             *)
-              message="KRESTIVA AI STAGING デプロイ完了を確認できませんでした\n20分以内に対象Commitの反映を確認できません。\n要求Commit: ${COMMIT_SHA:0:7}\n確認URL: https://dashboard.render.com"
+              message=$(printf '%s\n' "KRESTIVA AI STAGING デプロイ完了を確認できませんでした" "20分以内に対象Commitの反映を確認できません。" "要求Commit: ${COMMIT_SHA:0:7}" "確認URL: https://dashboard.render.com")
               ;;
           esac
 
