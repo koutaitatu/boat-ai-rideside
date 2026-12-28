@@ -9660,7 +9660,7 @@ async def _resume_interrupted_new_ai_bulk_jobs():
                     """SELECT job_id,race_date,total,targets_json
                        FROM new_ai_bulk_jobs
                        WHERE status IN ('queued','running')
-                       ORDER BY created_at"""
+                       ORDER BY updated_at"""
                 ).fetchall()
         rows = await asyncio.to_thread(load_jobs)
         if not rows:
