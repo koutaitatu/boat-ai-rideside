@@ -7327,6 +7327,20 @@ def safari_odds_persistence_status_endpoint(
             })
             if db_phase == "closing" and history_count is not None:
                 result["history_saved"] = history_count > 0
+        # History is independently authoritative. It must still be exposed when
+        # a snapshot read is unavailable on this request/instance.
+        if latest_history:
+            history_source = str(latest_history.get("source") or "")
+            history_phase = str(latest_history.get("phase") or "live")
+            result.update({
+                "source": history_source,
+                "official_only": history_source.startswith("BOAT RACE公式サイト"),
+                "phase": history_phase,
+                "closing_fetched_at": latest_history.get("captured_at") if history_phase == "closing" else result.get("closing_fetched_at"),
+                "odds_status": latest_history.get("odds_status") or result.get("odds_status"),
+                "history_saved": bool(history_count and history_count > 0),
+                "history_record_count": history_count,
+            })
         return result
     if snapshot:
         phase = snapshot.get("odds_phase") or "live"
