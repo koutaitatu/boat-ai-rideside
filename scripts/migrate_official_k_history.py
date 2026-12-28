@@ -20,6 +20,7 @@ import json
 import os
 import sys
 from datetime import date, timedelta
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 import psycopg
 from psycopg.rows import tuple_row
@@ -35,6 +36,13 @@ INSERT_SQL = (
     + ", ".join(["%s"] * len(COLUMNS)) + ") "
     "ON CONFLICT (race_date, venue_code, race_no, boat_no, racer_number) DO NOTHING"
 )
+
+
+def require_ssl(url: str) -> str:
+    parts = urlsplit(url)
+    query = [(key, value) for key, value in parse_qsl(parts.query, keep_blank_values=True) if key.lower() != "sslmode"]
+    query.append(("sslmode", "require"))
+    return urlunsplit((parts.scheme, parts.netloc, parts.path, urlencode(query), parts.fragment))
 
 
 def row_digest(rows) -> str:
@@ -74,11 +82,17 @@ def main() -> int:
         print("ERROR: --end must be on or after --start.", file=sys.stderr)
         return 2
 
-    source_options = source_url + ("&" if "?" in source_url else "?") + "sslmode=require"
-    target_options = target_url + ("&" if "?" in target_url else "?") + "sslmode=require"
+    source_options = require_ssl(source_url)
+    target_options = require_ssl(target_url)
 
     with psycopg.connect(source_options, row_factory=tuple_row, autocommit=False) as source, \
          psycopg.connect(target_options, row_factory=tuple_row, autocommit=False) as target:
+        # A session-level advisory lock prevents two migration runs from racing.
+        lock_key = 7319420261228
+        if not target.execute("SELECT pg_try_advisory_lock(%s)", (lock_key,)).fetchone()[0]:
+            print("ERROR: another official K history migration is already running.", file=sys.stderr)
+            return 3
+
         # Enforce read-only at the database transaction level, in addition to using a
         # read-only source role. No source DDL/DML is ever issued by this program.
         with source.transaction():
