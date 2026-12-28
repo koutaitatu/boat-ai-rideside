@@ -5951,6 +5951,11 @@ body #krestivaRaceHub{margin-bottom:14px!important}
   <div><strong>🌙 夜間自動検証</strong><span class="ai-night-state" id="aiNightState">毎日02:30</span></div>
   <p id="aiNightScheduleDetail">毎日02:30（日本時間）に保存済みデータを自動集計します。</p>
  </div>
+ <div id="aiNightlyHistory" style="margin-top:10px;padding:11px;border:1px solid #456584;border-radius:12px;background:#0b2038;color:#f4f8ff">
+  <div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><strong style="font-size:14px">📈 日別4モデル成績履歴</strong><button type="button" onclick="loadAiNightlyHistory()" style="min-height:34px;padding:5px 10px;border:1px solid #6388ad;border-radius:8px;background:#173e60;color:#fff;font-weight:800">更新</button></div>
+  <div id="aiNightlyHistoryRows" style="margin-top:8px;font-size:12px;line-height:1.6;color:#e5eef8">履歴を読み込みます…</div>
+  <p style="margin:7px 0 0;font-size:10px;color:#b9cde0">毎日02:30に前日分を保存。4モデル共通比較の同一レースだけを集計します。</p>
+ </div>
  <div style="margin-top:12px;padding:11px;border:1px solid #41698d;border-radius:12px;background:#0b2038">
   <label for="aiAuditDate" style="display:block;margin-bottom:7px;color:#e4effb;font-weight:800">照合する日付</label>
   <input id="aiAuditDate" type="date" style="width:100%;min-height:46px;padding:9px 12px;border:1px solid #6486a8;border-radius:10px;background:#f5f8fc;color:#10243b;font-size:16px;font-weight:700">
@@ -10414,6 +10419,30 @@ async function selectAiNightlyModel(model,preloadedData=null){
 }
 
 
+async function loadAiNightlyHistory(){
+ const host=document.getElementById('aiNightlyHistoryRows');if(!host)return;
+ host.textContent='日別履歴を取得中…';
+ try{
+  const response=await fetch('/api/verification/nightly-history?days=7',{cache:'no-store'});
+  if(!response.ok)throw new Error('HTTP '+response.status);
+  const data=await response.json();
+  if(!data.available||!Array.isArray(data.history)||!data.history.length){
+   host.textContent='日別履歴はまだありません。毎日02:30の初回集計後に、前日分から表示されます。';
+   return;
+  }
+  const defs=[['新AI v2','new_ai_v2'],['従来AI','legacy_ai'],['RIDE SIDE','rideside'],['KRESTIVA','krestiva_character']];
+  const fmt=v=>v==null?'—':Number(v).toFixed(1)+'%';
+  host.innerHTML=data.history.slice(0,7).map(item=>{
+   const models=item.models||{};
+   const cells=defs.map(([name,key])=>{
+    const m=models[key]||{};
+    return '<div style="padding:6px 4px;border-radius:7px;background:#173652;min-width:0"><small style="display:block;color:#c5d8e9;font-size:10px">'+name+'</small><b style="font-size:14px;color:#fff">'+fmt(m.head_hit_rate)+'</b></div>';
+   }).join('');
+   const d=String(item.date||'').replace(/^(\\d{4})(\\d{2})(\\d{2})$/,'$1/$2/$3');
+   return '<section style="padding:8px 0;border-bottom:1px solid #365571"><div style="display:flex;justify-content:space-between;gap:8px;margin-bottom:6px"><b>'+d+'</b><span style="color:#c5d8e9">'+Number(item.sample_count||0)+'R 共通比較</span></div><div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px">'+cells+'</div></section>';
+  }).join('');
+ }catch(error){host.textContent='日別履歴を取得できません：'+(error.message||String(error));}
+}
 function initializeAiNightlyCompare(){
  const tabs=document.getElementById('aiNightlyTabs');
  if(tabs?.dataset.krestivaInitialized==='1')return;
@@ -10422,6 +10451,7 @@ function initializeAiNightlyCompare(){
  const dateInput=document.getElementById('aiAuditDate');
  if(dateInput)dateInput.addEventListener('change',()=>selectAiNightlyModel(document.querySelector('#aiNightlyTabs .active')?.dataset.model||'new'));
  selectAiNightlyModel('new');
+ loadAiNightlyHistory();
 }
 const nightlyPanel=document.getElementById('aiNightlyCompare');
 const nightlyFold=nightlyPanel?.closest('details');
