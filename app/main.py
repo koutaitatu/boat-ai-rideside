@@ -7277,6 +7277,7 @@ def safari_odds_persistence_status_endpoint(
     # Verify history in the database itself. In-memory status can be missing or stale
     # when requests are served by different Render instances.
     history_count = None
+    latest_history = None
     if getattr(provider, "_db_available", False):
         try:
             with provider._db_connect() as db:
@@ -7284,7 +7285,21 @@ def safari_odds_persistence_status_endpoint(
                     "SELECT COUNT(*) FROM race_odds_snapshot_history WHERE race_date=? AND venue_code=? AND race_no=?",
                     (race_date, f"{venue:02d}", race_no),
                 ).fetchone()
-            history_count = int(row[0] or 0) if row else 0
+                history_count = int(row[0] or 0) if row else 0
+                latest = db.execute(
+                    "SELECT captured_at, odds_phase, payload_json, source FROM race_odds_snapshot_history WHERE race_date=? AND venue_code=? AND race_no=? ORDER BY captured_at DESC, id DESC LIMIT 1",
+                    (race_date, f"{venue:02d}", race_no),
+                ).fetchone()
+                if latest:
+                    try:
+                        payload = json.loads(latest[2] or "{}")
+                    except (TypeError, ValueError):
+                        payload = {}
+                    latest_history = {
+                        "captured_at": latest[0], "phase": latest[1],
+                        "source": latest[3] or payload.get("source") or "",
+                        "odds_status": payload.get("odds_status"),
+                    }
         except Exception as exc:
             logger.warning("SAFARI_ODDS_HISTORY_STATUS_LOOKUP_FAILED date=%s venue=%s race=%s error=%s",
                            race_date, venue, race_no, str(exc)[:180])
@@ -7298,7 +7313,7 @@ def safari_odds_persistence_status_endpoint(
         # closing snapshot committed by the official-odds endpoint.
         if snapshot:
             db_phase = snapshot.get("odds_phase") or "live"
-            db_source = str(snapshot.get("source") or "")
+            db_source = str((latest_history or {}).get("source") or snapshot.get("source") or "")
             db_odds = snapshot.get("closing_odds" if db_phase == "closing" else "live_odds") or snapshot.get("odds") or {}
             result.update({
                 "phase": db_phase,
@@ -7307,7 +7322,7 @@ def safari_odds_persistence_status_endpoint(
                 "source": db_source,
                 "official_only": db_source.startswith("BOAT RACE公式サイト"),
                 "fetched_at": snapshot.get("fetched_at"),
-                "closing_fetched_at": snapshot.get("closing_fetched_at") if db_phase == "closing" else None,
+                "closing_fetched_at": (snapshot.get("closing_fetched_at") or (latest_history or {}).get("captured_at")) if db_phase == "closing" else None,
                 "odds_status": snapshot.get("odds_status"),
             })
             if db_phase == "closing" and history_count is not None:
@@ -7316,7 +7331,8 @@ def safari_odds_persistence_status_endpoint(
     if snapshot:
         phase = snapshot.get("odds_phase") or "live"
         count = len(snapshot.get("closing_odds" if phase == "closing" else "live_odds") or snapshot.get("odds") or {})
-        db_source = str(snapshot.get("source") or "")
+        db_source = str((latest_history or {}).get("source") or snapshot.get("source") or "")
+        phase = str((latest_history or {}).get("phase") or phase)
         return {
             "available": True, "status": "saved", "received_at": snapshot.get("fetched_at"),
             "phase": phase, "odds_count": count, "snapshot_saved": True,
@@ -7324,7 +7340,7 @@ def safari_odds_persistence_status_endpoint(
             "history_record_count": history_count,
             "source": db_source, "official_only": db_source.startswith("BOAT RACE公式サイト"),
             "fetched_at": snapshot.get("fetched_at"),
-            "closing_fetched_at": snapshot.get("closing_fetched_at") if phase == "closing" else None,
+            "closing_fetched_at": (snapshot.get("closing_fetched_at") or (latest_history or {}).get("captured_at")) if phase == "closing" else None,
             "odds_status": snapshot.get("odds_status"),
             "watch_registered": False,
             "note": "DBのスナップショットと履歴テーブルを直接確認しました。",
