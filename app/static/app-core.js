@@ -3174,7 +3174,7 @@ function syncOddsAutoRefresh(){
         stopRaceOddsAutoRefresh('締切時刻に到達したため、オッズの自動取得を停止しました。');
         return;
       }
-      if(currentOfficialProgress==='発売中'&&!oddsFetchInProgress)loadOdds(true);
+      if(currentOfficialProgress==='発売中'&&!oddsFetchInProgress)refreshOfficialOddsNow();
     },60000);
   }else if(isSelectedRaceDeadlineReached()){
     stopRaceOddsAutoRefresh('締切済みのため、オッズの自動取得は停止中です。');
@@ -3189,8 +3189,8 @@ function changeOddsMode(){
     help.textContent='手動モードです。買い目=オッズ を1行ずつ入力してください。入力した値だけで合成オッズを計算します。';
     status.textContent='手動入力モードです。自動更新は停止中です。';
   }else{
-    help.textContent='手入力は不要です。KRESTIVA AI予想を作成すると、公開オッズを自動取得して合成オッズを計算します。取得できない場合のみ下の「取得できない場合」を開いてください。';
-    status.textContent='BOATERSの3連単オッズ取得モードです。BOATERSページをSafariで開き、ブックマークレットから取り込んでください。';
+    help.textContent='通常は「公式オッズを取得」を押してください。公式PC版から取得し、失敗時は公式スマホ版へ自動切替します。Safari連携データは代替手段として別ボタンから反映できます。';
+    status.textContent='公式サイトからの取得モードです。Safari受信済みデータの反映とは別処理です。';
   }
   syncOddsAutoRefresh();
 }
@@ -3583,7 +3583,7 @@ async function refreshOddsFromAiQuickNav(){
  if(button?.disabled)return false;
  if(button){button.disabled=true;button.textContent='オッズ確認中…';}
  try{
-  const ok=await refreshOddsNow();
+  const ok=await refreshOfficialOddsNow();
   if(button)button.textContent=ok?'最新オッズ反映済み ✓':'オッズ未取得・再確認';
   return ok;
  }catch(error){
