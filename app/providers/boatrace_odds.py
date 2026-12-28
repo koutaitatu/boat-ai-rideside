@@ -715,6 +715,20 @@ def parse_official_mobile_trifecta_odds_html(html: str) -> dict[str, float]:
     return odds
 
 
+def _official_response_diagnostic(response: httpx.Response) -> str:
+    """Return bounded, non-sensitive diagnostics for an official odds HTML response."""
+    html = response.text or ""
+    title_match = re.search(r"<title[^>]*>(.*?)</title>", html, re.I | re.S)
+    title = re.sub(r"\\s+", " ", title_match.group(1)).strip()[:100] if title_match else "(no title)"
+    ids = len(re.findall(r"""\\bid\\s*=\\s*["']odds3t[1-6]{3}["']""", html, re.I))
+    points = len(re.findall(r"""\\bclass\\s*=\\s*["'][^"']*\\boddsPoint\\b""", html, re.I))
+    return (
+        f"http={response.status_code} final_url={str(response.url)[:180]} "
+        f"content_type={response.headers.get('content-type', '')[:80]} "
+        f"bytes={len(html)} title={title!r} odds3t_ids={ids} oddsPoint_classes={points}"
+    )
+
+
 def parse_trifecta_odds_html(html: str) -> dict[str, float]:
     """Parse all 120 trifecta cells from the official BOAT RACE odds page."""
     parser = _OddsCellParser()
@@ -1096,9 +1110,11 @@ async def fetch_candidate_trifecta_odds(
     # Try official PC first, then the official mobile page if PC is blocked or unparseable.
     if allow_official:
         pc_error = None
+        pc_response_info = "no response"
         try:
             async with httpx.AsyncClient(timeout=timeout, follow_redirects=True, headers=HEADERS) as client:
                 response = await client.get(url)
+                pc_response_info = _official_response_diagnostic(response)
                 response.raise_for_status()
                 all_odds = parse_trifecta_odds_html(response.text)
             selected = {ticket: all_odds[ticket] for ticket in candidates if ticket in all_odds}
@@ -1111,16 +1127,18 @@ async def fetch_candidate_trifecta_odds(
                     "source": "BOAT RACE公式サイト PC版（3連単）",
                     "candidate_count": len(candidates), "priced_ticket_count": len(selected),
                     "missing_odds_count": len(candidates)-len(selected), "odds": selected,
-                    "warning": "公式PC版から取得した時点のオッズです。投票直前にも公式画面で確認してください。",
+                    "warning": "公式PC版から取得した時点のオッズです。投票直前にも公式情報を確認してください。",
                 }
-            pc_error = f"PC版オッズ不足: {len(selected)}/120点"
+            pc_error = f"PC版オッズ不足: {len(selected)}/120点 [{pc_response_info}]"
         except (httpx.HTTPError, ValueError, ProviderNotConfigured) as exc:
-            pc_error = f"{type(exc).__name__}: {str(exc)[:160]}"
+            pc_error = f"{type(exc).__name__}: {str(exc)[:120]} [{pc_response_info}]"
 
         mobile_url = f"https://www.boatrace.jp/owsp/sp/race/odds3t?hd={date}&jcd={stadium_no:02d}&rno={race_no}"
+        mobile_response_info = "no response"
         try:
             async with httpx.AsyncClient(timeout=timeout, follow_redirects=True, headers=HEADERS) as client:
                 mobile_response = await client.get(mobile_url)
+                mobile_response_info = _official_response_diagnostic(mobile_response)
                 mobile_response.raise_for_status()
                 mobile_html = mobile_response.text
             all_odds = parse_official_mobile_trifecta_odds_html(mobile_html)
@@ -1137,9 +1155,9 @@ async def fetch_candidate_trifecta_odds(
                     "official_pc_error": pc_error,
                     "warning": "公式スマホ版から取得した時点のオッズです。投票直前にも公式画面で確認してください。",
                 }
-            official_error = f"PC版: {pc_error}; スマホ版: {len(selected)}/120点"
+            official_error = f"PC版: {pc_error}; スマホ版: {len(selected)}/120点 [{mobile_response_info}]"
         except (httpx.HTTPError, ValueError, ProviderNotConfigured) as exc:
-            official_error = f"PC版: {pc_error}; スマホ版: {type(exc).__name__}: {str(exc)[:160]}"
+            official_error = f"PC版: {pc_error}; スマホ版: {type(exc).__name__}: {str(exc)[:120]} [{mobile_response_info}]"
     else:
         official_error = "クラウドサーバーから公式サイトへの直接取得は行わず、公開スナップショットとSafari連携を使用します"
 
