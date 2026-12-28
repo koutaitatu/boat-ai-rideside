@@ -671,11 +671,12 @@ def parse_poseidon_trifecta_odds_html(
         return None
 
     all_odds = {}
+    last_second = {}
     for row in table_candidates[0]:
         for group in range(6):
             second_raw, third_raw, odds_raw = row[group * 3:group * 3 + 3]
             if second_raw in ("^", "〃", "同上"):
-                second = getattr(parse_poseidon_trifecta_odds_html, "_last_second", {}).get(group)
+                second = last_second.get(group)
             else:
                 try:
                     second = int(second_raw)
@@ -683,9 +684,7 @@ def parse_poseidon_trifecta_odds_html(
                     return None
                 if not 1 <= second <= 6:
                     return None
-                if not hasattr(parse_poseidon_trifecta_odds_html, "_last_second"):
-                    parse_poseidon_trifecta_odds_html._last_second = {}
-                parse_poseidon_trifecta_odds_html._last_second[group] = second
+                last_second[group] = second
             try:
                 third = int(third_raw)
                 odds_value = float(odds_raw.replace(",", "").replace("倍", "").strip())
@@ -703,10 +702,6 @@ def parse_poseidon_trifecta_odds_html(
 
     if len(all_odds) != 120:
         return None
-    # A parser call must not carry second-lane state into the next race.
-    if hasattr(parse_poseidon_trifecta_odds_html, "_last_second"):
-        delattr(parse_poseidon_trifecta_odds_html, "_last_second")
-
     page_text = " ".join("".join(parser.text_parts).split())
     time_match = re.search(r"オッズ\s*(\d{1,2}:\d{2})\s*時点", page_text)
     if not time_match:
