@@ -15332,38 +15332,25 @@ html body label:has(input[type="date"]){
 }
 </style>
 
-<style id="krestiva-venue-race-countdown-restore-v1">
-/* Restore the next-race number and live deadline countdown on compact iPhone venue cards. */
+<style id="krestiva-venue-race-countdown-restore-v2">
+/* Restore countdown in compact and two-column cards without changing the existing card grid. */
 @media(max-width:600px){
- #krestivaRaceHub #krRaceVenueGrid>.kr-race-venue,
- #krRaceVenueGrid>.kr-race-venue{
-  grid-template-columns:minmax(0,1fr) auto!important;
-  grid-template-rows:auto auto auto!important;
-  grid-template-areas:"name mode" "status deadline" "race countdown"!important;
-  align-items:center!important;
-  row-gap:5px!important;
-  min-height:0!important;
+ #krestivaRaceHub .kr-race-venue.is-compact .kr-iphone-race-meta,
+ #krestivaRaceHub .kr-race-venue.is-two-col .kr-iphone-race-meta,
+ #krestivaRaceHub #krRaceVenueGrid>.kr-race-venue.is-two-col .kr-iphone-race-meta{
+  display:block!important;
  }
- #krestivaRaceHub #krRaceVenueGrid>.kr-race-venue .kr-v-name,
- #krRaceVenueGrid>.kr-race-venue .kr-v-name{grid-area:name!important}
- #krestivaRaceHub #krRaceVenueGrid>.kr-race-venue .kr-v-mode,
- #krRaceVenueGrid>.kr-race-venue .kr-v-mode{grid-area:mode!important}
- #krestivaRaceHub #krRaceVenueGrid>.kr-race-venue .kr-v-status,
- #krRaceVenueGrid>.kr-race-venue .kr-v-status{grid-area:status!important}
- #krestivaRaceHub #krRaceVenueGrid>.kr-race-venue .kr-v-detail,
- #krRaceVenueGrid>.kr-race-venue .kr-v-detail{grid-area:deadline!important}
- #krestivaRaceHub #krRaceVenueGrid>.kr-race-venue .kr-iphone-race-meta,
- #krRaceVenueGrid>.kr-race-venue .kr-iphone-race-meta{
-  display:block!important;grid-area:race!important;min-width:0!important;
+ #krestivaRaceHub .kr-race-venue.is-compact .kr-iphone-countdown,
+ #krestivaRaceHub .kr-race-venue.is-two-col .kr-iphone-countdown,
+ #krestivaRaceHub #krRaceVenueGrid>.kr-race-venue.is-two-col .kr-iphone-countdown{
+  display:inline-flex!important;visibility:visible!important;opacity:1!important;
+  grid-area:countdown!important;justify-self:end!important;align-self:center!important;
+  min-width:0!important;max-width:100%!important;
+  margin:0!important;padding:3px 7px!important;
   font-size:10px!important;line-height:1.25!important;white-space:nowrap!important;
+  color:#eaf6ff!important;background:#102a42!important;
+  border:1px solid rgba(95,190,220,.45)!important;border-radius:999px!important;
  }
- #krestivaRaceHub #krRaceVenueGrid>.kr-race-venue .kr-iphone-countdown,
- #krRaceVenueGrid>.kr-race-venue .kr-iphone-countdown{
-  display:inline-flex!important;grid-area:countdown!important;justify-self:end!important;
-  align-items:center!important;min-width:0!important;max-width:100%!important;
-  font-size:10px!important;line-height:1.25!important;white-space:nowrap!important;
- }
- #krestivaRaceHub #krRaceVenueGrid>.kr-race-venue .kr-iphone-countdown[hidden],
- #krRaceVenueGrid>.kr-race-venue .kr-iphone-countdown[hidden]{display:none!important}
+ #krestivaRaceHub .kr-race-venue .kr-iphone-countdown[hidden]{display:none!important}
 }
 </style>
