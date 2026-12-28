@@ -71,9 +71,8 @@ def test_official_mobile_parser_rejects_missing_or_unavailable_odds():
 def test_parse_skips_unavailable_cells_without_guessing():
     values = ["-"] + ["2.4"] * 119
     html = "".join(f'<td class="oddsPoint">{value}</td>' for value in values)
-    parsed = parse_trifecta_odds_html(html)
-    assert "1-2-3" not in parsed
-    assert len(parsed) == 119
+    with pytest.raises(ProviderNotConfigured, match="119/120"):
+        parse_trifecta_odds_html(html)
 
 
 def test_parser_rejects_unrecognized_page_structure():
