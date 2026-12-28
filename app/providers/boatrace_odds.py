@@ -766,6 +766,33 @@ def parse_trifecta_odds_html(html: str) -> dict[str, float]:
     return odds
 
 
+def _official_cell_diagnostic(html: str, candidates: list) -> str:
+    """Summarize cell text parsing without logging the full official HTML."""
+    parser = _OddsCellParser()
+    parser.feed(html)
+    numeric = 0
+    parsed_keys = set()
+    samples = []
+    for combo, raw in zip(TRIFECTA_ORDER, parser.cells):
+        value = raw.replace(",", "").replace("倍", "").strip()
+        if re.fullmatch(r"\\d+(?:\\.\\d+)?", value):
+            number = float(value)
+            if 1.0 <= number < float("inf"):
+                numeric += 1
+                parsed_keys.add("-".join(map(str, combo)))
+        if len(samples) < 5:
+            samples.append(repr(raw[:48]))
+    candidate_keys = {
+        "-".join(map(str, item)) if isinstance(item, (tuple, list)) else str(item)
+        for item in candidates
+    }
+    return (
+        f"cell_count={len(parser.cells)} numeric_count={numeric} "
+        f"candidate_count={len(candidate_keys)} matched_count={len(parsed_keys & candidate_keys)} "
+        f"sample_cells={samples}"
+    )
+
+
 async def _fetch_boaters_odds(
     stadium_no: int,
     race_no: int,
@@ -1147,7 +1174,11 @@ async def fetch_candidate_trifecta_odds(
                 }
             pc_error = f"PC版オッズ不足: {len(selected)}/120点 [{pc_response_info}]"
         except (httpx.HTTPError, ValueError, ProviderNotConfigured) as exc:
-            pc_error = f"{type(exc).__name__}: {str(exc)[:120]} [{pc_response_info}]"
+            try:
+                cell_info = _official_cell_diagnostic(response.text, candidates) if "response" in locals() else "cells=unavailable"
+            except Exception as diagnostic_exc:
+                cell_info = f"cell_diagnostic_error={type(diagnostic_exc).__name__}"
+            pc_error = f"{type(exc).__name__}: {str(exc)[:100]} [{pc_response_info}; {cell_info}]"
 
         mobile_url = f"https://www.boatrace.jp/owsp/sp/race/odds3t?hd={date}&jcd={stadium_no:02d}&rno={race_no}"
         mobile_response_info = "no response"
