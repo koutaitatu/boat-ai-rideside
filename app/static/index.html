@@ -15514,3 +15514,79 @@ html body label:has(input[type="date"]){
  }
 }
 </style>
+
+
+<style id="krestiva-venue-night-deadline-stack-r5">
+/* iPhone: put day/night and deadline on separate rows so long labels never collide. */
+@media(max-width:600px){
+ #krestivaRaceHub #krRaceVenueGrid>.kr-race-venue.is-two-col,
+ #krRaceVenueGrid>.kr-race-venue.is-two-col{
+  display:grid!important;
+  grid-template-columns:minmax(0,1fr)!important;
+  grid-template-rows:auto auto auto auto auto auto!important;
+  grid-template-areas:"name" "mode" "deadline" "status" "race" "countdown"!important;
+  align-content:space-between!important;
+  align-items:center!important;
+  justify-items:stretch!important;
+  row-gap:7px!important;
+  min-width:0!important;
+  min-height:178px!important;
+  height:auto!important;
+  box-sizing:border-box!important;
+  overflow:visible!important;
+ }
+ #krestivaRaceHub #krRaceVenueGrid>.kr-race-venue.is-two-col .kr-v-mode,
+ #krRaceVenueGrid>.kr-race-venue.is-two-col .kr-v-mode{
+  grid-area:mode!important;
+  display:inline-flex!important;
+  justify-self:start!important;
+  align-self:center!important;
+  width:max-content!important;
+  min-width:0!important;
+  max-width:100%!important;
+  box-sizing:border-box!important;
+  overflow:visible!important;
+  text-overflow:clip!important;
+  white-space:nowrap!important;
+  word-break:keep-all!important;
+  overflow-wrap:normal!important;
+  writing-mode:horizontal-tb!important;
+  padding:4px 9px!important;
+  margin:0!important;
+  font-size:11px!important;
+  line-height:1.25!important;
+ }
+ #krestivaRaceHub #krRaceVenueGrid>.kr-race-venue.is-two-col .kr-v-detail,
+ #krRaceVenueGrid>.kr-race-venue.is-two-col .kr-v-detail{
+  grid-area:deadline!important;
+  display:inline-flex!important;
+  justify-self:start!important;
+  align-self:center!important;
+  width:max-content!important;
+  min-width:0!important;
+  max-width:100%!important;
+  box-sizing:border-box!important;
+  white-space:nowrap!important;
+  word-break:keep-all!important;
+  writing-mode:horizontal-tb!important;
+  margin:0!important;
+  padding:4px 8px!important;
+  font-size:11px!important;
+  line-height:1.25!important;
+ }
+ #krestivaRaceHub #krRaceVenueGrid>.kr-race-venue.is-two-col .kr-iphone-race-meta,
+ #krRaceVenueGrid>.kr-race-venue.is-two-col .kr-iphone-race-meta{
+  grid-area:race!important;
+  justify-self:start!important;
+  width:max-content!important;
+  max-width:100%!important;
+  min-width:0!important;
+ }
+ #krestivaRaceHub #krRaceVenueGrid>.kr-race-venue.is-two-col .kr-iphone-countdown,
+ #krRaceVenueGrid>.kr-race-venue.is-two-col .kr-iphone-countdown{
+  grid-area:countdown!important;
+  justify-self:end!important;
+  max-width:100%!important;
+ }
+}
+</style>
