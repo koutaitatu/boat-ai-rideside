@@ -663,16 +663,43 @@ def parse_poseidon_trifecta_odds_html(
     """Parse Poseidon's six groups × 20 rows; reject ambiguous/incomplete tables."""
     parser = _PoseidonOddsTableParser()
     parser.feed(html)
+    # Poseidon may render the six first-place groups either as one
+    # 18-column table or as six side-by-side 3-column tables. Normalize
+    # both layouts, discarding header/label rows but never guessing values.
     table_candidates = [
         rows for rows in parser.tables
         if len(rows) == 20 and all(len(row) == 18 for row in rows)
     ]
-    if len(table_candidates) != 1:
+    normalized_groups = []
+    for rows in parser.tables:
+        data_rows = []
+        for row in rows:
+            if len(row) != 3:
+                continue
+            second_raw, third_raw, odds_raw = row
+            if second_raw not in ("^", "〃", "同上") and not re.fullmatch(r"[1-6]", second_raw):
+                continue
+            if not re.fullmatch(r"[1-6]", third_raw):
+                continue
+            if not re.fullmatch(r"[0-9]+(?:,[0-9]{3})*(?:\\.[0-9]+)?(?:倍)?", odds_raw):
+                continue
+            data_rows.append(row)
+        if len(data_rows) == 20:
+            normalized_groups.append(data_rows)
+
+    if len(table_candidates) == 1:
+        normalized_rows = table_candidates[0]
+    elif len(normalized_groups) == 6:
+        normalized_rows = [
+            [cell for group_rows in normalized_groups for cell in group_rows[row_index]]
+            for row_index in range(20)
+        ]
+    else:
         return None
 
     all_odds = {}
     last_second = {}
-    for row in table_candidates[0]:
+    for row in normalized_rows:
         for group in range(6):
             second_raw, third_raw, odds_raw = row[group * 3:group * 3 + 3]
             if second_raw in ("^", "〃", "同上"):
