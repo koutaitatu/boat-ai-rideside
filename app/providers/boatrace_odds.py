@@ -558,6 +558,55 @@ def parse_official_odds_metadata(html: str, race_date: str) -> dict:
     return {"race_odds_at": observed.isoformat(timespec="seconds"), "odds_status": status}
 
 
+class _OfficialMobileOddsParser(HTMLParser):
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.cells = {}
+        self.current = None
+        self.parts = []
+
+    def handle_starttag(self, tag, attrs):
+        if tag.lower() == "td":
+            cell_id = dict(attrs).get("id", "")
+            if re.fullmatch(r"odds3t[1-6]{3}", cell_id):
+                self.current, self.parts = cell_id, []
+
+    def handle_data(self, data):
+        if self.current is not None:
+            self.parts.append(data)
+
+    def handle_endtag(self, tag):
+        if tag.lower() == "td" and self.current is not None:
+            if self.current in self.cells:
+                raise ProviderNotConfigured(f"公式スマホ版オッズID重複: {self.current}")
+            self.cells[self.current] = " ".join("".join(self.parts).split())
+            self.current, self.parts = None, []
+
+
+def parse_official_mobile_trifecta_odds_html(html: str) -> dict[str, float]:
+    """Parse official mobile 3T odds using explicit odds3tXYZ identifiers."""
+    parser = _OfficialMobileOddsParser()
+    parser.feed(html)
+    expected = {
+        f"odds3t{a}{b}{c}"
+        for a in range(1, 7) for b in range(1, 7) if b != a
+        for c in range(1, 7) if c not in (a, b)
+    }
+    if len(parser.cells) != 120 or set(parser.cells) != expected:
+        raise ProviderNotConfigured(f"公式スマホ版オッズIDが120通り揃いません（{len(parser.cells)}/120）。")
+    odds = {}
+    for cell_id, raw in parser.cells.items():
+        combo = cell_id[len("odds3t"):]
+        value = raw.replace(",", "").replace("倍", "").strip()
+        if not re.fullmatch(r"\d+(?:\.\d+)?", value):
+            raise ProviderNotConfigured(f"公式スマホ版オッズが数値ではありません: {combo}={raw}")
+        number = float(value)
+        if not (1.0 <= number < float("inf")):
+            raise ProviderNotConfigured(f"公式スマホ版オッズ値が不正です: {combo}={raw}")
+        odds[f"{combo[0]}-{combo[1]}-{combo[2]}"] = number
+    return odds
+
+
 def parse_trifecta_odds_html(html: str) -> dict[str, float]:
     """Parse all 120 trifecta cells from the official BOAT RACE odds page."""
     parser = _OddsCellParser()
@@ -880,10 +929,9 @@ async def fetch_candidate_trifecta_odds(
     else:
         boaters_diagnostics.append({"source": "BOATERS 3連単", "status": "skipped", "detail": "サーバー側バックグラウンド監視ではSafariセッションを使えないため、BOATERSへの直接アクセスを省略"})
 
-    # BOAT RACE may reject requests from cloud hosting with HTTP 403.
-    # In that case, try existing public snapshots; every fallback labels its
-    # source and freshness limitations so callers never mistake it for official live odds.
+    # Try official PC first, then the official mobile page if PC is blocked or unparseable.
     if allow_official:
+        pc_error = None
         try:
             async with httpx.AsyncClient(timeout=timeout, follow_redirects=True, headers=HEADERS) as client:
                 response = await client.get(url)
@@ -891,34 +939,43 @@ async def fetch_candidate_trifecta_odds(
                 all_odds = parse_trifecta_odds_html(response.text)
             selected = {ticket: all_odds[ticket] for ticket in candidates if ticket in all_odds}
             if selected and (not full_market or len(selected) == 120):
-                fetched_at = now.isoformat(timespec="seconds")
-                official_meta = parse_official_odds_metadata(response.text, date)
+                meta = parse_official_odds_metadata(response.text, date)
                 return {
-                    "venue": f"{stadium_no:02d}",
-                    "race_no": race_no,
-                    "date": date,
-                    "fetched_at": fetched_at,
-                    "race_odds_at": official_meta["race_odds_at"],
-                    "odds_status": official_meta["odds_status"],
-                    "source": "BOAT RACE公式サイト（3連単）",
-                    "candidate_count": len(candidates),
-                    "priced_ticket_count": len(selected),
-                    "missing_odds_count": len(candidates) - len(selected),
-                    "odds": selected,
-                    "warning": "公式ページから取得した時点のオッズです。投票直前にも公式画面で確認してください。",
+                    "venue": f"{stadium_no:02d}", "race_no": race_no, "date": date,
+                    "fetched_at": now.isoformat(timespec="seconds"),
+                    "race_odds_at": meta["race_odds_at"], "odds_status": meta["odds_status"],
+                    "source": "BOAT RACE公式サイト PC版（3連単）",
+                    "candidate_count": len(candidates), "priced_ticket_count": len(selected),
+                    "missing_odds_count": len(candidates)-len(selected), "odds": selected,
+                    "warning": "公式PC版から取得した時点のオッズです。投票直前にも公式画面で確認してください。",
                 }
-            elif selected:
-                official_error = f"3連単オッズ不足: {len(selected)}/120点"
-        except (httpx.HTTPError, ValueError) as exc:
-            response_error = getattr(exc, "response", None)
-            status = getattr(response_error, "status_code", None)
-            final_url = str(getattr(response_error, "url", "") or "")
-            content_type = (getattr(response_error, "headers", {}) or {}).get("content-type", "")
-            body_length = len(getattr(response_error, "content", b"") or b"")
-            official_error = f"{type(exc).__name__}: {str(exc)[:120]}"
-            if status is not None:
-                final_host = httpx.URL(final_url).host if final_url else "unknown"
-                official_error += f"; HTTP={status}; body_bytes={body_length}; content_type={content_type[:60]}; final_host={final_host}"
+            pc_error = f"PC版オッズ不足: {len(selected)}/120点"
+        except (httpx.HTTPError, ValueError, ProviderNotConfigured) as exc:
+            pc_error = f"{type(exc).__name__}: {str(exc)[:160]}"
+
+        mobile_url = f"https://www.boatrace.jp/owsp/sp/race/odds3t?hd={date}&jcd={stadium_no:02d}&rno={race_no}"
+        try:
+            async with httpx.AsyncClient(timeout=timeout, follow_redirects=True, headers=HEADERS) as client:
+                mobile_response = await client.get(mobile_url)
+                mobile_response.raise_for_status()
+                mobile_html = mobile_response.text
+            all_odds = parse_official_mobile_trifecta_odds_html(mobile_html)
+            selected = {ticket: all_odds[ticket] for ticket in candidates}
+            if selected and (not full_market or len(selected) == 120):
+                meta = parse_official_odds_metadata(mobile_html, date)
+                return {
+                    "venue": f"{stadium_no:02d}", "race_no": race_no, "date": date,
+                    "fetched_at": datetime.now(ZoneInfo("Asia/Tokyo")).isoformat(timespec="seconds"),
+                    "race_odds_at": meta["race_odds_at"], "odds_status": meta["odds_status"],
+                    "source": "BOAT RACE公式サイト スマホ版（3連単）",
+                    "candidate_count": len(candidates), "priced_ticket_count": len(selected),
+                    "missing_odds_count": len(candidates)-len(selected), "odds": selected,
+                    "official_pc_error": pc_error,
+                    "warning": "公式スマホ版から取得した時点のオッズです。投票直前にも公式画面で確認してください。",
+                }
+            official_error = f"PC版: {pc_error}; スマホ版: {len(selected)}/120点"
+        except (httpx.HTTPError, ValueError, ProviderNotConfigured) as exc:
+            official_error = f"PC版: {pc_error}; スマホ版: {type(exc).__name__}: {str(exc)[:160]}"
     else:
         official_error = "クラウドサーバーから公式サイトへの直接取得は行わず、公開スナップショットとSafari連携を使用します"
 

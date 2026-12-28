@@ -26,6 +26,35 @@ def test_parse_all_120_official_odds_cells():
     assert len(parsed) == 120
 
 
+def test_parse_official_mobile_trifecta_odds_by_id():
+    from app.providers.boatrace_odds import parse_official_mobile_trifecta_odds_html
+
+    html = "".join(
+        f'<td id="odds3t{a}{b}{c}">'
+        f'{"29.4" if (a,b,c)==(1,2,3) else "74.3" if (a,b,c)==(2,1,3) else "4.2"}'
+        f'</td>'
+        for a in range(1,7) for b in range(1,7) if b != a
+        for c in range(1,7) if c not in (a,b)
+    )
+    parsed = parse_official_mobile_trifecta_odds_html(html)
+    assert len(parsed) == 120
+    assert parsed["1-2-3"] == 29.4
+    assert parsed["2-1-3"] == 74.3
+
+
+def test_official_mobile_parser_rejects_missing_or_unavailable_odds():
+    from app.providers.boatrace_odds import parse_official_mobile_trifecta_odds_html
+
+    html = "".join(
+        f'<td id="odds3t{a}{b}{c}">'
+        f'{"-" if (a,b,c)==(1,2,3) else "5.0"}</td>'
+        for a in range(1,7) for b in range(1,7) if b != a
+        for c in range(1,7) if c not in (a,b)
+    )
+    with pytest.raises(ProviderNotConfigured):
+        parse_official_mobile_trifecta_odds_html(html)
+
+
 def test_parse_skips_unavailable_cells_without_guessing():
     values = ["-"] + ["2.4"] * 119
     html = "".join(f'<td class="oddsPoint">{value}</td>' for value in values)
