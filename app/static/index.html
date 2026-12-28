@@ -4918,6 +4918,13 @@ html[data-kr-theme="purple"] body .wrap .krx-bottom button.active{
 #dailyAuditDashboard .audit-race-heads{color:#405875!important;opacity:1!important}
 #dailyAuditDashboard .audit-race-status{opacity:1!important}
 </style>
+
+<style id="ai-nightly-tabs-compact-fix-v1">
+#aiNightlyCompare #aiNightlyTabs{grid-template-columns:repeat(5,minmax(0,1fr))!important;gap:5px!important}
+#aiNightlyCompare #aiNightlyTabs .ai-night-tab{display:flex!important;flex-direction:column!important;align-items:center!important;justify-content:center!important;gap:1px!important;min-width:0!important;min-height:54px!important;padding:6px 2px!important;font-size:clamp(10px,2.8vw,12px)!important;line-height:1.15!important;letter-spacing:-.25px!important;white-space:normal!important;overflow-wrap:normal!important;word-break:keep-all!important;text-overflow:clip!important}
+#aiNightlyCompare #aiNightlyTabs .ai-night-tab span{display:block!important;max-width:100%!important;white-space:nowrap!important}
+@media(min-width:520px){#aiNightlyCompare #aiNightlyTabs .ai-night-tab{min-height:52px!important;font-size:13px!important}}
+</style>
 </head>
 <body>
 <div id="krestivaSearchLauncher" style="position:fixed!important;left:0!important;top:78vh!important;z-index:2147483647!important;display:flex!important;align-items:flex-start!important;gap:0!important;transform:translateY(-50%)!important">
@@ -5924,11 +5931,11 @@ body #krestivaRaceHub{margin-bottom:14px!important}
  <h2 style="margin:0 0 6px;color:#fff">🌙 AI検証センター｜毎晩の比較</h2>
  <p style="margin:0 0 12px;color:#c7d8eb;font-size:13px;line-height:1.65">同じレース・同じ確定結果で比較するための入口です。未保存の予想や参考再計算は正式な事前予想の成績に混ぜません。</p>
  <div id="aiNightlyTabs" role="tablist" aria-label="AIモデル比較" style="display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;margin:10px 0">
-  <button type="button" class="ai-night-tab active" data-model="new" onclick="selectAiNightlyModel('new')" aria-label="新AI" title="新AI" aria-selected="true">新AI</button>
-  <button type="button" class="ai-night-tab" data-model="legacy" onclick="selectAiNightlyModel('legacy')" aria-label="従来AI" title="従来AI" aria-selected="false">従来</button>
-  <button type="button" class="ai-night-tab" data-model="ride" onclick="selectAiNightlyModel('ride')" aria-label="RIDE SIDE" title="RIDE SIDE" aria-selected="false">RIDE</button>
-  <button type="button" class="ai-night-tab" data-model="character" onclick="selectAiNightlyModel('character')" aria-label="KRESTIVA AI" title="KRESTIVA AI" aria-selected="false">KREST</button>
-  <button type="button" class="ai-night-tab" data-model="compare" onclick="selectAiNightlyModel('compare')" aria-label="4者比較" title="4者比較" aria-selected="false">4者比較</button>
+  <button type="button" class="ai-night-tab active" data-model="new" onclick="selectAiNightlyModel('new')" aria-label="新AI" title="新AI" aria-selected="true"><span>新AI</span></button>
+  <button type="button" class="ai-night-tab" data-model="legacy" onclick="selectAiNightlyModel('legacy')" aria-label="従来AI" title="従来AI" aria-selected="false"><span>従来AI</span></button>
+  <button type="button" class="ai-night-tab" data-model="ride" onclick="selectAiNightlyModel('ride')" aria-label="RIDE SIDE" title="RIDE SIDE" aria-selected="false"><span>RIDE</span><span>SIDE</span></button>
+  <button type="button" class="ai-night-tab" data-model="character" onclick="selectAiNightlyModel('character')" aria-label="KRESTIVA AI" title="KRESTIVA AI" aria-selected="false"><span>KRESTIVA</span><span>AI</span></button>
+  <button type="button" class="ai-night-tab" data-model="compare" onclick="selectAiNightlyModel('compare')" aria-label="4者比較" title="4者比較" aria-selected="false"><span>4者比較</span></button>
  </div>
  <div id="aiNightlyModelPanel" style="padding:12px;border:1px solid #456584;border-radius:12px;background:#172f4b;color:#f4f8ff">
   <strong id="aiNightlyModelTitle" style="color:#fff">新AI｜独立予想エンジン</strong>
