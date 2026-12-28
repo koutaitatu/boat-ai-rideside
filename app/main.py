@@ -2023,17 +2023,7 @@ async def _preview_monitor_worker():
         })
         try:
             venue_data = await provider.get_today_venues(date_key, force_refresh=False)
-            # Sort venues by their next scheduled cutoff so a venue with an
-            # imminent race is not delayed behind venues listed earlier in the feed.
-            def _venue_cutoff_sort_key(item):
-                parsed = _parse_race_deadline((item[1] or {}).get("current_deadline"), now.date())
-                return parsed.timestamp() if parsed else float("inf")
-
-            ordered_venues = sorted(
-                (venue_data.get("venues") or {}).items(),
-                key=_venue_cutoff_sort_key,
-            )
-            for venue_code, venue_info in ordered_venues:
+            for venue_code, venue_info in (venue_data.get("venues") or {}).items():
                 try:
                     venue_no = int(venue_code)
                     if venue_no not in range(1, 25) or str((venue_info or {}).get("status")) == "終了":
@@ -2590,6 +2580,16 @@ async def _background_odds_worker():
             # JSON changes only periodically; forcing a full download on every pass
             # needlessly parses a large nationwide payload and stalls the event loop.
             venue_data = await provider.get_today_venues(today, force_refresh=False)
+            # Sort venues by their next scheduled cutoff so the nearest deadline
+            # is processed first, regardless of feed ordering.
+            def _venue_cutoff_sort_key(item):
+                parsed = _parse_race_deadline((item[1] or {}).get("current_deadline"), now.date())
+                return parsed.timestamp() if parsed else float("inf")
+
+            ordered_venues = sorted(
+                (venue_data.get("venues") or {}).items(),
+                key=_venue_cutoff_sort_key,
+            )
             # Keep the worker dormant outside the useful pre-race window. The
             # schedule endpoint exposes the next upcoming cutoff per venue.
             upcoming_deadlines = []
