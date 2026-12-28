@@ -60,12 +60,12 @@ def day_range(start: date, end: date):
         current += timedelta(days=1)
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--start", default="20251220", help="YYYYMMDD, inclusive")
     parser.add_argument("--end", default="20261228", help="YYYYMMDD, inclusive")
     parser.add_argument("--dry-run", action="store_true")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
 
     source_url = os.getenv("OLD_SUPABASE_DATABASE_URL", "").strip()
     target_url = os.getenv("DATABASE_URL", "").strip()
