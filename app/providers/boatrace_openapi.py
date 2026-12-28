@@ -1285,6 +1285,28 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     source_label TEXT NOT NULL DEFAULT '',
                     created_at TEXT NOT NULL
                 )""")
+                # Persist resumable New AI bulk-generation jobs on both SQLite
+                # and PostgreSQL. The table must exist before startup recovery runs.
+                db.execute("""CREATE TABLE IF NOT EXISTS new_ai_bulk_jobs (
+                    job_id TEXT PRIMARY KEY,
+                    race_date TEXT NOT NULL,
+                    status TEXT NOT NULL,
+                    total INTEGER NOT NULL DEFAULT 0,
+                    processed INTEGER NOT NULL DEFAULT 0,
+                    saved INTEGER NOT NULL DEFAULT 0,
+                    already_saved INTEGER NOT NULL DEFAULT 0,
+                    skipped INTEGER NOT NULL DEFAULT 0,
+                    failed INTEGER NOT NULL DEFAULT 0,
+                    current_json TEXT NOT NULL DEFAULT 'null',
+                    targets_json TEXT NOT NULL DEFAULT '[]',
+                    skip_reasons_json TEXT NOT NULL DEFAULT '[]',
+                    skip_reason_counts_json TEXT NOT NULL DEFAULT '{}',
+                    errors_json TEXT NOT NULL DEFAULT '[]',
+                    updated_at TEXT NOT NULL,
+                    started_at TEXT,
+                    finished_at TEXT
+                )""")
+                db.execute("CREATE INDEX IF NOT EXISTS idx_new_ai_bulk_jobs_status_created ON new_ai_bulk_jobs(status, updated_at)")
                 if self._db_backend == "PostgreSQL":
                     # Avoid issuing ALTER TABLE on every worker restart. Even
                     # ADD COLUMN IF NOT EXISTS takes an AccessExclusiveLock when
