@@ -1749,37 +1749,34 @@ async def _notify_ss_rank_if_qualified(race_date, venue_no, race_no, venue_label
             "race_date": str(race_date), "venue": int(venue_no), "race": int(race_no),
             "head_candidates": head_label, "common_tickets": common_tickets[:12],
         })
-        line_token = os.getenv("LINE_CHANNEL_ACCESS_TOKEN", "").strip()
-        line_user_id = os.getenv("LINE_TO_USER_ID", "").strip()
-        if line_token and re.fullmatch(r"[UCR][0-9a-fA-F]{32}", line_user_id):
+        telegram_token = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
+        telegram_chat_id = os.getenv("TELEGRAM_CHAT_ID", "").strip()
+        if telegram_token and re.fullmatch(r"\\d+:[A-Za-z0-9_-]{30,}", telegram_token) and re.fullmatch(r"-?\\d{1,20}", telegram_chat_id):
             try:
+                telegram_message = "\\n".join([
+                    notification_title,
+                    notification_body,
+                    f"頭候補：{head_label}",
+                    "共通買い目：" + "、".join(common_tickets[:12]),
+                    f"https://krestiva-ai-staging.onrender.com/?venue={venue_no}&race={race_no}&date={race_date}",
+                ])
                 async with httpx.AsyncClient(timeout=8.0) as client:
-                    line_response = await client.post(
-                        "https://api.line.me/v2/bot/message/push",
-                        headers={"Authorization": f"Bearer {line_token}"},
-                        json={
-                            "to": line_user_id,
-                            "messages": [{
-                                "type": "text",
-                                "text": notification_title + "\\n" + notification_body
-                                    + "\\n頭候補：" + head_label
-                                    + "\\n共通買い目：" + "、".join(common_tickets[:12])
-                                    + f"\\nhttps://krestiva-ai-staging.onrender.com/?venue={venue_no}&race={race_no}&date={race_date}"
-                            }]
-                        },
+                    telegram_response = await client.post(
+                        f"https://api.telegram.org/bot{telegram_token}/sendMessage",
+                        json={"chat_id": telegram_chat_id, "text": telegram_message, "disable_web_page_preview": True},
                     )
-                if line_response.is_success:
-                    logger.info("SS_RANK_LINE_SENT date=%s venue=%s race=%s",
+                if telegram_response.is_success and (telegram_response.json() or {}).get("ok") is True:
+                    logger.info("SS_RANK_TELEGRAM_SENT date=%s venue=%s race=%s",
                                 race_date, venue_no, race_no)
                 else:
-                    logger.warning("SS_RANK_LINE_FAILED status=%s date=%s venue=%s race=%s",
-                                   line_response.status_code, race_date, venue_no, race_no)
-            except Exception as line_exc:
-                logger.warning("SS_RANK_LINE_FAILED error=%s date=%s venue=%s race=%s",
-                               type(line_exc).__name__, race_date, venue_no, race_no)
+                    logger.warning("SS_RANK_TELEGRAM_FAILED status=%s date=%s venue=%s race=%s",
+                                   telegram_response.status_code, race_date, venue_no, race_no)
+            except Exception as telegram_exc:
+                logger.warning("SS_RANK_TELEGRAM_FAILED error=%s date=%s venue=%s race=%s",
+                               type(telegram_exc).__name__, race_date, venue_no, race_no)
         else:
-            logger.info("SS_RANK_LINE_SKIPPED token_configured=%s recipient_valid=%s",
-                        bool(line_token), bool(re.fullmatch(r"[UCR][0-9a-fA-F]{32}", line_user_id)))
+            logger.info("SS_RANK_TELEGRAM_SKIPPED token_configured=%s chat_id_valid=%s",
+                        bool(telegram_token), bool(re.fullmatch(r"-?\\d{1,20}", telegram_chat_id)))
         logger.info("SS_RANK_PUSH_SENT date=%s venue=%s race=%s head_votes=%s ticket_votes=%s",
                     race_date, venue_no, race_no, strongest_head, strongest_ticket)
         return True
