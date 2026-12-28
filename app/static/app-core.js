@@ -62,14 +62,9 @@ try{
       el.style.cssText='position:fixed!important;left:8px!important;right:8px!important;top:8px!important;z-index:2147483646!important;display:block!important;padding:10px 12px!important;border:2px solid '+(isError?'#b91c1c':'#16805d')+'!important;border-radius:10px!important;background:'+(isError?'#fee2e2':'#dcfce7')+'!important;color:'+(isError?'#991b1b':'#166534')+'!important;font:12px/1.45 -apple-system,BlinkMacSystemFont,sans-serif!important;white-space:normal!important;overflow-wrap:anywhere!important;pointer-events:none!important;box-shadow:0 3px 14px #0005!important';
     }
   };
-  showBootMessage('操作診断：画面起動済み。ボタンを押すと反応を確認します。');
+  // Keep only actionable runtime errors; do not show startup or tap-detection banners.
   window.addEventListener('error',event=>showBootMessage('JavaScriptエラー：'+(event.message||'JavaScript error')+' ／ '+(event.filename||'')+':'+(event.lineno||''),true));
   window.addEventListener('unhandledrejection',event=>showBootMessage('非同期処理エラー：'+String(event.reason?.message||event.reason||'unknown'),true));
-  document.addEventListener('pointerdown',event=>{
-    const t=event.target;
-    const name=t?.closest?.('button,a,[role="button"],.main-tab')||t;
-    showBootMessage('タップ検知：'+(name?.id?'#'+name.id:(name?.className?.toString?.().slice(0,70)||name?.tagName||'不明')));
-  },true);
   window.__krestivaFinishBoot=(message)=>{
     const overlay=document.getElementById('appBootOverlay');
     const label=document.getElementById('appBootMessage');
