@@ -226,7 +226,14 @@ body.venue-picker-open{overflow:hidden}
 
 
 /* Venue-level accordion for compact audit navigation */
-.audit-venue-list{display:grid;gap:8px;margin:8px 0 12px}
+.audit-venue-list{display:flex;flex-direction:column;align-items:stretch;width:100%;min-width:0;gap:8px;margin:8px 0 12px;box-sizing:border-box}
+.audit-venue-column{display:flex;flex-direction:column;align-items:stretch;gap:8px;min-width:0;width:100%}
+.audit-venue-group{align-self:stretch;width:100%;min-width:0;max-width:100%;box-sizing:border-box}
+.audit-race-list-nested{display:grid;grid-template-columns:minmax(0,1fr);width:100%;min-width:0;box-sizing:border-box}
+.audit-venue-group:not([open])>.audit-race-list-nested{display:none!important}
+.audit-venue-group[open]>.audit-race-list-nested{display:grid}
+.audit-race-row{width:100%;min-width:0;box-sizing:border-box}
+@media(max-width:520px){.audit-venue-list{display:flex;flex-direction:column}}
 .audit-venue-group{border:1px solid #cfd9e8;border-radius:12px;background:#fff;overflow:hidden}
 .audit-venue-summary{display:grid;grid-template-columns:minmax(75px,1fr) auto auto 14px;align-items:center;gap:8px;min-height:48px;padding:9px 12px;cursor:pointer;list-style:none;background:#f7f9fc}
 .audit-venue-summary::-webkit-details-marker{display:none}
@@ -2791,10 +2798,34 @@ html body #racerProfileModal .racer-profile-source {
  </div>
  <div class="dashboard-status"><strong>現地購入前の確認</strong><p style="margin:6px 0 0">締切直前に公式の出走表・展示・オッズを再確認してください。本場モードの表示だけで購入を確定せず、買い目と金額をマークシートへ転記する前に必ず照合してください。</p></div>
 </section>
-<section class="card" data-panel="analysis" hidden><div class="dashboard-hero"><h2>KRESTIVA AI 分析</h2><p>保存済み予想と結果照合データから、AIの成績を数字で確認します。</p></div><div class="dashboard-head"><div><h2 style="margin:0">全期間の成績</h2><p class="muted" style="margin:3px 0 0">結果照合済みレースのみを的中率の分母にします。</p></div><button type="button" class="secondary" id="aiAnalysisRefresh" onclick="loadAiAnalysis()">成績を更新</button></div><div class="dashboard-kpis"><div class="dashboard-kpi"><small>AI予想保存</small><strong id="analysisPredictions">—</strong></div><div class="dashboard-kpi"><small>結果照合</small><strong id="analysisEvaluated">—</strong></div><div class="dashboard-kpi"><small>頭候補内的中率</small><strong id="analysisCandidateRate">—</strong></div><div class="dashboard-kpi"><small>RIDE SIDE 3連単的中率</small><strong id="analysisRideRate">—</strong></div></div><h3>成績グラフ</h3><div class="analysis-chart-grid"><section class="analysis-chart-card"><h3>競艇場別 RIDE SIDE的中率</h3><p class="muted">照合件数で3段階に分離。的中率だけで順位を誤認しない表示です。</p><h4>30レース以上｜比較的安定した評価</h4><div id="analysisVenueStrongChart" class="analysis-bars"></div><h4>10〜29レース｜暫定ランキング</h4><div id="analysisVenueMidChart" class="analysis-bars"></div><h4>10レース未満｜参考値（順位評価から分離）</h4><div id="analysisVenueSmallChart" class="analysis-bars"></div></section><section class="analysis-chart-card"><h3>頭候補・艇番別的中率</h3><p class="muted">その艇が頭候補に選ばれたレースを分母に集計。</p><div id="analysisBoatChart" class="analysis-bars"></div></section><section class="analysis-chart-card"><h3>合成オッズ区分別 RIDE SIDE的中率</h3><p class="muted">保存された合成オッズ区分ごとの照合成績です。</p><div id="analysisOddsChart" class="analysis-bars"></div></section></div><section class="analysis-chart-card" style="margin:16px 0"><h3>AI予想対決｜確定結果との比較</h3><p class="muted">保存済み予想のうち、結果照合済みレースだけで現行AIとコース情報モデルを比較します。</p><div id="aiDuelPerformance" class="muted">対決成績を集計中…</div><div id="aiDuelTicketSimulation" class="muted" style="margin-top:14px;padding-top:12px;border-top:1px solid #dbe3ef">5,000円・28点の公平比較を集計中…</div><div id="aiDuelOddsSimulation" class="muted" style="margin-top:14px;padding-top:12px;border-top:1px solid #dbe3ef">締切前オッズの比較を集計中…</div></section><section class="analysis-chart-card" style="margin:16px 0"><h3>自動学習・改善レポート</h3><p class="muted">直近30・100・300レースと全期間でモデル成績を比較。少数データでの過剰評価を避けます。</p><div id="aiLearningReport" class="muted">改善レポートを集計中…</div></section><h3>AI仮想検証（1レース5,000円・28点均等配分）</h3><p class="muted">保存済みAI予想とBOATERS確定結果の両方があるレースだけを対象に、既存の5,000円シミュレーションを集計します。実購入記録とは完全に別集計です。</p><div class="dashboard-kpis"><div class="dashboard-kpi"><small>仮想検証レース</small><strong id="analysisSimRaces">—</strong></div><div class="dashboard-kpi"><small>的中／不的中</small><strong id="analysisSimHits">—</strong></div><div class="dashboard-kpi"><small>仮想購入総額</small><strong id="analysisSimStake">—</strong></div><div class="dashboard-kpi"><small>仮想払戻総額</small><strong id="analysisSimPayout">—</strong></div><div class="dashboard-kpi"><small>仮想収支</small><strong id="analysisSimNet">—</strong></div><div class="dashboard-kpi"><small>仮想回収率</small><strong id="analysisSimRoi">—</strong></div><div class="dashboard-kpi"><small>仮想的中率</small><strong id="analysisSimHitRate">—</strong></div><div class="dashboard-kpi"><small>結果未取得</small><strong id="analysisSimPending">—</strong></div></div><div class="analysis-chart-grid"><section class="analysis-chart-card"><h3>競艇場別・仮想回収率</h3><pre id="analysisSimVenue" style="white-space:pre-wrap;overflow-wrap:anywhere"></pre></section><section class="analysis-chart-card"><h3>月別・仮想成績</h3><pre id="analysisSimMonthly" style="white-space:pre-wrap;overflow-wrap:anywhere"></pre></section></div><p class="muted">※保存済みの28点均等配分シミュレーションです。5分前／10分前オッズを使った資金配分検証とは別物です。買い目28点または確定結果が欠けたレースは検証対象外です。</p><h3>実購入の収支・回収率</h3><p class="muted">結果確定済みの実購入記録だけを集計。テスト記録・未精算レースは除外します。</p><div class="dashboard-kpis"><div class="dashboard-kpi"><small>精算済み実購入</small><strong id="analysisFundSettled">—</strong></div><div class="dashboard-kpi"><small>購入総額</small><strong id="analysisFundStake">—</strong></div><div class="dashboard-kpi"><small>払戻総額</small><strong id="analysisFundPayout">—</strong></div><div class="dashboard-kpi"><small>実購入回収率</small><strong id="analysisFundRoi">—</strong></div></div><div class="analysis-chart-grid"><section class="analysis-chart-card"><h3>競艇場別・実購入回収率</h3><pre id="analysisFundVenue" style="white-space:pre-wrap;overflow-wrap:anywhere"></pre></section><section class="analysis-chart-card"><h3>月別・AI精度と実購入収支</h3><pre id="analysisMonthlyReport" style="white-space:pre-wrap;overflow-wrap:anywhere"></pre></section></div><h3>成績の内訳</h3><pre id="aiAnalysisDetails" style="white-space:pre-wrap;overflow-wrap:anywhere;background:#f8fafc!important;color:#172033!important;opacity:1!important;-webkit-text-fill-color:#172033!important;border:1px solid #cbd5e1;border-radius:12px;line-height:1.7;padding:14px;font-size:14px;font-weight:600;max-height: min(65vh,560px);overflow:auto;box-shadow:0 1px 3px rgba(15,23,42,.08)">「成績を更新」を押すと、保存済みデータを集計します。</pre><p class="muted">注意：これは保存済み予想の検証成績です。実購入の回収率・収支とは別です。少数レースの成績は参考値として確認してください。</p><button type="button" class="secondary" onclick="switchMainTab(&quot;audit&quot;)">詳細検証・AI比較へ</button></section>
+<section class="card" data-panel="analysis" hidden><div class="dashboard-hero"><h2>KRESTIVA AI 分析</h2><p>保存済み予想と結果照合データから、AIの成績を数字で確認します。</p></div><section id="fourModelRoiPanel" class="analysis-chart-card" style="margin:12px 0 18px;padding:14px;border:1px solid #527a99;border-radius:14px;background:#102b43;color:#f4f8ff">
+ <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:8px;flex-wrap:wrap">
+  <div><h3 style="margin:0;color:#fff;font-size:18px">4モデル別 回収率ランキング</h3><p style="margin:5px 0;color:#c6d8e8;font-size:12px;line-height:1.5">保存済みの独立買い目と公式確定払戻で自動集計。仮想購入と実購入は完全に分けて表示します。</p></div>
+  <button type="button" id="fourModelRoiRefresh" class="secondary" style="min-height:40px;padding:9px 12px">成績を更新</button>
+ </div>
+ <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0">
+  <label style="color:#d8e7f5;font-size:12px">集計期間<select id="fourModelRoiPeriod" style="display:block;width:100%;margin-top:4px;padding:10px;border:1px solid #557b9c;border-radius:9px;background:#0b2135;color:#fff"><option value="all">累計</option><option value="30d">直近30日</option><option value="7d">直近7日</option><option value="day">選択日</option></select></label>
+  <label style="color:#d8e7f5;font-size:12px">基準日<input id="fourModelRoiDate" type="date" style="display:block;width:100%;margin-top:4px;padding:10px;border:1px solid #557b9c;border-radius:9px;background:#0b2135;color:#fff"></label>
+ </div>
+ <div style="display:flex;gap:7px;margin:8px 0" role="group" aria-label="購入種別">
+  <button type="button" data-roi-type="virtual" aria-pressed="true" style="flex:1;min-height:42px;background:#087caa;color:#fff;border:1px solid #5dc8ef;border-radius:9px;font-weight:800">仮想検証</button>
+  <button type="button" data-roi-type="real" aria-pressed="false" style="flex:1;min-height:42px;background:#19344d;color:#d8e7f5;border:1px solid #557b9c;border-radius:9px;font-weight:800">実購入</button>
+ </div>
+ <div id="fourModelRoiStatus" role="status" aria-live="polite" style="margin:8px 0;color:#c6d8e8;font-size:12px;line-height:1.5">初期表示：仮想検証（自動選択）｜実購入とは別集計です。</div>
+ <div id="fourModelRoiCards" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px"></div>
+ <div id="fourModelRoiTotals" style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:9px"></div>
+ <p id="fourModelRoiNote" style="margin:9px 0 0;color:#b9cde0;font-size:11px;line-height:1.6">仮想検証は1点100円で計算します。実購入の回収率とは別集計です。</p>
+</section><div class="dashboard-head"><div><h2 style="margin:0">全期間の成績</h2><p class="muted" style="margin:3px 0 0">結果照合済みレースのみを的中率の分母にします。</p></div><button type="button" class="secondary" id="aiAnalysisRefresh" onclick="loadAiAnalysis()">成績を更新</button></div><div class="dashboard-kpis"><div class="dashboard-kpi"><small>AI予想保存</small><strong id="analysisPredictions">—</strong></div><div class="dashboard-kpi"><small>結果照合</small><strong id="analysisEvaluated">—</strong></div><div class="dashboard-kpi"><small>頭候補内的中率</small><strong id="analysisCandidateRate">—</strong></div><div class="dashboard-kpi"><small>RIDE SIDE 3連単的中率</small><strong id="analysisRideRate">—</strong></div></div><h3>成績グラフ</h3><div class="analysis-chart-grid"><section class="analysis-chart-card"><h3>競艇場別 RIDE SIDE的中率</h3><p class="muted">照合件数で3段階に分離。的中率だけで順位を誤認しない表示です。</p><h4>30レース以上｜比較的安定した評価</h4><div id="analysisVenueStrongChart" class="analysis-bars"></div><h4>10〜29レース｜暫定ランキング</h4><div id="analysisVenueMidChart" class="analysis-bars"></div><h4>10レース未満｜参考値（順位評価から分離）</h4><div id="analysisVenueSmallChart" class="analysis-bars"></div></section><section class="analysis-chart-card"><h3>頭候補・艇番別的中率</h3><p class="muted">その艇が頭候補に選ばれたレースを分母に集計。</p><div id="analysisBoatChart" class="analysis-bars"></div></section><section class="analysis-chart-card"><h3>合成オッズ区分別 RIDE SIDE的中率</h3><p class="muted">保存された合成オッズ区分ごとの照合成績です。</p><div id="analysisOddsChart" class="analysis-bars"></div></section></div><section class="analysis-chart-card" style="margin:16px 0"><h3>AI予想対決｜確定結果との比較</h3><p class="muted">保存済み予想のうち、結果照合済みレースだけで現行AIとコース情報モデルを比較します。</p><div id="aiDuelPerformance" class="muted">対決成績を集計中…</div><div id="aiDuelTicketSimulation" class="muted" style="margin-top:14px;padding-top:12px;border-top:1px solid #dbe3ef">5,000円・28点の公平比較を集計中…</div><div id="aiDuelOddsSimulation" class="muted" style="margin-top:14px;padding-top:12px;border-top:1px solid #dbe3ef">締切前オッズの比較を集計中…</div></section><section class="analysis-chart-card" style="margin:16px 0"><h3>自動学習・改善レポート</h3><p class="muted">直近30・100・300レースと全期間でモデル成績を比較。少数データでの過剰評価を避けます。</p><div id="aiLearningReport" class="muted">改善レポートを集計中…</div></section><h3>AI仮想検証（1レース5,000円・28点均等配分）</h3><p class="muted">保存済みAI予想とBOATERS確定結果の両方があるレースだけを対象に、既存の5,000円シミュレーションを集計します。実購入記録とは完全に別集計です。</p><div class="dashboard-kpis"><div class="dashboard-kpi"><small>仮想検証レース</small><strong id="analysisSimRaces">—</strong></div><div class="dashboard-kpi"><small>的中／不的中</small><strong id="analysisSimHits">—</strong></div><div class="dashboard-kpi"><small>仮想購入総額</small><strong id="analysisSimStake">—</strong></div><div class="dashboard-kpi"><small>仮想払戻総額</small><strong id="analysisSimPayout">—</strong></div><div class="dashboard-kpi"><small>仮想収支</small><strong id="analysisSimNet">—</strong></div><div class="dashboard-kpi"><small>仮想回収率</small><strong id="analysisSimRoi">—</strong></div><div class="dashboard-kpi"><small>仮想的中率</small><strong id="analysisSimHitRate">—</strong></div><div class="dashboard-kpi"><small>結果未取得</small><strong id="analysisSimPending">—</strong></div></div><div class="analysis-chart-grid"><section class="analysis-chart-card"><h3>競艇場別・仮想回収率</h3><pre id="analysisSimVenue" style="white-space:pre-wrap;overflow-wrap:anywhere"></pre></section><section class="analysis-chart-card"><h3>月別・仮想成績</h3><pre id="analysisSimMonthly" style="white-space:pre-wrap;overflow-wrap:anywhere"></pre></section></div><p class="muted">※保存済みの28点均等配分シミュレーションです。5分前／10分前オッズを使った資金配分検証とは別物です。買い目28点または確定結果が欠けたレースは検証対象外です。</p><h3>実購入の収支・回収率</h3><p class="muted">結果確定済みの実購入記録だけを集計。テスト記録・未精算レースは除外します。</p><div class="dashboard-kpis"><div class="dashboard-kpi"><small>精算済み実購入</small><strong id="analysisFundSettled">—</strong></div><div class="dashboard-kpi"><small>購入総額</small><strong id="analysisFundStake">—</strong></div><div class="dashboard-kpi"><small>払戻総額</small><strong id="analysisFundPayout">—</strong></div><div class="dashboard-kpi"><small>実購入回収率</small><strong id="analysisFundRoi">—</strong></div></div><div class="analysis-chart-grid"><section class="analysis-chart-card"><h3>競艇場別・実購入回収率</h3><pre id="analysisFundVenue" style="white-space:pre-wrap;overflow-wrap:anywhere"></pre></section><section class="analysis-chart-card"><h3>月別・AI精度と実購入収支</h3><pre id="analysisMonthlyReport" style="white-space:pre-wrap;overflow-wrap:anywhere"></pre></section></div><h3>成績の内訳</h3><pre id="aiAnalysisDetails" style="white-space:pre-wrap;overflow-wrap:anywhere;background:#f8fafc!important;color:#172033!important;opacity:1!important;-webkit-text-fill-color:#172033!important;border:1px solid #cbd5e1;border-radius:12px;line-height:1.7;padding:14px;font-size:14px;font-weight:600;max-height: min(65vh,560px);overflow:auto;box-shadow:0 1px 3px rgba(15,23,42,.08)">「成績を更新」を押すと、保存済みデータを集計します。</pre><p class="muted">注意：これは保存済み予想の検証成績です。実購入の回収率・収支とは別です。少数レースの成績は参考値として確認してください。</p><button type="button" class="secondary" onclick="switchMainTab(&quot;audit&quot;)">詳細検証・AI比較へ</button></section>
 <section class="card" data-panel="home" id="homeDashboard">
  <div class="dashboard-hero krestia-hero"><div class="krestia-hero-copy"><h2>KRESTIVA AI</h2><p>全国24場・全12Rを対象に、予想・オッズ・結果の状況をまとめて確認。</p><span class="krestia-greeting">クレスティア「今日も一緒に確認しましょう！」</span></div><img class="krestia-mini" src="/static/03AEEE12-AB23-4401-8810-A4AEF4702F77.png" alt="KRESTIVA AI公式ナビゲーター・クレスティアと相棒ロボット" loading="eager" decoding="async"></div>
- <div class="dashboard-head"><div><h2 style="margin:0">本日の全体状況</h2><p class="muted" id="dashboardDate" style="margin:3px 0 0">データを読み込み中…</p></div><button type="button" class="secondary" id="dashboardRefreshButton" onclick="loadHomeDashboard(true)">状況を更新</button></div>
+ 
+<section id="krestivaBeginnerGuide" aria-label="初心者向け操作ガイド">
+ <div class="kg-head"><h3>🔰 はじめての操作ガイド</h3><button type="button" class="kg-toggle" id="kgHide">閉じる</button></div>
+ <p>上から順番に進めれば、レース選択から購入前確認まで迷わず進められます。完了は自分でチェックできます。</p>
+ <div class="kg-progress"><span id="kgProgressBar"></span></div>
+ <div id="kgSteps"></div>
+ <div class="kg-head" style="margin-top:8px"><span id="kgProgressText" style="font-size:11px;color:#cbd7e6">0 / 6 完了</span><button type="button" class="kg-toggle" id="kgReset">進捗リセット</button></div>
+</section><div class="dashboard-head"><div><h2 style="margin:0">本日の全体状況</h2><p class="muted" id="dashboardDate" style="margin:3px 0 0">データを読み込み中…</p></div><button type="button" class="secondary" id="dashboardRefreshButton" onclick="loadHomeDashboard(true)">状況を更新</button></div>
  <div class="dashboard-kpis">
   <div class="dashboard-kpi"><small>全レース台帳</small><strong id="dashboardRaces">—</strong></div>
   <div class="dashboard-kpi"><small>AI予想保存</small><strong id="dashboardPredictions">—</strong></div>
@@ -3028,7 +3059,10 @@ html body #racerProfileModal .racer-profile-source {
 <div class="card" id="predictionResultSection" data-panel="ai"><div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap"><h2 style="margin:0">結果</h2><div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="secondary" onclick="switchMainTab('odds')" style="padding:10px 14px;min-height:44px;white-space:nowrap">オッズ画面へ →</button><button type="button" class="secondary" onclick="switchMainTab('funds')" style="padding:10px 14px;min-height:44px;white-space:nowrap">資金配分へ →</button></div></div><pre id="result">ここに結果が表示されます。</pre></div>
 </div>
 
+
+
 <section class="card" data-panel="audit" style="margin:20px 0;padding:18px">
+
   <div class="card" id="fundAllocationPeriodComparison" style="margin:20px 0;padding:18px;border:2px solid #438cff;background:linear-gradient(145deg,#192e49,#122238);border-radius:16px">
     <h2>前半・後半の成績比較（読み取り専用）</h2>
     <p class="muted">保存済みAI予想・保存オッズ・確定着順がそろった検証可能レースを日付順に並べ、対象件数がほぼ同じになるよう前半・後半に分割します。購入記録・通常オッズ・資金配分DBは変更しません。</p>
@@ -3041,6 +3075,43 @@ html body #racerProfileModal .racer-profile-source {
     <pre id="fundPeriodCompareResult" role="status" aria-live="polite" style="white-space:pre-wrap;overflow-wrap:anywhere;margin-top:12px;background:#f8fafc;color:#172033;border:1px solid #dbe3ef;line-height:1.7;padding:14px">期間を確認して「前半・後半を比較する」を押してください。</pre>
   </div>
   <h2>AI予想・結果 自動検証</h2>
+<script>
+async function runNewAiWeightSimulation(){
+  const button=document.getElementById('newAiWeightRunButton');
+  const output=document.getElementById('newAiWeightSimulationResult');
+  const from=document.getElementById('newAiWeightDateFrom')?.value||'';
+  const to=document.getElementById('newAiWeightDateTo')?.value||'';
+  const weight=document.getElementById('newAiWeightStPercent')?.value||'14.45';
+  if(from&&to&&from>to){output.textContent='開始日は終了日以前の日付にしてください。';return;}
+  button.disabled=true;button.textContent='集計中…';output.textContent='保存済み新AI v2データと確定結果を読み込んでいます…';
+  try{
+    const params=new URLSearchParams({st_weight_percent:weight});
+    if(from)params.set('date_from',from.replaceAll('-',''));
+    if(to)params.set('date_to',to.replaceAll('-',''));
+    const response=await fetch('/api/verification/new-ai-weight-simulation?'+params.toString(),{cache:'no-store'});
+    const data=await response.json();
+    if(!response.ok)throw new Error(data.detail||('HTTP '+response.status));
+    const fmt=value=>value===null||value===undefined?'—':Number(value).toLocaleString('ja-JP');
+    const pct=value=>value===null||value===undefined?'—':Number(value).toFixed(2)+'%';
+    const delta=(a,b)=>a===null||b===null||a===undefined||b===undefined?'—':(b-a>=0?'+':'')+(b-a).toFixed(2)+'pt';
+    const b=data.baseline||{},s=data.simulated||{},c=data.st_coverage||{};
+    output.textContent=
+      '対象期間：'+(from||'全期間')+' ～ '+(to||'最新')+'\n'+
+      '独立予想保存レース：'+fmt(data.saved_races)+'件\n'+
+      'ST取得艇：'+fmt(c.boats_with_st)+' / '+fmt(c.boat_records)+'艇（'+pct(c.boat_coverage_percent)+'）\n'+
+      'ST 6艇完備：'+fmt(c.complete_six_boat_races)+'レース ／ 一部取得：'+fmt(c.partial_st_races)+'レース ／ F情報：'+fmt(c.foul_st_boats)+'艇\n\n'+
+      '【現行配点】ST '+pct(data.current_st_weight_percent)+'\n'+
+      '頭的中率：'+pct(b.head_hit_rate)+'（'+fmt(b.head_hits)+' / '+fmt(b.evaluated)+'）\n'+
+      '頭候補内的中率：'+pct(b.head_candidate_hit_rate)+'\n\n'+
+      '【仮想配点】ST '+pct(data.st_weight_percent)+'\n'+
+      '頭的中率：'+pct(s.head_hit_rate)+'（'+fmt(s.head_hits)+' / '+fmt(s.evaluated)+'） '+delta(b.head_hit_rate,s.head_hit_rate)+'\n'+
+      '頭候補内的中率：'+pct(s.head_candidate_hit_rate)+' '+delta(b.head_candidate_hit_rate,s.head_candidate_hit_rate)+'\n\n'+
+      '比較対象：現行・仮想とも確定結果がある同一の'+fmt(b.evaluated)+'レース\n'+
+      '※'+(data.note||'読み取り専用の試算です。');
+  }catch(error){output.textContent='シミュレーション失敗：'+(error?.message||String(error));}
+  finally{button.disabled=false;button.textContent='配点変更をシミュレーション';}
+}
+</script>
   <p class="muted">日付を指定すると、全国24場・最大288レース分の保存済みAI予想を対象に、公式結果アーカイブを自動取得して照合します。全期間の集計とは分けて表示します。予想が事前保存されていないレースは的中率の対象外です。</p>
   <div style="display:grid;grid-template-columns:1fr;gap:8px;margin:10px 0">
     <button type="button" id="auditTodayButton" onclick="runTodayPredictionAudit()" style="min-height:48px;background:#245bd2;color:#fff;font-weight:800">今日の全レースを照合</button>
@@ -3071,6 +3142,7 @@ html body #racerProfileModal .racer-profile-source {
     <details id="autoPredictionStatusDetails" style="margin-top:10px;background:#fff;color:#172033;border:1px solid #dbe3ef;border-radius:10px;padding:10px 12px"><summary style="cursor:pointer;color:#1e3a5f;font-weight:800;font-size:14px;line-height:1.5">巡回・保存の詳細を表示（必要なときだけ）</summary><pre id="autoPredictionStatus" style="white-space:pre-wrap;overflow-wrap:anywhere;margin:10px 0 0;background:#fff;color:#172033!important;border:0;padding:0;line-height:1.65;font-size:13px;font-weight:600">自動保存状況を確認してください。</pre></details>
   </div>
 </section>
+
 <section class="card" data-panel="audit" style="margin:20px 0;padding:18px">
   <h2>過去90日・全国24場データ収集</h2>
   <p class="muted">BOAT RACE公式Kファイルを1日ずつ取得し、Supabaseへ保存します。初回はRender環境変数 OFFICIAL_K_IMPORT_TOKEN の設定が必要です。トークンはこの画面で入力し、リクエストヘッダーで送信します。</p>
@@ -3121,6 +3193,9 @@ html body #racerProfileModal .racer-profile-source {
   <pre id="localBetSummary" style="white-space:pre-wrap;overflow-wrap:anywhere;margin-top:12px">記録はまだありません。</pre>
   <p class="muted">回収率＝払戻総額÷購入総額×100。合成オッズ別の成績は、記録した実購入額・払戻額を基に集計します。入力値は手入力のため、投票履歴と照合してください。記録を消すと復元できません。</p>
 </section>
+
+
+
 
 
 <aside id="krestivaGlobalSearchPanel" class="krestiva-search-panel" aria-label="KRESTIVA AI アプリ内検索">
@@ -7927,7 +8002,7 @@ function featureSignalLines(items){
 }
 function renderDailyAuditDashboard(data,selectedDate){
  const root=document.getElementById('dailyAuditDashboard');if(!root)return;
- root.replaceChildren();
+ root.style.setProperty('display','block','important');root.style.setProperty('width','100%','important');root.style.setProperty('min-width','0','important');root.replaceChildren();
  const items=Array.isArray(data.items)?data.items:[];
  // Prefer returned rows when the aggregate counter is unexpectedly zero.
  const savedCount=Math.max(Number(data.predictions_saved)||0,items.length);
@@ -7935,16 +8010,19 @@ function renderDailyAuditDashboard(data,selectedDate){
  const hit= evaluated.filter(x=>x.rideside_hit===true).length;
  const headHit=evaluated.filter(x=>x.head_hit===true).length;
  const candidateHit=evaluated.filter(x=>x.head_candidate_hit===true).length;
+ // Count only explicit skip records supplied by the audit API; never infer skips from missing predictions.
+ const skippedCount=Number.isFinite(Number(data.skipped_races))?Number(data.skipped_races):null;
  const rate=(n,d)=>d?(n/d*100).toFixed(1)+'%':'—';
  const cardWrap=document.createElement('div');
  cardWrap.style.cssText='display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:12px';
  const cards=[
-  ['予想保存',String(savedCount)+'レース'],
+  ['予想保存（締切前・展示公開済）',String(savedCount)+'レース'],
   ['結果照合',String(evaluated.length)+' / '+String(savedCount)],
   ['AI順位1位の頭的中',headHit+'件（'+rate(headHit,evaluated.length)+'）'],
   ['選択頭候補内',candidateHit+'件（'+rate(candidateHit,evaluated.length)+'）'],
   ['3連単的中',hit+'件（'+rate(hit,evaluated.length)+'）'],
-  ['未照合',String(Math.max(0,savedCount-evaluated.length))+'レース']
+  ['未照合',String(Math.max(0,savedCount-evaluated.length))+'レース'],
+  ['見送りレース',skippedCount===null?'未記録':String(skippedCount)+'レース']
  ];
  cards.forEach(([label,value])=>{
   const box=document.createElement('div');
@@ -7954,6 +8032,25 @@ function renderDailyAuditDashboard(data,selectedDate){
   box.append(small,strong);cardWrap.append(box);
  });
  root.append(cardWrap);
+ const scopeNote=document.createElement('p');
+ scopeNote.textContent='この件数は本日の開催全レース数ではありません。締切前で展示・直前情報が公開されたレースのみ予想保存します。展示待ちは次回巡回で再確認し、締切後のレースは予想対象外です。見送り件数は明示的な見送り記録だけを数え、記録がない場合は「未記録」と表示します。';
+ scopeNote.style.cssText='font-size:12px;line-height:1.6;color:#64748b;margin:0 0 12px';
+ root.append(scopeNote);
+ // Load the explicit pass-decision ledger for this date. Pending/missing predictions are never inferred as skips.
+ const skippedValue=cardWrap.lastElementChild?.querySelector('strong');
+ if(skippedValue){
+  const dateKey=String(selectedDate||'').replaceAll('-','');
+  if(/^\d{8}$/.test(dateKey)){
+   fetch('/api/verification/pass-decisions?date_from='+encodeURIComponent(dateKey)+'&date_to='+encodeURIComponent(dateKey)+'&limit=1000',{cache:'no-store'})
+    .then(response=>{if(!response.ok)throw new Error('見送り記録を取得できません');return response.json()})
+    .then(payload=>{
+     const records=Array.isArray(payload.records)?payload.records:[];
+     const skipped=records.filter(record=>record.verdict==='見送り候補').length;
+     skippedValue.textContent=skipped+'レース';
+    })
+    .catch(()=>{skippedValue.textContent='取得失敗';});
+  }
+ }
  const quickNav=document.createElement('nav');quickNav.setAttribute('aria-label','検証画面のクイック移動');quickNav.style.cssText='display:flex;gap:7px;overflow-x:auto;padding:2px 0 10px;margin:0 0 8px;-webkit-overflow-scrolling:touch';
  const quickTargets=[['的中一覧','auditHits'],['万舟','auditJackpots'],['未照合','auditPending'],['場別照合','auditVenueStatus']];
  quickTargets.forEach(([label,id])=>{const button=document.createElement('button');button.type='button';button.textContent=label;button.style.cssText='flex:0 0 auto;padding:9px 13px;border:1px solid #cbd5e1;border-radius:999px;background:#eef2f7;color:#244477;font-size:12px;font-weight:800';button.addEventListener('click',()=>document.getElementById(id)?.scrollIntoView({behavior:'smooth',block:'start'}));quickNav.append(button)});
@@ -7978,11 +8075,15 @@ function renderDailyAuditDashboard(data,selectedDate){
   const ratio=(n,d)=>d>0?Math.max(0,Math.min(100,Math.round(n/d*100))):null;
   const rows=progressRows.children;
   const update=(index,count,pct)=>{const row=rows[index];if(!row)return;const value=row.querySelector('span');value.textContent=count+' ／ '+(pct===null?'—':pct+'%');value.style.cssText='flex:0 0 auto;white-space:nowrap;text-align:right;font-variant-numeric:tabular-nums';row.querySelector('div div').style.width=(pct===null?0:pct)+'%'};
-  update(0,predictions+'件',ratio(predictions,Number(status.race_items_seen)||predictions));
+  update(0,predictions+'件',ratio(predictions,Number(status.scheduled_races_found)||predictions));
   update(1,results+'件',ratio(results,predictions));
   update(2,evaluations+'件',ratio(evaluations,results||predictions));
   const last=status.last_scan_at?new Date(status.last_scan_at).toLocaleString('ja-JP',{timeZone:'Asia/Tokyo'}):'最終巡回時刻未取得';
   progressStatus.textContent=(status.running?'自動巡回中':'最終巡回：'+last)+' ／ 開催場 '+(status.venues_checked??'—')+'/24';
+  const eligibilityLine=document.createElement('div');
+  eligibilityLine.style.cssText='font-size:12px;line-height:1.6;color:#475569;margin-top:8px';
+  eligibilityLine.textContent='締切前の予想対象 '+Number(status.scheduled_races_found||0)+'件 ／ 展示・直前情報待ち '+Number(status.waiting_preview||0)+'件 ／ 締切経過 '+Number(status.past_deadline_races_recorded||0)+'件 ／ 結果取得済み '+Number(status.completed_races_seen||0)+'件';
+  progressPanel.append(eligibilityLine);
   oddsStatusLine.textContent='オッズ保存：'+Number(coverage.odds_snapshots||0)+'レース ／ T-10分 '+Number(coverage.odds_t10_success||0)+'/'+Number(coverage.odds_t10_attempted||0)+'件 ／ T-5分 '+Number(coverage.odds_t5_success||0)+'/'+Number(coverage.odds_t5_attempted||0)+'件 ／ 未照合 '+Number(daily.awaiting_evaluation??Math.max(0,predictions-evaluations))+'件';
   if(Array.isArray(coverage.odds_failures)&&coverage.odds_failures.length){
    const failureDetails=document.createElement('details');failureDetails.style.cssText='margin-top:8px;font-size:11px;color:#64748b';
@@ -8059,12 +8160,90 @@ function renderDailyAuditDashboard(data,selectedDate){
   const combo=item.actual_order.slice(0,3).join('-');
   featureLines.push(venueName+' '+item.race_no+'R｜頭候補 '+(item.predicted_heads||[]).join(',')+'号艇｜実際の1着 '+item.actual_order[0]+'号艇｜3連単 '+combo);
  });
+ // Read-only failure-cause signals. These are overlapping indicators, not proven causal attribution.
+ const failureRows=evaluated.filter(item=>item.rideside_hit!==true&&Array.isArray(item.actual_order)&&item.actual_order.length>=3);
+ const failureCounts={head:0,ticket:0,exhibition:0,st:0,racer:0,motor:0,course:0,entry:0};
+ const failureSamples=[];
+ const metricSpecs=[
+  ['exhibition_time','展示タイム',false,'exhibition'],
+  ['start_timing','展示ST',false,'st'],
+  ['racer_win_rate','選手勝率',true,'racer'],
+  ['motor_win_rate','モーター勝率',true,'motor'],
+  ['course_win_rate','コース勝率',true,'course'],
+  ['entry_course_top3_rate','進入コース3連対率',true,'entry']
+ ];
+ for(const item of failureRows){
+  const winner=Number(item.actual_order[0]);
+  const heads=(item.predicted_heads||[]).map(Number);
+  const evidence=item.feature_evidence||{};
+  const winnerRow=evidence[String(winner)];
+  const winnerFeatures=winnerRow&&winnerRow.features||{};
+  const overallRank=Number(winnerRow&&winnerRow.overall_rank);
+  if(!heads.includes(winner))failureCounts.head++;
+  const combo=item.actual_order.slice(0,3).join('-');
+  const tickets=Array.isArray(item.predicted_tickets)?item.predicted_tickets:[];
+  const exactTicket=tickets.some(ticket=>{
+   const value=typeof ticket==='string'?ticket:(ticket&& (ticket.ticket||ticket.combination||ticket.combo));
+   return String(value||'').replace(/\\s/g,'')===combo;
+  });
+  if(heads.includes(winner)&&!exactTicket)failureCounts.ticket++;
+  const boatRows=Object.entries(evidence).map(([boat,row])=>({boat:Number(boat),rank:Number(row&&row.overall_rank),features:row&&row.features||{}})).filter(row=>row.boat>=1&&row.boat<=6);
+  for(const [key,label,higher,bucket] of metricSpecs){
+   const valid=boatRows.filter(row=>row.features[key]!==null&&row.features[key]!==undefined&&Number.isFinite(Number(row.features[key]))&&!(key==='start_timing'&&Number(row.features[key])<0));
+   if(valid.length<4)continue;
+   valid.sort((a,b)=>(higher?-1:1)*(Number(a.features[key])-Number(b.features[key])));
+   const metricRank=valid.findIndex(row=>row.boat===winner)+1;
+   if(metricRank>0&&metricRank<=2&&Number.isFinite(overallRank)&&overallRank>2)failureCounts[bucket]++;
+  }
+  if(failureSamples.length<8){
+   const signals=metricSpecs.filter(([key,,higher])=>{
+    const valid=boatRows.filter(row=>row.features[key]!==null&&row.features[key]!==undefined&&Number.isFinite(Number(row.features[key]))&&!(key==='start_timing'&&Number(row.features[key])<0));
+    if(valid.length<4)return false;
+    valid.sort((a,b)=>(higher?-1:1)*(Number(a.features[key])-Number(b.features[key])));
+    return valid.slice(0,2).some(row=>row.boat===winner);
+   }).map(([,label])=>label);
+   failureSamples.push((venueNames[Number(item.venue_code)]||('場'+item.venue_code))+' '+item.race_no+'R：1着 '+winner+'号艇／AI頭候補 '+(heads.join('・')||'未保存')+'／総合順位 '+(Number.isFinite(overallRank)?overallRank+'位':'不明')+'／勝ち艇の上位シグナル '+(signals.join('・')||'確認できず'));
+  }
+ }
+ featureLines.push('','【敗因候補の自動分類｜照合済み不的中レース '+failureRows.length+'件】',
+  '頭候補の選定漏れ：'+failureCounts.head+'件',
+  '頭候補には入ったが保存買い目に実着順がない：'+failureCounts.ticket+'件',
+  '展示タイム上位2艇を総合順位3位以下にした：'+failureCounts.exhibition+'件',
+  'ST上位2艇を総合順位3位以下にした：'+failureCounts.st+'件',
+  '選手勝率上位2艇を総合順位3位以下にした：'+failureCounts.racer+'件',
+  'モーター勝率上位2艇を総合順位3位以下にした：'+failureCounts.motor+'件',
+  'コース勝率上位2艇を総合順位3位以下にした：'+failureCounts.course+'件',
+  '進入コース3連対率上位2艇を総合順位3位以下にした：'+failureCounts.entry+'件',
+  '※各項目は重複して数える「原因候補」です。実際の因果関係を断定せず、予想時点で保存されたデータだけを使用します。');
+ if(failureSamples.length)featureLines.push('【不的中レースの確認例】',...failureSamples);
  const featureDetails=document.createElement('details');featureDetails.style.cssText='width:100%';
  const featureSummary=document.createElement('summary');featureSummary.textContent='分析内容を表示・非表示';featureSummary.style.cssText='cursor:pointer;font-weight:800;color:#1e3a5f;padding:4px 2px;line-height:1.5';
  const featureText=document.createElement('pre');featureText.textContent=featureLines.join('\n');featureText.style.cssText='white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.65 -apple-system,BlinkMacSystemFont,sans-serif;background:transparent;color:#172033;margin:10px 0 0;padding:0;border:0';
  featureDetails.append(featureSummary,featureText);featurePanel.append(featureDetails);
+
+
  featurePanel.style.setProperty('background','#f8fafc','important');featurePanel.style.setProperty('color','#172033','important');featurePanel.querySelectorAll('*').forEach(node=>node.style.setProperty('color','#334155','important'));featureSummary.style.setProperty('color','#1e3a5f','important');featureText.style.setProperty('color','#172033','important');
  const featureNote=document.createElement('p');featureNote.textContent='照合済みレースに保存された6艇の予想時点データを比較します。展示タイム・STなどの入力が不足する場合は集計対象外です。少数データは参考値であり、AIの重みは自動変更しません。';featureNote.style.cssText='font-size:12px;color:#64748b;line-height:1.5;margin:10px 0 0';featurePanel.append(featureNote);root.append(featurePanel);
+ const weightSimulationPanel=document.createElement('section');
+ weightSimulationPanel.id='newAiWeightSimulation';
+ weightSimulationPanel.style.cssText='margin:16px 0;padding:16px;border:1px solid #438cff;background:#10243b;color:#f4f7fb;border-radius:14px';
+ weightSimulationPanel.innerHTML=`
+  <h3 style="margin:0 0 8px;color:#f4f7fb">03-08-14｜新AI v2 配点変更シミュレーション</h3>
+  <p style="font-size:13px;line-height:1.6;color:#c5d2e3;margin:0 0 12px">現行の新AI v2は変更せず、保存済みの独立予想を使ってSTの重みだけを仮想変更します。確定結果がある同じレースで比較します。</p>
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+   <label style="font-size:13px;color:#e4edf8">開始日<input id="newAiWeightDateFrom" type="date" style="display:block;width:100%;margin-top:4px"></label>
+   <label style="font-size:13px;color:#e4edf8">終了日<input id="newAiWeightDateTo" type="date" style="display:block;width:100%;margin-top:4px"></label>
+  </div>
+  <label style="display:block;margin-top:10px;font-size:13px;color:#e4edf8">仮想ST配点（全体に対する割合）
+   <select id="newAiWeightStPercent" style="display:block;width:100%;margin-top:4px;padding:10px;border-radius:8px">
+    <option value="10">10%</option><option value="12">12%</option><option value="14">14%</option><option value="14.45" selected>14.45%（現行）</option><option value="16">16%</option><option value="18">18%</option><option value="20">20%</option><option value="22">22%</option><option value="25">25%</option>
+   </select>
+  </label>
+  <button type="button" id="newAiWeightRunButton" onclick="runNewAiWeightSimulation()" style="width:100%;margin-top:12px;min-height:46px;background:#2865cf;color:white;border:0;border-radius:9px;font-weight:800">配点変更をシミュレーション</button>
+  <div id="newAiWeightSimulationResult" role="status" aria-live="polite" style="white-space:pre-wrap;overflow-wrap:anywhere;margin-top:12px;padding:12px;border-radius:9px;background:#f5f7fb;color:#172033;font-size:13px;line-height:1.7">期間と仮想ST配点を選び、シミュレーションを実行してください。</div>
+  <p style="font-size:11px;color:#aebed2;margin:10px 0 0;line-height:1.5">ST取得率は保存済み独立予想内の6艇データを分母に算出します。取得を試みた全レースに対する保存率とは区別します。ここでは本番配点・予想・DBへの書き込みは行いません。</p>
+ `;
+ root.append(weightSimulationPanel);
  const aiHitRows=evaluated.map(item=>({item,payout:actualTrifecta(item)})).filter(x=>x.item.rideside_hit===true);
  const hitHeading=document.createElement('h3');hitHeading.textContent='AI予想 的中一覧';hitHeading.style.margin='16px 0 8px';hitHeading.id='auditHits';root.append(hitHeading);
  const hitNote=document.createElement('p');hitNote.textContent='的中レースだけをまとめています。開くと10件ずつ確認できます。';hitNote.style.cssText='font-size:12px;color:#64748b;margin:0 0 8px';root.append(hitNote);
@@ -8167,13 +8346,15 @@ function renderDailyAuditDashboard(data,selectedDate){
  root.append(pendingDetails);
  const detailHeading=document.createElement('h3');detailHeading.textContent='競艇場別・全レース照合状況';detailHeading.style.margin='14px 0 8px';detailHeading.id='auditVenueStatus';root.append(detailHeading);
  const list=document.createElement('div');list.className='audit-venue-list';
+ list.style.cssText='display:flex!important;flex-direction:column!important;flex-wrap:nowrap!important;align-items:stretch!important;gap:8px!important;width:100%!important;min-width:0!important;';
  const venueGroups=new Map();
+ const venueGroupNodes=[];
  items.sort((a,b)=>Number(a.venue_code)-Number(b.venue_code)||Number(a.race_no)-Number(b.race_no)).forEach(item=>{
   const key=String(item.venue_code);
   if(!venueGroups.has(key))venueGroups.set(key,[]);
   venueGroups.get(key).push(item);
  });
- venueGroups.forEach((venueItems,venueCode)=>{
+ venueGroups.forEach((venueItems,venueCode,venueIndex)=>{
   const venueGroup=document.createElement('details');venueGroup.className='audit-venue-group';
   const venueSummary=document.createElement('summary');venueSummary.className='audit-venue-summary';
   const venueTitle=document.createElement('strong');venueTitle.className='audit-venue-title';venueTitle.textContent=venueMap[Number(venueCode)]||('場'+venueCode);
@@ -8190,10 +8371,10 @@ function renderDailyAuditDashboard(data,selectedDate){
    const hit=item.state==='evaluated'&&item.rideside_hit===true;
    const row=document.createElement('details');row.className='audit-race-row'+(hit?' is-hit':'');
    const summary=document.createElement('summary');summary.className='audit-race-summary';
-   const title=document.createElement('strong');title.className='audit-race-title';title.textContent=item.race_no+'R';
-   const heads=document.createElement('span');heads.className='audit-race-heads';heads.textContent='頭 '+(Array.isArray(item.predicted_heads)?item.predicted_heads.join(','):'—');
-   const status=document.createElement('span');status.className='audit-race-status '+(hit?'hit':item.state==='evaluated'?'miss':'pending');status.textContent=statusText;
-   const chevron=document.createElement('span');chevron.className='audit-race-chevron';chevron.textContent='›';
+   const title=document.createElement('strong');title.className='audit-race-title';title.textContent=item.race_no+'R';title.style.cssText='color:#102b50!important;font-size:15px!important;font-weight:900!important;opacity:1!important;-webkit-text-fill-color:#102b50!important';
+   const heads=document.createElement('span');heads.className='audit-race-heads';heads.textContent='頭 '+(Array.isArray(item.predicted_heads)?item.predicted_heads.join(','):'—');heads.style.cssText='color:#243e60!important;font-size:13px!important;font-weight:800!important;opacity:1!important;-webkit-text-fill-color:#243e60!important';
+   const status=document.createElement('span');status.className='audit-race-status '+(hit?'hit':item.state==='evaluated'?'miss':'pending');status.textContent=statusText;status.style.cssText='color:'+(hit?'#08783d':item.state==='evaluated'?'#344b68':'#8a4b00')+'!important;font-size:12px!important;font-weight:900!important;opacity:1!important;-webkit-text-fill-color:'+(hit?'#08783d':item.state==='evaluated'?'#344b68':'#8a4b00')+'!important;white-space:normal!important;overflow-wrap:anywhere!important;line-height:1.3!important;text-align:right!important';
+   const chevron=document.createElement('span');chevron.className='audit-race-chevron';chevron.textContent='›';chevron.style.cssText='color:#344e70!important;font-size:18px!important;font-weight:900!important;opacity:1!important;-webkit-text-fill-color:#344e70!important';
    summary.append(title,heads,status,chevron);row.append(summary);
    const body=document.createElement('div');body.className='audit-race-detail';
    const actual=document.createElement('div');actual.textContent='実着：'+(item.actual_order?item.actual_order.join('-'):'結果待ち');
@@ -8206,6 +8387,7 @@ function renderDailyAuditDashboard(data,selectedDate){
    }
    row.append(body);raceList.append(row);
   });
+  venueGroup.style.cssText='display:block!important;flex:0 0 100%!important;float:none!important;width:100%!important;max-width:100%!important;min-width:0!important;box-sizing:border-box!important;';
   venueGroup.append(raceList);list.append(venueGroup);
  });
  root.append(list);
@@ -8805,10 +8987,12 @@ async function runTodayPredictionAudit(){
 }
 async function loadPredictionAudit(){
   const target=document.getElementById('predictionAuditStatus');
-  const button=document.getElementById('auditRefreshButton');
-  const selectedDate=document.getElementById('auditDate')?.value||localDateString();
+  const buttons=[document.getElementById('auditTodayButton'),document.getElementById('auditRefreshButton')].filter(Boolean);
+  const dateInput=document.getElementById('auditDate');
+  if(dateInput&&!dateInput.value)dateInput.value=localDateString();
+  const selectedDate=dateInput?.value||localDateString();
   if(!/^\d{4}-\d{2}-\d{2}$/.test(selectedDate)){
-    target.textContent='検証対象日を選択してください。';
+    if(target)target.textContent='検証対象日を選択してください。';
     return;
   }
   const dateKey=selectedDate.replaceAll('-','');
@@ -8817,63 +9001,62 @@ async function loadPredictionAudit(){
   const progressPercent=document.getElementById('auditProgressPercent');
   const progressBar=document.getElementById('auditProgressBar');
   const progressDetail=document.getElementById('auditProgressDetail');
+  const normalizeAuditText=value=>String(value??'').replace(new RegExp(String.fromCharCode(92)+'+n','g'),String.fromCharCode(10)).replace(new RegExp(String.fromCharCode(92)+'+r','g'),String.fromCharCode(13)).replace(new RegExp(String.fromCharCode(13)+'?'+String.fromCharCode(10),'g'),String.fromCharCode(10));
   const updateProgress=(percent,label,detail)=>{
     if(progressPanel)progressPanel.style.display='block';
-    if(progressLabel)progressLabel.textContent=label;
+    if(progressLabel)progressLabel.textContent=normalizeAuditText(label);
     if(progressPercent)progressPercent.textContent=percent+'%';
     if(progressBar)progressBar.style.width=percent+'%';
-    if(progressDetail)progressDetail.textContent=detail;
+    if(progressDetail)progressDetail.textContent=normalizeAuditText(detail);
   };
-  if(button){button.disabled=true;button.textContent='更新中…';}
-  updateProgress(5,'検証更新を開始中','既存の保存データは変更せず、結果の照合状況を確認します。');
-  target.textContent='検証更新を開始しています…\\n既存の保存データは変更せず、結果の照合状況を確認します。';
-  let lastRepairStatus=null;
+  buttons.forEach(button=>{button.disabled=true;button.dataset.originalText=button.textContent;button.textContent='照合中…';});
+  updateProgress(3,'照合処理を開始中','対象日 '+selectedDate+' ／ 保存済み予想と公式確定結果を確認しています。');
+  if(target)target.textContent='照合処理を開始しています…';
+  let lastStatus=null;
   try{
-    const start=await fetch('/api/history/audit/summary?limit=288&race_date='+encodeURIComponent(dateKey)+'&ts='+Date.now(),{cache:'no-store'});
-    const started=await start.json();
-    if(!start.ok)throw new Error(started.detail||'検証更新を開始できませんでした');
+    const startResponse=await fetch('/api/history/audit/summary?limit=288&race_date='+encodeURIComponent(selectedDate)+'&ts='+Date.now(),{cache:'no-store'});
+    const started=await startResponse.json();
+    if(!startResponse.ok)throw new Error(started.detail||'照合処理を開始できませんでした');
+    if(target)target.textContent=normalizeAuditText('対象日 '+selectedDate+' ／ 対象 '+Number(started.total||0)+'件 ／ 照合済み '+Number(started.evaluated||0)+'件 ／ 未照合 '+Number(started.pending||0)+'件\\n公式結果の取得・保存を待っています…');
+    let finished=false;
     for(let attempt=0;attempt<900;attempt++){
-      const response=await fetch('/api/history/audit/repair/status?race_date='+encodeURIComponent(dateKey)+'&ts='+Date.now(),{cache:'no-store'});
+      const response=await fetch('/api/history/audit/repair/status?race_date='+encodeURIComponent(selectedDate)+'&ts='+Date.now(),{cache:'no-store'});
       const status=await response.json();
-      if(!response.ok)throw new Error(status.detail||'更新状況を取得できませんでした');
-      lastRepairStatus=status;
+      if(!response.ok)throw new Error(status.detail||'照合の進捗を取得できませんでした');
+      lastStatus=status;
       const stage=status.stage||'starting';
-      const stageLabel={starting:'開始中',boaters:'BOATERS結果を確認中',official_archive:'公式結果アーカイブを照合中',finished:'照合完了',failed:'更新エラー',not_started:'未開始'}[stage]||stage;
-      const processed=Number(status.boaters_processed||0);
-      const total=Number(status.boaters_total||0);
-      const innerPercent=Number(status.boaters_progress_percent||0);
-      const phasePercent=stage==='starting'?10:stage==='boaters'?Math.min(94,10+Math.round(innerPercent*.84)):stage==='official_archive'?45:stage==='finished'?95:stage==='failed'?10:10;
-      const phaseDetail='BOATERS確認 '+processed+'/'+total+'件（'+innerPercent+'%）'+(status.boaters_current_race?' ／ '+status.boaters_current_race:'')+' ／ 結果取得 '+Number(status.boaters_fetched||0)+'件';
-      updateProgress(phasePercent,'検証更新中：'+stageLabel,phaseDetail);
-      target.textContent='検証更新中：'+stageLabel+'\\nBOATERS確認：'+processed+'/'+total+'件（'+innerPercent+'%）'+(status.boaters_current_race?' ／ '+status.boaters_current_race:'')+'\\n取得成功：'+Number(status.boaters_fetched||0)+'件／照合成功：'+Number(status.boaters_evaluated||0)+'件\\n公開待ち：'+Number(status.boaters_not_published||0)+'件／解析不可：'+Number(status.boaters_parse_empty||0)+'件／通信エラー：'+Number(status.boaters_http_errors||0)+'件';
-      if(status.error)throw new Error(status.error);
-      if(!status.running&&stage==='finished')break;
-      if(!status.running&&stage==='not_started')throw new Error('サーバー側の更新処理が開始されませんでした。');
-      if(attempt===179)throw new Error('更新に時間がかかっています。サーバー側の処理状況を確認してください。');
-      await new Promise(resolve=>setTimeout(resolve,2000));
+      const labels={starting:'開始中',official_results:'既存結果を照合中',official_import:'公式結果を取得中',reconcile:'保存済みAI予想を再照合中',boaters:'補完データを確認中',official_archive:'公式結果アーカイブを確認中',finished:'照合完了',failed:'更新エラー',not_started:'未開始'};
+      const officialFetched=Number(status.official_fetched??status.official?.fetched??0);
+      const officialEvaluated=Number(status.official_reevaluated??status.official?.reevaluated_saved_results??0);
+      const processed=Number(status.boaters_processed||0), total=Number(status.boaters_total||0);
+      const percent=stage==='finished'?96:stage==='failed'?5:stage==='reconcile'?85:stage==='official_import'?35:stage==='official_results'?15:stage==='boaters'?Math.min(90,15+Math.round(Number(status.boaters_progress_percent||0)*.75)):25;
+      const detail='公式結果取得 '+officialFetched+'件 ／ AI予想の再照合 '+officialEvaluated+'件'+(total?' ／ 補完確認 '+processed+'/'+total+'件':'');
+      updateProgress(percent,'照合中：'+(labels[stage]||stage),detail);
+      if(target)target.textContent=normalizeAuditText('対象日 '+selectedDate+'\n状態：'+(labels[stage]||stage)+'\n'+detail+(status.error?'\nエラー：'+status.error:''));
+      if(status.error||stage==='failed')throw new Error(status.error||'サーバー側の照合処理に失敗しました');
+      if(!status.running&&stage==='finished'){finished=true;break;}
+      if(!status.running&&stage==='not_started')throw new Error('サーバー側で照合処理が開始されていません。もう一度実行してください。');
+      await new Promise(resolve=>setTimeout(resolve,1200));
     }
-    updateProgress(98,'照合完了・集計中','最新の検証結果を読み込んでいます。');
-    target.textContent='照合が完了しました。最新の検証結果を読み込んでいます…';
+    if(!finished)throw new Error('照合処理が15分以内に完了しませんでした。進捗を確認して再実行してください。');
+    updateProgress(98,'照合結果を読み込み中','保存された最新結果を画面に反映しています。');
     await _loadPredictionAuditSnapshot();
-    updateProgress(100,'更新完了','指定日の検証結果を読み込みました。');
-    if(lastRepairStatus){
-      const details=[];
-      const add=(label,values)=>{if(Array.isArray(values)&&values.length)details.push(label+'：'+values.join('、'));};
-      add('結果ページ未公開',lastRepairStatus.boaters_not_published_samples);
-      add('開催状況により保留',lastRepairStatus.boaters_in_progress_samples);
-      add('通信エラー',lastRepairStatus.boaters_http_error_samples);
-      add('場コード未対応',lastRepairStatus.boaters_missing_slug_samples);
-      add('着順解析不可',(lastRepairStatus.boaters_parse_samples||[]).map(x=>(x.race||'対象レース')+' '+(x.reason||'')));
-      if(details.length)target.textContent+='\\n\\n取得できなかったレースの内訳\\n'+details.join('\\n');
-      else target.textContent+='\\n\\n個別の取得失敗レースはありません。';
+    updateProgress(100,'照合完了','指定日の公式結果と保存済みAI予想の照合が完了しました。');
+    if(target&&lastStatus){
+      target.textContent+='\n\n公式結果取得：'+Number(lastStatus.official_fetched||0)+'件 ／ 再照合：'+Number(lastStatus.official_reevaluated||0)+'件';
     }
   }catch(error){
-    updateProgress(100,'更新エラー','処理を完了できませんでした。詳細は下のメッセージを確認してください。');
+    updateProgress(100,'照合エラー','処理を完了できませんでした。');
     if(progressBar)progressBar.style.background='#dc2626';
-    target.textContent='検証更新エラー：'+(error?.message||String(error));
+    if(target)target.textContent='照合エラー：'+(error?.message||String(error));
   }finally{
-    if(button){button.disabled=false;button.textContent='指定日の検証状況を更新';}
+    buttons.forEach(button=>{button.disabled=false;button.textContent=button.dataset.originalText||'照合する';delete button.dataset.originalText;});
   }
+}
+async function runTodayPredictionAudit(){
+  const dateInput=document.getElementById('auditDate');
+  if(dateInput)dateInput.value=localDateString();
+  await loadPredictionAudit();
 }
 document.getElementById('raceDate').value=localDateString();if(document.getElementById('auditDate')&&!document.getElementById('auditDate').value)document.getElementById('auditDate').value=localDateString();
 const startupParams=new URLSearchParams(window.location.search);
@@ -9338,6 +9521,17 @@ a{color:#e8ca86}
 @media(max-width:760px){#krestivaRaceWorkspace{padding:12px!important}.krw-layout{grid-template-columns:minmax(0,1fr)}.krw-venue-grid{grid-template-columns:repeat(4,minmax(0,1fr))}.krw-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.krw-race-row{grid-template-columns:34px 54px 36px minmax(0,1fr) auto}.krw-race-row button{padding:7px 6px!important}}
 @media(max-width:390px){.krw-venue-grid{gap:5px}.krw-venue{min-height:64px}.krw-venue strong{font-size:12px}.krw-race-row{grid-template-columns:30px 48px 32px minmax(0,1fr) auto;gap:4px;padding:7px 5px}.krw-race-row small{font-size:10px}.krw-race-row button{font-size:10px!important;padding:6px 5px!important}}
 
+
+/* Mobile AI analysis: full-width cards and safe space below the fixed navigation. */
+@media(max-width:700px){
+ body{overflow-x:hidden}
+ body .wrap{width:100%!important;max-width:100%!important;box-sizing:border-box!important}
+ body .wrap [data-panel="analysis"]{width:100%!important;max-width:100%!important;box-sizing:border-box!important;padding-left:10px!important;padding-right:10px!important}
+ body .wrap #fourModelRoiPanel{width:100%!important;max-width:100%!important;box-sizing:border-box!important;padding:11px!important;margin:10px 0 18px!important}
+ body .wrap #fourModelRoiCards{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:7px!important}
+ body .wrap #fourModelRoiCards article{min-width:0!important;padding:9px!important;overflow-wrap:anywhere}
+ body .wrap [data-panel="analysis"]{padding-bottom:calc(110px + env(safe-area-inset-bottom))!important}
+}
 </style>
 <script id="krestiva-fund-sort-placement-v2">
 (function(){
@@ -9363,6 +9557,98 @@ a{color:#e8ca86}
 </script>
 
 
+
+<style id="krestivaBeginnerGuideStyles">
+#krestivaBeginnerGuide{margin:10px 0 14px;padding:13px;background:linear-gradient(145deg,#101f38,#193454);border:1px solid #b99a60;border-radius:14px;color:#f5f7fb}
+#krestivaBeginnerGuide .kg-head{display:flex;justify-content:space-between;align-items:center;gap:8px}
+#krestivaBeginnerGuide h3{margin:0;color:#f2d18b;font-size:16px}
+#krestivaBeginnerGuide p{margin:5px 0 10px;color:#d5dfec;font-size:12px;line-height:1.5}
+#krestivaBeginnerGuide .kg-progress{height:6px;background:#34465f;border-radius:99px;overflow:hidden;margin:8px 0 10px}
+#krestivaBeginnerGuide .kg-progress span{display:block;height:100%;background:#e7c16f;width:0;transition:width .2s}
+#krestivaBeginnerGuide .kg-step{display:grid;grid-template-columns:25px minmax(0,1fr) auto;gap:8px;align-items:center;padding:8px 0;border-top:1px solid rgba(255,255,255,.12)}
+#krestivaBeginnerGuide .kg-num{width:23px;height:23px;border-radius:50%;display:grid;place-items:center;background:#304663;color:#fff;font-size:11px;font-weight:800}
+#krestivaBeginnerGuide .kg-step.done .kg-num{background:#19795c}
+#krestivaBeginnerGuide .kg-name{font-size:13px;font-weight:800;color:#fff}
+#krestivaBeginnerGuide .kg-desc{font-size:11px;color:#c2d0e0;margin-top:2px;line-height:1.4}
+#krestivaBeginnerGuide button{padding:7px 9px;font-size:11px;white-space:nowrap;border-radius:8px}
+#krestivaBeginnerGuide .kg-go{background:#e8c675;color:#142641}
+#krestivaBeginnerGuide .kg-done{background:#314968;color:#fff;border:1px solid #71849d}
+#krestivaBeginnerGuide .kg-toggle{background:transparent;color:#f3d995;border:1px solid #a88d59}
+#krestivaBeginnerGuide[hidden]{display:none}
+
+/* AUDIT MOBILE READABILITY PATCH */
+.audit-venue-column{align-self:start!important;min-height:0!important;height:max-content!important}
+.audit-venue-group{align-self:start!important;height:max-content!important;min-height:0!important}
+.audit-race-list-nested{min-width:0!important}
+.audit-race-row{min-width:0!important}
+.audit-race-summary{
+ display:grid!important;
+ grid-template-columns:34px minmax(0,1fr) minmax(0,auto) 10px!important;
+ gap:6px!important;padding:9px 7px!important;min-width:0!important;
+}
+.audit-race-title{font-size:14px!important;font-weight:900!important;color:#18345a!important;white-space:nowrap!important}
+.audit-race-heads{font-size:12px!important;font-weight:700!important;color:#334b6b!important;white-space:nowrap!important}
+.audit-race-status{font-size:12px!important;font-weight:900!important;color:#263e5d!important;white-space:normal!important;overflow-wrap:anywhere!important;word-break:keep-all!important;line-height:1.25!important;text-align:right!important;min-width:0!important}
+.audit-race-status.hit{color:#08783d!important}
+.audit-race-status.miss{color:#43566f!important}
+.audit-race-status.pending{color:#9a5700!important}
+.audit-race-chevron{font-size:17px!important;color:#344e70!important}
+.audit-race-detail{font-size:13px!important;color:#243b59!important;line-height:1.6!important}
+
+</style>
+<script id="krestivaBeginnerGuideScript">
+(function(){
+ 'use strict';
+ const KEY='krestiva_beginner_guide_v1';
+ const steps=[
+  {name:'レースを選ぶ',desc:'開催場・日付・レース番号を選択します。',tab:'race',label:'レース画面へ'},
+  {name:'出走表・展示を確認',desc:'6艇の選手情報、展示タイム、STを確認します。',tab:'race',label:'出走表を確認'},
+  {name:'AI予想を確認',desc:'展示・ST公開後のAI予想と買い目を確認します。',tab:'ai',label:'AI予想へ'},
+  {name:'オッズを確認',desc:'BOATERSの3連単オッズと取得時刻を確認します。',tab:'odds',label:'オッズ画面へ'},
+  {name:'資金配分を確認',desc:'予算・買い目ごとの金額・合成オッズを確認します。',tab:'funds',label:'資金配分へ'},
+  {name:'結果・成績を検証',desc:'レース終了後に結果照合とAI成績を確認します。',tab:'audit',label:'検証画面へ'}
+ ];
+ let done={};
+ try{done=JSON.parse(localStorage.getItem(KEY)||'{}')||{}}catch(_){done={}}
+ const $=id=>document.getElementById(id);
+ function save(){try{localStorage.setItem(KEY,JSON.stringify(done))}catch(_){}}
+ function render(){
+  const root=$('kgSteps');if(!root)return;
+  root.innerHTML=steps.map((s,i)=>'<div class="kg-step '+(done[i]?'done':'')+'"><span class="kg-num">'+(done[i]?'✓':i+1)+'</span><div><div class="kg-name">'+s.name+'</div><div class="kg-desc">'+s.desc+'</div></div><div style="display:flex;gap:5px"><button type="button" class="kg-go" data-kg-go="'+i+'">'+s.label+'</button><button type="button" class="kg-done" data-kg-done="'+i+'">'+(done[i]?'取消':'完了')+'</button></div></div>').join('');
+  const count=steps.filter((_,i)=>done[i]).length;
+  $('kgProgressBar').style.width=(count/steps.length*100)+'%';
+  $('kgProgressText').textContent=count+' / '+steps.length+' 完了';
+ }
+ function bind(){
+  const guide=$('krestivaBeginnerGuide');if(!guide||guide.dataset.bound)return;guide.dataset.bound='1';
+  guide.addEventListener('click',e=>{
+   const go=e.target.closest('[data-kg-go]');
+   if(go){const step=steps[Number(go.dataset.kgGo)];if(step&&typeof window.switchMainTab==='function')window.switchMainTab(step.tab);return;}
+   const check=e.target.closest('[data-kg-done]');
+   if(check){const i=Number(check.dataset.kgDone);done[i]=!done[i];save();render();return;}
+  });
+  $('kgHide').addEventListener('click',()=>{guide.hidden=true;});
+  $('kgReset').addEventListener('click',()=>{done={};save();render();});
+ }
+ function init(){
+  const hero=document.querySelector('#homeDashboard .krestia-hero');
+  if(!hero)return;
+  if(!$('krestivaBeginnerGuide'))hero.insertAdjacentHTML('afterend',"\n<section id=\"krestivaBeginnerGuide\" aria-label=\"初心者向け操作ガイド\">\n <div class=\"kg-head\"><h3>🔰 はじめての操作ガイド</h3><button type=\"button\" class=\"kg-toggle\" id=\"kgHide\">閉じる</button></div>\n <p>上から順番に進めれば、レース選択から購入前確認まで迷わず進められます。完了は自分でチェックできます。</p>\n <div class=\"kg-progress\"><span id=\"kgProgressBar\"></span></div>\n <div id=\"kgSteps\"></div>\n <div class=\"kg-head\" style=\"margin-top:8px\"><span id=\"kgProgressText\" style=\"font-size:11px;color:#cbd7e6\">0 / 6 完了</span><button type=\"button\" class=\"kg-toggle\" id=\"kgReset\">進捗リセット</button></div>\n</section>");
+  bind();render();
+ }
+ function boot(){
+  init();
+  if(!document.getElementById('krestivaBeginnerGuide')){
+   const observer=new MutationObserver(()=>{if(document.getElementById('krestivaBeginnerGuide')){observer.disconnect();}});
+   observer.observe(document.body,{childList:true,subtree:true});
+   let tries=0;const timer=setInterval(()=>{init();tries++;if(document.getElementById('krestivaBeginnerGuide')||tries>=40){clearInterval(timer);observer.disconnect();}},500);
+  }
+ }
+ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',boot,{once:true});else boot();
+ document.addEventListener('click',e=>{if(e.target.closest('[data-tab="home"]'))setTimeout(()=>{init();const g=$('krestivaBeginnerGuide');if(g)g.hidden=false;},150);});
+ window.krestivaBeginnerGuideInit=boot;
+})();
+</script>
 
 
 <script>
@@ -9471,3 +9757,138 @@ async function runFundAllocationPeriodComparison(){
  window.krwGoSelectedRace=goRace;window.krwRefreshAll=refreshAll;if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();
 })();
 </script>
+
+<script id="krestiva-audit-click-bridge-v1">
+(function(){
+ let running=false;
+ document.addEventListener('click',function(event){
+  const button=event.target instanceof Element?event.target.closest('#auditTodayButton,#auditRefreshButton'):null;
+  if(!button)return;
+  event.preventDefault();
+  event.stopImmediatePropagation();
+  if(running||button.disabled)return;
+  running=true;
+  const status=document.getElementById('predictionAuditStatus');
+  if(status)status.textContent='ボタン操作を受け付けました。照合処理を起動しています…';
+  try{
+   let task;
+   if(button.id==='auditTodayButton'){
+    if(typeof window.runTodayPredictionAudit!=='function')throw new Error('今日の照合処理を読み込めていません。ページを再読み込みしてください。');
+    task=window.runTodayPredictionAudit();
+   }else{
+    if(typeof window.loadPredictionAudit!=='function')throw new Error('指定日の照合処理を読み込めていません。ページを再読み込みしてください。');
+    task=window.loadPredictionAudit();
+   }
+   Promise.resolve(task).catch(function(error){
+    if(status)status.textContent='照合エラー：'+(error&&error.message?error.message:String(error));
+   }).finally(function(){running=false;});
+  }catch(error){
+   if(status)status.textContent='照合エラー：'+(error&&error.message?error.message:String(error));
+   running=false;
+  }
+ },true);
+})();
+</script>
+<script>
+(function(){
+ 'use strict';
+ const keys=[['new_ai_v2','新AI v2'],['legacy_ai','従来AI'],['rideside','RIDE SIDE'],['krestiva_character','KRESTIVA AI']];
+ let recordMode='virtual',busy=false;
+ const $=id=>document.getElementById(id);
+ const yen=n=>'¥'+Number(n||0).toLocaleString('ja-JP');
+ const pct=n=>n==null?'未集計':Number(n).toFixed(1)+'%';
+ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+ const today=()=>{const d=new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')};
+ function setMode(mode){
+  recordMode=mode;
+  document.querySelectorAll('[data-roi-type]').forEach(b=>{
+   const active=b.dataset.roiType===mode;b.setAttribute('aria-pressed',String(active));
+   b.style.background=active?'#087caa':'#19344d';b.style.color=active?'#fff':'#d8e7f5';b.style.borderColor=active?'#5dc8ef':'#557b9c';
+  });
+  $('fourModelRoiNote').textContent=mode==='virtual'
+   ?'仮想検証：保存済み各モデルの買い目を1点100円で仮想購入し、公式確定3連単払戻で精算。実購入・投票は一切行いません。'
+   :'実購入：モデル名を指定して登録された実購入記録だけを集計。仮想検証・テスト記録とは混ぜません。';
+ }
+ function getRange(period,date){
+  if(period==='all')return {};
+  const end=date.replaceAll('-','');
+  const d=new Date(date+'T12:00:00');
+  const days=period==='day'?0:period==='7d'?6:29;
+  d.setDate(d.getDate()-days);
+  const start=[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('');
+  return {date_from:start,date_to:end};
+ }
+ async function load(){
+  if(busy)return;busy=true;
+  const button=$('fourModelRoiRefresh'),status=$('fourModelRoiStatus'),cards=$('fourModelRoiCards'),totals=$('fourModelRoiTotals');
+  button.disabled=true;button.textContent='集計中…';cards.innerHTML='';totals.innerHTML='';
+  const period=$('fourModelRoiPeriod').value,date=$('fourModelRoiDate').value||today(),range=getRange(period,date);
+  status.textContent=recordMode==='virtual'?'保存済み予想と公式確定結果から仮想精算しています…':'実購入記録を読み込んでいます…';
+  try{
+   if(recordMode==='virtual'){
+    const syncQuery=new URLSearchParams({unit_stake:'100'});
+    if(range.date_from)syncQuery.set('date_from',range.date_from);
+    if(range.date_to)syncQuery.set('date_to',range.date_to);
+    const syncResponse=await fetch('/api/verification/model-funds/sync?'+syncQuery.toString(),{method:'POST',cache:'no-store'});
+    const syncData=await syncResponse.json();if(!syncResponse.ok)throw new Error(syncData.detail||'仮想精算に失敗しました');
+   }
+   const query=new URLSearchParams({period,recordType:recordMode==='virtual'?'test':'real'});
+   if(period!=='all')query.set('race_date',date);
+   const response=await fetch('/api/verification/model-funds?'+query.toString(),{cache:'no-store'});
+   const raw=await response.text();
+   let data={};try{data=raw?JSON.parse(raw):{};}catch(_){throw new Error('API応答を読み取れません。ページを再読み込みしてください。');}
+   if(!response.ok){
+    const detail=data.detail;
+    const message=Array.isArray(detail)?detail.map(x=>(x.loc||[]).join('.')+': '+(x.msg||'入力形式エラー')).join(' / '):(detail||'回収率を取得できませんでした');
+    throw new Error(message);
+   }
+   const rows=Array.isArray(data.models)?data.models:[];
+   const sorted=[...rows].sort((a,b)=>{const ar=a.roi==null?-Infinity:Number(a.roi),br=b.roi==null?-Infinity:Number(b.roi);return br-ar;});
+   const rank=new Map(sorted.filter(x=>x.roi!=null).map((x,i)=>[x.model_key,i+1]));
+   cards.innerHTML=keys.map(([key,label])=>{
+    const item=rows.find(x=>x.model_key===key)||{records:0,stake:0,payout:0,net:0,roi:null};
+    const place=rank.get(key),net=Number(item.net||0),hasData=Number(item.records||0)>0;
+    return '<article data-record-mode="'+recordMode+'" style="min-width:0;padding:11px;border:1px solid #466a87;border-radius:11px;background:#0b2135;color:#f4f8ff">'+
+     '<div style="display:flex;justify-content:flex-start;margin-bottom:7px"><span style="display:inline-block;padding:4px 8px;border-radius:999px;background:'+(recordMode==='virtual'?'#075985':'#65451a')+';border:1px solid '+(recordMode==='virtual'?'#38bdf8':'#f0b45b')+';color:#fff;font-size:10px;font-weight:800;letter-spacing:.02em">'+(recordMode==='virtual'?'仮想検証':'実購入')+'</span></div>'+
+     '<div style="display:flex;justify-content:space-between;gap:5px;align-items:center"><strong style="font-size:13px;color:#fff">'+label+'</strong><span style="font-size:10px;color:'+(place===1?'#ffe08a':'#c6d8e8')+';font-weight:800">'+(place?place+'位':'—')+'</span></div>'+
+     '<div style="font-size:11px;color:#c6d8e8;margin-top:8px">回収率</div><div style="font-size:25px;font-weight:900;line-height:1.2;color:'+(item.roi==null?'#b9cde0':Number(item.roi)>=100?'#70e0b0':'#ffd18b')+'">'+pct(item.roi)+'</div>'+
+     '<div style="height:1px;background:#34536d;margin:8px 0"></div>'+
+     '<div style="display:flex;justify-content:space-between;gap:6px;font-size:11px;color:#c6d8e8"><span>購入額</span><strong style="color:#fff">'+yen(item.stake)+'</strong></div>'+
+     '<div style="display:flex;justify-content:space-between;gap:6px;font-size:11px;color:#c6d8e8;margin-top:4px"><span>払戻額</span><strong style="color:#fff">'+yen(item.payout)+'</strong></div>'+
+     '<div style="display:flex;justify-content:space-between;gap:6px;font-size:11px;color:#c6d8e8;margin-top:4px"><span>収支</span><strong style="color:'+(net>=0?'#70e0b0':'#ff9a9a')+'">'+(net>0?'+':'')+yen(net)+'</strong></div>'+
+     '<div style="font-size:10px;color:#9fb7cc;margin-top:7px">'+(hasData?Number(item.records)+'レース':'対象データなし')+'</div></article>';
+   }).join('');
+   const total=rows.reduce((a,x)=>({records:a.records+Number(x.records||0),stake:a.stake+Number(x.stake||0),payout:a.payout+Number(x.payout||0)}),{records:0,stake:0,payout:0});
+   const net=total.payout-total.stake,roi=total.stake?total.payout/total.stake*100:null;
+   totals.innerHTML=[['合計購入',yen(total.stake)],['合計払戻',yen(total.payout)],['合計回収率',pct(roi)]].map(([a,b])=>'<div style="padding:8px 5px;border-radius:9px;background:#19344d;text-align:center"><div style="font-size:10px;color:#c6d8e8">'+a+'</div><strong style="font-size:12px;color:#fff">'+b+'</strong></div>').join('');
+   status.textContent=(recordMode==='virtual'?'仮想検証':'実購入')+'｜'+(period==='all'?'累計':period==='30d'?'直近30日':period==='7d'?'直近7日':'選択日')+'｜'+total.records+'件｜収支 '+(net>0?'+':'')+yen(net);
+   $('fourModelRoiNote').textContent=(recordMode==='virtual'?'仮想検証は1点100円の自動精算です。':'実購入のみを集計しています。')+' 4モデルそれぞれの保存買い目と公式確定結果が揃った分だけを対象にします。実購入と仮想検証は混在しません。';
+  }catch(error){status.textContent='集計できませんでした：'+(error&&error.message?error.message:String(error));cards.innerHTML='<div style="grid-column:1/-1;padding:12px;border:1px solid #8b5360;border-radius:9px;color:#ffd6dc">データを取得できません。時間をおいて再度「成績を更新」を押してください。</div>';}
+  finally{busy=false;button.disabled=false;button.textContent='成績を更新';}
+ }
+ function init(){
+  if(!$('fourModelRoiPanel')||$('fourModelRoiPanel').dataset.bound==='1')return;
+  $('fourModelRoiPanel').dataset.bound='1';$('fourModelRoiDate').value=today();
+  $('fourModelRoiRefresh').addEventListener('click',load);
+  document.querySelectorAll('[data-roi-type]').forEach(b=>b.addEventListener('click',()=>{setMode(b.dataset.roiType);load()}));
+  setMode('virtual');
+  $('fourModelRoiPanel').dataset.loaded='1';
+  load();
+  $('fourModelRoiPeriod').addEventListener('change',load);
+  $('fourModelRoiDate').addEventListener('change',load);
+  const analysisTab=document.querySelector('[data-tab="analysis"]');
+  if(analysisTab)analysisTab.addEventListener('click',()=>{setMode('virtual');load();});
+  document.addEventListener('click',event=>{
+   if(event.target && event.target.closest && event.target.closest('[data-tab="analysis"]')){
+    setMode('virtual');
+    load();
+   }
+  },true);
+ }
+ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();
+ window.loadFourModelRoi=load;
+ window.resetFourModelRoiToVirtual=function(){setMode('virtual');load();};
+})();
+</script>
+
+

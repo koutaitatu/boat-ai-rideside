@@ -13,9 +13,14 @@ from .base import ProviderNotConfigured
 
 BASE_URL = "https://www.boatrace.jp/owpc/pc/race/odds3t"
 HEADERS = {
-    "User-Agent": "Mozilla/5.0 (compatible; BOAT-AI-RIDE-SIDE/1.0)",
-    "Accept-Language": "ja,en-US;q=0.9,en;q=0.8",
-    "Referer": "https://www.boatrace.jp/",
+    # Use ordinary browser navigation headers; the official site may return an
+    # empty shell to generic crawler user agents even with HTTP 200.
+    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8",
+    "Accept-Language": "ja-JP,ja;q=0.9,en-US;q=0.8,en;q=0.7",
+    "Referer": "https://www.boatrace.jp/owpc/pc/race/",
+    "Upgrade-Insecure-Requests": "1",
+    "Cache-Control": "no-cache",
 }
 
 # Official odds page's 120-cell order, verified against the public page structure.
@@ -42,6 +47,11 @@ _ROWS = [
     [(1,6,5),(2,6,5),(3,6,5),(4,6,5),(5,6,4),(6,5,4)],
 ]
 TRIFECTA_ORDER = [combo for row in _ROWS for combo in row]
+
+
+def _full_market_ticket_keys() -> list[str]:
+    """Return all 120 trifecta keys in the same string format as parsed odds."""
+    return ["-".join(map(str, combo)) for combo in TRIFECTA_ORDER]
 
 # BOATERS may block cloud-hosted requests with HTTP 403. Once blocked,
 # stop retrying the same host for this process and continue to public snapshots.
@@ -134,7 +144,13 @@ def parse_boaters_odds_html(html: str, stadium_no: int, race_no: int, heads: lis
         "-".join(map(str, combo)): value
         for combo, value in zip(order, matching[0])
     }
-    candidates = TRIFECTA_ORDER if full_market else candidate_tickets(heads)
+    # Use the same string key format as parsed odds (e.g. '1-2-3').
+    # TRIFECTA_ORDER stores tuples; comparing those tuples directly to the
+    # parser's string keys silently produced 0/120 despite parsing all cells.
+    candidates = (
+        ["-".join(map(str, combo)) for combo in TRIFECTA_ORDER]
+        if full_market else candidate_tickets(heads)
+    )
     selected = {ticket: all_odds[ticket] for ticket in candidates if ticket in all_odds}
     if not selected:
         return None
@@ -156,27 +172,55 @@ def parse_boaters_odds_html(html: str, stadium_no: int, race_no: int, heads: lis
 
 
 class _OddsCellParser(HTMLParser):
+    """Collect oddsPoint values from any element, not only legacy <td> cells."""
+    _VOID_TAGS = {
+        "area", "base", "br", "col", "embed", "hr", "img", "input",
+        "link", "meta", "param", "source", "track", "wbr",
+    }
+
     def __init__(self):
         super().__init__(convert_charrefs=True)
         self.cells = []
-        self._inside = False
+        self._root_tag = None
+        self._depth = 0
         self._parts = []
 
     def handle_starttag(self, tag, attrs):
-        if tag.lower() == "td":
-            classes = dict(attrs).get("class", "").split()
-            if "oddsPoint" in classes:
-                self._inside = True
-                self._parts = []
+        tag = tag.lower()
+        attrs = dict(attrs)
+        classes = str(attrs.get("class") or "").split()
+        if self._root_tag is None:
+            if "oddsPoint" not in classes:
+                return
+            if tag in self._VOID_TAGS:
+                raw = attrs.get("value") or attrs.get("data-value") or attrs.get("aria-label") or ""
+                self.cells.append(" ".join(str(raw).split()))
+                return
+            self._root_tag = tag
+            self._depth = 1
+            self._parts = []
+        elif tag not in self._VOID_TAGS:
+            self._depth += 1
+
+    def handle_startendtag(self, tag, attrs):
+        tag = tag.lower()
+        attrs = dict(attrs)
+        if self._root_tag is None and "oddsPoint" in str(attrs.get("class") or "").split():
+            raw = attrs.get("value") or attrs.get("data-value") or attrs.get("aria-label") or ""
+            self.cells.append(" ".join(str(raw).split()))
 
     def handle_data(self, data):
-        if self._inside:
+        if self._root_tag is not None:
             self._parts.append(data)
 
     def handle_endtag(self, tag):
-        if tag.lower() == "td" and self._inside:
-            self.cells.append("".join(self._parts).strip())
-            self._inside = False
+        if self._root_tag is None or tag.lower() in self._VOID_TAGS:
+            return
+        self._depth -= 1
+        if self._depth <= 0:
+            self.cells.append(" ".join("".join(self._parts).split()))
+            self._root_tag = None
+            self._depth = 0
             self._parts = []
 
 
@@ -202,7 +246,7 @@ def parse_boatracecsv_odds_csv(
         return None
     if not row:
         return None
-    candidates = TRIFECTA_ORDER if full_market else candidate_tickets(heads)
+    candidates = _full_market_ticket_keys() if full_market else candidate_tickets(heads)
     selected = {}
     for ticket in candidates:
         raw = row.get(f"3連単_{ticket}")
@@ -286,7 +330,7 @@ def parse_boatrace_open_api_odds_payload(
     if not isinstance(raw, dict):
         return None
 
-    candidates = TRIFECTA_ORDER if full_market else candidate_tickets(heads)
+    candidates = _full_market_ticket_keys() if full_market else candidate_tickets(heads)
     selected = {}
     for ticket in candidates:
         parts = ticket.split("-") if isinstance(ticket, str) else [str(part) for part in ticket]
@@ -379,7 +423,7 @@ def parse_lamrongol_odds_payload(
     raw = race_data.get("trifecta_odds")
     if not isinstance(raw, dict):
         return None
-    candidates = TRIFECTA_ORDER if full_market else candidate_tickets(heads)
+    candidates = _full_market_ticket_keys() if full_market else candidate_tickets(heads)
     selected = {}
     for ticket in candidates:
         try:
@@ -469,7 +513,7 @@ def parse_published_odds_payload(
     if not isinstance(raw_odds, dict):
         return None
 
-    candidates = TRIFECTA_ORDER if full_market else candidate_tickets(heads)
+    candidates = _full_market_ticket_keys() if full_market else candidate_tickets(heads)
     selected = {}
     for ticket in candidates:
         value = raw_odds.get(ticket)
@@ -529,6 +573,173 @@ async def _fetch_published_odds(
     return result
 
 
+class _OfficialOddsPageTextParser(HTMLParser):
+    """Collect visible text for official update-time/status metadata."""
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.parts = []
+
+    def handle_data(self, data):
+        self.parts.append(data)
+
+
+def parse_official_odds_metadata(html: str, race_date: str) -> dict:
+    """Read the official update time separately from KRESTIVA's fetch time."""
+    parser = _OfficialOddsPageTextParser()
+    parser.feed(html)
+    page_text = " ".join(" ".join(parser.parts).split())
+    status = "締切時" if "締切時オッズ" in page_text else "通常"
+    match = re.search(r"オッズ更新時間\s*[:：]?\s*(\d{1,2}:\d{2})", page_text)
+    if not match or status == "締切時":
+        return {"race_odds_at": None, "odds_status": status}
+    try:
+        hour, minute = map(int, match.group(1).split(":"))
+        observed = datetime.strptime(race_date, "%Y%m%d").replace(
+            hour=hour, minute=minute
+        ).replace(tzinfo=ZoneInfo("Asia/Tokyo"))
+    except (ValueError, TypeError):
+        return {"race_odds_at": None, "odds_status": status}
+    return {"race_odds_at": observed.isoformat(timespec="seconds"), "odds_status": status}
+
+
+class _OfficialMobileOddsParser(HTMLParser):
+    """Collect odds3tXYZ values regardless of which element owns the ID.
+
+    BOAT RACE's mobile markup has used both table cells and nested wrapper
+    elements for the odds identifiers. Restricting the parser to <td> silently
+    produced 0/120 when the same data was wrapped in another element.
+    """
+    _VOID_TAGS = {
+        "area", "base", "br", "col", "embed", "hr", "img", "input",
+        "link", "meta", "param", "source", "track", "wbr",
+    }
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.cells = {}
+        self.current = None
+        self.parts = []
+        self.depth = 0
+
+    def handle_starttag(self, tag, attrs):
+        tag = tag.lower()
+        attrs = dict(attrs)
+        if self.current is None:
+            cell_id = attrs.get("id", "")
+            if re.fullmatch(r"odds3t[1-6]{3}", cell_id):
+                # Some mobile-page variants expose the odds as a void control
+                # (for example <input id="odds3t123" value="12.3">).
+                # Such elements have no closing tag, so capture their value
+                # immediately instead of waiting for handle_endtag.
+                if tag in self._VOID_TAGS:
+                    raw = (
+                        attrs.get("value")
+                        or attrs.get("data-value")
+                        or attrs.get("aria-label")
+                        or ""
+                    )
+                    if cell_id in self.cells:
+                        raise ProviderNotConfigured(f"公式スマホ版オッズID重複: {cell_id}")
+                    self.cells[cell_id] = " ".join(str(raw).split())
+                else:
+                    self.current, self.parts, self.depth = cell_id, [], 1
+                return
+        elif tag not in self._VOID_TAGS:
+            self.depth += 1
+
+    def handle_startendtag(self, tag, attrs):
+        # Self-closing elements do not affect the active odds element's depth.
+        tag = tag.lower()
+        if self.current is None:
+            cell_id = dict(attrs).get("id", "")
+            if re.fullmatch(r"odds3t[1-6]{3}", cell_id):
+                if cell_id in self.cells:
+                    raise ProviderNotConfigured(f"公式スマホ版オッズID重複: {cell_id}")
+                self.cells[cell_id] = ""
+        elif tag not in self._VOID_TAGS:
+            self.depth = max(1, self.depth)
+
+    def handle_data(self, data):
+        if self.current is not None:
+            self.parts.append(data)
+
+    def handle_endtag(self, tag):
+        if self.current is None or tag.lower() in self._VOID_TAGS:
+            return
+        self.depth -= 1
+        if self.depth <= 0:
+            if self.current in self.cells:
+                raise ProviderNotConfigured(f"公式スマホ版オッズID重複: {self.current}")
+            self.cells[self.current] = " ".join("".join(self.parts).split())
+            self.current, self.parts, self.depth = None, [], 0
+
+
+def parse_official_mobile_trifecta_odds_html(html: str) -> dict[str, float]:
+    """Parse the official mobile 3T market, supporting both ID and oddsPoint markup."""
+    parser = _OfficialMobileOddsParser()
+    parser.feed(html)
+    expected = {
+        f"odds3t{a}{b}{c}"
+        for a in range(1, 7) for b in range(1, 7) if b != a
+        for c in range(1, 7) if c not in (a, b)
+    }
+
+    # The official mobile site can render the 120 cells as ordinary oddsPoint
+    # table cells without odds3tXYZ IDs. Its table order matches the official
+    # trifecta order used by the PC page, so accept only an exact 120-cell table.
+    if len(parser.cells) != 120 or set(parser.cells) != expected:
+        table_parser = _OddsCellParser()
+        table_parser.feed(html)
+        if len(table_parser.cells) == 120:
+            values = []
+            for index, raw in enumerate(table_parser.cells):
+                value = raw.replace(",", "").replace("倍", "").strip()
+                if not re.fullmatch(r"\d+(?:\.\d+)?", value):
+                    raise ProviderNotConfigured(
+                        f"公式スマホ版3連単オッズが数値ではありません: {index + 1}/120={raw}"
+                    )
+                number = float(value)
+                if not (1.0 <= number < float("inf")):
+                    raise ProviderNotConfigured(
+                        f"公式スマホ版3連単オッズ値が不正です: {index + 1}/120={raw}"
+                    )
+                values.append(number)
+            return {
+                "-".join(map(str, combo)): value
+                for combo, value in zip(TRIFECTA_ORDER, values)
+            }
+        raise ProviderNotConfigured(
+            f"公式スマホ版3連単オッズを120件確認できません"
+            f"（ID形式: {len(parser.cells)}/120、oddsPoint形式: {len(table_parser.cells)}/120）。"
+        )
+
+    odds = {}
+    for cell_id, raw in parser.cells.items():
+        combo = cell_id[len("odds3t"):]
+        value = raw.replace(",", "").replace("倍", "").strip()
+        if not re.fullmatch(r"\d+(?:\.\d+)?", value):
+            raise ProviderNotConfigured(f"公式スマホ版オッズが数値ではありません: {combo}={raw}")
+        number = float(value)
+        if not (1.0 <= number < float("inf")):
+            raise ProviderNotConfigured(f"公式スマホ版オッズ値が不正です: {combo}={raw}")
+        odds[f"{combo[0]}-{combo[1]}-{combo[2]}"] = number
+    return odds
+
+
+def _official_response_diagnostic(response: httpx.Response) -> str:
+    """Return bounded, non-sensitive diagnostics for an official odds HTML response."""
+    html = response.text or ""
+    title_match = re.search(r"<title[^>]*>(.*?)</title>", html, re.I | re.S)
+    title = re.sub(r"\s+", " ", title_match.group(1)).strip()[:100] if title_match else "(no title)"
+    ids = len(re.findall(r"""\bid\s*=\s*["']odds3t[1-6]{3}["']""", html, re.I))
+    points = len(re.findall(r"""\bclass\s*=\s*["'][^"']*\boddsPoint\b""", html, re.I))
+    return (
+        f"http={response.status_code} final_url={str(response.url)[:180]} "
+        f"content_type={response.headers.get('content-type', '')[:80]} "
+        f"bytes={len(html)} title={title!r} odds3t_ids={ids} oddsPoint_classes={points}"
+    )
+
+
 def parse_trifecta_odds_html(html: str) -> dict[str, float]:
     """Parse all 120 trifecta cells from the official BOAT RACE odds page."""
     parser = _OddsCellParser()
@@ -540,14 +751,57 @@ def parse_trifecta_odds_html(html: str) -> dict[str, float]:
         )
 
     odds = {}
+    invalid = []
     for combo, raw in zip(TRIFECTA_ORDER, parser.cells):
-        value = raw.replace(",", "").strip()
+        # The official PC page can include the Japanese odds suffix (倍).
+        # Treat it as presentation text, not as a reason to silently discard
+        # otherwise valid numeric odds.
+        value = raw.replace(",", "").replace("倍", "").strip()
         if not re.fullmatch(r"\d+(?:\.\d+)?", value):
+            invalid.append((combo, raw[:40]))
             continue
         number = float(value)
-        if number >= 1.0:
-            odds["-".join(map(str, combo))] = number
+        if not (1.0 <= number < float("inf")):
+            invalid.append((combo, raw[:40]))
+            continue
+        odds["-".join(map(str, combo))] = number
+
+    if len(odds) != 120:
+        sample = ", ".join(
+            f"{'-'.join(map(str, combo))}={raw!r}" for combo, raw in invalid[:3]
+        )
+        raise ProviderNotConfigured(
+            f"公式PC版3連単オッズの数値解析不足: {len(odds)}/120"
+            + (f"（解析不能例: {sample}）" if sample else "")
+        )
     return odds
+
+
+def _official_cell_diagnostic(html: str, candidates: list) -> str:
+    """Summarize cell text parsing without logging the full official HTML."""
+    parser = _OddsCellParser()
+    parser.feed(html)
+    numeric = 0
+    parsed_keys = set()
+    samples = []
+    for combo, raw in zip(TRIFECTA_ORDER, parser.cells):
+        value = raw.replace(",", "").replace("倍", "").strip()
+        if re.fullmatch(r"\\d+(?:\\.\\d+)?", value):
+            number = float(value)
+            if 1.0 <= number < float("inf"):
+                numeric += 1
+                parsed_keys.add("-".join(map(str, combo)))
+        if len(samples) < 5:
+            samples.append(repr(raw[:48]))
+    candidate_keys = {
+        "-".join(map(str, item)) if isinstance(item, (tuple, list)) else str(item)
+        for item in candidates
+    }
+    return (
+        f"cell_count={len(parser.cells)} numeric_count={numeric} "
+        f"candidate_count={len(candidate_keys)} matched_count={len(parsed_keys & candidate_keys)} "
+        f"sample_cells={samples}"
+    )
 
 
 async def _fetch_boaters_odds(
@@ -609,6 +863,261 @@ async def _fetch_boaters_odds(
     return result
 
 
+
+class _PoseidonOddsTableParser(HTMLParser):
+    """Collect table cells with rowspan/colspan metadata from Poseidon HTML."""
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.tables = []
+        self.text_parts = []
+        self._table_depth = 0
+        self._rows = None
+        self._row = None
+        self._cell = None
+
+    def handle_starttag(self, tag, attrs):
+        tag = tag.lower()
+        if tag == "table":
+            if self._table_depth == 0:
+                self._rows = []
+            self._table_depth += 1
+        elif self._table_depth and tag == "tr":
+            self._row = []
+        elif self._table_depth and tag in ("td", "th") and self._row is not None:
+            self._cell = {"attrs": dict(attrs), "parts": []}
+
+    def handle_data(self, data):
+        self.text_parts.append(data)
+        if self._cell is not None:
+            self._cell["parts"].append(data)
+
+    def handle_endtag(self, tag):
+        tag = tag.lower()
+        if tag in ("td", "th") and self._cell is not None:
+            cell = self._cell
+            self._row.append((
+                cell["attrs"],
+                " ".join("".join(cell["parts"]).split()),
+            ))
+            self._cell = None
+        elif tag == "tr" and self._row is not None:
+            if self._rows is not None and self._row:
+                self._rows.append(self._row)
+            self._row = None
+        elif tag == "table" and self._table_depth:
+            self._table_depth -= 1
+            if self._table_depth == 0 and self._rows is not None:
+                self.tables.append(self._rows)
+                self._rows = None
+
+
+def _expand_poseidon_table(rows):
+    """Expand HTML rowspan/colspan into a rectangular text grid."""
+    grid = []
+    for row_index, row in enumerate(rows):
+        while len(grid) <= row_index:
+            grid.append([])
+        col_index = 0
+        for attrs, value in row:
+            while col_index < len(grid[row_index]) and grid[row_index][col_index] is not None:
+                col_index += 1
+            try:
+                rowspan = max(1, int(attrs.get("rowspan", "1") or 1))
+                colspan = max(1, int(attrs.get("colspan", "1") or 1))
+            except (TypeError, ValueError):
+                return None
+            if rowspan > 100 or colspan > 100:
+                return None
+            for target_row in range(row_index, row_index + rowspan):
+                while len(grid) <= target_row:
+                    grid.append([])
+                for target_col in range(col_index, col_index + colspan):
+                    while len(grid[target_row]) <= target_col:
+                        grid[target_row].append(None)
+                    if grid[target_row][target_col] is not None:
+                        return None
+                    grid[target_row][target_col] = value
+            col_index += colspan
+    return grid
+
+
+def parse_poseidon_trifecta_odds_html(
+    html: str,
+    stadium_no: int,
+    race_no: int,
+    heads: list[int],
+    full_market: bool = False,
+) -> dict | None:
+    """Parse Poseidon's 120 trifecta odds, including the live page's rowspan layout."""
+    parser = _PoseidonOddsTableParser()
+    parser.feed(html)
+
+    normalized_rows = None
+    # Current Poseidon layout: one player/header row followed by 20 odds rows.
+    # Expand rowspan first; the raw row widths vary (18 cells initially, then 12).
+    for raw_rows in parser.tables:
+        expanded = _expand_poseidon_table(raw_rows)
+        if not expanded:
+            continue
+        if len(expanded) == 21 and all(len(row) == 18 and all(cell is not None for cell in row) for row in expanded):
+            data_rows = expanded[1:]
+            if all(
+                re.fullmatch(r"[1-6]", data_rows[r][g * 3])
+                and re.fullmatch(r"[1-6]", data_rows[r][g * 3 + 1])
+                and re.fullmatch(r"[0-9]+(?:,[0-9]{3})*(?:\.[0-9]+)?(?:倍)?", data_rows[r][g * 3 + 2])
+                for r in range(20) for g in range(6)
+            ):
+                if normalized_rows is not None:
+                    return None
+                normalized_rows = data_rows
+
+    # Backward compatibility for older 20×18 or six 20×3 table layouts.
+    if normalized_rows is None:
+        legacy_candidates = []
+        for raw_rows in parser.tables:
+            expanded = _expand_poseidon_table(raw_rows)
+            if expanded and len(expanded) == 20 and all(
+                len(row) == 18 and all(cell is not None for cell in row) for row in expanded
+            ):
+                legacy_candidates.append(expanded)
+        if len(legacy_candidates) == 1:
+            normalized_rows = legacy_candidates[0]
+        elif not legacy_candidates:
+            groups = []
+            for raw_rows in parser.tables:
+                expanded = _expand_poseidon_table(raw_rows)
+                if not expanded or len(expanded) != 20:
+                    continue
+                if all(len(row) == 3 and all(cell is not None for cell in row) for row in expanded):
+                    if all(
+                        re.fullmatch(r"[1-6]", row[0]) and
+                        re.fullmatch(r"[1-6]", row[1]) and
+                        re.fullmatch(r"[0-9]+(?:,[0-9]{3})*(?:\.[0-9]+)?(?:倍)?", row[2])
+                        for row in expanded
+                    ):
+                        groups.append(expanded)
+            if len(groups) == 6:
+                normalized_rows = [
+                    [cell for group in groups for cell in group[row_index]]
+                    for row_index in range(20)
+                ]
+
+    if normalized_rows is None or len(normalized_rows) != 20:
+        return None
+
+    all_odds = {}
+    last_second = {}
+    for row in normalized_rows:
+        if len(row) != 18:
+            return None
+        for group in range(6):
+            second_raw, third_raw, odds_raw = row[group * 3:group * 3 + 3]
+            if second_raw in ("^", "〃", "同上"):
+                second = last_second.get(group)
+            else:
+                try:
+                    second = int(second_raw)
+                except (TypeError, ValueError):
+                    return None
+                if not 1 <= second <= 6:
+                    return None
+                last_second[group] = second
+            try:
+                third = int(third_raw)
+                odds_value = float(odds_raw.replace(",", "").replace("倍", "").strip())
+            except (TypeError, ValueError, AttributeError):
+                return None
+            first = group + 1
+            if second is None or not 1 <= third <= 6 or len({first, second, third}) != 3:
+                return None
+            if not (1.0 <= odds_value < float("inf")):
+                return None
+            ticket = f"{first}-{second}-{third}"
+            if ticket in all_odds:
+                return None
+            all_odds[ticket] = odds_value
+
+    if len(all_odds) != 120:
+        return None
+    page_text = " ".join("".join(parser.text_parts).split())
+    time_match = re.search(r"オッズ\s*(\d{1,2}:\d{2})\s*時点", page_text)
+    if not time_match:
+        return None
+    now = datetime.now(ZoneInfo("Asia/Tokyo"))
+    try:
+        hour, minute = map(int, time_match.group(1).split(":"))
+        observed_at = now.replace(hour=hour, minute=minute, second=0, microsecond=0)
+    except ValueError:
+        return None
+    age_seconds = (now - observed_at).total_seconds()
+    if age_seconds < -300 or age_seconds > 30 * 60:
+        return None
+
+    candidates = _full_market_ticket_keys() if full_market else candidate_tickets(heads)
+    selected = {ticket: all_odds[ticket] for ticket in candidates if ticket in all_odds}
+    if not selected or (full_market and len(selected) != 120):
+        return None
+    fetched_at = now.isoformat(timespec="seconds")
+    return {
+        "venue": f"{stadium_no:02d}",
+        "race_no": race_no,
+        "date": now.strftime("%Y%m%d"),
+        "fetched_at": fetched_at,
+        "race_odds_at": observed_at.isoformat(timespec="seconds"),
+        "source": "ポセイドン 3連単オッズ（補完）",
+        "candidate_count": len(candidates),
+        "priced_ticket_count": len(selected),
+        "missing_odds_count": len(candidates) - len(selected),
+        "odds": selected,
+        "warning": "ポセイドン掲載時刻を確認した補完オッズです。更新遅延があるため、投票直前にBOATERSまたは公式画面で再確認してください。",
+    }
+
+
+async def _fetch_poseidon_odds(
+    stadium_no: int,
+    race_no: int,
+    heads: list[int],
+    timeout: float,
+    diagnostics: list | None = None,
+    full_market: bool = False,
+) -> dict | None:
+    today = datetime.now(ZoneInfo("Asia/Tokyo")).strftime("%Y%m%d")
+    url = f"https://poseidon-boatrace.net/race/{today}/{stadium_no}/{race_no}R"
+    try:
+        async with httpx.AsyncClient(
+            timeout=timeout,
+            follow_redirects=True,
+            headers={
+                "User-Agent": "Mozilla/5.0 (compatible; KRESTIVA-AI/1.0)",
+                "Accept-Language": "ja,en-US;q=0.9,en;q=0.8",
+                "Referer": "https://poseidon-boatrace.net/",
+            },
+        ) as client:
+            response = await client.get(url)
+            response.raise_for_status()
+            html = response.text
+        result = parse_poseidon_trifecta_odds_html(
+            html, stadium_no, race_no, heads, full_market=full_market
+        )
+    except (httpx.HTTPError, ValueError) as exc:
+        if diagnostics is not None:
+            response = getattr(exc, "response", None)
+            status = getattr(response, "status_code", None)
+            diagnostics.append({
+                "source": "ポセイドン 3連単",
+                "status": "error",
+                "detail": f"{type(exc).__name__}: HTTP={status or 'n/a'}",
+            })
+        return None
+    if diagnostics is not None:
+        diagnostics.append({
+            "source": "ポセイドン 3連単",
+            "status": "success" if result else "no_data",
+            "detail": f"{result['priced_ticket_count']}/120点・掲載時刻確認済み" if result else "120通りの表、掲載時刻、鮮度条件を確認できず",
+        })
+    return result
+
+
 async def fetch_candidate_trifecta_odds(
     venue: str,
     race_no: int,
@@ -631,7 +1140,7 @@ async def fetch_candidate_trifecta_odds(
     now = datetime.now(ZoneInfo("Asia/Tokyo"))
     date = now.strftime("%Y%m%d")
     url = f"{BASE_URL}?hd={date}&jcd={stadium_no:02d}&rno={race_no}"
-    candidates = TRIFECTA_ORDER if full_market else candidate_tickets(heads)
+    candidates = _full_market_ticket_keys() if full_market else candidate_tickets(heads)
     official_error = None
 
     # Prefer BOATERS as requested. Its page is a separate source from the
@@ -652,43 +1161,61 @@ async def fetch_candidate_trifecta_odds(
     else:
         boaters_diagnostics.append({"source": "BOATERS 3連単", "status": "skipped", "detail": "サーバー側バックグラウンド監視ではSafariセッションを使えないため、BOATERSへの直接アクセスを省略"})
 
-    # BOAT RACE may reject requests from cloud hosting with HTTP 403.
-    # In that case, try existing public snapshots; every fallback labels its
-    # source and freshness limitations so callers never mistake it for official live odds.
+    # Try official PC first, then the official mobile page if PC is blocked or unparseable.
     if allow_official:
+        pc_error = None
+        pc_response_info = "no response"
         try:
             async with httpx.AsyncClient(timeout=timeout, follow_redirects=True, headers=HEADERS) as client:
                 response = await client.get(url)
+                pc_response_info = _official_response_diagnostic(response)
                 response.raise_for_status()
                 all_odds = parse_trifecta_odds_html(response.text)
             selected = {ticket: all_odds[ticket] for ticket in candidates if ticket in all_odds}
             if selected and (not full_market or len(selected) == 120):
-                fetched_at = now.isoformat(timespec="seconds")
+                meta = parse_official_odds_metadata(response.text, date)
                 return {
-                    "venue": f"{stadium_no:02d}",
-                    "race_no": race_no,
-                    "date": date,
-                    "fetched_at": fetched_at,
-                    "race_odds_at": fetched_at,
-                    "source": "BOAT RACE公式サイト（3連単）",
-                    "candidate_count": len(candidates),
-                    "priced_ticket_count": len(selected),
-                    "missing_odds_count": len(candidates) - len(selected),
-                    "odds": selected,
-                    "warning": "公式ページから取得した時点のオッズです。投票直前にも公式画面で確認してください。",
+                    "venue": f"{stadium_no:02d}", "race_no": race_no, "date": date,
+                    "fetched_at": now.isoformat(timespec="seconds"),
+                    "race_odds_at": meta["race_odds_at"], "odds_status": meta["odds_status"],
+                    "source": "BOAT RACE公式サイト PC版（3連単）",
+                    "candidate_count": len(candidates), "priced_ticket_count": len(selected),
+                    "missing_odds_count": len(candidates)-len(selected), "odds": selected,
+                    "warning": "公式PC版から取得した時点のオッズです。投票直前にも公式情報を確認してください。",
                 }
-            elif selected:
-                official_error = f"3連単オッズ不足: {len(selected)}/120点"
-        except (httpx.HTTPError, ValueError) as exc:
-            response_error = getattr(exc, "response", None)
-            status = getattr(response_error, "status_code", None)
-            final_url = str(getattr(response_error, "url", "") or "")
-            content_type = (getattr(response_error, "headers", {}) or {}).get("content-type", "")
-            body_length = len(getattr(response_error, "content", b"") or b"")
-            official_error = f"{type(exc).__name__}: {str(exc)[:120]}"
-            if status is not None:
-                final_host = httpx.URL(final_url).host if final_url else "unknown"
-                official_error += f"; HTTP={status}; body_bytes={body_length}; content_type={content_type[:60]}; final_host={final_host}"
+            pc_error = f"PC版オッズ不足: {len(selected)}/120点 [{pc_response_info}; {_official_cell_diagnostic(response.text, candidates)}]"
+        except (httpx.HTTPError, ValueError, ProviderNotConfigured) as exc:
+            try:
+                cell_info = _official_cell_diagnostic(response.text, candidates) if "response" in locals() else "cells=unavailable"
+            except Exception as diagnostic_exc:
+                cell_info = f"cell_diagnostic_error={type(diagnostic_exc).__name__}"
+            pc_error = f"{type(exc).__name__}: {str(exc)[:100]} [{pc_response_info}; {cell_info}]"
+
+        mobile_url = f"https://www.boatrace.jp/owsp/sp/race/odds3t?hd={date}&jcd={stadium_no:02d}&rno={race_no}"
+        mobile_response_info = "no response"
+        try:
+            async with httpx.AsyncClient(timeout=timeout, follow_redirects=True, headers=HEADERS) as client:
+                mobile_response = await client.get(mobile_url)
+                mobile_response_info = _official_response_diagnostic(mobile_response)
+                mobile_response.raise_for_status()
+                mobile_html = mobile_response.text
+            all_odds = parse_official_mobile_trifecta_odds_html(mobile_html)
+            selected = {ticket: all_odds[ticket] for ticket in candidates}
+            if selected and (not full_market or len(selected) == 120):
+                meta = parse_official_odds_metadata(mobile_html, date)
+                return {
+                    "venue": f"{stadium_no:02d}", "race_no": race_no, "date": date,
+                    "fetched_at": datetime.now(ZoneInfo("Asia/Tokyo")).isoformat(timespec="seconds"),
+                    "race_odds_at": meta["race_odds_at"], "odds_status": meta["odds_status"],
+                    "source": "BOAT RACE公式サイト スマホ版（3連単）",
+                    "candidate_count": len(candidates), "priced_ticket_count": len(selected),
+                    "missing_odds_count": len(candidates)-len(selected), "odds": selected,
+                    "official_pc_error": pc_error,
+                    "warning": "公式スマホ版から取得した時点のオッズです。投票直前にも公式画面で確認してください。",
+                }
+            official_error = f"PC版: {pc_error}; スマホ版: {len(selected)}/120点 [{mobile_response_info}]"
+        except (httpx.HTTPError, ValueError, ProviderNotConfigured) as exc:
+            official_error = f"PC版: {pc_error}; スマホ版: {type(exc).__name__}: {str(exc)[:120]} [{mobile_response_info}]"
     else:
         official_error = "クラウドサーバーから公式サイトへの直接取得は行わず、公開スナップショットとSafari連携を使用します"
 
@@ -700,6 +1227,7 @@ async def fetch_candidate_trifecta_odds(
         for item in boaters_diagnostics
     ]
     fallback_sources = [
+        ("ポセイドン 3連単補完", _fetch_poseidon_odds),
         ("Boatrace Open API（約10分更新）", _fetch_boatrace_open_api_odds),
         ("公開ミラー（配信元の定期更新）", _fetch_published_odds),
         ("BoatraceOdds v3公開ミラー（約30分更新）", _fetch_lamrongol_odds),

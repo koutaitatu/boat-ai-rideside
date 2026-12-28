@@ -2,7 +2,7 @@ import pytest
 
 from datetime import date
 
-from app.providers.boatrace_openapi import BOATERS_SLUGS, _BoatersTableParser, aggregate_racer_history, parse_race_payload
+from app.providers.boatrace_openapi import BOATERS_SLUGS, BoatRaceOpenAPIProvider, _BoatersTableParser, aggregate_racer_history, parse_race_payload
 
 
 def sample_payload():
@@ -199,6 +199,27 @@ def test_boaters_preview_parses_mobile_racer_cards_and_start_graphic():
 
 
 
+def test_boaters_preview_parses_combined_st_text_and_image_alt_without_shifting_lanes():
+    parser = _BoatersTableParser()
+    parser.feed('<div>ST .15 .01 .02 F.06 .09 .12</div>')
+    data = parser.preview_fields()
+    assert [data[str(i)]["start_timing"] for i in range(1, 7)] == pytest.approx(
+        [0.15, 0.01, 0.02, -0.06, 0.09, 0.12]
+    )
+
+    image_parser = _BoatersTableParser()
+    image_parser.feed('<div><img alt="ST .15 .01 .02 F.06 .09 .12"></div>')
+    image_data = image_parser.preview_fields()
+    assert [image_data[str(i)]["start_timing"] for i in range(1, 7)] == pytest.approx(
+        [0.15, 0.01, 0.02, -0.06, 0.09, 0.12]
+    )
+
+    incomplete_parser = _BoatersTableParser()
+    incomplete_parser.feed('<div>ST .15 .01 .02 F.06 .09</div>')
+    incomplete_data = incomplete_parser.preview_fields()
+    assert not any(item.get("start_timing") is not None for item in incomplete_data.values())
+
+
 def test_boaters_preview_has_unique_routes_for_all_24_venues():
     assert set(BOATERS_SLUGS) == set(range(1, 25))
     assert len(set(BOATERS_SLUGS.values())) == 24
@@ -213,3 +234,265 @@ def test_complete_combined_odds_requires_every_ticket_and_uses_reciprocal_sum():
     assert _complete_combined_odds(tickets, {"1-2-3": 2.0, "1-3-2": 4.0}) == pytest.approx(1.3333)
     assert _complete_combined_odds(tickets, {"1-2-3": 2.0}) is None
     assert _complete_combined_odds(tickets, {"1-2-3": 0.8, "1-3-2": 4.0}) is None
+
+
+
+def test_official_racer_profile_parses_available_season_and_course_metrics(monkeypatch):
+    """A normal official profile with numeric history must not be classified as unparsed."""
+    import asyncio
+    from app.providers import boatrace_openapi as provider_module
+    from app.providers.boatrace_openapi import BoatRaceOpenAPIProvider
+
+    season_html = """
+    <html><h1>テスト 選手（期別成績）</h1><div>
+    集計期間：2025/11/01-2026/04/30
+    勝率 6.25 2連対率 45.0% 3連対率 65.0%
+    出走回数 100回 優出回数 3回 優勝回数 1回
+    平均スタートタイミング 0.15 フライング回数 0回 能力指数 55
+    </div></html>
+    """
+    course_html = """
+    <html><div>
+    コース別進入率 1 20.0% 2 18.0% 3 17.0% 4 16.0% 5 15.0% 6 14.0%
+    コース別3連対率 1 80.0% 2 70.0% 3 60.0% 4 50.0% 5 40.0% 6 30.0%
+    コース別平均スタートタイミング 1 0.12 2 0.14 3 0.15 4 0.16 5 0.17 6 0.18
+    コース別スタート順 1 2.0 2 3.0 3 3.5 4 4.0 5 4.5 6 5.0
+    </div></html>
+    """
+
+    class FakeResponse:
+        def __init__(self, html):
+            self.content = html.encode("utf-8")
+            self.headers = {"content-type": "text/html; charset=utf-8"}
+
+        def raise_for_status(self):
+            return None
+
+    class FakeClient:
+        def __init__(self, responses):
+            self.responses = responses
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return False
+
+        async def get(self, url):
+            if "boaters-boatrace.com" in url:
+                raise RuntimeError("BOATERS unavailable in isolated test")
+            return FakeResponse(self.responses.pop(0))
+
+    responses = [season_html, course_html]
+
+    def fake_client(*args, **kwargs):
+        return FakeClient(responses)
+
+    monkeypatch.setattr(provider_module.httpx, "AsyncClient", fake_client)
+    provider = BoatRaceOpenAPIProvider()
+
+    result = asyncio.run(provider.get_official_racer_profile(9998))
+
+    assert result["season"]["data_status"] == "available"
+    assert result["season"]["win_rate"] == "6.25"
+    assert result["season"]["top2_rate"] == "45.0"
+    assert result["season"]["top3_rate"] == "65.0"
+    assert result["season"]["starts"] == "100"
+    assert result["season"]["average_st"] == "0.15"
+    assert result["season"]["ability"] == "55"
+    assert result["course"]["1"]["entry_rate"] == "20.0%"
+    assert result["course"]["1"]["top3_rate"] == "80.0%"
+    assert result["course"]["1"]["average_st"] == "0.12"
+    assert result["course"]["1"]["start_order"] == "2.0"
+
+
+
+def test_model_prediction_preserve_existing_is_atomic_first_write_wins(tmp_path, monkeypatch):
+    """A later refresh must not rewrite the original model forecast for a race."""
+    from app.providers.boatrace_openapi import BoatRaceOpenAPIProvider
+    import json
+
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    monkeypatch.setenv("BOAT_AI_DB_PATH", str(tmp_path / "model_predictions.sqlite3"))
+    provider = BoatRaceOpenAPIProvider()
+    assert provider._db_available is True
+
+    ranking_first = [{"boat": i, "score": 1.0 - i / 10} for i in range(1, 7)]
+    ranking_later = [{"boat": 7 - i, "score": 1.0 - i / 10} for i in range(1, 7)]
+    assert provider.save_model_race_prediction(
+        "20261226", "15", 9, "legacy_ai", [1, 2], ranking_first,
+        ["1-2-3"], None, "first_snapshot", preserve_existing=True
+    )
+    assert provider.save_model_race_prediction(
+        "20261226", "15", 9, "legacy_ai", [6, 5], ranking_later,
+        ["6-5-4"], None, "later_refresh", preserve_existing=True
+    )
+
+    with provider._db_connect() as db:
+        row = db.execute(
+            "SELECT heads_json, ranking_json, tickets_json, source_label FROM model_race_predictions "
+            "WHERE race_date=? AND venue_code=? AND race_no=? AND model_key=?",
+            ("20261226", "15", 9, "legacy_ai")
+        ).fetchone()
+    assert json.loads(row[0]) == [1, 2]
+    assert json.loads(row[1]) == ranking_first
+    assert json.loads(row[2]) == ["1-2-3"]
+    assert row[3] == "first_snapshot"
+
+
+
+def test_four_model_duel_uses_pre_result_auto_snapshots_and_native_ticket_counts(tmp_path, monkeypatch):
+    """Exclude manual/late forecasts and keep KRESTIVA's native 24-ticket strategy."""
+    import json
+    from app.providers.boatrace_openapi import BoatRaceOpenAPIProvider
+
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    monkeypatch.setenv("BOAT_AI_DB_PATH", str(tmp_path / "four_model_duel.sqlite3"))
+    provider = BoatRaceOpenAPIProvider()
+    assert provider._db_available is True
+
+    actual = [1, 2, 3, 4, 5, 6]
+    payout = {"payouts": {"trifecta": [{"combination": "1-2-3", "amount": 1000}]}}
+    ranking = []
+    for boat in range(1, 7):
+        item = {"boat": boat, "score": 1.0 - (boat - 1) / 10}
+        item["new_ai_version"] = "independent_v2"
+        ranking.append(item)
+    character_ranking = []
+    for boat in range(1, 7):
+        character_ranking.append({
+            "boat": boat, "score": 1.0 - (boat - 1) / 10,
+            "krestiva_character_version": "character_v1",
+        })
+    all_tickets = [
+        f"{a}-{b}-{c}" for a in range(1, 7) for b in range(1, 7)
+        for c in range(1, 7) if len({a, b, c}) == 3
+    ]
+    tickets_28 = ["1-2-3"] + [ticket for ticket in all_tickets if ticket != "1-2-3"][:27]
+    tickets_24 = ["1-2-3"] + [ticket for ticket in all_tickets if ticket != "1-2-3"][:23]
+
+    with provider._db_connect() as db:
+        db.execute(
+            "INSERT INTO race_results (race_date,venue_code,race_no,result_json,source,collected_at) "
+            "VALUES (?,?,?,?,?,?)",
+            ("20261226", "15", 9, json.dumps(payout), "test", "2026-12-26T20:00:00+09:00"),
+        )
+        db.execute(
+            "INSERT INTO race_evaluations "
+            "(race_date,venue_code,race_no,actual_order_json,head_hit,head_candidate_hit,rideside_hit,evaluated_at) "
+            "VALUES (?,?,?,?,?,?,?,?)",
+            ("20261226", "15", 9, json.dumps(actual), 1, 1, 1, "2026-12-26T20:01:00+09:00"),
+        )
+        for model_key, model_ranking, tickets in [
+            ("new_ai_v2", ranking, tickets_28),
+            ("legacy_ai", ranking, tickets_28),
+            ("rideside", ranking, tickets_28),
+            ("krestiva_character", character_ranking, tickets_24),
+        ]:
+            db.execute(
+                "INSERT INTO model_race_predictions "
+                "(race_date,venue_code,race_no,model_key,heads_json,ranking_json,tickets_json,combined_odds,source_label,saved_at) "
+                "VALUES (?,?,?,?,?,?,?,?,?,?)",
+                ("20261226", "15", 9, model_key, "[1,2]", json.dumps(model_ranking),
+                 json.dumps(tickets), None, "auto_test", "2026-12-26T19:00:00+09:00"),
+            )
+        # A manual snapshot created after result import must not enter the clean comparison.
+        db.execute(
+            "INSERT INTO race_results (race_date,venue_code,race_no,result_json,source,collected_at) "
+            "VALUES (?,?,?,?,?,?)",
+            ("20261226", "15", 10, json.dumps(payout), "test", "2026-12-26T20:00:00+09:00"),
+        )
+        db.execute(
+            "INSERT INTO race_evaluations "
+            "(race_date,venue_code,race_no,actual_order_json,head_hit,head_candidate_hit,rideside_hit,evaluated_at) "
+            "VALUES (?,?,?,?,?,?,?,?)",
+            ("20261226", "15", 10, json.dumps(actual), 1, 1, 1, "2026-12-26T20:01:00+09:00"),
+        )
+        for model_key, model_ranking, tickets in [
+            ("new_ai_v2", ranking, tickets_28),
+            ("legacy_ai", ranking, tickets_28),
+            ("rideside", ranking, tickets_28),
+            ("krestiva_character", character_ranking, tickets_24),
+        ]:
+            db.execute(
+                "INSERT INTO model_race_predictions "
+                "(race_date,venue_code,race_no,model_key,heads_json,ranking_json,tickets_json,combined_odds,source_label,saved_at) "
+                "VALUES (?,?,?,?,?,?,?,?,?,?)",
+                ("20261226", "15", 10, model_key, "[1,2]", json.dumps(model_ranking),
+                 json.dumps(tickets), None, "manual_test", "2026-12-26T20:30:00+09:00"),
+            )
+
+    result = provider._get_four_model_duel_extension("20261226", "20261226")
+    assert result["four_model_comparison"]["evaluated_races"] == 1
+    simulation = result["four_model_ticket_simulation"]
+    assert simulation["evaluated_races"] == 1
+    assert simulation["models"]["new_ai_v2"]["stake"] == 5000
+    assert simulation["models"]["krestiva_character"]["stake"] == 5000
+    assert simulation["ticket_count_by_model"]["krestiva_character"] == 24
+
+
+
+def test_saved_prediction_result_evaluation_is_persisted_and_idempotent(tmp_path, monkeypatch):
+    monkeypatch.setenv("DATABASE_URL", "")
+    monkeypatch.setenv("BOAT_AI_DB_PATH", str(tmp_path / "evaluation.sqlite3"))
+    provider = BoatRaceOpenAPIProvider()
+
+    with provider._db_connect() as db:
+        db.execute(
+            """INSERT INTO race_predictions
+               (race_date,venue_code,race_no,heads_json,ranking_json,scenarios_json,
+                predicted_tickets_json,feature_evidence_json,prediction_source,saved_at)
+               VALUES (?,?,?,?,?,?,?,?,?,?)""",
+            ("20261227", "20", 1, "[1,2]", "[]", "{}", '["1-3-6"]',
+             "{}", "auto", "2026-12-27T14:00:00+09:00"),
+        )
+
+    result = {
+        "finish_order": [1, 3, 6],
+        "racers": {
+            "1": {"entry_number": 1, "place_number": 1},
+            "3": {"entry_number": 3, "place_number": 2},
+            "6": {"entry_number": 6, "place_number": 3},
+        },
+        "payouts": {"trifecta": [{"combination": "1-3-6", "amount": 1860}]},
+    }
+
+    assert provider._save_race_result("20261227", "20", 1, result) is True
+    assert provider._save_race_result("20261227", "20", 1, result) is True
+
+    with provider._db_connect() as db:
+        rows = db.execute(
+            """SELECT actual_order_json,head_hit,head_candidate_hit,rideside_hit
+               FROM race_evaluations WHERE race_date=? AND venue_code=? AND race_no=?""",
+            ("20261227", "20", 1),
+        ).fetchall()
+
+    assert len(rows) == 1
+    assert rows[0] == ("[1, 3, 6]", 1, 1, 1)
+
+
+def test_saved_prediction_result_evaluation_rejects_incomplete_result(tmp_path, monkeypatch):
+    monkeypatch.setenv("DATABASE_URL", "")
+    monkeypatch.setenv("BOAT_AI_DB_PATH", str(tmp_path / "incomplete.sqlite3"))
+    provider = BoatRaceOpenAPIProvider()
+
+    with provider._db_connect() as db:
+        db.execute(
+            """INSERT INTO race_predictions
+               (race_date,venue_code,race_no,heads_json,ranking_json,scenarios_json,
+                predicted_tickets_json,feature_evidence_json,prediction_source,saved_at)
+               VALUES (?,?,?,?,?,?,?,?,?,?)""",
+            ("20261227", "20", 2, "[4,5]", "[]", "{}", '["4-5-1"]',
+             "{}", "auto", "2026-12-27T14:00:00+09:00"),
+        )
+
+    assert provider._save_race_result(
+        "20261227", "20", 2,
+        {"racers": {"4": {"place_number": 1}}},
+    ) is True
+    with provider._db_connect() as db:
+        count = db.execute(
+            "SELECT COUNT(*) FROM race_evaluations WHERE race_date=? AND venue_code=? AND race_no=?",
+            ("20261227", "20", 2),
+        ).fetchone()[0]
+    assert count == 0
