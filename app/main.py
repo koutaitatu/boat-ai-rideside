@@ -834,6 +834,37 @@ async def _auto_prediction_worker():
                             raw_race["race_date"] = date_key
                             race = Race.model_validate(raw_race)
                             preview = bundle.get("preview") or {}
+                            # Save an entry-sheet-only forecast separately while live
+                            # exhibition/ST evidence is incomplete. It is never included
+                            # in final prediction evaluation or virtual-ticket settlement.
+                            provisional_status = preview_evidence_status(race.boats)
+                            if not provisional_status["complete"]:
+                                entry_sheet_boats = [
+                                    boat.model_copy(update={
+                                        "exhibition_time": None,
+                                        "start_timing": None,
+                                        "course_number": None,
+                                    })
+                                    for boat in race.boats
+                                ]
+                                provisional_ranking = rank_boats(entry_sheet_boats)
+                                provisional_heads = [int(row["boat"]) for row in provisional_ranking[:2]]
+                                provisional_saved = await asyncio.to_thread(
+                                    provider.save_provisional_race_prediction,
+                                    date_key, str(venue_no), race_no,
+                                    provisional_heads, provisional_ranking,
+                                    candidate_tickets(provisional_heads),
+                                )
+                                if provisional_saved:
+                                    logger.info(
+                                        "AUTO_PROVISIONAL_PREDICTION_SAVED date=%s venue=%s race=%s",
+                                        date_key, venue_no, race_no
+                                    )
+                                else:
+                                    logger.warning(
+                                        "AUTO_PROVISIONAL_PREDICTION_SAVE_FAILED date=%s venue=%s race=%s",
+                                        date_key, venue_no, race_no
+                                    )
                             if not preview.get("available"):
                                 for model_key in ("legacy_ai", "rideside", "new_ai_v2", "krestiva_character"):
                                     if model_key not in existing_model_keys:
