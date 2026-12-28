@@ -7121,7 +7121,7 @@ async def import_safari_odds(request: Request, background_tasks: BackgroundTasks
     snapshot_record = {
         "venue": f"{venue:02d}", "race_no": race_no, "date": race_date,
         "fetched_at": effective_fetched_at, "race_odds_at": effective_race_odds_at,
-        "odds_phase": effective_phase, "source": requested_source,
+        "odds_phase": effective_phase, "capture_phase": odds_phase, "source": requested_source,
         "race_odds_time_kind": race_odds_time_kind,
         "capture_target_minutes": capture_target_minutes,
         "seconds_before_deadline": seconds_before_deadline,
