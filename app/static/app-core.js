@@ -908,7 +908,8 @@ async function loadUpcomingRaces(force=false){
  if(launch){launch.hidden=true;launch.disabled=true;}
  if(wrap){wrap.classList.remove('has-target','no-target','is-error');wrap.classList.add('is-loading');}
  if(status)status.textContent='締切情報を読み込み中…';
- list.replaceChildren();list.hidden=true;
+ // Keep the last successful list visible while refreshing; never blank the home panel on a slow feed.
+ if(!list.childElementCount)list.hidden=true;
  if(refresh){refresh.disabled=true;refresh.textContent='更新中…';}
  try{
   const date=localDateString().replaceAll('-','');
@@ -934,7 +935,8 @@ async function loadUpcomingRaces(force=false){
   dashboardUpcomingRows=rows.sort((a,b)=>a.deadlineMs-b.deadlineMs);
   renderUpcomingRaces();
  }catch(error){
-  list.replaceChildren();list.hidden=true;
+  // Preserve the previous successful race list on network/API failure.
+  if(!list.childElementCount)list.hidden=true;else list.hidden=false;
   const launch=document.getElementById('openNextBoatersRaceButton');
   const status=document.getElementById('openNextBoatersRaceStatus');
   const wrap=launch?.closest('.dashboard-boaters-launch');
