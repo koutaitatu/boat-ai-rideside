@@ -13,9 +13,14 @@ from .base import ProviderNotConfigured
 
 BASE_URL = "https://www.boatrace.jp/owpc/pc/race/odds3t"
 HEADERS = {
-    "User-Agent": "Mozilla/5.0 (compatible; BOAT-AI-RIDE-SIDE/1.0)",
-    "Accept-Language": "ja,en-US;q=0.9,en;q=0.8",
-    "Referer": "https://www.boatrace.jp/",
+    # Use ordinary browser navigation headers; the official site may return an
+    # empty shell to generic crawler user agents even with HTTP 200.
+    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8",
+    "Accept-Language": "ja-JP,ja;q=0.9,en-US;q=0.8,en;q=0.7",
+    "Referer": "https://www.boatrace.jp/owpc/pc/race/",
+    "Upgrade-Insecure-Requests": "1",
+    "Cache-Control": "no-cache",
 }
 
 # Official odds page's 120-cell order, verified against the public page structure.
@@ -156,27 +161,55 @@ def parse_boaters_odds_html(html: str, stadium_no: int, race_no: int, heads: lis
 
 
 class _OddsCellParser(HTMLParser):
+    """Collect oddsPoint values from any element, not only legacy <td> cells."""
+    _VOID_TAGS = {
+        "area", "base", "br", "col", "embed", "hr", "img", "input",
+        "link", "meta", "param", "source", "track", "wbr",
+    }
+
     def __init__(self):
         super().__init__(convert_charrefs=True)
         self.cells = []
-        self._inside = False
+        self._root_tag = None
+        self._depth = 0
         self._parts = []
 
     def handle_starttag(self, tag, attrs):
-        if tag.lower() == "td":
-            classes = dict(attrs).get("class", "").split()
-            if "oddsPoint" in classes:
-                self._inside = True
-                self._parts = []
+        tag = tag.lower()
+        attrs = dict(attrs)
+        classes = str(attrs.get("class") or "").split()
+        if self._root_tag is None:
+            if "oddsPoint" not in classes:
+                return
+            if tag in self._VOID_TAGS:
+                raw = attrs.get("value") or attrs.get("data-value") or attrs.get("aria-label") or ""
+                self.cells.append(" ".join(str(raw).split()))
+                return
+            self._root_tag = tag
+            self._depth = 1
+            self._parts = []
+        elif tag not in self._VOID_TAGS:
+            self._depth += 1
+
+    def handle_startendtag(self, tag, attrs):
+        tag = tag.lower()
+        attrs = dict(attrs)
+        if self._root_tag is None and "oddsPoint" in str(attrs.get("class") or "").split():
+            raw = attrs.get("value") or attrs.get("data-value") or attrs.get("aria-label") or ""
+            self.cells.append(" ".join(str(raw).split()))
 
     def handle_data(self, data):
-        if self._inside:
+        if self._root_tag is not None:
             self._parts.append(data)
 
     def handle_endtag(self, tag):
-        if tag.lower() == "td" and self._inside:
-            self.cells.append("".join(self._parts).strip())
-            self._inside = False
+        if self._root_tag is None or tag.lower() in self._VOID_TAGS:
+            return
+        self._depth -= 1
+        if self._depth <= 0:
+            self.cells.append(" ".join("".join(self._parts).split()))
+            self._root_tag = None
+            self._depth = 0
             self._parts = []
 
 
