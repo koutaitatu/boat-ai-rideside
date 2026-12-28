@@ -7359,6 +7359,25 @@ def safari_odds_persistence_status_endpoint(
             "watch_registered": False,
             "note": "DBのスナップショットと履歴テーブルを直接確認しました。",
         }
+    if latest_history:
+        history_source = str(latest_history.get("source") or "")
+        history_phase = str(latest_history.get("phase") or "live")
+        return {
+            "available": True, "status": "saved",
+            "received_at": latest_history.get("captured_at"),
+            "phase": history_phase,
+            "odds_count": 0,
+            "snapshot_saved": bool(snapshot),
+            "history_saved": bool(history_count and history_count > 0),
+            "history_record_count": history_count,
+            "source": history_source,
+            "official_only": history_source.startswith("BOAT RACE公式サイト"),
+            "fetched_at": snapshot.get("fetched_at") if snapshot else latest_history.get("captured_at"),
+            "closing_fetched_at": latest_history.get("captured_at") if history_phase == "closing" else None,
+            "odds_status": latest_history.get("odds_status"),
+            "watch_registered": False,
+            "note": "履歴DBを直接確認しました。スナップショット本体は別途確認が必要です。",
+        }
     return {"available": False, "status": "not_received", "snapshot_saved": False,
             "history_saved": False, "watch_registered": False, "odds_count": 0}
 
