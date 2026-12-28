@@ -2630,9 +2630,8 @@ async function selectAiRaceQuickAndLoad(value){
   if(!Number.isInteger(raceNo)||raceNo<1||raceNo>12)return;
   selectRace(raceNo);
   persistSelectedRaceState();
-  // BOATERS cannot be reliably fetched server-side; open its Safari tab from this user gesture.
-  // The user still runs the saved オッズ取込 bookmarklet to send the 120 trifecta odds.
-  openOfficialOddsPage();
+  // Race selection must never navigate away from KRESTIVA.
+  // Odds providers are called by the explicit in-app retrieval controls only.
   const status=document.getElementById('headStatus');
   if(status)status.textContent='レース切替：最新の出走表・選手データ・展示/STを自動取得しています…';
   const result=document.getElementById('result');
