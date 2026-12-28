@@ -1848,14 +1848,15 @@ function switchMainTab(name){
     }
     // Keep the funding form's odds synchronized without changing entered stakes.
     refreshFundOdds();
-    if(!isFundRaceDeadlineReached())fundOddsRefreshTimer=setInterval(()=>{
-      if(isFundRaceDeadlineReached()){
-        stopRaceOddsAutoRefresh('締切時刻に到達したため、資金配分のオッズ自動取得を停止しました。');
-        return;
+    // Keep checking while the funding tab remains open, including after deadline.
+    // Post-deadline checks continue until the official closing snapshot is saved.
+    fundOddsRefreshTimer=setInterval(()=>{
+      const fundsPanel=document.querySelector('[data-panel="funds"]');
+      if(!fundsPanel||fundsPanel.hidden){
+        clearInterval(fundOddsRefreshTimer);fundOddsRefreshTimer=null;return;
       }
       refreshFundOdds();
     },30000);
-    else stopRaceOddsAutoRefresh('締切済みのため、資金配分のオッズ自動取得は停止中です。');
   }
   if(previousTab!==name)window.scrollTo({top:0,behavior:"instant"});
   switchMainTab.lastTab=name;
@@ -6521,14 +6522,16 @@ async function refreshFundOdds(){
    if(isFundRaceDeadlineReached()){
      const officialCacheKey=raceKey;
      const officialCache=window.__krestivaOfficialOddsCache||(window.__krestivaOfficialOddsCache={});
-     let official=officialCache[officialCacheKey]&&Date.now()-officialCache[officialCacheKey].savedAt<90000?officialCache[officialCacheKey].data:null;
+     let official=officialCache[officialCacheKey]&&Date.now()-officialCache[officialCacheKey].savedAt<25000?officialCache[officialCacheKey].data:null;
+     let officialOk=true;
      if(!official){
-       setFundOddsAutoStatus('取得元：BOAT RACE公式｜締切時オッズを取得中…（初回は公式サイト応答待ち）');
+       setFundOddsAutoStatus('取得元：BO RACE公式｜締切時オッズを取得中…');
        const officialResponse=await fetch('/api/odds/official/'+encodeURIComponent(venueValue)+'/'+encodeURIComponent(raceValue)+'?race_date='+encodeURIComponent(dateKey),{cache:'no-store'});
        official=await officialResponse.json();
-       if(officialResponse.ok)officialCache[officialCacheKey]={savedAt:Date.now(),data:official};
+       officialOk=officialResponse.ok;
+       if(officialOk)officialCache[officialCacheKey]={savedAt:Date.now(),data:official};
      }
-     if(!officialResponse.ok)throw new Error(official.detail||('公式オッズ HTTP '+officialResponse.status));
+     if(!officialOk)throw new Error(official.detail||'公式オッズ取得に失敗しました');
      const persistence=official.snapshot_persistence||{};
      const officialOdds=official.all_odds&&typeof official.all_odds==='object'?official.all_odds:{};
      const validClosing={};
@@ -6542,8 +6545,8 @@ async function refreshFundOdds(){
      if(!completeClosing){
        setFundOddsTimes({...official,received_at:official.fetched_at,race_odds_at:official.fetched_at},'unknown');
        const reason=persistence.reason||('公式締切時表示・全点照合・DB/履歴保存の条件未達（'+Object.keys(validClosing).length+'/'+expectedClosing+'点）');
-       setFundOddsAutoStatus('締切後の公式確認：未完了｜'+reason+'。通常オッズを締切時オッズとして扱っていません。','warn');
-       stopRaceOddsAutoRefresh('締切後の公式確認が未完了です。投票用オッズの自動取得を停止しました。');
+       setFundOddsAutoStatus('取得元：BO RACE公式｜締切時オッズの確定待ち｜'+reason+'。30秒後に自動再確認します。通常オッズを締切時オッズとして扱っていません。','warn');
+       fundOddsRetryCount=0;
        return false;
      }
      const rowsNow=[...document.querySelectorAll('#fundRows .fund-row')];
