@@ -4291,8 +4291,10 @@ function setOddsSort(mode){
  if(oddsBoardSort==='popular')rows.sort((a,b)=>a.odds-b.odds||a.ticket.localeCompare(b.ticket));
  else if(oddsBoardSort==='high')rows.sort((a,b)=>b.odds-a.odds||a.ticket.localeCompare(b.ticket));
  else rows.sort((a,b)=>a.ticket.localeCompare(b.ticket));
- const memo=new Set(currentOddsMemo().map(x=>x.ticket));
- const host=document.getElementById('oddsBoardRows');if(!host)return;
+  const host=document.getElementById('oddsBoardRows');if(!host)return;
+  // Render odds independently from memo storage; Safari storage errors must not blank the board.
+  let memo=new Set();
+  try{memo=new Set((currentOddsMemo()||[]).map(x=>x.ticket));}catch(error){console.warn('ODDS_BOARD_MEMO_READ_FAILED',error);}
  host.innerHTML=rows.map((x,i)=>'<div class="odds-board-row"><span class="odds-rank">'+(i+1)+'</span><span class="odds-ticket">'+escHtml(x.ticket)+(x.previousOdds!==null?'<small style="display:block;font-size:10px;color:#8ea6c5;font-weight:500">速報 '+x.previousOdds.toFixed(1)+'倍 → 最終 '+x.odds.toFixed(1)+'倍</small>':'')+'</span><span class="odds-value">'+x.odds.toFixed(1)+'倍</span><button type="button" class="odds-add '+(memo.has(x.ticket)?'added':'')+'" aria-label="'+(memo.has(x.ticket)?'買い目メモから削除 ':'買い目メモに追加 ')+x.ticket+'" onclick="addOddsTicketToMemo(\''+x.ticket+'\','+x.odds+')">'+(memo.has(x.ticket)?'追加済':'＋追加')+'</button></div>').join('');
 }
 window.setOddsSort=setOddsSort;
