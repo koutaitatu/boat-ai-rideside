@@ -7995,26 +7995,159 @@ async def odds(
 
 @app.get("/api/odds/official/{venue}/{race_no}")
 async def official_odds(venue: str, race_no: int):
-    """Fetch today's complete trifecta market from BOAT RACE official PC/mobile pages only."""
+    """Fetch official trifecta odds; persist only an explicitly published closing market."""
     try:
+        venue_no = int(venue)
+        if venue_no not in range(1, 25) or race_no not in range(1, 13):
+            raise ProviderNotConfigured("競艇場またはレース番号が正しくありません。")
         result = await fetch_candidate_trifecta_odds(
-            venue, race_no, [1, 2, 3, 4, 5, 6],
+            str(venue_no), race_no, [1, 2, 3, 4, 5, 6],
             allow_official=True, allow_boaters=False, full_market=True,
         )
         source = str(result.get("source") or "")
         odds = result.get("odds") or {}
-        if not source.startswith("BOAT RACE公式サイト") or len(odds) != 120:
+        if not source.startswith("BOAT RACE公式サイト") or not isinstance(odds, dict) or len(odds) != 120:
             raise ProviderNotConfigured(
-                "公式サイトから120点を取得できませんでした。"
+                "公式サイトから3連単120点を取得できませんでした。"
                 + str(result.get("official_source_error") or result.get("warning") or "")
             )
+
+        captured_at = datetime.now(_AUTO_TZ).isoformat(timespec="seconds")
+        date_key = str(result.get("date") or datetime.now(_AUTO_TZ).strftime("%Y%m%d"))
+        odds_status = str(result.get("odds_status") or "")
+        persistence = {
+            "attempted": False, "snapshot_saved": False, "history_saved": False,
+            "phase": "live", "reason": "公式ページが締切時オッズと明示していません。",
+        }
+
+        # Do not relabel ordinary/live official odds as closing odds. The official
+        # page's own status and the published race deadline must both confirm closure.
+        if odds_status == "締切時":
+            try:
+                race_date = datetime.strptime(date_key, "%Y%m%d").date()
+                schedule = await provider.get_venue_races(str(venue_no), date_key)
+                race_row = next(
+                    (item for item in (schedule.get("races") or [])
+                     if int(item.get("race_no") or 0) == race_no),
+                    None,
+                )
+                deadline = _parse_race_deadline(
+                    (race_row or {}).get("closed_at")
+                    or (race_row or {}).get("deadline_time")
+                    or (race_row or {}).get("deadline"),
+                    race_date,
+                )
+                now_dt = datetime.now(_AUTO_TZ)
+                if not race_row or not deadline or deadline > now_dt:
+                    persistence["reason"] = "公式ページは締切時表示ですが、公式開催情報の締切経過を確認できないため保存を保留しました。"
+                else:
+                    scratched = set()
+                    raw_scratched = (
+                        race_row.get("scratched_boats")
+                        or race_row.get("withdrawn_boats")
+                        or race_row.get("欠場艇")
+                        or []
+                    )
+                    if isinstance(raw_scratched, (list, tuple, set)):
+                        for item in raw_scratched:
+                            try:
+                                boat_no = int(item.get("boat") if isinstance(item, dict) else item)
+                                if boat_no in range(1, 7):
+                                    scratched.add(boat_no)
+                            except (TypeError, ValueError):
+                                continue
+                    for racer in race_row.get("racers") or []:
+                        if not isinstance(racer, dict):
+                            continue
+                        status_text = str(racer.get("status") or racer.get("entry_status") or "")
+                        if "欠場" in status_text or "除外" in status_text:
+                            try:
+                                boat_no = int(racer.get("boat") or racer.get("boat_no") or 0)
+                                if boat_no in range(1, 7):
+                                    scratched.add(boat_no)
+                            except (TypeError, ValueError):
+                                continue
+
+                    valid_odds = {
+                        str(ticket): float(value)
+                        for ticket, value in odds.items()
+                        if re.fullmatch(r"[1-6]-[1-6]-[1-6]", str(ticket))
+                        and len(set(str(ticket).split("-"))) == 3
+                        and not (set(map(int, str(ticket).split("-"))) & scratched)
+                        and isinstance(value, (int, float))
+                        and math.isfinite(float(value)) and float(value) >= 1
+                    }
+                    expected_count = 120 - sum(
+                        1 for a in range(1, 7) for b in range(1, 7) if b != a
+                        for c in range(1, 7) if c not in (a, b)
+                        and ({a, b, c} & scratched)
+                    )
+                    persistence.update({
+                        "attempted": True, "expected_count": expected_count,
+                        "actual_count": len(valid_odds), "scratched_boats": sorted(scratched),
+                        "phase": "closing",
+                    })
+                    if len(valid_odds) != expected_count or not getattr(provider, "_db_available", False):
+                        persistence["reason"] = (
+                            f"有効オッズが不足しています（{len(valid_odds)}/{expected_count}点）。"
+                            if len(valid_odds) != expected_count else "履歴DBに接続できないため保存できません。"
+                        )
+                    else:
+                        previous = await asyncio.to_thread(
+                            provider.get_odds_snapshot, date_key, venue_no, race_no
+                        )
+                        previous = previous or {}
+                        live_odds = previous.get("live_odds") or (
+                            previous.get("odds", {}) if previous.get("odds_phase") != "closing" else {}
+                        )
+                        live_at = previous.get("live_fetched_at") or (
+                            previous.get("fetched_at") if live_odds else None
+                        )
+                        snapshot = {
+                            "venue": f"{venue_no:02d}", "race_no": race_no, "date": date_key,
+                            "fetched_at": captured_at, "race_odds_at": captured_at,
+                            "race_odds_time_kind": "closing", "odds_phase": "closing",
+                            "capture_phase": "closing", "source": source,
+                            "odds_status": odds_status, "scheduled_deadline": deadline.isoformat(timespec="seconds"),
+                            "scratched_boats": sorted(scratched),
+                            "live_scratched_boats": previous.get("live_scratched_boats", previous.get("scratched_boats", [])),
+                            "closing_scratched_boats": sorted(scratched),
+                            "candidate_count": expected_count, "official_total_count": 120,
+                            "priced_ticket_count": len(valid_odds), "missing_odds_count": 0,
+                            "odds": valid_odds, "live_odds": live_odds, "live_fetched_at": live_at,
+                            "closing_odds": valid_odds, "closing_fetched_at": captured_at,
+                            "warning": "BOAT RACE公式サイトが締切時と表示した3連単オッズです。投票用の最新オッズではありません。",
+                        }
+                        snapshot_ok = await asyncio.to_thread(
+                            provider.save_odds_snapshot, date_key, venue_no, race_no, snapshot
+                        )
+                        history_ok = False
+                        if snapshot_ok:
+                            history_ok = await asyncio.to_thread(
+                                provider.save_odds_snapshot_history, date_key, venue_no, race_no, snapshot
+                            )
+                        persistence.update({
+                            "snapshot_saved": bool(snapshot_ok), "history_saved": bool(history_ok),
+                            "reason": None if snapshot_ok and history_ok else "スナップショットまたは履歴のDB保存に失敗しました。",
+                        })
+                        logger.info(
+                            "OFFICIAL_CLOSING_ODDS_PERSIST venue=%s race=%s date=%s count=%s/%s snapshot=%s history=%s",
+                            venue_no, race_no, date_key, len(valid_odds), expected_count,
+                            bool(snapshot_ok), bool(history_ok),
+                        )
+            except Exception as persist_exc:
+                logger.warning(
+                    "OFFICIAL_CLOSING_ODDS_PERSIST_FAILED venue=%s race=%s date=%s error=%s",
+                    venue_no, race_no, date_key, type(persist_exc).__name__,
+                )
+                persistence["reason"] = "締切時オッズの保存確認に失敗しました。"
+        elif odds_status:
+            persistence["reason"] = "公式ページは通常オッズ表示のため、締切時履歴には保存していません。"
+
         return {
-            **result,
-            "available": True,
-            "all_odds": odds,
-            "priced_ticket_count": len(odds),
-            "missing_odds_count": 120 - len(odds),
-            "official_only": True,
+            **result, "available": True, "all_odds": odds,
+            "priced_ticket_count": len(odds), "missing_odds_count": 120 - len(odds),
+            "official_only": True, "snapshot_persistence": persistence,
         }
     except ProviderNotConfigured as exc:
         logger.warning("OFFICIAL_ODDS_UNAVAILABLE venue=%s race=%s reason=%s", venue, race_no, str(exc)[:300])
