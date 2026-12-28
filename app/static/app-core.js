@@ -100,7 +100,14 @@ function formatOddsTimestamp(value){
 }
 function setOddsCapturedAt(value,label='取得確認時刻'){
  const node=document.getElementById('oddsCapturedAt');
- if(node)node.textContent=label+'：'+(value?formatOddsTimestamp(value):'未取得');
+ if(node){
+  node.textContent=label+'：'+(value?formatOddsTimestamp(value):'未取得');
+  node.style.setProperty('background','#102c45','important');
+  node.style.setProperty('color','#e7f4ff','important');
+  node.style.setProperty('-webkit-text-fill-color','#e7f4ff','important');
+  node.style.setProperty('border','1px solid #315d7b','important');
+  node.style.setProperty('opacity','1','important');
+ }
 }
 function isCurrentOddsFresh(){const t=currentOddsCapturedAt?Date.parse(currentOddsCapturedAt):NaN;return currentOddsFresh&&Number.isFinite(t)&&(Date.now()-t)>=-30000&&(Date.now()-t)<=180000;}
 for(let i=1;i<=6;i++){
@@ -4281,7 +4288,16 @@ function renderOddsBoard(odds,metadata){
   info.textContent=currentOddsRaceLabel()+'｜'+(isClosing?'締切最終オッズ':'締切速報オッズ')+'｜取得 '+capturedLabel+providerAt+compareLabel;
  }
  const count=document.getElementById('oddsBoardCount');if(count)count.textContent=oddsBoardRows.length+'点';
- setOddsSort(oddsBoardSort);
+ renderOddsBoardRows();
+ if(typeof window.setOddsSort==='function')window.setOddsSort(oddsBoardSort);
+}
+function renderOddsBoardRows(){
+ const rows=oddsBoardRows.slice();
+ rows.sort((a,b)=>a.ticket.localeCompare(b.ticket));
+ const host=document.getElementById('oddsBoardRows');if(!host)return;
+ let memo=new Set();
+ try{memo=new Set((currentOddsMemo()||[]).map(x=>x.ticket));}catch(error){console.warn('ODDS_BOARD_MEMO_READ_FAILED',error);}
+ host.innerHTML=rows.map((x,i)=>'<div class="odds-board-row"><span class="odds-rank">'+(i+1)+'</span><span class="odds-ticket">'+escHtml(x.ticket)+(x.previousOdds!==null?'<small style="display:block;font-size:10px;color:#8ea6c5;font-weight:500">速報 '+x.previousOdds.toFixed(1)+'倍 → 最終 '+x.odds.toFixed(1)+'倍</small>':'')+'</span><span class="odds-value">'+x.odds.toFixed(1)+'倍</span><button type="button" class="odds-add '+(memo.has(x.ticket)?'added':'')+'" aria-label="'+(memo.has(x.ticket)?'買い目メモから削除 ':'買い目メモに追加 ')+x.ticket+'" onclick="addOddsTicketToMemo(\\''+x.ticket+'\\','+x.odds+')">'+(memo.has(x.ticket)?'追加済':'＋追加')+'</button></div>').join('');
 }
 function setOddsSort(mode){
  oddsBoardSort=['normal','popular','high'].includes(mode)?mode:'normal';
