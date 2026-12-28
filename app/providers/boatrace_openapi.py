@@ -6077,7 +6077,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     and len(set(actual[:3])) == 3
                     and all(int(lane) in range(1, 7) for lane in actual[:3])
                 )
-                if source not in {"BOATERS result page", "Boatrace Open API results fallback"} or not valid_top_three:
+                if source not in {"BOATERS", "BOATERS result page", "Boatrace Open API results fallback"} or not valid_top_three:
                     result["skipped"] += 1
                     logger.info(
                         "BOATERS_RESULT_REFRESH_SKIPPED date=%s venue=%s race=%s source=%s top3=%s",
