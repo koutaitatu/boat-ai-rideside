@@ -1757,7 +1757,7 @@ function switchMainTab(name){
     ensureKrestivaPushPanel();
     updateKrestivaPushUi();
   }
-  if(name==="home")loadHomeDashboard();
+  if(name==="home"){loadHomeDashboard();startUpcomingRaceRefresh();}
   if(name==="analysis")loadAiAnalysis();
   if(name==="researchLab"&&typeof loadKrestivaResearchLab==="function")loadKrestivaResearchLab();
   if(name==="audit")loadScenarioEvaluation();
