@@ -144,7 +144,8 @@ def main() -> int:
                     before = target.execute(
                         "SELECT COUNT(*) FROM official_k_results WHERE race_date=%s", (day,)
                     ).fetchone()[0]
-                    target.executemany(INSERT_SQL, rows)
+                    with target.cursor() as insert_cursor:
+                        insert_cursor.executemany(INSERT_SQL, rows)
                     target.execute(
                         "SELECT " + ", ".join(COLUMNS) +
                         " FROM official_k_results WHERE race_date=%s ORDER BY " + PK_ORDER,
