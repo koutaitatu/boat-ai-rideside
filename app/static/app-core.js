@@ -6460,7 +6460,7 @@ async function refreshFundBoatersHeartbeat(dateKey,venueValue,raceValue){
   node.style.color='#b45309';
  }
 }
-async function refreshFundServerPersistenceStatus(dateKey,venueValue,raceValue){
+async async function refreshFundServerPersistenceStatus(dateKey,venueValue,raceValue){
  const node=document.getElementById('fundServerPersistenceStatus');
  if(!node)return;
  const key=dateKey+'-'+venueValue+'-'+raceValue;
