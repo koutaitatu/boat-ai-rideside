@@ -1,0 +1,195 @@
+name: Notify LINE when staging deploy finishes
+
+on:
+  push:
+    branches:
+      - staging/krestiva-integrated-ui
+
+permissions:
+  contents: read
+
+# Keep deploy workflows serialized. Canceling a running workflow does not cancel
+# its Render deployment, so a replacement workflow could start a second deploy.
+concurrency:
+  group: line-staging-deploy-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  notify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Trigger and verify this commit on Render STAGING
+        id: deploy
+        env:
+          RENDER_STAGING_DEPLOY_HOOK_URL: ${{ secrets.RENDER_STAGING_DEPLOY_HOOK_URL }}
+          RENDER_SERVICE_ID: srv-dchbfa0473hc738rpugg
+          STAGING_URL: https://krestiva-ai-staging.onrender.com
+          GITHUB_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          if [ -z "${RENDER_STAGING_DEPLOY_HOOK_URL:-}" ]; then
+            echo "result=failed" >> "$GITHUB_OUTPUT"
+            echo "reason=missing_deploy_hook_secret" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          # If this exact commit is already serving on STAGING, skip a duplicate deploy
+          # and send the completion notification immediately.
+          current=$(curl --silent --show-error --fail --max-time 10 "$STAGING_URL/api/health" 2>/dev/null || true)
+          current_sha=$(printf '%s' "$current" | jq -r '.render_commit // empty' 2>/dev/null || true)
+          current_service=$(printf '%s' "$current" | jq -r '.render_service_id // empty' 2>/dev/null || true)
+          if [ "$current_service" = "$RENDER_SERVICE_ID" ] && [ "$current_sha" = "$GITHUB_SHA" ]; then
+            echo "result=live" >> "$GITHUB_OUTPUT"
+            echo "Exact commit is already live on STAGING; skipping duplicate deploy."
+            exit 0
+          fi
+
+          case "$RENDER_STAGING_DEPLOY_HOOK_URL" in
+            *\?*) hook_url="${RENDER_STAGING_DEPLOY_HOOK_URL}&ref=${GITHUB_SHA}" ;;
+            *) hook_url="${RENDER_STAGING_DEPLOY_HOOK_URL}?ref=${GITHUB_SHA}" ;;
+          esac
+
+          http_code=$(curl --silent --show-error --output /tmp/render-hook.json --write-out '%{http_code}' --request POST "$hook_url" || true)
+          echo "Render Deploy Hook HTTP status: $http_code"
+          if [ "$http_code" != "200" ] && [ "$http_code" != "202" ]; then
+            echo "result=failed" >> "$GITHUB_OUTPUT"
+            echo "reason=deploy_hook_http_$http_code" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          deploy_id=$(jq -r '.deploy.id // empty' /tmp/render-hook.json 2>/dev/null || true)
+          if [ -n "$deploy_id" ]; then
+            echo "Render accepted deploy: $deploy_id"
+            echo "deploy_id=$deploy_id" >> "$GITHUB_OUTPUT"
+          else
+            echo "Render accepted or queued the deploy; waiting for the requested commit."
+          fi
+
+          # The staging health endpoint reports RENDER_GIT_COMMIT and RENDER_SERVICE_ID.
+          # A matching SHA proves the requested commit is actually serving on STAGING.
+          for attempt in $(seq 1 100); do
+            response=$(curl --silent --show-error --fail --max-time 10 "$STAGING_URL/api/health" 2>/dev/null || true)
+            live_sha=$(printf '%s' "$response" | jq -r '.render_commit // empty' 2>/dev/null || true)
+            live_service=$(printf '%s' "$response" | jq -r '.render_service_id // empty' 2>/dev/null || true)
+            if [ "$live_service" = "$RENDER_SERVICE_ID" ] && [ "$live_sha" = "$GITHUB_SHA" ]; then
+              echo "result=live" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            if [ "$attempt" -eq 100 ]; then
+              echo "result=unconfirmed" >> "$GITHUB_OUTPUT"
+              echo "last_seen_commit=$live_sha" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            sleep 12
+          done
+
+      - name: Send LINE notification
+        if: steps.deploy.outputs.result == 'live' || steps.deploy.outputs.result == 'failed' || steps.deploy.outputs.result == 'unconfirmed'
+        env:
+          LINE_CHANNEL_ACCESS_TOKEN: ${{ secrets.LINE_CHANNEL_ACCESS_TOKEN }}
+          LINE_TO_USER_ID: ${{ secrets.LINE_TO_USER_ID }}
+          DEPLOY_RESULT: ${{ steps.deploy.outputs.result }}
+          DEPLOY_REASON: ${{ steps.deploy.outputs.reason }}
+          DEPLOY_ID: ${{ steps.deploy.outputs.deploy_id }}
+          LAST_SEEN_COMMIT: ${{ steps.deploy.outputs.last_seen_commit }}
+          COMMIT_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          if [ -z "${LINE_CHANNEL_ACCESS_TOKEN:-}" ] || [ -z "${LINE_TO_USER_ID:-}" ]; then
+            echo "LINE credentials or recipient are not configured; skipping."
+            exit 0
+          fi
+
+          # Check LINE monthly quota before attempting a push. Avoid repeated 429s
+          # when the account has already exhausted its monthly message allowance.
+          quota_code=$(curl --silent --show-error --output /tmp/line-quota.json --write-out '%{http_code}' \
+            -H "Authorization: Bearer $LINE_CHANNEL_ACCESS_TOKEN" \
+            "https://api.line.me/v2/bot/message/quota" || true)
+          usage_code=$(curl --silent --show-error --output /tmp/line-usage.json --write-out '%{http_code}' \
+            -H "Authorization: Bearer $LINE_CHANNEL_ACCESS_TOKEN" \
+            "https://api.line.me/v2/bot/message/quota/consumption" || true)
+          # Identify the LINE bot bound to this access token so it can be
+          # compared with the Official Account shown in the manager UI.
+          bot_code=$(curl --silent --show-error --output /tmp/line-bot-info.json --write-out '%{http_code}' \
+            -H "Authorization: Bearer $LINE_CHANNEL_ACCESS_TOKEN" \
+            "https://api.line.me/v2/bot/info" || true)
+          if [ "$bot_code" = "200" ]; then
+            echo "LINE token bot identity (compare with intended Official Account):"
+            jq '{userId, basicId, displayName}' /tmp/line-bot-info.json
+          else
+            echo "LINE bot identity endpoint HTTP status: $bot_code"
+          fi
+
+          if [ "$quota_code" = "200" ] && [ "$usage_code" = "200" ]; then
+            quota=$(jq -r '.value // empty' /tmp/line-quota.json)
+            usage=$(jq -r '.totalUsage // empty' /tmp/line-usage.json)
+            echo "LINE monthly quota: usage=$usage quota=$quota"
+            if [[ "$usage" =~ ^[0-9]+$ ]] && [[ "$quota" =~ ^[0-9]+$ ]] && [ "$usage" -ge "$quota" ]; then
+              echo "LINE monthly quota is exhausted; skipping push to avoid repeated HTTP 429."
+              exit 0
+            fi
+          else
+            echo "LINE quota preflight unavailable (quota HTTP $quota_code, usage HTTP $usage_code); proceeding with normal send handling."
+          fi
+
+          case "$DEPLOY_RESULT" in
+            live)
+              message="KRESTIVA AI STAGING デプロイ完了\n状態: LIVE\nCommit: ${COMMIT_SHA:0:7}\nURL: https://krestiva-ai-staging.onrender.com"
+              ;;
+            failed)
+              message="KRESTIVA AI STAGING デプロイ開始失敗\n理由: $DEPLOY_REASON\nCommit: ${COMMIT_SHA:0:7}\n確認: https://dashboard.render.com"
+              ;;
+            *)
+              message="KRESTIVA AI STAGING デプロイ完了を確認できませんでした\n20分以内に対象Commitの反映を確認できません。\n要求Commit: ${COMMIT_SHA:0:7}\n確認URL: https://dashboard.render.com"
+              ;;
+          esac
+
+          # Convert escaped newline sequences into real line breaks before sending.
+          message=$(printf '%b' "$message")
+          payload=$(jq -n --arg to "$LINE_TO_USER_ID" --arg text "$message" '{to:$to,messages:[{type:"text",text:$text}]}')
+          # LINE may temporarily return HTTP 429 when staging deploys finish close together.
+          # Respect Retry-After when present, then use exponential backoff.
+          for attempt in 1 2 3 4 5; do
+            http_code=$(curl --silent --show-error --output /tmp/line-response.json \
+              --dump-header /tmp/line-response.headers --write-out '%{http_code}' \
+              -X POST "https://api.line.me/v2/bot/message/push" \
+              -H "Authorization: Bearer $LINE_CHANNEL_ACCESS_TOKEN" \
+              -H "Content-Type: application/json" \
+              -d "$payload" || true)
+            echo "LINE Messaging API HTTP status: $http_code (attempt $attempt/5)"
+            if [ "$http_code" = "200" ]; then
+              echo "LINE notification sent."
+              exit 0
+            fi
+            if [ "$http_code" != "429" ]; then
+              echo "LINE notification failed; response body:"
+              cat /tmp/line-response.json 2>/dev/null || true
+              exit 1
+            fi
+            if [ "$attempt" -eq 5 ]; then
+              echo "LINE rate limit persisted after retries."
+              echo "LINE error response body:"
+              cat /tmp/line-response.json 2>/dev/null || true
+              echo "LINE request id:"
+              awk 'tolower($1) == "x-line-request-id:" {gsub("\\r","",$2); print $2}' /tmp/line-response.headers 2>/dev/null | tail -n 1
+              echo "Checking LINE monthly quota (no message will be sent)..."
+              quota_code=$(curl --silent --show-error --output /tmp/line-quota.json --write-out '%{http_code}' \
+                -H "Authorization: Bearer $LINE_CHANNEL_ACCESS_TOKEN" \
+                "https://api.line.me/v2/bot/message/quota" || true)
+              echo "LINE quota endpoint HTTP status: $quota_code"
+              cat /tmp/line-quota.json 2>/dev/null || true
+              usage_code=$(curl --silent --show-error --output /tmp/line-usage.json --write-out '%{http_code}' \
+                -H "Authorization: Bearer $LINE_CHANNEL_ACCESS_TOKEN" \
+                "https://api.line.me/v2/bot/message/quota/consumption" || true)
+              echo "LINE quota consumption endpoint HTTP status: $usage_code"
+              cat /tmp/line-usage.json 2>/dev/null || true
+              exit 1
+            fi
+            retry_after=$(awk 'tolower($1) == "retry-after:" {gsub("\\r","",$2); print $2}' /tmp/line-response.headers 2>/dev/null | tail -n 1)
+            if ! [[ "$retry_after" =~ ^[0-9]+$ ]]; then
+              retry_after=$((2 ** attempt))
+            fi
+            echo "LINE rate limit; retrying after ${retry_after}s."
+            sleep "$retry_after"
+          done
