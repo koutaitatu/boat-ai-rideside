@@ -1178,10 +1178,29 @@ async def _resume_official_k_import_in_background():
                 )
             else:
                 repair_end = (datetime.now(_AUTO_TZ).date() - timedelta(days=1)).strftime("%Y%m%d")
-                logger.warning("OFFICIAL_K_RECENT_REPAIR_SCHEDULED days=7 end_date=%s", repair_end)
-                _official_k_import_resume_task = asyncio.create_task(
-                    provider.import_official_k_history(7, repair_end, True)
-                )
+                # A successful recent repair already checked the same trailing
+                # seven-day window. Avoid repeating archive requests on every
+                # short-lived web-process restart; retry at most every 6 hours.
+                recent_success = False
+                if import_job and import_job.get("state") == "completed" and import_job.get("end_date") == repair_end:
+                    try:
+                        updated_at = datetime.fromisoformat(str(import_job.get("updated_at") or ""))
+                        if updated_at.tzinfo is None:
+                            updated_at = updated_at.replace(tzinfo=_AUTO_TZ)
+                        age_seconds = (datetime.now(_AUTO_TZ) - updated_at).total_seconds()
+                        recent_success = 0 <= age_seconds < 6 * 60 * 60
+                    except (TypeError, ValueError):
+                        recent_success = False
+                if recent_success:
+                    logger.info(
+                        "OFFICIAL_K_RECENT_REPAIR_SKIPPED reason=recent_completed_window end_date=%s cooldown_hours=6",
+                        repair_end,
+                    )
+                else:
+                    logger.warning("OFFICIAL_K_RECENT_REPAIR_SCHEDULED days=7 end_date=%s", repair_end)
+                    _official_k_import_resume_task = asyncio.create_task(
+                        provider.import_official_k_history(7, repair_end, True)
+                    )
             def _log_official_k_task_result(task):
                 if task.cancelled():
                     logger.warning("OFFICIAL_K_BACKGROUND_TASK_CANCELLED")
