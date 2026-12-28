@@ -3574,7 +3574,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                         "SELECT race_date,venue_code,race_no FROM model_race_predictions" + saved_where +
                         " GROUP BY race_date,venue_code,race_no "
                         "HAVING COUNT(DISTINCT CASE WHEN model_key IN "
-                        "('new_ai_v2','legacy_ai','rideside','krestiva_character') THEN model_key END)=4)",
+                        "('new_ai_v2','legacy_ai','rideside','krestiva_character') THEN model_key END)=4) AS common_races",
                         tuple(params)
                     ).fetchone()
                     coverage["first_prediction_date"] = coverage_row[0] if coverage_row else None
