@@ -2023,7 +2023,17 @@ async def _preview_monitor_worker():
         })
         try:
             venue_data = await provider.get_today_venues(date_key, force_refresh=False)
-            for venue_code, venue_info in (venue_data.get("venues") or {}).items():
+            # Sort venues by their next scheduled cutoff so a venue with an
+            # imminent race is not delayed behind venues listed earlier in the feed.
+            def _venue_cutoff_sort_key(item):
+                parsed = _parse_race_deadline((item[1] or {}).get("current_deadline"), now.date())
+                return parsed.timestamp() if parsed else float("inf")
+
+            ordered_venues = sorted(
+                (venue_data.get("venues") or {}).items(),
+                key=_venue_cutoff_sort_key,
+            )
+            for venue_code, venue_info in ordered_venues:
                 try:
                     venue_no = int(venue_code)
                     if venue_no not in range(1, 25) or str((venue_info or {}).get("status")) == "終了":
@@ -2622,7 +2632,16 @@ async def _background_odds_worker():
                     if venue_deadline is None or (venue_deadline - now).total_seconds() > 11 * 60:
                         continue
                     race_list = await provider.get_venue_races(str(venue_no), today)
-                    for race in race_list.get("races") or []:
+                    # Process each venue's earliest cutoff first as well.
+                    def _race_cutoff_sort_key(item):
+                        parsed = _parse_race_deadline((item or {}).get("closed_at"), now.date())
+                        return parsed.timestamp() if parsed else float("inf")
+
+                    ordered_races = sorted(
+                        (race_list.get("races") or []),
+                        key=_race_cutoff_sort_key,
+                    )
+                    for race in ordered_races:
                         race_no = int(race.get("race_no") or 0)
                         if race_no not in range(1, 13) or race.get("has_result"):
                             continue
