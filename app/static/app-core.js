@@ -6463,6 +6463,19 @@ async function refreshFundServerPersistenceStatus(dateKey,venueValue,raceValue){
   const data=await response.json();
   if(!response.ok)throw new Error(data.detail||('HTTP '+response.status));
   if(fundPersistenceStatusKey!==key)return;
+  // Reflect source/phase from the authoritative DB snapshot, not from the
+  // separate Safari-import receipt status.
+  if(data.official_only===true&&String(data.source||'').startsWith('BOAT RACE公式サイト')){
+   const savedClosing=data.phase==='closing'&&data.snapshot_saved===true&&data.history_saved===true;
+   setFundOddsTimes({
+    ...data,
+    received_at:data.fetched_at||data.received_at,
+    closing_fetched_at:data.closing_fetched_at||data.fetched_at,
+    source:data.source,
+    official_only:true,
+    odds_status:savedClosing?'締切時':data.odds_status
+   },savedClosing?'closing':'unknown');
+  }
   const stamp=value=>value?new Date(value).toLocaleTimeString('ja-JP',{hour:'2-digit',minute:'2-digit',second:'2-digit'}):'—';
   const labels={
    queued:'受付済み・サーバー保存待ち',
