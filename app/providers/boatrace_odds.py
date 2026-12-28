@@ -681,7 +681,7 @@ def parse_poseidon_trifecta_odds_html(
                 continue
             if not re.fullmatch(r"[1-6]", third_raw):
                 continue
-            if not re.fullmatch(r"[0-9]+(?:,[0-9]{3})*(?:\\.[0-9]+)?(?:倍)?", odds_raw):
+            if not re.fullmatch(r"[0-9]+(?:,[0-9]{3})*(?:\.[0-9]+)?(?:倍)?", odds_raw):
                 continue
             data_rows.append(row)
         if len(data_rows) == 20:
