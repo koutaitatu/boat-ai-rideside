@@ -6508,8 +6508,51 @@ async function refreshFundOdds(){
  const params=new URLSearchParams({race_date:dateKey});
  for(let boat=1;boat<=6;boat++)params.append('heads',String(boat));
  fundOddsFetchInProgress=true;
- setFundOddsAutoStatus('最新オッズを確認中…');
+ setFundOddsAutoStatus(isFundRaceDeadlineReached()?'締切後の公式オッズを最終確認中…':'最新オッズを確認中…');
  try{
+   // At/after the ticket deadline, explicitly request the official closing snapshot.
+   // The Safari import endpoint is not a substitute for this official verification.
+   if(isFundRaceDeadlineReached()){
+     const officialResponse=await fetch('/api/odds/official/'+encodeURIComponent(venueValue)+'/'+encodeURIComponent(raceValue)+'?race_date='+encodeURIComponent(dateKey),{cache:'no-store'});
+     const official=await officialResponse.json();
+     if(!officialResponse.ok)throw new Error(official.detail||('公式オッズ HTTP '+officialResponse.status));
+     const persistence=official.snapshot_persistence||{};
+     const officialOdds=official.all_odds&&typeof official.all_odds==='object'?official.all_odds:{};
+     const validClosing={};
+     Object.entries(officialOdds).forEach(([rawTicket,value])=>{
+       const ticket=normalizeFundTicket(rawTicket);
+       if(/^([1-6])-([1-6])-([1-6])$/.test(ticket)&&new Set(ticket.split('-')).size===3&&Number.isFinite(Number(value))&&Number(value)>0)validClosing[ticket]=Number(value);
+     });
+     const expectedClosing=expectedTrifectaCount(official.scratched_boats);
+     const completeClosing=official.odds_status==='締切時'&&Object.keys(validClosing).length===expectedClosing&&
+       persistence.snapshot_saved===true&&persistence.history_saved===true;
+     if(!completeClosing){
+       setFundOddsTimes({...official,received_at:official.fetched_at,race_odds_at:official.fetched_at},'unknown');
+       const reason=persistence.reason||('公式締切時表示・全点照合・DB/履歴保存の条件未達（'+Object.keys(validClosing).length+'/'+expectedClosing+'点）');
+       setFundOddsAutoStatus('締切後の公式確認：未完了｜'+reason+'。通常オッズを締切時オッズとして扱っていません。','warn');
+       stopRaceOddsAutoRefresh('締切後の公式確認が未完了です。投票用オッズの自動取得を停止しました。');
+       return false;
+     }
+     const rowsNow=[...document.querySelectorAll('#fundRows .fund-row')];
+     const missing=[];
+     rowsNow.forEach(row=>{
+       const ticket=normalizeFundTicket(row.querySelector('.fund-ticket')?.value);
+       const input=row.querySelector('.fund-odd');
+       if(!ticket||!input)return;
+       if(Object.prototype.hasOwnProperty.call(validClosing,ticket))input.value=String(validClosing[ticket]);
+       else missing.push(ticket);
+     });
+     const captured=official.fetched_at||persistence.saved_at||new Date().toISOString();
+     setFundOddsTimes({...official,received_at:captured,closing_fetched_at:captured,race_odds_at:captured,source_age_seconds:0},'closing');
+     const currentRows=fundRows().filter(x=>x.ticket);
+     const allCurrent=currentRows.length>0&&currentRows.every(x=>Number.isFinite(Number(x.odds))&&Number(x.odds)>0);
+     const combinedNode=document.getElementById('fundOdds');
+     if(combinedNode)combinedNode.value=allCurrent?(1/currentRows.reduce((sum,x)=>sum+1/Number(x.odds),0)).toFixed(2):'';
+     updateFundTotals();
+     setFundOddsAutoStatus('公式締切時オッズ保存・履歴確認済み：'+Object.keys(validClosing).length+'/'+expectedClosing+'点｜検証専用（投票不可）'+(missing.length?'｜買い目未取得 '+missing.join('、'):'')+'｜購入金額は変更していません。',missing.length?'warn':'good');
+     stopRaceOddsAutoRefresh('公式締切時オッズをDB・履歴で確認しました。自動取得を停止しました。');
+     return true;
+   }
    const response=await fetch('/api/odds/safari-import/'+encodeURIComponent(venueValue)+'/'+encodeURIComponent(raceValue)+'?'+params.toString(),{cache:'no-store'});
    const data=await response.json();
    // Safari userscript may have POSTed the 120-point snapshot immediately before this read.
