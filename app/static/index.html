@@ -7928,10 +7928,11 @@ window.loadPredictionReplayList=loadPredictionReplayList;
  document.addEventListener('click',function(event){
   const target=event.target;if(!(target instanceof Element))return;
   const scenario=target.closest('[data-open-boaters-scenario]');
-  const odds=target.closest('#oddsAutoActions button:first-child');
-  if(!scenario&&!odds)return;
+  // The official server-side retrieval button must never be intercepted here.
+  // Only explicitly labeled BOATERS scenario controls may open the external site.
+  if(!scenario)return;
   event.preventDefault();event.stopPropagation();event.stopImmediatePropagation();
-  openBoatersRoute(scenario?'scenario':'odds');
+  openBoatersRoute('scenario');
  },true);
 })();
 </script>
