@@ -7710,7 +7710,7 @@ window.loadPredictionReplayList=loadPredictionReplayList;
  };
 })();
 </script>
-<script src="/static/app-core.js?v=20261227-pass-decision-ledger-v3"></script><script>
+<script src="/static/app-core.js?v=20261228-venue-layout-r4"></script><script>
 (function(){
  let completedKey='';
  let activeKey='';
@@ -15459,6 +15459,58 @@ html body label:has(input[type="date"]){
  #krRaceVenueGrid>.kr-race-venue.is-two-col .kr-v-mode::before,
  #krRaceVenueGrid>.kr-race-venue.is-two-col .kr-v-mode::after{
   content:none!important;display:none!important;
+ }
+}
+</style>
+
+<style id="krestiva-venue-final-layout-r4">
+@media(max-width:600px){
+ #krestivaRaceHub #krRaceVenueGrid>.kr-race-venue.is-two-col,
+ #krRaceVenueGrid>.kr-race-venue.is-two-col{
+  grid-template-columns:minmax(0,1fr) max-content!important;
+  grid-template-rows:auto auto auto auto auto!important;
+  grid-template-areas:"name name" "mode deadline" "status status" "race race" "countdown countdown"!important;
+  min-height:178px!important;height:auto!important;
+  align-content:space-between!important;row-gap:7px!important;
+  overflow:visible!important;
+ }
+ #krestivaRaceHub #krRaceVenueGrid>.kr-race-venue.is-two-col .kr-v-mode,
+ #krRaceVenueGrid>.kr-race-venue.is-two-col .kr-v-mode{
+  grid-area:mode!important;display:inline-flex!important;
+  justify-self:start!important;align-self:center!important;
+  width:max-content!important;min-width:max-content!important;max-width:none!important;
+  flex:0 0 auto!important;box-sizing:border-box!important;
+  padding:4px 9px!important;margin:0!important;
+  white-space:nowrap!important;word-break:normal!important;overflow-wrap:normal!important;
+  overflow:visible!important;text-overflow:clip!important;
+  writing-mode:horizontal-tb!important;letter-spacing:0!important;
+  font-size:11px!important;line-height:1.25!important;
+ }
+ #krestivaRaceHub #krRaceVenueGrid>.kr-race-venue.is-two-col .kr-v-mode::before,
+ #krestivaRaceHub #krRaceVenueGrid>.kr-race-venue.is-two-col .kr-v-mode::after,
+ #krRaceVenueGrid>.kr-race-venue.is-two-col .kr-v-mode::before,
+ #krRaceVenueGrid>.kr-race-venue.is-two-col .kr-v-mode::after{
+  content:none!important;display:none!important;
+ }
+ #krestivaRaceHub #krRaceVenueGrid>.kr-race-venue.is-two-col .kr-iphone-race-meta,
+ #krRaceVenueGrid>.kr-race-venue.is-two-col .kr-iphone-race-meta{
+  grid-area:race!important;display:block!important;justify-self:start!important;
+  width:max-content!important;max-width:100%!important;min-width:0!important;
+  padding:3px 6px!important;margin:0!important;
+  overflow:visible!important;text-overflow:clip!important;
+  white-space:nowrap!important;word-break:keep-all!important;
+  font-size:11px!important;line-height:1.25!important;letter-spacing:0!important;
+ }
+ #krestivaRaceHub #krRaceVenueGrid>.kr-race-venue.is-two-col .kr-iphone-race-meta b,
+ #krRaceVenueGrid>.kr-race-venue.is-two-col .kr-iphone-race-meta b{
+  display:inline!important;font-size:12px!important;white-space:nowrap!important;
+  margin-left:3px!important;
+ }
+ #krestivaRaceHub #krRaceVenueGrid>.kr-race-venue.is-two-col .kr-iphone-countdown,
+ #krRaceVenueGrid>.kr-race-venue.is-two-col .kr-iphone-countdown{
+  grid-area:countdown!important;justify-self:end!important;
+  display:inline-flex!important;width:max-content!important;max-width:100%!important;
+  white-space:nowrap!important;margin:0!important;
  }
 }
 </style>
