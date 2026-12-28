@@ -3570,24 +3570,11 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     # predicate scoped to the anchor model row.
                     common_where = saved_where.replace("race_date", "p0.race_date")
                     coverage_row = db.execute(
-                        "SELECT MIN(p0.race_date), MAX(p0.race_date), COUNT(*) "
-                        "FROM model_race_predictions p0 "
-                        "JOIN race_results rr ON rr.race_date=p0.race_date "
-                        "AND rr.venue_code=p0.venue_code AND rr.race_no=p0.race_no "
-                        "WHERE p0.model_key='new_ai_v2' AND substr(p0.source_label, 1, 5)='auto_' "
-                        "AND rr.collected_at IS NOT NULL AND p0.saved_at <= rr.collected_at" + common_where +
-                        " AND EXISTS (SELECT 1 FROM model_race_predictions p1 "
-                        "WHERE p1.race_date=p0.race_date AND p1.venue_code=p0.venue_code "
-                        "AND p1.race_no=p0.race_no AND p1.model_key='legacy_ai' "
-                        "AND substr(p1.source_label, 1, 5)='auto_' AND p1.saved_at <= rr.collected_at) "
-                        "AND EXISTS (SELECT 1 FROM model_race_predictions p2 "
-                        "WHERE p2.race_date=p0.race_date AND p2.venue_code=p0.venue_code "
-                        "AND p2.race_no=p0.race_no AND p2.model_key='rideside' "
-                        "AND substr(p2.source_label, 1, 5)='auto_' AND p2.saved_at <= rr.collected_at) "
-                        "AND EXISTS (SELECT 1 FROM model_race_predictions p3 "
-                        "WHERE p3.race_date=p0.race_date AND p3.venue_code=p0.venue_code "
-                        "AND p3.race_no=p0.race_no AND p3.model_key='krestiva_character' "
-                        "AND substr(p3.source_label, 1, 5)='auto_' AND p3.saved_at <= rr.collected_at)",
+                        "SELECT MIN(race_date), MAX(race_date), COUNT(*) FROM ("
+                        "SELECT race_date,venue_code,race_no FROM model_race_predictions" + saved_where +
+                        " GROUP BY race_date,venue_code,race_no "
+                        "HAVING COUNT(DISTINCT CASE WHEN model_key IN "
+                        "('new_ai_v2','legacy_ai','rideside','krestiva_character') THEN model_key END)=4)",
                         tuple(params)
                     ).fetchone()
                     coverage["first_prediction_date"] = coverage_row[0] if coverage_row else None
@@ -3620,20 +3607,26 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     diagnostic_rows = db.execute(
                         "SELECT k.race_date,k.venue_code,k.race_no,p.model_key,"
                         "CASE WHEN p.model_key='new_ai_v2' THEN p.ranking_json ELSE NULL END,"
-                        "r.result_json,p.heads_json,p.tickets_json "
-                        "FROM (SELECT p0.race_date,p0.venue_code,p0.race_no "
+                        "r.result_json,p.heads_json,p.tickets_json,p.source_label,p.saved_at,r.collected_at "
+                        "FROM (SELECT DISTINCT p0.race_date,p0.venue_code,p0.race_no "
                         "FROM model_race_predictions p0 "
-                        "JOIN model_race_predictions p1 ON p1.race_date=p0.race_date AND p1.venue_code=p0.venue_code AND p1.race_no=p0.race_no AND p1.model_key='legacy_ai' "
-                        "JOIN model_race_predictions p2 ON p2.race_date=p0.race_date AND p2.venue_code=p0.venue_code AND p2.race_no=p0.race_no AND p2.model_key='rideside' "
-                        "JOIN model_race_predictions p3 ON p3.race_date=p0.race_date AND p3.venue_code=p0.venue_code AND p3.race_no=p0.race_no AND p3.model_key='krestiva_character' "
                         "WHERE p0.model_key='new_ai_v2'" + saved_where.replace("race_date", "p0.race_date") +
-                        " ORDER BY p0.race_date DESC,p0.venue_code,p0.race_no LIMIT 25) k "
+                        " AND EXISTS (SELECT 1 FROM model_race_predictions p1 "
+                        "WHERE p1.race_date=p0.race_date AND p1.venue_code=p0.venue_code "
+                        "AND p1.race_no=p0.race_no AND p1.model_key='legacy_ai') "
+                        "AND EXISTS (SELECT 1 FROM model_race_predictions p2 "
+                        "WHERE p2.race_date=p0.race_date AND p2.venue_code=p0.venue_code "
+                        "AND p2.race_no=p0.race_no AND p2.model_key='rideside') "
+                        "AND EXISTS (SELECT 1 FROM model_race_predictions p3 "
+                        "WHERE p3.race_date=p0.race_date AND p3.venue_code=p0.venue_code "
+                        "AND p3.race_no=p0.race_no AND p3.model_key='krestiva_character') "
+                        "ORDER BY p0.race_date DESC,p0.venue_code,p0.race_no LIMIT 100) k "
                         "JOIN model_race_predictions p ON p.race_date=k.race_date "
                         "AND p.venue_code=k.venue_code AND p.race_no=k.race_no "
                         "LEFT JOIN race_results r ON r.race_date=k.race_date "
                         "AND r.venue_code=k.venue_code AND r.race_no=k.race_no "
                         "WHERE p.model_key IN ('new_ai_v2','legacy_ai','rideside','krestiva_character') "
-                        "ORDER BY k.race_date DESC,k.venue_code,k.race_no LIMIT 500",
+                        "ORDER BY k.race_date DESC,k.venue_code,k.race_no LIMIT 400",
                         tuple(params)
                     ).fetchall()
                     _perf_mark("diagnostics_sql")
@@ -3641,7 +3634,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     for row in diagnostic_rows:
                         race_key = (row[0], row[1], row[2])
                         diagnostics_by_race.setdefault(race_key, []).append(
-                            (row[3], row[4], row[5], row[6], row[7])
+                            (row[3], row[4], row[5], row[6], row[7], row[8], row[9], row[10])
                         )
                     common_race_keys = {race_key for race_key, metrics in races.items()
                                         if all(model_key in metrics for model_key in model_keys)}
@@ -3671,6 +3664,24 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                                     reason = "確定着順6艇分が未確定または形式不正"
                             except Exception:
                                 reason = "確定結果データの読み取り不可"
+                        if reason is None:
+                            for required_model in model_keys:
+                                model_row = diagnostic_by_model.get(required_model)
+                                if model_row is None:
+                                    reason = f"{required_model}の保存行がありません"
+                                    break
+                                source_label = str(model_row[5] or "")
+                                saved_at = str(model_row[6] or "")
+                                collected_at = str(model_row[7] or "")
+                                if not source_label.startswith("auto_"):
+                                    reason = f"{required_model}の保存元が自動予想ではありません"
+                                    break
+                                if not saved_at or not collected_at:
+                                    reason = f"{required_model}の保存時刻または確定結果の収集時刻がありません"
+                                    break
+                                if saved_at > collected_at:
+                                    reason = f"{required_model}の予想保存が確定結果の収集後です"
+                                    break
                         if reason is None:
                             new_ai_row = diagnostic_by_model.get("new_ai_v2")
                             try:
