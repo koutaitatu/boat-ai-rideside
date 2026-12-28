@@ -42,6 +42,19 @@ def test_parse_official_mobile_trifecta_odds_by_id():
     assert parsed["2-1-3"] == 74.3
 
 
+def test_parse_official_mobile_trifecta_odds_from_odds_point_table_without_ids():
+    from app.providers.boatrace_odds import parse_official_mobile_trifecta_odds_html
+
+    html = "".join(
+        f'<td class="oddsPoint">{i + 1}.5</td>'
+        for i in range(120)
+    )
+    parsed = parse_official_mobile_trifecta_odds_html(html)
+    assert len(parsed) == 120
+    assert parsed["1-2-3"] == 1.5
+    assert parsed["6-5-4"] == 120.5
+
+
 def test_official_mobile_parser_rejects_missing_or_unavailable_odds():
     from app.providers.boatrace_odds import parse_official_mobile_trifecta_odds_html
 

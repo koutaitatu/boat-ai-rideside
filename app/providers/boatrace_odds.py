@@ -631,7 +631,7 @@ class _OfficialMobileOddsParser(HTMLParser):
 
 
 def parse_official_mobile_trifecta_odds_html(html: str) -> dict[str, float]:
-    """Parse official mobile 3T odds using explicit odds3tXYZ identifiers."""
+    """Parse the official mobile 3T market, supporting both ID and oddsPoint markup."""
     parser = _OfficialMobileOddsParser()
     parser.feed(html)
     expected = {
@@ -639,8 +639,36 @@ def parse_official_mobile_trifecta_odds_html(html: str) -> dict[str, float]:
         for a in range(1, 7) for b in range(1, 7) if b != a
         for c in range(1, 7) if c not in (a, b)
     }
+
+    # The official mobile site can render the 120 cells as ordinary oddsPoint
+    # table cells without odds3tXYZ IDs. Its table order matches the official
+    # trifecta order used by the PC page, so accept only an exact 120-cell table.
     if len(parser.cells) != 120 or set(parser.cells) != expected:
-        raise ProviderNotConfigured(f"公式スマホ版オッズIDが120通り揃いません（{len(parser.cells)}/120）。")
+        table_parser = _OddsCellParser()
+        table_parser.feed(html)
+        if len(table_parser.cells) == 120:
+            values = []
+            for index, raw in enumerate(table_parser.cells):
+                value = raw.replace(",", "").replace("倍", "").strip()
+                if not re.fullmatch(r"\d+(?:\.\d+)?", value):
+                    raise ProviderNotConfigured(
+                        f"公式スマホ版3連単オッズが数値ではありません: {index + 1}/120={raw}"
+                    )
+                number = float(value)
+                if not (1.0 <= number < float("inf")):
+                    raise ProviderNotConfigured(
+                        f"公式スマホ版3連単オッズ値が不正です: {index + 1}/120={raw}"
+                    )
+                values.append(number)
+            return {
+                "-".join(map(str, combo)): value
+                for combo, value in zip(TRIFECTA_ORDER, values)
+            }
+        raise ProviderNotConfigured(
+            f"公式スマホ版3連単オッズを120件確認できません"
+            f"（ID形式: {len(parser.cells)}/120、oddsPoint形式: {len(table_parser.cells)}/120）。"
+        )
+
     odds = {}
     for cell_id, raw in parser.cells.items():
         combo = cell_id[len("odds3t"):]
