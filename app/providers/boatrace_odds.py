@@ -545,7 +545,7 @@ def parse_official_odds_metadata(html: str, race_date: str) -> dict:
     parser.feed(html)
     page_text = " ".join(" ".join(parser.parts).split())
     status = "締切時" if "締切時オッズ" in page_text else "通常"
-    match = re.search(r"オッズ更新時間\\s*[:：]?\\s*(\\d{1,2}:\\d{2})", page_text)
+    match = re.search(r"オッズ更新時間\s*[:：]?\s*(\d{1,2}:\d{2})", page_text)
     if not match or status == "締切時":
         return {"race_odds_at": None, "odds_status": status}
     try:
