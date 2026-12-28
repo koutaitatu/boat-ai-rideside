@@ -3571,7 +3571,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     common_where = saved_where.replace("race_date", "p0.race_date")
                     coverage_row = db.execute(
                         "SELECT MIN(race_date), MAX(race_date), COUNT(*) FROM ("
-                        "SELECT race_date,venue_code,race_no FROM model_race_predictions" + saved_where +
+                        "SELECT race_date,venue_code,race_no FROM model_race_predictions WHERE 1=1" + saved_where +
                         " GROUP BY race_date,venue_code,race_no "
                         "HAVING COUNT(DISTINCT CASE WHEN model_key IN "
                         "('new_ai_v2','legacy_ai','rideside','krestiva_character') THEN model_key END)=4) AS common_races",
