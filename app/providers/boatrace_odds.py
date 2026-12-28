@@ -48,6 +48,11 @@ _ROWS = [
 ]
 TRIFECTA_ORDER = [combo for row in _ROWS for combo in row]
 
+
+def _full_market_ticket_keys() -> list[str]:
+    """Return all 120 trifecta keys in the same string format as parsed odds."""
+    return ["-".join(map(str, combo)) for combo in TRIFECTA_ORDER]
+
 # BOATERS may block cloud-hosted requests with HTTP 403. Once blocked,
 # stop retrying the same host for this process and continue to public snapshots.
 _BOATERS_ODDS_BLOCKED = False
@@ -241,7 +246,7 @@ def parse_boatracecsv_odds_csv(
         return None
     if not row:
         return None
-    candidates = TRIFECTA_ORDER if full_market else candidate_tickets(heads)
+    candidates = _full_market_ticket_keys() if full_market else candidate_tickets(heads)
     selected = {}
     for ticket in candidates:
         raw = row.get(f"3連単_{ticket}")
@@ -325,7 +330,7 @@ def parse_boatrace_open_api_odds_payload(
     if not isinstance(raw, dict):
         return None
 
-    candidates = TRIFECTA_ORDER if full_market else candidate_tickets(heads)
+    candidates = _full_market_ticket_keys() if full_market else candidate_tickets(heads)
     selected = {}
     for ticket in candidates:
         parts = ticket.split("-") if isinstance(ticket, str) else [str(part) for part in ticket]
@@ -418,7 +423,7 @@ def parse_lamrongol_odds_payload(
     raw = race_data.get("trifecta_odds")
     if not isinstance(raw, dict):
         return None
-    candidates = TRIFECTA_ORDER if full_market else candidate_tickets(heads)
+    candidates = _full_market_ticket_keys() if full_market else candidate_tickets(heads)
     selected = {}
     for ticket in candidates:
         try:
@@ -508,7 +513,7 @@ def parse_published_odds_payload(
     if not isinstance(raw_odds, dict):
         return None
 
-    candidates = TRIFECTA_ORDER if full_market else candidate_tickets(heads)
+    candidates = _full_market_ticket_keys() if full_market else candidate_tickets(heads)
     selected = {}
     for ticket in candidates:
         value = raw_odds.get(ticket)
@@ -1048,7 +1053,7 @@ def parse_poseidon_trifecta_odds_html(
     if age_seconds < -300 or age_seconds > 30 * 60:
         return None
 
-    candidates = TRIFECTA_ORDER if full_market else candidate_tickets(heads)
+    candidates = _full_market_ticket_keys() if full_market else candidate_tickets(heads)
     selected = {ticket: all_odds[ticket] for ticket in candidates if ticket in all_odds}
     if not selected or (full_market and len(selected) != 120):
         return None
@@ -1135,7 +1140,7 @@ async def fetch_candidate_trifecta_odds(
     now = datetime.now(ZoneInfo("Asia/Tokyo"))
     date = now.strftime("%Y%m%d")
     url = f"{BASE_URL}?hd={date}&jcd={stadium_no:02d}&rno={race_no}"
-    candidates = TRIFECTA_ORDER if full_market else candidate_tickets(heads)
+    candidates = _full_market_ticket_keys() if full_market else candidate_tickets(heads)
     official_error = None
 
     # Prefer BOATERS as requested. Its page is a separate source from the
@@ -1178,7 +1183,7 @@ async def fetch_candidate_trifecta_odds(
                     "missing_odds_count": len(candidates)-len(selected), "odds": selected,
                     "warning": "公式PC版から取得した時点のオッズです。投票直前にも公式情報を確認してください。",
                 }
-            pc_error = f"PC版オッズ不足: {len(selected)}/120点 [{pc_response_info}]"
+            pc_error = f"PC版オッズ不足: {len(selected)}/120点 [{pc_response_info}; {_official_cell_diagnostic(response.text, candidates)}]"
         except (httpx.HTTPError, ValueError, ProviderNotConfigured) as exc:
             try:
                 cell_info = _official_cell_diagnostic(response.text, candidates) if "response" in locals() else "cells=unavailable"

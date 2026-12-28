@@ -427,3 +427,33 @@ def test_parse_official_mobile_trifecta_odds_from_void_input_value_attributes():
     assert len(parsed) == 120
     assert parsed["1-2-3"] == 29.4
     assert parsed["2-1-3"] == 74.3
+
+
+def test_full_market_ticket_keys_are_string_keys_matching_official_parser():
+    from app.providers.boatrace_odds import _full_market_ticket_keys
+
+    keys = _full_market_ticket_keys()
+    assert len(keys) == 120
+    assert len(set(keys)) == 120
+    assert keys[0] == "1-2-3"
+    assert keys[-1] == "6-5-4"
+    parsed = parse_trifecta_odds_html(
+        "".join(f'<td class="oddsPoint">{i + 1}.5</td>' for i in range(120))
+    )
+    assert set(keys) == set(parsed)
+
+
+def test_parse_boatracecsv_full_market_uses_string_ticket_keys():
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+    from app.providers.boatrace_odds import _full_market_ticket_keys, parse_boatracecsv_odds_csv
+
+    race_code = datetime.now(ZoneInfo("Asia/Tokyo")).strftime("%Y%m%d") + "1510"
+    keys = _full_market_ticket_keys()
+    header = "レースコード,取得日時," + ",".join(f"3連単_{key}" for key in keys)
+    values = race_code + ",2026-12-28T19:00:00+09:00," + ",".join("5.5" for _ in keys)
+    result = parse_boatracecsv_odds_csv(header + "\\n" + values + "\\n", 15, 10, [1, 2, 3, 4, 5, 6], full_market=True)
+    assert result is not None
+    assert len(result["odds"]) == 120
+    assert result["candidate_count"] == 120
+    assert result["priced_ticket_count"] == 120
