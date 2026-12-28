@@ -6906,19 +6906,19 @@ body.analysis-shot-focus section[data-panel=analysis] #aiDuelPerformance,body.an
 <div class="card" data-panel="odds" hidden><h2>3連単オッズの取得方法</h2><button type="button" class="primary" onclick="switchMainTab('ai')" style="width:100%;margin:10px 0 16px;padding:15px;font-size:17px;font-weight:800">AI予想へ進む　→</button>
 <label for="oddsMode">入力方法</label>
 <select id="oddsMode" onchange="changeOddsMode()" style="width:100%;padding:12px;border:1px solid #ccd5e2;border-radius:8px;font-size:15px">
-<option value="auto" selected>自動取得（BOATERS優先）</option>
+<option value="auto" selected>公式サイト自動取得（サーバー直接）</option>
 <option value="manual">手動入力（自分でオッズを入力）</option>
 </select>
-<p class="muted" id="oddsModeHelp">サーバー自動取得を試し、取得できない場合はSafari連携でBOATERSの最新120点を取り込みます。取得値の修正・追加も可能です。</p>
+<p class="muted" id="oddsModeHelp">KRESTIVAのサーバーがBOAT RACE公式サイトから直接120点を取得します。Safariで外部サイトを開く必要はありません。公式取得に失敗した場合のみ、下のSafari連携を代替手段として使えます。</p>
 <details style="margin:10px 0"><summary>取得できない場合の手動設定・Safari連携</summary>
-<p class="muted">Safari連携を最新オッズ取得の基本手段として使用します。サーバー自動取得は補助機能です。サーバーからBOATERSへ接続できない場合でも、Safariで120点を送信できます。</p>
+<p class="muted">ここは代替手段です。通常は公式サイトからサーバーが直接取得するため、BOATERSを開く操作は不要です。公式取得が失敗した場合に限り、Safari連携で120点を送信できます。</p>
 <p class="muted">Safariのお気に入り「オッズ取込」のURL欄に、下のコードを登録してください。「コードをコピー」を押すとコピーできます。コピーできない場合は表示されたコード欄を長押ししてコピーしてください。</p>
 <textarea id="oddsBookmarkletCode" rows="3" readonly style="width:100%;box-sizing:border-box;padding:10px;border:2px solid #2563eb;border-radius:10px;font:12px monospace;user-select:text;-webkit-user-select:text" onclick="this.select()">javascript:(()=>{const id='krestiva-v66-loader';const old=document.getElementById(id);if(old)old.remove();const box=document.createElement('div');box.id=id;box.style.cssText='position:fixed;z-index:2147483647;top:12px;left:12px;right:12px;padding:14px;border-radius:12px;background:#123b66;color:white;font:600 15px -apple-system,sans-serif;box-shadow:0 3px 14px #0006';box.textContent='KRESTIVA AI v66 読み込み中…';(document.body||document.documentElement).appendChild(box);const s=document.createElement('script');s.src='https://krestiva-ai-staging.onrender.com/static/odds-bookmarklet.js?v=66&check='+Date.now();s.onload=()=>{box.textContent='KRESTIVA AI v66 ファイル読込完了';box.style.background='#166534';setTimeout(()=>box.remove(),5000);};s.onerror=()=>{box.textContent='KRESTIVA AI v66 読み込み失敗。通信またはRenderを確認してください。';box.style.background='#991b1b';};document.head.appendChild(s);setTimeout(()=>{if(box.isConnected&&box.textContent==='KRESTIVA AI v66 読み込み中…'){box.textContent='KRESTIVA AI v66 応答待ち';box.style.background='#92400e';}},12000);})()</textarea>
 <div class="actions"><button class="secondary" onclick="copyOddsBookmarklet()">コードをコピー</button></div>
 <p class="muted" id="bookmarkletStatus">コード欄を長押ししてコピーしてください。</p>
 <label for="odds">手動入力（通常は不要）</label>
 <textarea id="odds" rows="4" style="width:100%;box-sizing:border-box;padding:10px;border:1px solid #ccd5e2;border-radius:8px;font:14px monospace" placeholder="4-5-1=8.2&#10;4-6-2=12.5"></textarea></details>
-<div class="actions" id="oddsAutoActions"><button type="button" class="secondary" id="officialOddsFetchButton" onclick="refreshOfficialOddsNow()">公式オッズを取得（PC→スマホ）</button><button type="button" class="secondary" onclick="openOfficialOddsPage()">BOATERSを開く</button><button type="button" class="secondary" data-open-boaters-scenario>BOATERS連対率を開く</button><button class="secondary" id="checkLatestOddsButton" onclick="refreshOddsNow()">受信した最新120点を反映</button><button class="secondary" type="button" id="applyApifyOddsButton" onclick="refreshApifyOddsNow()">Apify取得オッズを再反映</button><button class="secondary" onclick="clearOdds()">オッズ入力をクリア</button></div><details class="odds-help"><summary>自動取得の流れ・注意点</summary><ol><li>「BOATERSを開く」で対象レースを開きます。</li><li>KRESTIVA AI BOATERS自動連携Userscript v1.3.1が動作していれば、締切後に最新120点を確認してサーバーへ送信します。</li><li>KRESTIVA AIに戻ると、受信した120点を自動反映します。</li></ol><p>自動反映に失敗した場合だけ「受信した最新120点を反映」を押してください。Userscriptが使えない場合はSafariのお気に入り「オッズ取込」から送信できます。取得失敗・180秒超過・更新時刻不明のオッズは資金配分に使用せず、投票直前にBOATERSの表示と更新時刻を確認してください。</p></details>
+<div class="actions" id="oddsAutoActions"><button type="button" class="secondary" id="officialOddsFetchButton" onclick="refreshOfficialOddsNow()">公式オッズを取得（PC→スマホ）</button><button type="button" class="secondary" onclick="openOfficialOddsPage()">BOATERSを開く</button><button type="button" class="secondary" data-open-boaters-scenario>BOATERS連対率を開く</button><button class="secondary" id="checkLatestOddsButton" onclick="refreshOddsNow()">受信した最新120点を反映</button><button class="secondary" type="button" id="applyApifyOddsButton" onclick="refreshApifyOddsNow()">Apify取得オッズを再反映</button><button class="secondary" onclick="clearOdds()">オッズ入力をクリア</button></div><details class="odds-help"><summary>自動取得の流れ・注意点</summary><ol><li>通常は「公式オッズを取得」を押すだけで、KRESTIVAのサーバーが公式サイトから直接取得します。</li><li>PC版で取得できない場合は、公式スマホ版へサーバー側で自動切替します。</li><li>BOATERS連携は公式取得に失敗した場合の代替手段です。</li></ol><p>自動反映に失敗した場合だけ「受信した最新120点を反映」を押してください。Userscriptが使えない場合はSafariのお気に入り「オッズ取込」から送信できます。取得失敗・180秒超過・更新時刻不明のオッズは資金配分に使用せず、投票直前にBOATERSの表示と更新時刻を確認してください。</p></details>
 <p class="muted" id="oddsStatus">自動取得モードです。必要なら手動入力に切り替えられます。</p>
 
 <style id="historical-apify-results-contrast">
@@ -7724,7 +7724,7 @@ window.loadPredictionReplayList=loadPredictionReplayList;
  };
 })();
 </script>
-<script src="/static/app-core.js?v=20261228-venue-layout-r4"></script><script>
+<script src="/static/app-core.js?v=20261228-official-server-odds-r5"></script><script>
 (function(){
  let completedKey='';
  let activeKey='';
