@@ -1,0 +1,35 @@
+name: Test Telegram notification
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  send-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Send Telegram test message
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: |
+          set -euo pipefail
+          if [ -z "${TELEGRAM_BOT_TOKEN:-}" ] || [ -z "${TELEGRAM_CHAT_ID:-}" ]; then
+            echo "::error::TELEGRAM_BOT_TOKEN or TELEGRAM_CHAT_ID is missing from Repository secrets."
+            exit 1
+          fi
+          message="KRESTIVA AI Telegram通知テスト\n通知設定は正常です。\nこのテストはRenderのデプロイを実行していません。"
+          http_code=$(curl --silent --show-error --output /tmp/telegram-response.json --write-out '%{http_code}' \
+            --request POST "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
+            --header "Content-Type: application/json" \
+            --data "$(jq -n --arg chat_id "$TELEGRAM_CHAT_ID" --arg text "$message" '{chat_id:$chat_id,text:$text,disable_web_page_preview:true}')" || true)
+          echo "Telegram Bot API HTTP status: $http_code"
+          if [ "$http_code" != "200" ] || [ "$(jq -r '.ok // false' /tmp/telegram-response.json 2>/dev/null || true)" != "true" ]; then
+            echo "::error::Telegram rejected the test message."
+            cat /tmp/telegram-response.json 2>/dev/null || true
+            exit 1
+          fi
+          echo "Telegram test message sent successfully."
