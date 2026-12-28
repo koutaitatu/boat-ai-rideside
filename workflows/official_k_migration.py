@@ -12,5 +12,13 @@ def migrate_official_k_history(ctx: TaskContext) -> int:
     return main()
 
 
+@app.task(name="dry_run_official_k_history_migration", timeout_seconds=1800)
+def dry_run_official_k_history_migration(ctx: TaskContext) -> int:
+    # Connection/schema smoke test only: never inserts or updates target rows.
+    from scripts.migrate_official_k_history import main
+
+    return main(["--dry-run"])
+
+
 if __name__ == "__main__":
     app.start()
