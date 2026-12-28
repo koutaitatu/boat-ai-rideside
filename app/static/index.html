@@ -5947,7 +5947,7 @@ body #krestivaRaceHub{margin-bottom:14px!important}
   <input id="aiAuditDate" type="date" style="width:100%;min-height:46px;padding:9px 12px;border:1px solid #6486a8;border-radius:10px;background:#f5f8fc;color:#10243b;font-size:16px;font-weight:700">
  </div>
  <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px">
-  <button type="button" onclick="runTodayPredictionAudit()" style="min-height:46px;background:#1767c5;color:#fff;font-weight:850">選択日の結果を照合</button>
+  <button type="button" onclick="runTodayPredictionAudit()" style="min-height:46px;background:#1767c5;color:#fff;font-weight:850">選択日の結果を取得・照合</button>
   <button type="button" onclick="loadPredictionAudit()" style="min-height:46px;background:#254766;color:#fff;font-weight:850">保存済み成績を更新</button>
  </div>
  <div style="margin-top:12px;padding:12px;border:1px solid #3977a8;border-radius:12px;background:#0d2945">
@@ -10853,17 +10853,54 @@ window.auditOfficialKFiles = async function(){
   window.runTodayPredictionAudit=async function(){
     setDefaultDate();
     if(!dateValid()){if(status())status().textContent='照合する日付を選択してください。';return;}
-    const date=selectedDate(),s=status();
-    if(s)s.textContent=date+' の保存済み予想と確定結果を照合しています…';
+    const date=selectedDate(),dateKey=date.replaceAll('-',''),s=status();
     const buttons=document.querySelectorAll('#aiNightlyCompare button[onclick*="runTodayPredictionAudit"]');
     buttons.forEach(b=>b.disabled=true);
+    let sawRunning=false,retriedForDate=false,finishedStatus=null;
+    const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
     try{
-      const response=await fetch('/api/history/audit/summary?limit=288&race_date='+encodeURIComponent(date),{cache:'no-store'});
-      const data=await response.json();
-      if(!response.ok)throw new Error(data.detail||('API '+response.status));
-      if(s)s.textContent=date+' の照合を開始しました。対象 '+Number(data.total||0)+'件／照合済み '+Number(data.evaluated||0)+'件／未照合 '+Number(data.pending||0)+'件。結果取得後に成績を更新してください。';
+      if(s)s.textContent=date+' の公式結果・BOATERS結果を取得して4モデル予想と照合します…';
+      const startResponse=await fetch('/api/results/import-finished?date='+encodeURIComponent(dateKey),{method:'POST',cache:'no-store'});
+      const startData=await startResponse.json();
+      if(!startResponse.ok)throw new Error(startData.detail||('結果取得開始API '+startResponse.status));
+      for(let attempt=0;attempt<360;attempt++){
+        await sleep(1500);
+        const statusResponse=await fetch('/api/results/import-finished/status?ts='+Date.now(),{cache:'no-store'});
+        const statusData=await statusResponse.json();
+        if(!statusResponse.ok)throw new Error(statusData.detail||('結果取得状況API '+statusResponse.status));
+        if(statusData.error)throw new Error(statusData.error);
+        if(statusData.running){
+          sawRunning=true;
+          const percent=Math.max(0,Math.min(100,Number(statusData.percent||0)));
+          if(s)s.textContent=date+'｜'+(statusData.message||statusData.stage||'結果を取得中')+' '+percent+'%';
+          continue;
+        }
+        const resultDate=String(statusData.result?.date||'');
+        if(resultDate===dateKey){
+          finishedStatus=statusData;
+          break;
+        }
+        if(startData.already_running&&resultDate&&resultDate!==dateKey&&!retriedForDate){
+          const retryResponse=await fetch('/api/results/import-finished?date='+encodeURIComponent(dateKey),{method:'POST',cache:'no-store'});
+          const retryData=await retryResponse.json();
+          if(!retryResponse.ok)throw new Error(retryData.detail||('指定日結果取得API '+retryResponse.status));
+          retriedForDate=true;
+          if(retryData.already_running)continue;
+          sawRunning=false;
+          continue;
+        }
+        if(sawRunning)throw new Error('結果取得が完了しましたが、対象日 '+date+' の完了データを確認できません。');
+        if(attempt>12)throw new Error('結果取得タスクの開始を確認できません。もう一度実行してください。');
+      }
+      if(!finishedStatus)throw new Error('結果取得がタイムアウトしました。サーバー側の状況を確認してください。');
+      const imported=finishedStatus.result||{};
+      if(s)s.textContent=date+' の結果取得完了：公式結果 '+Number(imported.saved_races||0)+'件／BOATERS補完 '+Number(imported.boaters_fetched||0)+'件。4モデル成績を再取得しています…';
       await window.loadPredictionAudit();
-    }catch(e){if(s)s.textContent='照合エラー：'+(e.message||String(e));}
+      if(typeof window.loadSameRacePeriod==='function'){
+        await window.loadSameRacePeriod(window.currentSameRacePeriod||'day');
+      }
+      if(s)s.textContent=date+' の更新完了：公式結果 '+Number(imported.saved_races||0)+'件／BOATERS補完 '+Number(imported.boaters_fetched||0)+'件。4モデル比較も再取得しました。';
+    }catch(e){if(s)s.textContent='結果取得・照合エラー：'+(e.message||String(e));}
     finally{buttons.forEach(b=>b.disabled=false);}
   };
   window.loadPredictionAudit=async function(){
