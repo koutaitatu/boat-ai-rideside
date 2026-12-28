@@ -3472,19 +3472,36 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     else:
                         excluded_unverified_new_ai += 1
                 _perf_mark("legacy_json_scan")
-                comparison_sql = """SELECT p.race_date,p.venue_code,p.race_no,p.model_key,
-                    p.heads_json,
-                    CASE WHEN p.model_key='new_ai_v2' THEN p.ranking_json ELSE NULL END,
-                    p.tickets_json,r.result_json
+                comparison_sql = """WITH selected_races AS (
+                    SELECT p.race_date,p.venue_code,p.race_no
                     FROM model_race_predictions p
                     JOIN race_results r ON r.race_date=p.race_date
                       AND r.venue_code=p.venue_code AND r.race_no=p.race_no
                     WHERE p.model_key IN ('new_ai_v2','legacy_ai','rideside','krestiva_character')
                       AND substr(p.source_label, 1, 5)='auto_'
                       AND r.collected_at IS NOT NULL
-                      AND p.saved_at <= r.collected_at""" + where + " ORDER BY p.race_date DESC LIMIT ?"
-                # Keep the full four-model sample intact; 10,000 rows exceed the
-                # current prediction table size while retaining a hard safety cap.
+                      AND p.saved_at <= r.collected_at""" + where + """
+                    GROUP BY p.race_date,p.venue_code,p.race_no
+                    HAVING COUNT(DISTINCT p.model_key)=4
+                    ORDER BY p.race_date DESC,p.venue_code,p.race_no
+                    LIMIT ?
+                )
+                SELECT p.race_date,p.venue_code,p.race_no,p.model_key,
+                    p.heads_json,
+                    CASE WHEN p.model_key='new_ai_v2' THEN p.ranking_json ELSE NULL END,
+                    p.tickets_json,r.result_json
+                FROM selected_races s
+                JOIN model_race_predictions p ON p.race_date=s.race_date
+                  AND p.venue_code=s.venue_code AND p.race_no=s.race_no
+                JOIN race_results r ON r.race_date=p.race_date
+                  AND r.venue_code=p.venue_code AND r.race_no=p.race_no
+                WHERE p.model_key IN ('new_ai_v2','legacy_ai','rideside','krestiva_character')
+                  AND substr(p.source_label, 1, 5)='auto_'
+                  AND r.collected_at IS NOT NULL
+                  AND p.saved_at <= r.collected_at
+                ORDER BY p.race_date DESC,p.venue_code,p.race_no,p.model_key"""
+                # Apply the cap to complete race keys, then retrieve all four
+                # eligible model rows for every selected race.
                 comparison_params = tuple(params + [max(1, min(int(limit), 10000))])
                 # Keep EXPLAIN out of the request path: planning every page adds latency
                 # and emits a large plan log without changing the comparison result.
