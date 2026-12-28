@@ -1,3 +1,6 @@
+import json
+import sqlite3
+
 import pytest
 
 from app.providers.boatrace_odds import (
@@ -23,12 +26,53 @@ def test_parse_all_120_official_odds_cells():
     assert len(parsed) == 120
 
 
+def test_parse_official_mobile_trifecta_odds_by_id():
+    from app.providers.boatrace_odds import parse_official_mobile_trifecta_odds_html
+
+    html = "".join(
+        f'<td id="odds3t{a}{b}{c}">'
+        f'{"29.4" if (a,b,c)==(1,2,3) else "74.3" if (a,b,c)==(2,1,3) else "4.2"}'
+        f'</td>'
+        for a in range(1,7) for b in range(1,7) if b != a
+        for c in range(1,7) if c not in (a,b)
+    )
+    parsed = parse_official_mobile_trifecta_odds_html(html)
+    assert len(parsed) == 120
+    assert parsed["1-2-3"] == 29.4
+    assert parsed["2-1-3"] == 74.3
+
+
+def test_parse_official_mobile_trifecta_odds_from_odds_point_table_without_ids():
+    from app.providers.boatrace_odds import parse_official_mobile_trifecta_odds_html
+
+    html = "".join(
+        f'<td class="oddsPoint">{i + 1}.5</td>'
+        for i in range(120)
+    )
+    parsed = parse_official_mobile_trifecta_odds_html(html)
+    assert len(parsed) == 120
+    assert parsed["1-2-3"] == 1.5
+    assert parsed["6-5-4"] == 120.5
+
+
+def test_official_mobile_parser_rejects_missing_or_unavailable_odds():
+    from app.providers.boatrace_odds import parse_official_mobile_trifecta_odds_html
+
+    html = "".join(
+        f'<td id="odds3t{a}{b}{c}">'
+        f'{"-" if (a,b,c)==(1,2,3) else "5.0"}</td>'
+        for a in range(1,7) for b in range(1,7) if b != a
+        for c in range(1,7) if c not in (a,b)
+    )
+    with pytest.raises(ProviderNotConfigured):
+        parse_official_mobile_trifecta_odds_html(html)
+
+
 def test_parse_skips_unavailable_cells_without_guessing():
     values = ["-"] + ["2.4"] * 119
     html = "".join(f'<td class="oddsPoint">{value}</td>' for value in values)
-    parsed = parse_trifecta_odds_html(html)
-    assert "1-2-3" not in parsed
-    assert len(parsed) == 119
+    with pytest.raises(ProviderNotConfigured, match="119/120"):
+        parse_trifecta_odds_html(html)
 
 
 def test_parser_rejects_unrecognized_page_structure():
@@ -206,3 +250,209 @@ def test_parse_boatracecsv_realtime_trifecta_csv_rejects_other_race():
         "200001011501,2000-01-01T12:00:00+09:00,5.0\n"
     )
     assert parse_boatracecsv_odds_csv(csv_text, 15, 1, [1]) is None
+
+
+def test_odds_snapshot_keeps_live_and_closing_markets_independent():
+    from app.providers.boatrace_openapi import BoatRaceOpenAPIProvider
+
+    db = sqlite3.connect(":memory:")
+    db.execute("""CREATE TABLE race_odds_snapshots (
+        race_date TEXT, venue_code TEXT, race_no INTEGER, payload_json TEXT,
+        source TEXT, collected_at TEXT,
+        PRIMARY KEY (race_date, venue_code, race_no)
+    )""")
+    db.execute("""CREATE TABLE race_predictions (
+        race_date TEXT, venue_code TEXT, race_no INTEGER,
+        predicted_tickets_json TEXT, feature_evidence_json TEXT, combined_odds REAL
+    )""")
+    db.execute(
+        "INSERT INTO race_predictions VALUES (?, ?, ?, ?, ?, NULL)",
+        ("20261228", "15", 1, json.dumps(["1-2-3"]), "{}"),
+    )
+    provider = object.__new__(BoatRaceOpenAPIProvider)
+    provider._db_available = True
+    provider._db_error = None
+    provider._retry_database_after_deadlock = lambda: None
+    provider._db_connect = lambda: db
+
+    live_old = {
+        "odds_phase": "live", "capture_phase": "live",
+        "fetched_at": "2026-12-28T10:00:00+09:00",
+        "live_fetched_at": "2026-12-28T10:00:00+09:00",
+        "odds": {"1-2-3": 3.0}, "live_odds": {"1-2-3": 3.0},
+        "source": "BOATERS Safari連携",
+    }
+    closing = {
+        "odds_phase": "closing", "capture_phase": "closing",
+        "fetched_at": "2026-12-28T10:05:00+09:00",
+        "closing_fetched_at": "2026-12-28T10:05:00+09:00",
+        "odds": {"1-2-3": 4.0}, "closing_odds": {"1-2-3": 4.0},
+        "source": "BOATERS Safari連携",
+    }
+    live_new_after_close = {
+        "odds_phase": "closing", "capture_phase": "live",
+        "fetched_at": "2026-12-28T10:06:00+09:00",
+        "live_fetched_at": "2026-12-28T10:06:00+09:00",
+        "closing_fetched_at": "2026-12-28T10:05:00+09:00",
+        "odds": {"1-2-3": 4.0},
+        "live_odds": {"1-2-3": 3.5},
+        "closing_odds": {"1-2-3": 4.0},
+        "source": "BOATERS Safari連携",
+    }
+
+    assert provider.save_odds_snapshot("20261228", 15, 1, live_old)
+    assert provider.save_odds_snapshot("20261228", 15, 1, closing)
+    assert provider.save_odds_snapshot("20261228", 15, 1, live_new_after_close)
+
+    stored = json.loads(db.execute(
+        "SELECT payload_json FROM race_odds_snapshots"
+    ).fetchone()[0])
+    assert stored["live_odds"] == {"1-2-3": 3.5}
+    assert stored["closing_odds"] == {"1-2-3": 4.0}
+    assert stored["odds"] == {"1-2-3": 4.0}
+    assert stored["odds_phase"] == "closing"
+    assert stored["capture_phase"] == "live"
+    assert db.execute(
+        "SELECT combined_odds FROM race_predictions"
+    ).fetchone()[0] == pytest.approx(3.5)
+
+
+def test_odds_snapshot_rejects_stale_update_without_erasing_newer_values():
+    from app.providers.boatrace_openapi import BoatRaceOpenAPIProvider
+
+    db = sqlite3.connect(":memory:")
+    db.execute("""CREATE TABLE race_odds_snapshots (
+        race_date TEXT, venue_code TEXT, race_no INTEGER, payload_json TEXT,
+        source TEXT, collected_at TEXT,
+        PRIMARY KEY (race_date, venue_code, race_no)
+    )""")
+    db.execute("""CREATE TABLE race_predictions (
+        race_date TEXT, venue_code TEXT, race_no INTEGER,
+        predicted_tickets_json TEXT, feature_evidence_json TEXT, combined_odds REAL
+    )""")
+    provider = object.__new__(BoatRaceOpenAPIProvider)
+    provider._db_available = True
+    provider._db_error = None
+    provider._retry_database_after_deadlock = lambda: None
+    provider._db_connect = lambda: db
+    fresh = {
+        "odds_phase": "live", "capture_phase": "live",
+        "fetched_at": "2026-12-28T10:10:00+09:00",
+        "live_fetched_at": "2026-12-28T10:10:00+09:00",
+        "odds": {"1-2-3": 5.0}, "live_odds": {"1-2-3": 5.0},
+        "source": "official",
+    }
+    stale = {
+        "odds_phase": "live", "capture_phase": "live",
+        "fetched_at": "2026-12-28T10:02:00+09:00",
+        "live_fetched_at": "2026-12-28T10:02:00+09:00",
+        "odds": {"1-2-3": 2.0}, "live_odds": {"1-2-3": 2.0},
+        "source": "old mirror",
+    }
+    assert provider.save_odds_snapshot("20261228", 15, 1, fresh)
+    assert provider.save_odds_snapshot("20261228", 15, 1, stale)
+    stored = json.loads(db.execute(
+        "SELECT payload_json FROM race_odds_snapshots"
+    ).fetchone()[0])
+    assert stored["live_odds"] == {"1-2-3": 5.0}
+    assert stored["source"] == "official"
+
+
+def test_odds_history_uses_actual_capture_phase_when_effective_market_is_closing():
+    from app.providers.boatrace_openapi import BoatRaceOpenAPIProvider
+
+    db = sqlite3.connect(":memory:")
+    db.execute("""CREATE TABLE race_odds_snapshot_history (
+        id INTEGER PRIMARY KEY AUTOINCREMENT, race_date TEXT, venue_code TEXT,
+        race_no INTEGER, captured_at TEXT, odds_phase TEXT, payload_json TEXT, source TEXT
+    )""")
+    db.execute("""CREATE TABLE race_scenario_predictions (
+        race_date TEXT, venue_code TEXT, race_no INTEGER, scenario_key TEXT,
+        tickets_json TEXT, combined_odds REAL
+    )""")
+    provider = object.__new__(BoatRaceOpenAPIProvider)
+    provider._db_available = True
+    provider._retry_database_after_deadlock = lambda: None
+    provider._db_connect = lambda: db
+    payload = {
+        "odds_phase": "closing",
+        "capture_phase": "live",
+        "odds": {"1-2-3": 4.0},
+        "live_odds": {"1-2-3": 3.5},
+        "closing_odds": {"1-2-3": 4.0},
+        "live_fetched_at": "2026-12-28T10:06:00+09:00",
+        "closing_fetched_at": "2026-12-28T10:05:00+09:00",
+        "source": "BOATERS Safari連携",
+    }
+
+    assert provider.save_odds_snapshot_history("20261228", 15, 1, payload)
+    row = db.execute(
+        "SELECT captured_at, odds_phase, payload_json FROM race_odds_snapshot_history"
+    ).fetchone()
+    saved_payload = json.loads(row[2])
+    assert row[0] == "2026-12-28T10:06:00+09:00"
+    assert row[1] == "live"
+    assert saved_payload["odds"] == {"1-2-3": 3.5}
+
+
+
+def test_parse_official_mobile_trifecta_odds_when_ids_are_on_nested_elements():
+    from app.providers.boatrace_odds import parse_official_mobile_trifecta_odds_html
+
+    html = "".join(
+        f'<div id="odds3t{a}{b}{c}"><span>'
+        f'{"29.4" if (a,b,c)==(1,2,3) else "74.3" if (a,b,c)==(2,1,3) else "4.2"}'
+        f'</span></div>'
+        for a in range(1,7) for b in range(1,7) if b != a
+        for c in range(1,7) if c not in (a,b)
+    )
+    parsed = parse_official_mobile_trifecta_odds_html(html)
+    assert len(parsed) == 120
+    assert parsed["1-2-3"] == 29.4
+    assert parsed["2-1-3"] == 74.3
+
+
+
+def test_parse_official_mobile_trifecta_odds_from_void_input_value_attributes():
+    from app.providers.boatrace_odds import parse_official_mobile_trifecta_odds_html
+
+    html = "".join(
+        f'<input id="odds3t{a}{b}{c}" value="'
+        f'{"29.4" if (a,b,c)==(1,2,3) else "74.3" if (a,b,c)==(2,1,3) else "4.2"}">'
+        for a in range(1,7) for b in range(1,7) if b != a
+        for c in range(1,7) if c not in (a,b)
+    )
+    parsed = parse_official_mobile_trifecta_odds_html(html)
+    assert len(parsed) == 120
+    assert parsed["1-2-3"] == 29.4
+    assert parsed["2-1-3"] == 74.3
+
+
+def test_full_market_ticket_keys_are_string_keys_matching_official_parser():
+    from app.providers.boatrace_odds import _full_market_ticket_keys
+
+    keys = _full_market_ticket_keys()
+    assert len(keys) == 120
+    assert len(set(keys)) == 120
+    assert keys[0] == "1-2-3"
+    assert keys[-1] == "6-5-4"
+    parsed = parse_trifecta_odds_html(
+        "".join(f'<td class="oddsPoint">{i + 1}.5</td>' for i in range(120))
+    )
+    assert set(keys) == set(parsed)
+
+
+def test_parse_boatracecsv_full_market_uses_string_ticket_keys():
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+    from app.providers.boatrace_odds import _full_market_ticket_keys, parse_boatracecsv_odds_csv
+
+    race_code = datetime.now(ZoneInfo("Asia/Tokyo")).strftime("%Y%m%d") + "1510"
+    keys = _full_market_ticket_keys()
+    header = "レースコード,取得日時," + ",".join(f"3連単_{key}" for key in keys)
+    values = race_code + ",2026-12-28T19:00:00+09:00," + ",".join("5.5" for _ in keys)
+    result = parse_boatracecsv_odds_csv(header + "\n" + values + "\n", 15, 10, [1, 2, 3, 4, 5, 6], full_market=True)
+    assert result is not None
+    assert len(result["odds"]) == 120
+    assert result["candidate_count"] == 120
+    assert result["priced_ticket_count"] == 120

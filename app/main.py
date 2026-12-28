@@ -6,25 +6,31 @@ from collections import deque
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pathlib import Path
+from pydantic import ValidationError
 import json
+import io
 import math
 import logging
 import traceback
 import os
 import secrets
+import hashlib
+import hmac
 import sqlite3
 import re
 import time
 import unicodedata
+import httpx
 from datetime import datetime, timedelta
 from time import perf_counter
 from zoneinfo import ZoneInfo
 
 from .models import AnalyzeRequest, Race, Boat
-from .rideside import candidate_tickets, rideside_tickets, right_axis
+from .prediction_gates import preview_evidence_status
+from .rideside import candidate_tickets, independent_rideside_tickets, krestiva_character_tickets, rideside_tickets, right_axis
 from .odds import combined_odds, priced_tickets
-from .scoring import rank_boats, estimate_race_scenarios
-from .providers.boatrace_openapi import BoatRaceOpenAPIProvider, BOAT_RACE_VENUE_NAMES, BOATERS_SLUGS, _BoatersTableParser
+from .scoring import rank_boats, rank_rideside_boats, rank_new_ai_boats, rank_krestiva_character_boats, estimate_race_scenarios
+from .providers.boatrace_openapi import BoatRaceOpenAPIProvider, BOAT_RACE_VENUE_NAMES, BOATERS_SLUGS, _BoatersTableParser, _RacerProfileHTMLParser
 from .providers.boatrace_odds import fetch_candidate_trifecta_odds
 from .providers.base import ProviderNotConfigured
 
@@ -32,6 +38,10 @@ logger = logging.getLogger("boat_ai.race_data")
 
 # Apify automatic jobs are paused by default. Manual/diagnostic Apify endpoints remain available.
 _APIFY_AUTO_ENABLED = os.getenv("KRESTIVA_ENABLE_APIFY_AUTO", "false").strip().lower() in ("1", "true", "yes", "on")
+
+# Server-side T-10/T-5 odds capture is explicitly opt-in per environment.
+# It uses official/public odds providers only; it does not use Safari or Apify.
+_SERVER_ODDS_WORKER_ENABLED = os.getenv("KRESTIVA_ENABLE_SERVER_ODDS_WORKER", "false").strip().lower() in ("1", "true", "yes", "on")
 
 BASE = Path(__file__).resolve().parent
 app = FastAPI(title="KRESTIVA AI", version="1.0.0")
@@ -127,16 +137,75 @@ async def _runtime_event_loop_monitor():
         raise
 
 
-_admin_basic = __import__("fastapi.security", fromlist=["HTTPBasic"]).HTTPBasic()
+# Admin PIN sessions are short-lived and signed with the existing server-side admin secret.
+_ADMIN_PIN_ATTEMPTS = {}
+_ADMIN_PIN_WINDOW_SECONDS = 900
+_ADMIN_PIN_MAX_ATTEMPTS = 5
+_ADMIN_SESSION_SECONDS = 900
 
 
-def _require_admin(credentials=Depends(_admin_basic)):
-    expected = os.getenv("KRESTIVA_ADMIN_PASSWORD", "").strip()
-    valid_user = secrets.compare_digest(str(credentials.username).encode("utf-8"), b"admin")
-    valid_password = bool(expected) and secrets.compare_digest(str(credentials.password).encode("utf-8"), expected.encode("utf-8"))
-    if not (valid_user and valid_password):
-        raise HTTPException(status_code=401, detail="管理者認証が必要です。", headers={"WWW-Authenticate": "Basic"})
-    return True
+def _admin_session_token(expiry):
+    secret = os.getenv("KRESTIVA_ADMIN_PASSWORD", "").strip()
+    if not secret:
+        return ""
+    signature = hmac.new(secret.encode("utf-8"), f"krestiva-admin:{expiry}".encode("utf-8"), hashlib.sha256).hexdigest()
+    return f"{expiry}.{signature}"
+
+
+def _admin_session_valid(request):
+    token = request.cookies.get("krestiva_admin_session", "")
+    try:
+        expiry_text, supplied = token.split(".", 1)
+        expiry = int(expiry_text)
+    except (ValueError, TypeError):
+        return False
+    if expiry < int(time.time()):
+        return False
+    expected = _admin_session_token(expiry)
+    return bool(expected) and secrets.compare_digest(supplied, expected.split(".", 1)[1])
+
+
+@app.post("/api/admin/pin-login")
+async def admin_pin_login(request: Request):
+    pin = os.getenv("KRESTIVA_ADMIN_PIN", "").strip()
+    signing_secret = os.getenv("KRESTIVA_ADMIN_PASSWORD", "").strip()
+    if not re.fullmatch(r"\d{4}", pin) or not signing_secret:
+        return JSONResponse(status_code=503, content={"ok": False, "message": "管理者PINが未設定です。ステージングの環境変数を設定してください。"})
+    client_ip = request.client.host if request.client else "unknown"
+    now = time.time()
+    state = _ADMIN_PIN_ATTEMPTS.get(client_ip, {"count": 0, "window_start": now, "locked_until": 0})
+    if state["locked_until"] > now:
+        return JSONResponse(status_code=429, content={"ok": False, "message": "試行回数が上限に達しました。15分後に再試行してください。"})
+    if now - state["window_start"] >= _ADMIN_PIN_WINDOW_SECONDS:
+        state = {"count": 0, "window_start": now, "locked_until": 0}
+    try:
+        body = await request.json()
+    except Exception:
+        body = {}
+    supplied = str(body.get("pin", "")) if isinstance(body, dict) else ""
+    if not secrets.compare_digest(supplied, pin):
+        state["count"] += 1
+        if state["count"] >= _ADMIN_PIN_MAX_ATTEMPTS:
+            state["locked_until"] = now + _ADMIN_PIN_WINDOW_SECONDS
+        _ADMIN_PIN_ATTEMPTS[client_ip] = state
+        remaining = max(0, _ADMIN_PIN_MAX_ATTEMPTS - state["count"])
+        return JSONResponse(status_code=401, content={"ok": False, "message": f"PINが違います。残り試行回数: {remaining}回"})
+    _ADMIN_PIN_ATTEMPTS.pop(client_ip, None)
+    expiry = int(now + _ADMIN_SESSION_SECONDS)
+    response = JSONResponse(content={"ok": True, "expires_in": _ADMIN_SESSION_SECONDS})
+    response.set_cookie(
+        "krestiva_admin_session", _admin_session_token(expiry),
+        max_age=_ADMIN_SESSION_SECONDS, httponly=True, secure=True,
+        samesite="strict", path="/",
+    )
+    return response
+
+
+@app.post("/api/admin/pin-logout")
+def admin_pin_logout():
+    response = JSONResponse(content={"ok": True})
+    response.delete_cookie("krestiva_admin_session", path="/", secure=True, httponly=True, samesite="strict")
+    return response
 
 @app.exception_handler(Exception)
 async def log_unhandled_api_exception(request, exc):
@@ -225,35 +294,62 @@ async def _boaters_ai_realtime_worker():
         _boaters_ai_realtime_status["running"] = False
 
 
+async def _refresh_boaters_results_if_supported(limit: int = 50, race_date: str | None = None):
+    """Call the optional BOATERS result refresher only when implemented."""
+    refresher = getattr(provider, "refresh_boaters_results", None)
+    if not callable(refresher):
+        return {"fetched": 0, "evaluated": 0, "diagnostics": {"available": False, "reason": "provider_method_unavailable"}, "source": None}
+    return await refresher(limit=limit, race_date=race_date)
+
+
 async def _run_finished_results_import(date):
     try:
         target = date or datetime.now(_AUTO_TZ).strftime("%Y%m%d")
         provider._finished_results_import_status.update({
-            "running": True, "percent": 5, "stage": "保存済み結果の照合",
-            "message": "DBに保存済みの確定結果を、競艇場コードを統一して予想と照合しています。"
+            "running": True, "percent": 10, "stage": "全国24場の結果取得",
+            "message": "公式結果データから全国24場・各レースの公開済み結果を取得しています。"
         })
-        reconciliation = await asyncio.to_thread(
-            provider.reconcile_saved_evaluations, target, 300
-        )
+        # The official importer evaluates primary predictions and all saved
+        # scenario predictions in one bulk transaction. BOATERS fallback writes
+        # each recovered result through _save_race_result, which evaluates both
+        # prediction types as well. Running reconcile_saved_evaluations before
+        # and after this flow only repeats per-race DB reads/writes (and was
+        # re-evaluating already-complete rows), so keep the single bulk path.
+        official_result = await provider.import_finished_results(target)
         provider._finished_results_import_status.update({
-            "running": True, "percent": 35, "stage": "BOATERS結果取得",
-            "message": "未照合・未取得の確定結果をBOATERSで確認しています。",
-            "saved_result_reconciliation": reconciliation
+            "running": True, "percent": 90, "stage": "BOATERS未取得分の補完",
+            "message": "公式データで未取得の予想対象レースをBOATERSで追加確認しています。",
+            "official_result": official_result
         })
-        result = await provider.refresh_boaters_results(limit=50, race_date=target)
-        result["saved_result_reconciliation"] = reconciliation
+        boaters_result = await _refresh_boaters_results_if_supported(limit=100, race_date=target)
+        result = {
+            "date": target,
+            "official_all_venue_import": official_result,
+            "boaters_missing_result_refresh": boaters_result,
+            "venues_with_results": int(official_result.get("venues_with_results") or 0),
+            "saved_races": int(official_result.get("saved_races") or 0),
+            "evaluated_predictions": int(official_result.get("evaluated_predictions") or 0) + int(boaters_result.get("evaluated") or 0),
+            "boaters_fetched": int(boaters_result.get("fetched") or 0),
+            "evaluation_source": "bulk_import_and_boaters_result_save"
+        }
         provider._finished_results_import_status.update({
             "running": False, "percent": 100, "stage": "完了",
-            "message": "保存済み結果の再照合とBOATERS結果の確認が完了しました。未取得分は未確定のままです。",
-            "result": result, "error": None, "source": "BOATERS"
+            "message": "全国24場の公開済み結果取得・BOATERS補完・予想照合が完了しました。未公開や欠損結果は未確定のままです。",
+            "result": result, "error": None, "source": "Boatrace Open API + BOATERS"
         })
     except Exception as exc:
-        provider._finished_results_import_status.update({"running": False, "percent": 100, "stage": "エラー", "message": "結果の再照合・取得に失敗しました。", "error": str(exc)[:300]})
+        provider._finished_results_import_status.update({"running": False, "percent": 100, "stage": "エラー", "message": "全国結果の取得・照合に失敗しました。", "error": str(exc)[:300]})
 
 
 _AUTO_TZ = ZoneInfo("Asia/Tokyo")
 _auto_prediction_task = None
 _auto_prediction_last_import_date = None
+_model_nightly_audit_task = None
+_model_nightly_audit_status = {
+    "enabled": True, "running": False, "last_run_at": None,
+    "last_run_date": None, "next_run_local": "毎日 02:30 JST",
+    "same_race_count": 0, "models": {}, "note": "保存済みの独立モデル予想と確定結果を毎晩集計します。"
+}
 auto_prediction_status = {
     "running": False, "date": None, "last_scan_at": None,
     "venues_checked": 0, "venues_total": 0, "closed_venues_included": 0,
@@ -266,6 +362,98 @@ auto_prediction_status = {
     "last_completed_venue_progress": [], "last_completed_venues_checked": 0, "last_completed_scan_at": None,
     "boaters_ai_auto_fetch": _boaters_ai_fetch_status if "_boaters_ai_fetch_status" in globals() else {},
 }
+
+
+def _ensure_model_nightly_history_table():
+    """Create only the additive daily-metrics table; never alters or deletes race data."""
+    with provider._db_connect() as db:
+        if getattr(provider, "_db_backend", "") == "PostgreSQL":
+            db.execute("SELECT pg_advisory_xact_lock(20261228, 1)")
+        db.execute("""CREATE TABLE IF NOT EXISTS model_nightly_metric_history (
+            snapshot_date TEXT PRIMARY KEY,
+            created_at TEXT NOT NULL,
+            sample_count INTEGER NOT NULL DEFAULT 0,
+            payload_json TEXT NOT NULL
+        )""")
+
+
+def _store_model_nightly_snapshot(snapshot_date, result):
+    if not result.get("available"):
+        return False
+    _ensure_model_nightly_history_table()
+    payload = json.dumps({
+        "models": result.get("same_race_comparison", {}).get("models", {}),
+        "same_race_count": int(result.get("same_race_count") or 0),
+        "note": result.get("note") or "",
+    }, ensure_ascii=False, separators=(",", ":"))
+    created_at = datetime.now(_AUTO_TZ).isoformat(timespec="seconds")
+    with provider._db_connect() as db:
+        db.execute(
+            """INSERT INTO model_nightly_metric_history(snapshot_date,created_at,sample_count,payload_json)
+               VALUES(?,?,?,?) ON CONFLICT(snapshot_date) DO UPDATE SET
+               created_at=excluded.created_at,sample_count=excluded.sample_count,payload_json=excluded.payload_json""",
+            (snapshot_date, created_at, int(result.get("same_race_count") or 0), payload),
+        )
+    return True
+
+
+@app.get("/api/verification/nightly-history")
+def model_nightly_audit_history(days: int = Query(default=30, ge=1, le=90)):
+    try:
+        _ensure_model_nightly_history_table()
+        with provider._db_connect() as db:
+            rows = db.execute(
+                "SELECT snapshot_date,created_at,sample_count,payload_json FROM model_nightly_metric_history ORDER BY snapshot_date DESC LIMIT ?",
+                (days,),
+            ).fetchall()
+        history = []
+        for row in rows:
+            try:
+                payload = json.loads(row[3] or "{}")
+            except (TypeError, ValueError, json.JSONDecodeError):
+                payload = {}
+            history.append({"date": row[0], "created_at": row[1], "sample_count": int(row[2] or 0), **payload})
+        return {"available": True, "days": days, "count": len(history), "history": history}
+    except Exception as exc:
+        logger.exception("MODEL_NIGHTLY_HISTORY_READ_FAILED")
+        raise HTTPException(status_code=503, detail="日別成績履歴を取得できません。") from exc
+
+
+async def _model_nightly_audit_worker():
+    """Persist one completed previous-day four-model snapshot after 02:30 JST."""
+    while True:
+        try:
+            now = datetime.now(_AUTO_TZ)
+            if now.hour == 2 and now.minute >= 30 and _model_nightly_audit_status.get("last_run_date") != now.strftime("%Y%m%d"):
+                _model_nightly_audit_status["running"] = True
+                snapshot_day = (now.date() - timedelta(days=1)).strftime("%Y%m%d")
+                result = await asyncio.to_thread(
+                    provider.get_model_race_comparison, None, 2000, snapshot_day, snapshot_day
+                )
+                stored = await asyncio.to_thread(_store_model_nightly_snapshot, snapshot_day, result)
+                _model_nightly_audit_status.update({
+                    "running": False, "last_run_at": datetime.now(_AUTO_TZ).isoformat(timespec="seconds"),
+                    "last_run_date": now.strftime("%Y%m%d"),
+                    "snapshot_date": snapshot_day,
+                    "same_race_count": int(result.get("same_race_count") or 0),
+                    "models": result.get("same_race_comparison", {}).get("models", {}),
+                    "available": bool(result.get("available")),
+                    "snapshot_stored": bool(stored),
+                    "error": result.get("error"),
+                })
+                logger.info("MODEL_NIGHTLY_AUDIT_COMPLETED date=%s same_races=%s stored=%s",
+                            snapshot_day, _model_nightly_audit_status["same_race_count"], stored)
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:
+            _model_nightly_audit_status.update({"running": False, "error": f"{type(exc).__name__}: {str(exc)[:180]}"})
+            logger.exception("MODEL_NIGHTLY_AUDIT_FAILED")
+        await asyncio.sleep(60)
+
+
+@app.get("/api/verification/nightly-status")
+def model_nightly_audit_status():
+    return dict(_model_nightly_audit_status)
 
 
 def _parse_race_deadline(value, today):
@@ -286,75 +474,71 @@ def _parse_race_deadline(value, today):
 
 
 def _backfill_virtual_allocation_from_saved_prediction(race_date, venue_no, race_no):
-    """Create virtual allocation only from contemporaneous saved pre-race evidence."""
+    """Create a virtual allocation from KRESTIVA's own saved prediction only.
+
+    BOATERS AI snapshots and live odds are optional external evidence; neither is
+    required to preserve an independently generated KRESTIVA prediction.
+    Missing odds remain null and are never inferred.
+    """
     if not getattr(provider, "_db_available", False):
         return "database_unavailable"
-    if provider.get_fund_memo(race_date, venue_no, race_no):
+    get_memo = getattr(provider, "get_fund_memo", None)
+    save_memo = getattr(provider, "save_fund_memo", None)
+    if not callable(get_memo) or not callable(save_memo):
+        return "fund_memo_api_unavailable"
+    if get_memo(race_date, venue_no, race_no):
         return "memo_exists"
     try:
         with provider._db_connect() as db:
             row = db.execute(
-                """SELECT ranking_json, heads_json, feature_evidence_json, saved_at, prediction_source
+                """SELECT ranking_json, heads_json, saved_at, prediction_source
                    FROM race_predictions WHERE race_date=? AND venue_code=? AND race_no=?""",
                 (str(race_date), str(venue_no), int(race_no))
             ).fetchone()
-        if not row or str(row[4] or "") != "auto":
-            return "no_auto_prediction"
-        ranking, heads, evidence = json.loads(row[0] or "[]"), json.loads(row[1] or "[]"), json.loads(row[2] or "{}")
-        saved_at = datetime.fromisoformat(str(row[3]).replace("Z", "+00:00"))
-        if saved_at.tzinfo is None:
-            saved_at = saved_at.replace(tzinfo=_AUTO_TZ)
-        snapshot = _load_boaters_ai_snapshot(race_date, venue_no, race_no)
-        if not snapshot:
-            return "no_boaters_snapshot"
-        captured_raw = snapshot.get("captured_at") or snapshot.get("capturedAt")
-        if not captured_raw:
-            return "snapshot_time_missing"
-        captured_at = datetime.fromisoformat(str(captured_raw).replace("Z", "+00:00"))
-        if captured_at.tzinfo is None:
-            captured_at = captured_at.replace(tzinfo=_AUTO_TZ)
-        if captured_at > saved_at:
-            return "snapshot_after_prediction"
-        if not isinstance(ranking, list) or len(ranking) != 6 or not isinstance(evidence, dict):
+        if not row:
+            return "no_saved_prediction"
+        if str(row[3] or "") != "auto":
+            return "not_auto_prediction"
+        ranking = json.loads(row[0] or "[]")
+        heads = json.loads(row[1] or "[]")
+        if not isinstance(ranking, list) or not isinstance(heads, list):
             return "prediction_evidence_incomplete"
-        scores = {int(x["boat"]): float(x["score"]) for x in ranking}
-        features = {int(k): (v.get("features") or {}) for k, v in evidence.items()
-                    if str(k).isdigit() and isinstance(v, dict)}
-        if len(scores) != 6 or len(features) != 6:
-            return "feature_evidence_incomplete"
-        ex = sorted([(b, float(v["exhibition_time"])) for b, v in features.items()
-                     if v.get("exhibition_time") is not None], key=lambda x: x[1])
-        st = sorted([(b, float(v["start_timing"])) for b, v in features.items()
-                     if v.get("start_timing") is not None and float(v["start_timing"]) >= 0], key=lambda x: x[1])
-        if len(ex) != 6 or len(st) != 6:
-            return "exhibition_or_st_incomplete"
-        ex_rank = {b: i+1 for i, (b, _) in enumerate(ex)}
-        st_rank = {b: i+1 for i, (b, _) in enumerate(st)}
-        event = next((e for e in (snapshot.get("events") or [])
-                      if int(e.get("boat") or 0) == 1 and "逃げ" in str(e.get("method") or "")), None)
-        if not event or event.get("probability") is None or event.get("venue_average") is None:
-            return "escape_signal_missing"
-        escape_ok = (1 in {int(x) for x in heads} and ex_rank.get(1, 99) <= 3
-                     and st_rank.get(1, 99) <= 3
-                     and float(event["probability"]) >= float(event["venue_average"]))
-        candidates = set(candidate_tickets(heads)) | set(candidate_tickets([1]))
+        scores = {}
+        for item in ranking:
+            if not isinstance(item, dict):
+                continue
+            boat = int(item.get("boat") or 0)
+            score = float(item.get("score"))
+            if boat in range(1, 7) and math.isfinite(score):
+                scores[boat] = score
+        heads = list(dict.fromkeys(int(x) for x in heads if int(x) in range(1, 7)))
+        if len(scores) != 6 or not heads:
+            return "prediction_evidence_incomplete"
+        candidates = sorted(set(candidate_tickets(heads)))
         ranked = []
         for ticket in candidates:
-            h, s, t = (int(part) for part in ticket.split("-"))
-            score = .40*scores.get(h, 0) + .30*scores.get(s, 0) + .30*scores.get(t, 0)
-            if h == 1 and escape_ok:
-                score *= 1.05
-            ranked.append((ticket, score))
+            try:
+                h, s, t = (int(part) for part in ticket.split("-"))
+            except (TypeError, ValueError):
+                continue
+            if len({h, s, t}) != 3 or any(x not in range(1, 7) for x in (h, s, t)):
+                continue
+            ranked.append((ticket, .40 * scores[h] + .30 * scores[s] + .30 * scores[t]))
         ranked.sort(key=lambda x: (-x[1], x[0]))
         selected = [ticket for ticket, _ in ranked[:18]]
         if len(selected) != 18:
             return "not_18_candidates"
-        units, extra = divmod(50, 18)
-        memo = {"date": race_date, "venue": venue_no, "race": race_no, "combinedOdds": None,
-                "tickets": [{"ticket": ticket, "amount": (units + (1 if i < extra else 0))*100,
-                             "odds": None, "source": "auto-unified-18-fixed-5000"}
-                            for i, ticket in enumerate(selected)]}
-        return "saved" if provider.save_fund_memo(memo) else "memo_save_failed"
+        units, extra = divmod(5000, 18)
+        memo = {
+            "date": str(race_date), "venue": int(venue_no), "race": int(race_no),
+            "combinedOdds": None,
+            "tickets": [
+                {"ticket": ticket, "amount": units + (1 if i < extra else 0),
+                 "odds": None, "source": "krestiva-saved-prediction-18"}
+                for i, ticket in enumerate(selected)
+            ],
+        }
+        return "saved" if save_memo(memo) else "memo_save_failed"
     except Exception:
         logger.exception("VIRTUAL_ALLOCATION_BACKFILL_FAILED date=%s venue=%s race=%s", race_date, venue_no, race_no)
         return "backfill_error"
@@ -394,6 +578,33 @@ async def _backfill_saved_prediction_allocations_once():
             "VIRTUAL_ALLOCATION_SWEEP_FINISHED scanned=%s counts=%s",
             len(candidates), json.dumps(counts, ensure_ascii=False, sort_keys=True)
         )
+
+        # Reconcile recent saved results independently of today's live race scan.
+        # This catches scenarios saved after the original race-level evaluation.
+        def load_result_dates():
+            with provider._db_connect() as db:
+                return [str(row[0]) for row in db.execute(
+                    """SELECT DISTINCT p.race_date
+                       FROM race_predictions p
+                       JOIN race_results r
+                         ON r.race_date=p.race_date AND r.venue_code=p.venue_code
+                        AND r.race_no=p.race_no
+                       WHERE p.race_date >= ?
+                       ORDER BY p.race_date DESC LIMIT 7""",
+                    ((datetime.now(_AUTO_TZ) - timedelta(days=7)).strftime("%Y%m%d"),)
+                ).fetchall()]
+        result_dates = await asyncio.to_thread(load_result_dates)
+        reconciliation_by_date = {}
+        for result_date in result_dates:
+            reconciliation_by_date[result_date] = await asyncio.to_thread(
+                provider.reconcile_saved_evaluations, result_date, 1000
+            )
+        logger.warning(
+            "SAVED_RESULT_BACKFILL_FINISHED dates=%s results=%s",
+            len(result_dates), json.dumps(reconciliation_by_date, ensure_ascii=False, sort_keys=True)
+        )
+        auto_prediction_status["saved_result_backfill"] = reconciliation_by_date
+
         auto_prediction_status["virtual_allocation_sweep"] = {
             "scanned": len(candidates), "counts": counts,
             "finished_at": datetime.now(_AUTO_TZ).isoformat(timespec="seconds")
@@ -411,11 +622,21 @@ async def _backfill_saved_prediction_allocations_once():
 async def _auto_prediction_worker():
     """Capture each race before its ticket deadline, then import the day's results."""
     global _auto_prediction_last_import_date
-    logger.info("AUTO_PREDICTION_WORKER_STARTED")
+    logger.warning("AUTO_PREDICTION_WORKER_STARTED")
     while True:
-        now = datetime.now(_AUTO_TZ)
-        logger.info("AUTO_PREDICTION_SCAN_STARTED date=%s", now.strftime("%Y%m%d"))
-        date_key = now.strftime("%Y%m%d")
+        try:
+            logger.warning("AUTO_PREDICTION_SCAN_INITIALIZING")
+            now = datetime.now(_AUTO_TZ)
+            date_key = now.strftime("%Y%m%d")
+            logger.warning("AUTO_PREDICTION_SCAN_STARTED date=%s", date_key)
+        except Exception as exc:
+            logger.exception("AUTO_PREDICTION_SCAN_INITIALIZATION_FAILED")
+            auto_prediction_status.update({
+                "running": False,
+                "last_error": f"{type(exc).__name__}: {str(exc)[:200]}",
+                "last_error_at": datetime.now().isoformat(timespec="seconds"),
+            })
+            raise
         auto_prediction_status.update({
             "running": True, "date": date_key, "last_scan_at": now.isoformat(timespec="seconds"),
             "venues_checked": 0, "venues_total": 0, "closed_venues_included": 0,
@@ -427,8 +648,14 @@ async def _auto_prediction_worker():
             "last_result_check_at": None, "errors": [], "venue_inventory": [],
         })
         try:
+            logger.warning("AUTO_PREDICTION_VENUE_FETCH_BEGIN date=%s", date_key)
+            venue_fetch_started = datetime.now(_AUTO_TZ)
             venue_data = await provider.get_today_venues(date_key)
             venues = venue_data.get("venues") or {}
+            logger.warning(
+                "AUTO_PREDICTION_VENUE_FETCH_DONE date=%s venues=%s elapsed_seconds=%.1f",
+                date_key, len(venues), (datetime.now(_AUTO_TZ) - venue_fetch_started).total_seconds()
+            )
             auto_prediction_status["venue_inventory"] = [
                 {"venue": int(code), "name": BOAT_RACE_VENUE_NAMES.get(int(code), f"場{code}"),
                  "status": str((info or {}).get("status") or "状態不明"),
@@ -451,8 +678,15 @@ async def _auto_prediction_worker():
                     # prediction can be created after the deadline.
                     if str((venue_info or {}).get("status")) == "終了":
                         auto_prediction_status["closed_venues_included"] += 1
+                    logger.warning("AUTO_PREDICTION_VENUE_RACES_BEGIN date=%s venue=%s", date_key, venue_no)
+                    venue_races_started = time.monotonic()
                     race_list = await provider.get_venue_races(str(venue_no), date_key)
+                    races_for_venue = race_list.get("races") or []
                     auto_prediction_status["venues_checked"] += 1
+                    logger.warning(
+                        "AUTO_PREDICTION_VENUE_RACES_DONE date=%s venue=%s races=%s elapsed_seconds=%.1f",
+                        date_key, venue_no, len(races_for_venue), time.monotonic() - venue_races_started
+                    )
                     venue_progress = {
                         "venue": venue_no,
                         "name": str((venue_info or {}).get("name") or (venue_info or {}).get("venue_name") or f"場{venue_no}"),
@@ -460,7 +694,7 @@ async def _auto_prediction_worker():
                         "waiting_preview": 0, "result_skipped": 0, "past_deadline": 0,
                         "unknown_schedule": 0,
                     }
-                    for race_item in race_list.get("races") or []:
+                    for race_item in races_for_venue:
                         venue_progress["races"] += 1
                         auto_prediction_status["race_items_seen"] += 1
                         race_no = int(race_item.get("race_no") or 0)
@@ -503,6 +737,19 @@ async def _auto_prediction_worker():
                                 "has_result": bool(race_item.get("has_result")),
                                 "classification": reason,
                             })
+                        # Completed/past-deadline races may have valid archives saved
+                        # earlier. Record their verified existence without generating,
+                        # changing, or backdating any prediction.
+                        if race_item.get("has_result") or (deadline is not None and deadline <= now):
+                            verified_models = await asyncio.to_thread(
+                                _backfill_model_prediction_status_from_archives,
+                                date_key, venue_no, race_no,
+                            )
+                            if verified_models:
+                                logger.info(
+                                    "MODEL_ARCHIVE_STATUS_BACKFILLED date=%s venue=%s race=%s models=%s",
+                                    date_key, venue_no, race_no, ",".join(verified_models),
+                                )
                         # Completed, past-deadline, and unknown-deadline races are
                         # retained in the all-races audit, but never backfilled as
                         # pre-race predictions (prevents look-ahead leakage).
@@ -516,22 +763,71 @@ async def _auto_prediction_worker():
                         if deadline is None or deadline <= now:
                             continue
                         auto_prediction_status["scheduled_races_found"] += 1
-                        # Scan every remaining race today, not only the next 35 minutes.
-                        # Wait for the official preview feed before saving a pre-race prediction.
-                        if not race_item.get("has_preview"):
-                            auto_prediction_status["waiting_preview"] += 1
-                            venue_progress["waiting_preview"] += 1
-                            continue
-                        venue_progress["preview_ready"] += 1
+                        # Do not gate on the race-list has_preview flag: it only reflects
+                        # the structured feed and can be false while BOATERS fallback data
+                        # is already available. Ask get_race_bundle, which merges both sources,
+                        # and make the final save decision from bundle.preview.available.
                         auto_prediction_status["races_checked"] += 1
-                        if await asyncio.to_thread(provider.has_saved_prediction, date_key, str(venue_no), race_no):
-                            auto_prediction_status["already_saved"] += 1
-                            venue_progress["already_saved"] += 1
-                            continue
+                        already_saved_prediction = await asyncio.to_thread(
+                            provider.has_saved_prediction, date_key, str(venue_no), race_no
+                        )
+                        if already_saved_prediction:
+                            # Existing unified predictions must not suppress independent model
+                            # snapshots. Verify each archive before treating it as complete, and
+                            # backfill the status ledger for valid pre-existing model rows.
+                            try:
+                                def _read_existing_model_keys():
+                                    with provider._db_connect() as model_db:
+                                        return model_db.execute(
+                                            "SELECT model_key FROM model_race_predictions "
+                                            "WHERE race_date=? AND venue_code=? AND race_no=?",
+                                            (date_key, str(int(venue_no)), int(race_no)),
+                                        ).fetchall()
+                                existing_model_rows = await asyncio.to_thread(_read_existing_model_keys)
+                                raw_existing_model_keys = {str(row[0]) for row in existing_model_rows}
+                                required_model_keys = ("legacy_ai", "rideside", "new_ai_v2", "krestiva_character")
+                                existing_model_keys = set()
+                                for model_key in required_model_keys:
+                                    if model_key not in raw_existing_model_keys:
+                                        continue
+                                    archive_complete = await asyncio.to_thread(
+                                        _saved_model_prediction_has_tickets,
+                                        date_key, venue_no, race_no, model_key,
+                                    )
+                                    if archive_complete:
+                                        existing_model_keys.add(model_key)
+                                        await asyncio.to_thread(
+                                            _record_model_prediction_save_status,
+                                            date_key, venue_no, race_no, model_key, "saved",
+                                            "既存アーカイブの6艇順位・有効買い目を確認",
+                                            {"archive_verified": True, "source": "auto_prediction_existing_archive"},
+                                        )
+                                if set(required_model_keys).issubset(existing_model_keys):
+                                    auto_prediction_status["already_saved"] += 1
+                                    venue_progress["already_saved"] += 1
+                                    continue
+                            except Exception as model_db_error:
+                                auto_prediction_status["errors"].append(
+                                    f"場{venue_no} {race_no}R：独立モデル保存状態の確認失敗 "
+                                    f"{type(model_db_error).__name__}"
+                                )
+                                continue
+                        else:
+                            existing_model_keys = set()
                         try:
+                            logger.warning("AUTO_PREDICTION_BUNDLE_BEGIN date=%s venue=%s race=%s", date_key, venue_no, race_no)
+                            bundle_started = time.monotonic()
                             bundle = await provider.get_race_bundle(str(venue_no), race_no, race_date=date_key)
+                            logger.warning(
+                                "AUTO_PREDICTION_BUNDLE_DONE date=%s venue=%s race=%s elapsed_seconds=%.1f preview=%s",
+                                date_key, venue_no, race_no, time.monotonic() - bundle_started,
+                                bool((bundle.get("preview") or {}).get("available")) if isinstance(bundle, dict) else False
+                            )
                             raw_race = bundle.get("race") if isinstance(bundle, dict) else None
                             if not isinstance(raw_race, dict):
+                                for model_key in ("legacy_ai", "rideside", "new_ai_v2", "krestiva_character"):
+                                    if model_key not in existing_model_keys:
+                                        await asyncio.to_thread(_record_model_prediction_save_status, date_key, venue_no, race_no, model_key, "waiting_preview", "出走表・展示データ未取得")
                                 auto_prediction_status["waiting_preview"] += 1
                                 venue_progress["waiting_preview"] += 1
                                 continue
@@ -539,13 +835,138 @@ async def _auto_prediction_worker():
                             race = Race.model_validate(raw_race)
                             preview = bundle.get("preview") or {}
                             if not preview.get("available"):
+                                for model_key in ("legacy_ai", "rideside", "new_ai_v2", "krestiva_character"):
+                                    if model_key not in existing_model_keys:
+                                        await asyncio.to_thread(_record_model_prediction_save_status, date_key, venue_no, race_no, model_key, "waiting_preview", "展示・直前情報の公開待ち")
                                 auto_prediction_status["waiting_preview"] += 1
                                 venue_progress["waiting_preview"] += 1
                                 continue
+                            # Do not save a final automatic snapshot from a partially published preview.
+                            preview_status = preview_evidence_status(race.boats)
+                            if not preview_status["complete"]:
+                                reason = (
+                                    f"展示・ST待ち（展示{preview_status['exhibition_count']}/6・"
+                                    f"ST{preview_status['st_count']}/6）"
+                                )
+                                details = {
+                                    "exhibition_boats": preview_status["exhibition_count"],
+                                    "st_boats": preview_status["st_count"],
+                                    "required_boats": 6,
+                                    "missing_exhibition_boats": preview_status["missing_exhibition_boats"],
+                                    "missing_st_boats": preview_status["missing_st_boats"],
+                                }
+                                for model_key in ("legacy_ai", "rideside", "new_ai_v2", "krestiva_character"):
+                                    if model_key not in existing_model_keys:
+                                        await asyncio.to_thread(
+                                            _record_model_prediction_save_status,
+                                            date_key, venue_no, race_no, model_key,
+                                            "waiting_preview", reason, details
+                                        )
+                                auto_prediction_status["waiting_preview"] += 1
+                                venue_progress["waiting_preview"] += 1
+                                logger.info("AUTO_PREDICTION_WAITING_COMPLETE_PREVIEW date=%s venue=%s race=%s details=%s",
+                                            date_key, venue_no, race_no, json.dumps(details, ensure_ascii=False))
+                                continue
+                            # The live bundle warms official profiles in the background for speed.
+                            # The all-race worker waits for those official course metrics before
+                            # deciding whether the independent new-AI model can be saved.
+                            await _ensure_official_course_history(race)
                             base_ranking = rank_boats(race.boats)
-                            _, escape_event = await asyncio.to_thread(_boaters_escape_snapshot_for_race, race)
+                            rideside_snapshot, escape_event = await asyncio.to_thread(_boaters_escape_snapshot_for_race, race)
                             ranking, _ = _apply_boaters_escape_adjustment(base_ranking, escape_event)
+                            rideside_ranking = rank_rideside_boats(race.boats, (rideside_snapshot or {}).get("events") or [])
                             has_signal = bool(ranking) and ranking[0]["score"] != ranking[-1]["score"]
+                            if len(base_ranking) == 6 and len(rideside_ranking) == 6:
+                                # Save legacy and RIDE SIDE as separately computed ranking models.
+                                legacy_heads = [int(row["boat"]) for row in base_ranking[:2]]
+                                rideside_heads = [int(row["boat"]) for row in rideside_ranking[:2]]
+                                legacy_saved = (
+                                    True if "legacy_ai" in existing_model_keys else await asyncio.to_thread(
+                                        provider.save_model_race_prediction, date_key, str(venue_no), race_no,
+                                        "legacy_ai", legacy_heads, base_ranking,
+                                        candidate_tickets(legacy_heads), None, "auto_base_ranker",
+                                        preserve_existing=True
+                                    )
+                                )
+                                rideside_saved = (
+                                    True if "rideside" in existing_model_keys else await asyncio.to_thread(
+                                        provider.save_model_race_prediction, date_key, str(venue_no), race_no,
+                                        "rideside", rideside_heads, rideside_ranking,
+                                        independent_rideside_tickets(rideside_ranking), None, "auto_independent_rideside_v1",
+                                        preserve_existing=True
+                                    )
+                                )
+                                for model_key, model_saved in (("legacy_ai", legacy_saved), ("rideside", rideside_saved)):
+                                    await asyncio.to_thread(
+                                        _record_model_prediction_save_status, date_key, venue_no, race_no,
+                                        model_key, "saved" if model_saved else "save_failed",
+                                        "独立予想を保存済み" if model_saved else "DB保存処理がFalseを返しました"
+                                    )
+                                course_evidence_complete = _course_history_evidence_complete(race)
+                                snapshot, _ = await asyncio.to_thread(_boaters_escape_snapshot_for_race, race)
+                                # Isolate each independent model: one scorer failure must not
+                                # prevent the remaining models from being saved for this race.
+                                st_evidence_complete = (
+                                    len(race.boats) == 6
+                                    and all(
+                                        boat.start_timing is not None
+                                        and math.isfinite(float(boat.start_timing))
+                                        for boat in race.boats
+                                    )
+                                )
+                                new_ai_saved = "new_ai_v2" in existing_model_keys
+                                try:
+                                    if new_ai_saved:
+                                        await asyncio.to_thread(_record_model_prediction_save_status, date_key, venue_no, race_no, "new_ai_v2", "saved", "既存の独立予想を確認")
+                                    elif not st_evidence_complete:
+                                        st_count = sum(1 for boat in race.boats if boat.start_timing is not None and math.isfinite(float(boat.start_timing)))
+                                        await asyncio.to_thread(_record_model_prediction_save_status, date_key, venue_no, race_no, "new_ai_v2", "waiting_st", f"有効STが{st_count}/6艇", {"st_boats": st_count, "required_st_boats": 6})
+                                        logger.info("AUTO_NEW_AI_V2_WAITING_ST date=%s venue=%s race=%s available=%s/6", date_key, venue_no, race_no, st_count)
+                                    elif not course_evidence_complete:
+                                        diagnostic = _course_history_diagnostic(race)
+                                        await asyncio.to_thread(_record_model_prediction_save_status, date_key, venue_no, race_no, "new_ai_v2", "waiting_course_history", "公式コース履歴6艇分が未完備", {"diagnostics": diagnostic})
+                                        logger.info("AUTO_NEW_AI_V2_WAITING_COURSE_HISTORY date=%s venue=%s race=%s details=%s", date_key, venue_no, race_no, json.dumps(diagnostic, ensure_ascii=False, separators=(",", ":")))
+                                    else:
+                                        independent_ranking = rank_new_ai_boats(race.boats, (snapshot or {}).get("events") or [])
+                                        _attach_course_history_provenance(race, independent_ranking)
+                                        if len(independent_ranking) != 6:
+                                            await asyncio.to_thread(_record_model_prediction_save_status, date_key, venue_no, race_no, "new_ai_v2", "generation_failed", f"順位生成が6艇未満（{len(independent_ranking)}/6艇）")
+                                        else:
+                                            new_heads = [int(row["boat"]) for row in independent_ranking[:2]]
+                                            new_ai_saved = await asyncio.to_thread(provider.save_model_race_prediction, date_key, str(venue_no), race_no, "new_ai_v2", new_heads, independent_ranking, candidate_tickets(new_heads), None, "auto_independent_new_ai_v2", preserve_existing=True)
+                                            await asyncio.to_thread(_record_model_prediction_save_status, date_key, venue_no, race_no, "new_ai_v2", "saved" if new_ai_saved else "save_failed", "独立予想を保存" if new_ai_saved else "DB保存処理がFalseを返しました", {"ranking_count": len(independent_ranking), "heads": new_heads})
+                                    if not new_ai_saved and st_evidence_complete and course_evidence_complete:
+                                        logger.error("AUTO_MODEL_SAVE_FALSE model=new_ai_v2 date=%s venue=%s race=%s", date_key, venue_no, race_no)
+                                except Exception as exc:
+                                    await asyncio.to_thread(_record_model_prediction_save_status, date_key, venue_no, race_no, "new_ai_v2", "generation_failed", f"{type(exc).__name__}: {str(exc)[:300]}")
+                                    logger.exception("AUTO_MODEL_SCORER_FAILED model=new_ai_v2 date=%s venue=%s race=%s", date_key, venue_no, race_no)
+                                character_saved = "krestiva_character" in existing_model_keys
+                                try:
+                                    if character_saved:
+                                        await asyncio.to_thread(_record_model_prediction_save_status, date_key, venue_no, race_no, "krestiva_character", "saved", "既存の独立予想を確認")
+                                    else:
+                                        character_ranking = rank_krestiva_character_boats(race.boats, (snapshot or {}).get("events") or [])
+                                        if len(character_ranking) != 6:
+                                            await asyncio.to_thread(_record_model_prediction_save_status, date_key, venue_no, race_no, "krestiva_character", "generation_failed", f"順位生成が6艇未満（{len(character_ranking)}/6艇）")
+                                        else:
+                                            character_heads = [int(row["boat"]) for row in character_ranking[:2]]
+                                            character_saved = await asyncio.to_thread(provider.save_model_race_prediction, date_key, str(venue_no), race_no, "krestiva_character", character_heads, character_ranking, krestiva_character_tickets(character_ranking), None, "auto_krestiva_character_v2", preserve_existing=True)
+                                            await asyncio.to_thread(_record_model_prediction_save_status, date_key, venue_no, race_no, "krestiva_character", "saved" if character_saved else "save_failed", "独立予想を保存" if character_saved else "DB保存処理がFalseを返しました", {"ranking_count": len(character_ranking), "heads": character_heads})
+                                    if not character_saved:
+                                        logger.error("AUTO_MODEL_SAVE_FALSE model=krestiva_character date=%s venue=%s race=%s", date_key, venue_no, race_no)
+                                except Exception as exc:
+                                    await asyncio.to_thread(_record_model_prediction_save_status, date_key, venue_no, race_no, "krestiva_character", "generation_failed", f"{type(exc).__name__}: {str(exc)[:300]}")
+                                    logger.exception("AUTO_MODEL_SCORER_FAILED model=krestiva_character date=%s venue=%s race=%s", date_key, venue_no, race_no)
+                                logger.info(
+                                    "AUTO_MODEL_PREDICTIONS_SAVED date=%s venue=%s race=%s legacy=%s rideside=%s new_ai=%s character=%s course_evidence=%s existing_unified=%s",
+                                    date_key, venue_no, race_no, legacy_saved, rideside_saved,
+                                    new_ai_saved, character_saved, course_evidence_complete, already_saved_prediction
+                                )
+                            # Do not overwrite the original unified prediction or duplicate
+                            # its virtual allocation when only backfilling independent model rows.
+                            if already_saved_prediction:
+                                await asyncio.sleep(1.5)
+                                continue
                             scenarios = estimate_race_scenarios(race.boats, ranking) if has_signal else None
                             heads = [row["boat"] for row in ranking[:2]] if has_signal else []
                             saved = await asyncio.to_thread(
@@ -607,8 +1028,14 @@ async def _auto_prediction_worker():
                                             for index, ticket in enumerate(allocation_tickets)
                                         ],
                                     }
-                                    memo_saved = await asyncio.to_thread(provider.save_fund_memo, allocation_memo)
-                                    if not memo_saved:
+                                    save_fund_memo = getattr(provider, "save_fund_memo", None)
+                                    if not callable(save_fund_memo):
+                                        memo_saved = False
+                                        auto_prediction_status["allocation_skipped"] = auto_prediction_status.get("allocation_skipped", 0) + 1
+                                        auto_prediction_status["allocation_skip_reason"] = "fund_memo_api_unavailable"
+                                    else:
+                                        memo_saved = await asyncio.to_thread(save_fund_memo, allocation_memo)
+                                    if callable(save_fund_memo) and not memo_saved:
                                         auto_prediction_status["errors"].append(
                                             f"場{venue_no} {race_no}R：18点・5,000円仮想配分の保存に失敗"
                                         )
@@ -638,6 +1065,7 @@ async def _auto_prediction_worker():
                             )
                     auto_prediction_status["venue_progress"].append(venue_progress)
                 except Exception as exc:
+                    logger.exception("AUTO_PREDICTION_VENUE_FAILED date=%s venue=%s", date_key, venue_code)
                     auto_prediction_status["errors"].append(
                         f"場{venue_code}：{type(exc).__name__}: {str(exc)[:140]}"
                     )
@@ -660,7 +1088,7 @@ async def _auto_prediction_worker():
 
             # Poll BOATERS only. Missing, blocked, or unparseable pages remain pending.
             try:
-                result_refresh = await provider.refresh_boaters_results(
+                result_refresh = await _refresh_boaters_results_if_supported(
                     limit=50, race_date=date_key
                 )
                 auto_prediction_status["results_fetched"] = int(result_refresh.get("fetched") or 0)
@@ -673,17 +1101,26 @@ async def _auto_prediction_worker():
                     "BOATERS確定結果の自動照合：" + type(exc).__name__ + ": " + str(exc)[:140]
                 )
 
-            # The late-evening pass also uses BOATERS only; it never imports an archive fallback.
+            # Once after the last evening races, import published results across all venues,
+            # then use BOATERS as a secondary source for remaining predicted races.
             if now.hour == 23 and now.minute >= 50 and _auto_prediction_last_import_date != date_key:
                 try:
-                    final_refresh = await provider.refresh_boaters_results(limit=50, race_date=date_key)
-                    auto_prediction_status["daily_import"] = "BOATERS確認完了"
-                    auto_prediction_status["daily_result_fetched"] = int(final_refresh.get("fetched") or 0)
+                    await _run_finished_results_import(date_key)
+                    final_status = provider._finished_results_import_status
+                    final_result = final_status.get("result") or {}
+                    auto_prediction_status["daily_import"] = (
+                        "全国24場の結果取得・照合完了"
+                        if not final_status.get("error") else "エラー：" + str(final_status.get("error"))[:180]
+                    )
+                    auto_prediction_status["daily_result_fetched"] = int(
+                        (final_result.get("saved_races") or 0) + (final_result.get("boaters_fetched") or 0)
+                    )
+                    auto_prediction_status["daily_result_evaluated"] = int(final_result.get("evaluated_predictions") or 0)
                     _auto_prediction_last_import_date = date_key
                 except Exception as exc:
                     auto_prediction_status["daily_import"] = "エラー：" + str(exc)[:180]
                     auto_prediction_status["errors"].append(
-                        "BOATERS結果の最終確認：" + type(exc).__name__ + ": " + str(exc)[:140]
+                        "全国確定結果の最終取得：" + type(exc).__name__ + ": " + str(exc)[:140]
                     )
         except Exception as exc:
             auto_prediction_status["errors"].append(
@@ -697,59 +1134,110 @@ async def _auto_prediction_worker():
             auto_prediction_status["last_completed_venue_progress"] = completed_progress
             auto_prediction_status["last_completed_venues_checked"] = int(auto_prediction_status.get("venues_checked") or 0)
             auto_prediction_status["last_completed_scan_at"] = auto_prediction_status.get("last_scan_at")
-        logger.info(
-            "AUTO_PREDICTION_SCAN_FINISHED date=%s venues=%s/%s saved=%s already_saved=%s results_fetched=%s errors=%s",
+        logger.warning(
+            "AUTO_PREDICTION_SCAN_FINISHED date=%s venues=%s/%s races_seen=%s races_checked=%s saved=%s waiting_preview=%s already_saved=%s results_fetched=%s errors=%s",
             date_key, auto_prediction_status.get("venues_checked"), auto_prediction_status.get("venues_total"),
-            auto_prediction_status.get("predictions_saved"), auto_prediction_status.get("already_saved"),
-            auto_prediction_status.get("results_fetched"), len(auto_prediction_status.get("errors") or []),
+            auto_prediction_status.get("race_items_seen"), auto_prediction_status.get("races_checked"),
+            auto_prediction_status.get("predictions_saved"), auto_prediction_status.get("waiting_preview"),
+            auto_prediction_status.get("already_saved"), auto_prediction_status.get("results_fetched"),
+            len(auto_prediction_status.get("errors") or []),
         )
         await asyncio.sleep(180)
 
 
 async def _resume_official_k_import_in_background():
-    """Check persistent import state off the event loop after the web app is ready."""
+    """Check persistent import state off the event loop and report every outcome."""
     global _official_k_import_resume_task
+    logger.warning("OFFICIAL_K_STARTUP_CHECK_BEGIN")
     try:
-        import_job = await asyncio.to_thread(provider.get_official_k_import_job)
-        if import_job and import_job.get("state") in ("queued", "running"):
-            if _official_k_import_resume_task is None or _official_k_import_resume_task.done():
-                logger.info(
+        try:
+            import_job = await asyncio.wait_for(
+                asyncio.to_thread(provider.get_official_k_import_job),
+                timeout=20.0,
+            )
+        except asyncio.TimeoutError:
+            logger.exception("OFFICIAL_K_STARTUP_DB_CHECK_TIMEOUT seconds=20")
+            return
+        logger.warning(
+            "OFFICIAL_K_STARTUP_CHECK_DONE db_available=%s job_found=%s job_state=%s",
+            getattr(provider, "_db_available", None),
+            bool(import_job),
+            (import_job or {}).get("state"),
+        )
+        if _official_k_import_resume_task is None or _official_k_import_resume_task.done():
+            if import_job and import_job.get("state") in ("queued", "running"):
+                days = import_job["days"]
+                end_date = import_job["end_date"]
+                retry_missing = import_job.get("retry_missing", False)
+                logger.warning(
                     "OFFICIAL_K_IMPORT_RESUME_SCHEDULED days=%s end_date=%s",
-                    import_job.get("days"), import_job.get("end_date")
+                    days, end_date
                 )
                 _official_k_import_resume_task = asyncio.create_task(
-                    provider.import_official_k_history(
-                        import_job["days"], import_job["end_date"],
-                        import_job.get("retry_missing", False)
-                    )
+                    provider.import_official_k_history(days, end_date, retry_missing)
                 )
+            else:
+                repair_end = (datetime.now(_AUTO_TZ).date() - timedelta(days=1)).strftime("%Y%m%d")
+                logger.warning("OFFICIAL_K_RECENT_REPAIR_SCHEDULED days=7 end_date=%s", repair_end)
+                _official_k_import_resume_task = asyncio.create_task(
+                    provider.import_official_k_history(7, repair_end, True)
+                )
+            def _log_official_k_task_result(task):
+                if task.cancelled():
+                    logger.warning("OFFICIAL_K_BACKGROUND_TASK_CANCELLED")
+                    return
+                error = task.exception()
+                if error:
+                    logger.exception(
+                        "OFFICIAL_K_BACKGROUND_TASK_FAILED error=%s",
+                        type(error).__name__,
+                        exc_info=(type(error), error, error.__traceback__),
+                    )
+                else:
+                    logger.warning("OFFICIAL_K_BACKGROUND_TASK_FINISHED")
+            _official_k_import_resume_task.add_done_callback(_log_official_k_task_result)
+        else:
+            logger.warning("OFFICIAL_K_BACKGROUND_TASK_ALREADY_RUNNING")
     except Exception as exc:
         logger.exception("OFFICIAL_K_IMPORT_RESUME_CHECK_FAILED error=%s", type(exc).__name__)
-
 
 @app.on_event("startup")
 async def start_auto_prediction_worker():
     global _auto_prediction_task
+    global _model_nightly_audit_task
+    if _model_nightly_audit_task is None or _model_nightly_audit_task.done():
+        _model_nightly_audit_task = asyncio.create_task(_model_nightly_audit_worker())
     global _boaters_ai_realtime_task
     global _runtime_monitor_task
     # Keep runtime diagnostics independent from race-data workers.
     if _runtime_monitor_task is None or _runtime_monitor_task.done():
         _runtime_monitor_task = asyncio.create_task(_runtime_event_loop_monitor())
-    # Never block ASGI startup on a synchronous database read or history import.
-    asyncio.create_task(_resume_official_k_import_in_background())
+    # Await only the bounded DB state check; the archive import itself remains a background task.
+    await _resume_official_k_import_in_background()
     logger.warning("VIRTUAL_ALLOCATION_SWEEP_SCHEDULED")
     asyncio.create_task(_backfill_saved_prediction_allocations_once())
-    if _auto_prediction_task is None or _auto_prediction_task.done():
-        logger.info("AUTO_PREDICTION_WORKER_SCHEDULED")
+    task_present = _auto_prediction_task is not None
+    task_done = bool(task_present and _auto_prediction_task.done())
+    logger.warning(
+        "AUTO_PREDICTION_STARTUP_CHECK task_present=%s task_done=%s",
+        task_present, task_done
+    )
+    if not task_present or task_done:
         _auto_prediction_task = asyncio.create_task(_auto_prediction_worker())
+        logger.warning("AUTO_PREDICTION_WORKER_TASK_CREATED")
+    else:
+        logger.warning("AUTO_PREDICTION_WORKER_ALREADY_EXISTS")
     if _boaters_ai_realtime_task is None or _boaters_ai_realtime_task.done():
         _boaters_ai_realtime_task = asyncio.create_task(_boaters_ai_realtime_worker())
+    global _NEW_AI_WAITING_TASK
+    if _NEW_AI_WAITING_TASK is None or _NEW_AI_WAITING_TASK.done():
+        _NEW_AI_WAITING_TASK = asyncio.create_task(_new_ai_waiting_worker())
 
 
 @app.on_event("shutdown")
 async def stop_auto_prediction_worker():
-    global _auto_prediction_task, _boaters_ai_realtime_task, _runtime_monitor_task
-    for task in (_auto_prediction_task, _boaters_ai_realtime_task, _runtime_monitor_task):
+    global _auto_prediction_task, _boaters_ai_realtime_task, _runtime_monitor_task, _model_nightly_audit_task
+    for task in (_auto_prediction_task, _boaters_ai_realtime_task, _runtime_monitor_task, _model_nightly_audit_task):
         if task and not task.done():
             task.cancel()
             try:
@@ -758,7 +1246,187 @@ async def stop_auto_prediction_worker():
                 pass
     _auto_prediction_task = None
     _boaters_ai_realtime_task = None
+    global _NEW_AI_WAITING_TASK
+    if _NEW_AI_WAITING_TASK and not _NEW_AI_WAITING_TASK.done():
+        _NEW_AI_WAITING_TASK.cancel()
+        try:
+            await _NEW_AI_WAITING_TASK
+        except asyncio.CancelledError:
+            pass
+    _NEW_AI_WAITING_TASK = None
     _runtime_monitor_task = None
+    _model_nightly_audit_task = None
+
+
+async def _ensure_official_course_history(race):
+    """Fill missing official course metrics from the official profile and K-file sources."""
+    def numeric(value):
+        try:
+            return float(str(value).replace("%", "").strip())
+        except (TypeError, ValueError):
+            return None
+
+    async def enrich(boat):
+        boat_started = time.monotonic()
+        number = int(getattr(boat, "racer_number", 0) or 0)
+        course_number = int(getattr(boat, "course_number", 0) or 0)
+        if not (1 <= number <= 99999 and 1 <= course_number <= 6):
+            logger.info("AUTO_COURSE_HISTORY_SKIP_ID boat=%s racer=%s course=%s",
+                        getattr(boat, "boat", None), number, course_number)
+            return
+
+        values = {
+            "entry_course_top3_rate": numeric(getattr(boat, "entry_course_top3_rate", None)),
+            "entry_course_average_st": numeric(getattr(boat, "entry_course_average_st", None)),
+            "entry_course_start_order": numeric(getattr(boat, "entry_course_start_order", None)),
+        }
+        sources = {
+            key: "race_bundle" for key, value in values.items() if value is not None
+        }
+
+        # First use the official racer profile. Its parser can legitimately report
+        # no current-period history; that must not prevent the K-file fallback below.
+        if any(value is None for value in values.values()):
+            try:
+                # Let the provider enforce its own 24-hour cache and call
+                # the actual supported signature. The provider fetches both official
+                # season and course pages and returns the normalized course metrics.
+                profile = await provider.get_official_racer_profile(number)
+                course = (profile.get("course") or {}).get(str(course_number)) or {}
+                profile_values = {
+                    "entry_course_top3_rate": numeric(course.get("top3_rate")),
+                    "entry_course_average_st": numeric(course.get("average_st")),
+                    "entry_course_start_order": numeric(course.get("start_order")),
+                }
+                for key, value in profile_values.items():
+                    if values[key] is None and value is not None:
+                        values[key] = value
+                        sources[key] = "boatrace_official_racer_course_page"
+            except Exception as exc:
+                logger.info("AUTO_COURSE_HISTORY_PROFILE_UNAVAILABLE boat=%s racer=%s error=%s",
+                            getattr(boat, "boat", None), number, type(exc).__name__)
+
+        # Always attempt the official K-file fallback for fields still missing,
+        # including when the profile page says there is no six-month history.
+        if any(value is None for value in values.values()):
+            try:
+                race_date = str(getattr(race, "race_date", "") or "")
+                if not race_date:
+                    race_date = datetime.now(ZoneInfo("Asia/Tokyo")).strftime("%Y%m%d")
+                fallback = await asyncio.to_thread(
+                    provider.get_official_k_course_metrics, number, race_date
+                )
+                k_course = fallback.get(str(course_number)) or {}
+                fallback_values = {
+                    "entry_course_top3_rate": numeric(k_course.get("top3_rate")),
+                    "entry_course_average_st": numeric(k_course.get("average_st")),
+                    "entry_course_start_order": numeric(k_course.get("start_order")),
+                }
+                for key, value in fallback_values.items():
+                    if values[key] is None and value is not None:
+                        values[key] = value
+                        sources[key] = "official_k_file"
+            except Exception as exc:
+                logger.info("AUTO_COURSE_HISTORY_KFILE_UNAVAILABLE boat=%s racer=%s error=%s",
+                            getattr(boat, "boat", None), number, type(exc).__name__)
+
+        for key, value in values.items():
+            if value is not None:
+                setattr(boat, key, value)
+        missing = [key for key, value in values.items() if value is None]
+        logger.info("NEW_AI_COURSE_HISTORY_BOAT_TIMING boat=%s racer=%s elapsed_ms=%s missing=%s", getattr(boat, "boat", None), number, round((time.monotonic()-boat_started)*1000), len(missing))
+        if missing:
+            logger.info("AUTO_COURSE_HISTORY_INCOMPLETE boat=%s racer=%s course=%s missing=%s sources=%s",
+                        getattr(boat, "boat", None), number, course_number, missing, sources)
+        else:
+            logger.info("AUTO_COURSE_HISTORY_READY boat=%s racer=%s course=%s sources=%s",
+                        getattr(boat, "boat", None), number, course_number, sources)
+
+    await asyncio.gather(*(enrich(boat) for boat in (getattr(race, "boats", []) or [])))
+    return _course_history_evidence_complete(race)
+
+def _course_history_diagnostic(race):
+    """Return per-boat missing official course-history fields for safe troubleshooting."""
+    diagnostics = []
+    for boat in (getattr(race, "boats", []) or []):
+        try:
+            racer_number = int(getattr(boat, "racer_number", 0) or 0)
+            course_number = int(getattr(boat, "course_number", 0) or 0)
+        except (TypeError, ValueError):
+            racer_number, course_number = None, None
+        fields = {
+            "entry_course_top3_rate": getattr(boat, "entry_course_top3_rate", None),
+            "entry_course_average_st": getattr(boat, "entry_course_average_st", None),
+            "entry_course_start_order": getattr(boat, "entry_course_start_order", None),
+        }
+        missing = [key for key, value in fields.items() if value is None]
+        if missing:
+            cache = getattr(provider, "_official_racer_profile_cache", {}).get(racer_number) if racer_number else None
+            diagnostics.append({
+                "boat": getattr(boat, "boat", None),
+                "racer_number": racer_number,
+                "entry_course": course_number,
+                "missing_fields": missing,
+                "official_profile_cached": bool(cache),
+                "official_profile_cache_has_data": bool(cache and cache.get("data")),
+            })
+    return diagnostics
+
+def _course_history_evidence_complete(race):
+    """Require six uniquely identified boats in six actual courses with official course metrics."""
+    boats = list(getattr(race, "boats", []) or [])
+    if len(boats) != 6:
+        return False
+    racer_numbers = set()
+    entry_courses = set()
+    for boat in boats:
+        try:
+            racer_number = int(getattr(boat, "racer_number", 0) or 0)
+            entry_course = int(getattr(boat, "course_number", 0) or 0)
+        except (TypeError, ValueError):
+            return False
+        if not (1 <= racer_number <= 99999 and 1 <= entry_course <= 6):
+            return False
+        if racer_number in racer_numbers or entry_course in entry_courses:
+            return False
+        racer_numbers.add(racer_number)
+        entry_courses.add(entry_course)
+        values = (
+            getattr(boat, "entry_course_top3_rate", None),
+            getattr(boat, "entry_course_average_st", None),
+            getattr(boat, "entry_course_start_order", None),
+        )
+        if any(value is None for value in values):
+            return False
+        try:
+            top3, average_st, start_order = (float(value) for value in values)
+        except (TypeError, ValueError):
+            return False
+        if not (0 <= top3 <= 100 and 0 <= average_st <= 2 and 0 < start_order <= 6):
+            return False
+    return entry_courses == set(range(1, 7))
+
+def _attach_course_history_provenance(race, ranking):
+    """Persist the exact racer/course identity beside each shadow-only metric."""
+    boats = {int(boat.boat): boat for boat in (getattr(race, "boats", []) or [])}
+    for row in ranking:
+        try:
+            boat = boats.get(int(row.get("boat")))
+        except (TypeError, ValueError):
+            boat = None
+        if not boat:
+            continue
+        evidence = dict(row.get("experimental_course_evidence") or {})
+        evidence.update({
+            "racer_number": getattr(boat, "racer_number", None),
+            "entry_course": getattr(boat, "course_number", None),
+            "source": "boatrace_official_course_page_with_official_k_file_fallback",
+            "verified_identity": bool(
+                getattr(boat, "racer_number", None)
+                and getattr(boat, "course_number", None) in range(1, 7)
+            ),
+        })
+        row["experimental_course_evidence"] = evidence
 
 
 def _build_feature_evidence(race, ranking):
@@ -800,6 +1468,75 @@ def _build_feature_evidence(race, ranking):
         for boat in race.boats
     }
 
+
+
+def _init_model_prediction_save_status_storage():
+    """Persist per-model save attempts so missing forecasts have an explicit reason."""
+    if not getattr(provider, "_db_available", False):
+        logger.warning("MODEL_SAVE_STATUS_STORAGE_UNAVAILABLE database is not available")
+        return
+    with provider._db_connect() as db:
+        db.execute("""CREATE TABLE IF NOT EXISTS model_prediction_save_status (
+            race_date TEXT NOT NULL, venue_code TEXT NOT NULL, race_no INTEGER NOT NULL,
+            model_key TEXT NOT NULL, status TEXT NOT NULL, reason TEXT NOT NULL DEFAULT '',
+            evidence_json TEXT NOT NULL DEFAULT '{}', updated_at TEXT NOT NULL,
+            PRIMARY KEY (race_date, venue_code, race_no, model_key)
+        )""")
+        db.execute("CREATE INDEX IF NOT EXISTS idx_model_save_status_date ON model_prediction_save_status(race_date, model_key, status)")
+
+
+def _backfill_model_prediction_status_from_archives(race_date, venue_code, race_no):
+    """Record only already-saved, structurally valid model archives; never generate predictions."""
+    required_models = ("legacy_ai", "rideside", "new_ai_v2", "krestiva_character")
+    verified = []
+    for model_key in required_models:
+        try:
+            archive_complete = _saved_model_prediction_has_tickets(
+                race_date, venue_code, race_no, model_key
+            )
+            if not archive_complete:
+                continue
+            recorded = _record_model_prediction_save_status(
+                race_date, venue_code, race_no, model_key, "saved",
+                "締切後の既存アーカイブ確認（当時の保存時刻を示すものではありません）",
+                {"archive_verified": True, "source": "past_race_archive_audit",
+                 "historical_save_time_inferred": False},
+            )
+            if recorded:
+                verified.append(model_key)
+        except Exception as exc:
+            logger.warning(
+                "MODEL_ARCHIVE_STATUS_BACKFILL_FAILED date=%s venue=%s race=%s model=%s error=%s",
+                race_date, venue_code, race_no, model_key, type(exc).__name__,
+            )
+    return verified
+
+
+def _record_model_prediction_save_status(race_date, venue_code, race_no, model_key, status, reason="", evidence=None):
+    """Upsert the latest explicit generation/save state; never infer a missing model as a skip."""
+    if not getattr(provider, "_db_available", False):
+        return False
+    allowed_models = {"new_ai_v2", "legacy_ai", "rideside", "krestiva_character"}
+    allowed_statuses = {"saved", "waiting_preview", "waiting_st", "waiting_course_history", "generation_failed", "save_failed"}
+    if model_key not in allowed_models or status not in allowed_statuses:
+        return False
+    try:
+        payload = json.dumps(evidence or {}, ensure_ascii=False, separators=(",", ":"))[:12000]
+        updated_at = datetime.now(_AUTO_TZ).isoformat(timespec="seconds")
+        with provider._db_connect() as db:
+            db.execute("""INSERT INTO model_prediction_save_status
+                (race_date,venue_code,race_no,model_key,status,reason,evidence_json,updated_at)
+                VALUES (?,?,?,?,?,?,?,?)
+                ON CONFLICT(race_date,venue_code,race_no,model_key) DO UPDATE SET
+                status=excluded.status,reason=excluded.reason,
+                evidence_json=excluded.evidence_json,updated_at=excluded.updated_at""",
+                (str(race_date), str(int(venue_code)), int(race_no), model_key,
+                 status, str(reason or "")[:500], payload, updated_at))
+        return True
+    except Exception as exc:
+        logger.warning("MODEL_SAVE_STATUS_WRITE_FAILED model=%s date=%s venue=%s race=%s error=%s",
+                       model_key, race_date, venue_code, race_no, type(exc).__name__)
+        return False
 
 
 # Web Push subscriptions are stored in the same persistent database as race predictions.
@@ -850,7 +1587,7 @@ def _get_web_push_config():
     # Remove optional surrounding quotes and normalize escaped PEM newlines.
     if len(private_key) >= 2 and private_key[0] == private_key[-1] and private_key[0] in ("'", '"'):
         private_key = private_key[1:-1].strip()
-    private_key = private_key.replace("\\\\r\\\\n", "\\n").replace("\\\\n", "\\n")
+    private_key = private_key.replace("\\\\r\\n", "\\n").replace("\\n", "\\n")
     private_key = private_key.replace("\\r\\n", "\\n").replace("\\n", "\n").strip()
 
     private_obj = None
@@ -926,6 +1663,129 @@ def _delete_web_push_subscription(endpoint):
         db.execute("DELETE FROM web_push_subscriptions WHERE endpoint=?", (endpoint,))
 
 
+
+async def _notify_ss_rank_if_qualified(race_date, venue_no, race_no, venue_label):
+    """Send one SS-rank push only when all four saved models strongly agree."""
+    if not provider._db_available:
+        return False
+    try:
+        def _read_models():
+            with provider._db_connect() as db:
+                return db.execute(
+                    """SELECT model_key,heads_json,tickets_json,combined_odds
+                       FROM model_race_predictions
+                       WHERE race_date=? AND venue_code=? AND race_no=?""",
+                    (str(race_date), str(venue_no), int(race_no)),
+                ).fetchall()
+        rows = await asyncio.to_thread(_read_models)
+        models = {}
+        for row in rows:
+            key = str(row[0])
+            if key not in ("new_ai_v2", "legacy_ai", "rideside", "krestiva_character"):
+                continue
+            try: heads = json.loads(row[1] or "[]")
+            except Exception: heads = []
+            try: raw_tickets = json.loads(row[2] or "[]")
+            except Exception: raw_tickets = []
+            tickets = set()
+            for item in raw_tickets if isinstance(raw_tickets, list) else []:
+                ticket = item if isinstance(item, str) else (item or {}).get("ticket")
+                if isinstance(ticket, str) and re.fullmatch(r"[1-6]-[1-6]-[1-6]", ticket):
+                    a,b,c = (int(x) for x in ticket.split("-"))
+                    if len({a,b,c}) == 3:
+                        tickets.add(ticket)
+            clean_heads = []
+            for item in heads if isinstance(heads, list) else []:
+                try:
+                    lane = int(item.get("boat") if isinstance(item, dict) else item)
+                    if lane in range(1,7) and lane not in clean_heads:
+                        clean_heads.append(lane)
+                except (TypeError, ValueError):
+                    continue
+            try: odds = float(row[3])
+            except (TypeError, ValueError): odds = 0.0
+            models[key] = {"heads": clean_heads, "tickets": tickets, "odds": odds}
+        required = ("new_ai_v2", "legacy_ai", "rideside", "krestiva_character")
+        if any(key not in models for key in required):
+            return False
+        if any(models[key]["odds"] <= 0 or not math.isfinite(models[key]["odds"]) for key in required):
+            return False
+        head_votes = {}
+        ticket_votes = {}
+        for key in required:
+            for lane in models[key]["heads"][:2]:
+                head_votes[lane] = head_votes.get(lane, 0) + 1
+            for ticket in models[key]["tickets"]:
+                ticket_votes[ticket] = ticket_votes.get(ticket, 0) + 1
+        strongest_head = max(head_votes.values(), default=0)
+        strongest_ticket = max(ticket_votes.values(), default=0)
+        common_tickets = sorted(ticket for ticket, votes in ticket_votes.items() if votes >= 3)
+        if strongest_head < 3 or strongest_ticket < 3 or not common_tickets:
+            return False
+        def _claim():
+            with provider._db_connect() as db:
+                db.execute("""CREATE TABLE IF NOT EXISTS ss_rank_notification_events (
+                    race_date TEXT NOT NULL, venue_code TEXT NOT NULL, race_no INTEGER NOT NULL,
+                    created_at TEXT NOT NULL,
+                    PRIMARY KEY(race_date,venue_code,race_no)
+                )""")
+                cur = db.execute("""INSERT INTO ss_rank_notification_events
+                    (race_date,venue_code,race_no,created_at) VALUES (?,?,?,?)
+                    ON CONFLICT(race_date,venue_code,race_no) DO NOTHING""",
+                    (str(race_date), str(venue_no), int(race_no),
+                     datetime.now(_AUTO_TZ).isoformat(timespec="seconds")))
+                return cur.rowcount == 1
+        claimed = await asyncio.to_thread(_claim)
+        if not claimed:
+            return False
+        head_label = "・".join(f"{lane}号艇" for lane, votes in sorted(head_votes.items(), key=lambda x:(-x[1],x[0])) if votes >= 3)
+        notification_title = "🔥 KRESTIVA AI｜SSランク 厚張り候補"
+        notification_body = f"{venue_label} {race_no}R｜頭候補{strongest_head}/4モデル一致・共通3連単{len(common_tickets)}点。最新オッズを再確認してください。"
+        await _send_web_push_notification({
+            "title": notification_title,
+            "body": notification_body,
+            "url": f"/?venue={venue_no}&race={race_no}&date={race_date}",
+            "tag": f"krestiva-ss-{race_date}-{venue_no}-{race_no}",
+            "race_date": str(race_date), "venue": int(venue_no), "race": int(race_no),
+            "head_candidates": head_label, "common_tickets": common_tickets[:12],
+        })
+        telegram_token = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
+        telegram_chat_id = os.getenv("TELEGRAM_CHAT_ID", "").strip()
+        if telegram_token and re.fullmatch(r"\d+:[A-Za-z0-9_-]{30,}", telegram_token) and re.fullmatch(r"-?\\d{1,20}", telegram_chat_id):
+            try:
+                telegram_message = "\n".join([
+                    notification_title,
+                    notification_body,
+                    f"頭候補：{head_label}",
+                    "共通買い目：" + "、".join(common_tickets[:12]),
+                    f"https://boat-ai-rideside.onrender.com/?venue={venue_no}&race={race_no}&date={race_date}",
+                ])
+                async with httpx.AsyncClient(timeout=8.0) as client:
+                    telegram_response = await client.post(
+                        f"https://api.telegram.org/bot{telegram_token}/sendMessage",
+                        json={"chat_id": telegram_chat_id, "text": telegram_message, "disable_web_page_preview": True},
+                    )
+                if telegram_response.is_success and (telegram_response.json() or {}).get("ok") is True:
+                    logger.info("SS_RANK_TELEGRAM_SENT date=%s venue=%s race=%s",
+                                race_date, venue_no, race_no)
+                else:
+                    logger.warning("SS_RANK_TELEGRAM_FAILED status=%s date=%s venue=%s race=%s",
+                                   telegram_response.status_code, race_date, venue_no, race_no)
+            except Exception as telegram_exc:
+                logger.warning("SS_RANK_TELEGRAM_FAILED error=%s date=%s venue=%s race=%s",
+                               type(telegram_exc).__name__, race_date, venue_no, race_no)
+        else:
+            logger.info("SS_RANK_TELEGRAM_SKIPPED token_configured=%s chat_id_valid=%s",
+                        bool(telegram_token), bool(re.fullmatch(r"-?\\d{1,20}", telegram_chat_id)))
+        logger.info("SS_RANK_PUSH_SENT date=%s venue=%s race=%s head_votes=%s ticket_votes=%s",
+                    race_date, venue_no, race_no, strongest_head, strongest_ticket)
+        return True
+    except Exception as exc:
+        logger.warning("SS_RANK_CHECK_FAILED date=%s venue=%s race=%s error=%s",
+                       race_date, venue_no, race_no, type(exc).__name__)
+        return False
+
+
 async def _send_web_push_notification(payload):
     try:
         public_key, private_key = _get_web_push_config()
@@ -949,7 +1809,7 @@ async def _send_web_push_notification(payload):
         logger.warning(
             "WEB_PUSH_CONFIG_INVALID error=%s format=%s chars=%s decoded_bytes=%s has_literal_newline=%s has_whitespace=%s",
             type(exc).__name__, key_format, len(raw_key), decoded_len,
-            "\\\\n" in raw_key or "\\n" in raw_key,
+            "\\n" in raw_key or "\\n" in raw_key,
             any(ch.isspace() for ch in raw_key),
         )
         return
@@ -1111,16 +1971,89 @@ async def web_push_test(request: Request):
 _preview_monitor_task = None
 _preview_monitor_signatures = {}
 _preview_monitor_heads = {}
+_preview_monitor_new_ai_retry_at = {}
 preview_monitor_status = {
     "running": False, "scan_in_progress": False, "next_scan_at": None,
     "last_scan_at": None, "last_scan_completed_at": None,
-    "venues_checked": 0, "races_checked": 0, "predictions_updated": 0,
-    "waiting_preview": 0, "errors": [],
+    "venues_checked": 0, "races_checked": 0, "races_listed": 0,
+    "skipped_result": 0, "skipped_invalid_deadline": 0,
+    "skipped_outside_window": 0, "next_upcoming_deadline": None,
+    "predictions_updated": 0, "waiting_preview": 0, "errors": [],
     "total_scans": 0, "total_venues_checked": 0, "total_races_checked": 0,
     "total_predictions_saved": 0, "total_waiting_preview": 0,
+    "total_new_ai_v2_refreshed": 0, "total_waiting_course_history": 0,
+    "total_st_complete_races": 0, "total_st_incomplete_races": 0,
     "current_venues_checked": 0, "current_races_checked": 0,
     "current_predictions_saved": 0, "current_waiting_preview": 0,
+    "current_new_ai_v2_refreshed": 0, "current_waiting_course_history": 0,
+    "current_st_complete_races": 0, "current_st_incomplete_races": 0,
 }
+
+
+def _saved_new_ai_v2_has_complete_st(race_date, venue_no, race_no):
+    """Return true only when the persisted independent v2 ranking contains six raw ST values."""
+    if not getattr(provider, "_db_available", False):
+        return False
+    try:
+        with provider._db_connect() as db:
+            row = db.execute(
+                """SELECT ranking_json FROM model_race_predictions
+                   WHERE race_date=? AND venue_code=? AND race_no=? AND model_key='new_ai_v2'""",
+                (str(race_date), str(int(venue_no)), int(race_no)),
+            ).fetchone()
+        if not row:
+            return False
+        ranking = json.loads(row[0] or "[]")
+        if not isinstance(ranking, list) or len(ranking) != 6:
+            return False
+        for item in ranking:
+            if not isinstance(item, dict) or item.get("new_ai_version") != "independent_v2":
+                return False
+            st = (item.get("score_breakdown") or {}).get("start_timing") or {}
+            raw = st.get("raw")
+            if raw is None or not st.get("available"):
+                return False
+            if not math.isfinite(float(raw)):
+                return False
+        return True
+    except Exception as exc:
+        logger.warning(
+            "NEW_AI_V2_ST_COMPLETENESS_CHECK_FAILED date=%s venue=%s race=%s error=%s",
+            race_date, venue_no, race_no, type(exc).__name__,
+        )
+        return False
+
+
+def _saved_model_prediction_has_tickets(race_date, venue_no, race_no, model_key):
+    """Return true only when an independent model row has a six-boat ranking and usable tickets."""
+    if not getattr(provider, "_db_available", False):
+        return False
+    try:
+        with provider._db_connect() as db:
+            row = db.execute(
+                """SELECT ranking_json,tickets_json FROM model_race_predictions
+                   WHERE race_date=? AND venue_code=? AND race_no=? AND model_key=?""",
+                (str(race_date), str(int(venue_no)), int(race_no), str(model_key)),
+            ).fetchone()
+        if not row:
+            return False
+        ranking = json.loads(row[0] or "[]")
+        tickets = json.loads(row[1] or "[]")
+        if not isinstance(ranking, list) or len(ranking) != 6:
+            return False
+        valid = set()
+        for item in tickets if isinstance(tickets, list) else []:
+            ticket = item if isinstance(item, str) else (item or {}).get("ticket")
+            if isinstance(ticket, str) and re.fullmatch(r"[1-6]-[1-6]-[1-6]", ticket):
+                if len(set(ticket.split("-"))) == 3:
+                    valid.add(ticket)
+        return bool(valid)
+    except Exception as exc:
+        logger.warning(
+            "MODEL_PREDICTION_COMPLETENESS_CHECK_FAILED model=%s date=%s venue=%s race=%s error=%s",
+            model_key, race_date, venue_no, race_no, type(exc).__name__,
+        )
+        return False
 
 
 async def _preview_monitor_worker():
@@ -1130,14 +2063,24 @@ async def _preview_monitor_worker():
         now = datetime.now(_AUTO_TZ)
         date_key = now.strftime("%Y%m%d")
         scan = {
-            "venues_checked": 0, "races_checked": 0,
-            "predictions_updated": 0, "waiting_preview": 0, "errors": [],
+            "venues_checked": 0, "races_checked": 0, "races_listed": 0,
+            "skipped_result": 0, "skipped_invalid_deadline": 0,
+            "skipped_outside_window": 0, "next_upcoming_deadline": None,
+            "predictions_updated": 0, "waiting_preview": 0,
+            "new_ai_v2_refreshed": 0, "waiting_course_history": 0,
+            "st_complete_races": 0, "st_incomplete_races": 0,
+            "errors": [],
         }
         preview_monitor_status.update({
             "running": True, "scan_in_progress": True,
             "scan_started_at": now.isoformat(timespec="seconds"),
             "current_venues_checked": 0, "current_races_checked": 0,
+            "current_races_listed": 0, "current_skipped_result": 0,
+            "current_skipped_invalid_deadline": 0, "current_skipped_outside_window": 0,
+            "current_next_upcoming_deadline": None,
             "current_predictions_saved": 0, "current_waiting_preview": 0,
+            "current_new_ai_v2_refreshed": 0, "current_waiting_course_history": 0,
+            "current_st_complete_races": 0, "current_st_incomplete_races": 0,
             "current_errors": [],
         })
         try:
@@ -1150,12 +2093,31 @@ async def _preview_monitor_worker():
                     race_list = await provider.get_venue_races(str(venue_no), date_key)
                     scan["venues_checked"] += 1
                     preview_monitor_status["current_venues_checked"] = scan["venues_checked"]
-                    for item in race_list.get("races") or []:
+                    listed_races = race_list.get("races") or []
+                    scan["races_listed"] += len(listed_races)
+                    preview_monitor_status["current_races_listed"] = scan["races_listed"]
+                    for item in listed_races:
                         race_no = int(item.get("race_no") or 0)
-                        if race_no not in range(1, 13) or item.get("has_result"):
+                        if race_no not in range(1, 13):
+                            continue
+                        if item.get("has_result"):
+                            scan["skipped_result"] += 1
+                            preview_monitor_status["current_skipped_result"] = scan["skipped_result"]
                             continue
                         deadline = _parse_race_deadline(item.get("closed_at"), now.date())
-                        if deadline is None or deadline <= now or deadline > now + __import__("datetime").timedelta(minutes=35):
+                        if deadline is None:
+                            scan["skipped_invalid_deadline"] += 1
+                            preview_monitor_status["current_skipped_invalid_deadline"] = scan["skipped_invalid_deadline"]
+                            continue
+                        if deadline <= now:
+                            continue
+                        if (scan["next_upcoming_deadline"] is None
+                                or deadline.isoformat() < scan["next_upcoming_deadline"]):
+                            scan["next_upcoming_deadline"] = deadline.isoformat(timespec="seconds")
+                            preview_monitor_status["current_next_upcoming_deadline"] = scan["next_upcoming_deadline"]
+                        if deadline > now + __import__("datetime").timedelta(minutes=35):
+                            scan["skipped_outside_window"] += 1
+                            preview_monitor_status["current_skipped_outside_window"] = scan["skipped_outside_window"]
                             continue
                         scan["races_checked"] += 1
                         preview_monitor_status["current_races_checked"] = scan["races_checked"]
@@ -1170,6 +2132,17 @@ async def _preview_monitor_worker():
                             raw["race_date"] = date_key
                             race = Race.model_validate(raw)
                             boats = race.boats
+                            # Track merged structured-feed + BOATERS ST availability by race.
+                            st_available_count = sum(
+                                1 for boat in boats
+                                if boat.start_timing is not None and math.isfinite(float(boat.start_timing))
+                            )
+                            if st_available_count == 6:
+                                scan["st_complete_races"] += 1
+                                preview_monitor_status["current_st_complete_races"] = scan["st_complete_races"]
+                            else:
+                                scan["st_incomplete_races"] += 1
+                                preview_monitor_status["current_st_incomplete_races"] = scan["st_incomplete_races"]
                             # Require all six exhibition times and ST values; negative F values are valid.
                             if len(boats) != 6 or any(b.exhibition_time is None or b.start_timing is None for b in boats):
                                 scan["waiting_preview"] += 1
@@ -1179,10 +2152,32 @@ async def _preview_monitor_worker():
                                 b.start_timing, b.weight, b.tilt_adjustment)
                                 for b in sorted(boats, key=lambda x: int(x.boat)))
                             key = (date_key, venue_no, race_no)
+                            has_complete_saved_st = False
+                            has_saved_character_model = False
                             if _preview_monitor_signatures.get(key) == signature:
-                                continue
+                                venue_label = str(venue_info.get("name") or venue_info.get("venue_name")
+                                    or BOAT_RACE_VENUE_NAMES.get(venue_no)
+                                    or BOAT_RACE_VENUE_NAMES.get(str(venue_no)) or f"場{venue_no}")
+                                await _ensure_official_course_history(race)
+                                if _course_history_evidence_complete(race):
+                                    await _notify_ss_rank_if_qualified(date_key, venue_no, race_no, venue_label)
+                                # A race is complete only when both independent models have
+                                # durable six-boat rankings and valid ticket sets.
+                                has_complete_saved_st = await asyncio.to_thread(
+                                    _saved_new_ai_v2_has_complete_st, date_key, venue_no, race_no
+                                )
+                                has_saved_character_model = await asyncio.to_thread(
+                                    _saved_model_prediction_has_tickets,
+                                    date_key, venue_no, race_no, "krestiva_character"
+                                )
+                                if has_complete_saved_st and has_saved_character_model:
+                                    continue
+                                last_new_ai_attempt = float(_preview_monitor_new_ai_retry_at.get(key) or 0.0)
+                                if not has_complete_saved_st and time.monotonic() - last_new_ai_attempt < 300.0:
+                                    continue
+                            _preview_monitor_new_ai_retry_at[key] = time.monotonic()
                             base_ranking = rank_boats(boats)
-                            _, escape_event = await asyncio.to_thread(_boaters_escape_snapshot_for_race, race)
+                            boaters_snapshot, escape_event = await asyncio.to_thread(_boaters_escape_snapshot_for_race, race)
                             ranking, _ = _apply_boaters_escape_adjustment(base_ranking, escape_event)
                             has_signal = bool(ranking) and ranking[0]["score"] != ranking[-1]["score"]
                             scenarios = estimate_race_scenarios(boats, ranking) if has_signal else None
@@ -1222,6 +2217,83 @@ async def _preview_monitor_worker():
                                 provider.save_scenario_predictions, race, scenarios, ranking,
                                 prediction_source="auto", race_date=date_key,
                             )
+
+                            # Character AI has no course-history dependency. Save it as soon
+                            # as the six published exhibition/ST snapshots are available.
+                            if not has_saved_character_model:
+                                try:
+                                    character_ranking = rank_krestiva_character_boats(
+                                        boats, (boaters_snapshot or {}).get("events") or []
+                                    )
+                                    if len(character_ranking) == 6:
+                                        character_heads = [int(row["boat"]) for row in character_ranking[:2]]
+                                        character_tickets = krestiva_character_tickets(character_ranking)
+                                        character_saved = await asyncio.to_thread(
+                                            provider.save_model_race_prediction,
+                                            date_key, str(venue_no), race_no, "krestiva_character",
+                                            character_heads, character_ranking, character_tickets, None,
+                                            "auto_independent_krestiva_character_v2_preview_st_complete",
+                                            preserve_existing=False,
+                                        )
+                                        if not character_saved:
+                                            raise RuntimeError("キャラクターAI独立予想の保存に失敗しました")
+                                        logger.info(
+                                            "PREVIEW_CHARACTER_MODEL_SAVED date=%s venue=%s race=%s tickets=%s",
+                                            date_key, venue_no, race_no, len(character_tickets),
+                                        )
+                                    else:
+                                        logger.warning(
+                                            "PREVIEW_CHARACTER_MODEL_DEFERRED date=%s venue=%s race=%s ranking_count=%s",
+                                            date_key, venue_no, race_no, len(character_ranking),
+                                        )
+                                except Exception:
+                                    logger.exception(
+                                        "PREVIEW_CHARACTER_MODEL_SAVE_FAILED date=%s venue=%s race=%s",
+                                        date_key, venue_no, race_no,
+                                    )
+
+                            # New AI v2 retains its separate official-course-history gate.
+                            # Missing history is not fabricated or silently filled with zero.
+                            await _ensure_official_course_history(race)
+                            if _course_history_evidence_complete(race):
+                                await _notify_ss_rank_if_qualified(
+                                    date_key, venue_no, race_no,
+                                    str(venue_info.get("name") or venue_info.get("venue_name")
+                                        or BOAT_RACE_VENUE_NAMES.get(venue_no)
+                                        or BOAT_RACE_VENUE_NAMES.get(str(venue_no)) or f"場{venue_no}")
+                                )
+                                if not has_complete_saved_st:
+                                    independent_ranking = rank_new_ai_boats(
+                                        boats, (boaters_snapshot or {}).get("events") or []
+                                    )
+                                    _attach_course_history_provenance(race, independent_ranking)
+                                    if len(independent_ranking) == 6:
+                                        independent_heads = [
+                                            int(row["boat"]) for row in independent_ranking[:2]
+                                        ]
+                                        new_ai_saved = await asyncio.to_thread(
+                                            provider.save_model_race_prediction,
+                                            date_key, str(venue_no), race_no, "new_ai_v2",
+                                            independent_heads, independent_ranking,
+                                            candidate_tickets(independent_heads), None,
+                                            "auto_independent_new_ai_v2_st_complete",
+                                            preserve_existing=False,
+                                        )
+                                        if not new_ai_saved:
+                                            raise RuntimeError("ST完備後のnew_ai_v2独立予想保存に失敗しました")
+                                        scan["new_ai_v2_refreshed"] += 1
+                                        preview_monitor_status["current_new_ai_v2_refreshed"] = scan["new_ai_v2_refreshed"]
+                                        logger.info(
+                                            "PREVIEW_NEW_AI_V2_ST_REFRESHED date=%s venue=%s race=%s st_boats=6",
+                                            date_key, venue_no, race_no,
+                                        )
+                            else:
+                                scan["waiting_course_history"] += 1
+                                preview_monitor_status["current_waiting_course_history"] = scan["waiting_course_history"]
+                                logger.info(
+                                    "PREVIEW_NEW_AI_V2_WAITING_COURSE_HISTORY date=%s venue=%s race=%s",
+                                    date_key, venue_no, race_no,
+                                )
                             _preview_monitor_signatures[key] = signature
                             _preview_monitor_heads[key] = heads
 
@@ -1302,6 +2374,11 @@ async def _preview_monitor_worker():
                 "last_scan_completed_at": completed_at,
                 "venues_checked": scan["venues_checked"],
                 "races_checked": scan["races_checked"],
+                "races_listed": scan["races_listed"],
+                "skipped_result": scan["skipped_result"],
+                "skipped_invalid_deadline": scan["skipped_invalid_deadline"],
+                "skipped_outside_window": scan["skipped_outside_window"],
+                "next_upcoming_deadline": scan["next_upcoming_deadline"],
                 "predictions_updated": scan["predictions_updated"],
                 "waiting_preview": scan["waiting_preview"],
                 "errors": scan["errors"][-20:],
@@ -1310,6 +2387,14 @@ async def _preview_monitor_worker():
                 "total_races_checked": int(preview_monitor_status.get("total_races_checked") or 0) + scan["races_checked"],
                 "total_predictions_saved": int(preview_monitor_status.get("total_predictions_saved") or 0) + scan["predictions_updated"],
                 "total_waiting_preview": int(preview_monitor_status.get("total_waiting_preview") or 0) + scan["waiting_preview"],
+                "new_ai_v2_refreshed": scan["new_ai_v2_refreshed"],
+                "waiting_course_history": scan["waiting_course_history"],
+                "total_new_ai_v2_refreshed": int(preview_monitor_status.get("total_new_ai_v2_refreshed") or 0) + scan["new_ai_v2_refreshed"],
+                "total_waiting_course_history": int(preview_monitor_status.get("total_waiting_course_history") or 0) + scan["waiting_course_history"],
+                "st_complete_races": scan["st_complete_races"],
+                "st_incomplete_races": scan["st_incomplete_races"],
+                "total_st_complete_races": int(preview_monitor_status.get("total_st_complete_races") or 0) + scan["st_complete_races"],
+                "total_st_incomplete_races": int(preview_monitor_status.get("total_st_incomplete_races") or 0) + scan["st_incomplete_races"],
             })
         await asyncio.sleep(60)
 
@@ -1320,6 +2405,10 @@ async def start_preview_monitor_worker():
         await asyncio.to_thread(_init_web_push_storage)
     except Exception as exc:
         logger.warning("WEB_PUSH_STORAGE_INIT_FAILED error=%s", str(exc)[:180])
+    try:
+        await asyncio.to_thread(_init_model_prediction_save_status_storage)
+    except Exception as exc:
+        logger.warning("MODEL_SAVE_STATUS_STORAGE_INIT_FAILED error=%s", str(exc)[:180])
     if _preview_monitor_task is None or _preview_monitor_task.done():
         _preview_monitor_task = asyncio.create_task(_preview_monitor_worker())
 
@@ -1338,7 +2427,8 @@ async def stop_preview_monitor_worker():
 
 
 # Short-lived in-memory bridge for odds copied from the user's real Safari session.
-# The server-side BOATERS HTML fetch is attempted independently; Safari import remains the fallback.
+# User-requested mode: Userscript is the only live odds source; the cloud worker cannot
+# reuse Safari cookies and must not generate misleading failed-capture noise.
 
 safari_odds_cache: dict[tuple[str, int, int], dict] = {}
 safari_odds_persistence_status: dict[tuple[str, int, int], dict] = {}
@@ -1552,6 +2642,16 @@ async def _background_odds_worker():
             # JSON changes only periodically; forcing a full download on every pass
             # needlessly parses a large nationwide payload and stalls the event loop.
             venue_data = await provider.get_today_venues(today, force_refresh=False)
+            # Sort venues by their next scheduled cutoff so the nearest deadline
+            # is processed first, regardless of feed ordering.
+            def _venue_cutoff_sort_key(item):
+                parsed = _parse_race_deadline((item[1] or {}).get("current_deadline"), now.date())
+                return parsed.timestamp() if parsed else float("inf")
+
+            ordered_venues = sorted(
+                (venue_data.get("venues") or {}).items(),
+                key=_venue_cutoff_sort_key,
+            )
             # Keep the worker dormant outside the useful pre-race window. The
             # schedule endpoint exposes the next upcoming cutoff per venue.
             upcoming_deadlines = []
@@ -1585,7 +2685,7 @@ async def _background_odds_worker():
                 for item in (audit.get("items") or [])
                 if item.get("predicted_heads") and item.get("state") in ("not_started", "waiting_result")
             }
-            for venue_code, venue_info in (venue_data.get("venues") or {}).items():
+            for venue_code, venue_info in ordered_venues:
                 try:
                     venue_no = int(venue_code)
                     if venue_no not in range(1, 25) or str((venue_info or {}).get("status")) == "終了":
@@ -1594,7 +2694,16 @@ async def _background_odds_worker():
                     if venue_deadline is None or (venue_deadline - now).total_seconds() > 11 * 60:
                         continue
                     race_list = await provider.get_venue_races(str(venue_no), today)
-                    for race in race_list.get("races") or []:
+                    # Process each venue's earliest cutoff first as well.
+                    def _race_cutoff_sort_key(item):
+                        parsed = _parse_race_deadline((item or {}).get("closed_at"), now.date())
+                        return parsed.timestamp() if parsed else float("inf")
+
+                    ordered_races = sorted(
+                        (race_list.get("races") or []),
+                        key=_race_cutoff_sort_key,
+                    )
+                    for race in ordered_races:
                         race_no = int(race.get("race_no") or 0)
                         if race_no not in range(1, 13) or race.get("has_result"):
                             continue
@@ -1731,30 +2840,51 @@ async def _background_odds_worker():
 
 @app.get("/api/odds/worker-status")
 def get_odds_worker_status():
-    """Expose server-side T-10/T-5 odds worker health without triggering upstream requests."""
+    """Expose the server-side scheduled T-10/T-5 odds capture state."""
     task = odds_watch_task
+    running = bool(task is not None and not task.done())
     return {
         **_odds_worker_status,
-        "running": bool(task is not None and not task.done() and _odds_worker_status.get("running")),
-        "task_done": bool(task is not None and task.done()),
+        "running": running,
+        "task_done": bool(task is None or task.done()),
         "watchlist_count": len(odds_watchlist),
         "server_time": datetime.now(ZoneInfo("Asia/Tokyo")).isoformat(timespec="seconds"),
-        "capture_targets_minutes": [10, 5],
-        "apify_auto_enabled": _APIFY_AUTO_ENABLED,
-        "automatic_source_policy": "公式/公開ミラーのみ（BOATERSクラウド直アクセス停止・Apify自動取得停止中）" if not _APIFY_AUTO_ENABLED else "公式/公開ミラーのみ（BOATERSクラウド直アクセス停止・Apify有効）",
+        "capture_targets_minutes": [10, 5] if _SERVER_ODDS_WORKER_ENABLED else [],
+        "apify_auto_enabled": False,
+        "automatic_source_policy": (
+            "サーバー側で公式・公開ミラーから締切10分前と5分前を自動取得。"
+            "BOATERS Safariセッション・Apifyは使用せず、120点を検証して通常オッズ履歴へ保存します。"
+            if _SERVER_ODDS_WORKER_ENABLED else
+            "サーバー側の締切前自動取得は停止中。Userscript受信後のDB保存は継続します。"
+        ),
+        "disabled_reason": (
+            None if _SERVER_ODDS_WORKER_ENABLED else
+            "KRESTIVA_ENABLE_SERVER_ODDS_WORKER=false"
+        ),
     }
 
 
 @app.on_event("startup")
 async def start_background_odds_worker():
     global odds_watch_task
-    today = datetime.now(ZoneInfo("Asia/Tokyo")).strftime("%Y%m%d")
-    saved_watches = await asyncio.to_thread(provider.load_odds_watches, today)
-    for saved in saved_watches:
-        key = (today, saved["venue"], saved["race_no"])
-        odds_watchlist[key] = {k: saved[k] for k in ("heads", "created_at", "last_success", "last_error")}
+    if not _SERVER_ODDS_WORKER_ENABLED:
+        odds_watch_task = None
+        _odds_worker_status.update({
+            "running": False, "last_error": "KRESTIVA_ENABLE_SERVER_ODDS_WORKER=false",
+            "current_race": None, "next_sleep_seconds": None,
+        })
+        return
+    if not getattr(provider, "_db_available", False):
+        odds_watch_task = None
+        _odds_worker_status.update({
+            "running": False, "last_error": "永続DBが利用できないため自動取得を開始できません。",
+            "current_race": None, "next_sleep_seconds": None,
+        })
+        logger.error("SCHEDULED_ODDS_WORKER_BLOCKED reason=database_unavailable")
+        return
     if odds_watch_task is None or odds_watch_task.done():
         odds_watch_task = asyncio.create_task(_background_odds_worker())
+        logger.info("SCHEDULED_ODDS_WORKER_STARTED targets=T-10,T-5 source=official_and_public_mirrors apify=false")
 
 
 @app.on_event("shutdown")
@@ -1783,9 +2913,13 @@ def home():
     return HTMLResponse(content=index_file.read_text(encoding="utf-8"), headers={"Cache-Control": "no-store, no-cache, must-revalidate, max-age=0", "Pragma": "no-cache", "Expires": "0"})
 
 @app.get("/admin", response_class=HTMLResponse)
-def admin_panel(_admin=Depends(_require_admin)):
-    html = """<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>KRESTIVA AI 管理者</title><style>body{font-family:-apple-system,BlinkMacSystemFont,sans-serif;background:#f4f6fa;color:#172033;margin:0;padding:18px}.wrap{max-width:760px;margin:auto}.card{background:#fff;border:1px solid #e1e7ef;border-radius:14px;padding:16px;margin:12px 0}h1{font-size:23px}.muted{color:#667085;font-size:13px}button,a.btn{display:inline-block;background:#175cd3;color:white;border:0;border-radius:9px;padding:11px 14px;text-decoration:none;font-weight:700;margin:4px}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#101828;color:#e6edf7;padding:12px;border-radius:9px;font-size:12px}</style><div class="wrap"><h1>🔐 KRESTIVA AI 管理者パネル</h1><p class="muted">管理者認証済み。状態確認専用ページです。</p><div class="card"><h2>システム状態</h2><div id="health">確認中…</div><button onclick="refresh()">状態を更新</button><a class="btn" href="/">ホームへ戻る</a></div><div class="card"><h2>関連管理画面</h2><p><a href="/docs">API・処理確認（Swagger）</a></p><p><a href="/api/odds/apify-backtest-batch/status">Apifyバックテスト状態</a></p><p><a href="/api/preview-monitor/status">直前情報モニター状態</a></p><p><a href="/api/health">ヘルスチェック</a></p></div><div class="card"><h2>設定について</h2><p class="muted">Renderの環境変数 KRESTIVA_ADMIN_PASSWORD に管理者パスワードを設定してください。未設定の場合はログインできません。</p><p class="muted">この画面は確認専用で、取得開始・停止や料金設定の変更は実行しません。</p></div></div><script>async function refresh(){const el=document.getElementById('health');el.textContent='確認中…';try{const r=await fetch('/api/health',{cache:'no-store'});const d=await r.json();const p=document.createElement('pre');p.textContent=JSON.stringify(d,null,2);el.replaceChildren(p);}catch(e){el.textContent='取得失敗: '+e.message;}}refresh();</script></html>"""
-    return HTMLResponse(content=html, headers={"Cache-Control": "no-store"})
+def admin_panel(request: Request):
+    no_cache = {"Cache-Control": "no-store, no-cache, must-revalidate, max-age=0", "Pragma": "no-cache"}
+    if not _admin_session_valid(request):
+        login_html = """<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><meta name="robots" content="noindex,nofollow"><title>管理者PIN</title><style>*{box-sizing:border-box}body{font-family:-apple-system,BlinkMacSystemFont,sans-serif;background:#08172b;color:#f4f7fb;margin:0;padding:24px 18px}.wrap{max-width:360px;margin:8vh auto}.card{background:#10243d;border:1px solid #29425f;border-radius:18px;padding:22px;box-shadow:0 14px 40px #0005}h1{text-align:center;font-size:21px;margin:4px 0 8px}.hint{text-align:center;color:#aabbd0;font-size:13px;margin:0 0 22px}.dots{display:flex;justify-content:center;gap:15px;margin:20px 0 22px}.dot{width:13px;height:13px;border:1px solid #8ba2bd;border-radius:50%}.dot.on{background:#e6c36a;border-color:#e6c36a}.keys{display:grid;grid-template-columns:repeat(3,1fr);gap:9px}.keys button{height:54px;border:1px solid #35516f;border-radius:12px;background:#183451;color:white;font-size:21px;font-weight:700}.keys button:active{background:#28547c}.keys .minor{font-size:15px}.status{text-align:center;min-height:36px;color:#ffb4a9;font-size:13px;padding-top:12px}.back{display:block;text-align:center;color:#b8c8da;text-decoration:none;font-size:13px;margin-top:12px}</style><main class="wrap"><section class="card"><h1>🔐 管理者モード</h1><p class="hint">4桁の管理者PINを入力してください</p><div class="dots" id="dots"><i class="dot"></i><i class="dot"></i><i class="dot"></i><i class="dot"></i></div><div class="keys"><button data-key="1">1</button><button data-key="2">2</button><button data-key="3">3</button><button data-key="4">4</button><button data-key="5">5</button><button data-key="6">6</button><button data-key="7">7</button><button data-key="8">8</button><button data-key="9">9</button><button class="minor" data-key="clear">消去</button><button data-key="0">0</button><button class="minor" data-key="back">⌫</button></div><div class="status" id="status" role="status"></div><a class="back" href="/">ホームへ戻る</a></section></main><script>let pin='';const dots=[...document.querySelectorAll('.dot')],status=document.getElementById('status');function paint(){dots.forEach((d,i)=>d.classList.toggle('on',i<pin.length));}async function submitPin(){status.textContent='確認中…';try{const r=await fetch('/api/admin/pin-login',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'same-origin',body:JSON.stringify({pin})});const d=await r.json();if(!r.ok||!d.ok){pin='';paint();status.textContent=d.message||'認証できませんでした';return;}location.replace('/admin');}catch(e){status.textContent='通信に失敗しました。再度お試しください。';pin='';paint();}}document.querySelectorAll('[data-key]').forEach(b=>b.addEventListener('click',()=>{const k=b.dataset.key;if(k==='clear')pin='';else if(k==='back')pin=pin.slice(0,-1);else if(pin.length<4)pin+=k;paint();if(pin.length===4)submitPin();}));document.addEventListener('keydown',e=>{if(/^\d$/.test(e.key)&&pin.length<4){pin+=e.key;paint();if(pin.length===4)submitPin();}else if(e.key==='Backspace'){pin=pin.slice(0,-1);paint();}});</script></html>"""
+        return HTMLResponse(content=login_html, headers=no_cache)
+    html = """<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>KRESTIVA AI 管理者</title><style>body{font-family:-apple-system,BlinkMacSystemFont,sans-serif;background:#f4f6fa;color:#172033;margin:0;padding:18px}.wrap{max-width:760px;margin:auto}.card{background:#fff;border:1px solid #e1e7ef;border-radius:14px;padding:16px;margin:12px 0}h1{font-size:23px}.muted{color:#667085;font-size:13px}button,a.btn{display:inline-block;background:#175cd3;color:white;border:0;border-radius:9px;padding:11px 14px;text-decoration:none;font-weight:700;margin:4px}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#101828;color:#e6edf7;padding:12px;border-radius:9px;font-size:12px}</style><div class="wrap"><h1>🔐 KRESTIVA AI 管理者パネル</h1><p class="muted">PIN認証済み。状態確認専用ページです（15分で再認証）。</p><div class="card"><h2>システム状態</h2><div id="health">確認中…</div><button onclick="refresh()">状態を更新</button><button onclick="logout()">ログアウト</button><a class="btn" href="/">ホームへ戻る</a></div><div class="card"><h2>関連管理画面</h2><p><a href="/docs">API・処理確認（Swagger）</a></p><p><a href="/api/odds/apify-backtest-batch/status">Apifyバックテスト状態</a></p><p><a href="/api/preview-monitor/status">直前情報モニター状態</a></p><p><a href="/api/health">ヘルスチェック</a></p></div><div class="card"><h2>管理者アクセス</h2><p class="muted">PINはサーバー側で照合し、5回連続失敗すると15分間ロックします。</p></div></div><script>async function refresh(){const el=document.getElementById('health');el.textContent='確認中…';try{const r=await fetch('/api/health',{cache:'no-store'});const d=await r.json();const p=document.createElement('pre');p.textContent=JSON.stringify(d,null,2);el.replaceChildren(p);}catch(e){el.textContent='取得失敗: '+e.message;}}async function logout(){await fetch('/api/admin/pin-logout',{method:'POST',credentials:'same-origin'});location.replace('/admin');}refresh();</script></html>"""
+    return HTMLResponse(content=html, headers=no_cache)
 
 
 @app.get("/diagnostic", response_class=HTMLResponse)
@@ -1799,8 +2933,18 @@ def diagnostic():
 
 
 @app.get("/api/preview-monitor/status")
-def preview_monitor_health():
-    return preview_monitor_status
+def preview_monitor_health(response: Response):
+    response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+    # Runtime-only counters: no race/user records are changed by this status endpoint.
+    return {
+        **preview_monitor_status,
+        "boaters_preview_fetch": getattr(provider, "_boaters_preview_fetch_status", {
+            "attempted": 0, "http_ok": 0, "parsed": 0, "st_complete_races": 0,
+            "st_partial_races": 0, "st_missing_races": 0, "not_published": 0,
+            "blocked_403": 0, "failed": 0, "last_attempt_at": None,
+            "last_success_at": None, "last_error": None,
+        }),
+    }
 
 
 @app.get("/api/preview-monitor/notification-performance")
@@ -1988,9 +3132,18 @@ async def auto_prediction_health(date: str | None = Query(default=None, pattern=
         datetime.strptime(race_date, "%Y%m%d")
     except ValueError as exc:
         raise HTTPException(status_code=422, detail="日付はYYYYMMDD形式の実在日を指定してください。") from exc
+    # This endpoint is read-only. Worker lifecycle is managed by the startup hook.
     status = dict(auto_prediction_status)
     status["worker_task_running"] = bool(_auto_prediction_task is not None and not _auto_prediction_task.done())
     status["worker_task_done"] = bool(_auto_prediction_task is not None and _auto_prediction_task.done())
+    status["worker_task_exception"] = None
+    if _auto_prediction_task is not None and _auto_prediction_task.done() and not _auto_prediction_task.cancelled():
+        try:
+            task_exc = _auto_prediction_task.exception()
+            if task_exc is not None:
+                status["worker_task_exception"] = f"{type(task_exc).__name__}: {str(task_exc)[:240]}"
+        except Exception as task_status_exc:
+            status["worker_task_exception"] = f"{type(task_status_exc).__name__}: {str(task_status_exc)[:160]}"
     status["daily_database_counts"] = await asyncio.to_thread(_get_daily_auto_prediction_counts, race_date)
     try:
         coverage_reader = getattr(provider, "get_daily_data_coverage", None)
@@ -2092,6 +3245,8 @@ def get_safari_connection_status(venue: int, race_no: int, race_date: str):
 async def health():
     return {
         "status": "ok",
+        "render_commit": os.getenv("RENDER_GIT_COMMIT", ""),
+        "render_service_id": os.getenv("RENDER_SERVICE_ID", ""),
         "live_data": "unofficial_feed",
         "odds": "automatic_and_manual",
         "runtime": _runtime_diagnostics_snapshot(),
@@ -2102,6 +3257,84 @@ async def health():
         },
     }
 
+@app.get("/api/verification/historical-race-audit/{race_date}/{venue}/{race_no}")
+def historical_race_audit(race_date: str, venue: str, race_no: int):
+    """Read-only audit of original K-file rows and saved prediction evidence for one historical race."""
+    if not re.fullmatch(r"\d{8}", str(race_date or "")):
+        raise HTTPException(status_code=422, detail="日付はYYYYMMDD形式で指定してください。")
+    if not str(venue).isdigit() or int(venue) not in range(1, 25) or race_no not in range(1, 13):
+        raise HTTPException(status_code=422, detail="競艇場またはレース番号が正しくありません。")
+    if not getattr(provider, "_db_available", False):
+        raise HTTPException(status_code=503, detail="データベースを利用できません。")
+    result = {"date": race_date, "venue": str(int(venue)), "race_no": race_no,
+              "read_only": True, "official_k": [], "saved_features": {},
+              "model_keys": [], "errors": []}
+    with provider._db_connect() as db:
+        try:
+            rows = db.execute("""
+                SELECT boat_no,racer_number,racer_name,course_no,finish,
+                       motor_number,boat_number,exhibition_time,start_timing,
+                       source,collected_at
+                FROM official_k_results
+                WHERE race_date IN (?,?) AND venue_code IN (?,?) AND race_no=?
+                ORDER BY boat_no
+            """, (race_date, f"{race_date[:4]}-{race_date[4:6]}-{race_date[6:]}",
+                  str(int(venue)), str(int(venue)).zfill(2), race_no)).fetchall()
+            result["official_k"] = [
+                {"boat": int(row[0]), "racer_number": row[1], "racer": row[2],
+                 "course": row[3], "finish": row[4], "motor": row[5], "boat_number": row[6],
+                 "exhibition_time": row[7], "start_timing": row[8],
+                 "source": row[9], "collected_at": row[10]}
+                for row in rows
+            ]
+            result["official_k_count"] = len(rows)
+        except Exception as exc:
+            result["errors"].append({"table":"official_k_results","reason":type(exc).__name__})
+        try:
+            row = db.execute(
+                "SELECT feature_evidence_json FROM race_predictions WHERE race_date=? AND venue_code IN (?,?) AND race_no=?",
+                (race_date, str(int(venue)), str(int(venue)).zfill(2), race_no)
+            ).fetchone()
+            evidence = json.loads((row[0] if row else None) or "{}")
+            required = ("racer_win_rate","local_win_rate","motor_win_rate","boat_win_rate",
+                        "course_win_rate","exhibition_time","start_timing","course_number")
+            for n in range(1,7):
+                item = evidence.get(str(n)) if isinstance(evidence,dict) else None
+                features = (item or {}).get("features") or {} if isinstance(item,dict) else {}
+                result["saved_features"][str(n)] = {
+                    "racer_number": (item or {}).get("racer_number") if isinstance(item,dict) else None,
+                    "present": {key: features.get(key) is not None for key in required},
+                    "missing": [key for key in required if features.get(key) is None]
+                }
+        except Exception as exc:
+            result["errors"].append({"table":"race_predictions","reason":type(exc).__name__})
+        try:
+            file_row = db.execute(
+                "SELECT status,records_count,sha256,collected_at,note FROM official_k_files WHERE file_date=?",
+                (race_date,)
+            ).fetchone()
+            result["official_k_file"] = ({
+                "status": file_row[0], "records_count": int(file_row[1] or 0),
+                "sha256_present": bool(file_row[2]), "collected_at": file_row[3],
+                "note": file_row[4]
+            } if file_row else None)
+        except Exception as exc:
+            result["errors"].append({"table":"official_k_files","reason":type(exc).__name__})
+        try:
+            rows = db.execute(
+                "SELECT model_key FROM model_race_predictions WHERE race_date=? AND venue_code IN (?,?) AND race_no=?",
+                (race_date, str(int(venue)), str(int(venue)).zfill(2), race_no)
+            ).fetchall()
+            result["model_keys"] = [str(row[0]) for row in rows]
+        except Exception as exc:
+            result["errors"].append({"table":"model_race_predictions","reason":type(exc).__name__})
+    result["official_k_complete"] = sorted({x["boat"] for x in result["official_k"]}) == [1,2,3,4,5,6]
+    result["historical_features_complete"] = all(
+        not item["missing"] for item in result["saved_features"].values()
+    ) and len(result["saved_features"]) == 6
+    return result
+
+
 @app.get("/api/course-shadow/check/{venue}/{race_no}")
 async def course_shadow_check(
     venue: str,
@@ -2109,11 +3342,88 @@ async def course_shadow_check(
     date: str | None = Query(default=None, pattern=r"^\d{8}$"),
 ):
     """Fetch one real race and report official entry-course evidence without saving a prediction."""
+    source = "Boatrace Open API"
     try:
         bundle = await provider.get_race_bundle(
             venue, race_no, race_date=date, force_refresh=True
         )
         race = Race.model_validate(bundle["race"])
+        race.race_date = date
+    except (ProviderNotConfigured, ValidationError) as live_error:
+        # Finished races may no longer be present in the pre-race feed, and some
+        # historical feed payloads fail Race validation. In either case, rebuild
+        # the six entrants from the already-imported official K-file rows.
+        # Rebuild the six entrants from the already-imported official K-file rows.
+        if not date or not provider._db_available:
+            raise live_error
+        try:
+            with provider._db_connect() as db:
+                rows = db.execute("""
+                    SELECT boat_no, racer_number, racer_name, course_no,
+                           exhibition_time, start_timing
+                    FROM official_k_results
+                    WHERE race_date IN (?, ?)
+                      AND venue_code IN (?, ?)
+                      AND race_no=?
+                    ORDER BY boat_no
+                """, (
+                    date, f"{date[:4]}-{date[4:6]}-{date[6:]}",
+                    str(int(venue)), str(int(venue)).zfill(2), int(race_no),
+                )).fetchall()
+        except Exception as db_error:
+            raise HTTPException(status_code=502, detail=f"保存済み公式Kデータの読込に失敗: {type(db_error).__name__}") from db_error
+        by_boat = {int(row[0]): row for row in rows if row[0] is not None}
+        if set(by_boat) != set(range(1, 7)):
+            raise HTTPException(
+                status_code=404,
+                detail={
+                    "message": "開催終了後の出走表を通常フィードから取得できず、保存済み公式Kデータも6艇分揃っていません。",
+                    "date": date, "venue": int(venue), "race_no": int(race_no),
+                    "stored_boats": sorted(by_boat),
+                    "original_error": str(live_error),
+                },
+            )
+        boats = []
+        for boat_no in range(1, 7):
+            row = by_boat[boat_no]
+            try:
+                exhibition = float(row[4]) if row[4] is not None else None
+            except (TypeError, ValueError):
+                exhibition = None
+            boats.append(Boat(
+                boat=boat_no,
+                racer_number=int(row[1]) if row[1] is not None else None,
+                racer=str(row[2] or ""),
+                course_number=int(row[3]) if row[3] is not None and 1 <= int(row[3]) <= 6 else None,
+                exhibition_time=exhibition,
+                start_timing=None,
+            ))
+        race = Race(venue=str(int(venue)), race_no=int(race_no), race_date=date, boats=boats)
+        source = "保存済み公式Kファイル"
+    try:
+        # Enrich both live-feed and historical-K-file race objects uniformly.
+        async def attach_course_profile(boat):
+            if not boat.racer_number or not boat.course_number:
+                return
+            try:
+                profile = await provider.get_official_racer_profile(boat.racer_number)
+                course = (profile.get("course") or {}).get(str(boat.course_number)) or {}
+                def number(value):
+                    try:
+                        return float(str(value).replace("%", "").strip())
+                    except (TypeError, ValueError):
+                        return None
+                boat.entry_course_top3_rate = number(course.get("top3_rate"))
+                boat.entry_course_average_st = number(course.get("average_st"))
+                parsed_start_order = number(course.get("start_order"))
+                # Zero is not a valid official course start-order statistic.
+                boat.entry_course_start_order = parsed_start_order if parsed_start_order and parsed_start_order > 0 else None
+                if profile.get("name"):
+                    boat.racer = str(profile["name"])
+            except Exception as profile_error:
+                logger.info("COURSE_SHADOW_HISTORY_PROFILE_FAILED racer=%s error=%s",
+                            boat.racer_number, type(profile_error).__name__)
+        await asyncio.gather(*(attach_course_profile(boat) for boat in race.boats))
         ranking = rank_boats(race.boats)
         evidence = []
         for boat in race.boats:
@@ -2125,17 +3435,23 @@ async def course_shadow_check(
                 "entry_course_top3_rate": boat.entry_course_top3_rate,
                 "entry_course_average_st": boat.entry_course_average_st,
                 "entry_course_start_order": boat.entry_course_start_order,
-                "available": any(value is not None for value in (
-                    boat.entry_course_top3_rate,
-                    boat.entry_course_average_st,
-                    boat.entry_course_start_order,
-                )),
+                "source": "boatrace_official_racer_course_page",
+                "verified_identity": bool(
+                    boat.racer_number and boat.course_number in range(1, 7)
+                ),
+                "available": bool(
+                    boat.racer_number and boat.course_number in range(1, 7)
+                    and boat.entry_course_top3_rate is not None
+                    and boat.entry_course_average_st is not None
+                    and boat.entry_course_start_order is not None
+                ),
             })
         return {
             "status": "ok",
             "date": race.race_date,
             "venue": race.venue,
             "race_no": race.race_no,
+            "source": source,
             "course_evidence_coverage": {
                 "boats_with_any_course_data": sum(1 for row in evidence if row["available"]),
                 "boats_total": 6,
@@ -2298,7 +3614,7 @@ def rank(
     )
     coverage = {
         "exhibition": sum(1 for boat in req.boats if boat.exhibition_time is not None),
-        "start_timing": sum(1 for boat in req.boats if boat.start_timing is not None and boat.start_timing >= 0),
+        "start_timing": sum(1 for boat in req.boats if boat.start_timing is not None and math.isfinite(float(boat.start_timing))),
         "racer_win_rate": sum(1 for boat in req.boats if boat.racer_win_rate > 0),
         "motor_win_rate": sum(1 for boat in req.boats if boat.motor_win_rate > 0),
         "course_win_rate": sum(1 for boat in req.boats if boat.course_win_rate > 0),
@@ -2526,8 +3842,11 @@ async def import_boaters_ai_snapshot(request: Request):
                                  "venue_average": round(average, 1) if average is not None else None})
         # Metrics-only submissions are valid; some BOATERS pages expose rates before scenario text.
         raw_metrics = payload.get("metrics") or {}
-        period = str(raw_metrics.get("period") or "不明")[:30]
-        clean_metrics = {"period": period, "boats": [], "periods": {}}
+        period = str(raw_metrics.get("period") or "不明").strip()[:30]
+        # Never persist an unverified period or a partial/misaligned six-boat table.
+        allowed_periods = {"直近10走", "直近6ヶ月", "当地", "今期", "SG/G1~3", "SG/G1～3"}
+        period_verified = period in allowed_periods
+        clean_metrics = {"period": period if period_verified else "不明", "boats": [], "periods": {}, "row_alignment_verified": False, "read_mode": "unverified"}
         for item in (raw_metrics.get("boats") or [])[:6]:
             if not isinstance(item, dict):
                 continue
@@ -2550,16 +3869,41 @@ async def import_boaters_ai_snapshot(request: Request):
                     clean_item["top2"] = combined_top2
             if len(clean_item) > 1:
                 clean_metrics["boats"].append(clean_item)
-        # Keep each selected BOATERS period instead of overwriting prior tabs.
+        # Accept only all-five-field rows explicitly verified by the Userscript's
+        # semantic table or same-row container parser. Six labels alone are not proof.
+        required_metric_keys = ("ai_top3", "top3", "first", "second", "third")
+        alignment_verified = raw_metrics.get("row_alignment_verified") is True
+        read_mode = str(raw_metrics.get("read_mode") or "unverified")[:40]
+        valid_boats = len(clean_metrics["boats"]) == 6 and {x["boat"] for x in clean_metrics["boats"]} == set(range(1, 7))
+        valid_fields = valid_boats and all(all(key in row for key in required_metric_keys) for row in clean_metrics["boats"])
+        if period_verified and alignment_verified and read_mode in {"semantic-table", "row-container"} and valid_fields:
+            clean_metrics["row_alignment_verified"] = True
+            clean_metrics["read_mode"] = read_mode
+        else:
+            clean_metrics["boats"] = []
+            clean_metrics["period"] = "不明"
+
+        # Preserve only previously verified metrics. Legacy coordinate-based values
+        # are deliberately suppressed until replaced by a verified capture.
         previous = _load_boaters_ai_snapshot(race_date, venue, race_no) or {}
         previous_metrics = previous.get("metrics") or {}
-        clean_metrics["periods"] = dict(previous_metrics.get("periods") or {})
+        if previous_metrics.get("row_alignment_verified") is True:
+            clean_metrics["periods"] = dict(previous_metrics.get("periods") or {})
         if clean_metrics["boats"]:
             clean_metrics["periods"][period] = {
                 "boats": clean_metrics["boats"],
-                "captured_at": datetime.now(_AUTO_TZ).isoformat(timespec="seconds")
+                "captured_at": datetime.now(_AUTO_TZ).isoformat(timespec="seconds"),
+                "row_alignment_verified": True,
+                "read_mode": read_mode
             }
-        if not clean_events and not clean_metrics["boats"] and not clean_metrics["periods"]:
+        elif previous_metrics.get("row_alignment_verified") is True:
+            clean_metrics["boats"] = previous_metrics.get("boats") or []
+            clean_metrics["period"] = previous_metrics.get("period") or "不明"
+            clean_metrics["row_alignment_verified"] = True
+            clean_metrics["read_mode"] = previous_metrics.get("read_mode") or "verified"
+        if not clean_events:
+            clean_events = previous.get("events") or []
+        if not clean_metrics["boats"] and not clean_metrics["periods"] and not clean_events:
             raise ValueError("有効なAI展開・連対率データがありません。")
         snapshot = {
             "date": race_date, "venue": venue, "race_no": race_no,
@@ -2577,7 +3921,7 @@ async def import_boaters_ai_snapshot(request: Request):
                     ON CONFLICT(race_date, venue_code, race_no) DO UPDATE SET
                     snapshot_json=excluded.snapshot_json, captured_at=excluded.captured_at""",
                     (race_date, str(venue), race_no, json.dumps(snapshot, ensure_ascii=False), snapshot["captured_at"]))
-        return {"accepted": True, "event_count": len(clean_events), "captured_at": snapshot["captured_at"], "persisted": bool(provider._db_available)}
+        return {"accepted": True, "event_count": len(clean_events), "metrics_saved": bool(clean_metrics["boats"]), "metrics_boats_count": len(clean_metrics["boats"]), "captured_at": snapshot["captured_at"], "persisted": bool(provider._db_available)}
     except (ValueError, TypeError, KeyError, json.JSONDecodeError) as exc:
         raise HTTPException(status_code=422, detail=str(exc) or "BOATERS AIデータを解析できません。") from exc
 
@@ -2589,6 +3933,12 @@ def get_boaters_ai_snapshot(venue: int, race_no: int, race_date: str):
     snapshot = _load_boaters_ai_snapshot(race_date, venue, race_no)
     if not snapshot:
         return {"available": False, "note": "締切14分前を目安にサーバーがBOATERS AI展開予想を自動取得します。公開前・取得制限中は未受信のまま表示されます。"}
+    snapshot = dict(snapshot)
+    metrics = dict(snapshot.get("metrics") or {})
+    if metrics.get("row_alignment_verified") is not True:
+        metrics = {"period": "不明", "boats": [], "periods": {}, "row_alignment_verified": False,
+                   "note": "旧形式の座標読み取りデータは艇番号との対応が未検証のため非表示です。BOATERSから最新版Userscriptで再取得してください。"}
+    snapshot["metrics"] = metrics
     comparison = _boaters_ai_result_comparison(race_date, venue, race_no, snapshot)
     return {"available": True, **snapshot, "result_comparison": comparison}
 
@@ -2601,6 +3951,15 @@ def analyze(req: AnalyzeRequest):
     scenarios = estimate_race_scenarios(req.race.boats, ranking)
     candidates = candidate_tickets(req.heads)
     priced = priced_tickets(candidates, req.odds)
+    rideside_live_ranking = rank_rideside_boats(
+        req.race.boats, (boaters_snapshot or {}).get("events") or []
+    )
+    rideside_independent_tickets_list = independent_rideside_tickets(rideside_live_ranking)
+    rideside_independent_priced = priced_tickets(rideside_independent_tickets_list, req.odds)
+    rideside_independent_candidates = [
+        {"ticket": ticket, "odds": rideside_independent_priced.get(ticket)}
+        for ticket in rideside_independent_tickets_list
+    ]
     total = round(combined_odds(priced), 4) if priced else None
     missing_odds = len(candidates) - len(priced)
     score_by_boat = {int(row["boat"]): float(row["score"]) for row in ranking}
@@ -2651,7 +4010,7 @@ def analyze(req: AnalyzeRequest):
     )
     st_missing_boats = sorted(
         b.boat for b in req.race.boats
-        if b.start_timing is None or not math.isfinite(float(b.start_timing)) or b.start_timing < 0
+        if b.start_timing is None or not math.isfinite(float(b.start_timing))
     )
     st_f_boats = sorted(
         b.boat for b in req.race.boats
@@ -2946,27 +4305,86 @@ def analyze(req: AnalyzeRequest):
 
     makuri_sashi_scenario = build_boaters_head_scenario(3, "まくり差し")
     makuri_scenario = build_boaters_head_scenario(4, "まくり", exclude_method="まくり差し")
-    # Unified ticket ranking: combine all selected-head tickets with the 1-escape scenario.
-    # This is a relative AI ranking, not a probability or guarantee.
+    # Build the ticket pool from genuinely saved, independent model forecasts.
+    # Never fill a missing model with another model's tickets.
+    model_ticket_sets = {}
+    model_ticket_scores = {}
+    model_keys = (
+        ("new_ai_v2", "新AI v2"),
+        ("legacy_ai", "従来AI"),
+        ("rideside", "RIDE SIDE"),
+        ("krestiva_character", "KRESTIVA AI"),
+    )
+    model_date = str(req.race.race_date or "").replace("-", "")
+    model_venue = str(req.race.venue).strip().zfill(2)
+    if provider._db_available and re.fullmatch(r"\d{8}", model_date):
+        try:
+            with provider._db_connect() as db:
+                saved_model_rows = db.execute(
+                    """SELECT model_key,tickets_json,ranking_json
+                       FROM model_race_predictions
+                       WHERE race_date=? AND CAST(venue_code AS INTEGER)=? AND race_no=?""",
+                    (model_date, int(model_venue), int(req.race.race_no)),
+                ).fetchall()
+            for saved_key, tickets_raw, ranking_raw in saved_model_rows:
+                if saved_key not in dict(model_keys):
+                    continue
+                try:
+                    saved_tickets = json.loads(tickets_raw or "[]")
+                except (TypeError, ValueError):
+                    saved_tickets = []
+                valid = []
+                for raw_ticket in saved_tickets if isinstance(saved_tickets, list) else []:
+                    ticket = str(raw_ticket).strip()
+                    parts = ticket.split("-")
+                    if len(parts) == 3 and all(part in {"1","2","3","4","5","6"} for part in parts) and len(set(parts)) == 3:
+                        valid.append(ticket)
+                if valid:
+                    model_ticket_sets[saved_key] = list(dict.fromkeys(valid))
+                    try:
+                        saved_ranking = json.loads(ranking_raw or "[]")
+                    except (TypeError, ValueError):
+                        saved_ranking = []
+                    model_ticket_scores[saved_key] = {
+                        str(item.get("ticket")): float(item.get("score", item.get("priority_score", 0)) or 0)
+                        for item in saved_ranking if isinstance(item, dict) and item.get("ticket")
+                    } if isinstance(saved_ranking, list) else {}
+        except Exception:
+            logger.exception("FOUR_MODEL_TICKET_LOAD_FAILED date=%s venue=%s race=%s", model_date, model_venue, req.race.race_no)
+    model_ticket_votes = {}
+    for model_key, model_label in model_keys:
+        for position, ticket in enumerate(model_ticket_sets.get(model_key, [])):
+            entry = model_ticket_votes.setdefault(ticket, {"sources": [], "vote_score": 0.0})
+            entry["sources"].append(model_label)
+            # Each model contributes at most one equal vote; rank is a tie-breaker only.
+            entry["vote_score"] += 1.0 + (max(0, 30-position) / 300.0)
+    four_model_available = len(model_ticket_sets)
     unified_tickets = {}
     inside_ticket_set = set(inside_escape_candidates)
     unified_odds = {**odds_by_ticket, **inside_escape_priced}
     regular_ticket_set = set(candidates)
-    for ticket in sorted(regular_ticket_set | inside_ticket_set):
+    model_pool_active = four_model_available > 0
+    pool = set(model_ticket_votes) if model_pool_active else (regular_ticket_set | inside_ticket_set)
+    for ticket in sorted(pool):
         head, second, third = (int(part) for part in ticket.split("-"))
         head_score = score_by_boat.get(head, 0.0)
         second_score = score_by_boat.get(second, 0.0)
         third_score = score_by_boat.get(third, 0.0)
-        # The first-place boat receives the largest single share; second/third retain
-        # meaningful weight. A qualified inside-escape signal adds a small scenario bonus.
-        unified_score = 0.40 * head_score + 0.30 * second_score + 0.30 * third_score
-        if head == 1 and inside_escape_signal["candidate"]:
-            unified_score *= 1.05
-        source_labels = []
-        if ticket in regular_ticket_set:
-            source_labels.append("通常AI")
-        if ticket in inside_ticket_set:
-            source_labels.append("イン逃げ")
+        if model_pool_active:
+            vote = model_ticket_votes[ticket]
+            unified_score = vote["vote_score"]
+            source_labels = list(vote["sources"])
+            if ticket in inside_ticket_set:
+                source_labels.append("BOATERSイン逃げ参考")
+        else:
+            unified_score = 0.40 * head_score + 0.30 * second_score + 0.30 * third_score
+            if head == 1 and inside_escape_signal["candidate"]:
+                unified_score *= 1.05
+            source_labels = []
+            if ticket in regular_ticket_set:
+                source_labels.append("通常AI")
+            if ticket in inside_ticket_set:
+                source_labels.append("イン逃げ")
         unified_tickets[ticket] = {
             "ticket": ticket,
             "priority_score": round(unified_score, 6),
@@ -2976,31 +4394,31 @@ def analyze(req: AnalyzeRequest):
             "odds": unified_odds.get(ticket),
             "odds_available": ticket in unified_odds,
             "sources": source_labels,
+            "model_vote_count": len(model_ticket_votes.get(ticket, {}).get("sources", [])),
         }
-    unified_sorted = sorted(
-        unified_tickets.values(),
-        key=lambda row: (-row["priority_score"], row["ticket"]),
-    )
-    unified_top = []
-    unified_a = []
-    unified_cover = []
+    unified_sorted = sorted(unified_tickets.values(), key=lambda row: (-row["priority_score"], row["ticket"]))
+    unified_top, unified_a, unified_cover = [], [], []
     for index, row in enumerate(unified_sorted):
         ranked = {**row, "rank": index + 1}
         if index < 6:
-            ranked["grade"] = "本線"
-            unified_top.append(ranked)
+            ranked["grade"] = "本線"; unified_top.append(ranked)
         elif index < 12:
-            ranked["grade"] = "Aランク"
-            unified_a.append(ranked)
+            ranked["grade"] = "Aランク"; unified_a.append(ranked)
         elif index < 18:
-            ranked["grade"] = "抑え"
-            unified_cover.append(ranked)
+            ranked["grade"] = "抑え"; unified_cover.append(ranked)
+    model_labels = [label for key, label in model_keys if key in model_ticket_sets]
     unified_ranking = {
-        "top_six": unified_top,
-        "a_rank": unified_a,
-        "cover": unified_cover,
+        "top_six": unified_top, "a_rank": unified_a, "cover": unified_cover,
         "candidate_count": len(unified_sorted),
-        "note": "通常AIの頭・2着・3着評価を40:30:30で統合し、BOATERS AIの1号艇逃げ確率が場平均以上で他条件も満たす場合は1号艇頭に小幅な補正。順位は相対評価で的中確率ではありません。オッズ未取得の買い目も順位には残し、オッズ欄に未取得と表示します。",
+        "model_aggregation": model_pool_active,
+        "available_models": model_labels,
+        "missing_models": [label for key, label in model_keys if key not in model_ticket_sets],
+        "model_count": four_model_available,
+        "note": (
+            "保存済みの独立モデル買い目を各モデル1票として統合。票数を優先し、同票は各モデル内の順位で補助。未保存モデルは補完していません。"
+            if model_pool_active else
+            "4モデルの独立買い目が未保存のため、従来の通常AI＋イン逃げ参考ランキングです。4モデル総合判定ではありません。"
+        ),
     }
     f_exception_scenario = (
         "inside" if escape_f_exception and (
@@ -3074,14 +4492,212 @@ def analyze(req: AnalyzeRequest):
         stake_signal.update(status="見送り候補", tier="見送り",
                             reason="合成オッズまたは予想データが設定条件を満たしていません。")
 
+    # Save genuinely generated live model variants independently for later same-race evaluation.
+    # The base ranker is retained as legacy_ai; the BOATERS-adjusted RIDE SIDE output is stored separately.
+    model_race_date = getattr(req.race, "race_date", None) or datetime.now(ZoneInfo("Asia/Tokyo")).strftime("%Y%m%d")
+    legacy_heads = [int(row["boat"]) for row in base_ranking[:2]]
+    legacy_tickets = candidate_tickets(legacy_heads) if legacy_heads else []
+    provider.save_model_race_prediction(
+        model_race_date, req.race.venue, req.race.race_no, "legacy_ai",
+        legacy_heads, base_ranking, legacy_tickets, None, "live_base_ranker",
+        preserve_existing=True
+    )
+    rideside_model_ranking = rank_rideside_boats(
+        req.race.boats, (boaters_snapshot or {}).get("events") or []
+    )
+    rideside_model_heads = [int(row["boat"]) for row in rideside_model_ranking[:2]]
+    provider.save_model_race_prediction(
+        model_race_date, req.race.venue, req.race.race_no, "rideside",
+        rideside_model_heads, rideside_model_ranking,
+        independent_rideside_tickets(rideside_model_ranking), None, "live_independent_rideside_v1",
+        preserve_existing=True
+    )
+    # Save the two remaining independent models from the same live, pre-race
+    # snapshot. New AI v2 keeps its strict six-boat ST and course-history gates;
+    # the character model has its own six-boat ranking and ticket generator.
+    model_race_date = str(model_race_date).replace("-", "")
+    live_st_complete = (
+        len(req.race.boats) == 6
+        and all(
+            boat.start_timing is not None
+            and math.isfinite(float(boat.start_timing))
+            for boat in req.race.boats
+        )
+    )
+    live_course_complete = _course_history_evidence_complete(req.race)
+    try:
+        if live_st_complete and live_course_complete:
+            new_ai_live_ranking = rank_new_ai_boats(
+                req.race.boats, (boaters_snapshot or {}).get("events") or []
+            )
+            _attach_course_history_provenance(req.race, new_ai_live_ranking)
+            if len(new_ai_live_ranking) == 6:
+                new_ai_live_heads = [int(row["boat"]) for row in new_ai_live_ranking[:2]]
+                new_ai_live_saved = provider.save_model_race_prediction(
+                    model_race_date, req.race.venue, req.race.race_no, "new_ai_v2",
+                    new_ai_live_heads, new_ai_live_ranking,
+                    candidate_tickets(new_ai_live_heads), None,
+                    "live_independent_new_ai_v2_st_course_complete",
+                    preserve_existing=True
+                )
+                logger.info(
+                    "LIVE_MODEL_SAVE_RESULT model=new_ai_v2 date=%s venue=%s race=%s saved=%s st_complete=%s course_complete=%s",
+                    model_race_date, req.race.venue, req.race.race_no,
+                    new_ai_live_saved, live_st_complete, live_course_complete,
+                )
+        else:
+            logger.info(
+                "LIVE_MODEL_SAVE_DEFERRED model=new_ai_v2 date=%s venue=%s race=%s st_complete=%s course_complete=%s",
+                model_race_date, req.race.venue, req.race.race_no,
+                live_st_complete, live_course_complete,
+            )
+    except Exception:
+        logger.exception(
+            "LIVE_MODEL_SAVE_FAILED model=new_ai_v2 date=%s venue=%s race=%s",
+            model_race_date, req.race.venue, req.race.race_no,
+        )
+    try:
+        character_live_ranking = rank_krestiva_character_boats(
+            req.race.boats, (boaters_snapshot or {}).get("events") or []
+        )
+        if len(character_live_ranking) == 6:
+            character_live_heads = [int(row["boat"]) for row in character_live_ranking[:2]]
+            character_live_saved = provider.save_model_race_prediction(
+                model_race_date, req.race.venue, req.race.race_no, "krestiva_character",
+                character_live_heads, character_live_ranking,
+                krestiva_character_tickets(character_live_ranking), None,
+                "live_krestiva_character_v2",
+                preserve_existing=True
+            )
+            logger.info(
+                "LIVE_MODEL_SAVE_RESULT model=krestiva_character date=%s venue=%s race=%s saved=%s",
+                model_race_date, req.race.venue, req.race.race_no, character_live_saved,
+            )
+        else:
+            logger.warning(
+                "LIVE_MODEL_SAVE_DEFERRED model=krestiva_character date=%s venue=%s race=%s ranking_count=%s",
+                model_race_date, req.race.venue, req.race.race_no, len(character_live_ranking),
+            )
+    except Exception:
+        logger.exception(
+            "LIVE_MODEL_SAVE_FAILED model=krestiva_character date=%s venue=%s race=%s",
+            model_race_date, req.race.venue, req.race.race_no,
+        )
+    # Generate the shadow course-history model only when all six boats have prior-course evidence.
+    # This keeps missing historical features from silently becoming a fake new-AI prediction.
+    course_evidence_complete = _course_history_evidence_complete(req.race)
+    experimental_ranking = sorted(
+        [dict(row) for row in ranking],
+        key=lambda row: (-float(row.get("experimental_score") or 0), int(row["boat"]))
+    )
+    _attach_course_history_provenance(req.race, experimental_ranking)
+    if course_evidence_complete and len(experimental_ranking) == 6:
+        experimental_heads = [int(row["boat"]) for row in experimental_ranking[:2]]
+        experimental_tickets = candidate_tickets(experimental_heads)
+        provider.save_model_race_prediction(
+            model_race_date, req.race.venue, req.race.race_no, "new_ai",
+            experimental_heads, experimental_ranking, experimental_tickets, None,
+            "live_course_history_shadow_full_evidence"
+        )
+
     provider.save_race_prediction(
         req.race, ranking, scenarios, heads=req.heads,
         combined_odds=total,
-        stake_tier=stake_signal.get("tier") or stake_signal.get("status"),
+        stake_tier=(
+            "見送り候補"
+            if judgement == "見送り候補" or stake_signal.get("status") in ("見送り", "見送り候補")
+            else (stake_signal.get("tier") or stake_signal.get("status"))
+        ),
         feature_evidence=_build_feature_evidence(req.race, ranking),
     )
+
+    # Persist an explicit pass-decision snapshot only when the live analysis says
+    # this race should be skipped. A missing independent model must remain pending:
+    # never judge a pass as correct from a partial model-ticket set.
+    pass_verdict = (
+        "見送り候補"
+        if judgement == "見送り候補" or stake_signal.get("status") in ("見送り", "見送り候補")
+        else None
+    )
+    if pass_verdict and getattr(provider, "_db_available", False):
+        try:
+            pass_model_keys = ("new_ai_v2", "legacy_ai", "rideside", "krestiva_character")
+            saved_pass_models = {}
+            with provider._db_connect() as db:
+                pass_rows = db.execute(
+                    """SELECT model_key,tickets_json FROM model_race_predictions
+                       WHERE race_date=? AND CAST(venue_code AS INTEGER)=? AND race_no=?""",
+                    (model_race_date, int(req.race.venue), int(req.race.race_no)),
+                ).fetchall()
+                for saved_key, tickets_raw in pass_rows:
+                    if saved_key not in pass_model_keys:
+                        continue
+                    try:
+                        raw_tickets = json.loads(tickets_raw or "[]")
+                    except (TypeError, ValueError):
+                        raw_tickets = []
+                    valid_tickets = []
+                    for raw_ticket in raw_tickets if isinstance(raw_tickets, list) else []:
+                        ticket = str(raw_ticket).strip()
+                        parts = ticket.split("-")
+                        if len(parts) == 3 and all(part in {"1","2","3","4","5","6"} for part in parts) and len(set(parts)) == 3:
+                            valid_tickets.append(ticket)
+                    if valid_tickets:
+                        saved_pass_models[saved_key] = list(dict.fromkeys(valid_tickets))
+                four_models_complete = all(saved_pass_models.get(key) for key in pass_model_keys)
+                ticket_union = (
+                    sorted({ticket for key in pass_model_keys for ticket in saved_pass_models[key]})
+                    if four_models_complete else []
+                )
+                pass_evidence = {
+                    "ticket_union": ticket_union,
+                    "model_tickets": saved_pass_models,
+                    "models_available": [key for key in pass_model_keys if saved_pass_models.get(key)],
+                    "missing_models": [key for key in pass_model_keys if not saved_pass_models.get(key)],
+                    "four_models_complete": four_models_complete,
+                    "combined_odds": total,
+                    "target_combined_odds": req.target_combined_odds,
+                    "judgement_status": judgement,
+                    "judgement_reason": judgement_reason,
+                    "stake_tier": str(stake_signal.get("tier") or ""),
+                    "stake_status": str(stake_signal.get("status") or ""),
+                    "stake_reason": str(stake_signal.get("reason") or ""),
+                    "explicit_skip_source": (
+                        "race_judgement" if judgement == "見送り候補"
+                        else "low_odds_stake_signal"
+                    ),
+                }
+                db.execute("""CREATE TABLE IF NOT EXISTS ai_pass_decisions (
+                    race_date TEXT NOT NULL, venue_code TEXT NOT NULL, race_no INTEGER NOT NULL,
+                    verdict TEXT NOT NULL, reasons_json TEXT NOT NULL, evidence_json TEXT NOT NULL,
+                    created_at TEXT NOT NULL, PRIMARY KEY(race_date,venue_code,race_no)
+                )""")
+                db.execute("""INSERT INTO ai_pass_decisions
+                    (race_date,venue_code,race_no,verdict,reasons_json,evidence_json,created_at)
+                    VALUES (?,?,?,?,?,?,?)
+                    ON CONFLICT(race_date,venue_code,race_no) DO UPDATE SET
+                    verdict=excluded.verdict,reasons_json=excluded.reasons_json,
+                    evidence_json=excluded.evidence_json""",
+                    (model_race_date, str(int(req.race.venue)), int(req.race.race_no),
+                     pass_verdict,
+                     json.dumps([judgement_reason, str(stake_signal.get("reason") or "")][:12], ensure_ascii=False),
+                     json.dumps(pass_evidence, ensure_ascii=False)[:12000],
+                     datetime.now(ZoneInfo("Asia/Tokyo")).isoformat(timespec="seconds")))
+            logger.info(
+                "PASS_DECISION_AUTO_SAVED date=%s venue=%s race=%s four_models=%s tickets=%s",
+                model_race_date, req.race.venue, req.race.race_no,
+                four_models_complete, len(ticket_union),
+            )
+        except Exception:
+            # Audit persistence must not interrupt the user's live prediction response.
+            logger.exception(
+                "PASS_DECISION_AUTO_SAVE_FAILED date=%s venue=%s race=%s",
+                model_race_date, req.race.venue, req.race.race_no,
+            )
     return {
+        "race_date": model_race_date,
         "venue": req.race.venue,
+        "venue_code": str(int(req.race.venue)),
         "race_no": req.race.race_no,
         "boat_ranking": ranking,
         "scenario_probabilities": scenarios,
@@ -3090,6 +4706,9 @@ def analyze(req: AnalyzeRequest):
         "heads": req.heads,
         "axis_by_head": {str(h): list(right_axis(h)) for h in req.heads},
         "rideside_candidates": candidates,
+        "rideside_independent_candidates": rideside_independent_candidates,
+        "rideside_independent_ranking": rideside_live_ranking,
+        "rideside_independent_version": "independent_v1",
         "ticket_priority": ticket_priority,
         "ticket_priority_note": "2着・3着候補の暫定総合スコア合計による表示順です。的中確率・期待値ではなく、買い目を削除するものでもありません。",
         "candidate_count": len(candidates),
@@ -3167,6 +4786,71 @@ async def result_popularity(race_date: str, venue: str, race_no: int):
         if saved:
             return saved
         raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+
+@app.post("/api/funds/virtual-results/receive/{race_date}/{venue}/{race_no}")
+async def receive_virtual_allocation_result(race_date: str, venue: str, race_no: int):
+    """Fetch and persist a verified official result for virtual memo settlement only.
+
+    This endpoint intentionally never reads or updates fund_records (real purchases).
+    """
+    try:
+        datetime.strptime(race_date, "%Y%m%d")
+        venue_no, number = int(venue), int(race_no)
+    except (TypeError, ValueError):
+        raise HTTPException(status_code=422, detail="日付・競艇場・レース番号が正しくありません。")
+    if venue_no not in range(1, 25) or number not in range(1, 13):
+        raise HTTPException(status_code=422, detail="競艇場またはレース番号が範囲外です。")
+    if not getattr(provider, "_db_available", False):
+        raise HTTPException(status_code=503, detail="結果保存用DBが利用できません。")
+
+    try:
+        payload = await provider.get_result_popularity(race_date, str(venue_no), number)
+    except ProviderNotConfigured as exc:
+        return {"confirmed": False, "status": "pending", "message": str(exc)}
+
+    entries = ((payload.get("payouts") or {}).get("trifecta") or []) if isinstance(payload, dict) else []
+    trifecta = next((item for item in entries if isinstance(item, dict)), None)
+    finish = payload.get("finish_order") if isinstance(payload, dict) else None
+    if not isinstance(finish, list) or len(finish) != 6:
+        return {"confirmed": False, "status": "pending",
+                "message": "公式の6艇分の確定着順が揃っていません。仮想精算は保留しました。"}
+    try:
+        actual_order = [int(x) for x in finish]
+    except (TypeError, ValueError):
+        actual_order = []
+    if sorted(actual_order) != [1, 2, 3, 4, 5, 6]:
+        return {"confirmed": False, "status": "pending",
+                "message": "6艇分の着順に欠損または重複があります。仮想精算は保留しました。"}
+    if not trifecta:
+        return {"confirmed": False, "status": "pending",
+                "message": "公式3連単払戻が取得できません。仮想精算は保留しました。"}
+    winning = "-".join(str(x) for x in actual_order[:3])
+    combo = str(trifecta.get("combination") or "").replace("－", "-").replace("−", "-").replace(" ", "")
+    try:
+        dividend = int(str(trifecta.get("payout") or "").replace(",", "").replace("円", "").strip())
+    except (TypeError, ValueError):
+        dividend = 0
+    if combo != winning or dividend <= 0:
+        return {"confirmed": False, "status": "pending",
+                "message": "着順と3連単払戻の組番・金額が一致しません。仮想精算は保留しました。"}
+
+    result_data = {
+        "racers": {str(lane): {"entry_number": lane, "place_number": rank}
+                   for rank, lane in enumerate(actual_order, start=1)},
+        "finish_order": actual_order,
+        "payouts": {"trifecta": [trifecta]},
+        "source": "BOATERS verified result page",
+        "source_url": payload.get("source_url"),
+        "received_at": datetime.now(_AUTO_TZ).isoformat(timespec="seconds"),
+        "allocation_type": "virtual_memo_only",
+    }
+    if not provider._save_race_result(race_date, str(venue_no), number, result_data):
+        raise HTTPException(status_code=503, detail="公式結果を保存できませんでした。仮想精算は未確定です。")
+    return {"confirmed": True, "status": "saved_for_virtual_settlement",
+            "date": race_date, "venue": venue_no, "race": number,
+            "finish_order": actual_order, "winning_combination": winning,
+            "payout_per_100": dividend, "source": result_data["source"]}
 
 
 @app.post("/api/result/receive/{race_date}/{venue}/{race_no}")
@@ -3384,6 +5068,102 @@ async def receive_boaters_result(race_date: str, venue: str, race_no: int):
     }
 
 
+@app.post("/api/result/boaters-safari-import")
+async def import_boaters_safari_finish_order(request: Request):
+    """Accept a finish order captured from the exact BOATERS result page in Safari."""
+    raw_body = await request.body()
+    if len(raw_body) > 8000:
+        raise HTTPException(status_code=413, detail="結果データが大きすぎます。")
+    try:
+        payload = json.loads(raw_body.decode("utf-8"))
+        race_date = str(payload.get("date") or "").replace("-", "")
+        venue = int(payload.get("venue"))
+        race_no = int(payload.get("race_no"))
+        finish_raw = payload.get("finish_order")
+        source_url = str(payload.get("source_url") or "")
+    except (UnicodeDecodeError, json.JSONDecodeError, TypeError, ValueError, AttributeError) as exc:
+        raise HTTPException(status_code=400, detail="結果データの形式が正しくありません。") from exc
+
+    if not re.fullmatch(r"\d{8}", race_date):
+        raise HTTPException(status_code=422, detail="日付はYYYYMMDD形式で指定してください。")
+    try:
+        datetime.strptime(race_date, "%Y%m%d")
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail="日付が正しくありません。") from exc
+    if venue not in range(1, 25) or race_no not in range(1, 13):
+        raise HTTPException(status_code=422, detail="競艇場またはレース番号が正しくありません。")
+
+    expected_slug = BOATERS_SLUGS.get(venue)
+    expected_path = f"/race/{expected_slug}/{race_date[:4]}-{race_date[4:6]}-{race_date[6:]}/{race_no}R/race-result"
+    if not source_url.startswith("https://boaters-boatrace.com/") or source_url.split("?", 1)[0].split("#", 1)[0].replace("https://boaters-boatrace.com", "") != expected_path:
+        raise HTTPException(status_code=422, detail="BOATERSの対象レース結果URLと一致しません。")
+
+    if not isinstance(finish_raw, list):
+        raise HTTPException(status_code=422, detail="確定着順がありません。")
+    try:
+        finish_order = [int(x) for x in finish_raw]
+    except (TypeError, ValueError) as exc:
+        raise HTTPException(status_code=422, detail="着順データが正しくありません。") from exc
+    if len(finish_order) not in (3, 6) or any(x not in range(1, 7) for x in finish_order) or len(set(finish_order)) != len(finish_order):
+        raise HTTPException(status_code=422, detail="着順は重複のない3艇または6艇で指定してください。")
+
+    payout = payload.get("payout")
+    popularity = payload.get("popularity")
+    trifecta = []
+    if payout not in (None, "") and popularity not in (None, ""):
+        try:
+            payout_value, popularity_value = int(payout), int(popularity)
+        except (TypeError, ValueError) as exc:
+            raise HTTPException(status_code=422, detail="払戻金または人気順位が正しくありません。") from exc
+        if payout_value > 0 and 1 <= popularity_value <= 120:
+            trifecta.append({
+                "combination": "-".join(str(x) for x in finish_order[:3]),
+                "payout": payout_value,
+                "popularity": popularity_value,
+            })
+
+    received_at = datetime.now(_AUTO_TZ).isoformat(timespec="seconds")
+    saved = {
+        "date": race_date, "stadium_number": venue, "number": race_no,
+        "finish_order": finish_order,
+        "racers": {str(lane): {"entry_number": lane, "place_number": rank}
+                   for rank, lane in enumerate(finish_order, start=1)},
+        "payouts": {"trifecta": trifecta},
+        "source": "BOATERS Safari result import",
+        "source_url": source_url, "received_at": received_at,
+    }
+    result_saved = bool(provider._save_race_result(race_date, str(venue), race_no, saved))
+    if not result_saved:
+        raise HTTPException(status_code=503, detail="結果をSupabaseへ保存できませんでした。")
+
+    key = (race_date, venue, race_no)
+    # Historical race odds are immutable; share the same capture across both UI panels for 24 hours.
+    cache_max_age = 86400 if race_date < today.strftime("%Y%m%d") else 180
+    provider._result_popularity_cache[key] = saved
+    try:
+        with provider._db_connect() as db:
+            db.execute("""
+                INSERT INTO race_popularity_cache
+                (race_date,venue_code,race_no,payload_json,source,collected_at)
+                VALUES (?,?,?,?,?,?)
+                ON CONFLICT(race_date,venue_code,race_no) DO UPDATE SET
+                payload_json=excluded.payload_json,source=excluded.source,
+                collected_at=excluded.collected_at
+            """, (race_date, str(venue), race_no, json.dumps(saved, ensure_ascii=False),
+                  "BOATERS Safari", received_at))
+    except Exception:
+        logger.exception("BOATERS_SAFARI_FINISH_ORDER_CACHE_SAVE_FAILED")
+
+    return {
+        "accepted": True, "saved": True, "result_saved": result_saved,
+        "date": race_date, "venue": venue, "race_no": race_no,
+        "finish_order": finish_order,
+        "payout_saved": bool(trifecta),
+        "evaluated": True,
+        "message": "確定着順を保存しました。" if trifecta else "確定着順を保存しました。払戻は未取得のため別途未確定です。",
+    }
+
+
 @app.get("/api/result/import-gamagori-20261211", response_class=HTMLResponse)
 async def import_gamagori_20261211_result():
     """One-time, narrowly scoped recovery page for the known completed Gamagori 12R result."""
@@ -3471,7 +5251,7 @@ async def import_safari_result(request: Request):
 
 
 async def _persist_safari_odds_in_background(race_date, venue, race_no, snapshot_record, watch_to_save, save_history):
-    """Enrich schedule metadata and persist an accepted Safari odds import after the HTTP response."""
+    """Persist the received odds immediately; enrich deadline metadata afterward."""
     status_key = (race_date, venue, race_no)
     status = safari_odds_persistence_status.setdefault(status_key, {})
     status.update({
@@ -3481,11 +5261,28 @@ async def _persist_safari_odds_in_background(race_date, venue, race_no, snapshot
         "odds_count": snapshot_record.get("priced_ticket_count", 0),
         "started_at": datetime.now(ZoneInfo("Asia/Tokyo")).isoformat(timespec="seconds"),
         "snapshot_saved": False, "history_saved": False,
-        "watch_registered": watch_to_save is not None,
-        "error": None,
+        "watch_registered": False, "error": None,
     })
-    # Schedule lookup is not on the user's upload-response critical path.
+
+    # Critical path: write the complete 120-point snapshot before any schedule/API lookup.
+    snapshot_ok = await asyncio.to_thread(
+        provider.save_odds_snapshot, race_date, venue, race_no, snapshot_record
+    )
+    status.update({
+        "snapshot_saved": bool(snapshot_ok),
+        "status": "snapshot_saved" if snapshot_ok else "failed",
+        "snapshot_saved_at": datetime.now(ZoneInfo("Asia/Tokyo")).isoformat(timespec="seconds"),
+        "error": None if snapshot_ok else "オッズスナップショットをDBへ保存できませんでした。",
+    })
+    if not snapshot_ok:
+        logger.error("SAFARI_ODDS_BACKGROUND_PERSIST_FAILED task=snapshot venue=%s race=%s date=%s",
+                     venue, race_no, race_date)
+        return
+
+    # Deadline enrichment is deliberately non-blocking for the initial DB save.
+    metadata_enriched = False
     if not snapshot_record.get("scheduled_deadline"):
+        snapshot_record["capture_classification_reason"] = "schedule_lookup_pending"
         try:
             schedule_key = (race_date, venue)
             cached_schedule = _safari_venue_races_cache.get(schedule_key)
@@ -3505,51 +5302,74 @@ async def _persist_safari_odds_in_background(race_date, venue, race_no, snapshot
                  if int(item.get("race_no") or 0) == int(race_no)),
                 None,
             )
-            if matching_race:
+            if not matching_race:
+                snapshot_record["capture_classification_reason"] = "race_missing_from_schedule"
+            else:
                 deadline_dt = _parse_race_deadline(matching_race.get("closed_at"), captured_dt.date())
-                if deadline_dt:
+                if not deadline_dt:
+                    snapshot_record["capture_classification_reason"] = "deadline_missing_from_schedule"
+                else:
                     seconds_before_deadline = int(round((deadline_dt - captured_dt).total_seconds()))
-                    snapshot_record["seconds_before_deadline"] = seconds_before_deadline
-                    snapshot_record["scheduled_deadline"] = deadline_dt.isoformat(timespec="seconds")
-                    snapshot_record["capture_target_minutes"] = (
+                    target_minutes = (
                         10 if 8 * 60 <= seconds_before_deadline <= 12 * 60 else
                         5 if 3 * 60 <= seconds_before_deadline <= 7 * 60 else None
                     )
+                    snapshot_record["seconds_before_deadline"] = seconds_before_deadline
+                    snapshot_record["scheduled_deadline"] = deadline_dt.isoformat(timespec="seconds")
+                    snapshot_record["capture_target_minutes"] = target_minutes
                     snapshot_record["capture_classification_source"] = "official_race_schedule"
+                    snapshot_record["capture_classification_reason"] = (
+                        "classified_t5" if target_minutes == 5 else
+                        "classified_t10" if target_minutes == 10 else "outside_t5_t10_window"
+                    )
+                    metadata_enriched = True
         except Exception as exc:
+            snapshot_record["capture_classification_reason"] = "schedule_lookup_failed"
             logger.warning("SAFARI_ODDS_BACKGROUND_SCHEDULE_LOOKUP_FAILED venue=%s race=%s date=%s error=%s",
                            venue, race_no, race_date, str(exc)[:180])
-    jobs = [asyncio.to_thread(provider.save_odds_snapshot, race_date, venue, race_no, snapshot_record)]
+
+    # Refresh the already-saved snapshot with schedule metadata when available.
+    if metadata_enriched:
+        enriched_ok = await asyncio.to_thread(
+            provider.save_odds_snapshot, race_date, venue, race_no, snapshot_record
+        )
+        if not enriched_ok:
+            logger.warning("SAFARI_ODDS_BACKGROUND_METADATA_UPDATE_FAILED venue=%s race=%s date=%s",
+                           venue, race_no, race_date)
+
+    jobs = []
+    labels = []
     if watch_to_save is not None:
         jobs.append(asyncio.to_thread(provider.save_odds_watch, race_date, venue, race_no, watch_to_save))
+        labels.append("watch")
     if save_history:
         jobs.append(asyncio.to_thread(provider.save_odds_snapshot_history, race_date, venue, race_no, snapshot_record))
-    results = await asyncio.gather(*jobs, return_exceptions=True)
-    labels = ["snapshot", "watch", "history"] if watch_to_save is not None and save_history else (
-        ["snapshot", "watch"] if watch_to_save is not None else (
-            ["snapshot", "history"] if save_history else ["snapshot"]
-        )
-    )
-    outcomes = {}
+        labels.append("history")
+    results = await asyncio.gather(*jobs, return_exceptions=True) if jobs else []
+    outcomes = {label: (not isinstance(result, BaseException) and bool(result))
+                for label, result in zip(labels, results)}
     for label, result in zip(labels, results):
-        ok = not isinstance(result, BaseException) and bool(result)
-        outcomes[label] = ok
-        if not ok:
+        if not outcomes[label]:
             logger.error("SAFARI_ODDS_BACKGROUND_PERSIST_FAILED task=%s venue=%s race=%s date=%s result=%s",
                          label, venue, race_no, race_date, str(result)[:240])
+
+    history_ok = outcomes.get("history", False) if save_history else None
+    watch_ok = outcomes.get("watch", False) if watch_to_save is not None else False
+    final_ok = bool(snapshot_ok) and (not save_history or bool(history_ok))
     status.update({
-        "status": "saved" if outcomes.get("snapshot", False) and (not save_history or outcomes.get("history", False)) else "failed",
-        "snapshot_saved": outcomes.get("snapshot", False),
-        "history_saved": outcomes.get("history", False) if save_history else None,
-        "watch_registered": outcomes.get("watch", False) if watch_to_save is not None else False,
+        "status": "saved" if final_ok else "partial",
+        "snapshot_saved": True,
+        "history_saved": history_ok,
+        "watch_registered": watch_ok,
         "completed_at": datetime.now(ZoneInfo("Asia/Tokyo")).isoformat(timespec="seconds"),
-        "error": None if outcomes.get("snapshot", False) and (not save_history or outcomes.get("history", False)) else "DBへの保存処理の一部が失敗しました。",
+        "error": None if final_ok else "DB保存の一部が失敗しました。スナップショット保存状態を確認してください。",
     })
     logger.info(
         "SAFARI_ODDS_PERSISTENCE_COMPLETE date=%s venue=%s race=%s status=%s odds=%s snapshot=%s history=%s watch=%s",
         race_date, venue, race_no, status["status"], status["odds_count"],
         status["snapshot_saved"], status["history_saved"], status["watch_registered"],
     )
+
 
 
 def _compare_apify_odds_with_saved_prediction(race_date, venue, race_no, odds):
@@ -3745,43 +5565,30 @@ def _save_apify_audit_run(race_date: str, venue: int, race_no: int, status: str,
 
 
 async def _execute_scheduled_apify_ai_audit(race_date: str, venue: int, race_no: int):
-    api_token = os.getenv("APIFY_API_TOKEN", "").strip()
-    if not api_token:
-        raise RuntimeError("RenderのAPIFY_API_TOKENが未設定です")
-    actor_id = os.getenv("APIFY_ACTOR_ID", "jpopendata~japan-boat-race").strip()
-    actor_input = {
-        "mode": "odds", "date": f"{race_date[:4]}-{race_date[4:6]}-{race_date[6:8]}",
-        "stadium": f"{venue:02d}", "raceNo": race_no, "maxItems": 1, "maxApiRequests": 5,
-    }
-    import httpx
-    async with httpx.AsyncClient(timeout=240.0, follow_redirects=True) as client:
-        async with _APIFY_ACTOR_RUN_LOCK:
-            await _check_apify_free_budget(force=True)
-            response = await client.post(
-                f"https://api.apify.com/v2/acts/{actor_id}/run-sync-get-dataset-items",
-                params={"maxTotalChargeUsd": "0.01"},
-                headers={"Authorization": f"Bearer {api_token}", "Accept": "application/json"},
-                json=actor_input,
-            )
-            response.raise_for_status()
-        dataset = response.json()
-    if not isinstance(dataset, list) or len(dataset) != 1:
-        raise RuntimeError("Apifyの返却件数が1件ではありません")
-    try:
-        odds = _normalize_apify_trifecta_odds(
-            dataset[0], expected_date=race_date, expected_venue=venue, expected_race=race_no
-        )
-    except HTTPException as exc:
-        logger.warning("APIFY_ODDS_NORMALIZE_FAILED date=%s venue=%s race=%s status=%s detail=%s",
-                       race_date, venue, race_no, exc.status_code, str(exc.detail)[:500])
-        raise HTTPException(status_code=exc.status_code,
-                            detail=f"Apifyデータ検証失敗（段階: normalize_odds / HTTP {exc.status_code}）：{exc.detail}") from exc
-    audit = await asyncio.to_thread(provider.get_prediction_audit, 288, race_date)
-    prediction = next((
-        item for item in (audit.get("items") or [])
-        if str(item.get("venue_code") or "").zfill(2) == f"{venue:02d}"
-        and int(item.get("race_no") or 0) == race_no
-    ), None)
+    # Reuse the canonical, already-validated Apify fetch path. This keeps the
+    # isolated audit input identical to the known-good odds fetcher and avoids
+    # actor-id/input drift (the former override used a different actor slug and
+    # maxItems/maxApiRequests fields that could yield an empty dataset).
+    captured = await _fetch_apify_full_trifecta_odds(race_date, venue, race_no)
+    odds = captured.get("odds") or {}
+
+    # AI prediction comparison is optional for the isolated odds audit.
+    # Some provider deployments do not expose get_prediction_audit; this must
+    # never block the independent Apify 120-combination capture.
+    prediction = None
+    if hasattr(provider, "get_prediction_audit"):
+        try:
+            audit = await asyncio.to_thread(provider.get_prediction_audit, 288, race_date)
+            prediction = next((
+                item for item in (audit.get("items") or [])
+                if str(item.get("venue_code") or "").zfill(2) == f"{venue:02d}"
+                and int(item.get("race_no") or 0) == race_no
+            ), None)
+        except Exception:
+            logger.exception("APIFY_AUDIT_OPTIONAL_PREDICTION_LOOKUP_FAILED date=%s venue=%s race=%s",
+                             race_date, venue, race_no)
+    else:
+        logger.info("APIFY_AUDIT_OPTIONAL_PREDICTION_LOOKUP_SKIPPED provider_method_unavailable")
     tickets = []
     if prediction:
         for raw in (prediction.get("predicted_tickets") or []):
@@ -4594,8 +6401,11 @@ async def stop_apify_nightly_odds_worker():
 # Production-safe Apify capture: isolated audit storage only.
 # Does not write race_odds_snapshot, race_odds_snapshot_history, BOATERS odds,
 # bankroll, tickets, or purchase records.
+# Separate opt-in for the isolated T-14 audit worker. Keep the legacy
+# KRESTIVA_ENABLE_APIFY_AUTO flag false so its previous-night live-odds writer
+# remains disabled.
 _PROD_APIFY_ISOLATED_CAPTURE_ENABLED = (
-    os.getenv("KRESTIVA_ENABLE_APIFY_AUTO", "false").strip().lower() in ("1", "true", "yes", "on")
+    os.getenv("KRESTIVA_ENABLE_APIFY_ISOLATED_AUTO", "false").strip().lower() in ("1", "true", "yes", "on")
 )
 _PROD_APIFY_CAPTURE_LEAD_MINUTES = 14
 _PROD_APIFY_CAPTURE_TASK = None
@@ -4814,6 +6624,7 @@ async def stop_prod_apify_isolated_capture():
             pass
     _PROD_APIFY_CAPTURE_TASK = None
 
+
 _APIFY_AUTO_PREVIEW_LOCKS = {}
 _APIFY_AUTO_PREVIEW_DAILY_COUNT = {}
 
@@ -4827,6 +6638,72 @@ def _apify_audit_cache_is_fresh(executed_at: str, max_age_seconds: int = 180) ->
         return -30 <= age <= max_age_seconds
     except (TypeError, ValueError):
         return False
+
+
+@app.get("/api/odds/apify-auto-preview/history")
+def list_apify_audit_history(limit: int = Query(default=50, ge=1, le=100)):
+    """List isolated Apify verification records; never starts an Actor run."""
+    if not getattr(provider, "_db_available", False):
+        return {"available": False, "items": [], "count": 0, "error": "database_unavailable"}
+    try:
+        with provider._db_connect() as db:
+            rows = db.execute(
+                """SELECT race_date, venue_code, race_no, status, payload_json, executed_at
+                   FROM apify_ai_audit_runs
+                   ORDER BY race_date DESC, executed_at DESC, CAST(venue_code AS INTEGER), race_no
+                   LIMIT ?""", (limit,)
+            ).fetchall()
+        items = []
+        for row in rows:
+            try:
+                payload = json.loads(row[4] or "{}")
+            except (TypeError, ValueError):
+                payload = {}
+            summary = payload.get("summary") if isinstance(payload, dict) else {}
+            items.append({
+                "date": str(row[0]), "venue": int(row[1]), "race_no": int(row[2]),
+                "status": str(row[3]), "executed_at": str(row[5]),
+                "priced_ticket_count": int(payload.get("priced_ticket_count") or 0),
+                "ai_ticket_count": int(payload.get("ai_ticket_count") or 0),
+                "matched_count": int(payload.get("matched_count") or 0),
+                "prediction_found": bool(payload.get("prediction_found")),
+                "min_odds": (summary or {}).get("min_odds"),
+                "max_odds": (summary or {}).get("max_odds"),
+                "average_odds": (summary or {}).get("average_odds"),
+            })
+        return {"available": True, "items": items, "count": len(items)}
+    except Exception as exc:
+        logger.exception("APIFY_AUDIT_HISTORY_LIST_FAILED")
+        raise HTTPException(status_code=503, detail="Apify検証履歴を読み取れませんでした。") from exc
+
+
+@app.get("/api/odds/apify-auto-preview/history/{race_date}/{venue}/{race_no}")
+def get_apify_audit_history_record(race_date: str, venue: int, race_no: int):
+    """Read one previously saved verification payload without contacting Apify."""
+    normalized_date = re.sub(r"[^0-9]", "", str(race_date or ""))
+    if len(normalized_date) != 8 or venue not in range(1, 25) or race_no not in range(1, 13):
+        raise HTTPException(status_code=422, detail="日付・開催場・レース番号が正しくありません。")
+    if not getattr(provider, "_db_available", False):
+        raise HTTPException(status_code=503, detail="検証DBを利用できません。")
+    try:
+        with provider._db_connect() as db:
+            row = db.execute(
+                """SELECT status, payload_json, executed_at FROM apify_ai_audit_runs
+                   WHERE REPLACE(REPLACE(race_date, '-', ''), '/', '')=?
+                     AND CAST(venue_code AS INTEGER)=? AND race_no=?""",
+                (normalized_date, venue, race_no),
+            ).fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail="このレースの保存済み検証記録はありません。")
+        payload = json.loads(row[1] or "{}")
+        if not isinstance(payload, dict) or not isinstance(payload.get("odds"), dict):
+            raise HTTPException(status_code=422, detail="保存済みオッズデータが不完全です。")
+        return {**payload, "cached": True, "saved_record": True, "executed_at": row[2], "status": row[0]}
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logger.exception("APIFY_AUDIT_HISTORY_READ_FAILED date=%s venue=%s race=%s", race_date, venue, race_no)
+        raise HTTPException(status_code=503, detail="保存済み検証記録を読み取れませんでした。") from exc
 
 
 @app.post("/api/odds/apify-auto-preview")
@@ -4858,10 +6735,13 @@ async def auto_preview_apify_odds(request: Request):
                     "SELECT status, payload_json, executed_at FROM apify_ai_audit_runs WHERE race_date=? AND venue_code=? AND race_no=?",
                     (race_date, f"{venue:02d}", race_no),
                 ).fetchone()
-            if row and row["status"] in ("completed", "incomplete") and _apify_audit_cache_is_fresh(row["executed_at"]):
-                cached = json.loads(row["payload_json"])
-                if isinstance(cached, dict) and isinstance(cached.get("odds"), dict):
-                    return {**cached, "cached": True, "executed_at": row["executed_at"], "fetched_at": row["executed_at"]}
+            if row and row["status"] in ("completed", "incomplete"):
+                cache_max_age = 86400 if row["status"] == "completed" else 180
+                if _apify_audit_cache_is_fresh(row["executed_at"], max_age_seconds=cache_max_age):
+                    cached = json.loads(row["payload_json"])
+                    if isinstance(cached, dict) and isinstance(cached.get("odds"), dict):
+                        logger.info("APIFY_AUTO_PREVIEW_CACHE_HIT date=%s venue=%s race=%s", race_date, venue, race_no)
+                        return {**cached, "cached": True, "executed_at": row["executed_at"], "fetched_at": row["executed_at"]}
         except Exception:
             logger.exception("APIFY_AUTO_PREVIEW_CACHE_READ_FAILED")
 
@@ -4875,10 +6755,13 @@ async def auto_preview_apify_odds(request: Request):
                         "SELECT status, payload_json, executed_at FROM apify_ai_audit_runs WHERE race_date=? AND venue_code=? AND race_no=?",
                         (race_date, f"{venue:02d}", race_no),
                     ).fetchone()
-                if row and row["status"] in ("completed", "incomplete") and _apify_audit_cache_is_fresh(row["executed_at"]):
-                    cached = json.loads(row["payload_json"])
-                    if isinstance(cached, dict) and isinstance(cached.get("odds"), dict):
-                        return {**cached, "cached": True, "executed_at": row["executed_at"]}
+                if row and row["status"] in ("completed", "incomplete"):
+                    cache_max_age = 86400 if row["status"] == "completed" else 180
+                    if _apify_audit_cache_is_fresh(row["executed_at"], max_age_seconds=cache_max_age):
+                        cached = json.loads(row["payload_json"])
+                        if isinstance(cached, dict) and isinstance(cached.get("odds"), dict):
+                            logger.info("APIFY_AUTO_PREVIEW_CACHE_HIT date=%s venue=%s race=%s", race_date, venue, race_no)
+                            return {**cached, "cached": True, "executed_at": row["executed_at"]}
             except Exception:
                 logger.exception("APIFY_AUTO_PREVIEW_CACHE_RECHECK_FAILED")
 
@@ -5296,7 +7179,8 @@ async def import_safari_odds(request: Request, background_tasks: BackgroundTasks
     snapshot_record = {
         "venue": f"{venue:02d}", "race_no": race_no, "date": race_date,
         "fetched_at": effective_fetched_at, "race_odds_at": effective_race_odds_at,
-        "odds_phase": effective_phase, "source": requested_source,
+        # effective phase is the UI market; capture_phase is the newly received market.
+        "odds_phase": effective_phase, "capture_phase": odds_phase, "source": requested_source,
         "race_odds_time_kind": race_odds_time_kind,
         "capture_target_minutes": capture_target_minutes,
         "seconds_before_deadline": seconds_before_deadline,
@@ -5342,28 +7226,34 @@ async def import_safari_odds(request: Request, background_tasks: BackgroundTasks
         and sorted(previous_phase_scratched or []) == scratched_boats
         and (not capture_target_minutes or previous_target == capture_target_minutes)
     )
-    # Report server receipt separately from the asynchronous database write.
+    # Persist before acknowledging success: a green Userscript badge now means
+    # the complete odds snapshot is already committed to the database.
     safari_odds_persistence_status[key] = {
-        "status": "queued", "received_at": now, "phase": effective_phase,
+        "status": "saving", "received_at": now, "phase": effective_phase,
         "odds_count": len(clean_odds), "snapshot_saved": False,
         "history_saved": False, "watch_registered": False,
         "queued_at": now, "error": None,
     }
-    # FastAPI sends the response first, then runs these writes on the server.
-    # This survives navigation/tab closure, but not a server process restart.
-    background_tasks.add_task(
-        _persist_safari_odds_in_background,
+    await _persist_safari_odds_in_background(
         race_date, venue, race_no, snapshot_record, watch_to_save, not duplicate_snapshot,
     )
-    return {"accepted": True, "persistence_queued": True,
+    persisted_status = dict(safari_odds_persistence_status.get(key) or {})
+    if not persisted_status.get("snapshot_saved"):
+        raise HTTPException(
+            status_code=503,
+            detail=persisted_status.get("error") or "120点のDB保存に失敗しました。再取得してください。",
+        )
+    return {"accepted": True, "persistence_queued": False,
             "venue": venue, "race_no": race_no, "date": race_date,
             "priced_ticket_count": len(clean_odds), "fetched_at": now,
             "duplicate_snapshot_skipped": duplicate_snapshot,
             "odds_phase": effective_phase, "odds_updated_at": effective_race_odds_at,
-            "server_watch_registered": watch_to_save is not None,
-            "server_watch_interval_seconds": 300 if watch_to_save is not None else None,
-            "snapshot_persisted": False, "history_persisted": False,
-            "persistence": "queued_on_server"}
+            "server_watch_registered": bool(persisted_status.get("watch_registered")),
+            "server_watch_interval_seconds": None,
+            "snapshot_persisted": True,
+            "history_persisted": bool(persisted_status.get("history_saved")),
+            "persistence": "saved_before_response",
+            "persistence_status": persisted_status}
 
 @app.get("/api/odds/safari-persistence-status/{venue}/{race_no}")
 def safari_odds_persistence_status_endpoint(
@@ -5384,6 +7274,7 @@ def safari_odds_persistence_status_endpoint(
     # Verify history in the database itself. In-memory status can be missing or stale
     # when requests are served by different Render instances.
     history_count = None
+    latest_history = None
     if getattr(provider, "_db_available", False):
         try:
             with provider._db_connect() as db:
@@ -5391,7 +7282,29 @@ def safari_odds_persistence_status_endpoint(
                     "SELECT COUNT(*) FROM race_odds_snapshot_history WHERE race_date=? AND venue_code=? AND race_no=?",
                     (race_date, f"{venue:02d}", race_no),
                 ).fetchone()
-            history_count = int(row[0] or 0) if row else 0
+                history_count = int(row[0] or 0) if row else 0
+                # Keep the newest capture for diagnostics, but prefer an
+                # official closing row as the authoritative closing market.
+                # Later BOATERS/live captures must not mask saved official odds.
+                latest = db.execute(
+                    "SELECT captured_at, odds_phase, payload_json, source FROM race_odds_snapshot_history WHERE race_date=? AND venue_code=? AND race_no=? ORDER BY captured_at DESC, id DESC LIMIT 1",
+                    (race_date, f"{venue:02d}", race_no),
+                ).fetchone()
+                official_closing = db.execute(
+                    "SELECT captured_at, odds_phase, payload_json, source FROM race_odds_snapshot_history WHERE race_date=? AND venue_code=? AND race_no=? AND odds_phase='closing' AND LEFT(source, 14) = 'BOAT RACE公式サイト' ORDER BY captured_at DESC, id DESC LIMIT 1",
+                    (race_date, f"{venue:02d}", race_no),
+                ).fetchone()
+                authoritative = official_closing or latest
+                if authoritative:
+                    try:
+                        payload = json.loads(authoritative[2] or "{}")
+                    except (TypeError, ValueError):
+                        payload = {}
+                    latest_history = {
+                        "captured_at": authoritative[0], "phase": authoritative[1],
+                        "source": authoritative[3] or payload.get("source") or "",
+                        "odds_status": payload.get("odds_status"),
+                    }
         except Exception as exc:
             logger.warning("SAFARI_ODDS_HISTORY_STATUS_LOOKUP_FAILED date=%s venue=%s race=%s error=%s",
                            race_date, venue, race_no, str(exc)[:180])
@@ -5400,17 +7313,75 @@ def safari_odds_persistence_status_endpoint(
         if history_count is not None and history_count > 0:
             result["history_saved"] = True
             result["history_record_count"] = history_count
+        # The database snapshot is authoritative for source and market phase.
+        # A recent Safari receipt in process memory must not hide an official
+        # closing snapshot committed by the official-odds endpoint.
+        if snapshot:
+            db_phase = snapshot.get("odds_phase") or "live"
+            db_source = str((latest_history or {}).get("source") or snapshot.get("source") or "")
+            db_odds = snapshot.get("closing_odds" if db_phase == "closing" else "live_odds") or snapshot.get("odds") or {}
+            result.update({
+                "phase": db_phase,
+                "odds_count": len(db_odds) if isinstance(db_odds, dict) else 0,
+                "snapshot_saved": True,
+                "source": db_source,
+                "official_only": db_source.startswith("BOAT RACE公式サイト"),
+                "fetched_at": snapshot.get("fetched_at"),
+                "closing_fetched_at": (snapshot.get("closing_fetched_at") or (latest_history or {}).get("captured_at")) if db_phase == "closing" else None,
+                "odds_status": snapshot.get("odds_status"),
+            })
+            if db_phase == "closing" and history_count is not None:
+                result["history_saved"] = history_count > 0
+        # History is independently authoritative. It must still be exposed when
+        # a snapshot read is unavailable on this request/instance.
+        if latest_history:
+            history_source = str(latest_history.get("source") or "")
+            history_phase = str(latest_history.get("phase") or "live")
+            result.update({
+                "source": history_source,
+                "official_only": history_source.startswith("BOAT RACE公式サイト"),
+                "phase": history_phase,
+                "closing_fetched_at": latest_history.get("captured_at") if history_phase == "closing" else result.get("closing_fetched_at"),
+                "odds_status": latest_history.get("odds_status") or result.get("odds_status"),
+                "history_saved": bool(history_count and history_count > 0),
+                "history_record_count": history_count,
+            })
         return result
     if snapshot:
         phase = snapshot.get("odds_phase") or "live"
         count = len(snapshot.get("closing_odds" if phase == "closing" else "live_odds") or snapshot.get("odds") or {})
+        db_source = str((latest_history or {}).get("source") or snapshot.get("source") or "")
+        phase = str((latest_history or {}).get("phase") or phase)
         return {
             "available": True, "status": "saved", "received_at": snapshot.get("fetched_at"),
             "phase": phase, "odds_count": count, "snapshot_saved": True,
             "history_saved": history_count > 0 if history_count is not None else None,
             "history_record_count": history_count,
+            "source": db_source, "official_only": db_source.startswith("BOAT RACE公式サイト"),
+            "fetched_at": snapshot.get("fetched_at"),
+            "closing_fetched_at": (snapshot.get("closing_fetched_at") or (latest_history or {}).get("captured_at")) if phase == "closing" else None,
+            "odds_status": snapshot.get("odds_status"),
             "watch_registered": False,
             "note": "DBのスナップショットと履歴テーブルを直接確認しました。",
+        }
+    if latest_history:
+        history_source = str(latest_history.get("source") or "")
+        history_phase = str(latest_history.get("phase") or "live")
+        return {
+            "available": True, "status": "saved",
+            "received_at": latest_history.get("captured_at"),
+            "phase": history_phase,
+            "odds_count": 0,
+            "snapshot_saved": bool(snapshot),
+            "history_saved": bool(history_count and history_count > 0),
+            "history_record_count": history_count,
+            "source": history_source,
+            "official_only": history_source.startswith("BOAT RACE公式サイト"),
+            "fetched_at": snapshot.get("fetched_at") if snapshot else latest_history.get("captured_at"),
+            "closing_fetched_at": latest_history.get("captured_at") if history_phase == "closing" else None,
+            "odds_status": latest_history.get("odds_status"),
+            "watch_registered": False,
+            "note": "履歴DBを直接確認しました。スナップショット本体は別途確認が必要です。",
         }
     return {"available": False, "status": "not_received", "snapshot_saved": False,
             "history_saved": False, "watch_registered": False, "odds_count": 0}
@@ -6100,6 +8071,189 @@ async def odds(
             },
         )
 
+@app.get("/api/odds/official/{venue}/{race_no}")
+async def official_odds(venue: str, race_no: int):
+    """Fetch official trifecta odds; persist only an explicitly published closing market."""
+    try:
+        venue_no = int(venue)
+        if venue_no not in range(1, 25) or race_no not in range(1, 13):
+            raise ProviderNotConfigured("競艇場またはレース番号が正しくありません。")
+        result = await fetch_candidate_trifecta_odds(
+            str(venue_no), race_no, [1, 2, 3, 4, 5, 6],
+            allow_official=True, allow_boaters=False, full_market=True,
+        )
+        source = str(result.get("source") or "")
+        odds = result.get("odds") or {}
+        if not source.startswith("BOAT RACE公式サイト") or not isinstance(odds, dict) or len(odds) != 120:
+            raise ProviderNotConfigured(
+                "公式サイトから3連単120点を取得できませんでした。"
+                + str(result.get("official_source_error") or result.get("warning") or "")
+            )
+
+        captured_at = datetime.now(_AUTO_TZ).isoformat(timespec="seconds")
+        date_key = str(result.get("date") or datetime.now(_AUTO_TZ).strftime("%Y%m%d"))
+        odds_status = str(result.get("odds_status") or "")
+        persistence = {
+            "attempted": False, "snapshot_saved": False, "history_saved": False,
+            "phase": "live", "reason": "公式ページが締切時オッズと明示していません。",
+        }
+        logger.info(
+            "OFFICIAL_CLOSING_DIAGNOSTIC stage=fetch venue=%s race=%s date=%s source=%s odds_status=%s odds_count=%s result_keys=%s",
+            venue_no, race_no, date_key, source[:80], odds_status[:40],
+            len(odds) if isinstance(odds, dict) else -1,
+            ",".join(sorted(str(key) for key in result.keys())[:40]),
+        )
+
+        # Do not relabel ordinary/live official odds as closing odds. The official
+        # page's own status and the published race deadline must both confirm closure.
+        if odds_status == "締切時":
+            try:
+                race_date = datetime.strptime(date_key, "%Y%m%d").date()
+                schedule = await provider.get_venue_races(str(venue_no), date_key)
+                race_row = next(
+                    (item for item in (schedule.get("races") or [])
+                     if int(item.get("race_no") or 0) == race_no),
+                    None,
+                )
+                deadline = _parse_race_deadline(
+                    (race_row or {}).get("closed_at")
+                    or (race_row or {}).get("deadline_time")
+                    or (race_row or {}).get("deadline"),
+                    race_date,
+                )
+                now_dt = datetime.now(_AUTO_TZ)
+                logger.info(
+                    "OFFICIAL_CLOSING_DIAGNOSTIC stage=deadline venue=%s race=%s date=%s race_row=%s deadline=%s now=%s",
+                    venue_no, race_no, date_key, bool(race_row),
+                    deadline.isoformat(timespec="seconds") if deadline else "missing",
+                    now_dt.isoformat(timespec="seconds"),
+                )
+                if not race_row or not deadline or deadline > now_dt:
+                    persistence["reason"] = "公式ページは締切時表示ですが、公式開催情報の締切経過を確認できないため保存を保留しました。"
+                else:
+                    scratched = set()
+                    raw_scratched = (
+                        race_row.get("scratched_boats")
+                        or race_row.get("withdrawn_boats")
+                        or race_row.get("欠場艇")
+                        or []
+                    )
+                    if isinstance(raw_scratched, (list, tuple, set)):
+                        for item in raw_scratched:
+                            try:
+                                boat_no = int(item.get("boat") if isinstance(item, dict) else item)
+                                if boat_no in range(1, 7):
+                                    scratched.add(boat_no)
+                            except (TypeError, ValueError):
+                                continue
+                    for racer in race_row.get("racers") or []:
+                        if not isinstance(racer, dict):
+                            continue
+                        status_text = str(racer.get("status") or racer.get("entry_status") or "")
+                        if "欠場" in status_text or "除外" in status_text:
+                            try:
+                                boat_no = int(racer.get("boat") or racer.get("boat_no") or 0)
+                                if boat_no in range(1, 7):
+                                    scratched.add(boat_no)
+                            except (TypeError, ValueError):
+                                continue
+
+                    valid_odds = {
+                        str(ticket): float(value)
+                        for ticket, value in odds.items()
+                        if re.fullmatch(r"[1-6]-[1-6]-[1-6]", str(ticket))
+                        and len(set(str(ticket).split("-"))) == 3
+                        and not (set(map(int, str(ticket).split("-"))) & scratched)
+                        and isinstance(value, (int, float))
+                        and math.isfinite(float(value)) and float(value) >= 1
+                    }
+                    expected_count = 120 - sum(
+                        1 for a in range(1, 7) for b in range(1, 7) if b != a
+                        for c in range(1, 7) if c not in (a, b)
+                        and ({a, b, c} & scratched)
+                    )
+                    persistence.update({
+                        "attempted": True, "expected_count": expected_count,
+                        "actual_count": len(valid_odds), "scratched_boats": sorted(scratched),
+                        "phase": "closing",
+                    })
+                    if len(valid_odds) != expected_count or not getattr(provider, "_db_available", False):
+                        persistence["reason"] = (
+                            f"有効オッズが不足しています（{len(valid_odds)}/{expected_count}点）。"
+                            if len(valid_odds) != expected_count else "履歴DBに接続できないため保存できません。"
+                        )
+                    else:
+                        previous = await asyncio.to_thread(
+                            provider.get_odds_snapshot, date_key, venue_no, race_no
+                        )
+                        previous = previous or {}
+                        live_odds = previous.get("live_odds") or (
+                            previous.get("odds", {}) if previous.get("odds_phase") != "closing" else {}
+                        )
+                        live_at = previous.get("live_fetched_at") or (
+                            previous.get("fetched_at") if live_odds else None
+                        )
+                        snapshot = {
+                            "venue": f"{venue_no:02d}", "race_no": race_no, "date": date_key,
+                            "fetched_at": captured_at, "race_odds_at": captured_at,
+                            "race_odds_time_kind": "closing", "odds_phase": "closing",
+                            "capture_phase": "closing", "source": source,
+                            "odds_status": odds_status, "scheduled_deadline": deadline.isoformat(timespec="seconds"),
+                            "scratched_boats": sorted(scratched),
+                            "live_scratched_boats": previous.get("live_scratched_boats", previous.get("scratched_boats", [])),
+                            "closing_scratched_boats": sorted(scratched),
+                            "candidate_count": expected_count, "official_total_count": 120,
+                            "priced_ticket_count": len(valid_odds), "missing_odds_count": 0,
+                            "odds": valid_odds, "live_odds": live_odds, "live_fetched_at": live_at,
+                            "closing_odds": valid_odds, "closing_fetched_at": captured_at,
+                            "warning": "BOAT RACE公式サイトが締切時と表示した3連単オッズです。投票用の最新オッズではありません。",
+                        }
+                        snapshot_ok = await asyncio.to_thread(
+                            provider.save_odds_snapshot, date_key, venue_no, race_no, snapshot
+                        )
+                        history_ok = False
+                        if snapshot_ok:
+                            history_ok = await asyncio.to_thread(
+                                provider.save_odds_snapshot_history, date_key, venue_no, race_no, snapshot
+                            )
+                        persistence.update({
+                            "snapshot_saved": bool(snapshot_ok), "history_saved": bool(history_ok),
+                            "reason": None if snapshot_ok and history_ok else "スナップショットまたは履歴のDB保存に失敗しました。",
+                        })
+                        logger.info(
+                            "OFFICIAL_CLOSING_ODDS_PERSIST venue=%s race=%s date=%s count=%s/%s snapshot=%s history=%s",
+                            venue_no, race_no, date_key, len(valid_odds), expected_count,
+                            bool(snapshot_ok), bool(history_ok),
+                        )
+            except Exception as persist_exc:
+                logger.warning(
+                    "OFFICIAL_CLOSING_ODDS_PERSIST_FAILED venue=%s race=%s date=%s error=%s",
+                    venue_no, race_no, date_key, type(persist_exc).__name__,
+                )
+                persistence["reason"] = "締切時オッズの保存確認に失敗しました。"
+        elif odds_status:
+            persistence["reason"] = "公式ページは通常オッズ表示のため、締切時履歴には保存していません。"
+
+        logger.info(
+            "OFFICIAL_CLOSING_DIAGNOSTIC stage=result venue=%s race=%s date=%s phase=%s attempted=%s snapshot_saved=%s history_saved=%s reason=%s",
+            venue_no, race_no, date_key, persistence.get("phase"),
+            bool(persistence.get("attempted")), bool(persistence.get("snapshot_saved")),
+            bool(persistence.get("history_saved")), str(persistence.get("reason") or "none")[:180],
+        )
+        return {
+            **result, "available": True, "all_odds": odds,
+            "priced_ticket_count": len(odds), "missing_odds_count": 120 - len(odds),
+            "official_only": True, "snapshot_persistence": persistence,
+        }
+    except ProviderNotConfigured as exc:
+        logger.warning("OFFICIAL_ODDS_UNAVAILABLE venue=%s race=%s reason=%s", venue, race_no, str(exc)[:300])
+        return JSONResponse(status_code=503, content={
+            "available": False, "official_only": True, "venue": venue, "race_no": race_no,
+            "odds": {}, "all_odds": {}, "priced_ticket_count": 0,
+            "detail": str(exc)[:1000],
+        })
+
+
 @app.get("/api/rideside/{head}")
 def get_rideside(head: int):
     try:
@@ -6117,8 +8271,8 @@ def race_result_storage_status():
     return provider.get_race_result_storage_status()
 
 @app.get("/api/history/performance")
-def prediction_performance():
-    return provider.get_prediction_performance()
+def prediction_performance(date: str | None = Query(default=None, pattern=r"^\d{8}$")):
+    return provider.get_prediction_performance(date)
 
 @app.get("/api/scenario-evaluation/summary")
 def scenario_evaluation_summary(date: str | None = Query(default=None, pattern=r"^\d{8}$")):
@@ -6142,7 +8296,11 @@ def scenario_evaluation_conditions(date: str | None = Query(default=None, patter
             datetime.strptime(date, "%Y%m%d")
         except ValueError as exc:
             raise HTTPException(status_code=422, detail="日付はYYYYMMDD形式で指定してください。") from exc
-    return provider.get_scenario_condition_analysis(date)
+    """Compatibility route: use the available scenario performance aggregation."""
+    reader = getattr(provider, "get_scenario_condition_analysis", None)
+    if callable(reader):
+        return reader(date)
+    return provider.get_scenario_performance(date)
 
 
 @app.get("/api/scenario-evaluation/pending")
@@ -6152,12 +8310,34 @@ def scenario_evaluation_pending(date: str | None = Query(default=None, pattern=r
             datetime.strptime(date, "%Y%m%d")
         except ValueError as exc:
             raise HTTPException(status_code=422, detail="日付はYYYYMMDD形式で指定してください。") from exc
-    return provider.get_pending_scenario_races(date, 100)
+    reader = getattr(provider, "get_pending_scenario_races", None)
+    if callable(reader):
+        return reader(date, 2000)
+    history = provider.get_scenario_history(date, 2000)
+    races = history.get("races", []) if isinstance(history, dict) else []
+    pending = [
+        race for race in races
+        if any(scenario.get("actual_order") is None for scenario in race.get("scenarios", []))
+    ]
+    return {**history, "races": pending, "pending_races": len(pending)}
 
 
 @app.post("/api/scenario-evaluation/reconcile-pending")
-def scenario_evaluation_reconcile_pending():
-    return provider.reconcile_pending_scenario_races(100)
+def scenario_evaluation_reconcile_pending(
+    date: str | None = Query(default=None, pattern=r"^\d{8}$")
+):
+    target = date or datetime.now(ZoneInfo("Asia/Tokyo")).strftime("%Y%m%d")
+    race_result = provider.reconcile_saved_evaluations(target, 1000)
+    scenario_result = provider.reconcile_pending_scenario_races(target, 500)
+    return {
+        "enabled": bool(race_result.get("error") is None and scenario_result.get("enabled", False)),
+        "date": target,
+        "race_result": race_result,
+        "scenario_result": scenario_result,
+        "processed_races": int(scenario_result.get("processed_races") or 0),
+        "evaluated_rows": int(scenario_result.get("evaluated_rows") or 0),
+        "skipped": int(scenario_result.get("skipped") or 0),
+    }
 
 
 @app.get("/api/scenario-evaluation/history")
@@ -6172,18 +8352,1667 @@ def scenario_evaluation_history(
             raise HTTPException(status_code=422, detail="日付はYYYYMMDD形式で指定してください。") from exc
     return provider.get_scenario_history(date, limit)
 
+class ModelRacePredictionPayload(__import__("pydantic").BaseModel):
+    race_date: str
+    venue_code: str
+    race_no: int
+    model_key: str
+    heads: list
+    ranking: list
+    tickets: list
+    combined_odds: float | None = None
+    source_label: str = ""
+
+@app.post("/api/verification/model-prediction")
+def save_model_race_prediction(payload: ModelRacePredictionPayload):
+    if not re.fullmatch(r"\d{8}", payload.race_date) or payload.model_key not in ("new_ai_v2","legacy_ai","rideside","krestiva_character"):
+        raise HTTPException(status_code=422, detail="日付またはモデル識別子が不正です。")
+    saved = provider.save_model_race_prediction(
+        payload.race_date,payload.venue_code,payload.race_no,payload.model_key,
+        payload.heads,payload.ranking,payload.tickets,payload.combined_odds,payload.source_label,
+        preserve_existing=True)
+    verified = bool(saved) and _saved_model_prediction_has_tickets(
+        payload.race_date, int(payload.venue_code), payload.race_no, payload.model_key
+    )
+    _record_model_prediction_save_status(
+        payload.race_date, payload.venue_code, payload.race_no, payload.model_key,
+        "saved" if verified else "save_failed",
+        "独立予想の保存と有効買い目を確認済み" if verified else "保存後の6艇順位・有効買い目を確認できません",
+        {"archive_verified": verified, "source": "model_prediction_api"}
+    )
+    if not verified:
+        raise HTTPException(status_code=503, detail="モデル予想の保存確認に失敗しました。保存状況を記録しました。")
+    return {"saved":True,"model_key":payload.model_key,"race_date":payload.race_date,
+            "venue_code":payload.venue_code,"race_no":payload.race_no,"archive_verified":True}
+
+@app.get("/api/verification/storage-status")
+def model_storage_status(date: str | None = Query(default=None, pattern=r"^\d{8}$")):
+    """Read-only audit of the exact database used by this KRESTIVA instance."""
+    target = date or datetime.now(ZoneInfo("Asia/Tokyo")).strftime("%Y%m%d")
+    result = {
+        "date": target,
+        "database_available": bool(provider._db_available),
+        "backend": provider._db_backend if provider._db_available else "unavailable",
+        "unified_prediction_races": 0,
+        "independent_model_races": {"new_ai_v2": 0, "legacy_ai": 0, "rideside": 0, "krestiva_character": 0},
+        "missing_new_ai_races": None,
+        "model_table_exists": False,
+    }
+    if not provider._db_available:
+        result["database_error"] = type(provider._db_error).__name__ if provider._db_error else "database_unavailable"
+        return result
+    try:
+        with provider._db_connect() as db:
+            row = db.execute(
+                "SELECT COUNT(DISTINCT venue_code || '-' || CAST(race_no AS TEXT)) FROM race_predictions WHERE race_date=?",
+                (target,)
+            ).fetchone()
+            result["unified_prediction_races"] = int(row[0] or 0)
+            rows = db.execute(
+                "SELECT model_key, COUNT(DISTINCT venue_code || '-' || CAST(race_no AS TEXT)) "
+                "FROM model_race_predictions WHERE race_date=? GROUP BY model_key",
+                (target,)
+            ).fetchall()
+            result["model_table_exists"] = True
+            for key, count in rows:
+                if str(key) in result["independent_model_races"]:
+                    result["independent_model_races"][str(key)] = int(count or 0)
+            missing = db.execute(
+                "SELECT COUNT(*) FROM race_predictions p LEFT JOIN model_race_predictions m "
+                "ON m.race_date=p.race_date AND m.venue_code=p.venue_code AND m.race_no=p.race_no "
+                "AND m.model_key='new_ai_v2' WHERE p.race_date=? AND m.model_key IS NULL",
+                (target,)
+            ).fetchone()
+            result["missing_new_ai_races"] = int(missing[0] or 0)
+    except Exception as exc:
+        result["storage_error"] = type(exc).__name__
+    logger.info("MODEL_STORAGE_AUDIT %s", json.dumps(result, ensure_ascii=False))
+    return result
+
+
+def _verification_history_db_recover(exc=None):
+    """Retry transient history-store initialization for the pass-decision API only."""
+    if exc is not None:
+        provider._db_available = False
+        message = str(exc).replace(getattr(provider, "_database_url", ""), "[DATABASE_URL]")
+        provider._db_error = f"{type(exc).__name__}: {message[:500]}"
+        logger.warning("PASS_DECISIONS_DB_OPERATION_FAILED error=%s", type(exc).__name__)
+    if not getattr(provider, "_db_available", False):
+        return bool(provider._retry_database_after_deadlock())
+    return True
+
+
+@app.post("/api/verification/pass-decisions")
+async def save_pass_decision(request: Request):
+    """Idempotently save a four-model pass/skip decision for later result review."""
+    try:
+        body = await request.json()
+        race_date = str(body.get("race_date") or "")
+        venue_code = str(int(body.get("venue_code")))
+        race_no = int(body.get("race_no"))
+    except (ValueError, TypeError, AttributeError):
+        raise HTTPException(status_code=422, detail="レース情報が正しくありません。")
+    if not re.fullmatch(r"\d{8}", race_date) or int(venue_code) not in range(1,25) or race_no not in range(1,13):
+        raise HTTPException(status_code=422, detail="レース情報が正しくありません。")
+    verdict = str(body.get("verdict") or "")
+    if verdict not in ("見送り候補", "判定保留", "条件付き検討"):
+        raise HTTPException(status_code=422, detail="判断区分が正しくありません。")
+    reasons = body.get("reasons") if isinstance(body.get("reasons"), list) else []
+    evidence = body.get("evidence") if isinstance(body.get("evidence"), dict) else {}
+    for attempt in range(2):
+        if not _verification_history_db_recover():
+            raise HTTPException(status_code=503, detail="履歴DBを復旧中です。少し待って再度お試しください。")
+        try:
+            with provider._db_connect() as db:
+                db.execute("""CREATE TABLE IF NOT EXISTS ai_pass_decisions (
+                    race_date TEXT NOT NULL, venue_code TEXT NOT NULL, race_no INTEGER NOT NULL,
+                    verdict TEXT NOT NULL, reasons_json TEXT NOT NULL, evidence_json TEXT NOT NULL,
+                    created_at TEXT NOT NULL, PRIMARY KEY(race_date,venue_code,race_no)
+                )""")
+                db.execute("""INSERT INTO ai_pass_decisions
+                    (race_date,venue_code,race_no,verdict,reasons_json,evidence_json,created_at)
+                    VALUES (?,?,?,?,?,?,?)
+                    ON CONFLICT(race_date,venue_code,race_no) DO UPDATE SET
+                    verdict=excluded.verdict,reasons_json=excluded.reasons_json,
+                    evidence_json=excluded.evidence_json""",
+                    (race_date,venue_code,race_no,verdict,
+                     json.dumps(reasons[:12], ensure_ascii=False),
+                     json.dumps(evidence, ensure_ascii=False)[:12000],
+                     datetime.now(ZoneInfo("Asia/Tokyo")).isoformat(timespec="seconds")))
+            return {"saved": True, "race_date": race_date, "venue_code": venue_code, "race_no": race_no}
+        except Exception as exc:
+            if attempt == 1 or not _verification_history_db_recover(exc):
+                logger.exception("PASS_DECISIONS_SAVE_FAILED")
+                raise HTTPException(status_code=503, detail="見送り記録を保存できません。履歴DBの復旧後に再試行してください。") from exc
+    raise HTTPException(status_code=503, detail="履歴DBを復旧中です。")
+
+
+@app.post("/api/verification/pass-decisions/backfill")
+def backfill_pass_decisions():
+    """Restore only historical rows with an explicitly saved pass label; never infer a pass."""
+    if not _verification_history_db_recover():
+        raise HTTPException(status_code=503, detail="履歴DBを復旧中です。")
+    model_keys = ("new_ai_v2", "legacy_ai", "rideside", "krestiva_character")
+    inserted = incomplete_models = missing_result = 0
+    try:
+        with provider._db_connect() as db:
+            db.execute("""CREATE TABLE IF NOT EXISTS ai_pass_decisions (
+                race_date TEXT NOT NULL, venue_code TEXT NOT NULL, race_no INTEGER NOT NULL,
+                verdict TEXT NOT NULL, reasons_json TEXT NOT NULL, evidence_json TEXT NOT NULL,
+                created_at TEXT NOT NULL, PRIMARY KEY(race_date,venue_code,race_no)
+            )""")
+            rows = db.execute("""SELECT p.race_date,p.venue_code,p.race_no,p.stake_tier,
+                       p.combined_odds,p.feature_evidence_json,p.saved_at,
+                       r.result_json
+                FROM race_predictions p
+                LEFT JOIN race_results r
+                  ON CAST(r.race_date AS TEXT)=CAST(p.race_date AS TEXT)
+                 AND CAST(r.venue_code AS INTEGER)=CAST(p.venue_code AS INTEGER)
+                 AND CAST(r.race_no AS INTEGER)=CAST(p.race_no AS INTEGER)
+                WHERE TRIM(COALESCE(p.stake_tier,'')) IN ('見送り','見送り候補')
+                ORDER BY p.race_date DESC,p.venue_code,p.race_no
+                LIMIT 2000""").fetchall()
+            for race_date, venue, race_no, tier, combined_odds, raw_features, saved_at, raw_result in rows:
+                try:
+                    features = json.loads(raw_features or "{}")
+                except (TypeError, ValueError):
+                    features = {}
+                model_tickets = {}
+                model_rows = db.execute("""SELECT model_key,tickets_json
+                    FROM model_race_predictions
+                    WHERE race_date=? AND CAST(venue_code AS INTEGER)=? AND race_no=?""",
+                    (str(race_date), int(venue), int(race_no))).fetchall()
+                for model_key, raw_tickets in model_rows:
+                    if model_key not in model_keys:
+                        continue
+                    try:
+                        parsed = json.loads(raw_tickets or "[]")
+                    except (TypeError, ValueError):
+                        parsed = []
+                    clean = []
+                    for item in parsed if isinstance(parsed, list) else []:
+                        value = str(item.get("ticket") if isinstance(item, dict) else item or "")
+                        value = value.replace("－","-").replace("−","-").replace(" ","")
+                        parts = value.split("-")
+                        if len(parts)==3 and all(part in {"1","2","3","4","5","6"} for part in parts) and len(set(parts))==3:
+                            clean.append(value)
+                    if clean:
+                        model_tickets[model_key] = sorted(set(clean))
+                complete = all(model_tickets.get(key) for key in model_keys)
+                if not complete:
+                    incomplete_models += 1
+                union = sorted({ticket for key in model_keys for ticket in model_tickets.get(key, [])}) if complete else []
+                try:
+                    result_data = json.loads(raw_result or "{}")
+                    actual = provider._extract_actual_order(result_data)
+                except (TypeError, ValueError, AttributeError):
+                    actual = None
+                if not actual or len(actual) < 3:
+                    missing_result += 1
+                evidence = {
+                    "ticket_union": union,
+                    "model_tickets": model_tickets,
+                    "models_available": [key for key in model_keys if model_tickets.get(key)],
+                    "missing_models": [key for key in model_keys if not model_tickets.get(key)],
+                    "four_models_complete": complete,
+                    "combined_odds": combined_odds,
+                    "historical_restore": True,
+                    "restore_basis": "race_predictions.stake_tier exact saved value",
+                    "saved_stake_tier": str(tier),
+                    "stake_tier": str(tier),
+                    "result_present": bool(actual and len(actual)>=3),
+                    "feature_evidence": features if isinstance(features, dict) else {},
+                }
+                cursor = db.execute("""INSERT INTO ai_pass_decisions
+                    (race_date,venue_code,race_no,verdict,reasons_json,evidence_json,created_at)
+                    VALUES (?,?,?,?,?,?,?) ON CONFLICT(race_date,venue_code,race_no) DO NOTHING""",
+                    (str(race_date), str(int(venue)), int(race_no), "見送り候補",
+                     json.dumps(["過去に保存された判断区分を復元（推測なし）"], ensure_ascii=False),
+                     json.dumps(evidence, ensure_ascii=False)[:12000],
+                     str(saved_at or datetime.now(ZoneInfo("Asia/Tokyo")).isoformat())))
+                inserted += max(0, int(getattr(cursor, "rowcount", 0) or 0))
+        result = {"available": True, "inserted": inserted, "incomplete_four_model_records": incomplete_models,
+                  "missing_confirmed_result": missing_result,
+                  "note": "保存済み判断区分が「見送り」「見送り候補」と完全一致する記録だけを追加。既存記録は上書きしません。"}
+        logger.info("PASS_DECISIONS_BACKFILL_FINISHED %s", json.dumps(result, ensure_ascii=False))
+        return result
+    except Exception as exc:
+        logger.exception("PASS_DECISIONS_BACKFILL_FAILED")
+        raise HTTPException(status_code=503, detail="過去の見送り記録を復元できませんでした。") from exc
+
+
+@app.get("/api/verification/pass-decisions")
+def list_pass_decisions(date_from: str | None = Query(default=None, pattern=r"^\d{8}$"),
+                        date_to: str | None = Query(default=None, pattern=r"^\d{8}$"),
+                        limit: int = Query(default=300, ge=1, le=1000)):
+    clauses, params = [], []
+    if date_from: clauses.append("d.race_date>=?"); params.append(date_from)
+    if date_to: clauses.append("d.race_date<=?"); params.append(date_to)
+    where = (" WHERE " + " AND ".join(clauses)) if clauses else ""
+    # This GET endpoint is strictly read-only. Historical backfill is available only
+    # through the explicit POST endpoint and is never triggered by viewing the page.
+    for attempt in range(2):
+        if not _verification_history_db_recover():
+            raise HTTPException(status_code=503, detail="履歴DBを復旧中です。少し待って再度お試しください。")
+        try:
+            with provider._db_connect() as db:
+                db.execute("""CREATE TABLE IF NOT EXISTS ai_pass_decisions (
+                    race_date TEXT NOT NULL, venue_code TEXT NOT NULL, race_no INTEGER NOT NULL,
+                    verdict TEXT NOT NULL, reasons_json TEXT NOT NULL, evidence_json TEXT NOT NULL,
+                    created_at TEXT NOT NULL, PRIMARY KEY(race_date,venue_code,race_no)
+                )""")
+                rows = db.execute("""SELECT d.race_date,d.venue_code,d.race_no,d.verdict,
+                    d.reasons_json,d.evidence_json,d.created_at,r.result_json,
+                    p.stake_tier,p.combined_odds,p.feature_evidence_json,p.ranking_json,p.heads_json
+                    FROM ai_pass_decisions d LEFT JOIN race_results r
+                    ON r.race_date=d.race_date AND CAST(r.venue_code AS TEXT)=d.venue_code
+                    AND r.race_no=d.race_no
+                    LEFT JOIN race_predictions p
+                    ON CAST(p.race_date AS TEXT)=d.race_date
+                    AND CAST(p.venue_code AS INTEGER)=CAST(d.venue_code AS INTEGER)
+                    AND p.race_no=d.race_no""" + where +
+                    " ORDER BY d.race_date DESC,d.venue_code,d.race_no LIMIT ?",
+                    tuple(params+[limit])).fetchall()
+                archive_rows = db.execute("""SELECT m.race_date,m.venue_code,m.race_no,
+                    m.model_key,m.heads_json,m.ranking_json,m.tickets_json,m.source_label,m.saved_at
+                    FROM model_race_predictions m
+                    INNER JOIN ai_pass_decisions d
+                    ON d.race_date=m.race_date AND CAST(d.venue_code AS INTEGER)=CAST(m.venue_code AS INTEGER)
+                    AND d.race_no=m.race_no""" + where +
+                    " ORDER BY m.race_date DESC,m.venue_code,m.race_no",
+                    tuple(params)).fetchall()
+                attempt_rows = db.execute("""SELECT s.race_date,s.venue_code,s.race_no,
+                    s.model_key,s.status,s.reason,s.evidence_json,s.updated_at
+                    FROM model_prediction_save_status s
+                    INNER JOIN ai_pass_decisions d
+                    ON d.race_date=s.race_date AND CAST(d.venue_code AS INTEGER)=CAST(s.venue_code AS INTEGER)
+                    AND d.race_no=s.race_no""" + where +
+                    " ORDER BY s.race_date DESC,s.venue_code,s.race_no,s.model_key",
+                    tuple(params)).fetchall()
+            break
+        except Exception as exc:
+            if attempt == 1 or not _verification_history_db_recover(exc):
+                logger.exception("PASS_DECISIONS_READ_FAILED")
+                raise HTTPException(status_code=503, detail="見送り記録を読み込めません。履歴DBの復旧後に再試行してください。") from exc
+    records=[]
+    for row in rows:
+        try: reasons=json.loads(row[4] or "[]")
+        except Exception: reasons=[]
+        try: evidence=json.loads(row[5] or "{}")
+        except Exception: evidence={}
+        # Reconstruct transparent rule-based clues from the original saved prediction row.
+        # This is explicitly NOT represented as the original human/model explanation.
+        try:
+            saved_features = json.loads(row[10] or "{}")
+        except (TypeError, ValueError):
+            saved_features = {}
+        try:
+            saved_ranking = json.loads(row[11] or "[]")
+        except (TypeError, ValueError):
+            saved_ranking = []
+        try:
+            saved_heads = json.loads(row[12] or "[]")
+        except (TypeError, ValueError):
+            saved_heads = []
+        saved_tier_raw = str(row[8] or "").strip()
+        saved_tier = None if saved_tier_raw in ("見送り", "見送り候補") else (saved_tier_raw or None)
+        saved_odds = row[9]
+        clues = []
+        numeric_odds = None
+        try:
+            numeric_odds = float(saved_odds) if saved_odds is not None else None
+        except (TypeError, ValueError):
+            pass
+        boats = [v for v in saved_features.values() if isinstance(v, dict)] if isinstance(saved_features, dict) else []
+        exhibition_count = 0
+        st_count = 0
+        for boat_item in boats:
+            feature_values = boat_item.get("features") if isinstance(boat_item.get("features"), dict) else {}
+            exhibition_value = feature_values.get("exhibition_time")
+            if exhibition_value is not None:
+                exhibition_count += 1
+            st_value = feature_values.get("start_timing")
+            try:
+                if st_value is not None and float(st_value) >= 0:
+                    st_count += 1
+            except (TypeError, ValueError):
+                pass
+        st_value_details = []
+        st_recorded_count = 0
+        st_f_count = 0
+        st_missing_boats = []
+        st_invalid_boats = []
+        for boat_no in range(1, 7):
+            boat_item = saved_features.get(str(boat_no), {}) if isinstance(saved_features, dict) else {}
+            feature_values = boat_item.get("features") if isinstance(boat_item, dict) and isinstance(boat_item.get("features"), dict) else {}
+            raw_st = feature_values.get("start_timing")
+            parsed_st = None
+            try:
+                parsed_st = float(raw_st) if raw_st is not None and str(raw_st).strip() else None
+            except (TypeError, ValueError):
+                pass
+            if raw_st is None or not str(raw_st).strip():
+                st_missing_boats.append(boat_no)
+                st_status = "未記録"
+                st_display = None
+            elif parsed_st is None:
+                st_invalid_boats.append(boat_no)
+                st_status = "数値化不可"
+                st_display = str(raw_st)
+            elif not math.isfinite(parsed_st):
+                st_invalid_boats.append(boat_no)
+                st_status = "数値異常"
+                st_display = str(raw_st)
+            elif parsed_st < 0:
+                st_recorded_count += 1
+                st_f_count += 1
+                st_status = "F（フライング）"
+                st_display = f"F{abs(parsed_st):.2f}"
+            else:
+                st_recorded_count += 1
+                st_status = "通常ST"
+                st_display = f"{parsed_st:.2f}"
+            st_value_details.append({
+                "boat": boat_no, "value": st_display, "status": st_status,
+                "raw_value": raw_st,
+            })
+        st_value_details.append({
+            "summary": True, "recorded": st_recorded_count,
+            "ordinary": st_count, "f_count": st_f_count,
+            "missing_boats": st_missing_boats, "invalid_boats": st_invalid_boats,
+        })
+        rank_by_boat = {}
+        for index, item in enumerate(saved_ranking if isinstance(saved_ranking, list) else []):
+            if isinstance(item, dict) and str(item.get("boat", "")).isdigit():
+                rank_by_boat[int(item["boat"])] = int(item.get("overall_rank") or (index+1))
+        valid_heads = [int(h) for h in saved_heads if str(h).isdigit()] if isinstance(saved_heads, list) else []
+        heads_top_two = len(valid_heads) >= 1 and all(rank_by_boat.get(h, 99) <= 2 for h in valid_heads)
+        if numeric_odds is not None:
+            if numeric_odds < 1.0:
+                clues.append("保存済み合成オッズが1.0倍未満")
+            elif numeric_odds <= 1.5:
+                if exhibition_count < 6 or st_count < 6:
+                    clues.append("合成オッズ1.50倍以下だが、展示6艇・有効ST6艇の条件が不足")
+                elif not heads_top_two:
+                    clues.append("合成オッズ1.50倍以下だが、頭候補がAI上位2艇の条件を満たさない")
+                else:
+                    clues.append("合成オッズ1.50倍以下。保存済みデータ上は厚張り候補条件の一部を満たすため、別条件・当時の判定ログの確認が必要")
+            elif numeric_odds > 2.5:
+                clues.append("保存済み合成オッズが2.5倍を超過")
+            elif exhibition_count < 6 or st_count < 6:
+                clues.append("合成オッズは2.5倍以下だが、展示6艇・有効ST6艇の条件が不足")
+            elif not heads_top_two:
+                clues.append("合成オッズは2.5倍以下だが、頭候補がAI上位2艇の条件を満たさない")
+            else:
+                clues.append("保存済みの合成オッズ・展示/ST・頭候補だけでは見送り理由を特定できない")
+        else:
+            clues.append("当時の合成オッズが保存されていないため、オッズ条件は再現できない")
+        if isinstance(saved_features, dict) and saved_features:
+            evidence["feature_evidence"] = saved_features
+        if numeric_odds is not None:
+            evidence["combined_odds"] = numeric_odds
+        evidence["saved_reason_analysis"] = {
+            "status": "保存データからの再構成（保存値と当時の判定ルールの条件照合）",
+            "saved_stake_tier": saved_tier or None,
+            "combined_odds": numeric_odds,
+            "exhibition_boats": exhibition_count,
+            "valid_st_boats": st_count,
+            "st_recorded_boats": st_recorded_count,
+            "st_f_boats": st_f_count,
+            "st_missing_boats": st_missing_boats,
+            "st_invalid_boats": st_invalid_boats,
+            "st_categories": {
+                "missing_or_invalid": bool(st_missing_boats or st_invalid_boats),
+                "f_present": bool(st_f_count),
+                "ordinary_only": st_recorded_count == 6 and st_f_count == 0 and not st_missing_boats and not st_invalid_boats,
+            },
+            "st_value_details": st_value_details,
+            "heads_top_two": heads_top_two,
+            "clues": clues,
+            "is_original_reason": False,
+        }
+        # Read-only forensic inventory, prefetched in one batch above to avoid
+        # one database connection per historical race.
+        try:
+            archive = {}
+            required_model_keys = ("new_ai_v2", "legacy_ai", "rideside", "krestiva_character")
+            decision_snapshot = {}
+            existing_model_tickets = evidence.get("model_tickets") if isinstance(evidence.get("model_tickets"), dict) else {}
+            for required_key in required_model_keys:
+                existing_rows = existing_model_tickets.get(required_key, [])
+                existing_clean = []
+                for item in existing_rows if isinstance(existing_rows, list) else []:
+                    raw_ticket = item.get("ticket") if isinstance(item, dict) else item
+                    ticket = str(raw_ticket or "").replace("－", "-").replace("−", "-").replace(" ", "")
+                    parts = ticket.split("-")
+                    if len(parts) == 3 and all(part in {"1","2","3","4","5","6"} for part in parts) and len(set(parts)) == 3:
+                        existing_clean.append(ticket)
+                if existing_clean:
+                    decision_snapshot[required_key] = sorted(set(existing_clean))
+            archive_model_tickets = {}
+            matching_attempts = [item for item in attempt_rows
+                if str(item[0]) == str(row[0]) and int(item[1]) == int(row[1]) and int(item[2]) == int(row[2])]
+            model_save_status = {}
+            for _, _, _, model_key, save_state, save_reason, save_evidence, save_updated_at in matching_attempts:
+                try: parsed_save_evidence = json.loads(save_evidence or "{}")
+                except Exception: parsed_save_evidence = {}
+                model_save_status[str(model_key)] = {"status": str(save_state or ""), "reason": str(save_reason or ""), "evidence": parsed_save_evidence, "updated_at": str(save_updated_at or "")}
+            matching_archives = [item for item in archive_rows
+                if str(item[0]) == str(row[0]) and int(item[1]) == int(row[1]) and int(item[2]) == int(row[2])]
+            for _, _, _, model_key, heads_raw, ranking_raw, tickets_raw, source_label, model_saved_at in matching_archives:
+                try: saved_heads = json.loads(heads_raw or "[]")
+                except Exception: saved_heads = []
+                try: saved_ranking = json.loads(ranking_raw or "[]")
+                except Exception: saved_ranking = []
+                try: saved_tickets = json.loads(tickets_raw or "[]")
+                except Exception: saved_tickets = []
+                clean_tickets = []
+                for item in saved_tickets if isinstance(saved_tickets, list) else []:
+                    raw_ticket = item.get("ticket") if isinstance(item, dict) else item
+                    ticket = str(raw_ticket or "").replace("－", "-").replace("−", "-").replace(" ", "")
+                    parts = ticket.split("-")
+                    if len(parts) == 3 and all(part in {"1","2","3","4","5","6"} for part in parts) and len(set(parts)) == 3:
+                        clean_tickets.append(ticket)
+                if str(model_key) in required_model_keys and clean_tickets:
+                    archive_model_tickets[str(model_key)] = sorted(set(clean_tickets))
+                archive[str(model_key)] = {
+                    "heads_count": len(saved_heads) if isinstance(saved_heads, list) else 0,
+                    "ranking_count": len(saved_ranking) if isinstance(saved_ranking, list) else 0,
+                    "tickets_count": len(saved_tickets) if isinstance(saved_tickets, list) else 0,
+                    "valid_tickets_count": len(set(clean_tickets)),
+                    "source_label": str(source_label or ""),
+                    "saved_at": str(model_saved_at or ""),
+                }
+            # Older races predate the status ledger. If their independent archive
+            # contains both a full ranking and valid tickets, expose that as archive
+            # evidence without pretending the original generation status was recorded.
+            for required_key in required_model_keys:
+                if required_key in model_save_status:
+                    continue
+                archived = archive.get(required_key) or {}
+                if int(archived.get("ranking_count") or 0) > 0 and int(archived.get("valid_tickets_count") or 0) > 0:
+                    model_save_status[required_key] = {
+                        "status": "archive_verified",
+                        "reason": "既存の独立保存アーカイブを確認（当時の生成・保存状態は未記録）",
+                        "evidence": {
+                            "ranking_count": int(archived.get("ranking_count") or 0),
+                            "valid_tickets_count": int(archived.get("valid_tickets_count") or 0),
+                            "source_label": str(archived.get("source_label") or ""),
+                        },
+                        "updated_at": str(archived.get("saved_at") or ""),
+                    }
+            # Prefer the immutable decision-time snapshot. Only legacy/backfilled rows
+            # without one may fall back to today's archive, clearly labelled as such.
+            if decision_snapshot:
+                model_tickets = decision_snapshot
+                evidence["model_tickets_source"] = "判定時スナップショット"
+            else:
+                model_tickets = archive_model_tickets
+                evidence["model_tickets_source"] = "保存アーカイブ（判定時点後の可能性あり）"
+            models_available = [key for key in required_model_keys if model_tickets.get(key)]
+            missing_models = [key for key in required_model_keys if not model_tickets.get(key)]
+            four_models_complete = not missing_models
+            evidence["model_tickets"] = model_tickets
+            evidence["models_available"] = models_available
+            evidence["missing_models"] = missing_models
+            evidence["four_models_complete"] = four_models_complete
+            evidence["ticket_union"] = (
+                sorted({ticket for key in required_model_keys for ticket in model_tickets[key]})
+                if four_models_complete else []
+            )
+            evidence["available_ticket_union"] = sorted({
+                ticket for key in models_available for ticket in model_tickets[key]
+            })
+            evidence["model_archive"] = archive
+            evidence["model_save_status"] = model_save_status
+        except Exception as archive_exc:
+            logger.warning("PASS_DECISIONS_MODEL_ARCHIVE_READ_FAILED date=%s venue=%s race=%s error=%s",
+                           row[0], row[1], row[2], type(archive_exc).__name__)
+            evidence["model_archive"] = {}
+        try:
+            result=json.loads(row[7] or "{}")
+            finish=result.get("finish_order") or result.get("actual_order") or []
+            if not finish and isinstance(result.get("racers"),dict):
+                ranked=sorted(((int(v.get("place_number")),int(k)) for k,v in result["racers"].items()
+                               if isinstance(v,dict) and v.get("place_number")), key=lambda x:x[0])
+                finish=[lane for _,lane in ranked]
+        except Exception: finish=[]
+        winning_ticket = "-".join(str(value) for value in finish[:3]) if len(finish) >= 3 else ""
+        model_hit_results = {}
+        for model_key in required_model_keys:
+            saved = evidence.get("model_tickets", {}).get(model_key, [])
+            model_hit_results[model_key] = {
+                "available": bool(saved),
+                "hit": bool(winning_ticket and winning_ticket in saved),
+                "ticket_count": len(saved) if isinstance(saved, list) else 0,
+            }
+        hit_models = [key for key, value in model_hit_results.items() if value["hit"]]
+        available_models = [key for key, value in model_hit_results.items() if value["available"]]
+        all_models_available = len(available_models) == len(required_model_keys)
+        if len(finish) < 3:
+            pass_review_status = "waiting_result"
+        elif hit_models:
+            # Any saved model ticket matching the confirmed result proves a miss.
+            pass_review_status = "missed_hit"
+        elif all_models_available:
+            pass_review_status = "pass_correct"
+        else:
+            # No available model hit, but missing model data prevents a correct-pass claim.
+            pass_review_status = "pending_missing_models"
+        evidence["model_hit_results"] = model_hit_results
+        evidence["hit_models"] = hit_models
+        evidence["available_models"] = available_models
+        evidence["pass_review_status"] = pass_review_status
+        evidence["pass_review_rule"] = "1モデル以上の保存買い目が的中→見送り失敗／4モデル完備かつ的中なし→見送り正解／一部不足かつ的中なし→判定保留"
+        records.append({"race_date":row[0],"venue_code":row[1],"race_no":row[2],
+            "verdict":row[3],"saved_stake_tier":(str(row[8]).strip() if row[8] is not None and str(row[8]).strip() else None),
+            "reasons":reasons,"evidence":evidence,"created_at":row[6],
+            "result_confirmed":len(finish)>=3,"finish_order":finish[:6] if len(finish)>=3 else None})
+    return {"available":True,"records":records,"count":len(records)}
+
+@app.get("/api/verification/model-comparison")
+def model_race_comparison(date: str | None = Query(default=None, pattern=r"^\d{8}$"),
+                          date_from: str | None = Query(default=None, pattern=r"^\d{8}$"),
+                          date_to: str | None = Query(default=None, pattern=r"^\d{8}$"),
+                          limit: int = Query(default=10000, ge=1, le=10000)):
+    if date and (date_from or date_to):
+        raise HTTPException(status_code=422, detail="dateとdate_from/date_toは同時に指定できません。")
+    if date_from and date_to and date_from > date_to:
+        raise HTTPException(status_code=422, detail="date_fromはdate_to以前の日付にしてください。")
+    # Read-only storage diagnostic: inspect the exact DB used by this staging app.
+    if date:
+        diagnostic = {"date": date, "backend": getattr(provider, "_db_backend", "unknown"),
+                      "available": getattr(provider, "_db_available", None), "tables": {}}
+        try:
+            with provider._db_connect() as db:
+                for table in ("race_predictions", "race_evaluations", "race_results",
+                              "race_scenario_predictions", "race_scenario_evaluations",
+                              "model_race_predictions"):
+                    try:
+                        row = db.execute(f"SELECT COUNT(*) FROM {table} WHERE race_date=?", (date,)).fetchone()
+                        diagnostic["tables"][table] = {"exists": True, "count": int(row[0] or 0)}
+                    except Exception as exc:
+                        diagnostic["tables"][table] = {"exists": False, "error": type(exc).__name__}
+                try:
+                    rows = db.execute("SELECT model_key, COUNT(*) FROM model_race_predictions WHERE race_date=? GROUP BY model_key", (date,)).fetchall()
+                    diagnostic["model_keys"] = {str(row[0]): int(row[1]) for row in rows}
+                except Exception:
+                    diagnostic["model_keys"] = {}
+        except Exception as exc:
+            diagnostic["database_error"] = type(exc).__name__
+        print("MODEL_STORAGE_DIAGNOSTIC " + __import__("json").dumps(diagnostic, ensure_ascii=False))
+    # Emit JSON with non-ASCII characters escaped so Japanese labels remain
+    # intact even when an intermediary incorrectly decodes UTF-8 response bytes.
+    comparison = provider.get_model_race_comparison(date, limit, date_from, date_to)
+    return Response(
+        content=json.dumps(comparison, ensure_ascii=True, separators=(",", ":")),
+        media_type="application/json; charset=utf-8",
+    )
+
+
+
+
+@app.get("/api/verification/new-ai-weight-simulation")
+def new_ai_weight_simulation(
+    date_from: str | None = Query(default=None, pattern=r"^\d{8}$"),
+    date_to: str | None = Query(default=None, pattern=r"^\d{8}$"),
+    st_weight_percent: float = Query(default=14.45, ge=0, le=50),
+):
+    """Read-only shadow simulation: reweight saved independent new_ai_v2 percentiles."""
+    if date_from and date_to and date_from > date_to:
+        raise HTTPException(status_code=422, detail="開始日は終了日以前にしてください。")
+    if not getattr(provider, "_db_available", False):
+        raise HTTPException(status_code=503, detail="履歴DBに接続できません。")
+    clauses = ["p.model_key='new_ai_v2'"]
+    params = []
+    if date_from:
+        clauses.append("p.race_date>=?")
+        params.append(date_from)
+    if date_to:
+        clauses.append("p.race_date<=?")
+        params.append(date_to)
+    where = " AND ".join(clauses)
+    try:
+        with provider._db_connect() as db:
+            saved_rows = db.execute(
+                "SELECT ranking_json FROM model_race_predictions p WHERE " + where,
+                tuple(params),
+            ).fetchall()
+            evaluated_rows = db.execute(
+                """SELECT p.race_date,p.venue_code,p.race_no,p.heads_json,p.ranking_json,r.result_json
+                   FROM model_race_predictions p
+                   JOIN race_results r ON r.race_date=p.race_date
+                     AND r.venue_code=p.venue_code AND r.race_no=p.race_no
+                   WHERE """ + where + " ORDER BY p.race_date,p.venue_code,p.race_no",
+                tuple(params),
+            ).fetchall()
+    except Exception as exc:
+        logger.exception("NEW_AI_WEIGHT_SIMULATION_READ_FAILED")
+        raise HTTPException(status_code=503, detail="配点検証データを読み込めませんでした。") from exc
+
+    def parse_order(raw):
+        try:
+            result = json.loads(raw or "{}")
+            order = result.get("finish_order") or result.get("actual_order") or result.get("order") or []
+            if not order and isinstance(result.get("racers"), dict):
+                ranked = []
+                for boat_key, racer in result["racers"].items():
+                    if isinstance(racer, dict):
+                        ranked.append((int(racer.get("place_number") or 99), int(boat_key)))
+                order = [boat for _, boat in sorted(ranked)]
+            if order and isinstance(order[0], list):
+                order = [item[0] for item in order]
+            values = [int(item) for item in order if str(item).isdigit()]
+            return values if len(values) == 6 and set(values) == set(range(1, 7)) else None
+        except (TypeError, ValueError, AttributeError, json.JSONDecodeError):
+            return None
+
+    st_boats = 0
+    total_boats = 0
+    complete_races = 0
+    partial_races = 0
+    foul_boats = 0
+    valid_saved_races = 0
+    for (ranking_raw,) in saved_rows:
+        try:
+            ranking = json.loads(ranking_raw or "[]")
+        except (TypeError, ValueError, json.JSONDecodeError):
+            continue
+        if not isinstance(ranking, list) or len(ranking) != 6:
+            continue
+        if not all(isinstance(item, dict) and item.get("new_ai_version") == "independent_v2" for item in ranking):
+            continue
+        valid_saved_races += 1
+        race_st = 0
+        for item in ranking:
+            breakdown = item.get("score_breakdown") or {}
+            st = breakdown.get("start_timing") or {}
+            total_boats += 1
+            if st.get("available") and st.get("raw") is not None:
+                st_boats += 1
+                race_st += 1
+                if st.get("foul"):
+                    foul_boats += 1
+        if race_st == 6:
+            complete_races += 1
+        elif race_st:
+            partial_races += 1
+
+    baseline = {"evaluated": 0, "head_hits": 0, "candidate_hits": 0}
+    simulated = {"evaluated": 0, "head_hits": 0, "candidate_hits": 0}
+    current_st_weights = []
+    for row in evaluated_rows:
+        _, _, _, heads_raw, ranking_raw, result_raw = row
+        try:
+            ranking = json.loads(ranking_raw or "[]")
+            heads = json.loads(heads_raw or "[]")
+        except (TypeError, ValueError, json.JSONDecodeError):
+            continue
+        actual = parse_order(result_raw)
+        if not actual or not isinstance(ranking, list) or len(ranking) != 6:
+            continue
+        if not all(isinstance(item, dict) and item.get("new_ai_version") == "independent_v2" for item in ranking):
+            continue
+        winner = actual[0]
+        baseline_order = [int(item.get("boat")) for item in sorted(
+            ranking, key=lambda item: (-float(item.get("score") or 0), int(item.get("boat") or 0))
+        )]
+        current_st = []
+        other_weight = []
+        valid_breakdown = True
+        for item in ranking:
+            breakdown = item.get("score_breakdown") or {}
+            st_part = breakdown.get("start_timing") or {}
+            if "percentile" not in st_part or "weight" not in st_part:
+                valid_breakdown = False
+                break
+            current_st.append(float(st_part.get("weight") or 0))
+            other_weight.append(sum(
+                float(part.get("weight") or 0)
+                for name, part in breakdown.items()
+                if name != "start_timing" and isinstance(part, dict)
+                and part.get("percentile") is not None and part.get("weight") is not None
+            ))
+        if not valid_breakdown:
+            continue
+        base_st = sum(current_st) / len(current_st)
+        base_other = sum(other_weight) / len(other_weight)
+        if base_st <= 0 or base_other <= 0:
+            continue
+        target_st = float(st_weight_percent) / 100.0
+        scale_other = (1.0 - target_st) / base_other
+        candidate_scores = []
+        for item in ranking:
+            breakdown = item.get("score_breakdown") or {}
+            score = 0.0
+            for name, part in breakdown.items():
+                if not isinstance(part, dict) or part.get("percentile") is None:
+                    continue
+                pct = float(part["percentile"])
+                weight = float(part.get("weight") or 0)
+                new_weight = target_st if name == "start_timing" else weight * scale_other
+                score += pct * new_weight
+            candidate_scores.append((int(item["boat"]), score))
+        candidate_order = [boat for boat, _ in sorted(candidate_scores, key=lambda pair: (-pair[1], pair[0]))]
+        try:
+            saved_heads = [int(value) for value in heads if str(value).isdigit()]
+        except (TypeError, ValueError):
+            saved_heads = []
+        if not saved_heads:
+            saved_heads = baseline_order[:2]
+        baseline["evaluated"] += 1
+        baseline["head_hits"] += int(baseline_order[0] == winner)
+        baseline["candidate_hits"] += int(winner in baseline_order[:2])
+        simulated["evaluated"] += 1
+        simulated["head_hits"] += int(candidate_order[0] == winner)
+        simulated["candidate_hits"] += int(winner in candidate_order[:2])
+        current_st_weights.append(base_st)
+
+    def rates(stat):
+        count = stat["evaluated"]
+        return {
+            **stat,
+            "head_hit_rate": round(stat["head_hits"] / count * 100, 2) if count else None,
+            "head_candidate_hit_rate": round(stat["candidate_hits"] / count * 100, 2) if count else None,
+        }
+
+    current_st_weight = round(sum(current_st_weights) / len(current_st_weights) * 100, 2) if current_st_weights else 14.45
+    return {
+        "available": True,
+        "date_from": date_from,
+        "date_to": date_to,
+        "st_weight_percent": round(float(st_weight_percent), 2),
+        "current_st_weight_percent": current_st_weight,
+        "saved_races": valid_saved_races,
+        "st_coverage": {
+            "boats_with_st": st_boats,
+            "boat_records": total_boats,
+            "boat_coverage_percent": round(st_boats / total_boats * 100, 2) if total_boats else None,
+            "complete_six_boat_races": complete_races,
+            "partial_st_races": partial_races,
+            "foul_st_boats": foul_boats,
+        },
+        "baseline": rates(baseline),
+        "simulated": rates(simulated),
+        "note": "読み取り専用。保存済みnew_ai_v2の艇別パーセンタイルを再加重した影響試算です。実AIの配点・予想・DBは変更しません。ST取得率の分母は保存済み独立予想の6艇データであり、取得試行全体に対する保存成功率ではありません。",
+    }
+
+
+@app.get("/api/verification/model-comparison/races")
+def list_four_model_saved_races(date: str | None = Query(default=None, pattern=r"^\d{8}$"),
+                                date_from: str | None = Query(default=None, pattern=r"^\d{8}$"),
+                                date_to: str | None = Query(default=None, pattern=r"^\d{8}$"),
+                                limit: int = Query(default=5000, ge=1, le=5000)):
+    """List only races with independently saved forecasts from all four models."""
+    if date and (date_from or date_to):
+        raise HTTPException(status_code=422, detail="dateとdate_from/date_toは同時に指定できません。")
+    if date_from and date_to and date_from > date_to:
+        raise HTTPException(status_code=422, detail="date_fromはdate_to以前の日付にしてください。")
+    if not getattr(provider, "_db_available", False):
+        return {"available": False, "races": [], "count": 0, "error": "database_unavailable"}
+    clauses = []
+    params = []
+    if date:
+        clauses.append("race_date=?")
+        params.append(date)
+    else:
+        if date_from:
+            clauses.append("race_date>=?")
+            params.append(date_from)
+        if date_to:
+            clauses.append("race_date<=?")
+            params.append(date_to)
+    where = ("WHERE " + " AND ".join(clauses)) if clauses else ""
+    sql = (
+        "SELECT race_date, venue_code, race_no, COUNT(DISTINCT model_key) AS model_count "
+        "FROM model_race_predictions " + where +
+        " GROUP BY race_date, venue_code, race_no "
+        "HAVING COUNT(DISTINCT CASE WHEN model_key IN "
+        "('new_ai_v2','legacy_ai','rideside','krestiva_character') THEN model_key END)=4 "
+        "ORDER BY race_date DESC, CAST(venue_code AS INTEGER), race_no LIMIT ?"
+    )
+    try:
+        with provider._db_connect() as db:
+            rows = db.execute(sql, tuple(params + [limit])).fetchall()
+        races = [{
+            "race_date": str(row[0]), "venue_code": str(row[1]),
+            "race_no": int(row[2]), "model_count": int(row[3] or 0)
+        } for row in rows]
+        # Report excluded partial-model races separately; never synthesize missing forecasts.
+        coverage_sql = (
+            "SELECT COUNT(*), "
+            "SUM(CASE WHEN model_count=4 THEN 1 ELSE 0 END), "
+            "SUM(CASE WHEN model_count BETWEEN 1 AND 3 THEN 1 ELSE 0 END), "
+            "SUM(CASE WHEN model_count BETWEEN 1 AND 3 AND has_new=0 THEN 1 ELSE 0 END), "
+            "SUM(CASE WHEN model_count BETWEEN 1 AND 3 AND has_legacy=0 THEN 1 ELSE 0 END), "
+            "SUM(CASE WHEN model_count BETWEEN 1 AND 3 AND has_rideside=0 THEN 1 ELSE 0 END), "
+            "SUM(CASE WHEN model_count BETWEEN 1 AND 3 AND has_character=0 THEN 1 ELSE 0 END) "
+            "FROM (SELECT race_date,venue_code,race_no,"
+            "COUNT(DISTINCT CASE WHEN model_key IN ('new_ai_v2','legacy_ai','rideside','krestiva_character') THEN model_key END) AS model_count,"
+            "MAX(CASE WHEN model_key='new_ai_v2' THEN 1 ELSE 0 END) AS has_new,"
+            "MAX(CASE WHEN model_key='legacy_ai' THEN 1 ELSE 0 END) AS has_legacy,"
+            "MAX(CASE WHEN model_key='rideside' THEN 1 ELSE 0 END) AS has_rideside,"
+            "MAX(CASE WHEN model_key='krestiva_character' THEN 1 ELSE 0 END) AS has_character "
+            "FROM model_race_predictions " + where +
+            " GROUP BY race_date,venue_code,race_no)"
+        )
+        with provider._db_connect() as db:
+            coverage_row = db.execute(coverage_sql, tuple(params)).fetchone()
+        coverage = {
+            "total_races": int((coverage_row[0] if coverage_row else 0) or 0),
+            "four_model_races": int((coverage_row[1] if coverage_row else 0) or 0),
+            "partial_races": int((coverage_row[2] if coverage_row else 0) or 0),
+            "missing_by_model": {
+                "new_ai_v2": int((coverage_row[3] if coverage_row else 0) or 0),
+                "legacy_ai": int((coverage_row[4] if coverage_row else 0) or 0),
+                "rideside": int((coverage_row[5] if coverage_row else 0) or 0),
+                "krestiva_character": int((coverage_row[6] if coverage_row else 0) or 0),
+            },
+        }
+        return {"available": True, "races": races, "count": len(races), "coverage": coverage}
+    except Exception as exc:
+        logger.exception("FOUR_MODEL_SAVED_RACES_LIST_FAILED")
+        return {"available": False, "races": [], "count": 0, "error": type(exc).__name__}
+
+
+@app.post("/api/verification/model-race/generate/{race_date}/{venue}/{race_no}")
+async def generate_new_ai_model_race_prediction(race_date: str, venue: str, race_no: int):
+    """Explicitly generate and independently save the course-history model when evidence is complete."""
+    if not re.fullmatch(r"\d{8}", str(race_date or "")):
+        raise HTTPException(status_code=422, detail="日付はYYYYMMDD形式で指定してください。")
+    if not str(venue).isdigit() or int(venue) not in range(1, 25) or race_no not in range(1, 13):
+        raise HTTPException(status_code=422, detail="競艇場またはレース番号が正しくありません。")
+    if not getattr(provider, "_db_available", False):
+        raise HTTPException(status_code=503, detail="データベースを利用できません。")
+    required_keys = {"new_ai_v2", "legacy_ai", "rideside", "krestiva_character"}
+    existing_keys = set()
+    try:
+        with provider._db_connect() as db:
+            existing_rows = db.execute(
+                "SELECT model_key FROM model_race_predictions WHERE race_date=? AND venue_code=? AND race_no=?",
+                (race_date, str(int(venue)), int(race_no))
+            ).fetchall()
+        raw_existing_keys = {str(row[0]) for row in existing_rows}
+        required_keys = {"new_ai_v2", "legacy_ai", "rideside", "krestiva_character"}
+        existing_keys = set()
+        for model_key in required_keys:
+            if model_key in raw_existing_keys and await asyncio.to_thread(
+                _saved_model_prediction_has_tickets, race_date, int(venue), race_no, model_key
+            ):
+                existing_keys.add(model_key)
+                await asyncio.to_thread(
+                    _record_model_prediction_save_status, race_date, int(venue), race_no,
+                    model_key, "saved", "既存の独立保存アーカイブ（6艇順位・有効買い目）を確認",
+                    {"archive_verified": True, "source": "missing_model_recovery"}
+                )
+        if required_keys.issubset(existing_keys):
+            return {"saved": True, "already_saved": True, "model_key": "new_ai_v2"}
+        # Historical backfill path: reuse only the exact feature snapshot saved
+        # with the original unified prediction. Never refresh live race data for a
+        # past race and never infer exhibition/ST/course values that were absent.
+        if race_date < datetime.now(ZoneInfo("Asia/Tokyo")).strftime("%Y%m%d"):
+            with provider._db_connect() as db:
+                evidence_row = db.execute(
+                    "SELECT feature_evidence_json FROM race_predictions "
+                    "WHERE race_date=? AND venue_code=? AND race_no=?",
+                    (race_date, str(int(venue)), int(race_no))
+                ).fetchone()
+            evidence = {}
+            try:
+                evidence = json.loads((evidence_row[0] if evidence_row else None) or "{}")
+            except (TypeError, ValueError):
+                evidence = {}
+            if isinstance(evidence, dict) and all(
+                str(n) in evidence and isinstance(evidence[str(n)], dict)
+                and isinstance(evidence[str(n)].get("features"), dict)
+                for n in range(1, 7)
+            ):
+                # Never coerce absent historical evidence to zero: that would turn
+                # unknown values into apparently real performance signals.
+                required_features = (
+                    "racer_win_rate", "local_win_rate", "motor_win_rate",
+                    "boat_win_rate", "course_win_rate", "exhibition_time",
+                    "start_timing", "course_number",
+                )
+                missing_by_boat = {}
+                saved_boats = []
+                for n in range(1, 7):
+                    item = evidence[str(n)]
+                    features = dict(item.get("features") or {})
+                    missing = [name for name in required_features if features.get(name) is None]
+                    if missing:
+                        missing_by_boat[str(n)] = missing
+                        continue
+                    payload = {
+                        "boat": n,
+                        "racer": str(item.get("racer") or ""),
+                        "racer_number": item.get("racer_number"),
+                        **features,
+                    }
+                    saved_boats.append(Boat.model_validate(payload))
+                if missing_by_boat:
+                    reason = "保存済み過去データに必要な展示・ST・選手指標が不足"
+                    for model_key in required_keys - existing_keys:
+                        await asyncio.to_thread(
+                            _record_model_prediction_save_status, race_date, int(venue), race_no,
+                            model_key, "generation_failed", reason,
+                            {"historical_feature_replay": True, "missing_by_boat": missing_by_boat}
+                        )
+                    logger.info(
+                        "HISTORICAL_FEATURE_BACKFILL_SKIPPED date=%s venue=%s race=%s missing_by_boat=%s",
+                        race_date, venue, race_no, json.dumps(missing_by_boat, ensure_ascii=False, sort_keys=True)
+                    )
+                    return {
+                        "saved": False, "skipped": True, "reason": "historical_features_incomplete",
+                        "missing_by_boat": missing_by_boat, "race_date": race_date,
+                        "venue_code": str(int(venue)), "race_no": race_no,
+                    }
+                snapshot = await asyncio.to_thread(_load_boaters_ai_snapshot, race_date, str(int(venue)), race_no)
+                events = (snapshot or {}).get("events") or []
+                legacy_ranking = rank_boats(saved_boats)
+                new_ranking = rank_new_ai_boats(saved_boats, events)
+                character_ranking = rank_krestiva_character_boats(saved_boats, events)
+                rideside_ranking = rank_rideside_boats(saved_boats, events)
+                if all(len(x) == 6 for x in (legacy_ranking, new_ranking, character_ranking, rideside_ranking)):
+                    missing_inputs = []
+                    for name in ("entry_course_top3_rate", "entry_course_average_st", "entry_course_start_order"):
+                        if not all(getattr(b, name, None) is not None for b in saved_boats):
+                            missing_inputs.append(name)
+                    source = "historical_saved_feature_backfill_v2;missing=" + (
+                        ",".join(missing_inputs) if missing_inputs else "none"
+                    )
+                    model_specs = (
+                        ("legacy_ai", legacy_ranking, candidate_tickets([int(x["boat"]) for x in legacy_ranking[:2]]), "legacy"),
+                        ("new_ai_v2", new_ranking, candidate_tickets([int(x["boat"]) for x in new_ranking[:2]]), "new"),
+                        ("krestiva_character", character_ranking, krestiva_character_tickets(character_ranking), "character"),
+                        ("rideside", rideside_ranking, independent_rideside_tickets(rideside_ranking), "rideside"),
+                    )
+                    saved_keys = []
+                    for model_key, ranking, tickets, label in model_specs:
+                        if model_key in existing_keys:
+                            continue
+                        heads = [int(x["boat"]) for x in ranking[:2]]
+                        ok = await asyncio.to_thread(
+                            provider.save_model_race_prediction, race_date, str(int(venue)), race_no,
+                            model_key, heads, ranking, tickets, None, source + ":" + label,
+                            preserve_existing=True
+                        )
+                        verified = bool(ok) and await asyncio.to_thread(
+                            _saved_model_prediction_has_tickets, race_date, int(venue), race_no, model_key
+                        )
+                        await asyncio.to_thread(
+                            _record_model_prediction_save_status, race_date, int(venue), race_no,
+                            model_key, "saved" if verified else "save_failed",
+                            "過去保存済みデータからの独立再構成を確認" if verified else "保存後の6艇順位・有効買い目を確認できません",
+                            {"historical_feature_replay": True, "archive_verified": verified, "source": source}
+                        )
+                        if verified:
+                            saved_keys.append(model_key)
+                    logger.info(
+                        "HISTORICAL_FEATURE_BACKFILL date=%s venue=%s race=%s saved=%s missing_inputs=%s",
+                        race_date, venue, race_no, ",".join(saved_keys), ",".join(missing_inputs)
+                    )
+                    return {
+                        "saved": bool(saved_keys), "already_saved": not bool(saved_keys),
+                        "historical_backfill": True, "saved_models": saved_keys,
+                        "missing_inputs": missing_inputs, "race_date": race_date,
+                        "venue_code": str(int(venue)), "race_no": race_no,
+                    }
+        bundle = await provider.get_race_bundle(str(int(venue)), race_no, race_date=race_date, force_refresh=True)
+        raw_race = (bundle or {}).get("race") if isinstance(bundle, dict) else None
+        if not isinstance(raw_race, dict):
+            raise HTTPException(status_code=409, detail="出走表を取得できません。")
+        raw_race["race_date"] = race_date
+        race = Race.model_validate(raw_race)
+        preview = (bundle or {}).get("preview") or {}
+        if not preview.get("available"):
+            raise HTTPException(status_code=409, detail="展示・ST情報がまだ公開されていません。")
+        await _ensure_official_course_history(race)
+        if not _course_history_evidence_complete(race):
+            diagnostic = _course_history_diagnostic(race)
+            logger.warning(
+                "NEW_AI_COURSE_HISTORY_DIAGNOSTIC date=%s venue=%s race=%s details=%s",
+                race_date, venue, race_no,
+                __import__("json").dumps(diagnostic, ensure_ascii=False, separators=(",", ":"))
+            )
+            raise HTTPException(status_code=409, detail="6艇分の公式コース履歴データがそろっていません。")
+        snapshot, _ = await asyncio.to_thread(_boaters_escape_snapshot_for_race, race)
+        legacy_ranking = rank_boats(race.boats)
+        new_ranking = rank_new_ai_boats(race.boats, (snapshot or {}).get("events") or [])
+        character_ranking = rank_krestiva_character_boats(race.boats, (snapshot or {}).get("events") or [])
+        rideside_ranking = rank_rideside_boats(race.boats, (snapshot or {}).get("events") or [])
+        if len(new_ranking) != 6 or len(character_ranking) != 6 or len(rideside_ranking) != 6:
+            raise HTTPException(status_code=409, detail="独立モデルの順位を計算できません。")
+        _attach_course_history_provenance(race, new_ranking)
+        legacy_heads = [int(row["boat"]) for row in legacy_ranking[:2]]
+        new_heads = [int(row["boat"]) for row in new_ranking[:2]]
+        character_heads = [int(row["boat"]) for row in character_ranking[:2]]
+        rideside_heads = [int(row["boat"]) for row in rideside_ranking[:2]]
+        legacy_saved = await asyncio.to_thread(
+            provider.save_model_race_prediction, race_date, str(int(venue)), race_no,
+            "legacy_ai", legacy_heads, legacy_ranking, candidate_tickets(legacy_heads),
+            None, "manual_legacy_base_ranker", preserve_existing=True
+        )
+        saved = await asyncio.to_thread(provider.save_model_race_prediction, race_date, str(int(venue)), race_no, "new_ai_v2", new_heads, new_ranking, candidate_tickets(new_heads), None, "manual_independent_new_ai_v2", preserve_existing=True)
+        character_saved = await asyncio.to_thread(provider.save_model_race_prediction, race_date, str(int(venue)), race_no, "krestiva_character", character_heads, character_ranking, krestiva_character_tickets(character_ranking), None, "manual_krestiva_character_v2", preserve_existing=True)
+        rideside_saved = await asyncio.to_thread(
+            provider.save_model_race_prediction, race_date, str(int(venue)), race_no,
+            "rideside", rideside_heads, rideside_ranking, independent_rideside_tickets(rideside_ranking),
+            None, "manual_independent_rideside_v1", preserve_existing=True
+        )
+        save_results = (
+            ("legacy_ai", legacy_saved), ("new_ai_v2", saved),
+            ("krestiva_character", character_saved), ("rideside", rideside_saved),
+        )
+        for model_key, save_ok in save_results:
+            verified = bool(save_ok) and await asyncio.to_thread(
+                _saved_model_prediction_has_tickets, race_date, int(venue), race_no, model_key
+            )
+            await asyncio.to_thread(
+                _record_model_prediction_save_status, race_date, int(venue), race_no,
+                model_key, "saved" if verified else "save_failed",
+                "独立予想の保存と有効買い目を確認済み" if verified else "保存後の6艇順位・有効買い目を確認できません",
+                {"archive_verified": verified, "source": "on_demand_four_model_generation"}
+            )
+        all_saved_verified = True
+        for key, ok in save_results:
+            if not bool(ok) or not await asyncio.to_thread(
+                _saved_model_prediction_has_tickets, race_date, int(venue), race_no, key
+            ):
+                all_saved_verified = False
+        if not all_saved_verified:
+            raise HTTPException(status_code=503, detail="4モデルの保存確認に失敗しました。保存状況を記録しました。")
+        logger.info("NEW_AI_V2_ON_DEMAND_SAVED date=%s venue=%s race=%s tickets=%s",
+                    race_date, venue, race_no, len(candidate_tickets(new_heads)))
+        return {"saved": True, "already_saved": False, "model_key": "new_ai_v2",
+                "race_date": race_date, "venue_code": str(int(venue)),
+                "race_no": race_no, "heads": new_heads, "character_heads": character_heads, "rideside_heads": rideside_heads, "ticket_count": len(candidate_tickets(new_heads)), "legacy_heads": legacy_heads, "legacy_saved": legacy_saved, "character_saved": character_saved, "rideside_saved": rideside_saved}
+    except HTTPException as exc:
+        detail = str(exc.detail or "生成条件を満たしていません")
+        state = (
+            "waiting_preview" if "展示・ST情報" in detail or "出走表" in detail
+            else "waiting_course_history" if "公式コース履歴" in detail
+            else "generation_failed"
+        )
+        for model_key in required_keys:
+            if model_key not in existing_keys:
+                await asyncio.to_thread(
+                    _record_model_prediction_save_status, race_date, int(venue), race_no,
+                    model_key, state, detail
+                )
+        raise
+    except Exception as exc:
+        logger.exception("NEW_AI_V2_ON_DEMAND_GENERATION_FAILED")
+        for model_key in required_keys:
+            if model_key not in existing_keys:
+                await asyncio.to_thread(
+                    _record_model_prediction_save_status, race_date, int(venue), race_no,
+                    model_key, "generation_failed", type(exc).__name__
+                )
+        raise HTTPException(status_code=500, detail="新AI予想の生成に失敗しました：" + type(exc).__name__)
+
+
+
+# In-memory progress for the staging-only, evidence-gated bulk generator.
+_NEW_AI_BULK_JOBS = {}
+
+def _persist_new_ai_bulk_job(job):
+    """Persist bulk-job state in staging PostgreSQL so status survives worker restarts."""
+    if not getattr(provider, "_db_available", False):
+        return
+    try:
+        with provider._db_connect() as db:
+            db.execute(
+                """INSERT INTO new_ai_bulk_jobs
+                   (job_id,race_date,status,total,processed,saved,already_saved,skipped,failed,
+                    current_json,targets_json,skip_reasons_json,skip_reason_counts_json,errors_json,
+                    updated_at,started_at,finished_at)
+                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?, ?,?)
+                   ON CONFLICT(job_id) DO UPDATE SET
+                    status=excluded.status, processed=excluded.processed, saved=excluded.saved,
+                    already_saved=excluded.already_saved, skipped=excluded.skipped, failed=excluded.failed,
+                    current_json=excluded.current_json, skip_reasons_json=excluded.skip_reasons_json,
+                    skip_reason_counts_json=excluded.skip_reason_counts_json, errors_json=excluded.errors_json,
+                    updated_at=excluded.updated_at, started_at=COALESCE(new_ai_bulk_jobs.started_at,excluded.started_at),
+                    finished_at=excluded.finished_at""",
+                (job["job_id"], job["race_date"], job["status"], job["total"], job["processed"],
+                 job["saved"], job["already_saved"], job["skipped"], job["failed"],
+                 json.dumps(job.get("current"), ensure_ascii=False),
+                 json.dumps(job.get("targets", []), ensure_ascii=False),
+                 json.dumps(job.get("skip_reasons", []), ensure_ascii=False),
+                 json.dumps(job.get("skip_reason_counts", {}), ensure_ascii=False),
+                 json.dumps(job.get("errors", []), ensure_ascii=False),
+                 datetime.now(ZoneInfo("Asia/Tokyo")).isoformat(),
+                 job.get("started_at"), job.get("finished_at"))
+            )
+    except Exception:
+        logger.exception("NEW_AI_BULK_PERSIST_FAILED job=%s", job.get("job_id"))
+
+_NEW_AI_WAITING_TASK = None
+_NEW_AI_WAITING_STATUS = {
+    "running": False, "date": None, "checked": 0, "saved": 0,
+    "waiting_preview": 0, "waiting_history": 0, "last_check": None
+}
+
+async def _new_ai_waiting_worker():
+    """Revisit today's unsaved races after publication; no manual bulk rerun required."""
+    global _NEW_AI_WAITING_STATUS
+    semaphore = asyncio.Semaphore(2)
+    while True:
+        try:
+            race_date = datetime.now(ZoneInfo("Asia/Tokyo")).strftime("%Y%m%d")
+            if not getattr(provider, "_db_available", False):
+                await asyncio.sleep(300)
+                continue
+            def load_targets():
+                with provider._db_connect() as db:
+                    rows = db.execute(
+                        """SELECT p.venue_code, p.race_no
+                           FROM race_predictions p
+                           WHERE p.race_date=?
+                             AND (SELECT COUNT(DISTINCT m.model_key) FROM model_race_predictions m
+                                  WHERE m.race_date=p.race_date AND m.venue_code=p.venue_code
+                                    AND m.race_no=p.race_no
+                                    AND m.model_key IN ('new_ai_v2','legacy_ai','rideside','krestiva_character')) < 4
+                           ORDER BY CAST(p.venue_code AS INTEGER), p.race_no""",
+                        (race_date,)
+                    ).fetchall()
+                return [(str(row[0]), int(row[1])) for row in rows]
+            targets = await asyncio.to_thread(load_targets)
+            saved = waiting_preview = waiting_history = checked = 0
+
+            async def check_one(venue, race_no):
+                nonlocal saved, waiting_preview, waiting_history, checked
+                async with semaphore:
+                    try:
+                        result = await generate_new_ai_model_race_prediction(race_date, venue, race_no)
+                        if result.get("saved") and not result.get("already_saved"):
+                            saved += 1
+                    except HTTPException as exc:
+                        reason = str(exc.detail or "")
+                        if "展示・ST情報がまだ公開" in reason:
+                            waiting_preview += 1
+                        elif "公式コース履歴データがそろっていません" in reason:
+                            waiting_history += 1
+                    except Exception:
+                        logger.exception("NEW_AI_WAITING_CHECK_FAILED venue=%s race=%s", venue, race_no)
+                    finally:
+                        checked += 1
+
+            # Limit each cycle to 12 races; rotate order by current 5-minute slot.
+            if targets:
+                offset = (int(datetime.now(ZoneInfo("Asia/Tokyo")).timestamp()) // 300 * 12) % len(targets)
+                batch = (targets[offset:] + targets[:offset])[:12]
+                await asyncio.gather(*(check_one(v, n) for v, n in batch))
+            _NEW_AI_WAITING_STATUS = {
+                "running": True, "date": race_date, "checked": checked,
+                "remaining": max(0, len(targets) - saved),
+                "saved": saved, "waiting_preview": waiting_preview,
+                "waiting_history": waiting_history,
+                "last_check": datetime.now(ZoneInfo("Asia/Tokyo")).isoformat(timespec="seconds")
+            }
+            logger.info("NEW_AI_WAITING_SCAN date=%s targets=%s checked=%s saved=%s waiting_preview=%s waiting_history=%s",
+                        race_date, len(targets), checked, saved, waiting_preview, waiting_history)
+            await asyncio.sleep(300)
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            logger.exception("NEW_AI_WAITING_WORKER_ERROR")
+            await asyncio.sleep(300)
+
+
+async def _run_new_ai_bulk_job(job_id: str, race_date: str, targets: list):
+    job = _NEW_AI_BULK_JOBS.get(job_id)
+    if not job:
+        return
+    job["status"] = "running"
+    job["started_at"] = datetime.now(ZoneInfo("Asia/Tokyo")).isoformat()
+    _persist_new_ai_bulk_job(job)
+    # Three races can progress concurrently. Official racer-profile HTTP access
+    # remains globally limited by the provider semaphore to protect the source.
+    race_limit = asyncio.Semaphore(3)
+
+    async def process_one(venue, race_no):
+        async with race_limit:
+            job["current"] = {"venue_code": venue, "race_no": race_no}
+            logger.info("NEW_AI_BULK_RACE_START job=%s date=%s venue=%s race=%s",
+                        job_id, race_date, venue, race_no)
+            try:
+                # A single missing/slow official profile must never block the whole batch.
+                result = await asyncio.wait_for(
+                    generate_new_ai_model_race_prediction(race_date, venue, race_no),
+                    timeout=75
+                )
+                if result.get("saved") and not result.get("already_saved"):
+                    job["saved"] += 1
+                else:
+                    job["already_saved"] += 1
+            except asyncio.TimeoutError:
+                job["failed"] += 1
+                reason = "1レースの生成が75秒を超えたためタイムアウトしました"
+                if len(job["errors"]) < 20:
+                    job["errors"].append({"venue_code": venue, "race_no": race_no, "reason": reason})
+                logger.warning("NEW_AI_BULK_RACE_TIMEOUT job=%s venue=%s race=%s",
+                               job_id, venue, race_no)
+            except HTTPException as exc:
+                detail = str(exc.detail or "")
+                if exc.status_code == 409:
+                    job["skipped"] += 1
+                    job["skip_reason_counts"][detail] = job["skip_reason_counts"].get(detail, 0) + 1
+                    if len(job["skip_reasons"]) < 20:
+                        job["skip_reasons"].append({"venue_code": venue, "race_no": race_no, "reason": detail})
+                else:
+                    job["failed"] += 1
+                    if len(job["errors"]) < 20:
+                        job["errors"].append({"venue_code": venue, "race_no": race_no, "reason": detail})
+            except Exception as exc:
+                job["failed"] += 1
+                if len(job["errors"]) < 20:
+                    job["errors"].append({"venue_code": venue, "race_no": race_no, "reason": type(exc).__name__})
+                logger.exception("NEW_AI_BULK_RACE_FAILED job=%s venue=%s race=%s",
+                                 job_id, venue, race_no)
+            finally:
+                job["processed"] += 1
+                _persist_new_ai_bulk_job(job)
+                logger.info("NEW_AI_BULK_RACE_DONE job=%s venue=%s race=%s processed=%s/%s saved=%s skipped=%s failed=%s",
+                            job_id, venue, race_no, job["processed"], job["total"],
+                            job["saved"], job["skipped"], job["failed"])
+
+    await asyncio.gather(*(process_one(venue, race_no) for venue, race_no in targets))
+    job["current"] = None
+    job["status"] = "completed"
+    job["finished_at"] = datetime.now(ZoneInfo("Asia/Tokyo")).isoformat()
+    _persist_new_ai_bulk_job(job)
+
+async def _resume_interrupted_new_ai_bulk_jobs():
+    """Resume queued/running bulk jobs after a Render process restart."""
+    if not getattr(provider, "_db_available", False):
+        logger.warning("NEW_AI_BULK_RESUME_SKIPPED database_unavailable")
+        return
+    try:
+        def load_jobs():
+            with provider._db_connect() as db:
+                return db.execute(
+                    """SELECT job_id,race_date,total,targets_json
+                       FROM new_ai_bulk_jobs
+                       WHERE status IN ('queued','running')
+                       ORDER BY created_at"""
+                ).fetchall()
+        rows = await asyncio.to_thread(load_jobs)
+        if not rows:
+            logger.info("NEW_AI_BULK_NO_INTERRUPTED_JOBS")
+            return
+        logger.warning("NEW_AI_BULK_RESUME_FOUND count=%s", len(rows))
+        for row in rows:
+            job_id, race_date, total, targets_raw = row
+            try:
+                targets = json.loads(targets_raw or "[]")
+                targets = [(str(item[0]), int(item[1])) for item in targets
+                           if isinstance(item, (list, tuple)) and len(item) == 2]
+            except (TypeError, ValueError):
+                logger.exception("NEW_AI_BULK_RESUME_TARGETS_INVALID job=%s", job_id)
+                continue
+            if not targets:
+                logger.error("NEW_AI_BULK_RESUME_EMPTY_TARGETS job=%s", job_id)
+                continue
+            # Re-run the complete target list: the generator is idempotent for
+            # already-saved model rows, so completed races are safely counted again.
+            job = {
+                "job_id": str(job_id), "race_date": str(race_date), "status": "queued",
+                "total": int(total or len(targets)), "processed": 0, "saved": 0,
+                "already_saved": 0, "skipped": 0, "failed": 0,
+                "current": None, "targets": targets, "skip_reasons": [],
+                "skip_reason_counts": {}, "errors": [], "started_at": None, "finished_at": None
+            }
+            _NEW_AI_BULK_JOBS[str(job_id)] = job
+            _persist_new_ai_bulk_job(job)
+            asyncio.create_task(_run_new_ai_bulk_job(str(job_id), str(race_date), targets))
+            logger.warning("NEW_AI_BULK_RESUME_SCHEDULED job=%s date=%s targets=%s",
+                           job_id, race_date, len(targets))
+    except Exception:
+        logger.exception("NEW_AI_BULK_RESUME_FAILED")
+
+
+@app.on_event("startup")
+async def resume_interrupted_new_ai_bulk_jobs():
+    # Schedule recovery without delaying the ASGI startup handshake.
+    asyncio.create_task(_resume_interrupted_new_ai_bulk_jobs())
+
+
+@app.post("/api/verification/model-race/generate-missing/{race_date}")
+async def start_new_ai_bulk_generation(race_date: str, background_tasks: BackgroundTasks):
+    if not re.fullmatch(r"\d{8}", str(race_date or "")):
+        raise HTTPException(status_code=422, detail="日付はYYYYMMDD形式で指定してください。")
+    try:
+        datetime.strptime(race_date, "%Y%m%d")
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail="実在する日付を指定してください。") from exc
+    if not getattr(provider, "_db_available", False):
+        raise HTTPException(status_code=503, detail="データベースを利用できません。")
+    for existing in _NEW_AI_BULK_JOBS.values():
+        if existing.get("race_date") == race_date and existing.get("status") == "running":
+            return {"started": False, "already_running": True, "job_id": existing["job_id"]}
+    try:
+        with provider._db_connect() as db:
+            rows = db.execute(
+                """SELECT p.venue_code, p.race_no
+                   FROM race_predictions p
+                           WHERE p.race_date=?
+                             AND (SELECT COUNT(DISTINCT m.model_key) FROM model_race_predictions m
+                                  WHERE m.race_date=p.race_date AND m.venue_code=p.venue_code
+                                    AND m.race_no=p.race_no
+                                    AND m.model_key IN ('new_ai_v2','legacy_ai','rideside','krestiva_character')) < 4
+                   ORDER BY CAST(p.venue_code AS INTEGER), p.race_no""",
+                (race_date,)
+            ).fetchall()
+        targets = [(str(row[0]), int(row[1])) for row in rows]
+    except Exception as exc:
+        logger.exception("NEW_AI_BULK_TARGET_DISCOVERY_FAILED")
+        raise HTTPException(status_code=503, detail="未保存レースの確認に失敗しました：" + type(exc).__name__)
+    if not targets:
+        return {"started": False, "already_complete": True, "total": 0}
+    job_id = secrets.token_urlsafe(12)
+    job = {
+        "job_id": job_id, "race_date": race_date, "status": "queued",
+        "total": len(targets), "processed": 0, "saved": 0,
+        "already_saved": 0, "skipped": 0, "failed": 0,
+        "current": None, "targets": targets, "skip_reasons": [],
+        "skip_reason_counts": {}, "errors": [], "started_at": None, "finished_at": None
+    }
+    _NEW_AI_BULK_JOBS[job_id] = job
+    _persist_new_ai_bulk_job(job)
+    background_tasks.add_task(_run_new_ai_bulk_job, job_id, race_date, targets)
+    return {"started": True, "job_id": job_id, "total": len(targets)}
+
+@app.post("/api/verification/model-race/generate-one-missing/{race_date}")
+async def start_new_ai_single_generation_test(race_date: str, background_tasks: BackgroundTasks):
+    """Generate at most one missing new-AI race for a controlled staging test."""
+    if not re.fullmatch(r"\d{8}", str(race_date or "")):
+        raise HTTPException(status_code=422, detail="日付はYYYYMMDD形式で指定してください。")
+    try:
+        datetime.strptime(race_date, "%Y%m%d")
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail="実在する日付を指定してください。") from exc
+    if not getattr(provider, "_db_available", False):
+        raise HTTPException(status_code=503, detail="データベースを利用できません。")
+    for existing in _NEW_AI_BULK_JOBS.values():
+        if existing.get("race_date") == race_date and existing.get("status") == "running":
+            raise HTTPException(status_code=409, detail="同じ日付の生成処理が実行中です。先に進捗を確認してください。")
+    try:
+        with provider._db_connect() as db:
+            row = db.execute(
+                """SELECT p.venue_code,p.race_no
+                   FROM race_predictions p
+                           WHERE p.race_date=?
+                             AND (SELECT COUNT(DISTINCT m.model_key) FROM model_race_predictions m
+                                  WHERE m.race_date=p.race_date AND m.venue_code=p.venue_code
+                                    AND m.race_no=p.race_no
+                                    AND m.model_key IN ('new_ai_v2','legacy_ai','rideside','krestiva_character')) < 4
+                   ORDER BY CAST(p.venue_code AS INTEGER),p.race_no LIMIT 1""",
+                (race_date,)
+            ).fetchone()
+    except Exception as exc:
+        logger.exception("NEW_AI_SINGLE_TEST_TARGET_FAILED")
+        raise HTTPException(status_code=503, detail="テスト対象の確認に失敗しました：" + type(exc).__name__)
+    if not row:
+        return {"started": False, "already_complete": True, "total": 0}
+    targets = [(str(row[0]), int(row[1]))]
+    job_id = secrets.token_urlsafe(12)
+    job = {
+        "job_id": job_id, "race_date": race_date, "status": "queued",
+        "total": 1, "processed": 0, "saved": 0, "already_saved": 0,
+        "skipped": 0, "failed": 0, "current": None, "targets": targets,
+        "skip_reasons": [], "skip_reason_counts": {}, "errors": [],
+        "started_at": None, "finished_at": None
+    }
+    _NEW_AI_BULK_JOBS[job_id] = job
+    _persist_new_ai_bulk_job(job)
+    background_tasks.add_task(_run_new_ai_bulk_job, job_id, race_date, targets)
+    logger.info("NEW_AI_SINGLE_TEST_STARTED job=%s date=%s venue=%s race=%s",
+                job_id, race_date, targets[0][0], targets[0][1])
+    return {"started": True, "job_id": job_id, "total": 1, "target": {"venue_code": targets[0][0], "race_no": targets[0][1]}}
+
+@app.get("/api/verification/model-race/waiting-status")
+def get_new_ai_waiting_status():
+    return dict(_NEW_AI_WAITING_STATUS)
+
+@app.get("/api/verification/model-race/bulk-status/{job_id}")
+def get_new_ai_bulk_generation_status(job_id: str):
+    job = _NEW_AI_BULK_JOBS.get(job_id)
+    if job:
+        return dict(job)
+    try:
+        with provider._db_connect() as db:
+            row = db.execute(
+                "SELECT job_id,race_date,status,total,processed,saved,already_saved,skipped,failed,current_json,targets_json,skip_reasons_json,skip_reason_counts_json,errors_json,created_at,updated_at,started_at,finished_at FROM new_ai_bulk_jobs WHERE job_id=?",
+                (job_id,)
+            ).fetchone()
+        if row:
+            keys = ["job_id","race_date","status","total","processed","saved","already_saved","skipped","failed"]
+            restored = dict(zip(keys, row[:9]))
+            for key, value in zip(["current","targets","skip_reasons","skip_reason_counts","errors"], row[9:14]):
+                try: restored[key] = json.loads(value or ("{}" if key=="skip_reason_counts" else "[]"))
+                except (TypeError, ValueError): restored[key] = {} if key=="skip_reason_counts" else []
+            restored.update({"updated_at": row[15], "started_at": row[16], "finished_at": row[17]})
+            return restored
+    except Exception:
+        logger.exception("NEW_AI_BULK_STATUS_DB_READ_FAILED job=%s", job_id)
+    raise HTTPException(status_code=404, detail="一括生成ジョブが見つかりません。")
+
+@app.get("/api/verification/model-race/{race_date}/{venue}/{race_no}")
+async def get_model_race_predictions(race_date: str, venue: str, race_no: int):
+    """Read-only per-race independent model forecasts for the UI."""
+    if not re.fullmatch(r"\d{8}", str(race_date or "")):
+        raise HTTPException(status_code=422, detail="日付はYYYYMMDD形式で指定してください。")
+    if not str(venue).isdigit() or int(venue) not in range(1, 25) or race_no not in range(1, 13):
+        raise HTTPException(status_code=422, detail="競艇場またはレース番号が正しくありません。")
+    result = {"available": True, "race_date": race_date, "venue_code": str(int(venue)), "race_no": race_no, "models": {}}
+    if not getattr(provider, "_db_available", False):
+        return {**result, "available": False, "reason": "database_unavailable"}
+    # Read saved forecasts first. A saved forecast must render immediately; do not
+    # fetch live race/course-history data just to display an already-saved record.
+    try:
+        with provider._db_connect() as db:
+            rows = db.execute(
+                "SELECT model_key,heads_json,ranking_json,tickets_json,combined_odds,source_label,saved_at "
+                "FROM model_race_predictions WHERE race_date=? AND venue_code=? AND race_no=?",
+                (str(race_date), str(int(venue)), int(race_no))
+            ).fetchall()
+        for row in rows:
+            key = str(row[0])
+            if key not in ("new_ai_v2", "legacy_ai", "rideside", "krestiva_character"):
+                continue
+            def parsed(value):
+                try:
+                    return json.loads(value or "[]")
+                except (TypeError, ValueError):
+                    return []
+            result["models"][key] = {
+                "heads": parsed(row[1]), "ranking": parsed(row[2]), "tickets": parsed(row[3]),
+                "combined_odds": row[4], "source_label": str(row[5] or ""), "saved_at": str(row[6] or "")
+            }
+        # This endpoint is polled by the comparison UI. Return the saved rows
+        # immediately, including an empty/partial set; do not trigger slow live
+        # race-bundle diagnostics on every polling request.
+        return result
+    except Exception as exc:
+        logger.exception("MODEL_RACE_PREDICTION_READ_FAILED")
+        return {**result, "available": False, "reason": type(exc).__name__}
+
+    # Historical races must be diagnosed from the exact feature snapshot used
+    # for the original prediction. Never use refreshed live values to claim that
+    # a historical backfill is ready.
+    if race_date < datetime.now(ZoneInfo("Asia/Tokyo")).strftime("%Y%m%d"):
+        try:
+            with provider._db_connect() as db:
+                evidence_row = db.execute(
+                    "SELECT feature_evidence_json FROM race_predictions "
+                    "WHERE race_date=? AND venue_code=? AND race_no=?",
+                    (race_date, str(int(venue)), int(race_no))
+                ).fetchone()
+            evidence = {}
+            try:
+                evidence = json.loads((evidence_row[0] if evidence_row else None) or "{}")
+            except (TypeError, ValueError):
+                evidence = {}
+            required_features = (
+                "racer_win_rate", "local_win_rate", "motor_win_rate",
+                "boat_win_rate", "course_win_rate", "exhibition_time",
+                "start_timing", "course_number",
+            )
+            lanes = []
+            seen_courses = set()
+            for n in range(1, 7):
+                item = evidence.get(str(n)) if isinstance(evidence, dict) else None
+                features = dict((item or {}).get("features") or {}) if isinstance(item, dict) else {}
+                missing = [name for name in required_features if features.get(name) is None]
+                course = features.get("course_number")
+                try:
+                    course_no = int(course or 0)
+                except (TypeError, ValueError):
+                    course_no = 0
+                if not 1 <= course_no <= 6:
+                    if "course_number" not in missing:
+                        missing.append("course_number")
+                elif course_no in seen_courses:
+                    missing.append("進入コース重複")
+                else:
+                    seen_courses.add(course_no)
+                lanes.append({
+                    "boat": n, "racer_number": (item or {}).get("racer_number"),
+                    "course_number": course, "complete": not missing, "missing": missing
+                })
+            result["new_ai_diagnostic"] = {
+                "available": True, "boat_count": sum(1 for n in range(1,7)
+                    if isinstance(evidence, dict) and isinstance(evidence.get(str(n)), dict)
+                    and isinstance(evidence[str(n)].get("features"), dict)),
+                "complete_count": sum(1 for item in lanes if item["complete"]),
+                "required_boats": 6, "required_courses": 6,
+                "missing_courses": sorted(set(range(1,7))-seen_courses),
+                "lanes": lanes,
+                "ready": len(lanes)==6 and all(item["complete"] for item in lanes)
+                    and seen_courses==set(range(1,7)),
+                "rule": "過去レースは当時保存した特徴量のみを使用します。選手・当地・モーター・ボート・コース勝率、展示タイム、ST、進入コースが6艇分必要です。"
+            }
+            return result
+        except Exception as diagnostic_exc:
+            logger.exception("HISTORICAL_NEW_AI_DIAGNOSTIC_FAILED")
+            result["new_ai_diagnostic"] = {"available": False, "reason": type(diagnostic_exc).__name__}
+            return result
+
+    # For today's race, inspect the current published race/course-history data.
+    try:
+        bundle = await provider.get_race_bundle(str(int(venue)), race_no, race_date=race_date, force_refresh=False)
+        raw_race = (bundle or {}).get("race") if isinstance(bundle, dict) else None
+        if raw_race:
+            diagnostic_race = Race.model_validate(raw_race)
+            await _ensure_official_course_history(diagnostic_race)
+            boats = list(getattr(diagnostic_race, "boats", []) or [])
+            lane_checks = []
+            seen_courses = set()
+            seen_racers = set()
+            for boat in boats:
+                lane = int(getattr(boat, "boat", 0) or 0)
+                racer = getattr(boat, "racer_number", None)
+                course = getattr(boat, "course_number", None)
+                missing = []
+                try:
+                    racer_i, course_i = int(racer or 0), int(course or 0)
+                except (TypeError, ValueError):
+                    racer_i, course_i = 0, 0
+                if not 1 <= racer_i <= 99999: missing.append("選手番号なし")
+                elif racer_i in seen_racers: missing.append("選手番号重複")
+                if not 1 <= course_i <= 6: missing.append("進入コースなし")
+                elif course_i in seen_courses: missing.append("進入コース重複")
+                values = [
+                    getattr(boat, "entry_course_top3_rate", None),
+                    getattr(boat, "entry_course_average_st", None),
+                    getattr(boat, "entry_course_start_order", None),
+                ]
+                labels = ["コース別3連対率", "コース別平均ST", "コース別スタート順"]
+                for value, label in zip(values, labels):
+                    if value is None: missing.append(label+"なし")
+                if racer_i: seen_racers.add(racer_i)
+                if 1 <= course_i <= 6: seen_courses.add(course_i)
+                lane_checks.append({"boat": lane, "racer_number": racer, "course_number": course,
+                                    "complete": not missing, "missing": missing})
+            result["new_ai_diagnostic"] = {
+                "available": True, "boat_count": len(boats),
+                "complete_count": sum(1 for item in lane_checks if item["complete"]),
+                "required_boats": 6, "required_courses": 6,
+                "missing_courses": sorted(set(range(1,7))-seen_courses),
+                "lanes": lane_checks,
+                "ready": len(boats)==6 and len(lane_checks)==6 and all(item["complete"] for item in lane_checks)
+                         and seen_courses==set(range(1,7)) and len(seen_racers)==6,
+                "rule": "6艇すべての選手番号・進入コースと、コース別3連対率・平均ST・スタート順が必要です。"
+            }
+    except Exception as diagnostic_exc:
+        logger.info("NEW_AI_DIAGNOSTIC_UNAVAILABLE venue=%s race=%s reason=%s",
+                    venue, race_no, type(diagnostic_exc).__name__)
+        result["new_ai_diagnostic"] = {"available": False, "reason": "race_data_unavailable"}
+    return result
+
 @app.get("/api/verification/ai-duel")
 def ai_duel_performance():
     return provider.get_ai_duel_performance()
 
+@app.get("/api/verification/four-model-duel")
+def four_model_duel_performance(
+    date_from: str | None = Query(default=None, pattern=r"^\d{8}$"),
+    date_to: str | None = Query(default=None, pattern=r"^\d{8}$"),
+):
+    """Read-only four-model comparison, optionally bounded to a historical date range."""
+    if date_from:
+        try:
+            datetime.strptime(date_from, "%Y%m%d")
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail="開始日は実在する日付を指定してください。") from exc
+    if date_to:
+        try:
+            datetime.strptime(date_to, "%Y%m%d")
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail="終了日は実在する日付を指定してください。") from exc
+    if date_from and date_to:
+        start_dt = datetime.strptime(date_from, "%Y%m%d").date()
+        end_dt = datetime.strptime(date_to, "%Y%m%d").date()
+        if end_dt < start_dt or (end_dt - start_dt).days > 365:
+            raise HTTPException(status_code=422, detail="期間は1日以上、最大366日以内で指定してください。")
+    reader = getattr(provider, "_get_four_model_duel_extension", None)
+    if not callable(reader):
+        return {"error": "four_model_comparison_unavailable"}
+    return reader(date_from=date_from, date_to=date_to)
+
 @app.get("/api/verification/simulation-5000")
-def simulation_5000_performance():
-    return provider.get_simulation_5000_performance()
+def simulation_5000_performance(
+    date_from: str | None = Query(default=None, pattern=r"^\d{8}$"),
+    date_to: str | None = Query(default=None, pattern=r"^\d{8}$"),
+):
+    """Read-only 5,000-yen virtual simulation, optionally bounded to the selected period."""
+    for label, value in (("開始日", date_from), ("終了日", date_to)):
+        if value:
+            try:
+                datetime.strptime(value, "%Y%m%d")
+            except ValueError as exc:
+                raise HTTPException(status_code=422, detail=f"{label}は実在する日付を指定してください。") from exc
+    if date_from and date_to:
+        start_dt = datetime.strptime(date_from, "%Y%m%d").date()
+        end_dt = datetime.strptime(date_to, "%Y%m%d").date()
+        if end_dt < start_dt or (end_dt - start_dt).days > 365:
+            raise HTTPException(status_code=422, detail="期間は1日以上、最大366日以内で指定してください。")
+    reader = getattr(provider, "get_simulation_5000_performance", None)
+    if callable(reader):
+        return reader(date_from=date_from, date_to=date_to)
+    return provider.get_ai_duel_performance()
 
 
 @app.get("/api/funds/performance")
 def fund_performance():
     return provider.get_fund_performance()
+
+@app.get("/api/funds/allocation-settlements")
+def fund_allocation_settlements(limit: int = Query(default=500, ge=1, le=2000)):
+    """Read-only settlement history for saved virtual allocations; real purchases stay separate."""
+    return provider.get_allocation_settlement_history(limit)
 
 @app.get("/api/funds/records")
 def fund_record_details(limit: int = Query(default=100, ge=1, le=500)):
@@ -6290,6 +10119,389 @@ async def save_fund_record(request: Request):
         raise HTTPException(status_code=503, detail="購入記録をSupabaseへ保存できませんでした。DB接続を確認してください。")
     return {"saved": True, "record_key": f"{race_date}-{venue}-{race_no}", "performance": provider.get_fund_performance()}
 
+
+
+_MODEL_FUND_KEYS = {
+    "new_ai_v2": "新AI v2",
+    "legacy_ai": "従来AI",
+    "rideside": "RIDE SIDE",
+    "krestiva_character": "KRESTIVA AI",
+}
+
+
+
+
+@app.get("/api/verification/model-funds")
+def model_fund_performance(
+    period: str = Query(default="all"),
+    record_type: str = Query(default="test", alias="recordType"),
+    race_date: str | None = Query(default=None),
+):
+    """Return model-isolated ROI; real and simulated records are never mixed by default."""
+    period = str(period or "all").strip().lower()
+    period = {"累計": "all", "直近30日": "30d", "直近7日": "7d", "選択日": "day", "cumulative": "all"}.get(period, period)
+    if period not in {"day", "7d", "30d", "all"}:
+        raise HTTPException(status_code=422, detail="集計期間は累計・直近30日・直近7日・選択日から指定してください。")
+    if not getattr(provider, "_db_available", False):
+        raise HTTPException(status_code=503, detail="データベースを利用できません。")
+    record_type = str(record_type or "test").strip().lower()
+    if record_type in {"virtual", "virtual_purchase", "仮想購入", "仮想検証"}:
+        record_type = "test"
+    elif record_type in {"real_purchase", "実購入"}:
+        record_type = "real"
+    if record_type not in {"real", "test", "all"}:
+        raise HTTPException(status_code=422, detail="記録種別は仮想購入または実購入を指定してください。")
+    if race_date:
+        end_date = re.sub(r"\D", "", str(race_date))
+        if not re.fullmatch(r"\d{8}", end_date):
+            raise HTTPException(status_code=422, detail="集計日はYYYY-MM-DD形式で指定してください。")
+    else:
+        end_date = datetime.now(_AUTO_TZ).strftime("%Y%m%d")
+    try:
+        datetime.strptime(end_date, "%Y%m%d")
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail="集計日は実在する日付を指定してください。") from exc
+    start_date = None
+    if period in ("day", "7d", "30d"):
+        end_dt = datetime.strptime(end_date, "%Y%m%d")
+        days = 0 if period == "day" else 6 if period == "7d" else 29
+        start_date = (end_dt - timedelta(days=days)).strftime("%Y%m%d")
+    clauses, params = [], []
+    if start_date:
+        clauses.append("race_date>=?")
+        params.append(start_date)
+    clauses.append("race_date<=?")
+    params.append(end_date)
+    if record_type != "all":
+        clauses.append("record_type=?")
+        params.append(record_type)
+    # Keep explicitly labelled setup/test entries in storage, but exclude them from model-performance rankings.
+    clauses.append("COALESCE(note, '') NOT LIKE ?")
+    params.append("%動作確認用%")
+    where = " WHERE " + " AND ".join(clauses)
+    try:
+        with provider._db_connect() as db:
+            rows = db.execute(
+                "SELECT model_key, COALESCE(source_label,''), COUNT(*), COALESCE(SUM(stake),0), "
+                "COALESCE(SUM(payout),0) FROM model_fund_records" + where +
+                " GROUP BY model_key, COALESCE(source_label,'')",
+                tuple(params),
+            ).fetchall()
+        totals = {}
+        version_totals = {}
+        for row in rows:
+            key, source_label = str(row[0]), str(row[1] or "")
+            item = {"records": int(row[2] or 0), "stake": int(row[3] or 0), "payout": int(row[4] or 0)}
+            base = totals.setdefault(key, {"records": 0, "stake": 0, "payout": 0})
+            for metric in base:
+                base[metric] += item[metric]
+            version_totals.setdefault(key, []).append({
+                "source_label": source_label or "version_unattributed", **item,
+                "net": item["payout"] - item["stake"],
+                "roi": round(item["payout"] / item["stake"] * 100, 2) if item["stake"] else None,
+            })
+    except Exception as exc:
+        logger.exception("MODEL_FUND_PERFORMANCE_FAILED")
+        raise HTTPException(status_code=503, detail="モデル別回収率を集計できませんでした。") from exc
+    models = []
+    for key, label in _MODEL_FUND_KEYS.items():
+        item = totals.get(key, {"records": 0, "stake": 0, "payout": 0})
+        stake, payout = item["stake"], item["payout"]
+        models.append({
+            "model_key": key, "label": label, **item,
+            "net": payout - stake,
+            "roi": round(payout / stake * 100, 2) if stake else None,
+        })
+    return {
+        "available": True, "period": period, "recordType": record_type,
+        "date_from": start_date, "date_to": end_date,
+        "models": models, "model_versions": version_totals,
+        "note": "動作確認用と明記されたテスト記録は保存したままランキング集計から除外。バージョン不明の既存記録はversion_unattributedとして分離します。",
+    }
+
+
+
+@app.get("/api/verification/model-independence")
+def model_prediction_independence_audit(
+    date_from: str | None = Query(default=None, pattern=r"^\d{8}$"),
+    date_to: str | None = Query(default=None, pattern=r"^\d{8}$"),
+    limit: int = Query(default=100, ge=1, le=500),
+    krestiva_v2_only: bool = Query(default=False),
+):
+    """Read-only pairwise audit of separately stored model predictions and ticket overlap."""
+    if not getattr(provider, "_db_available", False):
+        raise HTTPException(status_code=503, detail="データベースを利用できません。")
+    if date_from and date_to and date_from > date_to:
+        raise HTTPException(status_code=422, detail="日付範囲が正しくありません。")
+    keys = ("new_ai_v2", "legacy_ai", "rideside", "krestiva_character")
+    labels = dict(_MODEL_FUND_KEYS)
+    clauses = ["model_key IN (?,?,?,?)"]
+    params = list(keys)
+    if date_from:
+        clauses.append("race_date>=?")
+        params.append(date_from)
+    if date_to:
+        clauses.append("race_date<=?")
+        params.append(date_to)
+    params.append(limit)
+    try:
+        with provider._db_connect() as db:
+            rows = db.execute(
+                """SELECT race_date,venue_code,race_no,model_key,heads_json,tickets_json,source_label
+                   FROM model_race_predictions WHERE """ + " AND ".join(clauses) +
+                " ORDER BY race_date DESC,venue_code,race_no LIMIT ?",
+                tuple(params),
+            ).fetchall()
+    except Exception as exc:
+        logger.exception("MODEL_INDEPENDENCE_AUDIT_FAILED")
+        raise HTTPException(status_code=503, detail="独立性監査を実行できませんでした。") from exc
+    if krestiva_v2_only:
+        # Restrict the comparison to races whose saved KRESTIVA tickets were
+        # generated by the character-specific v2 ticket builder.
+        eligible_races = {
+            (str(row[0]), str(row[1]).zfill(2), int(row[2]))
+            for row in rows
+            if str(row[3]) == "krestiva_character"
+            and ("character_v2" in str(row[6] or ""))
+        }
+        rows = [
+            row for row in rows
+            if (str(row[0]), str(row[1]).zfill(2), int(row[2])) in eligible_races
+        ]
+    races = {}
+    for row in rows:
+        date, venue, race_no, key, heads_raw, tickets_raw, source = row
+        race_key = (str(date), str(venue).zfill(2), int(race_no))
+        item = races.setdefault(race_key, {})
+        try:
+            heads = json.loads(heads_raw or "[]")
+        except (TypeError, ValueError):
+            heads = []
+        try:
+            tickets = json.loads(tickets_raw or "[]")
+        except (TypeError, ValueError):
+            tickets = []
+        item[str(key)] = {
+            "heads": [int(x) for x in heads if str(x).isdigit()] if isinstance(heads, list) else [],
+            "tickets": sorted(set(
+                str(x.get("ticket") if isinstance(x, dict) else x).replace("－","-").replace("−","-").replace(" ","")
+                for x in tickets if isinstance(x, (str, dict))
+            )) if isinstance(tickets, list) else [],
+            "source_label": str(source or ""),
+        }
+    pairs = []
+    for i, left in enumerate(keys):
+        for right in keys[i+1:]:
+            compared = exact_tickets = exact_heads = 0
+            overlaps = []
+            examples = []
+            for (date, venue, race_no), models in races.items():
+                if left not in models or right not in models:
+                    continue
+                compared += 1
+                a, b = models[left], models[right]
+                same_tickets = bool(a["tickets"]) and a["tickets"] == b["tickets"]
+                same_heads = bool(a["heads"]) and a["heads"] == b["heads"]
+                exact_tickets += int(same_tickets)
+                exact_heads += int(same_heads)
+                union = set(a["tickets"]) | set(b["tickets"])
+                intersection = set(a["tickets"]) & set(b["tickets"])
+                overlaps.append(len(intersection) / len(union) if union else 0.0)
+                if same_tickets or same_heads:
+                    examples.append({
+                        "date": date, "venue_code": venue, "race_no": race_no,
+                        "same_heads": same_heads, "same_tickets": same_tickets,
+                        "left_heads": a["heads"], "right_heads": b["heads"],
+                        "left_source": a["source_label"], "right_source": b["source_label"],
+                    })
+            pairs.append({
+                "left": left, "left_label": labels[left],
+                "right": right, "right_label": labels[right],
+                "races_compared": compared,
+                "identical_head_races": exact_heads,
+                "identical_ticket_races": exact_tickets,
+                "mean_ticket_jaccard_percent": round(sum(overlaps)/len(overlaps)*100, 1) if overlaps else None,
+                "matching_examples": examples[:10],
+            })
+    return {
+        "available": True, "read_only": True, "date_from": date_from, "date_to": date_to, "krestiva_v2_only": krestiva_v2_only,
+        "races_with_saved_models": len(races),
+        "model_keys": [{"key": k, "label": labels[k]} for k in keys],
+        "pairwise": pairs,
+        "note": "予想記録は変更していません。異なるモデルでも同じ頭候補・買い目になる場合があります。独立性は保存元ラベルと買い目重複率を併せて確認してください。",
+    }
+
+
+@app.post("/api/verification/model-funds")
+async def create_model_fund_record(request: Request):
+    """Append one explicitly attributed model purchase/settlement record."""
+    if not getattr(provider, "_db_available", False):
+        raise HTTPException(status_code=503, detail="データベースを利用できません。")
+    try:
+        payload = await request.json()
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail="記録JSONを読み取れません。") from exc
+    if not isinstance(payload, dict):
+        raise HTTPException(status_code=422, detail="記録形式が正しくありません。")
+    model_key = str(payload.get("model_key") or "")
+    if model_key not in _MODEL_FUND_KEYS:
+        raise HTTPException(status_code=422, detail="AIモデルを正しく指定してください。")
+    record_type = str(payload.get("recordType") or "test").strip().lower()
+    if record_type not in ("real", "test"):
+        raise HTTPException(status_code=422, detail="記録種別はrealまたはtestを指定してください。")
+    try:
+        race_date = str(payload.get("date") or "").replace("-", "")
+        datetime.strptime(race_date, "%Y%m%d")
+        venue, race_no = int(payload.get("venue")), int(payload.get("race"))
+        stake, payout = int(payload.get("stake")), int(payload.get("payout") or 0)
+    except (TypeError, ValueError) as exc:
+        raise HTTPException(status_code=422, detail="日付・場・レース・購入額・払戻額を確認してください。") from exc
+    if venue not in range(1, 25) or race_no not in range(1, 13):
+        raise HTTPException(status_code=422, detail="競艇場またはレース番号が正しくありません。")
+    if stake <= 0 or payout < 0:
+        raise HTTPException(status_code=422, detail="購入額は1円以上、払戻額は0円以上で指定してください。")
+    tickets = payload.get("tickets") or []
+    if not isinstance(tickets, list) or len(tickets) > 120:
+        raise HTTPException(status_code=422, detail="買い目は120点以内の配列で指定してください。")
+    record_id = secrets.token_hex(16)
+    created_at = datetime.now(_AUTO_TZ).isoformat(timespec="seconds")
+    try:
+        with provider._db_connect() as db:
+            db.execute(
+                """INSERT INTO model_fund_records
+                   (record_id, race_date, venue_code, race_no, model_key, record_type,
+                    stake, payout, tickets_json, note, created_at)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (record_id, race_date, f"{venue:02d}", race_no, model_key, record_type,
+                 stake, payout, json.dumps(tickets, ensure_ascii=False),
+                 str(payload.get("note") or "")[:500], created_at),
+            )
+    except Exception as exc:
+        logger.exception("MODEL_FUND_RECORD_SAVE_FAILED")
+        raise HTTPException(status_code=503, detail="モデル別購入記録を保存できませんでした。") from exc
+    return {"saved": True, "record_id": record_id, "model_key": model_key,
+            "recordType": record_type, "stake": stake, "payout": payout,
+            "note": "この記録は指定したモデルだけに紐付きます。既存の共通購入記録は変更していません。"}
+
+
+
+
+@app.post("/api/verification/model-funds/sync")
+def sync_model_fund_simulations(
+    date_from: str | None = Query(default=None),
+    date_to: str | None = Query(default=None),
+    unit_stake: int = Query(default=100, ge=1, le=10000),
+):
+    """Idempotently settle virtual 100-yen-per-ticket model records from saved forecasts and official results."""
+    for field_name, field_value in (("開始日", date_from), ("終了日", date_to)):
+        if field_value:
+            compact = re.sub(r"\D", "", str(field_value))
+            if not re.fullmatch(r"\d{8}", compact):
+                raise HTTPException(status_code=422, detail=f"{field_name}はYYYYMMDD形式で指定してください。")
+            try:
+                datetime.strptime(compact, "%Y%m%d")
+            except ValueError as exc:
+                raise HTTPException(status_code=422, detail=f"{field_name}は実在する日付を指定してください。") from exc
+            if field_name == "開始日":
+                date_from = compact
+            else:
+                date_to = compact
+    if not getattr(provider, "_db_available", False):
+        raise HTTPException(status_code=503, detail="データベースを利用できません。")
+    if date_from and date_to and date_from > date_to:
+        raise HTTPException(status_code=422, detail="日付範囲が正しくありません。")
+    clauses = ["p.model_key IN ('new_ai_v2','legacy_ai','rideside','krestiva_character')"]
+    params = []
+    if date_from:
+        clauses.append("p.race_date>=?")
+        params.append(date_from)
+    if date_to:
+        clauses.append("p.race_date<=?")
+        params.append(date_to)
+    try:
+        with provider._db_connect() as db:
+            rows = db.execute(
+                """SELECT p.race_date,p.venue_code,p.race_no,p.model_key,p.source_label,p.tickets_json,
+                          r.result_json,r.source
+                   FROM model_race_predictions p
+                   JOIN race_results r
+                     ON CAST(r.race_date AS TEXT)=CAST(p.race_date AS TEXT)
+                    AND TRIM(CAST(r.venue_code AS TEXT))=TRIM(CAST(p.venue_code AS TEXT))
+                    AND CAST(r.race_no AS INTEGER)=CAST(p.race_no AS INTEGER)
+                   WHERE """ + " AND ".join(clauses) + " ORDER BY p.race_date,p.venue_code,p.race_no,p.model_key",
+                tuple(params),
+            ).fetchall()
+            settled = 0
+            skipped = 0
+            for row in rows:
+                race_date, venue, race_no, model_key, source_label, raw_tickets, raw_result, result_source = row
+                try:
+                    tickets = json.loads(raw_tickets or "[]")
+                    result_data = json.loads(raw_result or "{}")
+                    if not isinstance(tickets, list) or not isinstance(result_data, dict):
+                        skipped += 1
+                        continue
+                    clean_tickets = []
+                    for item in tickets:
+                        ticket = str(item.get("ticket") if isinstance(item, dict) else item or "")
+                        ticket = ticket.replace("－", "-").replace("−", "-").replace(" ", "")
+                        if re.fullmatch(r"[1-6]-[1-6]-[1-6]", ticket) and len(set(ticket.split("-"))) == 3:
+                            clean_tickets.append(ticket)
+                    clean_tickets = sorted(set(clean_tickets))
+                    actual = provider._extract_actual_order(result_data)
+                    payout_info = provider._extract_trifecta_payout(result_data)
+                    if not clean_tickets or not actual or len(actual) < 3 or not payout_info:
+                        skipped += 1
+                        continue
+                    winning_ticket = "-".join(str(x) for x in actual[:3])
+                    official_combo = str(payout_info.get("combination") or winning_ticket)
+                    if official_combo != winning_ticket:
+                        # Prefer the official dividend combination only when it agrees with the parsed finish order.
+                        skipped += 1
+                        continue
+                    stake = len(clean_tickets) * unit_stake
+                    payout = int(payout_info["payout_per_100"]) * (unit_stake // 100) if unit_stake % 100 == 0 and winning_ticket in clean_tickets else 0
+                    if unit_stake % 100:
+                        # Official dividends are expressed per 100 yen; scale exactly for non-100-yen units.
+                        payout = int(round(int(payout_info["payout_per_100"]) * unit_stake / 100)) if winning_ticket in clean_tickets else 0
+                    existing_manual = db.execute(
+                        """SELECT 1 FROM model_fund_records
+                           WHERE race_date=? AND venue_code=? AND race_no=?
+                             AND model_key=? AND record_type='test'
+                             AND substr(record_id,1,5) <> 'auto-' LIMIT 1""",
+                        (str(race_date).replace("-", ""), str(venue).zfill(2), int(race_no), str(model_key)),
+                    ).fetchone()
+                    if existing_manual:
+                        skipped += 1
+                        continue
+                    source_key = re.sub(r"[^A-Za-z0-9_.-]+", "_", str(source_label or "unattributed"))[:80]
+                    record_id = "auto-" + "-".join([str(race_date), str(venue).zfill(2), str(int(race_no)), str(model_key), source_key, str(unit_stake)])
+                    created_at = datetime.now(_AUTO_TZ).isoformat(timespec="seconds")
+                    db.execute(
+                        """INSERT INTO model_fund_records
+                           (record_id,race_date,venue_code,race_no,model_key,record_type,stake,payout,tickets_json,note,created_at,source_label)
+                           VALUES (?,?,?,?,?,'test',?,?,?,?,?,?)
+                           ON CONFLICT(record_id) DO UPDATE SET
+                             stake=excluded.stake,payout=excluded.payout,
+                             tickets_json=excluded.tickets_json,note=excluded.note,
+                             created_at=excluded.created_at,source_label=excluded.source_label""",
+                        (record_id, str(race_date).replace("-", ""), str(venue).zfill(2),
+                         int(race_no), str(model_key), stake, payout,
+                         json.dumps(clean_tickets, ensure_ascii=False),
+                         "自動仮想検証：保存買い目×公式確定3連単。1点あたり" + str(unit_stake) + "円。実購入ではありません。",
+                         created_at, str(source_label or "")[:120]),
+                    )
+                    settled += 1
+                except (TypeError, ValueError, KeyError, json.JSONDecodeError):
+                    skipped += 1
+        return {"available": True, "settled_records": settled, "skipped_records": skipped,
+                "unit_stake": unit_stake, "recordType": "test",
+                "note": "保存済みモデル買い目と公式確定結果が揃ったレースだけを仮想精算しました。実購入記録は変更していません。"}
+    except Exception as exc:
+        logger.exception("MODEL_FUND_AUTO_SYNC_FAILED")
+        raise HTTPException(status_code=503, detail="モデル別仮想精算を実行できませんでした。") from exc
+
+
 @app.get("/api/web-search")
 async def web_search(q: str = Query(..., min_length=1, max_length=200), count: int = Query(default=8, ge=1, le=10)):
     """Search the public web via Tavily and return a small, safe result payload."""
@@ -6365,15 +10577,9 @@ async def prediction_audit(
             detail=f"検証状況を集計できませんでした：{type(exc).__name__}: {str(exc)[:180]}",
         ) from exc
 
-    # Trigger only the BOATERS result refresh; never import results from a substitute archive.
-    refresh_limit = min(limit, 50)
-    # Avoid launching overlapping result refreshes on every repeated audit poll.
-    # The summary/repair endpoint handles explicit refreshes; this endpoint
-    # performs a lightweight refresh at most once per minute.
-    global _audit_refresh_last_started
-    if perf_counter() - _audit_refresh_last_started >= 60:
-        _audit_refresh_last_started = perf_counter()
-        background_tasks.add_task(provider.refresh_boaters_results, refresh_limit, race_date)
+    # Result imports are started only by /api/history/audit/summary.
+    # Do not launch a second BOATERS scraper from this snapshot endpoint:
+    # it races the official published-results importer and can return 403.
     status["archive_refresh"] = None
     status["auto_prediction_status"] = dict(auto_prediction_status)
     status["daily_database_counts"] = await asyncio.to_thread(
@@ -6381,11 +10587,256 @@ async def prediction_audit(
         race_date or datetime.now(_AUTO_TZ).strftime("%Y%m%d"),
     )
     status["boaters_refresh"] = {
-        "source": "BOATERS",
-        "scheduled": refresh_limit,
-        "note": "BOATERSで確定結果を確認します。未公開・取得不能・解析不能のレースは未確定のまま残します。",
+        "source": "BOATRACE_OPENAPI_RESULTS_FEED",
+        "scheduled": 0,
+        "note": "確定結果は公式公開結果フィードから取得します。未公開・欠損結果は未確定のまま残します。",
     }
     return status
+
+
+@app.get("/api/history/failure-analysis")
+async def prediction_failure_analysis(
+    race_date: str | None = Query(default=None, pattern=r"^\d{4}-?\d{2}-?\d{2}$"),
+):
+    """Read all saved evaluated losing predictions for the 03-08 failure analysis."""
+    normalized = _normalize_audit_race_date(race_date)
+    try:
+        return await asyncio.to_thread(provider.get_prediction_failure_analysis, normalized)
+    except Exception as exc:
+        logger.exception("PREDICTION_FAILURE_ANALYSIS_FAILED")
+        raise HTTPException(status_code=503, detail=f"敗因分析データを取得できませんでした：{type(exc).__name__}") from exc
+
+
+@app.get("/api/history/performance-degradation")
+def prediction_performance_degradation(
+    as_of: str | None = Query(default=None, pattern=r"^\d{8}$"),
+):
+    """Read-only model drift check: compare the latest 7 days with the preceding 7 days."""
+    if not getattr(provider, "_db_available", False):
+        return {
+            "available": False, "reason": "database_unavailable",
+            "min_sample_size": 20, "models": [],
+        }
+    try:
+        end_date = datetime.strptime(as_of, "%Y%m%d").date() if as_of else datetime.now(ZoneInfo("Asia/Tokyo")).date()
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail="日付はYYYYMMDD形式で指定してください。") from exc
+    recent_start = (end_date - timedelta(days=6)).strftime("%Y%m%d")
+    recent_end = end_date.strftime("%Y%m%d")
+    baseline_start = (end_date - timedelta(days=13)).strftime("%Y%m%d")
+    baseline_end = (end_date - timedelta(days=7)).strftime("%Y%m%d")
+    model_keys = ("new_ai_v2", "legacy_ai", "rideside", "krestiva_character")
+
+    def parse_list(raw):
+        try:
+            value = json.loads(raw or "[]") if isinstance(raw, (str, bytes, bytearray)) else raw
+            return value if isinstance(value, list) else []
+        except (TypeError, ValueError, json.JSONDecodeError):
+            return []
+
+    try:
+        with provider._db_connect() as db:
+            rows = db.execute(
+                """SELECT p.model_key, p.heads_json, e.actual_order_json, p.race_date
+                   FROM model_race_predictions p
+                   INNER JOIN race_evaluations e
+                     ON CAST(e.race_date AS TEXT)=CAST(p.race_date AS TEXT)
+                    AND CAST(e.venue_code AS INTEGER)=CAST(p.venue_code AS INTEGER)
+                    AND CAST(e.race_no AS INTEGER)=CAST(p.race_no AS INTEGER)
+                   WHERE CAST(p.race_date AS TEXT) BETWEEN ? AND ?
+                     AND e.actual_order_json IS NOT NULL
+                     AND TRIM(CAST(e.actual_order_json AS TEXT)) NOT IN ('','[]','null')
+                   ORDER BY p.race_date""",
+                (baseline_start, recent_end),
+            ).fetchall()
+    except Exception as exc:
+        logger.exception("PERFORMANCE_DEGRADATION_READ_FAILED")
+        raise HTTPException(status_code=503, detail="性能検知データを読み込めませんでした。") from exc
+
+    grouped = {key: {"recent": [], "baseline": []} for key in model_keys}
+    for model_key, heads_raw, actual_raw, race_date in rows:
+        if model_key not in grouped:
+            continue
+        heads = parse_list(heads_raw)
+        actual = parse_list(actual_raw)
+        if not heads or not actual:
+            continue
+        try:
+            winner = int(actual[0])
+            candidates = {int(value) for value in heads[:2]}
+        except (TypeError, ValueError):
+            continue
+        hit = winner in candidates
+        date_key = str(race_date).replace("-", "")[:8]
+        if recent_start <= date_key <= recent_end:
+            grouped[model_key]["recent"].append(hit)
+        elif baseline_start <= date_key <= baseline_end:
+            grouped[model_key]["baseline"].append(hit)
+
+    min_sample = 20
+    models = []
+    for key in model_keys:
+        recent = grouped[key]["recent"]
+        baseline = grouped[key]["baseline"]
+        recent_rate = round(sum(recent) / len(recent) * 100, 1) if recent else None
+        baseline_rate = round(sum(baseline) / len(baseline) * 100, 1) if baseline else None
+        delta = round(recent_rate - baseline_rate, 1) if recent_rate is not None and baseline_rate is not None else None
+        enough = len(recent) >= min_sample and len(baseline) >= min_sample
+        status = "insufficient_sample"
+        if enough:
+            status = "degradation_alert" if delta <= -10.0 else "stable_or_no_clear_decline"
+        models.append({
+            "model_key": key,
+            "recent": {"start": recent_start, "end": recent_end, "evaluated_races": len(recent), "head_candidate_hit_rate": recent_rate},
+            "baseline": {"start": baseline_start, "end": baseline_end, "evaluated_races": len(baseline), "head_candidate_hit_rate": baseline_rate},
+            "delta_percentage_points": delta,
+            "status": status,
+        })
+    return {
+        "available": True,
+        "as_of": recent_end,
+        "metric": "winner_in_top_two_saved_model_heads",
+        "min_sample_size_per_period": min_sample,
+        "alert_threshold_percentage_points": -10.0,
+        "models": models,
+        "note": "確定結果と照合済みの独立モデル保存予想のみを集計。サンプル不足は判定保留。利益・回収率の低下を示す指標ではありません。",
+    }
+
+
+@app.get("/api/history/prediction-replay")
+def prediction_replay(
+    date: str = Query(..., pattern=r"^\d{8}$"),
+    venue: str | None = Query(default=None, pattern=r"^\d{1,2}$"),
+    race_no: int | None = Query(default=None, ge=1, le=12),
+):
+    """Read-only replay of original saved model forecasts and published results."""
+    if not getattr(provider, "_db_available", False):
+        return {"available": False, "races": [], "models": []}
+    if (venue is None) != (race_no is None):
+        raise HTTPException(status_code=422, detail="venueとrace_noはセットで指定してください。")
+    try:
+        with provider._db_connect() as db:
+            if venue is None:
+                rows = db.execute(
+                    """SELECT p.venue_code,p.race_no,COUNT(DISTINCT p.model_key),
+                              COUNT(DISTINCT CASE WHEN e.actual_order_json IS NOT NULL
+                                AND TRIM(CAST(e.actual_order_json AS TEXT)) NOT IN ('','[]','null')
+                                THEN p.model_key END)
+                       FROM model_race_predictions p
+                       LEFT JOIN race_evaluations e
+                         ON CAST(e.race_date AS TEXT)=CAST(p.race_date AS TEXT)
+                        AND CAST(e.venue_code AS INTEGER)=CAST(p.venue_code AS INTEGER)
+                        AND CAST(e.race_no AS INTEGER)=CAST(p.race_no AS INTEGER)
+                       WHERE REPLACE(CAST(p.race_date AS TEXT),'-','')=?
+                       GROUP BY p.venue_code,p.race_no
+                       ORDER BY CAST(p.venue_code AS INTEGER),p.race_no""",
+                    (date,),
+                ).fetchall()
+                return {"available": True, "date": date, "races": [
+                    {"venue_code": str(row[0]), "race_no": int(row[1]),
+                     "model_count": int(row[2] or 0), "evaluated_model_count": int(row[3] or 0)}
+                    for row in rows
+                ]}
+            rows = db.execute(
+                """SELECT p.model_key,p.heads_json,p.ranking_json,p.tickets_json,
+                          p.source_label,p.saved_at,e.actual_order_json
+                   FROM model_race_predictions p
+                   LEFT JOIN race_evaluations e
+                     ON CAST(e.race_date AS TEXT)=CAST(p.race_date AS TEXT)
+                    AND CAST(e.venue_code AS INTEGER)=CAST(p.venue_code AS INTEGER)
+                    AND CAST(e.race_no AS INTEGER)=CAST(p.race_no AS INTEGER)
+                   WHERE REPLACE(CAST(p.race_date AS TEXT),'-','')=?
+                     AND CAST(p.venue_code AS INTEGER)=? AND p.race_no=?
+                   ORDER BY p.model_key""",
+                (date, int(venue), int(race_no)),
+            ).fetchall()
+        def parse_json(value, fallback):
+            try:
+                parsed = json.loads(value) if isinstance(value, (str, bytes, bytearray)) else value
+                return parsed if parsed is not None else fallback
+            except (TypeError, ValueError, json.JSONDecodeError):
+                return fallback
+        actual_order = []
+        models = []
+        for row in rows:
+            actual = parse_json(row[6], [])
+            if isinstance(actual, dict):
+                actual = actual.get("finish_order") or actual.get("actual_order") or actual.get("order") or []
+            if actual and isinstance(actual[0], list):
+                actual = [item[0] for item in actual]
+            if not actual_order and isinstance(actual, list):
+                actual_order = [int(value) for value in actual if str(value).isdigit()]
+            models.append({
+                "model_key": str(row[0]),
+                "heads": parse_json(row[1], []),
+                "ranking": parse_json(row[2], []),
+                "tickets": parse_json(row[3], []),
+                "source_label": str(row[4] or ""),
+                "saved_at": str(row[5] or ""),
+            })
+        return {"available": True, "date": date, "venue": str(int(venue)),
+                "race_no": int(race_no), "actual_order": actual_order, "models": models}
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logger.exception("PREDICTION_REPLAY_READ_FAILED date=%s venue=%s race=%s", date, venue, race_no)
+        raise HTTPException(status_code=503, detail="保存済み予想の再現データを読み込めませんでした。") from exc
+
+
+@app.get("/api/history/performance-coverage")
+def prediction_performance_coverage(
+    as_of: str | None = Query(default=None, pattern=r"^\d{8}$"),
+):
+    """Read-only coverage counts for the two periods used by 07-07."""
+    if not getattr(provider, "_db_available", False):
+        return {"available": False, "reason": "database_unavailable", "models": []}
+    end_date = datetime.strptime(as_of, "%Y%m%d").date() if as_of else datetime.now(ZoneInfo("Asia/Tokyo")).date()
+    recent_start = (end_date - timedelta(days=6)).strftime("%Y%m%d")
+    recent_end = end_date.strftime("%Y%m%d")
+    baseline_start = (end_date - timedelta(days=13)).strftime("%Y%m%d")
+    baseline_end = (end_date - timedelta(days=7)).strftime("%Y%m%d")
+    model_keys = ("new_ai_v2", "legacy_ai", "rideside", "krestiva_character")
+    try:
+        with provider._db_connect() as db:
+            rows = db.execute(
+                """SELECT p.model_key,
+                          CASE WHEN CAST(p.race_date AS TEXT) BETWEEN ? AND ? THEN 'recent' ELSE 'baseline' END AS period,
+                          COUNT(*) AS saved_predictions,
+                          SUM(CASE WHEN e.actual_order_json IS NOT NULL
+                                    AND TRIM(CAST(e.actual_order_json AS TEXT)) NOT IN ('','[]','null')
+                                   THEN 1 ELSE 0 END) AS evaluated_predictions
+                   FROM model_race_predictions p
+                   LEFT JOIN race_evaluations e
+                     ON CAST(e.race_date AS TEXT)=CAST(p.race_date AS TEXT)
+                    AND CAST(e.venue_code AS INTEGER)=CAST(p.venue_code AS INTEGER)
+                    AND CAST(e.race_no AS INTEGER)=CAST(p.race_no AS INTEGER)
+                   WHERE CAST(p.race_date AS TEXT) BETWEEN ? AND ?
+                     AND p.model_key IN (?,?,?,?)
+                   GROUP BY p.model_key, period""",
+                (recent_start, recent_end, baseline_start, recent_end, *model_keys),
+            ).fetchall()
+    except Exception as exc:
+        logger.exception("PERFORMANCE_COVERAGE_READ_FAILED")
+        raise HTTPException(status_code=503, detail="比較データ蓄積状況を読み込めませんでした。") from exc
+    grouped = {key: {"recent": {"saved": 0, "evaluated": 0}, "baseline": {"saved": 0, "evaluated": 0}} for key in model_keys}
+    for model_key, period, saved, evaluated in rows:
+        if model_key in grouped and period in ("recent", "baseline"):
+            grouped[model_key][period] = {"saved": int(saved or 0), "evaluated": int(evaluated or 0)}
+    models = []
+    for key in model_keys:
+        item = {"model_key": key}
+        for period in ("recent", "baseline"):
+            saved = grouped[key][period]["saved"]
+            evaluated = grouped[key][period]["evaluated"]
+            item[period] = {"saved_predictions": saved, "evaluated_predictions": evaluated, "pending_predictions": max(0, saved - evaluated)}
+        models.append(item)
+    return {
+        "available": True,
+        "recent": {"start": recent_start, "end": recent_end},
+        "baseline": {"start": baseline_start, "end": baseline_end},
+        "models": models,
+        "note": "保存予想と確定結果照合の件数のみを表示します。予想履歴の復元・補完は行いません。",
+    }
 
 
 _audit_refresh_last_started = 0.0
@@ -6394,32 +10845,64 @@ _boaters_audit_repair_status = {"running": False, "last_run": None}
 _boaters_audit_repair_task = None
 
 async def _run_boaters_audit_repair(limit: int, race_date: str | None):
-    """Refresh saved predictions from the daily result feed, then BOATERS HTML as fallback."""
+    """Import published daily results and reconcile saved predictions without relying on BOATERS."""
     global _boaters_audit_repair_status, _boaters_audit_repair_task
+    target = race_date or datetime.now(_AUTO_TZ).strftime("%Y%m%d")
     started_at = datetime.now(_AUTO_TZ).isoformat(timespec="seconds")
     _boaters_audit_repair_status = {
-        "running": True, "stage": "boaters", "date": race_date,
+        "running": True, "stage": "official_results", "date": target,
         "started_at": started_at, "boaters": None, "official": None, "error": None,
     }
     try:
-        # Prefer the maintained daily result JSON feed; fall back to BOATERS HTML.
-        # Only a parsed finish order is saved, and unavailable races remain pending.
-        boaters_result = await provider.refresh_boaters_results(min(limit, 200), race_date)
-        _boaters_audit_repair_status = {
-            "running": False, "stage": "finished", "date": race_date,
-            "started_at": started_at,
+        # The official results importer already evaluates matching saved predictions
+        # in one bulk pass. Skip the duplicate pre-import reconciliation here;
+        # run one reconciliation after import to catch older stored results.
+        _boaters_audit_repair_status.update({
+            "stage": "official_import",
+            "message": "公開済み公式結果データを一括取得しています。",
+        })
+        # This importer reads the date's all-venue results feed, stores only
+        # published finish orders, and evaluates matching pre-saved predictions.
+        official_result = await provider.import_finished_results(target)
+        _boaters_audit_repair_status.update({
+            "stage": "reconcile",
+            "message": "保存済み結果とAI予想を再照合しています。",
+            "official": {
+                "fetched": int(official_result.get("saved_races") or 0),
+                "reevaluated_saved_results": int(official_result.get("evaluated_predictions") or 0),
+                "diagnostics": {"pending_rows": None},
+                "import_result": official_result,
+            },
+        })
+        # Primary and scenario evaluations are now written by the importer's
+        # single bulk database transaction; no second per-race reconciliation pass.
+        official_summary = _boaters_audit_repair_status.get("official") or {}
+        official_summary["diagnostics"] = {"pending_rows": None}
+        _boaters_audit_repair_status.update({
+            "running": False, "stage": "finished",
             "finished_at": datetime.now(_AUTO_TZ).isoformat(timespec="seconds"),
-            "boaters": boaters_result, "official": None, "error": None,
-            "source_policy": "RESULT_FEED_THEN_BOATERS",
-        }
+            "official": official_summary,
+            "boaters": {"fetched": 0, "evaluated": 0, "diagnostics": {
+                "available": False, "reason": "official_daily_results_feed_used"
+            }},
+            "error": None,
+            "source_policy": "BOATRACE_OPENAPI_RESULTS_FEED",
+            "message": "公開済み公式結果の保存とAI予想の照合が完了しました。未公開結果は未確定のままです。",
+        })
+        logger.info(
+            "PREDICTION_AUDIT_REPAIR_FINISHED date=%s imported=%s evaluated=%s matched=%s",
+            target, official_summary["fetched"],
+            official_summary["reevaluated_saved_results"],
+            "bulk",
+        )
     except Exception as exc:
-        logger.exception("BOATERS_AUDIT_REPAIR_FAILED date=%s", race_date)
-        _boaters_audit_repair_status = {
-            **_boaters_audit_repair_status, "running": False, "stage": "failed",
+        logger.exception("PREDICTION_AUDIT_REPAIR_FAILED date=%s", target)
+        _boaters_audit_repair_status.update({
+            "running": False, "stage": "failed",
             "finished_at": datetime.now(_AUTO_TZ).isoformat(timespec="seconds"),
-            "source_policy": "BOATERS_ONLY",
+            "source_policy": "BOATRACE_OPENAPI_RESULTS_FEED",
             "error": f"{type(exc).__name__}: {str(exc)[:180]}",
-        }
+        })
     finally:
         _boaters_audit_repair_task = None
 
@@ -6441,15 +10924,24 @@ async def prediction_audit_summary(
         )
     audit = await asyncio.to_thread(provider.get_prediction_audit, limit, race_date)
     items = audit.get("items") or []
-    pending = sum(1 for item in items if item.get("state") != "evaluated")
+    evaluated = sum(1 for item in items if item.get("state") == "evaluated")
+    pending = len(items) - evaluated
     return {
         "date": race_date,
         "total": len(items),
-        "evaluated": len(items) - pending,
+        "evaluated": evaluated,
         "pending": pending,
+        "audit_available": bool(audit.get("available")),
+        "audit_reason": audit.get("reason"),
+        "audit_state_counts": {
+            "evaluated": evaluated,
+            "pending": pending,
+            "missing_state": sum(1 for item in items if not item.get("state")),
+        },
+        "database_backend": getattr(provider, "_db_backend", "unknown"),
         "refresh_running": bool(_boaters_audit_repair_status.get("running")),
         "refresh_stage": _boaters_audit_repair_status.get("stage", "starting"),
-        "message": "終了済みレースをBOATERSのみで確認します。取得できないレースは未照合のまま残します。",
+        "message": "Published results are imported from the official BOATRACE results feed and reconciled with saved predictions. Unavailable results remain unverified.",
     }
 
 
@@ -7285,7 +11777,7 @@ def fund_allocation_historical_backtest(
             # Batch-load all candidate odds in two range queries instead of opening
             # a new DB connection for every race (N+1 query/connection pattern).
             snapshot_rows = db.execute("""
-                SELECT race_date, venue_code, race_no, captured_at, odds_phase, payload_json
+                SELECT race_date, venue_code, race_no, captured_at, odds_phase, source, payload_json
                 FROM race_odds_snapshot_history
                 WHERE race_date>=? AND race_date<=?
                 ORDER BY race_date, venue_code, race_no,
@@ -7302,13 +11794,46 @@ def fund_allocation_historical_backtest(
         for snap in snapshot_rows:
             key = (str(snap["race_date"]), str(snap["venue_code"]).zfill(2), int(snap["race_no"]))
             snapshot_by_race.setdefault(key, []).append(
-                (snap["captured_at"], snap["odds_phase"], snap["payload_json"])
+                (snap["captured_at"], snap["odds_phase"], snap["source"], snap["payload_json"])
             )
         apify_by_race = {
             (str(item["race_date"]), str(item["venue_code"]).zfill(2), int(item["race_no"])):
                 (item["status"], item["payload_json"], item["executed_at"])
             for item in apify_rows
         }
+        prediction_result_keys = {
+            (str(row["race_date"]), str(row["venue_code"]).zfill(2), int(row["race_no"]))
+            for row in races
+        }
+        apify_usable_120 = 0
+        for apify_item in apify_by_race.values():
+            try:
+                parsed = json.loads(apify_item[1] or "{}")
+                odds_obj = parsed.get("odds") if isinstance(parsed, dict) else None
+                valid = {}
+                if isinstance(odds_obj, dict):
+                    for ticket, value in odds_obj.items():
+                        try:
+                            odd = float(value)
+                        except (TypeError, ValueError):
+                            continue
+                        if re.fullmatch(r"[1-6]-[1-6]-[1-6]", str(ticket)) and len(set(str(ticket).split("-"))) == 3 and 1 <= odd < float("inf"):
+                            valid[str(ticket)] = odd
+                if len(valid) == 120:
+                    apify_usable_120 += 1
+            except (ValueError, TypeError):
+                pass
+        apify_diagnostics = {
+            "stored_rows": len(apify_by_race),
+            "matching_prediction_result_races": len(set(apify_by_race) & prediction_result_keys),
+            "usable_120_point_rows": apify_usable_120,
+            "selected_for_backtest": 0,
+            "note": "保存件数・120点完全データ・予想結果との一致・実際の採用件数"
+        }
+        odds_source_diagnostics = {"snapshot_used": 0, "apify_used": 0, "no_complete_source": 0, "snapshot_available_apify_not_selected": 0}
+        apify_comparison = {"races": 0, "hits": 0, "stake": 0, "estimated_return": 0, "profit": 0, "torigami": 0}
+        snapshot_comparison = {"races": 0, "hits": 0, "stake": 0, "estimated_return": 0, "profit": 0, "torigami": 0}
+        matched_odds_comparison_rows = []
         totals = {
             "start_date": start_date, "end_date": end_date, "budget": budget,
             "races_found": len(races), "tested": 0, "missing_odds": 0,
@@ -7379,7 +11904,7 @@ def fund_allocation_historical_backtest(
             selected_capture = None
             # Use one actual capture only; never combine odds from different timestamps.
             for snap in snapshots:
-                payload = json.loads(snap[2] or "{}")
+                payload = json.loads(snap[3] or "{}")
                 candidate = payload.get("odds") or payload.get("live_odds") or {}
                 candidate_map = {}
                 if isinstance(candidate, dict):
@@ -7392,8 +11917,59 @@ def fund_allocation_historical_backtest(
                             candidate_map[str(ticket)] = value
                 if all(ticket in candidate_map for ticket in clean_tickets):
                     odds_map = candidate_map
-                    selected_capture = {"captured_at": snap[0], "phase": snap[1]}
+                    selected_capture = {"captured_at": snap[0], "phase": snap[1], "source": snap[2]}
                     break
+            snapshot_complete = all(ticket in odds_map for ticket in clean_tickets)
+            apify_verified_for_comparison = {}
+            apify_row_for_comparison = apify_by_race.get(race_key)
+            if apify_row_for_comparison and str(apify_row_for_comparison[0]) in ("completed", "incomplete"):
+                try:
+                    apify_payload_for_comparison = json.loads(apify_row_for_comparison[1] or "{}")
+                    apify_candidate_for_comparison = apify_payload_for_comparison.get("odds") if isinstance(apify_payload_for_comparison, dict) else None
+                    if isinstance(apify_candidate_for_comparison, dict):
+                        for apify_ticket, apify_value in apify_candidate_for_comparison.items():
+                            try:
+                                apify_odd = float(apify_value)
+                            except (TypeError, ValueError):
+                                continue
+                            if re.fullmatch(r"[1-6]-[1-6]-[1-6]", str(apify_ticket)) and len(set(str(apify_ticket).split("-"))) == 3 and 1 <= apify_odd < float("inf"):
+                                apify_verified_for_comparison[str(apify_ticket)] = apify_odd
+                except (ValueError, TypeError):
+                    apify_verified_for_comparison = {}
+            if snapshot_complete and len(apify_verified_for_comparison) == 120 and all(ticket in apify_verified_for_comparison for ticket in clean_tickets):
+                apify_comparison["races"] += 1
+                apify_comparison["stake"] += budget
+                apify_win = "-".join(str(x) for x in actual[:3])
+                apify_each, apify_rem = divmod(budget // 100, len(clean_tickets))
+                apify_win_stake = (apify_each + (1 if clean_tickets.index(apify_win) < apify_rem else 0)) * 100 if apify_win in clean_tickets else 0
+                apify_return = int(round(apify_win_stake * apify_verified_for_comparison[apify_win])) if apify_win in apify_verified_for_comparison else 0
+                apify_comparison["estimated_return"] += apify_return
+                apify_comparison["profit"] += apify_return - budget
+                if apify_return:
+                    apify_comparison["hits"] += 1
+                    if apify_return < budget:
+                        apify_comparison["torigami"] += 1
+                if snapshot_complete:
+                    snapshot_comparison["races"] += 1
+                    snapshot_comparison["stake"] += budget
+                    snapshot_win_odd = odds_map.get(apify_win)
+                    snapshot_return = int(round(apify_win_stake * snapshot_win_odd)) if snapshot_win_odd is not None else 0
+                    snapshot_comparison["estimated_return"] += snapshot_return
+                    snapshot_comparison["profit"] += snapshot_return - budget
+                    if snapshot_return:
+                        snapshot_comparison["hits"] += 1
+                        if snapshot_return < budget:
+                            snapshot_comparison["torigami"] += 1
+                    matched_odds_comparison_rows.append({
+                        "date": str(race_date), "venue": venue, "race_no": race_no,
+                        "stake": budget,
+                        "snapshot_return": snapshot_return,
+                        "apify_return": apify_return,
+                        "snapshot_hit": bool(snapshot_return),
+                        "apify_hit": bool(apify_return),
+                        "snapshot_torigami": bool(snapshot_return and snapshot_return < budget),
+                        "apify_torigami": bool(apify_return and apify_return < budget),
+                    })
             if not all(ticket in odds_map for ticket in clean_tickets):
                 # Historical Apify previews are intentionally isolated from live odds.
                 # They are stored in apify_ai_audit_runs and may be used only by this
@@ -7403,21 +11979,36 @@ def fund_allocation_historical_backtest(
                     if apify_row and str(apify_row[0]) in ("completed", "incomplete"):
                         apify_payload = json.loads(apify_row[1] or "{}")
                         candidate = apify_payload.get("odds") if isinstance(apify_payload, dict) else None
+                        verified = {}
                         if isinstance(candidate, dict):
-                            verified = {}
-                            for ticket, value in candidate.items():
-                                try:
-                                    odd = float(value)
-                                except (TypeError, ValueError):
-                                    continue
-                                if re.fullmatch(r"[1-6]-[1-6]-[1-6]", str(ticket)) and len(set(str(ticket).split("-"))) == 3 and 1 <= odd < float("inf"):
-                                    verified[str(ticket)] = odd
-                            if len(verified) == 120:
+                            candidate_items = candidate.items()
+                        elif isinstance(apify_payload, dict) and isinstance(apify_payload.get("rows"), list):
+                            candidate_items = (
+                                (item.get("ticket"), item.get("odds"))
+                                for item in apify_payload["rows"] if isinstance(item, dict)
+                            )
+                        else:
+                            candidate_items = ()
+                        for ticket, value in candidate_items:
+                            try:
+                                odd = float(value)
+                            except (TypeError, ValueError):
+                                continue
+                            if re.fullmatch(r"[1-6]-[1-6]-[1-6]", str(ticket)) and len(set(str(ticket).split("-"))) == 3 and 1 <= odd < float("inf"):
+                                verified[str(ticket)] = odd
+                        if len(verified) == 120:
                                 odds_map = verified
-                                selected_capture = {"captured_at": apify_row[2], "phase": "apify_historical_preview"}
+                                selected_capture = {"captured_at": apify_row[2], "phase": "apify_historical_preview", "source": "Apify（過去取得データ）"}
+                                apify_diagnostics["selected_for_backtest"] += 1
                 except (sqlite3.Error, ValueError, TypeError):
                     logger.exception("FUND_BACKTEST_APIFY_CACHE_READ_FAILED date=%s venue=%s race=%s",
                                      race_date, venue, race_no)
+            if selected_capture and selected_capture.get("phase") == "apify_historical_preview":
+                odds_source_diagnostics["apify_used"] += 1
+            elif selected_capture:
+                odds_source_diagnostics["snapshot_used"] += 1
+                if len(apify_verified_for_comparison) == 120:
+                    odds_source_diagnostics["snapshot_available_apify_not_selected"] += 1
             if not odds_map or not all(ticket in odds_map for ticket in clean_tickets):
                 available_count = sum(ticket in odds_map for ticket in clean_tickets)
                 totals["missing_odds"] += 1
@@ -7783,12 +12374,17 @@ def fund_allocation_historical_backtest(
                 "status": "的中" if is_hit else "不的中",
                 "ticket_count": len(clean_tickets), "winning_ticket": winning,
                 "winning_odds": winning_odds, "capture": selected_capture,
+                "odds_source": (selected_capture or {}).get("source"),
+                "odds_source_phase": (selected_capture or {}).get("phase"),
+                "apify_comparison_available": len(apify_verified_for_comparison) == 120,
                 "flat_stake": flat_cost, "flat_return": flat_return,
                 "flat_profit": flat_return-flat_cost,
                 "break_even_stake": be_cost if be_feasible else None,
                 "break_even_return": be_return if be_feasible else None,
                 "break_even_profit": be_return-be_cost if be_feasible else None,
                 "minimum_payout": be_floor, "break_even_feasible": be_feasible,
+                "break_even_tickets": [{"ticket": ticket, "odds": odds_map[ticket], "stake": best[ticket], "gross_return": int(round(best[ticket] * odds_map[ticket]))} for ticket in clean_tickets],
+                "flat_tickets": [{"ticket": ticket, "odds": odds_map[ticket], "stake": flat_stakes.get(ticket, 0), "gross_return": int(round(flat_stakes.get(ticket, 0) * odds_map[ticket]))} for ticket in clean_tickets],
             })
         for key in ("flat", "break_even"):
             bucket = totals[key]
@@ -7911,6 +12507,33 @@ def fund_allocation_historical_backtest(
                 month["testable_races"] / month["prediction_result_races"] * 100, 1
             ) if month["prediction_result_races"] else 0
         tested_dates = [str(item.get("date") or "") for item in tested_items if item.get("date")]
+        threshold_comparisons = {}
+        for target_count in (30, 50, 100):
+            cohort = matched_odds_comparison_rows[:target_count]
+            def _matched_source_summary(source_key):
+                stake_total = sum(int(row["stake"]) for row in cohort)
+                return_total = sum(int(row[source_key + "_return"]) for row in cohort)
+                hit_total = sum(bool(row[source_key + "_hit"]) for row in cohort)
+                torigami_total = sum(bool(row[source_key + "_torigami"]) for row in cohort)
+                return {
+                    "races": len(cohort), "target_races": target_count,
+                    "target_reached": len(cohort) >= target_count,
+                    "hits": hit_total, "torigami": torigami_total,
+                    "torigami_rate": round(torigami_total / hit_total * 100, 2) if hit_total else 0,
+                    "stake": stake_total, "estimated_return": return_total,
+                    "profit": return_total - stake_total,
+                    "roi": round(return_total / stake_total * 100, 2) if stake_total else 0,
+                }
+            threshold_comparisons[str(target_count)] = {
+                "snapshot": _matched_source_summary("snapshot"),
+                "apify": _matched_source_summary("apify"),
+            }
+        totals["matched_odds_threshold_comparison"] = threshold_comparisons
+        totals["matched_odds_comparison_note"] = "時系列順の同一レース・同一買い目・同一予算で、通常オッズとApifyの両方に買い目全点のデータがあるレースのみを対象。30/50/100R未満は未到達として明示。推定払戻による参考値。"
+        totals["apify_diagnostics"] = apify_diagnostics
+        totals["odds_source_diagnostics"] = odds_source_diagnostics
+        totals["apify_comparison"] = apify_comparison
+        totals["snapshot_comparison"] = snapshot_comparison
         totals["data_coverage"] = {
             "prediction_result_races": len(races),
             "prediction_result_start_date": min(prediction_result_dates) if prediction_result_dates else None,
@@ -8027,9 +12650,21 @@ def historical_prediction_backtest_analysis(
 
 
 @app.get("/api/history/official-k/backtest")
-def official_k_history_backtest(days: int = Query(default=90, ge=1, le=183)):
+def official_k_history_backtest(days: int = Query(default=365, ge=1, le=365)):
     try:
         return provider.get_official_k_backtest(days)
+    except ProviderNotConfigured as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
+@app.get("/api/history/official-k/quality-audit")
+def official_k_history_quality_audit(
+    start_date: str = Query(..., pattern=r"^\d{8}$"),
+    end_date: str = Query(..., pattern=r"^\d{8}$"),
+):
+    """Read-only audit of incomplete race rows; does not alter imported history."""
+    try:
+        return provider.audit_official_k_quality(start_date, end_date)
     except ProviderNotConfigured as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
 
@@ -8038,6 +12673,37 @@ def official_k_history_backtest(days: int = Query(default=90, ge=1, le=183)):
 def official_k_history_status():
     """Progress and storage status for the official K-file import."""
     return provider.get_official_k_import_status()
+
+
+@app.post("/api/admin/history/official-k/audit-upload")
+async def audit_official_k_archives(
+    files: list[UploadFile] = File(...),
+    import_token: str | None = Header(default=None, alias="X-Import-Token"),
+):
+    """Compare uploaded official K archives with stored rows without mutating history."""
+    expected = os.getenv("OFFICIAL_K_IMPORT_TOKEN", "").strip()
+    if not expected:
+        raise HTTPException(status_code=503, detail="OFFICIAL_K_IMPORT_TOKEN がRender環境変数に設定されていません。")
+    if not import_token or not secrets.compare_digest(import_token, expected):
+        raise HTTPException(status_code=401, detail="インポート用トークンが正しくありません。")
+    if not files or len(files) > 100:
+        raise HTTPException(status_code=400, detail="一度に選択できるファイルは1〜100個です。")
+    total_bytes = 0
+    results = []
+    for upload in files:
+        content = await upload.read()
+        total_bytes += len(content)
+        if total_bytes > 100 * 1024 * 1024:
+            raise HTTPException(status_code=413, detail="合計100MBを超えています。")
+        try:
+            results.append({"filename": upload.filename, **provider.audit_official_k_archive_bytes(upload.filename or "", content)})
+        except Exception as exc:
+            results.append({"filename": upload.filename, "error": f"{type(exc).__name__}: {str(exc)[:180]}"})
+        finally:
+            await upload.close()
+    return {"audited": len(results), "matched": sum(1 for item in results if item.get("match") is True),
+            "failed": sum(1 for item in results if "error" in item), "results": results,
+            "read_only": True}
 
 
 @app.post("/api/admin/history/official-k/upload")
@@ -8073,8 +12739,9 @@ async def upload_official_k_archives(
 @app.post("/api/admin/history/official-k/import", status_code=202)
 async def start_official_k_history_import(
     background_tasks: BackgroundTasks,
-    days: int = Query(default=183, ge=1, le=183),
+    days: int = Query(default=365, ge=1, le=365),
     end_date: str | None = Query(default=None, pattern=r"^\d{8}$"),
+    retry_missing: bool = Query(default=False),
     import_token: str | None = Header(default=None, alias="X-Import-Token"),
 ):
     """Start an explicitly authorized import; the initial bulk import is never automatic."""
@@ -8088,10 +12755,10 @@ async def start_official_k_history_import(
         raise HTTPException(status_code=409, detail="公式Kファイルの取り込みは既に実行中です。")
     resolved_end = end_date or (datetime.now(_AUTO_TZ).date() - timedelta(days=1)).strftime("%Y%m%d")
     try:
-        provider.save_official_k_import_job(days, resolved_end, False, "queued")
+        provider.save_official_k_import_job(days, resolved_end, retry_missing, "queued")
     except Exception as exc:
         raise HTTPException(status_code=503, detail=f"取得ジョブをDBに保存できません: {type(exc).__name__}") from exc
-    background_tasks.add_task(provider.import_official_k_history, days, resolved_end)
+    background_tasks.add_task(provider.import_official_k_history, days, resolved_end, retry_missing)
     return {"accepted": True, "days": days, "end_date": resolved_end, "message": "公式Kファイルの取り込みをサーバー側バックグラウンドで開始します。Safariを閉じても継続し、Render再起動時は保存済み日付をスキップして再開します。", "note": "1日分ずつ順番に取得し、進捗はPostgreSQLに保存されます。"}
 
 
@@ -8154,10 +12821,213 @@ async def venue_meeting_results(venue: str, date: str, racers: str):
     except ProviderNotConfigured as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
 
+
+_OFFICIAL_ROSTER_CACHE = {"saved_at": 0.0, "rows": []}
+_OFFICIAL_ROSTER_LOCK = asyncio.Lock()
+
+
+async def _load_official_racer_roster():
+    """Load the latest official half-year racer roster from BOAT RACE's LZH download."""
+    now = time.time()
+    if _OFFICIAL_ROSTER_CACHE["rows"] and now - _OFFICIAL_ROSTER_CACHE["saved_at"] < 21600:
+        return _OFFICIAL_ROSTER_CACHE["rows"]
+    async with _OFFICIAL_ROSTER_LOCK:
+        now = time.time()
+        if _OFFICIAL_ROSTER_CACHE["rows"] and now - _OFFICIAL_ROSTER_CACHE["saved_at"] < 21600:
+            return _OFFICIAL_ROSTER_CACHE["rows"]
+        from lhafile import LhaFile
+        url = "https://www.boatrace.jp/static_extra/pc_static/download/data/kibetsu/fan2610.lzh"
+        headers = {
+            "User-Agent": "Mozilla/5.0 (compatible; KRESTIVA-AI/1.0)",
+            "Accept": "application/octet-stream,*/*",
+            "Referer": "https://www.boatrace.jp/owpc/pc/extra/data/download.html",
+        }
+        async with httpx.AsyncClient(timeout=30.0, follow_redirects=True, headers=headers) as client:
+            response = await client.get(url)
+            response.raise_for_status()
+        archive = LhaFile(io.BytesIO(response.content))
+        records = []
+        for filename in archive.namelist() or []:
+            payload = archive.read(filename)
+            # The official fixed-width file is normally line-delimited; retain
+            # a fixed-record fallback for archives without line terminators.
+            lines = [line for line in payload.splitlines() if len(line) >= 41]
+            if not lines and len(payload) >= 331:
+                lines = [payload[i:i + 331] for i in range(0, len(payload), 331)
+                         if len(payload[i:i + 331]) >= 41]
+            for line in lines:
+                try:
+                    number = line[0:4].decode("cp932").strip()
+                    name = line[4:20].decode("cp932").strip()
+                    kana = line[20:35].decode("cp932").strip()
+                    grade = line[39:41].decode("cp932").strip()
+                except UnicodeDecodeError:
+                    continue
+                if re.fullmatch(r"\d{4}", number) and name:
+                    records.append({"number": number, "name": name, "kana": kana, "grade": grade})
+        unique = {item["number"]: item for item in records}
+        if not unique:
+            raise RuntimeError("official racer roster contained no valid fixed-width records")
+        rows = list(unique.values())
+        _OFFICIAL_ROSTER_CACHE["rows"] = rows
+        _OFFICIAL_ROSTER_CACHE["saved_at"] = time.time()
+        logger.info("OFFICIAL_RACER_ROSTER_LOADED count=%s source=%s", len(rows), url)
+        return rows
+
+
+_RACER_IMPORT_JOBS = {}
+
+def _process_racer_import(job_id: str, raw: bytes, filename: str):
+    job = _RACER_IMPORT_JOBS[job_id]
+    job.update({"state": "processing", "percent": 5, "message": "ファイル形式を解析中…"})
+    try:
+        import csv
+        import io as _io
+        rows = []
+        if filename.endswith(".lzh"):
+            from lhafile import LhaFile
+            archive = LhaFile(_io.BytesIO(raw))
+            names = archive.namelist() or []
+            if not names:
+                raise ValueError("LZH内にファイルがありません")
+            payload = b"\n".join(archive.read(name) for name in names)
+            lines = [line for line in payload.splitlines() if len(line) >= 41]
+            if not lines and len(payload) >= 41:
+                lines = [payload[i:i + 331] for i in range(0, len(payload), 331) if len(payload[i:i + 331]) >= 41]
+            job.update({"percent": 25, "message": "選手レコードを抽出中…"})
+            for n, line in enumerate(lines):
+                try:
+                    number = line[0:4].decode("cp932").strip()
+                    name = line[4:20].decode("cp932").strip()
+                    kana = line[20:35].decode("cp932").strip()
+                    grade = line[39:41].decode("cp932").strip()
+                except UnicodeDecodeError:
+                    continue
+                if re.fullmatch(r"\d{4}", number) and name:
+                    rows.append((number, name, kana, grade))
+                if n and n % 1000 == 0:
+                    job.update({"percent": min(65, 25 + n * 40 // max(1, len(lines))), "message": f"選手データを解析中… {n:,}件"})
+        else:
+            decoded = None
+            for encoding in ("utf-8-sig", "cp932", "shift_jis"):
+                try:
+                    decoded = raw.decode(encoding)
+                    break
+                except UnicodeDecodeError:
+                    continue
+            if decoded is None:
+                raise ValueError("CSV文字コードを読み取れません")
+            reader = csv.DictReader(_io.StringIO(decoded))
+            if not reader.fieldnames:
+                raise ValueError("CSVの1行目に項目名が必要です")
+            normalized = {unicodedata.normalize("NFKC", str(k or "")).strip().lower(): k for k in reader.fieldnames}
+            def pick(row, keys):
+                for key in keys:
+                    original = normalized.get(key)
+                    if original is not None and row.get(original) not in (None, ""):
+                        return str(row[original]).strip()
+                return ""
+            for row in reader:
+                number = re.sub(r"\D", "", pick(row, ("登録番号", "登番", "番号", "number", "toban", "racer_no")))
+                name = pick(row, ("選手名", "名前漢字", "氏名", "name", "racer_name"))
+                kana = pick(row, ("フリガナ", "名前カナ", "ふりがな", "kana", "name_kana"))
+                grade = pick(row, ("級別", "級", "grade", "class"))
+                if len(number) == 4 and name:
+                    rows.append((number, name, kana, grade))
+        if not rows:
+            raise ValueError("有効な選手データがありません。公式LZHまたは登録番号・選手名のCSVを確認してください。")
+        job.update({"percent": 70, "message": f"{len(rows):,}名をデータベースへ登録中…", "total_rows": len(rows)})
+        with provider._db_connect() as db:
+            db.execute("""CREATE TABLE IF NOT EXISTS official_racer_directory (
+                racer_number TEXT PRIMARY KEY, racer_name TEXT NOT NULL,
+                kana TEXT NOT NULL DEFAULT '', grade TEXT NOT NULL DEFAULT '',
+                updated_at TEXT NOT NULL)""")
+            stamp = datetime.now(ZoneInfo("Asia/Tokyo")).isoformat(timespec="seconds")
+            db.executemany("""INSERT INTO official_racer_directory
+                (racer_number,racer_name,kana,grade,updated_at) VALUES (?,?,?,?,?)
+                ON CONFLICT(racer_number) DO UPDATE SET racer_name=excluded.racer_name,
+                kana=excluded.kana,grade=excluded.grade,updated_at=excluded.updated_at""",
+                [(number, name, kana, grade, stamp) for number, name, kana, grade in rows])
+            total = db.execute("SELECT COUNT(*) FROM official_racer_directory").fetchone()[0]
+        job.update({"state": "completed", "percent": 100, "imported": len(rows), "total": total,
+                    "message": f"{len(rows):,}名分を取り込みました。登録済み合計 {total:,}名"})
+        logger.info("OFFICIAL_RACER_DIRECTORY_IMPORTED rows=%s total=%s", len(rows), total)
+    except Exception as exc:
+        logger.exception("OFFICIAL_RACER_DIRECTORY_IMPORT_FAILED job=%s", job_id)
+        job.update({"state": "failed", "percent": 0, "message": str(exc)[:240]})
+
+@app.post("/api/racers/import")
+async def import_racer_directory(background_tasks: BackgroundTasks, file: UploadFile = File(...)):
+    filename = (file.filename or "").lower()
+    if not filename.endswith((".csv", ".txt", ".lzh")):
+        raise HTTPException(status_code=400, detail="公式LZH・CSV・TXTファイルを選択してください。")
+    raw = await file.read()
+    if len(raw) > 12 * 1024 * 1024:
+        raise HTTPException(status_code=413, detail="ファイルサイズは12MB以下にしてください。")
+    job_id = secrets.token_urlsafe(12)
+    _RACER_IMPORT_JOBS[job_id] = {"state": "queued", "percent": 1, "message": "サーバー処理を開始しています…"}
+    background_tasks.add_task(_process_racer_import, job_id, raw, filename)
+    return {"ok": True, "job_id": job_id, "state": "queued"}
+
+@app.get("/api/racers/import/{job_id}")
+async def racer_import_status(job_id: str):
+    job = _RACER_IMPORT_JOBS.get(job_id)
+    if not job:
+        raise HTTPException(status_code=404, detail="取込ジョブが見つかりません。再度ファイルを選択してください。")
+    return job
+
+
+@app.get("/api/racers/search")
+async def search_official_racers(q: str = Query(..., min_length=1, max_length=40), limit: int = Query(default=30, ge=1, le=50)):
+    """Search imported official racer directory using normalized Japanese name/kana."""
+    query = unicodedata.normalize("NFKC", " ".join(str(q or "").split())).strip()
+    if not query:
+        raise HTTPException(status_code=422, detail="選手名または登録番号を入力してください。")
+    def norm(value):
+        return "".join(unicodedata.normalize("NFKC", str(value or "")).casefold().split())
+    try:
+        roster = []
+        source = "official_racer_directory"
+        if getattr(provider, "_db_available", False):
+            try:
+                with provider._db_connect() as db:
+                    saved = db.execute("SELECT racer_number,racer_name,kana,grade FROM official_racer_directory").fetchall()
+                    roster = [{"number": str(r[0]).strip(), "name": str(r[1] or "").strip(),
+                               "kana": str(r[2] or "").strip(), "grade": str(r[3] or "").strip()}
+                              for r in saved]
+            except Exception as db_exc:
+                logger.warning("OFFICIAL_RACER_DIRECTORY_READ_FAILED error=%s detail=%s",
+                               type(db_exc).__name__, str(db_exc)[:240])
+        if not roster:
+            source = "official_half_year_fallback"
+            roster = await _load_official_racer_roster()
+        needle = norm(query)
+        matches = [row for row in roster if needle in norm(row["name"])
+                   or needle in norm(row["kana"])
+                   or needle in norm(row["number"])]
+        logger.info("OFFICIAL_RACER_SEARCH query=%s roster=%s matches=%s source=%s sample=%s",
+                    query, len(roster), len(matches), source,
+                    [(x["number"], x["name"]) for x in matches[:3]])
+        results = [{"number": row["number"], "name": row["name"], "grade": row["grade"]}
+                   for row in matches[:limit]]
+        return {"available": True, "query": query, "count": len(matches),
+                "results": results, "source": source, "directory_count": len(roster)}
+    except Exception as exc:
+        logger.warning("OFFICIAL_RACER_ROSTER_FAILED query=%s error=%s detail=%s",
+                       query, type(exc).__name__, str(exc)[:300])
+        raise HTTPException(status_code=502, detail="公式選手データを取得できませんでした。時間をおいて再検索してください。") from exc
+
 @app.get("/api/racer/{racer_number}/profile")
 async def racer_official_profile(racer_number: int):
     try:
-        return await provider.get_official_racer_profile(racer_number)
+        profile = await provider.get_official_racer_profile(racer_number)
+        # ASCII-escaped JSON avoids downstream clients mis-decoding Japanese
+        # response bytes; JSON.parse restores the original Unicode strings.
+        return Response(
+            content=json.dumps(profile, ensure_ascii=True, separators=(",", ":")),
+            media_type="application/json",
+            headers={"Cache-Control": "no-store"},
+        )
     except ProviderNotConfigured as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
     except Exception as exc:
@@ -8347,6 +13217,117 @@ async def today_venues(date: str | None = None, refresh: bool = False):
                          date or "today", perf_counter() - started)
         raise
 
+@app.post("/api/telegram/favorite-racer-check")
+async def telegram_favorite_racer_check(request: Request):
+    """Verify today's official race entries and send deduplicated Telegram alerts."""
+    token = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
+    recipient = os.getenv("TELEGRAM_CHAT_ID", "").strip()
+    if not token or not re.fullmatch(r"\d+:[A-Za-z0-9_-]{30,}", token):
+        logger.error("FAVORITE_RACER_TELEGRAM_CONFIG_ERROR reason=missing_or_invalid_bot_token")
+        raise HTTPException(status_code=503, detail="Telegram Bot token が未設定または形式不正です。")
+    if not re.fullmatch(r"-?\d{1,20}", recipient):
+        logger.error("FAVORITE_RACER_TELEGRAM_CONFIG_ERROR reason=invalid_chat_id")
+        raise HTTPException(status_code=503, detail="Telegram chat ID が未設定または形式不正です。")
+    try:
+        payload = await request.json()
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail="JSON形式を確認してください。") from exc
+    favorites = payload.get("favorites") if isinstance(payload, dict) else None
+    if not isinstance(favorites, list) or not favorites or len(favorites) > 100:
+        raise HTTPException(status_code=422, detail="お気に入り選手を1〜100人指定してください。")
+    favorite_map = {}
+    for item in favorites:
+        if not isinstance(item, dict):
+            continue
+        number = str(item.get("number") or "")
+        name = str(item.get("name") or "")[:40]
+        if re.fullmatch(r"\d{1,5}", number) and name:
+            favorite_map[number] = name
+    if not favorite_map:
+        raise HTTPException(status_code=422, detail="有効な選手番号がありません。")
+    if not provider._db_available:
+        raise HTTPException(status_code=503, detail="通知履歴DBを利用できません。")
+    today = datetime.now(_AUTO_TZ).strftime("%Y%m%d")
+    venues_result = await provider.get_today_venues()
+    venues = venues_result.get("venues") or {}
+    found = []
+    for venue_code, venue_info in venues.items():
+        try:
+            races_result = await provider.get_venue_races(str(venue_code), today)
+        except Exception as exc:
+            logger.warning("FAVORITE_TELEGRAM_RACE_LOOKUP_FAILED venue=%s error=%s",
+                           venue_code, type(exc).__name__)
+            continue
+        venue_meta = venue_info if isinstance(venue_info, dict) else {}
+        venue_code_text = str(venue_code).strip()
+        try:
+            venue_number = int(venue_code_text)
+        except (TypeError, ValueError):
+            venue_number = 0
+        venue_name = str(
+            venue_meta.get("name")
+            or venue_meta.get("venue_name")
+            or venue_meta.get("stadium_name")
+            or BOAT_RACE_VENUE_NAMES.get(venue_number)
+            or BOAT_RACE_VENUE_NAMES.get(venue_code_text)
+            or f"競艇場コード{venue_code_text}"
+        ).strip()
+        for race in races_result.get("races") or []:
+            for racer in race.get("racers") or []:
+                number = str(racer.get("racer_number") or "")
+                if number in favorite_map:
+                    found.append({
+                        "number": number, "name": favorite_map[number],
+                        "venue": venue_name, "venue_code": str(venue_code),
+                        "race": int(race.get("race_no") or 0),
+                        "boat": int(racer.get("boat") or 0),
+                        "deadline": str(race.get("deadline_time") or race.get("deadline") or race.get("close_time") or ""),
+                    })
+    sent_count = 0
+    for entry in found:
+        if entry["race"] not in range(1, 13) or entry["boat"] not in range(1, 7):
+            continue
+        event_key = f'{today}-{entry["number"]}-{entry["venue_code"]}-{entry["race"]}'
+        def _claim_favorite_event(key):
+            with provider._db_connect() as db:
+                db.execute("""CREATE TABLE IF NOT EXISTS telegram_favorite_notification_events (
+                    event_key TEXT PRIMARY KEY, created_at TEXT NOT NULL
+                )""")
+                cur = db.execute(
+                    "INSERT INTO telegram_favorite_notification_events(event_key,created_at) VALUES(?,?) ON CONFLICT(event_key) DO NOTHING",
+                    (key, datetime.now(_AUTO_TZ).isoformat(timespec="seconds")),
+                )
+                return cur.rowcount == 1
+        def _release_favorite_event(key):
+            with provider._db_connect() as db:
+                db.execute("DELETE FROM telegram_favorite_notification_events WHERE event_key=?", (key,))
+        claimed = await asyncio.to_thread(_claim_favorite_event, event_key)
+        if not claimed:
+            continue
+        message = (f'☆ マイレーサー出走通知\n{entry["name"]}（{entry["number"]}）\n'
+                   f'{entry["venue"]}（場コード{entry["venue_code"]}） {entry["race"]}R｜{entry["boat"]}号艇\n'
+                   f'https://boat-ai-rideside.onrender.com/')
+        try:
+            async with httpx.AsyncClient(timeout=8.0) as client:
+                response = await client.post(
+                    f"https://api.telegram.org/bot{token}/sendMessage",
+                    json={"chat_id": recipient, "text": message, "disable_web_page_preview": True},
+                )
+            if response.is_success and (response.json() or {}).get("ok") is True:
+                sent_count += 1
+                logger.info("FAVORITE_RACER_TELEGRAM_SENT date=%s racer=%s venue=%s race=%s",
+                            today, entry["number"], entry["venue_code"], entry["race"])
+            else:
+                await asyncio.to_thread(_release_favorite_event, event_key)
+                logger.warning("FAVORITE_RACER_TELEGRAM_FAILED status=%s racer=%s",
+                               response.status_code, entry["number"])
+        except Exception as exc:
+            await asyncio.to_thread(_release_favorite_event, event_key)
+            logger.warning("FAVORITE_RACER_TELEGRAM_FAILED error=%s racer=%s",
+                           type(exc).__name__, entry["number"])
+    return {"ok": True, "matched": len(found), "sent": sent_count}
+
+
 @app.get("/api/venue-progress/{venue}")
 async def venue_progress(venue: str, date: str | None = None):
     """Return official venue progress without making the page depend on this feed."""
@@ -8374,16 +13355,88 @@ async def venue_progress(venue: str, date: str | None = None):
                 "progress": None, "note": "公式開催状況は当日分のみ取得します。"}
 
     try:
-        progress = await provider._load_official_race_progress(race_date)
-        item = progress.get(str(stadium_no))
+        # Reuse the official daily program feed already implemented by this provider.
+        # The former _load_official_race_progress method does not exist on this provider.
+        daily = await provider.get_today_venues(race_date)
+        item = (daily.get("venues") or {}).get(str(stadium_no))
         return {"date": race_date, "venue": stadium_no, "available": bool(item),
-                "progress": item, "source": "BOAT RACE公式サイト",
-                "note": "公式開催一覧の表示状態です。情報受信の遅延があり得ます。"}
+                "progress": item, "source": daily.get("source", "Boatrace Open API"),
+                "note": daily.get("warning", "公式開催データを表示しています。")}
     except Exception:
         logger.exception("VENUE_PROGRESS_UNAVAILABLE venue=%s date=%s", stadium_no, race_date)
         return {"date": race_date, "venue": stadium_no, "available": False,
                 "progress": None, "source": "BOAT RACE公式サイト",
                 "note": "公式開催状況を取得できません。レース一覧・AI予想は引き続き利用できます。"}
+
+
+class ScenarioSimulationPayload(__import__("pydantic").BaseModel):
+    boats: list[Boat]
+    target_boat: int
+    exhibition_delta: float = 0.0
+    start_timing_delta: float = 0.0
+
+    @__import__("pydantic").model_validator(mode="after")
+    def validate_scenario(self):
+        if len(self.boats) != 6 or {b.boat for b in self.boats} != set(range(1, 7)):
+            raise ValueError("boats must contain exactly boat numbers 1 through 6")
+        if self.target_boat not in range(1, 7):
+            raise ValueError("target_boat must be 1 through 6")
+        if not -0.20 <= self.exhibition_delta <= 0.20:
+            raise ValueError("展示タイムの変化幅は±0.20秒以内です")
+        if not -0.20 <= self.start_timing_delta <= 0.20:
+            raise ValueError("STの変化幅は±0.20秒以内です")
+        return self
+
+
+@app.post("/api/scenario-simulator")
+def scenario_simulator(payload: ScenarioSimulationPayload):
+    """Read-only what-if simulation; never saves or changes official predictions."""
+    baseline = rank_new_ai_boats(payload.boats)
+    target = next(b for b in payload.boats if b.boat == payload.target_boat)
+    updates = {}
+    applied = []
+    skipped = []
+    if target.exhibition_time is None:
+        skipped.append("展示タイム未取得のため展示変化は適用していません。")
+    else:
+        value = float(target.exhibition_time) + float(payload.exhibition_delta)
+        if value <= 0:
+            raise HTTPException(status_code=422, detail="変更後の展示タイムは0より大きくしてください。")
+        updates["exhibition_time"] = round(value, 3)
+        applied.append("展示タイム")
+    if target.start_timing is None:
+        skipped.append("ST未取得のためST変化は適用していません。")
+    else:
+        updates["start_timing"] = round(float(target.start_timing) + float(payload.start_timing_delta), 3)
+        applied.append("ST")
+    simulated_boats = [
+        b.model_copy(update=updates) if b.boat == payload.target_boat else b
+        for b in payload.boats
+    ]
+    simulated = rank_new_ai_boats(simulated_boats)
+    base_rank = {int(row["boat"]): i + 1 for i, row in enumerate(baseline)}
+    sim_rank = {int(row["boat"]): i + 1 for i, row in enumerate(simulated)}
+    changes = [
+        {"boat": n, "before_rank": base_rank[n], "after_rank": sim_rank[n],
+         "rank_change": base_rank[n] - sim_rank[n]}
+        for n in range(1, 7)
+    ]
+    return {
+        "read_only": True,
+        "saved_prediction_changed": False,
+        "model": "new_ai_v2",
+        "target_boat": payload.target_boat,
+        "requested_adjustment": {
+            "exhibition_delta": payload.exhibition_delta,
+            "start_timing_delta": payload.start_timing_delta,
+        },
+        "applied_fields": applied,
+        "skipped_fields": skipped,
+        "baseline": baseline,
+        "simulated": simulated,
+        "rank_changes": sorted(changes, key=lambda row: row["after_rank"]),
+        "note": "仮定条件による参考シミュレーションです。実際の展示・STや保存済み予想は変更しません。確率・的中率を示すものではありません。",
+    }
 
 
 @app.get("/api/live/{venue}/{race_no}")
@@ -8403,7 +13456,23 @@ async def live(
         race = await provider.get_race(venue, race_no)
         return {"race": race.model_dump(), "trifecta_odds": {}}
     except ProviderNotConfigured as exc:
-        raise HTTPException(status_code=501, detail=str(exc))
+        detail = str(exc)
+        invalid_request_markers = (
+            "競艇場は", "場コードは", "レース番号は", "日付は", "指定された日付",
+        )
+        if any(marker in detail for marker in invalid_request_markers):
+            raise HTTPException(status_code=422, detail=detail) from exc
+        # A missing/unpublished upstream race is temporary, not an unsupported
+        # server feature. 503 lets clients retry instead of surfacing a false 501.
+        logger.warning(
+            "LIVE_RACE_DATA_UNAVAILABLE venue=%s race_no=%s date=%s detail=%s",
+            venue, race_no, normalized_date, detail[:240],
+        )
+        raise HTTPException(
+            status_code=503,
+            detail=detail,
+            headers={"Retry-After": "60"},
+        ) from exc
 
 
 @app.get("/api/history/fund-allocation-backtest/diagnostics")
@@ -8450,6 +13519,11 @@ def fund_allocation_backtest_odds_diagnostics(
 
     def valid_odds_map(raw):
         result = {}
+        if isinstance(raw, list):
+            raw = {
+                item.get("ticket"): item.get("odds")
+                for item in raw if isinstance(item, dict)
+            }
         if not isinstance(raw, dict):
             return result
         for ticket, value in raw.items():
@@ -8585,3 +13659,520 @@ def fund_allocation_backtest_odds_diagnostics(
         "read_only": True,
         "note": "原因別の件数と各分類の最大12レースの例です。通常オッズ・ライブオッズ・購入記録・資金配分は変更しません。",
     }
+
+
+# Read-only KRESTIVA dashboard endpoints (production-safe).
+@app.get("/api/predictions/saved/{race_date}/{venue}/{race_no}")
+def saved_race_prediction(race_date: str, venue: str, race_no: int):
+    if not re.fullmatch(r"\d{8}", str(race_date or "")):
+        raise HTTPException(status_code=422, detail="日付はYYYYMMDD形式で指定してください。")
+    if not str(venue).isdigit() or int(venue) not in range(1, 25) or race_no not in range(1, 13):
+        raise HTTPException(status_code=422, detail="競艇場またはレース番号が正しくありません。")
+    return provider.get_saved_race_prediction(race_date, str(venue), race_no)
+
+
+@app.get("/api/predictions/venue-status/{race_date}/{venue}")
+def venue_prediction_status(race_date: str, venue: str):
+    if not re.fullmatch(r"\d{8}", str(race_date or "")):
+        raise HTTPException(status_code=422, detail="日付はYYYYMMDD形式で指定してください。")
+    try:
+        datetime.strptime(race_date, "%Y%m%d")
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail="実在する日付を指定してください。") from exc
+    if not str(venue).isdigit() or int(venue) not in range(1, 25):
+        raise HTTPException(status_code=422, detail="競艇場コードは1〜24で指定してください。")
+    return provider.get_venue_prediction_status(race_date, str(venue))
+
+
+# Read-only Apify audit endpoints. These never start Actor runs or import live odds.
+@app.get("/api/diagnostics/apify")
+async def diagnose_apify_connection():
+    """Read-only Apify diagnostics. Does not start an Actor run or spend Actor compute."""
+    import httpx
+
+    token = os.getenv("APIFY_API_TOKEN", "").strip()
+    configured_actor_id = os.getenv("APIFY_ACTOR_ID", "").strip()
+    actor_id = configured_actor_id or "jpopendata~japan-boatrace"
+    result = {
+        "token_configured": bool(token),
+        "actor_id_configured": bool(configured_actor_id),
+        "actor_id": actor_id,
+        "limits_http_status": None,
+        "actor_http_status": None,
+        "monthly_usage_usd": None,
+        "monthly_limit_usd": None,
+        "ok": False,
+        "read_only": True,
+        "actor_run_started": False,
+    }
+    if not token:
+        result["error"] = "APIFY_API_TOKEN is not configured"
+        return result
+
+    headers = {"Authorization": f"Bearer {token}", "Accept": "application/json"}
+    async with httpx.AsyncClient(timeout=httpx.Timeout(12.0, connect=5.0), follow_redirects=True) as client:
+        try:
+            limits_response = await client.get("https://api.apify.com/v2/users/me/limits", headers=headers)
+            result["limits_http_status"] = limits_response.status_code
+            if limits_response.is_success:
+                data = (limits_response.json() or {}).get("data") or {}
+                current = data.get("current") or {}
+                limits = data.get("limits") or {}
+                result["monthly_usage_usd"] = current.get("monthlyUsageUsd")
+                result["monthly_limit_usd"] = limits.get("maxMonthlyUsageUsd")
+        except httpx.HTTPError as exc:
+            result["limits_error"] = type(exc).__name__
+
+        try:
+            actor_response = await client.get(
+                f"https://api.apify.com/v2/acts/{actor_id}",
+                headers=headers,
+            )
+            result["actor_http_status"] = actor_response.status_code
+            result["actor_accessible"] = actor_response.is_success
+        except httpx.HTTPError as exc:
+            result["actor_error"] = type(exc).__name__
+            result["actor_accessible"] = False
+
+    result["ok"] = (
+        result["limits_http_status"] == 200
+        and result["actor_http_status"] == 200
+    )
+    return result
+
+
+@app.get("/api/odds/apify-audit/coverage")
+def get_apify_audit_coverage(date: str = Query(default=None, pattern=r"^\d{8}$")):
+    """Read-only 24-venue / 12-race audit coverage; never starts Apify runs."""
+    race_date = date or datetime.now(ZoneInfo("Asia/Tokyo")).strftime("%Y%m%d")
+    try:
+        datetime.strptime(race_date, "%Y%m%d")
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail="日付はYYYYMMDDで指定してください。") from exc
+    records = {}
+    if not getattr(provider, "_db_available", False):
+        raise HTTPException(status_code=503, detail="検証用DBに接続できません。")
+    try:
+        with provider._db_connect() as db:
+            db.row_factory = sqlite3.Row
+            rows = db.execute(
+                "SELECT venue_code, race_no, status, payload_json, executed_at FROM apify_ai_audit_runs WHERE race_date=?",
+                (race_date,),
+            ).fetchall()
+        for row in rows:
+            try:
+                payload = json.loads(row["payload_json"] or "{}")
+            except (TypeError, ValueError):
+                payload = {}
+            priced = int(payload.get("priced_ticket_count") or len(payload.get("odds") or {}))
+            summary = payload.get("summary") or {}
+            venue, race_no = int(row["venue_code"]), int(row["race_no"])
+            records[(venue, race_no)] = {
+                "status": row["status"], "priced_ticket_count": priced,
+                "prediction_found": bool(payload.get("prediction_found")),
+                "ai_ticket_count": int(payload.get("ai_ticket_count") or 0),
+                "matched_count": int(payload.get("matched_count") or 0),
+                "missing_count": int(payload.get("missing_count") or 0),
+                "combined_odds": summary.get("combined_odds"),
+                "combined_odds_status": payload.get("combined_odds_status", "not_calculated"),
+                "executed_at": row["executed_at"],
+            }
+    except Exception as exc:
+        logger.exception("APIFY_AUDIT_COVERAGE_READ_FAILED")
+        raise HTTPException(status_code=503, detail="検証状況を読み込めませんでした。") from exc
+    venues = []
+    for venue in range(1, 25):
+        races = []
+        for race_no in range(1, 13):
+            item = records.get((venue, race_no))
+            if item:
+                state = "complete" if item["status"] == "completed" and item["priced_ticket_count"] == 120 else "incomplete"
+                races.append({"race_no": race_no, "state": state, **item})
+            else:
+                races.append({"race_no": race_no, "state": "not_checked"})
+        venues.append({"venue": venue, "checked": sum(x["state"] != "not_checked" for x in races),
+                       "complete": sum(x["state"] == "complete" for x in races),
+                       "incomplete": sum(x["state"] == "incomplete" for x in races), "races": races})
+    checked = sum(v["checked"] for v in venues)
+    complete = sum(v["complete"] for v in venues)
+    return {"date": race_date, "venues_total": 24, "races_per_venue": 12,
+            "races_total": 288, "checked_races": checked, "complete_races": complete,
+            "incomplete_races": sum(v["incomplete"] for v in venues),
+            "unchecked_races": 288 - checked,
+            "coverage_percent": round(complete / 288 * 100, 1),
+            "venues": venues, "read_only": True, "actor_run_started": False,
+            "live_odds_modified": False, "funds_allocation_modified": False}
+
+
+@app.get("/api/odds/apify-audit/available")
+async def apify_audit_available(race_date: str = Query(..., pattern=r"^\d{8}$")):
+    """Read-only list of saved AI predictions eligible for Apify odds comparison."""
+    try:
+        datetime.strptime(race_date, "%Y%m%d")
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail="日付はYYYYMMDD形式で指定してください。") from exc
+    audit = await asyncio.to_thread(provider.get_prediction_audit, 288, race_date)
+    items = []
+    for item in audit.get("items") or []:
+        tickets = item.get("predicted_tickets") or []
+        if not tickets:
+            continue
+        venue = str(item.get("venue_code") or "").zfill(2)
+        race_no = int(item.get("race_no") or 0)
+        if venue.isdigit() and 1 <= int(venue) <= 24 and 1 <= race_no <= 12:
+            items.append({"venue": int(venue), "race_no": race_no, "ticket_count": len(tickets)})
+    return {"date": race_date, "count": len(items), "races": items}
+
+
+
+# Read-only historical closing-odds ROI comparison.
+def _compute_closing_odds_roi_backtest(start_date: str, end_date: str):
+    """Read-only ROI comparison: saved current tickets vs experimental top-two RIDE SIDE tickets."""
+    try:
+        start_dt = datetime.strptime(start_date, "%Y%m%d").date()
+        end_dt = datetime.strptime(end_date, "%Y%m%d").date()
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail="日付はYYYYMMDD形式で指定してください。") from exc
+    if end_dt < start_dt or (end_dt - start_dt).days > 365:
+        raise HTTPException(status_code=422, detail="期間は1日以上、最大366日以内で指定してください。")
+    if not getattr(provider, "_db_available", False):
+        raise HTTPException(status_code=503, detail="履歴DBに接続できません。")
+
+    with provider._db_connect() as db:
+        rows = db.execute("""
+            SELECT p.race_date,p.venue_code,p.race_no,p.predicted_tickets_json,
+                   p.ranking_json,r.result_json,h.payload_json,h.captured_at
+            FROM race_predictions p
+            JOIN race_results r
+              ON r.race_date=p.race_date AND r.venue_code=p.venue_code AND r.race_no=p.race_no
+            JOIN race_odds_snapshot_history h
+              ON h.race_date=p.race_date AND h.venue_code=p.venue_code AND h.race_no=p.race_no
+            WHERE p.race_date BETWEEN ? AND ? AND h.odds_phase='closing'
+              AND h.captured_at=(
+                SELECT MAX(h2.captured_at) FROM race_odds_snapshot_history h2
+                WHERE h2.race_date=p.race_date AND h2.venue_code=p.venue_code
+                  AND h2.race_no=p.race_no AND h2.odds_phase='closing'
+              )
+            ORDER BY p.race_date,p.venue_code,p.race_no
+        """, (start_date, end_date)).fetchall()
+
+    summary = {
+        "current": {"races": 0, "tickets": 0, "stake_yen": 0, "payout_yen": 0, "hits": 0},
+        "experimental": {"races": 0, "tickets": 0, "stake_yen": 0, "payout_yen": 0, "hits": 0},
+    }
+    daily = {}
+    exclusions = {
+        "incomplete_closing_odds": 0, "invalid_result": 0,
+        "invalid_current_ticket_set": 0, "invalid_ranking": 0,
+    }
+    included_races = 0
+    samples = []
+
+    for row in rows:
+        race_date, venue, race_no, tickets_raw, ranking_raw, result_raw, odds_raw, captured_at = row
+        try:
+            odds_payload = json.loads(odds_raw or "{}")
+            odds_map = odds_payload.get("closing_odds") or odds_payload.get("odds") or {}
+            if (odds_payload.get("odds_phase") != "closing"
+                    or odds_payload.get("race_odds_time_kind") != "closing"
+                    or int(odds_payload.get("priced_ticket_count") or 0) != 120
+                    or int(odds_payload.get("missing_odds_count") or 0) != 0
+                    or not isinstance(odds_map, dict) or len(odds_map) != 120):
+                exclusions["incomplete_closing_odds"] += 1
+                continue
+
+            result = json.loads(result_raw or "{}")
+            trifecta = ((result.get("payouts") or {}).get("trifecta") or [])
+            payout_item = next((item for item in trifecta if isinstance(item, dict)), None)
+            if not payout_item:
+                exclusions["invalid_result"] += 1
+                continue
+            winning = str(payout_item.get("combination") or "").replace("－", "-").replace("−", "-").replace(" ", "")
+            if not re.fullmatch(r"[1-6]-[1-6]-[1-6]", winning) or len(set(winning.split("-"))) != 3:
+                exclusions["invalid_result"] += 1
+                continue
+            payout100 = int(payout_item.get("amount") or payout_item.get("payout") or 0)
+            if payout100 <= 0:
+                exclusions["invalid_result"] += 1
+                continue
+
+            current_tickets = json.loads(tickets_raw or "[]")
+            current_tickets = list(dict.fromkeys(
+                str(item.get("ticket") if isinstance(item, dict) else item)
+                .replace("－", "-").replace("−", "-").replace(" ", "")
+                for item in current_tickets
+            ))
+            current_tickets = [ticket for ticket in current_tickets
+                               if re.fullmatch(r"[1-6]-[1-6]-[1-6]", ticket)]
+            if len(current_tickets) != 28:
+                exclusions["invalid_current_ticket_set"] += 1
+                continue
+
+            ranking = json.loads(ranking_raw or "[]")
+            if not isinstance(ranking, list) or len(ranking) != 6:
+                exclusions["invalid_ranking"] += 1
+                continue
+            experimental_order = sorted(
+                ranking,
+                key=lambda item: (-float(item.get("experimental_score") or item.get("score") or 0),
+                                  int(item["boat"]))
+            )
+            experimental_heads = [int(item["boat"]) for item in experimental_order[:2]]
+            experimental_tickets = candidate_tickets(experimental_heads)
+            if len(experimental_tickets) != 28:
+                exclusions["invalid_ranking"] += 1
+                continue
+
+            race_key = f"{race_date}-{str(venue).zfill(2)}-{int(race_no)}"
+            included_races += 1
+            day = daily.setdefault(str(race_date), {
+                "current": {"races": 0, "stake_yen": 0, "payout_yen": 0, "hits": 0},
+                "experimental": {"races": 0, "stake_yen": 0, "payout_yen": 0, "hits": 0},
+            })
+            for strategy, tickets in (("current", current_tickets), ("experimental", experimental_tickets)):
+                # Same 28-ticket set size and same 100-yen unit stake for both strategies.
+                hit = winning in tickets
+                returned = payout100 if hit else 0
+                stake = len(tickets) * 100
+                target = summary[strategy]
+                target["races"] += 1
+                target["tickets"] += len(tickets)
+                target["stake_yen"] += stake
+                target["payout_yen"] += returned
+                target["hits"] += int(hit)
+                day[strategy]["races"] += 1
+                day[strategy]["stake_yen"] += stake
+                day[strategy]["payout_yen"] += returned
+                day[strategy]["hits"] += int(hit)
+            if len(samples) < 30:
+                samples.append({
+                    "race": race_key, "winning": winning, "payout_per_100": payout100,
+                    "current_hit": winning in current_tickets,
+                    "experimental_hit": winning in experimental_tickets,
+                    "experimental_heads": experimental_heads,
+                    "closing_odds_captured_at": captured_at,
+                })
+        except (TypeError, ValueError, KeyError, AttributeError, json.JSONDecodeError):
+            exclusions["invalid_result"] += 1
+            continue
+
+    for strategy, values in summary.items():
+        stake = values["stake_yen"]
+        values["net_yen"] = values["payout_yen"] - stake
+        values["roi_percent"] = round(values["payout_yen"] * 100 / stake, 2) if stake else None
+        values["hit_rate_percent"] = round(values["hits"] * 100 / values["races"], 2) if values["races"] else None
+    for day in daily.values():
+        for values in day.values():
+            values["net_yen"] = values["payout_yen"] - values["stake_yen"]
+            values["roi_percent"] = round(values["payout_yen"] * 100 / values["stake_yen"], 2) if values["stake_yen"] else None
+            values["hit_rate_percent"] = round(values["hits"] * 100 / values["races"], 2) if values["races"] else None
+
+    return {
+        "status": "completed", "start_date": start_date, "end_date": end_date,
+        "method": "保存済み現行28点 vs 実験AI上位2艇から再生成したRIDE SIDE28点。締切オッズ120点完備・確定3連単払戻のみ。各点100円。",
+        "races_with_closing_snapshot": len(rows), "included_races": included_races,
+        "summary": summary, "daily": daily, "exclusions": exclusions,
+        "samples": samples,
+        "limitations": [
+            "払戻は確定3連単の100円あたり金額を使用。",
+            "締切オッズは投票時点の価格を保証せず、回収率は締切値を使った歴史的シミュレーション。",
+            "実験AIは保存済みranking_jsonのexperimental_scoreから頭候補を再構成。",
+            "データがそろったレースだけの比較であり、全開催レースを代表するとは限らない。",
+        ],
+    }
+
+@app.get("/api/history/roi-backtest")
+def closing_odds_roi_backtest(
+    start_date: str = Query(..., pattern=r"^\d{8}$"),
+    end_date: str = Query(..., pattern=r"^\d{8}$"),
+):
+    """Read-only closing-odds ROI backtest for current vs experimental RIDE SIDE."""
+    return _compute_closing_odds_roi_backtest(start_date, end_date)
+
+
+# Bounded sequential batch runner for read-only course-shadow comparisons.
+@app.post("/api/history/course-shadow/compare/batch", status_code=202)
+async def start_course_shadow_compare_batch(
+    background_tasks: BackgroundTasks,
+    start_date: str = Query(...),
+    end_date: str = Query(...),
+):
+    """Queue a bounded date range and run comparisons sequentially to limit DB load."""
+    try:
+        start = datetime.strptime(start_date, "%Y%m%d").date()
+        end = datetime.strptime(end_date, "%Y%m%d").date()
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail="日付はYYYYMMDD形式で指定してください。") from exc
+    if end < start:
+        raise HTTPException(status_code=422, detail="終了日は開始日以降にしてください。")
+    if (end - start).days > 30:
+        raise HTTPException(status_code=422, detail="一度に指定できる期間は最大31日です。")
+    if not getattr(provider, "_db_available", False):
+        raise HTTPException(status_code=503, detail="履歴DBに接続できません。")
+
+    dates = [(start + timedelta(days=offset)).strftime("%Y%m%d")
+             for offset in range((end - start).days + 1)]
+    queued = []
+    skipped = []
+    now = datetime.now(ZoneInfo("Asia/Tokyo")).isoformat(timespec="seconds")
+    try:
+        with provider._db_connect() as db:
+            db.execute("""
+                CREATE TABLE IF NOT EXISTS course_shadow_compare_jobs (
+                    job_id TEXT PRIMARY KEY, race_date TEXT NOT NULL, status TEXT NOT NULL,
+                    created_at TEXT NOT NULL, started_at TEXT, updated_at TEXT NOT NULL,
+                    finished_at TEXT, result_json TEXT, error TEXT
+                )
+            """)
+            for day in dates:
+                existing = db.execute("""
+                    SELECT job_id,status FROM course_shadow_compare_jobs
+                    WHERE race_date=? AND status IN ('queued','running','completed')
+                    ORDER BY created_at DESC LIMIT 1
+                """, (day,)).fetchone()
+                if existing:
+                    skipped.append({"race_date": day, "job_id": existing[0], "status": existing[1]})
+                    continue
+                job_id = secrets.token_hex(16)
+                db.execute("""
+                    INSERT INTO course_shadow_compare_jobs
+                    (job_id,race_date,status,created_at,updated_at)
+                    VALUES (?,?,'queued',?,?)
+                """, (job_id, day, now, now))
+                queued.append({"race_date": day, "job_id": job_id, "status": "queued"})
+    except Exception as exc:
+        logger.exception("COURSE_SHADOW_COMPARE_BATCH_CREATE_FAILED")
+        raise HTTPException(status_code=503, detail="一括比較ジョブを保存できませんでした。") from exc
+
+    background_tasks.add_task(_run_course_shadow_compare_batch, queued)
+    return {"status": "queued" if queued else "no_new_jobs",
+            "start_date": start_date, "end_date": end_date,
+            "queued_count": len(queued), "skipped": skipped, "jobs": queued}
+
+def _run_course_shadow_compare_batch(jobs):
+    """Execute queued shadow comparisons one at a time to protect the database."""
+    for item in jobs:
+        _run_course_shadow_compare_job(item["job_id"], item["race_date"])
+
+# Mobile-first historical ROI review page.
+@app.get("/roi-backtest.html", response_class=HTMLResponse)
+def closing_odds_roi_backtest_page():
+    """Mobile-first fund allocation backtest page; read-only and staging-safe."""
+    return """<!doctype html><html lang="ja"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>KRESTIVA AI 資金配分検証</title>
+<style>
+:root{color-scheme:dark}*{box-sizing:border-box}body{margin:0;background:#0b1020;color:#edf2ff;font-family:-apple-system,BlinkMacSystemFont,sans-serif;padding:16px}
+main{max-width:760px;margin:auto}h1{font-size:23px;margin:8px 0}p{color:#aebbd4;line-height:1.65}
+.panel{background:#151e32;border:1px solid #2a3856;border-radius:16px;padding:15px;margin:13px 0}
+label{display:block;color:#aebbd4;font-size:13px;margin:10px 0 5px}input,button{font:inherit;border-radius:10px;padding:13px;border:1px solid #3a4b6d;background:#0e172a;color:#fff;width:100%}
+button{background:#4d7cff;border:0;font-weight:700;margin-top:14px;font-size:16px}.grid{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+.metric{background:#0e172a;border-radius:12px;padding:12px;min-width:0}.metric b{display:block;font-size:21px;margin:6px 0}.muted{font-size:12px;color:#91a1bd}
+table{width:100%;border-collapse:collapse;font-size:13px}td,th{text-align:right;padding:9px 4px;border-bottom:1px solid #2a3856}td:first-child,th:first-child{text-align:left}
+.good{color:#8fe0b0}.bad{color:#ff9b9b}pre{white-space:pre-wrap;overflow-wrap:anywhere;color:#c8d5ef;font-size:12px}
+@media(max-width:420px){.grid{grid-template-columns:1fr 1fr}.metric b{font-size:19px}}
+</style><main><h1>KRESTIVA AI 資金配分検証</h1>
+<p>1レース予算を決め、買い目14点の均等配分とトリガミ抑制型配分を比較します。AI優先・オッズ調整・現行買い目の選び方も検証します。</p>
+<section class="panel"><label>開始日（YYYYMMDD）</label><input id="start" value="20261210" inputmode="numeric">
+<label>終了日（YYYYMMDD）</label><input id="end" value="20261216" inputmode="numeric">
+<label>1レース予算（円）</label><input id="budget" type="number" min="100" max="100000" step="100" value="5000" inputmode="numeric">
+<button id="run">資金配分を検証</button><p id="status" class="muted">初期設定は1レース5,000円です。</p></section>
+<div id="output"></div>
+<section class="panel muted">読み取り専用の過去シミュレーションです。購入記録・本番予想・ライブ資金配分は変更しません。保存オッズが不足するレースは検証対象外になります。</section></main>
+<script>
+const yen=n=>Number(n||0).toLocaleString('ja-JP')+'円';
+const pct=n=>n==null?'—':Number(n).toFixed(2)+'%';
+const safe=n=>Number(n||0).toLocaleString('ja-JP');
+const card=(name,x)=>'<div class="metric"><span>'+name+'</span><b>'+pct(x.roi)+'</b><div>収支 '+yen(x.profit)+'</div><div>払戻 '+yen(x.estimated_return)+'</div><div>投資 '+yen(x.stake)+'</div><div>的中 '+safe(x.hits)+' / '+safe(x.races)+'</div><div>トリガミ '+safe(x.tragami)+'件</div></div>';
+document.getElementById('run').addEventListener('click',async()=>{
+ const start=document.getElementById('start').value.trim(),end=document.getElementById('end').value.trim(),budget=Number(document.getElementById('budget').value);
+ const status=document.getElementById('status'),out=document.getElementById('output');
+ if(!/^\d{8}$/.test(start)||!/^\d{8}$/.test(end)||!Number.isInteger(budget)||budget<100||budget>100000||budget%100){status.textContent='日付はYYYYMMDD、予算は100円単位・100〜100,000円で入力してください。';return;}
+ status.textContent='資金配分を計算中…';out.innerHTML='';
+ try{
+  const res=await fetch('/api/history/fund-allocation-backtest?start_date='+start+'&end_date='+end+'&budget='+budget);
+  const d=await res.json();if(!res.ok)throw new Error(d.detail||JSON.stringify(d));
+  let html='<section class="panel"><h2>資金配分比較</h2><div class="grid">'+card('均等配分',d.flat)+card('トリガミ抑制型',d.break_even)+'</div><p>検証可能レース：'+safe(d.tested)+' / 保存予想レース：'+safe(d.races_found)+'<br>オッズ不足：'+safe(d.missing_odds)+' / 配分不可：'+safe(d.unallocatable)+'</p></section>';
+  html+='<section class="panel"><h2>買い目の選び方 × 資金配分</h2><table><tr><th>方式</th><th>配分</th><th>回収率</th><th>収支</th></tr>';
+  const labels={current_first14:'現行先頭14点',ai_priority:'AI優先14点',odds_adjusted:'オッズ調整14点'};
+  for(const [key,label] of Object.entries(labels)){const pair=d.selection_comparison[key]||{};for(const method of ['flat','break_even']){const x=pair[method]||{};html+='<tr><td>'+label+'</td><td>'+(method==='flat'?'均等':'抑制型')+'</td><td>'+pct(x.roi)+'</td><td>'+yen(x.profit)+'</td></tr>';}}
+  html+='</table></section><section class="panel"><h2>買い目点数の比較</h2><table><tr><th>点数</th><th>均等 回収率</th><th>抑制型 回収率</th><th>除外</th></tr>';
+  for(const n of ['14','18','28']){const x=d.point_comparison[n]||{};html+='<tr><td>'+n+'点</td><td>'+pct((x.flat||{}).roi)+'</td><td>'+pct((x.break_even||{}).roi)+'</td><td>'+safe(x.excluded)+'</td></tr>';}
+  html+='</table></section><section class="panel"><h2>検証上の注意</h2><p>'+String(d.note||'')+'</p><p class="muted">トリガミ抑制型は各買い目の払戻下限を予算内で均す試算で、的中や利益を保証するものではありません。締切前の保存オッズを使った推定です。</p></section>';
+  out.innerHTML=html;status.textContent='計算完了';
+ }catch(e){status.textContent='エラー：'+e.message;}
+});
+</script></html>"""
+
+
+# LINE Messaging API webhook for staging notification enrollment.
+@app.post("/api/line/webhook")
+async def line_messaging_webhook(request: Request):
+    """Verify LINE's signature and log privacy-safe event diagnostics for staging setup."""
+    channel_secret = os.getenv("LINE_CHANNEL_SECRET", "").strip()
+    if not channel_secret:
+        logger.error("LINE_WEBHOOK_CONFIG missing_channel_secret=true")
+        raise HTTPException(status_code=503, detail="LINE webhook is not configured")
+    body = await request.body()
+    signature = request.headers.get("x-line-signature", "")
+    expected = __import__("base64").b64encode(
+        hmac.new(channel_secret.encode("utf-8"), body, hashlib.sha256).digest()
+    ).decode("ascii")
+    if not signature or not hmac.compare_digest(signature, expected):
+        print("LINE_WEBHOOK_SIGNATURE valid=false signature_present=%s", bool(signature))
+        raise HTTPException(status_code=401, detail="Invalid LINE signature")
+    try:
+        payload = json.loads(body.decode("utf-8") or "{}")
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        print("LINE_WEBHOOK_PAYLOAD valid_json=false")
+        raise HTTPException(status_code=400, detail="Invalid JSON")
+
+    events = payload.get("events")
+    if not isinstance(events, list):
+        print("LINE_WEBHOOK_PAYLOAD events_array=false")
+        return {"ok": True, "recipient_events": 0}
+
+    print(f"LINE_WEBHOOK_SUMMARY event_count={len(events)}")
+    accepted = 0
+    for event in events:
+        if not isinstance(event, dict):
+            print("LINE_WEBHOOK_EVENT type=invalid_event user_id_present=false user_id_format_valid=false")
+            continue
+        event_type = str(event.get("type") or "missing")
+        source = event.get("source") if isinstance(event.get("source"), dict) else {}
+        user_id = source.get("userId")
+        has_user_id = bool(user_id)
+        valid_user_id = bool(user_id and re.fullmatch(r"[UCR][0-9a-fA-F]{32}", str(user_id)))
+        print(f"LINE_WEBHOOK_EVENT type={event_type} user_id_present={has_user_id} user_id_format_valid={valid_user_id}")
+        if event_type in ("follow", "message") and valid_user_id:
+            print(f"LINE_RECIPIENT_EVENT type={event_type} captured=true")
+            accepted += 1
+        if (
+            event_type == "message"
+            and valid_user_id
+            and isinstance(event.get("message"), dict)
+            and event["message"].get("type") == "text"
+            and event.get("replyToken")
+        ):
+            access_token = os.getenv("LINE_CHANNEL_ACCESS_TOKEN", "").strip()
+            if access_token:
+                try:
+                    async with httpx.AsyncClient(timeout=8.0) as client:
+                        reply_response = await client.post(
+                            "https://api.line.me/v2/bot/message/reply",
+                            headers={"Authorization": f"Bearer {access_token}"},
+                            json={
+                                "replyToken": event["replyToken"],
+                                "messages": [{
+                                    "type": "text",
+                                    "text": f"KRESTIVA AI 通知先ID:\\n{user_id}\\n\\nこの文字列をGitHub Secret LINE_TO_USER_ID に登録してください。"
+                                }]
+                            },
+                        )
+                    print(f"LINE_ID_REPLY status={reply_response.status_code}")
+                except Exception as exc:
+                    print(f"LINE_ID_REPLY failed error_type={type(exc).__name__}")
+            else:
+                print("LINE_ID_REPLY skipped missing_access_token=true")
+    print(f"LINE_WEBHOOK_SUMMARY event_count={len(events)} recipient_event_count={accepted}")
+    return {"ok": True, "recipient_events": accepted}

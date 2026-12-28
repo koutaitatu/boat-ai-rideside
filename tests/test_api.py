@@ -7,6 +7,31 @@ from app import main as main_module
 client = TestClient(app)
 
 
+def test_simulation_5000_passes_selected_date_range(monkeypatch):
+    captured = {}
+
+    def fake_simulation(date_from=None, date_to=None):
+        captured.update(date_from=date_from, date_to=date_to)
+        return {"enabled": True, "simulated_races": 0}
+
+    monkeypatch.setattr(main_module.provider, "get_simulation_5000_performance", fake_simulation)
+    response = client.get("/api/verification/simulation-5000?date_from=20261219&date_to=20261226")
+    assert response.status_code == 200
+    assert captured == {"date_from": "20261219", "date_to": "20261226"}
+
+
+def test_simulation_5000_rejects_invalid_calendar_date():
+    response = client.get("/api/verification/simulation-5000?date_from=20261340")
+    assert response.status_code == 422
+
+
+def test_simulation_5000_rejects_reversed_or_oversized_range():
+    reversed_response = client.get("/api/verification/simulation-5000?date_from=20261226&date_to=20261219")
+    oversized_response = client.get("/api/verification/simulation-5000?date_from=20250101&date_to=20261226")
+    assert reversed_response.status_code == 422
+    assert oversized_response.status_code == 422
+
+
 def test_health_reports_manual_odds():
     # The first request is recorded after its response; the second can observe it.
     client.get("/api/health")
@@ -27,7 +52,7 @@ def test_odds_worker_status_is_read_only_and_reports_capture_counters():
     response = client.get("/api/odds/worker-status")
     assert response.status_code == 200
     data = response.json()
-    assert data["capture_targets_minutes"] == [10, 5]
+    assert data["capture_targets_minutes"] == []
     assert {"attempted", "saved", "failed", "watchlist_count", "server_time"} <= data.keys()
     assert isinstance(data["running"], bool)
 
@@ -90,7 +115,7 @@ def test_venue_progress_upstream_failure_is_non_blocking(monkeypatch):
     async def fail_progress(_race_date):
         raise RuntimeError("upstream unavailable")
 
-    monkeypatch.setattr(main_module.provider, "_load_official_race_progress", fail_progress)
+    monkeypatch.setattr(main_module.provider, "get_today_venues", fail_progress)
     response = client.get("/api/venue-progress/14")
     assert response.status_code == 200
     data = response.json()
@@ -368,3 +393,22 @@ def test_scenario_analysis_date_filter_accepts_yyyymmdd(monkeypatch):
     assert conditions.status_code == 200
     assert pending.status_code == 200
     assert calls == {"conditions": "20261216", "pending": "20261216"}
+
+def test_live_unpublished_race_returns_retryable_503(monkeypatch):
+    async def unavailable(*args, **kwargs):
+        raise main_module.ProviderNotConfigured("指定レースの出走表がまだ公開されていません。")
+
+    monkeypatch.setattr(main_module.provider, "get_race_bundle", unavailable)
+    response = client.get("/api/live/14/1")
+    assert response.status_code == 503
+    assert response.headers["retry-after"] == "60"
+    assert "まだ公開されていません" in response.json()["detail"]
+
+
+def test_live_invalid_venue_returns_422(monkeypatch):
+    async def invalid(*args, **kwargs):
+        raise main_module.ProviderNotConfigured("場コードは1〜24で指定してください。")
+
+    monkeypatch.setattr(main_module.provider, "get_race_bundle", invalid)
+    response = client.get("/api/live/25/1")
+    assert response.status_code == 422

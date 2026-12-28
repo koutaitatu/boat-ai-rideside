@@ -1,7 +1,9 @@
 // ==UserScript==
 // @name         KRESTIVA AI - BOATERS自動連携
 // @namespace    https://boat-ai-rideside.onrender.com/
-// @version      1.1.0
+// @version      1.4.9
+// @updateURL    https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/main/app/static/userscripts/krestiva-boaters-autosave.user.js?v=10409
+// @downloadURL  https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/main/app/static/userscripts/krestiva-boaters-autosave.user.js
 // @description  BOATERSの3連単オッズ・AI展開・連対率を自動取得してKRESTIVA AIへ送信
 // @match        https://boaters-boatrace.com/race/*
 // @match        https://www.boaters-boatrace.com/race/*
@@ -23,8 +25,27 @@
   panel.style.cssText="position:fixed;z-index:2147483647;top:8px;left:8px;right:8px;padding:10px;border-radius:10px;background:#123b66;color:white;font:600 13px/1.5 -apple-system,sans-serif;box-shadow:0 2px 10px #0005;pointer-events:none";
   panel.textContent="KRESTIVA AI：3連単120点を確認中…";
   (document.body||document.documentElement).appendChild(panel);
-  let busy=false,lastSig="",lastTry=0;
+  let busy=false,lastSig="",lastCapturedAt="",lastTry=0;
   function setStatus(t,bg){panel.textContent=t;if(bg)panel.style.background=bg;}
+  // ページ再読み込みは行わず、下の15秒ポーリングで最新オッズを確認する。
+  function scheduleAutoRefresh(){
+    setStatus("KRESTIVA AI：DB保存確認済み。ページ再読み込みなしで自動再取得中（15秒間隔）","#166534");
+  }
+  async function verifyDbSaved(expectedCapturedAt){
+    const url="https://boat-ai-rideside.onrender.com/api/odds/safari-persistence-status/"+venue+"/"+raceNo+"?race_date="+encodeURIComponent(date);
+    let last=null;
+    for(let attempt=0;attempt<10;attempt++){
+      const response=await fetch(url,{method:"GET",mode:"cors",cache:"no-store"});
+      if(!response.ok)throw Error("保存確認HTTP "+response.status);
+      last=await response.json();
+      const savedAt=Date.parse(last&&(last.received_at||last.completed_at||last.fetched_at)||"");
+      const expectedAt=Date.parse(expectedCapturedAt||"");
+      const isThisCapture=Number.isFinite(savedAt)&&Number.isFinite(expectedAt)&&Math.abs(savedAt-expectedAt)<=60000;
+      if(last&&last.snapshot_saved===true&&Number(last.odds_count||0)>=1&&isThisCapture)return last;
+      await new Promise(resolve=>setTimeout(resolve,1200));
+    }
+    throw Error("今回の送信データのDB保存未確認（"+(last&&last.status||"状態不明")+"）。古い保存データを成功扱いせず再試行します");
+  }
   function val(s){s=String(s||"").replace(/,/g,"").replace(/倍/g,"").trim();if(!/^\d+(?:\.\d+)?$/.test(s))return null;const n=Number(s);return Number.isFinite(n)&&n>=1?n:null;}
   function extract(){
     const odds={}, missing=[];
@@ -51,8 +72,8 @@
       const r=extract(),count=Object.keys(r.odds).length;
       if(!count||count!==tickets.filter(t=>!t.split("-").some(x=>r.scratched.includes(Number(x)))).length)throw Error("点数不足："+count+"/120");
       const sig=tickets.filter(t=>r.odds[t]!==undefined).map(t=>t+"="+r.odds[t]).join("|");
-      if(sig===lastSig){setStatus("KRESTIVA AI："+count+"/120点確認済み・変動なし","#36506b");return;}
-      setStatus("KRESTIVA AI："+count+"/120点確認。保存中…","#8a5a12");
+      if(sig===lastSig&&Date.now()-Date.parse(lastCapturedAt||"")<60000){setStatus("KRESTIVA AI："+count+"/120点確認済み。次回の定期保存を待機中…","#8a5a12");await verifyDbSaved(lastCapturedAt);setStatus("KRESTIVA AI："+count+"/120点・DB保存確認済み。オッズ不変でも60秒ごとに締切前履歴を確認","#166534");scheduleAutoRefresh();return;}
+      setStatus("KRESTIVA AI："+count+"/120点確認。サーバー保存中…","#8a5a12");
       const payload={date,venue,race_no:raceNo,odds:r.odds,scratched_boats:r.scratched,source:"BOATERS Safari連携",captured_at:new Date().toISOString(),odds_phase:/締切時オッズ/.test(document.body.innerText)?"closing":"live"};
       const controller=new AbortController();
       const requestTimeout=setTimeout(()=>controller.abort(),60000);
@@ -62,13 +83,10 @@
         data=await res.json().catch(()=>({}));
       }finally{clearTimeout(requestTimeout);}
       if(!res.ok||!data.accepted)throw Error(data.detail||"サーバーHTTP "+res.status);
-      lastSig=sig;
-      if(data.persistence_queued){
-        setStatus("KRESTIVA AI："+count+"/120点をサーバー受付済み。画面を閉じてもサーバー側で保存処理を継続します","#166534");
-      }else{
-        const saved=!!data.snapshot_persisted,history=!!data.history_persisted;
-        setStatus("KRESTIVA AI："+count+"/120点受信。"+(saved&&history?"DB保存完了":saved?"オッズ保存済み・履歴未確認":"DB保存未確認"),saved&&history?"#166534":"#8a5a12");
-      }
+      setStatus("KRESTIVA AI："+count+"/120点を受付。DB保存完了を確認中…","#8a5a12");
+      const saved=await verifyDbSaved(payload.captured_at);
+      lastSig=sig;lastCapturedAt=payload.captured_at;
+      setStatus("KRESTIVA AI："+count+"/120点・DB保存完了"+(saved.history_saved?"・履歴 "+(saved.history_record_count||1)+"件":"")+"。ページ再読み込みなし・15秒ごとに自動再取得中","#166534");scheduleAutoRefresh();
     }catch(e){setStatus("KRESTIVA AI："+(e?.name==="AbortError"?"保存応答が60秒以内に返りません。通信／DBを確認中":"送信失敗："+e.message),"#7f1d1d");}
     finally{busy=false;}
   }
@@ -83,10 +101,11 @@
   "use strict";
   if (window.__KRESTIVA_BOATERS_AI_USERSCRIPT__) return;
   const path = location.pathname;
-  const match = path.match(/^\/race\/([^/]+)\/(\d{4})-(\d{2})-(\d{2})\/(\d{1,2})R(?:\/data)?\/?$/);
+  // BOATERSのタブ切替はURLが /odds のままのSPA構成にも対応する
+  const match = path.match(/^\/race\/([^/]+)\/(\d{4})-(\d{2})-(\d{2})\/(\d{1,2})R(?:\/(?:data|odds))?\/?$/);
   if (!match) return;
   const bodyText = () => (document.body && document.body.innerText) || "";
-  if (!/\/data\/?$/.test(path) && !/AI展開予想/.test(bodyText())) return;
+  // レースページ上で待機し、連対率・展開タブの表示後にデータを読む
   const venueMap = {kiryu:1,toda:2,edogawa:3,heiwajima:4,tamagawa:5,hamanako:6,gamagori:7,tokoname:8,tsu:9,mikuni:10,biwako:11,suminoe:12,amagasaki:13,naruto:14,marugame:15,kojima:16,miyajima:17,tokuyama:18,shimonoseki:19,wakamatsu:20,ashiya:21,fukuoka:22,karatsu:23,omura:24};
   const venue = venueMap[match[1]], date = match[2]+match[3]+match[4], raceNo = Number(match[5]);
   if (!venue || !raceNo) return;
@@ -104,10 +123,10 @@
     var activePeriod=periodButtons.find(function(el){
       return el.getAttribute("aria-pressed")==="true"||
         el.getAttribute("aria-selected")==="true"||
-        /(^|\\s)(active|selected)(\\s|$)/i.test(String(el.className||""));
+        /(^|\s)(active|selected)(\s|$)/i.test(String(el.className||""));
     });
-    if(activePeriod)period=(activePeriod.innerText||activePeriod.textContent||"").trim().replace(/\\s+/g," ").slice(0,30);
-    function norm(value){return String(value||"").replace(/[\\s　]/g,"").replace(/[％]/g,"%").replace(/[Ａ-Ｚａ-ｚ０-９]/g,function(ch){return String.fromCharCode(ch.charCodeAt(0)-0xFEE0);});}
+    if(activePeriod)period=(activePeriod.innerText||activePeriod.textContent||"").trim().replace(/\s+/g," ").slice(0,30);
+    function norm(value){return String(value||"").replace(/[\s　]/g,"").replace(/[％]/g,"%").replace(/[Ａ-Ｚａ-ｚ０-９]/g,function(ch){return String.fromCharCode(ch.charCodeAt(0)-0xFEE0);});}
     function metricKey(label){
       var x=norm(label);
       if(/AI.*3連対率|AI3連対率/.test(x))return "ai_top3";
@@ -145,7 +164,7 @@
           var cell=cells[keys[key]];
           if(!cell)return;
           var raw=norm(cell.textContent||cell.innerText||"").replace(/,/g,"");
-          var match=raw.match(/(\\d+(?:\\.\\d+)?)%?/);
+          var match=raw.match(/(\d+(?:\.\d+)?)%?/);
           if(match){
             var value=Number(match[1]);
             if(Number.isFinite(value)&&value>=0&&value<=100)item[key]=value;
@@ -154,6 +173,66 @@
         if(Object.keys(item).length>1)output.push(item);
       });
     });
+    // BOATERSのAI3連対率はtable要素ではなくCSS grid/divで描画される場合がある。
+    // その場合も行・セル相当の要素からヘッダー列と艇番を対応付ける。
+    var genericRows=Array.prototype.slice.call(document.querySelectorAll("tr,[role='row'],[class*='table-row'],[class*='TableRow'],[class*='grid-row'],[class*='GridRow']"));
+    var genericData=genericRows.map(function(row){
+      var cells=Array.prototype.slice.call(row.children||[]).filter(function(el){return (el.innerText||el.textContent||"").trim().length>0;});
+      if(cells.length<2)cells=Array.prototype.slice.call(row.querySelectorAll(":scope > td,:scope > th,:scope > [role='cell'],:scope > [role='columnheader'],:scope > [class*='cell'],:scope > [class*='Cell']"));
+      return {row:row,cells:cells,labels:cells.map(function(cell){return norm(cell.innerText||cell.textContent||"");})};
+    }).filter(function(entry){return entry.cells.length>=3;});
+    var genericHeader=-1,genericKeys={};
+    genericData.forEach(function(entry,index){
+      var found={};
+      entry.labels.forEach(function(label,col){var key=metricKey(label);if(key)found[key]=col;});
+      if(Object.keys(found).length){genericHeader=index;genericKeys=found;}
+    });
+    if(genericHeader>=0){
+      genericData.slice(genericHeader+1).forEach(function(entry){
+        var boatMatch=null;
+        for(var bi=0;bi<Math.min(3,entry.cells.length);bi++){
+          boatMatch=entry.labels[bi].match(/^([1-6])(?:号艇)?$/);
+          if(boatMatch)break;
+        }
+        if(!boatMatch)return;
+        var item={boat:Number(boatMatch[1])};
+        Object.keys(genericKeys).forEach(function(key){
+          var cell=entry.cells[genericKeys[key]];if(!cell)return;
+          var raw=norm(cell.innerText||cell.textContent||"").replace(/,/g,"");
+          var match=raw.match(/(\d+(?:\.\d+)?)%?/);
+          if(match){var value=Number(match[1]);if(Number.isFinite(value)&&value>=0&&value<=100)item[key]=value;}
+        });
+        if(Object.keys(item).length>1)output.push(item);
+      });
+    }
+    // BOATERS mobile view can flatten its CSS table into line-based innerText.
+    // Use the visible header order and each boat row's percentage sequence as a fallback.
+    var visibleLines=String(document.body&&document.body.innerText||"").split(/\n/).map(function(line){return norm(line);}).filter(Boolean);
+    var headerLine=visibleLines.findIndex(function(line){return line==="AI3連対率";});
+    if(headerLine>=0){
+      var lineHeaderKeys=["ai_top3","top3","first","second","third"];
+      var lineBoat=null,lineValues=[];
+      function flushLineBoat(){
+        if(lineBoat&&lineValues.length){
+          var lineItem={boat:lineBoat};
+          lineHeaderKeys.forEach(function(key,index){if(lineValues[index]!==undefined)lineItem[key]=lineValues[index];});
+          if(Object.keys(lineItem).length>1)output.push(lineItem);
+        }
+        lineBoat=null;lineValues=[];
+      }
+      visibleLines.slice(headerLine+1).forEach(function(line){
+        var boatLine=line.match(/^([1-6])$/);
+        if(boatLine){flushLineBoat();lineBoat=Number(boatLine[1]);return;}
+        if(!lineBoat)return;
+        var pctMatches=line.match(/(\d+(?:\.\d+)?)%/g)||[];
+        pctMatches.forEach(function(token){
+          var value=Number(token.replace("%",""));
+          if(Number.isFinite(value)&&value>=0&&value<=100&&lineValues.length<5)lineValues.push(value);
+        });
+        if(lineValues.length>=5)flushLineBoat();
+      });
+      flushLineBoat();
+    }
     var byBoat={};
     output.forEach(function(item){if(!byBoat[item.boat])byBoat[item.boat]=item;else Object.keys(item).forEach(function(key){if(key!=="boat")byBoat[item.boat][key]=item[key];});});
     var boats=[1,2,3,4,5,6].filter(function(boat){return !!byBoat[boat];}).map(function(boat){return byBoat[boat];});
@@ -194,11 +273,27 @@
       .catch(error => { badge.textContent = "KRESTIVA AI：送信失敗 "+error.message+"（30秒後に再試行）"; badge.style.background="#7f1d1d"; })
       .finally(() => { busy=false; });
   }
+  // SPAタブ切替・遅延描画に対応。連対率6艇が揃うまでは5秒間隔で再確認し、
+  // 取得後は30秒間隔に戻す。署名が同じデータは再送しない。
+  let pollTimer = null, pollDelay = 5000, observerTimer = null;
+  function schedulePoll(delay){
+    if(pollTimer)clearTimeout(pollTimer);
+    pollTimer=setTimeout(function(){
+      readAndSend();
+      const metrics=readBoatersMetrics();
+      pollDelay=(metrics.boats||[]).length>=6?30000:5000;
+      schedulePoll(pollDelay);
+    },delay);
+  }
+  function wakeAndScan(){clearTimeout(observerTimer);observerTimer=setTimeout(function(){readAndSend();},500);}
   readAndSend();
-  window.__KRESTIVA_BOATERS_AI_TIMER__ = setInterval(readAndSend,30000);
-  let observerTimer = null;
-  new MutationObserver(() => {
-    clearTimeout(observerTimer);
-    observerTimer = setTimeout(readAndSend,1200);
-  }).observe(document.documentElement,{childList:true,subtree:true,characterData:true});
+  schedulePoll(5000);
+  new MutationObserver(wakeAndScan).observe(document.documentElement,{childList:true,subtree:true,characterData:true});
+  document.addEventListener("visibilitychange",function(){if(!document.hidden)wakeAndScan();});
+  window.addEventListener("pageshow",wakeAndScan);
+  window.addEventListener("popstate",wakeAndScan);
+  ["pushState","replaceState"].forEach(function(method){
+    const original=history[method];
+    history[method]=function(){const result=original.apply(this,arguments);wakeAndScan();return result;};
+  });
 })();
