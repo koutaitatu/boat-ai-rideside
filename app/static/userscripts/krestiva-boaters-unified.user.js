@@ -1,9 +1,9 @@
 // ==UserScript==
 // @name         KRESTIVA AI - BOATERS統合連携
 // @namespace    https://krestiva-ai-staging.onrender.com/
-// @version      2.3.7
-// @updateURL    https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/staging/krestiva-integrated-ui/app/static/userscripts/krestiva-boaters-unified.meta.js?v=237
-// @downloadURL  https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/staging/krestiva-integrated-ui/app/static/userscripts/krestiva-boaters-unified.user.js?v=237
+// @version      2.3.8
+// @updateURL    https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/staging/krestiva-integrated-ui/app/static/userscripts/krestiva-boaters-unified.meta.js?v=238
+// @downloadURL  https://raw.githubusercontent.com/koutaitatu/boat-ai-rideside/staging/krestiva-integrated-ui/app/static/userscripts/krestiva-boaters-unified.user.js?v=238
 // @description  BOATERSの3連単オッズ・連対率・AI展開・確定着順を統合送信
 // @match        https://boaters-boatrace.com/race/*
 // @match        https://www.boaters-boatrace.com/race/*
@@ -625,7 +625,7 @@
         var expectedCount=tickets.filter(function(t){return !t.split("-").some(function(v){return extracted.scratched.indexOf(Number(v))>=0;});}).length;
         if(!count||count!==expectedCount)throw Error("点数不足："+count+"/"+expectedCount);
         var signature=tickets.filter(function(t){return extracted.odds[t]!==undefined;}).map(function(t){return t+"="+extracted.odds[t];}).join("|");
-        if(signature===oddsLastSignature){
+        if(signature===oddsLastSignature && Date.now()-Date.parse(oddsLastCapturedAt||"")<60000){
           oddsStatus("KRESTIVA AI：3連単 "+count+"/120点・変動なし／保存確認済み","#166534");return;
         }
         var payload={date:oddsDate,venue:oddsVenue,race_no:oddsRace,odds:extracted.odds,scratched_boats:extracted.scratched,source:"BOATERS Safari連携",captured_at:new Date().toISOString(),odds_phase:/締切時オッズ/.test((document.body&&document.body.innerText)||"")?"closing":"live"};
