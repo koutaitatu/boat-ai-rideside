@@ -9421,8 +9421,23 @@ const initKrestivaAppAfterLoad=()=>{
  }
  // Explicitly start the home deadline feed from the same reliable app-ready hook.
  // Do not rely only on the earlier startup timeout or tab-click listeners on iOS Safari.
- if(document.getElementById('dashboardUpcomingList')&&typeof startUpcomingRaceRefresh==='function'){
-  try{startUpcomingRaceRefresh();}catch(error){console.error('[KRESTIVA] home deadline feed startup failed',error);}
+ const upcomingList=document.getElementById('dashboardUpcomingList');
+ if(upcomingList){
+  const upcomingClock=document.getElementById('dashboardUpcomingClock');
+  try{
+   if(upcomingClock)upcomingClock.textContent='締切情報を取得しています…';
+   console.info('[KRESTIVA] home deadline startup: begin');
+   // Invoke the request function directly from the app-ready hook.
+   // This bypasses tab listeners and interval setup if iOS Safari misses them.
+   if(typeof loadUpcomingRaces==='function')loadUpcomingRaces(false);
+   else if(upcomingClock)upcomingClock.textContent='締切情報の機能を読み込めません（再読み込みしてください）';
+  }catch(error){
+   console.error('[KRESTIVA] home deadline startup failed',error);
+   if(upcomingClock)upcomingClock.textContent='締切情報の起動エラー：'+(error?.message||String(error));
+  }
+  if(typeof startUpcomingRaceRefresh==='function'){
+   try{startUpcomingRaceRefresh();}catch(error){console.error('[KRESTIVA] home deadline refresh timer failed',error);}
+  }
  }
  refreshAutoPredictionStatus();
  if(window.__krestivaStatusTimerStarted)return;
