@@ -6004,7 +6004,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     and len(set(actual[:3])) == 3
                     and all(int(lane) in range(1, 7) for lane in actual[:3])
                 )
-                if not source.startswith("BOATERS") or not valid_top_three:
+                if source not in {"BOATERS result page", "Boatrace Open API results fallback"} or not valid_top_three:
                     result["skipped"] += 1
                     logger.info(
                         "BOATERS_RESULT_REFRESH_SKIPPED date=%s venue=%s race=%s source=%s top3=%s",
@@ -6014,7 +6014,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 normalized = {
                     "finish_order": actual,
                     "payouts": payload.get("payouts") or {},
-                    "source": "BOATERS",
+                    "source": "BOATERS" if source == "BOATERS result page" else "Boatrace Open API",
                     "source_url": payload.get("source_url"),
                     "collected_at": datetime.now(ZoneInfo("Asia/Tokyo")).isoformat(),
                     "payout_available": bool(trifecta),
