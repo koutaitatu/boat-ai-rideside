@@ -719,9 +719,9 @@ def _official_response_diagnostic(response: httpx.Response) -> str:
     """Return bounded, non-sensitive diagnostics for an official odds HTML response."""
     html = response.text or ""
     title_match = re.search(r"<title[^>]*>(.*?)</title>", html, re.I | re.S)
-    title = re.sub(r"\\s+", " ", title_match.group(1)).strip()[:100] if title_match else "(no title)"
-    ids = len(re.findall(r"""\\bid\\s*=\\s*["']odds3t[1-6]{3}["']""", html, re.I))
-    points = len(re.findall(r"""\\bclass\\s*=\\s*["'][^"']*\\boddsPoint\\b""", html, re.I))
+    title = re.sub(r"\s+", " ", title_match.group(1)).strip()[:100] if title_match else "(no title)"
+    ids = len(re.findall(r"""\bid\s*=\s*["']odds3t[1-6]{3}["']""", html, re.I))
+    points = len(re.findall(r"""\bclass\s*=\s*["'][^"']*\boddsPoint\b""", html, re.I))
     return (
         f"http={response.status_code} final_url={str(response.url)[:180]} "
         f"content_type={response.headers.get('content-type', '')[:80]} "
