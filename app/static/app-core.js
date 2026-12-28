@@ -8024,22 +8024,33 @@ async function loadFourModelDuelForCurrentPeriod(){
      const yen=v=>'¥'+Number(v||0).toLocaleString('ja-JP');
      const model=(label,v)=>'<div style="border:1px solid #dbe3ef;border-radius:10px;padding:10px"><strong>'+label+'</strong><p>的中：'+Number(v.hits||0)+'/'+n+'（'+pct(v.hit_rate)+'）</p><p>購入：'+yen(v.stake)+'</p><p>想定払戻：'+yen(v.payout)+'</p><p>想定収支：'+yen(v.net)+'</p><p>想定回収率：'+pct(v.roi)+'</p><p>トリガミ：'+Number(v.torigami||0)+'件（'+pct(v.torigami_rate)+'）</p></div>';
      const d=sim.diagnostics||{};
-     const outside=Number(d.outside_window||0), unclassified=Number(d.unclassified||0);
-     const missingTiming=Math.max(0,unclassified-outside);
-     const diagRows=[['保存履歴レコード',d.history_rows],['履歴のあるレース数',d.history_races],['T-5分スナップショット（明示／推定）',Number(d.explicit_t5||0)+'／'+Number(d.inferred_t5||0)],['T-10分スナップショット（明示／推定）',Number(d.explicit_t10||0)+'／'+Number(d.inferred_t10||0)],['シミュレーション使用レース（T-5分）',sim.used_t5],['シミュレーション使用レース（T-10分）',sim.used_t10],['対象時間外（T-14分・通常LIVE等）',outside],['締切時刻情報不足で分類不能',missingTiming],['スケジュール照会待ち',d.schedule_lookup_pending],['公式スケジュール照会失敗',d.schedule_lookup_failed],['締切時刻が公式予定にない',d.schedule_deadline_missing],['レース番号が公式予定にない',d.schedule_race_missing],['旧形式・分類理由なし',d.legacy_missing_metadata],['有効なオッズスナップショット',d.valid_snapshots],['対象レースに履歴なし',d.races_without_snapshot],['28点分のオッズ不足',d.insufficient_ticket_odds],['買い目データ不足',d.missing_ticket_sets],['不正・不足オッズデータ',d.invalid_odds_payload]];
-     const comparison=duel.three_model_comparison||{};
-     const comparisonModels=comparison.models||{};
-     const currentStats=comparisonModels.new_ai||{};
-     const legacyStats=comparisonModels.legacy_ai||{};
-     const ridesideStats=comparisonModels.rideside||{};
-     diagRows.unshift(
-      ['独立3モデルの共通照合レース',comparison.evaluated_races??'未提供'],
-      ['独立3モデルの取得元レコード',comparison.source_rows??'未提供'],
-      ['独立3モデルの除外レコード',comparison.excluded_invalid_rows??'未提供'],
-      ['新AI 頭1位的中',currentStats.head_hits==null?'未提供':currentStats.head_hits],
-      ['従来AI 頭1位的中',legacyStats.head_hits==null?'未提供':legacyStats.head_hits],
-      ['RIDE SIDE 頭1位的中',ridesideStats.head_hits==null?'未提供':ridesideStats.head_hits]
-     );
+     const four=duel.four_model_comparison||{};
+     const diagRows=[
+      ['保存履歴レコード',d.history_rows],
+      ['履歴のあるレース数',d.history_races],
+      ['T-5分スナップショット（明示／推定）',Number(d.explicit_t5||0)+'／'+Number(d.inferred_t5||0)],
+      ['T-10分スナップショット（明示／推定）',Number(d.explicit_t10||0)+'／'+Number(d.inferred_t10||0)],
+      ['シミュレーション採用レース',sim.evaluated_races],
+      ['うちT-5分採用',sim.used_t5],
+      ['うちT-10分採用',sim.used_t10],
+      ['締切前だがT-5/T-10対象外',d.outside_window_before_deadline],
+      ['締切後に取得された履歴',d.post_deadline_snapshots],
+      ['締切時刻情報不足',d.timing_unknown],
+      ['予想・結果照合がなく比較対象外',d.history_races_without_evaluated_prediction],
+      ['スケジュール照会待ち',d.schedule_lookup_pending],
+      ['公式スケジュール照会失敗',d.schedule_lookup_failed],
+      ['締切時刻が公式予定にない',d.schedule_deadline_missing],
+      ['レース番号が公式予定にない',d.schedule_race_missing],
+      ['旧形式・分類理由なし',d.legacy_missing_metadata],
+      ['有効なオッズスナップショット',d.valid_snapshots],
+      ['対象レースに履歴なし',d.races_without_snapshot],
+      ['28点分のオッズ不足',d.insufficient_ticket_odds],
+      ['買い目データ不足',d.missing_ticket_sets],
+      ['不正・不足オッズデータ',d.invalid_odds_payload],
+      ['4モデル共通照合レース',four.evaluated_races],
+      ['4モデル取得元レコード',four.source_rows],
+      ['4モデル順位・結果の検査除外',four.excluded_invalid_rows]
+     ];
      const diagnostic='<details id="aiOddsDiagnostic" style="margin-top:12px!important;border:1px solid #9bb6cf!important;border-radius:12px!important;background:#f4f8fc!important;color:#142b45!important;padding:10px!important;opacity:1!important;filter:none!important"><summary style="font-weight:800!important;cursor:pointer!important;color:#102a43!important;background:#e3eef8!important;border:1px solid #9bb6cf!important;border-radius:8px!important;padding:12px!important;line-height:1.5!important;opacity:1!important">診断件数を表示（0レースの原因）</summary><div style="overflow-x:auto!important;margin-top:10px!important;background:#fff!important;border:1px solid #c5d5e5!important;border-radius:8px!important;padding:6px!important;opacity:1!important"><table style="width:100%!important;font-size:14px!important;line-height:1.6!important;border-collapse:collapse!important;color:#142b45!important;background:#fff!important;opacity:1!important"><tbody>'+diagRows.map(x=>'<tr style="background:#fff!important;color:#142b45!important;opacity:1!important"><td style="padding:8px 6px!important;border-bottom:1px solid #dbe3ef!important;color:#142b45!important;background:#fff!important;opacity:1!important">'+x[0]+'</td><td style="padding:8px 6px!important;text-align:right!important;border-bottom:1px solid #dbe3ef!important;color:#102a43!important;background:#fff!important;font-weight:800!important;opacity:1!important">'+(x[1]??0)+'</td></tr>').join('')+'</tbody></table></div></details>';
      oddsPanel.innerHTML='<h4>締切前オッズ使用｜5,000円・28点／上位6点の資金配分比較</h4><p><strong>'+periodLabel+'｜比較対象 '+n+' レース</strong>（T-5分 '+Number(sim.used_t5||0)+'／T-10分 '+Number(sim.used_t10||0)+'）</p><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:8px">'+model('現行AI・28点',sim.current||{})+model('実験AI・28点',sim.course_model||{})+model('改善実験AI・上位6点',sim.focused_model||{})+'</div><p class="muted">'+(sim.allocation_rule||'')+' 改善実験AIはコース情報モデルの順位順で上位6点に絞り、残額を逆オッズ比で配分します。除外：オッズ不足 '+Number(sim.excluded_missing_odds||0)+'レース。払戻は取得時オッズ×配分額による理論値で、確定払戻・実購入結果ではありません。</p>'+diagnostic;
     }
