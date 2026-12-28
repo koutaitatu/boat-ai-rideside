@@ -4664,7 +4664,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 "allocation_rule": "28点に各100円を確保し、残額を逆オッズ比で100円単位配分。締切5分前を優先し、なければ10分前。",
                 "preferred_phase": "締切5分前", "fallback_phase": "締切10分前",
                 "evaluated_races": 0, "used_t5": 0, "used_t10": 0, "excluded_missing_odds": 0,
-                "diagnostics": {"history_rows": 0, "history_races": 0, "explicit_t5": 0, "explicit_t10": 0, "inferred_t5": 0, "inferred_t10": 0, "unclassified": 0, "outside_window": 0, "schedule_lookup_pending": 0, "schedule_lookup_failed": 0, "schedule_deadline_missing": 0, "schedule_race_missing": 0, "legacy_missing_metadata": 0, "invalid_odds_payload": 0, "valid_snapshots": 0, "races_without_snapshot": 0, "insufficient_ticket_odds": 0, "missing_ticket_sets": 0},
+                "diagnostics": {"history_rows": 0, "history_races": 0, "explicit_t5": 0, "explicit_t10": 0, "inferred_t5": 0, "inferred_t10": 0, "unclassified": 0, "outside_window": 0, "outside_window_before_deadline": 0, "post_deadline_snapshots": 0, "timing_unknown": 0, "history_races_without_evaluated_prediction": 0, "schedule_lookup_pending": 0, "schedule_lookup_failed": 0, "schedule_deadline_missing": 0, "schedule_race_missing": 0, "legacy_missing_metadata": 0, "invalid_odds_payload": 0, "valid_snapshots": 0, "races_without_snapshot": 0, "insufficient_ticket_odds": 0, "missing_ticket_sets": 0},
                 "current": {"hits": 0, "hit_rate": None, "stake": 0, "payout": 0, "net": 0, "roi": None, "torigami": 0, "torigami_rate": None},
                 "course_model": {"hits": 0, "hit_rate": None, "stake": 0, "payout": 0, "net": 0, "roi": None, "torigami": 0, "torigami_rate": None},
                 "focused_model": {"hits": 0, "hit_rate": None, "stake": 0, "payout": 0, "net": 0, "roi": None, "torigami": 0, "torigami_rate": None},
@@ -4712,6 +4712,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     # Backward-compatible classification: older snapshots may
                     # have the capture timestamp and scheduled deadline without
                     # an explicit target label.
+                    seconds_left = None
                     if target not in (5, 10):
                         seconds_left = payload.get("seconds_before_deadline")
                         try:
@@ -4742,8 +4743,14 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                         diag["explicit_t10" if explicit_target else "inferred_t10"] += 1
                     else:
                         diag["unclassified"] += 1
-                        if payload.get("seconds_before_deadline") is not None or payload.get("scheduled_deadline"):
+                        if seconds_left is not None:
                             diag["outside_window"] += 1
+                            if seconds_left > 0:
+                                diag["outside_window_before_deadline"] += 1
+                            else:
+                                diag["post_deadline_snapshots"] += 1
+                        else:
+                            diag["timing_unknown"] += 1
                         reason = str(payload.get("capture_classification_reason") or "")
                         if reason == "schedule_lookup_pending":
                             diag["schedule_lookup_pending"] += 1
@@ -4789,6 +4796,14 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                         odds_by_race[key] = entry
                 except (TypeError, ValueError, json.JSONDecodeError):
                     continue
+            evaluated_race_keys = {
+                (str(row[0]), str(row[1]).strip().zfill(2), int(row[2]))
+                for row in rows
+            }
+            diag["history_races_without_evaluated_prediction"] = sum(
+                1 for key in odds_by_race if key not in evaluated_race_keys
+            )
+
             def select_balanced_six(course_order):
                 """Select three RIDE SIDE tickets for each of the top two heads."""
                 per_head = []
