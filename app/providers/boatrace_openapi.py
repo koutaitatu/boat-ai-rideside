@@ -3533,9 +3533,12 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                             if order and isinstance(order[0], list):
                                 order = [x[0] for x in order]
                             order = [int(x) for x in order if str(x).isdigit()]
-                            result_order_cache[race_key] = (
-                                tuple(order) if len(order) == 6 and set(order) == set(range(1, 7)) else None
+                            valid_top_three = (
+                                len(order) >= 3
+                                and len(set(order[:3])) == 3
+                                and all(lane in range(1, 7) for lane in order[:3])
                             )
+                            result_order_cache[race_key] = tuple(order[:3]) if valid_top_three else None
                         order = result_order_cache[race_key]
                         if order is None:
                             continue
@@ -3660,8 +3663,9 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                                 if finish_order and isinstance(finish_order[0], list):
                                     finish_order = [x[0] for x in finish_order]
                                 finish_order = [int(x) for x in finish_order if str(x).isdigit()]
-                                if len(finish_order) != 6 or set(finish_order) != set(range(1, 7)):
-                                    reason = "確定着順6艇分が未確定または形式不正"
+                                if (len(finish_order) < 3 or len(set(finish_order[:3])) != 3
+                                        or any(lane not in range(1, 7) for lane in finish_order[:3])):
+                                    reason = "確定着順3着分が未確定または形式不正"
                             except Exception:
                                 reason = "確定結果データの読み取り不可"
                         if reason is None:
@@ -5902,15 +5906,19 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 rows = db.execute(
                     """
                     SELECT p.venue_code, p.race_no, r.result_json, r.source
-                    FROM race_predictions p
+                    FROM (
+                        SELECT venue_code, race_no FROM race_predictions WHERE race_date=?
+                        UNION
+                        SELECT venue_code, race_no FROM model_race_predictions WHERE race_date=?
+                    ) p
                     LEFT JOIN race_results r
-                      ON r.race_date=p.race_date AND r.venue_code=p.venue_code
+                      ON r.race_date=? AND r.venue_code=p.venue_code
                      AND r.race_no=p.race_no
-                    WHERE p.race_date=?
-                    ORDER BY p.venue_code, p.race_no
+                    ORDER BY CASE WHEN r.result_json IS NULL THEN 0 ELSE 1 END,
+                             CAST(p.venue_code AS INTEGER), CAST(p.race_no AS INTEGER)
                     LIMIT ?
                     """,
-                    (target, max(1, min(int(limit), 1000))),
+                    (target, target, target, max(1, min(int(limit), 1000))),
                 ).fetchall()
             candidates = []
             complete_existing = 0
@@ -5927,20 +5935,17 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     existing_data = None
                 existing_order = self._extract_actual_order(existing_data) if existing_data else []
                 existing_payout = self._extract_trifecta_payout(existing_data) if existing_data else None
-                # Prediction evaluation needs the confirmed 1st-3rd order and
-                # the trifecta payout. The remaining boats may be disqualified,
-                # fallen, or otherwise have non-numeric finish statuses (e.g. エ/沈/転/落),
-                # so requiring six numeric ranks incorrectly re-fetches complete races.
+                # Model comparison needs only a confirmed, unique 1st-3rd order.
+                # Payout collection is a separate concern and must not block result persistence.
                 valid_top_three = (
                     isinstance(existing_order, (list, tuple))
                     and len(existing_order) >= 3
                     and len(set(existing_order[:3])) == 3
                     and all(int(lane) in range(1, 7) for lane in existing_order[:3])
                 )
-                if valid_top_three and existing_payout:
+                if valid_top_three:
                     complete_existing += 1
                     continue
-                # Retry only when the prediction result or trifecta payout is missing.
                 candidates.append((venue_no, race_no))
         except (sqlite3.Error, TypeError, ValueError) as exc:
             logger.exception("BOATERS_RESULT_CANDIDATE_QUERY_FAILED date=%s error_type=%s", target, type(exc).__name__)
@@ -5967,11 +5972,11 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     and len(set(actual[:3])) == 3
                     and all(int(lane) in range(1, 7) for lane in actual[:3])
                 )
-                if not source.startswith("BOATERS") or not valid_top_three or not trifecta:
+                if not source.startswith("BOATERS") or not valid_top_three:
                     result["skipped"] += 1
                     logger.info(
-                        "BOATERS_RESULT_REFRESH_SKIPPED date=%s venue=%s race=%s source=%s top3=%s trifecta=%s",
-                        target, venue_no, race_no, source, len(actual or []), bool(trifecta)
+                        "BOATERS_RESULT_REFRESH_SKIPPED date=%s venue=%s race=%s source=%s top3=%s",
+                        target, venue_no, race_no, source, len(actual or [])
                     )
                     continue
                 normalized = {
