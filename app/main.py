@@ -7286,18 +7286,26 @@ def safari_odds_persistence_status_endpoint(
                     (race_date, f"{venue:02d}", race_no),
                 ).fetchone()
                 history_count = int(row[0] or 0) if row else 0
+                # Keep the newest capture for diagnostics, but prefer an
+                # official closing row as the authoritative closing market.
+                # Later BOATERS/live captures must not mask saved official odds.
                 latest = db.execute(
                     "SELECT captured_at, odds_phase, payload_json, source FROM race_odds_snapshot_history WHERE race_date=? AND venue_code=? AND race_no=? ORDER BY captured_at DESC, id DESC LIMIT 1",
                     (race_date, f"{venue:02d}", race_no),
                 ).fetchone()
-                if latest:
+                official_closing = db.execute(
+                    "SELECT captured_at, odds_phase, payload_json, source FROM race_odds_snapshot_history WHERE race_date=? AND venue_code=? AND race_no=? AND odds_phase='closing' AND source LIKE 'BOAT RACE公式サイト%' ORDER BY captured_at DESC, id DESC LIMIT 1",
+                    (race_date, f"{venue:02d}", race_no),
+                ).fetchone()
+                authoritative = official_closing or latest
+                if authoritative:
                     try:
-                        payload = json.loads(latest[2] or "{}")
+                        payload = json.loads(authoritative[2] or "{}")
                     except (TypeError, ValueError):
                         payload = {}
                     latest_history = {
-                        "captured_at": latest[0], "phase": latest[1],
-                        "source": latest[3] or payload.get("source") or "",
+                        "captured_at": authoritative[0], "phase": authoritative[1],
+                        "source": authoritative[3] or payload.get("source") or "",
                         "odds_status": payload.get("odds_status"),
                     }
         except Exception as exc:
