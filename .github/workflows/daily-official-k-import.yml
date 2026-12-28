@@ -1,0 +1,76 @@
+name: Daily official K history import
+
+on:
+  schedule:
+    # 00:30 JST = 15:30 UTC. The previous day's archive should be available.
+    - cron: "30 15 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: official-k-daily-import
+  cancel-in-progress: false
+
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    steps:
+      - name: Start or resume yesterday's official K import on STAGING
+        env:
+          STAGING_URL: https://krestiva-ai-staging.onrender.com
+          OFFICIAL_K_IMPORT_TOKEN: ${{ secrets.OFFICIAL_K_IMPORT_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ -z "${OFFICIAL_K_IMPORT_TOKEN:-}" ]; then
+            echo "::error::GitHub Actions secret OFFICIAL_K_IMPORT_TOKEN is missing."
+            exit 1
+          fi
+
+          # At 00:30 JST, the UTC calendar date is the JST previous day.
+          TARGET_DATE=$(date -u +%Y%m%d)
+          STATUS_URL="$STAGING_URL/api/history/official-k/status"
+          IMPORT_URL="$STAGING_URL/api/admin/history/official-k/import"
+
+          status=$(curl --silent --show-error --fail --max-time 30 "$STATUS_URL")
+          running=$(printf '%s' "$status" | jq -r '.running // false')
+          job_state=$(printf '%s' "$status" | jq -r '.persistent_job.state // empty')
+          job_end=$(printf '%s' "$status" | jq -r '.persistent_job.end_date // empty')
+
+          if [ "$running" = "true" ] || [ "$job_state" = "queued" ] || [ "$job_state" = "running" ]; then
+            echo "An official K import is already active (state=$job_state, end_date=$job_end); leaving it untouched."
+            exit 0
+          fi
+
+          http_code=$(curl --silent --show-error --output /tmp/import-response.json --write-out '%{http_code}' \
+            --max-time 30 --request POST \
+            --header "X-Import-Token: $OFFICIAL_K_IMPORT_TOKEN" \
+            "$IMPORT_URL?days=1&end_date=$TARGET_DATE&retry_missing=true")
+          if [ "$http_code" != "202" ]; then
+            echo "::error::STAGING import endpoint returned HTTP $http_code"
+            cat /tmp/import-response.json
+            exit 1
+          fi
+          cat /tmp/import-response.json
+
+          # Wait for the persistent job to finish; fail visibly on import errors.
+          for attempt in $(seq 1 150); do
+            sleep 20
+            status=$(curl --silent --show-error --fail --max-time 30 "$STATUS_URL")
+            job_state=$(printf '%s' "$status" | jq -r '.persistent_job.state // .job_state // empty')
+            job_end=$(printf '%s' "$status" | jq -r '.persistent_job.end_date // empty')
+            last_error=$(printf '%s' "$status" | jq -r '.persistent_job.last_error // empty')
+            if [ "$job_end" = "$TARGET_DATE" ] && [ "$job_state" = "completed" ]; then
+              echo "Official K import completed for $TARGET_DATE."
+              exit 0
+            fi
+            if [ "$job_end" = "$TARGET_DATE" ] && [ "$job_state" = "failed" ]; then
+              echo "::error::Official K import failed for $TARGET_DATE: $last_error"
+              exit 1
+            fi
+          done
+
+          echo "::error::Timed out waiting for official K import for $TARGET_DATE."
+          exit 1
