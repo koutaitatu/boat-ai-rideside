@@ -8100,6 +8100,12 @@ async def official_odds(venue: str, race_no: int):
             "attempted": False, "snapshot_saved": False, "history_saved": False,
             "phase": "live", "reason": "公式ページが締切時オッズと明示していません。",
         }
+        logger.info(
+            "OFFICIAL_CLOSING_DIAGNOSTIC stage=fetch venue=%s race=%s date=%s source=%s odds_status=%s odds_count=%s result_keys=%s",
+            venue_no, race_no, date_key, source[:80], odds_status[:40],
+            len(odds) if isinstance(odds, dict) else -1,
+            ",".join(sorted(str(key) for key in result.keys())[:40]),
+        )
 
         # Do not relabel ordinary/live official odds as closing odds. The official
         # page's own status and the published race deadline must both confirm closure.
@@ -8119,6 +8125,12 @@ async def official_odds(venue: str, race_no: int):
                     race_date,
                 )
                 now_dt = datetime.now(_AUTO_TZ)
+                logger.info(
+                    "OFFICIAL_CLOSING_DIAGNOSTIC stage=deadline venue=%s race=%s date=%s race_row=%s deadline=%s now=%s",
+                    venue_no, race_no, date_key, bool(race_row),
+                    deadline.isoformat(timespec="seconds") if deadline else "missing",
+                    now_dt.isoformat(timespec="seconds"),
+                )
                 if not race_row or not deadline or deadline > now_dt:
                     persistence["reason"] = "公式ページは締切時表示ですが、公式開催情報の締切経過を確認できないため保存を保留しました。"
                 else:
@@ -8225,6 +8237,12 @@ async def official_odds(venue: str, race_no: int):
         elif odds_status:
             persistence["reason"] = "公式ページは通常オッズ表示のため、締切時履歴には保存していません。"
 
+        logger.info(
+            "OFFICIAL_CLOSING_DIAGNOSTIC stage=result venue=%s race=%s date=%s phase=%s attempted=%s snapshot_saved=%s history_saved=%s reason=%s",
+            venue_no, race_no, date_key, persistence.get("phase"),
+            bool(persistence.get("attempted")), bool(persistence.get("snapshot_saved")),
+            bool(persistence.get("history_saved")), str(persistence.get("reason") or "none")[:180],
+        )
         return {
             **result, "available": True, "all_odds": odds,
             "priced_ticket_count": len(odds), "missing_odds_count": 120 - len(odds),
