@@ -689,7 +689,7 @@ async def _fetch_boaters_odds(
 
 
 class _PoseidonOddsTableParser(HTMLParser):
-    """Read Poseidon's six side-by-side 20-row trifecta groups."""
+    """Collect table cells with rowspan/colspan metadata from Poseidon HTML."""
     def __init__(self):
         super().__init__(convert_charrefs=True)
         self.tables = []
@@ -708,17 +708,21 @@ class _PoseidonOddsTableParser(HTMLParser):
         elif self._table_depth and tag == "tr":
             self._row = []
         elif self._table_depth and tag in ("td", "th") and self._row is not None:
-            self._cell = []
+            self._cell = {"attrs": dict(attrs), "parts": []}
 
     def handle_data(self, data):
         self.text_parts.append(data)
         if self._cell is not None:
-            self._cell.append(data)
+            self._cell["parts"].append(data)
 
     def handle_endtag(self, tag):
         tag = tag.lower()
         if tag in ("td", "th") and self._cell is not None:
-            self._row.append(" ".join("".join(self._cell).split()))
+            cell = self._cell
+            self._row.append((
+                cell["attrs"],
+                " ".join("".join(cell["parts"]).split()),
+            ))
             self._cell = None
         elif tag == "tr" and self._row is not None:
             if self._rows is not None and self._row:
@@ -731,6 +735,36 @@ class _PoseidonOddsTableParser(HTMLParser):
                 self._rows = None
 
 
+def _expand_poseidon_table(rows):
+    """Expand HTML rowspan/colspan into a rectangular text grid."""
+    grid = []
+    for row_index, row in enumerate(rows):
+        while len(grid) <= row_index:
+            grid.append([])
+        col_index = 0
+        for attrs, value in row:
+            while col_index < len(grid[row_index]) and grid[row_index][col_index] is not None:
+                col_index += 1
+            try:
+                rowspan = max(1, int(attrs.get("rowspan", "1") or 1))
+                colspan = max(1, int(attrs.get("colspan", "1") or 1))
+            except (TypeError, ValueError):
+                return None
+            if rowspan > 100 or colspan > 100:
+                return None
+            for target_row in range(row_index, row_index + rowspan):
+                while len(grid) <= target_row:
+                    grid.append([])
+                for target_col in range(col_index, col_index + colspan):
+                    while len(grid[target_row]) <= target_col:
+                        grid[target_row].append(None)
+                    if grid[target_row][target_col] is not None:
+                        return None
+                    grid[target_row][target_col] = value
+            col_index += colspan
+    return grid
+
+
 def parse_poseidon_trifecta_odds_html(
     html: str,
     stadium_no: int,
@@ -738,46 +772,68 @@ def parse_poseidon_trifecta_odds_html(
     heads: list[int],
     full_market: bool = False,
 ) -> dict | None:
-    """Parse Poseidon's six groups × 20 rows; reject ambiguous/incomplete tables."""
+    """Parse Poseidon's 120 trifecta odds, including the live page's rowspan layout."""
     parser = _PoseidonOddsTableParser()
     parser.feed(html)
-    # Poseidon may render the six first-place groups either as one
-    # 18-column table or as six side-by-side 3-column tables. Normalize
-    # both layouts, discarding header/label rows but never guessing values.
-    table_candidates = [
-        rows for rows in parser.tables
-        if len(rows) == 20 and all(len(row) == 18 for row in rows)
-    ]
-    normalized_groups = []
-    for rows in parser.tables:
-        data_rows = []
-        for row in rows:
-            if len(row) != 3:
-                continue
-            second_raw, third_raw, odds_raw = row
-            if second_raw not in ("^", "〃", "同上") and not re.fullmatch(r"[1-6]", second_raw):
-                continue
-            if not re.fullmatch(r"[1-6]", third_raw):
-                continue
-            if not re.fullmatch(r"[0-9]+(?:,[0-9]{3})*(?:\.[0-9]+)?(?:倍)?", odds_raw):
-                continue
-            data_rows.append(row)
-        if len(data_rows) == 20:
-            normalized_groups.append(data_rows)
 
-    if len(table_candidates) == 1:
-        normalized_rows = table_candidates[0]
-    elif len(normalized_groups) == 6:
-        normalized_rows = [
-            [cell for group_rows in normalized_groups for cell in group_rows[row_index]]
-            for row_index in range(20)
-        ]
-    else:
+    normalized_rows = None
+    # Current Poseidon layout: one player/header row followed by 20 odds rows.
+    # Expand rowspan first; the raw row widths vary (18 cells initially, then 12).
+    for raw_rows in parser.tables:
+        expanded = _expand_poseidon_table(raw_rows)
+        if not expanded:
+            continue
+        if len(expanded) == 21 and all(len(row) == 18 and all(cell is not None for cell in row) for row in expanded):
+            data_rows = expanded[1:]
+            if all(
+                re.fullmatch(r"[1-6]", data_rows[r][g * 3])
+                and re.fullmatch(r"[1-6]", data_rows[r][g * 3 + 1])
+                and re.fullmatch(r"[0-9]+(?:,[0-9]{3})*(?:\.[0-9]+)?(?:倍)?", data_rows[r][g * 3 + 2])
+                for r in range(20) for g in range(6)
+            ):
+                if normalized_rows is not None:
+                    return None
+                normalized_rows = data_rows
+
+    # Backward compatibility for older 20×18 or six 20×3 table layouts.
+    if normalized_rows is None:
+        legacy_candidates = []
+        for raw_rows in parser.tables:
+            expanded = _expand_poseidon_table(raw_rows)
+            if expanded and len(expanded) == 20 and all(
+                len(row) == 18 and all(cell is not None for cell in row) for row in expanded
+            ):
+                legacy_candidates.append(expanded)
+        if len(legacy_candidates) == 1:
+            normalized_rows = legacy_candidates[0]
+        elif not legacy_candidates:
+            groups = []
+            for raw_rows in parser.tables:
+                expanded = _expand_poseidon_table(raw_rows)
+                if not expanded or len(expanded) != 20:
+                    continue
+                if all(len(row) == 3 and all(cell is not None for cell in row) for row in expanded):
+                    if all(
+                        re.fullmatch(r"[1-6]", row[0]) and
+                        re.fullmatch(r"[1-6]", row[1]) and
+                        re.fullmatch(r"[0-9]+(?:,[0-9]{3})*(?:\.[0-9]+)?(?:倍)?", row[2])
+                        for row in expanded
+                    ):
+                        groups.append(expanded)
+            if len(groups) == 6:
+                normalized_rows = [
+                    [cell for group in groups for cell in group[row_index]]
+                    for row_index in range(20)
+                ]
+
+    if normalized_rows is None or len(normalized_rows) != 20:
         return None
 
     all_odds = {}
     last_second = {}
     for row in normalized_rows:
+        if len(row) != 18:
+            return None
         for group in range(6):
             second_raw, third_raw, odds_raw = row[group * 3:group * 3 + 3]
             if second_raw in ("^", "〃", "同上"):
