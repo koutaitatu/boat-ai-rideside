@@ -315,3 +315,40 @@ def test_odds_snapshot_rejects_stale_update_without_erasing_newer_values():
     ).fetchone()[0])
     assert stored["live_odds"] == {"1-2-3": 5.0}
     assert stored["source"] == "official"
+
+
+def test_odds_history_uses_actual_capture_phase_when_effective_market_is_closing():
+    from app.providers.boatrace_openapi import BoatRaceOpenAPIProvider
+
+    db = sqlite3.connect(":memory:")
+    db.execute("""CREATE TABLE race_odds_snapshot_history (
+        id INTEGER PRIMARY KEY AUTOINCREMENT, race_date TEXT, venue_code TEXT,
+        race_no INTEGER, captured_at TEXT, odds_phase TEXT, payload_json TEXT, source TEXT
+    )""")
+    db.execute("""CREATE TABLE race_scenario_predictions (
+        race_date TEXT, venue_code TEXT, race_no INTEGER, scenario_key TEXT,
+        tickets_json TEXT, combined_odds REAL
+    )""")
+    provider = object.__new__(BoatRaceOpenAPIProvider)
+    provider._db_available = True
+    provider._retry_database_after_deadlock = lambda: None
+    provider._db_connect = lambda: db
+    payload = {
+        "odds_phase": "closing",
+        "capture_phase": "live",
+        "odds": {"1-2-3": 4.0},
+        "live_odds": {"1-2-3": 3.5},
+        "closing_odds": {"1-2-3": 4.0},
+        "live_fetched_at": "2026-12-28T10:06:00+09:00",
+        "closing_fetched_at": "2026-12-28T10:05:00+09:00",
+        "source": "BOATERS Safari連携",
+    }
+
+    assert provider.save_odds_snapshot_history("20261228", 15, 1, payload)
+    row = db.execute(
+        "SELECT captured_at, odds_phase, payload_json FROM race_odds_snapshot_history"
+    ).fetchone()
+    saved_payload = json.loads(row[2])
+    assert row[0] == "2026-12-28T10:06:00+09:00"
+    assert row[1] == "live"
+    assert saved_payload["odds"] == {"1-2-3": 3.5}
