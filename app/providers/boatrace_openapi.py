@@ -6912,9 +6912,9 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         current_dash_group = []
         if official_no_history_note:
             for source_row in texts["course"]["rows"]:
-                cells = [unicodedata.normalize("NFKC", re.sub(r"\\s+", "", str(cell or ""))) for cell in source_row]
+                cells = [unicodedata.normalize("NFKC", re.sub(r"\s+", "", str(cell or ""))) for cell in source_row]
                 lane = cells[0] if cells else ""
-                remainder = re.sub(r"[\\s|｜,，・:：]", "", "".join(cells[1:]))
+                remainder = re.sub(r"[\s|｜,，・:：]", "", "".join(cells[1:]))
                 row_is_explicit_dash = (
                     lane in {"1", "2", "3", "4", "5", "6"}
                     and bool(remainder)
