@@ -9683,7 +9683,7 @@ if('MutationObserver'in window){
   window.__KRESTIVA_SAFARI_DB_AUTO_APPLY__=true;
   let timer=null,busy=false,lastApplied='';
   async function checkSavedOdds(){
-    if(busy)return;
+    if(document.visibilityState!=='visible'||busy)return;
     const aiPanel=document.querySelector('[data-panel="ai"]');
     const oddsPanel=document.querySelector('[data-panel="odds"]');
     const active=(aiPanel&&!aiPanel.hidden)||(oddsPanel&&!oddsPanel.hidden);
@@ -9718,7 +9718,7 @@ if('MutationObserver'in window){
   }
   function start(){
     if(timer)clearInterval(timer);
-    timer=setInterval(checkSavedOdds,3000);
+    timer=setInterval(checkSavedOdds,15000);
     checkSavedOdds();
   }
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',start,{once:true});
@@ -9728,4 +9728,4 @@ if('MutationObserver'in window){
   window.addEventListener('focus',()=>{if(!document.hidden)setTimeout(checkSavedOdds,500);});
 })();
 
-try{document.addEventListener('DOMContentLoaded',updateAiDataReadiness);document.addEventListener('change',()=>setTimeout(updateAiDataReadiness,250));document.addEventListener('click',()=>setTimeout(updateAiDataReadiness,500));setInterval(updateAiDataReadiness,5000);}catch(_){}
+try{document.addEventListener('DOMContentLoaded',updateAiDataReadiness);document.addEventListener('change',()=>setTimeout(updateAiDataReadiness,250));document.addEventListener('click',()=>setTimeout(updateAiDataReadiness,500));setInterval(updateAiDataReadiness,30000);}catch(_){}
