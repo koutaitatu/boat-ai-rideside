@@ -10955,6 +10955,53 @@ window.auditOfficialKFiles = async function(){
 #aiNightlyCompare .ai-night-schedule strong{color:#ffffff!important;-webkit-text-fill-color:#ffffff!important}
 #aiNightlyCompare .ai-night-schedule p{color:#e2edf8!important;-webkit-text-fill-color:#e2edf8!important}
 #aiNightlyCompare .ai-night-schedule .ai-night-state{background:#5a3d18!important;color:#ffe4ae!important;-webkit-text-fill-color:#ffe4ae!important}
+
+ 
+<style id="ai-nightly-history-readable-v1">
+/* 07-01 日別4モデル履歴：iPhone Safariでも高コントラストで読みやすく */
+#aiNightlyCompare #aiNightlyHistory{
+ background:#0b2038!important;color:#f4f8ff!important;
+ border-color:#7398bd!important;opacity:1!important;
+}
+#aiNightlyCompare #aiNightlyHistory :is(strong,b,small,span,div){
+ opacity:1!important;text-shadow:none!important;
+}
+#aiNightlyCompare #aiNightlyHistoryRows{
+ color:#f4f8ff!important;-webkit-text-fill-color:#f4f8ff!important;
+}
+#aiNightlyCompare #aiNightlyHistoryRows>section{
+ background:#102a45!important;border:1px solid #456b8e!important;
+ border-radius:10px!important;padding:10px!important;margin:8px 0!important;
+}
+#aiNightlyCompare #aiNightlyHistoryRows>section>div:first-child b{
+ color:#ffffff!important;-webkit-text-fill-color:#ffffff!important;font-size:14px!important;
+}
+#aiNightlyCompare #aiNightlyHistoryRows>section>div:first-child span{
+ color:#d9e8f7!important;-webkit-text-fill-color:#d9e8f7!important;font-size:12px!important;
+}
+#aiNightlyCompare #aiNightlyHistoryRows>section>div:last-child>div{
+ background:#1b4568!important;border:1px solid #52799d!important;
+}
+#aiNightlyCompare #aiNightlyHistoryRows>section small{
+ color:#e4effb!important;-webkit-text-fill-color:#e4effb!important;
+ font-size:11px!important;font-weight:750!important;line-height:1.35!important;
+ white-space:normal!important;overflow-wrap:anywhere!important;
+}
+#aiNightlyCompare #aiNightlyHistoryRows>section b{
+ color:#ffffff!important;-webkit-text-fill-color:#ffffff!important;
+ font-size:18px!important;font-weight:900!important;
+}
+@media(max-width:600px){
+ #aiNightlyCompare #aiNightlyHistoryRows>section>div:last-child{
+  grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:7px!important;
+ }
+ #aiNightlyCompare #aiNightlyHistoryRows>section>div:last-child>div{
+  padding:9px!important;min-height:62px!important;
+ }
+ #aiNightlyCompare #aiNightlyHistoryRows>section small{font-size:12px!important}
+ #aiNightlyCompare #aiNightlyHistoryRows>section b{font-size:20px!important}
+}
+</style>
 </style>
 
 <script id="krestiva-ai-nightly-buttons-fix-v3">
