@@ -1329,11 +1329,14 @@ async def start_auto_prediction_worker():
                 _NEW_AI_WAITING_STATUS.update({"running": False, "state": "stopped"})
         _NEW_AI_WAITING_TASK.add_done_callback(_log_waiting_worker_exit)
         logger.warning("NEW_AI_WAITING_WORKER_TASK_CREATED isolated=true")
+    # Nightly comparison is an independent audit task; it must run even when
+    # race-data ingestion workers are intentionally paused on staging.
+    if _model_nightly_audit_task is None or _model_nightly_audit_task.done():
+        _model_nightly_audit_task = asyncio.create_task(_model_nightly_audit_worker())
+        logger.warning("MODEL_NIGHTLY_AUDIT_WORKER_TASK_CREATED isolated=true")
     if not _RACE_DATA_WORKERS_ENABLED:
         logger.warning("RACE_DATA_WORKERS_PAUSED env=KRESTIVA_ENABLE_RACE_DATA_WORKERS")
         return
-    if _model_nightly_audit_task is None or _model_nightly_audit_task.done():
-        _model_nightly_audit_task = asyncio.create_task(_model_nightly_audit_worker())
     # Await only the bounded DB state check; the archive import itself remains a background task.
     await _resume_official_k_import_in_background()
     logger.warning("VIRTUAL_ALLOCATION_SWEEP_SCHEDULED")
