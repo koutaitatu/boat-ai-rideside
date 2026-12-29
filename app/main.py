@@ -386,6 +386,38 @@ def _ensure_model_nightly_history_table():
         )""")
 
 
+def _load_model_nightly_audit_state():
+    """Restore retry progress after process restarts; does not touch race predictions."""
+    try:
+        with provider._db_connect() as db:
+            row = db.execute("SELECT payload_json FROM model_nightly_audit_state WHERE id=1").fetchone()
+        if not row:
+            return {}
+        payload = json.loads(row[0] or "{}")
+        return payload if isinstance(payload, dict) else {}
+    except Exception:
+        logger.exception("MODEL_NIGHTLY_AUDIT_STATE_LOAD_FAILED")
+        return {}
+
+
+def _save_model_nightly_audit_state(status):
+    """Persist only the small audit cursor/status needed to resume safely."""
+    payload = {key: status.get(key) for key in (
+        "last_run_date", "last_run_at", "last_check_at", "snapshot_date",
+        "candidate_same_race_count", "stable_checks", "same_race_count",
+        "available", "snapshot_stored"
+    )}
+    encoded = json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
+    updated_at = datetime.now(_AUTO_TZ).isoformat(timespec="seconds")
+    with provider._db_connect() as db:
+        db.execute(
+            """INSERT INTO model_nightly_audit_state(id,payload_json,updated_at)
+               VALUES(1,?,?) ON CONFLICT(id) DO UPDATE SET
+               payload_json=excluded.payload_json,updated_at=excluded.updated_at""",
+            (encoded, updated_at),
+        )
+
+
 def _store_model_nightly_snapshot(snapshot_date, result):
     if not result.get("available"):
         return False
@@ -430,6 +462,14 @@ def model_nightly_audit_history(days: int = Query(default=30, ge=1, le=90)):
 
 async def _model_nightly_audit_worker():
     """Persist a stable previous-day four-model snapshot after official results arrive."""
+    restored = await asyncio.to_thread(_load_model_nightly_audit_state)
+    if restored:
+        _model_nightly_audit_status.update(restored)
+        logger.info(
+            "MODEL_NIGHTLY_AUDIT_STATE_RESTORED last_run_date=%s snapshot_date=%s stable_checks=%s",
+            restored.get("last_run_date"), restored.get("snapshot_date"),
+            restored.get("stable_checks", 0),
+        )
     while True:
         try:
             now = datetime.now(_AUTO_TZ)
@@ -481,6 +521,7 @@ async def _model_nightly_audit_worker():
                         "retry_in_seconds": 300 if not (completed and stored) else None,
                         "error": result.get("error"),
                     })
+                    await asyncio.to_thread(_save_model_nightly_audit_state, _model_nightly_audit_status)
                     if completed and stored:
                         logger.info("MODEL_NIGHTLY_AUDIT_COMPLETED date=%s same_races=%s stored=%s",
                                     snapshot_day, same_race_count, stored)
