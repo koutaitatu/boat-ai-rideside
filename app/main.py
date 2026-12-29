@@ -9464,13 +9464,13 @@ async def generate_new_ai_model_race_prediction(race_date: str, venue: str, race
                         "missing_inputs": missing_inputs, "race_date": race_date,
                         "venue_code": str(int(venue)), "race_no": race_no,
                     }
-        logger.info("NEW_AI_GENERATION_STAGE_DONE stage=existing_archive_checks date=%s venue=%s race=%s existing_models=%s",
+        logger.warning("NEW_AI_GENERATION_STAGE_DONE stage=existing_archive_checks date=%s venue=%s race=%s existing_models=%s",
                     race_date, venue, race_no, ",".join(sorted(existing_keys)))
         _stage_started = time.monotonic()
-        logger.info("NEW_AI_GENERATION_STAGE_BEGIN stage=race_bundle date=%s venue=%s race=%s",
+        logger.warning("NEW_AI_GENERATION_STAGE_BEGIN stage=race_bundle date=%s venue=%s race=%s",
                     race_date, venue, race_no)
         bundle = await provider.get_race_bundle(str(int(venue)), race_no, race_date=race_date, force_refresh=True)
-        logger.info("NEW_AI_GENERATION_STAGE_DONE stage=race_bundle date=%s venue=%s race=%s elapsed_ms=%s",
+        logger.warning("NEW_AI_GENERATION_STAGE_DONE stage=race_bundle date=%s venue=%s race=%s elapsed_ms=%s",
                     race_date, venue, race_no, round((time.monotonic() - _stage_started) * 1000))
         raw_race = (bundle or {}).get("race") if isinstance(bundle, dict) else None
         if not isinstance(raw_race, dict):

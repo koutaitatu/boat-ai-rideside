@@ -5643,7 +5643,8 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         if cached is not None:
             logger.info("RACE_FEED_CACHE_HIT date=%s force_refresh=%s", date, force_refresh)
             return cached
-        logger.info("RACE_FEED_CACHE_MISS date=%s force_refresh=%s", date, force_refresh)
+        logger.warning("RACE_FEED_CACHE_MISS date=%s force_refresh=%s", date, force_refresh)
+        logger.warning("RACE_FEED_LOCK_WAIT_BEGIN date=%s force_refresh=%s", date, force_refresh)
         lock_started = monotonic()
 
         # Coalesce simultaneous requests from the venue picker, race list and
@@ -5654,7 +5655,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             if cached is not None:
                 logger.info("RACE_FEED_CACHE_HIT_AFTER_LOCK date=%s lock_wait_ms=%s", date, lock_wait_ms)
                 return cached
-            logger.info("RACE_FEED_LOCK_ACQUIRED date=%s force_refresh=%s lock_wait_ms=%s",
+            logger.warning("RACE_FEED_LOCK_ACQUIRED date=%s force_refresh=%s lock_wait_ms=%s",
                         date, force_refresh, lock_wait_ms)
 
             url = f"{BASE_URL}/{date[:4]}/{date}.json"
@@ -5667,6 +5668,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             async with httpx.AsyncClient(timeout=self.timeout, follow_redirects=True) as client:
                 for attempt in range(2):
                     request_started = monotonic()
+                    logger.warning("RACE_FEED_PRIMARY_REQUEST_BEGIN date=%s attempt=%s", date, attempt + 1)
                     try:
                         response = await client.get(url)
                         response.raise_for_status()
@@ -5687,6 +5689,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                             await asyncio.sleep(0.6)
                 if payload is None:
                     archive_started = monotonic()
+                    logger.warning("RACE_FEED_ARCHIVE_REQUEST_BEGIN date=%s", date)
                     try:
                         response = await client.get(archive_url)
                         response.raise_for_status()
