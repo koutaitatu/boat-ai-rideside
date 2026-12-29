@@ -2444,6 +2444,12 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     "starts": int(starts), "st_starts": int(st_starts),
                     "ordered_starts": int(ordered), "source": "official_k_file"
                 }
+            logger.info(
+                "OFFICIAL_K_COURSE_EVIDENCE racer=%s race_date=%s course_rows=%s target_course=%s target_metrics=%s",
+                int(racer_number), target, len(result),
+                result.get("5") and "5" or "not_present",
+                result.get("5") or {},
+            )
             return result
         except (sqlite3.Error, TypeError, ValueError) as exc:
             # Keep the failure actionable in Render logs. The exception text is
