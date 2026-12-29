@@ -751,7 +751,7 @@ def _parse_official_trifecta_cells(raw_by_ticket: dict[str, str], source_label: 
             matches.append(sorted(scratched))
     if len(matches) != 1:
         raise ProviderNotConfigured(
-            f"{source_label}の欠場表示パターンを確定できません（欠場セル{len(unavailable)}件）。"
+            f"{source_label}の欠場表示パターンを確定できません（有効数値{len(parsed)}/120、欠場セル{len(unavailable)}件）。"
         )
     return parsed, matches[0]
 
@@ -1181,7 +1181,6 @@ async def fetch_candidate_trifecta_odds(
                     "candidate_count": len(candidates), "priced_ticket_count": len(selected),
                     "missing_odds_count": len(candidates)-len(selected), "odds": selected,
                     "scratched_boats": scratched_boats,
-                    "scratched_boats": scratched_boats,
                     "warning": "公式PC版から取得した時点のオッズです。投票直前にも公式情報を確認してください。",
                 }
             pc_error = f"PC版オッズ不足: {len(selected)}/120点 [{pc_response_info}; {_official_cell_diagnostic(response.text, candidates)}]"
@@ -1213,6 +1212,7 @@ async def fetch_candidate_trifecta_odds(
                     "candidate_count": len(candidates), "priced_ticket_count": len(selected),
                     "missing_odds_count": len(candidates)-len(selected), "odds": selected,
                     "official_pc_error": pc_error,
+                    "scratched_boats": scratched_boats,
                     "warning": "公式スマホ版から取得した時点のオッズです。投票直前にも公式画面で確認してください。",
                 }
             official_error = f"PC版: {pc_error}; スマホ版: {len(selected)}/120点 [{mobile_response_info}]"
