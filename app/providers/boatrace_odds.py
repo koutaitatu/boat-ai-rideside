@@ -674,57 +674,34 @@ class _OfficialMobileOddsParser(HTMLParser):
             self.current, self.parts, self.depth = None, [], 0
 
 
-def parse_official_mobile_trifecta_odds_html(html: str) -> dict[str, float]:
-    """Parse the official mobile 3T market, supporting both ID and oddsPoint markup."""
+def parse_official_mobile_trifecta_odds_with_scratches(html: str) -> tuple[dict[str, float], list[int]]:
+    """Parse official mobile odds from ID or ordered oddsPoint markup."""
     parser = _OfficialMobileOddsParser()
     parser.feed(html)
-    expected = {
-        f"odds3t{a}{b}{c}"
-        for a in range(1, 7) for b in range(1, 7) if b != a
-        for c in range(1, 7) if c not in (a, b)
-    }
-
-    # The official mobile site can render the 120 cells as ordinary oddsPoint
-    # table cells without odds3tXYZ IDs. Its table order matches the official
-    # trifecta order used by the PC page, so accept only an exact 120-cell table.
-    if len(parser.cells) != 120 or set(parser.cells) != expected:
-        table_parser = _OddsCellParser()
-        table_parser.feed(html)
-        if len(table_parser.cells) == 120:
-            values = []
-            for index, raw in enumerate(table_parser.cells):
-                value = raw.replace(",", "").replace("倍", "").strip()
-                if not re.fullmatch(r"\d+(?:\.\d+)?", value):
-                    raise ProviderNotConfigured(
-                        f"公式スマホ版3連単オッズが数値ではありません: {index + 1}/120={raw}"
-                    )
-                number = float(value)
-                if not (1.0 <= number < float("inf")):
-                    raise ProviderNotConfigured(
-                        f"公式スマホ版3連単オッズ値が不正です: {index + 1}/120={raw}"
-                    )
-                values.append(number)
-            return {
-                "-".join(map(str, combo)): value
-                for combo, value in zip(TRIFECTA_ORDER, values)
-            }
+    expected_ids = {f"odds3t{a}{b}{c}" for a in range(1, 7) for b in range(1, 7)
+                    if b != a for c in range(1, 7) if c not in (a, b)}
+    if len(parser.cells) == 120 and set(parser.cells) == expected_ids:
+        raw_by_ticket = {
+            f"{cell_id[-3]}-{cell_id[-2]}-{cell_id[-1]}": raw
+            for cell_id, raw in parser.cells.items()
+        }
+        return _parse_official_trifecta_cells(raw_by_ticket, "公式スマホ版")
+    table_parser = _OddsCellParser()
+    table_parser.feed(html)
+    if len(table_parser.cells) != 120:
         raise ProviderNotConfigured(
-            f"公式スマホ版3連単オッズを120件確認できません"
-            f"（ID形式: {len(parser.cells)}/120、oddsPoint形式: {len(table_parser.cells)}/120）。"
+            f"公式スマホ版3連単オッズを120件確認できません（ID形式:{len(parser.cells)}、oddsPoint形式:{len(table_parser.cells)}）。"
         )
+    raw_by_ticket = {
+        "-".join(map(str, combo)): raw
+        for combo, raw in zip(TRIFECTA_ORDER, table_parser.cells)
+    }
+    return _parse_official_trifecta_cells(raw_by_ticket, "公式スマホ版")
 
-    odds = {}
-    for cell_id, raw in parser.cells.items():
-        combo = cell_id[len("odds3t"):]
-        value = raw.replace(",", "").replace("倍", "").strip()
-        if not re.fullmatch(r"\d+(?:\.\d+)?", value):
-            raise ProviderNotConfigured(f"公式スマホ版オッズが数値ではありません: {combo}={raw}")
-        number = float(value)
-        if not (1.0 <= number < float("inf")):
-            raise ProviderNotConfigured(f"公式スマホ版オッズ値が不正です: {combo}={raw}")
-        odds[f"{combo[0]}-{combo[1]}-{combo[2]}"] = number
-    return odds
 
+def parse_official_mobile_trifecta_odds_html(html: str) -> dict[str, float]:
+    parsed, _scratched = parse_official_mobile_trifecta_odds_with_scratches(html)
+    return parsed
 
 def _official_response_diagnostic(response: httpx.Response) -> str:
     """Return bounded, non-sensitive diagnostics for an official odds HTML response."""
@@ -740,42 +717,63 @@ def _official_response_diagnostic(response: httpx.Response) -> str:
     )
 
 
-def parse_trifecta_odds_html(html: str) -> dict[str, float]:
-    """Parse all 120 trifecta cells from the official BOAT RACE odds page."""
+def _parse_official_trifecta_cells(raw_by_ticket: dict[str, str], source_label: str) -> tuple[dict[str, float], list[int]]:
+    """Parse a complete official 120-cell market, recognizing only consistent 欠場 cells."""
+    expected = set(_full_market_ticket_keys())
+    if set(raw_by_ticket) != expected:
+        raise ProviderNotConfigured(
+            f"{source_label}の組み合わせ数が不正です（{len(raw_by_ticket)}/120）。"
+        )
+    parsed = {}
+    unavailable = set()
+    for ticket, raw in raw_by_ticket.items():
+        value = str(raw).replace(",", "").replace("倍", "").strip()
+        if re.fullmatch(r"\d+(?:\.\d+)?", value):
+            number = float(value)
+            if not (1.0 <= number < float("inf")):
+                raise ProviderNotConfigured(f"{source_label}のオッズ値が不正です: {ticket}={raw}")
+            parsed[ticket] = number
+        elif value in {"欠場", "欠", "―", "－", "-", "／", "/"}:
+            unavailable.add(ticket)
+        else:
+            raise ProviderNotConfigured(f"{source_label}が数値/欠場以外です: {ticket}={str(raw)[:40]}")
+    if not unavailable:
+        return parsed, []
+    # Infer the scratched set only when its exact market exclusion pattern is unique.
+    matches = []
+    for mask in range(1, 64):
+        scratched = {boat for boat in range(1, 7) if mask & (1 << (boat - 1))}
+        excluded = {
+            ticket for ticket in expected
+            if set(map(int, ticket.split("-"))) & scratched
+        }
+        if excluded == unavailable:
+            matches.append(sorted(scratched))
+    if len(matches) != 1:
+        raise ProviderNotConfigured(
+            f"{source_label}の欠場表示パターンを確定できません（欠場セル{len(unavailable)}件）。"
+        )
+    return parsed, matches[0]
+
+
+def parse_trifecta_odds_with_scratches(html: str) -> tuple[dict[str, float], list[int]]:
     parser = _OddsCellParser()
     parser.feed(html)
     if len(parser.cells) != 120:
         raise ProviderNotConfigured(
             f"3連単オッズ欄を120件確認できませんでした（検出数: {len(parser.cells)}）。"
-            "発売前・締切後、または公式ページの構造変更の可能性があります。"
         )
+    raw_by_ticket = {
+        "-".join(map(str, combo)): raw
+        for combo, raw in zip(TRIFECTA_ORDER, parser.cells)
+    }
+    return _parse_official_trifecta_cells(raw_by_ticket, "公式PC版")
 
-    odds = {}
-    invalid = []
-    for combo, raw in zip(TRIFECTA_ORDER, parser.cells):
-        # The official PC page can include the Japanese odds suffix (倍).
-        # Treat it as presentation text, not as a reason to silently discard
-        # otherwise valid numeric odds.
-        value = raw.replace(",", "").replace("倍", "").strip()
-        if not re.fullmatch(r"\d+(?:\.\d+)?", value):
-            invalid.append((combo, raw[:40]))
-            continue
-        number = float(value)
-        if not (1.0 <= number < float("inf")):
-            invalid.append((combo, raw[:40]))
-            continue
-        odds["-".join(map(str, combo))] = number
 
-    if len(odds) != 120:
-        sample = ", ".join(
-            f"{'-'.join(map(str, combo))}={raw!r}" for combo, raw in invalid[:3]
-        )
-        raise ProviderNotConfigured(
-            f"公式PC版3連単オッズの数値解析不足: {len(odds)}/120"
-            + (f"（解析不能例: {sample}）" if sample else "")
-        )
-    return odds
-
+def parse_trifecta_odds_html(html: str) -> dict[str, float]:
+    """Parse official PC trifecta odds; withdrawn combinations are omitted."""
+    parsed, _scratched = parse_trifecta_odds_with_scratches(html)
+    return parsed
 
 def _official_cell_diagnostic(html: str, candidates: list) -> str:
     """Summarize cell text parsing without logging the full official HTML."""
@@ -1170,9 +1168,10 @@ async def fetch_candidate_trifecta_odds(
                 response = await client.get(url)
                 pc_response_info = _official_response_diagnostic(response)
                 response.raise_for_status()
-                all_odds = parse_trifecta_odds_html(response.text)
+                all_odds, scratched_boats = parse_trifecta_odds_with_scratches(response.text)
             selected = {ticket: all_odds[ticket] for ticket in candidates if ticket in all_odds}
-            if selected and (not full_market or len(selected) == 120):
+            expected_count = 120 - sum(1 for ticket in _full_market_ticket_keys() if set(map(int, ticket.split('-'))) & set(scratched_boats))
+            if selected and (not full_market or len(selected) == expected_count):
                 meta = parse_official_odds_metadata(response.text, date)
                 return {
                     "venue": f"{stadium_no:02d}", "race_no": race_no, "date": date,
@@ -1181,6 +1180,8 @@ async def fetch_candidate_trifecta_odds(
                     "source": "BOAT RACE公式サイト PC版（3連単）",
                     "candidate_count": len(candidates), "priced_ticket_count": len(selected),
                     "missing_odds_count": len(candidates)-len(selected), "odds": selected,
+                    "scratched_boats": scratched_boats,
+                    "scratched_boats": scratched_boats,
                     "warning": "公式PC版から取得した時点のオッズです。投票直前にも公式情報を確認してください。",
                 }
             pc_error = f"PC版オッズ不足: {len(selected)}/120点 [{pc_response_info}; {_official_cell_diagnostic(response.text, candidates)}]"
@@ -1199,9 +1200,10 @@ async def fetch_candidate_trifecta_odds(
                 mobile_response_info = _official_response_diagnostic(mobile_response)
                 mobile_response.raise_for_status()
                 mobile_html = mobile_response.text
-            all_odds = parse_official_mobile_trifecta_odds_html(mobile_html)
+            all_odds, scratched_boats = parse_official_mobile_trifecta_odds_with_scratches(mobile_html)
             selected = {ticket: all_odds[ticket] for ticket in candidates}
-            if selected and (not full_market or len(selected) == 120):
+            expected_count = 120 - sum(1 for ticket in _full_market_ticket_keys() if set(map(int, ticket.split('-'))) & set(scratched_boats))
+            if selected and (not full_market or len(selected) == expected_count):
                 meta = parse_official_odds_metadata(mobile_html, date)
                 return {
                     "venue": f"{stadium_no:02d}", "race_no": race_no, "date": date,

@@ -456,3 +456,26 @@ def test_parse_boatracecsv_full_market_uses_string_ticket_keys():
     assert len(result["odds"]) == 120
     assert result["candidate_count"] == 120
     assert result["priced_ticket_count"] == 120
+
+
+
+def test_official_pc_parser_accepts_consistent_withdrawn_boat_cells():
+    from app.providers.boatrace_odds import TRIFECTA_ORDER
+    html = "<table>" + "".join(
+        f'<td class="oddsPoint">{ "欠場" if 1 in combo else "12.3" }</td>'
+        for combo in TRIFECTA_ORDER
+    ) + "</table>"
+    parsed = parse_trifecta_odds_html(html)
+    assert len(parsed) == 60
+    assert all("1" not in key.split("-") for key in parsed)
+
+
+def test_official_mobile_parser_accepts_consistent_withdrawn_boat_cells():
+    from app.providers.boatrace_odds import TRIFECTA_ORDER, parse_official_mobile_trifecta_odds_html
+    html = "<table>" + "".join(
+        f'<td class="oddsPoint">{ "欠場" if 1 in combo else "12.3" }</td>'
+        for combo in TRIFECTA_ORDER
+    ) + "</table>"
+    parsed = parse_official_mobile_trifecta_odds_html(html)
+    assert len(parsed) == 60
+    assert all("1" not in key.split("-") for key in parsed)

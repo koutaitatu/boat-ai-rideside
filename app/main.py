@@ -8227,9 +8227,19 @@ async def official_odds(venue: str, race_no: int):
         )
         source = str(result.get("source") or "")
         odds = result.get("odds") or {}
-        if not source.startswith("BOAT RACE公式サイト") or not isinstance(odds, dict) or len(odds) != 120:
+        scratched_boats = sorted({
+            int(item) for item in (result.get("scratched_boats") or [])
+            if str(item).isdigit() and int(item) in range(1, 7)
+        })
+        expected_official_count = 120 - sum(
+            1 for a in range(1, 7) for b in range(1, 7) if b != a
+            for c in range(1, 7) if c not in (a, b)
+            and ({a, b, c} & set(scratched_boats))
+        )
+        if (not source.startswith("BOAT RACE公式サイト") or not isinstance(odds, dict)
+                or len(odds) != expected_official_count):
             raise ProviderNotConfigured(
-                "公式サイトから3連単120点を取得できませんでした。"
+                f"公式サイトから有効な3連単オッズを取得できませんでした（{len(odds) if isinstance(odds, dict) else 0}/{expected_official_count}点）。"
                 + str(result.get("official_source_error") or result.get("warning") or "")
             )
 
@@ -8385,7 +8395,7 @@ async def official_odds(venue: str, race_no: int):
         )
         return {
             **result, "available": True, "all_odds": odds,
-            "priced_ticket_count": len(odds), "missing_odds_count": 120 - len(odds),
+            "priced_ticket_count": len(odds), "missing_odds_count": expected_official_count - len(odds),
             "official_only": True, "snapshot_persistence": persistence,
         }
     except ProviderNotConfigured as exc:
