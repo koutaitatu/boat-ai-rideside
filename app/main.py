@@ -1353,6 +1353,11 @@ async def _ensure_official_course_history(race):
         boat_started = time.monotonic()
         number = int(getattr(boat, "racer_number", 0) or 0)
         course_number = int(getattr(boat, "course_number", 0) or 0)
+        # Zero and out-of-range values mean the actual entry course is not
+        # published/verified. Never substitute the boat lane as a guess.
+        if course_number not in range(1, 7):
+            course_number = 0
+            boat.course_number = None
         if not (1 <= number <= 99999):
             logger.info("AUTO_COURSE_HISTORY_SKIP_ID boat=%s racer=%s course=%s",
                         getattr(boat, "boat", None), number, course_number)
@@ -1488,6 +1493,8 @@ def _course_history_diagnostic(race):
             "entry_course_start_order": getattr(boat, "entry_course_start_order", None),
         }
         missing = [key for key, value in fields.items() if value is None]
+        if course_number not in range(1, 7):
+            missing.insert(0, "entry_course_unconfirmed")
         if missing:
             cache = getattr(provider, "_official_racer_profile_cache", {}).get(racer_number) if racer_number else None
             diagnostics.append({
