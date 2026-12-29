@@ -10060,10 +10060,11 @@ async def get_model_race_predictions(race_date: str, venue: str, race_no: int):
                 "heads": parsed(row[1]), "ranking": parsed(row[2]), "tickets": parsed(row[3]),
                 "combined_odds": row[4], "source_label": str(row[5] or ""), "saved_at": str(row[6] or "")
             }
-        # This endpoint is polled by the comparison UI. Return the saved rows
-        # immediately, including an empty/partial set; do not trigger slow live
-        # race-bundle diagnostics on every polling request.
-        return result
+        # A saved independent new-AI forecast can be rendered immediately.
+        # If it is missing, continue below and calculate the readiness diagnostic;
+        # otherwise the UI cannot show the generation button for unsaved races.
+        if result["models"].get("new_ai_v2"):
+            return result
     except Exception as exc:
         logger.exception("MODEL_RACE_PREDICTION_READ_FAILED")
         return {**result, "available": False, "reason": type(exc).__name__}
