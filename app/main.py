@@ -1415,6 +1415,8 @@ async def _ensure_official_course_history(race):
                 (datetime.now(ZoneInfo("Asia/Tokyo")) - cached.get("saved_at", datetime.min.replace(tzinfo=ZoneInfo("Asia/Tokyo")))).total_seconds() < 86400
             )
             profile = cached.get("data") if cache_fresh else None
+            if profile:
+                boat.official_course_history_status = str(profile.get("course_data_status") or "unverified")
             course = (profile.get("course") or {}).get(str(course_number)) or {} if profile else {}
             logger.info(
                 "AUTO_COURSE_HISTORY_PROFILE_CACHE boat=%s racer=%s course=%s fresh=%s has_profile=%s course_metrics=%s",
@@ -1502,6 +1504,10 @@ def _course_history_evidence_complete(race):
             getattr(boat, "entry_course_average_st", None),
             getattr(boat, "entry_course_start_order", None),
         )
+        history_status = str(getattr(boat, "official_course_history_status", "") or "").lower()
+        if history_status == "no_history":
+            # Only the provider's strict all-24-explicit-dashes check can set this.
+            continue
         if any(value is None for value in values):
             return False
         try:
@@ -3514,6 +3520,7 @@ async def course_shadow_check(
             try:
                 profile = await provider.get_official_racer_profile(boat.racer_number)
                 course = (profile.get("course") or {}).get(str(boat.course_number)) or {}
+                boat.official_course_history_status = str(profile.get("course_data_status") or "unverified")
                 def number(value):
                     try:
                         return float(str(value).replace("%", "").strip())
