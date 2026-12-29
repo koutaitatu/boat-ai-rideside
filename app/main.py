@@ -1353,7 +1353,7 @@ async def _ensure_official_course_history(race):
         boat_started = time.monotonic()
         number = int(getattr(boat, "racer_number", 0) or 0)
         course_number = int(getattr(boat, "course_number", 0) or 0)
-        if not (1 <= number <= 99999 and 1 <= course_number <= 6):
+        if not (1 <= number <= 99999):
             logger.info("AUTO_COURSE_HISTORY_SKIP_ID boat=%s racer=%s course=%s",
                         getattr(boat, "boat", None), number, course_number)
             return
@@ -1367,9 +1367,10 @@ async def _ensure_official_course_history(race):
             key: "race_bundle" for key, value in values.items() if value is not None
         }
 
-        # First use the official racer profile. Its parser can legitimately report
-        # no current-period history; that must not prevent the K-file fallback below.
-        if any(value is None for value in values.values()):
+        # Fetch/cache the official racer profile even before the live entry course
+        # is published. This lets a later retry apply the correct course row without
+        # guessing that the boat's lane is its actual entry course.
+        if not (1 <= course_number <= 6) or any(value is None for value in values.values()):
             try:
                 # Let the provider enforce its own 24-hour cache and call
                 # the actual supported signature. The provider fetches both official
@@ -1383,7 +1384,7 @@ async def _ensure_official_course_history(race):
                 logger.warning("NEW_AI_COURSE_PROFILE_DONE boat=%s racer=%s elapsed_ms=%s",
                                getattr(boat, "boat", None), number,
                                round((time.monotonic() - _profile_started) * 1000))
-                course = (profile.get("course") or {}).get(str(course_number)) or {}
+                course = (profile.get("course") or {}).get(str(course_number)) or {} if 1 <= course_number <= 6 else {}
                 profile_values = {
                     "entry_course_top3_rate": numeric(course.get("top3_rate")),
                     "entry_course_average_st": numeric(course.get("average_st")),
@@ -1393,13 +1394,16 @@ async def _ensure_official_course_history(race):
                     if values[key] is None and value is not None:
                         values[key] = value
                         sources[key] = "boatrace_official_racer_course_page"
+                if not (1 <= course_number <= 6):
+                    logger.info("AUTO_COURSE_HISTORY_WAITING_ENTRY_COURSE boat=%s racer=%s profile_cached=%s",
+                                getattr(boat, "boat", None), number, bool(profile.get("course")))
             except Exception as exc:
                 logger.info("AUTO_COURSE_HISTORY_PROFILE_UNAVAILABLE boat=%s racer=%s error=%s",
                             getattr(boat, "boat", None), number, type(exc).__name__)
 
-        # Always attempt the official K-file fallback for fields still missing,
-        # including when the profile page says there is no six-month history.
-        if any(value is None for value in values.values()):
+        # K-file metrics are course-specific too. Do not query/apply them until
+        # the actual entry course is known from the published race data.
+        if 1 <= course_number <= 6 and any(value is None for value in values.values()):
             try:
                 race_date = str(getattr(race, "race_date", "") or "")
                 if not race_date:
