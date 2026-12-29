@@ -6903,7 +6903,16 @@ body.analysis-shot-focus section[data-panel=analysis] #aiDuelPerformance,body.an
 <div class="card" id="previewSection" data-panel="ai" hidden><h2>直前情報・スタート展示</h2><p class="muted" id="previewStatus">「当日データを取得」を押すと、公開済みの直前情報を表示します。</p><div id="previewWeather"></div><div id="previewStart"></div><p class="preview-note" id="previewNote">スタート展示の進入・STは本番と異なる場合があります。公式情報も確認してください。</p></div>
 <section class="card" id="krRaceOddsPanel" data-panel="ai" hidden><h2>選択中レースのオッズ</h2><p id="krRaceOddsStatus" class="muted">選択中レースの最新オッズを確認します。</p><div id="krRaceOddsContent"></div><button type="button" class="secondary" onclick="loadSelectedRaceOdds(true)">オッズを再取得</button></section>
 <section class="card" id="krRaceResultPanel" data-panel="ai" hidden><h2>選択中レースの確定結果</h2><p id="krRaceResultStatus" class="muted">選択中レースの結果を確認します。</p><div id="krRaceResultContent"></div><button type="button" class="secondary" onclick="loadSelectedRaceResult(true)">結果を再取得</button></section>
-<div class="card" data-panel="odds" hidden><h2>3連単オッズの取得方法</h2><button type="button" class="primary" onclick="switchMainTab('ai')" style="width:100%;margin:10px 0 16px;padding:15px;font-size:17px;font-weight:800">AI予想へ進む　→</button>
+<div class="card" data-panel="odds" hidden>
+<section id="oddsRaceDeadlineCard" aria-live="polite" style="margin:0 0 14px;padding:14px 15px;border:1px solid #3b7894;border-radius:15px;background:linear-gradient(145deg,#102d46,#0b2238);color:#eaf6ff;box-shadow:0 4px 14px rgba(0,0,0,.18)">
+ <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
+  <strong style="font-size:15px;color:#bfe8ff">⏱ 選択中レースの締切カウントダウン</strong>
+  <span id="oddsRaceDeadlineRace" style="font-size:12px;font-weight:850;color:#9ed6ed">開催場・レース確認中</span>
+ </div>
+ <div id="oddsRaceDeadlineValue" style="margin-top:9px;font-size:22px;line-height:1.35;font-weight:950;letter-spacing:.01em;font-variant-numeric:tabular-nums">締切時刻を取得中…</div>
+ <div style="margin-top:5px;font-size:11px;color:#a9c5d9">公式の締切予定時刻を表示。残り時間は1秒ごとに更新します。</div>
+</section>
+<h2>3連単オッズの取得方法</h2><button type="button" class="primary" onclick="switchMainTab('ai')" style="width:100%;margin:10px 0 16px;padding:15px;font-size:17px;font-weight:800">AI予想へ進む　→</button>
 <label for="oddsMode">入力方法</label>
 <select id="oddsMode" onchange="changeOddsMode()" style="width:100%;padding:12px;border:1px solid #ccd5e2;border-radius:8px;font-size:15px">
 <option value="auto" selected>公式サイト自動取得（サーバー直接）</option>

@@ -1980,9 +1980,10 @@ function updateDeadlineDrawer(left,timeLabel,closed){
 let raceDeadlineTimer=null;
 function renderRaceDeadline(closedAt){
   const node=document.getElementById('currentRaceDeadline');
+  const oddsNode=document.getElementById('oddsRaceDeadlineValue');
   if(raceDeadlineTimer){clearInterval(raceDeadlineTimer);raceDeadlineTimer=null}
-  if(!node)return;
-  if(!closedAt){aiPreviewDeadlineMs=null;node.textContent='締切時刻：未取得';updateDeadlineDrawer('締切時刻を取得できていません','',false);const fundNode=document.getElementById('fundRaceDeadline');if(fundNode)fundNode.textContent='締切まで：締切時刻を取得中';return}
+  if(!node){if(oddsNode)oddsNode.textContent='締切時刻：未取得';return;}
+  if(!closedAt){aiPreviewDeadlineMs=null;node.textContent='締切時刻：未取得';if(oddsNode)oddsNode.textContent='締切時刻：未取得';updateDeadlineDrawer('締切時刻を取得できていません','',false);const fundNode=document.getElementById('fundRaceDeadline');if(fundNode)fundNode.textContent='締切まで：締切時刻を取得中';return}
   let raw=String(closedAt).trim();
   if (/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}/.test(raw))raw=raw.replace(' ','T');
   if (!/(Z|[+-]\d{2}:?\d{2})$/.test(raw))raw+='+09:00';
@@ -1993,7 +1994,7 @@ function renderRaceDeadline(closedAt){
   const update=()=>{
     const remain=deadline.getTime()-Date.now();
     if(remain<=0){
-      node.textContent='締切予定 '+timeLabel+' ／ 締切済み';
+      node.textContent='締切予定 '+timeLabel+' ／ 締切済み';if(oddsNode)oddsNode.textContent='締切予定 '+timeLabel+' ／ 締切済み';
       updateDeadlineDrawer('',timeLabel,true);
       const fundNode=document.getElementById('fundRaceDeadline');if(fundNode)fundNode.textContent='締切済み（'+timeLabel+'）';
       if(typeof updateFundCombinedOdds==='function')updateFundCombinedOdds();
@@ -2016,7 +2017,7 @@ function renderRaceDeadline(closedAt){
     const total=Math.floor(remain/1000);
     const hours=Math.floor(total/3600),minutes=Math.floor((total%3600)/60),seconds=total%60;
     const left=hours>0?'あと'+hours+'時間'+minutes+'分':minutes>0?'あと'+minutes+'分'+seconds+'秒':'あと'+seconds+'秒';
-    node.textContent='締切予定 '+timeLabel+' ／ '+left;
+    node.textContent='締切予定 '+timeLabel+' ／ '+left;if(oddsNode)oddsNode.textContent='締切予定 '+timeLabel+' ／ '+left;
     updateDeadlineDrawer(left,timeLabel,false);
     const fundNode=document.getElementById('fundRaceDeadline');if(fundNode)fundNode.textContent='締切まで：'+left+'（'+timeLabel+'）';
     syncVenueModePanel();
