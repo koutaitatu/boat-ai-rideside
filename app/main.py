@@ -9323,6 +9323,8 @@ async def generate_new_ai_model_race_prediction(race_date: str, venue: str, race
         raise HTTPException(status_code=503, detail="データベースを利用できません。")
     required_keys = {"new_ai_v2", "legacy_ai", "rideside", "krestiva_character"}
     existing_keys = set()
+    active_stage = "archive_lookup"
+    generation_started = time.monotonic()
     try:
         _stage_started = time.monotonic()
         logger.warning("NEW_AI_GENERATION_STAGE_BEGIN stage=archive_lookup date=%s venue=%s race=%s",
@@ -9340,6 +9342,7 @@ async def generate_new_ai_model_race_prediction(race_date: str, venue: str, race
         existing_keys = set()
         for model_key in required_keys:
             if model_key in raw_existing_keys:
+                active_stage = "ticket_verify:" + model_key
                 _ticket_check_started = time.monotonic()
                 logger.warning("NEW_AI_GENERATION_STAGE_BEGIN stage=ticket_verify model=%s venue=%s race=%s",
                                model_key, venue, race_no)
@@ -9354,6 +9357,7 @@ async def generate_new_ai_model_race_prediction(race_date: str, venue: str, race
                 has_tickets = False
             if has_tickets:
                 existing_keys.add(model_key)
+                active_stage = "existing_status_record:" + model_key
                 _status_started = time.monotonic()
                 logger.warning("NEW_AI_GENERATION_STAGE_BEGIN stage=existing_status_record model=%s date=%s venue=%s race=%s",
                             model_key, race_date, venue, race_no)
@@ -9480,6 +9484,7 @@ async def generate_new_ai_model_race_prediction(race_date: str, venue: str, race
                     }
         logger.warning("NEW_AI_GENERATION_STAGE_DONE stage=existing_archive_checks date=%s venue=%s race=%s existing_models=%s",
                     race_date, venue, race_no, ",".join(sorted(existing_keys)))
+        active_stage = "race_bundle"
         _stage_started = time.monotonic()
         logger.warning("NEW_AI_GENERATION_STAGE_BEGIN stage=race_bundle date=%s venue=%s race=%s",
                     race_date, venue, race_no)
@@ -9494,6 +9499,7 @@ async def generate_new_ai_model_race_prediction(race_date: str, venue: str, race
         preview = (bundle or {}).get("preview") or {}
         if not preview.get("available"):
             raise HTTPException(status_code=409, detail="展示・ST情報がまだ公開されていません。")
+        active_stage = "official_course_history"
         _stage_started = time.monotonic()
         logger.warning("NEW_AI_GENERATION_STAGE_BEGIN stage=official_course_history date=%s venue=%s race=%s",
                     race_date, venue, race_no)
@@ -9509,6 +9515,7 @@ async def generate_new_ai_model_race_prediction(race_date: str, venue: str, race
                 __import__("json").dumps(diagnostic, ensure_ascii=False, separators=(",", ":"))
             )
             raise HTTPException(status_code=409, detail="6艇分の公式コース履歴データがそろっていません。")
+        active_stage = "boaters_snapshot"
         _stage_started = time.monotonic()
         logger.warning("NEW_AI_GENERATION_STAGE_BEGIN stage=boaters_snapshot date=%s venue=%s race=%s",
                        race_date, venue, race_no)
@@ -9519,6 +9526,7 @@ async def generate_new_ai_model_race_prediction(race_date: str, venue: str, race
         logger.warning("NEW_AI_GENERATION_STAGE_DONE stage=boaters_snapshot date=%s venue=%s race=%s elapsed_ms=%s available=%s",
                        race_date, venue, race_no, round((time.monotonic() - _stage_started) * 1000),
                        bool(snapshot))
+        active_stage = "model_ranking"
         _stage_started = time.monotonic()
         logger.warning("NEW_AI_GENERATION_STAGE_BEGIN stage=model_ranking date=%s venue=%s race=%s",
                        race_date, venue, race_no)
@@ -9536,6 +9544,7 @@ async def generate_new_ai_model_race_prediction(race_date: str, venue: str, race
         new_heads = [int(row["boat"]) for row in new_ranking[:2]]
         character_heads = [int(row["boat"]) for row in character_ranking[:2]]
         rideside_heads = [int(row["boat"]) for row in rideside_ranking[:2]]
+        active_stage = "model_save"
         _stage_started = time.monotonic()
         logger.warning("NEW_AI_GENERATION_STAGE_BEGIN stage=model_save date=%s venue=%s race=%s",
                        race_date, venue, race_no)
@@ -9558,6 +9567,7 @@ async def generate_new_ai_model_race_prediction(race_date: str, venue: str, race
         logger.warning("NEW_AI_GENERATION_STAGE_DONE stage=model_save date=%s venue=%s race=%s elapsed_ms=%s results=%s",
                        race_date, venue, race_no, round((time.monotonic() - _stage_started) * 1000),
                        ",".join(f"{key}:{bool(ok)}" for key, ok in save_results))
+        active_stage = "save_verify"
         _stage_started = time.monotonic()
         logger.warning("NEW_AI_GENERATION_STAGE_BEGIN stage=save_verify date=%s venue=%s race=%s",
                        race_date, venue, race_no)
@@ -9587,6 +9597,11 @@ async def generate_new_ai_model_race_prediction(race_date: str, venue: str, race
         return {"saved": True, "already_saved": False, "model_key": "new_ai_v2",
                 "race_date": race_date, "venue_code": str(int(venue)),
                 "race_no": race_no, "heads": new_heads, "character_heads": character_heads, "rideside_heads": rideside_heads, "ticket_count": len(candidate_tickets(new_heads)), "legacy_heads": legacy_heads, "legacy_saved": legacy_saved, "character_saved": character_saved, "rideside_saved": rideside_saved}
+    except asyncio.CancelledError:
+        logger.warning("NEW_AI_GENERATION_CANCELLED date=%s venue=%s race=%s stage=%s elapsed_ms=%s",
+                       race_date, venue, race_no, active_stage,
+                       round((time.monotonic() - generation_started) * 1000))
+        raise
     except HTTPException as exc:
         detail = str(exc.detail or "生成条件を満たしていません")
         state = (
@@ -9703,7 +9718,8 @@ async def _new_ai_waiting_worker():
             async def check_one(venue, race_no):
                 nonlocal saved, waiting_preview, waiting_history, checked, timed_out, failed
                 async with semaphore:
-                    logger.info("NEW_AI_WAITING_RACE_BEGIN venue=%s race=%s", venue, race_no)
+                    race_started = time.monotonic()
+                    logger.warning("NEW_AI_WAITING_RACE_BEGIN venue=%s race=%s timeout_seconds=75", venue, race_no)
                     try:
                         result = await asyncio.wait_for(
                             generate_new_ai_model_race_prediction(race_date, venue, race_no),
@@ -9715,8 +9731,12 @@ async def _new_ai_waiting_worker():
                                     venue, race_no, bool(result.get("saved")), bool(result.get("already_saved")))
                     except asyncio.TimeoutError:
                         timed_out += 1
-                        logger.warning("NEW_AI_WAITING_RACE_TIMEOUT venue=%s race=%s timeout_seconds=75",
-                                       venue, race_no)
+                        logger.warning("NEW_AI_WAITING_RACE_TIMEOUT venue=%s race=%s timeout_seconds=75 elapsed_ms=%s",
+                                       venue, race_no, round((time.monotonic() - race_started) * 1000))
+                    except asyncio.CancelledError:
+                        logger.warning("NEW_AI_WAITING_RACE_CANCELLED venue=%s race=%s elapsed_ms=%s",
+                                       venue, race_no, round((time.monotonic() - race_started) * 1000))
+                        raise
                     except HTTPException as exc:
                         reason = str(exc.detail or "")
                         if "展示・ST情報がまだ公開" in reason:
