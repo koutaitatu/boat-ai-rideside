@@ -1342,7 +1342,7 @@ async def stop_auto_prediction_worker():
 
 
 async def _ensure_official_course_history(race):
-    """Fill missing official course metrics from the official profile and K-file sources."""
+    """Fill missing official course metrics without blocking AI generation on profile HTTP."""
     def numeric(value):
         try:
             return float(str(value).replace("%", "").strip())
@@ -1363,60 +1363,19 @@ async def _ensure_official_course_history(race):
             "entry_course_average_st": numeric(getattr(boat, "entry_course_average_st", None)),
             "entry_course_start_order": numeric(getattr(boat, "entry_course_start_order", None)),
         }
-        sources = {
-            key: "race_bundle" for key, value in values.items() if value is not None
-        }
+        sources = {key: "race_bundle" for key, value in values.items() if value is not None}
 
-        # Fetch/cache the official racer profile even before the live entry course
-        # is published. This lets a later retry apply the correct course row without
-        # guessing that the boat's lane is its actual entry course.
-        if not (1 <= course_number <= 6) or any(value is None for value in values.values()):
-            try:
-                # Let the provider enforce its own 24-hour cache and call
-                # the actual supported signature. The provider fetches both official
-                # season and course pages and returns the normalized course metrics.
-                _profile_started = time.monotonic()
-                logger.warning("NEW_AI_COURSE_PROFILE_BEGIN boat=%s racer=%s course=%s",
-                               getattr(boat, "boat", None), number, course_number)
-                profile = await asyncio.wait_for(
-                    provider.get_official_racer_profile(number), timeout=35.0
-                )
-                logger.warning("NEW_AI_COURSE_PROFILE_DONE boat=%s racer=%s elapsed_ms=%s",
-                               getattr(boat, "boat", None), number,
-                               round((time.monotonic() - _profile_started) * 1000))
-                course = (profile.get("course") or {}).get(str(course_number)) or {} if 1 <= course_number <= 6 else {}
-                profile_values = {
-                    "entry_course_top3_rate": numeric(course.get("top3_rate")),
-                    "entry_course_average_st": numeric(course.get("average_st")),
-                    "entry_course_start_order": numeric(course.get("start_order")),
-                }
-                for key, value in profile_values.items():
-                    if values[key] is None and value is not None:
-                        values[key] = value
-                        sources[key] = "boatrace_official_racer_course_page"
-                if not (1 <= course_number <= 6):
-                    logger.info("AUTO_COURSE_HISTORY_WAITING_ENTRY_COURSE boat=%s racer=%s profile_cached=%s",
-                                getattr(boat, "boat", None), number, bool(profile.get("course")))
-            except Exception as exc:
-                logger.warning("AUTO_COURSE_HISTORY_PROFILE_UNAVAILABLE boat=%s racer=%s course=%s error=%s",
-                               getattr(boat, "boat", None), number, course_number, type(exc).__name__)
-
-        # K-file metrics are course-specific too. Do not query/apply them until
-        # the actual entry course is known from the published race data.
+        # Course-specific evidence must wait for the published actual entry course.
+        # Never infer the course from the boat/lane number.
         if 1 <= course_number <= 6 and any(value is None for value in values.values()):
             try:
                 race_date = str(getattr(race, "race_date", "") or "")
                 if not race_date:
                     race_date = datetime.now(ZoneInfo("Asia/Tokyo")).strftime("%Y%m%d")
                 _kfile_started = time.monotonic()
-                logger.warning("NEW_AI_COURSE_KFILE_BEGIN boat=%s racer=%s",
-                               getattr(boat, "boat", None), number)
                 fallback = await asyncio.wait_for(asyncio.to_thread(
                     provider.get_official_k_course_metrics, number, race_date
                 ), timeout=8.0)
-                logger.warning("NEW_AI_COURSE_KFILE_DONE boat=%s racer=%s elapsed_ms=%s",
-                               getattr(boat, "boat", None), number,
-                               round((time.monotonic() - _kfile_started) * 1000))
                 k_course = fallback.get(str(course_number)) or {}
                 fallback_values = {
                     "entry_course_top3_rate": numeric(k_course.get("top3_rate")),
@@ -1427,15 +1386,45 @@ async def _ensure_official_course_history(race):
                     if values[key] is None and value is not None:
                         values[key] = value
                         sources[key] = "official_k_file"
+                logger.info("NEW_AI_COURSE_KFILE_DONE boat=%s racer=%s elapsed_ms=%s found=%s",
+                            getattr(boat, "boat", None), number,
+                            round((time.monotonic() - _kfile_started) * 1000),
+                            sum(value is not None for value in fallback_values.values()))
             except Exception as exc:
                 logger.info("AUTO_COURSE_HISTORY_KFILE_UNAVAILABLE boat=%s racer=%s error=%s",
                             getattr(boat, "boat", None), number, type(exc).__name__)
+
+        # Use a recently cached official profile if one already exists (for example,
+        # from the racer profile API). Do not issue two remote HTTP requests per boat
+        # inside the race-generation critical path; that caused six-boat timeouts.
+        if 1 <= course_number <= 6 and any(value is None for value in values.values()):
+            cached = getattr(provider, "_official_racer_profile_cache", {}).get(number)
+            cache_fresh = bool(
+                cached and
+                (datetime.now(ZoneInfo("Asia/Tokyo")) - cached.get("saved_at", datetime.min.replace(tzinfo=ZoneInfo("Asia/Tokyo")))).total_seconds() < 86400
+            )
+            profile = cached.get("data") if cache_fresh else None
+            course = (profile.get("course") or {}).get(str(course_number)) or {} if profile else {}
+            profile_values = {
+                "entry_course_top3_rate": numeric(course.get("top3_rate")),
+                "entry_course_average_st": numeric(course.get("average_st")),
+                "entry_course_start_order": numeric(course.get("start_order")),
+            }
+            for key, value in profile_values.items():
+                if values[key] is None and value is not None:
+                    values[key] = value
+                    sources[key] = "boatrace_official_racer_course_page_cache"
+            if not profile:
+                logger.info("AUTO_COURSE_HISTORY_PROFILE_FETCH_DEFERRED boat=%s racer=%s course=%s",
+                            getattr(boat, "boat", None), number, course_number)
 
         for key, value in values.items():
             if value is not None:
                 setattr(boat, key, value)
         missing = [key for key, value in values.items() if value is None]
-        logger.warning("NEW_AI_COURSE_HISTORY_BOAT_TIMING boat=%s racer=%s elapsed_ms=%s missing=%s", getattr(boat, "boat", None), number, round((time.monotonic()-boat_started)*1000), len(missing))
+        logger.warning("NEW_AI_COURSE_HISTORY_BOAT_TIMING boat=%s racer=%s elapsed_ms=%s missing=%s",
+                       getattr(boat, "boat", None), number,
+                       round((time.monotonic() - boat_started) * 1000), len(missing))
         if missing:
             logger.info("AUTO_COURSE_HISTORY_INCOMPLETE boat=%s racer=%s course=%s missing=%s sources=%s",
                         getattr(boat, "boat", None), number, course_number, missing, sources)
