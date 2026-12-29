@@ -3511,21 +3511,64 @@ function updateOfficialOddsMovement(entries,requestKey,fetchedAt){
   summary.textContent='前回公式取得 '+officialOddsMonitorTime(previous.fetchedAt)+' 比較：上昇 '+increased.length+'点／下降 '+decreased.length+'点／変化なし '+unchanged+'点'+(added?'／新規 '+added+'点':'');
   changesNode.replaceChildren(summary);
   if(changed.length){
+   const filters=document.createElement('div');
+   filters.style.cssText='display:flex;gap:7px;flex-wrap:wrap;margin:10px 0 7px';
    const list=document.createElement('div');
-   list.style.marginTop='6px';
-   for(const item of changed.slice(0,15)){
-    const row=document.createElement('div');
-    row.style.cssText='padding:4px 0;border-top:1px solid #31516b';
-    const delta=(item.delta>0?'+':'')+item.delta.toFixed(1)+'倍';
-    row.textContent=item.ticket+'　'+item.before.toFixed(1)+'倍 → '+item.after.toFixed(1)+'倍　'+item.direction+' '+delta;
-    list.appendChild(row);
-   }
-   changesNode.appendChild(list);
-   if(changed.length>15){
-    const more=document.createElement('div');
-    more.textContent='ほか '+(changed.length-15)+'点の変動';
-    changesNode.appendChild(more);
-   }
+   list.style.marginTop='4px';
+   const filterModes=[
+    {key:'all',label:'すべて '+changed.length+'点'},
+    {key:'up',label:'↑ 上昇 '+increased.length+'点'},
+    {key:'down',label:'↓ 下降 '+decreased.length+'点'}
+   ];
+   const renderFiltered=(mode)=>{
+    list.replaceChildren();
+    const selected=mode==='up'?changed.filter(x=>x.delta>0):mode==='down'?changed.filter(x=>x.delta<0):changed;
+    filters.querySelectorAll('button').forEach(button=>{
+     const active=button.dataset.filter===mode;
+     button.setAttribute('aria-pressed',String(active));
+     button.style.background=active?'#1b8065':'#10283d';
+     button.style.borderColor=active?'#54d6a7':'#31516b';
+     button.style.color=active?'#ffffff':'#d8e8f7';
+    });
+    selected.slice(0,15).forEach(item=>{
+     const row=document.createElement('div');
+     const isUp=item.delta>0;
+     row.style.cssText='padding:7px 2px;border-top:1px solid #31516b;display:flex;flex-wrap:wrap;gap:4px 9px;align-items:center';
+     const ticket=document.createElement('strong');
+     ticket.textContent=item.ticket;
+     ticket.style.cssText='min-width:48px;color:#f1f7ff';
+     const values=document.createElement('span');
+     values.textContent=item.before.toFixed(1)+'倍 → '+item.after.toFixed(1)+'倍';
+     const movement=document.createElement('strong');
+     movement.textContent=(isUp?'↑ 上昇 ':'↓ 下降 ')+(item.delta>0?'+':'')+item.delta.toFixed(1)+'倍';
+     movement.style.color=isUp?'#6ee7b7':'#fca5a5';
+     row.append(ticket,values,movement);
+     list.appendChild(row);
+    });
+    if(selected.length>15){
+     const more=document.createElement('div');
+     more.style.cssText='padding-top:6px;color:#b8c9d9';
+     more.textContent='ほか '+(selected.length-15)+'点';
+     list.appendChild(more);
+    }
+    if(!selected.length){
+     const none=document.createElement('div');
+     none.style.padding='7px 0';
+     none.textContent='この区分の変動はありません。';
+     list.appendChild(none);
+    }
+   };
+   filterModes.forEach(item=>{
+    const button=document.createElement('button');
+    button.type='button';
+    button.dataset.filter=item.key;
+    button.textContent=item.label;
+    button.style.cssText='border:1px solid #31516b;border-radius:18px;padding:7px 11px;font-size:13px;font-weight:800;min-height:36px';
+    button.addEventListener('click',()=>renderFiltered(item.key));
+    filters.appendChild(button);
+   });
+   changesNode.append(filters,list);
+   renderFiltered('all');
   }else{
    const none=document.createElement('div');
    none.style.marginTop='5px';
