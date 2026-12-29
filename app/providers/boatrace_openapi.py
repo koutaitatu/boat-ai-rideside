@@ -7381,6 +7381,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         self, venue: str, race_no: int, race_date: str | None = None,
         force_refresh: bool = False,
     ):
+        bundle_started = monotonic()
         race, trifecta_odds = await self._load(
             venue, race_no, race_date=race_date, force_refresh=force_refresh
         )
@@ -7441,6 +7442,42 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             logger.warning("BOATERS_ENTRY_STATS_FAILED venue=%s race=%s error=%s",
                            venue, race_no, type(boaters_entry_stats).__name__)
             boaters_entry_stats = {}
+
+        # Record first-observed publication evidence for official feed vs BOATERS.
+        # This is diagnostic only: it does not change source priority or save rules.
+        def preview_counts(items):
+            values = list((items or {}).values()) if isinstance(items, dict) else []
+            return {
+                "exhibition": sum(1 for item in values if isinstance(item, dict) and item.get("exhibition_time") not in (None, "")),
+                "st": sum(1 for item in values if isinstance(item, dict) and item.get("start_timing") not in (None, "")),
+                "course": sum(1 for item in values if isinstance(item, dict) and item.get("course_number") not in (None, "")),
+            }
+        official_counts = preview_counts(raw_feed_preview.get("racers") or {})
+        boaters_counts = preview_counts(boaters_racers)
+        observation_state = getattr(self, "_preview_observation_state", None)
+        if not isinstance(observation_state, dict):
+            observation_state = self._preview_observation_state = {}
+        observation_key = f"{race_date or datetime.now(ZoneInfo('Asia/Tokyo')).strftime('%Y%m%d')}:{int(venue)}:{int(race_no)}"
+        observed_at = datetime.now(ZoneInfo("Asia/Tokyo")).isoformat(timespec="seconds")
+        state = observation_state.setdefault(observation_key, set())
+        for source_name, counts in (("official_feed", official_counts), ("boaters", boaters_counts)):
+            for field_name, count in counts.items():
+                marker = f"{source_name}:{field_name}:first_nonzero"
+                if count > 0 and marker not in state:
+                    state.add(marker)
+                    logger.info(
+                        "PREVIEW_SOURCE_FIRST_SEEN date=%s venue=%s race=%s source=%s field=%s boats=%s observed_at=%s elapsed_ms=%s",
+                        observation_key.split(":")[0], venue, race_no, source_name, field_name,
+                        count, observed_at, round((monotonic() - bundle_started) * 1000),
+                    )
+                complete_marker = f"{source_name}:{field_name}:six"
+                if count == 6 and complete_marker not in state:
+                    state.add(complete_marker)
+                    logger.info(
+                        "PREVIEW_SOURCE_SIX_BOATS date=%s venue=%s race=%s source=%s field=%s observed_at=%s elapsed_ms=%s",
+                        observation_key.split(":")[0], venue, race_no, source_name, field_name,
+                        observed_at, round((monotonic() - bundle_started) * 1000),
+                    )
         entry_stats_source = "Boatrace Open API（公式出走表データ由来）" if race_finished else "BOATERS 出走表"
         entry_stats_diagnostics = getattr(self, "_boaters_entry_stats_diagnostics", {})
         if not boaters_entry_stats:
