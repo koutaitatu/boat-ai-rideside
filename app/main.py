@@ -9565,9 +9565,17 @@ async def _new_ai_waiting_worker():
     while True:
         try:
             race_date = datetime.now(ZoneInfo("Asia/Tokyo")).strftime("%Y%m%d")
-            if not getattr(provider, "_db_available", False):
+            db_available = bool(getattr(provider, "_db_available", False))
+            if not db_available:
+                _NEW_AI_WAITING_STATUS = {
+                    "running": False, "date": race_date, "checked": 0, "saved": 0,
+                    "waiting_preview": 0, "waiting_history": 0, "last_check": None,
+                    "state": "database_unavailable"
+                }
+                logger.error("NEW_AI_WAITING_DB_UNAVAILABLE date=%s provider_db_available=false retry_seconds=300", race_date)
                 await asyncio.sleep(300)
                 continue
+            logger.info("NEW_AI_WAITING_SCAN_BEGIN date=%s db_available=true", race_date)
             def load_targets():
                 with provider._db_connect() as db:
                     rows = db.execute(
@@ -9609,8 +9617,8 @@ async def _new_ai_waiting_worker():
                 batch = (targets[offset:] + targets[:offset])[:12]
                 await asyncio.gather(*(check_one(v, n) for v, n in batch))
             _NEW_AI_WAITING_STATUS = {
-                "running": True, "date": race_date, "checked": checked,
-                "remaining": max(0, len(targets) - saved),
+                "running": True, "state": "scanned", "date": race_date, "targets": len(targets),
+                "checked": checked, "remaining": max(0, len(targets) - saved),
                 "saved": saved, "waiting_preview": waiting_preview,
                 "waiting_history": waiting_history,
                 "last_check": datetime.now(ZoneInfo("Asia/Tokyo")).isoformat(timespec="seconds")
@@ -9620,8 +9628,14 @@ async def _new_ai_waiting_worker():
             await asyncio.sleep(300)
         except asyncio.CancelledError:
             raise
-        except Exception:
-            logger.exception("NEW_AI_WAITING_WORKER_ERROR")
+        except Exception as exc:
+            _NEW_AI_WAITING_STATUS = {
+                "running": False, "state": "error", "date": datetime.now(ZoneInfo("Asia/Tokyo")).strftime("%Y%m%d"),
+                "checked": 0, "saved": 0, "waiting_preview": 0, "waiting_history": 0,
+                "last_check": datetime.now(ZoneInfo("Asia/Tokyo")).isoformat(timespec="seconds"),
+                "error": type(exc).__name__
+            }
+            logger.exception("NEW_AI_WAITING_WORKER_ERROR error=%s", type(exc).__name__)
             await asyncio.sleep(300)
 
 
