@@ -1996,7 +1996,7 @@ function renderRaceDeadline(closedAt){
   const update=()=>{
     const remain=deadline.getTime()-Date.now();
     if(remain<=0){
-      node.textContent='締切予定 '+timeLabel+' ／ 締切済み';if(oddsNode)oddsNode.textContent='締切予定 '+timeLabel+' ／ 締切済み';
+      node.textContent='締切予定 '+timeLabel+' ／ 締切済み';if(oddsNode){oddsNode.textContent='締切予定 '+timeLabel+' ／ 締切済み';oddsNode.classList.remove('is-warning','is-urgent','is-critical');oddsNode.classList.add('is-expired');}
       updateDeadlineDrawer('',timeLabel,true);
       const fundNode=document.getElementById('fundRaceDeadline');if(fundNode)fundNode.textContent='締切済み（'+timeLabel+'）';
       if(typeof updateFundCombinedOdds==='function')updateFundCombinedOdds();
@@ -2019,7 +2019,8 @@ function renderRaceDeadline(closedAt){
     const total=Math.floor(remain/1000);
     const hours=Math.floor(total/3600),minutes=Math.floor((total%3600)/60),seconds=total%60;
     const left=hours>0?'あと'+hours+'時間'+minutes+'分':minutes>0?'あと'+minutes+'分'+seconds+'秒':'あと'+seconds+'秒';
-    node.textContent='締切予定 '+timeLabel+' ／ '+left;if(oddsNode)oddsNode.textContent='締切予定 '+timeLabel+' ／ '+left;
+    node.textContent='締切予定 '+timeLabel+' ／ '+left;
+    if(oddsNode){oddsNode.textContent='締切予定 '+timeLabel+' ／ '+left;oddsNode.classList.toggle('is-warning',remain<=5*60*1000&&remain>2*60*1000);oddsNode.classList.toggle('is-urgent',remain<=2*60*1000&&remain>60*1000);oddsNode.classList.toggle('is-critical',remain<=60*1000);oddsNode.classList.remove('is-expired');}
     updateDeadlineDrawer(left,timeLabel,false);
     const fundNode=document.getElementById('fundRaceDeadline');if(fundNode)fundNode.textContent='締切まで：'+left+'（'+timeLabel+'）';
     syncVenueModePanel();

@@ -15711,6 +15711,15 @@ html body label:has(input[type="date"]){
 }
 </style>
 
+<style id="krestiva-odds-deadline-visibility-v3">
+#oddsRaceDeadlineValue{white-space:nowrap!important;overflow:hidden!important;text-overflow:clip!important;font-size:clamp(14px,4.15vw,21px)!important;letter-spacing:-.035em!important;line-height:1.3!important;color:#f4f8ff!important;transition:color .2s ease,background .2s ease}
+#oddsRaceDeadlineValue.is-warning{color:#ffe4a3!important}
+#oddsRaceDeadlineValue.is-urgent{color:#ffbd72!important;text-shadow:0 0 10px rgba(255,166,75,.28)}
+#oddsRaceDeadlineValue.is-critical{color:#ff7777!important;text-shadow:0 0 12px rgba(255,70,70,.48);animation:oddsDeadlinePulse .55s ease-in-out infinite alternate}
+#oddsRaceDeadlineValue.is-expired{color:#aebdca!important;animation:none!important;text-shadow:none!important}
+@keyframes oddsDeadlinePulse{from{opacity:.82}to{opacity:1}}
+@media(prefers-reduced-motion:reduce){#oddsRaceDeadlineValue.is-critical{animation:none!important}}
+</style>
 <style id="krestiva-venue-countdown-visibility-v2">
 /* Make deadline countdowns readable at a glance on iPhone venue cards. */
 #krestivaRaceHub #krRaceVenueGrid>.kr-race-venue .kr-iphone-countdown,
