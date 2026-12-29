@@ -31,7 +31,7 @@ from .rideside import candidate_tickets, independent_rideside_tickets, krestiva_
 from .odds import combined_odds, priced_tickets
 from .scoring import rank_boats, rank_rideside_boats, rank_new_ai_boats, rank_krestiva_character_boats, estimate_race_scenarios
 from .providers.boatrace_openapi import BoatRaceOpenAPIProvider, BOAT_RACE_VENUE_NAMES, BOATERS_SLUGS, _BoatersTableParser, _RacerProfileHTMLParser
-from .providers.boatrace_odds import fetch_candidate_trifecta_odds
+from .providers.boatrace_odds import fetch_candidate_trifecta_odds, parse_official_odds_metadata
 from .providers.base import ProviderNotConfigured
 
 logger = logging.getLogger("boat_ai.race_data")
@@ -2576,6 +2576,9 @@ _safari_venue_races_cache: dict[tuple[str, int], dict] = {}
 odds_watchlist: dict[tuple[str, int, int], dict] = {}
 background_odds_cache: dict[tuple[str, int, int], dict] = {}
 odds_watch_task: asyncio.Task | None = None
+_official_odds_metadata_baselines: dict[tuple[str, int, int], str] = {}
+_official_odds_change_watch_status = {"running": False, "last_scan_at": None, "last_change_at": None, "checked": 0, "updated": 0, "failed": 0, "last_error": None}
+official_odds_change_watch_task: asyncio.Task | None = None
 _odds_worker_status = {
     "running": False, "started_at": None, "last_scan_at": None,
     "last_success_at": None, "last_error": None, "scan_count": 0,
@@ -2732,6 +2735,119 @@ async def _fetch_apify_full_trifecta_odds(race_date: str, venue_no: int, race_no
         "odds_phase": "live",
         "apify_items": 1,
     }
+
+
+async def _official_odds_metadata_watch_worker():
+    """Check saved watchlist against official update-time metadata once per minute."""
+    _official_odds_change_watch_status.update({
+        "running": True, "last_error": None,
+    })
+    logger.info("OFFICIAL_ODDS_CHANGE_WATCH_STARTED interval=60s source=official_metadata")
+    while True:
+        scan_started = datetime.now(ZoneInfo("Asia/Tokyo"))
+        today = scan_started.strftime("%Y%m%d")
+        _official_odds_change_watch_status["last_scan_at"] = scan_started.isoformat(timespec="seconds")
+        try:
+            if not getattr(provider, "_db_available", False):
+                raise RuntimeError("永続DBが利用できません")
+            watches = await asyncio.to_thread(provider.load_odds_watches, today)
+            for watch in watches:
+                venue_no = int(watch.get("venue") or 0)
+                race_no = int(watch.get("race_no") or 0)
+                heads = watch.get("heads") or [1, 2, 3, 4, 5, 6]
+                if venue_no not in range(1, 25) or race_no not in range(1, 13):
+                    continue
+                key = (today, venue_no, race_no)
+                url = f"https://www.boatrace.jp/owpc/pc/race/odds3t?rno={race_no}&jcd={venue_no:02d}&hd={today}"
+                try:
+                    async with httpx.AsyncClient(
+                        timeout=httpx.Timeout(10.0, connect=4.0),
+                        follow_redirects=True,
+                        headers={
+                            "User-Agent": "Mozilla/5.0 (compatible; KRESTIVA-AI/1.0)",
+                            "Accept-Language": "ja,en-US;q=0.9,en;q=0.8",
+                        },
+                    ) as client:
+                        response = await client.get(url)
+                        response.raise_for_status()
+                        metadata = parse_official_odds_metadata(response.text, today)
+                    observed_at = metadata.get("race_odds_at")
+                    _official_odds_change_watch_status["checked"] += 1
+                    if metadata.get("odds_status") == "締切時":
+                        provider.delete_odds_watch(today, venue_no, race_no)
+                        _official_odds_metadata_baselines.pop(key, None)
+                        logger.info("OFFICIAL_ODDS_CHANGE_WATCH_CLOSED venue=%02d race=%s", venue_no, race_no)
+                        continue
+                    if not observed_at:
+                        logger.info("OFFICIAL_ODDS_METADATA_UNAVAILABLE venue=%02d race=%s", venue_no, race_no)
+                        continue
+                    previous = _official_odds_metadata_baselines.get(key)
+                    if previous is None:
+                        _official_odds_metadata_baselines[key] = observed_at
+                        logger.info("OFFICIAL_ODDS_METADATA_BASELINE venue=%02d race=%s observed_at=%s", venue_no, race_no, observed_at)
+                        continue
+                    if observed_at == previous:
+                        continue
+                    # Advance baseline only after a complete official market is safely persisted.
+                    snapshot = await fetch_candidate_trifecta_odds(
+                        str(venue_no), race_no, heads, timeout=12.0,
+                        allow_official=True, allow_boaters=False, full_market=True,
+                    )
+                    odds = snapshot.get("odds") or {}
+                    source = str(snapshot.get("source") or "")
+                    scratched = {
+                        int(value) for value in (snapshot.get("scratched_boats") or [])
+                        if str(value).isdigit() and 1 <= int(value) <= 6
+                    }
+                    expected = sum(
+                        1 for a in range(1, 7) for b in range(1, 7) for c in range(1, 7)
+                        if a != b and a != c and b != c and not ({a, b, c} & scratched)
+                    )
+                    if not source.startswith("BOAT RACE公式サイト") or len(odds) != expected:
+                        raise RuntimeError(f"公式120点検証失敗: source={source or '不明'} count={len(odds)}/{expected}")
+                    captured_at = snapshot.get("fetched_at") or datetime.now(ZoneInfo("Asia/Tokyo")).isoformat(timespec="seconds")
+                    payload = {
+                        **snapshot, "odds_phase": "live", "capture_phase": "live",
+                        "live_odds": odds, "live_fetched_at": captured_at,
+                        "race_odds_at": observed_at, "race_odds_time_kind": "official_update_time",
+                        "official_update_detected_at": datetime.now(ZoneInfo("Asia/Tokyo")).isoformat(timespec="seconds"),
+                        "capture_reason": "official_update_time_changed",
+                    }
+                    if not provider.save_odds_snapshot(today, venue_no, race_no, payload):
+                        raise RuntimeError("公式オッズ最新スナップショット保存失敗")
+                    if not provider.save_odds_snapshot_history(today, venue_no, race_no, payload):
+                        raise RuntimeError("公式オッズ履歴保存失敗")
+                    provider.record_odds_update(
+                        today, venue_no, race_no, source="BOAT RACE公式サイト（更新時刻変化検知）",
+                        success=True, odds_count=len(odds), observed_at=captured_at,
+                    )
+                    _official_odds_metadata_baselines[key] = observed_at
+                    _official_odds_change_watch_status["updated"] += 1
+                    _official_odds_change_watch_status["last_change_at"] = captured_at
+                    logger.info("OFFICIAL_ODDS_CHANGE_CAPTURED venue=%02d race=%s count=%s observed_at=%s", venue_no, race_no, len(odds), observed_at)
+                except asyncio.CancelledError:
+                    raise
+                except Exception as race_exc:
+                    _official_odds_change_watch_status["failed"] += 1
+                    _official_odds_change_watch_status["last_error"] = f"{type(race_exc).__name__}: {str(race_exc)[:220]}"
+                    provider.record_odds_update(
+                        today, venue_no, race_no, source="BOAT RACE公式サイト（更新時刻監視）",
+                        success=False, error=_official_odds_change_watch_status["last_error"],
+                    )
+                    logger.warning("OFFICIAL_ODDS_CHANGE_WATCH_FAILED venue=%02d race=%s error=%s", venue_no, race_no, _official_odds_change_watch_status["last_error"])
+            # Drop in-memory baselines for watches no longer registered.
+            active_keys = {(today, int(w.get("venue") or 0), int(w.get("race_no") or 0)) for w in watches}
+            for stale_key in list(_official_odds_metadata_baselines):
+                if stale_key[0] != today or stale_key not in active_keys:
+                    _official_odds_metadata_baselines.pop(stale_key, None)
+            _official_odds_change_watch_status["last_error"] = None
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:
+            _official_odds_change_watch_status["last_error"] = f"{type(exc).__name__}: {str(exc)[:220]}"
+            logger.exception("OFFICIAL_ODDS_CHANGE_WATCH_SCAN_FAILED")
+        elapsed = (datetime.now(ZoneInfo("Asia/Tokyo")) - scan_started).total_seconds()
+        await asyncio.sleep(max(5, 60 - elapsed))
 
 
 async def _background_odds_worker():
@@ -3004,6 +3120,16 @@ def get_odds_worker_status():
 
 
 @app.on_event("startup")
+async def start_official_odds_change_watch_worker():
+    global official_odds_change_watch_task
+    if not _RACE_DATA_WORKERS_ENABLED or not getattr(provider, "_db_available", False):
+        _official_odds_change_watch_status.update({"running": False, "last_error": "自動ワーカーまたは永続DBが無効です"})
+        logger.warning("OFFICIAL_ODDS_CHANGE_WATCH_NOT_STARTED workers_enabled=%s db_available=%s", _RACE_DATA_WORKERS_ENABLED, getattr(provider, "_db_available", False))
+        return
+    if official_odds_change_watch_task is None or official_odds_change_watch_task.done():
+        official_odds_change_watch_task = asyncio.create_task(_official_odds_metadata_watch_worker())
+
+@app.on_event("startup")
 async def start_background_odds_worker():
     global odds_watch_task
     if not _SERVER_ODDS_WORKER_ENABLED:
@@ -3025,6 +3151,18 @@ async def start_background_odds_worker():
         odds_watch_task = asyncio.create_task(_background_odds_worker())
         logger.info("SCHEDULED_ODDS_WORKER_STARTED targets=T-10,T-5 source=official_and_public_mirrors apify=false")
 
+
+@app.on_event("shutdown")
+async def stop_official_odds_change_watch_worker():
+    global official_odds_change_watch_task
+    if official_odds_change_watch_task and not official_odds_change_watch_task.done():
+        official_odds_change_watch_task.cancel()
+        try:
+            await official_odds_change_watch_task
+        except asyncio.CancelledError:
+            pass
+    official_odds_change_watch_task = None
+    _official_odds_change_watch_status["running"] = False
 
 @app.on_event("shutdown")
 async def stop_background_odds_worker():
