@@ -1374,7 +1374,15 @@ async def _ensure_official_course_history(race):
                 # Let the provider enforce its own 24-hour cache and call
                 # the actual supported signature. The provider fetches both official
                 # season and course pages and returns the normalized course metrics.
-                profile = await provider.get_official_racer_profile(number)
+                _profile_started = time.monotonic()
+                logger.warning("NEW_AI_COURSE_PROFILE_BEGIN boat=%s racer=%s course=%s",
+                               getattr(boat, "boat", None), number, course_number)
+                profile = await asyncio.wait_for(
+                    provider.get_official_racer_profile(number), timeout=14.0
+                )
+                logger.warning("NEW_AI_COURSE_PROFILE_DONE boat=%s racer=%s elapsed_ms=%s",
+                               getattr(boat, "boat", None), number,
+                               round((time.monotonic() - _profile_started) * 1000))
                 course = (profile.get("course") or {}).get(str(course_number)) or {}
                 profile_values = {
                     "entry_course_top3_rate": numeric(course.get("top3_rate")),
@@ -1396,9 +1404,15 @@ async def _ensure_official_course_history(race):
                 race_date = str(getattr(race, "race_date", "") or "")
                 if not race_date:
                     race_date = datetime.now(ZoneInfo("Asia/Tokyo")).strftime("%Y%m%d")
-                fallback = await asyncio.to_thread(
+                _kfile_started = time.monotonic()
+                logger.warning("NEW_AI_COURSE_KFILE_BEGIN boat=%s racer=%s",
+                               getattr(boat, "boat", None), number)
+                fallback = await asyncio.wait_for(asyncio.to_thread(
                     provider.get_official_k_course_metrics, number, race_date
-                )
+                ), timeout=8.0)
+                logger.warning("NEW_AI_COURSE_KFILE_DONE boat=%s racer=%s elapsed_ms=%s",
+                               getattr(boat, "boat", None), number,
+                               round((time.monotonic() - _kfile_started) * 1000))
                 k_course = fallback.get(str(course_number)) or {}
                 fallback_values = {
                     "entry_course_top3_rate": numeric(k_course.get("top3_rate")),
@@ -1417,7 +1431,7 @@ async def _ensure_official_course_history(race):
             if value is not None:
                 setattr(boat, key, value)
         missing = [key for key, value in values.items() if value is None]
-        logger.info("NEW_AI_COURSE_HISTORY_BOAT_TIMING boat=%s racer=%s elapsed_ms=%s missing=%s", getattr(boat, "boat", None), number, round((time.monotonic()-boat_started)*1000), len(missing))
+        logger.warning("NEW_AI_COURSE_HISTORY_BOAT_TIMING boat=%s racer=%s elapsed_ms=%s missing=%s", getattr(boat, "boat", None), number, round((time.monotonic()-boat_started)*1000), len(missing))
         if missing:
             logger.info("AUTO_COURSE_HISTORY_INCOMPLETE boat=%s racer=%s course=%s missing=%s sources=%s",
                         getattr(boat, "boat", None), number, course_number, missing, sources)
@@ -9481,10 +9495,10 @@ async def generate_new_ai_model_race_prediction(race_date: str, venue: str, race
         if not preview.get("available"):
             raise HTTPException(status_code=409, detail="展示・ST情報がまだ公開されていません。")
         _stage_started = time.monotonic()
-        logger.info("NEW_AI_GENERATION_STAGE_BEGIN stage=official_course_history date=%s venue=%s race=%s",
+        logger.warning("NEW_AI_GENERATION_STAGE_BEGIN stage=official_course_history date=%s venue=%s race=%s",
                     race_date, venue, race_no)
         await _ensure_official_course_history(race)
-        logger.info("NEW_AI_GENERATION_STAGE_DONE stage=official_course_history date=%s venue=%s race=%s elapsed_ms=%s complete=%s",
+        logger.warning("NEW_AI_GENERATION_STAGE_DONE stage=official_course_history date=%s venue=%s race=%s elapsed_ms=%s complete=%s",
                     race_date, venue, race_no, round((time.monotonic() - _stage_started) * 1000),
                     _course_history_evidence_complete(race))
         if not _course_history_evidence_complete(race):
