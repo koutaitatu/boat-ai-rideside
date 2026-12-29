@@ -2410,7 +2410,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 rows = db.execute("""
                     WITH prior_races AS (
                         SELECT DISTINCT race_date, venue_code, race_no
-                        FROM official_k_results WHERE racer_number=? AND race_date < ?
+                        FROM official_k_results WHERE racer_number=? AND REPLACE(CAST(race_date AS TEXT), '-', '') < ?
                     ), starts AS (
                         SELECT k.racer_number, k.course_no, k.finish,
                                CASE WHEN k.start_timing ~ '^[0-9]+([.][0-9]*)$|^[0-9]+$' THEN CAST(k.start_timing AS REAL) END AS st,
