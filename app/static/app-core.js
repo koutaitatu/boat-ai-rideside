@@ -3179,6 +3179,7 @@ function syncAiPreviewAutoRefresh(){
   },30000);
 }
 function syncOddsAutoRefresh(){
+  startOfficialOddsMonitor();
   if(oddsRefreshTimer){clearInterval(oddsRefreshTimer);oddsRefreshTimer=null}
   // Poll only the selected race while the official index says betting is open.
   if(document.getElementById('oddsMode').value==='auto'&&!isSelectedRaceDeadlineReached()){
@@ -3443,6 +3444,81 @@ if(!document.getElementById('oddsFetchProgressAnimations')){
  style.textContent='@keyframes oddsFetchSpin{to{transform:rotate(360deg)}}@keyframes oddsFetchIndeterminate{from{transform:translateX(-35%)}to{transform:translateX(185%)}}';
  document.head.appendChild(style);
 }
+let officialOddsMonitorTimer=null;
+let officialOddsMonitorKey='';
+let officialOddsMonitorPrevious=null;
+let officialOddsMonitorBusy=false;
+function officialOddsMonitorTime(value){
+ if(!value)return '未確認';
+ const d=new Date(value);
+ return Number.isNaN(d.getTime())?String(value):d.toLocaleTimeString('ja-JP',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
+}
+function startOfficialOddsMonitor(){
+ if(officialOddsMonitorTimer)return;
+ officialOddsMonitorTimer=setInterval(()=>{
+  const panel=document.querySelector('[data-panel="odds"]');
+  if(document.visibilityState!=='visible'||!panel||panel.hidden)return;
+  refreshOfficialOddsMonitor().catch(()=>{});
+ },30000);
+ refreshOfficialOddsMonitor().catch(()=>{});
+}
+async function refreshOfficialOddsMonitor(){
+ if(officialOddsMonitorBusy||oddsFetchInProgress)return;
+ const panel=document.querySelector('[data-panel="odds"]');
+ if(document.visibilityState!=='visible'||!panel||panel.hidden)return;
+ const date=(document.getElementById('raceDate')?.value||localDateString()).replaceAll('-','');
+ const venue=Number(document.getElementById('venue')?.value||0);
+ const race=Number(document.getElementById('race')?.value||0);
+ const state=document.getElementById('officialOddsMonitorState');
+ const changesNode=document.getElementById('officialOddsMonitorChanges');
+ if(!state||!changesNode||!venue||!race)return;
+ const key=[date,venue,race].join('|');
+ if(officialOddsMonitorKey!==key){officialOddsMonitorKey=key;officialOddsMonitorPrevious=null;changesNode.textContent='レース変更：前回比較データをリセットしました。';}
+ officialOddsMonitorBusy=true;
+ try{
+  const response=await fetch('/api/odds/background-watch/'+venue+'/'+race,{cache:'no-store'});
+  const data=await response.json();
+  if(!response.ok)throw new Error(data.detail||('HTTP '+response.status));
+  const lastAttempt=officialOddsMonitorTime(data.last_attempt);
+  const lastSuccess=officialOddsMonitorTime(data.last_success||data.fetched_at);
+  const error=data.update_error||data.last_error||'';
+  const source=String(data.source||data.update_source||'');
+  const official=source.startsWith('BOAT RACE公式サイト');
+  const watchLabel=data.watching?'登録済み':'未登録';
+  const workerNote=data.watching?'サーバー監視登録済み':'監視登録待ち（公式取得後に登録）';
+  if(!data.available||!official){
+   state.textContent='画面監視：稼働中（30秒ごとに確認）｜サーバー監視：'+watchLabel+'｜公式サイトの新しい自動取得結果待ち｜最終試行 '+lastAttempt+(error?'｜失敗 '+error:'');
+   if(!officialOddsMonitorPrevious)changesNode.textContent='公式サイト由来の新しいスナップショットが届くと、変動した買い目だけ表示します。BOATERS受信データは比較対象にしません。';
+   return;
+  }
+  const odds=data.all_odds&&typeof data.all_odds==='object'?data.all_odds:(data.odds&&typeof data.odds==='object'?data.odds:{});
+  const valid={};
+  for(const [ticket,value] of Object.entries(odds)){
+   if(/^([1-6])-([1-6])-([1-6])$/.test(ticket)&&new Set(ticket.split('-')).size===3&&Number.isFinite(Number(value))&&Number(value)>0)valid[ticket]=Number(value);
+  }
+  const scratches=Array.isArray(data.scratched_boats)?data.scratched_boats.join('・'):'';
+  const age=data.age_seconds==null?'不明':Math.floor(Number(data.age_seconds))+'秒前';
+  state.textContent='画面監視：稼働中（30秒ごと）｜サーバー監視：'+watchLabel+'｜公式取得：'+Object.keys(valid).length+'/120点｜最終成功 '+lastSuccess+'｜最終試行 '+lastAttempt+'｜データ '+age+(scratches?'｜欠場 '+scratches+'号艇':'')+(error?'｜直近エラー '+error:'');
+  if(officialOddsMonitorPrevious){
+   const prev=officialOddsMonitorPrevious.odds;
+   const changed=Object.keys(valid).filter(ticket=>prev[ticket]!=null&&prev[ticket]!==valid[ticket]).map(ticket=>({ticket,from:prev[ticket],to:valid[ticket],delta:valid[ticket]-prev[ticket]}));
+   const added=Object.keys(valid).filter(ticket=>prev[ticket]==null);
+   if(changed.length){
+    changesNode.innerHTML='<strong>前回から変動 '+changed.length+'点</strong><div style="margin-top:5px">'+changed.slice(0,12).map(x=>'<div style="padding:4px 0;border-top:1px solid #31516b"><b>'+x.ticket+'</b>　'+x.from.toFixed(1)+'倍 → <b>'+x.to.toFixed(1)+'倍</b> <span style="color:'+(x.delta<0?'#6ee7b7':'#fbbf24')+'">'+(x.delta>0?'上昇':'下降')+'</span></div>').join('')+'</div>'+(changed.length>12?'<small>ほか '+(changed.length-12)+'点</small>':'');
+   }else if(added.length){
+    changesNode.textContent='新規取得 '+added.length+'点。既存買い目の倍率変動はありません。';
+   }else{
+    changesNode.textContent='前回確認からオッズ変動なし。';
+   }
+  }else{
+   changesNode.textContent='比較基準を保存しました。次回の公式取得結果から変動を表示します。';
+  }
+  officialOddsMonitorPrevious={odds:valid,at:data.fetched_at||data.race_odds_at||null};
+ }catch(error){
+  state.textContent='画面監視：確認エラー（次回30秒後に再試行）｜'+(error?.message||String(error));
+ }finally{officialOddsMonitorBusy=false;}
+}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')refreshOfficialOddsMonitor().catch(()=>{});});
 async function loadOdds(skipHeadSelection=false){
   if(oddsFetchInProgress) return false;
   const status=document.getElementById('oddsStatus');
