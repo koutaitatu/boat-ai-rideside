@@ -1981,6 +1981,8 @@ let raceDeadlineTimer=null;
 function renderRaceDeadline(closedAt){
   const node=document.getElementById('currentRaceDeadline');
   const oddsNode=document.getElementById('oddsRaceDeadlineValue');
+  const oddsRace=document.getElementById('oddsRaceDeadlineRace');
+  if(oddsRace){const v=Number(document.getElementById('venue')?.value||0),r=Number(document.getElementById('race')?.value||0);oddsRace.textContent=(venueNames[v]||'競艇場未選択')+' '+(r?r+'R':'レース未選択');}
   if(raceDeadlineTimer){clearInterval(raceDeadlineTimer);raceDeadlineTimer=null}
   if(!node){if(oddsNode)oddsNode.textContent='締切時刻：未取得';return;}
   if(!closedAt){aiPreviewDeadlineMs=null;node.textContent='締切時刻：未取得';if(oddsNode)oddsNode.textContent='締切時刻：未取得';updateDeadlineDrawer('締切時刻を取得できていません','',false);const fundNode=document.getElementById('fundRaceDeadline');if(fundNode)fundNode.textContent='締切まで：締切時刻を取得中';return}
