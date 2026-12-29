@@ -8217,6 +8217,7 @@ async def odds(
 @app.get("/api/odds/official/{venue}/{race_no}")
 async def official_odds(venue: str, race_no: int):
     """Fetch official trifecta odds; persist only an explicitly published closing market."""
+    endpoint_started = time.monotonic()
     try:
         venue_no = int(venue)
         if venue_no not in range(1, 25) or race_no not in range(1, 13):
@@ -8225,6 +8226,7 @@ async def official_odds(venue: str, race_no: int):
             str(venue_no), race_no, [1, 2, 3, 4, 5, 6],
             allow_official=True, allow_boaters=False, full_market=True,
         )
+        official_provider_seconds = round(time.monotonic() - endpoint_started, 3)
         source = str(result.get("source") or "")
         odds = result.get("odds") or {}
         scratched_boats = sorted({
@@ -8397,6 +8399,8 @@ async def official_odds(venue: str, race_no: int):
             **result, "available": True, "all_odds": odds,
             "priced_ticket_count": len(odds), "missing_odds_count": expected_official_count - len(odds),
             "official_only": True, "snapshot_persistence": persistence,
+            "official_server_seconds": round(time.monotonic() - endpoint_started, 3),
+            "official_provider_seconds": official_provider_seconds,
         }
     except ProviderNotConfigured as exc:
         logger.warning("OFFICIAL_ODDS_UNAVAILABLE venue=%s race=%s reason=%s", venue, race_no, str(exc)[:300])
