@@ -429,29 +429,64 @@ def model_nightly_audit_history(days: int = Query(default=30, ge=1, le=90)):
 
 
 async def _model_nightly_audit_worker():
-    """Persist one completed previous-day four-model snapshot after 02:30 JST."""
+    """Persist a stable previous-day four-model snapshot after official results arrive."""
     while True:
         try:
             now = datetime.now(_AUTO_TZ)
-            if now.hour == 2 and now.minute >= 30 and _model_nightly_audit_status.get("last_run_date") != now.strftime("%Y%m%d"):
-                _model_nightly_audit_status["running"] = True
-                snapshot_day = (now.date() - timedelta(days=1)).strftime("%Y%m%d")
-                result = await asyncio.to_thread(
-                    provider.get_model_race_comparison, None, 2000, snapshot_day, snapshot_day
-                )
-                stored = await asyncio.to_thread(_store_model_nightly_snapshot, snapshot_day, result)
-                _model_nightly_audit_status.update({
-                    "running": False, "last_run_at": datetime.now(_AUTO_TZ).isoformat(timespec="seconds"),
-                    "last_run_date": now.strftime("%Y%m%d"),
-                    "snapshot_date": snapshot_day,
-                    "same_race_count": int(result.get("same_race_count") or 0),
-                    "models": result.get("same_race_comparison", {}).get("models", {}),
-                    "available": bool(result.get("available")),
-                    "snapshot_stored": bool(stored),
-                    "error": result.get("error"),
-                })
-                logger.info("MODEL_NIGHTLY_AUDIT_COMPLETED date=%s same_races=%s stored=%s",
-                            snapshot_day, _model_nightly_audit_status["same_race_count"], stored)
+            run_date = now.strftime("%Y%m%d")
+            if (now.hour >= 2 and (now.hour > 2 or now.minute >= 30)
+                    and _model_nightly_audit_status.get("last_run_date") != run_date):
+                last_check_raw = _model_nightly_audit_status.get("last_check_at")
+                last_check = None
+                if last_check_raw:
+                    try:
+                        last_check = datetime.fromisoformat(last_check_raw)
+                    except (TypeError, ValueError):
+                        last_check = None
+                if last_check is None or (now - last_check).total_seconds() >= 300:
+                    _model_nightly_audit_status["running"] = True
+                    snapshot_day = (now.date() - timedelta(days=1)).strftime("%Y%m%d")
+                    result = await asyncio.to_thread(
+                        provider.get_model_race_comparison, None, 2000, snapshot_day, snapshot_day
+                    )
+                    checked_at = datetime.now(_AUTO_TZ).isoformat(timespec="seconds")
+                    same_race_count = int(result.get("same_race_count") or 0)
+                    previous_count = int(_model_nightly_audit_status.get("candidate_same_race_count") or 0)
+                    stable_checks = int(_model_nightly_audit_status.get("stable_checks") or 0)
+                    if result.get("available") and same_race_count > 0:
+                        stable_checks = stable_checks + 1 if same_race_count == previous_count else 1
+                        _model_nightly_audit_status.update({
+                            "candidate_same_race_count": same_race_count,
+                            "stable_checks": stable_checks,
+                        })
+                    else:
+                        stable_checks = 0
+                        _model_nightly_audit_status.update({
+                            "candidate_same_race_count": 0, "stable_checks": 0,
+                        })
+                    completed = bool(result.get("available")) and same_race_count > 0 and stable_checks >= 2
+                    stored = False
+                    if completed:
+                        stored = await asyncio.to_thread(_store_model_nightly_snapshot, snapshot_day, result)
+                    _model_nightly_audit_status.update({
+                        "running": False, "last_check_at": checked_at,
+                        "last_run_at": checked_at if completed and stored else _model_nightly_audit_status.get("last_run_at"),
+                        "last_run_date": run_date if completed and stored else _model_nightly_audit_status.get("last_run_date"),
+                        "snapshot_date": snapshot_day,
+                        "same_race_count": same_race_count,
+                        "models": result.get("same_race_comparison", {}).get("models", {}),
+                        "available": bool(result.get("available")),
+                        "snapshot_stored": bool(stored),
+                        "stable_checks": stable_checks,
+                        "retry_in_seconds": 300 if not (completed and stored) else None,
+                        "error": result.get("error"),
+                    })
+                    if completed and stored:
+                        logger.info("MODEL_NIGHTLY_AUDIT_COMPLETED date=%s same_races=%s stored=%s",
+                                    snapshot_day, same_race_count, stored)
+                    else:
+                        logger.info("MODEL_NIGHTLY_AUDIT_WAITING date=%s same_races=%s stable_checks=%s available=%s retry_seconds=300",
+                                    snapshot_day, same_race_count, stable_checks, bool(result.get("available")))
         except asyncio.CancelledError:
             raise
         except Exception as exc:
