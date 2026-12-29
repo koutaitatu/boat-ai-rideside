@@ -9441,7 +9441,12 @@ async def generate_new_ai_model_race_prediction(race_date: str, venue: str, race
                         "missing_inputs": missing_inputs, "race_date": race_date,
                         "venue_code": str(int(venue)), "race_no": race_no,
                     }
+        _stage_started = time.monotonic()
+        logger.info("NEW_AI_GENERATION_STAGE_BEGIN stage=race_bundle date=%s venue=%s race=%s",
+                    race_date, venue, race_no)
         bundle = await provider.get_race_bundle(str(int(venue)), race_no, race_date=race_date, force_refresh=True)
+        logger.info("NEW_AI_GENERATION_STAGE_DONE stage=race_bundle date=%s venue=%s race=%s elapsed_ms=%s",
+                    race_date, venue, race_no, round((time.monotonic() - _stage_started) * 1000))
         raw_race = (bundle or {}).get("race") if isinstance(bundle, dict) else None
         if not isinstance(raw_race, dict):
             raise HTTPException(status_code=409, detail="出走表を取得できません。")
@@ -9450,7 +9455,13 @@ async def generate_new_ai_model_race_prediction(race_date: str, venue: str, race
         preview = (bundle or {}).get("preview") or {}
         if not preview.get("available"):
             raise HTTPException(status_code=409, detail="展示・ST情報がまだ公開されていません。")
+        _stage_started = time.monotonic()
+        logger.info("NEW_AI_GENERATION_STAGE_BEGIN stage=official_course_history date=%s venue=%s race=%s",
+                    race_date, venue, race_no)
         await _ensure_official_course_history(race)
+        logger.info("NEW_AI_GENERATION_STAGE_DONE stage=official_course_history date=%s venue=%s race=%s elapsed_ms=%s complete=%s",
+                    race_date, venue, race_no, round((time.monotonic() - _stage_started) * 1000),
+                    _course_history_evidence_complete(race))
         if not _course_history_evidence_complete(race):
             diagnostic = _course_history_diagnostic(race)
             logger.warning(
