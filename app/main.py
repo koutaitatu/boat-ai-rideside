@@ -2740,6 +2740,22 @@ async def _fetch_apify_full_trifecta_odds(race_date: str, venue_no: int, race_no
     }
 
 
+async def _all_today_venues_finished(race_date: str) -> tuple[bool, int, int]:
+    """Return true only when the official daily venue feed lists venues and every one is finished."""
+    schedule = await provider.get_today_venues(race_date, force_refresh=False)
+    venues = schedule.get("venues") or {}
+    if not venues:
+        return False, 0, 0
+    finished = sum(1 for info in venues.values() if str((info or {}).get("status") or "") == "終了")
+    return finished == len(venues), finished, len(venues)
+
+
+def _seconds_until_next_jst_day(now: datetime) -> int:
+    tomorrow = (now + timedelta(days=1)).date()
+    next_midnight = datetime.combine(tomorrow, datetime.min.time(), tzinfo=ZoneInfo("Asia/Tokyo"))
+    return max(60, int((next_midnight - now).total_seconds()) + 5)
+
+
 async def _official_odds_metadata_watch_worker():
     """Check saved watchlist against official update-time metadata once per minute."""
     _official_odds_change_watch_status.update({
@@ -2753,6 +2769,14 @@ async def _official_odds_metadata_watch_worker():
         try:
             if not getattr(provider, "_db_available", False):
                 raise RuntimeError("永続DBが利用できません")
+            all_finished, finished_venues, total_venues = await _all_today_venues_finished(today)
+            if all_finished:
+                _official_odds_change_watch_status.update({"running": False, "all_venues_finished": True, "finished_date": today})
+                logger.info("OFFICIAL_ODDS_CHANGE_WATCH_STOPPED_ALL_VENUES_FINISHED date=%s venues=%s", today, total_venues)
+                await asyncio.sleep(_seconds_until_next_jst_day(scan_started))
+                _official_odds_change_watch_status.update({"running": True, "all_venues_finished": False})
+                continue
+            _official_odds_change_watch_status.update({"running": True, "all_venues_finished": False})
             watches = await asyncio.to_thread(provider.load_odds_watches, today)
             for watch in watches:
                 venue_no = int(watch.get("venue") or 0)
@@ -2907,6 +2931,14 @@ async def _background_odds_worker():
             # JSON changes only periodically; forcing a full download on every pass
             # needlessly parses a large nationwide payload and stalls the event loop.
             venue_data = await provider.get_today_venues(today, force_refresh=False)
+            venue_statuses = list((venue_data.get("venues") or {}).values())
+            if venue_statuses and all(str((item or {}).get("status") or "") == "終了" for item in venue_statuses):
+                _odds_worker_status.update({"running": False, "current_race": None, "next_sleep_seconds": None})
+                logger.info("SCHEDULED_ODDS_WORKER_STOPPED_ALL_VENUES_FINISHED date=%s venues=%s", today, len(venue_statuses))
+                await asyncio.sleep(_seconds_until_next_jst_day(now))
+                _odds_worker_status.update({"running": True, "next_sleep_seconds": 300})
+                captured_targets.clear()
+                continue
             # Sort venues by their next scheduled cutoff so the nearest deadline
             # is processed first, regardless of feed ordering.
             def _venue_cutoff_sort_key(item):
