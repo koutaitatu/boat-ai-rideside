@@ -46,6 +46,9 @@ _SERVER_ODDS_WORKER_ENABLED = os.getenv("KRESTIVA_ENABLE_SERVER_ODDS_WORKER", "f
 # Allows staging to pause all automatic race-data ingestion without disabling the app UI.
 _RACE_DATA_WORKERS_ENABLED = os.getenv("KRESTIVA_ENABLE_RACE_DATA_WORKERS", "true").strip().lower() in ("1", "true", "yes", "on")
 
+# Independently allow only the missing-model AI saver while all race-data workers remain paused.
+_NEW_AI_WAITING_WORKER_ENABLED = os.getenv("KRESTIVA_ENABLE_NEW_AI_WAITING_WORKER", "false").strip().lower() in ("1", "true", "yes", "on")
+
 BASE = Path(__file__).resolve().parent
 app = FastAPI(title="KRESTIVA AI", version="1.0.0")
 
@@ -1266,6 +1269,9 @@ async def start_auto_prediction_worker():
     # Keep health/diagnostics available even when staging race-data ingestion is paused.
     if _runtime_monitor_task is None or _runtime_monitor_task.done():
         _runtime_monitor_task = asyncio.create_task(_runtime_event_loop_monitor())
+    if _NEW_AI_WAITING_WORKER_ENABLED and (_NEW_AI_WAITING_TASK is None or _NEW_AI_WAITING_TASK.done()):
+        _NEW_AI_WAITING_TASK = asyncio.create_task(_new_ai_waiting_worker())
+        logger.warning("NEW_AI_WAITING_WORKER_TASK_CREATED isolated=true")
     if not _RACE_DATA_WORKERS_ENABLED:
         logger.warning("RACE_DATA_WORKERS_PAUSED env=KRESTIVA_ENABLE_RACE_DATA_WORKERS")
         return
