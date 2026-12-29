@@ -3716,7 +3716,9 @@ async function refreshOfficialOddsNow(){
   if(!response.ok||data.available!==true||data.official_only!==true)throw new Error(data.detail||'公式オッズを取得できませんでした。');
   const odds=data.all_odds||data.odds||{};
   const entries=Object.entries(odds).filter(([ticket,value])=>/^([1-6])-([1-6])-([1-6])$/.test(ticket)&&new Set(ticket.split('-')).size===3&&Number.isFinite(Number(value))&&Number(value)>=1);
-  if(entries.length!==120)throw new Error('公式オッズが120点揃っていません（'+entries.length+'/120点）。');
+  const scratchedBoats=Array.isArray(data.scratched_boats)?data.scratched_boats.map(Number).filter(n=>Number.isInteger(n)&&n>=1&&n<=6):[];
+  const expectedCount=120-Array.from({length:6},(_,i)=>i+1).reduce((sum,a)=>sum+Array.from({length:6},(_,i)=>i+1).reduce((s,b)=>s+Array.from({length:6},(_,i)=>i+1).filter(c=>c!==a&&c!==b&&new Set([a,b,c]).size===3&&scratchedBoats.some(n=>n===a||n===b||n===c)).length,0),0);
+  if(entries.length!==expectedCount)throw new Error('公式オッズの有効点数が一致しません（'+entries.length+'/'+expectedCount+'点・欠場 '+(scratchedBoats.join(',')||'なし')+'）。');
   if(!stillSelected())return false;
   currentOddsFresh=data.odds_status!=='closing';
   currentOddsCapturedAt=data.fetched_at||null;
@@ -3724,7 +3726,7 @@ async function refreshOfficialOddsNow(){
   renderOddsBoard(Object.fromEntries(entries),data);
   const lines=entries.map(([ticket,value])=>ticket+'='+value);
   const input=document.getElementById('odds');if(input)input.value=lines.join('\n');
-  if(status)status.textContent='✓ '+String(venue).padStart(2,'0')+'｜'+(venueNames[venue]||'')+' '+race+'R 公式オッズ取得成功：120/120点｜取得元 '+data.source+'｜取得 '+(data.fetched_at||'時刻不明')+(data.race_odds_at?'｜公式更新 '+data.race_odds_at:'')+(data.official_pc_error?'｜PC版失敗後、スマホ版で取得':'');
+  if(status)status.textContent='✓ '+String(venue).padStart(2,'0')+'｜'+(venueNames[venue]||'')+' '+race+'R 公式オッズ取得成功：'+entries.length+'/'+expectedCount+'点'+(scratchedBoats.length?'（欠場 '+scratchedBoats.join(',')+'号艇を除外）':'')+'｜取得元 '+data.source+'｜取得 '+(data.fetched_at||'時刻不明')+(data.race_odds_at?'｜公式更新 '+data.race_odds_at:'')+(data.official_pc_error?'｜PC版失敗後、スマホ版で取得':'');
   return true;
  }catch(error){
   if(!stillSelected()||error?.name==='AbortError')return false;
