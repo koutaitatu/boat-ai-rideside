@@ -3135,6 +3135,31 @@ async def _background_odds_worker():
         await asyncio.sleep(scan_sleep)
 
 
+@app.get("/api/odds/official-change-monitor-status")
+def get_official_odds_change_monitor_status():
+    """Read-only status for the dedicated official odds metadata watcher."""
+    task = official_odds_change_watch_task
+    task_done = bool(task is None or task.done())
+    task_error = None
+    if task is not None and task.done() and not task.cancelled():
+        try:
+            task_error = str(task.exception())[:220] if task.exception() else None
+        except Exception as exc:
+            task_error = f"{type(exc).__name__}: {str(exc)[:160]}"
+    return {
+        **_official_odds_change_watch_status,
+        "enabled": _OFFICIAL_ODDS_CHANGE_MONITOR_ENABLED,
+        "db_available": bool(getattr(provider, "_db_available", False)),
+        "task_created": task is not None,
+        "task_done": task_done,
+        "task_cancelled": bool(task.cancelled()) if task is not None else False,
+        "task_error": task_error,
+        "server_time": datetime.now(ZoneInfo("Asia/Tokyo")).isoformat(timespec="seconds"),
+        "poll_interval_seconds": 60,
+        "source": "official_metadata_only",
+    }
+
+
 @app.get("/api/odds/worker-status")
 def get_odds_worker_status():
     """Expose the server-side scheduled T-10/T-5 odds capture state."""
@@ -3164,6 +3189,10 @@ def get_odds_worker_status():
 @app.on_event("startup")
 async def start_official_odds_change_watch_worker():
     global official_odds_change_watch_task
+    logger.info(
+        "OFFICIAL_ODDS_CHANGE_WATCH_STARTUP_CHECK monitor_enabled=%s db_available=%s",
+        _OFFICIAL_ODDS_CHANGE_MONITOR_ENABLED, getattr(provider, "_db_available", False),
+    )
     if not _OFFICIAL_ODDS_CHANGE_MONITOR_ENABLED or not getattr(provider, "_db_available", False):
         _official_odds_change_watch_status.update({"running": False, "last_error": "専用監視設定または永続DBが無効です"})
         logger.warning("OFFICIAL_ODDS_CHANGE_WATCH_NOT_STARTED monitor_enabled=%s db_available=%s", _OFFICIAL_ODDS_CHANGE_MONITOR_ENABLED, getattr(provider, "_db_available", False))
