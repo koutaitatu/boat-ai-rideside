@@ -1200,7 +1200,9 @@ async def fetch_candidate_trifecta_odds(
                 mobile_response.raise_for_status()
                 mobile_html = mobile_response.text
             all_odds, scratched_boats = parse_official_mobile_trifecta_odds_with_scratches(mobile_html)
-            selected = {ticket: all_odds[ticket] for ticket in candidates}
+            # Withdrawn combinations are absent from a valid official 120-cell market.
+            # Filter them instead of indexing missing keys (e.g. 60 priced cells after one scratch).
+            selected = {ticket: all_odds[ticket] for ticket in candidates if ticket in all_odds}
             expected_count = 120 - sum(1 for ticket in _full_market_ticket_keys() if set(map(int, ticket.split('-'))) & set(scratched_boats))
             if selected and (not full_market or len(selected) == expected_count):
                 meta = parse_official_odds_metadata(mobile_html, date)

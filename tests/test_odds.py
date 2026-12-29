@@ -479,3 +479,20 @@ def test_official_mobile_parser_accepts_consistent_withdrawn_boat_cells():
     parsed = parse_official_mobile_trifecta_odds_html(html)
     assert len(parsed) == 60
     assert all("1" not in key.split("-") for key in parsed)
+
+
+def test_official_mobile_withdrawn_boat_keeps_only_available_tickets_in_full_market():
+    from app.providers.boatrace_odds import (
+        TRIFECTA_ORDER,
+        parse_official_mobile_trifecta_odds_with_scratches,
+    )
+    html = "<table>" + "".join(
+        f'<td class="oddsPoint">{"欠場" if 1 in combo else "12.3"}</td>'
+        for combo in TRIFECTA_ORDER
+    ) + "</table>"
+    odds, scratched = parse_official_mobile_trifecta_odds_with_scratches(html)
+    candidates = ["-".join(map(str, combo)) for combo in TRIFECTA_ORDER]
+    selected = {ticket: odds[ticket] for ticket in candidates if ticket in odds}
+    assert scratched == [1]
+    assert len(selected) == 60
+    assert all("1" not in ticket.split("-") for ticket in selected)
