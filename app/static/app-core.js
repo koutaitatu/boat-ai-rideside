@@ -2664,12 +2664,19 @@ async function selectRaceAndLoad(number,mode){
   // The dashboard runtime is loaded after app-core.js, so wrapping this
   // function from index.html during startup is too early. Call its exposed
   // loader here, at interaction time, after the legacy selectors are updated.
-  if(document.body.classList.contains('kr-mode-detail') && typeof window.krestivaLoadSelectedRace==='function'){
+  // Odds-first path: do not wait for the detail dashboard or live boat data.
+  // selectRace() has already queued the official odds fetch independently.
+  if(mode!=='odds' && document.body.classList.contains('kr-mode-detail') && typeof window.krestivaLoadSelectedRace==='function'){
     await window.krestivaLoadSelectedRace();
   }
   const target=mode==='odds'?'odds':mode==='ai'?'result':mode==='preview'?'previewSection':'boats';
   const targetNode=document.getElementById(target);
   if(targetNode) targetNode.scrollIntoView({behavior:'smooth',block:mode==='odds'?'center':'start'});
+  if(mode==='odds'){
+    const status=document.getElementById('oddsStatus');
+    if(status)status.textContent='レース選択完了：公式オッズを優先取得中です。出走表・AIデータ取得はオッズ画面表示を妨げません。';
+    return;
+  }
   const result=document.getElementById('result');
   if(mode==='ai'){
     // Keep the user's default manual head-selection mode when opening AI predictions.
