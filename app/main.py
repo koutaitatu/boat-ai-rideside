@@ -2764,8 +2764,11 @@ async def _official_odds_metadata_watch_worker():
                         timeout=httpx.Timeout(10.0, connect=4.0),
                         follow_redirects=True,
                         headers={
-                            "User-Agent": "Mozilla/5.0 (compatible; KRESTIVA-AI/1.0)",
-                            "Accept-Language": "ja,en-US;q=0.9,en;q=0.8",
+                            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+                            "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,*/*;q=0.8",
+                            "Accept-Language": "ja-JP,ja;q=0.9,en-US;q=0.8,en;q=0.7",
+                            "Referer": "https://www.boatrace.jp/owpc/pc/race/",
+                            "Cache-Control": "no-cache",
                         },
                     ) as client:
                         response = await client.get(url)
@@ -2783,9 +2786,13 @@ async def _official_odds_metadata_watch_worker():
                         continue
                     previous = _official_odds_metadata_baselines.get(key)
                     if previous is None:
-                        _official_odds_metadata_baselines[key] = observed_at
-                        logger.info("OFFICIAL_ODDS_METADATA_BASELINE venue=%02d race=%s observed_at=%s", venue_no, race_no, observed_at)
-                        continue
+                        saved = await asyncio.to_thread(provider.get_odds_snapshot, today, venue_no, race_no)
+                        saved_observed = (saved or {}).get("race_odds_at") if isinstance(saved, dict) else None
+                        _official_odds_metadata_baselines[key] = str(saved_observed or observed_at)
+                        previous = _official_odds_metadata_baselines[key]
+                        logger.info("OFFICIAL_ODDS_METADATA_BASELINE venue=%02d race=%s observed_at=%s saved_baseline=%s", venue_no, race_no, observed_at, bool(saved_observed))
+                        if observed_at == previous:
+                            continue
                     if observed_at == previous:
                         continue
                     # Advance baseline only after a complete official market is safely persisted.
