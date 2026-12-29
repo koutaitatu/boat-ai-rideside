@@ -9509,11 +9509,26 @@ async def generate_new_ai_model_race_prediction(race_date: str, venue: str, race
                 __import__("json").dumps(diagnostic, ensure_ascii=False, separators=(",", ":"))
             )
             raise HTTPException(status_code=409, detail="6艇分の公式コース履歴データがそろっていません。")
-        snapshot, _ = await asyncio.to_thread(_boaters_escape_snapshot_for_race, race)
+        _stage_started = time.monotonic()
+        logger.warning("NEW_AI_GENERATION_STAGE_BEGIN stage=boaters_snapshot date=%s venue=%s race=%s",
+                       race_date, venue, race_no)
+        snapshot, _ = await asyncio.wait_for(
+            asyncio.to_thread(_boaters_escape_snapshot_for_race, race),
+            timeout=10.0
+        )
+        logger.warning("NEW_AI_GENERATION_STAGE_DONE stage=boaters_snapshot date=%s venue=%s race=%s elapsed_ms=%s available=%s",
+                       race_date, venue, race_no, round((time.monotonic() - _stage_started) * 1000),
+                       bool(snapshot))
+        _stage_started = time.monotonic()
+        logger.warning("NEW_AI_GENERATION_STAGE_BEGIN stage=model_ranking date=%s venue=%s race=%s",
+                       race_date, venue, race_no)
         legacy_ranking = rank_boats(race.boats)
         new_ranking = rank_new_ai_boats(race.boats, (snapshot or {}).get("events") or [])
         character_ranking = rank_krestiva_character_boats(race.boats, (snapshot or {}).get("events") or [])
         rideside_ranking = rank_rideside_boats(race.boats, (snapshot or {}).get("events") or [])
+        logger.warning("NEW_AI_GENERATION_STAGE_DONE stage=model_ranking date=%s venue=%s race=%s elapsed_ms=%s legacy=%s new=%s character=%s rideside=%s",
+                       race_date, venue, race_no, round((time.monotonic() - _stage_started) * 1000),
+                       len(legacy_ranking), len(new_ranking), len(character_ranking), len(rideside_ranking))
         if len(new_ranking) != 6 or len(character_ranking) != 6 or len(rideside_ranking) != 6:
             raise HTTPException(status_code=409, detail="独立モデルの順位を計算できません。")
         _attach_course_history_provenance(race, new_ranking)
@@ -9521,6 +9536,9 @@ async def generate_new_ai_model_race_prediction(race_date: str, venue: str, race
         new_heads = [int(row["boat"]) for row in new_ranking[:2]]
         character_heads = [int(row["boat"]) for row in character_ranking[:2]]
         rideside_heads = [int(row["boat"]) for row in rideside_ranking[:2]]
+        _stage_started = time.monotonic()
+        logger.warning("NEW_AI_GENERATION_STAGE_BEGIN stage=model_save date=%s venue=%s race=%s",
+                       race_date, venue, race_no)
         legacy_saved = await asyncio.to_thread(
             provider.save_model_race_prediction, race_date, str(int(venue)), race_no,
             "legacy_ai", legacy_heads, legacy_ranking, candidate_tickets(legacy_heads),
@@ -9537,6 +9555,12 @@ async def generate_new_ai_model_race_prediction(race_date: str, venue: str, race
             ("legacy_ai", legacy_saved), ("new_ai_v2", saved),
             ("krestiva_character", character_saved), ("rideside", rideside_saved),
         )
+        logger.warning("NEW_AI_GENERATION_STAGE_DONE stage=model_save date=%s venue=%s race=%s elapsed_ms=%s results=%s",
+                       race_date, venue, race_no, round((time.monotonic() - _stage_started) * 1000),
+                       ",".join(f"{key}:{bool(ok)}" for key, ok in save_results))
+        _stage_started = time.monotonic()
+        logger.warning("NEW_AI_GENERATION_STAGE_BEGIN stage=save_verify date=%s venue=%s race=%s",
+                       race_date, venue, race_no)
         for model_key, save_ok in save_results:
             verified = bool(save_ok) and await asyncio.to_thread(
                 _saved_model_prediction_has_tickets, race_date, int(venue), race_no, model_key
@@ -9553,6 +9577,9 @@ async def generate_new_ai_model_race_prediction(race_date: str, venue: str, race
                 _saved_model_prediction_has_tickets, race_date, int(venue), race_no, key
             ):
                 all_saved_verified = False
+        logger.warning("NEW_AI_GENERATION_STAGE_DONE stage=save_verify date=%s venue=%s race=%s elapsed_ms=%s verified=%s",
+                       race_date, venue, race_no, round((time.monotonic() - _stage_started) * 1000),
+                       bool(all_saved_verified))
         if not all_saved_verified:
             raise HTTPException(status_code=503, detail="4モデルの保存確認に失敗しました。保存状況を記録しました。")
         logger.info("NEW_AI_V2_ON_DEMAND_SAVED date=%s venue=%s race=%s tickets=%s",
