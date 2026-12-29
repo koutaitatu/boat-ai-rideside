@@ -1270,7 +1270,26 @@ async def start_auto_prediction_worker():
     if _runtime_monitor_task is None or _runtime_monitor_task.done():
         _runtime_monitor_task = asyncio.create_task(_runtime_event_loop_monitor())
     if _NEW_AI_WAITING_WORKER_ENABLED and (_NEW_AI_WAITING_TASK is None or _NEW_AI_WAITING_TASK.done()):
+        _NEW_AI_WAITING_STATUS = {
+            "running": False, "state": "starting",
+            "date": datetime.now(ZoneInfo("Asia/Tokyo")).strftime("%Y%m%d"),
+            "checked": 0, "saved": 0, "waiting_preview": 0, "waiting_history": 0,
+            "last_check": None
+        }
         _NEW_AI_WAITING_TASK = asyncio.create_task(_new_ai_waiting_worker())
+        def _log_waiting_worker_exit(task):
+            if task.cancelled():
+                logger.warning("NEW_AI_WAITING_WORKER_CANCELLED")
+                _NEW_AI_WAITING_STATUS.update({"running": False, "state": "cancelled"})
+                return
+            error = task.exception()
+            if error:
+                logger.error("NEW_AI_WAITING_WORKER_TASK_EXIT error=%s", type(error).__name__, exc_info=error)
+                _NEW_AI_WAITING_STATUS.update({"running": False, "state": "task_error", "error": type(error).__name__})
+            else:
+                logger.warning("NEW_AI_WAITING_WORKER_TASK_EXIT unexpected=true")
+                _NEW_AI_WAITING_STATUS.update({"running": False, "state": "stopped"})
+        _NEW_AI_WAITING_TASK.add_done_callback(_log_waiting_worker_exit)
         logger.warning("NEW_AI_WAITING_WORKER_TASK_CREATED isolated=true")
     if not _RACE_DATA_WORKERS_ENABLED:
         logger.warning("RACE_DATA_WORKERS_PAUSED env=KRESTIVA_ENABLE_RACE_DATA_WORKERS")
@@ -9562,9 +9581,10 @@ async def _new_ai_waiting_worker():
     """Revisit today's unsaved races after publication; no manual bulk rerun required."""
     global _NEW_AI_WAITING_STATUS
     semaphore = asyncio.Semaphore(2)
+    logger.warning("NEW_AI_WAITING_WORKER_ENTERED db_available=%s", bool(getattr(provider, "_db_available", False)))
     while True:
         try:
-            race_date = datetime.now(ZoneInfo("Asia/Tokyo")).strftime("%Y%m%d")
+            race_date = datetime.now(ZoneInfo("Asia/Tokyo")).strftime("%Y%m%d");
             db_available = bool(getattr(provider, "_db_available", False))
             if not db_available:
                 _NEW_AI_WAITING_STATUS = {
