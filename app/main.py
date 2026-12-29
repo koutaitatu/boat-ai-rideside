@@ -9595,9 +9595,16 @@ async def _new_ai_waiting_worker():
                 logger.error("NEW_AI_WAITING_DB_UNAVAILABLE date=%s provider_db_available=false retry_seconds=300", race_date)
                 await asyncio.sleep(300)
                 continue
-            logger.info("NEW_AI_WAITING_SCAN_BEGIN date=%s db_available=true", race_date)
+            _NEW_AI_WAITING_STATUS = {
+                "running": True, "state": "scanning", "date": race_date,
+                "checked": 0, "saved": 0, "waiting_preview": 0, "waiting_history": 0,
+                "last_check": datetime.now(ZoneInfo("Asia/Tokyo")).isoformat(timespec="seconds")
+            }
+            logger.warning("NEW_AI_WAITING_SCAN_BEGIN date=%s db_available=true", race_date)
             def load_targets():
+                logger.warning("NEW_AI_WAITING_DB_CONNECT_BEGIN date=%s", race_date)
                 with provider._db_connect() as db:
+                    logger.warning("NEW_AI_WAITING_DB_CONNECTED date=%s", race_date)
                     rows = db.execute(
                         """SELECT p.venue_code, p.race_no
                            FROM race_predictions p
@@ -9609,8 +9616,11 @@ async def _new_ai_waiting_worker():
                            ORDER BY CAST(p.venue_code AS INTEGER), p.race_no""",
                         (race_date,)
                     ).fetchall()
-                return [(str(row[0]), int(row[1])) for row in rows]
-            targets = await asyncio.to_thread(load_targets)
+                result = [(str(row[0]), int(row[1])) for row in rows]
+                logger.warning("NEW_AI_WAITING_DB_QUERY_DONE date=%s targets=%s", race_date, len(result))
+                return result
+            targets = await asyncio.wait_for(asyncio.to_thread(load_targets), timeout=45)
+            logger.warning("NEW_AI_WAITING_TARGETS_READY date=%s targets=%s", race_date, len(targets))
             saved = waiting_preview = waiting_history = checked = 0
 
             async def check_one(venue, race_no):
