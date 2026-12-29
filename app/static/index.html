@@ -12979,31 +12979,27 @@ body .wrap .head-evidence .result-audit summary{
  if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",start,{once:true});else start();
 })();
 </script>
-<script id="krestiva-odds-sort-runtime-v2">
+<script id="krestiva-odds-sort-runtime-v3">
 (function(){
  const board=()=>document.getElementById('oddsBoard');
- const rows=()=>Array.from(document.querySelectorAll('#oddsBoardRows > .odds-board-row'));
+ const container=()=>document.getElementById('oddsBoardRows');
+ const rows=()=>Array.from(container()?.querySelectorAll(':scope > .odds-board-row')||[]);
  const numberOf=row=>{
-  const node=row.querySelector('.odds-value');
-  const raw=String(node?.textContent||'').replace(/[^0-9.]/g,'');
+  const raw=String(row.querySelector('.odds-value')?.textContent||'').replace(/[^0-9.]/g,'');
   const value=Number(raw);
   return Number.isFinite(value)&&value>0?value:Number.POSITIVE_INFINITY;
  };
- function ensureOrder(){
-  rows().forEach((row,index)=>{
-   if(!row.hasAttribute('data-odds-normal-order'))row.setAttribute('data-odds-normal-order',String(index));
-  });
- }
+ let selectedMode='normal';
  window.setOddsSort=function(mode){
-  const root=board(),container=document.getElementById('oddsBoardRows');
-  if(!root||!container)return false;
-  const selected=['normal','popular','high'].includes(mode)?mode:'normal';
-  ensureOrder();
+  const root=board(),host=container();
+  if(!root||!host)return false;
+  selectedMode=['normal','popular','high'].includes(mode)?mode:'normal';
   const list=rows();
   list.sort((a,b)=>{
-   if(selected==='normal')return Number(a.getAttribute('data-odds-normal-order'))-Number(b.getAttribute('data-odds-normal-order'));
+   if(selectedMode==='normal')return a.querySelector('.odds-ticket')?.textContent.localeCompare(b.querySelector('.odds-ticket')?.textContent,'ja')||0;
    const delta=numberOf(a)-numberOf(b);
-   return selected==='popular'?delta:-delta;
+   return (selectedMode==='popular'?delta:-delta)||
+    (a.querySelector('.odds-ticket')?.textContent.localeCompare(b.querySelector('.odds-ticket')?.textContent,'ja')||0);
   });
   const fragment=document.createDocumentFragment();
   list.forEach((row,index)=>{
@@ -13011,22 +13007,30 @@ body .wrap .head-evidence .result-audit summary{
    if(rank)rank.textContent=String(index+1);
    fragment.appendChild(row);
   });
-  container.appendChild(fragment);
+  host.appendChild(fragment);
   root.querySelectorAll('[data-odds-sort]').forEach(button=>{
-   const active=button.getAttribute('data-odds-sort')===selected;
+   const active=button.getAttribute('data-odds-sort')===selectedMode;
    button.classList.toggle('active',active);
    button.setAttribute('aria-pressed',String(active));
   });
-  root.setAttribute('data-current-sort',selected);
+  root.setAttribute('data-current-sort',selectedMode);
   return true;
  };
  function bind(){
-  const root=board();if(!root||root.dataset.sortRuntimeBound==='1')return;
-  root.dataset.sortRuntimeBound='1';
+  const root=board();if(!root)return;
   root.querySelectorAll('[data-odds-sort]').forEach(button=>{
    button.setAttribute('aria-pressed',String(button.getAttribute('data-odds-sort')==='normal'));
   });
-  ensureOrder();
+  if(root.dataset.sortRuntimeBound==='1')return;
+  root.dataset.sortRuntimeBound='1';
+  const host=container();
+  if(host){
+   new MutationObserver(()=>{
+    const current=root.getAttribute('data-current-sort')||selectedMode;
+    if(current!==selectedMode)selectedMode=current;
+    window.setOddsSort(selectedMode);
+   }).observe(host,{childList:true});
+  }
  }
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',bind,{once:true});else bind();
  window.addEventListener('pageshow',bind);
@@ -15800,4 +15804,31 @@ html body label:has(input[type="date"]){
 #oddsAutoActions #checkLatestOddsButton{order:3;font-size:14px}
 #oddsAutoActions button:disabled{opacity:.72;cursor:wait}
 @media(max-width:600px){#oddsAutoActions{gap:10px}#oddsAutoActions button{min-height:54px}}
+</style>
+
+<style id="krestiva-iphone-odds-fit-v3">
+@media(max-width:700px){
+ html,body{width:100%!important;max-width:100%!important;overflow-x:clip!important}
+ body .wrap,[data-panel="odds"],#oddsBoard,.odds-board-table,#oddsBoardRows{
+  width:100%!important;max-width:100%!important;min-width:0!important;box-sizing:border-box!important;
+ }
+ body .wrap{overflow-x:clip!important}
+ #oddsBoard{overflow:hidden!important}
+ #oddsBoard .odds-board-label,#oddsBoard .odds-board-row{
+  display:grid!important;
+  grid-template-columns:26px minmax(0,1fr) 56px 76px!important;
+  gap:3px!important;width:100%!important;max-width:100%!important;min-width:0!important;
+  padding:5px 5px!important;box-sizing:border-box!important;
+ }
+ #oddsBoard .odds-board-row>*{min-width:0!important;max-width:100%!important;box-sizing:border-box!important}
+ #oddsBoard .odds-board-row .odds-ticket{font-size:12px!important;white-space:nowrap!important;overflow:hidden!important;text-overflow:ellipsis!important}
+ #oddsBoard .odds-board-row .odds-value{font-size:11px!important;white-space:nowrap!important;text-align:right!important}
+ #oddsBoard .odds-board-row .odds-add{
+  display:flex!important;align-items:center!important;justify-content:center!important;
+  width:100%!important;min-width:0!important;max-width:100%!important;
+  padding:4px 1px!important;font-size:10px!important;letter-spacing:-.5px!important;
+  white-space:nowrap!important;overflow:hidden!important;box-sizing:border-box!important;
+ }
+ #oddsBoard .odds-board-table,#oddsBoardRows{max-height:none!important;overflow-x:hidden!important;overflow-y:visible!important}
+}
 </style>
