@@ -6902,6 +6902,49 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     else "unverified"
                 ),
             }
+        # Some BOAT RACE course pages render the four course-stat sections as
+        # chart/table rows whose dash markers are split across multiple cells.
+        # The flattened text parser can miss those markers. Confirm the official
+        # no-history note AND four complete 1..6 lane groups containing only
+        # explicit dash cells before applying the racer-wide no-history exception.
+        official_no_history_note = "集計期間内にデータがない場合" in course_text
+        explicit_dash_lane_groups = 0
+        current_dash_group = []
+        if official_no_history_note:
+            for source_row in texts["course"]["rows"]:
+                cells = [unicodedata.normalize("NFKC", re.sub(r"\\s+", "", str(cell or ""))) for cell in source_row]
+                lane = cells[0] if cells else ""
+                remainder = re.sub(r"[\\s|｜,，・:：]", "", "".join(cells[1:]))
+                row_is_explicit_dash = (
+                    lane in {"1", "2", "3", "4", "5", "6"}
+                    and bool(remainder)
+                    and re.fullmatch(r"[-ー―−ｰ－]+", remainder) is not None
+                )
+                if row_is_explicit_dash:
+                    current_dash_group.append(int(lane))
+                    if current_dash_group == [1, 2, 3, 4, 5, 6]:
+                        explicit_dash_lane_groups += 1
+                        current_dash_group = []
+                    elif current_dash_group != list(range(1, len(current_dash_group) + 1)):
+                        current_dash_group = [int(lane)] if lane == "1" else []
+                else:
+                    current_dash_group = []
+        official_table_confirms_no_history = explicit_dash_lane_groups >= 4
+        if official_table_confirms_no_history:
+            for lane in range(1, 7):
+                key = str(lane)
+                course_rows[key] = {
+                    **{name: None for name in ("entry_rate", "top3_rate", "average_st", "start_order")},
+                    "field_status": {
+                        name: "explicit_no_data"
+                        for name in ("entry_rate", "top3_rate", "average_st", "start_order")
+                    },
+                    "data_status": "no_starts",
+                }
+            logger.info(
+                "RACER_COURSE_PROFILE_NO_HISTORY_TABLE_ROWS racer=%s verified_lane_groups=%s",
+                number, explicit_dash_lane_groups,
+            )
         profile["course"] = course_rows
         all_course_cells_explicitly_empty = all(
             all(row["field_status"][name] == "explicit_no_data" for name in ("entry_rate", "top3_rate", "average_st", "start_order"))
@@ -6913,7 +6956,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             if row.get(key) is not None
         )
         profile["course_data_status"] = (
-            "no_history" if all_course_cells_explicitly_empty and "集計期間内にデータがない場合" in course_text
+            "no_history" if official_no_history_note and (all_course_cells_explicitly_empty or official_table_confirms_no_history)
             else "available" if parsed_course_values
             else "unparsed"
         )
