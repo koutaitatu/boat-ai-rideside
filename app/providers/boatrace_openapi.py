@@ -5641,14 +5641,21 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
 
         cached = None if force_refresh else cached_payload()
         if cached is not None:
+            logger.info("RACE_FEED_CACHE_HIT date=%s force_refresh=%s", date, force_refresh)
             return cached
+        logger.info("RACE_FEED_CACHE_MISS date=%s force_refresh=%s", date, force_refresh)
+        lock_started = monotonic()
 
         # Coalesce simultaneous requests from the venue picker, race list and
         # AI screen into one upstream download for the same date.
         async with self._payload_lock:
+            lock_wait_ms = round((monotonic() - lock_started) * 1000)
             cached = None if force_refresh else cached_payload()
             if cached is not None:
+                logger.info("RACE_FEED_CACHE_HIT_AFTER_LOCK date=%s lock_wait_ms=%s", date, lock_wait_ms)
                 return cached
+            logger.info("RACE_FEED_LOCK_ACQUIRED date=%s force_refresh=%s lock_wait_ms=%s",
+                        date, force_refresh, lock_wait_ms)
 
             url = f"{BASE_URL}/{date[:4]}/{date}.json"
             archive_url = f"https://boatraceopenapi.github.io/api-archive/v1/{date[:4]}/{date}.json"
@@ -5659,6 +5666,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             payload = None
             async with httpx.AsyncClient(timeout=self.timeout, follow_redirects=True) as client:
                 for attempt in range(2):
+                    request_started = monotonic()
                     try:
                         response = await client.get(url)
                         response.raise_for_status()
@@ -5666,12 +5674,19 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                         if not isinstance(candidate, dict):
                             raise ValueError("公開データの形式が正しくありません。")
                         payload = candidate
+                        logger.info("RACE_FEED_PRIMARY_OK date=%s attempt=%s status=%s elapsed_ms=%s",
+                                    date, attempt + 1, response.status_code,
+                                    round((monotonic() - request_started) * 1000))
                         break
                     except (httpx.HTTPError, ValueError) as exc:
                         last_error = exc
+                        logger.warning("RACE_FEED_PRIMARY_FAILED date=%s attempt=%s elapsed_ms=%s error=%s",
+                                       date, attempt + 1, round((monotonic() - request_started) * 1000),
+                                       type(exc).__name__)
                         if attempt == 0:
                             await asyncio.sleep(0.6)
                 if payload is None:
+                    archive_started = monotonic()
                     try:
                         response = await client.get(archive_url)
                         response.raise_for_status()
@@ -5679,9 +5694,14 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                         if not isinstance(candidate, dict):
                             raise ValueError("アーカイブデータの形式が正しくありません。")
                         payload = candidate
-                        logger.warning("RACE_DATA_ARCHIVE_FALLBACK date=%s", date)
+                        logger.warning("RACE_DATA_ARCHIVE_FALLBACK date=%s elapsed_ms=%s status=%s",
+                                       date, round((monotonic() - archive_started) * 1000),
+                                       response.status_code)
                     except (httpx.HTTPError, ValueError) as exc:
                         last_error = exc
+                        logger.warning("RACE_FEED_ARCHIVE_FAILED date=%s elapsed_ms=%s error=%s",
+                                       date, round((monotonic() - archive_started) * 1000),
+                                       type(exc).__name__)
             if payload is None and stale_same_date is not None:
                 logger.warning("RACE_DATA_STALE_CACHE_FALLBACK date=%s error=%s", date, str(last_error)[:180])
                 return stale_same_date
