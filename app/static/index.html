@@ -13023,14 +13023,7 @@ body .wrap .head-evidence .result-audit summary{
   });
   if(root.dataset.sortRuntimeBound==='1')return;
   root.dataset.sortRuntimeBound='1';
-  const host=container();
-  if(host){
-   new MutationObserver(()=>{
-    const current=root.getAttribute('data-current-sort')||selectedMode;
-    if(current!==selectedMode)selectedMode=current;
-    window.setOddsSort(selectedMode);
-   }).observe(host,{childList:true});
-  }
+  selectedMode=root.getAttribute('data-current-sort')||'normal';
  }
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',bind,{once:true});else bind();
  window.addEventListener('pageshow',bind);
