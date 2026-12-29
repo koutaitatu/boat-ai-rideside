@@ -1415,6 +1415,26 @@ async def _ensure_official_course_history(race):
                 (datetime.now(ZoneInfo("Asia/Tokyo")) - cached.get("saved_at", datetime.min.replace(tzinfo=ZoneInfo("Asia/Tokyo")))).total_seconds() < 86400
             )
             profile = cached.get("data") if cache_fresh else None
+            # A cache miss must not silently turn a verified official no-history
+            # racer into an ordinary missing-data case. Fetch only this boat's
+            # missing profile, bounded by a timeout; failures remain unverified.
+            if not profile:
+                try:
+                    profile = await asyncio.wait_for(
+                        provider.get_official_racer_profile(number),
+                        timeout=10.0,
+                    )
+                    logger.info(
+                        "AUTO_COURSE_HISTORY_PROFILE_FETCHED boat=%s racer=%s status=%s",
+                        getattr(boat, "boat", None), number,
+                        profile.get("course_data_status") or "unverified",
+                    )
+                except Exception as profile_error:
+                    logger.info(
+                        "AUTO_COURSE_HISTORY_PROFILE_FETCH_DEFERRED boat=%s racer=%s error=%s",
+                        getattr(boat, "boat", None), number, type(profile_error).__name__,
+                    )
+                    profile = None
             if profile:
                 boat.official_course_history_status = str(profile.get("course_data_status") or "unverified")
             course = (profile.get("course") or {}).get(str(course_number)) or {} if profile else {}
