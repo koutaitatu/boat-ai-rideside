@@ -973,7 +973,7 @@ function startUpcomingRaceRefresh(){
  dashboardUpcomingRefreshTimer=setInterval(()=>{
   renderUpcomingRaces();
   if(document.visibilityState!=='hidden'&&document.querySelector('[data-panel="home"]')?.hidden===false)loadUpcomingRaces(false);
- },30000);
+ },60000);
 }
 async function loadHomeDashboard(force=false){
  const dateNode=document.getElementById('dashboardDate');
