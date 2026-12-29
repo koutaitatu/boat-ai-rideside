@@ -46,6 +46,9 @@ _SERVER_ODDS_WORKER_ENABLED = os.getenv("KRESTIVA_ENABLE_SERVER_ODDS_WORKER", "f
 # Allows staging to pause all automatic race-data ingestion without disabling the app UI.
 _RACE_DATA_WORKERS_ENABLED = os.getenv("KRESTIVA_ENABLE_RACE_DATA_WORKERS", "true").strip().lower() in ("1", "true", "yes", "on")
 
+# Dedicated switch: official odds change monitoring can run while other race-data workers are paused.
+_OFFICIAL_ODDS_CHANGE_MONITOR_ENABLED = os.getenv("KRESTIVA_ENABLE_OFFICIAL_ODDS_CHANGE_MONITOR", "false").strip().lower() in ("1", "true", "yes", "on")
+
 # Independently allow only the missing-model AI saver while all race-data workers remain paused.
 _NEW_AI_WAITING_WORKER_ENABLED = os.getenv("KRESTIVA_ENABLE_NEW_AI_WAITING_WORKER", "false").strip().lower() in ("1", "true", "yes", "on")
 
@@ -3129,9 +3132,9 @@ def get_odds_worker_status():
 @app.on_event("startup")
 async def start_official_odds_change_watch_worker():
     global official_odds_change_watch_task
-    if not _RACE_DATA_WORKERS_ENABLED or not getattr(provider, "_db_available", False):
-        _official_odds_change_watch_status.update({"running": False, "last_error": "自動ワーカーまたは永続DBが無効です"})
-        logger.warning("OFFICIAL_ODDS_CHANGE_WATCH_NOT_STARTED workers_enabled=%s db_available=%s", _RACE_DATA_WORKERS_ENABLED, getattr(provider, "_db_available", False))
+    if not _OFFICIAL_ODDS_CHANGE_MONITOR_ENABLED or not getattr(provider, "_db_available", False):
+        _official_odds_change_watch_status.update({"running": False, "last_error": "専用監視設定または永続DBが無効です"})
+        logger.warning("OFFICIAL_ODDS_CHANGE_WATCH_NOT_STARTED monitor_enabled=%s db_available=%s", _OFFICIAL_ODDS_CHANGE_MONITOR_ENABLED, getattr(provider, "_db_available", False))
         return
     if official_odds_change_watch_task is None or official_odds_change_watch_task.done():
         official_odds_change_watch_task = asyncio.create_task(_official_odds_metadata_watch_worker())
