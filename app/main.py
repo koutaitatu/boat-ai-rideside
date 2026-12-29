@@ -9310,18 +9310,35 @@ async def generate_new_ai_model_race_prediction(race_date: str, venue: str, race
     required_keys = {"new_ai_v2", "legacy_ai", "rideside", "krestiva_character"}
     existing_keys = set()
     try:
+        _stage_started = time.monotonic()
+        logger.warning("NEW_AI_GENERATION_STAGE_BEGIN stage=archive_lookup date=%s venue=%s race=%s",
+                       race_date, venue, race_no)
         with provider._db_connect() as db:
             existing_rows = db.execute(
                 "SELECT model_key FROM model_race_predictions WHERE race_date=? AND venue_code=? AND race_no=?",
                 (race_date, str(int(venue)), int(race_no))
             ).fetchall()
+        logger.warning("NEW_AI_GENERATION_STAGE_DONE stage=archive_lookup date=%s venue=%s race=%s elapsed_ms=%s rows=%s",
+                       race_date, venue, race_no, round((time.monotonic() - _stage_started) * 1000),
+                       len(existing_rows))
         raw_existing_keys = {str(row[0]) for row in existing_rows}
         required_keys = {"new_ai_v2", "legacy_ai", "rideside", "krestiva_character"}
         existing_keys = set()
         for model_key in required_keys:
-            if model_key in raw_existing_keys and await asyncio.to_thread(
-                _saved_model_prediction_has_tickets, race_date, int(venue), race_no, model_key
-            ):
+            if model_key in raw_existing_keys:
+                _ticket_check_started = time.monotonic()
+                logger.warning("NEW_AI_GENERATION_STAGE_BEGIN stage=ticket_verify model=%s venue=%s race=%s",
+                               model_key, venue, race_no)
+                has_tickets = await asyncio.wait_for(
+                    asyncio.to_thread(_saved_model_prediction_has_tickets, race_date, int(venue), race_no, model_key),
+                    timeout=12
+                )
+                logger.warning("NEW_AI_GENERATION_STAGE_DONE stage=ticket_verify model=%s venue=%s race=%s elapsed_ms=%s valid=%s",
+                               model_key, venue, race_no,
+                               round((time.monotonic() - _ticket_check_started) * 1000), bool(has_tickets))
+            else:
+                has_tickets = False
+            if has_tickets:
                 existing_keys.add(model_key)
                 await asyncio.to_thread(
                     _record_model_prediction_save_status, race_date, int(venue), race_no,
