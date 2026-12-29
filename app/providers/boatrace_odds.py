@@ -1140,6 +1140,8 @@ async def fetch_candidate_trifecta_odds(
     url = f"{BASE_URL}?hd={date}&jcd={stadium_no:02d}&rno={race_no}"
     candidates = _full_market_ticket_keys() if full_market else candidate_tickets(heads)
     official_error = None
+    official_http_seconds = None
+    official_parse_seconds = None
 
     # Prefer BOATERS as requested. Its page is a separate source from the
     # BOAT RACE official site and the slower public mirrors below.
@@ -1165,10 +1167,14 @@ async def fetch_candidate_trifecta_odds(
         pc_response_info = "no response"
         try:
             async with httpx.AsyncClient(timeout=timeout, follow_redirects=True, headers=HEADERS) as client:
+                official_request_started = monotonic()
                 response = await client.get(url)
+                official_http_seconds = round(monotonic() - official_request_started, 3)
                 pc_response_info = _official_response_diagnostic(response)
                 response.raise_for_status()
+                official_parse_started = monotonic()
                 all_odds, scratched_boats = parse_trifecta_odds_with_scratches(response.text)
+                official_parse_seconds = round(monotonic() - official_parse_started, 3)
             selected = {ticket: all_odds[ticket] for ticket in candidates if ticket in all_odds}
             expected_count = 120 - sum(1 for ticket in _full_market_ticket_keys() if set(map(int, ticket.split('-'))) & set(scratched_boats))
             if selected and (not full_market or len(selected) == expected_count):
@@ -1181,6 +1187,8 @@ async def fetch_candidate_trifecta_odds(
                     "candidate_count": len(candidates), "priced_ticket_count": len(selected),
                     "missing_odds_count": len(candidates)-len(selected), "odds": selected,
                     "scratched_boats": scratched_boats,
+                    "official_http_seconds": official_http_seconds,
+                    "official_parse_seconds": official_parse_seconds,
                     "warning": "公式PC版から取得した時点のオッズです。投票直前にも公式情報を確認してください。",
                 }
             pc_error = f"PC版オッズ不足: {len(selected)}/120点 [{pc_response_info}; {_official_cell_diagnostic(response.text, candidates)}]"
@@ -1195,11 +1203,15 @@ async def fetch_candidate_trifecta_odds(
         mobile_response_info = "no response"
         try:
             async with httpx.AsyncClient(timeout=timeout, follow_redirects=True, headers=HEADERS) as client:
+                mobile_request_started = monotonic()
                 mobile_response = await client.get(mobile_url)
+                official_http_seconds = round(monotonic() - mobile_request_started, 3)
                 mobile_response_info = _official_response_diagnostic(mobile_response)
                 mobile_response.raise_for_status()
                 mobile_html = mobile_response.text
+            official_parse_started = monotonic()
             all_odds, scratched_boats = parse_official_mobile_trifecta_odds_with_scratches(mobile_html)
+            official_parse_seconds = round(monotonic() - official_parse_started, 3)
             # Withdrawn combinations are absent from a valid official 120-cell market.
             # Filter them instead of indexing missing keys (e.g. 60 priced cells after one scratch).
             selected = {ticket: all_odds[ticket] for ticket in candidates if ticket in all_odds}
@@ -1215,6 +1227,8 @@ async def fetch_candidate_trifecta_odds(
                     "missing_odds_count": len(candidates)-len(selected), "odds": selected,
                     "official_pc_error": pc_error,
                     "scratched_boats": scratched_boats,
+                    "official_http_seconds": official_http_seconds,
+                    "official_parse_seconds": official_parse_seconds,
                     "warning": "公式スマホ版から取得した時点のオッズです。投票直前にも公式画面で確認してください。",
                 }
             official_error = f"PC版: {pc_error}; スマホ版: {len(selected)}/120点 [{mobile_response_info}]"
