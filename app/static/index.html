@@ -15702,6 +15702,44 @@ html body label:has(input[type="date"]){
 }
 </style>
 
+<style id="krestiva-venue-countdown-visibility-v2">
+/* Make deadline countdowns readable at a glance on iPhone venue cards. */
+#krestivaRaceHub #krRaceVenueGrid>.kr-race-venue .kr-iphone-countdown,
+#krRaceVenueGrid>.kr-race-venue .kr-iphone-countdown{
+ display:inline-flex!important;
+ align-items:center!important;
+ justify-content:center!important;
+ min-height:36px!important;
+ padding:7px 12px!important;
+ border:1px solid rgba(100,220,190,.72)!important;
+ border-radius:999px!important;
+ background:linear-gradient(135deg,#123e4a,#0c2d43)!important;
+ color:#eafff7!important;
+ font-size:14px!important;
+ line-height:1.25!important;
+ font-weight:950!important;
+ letter-spacing:.02em!important;
+ font-variant-numeric:tabular-nums!important;
+ text-shadow:0 1px 2px rgba(0,0,0,.35)!important;
+ box-shadow:0 2px 8px rgba(0,0,0,.22),inset 0 1px 0 rgba(255,255,255,.08)!important;
+}
+#krestivaRaceHub #krRaceVenueGrid>.kr-race-venue .kr-iphone-countdown.is-warning,
+#krRaceVenueGrid>.kr-race-venue .kr-iphone-countdown.is-warning{background:linear-gradient(135deg,#674512,#49300f)!important;border-color:#f2bd55!important;color:#fff4d5!important}
+#krestivaRaceHub #krRaceVenueGrid>.kr-race-venue .kr-iphone-countdown.is-urgent,
+#krRaceVenueGrid>.kr-race-venue .kr-iphone-countdown.is-urgent{background:linear-gradient(135deg,#8b3b16,#62250f)!important;border:2px solid #ffb35c!important;color:#fff!important;font-size:15px!important;box-shadow:0 0 0 3px rgba(255,165,70,.16)!important}
+#krestivaRaceHub #krRaceVenueGrid>.kr-race-venue .kr-iphone-countdown.is-critical,
+#krRaceVenueGrid>.kr-race-venue .kr-iphone-countdown.is-critical{background:linear-gradient(135deg,#b91c1c,#7f1d1d)!important;border:2px solid #ff8b8b!important;color:#fff!important;font-size:16px!important;animation:krCountdownPulse 1.1s ease-in-out infinite alternate}
+#krestivaRaceHub #krRaceVenueGrid>.kr-race-venue .kr-iphone-countdown.is-expired,
+#krRaceVenueGrid>.kr-race-venue .kr-iphone-countdown.is-expired{background:#303d49!important;border-color:#718096!important;color:#e2e8f0!important;animation:none!important}
+#krestivaRaceHub #krRaceVenueGrid>.kr-race-venue .kr-iphone-countdown[hidden],
+#krRaceVenueGrid>.kr-race-venue .kr-iphone-countdown[hidden]{display:none!important}
+@keyframes krCountdownPulse{from{filter:brightness(.9)}to{filter:brightness(1.25)}}
+@media(max-width:600px){
+ #krestivaRaceHub #krRaceVenueGrid>.kr-race-venue .kr-iphone-countdown,
+ #krRaceVenueGrid>.kr-race-venue .kr-iphone-countdown{min-height:38px!important;font-size:14px!important;padding:8px 12px!important}
+}
+</style>
+
 <style id="krestiva-odds-ios-controls-v1">
 /* Keep the official fetch as the clear primary action and give iPhone Safari a reliable tap target. */
 #oddsAutoActions{display:flex;flex-direction:column;align-items:stretch;gap:9px}

@@ -272,10 +272,10 @@ function selectKrestivaHubVenue(code){
  if(!venue||!race)return;
  venue.value=String(number);
  const targetRace=Math.min(12,Math.max(1,Number(info?.current_race)||Number(race.value)||1));
- race.value=String(targetRace);updateVenueLabel();selectRace(targetRace);persistSelectedRaceState();
- renderKrestivaRaceHub();loadKrestivaVenueDetail();
- const detail=document.getElementById('krRaceDetailCard');
- if(detail)setTimeout(()=>detail.scrollIntoView({behavior:'smooth',block:'start'}),120);
+ race.value=String(targetRace);updateVenueLabel();persistSelectedRaceState();
+ renderKrestivaRaceHub();
+ // Venue cards now go straight to the odds screen and prioritize official odds.
+ selectRaceAndLoad(targetRace,'odds');
 }
 function toggleKrestivaVenueFavorite(){
  const code=String(document.getElementById('venue')?.value||'');
