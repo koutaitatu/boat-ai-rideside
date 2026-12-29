@@ -6918,13 +6918,10 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             else "unparsed"
         )
         if parsed_course_values == 0:
-            empty_history = (
-                "集計期間内にデータがない場合" in course_text
-                and (
-                    all_course_cells_explicitly_empty
-                    or bool(re.search(r"(?:^|\s)1\s*-\s*-", course_text))
-                )
-            )
+            # Only classify racer-wide no-history when every one of the
+            # six official course rows explicitly reports no data in all four
+            # sections. A single dash or partial text match is not enough.
+            empty_history = profile["course_data_status"] == "no_history"
             if empty_history:
                 # A racer can have no starts in the current six-month period.
                 # Preserve the six-lane schema and return null metrics.
