@@ -3459,6 +3459,9 @@ let officialOddsMonitorTimer=null;
 let officialOddsMonitorKey='';
 let officialOddsMonitorPrevious=null;
 let officialOddsMonitorBusy=false;
+// Keep the comparison baseline in memory as well as Safari storage. iOS Safari
+// may deny or partition localStorage in some browsing contexts.
+const officialOddsMovementPreviousByKey=Object.create(null);
 function officialOddsMonitorTime(value){
  if(!value)return '未確認';
  const d=new Date(value);
@@ -3479,12 +3482,14 @@ function updateOfficialOddsMovement(entries,requestKey,fetchedAt){
  if(!changesNode)return;
  const current=Object.fromEntries(entries);
  const storageKey='krestivaOfficialOddsBaseline:'+requestKey;
- let previous=null;
- try{
-  const raw=localStorage.getItem(storageKey);
-  const parsed=raw?JSON.parse(raw):null;
-  if(parsed&&parsed.odds&&typeof parsed.odds==='object')previous=parsed;
- }catch(_){}
+ let previous=officialOddsMovementPreviousByKey[requestKey]||null;
+ if(!previous){
+  try{
+   const raw=localStorage.getItem(storageKey);
+   const parsed=raw?JSON.parse(raw):null;
+   if(parsed&&parsed.odds&&typeof parsed.odds==='object')previous=parsed;
+  }catch(_){}
+ }
  const timestamp=officialOddsMonitorTime(fetchedAt);
  if(!previous){
   changesNode.textContent='比較基準を保存しました。次回の公式取得から、買い目ごとの上昇・下降・変化なしを表示します。';
@@ -3528,7 +3533,9 @@ function updateOfficialOddsMovement(entries,requestKey,fetchedAt){
    changesNode.appendChild(none);
   }
  }
- try{localStorage.setItem(storageKey,JSON.stringify({fetchedAt,odds:current}));}catch(_){}
+ const nextBaseline={fetchedAt,odds:current};
+ officialOddsMovementPreviousByKey[requestKey]=nextBaseline;
+ try{localStorage.setItem(storageKey,JSON.stringify(nextBaseline));}catch(_){}
  if(state)state.textContent='公式サイト取得：成功｜最終取得 '+timestamp+'｜比較対象 '+Object.keys(current).length+'/120点｜次回の自動確認は発売中に約60秒後';
 }
 async function refreshOfficialOddsMonitor(){
