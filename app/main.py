@@ -9341,14 +9341,14 @@ async def generate_new_ai_model_race_prediction(race_date: str, venue: str, race
             if has_tickets:
                 existing_keys.add(model_key)
                 _status_started = time.monotonic()
-                logger.info("NEW_AI_GENERATION_STAGE_BEGIN stage=existing_status_record model=%s date=%s venue=%s race=%s",
+                logger.warning("NEW_AI_GENERATION_STAGE_BEGIN stage=existing_status_record model=%s date=%s venue=%s race=%s",
                             model_key, race_date, venue, race_no)
                 await asyncio.to_thread(
                     _record_model_prediction_save_status, race_date, int(venue), race_no,
                     model_key, "saved", "既存の独立保存アーカイブ（6艇順位・有効買い目）を確認",
                     {"archive_verified": True, "source": "missing_model_recovery"}
                 )
-                logger.info("NEW_AI_GENERATION_STAGE_DONE stage=existing_status_record model=%s date=%s venue=%s race=%s elapsed_ms=%s",
+                logger.warning("NEW_AI_GENERATION_STAGE_DONE stage=existing_status_record model=%s date=%s venue=%s race=%s elapsed_ms=%s",
                             model_key, race_date, venue, race_no,
                             round((time.monotonic() - _status_started) * 1000))
         if required_keys.issubset(existing_keys):
