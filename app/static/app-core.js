@@ -2020,7 +2020,7 @@ function renderRaceDeadline(closedAt){
     const hours=Math.floor(total/3600),minutes=Math.floor((total%3600)/60),seconds=total%60;
     const left=hours>0?'あと'+hours+'時間'+minutes+'分':minutes>0?'あと'+minutes+'分'+seconds+'秒':'あと'+seconds+'秒';
     node.textContent='締切予定 '+timeLabel+' ／ '+left;
-    if(oddsNode){oddsNode.textContent='締切予定 '+timeLabel+' ／ '+left;oddsNode.classList.toggle('is-warning',remain<=5*60*1000&&remain>2*60*1000);oddsNode.classList.toggle('is-urgent',remain<=2*60*1000&&remain>60*1000);oddsNode.classList.toggle('is-critical',remain<=60*1000);oddsNode.classList.remove('is-expired');}
+    if(oddsNode){oddsNode.textContent='締切予定 '+timeLabel+' ／ '+left;const warning=remain<=5*60*1000&&remain>3*60*1000;const urgent=remain<=3*60*1000&&remain>60*1000;const critical=remain<=60*1000;oddsNode.classList.toggle('is-warning',warning);oddsNode.classList.toggle('is-urgent',urgent);oddsNode.classList.toggle('is-critical',critical);oddsNode.classList.remove('is-expired');oddsNode.style.color=critical?'#ff7777':urgent?'#ffbd72':warning?'#ffe4a3':'#f4f8ff';oddsNode.style.textShadow=critical?'0 0 12px rgba(255,70,70,.48)':urgent?'0 0 10px rgba(255,166,75,.28)':'none';}
     updateDeadlineDrawer(left,timeLabel,false);
     const fundNode=document.getElementById('fundRaceDeadline');if(fundNode)fundNode.textContent='締切まで：'+left+'（'+timeLabel+'）';
     syncVenueModePanel();
