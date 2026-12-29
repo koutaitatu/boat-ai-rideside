@@ -1379,7 +1379,7 @@ async def _ensure_official_course_history(race):
                 logger.warning("NEW_AI_COURSE_PROFILE_BEGIN boat=%s racer=%s course=%s",
                                getattr(boat, "boat", None), number, course_number)
                 profile = await asyncio.wait_for(
-                    provider.get_official_racer_profile(number), timeout=14.0
+                    provider.get_official_racer_profile(number), timeout=35.0
                 )
                 logger.warning("NEW_AI_COURSE_PROFILE_DONE boat=%s racer=%s elapsed_ms=%s",
                                getattr(boat, "boat", None), number,
@@ -1398,8 +1398,8 @@ async def _ensure_official_course_history(race):
                     logger.info("AUTO_COURSE_HISTORY_WAITING_ENTRY_COURSE boat=%s racer=%s profile_cached=%s",
                                 getattr(boat, "boat", None), number, bool(profile.get("course")))
             except Exception as exc:
-                logger.info("AUTO_COURSE_HISTORY_PROFILE_UNAVAILABLE boat=%s racer=%s error=%s",
-                            getattr(boat, "boat", None), number, type(exc).__name__)
+                logger.warning("AUTO_COURSE_HISTORY_PROFILE_UNAVAILABLE boat=%s racer=%s course=%s error=%s",
+                               getattr(boat, "boat", None), number, course_number, type(exc).__name__)
 
         # K-file metrics are course-specific too. Do not query/apply them until
         # the actual entry course is known from the published race data.
