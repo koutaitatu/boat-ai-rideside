@@ -43,6 +43,9 @@ _APIFY_AUTO_ENABLED = os.getenv("KRESTIVA_ENABLE_APIFY_AUTO", "false").strip().l
 # It uses official/public odds providers only; it does not use Safari or Apify.
 _SERVER_ODDS_WORKER_ENABLED = os.getenv("KRESTIVA_ENABLE_SERVER_ODDS_WORKER", "false").strip().lower() in ("1", "true", "yes", "on")
 
+# Allows staging to pause all automatic race-data ingestion without disabling the app UI.
+_RACE_DATA_WORKERS_ENABLED = os.getenv("KRESTIVA_ENABLE_RACE_DATA_WORKERS", "true").strip().lower() in ("1", "true", "yes", "on")
+
 BASE = Path(__file__).resolve().parent
 app = FastAPI(title="KRESTIVA AI", version="1.0.0")
 
@@ -1258,15 +1261,16 @@ async def _resume_official_k_import_in_background():
 
 @app.on_event("startup")
 async def start_auto_prediction_worker():
-    global _auto_prediction_task
-    global _model_nightly_audit_task
-    if _model_nightly_audit_task is None or _model_nightly_audit_task.done():
-        _model_nightly_audit_task = asyncio.create_task(_model_nightly_audit_worker())
-    global _boaters_ai_realtime_task
-    global _runtime_monitor_task
-    # Keep runtime diagnostics independent from race-data workers.
+    global _auto_prediction_task, _model_nightly_audit_task
+    global _boaters_ai_realtime_task, _runtime_monitor_task, _NEW_AI_WAITING_TASK
+    # Keep health/diagnostics available even when staging race-data ingestion is paused.
     if _runtime_monitor_task is None or _runtime_monitor_task.done():
         _runtime_monitor_task = asyncio.create_task(_runtime_event_loop_monitor())
+    if not _RACE_DATA_WORKERS_ENABLED:
+        logger.warning("RACE_DATA_WORKERS_PAUSED env=KRESTIVA_ENABLE_RACE_DATA_WORKERS")
+        return
+    if _model_nightly_audit_task is None or _model_nightly_audit_task.done():
+        _model_nightly_audit_task = asyncio.create_task(_model_nightly_audit_worker())
     # Await only the bounded DB state check; the archive import itself remains a background task.
     await _resume_official_k_import_in_background()
     logger.warning("VIRTUAL_ALLOCATION_SWEEP_SCHEDULED")
@@ -1284,7 +1288,6 @@ async def start_auto_prediction_worker():
         logger.warning("AUTO_PREDICTION_WORKER_ALREADY_EXISTS")
     if _boaters_ai_realtime_task is None or _boaters_ai_realtime_task.done():
         _boaters_ai_realtime_task = asyncio.create_task(_boaters_ai_realtime_worker())
-    global _NEW_AI_WAITING_TASK
     if _NEW_AI_WAITING_TASK is None or _NEW_AI_WAITING_TASK.done():
         _NEW_AI_WAITING_TASK = asyncio.create_task(_new_ai_waiting_worker())
 
