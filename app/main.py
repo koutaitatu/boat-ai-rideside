@@ -9621,22 +9621,37 @@ async def _new_ai_waiting_worker():
                 return result
             targets = await asyncio.wait_for(asyncio.to_thread(load_targets), timeout=45)
             logger.warning("NEW_AI_WAITING_TARGETS_READY date=%s targets=%s", race_date, len(targets))
-            saved = waiting_preview = waiting_history = checked = 0
+            saved = waiting_preview = waiting_history = checked = timed_out = failed = 0
 
             async def check_one(venue, race_no):
-                nonlocal saved, waiting_preview, waiting_history, checked
+                nonlocal saved, waiting_preview, waiting_history, checked, timed_out, failed
                 async with semaphore:
+                    logger.info("NEW_AI_WAITING_RACE_BEGIN venue=%s race=%s", venue, race_no)
                     try:
-                        result = await generate_new_ai_model_race_prediction(race_date, venue, race_no)
+                        result = await asyncio.wait_for(
+                            generate_new_ai_model_race_prediction(race_date, venue, race_no),
+                            timeout=75
+                        )
                         if result.get("saved") and not result.get("already_saved"):
                             saved += 1
+                        logger.info("NEW_AI_WAITING_RACE_DONE venue=%s race=%s saved=%s already_saved=%s",
+                                    venue, race_no, bool(result.get("saved")), bool(result.get("already_saved")))
+                    except asyncio.TimeoutError:
+                        timed_out += 1
+                        logger.warning("NEW_AI_WAITING_RACE_TIMEOUT venue=%s race=%s timeout_seconds=75",
+                                       venue, race_no)
                     except HTTPException as exc:
                         reason = str(exc.detail or "")
                         if "展示・ST情報がまだ公開" in reason:
                             waiting_preview += 1
                         elif "公式コース履歴データがそろっていません" in reason:
                             waiting_history += 1
+                        else:
+                            failed += 1
+                            logger.warning("NEW_AI_WAITING_RACE_HTTP_ERROR venue=%s race=%s status=%s reason=%s",
+                                           venue, race_no, exc.status_code, reason[:240])
                     except Exception:
+                        failed += 1
                         logger.exception("NEW_AI_WAITING_CHECK_FAILED venue=%s race=%s", venue, race_no)
                     finally:
                         checked += 1
@@ -9650,11 +9665,11 @@ async def _new_ai_waiting_worker():
                 "running": True, "state": "scanned", "date": race_date, "targets": len(targets),
                 "checked": checked, "remaining": max(0, len(targets) - saved),
                 "saved": saved, "waiting_preview": waiting_preview,
-                "waiting_history": waiting_history,
+                "waiting_history": waiting_history, "timed_out": timed_out, "failed": failed,
                 "last_check": datetime.now(ZoneInfo("Asia/Tokyo")).isoformat(timespec="seconds")
             }
-            logger.info("NEW_AI_WAITING_SCAN date=%s targets=%s checked=%s saved=%s waiting_preview=%s waiting_history=%s",
-                        race_date, len(targets), checked, saved, waiting_preview, waiting_history)
+            logger.info("NEW_AI_WAITING_SCAN date=%s targets=%s checked=%s saved=%s waiting_preview=%s waiting_history=%s timed_out=%s failed=%s",
+                        race_date, len(targets), checked, saved, waiting_preview, waiting_history, timed_out, failed)
             await asyncio.sleep(300)
         except asyncio.CancelledError:
             raise
