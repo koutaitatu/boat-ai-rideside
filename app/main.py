@@ -9340,11 +9340,17 @@ async def generate_new_ai_model_race_prediction(race_date: str, venue: str, race
                 has_tickets = False
             if has_tickets:
                 existing_keys.add(model_key)
+                _status_started = time.monotonic()
+                logger.info("NEW_AI_GENERATION_STAGE_BEGIN stage=existing_status_record model=%s date=%s venue=%s race=%s",
+                            model_key, race_date, venue, race_no)
                 await asyncio.to_thread(
                     _record_model_prediction_save_status, race_date, int(venue), race_no,
                     model_key, "saved", "既存の独立保存アーカイブ（6艇順位・有効買い目）を確認",
                     {"archive_verified": True, "source": "missing_model_recovery"}
                 )
+                logger.info("NEW_AI_GENERATION_STAGE_DONE stage=existing_status_record model=%s date=%s venue=%s race=%s elapsed_ms=%s",
+                            model_key, race_date, venue, race_no,
+                            round((time.monotonic() - _status_started) * 1000))
         if required_keys.issubset(existing_keys):
             return {"saved": True, "already_saved": True, "model_key": "new_ai_v2"}
         # Historical backfill path: reuse only the exact feature snapshot saved
@@ -9458,6 +9464,8 @@ async def generate_new_ai_model_race_prediction(race_date: str, venue: str, race
                         "missing_inputs": missing_inputs, "race_date": race_date,
                         "venue_code": str(int(venue)), "race_no": race_no,
                     }
+        logger.info("NEW_AI_GENERATION_STAGE_DONE stage=existing_archive_checks date=%s venue=%s race=%s existing_models=%s",
+                    race_date, venue, race_no, ",".join(sorted(existing_keys)))
         _stage_started = time.monotonic()
         logger.info("NEW_AI_GENERATION_STAGE_BEGIN stage=race_bundle date=%s venue=%s race=%s",
                     race_date, venue, race_no)
