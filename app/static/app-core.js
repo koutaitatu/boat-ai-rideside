@@ -6656,6 +6656,7 @@ async function loadFundOddsSourceComparison(dateKey,venueValue,raceValue){
 let fundPersistenceStatusKey='';
 let fundPersistencePollAttempts=0;
 let fundPersistencePollTimer=null;
+let fundPersistenceRequestKey='';
 async function refreshFundBoatersHeartbeat(dateKey,venueValue,raceValue){
  const node=document.getElementById('fundSourceUpdatedAt');
  if(!node)return;
@@ -6675,6 +6676,8 @@ async function refreshFundServerPersistenceStatus(dateKey,venueValue,raceValue){
  const node=document.getElementById('fundServerPersistenceStatus');
  if(!node)return;
  const key=dateKey+'-'+venueValue+'-'+raceValue;
+ if(fundPersistenceRequestKey===key)return;
+ fundPersistenceRequestKey=key;
  if(fundPersistenceStatusKey!==key){
   if(fundPersistencePollTimer){clearTimeout(fundPersistencePollTimer);fundPersistencePollTimer=null;}
   fundPersistenceStatusKey=key;
@@ -6728,6 +6731,8 @@ async function refreshFundServerPersistenceStatus(dateKey,venueValue,raceValue){
   }
  }catch(error){
   if(fundPersistenceStatusKey===key)node.textContent='サーバー保存状態：確認できません（'+(error?.message||String(error))+'）';
+ }finally{
+  if(fundPersistenceRequestKey===key)fundPersistenceRequestKey='';
  }
 }
 async function refreshFundOdds(){
@@ -6756,7 +6761,6 @@ async function refreshFundOdds(){
   if(panel)panel.textContent='オッズ変更履歴：このレースの前回取得値を待っています。';
  }
  const dateKey=dateValue.replaceAll('-','');
- refreshFundServerPersistenceStatus(dateKey,venueValue,raceValue);
  refreshFundBoatersHeartbeat(dateKey,venueValue,raceValue);
  loadFundOddsSourceComparison(dateKey,venueValue,raceValue);
  const params=new URLSearchParams({race_date:dateKey});
