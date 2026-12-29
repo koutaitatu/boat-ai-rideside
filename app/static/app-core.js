@@ -3703,6 +3703,7 @@ async function refreshOfficialOddsNow(){
  }
  if(date!==today){if(status)status.textContent='公式ライブオッズは本日分のみ取得できます。過去分は検証専用です。';return false;}
  if(!Number.isInteger(venue)||venue<1||venue>24||!Number.isInteger(race)||race<1||race>12){if(status)status.textContent='開催場・レースを選択してください。';return false;}
+ const requestStartedAt=performance.now();
  const controller=new AbortController();
  officialOddsAbortController=controller;
  officialOddsRequestKey=requestKey;
@@ -3726,7 +3727,8 @@ async function refreshOfficialOddsNow(){
   renderOddsBoard(Object.fromEntries(entries),data);
   const lines=entries.map(([ticket,value])=>ticket+'='+value);
   const input=document.getElementById('odds');if(input)input.value=lines.join('\n');
-  if(status)status.textContent='✓ '+String(venue).padStart(2,'0')+'｜'+(venueNames[venue]||'')+' '+race+'R 公式オッズ取得成功：'+entries.length+'/'+expectedCount+'点'+(scratchedBoats.length?'（欠場 '+scratchedBoats.join(',')+'号艇を除外）':'')+'｜取得元 '+data.source+'｜取得 '+(data.fetched_at||'時刻不明')+(data.race_odds_at?'｜公式更新 '+data.race_odds_at:'')+(data.official_pc_error?'｜PC版失敗後、スマホ版で取得':'');
+  const elapsedSeconds=((performance.now()-requestStartedAt)/1000).toFixed(1);
+  if(status)status.textContent='✓ '+String(venue).padStart(2,'0')+'｜'+(venueNames[venue]||'')+' '+race+'R 公式オッズ取得成功：'+entries.length+'/'+expectedCount+'点｜所要 '+elapsedSeconds+'秒'+(scratchedBoats.length?'（欠場 '+scratchedBoats.join(',')+'号艇を除外）':'')+'｜取得元 '+data.source+'｜取得 '+(data.fetched_at||'時刻不明')+(data.race_odds_at?'｜公式更新 '+data.race_odds_at:'')+(data.official_pc_error?'｜PC版失敗後、スマホ版で取得':'');
   return true;
  }catch(error){
   if(!stillSelected()||error?.name==='AbortError')return false;
