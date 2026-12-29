@@ -895,7 +895,7 @@ async function openNextBoatersRace(){
   if(venueInput)venueInput.value=String(row.venue);
   if(raceInput)raceInput.value=String(row.raceNo);
   persistSelectedRaceState();updateVenueLabel();
-  await selectRaceAndLoad(row.raceNo,'ai');
+  await selectRaceAndLoad(row.raceNo,'odds');
   if(status)status.textContent=row.venueName+' '+row.raceNo+'Rに切替えました。このAI予想画面のまま表示しています。';
  }catch(error){
   if(status)status.textContent='レース切替に失敗しました：'+(error?.message||String(error));
@@ -964,7 +964,7 @@ async function openUpcomingRace(row){
  updateVenueLabel();
  const status=document.getElementById('headStatus');
  if(status)status.textContent=row.venueName+' '+row.raceNo+'Rを読み込んでいます…';
- await selectRaceAndLoad(row.raceNo,'ai');
+ await selectRaceAndLoad(row.raceNo,'odds');
  if(status)status.textContent=row.venueName+' '+row.raceNo+'Rに切替えました。AI予想画面を維持しています。';
 }
 function startUpcomingRaceRefresh(){
