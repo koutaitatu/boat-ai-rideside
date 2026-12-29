@@ -6852,17 +6852,18 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             ends = [pos for pos in ends if pos >= 0]
             section = normalized[start:min(ends)] if ends else normalized[start:]
             found = {}
-            # BOATRACE's pipe separator may be omitted from visible text
-            # depending on the upstream HTML/text extraction path. Parse each
-            # lane/value pair independently and require whitespace or a pipe.
+            # Preserve official dashes as explicit per-course evidence.
+            # A dash for one course must never be treated as racer-wide no-history.
+            dash_pattern = r"(?:-|ー|―|−|ｰ|－)"
+            value_pattern = r"(?:" + suffix_pattern + r"|" + dash_pattern + r")"
             row_pattern = re.compile(
-                r"(?:^|\s)([1-6])\s*(?:[|｜]\s*)(" + suffix_pattern + r")"
-                r"|(?:^|\s)([1-6])\s+(" + suffix_pattern + r")"
+                r"(?:^|\s)([1-6])\s*(?:[|｜]\s*)(" + value_pattern + r")"
+                r"|(?:^|\s)([1-6])\s+(" + value_pattern + r")"
             )
             for match in row_pattern.finditer(section):
                 lane = match.group(1) or match.group(3)
                 value = match.group(2) or match.group(4)
-                found[lane] = value
+                found[lane] = "-" if value in {"-", "ー", "―", "−", "ｰ", "－"} else value
             return found
 
         next_course_titles = ["コース別3連対率", "コース別平均スタートタイミング", "コース別スタート順"]
@@ -6871,26 +6872,58 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         average_st = parse_course_section("コース別平均スタートタイミング", ["コース別スタート順"], r"[0-9]+(?:\.[0-9]+)?")
         start_orders = parse_course_section("コース別スタート順", [], r"[0-9]+(?:\.[0-9]+)?")
         # Reject zero: it is not a valid average start-order value.
-        start_orders = {lane: value for lane, value in start_orders.items() if float(value) > 0}
+        start_orders = {lane: value for lane, value in start_orders.items() if value == "-" or float(value) > 0}
+        raw_course_values = {
+            "entry_rate": entry_rates,
+            "top3_rate": top3_rates,
+            "average_st": average_st,
+            "start_order": start_orders,
+        }
         course_rows = {}
         for lane in range(1, 7):
             key = str(lane)
+            raw = {name: values.get(key) for name, values in raw_course_values.items()}
+            numeric_values = {
+                name: (None if value in (None, "-") else value)
+                for name, value in raw.items()
+            }
+            explicit_dash_count = sum(value == "-" for value in raw.values())
+            numeric_count = sum(value is not None and value != "-" for value in raw.values())
             course_rows[key] = {
-                "entry_rate": entry_rates.get(key),
-                "top3_rate": top3_rates.get(key),
-                "average_st": average_st.get(key),
-                "start_order": start_orders.get(key),
+                **numeric_values,
+                "field_status": {
+                    name: ("explicit_no_data" if value == "-" else "available" if value is not None else "unverified")
+                    for name, value in raw.items()
+                },
+                "data_status": (
+                    "no_starts" if explicit_dash_count == 4
+                    else "available" if numeric_count == 4
+                    else "partial" if numeric_count or explicit_dash_count
+                    else "unverified"
+                ),
             }
         profile["course"] = course_rows
+        all_course_cells_explicitly_empty = all(
+            all(row["field_status"][name] == "explicit_no_data" for name in ("entry_rate", "top3_rate", "average_st", "start_order"))
+            for row in course_rows.values()
+        )
         parsed_course_values = sum(
             1 for row in course_rows.values()
             for key in ("entry_rate", "top3_rate", "average_st", "start_order")
             if row.get(key) is not None
         )
+        profile["course_data_status"] = (
+            "no_history" if all_course_cells_explicitly_empty and "集計期間内にデータがない場合" in course_text
+            else "available" if parsed_course_values
+            else "unparsed"
+        )
         if parsed_course_values == 0:
             empty_history = (
                 "集計期間内にデータがない場合" in course_text
-                and bool(re.search(r"(?:^|\s)1\s*-\s*-", course_text))
+                and (
+                    all_course_cells_explicitly_empty
+                    or bool(re.search(r"(?:^|\s)1\s*-\s*-", course_text))
+                )
             )
             if empty_history:
                 # A racer can have no starts in the current six-month period.
