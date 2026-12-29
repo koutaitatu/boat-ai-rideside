@@ -3552,6 +3552,7 @@ async def course_shadow_check(
                 "verified_identity": bool(
                     boat.racer_number and boat.course_number in range(1, 7)
                 ),
+                "official_course_history_status": boat.official_course_history_status or "unverified",
                 "available": bool(
                     boat.racer_number and boat.course_number in range(1, 7)
                     and boat.entry_course_top3_rate is not None
@@ -3573,6 +3574,8 @@ async def course_shadow_check(
                 "start_order_count": sum(1 for row in evidence if row["entry_course_start_order"] is not None),
             },
             "boats": evidence,
+            "course_history_gate_passed": _course_history_evidence_complete(race),
+            "course_history_gate_note": "no_history は公式プロフィールの全24セル明示ダッシュ＋公式注記を確認した艇のみ例外通過します。",
             "current_ranking": [
                 {"rank": index + 1, "boat": row["boat"], "score_percent": row.get("score_percent")}
                 for index, row in enumerate(sorted(ranking, key=lambda item: (-item["score"], item["boat"])))
