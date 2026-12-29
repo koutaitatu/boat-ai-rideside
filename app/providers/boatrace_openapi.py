@@ -7634,8 +7634,22 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 boat.exhibition_time = fallback.get("exhibition_time")
             if boat.start_timing is None:
                 boat.start_timing = fallback.get("start_timing")
+            # Only an actual published entry course (1..6) is usable.
+            # Treat 0/out-of-range feed values as unknown so a valid official
+            # fallback can fill them; never infer from the lane/boat number.
+            try:
+                current_course = int(boat.course_number) if boat.course_number is not None else None
+            except (TypeError, ValueError):
+                current_course = None
+            if current_course not in range(1, 7):
+                boat.course_number = None
             if boat.course_number is None:
-                boat.course_number = fallback.get("course_number")
+                try:
+                    fallback_course = int(fallback.get("course_number"))
+                except (TypeError, ValueError):
+                    fallback_course = None
+                if fallback_course in range(1, 7):
+                    boat.course_number = fallback_course
             if boat.weight is None:
                 boat.weight = fallback.get("weight")
             if boat.tilt_adjustment is None:
