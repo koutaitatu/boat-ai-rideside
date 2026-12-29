@@ -3467,18 +3467,69 @@ function officialOddsMonitorTime(value){
 function startOfficialOddsMonitor(){
  const state=document.getElementById('officialOddsMonitorState');
  const changes=document.getElementById('officialOddsMonitorChanges');
- if(state&&!state.dataset.started){
-  state.dataset.started='1';
-  state.textContent='画面監視：待機中（60秒ごとにサーバー状態を確認）｜公式オッズ取得後に監視対象を確認します。';
+ if(state)state.textContent='公式サイト取得結果の比較待機中（発売中は約60秒ごとに自動取得）';
+ if(changes&&!changes.dataset.initialized){
+  changes.dataset.initialized='1';
+  changes.textContent='公式サイト由来のオッズだけを比較します。BOATERS受信データは比較対象外です。初回取得後、次の取得から上昇・下降を表示します。';
  }
- if(changes&&!changes.textContent)changes.textContent='公式サイト由来のオッズだけを比較します。BOATERS受信データは比較対象外です。';
- if(officialOddsMonitorTimer)return;
- officialOddsMonitorTimer=setInterval(()=>{
-  const panel=document.querySelector('[data-panel="odds"]');
-  if(document.visibilityState!=='visible'||!panel||panel.hidden)return;
-  refreshOfficialOddsMonitor().catch(()=>{});
- },60000);
- refreshOfficialOddsMonitor().catch(()=>{});
+}
+function updateOfficialOddsMovement(entries,requestKey,fetchedAt){
+ const state=document.getElementById('officialOddsMonitorState');
+ const changesNode=document.getElementById('officialOddsMonitorChanges');
+ if(!changesNode)return;
+ const current=Object.fromEntries(entries);
+ const storageKey='krestivaOfficialOddsBaseline:'+requestKey;
+ let previous=null;
+ try{
+  const raw=localStorage.getItem(storageKey);
+  const parsed=raw?JSON.parse(raw):null;
+  if(parsed&&parsed.odds&&typeof parsed.odds==='object')previous=parsed;
+ }catch(_){}
+ const timestamp=officialOddsMonitorTime(fetchedAt);
+ if(!previous){
+  changesNode.textContent='比較基準を保存しました。次回の公式取得から、買い目ごとの上昇・下降・変化なしを表示します。';
+ }else{
+  const increased=[],decreased=[];
+  let unchanged=0,added=0;
+  for(const [ticket,value] of Object.entries(current)){
+   const before=Number(previous.odds[ticket]);
+   const after=Number(value);
+   if(!Number.isFinite(before)||before<=0){added++;continue;}
+   if(after>before)increased.push({ticket,before,after,delta:after-before});
+   else if(after<before)decreased.push({ticket,before,after,delta:after-before});
+   else unchanged++;
+  }
+  const changed=[...increased.map(x=>({...x,direction:'上昇'})),...decreased.map(x=>({...x,direction:'下降'}))]
+   .sort((a,b)=>Math.abs(b.delta)-Math.abs(a.delta));
+  const summary=document.createElement('div');
+  summary.style.fontWeight='800';
+  summary.textContent='前回公式取得 '+officialOddsMonitorTime(previous.fetchedAt)+' 比較：上昇 '+increased.length+'点／下降 '+decreased.length+'点／変化なし '+unchanged+'点'+(added?'／新規 '+added+'点':'');
+  changesNode.replaceChildren(summary);
+  if(changed.length){
+   const list=document.createElement('div');
+   list.style.marginTop='6px';
+   for(const item of changed.slice(0,15)){
+    const row=document.createElement('div');
+    row.style.cssText='padding:4px 0;border-top:1px solid #31516b';
+    const delta=(item.delta>0?'+':'')+item.delta.toFixed(1)+'倍';
+    row.textContent=item.ticket+'　'+item.before.toFixed(1)+'倍 → '+item.after.toFixed(1)+'倍　'+item.direction+' '+delta;
+    list.appendChild(row);
+   }
+   changesNode.appendChild(list);
+   if(changed.length>15){
+    const more=document.createElement('div');
+    more.textContent='ほか '+(changed.length-15)+'点の変動';
+    changesNode.appendChild(more);
+   }
+  }else{
+   const none=document.createElement('div');
+   none.style.marginTop='5px';
+   none.textContent='前回取得から倍率の変動はありません。';
+   changesNode.appendChild(none);
+  }
+ }
+ try{localStorage.setItem(storageKey,JSON.stringify({fetchedAt,odds:current}));}catch(_){}
+ if(state)state.textContent='公式サイト取得：成功｜最終取得 '+timestamp+'｜比較対象 '+Object.keys(current).length+'/120点｜次回の自動確認は発売中に約60秒後';
 }
 async function refreshOfficialOddsMonitor(){
  if(officialOddsMonitorBusy||oddsFetchInProgress)return;
@@ -3818,6 +3869,7 @@ async function refreshOfficialOddsNow(){
   const expectedCount=120-Array.from({length:6},(_,i)=>i+1).reduce((sum,a)=>sum+Array.from({length:6},(_,i)=>i+1).reduce((s,b)=>s+Array.from({length:6},(_,i)=>i+1).filter(c=>c!==a&&c!==b&&new Set([a,b,c]).size===3&&scratchedBoats.some(n=>n===a||n===b||n===c)).length,0),0);
   if(entries.length!==expectedCount)throw new Error('公式オッズの有効点数が一致しません（'+entries.length+'/'+expectedCount+'点・欠場 '+(scratchedBoats.join(',')||'なし')+'）。');
   if(!stillSelected())return false;
+  updateOfficialOddsMovement(entries,requestKey,data.fetched_at||new Date().toISOString());
   currentOddsFresh=data.odds_status!=='closing';
   currentOddsCapturedAt=data.fetched_at||null;
   setOddsCapturedAt(currentOddsCapturedAt,data.odds_status==='closing'?'締切時オッズ':'公式サイト取得時刻');
