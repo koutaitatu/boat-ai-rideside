@@ -3487,7 +3487,7 @@ async function refreshOfficialOddsMonitor(){
   const watchLabel=data.watching?'登録済み':'未登録';
   const workerNote=data.watching?'サーバー監視登録済み':'監視登録待ち（公式取得後に登録）';
   if(!data.available||!official){
-   state.textContent='画面監視：稼働中（30秒ごとに確認）｜サーバー監視：'+watchLabel+'｜公式サイトの新しい自動取得結果待ち｜最終試行 '+lastAttempt+(error?'｜失敗 '+error:'');
+   state.textContent='画面監視：稼働中（60秒ごとにサーバー状態確認）｜サーバー監視：'+watchLabel+'｜公式サイトの新しい自動取得結果待ち｜最終試行 '+lastAttempt+(error?'｜失敗 '+error:'');
    if(!officialOddsMonitorPrevious)changesNode.textContent='公式サイト由来の新しいスナップショットが届くと、変動した買い目だけ表示します。BOATERS受信データは比較対象にしません。';
    return;
   }
@@ -3498,7 +3498,7 @@ async function refreshOfficialOddsMonitor(){
   }
   const scratches=Array.isArray(data.scratched_boats)?data.scratched_boats.join('・'):'';
   const age=data.age_seconds==null?'不明':Math.floor(Number(data.age_seconds))+'秒前';
-  state.textContent='画面監視：稼働中（30秒ごと）｜サーバー監視：'+watchLabel+'｜公式取得：'+Object.keys(valid).length+'/120点｜最終成功 '+lastSuccess+'｜最終試行 '+lastAttempt+'｜データ '+age+(scratches?'｜欠場 '+scratches+'号艇':'')+(error?'｜直近エラー '+error:'');
+  state.textContent='画面監視：稼働中（60秒ごと）｜サーバー監視：'+watchLabel+'｜公式取得：'+Object.keys(valid).length+'/120点｜最終成功 '+lastSuccess+'｜最終試行 '+lastAttempt+'｜データ '+age+(scratches?'｜欠場 '+scratches+'号艇':'')+(error?'｜直近エラー '+error:'');
   if(officialOddsMonitorPrevious){
    const prev=officialOddsMonitorPrevious.odds;
    const changed=Object.keys(valid).filter(ticket=>prev[ticket]!=null&&prev[ticket]!==valid[ticket]).map(ticket=>({ticket,from:prev[ticket],to:valid[ticket],delta:valid[ticket]-prev[ticket]}));
