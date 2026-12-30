@@ -281,8 +281,8 @@ function selectKrestivaHubVenue(code){
   selectRaceAndLoad(targetRace,'race');
   const unavailable=!info||!status;
   const message=unavailable
-    ?nameForVenue(number)+'を選択しました。開催情報未取得のため、オッズ画面へは移動しません。'
-    :nameForVenue(number)+'を選択しました。本日の開催は終了・未開催のため、オッズ画面へは移動しません。';
+    ?(venueNames[number]||'選択した競艇場')+'を選択しました。開催情報未取得のため、オッズ画面へは移動しません。'
+    :(venueNames[number]||'選択した競艇場')+'を選択しました。本日の開催は終了・未開催のため、オッズ画面へは移動しません。';
   const note=document.getElementById('krRaceSelectedStatus');
   if(note)note.textContent=message;
   const hubStatus=document.getElementById('krRaceHubStatus');
