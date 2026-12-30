@@ -40,23 +40,22 @@ INSERT_SQL = (
 
 
 def require_ssl_ipv4(url: str) -> str:
-    """Require TLS and pin DNS resolution to IPv4 while retaining hostname for TLS verification."""
+    """Require Supabase shared pooler (IPv4) and TLS; never pin a transient IP."""
     parts = urlsplit(url)
-    if not parts.hostname:
+    hostname = (parts.hostname or "").lower().rstrip(".")
+    if not hostname:
         raise ValueError("Database URL must contain a hostname.")
-    port = parts.port or 5432
-    addresses = sorted({
-        item[4][0]
-        for item in socket.getaddrinfo(parts.hostname, port, family=socket.AF_INET, type=socket.SOCK_STREAM)
-    })
-    if not addresses:
-        raise OSError(f"No IPv4 address available for database host {parts.hostname}.")
+    if not hostname.endswith(".pooler.supabase.com"):
+        raise ValueError(
+            f"IPv4-safe shared pooler hostname required; configured host is {hostname}. "
+            "Use the exact Session pooler connection string from Supabase Connect."
+        )
     query = [
         (key, value)
         for key, value in parse_qsl(parts.query, keep_blank_values=True)
         if key.lower() not in {"sslmode", "hostaddr"}
     ]
-    query.extend((("sslmode", "require"), ("hostaddr", addresses[0])))
+    query.append(("sslmode", "require"))
     return urlunsplit((parts.scheme, parts.netloc, parts.path, urlencode(query), parts.fragment))
 
 
