@@ -1,0 +1,63 @@
+#!/usr/bin/env python3
+"""Read-only per-column diagnosis for official K history."""
+import json, os, sys
+from datetime import date, timedelta
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+import psycopg
+from psycopg.rows import tuple_row
+
+COLUMNS = ("race_date","venue_code","race_no","boat_no","racer_number","racer_name","course_no","finish","motor_number","boat_number","exhibition_time","start_timing","source","collected_at")
+PK_NAMES = ("race_date","venue_code","race_no","boat_no","racer_number")
+PK_IDX = tuple(COLUMNS.index(k) for k in PK_NAMES)
+
+def ssl_url(url):
+    p=urlsplit(url)
+    if not (p.hostname or "").lower().endswith(".pooler.supabase.com"):
+        raise ValueError("Supabase shared pooler hostname required")
+    q=[(k,v) for k,v in parse_qsl(p.query,keep_blank_values=True) if k.lower() not in {"sslmode","hostaddr"}]
+    q.append(("sslmode","require"))
+    return urlunsplit((p.scheme,p.netloc,p.path,urlencode(q),p.fragment))
+
+def days(a,b):
+    d=date(int(a[:4]),int(a[4:6]),int(a[6:8])); e=date(int(b[:4]),int(b[4:6]),int(b[6:8]))
+    while d<=e:
+        yield d.strftime("%Y%m%d"); d+=timedelta(days=1)
+
+def main():
+    a=os.getenv("OLD_SUPABASE_DATABASE_URL","").strip()
+    b=os.getenv("DATABASE_URL","").strip()
+    if not a or not b or a==b:
+        print("ERROR: distinct source and target URLs required",file=sys.stderr); return 2
+    totals={"days":0,"source_rows":0,"target_rows":0,"missing_keys":0,"target_only_keys":0,"mismatched_rows":0}
+    cols={k:0 for k in COLUMNS}
+    samples=[]
+    with psycopg.connect(ssl_url(a),row_factory=tuple_row) as src, psycopg.connect(ssl_url(b),row_factory=tuple_row) as dst:
+        for day in days("20251220","20261231"):
+            sql="SELECT "+", ".join(COLUMNS)+" FROM official_k_results WHERE race_date=%s ORDER BY race_date,venue_code,race_no,boat_no,racer_number"
+            with src.transaction():
+                src.execute("SET TRANSACTION READ ONLY")
+                sr=src.execute(sql,(day,)).fetchall()
+            with dst.transaction():
+                dr=dst.execute(sql,(day,)).fetchall()
+            sm={tuple(r[i] for i in PK_IDX):r for r in sr}
+            dm={tuple(r[i] for i in PK_IDX):r for r in dr}
+            missing=len(sm.keys()-dm.keys()); only=len(dm.keys()-sm.keys())
+            mism=0
+            for key in sm.keys() & dm.keys():
+                diff=[COLUMNS[i] for i,(x,y) in enumerate(zip(sm[key],dm[key])) if x!=y]
+                if diff:
+                    mism+=1
+                    for c in diff: cols[c]+=1
+                    if len(samples)<12:
+                        samples.append({"key":[str(x) for x in key],"different_columns":diff})
+            totals["days"]+=1; totals["source_rows"]+=len(sr); totals["target_rows"]+=len(dr)
+            totals["missing_keys"]+=missing; totals["target_only_keys"]+=only; totals["mismatched_rows"]+=mism
+            if missing or only or mism:
+                print("DAY "+json.dumps({"date":day,"source":len(sr),"target":len(dr),"missing":missing,"target_only":only,"mismatched":mism}))
+    print("COLUMN_MISMATCH_COUNTS "+json.dumps(cols,ensure_ascii=False))
+    print("TOTALS "+json.dumps(totals,ensure_ascii=False))
+    print("SAMPLES "+json.dumps(samples,ensure_ascii=False))
+    return 0
+
+if __name__=="__main__":
+    raise SystemExit(main())
