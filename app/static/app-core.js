@@ -2792,14 +2792,8 @@ async function selectRaceAndLoad(number,mode){
   if(mode==='odds') switchMainTab('odds');
   else if(mode==='ai') switchMainTab('ai');
   else switchMainTab('race');
-  // The dashboard runtime is loaded after app-core.js, so wrapping this
-  // function from index.html during startup is too early. Call its exposed
-  // loader here, at interaction time, after the legacy selectors are updated.
-  // Odds-first path: do not wait for the detail dashboard or live boat data.
-  // selectRace() has already queued the official odds fetch independently.
-  if(mode!=='odds' && document.body.classList.contains('kr-mode-detail') && typeof window.krestivaLoadSelectedRace==='function'){
-    await window.krestivaLoadSelectedRace();
-  }
+  // Dashboard synchronization is handled once by the canonical
+  // krestiva:selected-race-change listener. Avoid a duplicate full data load here.
   const target=mode==='odds'?'odds':mode==='ai'?'result':mode==='preview'?'previewSection':'boats';
   const targetNode=document.getElementById(target);
   if(targetNode) targetNode.scrollIntoView({behavior:'smooth',block:mode==='odds'?'center':'start'});
