@@ -3950,7 +3950,7 @@ async function loadSelectedRaceResult(force=false){
  const venue=Number(document.getElementById('venue')?.value||0);
  const race=Number(document.getElementById('race')?.value||0);
  if(!target||!status)return false;
- if(!/^\\d{8}$/.test(date)||venue<1||venue>24||race<1||race>12){status.textContent='開催日・競艇場・レース番号を確認してください。';return false;}
+ if(!/^\d{8}$/.test(date)||venue<1||venue>24||race<1||race>12){status.textContent='開催日・競艇場・レース番号を確認してください。';return false;}
  status.textContent='確定結果を取得しています…';
  target.textContent='結果を確認中…';
  try{
