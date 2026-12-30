@@ -287,7 +287,7 @@ function selectKrestivaHubVenue(code){
   if(note)note.textContent=message;
   const hubStatus=document.getElementById('krRaceHubStatus');
   if(hubStatus)hubStatus.textContent=message+' 開催情報を確認後に更新します。';
-  const card=grid.querySelector('[data-venue-code="'+String(number)+'"]');
+  const card=document.getElementById('krRaceVenueGrid')?.querySelector('[data-venue-code="'+String(number)+'"]');
   if(card){
    card.classList.add('selected');
    card.setAttribute('aria-pressed','true');
