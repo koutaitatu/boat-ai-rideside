@@ -274,7 +274,17 @@ function selectKrestivaHubVenue(code){
  const targetRace=Math.min(12,Math.max(1,Number(info?.current_race)||Number(race.value)||1));
  race.value=String(targetRace);updateVenueLabel();persistSelectedRaceState();
  renderKrestivaRaceHub();
- // Venue cards now go straight to the odds screen and prioritize official odds.
+ // Only a venue positively confirmed as active may navigate to odds.
+ // Finished, not scheduled, and unavailable status feeds stay on the race page.
+ const status=String(info?.status||'').trim();
+ if(!info||status!=='開催中'){
+  selectRaceAndLoad(targetRace,'race');
+  const note=document.getElementById('krRaceSelectedStatus');
+  if(note)note.textContent=!info||!status
+    ?'開催情報未取得のため、オッズ画面へは移動しません。開催情報の取得後に選択できます。'
+    :'開催終了・未開催のため、オッズ画面へは移動しません。';
+  return;
+ }
  selectRaceAndLoad(targetRace,'odds');
 }
 function toggleKrestivaVenueFavorite(){
