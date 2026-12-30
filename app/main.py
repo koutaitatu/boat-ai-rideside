@@ -2834,6 +2834,14 @@ def _seconds_until_next_jst_day(now: datetime) -> int:
     next_midnight = datetime.combine(tomorrow, datetime.min.time(), tzinfo=ZoneInfo("Asia/Tokyo"))
     return max(60, int((next_midnight - now).total_seconds()) + 5)
 
+def _seconds_until_next_odds_start_jst(now: datetime) -> int:
+    """Return seconds until the next daily 07:45 JST odds-worker start."""
+    start_today = datetime.combine(now.date(), datetime.min.time(), tzinfo=ZoneInfo("Asia/Tokyo")).replace(
+        hour=7, minute=45
+    )
+    next_start = start_today if now < start_today else start_today + timedelta(days=1)
+    return max(1, int((next_start - now).total_seconds()))
+
 
 async def _official_odds_metadata_watch_worker():
     """Check saved watchlist against official update-time metadata once per minute."""
@@ -3001,6 +3009,16 @@ async def _background_odds_worker():
     })
     while True:
         now = datetime.now(ZoneInfo("Asia/Tokyo"))
+        seconds_until_start = _seconds_until_next_odds_start_jst(now) if now.hour < 7 or (now.hour == 7 and now.minute < 45) else 0
+        if seconds_until_start:
+            _odds_worker_status.update({
+                "running": True, "current_race": None,
+                "next_sleep_seconds": seconds_until_start,
+                "last_error": None,
+            })
+            logger.info("SCHEDULED_ODDS_WORKER_WAITING_FOR_START start=07:45 JST sleep=%ss", seconds_until_start)
+            await asyncio.sleep(seconds_until_start)
+            continue
         _odds_worker_status["last_scan_at"] = now.isoformat(timespec="seconds")
         _odds_worker_status["scan_count"] += 1
         today = now.strftime("%Y%m%d")
@@ -3014,7 +3032,10 @@ async def _background_odds_worker():
             if venue_statuses and all(str((item or {}).get("status") or "") == "終了" for item in venue_statuses):
                 _odds_worker_status.update({"running": False, "current_race": None, "next_sleep_seconds": None})
                 logger.info("SCHEDULED_ODDS_WORKER_STOPPED_ALL_VENUES_FINISHED date=%s venues=%s", today, len(venue_statuses))
-                await asyncio.sleep(_seconds_until_next_jst_day(now))
+                seconds_until_next_start = _seconds_until_next_odds_start_jst(now)
+                _odds_worker_status.update({"running": False, "next_sleep_seconds": seconds_until_next_start})
+                logger.info("SCHEDULED_ODDS_WORKER_WAITING_FOR_NEXT_DAY start=07:45 JST sleep=%ss", seconds_until_next_start)
+                await asyncio.sleep(seconds_until_next_start)
                 _odds_worker_status.update({"running": True, "next_sleep_seconds": 300})
                 captured_targets.clear()
                 continue
