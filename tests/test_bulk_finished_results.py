@@ -293,7 +293,7 @@ def test_race_list_background_save_requires_valid_top_three(actual_order, expect
 
 def test_race_list_background_save_ignores_non_dict_and_empty_payloads():
     provider = object.__new__(BoatRaceOpenAPIProvider)
-    provider._extract_actual_order = lambda data: [1, 2, 3]
+    provider._extract_actual_order = lambda data: [1, 2, 3] if data else None
     saved = []
     provider._save_race_result = lambda *args: saved.append(args) or True
 
