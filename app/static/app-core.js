@@ -637,7 +637,7 @@ async function loadKrestivaVenueDetail(){
    if(aiCount)aiCount.textContent=received+'R';
    const resultCount=document.getElementById('krRaceEvaluatedCount');if(resultCount)resultCount.textContent=evaluatedSavedRaces.size+'R';
    const progress=document.getElementById('krRaceProgress');if(progress)progress.textContent=savedRaceNos.size?Math.round(evaluatedSavedRaces.size/savedRaceNos.size*100)+'%':'—';
-   if(status)status.textContent=name+'：出走表 '+sorted.length+'R／保存済みAI予想 '+received+'R／保存済み予想の結果照合 '+evaluatedSavedRaces.size+'R。';
+   if(status)status.textContent=name+'：選択中 '+selectedRaceNo+'R／表示中の出走表 '+sorted.length+'R／保存済みAI予想 '+received+'R／保存済み予想の結果照合 '+evaluatedSavedRaces.size+'R。';
   }catch(error){
   if(venue!==String(document.getElementById('venue')?.value||''))return;
   if(rows)rows.innerHTML='<tr><td colspan="6">レース一覧を取得できません：'+String(error.message||error)+'</td></tr>';
@@ -2304,6 +2304,9 @@ async function loadVenueRaces(){
     }
     if(requestId!==raceLoadRequestId || venue!==document.getElementById('venue').value || date!==selectedRaceDate()) return;
     if(!data.races?.length){status.textContent='本日の出走表はまだ公開されていません。';status.setAttribute('aria-busy','false');return}
+    // Refresh the selected race deadline only after the authoritative venue race list
+    // has been loaded; never leave a previous race's /api/live deadline on screen.
+    if(typeof updateCurrentRaceBanner==='function')updateCurrentRaceBanner();
     status.textContent=venueName+'（場コード'+venue+'）／ '+data.date+' ／ '+data.races.length+'レース ／ '+data.source+(refreshError?' ／ 最新取得に失敗したため保存済み一覧を表示中':(data.fromLocalCache?' ／ 保存済み一覧を表示中':'（非公式・前日は公開データが残っていない場合があります）'));
     status.setAttribute('aria-busy','false');
     const selectedRaceNo=Number(document.getElementById('race').value)||1;
