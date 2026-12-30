@@ -2253,6 +2253,12 @@ async function loadVenueRaces(){
   const status=document.getElementById('dailyRaceStatus');
   const list=document.getElementById('dailyRaceList');
   const venueName=venueNames[Number(venue)]||('場コード'+venue);
+  // The daily list is venue-specific. Clear the previous venue immediately
+  // when a new request starts so old Kiryu cards cannot remain under Kojima.
+  // A stale response is still rejected by requestId and current selection.
+  if(list)list.replaceChildren();
+  const pagination=document.getElementById('racePagination');if(pagination)pagination.replaceChildren();
+  racePage=1;
   status.textContent=venueName+'のレース情報を取得中…';
   status.setAttribute('aria-busy','true');
   let refreshError=null;
