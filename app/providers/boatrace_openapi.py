@@ -6280,15 +6280,31 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         return result
 
     def save_venue_race_results(self, race_date: str, venue: str, races: list[dict]):
-        """Persist published results after the race-list response has been sent."""
+        """Persist only race-list results with a verifiable, unique top-three order."""
         for race in races or []:
             result_data = race.get("result_data") if isinstance(race, dict) else None
             race_no = race.get("race_no") if isinstance(race, dict) else None
-            if result_data and race_no:
-                try:
-                    self._save_race_result(race_date, str(venue), int(race_no), result_data)
-                except (TypeError, ValueError):
+            if not isinstance(result_data, dict) or not race_no:
+                continue
+            try:
+                actual = self._extract_actual_order(result_data)
+                if not isinstance(actual, (list, tuple)) or len(actual) < 3:
+                    logger.info(
+                        "RACE_LIST_RESULT_INCOMPLETE date=%s venue=%s race=%s reason=missing_top3",
+                        race_date, venue, race_no,
+                    )
                     continue
+                top3 = [int(lane) for lane in actual[:3]]
+                if (any(lane not in range(1, 7) for lane in top3)
+                        or len(set(top3)) != 3):
+                    logger.info(
+                        "RACE_LIST_RESULT_INCOMPLETE date=%s venue=%s race=%s reason=invalid_top3",
+                        race_date, venue, race_no,
+                    )
+                    continue
+                self._save_race_result(race_date, str(venue), int(race_no), result_data)
+            except (TypeError, ValueError):
+                continue
 
     async def import_finished_results(self, race_date: str | None = None):
         """Persist every published result for all venues on a date and evaluate saved predictions."""
