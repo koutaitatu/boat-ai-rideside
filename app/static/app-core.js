@@ -488,7 +488,11 @@ async function loadKrestivaVenueDetail(){
   }
   if(rows)rows.innerHTML='';
   const nowMs=Date.now(),todayKey=localDateString().replaceAll('-','');
+  const selectedRaceNo=Number(document.getElementById('race')?.value||1);
   const visibleRaces=races.filter(r=>{
+   // Always retain the user's selected race in the detail list, even after
+   // its deadline or result confirmation. Other completed races stay hidden.
+   if(Number(r.race_no)===selectedRaceNo)return true;
    if(r.has_result||String(r.status||'').trim()==='結果確定')return false;
    const close=Date.parse(String(r.closed_at||''));
    if(date<=todayKey&&Number.isFinite(close)&&close<nowMs)return false;
