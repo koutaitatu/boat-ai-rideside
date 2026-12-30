@@ -77,7 +77,7 @@ def day_range(start: date, end: date):
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--start", default="20251220", help="YYYYMMDD, inclusive")
-    parser.add_argument("--end", default="20261228", help="YYYYMMDD, inclusive")
+    parser.add_argument("--end", default="20261231", help="YYYYMMDD, inclusive")
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args(argv)
 
@@ -118,7 +118,47 @@ def main(argv: list[str] | None = None) -> int:
 
         print(f"SOURCE_SUMMARY rows={source_summary[0]} min={source_summary[1]} max={source_summary[2]}")
         if args.dry_run:
-            print("DRY_RUN_OK: connections and source read-only query succeeded; target was not modified.")
+            # Full read-only comparison by race date. No target writes or audit-table changes.
+            totals = {"days": 0, "source_rows": 0, "target_rows": 0,
+                      "missing_source_keys": 0, "content_mismatches": 0,
+                      "target_only_keys": 0}
+            pk_indexes = tuple(COLUMNS.index(k) for k in
+                               ("race_date", "venue_code", "race_no", "boat_no", "racer_number"))
+            for day in day_range(start, end):
+                with source.transaction():
+                    source.execute("SET TRANSACTION READ ONLY")
+                    src_rows = source.execute(
+                        "SELECT " + ", ".join(COLUMNS) +
+                        " FROM official_k_results WHERE race_date=%s ORDER BY " + PK_ORDER,
+                        (day,),
+                    ).fetchall()
+                with target.transaction():
+                    dst_rows = target.execute(
+                        "SELECT " + ", ".join(COLUMNS) +
+                        " FROM official_k_results WHERE race_date=%s ORDER BY " + PK_ORDER,
+                        (day,),
+                    ).fetchall()
+                src_map = {tuple(row[i] for i in pk_indexes): row for row in src_rows}
+                dst_map = {tuple(row[i] for i in pk_indexes): row for row in dst_rows}
+                common = src_map.keys() & dst_map.keys()
+                mismatches = sum(1 for key in common
+                                 if row_digest([src_map[key]]) != row_digest([dst_map[key]]))
+                missing = len(src_map.keys() - dst_map.keys())
+                target_only = len(dst_map.keys() - src_map.keys())
+                totals["days"] += 1
+                totals["source_rows"] += len(src_rows)
+                totals["target_rows"] += len(dst_rows)
+                totals["missing_source_keys"] += missing
+                totals["content_mismatches"] += mismatches
+                totals["target_only_keys"] += target_only
+                if missing or mismatches or target_only:
+                    print(f"DRY_RUN_DATE date={day} source={len(src_rows)} target={len(dst_rows)} "
+                          f"missing={missing} mismatched={mismatches} target_only={target_only}")
+            print("OFFICIAL_K_DRY_RUN_TOTALS " + json.dumps(totals, ensure_ascii=False))
+            if totals["content_mismatches"]:
+                print("DRY_RUN_BLOCKED: existing primary keys have different content.", file=sys.stderr)
+                return 4
+            print("DRY_RUN_OK: full key/content comparison complete; target was not modified.")
             return 0
 
         with target.transaction():
