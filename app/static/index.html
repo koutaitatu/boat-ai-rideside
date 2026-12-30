@@ -9428,7 +9428,7 @@ body:has(.main-tab[data-tab="race"].active) .main-tabs{position:sticky!important
    if(legacyRace>=1&&legacyRace<=12)race=legacyRace;
    const legacyDate=String($("raceDate")?.value||"").replaceAll("-","").replaceAll("/","");
    if(/^\d{8}$/.test(legacyDate))day=legacyDate;
-   if(mode!=="odds")await loadSelected();
+   // The canonical selection-change listener performs the single dashboard refresh.
    return result;
   };
   syncedRaceLoad.__krxLiveSync=true;
