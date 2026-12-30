@@ -318,7 +318,22 @@ function renderKrestivaRaceHub(){
  // A delegated capture-phase touch handler keeps venue cards reliably tappable.
  if(grid.dataset.krTouchBound!=='1'){
   grid.dataset.krTouchBound='1';
+  let venueTouchStart=null;
+  grid.addEventListener('touchstart',event=>{
+   const touch=event.touches&&event.touches[0];
+   venueTouchStart=touch?{x:touch.clientX,y:touch.clientY,id:touch.identifier}:null;
+  },{capture:true,passive:true});
+  grid.addEventListener('touchmove',event=>{
+   const touch=event.touches&&event.touches[0];
+   if(!venueTouchStart||!touch)return;
+   if(Math.abs(touch.clientX-venueTouchStart.x)>10||Math.abs(touch.clientY-venueTouchStart.y)>10)venueTouchStart.moved=true;
+  },{capture:true,passive:true});
+  grid.addEventListener('touchcancel',()=>{venueTouchStart=null;},{capture:true,passive:true});
   grid.addEventListener('touchend',event=>{
+   const start=venueTouchStart;venueTouchStart=null;
+   if(!start||start.moved)return;
+   const touch=event.changedTouches&&Array.from(event.changedTouches).find(item=>item.identifier===start.id);
+   if(!touch||Math.abs(touch.clientX-start.x)>10||Math.abs(touch.clientY-start.y)>10)return;
    const button=event.target.closest('.kr-race-venue');
    if(!button||!grid.contains(button))return;
    const code=button.dataset.venueCode;
