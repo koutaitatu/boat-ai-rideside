@@ -9388,8 +9388,8 @@ body:has(.main-tab[data-tab="race"].active) .main-tabs{position:sticky!important
   const state=$("modelTicketState"),content=$("modelTicketContent");if(!state||!content)return;
   // Sync from the canonical selectors every time: races can be changed on any tab.
   const dateValue=String($("raceDate")?.value||"").replaceAll("-","");
-  const venueValue=Number($("venue")?.value||0);
-  const raceValue=Number($("race")?.value||0);
+  const venueValue=Number($("krxVenueSelect")?.value||$("venue")?.value||0);
+  const raceValue=Number($("krxRaceSelect")?.value||$("race")?.value||0);
   if(/^\d{8}$/.test(dateValue)&&venueValue>=1&&venueValue<=24&&raceValue>=1&&raceValue<=12){
    day=dateValue;venue=venueValue;race=raceValue;
    if($("krxVenueSelect"))$("krxVenueSelect").value=String(venue);
@@ -9476,8 +9476,9 @@ body:has(.main-tab[data-tab="race"].active) .main-tabs{position:sticky!important
  async function loadSelected(){
   // Always synchronize from the canonical race selectors. The selected venue/race
   // can change on the legacy race screen while this dashboard runtime stays mounted.
-  const selectedVenue=Number($("venue")?.value||$("krxVenueSelect")?.value||0);
-  const selectedRace=Number($("race")?.value||$("krxRaceSelect")?.value||0);
+  // Visible integrated selectors are authoritative; legacy selectors are mirrors.
+  const selectedVenue=Number($("krxVenueSelect")?.value||$("venue")?.value||0);
+  const selectedRace=Number($("krxRaceSelect")?.value||$("race")?.value||0);
   const selectedDate=String($("raceDate")?.value||$("krRaceDateMirror")?.value||"").replaceAll("-","").replaceAll("/","");
   if(selectedVenue>=1&&selectedVenue<=24)venue=selectedVenue;
   if(selectedRace>=1&&selectedRace<=12)race=selectedRace;
@@ -9513,18 +9514,20 @@ body:has(.main-tab[data-tab="race"].active) .main-tabs{position:sticky!important
   }
  }
  async function loadVenueRaces(preferredRace){
-  if(!venue||!day)return;
+  const requestedVenue=Number(venue),requestedDay=String(day||"");
+  if(!requestedVenue||!requestedDay)return;
   try{
-   const data=await get("/api/venue/"+venue+"/races/today?date="+day);
+   const data=await get("/api/venue/"+requestedVenue+"/races/today?date="+requestedDay);
+   if(requestedVenue!==Number(venue)||requestedDay!==String(day||""))return;
    const responseVenue=Number(data?.venue);
    const responseDate=String(data?.date||"").replaceAll("-","");
-   if(responseVenue!==venue||responseDate!==day)throw new Error("開催場または開催日が選択内容と一致しません。");
+   if(responseVenue!==requestedVenue||responseDate!==requestedDay)throw new Error("開催場または開催日が選択内容と一致しません。");
    const races=data.races||[];
-   const info=venueData[String(venue)]||{};
+   const info=venueData[String(requestedVenue)]||{};
    const preferred=preferredRace||info.current_race||races.find(x=>!x.has_result)?.race_no||races[0]?.race_no;
    fillRaceSelect(races,preferred);
-   if(race){const r=races.find(x=>Number(x.race_no)===race);if(r?.closed_at){const m=String(r.closed_at).match(/(\d{1,2}:\d{2})/);if(m)set("krxCutoff","締切 "+m[1]);}}
-  }catch(e){fillRaceSelect([],null);set("krxHomeStatus","レース一覧を取得できません："+e.message);}
+   if(race){const r=races.find(x=>Number(x.race_no)===race);if(r?.closed_at){const m=String(r.closed_at).match(/(\\d{1,2}:\\d{2})/);if(m)set("krxCutoff","締切 "+m[1]);}}
+  }catch(e){if(requestedVenue!==Number(venue)||requestedDay!==String(day||""))return;fillRaceSelect([],null);set("krxHomeStatus","レース一覧を取得できません："+e.message);}
  }
  async function init(){
   try{
