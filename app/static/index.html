@@ -10724,7 +10724,37 @@ if(nightlyFold){
     return false;
    }
    const heading=document.createElement('div');heading.className='kr-race-result-order';
-   order.forEach((boat,i)=>{const item=document.createElement('span');item.textContent=(i+1)+'着 '+String(boat)+'号艇';heading.appendChild(item);});
+   order.forEach((boat,i)=>{
+    const item=document.createElement('span');
+    const lane=Number(boat);
+    const laneColors={
+     1:{bg:'#f7f9fc',fg:'#142235',border:'#d7e2ee'},
+     2:{bg:'#252b35',fg:'#ffffff',border:'#7c8998'},
+     3:{bg:'#d83b3b',fg:'#ffffff',border:'#ff7777'},
+     4:{bg:'#2469c8',fg:'#ffffff',border:'#6da7ff'},
+     5:{bg:'#f1df35',fg:'#17212d',border:'#fff18a'},
+     6:{bg:'#269b79',fg:'#ffffff',border:'#72d9b7'}
+    };
+    const colors=laneColors[lane];
+    item.textContent=(i+1)+'着 '+String(boat)+'号艇';
+    item.dataset.boatLane=String(lane);
+    if(colors){
+     item.style.background=colors.bg;
+     item.style.color=colors.fg;
+     item.style.borderColor=colors.border;
+     item.style.boxShadow='inset 0 0 0 1px '+colors.border+'55';
+    }
+    item.style.display='flex';
+    item.style.alignItems='center';
+    item.style.justifyContent='center';
+    item.style.minHeight='92px';
+    item.style.padding='12px 5px';
+    item.style.fontWeight='900';
+    item.style.fontSize='clamp(17px,4.6vw,23px)';
+    item.style.lineHeight='1.35';
+    item.style.overflowWrap='anywhere';
+    heading.appendChild(item);
+   });
    content?.appendChild(heading);
    const combo=data.winning_combination||order.join('-');
    const meta=document.createElement('div');meta.className='kr-race-result-meta';
