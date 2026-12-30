@@ -10770,7 +10770,7 @@ if(nightlyFold){
    }
    if(Number(data.ticket_count)>0){
     const card=document.createElement('div');card.className='kr-race-result-stat';
-    const caption=document.createElement('span');caption.textContent='照合買い目';
+    const caption=document.createElement('span');caption.textContent='AI予想の照合対象';
     const value=document.createElement('strong');value.textContent=String(data.ticket_count)+'点';
     card.append(caption,value);stats.appendChild(card);
    }
