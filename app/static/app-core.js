@@ -2664,7 +2664,8 @@ async function selectAiRaceQuickAndLoad(value){
 async function selectRaceAndLoad(number,mode){
   selectRace(number);
   if(mode==='odds') switchMainTab('odds');
-  else switchMainTab('ai');
+  else if(mode==='ai') switchMainTab('ai');
+  else switchMainTab('race');
   // The dashboard runtime is loaded after app-core.js, so wrapping this
   // function from index.html during startup is too early. Call its exposed
   // loader here, at interaction time, after the legacy selectors are updated.
