@@ -292,6 +292,21 @@ function updateKrestivaFavoriteButton(){
 function hasVenueStatusForSelectedDate(){return venueStatusSavedDate===selectedRaceDate()&&Object.keys(venueStatusData||{}).length>0;}
 function renderKrestivaRaceHub(){
  const grid=document.getElementById('krRaceVenueGrid');if(!grid)return;
+ // iOS Safari can occasionally miss dynamically-created button click events.
+ // A delegated capture-phase touch handler keeps venue cards reliably tappable.
+ if(grid.dataset.krTouchBound!=='1'){
+  grid.dataset.krTouchBound='1';
+  grid.addEventListener('touchend',event=>{
+   const button=event.target.closest('.kr-race-venue');
+   if(!button||!grid.contains(button))return;
+   const code=button.dataset.venueCode;
+   if(!code)return;
+   event.preventDefault();
+   event.stopPropagation();
+   selectKrestivaHubVenue(code);
+  },{capture:true,passive:false});
+ }
+
  const selected=Number(document.getElementById('venue')?.value||0);
  // Keep all 24 venues selectable, including venues whose program has ended.
  // The active/finished/favorites filters are applied below, not at the source list.
@@ -350,7 +365,7 @@ function renderKrestivaRaceHub(){
   if(krestivaRaceFilter==='active'&&(!hasFeed||!isActive))return;
   if(krestivaRaceFilter==='finished'&&(!info||!ended))return;
   if(krestivaRaceFilter==='favorites'&&!krestivaVenueFavorites.has(String(code)))return;
-  const button=document.createElement('button');button.type='button';button.className='kr-race-venue is-compact is-two-col kr-venue-grid-item';button.setAttribute('aria-label',name+'の開催状況');
+  const button=document.createElement('button');button.type='button';button.className='kr-race-venue is-compact is-two-col kr-venue-grid-item';button.dataset.venueCode=String(code);button.setAttribute('aria-label',name+'の開催状況');
   if(Number(code)===selected)button.classList.add('selected');if(info&&!ended)button.classList.add('is-open');
   const rawStatus=String(info?.status||'').trim();
   const status=!info?'開催情報未取得':ended?'本日終了':rawStatus==='未開催'?'本日未開催':rawStatus==='開催中'?'開催中':rawStatus||'開催情報未取得';
