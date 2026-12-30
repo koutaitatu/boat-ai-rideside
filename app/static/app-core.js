@@ -173,6 +173,7 @@ renderOddsMemo();
   document.querySelectorAll('.venue-tile').forEach(btn=>btn.classList.toggle('selected',Number(btn.dataset.venue)===code));
   renderVenueTiles();
   scheduleSelectedOfficialOddsFetch('開催場変更');
+  window.dispatchEvent(new CustomEvent('krestiva:selected-race-change',{detail:{reason:'venue',venue:code,race:Number(document.getElementById('race')?.value||1),date:selectedRaceDate()}}));
 }
 function renderVenueTiles(){
   const grid=document.getElementById('venueGrid');
@@ -2144,6 +2145,7 @@ function selectRace(number){
   const index=cards.findIndex(card=>Number(card.dataset.race)===raceNo);
   if(index>=0){racePage=Math.floor(index/racesPerPage)+1;updateRacePagination()}
   scheduleSelectedOfficialOddsFetch('レース変更');
+  window.dispatchEvent(new CustomEvent('krestiva:selected-race-change',{detail:{reason:'race',venue:venueCode,race:raceNo,date:selectedRaceDate()}}));
 }
 let raceLoadRequestId=0;
 const venueRaceCache=new Map();
