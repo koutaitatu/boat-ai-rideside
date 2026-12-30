@@ -10653,7 +10653,8 @@ if(nightlyFold){
  let oddsKey='',resultKey='',oddsRequest=0,resultRequest=0;
  const $=id=>document.getElementById(id);
  const raceContext=()=>({date:($('raceDate')?.value||new Date().toLocaleDateString('sv-SE')).replaceAll('-',''),venue:Number($('venue')?.value||0),race:Number($('race')?.value||0)});
- const label=c=>String(c.venue).padStart(2,'0')+'場 '+c.race+'R';
+ const venueNames=['桐生','戸田','江戸川','平和島','多摩川','浜名湖','蒲郡','常滑','津','三国','びわこ','住之江','尼崎','鳴門','丸亀','児島','宮島','徳山','下関','若松','芦屋','福岡','唐津','大村'];
+ const label=c=>(venueNames[Number(c.venue)-1]||'競艇場')+' '+c.race+'R';
  window.loadSelectedRaceOdds=async function(force=false){
   const c=raceContext(),key=c.date+'-'+c.venue+'-'+c.race,request=++oddsRequest,status=$('krRaceOddsStatus'),content=$('krRaceOddsContent');
   if(!c.venue||!c.race||!/^\d{8}$/.test(c.date)){if(status)status.textContent='日付・競艇場・レースを選択してください。';return false;}
