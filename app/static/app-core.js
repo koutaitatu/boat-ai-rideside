@@ -2244,6 +2244,11 @@ async function importFinishedResults(isAutomatic=false){
   }finally{if(button)button.disabled=false;finishedResultsImportInProgress=false}
 }
 
+function isVenueRacePayloadForSelection(payload,venue,date){
+  const payloadVenue=Number(payload?.venue);
+  const payloadDate=String(payload?.date||'').replaceAll('-','');
+  return Number.isInteger(payloadVenue)&&payloadVenue===Number(venue)&&payloadDate===String(date).replaceAll('-','')&&Array.isArray(payload?.races);
+}
 async function loadVenueRaces(){
   const requestId=++raceLoadRequestId;
   const venue=document.getElementById('venue').value;
@@ -2262,9 +2267,13 @@ async function loadVenueRaces(){
         const saved=localStorage.getItem('boatAiVenueRace:'+cacheKey);
         if(saved){
           const parsed=JSON.parse(saved);
-          if(parsed&&Array.isArray(parsed.races)&&parsed.races.length){
+          if(isVenueRacePayloadForSelection(parsed,venue,date)&&parsed.races.length){
             data={...parsed,savedAt:Number(parsed.savedAt)||0,fromLocalCache:true};
             venueRaceCache.set(cacheKey,data);
+          }else if(parsed){
+            localStorage.removeItem('boatAiVenueRace:'+cacheKey);
+            venueRaceCache.delete(cacheKey);
+            console.warn('Discarded mismatched saved race list',{selectedVenue:venue,selectedDate:date,payloadVenue:parsed.venue,payloadDate:parsed.date});
           }
         }
       }catch(_){}
@@ -2292,7 +2301,7 @@ async function loadVenueRaces(){
           }
           if(lastFetchError)throw lastFetchError;
           const freshData=await response.json();
-          if(!Array.isArray(freshData.races))throw new Error('レース一覧の形式が正しくありません');
+          if(!isVenueRacePayloadForSelection(freshData,venue,date))throw new Error('取得したレース情報の開催場または開催日が選択内容と一致しません。誤表示防止のため表示を停止しました。');
           data={...freshData,savedAt:Date.now(),fromLocalCache:false};
           venueRaceCache.set(cacheKey,data);
           try{localStorage.setItem('boatAiVenueRace:'+cacheKey,JSON.stringify(data))}catch(_){}
@@ -2303,7 +2312,8 @@ async function loadVenueRaces(){
       }finally{clearTimeout(timeoutId)}
     }
     if(requestId!==raceLoadRequestId || venue!==document.getElementById('venue').value || date!==selectedRaceDate()) return;
-    if(!data.races?.length){status.textContent='本日の出走表はまだ公開されていません。';status.setAttribute('aria-busy','false');return}
+    if(!isVenueRacePayloadForSelection(data,venue,date))throw new Error('保存済みレース情報の開催場または開催日が選択内容と一致しません。誤表示防止のため表示を停止しました。');
+     if(!data.races?.length){status.textContent='本日の出走表はまだ公開されていません。';status.setAttribute('aria-busy','false');return}
     // Refresh the selected race deadline only after the authoritative venue race list
     // has been loaded; never leave a previous race's /api/live deadline on screen.
     if(typeof updateCurrentRaceBanner==='function')updateCurrentRaceBanner();
