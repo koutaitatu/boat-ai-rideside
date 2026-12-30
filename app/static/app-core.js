@@ -2683,7 +2683,7 @@ async function selectRaceAndLoad(number,mode){
       || raceStatus==='結果確定'
       || (Number.isFinite(closeMs)&&closeMs<Date.now());
     if(finished){
-      mode='result';
+      mode='race';
       const note=document.getElementById('krRaceSelectedStatus');
       if(note)note.textContent='開催終了・締切済みのため、オッズ画面へは移動せずレース詳細に留まります。確定結果を確認できます。';
     }
