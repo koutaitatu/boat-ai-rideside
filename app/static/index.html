@@ -9516,6 +9516,9 @@ body:has(.main-tab[data-tab="race"].active) .main-tabs{position:sticky!important
   if(!venue||!day)return;
   try{
    const data=await get("/api/venue/"+venue+"/races/today?date="+day);
+   const responseVenue=Number(data?.venue);
+   const responseDate=String(data?.date||"").replaceAll("-","");
+   if(responseVenue!==venue||responseDate!==day)throw new Error("開催場または開催日が選択内容と一致しません。");
    const races=data.races||[];
    const info=venueData[String(venue)]||{};
    const preferred=preferredRace||info.current_race||races.find(x=>!x.has_result)?.race_no||races[0]?.race_no;
@@ -9532,8 +9535,11 @@ body:has(.main-tab[data-tab="race"].active) .main-tabs{position:sticky!important
    set("krxMeetingSummary",active.length+"場開催中");
    if(!active.length)set("krxMeetingSummary","開催情報待ち");
    const hiddenVenue=$("venue"),hiddenRace=$("race"),hiddenDate=$("raceDate");
-   venue=Number(hiddenVenue?.value)||Number(active[0]?.[0])||14;
-   if(active.length&&!active.some(([k])=>Number(k)===venue))venue=Number(active[0][0]);
+   // Keep an explicitly selected venue even after its meeting has ended.
+   // Do not silently replace a finished venue with the first active venue.
+   const requestedVenue=Number(hiddenVenue?.value)||0;
+   const hasExplicitVenue=requestedVenue>=1&&requestedVenue<=24;
+   venue=hasExplicitVenue?requestedVenue:(Number(active[0]?.[0])||14);
    if(hiddenDate&&day)hiddenDate.value=day.slice(0,4)+"-"+day.slice(4,6)+"-"+day.slice(6,8);
    if(hiddenVenue)hiddenVenue.value=String(venue);
    fillVenueSelect();
