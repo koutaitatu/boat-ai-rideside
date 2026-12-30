@@ -2102,6 +2102,11 @@ function updateCurrentRaceBanner(){
 function selectRace(number){
   const raceNo=Math.max(1,Math.min(12,Number(number)||1));
   document.getElementById('race').value=String(raceNo);
+  // Mirror the race number synchronously into the integrated selector before
+  // dispatching async selection events. Menu buttons read the legacy field;
+  // dashboard loaders read the integrated field, so both must change together.
+  const integratedRace=document.getElementById('krxRaceSelect');
+  if(integratedRace&&[...integratedRace.options].some(option=>Number(option.value)===raceNo))integratedRace.value=String(raceNo);
   // Keep the historical Apify form independent: changing the main race
   // selector must never change the date, venue, or race sent to an Actor.
   persistSelectedRaceState();
