@@ -259,3 +259,49 @@ async def _load_incomplete_payload(date):
             }
         }
     }
+
+
+@pytest.mark.parametrize(
+    "actual_order, expected_saved",
+    [
+        ([1, 2, 3], 1),
+        ([6, 2, 4, 1], 1),
+        (None, 0),
+        ([1, 2], 0),
+        ([1, 1, 3], 0),
+        ([1, 2, 7], 0),
+    ],
+)
+def test_race_list_background_save_requires_valid_top_three(actual_order, expected_saved):
+    provider = object.__new__(BoatRaceOpenAPIProvider)
+    provider._extract_actual_order = lambda data: actual_order
+    saved = []
+    provider._save_race_result = lambda date, venue, race_no, data: (
+        saved.append((date, venue, race_no, data)) or True
+    )
+
+    provider.save_venue_race_results(
+        "20261230",
+        "14",
+        [{"race_no": 5, "result_data": {"result": {"racers": {}}}}],
+    )
+
+    assert len(saved) == expected_saved
+    if expected_saved:
+        assert saved[0][:3] == ("20261230", "14", 5)
+
+
+def test_race_list_background_save_ignores_non_dict_and_empty_payloads():
+    provider = object.__new__(BoatRaceOpenAPIProvider)
+    provider._extract_actual_order = lambda data: [1, 2, 3]
+    saved = []
+    provider._save_race_result = lambda *args: saved.append(args) or True
+
+    provider.save_venue_race_results(
+        "20261230",
+        "14",
+        [None, {}, {"race_no": 1, "result_data": None},
+         {"race_no": 2, "result_data": {}}],
+    )
+
+    assert saved == []
