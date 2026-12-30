@@ -2663,6 +2663,26 @@ async function selectAiRaceQuickAndLoad(value){
 }
 async function selectRaceAndLoad(number,mode){
   selectRace(number);
+  // Reflect the exact selected race in the race-hub detail card.
+  const selectedVenue=String(document.getElementById('venue')?.value||'');
+  const selectedVenueName=(typeof venueNames!=='undefined'&&venueNames[Number(selectedVenue)])||'選択中の競艇場';
+  const selectedRaceNo=Number(number)||1;
+  const selectedTitle=selectedVenueName+' '+selectedRaceNo+'R';
+  const selectedHeading=document.getElementById('krRaceSelectedVenue');
+  if(selectedHeading)selectedHeading.textContent=selectedTitle;
+  const selectedStatus=document.getElementById('krRaceSelectedStatus');
+  if(selectedStatus)selectedStatus.textContent=selectedTitle+' の情報を表示中';
+  const raceListTitle=document.getElementById('krRaceListTitle');
+  if(raceListTitle)raceListTitle.textContent=selectedTitle+' のレース情報';
+  const quickNavTitle=document.getElementById('krSelectedRaceQuickNavTitle');
+  if(quickNavTitle)quickNavTitle.textContent=selectedTitle+' メニュー';
+  const raceStatus=document.getElementById('krRaceInfoWater');
+  if(raceStatus)raceStatus.textContent=selectedRaceNo+'R 選択中';
+  document.querySelectorAll('#krestivaRaceHub [data-race-no]').forEach(button=>{
+    const active=Number(button.getAttribute('data-race-no'))===selectedRaceNo;
+    button.classList.toggle('active',active);
+    button.setAttribute('aria-pressed',active?'true':'false');
+  });
   if(mode==='odds') switchMainTab('odds');
   else if(mode==='ai') switchMainTab('ai');
   else switchMainTab('race');
