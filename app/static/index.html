@@ -11852,6 +11852,14 @@ body.kr-race-active .krx-bottom{display:grid!important;position:fixed!important;
    else if(node===preview)node.hidden=view!=='preview';
    else node.hidden=view!=='ai';
   });
+  // These panels may have received inline display:block!important on a prior
+  // visit. The hidden attribute alone cannot override that inline style.
+  // Explicitly synchronize display with the selected tab to prevent stale odds
+  // remaining visible when the Result tab is active (and vice versa).
+  const oddsPanel=document.getElementById('krRaceOddsPanel');
+  const resultPanel=document.getElementById('krRaceResultPanel');
+  if(oddsPanel){oddsPanel.hidden=view!=='odds';oddsPanel.style.setProperty('display',view==='odds'?'block':'none','important');}
+  if(resultPanel){resultPanel.hidden=view!=='result';resultPanel.style.setProperty('display',view==='result'?'block':'none','important');}
   document.querySelectorAll('#krRaceDetailSubtabs button').forEach(button=>{
    button.setAttribute('aria-selected',button.dataset.view===view?'true':'false');
   });
