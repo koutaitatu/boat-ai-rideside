@@ -140,30 +140,27 @@ def main(argv: list[str] | None = None) -> int:
                 # One source date at a time keeps memory bounded and makes retries cheap.
                 with source.transaction():
                     source.execute("SET TRANSACTION READ ONLY")
-                    source.execute(
+                    rows = source.execute(
                         "SELECT " + ", ".join(COLUMNS) +
                         " FROM official_k_results WHERE race_date=%s ORDER BY " + PK_ORDER,
                         (day,),
-                    )
-                    rows = source.fetchall()
+                    ).fetchall()
                 if not rows:
                     continue
                 source_hash = row_digest(rows)
 
                 with target.transaction():
-                    target.execute(
+                    prior = target.execute(
                         "SELECT source_rows, source_sha256, status FROM official_k_migration_audit WHERE race_date=%s",
                         (day,),
-                    )
-                    prior = target.fetchone()
+                    ).fetchone()
                     if prior and prior[2] == "verified" and prior[0] == len(rows) and prior[1] == source_hash:
                         # Recheck actual target content before accepting a previous checkpoint.
-                        target.execute(
+                        existing = target.execute(
                             "SELECT " + ", ".join(COLUMNS) +
                             " FROM official_k_results WHERE race_date=%s ORDER BY " + PK_ORDER,
                             (day,),
-                        )
-                        existing = target.fetchall()
+                        ).fetchall()
                         if len(existing) == len(rows) and row_digest(existing) == source_hash:
                             totals["days"] += 1
                             totals["verified"] += 1
@@ -175,12 +172,11 @@ def main(argv: list[str] | None = None) -> int:
                     ).fetchone()[0]
                     with target.cursor() as insert_cursor:
                         insert_cursor.executemany(INSERT_SQL, rows)
-                    target.execute(
+                    actual = target.execute(
                         "SELECT " + ", ".join(COLUMNS) +
                         " FROM official_k_results WHERE race_date=%s ORDER BY " + PK_ORDER,
                         (day,),
-                    )
-                    actual = target.fetchall()
+                    ).fetchall()
                     target_hash = row_digest(actual)
                     status = "verified" if len(actual) == len(rows) and target_hash == source_hash else "mismatch"
                     target.execute("""
