@@ -272,6 +272,9 @@ function selectKrestivaHubVenue(code){
  const info=venueInfo(number),venue=document.getElementById('venue'),race=document.getElementById('race');
  if(!venue||!race)return;
  venue.value=String(number);
+ // Keep both selectors aligned at the instant a venue card is tapped.
+ const integratedVenue=document.getElementById('krxVenueSelect');
+ if(integratedVenue)integratedVenue.value=String(number);
  const targetRace=Math.min(12,Math.max(1,Number(info?.current_race)||Number(race.value)||1));
  race.value=String(targetRace);updateVenueLabel();persistSelectedRaceState();
  renderKrestivaRaceHub();
@@ -2125,15 +2128,6 @@ function updateCurrentRaceBanner(){
 }
 function selectRace(number){
   const raceNo=Math.max(1,Math.min(12,Number(number)||1));
-  // The integrated race hub is the visible selector on mobile. Its venue
-  // must remain authoritative when only the race number changes; the hidden
-  // legacy venue input can otherwise retain an older venue (for example Kiryu).
-  const integratedVenue=document.getElementById('krxVenueSelect');
-  const legacyVenue=document.getElementById('venue');
-  const visibleVenue=Number(integratedVenue?.value||0);
-  if(visibleVenue>=1&&visibleVenue<=24&&legacyVenue){
-    legacyVenue.value=String(visibleVenue);
-  }
   document.getElementById('race').value=String(raceNo);
   // Keep the historical Apify form independent: changing the main race
   // selector must never change the date, venue, or race sent to an Actor.
