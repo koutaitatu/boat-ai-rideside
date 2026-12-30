@@ -11858,7 +11858,25 @@ body.kr-race-active .krx-bottom{display:grid!important;position:fixed!important;
   if(entry)panel?.scrollIntoView({behavior:'smooth',block:'start'});
   else if(view==='consensus')document.getElementById('krFourModelConsensus')?.scrollIntoView({behavior:'smooth',block:'start'});
   else if(view==='preview')preview?.scrollIntoView({behavior:'smooth',block:'start'});
-  else if(view==='ai')nav?.scrollIntoView({behavior:'smooth',block:'start'});
+  else if(view==='odds'){
+   const odds=document.getElementById('krRaceOddsPanel');
+   if(odds){odds.hidden=false;odds.style.setProperty('display','block','important');}
+   const status=document.getElementById('krRaceOddsStatus');
+   if(status)status.textContent='選択中レースのBOAT RACE公式オッズを取得しています…';
+   odds?.scrollIntoView({behavior:'smooth',block:'start'});
+   if(typeof window.loadSelectedRaceOdds==='function'){
+    Promise.resolve(window.loadSelectedRaceOdds(true)).catch(error=>{if(status)status.textContent='オッズ取得失敗：'+(error?.message||String(error));});
+   }else if(status)status.textContent='オッズ取得機能を初期化できませんでした。ページを再読み込みしてください。';
+  }else if(view==='result'){
+   const result=document.getElementById('krRaceResultPanel');
+   if(result){result.hidden=false;result.style.setProperty('display','block','important');}
+   const status=document.getElementById('krRaceResultStatus');
+   if(status)status.textContent='選択中レースの確定結果を確認しています…';
+   result?.scrollIntoView({behavior:'smooth',block:'start'});
+   if(typeof window.loadSelectedRaceResult==='function'){
+    Promise.resolve(window.loadSelectedRaceResult(true)).catch(error=>{if(status)status.textContent='結果取得失敗：'+(error?.message||String(error));});
+   }else if(status)status.textContent='結果取得機能を初期化できませんでした。ページを再読み込みしてください。';
+  }else if(view==='ai')nav?.scrollIntoView({behavior:'smooth',block:'start'});
  }
  const prevSwitch=window.switchMainTab;
  if(typeof prevSwitch==='function'){
