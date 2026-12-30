@@ -4023,7 +4023,9 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     scenarios_json=excluded.scenarios_json, predicted_tickets_json=excluded.predicted_tickets_json,
                     combined_odds=excluded.combined_odds, stake_tier=excluded.stake_tier,
                     feature_evidence_json=excluded.feature_evidence_json, prediction_source=excluded.prediction_source,
-                    saved_at=excluded.saved_at""",
+                    saved_at=excluded.saved_at
+                    WHERE race_predictions.prediction_source = excluded.prediction_source
+                       OR race_predictions.prediction_source NOT IN ('auto','manual')""",
                     (race_date, str(race.venue), int(race.race_no), json.dumps(selected_heads),
                      json.dumps(ranking, ensure_ascii=False), json.dumps(scenarios, ensure_ascii=False),
                      json.dumps(tickets, ensure_ascii=False), combined_odds, stake_tier,
@@ -4099,7 +4101,9 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                         ON CONFLICT(race_date,venue_code,race_no,scenario_key) DO UPDATE SET
                         scenario_label=excluded.scenario_label,head_boat=excluded.head_boat,
                         score=excluded.score,tickets_json=excluded.tickets_json,
-                        prediction_source=excluded.prediction_source,saved_at=excluded.saved_at""",
+                        prediction_source=excluded.prediction_source,saved_at=excluded.saved_at
+                        WHERE race_scenario_predictions.prediction_source = excluded.prediction_source
+                           OR race_scenario_predictions.prediction_source NOT IN ('auto','manual')""",
                         (race_date, venue, race_no, key, label, head, score,
                          json.dumps(tickets, ensure_ascii=False),
                          prediction_source if prediction_source in ("auto","manual") else "legacy", saved_at))
