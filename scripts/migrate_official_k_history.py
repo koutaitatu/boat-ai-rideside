@@ -64,7 +64,7 @@ def row_digest(rows) -> str:
     h = hashlib.sha256()
     for row in rows:
         h.update(json.dumps(row, ensure_ascii=False, separators=(",", ":"), default=str).encode())
-        h.update(b"\\n")
+        h.update(b"\n")
     return h.hexdigest()
 
 
