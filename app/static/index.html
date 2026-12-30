@@ -5420,6 +5420,7 @@ body #krestivaRaceHub{margin-bottom:14px!important}
 <button type="button" onclick="selectRaceAndLoad(Number(document.getElementById('race').value||1),'preview')"><span class="kr-step-number">2</span><span class="kr-step-label">直前情報</span></button>
 <button type="button" onclick="selectRaceAndLoad(Number(document.getElementById('race').value||1),'ai')"><span class="kr-step-number">3</span><span class="kr-step-label">AI予想</span></button>
 <button type="button" onclick="selectRaceAndLoad(Number(document.getElementById('race').value||1),'odds')"><span class="kr-step-number">4</span><span class="kr-step-label">オッズ</span></button>
+<button type="button" onclick="selectRace(Number(document.getElementById('race').value||1));switchMainTab('ai');window.krestivaSetRaceDetailView?.('result')"><span class="kr-step-number">5</span><span class="kr-step-label">確定結果</span></button>
 </div>
 </div>
     <div class="kr-race-table-wrap"><table class="kr-race-table"><thead><tr><th>R</th><th>締切</th><th>AI評価</th><th>注目度</th><th>状況</th><th>オッズ判定</th></tr></thead><tbody id="krRaceDetailRows"><tr><td colspan="6">競艇場を選択するとレース一覧を表示します。</td></tr></tbody></table></div>
