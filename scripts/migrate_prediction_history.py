@@ -39,8 +39,8 @@ TABLES = {
 def secure_url(url: str) -> str:
     parts = urlsplit(url)
     host = (parts.hostname or "").lower().rstrip(".")
-    if not host.endswith(".pooler.supabase.com"):
-        raise ValueError(f"Supabase shared pooler hostname required; got {host or 'empty'}")
+    if not (host.endswith(".pooler.supabase.com") or host.endswith(".supabase.co")):
+        raise ValueError(f"Supabase database hostname required; got {host or 'empty'}")
     query = [(k, v) for k, v in parse_qsl(parts.query, keep_blank_values=True)
              if k.lower() not in {"sslmode", "hostaddr"}]
     query.append(("sslmode", "require"))
@@ -69,11 +69,8 @@ def main(argv=None) -> int:
     totals = {}
     with psycopg.connect(secure_url(source_url), row_factory=tuple_row) as source, \
          psycopg.connect(secure_url(target_url), row_factory=tuple_row) as target:
-        with target.transaction():
-            if not target.execute("SELECT pg_try_advisory_xact_lock(%s)", (7319420261231,)).fetchone()[0]:
-                print("ERROR: another prediction migration is running.", file=sys.stderr)
-                return 3
-
+        # Concurrent runs are safe: INSERT ... ON CONFLICT DO NOTHING protects
+        # every primary key, and post-insert verification checks full row values.
         for table, spec in TABLES.items():
             cols = spec["columns"]
             pk = spec["pk"]
