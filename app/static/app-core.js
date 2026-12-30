@@ -2667,6 +2667,27 @@ async function selectAiRaceQuickAndLoad(value){
 }
 async function selectRaceAndLoad(number,mode){
   selectRace(number);
+  // Finished races remain on the race detail page; only active/upcoming races
+  // may use the automatic odds-first navigation.
+  if(mode==='odds'){
+    const venueCode=String(document.getElementById('venue')?.value||'');
+    const date=selectedRaceDate();
+    const raceNo=Number(number)||1;
+    const info=typeof venueInfo==='function'?venueInfo(venueCode):null;
+    const raceList=typeof venueRaceCache!=='undefined'?venueRaceCache.get(venueCode+':'+date):null;
+    const raceInfo=raceList?.races?.find(item=>Number(item.race_no)===raceNo);
+    const raceStatus=String(raceInfo?.status||'').trim();
+    const closeMs=Date.parse(String(raceInfo?.closed_at||''));
+    const finished=String(info?.status||'').trim()==='終了'
+      || !!raceInfo?.has_result
+      || raceStatus==='結果確定'
+      || (Number.isFinite(closeMs)&&closeMs<Date.now());
+    if(finished){
+      mode='result';
+      const note=document.getElementById('krRaceSelectedStatus');
+      if(note)note.textContent='開催終了・締切済みのため、オッズ画面へは移動せずレース詳細に留まります。確定結果を確認できます。';
+    }
+  }
   // Reflect the exact selected race in the race-hub detail card.
   const selectedVenue=String(document.getElementById('venue')?.value||'');
   const selectedVenueName=(typeof venueNames!=='undefined'&&venueNames[Number(selectedVenue)])||'選択中の競艇場';
