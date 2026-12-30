@@ -10757,6 +10757,31 @@ if(nightlyFold){
    });
    content?.appendChild(heading);
    const combo=data.winning_combination||order.join('-');
+   // Resolve the official race title (開催名) from the same day's venue
+   // program feed. Keep result rendering intact if the optional lookup fails.
+   let raceTitle=String(data.race_title||data.title||'').trim();
+   try{
+    const raceDateKey=String(date||'').replace(/-/g,'');
+    if(!raceTitle&&raceDateKey&&venue){
+     const programResponse=await fetch('/api/venue/'+encodeURIComponent(venue)+'/races/today?date='+encodeURIComponent(raceDateKey),{cache:'force-cache'});
+     if(programResponse.ok){
+      const program=await programResponse.json();
+      const raceInfo=(program.races||[]).find(item=>Number(item.race_no)===Number(race));
+      raceTitle=String(raceInfo?.title||'').trim();
+      const subtitle=String(raceInfo?.subtitle||'').trim();
+      if(raceTitle&&subtitle&&!raceTitle.includes(subtitle))raceTitle+='｜'+subtitle;
+     }
+    }
+   }catch(titleError){console.warn('RACE_TITLE_LOOKUP_FAILED',titleError);}
+   if(raceTitle){
+    const event=document.createElement('div');event.className='kr-race-result-meta';
+    event.style.marginBottom='10px';
+    event.style.border='1px solid #4c7698';
+    event.style.background='#1b3854';
+    event.style.fontWeight='900';
+    event.textContent='開催名｜'+raceTitle;
+    content?.appendChild(event);
+   }
    const meta=document.createElement('div');meta.className='kr-race-result-meta';
    meta.textContent='確定結果｜'+label(c)+'｜3連単 '+combo+'｜取得元 '+(data.source||'BOATERS')+'｜取得 '+(data.received_at||'時刻不明');
    content?.appendChild(meta);
