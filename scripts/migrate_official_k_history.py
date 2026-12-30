@@ -112,8 +112,9 @@ def main(argv: list[str] | None = None) -> int:
         with source.transaction():
             source.execute("SET TRANSACTION READ ONLY")
             source.execute("SET LOCAL statement_timeout = '120s'")
-            source.execute("SELECT COUNT(*), MIN(race_date), MAX(race_date) FROM official_k_results")
-            source_summary = source.fetchone()
+            source_summary = source.execute(
+                "SELECT COUNT(*), MIN(race_date), MAX(race_date) FROM official_k_results"
+            ).fetchone()
 
         print(f"SOURCE_SUMMARY rows={source_summary[0]} min={source_summary[1]} max={source_summary[2]}")
         if args.dry_run:
