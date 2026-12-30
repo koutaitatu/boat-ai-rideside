@@ -2942,7 +2942,7 @@ async def _official_odds_metadata_watch_worker():
                     raise
                 except Exception as race_exc:
                     _official_odds_change_watch_status["failed"] += 1
-                    _official_odds_change_watch_status["last_error"] = f"{type(race_exc).__name__}: {str(race_exc)[:220]}"
+                    _official_odds_change_watch_status["last_error"] = f"{type(race_exc).__name__}: {str(race_exc)[:1800]}"
                     provider.record_odds_update(
                         today, venue_no, race_no, source="BOAT RACE公式サイト（更新時刻監視）",
                         success=False, error=_official_odds_change_watch_status["last_error"],
@@ -3192,7 +3192,7 @@ async def _background_odds_worker():
                                 "target_minutes": target, "error": _odds_worker_status["last_error"]}
                             await asyncio.to_thread(
                                 _record_scheduled_odds_failure, today, venue_no, race_no,
-                                target, f"{type(exc).__name__}: {str(exc)[:300]}"
+                                target, f"{type(exc).__name__}: {str(exc)[:1800]}"
                             )
                             logger.warning(
                                 "SCHEDULED_ODDS_CAPTURE_FAILED venue=%s race=%s target=%s error=%s",
