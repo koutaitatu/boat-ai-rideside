@@ -3911,6 +3911,87 @@ async function loadOdds(skipHeadSelection=false){
   }
 }
 
+
+/* Race detail subpanels: explicit loaders used by the integrated mobile tabs. */
+async function loadSelectedRaceOdds(force=false){
+ const status=document.getElementById('krRaceOddsStatus');
+ const target=document.getElementById('krRaceOddsContent');
+ const board=document.getElementById('oddsBoard');
+ const venue=Number(document.getElementById('venue')?.value||0);
+ const race=Number(document.getElementById('race')?.value||0);
+ if(!target||!status)return false;
+ if(venue<1||venue>24||race<1||race>12){status.textContent='開催場・レース番号を選択してください。';return false;}
+ status.textContent='選択中レースのオッズを確認しています…';
+ target.textContent='オッズを取得中…';
+ try{
+  const ok=await loadOdds(true);
+  if(board&&board.innerHTML.trim()){
+   target.innerHTML=board.innerHTML;
+   target.querySelectorAll('button').forEach(button=>button.remove());
+  }else target.textContent='';
+  if(ok){
+   status.textContent=document.getElementById('oddsStatus')?.textContent||'オッズを表示しました。';
+   if(!target.textContent.trim()&&!target.querySelector('*'))target.textContent='有効なオッズ表示がありません。';
+   return true;
+  }
+  status.textContent=document.getElementById('oddsStatus')?.textContent||'最新オッズを取得できませんでした。';
+  return false;
+ }catch(error){
+  status.textContent='オッズ取得失敗：'+(error?.message||String(error));
+  return false;
+ }
+}
+window.loadSelectedRaceOdds=loadSelectedRaceOdds;
+
+async function loadSelectedRaceResult(force=false){
+ const status=document.getElementById('krRaceResultStatus');
+ const target=document.getElementById('krRaceResultContent');
+ const date=String(document.getElementById('raceDate')?.value||localDateString()).replace(/-/g,'');
+ const venue=Number(document.getElementById('venue')?.value||0);
+ const race=Number(document.getElementById('race')?.value||0);
+ if(!target||!status)return false;
+ if(!/^\\d{8}$/.test(date)||venue<1||venue>24||race<1||race>12){status.textContent='開催日・競艇場・レース番号を確認してください。';return false;}
+ status.textContent='確定結果を取得しています…';
+ target.textContent='結果を確認中…';
+ try{
+  const response=await fetch('/api/result/'+date+'/'+venue+'/'+race,{cache:'no-store',headers:{'Accept':'application/json'}});
+  const data=await response.json();
+  if(!response.ok)throw new Error(data.detail||('HTTP '+response.status));
+  target.replaceChildren();
+  const order=Array.isArray(data.finish_order)?data.finish_order:[];
+  const payouts=data.payouts&&typeof data.payouts==='object'?data.payouts:{};
+  const trifecta=Array.isArray(payouts.trifecta)?payouts.trifecta:[];
+  const heading=document.createElement('p');
+  heading.textContent=order.length?'着順：'+order.join(' - '):'着順データは未掲載です。';
+  target.appendChild(heading);
+  if(trifecta.length){
+   const title=document.createElement('h3');title.textContent='3連単 払戻';target.appendChild(title);
+   trifecta.forEach(item=>{
+    const row=document.createElement('p');
+    if(item&&typeof item==='object'){
+     const combination=item.combination||item.ticket||item.result||[item.first,item.second,item.third].filter(v=>v!=null).join('-');
+     const payout=item.payout??item.amount??item.return??'—';
+     row.textContent=String(combination||'組合せ不明')+'　'+String(payout)+(String(payout).includes('円')?'':'円')+(item.popularity?'（'+item.popularity+'番人気）':'');
+    }else row.textContent=String(item);
+    target.appendChild(row);
+   });
+   status.textContent=(data.source||'結果データ')+'から取得しました。'+(data.warning||'');
+  }else{
+   const note=document.createElement('p');
+   note.textContent=data.warning||data.note||'確定結果はまだ公開されていません。';
+   target.appendChild(note);
+   status.textContent='結果データを確認しました。確定結果が未公開、または取得元にありません。';
+  }
+  if(data.received_at){const time=document.createElement('small');time.textContent='取得時刻：'+data.received_at;target.appendChild(time);}
+  return true;
+ }catch(error){
+  status.textContent='結果取得失敗：'+(error?.message||String(error));
+  target.textContent=status.textContent;
+  return false;
+ }
+}
+window.loadSelectedRaceResult=loadSelectedRaceResult;
+
 async function refreshOddsFromAiQuickNav(){
  const button=document.getElementById('aiQuickRefreshOddsButton');
  if(button?.disabled)return false;
