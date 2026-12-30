@@ -2333,11 +2333,11 @@ async function loadVenueRaces(){
     if(typeof updateCurrentRaceBanner==='function')updateCurrentRaceBanner();
     status.textContent=venueName+'（場コード'+venue+'）／ '+data.date+' ／ '+data.races.length+'レース ／ '+data.source+(refreshError?' ／ 最新取得に失敗したため保存済み一覧を表示中':(data.fromLocalCache?' ／ 保存済み一覧を表示中':'（非公式・前日は公開データが残っていない場合があります）'));
     status.setAttribute('aria-busy','false');
-    const selectedRaceNo=Number(document.getElementById('race').value)||1;
+    // Always render the daily schedule in canonical race order (1R to 12R).
+    // The selected race is highlighted independently; it must never be moved
+    // ahead of earlier races in the chronological list.
     const orderedRaces=[...data.races].sort((a,b)=>{
       const aNo=Number(a.race_no),bNo=Number(b.race_no);
-      if(aNo===selectedRaceNo)return -1;
-      if(bNo===selectedRaceNo)return 1;
       return aNo-bNo;
     });
     orderedRaces.forEach(race=>{
