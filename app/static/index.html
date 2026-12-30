@@ -10629,9 +10629,15 @@ if(nightlyFold){
   try{
    const params=new URLSearchParams({race_date:c.date});
    for(let boat=1;boat<=6;boat++)params.append('heads',String(boat));
-   const response=await fetch('/api/odds/safari-import/'+encodeURIComponent(c.venue)+'/'+encodeURIComponent(c.race)+'?'+params.toString(),{cache:'no-store'});
-   const data=await response.json();
-   if(!response.ok)throw new Error(data.detail||'保存済みオッズを取得できませんでした（HTTP '+response.status+'）。');
+   let sourceMode='BOAT RACE公式';
+   let response=await fetch('/api/odds/official/'+encodeURIComponent(c.venue)+'/'+encodeURIComponent(c.race),{cache:'no-store',headers:{'Accept':'application/json'}});
+   let data=await response.json().catch(()=>({}));
+   if(!response.ok||data.available!==true||data.official_only!==true){
+    sourceMode='BOATERS保存データ';
+    response=await fetch('/api/odds/safari-import/'+encodeURIComponent(c.venue)+'/'+encodeURIComponent(c.race)+'?'+params.toString(),{cache:'no-store'});
+    data=await response.json().catch(()=>({}));
+    if(!response.ok)throw new Error(data.detail||'公式・保存済みオッズを取得できませんでした（HTTP '+response.status+'）。');
+   }
    const now=raceContext();if(request!==oddsRequest||key!==now.date+'-'+now.venue+'-'+now.race)return false;
    const odds=data.all_odds&&typeof data.all_odds==='object'?data.all_odds:(data.odds&&typeof data.odds==='object'?data.odds:{});
    const rows=Object.entries(odds).map(([ticket,value])=>({ticket:String(ticket),value:Number(value)}))
@@ -10655,9 +10661,9 @@ if(nightlyFold){
    content?.appendChild(grid);
    const captured=data.closing_fetched_at||data.captured_at||data.fetched_at||'取得時刻不明';
    const note=document.createElement('div');note.className='kr-race-result-meta';
-   note.textContent='保存データ '+rows.length+'/'+expected+'点｜'+(isClosing?'締切時保存':isHistorical?'過去保存データ':isStale?'保存済み・時刻確認不可':'最新保存データ')+'｜取得 '+captured+'。'+(isStale||isHistorical?'投票用の最新オッズではありません。':'');
+   note.textContent=sourceMode+' '+rows.length+'/'+expected+'点｜'+(isClosing?'締切時':isHistorical?'過去保存データ':isStale?'保存済み・時刻確認不可':'取得データ')+'｜取得 '+captured+'。'+(isStale||isHistorical?'投票用の最新オッズではありません。':'');
    content?.appendChild(note);
-   if(status)status.textContent=label(c)+'｜オッズ画面と同じSafari保存データを表示しています。';
+   if(status)status.textContent=label(c)+'｜'+sourceMode+'の3連単オッズを表示しています。';
    oddsKey=key;return true;
   }catch(e){if(request===oddsRequest&&status)status.textContent='オッズ取得失敗：'+(e?.message||String(e));return false;}
  };
@@ -11686,7 +11692,14 @@ body.kr-race-active .krx-bottom{display:grid!important;position:fixed!important;
      return;
     }
     if(key==='odds'||key==='result'){window.krestivaSetRaceDetailView?.(key);return;}
-    window.selectRaceAndLoad(race,key==='entry'?'boats':key);
+    if(key==='entry'||key==='preview'){
+     window.krestivaSetRaceDetailView?.(key);
+     if(typeof window.loadLive==='function'){
+      Promise.resolve(window.loadLive(75000,true)).finally(()=>window.krestivaSetRaceDetailView?.(key));
+     }
+     return;
+    }
+    window.selectRaceAndLoad(race,'ai');
    });
    nav.appendChild(b);
   });
