@@ -318,35 +318,8 @@ function updateKrestivaFavoriteButton(){
 function hasVenueStatusForSelectedDate(){return venueStatusSavedDate===selectedRaceDate()&&Object.keys(venueStatusData||{}).length>0;}
 function renderKrestivaRaceHub(){
  const grid=document.getElementById('krRaceVenueGrid');if(!grid)return;
- // iOS Safari can occasionally miss dynamically-created button click events.
- // A delegated capture-phase touch handler keeps venue cards reliably tappable.
- if(grid.dataset.krTouchBound!=='1'){
-  grid.dataset.krTouchBound='1';
-  let venueTouchStart=null;
-  grid.addEventListener('touchstart',event=>{
-   const touch=event.touches&&event.touches[0];
-   venueTouchStart=touch?{x:touch.clientX,y:touch.clientY,id:touch.identifier}:null;
-  },{capture:true,passive:true});
-  grid.addEventListener('touchmove',event=>{
-   const touch=event.touches&&event.touches[0];
-   if(!venueTouchStart||!touch)return;
-   if(Math.abs(touch.clientX-venueTouchStart.x)>10||Math.abs(touch.clientY-venueTouchStart.y)>10)venueTouchStart.moved=true;
-  },{capture:true,passive:true});
-  grid.addEventListener('touchcancel',()=>{venueTouchStart=null;},{capture:true,passive:true});
-  grid.addEventListener('touchend',event=>{
-   const start=venueTouchStart;venueTouchStart=null;
-   if(!start||start.moved)return;
-   const touch=event.changedTouches&&Array.from(event.changedTouches).find(item=>item.identifier===start.id);
-   if(!touch||Math.abs(touch.clientX-start.x)>10||Math.abs(touch.clientY-start.y)>10)return;
-   const button=event.target.closest('.kr-race-venue');
-   if(!button||!grid.contains(button))return;
-   const code=button.dataset.venueCode;
-   if(!code)return;
-   event.preventDefault();
-   event.stopPropagation();
-   selectKrestivaHubVenue(code);
-  },{capture:true,passive:false});
- }
+ // Use native button clicks as the single venue-selection path.
+
 
  const selected=Number(document.getElementById('venue')?.value||0);
  // Keep all 24 venues selectable, including venues whose program has ended.
@@ -438,7 +411,7 @@ function renderKrestivaRaceHub(){
   state.classList.toggle('is-finished',ended);state.classList.toggle('is-not-scheduled',rawStatus==='未開催');state.classList.toggle('is-unavailable',!info);button.append(title,mode,state,meta,raceMeta,countdown);
   const ariaParts=[name,status];
   if(!ended&&rawStatus!=='未開催')ariaParts.push(mode.textContent,'締切 '+meta.textContent);
-  button.setAttribute('aria-label',ariaParts.filter(Boolean).join('・'));button.addEventListener('click',()=>selectKrestivaHubVenue(code));grid.appendChild(button);
+  button.setAttribute('aria-label',ariaParts.filter(Boolean).join('・'));button.addEventListener('click',event=>{event.preventDefault();selectKrestivaHubVenue(event.currentTarget.dataset.venueCode);});grid.appendChild(button);
  });
  if(!grid.children.length){
   const empty=document.createElement('div');empty.className='kr-race-empty';
