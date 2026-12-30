@@ -18,6 +18,7 @@ import argparse
 import hashlib
 import json
 import os
+import socket
 import sys
 from datetime import date, timedelta
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
@@ -38,10 +39,24 @@ INSERT_SQL = (
 )
 
 
-def require_ssl(url: str) -> str:
+def require_ssl_ipv4(url: str) -> str:
+    """Require TLS and pin DNS resolution to IPv4 while retaining hostname for TLS verification."""
     parts = urlsplit(url)
-    query = [(key, value) for key, value in parse_qsl(parts.query, keep_blank_values=True) if key.lower() != "sslmode"]
-    query.append(("sslmode", "require"))
+    if not parts.hostname:
+        raise ValueError("Database URL must contain a hostname.")
+    port = parts.port or 5432
+    addresses = sorted({
+        item[4][0]
+        for item in socket.getaddrinfo(parts.hostname, port, family=socket.AF_INET, type=socket.SOCK_STREAM)
+    })
+    if not addresses:
+        raise OSError(f"No IPv4 address available for database host {parts.hostname}.")
+    query = [
+        (key, value)
+        for key, value in parse_qsl(parts.query, keep_blank_values=True)
+        if key.lower() not in {"sslmode", "hostaddr"}
+    ]
+    query.extend((("sslmode", "require"), ("hostaddr", addresses[0])))
     return urlunsplit((parts.scheme, parts.netloc, parts.path, urlencode(query), parts.fragment))
 
 
@@ -49,7 +64,7 @@ def row_digest(rows) -> str:
     h = hashlib.sha256()
     for row in rows:
         h.update(json.dumps(row, ensure_ascii=False, separators=(",", ":"), default=str).encode())
-        h.update(b"\n")
+        h.update(b"\\n")
     return h.hexdigest()
 
 
@@ -82,8 +97,8 @@ def main(argv: list[str] | None = None) -> int:
         print("ERROR: --end must be on or after --start.", file=sys.stderr)
         return 2
 
-    source_options = require_ssl(source_url)
-    target_options = require_ssl(target_url)
+    source_options = require_ssl_ipv4(source_url)
+    target_options = require_ssl_ipv4(target_url)
 
     with psycopg.connect(source_options, row_factory=tuple_row, autocommit=False) as source, \
          psycopg.connect(target_options, row_factory=tuple_row, autocommit=False) as target:
