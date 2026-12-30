@@ -11730,11 +11730,23 @@ body.kr-race-active .krx-bottom{display:grid!important;position:fixed!important;
   }else if(view==='preview'){
    document.getElementById('previewSection')?.scrollIntoView({behavior:'smooth',block:'start'});
   }else if(view==='odds'){
-   document.getElementById('krRaceOddsPanel')?.scrollIntoView({behavior:'smooth',block:'start'});
-   loadSelectedRaceOdds();
+   const panel=document.getElementById('krRaceOddsPanel');
+   if(panel){panel.hidden=false;panel.style.setProperty('display','block','important');}
+   const status=document.getElementById('krRaceOddsStatus');
+   if(status)status.textContent='選択中レースのBOAT RACE公式オッズを取得しています…';
+   panel?.scrollIntoView({behavior:'smooth',block:'start'});
+   Promise.resolve(window.loadSelectedRaceOdds(true)).catch(error=>{
+    if(status)status.textContent='オッズ取得失敗：'+(error?.message||String(error));
+   });
   }else if(view==='result'){
-   document.getElementById('krRaceResultPanel')?.scrollIntoView({behavior:'smooth',block:'start'});
-   loadSelectedRaceResult();
+   const panel=document.getElementById('krRaceResultPanel');
+   if(panel){panel.hidden=false;panel.style.setProperty('display','block','important');}
+   const status=document.getElementById('krRaceResultStatus');
+   if(status)status.textContent='選択中レースの確定結果を確認しています…';
+   panel?.scrollIntoView({behavior:'smooth',block:'start'});
+   Promise.resolve(window.loadSelectedRaceResult(true)).catch(error=>{
+    if(status)status.textContent='結果取得失敗：'+(error?.message||String(error));
+   });
   }else if(view==='ai'){
    document.getElementById('krRaceDetailSubtabs')?.scrollIntoView({behavior:'smooth',block:'start'});
   }
