@@ -10775,7 +10775,36 @@ if(nightlyFold){
     card.append(caption,value);stats.appendChild(card);
    }
    if(stats.childElementCount)content?.appendChild(stats);
-   if(status)status.textContent='確定結果を取得・保存しました。';
+   const audit=document.createElement('div');
+   audit.className='kr-race-result-meta';
+   audit.style.marginTop='12px';
+   audit.style.border='1px solid #4c7698';
+   audit.style.fontWeight='800';
+   const ticketCount=Number(data.ticket_count)||0;
+   const expected=Number(data.expected_ticket_count)||28;
+   if(ticketCount===expected&&data.winning_ticket_in_prediction===true){
+    audit.style.background='#123f35';
+    audit.style.borderColor='#35bd8a';
+    audit.style.color='#c9ffe9';
+    audit.textContent='🎯 AI予想の買い目一致！｜的中 '+combo+'｜照合 '+ticketCount+'/'+expected+'点';
+   }else if(ticketCount===expected&&data.winning_ticket_in_prediction===false){
+    audit.style.background='#3b2630';
+    audit.style.borderColor='#d16b7c';
+    audit.style.color='#ffe0e6';
+    audit.textContent='不的中｜AI予想の28点に確定結果 '+combo+' は含まれていません。';
+   }else if(ticketCount>0){
+    audit.style.background='#3a321c';
+    audit.style.borderColor='#b99a4b';
+    audit.style.color='#ffefbd';
+    audit.textContent='照合未完了｜AI予想 '+ticketCount+'/'+expected+'点。全点の保存確認ができていません。';
+   }else{
+    audit.style.background='#263447';
+    audit.style.borderColor='#60758c';
+    audit.style.color='#d6e2ef';
+    audit.textContent='未照合｜このレースのAI予想買い目が保存されていないため、的中判定はできません。';
+   }
+   content?.appendChild(audit);
+   if(status)status.textContent='確定結果を取得・保存し、保存済みAI予想の買い目と照合しました。';
    resultKey=key;return true;
   }catch(e){if(request===resultRequest&&status)status.textContent='結果取得失敗：'+(e?.message||String(e));return false;}
  };
