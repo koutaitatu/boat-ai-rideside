@@ -2188,7 +2188,10 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             ]
             save_result = self._save_official_k_rows_without_overwrite(db, rows_to_save, date_text)
             db.execute("""INSERT INTO official_k_files(file_date,status,records_count,sha256,collected_at,note)
-                VALUES(?,?,?,?,?,?) ON CONFLICT(file_date) DO NOTHING""",
+                VALUES(?,?,?,?,?,?) ON CONFLICT(file_date) DO UPDATE SET
+                status=excluded.status, records_count=excluded.records_count, sha256=excluded.sha256,
+                collected_at=excluded.collected_at, note=excluded.note
+                WHERE official_k_files.status <> 'complete' AND excluded.status = 'complete'""",
                 (date_text, "incomplete" if unfinished else "complete", len(parsed),
                  hashlib.sha256(content).hexdigest(), collected,
                  "手動アップロード。未終了の場あり" if unfinished else "手動アップロードで正常に取り込みました"))
@@ -2342,7 +2345,11 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                                         with self._db_connect() as db:
                                             save_result = self._save_official_k_rows_without_overwrite(db, race_rows, day_text)
                                             db.execute("""INSERT INTO official_k_files(file_date,status,records_count,sha256,collected_at,note)
-                                                VALUES(?, 'complete', ?, ?, ?, ?) ON CONFLICT(file_date) DO NOTHING""",
+                                                VALUES(?, 'complete', ?, ?, ?, ?) ON CONFLICT(file_date) DO UPDATE SET
+                                                status=excluded.status, records_count=excluded.records_count,
+                                                sha256=excluded.sha256, collected_at=excluded.collected_at,
+                                                note=excluded.note
+                                                WHERE official_k_files.status <> 'complete'""",
                                                 (day_text, len(race_rows), hashlib.sha256(fallback.content).hexdigest(),
                                                  now_text, "公式K配信元403のためBoatraceOpenAPIミラーから代替取得。非公式データとして出典を記録。"))
                                         self._official_k_import_status.update({
@@ -2391,7 +2398,10 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                                 ]
                                 save_result = self._save_official_k_rows_without_overwrite(db, rows_to_save, day_text)
                                 db.execute("""INSERT INTO official_k_files(file_date,status,records_count,sha256,collected_at,note)
-                                    VALUES(?,?,?,?,?,?) ON CONFLICT(file_date) DO NOTHING""",
+                                    VALUES(?,?,?,?,?,?) ON CONFLICT(file_date) DO UPDATE SET
+                status=excluded.status, records_count=excluded.records_count, sha256=excluded.sha256,
+                collected_at=excluded.collected_at, note=excluded.note
+                WHERE official_k_files.status <> 'complete' AND excluded.status = 'complete'""",
                                     (day_text, "incomplete" if unfinished else "complete", len(parsed),
                                      hashlib.sha256(response.content).hexdigest(), collected,
                                      "未終了の場があるため翌日以降に1回再取得" if unfinished else "正常に取り込みました"))
