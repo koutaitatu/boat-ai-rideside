@@ -9392,8 +9392,12 @@ body:has(.main-tab[data-tab="race"].active) .main-tabs{position:sticky!important
   const raceValue=Number($("krxRaceSelect")?.value||$("race")?.value||0);
   if(/^\d{8}$/.test(dateValue)&&venueValue>=1&&venueValue<=24&&raceValue>=1&&raceValue<=12){
    day=dateValue;venue=venueValue;race=raceValue;
-   if($("krxVenueSelect"))$("krxVenueSelect").value=String(venue);
+   if($("venue"))$("venue").value=String(venue);
+  if($("race"))$("race").value=String(race);
+  if($("raceDate"))$("raceDate").value=day.slice(0,4)+"-"+day.slice(4,6)+"-"+day.slice(6,8);
+  if($("krxVenueSelect"))$("krxVenueSelect").value=String(venue);
    if($("krxRaceSelect"))$("krxRaceSelect").value=String(race);
+  if(typeof persistSelectedRaceState==="function")persistSelectedRaceState();
   }
   const request=++independentTicketRequest,selected={day,venue,race};
   window.__krestivaIndependentTicketSelection=selected;
@@ -9565,9 +9569,9 @@ body:has(.main-tab[data-tab="race"].active) .main-tabs{position:sticky!important
  window.addEventListener('krestiva:selected-race-change',async event=>{
   const syncToken=++selectionSyncToken;
   const detail=event.detail||{};
-  const nextVenue=Number($("venue")?.value||detail.venue||0);
-  const nextRace=Number($("race")?.value||detail.race||0);
-  const nextDay=String($("raceDate")?.value||detail.date||"").replaceAll("-","").replaceAll("/","");
+  const nextVenue=Number(detail.venue||$("venue")?.value||0);
+  const nextRace=Number(detail.race||$("race")?.value||0);
+  const nextDay=String(detail.date||$("raceDate")?.value||"").replaceAll("-","").replaceAll("/","");
   if(nextVenue<1||nextVenue>24||nextRace<1||nextRace>12||!/^\\d{8}$/.test(nextDay))return;
   const venueChanged=nextVenue!==venue||nextDay!==day;
   venue=nextVenue;race=nextRace;day=nextDay;
