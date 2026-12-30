@@ -4015,7 +4015,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                                 feature_evidence = evidence
                         except (TypeError, ValueError, AttributeError):
                             pass
-                db.execute("""INSERT INTO race_predictions
+                cursor = db.execute("""INSERT INTO race_predictions
                     (race_date, venue_code, race_no, heads_json, ranking_json, scenarios_json, predicted_tickets_json, combined_odds, stake_tier, feature_evidence_json, prediction_source, saved_at)
                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     ON CONFLICT(race_date, venue_code, race_no) DO UPDATE SET
@@ -4031,7 +4031,8 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                      json.dumps(tickets, ensure_ascii=False), combined_odds, stake_tier,
                      json.dumps(feature_evidence or {}, ensure_ascii=False),
                      prediction_source if prediction_source in ("manual", "auto") else "legacy", saved_at))
-            return True
+                saved = cursor.rowcount == 1
+            return saved
         except (sqlite3.Error, TypeError, ValueError, KeyError):
             return False
 
@@ -4092,10 +4093,11 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             return False
         saved_at = datetime.now(ZoneInfo("Asia/Tokyo")).isoformat(timespec="seconds")
         try:
+            saved_count = 0
             with self._db_connect() as db:
                 for key, label, head, score in scenario_defs:
                     tickets = candidate_tickets([head])[:6]
-                    db.execute("""INSERT INTO race_scenario_predictions
+                    cursor = db.execute("""INSERT INTO race_scenario_predictions
                         (race_date,venue_code,race_no,scenario_key,scenario_label,head_boat,score,tickets_json,combined_odds,prediction_source,saved_at)
                         VALUES (?,?,?,?,?,?,?,?,NULL,?,?)
                         ON CONFLICT(race_date,venue_code,race_no,scenario_key) DO UPDATE SET
@@ -4107,7 +4109,9 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                         (race_date, venue, race_no, key, label, head, score,
                          json.dumps(tickets, ensure_ascii=False),
                          prediction_source if prediction_source in ("auto","manual") else "legacy", saved_at))
-            return True
+                    if cursor.rowcount == 1:
+                        saved_count += 1
+            return saved_count == len(scenario_defs)
         except (sqlite3.Error, TypeError, ValueError):
             logger.exception("SCENARIO_PREDICTION_SAVE_FAILED date=%s venue=%s race=%s", race_date, venue, race_no)
             return False

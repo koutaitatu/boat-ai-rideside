@@ -496,3 +496,28 @@ def test_saved_prediction_result_evaluation_rejects_incomplete_result(tmp_path, 
             ("20261227", "20", 2),
         ).fetchone()[0]
     assert count == 0
+
+
+def test_prediction_saves_report_cross_source_conflicts(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    from app.providers.boatrace_openapi import BoatRaceOpenAPIProvider
+
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    monkeypatch.setenv("BOAT_AI_DB_PATH", str(tmp_path / "prediction_rowcount.sqlite3"))
+    provider = BoatRaceOpenAPIProvider()
+    race = SimpleNamespace(race_date="20261231", venue=15, race_no=1)
+    ranking = [{"boat": boat, "score": 1.0 - boat / 10} for boat in range(1, 7)]
+
+    assert provider.save_race_prediction(race, ranking, {}, heads=[1], prediction_source="auto")
+    assert not provider.save_race_prediction(race, ranking, {}, heads=[2], prediction_source="manual")
+    assert provider.save_race_prediction(race, ranking, {}, heads=[3], prediction_source="auto")
+
+    scenarios = {
+        "escape": 0.8,
+        "sashi": [{"boat": 2, "probability": 0.7}],
+        "makuri": [{"boat": 3, "probability": 0.6}],
+        "makuri_sashi": [{"boat": 4, "probability": 0.5}],
+    }
+    assert provider.save_scenario_predictions(race, scenarios, ranking, prediction_source="auto")
+    assert not provider.save_scenario_predictions(race, scenarios, ranking, prediction_source="manual")
+    assert provider.save_scenario_predictions(race, scenarios, ranking, prediction_source="auto")
