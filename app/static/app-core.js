@@ -279,10 +279,22 @@ function selectKrestivaHubVenue(code){
  const status=String(info?.status||'').trim();
  if(!info||status!=='開催中'){
   selectRaceAndLoad(targetRace,'race');
+  const unavailable=!info||!status;
+  const message=unavailable
+    ?nameForVenue(number)+'を選択しました。開催情報未取得のため、オッズ画面へは移動しません。'
+    :nameForVenue(number)+'を選択しました。本日の開催は終了・未開催のため、オッズ画面へは移動しません。';
   const note=document.getElementById('krRaceSelectedStatus');
-  if(note)note.textContent=!info||!status
-    ?'開催情報未取得のため、オッズ画面へは移動しません。開催情報の取得後に選択できます。'
-    :'開催終了・未開催のため、オッズ画面へは移動しません。';
+  if(note)note.textContent=message;
+  const hubStatus=document.getElementById('krRaceHubStatus');
+  if(hubStatus)hubStatus.textContent=message+' 開催情報を確認後に更新します。';
+  const card=grid.querySelector('[data-venue-code="'+String(number)+'"]');
+  if(card){
+   card.classList.add('selected');
+   card.setAttribute('aria-pressed','true');
+   const state=card.querySelector('.kr-v-status');
+   if(state&&unavailable)state.textContent='選択中・情報待ち';
+  }
+  document.getElementById('krRaceSelectedVenue')?.scrollIntoView({behavior:'smooth',block:'start'});
   return;
  }
  selectRaceAndLoad(targetRace,'odds');
