@@ -1107,6 +1107,16 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 """)
                 db.execute("CREATE INDEX IF NOT EXISTS idx_official_k_racer_date ON official_k_results(racer_number, race_date)")
                 db.execute("""
+                    CREATE TABLE IF NOT EXISTS official_k_import_conflicts (
+                        conflict_key TEXT PRIMARY KEY, race_date TEXT NOT NULL,
+                        venue_code TEXT NOT NULL, race_no INTEGER NOT NULL,
+                        boat_no INTEGER NOT NULL, racer_number INTEGER NOT NULL,
+                        existing_payload_json TEXT NOT NULL, incoming_payload_json TEXT NOT NULL,
+                        source TEXT NOT NULL, detected_at TEXT NOT NULL
+                    )
+                """)
+                db.execute("CREATE INDEX IF NOT EXISTS idx_official_k_conflicts_date ON official_k_import_conflicts(race_date)")
+                db.execute("""
                     CREATE TABLE IF NOT EXISTS race_results (
                         race_date TEXT NOT NULL,
                         venue_code TEXT NOT NULL,
@@ -2113,6 +2123,43 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 "match": not mismatches and not extra,
                 "note": "読み取り専用。DBへの追加・更新・削除は行っていません。"}
 
+    def _save_official_k_rows_without_overwrite(self, db, rows, date_text: str):
+        """Insert only missing K rows; persist differing same-key payloads for review."""
+        if not rows:
+            return {"inserted": 0, "conflicts": 0}
+        existing_rows = db.execute("""
+            SELECT race_date,venue_code,race_no,boat_no,racer_number,racer_name,course_no,finish,
+                   motor_number,boat_number,exhibition_time,start_timing,source,collected_at
+            FROM official_k_results WHERE race_date=?
+        """, (date_text,)).fetchall()
+        existing = {(str(r[0]),str(r[1]),int(r[2]),int(r[3]),int(r[4])):tuple(r) for r in existing_rows}
+        conflicts = 0
+        now = datetime.now(ZoneInfo("Asia/Tokyo")).isoformat(timespec="seconds")
+        for row in rows:
+            key=(str(row[0]),str(row[1]),int(row[2]),int(row[3]),int(row[4]))
+            old=existing.get(key)
+            if old is None or list(old[5:12]) == list(row[5:12]):
+                continue
+            old_json=json.dumps(list(old[5:12]),ensure_ascii=False,sort_keys=True,default=str)
+            new_json=json.dumps(list(row[5:12]),ensure_ascii=False,sort_keys=True,default=str)
+            conflict_key=hashlib.sha256(json.dumps([key,old_json,new_json],ensure_ascii=False).encode("utf-8")).hexdigest()
+            db.execute("""
+                INSERT INTO official_k_import_conflicts
+                (conflict_key,race_date,venue_code,race_no,boat_no,racer_number,
+                 existing_payload_json,incoming_payload_json,source,detected_at)
+                VALUES(?,?,?,?,?,?,?,?,?,?) ON CONFLICT(conflict_key) DO NOTHING
+            """,(conflict_key,key[0],key[1],key[2],key[3],key[4],old_json,new_json,str(row[12]),now))
+            conflicts+=1
+        db.executemany("""
+            INSERT INTO official_k_results
+            (race_date,venue_code,race_no,boat_no,racer_number,racer_name,course_no,finish,
+             motor_number,boat_number,exhibition_time,start_timing,source,collected_at)
+            VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+            ON CONFLICT(race_date,venue_code,race_no,boat_no,racer_number) DO NOTHING
+        """,rows)
+        inserted=sum(1 for row in rows if (str(row[0]),str(row[1]),int(row[2]),int(row[3]),int(row[4])) not in existing)
+        return {"inserted":inserted,"conflicts":conflicts}
+
     def import_official_k_archive_bytes(self, filename: str, content: bytes):
         """Import one user-downloaded official K archive into persistent history."""
         if not self._db_available:
@@ -2133,22 +2180,15 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         collected = datetime.now(ZoneInfo("Asia/Tokyo")).isoformat(timespec="seconds")
         date_text = file_day.strftime("%Y%m%d")
         with self._db_connect() as db:
-            db.executemany("""INSERT INTO official_k_results
-                (race_date,venue_code,race_no,boat_no,racer_number,racer_name,course_no,finish,
-                 motor_number,boat_number,exhibition_time,start_timing,source,collected_at)
-                VALUES(?,?,?,?,?,?,?,?,?,?,?,?, 'BOAT RACE公式Kファイル（手動アップロード）',?)
-                ON CONFLICT(race_date,venue_code,race_no,boat_no,racer_number) DO UPDATE SET
-                racer_name=excluded.racer_name,course_no=excluded.course_no,finish=excluded.finish,
-                motor_number=excluded.motor_number,boat_number=excluded.boat_number,
-                exhibition_time=excluded.exhibition_time,start_timing=excluded.start_timing,
-                source=excluded.source,collected_at=excluded.collected_at""",
-                [(date_text, row["venue"], row["race_no"], row["boat"], row["racer_number"],
-                  row["racer_name"], row["course"], str(row["finish"]), row["motor_number"],
-                  row["boat_number"], row["exhibition_time"], row["start_timing"], collected) for row in parsed])
+            rows_to_save = [
+                (date_text,row["venue"],row["race_no"],row["boat"],row["racer_number"],row["racer_name"],
+                 row["course"],str(row["finish"]),row["motor_number"],row["boat_number"],
+                 row["exhibition_time"],row["start_timing"],
+                 "BOAT RACE公式Kファイル（手動アップロード）",collected) for row in parsed
+            ]
+            save_result = self._save_official_k_rows_without_overwrite(db, rows_to_save, date_text)
             db.execute("""INSERT INTO official_k_files(file_date,status,records_count,sha256,collected_at,note)
-                VALUES(?,?,?,?,?,?) ON CONFLICT(file_date) DO UPDATE SET status=excluded.status,
-                records_count=excluded.records_count,sha256=excluded.sha256,collected_at=excluded.collected_at,
-                note=excluded.note""",
+                VALUES(?,?,?,?,?,?) ON CONFLICT(file_date) DO NOTHING""",
                 (date_text, "incomplete" if unfinished else "complete", len(parsed),
                  hashlib.sha256(content).hexdigest(), collected,
                  "手動アップロード。未終了の場あり" if unfinished else "手動アップロードで正常に取り込みました"))
@@ -2300,19 +2340,9 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                                                 ))
                                     if race_rows:
                                         with self._db_connect() as db:
-                                            db.executemany("""INSERT INTO official_k_results
-                                                (race_date,venue_code,race_no,boat_no,racer_number,racer_name,course_no,finish,
-                                                 motor_number,boat_number,exhibition_time,start_timing,source,collected_at)
-                                                VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)
-                                                ON CONFLICT(race_date,venue_code,race_no,boat_no,racer_number) DO UPDATE SET
-                                                racer_name=excluded.racer_name,course_no=excluded.course_no,finish=excluded.finish,
-                                                motor_number=excluded.motor_number,boat_number=excluded.boat_number,
-                                                exhibition_time=excluded.exhibition_time,start_timing=excluded.start_timing,
-                                                source=excluded.source,collected_at=excluded.collected_at""", race_rows)
+                                            save_result = self._save_official_k_rows_without_overwrite(db, race_rows, day_text)
                                             db.execute("""INSERT INTO official_k_files(file_date,status,records_count,sha256,collected_at,note)
-                                                VALUES(?, 'complete', ?, ?, ?, ?) ON CONFLICT(file_date) DO UPDATE SET
-                                                status='complete',records_count=excluded.records_count,sha256=excluded.sha256,
-                                                collected_at=excluded.collected_at,note=excluded.note""",
+                                                VALUES(?, 'complete', ?, ?, ?, ?) ON CONFLICT(file_date) DO NOTHING""",
                                                 (day_text, len(race_rows), hashlib.sha256(fallback.content).hexdigest(),
                                                  now_text, "公式K配信元403のためBoatraceOpenAPIミラーから代替取得。非公式データとして出典を記録。"))
                                         self._official_k_import_status.update({
@@ -2325,8 +2355,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                                 detail = f"公式Kは403、代替APIも利用不可または対象データなし（HTTP {fallback.status_code}）"
                                 with self._db_connect() as db:
                                     db.execute("""INSERT INTO official_k_files(file_date,status,records_count,sha256,collected_at,note)
-                                        VALUES(?, 'blocked', 0, NULL, ?, ?) ON CONFLICT(file_date) DO UPDATE SET
-                                        status='blocked', collected_at=excluded.collected_at, note=excluded.note""",
+                                        VALUES(?, 'blocked', 0, NULL, ?, ?) ON CONFLICT(file_date) DO NOTHING""",
                                         (day_text, now_text, detail))
                                 self._official_k_import_status.update({
                                     "error": f"{day_text}: {detail}",
@@ -2340,8 +2369,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                                 note = "公式ファイル未公開（翌日以降に再確認）" if status == "incomplete" else "該当日の公式ファイルなし"
                                 with self._db_connect() as db:
                                     db.execute("""INSERT INTO official_k_files(file_date,status,records_count,sha256,collected_at,note)
-                                        VALUES(?,?,0,NULL,?,?) ON CONFLICT(file_date) DO UPDATE SET
-                                        status=excluded.status,collected_at=excluded.collected_at,note=excluded.note""",
+                                        VALUES(?,?,0,NULL,?,?) ON CONFLICT(file_date) DO NOTHING""",
                                         (day_text, status, now_text, note))
                                 self._official_k_import_status.update({"processed": offset + 1, "last_date": day_text})
                                 continue
@@ -2355,22 +2383,15 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                             unfinished = "この場の全レース終了後に登録" in decoded or "データは、全レース終了後に登録" in decoded
                             collected = datetime.now(ZoneInfo("Asia/Tokyo")).isoformat(timespec="seconds")
                             with self._db_connect() as db:
-                                db.executemany("""INSERT INTO official_k_results
-                                    (race_date,venue_code,race_no,boat_no,racer_number,racer_name,course_no,finish,
-                                     motor_number,boat_number,exhibition_time,start_timing,source,collected_at)
-                                    VALUES(?,?,?,?,?,?,?,?,?,?,?,?, 'BOAT RACE公式Kファイル',?)
-                                    ON CONFLICT(race_date,venue_code,race_no,boat_no,racer_number) DO UPDATE SET
-                                    racer_name=excluded.racer_name,course_no=excluded.course_no,finish=excluded.finish,
-                                    motor_number=excluded.motor_number,boat_number=excluded.boat_number,
-                                    exhibition_time=excluded.exhibition_time,start_timing=excluded.start_timing,
-                                    collected_at=excluded.collected_at""",
-                                    [(day_text, row["venue"], row["race_no"], row["boat"], row["racer_number"], row["racer_name"],
-                                      row["course"], str(row["finish"]), row["motor_number"], row["boat_number"],
-                                      row["exhibition_time"], row["start_timing"], collected) for row in parsed])
+                                rows_to_save = [
+                                    (day_text,row["venue"],row["race_no"],row["boat"],row["racer_number"],row["racer_name"],
+                                     row["course"],str(row["finish"]),row["motor_number"],row["boat_number"],
+                                     row["exhibition_time"],row["start_timing"],"BOAT RACE公式Kファイル",collected)
+                                    for row in parsed
+                                ]
+                                save_result = self._save_official_k_rows_without_overwrite(db, rows_to_save, day_text)
                                 db.execute("""INSERT INTO official_k_files(file_date,status,records_count,sha256,collected_at,note)
-                                    VALUES(?,?,?,?,?,?) ON CONFLICT(file_date) DO UPDATE SET status=excluded.status,
-                                    records_count=excluded.records_count,sha256=excluded.sha256,
-                                    collected_at=excluded.collected_at,note=excluded.note""",
+                                    VALUES(?,?,?,?,?,?) ON CONFLICT(file_date) DO NOTHING""",
                                     (day_text, "incomplete" if unfinished else "complete", len(parsed),
                                      hashlib.sha256(response.content).hexdigest(), collected,
                                      "未終了の場があるため翌日以降に1回再取得" if unfinished else "正常に取り込みました"))
