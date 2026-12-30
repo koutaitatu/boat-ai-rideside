@@ -2127,6 +2127,14 @@ function selectRace(number){
   document.querySelectorAll('.race-tab').forEach(btn=>btn.classList.toggle('active',Number(btn.dataset.race)===raceNo));
   updateCurrentRaceBanner();
   const quickRace=document.getElementById('aiRaceQuickSelect');if(quickRace)quickRace.value=String(raceNo);
+  // Keep every race-detail heading bound to the same canonical venue/race
+  // selection, including calls that bypass selectRaceAndLoad().
+  const venueCode=Number(document.getElementById('venue')?.value||14);
+  const venueName=venueNames[venueCode]||('場コード'+venueCode);
+  const selectedTitle=venueName+' '+raceNo+'R';
+  const selectedHeading=document.getElementById('krRaceSelectedVenue');if(selectedHeading)selectedHeading.textContent=selectedTitle;
+  const quickTitle=document.getElementById('krSelectedRaceQuickNavTitle');if(quickTitle)quickTitle.textContent=selectedTitle+' メニュー';
+  const listTitle=document.getElementById('krRaceListTitle');if(listTitle)listTitle.textContent=selectedTitle+' のレース情報';
   document.querySelectorAll('.daily-race').forEach(card=>card.classList.toggle('selected-race',Number(card.dataset.race)===raceNo));
   const cards=[...document.getElementById("dailyRaceList").children];
   const index=cards.findIndex(card=>Number(card.dataset.race)===raceNo);
@@ -2161,13 +2169,18 @@ async function refreshRaceProgress(){
       const raceNo=Number(card.dataset.race);
       const badge=card.querySelector('.race-progress');
       if(!badge)return;
+      const raceInfo=venueRaceCache.get(String(venue)+':'+date)?.races?.find(item=>Number(item.race_no)===raceNo);
+      const closeMs=Date.parse(String(raceInfo?.closed_at||''));
+      const resultConfirmed=!!raceInfo?.has_result||String(raceInfo?.status||'').trim()==='結果確定';
+      const deadlinePassed=Number.isFinite(closeMs)&&closeMs<=Date.now();
       let label;
-      if(venueFinished) label='終了';
+      if(venueFinished||resultConfirmed) label='終了';
+      else if(deadlinePassed) label='締切済み・結果確認中';
       else if(raceNo>current) label='開催前';
       else if(raceNo===current) label=labels[progress]||'開催状況確認中';
       else label='結果確認中';
       badge.textContent=label;
-      badge.title='BOAT RACE公式開催一覧：'+progress+'（'+current+'R）';
+      badge.title='BOAT RACE公式開催一覧：'+progress+'（'+current+'R）'+(Number.isFinite(closeMs)?'／締切 '+new Date(closeMs).toLocaleTimeString('ja-JP',{hour:'2-digit',minute:'2-digit'}):'');
     });
   }catch(error){
     // Keep the schedule-feed status visible if the official progress page is unavailable.
