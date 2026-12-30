@@ -1972,9 +1972,9 @@ async def _notify_ss_rank_if_qualified(race_date, venue_no, race_no, venue_label
         })
         telegram_token = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
         telegram_chat_id = os.getenv("TELEGRAM_CHAT_ID", "").strip()
-        if telegram_token and re.fullmatch(r"\\d+:[A-Za-z0-9_-]{30,}", telegram_token) and re.fullmatch(r"-?\\d{1,20}", telegram_chat_id):
+        if telegram_token and re.fullmatch(r"\d+:[A-Za-z0-9_-]{30,}", telegram_token) and re.fullmatch(r"-?\d{1,20}", telegram_chat_id):
             try:
-                telegram_message = "\\n".join([
+                telegram_message = "\n".join([
                     notification_title,
                     notification_body,
                     f"頭候補：{head_label}",
@@ -1997,7 +1997,7 @@ async def _notify_ss_rank_if_qualified(race_date, venue_no, race_no, venue_label
                                type(telegram_exc).__name__, race_date, venue_no, race_no)
         else:
             logger.info("SS_RANK_TELEGRAM_SKIPPED token_configured=%s chat_id_valid=%s",
-                        bool(telegram_token), bool(re.fullmatch(r"-?\\d{1,20}", telegram_chat_id)))
+                        bool(telegram_token), bool(re.fullmatch(r"-?\d{1,20}", telegram_chat_id)))
         logger.info("SS_RANK_PUSH_SENT date=%s venue=%s race=%s head_votes=%s ticket_votes=%s",
                     race_date, venue_no, race_no, strongest_head, strongest_ticket)
         return True
