@@ -521,11 +521,15 @@ async function loadKrestivaVenueDetail(){
  const cacheKey=venue+':'+date;
  try{
   let data=krestivaVenueDetailCache[cacheKey];
+  if(data&&!isVenueRacePayloadForSelection(data,venue,date)){delete krestivaVenueDetailCache[cacheKey];data=null;}
   if(!data||Date.now()-data.savedAt>180000){
    const response=await fetch('/api/venue/'+encodeURIComponent(venue)+'/races/today?date='+date,{cache:'no-store'});
    if(!response.ok)throw new Error('HTTP '+response.status);
-   data=await response.json();data.savedAt=Date.now();krestivaVenueDetailCache[cacheKey]=data;
+   data=await response.json();
+   if(!isVenueRacePayloadForSelection(data,venue,date))throw new Error('開催場・開催日・大会名が選択内容と一致しません。誤表示防止のため表示を停止しました。');
+   data.savedAt=Date.now();krestivaVenueDetailCache[cacheKey]=data;
   }
+  if(!isVenueRacePayloadForSelection(data,venue,date))throw new Error('保存済みレース情報の開催場・開催日・大会名が一致しません。');
   if(venue!==String(document.getElementById('venue')?.value||'')||date!==selectedRaceDate())return;
   const races=Array.isArray(data.races)?data.races:[];
   const liveCount=document.getElementById('krRaceLiveCount');
@@ -2244,10 +2248,20 @@ async function importFinishedResults(isAutomatic=false){
   }finally{if(button)button.disabled=false;finishedResultsImportInProgress=false}
 }
 
+function normalizeVenueMeetingTitle(value){
+  return String(value||'').normalize('NFKC').replace(/[\\s　]+/g,'').trim();
+}
 function isVenueRacePayloadForSelection(payload,venue,date){
   const payloadVenue=Number(payload?.venue);
   const payloadDate=String(payload?.date||'').replaceAll('-','');
-  return Number.isInteger(payloadVenue)&&payloadVenue===Number(venue)&&payloadDate===String(date).replaceAll('-','')&&Array.isArray(payload?.races);
+  if(!Number.isInteger(payloadVenue)||payloadVenue!==Number(venue)||payloadDate!==String(date).replaceAll('-','')||!Array.isArray(payload?.races))return false;
+  if(venueStatusSavedDate===String(date).replaceAll('-','')){
+    const expected=normalizeVenueMeetingTitle(venueInfo(venue)?.title);
+    const first=payload.races.find(item=>Number(item?.race_no)===1)||payload.races[0];
+    const actual=normalizeVenueMeetingTitle(first?.title);
+    if(expected&&actual&&expected!==actual)return false;
+  }
+  return true;
 }
 async function loadVenueRaces(){
   const requestId=++raceLoadRequestId;
