@@ -31,6 +31,7 @@ def main():
     totals={"days":0,"source_rows":0,"target_rows":0,"missing_keys":0,"target_only_keys":0,"mismatched_rows":0}
     cols={k:0 for k in COLUMNS}
     samples=[]
+    course_samples=[]
     with psycopg.connect(ssl_url(a),row_factory=tuple_row) as src, psycopg.connect(ssl_url(b),row_factory=tuple_row) as dst:
         for day in days("20251220","20261231"):
             sql="SELECT "+", ".join(COLUMNS)+" FROM official_k_results WHERE race_date=%s ORDER BY race_date,venue_code,race_no,boat_no,racer_number"
@@ -50,6 +51,8 @@ def main():
                     for c in diff: cols[c]+=1
                     if len(samples)<12:
                         samples.append({"key":[str(x) for x in key],"different_columns":diff})
+                    if "course_no" in diff and len(course_samples)<100:
+                        course_samples.append({"key":[str(x) for x in key],"source_course_no":sm[key][COLUMNS.index("course_no")],"target_course_no":dm[key][COLUMNS.index("course_no")],"source_racer_name":sm[key][COLUMNS.index("racer_name")],"target_racer_name":dm[key][COLUMNS.index("racer_name")],"source_start_timing":str(sm[key][COLUMNS.index("start_timing")]),"target_start_timing":str(dm[key][COLUMNS.index("start_timing")])})
             totals["days"]+=1; totals["source_rows"]+=len(sr); totals["target_rows"]+=len(dr)
             totals["missing_keys"]+=missing; totals["target_only_keys"]+=only; totals["mismatched_rows"]+=mism
             if missing or only or mism:
@@ -57,6 +60,7 @@ def main():
     print("COLUMN_MISMATCH_COUNTS "+json.dumps(cols,ensure_ascii=False))
     print("TOTALS "+json.dumps(totals,ensure_ascii=False))
     print("SAMPLES "+json.dumps(samples,ensure_ascii=False))
+    print("COURSE_NO_SAMPLES "+json.dumps(course_samples,ensure_ascii=False))
     return 0
 
 if __name__=="__main__":
