@@ -2952,6 +2952,14 @@ async def _official_odds_metadata_watch_worker():
                 raise RuntimeError("永続DBが利用できません")
             all_finished, finished_venues, total_venues = await _all_today_venues_finished(today)
             if all_finished:
+                # The watchlist is transient: remove today's entries once every venue has finished.
+                finished_watches = await asyncio.to_thread(provider.load_odds_watches, today)
+                for finished_watch in finished_watches:
+                    await asyncio.to_thread(
+                        provider.delete_odds_watch, today,
+                        int(finished_watch.get("venue") or 0),
+                        int(finished_watch.get("race_no") or 0),
+                    )
                 _official_odds_change_watch_status.update({"running": False, "all_venues_finished": True, "finished_date": today})
                 logger.info("OFFICIAL_ODDS_CHANGE_WATCH_STOPPED_ALL_VENUES_FINISHED date=%s venues=%s", today, total_venues)
                 await asyncio.sleep(_seconds_until_next_jst_day(scan_started))
@@ -2988,6 +2996,7 @@ async def _official_odds_metadata_watch_worker():
                 if deadline is not None and scan_started >= deadline:
                     _official_odds_closed_keys.add(key)
                     _official_odds_metadata_baselines.pop(key, None)
+                    await asyncio.to_thread(provider.delete_odds_watch, today, venue_no, race_no)
                     logger.info("OFFICIAL_ODDS_CHANGE_WATCH_CLOSED venue=%02d race=%s reason=schedule_deadline deadline=%s", venue_no, race_no, deadline.isoformat(timespec="minutes"))
                     continue
                 url = f"https://www.boatrace.jp/owpc/pc/race/odds3t?rno={race_no}&jcd={venue_no:02d}&hd={today}"
@@ -3005,6 +3014,7 @@ async def _official_odds_metadata_watch_worker():
                     if metadata.get("odds_status") == "締切時":
                         _official_odds_closed_keys.add(key)
                         _official_odds_metadata_baselines.pop(key, None)
+                        await asyncio.to_thread(provider.delete_odds_watch, today, venue_no, race_no)
                         logger.info("OFFICIAL_ODDS_CHANGE_WATCH_CLOSED venue=%02d race=%s reason=official_closed_marker", venue_no, race_no)
                         continue
                     if not observed_at:
