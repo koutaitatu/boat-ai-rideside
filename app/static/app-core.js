@@ -416,6 +416,29 @@ function renderKrestivaRaceHub(){
   if(!ended&&rawStatus!=='未開催')ariaParts.push(mode.textContent,'締切 '+meta.textContent);
   button.setAttribute('aria-label',ariaParts.filter(Boolean).join('・'));button.addEventListener('click',event=>{event.preventDefault();selectKrestivaHubVenue(event.currentTarget.dataset.venueCode);});grid.appendChild(button);
  });
+ // When the active-only view is showing today's races, keep the detail panel aligned
+ // with a currently active venue instead of leaving a stale previously selected venue.
+ if(krestivaRaceFilter==='active'&&hasFeed&&active>0&&selectedRaceDate()===localDateString().replaceAll('-','')){
+  const selectedInfo=venueInfo(selected);
+  if(!venueIsActive(selectedInfo)){
+   const firstActive=entries.find(([code])=>venueIsActive(venueInfo(code)));
+   const targetCode=firstActive?String(firstActive[0]):'';
+   const targetInfo=targetCode?venueInfo(targetCode):null;
+   const alignKey=selectedRaceDate()+':'+targetCode;
+   if(targetCode&&targetInfo&&window.__krActiveVenueAutoAlignKey!==alignKey){
+    window.__krActiveVenueAutoAlignKey=alignKey;
+    const venueInput=document.getElementById('venue');
+    const raceInput=document.getElementById('race');
+    const integratedVenue=document.getElementById('krxVenueSelect');
+    const targetRace=Math.min(12,Math.max(1,Number(targetInfo.current_race)||1));
+    if(venueInput)venueInput.value=targetCode;
+    if(integratedVenue)integratedVenue.value=targetCode;
+    if(raceInput)raceInput.value=String(targetRace);
+    updateVenueLabel();
+    setTimeout(()=>{selectRaceAndLoad(targetRace,'race').catch(error=>console.warn('Active venue detail sync failed',error));},0);
+   }
+  }
+ }
  if(!grid.children.length){
   const empty=document.createElement('div');empty.className='kr-race-empty';
   if(krestivaRaceFilter==='favorites'){
