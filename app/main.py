@@ -14974,6 +14974,7 @@ def t10_t5_fund_allocation_backtest(
         paired_available += 1
         tested += 1
 
+        race_allocations = {}
         for target in ("10", "5"):
             captured_at, odds = pair[target]
             winning_odds = odds.get(winning)
@@ -14984,6 +14985,15 @@ def t10_t5_fund_allocation_backtest(
                            for idx, ticket in enumerate(tickets)}
             flat_cost = sum(flat_stakes.values())
             flat_return = int(round(flat_stakes.get(winning, 0) * winning_odds)) if hit else 0
+            flat_bucket = totals[target]["flat"]
+            flat_bucket["races"] += 1
+            flat_bucket["stake"] += flat_cost
+            flat_bucket["estimated_return"] += flat_return
+            flat_bucket["profit"] += flat_return - flat_cost
+            if hit:
+                flat_bucket["hits"] += 1
+                if flat_return < flat_cost:
+                    flat_bucket["tragami"] += 1
 
             minimum_cost = len(tickets) * 100
             low, high = 0, int(budget * max(odds[t] for t in tickets))
@@ -15004,21 +15014,23 @@ def t10_t5_fund_allocation_backtest(
             be_return = int(round(allocation.get(winning, 0) * winning_odds)) if hit else 0
             be_floor = min(int(round(allocation[t] * odds[t])) for t in tickets)
             be_feasible = minimum_cost <= budget and be_cost <= budget and be_floor >= be_cost
+            race_allocations[target] = {
+                "feasible": be_feasible, "cost": be_cost, "returned": be_return, "hit": hit
+            }
 
-            for method, cost, returned, feasible in (
-                ("flat", flat_cost, flat_return, True),
-                ("break_even", be_cost, be_return, be_feasible),
-            ):
-                if not feasible:
-                    continue
-                bucket = totals[target][method]
+        # Compare break-even allocation only on races feasible at BOTH time points.
+        # This keeps the T-10 vs T-5 sample identical rather than changing the denominator.
+        if all(race_allocations[target]["feasible"] for target in ("10", "5")):
+            for target in ("10", "5"):
+                allocation_result = race_allocations[target]
+                bucket = totals[target]["break_even"]
                 bucket["races"] += 1
-                bucket["stake"] += cost
-                bucket["estimated_return"] += returned
-                bucket["profit"] += returned - cost
-                if hit:
+                bucket["stake"] += allocation_result["cost"]
+                bucket["estimated_return"] += allocation_result["returned"]
+                bucket["profit"] += allocation_result["returned"] - allocation_result["cost"]
+                if allocation_result["hit"]:
                     bucket["hits"] += 1
-                    if returned < cost:
+                    if allocation_result["returned"] < allocation_result["cost"]:
                         bucket["tragami"] += 1
 
         if len(samples) < 50:
