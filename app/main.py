@@ -9594,6 +9594,7 @@ def list_pass_decisions(date_from: str | None = Query(default=None, pattern=r"^\
             logger.warning("PASS_DECISIONS_MODEL_ARCHIVE_READ_FAILED date=%s venue=%s race=%s error=%s",
                            row[0], row[1], row[2], type(archive_exc).__name__)
             evidence["model_archive"] = {}
+        trifecta_payout = None
         try:
             result=json.loads(row[7] or "{}")
             finish=result.get("finish_order") or result.get("actual_order") or []
@@ -9601,7 +9602,22 @@ def list_pass_decisions(date_from: str | None = Query(default=None, pattern=r"^\
                 ranked=sorted(((int(v.get("place_number")),int(k)) for k,v in result["racers"].items()
                                if isinstance(v,dict) and v.get("place_number")), key=lambda x:x[0])
                 finish=[lane for _,lane in ranked]
-        except Exception: finish=[]
+            payouts = result.get("payouts") if isinstance(result.get("payouts"),dict) else {}
+            trifecta_rows = payouts.get("trifecta") if isinstance(payouts.get("trifecta"),list) else []
+            for payout_row in trifecta_rows:
+                if not isinstance(payout_row,dict):
+                    continue
+                combination = str(payout_row.get("combination") or "").replace("－","-").replace("−","-").replace(" ","")
+                try:
+                    amount = int(str(payout_row.get("payout") or "").replace(",","").replace("円","").strip())
+                except (TypeError,ValueError):
+                    continue
+                if combination and amount >= 0:
+                    trifecta_payout = {"combination":combination,"payout":amount}
+                    break
+        except Exception:
+            finish=[]
+            trifecta_payout=None
         winning_ticket = "-".join(str(value) for value in finish[:3]) if len(finish) >= 3 else ""
         model_hit_results = {}
         for model_key in required_model_keys:
@@ -9632,7 +9648,8 @@ def list_pass_decisions(date_from: str | None = Query(default=None, pattern=r"^\
         records.append({"race_date":row[0],"venue_code":row[1],"race_no":row[2],
             "verdict":row[3],"saved_stake_tier":(str(row[8]).strip() if row[8] is not None and str(row[8]).strip() else None),
             "reasons":reasons,"evidence":evidence,"created_at":row[6],
-            "result_confirmed":len(finish)>=3,"finish_order":finish[:6] if len(finish)>=3 else None})
+            "result_confirmed":len(finish)>=3,"finish_order":finish[:6] if len(finish)>=3 else None,
+            "trifecta_payout":trifecta_payout})
     return {"available":True,"records":records,"count":len(records)}
 
 @app.get("/api/verification/model-comparison")
