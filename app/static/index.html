@@ -17248,19 +17248,13 @@ html body #krRaceVenueGrid.kr-race-venue-grid.has-single-venue>.kr-race-venue{
 
 
 
-<script id="krx-single-menu-toggle-v19">
-(function(){
- if(window.__krxSingleMenuToggleV19)return;
- window.__krxSingleMenuToggleV19=true;
- document.addEventListener('click',function(e){
-  var summary=e.target&&e.target.closest?e.target.closest('nav.krx-topnav>details.krx-topnav-more>summary, nav.main-tabs>details.main-tabs-more>summary'):null;
-  if(!summary)return;
-  var details=summary.parentElement;
-  if(!details)return;
-  e.preventDefault();
-  e.stopImmediatePropagation();
-  details.open=!details.open;
-  summary.setAttribute('aria-expanded',details.open?'true':'false');
- },true);
-})();
-</script>
+
+
+<style id="krx-menu-native-only-v20">
+@media screen and (max-width:600px){
+ html body .wrap nav.main-tabs>details.main-tabs-more:not([open])>.main-tabs-popup{display:none!important}
+ html body .wrap nav.main-tabs>details.main-tabs-more[open]>.main-tabs-popup{display:grid!important}
+ html body .wrap nav.krx-topnav>details.krx-topnav-more:not([open])>.krx-topnav-popup{display:none!important}
+ html body .wrap nav.krx-topnav>details.krx-topnav-more[open]>.krx-topnav-popup{display:grid!important}
+}
+</style>
