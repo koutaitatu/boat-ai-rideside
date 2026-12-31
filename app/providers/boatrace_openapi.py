@@ -1772,6 +1772,14 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     (race_date, venue_code, race_no, attempted_at, succeeded, source, error, odds_count)
                     VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                 """, (race_date, f"{venue:02d}", race_no, stamp, bool(success), source, error, int(odds_count)))
+                # Keep the transient watchlist status aligned with the durable update status.
+                db.execute("""
+                    UPDATE odds_background_watchlist
+                    SET last_success=CASE WHEN ? THEN ? ELSE last_success END,
+                        last_error=?
+                    WHERE race_date=? AND venue_code=? AND race_no=?
+                """, (bool(success), stamp if success else None, error,
+                      race_date, f"{venue:02d}", race_no))
             return True
         except Exception as exc:
             logger.warning("ODDS_UPDATE_STATUS_SAVE_FAILED: %s", str(exc)[:240])
