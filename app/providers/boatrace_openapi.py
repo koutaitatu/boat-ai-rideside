@@ -7737,12 +7737,15 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             official_preview = {}
         if not isinstance(boaters_racers, dict):
             boaters_racers = {}
-        # Official BOAT RACE values have priority; BOATERS fills only missing fields.
+        # Keep per-field provenance before merging; never infer source from the merged values.
+        official_html_preview = official_preview if isinstance(official_preview, dict) else {}
+        boaters_fallback_preview = boaters_racers if isinstance(boaters_racers, dict) else {}
+        # Official BOAT RACE HTML values have priority; BOATERS fills only missing fields.
         combined_preview = {}
-        for lane in set(official_preview) | set(boaters_racers):
+        for lane in set(official_html_preview) | set(boaters_fallback_preview):
             combined_preview[str(lane)] = {
-                **(boaters_racers.get(str(lane)) or {}),
-                **(official_preview.get(str(lane)) or {}),
+                **(boaters_fallback_preview.get(str(lane)) or {}),
+                **(official_html_preview.get(str(lane)) or {}),
             }
         boaters_racers = combined_preview
         if isinstance(boaters_entry_stats, Exception):
@@ -7982,7 +7985,19 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 "air_temperature": raw_preview.get("air_temperature"),
                 "water_temperature": raw_preview.get("water_temperature"),
                 "racers": merged_preview_racers,
-                "source": "BOATERS last-minute + Boatrace Open API (unofficial)" if fallback_preview_available else "Boatrace Open API (unofficial)",
+                "field_sources": {
+                    str(boat.boat): {
+                        field: (
+                            "Boatrace Open API" if (raw_feed_preview.get("racers") or {}).get(str(boat.boat), {}).get(field) not in (None, "")
+                            else "BOAT RACE公式サイト" if (official_html_preview.get(str(boat.boat)) or {}).get(field) not in (None, "")
+                            else "BOATERS" if (boaters_fallback_preview.get(str(boat.boat)) or {}).get(field) not in (None, "")
+                            else "未取得"
+                        )
+                        for field in ("exhibition_time", "start_timing", "course_number")
+                    }
+                    for boat in race.boats
+                },
+                "source": "項目別取得元を表示",
                 "note": ("BOATERSの直前情報を補完取得しました。値がない項目は未取得のまま表示します。 " if fallback_preview_available else "") + "直前情報は展示の進入・STです。本番の進入・STとは異なります。"
             }
         except (KeyError, TypeError, ValueError):
@@ -7997,8 +8012,8 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         )
         if boaters_preview_available:
             preview["available"] = True
-            preview["source"] = "Boatrace Open API + BOATERS (直前情報)"
-            preview["note"] = "展示タイム・展示STはBOATERSから取得した値を含みます。取得できない項目は未取得のまま表示します。"
+            preview["source"] = "項目別取得元を表示"
+            preview["note"] = "展示タイム・展示ST・進入の取得元は項目別に表示します。取得できない項目は未取得です。"
         return {
             "race": race.model_dump(),
             "boaters_entry_stats": {"available_boats": len(boaters_entry_stats), "data": boaters_entry_stats, "source": entry_stats_source, "available": len(boaters_entry_stats) > 0, "diagnostics": entry_stats_diagnostics},
