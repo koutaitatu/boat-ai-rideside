@@ -17305,6 +17305,63 @@ html body #krRaceVenueGrid.kr-race-venue-grid.has-single-venue>.kr-race-venue{
  }
 }
 </style>
+
+<style id="krx-mobile-navigation-canonical-v35">
+@media screen and (max-width:600px){
+ /* The legacy nav sits inside the dashboard ID wrapper; override its ID-qualified display:grid rules. */
+ html body #krestiva-integrated-dashboard-v1 nav.krx-topnav{
+  display:none!important;visibility:hidden!important;opacity:0!important;
+  height:0!important;min-height:0!important;max-height:0!important;
+  margin:0!important;padding:0!important;border:0!important;overflow:hidden!important;
+ }
+ /* The single upper navigation is the sibling nav directly inside .wrap. */
+ html body div.wrap>nav.main-tabs{
+  display:grid!important;visibility:visible!important;opacity:1!important;
+  grid-template-columns:repeat(5,minmax(0,1fr))!important;
+  grid-template-rows:64px!important;gap:5px!important;
+  width:100%!important;max-width:100%!important;min-width:0!important;
+  height:72px!important;min-height:72px!important;
+  margin:0 0 10px!important;padding:4px!important;box-sizing:border-box!important;
+  position:relative!important;inset:auto!important;overflow:visible!important;
+  z-index:2147482000!important;
+ }
+ html body div.wrap>nav.main-tabs>button.main-tab[data-tab="home"]{grid-area:1/1!important}
+ html body div.wrap>nav.main-tabs>button.main-tab[data-tab="race"]{grid-area:1/2!important}
+ html body div.wrap>nav.main-tabs>button.main-tab[data-tab="audit"]{grid-area:1/3!important}
+ html body div.wrap>nav.main-tabs>button.main-tab[data-tab="odds"]{grid-area:1/4!important}
+ html body div.wrap>nav.main-tabs>button.main-tab[data-tab="home"],
+ html body div.wrap>nav.main-tabs>button.main-tab[data-tab="race"],
+ html body div.wrap>nav.main-tabs>button.main-tab[data-tab="audit"],
+ html body div.wrap>nav.main-tabs>button.main-tab[data-tab="odds"]{
+  display:flex!important;visibility:visible!important;opacity:1!important;
+  width:100%!important;min-width:0!important;max-width:100%!important;
+  height:64px!important;min-height:64px!important;margin:0!important;padding:3px 2px!important;
+  box-sizing:border-box!important;align-items:center!important;justify-content:center!important;
+  flex-direction:column!important;gap:3px!important;white-space:normal!important;
+  overflow:hidden!important;font-size:clamp(9px,2.4vw,11px)!important;line-height:1.12!important;
+ }
+ html body div.wrap>nav.main-tabs>details.main-tabs-more{
+  display:block!important;visibility:visible!important;opacity:1!important;
+  grid-area:1/5!important;position:relative!important;width:100%!important;min-width:0!important;
+  height:64px!important;min-height:64px!important;margin:0!important;padding:0!important;
+  overflow:visible!important;z-index:2147482001!important;
+ }
+ html body div.wrap>nav.main-tabs>details.main-tabs-more>summary{
+  display:flex!important;visibility:visible!important;opacity:1!important;
+  width:100%!important;height:64px!important;min-height:64px!important;
+  box-sizing:border-box!important;align-items:center!important;justify-content:center!important;
+  flex-direction:column!important;padding:3px 1px!important;white-space:nowrap!important;
+  pointer-events:auto!important;touch-action:manipulation!important;
+ }
+ html body div.wrap>nav.main-tabs>details.main-tabs-more:not([open])>.main-tabs-popup{display:none!important}
+ html body div.wrap>nav.main-tabs>details.main-tabs-more[open]>.main-tabs-popup{
+  display:grid!important;position:absolute!important;top:calc(100% + 8px)!important;
+  right:0!important;left:auto!important;width:min(88vw,390px)!important;
+  max-width:calc(100vw - 24px)!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;
+  gap:8px!important;z-index:2147482002!important;box-sizing:border-box!important;
+ }
+}
+</style>
 </body>
 </html>
 
