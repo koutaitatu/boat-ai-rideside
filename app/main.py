@@ -31,7 +31,7 @@ from .rideside import candidate_tickets, independent_rideside_tickets, krestiva_
 from .odds import combined_odds, priced_tickets
 from .scoring import rank_boats, rank_rideside_boats, rank_new_ai_boats, rank_krestiva_character_boats, estimate_race_scenarios
 from .providers.boatrace_openapi import BoatRaceOpenAPIProvider, BOAT_RACE_VENUE_NAMES, BOATERS_SLUGS, _BoatersTableParser, _RacerProfileHTMLParser
-from .providers.boatrace_odds import fetch_candidate_trifecta_odds, parse_official_odds_metadata
+from .providers.boatrace_odds import fetch_candidate_trifecta_odds, parse_official_odds_metadata, close_official_odds_client
 from .providers.base import ProviderNotConfigured
 
 logger = logging.getLogger("boat_ai.race_data")
@@ -54,6 +54,12 @@ _NEW_AI_WAITING_WORKER_ENABLED = os.getenv("KRESTIVA_ENABLE_NEW_AI_WAITING_WORKE
 
 BASE = Path(__file__).resolve().parent
 app = FastAPI(title="KRESTIVA AI", version="1.0.0")
+
+
+@app.on_event("shutdown")
+async def close_official_odds_http_pool():
+    await close_official_odds_client()
+
 
 # Lightweight runtime observability. This is intentionally in-memory only:
 # it never reads or writes race, ticket, bankroll, or user data.
