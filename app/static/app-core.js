@@ -1417,9 +1417,11 @@ async function loadDashboardRace(venue,name,race,button){
   const boats=Array.isArray(raceData.boats)?raceData.boats:[];
   const odds=data.trifecta_odds||{};
   const oddsCount=Object.keys(odds).filter(key=>Number(odds[key])>0).length;
+  const scratchedBoats=Array.isArray(data.scratched_boats)?data.scratched_boats:(Array.isArray(raceData.scratched_boats)?raceData.scratched_boats:[]);
+  const expectedOddsCount=expectedTrifectaCount(scratchedBoats);
   const heading=document.createElement('strong');heading.textContent=name+' '+race+'R';
   const summary=document.createElement('div');
-  summary.textContent='出走データ '+boats.length+'/6艇 ／ オッズ '+oddsCount+'/120点';
+  summary.textContent='出走データ '+boats.length+'/6艇 ／ オッズ '+oddsCount+'/'+expectedOddsCount+'点';
   const note=document.createElement('div');note.className='dashboard-progress-meta';
   note.textContent='この画面は現在の出走表・オッズ取得結果を表示します。保存済みAI予想と確定結果は、各専用タブの検証画面で確認してください。未取得データは補完せず、そのまま表示します。';
   const grid=document.createElement('div');grid.className='dashboard-race-boats';
@@ -3597,7 +3599,7 @@ function startOfficialOddsMonitor(){
   changes.textContent='公式サイト由来のオッズだけを比較します。BOATERS受信データは比較対象外です。初回取得後、次の取得から上昇・下降を表示します。';
  }
 }
-function updateOfficialOddsMovement(entries,requestKey,fetchedAt){
+function updateOfficialOddsMovement(entries,requestKey,fetchedAt,scratchedBoats=[]){
  const state=document.getElementById('officialOddsMonitorState');
  const changesNode=document.getElementById('officialOddsMonitorChanges');
  if(!changesNode)return;
@@ -3700,7 +3702,7 @@ function updateOfficialOddsMovement(entries,requestKey,fetchedAt){
  const nextBaseline={fetchedAt,odds:current};
  officialOddsMovementPreviousByKey[requestKey]=nextBaseline;
  try{localStorage.setItem(storageKey,JSON.stringify(nextBaseline));}catch(_){}
- if(state)state.textContent='公式サイト取得：成功｜最終取得 '+timestamp+'｜比較対象 '+Object.keys(current).length+'/120点｜次回の自動確認は発売中に約60秒後';
+ if(state)state.textContent='公式サイト取得：成功｜最終取得 '+timestamp+'｜比較対象 '+Object.keys(current).length+'/'+expectedTrifectaCount(scratchedBoats)+'点｜次回の自動確認は発売中に約60秒後';
 }
 async function refreshOfficialOddsMonitor(){
  if(officialOddsMonitorBusy||oddsFetchInProgress)return;
@@ -3736,9 +3738,11 @@ async function refreshOfficialOddsMonitor(){
   for(const [ticket,value] of Object.entries(odds)){
    if(/^([1-6])-([1-6])-([1-6])$/.test(ticket)&&new Set(ticket.split('-')).size===3&&Number.isFinite(Number(value))&&Number(value)>0)valid[ticket]=Number(value);
   }
-  const scratches=Array.isArray(data.scratched_boats)?data.scratched_boats.join('・'):'';
+  const scratchedBoats=Array.isArray(data.scratched_boats)?data.scratched_boats:[];
+  const expectedCount=expectedTrifectaCount(scratchedBoats);
+  const scratches=scratchedBoats.join('・');
   const age=data.age_seconds==null?'不明':Math.floor(Number(data.age_seconds))+'秒前';
-  state.textContent='画面監視：稼働中（60秒ごと）｜サーバー監視：'+watchLabel+'｜公式取得：'+Object.keys(valid).length+'/120点｜最終成功 '+lastSuccess+'｜最終試行 '+lastAttempt+'｜データ '+age+(scratches?'｜欠場 '+scratches+'号艇':'')+(error?'｜直近エラー '+error:'');
+  state.textContent='画面監視：稼働中（60秒ごと）｜サーバー監視：'+watchLabel+'｜公式取得：'+Object.keys(valid).length+'/'+expectedCount+'点｜最終成功 '+lastSuccess+'｜最終試行 '+lastAttempt+'｜データ '+age+(scratches?'｜欠場 '+scratches+'号艇':'')+(error?'｜直近エラー '+error:'');
   if(officialOddsMonitorPrevious){
    const prev=officialOddsMonitorPrevious.odds;
    const changed=Object.keys(valid).filter(ticket=>prev[ticket]!=null&&prev[ticket]!==valid[ticket]).map(ticket=>({ticket,from:prev[ticket],to:valid[ticket],delta:valid[ticket]-prev[ticket]}));
@@ -3851,7 +3855,8 @@ async function loadOdds(skipHeadSelection=false){
     renderOddsBoard(data.all_odds||data.odds||{},data);
     const usableTotal=Object.keys(data.all_odds||data.odds||{}).length;
     const scratchLabel=Array.isArray(data.scratched_boats)&&data.scratched_boats.length?'／欠場艇 '+data.scratched_boats.join('・')+'号艇':'／欠場艇なし';
-    const totalLine='有効オッズ取得：'+usableTotal+'/120点'+scratchLabel+'。';
+    const expectedTotal=expectedTrifectaCount(data.scratched_boats);
+    const totalLine='有効オッズ取得：'+usableTotal+'/'+expectedTotal+'点'+scratchLabel+'。';
     const ageLabel=data.age_seconds!=null&&Number.isFinite(Number(data.age_seconds))?'／BOATERS更新から '+Math.floor(Number(data.age_seconds)/60)+'分'+(Number(data.age_seconds)%60)+'秒':'';
     const freshnessLabel=data.freshness==='stale_or_unknown'?'【古い可能性あり・投票判断に使わないでください】':'';
     const sourceTime=data.race_odds_at?((data.race_odds_time_kind==='provider'?'BOATERS配信元更新 ':'BOATERS画面取得確認 ')+data.race_odds_at+'／KRESTIVA受信 '+(data.fetched_at||'不明')):'BOATERS更新時刻未確認／KRESTIVA受信 '+(data.fetched_at||'不明');
@@ -3860,7 +3865,7 @@ async function loadOdds(skipHeadSelection=false){
     if(safariImported){
       // The Safari snapshot is already validated and rendered. Monitoring is
       // registered on import; don't delay the user's result with a second API call.
-      backgroundNote='【Safari連携：受信データを表示中（'+usableTotal+'/120通り'+scratchLabel+'）】【サーバー監視：バックグラウンド登録】';
+      backgroundNote='【Safari連携：受信データを表示中（'+usableTotal+'/'+expectedTotal+'通り'+scratchLabel+'）】【サーバー監視：バックグラウンド登録】';
     }else{
       try{
         const monitorResponse=await fetch('/api/odds/background-watch/'+venue+'/'+raceNo,{cache:'no-store'});
@@ -4118,10 +4123,10 @@ async function refreshOfficialOddsNow(){
   const odds=data.all_odds||data.odds||{};
   const entries=Object.entries(odds).filter(([ticket,value])=>/^([1-6])-([1-6])-([1-6])$/.test(ticket)&&new Set(ticket.split('-')).size===3&&Number.isFinite(Number(value))&&Number(value)>=1);
   const scratchedBoats=Array.isArray(data.scratched_boats)?data.scratched_boats.map(Number).filter(n=>Number.isInteger(n)&&n>=1&&n<=6):[];
-  const expectedCount=120-Array.from({length:6},(_,i)=>i+1).reduce((sum,a)=>sum+Array.from({length:6},(_,i)=>i+1).reduce((s,b)=>s+Array.from({length:6},(_,i)=>i+1).filter(c=>c!==a&&c!==b&&new Set([a,b,c]).size===3&&scratchedBoats.some(n=>n===a||n===b||n===c)).length,0),0);
+  const expectedCount=expectedTrifectaCount(scratchedBoats);
   if(entries.length!==expectedCount)throw new Error('公式オッズの有効点数が一致しません（'+entries.length+'/'+expectedCount+'点・欠場 '+(scratchedBoats.join(',')||'なし')+'）。');
   if(!stillSelected())return false;
-  updateOfficialOddsMovement(entries,requestKey,data.fetched_at||new Date().toISOString());
+  updateOfficialOddsMovement(entries,requestKey,data.fetched_at||new Date().toISOString(),scratchedBoats);
   currentOddsFresh=data.odds_status!=='closing';
   currentOddsCapturedAt=data.fetched_at||null;
   setOddsCapturedAt(currentOddsCapturedAt,data.odds_status==='closing'?'締切時オッズ':'公式サイト取得時刻');
