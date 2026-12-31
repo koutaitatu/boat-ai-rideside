@@ -17436,3 +17436,30 @@ html body #krRaceVenueGrid.kr-race-venue-grid.has-single-venue>.kr-race-venue{
  }
 }
 </style>
+
+<style id="krx-race-keep-mode-header-v25">
+/* Keep the display-mode selector available on the Race screen.
+   The legacy race-only rule hid the entire topbar including Beginner/Normal. */
+@media screen and (max-width:600px){
+ html body.kr-race-active .wrap .kr-topbar{
+  display:flex!important;visibility:visible!important;opacity:1!important;
+  position:sticky!important;top:0!important;z-index:1200!important;
+  width:100%!important;box-sizing:border-box!important;
+ }
+ html body.kr-race-active .wrap .kr-topbar .kr-header-actions,
+ html body.kr-race-active .wrap .kr-topbar .kr-display{
+  display:flex!important;visibility:visible!important;opacity:1!important;
+ }
+ html body.kr-race-active .wrap .kr-topbar .kr-display button[data-kr-mode]{
+  display:flex!important;visibility:visible!important;opacity:1!important;
+ }
+ html body.kr-race-active .wrap nav.main-tabs{
+  display:grid!important;
+  grid-template-columns:repeat(4,minmax(0,1fr)) 68px!important;
+  grid-template-rows:64px!important;
+  position:sticky!important;top:76px!important;z-index:1190!important;
+  width:100%!important;max-width:100%!important;box-sizing:border-box!important;
+  overflow:visible!important;white-space:normal!important;
+ }
+}
+</style>
