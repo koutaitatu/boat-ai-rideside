@@ -865,6 +865,12 @@ async def _auto_prediction_worker():
                         official_scratches = await asyncio.to_thread(
                             _official_scratched_boats, date_key, venue_no, race_no
                         )
+                        if official_scratches is None:
+                            logger.warning(
+                                "AUTO_PREDICTION_SKIPPED_SCRATCH_STATUS_UNKNOWN date=%s venue=%s race=%s",
+                                date_key, venue_no, race_no
+                            )
+                            continue
                         if official_scratches:
                             logger.warning(
                                 "AUTO_PREDICTION_SKIPPED_OFFICIAL_SCRATCH date=%s venue=%s race=%s boats=%s",
@@ -9891,6 +9897,13 @@ async def generate_new_ai_model_race_prediction(race_date: str, venue: str, race
         scratched_boats = await asyncio.to_thread(
             _official_scratched_boats, race_date, int(venue), int(race_no)
         )
+        if scratched_boats is None:
+            logger.warning("NEW_AI_GENERATION_SKIPPED_SCRATCH_STATUS_UNKNOWN date=%s venue=%s race=%s",
+                           race_date, venue, race_no)
+            raise HTTPException(
+                status_code=503,
+                detail="公式欠場情報を確認できないため、安全のためAI予想を生成しません。オッズ情報を再取得してからお試しください。",
+            )
         if scratched_boats:
             logger.warning("NEW_AI_GENERATION_SKIPPED_OFFICIAL_SCRATCH date=%s venue=%s race=%s boats=%s",
                            race_date, venue, race_no, scratched_boats)
@@ -10197,32 +10210,41 @@ _NEW_AI_WAITING_STATUS = {
 }
 
 def _official_scratched_boats_from_snapshot(snapshot):
-    """Return validated scratched boat numbers from persisted official odds metadata."""
+    """Return scratch boats, [] when verified clear, or None when metadata is unknown."""
     if not isinstance(snapshot, dict):
-        return []
+        return None
     scratched = set()
+    recognized = False
     for key in ("closing_scratched_boats", "live_scratched_boats", "scratched_boats"):
-        values = snapshot.get(key)
-        if not isinstance(values, (list, tuple, set)):
+        if key not in snapshot:
             continue
+        recognized = True
+        values = snapshot[key]
+        if not isinstance(values, (list, tuple, set)):
+            return None
         for value in values:
+            if isinstance(value, bool):
+                return None
             try:
                 boat_no = int(value)
             except (TypeError, ValueError):
-                continue
-            if 1 <= boat_no <= 6:
-                scratched.add(boat_no)
+                return None
+            if not 1 <= boat_no <= 6:
+                return None
+            scratched.add(boat_no)
+    if not recognized:
+        return None
     return sorted(scratched)
 
 
 def _official_scratched_boats(race_date, venue, race_no):
-    """Read official scratch metadata from the existing odds snapshot without writing."""
+    """Read official scratch metadata; fail closed when the snapshot is unavailable."""
     try:
         snapshot = provider.get_odds_snapshot(str(race_date), int(venue), int(race_no))
     except Exception as exc:
         logger.warning("OFFICIAL_SCRATCH_SNAPSHOT_READ_FAILED date=%s venue=%s race=%s error=%s",
                        race_date, venue, race_no, type(exc).__name__)
-        return []
+        return None
     return _official_scratched_boats_from_snapshot(snapshot)
 
 
@@ -10272,12 +10294,17 @@ async def _new_ai_waiting_worker():
                 result = []
                 scratch_skipped = 0
                 for row in rows:
-                    snapshot = {}
+                    snapshot = None
                     try:
-                        snapshot = json.loads(row[2] or "{}")
+                        snapshot = json.loads(row[2]) if row[2] else None
                     except (TypeError, ValueError):
-                        snapshot = {}
+                        snapshot = None
                     scratched = _official_scratched_boats_from_snapshot(snapshot)
+                    if scratched is None:
+                        scratch_skipped += 1
+                        logger.warning("NEW_AI_WAITING_RACE_SKIPPED_SCRATCH_STATUS_UNKNOWN date=%s venue=%s race=%s",
+                                       race_date, row[0], row[1])
+                        continue
                     if scratched:
                         scratch_skipped += 1
                         logger.info("NEW_AI_WAITING_RACE_SKIPPED_OFFICIAL_SCRATCH date=%s venue=%s race=%s boats=%s",
