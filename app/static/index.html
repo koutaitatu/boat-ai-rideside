@@ -15884,6 +15884,29 @@ html:has(.kr-display [data-kr-mode="beginner"].active) #krFourModelSubtabContent
 #krRaceVenueGrid>.kr-race-venue.midnight-mode .kr-v-mode{background:linear-gradient(110deg,#38245f,#26366b)!important;border:1px solid #a78bfa!important;color:#f1eaff!important;box-shadow:0 0 12px #8b5cf644!important}
 #krRaceVenueGrid>.kr-race-venue.midnight-mode .kr-v-status{border-color:#8067c8!important;background:#29234f!important;color:#e9ddff!important}
 </style>
+
+<script id="krx-details-menu-explicit-toggle-v1">
+(function(){
+ if(window.__krxDetailsMenuExplicitToggleV1)return;
+ window.__krxDetailsMenuExplicitToggleV1=true;
+ document.addEventListener('click',function(event){
+  const summary=event.target&&event.target.closest?event.target.closest('nav.krx-topnav>details.krx-topnav-more>summary'):null;
+  if(!summary)return;
+  const details=summary.parentElement;
+  if(!details)return;
+  event.preventDefault();
+  event.stopImmediatePropagation();
+  const willOpen=!details.open;
+  details.open=willOpen;
+  if(willOpen)details.setAttribute('open','');
+  else details.removeAttribute('open');
+  summary.setAttribute('aria-expanded',String(willOpen));
+ },true);
+ document.querySelectorAll('nav.krx-topnav>details.krx-topnav-more>summary').forEach(summary=>{
+  summary.setAttribute('aria-expanded',String(!!summary.parentElement.open));
+ });
+})();
+</script>
 </body>
 </html>
 
