@@ -2927,12 +2927,10 @@ def _seconds_until_next_odds_start_jst(now: datetime) -> int:
     return max(1, int((next_start - now).total_seconds()))
 
 
-def _official_odds_watch_close_reason(closing_market, closing_expected, deadline, now):
-    """Return the terminal reason for an odds watch, or None while it remains active."""
+def _official_odds_watch_close_reason(closing_market, closing_expected):
+    """Close an odds watch only after a complete closing market is persisted."""
     if isinstance(closing_market, dict) and closing_expected > 0 and len(closing_market) == closing_expected:
         return "complete_closing_snapshot"
-    if deadline is not None and now >= deadline:
-        return "schedule_deadline"
     return None
 
 
@@ -3022,7 +3020,7 @@ async def _official_odds_metadata_watch_worker():
                 )
                 deadline = race_deadlines.get(key)
                 close_reason = _official_odds_watch_close_reason(
-                    closing_market, closing_expected, deadline, scan_started
+                    closing_market, closing_expected
                 )
                 if close_reason:
                     _official_odds_closed_keys.add(key)
