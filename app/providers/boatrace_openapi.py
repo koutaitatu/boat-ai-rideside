@@ -2660,23 +2660,62 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         try:
             serialized = json.dumps(result_data, ensure_ascii=False, sort_keys=True, default=str)
             collected_at = datetime.now(ZoneInfo("Asia/Tokyo")).isoformat()
+            canonical_result = result_data
             with self._db_connect() as db:
-                db.execute("""
-                    INSERT INTO race_results
-                    (race_date, venue_code, race_no, result_json, source, collected_at)
-                    VALUES (?, ?, ?, ?, ?, ?)
-                    ON CONFLICT(race_date, venue_code, race_no) DO UPDATE SET
-                        result_json=excluded.result_json,
-                        source=excluded.source,
-                        collected_at=excluded.collected_at
-                """, (race_date, str(venue_code), int(race_no), serialized,
-                      str(result_data.get("source") or "unknown"), collected_at))
+                existing = db.execute(
+                    """SELECT result_json FROM race_results
+                       WHERE race_date=? AND venue_code=? AND race_no=?""",
+                    (race_date, str(venue_code), int(race_no)),
+                ).fetchone()
+                if existing and existing[0]:
+                    try:
+                        existing_result = json.loads(existing[0]) if isinstance(existing[0], (str, bytes, bytearray)) else existing[0]
+                    except (TypeError, ValueError):
+                        existing_result = None
+                    existing_order = self._extract_actual_order(existing_result) if isinstance(existing_result, dict) else None
+                    incoming_order = self._extract_actual_order(result_data)
+                    valid_existing = (
+                        isinstance(existing_order, (list, tuple)) and len(existing_order) >= 3
+                        and all(lane in range(1, 7) for lane in existing_order[:3])
+                        and len(set(existing_order[:3])) == 3
+                    )
+                    if valid_existing:
+                        if list(existing_order[:3]) != list(incoming_order[:3]):
+                            logger.error(
+                                "FINISHED_RESULT_CONFLICT_PRESERVED date=%s venue=%s race=%s",
+                                race_date, venue_code, race_no,
+                            )
+                            return False
+                        # Keep the persisted payload (including any verified payout).
+                        canonical_result = existing_result
+                    else:
+                        db.execute("""
+                            INSERT INTO race_results
+                            (race_date, venue_code, race_no, result_json, source, collected_at)
+                            VALUES (?, ?, ?, ?, ?, ?)
+                            ON CONFLICT(race_date, venue_code, race_no) DO UPDATE SET
+                                result_json=excluded.result_json,
+                                source=excluded.source,
+                                collected_at=excluded.collected_at
+                        """, (race_date, str(venue_code), int(race_no), serialized,
+                              str(result_data.get("source") or "unknown"), collected_at))
+                else:
+                    db.execute("""
+                        INSERT INTO race_results
+                        (race_date, venue_code, race_no, result_json, source, collected_at)
+                        VALUES (?, ?, ?, ?, ?, ?)
+                        ON CONFLICT(race_date, venue_code, race_no) DO UPDATE SET
+                            result_json=excluded.result_json,
+                            source=excluded.source,
+                            collected_at=excluded.collected_at
+                    """, (race_date, str(venue_code), int(race_no), serialized,
+                          str(result_data.get("source") or "unknown"), collected_at))
             # Result persistence must not fail when the legacy prediction evaluator
             # is absent in this deployment. Scenario evaluation is independent.
             evaluator = getattr(self, "_evaluate_saved_prediction", None)
             if callable(evaluator):
-                evaluator(race_date, venue_code, race_no, result_data)
-            self._evaluate_saved_scenarios(race_date, venue_code, race_no, result_data)
+                evaluator(race_date, venue_code, race_no, canonical_result)
+            self._evaluate_saved_scenarios(race_date, venue_code, race_no, canonical_result)
             return True
         except (sqlite3.Error, TypeError, ValueError):
             return False
@@ -6397,6 +6436,19 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             (str(row[0]), int(row[1])): (json.loads(row[2] or "[]"), json.loads(row[3] or "[]"))
             for row in prediction_rows
         }
+        with self._db_connect() as db:
+            existing_result_rows = db.execute(
+                "SELECT venue_code, race_no, result_json FROM race_results WHERE race_date=?",
+                (target,),
+            ).fetchall()
+        existing_results = {}
+        for existing_venue, existing_race, raw_existing in existing_result_rows:
+            try:
+                parsed_existing = json.loads(raw_existing or "{}") if isinstance(raw_existing, (str, bytes, bytearray)) else raw_existing
+            except (TypeError, ValueError):
+                parsed_existing = None
+            if isinstance(parsed_existing, dict):
+                existing_results[(str(existing_venue), int(existing_race))] = parsed_existing
         venue_items = list(stadiums.items())
         total_venues = max(1, len(venue_items))
 
@@ -6438,6 +6490,22 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                         target, venue_no, race_no,
                     )
                     continue
+                existing_result = existing_results.get((str(venue_no), race_no))
+                if existing_result:
+                    existing_order = self._extract_actual_order(existing_result)
+                    if (isinstance(existing_order, (list, tuple)) and len(existing_order) >= 3
+                            and all(lane in range(1, 7) for lane in existing_order[:3])
+                            and len(set(existing_order[:3])) == 3):
+                        if list(existing_order[:3]) != list(actual[:3]):
+                            skipped += 1
+                            logger.error(
+                                "FINISHED_RESULT_CONFLICT_PRESERVED date=%s venue=%s race=%s",
+                                target, venue_no, race_no,
+                            )
+                            continue
+                        # Existing verified payload is canonical; never replace its payout.
+                        result_data = existing_result
+                        actual = existing_order
                 result_rows.append((
                     target, str(venue_no), race_no,
                     json.dumps(result_data, ensure_ascii=False, sort_keys=True, default=str),

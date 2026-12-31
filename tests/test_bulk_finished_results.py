@@ -29,6 +29,8 @@ class _DB:
         return False
 
     def execute(self, sql, params=()):
+        if "SELECT venue_code, race_no, result_json FROM race_results WHERE race_date=?" in sql:
+            return _Result([])
         if "SELECT venue_code, race_no, heads_json, predicted_tickets_json" in sql:
             return _Result([
                 ("14", 1, "[1]", '["1-2-3"]'),
