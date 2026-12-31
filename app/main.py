@@ -2172,14 +2172,33 @@ async def _notify_ss_combined_odds_threshold(race_date, venue_no, race_no):
             f"オッズ取得：{captured.isoformat(timespec='seconds')}｜{age_seconds}秒前",
             url,
         ])
-        response = await httpx.AsyncClient(timeout=8.0).__aenter__()
-        try:
-            telegram_response = await response.post(
+        def _already_sent():
+            with provider._db_connect() as db:
+                db.execute("""CREATE TABLE IF NOT EXISTS ss_odds_threshold_notifications (
+                    race_date TEXT NOT NULL, venue_code TEXT NOT NULL, race_no INTEGER NOT NULL,
+                    tier TEXT NOT NULL, combined_odds REAL NOT NULL, sent_at TEXT NOT NULL,
+                    PRIMARY KEY(race_date, venue_code, race_no, tier)
+                )""")
+                if tier == "mid":
+                    row = db.execute(
+                        """SELECT 1 FROM ss_odds_threshold_notifications
+                           WHERE race_date=? AND venue_code=? AND race_no=? AND tier IN ('mid','big') LIMIT 1""",
+                        (str(race_date), str(venue_no), int(race_no)),
+                    ).fetchone()
+                else:
+                    row = db.execute(
+                        """SELECT 1 FROM ss_odds_threshold_notifications
+                           WHERE race_date=? AND venue_code=? AND race_no=? AND tier='big' LIMIT 1""",
+                        (str(race_date), str(venue_no), int(race_no)),
+                    ).fetchone()
+                return row is not None
+        if await asyncio.to_thread(_already_sent):
+            return False
+        async with httpx.AsyncClient(timeout=8.0) as client:
+            telegram_response = await client.post(
                 f"https://api.telegram.org/bot{token}/sendMessage",
                 json={"chat_id": chat_id, "text": message, "disable_web_page_preview": True},
             )
-        finally:
-            await response.aclose()
         if not telegram_response.is_success or (telegram_response.json() or {}).get("ok") is not True:
             logger.warning("SS_ODDS_TELEGRAM_FAILED status=%s date=%s venue=%s race=%s",
                            telegram_response.status_code, race_date, venue_no, race_no)
