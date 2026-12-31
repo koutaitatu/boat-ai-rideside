@@ -16101,3 +16101,30 @@ html body #krRaceVenueGrid.kr-race-venue-grid.has-single-venue>.kr-race-venue{
  box-sizing:border-box!important;
 }
 </style>
+
+<style id="krestiva-single-venue-compact-card-v1">
+@media(max-width:600px){
+ html body #krestivaRaceHub #krRaceVenueGrid.has-single-venue>.kr-race-venue.is-two-col{
+  grid-template-columns:minmax(0,1fr) max-content!important;
+  grid-template-rows:auto auto auto auto!important;
+  grid-template-areas:"name name" "mode deadline" "status status" "race countdown"!important;
+  align-content:start!important;
+  align-items:center!important;
+  justify-items:stretch!important;
+  gap:5px 8px!important;
+  min-height:0!important;
+  height:auto!important;
+  padding:10px 12px!important;
+ }
+ html body #krestivaRaceHub #krRaceVenueGrid.has-single-venue>.kr-race-venue.is-two-col .kr-v-name{
+  margin:0!important;line-height:1.15!important;
+ }
+ html body #krestivaRaceHub #krRaceVenueGrid.has-single-venue>.kr-race-venue.is-two-col .kr-v-mode,
+ html body #krestivaRaceHub #krRaceVenueGrid.has-single-venue>.kr-race-venue.is-two-col .kr-v-detail,
+ html body #krestivaRaceHub #krRaceVenueGrid.has-single-venue>.kr-race-venue.is-two-col .kr-v-status,
+ html body #krestivaRaceHub #krRaceVenueGrid.has-single-venue>.kr-race-venue.is-two-col .kr-iphone-race-meta,
+ html body #krestivaRaceHub #krRaceVenueGrid.has-single-venue>.kr-race-venue.is-two-col .kr-iphone-countdown{
+  margin-top:0!important;margin-bottom:0!important;
+ }
+}
+</style>
