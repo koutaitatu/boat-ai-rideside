@@ -16769,3 +16769,45 @@ html body #krRaceVenueGrid.kr-race-venue-grid.has-single-venue>.kr-race-venue{
  },true);
 })();
 </script>
+
+
+<style id="krestiva-display-mode-selected-v2">
+/* Make the currently selected display mode unmistakable on touch screens. */
+.kr-display button[data-kr-mode]{
+ position:relative!important;
+ min-width:0!important;
+ font-weight:850!important;
+ transition:background .15s ease,border-color .15s ease,box-shadow .15s ease!important;
+}
+.kr-display button[data-kr-mode].active,
+.kr-display button[data-kr-mode][aria-pressed="true"]{
+ background:linear-gradient(145deg,#12a978,#08765f)!important;
+ border:2px solid #72ffd0!important;
+ color:#fff!important;
+ box-shadow:inset 0 -4px 0 rgba(0,45,35,.45),0 0 0 2px rgba(65,255,190,.25),0 0 16px rgba(39,231,167,.48)!important;
+ text-shadow:0 1px 2px #064b3a!important;
+ transform:translateY(-1px)!important;
+}
+.kr-display button[data-kr-mode].active::after,
+.kr-display button[data-kr-mode][aria-pressed="true"]::after{
+ content:"✓ 選択中";
+ display:block;
+ margin-top:3px;
+ font-size:9px;
+ line-height:1.1;
+ font-weight:950;
+ letter-spacing:.02em;
+ color:#eafff7;
+ text-shadow:none;
+}
+.kr-display button[data-kr-mode]:not(.active):not([aria-pressed="true"]){
+ opacity:.78!important;
+ filter:saturate(.72)!important;
+}
+@media(max-width:600px){
+ .kr-display{align-items:stretch!important;gap:5px!important}
+ .kr-display button[data-kr-mode]{min-height:48px!important;padding:6px 3px!important;display:flex!important;flex-direction:column!important;align-items:center!important;justify-content:center!important}
+ .kr-display button[data-kr-mode].active::after,
+ .kr-display button[data-kr-mode][aria-pressed="true"]::after{font-size:9px!important}
+}
+</style>
