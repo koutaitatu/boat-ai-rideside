@@ -7719,22 +7719,48 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             )
         )
         preview_request = (
-            self._load_boaters_preview(venue, race_no, race_date, [boat.racer for boat in race.boats])
+            asyncio.gather(
+                self._load_official_preview(venue, race_no, race_date, [boat.racer for boat in race.boats]),
+                self._load_boaters_preview(venue, race_no, race_date, [boat.racer for boat in race.boats]),
+                return_exceptions=True,
+            )
             if preview_needs_fallback
-            else asyncio.sleep(0, result={})
+            else asyncio.sleep(0, result=({}, {}))
         )
         entry_stats_request = (
             self._load_boaters_entry_stats(venue, race_no, race_date, [boat.racer for boat in race.boats])
             if not race_finished and not feed_stats_complete and not getattr(self, "_boaters_entry_stats_blocked", False)
             else asyncio.sleep(0, result={})
         )
-        boaters_racers, boaters_entry_stats = await asyncio.gather(
+        preview_sources, boaters_entry_stats = await asyncio.gather(
             preview_request, entry_stats_request, return_exceptions=True
         )
+        official_preview, boaters_racers = ({}, {})
+        if isinstance(preview_sources, Exception):
+            logger.warning("PREVIEW_SOURCES_FAILED venue=%s race=%s error=%s",
+                           venue, race_no, type(preview_sources).__name__)
+        elif isinstance(preview_sources, (tuple, list)) and len(preview_sources) == 2:
+            official_preview, boaters_racers = preview_sources
+        if isinstance(official_preview, Exception):
+            logger.warning("OFFICIAL_PREVIEW_FAILED venue=%s race=%s error=%s",
+                           venue, race_no, type(official_preview).__name__)
+            official_preview = {}
         if isinstance(boaters_racers, Exception):
             logger.warning("BOATERS_PREVIEW_FAILED venue=%s race=%s error=%s",
                            venue, race_no, type(boaters_racers).__name__)
             boaters_racers = {}
+        if not isinstance(official_preview, dict):
+            official_preview = {}
+        if not isinstance(boaters_racers, dict):
+            boaters_racers = {}
+        # Official BOAT RACE values have priority; BOATERS fills only missing fields.
+        combined_preview = {}
+        for lane in set(official_preview) | set(boaters_racers):
+            combined_preview[str(lane)] = {
+                **(boaters_racers.get(str(lane)) or {}),
+                **(official_preview.get(str(lane)) or {}),
+            }
+        boaters_racers = combined_preview
         if isinstance(boaters_entry_stats, Exception):
             logger.warning("BOATERS_ENTRY_STATS_FAILED venue=%s race=%s error=%s",
                            venue, race_no, type(boaters_entry_stats).__name__)
