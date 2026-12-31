@@ -3191,12 +3191,21 @@ function renderPreview(preview,boats){
   note.textContent=(allReady?"展示タイム・ST・進入の6艇分を確認しました。": "未取得の項目は空欄のままです。展示公開後に「当日データを取得・最新に更新」で再取得してください。")+
     " 気象・直前情報は公開元の更新遅延や欠損があり得ます。取得元："+sourceSummary.join("｜")+(preview.date?"｜公開日 "+preview.date:"");
 }
+let liveLoadRequestId=0;
 async function loadLive(timeoutMs=75000,forceRefresh=false,silent=false,externalSignal=null){
+  const requestId=++liveLoadRequestId;
+  const requestedVenue=String(document.getElementById('venue')?.value||'');
+  const requestedRace=String(document.getElementById('race')?.value||'');
+  const requestedDate=selectedRaceDate();
+  const isCurrentRequest=()=>requestId===liveLoadRequestId
+    &&String(document.getElementById('venue')?.value||'')===requestedVenue
+    &&String(document.getElementById('race')?.value||'')===requestedRace
+    &&selectedRaceDate()===requestedDate;
   // Verification/analysis screens must never trigger race live-data traffic.
   // This guard also blocks callers outside the tab lifecycle (e.g. delayed timers).
   if(document.querySelector('[data-panel="audit"]')?.hidden===false)return false;
-  const venue=document.getElementById('venue').value;
-  const race=document.getElementById('race').value;
+  const venue=requestedVenue;
+  const race=requestedRace;
   const result=document.getElementById('result');
   if(!silent)result.textContent='当日データを取得中...';
   const controller=new AbortController();
@@ -3204,10 +3213,10 @@ async function loadLive(timeoutMs=75000,forceRefresh=false,silent=false,external
   if(externalSignal){if(externalSignal.aborted)controller.abort();else externalSignal.addEventListener('abort',abortFromExternal,{once:true});}
   const timeoutId=setTimeout(()=>controller.abort(),timeoutMs);
   try{
-    const requestedDate=selectedRaceDate();
     boatersEntryRates={};
     const response=await fetch('/api/live/'+encodeURIComponent(venue)+'/'+encodeURIComponent(race)+'?date='+encodeURIComponent(requestedDate)+'&refresh='+String(forceRefresh),{signal:controller.signal,cache:'no-store'});
     const data=await response.json();
+    if(!isCurrentRequest())return false;
     if(!response.ok) throw new Error(data.detail||'取得に失敗しました');
     if(data.closed_at)renderRaceDeadline(data.closed_at);
     else if(typeof updateCurrentRaceBanner==='function')updateCurrentRaceBanner();
@@ -3262,8 +3271,10 @@ async function loadLive(timeoutMs=75000,forceRefresh=false,silent=false,external
     const message=e.name==='AbortError'
       ? '当日データの取得が75秒でタイムアウトしました。公開データ側の応答が遅いため、入力済みデータでAI分析を続けます。'
       : '取得できませんでした：'+e.message+'。入力済みデータでAI分析を続けます。';
-    if(!silent)result.textContent=message;
-    else{const previewStatus=document.getElementById('previewStatus');if(previewStatus)previewStatus.textContent='自動更新は取得失敗。前回データを維持：'+message;}
+    if(isCurrentRequest()){
+      if(!silent)result.textContent=message;
+      else{const previewStatus=document.getElementById('previewStatus');if(previewStatus)previewStatus.textContent='自動更新は取得失敗。前回データを維持：'+message;}
+    }
     return false;
   }finally{
     clearTimeout(timeoutId);
