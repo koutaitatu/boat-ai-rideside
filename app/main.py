@@ -9619,6 +9619,8 @@ def list_pass_decisions(date_from: str | None = Query(default=None, pattern=r"^\
             finish=[]
             trifecta_payout=None
         winning_ticket = "-".join(str(value) for value in finish[:3]) if len(finish) >= 3 else ""
+        if trifecta_payout and trifecta_payout.get("combination") != winning_ticket:
+            trifecta_payout = None
         model_hit_results = {}
         for model_key in required_model_keys:
             saved = evidence.get("model_tickets", {}).get(model_key, [])
