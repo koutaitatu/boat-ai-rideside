@@ -12,6 +12,30 @@ from ..rideside import candidate_tickets
 from .base import ProviderNotConfigured
 
 BASE_URL = "https://www.boatrace.jp/owpc/pc/race/odds3t"
+_OFFICIAL_ODDS_CLIENT = None
+
+
+async def close_official_odds_client():
+    """Close the shared official-odds HTTP connection pool on app shutdown."""
+    global _OFFICIAL_ODDS_CLIENT
+    client = _OFFICIAL_ODDS_CLIENT
+    _OFFICIAL_ODDS_CLIENT = None
+    if client is not None and not client.is_closed:
+        await client.aclose()
+
+
+async def _get_official_odds_client():
+    """Reuse keep-alive connections for official PC/mobile odds requests."""
+    global _OFFICIAL_ODDS_CLIENT
+    if _OFFICIAL_ODDS_CLIENT is None or _OFFICIAL_ODDS_CLIENT.is_closed:
+        _OFFICIAL_ODDS_CLIENT = httpx.AsyncClient(
+            follow_redirects=True,
+            headers=HEADERS,
+            limits=httpx.Limits(max_connections=20, max_keepalive_connections=10, keepalive_expiry=30.0),
+        )
+    return _OFFICIAL_ODDS_CLIENT
+
+
 HEADERS = {
     # Use ordinary browser navigation headers; the official site may return an
     # empty shell to generic crawler user agents even with HTTP 200.
@@ -1166,9 +1190,9 @@ async def fetch_candidate_trifecta_odds(
         pc_error = None
         pc_response_info = "no response"
         try:
-            async with httpx.AsyncClient(timeout=timeout, follow_redirects=True, headers=HEADERS) as client:
-                official_request_started = monotonic()
-                response = await client.get(url)
+            client = await _get_official_odds_client()
+            official_request_started = monotonic()
+            response = await client.get(url, timeout=timeout)
                 official_http_seconds = round(monotonic() - official_request_started, 3)
                 pc_response_info = _official_response_diagnostic(response)
                 response.raise_for_status()
@@ -1206,9 +1230,9 @@ async def fetch_candidate_trifecta_odds(
         mobile_url = f"https://www.boatrace.jp/owsp/sp/race/odds3t?hd={date}&jcd={stadium_no:02d}&rno={race_no}"
         mobile_response_info = "no response"
         try:
-            async with httpx.AsyncClient(timeout=timeout, follow_redirects=True, headers=HEADERS) as client:
-                mobile_request_started = monotonic()
-                mobile_response = await client.get(mobile_url)
+            client = await _get_official_odds_client()
+            mobile_request_started = monotonic()
+            mobile_response = await client.get(mobile_url, timeout=timeout)
                 official_http_seconds = round(monotonic() - mobile_request_started, 3)
                 mobile_response_info = _official_response_diagnostic(mobile_response)
                 mobile_response.raise_for_status()
