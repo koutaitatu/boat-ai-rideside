@@ -2600,59 +2600,73 @@ async def _preview_monitor_worker():
                             _preview_monitor_signatures[key] = signature
                             _preview_monitor_heads[key] = heads
 
-                            # Notify only when an existing saved prediction's head candidates
-                            # actually change. Include the official venue name in title and body.
-                            if prediction_existed and previous_heads and heads and previous_heads != heads:
-                                venue_label = str(
-                                    venue_info.get("name")
-                                    or venue_info.get("venue_name")
-                                    or BOAT_RACE_VENUE_NAMES.get(venue_no)
-                                    or BOAT_RACE_VENUE_NAMES.get(str(venue_no))
-                                    or f"場{venue_no}"
-                                )
-                                old_label = "・".join(f"{h}号艇" for h in previous_heads)
-                                new_label = "・".join(f"{h}号艇" for h in heads)
-                                # Claim this exact transition in the shared database before sending.
-                                # The primary key prevents duplicate pushes across overlapping Render instances.
-                                event_key = "|".join((
-                                    date_key, str(venue_no), str(race_no),
-                                    ",".join(map(str, previous_heads)),
-                                    ",".join(map(str, heads)),
-                                ))
-                                def _claim_head_change_event():
-                                    with provider._db_connect() as db:
-                                        cur = db.execute(
-                                            """INSERT INTO preview_head_notification_events (event_key, created_at)
-                                               VALUES (?, ?) ON CONFLICT(event_key) DO NOTHING""",
-                                            (event_key, datetime.now(_AUTO_TZ).isoformat(timespec="seconds")),
+                            # Suppress rank-only swaps: notify only when the two-boat candidate
+                            # membership changes. This avoids noisy alerts for [2, 1] -> [1, 2].
+                            if prediction_existed and previous_heads and heads:
+                                previous_set = set(previous_heads)
+                                current_set = set(heads)
+                                added_heads = [h for h in heads if h not in previous_set]
+                                removed_heads = [h for h in previous_heads if h not in current_set]
+                                if not added_heads and not removed_heads:
+                                    if previous_heads != heads:
+                                        logger.info(
+                                            "PREVIEW_HEAD_RANK_ONLY_CHANGE_SUPPRESSED date=%s venue=%s race=%s previous=%s current=%s",
+                                            date_key, venue_no, race_no, previous_heads, heads,
                                         )
-                                        db.execute(
-                                            """INSERT INTO preview_head_notification_events_v2
-                                               (event_key, race_date, venue_code, race_no, venue_name,
-                                                previous_heads_json, heads_json, created_at)
-                                               VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-                                               ON CONFLICT(event_key) DO NOTHING""",
-                                            (event_key, date_key, str(venue_no), race_no, venue_label,
-                                             json.dumps(previous_heads), json.dumps(heads),
-                                             datetime.now(_AUTO_TZ).isoformat(timespec="seconds")),
-                                        )
-                                        return cur.rowcount == 1
-                                claimed = await asyncio.to_thread(_claim_head_change_event)
-                                if claimed:
-                                    await _send_web_push_notification({
-                                        "title": f"KRESTIVA AI｜{venue_label} {race_no}R 頭候補変更",
-                                        "body": f"展示反映で変更：{old_label} → {new_label}",
-                                        "url": f"/?venue={venue_no}&race={race_no}&date={date_key}",
-                                        "tag": f"krestiva-{date_key}-{venue_no}-{race_no}-heads",
-                                        "date": date_key, "venue": venue_no, "race": race_no,
-                                        "venue_name": venue_label,
-                                        "previous_heads": previous_heads, "heads": heads,
-                                    })
                                 else:
-                                    logger.info(
-                                        "PREVIEW_HEAD_NOTIFICATION_DUPLICATE_SUPPRESSED date=%s venue=%s race=%s old=%s new=%s",
-                                        date_key, venue_no, race_no, previous_heads, heads,
+                                    venue_label = str(
+                                        venue_info.get("name")
+                                        or venue_info.get("venue_name")
+                                        or BOAT_RACE_VENUE_NAMES.get(venue_no)
+                                        or BOAT_RACE_VENUE_NAMES.get(str(venue_no))
+                                        or f"場{venue_no}"
                                     )
+                                    old_label = "・".join(f"{h}号艇" for h in previous_heads)
+                                    new_label = "・".join(f"{h}号艇" for h in heads)
+                                    added_label = "・".join(f"{h}号艇" for h in added_heads)
+                                    removed_label = "・".join(f"{h}号艇" for h in removed_heads)
+                                    # Claim this exact candidate transition in the shared database before sending.
+                                    # The primary key prevents duplicate pushes across overlapping Render instances.
+                                    event_key = "|".join((
+                                        date_key, str(venue_no), str(race_no),
+                                        ",".join(map(str, previous_heads)),
+                                        ",".join(map(str, heads)),
+                                    ))
+                                    def _claim_head_change_event():
+                                        with provider._db_connect() as db:
+                                            cur = db.execute(
+                                                """INSERT INTO preview_head_notification_events (event_key, created_at)
+                                                   VALUES (?, ?) ON CONFLICT(event_key) DO NOTHING""",
+                                                (event_key, datetime.now(_AUTO_TZ).isoformat(timespec="seconds")),
+                                            )
+                                            db.execute(
+                                                """INSERT INTO preview_head_notification_events_v2
+                                                   (event_key, race_date, venue_code, race_no, venue_name,
+                                                    previous_heads_json, heads_json, created_at)
+                                                   VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                                                   ON CONFLICT(event_key) DO NOTHING""",
+                                                (event_key, date_key, str(venue_no), race_no, venue_label,
+                                                 json.dumps(previous_heads), json.dumps(heads),
+                                                 datetime.now(_AUTO_TZ).isoformat(timespec="seconds")),
+                                            )
+                                            return cur.rowcount == 1
+                                    claimed = await asyncio.to_thread(_claim_head_change_event)
+                                    if claimed:
+                                        await _send_web_push_notification({
+                                            "title": f"KRESTIVA AI｜{venue_label} {race_no}R 頭候補入替",
+                                            "body": f"候補追加：{added_label}／候補除外：{removed_label}（{old_label} → {new_label}）",
+                                            "url": f"/?venue={venue_no}&race={race_no}&date={date_key}",
+                                            "tag": f"krestiva-{date_key}-{venue_no}-{race_no}-heads",
+                                            "date": date_key, "venue": venue_no, "race": race_no,
+                                            "venue_name": venue_label,
+                                            "previous_heads": previous_heads, "heads": heads,
+                                            "added_heads": added_heads, "removed_heads": removed_heads,
+                                        })
+                                    else:
+                                        logger.info(
+                                            "PREVIEW_HEAD_NOTIFICATION_DUPLICATE_SUPPRESSED date=%s venue=%s race=%s old=%s new=%s",
+                                            date_key, venue_no, race_no, previous_heads, heads,
+                                        )
                             scan["predictions_updated"] += 1
                             preview_monitor_status["current_predictions_saved"] = scan["predictions_updated"]
                             await asyncio.sleep(1.2)
