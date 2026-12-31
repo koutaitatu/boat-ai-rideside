@@ -5893,6 +5893,12 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 }
                 for race_no, race, deadline in upcoming
             ]
+            # Keep all known cutoffs, including past races, for safe monitor shutdown.
+            # Unknown deadlines remain absent rather than being guessed.
+            race_deadlines = {
+                str(race_no): deadline.isoformat(timespec="minutes")
+                for race_no, _race, deadline in scheduled_deadlines if deadline is not None
+            }
             deadline_time = parse_deadline(last_race.get("closed_at"))
             # Use the official final-race cutoff as the schedule-based time-band signal.
             # The feed has no dedicated day/night field; avoid guessing when cutoff is absent.
@@ -5920,6 +5926,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 "is_night": is_night,
                 "time_band": ("ナイター" if is_night else "デイ") if is_night is not None else None,
                 "upcoming_races": upcoming_races,
+                "race_deadlines": race_deadlines,
             }
         return {"date": today, "venues": venues, "source": "Boatrace Open API (出走表・締切時刻・結果)", "warning": "最終レースの締切時刻と結果データから判定。情報が不足する場合は確認中と表示します。"}
 
