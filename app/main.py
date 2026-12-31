@@ -31,7 +31,7 @@ from .rideside import candidate_tickets, independent_rideside_tickets, krestiva_
 from .odds import combined_odds, priced_tickets
 from .scoring import rank_boats, rank_rideside_boats, rank_new_ai_boats, rank_krestiva_character_boats, estimate_race_scenarios
 from .providers.boatrace_openapi import BoatRaceOpenAPIProvider, BOAT_RACE_VENUE_NAMES, BOATERS_SLUGS, _BoatersTableParser, _RacerProfileHTMLParser
-from .providers.boatrace_odds import fetch_candidate_trifecta_odds, parse_official_odds_metadata, close_official_odds_client, _get_official_odds_client
+from .providers.boatrace_odds import fetch_candidate_trifecta_odds, parse_official_odds_metadata, fetch_official_odds_metadata_response, close_official_odds_client, _get_official_odds_client
 from .providers.base import ProviderNotConfigured
 
 logger = logging.getLogger("boat_ai.race_data")
@@ -2726,6 +2726,8 @@ odds_watchlist: dict[tuple[str, int, int], dict] = {}
 background_odds_cache: dict[tuple[str, int, int], dict] = {}
 odds_watch_task: asyncio.Task | None = None
 _official_odds_metadata_baselines: dict[tuple[str, int, int], str] = {}
+_official_odds_closed_keys: set[tuple[str, int, int]] = set()
+_official_odds_closed_date: str | None = None
 _official_odds_change_watch_status = {"running": False, "last_scan_at": None, "last_change_at": None, "checked": 0, "updated": 0, "failed": 0, "last_error": None}
 official_odds_change_watch_task: asyncio.Task | None = None
 _odds_worker_status = {
@@ -2916,9 +2918,14 @@ async def _official_odds_metadata_watch_worker():
         "running": True, "last_error": None,
     })
     logger.info("OFFICIAL_ODDS_CHANGE_WATCH_STARTED interval=60s source=official_metadata")
+    global _official_odds_closed_date
     while True:
         scan_started = datetime.now(ZoneInfo("Asia/Tokyo"))
         today = scan_started.strftime("%Y%m%d")
+        scan_had_error = False
+        if _official_odds_closed_date != today:
+            _official_odds_closed_keys.clear()
+            _official_odds_closed_date = today
         _official_odds_change_watch_status["last_scan_at"] = scan_started.isoformat(timespec="seconds")
         try:
             if not getattr(provider, "_db_available", False):
@@ -2931,6 +2938,17 @@ async def _official_odds_metadata_watch_worker():
                 _official_odds_change_watch_status.update({"running": True, "all_venues_finished": False})
                 continue
             _official_odds_change_watch_status.update({"running": True, "all_venues_finished": False})
+            schedule = await provider.get_today_venues(today, force_refresh=False)
+            race_deadlines = {}
+            for venue_key, venue_data in (schedule.get("venues") or {}).items():
+                for race_key, deadline_value in (venue_data.get("race_deadlines") or {}).items():
+                    try:
+                        deadline = datetime.fromisoformat(str(deadline_value))
+                        if deadline.tzinfo is None:
+                            deadline = deadline.replace(tzinfo=ZoneInfo("Asia/Tokyo"))
+                        race_deadlines[(today, int(venue_key), int(race_key))] = deadline.astimezone(ZoneInfo("Asia/Tokyo"))
+                    except (TypeError, ValueError):
+                        continue
             watches = await asyncio.to_thread(provider.load_odds_watches, today)
             for watch in watches:
                 venue_no = int(watch.get("venue") or 0)
@@ -2939,23 +2957,30 @@ async def _official_odds_metadata_watch_worker():
                 if venue_no not in range(1, 25) or race_no not in range(1, 13):
                     continue
                 key = (today, venue_no, race_no)
+                if key in _official_odds_closed_keys:
+                    continue
+                deadline = race_deadlines.get(key)
+                if deadline is not None and scan_started >= deadline:
+                    _official_odds_closed_keys.add(key)
+                    _official_odds_metadata_baselines.pop(key, None)
+                    logger.info("OFFICIAL_ODDS_CHANGE_WATCH_CLOSED venue=%02d race=%s reason=schedule_deadline deadline=%s", venue_no, race_no, deadline.isoformat(timespec="minutes"))
+                    continue
                 url = f"https://www.boatrace.jp/owpc/pc/race/odds3t?rno={race_no}&jcd={venue_no:02d}&hd={today}"
                 stage = "metadata_fetch"
                 try:
                     # Reuse the same keep-alive pool as official full-market retrieval.
                     client = await _get_official_odds_client()
-                    response = await client.get(
-                        url, timeout=httpx.Timeout(10.0, connect=4.0)
+                    response = await fetch_official_odds_metadata_response(
+                        client, url, timeout=httpx.Timeout(10.0, connect=4.0), max_attempts=2,
                     )
-                    response.raise_for_status()
                     stage = "metadata_parse"
                     metadata = parse_official_odds_metadata(response.text, today)
                     observed_at = metadata.get("race_odds_at")
                     _official_odds_change_watch_status["checked"] += 1
                     if metadata.get("odds_status") == "締切時":
-                        await asyncio.to_thread(provider.delete_odds_watch, today, venue_no, race_no)
+                        _official_odds_closed_keys.add(key)
                         _official_odds_metadata_baselines.pop(key, None)
-                        logger.info("OFFICIAL_ODDS_CHANGE_WATCH_CLOSED venue=%02d race=%s", venue_no, race_no)
+                        logger.info("OFFICIAL_ODDS_CHANGE_WATCH_CLOSED venue=%02d race=%s reason=official_closed_marker", venue_no, race_no)
                         continue
                     if not observed_at:
                         logger.info("OFFICIAL_ODDS_METADATA_UNAVAILABLE venue=%02d race=%s", venue_no, race_no)
@@ -3016,6 +3041,7 @@ async def _official_odds_metadata_watch_worker():
                 except asyncio.CancelledError:
                     raise
                 except Exception as race_exc:
+                    scan_had_error = True
                     _official_odds_change_watch_status["failed"] += 1
                     _official_odds_change_watch_status["last_error"] = f"{stage}: {type(race_exc).__name__}: {str(race_exc)[:1800]}"
                     await asyncio.to_thread(
@@ -3029,7 +3055,8 @@ async def _official_odds_metadata_watch_worker():
             for stale_key in list(_official_odds_metadata_baselines):
                 if stale_key[0] != today or stale_key not in active_keys:
                     _official_odds_metadata_baselines.pop(stale_key, None)
-            _official_odds_change_watch_status["last_error"] = None
+            if not scan_had_error:
+                _official_odds_change_watch_status["last_error"] = None
         except asyncio.CancelledError:
             raise
         except Exception as exc:
