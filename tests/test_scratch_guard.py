@@ -1,4 +1,4 @@
-from app.main import _official_scratched_boats, _official_scratched_boats_from_snapshot
+from app.main import _official_scratch_snapshot_payload, _official_scratched_boats, _official_scratched_boats_from_snapshot
 
 # Safety contract: unknown official scratch status must never be treated as clear.
 
@@ -46,3 +46,21 @@ def test_official_scratch_verified_snapshot_returns_empty_list(monkeypatch):
         lambda *args, **kwargs: {"live_scratched_boats": [], "closing_scratched_boats": []},
     )
     assert _official_scratched_boats("20261231", 4, 5) == []
+
+
+def test_snapshot_payload_accepts_postgres_jsonb_dict():
+    payload = {"live_scratched_boats": [2]}
+    assert _official_scratch_snapshot_payload(payload) is payload
+
+
+def test_snapshot_payload_accepts_serialized_json():
+    assert _official_scratch_snapshot_payload('{"live_scratched_boats": [5]}') == {
+        "live_scratched_boats": [5]
+    }
+
+
+def test_snapshot_payload_rejects_missing_or_malformed_values():
+    assert _official_scratch_snapshot_payload(None) is None
+    assert _official_scratch_snapshot_payload("") is None
+    assert _official_scratch_snapshot_payload("not-json") is None
+    assert _official_scratch_snapshot_payload("[]") is None
