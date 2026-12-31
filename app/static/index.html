@@ -17280,3 +17280,25 @@ html body #krRaceVenueGrid.kr-race-venue-grid.has-single-venue>.kr-race-venue{
  },false);
 })();
 </script>
+
+<script id="krx-close-menu-on-primary-tab-v22">
+(function(){
+ if(window.__krxCloseMenuOnPrimaryTabV22)return;
+ window.__krxCloseMenuOnPrimaryTabV22=true;
+ document.addEventListener('click',function(e){
+  var tab=e.target&&e.target.closest?e.target.closest('nav.main-tabs button.main-tab[data-tab],nav.krx-topnav button[data-krx-tab]'):null;
+  if(!tab)return;
+  var nav=tab.closest('nav');
+  if(!nav)return;
+  // Let switchMainTab run first; then close any open menu belonging to this nav.
+  Promise.resolve().then(function(){
+   nav.querySelectorAll('details[open]').forEach(function(details){
+    details.open=false;
+    details.removeAttribute('open');
+    var summary=details.querySelector(':scope>summary');
+    if(summary)summary.setAttribute('aria-expanded','false');
+   });
+  });
+ },false);
+})();
+</script>
