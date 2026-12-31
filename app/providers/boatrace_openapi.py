@@ -1787,7 +1787,9 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     SELECT last_attempt, last_success, source, error, odds_count
                     FROM odds_update_status WHERE race_date=? AND venue_code=? AND race_no=?
                 """, (race_date, f"{venue:02d}", race_no)).fetchone()
-            return dict(row) if row else None
+            return ({"last_attempt": row["last_attempt"], "last_success": row["last_success"],
+                     "source": row["source"], "error": row["error"], "odds_count": row["odds_count"]}
+                    if row else None)
         except Exception as exc:
             logger.warning("ODDS_UPDATE_STATUS_READ_FAILED: %s", str(exc)[:240])
             return None
