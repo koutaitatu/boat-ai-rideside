@@ -17269,3 +17269,21 @@ html body #krRaceVenueGrid.kr-race-venue-grid.has-single-venue>.kr-race-venue{
  }
 }
 </style>
+
+
+<script id="krx-main-menu-explicit-toggle-v18">
+(function(){
+ if(window.__krxMainMenuExplicitToggleV18)return;
+ window.__krxMainMenuExplicitToggleV18=true;
+ document.addEventListener('click',function(event){
+  var summary=event.target&&event.target.closest?event.target.closest('nav.main-tabs>details.main-tabs-more>summary'):null;
+  if(!summary)return;
+  var details=summary.parentElement;
+  if(!details)return;
+  event.preventDefault();
+  event.stopImmediatePropagation();
+  details.open=!details.open;
+  summary.setAttribute('aria-expanded',details.open?'true':'false');
+ },true);
+})();
+</script>
