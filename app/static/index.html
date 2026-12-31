@@ -5331,6 +5331,7 @@ a{color:#6bdcf4}
 <button type="button" class="main-tab" data-tab="afterRace" onclick="switchMainTab('afterRace')">11 終了後・AI改善</button>
 <button type="button" class="main-tab" data-tab="settings" onclick="switchMainTab('settings')">12 ⚙ 設定</button>
 <button type="button" class="main-tab" data-tab="researchLab" onclick="switchMainTab('researchLab')">14 🧪 AI研究所</button>
+<button type="button" class="main-tab" data-tab="ssOdds" onclick="switchMainTab('ssOdds')">15 🎯 SS穴狙い</button>
 
 </nav>
 <div class="card brand-card"><div class="brand-lockup" aria-label="KRESTIVA AI"><svg class="brand-mark" viewBox="0 0 1000 470" role="img" aria-label="KRESTIVA AI 横長ロゴ。ゴールドのKと競艇ボート">
@@ -6227,6 +6228,94 @@ body.analysis-shot-focus section[data-panel=analysis] #aiDuelPerformance,body.an
 <div id="venueModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="venueModalTitle" >
 <div class="venue-modal"><div class="modal-head"><h2 id="venueModalTitle">競艇場を選択</h2><button type="button" class="modal-close" aria-label="閉じる">×</button></div><div class="venue-filter" role="group" aria-label="開催場の絞り込み"><button type="button" class="active" data-venue-filter="active" >開催中 <span id="venueActiveCount">(0)</span></button><button type="button" data-venue-filter="today" >本日開催 <span id="venueTodayCount">(0)</span></button><button type="button" data-venue-filter="all" >すべて (24)</button></div><p class="muted venue-help">全国24場から選択してください</p><p id="venueRefreshStatus" role="status" aria-live="polite" style="margin:8px 14px;color:#52627a;font-size:13px">開催情報を確認します…</p><div id="venueGrid" class="venue-grid"></div></div></div>
 
+<section class="card" data-panel="ssOdds" id="krestivaSsOddsPanel" hidden>
+ <style>
+ #krestivaSsOddsPanel{max-width:980px;margin:10px auto;padding:14px;background:#0b1d31;color:#edf5ff;border:1px solid #355472;border-radius:16px}
+ #krestivaSsOddsPanel .ss-hero{padding:14px;border:1px solid #567b9d;border-radius:13px;background:linear-gradient(135deg,#102b48,#183e5a)}
+ #krestivaSsOddsPanel h2{font-size:21px;margin:2px 0 6px;color:#fff}
+ #krestivaSsOddsPanel p{font-size:12px;line-height:1.55;color:#c3d7e8;margin:5px 0}
+ #krestivaSsOddsPanel .ss-kpis{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:10px 0}
+ #krestivaSsOddsPanel .ss-kpi{padding:10px;border:1px solid #315675;border-radius:10px;background:#112b45}
+ #krestivaSsOddsPanel .ss-kpi small{display:block;color:#a9c5db;font-size:11px}
+ #krestivaSsOddsPanel .ss-kpi strong{display:block;color:#fff;font-size:22px;margin-top:3px}
+ #krestivaSsOddsPanel .ss-actions{display:flex;gap:7px;flex-wrap:wrap;margin:10px 0}
+ #krestivaSsOddsPanel button{min-height:42px;border-radius:9px;padding:9px 12px;font-weight:800}
+ #krestivaSsOddsPanel .ss-filter{background:#17334f;color:#e4f2ff;border:1px solid #416887}
+ #krestivaSsOddsPanel .ss-filter.active{background:#176fc0;border-color:#62b5ef;color:#fff}
+ #krestivaSsOddsPanel .ss-refresh{background:#1677bd;color:#fff;border:1px solid #58a5d8}
+ #krestivaSsOddsPanel .ss-status{font-size:12px;color:#b9cfe1;line-height:1.5;margin:9px 2px}
+ #krestivaSsOddsPanel .ss-race{padding:12px;margin:9px 0;border:1px solid #355472;border-radius:12px;background:#10263e}
+ #krestivaSsOddsPanel .ss-racehead{display:flex;justify-content:space-between;gap:8px;align-items:center}
+ #krestivaSsOddsPanel .ss-racehead strong{font-size:15px;color:#fff}
+ #krestivaSsOddsPanel .ss-tier{font-size:11px;font-weight:900;padding:5px 9px;border-radius:999px;background:#33465b;color:#eaf4ff;white-space:nowrap}
+ #krestivaSsOddsPanel .ss-tier.mid{background:#176a58;color:#d9fff1}
+ #krestivaSsOddsPanel .ss-tier.big{background:#85531c;color:#fff0c5}
+ #krestivaSsOddsPanel .ss-odd{font-size:24px;font-weight:950;color:#fff;margin:7px 0;font-variant-numeric:tabular-nums}
+ #krestivaSsOddsPanel .ss-meta{font-size:11px;line-height:1.6;color:#b7cadd}
+ #krestivaSsOddsPanel .ss-tickets{font-size:11px;line-height:1.65;color:#e1edfa;margin-top:7px;overflow-wrap:anywhere}
+ #krestivaSsOddsPanel .ss-empty{padding:15px;border:1px dashed #486984;border-radius:10px;color:#c5d8e8;font-size:12px;line-height:1.6}
+ @media(min-width:620px){#krestivaSsOddsPanel .ss-kpis{grid-template-columns:repeat(4,minmax(0,1fr))}}
+ </style>
+ <div class="ss-hero"><div style="font-size:10px;letter-spacing:.12em;color:#9bc8e7;font-weight:900">SS RANK × LIVE ODDS</div>
+ <h2>SSランク・中穴／大穴選別</h2>
+ <p>4モデルのSS共通条件を満たしたレースだけを表示。最新オッズから共通買い目の合成オッズを計算します。</p>
+ <p>中穴：3.0倍以上／大穴：5.0倍以上。オッズ未取得・180秒超過・買い目不足は判定しません。</p></div>
+ <div class="ss-kpis">
+ <div class="ss-kpi"><small>SS対象</small><strong id="ssOddsTotal">—</strong></div>
+ <div class="ss-kpi"><small>中穴 3.0倍以上</small><strong id="ssOddsMid">—</strong></div>
+ <div class="ss-kpi"><small>大穴 5.0倍以上</small><strong id="ssOddsBig">—</strong></div>
+ <div class="ss-kpi"><small>オッズ確認待ち</small><strong id="ssOddsWait">—</strong></div></div>
+ <div class="ss-actions">
+ <button type="button" class="ss-filter active" data-ss-filter="all" onclick="setSsOddsFilter('all')">すべて</button>
+ <button type="button" class="ss-filter" data-ss-filter="mid" onclick="setSsOddsFilter('mid')">中穴</button>
+ <button type="button" class="ss-filter" data-ss-filter="big" onclick="setSsOddsFilter('big')">大穴</button>
+ <button type="button" class="ss-filter" data-ss-filter="wait" onclick="setSsOddsFilter('wait')">確認待ち</button>
+ <button type="button" class="ss-refresh" onclick="loadSsOddsHunt(true)">最新データに更新</button></div>
+ <div id="ssOddsStatus" class="ss-status" role="status" aria-live="polite">SSランクと最新オッズを確認します。</div>
+ <div id="ssOddsRows"><div class="ss-empty">読み込み前です。</div></div>
+ <p class="ss-status">合成オッズ＝1 ÷（各買い目オッズの逆数合計）。SS共通買い目は4モデル中3モデル以上が選んだ3連単です。読み取り専用で、予想・買い目・資金配分・投票内容は変更しません。合成オッズは利益や的中を保証しません。</p>
+</section>
+<script id="krestiva-ss-odds-hunt-v1">
+(function(){
+ let records=[],filter='all',loading=false;
+ const $=id=>document.getElementById(id);
+ const esc=value=>String(value??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+ function render(){
+  const root=$('ssOddsRows');if(!root)return;
+  document.querySelectorAll('[data-ss-filter]').forEach(b=>b.classList.toggle('active',b.dataset.ssFilter===filter));
+  const visible=records.filter(r=>filter==='all'||(filter==='mid'&&r.tier==='中穴')||(filter==='big'&&r.tier==='大穴')||(filter==='wait'&&r.tier==='オッズ確認待ち'));
+  if(!visible.length){root.innerHTML='<div class="ss-empty">'+(records.length?'この条件に該当するレースはありません。':'SS条件を満たす保存済みレースがありません。開催中のレースで4モデルの保存が揃うと自動表示されます。')+'</div>';return;}
+  root.innerHTML=visible.map(r=>{
+   const cls=r.tier==='大穴'?'big':r.tier==='中穴'?'mid':'';
+   const odd=r.combined_odds==null?'—':Number(r.combined_odds).toFixed(2)+'倍';
+   const stamp=r.captured_at?new Date(r.captured_at).toLocaleTimeString('ja-JP',{hour:'2-digit',minute:'2-digit',second:'2-digit'}):'未取得';
+   const age=r.odds_age_seconds==null?'':('｜'+Math.floor(r.odds_age_seconds/60)+'分'+(r.odds_age_seconds%60)+'秒前');
+   return '<article class="ss-race"><div class="ss-racehead"><strong>'+esc(r.venue_name)+' '+Number(r.race_no)+'R</strong><span class="ss-tier '+cls+'">'+esc(r.tier)+'</span></div><div class="ss-odd">'+odd+'</div><div class="ss-meta">頭候補 '+Number(r.head_agreement)+'/4モデル一致｜共通買い目 '+Number(r.ticket_count)+'点｜買い目最多一致 '+Number(r.ticket_agreement)+'/4</div><div class="ss-meta">オッズ '+esc(r.odds_phase==='closing'?'締切':'通常')+'｜取得 '+esc(stamp)+esc(age)+'｜'+(r.odds_fresh?'最新':'鮮度確認外')+'</div><div class="ss-tickets">SS共通買い目：'+esc((r.tickets||[]).join('　'))+'</div></article>';
+  }).join('');
+ }
+ window.setSsOddsFilter=value=>{filter=value;render();};
+ window.loadSsOddsHunt=async function(){
+  if(loading)return;loading=true;
+  const status=$('ssOddsStatus');if(status)status.textContent='4モデルのSS条件と保存済みオッズを照合中…';
+  try{
+   const parts=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Tokyo',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date());
+   const d={};parts.forEach(p=>d[p.type]=p.value);
+   const date=d.year+d.month+d.day;
+   const response=await fetch('/api/ss-odds-hunt?date='+date+'&_='+Date.now(),{cache:'no-store'});
+   const data=await response.json();if(!response.ok)throw new Error(data.detail||('HTTP '+response.status));
+   if(!data.available)throw new Error('ステージングDBに接続できません。');
+   records=Array.isArray(data.races)?data.races:[];
+   $('ssOddsTotal').textContent=String(data.ss_races??records.length);
+   $('ssOddsMid').textContent=String(data.mid_hole??0);
+   $('ssOddsBig').textContent=String(data.long_shot??0);
+   $('ssOddsWait').textContent=String(data.waiting_odds??0);
+   if(status)status.textContent=date+'｜SS対象 '+records.length+'レース｜オッズ鮮度 '+data.freshness_limit_seconds+'秒以内｜読み取り専用';
+   render();
+  }catch(error){if(status)status.textContent='取得失敗：'+(error?.message||String(error));$('ssOddsRows').innerHTML='<div class="ss-empty">一覧を取得できませんでした。時間をおいて再更新してください。</div>';}
+  finally{loading=false;}
+ };
+})();
+</script>
 <section class="card" data-panel="researchLab" id="krestivaResearchLabPanel" hidden>
  <style>
   #krestivaResearchLabPanel{max-width:980px;margin:10px auto;padding:12px;background:#0b1d31;color:#edf5ff;border:1px solid #355472;border-radius:16px}
