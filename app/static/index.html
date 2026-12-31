@@ -16420,3 +16420,39 @@ html body #krRaceVenueGrid.kr-race-venue-grid.has-single-venue>.kr-race-venue{
  html body.kr-mode-beginner .wrap #krestiva-integrated-dashboard-v1 .krx-topnav [data-krx-tab="analysis"]{display:flex!important}
 }
 </style>
+
+<style id="krx-topnav-more-tap-fix-v1">
+/* Keep the overflow-menu control in the fifth slot and make its native details toggle tappable on iPhone Safari. */
+@media screen and (max-width:600px){
+ html body #krestiva-integrated-dashboard-v1 .krx-topnav{
+  direction:ltr!important;
+  grid-auto-flow:row!important;
+ }
+ html body #krestiva-integrated-dashboard-v1 .krx-topnav>.krx-topnav-more{
+  grid-column:5!important;
+  grid-row:1!important;
+  position:relative!important;
+  z-index:1301!important;
+  min-width:0!important;
+  pointer-events:auto!important;
+ }
+ html body #krestiva-integrated-dashboard-v1 .krx-topnav-more>summary{
+  position:relative!important;
+  z-index:1302!important;
+  width:100%!important;
+  min-width:0!important;
+  box-sizing:border-box!important;
+  cursor:pointer!important;
+  pointer-events:auto!important;
+  touch-action:manipulation!important;
+  -webkit-tap-highlight-color:rgba(56,216,208,.25);
+  user-select:none!important;
+ }
+ html body #krestiva-integrated-dashboard-v1 .krx-topnav-more>.krx-topnav-popup{
+  direction:ltr!important;
+  right:0!important;
+  left:auto!important;
+  z-index:1303!important;
+ }
+}
+</style>
