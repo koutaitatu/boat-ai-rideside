@@ -2837,33 +2837,36 @@ async function selectRaceAndLoad(number,mode){
     const headMode=document.getElementById('headMode');
     if(headMode)headMode.value='manual';
     syncHeadModeLabel();
-    result.textContent='レース情報を取得しています（最大75秒）。取得後に手動で頭候補を選べます。';
-    const loaded=await loadLive(75000,true);
-    if(!loaded){
-      document.getElementById('headStatus').textContent='データ未取得です。「当日データを取得・最新に更新」または頭候補横の更新ボタンを押してください。';
-      result.scrollIntoView({behavior:'smooth',block:'start'});
-      return;
-    }
-    document.getElementById('headStatus').textContent='最新データを取得しました。手動で頭候補を選んでください。';
+    result.textContent='画面を切り替えました。レース情報をバックグラウンドで取得しています…';
     result.scrollIntoView({behavior:'smooth',block:'start'});
+    void loadLive(75000,true).then(loaded=>{
+      const headStatus=document.getElementById('headStatus');
+      if(!loaded){
+        if(headStatus)headStatus.textContent='データ未取得です。「当日データを取得・最新に更新」または頭候補横の更新ボタンから再取得できます。';
+        return;
+      }
+      if(headStatus)headStatus.textContent='最新データを取得しました。手動で頭候補を選んでください。';
+    }).catch(error=>console.warn('AI race data refresh failed',error));
     return;
   }
   if(mode==='preview'){
-    // The preview action always bypasses the normal 10-minute live-data cache.
-    const loaded=await loadLive(75000,true);
-    if(loaded&&document.getElementById('headMode').value!=='manual') await chooseAiHeads();
+    // Switch immediately; refresh preview data without blocking the button action.
+    void loadLive(75000,true).then(async loaded=>{
+      if(loaded&&document.getElementById('headMode').value!=='manual') await chooseAiHeads();
+    }).catch(error=>console.warn('Preview race data refresh failed',error));
     return;
   }
   // A race-tab move must bypass the stale 10-minute cache and refresh the selected race.
   const status=document.getElementById('headStatus');
   if(status)status.textContent='レース切替を検知：最新の出走表・選手データ・展示/STを自動取得しています…';
-  const loaded=await loadLive(75000,true,true);
-  if(!loaded){
-    if(status)status.textContent='自動更新に失敗しました。前回データを保持しています。更新ボタンから再試行できます。';
-    return;
-  }
-  if(status)status.textContent='最新データを取得しました。手動で頭候補を選択できます。';
-  if(mode==='odds'){return}
+  void loadLive(75000,true,true).then(loaded=>{
+    if(!loaded){
+      if(status)status.textContent='自動更新に失敗しました。前回データを保持しています。更新ボタンから再試行できます。';
+      return;
+    }
+    if(status)status.textContent='最新データを取得しました。手動で頭候補を選択できます。';
+  }).catch(error=>console.warn('Race data refresh failed',error));
+  return;
 }
 
 function getHeads(){return [...heads.querySelectorAll('input:checked')].map(x=>Number(x.value))}
