@@ -1075,9 +1075,7 @@ async function loadHomeDashboard(force=false){
  const controller=new AbortController();
  const timeoutId=setTimeout(()=>controller.abort(),20000);
  try{
-  const response=await fetch('/api/auto-prediction/status',{cache:'no-store',signal:controller.signal});
-  const data=await response.json();
-  if(!response.ok)throw new Error(data.detail||('HTTP '+response.status));
+  const data=await getAutoPredictionStatusData();
   // Detailed DB/Apify diagnostics are intentionally not fetched on home startup.
   // They remain available from the dedicated diagnostics view.
   const daily=data.daily_database_counts||{};
@@ -6668,9 +6666,9 @@ async function loadDataConfidence(){
  const node=document.getElementById('dataConfidenceStatus');if(!node)return;
  node.textContent='DB・Apify・BOATERS・開催場の状態を確認しています…';
  try{
-  const [hr,ar]=await Promise.all([fetch('/api/diagnostics/data-confidence',{cache:'no-store'}),fetch('/api/auto-prediction/status',{cache:'no-store'})]);
+  const [hr,a]=await Promise.all([fetch('/api/diagnostics/data-confidence',{cache:'no-store'}),getAutoPredictionStatusData()]);
   const d=await hr.json();if(!hr.ok)throw Error(d.detail||'診断APIエラー');
-  const a=ar.ok?await ar.json():{},db=d.database||{},t=d.apify_today||{},b=d.apify_backfill||{},w=d.boaters_ai||{},cov=a.daily_data_coverage||{},inv=Array.isArray(a.venue_inventory)?a.venue_inventory:[],progressRows=Array.isArray(a.venue_progress)?a.venue_progress:[],progressMap=new Map(progressRows.map(x=>[Number(x.venue),x]));
+  const db=d.database||{},t=d.apify_today||{},b=d.apify_backfill||{},w=d.boaters_ai||{},cov=a.daily_data_coverage||{},inv=Array.isArray(a.venue_inventory)?a.venue_inventory:[],progressRows=Array.isArray(a.venue_progress)?a.venue_progress:[],progressMap=new Map(progressRows.map(x=>[Number(x.venue),x]));
   const warnings=[...(d.warnings||[])];
   if(Number(b.remaining||0)>0)warnings.push('過去オッズ補完が未完了：残り '+b.remaining+' レース');
   if(Number(b.failed||0)>0)warnings.push('過去オッズ取得失敗：'+b.failed+' 件');
@@ -7907,9 +7905,7 @@ function renderDailyAuditDashboard(data,selectedDate){
  progressPanel.querySelectorAll('*').forEach(node=>node.style.setProperty('color','#334155','important'));progressPanel.style.setProperty('background','#f8fafc','important');progressPanel.style.setProperty('color','#172033','important');root.append(progressPanel);
  (async()=>{try{
   const day=String(selectedDate||localDateString()).replaceAll('-','');
-  const response=await fetch('/api/auto-prediction/status?date='+encodeURIComponent(day),{cache:'no-store'});
-  if(!response.ok)throw new Error('HTTP '+response.status);
-  const status=await response.json(),daily=status.daily_database_counts||{},coverage=status.daily_data_coverage||{};
+  const status=await getAutoPredictionStatusData(day),daily=status.daily_database_counts||{},coverage=status.daily_data_coverage||{};
   const predictions=Number(daily.predictions_saved??status.predictions_saved??savedCount)||0;
   const results=Number(daily.results_saved??coverage.results??0)||0;
   const evaluations=Number(daily.evaluated??coverage.evaluations??evaluated.length)||0;
@@ -8352,6 +8348,20 @@ function renderDailyAuditDashboard(data,selectedDate){
  root.append(list);
  const note=document.createElement('p');note.textContent='集計対象：'+selectedDate+'。的中率は結果照合済みのレースだけを分母にしています。実購入の回収率とは別のAI予想成績です。';note.style.cssText='font-size:12px;color:#64748b;margin:10px 0';root.append(note);
 }
+const autoPredictionStatusRequests=new Map();
+async function getAutoPredictionStatusData(date=''){
+ const day=String(date||localDateString()).replaceAll('-','');
+ const key=day;
+ if(autoPredictionStatusRequests.has(key))return autoPredictionStatusRequests.get(key);
+ const request=(async()=>{
+  const response=await fetch('/api/auto-prediction/status?date='+encodeURIComponent(day),{cache:'no-store'});
+  const data=await response.json().catch(()=>({}));
+  if(!response.ok)throw new Error(data.detail||('HTTP '+response.status));
+  return data;
+ })();
+ autoPredictionStatusRequests.set(key,request);
+ try{return await request;}finally{if(autoPredictionStatusRequests.get(key)===request)autoPredictionStatusRequests.delete(key);}
+}
 async function refreshAutoPredictionStatus(){
  const el=document.getElementById('autoPredictionStatus');if(!el)return;
  el.style.setProperty('color','#eaf2ff','important');
@@ -8360,9 +8370,7 @@ async function refreshAutoPredictionStatus(){
  el.textContent='サーバーの自動AI予想保存状況を確認中…';
  try{
   const statusDate=(document.getElementById('auditDate')?.value||localDateString()).replaceAll('-','');
-  const response=await fetch('/api/auto-prediction/status?date='+encodeURIComponent(statusDate),{cache:'no-store'});
-  if(!response.ok)throw new Error('HTTP '+response.status);
-  const d=await response.json();
+  const d=await getAutoPredictionStatusData(statusDate);
   let modelWait=null,modelWaitError='';
   try{
    const waitResponse=await fetch('/api/verification/model-race/waiting-status',{cache:'no-store',headers:{Accept:'application/json'}});
