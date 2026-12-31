@@ -1,3 +1,4 @@
+import asyncio
 import json
 import sqlite3
 
@@ -8,6 +9,51 @@ from app.providers.boatrace_odds import (
     parse_trifecta_odds_html,
 )
 from app.providers.base import ProviderNotConfigured
+
+
+def test_official_metadata_fetch_retries_transient_timeout_once():
+    from app.providers.boatrace_odds import fetch_official_odds_metadata_response
+    import httpx
+
+    class FakeResponse:
+        def raise_for_status(self):
+            return None
+
+    class FakeClient:
+        def __init__(self):
+            self.calls = 0
+        async def get(self, url, timeout=None):
+            self.calls += 1
+            if self.calls == 1:
+                raise httpx.ReadTimeout("temporary read timeout")
+            return FakeResponse()
+
+    client = FakeClient()
+    response = asyncio.run(fetch_official_odds_metadata_response(client, "https://example.invalid", max_attempts=2))
+    assert isinstance(response, FakeResponse)
+    assert client.calls == 2
+
+
+def test_official_metadata_fetch_does_not_retry_http_status_errors():
+    from app.providers.boatrace_odds import fetch_official_odds_metadata_response
+    import httpx
+
+    class FakeResponse:
+        status_code = 403
+        def raise_for_status(self):
+            raise httpx.HTTPStatusError("forbidden", request=None, response=self)
+
+    class FakeClient:
+        def __init__(self):
+            self.calls = 0
+        async def get(self, url, timeout=None):
+            self.calls += 1
+            return FakeResponse()
+
+    client = FakeClient()
+    with pytest.raises(httpx.HTTPStatusError):
+        asyncio.run(fetch_official_odds_metadata_response(client, "https://example.invalid", max_attempts=2))
+    assert client.calls == 1
 
 
 def test_official_trifecta_order_has_120_unique_combinations():
