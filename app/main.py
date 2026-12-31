@@ -10237,6 +10237,19 @@ def _official_scratched_boats_from_snapshot(snapshot):
     return sorted(scratched)
 
 
+def _official_scratch_snapshot_payload(payload):
+    """Normalize PostgreSQL JSONB dicts and serialized JSON into a snapshot dict."""
+    if isinstance(payload, dict):
+        return payload
+    if not isinstance(payload, (str, bytes, bytearray)) or not payload:
+        return None
+    try:
+        parsed = json.loads(payload)
+    except (TypeError, ValueError):
+        return None
+    return parsed if isinstance(parsed, dict) else None
+
+
 def _official_scratched_boats(race_date, venue, race_no):
     """Read official scratch metadata; fail closed when the snapshot is unavailable."""
     try:
@@ -10281,7 +10294,7 @@ async def _new_ai_waiting_worker():
                            FROM race_predictions p
                            LEFT JOIN race_odds_snapshots o
                              ON o.race_date=p.race_date
-                            AND o.venue_code=p.venue_code
+                            AND CAST(o.venue_code AS INTEGER)=CAST(p.venue_code AS INTEGER)
                             AND o.race_no=p.race_no
                            WHERE p.race_date=?
                              AND (SELECT COUNT(DISTINCT m.model_key) FROM model_race_predictions m
@@ -10294,11 +10307,7 @@ async def _new_ai_waiting_worker():
                 result = []
                 scratch_skipped = 0
                 for row in rows:
-                    snapshot = None
-                    try:
-                        snapshot = json.loads(row[2]) if row[2] else None
-                    except (TypeError, ValueError):
-                        snapshot = None
+                    snapshot = _official_scratch_snapshot_payload(row[2])
                     scratched = _official_scratched_boats_from_snapshot(snapshot)
                     if scratched is None:
                         scratch_skipped += 1
