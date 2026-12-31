@@ -3267,6 +3267,29 @@ async def _background_odds_worker():
                                 _save_scheduled_odds, today, venue_no, race_no,
                                 snapshot, target, len(odds), captured_at
                             )
+                            # Successful scheduled captures become candidates for official
+                            # update-time monitoring. Keep this separate from the core odds
+                            # persistence path so a watchlist write failure cannot invalidate
+                            # an already-saved 120-point snapshot/history pair.
+                            watch_record = {
+                                "heads": heads,
+                                "created_at": time.time(),
+                                "last_success": captured_at,
+                                "last_error": None,
+                            }
+                            watch_saved = await asyncio.to_thread(
+                                provider.save_odds_watch, today, venue_no, race_no, watch_record
+                            )
+                            if watch_saved:
+                                logger.info(
+                                    "SCHEDULED_ODDS_WATCH_REGISTERED venue=%02d race=%s target=%s",
+                                    venue_no, race_no, target,
+                                )
+                            else:
+                                logger.warning(
+                                    "SCHEDULED_ODDS_WATCH_REGISTER_FAILED venue=%02d race=%s target=%s",
+                                    venue_no, race_no, target,
+                                )
                             captured_targets.add(key)
                             _odds_worker_status.update({
                                 "saved": _odds_worker_status["saved"] + 1,
