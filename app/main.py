@@ -862,6 +862,15 @@ async def _auto_prediction_worker():
                         already_saved_prediction = await asyncio.to_thread(
                             provider.has_saved_prediction, date_key, str(venue_no), race_no
                         )
+                        official_scratches = await asyncio.to_thread(
+                            _official_scratched_boats, date_key, venue_no, race_no
+                        )
+                        if official_scratches:
+                            logger.warning(
+                                "AUTO_PREDICTION_SKIPPED_OFFICIAL_SCRATCH date=%s venue=%s race=%s boats=%s",
+                                date_key, venue_no, race_no, official_scratches
+                            )
+                            continue
                         if already_saved_prediction:
                             # Existing unified predictions must not suppress independent model
                             # snapshots. Verify each archive before treating it as complete, and
@@ -9879,6 +9888,16 @@ async def generate_new_ai_model_race_prediction(race_date: str, venue: str, race
                             round((time.monotonic() - _status_started) * 1000))
         if required_keys.issubset(existing_keys):
             return {"saved": True, "already_saved": True, "model_key": "new_ai_v2"}
+        scratched_boats = await asyncio.to_thread(
+            _official_scratched_boats, race_date, int(venue), int(race_no)
+        )
+        if scratched_boats:
+            logger.warning("NEW_AI_GENERATION_SKIPPED_OFFICIAL_SCRATCH date=%s venue=%s race=%s boats=%s",
+                           race_date, venue, race_no, scratched_boats)
+            raise HTTPException(
+                status_code=409,
+                detail=f"公式欠場艇があるため6艇前提のAI予想を生成しません（欠場艇: {scratched_boats}）。",
+            )
         # Historical backfill path: reuse only the exact feature snapshot saved
         # with the original unified prediction. Never refresh live race data for a
         # past race and never infer exhibition/ST/course values that were absent.
@@ -10177,6 +10196,36 @@ _NEW_AI_WAITING_STATUS = {
     "waiting_preview": 0, "waiting_history": 0, "last_check": None
 }
 
+def _official_scratched_boats_from_snapshot(snapshot):
+    """Return validated scratched boat numbers from persisted official odds metadata."""
+    if not isinstance(snapshot, dict):
+        return []
+    scratched = set()
+    for key in ("closing_scratched_boats", "live_scratched_boats", "scratched_boats"):
+        values = snapshot.get(key)
+        if not isinstance(values, (list, tuple, set)):
+            continue
+        for value in values:
+            try:
+                boat_no = int(value)
+            except (TypeError, ValueError):
+                continue
+            if 1 <= boat_no <= 6:
+                scratched.add(boat_no)
+    return sorted(scratched)
+
+
+def _official_scratched_boats(race_date, venue, race_no):
+    """Read official scratch metadata from the existing odds snapshot without writing."""
+    try:
+        snapshot = provider.get_odds_snapshot(str(race_date), int(venue), int(race_no))
+    except Exception as exc:
+        logger.warning("OFFICIAL_SCRATCH_SNAPSHOT_READ_FAILED date=%s venue=%s race=%s error=%s",
+                       race_date, venue, race_no, type(exc).__name__)
+        return []
+    return _official_scratched_boats_from_snapshot(snapshot)
+
+
 async def _new_ai_waiting_worker():
     """Revisit today's unsaved races after publication; no manual bulk rerun required."""
     global _NEW_AI_WAITING_STATUS
@@ -10206,8 +10255,12 @@ async def _new_ai_waiting_worker():
                 with provider._db_connect() as db:
                     logger.warning("NEW_AI_WAITING_DB_CONNECTED date=%s", race_date)
                     rows = db.execute(
-                        """SELECT p.venue_code, p.race_no
+                        """SELECT p.venue_code, p.race_no, o.payload_json
                            FROM race_predictions p
+                           LEFT JOIN race_odds_snapshots o
+                             ON o.race_date=p.race_date
+                            AND o.venue_code=p.venue_code
+                            AND o.race_no=p.race_no
                            WHERE p.race_date=?
                              AND (SELECT COUNT(DISTINCT m.model_key) FROM model_race_predictions m
                                   WHERE m.race_date=p.race_date AND m.venue_code=p.venue_code
@@ -10216,8 +10269,23 @@ async def _new_ai_waiting_worker():
                            ORDER BY CAST(p.venue_code AS INTEGER), p.race_no""",
                         (race_date,)
                     ).fetchall()
-                result = [(str(row[0]), int(row[1])) for row in rows]
-                logger.warning("NEW_AI_WAITING_DB_QUERY_DONE date=%s targets=%s", race_date, len(result))
+                result = []
+                scratch_skipped = 0
+                for row in rows:
+                    snapshot = {}
+                    try:
+                        snapshot = json.loads(row[2] or "{}")
+                    except (TypeError, ValueError):
+                        snapshot = {}
+                    scratched = _official_scratched_boats_from_snapshot(snapshot)
+                    if scratched:
+                        scratch_skipped += 1
+                        logger.info("NEW_AI_WAITING_RACE_SKIPPED_OFFICIAL_SCRATCH date=%s venue=%s race=%s boats=%s",
+                                    race_date, row[0], row[1], scratched)
+                        continue
+                    result.append((str(row[0]), int(row[1])))
+                logger.warning("NEW_AI_WAITING_DB_QUERY_DONE date=%s targets=%s scratch_skipped=%s",
+                               race_date, len(result), scratch_skipped)
                 return result
             targets = await asyncio.wait_for(asyncio.to_thread(load_targets), timeout=45)
             logger.warning("NEW_AI_WAITING_TARGETS_READY date=%s targets=%s", race_date, len(targets))
