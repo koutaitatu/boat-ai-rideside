@@ -17363,40 +17363,42 @@ html body #krRaceVenueGrid.kr-race-venue-grid.has-single-venue>.kr-race-venue{
 }
 </style>
 
-<style id="krx-mobile-nav-restore-four-v36">
+<style id="krx-mobile-nav-restore-four-v37">
 @media screen and (max-width:600px){
- /* Restore the original four-button top navigation inside the integrated dashboard. */
- html body #krestiva-integrated-dashboard-v1 nav.krx-topnav{
+ /* The visible large menu belongs to main-tabs, not krx-topnav. Restore its four real buttons. */
+ html body .wrap>nav.main-tabs{
   display:grid!important;visibility:visible!important;opacity:1!important;
   grid-template-columns:repeat(4,minmax(0,1fr))!important;
+  grid-auto-flow:row!important;grid-auto-columns:auto!important;
   width:100%!important;max-width:100%!important;min-width:0!important;
   height:auto!important;min-height:0!important;max-height:none!important;
   margin:0 0 12px!important;padding:4px!important;box-sizing:border-box!important;
-  overflow:visible!important;position:relative!important;inset:auto!important;
-  border:1px solid #1a537a!important;border-radius:16px!important;
-  background:#06182ce8!important;gap:3px!important;z-index:1200!important;
+  position:relative!important;inset:auto!important;overflow:visible!important;
+  gap:4px!important;align-items:stretch!important;z-index:1200!important;
+  background:#06182ce8!important;border:1px solid #1a537a!important;border-radius:16px!important;
  }
- html body #krestiva-integrated-dashboard-v1 nav.krx-topnav>button[data-krx-tab]{
+ html body .wrap>nav.main-tabs>button.main-tab[data-tab="home"],
+ html body .wrap>nav.main-tabs>button.main-tab[data-tab="race"],
+ html body .wrap>nav.main-tabs>button.main-tab[data-tab="audit"],
+ html body .wrap>nav.main-tabs>button.main-tab[data-tab="odds"]{
   display:flex!important;visibility:visible!important;opacity:1!important;
+  position:relative!important;grid-row:1!important;grid-column:auto!important;
   width:100%!important;min-width:0!important;max-width:100%!important;
-  height:64px!important;min-height:64px!important;margin:0!important;
-  padding:7px 2px!important;box-sizing:border-box!important;
-  flex-direction:column!important;align-items:center!important;justify-content:center!important;
-  gap:4px!important;white-space:normal!important;overflow:hidden!important;
+  height:64px!important;min-height:64px!important;margin:0!important;padding:6px 2px!important;
+  box-sizing:border-box!important;align-items:center!important;justify-content:center!important;
+  flex-direction:column!important;white-space:normal!important;overflow:hidden!important;
   border:1px solid #1b536e!important;border-radius:11px!important;
   background:transparent!important;color:#eaf6ff!important;
-  font-size:clamp(9px,2.6vw,12px)!important;line-height:1.15!important;
+  font-size:clamp(10px,2.8vw,13px)!important;line-height:1.15!important;
  }
- html body #krestiva-integrated-dashboard-v1 nav.krx-topnav>button[data-krx-tab].active{
+ html body .wrap>nav.main-tabs>button.main-tab.active{
   background:linear-gradient(145deg,#0c8df8,#0754b9)!important;
   border-color:#24bafa!important;color:#fff!important;
  }
- html body #krestiva-integrated-dashboard-v1 nav.krx-topnav>details.krx-topnav-more,
- html body #krestiva-integrated-dashboard-v1 nav.krx-topnav .krx-topnav-popup{
-  display:none!important;visibility:hidden!important;
+ html body .wrap>nav.main-tabs>details.main-tabs-more{
+  display:none!important;visibility:hidden!important;width:0!important;height:0!important;
+  min-height:0!important;margin:0!important;padding:0!important;overflow:hidden!important;
  }
- /* Prevent the separate legacy nav from replacing the restored four buttons. */
- html body div.wrap>nav.main-tabs{display:none!important;visibility:hidden!important}
 }
 </style>
 </body>
