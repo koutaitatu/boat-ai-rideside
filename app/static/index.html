@@ -17063,3 +17063,56 @@ html body #krRaceVenueGrid.kr-race-venue-grid.has-single-venue>.kr-race-venue{
 }
 /* Native details/summary owns open and close; no JS interception. */
 </style>
+
+
+<style id="krx-navigation-diagnostic-fix-v13">
+@media screen and (max-width:600px){
+ html body .wrap nav.main-tabs{
+  grid-template-columns:minmax(0,1.45fr) repeat(3,minmax(0,1fr))!important;
+  padding-right:74px!important;
+ }
+ html body .wrap nav.main-tabs>button.main-tab[data-tab="race"]{
+  white-space:nowrap!important;word-break:normal!important;overflow-wrap:normal!important;
+  font-size:10px!important;letter-spacing:-.06em!important;
+ }
+ html body .wrap nav.main-tabs>details.main-tabs-more>summary{
+  font-size:10px!important;white-space:nowrap!important;
+ }
+ html body .wrap nav.main-tabs>details.main-tabs-more>.main-tabs-popup{
+  display:none!important;
+ }
+ html body .wrap nav.main-tabs>details.main-tabs-more[open]>.main-tabs-popup{
+  display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;
+ }
+ html body nav.krx-bottom,
+ html body .wrap nav.krx-bottom,
+ html body.kr-race-active nav.krx-bottom,
+ html body.ai-fund-shot-mode nav.krx-bottom{
+  display:grid!important;visibility:visible!important;opacity:1!important;
+  pointer-events:auto!important;position:fixed!important;
+  inset:auto 0 0 0!important;width:100vw!important;max-width:100vw!important;
+  z-index:2147483646!important;box-sizing:border-box!important;
+  grid-template-columns:repeat(7,minmax(0,1fr))!important;
+  gap:2px!important;padding:7px 4px calc(7px + env(safe-area-inset-bottom))!important;
+ }
+ html body nav.krx-bottom button{display:flex!important;visibility:visible!important;opacity:1!important;pointer-events:auto!important}
+}
+</style>
+<script id="krx-main-tabs-summary-toggle-v13">
+(function(){
+ const bind=function(){
+  document.querySelectorAll('nav.main-tabs>details.main-tabs-more>summary').forEach(function(summary){
+   if(summary.dataset.krxToggleBound==='1')return;
+   summary.dataset.krxToggleBound='1';
+   summary.addEventListener('click',function(ev){
+    ev.preventDefault();
+    ev.stopPropagation();
+    const details=summary.parentElement;
+    details.open=!details.open;
+   },true);
+  });
+ };
+ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',bind,{once:true});
+ else bind();
+})();
+</script>
