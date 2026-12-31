@@ -3052,10 +3052,28 @@ async def _official_odds_metadata_watch_worker():
                     observed_at = metadata.get("race_odds_at")
                     _official_odds_change_watch_status["checked"] += 1
                     if metadata.get("odds_status") == "締切時":
-                        _official_odds_closed_keys.add(key)
-                        _official_odds_metadata_baselines.pop(key, None)
-                        await asyncio.to_thread(provider.delete_odds_watch, today, venue_no, race_no)
-                        logger.info("OFFICIAL_ODDS_CHANGE_WATCH_CLOSED venue=%02d race=%s reason=official_closed_marker", venue_no, race_no)
+                        # Keep the watch active until the full closing market is
+                        # re-fetched, validated, and durably saved by the shared path.
+                        closing_result = await official_odds(str(venue_no), race_no)
+                        closing_persistence = (
+                            closing_result.get("snapshot_persistence", {})
+                            if isinstance(closing_result, dict) else {}
+                        )
+                        if closing_persistence.get("snapshot_saved") and closing_persistence.get("history_saved"):
+                            _official_odds_closed_keys.add(key)
+                            _official_odds_metadata_baselines.pop(key, None)
+                            await asyncio.to_thread(provider.delete_odds_watch, today, venue_no, race_no)
+                            logger.info(
+                                "OFFICIAL_ODDS_CHANGE_WATCH_CLOSED venue=%02d race=%s reason=closing_snapshot_persisted_by_watch",
+                                venue_no, race_no,
+                            )
+                        else:
+                            logger.warning(
+                                "OFFICIAL_ODDS_CHANGE_WATCH_CLOSING_SAVE_PENDING venue=%02d race=%s phase=%s reason=%s",
+                                venue_no, race_no,
+                                closing_persistence.get("phase", "unknown"),
+                                str(closing_persistence.get("reason") or "closing persistence not confirmed")[:300],
+                            )
                         continue
                     if not observed_at:
                         logger.info("OFFICIAL_ODDS_METADATA_UNAVAILABLE venue=%02d race=%s", venue_no, race_no)
