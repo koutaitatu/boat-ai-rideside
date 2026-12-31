@@ -7417,6 +7417,7 @@ window.loadPassDecisionHistory=async function(){
   const correct=rows.filter(x=>x.evidence?.pass_review_status==='pass_correct');
   const incorrect=rows.filter(x=>x.evidence?.pass_review_status==='missed_hit');
   const resultWaiting=rows.filter(x=>x.evidence?.pass_review_status==='waiting_result').length;
+  const payoutMissing=rows.filter(x=>x.result_confirmed&&!x.trifecta_payout).length;
   const judgementPending=rows.filter(x=>x.evidence?.pass_review_status==='pending_missing_models').length;
   const decided=correct.length+incorrect.length,rate=decided?Math.round(correct.length/decided*100):null;
   document.getElementById('passCount').textContent=rows.length+'件';
@@ -7455,11 +7456,13 @@ window.loadPassDecisionHistory=async function(){
   const virtualHit=!!(win&&virtualTickets.includes(win));
   const virtualReturn=virtualHit&&officialPayout!==null?officialPayout*unit/100:0;
   const virtualNet=virtualReturn-virtualStake;
+  const rawModelTicketCount=Object.values(modelTickets).reduce((sum,value)=>sum+(Array.isArray(value)?new Set(value.map(normalizePassTicket)).size:0),0);
+  const duplicateTicketCount=Math.max(0,rawModelTicketCount-virtualTickets.length);
   const yenValue=value=>'¥'+Math.abs(Number(value)||0).toLocaleString('ja-JP');
   const signedYen=value=>(value<0?'−':'+')+yenValue(value);
   const payoutSummary=officialPayout===null?'三連単払戻：未取得':('三連単払戻：'+(x.trifecta_payout?.combination||win||'')+' '+yenValue(officialPayout)+'（100円あたり）');
   const virtualSummary=virtualTickets.length
-    ?'全モデル重複除外：'+virtualTickets.length+'点 × '+yenValue(unit)+' = '+yenValue(virtualStake)+'／払戻 '+yenValue(virtualReturn)+'／損益 '+signedYen(virtualNet)
+    ?'全モデル合算：'+virtualTickets.length+'点（モデル別合計 '+rawModelTicketCount+'点・重複 '+duplicateTicketCount+'点除外）× '+yenValue(unit)+' = '+yenValue(virtualStake)+(officialPayout===null?'／払戻・損益は算出待ち':'／払戻 '+yenValue(virtualReturn)+'／損益 '+signedYen(virtualNet))
     :'仮想購入額：買い目保存がないため計算不可';
   const modelProfitRows=Object.keys(modelNames).map(key=>{
     const modelSet=[...new Set((Array.isArray(modelTickets[key])?modelTickets[key]:[]).map(normalizePassTicket))];
@@ -7467,7 +7470,7 @@ window.loadPassDecisionHistory=async function(){
     const hit=!!(win&&modelSet.includes(win));
     const stake=modelSet.length*unit;
     const returned=hit&&officialPayout!==null?officialPayout*unit/100:0;
-    return modelNames[key]+'：'+modelSet.length+'点／購入 '+yenValue(stake)+'／払戻 '+yenValue(returned)+'／損益 '+signedYen(returned-stake)+(hit?'（的中）':'');
+    return modelNames[key]+'：'+modelSet.length+'点／購入 '+yenValue(stake)+(officialPayout===null?'／払戻・損益は算出待ち'+(hit?'（的中目あり）':''):'／払戻 '+yenValue(returned)+'／損益 '+signedYen(returned-stake)+(hit?'（的中）':''));
   }).join('<br>');
   const shortMeta='<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:8px 0"><div style="padding:7px 8px;border-radius:8px;background:#0c2035">AI判断：'+x.verdict+'</div><div style="padding:7px 8px;border-radius:8px;background:#0c2035">確定着順：'+(x.finish_order||[]).join('-')+'</div><div style="padding:7px 8px;border-radius:8px;background:#0c2035">保存モデル：'+modelCount+'/4</div><div style="padding:7px 8px;border-radius:8px;background:#0c2035">的中目あり：'+hitSummary+'</div><div style="grid-column:1/-1;padding:8px;border-radius:8px;background:#0c2035">🏁 '+payoutSummary+'<br>💴 '+virtualSummary+'<br><span style="color:#9fb8cc">※保存済み買い目を重複除外。1点'+yenValue(unit)+'で試算。</span></div></div>';
   const longMeta='<details style="display:block;width:100%;max-width:100%;min-width:0;box-sizing:border-box;overflow:visible;height:auto;max-height:none;margin-top:7px;border:1px solid #365875;border-radius:8px;padding:7px 9px"><summary style="display:block;min-width:0;white-space:normal;overflow-wrap:anywhere;word-break:break-word;cursor:pointer;font-size:12px;font-weight:800;color:#dceaf6">詳細データ・買い目を開く</summary><div style="display:block;width:100%;max-width:100%;min-width:0;box-sizing:border-box;white-space:normal;overflow-wrap:anywhere;word-break:break-word;overflow:visible;height:auto;max-height:none;font-size:12px;color:#c2d5e5;line-height:1.6;margin-top:8px">理由：'+(x.reasons||[]).join('／')+'<br>4モデル内訳：'+modelBreakdown+'<br>モデル別損益（1点 '+yenValue(unit)+'）：<br>'+modelProfitRows+'<br>モデル別的中照合：'+modelHitBreakdown+'<br>的中目を出したモデル：'+(hitModels.join('／')||'なし')+'<br>不足モデル：'+(missing.join('／')||'なし')+'<br>保存アーカイブ：'+archiveBreakdown+'<br>生成・保存状況：'+saveStatusBreakdown+'<br>AI推奨買い目：<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:7px">'+(tickets.length?tickets.map(ticket=>'<span style="display:flex;align-items:center;justify-content:center;min-width:0;min-height:27px;padding:2px 2px;box-sizing:border-box;border:1px solid #365875;border-radius:6px;background:#102a43;color:#dceaf6;font-size:11px;font-weight:800;letter-spacing:.1px;line-height:1.2;white-space:nowrap;word-break:keep-all;overflow-wrap:normal;font-variant-numeric:tabular-nums">'+escapePassTicket(ticket)+'</span>').join(''):'<span style="grid-column:1/-1">4モデル揃うまで判定保留</span>')+'</div></div></details>';
@@ -7486,7 +7489,15 @@ window.loadPassDecisionHistory=async function(){
     '<span>'+date+'｜<span class="pass-date-count">'+dayRows.length+'件</span></span><span style="font-size:11px;color:#bcd2e5;font-weight:700">正解 '+dayCorrect+'・失敗 '+dayFailed+(dayWaiting?'・待 '+dayWaiting:'')+(dayPending?'・保留 '+dayPending:'')+'　⌄</span></summary>'+
     '<div style="display:grid;grid-template-columns:minmax(0,1fr);gap:6px;padding:0 8px 8px;width:100%;max-width:100%;min-width:0;box-sizing:border-box;overflow:visible;height:auto;max-height:none">'+dayRows.map(renderPassRow).join('')+'</div></details>';
   }).join('');
-  status.textContent='記録 '+rows.length+'件｜日付 '+dateGroups.length+'日｜結果待ち '+resultWaiting+'件｜判定保留 '+judgementPending+'件｜正解 '+correct.length+'件｜失敗 '+incorrect.length+'件。1モデル以上で的中目ありは失敗、4モデル完備で的中なしのみ正解です。';
+  status.textContent='記録 '+rows.length+'件｜日付 '+dateGroups.length+'日｜結果待ち '+resultWaiting+'件｜払戻未取得 '+payoutMissing+'件｜判定保留 '+judgementPending+'件｜正解 '+correct.length+'件｜失敗 '+incorrect.length+'件。払戻未取得分の損益は算出待ちです。';
+  if(payoutMissing>0&&!window.passPayoutBackfillRequested){
+   window.passPayoutBackfillRequested=true;
+   status.textContent+='｜未取得払戻を自動取得中…';
+   fetch('/api/results/backfill-saved-payouts',{method:'POST',headers:{'Content-Type':'application/json'}})
+    .then(response=>response.json().then(payload=>({response,payload})))
+    .then(({response,payload})=>{if(!response.ok)throw new Error(payload.detail||('HTTP '+response.status));status.textContent+='（取得処理を開始）';})
+    .catch(error=>{window.passPayoutBackfillRequested=false;status.textContent+='｜払戻取得開始失敗：'+(error.message||String(error));});
+  }
  }catch(e){status.textContent='読み込みエラー：'+(e.message||String(e));}
  finally{if(button){button.disabled=false;button.textContent='見送り記録を更新';}}
 };
