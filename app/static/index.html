@@ -17623,3 +17623,74 @@ html body #krRaceVenueGrid.kr-race-venue-grid.has-single-venue>.kr-race-venue{
  }
 }
 </style>
+
+<style id="krx-stop-mobile-tab-horizontal-scroll-v28">
+/* Final mobile navigation lock: neither top navigation may pan sideways. */
+@media screen and (max-width:600px){
+ html body .wrap #krestiva-integrated-dashboard-v1 nav.krx-topnav,
+ html body .wrap nav.main-tabs{
+  display:grid!important;
+  grid-template-columns:repeat(5,minmax(0,1fr))!important;
+  grid-template-rows:64px!important;
+  grid-auto-flow:row!important;
+  gap:5px!important;
+  width:100%!important;max-width:100%!important;min-width:0!important;
+  margin-left:0!important;margin-right:0!important;
+  padding:4px!important;box-sizing:border-box!important;
+  flex:none!important;flex-wrap:initial!important;
+  overflow-x:visible!important;overflow-y:visible!important;
+  overscroll-behavior-x:none!important;
+  scroll-snap-type:none!important;
+  -webkit-overflow-scrolling:auto!important;
+  touch-action:pan-y!important;
+ }
+ html body .wrap #krestiva-integrated-dashboard-v1 nav.krx-topnav>button[data-krx-tab="home"],
+ html body .wrap nav.main-tabs>button.main-tab[data-tab="home"]{grid-column:1!important;grid-row:1!important}
+ html body .wrap #krestiva-integrated-dashboard-v1 nav.krx-topnav>button[data-krx-tab="race"],
+ html body .wrap nav.main-tabs>button.main-tab[data-tab="race"]{grid-column:2!important;grid-row:1!important}
+ html body .wrap #krestiva-integrated-dashboard-v1 nav.krx-topnav>button[data-krx-tab="audit"],
+ html body .wrap nav.main-tabs>button.main-tab[data-tab="audit"]{grid-column:3!important;grid-row:1!important}
+ html body .wrap #krestiva-integrated-dashboard-v1 nav.krx-topnav>button[data-krx-tab="odds"],
+ html body .wrap nav.main-tabs>button.main-tab[data-tab="odds"]{grid-column:4!important;grid-row:1!important}
+ html body .wrap #krestiva-integrated-dashboard-v1 nav.krx-topnav>button[data-krx-tab],
+ html body .wrap nav.main-tabs>button.main-tab[data-tab="home"],
+ html body .wrap nav.main-tabs>button.main-tab[data-tab="race"],
+ html body .wrap nav.main-tabs>button.main-tab[data-tab="audit"],
+ html body .wrap nav.main-tabs>button.main-tab[data-tab="odds"]{
+  display:flex!important;position:relative!important;
+  width:100%!important;min-width:0!important;max-width:100%!important;
+  height:64px!important;min-height:64px!important;
+  margin:0!important;box-sizing:border-box!important;
+  flex:none!important;overflow:hidden!important;
+  white-space:nowrap!important;touch-action:pan-y!important;
+ }
+ html body .wrap #krestiva-integrated-dashboard-v1 nav.krx-topnav>details.krx-topnav-more,
+ html body .wrap nav.main-tabs>details.main-tabs-more{
+  display:block!important;position:relative!important;
+  grid-column:5!important;grid-row:1!important;
+  inset:auto!important;width:100%!important;min-width:0!important;max-width:100%!important;
+  height:64px!important;min-height:64px!important;
+  margin:0!important;padding:0!important;box-sizing:border-box!important;
+  overflow:visible!important;z-index:2147483000!important;
+ }
+ html body .wrap #krestiva-integrated-dashboard-v1 nav.krx-topnav>details.krx-topnav-more>summary,
+ html body .wrap nav.main-tabs>details.main-tabs-more>summary{
+  display:flex!important;width:100%!important;min-width:0!important;max-width:100%!important;
+  height:64px!important;min-height:64px!important;
+  margin:0!important;padding:3px 1px!important;box-sizing:border-box!important;
+  align-items:center!important;justify-content:center!important;flex-direction:column!important;
+  overflow:hidden!important;touch-action:manipulation!important;
+ }
+ html body .wrap #krestiva-integrated-dashboard-v1 nav.krx-topnav>details.krx-topnav-more:not([open])>.krx-topnav-popup,
+ html body .wrap nav.main-tabs>details.main-tabs-more:not([open])>.main-tabs-popup{display:none!important}
+ html body .wrap #krestiva-integrated-dashboard-v1 nav.krx-topnav>details.krx-topnav-more[open]>.krx-topnav-popup,
+ html body .wrap nav.main-tabs>details.main-tabs-more[open]>.main-tabs-popup{
+  display:grid!important;position:absolute!important;
+  top:calc(100% + 8px)!important;right:0!important;left:auto!important;
+  width:min(88vw,390px)!important;max-width:calc(100vw - 24px)!important;
+  grid-template-columns:repeat(2,minmax(0,1fr))!important;
+  overflow:visible!important;z-index:2147483002!important;
+  touch-action:pan-y!important;
+ }
+}
+</style>
