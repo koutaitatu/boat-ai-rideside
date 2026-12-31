@@ -17384,3 +17384,55 @@ html body #krRaceVenueGrid.kr-race-venue-grid.has-single-venue>.kr-race-venue{
  }
 }
 </style>
+
+<style id="krx-main-tabs-fixed-five-track-v24">
+@media screen and (max-width:600px){
+ html body .wrap nav.main-tabs{
+  display:grid!important;
+  grid-template-columns:repeat(4,minmax(0,1fr)) 68px!important;
+  grid-template-rows:64px!important;
+  gap:5px!important;
+  width:100%!important;max-width:100%!important;min-width:0!important;
+  height:72px!important;box-sizing:border-box!important;
+  padding:4px!important;margin:0 0 12px!important;
+  position:relative!important;overflow:visible!important;
+  align-items:stretch!important;
+ }
+ html body .wrap nav.main-tabs>button.main-tab[data-tab="home"]{grid-column:1!important;grid-row:1!important}
+ html body .wrap nav.main-tabs>button.main-tab[data-tab="race"]{grid-column:2!important;grid-row:1!important}
+ html body .wrap nav.main-tabs>button.main-tab[data-tab="audit"]{grid-column:3!important;grid-row:1!important}
+ html body .wrap nav.main-tabs>button.main-tab[data-tab="odds"]{grid-column:4!important;grid-row:1!important}
+ html body .wrap nav.main-tabs>button.main-tab[data-tab="home"],
+ html body .wrap nav.main-tabs>button.main-tab[data-tab="race"],
+ html body .wrap nav.main-tabs>button.main-tab[data-tab="audit"],
+ html body .wrap nav.main-tabs>button.main-tab[data-tab="odds"]{
+  display:flex!important;position:relative!important;
+  width:100%!important;min-width:0!important;max-width:none!important;
+  height:64px!important;min-height:64px!important;margin:0!important;
+  padding:3px 1px!important;box-sizing:border-box!important;
+  flex-direction:row!important;align-items:center!important;justify-content:center!important;
+  gap:2px!important;white-space:nowrap!important;word-break:keep-all!important;
+  overflow:hidden!important;font-size:clamp(8px,2.35vw,10px)!important;
+  letter-spacing:-.05em!important;line-height:1.1!important;
+ }
+ html body .wrap nav.main-tabs>details.main-tabs-more{
+  display:block!important;position:relative!important;
+  grid-column:5!important;grid-row:1!important;
+  inset:auto!important;width:68px!important;min-width:68px!important;max-width:68px!important;
+  height:64px!important;min-height:64px!important;margin:0!important;padding:0!important;
+  box-sizing:border-box!important;z-index:20!important;
+ }
+ html body .wrap nav.main-tabs>details.main-tabs-more>summary{
+  display:flex!important;width:68px!important;min-width:68px!important;max-width:68px!important;
+  height:64px!important;min-height:64px!important;box-sizing:border-box!important;
+  margin:0!important;padding:3px 1px!important;
+  align-items:center!important;justify-content:center!important;flex-direction:column!important;
+  white-space:nowrap!important;touch-action:manipulation!important;
+ }
+ html body .wrap nav.main-tabs>details.main-tabs-more>.main-tabs-popup{
+  position:absolute!important;top:calc(100% + 8px)!important;right:0!important;left:auto!important;
+  width:min(88vw,390px)!important;max-width:calc(100vw - 32px)!important;
+  grid-template-columns:repeat(2,minmax(0,1fr))!important;z-index:30!important;
+ }
+}
+</style>
