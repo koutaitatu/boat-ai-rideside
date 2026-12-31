@@ -2992,6 +2992,34 @@ async def _official_odds_metadata_watch_worker():
                 key = (today, venue_no, race_no)
                 if key in _official_odds_closed_keys:
                     continue
+                # A complete persisted closing market is terminal: never poll official odds again.
+                saved_snapshot = await asyncio.to_thread(
+                    provider.get_odds_snapshot, today, venue_no, race_no
+                )
+                saved_snapshot = saved_snapshot if isinstance(saved_snapshot, dict) else {}
+                closing_market = saved_snapshot.get("closing_odds") or (
+                    saved_snapshot.get("odds", {}) if saved_snapshot.get("odds_phase") == "closing" else {}
+                )
+                closing_scratched = {
+                    int(value) for value in (
+                        saved_snapshot.get("closing_scratched_boats")
+                        or saved_snapshot.get("scratched_boats") or []
+                    ) if str(value).isdigit() and 1 <= int(value) <= 6
+                }
+                closing_expected = sum(
+                    1 for a in range(1, 7) for b in range(1, 7) for c in range(1, 7)
+                    if a != b and a != c and b != c
+                    and not ({a, b, c} & closing_scratched)
+                )
+                if isinstance(closing_market, dict) and closing_expected > 0 and len(closing_market) == closing_expected:
+                    _official_odds_closed_keys.add(key)
+                    _official_odds_metadata_baselines.pop(key, None)
+                    await asyncio.to_thread(provider.delete_odds_watch, today, venue_no, race_no)
+                    logger.info(
+                        "OFFICIAL_ODDS_CHANGE_WATCH_CLOSED venue=%02d race=%s reason=complete_closing_snapshot count=%s",
+                        venue_no, race_no, len(closing_market),
+                    )
+                    continue
                 deadline = race_deadlines.get(key)
                 if deadline is not None and scan_started >= deadline:
                     _official_odds_closed_keys.add(key)
@@ -8869,6 +8897,16 @@ async def official_odds(venue: str, race_no: int):
                             venue_no, race_no, date_key, len(valid_odds), expected_count,
                             bool(snapshot_ok), bool(history_ok),
                         )
+                        if snapshot_ok and history_ok:
+                            # Closing odds are terminal. Stop background polling immediately
+                            # after both durable writes have succeeded.
+                            await asyncio.to_thread(
+                                provider.delete_odds_watch, date_key, venue_no, race_no
+                            )
+                            logger.info(
+                                "OFFICIAL_ODDS_CHANGE_WATCH_CLOSED venue=%02d race=%s reason=closing_snapshot_persisted",
+                                venue_no, race_no,
+                            )
             except Exception as persist_exc:
                 logger.warning(
                     "OFFICIAL_CLOSING_ODDS_PERSIST_FAILED venue=%s race=%s date=%s error=%s",
