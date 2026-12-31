@@ -484,54 +484,38 @@ class _BoatersTableParser(HTMLParser):
         # Read ST-only text nodes in lane order, but require all six values so a
         # partial/ambiguous graphic can never shift one boat's ST onto another.
         if not any(values.get("start_timing") is not None for values in result.values()):
-            # Flatten visible text nodes before locating ST: some mobile layouts put
-            # the header and several values in one text node rather than six nodes.
-            text_tokens = []
-            for part in self.text_parts:
-                normalized = str(part).upper().translate(
-                    str.maketrans("０１２３４５６７８９", "0123456789")
+            # The official beforeinfo page also contains previous-race ST values.
+            # Only read the dedicated "スタート展示" section; never take the first
+            # generic ST header from the page (which may belong to 前走成績).
+            page_text = " ".join(str(part) for part in self.text_parts)
+            page_text = page_text.translate(str.maketrans("０１２３４５６７８９", "0123456789"))
+            section_match = re.search(r"スタート\s*展示", page_text, re.IGNORECASE)
+            if section_match:
+                section_text = page_text[section_match.end():]
+                text_tokens = [
+                    token for token in re.split(r"\s+", section_text.upper().strip())
+                    if token
+                ]
+                st_header = next(
+                    (i for i, token in enumerate(text_tokens)
+                     if token.strip(":：") == "ST"),
+                    None,
                 )
-                text_tokens.extend(token for token in re.split(r"\s+", normalized.strip()) if token)
-            st_header = next(
-                (i for i, token in enumerate(text_tokens) if token.strip(":：") == "ST"),
-                None,
-            )
-            if st_header is not None:
-                st_values = []
-                for token in text_tokens[st_header + 1:]:
-                    token = token.strip("、,，;；|")
-                    if not re.fullmatch(r"F?(?:0?\.[0-9]{1,2}|[0-9]{1,2})", token):
-                        continue
-                    value = start_value(token)
-                    # ST values are small fractions of a second; this rejects lane
-                    # numbers and unrelated counts while retaining F-start values.
-                    if value is not None and abs(value) <= 1.5:
-                        st_values.append(value)
-                        if len(st_values) == 6:
-                            break
-                if len(st_values) == 6:
-                    for lane, value in enumerate(st_values, 1):
-                        result[str(lane)]["start_timing"] = value
+                if st_header is not None:
+                    st_values = []
+                    for token in text_tokens[st_header + 1:]:
+                        token = token.strip("、,，;；|")
+                        if not re.fullmatch(r"F?(?:0?\.[0-9]{1,2}|[0-9]{1,2})", token):
+                            continue
+                        value = start_value(token)
+                        if value is not None and abs(value) <= 1.5:
+                            st_values.append(value)
+                            if len(st_values) == 6:
+                                break
+                    if len(st_values) == 6:
+                        for lane, value in enumerate(st_values, 1):
+                            result[str(lane)]["start_timing"] = value
 
-        for header_index, row in enumerate(self.rows):
-            labels = [str(cell).strip() for cell in row]
-            normalized_labels = [str(label).strip().replace(" ", "").replace("　", "").upper() for label in labels]
-            lane_index = next((i for i, label in enumerate(normalized_labels)
-                               if "枠" in label or "艇番" in label or label == "艇"), None)
-            st_index = next((i for i, label in enumerate(normalized_labels)
-                             if label == "ST" or label.endswith("ST") or "スタート" in label), None)
-            if lane_index is None or st_index is None:
-                continue
-            for data_row in self.rows[header_index + 1:]:
-                if max(lane_index, st_index) >= len(data_row):
-                    continue
-                lane = lane_number(data_row[lane_index])
-                if lane is None:
-                    continue
-                value = start_value(data_row[st_index])
-                if value is not None:
-                    result[str(lane)]["start_timing"] = value
-            break
         return {lane: values for lane, values in result.items() if values}
 
     def entry_statistics(self, racer_names=None):
