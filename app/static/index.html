@@ -16507,260 +16507,6 @@ html body #krRaceVenueGrid.kr-race-venue-grid.has-single-venue>.kr-race-venue{
 </style>
 
 
-<style id="krx-mobile-navigation-final-v3">
-/* One mobile navigation only: four primary tabs plus the far-right overflow toggle. */
-@media screen and (max-width:600px){
- html body .wrap #krestiva-integrated-dashboard-v1 nav.krx-topnav{
-  display:flex!important;
-  flex-flow:row nowrap!important;
-  align-items:stretch!important;
-  justify-content:space-between!important;
-  gap:5px!important;
-  width:100%!important;
-  box-sizing:border-box!important;
-  overflow:visible!important;
-  direction:ltr!important;
-  position:relative!important;
-  z-index:1200!important;
- }
- html body .wrap #krestiva-integrated-dashboard-v1 nav.krx-topnav>button[data-krx-tab="home"],
- html body .wrap #krestiva-integrated-dashboard-v1 nav.krx-topnav>button[data-krx-tab="race"],
- html body .wrap #krestiva-integrated-dashboard-v1 nav.krx-topnav>button[data-krx-tab="audit"],
- html body .wrap #krestiva-integrated-dashboard-v1 nav.krx-topnav>button[data-krx-tab="odds"]{
-  display:flex!important;
-  flex:1 1 0!important;
-  width:0!important;
-  min-width:0!important;
-  box-sizing:border-box!important;
- }
- html body .wrap #krestiva-integrated-dashboard-v1 nav.krx-topnav>details.krx-topnav-more{
-  display:block!important;
-  flex:0 0 58px!important;
-  width:58px!important;
-  min-width:58px!important;
-  margin:0!important;
-  order:5!important;
-  position:relative!important;
-  z-index:1301!important;
- }
- html body .wrap #krestiva-integrated-dashboard-v1 nav.krx-topnav>details.krx-topnav-more>summary{
-  display:flex!important;
-  width:100%!important;
-  min-height:58px!important;
-  box-sizing:border-box!important;
-  align-items:center!important;
-  justify-content:center!important;
-  flex-direction:column!important;
-  gap:3px!important;
-  padding:5px 2px!important;
-  list-style:none!important;
-  cursor:pointer!important;
-  pointer-events:auto!important;
-  touch-action:manipulation!important;
- }
- html body .wrap #krestiva-integrated-dashboard-v1 nav.krx-topnav>details.krx-topnav-more>summary::-webkit-details-marker{display:none!important}
- html body .wrap #krestiva-integrated-dashboard-v1 nav.krx-topnav>details.krx-topnav-more>.krx-topnav-popup{
-  display:grid!important;
-  grid-template-columns:repeat(3,minmax(0,1fr))!important;
-  width:min(88vw,390px)!important;
-  right:0!important;
-  left:auto!important;
-  top:calc(100% + 8px)!important;
-  z-index:1400!important;
- }
- 
- html body .wrap,
- html body .wrap .krx-shell{
-  padding-bottom:18px!important;
- }
-}
-</style>
-
-
-<style id="krx-all-mobile-nav-final-v4">
-/* Correct both navigation systems present in the integrated page. */
-@media screen and (max-width:600px){
- html body .wrap #krestiva-integrated-dashboard-v1 nav.krx-topnav,
- html body nav.main-tabs{
-  display:flex!important;flex-flow:row nowrap!important;align-items:stretch!important;
-  justify-content:space-between!important;gap:5px!important;width:100%!important;
-  box-sizing:border-box!important;overflow:visible!important;direction:ltr!important;
- }
- html body .wrap #krestiva-integrated-dashboard-v1 nav.krx-topnav>details.krx-topnav-more,
- html body nav.main-tabs>details.main-tabs-more{
-  display:block!important;order:99!important;flex:0 0 58px!important;
-  width:58px!important;min-width:58px!important;margin-left:auto!important;
-  position:relative!important;z-index:1401!important;
- }
- html body .wrap #krestiva-integrated-dashboard-v1 nav.krx-topnav>button[data-krx-tab],
- html body nav.main-tabs>button.main-tab{
-  display:flex!important;order:initial!important;flex:1 1 0!important;
-  width:0!important;min-width:0!important;box-sizing:border-box!important;
- }
- html body nav.main-tabs>details.main-tabs-more>summary,
- html body .wrap #krestiva-integrated-dashboard-v1 nav.krx-topnav>details.krx-topnav-more>summary{
-  display:flex!important;width:100%!important;min-height:58px!important;
-  box-sizing:border-box!important;align-items:center!important;justify-content:center!important;
-  flex-direction:column!important;pointer-events:auto!important;touch-action:manipulation!important;
- }
- html body nav.main-tabs>details.main-tabs-more>.main-tabs-popup,
- html body .wrap #krestiva-integrated-dashboard-v1 nav.krx-topnav>details.krx-topnav-more>.krx-topnav-popup{
-  display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;
-  position:absolute!important;top:calc(100% + 8px)!important;right:0!important;left:auto!important;
-  width:min(88vw,390px)!important;z-index:1500!important;
- }
- 
- html body .wrap,html body .wrap .krx-shell{padding-bottom:18px!important}
-}
-</style>
-
-
-<style id="krx-mobile-nav-grid-lock-v5">
-@media screen and (max-width:600px){
- html body .wrap #krestiva-integrated-dashboard-v1 nav.krx-topnav{
-  display:grid!important;
-  grid-template-columns:repeat(4,minmax(0,1fr)) 58px!important;
-  grid-template-rows:64px!important;
-  gap:5px!important;
-  width:100%!important;max-width:100%!important;min-width:0!important;
-  box-sizing:border-box!important;padding:4px!important;
-  overflow:visible!important;position:relative!important;z-index:1200!important;
-  direction:ltr!important;
- }
- html body .wrap #krestiva-integrated-dashboard-v1 nav.krx-topnav>button[data-krx-tab="home"]{grid-column:1!important;grid-row:1!important}
- html body .wrap #krestiva-integrated-dashboard-v1 nav.krx-topnav>button[data-krx-tab="race"]{grid-column:2!important;grid-row:1!important}
- html body .wrap #krestiva-integrated-dashboard-v1 nav.krx-topnav>button[data-krx-tab="audit"]{grid-column:3!important;grid-row:1!important}
- html body .wrap #krestiva-integrated-dashboard-v1 nav.krx-topnav>button[data-krx-tab="odds"]{grid-column:4!important;grid-row:1!important}
- html body .wrap #krestiva-integrated-dashboard-v1 nav.krx-topnav>button{
-  width:100%!important;min-width:0!important;max-width:100%!important;
-  box-sizing:border-box!important;overflow:hidden!important;
- }
- html body .wrap #krestiva-integrated-dashboard-v1 nav.krx-topnav>details.krx-topnav-more{
-  display:block!important;grid-column:5!important;grid-row:1!important;
-  width:58px!important;min-width:58px!important;max-width:58px!important;
-  height:64px!important;min-height:64px!important;margin:0!important;
-  box-sizing:border-box!important;position:relative!important;z-index:1500!important;
-  justify-self:stretch!important;align-self:stretch!important;pointer-events:auto!important;
- }
- html body .wrap #krestiva-integrated-dashboard-v1 nav.krx-topnav>details.krx-topnav-more>summary{
-  display:flex!important;width:100%!important;height:100%!important;min-height:64px!important;
-  box-sizing:border-box!important;margin:0!important;padding:3px 1px!important;
-  align-items:center!important;justify-content:center!important;flex-direction:column!important;
-  overflow:hidden!important;position:relative!important;z-index:1501!important;
-  cursor:pointer!important;pointer-events:auto!important;touch-action:manipulation!important;
-  -webkit-tap-highlight-color:rgba(56,216,208,.3)!important;
- }
- html body .wrap #krestiva-integrated-dashboard-v1 nav.krx-topnav>details.krx-topnav-more:not([open])>.krx-topnav-popup{display:none!important}
- html body .wrap #krestiva-integrated-dashboard-v1 nav.krx-topnav>details.krx-topnav-more[open]>.krx-topnav-popup{
-  display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;
-  position:absolute!important;top:calc(100% + 8px)!important;right:0!important;left:auto!important;
-  width:min(88vw,390px)!important;max-width:calc(100vw - 28px)!important;
-  z-index:1600!important;pointer-events:auto!important;
- }
-}
-</style>
-
-
-<style id="main-tabs-mobile-grid-lock-v6">
-@media screen and (max-width:600px){
- html body nav.main-tabs{
-  display:grid!important;
-  grid-template-columns:repeat(4,minmax(0,1fr)) 58px!important;
-  grid-template-rows:64px!important;
-  gap:5px!important;
-  width:100%!important;max-width:100%!important;min-width:0!important;
-  margin-left:0!important;margin-right:0!important;
-  padding:4px!important;box-sizing:border-box!important;
-  overflow:visible!important;position:relative!important;z-index:1200!important;
-  direction:ltr!important;
- }
- html body nav.main-tabs>button.main-tab[data-tab="home"]{grid-column:1!important;grid-row:1!important}
- html body nav.main-tabs>button.main-tab[data-tab="race"]{grid-column:2!important;grid-row:1!important}
- html body nav.main-tabs>button.main-tab[data-tab="audit"]{grid-column:3!important;grid-row:1!important}
- html body nav.main-tabs>button.main-tab[data-tab="odds"]{grid-column:4!important;grid-row:1!important}
- html body nav.main-tabs>button.main-tab{
-  display:flex!important;width:100%!important;min-width:0!important;max-width:100%!important;
-  box-sizing:border-box!important;justify-self:stretch!important;overflow:hidden!important;
- }
- html body nav.main-tabs>details.main-tabs-more{
-  display:block!important;grid-column:5!important;grid-row:1!important;
-  width:58px!important;min-width:58px!important;max-width:58px!important;
-  height:64px!important;min-height:64px!important;margin:0!important;
-  box-sizing:border-box!important;position:relative!important;z-index:1500!important;
-  justify-self:stretch!important;align-self:stretch!important;pointer-events:auto!important;
- }
- html body nav.main-tabs>details.main-tabs-more>summary{
-  display:flex!important;width:100%!important;height:100%!important;min-height:64px!important;
-  box-sizing:border-box!important;margin:0!important;padding:3px 1px!important;
-  align-items:center!important;justify-content:center!important;flex-direction:column!important;
-  overflow:hidden!important;position:relative!important;z-index:1501!important;
-  cursor:pointer!important;pointer-events:auto!important;touch-action:manipulation!important;
-  -webkit-tap-highlight-color:rgba(56,216,208,.3)!important;
- }
- html body nav.main-tabs>details.main-tabs-more:not([open])>.main-tabs-popup{display:none!important}
- html body nav.main-tabs>details.main-tabs-more[open]>.main-tabs-popup{
-  display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;
-  position:absolute!important;top:calc(100% + 8px)!important;right:0!important;left:auto!important;
-  width:min(88vw,390px)!important;max-width:calc(100vw - 28px)!important;
-  box-sizing:border-box!important;z-index:1600!important;pointer-events:auto!important;
- }
-}
-</style>
-
-
-<style id="krx-navigation-consolidated-v7">
-@media screen and (max-width:600px){
- html body .wrap #krestiva-integrated-dashboard-v1 nav.krx-topnav{
-  display:grid!important;
-  grid-template-columns:repeat(4,minmax(0,1fr)) 54px!important;
-  grid-template-rows:62px!important;
-  gap:4px!important;
-  width:calc(100% - 8px)!important;
-  max-width:calc(100% - 8px)!important;
-  min-width:0!important;
-  margin:0 4px 12px!important;
-  padding:4px!important;
-  box-sizing:border-box!important;
-  overflow:visible!important;
-  position:relative!important;
-  z-index:2147482000!important;
-  touch-action:pan-y!important;
- }
- html body .wrap #krestiva-integrated-dashboard-v1 nav.krx-topnav>button[data-krx-tab="home"]{grid-area:1/1}
- html body .wrap #krestiva-integrated-dashboard-v1 nav.krx-topnav>button[data-krx-tab="race"]{grid-area:1/2}
- html body .wrap #krestiva-integrated-dashboard-v1 nav.krx-topnav>button[data-krx-tab="audit"]{grid-area:1/3}
- html body .wrap #krestiva-integrated-dashboard-v1 nav.krx-topnav>button[data-krx-tab="odds"]{grid-area:1/4}
- html body .wrap #krestiva-integrated-dashboard-v1 nav.krx-topnav>button{
-  display:flex!important;width:100%!important;min-width:0!important;max-width:100%!important;
-  height:62px!important;box-sizing:border-box!important;position:relative!important;
-  z-index:1!important;pointer-events:auto!important;touch-action:manipulation!important;
- }
- html body .wrap #krestiva-integrated-dashboard-v1 nav.krx-topnav>details.krx-topnav-more{
-  display:block!important;grid-area:1/5!important;width:54px!important;min-width:54px!important;
-  max-width:54px!important;height:62px!important;margin:0!important;position:relative!important;
-  z-index:2147482001!important;pointer-events:auto!important;
- }
- html body .wrap #krestiva-integrated-dashboard-v1 nav.krx-topnav>details.krx-topnav-more>summary{
-  display:flex!important;width:100%!important;height:62px!important;min-height:62px!important;
-  margin:0!important;padding:2px!important;box-sizing:border-box!important;
-  align-items:center!important;justify-content:center!important;flex-direction:column!important;
-  position:relative!important;z-index:2147482002!important;cursor:pointer!important;
-  pointer-events:auto!important;touch-action:manipulation!important;user-select:none!important;
- }
- html body .wrap #krestiva-integrated-dashboard-v1 nav.krx-topnav>details.krx-topnav-more:not([open])>.krx-topnav-popup{display:none!important}
- html body .wrap #krestiva-integrated-dashboard-v1 nav.krx-topnav>details.krx-topnav-more[open]>.krx-topnav-popup{
-  display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;
-  position:absolute!important;top:calc(100% + 7px)!important;right:0!important;left:auto!important;
-  width:min(88vw,390px)!important;max-width:calc(100vw - 24px)!important;
-  z-index:2147482003!important;pointer-events:auto!important;
- }
- 
- html body .wrap #krestiva-integrated-dashboard-v1{padding-bottom:18px!important}
-}
-</style>
-
-
-
 <style id="krestiva-display-mode-selected-v2">
 /* Make the currently selected display mode unmistakable on touch screens. */
 .kr-display button[data-kr-mode]{
@@ -17535,92 +17281,8 @@ html body #krRaceVenueGrid.kr-race-venue-grid.has-single-venue>.kr-race-venue{
  html body{padding-bottom:calc(84px + env(safe-area-inset-bottom))!important}
 }
 </style>
-<script id="krx-main-tabs-toggle-and-race-scroll-v26">
-(function(){
- if(window.__krxMainTabsConsolidatedV26)return;
- window.__krxMainTabsConsolidatedV26=true;
- document.addEventListener('click',function(event){
-  /* Let native <details>/<summary> handle open and close; never cancel its click. */
-  const nav=event.target&&event.target.closest?event.target.closest('nav.main-tabs'):null;
-  if(!nav){
-   document.querySelectorAll('nav.main-tabs>details.main-tabs-more[open]').forEach(d=>{d.open=false;});
-   return;
-  }
-  const tab=event.target&&event.target.closest?event.target.closest('nav.main-tabs>button.main-tab[data-tab],nav.main-tabs .main-tabs-popup>button.main-tab[data-tab]'):null;
-  if(tab){
-   nav.querySelectorAll('details.main-tabs-more[open]').forEach(d=>{d.open=false;});
-   if(tab.dataset.tab==='race'){
-    const align=()=>{if(document.querySelector('[data-panel="race"]')?.hidden===false)window.scrollTo({top:0,left:0,behavior:'instant'});};
-    requestAnimationFrame(align);setTimeout(align,80);setTimeout(align,240);
-   }
-  }
- },true);
-})();
-</script>
 
-
-<style id="krx-main-tabs-width-fix-v27">
-/* Correct the actual visible navigation above the race selector on iPhone Safari. */
-@media screen and (max-width:600px){
- html body .wrap nav.main-tabs{
-  display:grid!important;
-  grid-template-columns:repeat(5,minmax(0,1fr))!important;
-  grid-template-rows:64px!important;
-  grid-auto-flow:row!important;
-  gap:5px!important;
-  width:100%!important;max-width:100%!important;min-width:0!important;
-  height:72px!important;min-height:72px!important;
-  padding:4px!important;margin:0 0 12px!important;
-  box-sizing:border-box!important;
-  position:relative!important;overflow:visible!important;
-  flex:none!important;flex-flow:initial!important;
- }
- html body .wrap nav.main-tabs>button.main-tab[data-tab="home"]{grid-column:1!important;grid-row:1!important}
- html body .wrap nav.main-tabs>button.main-tab[data-tab="race"]{grid-column:2!important;grid-row:1!important}
- html body .wrap nav.main-tabs>button.main-tab[data-tab="audit"]{grid-column:3!important;grid-row:1!important}
- html body .wrap nav.main-tabs>button.main-tab[data-tab="odds"]{grid-column:4!important;grid-row:1!important}
- html body .wrap nav.main-tabs>button.main-tab[data-tab="home"],
- html body .wrap nav.main-tabs>button.main-tab[data-tab="race"],
- html body .wrap nav.main-tabs>button.main-tab[data-tab="audit"],
- html body .wrap nav.main-tabs>button.main-tab[data-tab="odds"]{
-  display:flex!important;position:relative!important;
-  width:100%!important;min-width:0!important;max-width:100%!important;
-  height:64px!important;min-height:64px!important;
-  margin:0!important;padding:3px 1px!important;
-  box-sizing:border-box!important;flex:none!important;
-  align-items:center!important;justify-content:center!important;
-  flex-direction:row!important;gap:2px!important;
-  white-space:nowrap!important;overflow:hidden!important;
-  font-size:clamp(9px,2.4vw,11px)!important;
-  letter-spacing:-.035em!important;line-height:1.1!important;
- }
- html body .wrap nav.main-tabs>details.main-tabs-more{
-  display:block!important;position:relative!important;
-  grid-column:5!important;grid-row:1!important;
-  inset:auto!important;width:100%!important;min-width:0!important;max-width:100%!important;
-  height:64px!important;min-height:64px!important;
-  margin:0!important;padding:0!important;box-sizing:border-box!important;
-  z-index:1401!important;
- }
- html body .wrap nav.main-tabs>details.main-tabs-more>summary{
-  display:flex!important;width:100%!important;min-width:0!important;max-width:100%!important;
-  height:64px!important;min-height:64px!important;
-  margin:0!important;padding:3px 1px!important;box-sizing:border-box!important;
-  align-items:center!important;justify-content:center!important;flex-direction:column!important;
-  white-space:nowrap!important;overflow:hidden!important;touch-action:manipulation!important;
- }
- html body .wrap nav.main-tabs>details.main-tabs-more:not([open])>.main-tabs-popup{display:none!important}
- html body .wrap nav.main-tabs>details.main-tabs-more[open]>.main-tabs-popup{
-  display:grid!important;position:absolute!important;top:calc(100% + 8px)!important;
-  right:0!important;left:auto!important;width:min(88vw,390px)!important;
-  max-width:calc(100vw - 24px)!important;
-  grid-template-columns:repeat(2,minmax(0,1fr))!important;z-index:1402!important;
- }
-}
-</style>
-
-<style id="krx-stop-mobile-tab-horizontal-scroll-v28">
-/* Final mobile navigation lock: neither top navigation may pan sideways. */
+<style id="krx-mobile-nav-unified-v29">
 @media screen and (max-width:600px){
  html body .wrap #krestiva-integrated-dashboard-v1 nav.krx-topnav,
  html body .wrap nav.main-tabs{
@@ -17628,12 +17290,21 @@ html body #krRaceVenueGrid.kr-race-venue-grid.has-single-venue>.kr-race-venue{
   grid-template-columns:repeat(5,minmax(0,1fr))!important;
   grid-template-rows:64px!important;
   grid-auto-flow:row!important;
+  align-items:stretch!important;
+  justify-items:stretch!important;
   gap:5px!important;
-  width:100%!important;max-width:100%!important;min-width:0!important;
-  margin-left:0!important;margin-right:0!important;
-  padding:4px!important;box-sizing:border-box!important;
-  flex:none!important;flex-wrap:initial!important;
-  overflow-x:visible!important;overflow-y:visible!important;
+  width:100%!important;
+  max-width:100%!important;
+  min-width:0!important;
+  height:72px!important;
+  min-height:72px!important;
+  margin:0 0 12px!important;
+  padding:4px!important;
+  box-sizing:border-box!important;
+  position:relative!important;
+  overflow:visible!important;
+  flex:none!important;
+  flex-wrap:nowrap!important;
   overscroll-behavior-x:none!important;
   scroll-snap-type:none!important;
   -webkit-overflow-scrolling:auto!important;
@@ -17652,40 +17323,74 @@ html body #krRaceVenueGrid.kr-race-venue-grid.has-single-venue>.kr-race-venue{
  html body .wrap nav.main-tabs>button.main-tab[data-tab="race"],
  html body .wrap nav.main-tabs>button.main-tab[data-tab="audit"],
  html body .wrap nav.main-tabs>button.main-tab[data-tab="odds"]{
-  display:flex!important;position:relative!important;
+  display:flex!important;
   width:100%!important;min-width:0!important;max-width:100%!important;
   height:64px!important;min-height:64px!important;
-  margin:0!important;box-sizing:border-box!important;
-  flex:none!important;overflow:hidden!important;
-  white-space:nowrap!important;touch-action:pan-y!important;
+  margin:0!important;padding:3px 2px!important;
+  box-sizing:border-box!important;flex:none!important;
+  align-items:center!important;justify-content:center!important;
+  overflow:hidden!important;white-space:nowrap!important;
+  font-size:clamp(9px,2.45vw,11px)!important;
+  letter-spacing:-.035em!important;line-height:1.1!important;
+  touch-action:pan-y!important;
  }
  html body .wrap #krestiva-integrated-dashboard-v1 nav.krx-topnav>details.krx-topnav-more,
  html body .wrap nav.main-tabs>details.main-tabs-more{
-  display:block!important;position:relative!important;
+  display:block!important;
   grid-column:5!important;grid-row:1!important;
-  inset:auto!important;width:100%!important;min-width:0!important;max-width:100%!important;
+  position:relative!important;inset:auto!important;
+  width:100%!important;min-width:0!important;max-width:100%!important;
   height:64px!important;min-height:64px!important;
-  margin:0!important;padding:0!important;box-sizing:border-box!important;
-  overflow:visible!important;z-index:2147483000!important;
+  margin:0!important;padding:0!important;
+  box-sizing:border-box!important;overflow:visible!important;
+  z-index:2147483000!important;pointer-events:auto!important;
  }
  html body .wrap #krestiva-integrated-dashboard-v1 nav.krx-topnav>details.krx-topnav-more>summary,
  html body .wrap nav.main-tabs>details.main-tabs-more>summary{
-  display:flex!important;width:100%!important;min-width:0!important;max-width:100%!important;
+  display:flex!important;
+  width:100%!important;min-width:0!important;max-width:100%!important;
   height:64px!important;min-height:64px!important;
-  margin:0!important;padding:3px 1px!important;box-sizing:border-box!important;
+  margin:0!important;padding:3px 1px!important;
+  box-sizing:border-box!important;
   align-items:center!important;justify-content:center!important;flex-direction:column!important;
-  overflow:hidden!important;touch-action:manipulation!important;
+  overflow:hidden!important;white-space:nowrap!important;
+  cursor:pointer!important;pointer-events:auto!important;touch-action:manipulation!important;
+  list-style:none!important;
  }
+ html body .wrap #krestiva-integrated-dashboard-v1 nav.krx-topnav>details.krx-topnav-more>summary::-webkit-details-marker,
+ html body .wrap nav.main-tabs>details.main-tabs-more>summary::-webkit-details-marker{display:none!important}
  html body .wrap #krestiva-integrated-dashboard-v1 nav.krx-topnav>details.krx-topnav-more:not([open])>.krx-topnav-popup,
  html body .wrap nav.main-tabs>details.main-tabs-more:not([open])>.main-tabs-popup{display:none!important}
  html body .wrap #krestiva-integrated-dashboard-v1 nav.krx-topnav>details.krx-topnav-more[open]>.krx-topnav-popup,
  html body .wrap nav.main-tabs>details.main-tabs-more[open]>.main-tabs-popup{
-  display:grid!important;position:absolute!important;
-  top:calc(100% + 8px)!important;right:0!important;left:auto!important;
-  width:min(88vw,390px)!important;max-width:calc(100vw - 24px)!important;
+  display:grid!important;
   grid-template-columns:repeat(2,minmax(0,1fr))!important;
-  overflow:visible!important;z-index:2147483002!important;
-  touch-action:pan-y!important;
+  position:absolute!important;top:calc(100% + 8px)!important;
+  right:0!important;left:auto!important;
+  width:min(88vw,390px)!important;max-width:calc(100vw - 24px)!important;
+  box-sizing:border-box!important;overflow:visible!important;
+  z-index:2147483002!important;touch-action:pan-y!important;
  }
 }
 </style>
+<script id="krx-mobile-nav-behavior-v29">
+(function(){
+ if(window.__krxMobileNavBehaviorV29)return;
+ window.__krxMobileNavBehaviorV29=true;
+ const navSelector='nav.main-tabs, #krestiva-integrated-dashboard-v1 nav.krx-topnav';
+ const closeMenus=()=>document.querySelectorAll(navSelector+' > details[open]').forEach(d=>{d.open=false;});
+ document.addEventListener('click',function(event){
+  const nav=event.target&&event.target.closest?event.target.closest(navSelector):null;
+  if(!nav){closeMenus();return;}
+  const tab=event.target&&event.target.closest?event.target.closest('nav.main-tabs button.main-tab[data-tab],nav.krx-topnav button[data-krx-tab]'):null;
+  if(tab){
+   closeMenus();
+   const key=tab.dataset.tab||tab.dataset.krxTab;
+   if(key==='race'){
+    const align=()=>{if(document.querySelector('[data-panel="race"]')?.hidden===false)window.scrollTo({top:0,left:0,behavior:'instant'});};
+    requestAnimationFrame(align);setTimeout(align,80);setTimeout(align,240);
+   }
+  }
+ },true);
+})();
+</script>
