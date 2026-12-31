@@ -8221,6 +8221,8 @@ def odds_t10_t5_performance():
         excluded = {10: {"no_prediction": 0, "no_result": 0, "no_odds": 0},
                     5: {"no_prediction": 0, "no_result": 0, "no_odds": 0}}
         details = {10: [], 5: []}
+        curves = {10: [], 5: [], "10_anti": [], "5_anti": []}
+        cumulative = {10: 0, 5: 0, "10_anti": 0, "5_anti": 0}
         anti_stats = {10: {"races": 0, "bet_races": 0, "hits": 0, "tickets": 0, "stake": 0, "payout": 0, "skipped": 0},
                       5: {"races": 0, "bet_races": 0, "hits": 0, "tickets": 0, "stake": 0, "payout": 0, "skipped": 0}}
         for race_key, tickets in prediction_map.items():
@@ -8270,7 +8272,11 @@ def odds_t10_t5_performance():
                         anti_stats[target]["payout"] += anti_payout
                 else:
                     anti_stats[target]["skipped"] += 1
-                if len(details[target]) < 100:
+                cumulative[target] += payout - stake
+                cumulative[f"{target}_anti"] += anti_payout - anti_stake
+                curves[target].append({"net": cumulative[target]})
+                curves[f"{target}_anti"].append({"net": cumulative[f"{target}_anti"]})
+                if True:
                     details[target].append({
                         "date": race_key[0], "venue": race_key[1], "race_no": race_key[2],
                         "ticket_count": len(tickets), "winning_ticket": result["winning_ticket"],
@@ -8308,6 +8314,7 @@ def odds_t10_t5_performance():
             "basis": "通常成績：保存済みAI三連単買い目を各100円。トリガミ回避：各時点の保存オッズで、残存買い目数×100円以上の100円払戻が見込めるオッズの買い目だけを反復選別。確定払戻で事後検証。",
             "t10": summarize(10), "t5": summarize(5),
             "t10_anti_torigami": summarize_anti(10), "t5_anti_torigami": summarize_anti(5),
+            "curves": {"t10": curves[10], "t5": curves[5], "t10_anti_torigami": curves["10_anti"], "t5_anti_torigami": curves["5_anti"]},
             "prediction_races": len(prediction_map), "confirmed_result_races": len(result_map)
         }
     except HTTPException:
