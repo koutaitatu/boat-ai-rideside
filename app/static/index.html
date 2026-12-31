@@ -6838,6 +6838,13 @@ body.analysis-shot-focus section[data-panel=analysis] #aiDuelPerformance,body.an
    // Keep module-specific results visible; do not erase successful panels on a later render error.
   }finally{if(button){button.disabled=false;button.textContent='研究データを更新';}}
  };
+ document.querySelectorAll('[data-tab="researchLab"],[data-krx-tab="researchLab"]').forEach(button=>{
+  button.addEventListener('click',()=>setTimeout(loadNewDataCapture,250));
+ });
+ setInterval(()=>{
+  const panel=$('krestivaResearchLabPanel');
+  if(panel&&!panel.hidden)loadNewDataCapture();
+ },300000);
 })();
 </script>
 
@@ -15502,14 +15509,6 @@ html:has(.kr-display [data-kr-mode="beginner"].active) #krFourModelSubtabContent
   }catch(error){panel.textContent='表示できませんでした：'+(error?.message||String(error));status.textContent='履歴の表示に失敗しました。';}
   finally{button.disabled=false;button.textContent=opened?'閉じる':'120点を開く';}
  }
-  // Load saved Apify history only when its section is opened or the user requests refresh.
- document.querySelectorAll('[data-tab="researchLab"],[data-krx-tab="researchLab"]').forEach(button=>{
-  button.addEventListener('click',()=>setTimeout(loadNewDataCapture,250));
- });
- setInterval(()=>{
-  const panel=$('krestivaResearchLabPanel');
-  if(panel&&!panel.hidden)loadNewDataCapture();
- },300000);
 })();
 </script>
 <style id="pass-decision-bottom-clearance-v1">
