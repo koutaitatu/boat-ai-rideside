@@ -17562,3 +17562,50 @@ html body #krRaceVenueGrid.kr-race-venue-grid.has-single-venue>.kr-race-venue{
  },true);
 })();
 </script>
+
+<style id="krx-topnav-equal-width-final-v6">
+/* iPhone Safari: make the four primary tabs and popup slot share the exact shell width. */
+@media screen and (max-width:600px){
+ html body .wrap #krestiva-integrated-dashboard-v1 nav.krx-topnav{
+  display:grid!important;
+  grid-template-columns:repeat(5,minmax(0,1fr))!important;
+  grid-template-rows:64px!important;
+  gap:5px!important;
+  width:100%!important;
+  max-width:100%!important;
+  min-width:0!important;
+  margin-left:0!important;
+  margin-right:0!important;
+  padding:4px!important;
+  box-sizing:border-box!important;
+  overflow:visible!important;
+ }
+ html body .wrap #krestiva-integrated-dashboard-v1 nav.krx-topnav>button[data-krx-tab="home"],
+ html body .wrap #krestiva-integrated-dashboard-v1 nav.krx-topnav>button[data-krx-tab="race"],
+ html body .wrap #krestiva-integrated-dashboard-v1 nav.krx-topnav>button[data-krx-tab="audit"],
+ html body .wrap #krestiva-integrated-dashboard-v1 nav.krx-topnav>button[data-krx-tab="odds"]{
+  grid-row:1!important;
+  width:100%!important;
+  min-width:0!important;
+  max-width:100%!important;
+  flex:none!important;
+  box-sizing:border-box!important;
+ }
+ html body .wrap #krestiva-integrated-dashboard-v1 nav.krx-topnav>button[data-krx-tab="home"]{grid-column:1!important}
+ html body .wrap #krestiva-integrated-dashboard-v1 nav.krx-topnav>button[data-krx-tab="race"]{grid-column:2!important}
+ html body .wrap #krestiva-integrated-dashboard-v1 nav.krx-topnav>button[data-krx-tab="audit"]{grid-column:3!important}
+ html body .wrap #krestiva-integrated-dashboard-v1 nav.krx-topnav>button[data-krx-tab="odds"]{grid-column:4!important}
+ html body .wrap #krestiva-integrated-dashboard-v1 nav.krx-topnav>details.krx-topnav-more{
+  grid-column:5!important;grid-row:1!important;
+  width:100%!important;min-width:0!important;max-width:100%!important;
+  height:64px!important;min-height:64px!important;
+  margin:0!important;box-sizing:border-box!important;
+ }
+ html body .wrap #krestiva-integrated-dashboard-v1 nav.krx-topnav>details.krx-topnav-more>summary{
+  width:100%!important;min-width:0!important;max-width:100%!important;
+  height:64px!important;min-height:64px!important;
+  padding:3px 1px!important;box-sizing:border-box!important;
+  overflow:hidden!important;
+ }
+}
+</style>
