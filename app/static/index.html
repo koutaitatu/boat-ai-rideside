@@ -14410,8 +14410,10 @@ body.kr-mode-detail #krDetailBoatAnalysis{display:block}
     if(label)label.textContent=stageText;
     if(detail)detail.textContent='対象日：'+date+'\n処理段階：'+stageText+'\n公式結果の取得・照合をサーバー側で実行しています。';
     if(status)status.textContent='対象日 '+date+'｜'+stageText+'…';
-    if(pct)pct.textContent=statusData.stage==='official_results'?'10%':statusData.stage==='official_import'?'45%':statusData.stage==='reconcile'?'85%':'—';
-    if(bar)bar.style.width=statusData.stage==='official_results'?'10%':statusData.stage==='official_import'?'45%':statusData.stage==='reconcile'?'85%':'3%';
+    const progressValue=Math.max(0,Math.min(100,Number(statusData.progress_percent)||0));
+    if(pct)pct.textContent=progressValue+'%';
+    if(bar)bar.style.width=progressValue+'%';
+    if(detail&&statusData.progress_message)detail.textContent='対象日：'+date+'\n'+statusData.progress_message+'\n公式結果の取得・照合をサーバー側で実行しています。';
     if(statusData.error||statusData.stage==='failed')throw new Error(statusData.error||'サーバー側の照合に失敗しました');
     if(statusData.stage==='finished'&&!statusData.running){finished=true;break;}
    }
