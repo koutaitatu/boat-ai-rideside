@@ -1336,8 +1336,10 @@ async function loadHomeDashboard(force=false){
   status.textContent=enabled?'LINE通知ON（アプリ起動中・5分ごと）':'LINE通知OFF（ブラウザ通知の許可は不要）';
   button.textContent=enabled?'LINE通知を停止':'LINE通知を有効にする';
  }
+ let favoriteLineNotificationCheckInFlight=false;
  async function checkFavoriteLineNotifications(){
-  const list=read();if(!list.length)return;
+  const list=read();if(!list.length||favoriteLineNotificationCheckInFlight)return;
+  favoriteLineNotificationCheckInFlight=true;
   try{
    const response=await fetch('/api/telegram/favorite-racer-check',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({favorites:list.map(x=>({number:String(x.number),name:String(x.name||'')}))})});
    const data=await response.json().catch(()=>({}));
@@ -1345,6 +1347,7 @@ async function loadHomeDashboard(force=false){
    const status=$('favLineNotifyStatus');
    if(status)status.textContent='LINE通知ON｜確認 '+Number(data.matched||0)+'件・送信 '+Number(data.sent||0)+'件';
   }catch(error){console.warn('favorite LINE notification check failed',error);const status=$('favLineNotifyStatus');if(status)status.textContent='LINE確認エラー｜'+String(error&&error.message||'通信エラー').slice(0,70)+'｜次回再試行';}
+  finally{favoriteLineNotificationCheckInFlight=false;}
  }
  function startFavoriteLineNotifications(){
   if(favoriteLineNotifyTimer)clearInterval(favoriteLineNotifyTimer);
