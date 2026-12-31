@@ -78,3 +78,57 @@ def test_live_official_scratch_check_does_not_fetch_historical_races(monkeypatch
 
     monkeypatch.setattr(main, "fetch_candidate_trifecta_odds", unexpected_fetch)
     assert asyncio.run(main._fetch_live_official_scratched_boats("20000101", 4, 5)) is None
+
+
+class _EmptyArchiveDB:
+    def __enter__(self):
+        return self
+
+    def __exit__(self, exc_type, exc, tb):
+        return False
+
+    def execute(self, *args, **kwargs):
+        class _Rows:
+            @staticmethod
+            def fetchall():
+                return []
+        return _Rows()
+
+
+def _prepare_generation_route(monkeypatch, live_result):
+    from app.main import provider
+
+    monkeypatch.setattr(provider, "_db_available", True)
+    monkeypatch.setattr(provider, "_db_connect", lambda: _EmptyArchiveDB())
+    monkeypatch.setattr(main, "_official_scratched_boats", lambda *args: None)
+
+    async def fake_live_check(*args):
+        return live_result
+
+    monkeypatch.setattr(main, "_fetch_live_official_scratched_boats", fake_live_check)
+
+
+def test_generation_route_returns_409_when_official_scratch_exists(monkeypatch):
+    import pytest
+    from fastapi import HTTPException
+
+    _prepare_generation_route(monkeypatch, [2])
+
+    with pytest.raises(HTTPException) as caught:
+        asyncio.run(main.generate_new_ai_model_race_prediction(_today(), "4", 5))
+
+    assert caught.value.status_code == 409
+    assert "欠場艇: [2]" in caught.value.detail
+
+
+def test_generation_route_returns_503_when_official_scratch_status_is_unknown(monkeypatch):
+    import pytest
+    from fastapi import HTTPException
+
+    _prepare_generation_route(monkeypatch, None)
+
+    with pytest.raises(HTTPException) as caught:
+        asyncio.run(main.generate_new_ai_model_race_prediction(_today(), "4", 5))
+
+    assert caught.value.status_code == 503
+    assert "公式欠場情報を確認できない" in caught.value.detail
