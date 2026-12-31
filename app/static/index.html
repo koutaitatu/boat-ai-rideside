@@ -5353,7 +5353,7 @@ a{color:#6bdcf4}
 
 
 <details class="main-tabs-more">
-<summary aria-label="その他のメニューを開く"><span class="main-tabs-more-arrow">▶</span><span>メニュー</span></summary>
+<summary aria-label="その他のメニューを開く" onclick="event.preventDefault();const menu=this.parentElement;menu.open=!menu.open;"><span class="main-tabs-more-arrow">▶</span><span>メニュー</span></summary>
 <div class="main-tabs-popup" aria-label="その他の画面">
 <button type="button" class="main-tab" data-tab="ai" onclick="switchMainTab('ai');this.closest('details').open=false">05 AI予想</button>
 <button type="button" class="main-tab" data-tab="funds" onclick="switchMainTab('funds');this.closest('details').open=false">06 資金配分</button>
